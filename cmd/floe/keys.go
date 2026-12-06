@@ -10,7 +10,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/thomassbooth/floe/internal/infra/settings"
+	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/input"
 )
 

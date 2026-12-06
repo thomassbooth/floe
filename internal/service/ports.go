@@ -2,8 +2,8 @@ package service
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// PaneHost runs the processes behind panes. The infrastructure layer
-// implements it.
+// PaneHost runs the processes behind panes. An adapter,
+// adapter/terminal, implements it.
 type PaneHost interface {
 	// Spawn starts a pane's process with a screen of the given size, in
 	// directory dir, or a default directory when dir is empty.

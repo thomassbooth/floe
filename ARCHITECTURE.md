@@ -48,7 +48,8 @@ flowchart LR
 
 Arrows point the way imports go: inward, towards the domain. Nothing inside
 knows about what is outside it. `internal/archtest` fails the tests if an
-import breaks this.
+import breaks this. Every adapter, in or out, lives under `internal/adapter`;
+the core and the helpers sit directly under `internal`.
 
 ```mermaid
 flowchart TB
@@ -79,13 +80,15 @@ flowchart TB
         input["<b>input</b>"]
         theme["<b>theme</b>"]
         queue["<b>queue</b>"]
+        atomicfile["<b>atomicfile</b>"]
     end
 
     cmd --> ui & remote & service & terminal & store & settings & socket & opener
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & queue
-    store --> domain
+    store --> domain & atomicfile
+    settings --> atomicfile
     service --> domain & queue
     protocol --> domain
     input --> domain
@@ -97,16 +100,16 @@ flowchart TB
     class service,domain coreStyle
     class ui,remote inStyle
     class terminal,store,settings,socket,opener outStyle
-    class protocol,input,theme,queue helperStyle
+    class protocol,input,theme,queue,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
-| Adapters in | `ui`, `remote` | Drive the service: the terminal UI, and the socket bridge |
-| Adapters out | `terminal`, `store`, `settings`, `socket`, `opener` | Implement ports with the OS: PTYs, files, sockets, the desktop |
-| Helpers | `protocol`, `input`, `theme`, `queue` | Pure building blocks |
+| Adapters in | `adapter/ui`, `adapter/remote` | Drive the service: the terminal UI, and the socket bridge |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener` | Implement ports with the OS: PTYs, files, sockets, the desktop |
+| Helpers | `protocol`, `input`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
 ## A key press, end to end
@@ -149,10 +152,10 @@ either of them.
 
 | To add | Start in |
 |---|---|
-| A panel that takes the keyboard, such as a picker, a prompt or copy mode | `ui/overlay.go`: implement `overlay` and open it from `runAction` |
-| Something the mouse does | `ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
+| A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
+| Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go` |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
-| A field saved with a window | `domain.SavedWindow` and the file format in `infra/store`. The round-trip tests in both fail until they give the new field a value |
+| A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

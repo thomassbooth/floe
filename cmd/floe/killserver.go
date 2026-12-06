@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/infra/socket"
+	"github.com/thomassbooth/floe/internal/adapter/socket"
 )
 
 // stopTimeout is how long the server gets to save and stop.

@@ -1,5 +1,5 @@
 // Package archtest enforces the layering rules: the domain is pure, the
-// service depends only inward, and only the UI and infrastructure adapters
+// service depends only inward, and only the UI and terminal adapters
 // may import third-party libraries such as Bubble Tea.
 package archtest
 
@@ -23,18 +23,18 @@ var rules = map[string]struct {
 	"internal/domain":           {},
 	"internal/queue":            {},
 	"internal/theme":            {},
-	"internal/infra/atomicfile": {},
-	"internal/infra/settings":   {project: []string{"internal/infra/atomicfile"}},
-	"internal/infra/store":      {project: []string{"internal/domain", "internal/infra/atomicfile"}},
-	"internal/infra/socket":     {},
-	"internal/infra/opener":     {},
+	"internal/atomicfile":       {},
 	"internal/input":            {project: []string{"internal/domain"}},
 	"internal/protocol":         {project: []string{"internal/domain"}},
-	"internal/remote":           {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
 	"internal/service":          {project: []string{"internal/domain", "internal/queue"}},
-	"internal/infra/terminal":   {project: []string{"internal/domain", "internal/queue"}, thirdParty: true},
-	"internal/ui":               {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
-	"cmd/floe":                  {project: []string{"internal/domain", "internal/infra/opener", "internal/infra/settings", "internal/infra/socket", "internal/infra/store", "internal/infra/terminal", "internal/input", "internal/remote", "internal/service", "internal/ui"}, thirdParty: true},
+	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
+	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
+	"internal/adapter/terminal": {project: []string{"internal/domain", "internal/queue"}, thirdParty: true},
+	"internal/adapter/store":    {project: []string{"internal/domain", "internal/atomicfile"}},
+	"internal/adapter/settings": {project: []string{"internal/atomicfile"}},
+	"internal/adapter/socket":   {},
+	"internal/adapter/opener":   {},
+	"cmd/floe":                  {project: []string{"internal/adapter/opener", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/input", "internal/service"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 

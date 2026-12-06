@@ -10,11 +10,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/settings"
+	"github.com/thomassbooth/floe/internal/adapter/socket"
+	"github.com/thomassbooth/floe/internal/adapter/ui"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/infra/settings"
-	"github.com/thomassbooth/floe/internal/infra/socket"
-	"github.com/thomassbooth/floe/internal/remote"
-	"github.com/thomassbooth/floe/internal/ui"
 )
 
 // otherBuild explains what to do when the server is older, or newer, than

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/thomassbooth/floe/internal/infra/opener"
-	"github.com/thomassbooth/floe/internal/infra/settings"
-	"github.com/thomassbooth/floe/internal/ui"
+	"github.com/thomassbooth/floe/internal/adapter/opener"
+	"github.com/thomassbooth/floe/internal/adapter/settings"
+	"github.com/thomassbooth/floe/internal/adapter/ui"
 )
 
 // clientOptions gathers what the client needs from the config files. Any

@@ -25,11 +25,11 @@ points to; run `shellcheck install.sh` after changing it.
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
 | `internal/domain` | Sessions, windows, layout rules. Imports nothing |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
-| `internal/ui` | Bubble Tea client: windows, status bar, overlays |
-| `internal/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
+| `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
+| `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
+| `internal/adapter/*` | The rest are adapters to the OS: PTYs, files, settings, the socket, opening links |
 | `internal/protocol` | Messages between client and server, gob encoded |
-| `internal/infra/*` | Adapters to the OS: PTYs, files, settings, the socket, opening links |
-| `internal/input`, `theme`, `queue` | Pure helpers |
+| `internal/input`, `theme`, `queue`, `atomicfile` | Pure helpers |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 
@@ -38,8 +38,11 @@ points to; run `shellcheck install.sh` after changing it.
 - **Layering.** Imports point inward, towards the domain. Every package needs
   an entry in `rules` in `internal/archtest/arch_test.go`, listing the
   project packages it may import and whether it may use third-party code.
-  A new package without one fails the tests. Only `ui`, `infra/terminal` and
-  `cmd/floe` may import third-party libraries.
+  A new package without one fails the tests. Only `adapter/ui`,
+  `adapter/terminal` and `cmd/floe` may import third-party libraries.
+- **Adapters live in `internal/adapter`.** Whatever drives the service
+  (the UI, the socket bridge) or is driven by it (PTYs, files, the desktop)
+  goes there; the core and pure helpers stay directly under `internal`.
 - **The actor owns the state.** `Service.Run` is the only goroutine that
   touches service state. Other goroutines send it requests or signals; they
   never reach into it.

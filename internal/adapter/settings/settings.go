@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/thomassbooth/floe/internal/infra/atomicfile"
+	"github.com/thomassbooth/floe/internal/atomicfile"
 )
 
 // File is a settings file on disk. Its methods are safe to call from any

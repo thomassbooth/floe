@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/thomassbooth/floe/internal/infra/socket"
-	"github.com/thomassbooth/floe/internal/infra/store"
-	"github.com/thomassbooth/floe/internal/infra/terminal"
-	"github.com/thomassbooth/floe/internal/remote"
+	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/socket"
+	"github.com/thomassbooth/floe/internal/adapter/store"
+	"github.com/thomassbooth/floe/internal/adapter/terminal"
 	"github.com/thomassbooth/floe/internal/service"
 )
 

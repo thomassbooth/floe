@@ -8,7 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// SessionStore keeps sessions between runs. The infrastructure layer
+// SessionStore keeps sessions between runs. An adapter, adapter/store,
 // implements it.
 type SessionStore interface {
 	Load() ([]domain.SavedSession, error)

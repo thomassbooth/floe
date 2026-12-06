@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/thomassbooth/floe/internal/atomicfile"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/infra/atomicfile"
 )
 
 // version is bumped when the file format changes in a way older code
