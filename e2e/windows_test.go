@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ctrlBit is what holding ctrl adds to a button code in SGR mouse reports.
@@ -287,4 +288,28 @@ func TestClickingSessionBadgeOpensSwitcher(t *testing.T) {
 	tm.send("k\r")
 	tm.waitBadge("1")
 	tm.waitUntil("switcher to close", func(s string) bool { return !strings.Contains(s, "enter switch") })
+}
+
+// A drag sends steps of the mouse faster than a large screen can be drawn
+// once for each. The window must keep up with the mouse rather than replay
+// every step after the mouse has stopped.
+func TestResizeKeepsUpWithTheMouseOnALargeScreen(t *testing.T) {
+	tm := launch(t, 380, 100)
+	tm.waitFor(" 1 sh ")
+	tm.prefix("c") // window 2 is 190x50 at (95, 25)
+	tm.waitCell(284, 74, "╯")
+	tm.waitPrompts(2)
+	tm.typeLine("seq 1 3000")
+	tm.waitFor("3000")
+
+	tm.pressWith(ctrlBit, 284, 74)
+	for x := 283; x >= 160; x-- {
+		tm.moveToWith(ctrlBit, x, 74)
+	}
+	tm.releaseWith(ctrlBit, 160, 74)
+	stopped := time.Now()
+	tm.waitCell(160, 74, "╯")
+	if lag := time.Since(stopped); lag > 300*time.Millisecond {
+		t.Fatalf("the window caught up with the mouse %v after it stopped", lag.Round(time.Millisecond))
+	}
 }

@@ -25,6 +25,10 @@ func clientOptions() ui.Options {
 	if cfg.DimUnfocused != nil {
 		dim = *cfg.DimUnfocused
 	}
+	fps := ui.DefaultFPS
+	if cfg.FPS != nil {
+		fps = *cfg.FPS
+	}
 	// Over SSH the desktop is at the other end, out of floe's reach.
 	var openLink func(string) error
 	if !overSSH() {
@@ -36,6 +40,7 @@ func clientOptions() ui.Options {
 		Prefs:        openPreferences(),
 		Animations:   animations,
 		DimUnfocused: dim,
+		FPS:          fps,
 		Notice:       configNotice(errs),
 	}
 }

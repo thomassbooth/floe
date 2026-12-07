@@ -222,12 +222,16 @@ animations off
 
 # Draw windows without focus at full brightness.
 dim-unfocused off
+
+# Draw up to 120 frames a second, for a high refresh rate display.
+fps 120
 ```
 
 | Setting | Values | Default |
 |---|---|---|
 | `animations` | `on` or `off` | `on`, or `off` over SSH where frames can arrive late |
 | `dim-unfocused` | `on` or `off` | `on` |
+| `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 
 floe reads it each time you run `floe`. If a line is wrong, floe says which
 in the status bar and uses the defaults until it is fixed.

@@ -55,7 +55,7 @@ func runClient() error {
 
 	opts := clientOptions()
 	client.Apply(domain.AttachSession{})
-	program := tea.NewProgram(ui.New(client, opts))
+	program := tea.NewProgram(ui.New(client, opts), tea.WithFPS(opts.FPS))
 
 	// Closing the terminal sends SIGHUP. The server keeps everything
 	// running; just stop showing it.

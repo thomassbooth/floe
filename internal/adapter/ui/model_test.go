@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -19,6 +20,9 @@ type fakeBackend struct {
 	applied []domain.Command
 	states  map[domain.PaneID]domain.PaneState
 	replies []chan domain.Result
+	// grids counts the screens fetched, one per window each time the
+	// screen is drawn.
+	grids int
 }
 
 func (b *fakeBackend) Apply(c domain.Command) { b.applied = append(b.applied, c) }
@@ -39,6 +43,7 @@ func (b *fakeBackend) answer(r domain.Result) {
 func (b *fakeBackend) Events() <-chan domain.Event { return nil }
 func (b *fakeBackend) Changed() <-chan struct{}    { return nil }
 func (b *fakeBackend) Grid(domain.PaneID, int) (domain.Grid, bool) {
+	b.grids++
 	return domain.Grid{}, false
 }
 
@@ -105,7 +110,11 @@ func (c *client) settle() {
 	for len(c.waiting) > 0 {
 		cmd := c.waiting[0]
 		c.waiting = c.waiting[1:]
-		if msg := cmd(); msg != nil {
+		switch msg := cmd().(type) {
+		case nil:
+		case tea.BatchMsg:
+			c.waiting = append(c.waiting, msg...)
+		default:
 			c.send(msg)
 		}
 	}
@@ -232,6 +241,56 @@ func TestCtrlEdgeDragResizes(t *testing.T) {
 	}
 	if got := sent[domain.SnapWindow](c.backend); len(got) != 0 {
 		t.Fatalf("a resize never snaps: %v", got)
+	}
+}
+
+// A drag sends messages faster than the screen refreshes: each step of the
+// mouse, and the layout that comes back for it. Drawing the screen once per
+// message fell further and further behind the mouse on a large screen.
+func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
+	c := newClient(t)
+	now := time.Unix(0, 0)
+	c.m.now = func() time.Time { return now }
+
+	c.press(49, 16, tea.ModCtrl) // the bottom right corner
+	snap := c.m.snap
+	for i := 1; i <= 20; i++ {
+		c.move(49+i, 16, tea.ModCtrl)
+		snap.Windows[0].Frame.W = testWindow.W + i
+		snap.Windows[0].Content = snap.Windows[0].Frame.Inset(1)
+		c.send(eventMsg{event: domain.LayoutChanged{Snapshot: snap}})
+	}
+	if c.backend.grids != 1 {
+		t.Fatalf("drew the screen %d times in one frame, want once", c.backend.grids)
+	}
+
+	// A frame later the screen catches up with the last of them.
+	if !c.m.framePending {
+		t.Fatal("no drawing is waiting for the next frame")
+	}
+	now = now.Add(c.m.frameInterval)
+	c.send(frameMsg{})
+	if c.backend.grids != 2 {
+		t.Fatalf("drew the screen %d times, want once more when the frame came", c.backend.grids)
+	}
+	if want, _ := c.m.render(); c.m.View().Content != want {
+		t.Fatal("the screen shown is not the latest layout")
+	}
+}
+
+func TestFPSSetsHowOftenTheScreenIsDrawn(t *testing.T) {
+	for _, tc := range []struct {
+		fps  int
+		want time.Duration
+	}{
+		{0, time.Second / DefaultFPS},
+		{30, time.Second / 30},
+		{120, time.Second / 120},
+	} {
+		m := New(&fakeBackend{}, Options{Keymap: input.DefaultKeymap(), FPS: tc.fps})
+		if m.frameInterval != tc.want {
+			t.Errorf("fps %d draws every %v, want %v", tc.fps, m.frameInterval, tc.want)
+		}
 	}
 }
 

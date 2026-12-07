@@ -13,8 +13,9 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// frameInterval caps how often pane output triggers a redraw.
-const frameInterval = time.Second / 60
+// DefaultFPS is how many times a second, at most, the screen is drawn
+// unless the options say otherwise.
+const DefaultFPS = 60
 
 // statusBarHeight is the number of rows below the windows.
 const statusBarHeight = 1
@@ -38,6 +39,8 @@ type (
 	eventsClosedMsg struct{}
 	changedMsg      struct{}
 	rearmChangedMsg struct{}
+	// frameMsg says a frame has passed since the screen was last drawn.
+	frameMsg struct{}
 )
 
 // Model is the Bubble Tea model for the multiplexer.
@@ -57,6 +60,18 @@ type Model struct {
 	// themeChosen is set once a theme was picked, now or in an earlier run,
 	// so the terminal's background no longer decides it.
 	themeChosen bool
+
+	// frameInterval is how often, at most, the screen is drawn, pane output
+	// is checked for and an animation moves on.
+	frameInterval time.Duration
+	// now tells the time, for spacing out drawing; tests stop the clock.
+	now func() time.Time
+	// frame is the screen as last drawn, with its cursor, and drawnAt
+	// when. framePending is set while drawing waits for the next frame.
+	frame        string
+	cursor       *tea.Cursor
+	drawnAt      time.Time
+	framePending bool
 
 	width, height int
 	snap          domain.Snapshot
@@ -104,6 +119,9 @@ type Options struct {
 	// Notice, such as a problem with the config, shows in the status bar
 	// until the first key.
 	Notice string
+	// FPS is how many times a second, at most, the screen is drawn;
+	// DefaultFPS when not above zero. Bubble Tea should be told the same.
+	FPS int
 }
 
 // New returns a model that drives backend. The theme comes from the
@@ -121,7 +139,13 @@ func New(backend Backend, o Options) Model {
 		theme:    theme.MustLookup(theme.Default),
 		scroll:   make(map[domain.PaneID]int),
 		seen:     make(map[domain.PaneID]int),
+		now:      time.Now,
 	}
+	fps := o.FPS
+	if fps <= 0 {
+		fps = DefaultFPS
+	}
+	m.frameInterval = time.Second / time.Duration(fps)
 	if prefs != nil {
 		if name, ok := prefs.Theme(); ok {
 			if t, ok := theme.Lookup(name); ok {
@@ -137,8 +161,41 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(m.waitEvent, m.waitChanged, tea.RequestBackgroundColor)
 }
 
-// Update implements tea.Model.
+// Update implements tea.Model. Bubble Tea asks for the view after every
+// message but writes to the terminal at most once a frame, so the screen is
+// drawn here, at most once a frame, rather than in View. A drag sends
+// messages faster than that, and drawing for each one fell ever further
+// behind the mouse on a large screen.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(frameMsg); ok {
+		m.framePending = false
+		m.draw()
+		return m, nil
+	}
+	m, cmd := m.update(msg)
+	return m, tea.Batch(cmd, m.redraw())
+}
+
+// redraw draws the screen now if a frame has passed since it was last
+// drawn, or else asks to once one has.
+func (m *Model) redraw() tea.Cmd {
+	if m.framePending {
+		return nil
+	}
+	if wait := m.frameInterval - m.now().Sub(m.drawnAt); wait > 0 {
+		m.framePending = true
+		return tea.Tick(wait, func(time.Time) tea.Msg { return frameMsg{} })
+	}
+	m.draw()
+	return nil
+}
+
+func (m *Model) draw() {
+	m.frame, m.cursor = m.render()
+	m.drawnAt = m.now()
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -214,7 +271,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.holdScrolledViews()
 		// Redraw now, then wait a frame before listening again so a busy
 		// pane cannot redraw more than once per frame.
-		return m, tea.Tick(frameInterval, func(time.Time) tea.Msg { return rearmChangedMsg{} })
+		return m, tea.Tick(m.frameInterval, func(time.Time) tea.Msg { return rearmChangedMsg{} })
 
 	case rearmChangedMsg:
 		return m, m.waitChanged
@@ -338,11 +395,10 @@ func (m Model) waitChanged() tea.Msg {
 
 // View implements tea.Model.
 func (m Model) View() tea.View {
-	content, cursor := m.render()
-	v := tea.NewView(content)
+	v := tea.NewView(m.frame)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "floe"
-	v.Cursor = cursor
+	v.Cursor = m.cursor
 	return v
 }

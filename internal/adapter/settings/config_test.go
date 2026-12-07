@@ -22,10 +22,14 @@ func TestParseConfig(t *testing.T) {
 	if errs != nil || cfg.DimUnfocused == nil || *cfg.DimUnfocused {
 		t.Fatalf("dim-unfocused = %v, %v, want off", cfg.DimUnfocused, errs)
 	}
+	cfg, errs = ParseConfig("fps 120\n")
+	if errs != nil || cfg.FPS == nil || *cfg.FPS != 120 {
+		t.Fatalf("fps = %v, %v, want 120", cfg.FPS, errs)
+	}
 }
 
 func TestParseConfigReportsEveryLine(t *testing.T) {
-	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\n")
+	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\n")
 	var got []string
 	for _, e := range errs {
 		got = append(got, e.Error())
@@ -35,6 +39,10 @@ func TestParseConfigReportsEveryLine(t *testing.T) {
 		"line 2: animations takes on or off",
 		`line 3: unknown setting "wobble"`,
 		"line 4: dim-unfocused takes on or off",
+		"line 5: fps takes a number from 1 to 120",
+		"line 6: fps takes a number from 1 to 120",
+		"line 7: fps takes a number from 1 to 120",
+		"line 8: fps takes a number from 1 to 120",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("errors:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

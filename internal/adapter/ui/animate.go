@@ -130,12 +130,12 @@ func (m *Model) setLayout(next domain.Snapshot) tea.Cmd {
 	if running {
 		return nil // its ticks carry on
 	}
-	return animTick()
+	return m.animTick()
 }
 
 // animTick asks for the next frame of the animation.
-func animTick() tea.Cmd {
-	return tea.Tick(frameInterval, func(t time.Time) tea.Msg { return animTickMsg{at: t} })
+func (m *Model) animTick() tea.Cmd {
+	return tea.Tick(m.frameInterval, func(t time.Time) tea.Msg { return animTickMsg{at: t} })
 }
 
 // stepAnimation moves the animation on to the frame for t.
@@ -148,7 +148,7 @@ func (m *Model) stepAnimation(t time.Time) tea.Cmd {
 		m.anim = nil
 		return nil
 	}
-	return animTick()
+	return m.animTick()
 }
 
 // drawnFrame returns where window w is drawn right now.

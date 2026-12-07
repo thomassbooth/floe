@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -16,7 +17,12 @@ type Config struct {
 	Animations *bool
 	// DimUnfocused draws the text of windows without focus faintly.
 	DimUnfocused *bool
+	// FPS is how many times a second, at most, the screen is drawn.
+	FPS *int
 }
+
+// MaxFPS is the most frames a second floe can draw.
+const MaxFPS = 120
 
 // ConfigPath returns where general settings live: floe.conf in Dir.
 func ConfigPath() (string, error) {
@@ -80,6 +86,13 @@ func ParseConfig(src string) (Config, []error) {
 				continue
 			}
 			cfg.DimUnfocused = &on
+		case "fps":
+			n, err := strconv.Atoi(strings.Join(args, " "))
+			if err != nil || n < 1 || n > MaxFPS {
+				fail("fps takes a number from 1 to %d", MaxFPS)
+				continue
+			}
+			cfg.FPS = &n
 		default:
 			fail("unknown setting %q", name)
 		}
