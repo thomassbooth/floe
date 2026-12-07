@@ -45,7 +45,10 @@ points to; run `shellcheck install.sh` after changing it.
   goes there; the core and pure helpers stay directly under `internal`.
 - **The actor owns the state.** `Service.Run` is the only goroutine that
   touches service state. Other goroutines send it requests or signals; they
-  never reach into it.
+  never reach into it. It must also never wait: anything that can block on
+  a program, a client or the disk goes through a queue to a goroutine of its
+  own, or one stuck program freezes every window.
+  `TestAWindowThatStopsReadingDoesNotFreezeTheOthers` checks this.
 - **Ports, not implementations.** The service talks to the outside through
   interfaces in `internal/service/ports.go`, and the UI through
   `ui.Backend`. Keep new OS or process concerns behind a port.

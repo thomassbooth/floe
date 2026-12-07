@@ -313,3 +313,23 @@ func TestResizeKeepsUpWithTheMouseOnALargeScreen(t *testing.T) {
 		t.Fatalf("the window caught up with the mouse %v after it stopped", lag.Round(time.Millisecond))
 	}
 }
+
+// One goroutine runs every session, so it must never wait on a program. A
+// program that stops reading leaves floe with nowhere to put what is typed
+// or pasted into it; that must back up for its window alone, not freeze
+// every window.
+func TestAWindowThatStopsReadingDoesNotFreezeTheOthers(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("stty raw -echo; echo stopped-$((1+1)); sleep 1000")
+	tm.waitFor("stopped-2")
+	// Far more than a terminal holds for a program that is not reading.
+	tm.send("\x1b[200~" + strings.Repeat("x", 64<<10) + "\x1b[201~")
+
+	tm.prefix("c")
+	tm.waitFor(" 2 sh ")
+	tm.waitPrompts(2)
+	tm.typeLine("echo still-$((40+2))")
+	tm.waitFor("still-42")
+}
