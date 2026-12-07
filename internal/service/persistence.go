@@ -8,13 +8,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// SessionStore keeps sessions between runs. An adapter, adapter/store,
-// implements it.
-type SessionStore interface {
-	Load() ([]domain.SavedSession, error)
-	Save([]domain.SavedSession) error
-}
-
 // saveDelay is how long changes settle before sessions are saved, so a
 // burst of changes, like a window drag, is written once.
 const saveDelay = time.Second

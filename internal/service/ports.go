@@ -40,3 +40,10 @@ type PaneHost interface {
 	// first.
 	TakeNotices() []domain.PaneNotice
 }
+
+// SessionStore keeps sessions between runs. An adapter, adapter/store,
+// implements it.
+type SessionStore interface {
+	Load() ([]domain.SavedSession, error)
+	Save([]domain.SavedSession) error
+}
