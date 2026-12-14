@@ -112,6 +112,7 @@ func (h *Host) Close() {
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID) {
 	size = clampSize(size)
 	p := &pane{
+		startDir:   dir,
 		emu:        vt.NewEmulator(size.W, size.H),
 		mouseModes: make(map[ansi.DECMode]bool),
 		input:      queue.New[[]byte](),
@@ -176,6 +177,7 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID) {
 	// missed: the shell starts at the screen's size now, or not at all.
 	var err error
 	p.mu.Lock()
+	p.startDir = cmd.Dir
 	if !p.killed {
 		var f *os.File
 		size := domain.Size{W: p.emu.Width(), H: p.emu.Height()}
@@ -287,13 +289,13 @@ func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 		return "", false
 	}
 	p.mu.Lock()
-	dir, cmd := p.oscDir, p.cmd
+	dir, cmd, start := p.oscDir, p.cmd, p.startDir
 	p.mu.Unlock()
 	switch {
 	case dir != "":
 		return dir, true
-	case cmd == nil: // not started yet
-		return "", false
+	case cmd == nil: // not started yet: where it will start, if known
+		return start, start != ""
 	}
 	return workingDir(cmd.Process.Pid)
 }
@@ -415,6 +417,9 @@ type pane struct {
 	cmd    *exec.Cmd
 	pty    *os.File
 	killed bool
+	// startDir is the directory the shell is to start in, once known, so a
+	// pane opened from this one before its shell is up still gets it.
+	startDir string
 
 	emu *vt.Emulator
 	// oscTitle and oscDir are the title and directory the pane's programs
