@@ -15,7 +15,7 @@ func DefaultKeymap() Keymap {
 	return Keymap{
 		Prefix: domain.Key{Code: 'b', Mod: domain.ModCtrl},
 		Bindings: []Binding{
-			{Name: "new-window", Keys: []domain.Key{char('c')}, Action: ActionNewWindow, Group: "Windows", Help: "new window"},
+			{Name: "new-window", Keys: []domain.Key{char('c')}, Command: domain.NewWindow{}, Group: "Windows", Help: "new window"},
 			{Name: "split-right", Keys: []domain.Key{char('|'), char('%')}, Command: domain.SplitWindow{Dir: domain.Right}, Group: "Windows", Help: "split right"},
 			{Name: "split-down", Keys: []domain.Key{char('-'), char('"')}, Command: domain.SplitWindow{Dir: domain.Down}, Group: "Windows", Help: "split down"},
 
@@ -43,8 +43,8 @@ func DefaultKeymap() Keymap {
 			{Name: "sessions", Keys: []domain.Key{char('s')}, Action: ActionSessionSwitcher, Group: "Sessions", Help: "sessions"},
 			{Name: "new-session", Keys: []domain.Key{char('C')}, Command: domain.CreateSession{}, Group: "Sessions", Help: "new session"},
 			{Name: "rename-session", Keys: []domain.Key{char('$')}, Action: ActionRenameSession, Group: "Sessions", Help: "rename"},
-			{Name: "prev-session", Keys: []domain.Key{char('(')}, Action: ActionPrevSession, Group: "Sessions", Help: "prev session"},
-			{Name: "next-session", Keys: []domain.Key{char(')')}, Action: ActionNextSession, Group: "Sessions", Help: "next session"},
+			{Name: "prev-session", Keys: []domain.Key{char('(')}, Command: domain.CycleSession{Delta: -1}, Group: "Sessions", Help: "prev session"},
+			{Name: "next-session", Keys: []domain.Key{char(')')}, Command: domain.CycleSession{Delta: 1}, Group: "Sessions", Help: "next session"},
 			{Name: "detach", Keys: []domain.Key{char('d')}, Action: ActionDetach, Group: "Sessions", Help: "detach"},
 			{Name: "kill-session", Keys: []domain.Key{char('q')}, Command: domain.KillSession{}, Group: "Sessions", Help: "kill session"},
 
@@ -84,7 +84,7 @@ func arrangeBindings() []Binding {
 		{Name: "minimize", Keys: []domain.Key{char('m')}, Command: domain.MinimizeWindow{}, Help: "minimize"},
 		{Name: "restore", Keys: []domain.Key{char('M')}, Command: domain.RestoreMinimized{}, Help: "restore"},
 		{Name: "pin", Keys: []domain.Key{char('p')}, Command: domain.TogglePin{}, Help: "pin"},
-		{Name: "new-window", Keys: []domain.Key{char('c')}, Action: ActionNewWindow, Help: "new window"},
+		{Name: "new-window", Keys: []domain.Key{char('c')}, Command: domain.NewWindow{}, Help: "new window"},
 		{Name: "split-right", Keys: []domain.Key{char('|')}, Command: domain.SplitWindow{Dir: domain.Right}, Help: "split right"},
 		{Name: "split-down", Keys: []domain.Key{char('-')}, Command: domain.SplitWindow{Dir: domain.Down}, Help: "split down"},
 		{Name: "close", Keys: []domain.Key{char('x')}, Command: domain.CloseWindow{}, Help: "close"},

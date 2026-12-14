@@ -246,3 +246,22 @@ func requireEveryFieldSet[T any](t *testing.T, items []T, skip ...string) {
 		}
 	}
 }
+
+func TestSessionAfterWrapsAround(t *testing.T) {
+	s := NewServer()
+	a, b, c := mustCreate(t, s, "a"), mustCreate(t, s, "b"), mustCreate(t, s, "c")
+	for _, tc := range []struct {
+		from  *Session
+		delta int
+		want  *Session
+	}{
+		{a, 1, b}, {c, 1, a}, {a, -1, c}, {b, -1, a}, {b, 3, b},
+	} {
+		if got, ok := s.SessionAfter(tc.from.ID(), tc.delta); !ok || got != tc.want {
+			t.Errorf("%s %+d = %v, want %s", tc.from.Name(), tc.delta, got, tc.want.Name())
+		}
+	}
+	if _, ok := s.SessionAfter(99, 1); ok {
+		t.Error("there is no session 99 to start from")
+	}
+}

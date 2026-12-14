@@ -133,7 +133,7 @@ twice to send `ctrl+b` itself to the program in the window.
 
 | Keys | Action |
 |---|---|
-| `c` | New window, centered, half the size of the terminal |
+| `c` | New window, centered, half the size of the space for windows |
 | `\|` or `%` | Split the focused window, new window on the right |
 | `-` or `"` | Split the focused window, new window below |
 | `h` `j` `k` `l` or arrows | Move focus to the window in that direction |
@@ -277,12 +277,13 @@ the one you are typing in. floe tells each program its window through
 `FLOE_PANE`. Run outside floe, a message acts on the focused window of the
 most recently used session.
 
-Messages share their names with [key bindings](#custom-keys): `split-right`,
-`split-down`, `focus-left`, `resize-right [CELLS]`, `move-left [CELLS]`,
-`tidy`, `maximize`, `minimize`, `restore`, `pin`, `close`,
-`rename-window NAME`, `rename-session NAME`, `kill-session` and more. Those
-that open something on screen, such as `theme` or `sessions`, only work from
-the keyboard. A message that fails says why and exits with status 1, and
+Messages share their names with [key bindings](#custom-keys): `new-window`,
+`split-right`, `split-down`, `focus-left`, `resize-right [CELLS]`,
+`move-left [CELLS]`, `tidy`, `maximize`, `minimize`, `restore`, `pin`,
+`close`, `rename-window NAME`, `rename-session NAME`, `kill-session` and
+more. Those that open something on screen, such as `theme` or `sessions`,
+or change which session a screen shows, such as `next-session`, only work
+from the keyboard. A message that fails says why and exits with status 1, and
 `floe msg` never starts a server.
 
 ## Files

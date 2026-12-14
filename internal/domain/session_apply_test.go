@@ -77,3 +77,15 @@ func TestAnEndingSessionTakesNoNewWindows(t *testing.T) {
 		t.Fatalf("new window: err = %v, want ErrSessionEnding", err)
 	}
 }
+
+func TestANewWindowWithNoFrameIsCentered(t *testing.T) {
+	s := NewSession(1, "test")
+	s.SetArea(Rect{W: 100, H: 29})
+	w, err := s.OpenAt("sh", 1, Rect{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := s.Snapshot().Windows[0].Frame, (Rect{X: 25, Y: 7, W: 50, H: 14}); got != want || w.ID != 1 {
+		t.Fatalf("frame = %+v, want %+v", got, want)
+	}
+}

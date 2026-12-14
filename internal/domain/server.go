@@ -152,6 +152,19 @@ func (s *Server) MostRecentSession(exclude SessionID) (*Session, bool) {
 	return best, best != nil
 }
 
+// SessionAfter returns the session delta places from id in the session
+// list, wrapping around: 1 is the next, -1 the previous.
+func (s *Server) SessionAfter(id SessionID, delta int) (*Session, bool) {
+	list := s.Sessions()
+	for i, sess := range list {
+		if sess.ID() == id {
+			n := len(list)
+			return list[((i+delta)%n+n)%n], true
+		}
+	}
+	return nil, false
+}
+
 // SessionForPane returns the session showing a pane.
 func (s *Server) SessionForPane(p PaneID) (*Session, bool) {
 	for _, sess := range s.sessions {

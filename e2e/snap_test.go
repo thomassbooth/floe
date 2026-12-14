@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// centeredWindow starts floe at 100x30, opens window 2 in the middle (50x15
+// centeredWindow starts floe at 100x30, opens window 2 in the middle (50x14
 // at (25, 7)) and turns on arrange mode.
 func centeredWindow(t *testing.T) *term {
 	tm := centeredWindowNormal(t)
@@ -51,14 +51,14 @@ func TestDraggingAMaximizedWindowRestoresItsSize(t *testing.T) {
 	})
 
 	// A maximized window cannot move at full size, so it comes away at its
-	// 50x15 size from before; grabbed 20 cells into its 100-wide title, the
+	// 50x14 size from before; grabbed 20 cells into its 100-wide title, the
 	// grab point lands 10 cells into the 50-wide one.
 	tm.press(20, 0)
 	tm.moveTo(30, 5)
 	tm.moveTo(40, 8)
 	tm.release(40, 8)
 	tm.waitCell(30, 8, "╭")
-	tm.waitCell(79, 22, "╯")
+	tm.waitCell(79, 21, "╯")
 }
 
 func TestDraggingAFullScreenWindowPopsItOut(t *testing.T) {

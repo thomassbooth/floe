@@ -95,7 +95,7 @@ func TestRepeatModeHandsPrefixBackToNormal(t *testing.T) {
 func TestNewWindowBinding(t *testing.T) {
 	run(t, []step{
 		{prefix, nil, Prefix},
-		{char('c'), ActionNewWindow, Normal},
+		{char('c'), domain.NewWindow{}, Normal},
 	})
 }
 
@@ -110,7 +110,7 @@ func TestSessionBindings(t *testing.T) {
 		{prefix, nil, Prefix},
 		{char(','), ActionRenameWindow, Normal},
 		{prefix, nil, Prefix},
-		{char(')'), ActionNextSession, Normal},
+		{char(')'), domain.CycleSession{Delta: 1}, Normal},
 		{prefix, nil, Prefix},
 		{char('d'), ActionDetach, Normal},
 	})

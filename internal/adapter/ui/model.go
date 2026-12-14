@@ -304,16 +304,6 @@ func (m *Model) runAction(a input.Action) {
 	switch a {
 	case input.ActionThemePicker:
 		m.overlay = newThemePicker(m.theme)
-	case input.ActionNewWindow:
-		// Half the whole terminal, centered in it. The session only knows
-		// the area above the status bar, so the client works this out.
-		w, h := m.width/2, m.height/2
-		m.backend.Apply(domain.NewWindow{Frame: domain.Rect{
-			X: (m.width - w) / 2,
-			Y: (m.height - h) / 2,
-			W: w,
-			H: h,
-		}})
 	case input.ActionSessionSwitcher:
 		m.overlay = newSwitcher(m.sessions)
 	case input.ActionRenameSession:
@@ -324,10 +314,6 @@ func (m *Model) runAction(a input.Action) {
 		if w, ok := m.snap.FocusedWindow(); ok {
 			m.promptWindowName(w)
 		}
-	case input.ActionPrevSession:
-		m.cycleSession(-1)
-	case input.ActionNextSession:
-		m.cycleSession(1)
 	case input.ActionDetach:
 		m.DetachedFrom = m.snap.Name
 	}
@@ -358,22 +344,6 @@ func (m *Model) keepTheme(t theme.Theme) {
 // statusBarRow is the screen row the status bar is drawn on.
 func (m Model) statusBarRow() int {
 	return m.height - statusBarHeight
-}
-
-// cycleSession switches to the session delta places away in the list,
-// wrapping around.
-func (m *Model) cycleSession(delta int) {
-	list := m.sessions.Sessions
-	if len(list) < 2 {
-		return
-	}
-	for i, info := range list {
-		if info.ID == m.sessions.Current {
-			next := list[(i+delta+len(list))%len(list)]
-			m.backend.Apply(domain.SwitchSession{ID: next.ID})
-			return
-		}
-	}
 }
 
 func (m Model) waitEvent() tea.Msg {

@@ -36,6 +36,13 @@ type SwitchSession struct {
 	ID SessionID
 }
 
+// CycleSession attaches the client to the session Delta places along the
+// session list from its own, wrapping around: 1 is the next, -1 the
+// previous.
+type CycleSession struct {
+	Delta int
+}
+
 // RenameSession renames the client's session.
 type RenameSession struct {
 	Name string
@@ -56,7 +63,8 @@ type SplitWindow struct {
 }
 
 // NewWindow opens a window at Frame on top of the others, without splitting
-// any. The frame is kept on screen.
+// any. The frame is kept on screen; an empty one means half the area,
+// centered.
 type NewWindow struct {
 	Frame Rect
 }
@@ -177,6 +185,7 @@ func (SetArea) command()          {}
 func (AttachSession) command()    {}
 func (CreateSession) command()    {}
 func (SwitchSession) command()    {}
+func (CycleSession) command()     {}
 func (RenameSession) command()    {}
 func (NewWindow) command()        {}
 func (SplitWindow) command()      {}

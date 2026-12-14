@@ -47,6 +47,26 @@ func TestMsgSplitsTheWindowItRunsIn(t *testing.T) {
 	}
 }
 
+func TestMsgOpensANewWindow(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	tm.typeLine(binary + " msg new-window")
+	tm.waitFor(" 2 sh ")
+	tm.waitCell(25, 7, "╭") // centered, as ctrl+b c opens it
+}
+
+func TestMsgCannotSwitchSessions(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	tm.typeLine(binary + " msg next-session; echo code=$?")
+	tm.waitFor("code=1")
+	tm.waitFor("next-session only works from the keyboard")
+}
+
 func TestMsgReportsMistakesWithAnExitCode(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

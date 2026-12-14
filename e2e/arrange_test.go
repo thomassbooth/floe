@@ -16,11 +16,11 @@ func TestDraggingDoesNothingOutsideArrangeMode(t *testing.T) {
 }
 
 func TestCtrlDragMovesAndResizesOutsideArrangeMode(t *testing.T) {
-	tm := centeredWindowNormal(t) // window 2 is 50x15 at (25, 7)
+	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
 
 	tm.ctrlDrag(40, 7, 50, 9) // by the title, ten right and two down
 	tm.waitCell(35, 9, "╭")
-	tm.ctrlDrag(84, 23, 89, 25) // by the bottom right corner
+	tm.ctrlDrag(84, 22, 89, 25) // by the bottom right corner
 	tm.waitCell(89, 25, "╯")
 
 	if strings.Contains(tm.screen(), "ARRANGE") {
@@ -50,7 +50,7 @@ func TestStatusBarButtonTogglesArrangeMode(t *testing.T) {
 }
 
 func TestArrangeModeKeyboard(t *testing.T) {
-	tm := centeredWindowNormal(t) // window 2 is 50x15 at (25, 7)
+	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
 	tm.arrange()
 
 	tm.send("ll") // two moves right, two columns each

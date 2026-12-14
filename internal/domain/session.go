@@ -136,11 +136,16 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 }
 
 // OpenAt adds a window showing pane at frame, kept on screen, and focuses
-// it. A window already drawn in exactly that spot pushes the new one down
-// and to the right, so none hides another.
+// it. An empty frame means half the area, centered. A window already drawn
+// in exactly that spot pushes the new one down and to the right, so none
+// hides another.
 func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) {
 	if err := s.canOpen(pane); err != nil {
 		return Window{}, err
+	}
+	if frame.Empty() {
+		w, h := s.area.W/2, s.area.H/2
+		frame = Rect{X: s.area.X + (s.area.W-w)/2, Y: s.area.Y + (s.area.H-h)/2, W: w, H: h}
 	}
 	frame = fit(frame, s.area)
 	for range s.stack.Len() {
