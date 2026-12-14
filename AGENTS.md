@@ -92,6 +92,8 @@ points to; run `shellcheck install.sh` after changing it.
   like `feat:`, no trailing period.
 - Body, when needed: plain prose on what the user sees now and why.
 - Do not add an agent as co-author.
+- Merge pull requests by squashing, so each one lands on main as a single
+  commit whose subject is the pull request's title.
 - A pull request's title is its line in the release notes and the
   changelog, so write it like a commit subject. Label a fix `bug` to list
   it under Fixes, and a change users never see (a refactor, tests, tooling)
