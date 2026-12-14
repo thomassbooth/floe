@@ -210,9 +210,9 @@ Keys are written as `ctrl+a`, `alt+x`, `shift+left`, `H`, `|`, `space`, `tab`,
 name and current keys; some, such as `focus-next`, have no key until you give
 them one. Later lines win.
 
-floe reads the file each time you run `floe`, so detach and run it again
-after a change. If a line is wrong, floe says which in the status bar and
-uses the default keys until it is fixed.
+A change applies as soon as you save, and the status bar says "config
+reloaded". If a line is wrong, floe says which in the status bar and keeps
+the keys it had, or the defaults when floe starts, until it is fixed.
 
 ### Settings
 
@@ -236,8 +236,10 @@ fps 120
 | `dim-unfocused` | `on` or `off` | `on` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 
-floe reads it each time you run `floe`. If a line is wrong, floe says which
-in the status bar and uses the defaults until it is fixed.
+Changes apply as soon as you save, as with `keybinds.conf`. If a line is
+wrong, floe says which in the status bar and keeps the settings it had, or
+the defaults when floe starts, until it is fixed. A theme picked in one
+terminal shows up in every other one attached.
 
 ### Mouse
 

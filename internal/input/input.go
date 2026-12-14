@@ -100,6 +100,10 @@ func (m *Machine) Mode() Mode { return m.mode }
 // Keymap returns the bindings the machine uses.
 func (m *Machine) Keymap() Keymap { return m.keymap }
 
+// SetKeymap switches to new bindings, staying in the current mode so that
+// a reload never drops someone out of arrange mode.
+func (m *Machine) SetKeymap(km Keymap) { m.keymap = km }
+
 // Handle processes a key and returns what it produces, if anything.
 func (m *Machine) Handle(k domain.Key) (Result, bool) {
 	switch m.mode {

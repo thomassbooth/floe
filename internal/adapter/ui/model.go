@@ -58,8 +58,15 @@ type Model struct {
 	// openLink opens a link on the desktop; nil where there is no way to.
 	openLink func(url string) error
 	// themeChosen is set once a theme was picked, now or in an earlier run,
-	// so the terminal's background no longer decides it.
+	// so the terminal's background no longer decides it. savedTheme is the
+	// name last read from or saved to the preferences.
 	themeChosen bool
+	savedTheme  string
+	// source reads the config files again when they change; nil when they
+	// are read only at startup. configNotice is the problem with them
+	// last reported, if any.
+	source       ConfigSource
+	configNotice string
 
 	// frameInterval is how often, at most, the screen is drawn, pane output
 	// is checked for and an animation moves on.
@@ -104,61 +111,46 @@ type Model struct {
 	DetachedFrom string
 }
 
-// Options are the client's choices, from the config files.
+// Options are the client's choices.
 type Options struct {
-	Keymap input.Keymap
+	// Config is what the config files said at startup. Its notice shows
+	// in the status bar until the first key.
+	Config Config
+	// Source reads them again when they change, or on request; nil reads
+	// them only at startup.
+	Source ConfigSource
 	// Prefs keeps the theme; nil remembers nothing.
 	Prefs Preferences
-	// Animations moves windows smoothly when the layout changes.
-	Animations bool
-	// DimUnfocused draws the text of windows without focus faintly.
-	DimUnfocused bool
 	// OpenLink opens a link on the desktop. Nil means links cannot be opened
 	// from here, and following one copies it instead.
 	OpenLink func(url string) error
-	// Notice, such as a problem with the config, shows in the status bar
-	// until the first key.
-	Notice string
-	// FPS is how many times a second, at most, the screen is drawn;
-	// DefaultFPS when not above zero. Bubble Tea should be told the same.
-	FPS int
 }
 
-// New returns a model that drives backend. The theme comes from the
-// preferences when one was saved.
+// New returns a model that drives backend.
 func New(backend Backend, o Options) Model {
-	prefs := o.Prefs
 	m := Model{
-		backend:  backend,
-		keys:     input.NewMachine(o.Keymap),
-		prefs:    prefs,
-		animate:  o.Animations,
-		dim:      o.DimUnfocused,
-		openLink: o.OpenLink,
-		notice:   o.Notice,
-		theme:    theme.MustLookup(theme.Default),
-		scroll:   make(map[domain.PaneID]int),
-		seen:     make(map[domain.PaneID]int),
-		now:      time.Now,
+		backend:      backend,
+		prefs:        o.Prefs,
+		source:       o.Source,
+		openLink:     o.OpenLink,
+		notice:       o.Config.Notice,
+		configNotice: o.Config.Notice,
+		theme:        theme.MustLookup(theme.Default),
+		scroll:       make(map[domain.PaneID]int),
+		seen:         make(map[domain.PaneID]int),
+		now:          time.Now,
 	}
-	fps := o.FPS
-	if fps <= 0 {
-		fps = DefaultFPS
-	}
-	m.frameInterval = time.Second / time.Duration(fps)
-	if prefs != nil {
-		if name, ok := prefs.Theme(); ok {
-			if t, ok := theme.Lookup(name); ok {
-				m.theme, m.themeChosen = t, true
-			}
-		}
-	}
+	m.useConfig(o.Config)
 	return m
 }
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.waitEvent, m.waitChanged, tea.RequestBackgroundColor)
+	cmds := []tea.Cmd{m.waitEvent, m.waitChanged, tea.RequestBackgroundColor}
+	if m.source != nil {
+		cmds = append(cmds, m.waitConfig)
+	}
+	return tea.Batch(cmds...)
 }
 
 // Update implements tea.Model. Bubble Tea asks for the view after every
@@ -278,6 +270,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case animTickMsg:
 		return m, m.stepAnimation(msg.at)
+
+	case configLoadedMsg:
+		return m, m.configLoaded(msg)
 	}
 	return m, nil
 }
@@ -352,6 +347,7 @@ func (m *Model) promptWindowName(w domain.WindowView) {
 func (m *Model) keepTheme(t theme.Theme) {
 	m.theme = t
 	m.themeChosen = true
+	m.savedTheme = t.Name
 	if m.prefs != nil {
 		if err := m.prefs.SetTheme(t.Name); err != nil {
 			m.notice = err.Error()
