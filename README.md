@@ -163,7 +163,6 @@ twice to send `ctrl+b` itself to the program in the window.
 | Keys | Action |
 |---|---|
 | `t` | Pick a theme, with a live preview |
-| `r` | Reload the config files now, in case a change was missed |
 
 ### Arrange mode
 

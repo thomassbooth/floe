@@ -46,9 +46,6 @@ const (
 	// ActionDetach closes this client; the server keeps everything
 	// running.
 	ActionDetach
-	// ActionReloadConfig reads the config files again now, for when a
-	// change to them was not noticed.
-	ActionReloadConfig
 )
 
 // Result is what a key press produces: a command for the server, an action

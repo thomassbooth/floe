@@ -12,7 +12,7 @@ import (
 // WatchInterval is how often a Watcher looks at its files. A change is
 // reported once a file has stayed the same for one interval, so an editor
 // that saves in several steps causes one report.
-const WatchInterval = 250 * time.Millisecond
+const WatchInterval = 500 * time.Millisecond
 
 // Watcher reports when any of a few small files changes. It reads them
 // rather than asking the OS to notify it, so it behaves the same on every

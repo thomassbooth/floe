@@ -43,13 +43,6 @@ func TestABrokenEditKeepsTheLastGoodKeys(t *testing.T) {
 	tm.waitFor(" 3 sh ")
 }
 
-func TestReloadKeyRereadsTheConfig(t *testing.T) {
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	tm.prefix("r")
-	tm.waitFor("config reloaded")
-}
-
 func TestAThemePickedInOneClientShowsInAnother(t *testing.T) {
 	config, runtime := t.TempDir(), runtimeDir(t)
 	a := launchWith(t, options{w: 100, h: 30, config: config, runtime: runtime})

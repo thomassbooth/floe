@@ -36,15 +36,10 @@ type ConfigSource interface {
 	Changed() <-chan struct{}
 }
 
-// configLoadedMsg carries a config read from the files. manual is set when
-// it was asked for with a key rather than noticed.
-type configLoadedMsg struct {
-	config Config
-	manual bool
-}
+// configLoadedMsg carries a config read from the files after they changed.
+type configLoadedMsg struct{ config Config }
 
-// configReloaded is shown when a reload changed something, or was asked
-// for.
+// configReloaded is shown when a reload changed something.
 const configReloaded = "config reloaded"
 
 // waitConfig waits for the files to change and reads them, off the update
@@ -52,16 +47,6 @@ const configReloaded = "config reloaded"
 func (m Model) waitConfig() tea.Msg {
 	<-m.source.Changed()
 	return configLoadedMsg{config: m.source.Load()}
-}
-
-// reloadConfig reads the files now.
-func (m Model) reloadConfig() tea.Cmd {
-	if m.source == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		return configLoadedMsg{config: m.source.Load(), manual: true}
-	}
 }
 
 // configLoaded applies a config read from the files and says how it went.
@@ -73,16 +58,13 @@ func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 	switch {
 	case msg.config.Notice != "":
 		m.notice, m.info = msg.config.Notice, ""
-	case changed || msg.manual || wasBroken:
+	case changed || wasBroken:
 		if wasBroken && m.notice == m.configNotice {
 			m.notice = ""
 		}
 		m.info = configReloaded
 	}
 	m.configNotice = msg.config.Notice
-	if msg.manual {
-		return nil
-	}
 	return m.waitConfig
 }
 

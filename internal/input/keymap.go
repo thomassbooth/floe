@@ -49,7 +49,6 @@ func DefaultKeymap() Keymap {
 			{Name: "kill-session", Keys: []domain.Key{char('q')}, Command: domain.KillSession{}, Group: "Sessions", Help: "kill session"},
 
 			{Name: "theme", Keys: []domain.Key{char('t')}, Action: ActionThemePicker, Group: "General", Help: "theme"},
-			{Name: "reload-config", Keys: []domain.Key{char('r')}, Action: ActionReloadConfig, Group: "General", Help: "reload config"},
 		},
 		Arrange: arrangeBindings(),
 	}

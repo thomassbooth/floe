@@ -286,9 +286,9 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	cmd := m.runAction(res.Action)
+	m.runAction(res.Action)
 	m.apply(res.Command)
-	return cmd
+	return nil
 }
 
 // apply sends a command, if there is one, without waiting for it.
@@ -300,7 +300,7 @@ func (m *Model) apply(cmd domain.Command) {
 	m.unscrollOnInput(cmd)
 }
 
-func (m *Model) runAction(a input.Action) tea.Cmd {
+func (m *Model) runAction(a input.Action) {
 	switch a {
 	case input.ActionThemePicker:
 		m.overlay = newThemePicker(m.theme)
@@ -330,10 +330,7 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		m.cycleSession(1)
 	case input.ActionDetach:
 		m.DetachedFrom = m.snap.Name
-	case input.ActionReloadConfig:
-		return m.reloadConfig()
 	}
-	return nil
 }
 
 // promptWindowName asks for a new name for a window. The prompt starts with

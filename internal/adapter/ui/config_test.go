@@ -12,15 +12,9 @@ import (
 )
 
 // fakeSource is config files that say whatever the test sets.
-type fakeSource struct {
-	config Config
-	loads  int
-}
+type fakeSource struct{ config Config }
 
-func (f *fakeSource) Load() Config {
-	f.loads++
-	return f.config
-}
+func (f *fakeSource) Load() Config { return f.config }
 
 func (f *fakeSource) Changed() <-chan struct{} { return nil }
 
@@ -118,18 +112,12 @@ type errTest string
 
 func (e errTest) Error() string { return string(e) }
 
-func TestAnUnchangedReloadIsQuietUnlessAskedFor(t *testing.T) {
+func TestAnUnchangedReloadIsQuiet(t *testing.T) {
 	c := newClient(t)
 	src := withSource(c)
 	c.noticed(src.config)
 	if c.m.info != "" {
 		t.Fatalf("nothing changed, but the status says %q", c.m.info)
-	}
-
-	c.prefix('r')
-	c.settle()
-	if src.loads != 1 || c.m.info != configReloaded {
-		t.Fatalf("ctrl+b r should read the files and say so: %d loads, info %q", src.loads, c.m.info)
 	}
 }
 
