@@ -44,8 +44,10 @@ release:
 checksum:
   name_template: checksums.txt
 
+# The release notes are GitHub's list of merged pull requests, grouped as
+# .github/release.yml says. CHANGELOG.md is gathered from them afterwards.
 changelog:
-  sort: asc
+  use: github-native
 
 homebrew_casks:
   - name: floe

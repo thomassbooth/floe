@@ -1,0 +1,13 @@
+# How GitHub groups merged pull requests in release notes. GoReleaser asks
+# GitHub for the notes (changelog.use: github-native in .goreleaser.yaml),
+# and scripts/changelog.sh gathers every release's notes into CHANGELOG.md.
+# A pull request's title is its entry, so write it for users.
+changelog:
+  exclude:
+    # Refactors, tests and tooling that users never see.
+    labels: [internal]
+  categories:
+    - title: Fixes
+      labels: [bug]
+    - title: Changes
+      labels: ["*"]

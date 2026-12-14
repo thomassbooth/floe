@@ -32,6 +32,7 @@ points to; run `shellcheck install.sh` after changing it.
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of `floe msg`, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
+| `scripts` | Release tooling: `changelog.sh` writes `CHANGELOG.md` |
 
 ## Rules that the code relies on
 
@@ -91,6 +92,15 @@ points to; run `shellcheck install.sh` after changing it.
   like `feat:`, no trailing period.
 - Body, when needed: plain prose on what the user sees now and why.
 - Do not add an agent as co-author.
+- Merge pull requests by squashing, so each one lands on main as a single
+  commit whose subject is the pull request's title.
+- A pull request's title is its line in the release notes and the
+  changelog, so write it like a commit subject. Label a fix `bug` to list
+  it under Fixes, and a change users never see (a refactor, tests, tooling)
+  `internal` to leave it out.
 - Releases are made by pushing a `v*` tag. GoReleaser builds the archives,
-  publishes the GitHub release and updates the Homebrew tap. Try it locally
-  with `make snapshot`.
+  publishes the GitHub release with GitHub's notes and updates the Homebrew
+  tap. Then the Changelog workflow regenerates `CHANGELOG.md` from every
+  release's notes and commits it to main. Never edit `CHANGELOG.md`; to fix
+  an entry, edit the release's notes on GitHub and run the Changelog
+  workflow from the Actions tab. Try a release locally with `make snapshot`.

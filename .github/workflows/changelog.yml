@@ -1,0 +1,41 @@
+# Regenerates CHANGELOG.md from the GitHub release notes and commits it to
+# main. The release workflow calls it after publishing a release; run it by
+# hand from the Actions tab after editing a release's notes.
+name: Changelog
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Write CHANGELOG.md
+        run: make changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - name: Commit it to main
+        run: |
+          if git diff --quiet -- CHANGELOG.md && git ls-files --error-unmatch CHANGELOG.md >/dev/null 2>&1; then
+            echo "CHANGELOG.md is up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "Update the changelog"
+          # main may have moved since the checkout; the changelog commit
+          # touches only CHANGELOG.md, so rebasing it is safe.
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1
