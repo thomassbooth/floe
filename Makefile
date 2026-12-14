@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check fmt-check vet unit e2e snapshot clean help
+.PHONY: build install uninstall test test-short check fmt-check vet unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -44,6 +44,9 @@ e2e: ## Run the end-to-end tests
 
 snapshot: ## Build a release into dist/ without publishing it
 	goreleaser release --snapshot --clean
+
+changelog: ## Write CHANGELOG.md from the GitHub release notes (needs gh and jq)
+	sh scripts/changelog.sh
 
 clean: ## Remove build output
 	rm -rf floe dist

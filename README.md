@@ -317,7 +317,8 @@ make help         # every target
 
 CI runs every test on macOS and Linux. To release, push a tag such as
 `v0.1.0`: GoReleaser builds the archives, publishes a GitHub release and
-updates the Homebrew tap.
+updates the Homebrew tap, and [CHANGELOG.md](CHANGELOG.md) is regenerated
+from the release notes.
 
 The end-to-end tests run the real binary in a pseudo-terminal, each with its
 own server, settings and state, so they never touch yours. See
