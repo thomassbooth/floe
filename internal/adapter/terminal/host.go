@@ -281,23 +281,25 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 	p.emu.SendMouse(toVTMouse(ev))
 }
 
-// WorkingDir returns the directory a pane's shell is in: the one it last
-// reported, or else what the operating system says.
+// WorkingDir returns the directory a pane's shell is in. That is the one
+// the shell last reported, if it reports them; before the shell has
+// started, the one it is to start in; and otherwise whatever the operating
+// system says, which can be slow to ask.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	p, ok := h.pane(id)
 	if !ok {
 		return "", false
 	}
 	p.mu.Lock()
-	dir, cmd, start := p.oscDir, p.cmd, p.startDir
+	reported, shell, startDir := p.oscDir, p.cmd, p.startDir
 	p.mu.Unlock()
 	switch {
-	case dir != "":
-		return dir, true
-	case cmd == nil: // not started yet: where it will start, if known
-		return start, start != ""
+	case reported != "":
+		return reported, true
+	case shell == nil:
+		return startDir, startDir != ""
 	}
-	return workingDir(cmd.Process.Pid)
+	return workingDir(shell.Process.Pid)
 }
 
 // Notices implements service.PaneHost.
