@@ -52,11 +52,11 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.RenameSession{Name: "renamed"},
 		domain.KillSession{ID: 2},
 		domain.NewWindow{Frame: r},
-		domain.SplitWindow{Dir: domain.Right},
-		domain.FocusDirection{Dir: domain.Up},
+		domain.SplitWindow{ID: 2, Dir: domain.Right},
+		domain.FocusDirection{ID: 2, Dir: domain.Up},
 		domain.FocusWindow{ID: 4},
-		domain.ResizeWindow{Dir: domain.Left, Amount: 2},
-		domain.MoveWindow{Dir: domain.Down, Amount: 1},
+		domain.ResizeWindow{ID: 2, Dir: domain.Left, Amount: 2},
+		domain.MoveWindow{ID: 2, Dir: domain.Down, Amount: 1},
 		domain.CycleFocus{Delta: -1},
 		domain.PlaceWindow{ID: 2, Frame: r},
 		domain.ResizeWindowEdge{ID: 2, Edge: domain.Right, Position: 40},
@@ -69,8 +69,9 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.Paste{Text: "pasted\ntext"},
 		domain.MinimizeWindow{ID: 3},
 		domain.RestoreMinimized{},
-		domain.TogglePin{},
+		domain.TogglePin{ID: 4},
 		domain.RenameWindow{ID: 3, Name: "build"},
+		domain.Scripted{Pane: 7, Command: domain.RenameWindow{Name: "logs"}},
 	}
 	if len(samples) != len(commands) {
 		t.Fatalf("%d samples for %d registered commands", len(samples), len(commands))

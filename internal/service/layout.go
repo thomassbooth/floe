@@ -47,15 +47,16 @@ func (l *layoutService) setArea(sess *domain.Session, size domain.Size) bool {
 	return true
 }
 
-// resize grows or shrinks the focused window. It reports whether the layout
-// changed.
-func (l *layoutService) resize(sess *domain.Session, dir domain.Direction, amount int) bool {
-	return sess.Resize(dir, amount)
+// resize grows or shrinks a window, or the focused one when id is zero. It
+// reports whether the layout changed.
+func (l *layoutService) resize(sess *domain.Session, id domain.WindowID, dir domain.Direction, amount int) bool {
+	return sess.Resize(id, dir, amount)
 }
 
-// move shifts the focused window. It reports whether the layout changed.
-func (l *layoutService) move(sess *domain.Session, dir domain.Direction, amount int) bool {
-	return sess.Move(dir, amount)
+// move shifts a window, or the focused one when id is zero. It reports
+// whether the layout changed.
+func (l *layoutService) move(sess *domain.Session, id domain.WindowID, dir domain.Direction, amount int) bool {
+	return sess.Move(id, dir, amount)
 }
 
 // place moves and sizes a window. It reports whether the layout changed.
@@ -101,10 +102,10 @@ func (l *layoutService) restoreMinimized(sess *domain.Session) bool {
 	return sess.RestoreMinimized()
 }
 
-// togglePin pins or unpins the focused window. It reports whether the layout
-// changed.
-func (l *layoutService) togglePin(sess *domain.Session) bool {
-	return sess.TogglePin()
+// togglePin pins or unpins a window, or the focused one when id is zero. It
+// reports whether the layout changed.
+func (l *layoutService) togglePin(sess *domain.Session, id domain.WindowID) bool {
+	return sess.TogglePin(id)
 }
 
 // snap moves a window into a zone of the screen. It reports whether the

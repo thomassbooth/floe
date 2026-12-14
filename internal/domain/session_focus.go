@@ -82,10 +82,11 @@ func (s *Session) RestoreMinimized() bool {
 	return s.Focus(s.minimized[len(s.minimized)-1])
 }
 
-// TogglePin keeps the focused window above unpinned ones even when another
-// has focus, or stops doing so. It reports whether there was a window to pin.
-func (s *Session) TogglePin() bool {
-	id, ok := s.focused()
+// TogglePin keeps a window, or the focused one when id is zero, above
+// unpinned ones even when another has focus, or stops doing so. It reports
+// whether there was a window to pin.
+func (s *Session) TogglePin(id WindowID) bool {
+	id, ok := s.pick(id)
 	if !ok {
 		return false
 	}
@@ -126,11 +127,11 @@ func (s *Session) unfocusedWindowFor(pane PaneID) (*Window, bool) {
 	return s.windows[id], true
 }
 
-// FocusDirection moves focus to the neighbor of the focused window in
-// direction dir, preferring recently focused windows on ties. It reports
-// whether focus changed.
-func (s *Session) FocusDirection(dir Direction) bool {
-	cur, ok := s.focused()
+// FocusDirection moves focus to the neighbor of a window, or of the focused
+// one when from is zero, in direction dir, preferring recently focused
+// windows on ties. It reports whether focus changed.
+func (s *Session) FocusDirection(from WindowID, dir Direction) bool {
+	cur, ok := s.pick(from)
 	if !ok {
 		return false
 	}

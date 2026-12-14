@@ -64,7 +64,7 @@ func (s *sessionService) ensureStarted(sess *domain.Session) (bool, error) {
 		return false, nil
 	}
 	s.started[sess.ID()] = true
-	if err := s.windows.open(sess, domain.Right); err != nil {
+	if err := s.windows.open(sess, 0, domain.Right); err != nil {
 		return false, err
 	}
 	return true, nil

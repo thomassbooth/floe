@@ -1,0 +1,152 @@
+package input
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// Message is something a script can tell floe with floe msg, such as
+// "split-right" or "rename-window logs". Messages share their names with
+// key bindings, so what a key does and what a script asks for read the
+// same.
+type Message struct {
+	Name string
+	// Args describes the arguments it takes, such as "NAME", or is empty.
+	Args string
+	Help string
+	// parse builds the command from the arguments after the name.
+	parse func(args []string) (domain.Command, error)
+}
+
+// Messages lists every message, in the order help shows them.
+func Messages() []Message {
+	var out []Message
+	seen := map[string]bool{}
+	add := func(b Binding) {
+		if seen[b.Name] {
+			return
+		}
+		seen[b.Name] = true
+		if m, ok := messageFor(b); ok {
+			out = append(out, m)
+		}
+	}
+	km := DefaultKeymap()
+	for _, b := range km.Bindings {
+		add(b)
+	}
+	// Arrange mode adds the moves, which have no binding outside it.
+	for _, b := range km.Arrange {
+		add(b)
+	}
+	return out
+}
+
+// ParseMessage turns the words after "floe msg" into a command.
+func ParseMessage(args []string) (domain.Command, error) {
+	if len(args) == 0 {
+		return nil, fmt.Errorf("no message given (floe msg help lists them)")
+	}
+	name, rest := args[0], args[1:]
+	all := Messages()
+	i := slices.IndexFunc(all, func(m Message) bool { return m.Name == name })
+	if i < 0 {
+		km := DefaultKeymap()
+		if slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange), func(b Binding) bool { return b.Name == name }) {
+			return nil, fmt.Errorf("%s only works from the keyboard", name)
+		}
+		return nil, fmt.Errorf("unknown message %q (floe msg help lists them)", name)
+	}
+	cmd, err := all[i].parse(rest)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return cmd, nil
+}
+
+// messageHelp replaces help written to sit next to a key, which can lean on
+// its group or table, where it would be unclear in a list of messages.
+var messageHelp = map[string]string{
+	"tidy":           "snap every window into a layout that fills the screen",
+	"maximize":       "make the window fill the screen, or put it back",
+	"minimize":       "hide the window; its program keeps running",
+	"restore":        "show the most recently minimized window",
+	"pin":            "keep the window above the others, or stop",
+	"close":          "close the window and end its program",
+	"kill-session":   "end the session and every program in it",
+	"rename-session": "rename session",
+	"move-left":      "move left",
+	"move-down":      "move down",
+	"move-up":        "move up",
+	"move-right":     "move right",
+}
+
+// messageFor makes a binding into a message, if a script can send it.
+func messageFor(b Binding) (Message, bool) {
+	m := Message{Name: b.Name, Help: b.Help}
+	if h, ok := messageHelp[b.Name]; ok {
+		m.Help = h
+	}
+	switch b.Action {
+	case ActionRenameWindow:
+		m.Args, m.parse = "NAME", named(func(n string) domain.Command { return domain.RenameWindow{Name: n} })
+		return m, true
+	case ActionRenameSession:
+		m.Args, m.parse = "NAME", named(func(n string) domain.Command { return domain.RenameSession{Name: n} })
+		return m, true
+	case ActionNone:
+	default:
+		return Message{}, false
+	}
+
+	switch c := b.Command.(type) {
+	case domain.CreateSession:
+		// A session made by a script would have no screen to size it until
+		// someone attached, so new sessions come from the keyboard.
+		return Message{}, false
+	case domain.ResizeWindow:
+		m.Args, m.parse = "[CELLS]", cells(c.Amount, func(n int) domain.Command { c.Amount = n; return c })
+	case domain.MoveWindow:
+		m.Args, m.parse = "[CELLS]", cells(c.Amount, func(n int) domain.Command { c.Amount = n; return c })
+	default:
+		m.parse = func(args []string) (domain.Command, error) {
+			if len(args) > 0 {
+				return nil, fmt.Errorf("takes no arguments")
+			}
+			return c, nil
+		}
+	}
+	return m, true
+}
+
+// named parses the rest of the words as a name.
+func named(build func(string) domain.Command) func([]string) (domain.Command, error) {
+	return func(args []string) (domain.Command, error) {
+		name := strings.Join(args, " ")
+		if strings.TrimSpace(name) == "" {
+			return nil, fmt.Errorf("needs a name")
+		}
+		return build(name), nil
+	}
+}
+
+// cells parses an optional count of cells, which defaults to def.
+func cells(def int, build func(int) domain.Command) func([]string) (domain.Command, error) {
+	return func(args []string) (domain.Command, error) {
+		switch len(args) {
+		case 0:
+			return build(def), nil
+		case 1:
+			n, err := strconv.Atoi(args[0])
+			if err != nil || n < 1 {
+				return nil, fmt.Errorf("%q is not a number of cells", args[0])
+			}
+			return build(n), nil
+		}
+		return nil, fmt.Errorf("takes at most one number of cells")
+	}
+}

@@ -141,6 +141,17 @@ sequenceDiagram
     UI-->>You: redraw
 ```
 
+## A script's message
+
+`floe msg` is a short-lived client of its own. It connects, sends one
+command wrapped in `domain.Scripted` with the pane from `FLOE_PANE`, waits
+for the result and exits. It never attaches to a session, so it cannot
+change anyone's screen size or which session they see. The service turns
+the pane into its session and window (`service/scripted.go`), aims the
+command at that window instead of the focused one (`domain/scripted.go`,
+which also decides what a script may send), and runs it exactly as if a key
+had sent it.
+
 ## Why the split was cheap
 
 The UI only knows the `ui.Backend` port, and the service only knows its own
@@ -154,7 +165,7 @@ either of them.
 |---|---|
 | A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
-| A key binding | `input/keymap.go`; its name then works in `keybinds.conf` |
+| A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and in `floe msg` once `Scripted.Aimed` in `domain/scripted.go` allows its command |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go` |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |

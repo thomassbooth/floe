@@ -17,6 +17,8 @@ With no command, attach to the floe server, starting it if needed.
 Commands:
   kill-server   stop the server and every program in it; layouts are kept
   keys          list every key binding, as set in keybinds.conf
+  msg           tell floe to do something, from a script; floe msg help
+                lists what it can do
   version       show the version
   help          show this help
 `
@@ -40,6 +42,8 @@ func run(args []string) error {
 		return killServer()
 	case "keys":
 		return listKeys(os.Stdout)
+	case "msg":
+		return sendMessage(args[1:])
 	case "version", "-v", "--version":
 		fmt.Println("floe", release())
 		return nil

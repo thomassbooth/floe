@@ -15,10 +15,10 @@ func (s *Session) Place(id WindowID, frame Rect) bool {
 	return s.stack.SetFrame(id, fit(frame, s.area))
 }
 
-// Move shifts the focused window amount cells in direction dir, keeping it
-// on screen. It reports whether the window moved.
-func (s *Session) Move(dir Direction, amount int) bool {
-	id, ok := s.focused()
+// Move shifts a window, or the focused one when id is zero, amount cells in
+// direction dir, keeping it on screen. It reports whether the window moved.
+func (s *Session) Move(id WindowID, dir Direction, amount int) bool {
+	id, ok := s.pick(id)
 	if !ok {
 		return false
 	}
@@ -61,11 +61,11 @@ func (s *Session) ResizeEdge(id WindowID, edge Direction, pos int) bool {
 	return s.Place(id, f)
 }
 
-// Resize grows (Right, Down) or shrinks (Left, Up) the focused window by
-// amount cells. A window against the screen edge grows the other way. It
-// reports whether the window changed.
-func (s *Session) Resize(dir Direction, amount int) bool {
-	id, ok := s.focused()
+// Resize grows (Right, Down) or shrinks (Left, Up) a window, or the focused
+// one when id is zero, by amount cells. A window against the screen edge
+// grows the other way. It reports whether the window changed.
+func (s *Session) Resize(id WindowID, dir Direction, amount int) bool {
+	id, ok := s.pick(id)
 	if !ok {
 		return false
 	}

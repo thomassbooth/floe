@@ -162,20 +162,32 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			}
 			id = sess.ID()
 		}
-		sess, ok := s.server.Session(id)
-		if !ok {
-			return fmt.Errorf("kill session %d: %w", id, domain.ErrUnknownSession)
-		}
-		if s.sessions.kill(sess) {
-			s.removeSession(sess, nil)
-		}
-		return nil
+		return s.killSession(id)
+	case domain.Scripted:
+		return s.applyScripted(c)
 	}
 
 	sess, ok := s.clients.session(client)
 	if !ok {
 		return errNotAttached
 	}
+	return s.applyTo(sess, cmd)
+}
+
+// killSession ends a session and every window in it.
+func (s *Service) killSession(id domain.SessionID) error {
+	sess, ok := s.server.Session(id)
+	if !ok {
+		return fmt.Errorf("kill session %d: %w", id, domain.ErrUnknownSession)
+	}
+	if s.sessions.kill(sess) {
+		s.removeSession(sess, nil)
+	}
+	return nil
+}
+
+// applyTo carries out a command that acts on one session's windows.
+func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	switch c := cmd.(type) {
 	case domain.RenameSession:
 		if err := s.sessions.rename(sess, c.Name); err != nil {
@@ -186,7 +198,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		if s.sessions.ending(sess) {
 			return errEnding
 		}
-		if err := s.windows.open(sess, c.Dir); err != nil {
+		if err := s.windows.open(sess, c.ID, c.Dir); err != nil {
 			return err
 		}
 		s.markDirty(sess.ID())
@@ -201,7 +213,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	case domain.CloseWindow:
 		return s.windows.close(sess, c.ID)
 	case domain.FocusDirection:
-		if s.focus.direction(sess, c.Dir) {
+		if s.focus.direction(sess, c.ID, c.Dir) {
 			s.markDirty(sess.ID())
 		}
 	case domain.FocusWindow:
@@ -213,11 +225,11 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			s.markDirty(sess.ID())
 		}
 	case domain.MoveWindow:
-		if s.layout.move(sess, c.Dir, c.Amount) {
+		if s.layout.move(sess, c.ID, c.Dir, c.Amount) {
 			s.markDirty(sess.ID())
 		}
 	case domain.ResizeWindow:
-		if s.layout.resize(sess, c.Dir, c.Amount) {
+		if s.layout.resize(sess, c.ID, c.Dir, c.Amount) {
 			s.markDirty(sess.ID())
 		}
 	case domain.PlaceWindow:
@@ -249,7 +261,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			s.markDirty(sess.ID())
 		}
 	case domain.TogglePin:
-		if s.layout.togglePin(sess) {
+		if s.layout.togglePin(sess, c.ID) {
 			s.markDirty(sess.ID())
 		}
 	case domain.RenameWindow:

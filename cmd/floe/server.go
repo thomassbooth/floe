@@ -22,6 +22,10 @@ import (
 // is being run inside itself.
 const insideEnv = "FLOE"
 
+// paneEnv is set in every pane to its pane's ID, so floe msg acts on the
+// window it is run in.
+const paneEnv = "FLOE_PANE"
+
 // runServer is the background server: it runs the sessions and serves
 // clients until the last session ends or it is told to stop.
 func runServer(args []string) error {
@@ -91,8 +95,9 @@ func serve(ready func(string)) error {
 		return err
 	}
 	host := terminal.NewHost(terminal.Options{
-		Shell: shell,
-		Env:   []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path},
+		Shell:   shell,
+		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path},
+		PaneEnv: paneEnv,
 	})
 	defer host.Close()
 	svc := service.New(host, service.Options{

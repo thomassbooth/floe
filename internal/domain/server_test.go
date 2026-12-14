@@ -72,8 +72,8 @@ func TestServerPaneIDsAreUniqueAcrossSessions(t *testing.T) {
 	if pa == pb {
 		t.Fatal("pane IDs collide")
 	}
-	a.OpenWindow("sh", Right, pa)
-	b.OpenWindow("sh", Right, pb)
+	a.OpenWindow("sh", 0, Right, pa)
+	b.OpenWindow("sh", 0, Right, pb)
 
 	if got, ok := s.SessionForPane(pb); !ok || got != b {
 		t.Fatal("pane lookup across sessions failed")
@@ -158,20 +158,20 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	s := NewServer()
 	work := mustCreate(t, s, "work")
 	work.SetArea(screen)
-	work.OpenWindow("vim", Right, s.NewPaneID())
-	work.OpenWindow("sh", Right, s.NewPaneID())
-	work.OpenWindow("top", Down, s.NewPaneID())
+	work.OpenWindow("vim", 0, Right, s.NewPaneID())
+	work.OpenWindow("sh", 0, Right, s.NewPaneID())
+	work.OpenWindow("top", 0, Down, s.NewPaneID())
 	work.Minimize(3)
 	work.Snap(2, ZoneRight)
 	work.Focus(2)
-	work.TogglePin()
+	work.TogglePin(0)
 	if err := work.RenameWindow(2, "build"); err != nil {
 		t.Fatal(err)
 	}
 	work.Focus(1)
 	other := mustCreate(t, s, "other")
 	other.SetArea(Rect{W: 100, H: 30})
-	other.OpenWindow("sh", Right, s.NewPaneID())
+	other.OpenWindow("sh", 0, Right, s.NewPaneID())
 
 	saved := s.Save()
 	if len(saved) != 2 || saved[0].Name != "work" || len(saved[0].Windows) != 3 {
@@ -213,7 +213,7 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 		t.Fatal("a name already in use cannot be restored twice")
 	}
 	// New windows continue the numbering.
-	w, _ := got.OpenWindow("sh", Down, fresh.NewPaneID())
+	w, _ := got.OpenWindow("sh", 0, Down, fresh.NewPaneID())
 	if w.ID != 4 {
 		t.Fatalf("next window = %d, want 4", w.ID)
 	}

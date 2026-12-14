@@ -127,3 +127,37 @@ func TestServiceMovesAndCyclesWindows(t *testing.T) {
 		t.Fatalf("focus = %d, want 1", snap.Focused)
 	}
 }
+
+func TestServiceResizesMovesAndPinsAGivenWindow(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	c.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})
+	c.layoutUntil(windows(2))
+
+	// Window 2 has focus throughout; every command is for window 1.
+	win := func(s domain.Snapshot, id domain.WindowID) domain.WindowView {
+		for _, w := range s.Windows {
+			if w.ID == id {
+				return w
+			}
+		}
+		t.Fatalf("no window %d in %+v", id, s)
+		return domain.WindowView{}
+	}
+	c.apply(domain.ResizeWindow{ID: 1, Dir: domain.Left, Amount: 10})
+	if w := win(c.layout(), 1); w.Frame.W != 70 {
+		t.Fatalf("window 1 = %+v, want 70 wide", w.Frame)
+	}
+	c.apply(domain.MoveWindow{ID: 1, Dir: domain.Right, Amount: 4})
+	if w := win(c.layout(), 1); w.Frame.X != 4 {
+		t.Fatalf("window 1 = %+v, want moved to x 4", w.Frame)
+	}
+	c.apply(domain.TogglePin{ID: 1})
+	snap := c.layout()
+	if !win(snap, 1).Pinned || win(snap, 2).Pinned {
+		t.Fatalf("only window 1 should be pinned: %+v", snap.Windows)
+	}
+	if snap.Focused != 2 {
+		t.Fatalf("focus = %d, want it left on window 2", snap.Focused)
+	}
+}

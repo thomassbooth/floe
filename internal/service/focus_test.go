@@ -35,3 +35,20 @@ func TestServiceSkipsLayoutWhenFocusCannotMove(t *testing.T) {
 		t.Fatalf("expected only the resize layout, got %+v", snap)
 	}
 }
+
+func TestServiceMovesFocusFromAGivenWindow(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	c.apply(domain.SplitWindow{Dir: domain.Right})
+	c.apply(domain.SplitWindow{Dir: domain.Down})
+	c.layoutUntil(windows(3))
+
+	// Window 1 has focus and nothing above it, but window 3 has window 2
+	// above it.
+	c.apply(domain.FocusWindow{ID: 1})
+	c.layoutUntil(func(s domain.Snapshot) bool { return s.Focused == 1 })
+	c.apply(domain.FocusDirection{ID: 3, Dir: domain.Up})
+	if snap := c.layout(); snap.Focused != 2 {
+		t.Fatalf("focus = %d, want 2", snap.Focused)
+	}
+}
