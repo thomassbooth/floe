@@ -26,6 +26,7 @@ var rules = map[string]struct {
 	"internal/atomicfile":       {},
 	"internal/input":            {project: []string{"internal/domain"}},
 	"internal/protocol":         {project: []string{"internal/domain"}},
+	"internal/script":           {project: []string{"internal/domain", "internal/input"}},
 	"internal/service":          {project: []string{"internal/domain", "internal/queue"}},
 	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
 	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
@@ -34,7 +35,7 @@ var rules = map[string]struct {
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
-	"cmd/floe":                  {project: []string{"internal/adapter/opener", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/input", "internal/service"}, thirdParty: true},
+	"cmd/floe":                  {project: []string{"internal/adapter/opener", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/input", "internal/script", "internal/service"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 

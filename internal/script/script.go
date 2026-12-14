@@ -1,4 +1,8 @@
-package input
+// Package script is what a script can tell floe with floe msg: the names
+// of the messages, the words they take, and the commands they make. The
+// names are those of the key bindings, so what a key does and what a script
+// asks for read the same.
+package script
 
 import (
 	"fmt"
@@ -7,12 +11,11 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/input"
 )
 
-// Message is something a script can tell floe with floe msg, such as
-// "split-right" or "rename-window logs". Messages share their names with
-// key bindings, so what a key does and what a script asks for read the
-// same.
+// Message is something a script can tell floe, such as "split-right" or
+// "rename-window logs".
 type Message struct {
 	Name string
 	// Args describes the arguments it takes, such as "NAME", or is empty.
@@ -26,7 +29,7 @@ type Message struct {
 func Messages() []Message {
 	var out []Message
 	seen := map[string]bool{}
-	add := func(b Binding) {
+	add := func(b input.Binding) {
 		if seen[b.Name] {
 			return
 		}
@@ -35,7 +38,7 @@ func Messages() []Message {
 			out = append(out, m)
 		}
 	}
-	km := DefaultKeymap()
+	km := input.DefaultKeymap()
 	for _, b := range km.Bindings {
 		add(b)
 	}
@@ -46,8 +49,8 @@ func Messages() []Message {
 	return out
 }
 
-// ParseMessage turns the words after "floe msg" into a command.
-func ParseMessage(args []string) (domain.Command, error) {
+// Parse turns the words after "floe msg" into a command.
+func Parse(args []string) (domain.Command, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("no message given (floe msg help lists them)")
 	}
@@ -55,8 +58,8 @@ func ParseMessage(args []string) (domain.Command, error) {
 	all := Messages()
 	i := slices.IndexFunc(all, func(m Message) bool { return m.Name == name })
 	if i < 0 {
-		km := DefaultKeymap()
-		if slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange), func(b Binding) bool { return b.Name == name }) {
+		km := input.DefaultKeymap()
+		if slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange), func(b input.Binding) bool { return b.Name == name }) {
 			return nil, fmt.Errorf("%s only works from the keyboard", name)
 		}
 		return nil, fmt.Errorf("unknown message %q (floe msg help lists them)", name)
@@ -86,19 +89,19 @@ var messageHelp = map[string]string{
 }
 
 // messageFor makes a binding into a message, if a script can send it.
-func messageFor(b Binding) (Message, bool) {
+func messageFor(b input.Binding) (Message, bool) {
 	m := Message{Name: b.Name, Help: b.Help}
 	if h, ok := messageHelp[b.Name]; ok {
 		m.Help = h
 	}
 	switch b.Action {
-	case ActionRenameWindow:
+	case input.ActionRenameWindow:
 		m.Args, m.parse = "NAME", named(func(n string) domain.Command { return domain.RenameWindow{Name: n} })
 		return m, true
-	case ActionRenameSession:
+	case input.ActionRenameSession:
 		m.Args, m.parse = "NAME", named(func(n string) domain.Command { return domain.RenameSession{Name: n} })
 		return m, true
-	case ActionNone:
+	case input.ActionNone:
 	default:
 		return Message{}, false
 	}

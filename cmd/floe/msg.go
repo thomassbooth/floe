@@ -11,7 +11,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/script"
 )
 
 // msgTimeout is how long floe msg waits for the server to answer.
@@ -32,7 +32,7 @@ func sendMessage(args []string) error {
 	if len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		return listMessages(os.Stdout)
 	}
-	cmd, err := input.ParseMessage(args)
+	cmd, err := script.Parse(args)
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func currentPane() (domain.PaneID, error) {
 func listMessages(w io.Writer) error {
 	fmt.Fprint(w, msgUsage)
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	for _, m := range input.Messages() {
+	for _, m := range script.Messages() {
 		usage := m.Name
 		if m.Args != "" {
 			usage += " " + m.Args
