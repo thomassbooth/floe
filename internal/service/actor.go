@@ -162,20 +162,32 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			}
 			id = sess.ID()
 		}
-		sess, ok := s.server.Session(id)
-		if !ok {
-			return fmt.Errorf("kill session %d: %w", id, domain.ErrUnknownSession)
-		}
-		if s.sessions.kill(sess) {
-			s.removeSession(sess, nil)
-		}
-		return nil
+		return s.killSession(id)
+	case domain.Scripted:
+		return s.applyScripted(c)
 	}
 
 	sess, ok := s.clients.session(client)
 	if !ok {
 		return errNotAttached
 	}
+	return s.applyTo(sess, cmd)
+}
+
+// killSession ends a session and every window in it.
+func (s *Service) killSession(id domain.SessionID) error {
+	sess, ok := s.server.Session(id)
+	if !ok {
+		return fmt.Errorf("kill session %d: %w", id, domain.ErrUnknownSession)
+	}
+	if s.sessions.kill(sess) {
+		s.removeSession(sess, nil)
+	}
+	return nil
+}
+
+// applyTo carries out a command that acts on one session's windows.
+func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	switch c := cmd.(type) {
 	case domain.RenameSession:
 		if err := s.sessions.rename(sess, c.Name); err != nil {

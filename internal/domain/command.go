@@ -173,6 +173,16 @@ type Paste struct {
 	Text string
 }
 
+// Scripted is a command from a script rather than from someone at a
+// screen. It acts on the session showing Pane and, where the command takes
+// a window and names none, on Pane's window. A zero Pane means the most
+// recently used session and its focused window. Commands that would
+// change what the sender is looking at, such as attaching, are refused.
+type Scripted struct {
+	Pane    PaneID
+	Command Command
+}
+
 func (SetArea) command()          {}
 func (AttachSession) command()    {}
 func (CreateSession) command()    {}
@@ -199,3 +209,4 @@ func (KillSession) command()      {}
 func (SendMouse) command()        {}
 func (SendKey) command()          {}
 func (Paste) command()            {}
+func (Scripted) command()         {}
