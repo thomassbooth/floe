@@ -55,8 +55,8 @@ func (s *Service) Run(ctx context.Context) error {
 			for _, req := range s.inbox.Drain() {
 				s.handle(req)
 			}
-		case id := <-s.host.Exited():
-			s.paneExited(id)
+		case exit := <-s.host.Exited():
+			s.paneExited(exit)
 		case <-s.host.Changed():
 			s.paneOutput()
 		case <-s.activity.due():
@@ -264,15 +264,30 @@ func (s *Service) refreshArea(id domain.SessionID) {
 	}
 }
 
-func (s *Service) paneExited(id domain.PaneID) {
-	s.activity.forget(id)
-	sess, closed := s.windows.paneExited(id)
+// paneExited closes the window of a pane whose process ended. One that
+// never started says why to the session's clients; when it was the
+// session's last window, the session ends with that reason.
+func (s *Service) paneExited(exit domain.PaneExit) {
+	s.activity.forget(exit.Pane)
+	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
 		return
 	}
 	s.markDirty(sess.ID())
+	clients := s.server.ClientsOf(sess.ID())
+	if exit.Err != nil && len(clients) == 0 {
+		// No one is looking, as when restoring at startup: tell whoever
+		// connects next.
+		s.persist.fail(exit.Err)
+	}
 	if sess.Len() == 0 {
-		s.removeSession(sess, nil)
+		s.removeSession(sess, exit.Err)
+		return
+	}
+	if exit.Err != nil {
+		for _, c := range clients {
+			s.clients.send(c, domain.CommandFailed{Err: exit.Err})
+		}
 	}
 }
 

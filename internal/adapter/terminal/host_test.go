@@ -45,8 +45,8 @@ func waitExited(t *testing.T, h *Host, id domain.PaneID) {
 	t.Helper()
 	select {
 	case got := <-h.Exited():
-		if got != id {
-			t.Fatalf("pane %d exited, want %d", got, id)
+		if got.Pane != id || got.Err != nil {
+			t.Fatalf("exit = %+v, want pane %d ending normally", got, id)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("pane did not exit")
@@ -54,6 +54,25 @@ func waitExited(t *testing.T, h *Host, id domain.PaneID) {
 	if _, ok := h.Grid(id, 0); ok {
 		t.Fatal("exited pane should be forgotten")
 	}
+}
+
+// A new window takes the directory of the window it opens from, and keys
+// typed before its shell has started still reach it.
+func TestHostStartsInTheDirectoryOfAnotherPane(t *testing.T) {
+	h := newTestHost(t)
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	h.Spawn(1, domain.Size{W: 250, H: 10}, dir, 0)
+	h.Spawn(2, domain.Size{W: 250, H: 10}, "", 1)
+	h.Paste(2, "pwd\r")
+	waitForText(t, h, 2, dir)
+}
+
+// A pane killed before its shell has started never starts one.
+func TestHostKillBeforeTheShellStarts(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0)
+	h.Kill(1)
+	waitExited(t, h, 1)
 }
 
 func newTestHost(t *testing.T) *Host {
@@ -64,9 +83,7 @@ func newTestHost(t *testing.T) *Host {
 
 func TestHostRunsShellAndTypesKeys(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 40, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0)
 	t.Cleanup(func() { h.Kill(1) })
 
 	for _, r := range "echo $((6*7))" {
@@ -89,9 +106,7 @@ func TestHostTellsEachPaneItsID(t *testing.T) {
 	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"PS1=$ ", "ENV="}, PaneEnv: "TEST_PANE"})
 	t.Cleanup(h.Close)
 	for _, id := range []domain.PaneID{3, 7} {
-		if err := h.Spawn(id, domain.Size{W: 40, H: 10}, ""); err != nil {
-			t.Fatal(err)
-		}
+		h.Spawn(id, domain.Size{W: 40, H: 10}, "", 0)
 		t.Cleanup(func() { h.Kill(id) })
 		for _, r := range "echo pane=$TEST_PANE." {
 			h.SendKey(id, domain.Key{Code: r, Text: string(r)})
@@ -104,9 +119,7 @@ func TestHostTellsEachPaneItsID(t *testing.T) {
 
 func TestHostKeepsLinksProgramsPrint(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 60, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0)
 	t.Cleanup(func() { h.Kill(1) })
 
 	// Two cells of one link, one of another that is not safe, one of none.
@@ -138,9 +151,7 @@ func TestHostKeepsLinksProgramsPrint(t *testing.T) {
 
 func TestHostResizeReachesTheShell(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 40, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0)
 	t.Cleanup(func() { h.Kill(1) })
 
 	h.Resize(1, domain.Size{W: 50, H: 12})
@@ -153,18 +164,14 @@ func TestHostResizeReachesTheShell(t *testing.T) {
 
 func TestHostReportsShellExit(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(7, domain.Size{W: 40, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(7, domain.Size{W: 40, H: 10}, "", 0)
 	h.Paste(7, "exit\r")
 	waitExited(t, h, 7)
 }
 
 func TestHostKillEndsShell(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(3, domain.Size{W: 40, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(3, domain.Size{W: 40, H: 10}, "", 0)
 	h.Kill(3)
 	waitExited(t, h, 3)
 }
@@ -172,8 +179,14 @@ func TestHostKillEndsShell(t *testing.T) {
 func TestHostSpawnFailure(t *testing.T) {
 	h := NewHost(Options{Shell: "/nonexistent/shell"})
 	t.Cleanup(h.Close)
-	if err := h.Spawn(1, domain.Size{W: 10, H: 10}, ""); err == nil {
-		t.Fatal("expected an error")
+	h.Spawn(1, domain.Size{W: 10, H: 10}, "", 0)
+	select {
+	case exit := <-h.Exited():
+		if exit.Pane != 1 || exit.Err == nil {
+			t.Fatalf("exit = %+v, want pane 1 with the reason", exit)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a shell that cannot start should be reported as exited")
 	}
 }
 
@@ -181,9 +194,7 @@ func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
 	h := newTestHost(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	// Wide enough that the long temporary path does not wrap.
-	if err := h.Spawn(1, domain.Size{W: 250, H: 10}, dir); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 250, H: 10}, dir, 0)
 	h.Paste(1, "pwd\r")
 	waitForText(t, h, 1, dir)
 
@@ -203,16 +214,12 @@ func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
 	}
 
 	// A directory that no longer exists falls back to the default.
-	if err := h.Spawn(2, domain.Size{W: 60, H: 10}, filepath.Join(dir, "gone")); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(2, domain.Size{W: 60, H: 10}, filepath.Join(dir, "gone"), 0)
 }
 
 func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 60, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0)
 	waitTitle := func(want string) {
 		t.Helper()
 		waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeTitle, Text: want})
@@ -230,9 +237,7 @@ func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {
 
 func TestHostScrollsIntoHistory(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 40, H: 5}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 40, H: 5}, "", 0)
 	h.Paste(1, "for i in $(seq 1 30); do echo line-$i; done\r")
 	waitForText(t, h, 1, "line-30")
 
@@ -257,9 +262,7 @@ func TestHostScrollsIntoHistory(t *testing.T) {
 
 func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 60, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0)
 	click := domain.MouseEvent{Action: domain.MousePress, Button: domain.ButtonLeft, X: 4, Y: 2}
 	if st, _ := h.State(1); st.Mouse != domain.MouseReportOff {
 		t.Fatalf("a shell does not want the mouse, got %v", st.Mouse)
@@ -310,9 +313,7 @@ func waitNotice(t *testing.T, h *Host, want domain.PaneNotice) {
 
 func TestHostReportsClipboardCopiesAndBells(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 60, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0)
 	// "aGVsbG8gbXV4" is base64 for "hello mux".
 	h.Paste(1, "printf '\\033]52;c;aGVsbG8gbXV4\\007'\r")
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeClipboard, Text: "hello mux"})
@@ -334,9 +335,7 @@ func TestClipboardTextRefusesReadsAndJunk(t *testing.T) {
 
 func TestHostKeepsPaletteColorsAsPaletteColors(t *testing.T) {
 	h := newTestHost(t)
-	if err := h.Spawn(1, domain.Size{W: 60, H: 10}, ""); err != nil {
-		t.Fatal(err)
-	}
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0)
 	t.Cleanup(func() { h.Kill(1) })
 
 	h.Paste(1, "printf '\\033[31mR\\033[38;5;200mI\\033[38;2;10;20;30mT\\033[0mD\\n'\r")

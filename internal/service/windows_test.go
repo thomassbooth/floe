@@ -43,13 +43,12 @@ func TestServiceReportsFailedSplit(t *testing.T) {
 	if failed := c.failure(); !errors.Is(failed.Err, host.spawnErr) {
 		t.Fatalf("expected the spawn error, got %v", failed.Err)
 	}
-	// The failed split leaves the layout untouched; force a fresh one.
-	c.apply(domain.SetArea{Size: domain.Size{W: 60, H: 20}})
-	snap := c.layout()
-	if len(snap.Windows) != 1 || snap.Focused != 1 {
-		t.Fatalf("failed window should be removed, got %+v", snap)
+	// The window that could not start closes, as one whose shell exits.
+	snap := c.layoutUntil(func(s domain.Snapshot) bool { return len(s.Windows) == 1 })
+	if snap.Focused != 1 {
+		t.Fatalf("focus should go back to window 1, got %+v", snap)
 	}
-	if snap.Windows[0].Frame != (domain.Rect{W: 60, H: 20}) {
+	if snap.Windows[0].Frame != (domain.Rect{W: 80, H: 24}) {
 		t.Fatalf("the split window should get its space back, got %+v", snap.Windows[0].Frame)
 	}
 }
@@ -301,5 +300,22 @@ func TestServiceRefusesToSplitAnUnknownWindow(t *testing.T) {
 	c.apply(domain.SplitWindow{ID: 9, Dir: domain.Right})
 	if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
 		t.Fatalf("expected an unknown window, got %v", failed.Err)
+	}
+}
+
+// Finding a pane's directory can take a second on macOS. The actor must
+// never wait for it, or every window would freeze on each split.
+func TestServiceDoesNotWaitForAWindowsDirectory(t *testing.T) {
+	host := newFakeHost()
+	host.slowDirs = make(chan struct{})
+	h := start(t, host)
+	t.Cleanup(func() { close(host.slowDirs) }) // before the service stops
+	c := h.open()
+
+	c.apply(domain.SplitWindow{Dir: domain.Right})
+	c.apply(domain.RenameSession{Name: "still-answering"})
+	c.layoutUntil(named("still-answering"))
+	if d := host.spawnDirs[2]; d != "/dir/of/1" {
+		t.Fatalf("the new window should still start in window 1's directory, got %q", d)
 	}
 }

@@ -73,7 +73,8 @@ func newPersistenceService(store SessionStore, host PaneHost, server *domain.Ser
 }
 
 // restore brings back the saved sessions and starts their windows' shells.
-// Anything that cannot be restored is skipped and reported through err.
+// Anything that cannot be restored is skipped and reported through err; a
+// shell that cannot start is reported when its exit is.
 func (p *persistenceService) restore() {
 	if p.store == nil {
 		return
@@ -94,14 +95,10 @@ func (p *persistenceService) restore() {
 			dirs[sw.ID] = sw.Dir
 		}
 		for _, w := range sess.Snapshot().Windows {
-			if err := p.host.Spawn(w.Pane, w.Content.Size(), dirs[w.ID]); err != nil {
-				_ = sess.CloseWindow(w.ID)
-				p.fail(fmt.Errorf("restore session %q: %w", sess.Name(), err))
-				continue
-			}
+			p.host.Spawn(w.Pane, w.Content.Size(), dirs[w.ID], 0)
 			p.layout.track(w.Pane, w.Content.Size())
 		}
-		p.sessions.restored(sess, len(ss.Windows) > 0)
+		p.sessions.restored()
 	}
 }
 

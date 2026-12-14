@@ -19,13 +19,15 @@ type fakeHost struct {
 	keys     map[domain.PaneID][]domain.Key
 	pastes   map[domain.PaneID][]string
 	spawnErr error
-	exited   chan domain.PaneID
+	exited   chan domain.PaneExit
 	changed  chan struct{}
 	dirty    []domain.PaneID
 
 	mice      map[domain.PaneID][]domain.MouseEvent
 	spawnDirs map[domain.PaneID]string
-	notices   *queue.Unbounded[domain.PaneNotice]
+	// slowDirs, when set, holds up WorkingDir until it is closed.
+	slowDirs chan struct{}
+	notices  *queue.Unbounded[domain.PaneNotice]
 }
 
 func newFakeHost() *fakeHost {
@@ -33,7 +35,7 @@ func newFakeHost() *fakeHost {
 		sizes:   map[domain.PaneID]domain.Size{},
 		keys:    map[domain.PaneID][]domain.Key{},
 		pastes:  map[domain.PaneID][]string{},
-		exited:  make(chan domain.PaneID, 16),
+		exited:  make(chan domain.PaneExit, 16),
 		changed: make(chan struct{}, 1),
 
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
@@ -42,18 +44,28 @@ func newFakeHost() *fakeHost {
 	}
 }
 
-func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string) error {
+// Spawn records the pane and the directory it starts in, worked out as
+// the real host does. A pane that cannot start exits with the reason.
+func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.spawnErr != nil {
-		return h.spawnErr
+		h.exited <- domain.PaneExit{Pane: id, Err: h.spawnErr}
+		return
+	}
+	if dir == "" && like != 0 {
+		dir = fmt.Sprintf("/dir/of/%d", like)
 	}
 	h.sizes[id] = size
 	h.spawnDirs[id] = dir
-	return nil
 }
 
+// WorkingDir is slow on a real host, so the actor must never call it: here
+// it waits for the test to end.
 func (h *fakeHost) WorkingDir(id domain.PaneID) (string, bool) {
+	if h.slowDirs != nil {
+		<-h.slowDirs
+	}
 	return fmt.Sprintf("/dir/of/%d", id), true
 }
 
@@ -97,13 +109,13 @@ func (h *fakeHost) Kill(id domain.PaneID) {
 	defer h.mu.Unlock()
 	if _, ok := h.sizes[id]; ok {
 		delete(h.sizes, id)
-		h.exited <- id
+		h.exited <- domain.PaneExit{Pane: id}
 	}
 }
 
 func (h *fakeHost) Grid(domain.PaneID, int) (domain.Grid, bool)  { return domain.Grid{}, false }
 func (h *fakeHost) State(domain.PaneID) (domain.PaneState, bool) { return domain.PaneState{}, false }
-func (h *fakeHost) Exited() <-chan domain.PaneID                 { return h.exited }
+func (h *fakeHost) Exited() <-chan domain.PaneExit               { return h.exited }
 func (h *fakeHost) Changed() <-chan struct{}                     { return h.changed }
 
 func (h *fakeHost) TakeChanged() []domain.PaneID {

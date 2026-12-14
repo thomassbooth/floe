@@ -58,7 +58,7 @@ type Host struct {
 	mu        sync.Mutex
 	panes     map[domain.PaneID]*pane
 	dirty     map[domain.PaneID]struct{}
-	exited    chan domain.PaneID
+	exited    chan domain.PaneExit
 	changed   chan struct{}
 
 	// titles is the title last reported for each pane.
@@ -78,7 +78,7 @@ func NewHost(opts Options) *Host {
 		shellName: filepath.Base(opts.Shell),
 		panes:     make(map[domain.PaneID]*pane),
 		dirty:     make(map[domain.PaneID]struct{}),
-		exited:    make(chan domain.PaneID, 64),
+		exited:    make(chan domain.PaneExit, 64),
 		changed:   make(chan struct{}, 1),
 		titles:    make(map[domain.PaneID]string),
 		notices:   queue.New[domain.PaneNotice](),
@@ -103,29 +103,16 @@ func (h *Host) Close() {
 	}
 }
 
-// Spawn starts a shell for a pane in directory dir, or in floe's own
-// directory when dir is empty or no longer exists.
-func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string) error {
+// Spawn starts a shell for a pane in directory dir, or when dir is empty
+// in the directory pane like is in, or else floe's own directory. It does
+// not wait for the shell: finding like's directory can take a while, so
+// that and starting the shell happen on a goroutine of their own. The pane
+// takes keys, resizes and kills at once; a shell that cannot start is
+// reported on Exited with the reason.
+func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID) {
 	size = clampSize(size)
-
-	cmd := exec.Command(h.opts.Shell)
-	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
-	cmd.Env = append(os.Environ(), h.opts.Env...)
-	if h.opts.PaneEnv != "" {
-		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
-	}
-	if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
-		cmd.Dir = dir
-	}
-
-	f, err := pty.StartWithSize(cmd, winsize(size))
-	if err != nil {
-		return fmt.Errorf("start %s: %w", h.opts.Shell, err)
-	}
-
 	p := &pane{
-		cmd:        cmd,
-		pty:        f,
+		startDir:   dir,
 		emu:        vt.NewEmulator(size.W, size.H),
 		mouseModes: make(map[ansi.DECMode]bool),
 		input:      queue.New[[]byte](),
@@ -167,19 +154,53 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string) error {
 	h.titles[id] = h.shellName
 	h.mu.Unlock()
 
-	go p.readOutput(func() { h.markChanged(id) })
 	go p.forwardInput()
-	go p.writeInput()
-	go func() {
+	go h.run(id, p, dir, like)
+}
+
+// run starts a pane's shell and waits for it to end, then reports the exit.
+func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID) {
+	if dir == "" && like != 0 {
+		dir, _ = h.WorkingDir(like)
+	}
+	cmd := exec.Command(h.opts.Shell)
+	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
+	cmd.Env = append(os.Environ(), h.opts.Env...)
+	if h.opts.PaneEnv != "" {
+		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
+	}
+	if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
+		cmd.Dir = dir
+	}
+
+	// Under the pane's lock, so a resize or a kill that came first is not
+	// missed: the shell starts at the screen's size now, or not at all.
+	var err error
+	p.mu.Lock()
+	p.startDir = cmd.Dir
+	if !p.killed {
+		var f *os.File
+		size := domain.Size{W: p.emu.Width(), H: p.emu.Height()}
+		if f, err = pty.StartWithSize(cmd, winsize(size)); err == nil {
+			p.cmd, p.pty = cmd, f
+		} else {
+			err = fmt.Errorf("start %s: %w", h.opts.Shell, err)
+		}
+	}
+	started := p.cmd != nil
+	p.mu.Unlock()
+
+	if started {
+		go p.readOutput(func() { h.markChanged(id) })
+		go p.writeInput()
 		_ = cmd.Wait()
-		p.shutdown()
-		h.mu.Lock()
-		delete(h.panes, id)
-		delete(h.titles, id)
-		h.mu.Unlock()
-		h.exited <- id
-	}()
-	return nil
+	}
+	p.shutdown()
+	h.mu.Lock()
+	delete(h.panes, id)
+	delete(h.titles, id)
+	h.mu.Unlock()
+	h.exited <- domain.PaneExit{Pane: id, Err: err}
 }
 
 // Resize changes a pane's screen size.
@@ -260,20 +281,25 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 	p.emu.SendMouse(toVTMouse(ev))
 }
 
-// WorkingDir returns the directory a pane's shell is in: the one it last
-// reported, or else what the operating system says.
+// WorkingDir returns the directory a pane's shell is in. That is the one
+// the shell last reported, if it reports them; before the shell has
+// started, the one it is to start in; and otherwise whatever the operating
+// system says, which can be slow to ask.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	p, ok := h.pane(id)
 	if !ok {
 		return "", false
 	}
 	p.mu.Lock()
-	dir := p.oscDir
+	reported, shell, startDir := p.oscDir, p.cmd, p.startDir
 	p.mu.Unlock()
-	if dir != "" {
-		return dir, true
+	switch {
+	case reported != "":
+		return reported, true
+	case shell == nil:
+		return startDir, startDir != ""
 	}
-	return workingDir(p.cmd.Process.Pid)
+	return workingDir(shell.Process.Pid)
 }
 
 // Notices implements service.PaneHost.
@@ -344,7 +370,7 @@ func (h *Host) refreshTitles() {
 }
 
 // Exited implements service.PaneHost.
-func (h *Host) Exited() <-chan domain.PaneID { return h.exited }
+func (h *Host) Exited() <-chan domain.PaneExit { return h.exited }
 
 // Changed implements service.PaneHost.
 func (h *Host) Changed() <-chan struct{} { return h.changed }
@@ -387,10 +413,16 @@ func (h *Host) markChanged(id domain.PaneID) {
 //	forwardInput: emulator input (keys, query replies) -> queue
 //	writeInput:   queue -> pty
 type pane struct {
-	cmd *exec.Cmd
-	pty *os.File
+	mu sync.Mutex // guards everything below but input and the closing
+	// cmd and pty are set once the shell has started, and stay nil if it
+	// never does. killed is set by a kill that came first.
+	cmd    *exec.Cmd
+	pty    *os.File
+	killed bool
+	// startDir is the directory the shell is to start in, once known, so a
+	// pane opened from this one before its shell is up still gets it.
+	startDir string
 
-	mu  sync.Mutex // guards emu and the fields the emulator reports into
 	emu *vt.Emulator
 	// oscTitle and oscDir are the title and directory the pane's programs
 	// last reported with escape sequences, if any.
@@ -409,9 +441,12 @@ type pane struct {
 // is not the shell, else the title the shell set, else the shell's name.
 func (p *pane) title(shellName string) string {
 	p.mu.Lock()
-	osc := p.oscTitle
+	osc, cmd, f := p.oscTitle, p.cmd, p.pty
 	p.mu.Unlock()
-	if pgid, ok := foreground(p.pty); ok && pgid != p.cmd.Process.Pid {
+	if cmd == nil {
+		return shellName
+	}
+	if pgid, ok := foreground(f); ok && pgid != cmd.Process.Pid {
 		if name, ok := processName(pgid); ok {
 			return name
 		}
@@ -490,9 +525,11 @@ func (p *pane) writeInput() {
 
 func (p *pane) resize(size domain.Size) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.emu.Resize(size.W, size.H)
-	p.mu.Unlock()
-	_ = pty.Setsize(p.pty, winsize(size))
+	if p.pty != nil {
+		_ = pty.Setsize(p.pty, winsize(size))
+	}
 }
 
 // grid copies the screen as seen scroll lines up into the history: the
@@ -551,6 +588,13 @@ func linkNumber(g *domain.Grid, numbers map[uv.Link]int, sent uv.Link) int {
 }
 
 func (p *pane) kill() {
+	p.mu.Lock()
+	started := p.cmd != nil
+	p.killed = !started
+	p.mu.Unlock()
+	if !started {
+		return // run sees killed and never starts the shell
+	}
 	p.killOnce.Do(func() {
 		pid := p.cmd.Process.Pid
 		// The shell leads its own process group, so this reaches its
@@ -570,7 +614,9 @@ func (p *pane) kill() {
 func (p *pane) shutdown() {
 	p.stopOnce.Do(func() {
 		close(p.done)
-		_ = p.pty.Close()
+		if p.pty != nil {
+			_ = p.pty.Close()
+		}
 		// Ends forwardInput. Closing the pipe rather than the emulator
 		// avoids racing with its unsynchronized closed flag.
 		if c, ok := p.emu.InputPipe().(io.Closer); ok {

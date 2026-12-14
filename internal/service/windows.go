@@ -31,7 +31,8 @@ func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir dom
 	if err != nil {
 		return err
 	}
-	return w.start(sess, win, split.Pane)
+	w.start(sess, win, split.Pane)
+	return nil
 }
 
 // openAt adds a window at frame, on top of the others, and starts a pane
@@ -42,7 +43,8 @@ func (w *windowService) openAt(sess *domain.Session, frame domain.Rect) error {
 	if err != nil {
 		return err
 	}
-	return w.start(sess, win, focused.Pane)
+	w.start(sess, win, focused.Pane)
+	return nil
 }
 
 // retitle gives the window showing a pane a new title. It reports whether
@@ -52,21 +54,13 @@ func (w *windowService) retitle(sess *domain.Session, pane domain.PaneID, title 
 	return ok && sess.SetTitle(win.ID, title)
 }
 
-// start runs the pane for a newly opened window, closing the window again
-// if the pane cannot start. The pane starts in the directory of the window
-// that was focused before, so new windows open where you were working.
-func (w *windowService) start(sess *domain.Session, win domain.Window, from domain.PaneID) error {
-	var dir string
-	if from != 0 {
-		dir, _ = w.host.WorkingDir(from)
-	}
+// start runs the pane for a newly opened window, in the directory of the
+// pane like, so new windows open where you were working. A pane that cannot
+// start is reported as exited, which closes the window again.
+func (w *windowService) start(sess *domain.Session, win domain.Window, like domain.PaneID) {
 	size := w.layout.contentSize(sess, win.ID)
-	if err := w.host.Spawn(win.Pane, size, dir); err != nil {
-		_ = sess.CloseWindow(win.ID)
-		return err
-	}
+	w.host.Spawn(win.Pane, size, "", like)
 	w.layout.track(win.Pane, size)
-	return nil
 }
 
 // close ends a window's pane, or the focused window's when id is zero. The
