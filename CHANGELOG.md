@@ -1,0 +1,88 @@
+# Changelog
+
+What changed in each release of floe. This file is generated from the
+GitHub release notes; do not edit it by hand.
+
+## [v0.8.0](https://github.com/thomassbooth/floe/releases/tag/v0.8.0) - 2026-12-14
+
+### Changes
+* Drive floe from scripts with floe msg by @thomassbooth in https://github.com/thomassbooth/floe/pull/2
+* Apply config changes as soon as you save by @thomassbooth in https://github.com/thomassbooth/floe/pull/3
+* Open new windows and cycle sessions on the server by @thomassbooth in https://github.com/thomassbooth/floe/pull/6
+* Keep floe responsive while a new window's shell starts by @thomassbooth in https://github.com/thomassbooth/floe/pull/8
+
+## [v0.7.0](https://github.com/thomassbooth/floe/releases/tag/v0.7.0) - 2026-11-02
+
+### Changes
+* Always run the end-to-end tests instead of reusing cached results
+* Give UI overlays one interface and split mouse handling by job
+* Keep the rename prompt open when the name is taken
+* Let a command's sender wait for its result
+* Make the clipboard and selection tests independent of runner speed
+* Make the scrolled-view test independent of runner speed
+* Name a window with ctrl+b , or a double-click
+* Open links with a click
+* Pin windows on top and dim the ones without focus
+* Split the session by concern and make save round trips cover every field
+
+## [v0.6.0](https://github.com/thomassbooth/floe/releases/tag/v0.6.0) - 2026-10-27
+
+### Changes
+* Move and resize windows with ctrl+drag outside arrange mode
+
+## [v0.5.0](https://github.com/thomassbooth/floe/releases/tag/v0.5.0) - 2026-10-27
+
+### Changes
+* Minimize windows with ctrl+b m or the title bar
+* Show a dot on every tab whose pane is busy
+
+## [v0.4.0](https://github.com/thomassbooth/floe/releases/tag/v0.4.0) - 2026-10-27
+
+### Changes
+* Change the prefix and any key in keybinds.conf
+* Glide windows into place when the layout changes
+* Update README by removing terminal example
+
+## [v0.3.0](https://github.com/thomassbooth/floe/releases/tag/v0.3.0) - 2026-10-27
+
+### Changes
+* Add a README
+* Add an AGENTS.md for coding agents, and stop tracking .DS_Store
+* Add arrange mode for moving and resizing windows
+* Add ctrl+b c to open a window centered on the terminal
+* Add eight themes and a theme picker with live preview
+* Add floe version, and name both versions when they differ
+* Add multiple named sessions with a switcher
+* Add the wire protocol between a client and a server
+* Carry the service to clients in other processes
+* Describe the architecture with diagrams
+* Detach with ctrl+b d
+* Focus a window by clicking its tab in the status bar
+* Give cells plain color values the domain owns
+* Ignore the locally built mux binary
+* Initial Commit - generic workspace
+* Install with one command on Linux and macOS, or with make from source
+* Keep a snapped window's size when dragging it away
+* Let a failed release be re-run
+* Let programs copy to the system clipboard
+* License under MIT
+* Make the end-to-end tests pass on CI runners
+* Make windows movable and resizable with the mouse
+* Mark tabs of windows with new output or a bell
+* Open the switcher from the session badge, close windows by middle click
+* Pass mouse clicks, drags and the wheel through to programs
+* Publish .deb, .rpm and .apk packages for Linux with each release
+* Release with GoReleaser to GitHub and a Homebrew tap, and run CI on macOS and Linux
+* Rename mux to floe
+* Rename the wire package to protocol
+* Retract v0.1.0 and v0.2.0 ahead of a fresh v0.3.0
+* Run sessions in a background server that outlives the terminal
+* Save sessions and bring them back after a restart
+* Scroll back through a window's history with the mouse wheel
+* Select text with the mouse and copy it
+* Show the command list in a popup after the prefix key
+* Show the running program in window titles and open windows where you are
+* Snap windows to screen edges and tidy them with ctrl+b =
+* Stop a plain click from undoing a snap or maximize
+* Stop restored windows showing the title of a program that is gone
+
