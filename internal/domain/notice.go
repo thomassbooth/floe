@@ -12,6 +12,13 @@ const (
 	NoticeBell
 )
 
+// PaneExit says that a pane's process has ended. Err is set when it never
+// started, and says why.
+type PaneExit struct {
+	Pane PaneID
+	Err  error
+}
+
 // PaneNotice is something a pane's program did that the session should
 // hear about.
 type PaneNotice struct {

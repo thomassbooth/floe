@@ -82,14 +82,10 @@ func (s *sessionService) killAll() {
 	}
 }
 
-// restored records a session brought back from disk. One with windows has
-// started; one saved before its first window waits for an area like a new
-// session; one whose windows all failed to start is dropped.
-func (s *sessionService) restored(sess *domain.Session, hadWindows bool) {
+// restored records that a session was brought back from disk. One saved
+// before its first window waits for an area like a new session.
+func (s *sessionService) restored() {
 	s.anyCreated = true
-	if sess.Len() == 0 && hadWindows {
-		s.remove(sess)
-	}
 }
 
 // created reports whether any session has ever existed.

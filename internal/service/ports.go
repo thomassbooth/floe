@@ -6,9 +6,13 @@ import "github.com/thomassbooth/floe/internal/domain"
 // adapter/terminal, implements it.
 type PaneHost interface {
 	// Spawn starts a pane's process with a screen of the given size, in
-	// directory dir, or a default directory when dir is empty.
-	Spawn(id domain.PaneID, size domain.Size, dir string) error
-	// WorkingDir returns the directory a pane's process is in.
+	// directory dir, or when dir is empty in the directory pane like is
+	// in, or else a default directory. It does not wait: finding the
+	// directory can be slow. The pane takes keys and resizes at once, and a
+	// process that cannot start is reported on Exited with the reason.
+	Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID)
+	// WorkingDir returns the directory a pane's process is in. It can be
+	// slow, so the actor never calls it.
 	WorkingDir(id domain.PaneID) (string, bool)
 	Resize(id domain.PaneID, size domain.Size)
 	SendKey(id domain.PaneID, key domain.Key)
@@ -23,8 +27,8 @@ type PaneHost interface {
 	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
 	// State describes a pane's history and input modes.
 	State(id domain.PaneID) (domain.PaneState, bool)
-	// Exited receives the ID of every pane whose process ended.
-	Exited() <-chan domain.PaneID
+	// Exited receives every pane whose process ended or could not start.
+	Exited() <-chan domain.PaneExit
 	// Changed receives a signal when any pane's screen changes. Signals
 	// coalesce, so one receive may stand for many changes; TakeChanged says
 	// which panes they were.
