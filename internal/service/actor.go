@@ -9,9 +9,6 @@ import (
 )
 
 var (
-	// errEnding is returned for commands that would add to a session that
-	// is shutting down.
-	errEnding = errors.New("session is ending")
 	// errNotAttached is returned for window commands from a client that is
 	// not viewing a session.
 	errNotAttached = errors.New("not attached to a session")
@@ -186,98 +183,39 @@ func (s *Service) killSession(id domain.SessionID) error {
 	return nil
 }
 
-// applyTo carries out a command that acts on one session's windows.
+// applyTo carries out a command that acts on one session. Those that start
+// or stop programs, or reach beyond the session, are handled here; the rest
+// only rearrange its windows and go to the domain.
 func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
+	var err error
 	switch c := cmd.(type) {
 	case domain.RenameSession:
-		if err := s.sessions.rename(sess, c.Name); err != nil {
-			return err
-		}
-		s.markDirty(sess.ID())
+		err = s.sessions.rename(sess, c.Name)
 	case domain.SplitWindow:
-		if s.sessions.ending(sess) {
-			return errEnding
-		}
-		if err := s.windows.open(sess, c.ID, c.Dir); err != nil {
-			return err
-		}
-		s.markDirty(sess.ID())
+		err = s.windows.open(sess, c.ID, c.Dir)
 	case domain.NewWindow:
-		if s.sessions.ending(sess) {
-			return errEnding
-		}
-		if err := s.windows.openAt(sess, c.Frame); err != nil {
-			return err
-		}
-		s.markDirty(sess.ID())
+		err = s.windows.openAt(sess, c.Frame)
 	case domain.CloseWindow:
+		// The window closes once its pane has exited.
 		return s.windows.close(sess, c.ID)
-	case domain.FocusDirection:
-		if s.focus.direction(sess, c.ID, c.Dir) {
-			s.markDirty(sess.ID())
-		}
-	case domain.FocusWindow:
-		if s.focus.window(sess, c.ID) {
-			s.markDirty(sess.ID())
-		}
-	case domain.CycleFocus:
-		if s.focus.cycle(sess, c.Delta) {
-			s.markDirty(sess.ID())
-		}
-	case domain.MoveWindow:
-		if s.layout.move(sess, c.ID, c.Dir, c.Amount) {
-			s.markDirty(sess.ID())
-		}
-	case domain.ResizeWindow:
-		if s.layout.resize(sess, c.ID, c.Dir, c.Amount) {
-			s.markDirty(sess.ID())
-		}
-	case domain.PlaceWindow:
-		if s.layout.place(sess, c.ID, c.Frame) {
-			s.markDirty(sess.ID())
-		}
-	case domain.ResizeWindowEdge:
-		if s.layout.resizeEdge(sess, c.ID, c.Edge, c.Position) {
-			s.markDirty(sess.ID())
-		}
-	case domain.SnapWindow:
-		if s.layout.snap(sess, c.ID, c.Zone) {
-			s.markDirty(sess.ID())
-		}
-	case domain.Tidy:
-		if s.layout.tidy(sess) {
-			s.markDirty(sess.ID())
-		}
-	case domain.ToggleMaximize:
-		if s.layout.toggleMaximize(sess, c.ID) {
-			s.markDirty(sess.ID())
-		}
-	case domain.MinimizeWindow:
-		if s.layout.minimize(sess, c.ID) {
-			s.markDirty(sess.ID())
-		}
-	case domain.RestoreMinimized:
-		if s.layout.restoreMinimized(sess) {
-			s.markDirty(sess.ID())
-		}
-	case domain.TogglePin:
-		if s.layout.togglePin(sess, c.ID) {
-			s.markDirty(sess.ID())
-		}
-	case domain.RenameWindow:
-		if err := s.windows.rename(sess, c.ID, c.Name); err != nil {
-			return err
-		}
-		s.markDirty(sess.ID())
 	case domain.SendKey:
 		return s.input.sendKey(sess, c.Window, c.Key)
 	case domain.SendMouse:
 		return s.input.sendMouse(sess, c.Window, c.Event)
 	case domain.Paste:
 		s.input.paste(sess, c.Text)
+		return nil
 	default:
-		return fmt.Errorf("unsupported command %T", cmd)
+		changed, err := sess.Apply(cmd)
+		if changed {
+			s.markDirty(sess.ID())
+		}
+		return err
 	}
+	if err != nil {
+		return err
+	}
+	s.markDirty(sess.ID())
 	return nil
 }
 

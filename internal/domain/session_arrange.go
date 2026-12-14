@@ -8,15 +8,16 @@ import "slices"
 // Place moves and sizes a window, keeping it on screen. It reports whether
 // the window changed.
 func (s *Session) Place(id WindowID, frame Rect) bool {
-	if _, ok := s.windows[id]; !ok {
+	id, ok := s.pick(id)
+	if !ok {
 		return false
 	}
 	delete(s.restore, id)
 	return s.stack.SetFrame(id, fit(frame, s.area))
 }
 
-// Move shifts a window, or the focused one when id is zero, amount cells in
-// direction dir, keeping it on screen. It reports whether the window moved.
+// Move shifts a window amount cells in direction dir, keeping it on screen.
+// It reports whether the window moved.
 func (s *Session) Move(id WindowID, dir Direction, amount int) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -41,10 +42,11 @@ func (s *Session) Move(id WindowID, dir Direction, amount int) bool {
 // before pos. The window stays at least MinWindow and on screen. It reports
 // whether the window changed.
 func (s *Session) ResizeEdge(id WindowID, edge Direction, pos int) bool {
-	f, ok := s.frame(id)
+	id, ok := s.pick(id)
 	if !ok {
 		return false
 	}
+	f, _ := s.frame(id)
 	a := s.area
 	switch edge {
 	case Left:
@@ -61,9 +63,9 @@ func (s *Session) ResizeEdge(id WindowID, edge Direction, pos int) bool {
 	return s.Place(id, f)
 }
 
-// Resize grows (Right, Down) or shrinks (Left, Up) a window, or the focused
-// one when id is zero, by amount cells. A window against the screen edge
-// grows the other way. It reports whether the window changed.
+// Resize grows (Right, Down) or shrinks (Left, Up) a window by amount
+// cells. A window against the screen edge grows the other way. It reports
+// whether the window changed.
 func (s *Session) Resize(id WindowID, dir Direction, amount int) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -94,10 +96,11 @@ func (s *Session) Resize(id WindowID, dir Direction, amount int) bool {
 // maximized window keeps it where it is. It reports whether the window
 // changed.
 func (s *Session) ToggleMaximize(id WindowID) bool {
-	f, ok := s.frame(id)
+	id, ok := s.pick(id)
 	if !ok {
 		return false
 	}
+	f, _ := s.frame(id)
 	if prev, held := s.restore[id]; held && f == s.area {
 		delete(s.restore, id)
 		return s.stack.SetFrame(id, fit(prev, s.area))
@@ -109,7 +112,8 @@ func (s *Session) ToggleMaximize(id WindowID) bool {
 // it was, so dragging it away or restoring it gives that size back. It
 // reports whether the window changed.
 func (s *Session) Snap(id WindowID, zone Zone) bool {
-	if zone == ZoneNone {
+	id, ok := s.pick(id)
+	if !ok || zone == ZoneNone {
 		return false
 	}
 	return s.snapTo(id, zone.Rect(s.area))

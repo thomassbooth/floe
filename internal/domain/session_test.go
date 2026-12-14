@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"slices"
 	"testing"
 )
@@ -680,8 +679,8 @@ func TestSessionMinimizedWindowStaysPinned(t *testing.T) {
 func TestSessionRenameWindow(t *testing.T) {
 	s := newSession(t, Right)
 	s.SetTitle(1, "sh")
-	if err := s.RenameWindow(1, "  build "); err != nil {
-		t.Fatal(err)
+	if !s.RenameWindow(1, "  build ") {
+		t.Fatal("renaming should change the window")
 	}
 	s.SetTitle(1, "make")
 	view := s.Snapshot().Windows
@@ -695,14 +694,14 @@ func TestSessionRenameWindow(t *testing.T) {
 		t.Fatalf("name = %q, title = %q: the title should go on following the program", w.Name, w.Title)
 	}
 
-	if err := s.RenameWindow(1, "   "); err != nil {
-		t.Fatal(err)
+	if !s.RenameWindow(1, "   ") {
+		t.Fatal("clearing the name should change the window")
 	}
 	if got := s.windows[1].Name; got != "" {
 		t.Fatalf("a blank name should clear it, got %q", got)
 	}
-	if err := s.RenameWindow(9, "x"); !errors.Is(err, ErrUnknownWindow) {
-		t.Fatalf("err = %v, want ErrUnknownWindow", err)
+	if s.RenameWindow(9, "x") {
+		t.Fatal("there is no window 9 to rename")
 	}
 }
 

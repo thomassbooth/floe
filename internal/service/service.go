@@ -1,6 +1,8 @@
 // Package service runs the multiplexer's sessions for its clients. It is
 // split into small services, one per responsibility (clients, sessions,
-// lifecycle, windows, focus, layout, input), that share the domain server.
+// lifecycle, windows, layout, input), that share the domain server.
+// Commands that only rearrange a session's windows go straight to the
+// domain, with Session.Apply.
 // A single actor goroutine owns that state and hands each request to the
 // service responsible for it, so no locks are needed. Clients connect with
 // Connect, send commands with Client.Apply and learn about changes from
@@ -41,7 +43,6 @@ type Service struct {
 	lifecycle *lifecycleService
 	persist   *persistenceService
 	windows   *windowService
-	focus     *focusService
 	layout    *layoutService
 	input     *inputService
 	activity  *activityService
@@ -73,7 +74,6 @@ func New(host PaneHost, opts Options) *Service {
 		lifecycle: newLifecycleService(server, sessions),
 		persist:   newPersistenceService(opts.Store, host, server, sessions, layout, opts.Title),
 		windows:   windows,
-		focus:     newFocusService(),
 		layout:    layout,
 		input:     newInputService(host, activity),
 		activity:  activity,

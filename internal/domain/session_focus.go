@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -22,13 +21,16 @@ func (s *Session) SetTitle(id WindowID, title string) bool {
 
 // RenameWindow gives a window a name, which is shown instead of its title
 // until it is cleared with an empty name. Space around the name is dropped.
-func (s *Session) RenameWindow(id WindowID, name string) error {
-	w, ok := s.windows[id]
-	if !ok {
-		return fmt.Errorf("rename window %d: %w", id, ErrUnknownWindow)
+// It reports whether the name changed.
+func (s *Session) RenameWindow(id WindowID, name string) bool {
+	id, ok := s.pick(id)
+	w := s.windows[id]
+	name = strings.TrimSpace(name)
+	if !ok || w.Name == name {
+		return false
 	}
-	w.Name = strings.TrimSpace(name)
-	return nil
+	w.Name = name
+	return true
 }
 
 // Focused returns the window with focus.
@@ -43,7 +45,8 @@ func (s *Session) Focused() (Window, bool) {
 // Focus gives a window focus and brings it to the front, restoring it if it
 // was minimized. It reports whether anything changed.
 func (s *Session) Focus(id WindowID) bool {
-	if _, ok := s.windows[id]; !ok {
+	id, ok := s.pick(id)
+	if !ok {
 		return false
 	}
 	restored := s.isMinimized(id)
@@ -63,7 +66,8 @@ func (s *Session) Focus(id WindowID) bool {
 // most recently focused window still shown. It reports whether the window
 // changed.
 func (s *Session) Minimize(id WindowID) bool {
-	if _, ok := s.windows[id]; !ok || s.isMinimized(id) {
+	id, ok := s.pick(id)
+	if !ok || s.isMinimized(id) {
 		return false
 	}
 	s.minimized = append(s.minimized, id)
@@ -82,9 +86,8 @@ func (s *Session) RestoreMinimized() bool {
 	return s.Focus(s.minimized[len(s.minimized)-1])
 }
 
-// TogglePin keeps a window, or the focused one when id is zero, above
-// unpinned ones even when another has focus, or stops doing so. It reports
-// whether there was a window to pin.
+// TogglePin keeps a window above unpinned ones even when another has
+// focus, or stops doing so. It reports whether there was a window to pin.
 func (s *Session) TogglePin(id WindowID) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -127,15 +130,15 @@ func (s *Session) unfocusedWindowFor(pane PaneID) (*Window, bool) {
 	return s.windows[id], true
 }
 
-// FocusDirection moves focus to the neighbor of a window, or of the focused
-// one when from is zero, in direction dir, preferring recently focused
-// windows on ties. It reports whether focus changed.
+// FocusDirection moves focus to the neighbor of window from in direction
+// dir, preferring recently focused windows on ties. It reports whether
+// focus changed.
 func (s *Session) FocusDirection(from WindowID, dir Direction) bool {
-	cur, ok := s.pick(from)
+	from, ok := s.pick(from)
 	if !ok {
 		return false
 	}
-	next, ok := Neighbor(s.placements(), cur, dir, s.recency)
+	next, ok := Neighbor(s.placements(), from, dir, s.recency)
 	if !ok {
 		return false
 	}

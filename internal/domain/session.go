@@ -28,7 +28,8 @@ type Window struct {
 }
 
 // Session is a named set of windows, where they are, and which one has
-// focus. Windows move and resize freely and may overlap; the focused window
+// focus. Every method that takes a window takes zero to mean the focused
+// one. Windows move and resize freely and may overlap; the focused window
 // is on top of every window but the pinned ones, which stay in front of the
 // rest. A minimized window keeps its frame and its program but is not drawn,
 // and focus, tidying and splitting pass it by. A session holds no processes:
@@ -50,6 +51,9 @@ type Session struct {
 	minimized []WindowID
 
 	lastWindow WindowID
+	// ending is set once the session is being closed, so it takes no new
+	// windows while the old ones exit.
+	ending bool
 }
 
 // NewSession returns an empty session. Sessions are normally created
@@ -94,24 +98,35 @@ func (s *Session) SetArea(r Rect) {
 // Len returns the number of windows.
 func (s *Session) Len() int { return len(s.windows) }
 
-// OpenWindow adds a window showing pane and focuses it. It splits the window
-// from, or the focused one when from is zero, in half, taking the half on its
-// dir side, or opens just below and right of it when it is too small to
-// split. With no window to split, it fills the area.
-func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane PaneID) (Window, error) {
-	if _, taken := s.panes[pane]; taken {
-		return Window{}, fmt.Errorf("open window: pane %d is already shown", pane)
-	}
-	if _, ok := s.windows[from]; from != 0 && !ok {
-		return Window{}, fmt.Errorf("open window: split window %d: %w", from, ErrUnknownWindow)
-	}
+// Started reports whether the session has had a window. A new session gets
+// its first once it has an area to put it in.
+func (s *Session) Started() bool { return s.lastWindow > 0 }
 
+// End marks the session as closing: it takes no new windows while the ones
+// it has exit.
+func (s *Session) End() { s.ending = true }
+
+// Ending reports whether the session is closing.
+func (s *Session) Ending() bool { return s.ending }
+
+// OpenWindow adds a window showing pane and focuses it. It splits the window
+// from in half, taking the half on its dir side, or opens just below and
+// right of it when it is too small to split. With no window to split, it
+// fills the area.
+func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane PaneID) (Window, error) {
+	if err := s.canOpen(pane); err != nil {
+		return Window{}, err
+	}
+	cur, ok, err := s.Target(from)
+	if err != nil {
+		return Window{}, fmt.Errorf("open window: split %w", err)
+	}
 	frame := s.area
-	if cur, ok := s.pick(from); ok {
-		f, _ := s.stack.Frame(cur)
+	if ok {
+		f, _ := s.stack.Frame(cur.ID)
 		if keep, open, ok := split(f, dir); ok {
-			s.stack.SetFrame(cur, keep)
-			delete(s.restore, cur)
+			s.stack.SetFrame(cur.ID, keep)
+			delete(s.restore, cur.ID)
 			frame = open
 		} else {
 			frame = Rect{X: f.X + 2, Y: f.Y + 1, W: f.W, H: f.H}
@@ -124,8 +139,8 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 // it. A window already drawn in exactly that spot pushes the new one down
 // and to the right, so none hides another.
 func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) {
-	if _, taken := s.panes[pane]; taken {
-		return Window{}, fmt.Errorf("open window: pane %d is already shown", pane)
+	if err := s.canOpen(pane); err != nil {
+		return Window{}, err
 	}
 	frame = fit(frame, s.area)
 	for range s.stack.Len() {
@@ -135,6 +150,18 @@ func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) 
 		frame = fit(Rect{X: frame.X + 2, Y: frame.Y + 1, W: frame.W, H: frame.H}, s.area)
 	}
 	return s.add(title, pane, frame), nil
+}
+
+// canOpen refuses a new window for pane when the session is closing or the
+// pane is shown already.
+func (s *Session) canOpen(pane PaneID) error {
+	if s.ending {
+		return ErrSessionEnding
+	}
+	if _, taken := s.panes[pane]; taken {
+		return fmt.Errorf("open window: pane %d is already shown", pane)
+	}
+	return nil
 }
 
 // add puts a new window showing pane at frame, on top and focused.
@@ -344,14 +371,26 @@ func (s *Session) frame(id WindowID) (Rect, bool) {
 	return fit(f, s.area), true
 }
 
-// pick returns id if that window exists, or the focused window when id is
-// zero. Commands use zero to mean "the window I am looking at".
+// pick returns the window id means, as Target does, for the methods that
+// report only whether they changed anything.
 func (s *Session) pick(id WindowID) (WindowID, bool) {
+	w, ok, _ := s.Target(id)
+	return w.ID, ok
+}
+
+// Target returns the window a command means: the window id, or the focused
+// one when id is zero, as commands use zero for "the window I am looking
+// at". An id that names no window is an error. A zero id with no window
+// shown gives ok false and no error, as there is nothing to act on.
+func (s *Session) Target(id WindowID) (w Window, ok bool, err error) {
 	if id == 0 {
-		return s.focused()
+		w, ok = s.Focused()
+		return w, ok, nil
 	}
-	_, ok := s.windows[id]
-	return id, ok
+	if w, ok = s.Window(id); !ok {
+		return Window{}, false, fmt.Errorf("window %d: %w", id, ErrUnknownWindow)
+	}
+	return w, true, nil
 }
 
 // focused returns the most recently focused window still shown.

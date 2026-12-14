@@ -13,19 +13,11 @@ type sessionService struct {
 	host    PaneHost
 	windows *windowService
 
-	started    map[domain.SessionID]bool
-	isEnding   map[domain.SessionID]bool
 	anyCreated bool
 }
 
 func newSessionService(server *domain.Server, host PaneHost, windows *windowService) *sessionService {
-	return &sessionService{
-		server:   server,
-		host:     host,
-		windows:  windows,
-		started:  make(map[domain.SessionID]bool),
-		isEnding: make(map[domain.SessionID]bool),
-	}
+	return &sessionService{server: server, host: host, windows: windows}
 }
 
 func (s *sessionService) create(name string) (*domain.Session, error) {
@@ -60,10 +52,9 @@ func (s *sessionService) rename(sess *domain.Session, name string) error {
 // ensureStarted opens a session's first window once the session has an
 // area. It reports whether it opened one.
 func (s *sessionService) ensureStarted(sess *domain.Session) (bool, error) {
-	if s.started[sess.ID()] || sess.Area().Empty() {
+	if sess.Started() || sess.Area().Empty() {
 		return false, nil
 	}
-	s.started[sess.ID()] = true
 	if err := s.windows.open(sess, 0, domain.Right); err != nil {
 		return false, err
 	}
@@ -73,22 +64,16 @@ func (s *sessionService) ensureStarted(sess *domain.Session) (bool, error) {
 // kill ends every pane in a session. The session is removed once they have
 // all exited; kill reports true when it already has no windows.
 func (s *sessionService) kill(sess *domain.Session) bool {
-	s.isEnding[sess.ID()] = true
+	sess.End()
 	for _, w := range sess.Snapshot().Windows {
 		s.host.Kill(w.Pane)
 	}
 	return sess.Len() == 0
 }
 
-func (s *sessionService) ending(sess *domain.Session) bool {
-	return s.isEnding[sess.ID()]
-}
-
 // remove forgets a session whose windows have all closed.
 func (s *sessionService) remove(sess *domain.Session) {
 	_ = s.server.RemoveSession(sess.ID())
-	delete(s.started, sess.ID())
-	delete(s.isEnding, sess.ID())
 }
 
 func (s *sessionService) killAll() {
@@ -102,10 +87,7 @@ func (s *sessionService) killAll() {
 // session; one whose windows all failed to start is dropped.
 func (s *sessionService) restored(sess *domain.Session, hadWindows bool) {
 	s.anyCreated = true
-	switch {
-	case sess.Len() > 0:
-		s.started[sess.ID()] = true
-	case hadWindows:
+	if sess.Len() == 0 && hadWindows {
 		s.remove(sess)
 	}
 }
