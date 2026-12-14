@@ -29,7 +29,7 @@ points to; run `shellcheck install.sh` after changing it.
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs, files, settings, the socket, opening links |
 | `internal/protocol` | Messages between client and server, gob encoded |
-| `internal/input`, `theme`, `queue`, `atomicfile` | Pure helpers |
+| `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of `floe msg`, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 

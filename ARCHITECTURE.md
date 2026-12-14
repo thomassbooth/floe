@@ -78,20 +78,22 @@ flowchart TB
     subgraph helpers["Pure helpers"]
         protocol["<b>protocol</b>"]
         input["<b>input</b>"]
+        script["<b>script</b>"]
         theme["<b>theme</b>"]
         queue["<b>queue</b>"]
         atomicfile["<b>atomicfile</b>"]
     end
 
-    cmd --> ui & remote & service & terminal & store & settings & socket & opener
+    cmd --> ui & remote & service & terminal & store & settings & socket & opener & script
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & queue
     store --> domain & atomicfile
-    settings --> atomicfile
+    settings --> atomicfile & input
     service --> domain & queue
     protocol --> domain
     input --> domain
+    script --> input & domain
 
     classDef coreStyle fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
@@ -100,7 +102,7 @@ flowchart TB
     class service,domain coreStyle
     class ui,remote inStyle
     class terminal,store,settings,socket,opener outStyle
-    class protocol,input,theme,queue,atomicfile helperStyle
+    class protocol,input,script,theme,queue,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
@@ -109,7 +111,7 @@ flowchart TB
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Adapters in | `adapter/ui`, `adapter/remote` | Drive the service: the terminal UI, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener` | Implement ports with the OS: PTYs, files, sockets, the desktop |
-| Helpers | `protocol`, `input`, `theme`, `queue`, `atomicfile` | Pure building blocks |
+| Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
 ## A key press, end to end
@@ -143,14 +145,15 @@ sequenceDiagram
 
 ## A script's message
 
-`floe msg` is a short-lived client of its own. It connects, sends one
+`floe msg` is a short-lived client of its own. `script` turns its words
+into a command, named as the key bindings are. It connects, sends the
 command wrapped in `domain.Scripted` with the pane from `FLOE_PANE`, waits
 for the result and exits. It never attaches to a session, so it cannot
 change anyone's screen size or which session they see. The service turns
-the pane into its session and window (`service/scripted.go`), aims the
-command at that window instead of the focused one (`domain/scripted.go`,
-which also decides what a script may send), and runs it exactly as if a key
-had sent it.
+the pane into its session and window, aims the command at that window
+instead of the focused one, and decides what a script may send
+(`service/scripted.go`). Then it runs the command exactly as if a key had
+sent it.
 
 ## Why the split was cheap
 
@@ -165,7 +168,7 @@ either of them.
 |---|---|
 | A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
-| A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and in `floe msg` once `Scripted.Aimed` in `domain/scripted.go` allows its command |
+| A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and in `floe msg` once `aim` in `service/scripted.go` allows its command. The words `floe msg` takes are in `script` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
