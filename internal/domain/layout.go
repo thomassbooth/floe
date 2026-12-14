@@ -9,6 +9,9 @@ import (
 // does not hold.
 var ErrUnknownWindow = errors.New("unknown window")
 
+// ErrSessionEnding refuses a new window in a session that is closing.
+var ErrSessionEnding = errors.New("session is ending")
+
 // FrameInset is how many cells a window's frame takes on each side of its
 // content.
 const FrameInset = 1

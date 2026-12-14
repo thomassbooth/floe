@@ -23,29 +23,26 @@ func newWindowService(server *domain.Server, host PaneHost, layout *layoutServic
 // screen if there is none, and starts a pane sized to fit in the split
 // window's directory.
 func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir domain.Direction) error {
-	pane := focusedPane(sess)
-	if from != 0 {
-		pane = 0
-		if win, ok := sess.Window(from); ok {
-			pane = win.Pane
-		}
+	split, _, err := sess.Target(from)
+	if err != nil {
+		return fmt.Errorf("split %w", err)
 	}
-	win, err := sess.OpenWindow(w.title, from, dir, w.server.NewPaneID())
+	win, err := sess.OpenWindow(w.title, split.ID, dir, w.server.NewPaneID())
 	if err != nil {
 		return err
 	}
-	return w.start(sess, win, pane)
+	return w.start(sess, win, split.Pane)
 }
 
 // openAt adds a window at frame, on top of the others, and starts a pane
 // sized to fit.
 func (w *windowService) openAt(sess *domain.Session, frame domain.Rect) error {
-	from := focusedPane(sess)
+	focused, _ := sess.Focused()
 	win, err := sess.OpenAt(w.title, w.server.NewPaneID(), frame)
 	if err != nil {
 		return err
 	}
-	return w.start(sess, win, from)
+	return w.start(sess, win, focused.Pane)
 }
 
 // retitle gives the window showing a pane a new title. It reports whether
@@ -53,25 +50,6 @@ func (w *windowService) openAt(sess *domain.Session, frame domain.Rect) error {
 func (w *windowService) retitle(sess *domain.Session, pane domain.PaneID, title string) bool {
 	win, ok := sess.WindowForPane(pane)
 	return ok && sess.SetTitle(win.ID, title)
-}
-
-// rename gives a window, or the focused one when id is zero, a name.
-func (w *windowService) rename(sess *domain.Session, id domain.WindowID, name string) error {
-	if id == 0 {
-		win, ok := sess.Focused()
-		if !ok {
-			return nil
-		}
-		id = win.ID
-	}
-	return sess.RenameWindow(id, name)
-}
-
-func focusedPane(sess *domain.Session) domain.PaneID {
-	if win, ok := sess.Focused(); ok {
-		return win.Pane
-	}
-	return 0
 }
 
 // start runs the pane for a newly opened window, closing the window again
@@ -95,19 +73,12 @@ func (w *windowService) start(sess *domain.Session, win domain.Window, from doma
 // window itself closes when the pane's exit is reported, the same path as a
 // shell exiting.
 func (w *windowService) close(sess *domain.Session, id domain.WindowID) error {
-	if id == 0 {
-		if win, ok := sess.Focused(); ok {
-			w.host.Kill(win.Pane)
-		}
-		return nil
+	win, ok, err := sess.Target(id)
+	if !ok {
+		return err
 	}
-	for _, win := range sess.Snapshot().Windows {
-		if win.ID == id {
-			w.host.Kill(win.Pane)
-			return nil
-		}
-	}
-	return fmt.Errorf("close window %d: %w", id, domain.ErrUnknownWindow)
+	w.host.Kill(win.Pane)
+	return nil
 }
 
 // paneExited closes the window showing a pane that has exited. It returns

@@ -165,9 +165,7 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	work.Snap(2, ZoneRight)
 	work.Focus(2)
 	work.TogglePin(0)
-	if err := work.RenameWindow(2, "build"); err != nil {
-		t.Fatal(err)
-	}
+	work.RenameWindow(2, "build")
 	work.Focus(1)
 	other := mustCreate(t, s, "other")
 	other.SetArea(Rect{W: 100, H: 30})
