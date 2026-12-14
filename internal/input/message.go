@@ -108,6 +108,9 @@ func messageFor(b Binding) (Message, bool) {
 		// A session made by a script would have no screen to size it until
 		// someone attached, so new sessions come from the keyboard.
 		return Message{}, false
+	case domain.CycleSession:
+		// It moves the screen it is pressed at, and a script has none.
+		return Message{}, false
 	case domain.ResizeWindow:
 		m.Args, m.parse = "[CELLS]", cells(c.Amount, func(n int) domain.Command { c.Amount = n; return c })
 	case domain.MoveWindow:

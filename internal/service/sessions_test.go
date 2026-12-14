@@ -117,3 +117,15 @@ func TestServiceKillsAnotherSessionByID(t *testing.T) {
 		t.Fatalf("session list = %+v", c.sessions)
 	}
 }
+
+func TestServiceCyclesThroughSessions(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open() // session "1"
+	c.apply(domain.CreateSession{Name: "work"})
+	c.layoutUntil(named("work"))
+
+	c.apply(domain.CycleSession{Delta: 1})
+	c.layoutUntil(named("1")) // past the end, back to the start
+	c.apply(domain.CycleSession{Delta: -1})
+	c.layoutUntil(named("work"))
+}

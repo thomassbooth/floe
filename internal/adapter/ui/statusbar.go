@@ -177,8 +177,7 @@ func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 			name = "focus"
 		case domain.ResizeWindow:
 			name = "resize"
-		}
-		if b.Action == input.ActionPrevSession || b.Action == input.ActionNextSession {
+		case domain.CycleSession:
 			name = "prev/next"
 		}
 		if i, ok := index[name]; ok {

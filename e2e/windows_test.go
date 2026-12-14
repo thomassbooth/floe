@@ -195,16 +195,17 @@ func TestClickBringsWindowToFront(t *testing.T) {
 	}
 }
 
-func TestNewWindowOpensCenteredAtHalfTheTerminal(t *testing.T) {
+func TestNewWindowOpensCenteredAtHalfTheWindowArea(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 
-	// Half of 100x30 is 50x15, centered: columns 25-74, rows 7-21.
+	// Windows have the 100x29 above the status bar. Half of that is 50x14,
+	// centered: columns 25-74, rows 7-20.
 	tm.prefix("c")
 	tm.waitFor(" 2 sh ")
 	tm.waitCell(25, 7, "╭")
-	tm.waitCell(74, 21, "╯")
+	tm.waitCell(74, 20, "╯")
 	t.Logf("new window:\n%s", tm.screen())
 	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 1 sh ") || !strings.HasSuffix(l, "╮") {
 		t.Fatalf("window 1 should still fill the screen: %q", l)
@@ -212,7 +213,7 @@ func TestNewWindowOpensCenteredAtHalfTheTerminal(t *testing.T) {
 
 	tm.waitPrompts(2)
 	tm.typeLine("stty size")
-	tm.waitFor("13 48")
+	tm.waitFor("12 48")
 
 	// Another one steps aside rather than covering it exactly.
 	tm.prefix("c")
@@ -296,19 +297,19 @@ func TestClickingSessionBadgeOpensSwitcher(t *testing.T) {
 func TestResizeKeepsUpWithTheMouseOnALargeScreen(t *testing.T) {
 	tm := launch(t, 380, 100)
 	tm.waitFor(" 1 sh ")
-	tm.prefix("c") // window 2 is 190x50 at (95, 25)
-	tm.waitCell(284, 74, "╯")
+	tm.prefix("c") // window 2 is 190x49 at (95, 25)
+	tm.waitCell(284, 73, "╯")
 	tm.waitPrompts(2)
 	tm.typeLine("seq 1 3000")
 	tm.waitFor("3000")
 
-	tm.pressWith(ctrlBit, 284, 74)
+	tm.pressWith(ctrlBit, 284, 73)
 	for x := 283; x >= 160; x-- {
-		tm.moveToWith(ctrlBit, x, 74)
+		tm.moveToWith(ctrlBit, x, 73)
 	}
-	tm.releaseWith(ctrlBit, 160, 74)
+	tm.releaseWith(ctrlBit, 160, 73)
 	stopped := time.Now()
-	tm.waitCell(160, 74, "╯")
+	tm.waitCell(160, 73, "╯")
 	if lag := time.Since(stopped); lag > 300*time.Millisecond {
 		t.Fatalf("the window caught up with the mouse %v after it stopped", lag.Round(time.Millisecond))
 	}

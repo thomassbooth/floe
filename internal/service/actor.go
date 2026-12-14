@@ -144,6 +144,16 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			return err
 		}
 		return s.attach(client, sess)
+	case domain.CycleSession:
+		cur, ok := s.clients.session(client)
+		if !ok {
+			return errNotAttached
+		}
+		next, _ := s.server.SessionAfter(cur.ID(), c.Delta)
+		if next == cur {
+			return nil
+		}
+		return s.attach(client, next)
 	case domain.SwitchSession:
 		sess, ok := s.server.Session(c.ID)
 		if !ok {

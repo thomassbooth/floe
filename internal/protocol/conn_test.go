@@ -49,6 +49,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.AttachSession{Name: "work"},
 		domain.CreateSession{Name: "play"},
 		domain.SwitchSession{ID: 3},
+		domain.CycleSession{Delta: -1},
 		domain.RenameSession{Name: "renamed"},
 		domain.KillSession{ID: 2},
 		domain.NewWindow{Frame: r},
