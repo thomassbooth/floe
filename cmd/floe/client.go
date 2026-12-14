@@ -10,23 +10,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/ui"
 	"github.com/thomassbooth/floe/internal/domain"
 )
-
-// otherBuild explains what to do when the server is older, or newer, than
-// this client.
-func otherBuild(server string) error {
-	what := fmt.Sprintf("is floe %s, but this is floe %s", server, release())
-	if server == release() {
-		what = fmt.Sprintf("is a different build of floe %s", server)
-	}
-	return fmt.Errorf(`the running floe server %s.
-Run "floe kill-server" to replace it: windows and layouts are kept, but the programs in them stop`, what)
-}
 
 // runClient attaches this terminal to the server and shows it until the
 // client detaches.
@@ -34,20 +22,7 @@ func runClient() error {
 	if os.Getenv(insideEnv) != "" {
 		return fmt.Errorf("already inside floe; unset %s to run floe inside itself", insideEnv)
 	}
-	build, err := buildID()
-	if err != nil {
-		return err
-	}
-	path := socket.DefaultPath()
-	conn, err := connect(path)
-	if err != nil {
-		return err
-	}
-	client, err := remote.Dial(conn, build)
-	var other *remote.OtherBuildError
-	if errors.As(err, &other) {
-		return otherBuild(other.Release)
-	}
+	client, err := dialServer(socket.DefaultPath(), startOne)
 	if err != nil {
 		return err
 	}

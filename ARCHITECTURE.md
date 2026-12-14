@@ -169,5 +169,5 @@ either of them.
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go` |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
-| A setting in `floe.conf` | `adapter/settings/config.go` to read it, `configFiles.Load` in `cmd/floe/config.go` for its default, then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
+| A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

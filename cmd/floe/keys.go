@@ -4,9 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -14,42 +11,20 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// loadKeymap returns the default keymap with keybinds.conf applied. When the
-// file is missing the defaults are all there is. When it is broken the
-// defaults are used and every problem comes back, each naming the file and
-// line, so floe still starts and says what to fix.
-func loadKeymap() (input.Keymap, []error) {
-	km := input.DefaultKeymap()
-	path, err := settings.KeybindsPath()
-	if err != nil {
-		return km, []error{err}
-	}
-	src, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return km, nil
-	}
-	if err != nil {
-		return km, []error{err}
-	}
-	km, configErrs := input.ParseConfig(string(src), km)
-	errs := make([]error, len(configErrs))
-	for i, e := range configErrs {
-		errs[i] = fmt.Errorf("%s %w", filepath.Base(path), e)
-	}
-	return km, errs
-}
-
 // listKeys prints every binding with its name and keys, as floe keys. It
 // fails if keybinds.conf has problems, after listing them.
 func listKeys(w io.Writer) error {
-	km, errs := loadKeymap()
+	path, err := settings.KeybindsPath()
+	if err != nil {
+		return err
+	}
+	km, errs := settings.ReadKeybinds(path)
 	if len(errs) > 0 {
 		for _, err := range errs {
 			fmt.Fprintln(w, "floe:", err)
 		}
 		return errors.New("fix keybinds.conf to see your keys")
 	}
-	path, _ := settings.KeybindsPath()
 	fmt.Fprintf(w, "# Change these in %s.\n\n", path)
 	fmt.Fprintf(w, "prefix %s\n\n", km.Prefix)
 	fmt.Fprintln(w, "# After the prefix: bind <key> <action>")
