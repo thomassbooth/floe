@@ -9,7 +9,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
@@ -41,24 +40,12 @@ func sendMessage(args []string) error {
 	if err != nil {
 		return err
 	}
-	build, err := buildID()
-	if err != nil {
-		return err
-	}
-
+	// Inside floe, the server is the one this pane belongs to.
 	path := os.Getenv(insideEnv)
 	if path == "" {
 		path = socket.DefaultPath()
 	}
-	conn, err := socket.Dial(path)
-	if err != nil {
-		return socket.ErrNotRunning
-	}
-	client, err := remote.Dial(conn, build)
-	var other *remote.OtherBuildError
-	if errors.As(err, &other) {
-		return otherBuild(other.Release)
-	}
+	client, err := dialServer(path, giveUp)
 	if err != nil {
 		return err
 	}
