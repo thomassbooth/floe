@@ -66,3 +66,37 @@ func TestDefaultPathHonorsXDGConfigHome(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestABrokenFileIsNotSavedOverUntilItIsFixed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	os.WriteFile(path, []byte(`{"theme":"nord"}`), 0o644)
+	f, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	os.WriteFile(path, []byte(`{"theme":`), 0o644)
+	if err := f.Reload(); err == nil {
+		t.Fatal("expected the broken file to be reported")
+	}
+	if got, _ := f.Theme(); got != "nord" {
+		t.Fatalf("theme = %q, want the last one read", got)
+	}
+	if err := f.SetTheme("dracula"); err == nil {
+		t.Fatal("saving over a broken file should fail")
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != `{"theme":` {
+		t.Fatalf("the broken file was overwritten: %s", raw)
+	}
+
+	os.WriteFile(path, []byte(`{"theme":"dracula"}`), 0o644)
+	if err := f.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.Theme(); got != "dracula" {
+		t.Fatalf("theme = %q after the fix", got)
+	}
+	if err := f.SetTheme("nord"); err != nil {
+		t.Fatalf("saving once fixed: %v", err)
+	}
+}

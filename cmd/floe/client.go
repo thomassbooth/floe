@@ -53,9 +53,13 @@ func runClient() error {
 	}
 	defer client.Close()
 
-	opts := clientOptions()
+	files := openConfig()
+	defer files.Close()
 	client.Apply(domain.AttachSession{})
-	program := tea.NewProgram(ui.New(client, opts), tea.WithFPS(opts.FPS))
+	// The model decides how often to draw, so that a change to fps applies
+	// at once. Bubble Tea only needs to keep up with the fastest allowed;
+	// when nothing was drawn its frames cost next to nothing.
+	program := tea.NewProgram(ui.New(client, clientOptions(files)), tea.WithFPS(settings.MaxFPS))
 
 	// Closing the terminal sends SIGHUP. The server keeps everything
 	// running; just stop showing it.
@@ -87,20 +91,4 @@ func runClient() error {
 		}
 	}
 	return nil
-}
-
-// openPreferences loads the settings file. If it cannot be read, floe still
-// starts, with nothing remembered, and leaves the file alone.
-func openPreferences() ui.Preferences {
-	path, err := settings.DefaultPath()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "floe: settings not available:", err)
-		return nil
-	}
-	f, err := settings.Open(path)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "floe: settings not available:", err)
-		return nil
-	}
-	return f
 }

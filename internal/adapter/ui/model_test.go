@@ -79,7 +79,7 @@ type client struct {
 
 func newClient(t *testing.T) *client {
 	b := &fakeBackend{states: map[domain.PaneID]domain.PaneState{1: {}}}
-	m := New(b, Options{Keymap: input.DefaultKeymap()})
+	m := New(b, Options{Config: Config{Keymap: input.DefaultKeymap()}})
 	m.width, m.height = 100, 30
 	m.snap = domain.Snapshot{
 		Session: 1,
@@ -287,7 +287,7 @@ func TestFPSSetsHowOftenTheScreenIsDrawn(t *testing.T) {
 		{30, time.Second / 30},
 		{120, time.Second / 120},
 	} {
-		m := New(&fakeBackend{}, Options{Keymap: input.DefaultKeymap(), FPS: tc.fps})
+		m := New(&fakeBackend{}, Options{Config: Config{Keymap: input.DefaultKeymap(), FPS: tc.fps}})
 		if m.frameInterval != tc.want {
 			t.Errorf("fps %d draws every %v, want %v", tc.fps, m.frameInterval, tc.want)
 		}

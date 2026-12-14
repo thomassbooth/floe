@@ -21,6 +21,10 @@ type File struct {
 	path string
 	mu   sync.Mutex
 	data data
+	// broken is why the file on disk could not be read, if it could not.
+	// Saving is refused until it can, so a mistake being fixed by hand is
+	// never overwritten.
+	broken error
 }
 
 // data is what is saved. New fields must be optional so older files still
@@ -62,21 +66,40 @@ func Dir() (string, error) {
 }
 
 // Open loads the settings file at path. A missing file is fine: it is
-// created on the first save. A file that cannot be read or parsed is an
-// error, so it is never overwritten by accident.
+// created on the first save. A file that cannot be read or parsed comes back
+// empty with the error, and is not saved over until Reload finds it fixed.
 func Open(path string) (*File, error) {
 	f := &File{path: path}
+	return f, f.Reload()
+}
+
+// Reload reads the file again, for when it was changed by hand or by
+// another client. If it cannot be read, what was loaded before is kept and
+// saving is refused until it can.
+func (f *File) Reload() error {
+	d, err := load(f.path)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.broken = err
+	if err == nil {
+		f.data = d
+	}
+	return err
+}
+
+func load(path string) (data, error) {
+	var d data
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return f, nil
+		return d, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read settings: %w", err)
+		return d, fmt.Errorf("read settings: %w", err)
 	}
-	if err := json.Unmarshal(raw, &f.data); err != nil {
-		return nil, fmt.Errorf("read settings %s: %w", path, err)
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return d, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	return f, nil
+	return d, nil
 }
 
 // Theme returns the saved theme name, if one was chosen.
@@ -90,6 +113,9 @@ func (f *File) Theme() (string, bool) {
 func (f *File) SetTheme(name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.broken != nil {
+		return fmt.Errorf("not saving settings until this is fixed: %w", f.broken)
+	}
 	next := f.data
 	next.Theme = name
 	if err := f.save(next); err != nil {
