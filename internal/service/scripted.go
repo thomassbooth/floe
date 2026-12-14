@@ -2,7 +2,6 @@ package service
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -34,7 +33,7 @@ func (s *Service) applyScripted(c domain.Scripted) error {
 		return errNoSession
 	}
 
-	cmd, err := aim(c.Command, win)
+	cmd, err := c.Aimed(win)
 	if err != nil {
 		return err
 	}
@@ -45,54 +44,4 @@ func (s *Service) applyScripted(c domain.Scripted) error {
 		return s.killSession(k.ID)
 	}
 	return s.applyTo(sess, cmd)
-}
-
-// aim points a script's command at its window, win, when the command takes
-// a window and names none. A zero win leaves the focused window. Commands
-// a script may not send are refused here, so a new command is refused
-// until someone decides what it means coming from a script.
-func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
-	fill := func(id *domain.WindowID) {
-		if *id == 0 {
-			*id = win
-		}
-	}
-	switch c := cmd.(type) {
-	case domain.SplitWindow:
-		fill(&c.ID)
-		return c, nil
-	case domain.FocusDirection:
-		fill(&c.ID)
-		return c, nil
-	case domain.ResizeWindow:
-		fill(&c.ID)
-		return c, nil
-	case domain.MoveWindow:
-		fill(&c.ID)
-		return c, nil
-	case domain.TogglePin:
-		fill(&c.ID)
-		return c, nil
-	case domain.ToggleMaximize:
-		fill(&c.ID)
-		return c, nil
-	case domain.MinimizeWindow:
-		fill(&c.ID)
-		return c, nil
-	case domain.RenameWindow:
-		fill(&c.ID)
-		return c, nil
-	case domain.CloseWindow:
-		fill(&c.ID)
-		return c, nil
-	case domain.SendKey:
-		fill(&c.Window)
-		return c, nil
-	case domain.RenameSession, domain.KillSession, domain.NewWindow,
-		domain.FocusWindow, domain.CycleFocus, domain.PlaceWindow,
-		domain.ResizeWindowEdge, domain.SnapWindow, domain.Tidy,
-		domain.RestoreMinimized:
-		return c, nil
-	}
-	return nil, fmt.Errorf("%T cannot be sent from a script", cmd)
 }

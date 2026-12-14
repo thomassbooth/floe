@@ -59,6 +59,8 @@ your programs: run `floe` again and everything is where you left it.
 - **Help when you need it.** Press the prefix and a popup lists every key.
 - **Your own keys.** Change the prefix and any binding in a small config
   file, in the style of tmux.
+- **Scriptable.** `floe msg split-right` or `floe msg rename-window logs`
+  from a script acts on the window the script runs in.
 
 ## Install
 
@@ -118,6 +120,7 @@ as WezTerm, Ghostty, kitty, iTerm2 or Alacritty.
 floe               # attach to the server, starting it if needed
 floe kill-server   # stop the server and every program in it; layouts are kept
 floe keys          # list every key binding and the name to change it by
+floe msg <message> # tell floe to do something, from a script
 floe help
 ```
 
@@ -253,6 +256,32 @@ in the status bar and uses the defaults until it is fixed.
 | Double-click a title bar or tab | Name that window |
 | Click a link in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
+
+### Scripting
+
+`floe msg` tells floe to do something, so scripts and other programs can
+arrange windows too:
+
+```sh
+floe msg split-right
+floe msg rename-window logs
+floe msg resize-right 10
+floe msg help          # every message
+```
+
+Run inside floe, a message acts on the window it is run in, even when
+another window has focus, so a script in a background window never moves
+the one you are typing in. floe tells each program its window through
+`FLOE_PANE`. Run outside floe, a message acts on the focused window of the
+most recently used session.
+
+Messages share their names with [key bindings](#custom-keys): `split-right`,
+`split-down`, `focus-left`, `resize-right [CELLS]`, `move-left [CELLS]`,
+`tidy`, `maximize`, `minimize`, `restore`, `pin`, `close`,
+`rename-window NAME`, `rename-session NAME`, `kill-session` and more. Those
+that open something on screen, such as `theme` or `sessions`, only work from
+the keyboard. A message that fails says why and exits with status 1, and
+`floe msg` never starts a server.
 
 ## Files
 
