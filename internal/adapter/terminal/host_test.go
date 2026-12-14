@@ -85,6 +85,23 @@ func TestHostRunsShellAndTypesKeys(t *testing.T) {
 	}
 }
 
+func TestHostTellsEachPaneItsID(t *testing.T) {
+	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"PS1=$ ", "ENV="}, PaneEnv: "TEST_PANE"})
+	t.Cleanup(h.Close)
+	for _, id := range []domain.PaneID{3, 7} {
+		if err := h.Spawn(id, domain.Size{W: 40, H: 10}, ""); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { h.Kill(id) })
+		for _, r := range "echo pane=$TEST_PANE." {
+			h.SendKey(id, domain.Key{Code: r, Text: string(r)})
+		}
+		h.SendKey(id, domain.Key{Code: domain.KeyEnter})
+	}
+	waitForText(t, h, 3, "pane=3.")
+	waitForText(t, h, 7, "pane=7.")
+}
+
 func TestHostKeepsLinksProgramsPrint(t *testing.T) {
 	h := newTestHost(t)
 	if err := h.Spawn(1, domain.Size{W: 60, H: 10}, ""); err != nil {

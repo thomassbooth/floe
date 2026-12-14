@@ -19,15 +19,22 @@ func newWindowService(server *domain.Server, host PaneHost, layout *layoutServic
 	return &windowService{server: server, host: host, layout: layout, title: title}
 }
 
-// open splits the session's focused window, or fills the screen if there is
-// none, and starts a pane sized to fit.
-func (w *windowService) open(sess *domain.Session, dir domain.Direction) error {
-	from := focusedPane(sess)
-	win, err := sess.OpenWindow(w.title, dir, w.server.NewPaneID())
+// open splits a window, or the focused one when from is zero, or fills the
+// screen if there is none, and starts a pane sized to fit in the split
+// window's directory.
+func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir domain.Direction) error {
+	pane := focusedPane(sess)
+	if from != 0 {
+		pane = 0
+		if win, ok := sess.Window(from); ok {
+			pane = win.Pane
+		}
+	}
+	win, err := sess.OpenWindow(w.title, from, dir, w.server.NewPaneID())
 	if err != nil {
 		return err
 	}
-	return w.start(sess, win, from)
+	return w.start(sess, win, pane)
 }
 
 // openAt adds a window at frame, on top of the others, and starts a pane

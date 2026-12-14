@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -45,6 +46,9 @@ type Options struct {
 	Shell string
 	// Env is added to the inherited environment.
 	Env []string
+	// PaneEnv, when set, names a variable set to each pane's ID, so the
+	// programs in a pane can say which window they run in.
+	PaneEnv string
 }
 
 // Host runs one shell per pane.
@@ -107,6 +111,9 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string) error {
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
 	cmd.Env = append(os.Environ(), h.opts.Env...)
+	if h.opts.PaneEnv != "" {
+		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
+	}
 	if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
 		cmd.Dir = dir
 	}

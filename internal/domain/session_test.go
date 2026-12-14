@@ -15,7 +15,7 @@ func newSession(t *testing.T, splits ...Direction) *Session {
 	s := NewSession(1, "test")
 	s.SetArea(screen)
 	for i, d := range append([]Direction{Right}, splits...) {
-		if _, err := s.OpenWindow("sh", d, PaneID(i+1)); err != nil {
+		if _, err := s.OpenWindow("sh", 0, d, PaneID(i+1)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -81,8 +81,8 @@ func TestSessionSplitHalvesTheFocusedWindow(t *testing.T) {
 func TestSessionSplitTooSmallOpensOffsetWindow(t *testing.T) {
 	s := NewSession(1, "test")
 	s.SetArea(Rect{W: 20, H: 10})
-	s.OpenWindow("sh", Right, 1)
-	s.OpenWindow("sh", Right, 2)
+	s.OpenWindow("sh", 0, Right, 1)
+	s.OpenWindow("sh", 0, Right, 2)
 	got := frames(s)
 	if got[1] != (Rect{W: 20, H: 10}) {
 		t.Fatalf("too small to split, window 1 should be untouched: %+v", got[1])
@@ -121,7 +121,7 @@ func TestSessionCloseIgnoresNeighborsThatStickOut(t *testing.T) {
 	// side but sticks out below it, so 3 underneath takes the space instead.
 	s := newSession(t, Right)
 	s.Focus(1)
-	s.OpenWindow("sh", Down, 3)
+	s.OpenWindow("sh", 0, Down, 3)
 	s.CloseWindow(1)
 	got := frames(s)
 	if got[3] != (Rect{W: 40, H: 24}) {
@@ -136,8 +136,8 @@ func TestSessionClosePrefersRecentNeighbor(t *testing.T) {
 	// 1 | 2 | 3 in a row: closing 2 can merge with either side.
 	s := newSession(t)
 	s.Place(1, Rect{W: 20, H: 24})
-	s.OpenWindow("sh", Right, 2)
-	s.OpenWindow("sh", Right, 3)
+	s.OpenWindow("sh", 0, Right, 2)
+	s.OpenWindow("sh", 0, Right, 3)
 	s.Place(2, Rect{X: 20, W: 20, H: 24})
 	s.Place(3, Rect{X: 40, W: 20, H: 24})
 	s.Focus(1)
@@ -194,7 +194,7 @@ func TestSessionOpenAt(t *testing.T) {
 
 func TestSessionOpenWindowRejectsDuplicatePane(t *testing.T) {
 	s := newSession(t)
-	if _, err := s.OpenWindow("sh", Right, 1); err == nil {
+	if _, err := s.OpenWindow("sh", 0, Right, 1); err == nil {
 		t.Fatal("a pane may only be shown once")
 	}
 	if got, ok := s.WindowForPane(1); !ok || got.ID != 1 {
@@ -243,17 +243,17 @@ func TestSessionCloseReturnsFocusToMostRecent(t *testing.T) {
 func TestSessionFocusDirectionPrefersRecentWindowOnTies(t *testing.T) {
 	// 1 | (2 / 3)
 	s := newSession(t, Right, Down)
-	if !s.FocusDirection(Left) || focusedID(t, s) != 1 {
+	if !s.FocusDirection(0, Left) || focusedID(t, s) != 1 {
 		t.Fatal("expected focus to move left to 1")
 	}
 	// 2 and 3 share the edge equally; 3 was focused more recently.
-	if !s.FocusDirection(Right) || focusedID(t, s) != 3 {
+	if !s.FocusDirection(0, Right) || focusedID(t, s) != 3 {
 		t.Fatalf("expected focus to return to 3, got %d", focusedID(t, s))
 	}
-	if !s.FocusDirection(Up) || focusedID(t, s) != 2 {
+	if !s.FocusDirection(0, Up) || focusedID(t, s) != 2 {
 		t.Fatal("expected focus to move up to 2")
 	}
-	if s.FocusDirection(Up) {
+	if s.FocusDirection(0, Up) {
 		t.Fatal("nothing above 2, focus should not change")
 	}
 }
@@ -309,21 +309,21 @@ func TestSessionKeyboardResize(t *testing.T) {
 	s := newSession(t)
 	s.Place(1, Rect{X: 10, Y: 5, W: 30, H: 10})
 
-	s.Resize(Right, 4)
-	s.Resize(Down, 2)
+	s.Resize(0, Right, 4)
+	s.Resize(0, Down, 2)
 	if got := frames(s)[1]; got != (Rect{X: 10, Y: 5, W: 34, H: 12}) {
 		t.Fatalf("grow: %+v", got)
 	}
-	s.Resize(Left, 4)
-	s.Resize(Up, 2)
+	s.Resize(0, Left, 4)
+	s.Resize(0, Up, 2)
 	if got := frames(s)[1]; got != (Rect{X: 10, Y: 5, W: 30, H: 10}) {
 		t.Fatalf("shrink: %+v", got)
 	}
 
 	// Against the right and bottom edges, growing extends left and up.
 	s.Place(1, Rect{X: 50, Y: 14, W: 30, H: 10})
-	s.Resize(Right, 4)
-	s.Resize(Down, 2)
+	s.Resize(0, Right, 4)
+	s.Resize(0, Down, 2)
 	if got := frames(s)[1]; got != (Rect{X: 46, Y: 12, W: 34, H: 12}) {
 		t.Fatalf("grow at the edge: %+v", got)
 	}
@@ -332,16 +332,16 @@ func TestSessionKeyboardResize(t *testing.T) {
 func TestSessionMoveShiftsFocusedWindow(t *testing.T) {
 	s := newSession(t)
 	s.Place(1, Rect{X: 10, Y: 5, W: 30, H: 10})
-	s.Move(Right, 4)
-	s.Move(Down, 2)
+	s.Move(0, Right, 4)
+	s.Move(0, Down, 2)
 	if got := frames(s)[1]; got != (Rect{X: 14, Y: 7, W: 30, H: 10}) {
 		t.Fatalf("got %+v", got)
 	}
-	s.Move(Left, 99)
+	s.Move(0, Left, 99)
 	if got := frames(s)[1]; got.X != 0 {
 		t.Fatalf("should stop at the screen edge, got %+v", got)
 	}
-	if s.Move(Left, 1) {
+	if s.Move(0, Left, 1) {
 		t.Fatal("already at the edge")
 	}
 }
@@ -491,7 +491,7 @@ func TestSessionMinimizeHidesWindowAndMovesFocus(t *testing.T) {
 	}
 
 	// Focus, cycling and tidying pass it by.
-	if s.FocusDirection(Down) {
+	if s.FocusDirection(0, Down) {
 		t.Fatal("there is nothing shown below window 2")
 	}
 	s.CycleFocus(1)
@@ -552,8 +552,8 @@ func TestServerSavesMinimizedWindows(t *testing.T) {
 	srv := NewServer()
 	s := mustCreate(t, srv, "work")
 	s.SetArea(screen)
-	s.OpenWindow("sh", Right, srv.NewPaneID())
-	s.OpenWindow("sh", Right, srv.NewPaneID())
+	s.OpenWindow("sh", 0, Right, srv.NewPaneID())
+	s.OpenWindow("sh", 0, Right, srv.NewPaneID())
 	s.Minimize(2)
 
 	fresh := NewServer()
@@ -584,7 +584,7 @@ func drawOrder(s *Session) []WindowID {
 func TestSessionPinnedWindowStaysAboveTheFocusedOne(t *testing.T) {
 	s := newSession(t, Right, Right)
 	s.Focus(1)
-	if !s.TogglePin() {
+	if !s.TogglePin(0) {
 		t.Fatal("pinning should change the window")
 	}
 	s.Focus(2)
@@ -597,7 +597,7 @@ func TestSessionPinnedWindowStaysAboveTheFocusedOne(t *testing.T) {
 	}
 
 	s.Focus(1)
-	s.TogglePin()
+	s.TogglePin(0)
 	s.Focus(2)
 	if got := drawOrder(s); !slices.Equal(got, []WindowID{3, 1, 2}) {
 		t.Fatalf("after unpinning, draw order = %v, want the focused window last", got)
@@ -607,9 +607,9 @@ func TestSessionPinnedWindowStaysAboveTheFocusedOne(t *testing.T) {
 func TestSessionPinnedWindowsStackAmongThemselves(t *testing.T) {
 	s := newSession(t, Right, Right)
 	s.Focus(1)
-	s.TogglePin()
+	s.TogglePin(0)
 	s.Focus(2)
-	s.TogglePin()
+	s.TogglePin(0)
 	s.Focus(3)
 	if got := drawOrder(s); !slices.Equal(got, []WindowID{3, 1, 2}) {
 		t.Fatalf("draw order = %v", got)
@@ -622,7 +622,7 @@ func TestSessionPinnedWindowsStackAmongThemselves(t *testing.T) {
 
 func TestSessionPinnedWindowFillingTheScreenDoesNotHideOthers(t *testing.T) {
 	s := newSession(t, Right)
-	s.TogglePin()
+	s.TogglePin(0)
 	s.ToggleMaximize(2)
 	s.Focus(1)
 	if got := drawOrder(s); !slices.Equal(got, []WindowID{2, 1}) {
@@ -638,7 +638,7 @@ func TestSessionPinnedWindowFillingTheScreenDoesNotHideOthers(t *testing.T) {
 func TestSessionTidyPassesPinnedWindowsBy(t *testing.T) {
 	s := newSession(t, Right, Right)
 	s.Place(3, Rect{X: 5, Y: 5, W: 20, H: 10})
-	s.TogglePin()
+	s.TogglePin(0)
 	s.Tidy()
 	got := frames(s)
 	if got[3] != (Rect{X: 5, Y: 5, W: 20, H: 10}) {
@@ -653,7 +653,7 @@ func TestSessionPinnedNeighborKeepsItsSizeWhenAWindowCloses(t *testing.T) {
 	s := newSession(t, Right)
 	before := frames(s)[1]
 	s.Focus(1)
-	s.TogglePin()
+	s.TogglePin(0)
 	if err := s.CloseWindow(2); err != nil {
 		t.Fatal(err)
 	}
@@ -664,12 +664,12 @@ func TestSessionPinnedNeighborKeepsItsSizeWhenAWindowCloses(t *testing.T) {
 
 func TestSessionMinimizedWindowStaysPinned(t *testing.T) {
 	s := newSession(t, Right)
-	s.TogglePin()
+	s.TogglePin(0)
 	s.Minimize(2)
-	if s.TogglePin() && focusedID(t, s) != 1 {
+	if s.TogglePin(0) && focusedID(t, s) != 1 {
 		t.Fatal("minimizing should move focus to window 1")
 	}
-	s.TogglePin() // window 1 back as it was
+	s.TogglePin(0) // window 1 back as it was
 	s.RestoreMinimized()
 	view, _ := s.Snapshot().FocusedWindow()
 	if view.ID != 2 || !view.Pinned {
@@ -709,7 +709,7 @@ func TestSessionRenameWindow(t *testing.T) {
 func TestSessionTogglePinWithoutWindows(t *testing.T) {
 	s := NewSession(1, "empty")
 	s.SetArea(screen)
-	if s.TogglePin() {
+	if s.TogglePin(0) {
 		t.Fatal("there is nothing to pin")
 	}
 }

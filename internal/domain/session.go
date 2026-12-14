@@ -94,17 +94,20 @@ func (s *Session) SetArea(r Rect) {
 // Len returns the number of windows.
 func (s *Session) Len() int { return len(s.windows) }
 
-// OpenWindow adds a window showing pane and focuses it. The first window
-// fills the area. Later ones split the focused window in half, taking the
-// half on its dir side, or open just below and right of it when it is too
-// small to split.
-func (s *Session) OpenWindow(title string, dir Direction, pane PaneID) (Window, error) {
+// OpenWindow adds a window showing pane and focuses it. It splits the window
+// from, or the focused one when from is zero, in half, taking the half on its
+// dir side, or opens just below and right of it when it is too small to
+// split. With no window to split, it fills the area.
+func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane PaneID) (Window, error) {
 	if _, taken := s.panes[pane]; taken {
 		return Window{}, fmt.Errorf("open window: pane %d is already shown", pane)
 	}
+	if _, ok := s.windows[from]; from != 0 && !ok {
+		return Window{}, fmt.Errorf("open window: split window %d: %w", from, ErrUnknownWindow)
+	}
 
 	frame := s.area
-	if cur, ok := s.focused(); ok {
+	if cur, ok := s.pick(from); ok {
 		f, _ := s.stack.Frame(cur)
 		if keep, open, ok := split(f, dir); ok {
 			s.stack.SetFrame(cur, keep)
@@ -257,6 +260,15 @@ func (s *Session) coveringSide(gone Rect, side Direction) ([]WindowID, bool) {
 	return ids, at == hi && len(ids) > 0
 }
 
+// Window returns a window by its ID.
+func (s *Session) Window(id WindowID) (Window, bool) {
+	w, ok := s.windows[id]
+	if !ok {
+		return Window{}, false
+	}
+	return *w, true
+}
+
 // WindowForPane returns the window showing a pane.
 func (s *Session) WindowForPane(p PaneID) (Window, bool) {
 	id, ok := s.panes[p]
@@ -330,6 +342,16 @@ func (s *Session) frame(id WindowID) (Rect, bool) {
 		return Rect{}, false
 	}
 	return fit(f, s.area), true
+}
+
+// pick returns id if that window exists, or the focused window when id is
+// zero. Commands use zero to mean "the window I am looking at".
+func (s *Session) pick(id WindowID) (WindowID, bool) {
+	if id == 0 {
+		return s.focused()
+	}
+	_, ok := s.windows[id]
+	return id, ok
 }
 
 // focused returns the most recently focused window still shown.

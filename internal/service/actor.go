@@ -186,7 +186,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		if s.sessions.ending(sess) {
 			return errEnding
 		}
-		if err := s.windows.open(sess, c.Dir); err != nil {
+		if err := s.windows.open(sess, c.ID, c.Dir); err != nil {
 			return err
 		}
 		s.markDirty(sess.ID())
@@ -201,7 +201,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	case domain.CloseWindow:
 		return s.windows.close(sess, c.ID)
 	case domain.FocusDirection:
-		if s.focus.direction(sess, c.Dir) {
+		if s.focus.direction(sess, c.ID, c.Dir) {
 			s.markDirty(sess.ID())
 		}
 	case domain.FocusWindow:
@@ -213,11 +213,11 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			s.markDirty(sess.ID())
 		}
 	case domain.MoveWindow:
-		if s.layout.move(sess, c.Dir, c.Amount) {
+		if s.layout.move(sess, c.ID, c.Dir, c.Amount) {
 			s.markDirty(sess.ID())
 		}
 	case domain.ResizeWindow:
-		if s.layout.resize(sess, c.Dir, c.Amount) {
+		if s.layout.resize(sess, c.ID, c.Dir, c.Amount) {
 			s.markDirty(sess.ID())
 		}
 	case domain.PlaceWindow:
@@ -249,7 +249,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			s.markDirty(sess.ID())
 		}
 	case domain.TogglePin:
-		if s.layout.togglePin(sess) {
+		if s.layout.togglePin(sess, c.ID) {
 			s.markDirty(sess.ID())
 		}
 	case domain.RenameWindow:

@@ -48,8 +48,10 @@ type KillSession struct {
 	ID SessionID
 }
 
-// SplitWindow splits the focused window, opening a new one on the Dir side.
+// SplitWindow splits a window, opening a new one on the Dir side. A zero ID
+// means the focused window.
 type SplitWindow struct {
+	ID  WindowID
 	Dir Direction
 }
 
@@ -59,8 +61,10 @@ type NewWindow struct {
 	Frame Rect
 }
 
-// FocusDirection moves focus to the window next to the focused one.
+// FocusDirection moves focus to the window next to a window in direction
+// Dir. A zero ID means the focused window.
 type FocusDirection struct {
+	ID  WindowID
 	Dir Direction
 }
 
@@ -69,15 +73,18 @@ type FocusWindow struct {
 	ID WindowID
 }
 
-// ResizeWindow grows (Right, Down) or shrinks (Left, Up) the focused window
-// by Amount cells.
+// ResizeWindow grows (Right, Down) or shrinks (Left, Up) a window by Amount
+// cells. A zero ID means the focused window.
 type ResizeWindow struct {
+	ID     WindowID
 	Dir    Direction
 	Amount int
 }
 
-// MoveWindow shifts the focused window Amount cells in direction Dir.
+// MoveWindow shifts a window Amount cells in direction Dir. A zero ID means
+// the focused window.
 type MoveWindow struct {
+	ID     WindowID
 	Dir    Direction
 	Amount int
 }
@@ -118,9 +125,11 @@ type MinimizeWindow struct {
 // RestoreMinimized shows and focuses the most recently minimized window.
 type RestoreMinimized struct{}
 
-// TogglePin keeps the focused window above unpinned ones even when another
-// has focus, or stops doing so.
-type TogglePin struct{}
+// TogglePin keeps a window above unpinned ones even when another has focus,
+// or stops doing so. A zero ID means the focused window.
+type TogglePin struct {
+	ID WindowID
+}
 
 // RenameWindow gives a window a name that is shown instead of its title. An
 // empty Name clears it. A zero ID means the focused window.

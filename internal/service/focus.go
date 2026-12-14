@@ -9,10 +9,10 @@ func newFocusService() *focusService {
 	return &focusService{}
 }
 
-// direction moves focus to the neighboring window in dir. It reports whether
-// focus changed.
-func (f *focusService) direction(sess *domain.Session, dir domain.Direction) bool {
-	return sess.FocusDirection(dir)
+// direction moves focus to the window next to from, or to the focused one
+// when from is zero, in dir. It reports whether focus changed.
+func (f *focusService) direction(sess *domain.Session, from domain.WindowID, dir domain.Direction) bool {
+	return sess.FocusDirection(from, dir)
 }
 
 // window focuses a specific window. It reports whether focus changed.

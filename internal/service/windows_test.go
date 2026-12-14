@@ -267,3 +267,39 @@ func TestServiceRejectsWindowCommandsWhenNotAttached(t *testing.T) {
 		t.Fatalf("got %v", failed.Err)
 	}
 }
+
+func TestServiceSplitsAGivenWindowInItsDirectory(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	c.apply(domain.SplitWindow{Dir: domain.Right})
+	c.layoutUntil(windows(2))
+
+	// Window 2 has focus, but the split is of window 1.
+	c.apply(domain.SplitWindow{ID: 1, Dir: domain.Down})
+	snap := c.layoutUntil(windows(3))
+	frames := map[domain.WindowID]domain.Rect{}
+	for _, w := range snap.Windows {
+		frames[w.ID] = w.Frame
+	}
+	if f1, f3 := frames[1], frames[3]; f3.X != f1.X || f3.W != f1.W || f3.Y != f1.Bottom() {
+		t.Fatalf("window 3 %+v should sit below window 1 %+v", f3, f1)
+	}
+	if snap.Focused != 3 {
+		t.Fatalf("focus = %d, want the new window", snap.Focused)
+	}
+
+	h.host.mu.Lock()
+	defer h.host.mu.Unlock()
+	if d := h.host.spawnDirs[3]; d != "/dir/of/1" {
+		t.Fatalf("the split should start where window 1 is, got %q", d)
+	}
+}
+
+func TestServiceRefusesToSplitAnUnknownWindow(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	c.apply(domain.SplitWindow{ID: 9, Dir: domain.Right})
+	if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
+		t.Fatalf("expected an unknown window, got %v", failed.Err)
+	}
+}
