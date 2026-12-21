@@ -131,7 +131,11 @@ func (s *Service) refuseWaiting() {
 func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result {
 	switch c := cmd.(type) {
 	case domain.ListWindows:
-		return domain.Result{Windows: s.server.Windows()}
+		res := domain.Result{Windows: s.server.Windows()}
+		if recent, ok := s.server.MostRecentSession(0); ok {
+			res.Session = recent.ID()
+		}
+		return res
 	case domain.StartAgent:
 		w, err := s.startAgent(c)
 		if err != nil {

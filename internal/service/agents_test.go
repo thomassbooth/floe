@@ -208,6 +208,24 @@ func TestListWindowsDescribesEveryWindow(t *testing.T) {
 	}
 }
 
+func TestListWindowsNamesTheMostRecentlyUsedSession(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	c.apply(domain.CreateSession{Name: "work"})
+	c.layoutUntil(func(s domain.Snapshot) bool { return len(s.Windows) > 0 && s.Session != 1 })
+	script := h.connect()
+	r := result(t, script.c.Request(domain.ListWindows{}))
+	if r.Err != nil || r.Session != 2 {
+		t.Fatalf("most recent session = %d, %v; want 2, the one just made", r.Session, r.Err)
+	}
+
+	c.apply(domain.AttachSession{Name: "1"})
+	c.layoutUntil(func(s domain.Snapshot) bool { return s.Session == 1 })
+	if r := result(t, script.c.Request(domain.ListWindows{})); r.Session != 1 {
+		t.Fatalf("most recent session = %d; want 1, the one switched to", r.Session)
+	}
+}
+
 func TestScriptsCannotMoveSomeonesScreenToAnAgent(t *testing.T) {
 	for _, cmd := range []domain.Command{domain.FocusAgent{}, domain.ShowWindow{Session: 1, Window: 1}} {
 		if _, err := aim(cmd, 1); err == nil {

@@ -14,6 +14,10 @@ type Result struct {
 	// Windows answers ListWindows, and StartAgent with the window it
 	// opened.
 	Windows []WindowInfo
+	// Session answers ListWindows with the session used most recently,
+	// which a script outside floe means when it names a window without
+	// its session. Zero when there are no sessions.
+	Session SessionID
 }
 
 // SetArea tells the server how much screen space the client has for
@@ -197,7 +201,8 @@ type ReportAgent struct {
 	Seq     int64
 }
 
-// ListWindows asks for every window in every session, in Result.Windows.
+// ListWindows asks for every window in every session, in Result.Windows,
+// and the most recently used session, in Result.Session.
 type ListWindows struct{}
 
 // StartAgent opens a window running Program, such as an agent, instead of
