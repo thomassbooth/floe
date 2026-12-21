@@ -129,7 +129,16 @@ func launchWith(t *testing.T, o options) *term {
 		return name == "FLOE" || strings.HasPrefix(name, "FLOE_") || name == "COLORTERM" || name == "NO_COLOR" ||
 			strings.HasPrefix(name, "TERM") || strings.HasPrefix(name, "CLICOLOR")
 	})
+	// The shell's prompt is set to a plain "$ ", whatever the machine's
+	// profile makes it, so tests can find it and it never wraps: on some
+	// machines it holds a long host name. An interactive sh reads the file
+	// ENV names after the login profile.
+	profile := filepath.Join(t.TempDir(), "profile.sh")
+	if err := os.WriteFile(profile, []byte("PS1='$ '\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	env = append(env,
+		"ENV="+profile,
 		"SHELL="+shell,
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
