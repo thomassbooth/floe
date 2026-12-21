@@ -98,6 +98,20 @@ type Model struct {
 	lastClick click
 	// info is a passing message for the status bar, like "copied".
 	info string
+	// agents lists the coding agents in every session, as the server last
+	// said. agentsKnown is set once the client knows how things stood
+	// when it connected: the server sends the agents then, but only if
+	// there are any, and before anything else. alert is a passing message
+	// about one that started waiting for someone.
+	agents      []domain.WindowInfo
+	agentsKnown bool
+	alert       *agentAlert
+	// notify sends desktop notifications through the terminal when an
+	// agent wants someone.
+	notify bool
+	// blurred is set while the terminal reports it does not have the
+	// desktop's focus, when no one can be looking at any window.
+	blurred bool
 	// scroll is how many lines each pane is scrolled up into its history,
 	// and seen how long that history was when last checked, so new output
 	// can be kept from moving a scrolled view.
@@ -203,8 +217,17 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.theme = theme.MustLookup(theme.DefaultLight)
 		}
 
+	case tea.FocusMsg:
+		m.blurred = false
+
+	case tea.BlurMsg:
+		m.blurred = true
+
+	case agentListTickMsg:
+		return m, m.agentListTicked()
+
 	case tea.KeyPressMsg:
-		m.notice, m.info = "", ""
+		m.notice, m.info, m.alert = "", "", nil
 		m.selection = nil
 		var cmd tea.Cmd
 		if k, ok := toDomainKey(tea.Key(msg)); ok {
@@ -241,11 +264,15 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case eventMsg:
 		switch ev := msg.event.(type) {
 		case domain.LayoutChanged:
+			m.agentsKnown = true
 			anim := m.setLayout(ev.Snapshot)
 			m.dropStaleSelection()
 			return m, tea.Batch(m.waitEvent, anim)
 		case domain.SessionsChanged:
+			m.agentsKnown = true
 			m.sessions = ev
+		case domain.AgentsChanged:
+			return m, tea.Batch(m.waitEvent, m.agentsChanged(ev.Agents))
 		case domain.ClipboardSet:
 			return m, tea.Batch(m.waitEvent, tea.SetClipboard(ev.Text))
 		case domain.CommandFailed:
@@ -286,9 +313,9 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.runAction(res.Action)
+	cmd := m.runAction(res.Action)
 	m.apply(res.Command)
-	return nil
+	return cmd
 }
 
 // apply sends a command, if there is one, without waiting for it.
@@ -300,8 +327,12 @@ func (m *Model) apply(cmd domain.Command) {
 	m.unscrollOnInput(cmd)
 }
 
-func (m *Model) runAction(a input.Action) {
+// runAction does what a binding asks of the client itself. It returns any
+// work to be done outside the model.
+func (m *Model) runAction(a input.Action) tea.Cmd {
 	switch a {
+	case input.ActionAgents:
+		return m.openAgentList()
 	case input.ActionThemePicker:
 		m.overlay = newThemePicker(m.theme)
 	case input.ActionSessionSwitcher:
@@ -317,6 +348,7 @@ func (m *Model) runAction(a input.Action) {
 	case input.ActionDetach:
 		m.DetachedFrom = m.snap.Name
 	}
+	return nil
 }
 
 // promptWindowName asks for a new name for a window. The prompt starts with
@@ -365,6 +397,9 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "floe"
+	// Knowing when the terminal is in the background lets an agent that
+	// needs someone notify the desktop even about the window on screen.
+	v.ReportFocus = true
 	v.Cursor = m.cursor
 	return v
 }

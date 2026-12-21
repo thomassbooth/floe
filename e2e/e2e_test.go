@@ -50,6 +50,9 @@ type term struct {
 	done chan struct{}
 	// clipboard is what floe last copied to the outer terminal's clipboard.
 	clipboard string
+	// notifications are the desktop notifications floe asked the outer
+	// terminal for, oldest first.
+	notifications []string
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -145,6 +148,13 @@ func launchWith(t *testing.T, o options) *term {
 			if text, err := base64.StdEncoding.DecodeString(parts[2]); err == nil {
 				tm.clipboard = string(text) // runs inside Write, under tm.mu
 			}
+		}
+		return true
+	})
+	// And its desktop notifications, which come as OSC 9.
+	tm.emu.RegisterOscHandler(9, func(data []byte) bool {
+		if _, text, ok := strings.Cut(string(data), ";"); ok {
+			tm.notifications = append(tm.notifications, text) // under tm.mu
 		}
 		return true
 	})

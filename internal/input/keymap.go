@@ -48,6 +48,9 @@ func DefaultKeymap() Keymap {
 			{Name: "detach", Keys: []domain.Key{char('d')}, Action: ActionDetach, Group: "Sessions", Help: "detach"},
 			{Name: "kill-session", Keys: []domain.Key{char('q')}, Command: domain.KillSession{}, Group: "Sessions", Help: "kill session"},
 
+			{Name: "next-agent", Keys: []domain.Key{char('g')}, Command: domain.FocusAgent{}, Group: "Agents", Help: "next waiting"},
+			{Name: "agents", Keys: []domain.Key{char('w')}, Action: ActionAgents, Group: "Agents", Help: "all agents"},
+
 			{Name: "theme", Keys: []domain.Key{char('t')}, Action: ActionThemePicker, Group: "General", Help: "theme"},
 		},
 		Arrange: arrangeBindings(),

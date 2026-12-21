@@ -17,6 +17,12 @@ func (m Model) render() (string, *tea.Cursor) {
 	if m.width <= 0 || m.height <= 0 {
 		return "", nil
 	}
+	canvas, cursor := m.paint()
+	return canvas.Render(), cursor
+}
+
+// paint draws the whole screen into cells, for render to write out.
+func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 
 	var cursor *tea.Cursor
@@ -67,7 +73,7 @@ func (m Model) render() (string, *tea.Cursor) {
 			cursor = c
 		}
 	}
-	return canvas.Render(), cursor
+	return canvas, cursor
 }
 
 // border is the set of characters a frame is drawn with.
@@ -98,9 +104,15 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		}
 	}
 
+	// A window whose agent waits for an answer stands out wherever it is,
+	// unless it has focus, which says someone is already looking at it.
+	blocked := w.Agent.State == domain.AgentBlocked
 	style := uv.Style{Fg: m.theme.Border}
-	if w.Focused {
+	switch {
+	case w.Focused:
 		style.Fg = m.theme.Accent
+	case blocked:
+		style.Fg = m.theme.Warn
 	}
 	b := roundedBorder
 	switch {
@@ -141,17 +153,52 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		set(b.close+1, f.Y, " ")
 		titleEnd = b.minimize - 2
 	}
+	if blocked {
+		m.drawAgentQuestion(scr, w)
+	}
 	room := titleEnd - (f.X + 2)
 	if room < 3 {
 		return
 	}
 	titleStyle := lipgloss.NewStyle().Foreground(m.theme.Title)
-	if w.Focused {
+	switch {
+	case w.Focused:
 		titleStyle = titleStyle.Foreground(m.theme.Accent).Bold(true)
+	case blocked:
+		titleStyle = titleStyle.Foreground(m.theme.Warn)
 	}
-	title := ansi.Truncate(" "+windowLabel(w)+" ", room, "… ")
+	// The agent's marker follows the title and is never cut off: the
+	// label gives way first.
+	var marker string
+	if look, ok := titleMarker(w.Agent, m.theme); ok && room >= 5 {
+		marker = lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + titleStyle.Render(" ")
+		room -= lipgloss.Width(look.marker) + 1
+	}
+	title := titleStyle.Render(ansi.Truncate(" "+windowLabel(w)+" ", room, "… ")) + marker
 	area := uv.Rect(f.X+2, f.Y, lipgloss.Width(title), 1)
-	uv.NewStyledString(titleStyle.Render(title)).Draw(scr, area)
+	uv.NewStyledString(title).Draw(scr, area)
+}
+
+// drawAgentQuestion writes what a blocked agent asks on its window's
+// bottom border, so it can be read without switching to the window.
+func (m Model) drawAgentQuestion(scr uv.Screen, w domain.WindowView) {
+	f := w.Frame
+	text := w.Agent.Message
+	if text == "" {
+		text = "waiting for you"
+	}
+	// Keep clear of the corners and of the scroll marker on the right.
+	room := f.W - 4
+	if m.scroll[w.Pane] > 0 {
+		room -= lipgloss.Width(fmt.Sprintf(" ↑ %d ", m.scroll[w.Pane])) + 1
+	}
+	if room < 8 {
+		return
+	}
+	style := lipgloss.NewStyle().Foreground(m.theme.Warn)
+	label := ansi.Truncate(" "+text+" ", room, "… ")
+	area := uv.Rect(f.X+2, f.Bottom()-1, lipgloss.Width(label), 1)
+	uv.NewStyledString(style.Render(label)).Draw(scr, area)
 }
 
 // pinMarker marks a pinned window in its title and on its tab.

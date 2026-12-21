@@ -28,6 +28,11 @@ type Theme struct {
 	BadgeFg     color.Color // text on the accent color
 	ActiveTabBg color.Color // focused tab in the status bar
 	Error       color.Color
+	// Warn marks what waits for someone, such as a coding agent asking a
+	// question, and Success what has finished, such as an agent that is
+	// done. Both are drawn on the terminal's background and on BarBg.
+	Warn    color.Color
+	Success color.Color
 }
 
 // Default is the theme used until one is chosen.
@@ -42,48 +47,56 @@ var catalog = []Theme{
 		Accent: hex("#8B5CF6"), Border: hex("#4B5563"), Title: hex("#9CA3AF"),
 		BarBg: hex("#1F2937"), BarFg: hex("#E5E7EB"), BarDim: hex("#9CA3AF"),
 		BadgeFg: hex("#FFFFFF"), ActiveTabBg: hex("#374151"), Error: hex("#F87171"),
+		Warn: hex("#FBBF24"), Success: hex("#34D399"),
 	},
 	{
 		Name: "catppuccin-mocha", Label: "Catppuccin Mocha", Dark: true,
 		Accent: hex("#CBA6F7"), Border: hex("#6C7086"), Title: hex("#A6ADC8"),
 		BarBg: hex("#181825"), BarFg: hex("#CDD6F4"), BarDim: hex("#9399B2"),
 		BadgeFg: hex("#11111B"), ActiveTabBg: hex("#313244"), Error: hex("#F38BA8"),
+		Warn: hex("#F9E2AF"), Success: hex("#A6E3A1"),
 	},
 	{
 		Name: "catppuccin-latte", Label: "Catppuccin Latte", Dark: false,
 		Accent: hex("#8839EF"), Border: hex("#9CA0B0"), Title: hex("#6C6F85"),
 		BarBg: hex("#DCE0E8"), BarFg: hex("#4C4F69"), BarDim: hex("#5C5F77"),
 		BadgeFg: hex("#EFF1F5"), ActiveTabBg: hex("#CCD0DA"), Error: hex("#D20F39"),
+		Warn: hex("#985000"), Success: hex("#2A6E1B"),
 	},
 	{
 		Name: "tokyo-night", Label: "Tokyo Night", Dark: true,
 		Accent: hex("#7AA2F7"), Border: hex("#565F89"), Title: hex("#A9B1D6"),
 		BarBg: hex("#16161E"), BarFg: hex("#C0CAF5"), BarDim: hex("#737AA2"),
 		BadgeFg: hex("#1A1B26"), ActiveTabBg: hex("#292E42"), Error: hex("#F7768E"),
+		Warn: hex("#E0AF68"), Success: hex("#9ECE6A"),
 	},
 	{
 		Name: "gruvbox", Label: "Gruvbox", Dark: true,
 		Accent: hex("#FE8019"), Border: hex("#665C54"), Title: hex("#A89984"),
 		BarBg: hex("#1D2021"), BarFg: hex("#EBDBB2"), BarDim: hex("#A89984"),
 		BadgeFg: hex("#1D2021"), ActiveTabBg: hex("#3C3836"), Error: hex("#FB4934"),
+		Warn: hex("#FABD2F"), Success: hex("#B8BB26"),
 	},
 	{
 		Name: "nord", Label: "Nord", Dark: true,
 		Accent: hex("#88C0D0"), Border: hex("#4C566A"), Title: hex("#81A1C1"),
 		BarBg: hex("#2E3440"), BarFg: hex("#ECEFF4"), BarDim: hex("#9AA5B8"),
 		BadgeFg: hex("#2E3440"), ActiveTabBg: hex("#434C5E"), Error: hex("#BF616A"),
+		Warn: hex("#EBCB8B"), Success: hex("#A3BE8C"),
 	},
 	{
 		Name: "rose-pine", Label: "Rosé Pine", Dark: true,
 		Accent: hex("#EBBCBA"), Border: hex("#524F67"), Title: hex("#908CAA"),
 		BarBg: hex("#1F1D2E"), BarFg: hex("#E0DEF4"), BarDim: hex("#908CAA"),
 		BadgeFg: hex("#191724"), ActiveTabBg: hex("#403D52"), Error: hex("#EB6F92"),
+		Warn: hex("#F6C177"), Success: hex("#9CCFD8"),
 	},
 	{
 		Name: "dracula", Label: "Dracula", Dark: true,
 		Accent: hex("#BD93F9"), Border: hex("#6272A4"), Title: hex("#9AA5CE"),
 		BarBg: hex("#21222C"), BarFg: hex("#F8F8F2"), BarDim: hex("#9AA5CE"),
 		BadgeFg: hex("#21222C"), ActiveTabBg: hex("#44475A"), Error: hex("#FF5555"),
+		Warn: hex("#FFB86C"), Success: hex("#50FA7B"),
 	},
 }
 

@@ -17,6 +17,9 @@ type Config struct {
 	Animations bool
 	// DimUnfocused draws the text of windows without focus faintly.
 	DimUnfocused bool
+	// Notify sends a desktop notification through the terminal when a
+	// coding agent wants someone.
+	Notify bool
 	// FPS is how many times a second, at most, the screen is drawn;
 	// DefaultFPS when not above zero.
 	FPS int
@@ -80,6 +83,7 @@ func (m *Model) useConfig(c Config) bool {
 		!reflect.DeepEqual(m.keys.Keymap(), c.Keymap) ||
 		m.animate != c.Animations ||
 		m.dim != c.DimUnfocused ||
+		m.notify != c.Notify ||
 		m.frameInterval != interval
 
 	if m.keys == nil {
@@ -87,7 +91,7 @@ func (m *Model) useConfig(c Config) bool {
 	} else {
 		m.keys.SetKeymap(c.Keymap)
 	}
-	m.animate, m.dim, m.frameInterval = c.Animations, c.DimUnfocused, interval
+	m.animate, m.dim, m.notify, m.frameInterval = c.Animations, c.DimUnfocused, c.Notify, interval
 
 	// Only a theme saved since the last read is taken, so a reload about
 	// something else leaves the theme on screen alone.

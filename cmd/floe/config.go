@@ -18,6 +18,7 @@ func openConfig() configSource {
 		Animations:   !overSSH(),
 		DimUnfocused: true,
 		FPS:          ui.DefaultFPS,
+		Notify:       true,
 	})}
 }
 
@@ -35,6 +36,7 @@ func (s configSource) Load() ui.Config {
 		Animations:   c.Animations,
 		DimUnfocused: c.DimUnfocused,
 		FPS:          c.FPS,
+		Notify:       c.Notify,
 		Theme:        c.Theme,
 		Notice:       c.Notice,
 	}

@@ -17,6 +17,7 @@ type Defaults struct {
 	Animations   bool
 	DimUnfocused bool
 	FPS          int
+	Notify       bool
 }
 
 // Client is what the config files say, with the defaults filled in.
@@ -25,6 +26,7 @@ type Client struct {
 	Animations   bool
 	DimUnfocused bool
 	FPS          int
+	Notify       bool
 	// Theme names the theme that was picked, empty if none was.
 	Theme string
 	// Notice describes any problem with the files, for the status bar.
@@ -124,6 +126,7 @@ func (f *Files) Load() Client {
 		Animations:   f.defaults.Animations,
 		DimUnfocused: f.defaults.DimUnfocused,
 		FPS:          f.defaults.FPS,
+		Notify:       f.defaults.Notify,
 		Theme:        theme,
 		Notice:       problems,
 	}
@@ -135,6 +138,9 @@ func (f *Files) Load() Client {
 	}
 	if f.conf.FPS != nil {
 		c.FPS = *f.conf.FPS
+	}
+	if f.conf.Notify != nil {
+		c.Notify = *f.conf.Notify
 	}
 	return c
 }
