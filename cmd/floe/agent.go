@@ -57,12 +57,16 @@ Commands:
         agent's way, and outside floe it does nothing
   install claude [--settings FILE]
         make Claude Code report to floe, with hooks in its settings:
-        $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json
+        $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
+        It also puts floe's skill beside them, in skills/floe/SKILL.md,
+        which teaches Claude Code in a floe window to drive floe. Run it
+        again after upgrading floe to bring both up to date
   uninstall claude [--settings FILE]
-        take floe's hooks out of those settings, and only floe's
+        take floe's hooks out of those settings, and floe's skill from
+        beside them, leaving everything else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether Claude Code's hooks are installed
+        whether Claude Code's hooks and floe's skill are installed
   help  show this help
 
 ` + script.TargetHelp + `

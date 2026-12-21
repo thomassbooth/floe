@@ -400,6 +400,66 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	tm.expectExit(2, "not \"codex\"", "agent", "install", "codex")
 }
 
+func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	dir := t.TempDir()
+	tm.env = append(tm.env, "CLAUDE_CONFIG_DIR="+dir)
+	skill := filepath.Join(dir, "skills", "floe", "SKILL.md")
+
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Added floe's skill in "+skill) {
+		t.Fatalf("install:\n%s", out)
+	}
+	got, err := os.ReadFile(skill)
+	if err != nil || !strings.HasPrefix(string(got), "---\nname: floe\n") || !strings.Contains(string(got), "floe rename-window") {
+		t.Fatalf("the skill: %v\n%s", err, got)
+	}
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude skill: installed in "+skill) {
+		t.Fatalf("status:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "floe's skill is already in") {
+		t.Fatalf("second install:\n%s", out)
+	}
+
+	// One left by an older floe is brought up to date.
+	if err := os.WriteFile(skill, []byte("---\nname: floe\n---\n<!-- Installed by floe: old -->\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude skill: out of date") {
+		t.Fatalf("status:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Updated floe's skill in "+skill) {
+		t.Fatalf("update:\n%s", out)
+	}
+	if now, _ := os.ReadFile(skill); string(now) != string(got) {
+		t.Fatal("the skill should be the current one again")
+	}
+
+	if out := tm.mustFloe("agent", "uninstall", "claude"); !strings.Contains(out, "Removed floe's skill from "+skill) {
+		t.Fatalf("uninstall:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Dir(skill)); !os.IsNotExist(err) {
+		t.Fatalf("the skill's directory should be gone: %v", err)
+	}
+
+	// A skill of someone else's by that name is never touched.
+	mine := "---\nname: floe\ndescription: my notes\n---\n"
+	if err := os.MkdirAll(filepath.Dir(skill), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(skill, []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"install", "uninstall"} {
+		if r := tm.floe("", "agent", op, "claude"); r.code != 0 || !strings.Contains(r.stderr, "it is not floe's skill") {
+			t.Fatalf("%s with a skill not floe's: %+v", op, r)
+		}
+	}
+	if now, _ := os.ReadFile(skill); string(now) != mine {
+		t.Fatalf("someone else's skill changed: %q", now)
+	}
+}
+
 func TestAgentReadIncludesTheHistory(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
