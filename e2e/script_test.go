@@ -330,3 +330,27 @@ func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
 	}
 	tm.expectExit(1, "no floe server is running", "kill-server")
 }
+
+// A shell can take a while to start, as one with a big profile does. floe
+// run waits for it to draw its prompt before typing, as a person would, so
+// the command shows after the prompt and its output on a line of its own.
+func TestRunWaitsForANewShellToBeReady(t *testing.T) {
+	slow := filepath.Join(t.TempDir(), "slow-profile.sh")
+	if err := os.WriteFile(slow, []byte("sleep 1\nPS1='$ '\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// dash, Linux's sh, has no line editor to redraw what was typed early,
+	// so typing too soon shows.
+	tm := launchWith(t, options{w: 100, h: 30, shell: "/bin/dash", env: []string{"ENV=" + slow}})
+	tm.waitFor(" 1 dash ")
+	tm.waitPrompts(1)
+	target := strings.TrimSpace(tm.mustFloe("new-window", "--no-focus"))
+
+	tm.mustFloe("run", "-t", target, "echo hi-$((40+2))")
+	if out := tm.mustFloe("wait-output", "-t", target, "--match", "hi-42", "--timeout", "10s"); out != "hi-42\n" {
+		t.Fatalf("wait-output printed %q:\n%s", out, tm.mustFloe("read", "-t", target))
+	}
+	if out := tm.mustFloe("read", "-t", target); !strings.Contains(out, "$ echo hi-$((40+2))\nhi-42\n") {
+		t.Fatalf("read:\n%s", out)
+	}
+}
