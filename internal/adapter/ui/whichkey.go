@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -22,7 +23,7 @@ type whichKeyGroup struct {
 
 // drawWhichKey shows every binding after the prefix key, grouped into
 // sections, in a panel at the bottom right of area. Sections sit side by
-// side when they fit and stack otherwise.
+// side as far as they fit and stack where they do not.
 func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
 	// Stay off the outermost cells, where window frames usually are, and
 	// leave a gap on the right.
@@ -44,66 +45,51 @@ func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
 		footer = "esc cancel"
 	}
 
-	// Side by side if that fits inside the area with the border and
-	// padding, one section under another if not.
-	sideBySide := -columnGap
-	for _, g := range groups {
-		sideBySide += g.width + columnGap
-	}
-	inner := max(sideBySide, lipgloss.Width(footer))
-	columns := inner+4 <= area.W // border and padding on each side
-	if !columns {
-		// Stacked sections share one key column so their text lines up.
-		keyW := 0
-		for _, g := range groups {
-			keyW = max(keyW, g.keyW)
-		}
-		inner = lipgloss.Width(footer)
-		for i := range groups {
-			g := &groups[i]
-			g.width += keyW - g.keyW
-			g.keyW = keyW
-			inner = max(inner, g.width)
-		}
-	}
+	// The sections go side by side as far as the width allows, inside
+	// the border and padding, and stack where it does not.
+	columns := packWhichKey(groups, area.W-4)
+	inner := max(columnsWidth(columns), lipgloss.Width(footer))
 
 	pad := func(s string, w int) string { return s + strings.Repeat(" ", max(w-lipgloss.Width(s), 0)) }
 	cell := func(g whichKeyGroup, row int) string {
 		if row == 0 {
 			return heading.Render(pad(g.name, g.width))
 		}
-		if row-1 >= len(g.entries) {
-			return panel.Render(strings.Repeat(" ", g.width))
-		}
 		e := g.entries[row-1]
 		return key.Render(pad(joinKeys(e.keys), g.keyW)) + panel.Render("  ") + panel.Render(pad(e.help, g.width-g.keyW-2))
 	}
 
-	var rows []string
-	if columns {
-		height := 0
-		for _, g := range groups {
-			height = max(height, len(g.entries)+1)
-		}
-		for r := range height {
-			var line strings.Builder
-			for i, g := range groups {
-				if i > 0 {
-					line.WriteString(panel.Render(strings.Repeat(" ", columnGap)))
-				}
-				line.WriteString(cell(g, r))
-			}
-			rows = append(rows, line.String())
-		}
-	} else {
-		for i, g := range groups {
+	// Lay out each column's lines, a blank line between its sections,
+	// then put the columns side by side.
+	var lines [][]string
+	height := 0
+	for _, col := range columns {
+		var l []string
+		for i, g := range col {
 			if i > 0 {
-				rows = append(rows, "")
+				l = append(l, panel.Render(strings.Repeat(" ", g.width)))
 			}
 			for r := range len(g.entries) + 1 {
-				rows = append(rows, cell(g, r))
+				l = append(l, cell(g, r))
 			}
 		}
+		lines = append(lines, l)
+		height = max(height, len(l))
+	}
+	var rows []string
+	for r := range height {
+		var line strings.Builder
+		for i, l := range lines {
+			if i > 0 {
+				line.WriteString(panel.Render(strings.Repeat(" ", columnGap)))
+			}
+			if r < len(l) {
+				line.WriteString(l[r])
+			} else {
+				line.WriteString(panel.Render(strings.Repeat(" ", columns[i][0].width)))
+			}
+		}
+		rows = append(rows, line.String())
 	}
 	rows = append(rows, "", dim.Render(footer))
 
@@ -120,6 +106,81 @@ func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
 	x := max(area.Right()-w-1, area.X)
 	y := max(area.Bottom()-h, area.Y)
 	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, min(w, area.W), min(h, area.H)))
+}
+
+// packWhichKey splits the sections, in order, into columns no wider
+// together than room, picking the split with the fewest rows, and of those
+// the one with the most columns. A column with more than one section has
+// them share a key column so their text lines up, and every section in a
+// column is as wide as the column. When nothing fits, all of them stack in
+// one column.
+func packWhichKey(groups []whichKeyGroup, room int) [][]whichKeyGroup {
+	var best [][]whichKeyGroup
+	bestH := 0
+	// Bit i of split ends a column after section i.
+	for split := range 1 << (len(groups) - 1) {
+		var columns [][]whichKeyGroup
+		start := 0
+		for i := range groups {
+			if i == len(groups)-1 || split&(1<<i) != 0 {
+				columns = append(columns, alignColumn(groups[start:i+1]))
+				start = i + 1
+			}
+		}
+		if columnsWidth(columns) > room {
+			continue
+		}
+		h := 0
+		for _, col := range columns {
+			h = max(h, columnHeight(col))
+		}
+		if best == nil || h < bestH || h == bestH && len(columns) > len(best) {
+			best, bestH = columns, h
+		}
+	}
+	if best == nil {
+		return [][]whichKeyGroup{alignColumn(groups)}
+	}
+	return best
+}
+
+// alignColumn gives the sections of one column a shared key column and
+// width.
+func alignColumn(col []whichKeyGroup) []whichKeyGroup {
+	col = slices.Clone(col)
+	keyW, width := 0, 0
+	for _, g := range col {
+		keyW = max(keyW, g.keyW)
+	}
+	for i := range col {
+		g := &col[i]
+		g.width += keyW - g.keyW
+		g.keyW = keyW
+		width = max(width, g.width)
+	}
+	for i := range col {
+		col[i].width = width
+	}
+	return col
+}
+
+// columnHeight is how many lines a column takes: each section's heading
+// and entries, with a blank line between sections.
+func columnHeight(col []whichKeyGroup) int {
+	h := len(col) - 1
+	for _, g := range col {
+		h += len(g.entries) + 1
+	}
+	return h
+}
+
+// columnsWidth is how wide columns are side by side.
+func columnsWidth(columns [][]whichKeyGroup) int {
+	w := -columnGap
+	for _, col := range columns {
+		w += col[0].width + columnGap
+	}
+	return w
 }
 
 // whichKeyGroups sorts the keymap's help into sections, in keymap order.

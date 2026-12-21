@@ -45,6 +45,8 @@ func TestParseExplainsMistakes(t *testing.T) {
 		{[]string{"detach"}, "detach only works from the keyboard"},
 		{[]string{"theme"}, "theme only works from the keyboard"},
 		{[]string{"new-session"}, "new-session only works from the keyboard"},
+		{[]string{"next-agent"}, "next-agent only works from the keyboard"},
+		{[]string{"agents"}, "agents only works from the keyboard"},
 		{[]string{"rename-window"}, "rename-window: needs a name"},
 		{[]string{"rename-window", " "}, "rename-window: needs a name"},
 		{[]string{"close", "now"}, "close: takes no arguments"},

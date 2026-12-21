@@ -53,8 +53,9 @@ func (s *Session) Focus(id WindowID) bool {
 	s.minimized = slices.DeleteFunc(s.minimized, func(m WindowID) bool { return m == id })
 	raised := s.stack.Raise(id) || restored
 	w := s.windows[id]
-	cleared := w.Bell
+	cleared := w.Bell || w.Agent.Unseen
 	w.Bell = false
+	w.Agent.Unseen = false
 	if cur, _ := s.focused(); cur == id {
 		return raised || cleared
 	}

@@ -52,6 +52,17 @@ func TestTitleShowsTheRunningProgram(t *testing.T) {
 	tm.waitFor("╭─ 1 sh ")
 }
 
+// A title holding characters whose UTF-8 bytes include 0x9C, such as the
+// "✳" Claude Code sets, arrives whole rather than cut at that byte.
+func TestTitleKeepsCharactersBeyondASCII(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	tm.typeLine(`printf '\033]2;\342\234\263 star\007'`)
+	tm.waitFor("╭─ 1 ✳ star ")
+}
+
 func TestTabsShowBusyPanesAndBells(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

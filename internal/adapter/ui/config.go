@@ -17,6 +17,12 @@ type Config struct {
 	Animations bool
 	// DimUnfocused draws the text of windows without focus faintly.
 	DimUnfocused bool
+	// Notify sends a desktop notification through the terminal when a
+	// coding agent wants someone.
+	Notify bool
+	// Sidebar shows the sidebar of the session's windows and their
+	// agents, where the screen is wide enough for it.
+	Sidebar bool
 	// FPS is how many times a second, at most, the screen is drawn;
 	// DefaultFPS when not above zero.
 	FPS int
@@ -54,6 +60,8 @@ func (m Model) waitConfig() tea.Msg {
 // report goes.
 func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 	changed := m.useConfig(msg.config)
+	// The sidebar setting may have given the windows room or taken it.
+	_, wait := m.placeSession()
 	wasBroken := m.configNotice != ""
 	switch {
 	case msg.config.Notice != "":
@@ -65,7 +73,7 @@ func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 		m.info = configReloaded
 	}
 	m.configNotice = msg.config.Notice
-	return m.waitConfig
+	return tea.Batch(wait, m.waitConfig)
 }
 
 // useConfig switches to c and reports whether that changed anything other
@@ -80,14 +88,23 @@ func (m *Model) useConfig(c Config) bool {
 		!reflect.DeepEqual(m.keys.Keymap(), c.Keymap) ||
 		m.animate != c.Animations ||
 		m.dim != c.DimUnfocused ||
+		m.notify != c.Notify ||
+		m.sidebarSetting != c.Sidebar ||
 		m.frameInterval != interval
+
+	// The key that shows or hides the sidebar holds until the file says
+	// otherwise, so a reload about something else leaves it alone.
+	if m.keys == nil || m.sidebarSetting != c.Sidebar {
+		m.sidebar = c.Sidebar
+	}
+	m.sidebarSetting = c.Sidebar
 
 	if m.keys == nil {
 		m.keys = input.NewMachine(c.Keymap)
 	} else {
 		m.keys.SetKeymap(c.Keymap)
 	}
-	m.animate, m.dim, m.frameInterval = c.Animations, c.DimUnfocused, interval
+	m.animate, m.dim, m.notify, m.frameInterval = c.Animations, c.DimUnfocused, c.Notify, interval
 
 	// Only a theme saved since the last read is taken, so a reload about
 	// something else leaves the theme on screen alone.

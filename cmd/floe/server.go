@@ -26,6 +26,11 @@ const insideEnv = "FLOE"
 // window it is run in.
 const paneEnv = "FLOE_PANE"
 
+// binEnv is set in every pane to the floe binary the server runs, so an
+// agent's hooks reach the server with a floe of the same build, wherever
+// it is installed.
+const binEnv = "FLOE_BIN"
+
 // runServer is the background server: it runs the sessions and serves
 // clients until the last session ends or it is told to stop.
 func runServer(args []string) error {
@@ -94,9 +99,13 @@ func serve(ready func(string)) error {
 	if err != nil {
 		return err
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find floe binary: %w", err)
+	}
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
-		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path},
+		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + exe},
 		PaneEnv: paneEnv,
 	})
 	defer host.Close()

@@ -11,6 +11,13 @@ type Command interface {
 type Result struct {
 	// Err is set when the command could not be carried out.
 	Err error
+	// Windows answers ListWindows, and StartAgent with the window it
+	// opened.
+	Windows []WindowInfo
+	// Session answers ListWindows with the session used most recently,
+	// which a script outside floe means when it names a window without
+	// its session. Zero when there are no sessions.
+	Session SessionID
 }
 
 // SetArea tells the server how much screen space the client has for
@@ -181,6 +188,92 @@ type Paste struct {
 	Text string
 }
 
+// ReportAgent says what the coding agent in Pane is doing, from the agent
+// itself, such as from its hooks. Reports win over what floe sees on the
+// screen. State AgentNone says the agent has exited. Seq orders reports
+// that may arrive out of order: one with a lower Seq than the last about
+// the same agent or subagent is dropped, except an announcement of a new
+// subagent, which no other report can have overtaken.
+type ReportAgent struct {
+	Pane    PaneID
+	Kind    string
+	State   AgentState
+	Message string
+	Seq     int64
+	// Doing, when set, says in a few words what the agent is doing now.
+	Doing string
+	// NewTurn says the agent started on a new prompt, so the subagents
+	// that finished before it are past.
+	NewTurn bool
+	// Task, when set, makes the report about one of the agent's subagents
+	// rather than the agent itself: State, Message and Doing above are
+	// then left out.
+	Task *TaskReport
+	// Settled says Running lists every subagent still running, as an
+	// agent says when it stops, so the others have finished even if no
+	// report said so, as when someone interrupted them. It is a field of
+	// its own because an empty list does not cross the wire as one.
+	Settled bool
+	Running []TaskReport
+}
+
+// ListWindows asks for every window in every session, in Result.Windows,
+// and the most recently used session, in Result.Session.
+type ListWindows struct{}
+
+// StartAgent opens a window running Program, such as an agent, instead of
+// a shell. The window opens in the session named Session, or else the one
+// showing pane From, or else the most recently used. Dir is where it runs,
+// or else From's directory. Name, when set, names the window. The window
+// closes when the program exits. Result.Windows holds the new window.
+type StartAgent struct {
+	From    PaneID
+	Session string
+	Dir     string
+	Program Program
+	Name    string
+}
+
+// Program is what a pane runs instead of the shell.
+type Program struct {
+	// Args is the program's path, which must be absolute, then its
+	// arguments.
+	Args []string
+	// Env is its environment, to which floe adds its own variables. Empty
+	// means the server's.
+	Env []string
+}
+
+// IsShell reports whether this is no program at all, so the pane runs the
+// shell.
+func (p Program) IsShell() bool { return len(p.Args) == 0 }
+
+// PromptAgent types Text into Pane's program as a paste and presses enter,
+// to give an agent a prompt. It is refused while the agent is blocked.
+type PromptAgent struct {
+	Pane PaneID
+	Text string
+}
+
+// FocusAgent shows the agent that most needs someone: blocked ones first,
+// then those done and unseen, longest waiting first. Sent again, it moves
+// on to the next. It may switch the client's session.
+type FocusAgent struct{}
+
+// ShowWindow switches the client to a session and focuses one of its
+// windows.
+type ShowWindow struct {
+	Session SessionID
+	Window  WindowID
+}
+
+// TerminalFocus says whether the client's terminal has the desktop's
+// focus, from the terminal's focus reports. While it does not, an agent
+// that finishes in the window on screen has finished unseen.
+type TerminalFocus struct {
+	Focused bool
+}
+
 func (SetArea) command()          {}
 func (AttachSession) command()    {}
 func (CreateSession) command()    {}
@@ -209,3 +302,10 @@ func (SendMouse) command()        {}
 func (SendKey) command()          {}
 func (Paste) command()            {}
 func (Scripted) command()         {}
+func (ReportAgent) command()      {}
+func (ListWindows) command()      {}
+func (StartAgent) command()       {}
+func (PromptAgent) command()      {}
+func (FocusAgent) command()       {}
+func (ShowWindow) command()       {}
+func (TerminalFocus) command()    {}

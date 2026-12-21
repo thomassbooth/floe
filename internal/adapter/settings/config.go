@@ -19,6 +19,11 @@ type Config struct {
 	DimUnfocused *bool
 	// FPS is how many times a second, at most, the screen is drawn.
 	FPS *int
+	// Notify sends a desktop notification through the terminal when a
+	// coding agent needs someone.
+	Notify *bool
+	// Sidebar shows the sidebar of the session's windows and their agents.
+	Sidebar *bool
 }
 
 // MaxFPS is the most frames a second floe can draw.
@@ -93,6 +98,20 @@ func ParseConfig(src string) (Config, []error) {
 				continue
 			}
 			cfg.FPS = &n
+		case "notify":
+			on, ok := onOff(args)
+			if !ok {
+				fail("notify takes on or off")
+				continue
+			}
+			cfg.Notify = &on
+		case "sidebar":
+			on, ok := onOff(args)
+			if !ok {
+				fail("sidebar takes on or off")
+				continue
+			}
+			cfg.Sidebar = &on
 		default:
 			fail("unknown setting %q", name)
 		}

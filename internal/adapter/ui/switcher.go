@@ -63,19 +63,33 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	area, list, t := m.snap.Area, m.sessions, m.theme
 	s.clamp(len(list.Sessions))
 
-	nameWidth := 4
+	windows := func(info domain.SessionInfo) string {
+		if info.Windows == 1 {
+			return "1 window"
+		}
+		return fmt.Sprintf("%d windows", info.Windows)
+	}
+	// Each session's agents are counted after its windows, those that
+	// want someone in their own colors.
+	plain := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	nameWidth, windowsWidth, agentsWidth := 4, 0, 0
 	for _, info := range list.Sessions {
 		nameWidth = max(nameWidth, lipgloss.Width(info.Name))
+		windowsWidth = max(windowsWidth, lipgloss.Width(windows(info)))
+		agentsWidth = max(agentsWidth, lipgloss.Width(countAgents(m.agents, info.ID).render(plain, t, true)))
 	}
-	inner := max(nameWidth+20, lipgloss.Width(switcherHelp)+2)
+	if agentsWidth > 0 {
+		agentsWidth += 2
+	}
+	inner := max(3+nameWidth+2+windowsWidth+agentsWidth+1, nameWidth+20, lipgloss.Width(switcherHelp)+2)
 	inner = min(inner, area.W-4)
 	if inner < 10 || area.H < 6 {
 		return nil, true
 	}
 
-	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg).Width(inner)
+	panel := plain.Width(inner)
 	dim := panel.Foreground(t.BarDim)
-	selected := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true).Width(inner)
+	highlight := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
 
 	rows := []string{
 		panel.Bold(true).Foreground(t.Accent).Render(" Sessions"),
@@ -86,17 +100,16 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		if info.ID == list.Current {
 			marker = "●"
 		}
-		windows := fmt.Sprintf("%d window", info.Windows)
-		if info.Windows != 1 {
-			windows += "s"
-		}
-		line := fmt.Sprintf(" %s %-*s  %s", marker, nameWidth, info.Name, windows)
-		line = ansi.Truncate(line, inner, "…")
+		base := plain
 		if i == s.selected {
-			rows = append(rows, selected.Render(line))
-		} else {
-			rows = append(rows, panel.Render(line))
+			base = highlight
 		}
+		line := base.Render(fmt.Sprintf(" %s %-*s  %-*s", marker, nameWidth, info.Name, windowsWidth, windows(info)))
+		if counts := countAgents(m.agents, info.ID).render(base, t, i == s.selected); counts != "" {
+			line += base.Render("  ") + counts
+		}
+		line = ansi.Truncate(line, inner, "…")
+		rows = append(rows, line+base.Render(strings.Repeat(" ", max(inner-lipgloss.Width(line), 0))))
 	}
 	rows = append(rows, panel.Render(""), dim.Render(ansi.Truncate(" "+switcherHelp, inner, "…")))
 

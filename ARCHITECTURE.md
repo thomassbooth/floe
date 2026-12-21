@@ -31,7 +31,7 @@ flowchart LR
         rserver["<b>remote.Server</b><br/>one service client per connection"]
         service["<b>service</b><br/>actor: applies commands,<br/>publishes events"]
         domain["<b>domain</b><br/>sessions, windows, layout rules"]
-        terminal["<b>terminal</b><br/>shells, PTYs, screens"]
+        terminal["<b>terminal</b><br/>shells, programs, PTYs,<br/>screens, agents"]
         store[("<b>store</b><br/>sessions.json")]
         rserver --> service
         service --> domain
@@ -68,6 +68,8 @@ flowchart TB
         settings["<b>settings</b>"]
         socket["<b>socket</b>"]
         opener["<b>opener</b>"]
+        hooks["<b>hooks</b>"]
+        worktree["<b>worktree</b>"]
     end
 
     subgraph core["Core"]
@@ -84,11 +86,12 @@ flowchart TB
         atomicfile["<b>atomicfile</b>"]
     end
 
-    cmd --> ui & remote & service & terminal & store & settings & socket & opener & script
+    cmd --> ui & remote & service & terminal & store & settings & socket & opener & hooks & worktree & script
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & queue
     store --> domain & atomicfile
+    hooks --> domain & atomicfile
     settings --> atomicfile & input
     service --> domain & queue
     protocol --> domain
@@ -101,7 +104,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,domain coreStyle
     class ui,remote inStyle
-    class terminal,store,settings,socket,opener outStyle
+    class terminal,store,settings,socket,opener,hooks,worktree outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
 ```
 
@@ -110,7 +113,7 @@ flowchart TB
 | Domain | `domain` | What sessions and windows are, and the rules for them |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Adapters in | `adapter/ui`, `adapter/remote` | Drive the service: the terminal UI, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener` | Implement ports with the OS: PTYs, files, sockets, the desktop |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees |
 | Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -155,6 +158,57 @@ instead of the focused one, and decides what a script may send
 (`service/scripted.go`). Then it runs the command exactly as if a key had
 sent it.
 
+## An agent's state
+
+Two sources say what a coding agent in a window is doing. `terminal`
+watches each pane every half second: it finds the program in the
+foreground, by its path and arguments or `FLOE_AGENT`, and for an agent it
+knows classifies the bottom of the live screen and its title with that
+agent's rules, which are data in `adapter/terminal/agents.go`. It tells the
+service with a `NoticeAgent` when what it sees changes, including when a
+shell is back at its prompt. The agent can also say for itself: a Claude
+Code hook, put in place by `floe agent install claude` (`adapter/hooks`),
+runs `floe agent report --hook`, which works out the state from the hook's
+event and sends `ReportAgent`.
+
+The hooks say more than the state (`adapter/hooks/claude_report.go`): what
+the agent is doing, from the tool it is calling, and news of its
+subagents, which Claude Code tells apart by an `agent_id` on their events.
+Such a report carries a `TaskReport` and leaves the agent's own state
+alone. `domain.UpdateTasks` matches a subagent to the call that announced
+it, by kind and in order, since the announcement comes before the
+subagent has an ID, and `SettleTasks` finishes those the agent no longer
+lists as running when it stops. Hooks run side by side, so each agent and
+subagent orders its own reports. The window shows the agent and its
+subagents together: blocked when one of them asks, and at work while one
+still runs, even after the agent itself has stopped.
+
+Hooks do not run for everything, though: Claude Code runs none when
+escape cuts a turn short or says no to a question. So when the screen
+changes to a state a rule matched, `Sure` on the notice as opposed to a
+state assumed for want of a sign, that stands in for the missing report
+until the agent's next one. Only a change counts, since the screen still
+shows the agent at rest for a moment after a hook says it took a prompt.
+That is why idle rules have to be as strict as blocked ones: Claude Code
+titles itself idle while it asks, so its idle rule also checks that no
+dialog is open.
+
+The service (`service/agents.go`) merges the two, the agent's own word
+winning until it exits but for those corrections, and keeps the result on
+the window in the domain, which also marks an agent that finished while no
+one was looking. No one is looking when no client shows the window, or
+when every terminal showing it is in the background: the UI turns the
+terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and every client,
+attached or not, is sent the whole list as `AgentsChanged` when it
+connects and whenever it changes. That is what the UI counts and alerts
+from, and what `floe agent wait` and `events` follow without attaching.
+Desktop notifications are the server's call, since only it sees every
+terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
+the most recently active client alone, unless that client shows the
+agent's window in a terminal in front of the user. `floe agent start` and
+`prompt` are `StartAgent` and `PromptAgent`, whose windows run a program
+instead of a shell.
+
 ## Why the split was cheap
 
 The UI only knows the `ui.Backend` port, and the service only knows its own
@@ -167,10 +221,12 @@ either of them.
 | To add | Start in |
 |---|---|
 | A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
+| Something drawn beside the windows, like the sidebar (`adapter/ui/sidebar.go`) | The UI tells the server its area is narrower and keeps the server's snapshot as `layout` and a copy moved right by `sessionX` as `snap`. It moves `sessionX` only once the server's snapshot for the new area arrives, so windows never show cut off for a moment. Everything else works in screen cells on `snap`; only commands that carry a position back to the server, `PlaceWindow` and `ResizeWindowEdge`, take the offset off |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and in `floe msg` once `aim` in `service/scripted.go` allows its command. The words `floe msg` takes are in `script` |
-| A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out |
+| A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
+| An agent floe recognises | `adapter/terminal/agents.go`: the names its program goes by and the text its screen shows when blocked or working, with a test screen in `agent_test.go` |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

@@ -48,3 +48,16 @@ func workingDir(pid int) (string, bool) {
 	}
 	return "", false
 }
+
+// processArgs returns what a process was started as. macOS gives the
+// program's path, arguments and environment together through the
+// kern.procargs2 sysctl, for processes of the same user. It leaves out the
+// environment of Apple's own programs, such as /bin/sh, so FLOE_AGENT on a
+// shell script is seen only once the script execs the agent.
+func processArgs(pid int) (procArgs, bool) {
+	raw, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return procArgs{}, false
+	}
+	return parseProcArgs(raw)
+}

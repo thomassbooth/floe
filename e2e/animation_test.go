@@ -9,8 +9,18 @@ import (
 	"time"
 )
 
-// writeConfig puts a floe.conf in the config directory config.
+// writeConfig puts a floe.conf in the config directory config, with the
+// sidebar turned off after text, so that windows start at the left edge
+// of the screen as most tests expect. The line numbers of text stay as
+// they are.
 func writeConfig(t *testing.T, config, text string) {
+	t.Helper()
+	writeConfigAsIs(t, config, text+"sidebar off\n")
+}
+
+// writeConfigAsIs puts a floe.conf with just text in the config directory
+// config.
+func writeConfigAsIs(t *testing.T, config, text string) {
 	t.Helper()
 	dir := filepath.Join(config, "floe")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

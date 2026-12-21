@@ -95,7 +95,7 @@ func (p *persistenceService) restore() {
 			dirs[sw.ID] = sw.Dir
 		}
 		for _, w := range sess.Snapshot().Windows {
-			p.host.Spawn(w.Pane, w.Content.Size(), dirs[w.ID], 0)
+			p.host.Spawn(w.Pane, w.Content.Size(), dirs[w.ID], 0, domain.Program{})
 			p.layout.track(w.Pane, w.Content.Size())
 		}
 		p.sessions.restored()

@@ -81,3 +81,10 @@ func (c *clientService) broadcastSessions() {
 		h.deliver(domain.SessionsChanged{Sessions: infos, Current: client.Session})
 	}
 }
+
+// broadcast sends every client an event, attached or not.
+func (c *clientService) broadcast(ev domain.Event) {
+	for _, h := range c.handles {
+		h.deliver(ev)
+	}
+}

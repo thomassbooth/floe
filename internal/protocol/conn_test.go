@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -73,6 +74,19 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.TogglePin{ID: 4},
 		domain.RenameWindow{ID: 3, Name: "build"},
 		domain.Scripted{Pane: 7, Command: domain.RenameWindow{Name: "logs"}},
+		domain.ReportAgent{
+			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42,
+			Doing: "Editing main.go", NewTurn: true,
+			Task:    &domain.TaskReport{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Doing: "Reading go.mod"},
+			Settled: true,
+			Running: []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
+		},
+		domain.ListWindows{},
+		domain.StartAgent{From: 7, Session: "work", Dir: "/src", Name: "reviewer", Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
+		domain.PromptAgent{Pane: 7, Text: "fix it"},
+		domain.FocusAgent{},
+		domain.ShowWindow{Session: 2, Window: 3},
+		domain.TerminalFocus{Focused: true},
 	}
 	if len(samples) != len(commands) {
 		t.Fatalf("%d samples for %d registered commands", len(samples), len(commands))
@@ -86,6 +100,15 @@ func TestEveryCommandCrosses(t *testing.T) {
 }
 
 func TestEveryEventCrosses(t *testing.T) {
+	agent := domain.Agent{
+		Kind: "claude", State: domain.AgentIdle, Message: "",
+		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
+		Doing: "Both subagents finished",
+		Tasks: []domain.Task{{
+			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
+			Doing: "Reading go.mod", Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
+		}},
+	}
 	snap := domain.Snapshot{
 		Session: 1,
 		Name:    "main",
@@ -96,6 +119,7 @@ func TestEveryEventCrosses(t *testing.T) {
 			Content: domain.Rect{X: 1, Y: 1, W: 38, H: 21},
 			Focused: true, Maximized: true, Minimized: true, Pinned: true,
 			Restore: domain.Rect{X: 2, Y: 2, W: 20, H: 10},
+			Agent:   agent,
 		}},
 		Focused: 1,
 	}
@@ -105,6 +129,8 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.ClipboardSet{Text: "copied"},
 		domain.CommandFailed{Command: domain.FocusWindow{ID: 9}},
 		domain.Detached{},
+		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}}},
+		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
 	}
 	if len(samples) != len(events) {
 		t.Fatalf("%d samples for %d registered events", len(samples), len(events))
@@ -147,6 +173,11 @@ func TestCommandRequestsAndRepliesCross(t *testing.T) {
 
 	if got := roundTrip(t, CommandReply{ID: 8}).(CommandReply); got.Result.Err != nil {
 		t.Fatalf("a success should cross as no error, got %v", got.Result.Err)
+	}
+
+	listed := CommandReply{ID: 9, Result: domain.Result{Windows: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 2, Pane: 3, Label: "zsh"}}}}
+	if got := roundTrip(t, listed); !reflect.DeepEqual(got, listed) {
+		t.Fatalf("got %#v, want %#v", got, listed)
 	}
 }
 

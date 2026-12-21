@@ -41,6 +41,24 @@ func TestCatalogIsReadable(t *testing.T) {
 			{"focused tab text", th.BarFg, th.ActiveTabBg, 4.5},
 			{"hints", th.BarDim, th.BarBg, 3},
 			{"badge text", th.BadgeFg, th.Accent, 3},
+			{"warning in the status bar", th.Warn, th.BarBg, 4.5},
+			{"warning on the focused tab", th.Warn, th.ActiveTabBg, 3},
+			{"success in the status bar", th.Success, th.BarBg, 4.5},
+			{"success on the focused tab", th.Success, th.ActiveTabBg, 3},
+		}
+		// Warnings and successes must not pass for the focused frame, or a
+		// waiting window would look focused.
+		for _, c := range []struct {
+			what string
+			col  color.Color
+		}{{"warning", th.Warn}, {"success", th.Success}} {
+			if c.col == nil {
+				t.Errorf("%s: no %s color", th.Name, c.what)
+				continue
+			}
+			if distance(c.col, th.Accent) < 60 {
+				t.Errorf("%s: the %s color is too close to the accent", th.Name, c.what)
+			}
 		}
 		for _, c := range checks {
 			if got := contrast(c.fg, c.bg); got < c.min {
@@ -69,6 +87,14 @@ func TestHexRejectsMalformedColors(t *testing.T) {
 func contrast(a, b color.Color) float64 {
 	la, lb := luminance(a), luminance(b)
 	return (math.Max(la, lb) + 0.05) / (math.Min(la, lb) + 0.05)
+}
+
+// distance is how far apart two colors are in RGB, from 0 to about 441.
+func distance(a, b color.Color) float64 {
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	d := func(x, y uint32) float64 { return (float64(x) - float64(y)) / 0x101 }
+	return math.Sqrt(d(ar, br)*d(ar, br) + d(ag, bg)*d(ag, bg) + d(ab, bb)*d(ab, bb))
 }
 
 func luminance(c color.Color) float64 {

@@ -38,6 +38,9 @@ type Client struct {
 	Session SessionID
 	// Size is the area the client can show windows in.
 	Size Size
+	// Background is set while the client's terminal says it does not have
+	// the desktop's focus, so whoever uses it is in another app.
+	Background bool
 	// active is the logical time of the client's last activity.
 	active uint64
 }
@@ -234,6 +237,44 @@ func (s *Server) SetClientSize(client ClientID, size Size) {
 	if c, ok := s.clients[client]; ok {
 		c.Size = size
 	}
+}
+
+// SetClientFocus records whether a client's terminal has the desktop's
+// focus.
+func (s *Server) SetClientFocus(client ClientID, focused bool) {
+	if c, ok := s.clients[client]; ok {
+		c.Background = !focused
+	}
+}
+
+// Watched reports whether anyone is looking at a session: a client shows
+// it in a terminal that has the desktop's focus.
+func (s *Server) Watched(session SessionID) bool {
+	for _, c := range s.clients {
+		if c.Session == session && !c.Background {
+			return true
+		}
+	}
+	return false
+}
+
+// MostRecentClient returns the attached client used last, which is the
+// one in front of whoever uses floe. It reports false when no client is
+// attached.
+func (s *Server) MostRecentClient() (Client, bool) {
+	var best *Client
+	for _, c := range s.clients {
+		if c.Session == 0 {
+			continue
+		}
+		if best == nil || c.active > best.active {
+			best = c
+		}
+	}
+	if best == nil {
+		return Client{}, false
+	}
+	return *best, true
 }
 
 // Touch marks a client, and the session it views, as just used.

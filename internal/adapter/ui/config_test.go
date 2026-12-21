@@ -24,6 +24,7 @@ func withSource(c *client) *fakeSource {
 		Keymap:       c.m.keys.Keymap(),
 		Animations:   c.m.animate,
 		DimUnfocused: c.m.dim,
+		Notify:       c.m.notify,
 		FPS:          DefaultFPS,
 	}}
 	c.m.source = src

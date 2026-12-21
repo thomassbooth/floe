@@ -12,6 +12,17 @@ type LayoutChanged struct {
 	Snapshot Snapshot
 }
 
+// Supersedes reports the session whose whole state ev carries, if any. A
+// newer event for the same session makes ev stale, so a client that has
+// fallen behind can skip it: only layouts qualify, since every other event
+// matters on its own or in order.
+func Supersedes(ev Event) (SessionID, bool) {
+	if l, ok := ev.(LayoutChanged); ok {
+		return l.Snapshot.Session, true
+	}
+	return 0, false
+}
+
 // SessionsChanged lists every session after one was created, renamed,
 // removed or changed its windows.
 type SessionsChanged struct {
@@ -41,8 +52,25 @@ type Detached struct {
 	Err error
 }
 
+// AgentsChanged lists every window with a coding agent in it, in every
+// session. Every client gets it when it connects, then after any of them
+// changed, attached or not.
+type AgentsChanged struct {
+	Agents []WindowInfo
+}
+
+// AgentNeedsYou asks a client to raise a desktop notification about an
+// agent that has just become blocked or done unseen. Only the most
+// recently active client gets it, so one agent raises one notification
+// however many terminals are attached.
+type AgentNeedsYou struct {
+	Agent WindowInfo
+}
+
 func (LayoutChanged) event()   {}
 func (SessionsChanged) event() {}
 func (ClipboardSet) event()    {}
 func (CommandFailed) event()   {}
 func (Detached) event()        {}
+func (AgentsChanged) event()   {}
+func (AgentNeedsYou) event()   {}

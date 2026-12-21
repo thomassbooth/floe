@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,7 +8,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/script"
 )
@@ -41,22 +39,12 @@ func sendMessage(args []string) error {
 		return err
 	}
 	// Inside floe, the server is the one this pane belongs to.
-	path := os.Getenv(insideEnv)
-	if path == "" {
-		path = socket.DefaultPath()
-	}
-	client, err := dialServer(path, giveUp)
+	client, err := dialInside()
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-
-	select {
-	case r := <-client.Request(domain.Scripted{Pane: pane, Command: cmd}):
-		return r.Err
-	case <-time.After(msgTimeout):
-		return errors.New("the floe server did not answer")
-	}
+	return request(client, domain.Scripted{Pane: pane, Command: cmd}).Err
 }
 
 // currentPane is the pane floe msg runs in, or zero outside floe.

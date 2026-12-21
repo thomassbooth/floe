@@ -59,6 +59,13 @@ your programs: run `floe` again and everything is where you left it.
 - **Help when you need it.** Press the prefix and a popup lists every key.
 - **Your own keys.** Change the prefix and any binding in a small config
   file, in the style of tmux.
+- **Coding agents.** floe knows when Claude Code, Codex, Gemini CLI and
+  other agents run in its windows, and whether each is working, done or
+  waiting for you. A window whose agent needs an answer stands out,
+  `ctrl+b g` jumps to the one that has waited longest, and the terminal
+  you used last can notify you, even about the window on screen while you
+  are in another app. Scripts, or other agents, can start agents in worktrees
+  of their own, prompt them and wait for them with `floe agent`.
 - **Scriptable.** `floe msg split-right` or `floe msg rename-window logs`
   from a script acts on the window the script runs in.
 
@@ -121,6 +128,7 @@ floe               # attach to the server, starting it if needed
 floe kill-server   # stop the server and every program in it; layouts are kept
 floe keys          # list every key binding and the name to change it by
 floe msg <message> # tell floe to do something, from a script
+floe agent <cmd>   # see, start, prompt and wait for coding agents
 floe help
 ```
 
@@ -158,11 +166,19 @@ twice to send `ctrl+b` itself to the program in the window.
 | `d` | Detach: leave everything running and return to your shell |
 | `q` | Kill the current session and every program in it |
 
+### Agents
+
+| Keys | Action |
+|---|---|
+| `g` | Go to the agent that most needs you: blocked first, then done, longest waiting first. Press again for the next |
+| `w` | List every agent in every session; enter or a click goes to one |
+
 ### General
 
 | Keys | Action |
 |---|---|
 | `t` | Pick a theme, with a live preview |
+| `b` | Hide or show the sidebar of agents and their subagents in this terminal |
 
 ### Arrange mode
 
@@ -235,6 +251,8 @@ fps 120
 | `animations` | `on` or `off` | `on`, or `off` over SSH where frames can arrive late |
 | `dim-unfocused` | `on` or `off` | `on` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
+| `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
+| `sidebar` | `on` or `off`: while the session has agents, list them and their subagents on the left, in terminals at least 100 columns wide | `on` |
 
 Changes apply as soon as you save, as with `keybinds.conf`. If a line is
 wrong, floe says which in the status bar and keeps the settings it had, or
@@ -250,8 +268,10 @@ terminal shows up in every other one attached.
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
 | Click _ / □ / × in a title bar | Minimize / maximize / close the window |
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
+| Click an agent in the sidebar | Focus its window, bringing it back if minimized |
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
+| Click the agent count, such as `?1 ✓2` | List every agent |
 | Scroll the wheel | Scroll back through the window's history |
 | Drag over text | Select it and copy it to the clipboard |
 | Double- / triple-click | Select a word / a line |
@@ -285,6 +305,76 @@ more. Those that open something on screen, such as `theme` or `sessions`,
 or change which session a screen shows, such as `next-session`, only work
 from the keyboard. A message that fails says why and exits with status 1, and
 `floe msg` never starts a server.
+
+### Coding agents
+
+floe recognises Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Amp,
+Cursor's agent, GitHub Copilot CLI and Aider when one runs in a window,
+even through node or python, and reads its screen to tell whether it is
+idle, working, or blocked on a question such as a permission prompt. Its
+window is titled after it. For an agent floe does not know, or one started
+by a wrapper, set `FLOE_AGENT=<name>` in its environment.
+
+Reading the screen is a good guess. For Claude Code, run this once and it
+tells floe exactly what it is doing, through its hooks:
+
+```sh
+floe agent install claude    # outside floe, the hooks do nothing
+floe agent uninstall claude  # takes out floe's hooks, and only those
+```
+
+With the hooks floe also knows what Claude Code is doing, in a few words
+such as `Editing main.go`, and every subagent it starts, with what it was
+asked to do. A window stays at work while a subagent it started still
+runs, and a subagent that asks for permission makes its window ask. If
+you installed the hooks with an older floe, run the install again to add
+the one for subagents finishing.
+
+Other agents can do the same from their own hooks with
+`floe agent report idle|working|blocked|none`. What an agent reports wins
+over what floe sees on its screen, until the screen clearly shows it has
+moved on, as when you press escape to interrupt Claude Code or to say no
+to it, which runs no hook.
+
+What you see:
+
+- A window whose agent is waiting for an answer gets a warning-colored
+  border, a `?` after its title, and the question on its bottom border.
+- `✓` marks an agent that finished while you were not looking, until you
+  look, and `•` one at work.
+- The status bar counts agents in every session, such as `?1 ✓2 •3`, and
+  the session list counts each session's.
+- While any window in the session has an agent, a sidebar on the left lists
+  the agents, and the windows make room for it. Under each it shows what
+  the agent asks or is doing, and the subagents it started, as a small
+  tree: `•` at work, `?` asking, `✓` finished. Windows without an agent are
+  not listed, and once the last agent exits the sidebar goes and the
+  windows get the whole width back. Click an entry to go to that window.
+  `ctrl+b b` hides or shows it, `sidebar off` in `floe.conf` starts without
+  it, and it hides by itself in a terminal under 100 columns wide, so the
+  windows keep room enough.
+- When an agent starts waiting and you are not looking at it, the status
+  bar says so and your terminal shows a desktop notification (OSC 9, which
+  iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
+  keeps them off the desktop.
+
+Scripts and other agents can drive agents too:
+
+```sh
+floe agent list                    # every agent, its window and status
+floe agent start --worktree fix-login --prompt "fix the login bug" -- claude
+floe agent prompt main:3 "now add a test" --wait
+floe agent wait main:3 --until blocked
+floe agent read main:3 --lines 20  # the text on its screen
+floe agent events --json           # every change, as it happens
+floe agent help                    # everything, with exit codes
+```
+
+A window is named `session:window`, such as `main:3` or `main:logs`, or
+just by its number or name in the current session. `--worktree BRANCH`
+runs the agent in a git worktree of that branch, made if needed beside the
+repository in `<repo>-worktrees/<branch>`. `prompt` is refused while the
+agent is blocked, so it never answers a question by mistake.
 
 ## Files
 

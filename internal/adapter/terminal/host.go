@@ -1,5 +1,7 @@
-// Package terminal runs panes as shells in pseudo-terminals and keeps a
-// virtual screen for each one. It implements service.PaneHost.
+// Package terminal runs panes as shells or programs in pseudo-terminals and
+// keeps a virtual screen for each one. It watches what runs in each pane, for
+// its title and for the coding agents it recognises, telling from their
+// screens what they are doing. It implements service.PaneHost.
 package terminal
 
 import (
@@ -11,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -36,9 +39,10 @@ const scrollbackLines = 10_000
 // program cannot flood the clipboard.
 const maxClipboard = 1 << 20
 
-// titleInterval is how often titles are checked for a new foreground
-// program, which the terminal gives no notice of.
-const titleInterval = 500 * time.Millisecond
+// watchInterval is how often panes are looked at for a new foreground
+// program, which the terminal gives no notice of, and for what an agent in
+// one is doing.
+const watchInterval = 500 * time.Millisecond
 
 // Options configures the processes a Host starts.
 type Options struct {
@@ -63,9 +67,12 @@ type Host struct {
 
 	// titles is the title last reported for each pane.
 	titles map[domain.PaneID]string
+	// looks is what the watcher remembers of each pane. Only the watcher
+	// goroutine touches it.
+	looks map[domain.PaneID]*paneLook
 	// notices holds what panes' programs did, until the service takes it.
 	notices *queue.Unbounded[domain.PaneNotice]
-	// poke wakes the title watcher early, when a program sets a title.
+	// poke wakes the watcher early, when a program sets a title.
 	poke chan struct{}
 	stop chan struct{}
 	once sync.Once
@@ -81,11 +88,12 @@ func NewHost(opts Options) *Host {
 		exited:    make(chan domain.PaneExit, 64),
 		changed:   make(chan struct{}, 1),
 		titles:    make(map[domain.PaneID]string),
+		looks:     make(map[domain.PaneID]*paneLook),
 		notices:   queue.New[domain.PaneNotice](),
 		poke:      make(chan struct{}, 1),
 		stop:      make(chan struct{}),
 	}
-	go h.watchTitles()
+	go h.watch()
 	return h
 }
 
@@ -103,15 +111,23 @@ func (h *Host) Close() {
 	}
 }
 
-// Spawn starts a shell for a pane in directory dir, or when dir is empty
-// in the directory pane like is in, or else floe's own directory. It does
+// Spawn starts a shell for a pane, or prog when it is set, in directory
+// dir, or when dir is empty in the directory pane like is in, or else
+// floe's own directory. It does
 // not wait for the shell: finding like's directory can take a while, so
 // that and starting the shell happen on a goroutine of their own. The pane
 // takes keys, resizes and kills at once; a shell that cannot start is
 // reported on Exited with the reason.
-func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID) {
+func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	size = clampSize(size)
+	name := h.shellName
+	if !prog.IsShell() {
+		name = filepath.Base(prog.Args[0])
+	}
 	p := &pane{
+		name:       name,
+		shell:      prog.IsShell(),
+		args:       prog.Args,
 		startDir:   dir,
 		emu:        vt.NewEmulator(size.W, size.H),
 		mouseModes: make(map[ansi.DECMode]bool),
@@ -123,8 +139,8 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 	// and poke; they never take the host lock.
 	p.emu.SetCallbacks(vt.Callbacks{
 		Title: func(t string) {
-			p.oscTitle = t
-			h.pokeTitles()
+			p.oscTitle = cleanTitle(t)
+			h.pokeWatcher()
 		},
 		WorkingDirectory: func(dir string) {
 			p.oscDir = dir
@@ -151,21 +167,28 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 	})
 	h.mu.Lock()
 	h.panes[id] = p
-	h.titles[id] = h.shellName
+	h.titles[id] = name
 	h.mu.Unlock()
 
 	go p.forwardInput()
-	go h.run(id, p, dir, like)
+	go h.run(id, p, dir, like, prog)
 }
 
 // run starts a pane's shell and waits for it to end, then reports the exit.
-func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID) {
+func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
 	if dir == "" && like != 0 {
 		dir, _ = h.WorkingDir(like)
 	}
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
-	cmd.Env = append(os.Environ(), h.opts.Env...)
+	cmd.Env = os.Environ()
+	if !prog.IsShell() {
+		cmd = exec.Command(prog.Args[0], prog.Args[1:]...)
+		if len(prog.Env) > 0 {
+			cmd.Env = slices.Clone(prog.Env)
+		}
+	}
+	cmd.Env = append(cmd.Env, h.opts.Env...)
 	if h.opts.PaneEnv != "" {
 		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
 	}
@@ -184,7 +207,7 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID) {
 		if f, err = pty.StartWithSize(cmd, winsize(size)); err == nil {
 			p.cmd, p.pty = cmd, f
 		} else {
-			err = fmt.Errorf("start %s: %w", h.opts.Shell, err)
+			err = fmt.Errorf("start %s: %w", cmd.Path, err)
 		}
 	}
 	started := p.cmd != nil
@@ -323,52 +346,6 @@ func clipboardText(data []byte) (string, bool) {
 	return string(text), true
 }
 
-func (h *Host) pokeTitles() {
-	select {
-	case h.poke <- struct{}{}:
-	default:
-	}
-}
-
-// watchTitles keeps each pane's title current, reporting changes.
-func (h *Host) watchTitles() {
-	tick := time.NewTicker(titleInterval)
-	defer tick.Stop()
-	for {
-		select {
-		case <-h.stop:
-			return
-		case <-tick.C:
-		case <-h.poke:
-		}
-		h.refreshTitles()
-	}
-}
-
-func (h *Host) refreshTitles() {
-	h.mu.Lock()
-	panes := make(map[domain.PaneID]*pane, len(h.panes))
-	for id, p := range h.panes {
-		panes[id] = p
-	}
-	h.mu.Unlock()
-
-	// Work out titles without the host lock: it involves system calls.
-	titles := make(map[domain.PaneID]string, len(panes))
-	for id, p := range panes {
-		titles[id] = p.title(h.shellName)
-	}
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for id, t := range titles {
-		if _, alive := h.panes[id]; alive && h.titles[id] != t {
-			h.titles[id] = t
-			h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: t})
-		}
-	}
-}
-
 // Exited implements service.PaneHost.
 func (h *Host) Exited() <-chan domain.PaneExit { return h.exited }
 
@@ -419,11 +396,21 @@ type pane struct {
 	cmd    *exec.Cmd
 	pty    *os.File
 	killed bool
+	// name is what the pane runs, for its title: the shell's name or the
+	// program's. shell is set when it runs the shell rather than a
+	// program.
+	name  string
+	shell bool
+	// args is the program the pane runs, if it is not the shell.
+	args []string
 	// startDir is the directory the shell is to start in, once known, so a
 	// pane opened from this one before its shell is up still gets it.
 	startDir string
 
 	emu *vt.Emulator
+	// seq counts changes to the screen, so the watcher reads it again
+	// only when it has changed.
+	seq uint64
 	// oscTitle and oscDir are the title and directory the pane's programs
 	// last reported with escape sequences, if any.
 	oscTitle string
@@ -435,26 +422,6 @@ type pane struct {
 	done     chan struct{}
 	stopOnce sync.Once
 	killOnce sync.Once
-}
-
-// title is what the pane is showing: the program in the foreground when it
-// is not the shell, else the title the shell set, else the shell's name.
-func (p *pane) title(shellName string) string {
-	p.mu.Lock()
-	osc, cmd, f := p.oscTitle, p.cmd, p.pty
-	p.mu.Unlock()
-	if cmd == nil {
-		return shellName
-	}
-	if pgid, ok := foreground(f); ok && pgid != cmd.Process.Pid {
-		if name, ok := processName(pgid); ok {
-			return name
-		}
-	}
-	if osc != "" {
-		return osc
-	}
-	return shellName
 }
 
 // mouseReport says which mouse events the program wants. p.mu must be held.
@@ -486,6 +453,7 @@ func (p *pane) readOutput(changed func()) {
 		if n > 0 {
 			p.mu.Lock()
 			_, _ = p.emu.Write(buf[:n])
+			p.seq++
 			p.mu.Unlock()
 			changed()
 		}
@@ -527,6 +495,7 @@ func (p *pane) resize(size domain.Size) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.emu.Resize(size.W, size.H)
+	p.seq++
 	if p.pty != nil {
 		_ = pty.Setsize(p.pty, winsize(size))
 	}

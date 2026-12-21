@@ -25,12 +25,15 @@ type capture struct {
 func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	p := domain.Point{X: mouse.X, Y: mouse.Y}
-	m.selection, m.info = nil, ""
+	m.selection, m.info, m.alert = nil, "", nil
 	if !m.pressOnOverlay(p) {
 		return nil
 	}
 	if p.Y == m.statusBarRow() {
-		m.statusBarClick(p, mouse.Button)
+		return m.statusBarClick(p, mouse.Button)
+	}
+	if p.X < m.sessionX {
+		m.sidebarClick(p, mouse.Button)
 		return nil
 	}
 	t, ok := m.targetAt(p.X, p.Y)
@@ -136,20 +139,26 @@ func (m Model) arranging() bool {
 // statusBarClick handles a click on the status bar. A left click on the
 // session badge opens the session switcher and one on a window's tab
 // focuses that window, while a second one asks for a new name for it; a
-// middle click on a tab closes the window.
-func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) {
+// middle click on a tab closes the window. A click on the count of agents
+// lists them.
+func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 	x := p.X
 	if x >= m.width {
-		return
+		return nil
 	}
-	if _, toggle := m.statusBar(m.width); button == tea.MouseLeft && toggle.ok && x >= toggle.x0 && x < toggle.x1 {
+	_, spots := m.statusBar(m.width)
+	if button == tea.MouseLeft && spots.toggle.has(x) {
 		m.keys.ToggleArrange()
-		return
+		return nil
+	}
+	if button == tea.MouseLeft && spots.agents.has(x) {
+		m.keys.Reset()
+		return m.openAgentList()
 	}
 	if button == tea.MouseLeft && x < m.badgeWidth() {
 		m.keys.Reset()
 		m.overlay = newSwitcher(m.sessions)
-		return
+		return nil
 	}
 	for _, tab := range m.statusTabs() {
 		if x < tab.x0 || x >= tab.x1 {
@@ -164,8 +173,9 @@ func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) {
 		case tea.MouseMiddle:
 			m.backend.Apply(domain.CloseWindow{ID: tab.window.ID})
 		}
-		return
+		return nil
 	}
+	return nil
 }
 
 // wantsMouse reports whether a window's program takes mouse input. Arrange

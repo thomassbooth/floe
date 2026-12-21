@@ -50,6 +50,9 @@ type term struct {
 	done chan struct{}
 	// clipboard is what floe last copied to the outer terminal's clipboard.
 	clipboard string
+	// notifications are the desktop notifications floe asked the outer
+	// terminal for, oldest first.
+	notifications []string
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -83,6 +86,9 @@ type options struct {
 	// animate leaves floe.conf to the test. Otherwise animations are
 	// turned off, so checks of a layout never see windows on the way to it.
 	animate bool
+	// sidebar leaves the sidebar as floe.conf's default has it. Otherwise
+	// it is off, so that windows start at the left edge of the screen.
+	sidebar bool
 	// env is added to floe's environment, after everything else.
 	env []string
 }
@@ -105,15 +111,19 @@ func launchWith(t *testing.T, o options) *term {
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}
-	if !o.animate {
+	switch {
+	case o.animate:
+	case o.sidebar:
+		writeConfigAsIs(t, o.config, "animations off\n")
+	default:
 		writeConfig(t, o.config, "animations off\n")
 	}
 	// Describe the outer terminal as what the tests emulate, a true color
 	// xterm, whatever terminal the tests themselves run in. The tests may
-	// also run inside floe.
+	// also run inside floe, whose FLOE variables must not leak in.
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
-		return name == "FLOE" || name == "COLORTERM" || name == "NO_COLOR" ||
+		return name == "FLOE" || strings.HasPrefix(name, "FLOE_") || name == "COLORTERM" || name == "NO_COLOR" ||
 			strings.HasPrefix(name, "TERM") || strings.HasPrefix(name, "CLICOLOR")
 	})
 	env = append(env,
@@ -145,6 +155,13 @@ func launchWith(t *testing.T, o options) *term {
 			if text, err := base64.StdEncoding.DecodeString(parts[2]); err == nil {
 				tm.clipboard = string(text) // runs inside Write, under tm.mu
 			}
+		}
+		return true
+	})
+	// And its desktop notifications, which come as OSC 9.
+	tm.emu.RegisterOscHandler(9, func(data []byte) bool {
+		if _, text, ok := strings.Cut(string(data), ";"); ok {
+			tm.notifications = append(tm.notifications, text) // under tm.mu
 		}
 		return true
 	})

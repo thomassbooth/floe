@@ -81,9 +81,29 @@ type Model struct {
 	framePending bool
 
 	width, height int
-	snap          domain.Snapshot
-	sessions      domain.SessionsChanged
-	notice        string
+	// layout is the session as the server last sent it, in the
+	// coordinates of the area it was given, and snap the same moved to
+	// where it is drawn: right of the sidebar, starting at column
+	// sessionX. Everything that works in screen cells uses snap.
+	layout   domain.Snapshot
+	snap     domain.Snapshot
+	sessionX int
+	// areaX is where the area the server was last told about starts.
+	// placing is set while the screen waits for the server to lay the
+	// windows out in it, and placings counts those waits, so that a
+	// timeout knows whether it is about the latest.
+	areaX    int
+	placing  bool
+	placings int
+	// sidebar is whether this client wants the sidebar, which its key
+	// turns on and off, and sidebarSetting what floe.conf last said.
+	// sidebarDue is when the ages in it next need redrawing, if a tick
+	// is waiting for then.
+	sidebar, sidebarSetting bool
+	sidebarDue              time.Time
+
+	sessions domain.SessionsChanged
+	notice   string
 
 	// overlay takes the keyboard while it is open; nil when none is.
 	overlay overlay
@@ -98,6 +118,17 @@ type Model struct {
 	lastClick click
 	// info is a passing message for the status bar, like "copied".
 	info string
+	// agents lists the coding agents in every session, as the server last
+	// said. agentsKnown is set once the client knows how things stood
+	// when it connected: the server sends the agents first of all, even
+	// when there are none. alert is a passing message
+	// about one that started waiting for someone.
+	agents      []domain.WindowInfo
+	agentsKnown bool
+	alert       *agentAlert
+	// notify sends desktop notifications through the terminal when an
+	// agent wants someone.
+	notify bool
 	// scroll is how many lines each pane is scrolled up into its history,
 	// and seen how long that history was when last checked, so new output
 	// can be kept from moving a scrolled view.
@@ -165,7 +196,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m, cmd := m.update(msg)
-	return m, tea.Batch(cmd, m.redraw())
+	return m, tea.Batch(cmd, m.tickSidebar(), m.redraw())
 }
 
 // redraw draws the screen now if a frame has passed since it was last
@@ -191,10 +222,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.backend.Apply(domain.SetArea{Size: domain.Size{
-			W: msg.Width,
-			H: max(msg.Height-statusBarHeight, 0),
-		}})
+		moved, wait := m.placeSession()
+		if !moved {
+			m.sendArea()
+		}
+		return m, wait
 
 	case tea.BackgroundColorMsg:
 		// Until a theme is picked, match the terminal: light themes for
@@ -203,8 +235,23 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.theme = theme.MustLookup(theme.DefaultLight)
 		}
 
+	case tea.FocusMsg:
+		m.backend.Apply(domain.TerminalFocus{Focused: true})
+
+	case tea.BlurMsg:
+		m.backend.Apply(domain.TerminalFocus{Focused: false})
+
+	case agentListTickMsg:
+		return m, m.agentListTicked()
+
+	case sidebarTickMsg:
+		m.sidebarTicked(msg)
+
+	case placeTimeoutMsg:
+		m.placeTimedOut(msg)
+
 	case tea.KeyPressMsg:
-		m.notice, m.info = "", ""
+		m.notice, m.info, m.alert = "", "", nil
 		m.selection = nil
 		var cmd tea.Cmd
 		if k, ok := toDomainKey(tea.Key(msg)); ok {
@@ -246,6 +293,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, tea.Batch(m.waitEvent, anim)
 		case domain.SessionsChanged:
 			m.sessions = ev
+		case domain.AgentsChanged:
+			m.agentsChanged(ev.Agents)
+		case domain.AgentNeedsYou:
+			return m, tea.Batch(m.waitEvent, m.notifyDesktop(ev.Agent))
 		case domain.ClipboardSet:
 			return m, tea.Batch(m.waitEvent, tea.SetClipboard(ev.Text))
 		case domain.CommandFailed:
@@ -286,9 +337,9 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.runAction(res.Action)
+	cmd := m.runAction(res.Action)
 	m.apply(res.Command)
-	return nil
+	return cmd
 }
 
 // apply sends a command, if there is one, without waiting for it.
@@ -300,8 +351,12 @@ func (m *Model) apply(cmd domain.Command) {
 	m.unscrollOnInput(cmd)
 }
 
-func (m *Model) runAction(a input.Action) {
+// runAction does what a binding asks of the client itself. It returns any
+// work to be done outside the model.
+func (m *Model) runAction(a input.Action) tea.Cmd {
 	switch a {
+	case input.ActionAgents:
+		return m.openAgentList()
 	case input.ActionThemePicker:
 		m.overlay = newThemePicker(m.theme)
 	case input.ActionSessionSwitcher:
@@ -316,7 +371,10 @@ func (m *Model) runAction(a input.Action) {
 		}
 	case input.ActionDetach:
 		m.DetachedFrom = m.snap.Name
+	case input.ActionSidebar:
+		return m.toggleSidebar()
 	}
+	return nil
 }
 
 // promptWindowName asks for a new name for a window. The prompt starts with
@@ -365,6 +423,9 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "floe"
+	// Knowing when the terminal is in the background lets an agent that
+	// needs someone notify the desktop even about the window on screen.
+	v.ReportFocus = true
 	v.Cursor = m.cursor
 	return v
 }
