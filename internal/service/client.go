@@ -10,7 +10,7 @@ import (
 type Client struct {
 	id      domain.ClientID
 	svc     *Service
-	queue   *queue.Unbounded[domain.Event]
+	queue   *queue.Coalescing[domain.Event, domain.SessionID]
 	events  chan domain.Event
 	changed chan struct{}
 }
@@ -19,7 +19,7 @@ func newClient(id domain.ClientID, svc *Service) *Client {
 	c := &Client{
 		id:      id,
 		svc:     svc,
-		queue:   queue.New[domain.Event](),
+		queue:   queue.NewCoalescing(domain.Supersedes),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
 	}
@@ -70,7 +70,9 @@ func (c *Client) Close() {
 	c.svc.inbox.Push(request{kind: requestDisconnect, client: c.id})
 }
 
-// deliver queues an event without blocking the actor.
+// deliver queues an event without blocking the actor. A layout replaces
+// one for the same session that the client has not taken yet, so a slow
+// client catches up with the newest layout instead of a backlog.
 func (c *Client) deliver(ev domain.Event) {
 	c.queue.Push(ev)
 }
@@ -86,7 +88,9 @@ func (c *Client) signalChanged() {
 func (c *Client) pump() {
 	defer close(c.events)
 	for range c.queue.Ready() {
-		for _, ev := range c.queue.Drain() {
+		// Taking one event at a time leaves the rest queued, where newer
+		// layouts can still replace them while this one waits to be read.
+		for ev, ok := c.queue.Pop(); ok; ev, ok = c.queue.Pop() {
 			c.events <- ev
 			if _, ok := ev.(domain.Detached); ok {
 				return

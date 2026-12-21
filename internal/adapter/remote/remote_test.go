@@ -3,9 +3,11 @@ package remote
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -354,5 +356,59 @@ func TestStoppingLetsClientsHearTheyAreDetached(t *testing.T) {
 	ev := next(t, c.Events())
 	if d, ok := ev.(domain.Detached); !ok || d.Err != nil {
 		t.Fatalf("event = %#v, want a clean Detached", ev)
+	}
+}
+
+func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+
+	layout := func(session domain.SessionID, n int) domain.Event {
+		return domain.LayoutChanged{Snapshot: domain.Snapshot{Session: session, Name: fmt.Sprint(n)}}
+	}
+	sessions := func(n int) domain.Event {
+		return domain.SessionsChanged{Sessions: []domain.SessionInfo{{ID: 1, Windows: n}}}
+	}
+	copied := domain.ClipboardSet{Text: "copied"}
+
+	// The UI reads nothing until the server has sent everything, so the
+	// client holds the whole burst.
+	f.emit(sessions(0))
+	for n := 1; n <= 50; n++ {
+		f.emit(layout(1, n))
+		f.emit(sessions(n))
+		if n == 25 {
+			f.emit(layout(2, n))
+			f.emit(copied)
+		}
+	}
+	f.detach(nil)
+	select {
+	case <-c.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client never read the whole burst")
+	}
+
+	// The first event was already on its way to the UI when the rest
+	// arrived; after it come every session list and only the newest
+	// layout of each session, in the order they were sent.
+	want := []domain.Event{sessions(0)}
+	for n := 1; n <= 50; n++ {
+		if n == 50 {
+			want = append(want, layout(1, n))
+		}
+		want = append(want, sessions(n))
+		if n == 25 {
+			want = append(want, layout(2, n), copied)
+		}
+	}
+	want = append(want, domain.Detached{})
+
+	var got []domain.Event
+	for ev := range c.Events() {
+		got = append(got, ev)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("the UI got\n%v\nwant\n%v", got, want)
 	}
 }

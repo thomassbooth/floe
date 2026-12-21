@@ -12,6 +12,17 @@ type LayoutChanged struct {
 	Snapshot Snapshot
 }
 
+// Supersedes reports the session whose whole state ev carries, if any. A
+// newer event for the same session makes ev stale, so a client that has
+// fallen behind can skip it: only layouts qualify, since every other event
+// matters on its own or in order.
+func Supersedes(ev Event) (SessionID, bool) {
+	if l, ok := ev.(LayoutChanged); ok {
+		return l.Snapshot.Session, true
+	}
+	return 0, false
+}
+
 // SessionsChanged lists every session after one was created, renamed,
 // removed or changed its windows.
 type SessionsChanged struct {

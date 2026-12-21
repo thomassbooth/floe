@@ -86,3 +86,47 @@ func TestServiceTellsEveryClientAboutNewSessions(t *testing.T) {
 		t.Fatal("b should still be on session 1")
 	}
 }
+
+func TestServiceGivesASlowClientTheNewestLayoutWithoutTheBacklog(t *testing.T) {
+	h := start(t, newFakeHost())
+	slow := h.open()
+	fast := h.connect()
+	fast.apply(domain.SetArea{Size: domain.Size{W: 80, H: 24}})
+	fast.apply(domain.AttachSession{})
+	fast.layoutUntil(windows(1))
+
+	// The slow client reads nothing while the fast one opens windows one
+	// publish at a time, so the slow one's events pile up.
+	const opened = 20
+	for n := 2; n <= opened+1; n++ {
+		fast.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})
+		fast.layoutUntil(windows(n))
+	}
+
+	layouts := 0
+	listed := map[int]bool{}
+	for {
+		switch ev := slow.next().(type) {
+		case domain.SessionsChanged:
+			listed[ev.Sessions[0].Windows] = true
+		case domain.LayoutChanged:
+			layouts++
+			if len(ev.Snapshot.Windows) != opened+1 {
+				continue
+			}
+			// The pump may already hold one older layout when the
+			// burst starts; everything after it collapses into one.
+			if layouts > 2 {
+				t.Fatalf("the slow client got %d layouts, want the newest without the backlog", layouts)
+			}
+			for n := 2; n <= opened+1; n++ {
+				if !listed[n] {
+					t.Fatalf("the session list with %d windows was dropped; lists seen: %v", n, listed)
+				}
+			}
+			return
+		case domain.CommandFailed, domain.Detached:
+			t.Fatalf("unexpected %#v", ev)
+		}
+	}
+}

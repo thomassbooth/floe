@@ -24,8 +24,9 @@ type Client struct {
 
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
-	// in holds events waiting for the UI to take them.
-	in      *queue.Unbounded[domain.Event]
+	// in holds events waiting for the UI to take them, keeping only the
+	// newest layout of each session.
+	in      *queue.Coalescing[domain.Event, domain.SessionID]
 	events  chan domain.Event
 	changed chan struct{}
 
@@ -52,7 +53,7 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 	c := &Client{
 		conn:    conn,
 		out:     queue.New[protocol.Message](),
-		in:      queue.New[domain.Event](),
+		in:      queue.NewCoalescing(domain.Supersedes),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
 		waiting: make(map[uint64]chan protocol.Message),
@@ -267,7 +268,9 @@ func (c *Client) flush() bool {
 func (c *Client) pump() {
 	defer close(c.events)
 	for range c.in.Ready() {
-		for _, ev := range c.in.Drain() {
+		// Taking one event at a time leaves the rest queued, where newer
+		// layouts can still replace them while this one waits to be read.
+		for ev, ok := c.in.Pop(); ok; ev, ok = c.in.Pop() {
 			c.events <- ev
 			if _, ok := ev.(domain.Detached); ok {
 				return
