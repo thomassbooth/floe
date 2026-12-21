@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -36,6 +37,25 @@ func TestEveryOldMessageIsStillACommandForMsg(t *testing.T) {
 		if !ok || !c.script {
 			t.Errorf("floe msg %s no longer works", m.Name)
 		}
+	}
+}
+
+func TestHelpAboutHelpIsHelp(t *testing.T) {
+	null, err := os.Create(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	stdout := os.Stdout
+	os.Stdout = null
+	defer func() { os.Stdout = stdout }()
+	for _, args := range [][]string{{"help", "help"}, {"--help", "-h"}, {"help", "run"}, {"run", "--help"}} {
+		if err := runCommand(args); err != nil {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+	if err := runCommand([]string{"help", "nope"}); exitCode(err) != exitUsage {
+		t.Errorf("help for no command: %v", err)
 	}
 }
 

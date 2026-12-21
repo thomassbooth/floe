@@ -122,7 +122,7 @@ func findCommand(name string) (command, bool) {
 func runCommand(args []string) error {
 	name := args[0]
 	if isHelp(name) {
-		if len(args) > 1 {
+		if len(args) > 1 && !isHelp(args[1]) {
 			return runCommand([]string{args[1], "--help"})
 		}
 		printUsage(os.Stdout)
