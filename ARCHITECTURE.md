@@ -92,7 +92,7 @@ flowchart TB
     terminal --> domain & queue
     store --> domain & atomicfile
     hooks --> domain & atomicfile
-    settings --> atomicfile & input
+    settings --> atomicfile & input & theme
     service --> domain & queue
     protocol --> domain
     input --> domain

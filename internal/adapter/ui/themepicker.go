@@ -22,8 +22,9 @@ type themePicker struct {
 	original theme.Theme
 }
 
-func newThemePicker(current theme.Theme) *themePicker {
-	p := &themePicker{themes: theme.All(), original: current}
+// newThemePicker offers themes, starting on current.
+func newThemePicker(themes []theme.Theme, current theme.Theme) *themePicker {
+	p := &themePicker{themes: themes, original: current}
 	for i, t := range p.themes {
 		if t.Name == current.Name {
 			p.selected = i

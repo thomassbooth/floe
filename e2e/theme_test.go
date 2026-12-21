@@ -127,3 +127,42 @@ func TestSavedThemeWinsOverTerminalBackground(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.accentIs("the saved theme", tokyoBl)
 }
+
+// A theme of your own, in a file in the config directory, shows up in the
+// picker as soon as it is saved, and edits to it show while it is on.
+func TestACustomThemeCanBePickedAndEditedLive(t *testing.T) {
+	config := t.TempDir()
+	tm := launchWith(t, options{w: 100, h: 30, config: config})
+	tm.waitFor(" 1 sh ")
+	tm.accentIs("the default violet theme", violet)
+
+	themes := filepath.Join(config, "floe", "themes")
+	if err := os.MkdirAll(themes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(themes, "midnight.conf")
+	if err := os.WriteFile(path, []byte("label Midnight\nbase tokyo-night\naccent #FF5500\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	orange := color.RGBA{R: 0xFF, G: 0x55, A: 0xFF}
+
+	// The new theme is news, and the picker offers it after the built-in
+	// ones.
+	tm.waitStatus("config reloaded")
+	tm.prefix("t")
+	tm.waitFor("Midnight")
+	t.Logf("picker:\n%s", tm.screen())
+	tm.send(strings.Repeat("j", 20))
+	tm.accentIs("a Midnight preview", orange)
+	tm.send("\r")
+	tm.waitUntil("picker to close", func(s string) bool { return !strings.Contains(s, "enter keep") })
+	raw, err := os.ReadFile(filepath.Join(config, "floe", "settings.json"))
+	if err != nil || !strings.Contains(string(raw), `"midnight"`) {
+		t.Fatalf("the choice should be saved, got %q, %v", raw, err)
+	}
+
+	if err := os.WriteFile(path, []byte("label Midnight\nbase tokyo-night\naccent #00FF88\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm.accentIs("the edited accent", color.RGBA{G: 0xFF, B: 0x88, A: 0xFF})
+}

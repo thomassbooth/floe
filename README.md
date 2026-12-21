@@ -54,8 +54,9 @@ your programs: run `floe` again and everything is where you left it.
   or an agent at work, and a mark (!) when a window you are not looking at
   rings the bell.
 - **Themes.** Eight built in, with a live preview picker: Violet, Catppuccin
-  Mocha and Latte, Tokyo Night, Gruvbox, Nord, Rosé Pine and Dracula. Until
-  you pick one, floe matches your terminal's light or dark background.
+  Mocha and Latte, Tokyo Night, Gruvbox, Nord, Rosé Pine and Dracula, and
+  any [of your own](#custom-themes). Until you pick one, floe matches your
+  terminal's light or dark background.
 - **Help when you need it.** Press the prefix and a popup lists every key.
 - **Your own keys.** Change the prefix and any binding in a small config
   file, in the style of tmux.
@@ -259,6 +260,41 @@ wrong, floe says which in the status bar and keeps the settings it had, or
 the defaults when floe starts, until it is fixed. A theme picked in one
 terminal shows up in every other one attached.
 
+### Custom themes
+
+Make a theme of your own by putting a file in `~/.config/floe/themes/`,
+named after the theme, such as `midnight.conf`. It starts from a built-in
+theme and changes the colors you set:
+
+```sh
+# ~/.config/floe/themes/midnight.conf
+label       Midnight
+base        tokyo-night
+accent      #7AA2F7
+sidebar-bg  #0B0C12
+```
+
+It shows up in the theme picker (`ctrl+b t`) after the built-in ones as
+soon as you save it, and while it is on screen your edits show as you save
+them. A mistake keeps the theme as it was and says which line in the
+status bar.
+
+| Setting | What |
+|---|---|
+| `label` | The name the picker shows; the file's name if left out |
+| `base` | The built-in theme to start from, such as `nord`; `violet` if left out |
+| `dark` | `on` or `off`: whether it suits a dark terminal background; as its base if left out |
+| `accent` | The focused window's frame, badges and selections |
+| `border`, `title` | Frames and titles of windows without focus |
+| `bar-bg`, `bar-fg`, `bar-dim` | The status bar's and popups' background, text and quieter text |
+| `badge-fg` | Text on the accent color |
+| `active-tab-bg` | The focused window's tab in the status bar |
+| `error`, `warn`, `success` | Problems; agents that need you; agents that are done |
+| `sidebar-bg`, `sidebar-fg` | The sidebar's background and text; the status bar's if left out |
+| `sidebar-active-bg` | The focused window's entry in the sidebar; `active-tab-bg` if left out |
+
+Colors are written `#RRGGBB` or `#RGB`.
+
 ### Mouse
 
 | Do this | To |
@@ -384,6 +420,7 @@ agent is blocked, so it never answers a question by mistake.
 | `~/.config/floe/settings.json` | Your chosen theme |
 | `~/.config/floe/keybinds.conf` | Your own keys, if you write one |
 | `~/.config/floe/floe.conf` | Other settings, such as animations and dimming |
+| `~/.config/floe/themes/*.conf` | Your own themes, if you make any |
 | `~/.local/state/floe/sessions.json` | Saved sessions, for after a restart |
 | `~/.local/state/floe/server.log` | What the server has to say |
 | `$TMPDIR/floe-<uid>/` | The server's socket, private to you |

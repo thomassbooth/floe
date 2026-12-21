@@ -195,7 +195,7 @@ type sidebarView struct {
 func (m Model) sidebarLayout() sidebarView {
 	t := m.theme
 	height := m.statusBarRow()
-	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	panel := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
 	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
 	v := sidebarView{rows: map[int]domain.WindowID{}}
 
@@ -282,9 +282,9 @@ const questionLines = 2
 // the git branch it works on, and the tree of its subagents.
 func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 	t := m.theme
-	bg := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	bg := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
 	if w.Focused {
-		bg = bg.Background(t.ActiveTabBg)
+		bg = bg.Background(t.SidebarActiveBg)
 	}
 	dim := bg.Foreground(t.BarDim)
 	agent := w.Agent.Active()

@@ -10,6 +10,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/theme"
 )
 
 // sidebarNow is the time on the clock in the sidebar's tests.
@@ -139,19 +140,45 @@ func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
 	if got := c.sidebarText(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	// The panel is one solid block, with the focused window's entry, rows
-	// 2 to 7, on the background of the focused tab.
+	c.checkSidebarColors(19)
+}
+
+// checkSidebarColors checks that the sidebar, rows 0 to height-1, is one
+// solid block of the theme's sidebar color, with the focused window's
+// entry, rows 2 to 7, on its focused color.
+func (c *client) checkSidebarColors(height int) {
+	c.t.Helper()
 	canvas := c.screen()
-	for y := range 19 {
-		want := c.m.theme.BarBg
+	for y := range height {
+		want := c.m.theme.SidebarBg
 		if y >= 2 && y <= 7 {
-			want = c.m.theme.ActiveTabBg
+			want = c.m.theme.SidebarActiveBg
 		}
 		for x := range sidebarWidth {
 			if cell := canvas.CellAt(x, y); cell == nil || cell.Style.Bg != want {
-				t.Fatalf("cell %d, %d has background %v, want %v", x, y, cell, want)
+				c.t.Fatalf("cell %d, %d has background %v, want %v", x, y, cell, want)
 			}
 		}
+	}
+}
+
+// A theme can give the sidebar colors of its own, apart from the status
+// bar's.
+func TestTheSidebarTakesItsThemesSidebarColors(t *testing.T) {
+	c := sidebarClient(t, 120, 20)
+	th, errs := theme.Parse("midnight", "base tokyo-night\nsidebar-bg #0B0C12\nsidebar-fg #DDDDDD\nsidebar-active-bg #1C1E2A\n")
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	c.m.theme = th
+	c.checkSidebarColors(19)
+	// Row 9 names window 3, whose agent asks something.
+	if cell := c.screen().CellAt(3, 9); cell.Content != "3" || cell.Style.Fg != th.SidebarFg {
+		t.Fatalf("entry text %q is %v, want the sidebar's", cell.Content, cell.Style.Fg)
+	}
+	// The status bar keeps the bar's colors.
+	if cell := c.screen().CellAt(60, 19); cell.Style.Bg != th.BarBg {
+		t.Fatalf("status bar background %v, want %v", cell.Style.Bg, th.BarBg)
 	}
 }
 
