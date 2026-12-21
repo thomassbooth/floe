@@ -54,3 +54,19 @@ func TestCommandListStacksWhenNarrow(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandListStacksOnlyWhatDoesNotFitSideBySide(t *testing.T) {
+	tm := launch(t, 64, 24)
+	tm.waitFor(" 1 sh ")
+	tm.send("\x02")
+	tm.waitFor("esc cancel")
+	t.Logf("which-key:\n%s", tm.screen())
+	_, windows := tm.find("Windows")
+	_, sessions := tm.find("Sessions")
+	_, agents := tm.find("Agents")
+	tm.find("all agents")
+	tm.find("kill session")
+	if windows != sessions || agents <= sessions {
+		t.Errorf("sessions should sit beside windows, with agents under them:\n%s", tm.screen())
+	}
+}
