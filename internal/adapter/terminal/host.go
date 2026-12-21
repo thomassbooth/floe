@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -103,15 +104,22 @@ func (h *Host) Close() {
 	}
 }
 
-// Spawn starts a shell for a pane in directory dir, or when dir is empty
-// in the directory pane like is in, or else floe's own directory. It does
+// Spawn starts a shell for a pane, or prog when it is set, in directory
+// dir, or when dir is empty in the directory pane like is in, or else
+// floe's own directory. It does
 // not wait for the shell: finding like's directory can take a while, so
 // that and starting the shell happen on a goroutine of their own. The pane
 // takes keys, resizes and kills at once; a shell that cannot start is
 // reported on Exited with the reason.
-func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID) {
+func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	size = clampSize(size)
+	name := h.shellName
+	if !prog.IsShell() {
+		name = filepath.Base(prog.Args[0])
+	}
 	p := &pane{
+		name:       name,
+		shell:      prog.IsShell(),
 		startDir:   dir,
 		emu:        vt.NewEmulator(size.W, size.H),
 		mouseModes: make(map[ansi.DECMode]bool),
@@ -151,21 +159,28 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 	})
 	h.mu.Lock()
 	h.panes[id] = p
-	h.titles[id] = h.shellName
+	h.titles[id] = name
 	h.mu.Unlock()
 
 	go p.forwardInput()
-	go h.run(id, p, dir, like)
+	go h.run(id, p, dir, like, prog)
 }
 
 // run starts a pane's shell and waits for it to end, then reports the exit.
-func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID) {
+func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
 	if dir == "" && like != 0 {
 		dir, _ = h.WorkingDir(like)
 	}
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
-	cmd.Env = append(os.Environ(), h.opts.Env...)
+	cmd.Env = os.Environ()
+	if !prog.IsShell() {
+		cmd = exec.Command(prog.Args[0], prog.Args[1:]...)
+		if len(prog.Env) > 0 {
+			cmd.Env = slices.Clone(prog.Env)
+		}
+	}
+	cmd.Env = append(cmd.Env, h.opts.Env...)
 	if h.opts.PaneEnv != "" {
 		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
 	}
@@ -184,7 +199,7 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID) {
 		if f, err = pty.StartWithSize(cmd, winsize(size)); err == nil {
 			p.cmd, p.pty = cmd, f
 		} else {
-			err = fmt.Errorf("start %s: %w", h.opts.Shell, err)
+			err = fmt.Errorf("start %s: %w", cmd.Path, err)
 		}
 	}
 	started := p.cmd != nil
@@ -356,7 +371,7 @@ func (h *Host) refreshTitles() {
 	// Work out titles without the host lock: it involves system calls.
 	titles := make(map[domain.PaneID]string, len(panes))
 	for id, p := range panes {
-		titles[id] = p.title(h.shellName)
+		titles[id] = p.title()
 	}
 
 	h.mu.Lock()
@@ -419,6 +434,11 @@ type pane struct {
 	cmd    *exec.Cmd
 	pty    *os.File
 	killed bool
+	// name is what the pane runs, for its title: the shell's name or the
+	// program's. shell is set when it runs the shell rather than a
+	// program.
+	name  string
+	shell bool
 	// startDir is the directory the shell is to start in, once known, so a
 	// pane opened from this one before its shell is up still gets it.
 	startDir string
@@ -438,13 +458,13 @@ type pane struct {
 }
 
 // title is what the pane is showing: the program in the foreground when it
-// is not the shell, else the title the shell set, else the shell's name.
-func (p *pane) title(shellName string) string {
+// is not the pane's own process, else the title that set, else its name.
+func (p *pane) title() string {
 	p.mu.Lock()
 	osc, cmd, f := p.oscTitle, p.cmd, p.pty
 	p.mu.Unlock()
 	if cmd == nil {
-		return shellName
+		return p.name
 	}
 	if pgid, ok := foreground(f); ok && pgid != cmd.Process.Pid {
 		if name, ok := processName(pgid); ok {
@@ -454,7 +474,7 @@ func (p *pane) title(shellName string) string {
 	if osc != "" {
 		return osc
 	}
-	return shellName
+	return p.name
 }
 
 // mouseReport says which mouse events the program wants. p.mu must be held.

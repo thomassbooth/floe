@@ -11,6 +11,9 @@ type Command interface {
 type Result struct {
 	// Err is set when the command could not be carried out.
 	Err error
+	// Windows answers ListWindows, and StartAgent with the window it
+	// opened.
+	Windows []WindowInfo
 }
 
 // SetArea tells the server how much screen space the client has for
@@ -181,6 +184,68 @@ type Paste struct {
 	Text string
 }
 
+// ReportAgent says what the coding agent in Pane is doing, from the agent
+// itself, such as from its hooks. Reports win over what floe sees on the
+// screen. State AgentNone says the agent has exited. Seq orders reports
+// that may arrive out of order: one with a lower Seq than the last is
+// dropped.
+type ReportAgent struct {
+	Pane    PaneID
+	Kind    string
+	State   AgentState
+	Message string
+	Seq     int64
+}
+
+// ListWindows asks for every window in every session, in Result.Windows.
+type ListWindows struct{}
+
+// StartAgent opens a window running Program, such as an agent, instead of
+// a shell. The window opens in the session named Session, or else the one
+// showing pane From, or else the most recently used. Dir is where it runs,
+// or else From's directory. Name, when set, names the window. The window
+// closes when the program exits. Result.Windows holds the new window.
+type StartAgent struct {
+	From    PaneID
+	Session string
+	Dir     string
+	Program Program
+	Name    string
+}
+
+// Program is what a pane runs instead of the shell.
+type Program struct {
+	// Args is the program's path, which must be absolute, then its
+	// arguments.
+	Args []string
+	// Env is its environment, to which floe adds its own variables. Empty
+	// means the server's.
+	Env []string
+}
+
+// IsShell reports whether this is no program at all, so the pane runs the
+// shell.
+func (p Program) IsShell() bool { return len(p.Args) == 0 }
+
+// PromptAgent types Text into Pane's program as a paste and presses enter,
+// to give an agent a prompt. It is refused while the agent is blocked.
+type PromptAgent struct {
+	Pane PaneID
+	Text string
+}
+
+// FocusAgent shows the agent that most needs someone: blocked ones first,
+// then those done and unseen, longest waiting first. Sent again, it moves
+// on to the next. It may switch the client's session.
+type FocusAgent struct{}
+
+// ShowWindow switches the client to a session and focuses one of its
+// windows.
+type ShowWindow struct {
+	Session SessionID
+	Window  WindowID
+}
+
 func (SetArea) command()          {}
 func (AttachSession) command()    {}
 func (CreateSession) command()    {}
@@ -209,3 +274,9 @@ func (SendMouse) command()        {}
 func (SendKey) command()          {}
 func (Paste) command()            {}
 func (Scripted) command()         {}
+func (ReportAgent) command()      {}
+func (ListWindows) command()      {}
+func (StartAgent) command()       {}
+func (PromptAgent) command()      {}
+func (FocusAgent) command()       {}
+func (ShowWindow) command()       {}

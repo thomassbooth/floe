@@ -78,6 +78,9 @@ func (s *Service) handle(req request) {
 	switch req.kind {
 	case requestConnect:
 		s.clients.connect(req.handle)
+		if agents := s.agents.list(); len(agents) > 0 {
+			s.clients.send(req.client, domain.AgentsChanged{Agents: agents})
+		}
 		if err := s.persist.takeErr(); err != nil {
 			s.clients.send(req.client, domain.CommandFailed{Err: err})
 		}
@@ -88,16 +91,16 @@ func (s *Service) handle(req request) {
 		}
 	case requestCommand:
 		if !s.clients.connected(req.client) {
-			req.answer(errDisconnected)
+			req.answer(domain.Result{Err: errDisconnected})
 			return
 		}
 		s.server.Touch(req.client)
-		err := s.apply(req.client, req.cmd)
+		res := s.run(req.client, req.cmd)
 		switch {
 		case req.reply != nil:
-			req.answer(err)
-		case err != nil:
-			s.clients.send(req.client, domain.CommandFailed{Command: req.cmd, Err: err})
+			req.answer(res)
+		case res.Err != nil:
+			s.clients.send(req.client, domain.CommandFailed{Command: req.cmd, Err: res.Err})
 		}
 		// Any command makes this client the most recently active, which
 		// may hand it the session's size.
@@ -109,9 +112,9 @@ func (s *Service) handle(req request) {
 
 // answer gives a requested command its result. Commands sent with Apply
 // have no one waiting.
-func (req request) answer(err error) {
+func (req request) answer(r domain.Result) {
 	if req.reply != nil {
-		req.reply <- domain.Result{Err: err}
+		req.reply <- r
 	}
 }
 
@@ -119,8 +122,24 @@ func (req request) answer(err error) {
 // still in it, so no client waits for a result forever.
 func (s *Service) refuseWaiting() {
 	for _, req := range s.inbox.Close() {
-		req.answer(errStopped)
+		req.answer(domain.Result{Err: errStopped})
 	}
+}
+
+// run carries out a client's command and gives its result: those that
+// answer with more than whether they worked here, the rest through apply.
+func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result {
+	switch c := cmd.(type) {
+	case domain.ListWindows:
+		return domain.Result{Windows: s.server.Windows()}
+	case domain.StartAgent:
+		w, err := s.startAgent(c)
+		if err != nil {
+			return domain.Result{Err: err}
+		}
+		return domain.Result{Windows: []domain.WindowInfo{w}}
+	}
+	return domain.Result{Err: s.apply(client, cmd)}
 }
 
 // apply hands a client's command to the service responsible for it.
@@ -172,6 +191,18 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		return s.killSession(id)
 	case domain.Scripted:
 		return s.applyScripted(c)
+	case domain.ReportAgent:
+		sess, changed, err := s.agents.report(c)
+		if changed {
+			s.markDirty(sess.ID())
+		}
+		return err
+	case domain.PromptAgent:
+		return s.promptAgent(c)
+	case domain.FocusAgent:
+		return s.focusAgent(client)
+	case domain.ShowWindow:
+		return s.showWindow(client, c.Session, c.Window)
 	}
 
 	sess, ok := s.clients.session(client)
@@ -240,6 +271,10 @@ func (s *Service) attach(client domain.ClientID, sess *domain.Session) error {
 		s.refreshArea(old)
 	}
 	s.listChanged = true
+	// Whoever attaches sees the focused window, and its agent with it.
+	if w, ok := sess.Focused(); ok {
+		sess.MarkSeen(w.ID)
+	}
 	s.markDirty(sess.ID())
 	s.refreshArea(sess.ID())
 	return nil
@@ -269,6 +304,7 @@ func (s *Service) refreshArea(id domain.SessionID) {
 // session's last window, the session ends with that reason.
 func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
+	s.agents.forget(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
 		return
@@ -329,6 +365,10 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			if sess.MarkBell(n.Pane) {
 				s.markDirty(sess.ID())
 			}
+		case domain.NoticeAgent:
+			if sess, changed := s.agents.sighted(n); changed {
+				s.markDirty(sess.ID())
+			}
 		case domain.NoticeClipboard:
 			for _, c := range s.server.ClientsOf(sess.ID()) {
 				s.clients.send(c, domain.ClipboardSet{Text: n.Text})
@@ -384,4 +424,7 @@ func (s *Service) publish() {
 	}
 	clear(s.dirty)
 	s.listChanged = false
+	if agents, changed := s.agents.changes(); changed {
+		s.clients.broadcast(domain.AgentsChanged{Agents: agents})
+	}
 }

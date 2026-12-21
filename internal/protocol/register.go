@@ -24,10 +24,12 @@ var (
 		domain.CloseWindow{}, domain.SendKey{}, domain.SendMouse{},
 		domain.Paste{}, domain.MinimizeWindow{}, domain.RestoreMinimized{},
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
+		domain.ReportAgent{}, domain.ListWindows{}, domain.StartAgent{},
+		domain.PromptAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
 	}
 	events = []domain.Event{
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},
-		domain.CommandFailed{}, domain.Detached{},
+		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{},
 	}
 )
 

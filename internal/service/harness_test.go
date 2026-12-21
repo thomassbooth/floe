@@ -25,6 +25,7 @@ type fakeHost struct {
 
 	mice      map[domain.PaneID][]domain.MouseEvent
 	spawnDirs map[domain.PaneID]string
+	programs  map[domain.PaneID]domain.Program
 	// slowDirs, when set, holds up WorkingDir until it is closed.
 	slowDirs chan struct{}
 	notices  *queue.Unbounded[domain.PaneNotice]
@@ -40,13 +41,14 @@ func newFakeHost() *fakeHost {
 
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
 		spawnDirs: map[domain.PaneID]string{},
+		programs:  map[domain.PaneID]domain.Program{},
 		notices:   queue.New[domain.PaneNotice](),
 	}
 }
 
 // Spawn records the pane and the directory it starts in, worked out as
 // the real host does. A pane that cannot start exits with the reason.
-func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID) {
+func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.spawnErr != nil {
@@ -58,6 +60,7 @@ func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like do
 	}
 	h.sizes[id] = size
 	h.spawnDirs[id] = dir
+	h.programs[id] = prog
 }
 
 // WorkingDir is slow on a real host, so the actor must never call it: here

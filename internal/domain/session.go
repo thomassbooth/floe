@@ -25,6 +25,8 @@ type Window struct {
 	// Name is what the user called the window. While it is set it is shown
 	// instead of Title, which goes on following the program.
 	Name string
+	// Agent is the coding agent running in the window, if any.
+	Agent Agent
 }
 
 // Session is a named set of windows, where they are, and which one has
@@ -349,6 +351,7 @@ func (s *Session) Snapshot() Snapshot {
 			Minimized: s.isMinimized(w.ID),
 			Pinned:    w.Pinned,
 			Restore:   restore,
+			Agent:     w.Agent,
 		})
 	}
 	return snap

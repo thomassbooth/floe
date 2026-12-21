@@ -10,6 +10,12 @@ const (
 	NoticeClipboard
 	// NoticeBell reports that the program rang the bell.
 	NoticeBell
+	// NoticeAgent reports what floe sees of a coding agent on the pane's
+	// screen: its kind in Text and its state in Agent, or AgentNone when
+	// the program in the foreground is not an agent it knows. AtPrompt is
+	// set when the foreground is the pane's shell, so any agent there has
+	// exited.
+	NoticeAgent
 )
 
 // PaneExit says that a pane's process has ended. Err is set when it never
@@ -25,4 +31,7 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
+	// Agent and AtPrompt are set for NoticeAgent.
+	Agent    AgentState
+	AtPrompt bool
 }

@@ -7,10 +7,11 @@ import "github.com/thomassbooth/floe/internal/domain"
 type PaneHost interface {
 	// Spawn starts a pane's process with a screen of the given size, in
 	// directory dir, or when dir is empty in the directory pane like is
-	// in, or else a default directory. It does not wait: finding the
-	// directory can be slow. The pane takes keys and resizes at once, and a
-	// process that cannot start is reported on Exited with the reason.
-	Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID)
+	// in, or else a default directory. The process is prog, or the shell
+	// when prog is empty. It does not wait: finding the directory can be
+	// slow. The pane takes keys and resizes at once, and a process that
+	// cannot start is reported on Exited with the reason.
+	Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program)
 	// WorkingDir returns the directory a pane's process is in. It can be
 	// slow, so the actor never calls it.
 	WorkingDir(id domain.PaneID) (string, bool)

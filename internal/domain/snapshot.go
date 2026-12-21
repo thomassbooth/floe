@@ -37,6 +37,8 @@ type WindowView struct {
 	// Restore is where a maximized or snapped window goes back to when
 	// restored or dragged away. It is empty for a free window.
 	Restore Rect
+	// Agent is the coding agent running in the window, if any.
+	Agent Agent
 }
 
 // WindowAt returns the front-most window whose frame contains the cell at

@@ -1,0 +1,129 @@
+package domain
+
+import (
+	"testing"
+	"time"
+)
+
+var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// twoAgents returns a session with windows 1 and 2 showing panes 1 and 2,
+// window 2 focused.
+func twoAgents(t *testing.T, s *Server, name string) *Session {
+	t.Helper()
+	sess := mustCreate(t, s, name)
+	sess.SetArea(Rect{W: 80, H: 24})
+	for range 2 {
+		if _, err := sess.OpenWindow("sh", 0, Right, s.NewPaneID()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return sess
+}
+
+func TestAnAgentThatFinishesUnwatchedIsDoneUntilFocused(t *testing.T) {
+	s := NewServer()
+	sess := twoAgents(t, s, "work")
+	pane := PaneID(1)
+
+	if !sess.SetAgent(pane, "claude", AgentWorking, "", t0, false) {
+		t.Fatal("starting work should change the window")
+	}
+	sess.SetAgent(pane, "claude", AgentIdle, "", t0.Add(time.Minute), false)
+	w, _ := sess.WindowForPane(pane)
+	if !w.Agent.Done() || w.Agent.Status() != "done" || !w.Agent.Since.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("agent should be done since it went idle: %+v", w.Agent)
+	}
+
+	if !sess.Focus(w.ID) {
+		t.Fatal("focusing should change the window")
+	}
+	w, _ = sess.WindowForPane(pane)
+	if w.Agent.Done() || w.Agent.Status() != "idle" {
+		t.Fatalf("focusing should clear done: %+v", w.Agent)
+	}
+}
+
+func TestAnAgentThatFinishesWatchedIsJustIdle(t *testing.T) {
+	s := NewServer()
+	sess := twoAgents(t, s, "work")
+	sess.SetAgent(2, "claude", AgentWorking, "", t0, true)
+	sess.SetAgent(2, "claude", AgentIdle, "", t0, true)
+	if w, _ := sess.WindowForPane(2); w.Agent.Done() {
+		t.Fatalf("a watched agent should not be done: %+v", w.Agent)
+	}
+}
+
+func TestAgentMessagesAreKeptOnlyWhileBlockedAndCleaned(t *testing.T) {
+	s := NewServer()
+	sess := twoAgents(t, s, "work")
+	sess.SetAgent(1, "claude", AgentBlocked, "  Allow\n rm -rf build?  ", t0, false)
+	w, _ := sess.WindowForPane(1)
+	if w.Agent.Message != "Allow rm -rf build?" {
+		t.Fatalf("message = %q", w.Agent.Message)
+	}
+	sess.SetAgent(1, "claude", AgentWorking, "ignored", t0, false)
+	if w, _ = sess.WindowForPane(1); w.Agent.Message != "" {
+		t.Fatalf("a working agent keeps no message: %q", w.Agent.Message)
+	}
+	sess.SetAgent(1, "claude", AgentNone, "", t0, false)
+	if w, _ = sess.WindowForPane(1); w.Agent != (Agent{}) {
+		t.Fatalf("an agent that exited should be forgotten: %+v", w.Agent)
+	}
+}
+
+func TestNextAgentPrefersBlockedThenDoneLongestWaitingFirst(t *testing.T) {
+	s := NewServer()
+	work := twoAgents(t, s, "work")
+	play := twoAgents(t, s, "play")
+	// Panes 1 and 2 are in work, 3 and 4 in play.
+	work.SetAgent(1, "claude", AgentWorking, "", t0, false)
+	work.SetAgent(1, "claude", AgentIdle, "", t0.Add(1*time.Second), false) // done
+	work.SetAgent(2, "codex", AgentBlocked, "", t0.Add(3*time.Second), false)
+	play.SetAgent(3, "claude", AgentBlocked, "", t0.Add(2*time.Second), false)
+	play.SetAgent(4, "claude", AgentWorking, "", t0, false)
+
+	var order []PaneID
+	cur := PaneID(0)
+	for range 4 {
+		next, ok := s.NextAgent(cur)
+		if !ok {
+			t.Fatal("agents are waiting")
+		}
+		order = append(order, next.Pane)
+		cur = next.Pane
+	}
+	want := []PaneID{3, 2, 1, 3}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+	}
+	if got := len(s.Agents()); got != 4 {
+		t.Fatalf("Agents() lists %d, want 4", got)
+	}
+	if w := s.Agents()[2]; w.Target() != "play:1" || w.Label != "sh" {
+		t.Fatalf("third agent = %+v", w)
+	}
+}
+
+func TestNoAgentWaitingMeansNoNextAgent(t *testing.T) {
+	s := NewServer()
+	sess := twoAgents(t, s, "work")
+	sess.SetAgent(1, "claude", AgentWorking, "", t0, false)
+	if _, ok := s.NextAgent(0); ok {
+		t.Fatal("a working agent does not need anyone")
+	}
+}
+
+func TestAgentStatesParseByName(t *testing.T) {
+	for _, st := range []AgentState{AgentIdle, AgentWorking, AgentBlocked} {
+		got, err := ParseAgentState(st.String())
+		if err != nil || got != st {
+			t.Fatalf("%v: got %v, %v", st, got, err)
+		}
+	}
+	if _, err := ParseAgentState("asleep"); err == nil {
+		t.Fatal("unknown states should be refused")
+	}
+}

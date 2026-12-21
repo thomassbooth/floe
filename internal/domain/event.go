@@ -41,8 +41,16 @@ type Detached struct {
 	Err error
 }
 
+// AgentsChanged lists every window with a coding agent in it, in every
+// session, after any of them changed. Every client gets it, attached or
+// not.
+type AgentsChanged struct {
+	Agents []WindowInfo
+}
+
 func (LayoutChanged) event()   {}
 func (SessionsChanged) event() {}
 func (ClipboardSet) event()    {}
 func (CommandFailed) event()   {}
 func (Detached) event()        {}
+func (AgentsChanged) event()   {}

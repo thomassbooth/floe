@@ -31,7 +31,7 @@ func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir dom
 	if err != nil {
 		return err
 	}
-	w.start(sess, win, split.Pane)
+	w.start(sess, win, "", split.Pane, domain.Program{})
 	return nil
 }
 
@@ -43,8 +43,19 @@ func (w *windowService) openAt(sess *domain.Session, frame domain.Rect) error {
 	if err != nil {
 		return err
 	}
-	w.start(sess, win, focused.Pane)
+	w.start(sess, win, "", focused.Pane, domain.Program{})
 	return nil
+}
+
+// openProgram adds a window on top of the others running prog, in dir or
+// else the directory of pane like, and returns it.
+func (w *windowService) openProgram(sess *domain.Session, dir string, like domain.PaneID, prog domain.Program) (domain.Window, error) {
+	win, err := sess.OpenAt(w.title, w.server.NewPaneID(), domain.Rect{})
+	if err != nil {
+		return domain.Window{}, err
+	}
+	w.start(sess, win, dir, like, prog)
+	return win, nil
 }
 
 // retitle gives the window showing a pane a new title. It reports whether
@@ -54,12 +65,13 @@ func (w *windowService) retitle(sess *domain.Session, pane domain.PaneID, title 
 	return ok && sess.SetTitle(win.ID, title)
 }
 
-// start runs the pane for a newly opened window, in the directory of the
-// pane like, so new windows open where you were working. A pane that cannot
-// start is reported as exited, which closes the window again.
-func (w *windowService) start(sess *domain.Session, win domain.Window, like domain.PaneID) {
+// start runs the pane for a newly opened window: prog, or the shell when it
+// is empty, in dir or else the directory of the pane like, so new windows
+// open where you were working. A pane that cannot start is reported as
+// exited, which closes the window again.
+func (w *windowService) start(sess *domain.Session, win domain.Window, dir string, like domain.PaneID, prog domain.Program) {
 	size := w.layout.contentSize(sess, win.ID)
-	w.host.Spawn(win.Pane, size, "", like)
+	w.host.Spawn(win.Pane, size, dir, like, prog)
 	w.layout.track(win.Pane, size)
 }
 
