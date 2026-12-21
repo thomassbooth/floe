@@ -10,6 +10,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/theme"
 )
 
 // sidebarNow is the time on the clock in the sidebar's tests.
@@ -30,7 +31,7 @@ func sidebarSession(w, h int) domain.Snapshot {
 	coder.Focused = true
 	coder.Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-3 * time.Minute),
-		Doing: "Editing internal/parse/lexer.go",
+		Branch: "refactor/parser",
 		Tasks: []domain.Task{
 			{Kind: "Explore", Description: "find callers of Lex", State: domain.AgentIdle},
 			{Kind: "Explore", Description: "read the grammar tests", State: domain.AgentBlocked, Message: "Allow go test ./...?"},
@@ -38,7 +39,7 @@ func sidebarSession(w, h int) domain.Snapshot {
 		},
 	}
 	asks := view(3, "claude", 0)
-	asks.Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm -rf build?", Since: sidebarNow.Add(-40 * time.Second)}
+	asks.Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm -rf build?", Branch: "main", Since: sidebarNow.Add(-40 * time.Second)}
 	hidden := view(4, "codex", 0)
 	hidden.Minimized = true
 	hidden.Agent = domain.Agent{Kind: "codex", State: domain.AgentIdle, Unseen: true, Since: sidebarNow.Add(-2 * time.Hour)}
@@ -123,7 +124,7 @@ func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
 		" work                  ?1 ✓1 •1",
 		"",
 		"▌• 2 refactor parser         3m",
-		"▌  Editing internal/parse/lexe…",
+		"▌  refactor/parser",
 		"▌  ├ ✓ find callers of Lex",
 		"▌  ├ ? read the grammar tests",
 		"▌  │   Allow go test ./...?",
@@ -131,26 +132,53 @@ func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
 		"",
 		" ? 3 claude                 40s",
 		"   Allow rm -rf build?",
+		"   main",
 		"",
 		" ✓ 4 codex                   2h",
-		"", "", "", "", "", "",
+		"", "", "", "", "",
 	}
 	if got := c.sidebarText(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	// The panel is one solid block, with the focused window's entry, rows
-	// 2 to 7, on the background of the focused tab.
+	c.checkSidebarColors(19)
+}
+
+// checkSidebarColors checks that the sidebar, rows 0 to height-1, is one
+// solid block of the theme's sidebar color, with the focused window's
+// entry, rows 2 to 7, on its focused color.
+func (c *client) checkSidebarColors(height int) {
+	c.t.Helper()
 	canvas := c.screen()
-	for y := range 19 {
-		want := c.m.theme.BarBg
+	for y := range height {
+		want := c.m.theme.SidebarBg
 		if y >= 2 && y <= 7 {
-			want = c.m.theme.ActiveTabBg
+			want = c.m.theme.SidebarActiveBg
 		}
 		for x := range sidebarWidth {
 			if cell := canvas.CellAt(x, y); cell == nil || cell.Style.Bg != want {
-				t.Fatalf("cell %d, %d has background %v, want %v", x, y, cell, want)
+				c.t.Fatalf("cell %d, %d has background %v, want %v", x, y, cell, want)
 			}
 		}
+	}
+}
+
+// A theme can give the sidebar colors of its own, apart from the status
+// bar's.
+func TestTheSidebarTakesItsThemesSidebarColors(t *testing.T) {
+	c := sidebarClient(t, 120, 20)
+	th, errs := theme.Parse("midnight", "base tokyo-night\nsidebar-bg #0B0C12\nsidebar-fg #DDDDDD\nsidebar-active-bg #1C1E2A\n")
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	c.m.theme = th
+	c.checkSidebarColors(19)
+	// Row 9 names window 3, whose agent asks something.
+	if cell := c.screen().CellAt(3, 9); cell.Content != "3" || cell.Style.Fg != th.SidebarFg {
+		t.Fatalf("entry text %q is %v, want the sidebar's", cell.Content, cell.Style.Fg)
+	}
+	// The status bar keeps the bar's colors.
+	if cell := c.screen().CellAt(60, 19); cell.Style.Bg != th.BarBg {
+		t.Fatalf("status bar background %v, want %v", cell.Style.Bg, th.BarBg)
 	}
 }
 
@@ -161,7 +189,7 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 		" work                  ?1 ✓1 •1",
 		"",
 		"▌• 2 refactor parser         3m",
-		"▌  Editing internal/parse/lexe…",
+		"▌  refactor/parser",
 		"▌  ├ ✓ find callers of Lex",
 		"▌  ├ ? read the grammar tests",
 		"▌  │   Allow go test ./...?",
@@ -181,7 +209,7 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 	}
 	c.m.setLayout(c.m.layout)
 	got := c.sidebarText()
-	if got[2] != "▌? 3 claude                 40s" || got[3] != "▌  Allow rm -rf build?" || got[5] != " ✓ 4 codex                   2h" || got[8] != " +1 more" {
+	if got[2] != "▌? 3 claude                 40s" || got[3] != "▌  Allow rm -rf build?" || got[4] != "▌  main" || got[6] != " ✓ 4 codex                   2h" || got[8] != " +1 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -204,6 +232,36 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 		if n := len([]rune(line)); n > sidebarWidth {
 			t.Errorf("row %d is %d wide: %q", y, n, line)
 		}
+	}
+}
+
+// A question gets two lines, since it is what the agent needs someone
+// for; a branch gets one.
+func TestTheSidebarWrapsAQuestionAndCutsABranchShort(t *testing.T) {
+	c := sidebarClient(t, 120, 20)
+	snap := c.m.layout
+	snap.Windows[2].Agent = domain.Agent{
+		Kind: "claude", State: domain.AgentBlocked, Since: sidebarNow.Add(-5 * time.Second),
+		Message: "Claude needs your permission to use Bash, then to edit three more files",
+		Branch:  "feature/a-branch-name-longer-than-the-sidebar",
+	}
+	c.m.setLayout(snap)
+	got := c.sidebarText()[2:6]
+	want := []string{
+		" ? 1 zsh                     5s",
+		"   Claude needs your permission",
+		"   to use Bash, then to edit t…",
+		"   feature/a-branch-name-longe…",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("entry:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// A short question takes one line.
+	snap.Windows[2].Agent.Message = "Allow it?"
+	c.m.setLayout(snap)
+	if got := c.sidebarText()[3:5]; got[0] != "   Allow it?" || got[1] != "   feature/a-branch-name-longe…" {
+		t.Fatalf("entry %q", got)
 	}
 }
 
@@ -266,9 +324,9 @@ func TestDragsTellTheServerWhereInItsArea(t *testing.T) {
 
 func TestAClickOnTheSidebarFocusesThatWindow(t *testing.T) {
 	c := sidebarClient(t, 120, 30)
-	// Row 12 is the minimized window 4, and row 10 the question of window
+	// Row 13 is the minimized window 4, and row 10 the question of window
 	// 3, under its name.
-	c.press(10, 12, 0)
+	c.press(10, 13, 0)
 	c.press(20, 10, 0)
 	got := sent[domain.FocusWindow](c.backend)
 	if !slices.Equal(got, []domain.FocusWindow{{ID: 4}, {ID: 3}}) {

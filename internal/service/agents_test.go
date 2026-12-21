@@ -244,36 +244,6 @@ func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
 	}
 }
 
-func TestStartAgentOpensAWindowRunningTheProgram(t *testing.T) {
-	h := start(t, newFakeHost())
-	viewer := twoWindows(h)
-	script := h.connect()
-	prog := domain.Program{Args: []string{"/usr/bin/claude", "--resume"}, Env: []string{"PATH=/x"}}
-	r := result(t, script.c.Request(domain.StartAgent{From: 1, Dir: "/src", Program: prog, Name: "reviewer"}))
-	if r.Err != nil {
-		t.Fatal(r.Err)
-	}
-	if len(r.Windows) != 1 || r.Windows[0].Target() != "1:3" || r.Windows[0].Label != "reviewer" {
-		t.Fatalf("result = %+v", r.Windows)
-	}
-	viewer.layoutUntil(windows(3))
-	h.host.mu.Lock()
-	got, dir := h.host.programs[3], h.host.spawnDirs[3]
-	h.host.mu.Unlock()
-	if got.Args[0] != "/usr/bin/claude" || got.Env[0] != "PATH=/x" || dir != "/src" {
-		t.Fatalf("spawned %+v in %q", got, dir)
-	}
-
-	r = result(t, script.c.Request(domain.StartAgent{Program: domain.Program{Args: []string{"claude"}}}))
-	if !errors.Is(r.Err, errNoProgram) {
-		t.Fatalf("a relative program should be refused, got %v", r.Err)
-	}
-	r = result(t, script.c.Request(domain.StartAgent{Session: "nope", Program: prog}))
-	if !errors.Is(r.Err, domain.ErrUnknownSession) {
-		t.Fatalf("got %v", r.Err)
-	}
-}
-
 func TestListWindowsDescribesEveryWindow(t *testing.T) {
 	h := start(t, newFakeHost())
 	twoWindows(h)
@@ -432,5 +402,25 @@ func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
 	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
 	if n := countNeedsYou(b.eventsUntil(listed(1, domain.AgentWorking))); n != 0 {
 		t.Fatalf("b went to the background, yet was asked %d times", n)
+	}
+}
+
+// The screen's watcher finds the branch an agent works on; it stays on the
+// window, even while hooks report the agent's state, until the agent goes.
+func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Branch: "fix-login"})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Branch == "fix-login" })
+
+	script := h.connect()
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentWorking, Seq: 1}))
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking }); a.Branch != "fix-login" {
+		t.Fatalf("a report should keep the branch: %+v", a)
+	}
+
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Branch != "" {
+		t.Fatalf("an agent that left should take its branch: %+v", a)
 	}
 }

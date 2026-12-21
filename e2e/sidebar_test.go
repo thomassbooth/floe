@@ -2,7 +2,9 @@ package e2e
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -129,7 +131,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			// The sidebar comes out with the agent and its subagents, and
 			// nothing for the plain shell in window 1.
 			tm.waitSidebar("▌  └ ✓ Draft the fix")
-			want := []string{" 1", "", "▌• 2 ", "▌  Running subagents", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
+			want := []string{" 1", "", "▌• 2 ", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
 			for y, w := range want {
 				if got := tm.sidebar()[y]; !strings.HasPrefix(got, w) {
 					t.Errorf("sidebar row %d is %q, want it to start with %q", y, got, w)
@@ -279,4 +281,34 @@ func (tm *term) hook(pane int, input string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		tm.t.Fatalf("hook %s: %v: %s", input, err, out)
 	}
+}
+
+// An agent's entry shows the git branch it works on, and follows a
+// checkout.
+func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
+	repo, err := os.MkdirTemp("/tmp", "mx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(repo) })
+	head := filepath.Join(repo, ".git", "HEAD")
+	if err := os.MkdirAll(filepath.Dir(head), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(head, []byte("ref: refs/heads/fix-login\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	tm.waitSidebar("▌  fix-login")
+
+	if err := os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm.waitSidebar("▌  main")
+	t.Logf("on main:\n%s", tm.screen())
 }

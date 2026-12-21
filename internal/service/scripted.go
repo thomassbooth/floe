@@ -3,48 +3,85 @@ package service
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
 var (
 	// errWindowGone answers a script whose window has closed since it
-	// started.
-	errWindowGone = errors.New("the window this script ran in has closed")
+	// found it.
+	errWindowGone = errors.New("the window has closed")
 	// errNoSession answers a script run outside floe when there is no
 	// session to act on.
 	errNoSession = errors.New("there is no floe session")
+	// errNoWindow answers a command for the focused window of a session
+	// that has none.
+	errNoWindow = errors.New("the session has no window to act on")
+	// errNotAtPrompt refuses RunCommand while a program runs in front of
+	// the shell.
+	errNotAtPrompt = errors.New("the window's shell is not at its prompt")
+	// errNoProgram refuses a window to run a program without an absolute
+	// path: the server's PATH is not the caller's, so the caller looks it
+	// up.
+	errNoProgram = errors.New("open a window: the program must be an absolute path")
 )
 
-// applyScripted carries out a command from a script: in the session of the
-// pane it ran in, on that pane's window where the command takes one.
-func (s *Service) applyScripted(c domain.Scripted) error {
-	var (
-		sess *domain.Session
-		win  domain.WindowID
-		ok   bool
-	)
-	if c.Pane != 0 {
-		if sess, ok = s.server.SessionForPane(c.Pane); !ok {
-			return errWindowGone
-		}
-		w, _ := sess.WindowForPane(c.Pane)
-		win = w.ID
-	} else if sess, ok = s.server.MostRecentSession(0); !ok {
-		return errNoSession
+// scripted carries out a command from a script: in the session it names,
+// or the session of the pane it ran in, on that pane's window where the
+// command takes one.
+func (s *Service) scripted(c domain.Scripted) domain.Result {
+	sess, win, err := s.scriptPlace(c)
+	if err != nil {
+		return domain.Result{Err: err}
 	}
-
 	cmd, err := aim(c.Command, win)
 	if err != nil {
-		return err
+		return domain.Result{Err: err}
 	}
-	if k, ok := cmd.(domain.KillSession); ok {
-		if k.ID == 0 {
-			k.ID = sess.ID()
+	switch c := cmd.(type) {
+	case domain.KillSession:
+		if c.ID == 0 {
+			c.ID = sess.ID()
 		}
-		return s.killSession(k.ID)
+		return domain.Result{Err: s.killSession(c.ID)}
+	case domain.CreateWindow:
+		w, err := s.createWindow(sess, c)
+		if err != nil {
+			return domain.Result{Err: err}
+		}
+		return domain.Result{Windows: []domain.WindowInfo{w}}
+	case domain.SendKeys:
+		return domain.Result{Err: s.input.sendKeys(sess, c.Window, c.Keys)}
+	case domain.RunCommand:
+		return domain.Result{Err: s.input.run(sess, c.Window, c.Line)}
 	}
-	return s.applyTo(sess, cmd)
+	return domain.Result{Err: s.applyTo(sess, cmd)}
+}
+
+// scriptPlace finds the session a script's command acts in, and the window
+// it means when it names none: zero for the session's focused one.
+func (s *Service) scriptPlace(c domain.Scripted) (*domain.Session, domain.WindowID, error) {
+	switch {
+	case c.Session != 0:
+		sess, ok := s.server.Session(c.Session)
+		if !ok {
+			return nil, 0, fmt.Errorf("session %d: %w", c.Session, domain.ErrUnknownSession)
+		}
+		return sess, 0, nil
+	case c.Pane != 0:
+		sess, ok := s.server.SessionForPane(c.Pane)
+		if !ok {
+			return nil, 0, errWindowGone
+		}
+		w, _ := sess.WindowForPane(c.Pane)
+		return sess, w.ID, nil
+	}
+	sess, ok := s.server.MostRecentSession(0)
+	if !ok {
+		return nil, 0, errNoSession
+	}
+	return sess, 0, nil
 }
 
 // aim points a script's command at its window, win, when the command takes
@@ -86,14 +123,56 @@ func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
 	case domain.CloseWindow:
 		fill(&c.ID)
 		return c, nil
+	case domain.FocusWindow:
+		fill(&c.ID)
+		return c, nil
 	case domain.SendKey:
 		fill(&c.Window)
 		return c, nil
+	case domain.SendKeys:
+		fill(&c.Window)
+		return c, nil
+	case domain.RunCommand:
+		fill(&c.Window)
+		return c, nil
+	case domain.CreateWindow:
+		if c.Split {
+			fill(&c.ID)
+		}
+		return c, nil
 	case domain.RenameSession, domain.KillSession, domain.NewWindow,
-		domain.FocusWindow, domain.CycleFocus, domain.PlaceWindow,
+		domain.CycleFocus, domain.PlaceWindow,
 		domain.ResizeWindowEdge, domain.SnapWindow, domain.Tidy,
 		domain.RestoreMinimized:
 		return c, nil
 	}
 	return nil, fmt.Errorf("%T cannot be sent from a script", cmd)
+}
+
+// createWindow opens a window for a script and describes it.
+func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (domain.WindowInfo, error) {
+	if !c.Program.IsShell() && !filepath.IsAbs(c.Program.Args[0]) {
+		return domain.WindowInfo{}, errNoProgram
+	}
+	if sess.Area().Empty() {
+		return domain.WindowInfo{}, fmt.Errorf("session %q has not been shown yet, so it has no room for a window", sess.Name())
+	}
+	prev, hadFocus := sess.Focused()
+	win, err := s.windows.create(sess, c)
+	if err != nil {
+		return domain.WindowInfo{}, err
+	}
+	if c.Name != "" {
+		sess.RenameWindow(win.ID, c.Name)
+	}
+	if c.Background && hadFocus {
+		sess.Background(win.ID, prev.ID)
+	}
+	s.markDirty(sess.ID())
+	for _, w := range s.server.Windows() {
+		if w.Pane == win.Pane {
+			return w, nil
+		}
+	}
+	return domain.WindowInfo{}, errWindowGone
 }

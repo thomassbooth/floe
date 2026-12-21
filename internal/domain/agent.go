@@ -66,10 +66,9 @@ type Agent struct {
 	// Unseen is set when the agent finished working while no one was
 	// looking at its window. Focusing the window clears it.
 	Unseen bool
-	// Doing says in a few words what the agent is doing now, such as
-	// "Editing main.go", or what it said when it finished. It is empty
-	// for agents that do not report it.
-	Doing string
+	// Branch is the git branch checked out where the agent runs, or ""
+	// when it runs outside a repository or floe cannot tell.
+	Branch string
 	// Tasks are the subagents it started, oldest first: those still
 	// running, and those that finished since its latest prompt.
 	Tasks []Task
@@ -78,10 +77,10 @@ type Agent struct {
 // Equal reports whether a and b say the same about an agent.
 func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Message == b.Message &&
-		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Doing == b.Doing &&
+		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch &&
 		slices.EqualFunc(a.Tasks, b.Tasks, func(x, y Task) bool {
 			return x.ID == y.ID && x.Kind == y.Kind && x.Description == y.Description &&
-				x.State == y.State && x.Message == y.Message && x.Doing == y.Doing && x.Since.Equal(y.Since)
+				x.State == y.State && x.Message == y.Message && x.Since.Equal(y.Since)
 		})
 }
 
@@ -155,24 +154,40 @@ func (s *Session) SetAgent(pane PaneID, kind string, state AgentState, message s
 	return true
 }
 
-// SetActivity records what the agent in pane's window is doing and its
-// subagents, which SetAgent leaves as they were. It reports whether the
-// window changed. A window with no agent has no activity.
-func (s *Session) SetActivity(pane PaneID, doing string, tasks []Task) bool {
+// SetBranch records the git branch the agent in pane's window works on,
+// which SetAgent leaves as it was. It reports whether the window changed.
+// A window with no agent has no branch.
+func (s *Session) SetBranch(pane PaneID, branch string) bool {
 	id, ok := s.panes[pane]
 	if !ok {
 		return false
 	}
 	w := s.windows[id]
 	if !w.Agent.Active() {
-		doing, tasks = "", nil
+		branch = ""
 	}
-	doing = CleanAgentText(doing, maxAgentDoing)
-	if len(tasks) == 0 {
+	branch = CleanAgentText(branch, maxAgentBranch)
+	if branch == w.Agent.Branch {
+		return false
+	}
+	w.Agent.Branch = branch
+	return true
+}
+
+// SetTasks records the subagents of the agent in pane's window, which
+// SetAgent leaves as they were. It reports whether the window changed. A
+// window with no agent has no subagents.
+func (s *Session) SetTasks(pane PaneID, tasks []Task) bool {
+	id, ok := s.panes[pane]
+	if !ok {
+		return false
+	}
+	w := s.windows[id]
+	if !w.Agent.Active() || len(tasks) == 0 {
 		tasks = nil
 	}
 	next := w.Agent
-	next.Doing, next.Tasks = doing, tasks
+	next.Tasks = tasks
 	if next.Equal(w.Agent) {
 		return false
 	}

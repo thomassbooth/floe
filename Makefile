@@ -28,8 +28,13 @@ test-short: ## Run the tests, skipping the slower end-to-end ones
 
 check: fmt-check vet unit e2e ## Run everything CI runs
 
+# GO_FILES are the project's Go files. Like the go tool, they leave out
+# directories whose names start with ".", such as agents' worktrees in
+# .claude, which hold copies of the project at other commits.
+GO_FILES = $$(find . -path './.*' -prune -o -name '*.go' -print)
+
 fmt-check: ## Fail if any file is not gofmt-ed
-	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
+	@test -z "$$(gofmt -l $(GO_FILES))" || { gofmt -l $(GO_FILES); exit 1; }
 
 vet: ## Run go vet
 	go vet ./...

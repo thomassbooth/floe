@@ -91,6 +91,9 @@ type options struct {
 	sidebar bool
 	// env is added to floe's environment, after everything else.
 	env []string
+	// args are floe's arguments, such as attach work; none attaches as
+	// floe on its own does.
+	args []string
 }
 
 func launchWith(t *testing.T, o options) *term {
@@ -126,7 +129,16 @@ func launchWith(t *testing.T, o options) *term {
 		return name == "FLOE" || strings.HasPrefix(name, "FLOE_") || name == "COLORTERM" || name == "NO_COLOR" ||
 			strings.HasPrefix(name, "TERM") || strings.HasPrefix(name, "CLICOLOR")
 	})
+	// The shell's prompt is set to a plain "$ ", whatever the machine's
+	// profile makes it, so tests can find it and it never wraps: on some
+	// machines it holds a long host name. An interactive sh reads the file
+	// ENV names after the login profile.
+	profile := filepath.Join(t.TempDir(), "profile.sh")
+	if err := os.WriteFile(profile, []byte("PS1='$ '\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	env = append(env,
+		"ENV="+profile,
 		"SHELL="+shell,
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
@@ -138,7 +150,7 @@ func launchWith(t *testing.T, o options) *term {
 	if o.binary == "" {
 		o.binary = binary
 	}
-	cmd := exec.Command(o.binary)
+	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
 	if err != nil {

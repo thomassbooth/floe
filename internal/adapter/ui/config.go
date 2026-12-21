@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,6 +29,8 @@ type Config struct {
 	FPS int
 	// Theme names the theme that was picked, empty if none was.
 	Theme string
+	// Themes are the user's own themes, offered after the built-in ones.
+	Themes []theme.Theme
 	// Notice describes any problem with the files, for the status bar. A
 	// file with a problem has no part in the rest of the config.
 	Notice string
@@ -77,7 +80,8 @@ func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 }
 
 // useConfig switches to c and reports whether that changed anything other
-// than the theme, which shows for itself.
+// than the theme picked, which shows for itself. A custom theme added or
+// edited counts, since it shows only in the picker.
 func (m *Model) useConfig(c Config) bool {
 	fps := c.FPS
 	if fps <= 0 {
@@ -90,7 +94,8 @@ func (m *Model) useConfig(c Config) bool {
 		m.dim != c.DimUnfocused ||
 		m.notify != c.Notify ||
 		m.sidebarSetting != c.Sidebar ||
-		m.frameInterval != interval
+		m.frameInterval != interval ||
+		!slices.Equal(m.customThemes, c.Themes)
 
 	// The key that shows or hides the sidebar holds until the file says
 	// otherwise, so a reload about something else leaves it alone.
@@ -107,12 +112,37 @@ func (m *Model) useConfig(c Config) bool {
 	m.animate, m.dim, m.notify, m.frameInterval = c.Animations, c.DimUnfocused, c.Notify, interval
 
 	// Only a theme saved since the last read is taken, so a reload about
-	// something else leaves the theme on screen alone.
+	// something else leaves the theme on screen alone. A saved theme that
+	// cannot be found yet, such as a custom one with a mistake, is tried
+	// again on the next read.
+	m.customThemes = c.Themes
 	if c.Theme != m.savedTheme {
-		m.savedTheme = c.Theme
-		if t, ok := theme.Lookup(c.Theme); ok {
-			m.theme, m.themeChosen = t, true
+		if t, ok := m.lookupTheme(c.Theme); ok {
+			m.theme, m.themeChosen, m.savedTheme = t, true, c.Theme
 		}
+	} else if t, ok := m.lookupTheme(m.theme.Name); ok && t != m.theme && m.overlay == nil {
+		// The custom theme on screen was edited: show the edit. Not
+		// while the picker is open, which is showing a preview.
+		m.theme = t
 	}
 	return changed
+}
+
+// lookupTheme finds a theme by name among the built-in themes and the
+// user's own.
+func (m *Model) lookupTheme(name string) (theme.Theme, bool) {
+	if t, ok := theme.Lookup(name); ok {
+		return t, true
+	}
+	i := slices.IndexFunc(m.customThemes, func(t theme.Theme) bool { return t.Name == name })
+	if i < 0 {
+		return theme.Theme{}, false
+	}
+	return m.customThemes[i], true
+}
+
+// themes are the themes offered in the picker: the built-in ones, then the
+// user's own.
+func (m *Model) themes() []theme.Theme {
+	return append(theme.All(), m.customThemes...)
 }

@@ -62,6 +62,8 @@ type Model struct {
 	// name last read from or saved to the preferences.
 	themeChosen bool
 	savedTheme  string
+	// customThemes are the user's own themes, from the config files.
+	customThemes []theme.Theme
 	// source reads the config files again when they change; nil when they
 	// are read only at startup. configNotice is the problem with them
 	// last reported, if any.
@@ -358,7 +360,7 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 	case input.ActionAgents:
 		return m.openAgentList()
 	case input.ActionThemePicker:
-		m.overlay = newThemePicker(m.theme)
+		m.overlay = newThemePicker(m.themes(), m.theme)
 	case input.ActionSessionSwitcher:
 		m.overlay = newSwitcher(m.sessions)
 	case input.ActionRenameSession:

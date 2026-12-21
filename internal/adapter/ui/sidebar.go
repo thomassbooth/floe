@@ -195,7 +195,7 @@ type sidebarView struct {
 func (m Model) sidebarLayout() sidebarView {
 	t := m.theme
 	height := m.statusBarRow()
-	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	panel := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
 	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
 	v := sidebarView{rows: map[int]domain.WindowID{}}
 
@@ -272,14 +272,19 @@ func (m Model) sidebarLayout() sidebarView {
 	return v
 }
 
+// questionLines is how many lines an agent's question may take in the
+// sidebar. It is what the agent needs someone for, so it gets more room
+// than the rest.
+const questionLines = 2
+
 // sidebarEntry draws a window's entry: a line naming it with its agent's
-// state and how long it has been in it, then for an agent what it asks or
-// is doing, and the tree of its subagents.
+// state and how long it has been in it, then for an agent what it asks,
+// the git branch it works on, and the tree of its subagents.
 func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 	t := m.theme
-	bg := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	bg := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
 	if w.Focused {
-		bg = bg.Background(t.ActiveTabBg)
+		bg = bg.Background(t.SidebarActiveBg)
 	}
 	dim := bg.Foreground(t.BarDim)
 	agent := w.Agent.Active()
@@ -336,12 +341,14 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		return bg.Render(strings.Repeat(" ", sidebarText)) + s
 	}
 	textRoom := sidebarWidth - sidebarText - 1
-	switch {
-	case w.Agent.State == domain.AgentBlocked:
-		question := cmp.Or(w.Agent.Message, waitingText)
-		lines = append(lines, fill(indent(bg.Foreground(t.Warn).Render(ansi.Truncate(question, textRoom, "…"))), "", bg))
-	case w.Agent.Doing != "":
-		lines = append(lines, fill(indent(dim.Render(ansi.Truncate(w.Agent.Doing, textRoom, "…"))), "", bg))
+	if w.Agent.State == domain.AgentBlocked {
+		ask := bg.Foreground(t.Warn)
+		for _, l := range clamp(cmp.Or(w.Agent.Message, waitingText), textRoom, questionLines) {
+			lines = append(lines, fill(indent(ask.Render(l)), "", bg))
+		}
+	}
+	if w.Agent.Branch != "" {
+		lines = append(lines, fill(indent(dim.Render(ansi.Truncate(w.Agent.Branch, textRoom, "…"))), "", bg))
 	}
 
 	taskRoom := sidebarWidth - sidebarIndent - 1
@@ -387,6 +394,19 @@ func taskLook(task domain.Task, m Model) agentLook {
 	}
 	look, _ := lookOf(domain.Agent{State: task.State}, m.theme)
 	return look
+}
+
+// clamp wraps text to lines of width cells, at most limit of them, the
+// last cut short with "…" if the text goes on.
+func clamp(text string, width, limit int) []string {
+	lines := strings.Split(ansi.Wordwrap(text, width, ""), "\n")
+	if len(lines) <= limit {
+		return lines
+	}
+	rest := strings.Join(lines[limit-1:], " ")
+	lines = lines[:limit]
+	lines[limit-1] = ansi.Truncate(rest, width-1, "") + "…"
+	return lines
 }
 
 // fill lays out a sidebar line: left at the start and right at the end,

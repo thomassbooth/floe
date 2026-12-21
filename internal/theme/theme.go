@@ -33,6 +33,29 @@ type Theme struct {
 	// done. Both are drawn on the terminal's background and on BarBg.
 	Warn    color.Color
 	Success color.Color
+
+	// SidebarBg and SidebarFg are the sidebar's background and text, and
+	// SidebarActiveBg the background of the focused window's entry in it.
+	// A theme may leave them out; they then follow BarBg, BarFg and
+	// ActiveTabBg, so the sidebar matches the status bar.
+	SidebarBg       color.Color
+	SidebarFg       color.Color
+	SidebarActiveBg color.Color
+}
+
+// complete fills in the colors a theme may leave out from the ones they
+// follow.
+func (t Theme) complete() Theme {
+	if t.SidebarBg == nil {
+		t.SidebarBg = t.BarBg
+	}
+	if t.SidebarFg == nil {
+		t.SidebarFg = t.BarFg
+	}
+	if t.SidebarActiveBg == nil {
+		t.SidebarActiveBg = t.ActiveTabBg
+	}
+	return t
 }
 
 // Default is the theme used until one is chosen.
@@ -100,13 +123,25 @@ var catalog = []Theme{
 	},
 }
 
-// All returns every theme, in the order they are offered.
+// All returns every built-in theme, in the order they are offered.
 func All() []Theme {
-	return slices.Clone(catalog)
+	out := make([]Theme, len(catalog))
+	for i, t := range catalog {
+		out[i] = t.complete()
+	}
+	return out
 }
 
-// Lookup returns the theme with the given name.
+// Lookup returns the built-in theme with the given name.
 func Lookup(name string) (Theme, bool) {
+	t, ok := lookupRaw(name)
+	return t.complete(), ok
+}
+
+// lookupRaw returns a built-in theme as the catalog has it, with the
+// colors it leaves out still unset, for a theme based on it to fill in
+// from its own.
+func lookupRaw(name string) (Theme, bool) {
 	i := slices.IndexFunc(catalog, func(t Theme) bool { return t.Name == name })
 	if i < 0 {
 		return Theme{}, false

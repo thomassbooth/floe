@@ -251,6 +251,30 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 	}
 }
 
+// AtPrompt reports whether a pane's shell is in the foreground of its
+// terminal, or has yet to start. A pane running a program instead of a
+// shell is never at a prompt.
+func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
+	p, ok := h.pane(id)
+	if !ok {
+		return false, false
+	}
+	p.mu.Lock()
+	shell, cmd, f := p.shell, p.cmd, p.pty
+	p.mu.Unlock()
+	switch {
+	case !shell:
+		return false, true
+	case cmd == nil:
+		return true, true
+	}
+	pgid, ok := foreground(f)
+	if !ok {
+		return false, false
+	}
+	return pgid == cmd.Process.Pid, true
+}
+
 // Kill hangs up a pane's shell, killing it if it does not exit in time.
 func (h *Host) Kill(id domain.PaneID) {
 	if p, ok := h.pane(id); ok {

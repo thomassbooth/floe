@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
@@ -150,5 +151,68 @@ func TestAReloadChangesHowOftenTheScreenIsDrawn(t *testing.T) {
 	c.noticed(src.config)
 	if c.m.frameInterval != time.Second/30 {
 		t.Fatalf("draws every %v", c.m.frameInterval)
+	}
+}
+
+// midnight is a custom theme for tests, with sidebar colors of its own.
+func midnight(t *testing.T, accent string) theme.Theme {
+	t.Helper()
+	th, errs := theme.Parse("midnight", "label Midnight\nbase tokyo-night\naccent "+accent+"\nsidebar-bg #0B0C12\nsidebar-active-bg #1C1E2A\n")
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	return th
+}
+
+func TestTheThemePickerOffersCustomThemesAfterTheBuiltInOnes(t *testing.T) {
+	c := newClient(t)
+	src := withSource(c)
+	src.config.Themes = []theme.Theme{midnight(t, "#7AA2F7")}
+	c.noticed(src.config)
+
+	c.m.runAction(input.ActionThemePicker)
+	for range theme.All() {
+		c.key(tea.Key{Code: tea.KeyDown})
+	}
+	if c.m.theme.Name != "midnight" {
+		t.Fatalf("the last theme offered is %q, want the custom one", c.m.theme.Name)
+	}
+	c.key(tea.Key{Code: tea.KeyEnter})
+	if c.m.theme.Label != "Midnight" || c.m.savedTheme != "midnight" {
+		t.Fatalf("theme %q, saved %q", c.m.theme.Label, c.m.savedTheme)
+	}
+}
+
+func TestACustomThemeOnScreenShowsItsEdits(t *testing.T) {
+	c := newClient(t)
+	src := withSource(c)
+	src.config.Themes = []theme.Theme{midnight(t, "#7AA2F7")}
+	src.config.Theme = "midnight"
+	c.noticed(src.config)
+	if c.m.theme.Name != "midnight" {
+		t.Fatalf("theme = %q, want the saved custom one", c.m.theme.Name)
+	}
+
+	src.config.Themes = []theme.Theme{midnight(t, "#FF0000")}
+	c.noticed(src.config)
+	if c.m.theme.Accent != (color.RGBA{R: 0xFF, A: 0xFF}) {
+		t.Fatalf("accent = %v, want the edited one", c.m.theme.Accent)
+	}
+}
+
+// A saved custom theme with a mistake in it cannot be used, but once it is
+// fixed it is.
+func TestASavedCustomThemeIsTakenOnceItIsFixed(t *testing.T) {
+	c := newClient(t)
+	src := withSource(c)
+	src.config.Theme = "midnight"
+	c.noticed(src.config)
+	if c.m.theme.Name == "midnight" {
+		t.Fatal("a theme that is not there cannot be used")
+	}
+	src.config.Themes = []theme.Theme{midnight(t, "#7AA2F7")}
+	c.noticed(src.config)
+	if c.m.theme.Name != "midnight" {
+		t.Fatalf("theme = %q, want midnight once it reads", c.m.theme.Name)
 	}
 }

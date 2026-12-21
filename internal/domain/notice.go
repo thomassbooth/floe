@@ -14,7 +14,8 @@ const (
 	// screen: its kind in Text and its state in Agent, or AgentNone when
 	// the program in the foreground is not an agent it knows. Sure is set
 	// when the screen showed a sign of that state, rather than the agent
-	// being taken to be in it for want of one. AtPrompt is
+	// being taken to be in it for want of one. Branch is the git branch
+	// checked out where the agent runs, if any. AtPrompt is
 	// set when the foreground is the pane's shell, so any agent there has
 	// exited.
 	NoticeAgent
@@ -33,8 +34,9 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
-	// Agent, Sure and AtPrompt are set for NoticeAgent.
+	// Agent, Sure, Branch and AtPrompt are set for NoticeAgent.
 	Agent    AgentState
 	Sure     bool
+	Branch   string
 	AtPrompt bool
 }

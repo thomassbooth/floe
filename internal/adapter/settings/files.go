@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/theme"
 )
 
 // Defaults are what the client uses for a setting floe.conf leaves out.
@@ -31,12 +32,14 @@ type Client struct {
 	Sidebar      bool
 	// Theme names the theme that was picked, empty if none was.
 	Theme string
+	// Themes are the custom themes in the themes directory, by name.
+	Themes []theme.Theme
 	// Notice describes any problem with the files, for the status bar.
 	Notice string
 }
 
-// Files reads the client's config files: keybinds.conf, floe.conf and
-// settings.json. It keeps what it last read from each without a mistake,
+// Files reads the client's config files: keybinds.conf, floe.conf,
+// settings.json and the custom themes in the themes directory. It keeps what it last read from each without a mistake,
 // so a slip while editing one never takes away what worked. Its methods
 // are safe to call from any goroutine.
 type Files struct {
@@ -46,18 +49,20 @@ type Files struct {
 	dirErr       error
 	keybindsPath string
 	configPath   string
+	themesPath   string
 	prefs        *File
 	watcher      *Watcher
 
 	mu     sync.Mutex
 	keymap input.Keymap
 	conf   Config
+	themes themeFiles
 	read   bool
 }
 
 // OpenFiles finds the config files in Dir and starts watching them.
 func OpenFiles(d Defaults) *Files {
-	f := &Files{defaults: d, keymap: input.DefaultKeymap()}
+	f := &Files{defaults: d, keymap: input.DefaultKeymap(), themes: themeFiles{}}
 	dir, err := Dir()
 	if err != nil {
 		f.dirErr = err
@@ -66,9 +71,10 @@ func OpenFiles(d Defaults) *Files {
 	prefsPath := filepath.Join(dir, "settings.json")
 	f.keybindsPath = filepath.Join(dir, "keybinds.conf")
 	f.configPath = filepath.Join(dir, "floe.conf")
+	f.themesPath = filepath.Join(dir, ThemesDir)
 	// A broken settings.json is reported by Load like the other files.
 	f.prefs, _ = Open(prefsPath)
-	f.watcher = Watch(WatchInterval, prefsPath, f.keybindsPath, f.configPath)
+	f.watcher = Watch(WatchInterval, prefsPath, f.keybindsPath, f.configPath, f.themesPath)
 	return f
 }
 
@@ -113,12 +119,18 @@ func (f *Files) Load() Client {
 			errs = append(errs, confErrs...)
 		}
 	}
-	var theme string
+	var themes []theme.Theme
+	if f.dirErr == nil {
+		var themeErrs []error
+		themes, themeErrs = f.themes.read(f.themesPath)
+		errs = append(errs, themeErrs...)
+	}
+	var picked string
 	if f.prefs != nil {
 		if err := f.prefs.Reload(); err != nil {
 			errs = append(errs, err)
 		}
-		theme, _ = f.prefs.Theme()
+		picked, _ = f.prefs.Theme()
 	}
 	problems := notice(errs, f.read)
 	f.read = true
@@ -130,7 +142,8 @@ func (f *Files) Load() Client {
 		FPS:          f.defaults.FPS,
 		Notify:       f.defaults.Notify,
 		Sidebar:      f.defaults.Sidebar,
-		Theme:        theme,
+		Theme:        picked,
+		Themes:       themes,
 		Notice:       problems,
 	}
 	if f.conf.Animations != nil {

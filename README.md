@@ -54,8 +54,9 @@ your programs: run `floe` again and everything is where you left it.
   or an agent at work, and a mark (!) when a window you are not looking at
   rings the bell.
 - **Themes.** Eight built in, with a live preview picker: Violet, Catppuccin
-  Mocha and Latte, Tokyo Night, Gruvbox, Nord, Rosé Pine and Dracula. Until
-  you pick one, floe matches your terminal's light or dark background.
+  Mocha and Latte, Tokyo Night, Gruvbox, Nord, Rosé Pine and Dracula, and
+  any [of your own](#custom-themes). Until you pick one, floe matches your
+  terminal's light or dark background.
 - **Help when you need it.** Press the prefix and a popup lists every key.
 - **Your own keys.** Change the prefix and any binding in a small config
   file, in the style of tmux.
@@ -66,8 +67,11 @@ your programs: run `floe` again and everything is where you left it.
   you used last can notify you, even about the window on screen while you
   are in another app. Scripts, or other agents, can start agents in worktrees
   of their own, prompt them and wait for them with `floe agent`.
-- **Scriptable.** `floe msg split-right` or `floe msg rename-window logs`
-  from a script acts on the window the script runs in.
+- **Scriptable.** tmux-style commands such as `floe split-right`,
+  `floe run` and `floe wait-output` let scripts and coding agents open
+  windows without taking your focus, run commands in them and read what
+  they print. `floe agent install claude` teaches Claude Code to use them,
+  and to name its window after what it is working on.
 
 ## Install
 
@@ -125,12 +129,16 @@ as WezTerm, Ghostty, kitty, iTerm2 or Alacritty.
 
 ```sh
 floe               # attach to the server, starting it if needed
+floe attach work   # attach to the session called work
+floe new -s work   # make a session and attach to it
+floe ls            # list the sessions
 floe kill-server   # stop the server and every program in it; layouts are kept
 floe keys          # list every key binding and the name to change it by
-floe msg <message> # tell floe to do something, from a script
 floe agent <cmd>   # see, start, prompt and wait for coding agents
-floe help
+floe help          # every command; floe COMMAND --help for one
 ```
+
+The other commands are for scripts and agents: see [Scripting](#scripting).
 
 Everything else happens inside floe. The prefix key is `ctrl+b`, as in tmux
 (see [Custom keys](#custom-keys) to change it):
@@ -259,6 +267,41 @@ wrong, floe says which in the status bar and keeps the settings it had, or
 the defaults when floe starts, until it is fixed. A theme picked in one
 terminal shows up in every other one attached.
 
+### Custom themes
+
+Make a theme of your own by putting a file in `~/.config/floe/themes/`,
+named after the theme, such as `midnight.conf`. It starts from a built-in
+theme and changes the colors you set:
+
+```sh
+# ~/.config/floe/themes/midnight.conf
+label       Midnight
+base        tokyo-night
+accent      #7AA2F7
+sidebar-bg  #0B0C12
+```
+
+It shows up in the theme picker (`ctrl+b t`) after the built-in ones as
+soon as you save it, and while it is on screen your edits show as you save
+them. A mistake keeps the theme as it was and says which line in the
+status bar.
+
+| Setting | What |
+|---|---|
+| `label` | The name the picker shows; the file's name if left out |
+| `base` | The built-in theme to start from, such as `nord`; `violet` if left out |
+| `dark` | `on` or `off`: whether it suits a dark terminal background; as its base if left out |
+| `accent` | The focused window's frame, badges and selections |
+| `border`, `title` | Frames and titles of windows without focus |
+| `bar-bg`, `bar-fg`, `bar-dim` | The status bar's and popups' background, text and quieter text |
+| `badge-fg` | Text on the accent color |
+| `active-tab-bg` | The focused window's tab in the status bar |
+| `error`, `warn`, `success` | Problems; agents that need you; agents that are done |
+| `sidebar-bg`, `sidebar-fg` | The sidebar's background and text; the status bar's if left out |
+| `sidebar-active-bg` | The focused window's entry in the sidebar; `active-tab-bg` if left out |
+
+Colors are written `#RRGGBB` or `#RGB`.
+
 ### Mouse
 
 | Do this | To |
@@ -281,30 +324,64 @@ terminal shows up in every other one attached.
 
 ### Scripting
 
-`floe msg` tells floe to do something, so scripts and other programs can
-arrange windows too:
+Scripts, and coding agents, drive floe with commands named as in tmux.
+Each sends one request to the server and exits when it is done:
 
 ```sh
-floe msg split-right
-floe msg rename-window logs
-floe msg resize-right 10
-floe msg help          # every message
+t=$(floe split-right --no-focus --name tests)  # prints the new window: 1:2
+floe run -t "$t" 'make test; echo "tests done: $?"'
+floe wait-output -t "$t" --regex 'tests done: [0-9]+' --timeout 10m
+floe read -t "$t" --lines 20
+floe kill-window -t "$t"
 ```
 
-Run inside floe, a message acts on the window it is run in, even when
-another window has focus, so a script in a background window never moves
-the one you are typing in. floe tells each program its window through
-`FLOE_PANE`. Run outside floe, a message acts on the focused window of the
-most recently used session.
+| Command | Does |
+|---|---|
+| `ls [--json]` | List the sessions: names, windows and attached terminals |
+| `attach [-t] [NAME]` | Show a session in this terminal |
+| `new [-s NAME] [-c DIR] [-d] [--json]` | Make a session and attach to it, or with `-d` leave it running and print its name |
+| `rename-session [-t SESSION] NAME` | Rename a session |
+| `kill-session [-t] [NAME]` | End a session and every program in it |
+| `new-window [-t SESSION] [OPTIONS] [COMMAND...]` | Open a window floating on top of the others and print its target |
+| `split-right`, `split-down` `[-t TARGET] [OPTIONS] [COMMAND...]` | Split a window, open one beside or below it and print its target |
+| `rename-window [-t TARGET] NAME` | Name a window |
+| `focus-window [-t TARGET]` | Focus a window, bringing it to the front |
+| `kill-window [-t TARGET]` | Close a window and end its program |
+| `send-keys [-t TARGET] [-l] KEYS...` | Type into a window: key names such as `enter`, `esc` or `ctrl+c` as keys, anything else as text, everything as text with `-l` |
+| `run [-t TARGET] COMMAND...` | Type a command into a window's shell and press enter, only while the shell is at its prompt |
+| `read [-t TARGET] [--lines N] [--scrollback]` | Print the text on a window's screen, and its history with `--scrollback` |
+| `wait-output [-t TARGET] (--match TEXT \| --regex RE) [--timeout D] [--scrollback]` | Wait until a window shows a line that matches, and print it |
 
-Messages share their names with [key bindings](#custom-keys): `new-window`,
-`split-right`, `split-down`, `focus-left`, `resize-right [CELLS]`,
-`move-left [CELLS]`, `tidy`, `maximize`, `minimize`, `restore`, `pin`,
-`close`, `rename-window NAME`, `rename-session NAME`, `kill-session` and
-more. Those that open something on screen, such as `theme` or `sessions`,
-or change which session a screen shows, such as `next-session`, only work
-from the keyboard. A message that fails says why and exits with status 1, and
-`floe msg` never starts a server.
+The commands that open a window take `-c DIR` to start in, else the
+current directory; `--name NAME`; `--no-focus`, which opens the window
+behind the focused one so whoever is typing there carries on; and `--json`
+to describe the window as JSON instead of printing its target. They run
+COMMAND instead of a shell if given, and the window closes when it exits.
+
+Every action a key can do from a script is a command too, named as its
+[key binding](#custom-keys) is: `focus-left`, `focus-next`,
+`resize-right [CELLS]`, `move-left [CELLS]`, `tidy`, `maximize`,
+`minimize`, `restore`, `pin` and the rest. Those that open something on
+screen, such as `theme`, or change which session a screen shows, such as
+`next-session`, only work from the keyboard. `floe help` lists every
+command and `floe COMMAND --help` says what one takes.
+
+A target names a window as `SESSION:WINDOW`, such as `main:3` or
+`main:logs`, or just by its number or name in the current session. Run
+inside floe, a command acts on the window, or the session, it runs in,
+even when another window has focus, so a script in a background window
+never disturbs the one you are typing in. floe tells each program its
+window through `FLOE_PANE`. Run outside floe, a command acts on the
+focused window of the most recently used session, except that `send-keys`,
+`run`, `read` and `wait-output` need a target. Only `attach` and `new`
+start a server.
+
+A command that fails says why on stderr and exits with a status that says
+how: 1 when something went wrong, such as no server or no such window; 2
+for a mistake in the command itself; 3 when the window it waited on
+closed; 4 when an agent it waited on is blocked, waiting for an answer;
+124 when it timed out. `floe msg COMMAND`, from before these were commands,
+still works.
 
 ### Coding agents
 
@@ -320,15 +397,24 @@ tells floe exactly what it is doing, through its hooks:
 
 ```sh
 floe agent install claude    # outside floe, the hooks do nothing
-floe agent uninstall claude  # takes out floe's hooks, and only those
+floe agent uninstall claude  # takes out floe's hooks and skill, and only those
 ```
 
-With the hooks floe also knows what Claude Code is doing, in a few words
-such as `Editing main.go`, and every subagent it starts, with what it was
-asked to do. A window stays at work while a subagent it started still
+With the hooks floe also knows every subagent Claude Code starts, with
+what it was asked to do. A window stays at work while a subagent it started still
 runs, and a subagent that asks for permission makes its window ask. If
 you installed the hooks with an older floe, run the install again to add
 the one for subagents finishing.
+
+The install also adds floe's skill for Claude Code, in
+`skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
+window names its window after its task, in a few words you see in the
+title, the tab and the sidebar, and knows how to open helper windows
+without taking your focus, run commands in them and wait for their
+output, and start and coordinate other agents. It never answers another
+agent's question for you. Run the install again after upgrading floe to
+bring the hooks and the skill up to date; a skill by that name that floe
+did not write is left alone.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
@@ -346,8 +432,10 @@ What you see:
   the session list counts each session's.
 - While any window in the session has an agent, a sidebar on the left lists
   the agents, and the windows make room for it. Under each it shows what
-  the agent asks or is doing, and the subagents it started, as a small
-  tree: `•` at work, `?` asking, `✓` finished. Windows without an agent are
+  the agent asks, the git branch it works on, and the subagents it
+  started, as a small tree: `•` at work, `?` asking, `✓` finished. Name a
+  window after its task (`ctrl+b ,`) and its entry says what each agent is
+  working on. Windows without an agent are
   not listed, and once the last agent exits the sidebar goes and the
   windows get the whole width back. Click an entry to go to that window.
   `ctrl+b b` hides or shows it, `sidebar off` in `floe.conf` starts without
@@ -362,7 +450,7 @@ Scripts and other agents can drive agents too:
 
 ```sh
 floe agent list                    # every agent, its window and status
-floe agent start --worktree fix-login --prompt "fix the login bug" -- claude
+floe agent start --no-focus --worktree fix-login --prompt "fix the login bug" -- claude
 floe agent prompt main:3 "now add a test" --wait
 floe agent wait main:3 --until blocked
 floe agent read main:3 --lines 20  # the text on its screen
@@ -373,8 +461,9 @@ floe agent help                    # everything, with exit codes
 A window is named `session:window`, such as `main:3` or `main:logs`, or
 just by its number or name in the current session. `--worktree BRANCH`
 runs the agent in a git worktree of that branch, made if needed beside the
-repository in `<repo>-worktrees/<branch>`. `prompt` is refused while the
-agent is blocked, so it never answers a question by mistake.
+repository in `<repo>-worktrees/<branch>`, and `--no-focus` opens its
+window behind the focused one. `prompt` is refused while the agent is
+blocked, so it never answers a question by mistake.
 
 ## Files
 
@@ -383,6 +472,7 @@ agent is blocked, so it never answers a question by mistake.
 | `~/.config/floe/settings.json` | Your chosen theme |
 | `~/.config/floe/keybinds.conf` | Your own keys, if you write one |
 | `~/.config/floe/floe.conf` | Other settings, such as animations and dimming |
+| `~/.config/floe/themes/*.conf` | Your own themes, if you make any |
 | `~/.local/state/floe/sessions.json` | Saved sessions, for after a restart |
 | `~/.local/state/floe/server.log` | What the server has to say |
 | `$TMPDIR/floe-<uid>/` | The server's socket, private to you |

@@ -40,6 +40,7 @@ func (s configSource) Load() ui.Config {
 		Notify:       c.Notify,
 		Sidebar:      c.Sidebar,
 		Theme:        c.Theme,
+		Themes:       c.Themes,
 		Notice:       c.Notice,
 	}
 }

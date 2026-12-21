@@ -5,6 +5,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,7 +17,8 @@ import (
 // that saves in several steps causes one report.
 const WatchInterval = 500 * time.Millisecond
 
-// Watcher reports when any of a few small files changes. It reads them
+// Watcher reports when any of a few small files changes, or the .conf
+// files in a watched directory. It reads them
 // rather than asking the OS to notify it, so it behaves the same on every
 // platform and file system, and an editor that replaces a file instead of
 // writing to it is still seen.
@@ -28,7 +32,9 @@ type Watcher struct {
 }
 
 // Watch starts watching paths, checking them every interval. Files that
-// do not exist yet are watched for appearing.
+// do not exist yet are watched for appearing. A path that is a directory
+// stands for the .conf files in it, so adding, changing or removing one
+// is a change.
 func Watch(every time.Duration, paths ...string) *Watcher {
 	w := &Watcher{
 		paths:   paths,
@@ -60,6 +66,10 @@ type snapshot [][]byte
 func (w *Watcher) read() snapshot {
 	s := make(snapshot, len(w.paths))
 	for i, p := range w.paths {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			s[i] = readConfDir(p)
+			continue
+		}
 		b, err := os.ReadFile(p)
 		switch {
 		case err == nil:
@@ -71,6 +81,31 @@ func (w *Watcher) read() snapshot {
 		}
 	}
 	return s
+}
+
+// readConfDir is what the .conf files in dir hold together: each one's
+// name and contents, in order of name.
+func readConfDir(dir string) []byte {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []byte{0}
+	}
+	b := []byte{1} // an empty directory is not a missing one
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".conf") {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			content = []byte{0}
+		}
+		b = append(b, e.Name()...)
+		b = append(b, 0)
+		b = append(b, strconv.Itoa(len(content))...)
+		b = append(b, 0)
+		b = append(b, content...)
+	}
+	return b
 }
 
 func (s snapshot) equal(o snapshot) bool {

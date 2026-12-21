@@ -8,7 +8,9 @@ import (
 // Limits on an agent's activity, so a runaway hook cannot flood the
 // sidebar or the wire.
 const (
-	maxAgentDoing    = 80
+	// maxAgentBranch is longer than the sidebar shows, which cuts it
+	// short, so that what it keeps is what git calls the branch.
+	maxAgentBranch   = 128
 	maxTaskKind      = 32
 	maxTaskID        = 64
 	maxTaskDescribed = 80
@@ -33,8 +35,6 @@ type Task struct {
 	State AgentState
 	// Message says what a blocked subagent is asking.
 	Message string
-	// Doing says what it is doing now, or what it found once finished.
-	Doing string
 	// Since is when it entered its state.
 	Since time.Time
 }
@@ -52,8 +52,6 @@ type TaskReport struct {
 	// State is the subagent's state, AgentIdle once it has finished.
 	State   AgentState
 	Message string
-	// Doing, when set, replaces what the subagent is doing.
-	Doing string
 }
 
 // UpdateTasks applies a report about a subagent to an agent's subagents
@@ -70,7 +68,6 @@ func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	r.Kind = CleanAgentText(r.Kind, maxTaskKind)
 	r.Description = CleanAgentText(r.Description, maxTaskDescribed)
 	r.Message = CleanAgentText(r.Message, maxAgentMessage)
-	r.Doing = CleanAgentText(r.Doing, maxAgentDoing)
 
 	i := -1
 	if r.ID != "" {
@@ -104,9 +101,6 @@ func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	t.Message = ""
 	if r.State == AgentBlocked {
 		t.Message = r.Message
-	}
-	if r.Doing != "" {
-		t.Doing = r.Doing
 	}
 	out[i] = t
 	return trimTasks(out)

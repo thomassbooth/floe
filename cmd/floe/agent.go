@@ -4,14 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"os"
-	"slices"
-	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/remote"
-	"github.com/thomassbooth/floe/internal/adapter/socket"
-	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
@@ -27,14 +20,16 @@ Commands:
         status, for how long, and what a blocked one is asking. --all
         lists every window, with an agent or not
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
-        [--prompt TEXT [--wait]] [--timeout D] [--] COMMAND [ARGS...]
+        [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
+        [--] COMMAND [ARGS...]
         open a window running COMMAND, found on your PATH and run with
         your environment, and print its TARGET. It runs in D, or else in
         the current directory, and the window closes when it exits.
         --worktree runs it in a git worktree of BRANCH instead, made if
         needed beside the repository, in <repo>-worktrees/<branch>.
-        --prompt waits for the agent to be idle, up to --timeout (1m),
-        then prompts it as prompt does
+        --no-focus opens it behind the focused window, leaving focus
+        where it is. --prompt waits for the agent to be idle, up to
+        --timeout (1m), then prompts it as prompt does
   prompt TARGET TEXT [--wait] [--timeout D] [--start-timeout D]
         type TEXT into the agent and press enter. Refused while it is
         blocked, so a prompt never answers its question by mistake.
@@ -62,12 +57,16 @@ Commands:
         agent's way, and outside floe it does nothing
   install claude [--settings FILE]
         make Claude Code report to floe, with hooks in its settings:
-        $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json
+        $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
+        It also puts floe's skill beside them, in skills/floe/SKILL.md,
+        which teaches Claude Code in a floe window to drive floe. Run it
+        again after upgrading floe to bring both up to date
   uninstall claude [--settings FILE]
-        take floe's hooks out of those settings, and only floe's
+        take floe's hooks out of those settings, and floe's skill from
+        beside them, leaving everything else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether Claude Code's hooks are installed
+        whether Claude Code's hooks and floe's skill are installed
   help  show this help
 
 ` + script.TargetHelp + `
@@ -75,43 +74,12 @@ Commands:
 A duration D is like 90s, 5m or 1h; 0 means no limit, the default unless
 given above.
 
-Exit codes:
-  0    done
-  1    something went wrong, such as an unknown TARGET or no server
-  2    the agent is blocked, waiting for someone to answer it
-  3    the window closed, or the agent exited
-  124  timed out
-  130  interrupted, as by ctrl+c
+` + exitCodesHelp + `
 
 Agents other than Claude Code can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
 their environment says which window they are in.
 `
-
-// Exit codes beyond 0 and 1, so a script can tell how a wait ended.
-const (
-	exitBlocked = 2
-	exitGone    = 3
-	exitTimeout = 124
-)
-
-// exitError is an error with an exit code of its own.
-type exitError struct {
-	code int
-	err  error
-}
-
-func (e *exitError) Error() string { return e.err.Error() }
-func (e *exitError) Unwrap() error { return e.err }
-
-// exitCode is the code floe exits with for err.
-func exitCode(err error) int {
-	var e *exitError
-	if errors.As(err, &e) {
-		return e.code
-	}
-	return 1
-}
 
 // runAgent runs one of the floe agent commands.
 func runAgent(args []string) error {
@@ -119,7 +87,7 @@ func runAgent(args []string) error {
 		fmt.Print(agentUsage)
 		return nil
 	}
-	commands := map[string]func([]string) error{
+	agentCommands := map[string]func([]string) error{
 		"list":      listAgents,
 		"start":     startAgent,
 		"prompt":    promptAgent,
@@ -131,10 +99,9 @@ func runAgent(args []string) error {
 		"uninstall": uninstallHooks,
 		"status":    agentStatus,
 	}
-	run, ok := commands[args[0]]
+	run, ok := agentCommands[args[0]]
 	if !ok {
-		fmt.Fprint(os.Stderr, agentUsage)
-		return fmt.Errorf("unknown agent command %q", args[0])
+		return usageErr(fmt.Errorf("unknown agent command %q; floe agent help lists them", args[0]))
 	}
 	err := run(args[1:])
 	if errors.Is(err, flag.ErrHelp) {
@@ -142,112 +109,4 @@ func runAgent(args []string) error {
 		return nil
 	}
 	return err
-}
-
-func isHelp(arg string) bool {
-	return arg == "help" || arg == "-h" || arg == "--help"
-}
-
-// newFlags makes the flag set for an agent command, which reports its
-// errors rather than printing them.
-func newFlags(name string) *flag.FlagSet {
-	flags := flag.NewFlagSet("agent "+name, flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	return flags
-}
-
-// parseArgs parses flags wherever they are among args, as people type
-// them: "prompt main:2 'fix it' --wait". It returns the other arguments.
-// Everything after "--" is an argument, even if it starts with a dash.
-func parseArgs(flags *flag.FlagSet, args []string) ([]string, error) {
-	var positional, tail []string
-	if i := slices.Index(args, "--"); i >= 0 {
-		args, tail = args[:i], args[i+1:]
-	}
-	for {
-		if err := flags.Parse(args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return nil, err
-			}
-			return nil, fmt.Errorf("%s: %w (floe agent help lists what it takes)", flags.Name(), err)
-		}
-		args = flags.Args()
-		if len(args) == 0 {
-			break
-		}
-		positional, args = append(positional, args[0]), args[1:]
-	}
-	return append(positional, tail...), nil
-}
-
-// wantArgs checks how many arguments a command was given.
-func wantArgs(flags *flag.FlagSet, args []string, least, most int, what string) error {
-	if len(args) < least || len(args) > most {
-		return fmt.Errorf("%s takes %s (floe agent help lists what it takes)", flags.Name(), what)
-	}
-	return nil
-}
-
-// dialInside connects to the server this pane belongs to, or outside floe
-// to the default one. It never starts a server.
-func dialInside() (*remote.Client, error) {
-	path := os.Getenv(insideEnv)
-	if path == "" {
-		path = socket.DefaultPath()
-	}
-	return dialServer(path, giveUp)
-}
-
-// request sends a command and waits for its result.
-func request(client *remote.Client, cmd domain.Command) domain.Result {
-	return requestWithin(client, cmd, msgTimeout)
-}
-
-// requestWithin sends a command and waits up to d for its result.
-func requestWithin(client *remote.Client, cmd domain.Command, d time.Duration) domain.Result {
-	select {
-	case r := <-client.Request(cmd):
-		return r
-	case <-time.After(d):
-		return domain.Result{Err: errors.New("the floe server did not answer")}
-	}
-}
-
-// agentConn is a connection to the server for one agent command, which
-// knows where it runs.
-type agentConn struct {
-	client *remote.Client
-	// here is the pane the command runs in, or zero outside floe.
-	here domain.PaneID
-}
-
-// connectAgents connects to the server for an agent command.
-func connectAgents() (*agentConn, error) {
-	here, err := currentPane()
-	if err != nil {
-		return nil, err
-	}
-	client, err := dialInside()
-	if err != nil {
-		return nil, err
-	}
-	return &agentConn{client: client, here: here}, nil
-}
-
-func (c *agentConn) Close() { c.client.Close() }
-
-// windows lists every window, and the session used most recently.
-func (c *agentConn) windows() ([]domain.WindowInfo, domain.SessionID, error) {
-	r := request(c.client, domain.ListWindows{})
-	return r.Windows, r.Session, r.Err
-}
-
-// resolve finds the window a target names.
-func (c *agentConn) resolve(target string) (domain.WindowInfo, []domain.WindowInfo, error) {
-	windows, recent, err := c.windows()
-	if err != nil {
-		return domain.WindowInfo{}, nil, err
-	}
-	w, err := script.ResolveTarget(target, windows, script.Place{Pane: c.here, Recent: recent})
-	return w, windows, err
 }

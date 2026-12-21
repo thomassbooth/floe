@@ -67,9 +67,6 @@ type ClaudeInput struct {
 	ToolName     string          `json:"tool_name"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
-	// LastAssistantMessage is what an agent or subagent said last as it
-	// stopped.
-	LastAssistantMessage string `json:"last_assistant_message"`
 	// BackgroundTasks lists what still runs in the background as the
 	// agent stops. Older versions leave it out.
 	BackgroundTasks json.RawMessage `json:"background_tasks"`

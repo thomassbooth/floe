@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ type sighting struct {
 	kind     string
 	state    domain.AgentState
 	sure     bool
+	branch   string
 	atPrompt bool
 }
 
@@ -38,9 +40,24 @@ type paneLook struct {
 	title string
 	state domain.AgentState
 	sure  bool
+	// agent is the agent's process, and dir the directory it was last
+	// found to be in, at dirAt. Finding it can take a program on macOS,
+	// so it is looked up again only every agentDirInterval.
+	agent int
+	dir   string
+	dirAt time.Time
+	// headDir is the directory head, the git HEAD file, was found for, so
+	// that it is searched for only when the directory changes.
+	headDir string
+	head    string
 	// sent is what was last reported.
 	sent sighting
 }
+
+// agentDirInterval is how often the directory an agent is in is looked
+// up. Agents seldom change directory, while the branch is read from git
+// on every look, so a checkout shows at once.
+const agentDirInterval = 10 * time.Second
 
 func (h *Host) pokeWatcher() {
 	select {
@@ -111,6 +128,7 @@ func (h *Host) refresh() {
 				Text:     s.kind,
 				Agent:    s.state,
 				Sure:     s.sure,
+				Branch:   s.branch,
 				AtPrompt: s.atPrompt,
 			})
 		}
@@ -138,6 +156,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	pgid, fgKnown := foreground(f)
 	looked := make(map[int]proc, 2)
 	var kind string
+	agent := 0
 	if fgKnown && pgid != own {
 		fg, _ := l.process(pgid, looked)
 		switch {
@@ -146,13 +165,13 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		case fg.name != "":
 			title = fg.name
 		}
-		kind = fg.kind
+		kind, agent = fg.kind, pgid
 	}
 	if !p.shell && kind == "" {
 		// A program pane's own process is the agent, when the
 		// foreground is not another.
 		self, known := l.process(own, looked)
-		kind = self.kind
+		kind, agent = self.kind, own
 		if !known {
 			kind = agentKind(procArgs{args: p.args})
 		}
@@ -172,7 +191,33 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		l.kind, l.seq, l.title = kind, read, osc
 		l.state, l.sure = agentState(kind, rows, osc)
 	}
-	return title, sighting{kind: kind, state: l.state, sure: l.sure}, true
+	return title, sighting{kind: kind, state: l.state, sure: l.sure, branch: l.branch(p, agent)}, true
+}
+
+// branch says which git branch the agent, process pid, is working on:
+// the one checked out where it runs. It is "" outside a repository.
+func (l *paneLook) branch(p *pane, pid int) string {
+	now := time.Now()
+	if pid != l.agent || now.Sub(l.dirAt) >= agentDirInterval {
+		dir, ok := workingDir(pid)
+		if !ok {
+			// The shell's directory is the next best guess: the agent
+			// was most likely started there.
+			p.mu.Lock()
+			dir = cmp.Or(p.oscDir, p.startDir)
+			p.mu.Unlock()
+		}
+		l.agent, l.dir, l.dirAt = pid, dir, now
+	}
+	if l.dir != l.headDir || l.head == "" {
+		l.head, _ = headFile(l.dir)
+		l.headDir = l.dir
+	}
+	if l.head == "" {
+		return ""
+	}
+	branch, _ := branchIn(l.head)
+	return branch
 }
 
 // process looks up a process, from what was looked up last time if its
