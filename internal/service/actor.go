@@ -78,9 +78,9 @@ func (s *Service) handle(req request) {
 	switch req.kind {
 	case requestConnect:
 		s.clients.connect(req.handle)
-		if agents := s.agents.list(); len(agents) > 0 {
-			s.clients.send(req.client, domain.AgentsChanged{Agents: agents})
-		}
+		// Always, even with none, so the client knows which list is its
+		// first and does not take it for agents that just changed.
+		s.clients.send(req.client, domain.AgentsChanged{Agents: s.agents.list()})
 		if err := s.persist.takeErr(); err != nil {
 			s.clients.send(req.client, domain.CommandFailed{Err: err})
 		}

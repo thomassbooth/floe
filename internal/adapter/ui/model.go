@@ -100,8 +100,8 @@ type Model struct {
 	info string
 	// agents lists the coding agents in every session, as the server last
 	// said. agentsKnown is set once the client knows how things stood
-	// when it connected: the server sends the agents then, but only if
-	// there are any, and before anything else. alert is a passing message
+	// when it connected: the server sends the agents first of all, even
+	// when there are none. alert is a passing message
 	// about one that started waiting for someone.
 	agents      []domain.WindowInfo
 	agentsKnown bool
@@ -264,12 +264,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case eventMsg:
 		switch ev := msg.event.(type) {
 		case domain.LayoutChanged:
-			m.agentsKnown = true
 			anim := m.setLayout(ev.Snapshot)
 			m.dropStaleSelection()
 			return m, tea.Batch(m.waitEvent, anim)
 		case domain.SessionsChanged:
-			m.agentsKnown = true
 			m.sessions = ev
 		case domain.AgentsChanged:
 			return m, tea.Batch(m.waitEvent, m.agentsChanged(ev.Agents))

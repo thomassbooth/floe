@@ -42,8 +42,8 @@ type Detached struct {
 }
 
 // AgentsChanged lists every window with a coding agent in it, in every
-// session, after any of them changed. Every client gets it, attached or
-// not.
+// session. Every client gets it when it connects, then after any of them
+// changed, attached or not.
 type AgentsChanged struct {
 	Agents []WindowInfo
 }
