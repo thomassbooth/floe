@@ -15,8 +15,8 @@ const usage = `usage: floe [command]
 With no command, attach to the floe server, starting it if needed.
 
 Commands:
-  agent         work with the coding agents in floe's windows; floe agent
-                help lists how
+  agent         see, start, prompt and wait for the coding agents in
+                floe's windows; floe agent help lists how
   kill-server   stop the server and every program in it; layouts are kept
   keys          list every key binding, as set in keybinds.conf
   msg           tell floe to do something, from a script; floe msg help
@@ -28,7 +28,7 @@ Commands:
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "floe:", err)
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 }
 

@@ -1,0 +1,181 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+func TestParseArgsTakesFlagsAnywhere(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		rest []string
+		wait bool
+		err  string
+	}{
+		{args: []string{"main:2", "fix it", "--wait"}, rest: []string{"main:2", "fix it"}, wait: true},
+		{args: []string{"--wait", "main:2", "fix it"}, rest: []string{"main:2", "fix it"}, wait: true},
+		{args: []string{"main:2", "--wait", "fix it"}, rest: []string{"main:2", "fix it"}, wait: true},
+		{args: []string{"main:2", "--", "--wait"}, rest: []string{"main:2", "--wait"}},
+		{args: []string{"main:2", "--", "-x", "--"}, rest: []string{"main:2", "-x", "--"}},
+		{args: []string{"main:2", "-x"}, err: "flag provided but not defined: -x"},
+		{args: nil, rest: nil},
+	} {
+		flags := newFlags("prompt")
+		wait := flags.Bool("wait", false, "")
+		rest, err := parseArgs(flags, tc.args)
+		switch {
+		case tc.err != "":
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%q: got %v, want %q", tc.args, err, tc.err)
+			}
+		case err != nil:
+			t.Errorf("%q: %v", tc.args, err)
+		case !reflect.DeepEqual(rest, tc.rest) || *wait != tc.wait:
+			t.Errorf("%q: got %q, wait %v; want %q, %v", tc.args, rest, *wait, tc.rest, tc.wait)
+		}
+	}
+	flags := newFlags("list")
+	if _, err := parseArgs(flags, []string{"-h"}); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("-h gave %v, want flag.ErrHelp", err)
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		code int
+	}{
+		{errors.New("plain"), 1},
+		{&exitError{code: exitTimeout, err: errTimedOut}, 124},
+		{fmt.Errorf("wrapped: %w", &exitError{code: exitBlocked, err: errors.New("b")}), 2},
+		{describe(&exitError{code: exitTimeout, err: errTimedOut}, domain.WindowInfo{SessionName: "s", Window: 1}, "to be idle"), 124},
+	} {
+		if got := exitCode(tc.err); got != tc.code {
+			t.Errorf("exitCode(%v) = %d, want %d", tc.err, got, tc.code)
+		}
+	}
+	err := describe(&exitError{code: exitTimeout, err: errTimedOut}, domain.WindowInfo{SessionName: "s", Window: 1}, "to be idle")
+	if err.Error() != "timed out waiting for s:1 to be idle" {
+		t.Errorf("got %q", err)
+	}
+}
+
+func agent(st domain.AgentState) domain.Agent {
+	return domain.Agent{Kind: "claude", State: st}
+}
+
+func TestUntil(t *testing.T) {
+	for _, tc := range []struct {
+		want      string
+		s         sighting
+		seenAgent bool
+		done      bool
+		code      int
+	}{
+		{want: "idle", s: sighting{agent: agent(domain.AgentIdle)}, done: true},
+		{want: "idle", s: sighting{agent: agent(domain.AgentWorking)}},
+		{want: "idle", s: sighting{agent: agent(domain.AgentBlocked)}},
+		{want: "idle", s: sighting{}},
+		{want: "idle", s: sighting{gone: true}, done: true, code: exitGone},
+		{want: "working", s: sighting{agent: agent(domain.AgentWorking)}, done: true},
+		{want: "blocked", s: sighting{agent: agent(domain.AgentBlocked)}, done: true},
+		{want: "done", s: sighting{agent: agent(domain.AgentIdle)}, done: true},
+		{want: "done", s: sighting{agent: agent(domain.AgentBlocked)}, done: true, code: exitBlocked},
+		{want: "done", s: sighting{agent: agent(domain.AgentWorking)}},
+		// No agent yet: one may be about to start.
+		{want: "done", s: sighting{}},
+		{want: "exit", s: sighting{}},
+		{want: "exit", s: sighting{}, seenAgent: true, done: true},
+		{want: "exit", s: sighting{gone: true}, done: true},
+		{want: "exit", s: sighting{agent: agent(domain.AgentIdle)}, seenAgent: true},
+	} {
+		done, err := until(tc.want, tc.s, tc.seenAgent)
+		code := 0
+		if err != nil {
+			code = exitCode(err)
+		}
+		if done != tc.done || code != tc.code {
+			t.Errorf("until %s with %+v (seen %v): got %v, code %d; want %v, %d", tc.want, tc.s, tc.seenAgent, done, code, tc.done, tc.code)
+		}
+	}
+}
+
+func TestAgo(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		-time.Second:                "0s",
+		12 * time.Second:            "12s",
+		4*time.Minute + time.Second: "4m",
+		2 * time.Hour:               "2h",
+		2*time.Hour + 5*time.Minute: "2h5m",
+		75 * time.Hour:              "3d",
+	} {
+		if got := ago(d); got != want {
+			t.Errorf("ago(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestPrintAgents(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	var b strings.Builder
+	err := printAgents(&b, []domain.WindowInfo{
+		{SessionName: "main", Window: 2, Label: "api", Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm?", Since: now.Add(-90 * time.Second)}},
+		{SessionName: "main", Window: 3},
+	}, now)
+	want := "TARGET  NAME  KIND    STATUS   FOR  MESSAGE\n" +
+		"main:2  api   claude  blocked  1m   Allow rm?\n" +
+		"main:3  -     -       -        -\n"
+	if err != nil || b.String() != want {
+		t.Fatalf("got %v:\n%s\nwant:\n%s", err, b.String(), want)
+	}
+}
+
+func TestAgentTrackerReportsOnlyChanges(t *testing.T) {
+	win := func(pane domain.PaneID, a domain.Agent) domain.WindowInfo {
+		return domain.WindowInfo{SessionName: "s", Window: domain.WindowID(pane), Pane: pane, Agent: a}
+	}
+	var tr agentTracker
+	got := tr.update([]domain.WindowInfo{win(1, agent(domain.AgentIdle)), win(2, agent(domain.AgentWorking))})
+	if len(got) != 2 {
+		t.Fatalf("first update: %+v", got)
+	}
+	// Since moves on, but nothing anyone sees changed.
+	same := agent(domain.AgentIdle)
+	same.Since = time.Now()
+	if got := tr.update([]domain.WindowInfo{win(1, same), win(2, agent(domain.AgentWorking))}); len(got) != 0 {
+		t.Fatalf("nothing changed, got %+v", got)
+	}
+	// Done is a change of status, and an agent that is gone is one too.
+	done := agent(domain.AgentIdle)
+	done.Unseen = true
+	got = tr.update([]domain.WindowInfo{win(1, done)})
+	if len(got) != 2 || got[0].Agent.Status() != "done" || got[1].Pane != 2 || got[1].Agent.Active() {
+		t.Fatalf("got %+v", got)
+	}
+	if line := eventLine(got[1], time.Date(2026, 1, 1, 9, 5, 0, 0, time.UTC)); line != "09:05:00 s:2 claude none" {
+		t.Fatalf("event line %q", line)
+	}
+}
+
+func TestGridLines(t *testing.T) {
+	cell := func(s string, w int) domain.Cell { return domain.Cell{Content: s, Width: w} }
+	g := domain.Grid{Size: domain.Size{W: 4, H: 3}, Cells: []domain.Cell{
+		cell("a", 1), cell("", 1), cell("b", 1), cell(" ", 1),
+		cell("世", 2), cell("", 0), cell("x", 1), cell(" ", 1),
+		cell(" ", 1), cell(" ", 1), cell(" ", 1), cell(" ", 1),
+	}}
+	got := gridLines(g)
+	if want := []string{"a b", "世x", ""}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := trimLines(got); len(got) != 2 {
+		t.Fatalf("trimmed: %q", got)
+	}
+}

@@ -1,0 +1,276 @@
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// agentJSON is how --json describes a window and its agent.
+type agentJSON struct {
+	Target  string `json:"target"`
+	Session string `json:"session"`
+	Window  int    `json:"window"`
+	Pane    int    `json:"pane"`
+	Label   string `json:"label"`
+	Kind    string `json:"kind"`
+	// State is idle, working, blocked or none; Status adds done, for an
+	// agent that finished while no one was looking.
+	State   string     `json:"state"`
+	Status  string     `json:"status"`
+	Since   *time.Time `json:"since,omitempty"`
+	Message string     `json:"message"`
+}
+
+// eventJSON is a line of floe agent events --json.
+type eventJSON struct {
+	Time time.Time `json:"time"`
+	agentJSON
+}
+
+func toJSON(w domain.WindowInfo) agentJSON {
+	out := agentJSON{
+		Target:  w.Target(),
+		Session: w.SessionName,
+		Window:  int(w.Window),
+		Pane:    int(w.Pane),
+		Label:   w.Label,
+		Kind:    w.Agent.Kind,
+		State:   w.Agent.State.String(),
+		Status:  statusOf(w.Agent),
+		Message: w.Agent.Message,
+	}
+	if w.Agent.Active() {
+		since := w.Agent.Since
+		out.Since = &since
+	}
+	return out
+}
+
+// statusOf is an agent's status for people, "none" when there is none.
+func statusOf(a domain.Agent) string {
+	if s := a.Status(); s != "" {
+		return s
+	}
+	return "none"
+}
+
+// listAgents prints the agents, or every window.
+func listAgents(args []string) error {
+	flags := newFlags("list")
+	all := flags.Bool("all", false, "list every window")
+	asJSON := flags.Bool("json", false, "print JSON")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
+		return err
+	}
+	conn, err := connectAgents()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	windows, _, err := conn.windows()
+	if err != nil {
+		return err
+	}
+	var shown []domain.WindowInfo
+	for _, w := range windows {
+		if *all || w.Agent.Active() {
+			shown = append(shown, w)
+		}
+	}
+	if *asJSON {
+		out := make([]agentJSON, len(shown))
+		for i, w := range shown {
+			out[i] = toJSON(w)
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(out)
+	}
+	return printAgents(os.Stdout, shown, time.Now())
+}
+
+// printAgents prints windows and their agents as a table.
+func printAgents(w io.Writer, windows []domain.WindowInfo, now time.Time) error {
+	var table strings.Builder
+	tw := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "TARGET\tNAME\tKIND\tSTATUS\tFOR\tMESSAGE")
+	for _, win := range windows {
+		a := win.Agent
+		kind, status, since := "-", "-", "-"
+		if a.Active() {
+			kind, status, since = a.Kind, a.Status(), ago(now.Sub(a.Since))
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", win.Target(), orDash(win.Label), kind, status, since, a.Message)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	// Rows without a message would end in the padding of the column
+	// before.
+	for line := range strings.Lines(table.String()) {
+		if _, err := fmt.Fprintln(w, strings.TrimRight(line, " \n")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// ago says how long a duration is, roughly: 12s, 4m, 2h5m or 3d.
+func ago(d time.Duration) string {
+	d = max(d, 0)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		h := int(d.Hours())
+		if m := int(d.Minutes()) - 60*h; m > 0 {
+			return fmt.Sprintf("%dh%dm", h, m)
+		}
+		return fmt.Sprintf("%dh", h)
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// agentEvents prints each agent's status, then each change, until
+// interrupted or the server stops.
+func agentEvents(args []string) error {
+	flags := newFlags("events")
+	asJSON := flags.Bool("json", false, "print JSON lines")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
+		return err
+	}
+	conn, err := connectAgents()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	windows, _, err := conn.windows()
+	if err != nil {
+		return err
+	}
+
+	interrupted := make(chan os.Signal, 1)
+	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(interrupted)
+
+	emit := func(w domain.WindowInfo) error {
+		if *asJSON {
+			return json.NewEncoder(os.Stdout).Encode(eventJSON{Time: time.Now(), agentJSON: toJSON(w)})
+		}
+		_, err := fmt.Println(eventLine(w, time.Now()))
+		return err
+	}
+	var t agentTracker
+	for _, w := range t.update(activeOnly(windows)) {
+		if err := emit(w); err != nil {
+			return err
+		}
+	}
+	for {
+		select {
+		case <-interrupted:
+			return nil
+		case ev, ok := <-conn.client.Events():
+			if !ok {
+				return errLostServer
+			}
+			switch ev := ev.(type) {
+			case domain.AgentsChanged:
+				for _, w := range t.update(ev.Agents) {
+					if err := emit(w); err != nil {
+						return err
+					}
+				}
+			case domain.Detached:
+				return errLostServer
+			}
+		}
+	}
+}
+
+// errLostServer ends a command that was following agents when the server
+// goes away.
+var errLostServer = &exitError{code: 1, err: fmt.Errorf("lost the connection to the floe server")}
+
+// eventLine is a line of floe agent events: when, which window, and what
+// its agent is doing.
+func eventLine(w domain.WindowInfo, now time.Time) string {
+	line := fmt.Sprintf("%s %s %s %s", now.Format("15:04:05"), w.Target(), orDash(w.Agent.Kind), statusOf(w.Agent))
+	if w.Agent.Message != "" {
+		line += " " + w.Agent.Message
+	}
+	return line
+}
+
+func activeOnly(windows []domain.WindowInfo) []domain.WindowInfo {
+	var out []domain.WindowInfo
+	for _, w := range windows {
+		if w.Agent.Active() {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// agentTracker remembers what each agent was last reported as, to tell
+// what changed.
+type agentTracker struct {
+	last map[domain.PaneID]domain.WindowInfo
+}
+
+// update takes the new list of agents and returns those whose kind,
+// status or message changed, then those that are gone, as windows without
+// an agent.
+func (t *agentTracker) update(agents []domain.WindowInfo) []domain.WindowInfo {
+	if t.last == nil {
+		t.last = make(map[domain.PaneID]domain.WindowInfo)
+	}
+	var changed []domain.WindowInfo
+	now := make(map[domain.PaneID]bool, len(agents))
+	for _, w := range agents {
+		now[w.Pane] = true
+		old, ok := t.last[w.Pane]
+		if !ok || old.Agent.Kind != w.Agent.Kind || old.Agent.Status() != w.Agent.Status() || old.Agent.Message != w.Agent.Message {
+			changed = append(changed, w)
+		}
+		t.last[w.Pane] = w
+	}
+	var gone []domain.WindowInfo
+	for _, old := range t.last {
+		if !now[old.Pane] {
+			delete(t.last, old.Pane)
+			old.Agent = domain.Agent{Kind: old.Agent.Kind}
+			gone = append(gone, old)
+		}
+	}
+	slices.SortFunc(gone, func(a, b domain.WindowInfo) int { return cmp.Compare(a.Pane, b.Pane) })
+	return append(changed, gone...)
+}

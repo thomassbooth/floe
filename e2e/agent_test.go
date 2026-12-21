@@ -1,7 +1,18 @@
 package e2e
 
 import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestAnAgentReportShowsOnItsWindow(t *testing.T) {
@@ -14,4 +25,377 @@ func TestAnAgentReportShowsOnItsWindow(t *testing.T) {
 	tm.typeLine(binary + " agent report asleep; echo code=$?")
 	tm.waitFor("code=1")
 	tm.waitFor(`unknown agent state "asleep"`)
+}
+
+// ran is what a floe command run by a test printed, and how it exited.
+type ran struct {
+	stdout, stderr string
+	code           int
+}
+
+// floe runs floe with args against this terminal's server, from outside
+// floe, as a script in another terminal would, with stdin as its input.
+func (tm *term) floe(stdin string, args ...string) ran {
+	tm.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Env = tm.env
+	cmd.Stdin = strings.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		tm.t.Fatalf("floe %v: %v", args, err)
+	}
+	if ctx.Err() != nil {
+		tm.t.Fatalf("floe %v did not finish: %s", args, stderr.String())
+	}
+	return ran{stdout: stdout.String(), stderr: stderr.String(), code: cmd.ProcessState.ExitCode()}
+}
+
+// mustFloe runs floe like floe, and fails the test unless it succeeds.
+func (tm *term) mustFloe(args ...string) string {
+	tm.t.Helper()
+	r := tm.floe("", args...)
+	if r.code != 0 {
+		tm.t.Fatalf("floe %v exited %d: %s", args, r.code, r.stderr)
+	}
+	return r.stdout
+}
+
+// expectExit runs floe and checks its exit code and that its error says
+// what it should.
+func (tm *term) expectExit(code int, says string, args ...string) {
+	tm.t.Helper()
+	r := tm.floe("", args...)
+	if r.code != code || !strings.Contains(r.stderr, says) {
+		tm.t.Fatalf("floe %v: exit %d, %q; want exit %d saying %q", args, r.code, r.stderr, code, says)
+	}
+}
+
+// fakeAgent writes a script that plays a coding agent reporting to floe:
+// idle until it reads a line, then working while it answers "got: LINE".
+// "block" leaves it blocked with a question, and "quit" ends it.
+func fakeAgent(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "fake-agent")
+	script := `#!/bin/sh
+report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+report idle
+echo "fake agent ready"
+while IFS= read -r line; do
+	report working
+	case "$line" in
+	quit) exit 0 ;;
+	block) report blocked --message "Allow it?"; continue ;;
+	esac
+	echo "got: $line"
+	report idle
+done
+`
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestAgentListShowsWhatAgentsReport(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	if out := tm.mustFloe("agent", "list"); strings.Count(out, "\n") != 1 {
+		t.Fatalf("with no agents the list should be just its header:\n%s", out)
+	}
+	tm.typeLine(binary + " agent report blocked --kind claude --message 'Allow rm?'; echo code=$?")
+	tm.waitFor("code=0")
+
+	out := tm.mustFloe("agent", "list")
+	if !strings.Contains(out, "1:1") || !strings.Contains(out, "claude  blocked") || !strings.Contains(out, "Allow rm?") {
+		t.Fatalf("list:\n%s", out)
+	}
+	var list []struct {
+		Target, Kind, State, Status, Message string
+	}
+	if err := json.Unmarshal([]byte(tm.mustFloe("agent", "list", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Target != "1:1" || list[0].State != "blocked" || list[0].Message != "Allow rm?" {
+		t.Fatalf("list --json: %+v", list)
+	}
+
+	// Once it says it has exited, it is no longer listed.
+	tm.typeLine(binary + " agent report none; echo code2=$?")
+	tm.waitFor("code2=0")
+	if out := tm.mustFloe("agent", "list"); strings.Contains(out, "1:1") {
+		t.Fatalf("the agent should be gone:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "list", "--all"); !strings.Contains(out, "1:1") {
+		t.Fatalf("--all should list every window:\n%s", out)
+	}
+}
+
+func TestAgentStartPromptReadAndWait(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--name", "fake", "--", fakeAgent(t)))
+	if target != "1:2" {
+		t.Fatalf("start printed %q, want 1:2", target)
+	}
+	tm.waitFor(" 2 fake ")
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+
+	// The prompt is typed in, and --wait sees it through.
+	tm.mustFloe("agent", "prompt", target, "hello there", "--wait", "--timeout", "10s")
+	tm.waitFor("got: hello there")
+	if out := tm.mustFloe("agent", "read", target); !strings.Contains(out, "got: hello there") || strings.HasSuffix(out, " \n") {
+		t.Fatalf("read:\n%q", out)
+	}
+	if out := tm.mustFloe("agent", "read", target, "--lines", "1"); out != "got: hello there\n" {
+		t.Fatalf("read --lines 1: %q", out)
+	}
+
+	// A blocked agent ends a wait for it to finish, and refuses prompts.
+	tm.expectExit(2, "Allow it?", "agent", "prompt", target, "block", "--wait", "--timeout", "10s")
+	tm.expectExit(2, "blocked", "agent", "prompt", target, "anything")
+	tm.expectExit(2, "Allow it?", "agent", "wait", target, "--until", "done")
+
+	// The agent exits and its window closes.
+	tm.typeLine("quit") // it has focus, and a blocked agent takes no prompts
+	tm.mustFloe("agent", "wait", target, "--until", "exit", "--timeout", "10s")
+	tm.waitUntil("window 2 to close", func(s string) bool { return !strings.Contains(s, " 2 fake ") })
+	tm.expectExit(1, "no such window", "agent", "read", target)
+}
+
+func TestAgentStartWithAPromptWaitsForTheAgentToBeReady(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	out := tm.mustFloe("agent", "start", "--prompt", "first task", "--wait", fakeAgent(t))
+	if strings.TrimSpace(out) != "1:2" {
+		t.Fatalf("start printed %q", out)
+	}
+	tm.waitFor("got: first task")
+}
+
+func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
+	tm.waitFor("code=0")
+
+	tm.expectExit(124, "timed out waiting for 1:1 to be working", "agent", "wait", "1:1", "--until", "working", "--timeout", "200ms")
+
+	done := make(chan ran, 1)
+	go func() { done <- tm.floe("", "agent", "wait", "1", "--until", "working", "--timeout", "10s") }()
+	tm.typeLine(binary + " agent report working --kind claude; echo code2=$?")
+	tm.waitFor("code2=0")
+	select {
+	case r := <-done:
+		if r.code != 0 {
+			t.Fatalf("wait exited %d: %s", r.code, r.stderr)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("wait did not return")
+	}
+}
+
+func TestAgentEventsStreamsChanges(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
+	tm.waitFor("code=0")
+
+	cmd := exec.Command(binary, "agent", "events", "--json")
+	cmd.Env = tm.env
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	lines := make(chan map[string]any)
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			var ev map[string]any
+			if json.Unmarshal(sc.Bytes(), &ev) == nil {
+				lines <- ev
+			}
+		}
+		close(lines)
+	}()
+	next := func() map[string]any {
+		t.Helper()
+		select {
+		case ev, ok := <-lines:
+			if !ok {
+				t.Fatal("events ended")
+			}
+			return ev
+		case <-time.After(10 * time.Second):
+			t.Fatal("no event")
+		}
+		return nil
+	}
+
+	// First the agent as it is now, then each change.
+	if ev := next(); ev["target"] != "1:1" || ev["state"] != "idle" {
+		t.Fatalf("first event: %v", ev)
+	}
+	tm.typeLine(binary + " agent report blocked --kind claude --message 'May I?'")
+	if ev := next(); ev["state"] != "blocked" || ev["message"] != "May I?" {
+		t.Fatalf("second event: %v", ev)
+	}
+	tm.typeLine(binary + " agent report none")
+	if ev := next(); ev["state"] != "none" {
+		t.Fatalf("third event: %v", ev)
+	}
+}
+
+func TestAgentHookReportsQuietly(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	notification := `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`
+	input := filepath.Join(t.TempDir(), "notification.json")
+	if err := os.WriteFile(input, []byte(notification), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm.typeLine(binary + " agent report --hook --kind claude < " + input + "; echo code=$?")
+	tm.waitFor("code=0")
+	out := tm.mustFloe("agent", "list")
+	if !strings.Contains(out, "claude  blocked") || !strings.Contains(out, "Claude needs your permission to use Bash") {
+		t.Fatalf("list:\n%s", out)
+	}
+
+	// Outside floe, or with no server, a hook does nothing and says nothing.
+	if r := tm.floe(notification, "agent", "report", "--hook", "--kind", "claude"); r.code != 0 || r.stdout+r.stderr != "" {
+		t.Fatalf("outside floe: %+v", r)
+	}
+	tm.typeLine("FLOE=/nonexistent " + binary + " agent report --hook < " + input + "; echo gone=$?")
+	tm.waitFor("gone=0")
+	tm.typeLine(binary + " agent report --hook --bogus < " + input + "; echo bad=$?")
+	tm.waitFor("bad=0")
+}
+
+func TestAgentErrorsForUnknownTargets(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	tm.expectExit(1, `"nope:9": no such window`, "agent", "read", "nope:9")
+	tm.expectExit(1, "no such window", "agent", "wait", "7")
+	tm.expectExit(1, "no such window", "agent", "prompt", "1:7", "hi")
+	tm.expectExit(1, "not inside floe", "agent", "read")
+	tm.expectExit(1, "--until takes", "agent", "wait", "1:1", "--until", "soon")
+	tm.expectExit(1, "unknown agent command", "agent", "frobnicate")
+}
+
+func TestAgentStartInAWorktree(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "app")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", base, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main", repo)
+	git("-C", repo, "commit", "-q", "--allow-empty", "-m", "first")
+
+	where := filepath.Join(base, "where")
+	r := tm.floe("", "agent", "start", "--dir", repo, "--worktree", "fix/login", "--", "/bin/sh", "-c", "pwd > "+where+"; exec sleep 60")
+	if r.code != 0 || strings.TrimSpace(r.stdout) != "1:2" || !strings.Contains(r.stderr, "new branch fix/login") {
+		t.Fatalf("start: %+v", r)
+	}
+	tm.waitFor(" 2 fix/login ")
+	want := filepath.Join(base, "app-worktrees", "fix-login")
+	waitForFile(t, where, want+"\n")
+}
+
+// waitForFile waits until the file at path holds want.
+func waitForFile(t *testing.T, path, want string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got, _ := os.ReadFile(path)
+		if string(got) == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s holds %q, want %q", path, got, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAgentInstallClaudeHooks(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	dir := t.TempDir()
+	tm.env = append(tm.env, "CLAUDE_CONFIG_DIR="+dir)
+	settings := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"model": "opus"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: not installed") || !strings.Contains(out, "server:       running, 0 agents") {
+		t.Fatalf("status:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Added floe's hooks to "+settings) {
+		t.Fatalf("install:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: installed") {
+		t.Fatalf("status:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "already") {
+		t.Fatalf("second install:\n%s", out)
+	}
+	tm.mustFloe("agent", "uninstall", "claude")
+	if got, _ := os.ReadFile(settings); string(got) != "{\n  \"model\": \"opus\"\n}\n" {
+		t.Fatalf("after uninstall: %q", got)
+	}
+	tm.expectExit(1, "not \"codex\"", "agent", "install", "codex")
+}
+
+func TestAgentReadIncludesTheHistory(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("seq 1 100; echo end-of-$((1+1))")
+	tm.waitFor("end-of-2")
+
+	screen := tm.mustFloe("agent", "read", "1:1")
+	if strings.Contains(screen, "\n1\n") {
+		t.Fatalf("without --scrollback only the screen is read:\n%s", screen)
+	}
+	all := tm.mustFloe("agent", "read", "1:1", "--scrollback")
+	var want strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&want, "%d\n", i)
+	}
+	if !strings.Contains(all, "seq 1 100; echo end-of-$((1+1))\n"+want.String()+"end-of-2\n") {
+		t.Fatalf("--scrollback should hold every line once, in order:\n%s", all)
+	}
 }

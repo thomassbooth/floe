@@ -110,10 +110,10 @@ func launchWith(t *testing.T, o options) *term {
 	}
 	// Describe the outer terminal as what the tests emulate, a true color
 	// xterm, whatever terminal the tests themselves run in. The tests may
-	// also run inside floe.
+	// also run inside floe, whose FLOE variables must not leak in.
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
-		return name == "FLOE" || name == "COLORTERM" || name == "NO_COLOR" ||
+		return name == "FLOE" || strings.HasPrefix(name, "FLOE_") || name == "COLORTERM" || name == "NO_COLOR" ||
 			strings.HasPrefix(name, "TERM") || strings.HasPrefix(name, "CLICOLOR")
 	})
 	env = append(env,
