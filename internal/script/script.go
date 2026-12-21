@@ -1,7 +1,8 @@
-// Package script is what a script can tell floe with floe msg: the names
-// of the messages, the words they take, and the commands they make. The
-// names are those of the key bindings, so what a key does and what a script
-// asks for read the same.
+// Package script holds the words of floe's commands for scripts: the
+// actions a key binding can also do from a script, the words they take
+// and the commands they make; the keys that floe send-keys reads; and the
+// targets that name windows. The actions are named as the key bindings
+// are, so what a key does and what a script asks for read the same.
 package script
 
 import (
@@ -49,10 +50,11 @@ func Messages() []Message {
 	return out
 }
 
-// Parse turns the words after "floe msg" into a command.
+// Parse turns the words of an action, such as "resize-right 10", into a
+// command.
 func Parse(args []string) (domain.Command, error) {
 	if len(args) == 0 {
-		return nil, fmt.Errorf("no message given (floe msg help lists them)")
+		return nil, fmt.Errorf("no message given (floe help lists them)")
 	}
 	name, rest := args[0], args[1:]
 	all := Messages()
@@ -62,7 +64,7 @@ func Parse(args []string) (domain.Command, error) {
 		if slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange), func(b input.Binding) bool { return b.Name == name }) {
 			return nil, fmt.Errorf("%s only works from the keyboard", name)
 		}
-		return nil, fmt.Errorf("unknown message %q (floe msg help lists them)", name)
+		return nil, fmt.Errorf("unknown message %q (floe help lists them)", name)
 	}
 	cmd, err := all[i].parse(rest)
 	if err != nil {
@@ -74,6 +76,16 @@ func Parse(args []string) (domain.Command, error) {
 // messageHelp replaces help written to sit next to a key, which can lean on
 // its group or table, where it would be unclear in a list of messages.
 var messageHelp = map[string]string{
+	"focus-left":     "focus the window on the left",
+	"focus-down":     "focus the window below",
+	"focus-up":       "focus the window above",
+	"focus-right":    "focus the window on the right",
+	"focus-next":     "focus the next window",
+	"focus-prev":     "focus the previous window",
+	"resize-left":    "make the window narrower by CELLS, or 2",
+	"resize-right":   "make the window wider by CELLS, or 2",
+	"resize-up":      "make the window shorter by CELLS, or 2",
+	"resize-down":    "make the window taller by CELLS, or 2",
 	"tidy":           "snap every window into a layout that fills the screen",
 	"maximize":       "make the window fill the screen, or put it back",
 	"minimize":       "hide the window; its program keeps running",
@@ -82,10 +94,10 @@ var messageHelp = map[string]string{
 	"close":          "close the window and end its program",
 	"kill-session":   "end the session and every program in it",
 	"rename-session": "rename session",
-	"move-left":      "move left",
-	"move-down":      "move down",
-	"move-up":        "move up",
-	"move-right":     "move right",
+	"move-left":      "move the window left by CELLS, or 2",
+	"move-down":      "move the window down by CELLS, or 1",
+	"move-up":        "move the window up by CELLS, or 1",
+	"move-right":     "move the window right by CELLS, or 2",
 }
 
 // messageFor makes a binding into a message, if a script can send it.

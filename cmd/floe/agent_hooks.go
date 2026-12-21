@@ -17,7 +17,7 @@ var hookAgents = []string{"claude"}
 // settingsFor parses the arguments of install and uninstall, and finds
 // the settings file to change.
 func settingsFor(name string, args []string) (string, error) {
-	flags := newFlags(name)
+	flags := newFlags("agent " + name)
 	settings := flags.String("settings", "", "the settings file to change")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
@@ -27,7 +27,7 @@ func settingsFor(name string, args []string) (string, error) {
 		return "", err
 	}
 	if rest[0] != "claude" {
-		return "", fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, strings.Join(hookAgents, ", "), rest[0])
+		return "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, strings.Join(hookAgents, ", "), rest[0]))
 	}
 	if *settings != "" {
 		return *settings, nil
@@ -86,7 +86,7 @@ func uninstallHooks(args []string) error {
 // agentStatus says whether this runs inside floe, whether the server is
 // up, and whether Claude Code's hooks are installed.
 func agentStatus(args []string) error {
-	flags := newFlags("status")
+	flags := newFlags("agent status")
 	settings := flags.String("settings", "", "Claude Code's settings file")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
@@ -100,7 +100,7 @@ func agentStatus(args []string) error {
 	if err != nil {
 		return err
 	}
-	conn, err := connectAgents()
+	conn, err := connectServer()
 	switch {
 	case errors.Is(err, socket.ErrNotRunning):
 		fmt.Println("server:       not running")

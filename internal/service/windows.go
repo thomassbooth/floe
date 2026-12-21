@@ -20,9 +20,9 @@ func newWindowService(server *domain.Server, host PaneHost, layout *layoutServic
 }
 
 // open splits a window, or the focused one when from is zero, or fills the
-// screen if there is none, and starts a pane sized to fit in the split
-// window's directory.
-func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir domain.Direction) error {
+// screen if there is none, and starts a pane sized to fit in directory
+// in, or else the split window's directory.
+func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir domain.Direction, in string) error {
 	split, _, err := sess.Target(from)
 	if err != nil {
 		return fmt.Errorf("split %w", err)
@@ -31,7 +31,7 @@ func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir dom
 	if err != nil {
 		return err
 	}
-	w.start(sess, win, "", split.Pane, domain.Program{})
+	w.start(sess, win, in, split.Pane, domain.Program{})
 	return nil
 }
 
@@ -47,14 +47,34 @@ func (w *windowService) openAt(sess *domain.Session, frame domain.Rect) error {
 	return nil
 }
 
-// openProgram adds a window on top of the others running prog, in dir or
-// else the directory of pane like, and returns it.
-func (w *windowService) openProgram(sess *domain.Session, dir string, like domain.PaneID, prog domain.Program) (domain.Window, error) {
-	win, err := sess.OpenAt(w.title, w.server.NewPaneID(), domain.Rect{})
-	if err != nil {
-		return domain.Window{}, err
+// create opens a window for a script, splitting one or floating, and
+// starts its pane: c.Program in c.Dir, or else the shell, or the
+// directory of the window it splits or the focused one. It returns the
+// window, focused; the caller sends it to the back if asked.
+func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (domain.Window, error) {
+	var (
+		win  domain.Window
+		like domain.Window
+		err  error
+	)
+	if c.Split {
+		split, ok, targetErr := sess.Target(c.ID)
+		if targetErr != nil {
+			return domain.Window{}, fmt.Errorf("split %w", targetErr)
+		}
+		if ok {
+			like = split
+		}
+		if win, err = sess.OpenWindow(w.title, split.ID, c.Side, w.server.NewPaneID()); err != nil {
+			return domain.Window{}, err
+		}
+	} else {
+		like, _ = sess.Focused()
+		if win, err = sess.OpenAt(w.title, w.server.NewPaneID(), domain.Rect{}); err != nil {
+			return domain.Window{}, err
+		}
 	}
-	w.start(sess, win, dir, like, prog)
+	w.start(sess, win, c.Dir, like.Pane, c.Program)
 	return win, nil
 }
 

@@ -321,6 +321,28 @@ func (s *Server) AreaFor(session SessionID) (Size, bool) {
 	return best.Size, true
 }
 
+// DefaultArea is the space a session made with no one attached is laid
+// out in when no terminal has said how big it is: a classic terminal's,
+// less the status bar.
+var DefaultArea = Size{W: 80, H: 23}
+
+// DetachedArea is the space to lay out a session in until someone
+// attaches to it: that of the most recently active client that said how
+// big it is, which is likely the terminal it will be shown in, or else
+// DefaultArea.
+func (s *Server) DetachedArea() Size {
+	var best *Client
+	for _, c := range s.clients {
+		if c.Size != (Size{}) && (best == nil || c.active > best.active) {
+			best = c
+		}
+	}
+	if best == nil {
+		return DefaultArea
+	}
+	return best.Size
+}
+
 func (s *Server) tick() uint64 {
 	s.clock++
 	return s.clock

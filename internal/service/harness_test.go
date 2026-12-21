@@ -28,7 +28,9 @@ type fakeHost struct {
 	programs  map[domain.PaneID]domain.Program
 	// slowDirs, when set, holds up WorkingDir until it is closed.
 	slowDirs chan struct{}
-	notices  *queue.Unbounded[domain.PaneNotice]
+	// busy holds the panes whose shells have a program in front of them.
+	busy    map[domain.PaneID]bool
+	notices *queue.Unbounded[domain.PaneNotice]
 }
 
 func newFakeHost() *fakeHost {
@@ -42,6 +44,7 @@ func newFakeHost() *fakeHost {
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
 		spawnDirs: map[domain.PaneID]string{},
 		programs:  map[domain.PaneID]domain.Program{},
+		busy:      map[domain.PaneID]bool{},
 		notices:   queue.New[domain.PaneNotice](),
 	}
 }
@@ -114,6 +117,17 @@ func (h *fakeHost) Kill(id domain.PaneID) {
 		delete(h.sizes, id)
 		h.exited <- domain.PaneExit{Pane: id}
 	}
+}
+
+// AtPrompt says a pane is at its prompt unless it runs a program or was
+// marked busy.
+func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.sizes[id]; !ok {
+		return false, false
+	}
+	return h.programs[id].IsShell() && !h.busy[id], true
 }
 
 func (h *fakeHost) Grid(domain.PaneID, int) (domain.Grid, bool)  { return domain.Grid{}, false }

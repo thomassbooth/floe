@@ -63,6 +63,24 @@ func (s *Session) Focus(id WindowID) bool {
 	return true
 }
 
+// Background puts a window behind the one that had focus before it, prev,
+// and gives prev focus again, for a window opened without taking focus.
+// The window stays above the rest, as close to the front as it can be
+// without covering prev, and is the last that focus falls back to. It
+// reports whether anything changed.
+func (s *Session) Background(id, prev WindowID) bool {
+	_, okID := s.windows[id]
+	_, okPrev := s.windows[prev]
+	if !okID || !okPrev || id == prev {
+		return false
+	}
+	s.history = slices.DeleteFunc(s.history, func(h WindowID) bool { return h == id })
+	s.history = append([]WindowID{id}, s.history...)
+	s.touch(prev)
+	s.stack.Lower(id, prev)
+	return true
+}
+
 // Minimize hides a window, leaving its program running. Focus goes to the
 // most recently focused window still shown. It reports whether the window
 // changed.

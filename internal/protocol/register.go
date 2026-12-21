@@ -24,7 +24,8 @@ var (
 		domain.CloseWindow{}, domain.SendKey{}, domain.SendMouse{},
 		domain.Paste{}, domain.MinimizeWindow{}, domain.RestoreMinimized{},
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
-		domain.ReportAgent{}, domain.ListWindows{}, domain.StartAgent{},
+		domain.ReportAgent{}, domain.ListWindows{}, domain.ListSessions{},
+		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{}, domain.WatchPane{},
 		domain.PromptAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{},
 	}

@@ -20,7 +20,7 @@ const maxHookInput = 64 << 20
 
 // reportAgent tells the server what the agent in this pane is doing.
 func reportAgent(args []string) error {
-	flags := newFlags("report")
+	flags := newFlags("agent report")
 	kind := flags.String("kind", "", "the agent's name, such as claude")
 	message := flags.String("message", "", "what a blocked agent is asking")
 	hook := flags.Bool("hook", false, "run as an agent's hook")
@@ -39,7 +39,7 @@ func reportAgent(args []string) error {
 	}
 	state, err := domain.ParseAgentState(rest[0])
 	if err != nil {
-		return fmt.Errorf("agent report: %w", err)
+		return usageErr(fmt.Errorf("agent report: %w", err))
 	}
 	pane, err := currentPane()
 	if err != nil {

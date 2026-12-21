@@ -22,8 +22,8 @@ import (
 // is being run inside itself.
 const insideEnv = "FLOE"
 
-// paneEnv is set in every pane to its pane's ID, so floe msg acts on the
-// window it is run in.
+// paneEnv is set in every pane to its pane's ID, so floe's commands act
+// on the window they run in.
 const paneEnv = "FLOE_PANE"
 
 // binEnv is set in every pane to the floe binary the server runs, so an

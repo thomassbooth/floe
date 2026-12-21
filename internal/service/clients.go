@@ -2,15 +2,44 @@ package service
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// clientService tracks connected clients: which session each one views and
-// how to reach it.
+// clientService tracks connected clients: which session each one views,
+// which panes it watches, and how to reach it.
 type clientService struct {
 	server  *domain.Server
 	handles map[domain.ClientID]*Client
+	// watchers lists, for each pane some client watches with WatchPane,
+	// the clients watching it.
+	watchers map[domain.PaneID]map[domain.ClientID]bool
 }
 
 func newClientService(server *domain.Server) *clientService {
-	return &clientService{server: server, handles: make(map[domain.ClientID]*Client)}
+	return &clientService{
+		server:   server,
+		handles:  make(map[domain.ClientID]*Client),
+		watchers: make(map[domain.PaneID]map[domain.ClientID]bool),
+	}
+}
+
+// watch signals a client whenever a pane's screen changes, until it
+// disconnects or the pane goes.
+func (c *clientService) watch(id domain.ClientID, pane domain.PaneID) {
+	if c.watchers[pane] == nil {
+		c.watchers[pane] = make(map[domain.ClientID]bool)
+	}
+	c.watchers[pane][id] = true
+}
+
+// signalWatchers signals the clients watching a pane that its screen
+// changed.
+func (c *clientService) signalWatchers(pane domain.PaneID) {
+	for id := range c.watchers[pane] {
+		c.signalChanged(id)
+	}
+}
+
+// forgetPane stops watching a pane that has gone.
+func (c *clientService) forgetPane(pane domain.PaneID) {
+	delete(c.watchers, pane)
 }
 
 func (c *clientService) connect(h *Client) {
@@ -52,6 +81,12 @@ func (c *clientService) detach(id domain.ClientID, cause error) domain.SessionID
 	h.deliver(domain.Detached{Err: cause})
 	c.server.RemoveClient(id)
 	delete(c.handles, id)
+	for pane, ids := range c.watchers {
+		delete(ids, id)
+		if len(ids) == 0 {
+			delete(c.watchers, pane)
+		}
+	}
 	return client.Session
 }
 

@@ -2,11 +2,8 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/worktree"
@@ -20,45 +17,33 @@ const defaultReadyTimeout = time.Minute
 // startAgent opens a window running a program, such as an agent, and
 // prints its target.
 func startAgent(args []string) error {
-	flags := newFlags("start")
+	flags := newFlags("agent start")
 	session := flags.String("session", "", "the session to open the window in")
 	dir := flags.String("dir", "", "the directory to run in")
 	name := flags.String("name", "", "the window's name")
 	branch := flags.String("worktree", "", "run in a git worktree of this branch")
 	prompt := flags.String("prompt", "", "a first prompt for the agent")
 	wait := flags.Bool("wait", false, "wait for the agent to finish with the prompt")
+	noFocus := flags.Bool("no-focus", false, "leave focus where it is")
 	timeout := flags.Duration("timeout", defaultReadyTimeout, "how long to wait for the agent to be ready for the prompt")
 	// The command starts at the first argument that is not a flag, so
 	// its own flags are left to it.
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return err
-		}
-		return fmt.Errorf("agent start: %w (floe agent help lists what it takes)", err)
+	command, err := parseFlags(flags, args)
+	if err != nil {
+		return err
 	}
-	command := flags.Args()
 	if len(command) == 0 {
-		return errors.New("agent start: name the COMMAND to run, such as: floe agent start -- claude")
+		return usageErr(errors.New("agent start: name the COMMAND to run, such as: floe agent start -- claude"))
 	}
 	if *wait && *prompt == "" {
-		return errors.New("agent start: --wait waits for the agent to finish with --prompt, so it needs one")
+		return usageErr(errors.New("agent start: --wait waits for the agent to finish with --prompt, so it needs one"))
 	}
-	program, err := exec.LookPath(command[0])
+	program, err := programFor(command)
 	if err != nil {
 		return fmt.Errorf("agent start: %w", err)
 	}
-	// The server runs elsewhere, so paths must not depend on where this
-	// command runs.
-	if program, err = filepath.Abs(program); err != nil {
-		return err
-	}
-	where := *dir
-	if where == "" {
-		if where, err = os.Getwd(); err != nil {
-			return err
-		}
-	}
-	if where, err = filepath.Abs(where); err != nil {
+	where, err := absDir(*dir)
+	if err != nil {
 		return err
 	}
 	if *branch != "" {
@@ -79,18 +64,13 @@ func startAgent(args []string) error {
 		}
 	}
 
-	conn, err := connectAgents()
+	conn, err := connectServer()
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	r := request(conn.client, domain.StartAgent{
-		From:    conn.here,
-		Session: *session,
-		Dir:     where,
-		Program: domain.Program{Args: append([]string{program}, command[1:]...), Env: os.Environ()},
-		Name:    *name,
-	})
+	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus}
+	r := conn.onSession(*session, create)
 	if r.Err != nil {
 		return r.Err
 	}
