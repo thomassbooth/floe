@@ -12,6 +12,7 @@ import (
 type sighting struct {
 	kind     string
 	state    domain.AgentState
+	sure     bool
 	atPrompt bool
 }
 
@@ -36,6 +37,7 @@ type paneLook struct {
 	seq   uint64
 	title string
 	state domain.AgentState
+	sure  bool
 	// sent is what was last reported.
 	sent sighting
 }
@@ -108,6 +110,7 @@ func (h *Host) refresh() {
 				Kind:     domain.NoticeAgent,
 				Text:     s.kind,
 				Agent:    s.state,
+				Sure:     s.sure,
 				AtPrompt: s.atPrompt,
 			})
 		}
@@ -167,9 +170,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	if kind != l.kind || seq != l.seq || osc != l.title {
 		rows, read := p.screen()
 		l.kind, l.seq, l.title = kind, read, osc
-		l.state = agentState(kind, rows, osc)
+		l.state, l.sure = agentState(kind, rows, osc)
 	}
-	return title, sighting{kind: kind, state: l.state}, true
+	return title, sighting{kind: kind, state: l.state, sure: l.sure}, true
 }
 
 // process looks up a process, from what was looked up last time if its

@@ -320,7 +320,7 @@ func TestAgentStateFromTheScreen(t *testing.T) {
 	for _, c := range screenCases {
 		t.Run(c.name, func(t *testing.T) {
 			rows := strings.Split(strings.TrimPrefix(c.screen, "\n"), "\n")
-			if got := agentState(c.kind, rows, c.title); got != c.want {
+			if got, _ := agentState(c.kind, rows, c.title); got != c.want {
 				t.Errorf("state = %v, want %v; the rules saw:\n%s", got, c.want, strings.Join(screenLines(rows), "\n"))
 			}
 		})
@@ -334,8 +334,68 @@ func TestAgentStateLooksOnlyAtTheBottom(t *testing.T) {
 	for range screenRows {
 		rows = append(rows, "⏺ more output")
 	}
-	if got := agentState("claude", rows, ""); got != domain.AgentIdle {
+	if got, _ := agentState("claude", rows, ""); got != domain.AgentIdle {
 		t.Fatalf("state = %v, want idle", got)
+	}
+}
+
+// claudeInterrupted is the bottom of Claude Code 2.1.332's screen after
+// escape cut a turn short, as captured in a floe pane.
+const claudeInterrupted = `
+  sixty-five
+  sixty-six
+  sixty-
+  ⎿  Interrupted · What should Claude do instead?
+                                                     Update available · run brew upgrade claude-code
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Opus 5.5 · ctx 4% · 5h 98% · 7d 75%
+  ⏸ manual mode on
+`
+
+// claudeAsksToRun is Claude Code 2.1.332 asking to run a command, as
+// captured in a floe pane. It titles itself idle meanwhile.
+const claudeAsksToRun = `
+  ⎿  $ rm -rf /tmp/build
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Delete the build directory
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ rm -rf /tmp/build
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /tmp from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+ Esc to cancel · Tab to amend
+`
+
+// A state a rule matched corrects what an agent reported, so Claude Code
+// must be taken for surely idle only at rest, never while it asks, even in
+// a dialog floe does not know.
+func TestClaudeIsSurelyIdleOnlyAtRest(t *testing.T) {
+	cases := []struct {
+		name, title, screen string
+		want                domain.AgentState
+		sure                bool
+	}{
+		{"at its prompt", "✳ Claude Code", claudeIdle, domain.AgentIdle, true},
+		{"interrupted", "✳ Count to 3000", claudeInterrupted, domain.AgentIdle, true},
+		{"its answer asks a question", "✳ Change the API", "⏺ Do you want to keep the old endpoint?\n❯\n  ? for shortcuts", domain.AgentIdle, true},
+		{"asking to run a command", "✳ Count to 3000", claudeAsksToRun, domain.AgentBlocked, true},
+		{"in a dialog floe does not know", "✳ Claude Code", " Pick a colour\n ❯ Red\n   Blue\n Esc to cancel", domain.AgentIdle, false},
+		{"working", "◐ Count to 3000", claudeIdle, domain.AgentWorking, true},
+		{"without a title", "", claudeInterrupted, domain.AgentIdle, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rows := strings.Split(strings.TrimPrefix(c.screen, "\n"), "\n")
+			if got, sure := agentState("claude", rows, c.title); got != c.want || sure != c.sure {
+				t.Errorf("state = %v, sure = %v; want %v, %v", got, sure, c.want, c.sure)
+			}
+		})
 	}
 }
 

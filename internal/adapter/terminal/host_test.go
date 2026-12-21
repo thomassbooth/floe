@@ -383,7 +383,7 @@ func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 
 	h.Paste(1, writeScript(t, "claude", fakeClaude)+"\r")
-	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true})
 
 	h.SendKey(1, domain.Key{Code: 'c', Mod: domain.ModCtrl})
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
@@ -415,7 +415,7 @@ func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 func TestHostSeesAnAgentRunAsAProgram(t *testing.T) {
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
-	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true})
 	h.Kill(1)
 	waitExited(t, h, 1)
 }

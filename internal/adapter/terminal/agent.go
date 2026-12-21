@@ -88,8 +88,9 @@ func firstOperand(args []string) (string, bool) {
 
 // agentState tells from what a pane shows what the agent of kind in it is
 // doing. rows are the screen's rows, top to bottom; title is the title the
-// program set.
-func agentState(kind string, rows []string, title string) domain.AgentState {
+// program set. sure is false when no rule matched and the state is only
+// what the agent is taken to be doing for want of a sign.
+func agentState(kind string, rows []string, title string) (state domain.AgentState, sure bool) {
 	rules, ok := agentScreens[kind]
 	if !ok {
 		rules = genericScreen
@@ -109,24 +110,26 @@ func agentState(kind string, rows []string, title string) domain.AgentState {
 		}
 		return strings.Join(lines, "\n")
 	}
+	bottom := strings.Join(strings.Fields(text(regionBottom)), " ")
 	matchesAny := func(rs []screenRule) bool {
-		return slices.ContainsFunc(rs, func(r screenRule) bool { return r.matches(text(r.in)) })
+		return slices.ContainsFunc(rs, func(r screenRule) bool { return r.matches(text(r.in), bottom) })
 	}
 	switch {
 	case matchesAny(rules.blocked):
-		return domain.AgentBlocked
+		return domain.AgentBlocked, true
 	case matchesAny(rules.working):
-		return domain.AgentWorking
+		return domain.AgentWorking, true
 	case matchesAny(rules.idle):
-		return domain.AgentIdle
+		return domain.AgentIdle, true
 	case rules.otherwise != domain.AgentNone:
-		return rules.otherwise
+		return rules.otherwise, false
 	}
-	return domain.AgentIdle
+	return domain.AgentIdle, false
 }
 
-// matches reports whether the rule matches text, one line per row.
-func (r screenRule) matches(text string) bool {
+// matches reports whether the rule matches text, one line per row. bottom
+// is the screen's bottom rows run together, for none.
+func (r screenRule) matches(text, bottom string) bool {
 	flat := strings.Join(strings.Fields(text), " ")
 	for _, s := range r.all {
 		if !strings.Contains(flat, s) {
@@ -134,6 +137,9 @@ func (r screenRule) matches(text string) bool {
 		}
 	}
 	if len(r.any) > 0 && !slices.ContainsFunc(r.any, func(s string) bool { return strings.Contains(flat, s) }) {
+		return false
+	}
+	if slices.ContainsFunc(r.none, func(s string) bool { return strings.Contains(bottom, s) }) {
 		return false
 	}
 	return r.re == nil || r.re.MatchString(text)

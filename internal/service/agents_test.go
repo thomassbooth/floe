@@ -85,7 +85,8 @@ func TestReportsWinOverTheScreenUntilTheShellIsBack(t *testing.T) {
 		t.Fatalf("a report without a kind should take the one seen: %q", k)
 	}
 
-	// The screen says blocked, but the agent's own word stands.
+	// The screen takes it for blocked without a sure sign, so the agent's
+	// own word stands.
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked})
 	h.host.retitle(1, "marker")
 	snap = viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Title == "marker" })
@@ -96,6 +97,80 @@ func TestReportsWinOverTheScreenUntilTheShellIsBack(t *testing.T) {
 	// Back at the prompt: the agent exited without saying so.
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 	viewer.layoutUntil(agentState(1, domain.AgentNone))
+}
+
+// seeAgent has the host see pane's agent in state on its screen.
+func (h *harness) seeAgent(pane domain.PaneID, st domain.AgentState, sure bool) {
+	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: sure})
+}
+
+// stateAfter waits for something after what came before, and returns the
+// state pane's agent is in by then.
+func (c *testClient) stateAfter(h *harness, pane domain.PaneID, marker string) domain.AgentState {
+	c.t.Helper()
+	h.host.retitle(pane, marker)
+	snap := c.layoutUntil(func(s domain.Snapshot) bool { return view(c.t, s, domain.WindowID(pane)).Title == marker })
+	return view(c.t, snap, domain.WindowID(pane)).Agent.State
+}
+
+// Claude Code runs no hook when escape cuts a turn short or says no to a
+// question, so a sure sign of a new state on the screen corrects the last
+// report, until the next one.
+func TestASureChangeOnTheScreenCorrectsTheLastReport(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	script := h.connect()
+	report := func(st domain.AgentState, msg string, seq int64) {
+		t.Helper()
+		if r := result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: st, Message: msg, Seq: seq})); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+
+	// Escape during a turn.
+	h.seeAgent(1, domain.AgentIdle, true)
+	viewer.layoutUntil(agentState(1, domain.AgentIdle))
+	report(domain.AgentWorking, "", 1)
+	viewer.layoutUntil(agentState(1, domain.AgentWorking))
+	h.seeAgent(1, domain.AgentWorking, true)
+	h.seeAgent(1, domain.AgentIdle, true)
+	viewer.layoutUntil(agentState(1, domain.AgentIdle))
+
+	// Escape on a question: it no longer needs anyone, and what it asked
+	// is gone.
+	report(domain.AgentBlocked, "Allow rm?", 2)
+	viewer.layoutUntil(agentState(1, domain.AgentBlocked))
+	h.seeAgent(1, domain.AgentBlocked, true)
+	h.seeAgent(1, domain.AgentIdle, true)
+	snap := viewer.layoutUntil(agentState(1, domain.AgentIdle))
+	if m := view(t, snap, 1).Agent.Message; m != "" {
+		t.Fatalf("message = %q, want none", m)
+	}
+
+	// The agent's next report wins again.
+	report(domain.AgentWorking, "", 3)
+	viewer.layoutUntil(agentState(1, domain.AgentWorking))
+}
+
+// A hook says the agent took a prompt a moment before its screen shows
+// it. The screen still at rest, sure or not, is no news then.
+func TestTheScreenOnlyCorrectsAReportWhenItChanges(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	script := h.connect()
+
+	h.seeAgent(1, domain.AgentIdle, true)
+	viewer.layoutUntil(agentState(1, domain.AgentIdle))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 1}))
+	viewer.layoutUntil(agentState(1, domain.AgentWorking))
+	h.seeAgent(1, domain.AgentIdle, false)
+	if got := viewer.stateAfter(h, 1, "unsure"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want working: the screen only guessed", got)
+	}
+	h.seeAgent(1, domain.AgentIdle, true)
+	if got := viewer.stateAfter(h, 1, "same"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want working: the screen did not change", got)
+	}
 }
 
 func TestReportFromAClosedWindowIsRefused(t *testing.T) {

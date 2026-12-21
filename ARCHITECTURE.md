@@ -183,12 +183,22 @@ subagent orders its own reports. The window shows the agent and its
 subagents together: blocked when one of them asks, and at work while one
 still runs, even after the agent itself has stopped.
 
+Hooks do not run for everything, though: Claude Code runs none when
+escape cuts a turn short or says no to a question. So when the screen
+changes to a state a rule matched, `Sure` on the notice as opposed to a
+state assumed for want of a sign, that stands in for the missing report
+until the agent's next one. Only a change counts, since the screen still
+shows the agent at rest for a moment after a hook says it took a prompt.
+That is why idle rules have to be as strict as blocked ones: Claude Code
+titles itself idle while it asks, so its idle rule also checks that no
+dialog is open.
+
 The service (`service/agents.go`) merges the two, the agent's own word
-winning until it exits, and keeps the result on the window in the domain,
-which also marks an agent that finished while no one was looking. No one
-is looking when no client shows the window, or when every terminal showing
-it is in the background: the UI turns the terminal's focus reports into
-`TerminalFocus`. Clients see agents in their layouts, and every client,
+winning until it exits but for those corrections, and keeps the result on
+the window in the domain, which also marks an agent that finished while no
+one was looking. No one is looking when no client shows the window, or
+when every terminal showing it is in the background: the UI turns the
+terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and every client,
 attached or not, is sent the whole list as `AgentsChanged` when it
 connects and whenever it changes. That is what the UI counts and alerts
 from, and what `floe agent wait` and `events` follow without attaching.

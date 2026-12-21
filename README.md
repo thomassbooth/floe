@@ -332,7 +332,9 @@ the one for subagents finishing.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
-over what floe sees on its screen.
+over what floe sees on its screen, until the screen clearly shows it has
+moved on, as when you press escape to interrupt Claude Code or to say no
+to it, which runs no hook.
 
 What you see:
 

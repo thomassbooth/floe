@@ -11,7 +11,10 @@ import (
 // what an agent is doing: the agent itself, through ReportAgent from its
 // hooks, and what the host sees on its screen. A report is exact, so it
 // wins for as long as the agent is running; the screen covers agents that
-// report nothing.
+// report nothing. But hooks do not run for everything: Claude Code runs
+// none when escape cuts a turn short or says no to a question. So when the
+// screen shows a sure sign of a new state, that is the latest news and
+// stands until the agent's next report.
 type agentService struct {
 	server *domain.Server
 	now    func() time.Time
@@ -162,10 +165,20 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 		delete(a.reported, n.Pane)
 		delete(a.activity, n.Pane)
 	}
+	before, sawIt := a.seen[n.Pane]
 	if n.Agent == domain.AgentNone {
 		delete(a.seen, n.Pane)
 	} else {
 		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent}
+	}
+	// Only a change from what was seen before counts as news. The screen
+	// still shows the agent at rest for a moment after a hook says it took
+	// a prompt, and that, or a first look at it, is no news to overrule the
+	// hook with.
+	if r, ok := a.reported[n.Pane]; ok && n.Sure && sawIt && before.state != n.Agent &&
+		n.Agent != domain.AgentNone && r.state != n.Agent {
+		r.state, r.message = n.Agent, ""
+		a.reported[n.Pane] = r
 	}
 	return sess, a.update(sess, n.Pane)
 }

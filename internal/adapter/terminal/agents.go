@@ -79,12 +79,14 @@ const (
 )
 
 // screenRule matches when every string in all appears in its region, at
-// least one in any does if it has any, and re matches it if set.
+// least one in any does if it has any, none of none does on the screen's
+// bottom rows, and re matches it if set.
 type screenRule struct {
-	in  region
-	all []string
-	any []string
-	re  *regexp.Regexp
+	in   region
+	all  []string
+	any  []string
+	none []string
+	re   *regexp.Regexp
 }
 
 // screenRules tell one agent's states apart. Blocked is checked first, then
@@ -92,6 +94,9 @@ type screenRule struct {
 // idle unless set. Blocked rules must be strict: scripts send prompts to
 // idle agents, so a blocked agent taken for idle could have its question
 // answered by a prompt, while one taken for blocked is merely waited on.
+// Idle rules must be strict too, for agents that also report: a state a
+// rule matched corrects what the agent last reported, so an idle rule that
+// matched a question would say it no longer needs anyone.
 type screenRules struct {
 	blocked, working, idle []screenRule
 	otherwise              domain.AgentState
@@ -108,6 +113,12 @@ var (
 	// brailleSpinner starts a title while the agent works, in Claude Code
 	// up to 2.1.227, Amp and Codex.
 	brailleSpinner = regexp.MustCompile(`^[\x{2800}-\x{28FF}] `)
+	// claudeDialogs are what Claude Code's dialogs show, ones floe knows
+	// the shape of and ones it does not yet: footers, and the plan mode
+	// question. Claude Code titles itself idle while it asks, so its idle
+	// rule must see none of these. Its answers often end in a question of
+	// their own, so the questions dialogs ask are not among them.
+	claudeDialogs = []string{"esc to cancel", "(esc)", "enter to confirm", "enter to select", "to navigate", "would you like to proceed?"}
 )
 
 // agentScreens holds the rules for each kind of agent. Kinds not here use
@@ -141,6 +152,13 @@ var agentScreens = map[string]screenRules{
 			// A spinning title: braille up to 2.1.227, half circles
 			// after. Idle, the title starts with "✳".
 			{in: regionTitle, re: regexp.MustCompile(`^[\x{2800}-\x{28FF}\x{25D0}-\x{25D3}] `)},
+		},
+		idle: []screenRule{
+			// The resting title, "✳ Claude Code" or "✳ Fix the test",
+			// with no dialog open. A turn cut short with escape, or a
+			// question told no, runs no hook, so this is how floe learns
+			// the agent is back at its prompt.
+			{in: regionTitle, re: regexp.MustCompile(`^✳ `), none: claudeDialogs},
 		},
 	},
 	"codex": {
