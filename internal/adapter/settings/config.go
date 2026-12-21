@@ -22,6 +22,8 @@ type Config struct {
 	// Notify sends a desktop notification through the terminal when a
 	// coding agent needs someone.
 	Notify *bool
+	// Sidebar shows the sidebar of the session's windows and their agents.
+	Sidebar *bool
 }
 
 // MaxFPS is the most frames a second floe can draw.
@@ -103,6 +105,13 @@ func ParseConfig(src string) (Config, []error) {
 				continue
 			}
 			cfg.Notify = &on
+		case "sidebar":
+			on, ok := onOff(args)
+			if !ok {
+				fail("sidebar takes on or off")
+				continue
+			}
+			cfg.Sidebar = &on
 		default:
 			fail("unknown setting %q", name)
 		}

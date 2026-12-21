@@ -55,6 +55,11 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	if m.arranging() {
 		cursor = nil // keys go to arranging, not the shell
 	}
+	// The sidebar goes over the windows, which only reach under it on
+	// their way to a new area, as when it has just been turned on.
+	if m.sessionX > 0 {
+		m.drawSidebar(canvas)
+	}
 	if m.allMinimized() {
 		m.drawRestoreHint(canvas, m.snap.Area)
 	}

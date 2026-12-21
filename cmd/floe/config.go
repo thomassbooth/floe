@@ -19,6 +19,7 @@ func openConfig() configSource {
 		DimUnfocused: true,
 		FPS:          ui.DefaultFPS,
 		Notify:       true,
+		Sidebar:      true,
 	})}
 }
 
@@ -37,6 +38,7 @@ func (s configSource) Load() ui.Config {
 		DimUnfocused: c.DimUnfocused,
 		FPS:          c.FPS,
 		Notify:       c.Notify,
+		Sidebar:      c.Sidebar,
 		Theme:        c.Theme,
 		Notice:       c.Notice,
 	}

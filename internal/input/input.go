@@ -42,6 +42,9 @@ const (
 	ActionDetach
 	// ActionAgents opens the list of coding agents in every session.
 	ActionAgents
+	// ActionSidebar shows or hides the sidebar of this session's windows,
+	// for this client alone.
+	ActionSidebar
 )
 
 // Result is what a key press produces: a command for the server, an action

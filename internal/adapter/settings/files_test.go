@@ -10,7 +10,7 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-var testDefaults = Defaults{Animations: true, DimUnfocused: true, FPS: 60, Notify: true}
+var testDefaults = Defaults{Animations: true, DimUnfocused: true, FPS: 60, Notify: true, Sidebar: true}
 
 // openFilesIn opens the config files in a fresh config directory and
 // returns where they live.
@@ -40,7 +40,7 @@ func TestNoFilesMeansTheDefaults(t *testing.T) {
 	if c.Notice != "" {
 		t.Fatalf("notice = %q", c.Notice)
 	}
-	if !c.Animations || !c.DimUnfocused || c.FPS != 60 || !c.Notify || c.Theme != "" {
+	if !c.Animations || !c.DimUnfocused || c.FPS != 60 || !c.Notify || !c.Sidebar || c.Theme != "" {
 		t.Fatalf("got %+v, want the defaults", c)
 	}
 	if c.Keymap.Prefix != input.DefaultKeymap().Prefix {
@@ -95,10 +95,10 @@ func TestABrokenEditKeepsTheLastGoodCopy(t *testing.T) {
 		t.Fatalf("notice = %q", c.Notice)
 	}
 
-	write(t, dir, "floe.conf", "dim-unfocused off\n")
+	write(t, dir, "floe.conf", "dim-unfocused off\nsidebar off\n")
 	write(t, dir, "keybinds.conf", "")
 	c = f.Load()
-	if c.Notice != "" || !c.Animations || c.DimUnfocused || c.Keymap.Prefix != input.DefaultKeymap().Prefix {
+	if c.Notice != "" || !c.Animations || c.DimUnfocused || c.Sidebar || c.Keymap.Prefix != input.DefaultKeymap().Prefix {
 		t.Fatalf("fixed files should apply in full: %+v", c)
 	}
 }

@@ -67,7 +67,7 @@ func TestAgentMessagesAreKeptOnlyWhileBlockedAndCleaned(t *testing.T) {
 		t.Fatalf("a working agent keeps no message: %q", w.Agent.Message)
 	}
 	sess.SetAgent(1, "claude", AgentNone, "", t0, false)
-	if w, _ = sess.WindowForPane(1); w.Agent != (Agent{}) {
+	if w, _ = sess.WindowForPane(1); !w.Agent.Equal(Agent{}) {
 		t.Fatalf("an agent that exited should be forgotten: %+v", w.Agent)
 	}
 }

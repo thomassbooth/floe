@@ -73,12 +73,14 @@ func farApart(a, b domain.Rect) bool {
 	return d(a.X, b.X) || d(a.Y, b.Y) || d(a.Right(), b.Right()) || d(a.Bottom(), b.Bottom())
 }
 
-// setLayout shows a new snapshot, animating the windows into it when the
+// setLayout shows a new snapshot from the server, animating the windows into it when the
 // layout really changed. Windows follow the mouse while dragged, and jump
 // when the terminal or the session changes, since there is nothing to
 // follow then.
 func (m *Model) setLayout(next domain.Snapshot) tea.Cmd {
 	prev := m.snap
+	m.layout = next
+	next = shiftSnapshot(next, m.sessionX)
 	m.snap = next
 	if !m.animate || m.drag != nil || len(prev.Windows) == 0 ||
 		prev.Session != next.Session || prev.Area != next.Area {

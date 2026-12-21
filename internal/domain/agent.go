@@ -66,6 +66,23 @@ type Agent struct {
 	// Unseen is set when the agent finished working while no one was
 	// looking at its window. Focusing the window clears it.
 	Unseen bool
+	// Doing says in a few words what the agent is doing now, such as
+	// "Editing main.go", or what it said when it finished. It is empty
+	// for agents that do not report it.
+	Doing string
+	// Tasks are the subagents it started, oldest first: those still
+	// running, and those that finished since its latest prompt.
+	Tasks []Task
+}
+
+// Equal reports whether a and b say the same about an agent.
+func (a Agent) Equal(b Agent) bool {
+	return a.Kind == b.Kind && a.State == b.State && a.Message == b.Message &&
+		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Doing == b.Doing &&
+		slices.EqualFunc(a.Tasks, b.Tasks, func(x, y Task) bool {
+			return x.ID == y.ID && x.Kind == y.Kind && x.Description == y.Description &&
+				x.State == y.State && x.Message == y.Message && x.Doing == y.Doing && x.Since.Equal(y.Since)
+		})
 }
 
 // Active reports whether there is an agent at all.
@@ -131,7 +148,32 @@ func (s *Session) SetAgent(pane PaneID, kind string, state AgentState, message s
 	if state == AgentNone {
 		next = Agent{}
 	}
-	if next == old {
+	if next.Equal(old) {
+		return false
+	}
+	w.Agent = next
+	return true
+}
+
+// SetActivity records what the agent in pane's window is doing and its
+// subagents, which SetAgent leaves as they were. It reports whether the
+// window changed. A window with no agent has no activity.
+func (s *Session) SetActivity(pane PaneID, doing string, tasks []Task) bool {
+	id, ok := s.panes[pane]
+	if !ok {
+		return false
+	}
+	w := s.windows[id]
+	if !w.Agent.Active() {
+		doing, tasks = "", nil
+	}
+	doing = CleanAgentText(doing, maxAgentDoing)
+	if len(tasks) == 0 {
+		tasks = nil
+	}
+	next := w.Agent
+	next.Doing, next.Tasks = doing, tasks
+	if next.Equal(w.Agent) {
 		return false
 	}
 	w.Agent = next
@@ -159,6 +201,12 @@ type WindowInfo struct {
 	// Label is the window's name, or its title when it has none.
 	Label string
 	Agent Agent
+}
+
+// Equal reports whether w and o describe the same window in the same way.
+func (w WindowInfo) Equal(o WindowInfo) bool {
+	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
+		w.Pane == o.Pane && w.Label == o.Label && w.Agent.Equal(o.Agent)
 }
 
 // Target names the window for the CLI: "session:window".

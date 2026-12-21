@@ -20,6 +20,9 @@ type Config struct {
 	// Notify sends a desktop notification through the terminal when a
 	// coding agent wants someone.
 	Notify bool
+	// Sidebar shows the sidebar of the session's windows and their
+	// agents, where the screen is wide enough for it.
+	Sidebar bool
 	// FPS is how many times a second, at most, the screen is drawn;
 	// DefaultFPS when not above zero.
 	FPS int
@@ -57,6 +60,7 @@ func (m Model) waitConfig() tea.Msg {
 // report goes.
 func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 	changed := m.useConfig(msg.config)
+	m.placeSession()
 	wasBroken := m.configNotice != ""
 	switch {
 	case msg.config.Notice != "":
@@ -84,7 +88,15 @@ func (m *Model) useConfig(c Config) bool {
 		m.animate != c.Animations ||
 		m.dim != c.DimUnfocused ||
 		m.notify != c.Notify ||
+		m.sidebarSetting != c.Sidebar ||
 		m.frameInterval != interval
+
+	// The key that shows or hides the sidebar holds until the file says
+	// otherwise, so a reload about something else leaves it alone.
+	if m.keys == nil || m.sidebarSetting != c.Sidebar {
+		m.sidebar = c.Sidebar
+	}
+	m.sidebarSetting = c.Sidebar
 
 	if m.keys == nil {
 		m.keys = input.NewMachine(c.Keymap)

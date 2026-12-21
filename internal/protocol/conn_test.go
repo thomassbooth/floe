@@ -74,7 +74,13 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.TogglePin{ID: 4},
 		domain.RenameWindow{ID: 3, Name: "build"},
 		domain.Scripted{Pane: 7, Command: domain.RenameWindow{Name: "logs"}},
-		domain.ReportAgent{Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42},
+		domain.ReportAgent{
+			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42,
+			Doing: "Editing main.go", NewTurn: true,
+			Task:    &domain.TaskReport{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Doing: "Reading go.mod"},
+			Settled: true,
+			Running: []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
+		},
 		domain.ListWindows{},
 		domain.StartAgent{From: 7, Session: "work", Dir: "/src", Name: "reviewer", Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.PromptAgent{Pane: 7, Text: "fix it"},
@@ -97,6 +103,11 @@ func TestEveryEventCrosses(t *testing.T) {
 	agent := domain.Agent{
 		Kind: "claude", State: domain.AgentIdle, Message: "",
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
+		Doing: "Both subagents finished",
+		Tasks: []domain.Task{{
+			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
+			Doing: "Reading go.mod", Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
+		}},
 	}
 	snap := domain.Snapshot{
 		Session: 1,

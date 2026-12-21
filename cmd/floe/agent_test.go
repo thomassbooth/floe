@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -177,5 +178,28 @@ func TestGridLines(t *testing.T) {
 	}
 	if got := trimLines(got); len(got) != 2 {
 		t.Fatalf("trimmed: %q", got)
+	}
+}
+
+func TestHookReportsFromClaudeCodesInput(t *testing.T) {
+	// What Claude Code 2.1.332 gives a hook as it starts a subagent,
+	// trimmed.
+	in, err := hooks.ParseClaudeInput([]byte(`{"session_id":"b57ca5ae","prompt_id":"b4072919","hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"description":"List text files","prompt":"Use glob","subagent_type":"Explore","run_in_background":false},"tool_use_id":"toolu_01T3Q6V1i7nhyspqRm64gGEv"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := hookReports(in, nil)
+	if err != nil || len(got) != 2 || got[0].State != domain.AgentWorking || got[0].Doing != "Running subagents" ||
+		got[1].Task == nil || got[1].Task.Kind != "Explore" || got[1].Task.ID != "" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+
+	// Hooks from an older floe name the state, which stands.
+	got, err = hookReports(hooks.ClaudeInput{Event: "Notification", Message: "Allow?"}, []string{"blocked"})
+	if err != nil || len(got) != 1 || got[0].State != domain.AgentBlocked || got[0].Message != "Allow?" || got[0].Task != nil {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if _, err := hookReports(hooks.ClaudeInput{Event: "Notification", NotificationType: "auth_success"}, nil); err == nil {
+		t.Fatal("an event that says nothing should report nothing")
 	}
 }

@@ -152,3 +152,10 @@ func TestToggleArrangeAndReset(t *testing.T) {
 		t.Fatal("reset should cancel the prefix")
 	}
 }
+
+func TestSidebarBinding(t *testing.T) {
+	run(t, []step{
+		{prefix, nil, Prefix},
+		{char('b'), ActionSidebar, Normal},
+	})
+}

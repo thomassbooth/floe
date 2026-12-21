@@ -46,7 +46,7 @@ func resizeDrag(w domain.WindowView, edges []domain.Direction, p domain.Point) *
 	return &drag{window: w.ID, edges: edges, start: p}
 }
 
-// dragTo follows the mouse to p with absolute commands, so a fast drag that
+// dragTo follows the mouse to screen cell p with absolute commands, so a fast drag that
 // skips cells still lands exactly under the mouse.
 func (m *Model) dragTo(p domain.Point) {
 	d := m.drag
@@ -57,18 +57,21 @@ func (m *Model) dragTo(p domain.Point) {
 	if d.move {
 		d.zone = domain.ZoneAt(p, m.snap.Area)
 		m.backend.Apply(domain.PlaceWindow{ID: d.window, Frame: domain.Rect{
-			X: p.X - d.offset.X,
+			X: p.X - d.offset.X - m.sessionX,
 			Y: p.Y - d.offset.Y,
 			W: d.size.W,
 			H: d.size.H,
 		}})
 		return
 	}
+	// The server places windows in its own coordinates, which start at
+	// the left of the session's area rather than of the screen.
+	x := p.X - m.sessionX
 	for _, edge := range d.edges {
-		pos := p.X
+		pos := x
 		switch edge {
 		case domain.Right:
-			pos = p.X + 1
+			pos = x + 1
 		case domain.Up:
 			pos = p.Y
 		case domain.Down:

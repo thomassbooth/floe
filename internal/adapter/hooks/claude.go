@@ -32,7 +32,8 @@ const claudeTimeout = 5
 // ClaudeEvents are the Claude Code hook events floe listens to. They are
 // those whose meaning for the state is clear and that every recent Claude
 // Code knows: an event name a version does not know could make it reject
-// the whole settings file.
+// the whole settings file. SubagentStop is old enough to be one of them,
+// and the only word that a subagent finished.
 var ClaudeEvents = []string{
 	"SessionStart",
 	"UserPromptSubmit",
@@ -42,6 +43,7 @@ var ClaudeEvents = []string{
 	"Notification",
 	"Stop",
 	"StopFailure",
+	"SubagentStop",
 	"SessionEnd",
 }
 
@@ -54,6 +56,23 @@ type ClaudeInput struct {
 	// Reason says why a session ended, and Source why one started.
 	Reason string `json:"reason"`
 	Source string `json:"source"`
+	// AgentID and AgentType name the subagent an event comes from. Events
+	// from the main agent have neither.
+	AgentID   string `json:"agent_id"`
+	AgentType string `json:"agent_type"`
+	// ToolName is the tool a tool event is about, and ToolInput and
+	// ToolResponse what it was given and returned. They differ from tool
+	// to tool, so they are read only when needed, and input that does
+	// not fit never spoils the rest.
+	ToolName     string          `json:"tool_name"`
+	ToolInput    json.RawMessage `json:"tool_input"`
+	ToolResponse json.RawMessage `json:"tool_response"`
+	// LastAssistantMessage is what an agent or subagent said last as it
+	// stopped.
+	LastAssistantMessage string `json:"last_assistant_message"`
+	// BackgroundTasks lists what still runs in the background as the
+	// agent stops. Older versions leave it out.
+	BackgroundTasks json.RawMessage `json:"background_tasks"`
 }
 
 // ParseClaudeInput reads a hook's input.

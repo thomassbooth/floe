@@ -48,12 +48,17 @@ func reportAgent(args []string) error {
 	if pane == 0 {
 		return fmt.Errorf("agent report only works inside a floe window (%s is not set)", paneEnv)
 	}
-	return report(pane, *kind, state, *message, msgTimeout)
+	return report(msgTimeout, domain.ReportAgent{
+		Pane: pane, Kind: *kind, State: state, Message: *message, Seq: time.Now().UnixNano(),
+	})
 }
 
 // reportFromHook reports what a hook's input says. It returns why it did
 // not, for tests; the hook itself ignores it.
 func reportFromHook(args []string, parseErr error, kind string) error {
+	// Hooks may run side by side, so the order they started in orders
+	// their reports.
+	seq := time.Now().UnixNano()
 	pane, err := currentPane()
 	if err != nil || pane == 0 {
 		return fmt.Errorf("not inside floe")
@@ -65,15 +70,32 @@ func reportFromHook(args []string, parseErr error, kind string) error {
 	if err != nil {
 		return err
 	}
-	state, ok := hooks.ClaudeState(in)
+	reports, err := hookReports(in, args)
+	if err != nil {
+		return err
+	}
+	for i := range reports {
+		reports[i].Pane, reports[i].Kind, reports[i].Seq = pane, kind, seq
+	}
+	return report(hookTimeout, reports...)
+}
+
+// hookReports works out the reports a hook's input makes. Hooks installed
+// by an older floe name the state themselves, which then stands for the
+// agent's state.
+func hookReports(in hooks.ClaudeInput, args []string) ([]domain.ReportAgent, error) {
 	if len(args) > 0 {
-		state, err = domain.ParseAgentState(args[0])
-		ok = err == nil
+		state, err := domain.ParseAgentState(args[0])
+		if err != nil {
+			return nil, err
+		}
+		return []domain.ReportAgent{{State: state, Message: in.Message}}, nil
 	}
+	reports, ok := hooks.ClaudeReport(in)
 	if !ok {
-		return fmt.Errorf("event %q says nothing about the state", in.Event)
+		return nil, fmt.Errorf("event %q says nothing about the agent", in.Event)
 	}
-	return report(pane, kind, state, in.Message, hookTimeout)
+	return reports, nil
 }
 
 // readHookInput reads the JSON a hook is given on stdin. When stdin is a
@@ -89,19 +111,18 @@ func readHookInput(stdin *os.File) (hooks.ClaudeInput, error) {
 	return hooks.ParseClaudeInput(data)
 }
 
-// report sends one report to the server, waiting up to d for it.
-func report(pane domain.PaneID, kind string, state domain.AgentState, message string, d time.Duration) error {
+// report sends reports to the server in order, over one connection,
+// waiting up to d for each.
+func report(d time.Duration, reports ...domain.ReportAgent) error {
 	client, err := dialInside()
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	return requestWithin(client, domain.ReportAgent{
-		Pane:    pane,
-		Kind:    kind,
-		State:   state,
-		Message: message,
-		// Hooks may run side by side; the latest report wins.
-		Seq: time.Now().UnixNano(),
-	}, d).Err
+	for _, r := range reports {
+		if err := requestWithin(client, r, d).Err; err != nil {
+			return err
+		}
+	}
+	return nil
 }

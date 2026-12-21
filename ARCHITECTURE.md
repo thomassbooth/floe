@@ -171,6 +171,18 @@ Code hook, put in place by `floe agent install claude` (`adapter/hooks`),
 runs `floe agent report --hook`, which works out the state from the hook's
 event and sends `ReportAgent`.
 
+The hooks say more than the state (`adapter/hooks/claude_report.go`): what
+the agent is doing, from the tool it is calling, and news of its
+subagents, which Claude Code tells apart by an `agent_id` on their events.
+Such a report carries a `TaskReport` and leaves the agent's own state
+alone. `domain.UpdateTasks` matches a subagent to the call that announced
+it, by kind and in order, since the announcement comes before the
+subagent has an ID, and `SettleTasks` finishes those the agent no longer
+lists as running when it stops. Hooks run side by side, so each agent and
+subagent orders its own reports. The window shows the agent and its
+subagents together: blocked when one of them asks, and at work while one
+still runs, even after the agent itself has stopped.
+
 The service (`service/agents.go`) merges the two, the agent's own word
 winning until it exits, and keeps the result on the window in the domain,
 which also marks an agent that finished while no one was looking. No one
@@ -199,6 +211,7 @@ either of them.
 | To add | Start in |
 |---|---|
 | A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
+| Something drawn beside the windows, like the sidebar (`adapter/ui/sidebar.go`) | The UI tells the server its area is narrower and keeps the server's snapshot as `layout` and a copy moved right by `sessionX` as `snap`. Everything else works in screen cells on `snap`; only commands that carry a position back to the server, `PlaceWindow` and `ResizeWindowEdge`, take the offset off |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and in `floe msg` once `aim` in `service/scripted.go` allows its command. The words `floe msg` takes are in `script` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |

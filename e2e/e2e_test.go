@@ -86,6 +86,9 @@ type options struct {
 	// animate leaves floe.conf to the test. Otherwise animations are
 	// turned off, so checks of a layout never see windows on the way to it.
 	animate bool
+	// sidebar leaves the sidebar as floe.conf's default has it. Otherwise
+	// it is off, so that windows start at the left edge of the screen.
+	sidebar bool
 	// env is added to floe's environment, after everything else.
 	env []string
 }
@@ -108,7 +111,11 @@ func launchWith(t *testing.T, o options) *term {
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}
-	if !o.animate {
+	switch {
+	case o.animate:
+	case o.sidebar:
+		writeConfigAsIs(t, o.config, "animations off\n")
+	default:
 		writeConfig(t, o.config, "animations off\n")
 	}
 	// Describe the outer terminal as what the tests emulate, a true color

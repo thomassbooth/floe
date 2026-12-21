@@ -191,14 +191,30 @@ type Paste struct {
 // ReportAgent says what the coding agent in Pane is doing, from the agent
 // itself, such as from its hooks. Reports win over what floe sees on the
 // screen. State AgentNone says the agent has exited. Seq orders reports
-// that may arrive out of order: one with a lower Seq than the last is
-// dropped.
+// that may arrive out of order: one with a lower Seq than the last about
+// the same agent or subagent is dropped, except an announcement of a new
+// subagent, which no other report can have overtaken.
 type ReportAgent struct {
 	Pane    PaneID
 	Kind    string
 	State   AgentState
 	Message string
 	Seq     int64
+	// Doing, when set, says in a few words what the agent is doing now.
+	Doing string
+	// NewTurn says the agent started on a new prompt, so the subagents
+	// that finished before it are past.
+	NewTurn bool
+	// Task, when set, makes the report about one of the agent's subagents
+	// rather than the agent itself: State, Message and Doing above are
+	// then left out.
+	Task *TaskReport
+	// Settled says Running lists every subagent still running, as an
+	// agent says when it stops, so the others have finished even if no
+	// report said so, as when someone interrupted them. It is a field of
+	// its own because an empty list does not cross the wire as one.
+	Settled bool
+	Running []TaskReport
 }
 
 // ListWindows asks for every window in every session, in Result.Windows,

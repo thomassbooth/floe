@@ -32,6 +32,10 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	if p.Y == m.statusBarRow() {
 		return m.statusBarClick(p, mouse.Button)
 	}
+	if p.X < m.sessionX {
+		m.sidebarClick(p, mouse.Button)
+		return nil
+	}
 	t, ok := m.targetAt(p.X, p.Y)
 	if !ok {
 		return nil

@@ -81,9 +81,22 @@ type Model struct {
 	framePending bool
 
 	width, height int
-	snap          domain.Snapshot
-	sessions      domain.SessionsChanged
-	notice        string
+	// layout is the session as the server last sent it, in the
+	// coordinates of the area it was given, and snap the same moved to
+	// where it is drawn: right of the sidebar, starting at column
+	// sessionX. Everything that works in screen cells uses snap.
+	layout   domain.Snapshot
+	snap     domain.Snapshot
+	sessionX int
+	// sidebar is whether this client wants the sidebar, which its key
+	// turns on and off, and sidebarSetting what floe.conf last said.
+	// sidebarDue is when the ages in it next need redrawing, if a tick
+	// is waiting for then.
+	sidebar, sidebarSetting bool
+	sidebarDue              time.Time
+
+	sessions domain.SessionsChanged
+	notice   string
 
 	// overlay takes the keyboard while it is open; nil when none is.
 	overlay overlay
@@ -176,7 +189,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m, cmd := m.update(msg)
-	return m, tea.Batch(cmd, m.redraw())
+	return m, tea.Batch(cmd, m.tickSidebar(), m.redraw())
 }
 
 // redraw draws the screen now if a frame has passed since it was last
@@ -202,10 +215,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.backend.Apply(domain.SetArea{Size: domain.Size{
-			W: msg.Width,
-			H: max(msg.Height-statusBarHeight, 0),
-		}})
+		m.placeSession()
+		m.sendArea()
 
 	case tea.BackgroundColorMsg:
 		// Until a theme is picked, match the terminal: light themes for
@@ -222,6 +233,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case agentListTickMsg:
 		return m, m.agentListTicked()
+
+	case sidebarTickMsg:
+		m.sidebarTicked(msg)
 
 	case tea.KeyPressMsg:
 		m.notice, m.info, m.alert = "", "", nil
@@ -344,6 +358,8 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		}
 	case input.ActionDetach:
 		m.DetachedFrom = m.snap.Name
+	case input.ActionSidebar:
+		m.toggleSidebar()
 	}
 	return nil
 }
