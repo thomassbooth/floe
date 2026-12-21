@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -18,6 +19,17 @@ import (
 // waiting for output, so a window printing fast is read a few times a
 // second rather than after every write.
 const checkGap = 50 * time.Millisecond
+
+// A window's shell is taken to be ready for floe run once its screen has
+// something on it and has not changed for readyQuiet, as a person waits
+// for the prompt. A shell still starting has drawn nothing yet, while a
+// program already running shows its output and goes quiet, so run still
+// refuses it at once. After readyWait run types anyway, for a prompt that
+// draws nothing.
+const (
+	readyQuiet = 150 * time.Millisecond
+	readyWait  = 5 * time.Second
+)
 
 // ioTargetHelp documents -t for commands that type into or read a window.
 const ioTargetHelp = `  -t TARGET    the window; else this window, inside floe. Outside floe it
@@ -133,11 +145,53 @@ func runInShell(args []string) error {
 		if err != nil {
 			return err
 		}
+		// Typed too soon, into a shell still starting, the line shows
+		// before the prompt, or is lost to a prompt that throws away
+		// what was typed early.
+		if err := c.waitReady(w); err != nil {
+			return err
+		}
 		if err := request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.RunCommand{Line: line}}).Err; err != nil {
 			return fmt.Errorf("%s: %w", w.Target(), err)
 		}
 		return nil
 	})
+}
+
+// waitReady waits until a window's screen has something on it and has
+// stayed the same for readyQuiet, or for readyWait at most.
+func (c *serverConn) waitReady(win domain.WindowInfo) error {
+	if err := request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
+		return &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}
+	}
+	giveUp := time.After(readyWait)
+	for {
+		text, ok := screenText(c.client, win.Pane, false)
+		if !ok {
+			return &exitError{code: exitGone, err: fmt.Errorf("%s: the window closed", win.Target())}
+		}
+		// Only a screen with something on it can be ready, so an empty
+		// one waits for a change however long it stays quiet.
+		var quiet <-chan time.Time
+		if slices.ContainsFunc(text, func(l string) bool { return strings.TrimSpace(l) != "" }) {
+			quiet = time.After(readyQuiet)
+		}
+		for changed := false; !changed; {
+			select {
+			case <-c.client.Changed():
+				changed = true
+			case ev, ok := <-c.client.Events():
+				// Other sessions' news is no change to this window.
+				if _, detached := ev.(domain.Detached); !ok || detached {
+					return errLostServer
+				}
+			case <-quiet:
+				return nil
+			case <-giveUp:
+				return nil
+			}
+		}
+	}
 }
 
 // target finds the window -t names, or else the window the command runs
