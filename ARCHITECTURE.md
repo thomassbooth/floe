@@ -146,17 +146,36 @@ sequenceDiagram
     UI-->>You: redraw
 ```
 
-## A script's message
+## A script's command
 
-`floe msg` is a short-lived client of its own. `script` turns its words
-into a command, named as the key bindings are. It connects, sends the
-command wrapped in `domain.Scripted` with the pane from `FLOE_PANE`, waits
-for the result and exits. It never attaches to a session, so it cannot
-change anyone's screen size or which session they see. The service turns
-the pane into its session and window, aims the command at that window
-instead of the focused one, and decides what a script may send
+Each of floe's commands for scripts, such as `floe split-right` or
+`floe run`, is a short-lived client of its own. The commands are listed in
+`cmd/floe/commands.go`, which also makes one for every key binding a
+script can use, with the words `script` turns into a command, named as
+the bindings are. A command resolves its `-t` target to a window with
+`ListWindows`, or a session with `ListSessions`, then sends one command
+wrapped in `domain.Scripted`, with that window's pane, or the session, or
+else the pane from `FLOE_PANE`. It waits for the result, prints what it
+says and exits. It never attaches to a session, so it cannot change
+anyone's screen size or which session they see. The service turns the
+pane into its session and window, aims the command at that window instead
+of the focused one, and decides what a script may send
 (`service/scripted.go`). Then it runs the command exactly as if a key had
 sent it.
+
+A few commands exist only for scripts. `CreateWindow` opens a window and
+answers with it; with `Background` the domain's `Session.Background` puts
+it just behind the focused window and gives focus back, so no one's typing
+goes astray. `SendKeys` types a list of keys checked by `script.ParseKeys`
+before anything is sent. `RunCommand` asks the `PaneHost` port whether the
+shell is at its prompt, a single system call that never waits, and types
+the line only if so. `floe wait-output` sends `WatchPane`, after which the
+service signals the script's connection whenever that pane's screen
+changes, as it signals clients that view the session; the script then
+reads the screen with `Grid`, which goes to the terminal adapter directly,
+never through the actor. `CreateSession` with `Detached` lays out a
+session no one views in `Server.DetachedArea` and starts its first
+window, so scripts can work in it at once.
 
 ## An agent's state
 
@@ -205,9 +224,16 @@ from, and what `floe agent wait` and `events` follow without attaching.
 Desktop notifications are the server's call, since only it sees every
 terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
 the most recently active client alone, unless that client shows the
-agent's window in a terminal in front of the user. `floe agent start` and
-`prompt` are `StartAgent` and `PromptAgent`, whose windows run a program
-instead of a shell.
+agent's window in a terminal in front of the user. `floe agent start`
+opens its window with `CreateWindow`, running a program instead of a
+shell, and `prompt` is `PromptAgent`.
+
+`floe agent install claude` also writes floe's skill for Claude Code,
+`adapter/hooks/claude_skill.md`, which is built into the binary, to
+`skills/floe/SKILL.md` beside Claude Code's settings. A mark in the file
+says it is floe's, so a later install replaces it and uninstall removes it
+while a file of someone else's by that name is left alone
+(`adapter/hooks/skill.go`).
 
 ## Why the split was cheap
 
@@ -223,7 +249,8 @@ either of them.
 | A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
 | Something drawn beside the windows, like the sidebar (`adapter/ui/sidebar.go`) | The UI tells the server its area is narrower and keeps the server's snapshot as `layout` and a copy moved right by `sessionX` as `snap`. It moves `sessionX` only once the server's snapshot for the new area arrives, so windows never show cut off for a moment. Everything else works in screen cells on `snap`; only commands that carry a position back to the server, `PlaceWindow` and `ResizeWindowEdge`, take the offset off |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
-| A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and in `floe msg` once `aim` in `service/scripted.go` allows its command. The words `floe msg` takes are in `script` |
+| A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |
+| A command for scripts | `cmd/floe/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
