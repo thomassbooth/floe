@@ -291,22 +291,26 @@ func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
 	}
 }
 
-// waitNotice waits for the host to report a notice.
-func waitNotice(t *testing.T, h *Host, want domain.PaneNotice) {
+// waitNotice waits for the host to report every one of some notices, in
+// any order, dropping the others it reports meanwhile.
+func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		select {
 		case <-h.Notices():
 			for _, n := range h.TakeNotices() {
-				if n == want {
-					return
+				if i := slices.Index(want, n); i >= 0 {
+					want = slices.Delete(want, i, i+1)
 				}
+			}
+			if len(want) == 0 {
+				return
 			}
 		case <-time.After(50 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("never got notice %+v", want)
+			t.Fatalf("never got notices %+v", want)
 		}
 	}
 }
@@ -356,4 +360,81 @@ func TestHostKeepsPaletteColorsAsPaletteColors(t *testing.T) {
 			t.Errorf("cell %d fg = %+v, want %+v", n, got, c)
 		}
 	}
+}
+
+// writeScript writes a shell script called name into a new directory and
+// returns its path.
+func writeScript(t *testing.T, name, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// fakeClaude prints a permission prompt as Claude Code draws it, then waits.
+const fakeClaude = `printf ' Do you want to proceed?\n \342\235\257 1. Yes\n   2. No, and tell Claude what to do differently (esc)\n'
+sleep 30`
+
+func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+
+	h.Paste(1, writeScript(t, "claude", fakeClaude)+"\r")
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked})
+
+	h.SendKey(1, domain.Key{Code: 'c', Mod: domain.ModCtrl})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+}
+
+// TestHelperProcess is not a test but a program other tests run: the test
+// binary, which unlike /bin/sleep is not part of the system, so macOS lets
+// other processes read its environment.
+func TestHelperProcess(t *testing.T) {
+	if os.Getenv("FLOE_TEST_HELPER") == "sleep" {
+		time.Sleep(30 * time.Second)
+	}
+}
+
+func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{})
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Paste(1, "FLOE_AGENT=mystery FLOE_TEST_HELPER=sleep "+exe+" -test.run=TestHelperProcess\r")
+	waitNotice(t, h,
+		domain.PaneNotice{Pane: 1, Kind: domain.NoticeTitle, Text: "mystery"},
+		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentIdle},
+	)
+}
+
+func TestHostSeesAnAgentRunAsAProgram(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked})
+	h.Kill(1)
+	waitExited(t, h, 1)
+}
+
+func TestHostRunsAProgramInsteadOfTheShell(t *testing.T) {
+	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"FLOE_TEST=yes"}, PaneEnv: "TEST_PANE"})
+	t.Cleanup(h.Close)
+	tool := writeScript(t, "tool", `echo "pane=$TEST_PANE test=$FLOE_TEST only=$ONLY arg=$1 home=${HOME:-none}"; read line`)
+	h.Spawn(4, domain.Size{W: 80, H: 10}, "", 0, domain.Program{Args: []string{tool, "one"}, Env: []string{"ONLY=1"}})
+	// The program's environment is its own plus floe's variables, not
+	// the server's.
+	waitForText(t, h, 4, "pane=4 test=yes only=1 arg=one home=none")
+	h.mu.Lock()
+	title := h.titles[4]
+	h.mu.Unlock()
+	if title != "tool" {
+		t.Fatalf("title = %q, want the program's name", title)
+	}
+	// The pane ends with the program.
+	h.Paste(4, "bye\r")
+	waitExited(t, h, 4)
 }

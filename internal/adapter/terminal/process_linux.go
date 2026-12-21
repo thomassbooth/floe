@@ -21,3 +21,19 @@ func workingDir(pid int) (string, bool) {
 	dir, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
 	return dir, err == nil
 }
+
+// processArgs returns what a process was started as, from /proc. The
+// environment is readable only for processes of the same user.
+func processArgs(pid int) (procArgs, bool) {
+	dir := "/proc/" + strconv.Itoa(pid)
+	cmdline, err := os.ReadFile(dir + "/cmdline")
+	if err != nil || len(cmdline) == 0 {
+		return procArgs{}, false
+	}
+	p := procArgs{args: strings.Split(strings.TrimSuffix(string(cmdline), "\x00"), "\x00")}
+	p.exe, _ = os.Readlink(dir + "/exe")
+	if environ, err := os.ReadFile(dir + "/environ"); err == nil {
+		p.agent = envValue(strings.Split(string(environ), "\x00"), agentEnv)
+	}
+	return p, true
+}
