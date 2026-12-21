@@ -131,7 +131,7 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 	// and poke; they never take the host lock.
 	p.emu.SetCallbacks(vt.Callbacks{
 		Title: func(t string) {
-			p.oscTitle = t
+			p.oscTitle = cleanTitle(t)
 			h.pokeTitles()
 		},
 		WorkingDirectory: func(dir string) {
