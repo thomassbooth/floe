@@ -1,49 +1,16 @@
 package main
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// readAgent prints the text on a window's screen.
+// readAgent prints the text on a window's screen, as floe read does, but
+// taking the window without -t too.
 func readAgent(args []string) error {
-	flags := newFlags("read")
-	lines := flags.Int("lines", 0, "print only the last N lines")
-	scrollback := flags.Bool("scrollback", false, "include the window's history")
-	rest, err := parseArgs(flags, args)
-	if err != nil {
-		return err
-	}
-	if err := wantArgs(flags, rest, 0, 1, "a TARGET"); err != nil {
-		return err
-	}
-	if *lines < 0 {
-		return errors.New("agent read: --lines must not be negative")
-	}
-	conn, err := connectAgents()
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	win, _, err := conn.resolve(first(rest))
-	if err != nil {
-		return err
-	}
-	text, ok := screenText(conn.client, win.Pane, *scrollback)
-	if !ok {
-		return &exitError{code: exitGone, err: fmt.Errorf("%s: the window closed", win.Target())}
-	}
-	if *lines > 0 && len(text) > *lines {
-		text = text[len(text)-*lines:]
-	}
-	for _, l := range text {
-		fmt.Println(l)
-	}
-	return nil
+	return readWindow("agent read", args, true)
 }
 
 // screenText is the text of a pane's screen, and with scrollback its

@@ -49,7 +49,7 @@ func timeLimit(d time.Duration) limit {
 // says it is done or returns an error, or one of at most two limits ends
 // it. It needs no polling: the server tells every client about every
 // agent, and about every session's windows.
-func (c *agentConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, seen func(sighting) (bool, error), limits ...limit) error {
+func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, seen func(sighting) (bool, error), limits ...limit) error {
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
@@ -171,7 +171,7 @@ func blockedError(a domain.Agent) error {
 
 // waitAgent waits for an agent to reach a state.
 func waitAgent(args []string) error {
-	flags := newFlags("wait")
+	flags := newFlags("agent wait")
 	want := flags.String("until", "done", "the state to wait for")
 	timeout := flags.Duration("timeout", 0, "how long to wait at most")
 	rest, err := parseArgs(flags, args)
@@ -182,9 +182,9 @@ func waitAgent(args []string) error {
 		return err
 	}
 	if !slices.Contains(untilStates, *want) {
-		return fmt.Errorf("agent wait: --until takes %s, not %q", strings.Join(untilStates, ", "), *want)
+		return usageErr(fmt.Errorf("agent wait: --until takes %s, not %q", strings.Join(untilStates, ", "), *want))
 	}
-	conn, err := connectAgents()
+	conn, err := connectServer()
 	if err != nil {
 		return err
 	}
@@ -224,7 +224,7 @@ func first(args []string) string {
 // promptAgent types a prompt into an agent, and with --wait waits for it
 // to work on it.
 func promptAgent(args []string) error {
-	flags := newFlags("prompt")
+	flags := newFlags("agent prompt")
 	wait := flags.Bool("wait", false, "wait for the agent to work on the prompt")
 	timeout := flags.Duration("timeout", 0, "how long --wait waits at most")
 	startTimeout := flags.Duration("start-timeout", defaultStartTimeout, "how long --wait waits for the agent to start working")
@@ -235,7 +235,7 @@ func promptAgent(args []string) error {
 	if err := wantArgs(flags, rest, 2, 2, "a TARGET and the TEXT of the prompt"); err != nil {
 		return err
 	}
-	conn, err := connectAgents()
+	conn, err := connectServer()
 	if err != nil {
 		return err
 	}
@@ -255,9 +255,9 @@ func promptAgent(args []string) error {
 // An agent that takes a prompt quickly may already have finished before
 // floe hears of it, so starting is not only being seen working but any
 // change of state after the prompt.
-func (c *agentConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, text string, wait bool, startTimeout, timeout time.Duration) error {
+func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, text string, wait bool, startTimeout, timeout time.Duration) error {
 	if strings.TrimSpace(text) == "" {
-		return errors.New("agent prompt: the prompt is empty")
+		return usageErr(errors.New("agent prompt: the prompt is empty"))
 	}
 	if err := request(c.client, domain.PromptAgent{Pane: win.Pane, Text: text}).Err; err != nil {
 		if err.Error() == domain.ErrAgentBlocked.Error() {

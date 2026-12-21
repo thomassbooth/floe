@@ -27,9 +27,9 @@ points to; run `shellcheck install.sh` after changing it.
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
-| `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code hooks, git worktrees |
+| `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code's hooks and floe's skill for it, git worktrees |
 | `internal/protocol` | Messages between client and server, gob encoded |
-| `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of `floe msg` and window targets, colors, a queue, safe file writes |
+| `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 | `scripts` | Release tooling: `changelog.sh` writes `CHANGELOG.md` |

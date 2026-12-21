@@ -21,6 +21,12 @@ type PaneHost interface {
 	// SendMouse passes a mouse event to a pane's program, if it asked for
 	// that kind of event.
 	SendMouse(id domain.PaneID, ev domain.MouseEvent)
+	// AtPrompt reports whether a pane runs a shell with no program in
+	// front of it, so that what is typed goes to the shell itself. That
+	// is so too while the shell is still starting, as what is typed then
+	// waits for it. known is false when the pane has gone or the system
+	// would not say. It never waits.
+	AtPrompt(id domain.PaneID) (atPrompt, known bool)
 	// Kill ends a pane's process. Its exit is still reported on Exited.
 	Kill(id domain.PaneID)
 	// Grid copies a pane's screen, scrolled scroll lines up into its

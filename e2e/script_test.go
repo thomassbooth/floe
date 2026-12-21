@@ -1,0 +1,332 @@
+package e2e
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// These tests drive floe from outside, as a script or a coding agent in
+// another terminal would, and check what the user sees.
+
+func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	if out := tm.mustFloe("new-window", "--no-focus", "--name", "helper"); out != "1:2\n" {
+		t.Fatalf("new-window printed %q, want 1:2", out)
+	}
+	// Its tab shows, but it opened behind window 1, which keeps focus.
+	tm.waitFor(" 2 helper ")
+	tm.typeLine("echo still-typing-here")
+	tm.waitFor("still-typing-here")
+	if s := tm.screen(); strings.Contains(s, "╭─ 2 helper") || !strings.HasPrefix(s, "╭─ 1 ") {
+		t.Fatalf("window 1 should stay in front:\n%s", s)
+	}
+
+	// Without --no-focus a window opens on top, with focus, as ctrl+b c
+	// opens one.
+	if out := tm.mustFloe("new-window"); out != "1:3\n" {
+		t.Fatalf("new-window printed %q, want 1:3", out)
+	}
+	tm.waitFor("╭─ 3 ")
+	tm.waitPrompts(2)
+	tm.typeLine("echo in-three")
+	tm.waitFor("in-three")
+	for _, l := range tm.lines() {
+		if c := column(l, "in-three"); c >= 0 && c < 25 {
+			t.Fatalf("typing should go to the centered window 3: %q", l)
+		}
+	}
+
+	// Asked to, a script brings a window to the front.
+	tm.mustFloe("focus-window", "-t", "helper")
+	tm.waitFor("╭─ 2 helper")
+}
+
+func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := tm.mustFloe("split-right", "-t", "1:1", "--json", "-c", dir, "--name", "where", "/bin/sh", "-c", "pwd; exec sleep 60")
+	var win struct {
+		Target, Session, Name string
+		Window, Pane          int
+	}
+	if err := json.Unmarshal([]byte(out), &win); err != nil {
+		t.Fatalf("%v: %q", err, out)
+	}
+	if win.Target != "1:2" || win.Session != "1" || win.Window != 2 || win.Name != "where" {
+		t.Fatalf("split-right --json: %+v", win)
+	}
+	tm.waitFor("╮╭─ 2 where ")
+	tm.waitFor(filepath.Base(dir))
+
+	// Splitting a window named by its name.
+	if out := tm.mustFloe("split-down", "-t", "where", "--no-focus"); out != "1:3\n" {
+		t.Fatalf("split-down printed %q", out)
+	}
+	tm.waitUntil("window 3 below window 2", func(string) bool {
+		for _, l := range tm.lines() {
+			if column(l, "╭─ 3 sh ") == 50 {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestRunWaitOutputAndRead(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	target := strings.TrimSpace(tm.mustFloe("new-window", "--no-focus", "--name", "work"))
+
+	tm.mustFloe("run", "-t", target, "echo hi-$((40+2))")
+	if out := tm.mustFloe("wait-output", "-t", target, "--match", "hi-42", "--timeout", "10s"); out != "hi-42\n" {
+		t.Fatalf("wait-output printed %q", out)
+	}
+	if out := tm.mustFloe("read", "-t", target); !strings.Contains(out, "echo hi-$((40+2))\nhi-42\n") {
+		t.Fatalf("read:\n%s", out)
+	}
+	if out := tm.mustFloe("wait-output", "-t", "work", "--regex", "^hi-[0-9]+$"); out != "hi-42\n" {
+		t.Fatalf("wait-output --regex printed %q", out)
+	}
+
+	// While a program runs, run refuses and types nothing. The program
+	// prints once it is in front, so the refusal cannot race it starting.
+	tm.mustFloe("run", "-t", target, "sh -c 'echo st$((1))art; exec sleep 30'")
+	tm.mustFloe("wait-output", "-t", target, "--match", "st1art", "--timeout", "10s")
+	tm.expectExit(1, "not at its prompt", "run", "-t", target, "echo never")
+	tm.expectExit(124, `timed out waiting for 1:2 to show "never"`, "wait-output", "-t", target, "--match", "never", "--timeout", "300ms")
+
+	// A wait that is under way sees what comes next.
+	done := make(chan ran, 1)
+	go func() { done <- tm.floe("", "wait-output", "-t", target, "--match", "after-sleep", "--timeout", "10s") }()
+	tm.mustFloe("send-keys", "-t", target, "ctrl+c")
+	// The shell draws its prompt once it is back in front.
+	if r := tm.floe("", "wait-output", "-t", target, "--regex", "[$]$", "--timeout", "10s"); r.code != 0 {
+		t.Fatalf("%+v\n%s", r, tm.mustFloe("read", "-t", target))
+	}
+	tm.mustFloe("run", "-t", target, "echo after-$((1))sleep | tr -d 1")
+	select {
+	case r := <-done:
+		if r.code != 0 || r.stdout != "after-sleep\n" {
+			t.Fatalf("wait-output: %+v\n%s", r, tm.mustFloe("read", "-t", target))
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("wait-output did not return")
+	}
+
+	// A window that closes ends a wait for it. Its shell exits a moment
+	// after being told to, so that the wait has started by then.
+	tm.mustFloe("run", "-t", target, "sleep 2; exit")
+	go func() { done <- tm.floe("", "wait-output", "-t", target, "--match", "never", "--timeout", "10s") }()
+	select {
+	case r := <-done:
+		if r.code != 3 || !strings.Contains(r.stderr, "closed") {
+			t.Fatalf("wait-output for a closing window: %+v", r)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("wait-output did not return")
+	}
+	tm.waitUntil("window 2 to close", func(s string) bool { return !strings.Contains(s, " 2 work ") })
+}
+
+func TestSendKeysTypesKeysAndText(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	tm.mustFloe("send-keys", "-t", "1:1", "echo typed", "space", "words", "enter")
+	tm.waitFor("│typed words")
+	tm.mustFloe("send-keys", "-t", "1:1", "-l", "echo enter", "enter")
+	tm.mustFloe("send-keys", "-t", "1:1", "Enter")
+	tm.waitFor("│enterenter")
+
+	// A bad key is caught before anything is typed.
+	tm.expectExit(2, `"ctrl+nope" is not a key`, "send-keys", "-t", "1:1", "echo oops", "enter", "ctrl+nope")
+	tm.mustFloe("send-keys", "-t", "1:1", "echo after-$((2+2))", "enter")
+	tm.waitFor("after-4")
+	if strings.Contains(tm.screen(), "oops") {
+		t.Fatalf("nothing should be typed when a key is bad:\n%s", tm.screen())
+	}
+	// Outside floe the window must be named.
+	tm.expectExit(1, "not inside floe", "send-keys", "x")
+}
+
+func TestRenameAndKillWindowsFromTheCommandLine(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.prefix("|")
+	tm.waitFor(" 2 sh ")
+	tm.waitPrompts(2)
+
+	tm.mustFloe("rename-window", "-t", "1:1", "build", "logs")
+	tm.waitFor("╭─ 1 build logs ")
+	tm.mustFloe("kill-window", "-t", "build logs")
+	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, "build logs") })
+	tm.mustFloe("close", "-t", "2")
+	tm.waitExit()
+}
+
+func TestCommandsActOnTheWindowTheyRunIn(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	// A command in a window prints the new window's target and leaves
+	// focus where it is.
+	tm.typeLine(binary + " split-right --no-focus; " + binary + " rename-window mine")
+	tm.waitFor("1:2")
+	tm.waitFor("╭─ 1 mine ")
+	tm.waitFor("╭─ 2 sh ")
+	tm.typeLine("echo left-$((3))")
+	tm.waitFor("│left-3")
+	for _, l := range tm.lines() {
+		if c := column(l, "│left-3"); c > 49 {
+			t.Fatalf("window 1 should keep focus: %q", l)
+		}
+	}
+}
+
+func TestSessionsFromTheCommandLine(t *testing.T) {
+	runtime := runtimeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	dir := namedDir(t, "work-dir")
+
+	if out := tm.mustFloe("ls"); out != "NAME  WINDOWS  CLIENTS\n1     1        1\n" {
+		t.Fatalf("ls:\n%s", out)
+	}
+	if out := tm.mustFloe("new", "-d", "-s", "work", "-c", dir); out != "work\n" {
+		t.Fatalf("new -d printed %q", out)
+	}
+	// It runs with no one attached, and scripts can use it straight away.
+	tm.mustFloe("run", "-t", "work:1", "pwd")
+	if out := tm.mustFloe("wait-output", "-t", "work:1", "--match", "work-dir", "--timeout", "10s"); !strings.HasSuffix(out, "/work-dir\n") {
+		t.Fatalf("its first window should start in %s: %q", dir, out)
+	}
+	if out := tm.mustFloe("new-window", "-t", "work"); out != "work:2\n" {
+		t.Fatalf("new-window -t work printed %q", out)
+	}
+	var sessions []struct {
+		Name             string
+		Windows, Clients int
+	}
+	if err := json.Unmarshal([]byte(tm.mustFloe("ls", "--json")), &sessions); err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 2 || sessions[1].Name != "work" || sessions[1].Windows != 2 || sessions[1].Clients != 0 {
+		t.Fatalf("ls --json: %+v", sessions)
+	}
+	if tm.badge() != "1" {
+		t.Fatalf("the terminal should still show session 1, not %q", tm.badge())
+	}
+	tm.expectExit(1, "session already exists", "new", "-d", "-s", "work")
+
+	// Another terminal attaches to it by name.
+	other := launchWith(t, options{w: 100, h: 30, runtime: runtime, args: []string{"attach", "work"}})
+	other.waitBadge("work")
+	other.waitFor("work-dir")
+
+	tm.mustFloe("rename-session", "-t", "work", "play")
+	other.waitBadge("play")
+	tm.mustFloe("kill-session", "play")
+	other.waitBadge("1")
+	if out := tm.mustFloe("ls"); out != "NAME  WINDOWS  CLIENTS\n1     1        2\n" {
+		t.Fatalf("ls after kill-session:\n%s", out)
+	}
+	tm.expectExit(1, `no session called "play"`, "kill-session", "-t", "play")
+}
+
+func TestAttachAndNewSayWhatIsWrongBeforeTakingTheTerminal(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	r := tm.floe("", "attach", "nope")
+	if r.code != 1 || !strings.Contains(r.stderr, `session "nope": unknown session`) {
+		t.Fatalf("attach nope: %+v", r)
+	}
+	// Inside floe there is a session on screen already.
+	tm.typeLine(binary + " attach 1; echo code=$?")
+	tm.waitFor("code=1")
+	tm.waitFor("already inside floe")
+	tm.typeLine(binary + " new -d -s inner; echo code=$?")
+	tm.waitFor("inner")
+	tm.waitFor("code=0")
+}
+
+func TestNewMakesASessionAndShowsIt(t *testing.T) {
+	dir := namedDir(t, "fresh-dir")
+	tm := launchWith(t, options{w: 100, h: 30, args: []string{"new", "-s", "fresh", "-c", dir}})
+	tm.waitBadge("fresh")
+	tm.waitPrompts(1)
+	tm.typeLine("pwd")
+	tm.waitFor("fresh-dir")
+}
+
+// namedDir makes a directory with a name of its own, to look for on
+// screen, where a long temporary path might be cut off.
+func namedDir(t *testing.T, name string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), name)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestCommandsExplainMistakes(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	tm.expectExit(2, `unknown command "frobnicate"`, "frobnicate")
+	tm.expectExit(2, "only works from the keyboard", "theme")
+	tm.expectExit(2, "flag provided but not defined: -x", "new-window", "-x")
+	tm.expectExit(2, "rename-window takes the NAME", "rename-window")
+	tm.expectExit(2, "give either --match TEXT or --regex RE", "wait-output", "-t", "1:1")
+	tm.expectExit(2, "--regex", "wait-output", "-t", "1:1", "--regex", "(")
+	tm.expectExit(1, `"1:9": no such window`, "read", "-t", "1:9")
+	tm.expectExit(1, "no such window", "kill-window", "-t", "nope:1")
+	tm.expectExit(1, "no session or window", "new-window", "-t", "nope")
+
+	help := tm.mustFloe("help")
+	for _, want := range []string{"new-window", "split-right", "send-keys", "wait-output", "kill-session", "tidy", "Exit codes:"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("floe help should list %s:\n%s", want, help)
+		}
+	}
+	if out := tm.mustFloe("send-keys", "--help"); !strings.HasPrefix(out, "usage: floe send-keys [-t TARGET] [-l] KEYS...") {
+		t.Errorf("send-keys --help:\n%s", out)
+	}
+	if out := tm.mustFloe("help", "run"); !strings.HasPrefix(out, "usage: floe run ") {
+		t.Errorf("help run:\n%s", out)
+	}
+}
+
+func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
+	runtime := runtimeDir(t)
+	// Only what floe needs, and no FLOE variables, which would point it at
+	// the server of the floe these tests may run in.
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
+		"XDG_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
+	tm := &term{t: t, env: env}
+	for _, args := range [][]string{{"ls"}, {"new-window"}, {"run", "-t", "1:1", "ls"}, {"kill-session"}} {
+		tm.expectExit(1, "no floe server is running", args...)
+	}
+	tm.expectExit(1, "no floe server is running", "kill-server")
+}

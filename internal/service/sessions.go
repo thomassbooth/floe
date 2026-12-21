@@ -14,18 +14,26 @@ type sessionService struct {
 	windows *windowService
 
 	anyCreated bool
+	// startIn holds, for sessions made with a directory and not started
+	// yet, where their first window starts.
+	startIn map[domain.SessionID]string
 }
 
 func newSessionService(server *domain.Server, host PaneHost, windows *windowService) *sessionService {
-	return &sessionService{server: server, host: host, windows: windows}
+	return &sessionService{server: server, host: host, windows: windows, startIn: make(map[domain.SessionID]string)}
 }
 
-func (s *sessionService) create(name string) (*domain.Session, error) {
+// create makes a session whose first window starts in dir, or where the
+// server would start it when dir is empty.
+func (s *sessionService) create(name, dir string) (*domain.Session, error) {
 	sess, err := s.server.CreateSession(name)
 	if err != nil {
 		return nil, err
 	}
 	s.anyCreated = true
+	if dir != "" {
+		s.startIn[sess.ID()] = dir
+	}
 	return sess, nil
 }
 
@@ -36,7 +44,7 @@ func (s *sessionService) find(name string) (*domain.Session, error) {
 		if sess, ok := s.server.MostRecentSession(0); ok {
 			return sess, nil
 		}
-		return s.create("")
+		return s.create("", "")
 	}
 	sess, ok := s.server.SessionByName(name)
 	if !ok {
@@ -55,9 +63,10 @@ func (s *sessionService) ensureStarted(sess *domain.Session) (bool, error) {
 	if sess.Started() || sess.Area().Empty() {
 		return false, nil
 	}
-	if err := s.windows.open(sess, 0, domain.Right); err != nil {
+	if err := s.windows.open(sess, 0, domain.Right, s.startIn[sess.ID()]); err != nil {
 		return false, err
 	}
+	delete(s.startIn, sess.ID())
 	return true, nil
 }
 
@@ -73,6 +82,7 @@ func (s *sessionService) kill(sess *domain.Session) bool {
 
 // remove forgets a session whose windows have all closed.
 func (s *sessionService) remove(sess *domain.Session) {
+	delete(s.startIn, sess.ID())
 	_ = s.server.RemoveSession(sess.ID())
 }
 

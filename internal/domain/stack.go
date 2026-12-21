@@ -45,6 +45,18 @@ func (s *Stack) Raise(id WindowID) bool {
 	return true
 }
 
+// Lower moves a window to just behind another. It reports whether the
+// order changed.
+func (s *Stack) Lower(id, behind WindowID) bool {
+	i, j := slices.Index(s.order, id), slices.Index(s.order, behind)
+	if i < 0 || j < 0 || i == j || i == j-1 {
+		return false
+	}
+	order := slices.Delete(slices.Clone(s.order), i, i+1)
+	s.order = slices.Insert(order, slices.Index(order, behind), id)
+	return true
+}
+
 // Frame returns where a window is.
 func (s *Stack) Frame(id WindowID) (Rect, bool) {
 	r, ok := s.frames[id]

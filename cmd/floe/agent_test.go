@@ -28,7 +28,7 @@ func TestParseArgsTakesFlagsAnywhere(t *testing.T) {
 		{args: []string{"main:2", "-x"}, err: "flag provided but not defined: -x"},
 		{args: nil, rest: nil},
 	} {
-		flags := newFlags("prompt")
+		flags := newFlags("agent prompt")
 		wait := flags.Bool("wait", false, "")
 		rest, err := parseArgs(flags, tc.args)
 		switch {
@@ -42,7 +42,7 @@ func TestParseArgsTakesFlagsAnywhere(t *testing.T) {
 			t.Errorf("%q: got %q, wait %v; want %q, %v", tc.args, rest, *wait, tc.rest, tc.wait)
 		}
 	}
-	flags := newFlags("list")
+	flags := newFlags("agent list")
 	if _, err := parseArgs(flags, []string{"-h"}); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h gave %v, want flag.ErrHelp", err)
 	}
@@ -55,7 +55,8 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{errors.New("plain"), 1},
 		{&exitError{code: exitTimeout, err: errTimedOut}, 124},
-		{fmt.Errorf("wrapped: %w", &exitError{code: exitBlocked, err: errors.New("b")}), 2},
+		{fmt.Errorf("wrapped: %w", &exitError{code: exitBlocked, err: errors.New("b")}), 4},
+		{usageErr(errors.New("bad flag")), 2},
 		{describe(&exitError{code: exitTimeout, err: errTimedOut}, domain.WindowInfo{SessionName: "s", Window: 1}, "to be idle"), 124},
 	} {
 		if got := exitCode(tc.err); got != tc.code {

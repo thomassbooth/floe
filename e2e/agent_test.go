@@ -23,7 +23,7 @@ func TestAnAgentReportShowsOnItsWindow(t *testing.T) {
 	tm.typeLine(binary + " agent report working --kind claude; echo code=$?")
 	tm.waitFor("code=0")
 	tm.typeLine(binary + " agent report asleep; echo code=$?")
-	tm.waitFor("code=1")
+	tm.waitFor("code=2")
 	tm.waitFor(`unknown agent state "asleep"`)
 }
 
@@ -161,9 +161,9 @@ func TestAgentStartPromptReadAndWait(t *testing.T) {
 	}
 
 	// A blocked agent ends a wait for it to finish, and refuses prompts.
-	tm.expectExit(2, "Allow it?", "agent", "prompt", target, "block", "--wait", "--timeout", "10s")
-	tm.expectExit(2, "blocked", "agent", "prompt", target, "anything")
-	tm.expectExit(2, "Allow it?", "agent", "wait", target, "--until", "done")
+	tm.expectExit(4, "Allow it?", "agent", "prompt", target, "block", "--wait", "--timeout", "10s")
+	tm.expectExit(4, "blocked", "agent", "prompt", target, "anything")
+	tm.expectExit(4, "Allow it?", "agent", "wait", target, "--until", "done")
 
 	// The agent exits and its window closes.
 	tm.typeLine("quit") // it has focus, and a blocked agent takes no prompts
@@ -182,6 +182,27 @@ func TestAgentStartWithAPromptWaitsForTheAgentToBeReady(t *testing.T) {
 		t.Fatalf("start printed %q", out)
 	}
 	tm.waitFor("got: first task")
+}
+
+func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	out := tm.mustFloe("agent", "start", "--no-focus", "--name", "helper", "--prompt", "background task", "--wait", fakeAgent(t))
+	if strings.TrimSpace(out) != "1:2" {
+		t.Fatalf("start printed %q", out)
+	}
+	if got := tm.mustFloe("agent", "read", "1:2"); !strings.Contains(got, "got: background task") {
+		t.Fatalf("the agent should have its prompt:\n%s", got)
+	}
+	// It opened behind window 1, which kept focus.
+	tm.waitFor(" 2 helper ")
+	tm.typeLine("echo still-mine")
+	tm.waitFor("still-mine")
+	if s := tm.screen(); strings.Contains(s, "╭─ 2 helper") || !strings.HasPrefix(s, "╭─ 1 ") {
+		t.Fatalf("window 1 should stay in front:\n%s", s)
+	}
 }
 
 func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
@@ -299,8 +320,8 @@ func TestAgentErrorsForUnknownTargets(t *testing.T) {
 	tm.expectExit(1, "no such window", "agent", "wait", "7")
 	tm.expectExit(1, "no such window", "agent", "prompt", "1:7", "hi")
 	tm.expectExit(1, "not inside floe", "agent", "read")
-	tm.expectExit(1, "--until takes", "agent", "wait", "1:1", "--until", "soon")
-	tm.expectExit(1, "unknown agent command", "agent", "frobnicate")
+	tm.expectExit(2, "--until takes", "agent", "wait", "1:1", "--until", "soon")
+	tm.expectExit(2, "unknown agent command", "agent", "frobnicate")
 }
 
 func TestAgentStartInAWorktree(t *testing.T) {
@@ -376,7 +397,67 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	if got, _ := os.ReadFile(settings); string(got) != "{\n  \"model\": \"opus\"\n}\n" {
 		t.Fatalf("after uninstall: %q", got)
 	}
-	tm.expectExit(1, "not \"codex\"", "agent", "install", "codex")
+	tm.expectExit(2, "not \"codex\"", "agent", "install", "codex")
+}
+
+func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	dir := t.TempDir()
+	tm.env = append(tm.env, "CLAUDE_CONFIG_DIR="+dir)
+	skill := filepath.Join(dir, "skills", "floe", "SKILL.md")
+
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Added floe's skill in "+skill) {
+		t.Fatalf("install:\n%s", out)
+	}
+	got, err := os.ReadFile(skill)
+	if err != nil || !strings.HasPrefix(string(got), "---\nname: floe\n") || !strings.Contains(string(got), "floe rename-window") {
+		t.Fatalf("the skill: %v\n%s", err, got)
+	}
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude skill: installed in "+skill) {
+		t.Fatalf("status:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "floe's skill is already in") {
+		t.Fatalf("second install:\n%s", out)
+	}
+
+	// One left by an older floe is brought up to date.
+	if err := os.WriteFile(skill, []byte("---\nname: floe\n---\n<!-- Installed by floe: old -->\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude skill: out of date") {
+		t.Fatalf("status:\n%s", out)
+	}
+	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Updated floe's skill in "+skill) {
+		t.Fatalf("update:\n%s", out)
+	}
+	if now, _ := os.ReadFile(skill); string(now) != string(got) {
+		t.Fatal("the skill should be the current one again")
+	}
+
+	if out := tm.mustFloe("agent", "uninstall", "claude"); !strings.Contains(out, "Removed floe's skill from "+skill) {
+		t.Fatalf("uninstall:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Dir(skill)); !os.IsNotExist(err) {
+		t.Fatalf("the skill's directory should be gone: %v", err)
+	}
+
+	// A skill of someone else's by that name is never touched.
+	mine := "---\nname: floe\ndescription: my notes\n---\n"
+	if err := os.MkdirAll(filepath.Dir(skill), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(skill, []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"install", "uninstall"} {
+		if r := tm.floe("", "agent", op, "claude"); r.code != 0 || !strings.Contains(r.stderr, "it is not floe's skill") {
+			t.Fatalf("%s with a skill not floe's: %+v", op, r)
+		}
+	}
+	if now, _ := os.ReadFile(skill); string(now) != mine {
+		t.Fatalf("someone else's skill changed: %q", now)
+	}
 }
 
 func TestAgentReadIncludesTheHistory(t *testing.T) {

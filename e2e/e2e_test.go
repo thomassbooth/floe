@@ -91,6 +91,9 @@ type options struct {
 	sidebar bool
 	// env is added to floe's environment, after everything else.
 	env []string
+	// args are floe's arguments, such as attach work; none attaches as
+	// floe on its own does.
+	args []string
 }
 
 func launchWith(t *testing.T, o options) *term {
@@ -138,7 +141,7 @@ func launchWith(t *testing.T, o options) *term {
 	if o.binary == "" {
 		o.binary = binary
 	}
-	cmd := exec.Command(o.binary)
+	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
 	if err != nil {

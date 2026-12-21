@@ -141,12 +141,14 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			res.Session = recent.ID()
 		}
 		return res
-	case domain.StartAgent:
-		w, err := s.startAgent(c)
-		if err != nil {
-			return domain.Result{Err: err}
+	case domain.ListSessions:
+		return domain.Result{Sessions: s.server.Infos()}
+	case domain.CreateSession:
+		if c.Detached {
+			return s.createDetached(c)
 		}
-		return domain.Result{Windows: []domain.WindowInfo{w}}
+	case domain.Scripted:
+		return s.scripted(c)
 	}
 	return domain.Result{Err: s.apply(client, cmd)}
 }
@@ -167,7 +169,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		}
 		return s.attach(client, sess)
 	case domain.CreateSession:
-		sess, err := s.sessions.create(c.Name)
+		sess, err := s.sessions.create(c.Name, c.Dir)
 		if err != nil {
 			return err
 		}
@@ -198,8 +200,12 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			id = sess.ID()
 		}
 		return s.killSession(id)
-	case domain.Scripted:
-		return s.applyScripted(c)
+	case domain.WatchPane:
+		if _, ok := s.server.SessionForPane(c.Pane); !ok {
+			return errWindowGone
+		}
+		s.clients.watch(client, c.Pane)
+		return nil
 	case domain.ReportAgent:
 		sess, changed, err := s.agents.report(c)
 		if changed {
@@ -224,6 +230,26 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	return s.applyTo(sess, cmd)
 }
 
+// createDetached makes a session that no one is attached to, laid out in
+// the space it will likely be shown in, and starts its first window, so
+// scripts can open windows in it straight away.
+func (s *Service) createDetached(c domain.CreateSession) domain.Result {
+	sess, err := s.sessions.create(c.Name, c.Dir)
+	if err != nil {
+		return domain.Result{Err: err}
+	}
+	s.listChanged = true
+	s.layout.setArea(sess, s.server.DetachedArea())
+	s.markDirty(sess.ID())
+	s.refreshArea(sess.ID())
+	for _, info := range s.server.Infos() {
+		if info.ID == sess.ID() {
+			return domain.Result{Sessions: []domain.SessionInfo{info}}
+		}
+	}
+	return domain.Result{Err: fmt.Errorf("session %q ended as it started", sess.Name())}
+}
+
 // killSession ends a session and every window in it.
 func (s *Service) killSession(id domain.SessionID) error {
 	sess, ok := s.server.Session(id)
@@ -245,7 +271,7 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	case domain.RenameSession:
 		err = s.sessions.rename(sess, c.Name)
 	case domain.SplitWindow:
-		err = s.windows.open(sess, c.ID, c.Dir)
+		err = s.windows.open(sess, c.ID, c.Dir, "")
 	case domain.NewWindow:
 		err = s.windows.openAt(sess, c.Frame)
 	case domain.CloseWindow:
@@ -334,6 +360,7 @@ func (s *Service) refreshArea(id domain.SessionID) {
 func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
+	s.clients.forgetPane(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
 		return
@@ -416,6 +443,7 @@ func (s *Service) paneOutput() {
 			continue
 		}
 		sessions[sess.ID()] = true
+		s.clients.signalWatchers(p)
 		if s.activity.printed(sess, p) {
 			s.markDirty(sess.ID())
 		}

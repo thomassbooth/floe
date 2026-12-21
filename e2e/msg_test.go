@@ -63,7 +63,7 @@ func TestMsgCannotSwitchSessions(t *testing.T) {
 	tm.waitPrompts(1)
 
 	tm.typeLine(binary + " msg next-session; echo code=$?")
-	tm.waitFor("code=1")
+	tm.waitFor("code=2")
 	tm.waitFor("next-session only works from the keyboard")
 }
 
@@ -73,8 +73,8 @@ func TestMsgReportsMistakesWithAnExitCode(t *testing.T) {
 	tm.waitPrompts(1)
 
 	tm.typeLine(binary + " msg bogus; echo code=$?")
-	tm.waitFor("code=1")
-	tm.waitFor(`unknown message "bogus"`)
+	tm.waitFor("code=2")
+	tm.waitFor(`unknown command "bogus"`)
 }
 
 func TestMsgFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {

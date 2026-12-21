@@ -18,6 +18,9 @@ type Result struct {
 	// which a script outside floe means when it names a window without
 	// its session. Zero when there are no sessions.
 	Session SessionID
+	// Sessions answers ListSessions, and CreateSession with Detached set
+	// with the session it made.
+	Sessions []SessionInfo
 }
 
 // SetArea tells the server how much screen space the client has for
@@ -33,10 +36,18 @@ type AttachSession struct {
 }
 
 // CreateSession creates a session and attaches the client to it. An empty Name
-// picks a number.
+// picks a number. Dir, when set, is where the session's first window
+// starts. Detached creates the session without attaching anyone, laid out
+// in the space of the terminal used last, or DefaultArea, until someone
+// attaches; Result.Sessions then holds it.
 type CreateSession struct {
-	Name string
+	Name     string
+	Dir      string
+	Detached bool
 }
+
+// ListSessions asks for every session, in Result.Sessions.
+type ListSessions struct{}
 
 // SwitchSession attaches the client to another session.
 type SwitchSession struct {
@@ -219,17 +230,46 @@ type ReportAgent struct {
 // and the most recently used session, in Result.Session.
 type ListWindows struct{}
 
-// StartAgent opens a window running Program, such as an agent, instead of
-// a shell. The window opens in the session named Session, or else the one
-// showing pane From, or else the most recently used. Dir is where it runs,
-// or else From's directory. Name, when set, names the window. The window
-// closes when the program exits. Result.Windows holds the new window.
-type StartAgent struct {
-	From    PaneID
-	Session string
-	Dir     string
-	Program Program
-	Name    string
+// CreateWindow opens a window for a script, and answers with it in
+// Result.Windows. With Split it splits window ID, or the focused one when
+// ID is zero, taking the half on the Side side; otherwise it floats on top
+// of the others, centered, as NewWindow opens one. It runs Program, or the
+// shell when that is empty, in Dir, or else in the directory of the
+// window it splits or the focused one. A window running a program closes
+// when the program exits. Name, when set, names the window. Background
+// leaves focus where it is: the new window goes behind the focused one,
+// so whoever is typing there carries on undisturbed.
+type CreateWindow struct {
+	Split      bool
+	ID         WindowID
+	Side       Direction
+	Dir        string
+	Program    Program
+	Name       string
+	Background bool
+}
+
+// SendKeys types Keys into a window's pane, in order: the focused
+// window's when Window is zero.
+type SendKeys struct {
+	Window WindowID
+	Keys   []Key
+}
+
+// RunCommand types Line into a window's shell and presses enter: the
+// focused window's when Window is zero. It is refused unless the shell is
+// at its prompt, with no program in front of it, so the line can never be
+// taken as an answer by a program that happens to be running.
+type RunCommand struct {
+	Window WindowID
+	Line   string
+}
+
+// WatchPane asks for a Changed signal whenever Pane's screen changes, as
+// clients viewing its session get, until the client disconnects. It lets
+// a script that is not attached wait for output without polling.
+type WatchPane struct {
+	Pane PaneID
 }
 
 // Program is what a pane runs instead of the shell.
@@ -302,7 +342,11 @@ func (Paste) command()            {}
 func (Scripted) command()         {}
 func (ReportAgent) command()      {}
 func (ListWindows) command()      {}
-func (StartAgent) command()       {}
+func (CreateWindow) command()     {}
+func (SendKeys) command()         {}
+func (RunCommand) command()       {}
+func (WatchPane) command()        {}
+func (ListSessions) command()     {}
 func (PromptAgent) command()      {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}

@@ -48,7 +48,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 	samples := []domain.Command{
 		domain.SetArea{Size: domain.Size{W: 80, H: 23}},
 		domain.AttachSession{Name: "work"},
-		domain.CreateSession{Name: "play"},
+		domain.CreateSession{Name: "play", Dir: "/src", Detached: true},
 		domain.SwitchSession{ID: 3},
 		domain.CycleSession{Delta: -1},
 		domain.RenameSession{Name: "renamed"},
@@ -73,7 +73,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.RestoreMinimized{},
 		domain.TogglePin{ID: 4},
 		domain.RenameWindow{ID: 3, Name: "build"},
-		domain.Scripted{Pane: 7, Command: domain.RenameWindow{Name: "logs"}},
+		domain.Scripted{Pane: 7, Session: 2, Command: domain.RenameWindow{Name: "logs"}},
 		domain.ReportAgent{
 			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42,
 			NewTurn: true,
@@ -82,7 +82,11 @@ func TestEveryCommandCrosses(t *testing.T) {
 			Running: []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
 		},
 		domain.ListWindows{},
-		domain.StartAgent{From: 7, Session: "work", Dir: "/src", Name: "reviewer", Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
+		domain.ListSessions{},
+		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
+		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
+		domain.RunCommand{Window: 3, Line: "make test"},
+		domain.WatchPane{Pane: 7},
 		domain.PromptAgent{Pane: 7, Text: "fix it"},
 		domain.FocusAgent{},
 		domain.ShowWindow{Session: 2, Window: 3},
@@ -174,7 +178,10 @@ func TestCommandRequestsAndRepliesCross(t *testing.T) {
 		t.Fatalf("a success should cross as no error, got %v", got.Result.Err)
 	}
 
-	listed := CommandReply{ID: 9, Result: domain.Result{Windows: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 2, Pane: 3, Label: "zsh"}}}}
+	listed := CommandReply{ID: 9, Result: domain.Result{
+		Windows:  []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 2, Pane: 3, Label: "zsh"}},
+		Sessions: []domain.SessionInfo{{ID: 1, Name: "main", Windows: 2, Clients: 1}},
+	}}
 	if got := roundTrip(t, listed); !reflect.DeepEqual(got, listed) {
 		t.Fatalf("got %#v, want %#v", got, listed)
 	}

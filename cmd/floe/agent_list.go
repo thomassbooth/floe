@@ -67,7 +67,7 @@ func statusOf(a domain.Agent) string {
 
 // listAgents prints the agents, or every window.
 func listAgents(args []string) error {
-	flags := newFlags("list")
+	flags := newFlags("agent list")
 	all := flags.Bool("all", false, "list every window")
 	asJSON := flags.Bool("json", false, "print JSON")
 	rest, err := parseArgs(flags, args)
@@ -77,7 +77,7 @@ func listAgents(args []string) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
 		return err
 	}
-	conn, err := connectAgents()
+	conn, err := connectServer()
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func ago(d time.Duration) string {
 // agentEvents prints each agent's status, then each change, until
 // interrupted or the server stops.
 func agentEvents(args []string) error {
-	flags := newFlags("events")
+	flags := newFlags("agent events")
 	asJSON := flags.Bool("json", false, "print JSON lines")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
@@ -167,7 +167,7 @@ func agentEvents(args []string) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
 		return err
 	}
-	conn, err := connectAgents()
+	conn, err := connectServer()
 	if err != nil {
 		return err
 	}
