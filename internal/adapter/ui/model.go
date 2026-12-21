@@ -88,6 +88,13 @@ type Model struct {
 	layout   domain.Snapshot
 	snap     domain.Snapshot
 	sessionX int
+	// areaX is where the area the server was last told about starts.
+	// placing is set while the screen waits for the server to lay the
+	// windows out in it, and placings counts those waits, so that a
+	// timeout knows whether it is about the latest.
+	areaX    int
+	placing  bool
+	placings int
 	// sidebar is whether this client wants the sidebar, which its key
 	// turns on and off, and sidebarSetting what floe.conf last said.
 	// sidebarDue is when the ages in it next need redrawing, if a tick
@@ -215,8 +222,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.placeSession()
-		m.sendArea()
+		moved, wait := m.placeSession()
+		if !moved {
+			m.sendArea()
+		}
+		return m, wait
 
 	case tea.BackgroundColorMsg:
 		// Until a theme is picked, match the terminal: light themes for
@@ -236,6 +246,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case sidebarTickMsg:
 		m.sidebarTicked(msg)
+
+	case placeTimeoutMsg:
+		m.placeTimedOut(msg)
 
 	case tea.KeyPressMsg:
 		m.notice, m.info, m.alert = "", "", nil
@@ -359,7 +372,7 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 	case input.ActionDetach:
 		m.DetachedFrom = m.snap.Name
 	case input.ActionSidebar:
-		m.toggleSidebar()
+		return m.toggleSidebar()
 	}
 	return nil
 }

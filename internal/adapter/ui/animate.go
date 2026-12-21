@@ -78,8 +78,21 @@ func farApart(a, b domain.Rect) bool {
 // when the terminal or the session changes, since there is nothing to
 // follow then.
 func (m *Model) setLayout(next domain.Snapshot) tea.Cmd {
-	prev := m.snap
 	m.layout = next
+	// The sidebar comes with the session's first agent and goes with its
+	// last, and the windows then get the room that is left. The screen
+	// keeps its arrangement until the server has laid them out in it.
+	_, wait := m.placeSession()
+	if m.placing && next.Area.Size() == m.areaSize() {
+		m.placed()
+		return wait
+	}
+	return tea.Batch(wait, m.showLayout(next))
+}
+
+// showLayout draws a layout for the area the screen is arranged for.
+func (m *Model) showLayout(next domain.Snapshot) tea.Cmd {
+	prev := m.snap
 	next = shiftSnapshot(next, m.sessionX)
 	m.snap = next
 	if !m.animate || m.drag != nil || len(prev.Windows) == 0 ||

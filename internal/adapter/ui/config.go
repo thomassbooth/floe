@@ -60,7 +60,8 @@ func (m Model) waitConfig() tea.Msg {
 // report goes.
 func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 	changed := m.useConfig(msg.config)
-	m.placeSession()
+	// The sidebar setting may have given the windows room or taken it.
+	_, wait := m.placeSession()
 	wasBroken := m.configNotice != ""
 	switch {
 	case msg.config.Notice != "":
@@ -72,7 +73,7 @@ func (m *Model) configLoaded(msg configLoadedMsg) tea.Cmd {
 		m.info = configReloaded
 	}
 	m.configNotice = msg.config.Notice
-	return m.waitConfig
+	return tea.Batch(wait, m.waitConfig)
 }
 
 // useConfig switches to c and reports whether that changed anything other

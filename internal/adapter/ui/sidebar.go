@@ -16,7 +16,8 @@ import (
 )
 
 // This file is the sidebar: a panel down the left of the screen that lists
-// the session's windows and what the coding agents in them are doing. The
+// the coding agents in the session's windows, what they are doing and
+// their subagents. It shows only while the session has agents, and the
 // windows sit to its right. The server places them in an area as wide as
 // what is left, and the client moves its copy of the layout across by the
 // sidebar's width (see placeSession), so whatever works in screen cells,
@@ -73,51 +74,100 @@ func shiftSnapshot(s domain.Snapshot, dx int) domain.Snapshot {
 	return s
 }
 
-// sidebarShown reports whether the sidebar is on screen: wanted, and with
-// room for it.
+// sidebarShown reports whether the sidebar is on screen: wanted, with
+// room for it, and with agents in the session to show. It is only about
+// agents, so a session without any keeps the whole screen for its windows.
 func (m Model) sidebarShown() bool {
-	return m.sidebar && m.width >= sidebarMinScreen && m.height > statusBarHeight
+	return m.sidebar && m.width >= sidebarMinScreen && m.height > statusBarHeight && hasAgents(m.layout)
 }
 
+// hasAgents reports whether a coding agent runs in any of the session's
+// windows.
+func hasAgents(s domain.Snapshot) bool {
+	return slices.ContainsFunc(s.Windows, func(w domain.WindowView) bool { return w.Agent.Active() })
+}
+
+// placeTimeout is how long the screen waits for the server to lay the
+// windows out in a new area before it moves them there itself. The server
+// answers well within it, unless it lays the session out for another
+// client, one that has been used since.
+const placeTimeout = 250 * time.Millisecond
+
+// placeTimeoutMsg ends the wait for the server's layout of a new area. n
+// is the wait it is about.
+type placeTimeoutMsg struct{ n int }
+
 // placeSession puts the session's area right of the sidebar when it shows,
-// or at the left edge when it does not. It reports whether that moved the
-// area, which the server then needs to hear about.
-func (m *Model) placeSession() bool {
+// or at the left edge when it does not, and tells the server when that
+// moves it. It reports whether it did, with a timeout for the wait.
+//
+// The screen keeps its arrangement until the server's layout for the new
+// area comes (see placed): moving the old layout across would show the
+// windows for a moment cut off by the screen's edge, or short of it.
+func (m *Model) placeSession() (moved bool, wait tea.Cmd) {
 	x := 0
 	if m.sidebarShown() {
 		x = sidebarWidth
 	}
-	if x == m.sessionX {
-		return false
+	if x == m.areaX {
+		return false, nil
 	}
-	m.sessionX = x
-	m.snap = shiftSnapshot(m.layout, x)
+	m.areaX = x
+	m.sendArea()
+	// Back to the area on screen before the server answered, there is
+	// nothing to wait for.
+	m.placing = x != m.sessionX
+	if !m.placing {
+		return true, nil
+	}
+	m.placings++
+	n := m.placings
+	return true, tea.Tick(placeTimeout, func(time.Time) tea.Msg { return placeTimeoutMsg{n: n} })
+}
+
+// placed arranges the screen for the area the server was last told about,
+// showing or hiding the sidebar.
+func (m *Model) placed() {
+	m.placing = false
+	m.sessionX = m.areaX
+	m.snap = shiftSnapshot(m.layout, m.sessionX)
 	// Windows jump to the new area: animating them there from where they
 	// were would sweep them under the sidebar.
 	m.anim = nil
 	m.dropStaleSelection()
-	return true
 }
 
-// sendArea tells the server how much room the windows have: the screen
-// above the status bar, less the sidebar.
+// placeTimedOut stops waiting for the server's layout of a new area.
+func (m *Model) placeTimedOut(msg placeTimeoutMsg) {
+	if m.placing && msg.n == m.placings {
+		m.placed()
+	}
+}
+
+// areaSize is how much room the windows have: the screen above the status
+// bar, less the sidebar.
+func (m Model) areaSize() domain.Size {
+	return domain.Size{W: max(m.width-m.areaX, 0), H: max(m.height-statusBarHeight, 0)}
+}
+
+// sendArea tells the server how much room the windows have.
 func (m *Model) sendArea() {
-	m.backend.Apply(domain.SetArea{Size: domain.Size{
-		W: max(m.width-m.sessionX, 0),
-		H: max(m.height-statusBarHeight, 0),
-	}})
+	m.backend.Apply(domain.SetArea{Size: m.areaSize()})
 }
 
 // toggleSidebar shows or hides the sidebar for this client. Hiding it gives
 // its room to the windows, and showing it takes the room back.
-func (m *Model) toggleSidebar() {
+func (m *Model) toggleSidebar() tea.Cmd {
 	m.sidebar = !m.sidebar
-	if m.placeSession() {
-		m.sendArea()
-	}
-	if m.sidebar && !m.sidebarShown() {
+	_, wait := m.placeSession()
+	switch {
+	case !m.sidebar:
+	case m.width < sidebarMinScreen:
 		m.info = fmt.Sprintf("the sidebar shows from %d columns", sidebarMinScreen)
+	case !hasAgents(m.layout):
+		m.info = "the sidebar shows while agents run"
 	}
+	return wait
 }
 
 // sidebarClick handles a press on the sidebar. A left click on a window's
@@ -163,7 +213,7 @@ func (m Model) sidebarLayout() sidebarView {
 	name := panel.Foreground(t.Accent).Bold(true).Render(ansi.Truncate(m.sessionLabel(), nameRoom, "…"))
 	v.lines = append(v.lines, fill(panel.Render(" ")+name, counts+panel.Render(" "), panel), blank)
 
-	windows := slices.Clone(m.snap.Windows)
+	windows := slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
 	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
 	now := m.now()
 	entries := make([][]string, len(windows))
@@ -362,7 +412,7 @@ type sidebarTickMsg struct{ due time.Time }
 // tickSidebar makes sure the sidebar is redrawn when one of its ages next
 // changes, and no sooner: a minute old age needs no redraw for a minute.
 func (m *Model) tickSidebar() tea.Cmd {
-	if !m.sidebarShown() {
+	if m.sessionX == 0 {
 		return nil
 	}
 	now := m.now()

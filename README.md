@@ -178,7 +178,7 @@ twice to send `ctrl+b` itself to the program in the window.
 | Keys | Action |
 |---|---|
 | `t` | Pick a theme, with a live preview |
-| `b` | Hide or show the sidebar of windows and agents in this terminal |
+| `b` | Hide or show the sidebar of agents and their subagents in this terminal |
 
 ### Arrange mode
 
@@ -252,7 +252,7 @@ fps 120
 | `dim-unfocused` | `on` or `off` | `on` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
-| `sidebar` | `on` or `off`: list the session's windows and what their agents are doing on the left, in terminals at least 100 columns wide | `on` |
+| `sidebar` | `on` or `off`: while the session has agents, list them and their subagents on the left, in terminals at least 100 columns wide | `on` |
 
 Changes apply as soon as you save, as with `keybinds.conf`. If a line is
 wrong, floe says which in the status bar and keeps the settings it had, or
@@ -268,7 +268,7 @@ terminal shows up in every other one attached.
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
 | Click _ / □ / × in a title bar | Minimize / maximize / close the window |
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
-| Click a window in the sidebar | The same |
+| Click an agent in the sidebar | Focus its window, bringing it back if minimized |
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
 | Click the agent count, such as `?1 ✓2` | List every agent |
@@ -342,12 +342,15 @@ What you see:
   look, and `•` one at work.
 - The status bar counts agents in every session, such as `?1 ✓2 •3`, and
   the session list counts each session's.
-- The sidebar on the left lists the session's windows. Under each agent it
-  shows what the agent asks or is doing, and the subagents it started, as a
-  small tree: `•` at work, `?` asking, `✓` finished. Click an entry to go to
-  that window. `ctrl+b b` hides or shows it, `sidebar off` in `floe.conf`
-  starts without it, and it hides by itself in a terminal under 100 columns
-  wide, so the windows keep room enough.
+- While any window in the session has an agent, a sidebar on the left lists
+  the agents, and the windows make room for it. Under each it shows what
+  the agent asks or is doing, and the subagents it started, as a small
+  tree: `•` at work, `?` asking, `✓` finished. Windows without an agent are
+  not listed, and once the last agent exits the sidebar goes and the
+  windows get the whole width back. Click an entry to go to that window.
+  `ctrl+b b` hides or shows it, `sidebar off` in `floe.conf` starts without
+  it, and it hides by itself in a terminal under 100 columns wide, so the
+  windows keep room enough.
 - When an agent starts waiting and you are not looking at it, the status
   bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
