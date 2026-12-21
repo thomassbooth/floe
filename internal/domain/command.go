@@ -200,13 +200,11 @@ type ReportAgent struct {
 	State   AgentState
 	Message string
 	Seq     int64
-	// Doing, when set, says in a few words what the agent is doing now.
-	Doing string
 	// NewTurn says the agent started on a new prompt, so the subagents
 	// that finished before it are past.
 	NewTurn bool
 	// Task, when set, makes the report about one of the agent's subagents
-	// rather than the agent itself: State, Message and Doing above are
+	// rather than the agent itself: State and Message above are
 	// then left out.
 	Task *TaskReport
 	// Settled says Running lists every subagent still running, as an

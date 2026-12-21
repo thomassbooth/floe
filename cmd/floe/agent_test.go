@@ -189,7 +189,7 @@ func TestHookReportsFromClaudeCodesInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := hookReports(in, nil)
-	if err != nil || len(got) != 2 || got[0].State != domain.AgentWorking || got[0].Doing != "Running subagents" ||
+	if err != nil || len(got) != 2 || got[0].State != domain.AgentWorking ||
 		got[1].Task == nil || got[1].Task.Kind != "Explore" || got[1].Task.ID != "" {
 		t.Fatalf("got %+v, %v", got, err)
 	}

@@ -19,7 +19,7 @@ type agentService struct {
 	server *domain.Server
 	now    func() time.Time
 	// reported is each pane's latest report about the agent itself, and
-	// activity what it and its subagents reported doing.
+	// activity what it reported about its subagents.
 	reported map[domain.PaneID]sighting
 	activity map[domain.PaneID]activity
 	// seq is the order number of the latest report about each agent and
@@ -37,11 +37,13 @@ type sighting struct {
 	kind    string
 	state   domain.AgentState
 	message string
+	// branch is the git branch the screen's watcher found the agent on.
+	// Agents do not report it.
+	branch string
 }
 
-// activity is what a reporting agent said it and its subagents are doing.
+// activity is what a reporting agent said about its subagents.
 type activity struct {
-	doing string
 	tasks []domain.Task
 	// pending is set when a subagent finished while the agent was idle:
 	// the agent wakes up to take in what it found, so it is not done yet.
@@ -107,12 +109,8 @@ func (a *agentService) agentReported(r domain.ReportAgent) {
 	// found.
 	act.pending = false
 	if r.NewTurn {
-		act.doing = ""
 		act.tasks = domain.ForgetFinished(act.tasks)
 		a.forgetStreams(r.Pane, act.tasks)
-	}
-	if r.Doing != "" {
-		act.doing = r.Doing
 	}
 	if r.Settled {
 		act.tasks = domain.SettleTasks(act.tasks, r.Running, a.now())
@@ -169,7 +167,7 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 	if n.Agent == domain.AgentNone {
 		delete(a.seen, n.Pane)
 	} else {
-		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent}
+		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent, branch: n.Branch}
 	}
 	// Only a change from what was seen before counts as news. The screen
 	// still shows the agent at rest for a moment after a hook says it took
@@ -202,7 +200,8 @@ func (a *agentService) update(sess *domain.Session, pane domain.PaneID) bool {
 		now.kind = "agent"
 	}
 	changed := sess.SetAgent(pane, now.kind, now.state, now.message, a.now(), a.watched(sess, pane))
-	return sess.SetActivity(pane, act.doing, act.tasks) || changed
+	changed = sess.SetBranch(pane, seen.branch) || changed
+	return sess.SetTasks(pane, act.tasks) || changed
 }
 
 // withTasks is the state a window shows for an agent and its subagents

@@ -323,9 +323,8 @@ floe agent install claude    # outside floe, the hooks do nothing
 floe agent uninstall claude  # takes out floe's hooks, and only those
 ```
 
-With the hooks floe also knows what Claude Code is doing, in a few words
-such as `Editing main.go`, and every subagent it starts, with what it was
-asked to do. A window stays at work while a subagent it started still
+With the hooks floe also knows every subagent Claude Code starts, with
+what it was asked to do. A window stays at work while a subagent it started still
 runs, and a subagent that asks for permission makes its window ask. If
 you installed the hooks with an older floe, run the install again to add
 the one for subagents finishing.
@@ -346,8 +345,10 @@ What you see:
   the session list counts each session's.
 - While any window in the session has an agent, a sidebar on the left lists
   the agents, and the windows make room for it. Under each it shows what
-  the agent asks or is doing, and the subagents it started, as a small
-  tree: `•` at work, `?` asking, `✓` finished. Windows without an agent are
+  the agent asks, the git branch it works on, and the subagents it
+  started, as a small tree: `•` at work, `?` asking, `✓` finished. Name a
+  window after its task (`ctrl+b ,`) and its entry says what each agent is
+  working on. Windows without an agent are
   not listed, and once the last agent exits the sidebar goes and the
   windows get the whole width back. Click an entry to go to that window.
   `ctrl+b b` hides or shows it, `sidebar off` in `floe.conf` starts without

@@ -14,17 +14,17 @@ func TestUpdateTasksMatchesSubagentsToWhatAnnouncedThem(t *testing.T) {
 	tasks = UpdateTasks(tasks, TaskReport{Kind: "Explore", Description: "Read the notes", State: AgentWorking}, t0)
 
 	// Their first tool calls name them, oldest first.
-	tasks = UpdateTasks(tasks, TaskReport{ID: "a1", Kind: "Explore", State: AgentWorking, Doing: "Finding *.txt"}, t0)
-	tasks = UpdateTasks(tasks, TaskReport{ID: "a2", Kind: "Explore", State: AgentWorking, Doing: "Reading notes.txt"}, t0)
-	if len(tasks) != 2 || tasks[0].ID != "a1" || tasks[0].Description != "List text files" || tasks[0].Doing != "Finding *.txt" ||
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a1", Kind: "Explore", State: AgentWorking}, t0)
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a2", Kind: "Explore", State: AgentWorking}, t0)
+	if len(tasks) != 2 || tasks[0].ID != "a1" || tasks[0].Description != "List text files" ||
 		tasks[1].ID != "a2" || tasks[1].Description != "Read the notes" {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 
-	// Finishing keeps what it was doing unless the report says more.
+	// Finishing keeps what the report leaves out.
 	t1 := t0.Add(time.Minute)
-	tasks = UpdateTasks(tasks, TaskReport{ID: "a1", State: AgentIdle, Doing: "Found notes.txt"}, t1)
-	if got := tasks[0]; !got.Finished() || got.Doing != "Found notes.txt" || !got.Since.Equal(t1) || got.Kind != "Explore" {
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a1", State: AgentIdle}, t1)
+	if got := tasks[0]; !got.Finished() || got.Description != "List text files" || !got.Since.Equal(t1) || got.Kind != "Explore" {
 		t.Fatalf("finished task = %+v", got)
 	}
 }

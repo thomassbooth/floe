@@ -434,3 +434,23 @@ func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
 		t.Fatalf("b went to the background, yet was asked %d times", n)
 	}
 }
+
+// The screen's watcher finds the branch an agent works on; it stays on the
+// window, even while hooks report the agent's state, until the agent goes.
+func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Branch: "fix-login"})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Branch == "fix-login" })
+
+	script := h.connect()
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentWorking, Seq: 1}))
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking }); a.Branch != "fix-login" {
+		t.Fatalf("a report should keep the branch: %+v", a)
+	}
+
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Branch != "" {
+		t.Fatalf("an agent that left should take its branch: %+v", a)
+	}
+}

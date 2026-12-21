@@ -76,8 +76,8 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.Scripted{Pane: 7, Command: domain.RenameWindow{Name: "logs"}},
 		domain.ReportAgent{
 			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42,
-			Doing: "Editing main.go", NewTurn: true,
-			Task:    &domain.TaskReport{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Doing: "Reading go.mod"},
+			NewTurn: true,
+			Task:    &domain.TaskReport{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?"},
 			Settled: true,
 			Running: []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
 		},
@@ -103,10 +103,9 @@ func TestEveryEventCrosses(t *testing.T) {
 	agent := domain.Agent{
 		Kind: "claude", State: domain.AgentIdle, Message: "",
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
-		Doing: "Both subagents finished",
 		Tasks: []domain.Task{{
 			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
-			Doing: "Reading go.mod", Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
+			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
 		}},
 	}
 	snap := domain.Snapshot{

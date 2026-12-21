@@ -378,12 +378,15 @@ const fakeClaude = `printf ' Do you want to proceed?\n \342\235\257 1. Yes\n   2
 sleep 30`
 
 func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
+	// The agent runs in a git repository, on a branch.
+	repo := t.TempDir()
+	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/fix-login\n")
 	h := newTestHost(t)
-	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{})
+	h.Spawn(1, domain.Size{W: 80, H: 10}, repo, 0, domain.Program{})
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 
 	h.Paste(1, writeScript(t, "claude", fakeClaude)+"\r")
-	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true, Branch: "fix-login"})
 
 	h.SendKey(1, domain.Key{Code: 'c', Mod: domain.ModCtrl})
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
@@ -400,7 +403,7 @@ func TestHelperProcess(t *testing.T) {
 
 func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 	h := newTestHost(t)
-	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{})
+	h.Spawn(1, domain.Size{W: 80, H: 10}, t.TempDir(), 0, domain.Program{})
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -414,7 +417,7 @@ func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 
 func TestHostSeesAnAgentRunAsAProgram(t *testing.T) {
 	h := newTestHost(t)
-	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
+	h.Spawn(1, domain.Size{W: 80, H: 10}, t.TempDir(), 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true})
 	h.Kill(1)
 	waitExited(t, h, 1)

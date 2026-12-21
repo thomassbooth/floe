@@ -39,42 +39,42 @@ func TestClaudeReport(t *testing.T) {
 		{"start", `{"hook_event_name":"SessionStart","source":"startup"}`, []domain.ReportAgent{{State: domain.AgentIdle, NewTurn: true}}},
 		{"compact", `{"hook_event_name":"SessionStart","source":"compact"}`, []domain.ReportAgent{{State: domain.AgentIdle}}},
 		{"starting a subagent", capturedAgentPre, []domain.ReportAgent{
-			{State: domain.AgentWorking, Doing: "Running subagents"},
+			{State: domain.AgentWorking},
 			task(domain.TaskReport{Kind: "Explore", Description: "List text files", State: domain.AgentWorking}),
 		}},
 		{"older Task tool", `{"hook_event_name":"PreToolUse","tool_name":"Task","tool_input":{"description":"Plan it","subagent_type":"Plan"}}`, []domain.ReportAgent{
-			{State: domain.AgentWorking, Doing: "Running subagents"},
+			{State: domain.AgentWorking},
 			task(domain.TaskReport{Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}),
 		}},
 		{"subagent tool call", capturedSubPre, []domain.ReportAgent{
-			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", State: domain.AgentWorking, Doing: "Finding *.txt"}),
+			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", State: domain.AgentWorking}),
 		}},
 		{"subagent tool done", capturedSubPost, []domain.ReportAgent{
 			task(domain.TaskReport{ID: "a2687dbe6f4c9c86c", Kind: "Explore", State: domain.AgentWorking}),
 		}},
 		{"subagent stops", capturedSubStop, []domain.ReportAgent{
-			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", State: domain.AgentIdle, Doing: "The *.txt glob in the hookcap directory matched one file:"}),
+			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", State: domain.AgentIdle}),
 		}},
 		{"subagent asks", subagentAsks, []domain.ReportAgent{
 			task(domain.TaskReport{ID: "bg1", Kind: "general-purpose", State: domain.AgentBlocked, Message: "Claude needs your permission to use Bash"}),
 		}},
 		{"foreground subagent returns", capturedAgentEnd, []domain.ReportAgent{
-			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", Description: "List text files", State: domain.AgentIdle, Doing: "The *.txt glob matched one file:"}),
+			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", Description: "List text files", State: domain.AgentIdle}),
 		}},
 		{"background subagent launched", backgroundLaunched, []domain.ReportAgent{
 			task(domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking}),
 		}},
 		{"stop", capturedStop, []domain.ReportAgent{
-			{State: domain.AgentIdle, Doing: "Both Explore subagents finished. The only *.txt file is notes.txt, and it contains hello.", Settled: true},
+			{State: domain.AgentIdle, Settled: true},
 		}},
 		{"stop with a subagent in the background", backgroundStop, []domain.ReportAgent{{
-			State: domain.AgentIdle, Doing: "Started", Settled: true,
+			State: domain.AgentIdle, Settled: true,
 			Running: []domain.TaskReport{{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking}},
 		}}},
 		{"stop from an older version", `{"hook_event_name":"Stop"}`, []domain.ReportAgent{{State: domain.AgentIdle}}},
 		{"agent result without an ID", `{"hook_event_name":"PostToolUse","tool_name":"Task","tool_response":"done"}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
-		{"main tool done keeps what it is doing", `{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
-		{"odd tool input", `{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":7}}`, []domain.ReportAgent{{State: domain.AgentWorking, Doing: "Using Read"}}},
+		{"main tool done keeps it working", `{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
+		{"odd tool input", `{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":7}}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
 		{"blocked", `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Allow?"}`, []domain.ReportAgent{{State: domain.AgentBlocked, Message: "Allow?"}}},
 		{"subagent idle notice", `{"hook_event_name":"Notification","agent_id":"x","notification_type":"idle_prompt"}`, nil},
 		{"subagent stop from an older version", `{"hook_event_name":"SubagentStop"}`, nil},
@@ -104,50 +104,6 @@ func show(rs []domain.ReportAgent) string {
 		b.WriteString("; ")
 	}
 	return b.String()
-}
-
-func TestClaudeDoing(t *testing.T) {
-	for _, tc := range []struct {
-		tool, input, want string
-	}{
-		{"Bash", `{"command":"go test ./...","description":"Run the tests"}`, "Run the tests"},
-		{"Bash", `{"command":"\n  make build\nmake test"}`, "Running make build"},
-		{"Read", `{"file_path":"/src/internal/domain/agent.go"}`, "Reading agent.go"},
-		{"Edit", `{"file_path":"/src/main.go"}`, "Editing main.go"},
-		{"MultiEdit", `{"file_path":"/src/a.go"}`, "Editing a.go"},
-		{"Write", `{"file_path":"/src/new.go"}`, "Writing new.go"},
-		{"NotebookEdit", `{"notebook_path":"/n/plot.ipynb"}`, "Editing plot.ipynb"},
-		{"Grep", `{"pattern":"func main"}`, "Searching for func main"},
-		{"Glob", `{"pattern":"**/*.go"}`, "Finding **/*.go"},
-		{"WebFetch", `{"url":"https://go.dev/doc/go1.26","prompt":"x"}`, "Reading go.dev"},
-		{"WebSearch", `{"query":"gob nil slices"}`, "Searching the web for gob nil slices"},
-		{"TodoWrite", `{"todos":[]}`, "Updating its plan"},
-		{"Skill", `{"skill":"review"}`, "Using the review skill"},
-		{"Agent", `{"subagent_type":"Explore"}`, "Running subagents"},
-		{"mcp__github__create_issue", `{}`, "Using create_issue from github"},
-		{"mcp__broken", `{}`, "Using mcp__broken"},
-		{"LSP", `{}`, "Using LSP"},
-		{"Read", `{}`, "Using Read"},
-		{"", `{}`, ""},
-	} {
-		in := ClaudeInput{ToolInput: []byte(tc.input)}
-		if got := claudeDoing(tc.tool, in.toolInput()); got != tc.want {
-			t.Errorf("%s %s: got %q, want %q", tc.tool, tc.input, got, tc.want)
-		}
-	}
-}
-
-func TestSummaryTakesTheGistOfMarkdown(t *testing.T) {
-	for in, want := range map[string]string{
-		"\n\n## **Done.** All `tests` pass\nmore": "Done. All tests pass",
-		"- first point\n- second":                 "first point",
-		"> quoted":                                "quoted",
-		"":                                        "",
-	} {
-		if got := summary(in); got != want {
-			t.Errorf("summary(%q) = %q, want %q", in, got, want)
-		}
-	}
 }
 
 func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {

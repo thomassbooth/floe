@@ -171,9 +171,8 @@ Code hook, put in place by `floe agent install claude` (`adapter/hooks`),
 runs `floe agent report --hook`, which works out the state from the hook's
 event and sends `ReportAgent`.
 
-The hooks say more than the state (`adapter/hooks/claude_report.go`): what
-the agent is doing, from the tool it is calling, and news of its
-subagents, which Claude Code tells apart by an `agent_id` on their events.
+The hooks say more than the state (`adapter/hooks/claude_report.go`):
+they bring news of the agent's subagents, which Claude Code tells apart by an `agent_id` on their events.
 Such a report carries a `TaskReport` and leaves the agent's own state
 alone. `domain.UpdateTasks` matches a subagent to the call that announced
 it, by kind and in order, since the announcement comes before the
@@ -182,6 +181,12 @@ lists as running when it stops. Hooks run side by side, so each agent and
 subagent orders its own reports. The window shows the agent and its
 subagents together: blocked when one of them asks, and at work while one
 still runs, even after the agent itself has stopped.
+
+The watcher also finds the git branch an agent works on: it looks up the
+agent process's directory every few seconds, since on macOS that takes
+`lsof`, and reads the repository's `HEAD` on every look, so a checkout
+shows at once (`adapter/terminal/git.go`). It rides on `NoticeAgent` as
+`Branch`.
 
 Hooks do not run for everything, though: Claude Code runs none when
 escape cuts a turn short or says no to a question. So when the screen
