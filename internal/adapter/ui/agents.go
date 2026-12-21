@@ -172,57 +172,51 @@ type agentAlert struct {
 }
 
 // agentsChanged takes a new list of agents. Each agent that has just
-// become blocked or done, while no one here is looking at it, raises an
-// alert in the status bar and, when notifications are on, a desktop
-// notification. A list that comes before the client knows how things
-// stood is how they already were, so it raises nothing.
-func (m *Model) agentsChanged(list []domain.WindowInfo) tea.Cmd {
+// become blocked or done, while this client is not showing it, raises an
+// alert in the status bar. A list that comes before the client knows how
+// things stood is how they already were, so it raises nothing. Desktop
+// notifications are the server's call, since only it knows which of the
+// attached terminals is in front of the user.
+func (m *Model) agentsChanged(list []domain.WindowInfo) {
 	prev, known := m.agents, m.agentsKnown
 	m.agents, m.agentsKnown = list, true
 	if !known {
-		return nil
+		return
 	}
 	before := make(map[domain.PaneID]string, len(prev))
 	for _, w := range prev {
 		before[w.Pane] = w.Agent.Status()
 	}
-	var waiting []domain.WindowInfo
-	for _, w := range list {
-		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() {
-			waiting = append(waiting, w)
-		}
-	}
-	if len(waiting) == 0 {
-		return nil
-	}
-
-	var cmds []tea.Cmd
 	var unseen []domain.WindowInfo
-	for _, w := range waiting {
-		looking := m.looksAt(w)
-		if !looking {
+	for _, w := range list {
+		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() && !m.looksAt(w) {
 			unseen = append(unseen, w)
 		}
-		// Someone may be looking at the window but not at the terminal.
-		if m.notify && (!looking || m.blurred) {
-			cmds = append(cmds, tea.Raw(desktopNotification(alertText(w, true))))
-		}
 	}
-	if len(unseen) > 0 {
-		unseen = sortAgents(unseen)
-		first := unseen[0]
-		text := alertText(first, false)
-		if more := len(unseen) - 1; more > 0 {
-			text += fmt.Sprintf(" · %d more", more)
-		}
-		if key := m.bindingKey("next-agent"); key != "" {
-			text += " · " + key
-		}
-		look, _ := lookOf(first.Agent, m.theme)
-		m.alert = &agentAlert{text: text, look: look}
-		m.info = ""
+	if len(unseen) == 0 {
+		return
 	}
-	return tea.Batch(cmds...)
+	unseen = sortAgents(unseen)
+	first := unseen[0]
+	text := alertText(first, false)
+	if more := len(unseen) - 1; more > 0 {
+		text += fmt.Sprintf(" · %d more", more)
+	}
+	if key := m.bindingKey("next-agent"); key != "" {
+		text += " · " + key
+	}
+	look, _ := lookOf(first.Agent, m.theme)
+	m.alert = &agentAlert{text: text, look: look}
+	m.info = ""
+}
+
+// notifyDesktop raises a desktop notification about an agent that needs
+// someone, when notifications are on.
+func (m Model) notifyDesktop(w domain.WindowInfo) tea.Cmd {
+	if !m.notify {
+		return nil
+	}
+	return tea.Raw(desktopNotification(alertText(w, true)))
 }
 
 // looksAt reports whether this client shows w: it is the focused window of

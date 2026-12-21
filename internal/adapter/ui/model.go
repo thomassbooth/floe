@@ -109,9 +109,6 @@ type Model struct {
 	// notify sends desktop notifications through the terminal when an
 	// agent wants someone.
 	notify bool
-	// blurred is set while the terminal reports it does not have the
-	// desktop's focus, when no one can be looking at any window.
-	blurred bool
 	// scroll is how many lines each pane is scrolled up into its history,
 	// and seen how long that history was when last checked, so new output
 	// can be kept from moving a scrolled view.
@@ -218,10 +215,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case tea.FocusMsg:
-		m.blurred = false
+		m.backend.Apply(domain.TerminalFocus{Focused: true})
 
 	case tea.BlurMsg:
-		m.blurred = true
+		m.backend.Apply(domain.TerminalFocus{Focused: false})
 
 	case agentListTickMsg:
 		return m, m.agentListTicked()
@@ -270,7 +267,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		case domain.SessionsChanged:
 			m.sessions = ev
 		case domain.AgentsChanged:
-			return m, tea.Batch(m.waitEvent, m.agentsChanged(ev.Agents))
+			m.agentsChanged(ev.Agents)
+		case domain.AgentNeedsYou:
+			return m, tea.Batch(m.waitEvent, m.notifyDesktop(ev.Agent))
 		case domain.ClipboardSet:
 			return m, tea.Batch(m.waitEvent, tea.SetClipboard(ev.Text))
 		case domain.CommandFailed:

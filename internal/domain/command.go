@@ -251,6 +251,13 @@ type ShowWindow struct {
 	Window  WindowID
 }
 
+// TerminalFocus says whether the client's terminal has the desktop's
+// focus, from the terminal's focus reports. While it does not, an agent
+// that finishes in the window on screen has finished unseen.
+type TerminalFocus struct {
+	Focused bool
+}
+
 func (SetArea) command()          {}
 func (AttachSession) command()    {}
 func (CreateSession) command()    {}
@@ -285,3 +292,4 @@ func (StartAgent) command()       {}
 func (PromptAgent) command()      {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}
+func (TerminalFocus) command()    {}

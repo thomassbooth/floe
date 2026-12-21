@@ -80,6 +80,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.PromptAgent{Pane: 7, Text: "fix it"},
 		domain.FocusAgent{},
 		domain.ShowWindow{Session: 2, Window: 3},
+		domain.TerminalFocus{Focused: true},
 	}
 	if len(samples) != len(commands) {
 		t.Fatalf("%d samples for %d registered commands", len(samples), len(commands))
@@ -118,6 +119,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.CommandFailed{Command: domain.FocusWindow{ID: 9}},
 		domain.Detached{},
 		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}}},
+		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
 	}
 	if len(samples) != len(events) {
 		t.Fatalf("%d samples for %d registered events", len(samples), len(events))

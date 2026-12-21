@@ -94,7 +94,12 @@ func (s *Service) handle(req request) {
 			req.answer(domain.Result{Err: errDisconnected})
 			return
 		}
-		s.server.Touch(req.client)
+		// A terminal going to the background is the user leaving it, not
+		// using it, so it is the one command that does not count as
+		// activity.
+		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused {
+			s.server.Touch(req.client)
+		}
 		res := s.run(req.client, req.cmd)
 		switch {
 		case req.reply != nil:
@@ -207,6 +212,9 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		return s.focusAgent(client)
 	case domain.ShowWindow:
 		return s.showWindow(client, c.Session, c.Window)
+	case domain.TerminalFocus:
+		s.terminalFocus(client, c.Focused)
+		return nil
 	}
 
 	sess, ok := s.clients.session(client)
@@ -262,6 +270,23 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	}
 	s.markDirty(sess.ID())
 	return nil
+}
+
+// terminalFocus records whether a client's terminal has the desktop's
+// focus. Coming back to it, the user sees the focused window, and its
+// agent with it.
+func (s *Service) terminalFocus(client domain.ClientID, focused bool) {
+	s.server.SetClientFocus(client, focused)
+	if !focused {
+		return
+	}
+	sess, ok := s.clients.session(client)
+	if !ok {
+		return
+	}
+	if w, ok := sess.Focused(); ok && sess.MarkSeen(w.ID) {
+		s.markDirty(sess.ID())
+	}
 }
 
 // attach moves a client to a session, resizing both the session it left and
@@ -428,7 +453,12 @@ func (s *Service) publish() {
 	}
 	clear(s.dirty)
 	s.listChanged = false
-	if agents, changed := s.agents.changes(); changed {
+	if agents, needy, changed := s.agents.changes(); changed {
 		s.clients.broadcast(domain.AgentsChanged{Agents: agents})
+		for _, w := range needy {
+			if c, ok := s.agents.notifyAbout(w); ok {
+				s.clients.send(c, domain.AgentNeedsYou{Agent: w})
+			}
+		}
 	}
 }

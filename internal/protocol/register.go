@@ -26,10 +26,12 @@ var (
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
 		domain.ReportAgent{}, domain.ListWindows{}, domain.StartAgent{},
 		domain.PromptAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
+		domain.TerminalFocus{},
 	}
 	events = []domain.Event{
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},
 		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{},
+		domain.AgentNeedsYou{},
 	}
 )
 

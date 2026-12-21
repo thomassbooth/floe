@@ -62,8 +62,9 @@ your programs: run `floe` again and everything is where you left it.
 - **Coding agents.** floe knows when Claude Code, Codex, Gemini CLI and
   other agents run in its windows, and whether each is working, done or
   waiting for you. A window whose agent needs an answer stands out,
-  `ctrl+b g` jumps to the one that has waited longest, and your terminal
-  can notify you. Scripts, or other agents, can start agents in worktrees
+  `ctrl+b g` jumps to the one that has waited longest, and the terminal
+  you used last can notify you, even about the window on screen while you
+  are in another app. Scripts, or other agents, can start agents in worktrees
   of their own, prompt them and wait for them with `floe agent`.
 - **Scriptable.** `floe msg split-right` or `floe msg rename-window logs`
   from a script acts on the window the script runs in.

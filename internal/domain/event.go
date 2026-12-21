@@ -48,9 +48,18 @@ type AgentsChanged struct {
 	Agents []WindowInfo
 }
 
+// AgentNeedsYou asks a client to raise a desktop notification about an
+// agent that has just become blocked or done unseen. Only the most
+// recently active client gets it, so one agent raises one notification
+// however many terminals are attached.
+type AgentNeedsYou struct {
+	Agent WindowInfo
+}
+
 func (LayoutChanged) event()   {}
 func (SessionsChanged) event() {}
 func (ClipboardSet) event()    {}
 func (CommandFailed) event()   {}
 func (Detached) event()        {}
 func (AgentsChanged) event()   {}
+func (AgentNeedsYou) event()   {}

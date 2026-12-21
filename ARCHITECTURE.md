@@ -173,13 +173,19 @@ event and sends `ReportAgent`.
 
 The service (`service/agents.go`) merges the two, the agent's own word
 winning until it exits, and keeps the result on the window in the domain,
-which also marks an agent that finished while no one was looking. Clients
-see it in their layouts, and every client, attached or not, is sent the
-whole list as `AgentsChanged` when it connects and whenever it changes.
-That is what the UI counts and notifies from, and what `floe agent wait`
-and `events` follow without attaching. `floe agent start` and `prompt` are
-`StartAgent` and `PromptAgent`, whose windows run a program instead of a
-shell.
+which also marks an agent that finished while no one was looking. No one
+is looking when no client shows the window, or when every terminal showing
+it is in the background: the UI turns the terminal's focus reports into
+`TerminalFocus`. Clients see agents in their layouts, and every client,
+attached or not, is sent the whole list as `AgentsChanged` when it
+connects and whenever it changes. That is what the UI counts and alerts
+from, and what `floe agent wait` and `events` follow without attaching.
+Desktop notifications are the server's call, since only it sees every
+terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
+the most recently active client alone, unless that client shows the
+agent's window in a terminal in front of the user. `floe agent start` and
+`prompt` are `StartAgent` and `PromptAgent`, whose windows run a program
+instead of a shell.
 
 ## Why the split was cheap
 

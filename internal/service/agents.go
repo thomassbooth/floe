@@ -99,9 +99,10 @@ func (a *agentService) update(sess *domain.Session, pane domain.PaneID) bool {
 }
 
 // watched reports whether someone is looking at a pane: its window has
-// focus in a session that a client is showing.
+// focus in a session that a client is showing, in a terminal that has the
+// desktop's focus.
 func (a *agentService) watched(sess *domain.Session, pane domain.PaneID) bool {
-	if len(a.server.ClientsOf(sess.ID())) == 0 {
+	if !a.server.Watched(sess.ID()) {
 		return false
 	}
 	w, ok := sess.Focused()
@@ -116,14 +117,45 @@ func (a *agentService) forget(pane domain.PaneID) {
 }
 
 // changes returns the list of agents if it differs from the one clients
-// were last sent, and remembers it as sent.
-func (a *agentService) changes() ([]domain.WindowInfo, bool) {
+// were last sent, and remembers it as sent. With it come the agents that
+// have just come to need someone: blocked, or done unseen.
+func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool) {
 	now := a.server.Agents()
 	if slices.Equal(now, a.sent) {
-		return nil, false
+		return nil, nil, false
+	}
+	before := make(map[domain.PaneID]string, len(a.sent))
+	for _, w := range a.sent {
+		before[w.Pane] = w.Agent.Status()
+	}
+	for _, w := range now {
+		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() {
+			needy = append(needy, w)
+		}
 	}
 	a.sent = now
-	return now, true
+	return now, needy, true
+}
+
+// notifyAbout picks the client to raise a desktop notification about an
+// agent that needs someone: the most recently active, since that is the
+// terminal in front of whoever uses floe, and asking every client would
+// raise one notification per terminal. It reports false when nobody needs
+// telling, because that client shows the agent's window in a terminal
+// with the desktop's focus.
+func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) {
+	c, ok := a.server.MostRecentClient()
+	if !ok {
+		return 0, false
+	}
+	if c.Session == w.Session && !c.Background {
+		if sess, ok := a.server.Session(w.Session); ok {
+			if f, ok := sess.Focused(); ok && f.ID == w.Window {
+				return 0, false
+			}
+		}
+	}
+	return c.ID, true
 }
 
 // list returns the agents as clients were last told.

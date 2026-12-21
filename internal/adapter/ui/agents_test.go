@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -377,33 +378,26 @@ func raws(cmd tea.Cmd) []string {
 
 func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
 	c := newClient(t)
-	c.m.notify = true
 	first := []domain.WindowInfo{agentIn(1, "work", 2, 2, working)}
-	if out := raws(c.m.agentsChanged(first)); len(out) > 0 || c.m.alert != nil {
+	if c.m.agentsChanged(first); c.m.alert != nil {
 		t.Fatal("the agents there when the client connects raise nothing")
 	}
-	c.m.agentsKnown = true
 
-	waiting := []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
-	out := raws(c.m.agentsChanged(waiting))
-	if want := "\x1b]9;floe: claude in work:2 needs you: Allow rm -rf build?\a"; len(out) != 1 || out[0] != want {
-		t.Fatalf("notifications %q, want %q", out, want)
-	}
+	c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)})
 	if c.m.alert == nil || c.m.alert.text != "claude in work:2 needs you · ctrl+b g" {
 		t.Fatalf("alert %+v", c.m.alert)
 	}
 
 	// Still blocked, with another question: nothing new.
 	c.m.alert = nil
-	again := []domain.WindowInfo{agentIn(1, "work", 2, 2, domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "And this?"})}
-	if out := raws(c.m.agentsChanged(again)); len(out) > 0 || c.m.alert != nil {
+	c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "And this?"})})
+	if c.m.alert != nil {
 		t.Fatal("an agent that stays blocked raises nothing more")
 	}
 
-	finished := []domain.WindowInfo{agentIn(1, "work", 2, 2, done)}
-	out = raws(c.m.agentsChanged(finished))
-	if len(out) != 1 || !strings.Contains(out[0], "codex in work:2 is done") || c.m.alert == nil {
-		t.Fatalf("done should notify, got %q and alert %+v", out, c.m.alert)
+	c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, done)})
+	if c.m.alert == nil {
+		t.Fatal("done should raise an alert")
 	}
 	if line, _ := c.m.statusBar(c.m.width); !strings.Contains(ansi.Strip(line), "✓ codex in work:2 is done") {
 		t.Fatalf("the status bar should show the alert: %q", ansi.Strip(line))
@@ -416,36 +410,48 @@ func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
 
 func TestNoAlertForTheWindowOnScreen(t *testing.T) {
 	c := newClient(t)
-	c.m.notify, c.m.agentsKnown = true, true
+	c.m.agentsKnown = true
 	c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 1, 1, working)})
-	if out := raws(c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 1, 1, blocked)})); len(out) > 0 || c.m.alert != nil {
-		t.Fatalf("the focused window's agent is in view: got %q, %+v", out, c.m.alert)
-	}
-
-	// Unless the terminal is in the background: then the desktop hears.
-	c.send(tea.BlurMsg{})
-	c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 1, 1, working)})
-	if out := raws(c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 1, 1, blocked)})); len(out) != 1 || c.m.alert != nil {
-		t.Fatalf("with the terminal in the background: got %q, %+v", out, c.m.alert)
-	}
-	c.send(tea.FocusMsg{})
-	if c.m.blurred {
-		t.Fatal("focus should come back")
+	if c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 1, 1, blocked)}); c.m.alert != nil {
+		t.Fatalf("the focused window's agent is in view: %+v", c.m.alert)
 	}
 
 	// The same window in another session is not on screen.
 	c.m.agentsChanged(nil)
-	if out := raws(c.m.agentsChanged([]domain.WindowInfo{agentIn(2, "play", 1, 9, blocked)})); len(out) != 1 || c.m.alert == nil {
-		t.Fatalf("an agent in another session: got %q, %+v", out, c.m.alert)
+	if c.m.agentsChanged([]domain.WindowInfo{agentIn(2, "play", 1, 9, blocked)}); c.m.alert == nil {
+		t.Fatal("an agent in another session should raise an alert")
+	}
+}
+
+func TestTheServerHearsWhenTheTerminalGoesToTheBackground(t *testing.T) {
+	c := newClient(t)
+	c.send(tea.BlurMsg{})
+	c.send(tea.FocusMsg{})
+	want := []domain.Command{domain.TerminalFocus{Focused: false}, domain.TerminalFocus{Focused: true}}
+	if !slices.Equal(c.backend.applied, want) {
+		t.Fatalf("sent %v, want %v", c.backend.applied, want)
+	}
+}
+
+func TestTheDesktopHearsWhatTheServerAsks(t *testing.T) {
+	c := newClient(t)
+	c.m.notify = true
+	out := raws(c.m.notifyDesktop(agentIn(1, "work", 2, 2, blocked)))
+	if want := "\x1b]9;floe: claude in work:2 needs you: Allow rm -rf build?\a"; len(out) != 1 || out[0] != want {
+		t.Fatalf("notifications %q, want %q", out, want)
+	}
+	if out := raws(c.m.notifyDesktop(agentIn(1, "work", 2, 2, done))); len(out) != 1 || !strings.Contains(out[0], "codex in work:2 is done") {
+		t.Fatalf("done should notify, got %q", out)
 	}
 }
 
 func TestNotifyOffKeepsTheAlertButNotTheNotification(t *testing.T) {
 	c := newClient(t)
 	c.m.agentsKnown = true
-	if out := raws(c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, blocked), agentIn(1, "work", 3, 3, done)})); len(out) > 0 {
+	if out := raws(c.m.notifyDesktop(agentIn(1, "work", 2, 2, blocked))); len(out) > 0 {
 		t.Fatalf("notify is off, yet %q", out)
 	}
+	c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, blocked), agentIn(1, "work", 3, 3, done)})
 	if c.m.alert == nil || c.m.alert.text != "claude in work:2 needs you · 1 more · ctrl+b g" {
 		t.Fatalf("alert %+v", c.m.alert)
 	}

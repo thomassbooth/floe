@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -231,5 +232,130 @@ func TestScriptsCannotMoveSomeonesScreenToAnAgent(t *testing.T) {
 		if _, err := aim(cmd, 1); err == nil {
 			t.Errorf("%T should be refused from a script", cmd)
 		}
+	}
+}
+
+// eventsUntil waits for an event matching ok and returns every event up to
+// and including it.
+func (c *testClient) eventsUntil(ok func(domain.Event) bool) []domain.Event {
+	c.t.Helper()
+	var out []domain.Event
+	for {
+		ev := c.next()
+		out = append(out, ev)
+		if ok(ev) {
+			return out
+		}
+	}
+}
+
+// needsYou matches the request to notify the desktop that pane's agent is
+// in state st.
+func needsYou(pane domain.PaneID, st domain.AgentState) func(domain.Event) bool {
+	return func(ev domain.Event) bool {
+		n, ok := ev.(domain.AgentNeedsYou)
+		return ok && n.Agent.Pane == pane && n.Agent.Agent.State == st
+	}
+}
+
+// listed matches a list of agents with pane's in state st.
+func listed(pane domain.PaneID, st domain.AgentState) func(domain.Event) bool {
+	return func(ev domain.Event) bool {
+		l, ok := ev.(domain.AgentsChanged)
+		return ok && slices.ContainsFunc(l.Agents, func(w domain.WindowInfo) bool {
+			return w.Pane == pane && w.Agent.State == st
+		})
+	}
+}
+
+func countNeedsYou(evs []domain.Event) int {
+	n := 0
+	for _, ev := range evs {
+		if _, ok := ev.(domain.AgentNeedsYou); ok {
+			n++
+		}
+	}
+	return n
+}
+
+func TestOnlyTheMostRecentlyActiveClientIsAskedToNotify(t *testing.T) {
+	h := start(t, newFakeHost())
+	a := twoWindows(h) // window 2 focused
+	b := h.open()      // the same session, and active last
+	script := h.connect()
+
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
+	b.eventsUntil(needsYou(1, domain.AgentBlocked))
+
+	// Now a is used, and is the one told when the agent is done.
+	result(t, a.c.Request(domain.SetArea{Size: domain.Size{W: 80, H: 24}}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 3}))
+	if n := countNeedsYou(a.eventsUntil(needsYou(1, domain.AgentIdle))); n != 1 {
+		t.Fatalf("a should be asked once, about done, but was asked %d times", n)
+	}
+
+	// Anything b was asked would come before this list.
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 4}))
+	if n := countNeedsYou(b.eventsUntil(listed(1, domain.AgentWorking))); n != 0 {
+		t.Fatalf("b was no longer the active client, yet was asked %d more times", n)
+	}
+}
+
+func TestNoNotificationForTheWindowOnScreen(t *testing.T) {
+	h := start(t, newFakeHost())
+	v := twoWindows(h) // window 2 focused
+	script := h.connect()
+
+	result(t, script.c.Request(domain.ReportAgent{Pane: 2, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 2, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
+	if n := countNeedsYou(v.eventsUntil(listed(2, domain.AgentWorking))); n != 0 {
+		t.Fatalf("the agent is on screen, yet the client was asked %d times", n)
+	}
+
+	// With the terminal in the background, no one sees the screen.
+	result(t, v.c.Request(domain.TerminalFocus{Focused: false}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 2, Kind: "claude", State: domain.AgentBlocked, Seq: 3}))
+	v.eventsUntil(needsYou(2, domain.AgentBlocked))
+}
+
+func TestAnAgentFinishingOnTheScreenOfABackgroundTerminalIsDone(t *testing.T) {
+	h := start(t, newFakeHost())
+	v := h.open()
+	script := h.connect()
+
+	result(t, v.c.Request(domain.TerminalFocus{Focused: false}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 1}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 2}))
+	v.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Agent.Done() })
+	v.eventsUntil(needsYou(1, domain.AgentIdle))
+
+	// Back in the terminal, the window on screen is seen.
+	result(t, v.c.Request(domain.TerminalFocus{Focused: true}))
+	v.layoutUntil(func(s domain.Snapshot) bool { return !view(t, s, 1).Agent.Done() })
+
+	// And with it in front, finishing on screen is not done.
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 3}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 4}))
+	snap := v.layoutUntil(agentState(1, domain.AgentIdle))
+	if view(t, snap, 1).Agent.Done() {
+		t.Fatal("an agent that finishes on screen in front of the user is seen")
+	}
+}
+
+func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
+	h := start(t, newFakeHost())
+	a := twoWindows(h) // window 2 focused
+	b := h.open()
+	script := h.connect()
+
+	// a is used last; b going to the background must not take that over.
+	result(t, a.c.Request(domain.SetArea{Size: domain.Size{W: 80, H: 24}}))
+	result(t, b.c.Request(domain.TerminalFocus{Focused: false}))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
+	a.eventsUntil(needsYou(1, domain.AgentBlocked))
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
+	if n := countNeedsYou(b.eventsUntil(listed(1, domain.AgentWorking))); n != 0 {
+		t.Fatalf("b went to the background, yet was asked %d times", n)
 	}
 }
