@@ -42,6 +42,11 @@ type PaneHost interface {
 
 // SessionStore keeps sessions between runs; adapter/store implements it.
 type SessionStore interface {
+	// Load leaves nothing behind that Save would destroy: what it cannot
+	// load is kept elsewhere, or Save refuses.
 	Load() ([]domain.SavedSession, error)
+	// Backup keeps a copy of what was loaded, for sessions that could not be
+	// restored, and returns where. If it fails, Save refuses.
+	Backup() (string, error)
 	Save([]domain.SavedSession) error
 }

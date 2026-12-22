@@ -1,10 +1,14 @@
 package store
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -51,6 +55,108 @@ func TestLoadRejectsUnknownVersionsAndJunk(t *testing.T) {
 		if _, err := New(path).Load(); err == nil {
 			t.Errorf("%s should not load", name)
 		}
+	}
+}
+
+func TestAFileThatDoesNotLoadIsKeptUnderANameOfItsOwn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	for n, body := range []string{`{not json`, `{"version": 99, "sessions": []}`} {
+		write(t, path, body)
+		f := New(path)
+		kept := fmt.Sprintf("%s.backup-%d", path, n+1)
+		if _, err := f.Load(); err == nil || !strings.Contains(err.Error(), kept) {
+			t.Fatalf("the error should name %s: %v", kept, err)
+		}
+		if err := f.Save(nil); err != nil {
+			t.Fatal(err)
+		}
+		requireContents(t, kept, body)
+	}
+	requireContents(t, path+".backup-1", `{not json`)
+}
+
+func TestSaveRefusesToReplaceAFileThatCouldNotBeKept(t *testing.T) {
+	skipIfRoot(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sessions.json")
+	write(t, path, `{not json`)
+	chmod(t, dir, 0o500)
+	f := New(path)
+	if _, err := f.Load(); err == nil {
+		t.Fatal("junk should not load")
+	}
+	// Even once it could be written.
+	chmod(t, dir, 0o700)
+	if err := f.Save(nil); err == nil {
+		t.Fatal("Save replaced the only copy")
+	}
+	requireContents(t, path, `{not json`)
+}
+
+func TestSaveRefusesToReplaceAFileThatCouldNotBeRead(t *testing.T) {
+	skipIfRoot(t)
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	good := `{"version": 1, "sessions": []}`
+	write(t, path, good)
+	chmod(t, path, 0)
+	f := New(path)
+	if _, err := f.Load(); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("got %v", err)
+	}
+	chmod(t, path, 0o600)
+	if err := f.Save(nil); err == nil {
+		t.Fatal("Save replaced a file it never read")
+	}
+	requireContents(t, path, good)
+
+	if err := os.Rename(path, path+".mine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Save(nil); err != nil {
+		t.Fatalf("with the file moved away there is nothing to lose: %v", err)
+	}
+}
+
+func TestBackupLeavesTheFileInPlace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	good := `{"version": 1, "sessions": []}`
+	write(t, path, good)
+	kept, err := New(path).Backup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireContents(t, kept, good)
+	requireContents(t, path, good)
+}
+
+// skipIfRoot skips tests that rely on permissions, which root ignores.
+func skipIfRoot(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+}
+
+func write(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// chmod gives access back at the end, so t.TempDir can clean up.
+func chmod(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
+}
+
+func requireContents(t *testing.T, path, want string) {
+	t.Helper()
+	if raw, err := os.ReadFile(path); err != nil || string(raw) != want {
+		t.Fatalf("%s holds %q (%v), want %q", path, raw, err, want)
 	}
 }
 

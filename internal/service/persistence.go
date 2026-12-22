@@ -1,7 +1,9 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -31,8 +33,9 @@ type persistenceService struct {
 	pending chan []domain.SavedSession
 	saved   chan struct{} // closed when the saver has stopped
 
-	// err is the latest load or save error, for clients to see. The saver sets
-	// it from its own goroutine, hence mu.
+	// err is the first load or save error no one has seen yet: a later one must
+	// not hide where unrestored sessions went. The saver sets it from its own
+	// goroutine, hence mu.
 	mu  sync.Mutex
 	err error
 }
@@ -40,10 +43,12 @@ type persistenceService struct {
 func (p *persistenceService) fail(err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.err = err
+	if p.err == nil {
+		p.err = err
+	}
 }
 
-// takeErr returns the latest error, once.
+// takeErr returns the error to show, once.
 func (p *persistenceService) takeErr() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -71,21 +76,24 @@ func newPersistenceService(store SessionStore, host PaneHost, server *domain.Ser
 	return p
 }
 
-// restore skips and reports through err whatever cannot be restored; a shell
-// that cannot start is reported when its exit is.
+// restore skips and reports whatever cannot be restored, after making sure
+// the next save does not lose it; a shell that cannot start is reported when
+// its exit is.
 func (p *persistenceService) restore() {
 	if p.store == nil {
 		return
 	}
 	saved, err := p.store.Load()
 	if err != nil {
-		p.fail(fmt.Errorf("could not restore sessions: %w", err))
+		p.failRestore(err)
 		return
 	}
+	var rejected error
 	for _, ss := range saved {
 		sess, err := p.server.RestoreSession(ss, p.title)
 		if err != nil {
-			p.fail(err)
+			log.Print(err)
+			rejected = cmp.Or(rejected, err)
 			continue
 		}
 		dirs := make(map[domain.WindowID]string, len(ss.Windows))
@@ -98,6 +106,21 @@ func (p *persistenceService) restore() {
 		}
 		p.sessions.restored()
 	}
+	if rejected == nil {
+		return
+	}
+	kept, err := p.store.Backup()
+	if err != nil {
+		p.failRestore(fmt.Errorf("%w; %w", rejected, err))
+		return
+	}
+	p.failRestore(fmt.Errorf("some sessions not restored, all kept in %s: %w", kept, rejected))
+}
+
+// failRestore also logs, since the notice is gone at the next key press.
+func (p *persistenceService) failRestore(err error) {
+	log.Print(err)
+	p.fail(err)
 }
 
 func (p *persistenceService) changed() {
@@ -145,8 +168,8 @@ func (p *persistenceService) saver() {
 	}
 }
 
-// write keeps errors for clients to see on the next connect; they never stop
-// the service.
+// write keeps errors for the next client that attaches; they never stop the
+// service.
 func (p *persistenceService) write(snapshot []domain.SavedSession) {
 	for i := range snapshot {
 		for j := range snapshot[i].Windows {

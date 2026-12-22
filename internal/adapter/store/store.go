@@ -2,6 +2,7 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,9 +17,12 @@ import (
 // version is bumped when older code could not read the format.
 const version = 1
 
-// File is the sessions file.
+// File is the sessions file. It is not safe for concurrent use.
 type File struct {
 	path string
+	// refused is why the file must not be saved over: it holds sessions that
+	// were neither loaded nor kept elsewhere.
+	refused error
 }
 
 // DefaultPath returns the sessions file's path. It follows XDG on every
@@ -66,21 +70,28 @@ type (
 	}
 )
 
-// Load reads the saved sessions. A missing file means none were saved.
+// Load reads the saved sessions. A missing file means none were saved. One
+// it cannot make sense of is moved aside, so that saving does not replace it,
+// and the error says where to. One it cannot read may be fine, so it stays
+// and Save refuses to replace it.
 func (f *File) Load() ([]domain.SavedSession, error) {
 	raw, err := os.ReadFile(f.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("load sessions: %w", err)
+		f.refused = err
+		return nil, fmt.Errorf("sessions not restored, and none will be saved: %w", err)
 	}
-	var d fileData
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return nil, fmt.Errorf("load sessions from %s: %w", f.path, err)
-	}
-	if d.Version != version {
-		return nil, fmt.Errorf("load sessions from %s: unknown version %d", f.path, d.Version)
+	d, err := parse(raw)
+	if err != nil {
+		kept, keepErr := f.Backup()
+		if keepErr != nil {
+			return nil, fmt.Errorf("sessions not restored: %w; %w", err, keepErr)
+		}
+		// The copy is safe, so a file that cannot be removed may be replaced.
+		_ = os.Remove(f.path)
+		return nil, fmt.Errorf("sessions not restored, kept in %s: %w", kept, err)
 	}
 	out := make([]domain.SavedSession, len(d.Sessions))
 	for i, s := range d.Sessions {
@@ -104,8 +115,69 @@ func (f *File) Load() ([]domain.SavedSession, error) {
 	return out, nil
 }
 
+func parse(raw []byte) (fileData, error) {
+	var d fileData
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return fileData{}, err
+	}
+	if d.Version != version {
+		return fileData{}, fmt.Errorf("unknown version %d", d.Version)
+	}
+	return d, nil
+}
+
+// Backup copies the file beside itself, under a name not yet taken, and
+// returns the copy's path. If it fails, Save refuses to replace the file.
+func (f *File) Backup() (string, error) {
+	kept, err := f.backup()
+	if err != nil {
+		f.refused = err
+		return "", fmt.Errorf("none will be saved, as %s could not be kept: %w", f.path, err)
+	}
+	return kept, nil
+}
+
+func (f *File) backup() (string, error) {
+	raw, err := os.ReadFile(f.path)
+	if err != nil {
+		return "", err
+	}
+	for n := 1; ; n++ {
+		path := fmt.Sprintf("%s.backup-%d", f.path, n)
+		c, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = c.Write(raw)
+		// The original goes next, so the copy has to be on disk.
+		if err := cmp.Or(err, c.Sync(), c.Close()); err != nil {
+			_ = os.Remove(path)
+			return "", err
+		}
+		return path, nil
+	}
+}
+
+// refusal is nil again once someone has moved the file out of the way.
+func (f *File) refusal() error {
+	if f.refused == nil {
+		return nil
+	}
+	if _, err := os.Lstat(f.path); errors.Is(err, fs.ErrNotExist) {
+		f.refused = nil
+		return nil
+	}
+	return fmt.Errorf("sessions not saved, to keep those in %s: %w", f.path, f.refused)
+}
+
 // Save replaces the saved sessions.
 func (f *File) Save(sessions []domain.SavedSession) error {
+	if err := f.refusal(); err != nil {
+		return err
+	}
 	d := fileData{Version: version, Sessions: make([]fileSession, len(sessions))}
 	for i, s := range sessions {
 		d.Sessions[i] = fileSession{Name: s.Name, Area: toFileRect(s.Area), Windows: []fileWindow{}}
