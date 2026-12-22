@@ -3,6 +3,17 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.10.0](https://github.com/thomassbooth/floe/releases/tag/v0.10.0) - 2026-12-22
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.10.0 -->
+
+### Fixes
+* Show a subagent as finished as soon as it hands back its report by @thomassbooth in https://github.com/thomassbooth/floe/pull/30
+### Changes
+* Say where agents work and what they started in floe agent's JSON by @thomassbooth in https://github.com/thomassbooth/floe/pull/31
+* Answer a blocked agent's question from outside its window by @thomassbooth in https://github.com/thomassbooth/floe/pull/32
+* Tell Claude which other agents work in its repository by @thomassbooth in https://github.com/thomassbooth/floe/pull/33
+
 ## [v0.9.5](https://github.com/thomassbooth/floe/releases/tag/v0.9.5) - 2026-12-22
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.9.5 -->
