@@ -66,6 +66,25 @@ floe read -t "$t" --lines 80
 - Close the windows you opened when you are done with them:
   `floe kill-window -t "$t"`.
 
+## Worktrees
+
+When your change needs a checkout of its own, such as when the user has
+other work in this one, put it inside the repository, never beside it
+where it clutters the user's projects. From the repository's main
+checkout:
+
+```sh
+git check-ignore -q .claude/worktrees/x ||
+  echo '.claude/worktrees/' >> "$(git rev-parse --git-path info/exclude)"
+git worktree add -b fix-login .claude/worktrees/fix-login
+```
+
+- Tell the user where it is and which branch it is on.
+- Once its work is committed, remove it with `git worktree remove`, which
+  keeps the branch. Never pass `--force`: it throws away work that is not
+  committed.
+- Remove only worktrees you made.
+
 ## Other agents
 
 ```sh
