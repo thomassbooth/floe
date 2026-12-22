@@ -203,13 +203,16 @@ type WindowInfo struct {
 	Pane        PaneID
 	// Label is the window's name, or its title when it has none.
 	Label string
+	// Named is set once someone names the window, as opposed to its
+	// program setting a title.
+	Named bool
 	Agent Agent
 }
 
 // Equal reports whether w and o are the same.
 func (w WindowInfo) Equal(o WindowInfo) bool {
 	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
-		w.Pane == o.Pane && w.Label == o.Label && w.Agent.Equal(o.Agent)
+		w.Pane == o.Pane && w.Label == o.Label && w.Named == o.Named && w.Agent.Equal(o.Agent)
 }
 
 // Target names the window for the CLI: "session:window".
@@ -238,6 +241,7 @@ func (s *Server) Windows() []WindowInfo {
 				Window:      w.ID,
 				Pane:        w.Pane,
 				Label:       label,
+				Named:       w.Name != "",
 				Agent:       w.Agent,
 			})
 		}

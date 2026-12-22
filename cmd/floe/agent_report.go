@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
+	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -73,7 +75,32 @@ func reportFromHook(args []string, parseErr error, kind string) error {
 	for i := range reports {
 		reports[i].Pane, reports[i].Kind, reports[i].Seq = pane, kind, seq
 	}
-	return report(hookTimeout, reports...)
+	client, err := dialInside()
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err := send(client, hookTimeout, reports...); err != nil {
+		return err
+	}
+	return addContext(os.Stdout, client, in, pane)
+}
+
+// addContext prints what the hook adds to the agent's context, if anything.
+func addContext(stdout io.Writer, client *remote.Client, in hooks.ClaudeInput, pane domain.PaneID) error {
+	if !hooks.ClaudeAddsContext(in) {
+		return nil
+	}
+	r := requestWithin(client, domain.ListWindows{}, hookTimeout)
+	if r.Err != nil {
+		return r.Err
+	}
+	i := slices.IndexFunc(r.Windows, func(w domain.WindowInfo) bool { return w.Pane == pane })
+	if i < 0 {
+		return fmt.Errorf("no window has pane %d", pane)
+	}
+	_, err := fmt.Fprintf(stdout, "%s\n", hooks.ClaudeContext(r.Windows[i]))
+	return err
 }
 
 // hookReports works out a hook's reports. Hooks installed by an older
@@ -112,6 +139,10 @@ func report(d time.Duration, reports ...domain.ReportAgent) error {
 		return err
 	}
 	defer client.Close()
+	return send(client, d, reports...)
+}
+
+func send(client *remote.Client, d time.Duration, reports ...domain.ReportAgent) error {
 	for _, r := range reports {
 		if err := requestWithin(client, r, d).Err; err != nil {
 			return err
