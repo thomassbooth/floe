@@ -157,10 +157,18 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 	if button != tea.MouseLeft {
 		return
 	}
+	// The first click switches sessions, which can scroll a full sidebar, so
+	// the second counts for the session the first was on.
+	first := m.lastClick.session
+	if m.countClick(p) == 2 && first != 0 {
+		m.renameListed(first)
+		return
+	}
 	to, ok := m.sidebarLayout().rows[p.Y]
 	switch {
 	case !ok:
 	case to.window == 0:
+		m.lastClick.session = to.session
 		m.sessionDrag = &sessionDrag{session: to.session, startY: p.Y, y: p.Y}
 	case to.session == m.snap.Session:
 		m.focus(to.window)
@@ -168,6 +176,15 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 		m.keys.Reset()
 		m.apply(domain.ShowWindow{Session: to.session, Window: to.window})
 	}
+}
+
+func (m *Model) renameListed(id domain.SessionID) {
+	i := slices.IndexFunc(m.sessions.Sessions, func(s domain.SessionInfo) bool { return s.ID == id })
+	if i < 0 {
+		return // it ended between the clicks
+	}
+	m.keys.Reset()
+	m.promptSessionName(id, m.sessions.Sessions[i].Name)
 }
 
 // sidebarTarget is where a click on a sidebar row goes: a window, or with

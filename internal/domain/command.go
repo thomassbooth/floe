@@ -65,8 +65,9 @@ type CycleSession struct {
 	Delta int
 }
 
-// RenameSession renames the client's session.
+// RenameSession renames a session. A zero ID means the client's own session.
 type RenameSession struct {
+	ID   SessionID
 	Name string
 }
 

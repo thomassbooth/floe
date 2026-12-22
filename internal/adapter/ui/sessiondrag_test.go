@@ -183,3 +183,51 @@ func TestTheSessionListKeepsItsSelectionWhenTheOrderChanges(t *testing.T) {
 		t.Fatalf("switched to %v, want work", got)
 	}
 }
+
+func (c *client) clickRow(y int) {
+	c.t.Helper()
+	c.press(3, y, 0)
+	c.release(3, y, 0)
+}
+
+func TestDoubleClickingASessionRenamesTheOneFirstClicked(t *testing.T) {
+	c := threeSessions(t, 40)
+	y := c.headingRow("ops")
+	c.clickRow(y)
+	// The list can move under the mouse between the clicks.
+	c.list("ops", "docs", "work")
+	c.clickRow(y)
+	p, ok := c.m.overlay.(*prompt)
+	if !ok || string(p.text) != "ops" {
+		t.Fatalf("overlay is %#v, want a prompt with ops", c.m.overlay)
+	}
+	c.key(tea.Key{Code: 'x', Text: "x"})
+	c.key(tea.Key{Code: tea.KeyEnter})
+	if got := sent[domain.RenameSession](c.backend); !slices.Equal(got, []domain.RenameSession{{ID: 3, Name: "opsx"}}) {
+		t.Fatalf("sent %v, want session 3 renamed", got)
+	}
+	if got := sent[domain.SwitchSession](c.backend); !slices.Equal(got, []domain.SwitchSession{{ID: 3}}) {
+		t.Fatalf("switched to %v, want session 3 once", got)
+	}
+}
+
+func TestClicksOnTwoSessionsDoNotRename(t *testing.T) {
+	c := threeSessions(t, 40)
+	c.clickRow(c.headingRow("docs"))
+	c.clickRow(c.headingRow("ops"))
+	if c.m.overlay != nil {
+		t.Fatalf("overlay is %#v", c.m.overlay)
+	}
+}
+
+func TestAClickAfterADragDoesNotRename(t *testing.T) {
+	c := threeSessions(t, 40)
+	y := c.headingRow("docs")
+	c.press(3, y, 0)
+	c.move(3, y+1, 0)
+	c.release(3, y+1, 0)
+	c.clickRow(y)
+	if c.m.overlay != nil {
+		t.Fatalf("overlay is %#v", c.m.overlay)
+	}
+}

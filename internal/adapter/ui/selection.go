@@ -134,6 +134,8 @@ type click struct {
 	at    time.Time
 	x, y  int
 	count int
+	// session is the one whose name in the sidebar was clicked, if any.
+	session domain.SessionID
 }
 
 // countClick returns 1, 2 or 3 for a single, double or triple click, then

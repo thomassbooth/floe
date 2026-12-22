@@ -265,6 +265,12 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	var err error
 	switch c := cmd.(type) {
 	case domain.RenameSession:
+		if c.ID != 0 {
+			var ok bool
+			if sess, ok = s.server.Session(c.ID); !ok {
+				return fmt.Errorf("rename session %d: %w", c.ID, domain.ErrUnknownSession)
+			}
+		}
 		err = s.sessions.rename(sess, c.Name)
 	case domain.SplitWindow:
 		err = s.windows.open(sess, c.ID, c.Dir, "")

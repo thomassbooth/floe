@@ -339,9 +339,7 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 	case input.ActionSessionSwitcher:
 		m.overlay = newSwitcher(m.sessions)
 	case input.ActionRenameSession:
-		m.overlay = newPrompt("rename session", m.snap.Name, func(name string) domain.Command {
-			return domain.RenameSession{Name: name}
-		})
+		m.promptSessionName(m.snap.Session, m.snap.Name)
 	case input.ActionRenameWindow:
 		if w, ok := m.snap.FocusedWindow(); ok {
 			m.promptWindowName(w)
@@ -352,6 +350,14 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		return m.toggleSidebar()
 	}
 	return nil
+}
+
+// promptSessionName keeps to the session it opened for, since the client may
+// switch to another while the prompt is open.
+func (m *Model) promptSessionName(id domain.SessionID, name string) {
+	m.overlay = newPrompt("rename session", name, func(name string) domain.Command {
+		return domain.RenameSession{ID: id, Name: name}
+	})
 }
 
 // promptWindowName starts from the window's name, not its title, so enter on
