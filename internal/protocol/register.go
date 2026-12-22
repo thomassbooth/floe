@@ -15,7 +15,7 @@ var (
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
 	}
 	commands = []domain.Command{
-		domain.SetArea{}, domain.AttachSession{}, domain.CreateSession{},
+		domain.IdentifyClient{}, domain.SetArea{}, domain.AttachSession{}, domain.CreateSession{},
 		domain.SwitchSession{}, domain.CycleSession{}, domain.RenameSession{}, domain.MoveSession{},
 		domain.KillSession{},
 		domain.NewWindow{}, domain.SplitWindow{}, domain.FocusDirection{},

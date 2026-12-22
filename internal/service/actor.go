@@ -146,6 +146,9 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 
 func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	switch c := cmd.(type) {
+	case domain.IdentifyClient:
+		s.server.SetClientPID(client, c.PID)
+		return nil
 	case domain.SetArea:
 		s.server.SetClientSize(client, c.Size)
 		if sess, ok := s.clients.session(client); ok {

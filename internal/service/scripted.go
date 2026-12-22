@@ -46,9 +46,7 @@ func (s *Service) scripted(c domain.Scripted) domain.Result {
 	case domain.RunCommand:
 		return domain.Result{Err: s.input.run(sess, c.Window, c.Line)}
 	case domain.FocusWindow:
-		if c.Switch {
-			return domain.Result{Err: s.bringUp(sess, c)}
-		}
+		return s.focusWindow(sess, c)
 	}
 	return domain.Result{Err: s.applyTo(sess, cmd)}
 }
@@ -78,22 +76,23 @@ func (s *Service) scriptPlace(c domain.Scripted) (*domain.Session, domain.Window
 	return sess, 0, nil
 }
 
-// bringUp focuses a window and makes sure a terminal shows it, if there is
-// any terminal.
-func (s *Service) bringUp(sess *domain.Session, cmd domain.FocusWindow) error {
+// focusWindow focuses a window and answers which client shows it. With
+// Switch it makes sure one does, if there is any.
+func (s *Service) focusWindow(sess *domain.Session, cmd domain.FocusWindow) domain.Result {
 	// Focus first: attaching marks the focused window seen, which must not
 	// be one the user never asked for.
 	if err := s.applyTo(sess, cmd); err != nil {
-		return err
+		return domain.Result{Err: err}
 	}
-	if len(s.server.ClientsOf(sess.ID())) > 0 {
-		return nil
+	c, ok := s.server.MostRecentClientOf(sess.ID())
+	if !ok && cmd.Switch {
+		if c, ok = s.server.MostRecentClient(); ok {
+			if err := s.attach(c.ID, sess); err != nil {
+				return domain.Result{Err: err}
+			}
+		}
 	}
-	c, ok := s.server.MostRecentClient()
-	if !ok {
-		return nil
-	}
-	return s.attach(c.ID, sess)
+	return domain.Result{ClientPID: c.PID}
 }
 
 // aim fills in win for commands that take a window and name none. It refuses

@@ -347,7 +347,7 @@ floe kill-window -t "$t"
 | `new-window [-t SESSION] [OPTIONS] [COMMAND...]` | Open a window floating on top of the others and print its target |
 | `split-right`, `split-down` `[-t TARGET] [OPTIONS] [COMMAND...]` | Split a window, open one beside or below it and print its target |
 | `rename-window [-t TARGET] NAME` | Name a window |
-| `focus-window [-t TARGET] [--switch]` | Focus a window, bringing it to the front; with `--switch`, if no terminal shows its session, the one used last switches to it |
+| `focus-window [-t TARGET] [--switch] [--json]` | Focus a window, bringing it to the front; with `--switch`, if no terminal shows its session, the one used last switches to it; with `--json`, print the process ID of the floe client that shows it |
 | `kill-window [-t TARGET]` | Close a window and end its program |
 | `send-keys [-t TARGET] [-l] KEYS...` | Type into a window: key names such as `enter`, `esc` or `ctrl+c` as keys, anything else as text, everything as text with `-l` |
 | `run [-t TARGET] COMMAND...` | Type a command into a window's shell and press enter, only while the shell is at its prompt |
