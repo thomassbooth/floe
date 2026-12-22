@@ -15,24 +15,20 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// otherWindow sits beside testWindow without focus.
 var otherWindow = domain.Rect{X: 55, Y: 5, W: 40, H: 12}
 
-// withOtherWindow adds window 2, in pane 2, beside the focused window 1,
-// with agent in it.
+// withOtherWindow adds window 2, in pane 2, beside the focused window 1.
 func withOtherWindow(c *client, agent domain.Agent) {
 	c.m.snap.Windows = append(c.m.snap.Windows, domain.WindowView{
 		ID: 2, Pane: 2, Title: "claude", Frame: otherWindow, Content: otherWindow.Inset(1), Agent: agent,
 	})
 }
 
-// screen paints the client's screen into cells.
 func (c *client) screen() *lipgloss.Canvas {
 	canvas, _ := c.m.paint()
 	return canvas
 }
 
-// row returns the text of screen row y.
 func row(canvas *lipgloss.Canvas, y int) string {
 	var b strings.Builder
 	for x := 0; x < canvas.Width(); {
@@ -48,7 +44,6 @@ func row(canvas *lipgloss.Canvas, y int) string {
 	return b.String()
 }
 
-// fgAt returns the color of the text at x, y.
 func fgAt(canvas *lipgloss.Canvas, x, y int) color.Color {
 	if cell := canvas.CellAt(x, y); cell != nil {
 		return cell.Style.Fg
@@ -56,7 +51,6 @@ func fgAt(canvas *lipgloss.Canvas, x, y int) color.Color {
 	return nil
 }
 
-// cellOf finds text on row y and returns the column it starts at.
 func cellOf(t *testing.T, canvas *lipgloss.Canvas, y int, text string) int {
 	t.Helper()
 	line := row(canvas, y)
@@ -358,7 +352,7 @@ func TestSwitcherCountsEachSessionsAgents(t *testing.T) {
 	}
 }
 
-// raws runs cmd and returns what it writes to the terminal directly.
+// raws returns what cmd writes to the terminal directly.
 func raws(cmd tea.Cmd) []string {
 	if cmd == nil {
 		return nil

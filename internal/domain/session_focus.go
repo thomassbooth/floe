@@ -5,11 +5,7 @@ import (
 	"strings"
 )
 
-// This file holds what a session knows about each window apart from where
-// it is: focus, minimizing, pinning, titles, names and the busy and bell
-// marks.
-
-// SetTitle changes a window's title. It reports whether it changed.
+// SetTitle changes a window's title and reports whether it changed.
 func (s *Session) SetTitle(id WindowID, title string) bool {
 	w, ok := s.windows[id]
 	if !ok || w.Title == title {
@@ -19,9 +15,7 @@ func (s *Session) SetTitle(id WindowID, title string) bool {
 	return true
 }
 
-// RenameWindow gives a window a name, which is shown instead of its title
-// until it is cleared with an empty name. Space around the name is dropped.
-// It reports whether the name changed.
+// RenameWindow names a window, shown instead of its title; empty clears it.
 func (s *Session) RenameWindow(id WindowID, name string) bool {
 	id, ok := s.pick(id)
 	w := s.windows[id]
@@ -42,8 +36,7 @@ func (s *Session) Focused() (Window, bool) {
 	return *s.windows[id], true
 }
 
-// Focus gives a window focus and brings it to the front, restoring it if it
-// was minimized. It reports whether anything changed.
+// Focus focuses and raises a window, restoring it if minimized.
 func (s *Session) Focus(id WindowID) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -63,11 +56,8 @@ func (s *Session) Focus(id WindowID) bool {
 	return true
 }
 
-// Background puts a window behind the one that had focus before it, prev,
-// and gives prev focus again, for a window opened without taking focus.
-// The window stays above the rest, as close to the front as it can be
-// without covering prev, and is the last that focus falls back to. It
-// reports whether anything changed.
+// Background puts a window opened without taking focus just behind prev,
+// refocuses prev, and makes the window the last that focus falls back to.
 func (s *Session) Background(id, prev WindowID) bool {
 	_, okID := s.windows[id]
 	_, okPrev := s.windows[prev]
@@ -81,9 +71,8 @@ func (s *Session) Background(id, prev WindowID) bool {
 	return true
 }
 
-// Minimize hides a window, leaving its program running. Focus goes to the
-// most recently focused window still shown. It reports whether the window
-// changed.
+// Minimize hides a window, leaving its program running, and focuses the
+// previous window.
 func (s *Session) Minimize(id WindowID) bool {
 	id, ok := s.pick(id)
 	if !ok || s.isMinimized(id) {
@@ -96,8 +85,7 @@ func (s *Session) Minimize(id WindowID) bool {
 	return true
 }
 
-// RestoreMinimized shows and focuses the most recently minimized window. It
-// reports whether there was one.
+// RestoreMinimized shows and focuses the most recently minimized window.
 func (s *Session) RestoreMinimized() bool {
 	if len(s.minimized) == 0 {
 		return false
@@ -105,8 +93,7 @@ func (s *Session) RestoreMinimized() bool {
 	return s.Focus(s.minimized[len(s.minimized)-1])
 }
 
-// TogglePin keeps a window above unpinned ones even when another has
-// focus, or stops doing so. It reports whether there was a window to pin.
+// TogglePin toggles keeping a window above unpinned ones.
 func (s *Session) TogglePin(id WindowID) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -116,8 +103,7 @@ func (s *Session) TogglePin(id WindowID) bool {
 	return true
 }
 
-// SetBusy marks whether a pane's program is busy printing. It reports
-// whether the window changed.
+// SetBusy marks whether a pane's program is busy printing.
 func (s *Session) SetBusy(pane PaneID, busy bool) bool {
 	id, ok := s.panes[pane]
 	if !ok || s.windows[id].Busy == busy {
@@ -127,8 +113,7 @@ func (s *Session) SetBusy(pane PaneID, busy bool) bool {
 	return true
 }
 
-// MarkBell notes that a pane rang the bell. Only windows without focus are
-// marked. It reports whether the window changed.
+// MarkBell marks a pane's window as having rung the bell, unless it has focus.
 func (s *Session) MarkBell(pane PaneID) bool {
 	w, ok := s.unfocusedWindowFor(pane)
 	if !ok || w.Bell {
@@ -149,9 +134,8 @@ func (s *Session) unfocusedWindowFor(pane PaneID) (*Window, bool) {
 	return s.windows[id], true
 }
 
-// FocusDirection moves focus to the neighbor of window from in direction
-// dir, preferring recently focused windows on ties. It reports whether
-// focus changed.
+// FocusDirection focuses the neighbor of from toward dir, preferring
+// recently focused windows on ties.
 func (s *Session) FocusDirection(from WindowID, dir Direction) bool {
 	from, ok := s.pick(from)
 	if !ok {
@@ -164,9 +148,7 @@ func (s *Session) FocusDirection(from WindowID, dir Direction) bool {
 	return s.Focus(next)
 }
 
-// CycleFocus moves focus delta windows along in window order, wrapping
-// around: 1 is the next window, -1 the previous. It reports whether focus
-// changed.
+// CycleFocus moves focus delta windows along in window order, wrapping around.
 func (s *Session) CycleFocus(delta int) bool {
 	cur, ok := s.focused()
 	if !ok {

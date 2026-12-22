@@ -7,7 +7,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// gridOf builds a grid from lines of text, padded to the widest line.
+// gridOf pads lines to the widest.
 func gridOf(lines ...string) domain.Grid {
 	w := 0
 	for _, l := range lines {

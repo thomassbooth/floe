@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// These tests drive floe from outside, as a script or a coding agent in
-// another terminal would, and check what the user sees.
+// These tests drive floe from outside, as a script in another terminal would.
 
 func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
 	tm := launch(t, 100, 30)
@@ -185,8 +184,7 @@ func TestCommandsActOnTheWindowTheyRunIn(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 
-	// A command in a window prints the new window's target and leaves
-	// focus where it is.
+	// It prints the new window's target and leaves focus where it is.
 	tm.typeLine(binary + " split-right --no-focus; " + binary + " rename-window mine")
 	tm.waitFor("1:2")
 	tm.waitFor("╭─ 1 mine ")
@@ -278,8 +276,8 @@ func TestNewMakesASessionAndShowsIt(t *testing.T) {
 	tm.waitFor("fresh-dir")
 }
 
-// namedDir makes a directory with a name of its own, to look for on
-// screen, where a long temporary path might be cut off.
+// namedDir makes a directory with a short name to look for on screen,
+// where a long temporary path might be cut off.
 func namedDir(t *testing.T, name string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), name)
@@ -320,8 +318,7 @@ func TestCommandsExplainMistakes(t *testing.T) {
 
 func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
 	runtime := runtimeDir(t)
-	// Only what floe needs, and no FLOE variables, which would point it at
-	// the server of the floe these tests may run in.
+	// No FLOE variables, which would point at the floe these tests may run in.
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
 		"XDG_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
 	tm := &term{t: t, env: env}
@@ -331,9 +328,7 @@ func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
 	tm.expectExit(1, "no floe server is running", "kill-server")
 }
 
-// A shell can take a while to start, as one with a big profile does. floe
-// run waits for it to draw its prompt before typing, as a person would, so
-// the command shows after the prompt and its output on a line of its own.
+// floe run must wait for a slow shell to draw its prompt before typing.
 func TestRunWaitsForANewShellToBeReady(t *testing.T) {
 	slow := filepath.Join(t.TempDir(), "slow-profile.sh")
 	if err := os.WriteFile(slow, []byte("sleep 1\nPS1='$ '\n"), 0o644); err != nil {

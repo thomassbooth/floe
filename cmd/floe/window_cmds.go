@@ -14,11 +14,9 @@ import (
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-// targetHelp documents -t for commands that act on a window.
 const targetHelp = `  -t TARGET    the window to act on; else this window, inside floe, or
                the focused window of the most recently used session`
 
-// openHelp documents the flags of the commands that open a window.
 const openHelp = `  -c DIR       start in DIR; else in the current directory
   --name NAME  name the window
   --no-focus   leave focus where it is: the window opens behind the
@@ -94,7 +92,6 @@ session sees it focused; none is switched to another session.
 	}
 }
 
-// windowJSON is how --json describes a window.
 type windowJSON struct {
 	Target  string `json:"target"`
 	Session string `json:"session"`
@@ -103,8 +100,6 @@ type windowJSON struct {
 	Name    string `json:"name"`
 }
 
-// printWindow prints the window a command opened: its target, or a JSON
-// object.
 func printWindow(w domain.WindowInfo, asJSON bool) error {
 	if !asJSON {
 		_, err := fmt.Println(w.Target())
@@ -115,7 +110,6 @@ func printWindow(w domain.WindowInfo, asJSON bool) error {
 	})
 }
 
-// openFlags are the flags of a command that opens a window.
 type openFlags struct {
 	target, dir, name *string
 	noFocus, asJSON   *bool
@@ -131,7 +125,6 @@ func addOpenFlags(flags *flag.FlagSet) openFlags {
 	}
 }
 
-// openWindow opens a window, splitting one or floating, and prints it.
 func openWindow(name string, args []string, split bool, side domain.Direction) error {
 	flags := newFlags(name)
 	f := addOpenFlags(flags)
@@ -165,9 +158,8 @@ func openWindow(name string, args []string, split bool, side domain.Direction) e
 	})
 }
 
-// inSession sends a script's command to the session named target, or to
-// the session of the window target names; with no target, to the session
-// the command runs in, or the most recently used.
+// inSession aims cmd at the session target names, or the session of the
+// window it names; with no target, this session or the most recently used.
 func (c *serverConn) inSession(target string, cmd domain.Command) domain.Result {
 	if target == "" {
 		return request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
@@ -182,9 +174,7 @@ func (c *serverConn) inSession(target string, cmd domain.Command) domain.Result 
 	return request(c.client, domain.Scripted{Session: w.Session, Command: cmd})
 }
 
-// absDir is dir made absolute, or the current directory when it is
-// empty: the server runs elsewhere, so paths must not depend on where
-// this command runs.
+// absDir makes dir absolute, since the server runs elsewhere.
 func absDir(dir string) (string, error) {
 	if dir == "" {
 		return os.Getwd()
@@ -192,8 +182,8 @@ func absDir(dir string) (string, error) {
 	return filepath.Abs(dir)
 }
 
-// programFor finds a command's program on the PATH, to run with this
-// environment, since the server's are not the caller's.
+// programFor resolves the program with this environment, since the
+// server's PATH is not the caller's.
 func programFor(command []string) (domain.Program, error) {
 	path, err := exec.LookPath(command[0])
 	if err != nil {
@@ -205,7 +195,6 @@ func programFor(command []string) (domain.Program, error) {
 	return domain.Program{Args: append([]string{path}, command[1:]...), Env: os.Environ()}, nil
 }
 
-// renameWindow names a window.
 func renameWindow(args []string) error {
 	flags := newFlags("rename-window")
 	target := flags.String("t", "", "the window to rename")
@@ -222,7 +211,6 @@ func renameWindow(args []string) error {
 	})
 }
 
-// onWindow runs a command that takes nothing but the window -t names.
 func onWindow(name string, args []string, cmd domain.Command) error {
 	flags := newFlags(name)
 	target := flags.String("t", "", "the window to act on")
@@ -238,8 +226,8 @@ func onWindow(name string, args []string, cmd domain.Command) error {
 	})
 }
 
-// arrangeCommand makes a command of a key binding that a script can use,
-// such as tidy or resize-right, acting on the window -t names.
+// arrangeCommand makes a command of a scriptable key binding, such as tidy
+// or resize-right, acting on the window -t names.
 func arrangeCommand(m script.Message) command {
 	args := "[-t TARGET]"
 	if m.Args != "" {

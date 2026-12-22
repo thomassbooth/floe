@@ -28,8 +28,8 @@ func TestCatalogNamesAreUniqueAndLookupWorks(t *testing.T) {
 	}
 }
 
-// TestCatalogIsReadable checks every theme's text against its backgrounds
-// with the WCAG contrast ratio: 4.5 for body text, 3 for secondary text.
+// TestCatalogIsReadable uses the WCAG contrast ratio: 4.5 for body text, 3
+// for secondary text.
 func TestCatalogIsReadable(t *testing.T) {
 	for _, th := range All() {
 		checks := []struct {
@@ -89,7 +89,7 @@ func contrast(a, b color.Color) float64 {
 	return (math.Max(la, lb) + 0.05) / (math.Min(la, lb) + 0.05)
 }
 
-// distance is how far apart two colors are in RGB, from 0 to about 441.
+// distance is in RGB space, from 0 to about 441.
 func distance(a, b color.Color) float64 {
 	ar, ag, ab, _ := a.RGBA()
 	br, bg, bb, _ := b.RGBA()

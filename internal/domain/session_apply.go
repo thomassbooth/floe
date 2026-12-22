@@ -3,12 +3,9 @@ package domain
 import "fmt"
 
 // Apply carries out a command that rearranges or relabels the session's
-// windows: focus, layout, pinning and names. The window a command names is
-// found with Target, so zero means the focused one. It reports whether
-// anything changed. Commands that start or stop programs, or reach beyond
-// this session, are the service's to carry out, and are refused here.
+// windows and reports whether anything changed. Commands that start or stop
+// programs or reach beyond the session are the service's, and refused here.
 func (s *Session) Apply(cmd Command) (bool, error) {
-	// on runs f on the window id means, if there is one.
 	on := func(id WindowID, f func(WindowID) bool) (bool, error) {
 		w, ok, err := s.Target(id)
 		if !ok {

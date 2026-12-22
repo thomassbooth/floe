@@ -81,7 +81,6 @@ Agents other than Claude Code can report what they do by running
 their environment says which window they are in.
 `
 
-// runAgent runs one of the floe agent commands.
 func runAgent(args []string) error {
 	if len(args) == 0 || isHelp(args[0]) {
 		fmt.Print(agentUsage)

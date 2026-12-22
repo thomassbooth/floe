@@ -2,13 +2,10 @@ package service
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// clientService tracks connected clients: which session each one views,
-// which panes it watches, and how to reach it.
 type clientService struct {
 	server  *domain.Server
 	handles map[domain.ClientID]*Client
-	// watchers lists, for each pane some client watches with WatchPane,
-	// the clients watching it.
+	// watchers holds the clients watching each pane with WatchPane.
 	watchers map[domain.PaneID]map[domain.ClientID]bool
 }
 
@@ -20,8 +17,7 @@ func newClientService(server *domain.Server) *clientService {
 	}
 }
 
-// watch signals a client whenever a pane's screen changes, until it
-// disconnects or the pane goes.
+// watch lasts until the client disconnects or the pane goes.
 func (c *clientService) watch(id domain.ClientID, pane domain.PaneID) {
 	if c.watchers[pane] == nil {
 		c.watchers[pane] = make(map[domain.ClientID]bool)
@@ -29,15 +25,12 @@ func (c *clientService) watch(id domain.ClientID, pane domain.PaneID) {
 	c.watchers[pane][id] = true
 }
 
-// signalWatchers signals the clients watching a pane that its screen
-// changed.
 func (c *clientService) signalWatchers(pane domain.PaneID) {
 	for id := range c.watchers[pane] {
 		c.signalChanged(id)
 	}
 }
 
-// forgetPane stops watching a pane that has gone.
 func (c *clientService) forgetPane(pane domain.PaneID) {
 	delete(c.watchers, pane)
 }
@@ -52,7 +45,6 @@ func (c *clientService) connected(id domain.ClientID) bool {
 	return ok
 }
 
-// session returns the session a client is viewing.
 func (c *clientService) session(id domain.ClientID) (*domain.Session, bool) {
 	client, ok := c.server.Client(id)
 	if !ok || client.Session == 0 {
@@ -61,7 +53,7 @@ func (c *clientService) session(id domain.ClientID) (*domain.Session, bool) {
 	return c.server.Session(client.Session)
 }
 
-// attach points a client at a session and returns the one it left.
+// attach returns the session the client left.
 func (c *clientService) attach(id domain.ClientID, session domain.SessionID) (domain.SessionID, error) {
 	client, _ := c.server.Client(id)
 	if err := c.server.Attach(id, session); err != nil {
@@ -70,8 +62,7 @@ func (c *clientService) attach(id domain.ClientID, session domain.SessionID) (do
 	return client.Session, nil
 }
 
-// detach sends a client its final event and forgets it. It returns the
-// session the client was viewing.
+// detach returns the session the client was viewing.
 func (c *clientService) detach(id domain.ClientID, cause error) domain.SessionID {
 	h, ok := c.handles[id]
 	if !ok {
@@ -108,7 +99,6 @@ func (c *clientService) signalChanged(id domain.ClientID) {
 	}
 }
 
-// broadcastSessions sends every client the current session list.
 func (c *clientService) broadcastSessions() {
 	infos := c.server.Infos()
 	for id, h := range c.handles {
@@ -117,7 +107,7 @@ func (c *clientService) broadcastSessions() {
 	}
 }
 
-// broadcast sends every client an event, attached or not.
+// broadcast reaches every client, attached or not.
 func (c *clientService) broadcast(ev domain.Event) {
 	for _, h := range c.handles {
 		h.deliver(ev)

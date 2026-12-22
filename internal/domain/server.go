@@ -14,19 +14,15 @@ import (
 // SessionID identifies a session. Zero means no session.
 type SessionID int
 
-// ClientID identifies a connected client, such as a terminal attached to a
-// session. Zero means no client.
+// ClientID identifies a connected client. Zero means no client.
 type ClientID int
 
+// Errors from Server.
 var (
-	// ErrUnknownSession is returned when a session does not exist.
 	ErrUnknownSession = errors.New("unknown session")
-	// ErrSessionExists is returned when a session name is already taken.
-	ErrSessionExists = errors.New("session already exists")
-	// ErrInvalidName is returned for empty or unprintable session names.
-	ErrInvalidName = errors.New("invalid session name")
-	// ErrUnknownClient is returned when a client is not connected.
-	ErrUnknownClient = errors.New("unknown client")
+	ErrSessionExists  = errors.New("session already exists")
+	ErrInvalidName    = errors.New("invalid session name")
+	ErrUnknownClient  = errors.New("unknown client")
 )
 
 // maxNameLen keeps session names short enough for the status bar.
@@ -38,16 +34,14 @@ type Client struct {
 	Session SessionID
 	// Size is the area the client can show windows in.
 	Size Size
-	// Background is set while the client's terminal says it does not have
-	// the desktop's focus, so whoever uses it is in another app.
+	// Background is set while the client's terminal lacks desktop focus.
 	Background bool
 	// active is the logical time of the client's last activity.
 	active uint64
 }
 
-// Server is every session and every client connected to them. It decides
-// session names, which session a client sees, and how big each session's
-// area is when several clients share it.
+// Server is every session and connected client. It decides session names,
+// which session a client sees, and each session's area when clients share it.
 type Server struct {
 	sessions map[SessionID]*Session
 	clients  map[ClientID]*Client
@@ -59,7 +53,7 @@ type Server struct {
 	lastPane    PaneID
 }
 
-// NewServer returns a server with no sessions or clients.
+// NewServer returns an empty server.
 func NewServer() *Server {
 	return &Server{
 		sessions: make(map[SessionID]*Session),
@@ -68,8 +62,7 @@ func NewServer() *Server {
 	}
 }
 
-// CreateSession adds a session. An empty name picks the lowest unused
-// number, like tmux.
+// CreateSession adds a session. An empty name picks the lowest unused number.
 func (s *Server) CreateSession(name string) (*Session, error) {
 	if name == "" {
 		name = s.freeName()
@@ -140,8 +133,7 @@ func (s *Server) Sessions() []*Session {
 // Len returns the number of sessions.
 func (s *Server) Len() int { return len(s.sessions) }
 
-// MostRecentSession returns the session used most recently, skipping
-// exclude.
+// MostRecentSession returns the most recently used session other than exclude.
 func (s *Server) MostRecentSession(exclude SessionID) (*Session, bool) {
 	var best *Session
 	for id, sess := range s.sessions {
@@ -155,8 +147,7 @@ func (s *Server) MostRecentSession(exclude SessionID) (*Session, bool) {
 	return best, best != nil
 }
 
-// SessionAfter returns the session delta places from id in the session
-// list, wrapping around: 1 is the next, -1 the previous.
+// SessionAfter returns the session delta places from id, wrapping around.
 func (s *Server) SessionAfter(id SessionID, delta int) (*Session, bool) {
 	list := s.Sessions()
 	for i, sess := range list {
@@ -239,16 +230,15 @@ func (s *Server) SetClientSize(client ClientID, size Size) {
 	}
 }
 
-// SetClientFocus records whether a client's terminal has the desktop's
-// focus.
+// SetClientFocus records whether a client's terminal has desktop focus.
 func (s *Server) SetClientFocus(client ClientID, focused bool) {
 	if c, ok := s.clients[client]; ok {
 		c.Background = !focused
 	}
 }
 
-// Watched reports whether anyone is looking at a session: a client shows
-// it in a terminal that has the desktop's focus.
+// Watched reports whether a client shows the session in a terminal with
+// desktop focus.
 func (s *Server) Watched(session SessionID) bool {
 	for _, c := range s.clients {
 		if c.Session == session && !c.Background {
@@ -258,9 +248,8 @@ func (s *Server) Watched(session SessionID) bool {
 	return false
 }
 
-// MostRecentClient returns the attached client used last, which is the
-// one in front of whoever uses floe. It reports false when no client is
-// attached.
+// MostRecentClient returns the attached client used last, the one in front
+// of the user. It reports false when none is attached.
 func (s *Server) MostRecentClient() (Client, bool) {
 	var best *Client
 	for _, c := range s.clients {
@@ -302,9 +291,8 @@ func (s *Server) ClientsOf(session SessionID) []ClientID {
 	return out
 }
 
-// AreaFor returns the size a session should be laid out in: that of the
-// most recently active client attached to it. It reports false when no
-// client with a known size is attached.
+// AreaFor returns the size of the most recently active client attached to
+// session with a known size, or false if there is none.
 func (s *Server) AreaFor(session SessionID) (Size, bool) {
 	var best *Client
 	for _, c := range s.clients {
@@ -321,15 +309,12 @@ func (s *Server) AreaFor(session SessionID) (Size, bool) {
 	return best.Size, true
 }
 
-// DefaultArea is the space a session made with no one attached is laid
-// out in when no terminal has said how big it is: a classic terminal's,
-// less the status bar.
+// DefaultArea lays out a detached session when no terminal has given a
+// size: a classic terminal less the status bar.
 var DefaultArea = Size{W: 80, H: 23}
 
-// DetachedArea is the space to lay out a session in until someone
-// attaches to it: that of the most recently active client that said how
-// big it is, which is likely the terminal it will be shown in, or else
-// DefaultArea.
+// DetachedArea lays out a session until someone attaches: the most recently
+// active client's size, likely where it will be shown, or else DefaultArea.
 func (s *Server) DetachedArea() Size {
 	var best *Client
 	for _, c := range s.clients {
@@ -369,7 +354,7 @@ func (s *Server) freeName() string {
 	}
 }
 
-// SessionInfo summarizes a session for listings such as a switcher.
+// SessionInfo summarizes a session for listings.
 type SessionInfo struct {
 	ID      SessionID
 	Name    string

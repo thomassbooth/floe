@@ -16,7 +16,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// agentJSON is how --json describes a window and its agent.
 type agentJSON struct {
 	Target  string `json:"target"`
 	Session string `json:"session"`
@@ -32,7 +31,6 @@ type agentJSON struct {
 	Message string     `json:"message"`
 }
 
-// eventJSON is a line of floe agent events --json.
 type eventJSON struct {
 	Time time.Time `json:"time"`
 	agentJSON
@@ -57,7 +55,6 @@ func toJSON(w domain.WindowInfo) agentJSON {
 	return out
 }
 
-// statusOf is an agent's status for people, "none" when there is none.
 func statusOf(a domain.Agent) string {
 	if s := a.Status(); s != "" {
 		return s
@@ -65,7 +62,6 @@ func statusOf(a domain.Agent) string {
 	return "none"
 }
 
-// listAgents prints the agents, or every window.
 func listAgents(args []string) error {
 	flags := newFlags("agent list")
 	all := flags.Bool("all", false, "list every window")
@@ -104,7 +100,6 @@ func listAgents(args []string) error {
 	return printAgents(os.Stdout, shown, time.Now())
 }
 
-// printAgents prints windows and their agents as a table.
 func printAgents(w io.Writer, windows []domain.WindowInfo, now time.Time) error {
 	var table strings.Builder
 	tw := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
@@ -137,7 +132,7 @@ func orDash(s string) string {
 	return s
 }
 
-// ago says how long a duration is, roughly: 12s, 4m, 2h5m or 3d.
+// ago rounds a duration roughly: 12s, 4m, 2h5m or 3d.
 func ago(d time.Duration) string {
 	d = max(d, 0)
 	switch {
@@ -155,8 +150,6 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// agentEvents prints each agent's status, then each change, until
-// interrupted or the server stops.
 func agentEvents(args []string) error {
 	flags := newFlags("agent events")
 	asJSON := flags.Bool("json", false, "print JSON lines")
@@ -216,12 +209,8 @@ func agentEvents(args []string) error {
 	}
 }
 
-// errLostServer ends a command that was following agents when the server
-// goes away.
 var errLostServer = &exitError{code: 1, err: fmt.Errorf("lost the connection to the floe server")}
 
-// eventLine is a line of floe agent events: when, which window, and what
-// its agent is doing.
 func eventLine(w domain.WindowInfo, now time.Time) string {
 	line := fmt.Sprintf("%s %s %s %s", now.Format("15:04:05"), w.Target(), orDash(w.Agent.Kind), statusOf(w.Agent))
 	if w.Agent.Message != "" {
@@ -240,15 +229,12 @@ func activeOnly(windows []domain.WindowInfo) []domain.WindowInfo {
 	return out
 }
 
-// agentTracker remembers what each agent was last reported as, to tell
-// what changed.
 type agentTracker struct {
 	last map[domain.PaneID]domain.WindowInfo
 }
 
-// update takes the new list of agents and returns those whose kind,
-// status or message changed, then those that are gone, as windows without
-// an agent.
+// update returns the agents whose kind, status or message changed, then
+// those that are gone, as windows without an agent.
 func (t *agentTracker) update(agents []domain.WindowInfo) []domain.WindowInfo {
 	if t.last == nil {
 		t.last = make(map[domain.PaneID]domain.WindowInfo)

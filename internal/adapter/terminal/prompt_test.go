@@ -7,7 +7,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// waitAtPrompt waits until AtPrompt says want for a pane.
 func waitAtPrompt(t *testing.T, h *Host, id domain.PaneID, want bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

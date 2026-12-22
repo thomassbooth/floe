@@ -18,21 +18,17 @@ import (
 	"github.com/thomassbooth/floe/internal/service"
 )
 
-// insideEnv is set in every pane to the server's socket, so floe can tell it
-// is being run inside itself.
+// insideEnv holds the server's socket in every pane, so floe can tell it
+// runs inside itself.
 const insideEnv = "FLOE"
 
-// paneEnv is set in every pane to its pane's ID, so floe's commands act
-// on the window they run in.
+// paneEnv holds each pane's ID, so floe's commands act on their window.
 const paneEnv = "FLOE_PANE"
 
-// binEnv is set in every pane to the floe binary the server runs, so an
-// agent's hooks reach the server with a floe of the same build, wherever
-// it is installed.
+// binEnv holds the server's floe binary in every pane, so an agent's hooks
+// reach the server with a floe of the same build.
 const binEnv = "FLOE_BIN"
 
-// runServer is the background server: it runs the sessions and serves
-// clients until the last session ends or it is told to stop.
 func runServer(args []string) error {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
 	fd := flags.Int("ready-fd", -1, "descriptor to report readiness on")
@@ -147,7 +143,7 @@ func serve(ready func(string)) error {
 	return serveErr
 }
 
-// openStore opens the sessions file. Without one, sessions are simply not
+// openStore returns nil without a sessions file: sessions are then not
 // kept between runs.
 func openStore() service.SessionStore {
 	path, err := store.DefaultPath()
@@ -158,8 +154,6 @@ func openStore() service.SessionStore {
 	return store.New(path)
 }
 
-// serverLogPath is where the server writes what it would otherwise print,
-// next to the sessions file.
 func serverLogPath() (string, error) {
 	path, err := store.DefaultPath()
 	if err != nil {
@@ -168,7 +162,6 @@ func serverLogPath() (string, error) {
 	return filepath.Join(filepath.Dir(path), "server.log"), nil
 }
 
-// openServerLog starts a fresh log for a new server.
 func openServerLog(path string) (*os.File, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("open the server log: %w", err)

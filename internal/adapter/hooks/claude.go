@@ -1,6 +1,5 @@
-// Package hooks connects coding agents to floe. It installs hooks into an
-// agent's settings that run "floe agent report", and works out what an
-// agent is doing from what it tells those hooks.
+// Package hooks installs hooks into a coding agent's settings that run
+// "floe agent report", and works out the agent's state from what they send.
 package hooks
 
 import (
@@ -16,24 +15,16 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// ClaudeCommand is the command floe's Claude Code hooks run, for every
-// event. Outside floe FLOE_PANE is unset and it does nothing. It runs the
-// floe that started the server, from FLOE_BIN, so the hook always speaks
-// to a server of its own build, or else the floe on the PATH. It works
-// out the state from the event itself, so a newer floe can map events
-// better without the hooks being installed again, and it always exits 0,
-// so it can never get in the agent's way.
+// ClaudeCommand is what floe's Claude Code hooks run. FLOE_BIN keeps it on
+// a server of its own build, floe maps the event so upgrades need no
+// reinstall, and it always exits 0 so it never gets in the agent's way.
 const ClaudeCommand = `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report --hook --kind claude 2>/dev/null || true`
 
-// claudeTimeout is how many seconds Claude Code gives a hook before giving
-// up on it. A report takes milliseconds; this only bounds a stuck server.
+// claudeTimeout is in seconds and only bounds a stuck server.
 const claudeTimeout = 5
 
-// ClaudeEvents are the Claude Code hook events floe listens to. They are
-// those whose meaning for the state is clear and that every recent Claude
-// Code knows: an event name a version does not know could make it reject
-// the whole settings file. SubagentStop is old enough to be one of them,
-// and the only word that a subagent finished.
+// ClaudeEvents are the hook events floe listens to. Only add ones every recent
+// Claude Code knows: an unknown name can make it reject the whole file.
 var ClaudeEvents = []string{
 	"SessionStart",
 	"UserPromptSubmit",
@@ -47,28 +38,21 @@ var ClaudeEvents = []string{
 	"SessionEnd",
 }
 
-// ClaudeInput is the part of what Claude Code gives a hook on stdin that
-// floe reads.
+// ClaudeInput is the part of a hook's stdin that floe reads.
 type ClaudeInput struct {
 	Event            string `json:"hook_event_name"`
 	NotificationType string `json:"notification_type"`
 	Message          string `json:"message"`
-	// Reason says why a session ended, and Source why one started.
-	Reason string `json:"reason"`
-	Source string `json:"source"`
-	// AgentID and AgentType name the subagent an event comes from. Events
-	// from the main agent have neither.
+	Reason           string `json:"reason"`
+	Source           string `json:"source"`
+	// AgentID and AgentType are empty for the main agent.
 	AgentID   string `json:"agent_id"`
 	AgentType string `json:"agent_type"`
-	// ToolName is the tool a tool event is about, and ToolInput and
-	// ToolResponse what it was given and returned. They differ from tool
-	// to tool, so they are read only when needed, and input that does
-	// not fit never spoils the rest.
+	// Raw, so a tool's payload that does not fit never spoils the rest.
 	ToolName     string          `json:"tool_name"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
-	// BackgroundTasks lists what still runs in the background as the
-	// agent stops. Older versions leave it out.
+	// BackgroundTasks is sent on stop; older versions leave it out.
 	BackgroundTasks json.RawMessage `json:"background_tasks"`
 }
 
@@ -81,9 +65,7 @@ func ParseClaudeInput(data []byte) (ClaudeInput, error) {
 	return in, nil
 }
 
-// ClaudeState says what a hook event means for the agent's state. It
-// reports false for events that say nothing about it, such as a
-// notification that a login worked.
+// ClaudeState maps a hook event to the agent's state, or false if it has none.
 func ClaudeState(in ClaudeInput) (domain.AgentState, bool) {
 	switch in.Event {
 	case "SessionStart":
@@ -93,8 +75,7 @@ func ClaudeState(in ClaudeInput) (domain.AgentState, bool) {
 	case "Stop", "StopFailure":
 		return domain.AgentIdle, true
 	case "SessionEnd":
-		// /clear and /resume end one conversation and start another in
-		// the same, still running, Claude Code.
+		// /clear and /resume start another conversation in the same process.
 		if in.Reason == "clear" || in.Reason == "resume" {
 			return domain.AgentNone, false
 		}
@@ -118,8 +99,7 @@ func ClaudeState(in ClaudeInput) (domain.AgentState, bool) {
 	return domain.AgentNone, false
 }
 
-// ClaudeSettingsPath is Claude Code's user settings file: settings.json in
-// CLAUDE_CONFIG_DIR, or else in ~/.claude.
+// ClaudeSettingsPath is Claude Code's user settings file.
 func ClaudeSettingsPath(getenv func(string) string) (string, error) {
 	if dir := getenv("CLAUDE_CONFIG_DIR"); dir != "" {
 		return filepath.Join(dir, "settings.json"), nil
@@ -133,10 +113,8 @@ func ClaudeSettingsPath(getenv func(string) string) (string, error) {
 
 // Status is how far floe's hooks are installed in a settings file.
 type Status struct {
-	// Installed lists the events that run floe's current hook, and
-	// Missing those that do not.
 	Installed, Missing []string
-	// Stale counts hooks of floe's that run an older command.
+	// Stale counts floe hooks that run an older command.
 	Stale int
 }
 
@@ -146,9 +124,8 @@ func (s Status) Current() bool { return len(s.Missing) == 0 && s.Stale == 0 }
 // None reports whether no hook of floe's is installed at all.
 func (s Status) None() bool { return len(s.Installed) == 0 && s.Stale == 0 }
 
-// AddClaude adds floe's hooks to the contents of a Claude Code settings
-// file, replacing any it had before and keeping everything else. Settings
-// that have them already come back as they were.
+// AddClaude adds floe's hooks to Claude Code settings, replacing older ones
+// and keeping everything else. Settings already current come back as is.
 func AddClaude(data []byte) ([]byte, error) {
 	if st, err := ClaudeStatus(data); err != nil {
 		return nil, err
@@ -178,9 +155,7 @@ func AddClaude(data []byte) ([]byte, error) {
 	return root.encode(), nil
 }
 
-// RemoveClaude takes floe's hooks out of the contents of a Claude Code
-// settings file and reports how many there were. Hooks of anyone else's
-// stay as they are.
+// RemoveClaude takes floe's hooks out of Claude Code settings and counts them.
 func RemoveClaude(data []byte) ([]byte, int, error) {
 	root, hooks, err := parseSettings(data)
 	if err != nil || hooks == nil {
@@ -196,8 +171,7 @@ func RemoveClaude(data []byte) ([]byte, int, error) {
 	return root.encode(), removed, nil
 }
 
-// ClaudeStatus says how far floe's hooks are installed in the contents of
-// a Claude Code settings file.
+// ClaudeStatus says how far floe's hooks are installed in Claude Code settings.
 func ClaudeStatus(data []byte) (Status, error) {
 	_, hooks, err := parseSettings(data)
 	if err != nil {
@@ -226,8 +200,7 @@ func ClaudeStatus(data []byte) (Status, error) {
 	return st, nil
 }
 
-// claudeGroup is the matcher group floe adds to each event. It has no
-// matcher, so it runs for every tool and every kind of notification.
+// claudeGroup has no matcher, so it runs for every tool and notification.
 func claudeGroup() *node {
 	handler := object()
 	handler.set("type", &node{scalar: "command"})
@@ -238,8 +211,6 @@ func claudeGroup() *node {
 	return group
 }
 
-// parseSettings reads a settings file's contents, which may be empty, and
-// returns it with its hooks, if it has any.
 func parseSettings(data []byte) (root, hooks *node, err error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return object(), nil, nil
@@ -261,15 +232,12 @@ func parseSettings(data []byte) (root, hooks *node, err error) {
 	return root, hooks, nil
 }
 
-// isOurs reports whether a hook handler is one floe installed, of this
-// version or an older one.
+// isOurs also matches handlers from older floe versions.
 func isOurs(handler *node) (string, bool) {
 	command, _ := mustGet(handler, "command").str()
 	return command, strings.Contains(command, "FLOE_PANE") && strings.Contains(command, "agent report --hook")
 }
 
-// eachOurs calls fn with the command of each of floe's handlers in an
-// event's matcher groups.
 func eachOurs(groups *node, fn func(command string)) {
 	if groups == nil || groups.kind != arrayNode {
 		return
@@ -287,9 +255,7 @@ func eachOurs(groups *node, fn func(command string)) {
 	}
 }
 
-// removeOurs deletes floe's handlers from every event, then any matcher
-// group and event left empty by that, and reports how many it deleted.
-// Groups and events that were empty already stay.
+// removeOurs also drops groups and events it left empty, but not ones that were.
 func removeOurs(hooks *node) int {
 	removed := 0
 	for _, event := range membersOf(hooks) {
@@ -326,8 +292,7 @@ func removeOurs(hooks *node) int {
 	return removed
 }
 
-// membersOf returns a copy of an object's members, safe to range over
-// while removing them.
+// membersOf returns a copy, safe to range over while removing members.
 func membersOf(n *node) []member {
 	if n == nil {
 		return nil
@@ -335,7 +300,6 @@ func membersOf(n *node) []member {
 	return append([]member(nil), n.members...)
 }
 
-// mustGet returns an object's key, or nil.
 func mustGet(n *node, key string) *node {
 	v, _ := n.get(key)
 	return v
@@ -343,18 +307,14 @@ func mustGet(n *node, key string) *node {
 
 // Change is what installing or removing hooks did to a settings file.
 type Change struct {
-	// Path is the settings file.
 	Path string
-	// Changed is set when the file was written, and Backup is then where
-	// its old contents were kept, if it had any.
+	// Backup is set when Changed and the file had old contents.
 	Changed bool
 	Backup  string
-	// Removed counts the hooks taken out.
 	Removed int
 }
 
-// InstallClaude installs floe's hooks into the Claude Code settings file
-// at path.
+// InstallClaude installs floe's hooks into a Claude Code settings file.
 func InstallClaude(path string) (Change, error) {
 	return edit(path, func(data []byte) ([]byte, int, error) {
 		out, err := AddClaude(data)
@@ -362,14 +322,12 @@ func InstallClaude(path string) (Change, error) {
 	})
 }
 
-// UninstallClaude removes floe's hooks from the Claude Code settings file
-// at path.
+// UninstallClaude removes floe's hooks from a Claude Code settings file.
 func UninstallClaude(path string) (Change, error) {
 	return edit(path, RemoveClaude)
 }
 
-// ReadClaudeStatus says how far floe's hooks are installed in the Claude
-// Code settings file at path.
+// ReadClaudeStatus is ClaudeStatus for the settings file at path.
 func ReadClaudeStatus(path string) (Status, error) {
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -382,11 +340,8 @@ func ReadClaudeStatus(path string) (Status, error) {
 	return st, nil
 }
 
-// edit rewrites a settings file with change, unless that leaves it as it
-// was. The old contents go to a backup beside it first, and the file is
-// replaced in one step, so Claude Code never reads half of one. A settings
-// file that is a link, as when kept with dotfiles, stays one: the file it
-// points to is written.
+// edit backs up and replaces the file atomically, so Claude Code never reads
+// half of one. A symlinked settings file (dotfiles) stays a link.
 func edit(path string, change func([]byte) ([]byte, int, error)) (Change, error) {
 	res := Change{Path: path}
 	if real, err := filepath.EvalSymlinks(path); err == nil {

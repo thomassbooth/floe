@@ -10,7 +10,6 @@ import (
 // ctrlBit is what holding ctrl adds to a button code in SGR mouse reports.
 const ctrlBit = 16
 
-// press holds the left button down at x, y.
 func (tm *term) press(x, y int) {
 	tm.t.Helper()
 	tm.pressWith(0, x, y)
@@ -21,7 +20,6 @@ func (tm *term) pressWith(mod, x, y int) {
 	tm.send(fmt.Sprintf("\x1b[<%d;%d;%dM", mod, x+1, y+1))
 }
 
-// moveTo moves the mouse with the left button held.
 func (tm *term) moveTo(x, y int) {
 	tm.t.Helper()
 	tm.moveToWith(0, x, y)
@@ -32,7 +30,6 @@ func (tm *term) moveToWith(mod, x, y int) {
 	tm.send(fmt.Sprintf("\x1b[<%d;%d;%dM", 32+mod, x+1, y+1))
 }
 
-// release lets go of the left button at x, y.
 func (tm *term) release(x, y int) {
 	tm.t.Helper()
 	tm.releaseWith(0, x, y)
@@ -43,13 +40,11 @@ func (tm *term) releaseWith(mod, x, y int) {
 	tm.send(fmt.Sprintf("\x1b[<%d;%d;%dm", mod, x+1, y+1))
 }
 
-// drag presses at one cell, moves to another in a few steps and releases.
 func (tm *term) drag(fromX, fromY, toX, toY int) {
 	tm.t.Helper()
 	tm.dragWith(0, fromX, fromY, toX, toY)
 }
 
-// ctrlDrag is drag with ctrl held down the whole way.
 func (tm *term) ctrlDrag(fromX, fromY, toX, toY int) {
 	tm.t.Helper()
 	tm.dragWith(ctrlBit, fromX, fromY, toX, toY)
@@ -64,7 +59,6 @@ func (tm *term) dragWith(mod, fromX, fromY, toX, toY int) {
 	tm.releaseWith(mod, toX, toY)
 }
 
-// cell returns the character drawn at x, y.
 func (tm *term) cell(x, y int) string {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -79,14 +73,12 @@ func (tm *term) waitCell(x, y int, want string) {
 	tm.waitUntil(fmt.Sprintf("%q at (%d,%d)", want, x, y), func(string) bool { return tm.cell(x, y) == want })
 }
 
-// arrange turns on arrange mode, where windows can be dragged.
 func (tm *term) arrange() {
 	tm.t.Helper()
 	tm.prefix("a")
 	tm.waitFor("ARRANGE")
 }
 
-// leaveArrange turns arrange mode off so keys reach the shell again.
 func (tm *term) leaveArrange() {
 	tm.t.Helper()
 	tm.send("\x1b")
@@ -259,7 +251,6 @@ func TestClickingStatusBarTabFocusesWindow(t *testing.T) {
 	}
 }
 
-// middleClick presses and releases the middle button at x, y.
 func (tm *term) middleClick(x, y int) {
 	tm.t.Helper()
 	tm.send(fmt.Sprintf("\x1b[<1;%d;%dM\x1b[<1;%d;%dm", x+1, y+1, x+1, y+1))
@@ -291,9 +282,8 @@ func TestClickingSessionBadgeOpensSwitcher(t *testing.T) {
 	tm.waitUntil("switcher to close", func(s string) bool { return !strings.Contains(s, "enter switch") })
 }
 
-// A drag sends steps of the mouse faster than a large screen can be drawn
-// once for each. The window must keep up with the mouse rather than replay
-// every step after the mouse has stopped.
+// A drag sends mouse steps faster than a large screen can be drawn for
+// each, so the window must not replay them after the mouse stops.
 func TestResizeKeepsUpWithTheMouseOnALargeScreen(t *testing.T) {
 	tm := launch(t, 380, 100)
 	tm.waitFor(" 1 sh ")
@@ -315,10 +305,8 @@ func TestResizeKeepsUpWithTheMouseOnALargeScreen(t *testing.T) {
 	}
 }
 
-// One goroutine runs every session, so it must never wait on a program. A
-// program that stops reading leaves floe with nowhere to put what is typed
-// or pasted into it; that must back up for its window alone, not freeze
-// every window.
+// One goroutine runs every session, so input for a program that stops
+// reading must back up for its window alone, not freeze every window.
 func TestAWindowThatStopsReadingDoesNotFreezeTheOthers(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

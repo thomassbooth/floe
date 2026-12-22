@@ -10,26 +10,20 @@ import (
 	"strings"
 )
 
-// Config is what people write in floe.conf. Unset fields are nil, so the
-// client can pick a default that suits where it runs.
+// Config is floe.conf. Unset fields are nil so the client picks the default.
 type Config struct {
-	// Animations moves windows smoothly when the layout changes.
-	Animations *bool
-	// DimUnfocused draws the text of windows without focus faintly.
+	Animations   *bool
 	DimUnfocused *bool
-	// FPS is how many times a second, at most, the screen is drawn.
-	FPS *int
-	// Notify sends a desktop notification through the terminal when a
-	// coding agent needs someone.
-	Notify *bool
-	// Sidebar shows the sidebar of the session's windows and their agents.
+	FPS          *int
+	// Notify sends a desktop notification when a coding agent needs someone.
+	Notify  *bool
 	Sidebar *bool
 }
 
-// MaxFPS is the most frames a second floe can draw.
+// MaxFPS is the highest fps floe.conf allows.
 const MaxFPS = 120
 
-// ConfigPath returns where general settings live: floe.conf in Dir.
+// ConfigPath returns the path of floe.conf.
 func ConfigPath() (string, error) {
 	dir, err := Dir()
 	if err != nil {
@@ -38,9 +32,7 @@ func ConfigPath() (string, error) {
 	return filepath.Join(dir, "floe.conf"), nil
 }
 
-// ReadConfig reads the floe.conf at path. A missing file is an empty
-// config. A file with any mistake is not used at all: it comes back empty
-// with every problem found, each naming the file and line.
+// ReadConfig reads the floe.conf at path, ignoring it whole if it has a mistake.
 func ReadConfig(path string) (Config, []error) {
 	src, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -59,11 +51,7 @@ func ReadConfig(path string) (Config, []error) {
 	return cfg, nil
 }
 
-// ParseConfig reads the text of a floe.conf: one setting per line, its name
-// and value separated by spaces, and lines starting with # are comments.
-//
-//	# Windows jump into place.
-//	animations off
+// ParseConfig reads floe.conf text: one "name value" per line, # for comments.
 func ParseConfig(src string) (Config, []error) {
 	var cfg Config
 	var errs []error

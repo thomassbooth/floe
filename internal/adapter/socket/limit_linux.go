@@ -1,5 +1,4 @@
 package socket
 
-// maxPath is the longest socket path the system takes: sun_path holds 108
-// bytes, ending in NUL.
+// maxPath leaves room for the NUL in sun_path's 108 bytes.
 const maxPath = 107

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// item is a queued value; items with a non-empty key supersede each other.
+// Items with a non-empty key supersede each other.
 type item struct {
 	key string
 	val int

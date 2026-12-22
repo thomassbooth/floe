@@ -7,15 +7,12 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// readAgent prints the text on a window's screen, as floe read does, but
-// taking the window without -t too.
 func readAgent(args []string) error {
 	return readWindow("agent read", args, true)
 }
 
-// screenText is the text of a pane's screen, and with scrollback its
-// history above it, a line per row without trailing blanks. It reports
-// false if the pane has gone.
+// screenText is a pane's screen, with scrollback its history too, without
+// trailing blanks. It reports false if the pane has gone.
 func screenText(client *remote.Client, pane domain.PaneID, scrollback bool) ([]string, bool) {
 	screen, ok := client.Grid(pane, 0)
 	if !ok {
@@ -45,7 +42,6 @@ func screenText(client *remote.Client, pane domain.PaneID, scrollback bool) ([]s
 	return trimLines(append(out, gridLines(screen)...)), true
 }
 
-// gridLines is the text of each row of a grid, without trailing spaces.
 func gridLines(g domain.Grid) []string {
 	lines := make([]string, g.Size.H)
 	for y := range g.Size.H {
@@ -66,7 +62,6 @@ func gridLines(g domain.Grid) []string {
 	return lines
 }
 
-// trimLines drops the blank lines at the end, below the last text.
 func trimLines(lines []string) []string {
 	for len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]

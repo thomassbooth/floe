@@ -1,11 +1,10 @@
-// Package input turns key presses into commands. It is a small state machine
-// driven by a keymap: keys go to the focused pane until the prefix key is
-// pressed, and the key after the prefix picks a binding.
+// Package input turns key presses into commands with a small state machine
+// driven by a keymap.
 package input
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// Mode is the state of the input machine.
+// Mode is the state of the input Machine.
 type Mode int
 
 const (
@@ -16,39 +15,29 @@ const (
 	// Repeat follows a repeatable binding: further repeatable bindings run
 	// without pressing the prefix again, and any other key returns to Normal.
 	Repeat
-	// Arrange is for moving and resizing windows: keys run the arrange
-	// bindings instead of going to the pane, until the mode is left.
+	// Arrange runs the arrange bindings instead of sending keys to the
+	// pane, until the mode is left.
 	Arrange
 )
 
-// Action is something a binding asks the client itself to do, such as
-// opening a menu, rather than a command for the server.
+// Action is something a binding asks the client itself to do, rather than
+// a command for the server.
 type Action int
 
 const (
 	ActionNone Action = iota
-	// ActionArrange enters arrange mode, or leaves it from inside.
 	ActionArrange
-	// ActionThemePicker opens the list of themes.
 	ActionThemePicker
-	// ActionSessionSwitcher opens the list of sessions.
 	ActionSessionSwitcher
-	// ActionRenameSession asks for a new name for the current session.
 	ActionRenameSession
-	// ActionRenameWindow asks for a new name for the focused window.
 	ActionRenameWindow
-	// ActionDetach closes this client; the server keeps everything
-	// running.
 	ActionDetach
-	// ActionAgents opens the list of coding agents in every session.
 	ActionAgents
-	// ActionSidebar shows or hides the sidebar of this session's windows,
-	// for this client alone.
+	// ActionSidebar toggles the sidebar for this client alone.
 	ActionSidebar
 )
 
-// Result is what a key press produces: a command for the server, an action
-// for the client, or neither.
+// Result is a command for the server, an action for the client, or neither.
 type Result struct {
 	Command domain.Command
 	Action  Action
@@ -56,19 +45,15 @@ type Result struct {
 
 // Binding maps a key pressed after the prefix to a command or an action.
 type Binding struct {
-	// Name is how keybinds.conf refers to the binding, such as
-	// "split-right". It is unique within its table.
+	// Name is how keybinds.conf refers to it, unique within its table.
 	Name string
 	// Keys may be empty: the binding exists but no key runs it.
 	Keys []domain.Key
 	// Exactly one of Command and Action is set.
 	Command domain.Command
 	Action  Action
-	// Help is a short description, such as "split right".
-	Help string
-	// Group names the section the binding is listed under in help, such as
-	// "Windows".
-	Group string
+	Help    string
+	Group   string
 	// Repeat lets the binding be pressed again without the prefix.
 	Repeat bool
 }
@@ -99,8 +84,8 @@ func (m *Machine) Mode() Mode { return m.mode }
 // Keymap returns the bindings the machine uses.
 func (m *Machine) Keymap() Keymap { return m.keymap }
 
-// SetKeymap switches to new bindings, staying in the current mode so that
-// a reload never drops someone out of arrange mode.
+// SetKeymap keeps the current mode so a reload never drops someone out of
+// arrange mode.
 func (m *Machine) SetKeymap(km Keymap) { m.keymap = km }
 
 // Handle processes a key and returns what it produces, if anything.
@@ -155,8 +140,8 @@ func (b Binding) result() Result {
 	return Result{Command: b.Command, Action: b.Action}
 }
 
-// Reset cancels a pending prefix or repeat, for example when focus moves by
-// mouse. Arrange mode stays on until it is left on purpose.
+// Reset cancels a pending prefix or repeat. Arrange mode stays on until it
+// is left on purpose.
 func (m *Machine) Reset() {
 	if m.mode != Arrange {
 		m.mode = Normal

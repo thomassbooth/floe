@@ -78,8 +78,14 @@ points to; run `shellcheck install.sh` after changing it.
 
 - Match the surrounding code. Comments are full sentences in plain English
   and explain why or what something is for, not how.
-- Doc comments on every exported identifier, and on unexported ones whose
-  purpose is not obvious.
+- Comment sparingly: every comment is read again each time someone opens
+  the file, people and agents alike. Write one only when it says something
+  the name, signature and code do not, such as an invariant, a reason, a
+  trap or a reference. Never restate the name or narrate the code.
+- Doc comments on exported identifiers, one or two sentences. Unexported
+  identifiers get one only when the reason they exist is not obvious.
+- Long background, such as where detection rules came from, belongs in
+  `ARCHITECTURE.md` or the commit message, not in the code.
 - In prose, docs and commit messages, use a plain dash `-`, never an em dash.
 - Keep `README.md` and `ARCHITECTURE.md` in step with behavior: new keys go
   in the README tables, new packages in both the layout table above and the

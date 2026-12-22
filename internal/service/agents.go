@@ -7,52 +7,42 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// agentService keeps track of the coding agents in panes. Two sources say
-// what an agent is doing: the agent itself, through ReportAgent from its
-// hooks, and what the host sees on its screen. A report is exact, so it
-// wins for as long as the agent is running; the screen covers agents that
-// report nothing. But hooks do not run for everything: Claude Code runs
-// none when escape cuts a turn short or says no to a question. So when the
-// screen shows a sure sign of a new state, that is the latest news and
-// stands until the agent's next report.
+// agentService merges two views of each pane's agent: its own reports from
+// hooks, which are exact and win, and what the host sees on screen, for agents
+// that report nothing. Hooks do not run for everything (Claude Code runs none
+// when escape cuts a turn short or a question is declined), so a sure sign of a
+// new state on screen stands until the agent's next report.
 type agentService struct {
 	server *domain.Server
 	now    func() time.Time
-	// reported is each pane's latest report about the agent itself, and
-	// activity what it reported about its subagents.
+	// activity is what each agent reported about its subagents.
 	reported map[domain.PaneID]sighting
 	activity map[domain.PaneID]activity
-	// seq is the order number of the latest report about each agent and
-	// subagent, kept after the agent exits so a late report from it is
-	// still dropped.
-	seq map[stream]int64
-	// seen is what the host last saw on each pane's screen.
+	// seq is each stream's latest order number, kept after the agent exits so a
+	// late report from it is still dropped.
+	seq  map[stream]int64
 	seen map[domain.PaneID]sighting
-	// sent is the list of agents clients were last sent.
+	// sent is what clients were last sent.
 	sent []domain.WindowInfo
 }
 
-// sighting is one source's view of a pane's agent.
 type sighting struct {
 	kind    string
 	state   domain.AgentState
 	message string
-	// branch is the git branch the screen's watcher found the agent on.
-	// Agents do not report it.
+	// branch comes only from the screen; agents do not report it.
 	branch string
 }
 
-// activity is what a reporting agent said about its subagents.
 type activity struct {
 	tasks []domain.Task
-	// pending is set when a subagent finished while the agent was idle:
-	// the agent wakes up to take in what it found, so it is not done yet.
+	// pending is set when a subagent finished while the agent was idle: the
+	// agent wakes up to take in what it found, so it is not done yet.
 	pending bool
 }
 
-// stream is whatever a run of reports is about: the agent in a pane, or
-// with a task ID one of its subagents. Each runs its own hooks side by
-// side with the others, so reports are only in order within a stream.
+// stream is the agent in a pane or, with a task ID, one of its subagents. Each
+// runs its own hooks, so reports are only in order within a stream.
 type stream struct {
 	pane domain.PaneID
 	task string
@@ -69,8 +59,7 @@ func newAgentService(server *domain.Server, now func() time.Time) *agentService 
 	}
 }
 
-// report takes what an agent said about itself or one of its subagents.
-// It returns the session whose window changed, if one did.
+// report returns the session whose window changed, if one did.
 func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, error) {
 	sess, ok := a.server.SessionForPane(r.Pane)
 	if !ok {
@@ -96,7 +85,6 @@ func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, erro
 	return sess, a.update(sess, r.Pane), nil
 }
 
-// agentReported takes a report about the agent itself.
 func (a *agentService) agentReported(r domain.ReportAgent) {
 	if r.State == domain.AgentNone {
 		delete(a.reported, r.Pane)
@@ -118,10 +106,8 @@ func (a *agentService) agentReported(r domain.ReportAgent) {
 	a.activity[r.Pane] = act
 }
 
-// taskReported takes a report about a subagent. It reports false when
-// there is no agent it could belong to, as for a late report from an
-// agent that has exited, which would otherwise wait for the next agent in
-// the pane.
+// taskReported reports false when there is no agent to own the report, so a
+// late one from an exited agent does not wait for the next agent in the pane.
 func (a *agentService) taskReported(pane domain.PaneID, t domain.TaskReport) bool {
 	main, ok := a.reported[pane]
 	if !ok {
@@ -138,10 +124,8 @@ func (a *agentService) taskReported(pane domain.PaneID, t domain.TaskReport) boo
 	return true
 }
 
-// forgetStreams drops the order numbers of a pane's subagents that are no
-// longer listed, so they do not pile up over a long session. A report
-// about one of them that is late by a whole prompt is rare enough, and
-// the next time the agent stops it is settled.
+// forgetStreams keeps order numbers from piling up over a long session. A
+// report late by a whole prompt is rare, and settled when the agent next stops.
 func (a *agentService) forgetStreams(pane domain.PaneID, kept []domain.Task) {
 	for key := range a.seq {
 		if key.pane == pane && key.task != "" && !slices.ContainsFunc(kept, func(t domain.Task) bool { return t.ID == key.task }) {
@@ -150,8 +134,7 @@ func (a *agentService) forgetStreams(pane domain.PaneID, kept []domain.Task) {
 	}
 }
 
-// sighted takes what the host saw on a pane's screen. It returns the
-// session whose window changed, if one did.
+// sighted returns the session whose window changed, if one did.
 func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 	sess, ok := a.server.SessionForPane(n.Pane)
 	if !ok {
@@ -169,10 +152,8 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 	} else {
 		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent, branch: n.Branch}
 	}
-	// Only a change from what was seen before counts as news. The screen
-	// still shows the agent at rest for a moment after a hook says it took
-	// a prompt, and that, or a first look at it, is no news to overrule the
-	// hook with.
+	// Only a change from what was seen before is news: the screen still shows
+	// the agent at rest for a moment after a hook says it took a prompt.
 	if r, ok := a.reported[n.Pane]; ok && n.Sure && sawIt && before.state != n.Agent &&
 		n.Agent != domain.AgentNone && r.state != n.Agent {
 		r.state, r.message = n.Agent, ""
@@ -181,8 +162,6 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 	return sess, a.update(sess, n.Pane)
 }
 
-// update gives a pane's window what the two sources say together. It
-// reports whether the window changed.
 func (a *agentService) update(sess *domain.Session, pane domain.PaneID) bool {
 	seen, sawIt := a.seen[pane]
 	now, ok := a.reported[pane]
@@ -204,11 +183,9 @@ func (a *agentService) update(sess *domain.Session, pane domain.PaneID) bool {
 	return sess.SetTasks(pane, act.tasks) || changed
 }
 
-// withTasks is the state a window shows for an agent and its subagents
-// together. A subagent waiting for an answer holds the agent up as much
-// as the agent waiting itself. And an agent that stopped is not done
-// while a subagent it sent off still works, or has just finished and woken
-// it: Claude Code stops before a subagent in the background is through.
+// withTasks: a subagent waiting for an answer holds the agent up too, and a
+// stopped agent is not done while a subagent still works or has just woken
+// it. Claude Code stops before a background subagent is through.
 func withTasks(main sighting, act activity) (domain.AgentState, string) {
 	state, message, busy := domain.TasksState(act.tasks)
 	switch {
@@ -221,9 +198,8 @@ func withTasks(main sighting, act activity) (domain.AgentState, string) {
 	return main.state, main.message
 }
 
-// watched reports whether someone is looking at a pane: its window has
-// focus in a session that a client is showing, in a terminal that has the
-// desktop's focus.
+// watched means the pane's window has focus in a session a client shows, in
+// a terminal that has the desktop's focus.
 func (a *agentService) watched(sess *domain.Session, pane domain.PaneID) bool {
 	if !a.server.Watched(sess.ID()) {
 		return false
@@ -232,7 +208,6 @@ func (a *agentService) watched(sess *domain.Session, pane domain.PaneID) bool {
 	return ok && w.Pane == pane
 }
 
-// forget drops a pane that has exited.
 func (a *agentService) forget(pane domain.PaneID) {
 	delete(a.reported, pane)
 	delete(a.activity, pane)
@@ -244,9 +219,8 @@ func (a *agentService) forget(pane domain.PaneID) {
 	}
 }
 
-// changes returns the list of agents if it differs from the one clients
-// were last sent, and remembers it as sent. With it come the agents that
-// have just come to need someone: blocked, or done unseen.
+// changes also returns the agents that have just come to need someone:
+// blocked, or done unseen.
 func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool) {
 	now := a.server.Agents()
 	if slices.EqualFunc(now, a.sent, domain.WindowInfo.Equal) {
@@ -265,12 +239,9 @@ func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool)
 	return now, needy, true
 }
 
-// notifyAbout picks the client to raise a desktop notification about an
-// agent that needs someone: the most recently active, since that is the
-// terminal in front of whoever uses floe, and asking every client would
-// raise one notification per terminal. It reports false when nobody needs
-// telling, because that client shows the agent's window in a terminal
-// with the desktop's focus.
+// notifyAbout picks the most recently active client, the terminal in front of
+// the user, so there is one notification rather than one per terminal. It
+// reports false when that client already shows the agent's focused window.
 func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) {
 	c, ok := a.server.MostRecentClient()
 	if !ok {
@@ -286,7 +257,6 @@ func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) 
 	return c.ID, true
 }
 
-// list returns the agents as clients were last told.
 func (a *agentService) list() []domain.WindowInfo {
 	return a.sent
 }

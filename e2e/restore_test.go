@@ -136,7 +136,6 @@ func TestRestoredWindowsDoNotKeepOldProgramTitles(t *testing.T) {
 	again.waitFor("╭─ 1 sh ")
 }
 
-// waitServerGone waits until no server runs for env.
 func waitServerGone(t *testing.T, env []string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

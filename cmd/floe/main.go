@@ -1,8 +1,6 @@
-// Command floe is a terminal multiplexer.
-//
-// Running floe attaches to the floe server, starting it first if needed. The
-// server runs in the background and owns the sessions and the programs in
-// them, so they keep running when the terminal closes.
+// Command floe is a terminal multiplexer. It attaches to a background
+// server, starting it if needed, which owns the sessions and their programs
+// so they keep running when the terminal closes.
 package main
 
 import (

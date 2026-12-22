@@ -12,14 +12,12 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// fakeSource is config files that say whatever the test sets.
 type fakeSource struct{ config Config }
 
 func (f *fakeSource) Load() Config { return f.config }
 
 func (f *fakeSource) Changed() <-chan struct{} { return nil }
 
-// withSource gives the client config files that start out as it has them.
 func withSource(c *client) *fakeSource {
 	src := &fakeSource{config: Config{
 		Keymap:       c.m.keys.Keymap(),
@@ -32,8 +30,8 @@ func withSource(c *client) *fakeSource {
 	return src
 }
 
-// noticed delivers a config as if the files were seen to change. The model
-// then waits for the next change, which never comes, so that is dropped.
+// noticed delivers a config as if the files changed. The model then waits
+// for the next change, which never comes, so that is dropped.
 func (c *client) noticed(cfg Config) {
 	c.t.Helper()
 	c.send(configLoadedMsg{config: cfg})
@@ -154,7 +152,6 @@ func TestAReloadChangesHowOftenTheScreenIsDrawn(t *testing.T) {
 	}
 }
 
-// midnight is a custom theme for tests, with sidebar colors of its own.
 func midnight(t *testing.T, accent string) theme.Theme {
 	t.Helper()
 	th, errs := theme.Parse("midnight", "label Midnight\nbase tokyo-night\naccent "+accent+"\nsidebar-bg #0B0C12\nsidebar-active-bg #1C1E2A\n")
@@ -200,8 +197,6 @@ func TestACustomThemeOnScreenShowsItsEdits(t *testing.T) {
 	}
 }
 
-// A saved custom theme with a mistake in it cannot be used, but once it is
-// fixed it is.
 func TestASavedCustomThemeIsTakenOnceItIsFixed(t *testing.T) {
 	c := newClient(t)
 	src := withSource(c)

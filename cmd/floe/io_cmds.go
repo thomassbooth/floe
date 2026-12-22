@@ -15,23 +15,19 @@ import (
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-// checkGap is the least time between two looks at a window's text while
-// waiting for output, so a window printing fast is read a few times a
-// second rather than after every write.
+// checkGap spaces out looks at a window's text, so one printing fast is
+// read a few times a second rather than after every write.
 const checkGap = 50 * time.Millisecond
 
-// A window's shell is taken to be ready for floe run once its screen has
-// something on it and has not changed for readyQuiet, as a person waits
-// for the prompt. A shell still starting has drawn nothing yet, while a
-// program already running shows its output and goes quiet, so run still
-// refuses it at once. After readyWait run types anyway, for a prompt that
-// draws nothing.
+// A shell is ready for floe run once its screen has something on it and
+// has stayed the same for readyQuiet, as a person waits for the prompt.
+// A busy program still gets refused at once. After readyWait run types
+// anyway, for a prompt that draws nothing.
 const (
 	readyQuiet = 150 * time.Millisecond
 	readyWait  = 5 * time.Second
 )
 
-// ioTargetHelp documents -t for commands that type into or read a window.
 const ioTargetHelp = `  -t TARGET    the window; else this window, inside floe. Outside floe it
                must be given`
 
@@ -106,7 +102,6 @@ window closes first.
 	}
 }
 
-// sendKeys types keys into a window.
 func sendKeys(args []string) error {
 	flags := newFlags("send-keys")
 	target := flags.String("t", "", "the window to type into")
@@ -128,7 +123,6 @@ func sendKeys(args []string) error {
 	})
 }
 
-// runInShell types a command line into a window's shell.
 func runInShell(args []string) error {
 	flags := newFlags("run")
 	target := flags.String("t", "", "the window to run in")
@@ -158,8 +152,6 @@ func runInShell(args []string) error {
 	})
 }
 
-// waitReady waits until a window's screen has something on it and has
-// stayed the same for readyQuiet, or for readyWait at most.
 func (c *serverConn) waitReady(win domain.WindowInfo) error {
 	if err := request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
 		return &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}
@@ -194,16 +186,15 @@ func (c *serverConn) waitReady(win domain.WindowInfo) error {
 	}
 }
 
-// target finds the window -t names, or else the window the command runs
-// in. Outside floe it must be named: typing into, or reading, whichever
-// window happens to have focus would be a guess.
+// target is the window -t names, else this one. Outside floe it must be
+// named, since whichever window has focus would be a guess.
 func (c *serverConn) target(target string) (domain.WindowInfo, error) {
 	w, _, err := c.resolve(target)
 	return w, err
 }
 
-// readWindow prints the text on a window's screen. With positional, the
-// window may be named without -t, as floe agent read takes it.
+// readWindow with positional also takes the window without -t, as floe
+// agent read does.
 func readWindow(name string, args []string, positional bool) error {
 	flags := newFlags(name)
 	target := flags.String("t", "", "the window to read")
@@ -245,7 +236,6 @@ func readWindow(name string, args []string, positional bool) error {
 	})
 }
 
-// waitOutput waits until a window shows a line that matches.
 func waitOutput(args []string) error {
 	flags := newFlags("wait-output")
 	target := flags.String("t", "", "the window to watch")
@@ -278,8 +268,6 @@ func waitOutput(args []string) error {
 	})
 }
 
-// lineMatcher makes the test of wait-output's --match or --regex,
-// exactly one of which must be given, and says what it waits for.
 func lineMatcher(match, pattern string) (func(string) bool, string, error) {
 	switch {
 	case (match == "") == (pattern == ""):
@@ -294,9 +282,8 @@ func lineMatcher(match, pattern string) (func(string) bool, string, error) {
 	return re.MatchString, fmt.Sprintf("a line matching %q", pattern), nil
 }
 
-// waitFor waits until a window's text has a line that matches, as want
-// describes, and returns the last such line. The server signals each
-// change to the window's screen, so it reads the text again only then.
+// waitFor returns the last line that matches. The server signals each
+// change to the window's screen, so it reads the text only then.
 func (c *serverConn) waitFor(win domain.WindowInfo, matches func(string) bool, want string, scrollback bool, timeout time.Duration) (string, error) {
 	if err := request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
 		return "", &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}

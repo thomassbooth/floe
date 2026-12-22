@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// An agent's window is titled after the agent, even when its process is
-// named something else, as a script run by sh or Claude Code's native
-// build named after its version are.
+// The process may be named something else, as a script run by sh or Claude
+// Code's native build named after its version are.
 func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
 	// A short path, so the command fits on one line.
 	dir, err := os.MkdirTemp("/tmp", "mx")

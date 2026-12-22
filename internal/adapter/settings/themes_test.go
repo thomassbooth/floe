@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// themeNames are the names of the custom themes in c.
 func themeNames(c Client) string {
 	var names []string
 	for _, t := range c.Themes {

@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	// startTimeout is how long a new server has to say it is ready.
 	startTimeout = 10 * time.Second
 	// readyFD is the descriptor a new server reports readiness on.
 	readyFD = 3
@@ -27,7 +26,6 @@ const (
 	readyRunning   = "running"
 )
 
-// connect reaches the server at path, starting one if none is running.
 func connect(path string) (net.Conn, error) {
 	if conn, err := socket.Dial(path); err == nil {
 		return conn, nil
@@ -50,8 +48,8 @@ func connect(path string) (net.Conn, error) {
 	}
 }
 
-// startServer runs "floe server" in the background, in a session of its own
-// so closing this terminal does not stop it, and waits until it is ready.
+// startServer runs "floe server" in a session of its own, so closing this
+// terminal does not stop it, and waits until it is ready.
 func startServer() error {
 	exe, err := os.Executable()
 	if err != nil {

@@ -13,15 +13,13 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// fakeBackend records the commands the UI sends and answers state
-// questions from a map. Requests are recorded with the applied commands,
-// and the test answers them with answer.
+// fakeBackend records the commands the UI sends, requests included, which
+// the test answers with answer.
 type fakeBackend struct {
 	applied []domain.Command
 	states  map[domain.PaneID]domain.PaneState
 	replies []chan domain.Result
-	// grids counts the screens fetched, one per window each time the
-	// screen is drawn.
+	// grids counts screens fetched, one per window per draw.
 	grids int
 }
 
@@ -34,7 +32,6 @@ func (b *fakeBackend) Request(c domain.Command) <-chan domain.Result {
 	return reply
 }
 
-// answer gives the oldest unanswered request its result.
 func (b *fakeBackend) answer(r domain.Result) {
 	b.replies[0] <- r
 	b.replies = b.replies[1:]
@@ -52,7 +49,6 @@ func (b *fakeBackend) State(id domain.PaneID) (domain.PaneState, bool) {
 	return st, ok
 }
 
-// sent returns the commands of type T sent so far.
 func sent[T domain.Command](b *fakeBackend) []T {
 	var out []T
 	for _, c := range b.applied {
@@ -63,17 +59,15 @@ func sent[T domain.Command](b *fakeBackend) []T {
 	return out
 }
 
-// testWindow is the one window of the screen in these tests: 40x12 at
-// (10, 5), on a 100x30 terminal whose status bar is row 29.
+// testWindow is 40x12 at (10, 5), on a 100x30 terminal whose status bar is
+// row 29.
 var testWindow = domain.Rect{X: 10, Y: 5, W: 40, H: 12}
 
-// client is a UI showing testWindow, with every command it sends recorded.
 type client struct {
 	t       *testing.T
 	m       Model
 	backend *fakeBackend
-	// waiting holds the work Update handed back, which Bubble Tea would
-	// run in the background.
+	// waiting holds the work Update handed back for Bubble Tea to run.
 	waiting []tea.Cmd
 }
 
@@ -103,8 +97,7 @@ func (c *client) send(msg tea.Msg) {
 	}
 }
 
-// settle runs the work Update handed back, as Bubble Tea would, and feeds
-// the messages it gives back into the model.
+// settle runs the work Update handed back, as Bubble Tea would.
 func (c *client) settle() {
 	c.t.Helper()
 	for len(c.waiting) > 0 {
@@ -244,9 +237,6 @@ func TestCtrlEdgeDragResizes(t *testing.T) {
 	}
 }
 
-// A drag sends messages faster than the screen refreshes: each step of the
-// mouse, and the layout that comes back for it. Drawing the screen once per
-// message fell further and further behind the mouse on a large screen.
 func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
 	c := newClient(t)
 	now := time.Unix(0, 0)

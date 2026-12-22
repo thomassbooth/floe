@@ -16,9 +16,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// runClient attaches this terminal to the server with first, which
-// attaches to a session or makes one, and shows it until the client
-// detaches.
 func runClient(first domain.Command) error {
 	if os.Getenv(insideEnv) != "" {
 		return fmt.Errorf("already inside floe; unset %s to run floe inside itself", insideEnv)
@@ -36,9 +33,8 @@ func runClient(first domain.Command) error {
 	}
 	files := openConfig()
 	defer files.Close()
-	// The model decides how often to draw, so that a change to fps applies
-	// at once. Bubble Tea only needs to keep up with the fastest allowed;
-	// when nothing was drawn its frames cost next to nothing.
+	// The model decides how often to draw, so a change to fps applies at
+	// once; frames where nothing was drawn cost next to nothing.
 	program := tea.NewProgram(ui.New(client, clientOptions(files)), tea.WithFPS(settings.MaxFPS))
 
 	// Closing the terminal sends SIGHUP. The server keeps everything

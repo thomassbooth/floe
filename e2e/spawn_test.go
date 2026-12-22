@@ -7,9 +7,8 @@ import (
 	"time"
 )
 
-// Opening a window looks up the directory of the window it opens from. On
-// macOS that runs lsof, which can be slow on a busy machine. Every other
-// window must keep working while it does.
+// Opening a window looks up the directory of the window it opens from,
+// which on macOS runs lsof and can be slow on a busy machine.
 func TestASlowDirectoryLookupDoesNotFreezeFloe(t *testing.T) {
 	bin := t.TempDir()
 	slow := "#!/bin/sh\nsleep 2\n"

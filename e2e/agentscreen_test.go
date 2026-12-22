@@ -7,11 +7,9 @@ import (
 	"testing"
 )
 
-// fakeClaude writes a script named claude that draws what Claude Code
-// 2.1.332 draws and runs the hooks it runs, as seen from a real one. It
-// reads a line for each thing the user does: "work" sends a prompt,
-// "ask" has it ask to run a command, and "esc" is the escape key, which
-// interrupts a turn or says no to a question without any hook running.
+// fakeClaude writes a script named claude that draws and runs hooks as
+// Claude Code 2.1.332 does. It reads "work" (send a prompt), "ask" (ask to
+// run a command) or "esc", which interrupts or says no without any hook.
 func fakeClaude(t *testing.T) string {
 	t.Helper()
 	// A short path, so the command fits on one line.
@@ -59,7 +57,6 @@ done
 	return script
 }
 
-// waitTitle waits for the first window's title bar to start with prefix.
 func (tm *term) waitTitle(prefix string) {
 	tm.t.Helper()
 	tm.waitUntil("the title "+prefix, func(string) bool {
@@ -87,8 +84,7 @@ func TestAnInterruptedAgentIsNotLeftWorking(t *testing.T) {
 	}
 }
 
-// Saying no to a question with escape runs no hook either: the agent is
-// back at its prompt and no longer needs anyone.
+// Saying no to a question with escape runs no hook either.
 func TestAnAgentToldNoStopsAsking(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

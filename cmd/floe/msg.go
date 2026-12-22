@@ -57,8 +57,7 @@ func otherCommands() []command {
 	}
 }
 
-// sendMessage runs floe msg: one of the commands a script can run, by
-// its name, as floe msg did before they were commands.
+// sendMessage runs a scriptable command by name, as floe msg always has.
 func sendMessage(args []string) error {
 	if len(args) == 0 || isHelp(args[0]) {
 		return listMessages(os.Stdout)
@@ -70,7 +69,7 @@ func sendMessage(args []string) error {
 	return runCommand(args)
 }
 
-// currentPane is the pane this command runs in, or zero outside floe.
+// currentPane is zero outside floe.
 func currentPane() (domain.PaneID, error) {
 	v := os.Getenv(paneEnv)
 	if v == "" {
@@ -83,7 +82,6 @@ func currentPane() (domain.PaneID, error) {
 	return domain.PaneID(n), nil
 }
 
-// listMessages prints the commands floe msg runs.
 func listMessages(w io.Writer) error {
 	fmt.Fprint(w, msgUsage)
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)

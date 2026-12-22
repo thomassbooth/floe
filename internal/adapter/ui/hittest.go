@@ -2,7 +2,6 @@ package ui
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// part is what piece of a window the mouse is over.
 type part int
 
 const (
@@ -14,25 +13,20 @@ const (
 	partClose
 )
 
-// target is the window and part of it under the mouse.
 type target struct {
 	window domain.WindowView
 	part   part
-	// edges lists the edges grabbed for partEdge: one, or two at a corner.
+	// edges is one edge, or two at a corner.
 	edges []domain.Direction
 }
 
-// minButtonsWidth is the narrowest frame that shows title bar buttons.
 const minButtonsWidth = 16
 
-// titleButtons are the columns of a frame's minimize, maximize and close
-// buttons, which sit at the right of its top border as " _ □ × ─╮".
+// titleButtons sit at the right of the top border as " _ □ × ─╮".
 type titleButtons struct {
 	minimize, maximize, close int
 }
 
-// buttons returns where a frame's title bar buttons are, if it is wide
-// enough to show them.
 func buttons(f domain.Rect) (titleButtons, bool) {
 	if f.W < minButtonsWidth {
 		return titleButtons{}, false
@@ -41,8 +35,8 @@ func buttons(f domain.Rect) (titleButtons, bool) {
 	return titleButtons{minimize: corner - 7, maximize: corner - 5, close: corner - 3}, true
 }
 
-// targetAt finds what is under the cell x, y. The top corners resize, the
-// rest of the top row moves the window, and the other border cells resize.
+// targetAt treats the top corners as edges to resize by and the rest of
+// the top row as the title.
 func (m Model) targetAt(x, y int) (target, bool) {
 	w, ok := m.snap.WindowAt(x, y)
 	if !ok {

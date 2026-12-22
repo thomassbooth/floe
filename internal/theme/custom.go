@@ -8,15 +8,11 @@ import (
 	"strings"
 )
 
-// ValidName reports whether name can name a custom theme: lower case
-// letters, digits and dashes, starting with a letter, as the built-in
-// themes are named. A custom theme's name is its file's.
+// ValidName reports whether a file name can name a custom theme.
 func ValidName(name string) bool { return validName.MatchString(name) }
 
 var validName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
-// colorSettings are the colors a custom theme can set, by the name it
-// sets them with.
 var colorSettings = map[string]func(*Theme) *color.Color{
 	"accent":            func(t *Theme) *color.Color { return &t.Accent },
 	"border":            func(t *Theme) *color.Color { return &t.Border },
@@ -34,22 +30,14 @@ var colorSettings = map[string]func(*Theme) *color.Color{
 	"sidebar-active-bg": func(t *Theme) *color.Color { return &t.SidebarActiveBg },
 }
 
-// Parse reads a custom theme called name from the text of its file: one
-// setting per line, its name and value separated by spaces, and lines
-// starting with # are comments.
+// Parse reads a custom theme called name from its file: one "setting value"
+// per line, # for comments. Colors left out come from the base theme
+// (Default if none), except the sidebar's, which follow the theme's bar.
+// It returns every problem found, each naming its line.
 //
 //	label       Midnight
 //	base        tokyo-night
 //	accent      #7AA2F7
-//	sidebar-bg  #11121A
-//
-// base names the built-in theme it starts from, Default if left out;
-// every color it does not set is that theme's. label is the name shown in
-// the theme picker, the file's name if left out, and dark (on or off)
-// says what kind of terminal background it suits, as its base does if
-// left out. The sidebar's colors follow the theme's own status bar colors
-// unless set, so a theme that changes the bar changes the sidebar too.
-// A file with any mistake gives every problem found, each naming its line.
 func Parse(name, src string) (Theme, []error) {
 	var errs []error
 	fail := func(line int, format string, args ...any) {
@@ -128,7 +116,6 @@ func Parse(name, src string) (Theme, []error) {
 	return t.complete(), nil
 }
 
-// parseColor reads a color written #RGB or #RRGGBB.
 func parseColor(s string) (color.Color, bool) {
 	hexDigits, ok := strings.CutPrefix(s, "#")
 	if !ok {

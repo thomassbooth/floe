@@ -10,15 +10,12 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// hookTimeout bounds how long a hook waits for the server, so a stuck
-// server slows an agent down by no more than this.
+// hookTimeout bounds how much a stuck server can slow an agent down.
 const hookTimeout = 2 * time.Second
 
-// maxHookInput is the most of a hook's input read: far more than any
-// prompt, but a bound all the same.
+// maxHookInput is far more than any prompt, but a bound all the same.
 const maxHookInput = 64 << 20
 
-// reportAgent tells the server what the agent in this pane is doing.
 func reportAgent(args []string) error {
 	flags := newFlags("agent report")
 	kind := flags.String("kind", "", "the agent's name, such as claude")
@@ -53,8 +50,7 @@ func reportAgent(args []string) error {
 	})
 }
 
-// reportFromHook reports what a hook's input says. It returns why it did
-// not, for tests; the hook itself ignores it.
+// reportFromHook returns its error only for tests; the hook ignores it.
 func reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so the order they started in orders
 	// their reports.
@@ -80,9 +76,8 @@ func reportFromHook(args []string, parseErr error, kind string) error {
 	return report(hookTimeout, reports...)
 }
 
-// hookReports works out the reports a hook's input makes. Hooks installed
-// by an older floe name the state themselves, which then stands for the
-// agent's state.
+// hookReports works out a hook's reports. Hooks installed by an older
+// floe name the state in args, which then wins.
 func hookReports(in hooks.ClaudeInput, args []string) ([]domain.ReportAgent, error) {
 	if len(args) > 0 {
 		state, err := domain.ParseAgentState(args[0])
@@ -98,8 +93,8 @@ func hookReports(in hooks.ClaudeInput, args []string) ([]domain.ReportAgent, err
 	return reports, nil
 }
 
-// readHookInput reads the JSON a hook is given on stdin. When stdin is a
-// terminal, as when someone tries the hook by hand, there is none.
+// readHookInput finds no input when stdin is a terminal, as when someone
+// tries the hook by hand.
 func readHookInput(stdin *os.File) (hooks.ClaudeInput, error) {
 	if info, err := stdin.Stat(); err != nil || info.Mode()&os.ModeCharDevice != 0 {
 		return hooks.ClaudeInput{}, nil
@@ -111,8 +106,6 @@ func readHookInput(stdin *os.File) (hooks.ClaudeInput, error) {
 	return hooks.ParseClaudeInput(data)
 }
 
-// report sends reports to the server in order, over one connection,
-// waiting up to d for each.
 func report(d time.Duration, reports ...domain.ReportAgent) error {
 	client, err := dialInside()
 	if err != nil {

@@ -16,26 +16,21 @@ type Window struct {
 	ID    WindowID
 	Pane  PaneID
 	Title string
-	// Busy is set while the window's program keeps printing, whether or
-	// not the window has focus. Bell is set when it rang the bell while
-	// another window had focus; focusing it clears that.
+	// Busy is set while the program keeps printing. Bell is set when it
+	// rang the bell while another window had focus; focusing clears it.
 	Busy, Bell bool
 	// Pinned keeps the window above unpinned ones, focused or not.
 	Pinned bool
-	// Name is what the user called the window. While it is set it is shown
-	// instead of Title, which goes on following the program.
-	Name string
-	// Agent is the coding agent running in the window, if any.
+	// Name, when set, is shown instead of Title, which still tracks the
+	// program.
+	Name  string
 	Agent Agent
 }
 
-// Session is a named set of windows, where they are, and which one has
-// focus. Every method that takes a window takes zero to mean the focused
-// one. Windows move and resize freely and may overlap; the focused window
-// is on top of every window but the pinned ones, which stay in front of the
-// rest. A minimized window keeps its frame and its program but is not drawn,
-// and focus, tidying and splitting pass it by. A session holds no processes:
-// the service starts and stops panes to match.
+// Session is a named set of overlapping windows and their focus. Methods
+// take window zero to mean the focused one. The focused window is on top of
+// all but pinned ones. Minimized windows keep their frame but are skipped by
+// drawing, focus, tidying and splitting. A session holds no processes.
 type Session struct {
 	id      SessionID
 	name    string
@@ -43,23 +38,18 @@ type Session struct {
 	windows map[WindowID]*Window
 	panes   map[PaneID]WindowID
 	stack   *Stack
-	// restore holds, for maximized and snapped windows, the frame they had
-	// while free, to go back to.
+	// restore holds the free frame of maximized and snapped windows.
 	restore map[WindowID]Rect
-	// history lists windows from least to most recently focused. The last
-	// entry has focus.
+	// history lists windows from least to most recently focused.
 	history []WindowID
 	// minimized lists minimized windows, the most recently minimized last.
 	minimized []WindowID
 
 	lastWindow WindowID
-	// ending is set once the session is being closed, so it takes no new
-	// windows while the old ones exit.
-	ending bool
+	ending     bool
 }
 
-// NewSession returns an empty session. Sessions are normally created
-// through Server.CreateSession.
+// NewSession returns an empty session; normally use Server.CreateSession.
 func NewSession(id SessionID, name string) *Session {
 	return &Session{
 		id:      id,
@@ -80,8 +70,7 @@ func (s *Session) Name() string { return s.name }
 // Area returns the screen area windows are placed in.
 func (s *Session) Area() Rect { return s.area }
 
-// SetArea sets the screen area windows are placed in. Windows scale with
-// it, so a layout keeps its proportions when the terminal is resized.
+// SetArea sets the screen area windows are placed in, scaling them with it.
 func (s *Session) SetArea(r Rect) {
 	old := s.area
 	s.area = r
@@ -104,17 +93,15 @@ func (s *Session) Len() int { return len(s.windows) }
 // its first once it has an area to put it in.
 func (s *Session) Started() bool { return s.lastWindow > 0 }
 
-// End marks the session as closing: it takes no new windows while the ones
-// it has exit.
+// End marks the session as closing, so it takes no new windows while the
+// old ones exit.
 func (s *Session) End() { s.ending = true }
 
 // Ending reports whether the session is closing.
 func (s *Session) Ending() bool { return s.ending }
 
-// OpenWindow adds a window showing pane and focuses it. It splits the window
-// from in half, taking the half on its dir side, or opens just below and
-// right of it when it is too small to split. With no window to split, it
-// fills the area.
+// OpenWindow adds and focuses a window showing pane, taking the dir half of
+// window from, or offset from it if too small to split, or the whole area.
 func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane PaneID) (Window, error) {
 	if err := s.canOpen(pane); err != nil {
 		return Window{}, err
@@ -137,10 +124,9 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 	return s.add(title, pane, frame), nil
 }
 
-// OpenAt adds a window showing pane at frame, kept on screen, and focuses
-// it. An empty frame means half the area, centered. A window already drawn
-// in exactly that spot pushes the new one down and to the right, so none
-// hides another.
+// OpenAt adds and focuses a window showing pane at frame, kept on screen;
+// empty means half the area, centered. It steps down and right past windows
+// at exactly that spot so none hides another.
 func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) {
 	if err := s.canOpen(pane); err != nil {
 		return Window{}, err
@@ -159,8 +145,6 @@ func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) 
 	return s.add(title, pane, frame), nil
 }
 
-// canOpen refuses a new window for pane when the session is closing or the
-// pane is shown already.
 func (s *Session) canOpen(pane PaneID) error {
 	if s.ending {
 		return ErrSessionEnding
@@ -171,7 +155,6 @@ func (s *Session) canOpen(pane PaneID) error {
 	return nil
 }
 
-// add puts a new window showing pane at frame, on top and focused.
 func (s *Session) add(title string, pane PaneID, frame Rect) Window {
 	s.lastWindow++
 	w := &Window{ID: s.lastWindow, Pane: pane, Title: title}
@@ -182,7 +165,6 @@ func (s *Session) add(title string, pane PaneID, frame Rect) Window {
 	return *w
 }
 
-// occupied reports whether some window is drawn exactly at frame.
 func (s *Session) occupied(frame Rect) bool {
 	for _, p := range s.placements() {
 		if p.Frame == frame {
@@ -192,9 +174,8 @@ func (s *Session) occupied(frame Rect) bool {
 	return false
 }
 
-// CloseWindow removes a window. A neighbor that lines up with it exactly
-// takes over its space, undoing the split that made it. Focus returns to the
-// most recently focused window that is still open.
+// CloseWindow removes a window. Neighbors lining up with it exactly take its
+// space, undoing the split. Focus returns to the previous window.
 func (s *Session) CloseWindow(id WindowID) error {
 	w, ok := s.windows[id]
 	if !ok {
@@ -217,11 +198,8 @@ func (s *Session) CloseWindow(id WindowID) error {
 	return nil
 }
 
-// absorb gives the space a closed window left to the windows on one of its
-// sides, when they line up with that side exactly: one window the same
-// height or width, or several that together cover the side without
-// sticking out. Of the sides that qualify, the one with the most recently
-// focused window wins.
+// absorb gives gone's space to the windows that exactly tile one of its
+// sides, preferring the side with the most recently focused window.
 func (s *Session) absorb(gone Rect) {
 	var best []WindowID
 	bestRank := -1
@@ -294,7 +272,7 @@ func (s *Session) coveringSide(gone Rect, side Direction) ([]WindowID, bool) {
 	return ids, at == hi && len(ids) > 0
 }
 
-// Window returns a window by its ID.
+// Window returns a window by ID.
 func (s *Session) Window(id WindowID) (Window, bool) {
 	w, ok := s.windows[id]
 	if !ok {
@@ -357,8 +335,7 @@ func (s *Session) Snapshot() Snapshot {
 	return snap
 }
 
-// placements returns every window shown, fitted to the area, back to
-// front.
+// placements returns every window shown, fitted to the area, back to front.
 func (s *Session) placements() []Placement {
 	ids := s.visible()
 	out := make([]Placement, len(ids))
@@ -369,8 +346,8 @@ func (s *Session) placements() []Placement {
 	return out
 }
 
-// frame returns where a window is drawn: its stored frame fitted to the
-// area, which only differs while the area is too small for it.
+// frame returns the stored frame fitted to the area, which differs only
+// while the area is too small.
 func (s *Session) frame(id WindowID) (Rect, bool) {
 	f, ok := s.stack.Frame(id)
 	if !ok {
@@ -379,17 +356,14 @@ func (s *Session) frame(id WindowID) (Rect, bool) {
 	return fit(f, s.area), true
 }
 
-// pick returns the window id means, as Target does, for the methods that
-// report only whether they changed anything.
+// pick is Target for methods that report only whether they changed anything.
 func (s *Session) pick(id WindowID) (WindowID, bool) {
 	w, ok, _ := s.Target(id)
 	return w.ID, ok
 }
 
-// Target returns the window a command means: the window id, or the focused
-// one when id is zero, as commands use zero for "the window I am looking
-// at". An id that names no window is an error. A zero id with no window
-// shown gives ok false and no error, as there is nothing to act on.
+// Target returns window id, or the focused one when id is zero. An unknown id
+// is an error; zero with no window shown gives ok false and no error.
 func (s *Session) Target(id WindowID) (w Window, ok bool, err error) {
 	if id == 0 {
 		w, ok = s.Focused()
@@ -411,8 +385,7 @@ func (s *Session) focused() (WindowID, bool) {
 	return 0, false
 }
 
-// visible returns the windows that are not minimized, back to front: those
-// floating above the rest come last, each group in stacking order.
+// visible returns the windows not minimized, back to front, floating ones last.
 func (s *Session) visible() []WindowID {
 	var below, above []WindowID
 	for _, id := range slices.DeleteFunc(s.stack.IDs(), s.isMinimized) {
@@ -425,9 +398,8 @@ func (s *Session) visible() []WindowID {
 	return slices.Concat(below, above)
 }
 
-// floats reports whether a window stays above the unpinned ones. A pinned
-// window filling the screen does not, or it would hide all of them for as
-// long as it stayed that size.
+// floats reports whether a window stays above unpinned ones. A pinned window
+// filling the screen does not, or it would hide all the others.
 func (s *Session) floats(id WindowID) bool {
 	f, _ := s.frame(id)
 	return s.windows[id].Pinned && f != s.area
@@ -437,7 +409,6 @@ func (s *Session) isMinimized(id WindowID) bool {
 	return slices.Contains(s.minimized, id)
 }
 
-// touch marks id as the most recently focused window.
 func (s *Session) touch(id WindowID) {
 	s.history = slices.DeleteFunc(s.history, func(h WindowID) bool { return h == id })
 	s.history = append(s.history, id)

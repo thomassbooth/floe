@@ -2,10 +2,8 @@ package domain
 
 import "fmt"
 
-// SavedSession is a session written down, so it can be brought back after
-// a restart: its name, the area it was laid out in, and its windows. The
-// programs that ran in it are not saved, nor their titles: restored windows
-// start fresh shells.
+// SavedSession is a session written down to restore after a restart.
+// Programs and titles are not saved: restored windows start fresh shells.
 type SavedSession struct {
 	Name string
 	Area Rect
@@ -20,19 +18,15 @@ type SavedWindow struct {
 	Frame Rect
 	// Restore is where a maximized or snapped window goes back to; empty
 	// for a free window.
-	Restore Rect
-	Focused bool
-	// Minimized is set for a window that was minimized.
+	Restore   Rect
+	Focused   bool
 	Minimized bool
-	// Pinned is set for a window kept above unpinned ones.
-	Pinned bool
-	// Name is what the user called the window, if they did.
-	Name string
-	// Pane is the pane the window showed when it was saved, so the caller
-	// can look up details such as its directory. It means nothing after a
-	// restart.
+	Pinned    bool
+	Name      string
+	// Pane lets the caller look up details such as the directory. It means
+	// nothing after a restart.
 	Pane PaneID
-	// Dir is the directory to start the restored window's shell in.
+	// Dir is where the restored window's shell starts.
 	Dir string
 }
 
@@ -66,9 +60,8 @@ func (s *Session) save() SavedSession {
 	return saved
 }
 
-// RestoreSession brings back a saved session, with a new pane for each
-// window, titled title. The windows keep their numbers, frames, stacking
-// and focus; their panes still have to be started.
+// RestoreSession brings back a saved session with a new pane, titled title,
+// per window. The caller still has to start the panes.
 func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, error) {
 	sess, err := s.CreateSession(saved.Name)
 	if err != nil {

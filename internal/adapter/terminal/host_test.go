@@ -56,8 +56,7 @@ func waitExited(t *testing.T, h *Host, id domain.PaneID) {
 	}
 }
 
-// A new window takes the directory of the window it opens from, and keys
-// typed before its shell has started still reach it.
+// Keys typed before the shell has started still reach it.
 func TestHostStartsInTheDirectoryOfAnotherPane(t *testing.T) {
 	h := newTestHost(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
@@ -67,7 +66,6 @@ func TestHostStartsInTheDirectoryOfAnotherPane(t *testing.T) {
 	waitForText(t, h, 2, dir)
 }
 
-// A pane killed before its shell has started never starts one.
 func TestHostKillBeforeTheShellStarts(t *testing.T) {
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
@@ -291,8 +289,7 @@ func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
 	}
 }
 
-// waitNotice waits for the host to report every one of some notices, in
-// any order, dropping the others it reports meanwhile.
+// waitNotice waits for all of want, in any order, ignoring other notices.
 func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -362,8 +359,6 @@ func TestHostKeepsPaletteColorsAsPaletteColors(t *testing.T) {
 	}
 }
 
-// writeScript writes a shell script called name into a new directory and
-// returns its path.
 func writeScript(t *testing.T, name, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -373,7 +368,7 @@ func writeScript(t *testing.T, name, body string) string {
 	return path
 }
 
-// fakeClaude prints a permission prompt as Claude Code draws it, then waits.
+// fakeClaude prints a Claude Code permission prompt, then waits.
 const fakeClaude = `printf ' Do you want to proceed?\n \342\235\257 1. Yes\n   2. No, and tell Claude what to do differently (esc)\n'
 sleep 30`
 
@@ -392,9 +387,8 @@ func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 }
 
-// TestHelperProcess is not a test but a program other tests run: the test
-// binary, which unlike /bin/sleep is not part of the system, so macOS lets
-// other processes read its environment.
+// TestHelperProcess is a program other tests run. Unlike /bin/sleep it is
+// not a system binary, so macOS lets others read its environment.
 func TestHelperProcess(t *testing.T) {
 	if os.Getenv("FLOE_TEST_HELPER") == "sleep" {
 		time.Sleep(30 * time.Second)
@@ -437,7 +431,6 @@ func TestHostRunsAProgramInsteadOfTheShell(t *testing.T) {
 	if title != "tool" {
 		t.Fatalf("title = %q, want the program's name", title)
 	}
-	// The pane ends with the program.
 	h.Paste(4, "bye\r")
 	waitExited(t, h, 4)
 }

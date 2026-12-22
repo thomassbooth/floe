@@ -29,8 +29,7 @@ type Key struct {
 	Mod  KeyMod
 }
 
-// Matches reports whether two keys are the same physical press, ignoring the
-// text they would produce.
+// Matches reports whether two keys are the same press, ignoring their text.
 func (k Key) Matches(o Key) bool {
 	return k.Code == o.Code && k.Mod == o.Mod
 }
@@ -126,9 +125,7 @@ func (k Key) String() string {
 	return b.String()
 }
 
-// ParseKey reads a key written the way String writes it, such as "ctrl+b",
-// "shift+left", "H" or "|". The result matches the key press it names:
-// shift+h is the same key as H.
+// ParseKey reads a key as String writes it. shift+h parses as H.
 func ParseKey(s string) (Key, error) {
 	parts := strings.Split(s, "+")
 	if s == "+" || strings.HasSuffix(s, "++") {

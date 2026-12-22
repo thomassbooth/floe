@@ -15,8 +15,7 @@ const (
 	ColorRGB
 )
 
-// Color is a cell's color as a program asked for it. It is a plain value, so
-// it can be compared and sent to a client as it is. The zero Color is the
+// Color is a cell's color as a program asked for it. The zero Color is the
 // terminal default.
 type Color struct {
 	Kind  ColorKind

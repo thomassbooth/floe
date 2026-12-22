@@ -25,7 +25,6 @@ var (
 	tokyoBl = color.RGBA{R: 0x7A, G: 0xA2, B: 0xF7, A: 0xFF} // Tokyo Night
 )
 
-// bgAt returns the background color of the cell at x, y.
 func (tm *term) bgAt(x, y int) color.Color {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -35,7 +34,6 @@ func (tm *term) bgAt(x, y int) color.Color {
 	return nil
 }
 
-// rowHasBackground reports whether any cell on row y has background c.
 func (tm *term) rowHasBackground(y int, c color.Color) bool {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -47,7 +45,6 @@ func (tm *term) rowHasBackground(y int, c color.Color) bool {
 	return false
 }
 
-// accentIs waits until the focused frame's corner has the given color.
 func (tm *term) accentIs(desc string, c color.Color) {
 	tm.t.Helper()
 	tm.waitUntil(desc, func(string) bool { return sameColor(tm.fg(0, 0), c) })
@@ -128,8 +125,6 @@ func TestSavedThemeWinsOverTerminalBackground(t *testing.T) {
 	tm.accentIs("the saved theme", tokyoBl)
 }
 
-// A theme of your own, in a file in the config directory, shows up in the
-// picker as soon as it is saved, and edits to it show while it is on.
 func TestACustomThemeCanBePickedAndEditedLive(t *testing.T) {
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})

@@ -6,7 +6,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// inputService delivers keyboard and mouse input to a session's panes.
 type inputService struct {
 	host     PaneHost
 	activity *activityService
@@ -16,8 +15,7 @@ func newInputService(host PaneHost, activity *activityService) *inputService {
 	return &inputService{host: host, activity: activity}
 }
 
-// sendKey types a key into a window's pane, the focused window's when id is
-// zero.
+// sendKey types into the focused window's pane when id is zero.
 func (i *inputService) sendKey(sess *domain.Session, id domain.WindowID, key domain.Key) error {
 	if id == 0 {
 		if w, ok := sess.Focused(); ok {
@@ -36,7 +34,6 @@ func (i *inputService) sendKey(sess *domain.Session, id domain.WindowID, key dom
 	return fmt.Errorf("send key to window %d: %w", id, domain.ErrUnknownWindow)
 }
 
-// sendMouse passes a mouse event to a window's program.
 func (i *inputService) sendMouse(sess *domain.Session, id domain.WindowID, ev domain.MouseEvent) error {
 	for _, w := range sess.Snapshot().Windows {
 		if w.ID == id {
@@ -55,8 +52,8 @@ func (i *inputService) paste(sess *domain.Session, text string) {
 	}
 }
 
-// sendKeys types keys into a window's pane, the focused window's when id
-// is zero, minimized or not.
+// sendKeys types into the focused window's pane when id is zero, minimized
+// or not.
 func (i *inputService) sendKeys(sess *domain.Session, id domain.WindowID, keys []domain.Key) error {
 	w, ok, err := sess.Target(id)
 	if !ok {
@@ -69,11 +66,9 @@ func (i *inputService) sendKeys(sess *domain.Session, id domain.WindowID, keys [
 	return nil
 }
 
-// run types a command line into a window's shell and presses enter, if
-// the shell is at its prompt. Asking the terminal which process is in
-// front is a single system call that never waits, so the actor may make
-// it. The line goes in as a paste, so a shell that reads pastes whole
-// takes even a line with newlines in it as one command.
+// run types the line only if the shell is at its prompt. Asking which process
+// is in front is one system call that never waits, so the actor may make it.
+// The line goes in as a paste so a line with newlines is one command.
 func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string) error {
 	w, ok, err := sess.Target(id)
 	if !ok {
@@ -92,8 +87,6 @@ func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string
 	return nil
 }
 
-// orNoWindow is the error for a command whose window was not found: err,
-// or when there was no window to look for, errNoWindow.
 func orNoWindow(err error) error {
 	if err != nil {
 		return err

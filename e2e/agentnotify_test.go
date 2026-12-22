@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// reportFrom says that the agent in pane is in state, the way its hooks
-// would, but from outside every terminal, so no client sees it as input.
+// reportFrom reports from outside every terminal, so no client sees it as
+// input.
 func (tm *term) reportFrom(pane int, state, kind, message string) {
 	tm.t.Helper()
 	env := append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
@@ -24,8 +24,8 @@ func (tm *term) reportFrom(pane int, state, kind, message string) {
 	}
 }
 
-// agentStatus is what floe agent list says about the agent in target, such
-// as "claude  done", or "" when it lists none there.
+// agentStatus is what floe agent list says about target, such as
+// "claude  done", or "".
 func (tm *term) agentStatus(target string) string {
 	tm.t.Helper()
 	for line := range strings.Lines(tm.mustFloe("agent", "list")) {
@@ -36,7 +36,6 @@ func (tm *term) agentStatus(target string) string {
 	return ""
 }
 
-// countNotifications counts the desktop notifications with text in them.
 func (tm *term) countNotifications(text string) int {
 	n := 0
 	for _, s := range tm.shownNotifications() {
@@ -131,8 +130,7 @@ func TestAnAgentThatFinishesOnScreenIsNotDone(t *testing.T) {
 	if got := tm.agentStatus("1:1"); !strings.Contains(got, "claude  idle") {
 		t.Errorf("the user watched it finish, yet the list says %q", got)
 	}
-	// Anything written after the agent finished comes after any
-	// notification about it too.
+	// Output after the agent finished comes after its notification too.
 	tm.typeLine("echo after-$((1+1))")
 	tm.waitFor("after-2")
 	if got := tm.shownNotifications(); len(got) > 0 {

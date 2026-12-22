@@ -9,11 +9,9 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 )
 
-// stopTimeout is how long the server gets to save and stop.
 const stopTimeout = 10 * time.Second
 
-// killServer stops the server, whatever build it is: sessions are saved,
-// then every program in them stops.
+// killServer stops the server whatever its build.
 func killServer() error {
 	path := socket.DefaultPath()
 	pid, err := socket.ServerPID(path)

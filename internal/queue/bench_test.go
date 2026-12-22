@@ -2,9 +2,8 @@ package queue
 
 import "testing"
 
-// The benchmarks model a client that has fallen behind: every round
-// queues a layout for one of a few sessions and an event that must be
-// kept, then the consumer takes everything.
+// The benchmarks model a client that has fallen behind: each round queues
+// a supersedable layout and an event that must be kept.
 
 const backlog = 256
 

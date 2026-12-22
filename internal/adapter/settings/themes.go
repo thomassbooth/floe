@@ -12,18 +12,12 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// ThemesDir is the directory of custom themes inside the config directory:
-// one file per theme, named after it, such as themes/midnight.conf.
+// ThemesDir holds custom themes, one per file, such as themes/midnight.conf.
 const ThemesDir = "themes"
 
-// themeFiles keeps the custom themes last read from a themes directory
-// without a mistake, by name, so a slip while editing one keeps the theme
-// as it was.
+// themeFiles keeps each theme as last read without a mistake.
 type themeFiles map[string]theme.Theme
 
-// read reads the custom themes in dir, a theme to each .conf file. It
-// returns them in order of name, each from its file now if the file has
-// no mistake and else as it was last read, with every problem found.
 func (kept themeFiles) read(dir string) ([]theme.Theme, []error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -67,7 +61,6 @@ func (kept themeFiles) read(dir string) ([]theme.Theme, []error) {
 	return kept.list(), errs
 }
 
-// list returns the themes in order of name.
 func (kept themeFiles) list() []theme.Theme {
 	out := make([]theme.Theme, 0, len(kept))
 	for _, t := range kept {

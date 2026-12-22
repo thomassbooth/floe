@@ -9,19 +9,17 @@ import (
 	"time"
 )
 
-// AgentState is what a coding agent in a window, such as Claude Code, is
-// doing.
+// AgentState is what a coding agent in a window, such as Claude Code, is doing.
 type AgentState int
 
 const (
-	// AgentNone means no agent is known to be running in the window.
+	// AgentNone means no known agent is running.
 	AgentNone AgentState = iota
 	// AgentIdle is an agent waiting for a prompt.
 	AgentIdle
 	// AgentWorking is an agent busy with a task.
 	AgentWorking
-	// AgentBlocked is an agent waiting for someone to answer it, such as
-	// to approve a command.
+	// AgentBlocked is an agent waiting for an answer, such as approval of a command.
 	AgentBlocked
 )
 
@@ -47,8 +45,7 @@ func ParseAgentState(name string) (AgentState, error) {
 // answer: typing into its question could answer it by mistake.
 var ErrAgentBlocked = errors.New("the agent is waiting for an answer")
 
-// Limits on what an agent may report, so a runaway hook cannot flood the
-// status bar or the wire.
+// Limits so a runaway hook cannot flood the status bar or the wire.
 const (
 	maxAgentKind    = 32
 	maxAgentMessage = 240
@@ -59,18 +56,16 @@ type Agent struct {
 	// Kind names the agent, such as "claude" or "codex".
 	Kind  string
 	State AgentState
-	// Message says what a blocked agent is asking, when it said.
+	// Message says what a blocked agent is asking.
 	Message string
-	// Since is when the agent entered its state.
-	Since time.Time
-	// Unseen is set when the agent finished working while no one was
-	// looking at its window. Focusing the window clears it.
+	Since   time.Time
+	// Unseen is set when the agent finished while no one was looking.
+	// Focusing the window clears it.
 	Unseen bool
-	// Branch is the git branch checked out where the agent runs, or ""
-	// when it runs outside a repository or floe cannot tell.
+	// Branch is the git branch where the agent runs, or "" if unknown.
 	Branch string
-	// Tasks are the subagents it started, oldest first: those still
-	// running, and those that finished since its latest prompt.
+	// Tasks are its subagents, oldest first: those running and those
+	// finished since its latest prompt.
 	Tasks []Task
 }
 
@@ -87,12 +82,10 @@ func (a Agent) Equal(b Agent) bool {
 // Active reports whether there is an agent at all.
 func (a Agent) Active() bool { return a.State != AgentNone }
 
-// Done reports whether the agent finished a task that no one has looked at
-// yet.
+// Done reports whether the agent finished a task that no one has looked at yet.
 func (a Agent) Done() bool { return a.State == AgentIdle && a.Unseen }
 
-// Attention reports whether the agent wants someone: it is blocked, or done
-// and unseen.
+// Attention reports whether the agent is blocked, or done and unseen.
 func (a Agent) Attention() bool { return a.State == AgentBlocked || a.Done() }
 
 // Status is a one-word summary for people: "blocked", "done", "working" or
@@ -107,8 +100,7 @@ func (a Agent) Status() string {
 	return a.State.String()
 }
 
-// CleanAgentText trims what an agent reported to one printable line of at
-// most max runes.
+// CleanAgentText trims agent text to one line of at most max runes.
 func CleanAgentText(s string, max int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > max {
@@ -117,10 +109,9 @@ func CleanAgentText(s string, max int) string {
 	return s
 }
 
-// SetAgent records what the agent in pane's window is doing, at now.
-// watched says whether someone is looking at the window: an agent that
-// stops working while no one is becomes unseen until the window is
-// focused. It reports whether the window changed.
+// SetAgent records what the agent in pane's window is doing and reports
+// whether the window changed. An agent that stops working while not watched
+// becomes unseen until the window is focused.
 func (s *Session) SetAgent(pane PaneID, kind string, state AgentState, message string, now time.Time, watched bool) bool {
 	id, ok := s.panes[pane]
 	if !ok {
@@ -154,9 +145,8 @@ func (s *Session) SetAgent(pane PaneID, kind string, state AgentState, message s
 	return true
 }
 
-// SetBranch records the git branch the agent in pane's window works on,
-// which SetAgent leaves as it was. It reports whether the window changed.
-// A window with no agent has no branch.
+// SetBranch records the git branch of the agent in pane's window and reports
+// whether the window changed. A window with no agent has no branch.
 func (s *Session) SetBranch(pane PaneID, branch string) bool {
 	id, ok := s.panes[pane]
 	if !ok {
@@ -174,9 +164,8 @@ func (s *Session) SetBranch(pane PaneID, branch string) bool {
 	return true
 }
 
-// SetTasks records the subagents of the agent in pane's window, which
-// SetAgent leaves as they were. It reports whether the window changed. A
-// window with no agent has no subagents.
+// SetTasks records the subagents of the agent in pane's window and reports
+// whether the window changed. A window with no agent has no subagents.
 func (s *Session) SetTasks(pane PaneID, tasks []Task) bool {
 	id, ok := s.panes[pane]
 	if !ok {
@@ -195,8 +184,8 @@ func (s *Session) SetTasks(pane PaneID, tasks []Task) bool {
 	return true
 }
 
-// MarkSeen clears the unseen mark of a window's agent, as when someone
-// looks at it. It reports whether the window changed.
+// MarkSeen clears the unseen mark of a window's agent and reports whether
+// the window changed.
 func (s *Session) MarkSeen(id WindowID) bool {
 	w, ok := s.windows[id]
 	if !ok || !w.Agent.Unseen {
@@ -206,8 +195,7 @@ func (s *Session) MarkSeen(id WindowID) bool {
 	return true
 }
 
-// WindowInfo describes a window in any session, for scripts and for the
-// list of agents.
+// WindowInfo describes a window in any session, for scripts and the agent list.
 type WindowInfo struct {
 	Session     SessionID
 	SessionName string
@@ -218,7 +206,7 @@ type WindowInfo struct {
 	Agent Agent
 }
 
-// Equal reports whether w and o describe the same window in the same way.
+// Equal reports whether w and o are the same.
 func (w WindowInfo) Equal(o WindowInfo) bool {
 	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
 		w.Pane == o.Pane && w.Label == o.Label && w.Agent.Equal(o.Agent)
@@ -229,8 +217,7 @@ func (w WindowInfo) Target() string {
 	return fmt.Sprintf("%s:%d", w.SessionName, w.Window)
 }
 
-// Windows describes every window in every session, by session and then
-// window.
+// Windows describes every window in every session, by session and then window.
 func (s *Server) Windows() []WindowInfo {
 	var out []WindowInfo
 	for _, sess := range s.Sessions() {
@@ -258,16 +245,14 @@ func (s *Server) Windows() []WindowInfo {
 	return out
 }
 
-// Agents describes every window with an agent in it, by session and then
-// window.
+// Agents is Windows limited to those with an agent.
 func (s *Server) Agents() []WindowInfo {
 	return slices.DeleteFunc(s.Windows(), func(w WindowInfo) bool { return !w.Agent.Active() })
 }
 
-// NextAgent picks the agent that most needs someone, after the window
-// current: blocked agents first, then those done and unseen, each group
-// longest waiting first. Pressing it again moves on to the next, wrapping
-// around. It reports false when no agent wants attention.
+// NextAgent picks the agent after current that most needs someone: blocked
+// first, then done and unseen, each longest waiting first, wrapping around.
+// It reports false when no agent wants attention.
 func (s *Server) NextAgent(current PaneID) (WindowInfo, bool) {
 	var waiting []WindowInfo
 	for _, w := range s.Agents() {

@@ -1,6 +1,5 @@
-// Package theme is the catalog of color themes the client can draw with.
-// Themes are plain data using standard library colors, so this package has
-// no dependencies and knows nothing about how they are drawn.
+// Package theme is the catalog of color themes the client draws with, as
+// plain data with no dependencies.
 package theme
 
 import (
@@ -9,12 +8,11 @@ import (
 	"slices"
 )
 
-// Theme is the set of colors the multiplexer's own chrome is drawn with:
-// frames, titles, the status bar and popups. Panes keep their own colors.
+// Theme is the set of colors floe's own chrome is drawn with. Panes keep
+// their own colors.
 type Theme struct {
 	// Name identifies the theme in settings, such as "tokyo-night".
-	Name string
-	// Label is the name shown to people, such as "Tokyo Night".
+	Name  string
 	Label string
 	// Dark is set for themes made for dark terminal backgrounds.
 	Dark bool
@@ -28,23 +26,16 @@ type Theme struct {
 	BadgeFg     color.Color // text on the accent color
 	ActiveTabBg color.Color // focused tab in the status bar
 	Error       color.Color
-	// Warn marks what waits for someone, such as a coding agent asking a
-	// question, and Success what has finished, such as an agent that is
-	// done. Both are drawn on the terminal's background and on BarBg.
+	// Warn and Success are drawn on the terminal's background and on BarBg.
 	Warn    color.Color
 	Success color.Color
 
-	// SidebarBg and SidebarFg are the sidebar's background and text, and
-	// SidebarActiveBg the background of the focused window's entry in it.
-	// A theme may leave them out; they then follow BarBg, BarFg and
-	// ActiveTabBg, so the sidebar matches the status bar.
+	// The sidebar colors follow BarBg, BarFg and ActiveTabBg if left out.
 	SidebarBg       color.Color
 	SidebarFg       color.Color
 	SidebarActiveBg color.Color
 }
 
-// complete fills in the colors a theme may leave out from the ones they
-// follow.
 func (t Theme) complete() Theme {
 	if t.SidebarBg == nil {
 		t.SidebarBg = t.BarBg
@@ -138,9 +129,7 @@ func Lookup(name string) (Theme, bool) {
 	return t.complete(), ok
 }
 
-// lookupRaw returns a built-in theme as the catalog has it, with the
-// colors it leaves out still unset, for a theme based on it to fill in
-// from its own.
+// lookupRaw leaves unset colors unset, for a custom theme to fill in.
 func lookupRaw(name string) (Theme, bool) {
 	i := slices.IndexFunc(catalog, func(t Theme) bool { return t.Name == name })
 	if i < 0 {
@@ -149,8 +138,7 @@ func lookupRaw(name string) (Theme, bool) {
 	return catalog[i], true
 }
 
-// MustLookup is Lookup for names known to be in the catalog, such as
-// Default.
+// MustLookup is Lookup for names known to be in the catalog.
 func MustLookup(name string) Theme {
 	t, ok := Lookup(name)
 	if !ok {
@@ -159,8 +147,7 @@ func MustLookup(name string) Theme {
 	return t
 }
 
-// hex parses a "#RRGGBB" color. The catalog is fixed, so a malformed value
-// is a programming error.
+// hex panics on a malformed value, since the catalog is fixed.
 func hex(s string) color.Color {
 	var r, g, b uint8
 	if _, err := fmt.Sscanf(s, "#%02x%02x%02x", &r, &g, &b); err != nil || len(s) != 7 {

@@ -9,17 +9,13 @@ import (
 	"time"
 )
 
-// writeConfig puts a floe.conf in the config directory config, with the
-// sidebar turned off after text, so that windows start at the left edge
-// of the screen as most tests expect. The line numbers of text stay as
-// they are.
+// writeConfig appends "sidebar off" to text, so windows start at the left
+// edge as most tests expect while text keeps its line numbers.
 func writeConfig(t *testing.T, config, text string) {
 	t.Helper()
 	writeConfigAsIs(t, config, text+"sidebar off\n")
 }
 
-// writeConfigAsIs puts a floe.conf with just text in the config directory
-// config.
 func writeConfigAsIs(t *testing.T, config, text string) {
 	t.Helper()
 	dir := filepath.Join(config, "floe")
@@ -31,9 +27,7 @@ func writeConfigAsIs(t *testing.T, config, text string) {
 	}
 }
 
-// frames watches the screen until done reports true, returning every
-// distinct screen seen on the way, so tests can look at the frames of an
-// animation.
+// frames returns every distinct screen seen until done reports true.
 func (tm *term) frames(desc string, done func(screen string) bool) []string {
 	tm.t.Helper()
 	var seen []string
@@ -53,15 +47,11 @@ func (tm *term) frames(desc string, done func(screen string) bool) []string {
 	}
 }
 
-// topRightCorner returns the column of window 1's top right corner, which
-// starts at the left of the screen in these tests.
 func topRightCorner(screen string) int {
 	first, _, _ := strings.Cut(screen, "\n")
 	return column(first, "╮")
 }
 
-// splitLayoutDone reports whether a 100 column screen shows windows 1 and 2
-// side by side, the way a split right leaves them.
 func splitLayoutDone(screen string) bool {
 	first, _, _ := strings.Cut(screen, "\n")
 	return strings.HasPrefix(first, "╭─ 1 sh ") && strings.Contains(first, "╮╭─ 2 sh ")
@@ -138,7 +128,6 @@ func TestFPSComesFromTheConfig(t *testing.T) {
 	tm.waitFor("floe.conf line 1: fps takes a number from 1 to 120")
 }
 
-// titleRow returns the row of window 2's title, or -1.
 func titleRow(screen string) int {
 	for i, l := range strings.Split(screen, "\n") {
 		if strings.Contains(l, " 2 sh ") && !strings.HasPrefix(strings.TrimSpace(l), "1 ") {

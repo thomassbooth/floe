@@ -12,16 +12,12 @@ import (
 	"time"
 )
 
-// WatchInterval is how often a Watcher looks at its files. A change is
-// reported once a file has stayed the same for one interval, so an editor
-// that saves in several steps causes one report.
+// WatchInterval is how often a Watcher polls. A change is reported once files
+// stay the same for one interval, so a save in several steps reports once.
 const WatchInterval = 500 * time.Millisecond
 
-// Watcher reports when any of a few small files changes, or the .conf
-// files in a watched directory. It reads them
-// rather than asking the OS to notify it, so it behaves the same on every
-// platform and file system, and an editor that replaces a file instead of
-// writing to it is still seen.
+// Watcher reports when any of a few small files changes. It polls, so it works
+// the same everywhere and sees editors that replace a file.
 type Watcher struct {
 	paths   []string
 	every   time.Duration
@@ -31,10 +27,8 @@ type Watcher struct {
 	done    chan struct{}
 }
 
-// Watch starts watching paths, checking them every interval. Files that
-// do not exist yet are watched for appearing. A path that is a directory
-// stands for the .conf files in it, so adding, changing or removing one
-// is a change.
+// Watch starts watching paths, which need not exist. A directory stands for
+// its .conf files.
 func Watch(every time.Duration, paths ...string) *Watcher {
 	w := &Watcher{
 		paths:   paths,
@@ -43,14 +37,12 @@ func Watch(every time.Duration, paths ...string) *Watcher {
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
 	}
-	// The files as they are now are the starting point, so a change made
-	// as soon as Watch returns is still seen.
+	// Read before returning, so a change made right after Watch is seen.
 	go w.run(w.read())
 	return w
 }
 
-// Changed receives once after the files change. Changes that come before
-// it is read are folded into one.
+// Changed receives once after the files change, folding changes into one.
 func (w *Watcher) Changed() <-chan struct{} { return w.changed }
 
 // Close stops watching.
@@ -59,8 +51,7 @@ func (w *Watcher) Close() {
 	<-w.done
 }
 
-// snapshot is what each watched file held, nil for one that is missing or
-// unreadable.
+// snapshot holds each watched file, nil for one that is missing.
 type snapshot [][]byte
 
 func (w *Watcher) read() snapshot {
@@ -75,16 +66,13 @@ func (w *Watcher) read() snapshot {
 		case err == nil:
 			s[i] = b
 		case !errors.Is(err, fs.ErrNotExist):
-			// Unreadable counts as a state of its own, so becoming
-			// readable again is a change.
+			// Unreadable is its own state, so readable again is a change.
 			s[i] = []byte{0}
 		}
 	}
 	return s
 }
 
-// readConfDir is what the .conf files in dir hold together: each one's
-// name and contents, in order of name.
 func readConfDir(dir string) []byte {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

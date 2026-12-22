@@ -29,8 +29,7 @@ func TestWriteCreatesAndReplaces(t *testing.T) {
 	}
 }
 
-// TestWriteFailsWhenTheDirectoryCannotBeMade checks that a file standing
-// where a parent directory should be is reported rather than ignored.
+// A file stands where a parent directory should be.
 func TestWriteFailsWhenTheDirectoryCannotBeMade(t *testing.T) {
 	root := t.TempDir()
 	blocker := filepath.Join(root, "blocker")
@@ -43,8 +42,6 @@ func TestWriteFailsWhenTheDirectoryCannotBeMade(t *testing.T) {
 	assertOnly(t, root, "blocker")
 }
 
-// TestWriteFailsWhenTheDirectoryIsReadOnly checks that when the temporary
-// file cannot be created, the existing file is left as it was.
 func TestWriteFailsWhenTheDirectoryIsReadOnly(t *testing.T) {
 	skipIfRoot(t)
 	dir := t.TempDir()
@@ -63,10 +60,9 @@ func TestWriteFailsWhenTheDirectoryIsReadOnly(t *testing.T) {
 	assertOnly(t, dir, "file.json")
 }
 
-// TestWriteFailsWhenTheContentCannotBeWritten checks the path where the
-// temporary file exists but writing to it fails. Lowering the file size
-// limit makes the kernel refuse the write with EFBIG, even for root; Go
-// ignores the SIGXFSZ that comes with it, so the test process survives.
+// Lowering the file size limit makes the kernel refuse the write with
+// EFBIG, even for root; Go ignores the SIGXFSZ that comes with it, so the
+// test process survives.
 func TestWriteFailsWhenTheContentCannotBeWritten(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "file.json")
@@ -82,8 +78,7 @@ func TestWriteFailsWhenTheContentCannotBeWritten(t *testing.T) {
 		t.Skipf("cannot lower the file size limit: %v", err)
 	}
 	err := Write(path, bytes.Repeat([]byte("x"), 4096), 0o600)
-	// Restore the limit before anything else, since it applies to the
-	// whole test process.
+	// Restore the limit first: it applies to the whole test process.
 	if rerr := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); rerr != nil {
 		t.Fatal(rerr)
 	}
@@ -95,9 +90,7 @@ func TestWriteFailsWhenTheContentCannotBeWritten(t *testing.T) {
 	assertOnly(t, dir, "file.json")
 }
 
-// TestWriteFailsWhenADirectoryIsInTheWay checks that a failed rename, here
-// because the destination is a non-empty directory, cleans up the temporary
-// file and leaves the directory untouched.
+// A non-empty directory at the destination makes the rename fail.
 func TestWriteFailsWhenADirectoryIsInTheWay(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "file.json")
@@ -118,7 +111,7 @@ func TestWriteFailsWhenADirectoryIsInTheWay(t *testing.T) {
 }
 
 // skipIfRoot skips tests that rely on permissions, which root ignores, as
-// it may in CI containers on Linux.
+// in CI containers on Linux.
 func skipIfRoot(t *testing.T) {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -126,7 +119,6 @@ func skipIfRoot(t *testing.T) {
 	}
 }
 
-// writeFile sets up a file the test expects Write to leave alone.
 func writeFile(t *testing.T, path, contents string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
@@ -134,7 +126,6 @@ func writeFile(t *testing.T, path, contents string) {
 	}
 }
 
-// assertContents fails the test unless the file at path holds want.
 func assertContents(t *testing.T, path, want string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -146,8 +137,7 @@ func assertContents(t *testing.T, path, want string) {
 	}
 }
 
-// assertOnly fails the test unless dir holds exactly the named entries, so
-// a temporary file left behind by a failed write shows up.
+// assertOnly catches a temporary file left behind by a failed write.
 func assertOnly(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

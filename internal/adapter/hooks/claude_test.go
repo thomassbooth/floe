@@ -9,8 +9,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// floeGroup is the matcher group floe installs, as it reads in the file
-// at the given indent.
+// floeGroup is floe's matcher group as it reads in the file at indent.
 func floeGroup(indent string) string {
 	return strings.ReplaceAll(`{
   "hooks": [
@@ -23,8 +22,7 @@ func floeGroup(indent string) string {
 }`, "\n", "\n"+indent)
 }
 
-// allEvents lists every event with only floe's group, at the indent of
-// the "hooks" object's members.
+// allEvents lists every event with only floe's group.
 func allEvents(indent string) string {
 	var b strings.Builder
 	for i, e := range ClaudeEvents {
@@ -112,13 +110,11 @@ func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 		t.Fatalf("status after install = %+v, %v", st, err)
 	}
 
-	// Installing again changes nothing.
 	again, err := AddClaude(got)
 	if err != nil || string(again) != s {
 		t.Fatalf("a second install changed the file: %v\n%s", err, again)
 	}
 
-	// Uninstalling gives back exactly what the user had.
 	back, n, err := RemoveClaude(got)
 	if err != nil || n != len(ClaudeEvents) {
 		t.Fatalf("removed %d, %v; want %d", n, err, len(ClaudeEvents))

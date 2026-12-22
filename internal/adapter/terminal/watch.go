@@ -8,8 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// sighting is what the watcher saw of a pane's agent, as it reports it in a
-// NoticeAgent.
+// sighting is what the watcher reports of a pane's agent in a NoticeAgent.
 type sighting struct {
 	kind     string
 	state    domain.AgentState
@@ -18,45 +17,36 @@ type sighting struct {
 	atPrompt bool
 }
 
-// proc is a process the watcher has looked up.
 type proc struct {
 	name string
-	// kind is the agent the process is, or "" for none.
 	kind string
 }
 
-// paneLook is what the watcher remembers of a pane between looks, so that
-// it asks the system about a process and reads the screen again only when
-// something changed.
+// paneLook is what the watcher remembers of a pane between looks, so it
+// asks the system and rereads the screen only when something changed.
 type paneLook struct {
-	// procs are the processes looked up last time, by pid. A process is
-	// looked up again when its name changes, as it does when it runs
-	// another program.
+	// procs is keyed by pid. A process is looked up again when its name
+	// changes, as it does on exec.
 	procs map[int]proc
-	// kind, seq and title are what state was last worked out from: the
-	// agent, the screen's change count and the title the program set.
+	// kind, seq and title are what state was last worked out from.
 	kind  string
 	seq   uint64
 	title string
 	state domain.AgentState
 	sure  bool
-	// agent is the agent's process, and dir the directory it was last
-	// found to be in, at dirAt. Finding it can take a program on macOS,
-	// so it is looked up again only every agentDirInterval.
+	// agent's dir can take a program to find on macOS, so it is refreshed
+	// only every agentDirInterval.
 	agent int
 	dir   string
 	dirAt time.Time
-	// headDir is the directory head, the git HEAD file, was found for, so
-	// that it is searched for only when the directory changes.
+	// headDir is the dir head (the git HEAD file) was found for.
 	headDir string
 	head    string
-	// sent is what was last reported.
-	sent sighting
+	sent    sighting
 }
 
-// agentDirInterval is how often the directory an agent is in is looked
-// up. Agents seldom change directory, while the branch is read from git
-// on every look, so a checkout shows at once.
+// agentDirInterval is how often an agent's directory is looked up. The
+// branch is still read from git on every look, so a checkout shows at once.
 const agentDirInterval = 10 * time.Second
 
 func (h *Host) pokeWatcher() {
@@ -66,7 +56,6 @@ func (h *Host) pokeWatcher() {
 	}
 }
 
-// watch keeps each pane's title and agent current, reporting changes.
 func (h *Host) watch() {
 	tick := time.NewTicker(watchInterval)
 	defer tick.Stop()
@@ -89,7 +78,7 @@ func (h *Host) refresh() {
 	}
 	h.mu.Unlock()
 
-	// Look at the panes without the host lock: it involves system calls.
+	// Without the host lock: this makes system calls.
 	titles := make(map[domain.PaneID]string, len(panes))
 	seen := make(map[domain.PaneID]sighting, len(panes))
 	for id, p := range panes {
@@ -135,11 +124,10 @@ func (h *Host) refresh() {
 	}
 }
 
-// look works out a pane's title and what it shows of an agent. The title
-// is the program in the foreground when it is not the pane's own process,
-// named after the agent it is if it is one; else the title the program
-// set; else the pane's name. ok is false when there is nothing to report
-// about an agent, as before the pane's process has started.
+// look works out a pane's title and agent. The title is a foreground
+// program other than the pane's own (by agent kind if it is one), else the
+// title the program set, else the pane's name. ok is false when there is
+// nothing to report, as before the process has started.
 func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	p.mu.Lock()
 	osc, cmd, f, seq := p.oscTitle, p.cmd, p.pty, p.seq
@@ -168,8 +156,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		kind, agent = fg.kind, pgid
 	}
 	if !p.shell && kind == "" {
-		// A program pane's own process is the agent, when the
-		// foreground is not another.
+		// A program pane's own process is the agent.
 		self, known := l.process(own, looked)
 		kind, agent = self.kind, own
 		if !known {
@@ -194,15 +181,13 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	return title, sighting{kind: kind, state: l.state, sure: l.sure, branch: l.branch(p, agent)}, true
 }
 
-// branch says which git branch the agent, process pid, is working on:
-// the one checked out where it runs. It is "" outside a repository.
+// branch is the git branch checked out where process pid runs, or "".
 func (l *paneLook) branch(p *pane, pid int) string {
 	now := time.Now()
 	if pid != l.agent || now.Sub(l.dirAt) >= agentDirInterval {
 		dir, ok := workingDir(pid)
 		if !ok {
-			// The shell's directory is the next best guess: the agent
-			// was most likely started there.
+			// The agent was most likely started in the shell's directory.
 			p.mu.Lock()
 			dir = cmp.Or(p.oscDir, p.startDir)
 			p.mu.Unlock()
@@ -220,9 +205,8 @@ func (l *paneLook) branch(p *pane, pid int) string {
 	return branch
 }
 
-// process looks up a process, from what was looked up last time if its
-// name is the same, and adds it to looked. known is false when the system
-// would not say.
+// process looks up a process, reusing last time's answer if its name is
+// unchanged, and adds it to looked.
 func (l *paneLook) process(pid int, looked map[int]proc) (pr proc, known bool) {
 	name, ok := processName(pid)
 	if !ok {
@@ -243,8 +227,8 @@ func (l *paneLook) process(pid int, looked map[int]proc) (pr proc, known bool) {
 	return pr, true
 }
 
-// screen returns the rows of the live screen as text, without history, and
-// the change count they are as of.
+// screen returns the live screen's rows as text and the change count they
+// are as of.
 func (p *pane) screen() ([]string, uint64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

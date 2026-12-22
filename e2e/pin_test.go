@@ -8,22 +8,20 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// cursorHidden reports whether the terminal's cursor is hidden.
 func (tm *term) cursorHidden() bool {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 	return tm.emu.CursorHidden()
 }
 
-// focusedTab reports whether the tab labeled label is the focused one, which
-// the status bar draws in bold.
+// focusedTab relies on the status bar drawing the focused tab in bold.
 func (tm *term) focusedTab(label string) bool {
 	x := column(tm.lines()[29], label)
 	return x >= 0 && tm.attrsAt(x, 29)&uv.AttrBold != 0
 }
 
-// pinnedOverOne opens a small window over a full-screen window 1 and pins
-// it, leaving it focused. It returns where the pinned window's title is.
+// pinnedOverOne pins a small focused window over a full-screen window 1
+// and returns where its title is.
 func pinnedOverOne(t *testing.T) (tm *term, x, y int) {
 	t.Helper()
 	tm = launch(t, 100, 30)

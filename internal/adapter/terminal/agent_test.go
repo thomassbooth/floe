@@ -7,14 +7,13 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// screenCase is a screen an agent shows and the state it means.
 type screenCase struct {
 	name  string
 	kind  string
 	title string
 	want  domain.AgentState
-	// screen is the screen's text, one row per line. Blank rows above
-	// stand for the rest of a taller screen.
+	// screen is one row per line. Leading blank rows stand for the rest of
+	// a taller screen.
 	screen string
 }
 
@@ -372,9 +371,8 @@ const claudeAsksToRun = `
  Esc to cancel · Tab to amend
 `
 
-// A state a rule matched corrects what an agent reported, so Claude Code
-// must be taken for surely idle only at rest, never while it asks, even in
-// a dialog floe does not know.
+// A matched state overrides what the agent reported, so Claude Code must
+// never be surely idle while it asks, even in an unknown dialog.
 func TestClaudeIsSurelyIdleOnlyAtRest(t *testing.T) {
 	cases := []struct {
 		name, title, screen string

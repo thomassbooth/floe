@@ -12,8 +12,7 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// Defaults are what the client uses for a setting floe.conf leaves out.
-// They depend on where the client runs, so the caller picks them.
+// Defaults fill in what floe.conf leaves out, chosen by where the client runs.
 type Defaults struct {
 	Animations   bool
 	DimUnfocused bool
@@ -30,22 +29,17 @@ type Client struct {
 	FPS          int
 	Notify       bool
 	Sidebar      bool
-	// Theme names the theme that was picked, empty if none was.
-	Theme string
-	// Themes are the custom themes in the themes directory, by name.
-	Themes []theme.Theme
-	// Notice describes any problem with the files, for the status bar.
+	Theme        string
+	Themes       []theme.Theme
+	// Notice is a one-line summary of problems, for the status bar.
 	Notice string
 }
 
-// Files reads the client's config files: keybinds.conf, floe.conf,
-// settings.json and the custom themes in the themes directory. It keeps what it last read from each without a mistake,
-// so a slip while editing one never takes away what worked. Its methods
-// are safe to call from any goroutine.
+// Files reads the client's config files, keeping each as last read without a
+// mistake, so a slip while editing never takes away what worked.
 type Files struct {
 	defaults Defaults
-	// dirErr is why the config directory could not be found, if it could
-	// not; then there is nothing to read or watch.
+	// dirErr set means there is nothing to read or watch.
 	dirErr       error
 	keybindsPath string
 	configPath   string
@@ -60,7 +54,7 @@ type Files struct {
 	read   bool
 }
 
-// OpenFiles finds the config files in Dir and starts watching them.
+// OpenFiles finds the config files and starts watching them.
 func OpenFiles(d Defaults) *Files {
 	f := &Files{defaults: d, keymap: input.DefaultKeymap(), themes: themeFiles{}}
 	dir, err := Dir()
@@ -85,8 +79,7 @@ func (f *Files) Close() {
 	}
 }
 
-// Changed receives after the files change. It never receives when the
-// files could not be found.
+// Changed receives after the files change.
 func (f *Files) Changed() <-chan struct{} {
 	if f.watcher == nil {
 		return nil
@@ -94,13 +87,11 @@ func (f *Files) Changed() <-chan struct{} {
 	return f.watcher.Changed()
 }
 
-// Prefs is settings.json, where the theme picked is saved; nil when the
-// config directory could not be found.
+// Prefs is settings.json, nil when the config directory was not found.
 func (f *Files) Prefs() *File { return f.prefs }
 
-// Load reads the files now. Each problem comes back in the notice, and the
-// file it is in counts for nothing until it is fixed: on the first read
-// that means its defaults, later what it said before.
+// Load reads the files now. A file with a problem counts for nothing until
+// fixed: on the first read that means defaults, later what it said before.
 func (f *Files) Load() Client {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -164,10 +155,8 @@ func (f *Files) Load() Client {
 	return c
 }
 
-// ReadKeybinds returns the default keymap with the keybinds.conf at path
-// applied. A missing file leaves the defaults. A file with any mistake is
-// not used at all: the defaults come back with every problem found, each
-// naming the file and line.
+// ReadKeybinds applies keybinds.conf to the default keymap unless it has a
+// mistake.
 func ReadKeybinds(path string) (input.Keymap, []error) {
 	km := input.DefaultKeymap()
 	src, err := os.ReadFile(path)
@@ -185,9 +174,7 @@ func ReadKeybinds(path string) (input.Keymap, []error) {
 	return km, errs
 }
 
-// notice sums up problems with the config files for the status bar, which
-// has room for one line. Until the files have been read once, what is used
-// instead of a broken file is its defaults.
+// notice fits the problems on the status bar's one line.
 func notice(errs []error, readBefore bool) string {
 	instead := "using the defaults"
 	if readBefore {

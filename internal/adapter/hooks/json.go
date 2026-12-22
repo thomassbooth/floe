@@ -9,11 +9,9 @@ import (
 	"strings"
 )
 
-// node is a JSON value that remembers the order of its object's keys, so
-// a settings file comes back with its keys where its owner put them.
+// node is a JSON value that keeps its keys in the order the user put them.
 type node struct {
-	// members is set for an object, items for an array, and scalar for
-	// anything else, as a string, json.Number, bool or nil.
+	// scalar is a string, json.Number, bool or nil.
 	members []member
 	items   []*node
 	scalar  any
@@ -28,13 +26,11 @@ const (
 	arrayNode
 )
 
-// member is one key of an object and its value.
 type member struct {
 	key   string
 	value *node
 }
 
-// parseJSON reads one JSON value, keeping the order of object keys.
 func parseJSON(data []byte) (*node, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
@@ -84,10 +80,8 @@ func parseNode(dec *json.Decoder) (*node, error) {
 	return &node{scalar: tok}, nil
 }
 
-// object makes an empty object.
 func object() *node { return &node{kind: objectNode} }
 
-// get returns the value of an object's key.
 func (n *node) get(key string) (*node, bool) {
 	if n == nil || n.kind != objectNode {
 		return nil, false
@@ -100,8 +94,6 @@ func (n *node) get(key string) (*node, bool) {
 	return nil, false
 }
 
-// set gives an object's key a value, in its place if it has one, or else
-// at the end.
 func (n *node) set(key string, value *node) {
 	for i, m := range n.members {
 		if m.key == key {
@@ -112,7 +104,6 @@ func (n *node) set(key string, value *node) {
 	n.members = append(n.members, member{key: key, value: value})
 }
 
-// remove deletes an object's key.
 func (n *node) remove(key string) {
 	for i, m := range n.members {
 		if m.key == key {
@@ -122,7 +113,6 @@ func (n *node) remove(key string) {
 	}
 }
 
-// str returns a string scalar.
 func (n *node) str() (string, bool) {
 	if n == nil {
 		return "", false
@@ -131,8 +121,7 @@ func (n *node) str() (string, bool) {
 	return s, ok && n.kind == scalarNode
 }
 
-// encode writes the value as JSON indented by two spaces, as Claude Code
-// writes its settings, ending with a newline.
+// encode indents by two spaces, as Claude Code writes its settings.
 func (n *node) encode() []byte {
 	var b strings.Builder
 	n.write(&b, "")
@@ -180,8 +169,7 @@ func (n *node) write(b *strings.Builder, indent string) {
 	}
 }
 
-// writeScalar writes a string, number, bool or null, leaving characters
-// such as < and & as they are rather than escaping them for HTML.
+// writeScalar leaves < and & unescaped, unlike json.Marshal.
 func writeScalar(b *strings.Builder, v any) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

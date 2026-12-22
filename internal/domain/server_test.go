@@ -175,8 +175,7 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	if len(saved) != 2 || saved[0].Name != "work" || len(saved[0].Windows) != 3 {
 		t.Fatalf("saved = %+v", saved)
 	}
-	// Dir is filled in by whoever saves the sessions, since only it knows
-	// where each pane's program is, and panes are never carried over.
+	// The caller fills in Dir; panes are never carried over.
 	requireEveryFieldSet(t, saved[0].Windows, "Dir", "Pane")
 
 	fresh := NewServer()
@@ -189,8 +188,7 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatal("work was not restored")
 	}
-	// Saving the restored session again gives back what was saved, apart
-	// from the panes, which are new.
+	// Saving again gives back what was saved, apart from the new panes.
 	resaved := got.save()
 	for i := range resaved.Windows {
 		resaved.Windows[i].Pane = saved[0].Windows[i].Pane
@@ -225,10 +223,8 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	}
 }
 
-// requireEveryFieldSet fails unless each field of T, apart from skip, has
-// a value in at least one of items. It keeps round-trip tests honest: a
-// field added later fails here until the test gives it a value, rather
-// than passing because it is zero on both sides.
+// requireEveryFieldSet fails unless each field of T, apart from skip, is set
+// in some item, so a field added later cannot pass a round trip as zero.
 func requireEveryFieldSet[T any](t *testing.T, items []T, skip ...string) {
 	t.Helper()
 	typ := reflect.TypeFor[T]()

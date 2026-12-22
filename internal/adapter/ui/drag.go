@@ -2,29 +2,25 @@ package ui
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// drag is a window move or resize in progress.
 type drag struct {
 	window domain.WindowID
-	// move is set when dragging by the title bar; otherwise edges are being
-	// dragged.
+	// move is set when dragging by the title bar; otherwise edges are.
 	move   bool
 	offset domain.Point // mouse position within the frame while moving
 	size   domain.Size  // frame size while moving
 	edges  []domain.Direction
-	// start is where the button went down. The drag only begins once the
+	// start is where the button went down. The drag begins only once the
 	// mouse leaves that cell: some terminals report motion on the same cell
 	// during a plain click, which must not move or snap anything.
 	start domain.Point
 	moved bool
-	// zone is where the window snaps if dropped now.
-	zone domain.Zone
+	zone  domain.Zone
 }
 
-// moveDrag starts moving a window grabbed by its title at p. The window
-// keeps its size, snapped or not. Only a window filling the whole screen,
-// which could not move otherwise, comes away smaller: at the size it had
-// before being maximized, or else half the screen. The grab point keeps its
-// place along the title.
+// moveDrag keeps the window's size, except that a window filling the
+// whole screen, which could not move otherwise, comes away at its
+// pre-maximize size or half the screen. The grab point keeps its place
+// along the title.
 func (m Model) moveDrag(w domain.WindowView, p domain.Point) *drag {
 	f := w.Frame
 	size := f.Size()
@@ -41,13 +37,12 @@ func (m Model) moveDrag(w domain.WindowView, p domain.Point) *drag {
 	return &drag{window: w.ID, move: true, offset: offset, size: size, start: p}
 }
 
-// resizeDrag starts resizing a window by the edges grabbed at p.
 func resizeDrag(w domain.WindowView, edges []domain.Direction, p domain.Point) *drag {
 	return &drag{window: w.ID, edges: edges, start: p}
 }
 
-// dragTo follows the mouse to screen cell p with absolute commands, so a fast drag that
-// skips cells still lands exactly under the mouse.
+// dragTo sends absolute commands, so a fast drag that skips cells still
+// lands exactly under the mouse.
 func (m *Model) dragTo(p domain.Point) {
 	d := m.drag
 	if !d.moved && p == d.start {
@@ -64,8 +59,8 @@ func (m *Model) dragTo(p domain.Point) {
 		}})
 		return
 	}
-	// The server places windows in its own coordinates, which start at
-	// the left of the session's area rather than of the screen.
+	// The server's coordinates start at the left of the session's area, not
+	// of the screen.
 	x := p.X - m.sessionX
 	for _, edge := range d.edges {
 		pos := x
@@ -81,8 +76,6 @@ func (m *Model) dragTo(p domain.Point) {
 	}
 }
 
-// drop ends the drag at p. A moved window dropped on a snap zone snaps
-// there.
 func (m *Model) drop(p domain.Point) {
 	d := m.drag
 	m.drag = nil

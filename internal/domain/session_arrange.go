@@ -2,11 +2,7 @@ package domain
 
 import "slices"
 
-// This file holds the ways a session's windows are moved and sized: by
-// hand, by snapping to a zone, and by tidying them all into a layout.
-
-// Place moves and sizes a window, keeping it on screen. It reports whether
-// the window changed.
+// Place moves and sizes a window, kept on screen, and reports whether it changed.
 func (s *Session) Place(id WindowID, frame Rect) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -16,8 +12,7 @@ func (s *Session) Place(id WindowID, frame Rect) bool {
 	return s.stack.SetFrame(id, fit(frame, s.area))
 }
 
-// Move shifts a window amount cells in direction dir, keeping it on screen.
-// It reports whether the window moved.
+// Move shifts a window amount cells toward dir, kept on screen.
 func (s *Session) Move(id WindowID, dir Direction, amount int) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -37,10 +32,8 @@ func (s *Session) Move(id WindowID, dir Direction, amount int) bool {
 	return s.Place(id, f)
 }
 
-// ResizeEdge moves one edge of a window to pos, leaving the opposite edge
-// where it is. Left and Up edges sit at pos; Right and Down edges end just
-// before pos. The window stays at least MinWindow and on screen. It reports
-// whether the window changed.
+// ResizeEdge moves one edge of a window to pos, as ResizeWindowEdge
+// describes, keeping it at least MinWindow and on screen.
 func (s *Session) ResizeEdge(id WindowID, edge Direction, pos int) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -63,9 +56,8 @@ func (s *Session) ResizeEdge(id WindowID, edge Direction, pos int) bool {
 	return s.Place(id, f)
 }
 
-// Resize grows (Right, Down) or shrinks (Left, Up) a window by amount
-// cells. A window against the screen edge grows the other way. It reports
-// whether the window changed.
+// Resize grows (Right, Down) or shrinks (Left, Up) a window by amount cells.
+// A window against the screen edge grows the other way.
 func (s *Session) Resize(id WindowID, dir Direction, amount int) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -92,9 +84,7 @@ func (s *Session) Resize(id WindowID, dir Direction, amount int) bool {
 }
 
 // ToggleMaximize makes a window fill the screen, or puts a maximized window
-// back where it was before it was maximized or snapped. Moving or resizing a
-// maximized window keeps it where it is. It reports whether the window
-// changed.
+// back where it was before it was maximized or snapped.
 func (s *Session) ToggleMaximize(id WindowID) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -108,9 +98,7 @@ func (s *Session) ToggleMaximize(id WindowID) bool {
 	return s.snapTo(id, s.area)
 }
 
-// Snap moves a window into a zone of the screen. The window remembers where
-// it was, so dragging it away or restoring it gives that size back. It
-// reports whether the window changed.
+// Snap moves a window into a zone, remembering its free frame for later.
 func (s *Session) Snap(id WindowID, zone Zone) bool {
 	id, ok := s.pick(id)
 	if !ok || zone == ZoneNone {
@@ -119,10 +107,8 @@ func (s *Session) Snap(id WindowID, zone Zone) bool {
 	return s.snapTo(id, zone.Rect(s.area))
 }
 
-// Tidy snaps every window into a layout that fills the screen: Tile for
-// the number of windows. Each window goes to the nearest free spot, so a
-// rough arrangement keeps its shape. Pinned windows stay where they are, over
-// the layout. It reports whether anything changed.
+// Tidy snaps every unpinned window into Tile's layout, each to the nearest
+// free spot so a rough arrangement keeps its shape.
 func (s *Session) Tidy() bool {
 	ids := slices.DeleteFunc(s.visible(), func(id WindowID) bool { return s.windows[id].Pinned })
 	spots := Tile(len(ids), s.area)

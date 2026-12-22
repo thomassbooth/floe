@@ -9,27 +9,17 @@ import (
 )
 
 var (
-	// errWindowGone answers a script whose window has closed since it
-	// found it.
-	errWindowGone = errors.New("the window has closed")
-	// errNoSession answers a script run outside floe when there is no
-	// session to act on.
-	errNoSession = errors.New("there is no floe session")
-	// errNoWindow answers a command for the focused window of a session
-	// that has none.
-	errNoWindow = errors.New("the session has no window to act on")
-	// errNotAtPrompt refuses RunCommand while a program runs in front of
-	// the shell.
+	errWindowGone  = errors.New("the window has closed")
+	errNoSession   = errors.New("there is no floe session")
+	errNoWindow    = errors.New("the session has no window to act on")
 	errNotAtPrompt = errors.New("the window's shell is not at its prompt")
-	// errNoProgram refuses a window to run a program without an absolute
-	// path: the server's PATH is not the caller's, so the caller looks it
-	// up.
+	// errNoProgram: the server's PATH is not the caller's, so the caller must
+	// resolve the program.
 	errNoProgram = errors.New("open a window: the program must be an absolute path")
 )
 
-// scripted carries out a command from a script: in the session it names,
-// or the session of the pane it ran in, on that pane's window where the
-// command takes one.
+// scripted runs a command in the session it names, or the session of the
+// pane it ran in, on that pane's window where the command takes one.
 func (s *Service) scripted(c domain.Scripted) domain.Result {
 	sess, win, err := s.scriptPlace(c)
 	if err != nil {
@@ -59,8 +49,8 @@ func (s *Service) scripted(c domain.Scripted) domain.Result {
 	return domain.Result{Err: s.applyTo(sess, cmd)}
 }
 
-// scriptPlace finds the session a script's command acts in, and the window
-// it means when it names none: zero for the session's focused one.
+// scriptPlace also returns the window a command means when it names none:
+// zero for the session's focused one.
 func (s *Service) scriptPlace(c domain.Scripted) (*domain.Session, domain.WindowID, error) {
 	switch {
 	case c.Session != 0:
@@ -84,11 +74,9 @@ func (s *Service) scriptPlace(c domain.Scripted) (*domain.Session, domain.Window
 	return sess, 0, nil
 }
 
-// aim points a script's command at its window, win, when the command takes
-// a window and names none. A zero win leaves the focused window. Commands a
-// script may not send are refused here: those that would change what
-// someone is looking at, such as attaching, and any new command until
-// someone decides what it means from a script.
+// aim fills in win for commands that take a window and name none. It refuses
+// commands that would change what someone is looking at, such as attaching,
+// and any new command until someone decides what it means from a script.
 func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
 	fill := func(id *domain.WindowID) {
 		if *id == 0 {
@@ -149,7 +137,6 @@ func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
 	return nil, fmt.Errorf("%T cannot be sent from a script", cmd)
 }
 
-// createWindow opens a window for a script and describes it.
 func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (domain.WindowInfo, error) {
 	if !c.Program.IsShell() && !filepath.IsAbs(c.Program.Args[0]) {
 		return domain.WindowInfo{}, errNoProgram

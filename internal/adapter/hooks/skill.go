@@ -11,38 +11,30 @@ import (
 	"github.com/thomassbooth/floe/internal/atomicfile"
 )
 
-// claudeSkill is floe's skill for Claude Code, which teaches an agent
-// running in a floe window to drive floe.
-//
 //go:embed claude_skill.md
 var claudeSkill []byte
 
-// skillMark is in every skill floe writes, so that it changes or removes
-// only its own and leaves alone one that someone else put there.
+// skillMark lets floe touch only skill files it wrote itself.
 var skillMark = []byte("<!-- Installed by floe:")
 
 // SkillState is how a skill file stands.
 type SkillState int
 
+// The states of a skill file. SkillStale is floe's skill from another
+// floe version, and SkillForeign a file that is not floe's.
 const (
-	// SkillMissing is no file.
 	SkillMissing SkillState = iota
-	// SkillCurrent is floe's skill, as this floe would write it.
 	SkillCurrent
-	// SkillStale is floe's skill from another floe, to be updated.
 	SkillStale
-	// SkillForeign is a file that is not floe's.
 	SkillForeign
 )
 
-// ClaudeSkillPath is where floe's skill goes for the Claude Code settings
-// file at settings: skills/floe/SKILL.md beside it, which for the user's
-// settings is in Claude Code's own directory.
+// ClaudeSkillPath is where floe's skill goes, beside a Claude Code settings file.
 func ClaudeSkillPath(settings string) string {
 	return filepath.Join(filepath.Dir(settings), "skills", "floe", "SKILL.md")
 }
 
-// ReadSkillState says how the skill file at path stands.
+// ReadSkillState reports how the skill file at path stands.
 func ReadSkillState(path string) (SkillState, error) {
 	data, err := os.ReadFile(path)
 	switch {
@@ -60,23 +52,19 @@ func ReadSkillState(path string) (SkillState, error) {
 
 // SkillChange is what installing or removing the skill did.
 type SkillChange struct {
-	Path string
-	// Was is how the file stood before.
-	Was SkillState
-	// Changed is set when the file was written or removed.
+	Path    string
+	Was     SkillState
 	Changed bool
 }
 
-// InstallClaudeSkill writes floe's skill at path, or brings floe's older
-// one up to date, in one step so Claude Code never reads half of it. A
-// file there that is not floe's is left as it is.
+// InstallClaudeSkill writes or updates floe's skill at path atomically.
 func InstallClaudeSkill(path string) (SkillChange, error) {
 	st, err := ReadSkillState(path)
 	res := SkillChange{Path: path, Was: st}
 	if err != nil || st == SkillCurrent || st == SkillForeign {
 		return res, err
 	}
-	// A skill kept with dotfiles, as a link, stays one.
+	// A symlinked skill (dotfiles) stays a link.
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
@@ -87,8 +75,7 @@ func InstallClaudeSkill(path string) (SkillChange, error) {
 	return res, nil
 }
 
-// UninstallClaudeSkill removes floe's skill at path, and its directory
-// once empty. A file there that is not floe's is left as it is.
+// UninstallClaudeSkill removes floe's skill, and its directory once empty.
 func UninstallClaudeSkill(path string) (SkillChange, error) {
 	st, err := ReadSkillState(path)
 	res := SkillChange{Path: path, Was: st}
@@ -99,8 +86,7 @@ func UninstallClaudeSkill(path string) (SkillChange, error) {
 		return res, fmt.Errorf("remove floe's skill: %w", err)
 	}
 	res.Changed = true
-	// Only if nothing else is in it: someone may keep files of their own
-	// beside the skill.
+	// Fails, as intended, if the user keeps other files beside the skill.
 	_ = os.Remove(filepath.Dir(path))
 	return res, nil
 }

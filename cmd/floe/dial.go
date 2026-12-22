@@ -9,19 +9,14 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 )
 
-// whenNotRunning says what dialServer does when no server is running.
 type whenNotRunning int
 
 const (
-	// startOne starts a server, for a client about to attach to it.
 	startOne whenNotRunning = iota
-	// giveUp fails with socket.ErrNotRunning, for a command that only acts
-	// on what is already there.
+	// giveUp suits a command that only acts on what is already there.
 	giveUp
 )
 
-// dialServer connects to the floe server at path and greets it, checking
-// that it is the same build as this binary.
 func dialServer(path string, missing whenNotRunning) (*remote.Client, error) {
 	build, err := buildID()
 	if err != nil {
@@ -47,8 +42,6 @@ func dialServer(path string, missing whenNotRunning) (*remote.Client, error) {
 	return client, err
 }
 
-// otherBuild explains what to do when the server is older, or newer, than
-// this client.
 func otherBuild(server string) error {
 	what := fmt.Sprintf("is floe %s, but this is floe %s", server, release())
 	if server == release() {

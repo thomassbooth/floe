@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// centeredWindow starts floe at 100x30, opens window 2 in the middle (50x14
-// at (25, 7)) and turns on arrange mode.
+// centeredWindow opens window 2 at 50x14 at (25, 7) on a 100x30 screen, in
+// arrange mode.
 func centeredWindow(t *testing.T) *term {
 	tm := centeredWindowNormal(t)
 	tm.arrange()
@@ -16,7 +16,6 @@ func centeredWindow(t *testing.T) *term {
 func TestDraggingToTheEdgeSnapsAndDraggingAwayKeepsTheSize(t *testing.T) {
 	tm := centeredWindow(t)
 
-	// Drag window 2 by its title to the middle of the left edge.
 	tm.press(40, 7)
 	tm.moveTo(20, 10)
 	tm.moveTo(0, 14)
@@ -112,8 +111,8 @@ func TestTidyFillsTheScreen(t *testing.T) {
 	t.Logf("tidied:\n%s", tm.screen())
 }
 
-// jitterClick clicks the way some terminals report it: press, a motion
-// report on the same cell, release.
+// jitterClick clicks as some terminals report it, with a motion report on
+// the same cell between press and release.
 func (tm *term) jitterClick(x, y int) {
 	tm.t.Helper()
 	tm.press(x, y)

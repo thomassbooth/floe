@@ -10,12 +10,8 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// defaultReadyTimeout is how long start --prompt waits for the agent to be
-// ready for its prompt.
 const defaultReadyTimeout = time.Minute
 
-// startAgent opens a window running a program, such as an agent, and
-// prints its target.
 func startAgent(args []string) error {
 	flags := newFlags("agent start")
 	session := flags.String("session", "", "the session to open the window in")

@@ -59,8 +59,8 @@ func DefaultKeymap() Keymap {
 	}
 }
 
-// arrangeBindings are the keys of arrange mode. Moves and resizes go two
-// columns or one row at a time, about the same distance on screen.
+// Moves and resizes go two columns or one row at a time, about the same
+// distance on screen.
 func arrangeBindings() []Binding {
 	move := func(d domain.Direction) domain.Command {
 		return domain.MoveWindow{Dir: d, Amount: nudge(d)}

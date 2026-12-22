@@ -8,7 +8,6 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// attrsAt returns the text attributes of the cell at x, y.
 func (tm *term) attrsAt(x, y int) uint8 {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -18,7 +17,6 @@ func (tm *term) attrsAt(x, y int) uint8 {
 	return 0
 }
 
-// locate returns where text first appears on screen, if it does.
 func (tm *term) locate(text string) (x, y int, ok bool) {
 	for y, line := range tm.lines() {
 		if x := column(line, text); x >= 0 {
@@ -28,7 +26,7 @@ func (tm *term) locate(text string) (x, y int, ok bool) {
 	return 0, 0, false
 }
 
-// find returns where text first appears on screen, which must be somewhere.
+// find fails the test unless text is on screen.
 func (tm *term) find(text string) (x, y int) {
 	tm.t.Helper()
 	x, y, ok := tm.locate(text)
@@ -38,7 +36,6 @@ func (tm *term) find(text string) (x, y int) {
 	return x, y
 }
 
-// waitFaint waits for the first cell of text to be drawn faint, or not.
 func (tm *term) waitFaint(text string, faint bool) {
 	tm.t.Helper()
 	tm.waitUntil(fmt.Sprintf("%q to have faint = %v", text, faint), func(string) bool {

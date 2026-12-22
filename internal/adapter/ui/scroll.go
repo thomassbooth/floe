@@ -6,12 +6,10 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// wheelLines is how far one notch of the wheel scrolls.
 const wheelLines = 3
 
-// mouseWheel scrolls the window under the mouse back through its history.
-// A full-screen program has no history, so it gets up and down arrows
-// instead, as most terminals do.
+// mouseWheel sends a full-screen program, which has no history, up and
+// down arrows instead, as most terminals do.
 func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 	mouse := msg.Mouse()
 	w, ok := m.snap.WindowAt(mouse.X, mouse.Y)
@@ -56,9 +54,8 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 	m.setScroll(w.Pane, lines, st.Scrollback)
 }
 
-// setScroll shows a pane lines up into its history, which was history
-// lines long. Scrolling drops a selection in that pane, since its cells
-// no longer line up.
+// setScroll drops a selection in that pane, since its cells no longer
+// line up.
 func (m *Model) setScroll(pane domain.PaneID, lines, history int) {
 	if s := m.selection; s != nil && s.pane == pane && m.scroll[pane] != lines {
 		m.selection = nil
@@ -72,8 +69,8 @@ func (m *Model) setScroll(pane domain.PaneID, lines, history int) {
 	m.seen[pane] = history
 }
 
-// holdScrolledViews keeps scrolled windows looking at the same lines while
-// new output pushes more lines into their history.
+// holdScrolledViews keeps scrolled windows on the same lines while new
+// output pushes more into their history.
 func (m *Model) holdScrolledViews() {
 	for pane, lines := range m.scroll {
 		st, ok := m.backend.State(pane)
@@ -88,8 +85,7 @@ func (m *Model) holdScrolledViews() {
 	}
 }
 
-// unscrollOnInput jumps a window back to the bottom when you type into it,
-// like a terminal does.
+// unscrollOnInput jumps back to the bottom on typing, like a terminal.
 func (m *Model) unscrollOnInput(cmd domain.Command) {
 	var target domain.WindowID
 	switch c := cmd.(type) {

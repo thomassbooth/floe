@@ -8,9 +8,8 @@ import (
 	"testing"
 )
 
-// reportAgent says, from the focused window's shell, that the agent in
-// pane is in state, the way an agent's hooks would from its own window.
-// Pane 0 is the focused window's own.
+// reportAgent reports from the focused window's shell, as an agent's hooks
+// would. Pane 0 is the focused window's own.
 func (tm *term) reportAgent(pane int, state, kind, message string) {
 	tm.t.Helper()
 	cmd := fmt.Sprintf("%s agent report %s --kind %s", binary, state, kind)
@@ -23,13 +22,11 @@ func (tm *term) reportAgent(pane int, state, kind, message string) {
 	tm.typeLine("clear; " + cmd)
 }
 
-// statusLine is the bottom row of the screen.
 func (tm *term) statusLine() string {
 	lines := tm.lines()
 	return lines[len(lines)-1]
 }
 
-// waitStatus waits for the status bar to show text.
 func (tm *term) waitStatus(text string) {
 	tm.t.Helper()
 	tm.waitUntil(fmt.Sprintf("status bar to show %q", text), func(string) bool {
@@ -37,14 +34,12 @@ func (tm *term) waitStatus(text string) {
 	})
 }
 
-// shownNotifications returns the desktop notifications so far.
 func (tm *term) shownNotifications() []string {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 	return slices.Clone(tm.notifications)
 }
 
-// waitNotification waits for a desktop notification with text in it.
 func (tm *term) waitNotification(text string) {
 	tm.t.Helper()
 	tm.waitUntil(fmt.Sprintf("a notification of %q", text), func(string) bool {
@@ -52,8 +47,7 @@ func (tm *term) waitNotification(text string) {
 	})
 }
 
-// violetWarn is the default theme's color for an agent waiting for an
-// answer.
+// violetWarn is the default theme's Warn color.
 var violetWarn = color.RGBA{R: 0xFB, G: 0xBF, B: 0x24, A: 0xFF}
 
 func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {

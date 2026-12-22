@@ -12,8 +12,7 @@ import (
 
 var testDefaults = Defaults{Animations: true, DimUnfocused: true, FPS: 60, Notify: true, Sidebar: true}
 
-// openFilesIn opens the config files in a fresh config directory and
-// returns where they live.
+// openFilesIn returns the directory the files live in.
 func openFilesIn(t *testing.T) (*Files, string) {
 	t.Helper()
 	home := t.TempDir()

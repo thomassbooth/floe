@@ -1,5 +1,4 @@
-// Package store keeps sessions on disk between runs, so closing the
-// terminal does not lose them.
+// Package store keeps sessions on disk between runs.
 package store
 
 import (
@@ -14,8 +13,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// version is bumped when the file format changes in a way older code
-// cannot read.
+// version is bumped when older code could not read the format.
 const version = 1
 
 // File is the sessions file.
@@ -23,8 +21,8 @@ type File struct {
 	path string
 }
 
-// DefaultPath returns where sessions are kept: $XDG_STATE_HOME/floe, or
-// ~/.local/state/floe, on every platform.
+// DefaultPath returns the sessions file's path. It follows XDG on every
+// platform, macOS included.
 func DefaultPath() (string, error) {
 	if dir := os.Getenv("XDG_STATE_HOME"); dir != "" {
 		return filepath.Join(dir, "floe", "sessions.json"), nil
@@ -36,13 +34,13 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, ".local", "state", "floe", "sessions.json"), nil
 }
 
-// New returns the sessions file at path. Nothing is read until Load.
+// New returns the sessions file at path without reading it.
 func New(path string) *File {
 	return &File{path: path}
 }
 
-// The file format. It is kept apart from the domain types so they can
-// change without breaking saved files.
+// The file format is kept apart from the domain types so they can change
+// without breaking saved files.
 type (
 	fileData struct {
 		Version  int           `json:"version"`

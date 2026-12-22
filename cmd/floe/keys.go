@@ -11,8 +11,7 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// listKeys prints every binding with its name and keys, as floe keys. It
-// fails if keybinds.conf has problems, after listing them.
+// listKeys fails if keybinds.conf has problems, after listing them.
 func listKeys(w io.Writer) error {
 	path, err := settings.KeybindsPath()
 	if err != nil {

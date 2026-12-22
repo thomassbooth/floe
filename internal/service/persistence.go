@@ -12,10 +12,9 @@ import (
 // burst of changes, like a window drag, is written once.
 const saveDelay = time.Second
 
-// persistenceService brings sessions back when the service starts and
-// saves them as they change, so closing the terminal does not lose them.
-// Saving looks up each window's directory, which can be slow, so it runs
-// on its own goroutine and never holds up the actor.
+// persistenceService restores sessions at startup and saves them as they
+// change. Saving looks up each window's directory, which can be slow, so it
+// runs on its own goroutine and never holds up the actor.
 type persistenceService struct {
 	store    SessionStore
 	host     PaneHost
@@ -32,8 +31,8 @@ type persistenceService struct {
 	pending chan []domain.SavedSession
 	saved   chan struct{} // closed when the saver has stopped
 
-	// err is the latest error from loading or saving, for clients to see.
-	// The saver sets it from its own goroutine.
+	// err is the latest load or save error, for clients to see. The saver sets
+	// it from its own goroutine, hence mu.
 	mu  sync.Mutex
 	err error
 }
@@ -72,9 +71,8 @@ func newPersistenceService(store SessionStore, host PaneHost, server *domain.Ser
 	return p
 }
 
-// restore brings back the saved sessions and starts their windows' shells.
-// Anything that cannot be restored is skipped and reported through err; a
-// shell that cannot start is reported when its exit is.
+// restore skips and reports through err whatever cannot be restored; a shell
+// that cannot start is reported when its exit is.
 func (p *persistenceService) restore() {
 	if p.store == nil {
 		return
@@ -102,7 +100,6 @@ func (p *persistenceService) restore() {
 	}
 }
 
-// changed asks for a save once changes have settled.
 func (p *persistenceService) changed() {
 	if p.store == nil || p.timer != nil {
 		return
@@ -110,7 +107,6 @@ func (p *persistenceService) changed() {
 	p.timer = time.NewTimer(saveDelay)
 }
 
-// due receives when it is time to save; nil while nothing is waiting.
 func (p *persistenceService) due() <-chan time.Time {
 	if p.timer == nil {
 		return nil
@@ -118,7 +114,6 @@ func (p *persistenceService) due() <-chan time.Time {
 	return p.timer.C
 }
 
-// save hands the current sessions to the saver.
 func (p *persistenceService) save() {
 	p.timer = nil
 	select {
@@ -128,8 +123,8 @@ func (p *persistenceService) save() {
 	p.pending <- p.server.Save()
 }
 
-// final waits for any save in progress, then saves the current sessions
-// before their shells are stopped, so their directories can still be read.
+// final waits for any save in progress, then saves before the shells stop,
+// so their directories can still be read.
 func (p *persistenceService) final() {
 	if p.store == nil {
 		return
@@ -150,8 +145,8 @@ func (p *persistenceService) saver() {
 	}
 }
 
-// write fills in each window's directory and saves. Errors are kept for
-// clients to see on the next connect; they never stop the service.
+// write keeps errors for clients to see on the next connect; they never stop
+// the service.
 func (p *persistenceService) write(snapshot []domain.SavedSession) {
 	for i := range snapshot {
 		for j := range snapshot[i].Windows {
