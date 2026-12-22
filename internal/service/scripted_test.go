@@ -124,3 +124,57 @@ func TestScriptCannotAttachOrResize(t *testing.T) {
 		t.Fatalf("area = %+v, want the viewer's 80x24", snap.Area)
 	}
 }
+
+func sessionOf(t *testing.T, script *testClient, name string) domain.SessionInfo {
+	t.Helper()
+	for _, s := range result(t, script.c.Request(domain.ListSessions{})).Sessions {
+		if s.Name == name {
+			return s
+		}
+	}
+	t.Fatalf("no session %q", name)
+	return domain.SessionInfo{}
+}
+
+func TestScriptShowsAWindowInTheTerminalUsedLast(t *testing.T) {
+	h := start(t, newFakeHost())
+	script := h.connect()
+	show := func(name string) {
+		t.Helper()
+		id := sessionOf(t, script, name).ID
+		if r := result(t, script.c.Request(domain.Scripted{Session: id, Command: domain.FocusWindow{Switch: true}})); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	want := func(name string, clients int) {
+		t.Helper()
+		if got := sessionOf(t, script, name).Clients; got != clients {
+			t.Fatalf("session %s has %d terminals, want %d", name, got, clients)
+		}
+	}
+
+	if r := result(t, script.c.Request(domain.CreateSession{Name: "hidden", Detached: true})); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	// With no terminal there is nothing to switch, which is not an error.
+	show("hidden")
+	want("hidden", 0)
+
+	for _, name := range []string{"older", "newer"} {
+		c := h.connect()
+		c.apply(domain.SetArea{Size: domain.Size{W: 80, H: 24}})
+		if r := result(t, c.c.Request(domain.CreateSession{Name: name})); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+
+	// A session already on screen moves no one.
+	show("older")
+	want("older", 1)
+	want("newer", 1)
+
+	show("hidden")
+	want("hidden", 1)
+	want("older", 1)
+	want("newer", 0)
+}

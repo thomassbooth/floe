@@ -134,3 +134,30 @@ func TestKillingCurrentSessionMovesToAnother(t *testing.T) {
 	tm.prefix("q")
 	tm.waitExit()
 }
+
+// A click in a desktop widget goes to an agent in a session no terminal
+// shows: the terminal in use should show it, rather than need a second one.
+func TestFocusWindowCanSwitchTheTerminalToItsSession(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.mustFloe("new", "-d", "-s", "work")
+	tm.mustFloe("new-window", "-t", "work", "--no-focus", "--name", "agent")
+
+	// Without --switch, no one's screen changes session.
+	tm.mustFloe("focus-window", "-t", "work:1")
+	if out := tm.mustFloe("ls", "--json"); !strings.Contains(strings.Join(strings.Fields(out), ""), `"name":"work","windows":2,"clients":0`) {
+		t.Fatalf("no terminal should show work yet: %s", out)
+	}
+
+	tm.mustFloe("focus-window", "--switch", "-t", "work:agent")
+	tm.waitBadge("work")
+	tm.waitFor("╭─ 2 agent")
+	if out := tm.mustFloe("ls", "--json"); !strings.Contains(strings.Join(strings.Fields(out), ""), `"name":"work","windows":2,"clients":1`) {
+		t.Fatalf("the terminal should show work: %s", out)
+	}
+
+	// And back again.
+	tm.mustFloe("focus-window", "--switch", "-t", "1:1")
+	tm.waitBadge("1")
+}

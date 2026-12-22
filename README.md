@@ -347,7 +347,7 @@ floe kill-window -t "$t"
 | `new-window [-t SESSION] [OPTIONS] [COMMAND...]` | Open a window floating on top of the others and print its target |
 | `split-right`, `split-down` `[-t TARGET] [OPTIONS] [COMMAND...]` | Split a window, open one beside or below it and print its target |
 | `rename-window [-t TARGET] NAME` | Name a window |
-| `focus-window [-t TARGET]` | Focus a window, bringing it to the front |
+| `focus-window [-t TARGET] [--switch]` | Focus a window, bringing it to the front; with `--switch`, if no terminal shows its session, the one used last switches to it |
 | `kill-window [-t TARGET]` | Close a window and end its program |
 | `send-keys [-t TARGET] [-l] KEYS...` | Type into a window: key names such as `enter`, `esc` or `ctrl+c` as keys, anything else as text, everything as text with `-l` |
 | `run [-t TARGET] COMMAND...` | Type a command into a window's shell and press enter, only while the shell is at its prompt |
@@ -365,7 +365,8 @@ Every action a key can do from a script is a command too, named as its
 `resize-right [CELLS]`, `move-left [CELLS]`, `tidy`, `maximize`,
 `minimize`, `restore`, `pin` and the rest. Those that open something on
 screen, such as `theme`, or change which session a screen shows, such as
-`next-session`, only work from the keyboard. `floe help` lists every
+`next-session`, only work from the keyboard; `focus-window --switch` is
+how a script takes a terminal to another session. `floe help` lists every
 command and `floe COMMAND --help` says what one takes.
 
 A target names a window as `SESSION:WINDOW`, such as `main:3` or

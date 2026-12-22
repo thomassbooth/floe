@@ -91,9 +91,11 @@ type FocusDirection struct {
 	Dir Direction
 }
 
-// FocusWindow moves focus to a specific window.
+// FocusWindow moves focus to a specific window. From a script, Switch also
+// takes the terminal used last to the window's session if none shows it.
 type FocusWindow struct {
-	ID WindowID
+	ID     WindowID
+	Switch bool
 }
 
 // ResizeWindow grows (Right, Down) or shrinks (Left, Up) a window by Amount

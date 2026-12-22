@@ -45,6 +45,10 @@ func (s *Service) scripted(c domain.Scripted) domain.Result {
 		return domain.Result{Err: s.input.sendKeys(sess, c.Window, c.Keys)}
 	case domain.RunCommand:
 		return domain.Result{Err: s.input.run(sess, c.Window, c.Line)}
+	case domain.FocusWindow:
+		if c.Switch {
+			return domain.Result{Err: s.bringUp(sess, c)}
+		}
 	}
 	return domain.Result{Err: s.applyTo(sess, cmd)}
 }
@@ -74,9 +78,28 @@ func (s *Service) scriptPlace(c domain.Scripted) (*domain.Session, domain.Window
 	return sess, 0, nil
 }
 
+// bringUp focuses a window and makes sure a terminal shows it, if there is
+// any terminal.
+func (s *Service) bringUp(sess *domain.Session, cmd domain.FocusWindow) error {
+	// Focus first: attaching marks the focused window seen, which must not
+	// be one the user never asked for.
+	if err := s.applyTo(sess, cmd); err != nil {
+		return err
+	}
+	if len(s.server.ClientsOf(sess.ID())) > 0 {
+		return nil
+	}
+	c, ok := s.server.MostRecentClient()
+	if !ok {
+		return nil
+	}
+	return s.attach(c.ID, sess)
+}
+
 // aim fills in win for commands that take a window and name none. It refuses
 // commands that would change what someone is looking at, such as attaching,
 // and any new command until someone decides what it means from a script.
+// FocusWindow with Switch is the exception: the script asks for that change.
 func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
 	fill := func(id *domain.WindowID) {
 		if *id == 0 {
