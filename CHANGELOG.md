@@ -3,6 +3,17 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.9.4](https://github.com/thomassbooth/floe/releases/tag/v0.9.4) - 2026-12-22
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.9.4 -->
+
+### Changes
+* Drag sessions in the sidebar to reorder them by @thomassbooth in https://github.com/thomassbooth/floe/pull/23
+* Have Claude keep its git worktrees inside the repository by @thomassbooth in https://github.com/thomassbooth/floe/pull/25
+* Let focus-window --switch take a terminal to the window's session by @thomassbooth in https://github.com/thomassbooth/floe/pull/24
+* Tell Claude when to open a floe window by @thomassbooth in https://github.com/thomassbooth/floe/pull/26
+* Let focus-window --json say which terminal shows the window by @thomassbooth in https://github.com/thomassbooth/floe/pull/27
+
 ## [v0.9.3](https://github.com/thomassbooth/floe/releases/tag/v0.9.3) - 2026-12-22
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.9.3 -->
