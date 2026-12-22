@@ -19,8 +19,9 @@ Commands:
         list the agents: their window, its name, the kind of agent, its
         status, for how long, and what a blocked one is asking. --all
         lists every window, with an agent or not. --json adds, where
-        known, the agent's directory (dir), its git branch (branch) and
-        its subagents (subagents), running or just finished
+        known, the agent's directory (dir), its git branch (branch),
+        what it says it is doing (description) and its subagents
+        (subagents), running or just finished
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -58,7 +59,12 @@ Commands:
   events [--json]
         print every agent's status, then each change to it, until
         interrupted. --json prints a JSON object per line, as list does,
-        and also when an agent's directory, branch or subagents change
+        and also when an agent's directory, branch, description or
+        subagents change
+  describe TEXT
+        say in a sentence what the agent in this window is doing, for the
+        other agents: floe tells Claude Code about those working in the
+        same repository, and list --json shows it. "" clears it
   report STATE [--kind NAME] [--message TEXT]
         say what the agent in this window is doing: idle, working,
         blocked, or none once it has exited. An agent's word wins over
@@ -67,8 +73,9 @@ Commands:
         the same, from an agent's hook: reads the hook's JSON on stdin,
         takes the state from its event (as Claude Code names them) unless
         STATE is given, and a blocked agent's message from its "message".
-        It never fails and prints nothing, so it cannot get in the
-        agent's way, and outside floe it does nothing
+        It never fails, so it cannot get in the agent's way, and outside
+        floe it does nothing. It prints only at a prompt, to tell the
+        agent its window's name and the other agents in its repository
   install claude [--settings FILE]
         make Claude Code report to floe, with hooks in its settings:
         $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
@@ -108,6 +115,7 @@ func runAgent(args []string) error {
 		"wait":      waitAgent,
 		"read":      readAgent,
 		"events":    agentEvents,
+		"describe":  describeAgent,
 		"report":    reportAgent,
 		"install":   installHooks,
 		"uninstall": uninstallHooks,

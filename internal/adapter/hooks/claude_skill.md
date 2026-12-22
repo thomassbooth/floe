@@ -17,6 +17,17 @@ terminal.
 
 Name it after your task in one to three short words, like a branch name,
 and rename it when the task changes: `floe rename-window "fix login"`.
+Then say in one sentence what you are doing, naming the files or area you
+are changing. The user does not see it; other agents do:
+`floe agent describe "Fixing the login redirect in auth.go"`.
+
+## Agents in the same repository
+
+Each prompt tells you which other agents work in this repository, on what
+and whether they share your checkout. The list does not update while you
+work, so look again with `floe agent list --json` before a wide change,
+switching branches or committing. If your work overlaps another agent's,
+tell the user rather than prompting that agent yourself.
 
 ## When to open a window
 

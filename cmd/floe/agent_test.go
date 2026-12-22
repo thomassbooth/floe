@@ -174,6 +174,7 @@ func TestAgentTrackerReportsDetailsOnlyWhenAsked(t *testing.T) {
 	for name, change := range map[string]func(*domain.Agent){
 		"directory": func(a *domain.Agent) { a.Path = "/src/api" },
 		"branch":    func(a *domain.Agent) { a.Branch = "fix" },
+		"about":     func(a *domain.Agent) { a.About = "Fixing the login" },
 		"subagent":  func(a *domain.Agent) { a.Tasks = []domain.Task{{ID: "a1", Kind: "Explore", State: domain.AgentIdle}} },
 		"subagents": func(a *domain.Agent) { a.Tasks = nil },
 	} {
@@ -209,12 +210,12 @@ func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
 	if got, want := encode(), base+"}"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	a.Path, a.Branch = "/src", "main"
+	a.Path, a.Branch, a.About = "/src", "main", "Fixing the login"
 	a.Tasks = []domain.Task{
 		{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Since: at},
 		{Kind: "Plan", State: domain.AgentWorking, Since: at},
 	}
-	want := base + `,"dir":"/src","branch":"main","subagents":[` +
+	want := base + `,"dir":"/src","branch":"main","description":"Fixing the login","subagents":[` +
 		`{"id":"a1","kind":"Explore","description":"Look","state":"blocked","since":"2026-01-01T12:00:00Z","message":"May I?"},` +
 		`{"kind":"Plan","state":"working","since":"2026-01-01T12:00:00Z"}]}`
 	if got := encode(); got != want {

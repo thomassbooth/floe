@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -588,4 +589,68 @@ func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
 		t.Fatalf("a named window should not be called unnamed:\n%s", tm.screen())
 	}
 	t.Logf("named:\n%s", tm.screen())
+}
+
+// An agent does not think to look for others, so each prompt tells it who
+// else works in its repository.
+func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
+	base, err := os.MkdirTemp("/tmp", "mx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	repo := filepath.Join(base, "app")
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
+		{"-C", repo, "worktree", "add", "-q", "-b", "side", filepath.Join(base, "side")},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+
+	tm := launchWith(t, options{w: 160, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
+	tm.waitSidebar("▌  ⎇ main")
+
+	inPane := func(pane int, dir, stdin string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(binary, args...)
+		cmd.Env = append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
+		cmd.Dir = dir
+		cmd.Stdin = strings.NewReader(stdin)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("floe %v: %v: %s", args, err, out)
+		}
+		return string(out)
+	}
+	inPane(1, repo, "", "agent", "describe", "Rewriting the parser")
+
+	tm.mustFloe("new-window", "--no-focus")
+	prompt := func(dir string) string {
+		return inPane(2, dir, `{"hook_event_name":"UserPromptSubmit","prompt":"go"}`, "agent", "report", "--hook", "--kind", "claude")
+	}
+	if got := prompt(repo); !strings.Contains(got, `- 1:1, idle, on main, in the same checkout as you: \"Rewriting the parser\"`) {
+		t.Fatalf("in the same checkout: %s", got)
+	}
+	if got := prompt(filepath.Join(base, "side")); !strings.Contains(got, `- 1:1, idle, on main, in /`) {
+		t.Fatalf("in another worktree: %s", got)
+	}
+	// Claude can move into a worktree without its process moving.
+	side := filepath.Join(base, "side")
+	tm.hook(1, fmt.Sprintf(`{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":%q}`, side))
+	tm.waitSidebar("▌  ⎇ side")
+	if got := prompt(side); !strings.Contains(got, `- 1:1, working, on side, in the same checkout as you`) {
+		t.Fatalf("once the other has moved into the worktree: %s", got)
+	}
+	if got := prompt(base); !strings.Contains(got, "You are in floe window") || strings.Contains(got, "Other agents") {
+		t.Fatalf("outside the repository: %s", got)
+	}
+	if strings.Contains(tm.screen(), "Rewriting the parser") {
+		t.Fatalf("the description is for agents alone:\n%s", tm.screen())
+	}
 }

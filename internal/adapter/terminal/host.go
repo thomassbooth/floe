@@ -295,6 +295,17 @@ func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
 	return pgid == cmd.Process.Pid, true
 }
 
+// SetAgentDir takes only an absolute directory.
+func (h *Host) SetAgentDir(id domain.PaneID, dir string) {
+	p, ok := h.pane(id)
+	if !ok || !filepath.IsAbs(dir) {
+		return
+	}
+	p.mu.Lock()
+	p.agentDir = dir
+	p.mu.Unlock()
+}
+
 // Kill hangs up a pane's shell, killing it if it does not exit in time.
 func (h *Host) Kill(id domain.PaneID) {
 	if p, ok := h.pane(id); ok {
@@ -449,8 +460,10 @@ type pane struct {
 	seq uint64
 	// oscTitle and oscDir are what programs last reported by escape
 	// sequence.
-	oscTitle   string
-	oscDir     string
+	oscTitle string
+	oscDir   string
+	// agentDir is where the pane's agent says it works.
+	agentDir   string
 	mouseModes map[ansi.DECMode]bool
 
 	input    *queue.Unbounded[[]byte]

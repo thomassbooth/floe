@@ -49,6 +49,7 @@ var ErrAgentBlocked = errors.New("the agent is waiting for an answer")
 const (
 	maxAgentKind    = 32
 	maxAgentMessage = 240
+	maxAgentAbout   = 240
 )
 
 // Agent is what floe knows about a coding agent running in a window.
@@ -70,6 +71,9 @@ type Agent struct {
 	// Path is that directory's absolute path, with or without a Branch, or
 	// "" if unknown.
 	Path string
+	// About is the agent's own sentence on what it is doing. It is for other
+	// agents, which a window's short name tells too little.
+	About string
 	// Tasks are its subagents, oldest first: those running and those
 	// that finished a short while ago.
 	Tasks []Task
@@ -82,7 +86,8 @@ type Agent struct {
 func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
-		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal) && a.Question.Same(b.Question)
+		a.About == b.About && a.Question.Same(b.Question) &&
+		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal)
 }
 
 // Active reports whether there is an agent at all.
@@ -170,6 +175,23 @@ func (s *Session) SetPlace(pane PaneID, branch, dir, path string) bool {
 		return false
 	}
 	w.Agent.Branch, w.Agent.Dir, w.Agent.Path = branch, dir, path
+	return true
+}
+
+// DescribeAgent records what the agent in pane's window says it is doing, or
+// with no text forgets it, and reports whether the window changed. A window
+// with no agent has nothing to describe.
+func (s *Session) DescribeAgent(pane PaneID, about string) bool {
+	id, ok := s.panes[pane]
+	if !ok {
+		return false
+	}
+	w := s.windows[id]
+	about = CleanAgentText(about, maxAgentAbout)
+	if !w.Agent.Active() || about == w.Agent.About {
+		return false
+	}
+	w.Agent.About = about
 	return true
 }
 

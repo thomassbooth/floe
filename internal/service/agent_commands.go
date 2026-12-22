@@ -9,6 +9,7 @@ import (
 
 var (
 	errNoAgentWaiting = errors.New("no agent is waiting for you")
+	errNoAgentHere    = errors.New("the window has no agent to describe")
 	errNoAgentRunning = errors.New("no agent is running in the window, as its shell is at its prompt; floe run types a command there")
 )
 
@@ -31,6 +32,20 @@ func (s *Service) promptAgent(c domain.PromptAgent) error {
 	s.activity.typedKeys(c.Pane)
 	s.host.Paste(c.Pane, c.Text)
 	s.host.SendKey(c.Pane, domain.Key{Code: domain.KeyEnter})
+	return nil
+}
+
+func (s *Service) describeAgent(c domain.DescribeAgent) error {
+	sess, ok := s.server.SessionForPane(c.Pane)
+	if !ok {
+		return errWindowGone
+	}
+	if w, _ := sess.WindowForPane(c.Pane); !w.Agent.Active() {
+		return errNoAgentHere
+	}
+	if sess.DescribeAgent(c.Pane, c.Text) {
+		s.markDirty(sess.ID())
+	}
 	return nil
 }
 
