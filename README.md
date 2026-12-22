@@ -484,6 +484,14 @@ window behind the focused one. `prompt` is refused while the agent is
 blocked, so it never answers a question by mistake, and when the window's
 shell is at its prompt, so the shell never runs it as a command.
 
+With `--json`, `list` and `events` also say where each agent works and what
+it has started: `dir`, its directory's absolute path, `branch`, its git
+branch, and `subagents`, oldest first, those running and those that finished
+in the last minute. Each has a `state` and `since`, and where known an `id`,
+`kind`, `description` and the `message` it is blocked on. Whatever is
+unknown or empty is left out. `events --json` prints a line when any of these
+change; without `--json` it prints only changes of status.
+
 ## Files
 
 | Path | What |

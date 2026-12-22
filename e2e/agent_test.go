@@ -224,13 +224,11 @@ func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
 	}
 }
 
-func TestAgentEventsStreamsChanges(t *testing.T) {
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
-	tm.waitFor("code=0")
-
+// agentEvents follows floe agent events --json. Each call of the function it
+// returns gives the next event.
+func (tm *term) agentEvents() func() map[string]any {
+	t := tm.t
+	t.Helper()
 	cmd := exec.Command(binary, "agent", "events", "--json")
 	cmd.Env = tm.env
 	stdout, err := cmd.StdoutPipe()
@@ -252,7 +250,7 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 		}
 		close(lines)
 	}()
-	next := func() map[string]any {
+	return func() map[string]any {
 		t.Helper()
 		select {
 		case ev, ok := <-lines:
@@ -265,6 +263,16 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 		}
 		return nil
 	}
+}
+
+func TestAgentEventsStreamsChanges(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
+	tm.waitFor("code=0")
+
+	next := tm.agentEvents()
 
 	// First the agent as it is now, then each change.
 	if ev := next(); ev["target"] != "1:1" || ev["state"] != "idle" {
@@ -277,6 +285,87 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 	tm.typeLine(binary + " agent report none")
 	if ev := next(); ev["state"] != "none" {
 		t.Fatalf("third event: %v", ev)
+	}
+}
+
+func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
+	repo, err := os.MkdirTemp("/tmp", "mx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(repo) })
+	// The system resolves symlinks, such as macOS's /tmp.
+	if repo, err = filepath.EvalSymlinks(repo); err != nil {
+		t.Fatal(err)
+	}
+
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
+	// The sidebar goes by the name alone.
+	tm.waitSidebar("▌  " + filepath.Base(repo) + "/")
+
+	next := tm.agentEvents()
+	ev := next()
+	if _, ok := ev["branch"]; ok || ev["dir"] != repo {
+		t.Fatalf("in no repository, want dir %s and no branch: %v", repo, ev)
+	}
+	if _, ok := ev["subagents"]; ok {
+		t.Fatalf("want no subagents: %v", ev)
+	}
+
+	// None of these change the agent's status, yet each prints an event.
+	head := filepath.Join(repo, ".git", "HEAD")
+	if err := os.Mkdir(filepath.Dir(head), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(head, []byte("ref: refs/heads/fix-login\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ev := next(); ev["branch"] != "fix-login" || ev["dir"] != repo || ev["status"] != "idle" {
+		t.Fatalf("after a checkout: %v", ev)
+	}
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`)
+	if ev := next(); ev["status"] != "working" {
+		t.Fatalf("after a prompt: %v", ev)
+	}
+	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"...","run_in_background":true}}`)
+	subagent := func(ev map[string]any) map[string]any {
+		t.Helper()
+		list, _ := ev["subagents"].([]any)
+		if len(list) != 1 || ev["status"] != "working" {
+			t.Fatalf("want a working agent with one subagent: %v", ev)
+		}
+		return list[0].(map[string]any)
+	}
+	s := subagent(next())
+	if _, ok := s["id"]; ok || s["kind"] != "Explore" || s["description"] != "Map the auth flow" || s["state"] != "working" {
+		t.Fatalf("a subagent just announced: %v", s)
+	}
+	if _, err := time.Parse(time.RFC3339, fmt.Sprint(s["since"])); err != nil {
+		t.Fatal(err)
+	}
+	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Map the auth flow"}}`)
+	if s := subagent(next()); s["id"] != "a1" {
+		t.Fatalf("a subagent with its ID: %v", s)
+	}
+	tm.hook(1, `{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore"}`)
+	if s := subagent(next()); s["id"] != "a1" || s["state"] != "idle" {
+		t.Fatalf("a finished subagent: %v", s)
+	}
+
+	out := tm.mustFloe("agent", "list", "--json")
+	t.Logf("list --json:\n%s", out)
+	var list []map[string]any
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0]["dir"] != repo || list[0]["branch"] != "fix-login" {
+		t.Fatalf("list --json:\n%s", out)
+	}
+	if s := subagent(list[0]); s["state"] != "idle" {
+		t.Fatalf("list --json:\n%s", out)
 	}
 }
 

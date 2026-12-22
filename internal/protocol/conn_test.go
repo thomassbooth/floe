@@ -108,6 +108,7 @@ func TestEveryEventCrosses(t *testing.T) {
 	agent := domain.Agent{
 		Kind: "claude", State: domain.AgentIdle, Message: "",
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
+		Branch: "main", Dir: "notes", Path: "/src/notes",
 		Tasks: []domain.Task{{
 			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
 			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),

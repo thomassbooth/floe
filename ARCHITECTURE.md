@@ -208,7 +208,8 @@ agent process's directory every few seconds, since on macOS that takes
 `lsof`, and reads the repository's `HEAD` on every look, so a checkout
 shows at once (`adapter/terminal/git.go`). It rides on `NoticeAgent` as
 `Branch`. Where there is no branch, `Dir` carries the directory's name
-instead.
+instead, for the sidebar. `Path` always carries the directory's absolute
+path, for scripts.
 
 Hooks do not run for everything, though: Claude Code runs none when
 escape cuts a turn short or says no to a question. So when the screen

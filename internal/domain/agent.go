@@ -67,6 +67,9 @@ type Agent struct {
 	// Dir is the name of the directory where the agent runs, "~" for the
 	// home directory. It is set only when there is no Branch.
 	Dir string
+	// Path is that directory's absolute path, with or without a Branch, or
+	// "" if unknown.
+	Path string
 	// Tasks are its subagents, oldest first: those running and those
 	// that finished a short while ago.
 	Tasks []Task
@@ -75,11 +78,8 @@ type Agent struct {
 // Equal reports whether a and b say the same about an agent.
 func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Message == b.Message &&
-		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir &&
-		slices.EqualFunc(a.Tasks, b.Tasks, func(x, y Task) bool {
-			return x.ID == y.ID && x.Kind == y.Kind && x.Description == y.Description &&
-				x.State == y.State && x.Message == y.Message && x.Since.Equal(y.Since)
-		})
+		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
+		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal)
 }
 
 // Active reports whether there is an agent at all.
@@ -149,23 +149,24 @@ func (s *Session) SetAgent(pane PaneID, kind string, state AgentState, message s
 }
 
 // SetPlace records where the agent in pane's window works, a git branch or
-// else a directory, and reports whether the window changed. A window with no
-// agent has neither.
-func (s *Session) SetPlace(pane PaneID, branch, dir string) bool {
+// else a directory's name, and the directory's path, and reports whether the
+// window changed. A window with no agent has none of them.
+func (s *Session) SetPlace(pane PaneID, branch, dir, path string) bool {
 	id, ok := s.panes[pane]
 	if !ok {
 		return false
 	}
 	w := s.windows[id]
 	if !w.Agent.Active() {
-		branch, dir = "", ""
+		branch, dir, path = "", "", ""
 	}
+	// The path is kept as it is, since a shortened one leads nowhere.
 	branch = CleanAgentText(branch, maxAgentPlace)
 	dir = CleanAgentText(dir, maxAgentPlace)
-	if branch == w.Agent.Branch && dir == w.Agent.Dir {
+	if branch == w.Agent.Branch && dir == w.Agent.Dir && path == w.Agent.Path {
 		return false
 	}
-	w.Agent.Branch, w.Agent.Dir = branch, dir
+	w.Agent.Branch, w.Agent.Dir, w.Agent.Path = branch, dir, path
 	return true
 }
 

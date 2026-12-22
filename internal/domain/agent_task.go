@@ -34,6 +34,12 @@ type Task struct {
 // Finished reports whether the subagent is done.
 func (t Task) Finished() bool { return t.State == AgentIdle }
 
+// Equal reports whether t and o say the same about a subagent.
+func (t Task) Equal(o Task) bool {
+	return t.ID == o.ID && t.Kind == o.Kind && t.Description == o.Description &&
+		t.State == o.State && t.Message == o.Message && t.Since.Equal(o.Since)
+}
+
 // TaskReport is what an agent says about one of its subagents.
 type TaskReport struct {
 	// An empty ID announces a new subagent not yet named.

@@ -359,6 +359,17 @@ func TestHostKeepsPaletteColorsAsPaletteColors(t *testing.T) {
 	}
 }
 
+// realTempDir is a t.TempDir named without symlinks, as the system names a
+// process's directory.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func writeScript(t *testing.T, name, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -374,14 +385,14 @@ sleep 30`
 
 func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
 	// The agent runs in a git repository, on a branch.
-	repo := t.TempDir()
+	repo := realTempDir(t)
 	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/fix-login\n")
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 80, H: 10}, repo, 0, domain.Program{})
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 
 	h.Paste(1, writeScript(t, "claude", fakeClaude)+"\r")
-	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true, Branch: "fix-login"})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true, Branch: "fix-login", Path: repo})
 
 	h.SendKey(1, domain.Key{Code: 'c', Mod: domain.ModCtrl})
 	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
@@ -397,7 +408,7 @@ func TestHelperProcess(t *testing.T) {
 
 func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 	h := newTestHost(t)
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	h.Spawn(1, domain.Size{W: 80, H: 10}, dir, 0, domain.Program{})
 	exe, err := os.Executable()
 	if err != nil {
@@ -406,15 +417,21 @@ func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 	h.Paste(1, "FLOE_AGENT=mystery FLOE_TEST_HELPER=sleep "+exe+" -test.run=TestHelperProcess\r")
 	waitNotice(t, h,
 		domain.PaneNotice{Pane: 1, Kind: domain.NoticeTitle, Text: "mystery"},
-		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentIdle, Dir: filepath.Base(dir)},
+		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentIdle, Dir: filepath.Base(dir), Path: dir},
 	)
 }
 
 func TestHostSeesAnAgentRunAsAProgram(t *testing.T) {
+	// A server started outside a terminal may have no locale, and the path
+	// must still come out exactly as it is.
+	t.Setenv("LC_ALL", "C")
 	h := newTestHost(t)
-	dir := t.TempDir()
+	dir := filepath.Join(realTempDir(t), "café  notes")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	h.Spawn(1, domain.Size{W: 80, H: 10}, dir, 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
-	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true, Dir: filepath.Base(dir)})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true, Dir: "café  notes", Path: dir})
 	h.Kill(1)
 	waitExited(t, h, 1)
 }
