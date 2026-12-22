@@ -121,6 +121,7 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 		input:      queue.New[[]byte](),
 		done:       make(chan struct{}),
 	}
+	p.repeater = newRepeater(p.emu)
 	p.emu.SetScrollbackSize(scrollbackLines)
 	// Callbacks run inside emu.Write with p.mu held, so they only record
 	// and poke; they never take the host lock.
@@ -456,6 +457,8 @@ type pane struct {
 	startDir string
 
 	emu *vt.Emulator
+	// repeater is how output gets to emu.
+	repeater *repeater
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
 	// oscTitle and oscDir are what programs last reported by escape
@@ -499,10 +502,12 @@ func (p *pane) readOutput(changed func()) {
 	for {
 		n, err := p.pty.Read(buf)
 		if n > 0 {
-			p.mu.Lock()
-			_, _ = p.emu.Write(buf[:n])
-			p.seq++
-			p.mu.Unlock()
+			for rest := buf[:n]; len(rest) > 0; {
+				p.mu.Lock()
+				rest = p.repeater.write(rest)
+				p.seq++
+				p.mu.Unlock()
+			}
 			changed()
 		}
 		if err != nil {
