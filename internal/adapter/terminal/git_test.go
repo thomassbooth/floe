@@ -16,6 +16,32 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
+func TestTheNameOfADirectory(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "me")
+	notes := filepath.Join(home, "notes")
+	if err := os.MkdirAll(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", link)
+	for dir, want := range map[string]string{
+		notes:                       "notes",
+		home:                        "~",
+		link:                        "~",
+		"/":                         "/",
+		filepath.Join(root, "gone"): "gone",
+		"":                          "",
+	} {
+		if got := dirName(dir); got != want {
+			t.Errorf("dirName(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
+
 func TestTheBranchADirectoryIsOn(t *testing.T) {
 	root := t.TempDir()
 	repo := filepath.Join(root, "repo")

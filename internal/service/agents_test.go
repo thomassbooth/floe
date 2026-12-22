@@ -467,3 +467,23 @@ func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
 		t.Fatalf("an agent that left should take its branch: %+v", a)
 	}
 }
+
+func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	seen := domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Dir: "notes"}
+	h.host.notify(seen)
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" })
+
+	seen.Dir, seen.Branch = "", "main"
+	h.host.notify(seen)
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "" && a.Branch == "main" })
+
+	seen.Dir, seen.Branch = "notes", ""
+	h.host.notify(seen)
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" })
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Dir != "" {
+		t.Fatalf("an agent that left should take its directory: %+v", a)
+	}
+}

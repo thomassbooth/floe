@@ -451,7 +451,7 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		gutter = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	marker := bg.Render(" ")
-	// state colors the marker, the branch and the status alike.
+	// state colors the marker, the place and the status alike.
 	state := dim
 	if look, ok := lookOf(w.Agent, t); ok {
 		state = bg.Foreground(look.color)
@@ -487,12 +487,12 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		return bg.Render(strings.Repeat(" ", sidebarText)) + s
 	}
 	status := w.Agent.Status()
-	var branch string
-	if w.Agent.Branch != "" {
-		branchRoom := sidebarWidth - sidebarText - lipgloss.Width(status) - 2
-		branch = state.Render(ansi.Truncate(branchMarker+" "+w.Agent.Branch, branchRoom, "…"))
+	place := agentPlace(w.Agent)
+	if place != "" {
+		placeRoom := sidebarWidth - sidebarText - lipgloss.Width(status) - 2
+		place = state.Render(ansi.Truncate(place, placeRoom, "…"))
 	}
-	lines = append(lines, fill(indent(branch), state.Render(status)+bg.Render(" "), bg))
+	lines = append(lines, fill(indent(place), state.Render(status)+bg.Render(" "), bg))
 
 	taskRoom := sidebarWidth - sidebarIndent - 1
 	for i, task := range w.Agent.Tasks {
@@ -528,6 +528,18 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		lines = append(lines, fill(indent(dim.Render(branch+" ")+mark+bg.Render(" ")+line), "", bg))
 	}
 	return lines
+}
+
+// agentPlace is the agent's branch or else its directory, which ends in a
+// slash so it is not taken for a branch.
+func agentPlace(a domain.Agent) string {
+	switch {
+	case a.Branch != "":
+		return branchMarker + " " + a.Branch
+	case a.Dir != "":
+		return strings.TrimSuffix(a.Dir, "/") + "/"
+	}
+	return ""
 }
 
 // taskLook ticks off a finished subagent quietly, since it wants no one.

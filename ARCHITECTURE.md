@@ -207,7 +207,8 @@ The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
 `lsof`, and reads the repository's `HEAD` on every look, so a checkout
 shows at once (`adapter/terminal/git.go`). It rides on `NoticeAgent` as
-`Branch`.
+`Branch`. Where there is no branch, `Dir` carries the directory's name
+instead.
 
 Hooks do not run for everything, though: Claude Code runs none when
 escape cuts a turn short or says no to a question. So when the screen

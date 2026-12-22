@@ -305,6 +305,36 @@ func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
 	t.Logf("on main:\n%s", tm.screen())
 }
 
+func TestTheSidebarShowsTheDirectoryOfAnAgentWithNoBranch(t *testing.T) {
+	root, err := os.MkdirTemp("/tmp", "mx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	dir := filepath.Join(root, "notes")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("cd " + dir + " && " + fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	tm.waitSidebar("▌  notes/                 idle")
+	t.Logf("in no repository:\n%s", tm.screen())
+
+	// The branch takes over once there is one.
+	head := filepath.Join(dir, ".git", "HEAD")
+	if err := os.Mkdir(filepath.Dir(head), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm.waitSidebar("▌  ⎇ main                 idle")
+}
+
 func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
