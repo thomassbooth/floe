@@ -487,3 +487,31 @@ func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
 		t.Error("once answered, the description should lose the warning color")
 	}
 }
+
+func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	for _, in := range []string{
+		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"...","run_in_background":true}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Map the auth flow"}}`,
+		`{"hook_event_name":"Stop","background_tasks":[{"id":"a1","type":"subagent","status":"running","description":"Map the auth flow","agent_type":"Explore"}]}`,
+		`{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore"}`,
+	} {
+		tm.hook(1, in)
+	}
+	tm.waitSidebar("▌  └ ✓ Map the auth flow")
+
+	// Claude Code wakes itself with a prompt to read what the subagent
+	// found, and starts another.
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>"}`)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"Draft the fix","subagent_type":"Plan","prompt":"..."}}`)
+	tm.waitSidebar("▌  └ • Draft the fix")
+	t.Logf("after the wake-up:\n%s", tm.screen())
+	if tm.sidebarRow("▌  ├ ✓ Map the auth flow") < 0 {
+		t.Fatalf("the finished subagent went at once:\n%s", tm.screen())
+	}
+}

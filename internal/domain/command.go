@@ -190,9 +190,9 @@ type ReportAgent struct {
 	State   AgentState
 	Message string
 	Seq     int64
-	// NewTurn says the agent started on a new prompt, so finished subagents
+	// NewConversation says the agent started afresh, so finished subagents
 	// are forgotten.
-	NewTurn bool
+	NewConversation bool
 	// Task makes the report about a subagent, ignoring State and Message.
 	Task *TaskReport
 	// Settled says Running lists every subagent still running, so the rest

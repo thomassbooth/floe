@@ -48,8 +48,8 @@ type TaskReport struct {
 // tasks in place, since a snapshot sent to clients may share them.
 //
 // A report goes to the subagent with its ID, else to the oldest unnamed one
-// of the same kind and description, since agents start subagents in the
-// order they announced them, else to a new subagent.
+// still running of the same kind and description, since agents start
+// subagents in the order they announced them, else to a new subagent.
 func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	r.ID = CleanAgentText(r.ID, maxTaskID)
 	r.Kind = CleanAgentText(r.Kind, maxTaskKind)
@@ -62,7 +62,7 @@ func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	}
 	if i < 0 && r.ID != "" {
 		i = slices.IndexFunc(tasks, func(t Task) bool {
-			return t.ID == "" && t.Kind == r.Kind && (r.Description == "" || t.Description == r.Description)
+			return t.ID == "" && !t.Finished() && t.Kind == r.Kind && (r.Description == "" || t.Description == r.Description)
 		})
 	}
 
@@ -106,9 +106,10 @@ func trimTasks(tasks []Task) []Task {
 	return tasks
 }
 
-// ForgetFinished returns the subagents still running, for a new prompt.
-func ForgetFinished(tasks []Task) []Task {
-	out := slices.DeleteFunc(slices.Clone(tasks), Task.Finished)
+// ForgetFinished returns the subagents without those that had finished by
+// the given time.
+func ForgetFinished(tasks []Task, by time.Time) []Task {
+	out := slices.DeleteFunc(slices.Clone(tasks), func(t Task) bool { return t.Finished() && !t.Since.After(by) })
 	if len(out) == 0 {
 		return nil
 	}

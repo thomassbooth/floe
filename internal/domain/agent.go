@@ -65,7 +65,7 @@ type Agent struct {
 	// Branch is the git branch where the agent runs, or "" if unknown.
 	Branch string
 	// Tasks are its subagents, oldest first: those running and those
-	// finished since its latest prompt.
+	// that finished a short while ago.
 	Tasks []Task
 }
 

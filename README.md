@@ -441,6 +441,7 @@ What you see:
   What an agent asks stays in its window, so the sidebar keeps to a few
   lines. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
+  A finished subagent stays listed for about a minute.
   Sessions keep the order of their numbers, and an agent's entry looks the
   same from every session, so the list stays put when you switch between
   them. Windows and sessions without an agent are not listed, and once

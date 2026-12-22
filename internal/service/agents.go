@@ -15,6 +15,7 @@ import (
 type agentService struct {
 	server *domain.Server
 	now    func() time.Time
+	after  func(time.Duration) <-chan time.Time
 	// activity is what each agent reported about its subagents.
 	reported map[domain.PaneID]sighting
 	activity map[domain.PaneID]activity
@@ -24,7 +25,13 @@ type agentService struct {
 	seen map[domain.PaneID]sighting
 	// sent is what clients were last sent.
 	sent []domain.WindowInfo
+	// timer fires when the subagent that finished longest ago may be due to go.
+	timer <-chan time.Time
 }
+
+// taskLinger is how long a finished subagent stays listed. It does not go by
+// prompts, since a background subagent that finishes prompts the agent itself.
+const taskLinger = time.Minute
 
 type sighting struct {
 	kind    string
@@ -48,10 +55,11 @@ type stream struct {
 	task string
 }
 
-func newAgentService(server *domain.Server, now func() time.Time) *agentService {
+func newAgentService(server *domain.Server, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
 	return &agentService{
 		server:   server,
 		now:      now,
+		after:    after,
 		reported: make(map[domain.PaneID]sighting),
 		activity: make(map[domain.PaneID]activity),
 		seq:      make(map[stream]int64),
@@ -82,6 +90,7 @@ func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, erro
 	} else {
 		a.agentReported(r)
 	}
+	a.scheduleExpiry()
 	return sess, a.update(sess, r.Pane), nil
 }
 
@@ -96,8 +105,8 @@ func (a *agentService) agentReported(r domain.ReportAgent) {
 	// Whatever the agent says next, it has taken in what its subagents
 	// found.
 	act.pending = false
-	if r.NewTurn {
-		act.tasks = domain.ForgetFinished(act.tasks)
+	if r.NewConversation {
+		act.tasks = domain.ForgetFinished(act.tasks, a.now())
 		a.forgetStreams(r.Pane, act.tasks)
 	}
 	if r.Settled {
@@ -124,8 +133,51 @@ func (a *agentService) taskReported(pane domain.PaneID, t domain.TaskReport) boo
 	return true
 }
 
+func (a *agentService) due() <-chan time.Time {
+	return a.timer
+}
+
+func (a *agentService) scheduleExpiry() {
+	if a.timer != nil {
+		return // set for a subagent that finished earlier
+	}
+	var first time.Time
+	for _, act := range a.activity {
+		for _, t := range act.tasks {
+			if t.Finished() && (first.IsZero() || t.Since.Before(first)) {
+				first = t.Since
+			}
+		}
+	}
+	if !first.IsZero() {
+		a.timer = a.after(first.Add(taskLinger).Sub(a.now()))
+	}
+}
+
+// expire drops the subagents that finished taskLinger ago and returns the
+// sessions whose windows changed.
+func (a *agentService) expire() []*domain.Session {
+	a.timer = nil
+	by := a.now().Add(-taskLinger)
+	var changed []*domain.Session
+	for pane, act := range a.activity {
+		kept := domain.ForgetFinished(act.tasks, by)
+		if len(kept) == len(act.tasks) {
+			continue
+		}
+		act.tasks = kept
+		a.activity[pane] = act
+		a.forgetStreams(pane, kept)
+		if sess, ok := a.server.SessionForPane(pane); ok && a.update(sess, pane) {
+			changed = append(changed, sess)
+		}
+	}
+	a.scheduleExpiry()
+	return changed
+}
+
 // forgetStreams keeps order numbers from piling up over a long session. A
-// report late by a whole prompt is rare, and settled when the agent next stops.
+// report later than taskLinger is rare, and settled when the agent next stops.
 func (a *agentService) forgetStreams(pane domain.PaneID, kept []domain.Task) {
 	for key := range a.seq {
 		if key.pane == pane && key.task != "" && !slices.ContainsFunc(kept, func(t domain.Task) bool { return t.ID == key.task }) {

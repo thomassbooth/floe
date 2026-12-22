@@ -71,10 +71,10 @@ func TestUpdateTasksKeepsTheNewestAndThoseStillRunning(t *testing.T) {
 	if len(tasks) != maxTasks || tasks[0].ID != "a" || tasks[len(tasks)-1].ID != string(rune('a'+maxTasks+2)) {
 		t.Fatalf("kept %d tasks: %+v", len(tasks), tasks)
 	}
-	if got := ForgetFinished(tasks); len(got) != 1 || got[0].ID != "a" {
+	if got := ForgetFinished(tasks, time.Unix(0, 0)); len(got) != 1 || got[0].ID != "a" {
 		t.Fatalf("ForgetFinished = %+v", got)
 	}
-	if _, _, ok := TasksState(ForgetFinished(tasks[1:])); ok {
+	if _, _, ok := TasksState(ForgetFinished(tasks[1:], time.Unix(0, 0))); ok {
 		t.Fatal("no task is running, so they should say nothing about the window")
 	}
 }
@@ -109,5 +109,28 @@ func TestSettleTasksFinishesWhatIsNoLongerRunning(t *testing.T) {
 	}
 	if _, _, ok := TasksState(SettleTasks(tasks, nil, t1)); ok {
 		t.Fatal("with nothing running, no task should be busy")
+	}
+}
+
+func TestForgetFinishedKeepsWhatFinishedLater(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	tasks := []Task{
+		{ID: "old", State: AgentIdle, Since: t0},
+		{ID: "new", State: AgentIdle, Since: t0.Add(time.Second)},
+		{ID: "busy", State: AgentWorking, Since: t0},
+	}
+	if got := ForgetFinished(tasks, t0); len(got) != 2 || got[0].ID != "new" || got[1].ID != "busy" {
+		t.Fatalf("ForgetFinished = %+v", got)
+	}
+}
+
+func TestUpdateTasksDoesNotNameAFinishedSubagent(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	// An interrupted subagent never got its ID, and stays listed for a while.
+	tasks := SettleTasks([]Task{{Kind: "Explore", Description: "interrupted", State: AgentWorking}}, nil, t0)
+	tasks = UpdateTasks(tasks, TaskReport{Kind: "Explore", Description: "next", State: AgentWorking}, t0)
+	tasks = UpdateTasks(tasks, TaskReport{ID: "b", Kind: "Explore", State: AgentWorking}, t0)
+	if len(tasks) != 2 || !tasks[0].Finished() || tasks[0].ID != "" || tasks[1].ID != "b" {
+		t.Fatalf("tasks = %+v", tasks)
 	}
 }

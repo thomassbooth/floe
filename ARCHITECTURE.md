@@ -196,7 +196,9 @@ Such a report carries a `TaskReport` and leaves the agent's own state
 alone. `domain.UpdateTasks` matches a subagent to the call that announced
 it, by kind and in order, since the announcement comes before the
 subagent has an ID, and `SettleTasks` finishes those the agent no longer
-lists as running when it stops. Hooks run side by side, so each agent and
+lists as running when it stops. A finished subagent stays listed for a
+minute (`taskLinger`), whatever prompts come meanwhile, since Claude Code
+prompts itself when a background subagent finishes. Hooks run side by side, so each agent and
 subagent orders its own reports. The window shows the agent and its
 subagents together: blocked when one of them asks, and at work while one
 still runs, even after the agent itself has stopped.
