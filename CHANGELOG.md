@@ -3,6 +3,14 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.9.1](https://github.com/thomassbooth/floe/releases/tag/v0.9.1) - 2026-12-22
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.9.1 -->
+
+### Changes
+* Keep sessions in the order of their numbers in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/16
+* Remind Claude Code of its window's name with each prompt by @thomassbooth in https://github.com/thomassbooth/floe/pull/17
+
 ## [v0.9.0](https://github.com/thomassbooth/floe/releases/tag/v0.9.0) - 2026-12-22
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.9.0 -->
