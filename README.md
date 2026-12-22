@@ -471,6 +471,7 @@ floe agent list                    # every agent, its window and status
 floe agent start --no-focus --worktree fix-login --prompt "fix the login bug" -- claude
 floe agent prompt main:3 "now add a test" --wait
 floe agent wait main:3 --until blocked
+floe agent answer main:3 --id ID 2 # pick the second option of its question
 floe agent read main:3 --lines 20  # the text on its screen
 floe agent events --json           # every change, as it happens
 floe agent help                    # everything, with exit codes
@@ -491,6 +492,17 @@ in the last minute. Each has a `state` and `since`, and where known an `id`,
 `kind`, `description` and the `message` it is blocked on. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
+
+With Claude Code's hooks installed, `floe agent list --json` and `events
+--json` give what a blocked Claude Code asks under `question`: its `id`, its
+`kind` (`choice` or `permission`) and its `items`, each with its `text` and
+`options`. `floe agent answer` answers it, with one answer for each item:
+`2` picks an option, `1,3` several where `multi` is true, and `text:SOME
+WORDS` types an answer where `free_text` is. floe checks before each key that
+the window still shows that very question, and otherwise types nothing more
+and exits 1. It leaves out `question` whenever it is not sure: for a
+subagent's question, a dialog too tall for its window, and permission for
+anything but running a command and writing or editing a file.
 
 ## Files
 

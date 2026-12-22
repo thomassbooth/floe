@@ -28,11 +28,14 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
-	// Agent, Sure, Branch, Dir, Path and AtPrompt are set for NoticeAgent.
+	// Agent, Sure, Branch, Dir, Path, Dialog and AtPrompt are set for
+	// NoticeAgent.
 	Agent    AgentState
 	Sure     bool
 	Branch   string
 	Dir      string
 	Path     string
 	AtPrompt bool
+	// Dialog is what the agent's window asks, if floe can read it.
+	Dialog *Dialog
 }

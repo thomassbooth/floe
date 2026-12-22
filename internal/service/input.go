@@ -19,14 +19,14 @@ func newInputService(host PaneHost, activity *activityService) *inputService {
 func (i *inputService) sendKey(sess *domain.Session, id domain.WindowID, key domain.Key) error {
 	if id == 0 {
 		if w, ok := sess.Focused(); ok {
-			i.activity.typed(w.Pane)
+			i.activity.typedKeys(w.Pane)
 			i.host.SendKey(w.Pane, key)
 		}
 		return nil
 	}
 	for _, w := range sess.Snapshot().Windows {
 		if w.ID == id {
-			i.activity.typed(w.Pane)
+			i.activity.typedKeys(w.Pane)
 			i.host.SendKey(w.Pane, key)
 			return nil
 		}
@@ -47,7 +47,7 @@ func (i *inputService) sendMouse(sess *domain.Session, id domain.WindowID, ev do
 
 func (i *inputService) paste(sess *domain.Session, text string) {
 	if w, ok := sess.Focused(); ok {
-		i.activity.typed(w.Pane)
+		i.activity.typedKeys(w.Pane)
 		i.host.Paste(w.Pane, text)
 	}
 }
@@ -59,7 +59,7 @@ func (i *inputService) sendKeys(sess *domain.Session, id domain.WindowID, keys [
 	if !ok {
 		return orNoWindow(err)
 	}
-	i.activity.typed(w.Pane)
+	i.activity.typedKeys(w.Pane)
 	for _, k := range keys {
 		i.host.SendKey(w.Pane, k)
 	}
@@ -81,7 +81,7 @@ func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string
 	case !atPrompt:
 		return fmt.Errorf("%w, as a program is running in it; floe send-keys types into it anyway", errNotAtPrompt)
 	}
-	i.activity.typed(w.Pane)
+	i.activity.typedKeys(w.Pane)
 	i.host.Paste(w.Pane, line)
 	i.host.SendKey(w.Pane, domain.Key{Code: domain.KeyEnter})
 	return nil

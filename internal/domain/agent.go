@@ -73,13 +73,16 @@ type Agent struct {
 	// Tasks are its subagents, oldest first: those running and those
 	// that finished a short while ago.
 	Tasks []Task
+	// Question is what a blocked agent asks, or nil unless floe is sure of
+	// it and can type the answer.
+	Question *Question
 }
 
 // Equal reports whether a and b say the same about an agent.
 func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
-		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal)
+		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal) && a.Question.Same(b.Question)
 }
 
 // Active reports whether there is an agent at all.

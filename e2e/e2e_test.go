@@ -23,6 +23,10 @@ import (
 var binary string
 
 func TestMain(m *testing.M) {
+	if dir := os.Getenv(fakeClaudeEnv); dir != "" {
+		runFakeClaude(dir)
+		return
+	}
 	dir, err := os.MkdirTemp("", "floe-e2e")
 	if err != nil {
 		panic(err)

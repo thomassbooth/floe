@@ -27,7 +27,7 @@ var (
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
 		domain.ReportAgent{}, domain.ListWindows{}, domain.ListSessions{},
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{}, domain.WatchPane{},
-		domain.PromptAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
+		domain.PromptAgent{}, domain.AnswerAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{},
 	}
 	events = []domain.Event{

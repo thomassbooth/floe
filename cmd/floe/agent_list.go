@@ -34,6 +34,8 @@ type agentJSON struct {
 	Dir       string         `json:"dir,omitempty"`
 	Branch    string         `json:"branch,omitempty"`
 	Subagents []subagentJSON `json:"subagents,omitempty"`
+	// Question is there only while floe can answer it.
+	Question *questionJSON `json:"question,omitempty"`
 }
 
 type subagentJSON struct {
@@ -64,6 +66,8 @@ func toJSON(w domain.WindowInfo) agentJSON {
 		Message: w.Agent.Message,
 		Dir:     w.Agent.Path,
 		Branch:  w.Agent.Branch,
+
+		Question: toQuestionJSON(w.Agent.Question),
 	}
 	for _, t := range w.Agent.Tasks {
 		out.Subagents = append(out.Subagents, subagentJSON{
@@ -257,8 +261,8 @@ func activeOnly(windows []domain.WindowInfo) []domain.WindowInfo {
 }
 
 type agentTracker struct {
-	// details makes a change of directory, branch or subagents count too,
-	// which only the JSON shows.
+	// details makes a change of directory, branch, subagents or question
+	// count too, which only the JSON shows.
 	details bool
 	last    map[domain.PaneID]domain.WindowInfo
 }
@@ -295,5 +299,6 @@ func (t *agentTracker) differ(a, b domain.Agent) bool {
 	if a.Kind != b.Kind || a.Status() != b.Status() || a.Message != b.Message {
 		return true
 	}
-	return t.details && (a.Path != b.Path || a.Branch != b.Branch || !slices.EqualFunc(a.Tasks, b.Tasks, domain.Task.Equal))
+	return t.details && (a.Path != b.Path || a.Branch != b.Branch || !a.Question.Same(b.Question) ||
+		!slices.EqualFunc(a.Tasks, b.Tasks, domain.Task.Equal))
 }

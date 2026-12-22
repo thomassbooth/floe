@@ -19,6 +19,9 @@ type sighting struct {
 	dir      string
 	path     string
 	atPrompt bool
+	// dialog is the same pointer for as long as the dialog looks the same, so
+	// sightings compare with ==.
+	dialog *domain.Dialog
 }
 
 type proc struct {
@@ -38,6 +41,8 @@ type paneLook struct {
 	title string
 	state domain.AgentState
 	sure  bool
+	// dialog is what the screen asks, as of seq too.
+	dialog *domain.Dialog
 	// agent's dir can take a program to find on macOS, so it is refreshed
 	// only every agentDirInterval.
 	agent int
@@ -125,6 +130,7 @@ func (h *Host) refresh() {
 				Dir:      s.dir,
 				Path:     s.path,
 				AtPrompt: s.atPrompt,
+				Dialog:   s.dialog,
 			})
 		}
 	}
@@ -183,8 +189,19 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		rows, read := p.screen()
 		l.kind, l.seq, l.title = kind, read, osc
 		l.state, l.sure = agentState(kind, rows, osc)
+		var dialog *domain.Dialog
+		if read, ok := dialogReaders[kind]; ok {
+			dialog = read(rows)
+		}
+		if dialog != nil {
+			// Also in a window too small for the signs the rules go by.
+			l.state, l.sure = domain.AgentBlocked, true
+		}
+		if !dialog.Equal(l.dialog) {
+			l.dialog = dialog
+		}
 	}
-	s = sighting{kind: kind, state: l.state, sure: l.sure}
+	s = sighting{kind: kind, state: l.state, sure: l.sure, dialog: l.dialog}
 	s.branch, s.dir = l.place(p, agent)
 	if filepath.IsAbs(l.dir) {
 		s.path = l.dir

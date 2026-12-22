@@ -33,6 +33,9 @@ type fakeHost struct {
 	// unknown holds the panes AtPrompt cannot tell about.
 	unknown map[domain.PaneID]bool
 	notices *queue.Unbounded[domain.PaneNotice]
+	// dialogs are what panes ask, with a version that counts their changes.
+	dialogs map[domain.PaneID]domain.Dialog
+	version uint64
 }
 
 func newFakeHost() *fakeHost {
@@ -49,6 +52,7 @@ func newFakeHost() *fakeHost {
 		busy:      map[domain.PaneID]bool{},
 		unknown:   map[domain.PaneID]bool{},
 		notices:   queue.New[domain.PaneNotice](),
+		dialogs:   map[domain.PaneID]domain.Dialog{},
 	}
 }
 
@@ -130,6 +134,49 @@ func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 		return false, false
 	}
 	return h.programs[id].IsShell() && !h.busy[id], true
+}
+
+func (h *fakeHost) Dialog(id domain.PaneID, _ string) (domain.Dialog, uint64, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d, ok := h.dialogs[id]
+	return d, h.version, ok
+}
+
+func (h *fakeHost) TypeAt(id domain.PaneID, version uint64, key domain.Key, text string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if version != h.version {
+		return false
+	}
+	if text != "" {
+		h.pastes[id] = append(h.pastes[id], text)
+	} else {
+		h.keys[id] = append(h.keys[id], key)
+	}
+	return true
+}
+
+// show puts a dialog on a pane's screen, or with nil takes it off.
+func (h *fakeHost) show(id domain.PaneID, d *domain.Dialog) {
+	h.mu.Lock()
+	h.version++
+	delete(h.dialogs, id)
+	if d != nil {
+		h.dialogs[id] = *d
+	}
+	h.mu.Unlock()
+	h.output(id)
+}
+
+func (h *fakeHost) typed(id domain.PaneID) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out string
+	for _, k := range h.keys[id] {
+		out += k.String()
+	}
+	return out
 }
 
 func (h *fakeHost) setBusy(id domain.PaneID, busy bool) {

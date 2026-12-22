@@ -21,6 +21,12 @@ type PaneHost interface {
 	// while it is still starting. known is false when the pane has gone or the
 	// system would not say. It never waits.
 	AtPrompt(id domain.PaneID) (atPrompt, known bool)
+	// Dialog reads what an agent of the given kind asks on a pane's screen.
+	// It never waits. version stands for the screen it was read from.
+	Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool)
+	// TypeAt pastes text, or with none types key, only if the pane's screen
+	// has not changed since version, and reports whether it did.
+	TypeAt(id domain.PaneID, version uint64, key domain.Key, text string) bool
 	// Kill ends a pane's process. Its exit is still reported on Exited.
 	Kill(id domain.PaneID)
 	// Grid copies a pane's screen, scrolled scroll lines up into its history.

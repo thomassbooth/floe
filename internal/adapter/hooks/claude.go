@@ -50,6 +50,7 @@ type ClaudeInput struct {
 	AgentType string `json:"agent_type"`
 	// Raw, so a tool's payload that does not fit never spoils the rest.
 	ToolName     string          `json:"tool_name"`
+	ToolUseID    string          `json:"tool_use_id"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
 	// BackgroundTasks is sent on stop; older versions leave it out.

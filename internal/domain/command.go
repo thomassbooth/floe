@@ -219,6 +219,11 @@ type ReportAgent struct {
 	// have finished. It is separate because gob sends an empty list as nil.
 	Settled bool
 	Running []TaskReport
+	// Call is a tool call the agent, or the subagent Task names, is about to
+	// make, and CallEnded the ID of one that is over. They count even in a
+	// report that comes out of order.
+	Call      *ToolCall
+	CallEnded string
 }
 
 // ListWindows asks for every window, in Result.Windows, and the most
@@ -277,6 +282,15 @@ type PromptAgent struct {
 	Text string
 }
 
+// AnswerAgent answers the question with the given ID that Pane's agent asks.
+// The result comes once the answer is in. It is refused, typing nothing more,
+// as soon as the window shows anything but that question.
+type AnswerAgent struct {
+	Pane     PaneID
+	Question string
+	Answers  []Answer
+}
+
 // FocusAgent shows the agent Server.NextAgent picks, which may switch the
 // client's session.
 type FocusAgent struct{}
@@ -331,6 +345,7 @@ func (RunCommand) command()       {}
 func (WatchPane) command()        {}
 func (ListSessions) command()     {}
 func (PromptAgent) command()      {}
+func (AnswerAgent) command()      {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}
 func (TerminalFocus) command()    {}

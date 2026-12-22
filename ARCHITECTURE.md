@@ -221,6 +221,23 @@ That is why idle rules have to be as strict as blocked ones: Claude Code
 titles itself idle while it asks, so its idle rule also checks that no
 dialog is open.
 
+What a blocked agent asks takes both sources too. The hook that announces a
+tool call carries it as a `ToolCall`, and the watcher reads the dialog on
+the screen (`adapter/terminal/dialog.go`) into a `Dialog`. Only where one of
+the agent's open calls fits everything the dialog shows is there a
+`Question` (`domain/question.go`), so neither a half-drawn screen nor a call
+queued behind another passes for one. A dialog that fits a subagent's call
+gives none, as does one that names a subagent.
+
+`AnswerAgent` answers it (`service/answers.go`). `domain.AnswerPlan` works
+out one key at a time from the dialog as it is, and the actor types it when a
+change of the screen or a timer finds that the last key did what it should,
+that the call is still open, that the dialog has looked the same for a moment
+and that no one else is typing. `PaneHost.TypeAt` types only if the screen is
+still the one that was read. What remains is the instant in which the program
+has moved on but its output has not arrived. That is also why text goes in
+without enter, which follows once the text shows in its place.
+
 The service (`service/agents.go`) merges the two, the agent's own word
 winning until it exits but for those corrections, and keeps the result on
 the window in the domain, which also marks an agent that finished while no
@@ -257,6 +274,8 @@ against:
 
 - Claude Code: its 2.1.332 binary (`strings`) and screens captured in a
   floe pane, plus [herdr's rules](https://github.com/herdrdev/herdr/blob/master/distribution/agent-detection/claude.toml) (Apache-2.0).
+- Claude Code's dialogs, for answering them: screens and keys of 2.1.355
+  running in a floe window.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`.

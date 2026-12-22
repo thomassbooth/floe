@@ -23,6 +23,8 @@ type agentService struct {
 	// late report from it is still dropped.
 	seq  map[stream]int64
 	seen map[domain.PaneID]sighting
+	// calls are the tool calls each agent has open, oldest first.
+	calls map[domain.PaneID][]openCall
 	// sent is what clients were last sent.
 	sent []domain.WindowInfo
 	// timer fires when the subagent that finished longest ago may be due to go.
@@ -40,6 +42,8 @@ type sighting struct {
 	// branch, dir and path come only from the watcher; agents do not report
 	// them.
 	branch, dir, path string
+	// dialog also comes from the watcher only.
+	dialog *domain.Dialog
 }
 
 type activity struct {
@@ -65,6 +69,7 @@ func newAgentService(server *domain.Server, now func() time.Time, after func(tim
 		activity: make(map[domain.PaneID]activity),
 		seq:      make(map[stream]int64),
 		seen:     make(map[domain.PaneID]sighting),
+		calls:    make(map[domain.PaneID][]openCall),
 	}
 }
 
@@ -74,19 +79,24 @@ func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, erro
 	if !ok {
 		return nil, false, errWindowGone
 	}
+	// Even from a report that was overtaken, as calls made side by side are.
+	a.noteCall(r)
 	if r.Task == nil || r.Task.ID != "" {
 		key := stream{pane: r.Pane}
 		if r.Task != nil {
 			key.task = r.Task.ID
 		}
 		if last, ok := a.seq[key]; ok && r.Seq < last {
-			return nil, false, nil // overtaken by a later report
+			return sess, a.update(sess, r.Pane), nil // overtaken by a later report
 		}
 		a.seq[key] = r.Seq
 	}
 	if r.Task != nil {
 		if !a.taskReported(r.Pane, *r.Task) {
 			return nil, false, nil
+		}
+		if r.Task.State == domain.AgentIdle && r.Task.ID != "" {
+			a.endCalls(r.Pane, func(c openCall) bool { return c.task == r.Task.ID })
 		}
 	} else {
 		a.agentReported(r)
@@ -99,7 +109,11 @@ func (a *agentService) agentReported(r domain.ReportAgent) {
 	if r.State == domain.AgentNone {
 		delete(a.reported, r.Pane)
 		delete(a.activity, r.Pane)
+		delete(a.calls, r.Pane)
 		return
+	}
+	if r.State == domain.AgentIdle {
+		a.endCalls(r.Pane, func(c openCall) bool { return c.task == "" })
 	}
 	a.reported[r.Pane] = sighting{kind: r.Kind, state: r.State, message: r.Message}
 	act := a.activity[r.Pane]
@@ -198,12 +212,13 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 		// said so.
 		delete(a.reported, n.Pane)
 		delete(a.activity, n.Pane)
+		delete(a.calls, n.Pane)
 	}
 	before, sawIt := a.seen[n.Pane]
 	if n.Agent == domain.AgentNone {
 		delete(a.seen, n.Pane)
 	} else {
-		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent, branch: n.Branch, dir: n.Dir, path: n.Path}
+		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent, branch: n.Branch, dir: n.Dir, path: n.Path, dialog: n.Dialog}
 	}
 	// Only a change from what was seen before is news: the screen still shows
 	// the agent at rest for a moment after a hook says it took a prompt.
@@ -228,12 +243,18 @@ func (a *agentService) update(sess *domain.Session, pane domain.PaneID) bool {
 		act = a.activity[pane]
 		now.state, now.message = withTasks(now, act)
 	}
+	q, _ := a.question(pane)
+	if q != nil && now.state != domain.AgentBlocked {
+		// The hooks can miss that it asks, as when a call made alongside ends.
+		now.state, now.message = domain.AgentBlocked, ""
+	}
 	if now.kind == "" && now.state != domain.AgentNone {
 		now.kind = "agent"
 	}
 	changed := sess.SetAgent(pane, now.kind, now.state, now.message, a.now(), a.watched(sess, pane))
 	changed = sess.SetPlace(pane, seen.branch, seen.dir, seen.path) || changed
-	return sess.SetTasks(pane, act.tasks) || changed
+	changed = sess.SetTasks(pane, act.tasks) || changed
+	return sess.SetQuestion(pane, q) || changed
 }
 
 // withTasks: a subagent waiting for an answer holds the agent up too, and a
@@ -265,6 +286,7 @@ func (a *agentService) forget(pane domain.PaneID) {
 	delete(a.reported, pane)
 	delete(a.activity, pane)
 	delete(a.seen, pane)
+	delete(a.calls, pane)
 	for key := range a.seq {
 		if key.pane == pane {
 			delete(a.seq, key)

@@ -17,6 +17,9 @@ type activityService struct {
 	// input is when each pane was last sent a key, a paste or a mouse event.
 	output map[domain.PaneID]run
 	input  map[domain.PaneID]time.Time
+	// keyed is when anyone last typed or pasted into each pane, leaving out
+	// what floe types as an answer.
+	keyed map[domain.PaneID]time.Time
 	// timer fires when the busy pane that printed longest ago may have gone quiet.
 	timer <-chan time.Time
 }
@@ -47,11 +50,17 @@ func newActivityService(server *domain.Server, layout *layoutService, now func()
 		after:  after,
 		output: make(map[domain.PaneID]run),
 		input:  make(map[domain.PaneID]time.Time),
+		keyed:  make(map[domain.PaneID]time.Time),
 	}
 }
 
 func (a *activityService) typed(id domain.PaneID) {
 	a.input[id] = a.now()
+}
+
+func (a *activityService) typedKeys(id domain.PaneID) {
+	a.typed(id)
+	a.keyed[id] = a.now()
 }
 
 // printed reports whether the pane's window changed.
@@ -114,4 +123,5 @@ func (a *activityService) settle() []*domain.Session {
 func (a *activityService) forget(id domain.PaneID) {
 	delete(a.output, id)
 	delete(a.input, id)
+	delete(a.keyed, id)
 }

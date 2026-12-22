@@ -28,7 +28,7 @@ func (s *Service) promptAgent(c domain.PromptAgent) error {
 	if atPrompt, known := s.host.AtPrompt(c.Pane); known && atPrompt {
 		return errNoAgentRunning
 	}
-	s.activity.typed(c.Pane)
+	s.activity.typedKeys(c.Pane)
 	s.host.Paste(c.Pane, c.Text)
 	s.host.SendKey(c.Pane, domain.Key{Code: domain.KeyEnter})
 	return nil

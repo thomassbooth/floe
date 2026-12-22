@@ -35,6 +35,7 @@ type request struct {
 // the only goroutine that touches service state.
 func (s *Service) Run(ctx context.Context) error {
 	defer s.refuseWaiting()
+	defer s.answers.stop()
 	s.persist.restore()
 	for !s.lifecycle.done() {
 		select {
@@ -60,6 +61,10 @@ func (s *Service) Run(ctx context.Context) error {
 			}
 		case <-s.agents.due():
 			for _, sess := range s.agents.expire() {
+				s.markDirty(sess.ID())
+			}
+		case <-s.answers.due():
+			for _, sess := range s.answers.tick() {
 				s.markDirty(sess.ID())
 			}
 		case <-s.host.Notices():
@@ -93,6 +98,13 @@ func (s *Service) handle(req request) {
 		// Backgrounding the terminal is leaving it, not activity.
 		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused {
 			s.server.Touch(req.client)
+		}
+		if c, ok := req.cmd.(domain.AnswerAgent); ok {
+			// Its result comes later, once the answer is in.
+			if sess := s.answers.start(c, req.answer); sess != nil {
+				s.markDirty(sess.ID())
+			}
+			return
 		}
 		res := s.run(req.client, req.cmd)
 		switch {
@@ -358,6 +370,7 @@ func (s *Service) refreshArea(id domain.SessionID) {
 func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
+	s.answers.forget(exit.Pane)
 	s.clients.forgetPane(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
@@ -437,6 +450,9 @@ func (s *Service) paneOutput() {
 		}
 		sessions[sess.ID()] = true
 		s.clients.signalWatchers(p)
+		if sess := s.answers.advance(p); sess != nil {
+			s.markDirty(sess.ID())
+		}
 		if s.activity.printed(sess, p) {
 			s.markDirty(sess.ID())
 		}

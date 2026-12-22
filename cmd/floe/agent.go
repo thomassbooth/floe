@@ -38,6 +38,16 @@ Commands:
         when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
         and to stop again
+  answer TARGET --id ID ANSWER...
+        answer the question a blocked agent asks, as list --json gives it
+        under "question", with its id. One ANSWER for each of its items,
+        in order: 2 picks the second option, 1,3 picks several where that
+        is allowed, and text:SOME WORDS types an answer where that is.
+        floe types only while the window shows that very question, and
+        exits 0 once the answer is in. It exits 1 if the question has
+        changed or gone, or the window shows something else, and 2 if an
+        ANSWER does not fit. Only Claude Code's questions, and its
+        requests to run a command or write or edit a file, can be answered
   wait TARGET [--until STATE] [--timeout D]
         wait until the agent is idle, working or blocked; done, which is
         not working (the default); or exit, which is its window closed or
@@ -94,6 +104,7 @@ func runAgent(args []string) error {
 		"list":      listAgents,
 		"start":     startAgent,
 		"prompt":    promptAgent,
+		"answer":    answerAgent,
 		"wait":      waitAgent,
 		"read":      readAgent,
 		"events":    agentEvents,
