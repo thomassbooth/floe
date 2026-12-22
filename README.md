@@ -471,7 +471,8 @@ just by its number or name in the current session. `--worktree BRANCH`
 runs the agent in a git worktree of that branch, made if needed beside the
 repository in `<repo>-worktrees/<branch>`, and `--no-focus` opens its
 window behind the focused one. `prompt` is refused while the agent is
-blocked, so it never answers a question by mistake.
+blocked, so it never answers a question by mistake, and when the window's
+shell is at its prompt, so the shell never runs it as a command.
 
 ## Files
 

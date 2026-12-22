@@ -224,6 +224,7 @@ func TestAgentFinishingInAnUnfocusedWindowIsDoneUntilShown(t *testing.T) {
 func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
 	h := start(t, newFakeHost())
 	twoWindows(h)
+	h.host.setBusy(1, true)
 	script := h.connect()
 	if r := result(t, script.c.Request(domain.PromptAgent{Pane: 1, Text: "fix the tests"})); r.Err != nil {
 		t.Fatal(r.Err)
@@ -238,6 +239,51 @@ func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
 	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentBlocked, Seq: 1}))
 	if r := result(t, script.c.Request(domain.PromptAgent{Pane: 1, Text: "y"})); !errors.Is(r.Err, domain.ErrAgentBlocked) {
 		t.Fatalf("got %v", r.Err)
+	}
+}
+
+func TestPromptAgentRefusesOnlyAShellKnownToBeAtItsPrompt(t *testing.T) {
+	h := start(t, newFakeHost())
+	twoWindows(h)
+	script := h.connect()
+	prompt := func(pane domain.PaneID) error {
+		t.Helper()
+		return result(t, script.c.Request(domain.PromptAgent{Pane: pane, Text: "fix the tests"})).Err
+	}
+	typed := func(pane domain.PaneID) int {
+		h.host.mu.Lock()
+		defer h.host.mu.Unlock()
+		return len(h.host.pastes[pane]) + len(h.host.keys[pane])
+	}
+
+	if err := prompt(1); !errors.Is(err, errNoAgentRunning) {
+		t.Fatalf("a shell at its prompt should refuse, got %v", err)
+	}
+	// An agent can exit without a word, so what it last said does not count.
+	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentWorking, Seq: 1}))
+	if err := prompt(1); !errors.Is(err, errNoAgentRunning) {
+		t.Fatalf("an agent that has exited should refuse, got %v", err)
+	}
+	if n := typed(1); n != 0 {
+		t.Fatalf("nothing should reach the shell, got %d pastes and keys", n)
+	}
+
+	// No agent is recognised in these, but one may be there.
+	h.host.setBusy(1, true)
+	if err := prompt(1); err != nil || typed(1) != 2 {
+		t.Fatalf("a program in front of the shell should get the prompt: %v", err)
+	}
+	r := result(t, script.c.Request(domain.Scripted{Pane: 1, Command: domain.CreateWindow{Program: domain.Program{Args: []string{"/bin/agent"}}}}))
+	if r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	pane := r.Windows[0].Pane
+	if err := prompt(pane); err != nil || typed(pane) != 2 {
+		t.Fatalf("a window's own program should get the prompt: %v", err)
+	}
+	h.host.setUnknown(2)
+	if err := prompt(2); err != nil || typed(2) != 2 {
+		t.Fatalf("a pane the system says nothing about should get the prompt: %v", err)
 	}
 }
 

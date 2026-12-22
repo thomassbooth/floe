@@ -81,7 +81,7 @@ floe agent list
 - Exit code 4, or the status `blocked`, means the agent is waiting for an
   answer, such as a permission prompt. Do not answer it yourself: tell the
   user what it asks and let them decide. `floe agent prompt` refuses a
-  blocked agent.
+  blocked agent, and a window whose agent has exited to its shell.
 - A timeout does not prove a prompt was not delivered. Look with
   `floe agent read` before sending it again.
 

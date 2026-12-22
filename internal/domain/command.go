@@ -250,7 +250,8 @@ type Program struct {
 func (p Program) IsShell() bool { return len(p.Args) == 0 }
 
 // PromptAgent pastes Text into Pane's agent and presses enter. It is
-// refused while the agent is blocked.
+// refused while the agent is blocked, or when the pane's shell is at its prompt
+// and would run Text as a command.
 type PromptAgent struct {
 	Pane PaneID
 	Text string

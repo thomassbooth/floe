@@ -29,7 +29,9 @@ type fakeHost struct {
 	// slowDirs, when set, holds up WorkingDir until it is closed.
 	slowDirs chan struct{}
 	// busy holds the panes whose shells have a program in front of them.
-	busy    map[domain.PaneID]bool
+	busy map[domain.PaneID]bool
+	// unknown holds the panes AtPrompt cannot tell about.
+	unknown map[domain.PaneID]bool
 	notices *queue.Unbounded[domain.PaneNotice]
 }
 
@@ -45,6 +47,7 @@ func newFakeHost() *fakeHost {
 		spawnDirs: map[domain.PaneID]string{},
 		programs:  map[domain.PaneID]domain.Program{},
 		busy:      map[domain.PaneID]bool{},
+		unknown:   map[domain.PaneID]bool{},
 		notices:   queue.New[domain.PaneNotice](),
 	}
 }
@@ -123,10 +126,22 @@ func (h *fakeHost) Kill(id domain.PaneID) {
 func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.sizes[id]; !ok {
+	if _, ok := h.sizes[id]; !ok || h.unknown[id] {
 		return false, false
 	}
 	return h.programs[id].IsShell() && !h.busy[id], true
+}
+
+func (h *fakeHost) setBusy(id domain.PaneID, busy bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.busy[id] = busy
+}
+
+func (h *fakeHost) setUnknown(id domain.PaneID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.unknown[id] = true
 }
 
 func (h *fakeHost) Grid(domain.PaneID, int) (domain.Grid, bool)  { return domain.Grid{}, false }
