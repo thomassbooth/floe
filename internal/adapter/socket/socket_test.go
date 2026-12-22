@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// socketPath returns a socket path in a fresh directory. Socket paths are
-// short on macOS, so it avoids the long t.TempDir.
+// socketPath avoids t.TempDir, which is too long for a socket on macOS.
 func socketPath(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "floe")

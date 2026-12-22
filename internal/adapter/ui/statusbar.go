@@ -12,8 +12,6 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// statusBar draws the bottom line and says where the things in it that
-// can be clicked are.
 func (m Model) statusBar(width int) (line string, spots barSpots) {
 	t := m.theme
 	bar := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
@@ -35,8 +33,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		if tab.marker.marker != "" {
 			left.WriteString(style.Render(" "))
 			mark := style.Foreground(tab.marker.color).Bold(tab.marker.bold)
-			// The accent can be faint on the focused tab's background, so
-			// there a working dot takes the label's color.
+			// The accent can be faint on the focused tab's background.
 			if tab.window.Focused && tab.marker.color == t.Accent {
 				mark = style
 			}
@@ -45,17 +42,16 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		left.WriteString(style.Render(" "))
 	}
 
-	// The count of agents comes first on the right, where it stays when
-	// the rest is cut short.
+	// The agent count leads the right side so it stays when the rest is cut.
 	agents := countAgents(m.agents, 0).render(bar, t, false)
 	var lead string
 	if agents != "" {
 		lead = agents + bar.Render("  ")
 	}
 	var right, toggle string
-	// A message is news, so it outranks the count, which outranks the
-	// rest of the right of the bar. Plain is set for the bar outside any
-	// mode, whose toggle and prefix hint may go to make room for the count.
+	// A message outranks the count, which outranks the rest of the right.
+	// Plain is the bar outside any mode, whose toggle and prefix hint may
+	// go to make room for the count.
 	message, plain := true, false
 	switch {
 	case m.notice != "":
@@ -86,9 +82,8 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	}
 
 	l := left.String()
-	// The count of agents outranks the tabs that do not fit: it covers
-	// every session, while each tab is one window of this one. A message,
-	// or a mode with its badge, may take up to half the bar from them too.
+	// The agent count, covering every session, outranks tabs that do not
+	// fit. A message or a mode badge may take up to half the bar from them.
 	need := 0
 	switch {
 	case message:
@@ -123,8 +118,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	return ansi.Truncate(l+bar.Render(strings.Repeat(" ", gap))+right, width, ""), spots
 }
 
-// barSpots says where the status bar's buttons are: the arrange toggle
-// and the count of agents.
+// barSpots are the status bar's clickable buttons.
 type barSpots struct {
 	toggle, agents span
 }
@@ -134,8 +128,6 @@ type span struct {
 	x0, x1 int
 }
 
-// newSpan returns the span of width columns from x0, cut at the bar's
-// width.
 func newSpan(x0, width, barWidth int) span {
 	if width <= 0 || x0 >= barWidth {
 		return span{}
@@ -143,12 +135,9 @@ func newSpan(x0, width, barWidth int) span {
 	return span{x0: x0, x1: min(x0+width, barWidth)}
 }
 
-// has reports whether column x is in the span.
 func (s span) has(x int) bool { return x >= s.x0 && x < s.x1 }
 
-// statusTab is a window's tab in the status bar, covering columns
-// [x0, x1): its label, a marker for what wants attention in it if
-// anything does, and a space.
+// statusTab covers columns [x0, x1).
 type statusTab struct {
 	window domain.WindowView
 	label  string
@@ -156,18 +145,14 @@ type statusTab struct {
 	x0, x1 int
 }
 
-// Markers after a tab's label for a window whose program is busy printing,
-// or that rang the bell while another had focus.
 const (
 	busyMarker = "•"
 	bellMarker = "!"
 )
 
-// tabMarker picks the one marker a window's tab has room for, the most
-// urgent first: an agent waiting for an answer, then a bell, then an agent
-// that is done, then one working or a program busy printing. An agent
-// that is blocked outranks the bell since it cannot go on without
-// someone, while a bell only says something happened.
+// tabMarker picks the most urgent marker. A blocked agent outranks the bell
+// since it cannot go on without someone, while a bell only says something
+// happened.
 func (m Model) tabMarker(w domain.WindowView) agentLook {
 	t := m.theme
 	agent, hasAgent := titleMarker(w.Agent, t)
@@ -184,13 +169,11 @@ func (m Model) tabMarker(w domain.WindowView) agentLook {
 	return agentLook{}
 }
 
-// maxTabLabel is the most columns a tab's label takes, so one long name or
-// title leaves room for the other tabs and the right of the bar.
+// maxTabLabel keeps one long title from crowding out the other tabs.
 const maxTabLabel = 24
 
-// statusTabs lays out the window tabs that follow the session badge, in
-// window order. Drawing and mouse clicks both use it, so a click always
-// lands on the tab drawn there.
+// statusTabs is shared by drawing and clicks, so a click always lands on
+// the tab drawn there.
 func (m Model) statusTabs() []statusTab {
 	windows := slices.Clone(m.snap.Windows)
 	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
@@ -217,7 +200,6 @@ func (m Model) sessionLabel() string {
 	return m.snap.Name
 }
 
-// badgeWidth is how many columns the session badge takes.
 func (m Model) badgeWidth() int {
 	return lipgloss.Width(m.badgeStyle().Render(m.sessionLabel()))
 }
@@ -226,15 +208,14 @@ func (m Model) badgeStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Background(m.theme.Accent).Foreground(m.theme.BadgeFg).Bold(true).Padding(0, 1)
 }
 
-// hint is one line of help: the keys for a command and what it does.
 type hint struct {
 	keys  []domain.Key
 	help  string
 	group string
 }
 
-// hintList describes bindings compactly, folding bindings with the same
-// purpose, like the four directions of focus, into one entry each.
+// hintList folds bindings with the same purpose, like the four directions
+// of focus, into one entry each.
 func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 	var list []hint
 	index := map[string]int{}
@@ -261,7 +242,6 @@ func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 	return list
 }
 
-// hints renders hintList on one line for the status bar.
 func hints(bindings []input.Binding, key, dim lipgloss.Style, repeatOnly bool) string {
 	list := hintList(bindings, repeatOnly)
 	parts := make([]string, len(list))
@@ -271,8 +251,8 @@ func hints(bindings []input.Binding, key, dim lipgloss.Style, repeatOnly bool) s
 	return strings.Join(parts, dim.Render(" · ")) + dim.Render(" ")
 }
 
-// joinKeys writes single-character keys together, like "hjkl", and anything
-// else separated by slashes.
+// joinKeys writes single-character keys together, like "hjkl", and others
+// separated by slashes.
 func joinKeys(keys []domain.Key) string {
 	names := make([]string, len(keys))
 	short := true

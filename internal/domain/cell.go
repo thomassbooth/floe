@@ -40,9 +40,8 @@ type Cell struct {
 	Content string
 	Width   int
 	Style   Style
-	// Link is the cell's place in its grid's Links, counting from 1, or 0 for
-	// no link. A link usually spans many cells and a URL can be long, so the
-	// grid holds each one once.
+	// Link indexes the grid's Links from 1, or is 0 for none, so a long URL
+	// spanning many cells is stored once.
 	Link int
 }
 
@@ -51,11 +50,10 @@ type Cell struct {
 type PaneState struct {
 	// Scrollback is how many lines of history sit above the screen.
 	Scrollback int
-	// AltScreen is set while a full-screen program, such as an editor, is
-	// using the alternate screen, which has no history.
+	// AltScreen is set while a full-screen program uses the alternate
+	// screen, which has no history.
 	AltScreen bool
-	// Mouse is which mouse events the pane's program wants.
-	Mouse MouseReport
+	Mouse     MouseReport
 }
 
 // Grid is a copy of a pane's visible screen.
@@ -64,8 +62,7 @@ type Grid struct {
 	Cells         []Cell // row-major, len == Size.W * Size.H
 	Cursor        Point
 	CursorVisible bool
-	// Links are the hyperlinks the cells refer to.
-	Links []Link
+	Links         []Link
 }
 
 // LinkOf returns the hyperlink on a cell of the grid, if it has one.

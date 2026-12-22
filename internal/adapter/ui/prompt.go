@@ -12,9 +12,8 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// prompt is a one-line text input shown in place of the status bar. It
-// stays open until its command succeeds, showing why if it fails, so a
-// refused name can be fixed rather than typed again.
+// prompt is a one-line input over the status bar. It stays open until its
+// command succeeds, so a refused name can be fixed rather than retyped.
 type prompt struct {
 	label  string
 	text   []rune
@@ -56,8 +55,6 @@ func (p *prompt) key(_ *Model, k domain.Key) (domain.Command, bool) {
 	return nil, false
 }
 
-// result closes the prompt once its command went through, and otherwise
-// keeps it open with the reason.
 func (p *prompt) result(_ *Model, r domain.Result) bool {
 	if r.Err != nil {
 		p.err = r.Err.Error()
@@ -72,7 +69,6 @@ func (p *prompt) press(m *Model, at domain.Point) (bool, bool) {
 	return false, at.Y != m.statusBarRow()
 }
 
-// draw puts the prompt over the status bar, with the cursor after the text.
 func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	t := m.theme
 	width := m.width

@@ -6,8 +6,8 @@ import (
 	"os/exec"
 )
 
-// Open opens a URL with the desktop's own program, and waits for that program
-// to finish. The URL is passed as one argument, so no shell ever sees it.
+// Open opens a URL with the desktop's program and waits for it to finish.
+// The URL is one argument, so no shell ever sees it.
 func Open(url string) error {
 	if err := exec.Command(program, url).Run(); err != nil {
 		return fmt.Errorf("open link: %w", err)

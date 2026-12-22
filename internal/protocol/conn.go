@@ -40,8 +40,7 @@ func (c *Conn) Send(m Message) error {
 	return nil
 }
 
-// Receive reads the next message. It returns io.EOF once the other side has
-// closed the connection cleanly.
+// Receive reads the next message, or io.EOF once the other side has closed.
 func (c *Conn) Receive() (Message, error) {
 	var e envelope
 	if err := c.dec.Decode(&e); err != nil {

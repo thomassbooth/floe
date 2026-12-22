@@ -12,7 +12,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// switcher is the session list overlay.
 type switcher struct {
 	selected int
 }
@@ -53,12 +52,10 @@ func (s *switcher) clamp(n int) {
 
 const switcherHelp = "↑↓ select · enter switch · n new · x kill · esc close"
 
-// press closes the switcher, wherever the click lands.
 func (s *switcher) press(*Model, domain.Point) (bool, bool) {
 	return true, false
 }
 
-// draw renders the switcher centered over the windows.
 func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	area, list, t := m.snap.Area, m.sessions, m.theme
 	s.clamp(len(list.Sessions))
@@ -69,8 +66,6 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		}
 		return fmt.Sprintf("%d windows", info.Windows)
 	}
-	// Each session's agents are counted after its windows, those that
-	// want someone in their own colors.
 	plain := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
 	nameWidth, windowsWidth, agentsWidth := 4, 0, 0
 	for _, info := range list.Sessions {

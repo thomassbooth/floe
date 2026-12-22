@@ -12,7 +12,6 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// render draws the whole screen and returns it with the cursor position.
 func (m Model) render() (string, *tea.Cursor) {
 	if m.width <= 0 || m.height <= 0 {
 		return "", nil
@@ -21,7 +20,6 @@ func (m Model) render() (string, *tea.Cursor) {
 	return canvas.Render(), cursor
 }
 
-// paint draws the whole screen into cells, for render to write out.
 func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 
@@ -55,7 +53,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	if m.arranging() {
 		cursor = nil // keys go to arranging, not the shell
 	}
-	// The sidebar goes over the windows, so that none can cover it.
+	// The sidebar goes over the windows so none can cover it.
 	if m.sessionX > 0 {
 		m.drawSidebar(canvas)
 	}
@@ -80,16 +78,15 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	return canvas, cursor
 }
 
-// border is the set of characters a frame is drawn with.
 type border struct {
 	topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical string
 }
 
 var (
 	roundedBorder = border{"╭", "╮", "╰", "╯", "─", "│"}
-	// dashedBorder marks windows as movable in arrange mode.
+	// dashedBorder is for arrange mode.
 	dashedBorder = border{"╭", "╮", "╰", "╯", "┄", "┆"}
-	// heavyBorder marks the window being dragged.
+	// heavyBorder is for the window being dragged.
 	heavyBorder = border{"┏", "┓", "┗", "┛", "━", "┃"}
 	// snapBorder outlines the zone a dragged window will snap to.
 	snapBorder = border{"╔", "╗", "╚", "╝", "═", "║"}
@@ -100,7 +97,6 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	if f.W < 2 || f.H < 2 {
 		return
 	}
-	// Clear the whole frame so windows behind never show through.
 	blank := uv.EmptyCell
 	for y := f.Y; y < f.Bottom(); y++ {
 		for x := f.X; x < f.Right(); x++ {
@@ -108,8 +104,8 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		}
 	}
 
-	// A window whose agent waits for an answer stands out wherever it is,
-	// unless it has focus, which says someone is already looking at it.
+	// A blocked agent's window stands out unless it has focus, which says
+	// someone is already looking at it.
 	blocked := w.Agent.State == domain.AgentBlocked
 	style := uv.Style{Fg: m.theme.Border}
 	switch {
@@ -144,8 +140,6 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	set(f.X, bottom, b.bottomLeft)
 	set(right, bottom, b.bottomRight)
 
-	// The title gets the top border between the left corner and the
-	// buttons, keeping one line cell on each side.
 	titleEnd := right - 1
 	if b, ok := buttons(f); ok {
 		set(b.minimize-1, f.Y, " ")
@@ -171,8 +165,7 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	case blocked:
 		titleStyle = titleStyle.Foreground(m.theme.Warn)
 	}
-	// The agent's marker follows the title and is never cut off: the
-	// label gives way first.
+	// The agent's marker is never cut off: the label gives way first.
 	var marker string
 	if look, ok := titleMarker(w.Agent, m.theme); ok && room >= 5 {
 		marker = lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + titleStyle.Render(" ")
@@ -183,15 +176,15 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	uv.NewStyledString(title).Draw(scr, area)
 }
 
-// drawAgentQuestion writes what a blocked agent asks on its window's
-// bottom border, so it can be read without switching to the window.
+// drawAgentQuestion writes a blocked agent's question on its bottom border,
+// so it can be read without switching to the window.
 func (m Model) drawAgentQuestion(scr uv.Screen, w domain.WindowView) {
 	f := w.Frame
 	text := w.Agent.Message
 	if text == "" {
 		text = "waiting for you"
 	}
-	// Keep clear of the corners and of the scroll marker on the right.
+	// Keep clear of the corners and the scroll marker.
 	room := f.W - 4
 	if m.scroll[w.Pane] > 0 {
 		room -= lipgloss.Width(fmt.Sprintf(" ↑ %d ", m.scroll[w.Pane])) + 1
@@ -205,10 +198,8 @@ func (m Model) drawAgentQuestion(scr uv.Screen, w domain.WindowView) {
 	uv.NewStyledString(style.Render(label)).Draw(scr, area)
 }
 
-// pinMarker marks a pinned window in its title and on its tab.
 const pinMarker = "◆"
 
-// windowLabel names a window in its title and on its tab.
 func windowLabel(w domain.WindowView) string {
 	name := w.Name
 	if name == "" {
@@ -220,7 +211,6 @@ func windowLabel(w domain.WindowView) string {
 	return fmt.Sprintf("%d %s", w.ID, name)
 }
 
-// allMinimized reports whether the session has windows but shows none.
 func (m Model) allMinimized() bool {
 	for _, w := range m.snap.Windows {
 		if !w.Minimized {
@@ -230,8 +220,6 @@ func (m Model) allMinimized() bool {
 	return len(m.snap.Windows) > 0
 }
 
-// drawRestoreHint says how to bring windows back, in the middle of a
-// screen left empty by minimizing them all.
 func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
 	key := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true)
 	dim := lipgloss.NewStyle().Foreground(m.theme.Title)
@@ -254,8 +242,6 @@ func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
 	uv.NewStyledString(line).Draw(scr, at)
 }
 
-// drawScrollMarker shows how far up a scrolled window is, on its bottom
-// border.
 func (m Model) drawScrollMarker(scr uv.Screen, w domain.WindowView) {
 	lines := m.scroll[w.Pane]
 	if lines == 0 || w.Frame.H < 2 {
@@ -271,8 +257,6 @@ func (m Model) drawScrollMarker(scr uv.Screen, w domain.WindowView) {
 	uv.NewStyledString(style.Render(label)).Draw(scr, area)
 }
 
-// drawZone outlines where a dragged window will snap, over everything
-// else.
 func (m Model) drawZone(scr uv.Screen, r domain.Rect) {
 	if r.W < 2 || r.H < 2 {
 		return
@@ -298,11 +282,9 @@ func (m Model) drawZone(scr uv.Screen, r domain.Rect) {
 	set(right, bottom, b.bottomRight)
 }
 
-// drawGrid copies a pane's screen into area. The grid may briefly differ in
-// size from the area while a resize reaches the pane, so both are clipped.
-// With dim set the text is drawn faintly, which leaves the program's colors
-// to the terminal. Bold goes, since terminals treat bold and faint together
-// differently and some make the text brighter.
+// drawGrid clips to both sizes, since they differ briefly while a resize
+// reaches the pane. Dim drops bold, since some terminals make bold faint
+// text brighter.
 func drawGrid(scr uv.Screen, area domain.Rect, g domain.Grid, dim bool) {
 	links := uvLinks(g.Links)
 	for y := range min(g.Size.H, area.H) {

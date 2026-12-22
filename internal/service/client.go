@@ -30,15 +30,14 @@ func newClient(id domain.ClientID, svc *Service) *Client {
 // ID returns the client's ID.
 func (c *Client) ID() domain.ClientID { return c.id }
 
-// Apply queues a command from this client. It never blocks. If the command
-// fails, a CommandFailed event says so.
+// Apply queues a command from this client without blocking. A failure comes
+// back as a CommandFailed event.
 func (c *Client) Apply(cmd domain.Command) {
 	c.svc.inbox.Push(request{kind: requestCommand, client: c.id, cmd: cmd})
 }
 
-// Request queues a command like Apply, in order with the commands before
-// it, and returns a channel that receives its result once. A failure goes
-// only to the channel, not to the events. It never blocks.
+// Request queues a command like Apply, in order with those before it, and
+// returns a channel for its result. A failure goes only to the channel.
 func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 	reply := make(chan domain.Result, 1)
 	if !c.svc.inbox.Push(request{kind: requestCommand, client: c.id, cmd: cmd, reply: reply}) {
@@ -51,8 +50,8 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 // after Detached.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
-// Changed receives a signal when a pane in the client's session changes.
-// Signals coalesce.
+// Changed receives a coalesced signal when a pane in the client's session
+// changes.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
 // Grid copies a pane's screen, scrolled scroll lines up into its history.
@@ -70,9 +69,8 @@ func (c *Client) Close() {
 	c.svc.inbox.Push(request{kind: requestDisconnect, client: c.id})
 }
 
-// deliver queues an event without blocking the actor. A layout replaces
-// one for the same session that the client has not taken yet, so a slow
-// client catches up with the newest layout instead of a backlog.
+// deliver never blocks the actor. A queued layout is replaced by a newer one
+// for the same session, so a slow client catches up instead of lagging.
 func (c *Client) deliver(ev domain.Event) {
 	c.queue.Push(ev)
 }
@@ -84,7 +82,6 @@ func (c *Client) signalChanged() {
 	}
 }
 
-// pump moves queued events onto the Events channel, ending after Detached.
 func (c *Client) pump() {
 	defer close(c.events)
 	for range c.queue.Ready() {

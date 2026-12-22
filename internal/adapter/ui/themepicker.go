@@ -13,16 +13,13 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// themePicker is the theme list overlay. Moving through it previews each
-// theme on the whole screen.
+// themePicker previews each theme on the whole screen as it moves.
 type themePicker struct {
 	themes   []theme.Theme
 	selected int
-	// original is the theme to go back to on cancel.
 	original theme.Theme
 }
 
-// newThemePicker offers themes, starting on current.
 func newThemePicker(themes []theme.Theme, current theme.Theme) *themePicker {
 	p := &themePicker{themes: themes, original: current}
 	for i, t := range p.themes {
@@ -33,8 +30,6 @@ func newThemePicker(themes []theme.Theme, current theme.Theme) *themePicker {
 	return p
 }
 
-// key previews the theme moved to, and keeps it or goes back to the
-// original when the picker closes.
 func (p *themePicker) key(m *Model, k domain.Key) (domain.Command, bool) {
 	switch {
 	case k.Code == domain.KeyUp || k.Code == 'k':
@@ -58,16 +53,14 @@ func (p *themePicker) press(m *Model, _ domain.Point) (bool, bool) {
 	return true, false
 }
 
-// current is the theme being previewed.
 func (p *themePicker) current() theme.Theme {
 	return p.themes[p.selected]
 }
 
 const themePickerHelp = "↑↓ preview · enter keep · esc cancel"
 
-// draw renders the picker centered over the windows, in the previewed
-// theme. Each row ends with swatches of its theme's colors, drawn as
-// colored cells so they are one column wide in every terminal.
+// draw draws swatches as colored cells so they are one column wide in
+// every terminal.
 func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	area, t := m.snap.Area, m.theme
 	labelW := 0

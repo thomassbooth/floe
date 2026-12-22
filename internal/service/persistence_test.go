@@ -10,7 +10,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// fakeStore keeps saved sessions in memory.
 type fakeStore struct {
 	mu      sync.Mutex
 	loaded  []domain.SavedSession

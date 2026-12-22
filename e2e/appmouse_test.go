@@ -5,10 +5,9 @@ import (
 	"testing"
 )
 
-// mouseApp starts a program in window 1 that turns on mouse reporting
-// (button and drag events, SGR encoding) and prints what it receives, from
-// the top of a cleared window. The window's title turning to "cat" means
-// the program is running with its mouse mode on.
+// mouseApp starts a program in window 1 that turns on SGR mouse reporting
+// and prints what it receives. The title turning to "cat" means its mouse
+// mode is on.
 func mouseApp(t *testing.T) *term {
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
@@ -18,8 +17,7 @@ func mouseApp(t *testing.T) *term {
 	return tm
 }
 
-// appOutput is what window 1's program printed, with the window's borders
-// and line wrapping taken out.
+// appOutput is what window 1's program printed, without borders or wrapping.
 func (tm *term) appOutput() string {
 	var b strings.Builder
 	for _, l := range tm.lines()[1:22] { // the window's content rows

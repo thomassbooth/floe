@@ -27,7 +27,6 @@ func pipe(t testing.TB) (*Conn, *Conn) {
 	return ca, cb
 }
 
-// roundTrip sends m from one end and returns what the other end received.
 func roundTrip(t *testing.T, m Message) Message {
 	t.Helper()
 	a, b := pipe(t)
@@ -252,9 +251,7 @@ func TestReceiveReportsEOFWhenClosed(t *testing.T) {
 	}
 }
 
-// TestEveryDomainTypeIsRegistered keeps the registered lists in step with
-// the domain package: a command or event type nobody registered would fail
-// to send at run time.
+// An unregistered command or event type would fail to send at run time.
 func TestEveryDomainTypeIsRegistered(t *testing.T) {
 	pkgs, err := parser.ParseDir(token.NewFileSet(), "../domain", nil, 0)
 	if err != nil {

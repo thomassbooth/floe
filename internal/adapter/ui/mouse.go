@@ -7,21 +7,18 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// This file routes mouse events. A press decides what the drag after it
-// does: feed a window's program (capture), select text (selection.go) or
-// move or resize a window (drag.go). Motion and release go to whichever
-// one the press started.
+// A press decides what the drag after it does: feed a window's program
+// (capture), select text (selection.go) or move or resize a window
+// (drag.go). Motion and release go to whichever one the press started.
 
-// capture sends a press, the drag after it and its release to the program
-// in one window, even if the mouse leaves the window on the way.
+// capture sends a press, its drag and its release to one window's program,
+// even if the mouse leaves the window on the way.
 type capture struct {
 	window  domain.WindowID
 	content domain.Rect
 	button  domain.MouseButton
 }
 
-// mousePress acts on a press. It returns a command when that takes some doing
-// outside the model, such as following a link.
 func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	p := domain.Point{X: mouse.X, Y: mouse.Y}
@@ -41,9 +38,9 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 		return nil
 	}
 	id := t.window.ID
-	// A plain click on a link opens it when it comes back up, in case it turns
-	// into a drag. Ctrl+click opens it at once, and wins over a program that
-	// wants the mouse, so links work in full-screen programs too.
+	// A plain click opens a link on release, in case it turns into a drag.
+	// Ctrl+click opens it at once and wins over a program that wants the
+	// mouse, so links work in full-screen programs too.
 	if t.part == partContent && !m.arranging() && mouse.Button == tea.MouseLeft && mouse.Mod.Contains(tea.ModCtrl) {
 		if link, ok := m.linkAt(t.window, p); ok {
 			m.keys.Reset()
@@ -61,15 +58,15 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	}
 	m.focus(id)
 
-	// Moving and resizing only happen in arrange mode, or with ctrl held,
-	// so a plain click never moves anything by accident.
+	// Moving and resizing need arrange mode or ctrl, so a plain click never
+	// moves anything by accident.
 	arranging := m.arranging() || mouse.Mod.Contains(tea.ModCtrl)
 	switch t.part {
 	case partContent:
 		if !m.arranging() {
 			m.startSelection(t.window, p)
 			// The click that brings a window forward does only that, since
-			// you may not have read what is under it yet.
+			// you may not have read what is under it.
 			if link, ok := m.linkAt(t.window, p); ok && t.window.Focused {
 				m.selection.link = &link
 			}
@@ -108,8 +105,6 @@ func (m *Model) mouseMotion(msg tea.MouseMotionMsg) {
 	}
 }
 
-// mouseRelease ends whatever the press started: a program's mouse capture,
-// a text selection, which is copied, or a window drag, which may snap.
 func (m *Model) mouseRelease(msg tea.MouseReleaseMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	switch {
@@ -125,8 +120,7 @@ func (m *Model) mouseRelease(msg tea.MouseReleaseMsg) tea.Cmd {
 	return nil
 }
 
-// focus gives a clicked window focus. A click also abandons a half-typed
-// key sequence, such as a pressed prefix.
+// focus also abandons a half-typed key sequence, such as a pressed prefix.
 func (m *Model) focus(id domain.WindowID) {
 	m.keys.Reset()
 	m.backend.Apply(domain.FocusWindow{ID: id})
@@ -136,11 +130,6 @@ func (m Model) arranging() bool {
 	return m.keys.Mode() == input.Arrange
 }
 
-// statusBarClick handles a click on the status bar. A left click on the
-// session badge opens the session switcher and one on a window's tab
-// focuses that window, while a second one asks for a new name for it; a
-// middle click on a tab closes the window. A click on the count of agents
-// lists them.
 func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 	x := p.X
 	if x >= m.width {
@@ -178,8 +167,6 @@ func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 	return nil
 }
 
-// wantsMouse reports whether a window's program takes mouse input. Arrange
-// mode keeps the mouse for arranging.
 func (m Model) wantsMouse(w domain.WindowView) bool {
 	if m.arranging() {
 		return false
@@ -188,8 +175,7 @@ func (m Model) wantsMouse(w domain.WindowView) bool {
 	return ok && st.Mouse != domain.MouseReportOff
 }
 
-// forward sends a mouse event to a captured window's program, at the
-// position within its content, kept inside it.
+// forward clamps the position to the window's content.
 func (m *Model) forward(c *capture, action domain.MouseAction, mouse tea.Mouse) {
 	r := c.content
 	m.backend.Apply(domain.SendMouse{Window: c.window, Event: domain.MouseEvent{

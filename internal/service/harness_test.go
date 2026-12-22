@@ -79,7 +79,6 @@ func (h *fakeHost) Notices() <-chan struct{}         { return h.notices.Ready() 
 func (h *fakeHost) TakeNotices() []domain.PaneNotice { return h.notices.Drain() }
 func (h *fakeHost) notify(n domain.PaneNotice)       { h.notices.Push(n) }
 
-// retitle pretends a pane's title changed.
 func (h *fakeHost) retitle(id domain.PaneID, title string) {
 	h.notify(domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title})
 }
@@ -143,7 +142,6 @@ func (h *fakeHost) TakeChanged() []domain.PaneID {
 	return out
 }
 
-// output pretends a pane printed something.
 func (h *fakeHost) output(id domain.PaneID) {
 	h.mu.Lock()
 	h.dirty = append(h.dirty, id)
@@ -229,7 +227,6 @@ func start(t *testing.T, host *fakeHost) *harness {
 	return h
 }
 
-// stopped waits for Run to return and gives its error.
 func (h *harness) stopped() error {
 	h.t.Helper()
 	select {
@@ -241,11 +238,9 @@ func (h *harness) stopped() error {
 	return nil
 }
 
-// testClient wraps a Client with helpers that wait for events.
 type testClient struct {
-	t *testing.T
-	c *Client
-	// sessions is the latest session list the client was sent.
+	t        *testing.T
+	c        *Client
 	sessions domain.SessionsChanged
 }
 
@@ -266,7 +261,6 @@ func (h *harness) open() *testClient {
 
 func (c *testClient) apply(cmd domain.Command) { c.c.Apply(cmd) }
 
-// next waits for the client's next event.
 func (c *testClient) next() domain.Event {
 	c.t.Helper()
 	select {
@@ -284,7 +278,7 @@ func (c *testClient) next() domain.Event {
 	return nil
 }
 
-// layout waits for the next layout, failing on errors along the way.
+// layout fails on errors along the way.
 func (c *testClient) layout() domain.Snapshot {
 	c.t.Helper()
 	for {
@@ -308,7 +302,6 @@ func (c *testClient) layoutUntil(ok func(domain.Snapshot) bool) domain.Snapshot 
 	}
 }
 
-// failure waits for the next CommandFailed.
 func (c *testClient) failure() domain.CommandFailed {
 	c.t.Helper()
 	for {
@@ -353,7 +346,6 @@ func eventually(t *testing.T, cond func() bool) {
 	}
 }
 
-// result waits for the result of a command sent with Request.
 func result(t *testing.T, reply <-chan domain.Result) domain.Result {
 	t.Helper()
 	select {

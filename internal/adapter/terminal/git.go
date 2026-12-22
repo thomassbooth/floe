@@ -6,10 +6,8 @@ import (
 	"strings"
 )
 
-// headFile finds the HEAD file of the git repository dir is in: .git/HEAD
-// in the nearest directory up from dir that has a .git, or, when that .git
-// is a file, as in a worktree, HEAD in the directory it points to. It
-// reports false outside a repository.
+// headFile finds the git HEAD file for dir, following a worktree's .git
+// file to the directory it points to.
 func headFile(dir string) (string, bool) {
 	if dir == "" {
 		return "", false
@@ -43,9 +41,8 @@ func headFile(dir string) (string, bool) {
 	}
 }
 
-// branchIn reads which branch a HEAD file names: the branch's name, or for
-// a detached HEAD the commit, shortened as git shortens it. It reports
-// false when the file cannot be read or says neither.
+// branchIn returns the branch a HEAD file names, or for a detached HEAD the
+// short commit.
 func branchIn(head string) (string, bool) {
 	raw, err := os.ReadFile(head)
 	if err != nil {

@@ -13,18 +13,13 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// defaultStartTimeout is how long prompt --wait gives an agent to start
-// working on a prompt.
 const defaultStartTimeout = 30 * time.Second
 
-// errInterrupted ends a wait that was interrupted, as by ctrl+c.
 var errInterrupted = &exitError{code: 130, err: errors.New("interrupted")}
 
-// sighting is what a follow knows of the window it follows.
 type sighting struct {
 	agent domain.Agent
-	// gone is set once the window has closed.
-	gone bool
+	gone  bool
 }
 
 // limit is a time limit on a follow: when c fires, expired says whether
@@ -34,21 +29,18 @@ type limit struct {
 	expired func() error
 }
 
-// errTimedOut ends a follow that reached its time limit.
 var errTimedOut = errors.New("timed out")
 
-// timeLimit ends a follow once d has passed, unless d is 0.
+// timeLimit is no limit when d is 0.
 func timeLimit(d time.Duration) limit {
 	return limit{c: after(d), expired: func() error {
 		return &exitError{code: exitTimeout, err: errTimedOut}
 	}}
 }
 
-// follow calls seen with what is known of a window's agent, then again
-// whenever the server says something that may have changed it, until seen
-// says it is done or returns an error, or one of at most two limits ends
-// it. It needs no polling: the server tells every client about every
-// agent, and about every session's windows.
+// follow calls seen with a window's agent, and again whenever the server
+// says something that may have changed it, until seen is done or fails or a
+// limit ends it. It needs no polling, as the server broadcasts every change.
 func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, seen func(sighting) (bool, error), limits ...limit) error {
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -114,7 +106,6 @@ func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, 
 	}
 }
 
-// countIn counts a session's windows.
 func countIn(windows []domain.WindowInfo, session domain.SessionID) int {
 	n := 0
 	for _, w := range windows {
@@ -125,8 +116,7 @@ func countIn(windows []domain.WindowInfo, session domain.SessionID) int {
 	return n
 }
 
-// after returns a channel that receives once d has passed, or nil, which
-// never does, for no limit.
+// after returns nil, which never receives, for no limit.
 func after(d time.Duration) <-chan time.Time {
 	if d <= 0 {
 		return nil
@@ -134,12 +124,10 @@ func after(d time.Duration) <-chan time.Time {
 	return time.After(d)
 }
 
-// untilStates are the states floe agent wait can wait for.
 var untilStates = []string{"idle", "working", "blocked", "done", "exit"}
 
-// until says whether a sighting is what wait --until wants, and how the
-// wait ends if so. seenAgent is whether an agent has been seen in the
-// window during the wait, so that exit means one that has gone.
+// until says whether s is what wait --until wants, and how the wait ends
+// if so. seenAgent lets exit mean an agent that has gone.
 func until(want string, s sighting, seenAgent bool) (bool, error) {
 	a := s.agent
 	switch {
@@ -159,8 +147,6 @@ func until(want string, s sighting, seenAgent bool) (bool, error) {
 	return a.Active() && a.State.String() == want, nil
 }
 
-// blockedError says that an agent is waiting for an answer, and what it
-// asked if it said.
 func blockedError(a domain.Agent) error {
 	msg := "the agent is blocked, waiting for an answer"
 	if a.Message != "" {
@@ -169,7 +155,6 @@ func blockedError(a domain.Agent) error {
 	return &exitError{code: exitBlocked, err: errors.New(msg)}
 }
 
-// waitAgent waits for an agent to reach a state.
 func waitAgent(args []string) error {
 	flags := newFlags("agent wait")
 	want := flags.String("until", "done", "the state to wait for")
@@ -201,8 +186,6 @@ func waitAgent(args []string) error {
 	return describe(err, win, "to be "+*want)
 }
 
-// describe adds which window a wait was for, and what for, to how it
-// ended.
 func describe(err error, win domain.WindowInfo, what string) error {
 	var e *exitError
 	switch {
@@ -221,8 +204,6 @@ func first(args []string) string {
 	return args[0]
 }
 
-// promptAgent types a prompt into an agent, and with --wait waits for it
-// to work on it.
 func promptAgent(args []string) error {
 	flags := newFlags("agent prompt")
 	wait := flags.Bool("wait", false, "wait for the agent to work on the prompt")
@@ -247,14 +228,12 @@ func promptAgent(args []string) error {
 	return conn.prompt(win, windows, rest[1], *wait, *startTimeout, *timeout)
 }
 
-// prompt types text into an agent's window and presses enter. With wait
-// it then waits for the agent to take the prompt and finish with it: to
-// start working, within startTimeout, and then to stop, within timeout
-// of the prompt. win holds the agent as it was just before.
+// prompt types text into an agent's window and presses enter. With wait it
+// waits for the agent to start within startTimeout, then to stop within
+// timeout of the prompt. win is the agent as it was just before.
 //
-// An agent that takes a prompt quickly may already have finished before
-// floe hears of it, so starting is not only being seen working but any
-// change of state after the prompt.
+// A quick agent may finish before floe hears it working, so any change of
+// state after the prompt counts as starting.
 func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, text string, wait bool, startTimeout, timeout time.Duration) error {
 	if strings.TrimSpace(text) == "" {
 		return usageErr(errors.New("agent prompt: the prompt is empty"))

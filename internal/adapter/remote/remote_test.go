@@ -15,10 +15,8 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// fakeLocal is a client of a pretend service.
 type fakeLocal struct {
 	applied chan domain.Command
-	// replies holds, for each Request, the channel to answer it on.
 	replies chan chan<- domain.Result
 	events  chan domain.Event
 	changed chan struct{}
@@ -39,8 +37,7 @@ func newFakeLocal() *fakeLocal {
 
 func (f *fakeLocal) Apply(cmd domain.Command) { f.applied <- cmd }
 
-// Request records the command among the applied ones and leaves the test
-// to answer it.
+// Request leaves the test to answer through f.replies.
 func (f *fakeLocal) Request(cmd domain.Command) <-chan domain.Result {
 	reply := make(chan domain.Result, 1)
 	f.applied <- cmd
@@ -53,7 +50,6 @@ func (f *fakeLocal) Changed() <-chan struct{}    { return f.changed }
 func (f *fakeLocal) emit(ev domain.Event)        { f.events <- ev }
 func (f *fakeLocal) signal()                     { f.changed <- struct{}{} }
 
-// detach ends the client's events, as the service does.
 func (f *fakeLocal) detach(err error) {
 	f.detachOnce.Do(func() {
 		f.events <- domain.Detached{Err: err}
@@ -92,7 +88,6 @@ type rig struct {
 	locals chan *fakeLocal
 }
 
-// newRig starts a server for build on a fresh socket.
 func newRig(t *testing.T, build string, opts ...func(*Server)) *rig {
 	t.Helper()
 	// Socket paths are short on macOS, so avoid the long t.TempDir.
@@ -144,7 +139,6 @@ func (r *rig) dialConn() net.Conn {
 	return c
 }
 
-// attach connects a client and returns it with its server-side partner.
 func (r *rig) attach() (*Client, *fakeLocal) {
 	r.t.Helper()
 	c, err := Dial(r.dialConn(), "build-1")
@@ -349,8 +343,7 @@ func TestStoppingLetsClientsHearTheyAreDetached(t *testing.T) {
 	r := newRig(t, "build-1", func(s *Server) { s.drainTimeout = 5 * time.Second })
 	c, f := r.attach()
 	r.cancel()
-	// The service detaches every client as it stops, a moment after the
-	// server was told to stop.
+	// The service detaches every client a moment after the server stops.
 	time.Sleep(50 * time.Millisecond)
 	f.detach(nil)
 	ev := next(t, c.Events())
@@ -389,9 +382,8 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 		t.Fatal("the client never read the whole burst")
 	}
 
-	// The first event was already on its way to the UI when the rest
-	// arrived; after it come every session list and only the newest
-	// layout of each session, in the order they were sent.
+	// The first event was already on its way to the UI; after it come every
+	// session list and only the newest layout of each session, in order.
 	want := []domain.Event{sessions(0)}
 	for n := 1; n <= 50; n++ {
 		if n == 50 {

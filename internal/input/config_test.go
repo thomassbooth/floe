@@ -17,7 +17,6 @@ func mustParse(t *testing.T, src string) Keymap {
 	return km
 }
 
-// keysOf returns the keys of the named binding in table, as text.
 func keysOf(t *testing.T, table []Binding, name string) string {
 	t.Helper()
 	i := slices.IndexFunc(table, func(b Binding) bool { return b.Name == name })

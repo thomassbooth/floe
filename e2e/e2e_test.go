@@ -44,14 +44,11 @@ type term struct {
 	cmd *exec.Cmd
 	pty *os.File
 	// env is floe's environment, which also finds its server.
-	env  []string
-	mu   sync.Mutex
-	emu  *vt.Emulator
-	done chan struct{}
-	// clipboard is what floe last copied to the outer terminal's clipboard.
-	clipboard string
-	// notifications are the desktop notifications floe asked the outer
-	// terminal for, oldest first.
+	env           []string
+	mu            sync.Mutex
+	emu           *vt.Emulator
+	done          chan struct{}
+	clipboard     string
 	notifications []string
 }
 
@@ -65,35 +62,26 @@ func launchShell(t *testing.T, w, h int, shell string) *term {
 	return launchWith(t, options{w: w, h: h, shell: shell})
 }
 
-// options describes how to start floe.
 type options struct {
 	w, h  int
 	shell string
-	// config and state are used as XDG_CONFIG_HOME and XDG_STATE_HOME, so
-	// tests never touch the real settings or saved sessions. Reusing a
-	// directory carries them across runs.
+	// config, state and runtime are XDG_CONFIG_HOME, XDG_STATE_HOME and
+	// XDG_RUNTIME_DIR. Reusing one carries settings, sessions or the server
+	// across launches.
 	config, state string
-	// runtime is used as XDG_RUNTIME_DIR, where the server's socket lives.
-	// Each test gets its own server; reusing a directory attaches to the
-	// same one.
-	runtime string
-	// binary, when set, is the floe binary to run instead of the one built
-	// for the tests.
+	runtime       string
+	// binary replaces the floe built for the tests.
 	binary string
-	// background, when set, is the outer terminal's background color, as
-	// reported to floe when it asks.
+	// background is what the outer terminal reports when floe asks.
 	background color.Color
 	// animate leaves floe.conf to the test. Otherwise animations are
-	// turned off, so checks of a layout never see windows on the way to it.
+	// off, so checks of a layout never see windows on the way to it.
 	animate bool
-	// sidebar leaves the sidebar as floe.conf's default has it. Otherwise
-	// it is off, so that windows start at the left edge of the screen.
+	// sidebar leaves the sidebar at its default. Otherwise it is off, so
+	// windows start at the left edge of the screen.
 	sidebar bool
-	// env is added to floe's environment, after everything else.
-	env []string
-	// args are floe's arguments, such as attach work; none attaches as
-	// floe on its own does.
-	args []string
+	env     []string
+	args    []string
 }
 
 func launchWith(t *testing.T, o options) *term {
@@ -121,18 +109,15 @@ func launchWith(t *testing.T, o options) *term {
 	default:
 		writeConfig(t, o.config, "animations off\n")
 	}
-	// Describe the outer terminal as what the tests emulate, a true color
-	// xterm, whatever terminal the tests themselves run in. The tests may
-	// also run inside floe, whose FLOE variables must not leak in.
+	// Emulate a true color xterm. The tests may run inside floe, whose FLOE
+	// variables must not leak in.
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
 		return name == "FLOE" || strings.HasPrefix(name, "FLOE_") || name == "COLORTERM" || name == "NO_COLOR" ||
 			strings.HasPrefix(name, "TERM") || strings.HasPrefix(name, "CLICOLOR")
 	})
-	// The shell's prompt is set to a plain "$ ", whatever the machine's
-	// profile makes it, so tests can find it and it never wraps: on some
-	// machines it holds a long host name. An interactive sh reads the file
-	// ENV names after the login profile.
+	// A plain "$ " prompt is easy to find and never wraps, as one with a
+	// long host name can. An interactive sh reads ENV after the profile.
 	profile := filepath.Join(t.TempDir(), "profile.sh")
 	if err := os.WriteFile(profile, []byte("PS1='$ '\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -170,7 +155,7 @@ func launchWith(t *testing.T, o options) *term {
 		}
 		return true
 	})
-	// And its desktop notifications, which come as OSC 9.
+	// Desktop notifications come as OSC 9.
 	tm.emu.RegisterOscHandler(9, func(data []byte) bool {
 		if _, text, ok := strings.Cut(string(data), ";"); ok {
 			tm.notifications = append(tm.notifications, text) // under tm.mu
@@ -224,7 +209,6 @@ func runtimeDir(t *testing.T) string {
 	return dir
 }
 
-// killServer runs "floe kill-server" for this terminal's server.
 func (tm *term) killServer() {
 	tm.t.Helper()
 	cmd := exec.Command(binary, "kill-server")
@@ -241,13 +225,11 @@ func (tm *term) send(s string) {
 	}
 }
 
-// typeLine types a shell command and presses enter.
 func (tm *term) typeLine(s string) {
 	tm.t.Helper()
 	tm.send(s + "\r")
 }
 
-// prefix presses ctrl+b followed by key.
 func (tm *term) prefix(key string) {
 	tm.t.Helper()
 	tm.send("\x02")
@@ -280,7 +262,6 @@ func (tm *term) screen() string {
 	return b.String()
 }
 
-// fg returns the foreground color of the cell at x, y.
 func (tm *term) fg(x, y int) color.Color {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -384,7 +365,6 @@ func TestSplitFocusAndClose(t *testing.T) {
 		t.Errorf("expected window 3 below window 2: %q", lines[14])
 	}
 
-	// Focus left, type there, and check it landed in the left window.
 	tm.prefix("h")
 	tm.typeLine("echo left-pane")
 	tm.waitFor("left-pane")

@@ -14,12 +14,10 @@ type activityService struct {
 	layout *layoutService
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time
-	// output is each printing pane's current run of output, and input when
-	// each pane was last sent a key, a paste or a mouse event.
+	// input is when each pane was last sent a key, a paste or a mouse event.
 	output map[domain.PaneID]run
 	input  map[domain.PaneID]time.Time
-	// timer fires when the busy pane that printed longest ago may have gone
-	// quiet; nil while no pane is busy.
+	// timer fires when the busy pane that printed longest ago may have gone quiet.
 	timer <-chan time.Time
 }
 
@@ -29,12 +27,11 @@ type run struct {
 	busy        bool
 }
 
-// busyAfter is how long a pane must keep printing to be busy, so that a
-// single burst, such as a prompt or a command's result, is not.
+// busyAfter keeps a single burst, such as a prompt or a command's result, from
+// counting as busy.
 const busyAfter = 500 * time.Millisecond
 
-// busyQuiet is how long a pane must stay silent before it stops being busy.
-// It bridges the pauses between a working program's updates, such as a
+// busyQuiet bridges the pauses between a working program's updates, such as a
 // spinner's frames or a build's steps.
 const busyQuiet = 1500 * time.Millisecond
 
@@ -53,14 +50,11 @@ func newActivityService(server *domain.Server, layout *layoutService, now func()
 	}
 }
 
-// typed notes that a pane was sent input, so its echo is not taken as work.
 func (a *activityService) typed(id domain.PaneID) {
 	a.input[id] = a.now()
 }
 
-// printed notes that a pane in sess changed its screen, and marks it busy
-// once it has kept printing for busyAfter. It reports whether the pane's
-// window changed.
+// printed reports whether the pane's window changed.
 func (a *activityService) printed(sess *domain.Session, id domain.PaneID) bool {
 	now := a.now()
 	r, ok := a.output[id]
@@ -87,13 +81,10 @@ func (a *activityService) printed(sess *domain.Session, id domain.PaneID) bool {
 	return changed
 }
 
-// due receives when a busy pane may have gone quiet; nil while none is busy.
 func (a *activityService) due() <-chan time.Time {
 	return a.timer
 }
 
-// settle clears panes that have been quiet long enough and returns the
-// sessions whose windows changed.
 func (a *activityService) settle() []*domain.Session {
 	a.timer = nil
 	now := a.now()
@@ -120,7 +111,6 @@ func (a *activityService) settle() []*domain.Session {
 	return changed
 }
 
-// forget drops a pane that has exited.
 func (a *activityService) forget(id domain.PaneID) {
 	delete(a.output, id)
 	delete(a.input, id)

@@ -16,7 +16,6 @@ type ConfigError struct {
 
 func (e ConfigError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, e.Msg) }
 
-// arrangeFlag picks the arrange mode table in bind and unbind.
 const arrangeFlag = "--arrange"
 
 // physical is a key without its text, to compare key presses by.
@@ -27,8 +26,7 @@ type physical struct {
 
 func physicalOf(k domain.Key) physical { return physical{k.Code, k.Mod} }
 
-// ParseConfig applies a keybinds file to km, line by line, in the style of
-// tmux:
+// ParseConfig applies a tmux-style keybinds file to km:
 //
 //	# A comment
 //	prefix ctrl+a
@@ -37,9 +35,8 @@ func physicalOf(k domain.Key) physical { return physical{k.Code, k.Mod} }
 //	unbind all
 //	bind --arrange w move-up
 //
-// bind adds a key to a binding and takes it from any other binding in the
-// same table, so later lines win. If any line is wrong, none of the file is
-// used: km comes back unchanged with every problem found.
+// bind takes the key from any other binding in its table, so later lines
+// win. If any line is wrong, km comes back unchanged with every problem.
 func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 	out := Keymap{
 		Prefix:   km.Prefix,
@@ -47,8 +44,7 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 		Arrange:  cloneBindings(km.Arrange),
 	}
 	var errs []ConfigError
-	// bound is the line that bound each key after the prefix, for keys the
-	// file bound itself.
+	// bound is the line that bound each key, for keys the file bound itself.
 	bound := map[physical]int{}
 
 	for i, line := range strings.Split(src, "\n") {
@@ -130,9 +126,9 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 		}
 	}
 
-	// After the prefix, the prefix itself and esc are taken: they send the
-	// prefix and cancel. A default binding quietly loses them, but binding
-	// them on purpose is a mistake worth pointing out.
+	// After the prefix, the prefix itself and esc send the prefix and
+	// cancel. A default binding quietly loses them, but binding them on
+	// purpose is an error.
 	for _, taken := range []struct {
 		key domain.Key
 		why string
@@ -153,8 +149,7 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 	return out, nil
 }
 
-// unknownAction explains a name that is not in the table bind was given,
-// pointing to the other table when the name is there.
+// unknownAction points to the other table when the name is there.
 func unknownAction(name string, arrange bool, km Keymap) string {
 	other, hint := km.Arrange, "it is only in arrange mode; use bind --arrange"
 	if arrange {
@@ -166,7 +161,6 @@ func unknownAction(name string, arrange bool, km Keymap) string {
 	return fmt.Sprintf("unknown action %q (floe keys lists them)", name)
 }
 
-// unbindKey takes k from every binding in table.
 func unbindKey(table []Binding, k domain.Key) {
 	for i := range table {
 		table[i].Keys = slices.DeleteFunc(table[i].Keys, k.Matches)

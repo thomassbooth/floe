@@ -1,6 +1,5 @@
-// Package settings stores the choices people make in the client, such as
-// the theme, in a small JSON file so they outlive the session. It also knows
-// where the other files in floe's config directory live.
+// Package settings stores client choices such as the theme in a JSON file,
+// reads floe.conf, and knows where floe's config files live.
 package settings
 
 import (
@@ -15,25 +14,22 @@ import (
 	"github.com/thomassbooth/floe/internal/atomicfile"
 )
 
-// File is a settings file on disk. Its methods are safe to call from any
-// goroutine.
+// File is a settings file on disk, safe for concurrent use.
 type File struct {
 	path string
 	mu   sync.Mutex
 	data data
-	// broken is why the file on disk could not be read, if it could not.
-	// Saving is refused until it can, so a mistake being fixed by hand is
-	// never overwritten.
+	// broken refuses saves while the file cannot be read, so a mistake
+	// being fixed by hand is never overwritten.
 	broken error
 }
 
-// data is what is saved. New fields must be optional so older files still
-// load.
+// data must only gain optional fields, so older files still load.
 type data struct {
 	Theme string `json:"theme,omitempty"`
 }
 
-// DefaultPath returns where settings live: settings.json in Dir.
+// DefaultPath returns the settings file's path.
 func DefaultPath() (string, error) {
 	dir, err := Dir()
 	if err != nil {
@@ -42,8 +38,7 @@ func DefaultPath() (string, error) {
 	return filepath.Join(dir, "settings.json"), nil
 }
 
-// KeybindsPath returns where people write their own keys: keybinds.conf in
-// Dir. floe only reads it.
+// KeybindsPath returns the path of keybinds.conf, which floe only reads.
 func KeybindsPath() (string, error) {
 	dir, err := Dir()
 	if err != nil {
@@ -52,8 +47,7 @@ func KeybindsPath() (string, error) {
 	return filepath.Join(dir, "keybinds.conf"), nil
 }
 
-// Dir returns floe's config directory: $XDG_CONFIG_HOME/floe, or
-// ~/.config/floe, on every platform.
+// Dir returns floe's config directory, following XDG even on macOS.
 func Dir() (string, error) {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
 		return filepath.Join(dir, "floe"), nil
@@ -65,17 +59,14 @@ func Dir() (string, error) {
 	return filepath.Join(home, ".config", "floe"), nil
 }
 
-// Open loads the settings file at path. A missing file is fine: it is
-// created on the first save. A file that cannot be read or parsed comes back
+// Open loads the settings file at path. One that cannot be read comes back
 // empty with the error, and is not saved over until Reload finds it fixed.
 func Open(path string) (*File, error) {
 	f := &File{path: path}
 	return f, f.Reload()
 }
 
-// Reload reads the file again, for when it was changed by hand or by
-// another client. If it cannot be read, what was loaded before is kept and
-// saving is refused until it can.
+// Reload reads the file again, keeping the old values if it cannot be read.
 func (f *File) Reload() error {
 	d, err := load(f.path)
 	f.mu.Lock()
@@ -109,7 +100,7 @@ func (f *File) Theme() (string, bool) {
 	return f.data.Theme, f.data.Theme != ""
 }
 
-// SetTheme saves the chosen theme name.
+// SetTheme saves the theme name.
 func (f *File) SetTheme(name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -125,8 +116,6 @@ func (f *File) SetTheme(name string) error {
 	return nil
 }
 
-// save writes the file atomically: a crash leaves either the old file or
-// the new one, never half of one.
 func (f *File) save(d data) error {
 	raw, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {

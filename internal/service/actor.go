@@ -9,13 +9,9 @@ import (
 )
 
 var (
-	// errNotAttached is returned for window commands from a client that is
-	// not viewing a session.
-	errNotAttached = errors.New("not attached to a session")
-	// errDisconnected answers a request from a client that has gone.
+	errNotAttached  = errors.New("not attached to a session")
 	errDisconnected = errors.New("client is disconnected")
-	// errStopped answers requests still waiting when the service stops.
-	errStopped = errors.New("the floe server stopped")
+	errStopped      = errors.New("the floe server stopped")
 )
 
 type requestKind int
@@ -26,13 +22,12 @@ const (
 	requestDisconnect
 )
 
-// request is one item in the actor's mailbox.
 type request struct {
 	kind   requestKind
 	client domain.ClientID
 	handle *Client        // requestConnect
 	cmd    domain.Command // requestCommand
-	// reply, for a command sent with Request, receives its result.
+	// reply is set only for a command sent with Request.
 	reply chan<- domain.Result
 }
 
@@ -94,9 +89,7 @@ func (s *Service) handle(req request) {
 			req.answer(domain.Result{Err: errDisconnected})
 			return
 		}
-		// A terminal going to the background is the user leaving it, not
-		// using it, so it is the one command that does not count as
-		// activity.
+		// Backgrounding the terminal is leaving it, not activity.
 		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused {
 			s.server.Touch(req.client)
 		}
@@ -115,8 +108,6 @@ func (s *Service) handle(req request) {
 	}
 }
 
-// answer gives a requested command its result. Commands sent with Apply
-// have no one waiting.
 func (req request) answer(r domain.Result) {
 	if req.reply != nil {
 		req.reply <- r
@@ -131,8 +122,7 @@ func (s *Service) refuseWaiting() {
 	}
 }
 
-// run carries out a client's command and gives its result: those that
-// answer with more than whether they worked here, the rest through apply.
+// run handles the commands that answer with more than an error.
 func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result {
 	switch c := cmd.(type) {
 	case domain.ListWindows:
@@ -153,7 +143,6 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 	return domain.Result{Err: s.apply(client, cmd)}
 }
 
-// apply hands a client's command to the service responsible for it.
 func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	switch c := cmd.(type) {
 	case domain.SetArea:
@@ -230,9 +219,8 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	return s.applyTo(sess, cmd)
 }
 
-// createDetached makes a session that no one is attached to, laid out in
-// the space it will likely be shown in, and starts its first window, so
-// scripts can open windows in it straight away.
+// createDetached starts the first window at once, laid out in the space the
+// session will likely be shown in, so scripts can open windows in it.
 func (s *Service) createDetached(c domain.CreateSession) domain.Result {
 	sess, err := s.sessions.create(c.Name, c.Dir)
 	if err != nil {
@@ -250,7 +238,6 @@ func (s *Service) createDetached(c domain.CreateSession) domain.Result {
 	return domain.Result{Err: fmt.Errorf("session %q ended as it started", sess.Name())}
 }
 
-// killSession ends a session and every window in it.
 func (s *Service) killSession(id domain.SessionID) error {
 	sess, ok := s.server.Session(id)
 	if !ok {
@@ -262,9 +249,8 @@ func (s *Service) killSession(id domain.SessionID) error {
 	return nil
 }
 
-// applyTo carries out a command that acts on one session. Those that start
-// or stop programs, or reach beyond the session, are handled here; the rest
-// only rearrange its windows and go to the domain.
+// applyTo handles commands that start or stop programs or reach beyond the
+// session; the rest only rearrange windows and go to the domain.
 func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	var err error
 	switch c := cmd.(type) {
@@ -298,9 +284,8 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	return nil
 }
 
-// terminalFocus records whether a client's terminal has the desktop's
-// focus. Coming back to it, the user sees the focused window, and its
-// agent with it.
+// terminalFocus marks the focused window, and its agent, seen when the user
+// comes back to the terminal.
 func (s *Service) terminalFocus(client domain.ClientID, focused bool) {
 	s.server.SetClientFocus(client, focused)
 	if !focused {
@@ -315,8 +300,6 @@ func (s *Service) terminalFocus(client domain.ClientID, focused bool) {
 	}
 }
 
-// attach moves a client to a session, resizing both the session it left and
-// the one it joined.
 func (s *Service) attach(client domain.ClientID, sess *domain.Session) error {
 	old, err := s.clients.attach(client, sess.ID())
 	if err != nil {
@@ -335,8 +318,6 @@ func (s *Service) attach(client domain.ClientID, sess *domain.Session) error {
 	return nil
 }
 
-// refreshArea lays a session out in the space its clients give it, and
-// starts its first window once it has space.
 func (s *Service) refreshArea(id domain.SessionID) {
 	sess, ok := s.server.Session(id)
 	if !ok {
@@ -354,9 +335,6 @@ func (s *Service) refreshArea(id domain.SessionID) {
 	}
 }
 
-// paneExited closes the window of a pane whose process ended. One that
-// never started says why to the session's clients; when it was the
-// session's last window, the session ends with that reason.
 func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
@@ -383,8 +361,6 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	}
 }
 
-// removeSession deletes a session and moves its clients to the most
-// recently used remaining session, detaching them if there is none.
 func (s *Service) removeSession(sess *domain.Session, cause error) {
 	clients := s.server.ClientsOf(sess.ID())
 	s.sessions.remove(sess)
@@ -405,7 +381,6 @@ func (s *Service) removeSession(sess *domain.Session, cause error) {
 	s.lifecycle.check()
 }
 
-// notices handles what panes' programs reported.
 func (s *Service) notices(notices []domain.PaneNotice) {
 	for _, n := range notices {
 		sess, ok := s.server.SessionForPane(n.Pane)
@@ -433,8 +408,6 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 	}
 }
 
-// paneOutput tells the clients viewing changed panes to redraw, and marks
-// panes whose programs are printing as busy.
 func (s *Service) paneOutput() {
 	sessions := map[domain.SessionID]bool{}
 	for _, p := range s.host.TakeChanged() {
@@ -459,8 +432,6 @@ func (s *Service) markDirty(id domain.SessionID) {
 	s.dirty[id] = true
 }
 
-// publish brings pane sizes in line with each changed layout and tells the
-// clients about it.
 func (s *Service) publish() {
 	if len(s.dirty) == 0 && !s.listChanged {
 		return

@@ -16,7 +16,7 @@ type reporter struct {
 	seq  int64
 }
 
-// send reports, as one hook does, under one order number.
+// send reports under one order number, as one hook does.
 func (r *reporter) send(reports ...domain.ReportAgent) {
 	r.t.Helper()
 	r.seq++
@@ -42,7 +42,6 @@ func agentOf(t *testing.T, c *testClient, pane domain.PaneID, ok func(domain.Age
 	return view(t, c.layoutUntil(func(s domain.Snapshot) bool { return ok(view(t, s, id).Agent) }), id).Agent
 }
 
-// taskStates says each task's ID and state, for comparing.
 func taskStates(tasks []domain.Task) []string {
 	var out []string
 	for _, t := range tasks {

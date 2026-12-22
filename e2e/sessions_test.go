@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// badge returns the session name shown at the left of the status bar.
 func (tm *term) badge() string {
 	lines := tm.lines()
 	bar := lines[len(lines)-1]

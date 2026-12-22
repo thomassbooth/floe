@@ -74,7 +74,6 @@ func TestACrashedServerIsReplaced(t *testing.T) {
 	again.waitFor("╭─ 2 sh ")
 }
 
-// waitSaved waits until the sessions file in state lists n windows.
 func waitSaved(t *testing.T, state string, n int) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

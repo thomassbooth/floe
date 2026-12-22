@@ -11,11 +11,8 @@ import (
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-// hookAgents are the agents floe can install hooks for.
 var hookAgents = []string{"claude"}
 
-// settingsFor parses the arguments of install and uninstall, and finds
-// the settings file to change.
 func settingsFor(name string, args []string) (string, error) {
 	flags := newFlags("agent " + name)
 	settings := flags.String("settings", "", "the settings file to change")
@@ -35,8 +32,7 @@ func settingsFor(name string, args []string) (string, error) {
 	return hooks.ClaudeSettingsPath(os.Getenv)
 }
 
-// installHooks installs floe's hooks into Claude Code's settings, and
-// floe's skill beside them.
+// installHooks also installs floe's skill beside the hooks.
 func installHooks(args []string) error {
 	path, err := settingsFor("install", args)
 	if err != nil {
@@ -62,8 +58,6 @@ do nothing.
 	return installSkill(hooks.ClaudeSkillPath(path))
 }
 
-// installSkill puts floe's skill for Claude Code at path, or updates it,
-// and says what it did.
 func installSkill(path string) error {
 	sk, err := hooks.InstallClaudeSkill(path)
 	if err != nil {
@@ -86,7 +80,6 @@ coordinate other agents, and name its window after what it is doing.
 	return nil
 }
 
-// uninstallHooks removes floe's hooks from Claude Code's settings.
 func uninstallHooks(args []string) error {
 	path, err := settingsFor("uninstall", args)
 	if err != nil {
@@ -108,8 +101,6 @@ func uninstallHooks(args []string) error {
 	return uninstallSkill(hooks.ClaudeSkillPath(path))
 }
 
-// uninstallSkill removes floe's skill from path, if it is there, and
-// says so.
 func uninstallSkill(path string) error {
 	sk, err := hooks.UninstallClaudeSkill(path)
 	switch {
@@ -123,8 +114,6 @@ func uninstallSkill(path string) error {
 	return nil
 }
 
-// agentStatus says whether this runs inside floe, whether the server is
-// up, and whether Claude Code's hooks are installed.
 func agentStatus(args []string) error {
 	flags := newFlags("agent status")
 	settings := flags.String("settings", "", "Claude Code's settings file")
@@ -201,7 +190,6 @@ func agentStatus(args []string) error {
 	return nil
 }
 
-// count says how many of something there are: "1 agent", "2 agents".
 func count(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one

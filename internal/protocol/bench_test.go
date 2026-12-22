@@ -6,8 +6,8 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// BenchmarkGridRoundTrip measures a request and reply for a large,
-// colorful screen, the most common traffic while drawing.
+// BenchmarkGridRoundTrip uses a large, colorful screen, the most common
+// traffic while drawing.
 func BenchmarkGridRoundTrip(b *testing.B) {
 	size := domain.Size{W: 240, H: 60}
 	grid := domain.Grid{Size: size, Cells: make([]domain.Cell, size.W*size.H)}

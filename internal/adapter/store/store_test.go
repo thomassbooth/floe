@@ -61,9 +61,8 @@ func TestDefaultPathHonorsXDGStateHome(t *testing.T) {
 	}
 }
 
-// requireEveryFieldSet fails unless each field of T, apart from skip, has
-// a value in at least one of items, so a field added later cannot pass the
-// round trip just by being zero on both sides.
+// requireEveryFieldSet stops a field added later from passing the round
+// trip just by being zero on both sides.
 func requireEveryFieldSet[T any](t *testing.T, items []T, skip ...string) {
 	t.Helper()
 	typ := reflect.TypeFor[T]()

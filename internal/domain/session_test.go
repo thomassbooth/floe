@@ -174,8 +174,7 @@ func TestSessionOpenAt(t *testing.T) {
 		t.Fatal("the new window should be focused and on top")
 	}
 
-	// A second one in the same spot steps aside instead of hiding the
-	// first exactly.
+	// A second one in the same spot steps aside instead of hiding the first.
 	w3, _ := s.OpenAt("sh", 3, center)
 	if got := frames(s)[w3.ID]; got != (Rect{X: 22, Y: 7, W: 40, H: 12}) {
 		t.Fatalf("second window = %+v", got)

@@ -12,20 +12,16 @@ import (
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
-// ErrLostServer is why a client is detached when its connection to the
-// server breaks.
+// ErrLostServer detaches a client whose connection to the server broke.
 var ErrLostServer = errors.New("lost the connection to the floe server")
 
-// Client stands in for the service in the UI's process: it offers what the
-// UI needs, over a connection to the server. Its methods are safe to call
-// from any goroutine.
+// Client stands in for the service in the UI's process. It is concurrency safe.
 type Client struct {
 	conn *protocol.Conn
 
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
-	// in holds events waiting for the UI to take them, keeping only the
-	// newest layout of each session.
+	// in keeps only the newest layout of each session.
 	in      *queue.Coalescing[domain.Event, domain.SessionID]
 	events  chan domain.Event
 	changed chan struct{}
@@ -41,9 +37,7 @@ type Client struct {
 	once    sync.Once
 }
 
-// Dial introduces itself to the server over rwc as build and returns the
-// connected client. It fails with an *OtherBuildError when the server runs a
-// different build.
+// Dial connects to the server over rwc, or fails with an *OtherBuildError.
 func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 	conn := protocol.NewConn(rwc)
 	if err := handshake(conn, build); err != nil {
@@ -86,16 +80,13 @@ func handshake(conn *protocol.Conn, build string) error {
 	return nil
 }
 
-// Apply queues a command for the server. It never blocks. If the command
-// fails, a CommandFailed event says so.
+// Apply queues a command without blocking. A failure comes as CommandFailed.
 func (c *Client) Apply(cmd domain.Command) {
 	c.out.Push(protocol.Apply{Command: cmd})
 }
 
-// Request queues a command like Apply, in order with the commands before
-// it, and returns a channel that receives its result once. A failure goes
-// only to the channel, not to the events, and a lost connection gives
-// ErrLostServer. It never blocks.
+// Request queues a command like Apply and returns a channel for its result.
+// A failure goes only to the channel, not to the events.
 func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 	result := make(chan domain.Result, 1)
 	req, reply := c.expect()
@@ -112,16 +103,13 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 	return result
 }
 
-// Events receives everything the server tells this client. It is closed
-// after Detached, which also comes if the connection breaks.
+// Events is closed after Detached, which also comes if the connection breaks.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
-// Changed receives a signal when a pane in the client's session changes.
-// Signals coalesce.
+// Changed signals, coalesced, when a pane in the client's session changes.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
-// Grid asks the server for a pane's screen, scrolled scroll lines up into
-// its history.
+// Grid asks the server for a pane's screen, scrolled scroll lines up.
 func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 	m, ok := c.ask(func(req uint64) protocol.Message {
 		return protocol.GridRequest{ID: req, Pane: id, Scroll: scroll}
@@ -145,8 +133,7 @@ func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
 	return r.State, r.OK
 }
 
-// Close sends what is queued, then disconnects. The client's sessions keep
-// running on the server.
+// Close sends what is queued, then disconnects. Sessions keep running.
 func (c *Client) Close() {
 	c.once.Do(func() {
 		c.closing.Store(true)
@@ -155,8 +142,6 @@ func (c *Client) Close() {
 	<-c.done
 }
 
-// ask sends the request made by build and waits for its reply. It returns
-// false if the connection ends first.
 func (c *Client) ask(build func(req uint64) protocol.Message) (protocol.Message, bool) {
 	req, reply := c.expect()
 	defer c.forget(req)
@@ -169,8 +154,7 @@ func (c *Client) ask(build func(req uint64) protocol.Message) (protocol.Message,
 	}
 }
 
-// expect numbers a new request and returns the channel its reply will come
-// on. Call forget once the reply is in or no longer wanted.
+// expect must be paired with forget.
 func (c *Client) expect() (uint64, <-chan protocol.Message) {
 	reply := make(chan protocol.Message, 1)
 	c.mu.Lock()
@@ -186,7 +170,6 @@ func (c *Client) forget(req uint64) {
 	delete(c.waiting, req)
 }
 
-// answer hands a reply to whoever asked for it.
 func (c *Client) answer(req uint64, m protocol.Message) {
 	c.mu.Lock()
 	reply, ok := c.waiting[req]
@@ -196,8 +179,7 @@ func (c *Client) answer(req uint64, m protocol.Message) {
 	}
 }
 
-// read handles messages from the server until the connection ends, then
-// makes sure the UI hears it is detached.
+// read makes sure the UI always hears Detached when the connection ends.
 func (c *Client) read() {
 	defer close(c.done)
 	detached := false
@@ -233,8 +215,6 @@ func (c *Client) read() {
 	}
 }
 
-// write sends queued messages until the connection ends, or Close asks it
-// to finish.
 func (c *Client) write() {
 	for {
 		select {
@@ -252,8 +232,6 @@ func (c *Client) write() {
 	}
 }
 
-// flush writes everything queued, reporting whether the connection still
-// works.
 func (c *Client) flush() bool {
 	for _, m := range c.out.Drain() {
 		if err := c.conn.Send(m); err != nil {
@@ -268,8 +246,7 @@ func (c *Client) flush() bool {
 func (c *Client) pump() {
 	defer close(c.events)
 	for range c.in.Ready() {
-		// Taking one event at a time leaves the rest queued, where newer
-		// layouts can still replace them while this one waits to be read.
+		// One at a time, so newer layouts can still replace the queued rest.
 		for ev, ok := c.in.Pop(); ok; ev, ok = c.in.Pop() {
 			c.events <- ev
 			if _, ok := ev.(domain.Detached); ok {

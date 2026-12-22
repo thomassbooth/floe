@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// writeKeybinds puts a keybinds.conf in the config directory config.
 func writeKeybinds(t *testing.T, config, text string) {
 	t.Helper()
 	dir := filepath.Join(config, "floe")

@@ -1,12 +1,7 @@
-// Package service runs the multiplexer's sessions for its clients. It is
-// split into small services, one per responsibility (clients, sessions,
-// lifecycle, windows, layout, input), that share the domain server.
-// Commands that only rearrange a session's windows go straight to the
-// domain, with Session.Apply.
-// A single actor goroutine owns that state and hands each request to the
-// service responsible for it, so no locks are needed. Clients connect with
-// Connect, send commands with Client.Apply and learn about changes from
-// Client.Events.
+// Package service runs the multiplexer's sessions for its clients. A single
+// actor goroutine owns all state, shared by small per-responsibility services,
+// so no locks are needed. Clients connect with Connect, send commands with
+// Client.Apply and learn about changes from Client.Events.
 package service
 
 import (
@@ -19,12 +14,10 @@ import (
 
 // Options configures a Service.
 type Options struct {
-	// Title is the title given to new windows.
 	Title string
-	// Now tells the time; time.Now when nil. Tests set it to control time.
+	// Now is time.Now when nil; tests set it to control time.
 	Now func() time.Time
-	// After waits for a duration to pass; a timer's channel when nil.
-	// Tests set it alongside Now.
+	// After is a timer's channel when nil; tests set it alongside Now.
 	After func(time.Duration) <-chan time.Time
 	// Store keeps sessions between runs; nil keeps nothing.
 	Store SessionStore
@@ -83,9 +76,8 @@ func New(host PaneHost, opts Options) *Service {
 	}
 }
 
-// Connect registers a new client. It starts unattached: send
-// AttachSession or CreateSession to show a session, and SetArea to say how
-// big the client's screen is.
+// Connect registers a new client. It starts unattached: send AttachSession or
+// CreateSession to show a session, and SetArea to give its screen size.
 func (s *Service) Connect() *Client {
 	c := newClient(domain.ClientID(s.lastClient.Add(1)), s)
 	s.inbox.Push(request{kind: requestConnect, client: c.id, handle: c})

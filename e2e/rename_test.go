@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// renamed starts floe and names window 1 build.
 func renamed(t *testing.T) *term {
 	t.Helper()
 	tm := launch(t, 100, 30)

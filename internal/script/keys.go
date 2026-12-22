@@ -8,8 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// KeysHelp describes how floe send-keys reads its arguments, for help
-// text.
+// KeysHelp is the help text for how floe send-keys reads its arguments.
 const KeysHelp = `Each argument that names a key is sent as that key: enter, esc, tab,
 space, backspace, up, down, left, right, home, end, pageup, pagedown,
 insert, delete, f1 to f12, and any of them or a character with ctrl+,
@@ -17,7 +16,6 @@ alt+ or shift+ in front, such as ctrl+c. tmux's names, such as Escape,
 BSpace and C-c, work too. Any other argument is typed as text, as is
 every argument with -l.`
 
-// keyAliases are other names for keys, as tmux and people write them.
 var keyAliases = map[string]string{
 	"escape":   "esc",
 	"return":   "enter",
@@ -30,13 +28,11 @@ var keyAliases = map[string]string{
 	"ins":      "insert",
 }
 
-// tmuxMods are the modifier prefixes tmux writes keys with, such as C-c.
 var tmuxMods = map[string]string{"C-": "ctrl+", "M-": "alt+", "S-": "shift+"}
 
-// ParseKeys turns the arguments of floe send-keys into the keys to type,
-// in order: key names as those keys and anything else as the text it
-// spells, or with literal every argument as text. It checks every
-// argument before returning any key, so a mistake types nothing.
+// ParseKeys turns the arguments of floe send-keys into keys: key names as
+// those keys, anything else (or everything, with literal) as text. It
+// checks every argument first, so a mistake types nothing.
 func ParseKeys(args []string, literal bool) ([]domain.Key, error) {
 	if len(args) == 0 {
 		return nil, errors.New("give the keys to send")
@@ -62,9 +58,8 @@ func ParseKeys(args []string, literal bool) ([]domain.Key, error) {
 	return keys, nil
 }
 
-// keyNamed reads an argument as a key name. isKey is false for an
-// argument that is text; err is set for one that starts like a key name,
-// with a modifier, but names no key.
+// keyNamed sets err for an argument that starts with a modifier but names
+// no key, and isKey false for plain text.
 func keyNamed(arg string) (k domain.Key, isKey bool, err error) {
 	name := arg
 	for prefix, mod := range tmuxMods {
@@ -94,8 +89,7 @@ func keyNamed(arg string) (k domain.Key, isKey bool, err error) {
 	}
 	k, err = domain.ParseKey(last)
 	if err != nil || k.Text != "" {
-		// Not a name, or a single character, which typing as text does
-		// just the same.
+		// A single character types the same as text.
 		return domain.Key{}, false, nil
 	}
 	return k, true, nil
@@ -109,9 +103,8 @@ func isModifier(name string) bool {
 	return false
 }
 
-// textKeys spells text as the keys that type it. A newline is enter and
-// a tab is tab, as a terminal sends them; other control characters have
-// to be sent by name.
+// textKeys maps newline to enter and tab to tab, as a terminal sends them;
+// other control characters have to be sent by name.
 func textKeys(text string) ([]domain.Key, error) {
 	keys := make([]domain.Key, 0, len(text))
 	for _, r := range text {

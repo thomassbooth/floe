@@ -1,6 +1,5 @@
-// Package ui is the Bubble Tea client. It translates terminal input into
-// domain commands and draws the session's snapshots. It is the only package
-// that depends on Bubble Tea.
+// Package ui is the Bubble Tea client: it turns terminal input into domain
+// commands and draws the session's snapshots.
 package ui
 
 import (
@@ -13,20 +12,18 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// DefaultFPS is how many times a second, at most, the screen is drawn
-// unless the options say otherwise.
+// DefaultFPS is the most times a second the screen is drawn by default.
 const DefaultFPS = 60
 
-// statusBarHeight is the number of rows below the windows.
 const statusBarHeight = 1
 
 // Backend is what the UI needs from a session.
 type Backend interface {
-	// Apply sends a command without waiting. A failure comes back as a
+	// Apply sends a command without waiting; a failure comes back as a
 	// CommandFailed event.
 	Apply(domain.Command)
-	// Request sends a command in order with those applied, and its result
-	// comes back on the channel instead of as an event.
+	// Request sends a command in order with those applied, returning its
+	// result on the channel instead of as an event.
 	Request(domain.Command) <-chan domain.Result
 	Events() <-chan domain.Event
 	Changed() <-chan struct{}
@@ -39,8 +36,7 @@ type (
 	eventsClosedMsg struct{}
 	changedMsg      struct{}
 	rearmChangedMsg struct{}
-	// frameMsg says a frame has passed since the screen was last drawn.
-	frameMsg struct{}
+	frameMsg        struct{}
 )
 
 // Model is the Bubble Tea model for the multiplexer.
@@ -49,113 +45,88 @@ type Model struct {
 	keys    *input.Machine
 	prefs   Preferences
 	theme   theme.Theme
-	// animate moves windows smoothly into a new layout, and anim is the
-	// move under way, if any.
 	animate bool
 	anim    *animation
-	// dim draws the text of windows without focus faintly.
-	dim bool
-	// openLink opens a link on the desktop; nil where there is no way to.
+	dim     bool
+	// openLink is nil where links cannot be opened.
 	openLink func(url string) error
 	// themeChosen is set once a theme was picked, now or in an earlier run,
-	// so the terminal's background no longer decides it. savedTheme is the
-	// name last read from or saved to the preferences.
-	themeChosen bool
-	savedTheme  string
-	// customThemes are the user's own themes, from the config files.
+	// so the terminal's background no longer decides it.
+	themeChosen  bool
+	savedTheme   string
 	customThemes []theme.Theme
-	// source reads the config files again when they change; nil when they
-	// are read only at startup. configNotice is the problem with them
-	// last reported, if any.
+	// source is nil when the config files are read only at startup.
 	source       ConfigSource
 	configNotice string
 
-	// frameInterval is how often, at most, the screen is drawn, pane output
-	// is checked for and an animation moves on.
+	// frameInterval paces drawing, checking for pane output and animation.
 	frameInterval time.Duration
-	// now tells the time, for spacing out drawing; tests stop the clock.
-	now func() time.Time
-	// frame is the screen as last drawn, with its cursor, and drawnAt
-	// when. framePending is set while drawing waits for the next frame.
-	frame        string
-	cursor       *tea.Cursor
-	drawnAt      time.Time
-	framePending bool
+	now           func() time.Time
+	frame         string
+	cursor        *tea.Cursor
+	drawnAt       time.Time
+	framePending  bool
 
 	width, height int
-	// layout is the session as the server last sent it, in the
-	// coordinates of the area it was given, and snap the same moved to
-	// where it is drawn: right of the sidebar, starting at column
-	// sessionX. Everything that works in screen cells uses snap.
+	// layout is the session as the server sent it, in the coordinates of
+	// the area it was given, and snap the same moved right of the sidebar
+	// to column sessionX. Everything in screen cells uses snap.
 	layout   domain.Snapshot
 	snap     domain.Snapshot
 	sessionX int
-	// areaX is where the area the server was last told about starts.
-	// placing is set while the screen waits for the server to lay the
-	// windows out in it, and placings counts those waits, so that a
-	// timeout knows whether it is about the latest.
+	// areaX is where the area last sent to the server starts. placing is
+	// set while waiting for the server to lay windows out in it, and
+	// placings counts those waits so a timeout knows if it is the latest.
 	areaX    int
 	placing  bool
 	placings int
-	// sidebar is whether this client wants the sidebar, which its key
-	// turns on and off, and sidebarSetting what floe.conf last said.
-	// sidebarDue is when the ages in it next need redrawing, if a tick
-	// is waiting for then.
+	// sidebar is whether this client wants the sidebar, sidebarSetting
+	// what floe.conf last said, and sidebarDue when its ages next need
+	// redrawing.
 	sidebar, sidebarSetting bool
 	sidebarDue              time.Time
 
 	sessions domain.SessionsChanged
 	notice   string
 
-	// overlay takes the keyboard while it is open; nil when none is.
 	overlay overlay
-	// drag is the window move or resize in progress, if any.
-	drag *drag
+	drag    *drag
 	// capture is the window whose program gets the mouse until the button
-	// that was pressed in it is let go.
-	capture *capture
-	// selection is the highlighted text, if any, and lastClick the click
-	// before, for spotting double and triple clicks.
+	// pressed in it is let go.
+	capture   *capture
 	selection *selection
+	// lastClick spots double and triple clicks.
 	lastClick click
-	// info is a passing message for the status bar, like "copied".
-	info string
-	// agents lists the coding agents in every session, as the server last
-	// said. agentsKnown is set once the client knows how things stood
-	// when it connected: the server sends the agents first of all, even
-	// when there are none. alert is a passing message
-	// about one that started waiting for someone.
+	info      string
+	// agentsKnown is set once the server's first AgentsChanged arrives,
+	// which it sends on connect even when there are none.
 	agents      []domain.WindowInfo
 	agentsKnown bool
 	alert       *agentAlert
-	// notify sends desktop notifications through the terminal when an
-	// agent wants someone.
-	notify bool
-	// scroll is how many lines each pane is scrolled up into its history,
-	// and seen how long that history was when last checked, so new output
-	// can be kept from moving a scrolled view.
+	notify      bool
+	// scroll is how far each pane is scrolled into its history, and seen
+	// how long that history was, so new output does not move the view.
 	scroll map[domain.PaneID]int
 	seen   map[domain.PaneID]int
 
 	// Err is set when the client was detached because of a failure.
 	Err error
-	// DetachedFrom names the session that was showing when the user
-	// detached; empty unless they did.
+	// DetachedFrom names the session the user detached from; empty unless
+	// they did.
 	DetachedFrom string
 }
 
 // Options are the client's choices.
 type Options struct {
-	// Config is what the config files said at startup. Its notice shows
-	// in the status bar until the first key.
+	// Config is what the config files said at startup.
 	Config Config
-	// Source reads them again when they change, or on request; nil reads
-	// them only at startup.
+	// Source reads them again when they change; nil reads them only at
+	// startup.
 	Source ConfigSource
 	// Prefs keeps the theme; nil remembers nothing.
 	Prefs Preferences
-	// OpenLink opens a link on the desktop. Nil means links cannot be opened
-	// from here, and following one copies it instead.
+	// OpenLink opens a link on the desktop. Nil makes following a link
+	// copy it instead.
 	OpenLink func(url string) error
 }
 
@@ -186,11 +157,9 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// Update implements tea.Model. Bubble Tea asks for the view after every
-// message but writes to the terminal at most once a frame, so the screen is
-// drawn here, at most once a frame, rather than in View. A drag sends
-// messages faster than that, and drawing for each one fell ever further
-// behind the mouse on a large screen.
+// Update implements tea.Model. The screen is drawn here at most once a frame
+// rather than in View, which Bubble Tea calls after every message: drawing
+// for each drag message fell ever further behind the mouse.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(frameMsg); ok {
 		m.framePending = false
@@ -201,8 +170,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmd, m.tickSidebar(), m.redraw())
 }
 
-// redraw draws the screen now if a frame has passed since it was last
-// drawn, or else asks to once one has.
 func (m *Model) redraw() tea.Cmd {
 	if m.framePending {
 		return nil
@@ -314,8 +281,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case changedMsg:
 		m.holdScrolledViews()
-		// Redraw now, then wait a frame before listening again so a busy
-		// pane cannot redraw more than once per frame.
+		// Wait a frame before listening again so a busy pane cannot redraw
+		// more than once per frame.
 		return m, tea.Tick(m.frameInterval, func(time.Time) tea.Msg { return rearmChangedMsg{} })
 
 	case rearmChangedMsg:
@@ -330,7 +297,6 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleKey routes a key to the open overlay, or else to the key machine.
 func (m *Model) handleKey(k domain.Key) tea.Cmd {
 	if m.overlay != nil {
 		return m.keyToOverlay(k)
@@ -344,7 +310,6 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 	return cmd
 }
 
-// apply sends a command, if there is one, without waiting for it.
 func (m *Model) apply(cmd domain.Command) {
 	if cmd == nil {
 		return
@@ -353,8 +318,7 @@ func (m *Model) apply(cmd domain.Command) {
 	m.unscrollOnInput(cmd)
 }
 
-// runAction does what a binding asks of the client itself. It returns any
-// work to be done outside the model.
+// runAction does what a binding asks of the client itself.
 func (m *Model) runAction(a input.Action) tea.Cmd {
 	switch a {
 	case input.ActionAgents:
@@ -379,9 +343,8 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 	return nil
 }
 
-// promptWindowName asks for a new name for a window. The prompt starts with
-// the name it has now, not its title, so that enter on an unnamed window does
-// not freeze the title as a name.
+// promptWindowName starts from the window's name, not its title, so enter on
+// an unnamed window does not freeze the title as a name.
 func (m *Model) promptWindowName(w domain.WindowView) {
 	id := w.ID
 	m.overlay = newPrompt("rename window", w.Name, func(name string) domain.Command {
@@ -389,7 +352,6 @@ func (m *Model) promptWindowName(w domain.WindowView) {
 	})
 }
 
-// keepTheme switches to t for good, remembering it for the next run.
 func (m *Model) keepTheme(t theme.Theme) {
 	m.theme = t
 	m.themeChosen = true
@@ -401,7 +363,6 @@ func (m *Model) keepTheme(t theme.Theme) {
 	}
 }
 
-// statusBarRow is the screen row the status bar is drawn on.
 func (m Model) statusBarRow() int {
 	return m.height - statusBarHeight
 }
@@ -425,8 +386,8 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "floe"
-	// Knowing when the terminal is in the background lets an agent that
-	// needs someone notify the desktop even about the window on screen.
+	// Lets an agent notify the desktop even about the window on screen
+	// while the terminal is in the background.
 	v.ReportFocus = true
 	v.Cursor = m.cursor
 	return v

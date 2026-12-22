@@ -7,7 +7,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// view returns window id as a snapshot shows it.
 func view(t *testing.T, snap domain.Snapshot, id domain.WindowID) domain.WindowView {
 	t.Helper()
 	for _, w := range snap.Windows {

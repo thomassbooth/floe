@@ -5,64 +5,51 @@ import (
 	"time"
 )
 
-// Limits on an agent's activity, so a runaway hook cannot flood the
-// sidebar or the wire.
+// Limits so a runaway hook cannot flood the sidebar or the wire.
 const (
-	// maxAgentBranch is longer than the sidebar shows, which cuts it
-	// short, so that what it keeps is what git calls the branch.
+	// maxAgentBranch exceeds what the sidebar shows, so the stored name is
+	// git's full one.
 	maxAgentBranch   = 128
 	maxTaskKind      = 32
 	maxTaskID        = 64
 	maxTaskDescribed = 80
-	// maxTasks is how many subagents an agent keeps; the oldest finished
-	// ones make way first.
-	maxTasks = 8
+	maxTasks         = 8
 )
 
-// Task is a subagent that a coding agent started to work on part of its
-// job, such as one Claude Code sends to explore the code.
+// Task is a subagent that a coding agent started, such as a Claude Code
+// Explore agent.
 type Task struct {
-	// ID is the agent's own name for the subagent. It is empty until a
-	// report says it, since an agent may announce a subagent before the
-	// subagent has one.
-	ID string
-	// Kind is what sort of subagent it is, such as "Explore".
-	Kind string
-	// Description says in a few words what it was asked to do.
+	// ID is empty until a report names it, since an agent may announce a
+	// subagent before it has one.
+	ID          string
+	Kind        string
 	Description string
-	// State is AgentWorking or AgentBlocked while it runs, and AgentIdle
-	// once it has finished.
+	// State is AgentIdle once the subagent has finished.
 	State AgentState
 	// Message says what a blocked subagent is asking.
 	Message string
-	// Since is when it entered its state.
-	Since time.Time
+	Since   time.Time
 }
 
-// Finished reports whether the subagent is done with its job.
+// Finished reports whether the subagent is done.
 func (t Task) Finished() bool { return t.State == AgentIdle }
 
 // TaskReport is what an agent says about one of its subagents.
 type TaskReport struct {
-	// ID names the subagent. An empty ID announces a new subagent whose
-	// ID the agent does not know yet.
+	// An empty ID announces a new subagent not yet named.
 	ID          string
 	Kind        string
 	Description string
-	// State is the subagent's state, AgentIdle once it has finished.
-	State   AgentState
-	Message string
+	State       AgentState
+	Message     string
 }
 
-// UpdateTasks applies a report about a subagent to an agent's subagents
-// and returns them. It never changes tasks in place, since they may be
-// shared with a snapshot already sent to clients.
+// UpdateTasks applies a report to an agent's subagents. It never changes
+// tasks in place, since a snapshot sent to clients may share them.
 //
-// A report with an ID goes to the subagent with that ID. Failing that, it
-// names a subagent announced earlier without an ID: the oldest such one
-// of the same kind and, when the report has one, the same description,
-// because agents start subagents in the order they announced them.
-// Failing that too, it is a subagent floe has not heard of.
+// A report goes to the subagent with its ID, else to the oldest unnamed one
+// of the same kind and description, since agents start subagents in the
+// order they announced them, else to a new subagent.
 func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	r.ID = CleanAgentText(r.ID, maxTaskID)
 	r.Kind = CleanAgentText(r.Kind, maxTaskKind)
@@ -119,8 +106,7 @@ func trimTasks(tasks []Task) []Task {
 	return tasks
 }
 
-// ForgetFinished returns the subagents still running, as when an agent
-// starts on a new prompt and what it did for the last one is past.
+// ForgetFinished returns the subagents still running, for a new prompt.
 func ForgetFinished(tasks []Task) []Task {
 	out := slices.DeleteFunc(slices.Clone(tasks), Task.Finished)
 	if len(out) == 0 {
@@ -129,11 +115,9 @@ func ForgetFinished(tasks []Task) []Task {
 	return out
 }
 
-// SettleTasks returns the subagents once an agent has said which of them
-// are still running: those it names keep running, and are added if floe
-// had not heard of them, while every other one has finished. An agent may
-// stop without saying first that its subagents did, as when someone
-// interrupts it, and without this they would look busy for ever.
+// SettleTasks marks every subagent not in running as finished, adding any
+// in running floe had not heard of. An interrupted agent stops without
+// reporting its subagents done, and without this they would look busy forever.
 func SettleTasks(tasks []Task, running []TaskReport, now time.Time) []Task {
 	ids := make(map[string]bool, len(running))
 	for _, r := range running {
@@ -159,9 +143,8 @@ func SettleTasks(tasks []Task, running []TaskReport, now time.Time) []Task {
 	return out
 }
 
-// TasksState sums up the subagents for the window they run in: blocked
-// when one is waiting for an answer, with its question, or else working
-// when one is still running. It reports false when none is doing either.
+// TasksState sums up the subagents: blocked with its question if one is
+// blocked, else working if one runs. It reports false when neither holds.
 func TasksState(tasks []Task) (AgentState, string, bool) {
 	if i := slices.IndexFunc(tasks, func(t Task) bool { return t.State == AgentBlocked }); i >= 0 {
 		return AgentBlocked, tasks[i].Message, true

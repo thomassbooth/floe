@@ -74,19 +74,16 @@ used one.`,
 	}
 }
 
-// sessionJSON is how --json describes a session.
 type sessionJSON struct {
 	Name    string `json:"name"`
 	Windows int    `json:"windows"`
-	// Clients counts the terminals attached to it.
-	Clients int `json:"clients"`
+	Clients int    `json:"clients"`
 }
 
 func toSessionJSON(s domain.SessionInfo) sessionJSON {
 	return sessionJSON{Name: s.Name, Windows: s.Windows, Clients: s.Clients}
 }
 
-// listSessions prints every session.
 func listSessions(args []string) error {
 	flags := newFlags("ls")
 	asJSON := flags.Bool("json", false, "print JSON")
@@ -120,8 +117,8 @@ func listSessions(args []string) error {
 	})
 }
 
-// sessionName reads a session's name from -t or the one argument, which
-// mean the same, as in tmux and as people tend to type it.
+// sessionName takes -t or the one argument, which mean the same, as in
+// tmux.
 func sessionName(flags interface{ Name() string }, flagged string, rest []string) (string, error) {
 	switch {
 	case len(rest) > 1 || (len(rest) == 1 && flagged != ""):
@@ -132,7 +129,6 @@ func sessionName(flags interface{ Name() string }, flagged string, rest []string
 	return flagged, nil
 }
 
-// attach shows a session in this terminal.
 func attach(args []string) error {
 	flags := newFlags("attach")
 	flagged := flags.String("t", "", "the session to attach to")
@@ -147,7 +143,6 @@ func attach(args []string) error {
 	return runClient(domain.AttachSession{Name: name})
 }
 
-// newSession makes a session, and shows it here unless -d.
 func newSession(args []string) error {
 	flags := newFlags("new")
 	name := flags.String("s", "", "the session's name")
@@ -192,7 +187,6 @@ func newSession(args []string) error {
 	return err
 }
 
-// renameSession renames a session.
 func renameSession(args []string) error {
 	flags := newFlags("rename-session")
 	target := flags.String("t", "", "the session to rename")
@@ -209,7 +203,6 @@ func renameSession(args []string) error {
 	})
 }
 
-// killSession ends a session.
 func killSession(args []string) error {
 	flags := newFlags("kill-session")
 	flagged := flags.String("t", "", "the session to end")
@@ -226,9 +219,8 @@ func killSession(args []string) error {
 	})
 }
 
-// onSession sends a script's command to the session called name, or
-// with no name to the session the command runs in, or the most recently
-// used.
+// onSession aims cmd at the session called name, else this session, else
+// the most recently used.
 func (c *serverConn) onSession(name string, cmd domain.Command) domain.Result {
 	if name == "" {
 		return request(c.client, domain.Scripted{Pane: c.here, Command: cmd})

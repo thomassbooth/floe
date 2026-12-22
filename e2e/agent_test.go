@@ -27,14 +27,13 @@ func TestAnAgentReportShowsOnItsWindow(t *testing.T) {
 	tm.waitFor(`unknown agent state "asleep"`)
 }
 
-// ran is what a floe command run by a test printed, and how it exited.
 type ran struct {
 	stdout, stderr string
 	code           int
 }
 
-// floe runs floe with args against this terminal's server, from outside
-// floe, as a script in another terminal would, with stdin as its input.
+// floe runs floe against this terminal's server from outside floe, as a
+// script in another terminal would.
 func (tm *term) floe(stdin string, args ...string) ran {
 	tm.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -55,7 +54,6 @@ func (tm *term) floe(stdin string, args ...string) ran {
 	return ran{stdout: stdout.String(), stderr: stderr.String(), code: cmd.ProcessState.ExitCode()}
 }
 
-// mustFloe runs floe like floe, and fails the test unless it succeeds.
 func (tm *term) mustFloe(args ...string) string {
 	tm.t.Helper()
 	r := tm.floe("", args...)
@@ -65,8 +63,6 @@ func (tm *term) mustFloe(args ...string) string {
 	return r.stdout
 }
 
-// expectExit runs floe and checks its exit code and that its error says
-// what it should.
 func (tm *term) expectExit(code int, says string, args ...string) {
 	tm.t.Helper()
 	r := tm.floe("", args...)
@@ -75,9 +71,9 @@ func (tm *term) expectExit(code int, says string, args ...string) {
 	}
 }
 
-// fakeAgent writes a script that plays a coding agent reporting to floe:
-// idle until it reads a line, then working while it answers "got: LINE".
-// "block" leaves it blocked with a question, and "quit" ends it.
+// fakeAgent writes a script that plays a coding agent: it answers each line
+// with "got: LINE", "block" leaves it blocked with a question, and "quit"
+// ends it.
 func fakeAgent(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-agent")
@@ -355,7 +351,6 @@ func TestAgentStartInAWorktree(t *testing.T) {
 	waitForFile(t, where, want+"\n")
 }
 
-// waitForFile waits until the file at path holds want.
 func waitForFile(t *testing.T, path, want string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

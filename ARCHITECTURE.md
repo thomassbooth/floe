@@ -240,6 +240,25 @@ says it is floe's, so a later install replaces it and uninstall removes it
 while a file of someone else's by that name is left alone
 (`adapter/hooks/skill.go`).
 
+### Where the screen rules come from
+
+The strings in `adapter/terminal/agents.go` were checked in December 2026
+against:
+
+- Claude Code: its 2.1.332 binary (`strings`) and screens captured in a
+  floe pane, plus [herdr's rules](https://github.com/herdrdev/herdr/blob/master/distribution/agent-detection/claude.toml) (Apache-2.0).
+- Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
+  snapshot tests in [openai/codex](https://github.com/openai/codex), and
+  herdr's `codex.toml`.
+- Gemini CLI: `ToolConfirmationMessage.tsx`, its snapshots and
+  `LoadingIndicator.tsx` in
+  [google-gemini/gemini-cli](https://github.com/google-gemini/gemini-cli).
+  Qwen Code is a fork of it.
+- OpenCode, Amp and Cursor's agent: herdr's `opencode.toml`, `amp.toml`
+  and `cursor.toml`.
+- Aider: `aider/io.py` (`confirm_ask` and the `> ` prompt) in
+  [Aider-AI/aider](https://github.com/Aider-AI/aider).
+
 ## Why the split was cheap
 
 The UI only knows the `ui.Backend` port, and the service only knows its own

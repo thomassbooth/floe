@@ -1,6 +1,5 @@
-// Package domain holds the multiplexer's core model: sessions, windows,
-// layout engines, commands and events. It is pure Go with no IO and no
-// third-party imports, so every rule here is testable without a terminal.
+// Package domain holds floe's core model: sessions, windows, layout,
+// commands and events. It does no IO and imports nothing.
 package domain
 
 // Point is a cell position, with X growing right and Y growing down.
@@ -35,8 +34,7 @@ func (r Rect) Contains(x, y int) bool {
 	return x >= r.X && x < r.Right() && y >= r.Y && y < r.Bottom()
 }
 
-// Inset shrinks the rectangle by n cells on every side. The result never has
-// a negative size.
+// Inset shrinks the rectangle by n cells on every side, never below size 0.
 func (r Rect) Inset(n int) Rect {
 	out := Rect{X: r.X + n, Y: r.Y + n, W: r.W - 2*n, H: r.H - 2*n}
 	out.W = max(out.W, 0)

@@ -14,7 +14,6 @@ func newLifecycleService(server *domain.Server, sessions *sessionService) *lifec
 	return &lifecycleService{server: server, sessions: sessions}
 }
 
-// check stops the service if no sessions remain.
 func (l *lifecycleService) check() {
 	if l.sessions.created() && l.server.Len() == 0 {
 		l.isDone = true

@@ -9,21 +9,18 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// ErrNoTarget is wrapped by every error for a target that names no window,
-// so a caller can tell "there is no such window" from other failures.
+// ErrNoTarget is wrapped by every error for a target that names no window.
 var ErrNoTarget = errors.New("no such window")
 
-// Place is where a script runs, which a target without a session is
-// relative to.
+// Place is where a script runs, for targets without a session.
 type Place struct {
-	// Pane is the pane the script runs in, or zero outside floe.
+	// Pane is zero outside floe.
 	Pane domain.PaneID
-	// Recent is the session used most recently, which a window named
-	// without its session belongs to outside floe.
+	// Recent is the session a bare window belongs to outside floe.
 	Recent domain.SessionID
 }
 
-// TargetHelp describes the ways to name a window, for help text.
+// TargetHelp is the help text for the ways to name a window.
 const TargetHelp = `A TARGET names a window:
   SESSION:WINDOW   a window of a session, such as main:2 or main:logs
   WINDOW           a window of this session (inside floe) or else of the
@@ -31,9 +28,8 @@ const TargetHelp = `A TARGET names a window:
   . or nothing     this window, inside floe
 A window's name is the one it was given, or else its title.`
 
-// ResolveTarget finds the window a target names among windows. A window
-// is named by its number or its label, numbers first; a label must name
-// only one window of its session.
+// ResolveTarget finds the window a target names, by number first and then
+// by label; a label must name only one window of its session.
 func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain.WindowInfo, error) {
 	if target == "" || target == "." {
 		if at.Pane == 0 {
@@ -81,8 +77,7 @@ func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain
 	return domain.WindowInfo{}, fmt.Errorf("%q could be any of %s; name it by number", target, strings.Join(names, ", "))
 }
 
-// inHere finds a window in the session a target without one means: that
-// of the pane the script runs in, or else the most recent.
+// inHere looks in the script's own session, or else the most recent one.
 func inHere(window string, windows []domain.WindowInfo, at Place) []domain.WindowInfo {
 	session := at.Recent
 	for _, w := range windows {
@@ -93,8 +88,6 @@ func inHere(window string, windows []domain.WindowInfo, at Place) []domain.Windo
 	return inSession(window, windows, func(w domain.WindowInfo) bool { return w.Session == session })
 }
 
-// inSession finds the windows of one session that window names: the one
-// with that number, or else those with that label.
 func inSession(window string, windows []domain.WindowInfo, of func(domain.WindowInfo) bool) []domain.WindowInfo {
 	if window == "" {
 		return nil
@@ -115,8 +108,7 @@ func inSession(window string, windows []domain.WindowInfo, of func(domain.Window
 	return out
 }
 
-// dedup drops windows found twice, as by two splits of one target, in
-// place, and returns what is left.
+// dedup drops windows found twice, as by two splits of one target.
 func dedup(ws []domain.WindowInfo) []domain.WindowInfo {
 	out := ws[:0]
 	for _, w := range ws {

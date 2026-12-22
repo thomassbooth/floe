@@ -8,8 +8,7 @@ import (
 )
 
 // Write replaces the file at path with data, creating its directory if
-// needed. It writes a temporary file beside it and renames it into place,
-// so readers see either the old contents or the new, never a mix.
+// needed. Readers see either the old contents or the new, never a mix.
 func Write(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

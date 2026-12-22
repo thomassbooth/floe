@@ -16,11 +16,9 @@ const (
 )
 
 // ZoneAt returns the zone a window dragged with the pointer at p snaps to.
-// Only the left and right edges of the area snap, so a drop anywhere else
-// places the window freely, and the top row stays free for title bars. The
-// top or bottom quarter of an edge picks a corner quarter, the rest of it a
-// half. Positions past the area, such as on the status bar below it, count
-// as its nearest edge.
+// Only the left and right edges snap, leaving the top row free for title
+// bars. An edge's top or bottom quarter picks a corner, the rest a half.
+// Points past the area, such as on the status bar, count as its nearest edge.
 func ZoneAt(p Point, area Rect) Zone {
 	if area.Empty() {
 		return ZoneNone
@@ -79,9 +77,8 @@ func (z Zone) Rect(area Rect) Rect {
 	return Rect{}
 }
 
-// Tile returns n rectangles that cover area together, no gaps or overlaps:
-// the whole area for one window, halves for two, a half and two quarters
-// for three, and beyond that a grid of near-square cells whose last row
+// Tile returns n rectangles that exactly cover area: halves for two, a half
+// and two quarters for three, else a near-square grid whose last row
 // stretches to stay full.
 func Tile(n int, area Rect) []Rect {
 	switch {
@@ -109,8 +106,8 @@ func Tile(n int, area Rect) []Rect {
 	return out
 }
 
-// edge returns where the i-th of k equal parts of a span starts, so the
-// parts always add up to the whole span.
+// edge returns where the i-th of k equal parts of a span starts, rounding
+// so the parts add up to the whole.
 func edge(start, length, i, k int) int {
 	return start + int(math.Round(float64(i*length)/float64(k)))
 }

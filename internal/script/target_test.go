@@ -8,9 +8,8 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// targetWindows is two sessions: main, with windows 1 "sh", 2 "logs" and
-// 3 "sh", and "a:b", whose name has a colon, with window 1 "x:y" and
-// window 7 named "2".
+// targetWindows has a session "a:b" whose name holds a colon and a window
+// named "2", to test ambiguous targets.
 var targetWindows = []domain.WindowInfo{
 	{Session: 1, SessionName: "main", Window: 1, Pane: 1, Label: "sh"},
 	{Session: 1, SessionName: "main", Window: 2, Pane: 2, Label: "logs"},

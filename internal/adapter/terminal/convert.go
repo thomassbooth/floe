@@ -126,8 +126,8 @@ func fromVTCell(c *uv.Cell) domain.Cell {
 	return out
 }
 
-// fromColor keeps palette colors as palette colors, so the terminal floe runs
-// in still draws them from its own theme.
+// fromColor keeps palette colors as such, so the outer terminal draws them
+// from its own theme.
 func fromColor(c color.Color) domain.Color {
 	switch c := c.(type) {
 	case nil:

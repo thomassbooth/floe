@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// processName returns the short command name of a process.
 func processName(pid int) (string, bool) {
 	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
 	if err != nil {
@@ -16,14 +15,12 @@ func processName(pid int) (string, bool) {
 	return name, name != ""
 }
 
-// workingDir returns a process's current directory.
 func workingDir(pid int) (string, bool) {
 	dir, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
 	return dir, err == nil
 }
 
-// processArgs returns what a process was started as, from /proc. The
-// environment is readable only for processes of the same user.
+// processArgs can read the environment only of the same user's processes.
 func processArgs(pid int) (procArgs, bool) {
 	dir := "/proc/" + strconv.Itoa(pid)
 	cmdline, err := os.ReadFile(dir + "/cmdline")

@@ -5,17 +5,14 @@ type Event interface {
 	event()
 }
 
-// LayoutChanged carries the new state of the client's session after windows
-// were added, removed, moved, resized or refocused, or the client switched
-// sessions.
+// LayoutChanged carries the new state of the client's session.
 type LayoutChanged struct {
 	Snapshot Snapshot
 }
 
-// Supersedes reports the session whose whole state ev carries, if any. A
-// newer event for the same session makes ev stale, so a client that has
-// fallen behind can skip it: only layouts qualify, since every other event
-// matters on its own or in order.
+// Supersedes reports the session whose whole state ev carries, if any, so a
+// lagging client can skip it when a newer one follows. Only layouts qualify;
+// every other event matters on its own or in order.
 func Supersedes(ev Event) (SessionID, bool) {
 	if l, ok := ev.(LayoutChanged); ok {
 		return l.Snapshot.Session, true
@@ -23,46 +20,41 @@ func Supersedes(ev Event) (SessionID, bool) {
 	return 0, false
 }
 
-// SessionsChanged lists every session after one was created, renamed,
-// removed or changed its windows.
+// SessionsChanged lists every session after any of them changed.
 type SessionsChanged struct {
 	Sessions []SessionInfo
 	// Current is the session the client is attached to.
 	Current SessionID
 }
 
-// ClipboardSet asks the client to put Text on its clipboard, because a
-// program in the client's session copied it.
+// ClipboardSet asks the client to put Text, copied by a program in its
+// session, on its clipboard.
 type ClipboardSet struct {
 	Text string
 }
 
-// CommandFailed reports a command that could not be carried out, when the
-// client sent it without asking for its result. It also reports problems
-// on the server that no command caused, such as a session failing to
-// start; Command is nil then.
+// CommandFailed reports a failed command sent without asking for its
+// result, or, with a nil Command, a server problem no command caused.
 type CommandFailed struct {
 	Command Command
 	Err     error
 }
 
-// Detached is the last event a client receives: it is no longer attached to
-// any session. Err is set when this happened because of a failure.
+// Detached is the last event a client receives. Err is set when a failure
+// caused it.
 type Detached struct {
 	Err error
 }
 
-// AgentsChanged lists every window with a coding agent in it, in every
-// session. Every client gets it when it connects, then after any of them
-// changed, attached or not.
+// AgentsChanged lists every window with a coding agent, in every session.
+// Every client gets it on connecting and after any change, attached or not.
 type AgentsChanged struct {
 	Agents []WindowInfo
 }
 
-// AgentNeedsYou asks a client to raise a desktop notification about an
-// agent that has just become blocked or done unseen. Only the most
-// recently active client gets it, so one agent raises one notification
-// however many terminals are attached.
+// AgentNeedsYou asks a client to notify the desktop of an agent that just
+// became blocked or done unseen. Only the most recently active client gets
+// it, so each agent raises one notification however many are attached.
 type AgentNeedsYou struct {
 	Agent WindowInfo
 }

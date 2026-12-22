@@ -2,8 +2,7 @@ package domain
 
 import "slices"
 
-// Stack holds free-moving windows: where each one is and the order they are
-// stacked in, back to front.
+// Stack holds window frames and their stacking order, back to front.
 type Stack struct {
 	order  []WindowID
 	frames map[WindowID]Rect
@@ -25,7 +24,7 @@ func (s *Stack) Add(id WindowID, frame Rect) {
 	s.frames[id] = frame
 }
 
-// Remove takes a window out. It reports whether the window was there.
+// Remove takes a window out and reports whether it was there.
 func (s *Stack) Remove(id WindowID) bool {
 	if _, ok := s.frames[id]; !ok {
 		return false
@@ -35,7 +34,7 @@ func (s *Stack) Remove(id WindowID) bool {
 	return true
 }
 
-// Raise moves a window to the top. It reports whether the order changed.
+// Raise moves a window to the top and reports whether the order changed.
 func (s *Stack) Raise(id WindowID) bool {
 	i := slices.Index(s.order, id)
 	if i < 0 || i == len(s.order)-1 {
@@ -45,8 +44,8 @@ func (s *Stack) Raise(id WindowID) bool {
 	return true
 }
 
-// Lower moves a window to just behind another. It reports whether the
-// order changed.
+// Lower moves a window to just behind another and reports whether the order
+// changed.
 func (s *Stack) Lower(id, behind WindowID) bool {
 	i, j := slices.Index(s.order, id), slices.Index(s.order, behind)
 	if i < 0 || j < 0 || i == j || i == j-1 {
@@ -63,7 +62,7 @@ func (s *Stack) Frame(id WindowID) (Rect, bool) {
 	return r, ok
 }
 
-// SetFrame moves a window. It reports whether the frame changed.
+// SetFrame moves a window and reports whether the frame changed.
 func (s *Stack) SetFrame(id WindowID, r Rect) bool {
 	old, ok := s.frames[id]
 	if !ok || old == r {

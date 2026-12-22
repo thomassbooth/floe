@@ -6,9 +6,8 @@ import "runtime/debug"
 // go build -ldflags "-X main.version=v1.2.3".
 var version string
 
-// release returns this build's version: the stamped one, else the one Go
-// records, which is the tag for "go install ...@v1.2.3" and a commit-based
-// version for a local build, else "dev".
+// release is the stamped version, else the one Go records (the tag for
+// "go install ...@v1.2.3", commit-based for a local build), else "dev".
 func release() string {
 	if version != "" {
 		return version

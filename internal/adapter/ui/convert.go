@@ -37,8 +37,8 @@ var specialKeys = map[rune]rune{
 	tea.KeyF12:    domain.KeyF12,
 }
 
-// toDomainKey translates a Bubble Tea key press. It reports false for keys
-// the multiplexer does not support yet, such as keypad keys.
+// toDomainKey reports false for keys not supported yet, such as keypad
+// keys.
 func toDomainKey(k tea.Key) (domain.Key, bool) {
 	mod := toDomainMod(k.Mod)
 
@@ -120,8 +120,8 @@ func toUVCell(c domain.Cell) uv.Cell {
 	return out
 }
 
-// toColor turns a cell color back into one the terminal draws the same way
-// the program meant it: palette colors stay palette colors.
+// toColor keeps palette colors as palette colors, so the terminal draws
+// them as the program meant.
 func toColor(c domain.Color) color.Color {
 	switch c.Kind {
 	case domain.ColorBasic:

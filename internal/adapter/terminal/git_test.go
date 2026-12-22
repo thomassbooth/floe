@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// write makes a file at path with content, and the directories it is in.
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -24,8 +23,8 @@ func TestTheBranchADirectoryIsOn(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, "internal", "auth"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// A worktree of the repository, beside it, as floe agent start
-	// --worktree makes them.
+	// A worktree beside the repository, as floe agent start --worktree
+	// makes them.
 	tree := filepath.Join(root, "repo-worktrees", "fix")
 	write(t, filepath.Join(repo, ".git", "worktrees", "fix", "HEAD"), "ref: refs/heads/fix\n")
 	write(t, filepath.Join(tree, ".git"), "gitdir: "+filepath.Join(repo, ".git", "worktrees", "fix")+"\n")

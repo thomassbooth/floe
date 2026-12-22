@@ -10,10 +10,8 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// columnGap separates the groups of the which-key popup.
 const columnGap = 4
 
-// whichKeyGroup is one section of the popup: a heading and its entries.
 type whichKeyGroup struct {
 	name    string
 	entries []hint
@@ -21,12 +19,10 @@ type whichKeyGroup struct {
 	width   int // width of the whole section
 }
 
-// drawWhichKey shows every binding after the prefix key, grouped into
-// sections, in a panel at the bottom right of area. Sections sit side by
-// side as far as they fit and stack where they do not.
+// drawWhichKey shows every binding after the prefix key in a panel at the
+// bottom right of area.
 func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
-	// Stay off the outermost cells, where window frames usually are, and
-	// leave a gap on the right.
+	// Stay off the outermost cells, where window frames usually are.
 	area = area.Inset(1)
 	area.W--
 	t := m.theme
@@ -39,14 +35,11 @@ func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
 	if len(groups) == 0 {
 		return
 	}
-	// The footer drops its first tip when space is tight.
 	footer := m.keys.Keymap().Prefix.String() + " again sends it · esc cancel"
 	if lipgloss.Width(footer)+4 > area.W {
 		footer = "esc cancel"
 	}
 
-	// The sections go side by side as far as the width allows, inside
-	// the border and padding, and stack where it does not.
 	columns := packWhichKey(groups, area.W-4)
 	inner := max(columnsWidth(columns), lipgloss.Width(footer))
 
@@ -59,8 +52,6 @@ func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
 		return key.Render(pad(joinKeys(e.keys), g.keyW)) + panel.Render("  ") + panel.Render(pad(e.help, g.width-g.keyW-2))
 	}
 
-	// Lay out each column's lines, a blank line between its sections,
-	// then put the columns side by side.
 	var lines [][]string
 	height := 0
 	for _, col := range columns {
@@ -108,12 +99,9 @@ func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
 	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, min(w, area.W), min(h, area.H)))
 }
 
-// packWhichKey splits the sections, in order, into columns no wider
-// together than room, picking the split with the fewest rows, and of those
-// the one with the most columns. A column with more than one section has
-// them share a key column so their text lines up, and every section in a
-// column is as wide as the column. When nothing fits, all of them stack in
-// one column.
+// packWhichKey splits the sections, in order, into columns that fit room,
+// picking the fewest rows and then the most columns. When nothing fits,
+// they all stack in one column.
 func packWhichKey(groups []whichKeyGroup, room int) [][]whichKeyGroup {
 	var best [][]whichKeyGroup
 	bestH := 0
@@ -144,8 +132,8 @@ func packWhichKey(groups []whichKeyGroup, room int) [][]whichKeyGroup {
 	return best
 }
 
-// alignColumn gives the sections of one column a shared key column and
-// width.
+// alignColumn gives a column's sections a shared key column and width, so
+// their text lines up.
 func alignColumn(col []whichKeyGroup) []whichKeyGroup {
 	col = slices.Clone(col)
 	keyW, width := 0, 0
@@ -164,8 +152,6 @@ func alignColumn(col []whichKeyGroup) []whichKeyGroup {
 	return col
 }
 
-// columnHeight is how many lines a column takes: each section's heading
-// and entries, with a blank line between sections.
 func columnHeight(col []whichKeyGroup) int {
 	h := len(col) - 1
 	for _, g := range col {
@@ -174,7 +160,6 @@ func columnHeight(col []whichKeyGroup) int {
 	return h
 }
 
-// columnsWidth is how wide columns are side by side.
 func columnsWidth(columns [][]whichKeyGroup) int {
 	w := -columnGap
 	for _, col := range columns {
@@ -183,7 +168,6 @@ func columnsWidth(columns [][]whichKeyGroup) int {
 	return w
 }
 
-// whichKeyGroups sorts the keymap's help into sections, in keymap order.
 func (m Model) whichKeyGroups() []whichKeyGroup {
 	var groups []whichKeyGroup
 	index := map[string]int{}

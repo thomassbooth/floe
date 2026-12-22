@@ -8,11 +8,8 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/ui"
 )
 
-// configSource hands the client what the config files say.
 type configSource struct{ files *settings.Files }
 
-// openConfig starts watching the config files, with defaults that suit
-// where this client runs.
 func openConfig() configSource {
 	return configSource{settings.OpenFiles(settings.Defaults{
 		Animations:   !overSSH(),
@@ -45,8 +42,6 @@ func (s configSource) Load() ui.Config {
 	}
 }
 
-// clientOptions gathers what the client needs, starting with what the
-// config files say now.
 func clientOptions(src configSource) ui.Options {
 	// Over SSH the desktop is at the other end, out of floe's reach.
 	var openLink func(string) error
@@ -65,9 +60,8 @@ func clientOptions(src configSource) ui.Options {
 	return o
 }
 
-// overSSH reports whether floe is being used over SSH, where each frame of
-// an animation is a round trip that may arrive late or in a lump, and the
-// desktop is on another machine.
+// overSSH reports whether floe runs over SSH, where animation frames may
+// arrive late or in a lump and the desktop is on another machine.
 func overSSH() bool {
 	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != ""
 }

@@ -39,8 +39,8 @@ func TestDir(t *testing.T) {
 	}
 }
 
-// repo makes a git repository with one commit on main, in a directory of
-// its own so the worktrees beside it stay inside the test's.
+// repo nests the repository one level down so the worktrees beside it
+// stay inside the test's directory.
 func repo(t *testing.T) string {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)

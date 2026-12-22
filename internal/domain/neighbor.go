@@ -1,9 +1,8 @@
 package domain
 
-// Neighbor finds the window next to from in direction dir. Candidates must lie
-// entirely past from's edge and overlap it on the other axis. The closest one
-// wins, then the one sharing the longest edge, then the one ranked lowest by
-// rank, which lets callers prefer recently focused windows.
+// Neighbor finds the window next to from in direction dir: entirely past
+// from's edge and overlapping it on the other axis. Ties go to the closest,
+// then the longest shared edge, then the lowest rank.
 func Neighbor(placements []Placement, from WindowID, dir Direction, rank func(WindowID) int) (WindowID, bool) {
 	var cur Rect
 	found := false

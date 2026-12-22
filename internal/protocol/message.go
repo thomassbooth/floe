@@ -1,13 +1,10 @@
-// Package protocol is how a floe client and the floe server talk: the
-// messages they exchange over a connection and how those are encoded as
-// bytes. It knows nothing about sockets or processes; any byte stream will
-// do.
+// Package protocol holds the messages between a floe client and server and
+// their encoding over any byte stream.
 package protocol
 
 import "github.com/thomassbooth/floe/internal/domain"
 
-// Version is the version of the messages below. A client and server only
-// talk when theirs match.
+// Version must match for a client and server to talk.
 const Version = 6
 
 // Message is anything sent over a connection.
@@ -22,9 +19,8 @@ type Hello struct {
 	Build   string
 }
 
-// Welcome answers Hello. Err is set when the server refuses the client; it
-// then closes the connection. Release is the server's version, for people
-// to read.
+// Welcome answers Hello. Err is set when the server refuses the client and
+// closes the connection.
 type Welcome struct {
 	Err     string
 	Release string
@@ -37,8 +33,7 @@ type Apply struct {
 }
 
 // CommandRequest carries a command from a client that waits for its
-// result. It keeps its place among Apply messages. ID matches the reply to
-// the request.
+// result. It keeps its place among Apply messages.
 type CommandRequest struct {
 	ID      uint64
 	Command domain.Command
@@ -59,7 +54,7 @@ type Event struct {
 type Changed struct{}
 
 // GridRequest asks for a pane's screen, scrolled Scroll lines into its
-// history. ID matches the reply to the request.
+// history.
 type GridRequest struct {
 	ID     uint64
 	Pane   domain.PaneID

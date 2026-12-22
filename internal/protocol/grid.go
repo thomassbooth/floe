@@ -8,11 +8,9 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// Screens are most of the traffic, and gob spends many bytes on each cell,
-// so a GridReply is encoded by hand. Cells are written in order; a cell's
-// style or link is only written when it differs from the cell before, which
-// in terminal text it rarely does. The grid's links come before the cells,
-// which refer to them by number.
+// Screens are most of the traffic and gob spends many bytes per cell, so a
+// GridReply is encoded by hand: a cell's style or link is written only when
+// it differs from the cell before, and cells refer to links by number.
 
 // Cell flags.
 const (
@@ -168,8 +166,7 @@ func appendStyle(b []byte, s domain.Style) []byte {
 	return append(b, byte(s.Underline), byte(s.Attrs))
 }
 
-// decoder reads the compact form, remembering the first error so callers
-// can check once.
+// decoder remembers the first error so callers can check once.
 type decoder struct {
 	b   []byte
 	err error

@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// linkAt returns the hyperlink the outer terminal holds for the cell at x, y.
 func (tm *term) linkAt(x, y int) (url, params string) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -18,9 +17,8 @@ func (tm *term) linkAt(x, y int) (url, params string) {
 	return "", ""
 }
 
-// printLink has the focused window's shell print label-2 as a link. The
-// label is worked out by the shell, so the command line as typed cannot match
-// it.
+// printLink prints label-2 as a link. The shell works out the label, so the
+// command line as typed cannot match it.
 func (tm *term) printLink(url, params string) {
 	tm.t.Helper()
 	tm.typeLine(fmt.Sprintf(`printf '\033]8;%s;%s\033\\label-%%s\033]8;;\033\\ after\n' $((1+1))`, params, url))
@@ -118,9 +116,8 @@ func TestLinkSurvivesScrollingBack(t *testing.T) {
 	}
 }
 
-// fakeOpener puts a program on the PATH under the name floe opens links with.
-// It adds what it is asked to open to the file it returns, so a link opened
-// twice shows up too.
+// fakeOpener stands in for the program floe opens links with, appending
+// each URL to the file it returns so a link opened twice shows up too.
 func fakeOpener(t *testing.T) (env []string, opened string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -134,7 +131,6 @@ func fakeOpener(t *testing.T) (env []string, opened string) {
 	return []string{"PATH=" + dir + ":" + os.Getenv("PATH")}, opened
 }
 
-// ctrlClick presses and lets go of the left button with ctrl held.
 func (tm *term) ctrlClick(x, y int) {
 	tm.t.Helper()
 	tm.send(fmt.Sprintf("\x1b[<16;%d;%dM\x1b[<16;%d;%dm", x+1, y+1, x+1, y+1))
@@ -156,7 +152,6 @@ func TestCtrlClickOpensALink(t *testing.T) {
 	tm.waitFor("opened https://example.com/open")
 }
 
-// waitOpened waits for the fake opener to have been asked for exactly url.
 func (tm *term) waitOpened(opened, url string) {
 	tm.t.Helper()
 	tm.waitUntil("the link to open", func(string) bool {

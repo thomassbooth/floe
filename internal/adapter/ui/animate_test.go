@@ -23,12 +23,10 @@ var (
 	right = domain.Rect{X: 50, W: 50, H: 30}
 )
 
-// settled returns a model showing s with nothing moving.
 func settled(s domain.Snapshot) Model {
 	return Model{animate: true, snap: s}
 }
 
-// at moves m's animation to d after it started.
 func (m *Model) at(d time.Duration) {
 	m.anim.now = m.anim.start.Add(d)
 }

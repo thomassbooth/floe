@@ -83,7 +83,7 @@ func TestPrefixListShowsArrange(t *testing.T) {
 	}
 }
 
-// centeredWindowNormal is centeredWindow without turning on arrange mode.
+// centeredWindowNormal is centeredWindow without arrange mode.
 func centeredWindowNormal(t *testing.T) *term {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

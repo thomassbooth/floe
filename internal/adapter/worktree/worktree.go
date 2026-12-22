@@ -1,13 +1,9 @@
 // Package worktree finds or makes the git worktree an agent works in, so
-// several agents can work on one repository side by side, each on a
-// branch of its own.
+// several agents can share a repository, each on its own branch.
 //
-// A branch's worktree goes in a directory beside the repository named
-// after it, as <repo>-worktrees/<branch>. Beside rather than inside, so
-// the repository's own tools, searches and file watchers never wander
-// into the other checkouts, and no .gitignore needs to know about them;
-// and named after the repository, so worktrees of different repositories
-// never meet and are easy to find and clean up.
+// Worktrees go in <repo>-worktrees/<branch> beside the repository, not
+// inside it, so its tools, searches and file watchers never wander into
+// other checkouts and no .gitignore needs to know about them.
 package worktree
 
 import (
@@ -22,23 +18,19 @@ import (
 
 // Entry is one of a repository's worktrees.
 type Entry struct {
-	Path string
-	// Branch is the branch checked out, or "" for a detached HEAD.
-	Branch string
+	Path   string
+	Branch string // "" for a detached HEAD
 }
 
 // Result is the worktree Ensure found or made.
 type Result struct {
-	Path string
-	// Created is set when Ensure made it, and NewBranch when it also made
-	// the branch.
+	Path               string
 	Created, NewBranch bool
 }
 
-// Ensure returns the worktree that has branch checked out, in the
-// repository holding the directory from. When there is none it makes one
-// in <repo>-worktrees, starting the branch from the HEAD of from if the
-// branch does not exist yet.
+// Ensure returns the worktree with branch checked out in the repository
+// holding from, making one if needed, and the branch from from's HEAD if it
+// does not exist yet.
 func Ensure(from, branch string) (Result, error) {
 	if _, err := git(from, "check-ref-format", "--branch", branch); err != nil {
 		return Result{}, fmt.Errorf("%q is not a branch name git allows", branch)
@@ -70,21 +62,20 @@ func Ensure(from, branch string) (Result, error) {
 	return res, err
 }
 
-// Dir is where the worktree for branch goes, for the repository whose
-// main worktree is main: <repo>-worktrees/<branch> beside it.
+// Dir is where the worktree for branch goes, given the main worktree.
 func Dir(main, branch string) string {
 	main = filepath.Clean(main)
 	return filepath.Join(filepath.Dir(main), filepath.Base(main)+"-worktrees", Slug(branch))
 }
 
-// Slug turns a branch name into one directory name: "feature/login"
-// becomes "feature-login".
+// Slug turns a branch name into one directory name, as "feature/login"
+// into "feature-login".
 func Slug(branch string) string {
 	return strings.ReplaceAll(branch, "/", "-")
 }
 
-// parseList reads "git worktree list --porcelain": records of "key value"
-// lines, separated by blank lines, the main worktree first.
+// parseList reads "git worktree list --porcelain", which lists the main
+// worktree first.
 func parseList(out string) []Entry {
 	var list []Entry
 	var cur *Entry
@@ -105,8 +96,6 @@ func parseList(out string) []Entry {
 	return list
 }
 
-// git runs git in dir and returns what it printed, or an error with what
-// it said went wrong.
 func git(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	var stdout, stderr bytes.Buffer

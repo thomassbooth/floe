@@ -8,7 +8,6 @@ import (
 )
 
 var (
-	// errNoAgentWaiting answers FocusAgent when no agent wants anyone.
 	errNoAgentWaiting = errors.New("no agent is waiting for you")
 )
 
@@ -29,7 +28,6 @@ func (s *Service) promptAgent(c domain.PromptAgent) error {
 	return nil
 }
 
-// focusAgent shows a client the agent that most needs someone.
 func (s *Service) focusAgent(client domain.ClientID) error {
 	var current domain.PaneID
 	if sess, ok := s.clients.session(client); ok {
@@ -44,8 +42,6 @@ func (s *Service) focusAgent(client domain.ClientID) error {
 	return s.showWindow(client, next.Session, next.Window)
 }
 
-// showWindow switches a client to a session, if it is not there already,
-// and focuses one of its windows.
 func (s *Service) showWindow(client domain.ClientID, session domain.SessionID, window domain.WindowID) error {
 	sess, ok := s.server.Session(session)
 	if !ok {

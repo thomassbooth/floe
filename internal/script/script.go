@@ -1,8 +1,6 @@
-// Package script holds the words of floe's commands for scripts: the
-// actions a key binding can also do from a script, the words they take
-// and the commands they make; the keys that floe send-keys reads; and the
-// targets that name windows. The actions are named as the key bindings
-// are, so what a key does and what a script asks for read the same.
+// Package script parses floe's commands for scripts: the actions, named
+// as the key bindings are, the keys floe send-keys reads, and the targets
+// that name windows.
 package script
 
 import (
@@ -15,14 +13,11 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// Message is something a script can tell floe, such as "split-right" or
-// "rename-window logs".
+// Message is something a script can tell floe, such as "rename-window logs".
 type Message struct {
-	Name string
-	// Args describes the arguments it takes, such as "NAME", or is empty.
-	Args string
-	Help string
-	// parse builds the command from the arguments after the name.
+	Name  string
+	Args  string
+	Help  string
 	parse func(args []string) (domain.Command, error)
 }
 
@@ -50,8 +45,7 @@ func Messages() []Message {
 	return out
 }
 
-// Parse turns the words of an action, such as "resize-right 10", into a
-// command.
+// Parse turns the words of an action, such as "resize-right 10", into a command.
 func Parse(args []string) (domain.Command, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("no message given (floe help lists them)")
@@ -73,8 +67,8 @@ func Parse(args []string) (domain.Command, error) {
 	return cmd, nil
 }
 
-// messageHelp replaces help written to sit next to a key, which can lean on
-// its group or table, where it would be unclear in a list of messages.
+// messageHelp replaces key help that leans on its group or table and would
+// be unclear in a flat list of messages.
 var messageHelp = map[string]string{
 	"focus-left":     "focus the window on the left",
 	"focus-down":     "focus the window below",
@@ -100,7 +94,6 @@ var messageHelp = map[string]string{
 	"move-right":     "move the window right by CELLS, or 2",
 }
 
-// messageFor makes a binding into a message, if a script can send it.
 func messageFor(b input.Binding) (Message, bool) {
 	m := Message{Name: b.Name, Help: b.Help}
 	if h, ok := messageHelp[b.Name]; ok {
@@ -141,7 +134,6 @@ func messageFor(b input.Binding) (Message, bool) {
 	return m, true
 }
 
-// named parses the rest of the words as a name.
 func named(build func(string) domain.Command) func([]string) (domain.Command, error) {
 	return func(args []string) (domain.Command, error) {
 		name := strings.Join(args, " ")
@@ -152,7 +144,7 @@ func named(build func(string) domain.Command) func([]string) (domain.Command, er
 	}
 }
 
-// cells parses an optional count of cells, which defaults to def.
+// cells parses an optional count of cells, defaulting to def.
 func cells(def int, build func(int) domain.Command) func([]string) (domain.Command, error) {
 	return func(args []string) (domain.Command, error) {
 		switch len(args) {

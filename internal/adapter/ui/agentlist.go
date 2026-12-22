@@ -13,14 +13,12 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// agentList is the overlay that lists the coding agents in every session,
-// those that want someone first, and shows the one picked.
+// agentList is the overlay that lists the coding agents in every session.
 type agentList struct {
-	// selected is the pane of the agent picked, kept by pane so that the
-	// pick stays put while the list changes under it.
+	// selected is kept by pane so the pick stays put while the list
+	// changes under it.
 	selected domain.PaneID
-	// top is the first agent shown when they do not all fit.
-	top int
+	top      int
 }
 
 func newAgentList(m *Model) *agentList {
@@ -31,8 +29,7 @@ func newAgentList(m *Model) *agentList {
 	return o
 }
 
-// index returns where the picked agent is in items, or the first when it
-// has gone.
+// index falls back to the first when the picked agent has gone.
 func (o *agentList) index(items []domain.WindowInfo) int {
 	return max(slices.IndexFunc(items, func(w domain.WindowInfo) bool { return w.Pane == o.selected }), 0)
 }
@@ -56,12 +53,11 @@ func (o *agentList) key(m *Model, k domain.Key) (domain.Command, bool) {
 	return nil, false
 }
 
-// show is the command that brings an agent's window up.
 func show(w domain.WindowInfo) domain.Command {
 	return domain.ShowWindow{Session: w.Session, Window: w.Window}
 }
 
-// press shows the agent clicked on. A click outside the list closes it.
+// press closes the list on a click outside it.
 func (o *agentList) press(m *Model, p domain.Point) (bool, bool) {
 	v := o.layout(*m)
 	if !v.box.Contains(p.X, p.Y) {
@@ -79,17 +75,13 @@ func (o *agentList) press(m *Model, p domain.Point) (bool, bool) {
 const (
 	agentListHelp  = "↑↓ select · enter show · esc close"
 	agentListEmpty = "No coding agents are running."
-	// maxAgentTarget and maxAgentName are the most columns the
-	// session:window and the name of an agent take in the list.
 	maxAgentTarget = 20
 	maxAgentName   = 32
-	// minAgentList is the narrowest the list is drawn inside its border,
-	// so that a short list still reads as a panel.
+	// minAgentList keeps a short list reading as a panel.
 	minAgentList = 48
 )
 
-// agentListView is the list as laid out on screen: the box with its
-// border, the text inside it, and which agent each screen row shows.
+// agentListView maps each screen row to the agent it shows.
 type agentListView struct {
 	box   domain.Rect
 	lines []string
@@ -97,8 +89,8 @@ type agentListView struct {
 	rows  map[int]int
 }
 
-// layout works out the list for the screen. Drawing and clicks both use
-// it, so a click always lands on the agent drawn there.
+// layout is shared by drawing and clicks, so a click always lands on the
+// agent drawn there.
 func (o *agentList) layout(m Model) agentListView {
 	area, t := m.snap.Area, m.theme
 	items := sortAgents(m.agents)
@@ -109,7 +101,6 @@ func (o *agentList) layout(m Model) agentListView {
 	}
 	now := m.now()
 
-	// Column widths, then the name gives way when the screen is narrow.
 	statusW, targetW, nameW, ageW := 0, 0, 0, 0
 	for _, w := range items {
 		statusW = max(statusW, lipgloss.Width(w.Agent.Status()))
@@ -123,8 +114,8 @@ func (o *agentList) layout(m Model) agentListView {
 	if inner < 16 || area.H < 7 {
 		return v
 	}
-	// The name takes up any room left, so the times line up at the right,
-	// and gives way first when there is too little.
+	// The name takes any room left, so the times line up at the right, and
+	// gives way first when there is too little.
 	nameW = max(nameW+inner-rowW, 4)
 
 	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
@@ -134,14 +125,12 @@ func (o *agentList) layout(m Model) agentListView {
 		s = ansi.Truncate(s, w, "…")
 		return s + strings.Repeat(" ", max(w-lipgloss.Width(s), 0))
 	}
-	// finish fills a line out to the panel's width in its background.
 	finish := func(s string, bg lipgloss.Style) string {
 		s = ansi.Truncate(s, inner, "…")
 		return s + bg.Render(strings.Repeat(" ", max(inner-lipgloss.Width(s), 0)))
 	}
 
-	// Each agent takes a line, and a blocked one with a question a second
-	// line for it, under its window.
+	// A blocked agent's question takes a second line.
 	type entry struct{ lines []string }
 	entries := make([]entry, len(items))
 	for i, w := range items {
@@ -172,7 +161,6 @@ func (o *agentList) layout(m Model) agentListView {
 		entries[i] = e
 	}
 
-	// Keep the picked agent in view when they do not all fit.
 	room := area.H - 2 - 4 // the border, the heading and the help
 	fits := func(top, last int) bool {
 		n := 0
@@ -230,8 +218,7 @@ func (o *agentList) layout(m Model) agentListView {
 	return v
 }
 
-// agentListLabel names an agent's window in the list, and gives its kind
-// as well when the name does not already say it.
+// agentListLabel gives the kind only when the label does not already say it.
 func agentListLabel(w domain.WindowInfo) (label, kind string) {
 	label = w.Label
 	if label == "" {
@@ -243,7 +230,7 @@ func agentListLabel(w domain.WindowInfo) (label, kind string) {
 	return label, kind
 }
 
-// agentListName is the whole name column of an agent, for its width.
+// agentListName is the whole name column, for its width.
 func agentListName(w domain.WindowInfo) string {
 	label, kind := agentListLabel(w)
 	if kind == "" {
@@ -252,7 +239,6 @@ func agentListName(w domain.WindowInfo) string {
 	return label + " · " + kind
 }
 
-// draw renders the list centered over the windows.
 func (o *agentList) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
 	if v.box.Empty() {

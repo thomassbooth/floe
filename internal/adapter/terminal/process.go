@@ -9,10 +9,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// foreground returns the process group in the foreground of a pane's
-// terminal: the shell at a prompt, or the program it is running. It goes
-// through SyscallConn rather than Fd, which would switch the file to
-// blocking mode and stop Close from interrupting a pending read.
+// foreground returns the foreground process group of a pane's terminal. It
+// uses SyscallConn because Fd would switch the file to blocking mode and
+// stop Close from interrupting a pending read.
 func foreground(pty *os.File) (int, bool) {
 	conn, err := pty.SyscallConn()
 	if err != nil {
@@ -28,10 +27,10 @@ func foreground(pty *os.File) (int, bool) {
 	return pgid, true
 }
 
-// parseProcArgs reads what macOS's kern.procargs2 sysctl returns: the number
-// of arguments as a 32-bit integer, the program's path, NUL padding, the
-// arguments, then the environment, each string ending in NUL. It lives
-// here rather than with the macOS code so it is tested on every platform.
+// parseProcArgs reads macOS's kern.procargs2: argc as a 32-bit integer, the
+// program's path, NUL padding, the arguments, then the environment, each
+// NUL-terminated. It is here, not in the macOS file, so every platform
+// tests it.
 func parseProcArgs(raw []byte) (procArgs, bool) {
 	if len(raw) < 4 {
 		return procArgs{}, false
@@ -72,8 +71,6 @@ func parseProcArgs(raw []byte) (procArgs, bool) {
 	return p, true
 }
 
-// envValue returns the value of variable name in env, a list of
-// "NAME=value" entries, or "" if it is not set.
 func envValue(env []string, name string) string {
 	for _, kv := range env {
 		if v, ok := strings.CutPrefix(kv, name+"="); ok {

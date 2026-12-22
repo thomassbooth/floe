@@ -8,7 +8,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// agents waits for the client to be sent a list of agents matching ok.
 func (c *testClient) agentsUntil(ok func([]domain.WindowInfo) bool) []domain.WindowInfo {
 	c.t.Helper()
 	for {
@@ -99,7 +98,6 @@ func TestReportsWinOverTheScreenUntilTheShellIsBack(t *testing.T) {
 	viewer.layoutUntil(agentState(1, domain.AgentNone))
 }
 
-// seeAgent has the host see pane's agent in state on its screen.
 func (h *harness) seeAgent(pane domain.PaneID, st domain.AgentState, sure bool) {
 	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: sure})
 }
@@ -113,9 +111,8 @@ func (c *testClient) stateAfter(h *harness, pane domain.PaneID, marker string) d
 	return view(c.t, snap, domain.WindowID(pane)).Agent.State
 }
 
-// Claude Code runs no hook when escape cuts a turn short or says no to a
-// question, so a sure sign of a new state on the screen corrects the last
-// report, until the next one.
+// Claude Code runs no hook when escape cuts a turn short or declines a
+// question.
 func TestASureChangeOnTheScreenCorrectsTheLastReport(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)

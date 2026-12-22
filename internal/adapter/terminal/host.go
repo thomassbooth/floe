@@ -1,7 +1,6 @@
-// Package terminal runs panes as shells or programs in pseudo-terminals and
-// keeps a virtual screen for each one. It watches what runs in each pane, for
-// its title and for the coding agents it recognises, telling from their
-// screens what they are doing. It implements service.PaneHost.
+// Package terminal implements service.PaneHost: it runs panes in
+// pseudo-terminals with a virtual screen each, and watches them for titles
+// and for what coding agents in them are doing.
 package terminal
 
 import (
@@ -28,30 +27,25 @@ import (
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
-// killGrace is how long a pane's process gets to exit after SIGHUP before it
-// is killed.
+// killGrace is how long a pane's process gets after SIGHUP before SIGKILL.
 const killGrace = 2 * time.Second
 
-// scrollbackLines is how much history each pane keeps.
 const scrollbackLines = 10_000
 
-// maxClipboard caps how much a program may copy at once, so a runaway
-// program cannot flood the clipboard.
+// maxClipboard keeps a runaway program from flooding the clipboard.
 const maxClipboard = 1 << 20
 
-// watchInterval is how often panes are looked at for a new foreground
-// program, which the terminal gives no notice of, and for what an agent in
-// one is doing.
+// watchInterval is how often panes are polled for a new foreground program,
+// which the terminal gives no notice of, and for agents' states.
 const watchInterval = 500 * time.Millisecond
 
 // Options configures the processes a Host starts.
 type Options struct {
-	// Shell is the program each pane runs. It is started as a login shell.
+	// Shell is started as a login shell.
 	Shell string
 	// Env is added to the inherited environment.
 	Env []string
-	// PaneEnv, when set, names a variable set to each pane's ID, so the
-	// programs in a pane can say which window they run in.
+	// PaneEnv, when set, names a variable set to each pane's ID.
 	PaneEnv string
 }
 
@@ -65,12 +59,9 @@ type Host struct {
 	exited    chan domain.PaneExit
 	changed   chan struct{}
 
-	// titles is the title last reported for each pane.
 	titles map[domain.PaneID]string
-	// looks is what the watcher remembers of each pane. Only the watcher
-	// goroutine touches it.
-	looks map[domain.PaneID]*paneLook
-	// notices holds what panes' programs did, until the service takes it.
+	// looks is touched only by the watcher goroutine.
+	looks   map[domain.PaneID]*paneLook
 	notices *queue.Unbounded[domain.PaneNotice]
 	// poke wakes the watcher early, when a program sets a title.
 	poke chan struct{}
@@ -111,13 +102,9 @@ func (h *Host) Close() {
 	}
 }
 
-// Spawn starts a shell for a pane, or prog when it is set, in directory
-// dir, or when dir is empty in the directory pane like is in, or else
-// floe's own directory. It does
-// not wait for the shell: finding like's directory can take a while, so
-// that and starting the shell happen on a goroutine of their own. The pane
-// takes keys, resizes and kills at once; a shell that cannot start is
-// reported on Exited with the reason.
+// Spawn starts a shell, or prog when set, in dir, or else in like's
+// directory, or else floe's. It returns at once, since finding like's
+// directory can be slow; a shell that cannot start is reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	size = clampSize(size)
 	name := h.shellName
@@ -174,7 +161,6 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 	go h.run(id, p, dir, like, prog)
 }
 
-// run starts a pane's shell and waits for it to end, then reports the exit.
 func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
 	if dir == "" && like != 0 {
 		dir, _ = h.WorkingDir(like)
@@ -251,9 +237,8 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 	}
 }
 
-// AtPrompt reports whether a pane's shell is in the foreground of its
-// terminal, or has yet to start. A pane running a program instead of a
-// shell is never at a prompt.
+// AtPrompt reports whether a pane's shell is in the foreground or has yet to
+// start. A pane running a program is never at a prompt.
 func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
 	p, ok := h.pane(id)
 	if !ok {
@@ -306,8 +291,8 @@ func (h *Host) State(id domain.PaneID) (domain.PaneState, bool) {
 	}, true
 }
 
-// SendMouse passes a mouse event to a pane's program, dropping kinds of
-// event it did not ask for.
+// SendMouse passes a mouse event to a pane's program if it asked for that
+// kind.
 func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 	p, ok := h.pane(id)
 	if !ok {
@@ -328,10 +313,9 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 	p.emu.SendMouse(toVTMouse(ev))
 }
 
-// WorkingDir returns the directory a pane's shell is in. That is the one
-// the shell last reported, if it reports them; before the shell has
-// started, the one it is to start in; and otherwise whatever the operating
-// system says, which can be slow to ask.
+// WorkingDir returns a pane's directory: the one its shell last reported,
+// or the start directory before it starts, or else the OS's answer, which
+// can be slow.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	p, ok := h.pane(id)
 	if !ok {
@@ -355,9 +339,8 @@ func (h *Host) Notices() <-chan struct{} { return h.notices.Ready() }
 // TakeNotices implements service.PaneHost.
 func (h *Host) TakeNotices() []domain.PaneNotice { return h.notices.Drain() }
 
-// clipboardText decodes an OSC 52 "set clipboard" sequence, "52;c;<base64>".
-// Requests to read the clipboard ("?") are refused: programs in floe must
-// not see what was copied elsewhere.
+// clipboardText decodes an OSC 52 "52;c;<base64>". Reads ("?") are refused
+// so programs in floe never see what was copied elsewhere.
 func clipboardText(data []byte) (string, bool) {
 	parts := bytes.SplitN(data, []byte{';'}, 3)
 	if len(parts) != 3 || string(parts[2]) == "?" || base64.StdEncoding.DecodedLen(len(parts[2])) > maxClipboard {
@@ -405,41 +388,34 @@ func (h *Host) markChanged(id domain.PaneID) {
 	}
 }
 
-// pane is one running shell and its virtual screen.
-//
-// Data flows through three goroutines so that no lock is ever held while
-// waiting on the shell:
+// pane is one running shell and its virtual screen. Data flows through three
+// goroutines so that no lock is held while waiting on the shell:
 //
 //	readOutput:   pty  -> emulator
 //	forwardInput: emulator input (keys, query replies) -> queue
 //	writeInput:   queue -> pty
 type pane struct {
 	mu sync.Mutex // guards everything below but input and the closing
-	// cmd and pty are set once the shell has started, and stay nil if it
-	// never does. killed is set by a kill that came first.
+	// cmd and pty stay nil until the shell starts. killed is set by a kill
+	// that came first.
 	cmd    *exec.Cmd
 	pty    *os.File
 	killed bool
-	// name is what the pane runs, for its title: the shell's name or the
-	// program's. shell is set when it runs the shell rather than a
-	// program.
+	// name is the shell's or program's name, for the title.
 	name  string
 	shell bool
-	// args is the program the pane runs, if it is not the shell.
-	args []string
-	// startDir is the directory the shell is to start in, once known, so a
-	// pane opened from this one before its shell is up still gets it.
+	args  []string
+	// startDir is kept so a pane opened from this one before its shell is
+	// up still gets it.
 	startDir string
 
 	emu *vt.Emulator
-	// seq counts changes to the screen, so the watcher reads it again
-	// only when it has changed.
+	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
-	// oscTitle and oscDir are the title and directory the pane's programs
-	// last reported with escape sequences, if any.
-	oscTitle string
-	oscDir   string
-	// mouseModes are the mouse reporting modes the program has turned on.
+	// oscTitle and oscDir are what programs last reported by escape
+	// sequence.
+	oscTitle   string
+	oscDir     string
 	mouseModes map[ansi.DECMode]bool
 
 	input    *queue.Unbounded[[]byte]
@@ -448,7 +424,7 @@ type pane struct {
 	killOnce sync.Once
 }
 
-// mouseReport says which mouse events the program wants. p.mu must be held.
+// mouseReport must be called with p.mu held.
 func (p *pane) mouseReport() domain.MouseReport {
 	switch {
 	case p.mouseModes[ansi.ModeMouseAnyEvent]:
@@ -525,9 +501,7 @@ func (p *pane) resize(size domain.Size) {
 	}
 }
 
-// grid copies the screen as seen scroll lines up into the history: the
-// newest history lines fill the top rows and the screen moves down to make
-// room. The cursor is only shown at the bottom, where it really is.
+// grid copies the screen as seen scroll lines up into the history.
 func (p *pane) grid(scroll int) domain.Grid {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -564,9 +538,8 @@ func (p *pane) grid(scroll int) domain.Grid {
 	return g
 }
 
-// linkNumber returns what a cell in g should hold for a link a program sent,
-// adding the link to the grid the first time it is seen. Links that are not
-// safe to pass on come back as 0, no link, and their text stays.
+// linkNumber returns a cell's link number in g, adding the link on first
+// sight. Unsafe links come back as 0, no link.
 func linkNumber(g *domain.Grid, numbers map[uv.Link]int, sent uv.Link) int {
 	n, seen := numbers[sent]
 	if seen {
@@ -603,7 +576,6 @@ func (p *pane) kill() {
 	})
 }
 
-// shutdown releases the pane's resources once its process has exited.
 func (p *pane) shutdown() {
 	p.stopOnce.Do(func() {
 		close(p.done)
@@ -629,8 +601,7 @@ func winsize(s domain.Size) *pty.Winsize {
 // ErrNoShell is returned by DefaultShell when no shell can be found.
 var ErrNoShell = errors.New("no shell found")
 
-// DefaultShell returns the user's shell from $SHELL, falling back to
-// /bin/sh.
+// DefaultShell returns $SHELL, falling back to /bin/sh.
 func DefaultShell() (string, error) {
 	for _, s := range []string{os.Getenv("SHELL"), "/bin/sh"} {
 		if s == "" {

@@ -10,10 +10,8 @@ import (
 	"testing"
 )
 
-// sidebarWidth is how many columns the sidebar takes on the left.
 const sidebarWidth = 32
 
-// sidebar returns the text of the sidebar's rows.
 func (tm *term) sidebar() []string {
 	var out []string
 	for _, l := range tm.lines() {
@@ -23,7 +21,6 @@ func (tm *term) sidebar() []string {
 	return out[:len(out)-1] // the status bar runs under it
 }
 
-// sidebarRow returns the row of the sidebar that starts with prefix, or -1.
 func (tm *term) sidebarRow(prefix string) int {
 	for y, l := range tm.sidebar() {
 		if strings.HasPrefix(l, prefix) {
@@ -33,14 +30,12 @@ func (tm *term) sidebarRow(prefix string) int {
 	return -1
 }
 
-// waitSidebar waits for a row of the sidebar to start with prefix.
 func (tm *term) waitSidebar(prefix string) {
 	tm.t.Helper()
 	tm.waitUntil(fmt.Sprintf("the sidebar to show %q", prefix), func(string) bool { return tm.sidebarRow(prefix) >= 0 })
 }
 
-// agentlessWindows starts floe with the sidebar on and two plain shells side by
-// side, window 2 with focus.
+// agentlessWindows has two plain shells side by side, window 2 focused.
 func agentlessWindows(t *testing.T, w, h int) *term {
 	tm := launchWith(t, options{w: w, h: h, sidebar: true})
 	tm.waitFor(" 1 sh ")
@@ -51,10 +46,8 @@ func agentlessWindows(t *testing.T, w, h int) *term {
 	return tm
 }
 
-// startAgent stands in for a coding agent starting in the focused window,
-// whose pane is pane: a program runs there, and says it is working. With
-// only a shell at its prompt in the window, floe would rightly take the
-// agent as gone.
+// startAgent runs a program in the focused window and reports it working:
+// with only a shell at its prompt, floe would take the agent as gone.
 func (tm *term) startAgent(pane int) {
 	tm.t.Helper()
 	tm.typeLine("sleep 600")
@@ -64,10 +57,9 @@ func (tm *term) startAgent(pane int) {
 	tm.reportFrom(pane, "working", "claude", "")
 }
 
-// sidebarWindows starts floe with the sidebar on and two windows side by
-// side right of it: an agent in window 1, and a plain shell in window 2,
-// which has focus. Window 1 takes the name of the program standing in for
-// the agent once floe notices it, so checks name it by its number.
+// sidebarWindows has an agent in window 1 and a focused plain shell in
+// window 2. Window 1 is renamed after the agent's program once floe
+// notices it, so checks name it by its number.
 func sidebarWindows(t *testing.T) *term {
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
@@ -81,8 +73,6 @@ func sidebarWindows(t *testing.T) *term {
 	return tm
 }
 
-// noSidebar fails the test if any row shows the sidebar's heading, the
-// session's name.
 func (tm *term) noSidebar() {
 	tm.t.Helper()
 	if l := tm.lines()[0]; strings.HasPrefix(l, " 1 ") {
@@ -128,8 +118,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			} {
 				tm.hook(2, in)
 			}
-			// The sidebar comes out with the agent and its subagents, and
-			// nothing for the plain shell in window 1.
+			// The plain shell in window 1 gets no entry.
 			tm.waitSidebar("▌  └ ✓ Draft the fix")
 			want := []string{" 1", "", "▌• 2 ", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
 			for y, w := range want {
@@ -150,8 +139,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 				t.FailNow()
 			}
 
-			// The agent exits: the sidebar goes, and the windows get the
-			// whole width back.
+			// The agent exits: the sidebar goes and the windows widen.
 			tm.send("\x03")
 			tm.waitCell(0, 0, "╭")
 			tm.waitCell(size.w/2-1, 0, "╮")
@@ -225,8 +213,7 @@ func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 		t.Fatalf("sidebar off should hide it:\n%s", tm.screen())
 	}
 
-	// Turning it on in the file shows it at once, and the window makes
-	// room for it.
+	// Turning it on in the file shows it at once.
 	writeConfigAsIs(t, config, "animations off\nsidebar on\n")
 	tm.waitSidebar("▌• 1 ")
 	tm.waitCell(sidebarWidth, 0, "╭")
@@ -271,8 +258,7 @@ func TestAClickInTheSidebarFocusesThatWindow(t *testing.T) {
 	tm.waitSidebar("▌• 1 ")
 }
 
-// hook runs floe's Claude Code hook in pane with input, as Claude Code
-// does for each event, from outside every terminal.
+// hook runs floe's Claude Code hook in pane, from outside every terminal.
 func (tm *term) hook(pane int, input string) {
 	tm.t.Helper()
 	cmd := exec.Command(binary, "agent", "report", "--hook", "--kind", "claude")
@@ -283,8 +269,6 @@ func (tm *term) hook(pane int, input string) {
 	}
 }
 
-// An agent's entry shows the git branch it works on, and follows a
-// checkout.
 func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
 	repo, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {

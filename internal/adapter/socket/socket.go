@@ -1,6 +1,5 @@
-// Package socket is where the floe server listens and how clients find it: a
-// Unix socket in a directory only the user can enter, and a lock file the
-// server holds for as long as it runs.
+// Package socket manages the floe server's Unix socket, in a directory only
+// the user can enter, and the lock file the server holds while it runs.
 package socket
 
 import (
@@ -20,8 +19,7 @@ var ErrRunning = errors.New("a floe server is already running")
 // ErrNotRunning means no server holds the lock.
 var ErrNotRunning = errors.New("no floe server is running")
 
-// DefaultPath returns the server's socket: in $XDG_RUNTIME_DIR/floe, or else
-// in floe-<uid> under the temporary directory.
+// DefaultPath returns the server's socket path.
 func DefaultPath() string {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
 		return filepath.Join(dir, "floe", "default.sock")
@@ -29,14 +27,12 @@ func DefaultPath() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("floe-%d", os.Getuid()), "default.sock")
 }
 
-// lockPath is the lock file that goes with the socket at path.
 func lockPath(path string) string {
 	return strings.TrimSuffix(path, ".sock") + ".lock"
 }
 
-// prepareDir makes the socket's directory, or checks an existing one: it
-// must belong to the user and let nobody else in, or anyone could talk to
-// their shells.
+// prepareDir insists the directory belongs to the user and lets nobody
+// else in, or anyone could talk to their shells.
 func prepareDir(path string) error {
 	if len(path) > maxPath {
 		return fmt.Errorf("socket path %s is %d bytes, more than the %d the system allows; set XDG_RUNTIME_DIR to a shorter directory", path, len(path), maxPath)
@@ -118,8 +114,7 @@ func Dial(path string) (net.Conn, error) {
 	return net.Dial("unix", path)
 }
 
-// ServerPID returns the process ID of the server holding the lock for the
-// socket at path, or ErrNotRunning.
+// ServerPID returns the PID of the server holding the lock, or ErrNotRunning.
 func ServerPID(path string) (int, error) {
 	f, err := os.Open(lockPath(path))
 	if errors.Is(err, os.ErrNotExist) {

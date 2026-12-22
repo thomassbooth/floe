@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// wheel turns the mouse wheel one notch at x, y.
 func (tm *term) wheel(x, y int, up bool) {
 	tm.t.Helper()
 	b := 65
