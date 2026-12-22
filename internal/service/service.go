@@ -40,6 +40,7 @@ type Service struct {
 	input     *inputService
 	activity  *activityService
 	agents    *agentService
+	answers   *answerService
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
 	// listChanged is set when every client needs a new session list.
@@ -59,6 +60,7 @@ func New(host PaneHost, opts Options) *Service {
 	windows := newWindowService(server, host, layout, opts.Title)
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
+	agents := newAgentService(server, opts.Now, opts.After)
 	return &Service{
 		host:      host,
 		inbox:     queue.New[request](),
@@ -71,7 +73,8 @@ func New(host PaneHost, opts Options) *Service {
 		layout:    layout,
 		input:     newInputService(host, activity),
 		activity:  activity,
-		agents:    newAgentService(server, opts.Now, opts.After),
+		agents:    agents,
+		answers:   newAnswerService(server, host, agents, activity, opts.Now, opts.After),
 		dirty:     make(map[domain.SessionID]bool),
 	}
 }

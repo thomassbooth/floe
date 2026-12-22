@@ -38,6 +38,7 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 		return nil, false
 	}
 	r := domain.ReportAgent{State: state}
+	r.Call, r.CallEnded = in.call()
 	if state == domain.AgentBlocked {
 		r.Message = in.Message
 	}
@@ -84,7 +85,9 @@ func claudeSubagentReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 	default:
 		return nil, false
 	}
-	return []domain.ReportAgent{{Task: &task}}, true
+	r := domain.ReportAgent{Task: &task}
+	r.Call, r.CallEnded = in.call()
+	return []domain.ReportAgent{r}, true
 }
 
 // isClaudeAgentTool also accepts Task, the Agent tool's old name.

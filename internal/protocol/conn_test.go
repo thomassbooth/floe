@@ -89,6 +89,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.RunCommand{Window: 3, Line: "make test"},
 		domain.WatchPane{Pane: 7},
 		domain.PromptAgent{Pane: 7, Text: "fix it"},
+		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},
 		domain.FocusAgent{},
 		domain.ShowWindow{Session: 2, Window: 3},
 		domain.TerminalFocus{Focused: true},
@@ -113,6 +114,10 @@ func TestEveryEventCrosses(t *testing.T) {
 			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
 			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
 		}},
+		Question: &domain.Question{ID: "q1", Kind: domain.QuestionChoice, Items: []domain.QuestionItem{{
+			Header: "Library", Text: "Which one?", Multi: true, FreeText: true,
+			Options: []domain.QuestionOption{{Label: "A", Description: "The first"}},
+		}}},
 	}
 	snap := domain.Snapshot{
 		Session: 1,

@@ -237,6 +237,41 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 	}
 }
 
+// Dialog reads what an agent of the given kind asks on a pane's screen, and
+// the screen's version for TypeAt.
+func (h *Host) Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool) {
+	p, alive := h.pane(id)
+	read, known := dialogReaders[kind]
+	if !alive || !known {
+		return domain.Dialog{}, 0, false
+	}
+	rows, version := p.screen()
+	if found := read(rows); found != nil {
+		return *found, version, true
+	}
+	return domain.Dialog{}, version, false
+}
+
+// TypeAt pastes text, or with none types key, only if the pane's screen is
+// still at the version Dialog gave.
+func (h *Host) TypeAt(id domain.PaneID, version uint64, key domain.Key, text string) bool {
+	p, ok := h.pane(id)
+	if !ok {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.seq != version {
+		return false
+	}
+	if text != "" {
+		p.emu.Paste(text)
+	} else {
+		p.emu.SendKey(toVTKey(key))
+	}
+	return true
+}
+
 // AtPrompt reports whether a pane's shell is in the foreground or has yet to
 // start. A pane running a program is never at a prompt.
 func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
