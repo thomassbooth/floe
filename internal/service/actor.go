@@ -58,6 +58,10 @@ func (s *Service) Run(ctx context.Context) error {
 			for _, sess := range s.activity.settle() {
 				s.markDirty(sess.ID())
 			}
+		case <-s.agents.due():
+			for _, sess := range s.agents.expire() {
+				s.markDirty(sess.ID())
+			}
 		case <-s.host.Notices():
 			s.notices(s.host.TakeNotices())
 		}

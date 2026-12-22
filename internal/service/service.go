@@ -71,7 +71,7 @@ func New(host PaneHost, opts Options) *Service {
 		layout:    layout,
 		input:     newInputService(host, activity),
 		activity:  activity,
-		agents:    newAgentService(server, opts.Now),
+		agents:    newAgentService(server, opts.Now, opts.After),
 		dirty:     make(map[domain.SessionID]bool),
 	}
 }

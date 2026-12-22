@@ -55,7 +55,7 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 	viewer := twoWindows(h) // window 2 focused
 	r := &reporter{t: t, c: h.connect(), pane: 1}
 
-	r.send(domain.ReportAgent{State: domain.AgentWorking, NewTurn: true})
+	r.send(main(domain.AgentWorking))
 	r.send(main(domain.AgentWorking),
 		task(domain.TaskReport{Kind: "Explore", Description: "List text files", State: domain.AgentWorking}))
 	r.send(main(domain.AgentWorking),
@@ -86,12 +86,9 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 		t.Fatalf("listed %+v", list[0].Agent)
 	}
 
-	// A new prompt leaves what the subagents found for the last one behind.
-	r.send(domain.ReportAgent{State: domain.AgentWorking, NewTurn: true})
-	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking })
-	if a.Tasks != nil {
-		t.Fatalf("a new turn should start afresh: %+v", a)
-	}
+	// A new conversation leaves them behind.
+	r.send(domain.ReportAgent{State: domain.AgentIdle, NewConversation: true})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Tasks == nil })
 }
 
 func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
@@ -100,7 +97,7 @@ func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 	r := &reporter{t: t, c: h.connect(), pane: 1}
 	bg := domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking}
 
-	r.send(domain.ReportAgent{State: domain.AgentWorking, NewTurn: true})
+	r.send(main(domain.AgentWorking))
 	r.send(main(domain.AgentWorking),
 		task(domain.TaskReport{Kind: bg.Kind, Description: bg.Description, State: domain.AgentWorking}))
 	r.send(task(bg)) // launched in the background, which names it
@@ -120,7 +117,7 @@ func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 		t.Fatalf("the agent has yet to take in the result: %+v", a)
 	}
 
-	r.send(domain.ReportAgent{State: domain.AgentWorking, NewTurn: true})
+	r.send(main(domain.AgentWorking))
 	evs := viewer.eventsUntil(listed(1, domain.AgentWorking))
 	r.send(domain.ReportAgent{State: domain.AgentIdle, Settled: true})
 	evs = append(evs, viewer.eventsUntil(needsYou(1, domain.AgentIdle))...)
@@ -128,8 +125,45 @@ func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 		t.Fatalf("asked to notify %d times; want once, when it was really done", n)
 	}
 	a = evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if !a.Done() || a.Tasks != nil {
+	if !a.Done() || len(a.Tasks) != 1 {
 		t.Fatalf("agent = %+v", a)
+	}
+}
+
+func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	r := &reporter{t: t, c: h.connect(), pane: 1}
+	finish := func(id string) {
+		t.Helper()
+		r.send(task(domain.TaskReport{ID: id, Kind: "Explore", State: domain.AgentIdle}))
+	}
+	r.send(main(domain.AgentWorking),
+		task(domain.TaskReport{ID: "a", Kind: "Explore", State: domain.AgentWorking}),
+		task(domain.TaskReport{ID: "b", Kind: "Explore", State: domain.AgentWorking}),
+		task(domain.TaskReport{ID: "c", Kind: "Explore", State: domain.AgentWorking}))
+	finish("a")
+	h.clock.advance(taskLinger / 2)
+	finish("b")
+
+	// A prompt in the meantime takes none of them away.
+	r.send(main(domain.AgentIdle))
+	r.send(main(domain.AgentWorking))
+	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 3 && a.Tasks[1].Finished() })
+	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"a:idle", "b:idle", "c:working"}) {
+		t.Fatalf("tasks = %v", got)
+	}
+
+	// Each goes in its own time, and one still at work stays.
+	h.clock.advance(taskLinger / 2)
+	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) < 3 })
+	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"b:idle", "c:working"}) {
+		t.Fatalf("tasks = %v", got)
+	}
+	h.clock.advance(taskLinger / 2)
+	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) < 2 })
+	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"c:working"}) {
+		t.Fatalf("tasks = %v", got)
 	}
 }
 

@@ -42,12 +42,9 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 		r.Message = in.Message
 	}
 	switch in.Event {
-	case "UserPromptSubmit":
-		// The prompt itself is the user's to show, not floe's.
-		r.NewTurn = true
 	case "SessionStart":
 		// A fresh conversation, unless this one was only compacted.
-		r.NewTurn = in.Source != "compact"
+		r.NewConversation = in.Source != "compact"
 	case "PreToolUse":
 		if isClaudeAgentTool(in.ToolName) {
 			t := in.toolInput()
