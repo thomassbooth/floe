@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,9 +16,19 @@ type fakeStore struct {
 	loaded  []domain.SavedSession
 	loadErr error
 	saves   [][]domain.SavedSession
+	// backups counts calls to Backup, which fails with backupErr.
+	backups   int
+	backupErr error
 }
 
 func (s *fakeStore) Load() ([]domain.SavedSession, error) { return s.loaded, s.loadErr }
+
+func (s *fakeStore) Backup() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.backups++
+	return "/kept/here", s.backupErr
+}
 
 func (s *fakeStore) Save(sessions []domain.SavedSession) error {
 	s.mu.Lock()
@@ -113,9 +124,47 @@ func TestServiceSavesNothingAfterTheLastSessionIsKilled(t *testing.T) {
 func TestServiceReportsRestoreErrorsToClients(t *testing.T) {
 	store := &fakeStore{loadErr: errors.New("corrupt")}
 	h := startWithStore(t, newFakeHost(), store)
+	// Scripts connect without attaching and show no notices, so the error
+	// waits for someone who does.
+	script := h.connect()
+	if r := result(t, script.c.Request(domain.ListSessions{})); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	script.c.Close()
 	c := h.connect()
+	c.apply(domain.AttachSession{})
 	if failed := c.failure(); !errors.Is(failed.Err, store.loadErr) {
 		t.Fatalf("got %v", failed.Err)
+	}
+}
+
+func TestServiceKeepsACopyWhenASessionIsRejected(t *testing.T) {
+	window := []domain.SavedWindow{{ID: 1, Frame: domain.Rect{W: 80, H: 24}}}
+	saved := []domain.SavedSession{
+		{Name: "good", Area: domain.Rect{W: 80, H: 24}, Windows: window},
+		{Name: "bad", Area: domain.Rect{W: 80, H: 24}, Windows: []domain.SavedWindow{{ID: -1}}},
+	}
+	for name, tc := range map[string]struct {
+		backupErr error
+		want      string
+	}{
+		"kept":     {want: "/kept/here"},
+		"not kept": {backupErr: errors.New("disk full"), want: "disk full"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeStore{loaded: saved, backupErr: tc.backupErr}
+			h := startWithStore(t, newFakeHost(), store)
+			c := h.connect()
+			c.apply(domain.AttachSession{Name: "good"})
+			if err := c.failure().Err; !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), `"bad"`) {
+				t.Fatalf("got %v", err)
+			}
+			store.mu.Lock()
+			defer store.mu.Unlock()
+			if store.backups != 1 {
+				t.Fatalf("expected one backup, got %d", store.backups)
+			}
+		})
 	}
 }
 

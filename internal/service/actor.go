@@ -76,9 +76,6 @@ func (s *Service) handle(req request) {
 		// Always, even with none, so the client knows which list is its
 		// first and does not take it for agents that just changed.
 		s.clients.send(req.client, domain.AgentsChanged{Agents: s.agents.list()})
-		if err := s.persist.takeErr(); err != nil {
-			s.clients.send(req.client, domain.CommandFailed{Err: err})
-		}
 	case requestDisconnect:
 		if old := s.clients.detach(req.client, nil); old != 0 {
 			s.listChanged = true
@@ -315,6 +312,10 @@ func (s *Service) attach(client domain.ClientID, sess *domain.Session) error {
 	}
 	s.markDirty(sess.ID())
 	s.refreshArea(sess.ID())
+	// Not on connecting: scripts and hooks connect too, and would drop it.
+	if err := s.persist.takeErr(); err != nil {
+		s.clients.send(client, domain.CommandFailed{Err: err})
+	}
 	return nil
 }
 
@@ -347,7 +348,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	clients := s.server.ClientsOf(sess.ID())
 	if exit.Err != nil && len(clients) == 0 {
 		// No one is looking, as when restoring at startup: tell whoever
-		// connects next.
+		// attaches next.
 		s.persist.fail(exit.Err)
 	}
 	if sess.Len() == 0 {

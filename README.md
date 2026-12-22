@@ -483,6 +483,7 @@ shell is at its prompt, so the shell never runs it as a command.
 | `~/.config/floe/floe.conf` | Other settings, such as animations and dimming |
 | `~/.config/floe/themes/*.conf` | Your own themes, if you make any |
 | `~/.local/state/floe/sessions.json` | Saved sessions, for after a restart |
+| `~/.local/state/floe/sessions.json.backup-*` | Saved sessions floe could not restore, such as from a newer version, kept as they were |
 | `~/.local/state/floe/server.log` | What the server has to say |
 | `$TMPDIR/floe-<uid>/` | The server's socket, private to you |
 
