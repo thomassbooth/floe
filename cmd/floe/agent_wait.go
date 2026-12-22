@@ -15,6 +15,9 @@ import (
 
 const defaultStartTimeout = 30 * time.Second
 
+// promptTimeout outlasts the server's own wait for an agent that is starting.
+const promptTimeout = 20 * time.Second
+
 var errInterrupted = &exitError{code: 130, err: errors.New("interrupted")}
 
 type sighting struct {
@@ -238,7 +241,7 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 	if strings.TrimSpace(text) == "" {
 		return usageErr(errors.New("agent prompt: the prompt is empty"))
 	}
-	if err := request(c.client, domain.PromptAgent{Pane: win.Pane, Text: text}).Err; err != nil {
+	if err := requestWithin(c.client, domain.PromptAgent{Pane: win.Pane, Text: text}, promptTimeout).Err; err != nil {
 		if err.Error() == domain.ErrAgentBlocked.Error() {
 			return describe(blockedError(win.Agent), win, "")
 		}

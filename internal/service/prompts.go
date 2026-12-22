@@ -1,0 +1,139 @@
+package service
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// promptReady bounds the wait for an agent that has said it is idle to read
+// keys. It is short of how long floe agent prompt waits for a result.
+const promptReady = 15 * time.Second
+
+var errNotReady = errors.New("the agent is not ready for a prompt, so nothing was typed")
+
+// promptService types prompts into agents. An agent's first hook can run
+// before it reads keys, and would then take the prompt and its enter for one
+// paste, which it does not submit. So a prompt is held until the agent is
+// ready, without the actor ever waiting for it.
+type promptService struct {
+	server   *domain.Server
+	host     PaneHost
+	activity *activityService
+	now      func() time.Time
+	after    func(time.Duration) <-chan time.Time
+	// held are the prompts of each pane, in the order they came.
+	held  map[domain.PaneID][]heldPrompt
+	timer <-chan time.Time
+}
+
+type heldPrompt struct {
+	text     string
+	deadline time.Time
+	reply    func(domain.Result)
+}
+
+func newPromptService(server *domain.Server, host PaneHost, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptService {
+	return &promptService{
+		server: server, host: host, activity: activity,
+		now: now, after: after, held: make(map[domain.PaneID][]heldPrompt),
+	}
+}
+
+// start types a prompt, or holds it until the agent is ready; reply gets the
+// result.
+func (s *promptService) start(c domain.PromptAgent, reply func(domain.Result)) {
+	s.held[c.Pane] = append(s.held[c.Pane], heldPrompt{text: c.Text, deadline: s.now().Add(promptReady), reply: reply})
+	s.advance(c.Pane)
+}
+
+// advance types the pane's prompts if its agent is ready for them, and
+// refuses them if the agent has come to need an answer or has gone.
+func (s *promptService) advance(pane domain.PaneID) {
+	if len(s.held[pane]) == 0 {
+		return
+	}
+	ready, err := s.ready(pane)
+	switch {
+	case err != nil:
+		s.refuse(pane, err)
+	case ready:
+		held := s.held[pane]
+		delete(s.held, pane)
+		s.activity.typedKeys(pane)
+		for _, p := range held {
+			s.host.Paste(pane, p.text)
+			s.host.SendKey(pane, domain.Key{Code: domain.KeyEnter})
+			p.reply(domain.Result{})
+		}
+	default:
+		s.expire(pane)
+	}
+}
+
+// ready refuses an agent that is waiting for an answer and a shell that would
+// run the prompt as a command. A program floe does not recognise may still be
+// an agent, so it gets the prompt, as does a pane the system will not tell
+// about.
+func (s *promptService) ready(pane domain.PaneID) (bool, error) {
+	sess, ok := s.server.SessionForPane(pane)
+	if !ok {
+		return false, errWindowGone
+	}
+	w, _ := sess.WindowForPane(pane)
+	if w.Agent.State == domain.AgentBlocked {
+		return false, domain.ErrAgentBlocked
+	}
+	if atPrompt, known := s.host.AtPrompt(pane); known && atPrompt {
+		return false, errNoAgentRunning
+	}
+	return s.host.ReadsPrompts(pane, w.Agent.Kind), nil
+}
+
+// expire refuses the pane's prompts that have waited too long.
+func (s *promptService) expire(pane domain.PaneID) {
+	now := s.now()
+	kept := slices.DeleteFunc(s.held[pane], func(p heldPrompt) bool {
+		if now.Before(p.deadline) {
+			return false
+		}
+		p.reply(domain.Result{Err: errNotReady})
+		return true
+	})
+	if len(kept) == 0 {
+		delete(s.held, pane)
+		return
+	}
+	s.held[pane] = kept
+	if s.timer == nil {
+		s.timer = s.after(kept[0].deadline.Sub(now))
+	}
+}
+
+func (s *promptService) refuse(pane domain.PaneID, err error) {
+	held := s.held[pane]
+	delete(s.held, pane)
+	for _, p := range held {
+		p.reply(domain.Result{Err: err})
+	}
+}
+
+func (s *promptService) due() <-chan time.Time { return s.timer }
+
+func (s *promptService) tick() {
+	s.timer = nil
+	for pane := range s.held {
+		s.advance(pane)
+	}
+}
+
+func (s *promptService) forget(pane domain.PaneID) { s.refuse(pane, errWindowGone) }
+
+// stop answers whoever still waits when the server ends.
+func (s *promptService) stop() {
+	for pane := range s.held {
+		s.refuse(pane, errStopped)
+	}
+}

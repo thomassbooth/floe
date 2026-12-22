@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -49,4 +50,23 @@ func TestAgentPromptIsNotRunByAShell(t *testing.T) {
 		return tm.floe("", "agent", "prompt", "1:1", "hello cat").code == 0
 	})
 	tm.waitUntil("cat to repeat the prompt", func(s string) bool { return strings.Count(s, "hello cat") >= 2 })
+}
+
+// Claude Code's first hook runs before it reads keys. Typed that early, the
+// prompt and its enter reach it as one paste, which it does not submit.
+func TestAFirstPromptWaitsForClaudeToReadKeys(t *testing.T) {
+	dir := fakeClaudeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, env: []string{fakeClaudeEnv + "=" + dir}})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	a := &asking{term: tm, dir: dir}
+	a.touch("slow")
+
+	tm.mustFloe("agent", "start", "--prompt", "fix it", "--", filepath.Join(dir, "claude"))
+	// The terminal may hand it over in several reads.
+	typed := func() string { return strings.ReplaceAll(a.read("keys"), "\"\nlate \"", "") }
+	tm.waitUntil("the prompt to arrive", func(string) bool { return strings.Contains(typed(), `\r`) })
+	if got, want := typed(), `late "\x1b[200~fix it\x1b[201~\r"`+"\n"; got != want {
+		t.Fatalf("typed %s, want a paste of its own, then enter: %s", got, want)
+	}
 }

@@ -140,10 +140,16 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 			if d, ok := m.(ansi.DECMode); ok && isMouseMode(d) {
 				p.mouseModes[d] = true
 			}
+			if m == ansi.ModeBracketedPaste {
+				p.pasteMode = true
+			}
 		},
 		DisableMode: func(m ansi.Mode) {
 			if d, ok := m.(ansi.DECMode); ok {
 				delete(p.mouseModes, d)
+			}
+			if m == ansi.ModeBracketedPaste {
+				p.pasteMode = false
 			}
 		},
 	})
@@ -236,6 +242,21 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 		p.emu.Paste(text)
 		p.mu.Unlock()
 	}
+}
+
+// ReadsPrompts reports whether an agent of the given kind has begun to read
+// keys. Those that give no sign of it are taken to.
+func (h *Host) ReadsPrompts(id domain.PaneID, kind string) bool {
+	if !slices.ContainsFunc(agentPrograms, func(a agentProgram) bool { return a.kind == kind && a.pastes }) {
+		return true
+	}
+	p, ok := h.pane(id)
+	if !ok {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pasteMode
 }
 
 // Dialog reads what an agent of the given kind asks on a pane's screen, and
@@ -468,6 +489,8 @@ type pane struct {
 	// agentDir is where the pane's agent says it works.
 	agentDir   string
 	mouseModes map[ansi.DECMode]bool
+	// pasteMode is set while the program asks for bracketed paste.
+	pasteMode bool
 
 	input    *queue.Unbounded[[]byte]
 	done     chan struct{}
