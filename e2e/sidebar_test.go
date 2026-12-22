@@ -305,7 +305,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	tm.waitSidebar("▌• 1 ")
 
 	// A new session has no agent of its own, but the one in session 1
-	// still shows, under a heading of its session.
+	// still shows, under a heading of its session, above session 2.
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
@@ -313,17 +313,17 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	tm.waitCell(sidebarWidth, 0, "╭")
 	tm.waitCell(119, 0, "╮")
 	side := tm.sidebar()
-	if !strings.HasPrefix(side[0], " 2") || strings.TrimSpace(side[0]) != "2" {
-		t.Errorf("heading %q, want session 2's name and no counts", side[0])
+	if !strings.HasPrefix(side[0], " 1") || !strings.HasSuffix(side[0], "•1") {
+		t.Errorf("row 0 is %q, want session 1's heading with its agent counted", side[0])
 	}
-	if side[1] != "" {
-		t.Errorf("row 1 should be blank: %q", side[1])
+	if !strings.HasPrefix(side[1], " • 1 ") {
+		t.Errorf("row 1 is %q, want session 1's agent right under its heading", side[1])
 	}
-	if !strings.HasPrefix(side[2], " 1") || !strings.HasSuffix(side[2], "•1") {
-		t.Errorf("row 2 is %q, want session 1's heading with its agent counted", side[2])
+	if side[2] != "" {
+		t.Errorf("row 2 should be blank: %q", side[2])
 	}
-	if !strings.HasPrefix(side[3], " • 1 ") {
-		t.Errorf("row 3 is %q, want session 1's agent right under its heading", side[3])
+	if side[3] != " 2" {
+		t.Errorf("row 3 is %q, want session 2's name and no counts", side[3])
 	}
 	t.Logf("in session 2:\n%s", tm.screen())
 	if t.Failed() {
@@ -334,7 +334,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
 	tm.waitSidebar(" ? 1 ")
 	tm.waitSidebar("   Allow rm?")
-	if got := tm.sidebar()[2]; !strings.HasSuffix(got, "?1") {
+	if got := tm.sidebar()[0]; !strings.HasSuffix(got, "?1") {
 		t.Fatalf("session 1's heading should count the agent asking: %q", got)
 	}
 	if got, want := tm.sidebarRow("   Allow rm?"), tm.sidebarRow(" ? 1 ")+1; got != want {
@@ -364,4 +364,41 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 		t.Fatalf("the sidebar should be gone in session 2 too:\n%s", tm.screen())
 	}
 	t.Logf("after the agent:\n%s", tm.screen())
+}
+
+func TestTheSidebarKeepsSessionsInOrder(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.startAgent(1)
+	tm.waitSidebar("▌• 1 ")
+	tm.prefix("C")
+	tm.waitBadge("2")
+	tm.waitPrompts(1)
+	tm.startAgent(2)
+	tm.waitSidebar("▌• 1 ")
+
+	inOrder := func(where string) {
+		t.Helper()
+		side := tm.sidebar()
+		one, two := -1, -1
+		for y, l := range side {
+			if strings.HasPrefix(l, " 1") && strings.HasSuffix(l, "•1") {
+				one = y
+			}
+			if strings.HasPrefix(l, " 2") && strings.HasSuffix(l, "•1") {
+				two = y
+			}
+		}
+		if one < 0 || two < 0 || one > two {
+			t.Fatalf("%s: want session 1's heading above session 2's:\n%s", where, tm.screen())
+		}
+		t.Logf("%s:\n%s", where, tm.screen())
+	}
+	inOrder("in session 2")
+
+	tm.prefix("(")
+	tm.waitBadge("1")
+	tm.waitSidebar("▌• 1 ")
+	inOrder("in session 1")
 }

@@ -437,14 +437,15 @@ What you see:
   on, such as `claude · ⎇ main`, and the subagents it started, as a small
   tree: `•` at work, `?` asking, `✓` finished. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
-  Agents in other sessions follow under their session's name, a line each
-  with the question of one that asks, so an agent waiting elsewhere is in
-  view too. Windows without an agent are not listed, and once the last
-  agent in every session exits the sidebar goes and the windows get the
-  whole width back. Click an entry to go to that window, in whichever
-  session it is. `ctrl+b b` hides or shows it, `sidebar off` in
-  `floe.conf` starts without it, and it hides by itself in a terminal
-  under 100 columns wide, so the windows keep room enough.
+  Agents in other sessions are listed under their session's name, a line
+  each with the question of one that asks, so an agent waiting elsewhere is
+  in view too. Sessions keep the order of their numbers, so the list stays
+  put when you switch between them. Windows without an agent are not
+  listed, and once the last agent in every session exits the sidebar goes
+  and the windows get the whole width back. Click an entry to go to that
+  window, in whichever session it is. `ctrl+b b` hides or shows it,
+  `sidebar off` in `floe.conf` starts without it, and it hides by itself
+  in a terminal under 100 columns wide, so the windows keep room enough.
 - When an agent starts waiting and you are not looking at it, the status
   bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`

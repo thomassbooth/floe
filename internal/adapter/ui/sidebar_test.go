@@ -550,27 +550,27 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
 	// After the session's own entries, each other session gets a heading
-	// and a line per agent, the session whose agent asks something first.
+	// and a line per agent, in the order of their numbers.
 	want := []string{
-		"",
-		" ops                         ?1",
-		" ? 2 claude                 20s",
-		"   Allow rm -rf build?",
 		"",
 		" play                        •1",
 		" • 1 claude                  5m",
 		" ○ 3 claude                  1h",
+		"",
+		" ops                         ?1",
+		" ? 2 claude                 20s",
+		"   Allow rm -rf build?",
 	}
-	at := slices.Index(got, " ops                         ?1") - 1
+	at := slices.Index(got, " play                        •1") - 1
 	if at < 0 || !slices.Equal(got[at:at+len(want)], want) {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 
 	// A click on a heading goes to that session, and on an agent to its
 	// window.
-	c.press(5, at+1, 0)
-	c.press(5, at+3, 0)
+	c.press(5, at+5, 0)
 	c.press(5, at+7, 0)
+	c.press(5, at+3, 0)
 	if got := sent[domain.SwitchSession](c.backend); !slices.Equal(got, []domain.SwitchSession{{ID: 3}}) {
 		t.Fatalf("switched to %v, want session 3", got)
 	}
@@ -584,10 +584,10 @@ func TestOtherSessionsGiveWayWhenTheSidebarIsFull(t *testing.T) {
 	c := sidebarClient(t, 120, 22)
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
-	// The session's own entries fill the rows down to session 3's agent.
-	// Session 2's heading does not fit, so its agents are left out with it
-	// rather than shown under session 3's.
-	if got[len(got)-3] != "   Allow rm -rf build?" || got[len(got)-2] != "" || got[len(got)-1] != " +2 more" {
+	// The session's own entries and session 2's fill the rows. Session 3's
+	// heading does not fit, so its agent is left out with it rather than
+	// shown under session 2's.
+	if got[len(got)-3] != " ○ 3 claude                  1h" || got[len(got)-2] != "" || got[len(got)-1] != " +1 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -601,7 +601,7 @@ func TestAgentsInOtherSessionsBringTheSidebar(t *testing.T) {
 		t.Fatalf("area sent %v, want what the sidebar leaves", got)
 	}
 	c.relayout(agentlessSession)
-	want := []string{" work", "", " ops                         ?1"}
+	want := []string{" work", "", " play                        •1"}
 	if got := c.sidebarText(); !slices.Equal(got[:3], want) {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
@@ -624,6 +624,68 @@ func TestTheSidebarLeavesNoHeadingWithoutItsAgents(t *testing.T) {
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
 	if slices.Contains(got, " ops                         ?1") || got[len(got)-1] != " +3 more" {
+		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// inSession2 is sidebarSession as session 2, between sessions 1 and 3.
+func inSession2(w, h int) domain.Snapshot {
+	s := sidebarSession(w, h)
+	s.Session = 2
+	return s
+}
+
+func around() []domain.WindowInfo {
+	return []domain.WindowInfo{
+		agentIn(1, "docs", 1, 11, working),
+		agentIn(3, "ops", 2, 12, blocked),
+	}
+}
+
+func TestTheSidebarKeepsSessionsInTheOrderOfTheirNumbers(t *testing.T) {
+	c := sidebarlessClient(t, 120, 40)
+	c.relayout(inSession2)
+	c.relayout(inSession2)
+	c.send(eventMsg{event: domain.AgentsChanged{Agents: around()}})
+	got := c.sidebarText()
+	want := []string{
+		" docs                        •1",
+		" • 1 claude",
+		"",
+		" work                  ?1 ✓1 •1",
+		"",
+		"▌• 2 refactor parser         3m",
+	}
+	if !slices.Equal(got[:len(want)], want) {
+		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
+	}
+	ops := slices.Index(got, " ops                         ?1")
+	if ops < 0 || got[ops-1] != "" || got[ops+1] != " ? 2 claude" {
+		t.Fatalf("session 3 should come last:\n%s", strings.Join(got, "\n"))
+	}
+
+	// A click on the session's own heading does nothing.
+	c.press(5, 3, 0)
+	if len(sent[domain.FocusWindow](c.backend)) > 0 || len(sent[domain.SwitchSession](c.backend)) > 0 {
+		t.Fatalf("applied %v, want nothing", c.backend.applied)
+	}
+}
+
+func TestTheSidebarKeepsTheFocusedWindowInViewUnderItsHeading(t *testing.T) {
+	c := sidebarlessClient(t, 120, 12)
+	c.relayout(inSession2)
+	c.relayout(inSession2)
+	c.send(eventMsg{event: domain.AgentsChanged{Agents: around()}})
+	c.m.layout.Focused = 4
+	for i := range c.m.layout.Windows {
+		w := &c.m.layout.Windows[i]
+		w.Focused = w.ID == 4
+	}
+	c.m.setLayout(c.m.layout)
+	// Session 1 and the entry at the top of session 2 make way, but the
+	// heading of window 4's session stays.
+	got := c.sidebarText()
+	if got[0] != " work                  ?1 ✓1 •1" || got[2] != " ? 3 claude                 40s" || got[6] != "▌✓ 4 codex                   2h" || got[len(got)-1] != " +3 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
