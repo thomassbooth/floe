@@ -3,6 +3,18 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.9.0](https://github.com/thomassbooth/floe/releases/tag/v0.9.0) - 2026-12-22
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.9.0 -->
+
+### Fixes
+* Wait for a new window's shell before floe run types into it by @thomassbooth in https://github.com/thomassbooth/floe/pull/12
+* Keep sessions in order in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/15
+### Changes
+* Show what coding agents are doing and jump to the one that needs you by @thomassbooth in https://github.com/thomassbooth/floe/pull/10
+* Drive floe from scripts and agents, see each agent's branch, and make your own themes by @thomassbooth in https://github.com/thomassbooth/floe/pull/11
+* Show each agent and its branch in the sidebar, and agents in other sessions by @thomassbooth in https://github.com/thomassbooth/floe/pull/14
+
 ## [v0.8.0](https://github.com/thomassbooth/floe/releases/tag/v0.8.0) - 2026-12-14
 
 ### Changes
