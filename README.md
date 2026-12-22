@@ -412,7 +412,7 @@ the one for subagents finishing.
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
 window names its window after its task, in a word or two you see in the
-title, the tab and the sidebar, and knows how to open helper windows
+title, the tab and the sidebar, and knows when and how to open helper windows
 without taking your focus, run commands in them and wait for their
 output, and start and coordinate other agents. It never answers another
 agent's question for you. So that it does not forget, the hooks remind
