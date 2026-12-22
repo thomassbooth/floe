@@ -264,6 +264,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.sessions = ev
 		case domain.AgentsChanged:
 			m.agentsChanged(ev.Agents)
+			_, wait := m.placeSession()
+			return m, tea.Batch(m.waitEvent, wait)
 		case domain.AgentNeedsYou:
 			return m, tea.Batch(m.waitEvent, m.notifyDesktop(ev.Agent))
 		case domain.ClipboardSet:
