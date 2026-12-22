@@ -42,6 +42,10 @@ type TaskReport struct {
 	Description string
 	State       AgentState
 	Message     string
+	// Trailing marks news of something the subagent began earlier, such as
+	// the end of a tool call. It may come after the subagent has finished,
+	// and then does not mean that it is running again.
+	Trailing bool
 }
 
 // UpdateTasks applies a report to an agent's subagents. It never changes
@@ -80,6 +84,9 @@ func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	}
 	if t.Description == "" {
 		t.Description = r.Description
+	}
+	if r.Trailing && t.Finished() {
+		r.State = t.State
 	}
 	if r.State != t.State {
 		t.State = r.State
