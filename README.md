@@ -433,17 +433,18 @@ What you see:
 - The status bar counts agents in every session, such as `?1 ✓2 •3`, and
   the session list counts each session's.
 - While any session has an agent, a sidebar on the left lists the agents,
-  and the windows make room for it. Under each of this session's agents it
-  shows what the agent asks, which agent it is and the git branch it works
-  on, such as `claude · ⎇ main`, and the subagents it started, as a small
-  tree: `•` at work, `?` asking, `✓` finished. Name a window after its
+  and the windows make room for it. Each session's agents are listed
+  under its name, so an agent waiting elsewhere is in view too. Under each
+  agent it shows the git branch it works on, such as `⎇ main`, in the
+  color of the agent's state, and the subagents it started, as a small
+  tree: `•` at work, `?` asking, `✓` finished. What an agent asks stays in
+  its window, so the sidebar keeps to a few lines. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
-  Agents in other sessions are listed under their session's name, a line
-  each with the question of one that asks, so an agent waiting elsewhere is
-  in view too. Sessions keep the order of their numbers, so the list stays
-  put when you switch between them. Windows without an agent are not
-  listed, and once the last agent in every session exits the sidebar goes
-  and the windows get the whole width back. Click an entry to go to that
+  Sessions keep the order of their numbers, and an agent's entry looks the
+  same from every session, so the list stays put when you switch between
+  them. Windows and sessions without an agent are not listed, and once
+  the last agent in every session exits the sidebar goes and the windows
+  get the whole width back. Click an entry to go to that
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.

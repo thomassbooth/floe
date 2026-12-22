@@ -17,10 +17,11 @@ import (
 )
 
 // The sidebar lists coding agents down the left while any session has one:
-// the session's own in full, then those in other sessions a line each. The server lays the windows out in the room left over, and the
-// client shifts its copy of the layout right by the sidebar's width (see
-// placeSession), so everything in screen cells needs no other change. Only
-// commands that carry a position back to the server take the width off.
+// every session's, each under its session's name. The server lays the
+// windows out in the room left over, and the client shifts its copy of the
+// layout right by the sidebar's width (see placeSession), so everything in
+// screen cells needs no other change. Only commands that carry a position
+// back to the server take the width off.
 
 const (
 	sidebarWidth = 32
@@ -35,16 +36,12 @@ const (
 const (
 	treeBranch = "├"
 	treeLast   = "└"
-	treeTrunk  = "│"
 )
 
 const sidebarFocusBar = "▌"
 
 // branchMarker is in every font, unlike the Nerd Font branch glyph.
 const branchMarker = "⎇"
-
-// waitingText stands in for the question of an agent that did not say it.
-const waitingText = "waiting for you"
 
 func shiftSnapshot(s domain.Snapshot, dx int) domain.Snapshot {
 	if dx == 0 {
@@ -206,8 +203,16 @@ func (m Model) sidebarLayout() sidebarView {
 	// so the list stays put when you switch between them.
 	now := m.now()
 	var blocks []sidebarBlock
-	head, focused := -1, -1
+	head, focused, placed := -1, -1, false
 	own := func() {
+		placed = true
+		// Like any other session, the one in front is listed only while it
+		// has agents, so a new session adds no empty heading.
+		windows := slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
+		if len(windows) == 0 {
+			return
+		}
+		slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
 		var list []domain.WindowInfo
 		for _, w := range m.snap.Windows {
 			list = append(list, domain.WindowInfo{Agent: w.Agent})
@@ -218,8 +223,6 @@ func (m Model) sidebarLayout() sidebarView {
 			to:    sidebarTarget{session: m.snap.Session},
 			gap:   len(blocks) > 0,
 		})
-		windows := slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
-		slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
 		for _, w := range windows {
 			if w.Focused {
 				focused = len(blocks)
@@ -233,20 +236,21 @@ func (m Model) sidebarLayout() sidebarView {
 		}
 	}
 	for _, s := range m.otherSessions() {
-		if head < 0 && s[0].Session > m.snap.Session {
+		if !placed && s[0].Session > m.snap.Session {
 			own()
 		}
 		heading := m.sidebarHeading(s[0].SessionName, countAgents(s, 0), t.SidebarFg)
 		blocks = append(blocks, sidebarBlock{lines: []string{heading}, to: sidebarTarget{session: s[0].Session}, gap: len(blocks) > 0})
 		for _, w := range s {
 			blocks = append(blocks, sidebarBlock{
-				lines: m.otherSidebarEntry(w, now),
+				lines: m.sidebarEntry(domain.WindowView{ID: w.Window, Title: w.Label, Agent: w.Agent}, now),
 				to:    sidebarTarget{session: w.Session, window: w.Window},
+				gap:   true,
 				entry: true,
 			})
 		}
 	}
-	if head < 0 {
+	if !placed {
 		own()
 	}
 	if focused < 0 {
@@ -370,34 +374,6 @@ func (m Model) otherSessions() [][]domain.WindowInfo {
 	return groups
 }
 
-// otherSidebarEntry is an agent in another session: a line, and another
-// for what it asks.
-func (m Model) otherSidebarEntry(w domain.WindowInfo, now time.Time) []string {
-	t := m.theme
-	bg := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
-	marker := bg.Render(" ")
-	if look, ok := lookOf(w.Agent, t); ok {
-		marker = bg.Foreground(look.color).Bold(look.bold).Render(look.marker)
-	}
-	room := sidebarWidth - sidebarText - 1
-	right := bg.Render(" ")
-	if a := agentAge(w.Agent.Since, now); a != "" {
-		right = bg.Foreground(t.BarDim).Render(a) + right
-		room -= lipgloss.Width(a) + 1
-	}
-	label := ansi.Truncate(fmt.Sprintf("%d %s", w.Window, w.Label), room, "…")
-	lines := []string{fill(bg.Render(" ")+marker+bg.Render(" ")+bg.Render(label), right, bg)}
-	if w.Agent.State == domain.AgentBlocked {
-		ask := ansi.Truncate(cmp.Or(w.Agent.Message, waitingText), sidebarWidth-sidebarText-1, "…")
-		lines = append(lines, fill(bg.Render(strings.Repeat(" ", sidebarText))+bg.Foreground(t.Warn).Render(ask), "", bg))
-	}
-	return lines
-}
-
-// questionLines gives an agent's question more room than the rest, since
-// it is what the agent needs someone for.
-const questionLines = 2
-
 func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 	t := m.theme
 	bg := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
@@ -423,13 +399,16 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		gutter = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	marker := bg.Render(" ")
+	// state colors the marker and the branch, so how the agent is doing
+	// shows without words.
+	state := dim
 	if look, ok := lookOf(w.Agent, t); ok {
-		style := bg.Foreground(look.color).Bold(look.bold)
+		state = bg.Foreground(look.color)
 		// The accent can be faint on the focused entry's background.
 		if w.Focused && look.color == t.Accent {
-			style = bg
+			state = bg
 		}
-		marker = style.Render(look.marker)
+		marker = state.Bold(look.bold).Render(look.marker)
 	}
 	room := sidebarWidth - sidebarText - 1
 	var age string
@@ -457,14 +436,9 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		return bg.Render(strings.Repeat(" ", sidebarText)) + s
 	}
 	textRoom := sidebarWidth - sidebarText - 1
-	if w.Agent.State == domain.AgentBlocked {
-		ask := bg.Foreground(t.Warn)
-		for _, l := range clamp(cmp.Or(w.Agent.Message, waitingText), textRoom, questionLines) {
-			lines = append(lines, fill(indent(ask.Render(l)), "", bg))
-		}
-	}
-	if about := agentAbout(w.Agent); about != "" {
-		lines = append(lines, fill(indent(dim.Render(ansi.Truncate(about, textRoom, "…"))), "", bg))
+	if w.Agent.Branch != "" {
+		branch := ansi.Truncate(branchMarker+" "+w.Agent.Branch, textRoom, "…")
+		lines = append(lines, fill(indent(state.Render(branch)), "", bg))
 	}
 
 	taskRoom := sidebarWidth - sidebarIndent - 1
@@ -490,28 +464,8 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 			line += dim.Render(" · " + kind)
 		}
 		lines = append(lines, fill(indent(dim.Render(branch+" ")+mark+bg.Render(" ")+line), "", bg))
-		if task.State == domain.AgentBlocked {
-			trunk := " "
-			if !last {
-				trunk = treeTrunk
-			}
-			question := ansi.Truncate(cmp.Or(task.Message, waitingText), taskRoom, "…")
-			lines = append(lines, fill(indent(dim.Render(trunk+"   ")+bg.Foreground(t.Warn).Render(question)), "", bg))
-		}
 	}
 	return lines
-}
-
-// agentAbout names the agent and its branch, such as "claude · ⎇ main".
-func agentAbout(a domain.Agent) string {
-	var parts []string
-	if a.Kind != "" {
-		parts = append(parts, a.Kind)
-	}
-	if a.Branch != "" {
-		parts = append(parts, branchMarker+" "+a.Branch)
-	}
-	return strings.Join(parts, " · ")
 }
 
 // taskLook ticks off a finished subagent quietly, since it wants no one.
@@ -521,18 +475,6 @@ func taskLook(task domain.Task, m Model) agentLook {
 	}
 	look, _ := lookOf(domain.Agent{State: task.State}, m.theme)
 	return look
-}
-
-// clamp wraps text to at most limit lines of width cells.
-func clamp(text string, width, limit int) []string {
-	lines := strings.Split(ansi.Wordwrap(text, width, ""), "\n")
-	if len(lines) <= limit {
-		return lines
-	}
-	rest := strings.Join(lines[limit-1:], " ")
-	lines = lines[:limit]
-	lines[limit-1] = ansi.Truncate(rest, width-1, "") + "…"
-	return lines
 }
 
 // fill pads a sidebar line to full width, cutting left short when left and
