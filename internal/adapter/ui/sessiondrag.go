@@ -38,6 +38,7 @@ func (m *Model) dropSession(p domain.Point) {
 		}
 		return
 	}
+	m.lastClick = click{} // a drag is not the first half of a double-click
 	if m.sessionX == 0 {
 		return // the sidebar went during the drag
 	}

@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -81,6 +82,29 @@ func TestServiceRenamesSession(t *testing.T) {
 	c.apply(domain.RenameSession{Name: " "})
 	if failed := c.failure(); !errors.Is(failed.Err, domain.ErrInvalidName) {
 		t.Fatalf("got %v", failed.Err)
+	}
+}
+
+func TestServiceRenamesAnotherSession(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	first := c.sessions.Current
+	c.apply(domain.CreateSession{Name: "work"})
+	c.layoutUntil(named("work"))
+
+	if r := result(t, c.c.Request(domain.RenameSession{ID: first, Name: "dev"})); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	r := result(t, c.c.Request(domain.ListSessions{}))
+	var names []string
+	for _, s := range r.Sessions {
+		names = append(names, s.Name)
+	}
+	if !slices.Equal(names, []string{"dev", "work"}) {
+		t.Fatalf("sessions are %v, want dev and work", names)
+	}
+	if r := result(t, c.c.Request(domain.RenameSession{ID: 99, Name: "x"})); !errors.Is(r.Err, domain.ErrUnknownSession) {
+		t.Fatalf("got %v, want %v", r.Err, domain.ErrUnknownSession)
 	}
 }
 

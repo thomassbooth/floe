@@ -173,3 +173,37 @@ func TestWindowNameIsRememberedAfterARestart(t *testing.T) {
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitFor("╭─ 1 build ")
 }
+
+func TestDoubleClickingASessionInTheSidebarRenamesIt(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.startAgent(1)
+	tm.waitSidebar("▌• 1 ")
+	tm.prefix("C")
+	tm.waitBadge("2")
+	tm.waitPrompts(1)
+	tm.startAgent(2)
+	tm.waitOrder("1", "2")
+
+	// The one in front.
+	y := tm.headingRow("2")
+	tm.click(1, y)
+	tm.click(1, y)
+	tm.waitFor("rename session  2")
+	tm.send("\x15")
+	tm.typeLine("api")
+	tm.waitBadge("api")
+	tm.waitOrder("1", "api")
+
+	// Another one: the first click switches to it.
+	y = tm.headingRow("1")
+	tm.click(1, y)
+	tm.click(1, y)
+	tm.waitFor("rename session  1")
+	tm.send("\x15")
+	tm.typeLine("web")
+	tm.waitBadge("web")
+	tm.waitOrder("web", "api")
+	t.Logf("renamed:\n%s", tm.screen())
+}
