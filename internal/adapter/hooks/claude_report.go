@@ -68,7 +68,11 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 func claudeSubagentReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 	task := domain.TaskReport{ID: in.AgentID, Kind: in.AgentType, State: domain.AgentWorking}
 	switch in.Event {
-	case "SubagentStart", "PreToolUse", "PostToolUse", "PostToolUseFailure":
+	case "SubagentStart", "PreToolUse":
+	case "PostToolUse", "PostToolUseFailure":
+		// A subagent that hands back a report stops before that tool call
+		// is said to be done.
+		task.Trailing = true
 	case "SubagentStop":
 		task.State = domain.AgentIdle
 	case "Notification":
@@ -107,7 +111,7 @@ func claudeAgentLaunched(in ClaudeInput) (*domain.TaskReport, bool) {
 		// floe listened for it.
 		task.State = domain.AgentIdle
 	case "async_launched":
-		task.State = domain.AgentWorking
+		task.State, task.Trailing = domain.AgentWorking, true
 	default:
 		return nil, false
 	}

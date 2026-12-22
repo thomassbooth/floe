@@ -50,7 +50,7 @@ func TestClaudeReport(t *testing.T) {
 			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", State: domain.AgentWorking}),
 		}},
 		{"subagent tool done", capturedSubPost, []domain.ReportAgent{
-			task(domain.TaskReport{ID: "a2687dbe6f4c9c86c", Kind: "Explore", State: domain.AgentWorking}),
+			task(domain.TaskReport{ID: "a2687dbe6f4c9c86c", Kind: "Explore", State: domain.AgentWorking, Trailing: true}),
 		}},
 		{"subagent stops", capturedSubStop, []domain.ReportAgent{
 			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", State: domain.AgentIdle}),
@@ -62,7 +62,7 @@ func TestClaudeReport(t *testing.T) {
 			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", Description: "List text files", State: domain.AgentIdle}),
 		}},
 		{"background subagent launched", backgroundLaunched, []domain.ReportAgent{
-			task(domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking}),
+			task(domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking, Trailing: true}),
 		}},
 		{"stop", capturedStop, []domain.ReportAgent{
 			{State: domain.AgentIdle, Settled: true},

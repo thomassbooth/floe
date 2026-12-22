@@ -29,6 +29,25 @@ func TestUpdateTasksMatchesSubagentsToWhatAnnouncedThem(t *testing.T) {
 	}
 }
 
+func TestUpdateTasksLeavesAFinishedSubagentFinishedOnTrailingNews(t *testing.T) {
+	t0, t1 := time.Unix(1000, 0), time.Unix(1001, 0)
+	tasks := UpdateTasks(nil, TaskReport{ID: "a", State: AgentIdle}, t0)
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a", Description: "Map it", State: AgentWorking, Trailing: true}, t1)
+	if got := tasks[0]; !got.Finished() || !got.Since.Equal(t0) || got.Description != "Map it" {
+		t.Fatalf("after trailing news: %+v", got)
+	}
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a", State: AgentWorking}, t1)
+	if tasks[0].Finished() {
+		t.Fatal("a subagent that starts something should be running again")
+	}
+	// The answer to its question lets the tool call go through.
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a", State: AgentBlocked, Message: "Allow?"}, t1)
+	tasks = UpdateTasks(tasks, TaskReport{ID: "a", State: AgentWorking, Trailing: true}, t1)
+	if got := tasks[0]; got.State != AgentWorking || got.Message != "" {
+		t.Fatalf("after its tool call: %+v", got)
+	}
+}
+
 func TestUpdateTasksPrefersTheAnnouncementWithTheSameDescription(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	var tasks []Task

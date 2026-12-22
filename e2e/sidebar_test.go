@@ -532,6 +532,38 @@ func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
 	}
 }
 
+// A subagent that hands its report to the agent that started it stops during
+// that last tool call, so Claude Code says it stopped before it says that the
+// call is done. The agent itself works on for as long as it likes.
+func TestASubagentThatHandsBackAReportIsFinished(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	for _, in := range []string{
+		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"..."}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Map the auth flow"}}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"t2","tool_input":{"command":"make test"}}`,
+		`{"hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"SubagentHandback","tool_use_id":"t3","tool_input":{}}`,
+		`{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore","background_tasks":[{"id":"a1","type":"subagent","status":"running","description":"Map the auth flow","agent_type":"Explore"}]}`,
+		`{"hook_event_name":"PostToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"SubagentHandback","tool_use_id":"t3","tool_input":{},"tool_response":{}}`,
+		// Shows that floe has taken in all of the above.
+		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t4","tool_input":{"description":"Draft the fix","subagent_type":"Plan","prompt":"..."}}`,
+	} {
+		tm.hook(1, in)
+	}
+	tm.waitSidebar("▌  └ • Draft the fix")
+	if tm.sidebarRow("▌  ├ ✓ Map the auth flow") < 0 {
+		t.Fatalf("the subagent should be finished:\n%s", tm.screen())
+	}
+
+	// Given more to do, it works again.
+	tm.hook(1, `{"hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"Read","tool_use_id":"t5","tool_input":{"file_path":"/src/auth.go"}}`)
+	tm.waitSidebar("▌  ├ • Map the auth flow")
+}
+
 func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
