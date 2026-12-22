@@ -3,6 +3,17 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.9.3](https://github.com/thomassbooth/floe/releases/tag/v0.9.3) - 2026-12-22
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.9.3 -->
+
+### Fixes
+* Refuse to prompt an agent in a window that is back at its shell by @thomassbooth in https://github.com/thomassbooth/floe/pull/19
+* Keep saved sessions that floe cannot restore instead of overwriting them by @thomassbooth in https://github.com/thomassbooth/floe/pull/20
+* Keep finished subagents in the sidebar for a minute by @thomassbooth in https://github.com/thomassbooth/floe/pull/21
+### Changes
+* Show each agent's status in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/22
+
 ## [v0.9.2](https://github.com/thomassbooth/floe/releases/tag/v0.9.2) - 2026-12-22
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.9.2 -->
