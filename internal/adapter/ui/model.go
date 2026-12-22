@@ -91,6 +91,8 @@ type Model struct {
 
 	overlay overlay
 	drag    *drag
+	// sessionDrag is a press on a session's name in the sidebar.
+	sessionDrag *sessionDrag
 	// capture is the window whose program gets the mouse until the button
 	// pressed in it is let go.
 	capture   *capture
@@ -261,6 +263,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.dropStaleSelection()
 			return m, tea.Batch(m.waitEvent, anim)
 		case domain.SessionsChanged:
+			if s, ok := m.overlay.(*switcher); ok {
+				s.follow(m.sessions.Sessions, ev.Sessions)
+			}
 			m.sessions = ev
 		case domain.AgentsChanged:
 			m.agentsChanged(ev.Agents)
@@ -300,6 +305,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(k domain.Key) tea.Cmd {
+	if m.sessionDrag != nil && k.Code == domain.KeyEscape {
+		m.sessionDrag = nil
+		return nil
+	}
 	if m.overlay != nil {
 		return m.keyToOverlay(k)
 	}

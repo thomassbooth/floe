@@ -167,7 +167,7 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 		agentIn(1, "work", 3, 3, working),
 		agentIn(1, "work", 4, 4, idle),
 	}
-	if s := bar(); !strings.Contains(s, "?2 ✓1 •1   arrange ") {
+	if s := bar(); !strings.Contains(s, "? 2  ✓ 1  • 1   arrange ") {
 		t.Fatalf("status bar %q, want the counts before the toggle", s)
 	}
 
@@ -193,7 +193,7 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
 	line, spots := c.m.statusBar(c.m.width)
 	text := ansi.Strip(line)
-	if !strings.HasSuffix(text, "… ?1 ") || lipgloss.Width(line) != c.m.width {
+	if !strings.HasSuffix(text, "… ? 1 ") || lipgloss.Width(line) != c.m.width {
 		t.Fatalf("the tabs should give way to the count, without the rest cut short: %q", text)
 	}
 	if spots.toggle != (span{}) {
@@ -202,7 +202,7 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 
 	// Arrange mode keeps its badge, which is also its way out.
 	c.m.keys.ToggleArrange()
-	if text := ansi.Strip(func() string { l, _ := c.m.statusBar(c.m.width); return l }()); !strings.Contains(text, "?1   ARRANGE") {
+	if text := ansi.Strip(func() string { l, _ := c.m.statusBar(c.m.width); return l }()); !strings.Contains(text, "? 1   ARRANGE") {
 		t.Fatalf("arrange mode should keep its badge: %q", text)
 	}
 	c.m.keys.ToggleArrange()
@@ -347,7 +347,7 @@ func TestSwitcherCountsEachSessionsAgents(t *testing.T) {
 			play = row(scr, y)
 		}
 	}
-	if !strings.Contains(play, "1 window   ?1 •1") {
+	if !strings.Contains(play, "1 window   ? 1  • 1") {
 		t.Fatalf("the session's row should count its agents: %q", play)
 	}
 }

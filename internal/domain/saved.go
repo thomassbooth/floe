@@ -30,7 +30,8 @@ type SavedWindow struct {
 	Dir string
 }
 
-// Save writes down every session, oldest first.
+// Save writes down every session in the order they are listed, which is how
+// restoring them one by one brings the order back.
 func (s *Server) Save() []SavedSession {
 	sessions := s.Sessions()
 	out := make([]SavedSession, len(sessions))

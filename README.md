@@ -313,9 +313,10 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
 | Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session it is |
 | Click a session's name in the sidebar | Switch to that session |
+| Drag a session's name in the sidebar | Move the session up or down the list; `esc` cancels |
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
-| Click the agent count, such as `?1 ✓2` | List every agent |
+| Click the agent count, such as `? 1  ✓ 2` | List every agent |
 | Scroll the wheel | Scroll back through the window's history |
 | Drag over text | Select it and copy it to the clipboard |
 | Double- / triple-click | Select a word / a line |
@@ -430,8 +431,8 @@ What you see:
   border, a `?` after its title, and the question on its bottom border.
 - `✓` marks an agent that finished while you were not looking, until you
   look, and `•` one at work.
-- The status bar counts agents in every session, such as `?1 ✓2 •3`, and
-  the session list counts each session's.
+- The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
+  and the session list counts each session's.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
   under its name, so an agent waiting elsewhere is in view too. Under each
@@ -444,9 +445,12 @@ What you see:
   lines. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
   A finished subagent stays listed for about a minute.
-  Sessions keep the order of their numbers, and an agent's entry looks the
-  same from every session, so the list stays put when you switch between
-  them. Windows and sessions without an agent are not listed, and once
+  Sessions are listed in the order you made them until you drag one by its
+  name to another place: a line shows where it will land. The order is the
+  same in every terminal, in the session list, for `ctrl+b (` and `)` and
+  in `floe ls`, and it survives a restart. An agent's entry looks the same
+  from every session, so the list stays put when you switch between them.
+  Windows and sessions without an agent are not listed, and once
   the last agent in every session exits the sidebar goes and the windows
   get the whole width back. Click an entry to go to that
   window, in whichever session it is. `ctrl+b b` hides or shows it,

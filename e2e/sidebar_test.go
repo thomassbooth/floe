@@ -10,7 +10,10 @@ import (
 	"testing"
 )
 
-const sidebarWidth = 32
+const sidebarWidth = 31
+
+// sidebarSpace is the column the windows start at, past the gap.
+const sidebarSpace = sidebarWidth + 1
 
 // sidebarTop is the row of the first heading, past the padding.
 const sidebarTop = 1
@@ -123,7 +126,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			}
 			// The plain shell in window 1 gets no entry.
 			tm.waitSidebar("▌  └ ✓ Draft the fix")
-			want := []string{"", " 1", "", "▌• 2 ", "▌                       working", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
+			want := []string{"", " 1", "", "▌• 2 ", "▌                      working", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
 			for y, w := range want {
 				if got := tm.sidebar()[y]; !strings.HasPrefix(got, w) {
 					t.Errorf("sidebar row %d is %q, want it to start with %q", y, got, w)
@@ -135,7 +138,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 				}
 			}
 			// The windows share what is right of it.
-			tm.waitCell(sidebarWidth, 0, "╭")
+			tm.waitCell(sidebarSpace, 0, "╭")
 			tm.waitCell(size.w-1, 0, "╮")
 			t.Logf("with an agent:\n%s", tm.screen())
 			if t.Failed() {
@@ -157,14 +160,14 @@ func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
 	tm := sidebarWindows(t)
 	// The heading names the session and counts its agents, and only the
 	// window with an agent has an entry.
-	if got := tm.sidebar()[sidebarTop]; !strings.HasPrefix(got, " 1 ") || !strings.HasSuffix(got, "•1") {
+	if got := tm.sidebar()[sidebarTop]; !strings.HasPrefix(got, " 1 ") || !strings.HasSuffix(got, "• 1") {
 		t.Fatalf("heading %q, want the session's name and its agent", got)
 	}
 	if tm.sidebarRow("▌  2 sh") >= 0 || tm.sidebarRow("   2 sh") >= 0 {
 		t.Fatalf("the plain shell should have no entry:\n%s", tm.screen())
 	}
 	// The windows share what is right of the sidebar.
-	tm.waitCell(sidebarWidth, 0, "╭")
+	tm.waitCell(sidebarSpace, 0, "╭")
 	if got := tm.cell(119, 0); got != "╮" {
 		t.Fatalf("window 2 should reach the right edge:\n%s", tm.screen())
 	}
@@ -173,7 +176,7 @@ func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
 	// stays in its window rather than in the sidebar.
 	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
 	tm.waitSidebar(" ? 1 ")
-	if got := tm.sidebar()[sidebarTop]; !strings.HasSuffix(got, "?1") {
+	if got := tm.sidebar()[sidebarTop]; !strings.HasSuffix(got, "? 1") {
 		t.Fatalf("the heading should count the agent asking: %q", got)
 	}
 	if tm.sidebarRow("   Allow rm?") >= 0 {
@@ -185,7 +188,7 @@ func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
 
 func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
 	tm := sidebarWindows(t)
-	tm.waitCell(sidebarWidth, 0, "╭")
+	tm.waitCell(sidebarSpace, 0, "╭")
 
 	tm.prefix("b")
 	tm.waitCell(0, 0, "╭")
@@ -198,7 +201,7 @@ func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
 
 	tm.prefix("b")
 	tm.waitSidebar(" • 1 ")
-	tm.waitCell(sidebarWidth, 0, "╭")
+	tm.waitCell(sidebarSpace, 0, "╭")
 	tm.waitCell(119, 0, "╮")
 }
 
@@ -209,7 +212,7 @@ func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitFor("•1")
+	tm.waitFor("• 1")
 	tm.waitCell(0, 0, "╭")
 	tm.waitCell(119, 0, "╮")
 	if tm.sidebarRow("▌• 1 ") >= 0 {
@@ -219,7 +222,7 @@ func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 	// Turning it on in the file shows it at once.
 	writeConfigAsIs(t, config, "animations off\nsidebar on\n")
 	tm.waitSidebar("▌• 1 ")
-	tm.waitCell(sidebarWidth, 0, "╭")
+	tm.waitCell(sidebarSpace, 0, "╭")
 	tm.waitCell(119, 0, "╮")
 
 	// Turning it off again gives the room back.
@@ -234,7 +237,7 @@ func TestANarrowTerminalHasNoSidebar(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitFor("•1")
+	tm.waitFor("• 1")
 	tm.waitCell(0, 0, "╭")
 	tm.waitCell(89, 0, "╮")
 	tm.noSidebar()
@@ -291,9 +294,9 @@ func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
 	tm.waitSidebar("▌○ 1 claude")
-	tm.waitSidebar("▌  ⎇ fix-login             idle")
+	tm.waitSidebar("▌  ⎇ fix-login            idle")
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`)
-	tm.waitSidebar("▌  ⎇ fix-login          working")
+	tm.waitSidebar("▌  ⎇ fix-login         working")
 
 	if err := os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -315,13 +318,13 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
 	tm.waitSidebar(" • 1 ")
-	tm.waitCell(sidebarWidth, 0, "╭")
+	tm.waitCell(sidebarSpace, 0, "╭")
 	tm.waitCell(119, 0, "╮")
 	if got := tm.sidebar()[0]; got != "" {
 		t.Errorf("row 0 should be blank: %q", got)
 	}
 	side := tm.sidebar()[sidebarTop:]
-	if !strings.HasPrefix(side[0], " 1") || !strings.HasSuffix(side[0], "•1") {
+	if !strings.HasPrefix(side[0], " 1") || !strings.HasSuffix(side[0], "• 1") {
 		t.Errorf("the first line is %q, want session 1's heading with its agent counted", side[0])
 	}
 	if side[1] != "" {
@@ -347,7 +350,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	// The agent asks something: its marker says so.
 	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
 	tm.waitSidebar(" ? 1 ")
-	if got := tm.sidebar()[sidebarTop]; !strings.HasSuffix(got, "?1") {
+	if got := tm.sidebar()[sidebarTop]; !strings.HasSuffix(got, "? 1") {
 		t.Fatalf("session 1's heading should count the agent asking: %q", got)
 	}
 	if tm.sidebarRow("   Allow rm?") >= 0 {
@@ -396,10 +399,10 @@ func TestTheSidebarKeepsSessionsInOrder(t *testing.T) {
 		side := tm.sidebar()
 		one, two := -1, -1
 		for y, l := range side {
-			if strings.HasPrefix(l, " 1") && strings.HasSuffix(l, "•1") {
+			if strings.HasPrefix(l, " 1") && strings.HasSuffix(l, "• 1") {
 				one = y
 			}
-			if strings.HasPrefix(l, " 2") && strings.HasSuffix(l, "•1") {
+			if strings.HasPrefix(l, " 2") && strings.HasSuffix(l, "• 1") {
 				two = y
 			}
 		}

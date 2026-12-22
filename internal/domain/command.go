@@ -60,6 +60,13 @@ type RenameSession struct {
 	Name string
 }
 
+// MoveSession lists a session just before another one, or last when Before
+// is zero, for every client.
+type MoveSession struct {
+	ID     SessionID
+	Before SessionID
+}
+
 // KillSession ends a session, moving its clients to the most recently used
 // other one or detaching them. A zero ID means the client's own session.
 type KillSession struct {
@@ -279,6 +286,7 @@ func (CreateSession) command()    {}
 func (SwitchSession) command()    {}
 func (CycleSession) command()     {}
 func (RenameSession) command()    {}
+func (MoveSession) command()      {}
 func (NewWindow) command()        {}
 func (SplitWindow) command()      {}
 func (FocusDirection) command()   {}

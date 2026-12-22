@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -44,6 +45,18 @@ func (s *switcher) key(m *Model, k domain.Key) (domain.Command, bool) {
 		return nil, true
 	}
 	return nil, false
+}
+
+// follow keeps the same session selected when the list changes, so enter
+// or x never acts on one that just moved into its place.
+func (s *switcher) follow(old, list []domain.SessionInfo) {
+	if s.selected >= len(old) {
+		return
+	}
+	id := old[s.selected].ID
+	if i := slices.IndexFunc(list, func(info domain.SessionInfo) bool { return info.ID == id }); i >= 0 {
+		s.selected = i
+	}
 }
 
 func (s *switcher) clamp(n int) {

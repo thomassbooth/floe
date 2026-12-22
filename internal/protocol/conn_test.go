@@ -51,6 +51,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.SwitchSession{ID: 3},
 		domain.CycleSession{Delta: -1},
 		domain.RenameSession{Name: "renamed"},
+		domain.MoveSession{ID: 3, Before: 2},
 		domain.KillSession{ID: 2},
 		domain.NewWindow{Frame: r},
 		domain.SplitWindow{ID: 2, Dir: domain.Right},

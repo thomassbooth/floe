@@ -19,12 +19,17 @@ import (
 // The sidebar lists coding agents down the left while any session has one:
 // every session's, each under its session's name. The server lays the
 // windows out in the room left over, and the client shifts its copy of the
-// layout right by the sidebar's width (see placeSession), so everything in
-// screen cells needs no other change. Only commands that carry a position
-// back to the server take the width off.
+// layout right by sidebarSpace (see placeSession), so everything in screen
+// cells needs no other change. Only commands that carry a position back to
+// the server take it off.
 
 const (
-	sidebarWidth = 32
+	// sidebarSpace is what the windows give up, for the sidebar and a gap
+	// that keeps their frames off it. It is even so that windows sharing an
+	// even width stay equal as the sidebar comes and goes.
+	sidebarSpace = 32
+	sidebarGap   = 1
+	sidebarWidth = sidebarSpace - sidebarGap
 	// sidebarMinScreen leaves the windows at least 68 columns, enough for
 	// two side by side.
 	sidebarMinScreen = 100
@@ -93,7 +98,7 @@ type placeTimeoutMsg struct{ n int }
 func (m *Model) placeSession() (moved bool, wait tea.Cmd) {
 	x := 0
 	if m.sidebarShown() {
-		x = sidebarWidth
+		x = sidebarSpace
 	}
 	if x == m.areaX {
 		return false, nil
@@ -155,13 +160,10 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 	to, ok := m.sidebarLayout().rows[p.Y]
 	switch {
 	case !ok:
-	case to.session == m.snap.Session:
-		if to.window != 0 {
-			m.focus(to.window)
-		}
 	case to.window == 0:
-		m.keys.Reset()
-		m.apply(domain.SwitchSession{ID: to.session})
+		m.sessionDrag = &sessionDrag{session: to.session, startY: p.Y, y: p.Y}
+	case to.session == m.snap.Session:
+		m.focus(to.window)
 	default:
 		m.keys.Reset()
 		m.apply(domain.ShowWindow{Session: to.session, Window: to.window})
@@ -180,6 +182,8 @@ type sidebarTarget struct {
 type sidebarView struct {
 	lines []string
 	rows  map[int]sidebarTarget
+	// sessions are those listed, in order, with any that did not fit.
+	sessions []domain.SessionID
 }
 
 // sidebarBlock is lines that show or hide together, such as an entry.
@@ -201,8 +205,8 @@ func (m Model) sidebarLayout() sidebarView {
 	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
 	v := sidebarView{rows: map[int]sidebarTarget{}}
 
-	// Sessions keep the order of their numbers, the one in front included,
-	// so the list stays put when you switch between them.
+	// Sessions keep the order of the server's list, the one in front
+	// included, so the sidebar stays put when you switch between them.
 	now := m.now()
 	var blocks []sidebarBlock
 	head, focused, placed := -1, -1, false
@@ -221,7 +225,7 @@ func (m Model) sidebarLayout() sidebarView {
 		}
 		head = len(blocks)
 		blocks = append(blocks, sidebarBlock{
-			lines: []string{m.sidebarHeading(m.sessionLabel(), countAgents(list, 0), t.Accent)},
+			lines: []string{m.sidebarHeading(m.snap.Session, m.sessionLabel(), countAgents(list, 0), t.Accent)},
 			to:    sidebarTarget{session: m.snap.Session},
 			gap:   len(blocks) > 0,
 		})
@@ -238,10 +242,10 @@ func (m Model) sidebarLayout() sidebarView {
 		}
 	}
 	for _, s := range m.otherSessions() {
-		if !placed && s[0].Session > m.snap.Session {
+		if !placed && m.compareSessions(s[0].Session, m.snap.Session) > 0 {
 			own()
 		}
-		heading := m.sidebarHeading(s[0].SessionName, countAgents(s, 0), t.SidebarFg)
+		heading := m.sidebarHeading(s[0].Session, s[0].SessionName, countAgents(s, 0), t.SidebarFg)
 		blocks = append(blocks, sidebarBlock{lines: []string{heading}, to: sidebarTarget{session: s[0].Session}, gap: len(blocks) > 0})
 		for _, w := range s {
 			blocks = append(blocks, sidebarBlock{
@@ -257,6 +261,11 @@ func (m Model) sidebarLayout() sidebarView {
 	}
 	if focused < 0 {
 		focused = head
+	}
+	for _, b := range blocks {
+		if !b.entry {
+			v.sessions = append(v.sessions, b.to.session)
+		}
 	}
 
 	// When the blocks do not all fit, the last line counts the entries left
@@ -363,23 +372,27 @@ func (m Model) sidebarLayout() sidebarView {
 
 // sidebarHeading names a session in bold, with its agents counted on the
 // right.
-func (m Model) sidebarHeading(name string, counts agentCounts, fg color.Color) string {
+func (m Model) sidebarHeading(id domain.SessionID, name string, counts agentCounts, fg color.Color) string {
 	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
 	right := counts.render(panel, m.theme, false)
 	room := sidebarWidth - 2 - lipgloss.Width(right)
 	if right != "" {
 		room--
 	}
-	label := panel.Foreground(fg).Bold(true).Render(ansi.Truncate(name, room, "…"))
+	style := panel.Foreground(fg).Bold(true)
+	if m.draggingSession(id) {
+		style = style.Background(m.theme.Accent).Foreground(m.theme.BadgeFg)
+	}
+	label := style.Render(ansi.Truncate(name, room, "…"))
 	return fill(panel.Render(" ")+label, right+panel.Render(" "), panel)
 }
 
 // otherSessions groups the agents of every other session, in the order of
-// their sessions' and windows' numbers.
+// the server's list and of their windows' numbers.
 func (m Model) otherSessions() [][]domain.WindowInfo {
 	agents := slices.Clone(m.agents)
 	slices.SortFunc(agents, func(a, b domain.WindowInfo) int {
-		return cmp.Or(cmp.Compare(a.Session, b.Session), cmp.Compare(a.Window, b.Window))
+		return cmp.Or(m.compareSessions(a.Session, b.Session), cmp.Compare(a.Window, b.Window))
 	})
 	var groups [][]domain.WindowInfo
 	for _, w := range agents {
@@ -518,9 +531,16 @@ func fill(left, right string, bg lipgloss.Style) string {
 }
 
 func (m Model) drawSidebar(scr uv.Screen) {
-	for y, line := range m.sidebarLayout().lines {
+	blank := uv.EmptyCell
+	v := m.sidebarLayout()
+	for y, line := range v.lines {
 		uv.NewStyledString(line).Draw(scr, uv.Rect(0, y, sidebarWidth, 1))
+		// An animating window can reach into the gap.
+		for x := sidebarWidth; x < sidebarSpace; x++ {
+			scr.SetCell(x, y, &blank)
+		}
 	}
+	m.drawDropLine(scr, v)
 }
 
 type sidebarTickMsg struct{ due time.Time }
