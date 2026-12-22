@@ -3,6 +3,14 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.9.5](https://github.com/thomassbooth/floe/releases/tag/v0.9.5) - 2026-12-22
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.9.5 -->
+
+### Changes
+* Double-click a session in the sidebar to rename it by @thomassbooth in https://github.com/thomassbooth/floe/pull/28
+* Show an agent's directory when it has no branch by @thomassbooth in https://github.com/thomassbooth/floe/pull/29
+
 ## [v0.9.4](https://github.com/thomassbooth/floe/releases/tag/v0.9.4) - 2026-12-22
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.9.4 -->
