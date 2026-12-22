@@ -31,9 +31,11 @@ type agentJSON struct {
 	Message string     `json:"message"`
 	// Dir is an absolute path. Like Branch and Subagents, it is left out
 	// when unknown.
-	Dir       string         `json:"dir,omitempty"`
-	Branch    string         `json:"branch,omitempty"`
-	Subagents []subagentJSON `json:"subagents,omitempty"`
+	Dir    string `json:"dir,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	// Description is what the agent says it is doing.
+	Description string         `json:"description,omitempty"`
+	Subagents   []subagentJSON `json:"subagents,omitempty"`
 	// Question is there only while floe can answer it.
 	Question *questionJSON `json:"question,omitempty"`
 }
@@ -55,17 +57,18 @@ type eventJSON struct {
 
 func toJSON(w domain.WindowInfo) agentJSON {
 	out := agentJSON{
-		Target:  w.Target(),
-		Session: w.SessionName,
-		Window:  int(w.Window),
-		Pane:    int(w.Pane),
-		Label:   w.Label,
-		Kind:    w.Agent.Kind,
-		State:   w.Agent.State.String(),
-		Status:  statusOf(w.Agent),
-		Message: w.Agent.Message,
-		Dir:     w.Agent.Path,
-		Branch:  w.Agent.Branch,
+		Target:      w.Target(),
+		Session:     w.SessionName,
+		Window:      int(w.Window),
+		Pane:        int(w.Pane),
+		Label:       w.Label,
+		Kind:        w.Agent.Kind,
+		State:       w.Agent.State.String(),
+		Status:      statusOf(w.Agent),
+		Message:     w.Agent.Message,
+		Dir:         w.Agent.Path,
+		Branch:      w.Agent.Branch,
+		Description: w.Agent.About,
 
 		Question: toQuestionJSON(w.Agent.Question),
 	}
@@ -261,8 +264,8 @@ func activeOnly(windows []domain.WindowInfo) []domain.WindowInfo {
 }
 
 type agentTracker struct {
-	// details makes a change of directory, branch, subagents or question
-	// count too, which only the JSON shows.
+	// details makes a change of directory, branch, description, subagents or
+	// question count too, which only the JSON shows.
 	details bool
 	last    map[domain.PaneID]domain.WindowInfo
 }
@@ -299,6 +302,6 @@ func (t *agentTracker) differ(a, b domain.Agent) bool {
 	if a.Kind != b.Kind || a.Status() != b.Status() || a.Message != b.Message {
 		return true
 	}
-	return t.details && (a.Path != b.Path || a.Branch != b.Branch || !a.Question.Same(b.Question) ||
-		!slices.EqualFunc(a.Tasks, b.Tasks, domain.Task.Equal))
+	return t.details && (a.Path != b.Path || a.Branch != b.Branch || a.About != b.About ||
+		!a.Question.Same(b.Question) || !slices.EqualFunc(a.Tasks, b.Tasks, domain.Task.Equal))
 }

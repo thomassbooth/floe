@@ -43,11 +43,13 @@ type paneLook struct {
 	sure  bool
 	// dialog is what the screen asks, as of seq too.
 	dialog *domain.Dialog
-	// agent's dir can take a program to find on macOS, so it is refreshed
+	// agent's procDir can take a program to find on macOS, so it is refreshed
 	// only every agentDirInterval.
-	agent int
-	dir   string
-	dirAt time.Time
+	agent   int
+	procDir string
+	dirAt   time.Time
+	// dir is where the agent works: where it says, or else procDir.
+	dir string
 	// headDir is the dir head (the git HEAD file) was found for.
 	headDir string
 	head    string
@@ -181,6 +183,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	case p.shell && !fgKnown:
 		return title, sighting{}, false
 	case p.shell && pgid == own:
+		l.forgetAgent(p)
 		return title, sighting{atPrompt: true}, true
 	case kind == "":
 		return title, sighting{}, true
@@ -209,10 +212,13 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	return title, s, true
 }
 
-// place is the git branch checked out where process pid runs or, without
-// one, the name of its directory.
+// place is the git branch checked out where the agent, process pid, works
+// or, without one, the name of its directory.
 func (l *paneLook) place(p *pane, pid int) (branch, dir string) {
 	now := time.Now()
+	if l.agent != 0 && pid != l.agent {
+		l.forgetAgent(p)
+	}
 	if pid != l.agent || now.Sub(l.dirAt) >= agentDirInterval {
 		dir, ok := workingDir(pid)
 		if !ok {
@@ -221,8 +227,11 @@ func (l *paneLook) place(p *pane, pid int) (branch, dir string) {
 			dir = cmp.Or(p.oscDir, p.startDir)
 			p.mu.Unlock()
 		}
-		l.agent, l.dir, l.dirAt = pid, dir, now
+		l.agent, l.procDir, l.dirAt = pid, dir, now
 	}
+	p.mu.Lock()
+	l.dir = cmp.Or(p.agentDir, l.procDir)
+	p.mu.Unlock()
 	if l.dir != l.headDir || l.head == "" {
 		l.head, _ = headFile(l.dir)
 		l.headDir = l.dir
@@ -233,6 +242,18 @@ func (l *paneLook) place(p *pane, pid int) (branch, dir string) {
 		}
 	}
 	return "", dirName(l.dir)
+}
+
+// forgetAgent keeps the next agent from being placed where the last one was.
+// An agent whose first report beat this look is only misplaced until its next.
+func (l *paneLook) forgetAgent(p *pane) {
+	if l.agent == 0 {
+		return
+	}
+	l.agent = 0
+	p.mu.Lock()
+	p.agentDir = ""
+	p.mu.Unlock()
 }
 
 // dirName is a directory's name for people: its last element, or "~" for

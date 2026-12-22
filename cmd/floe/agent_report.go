@@ -9,6 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -52,6 +53,26 @@ func reportAgent(args []string) error {
 	})
 }
 
+func describeAgent(args []string) error {
+	flags := newFlags("agent describe")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 1, 1, "a TEXT: one sentence on what the agent is doing"); err != nil {
+		return err
+	}
+	conn, err := connectServer()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if conn.here == 0 {
+		return fmt.Errorf("agent describe only works inside a floe window (%s is not set)", paneEnv)
+	}
+	return requestWithin(conn.client, domain.DescribeAgent{Pane: conn.here, Text: rest[0]}, msgTimeout).Err
+}
+
 // reportFromHook returns its error only for tests; the hook ignores it.
 func reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so the order they started in orders
@@ -74,6 +95,10 @@ func reportFromHook(args []string, parseErr error, kind string) error {
 	}
 	for i := range reports {
 		reports[i].Pane, reports[i].Kind, reports[i].Seq = pane, kind, seq
+		// A subagent may work in a worktree of its own.
+		if in.AgentID == "" {
+			reports[i].Dir = in.Dir
+		}
 	}
 	client, err := dialInside()
 	if err != nil {
@@ -99,8 +124,30 @@ func addContext(stdout io.Writer, client *remote.Client, in hooks.ClaudeInput, p
 	if i < 0 {
 		return fmt.Errorf("no window has pane %d", pane)
 	}
-	_, err := fmt.Fprintf(stdout, "%s\n", hooks.ClaudeContext(r.Windows[i]))
+	_, err := fmt.Fprintf(stdout, "%s\n", hooks.ClaudeContext(r.Windows[i], neighbours(r.Windows, pane, in.Dir)))
 	return err
+}
+
+// neighbours are the other agents at work in the repository holding dir, or
+// the hook's own directory if dir is empty.
+func neighbours(windows []domain.WindowInfo, pane domain.PaneID, dir string) []hooks.Neighbour {
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	here, ok := worktree.Find(dir)
+	if !ok {
+		return nil
+	}
+	var out []hooks.Neighbour
+	for _, w := range activeOnly(windows) {
+		if w.Pane == pane {
+			continue
+		}
+		if there, ok := worktree.Find(w.Agent.Path); ok && there.SameRepo(here) {
+			out = append(out, hooks.Neighbour{Window: w, SameCheckout: there.SameRoot(here)})
+		}
+	}
+	return out
 }
 
 // hookReports works out a hook's reports. Hooks installed by an older

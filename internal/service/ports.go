@@ -27,6 +27,10 @@ type PaneHost interface {
 	// TypeAt pastes text, or with none types key, only if the pane's screen
 	// has not changed since version, and reports whether it did.
 	TypeAt(id domain.PaneID, version uint64, key domain.Key, text string) bool
+	// SetAgentDir says where a pane's agent works, which its process's own
+	// directory may not show. It stands until that agent exits, and never
+	// waits.
+	SetAgentDir(id domain.PaneID, dir string)
 	// Kill ends a pane's process. Its exit is still reported on Exited.
 	Kill(id domain.PaneID)
 	// Grid copies a pane's screen, scrolled scroll lines up into its history.

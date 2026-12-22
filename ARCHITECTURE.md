@@ -206,7 +206,9 @@ still runs, even after the agent itself has stopped.
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
 `lsof`, and reads the repository's `HEAD` on every look, so a checkout
-shows at once (`adapter/terminal/git.go`). It rides on `NoticeAgent` as
+shows at once (`adapter/terminal/git.go`). An agent can move, as into a
+worktree, without its process moving, so the directory its hooks name wins
+(`PaneHost.SetAgentDir`) until it exits. It rides on `NoticeAgent` as
 `Branch`. Where there is no branch, `Dir` carries the directory's name
 instead, for the sidebar. `Path` always carries the directory's absolute
 path, for scripts.
@@ -266,6 +268,14 @@ Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
 with each prompt the hook looks up the agent's window and prints its name,
 or that it has none, with how to rename it (`adapter/hooks/claude_context.go`).
 `WindowInfo.Named` tells a name someone gave from a title the program set.
+
+The same hook lists the other agents in the repository, since an agent
+would not think to look for them. The hook process works out which those
+are, not the server: `worktree.Find` reads git's files to tell which
+repository and checkout each agent's `Path` is in. What each is doing is
+`Agent.About`, which the agent writes with `DescribeAgent` and a new
+conversation clears. It is quoted, and introduced as information rather
+than instructions, since one agent's words end up in another's context.
 
 ### Where the screen rules come from
 

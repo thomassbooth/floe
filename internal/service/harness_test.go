@@ -36,6 +36,8 @@ type fakeHost struct {
 	// dialogs are what panes ask, with a version that counts their changes.
 	dialogs map[domain.PaneID]domain.Dialog
 	version uint64
+	// agentDirs are those given to SetAgentDir.
+	agentDirs map[domain.PaneID]string
 }
 
 func newFakeHost() *fakeHost {
@@ -46,6 +48,7 @@ func newFakeHost() *fakeHost {
 		exited:  make(chan domain.PaneExit, 16),
 		changed: make(chan struct{}, 1),
 
+		agentDirs: map[domain.PaneID]string{},
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
 		spawnDirs: map[domain.PaneID]string{},
 		programs:  map[domain.PaneID]domain.Program{},
@@ -127,6 +130,12 @@ func (h *fakeHost) Kill(id domain.PaneID) {
 
 // AtPrompt says a pane is at its prompt unless it runs a program or was
 // marked busy.
+func (h *fakeHost) SetAgentDir(id domain.PaneID, dir string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.agentDirs[id] = dir
+}
+
 func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -102,7 +102,9 @@ func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, erro
 		a.agentReported(r)
 	}
 	a.scheduleExpiry()
-	return sess, a.update(sess, r.Pane), nil
+	fresh := r.Task == nil && (r.NewConversation || r.State == domain.AgentNone)
+	changed := fresh && sess.DescribeAgent(r.Pane, "")
+	return sess, a.update(sess, r.Pane) || changed, nil
 }
 
 func (a *agentService) agentReported(r domain.ReportAgent) {

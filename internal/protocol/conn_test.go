@@ -76,12 +76,13 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.RenameWindow{ID: 3, Name: "build"},
 		domain.Scripted{Pane: 7, Session: 2, Command: domain.RenameWindow{Name: "logs"}},
 		domain.ReportAgent{
-			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42,
+			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42, Dir: "/src",
 			NewConversation: true,
 			Task:            &domain.TaskReport{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?"},
 			Settled:         true,
 			Running:         []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
 		},
+		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
 		domain.ListWindows{},
 		domain.ListSessions{},
 		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
@@ -109,7 +110,7 @@ func TestEveryEventCrosses(t *testing.T) {
 	agent := domain.Agent{
 		Kind: "claude", State: domain.AgentIdle, Message: "",
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
-		Branch: "main", Dir: "notes", Path: "/src/notes",
+		Branch: "main", Dir: "notes", Path: "/src/notes", About: "Fixing the login",
 		Tasks: []domain.Task{{
 			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
 			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),

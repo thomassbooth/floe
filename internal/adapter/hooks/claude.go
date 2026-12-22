@@ -45,6 +45,9 @@ type ClaudeInput struct {
 	Message          string `json:"message"`
 	Reason           string `json:"reason"`
 	Source           string `json:"source"`
+	// Dir follows the agent as it changes directory, which its process does
+	// not.
+	Dir string `json:"cwd"`
 	// AgentID and AgentType are empty for the main agent.
 	AgentID   string `json:"agent_id"`
 	AgentType string `json:"agent_type"`

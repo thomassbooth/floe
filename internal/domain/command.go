@@ -210,6 +210,8 @@ type ReportAgent struct {
 	State   AgentState
 	Message string
 	Seq     int64
+	// Dir is the directory the agent now works in, or "" if it did not say.
+	Dir string
 	// NewConversation says the agent started afresh, so finished subagents
 	// are forgotten.
 	NewConversation bool
@@ -224,6 +226,14 @@ type ReportAgent struct {
 	// report that comes out of order.
 	Call      *ToolCall
 	CallEnded string
+}
+
+// DescribeAgent says in a sentence what the agent in Pane is doing, for other
+// agents to read. It stands until the next one, a new conversation or the
+// agent's exit.
+type DescribeAgent struct {
+	Pane PaneID
+	Text string
 }
 
 // ListWindows asks for every window, in Result.Windows, and the most
@@ -338,6 +348,7 @@ func (SendKey) command()          {}
 func (Paste) command()            {}
 func (Scripted) command()         {}
 func (ReportAgent) command()      {}
+func (DescribeAgent) command()    {}
 func (ListWindows) command()      {}
 func (CreateWindow) command()     {}
 func (SendKeys) command()         {}

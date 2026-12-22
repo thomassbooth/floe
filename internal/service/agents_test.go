@@ -494,3 +494,52 @@ func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
 		t.Fatalf("an agent that left should take its directory: %+v", a)
 	}
 }
+
+func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	r := &reporter{t: t, c: h.connect(), pane: 1}
+	describe := func(pane domain.PaneID, text string) error {
+		return result(t, r.c.c.Request(domain.DescribeAgent{Pane: pane, Text: text})).Err
+	}
+	if err := describe(1, "Too early"); !errors.Is(err, errNoAgentHere) {
+		t.Fatalf("with no agent: %v", err)
+	}
+	if err := describe(99, "Nowhere"); !errors.Is(err, errWindowGone) {
+		t.Fatalf("with no window: %v", err)
+	}
+
+	r.send(main(domain.AgentWorking))
+	if err := describe(1, "Fixing\nthe  login"); err != nil {
+		t.Fatal(err)
+	}
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.About == "Fixing the login" })
+	r.send(main(domain.AgentIdle))
+	agentOf(t, viewer, 1, func(a domain.Agent) bool {
+		return a.State == domain.AgentIdle && a.About == "Fixing the login"
+	})
+	r.send(domain.ReportAgent{State: domain.AgentIdle, NewConversation: true})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.About == "" })
+
+	// Another agent can take the window before the watcher sees none there.
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentWorking})
+	if err := describe(1, "Old work"); err != nil {
+		t.Fatal(err)
+	}
+	r.send(main(domain.AgentNone))
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentWorking})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Kind == "codex" && a.About == "" })
+}
+
+func TestTheHostHearsWhereAnAgentWorks(t *testing.T) {
+	h := start(t, newFakeHost())
+	twoWindows(h)
+	r := &reporter{t: t, c: h.connect(), pane: 1}
+	r.send(domain.ReportAgent{State: domain.AgentWorking, Dir: "/src/side"})
+	r.send(main(domain.AgentIdle))
+	h.host.mu.Lock()
+	defer h.host.mu.Unlock()
+	if got := h.host.agentDirs[1]; got != "/src/side" {
+		t.Fatalf("the host was told %q", got)
+	}
+}
