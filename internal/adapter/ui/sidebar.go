@@ -157,7 +157,9 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 	switch {
 	case !ok:
 	case to.session == m.snap.Session:
-		m.focus(to.window)
+		if to.window != 0 {
+			m.focus(to.window)
+		}
 	case to.window == 0:
 		m.keys.Reset()
 		m.apply(domain.SwitchSession{ID: to.session})
@@ -200,31 +202,42 @@ func (m Model) sidebarLayout() sidebarView {
 	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
 	v := sidebarView{rows: map[int]sidebarTarget{}}
 
-	var list []domain.WindowInfo
-	for _, w := range m.snap.Windows {
-		list = append(list, domain.WindowInfo{Agent: w.Agent})
-	}
-	v.lines = append(v.lines, m.sidebarHeading(m.sessionLabel(), countAgents(list, 0), t.Accent), blank)
-
-	windows := slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
-	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
+	// Sessions keep the order of their numbers, the one in front included,
+	// so the list stays put when you switch between them.
 	now := m.now()
 	var blocks []sidebarBlock
-	focused := 0
-	for i, w := range windows {
+	head, focused := -1, -1
+	own := func() {
+		var list []domain.WindowInfo
+		for _, w := range m.snap.Windows {
+			list = append(list, domain.WindowInfo{Agent: w.Agent})
+		}
+		head = len(blocks)
 		blocks = append(blocks, sidebarBlock{
-			lines: m.sidebarEntry(w, now),
-			to:    sidebarTarget{session: m.snap.Session, window: w.ID},
-			gap:   i > 0,
-			entry: true,
+			lines: []string{m.sidebarHeading(m.sessionLabel(), countAgents(list, 0), t.Accent)},
+			to:    sidebarTarget{session: m.snap.Session},
+			gap:   len(blocks) > 0,
 		})
-		if w.Focused {
-			focused = i
+		windows := slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
+		slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
+		for _, w := range windows {
+			if w.Focused {
+				focused = len(blocks)
+			}
+			blocks = append(blocks, sidebarBlock{
+				lines: m.sidebarEntry(w, now),
+				to:    sidebarTarget{session: m.snap.Session, window: w.ID},
+				gap:   true,
+				entry: true,
+			})
 		}
 	}
 	for _, s := range m.otherSessions() {
-		head := m.sidebarHeading(s[0].SessionName, countAgents(s, 0), t.SidebarFg)
-		blocks = append(blocks, sidebarBlock{lines: []string{head}, to: sidebarTarget{session: s[0].Session}, gap: len(blocks) > 0})
+		if head < 0 && s[0].Session > m.snap.Session {
+			own()
+		}
+		heading := m.sidebarHeading(s[0].SessionName, countAgents(s, 0), t.SidebarFg)
+		blocks = append(blocks, sidebarBlock{lines: []string{heading}, to: sidebarTarget{session: s[0].Session}, gap: len(blocks) > 0})
 		for _, w := range s {
 			blocks = append(blocks, sidebarBlock{
 				lines: m.otherSidebarEntry(w, now),
@@ -233,31 +246,53 @@ func (m Model) sidebarLayout() sidebarView {
 			})
 		}
 	}
+	if head < 0 {
+		own()
+	}
+	if focused < 0 {
+		focused = head
+	}
 
 	// When the blocks do not all fit, the last line counts the entries left
-	// out, the focused entry stays in view, and the bottom block may be cut.
-	room := height - len(v.lines)
-	need := func(from, to int) int {
-		n := 0
-		for i := from; i <= to; i++ {
-			if i > from && blocks[i].gap {
+	// out and the focused entry stays in view, with its session's heading.
+	// Blocks above it go first: whole sessions, then the session's own
+	// entries. The bottom block may be cut.
+	shown := make([]bool, len(blocks))
+	for i := range shown {
+		shown[i] = true
+	}
+	need := func(to int) int {
+		n, first := 0, true
+		for i := 0; i <= to; i++ {
+			if !shown[i] {
+				continue
+			}
+			if !first && blocks[i].gap {
 				n++
 			}
+			first = false
 			n += len(blocks[i].lines)
 		}
 		return n
 	}
-	from, limit := 0, height
-	if len(blocks) > 0 && need(0, len(blocks)-1) > room {
+	room, limit := height, height
+	if need(len(blocks)-1) > room {
 		room--
 		limit--
-		for from < focused && need(from, focused) > room {
-			from++
+		for i := 0; i < focused && need(focused) > room; i++ {
+			if i == head {
+				continue
+			}
+			shown[i] = false
+			for !blocks[i].entry && i+1 < focused && blocks[i+1].entry && blocks[i+1].to.session == blocks[i].to.session {
+				i++
+				shown[i] = false
+			}
 		}
 	}
-	hidden, full := 0, false
+	hidden, full, first := 0, false, true
 	for i, b := range blocks {
-		gap := i > from && b.gap
+		gap := !first && b.gap
 		// A block needs room for a line, past its gap, and a heading for one
 		// of its agents too. Once a block is left out, those after it go as
 		// well: an agent shown without its session's heading would seem to
@@ -270,12 +305,13 @@ func (m Model) sidebarLayout() sidebarView {
 			rows++
 		}
 		full = full || len(v.lines)+rows > limit
-		if i < from || full {
+		if !shown[i] || full {
 			if b.entry {
 				hidden++
 			}
 			continue
 		}
+		first = false
 		if gap {
 			v.lines = append(v.lines, blank)
 		}
@@ -312,12 +348,15 @@ func (m Model) sidebarHeading(name string, counts agentCounts, fg color.Color) s
 	return fill(panel.Render(" ")+label, right+panel.Render(" "), panel)
 }
 
-// otherSessions groups the agents of every other session, those wanting
-// someone first, and puts the sessions whose agents want someone most
-// first.
+// otherSessions groups the agents of every other session, in the order of
+// their sessions' and windows' numbers.
 func (m Model) otherSessions() [][]domain.WindowInfo {
+	agents := slices.Clone(m.agents)
+	slices.SortFunc(agents, func(a, b domain.WindowInfo) int {
+		return cmp.Or(cmp.Compare(a.Session, b.Session), cmp.Compare(a.Window, b.Window))
+	})
 	var groups [][]domain.WindowInfo
-	for _, w := range sortAgents(m.agents) {
+	for _, w := range agents {
 		if w.Session == m.snap.Session || !w.Agent.Active() {
 			continue
 		}
