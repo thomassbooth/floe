@@ -120,7 +120,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			}
 			// The plain shell in window 1 gets no entry.
 			tm.waitSidebar("▌  └ ✓ Draft the fix")
-			want := []string{" 1", "", "▌• 2 ", "▌  claude", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
+			want := []string{" 1", "", "▌• 2 ", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
 			for y, w := range want {
 				if got := tm.sidebar()[y]; !strings.HasPrefix(got, w) {
 					t.Errorf("sidebar row %d is %q, want it to start with %q", y, got, w)
@@ -166,18 +166,18 @@ func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
 		t.Fatalf("window 2 should reach the right edge:\n%s", tm.screen())
 	}
 
-	// The agent asks something: its entry says so.
+	// The agent asks something: its marker says so, and the question
+	// stays in its window rather than in the sidebar.
 	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
 	tm.waitSidebar(" ? 1 ")
-	tm.waitSidebar("   Allow rm?")
 	if got := tm.sidebar()[0]; !strings.HasSuffix(got, "?1") {
 		t.Fatalf("the heading should count the agent asking: %q", got)
 	}
+	if tm.sidebarRow("   Allow rm?") >= 0 {
+		t.Fatalf("the sidebar should leave the question out:\n%s", tm.screen())
+	}
 	tm.reportFrom(1, "working", "claude", "")
 	tm.waitSidebar(" • 1 ")
-	if tm.sidebarRow("   Allow rm?") >= 0 {
-		t.Fatalf("the question should go once answered:\n%s", tm.screen())
-	}
 }
 
 func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
@@ -288,12 +288,12 @@ func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
 	tm.waitSidebar("▌○ 1 claude")
-	tm.waitSidebar("▌  claude · ⎇ fix-login")
+	tm.waitSidebar("▌  ⎇ fix-login")
 
 	if err := os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tm.waitSidebar("▌  claude · ⎇ main")
+	tm.waitSidebar("▌  ⎇ main")
 	t.Logf("on main:\n%s", tm.screen())
 }
 
@@ -316,29 +316,31 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	if !strings.HasPrefix(side[0], " 1") || !strings.HasSuffix(side[0], "•1") {
 		t.Errorf("row 0 is %q, want session 1's heading with its agent counted", side[0])
 	}
-	if !strings.HasPrefix(side[1], " • 1 ") {
-		t.Errorf("row 1 is %q, want session 1's agent right under its heading", side[1])
+	if side[1] != "" {
+		t.Errorf("row 1 should be blank: %q", side[1])
 	}
-	if side[2] != "" {
-		t.Errorf("row 2 should be blank: %q", side[2])
+	if !strings.HasPrefix(side[2], " • 1 ") {
+		t.Errorf("row 2 is %q, want session 1's agent under its heading", side[2])
 	}
-	if side[3] != " 2" {
-		t.Errorf("row 3 is %q, want session 2's name and no counts", side[3])
+	// Session 2 has no agent, so it gets no heading.
+	for y, l := range side[3:] {
+		if strings.TrimSpace(l) != "" {
+			t.Errorf("row %d is %q, want nothing for session 2", y+3, l)
+		}
 	}
 	t.Logf("in session 2:\n%s", tm.screen())
 	if t.Failed() {
 		t.FailNow()
 	}
 
-	// The agent asks something: its entry says what.
+	// The agent asks something: its marker says so.
 	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
 	tm.waitSidebar(" ? 1 ")
-	tm.waitSidebar("   Allow rm?")
 	if got := tm.sidebar()[0]; !strings.HasSuffix(got, "?1") {
 		t.Fatalf("session 1's heading should count the agent asking: %q", got)
 	}
-	if got, want := tm.sidebarRow("   Allow rm?"), tm.sidebarRow(" ? 1 ")+1; got != want {
-		t.Fatalf("the question is on row %d, want %d:\n%s", got, want, tm.screen())
+	if tm.sidebarRow("   Allow rm?") >= 0 {
+		t.Fatalf("the sidebar should leave the question out:\n%s", tm.screen())
 	}
 	t.Logf("asking from session 1:\n%s", tm.screen())
 
@@ -401,4 +403,87 @@ func TestTheSidebarKeepsSessionsInOrder(t *testing.T) {
 	tm.waitBadge("1")
 	tm.waitSidebar("▌• 1 ")
 	inOrder("in session 1")
+}
+
+func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
+	repo, err := os.MkdirTemp("/tmp", "mx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(repo) })
+	head := filepath.Join(repo, ".git", "HEAD")
+	if err := os.MkdirAll(filepath.Dir(head), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(head, []byte("ref: refs/heads/fix-login\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	for _, in := range []string{
+		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"..."}}`,
+	} {
+		tm.hook(1, in)
+	}
+	tm.waitSidebar("▌  ⎇ fix-login")
+	tm.waitSidebar("▌  └ • Map the auth flow")
+	var mine []string
+	for _, l := range tm.sidebar() {
+		if l == "" && len(mine) > 2 {
+			break
+		}
+		mine = append(mine, strings.Replace(l, "▌", " ", 1))
+	}
+	t.Logf("in session 1:\n%s", tm.screen())
+
+	// From session 2, session 1's agent reads the same, less the focus.
+	tm.prefix("C")
+	tm.waitBadge("2")
+	tm.waitPrompts(1)
+	tm.waitSidebar(" • 1 claude")
+	side := tm.sidebar()
+	for y, w := range mine {
+		if side[y] != w {
+			t.Errorf("sidebar row %d is %q, want %q as in session 1", y, side[y], w)
+		}
+	}
+	t.Logf("in session 2:\n%s", tm.screen())
+}
+
+func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	for _, in := range []string{
+		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"...","run_in_background":true}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Map the auth flow"}}`,
+		`{"hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"/elsewhere/notes.txt"}}`,
+		`{"hook_event_name":"Notification","agent_id":"a1","agent_type":"Explore","notification_type":"permission_prompt","message":"Claude needs your permission to use Write"}`,
+	} {
+		tm.hook(1, in)
+	}
+	tm.waitSidebar("▌  └ ? Map the auth flow")
+	row := tm.sidebarRow("▌  └ ? Map the auth flow")
+	t.Logf("asking:\n%s", tm.screen())
+	// The whole line is in the warning color, the description too, so it
+	// stands out from the subagents at work.
+	text := strings.Index(tm.sidebar()[row], "Map")
+	if got := tm.fg(text, row); !sameColor(got, violetWarn) {
+		t.Errorf("the description is %v, want the warning color", got)
+	}
+
+	tm.hook(1, `{"hook_event_name":"PostToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"/elsewhere/notes.txt"}}`)
+	tm.waitSidebar("▌  └ • Map the auth flow")
+	row = tm.sidebarRow("▌  └ • Map the auth flow")
+	if got := tm.fg(strings.Index(tm.sidebar()[row], "Map"), row); sameColor(got, violetWarn) {
+		t.Error("once answered, the description should lose the warning color")
+	}
 }
