@@ -29,6 +29,8 @@ const (
 	// two side by side.
 	sidebarMinScreen = 100
 	sidebarText      = 3
+	// sidebarPadTop keeps the first heading off the edge of the screen.
+	sidebarPadTop = 1
 	// sidebarIndent is past a subagent's tree branch and marker.
 	sidebarIndent = sidebarText + 4
 )
@@ -280,7 +282,10 @@ func (m Model) sidebarLayout() sidebarView {
 		}
 		return n
 	}
-	room, limit := height, height
+	for range sidebarPadTop {
+		v.lines = append(v.lines, blank)
+	}
+	room, limit := height-sidebarPadTop, height
 	if need(len(blocks)-1) > room {
 		room--
 		limit--
@@ -416,8 +421,7 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		gutter = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	marker := bg.Render(" ")
-	// state colors the marker and the branch, so how the agent is doing
-	// shows without words.
+	// state colors the marker, the branch and the status alike.
 	state := dim
 	if look, ok := lookOf(w.Agent, t); ok {
 		state = bg.Foreground(look.color)
@@ -452,11 +456,13 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 		}
 		return bg.Render(strings.Repeat(" ", sidebarText)) + s
 	}
-	textRoom := sidebarWidth - sidebarText - 1
+	status := w.Agent.Status()
+	var branch string
 	if w.Agent.Branch != "" {
-		branch := ansi.Truncate(branchMarker+" "+w.Agent.Branch, textRoom, "…")
-		lines = append(lines, fill(indent(state.Render(branch)), "", bg))
+		branchRoom := sidebarWidth - sidebarText - lipgloss.Width(status) - 2
+		branch = state.Render(ansi.Truncate(branchMarker+" "+w.Agent.Branch, branchRoom, "…"))
 	}
+	lines = append(lines, fill(indent(branch), state.Render(status)+bg.Render(" "), bg))
 
 	taskRoom := sidebarWidth - sidebarIndent - 1
 	for i, task := range w.Agent.Tasks {
