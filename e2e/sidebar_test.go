@@ -120,7 +120,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			}
 			// The plain shell in window 1 gets no entry.
 			tm.waitSidebar("▌  └ ✓ Draft the fix")
-			want := []string{" 1", "", "▌• 2 ", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
+			want := []string{" 1", "", "▌• 2 ", "▌  claude", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
 			for y, w := range want {
 				if got := tm.sidebar()[y]; !strings.HasPrefix(got, w) {
 					t.Errorf("sidebar row %d is %q, want it to start with %q", y, got, w)
@@ -288,11 +288,80 @@ func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
 	tm.waitSidebar("▌○ 1 claude")
-	tm.waitSidebar("▌  fix-login")
+	tm.waitSidebar("▌  claude · ⎇ fix-login")
 
 	if err := os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tm.waitSidebar("▌  main")
+	tm.waitSidebar("▌  claude · ⎇ main")
 	t.Logf("on main:\n%s", tm.screen())
+}
+
+func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.startAgent(1)
+	tm.waitSidebar("▌• 1 ")
+
+	// A new session has no agent of its own, but the one in session 1
+	// still shows, under a heading of its session.
+	tm.prefix("C")
+	tm.waitBadge("2")
+	tm.waitPrompts(1)
+	tm.waitSidebar(" • 1 ")
+	tm.waitCell(sidebarWidth, 0, "╭")
+	tm.waitCell(119, 0, "╮")
+	side := tm.sidebar()
+	if !strings.HasPrefix(side[0], " 2") || strings.TrimSpace(side[0]) != "2" {
+		t.Errorf("heading %q, want session 2's name and no counts", side[0])
+	}
+	if side[1] != "" {
+		t.Errorf("row 1 should be blank: %q", side[1])
+	}
+	if !strings.HasPrefix(side[2], " 1") || !strings.HasSuffix(side[2], "•1") {
+		t.Errorf("row 2 is %q, want session 1's heading with its agent counted", side[2])
+	}
+	if !strings.HasPrefix(side[3], " • 1 ") {
+		t.Errorf("row 3 is %q, want session 1's agent right under its heading", side[3])
+	}
+	t.Logf("in session 2:\n%s", tm.screen())
+	if t.Failed() {
+		t.FailNow()
+	}
+
+	// The agent asks something: its entry says what.
+	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
+	tm.waitSidebar(" ? 1 ")
+	tm.waitSidebar("   Allow rm?")
+	if got := tm.sidebar()[2]; !strings.HasSuffix(got, "?1") {
+		t.Fatalf("session 1's heading should count the agent asking: %q", got)
+	}
+	if got, want := tm.sidebarRow("   Allow rm?"), tm.sidebarRow(" ? 1 ")+1; got != want {
+		t.Fatalf("the question is on row %d, want %d:\n%s", got, want, tm.screen())
+	}
+	t.Logf("asking from session 1:\n%s", tm.screen())
+
+	// Clicking it goes to session 1 and focuses the agent's window.
+	tm.click(10, tm.sidebarRow(" ? 1 "))
+	tm.waitBadge("1")
+	tm.waitSidebar("▌? 1 ")
+	if !strings.HasPrefix(tm.sidebar()[0], " 1") {
+		t.Fatalf("the heading should name session 1 now:\n%s", tm.screen())
+	}
+
+	// Once the last agent exits, the sidebar goes in every session.
+	tm.reportFrom(1, "working", "claude", "")
+	tm.waitSidebar("▌• 1 ")
+	tm.send("\x03")
+	tm.waitCell(0, 0, "╭")
+	tm.noSidebar()
+	tm.prefix(")")
+	tm.waitBadge("2")
+	tm.waitCell(0, 0, "╭")
+	tm.waitCell(119, 0, "╮")
+	if tm.sidebarRow(" • 1 ") >= 0 || tm.sidebarRow(" 1") >= 0 {
+		t.Fatalf("the sidebar should be gone in session 2 too:\n%s", tm.screen())
+	}
+	t.Logf("after the agent:\n%s", tm.screen())
 }

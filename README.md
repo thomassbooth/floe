@@ -260,7 +260,7 @@ fps 120
 | `dim-unfocused` | `on` or `off` | `on` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
-| `sidebar` | `on` or `off`: while the session has agents, list them and their subagents on the left, in terminals at least 100 columns wide | `on` |
+| `sidebar` | `on` or `off`: while any session has agents, list them and their subagents on the left, in terminals at least 100 columns wide | `on` |
 
 Changes apply as soon as you save, as with `keybinds.conf`. If a line is
 wrong, floe says which in the status bar and keeps the settings it had, or
@@ -311,7 +311,8 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
 | Click _ / □ / × in a title bar | Minimize / maximize / close the window |
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
-| Click an agent in the sidebar | Focus its window, bringing it back if minimized |
+| Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session it is |
+| Click a session's name in the sidebar | Switch to that session |
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
 | Click the agent count, such as `?1 ✓2` | List every agent |
@@ -408,7 +409,7 @@ the one for subagents finishing.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
-window names its window after its task, in a few words you see in the
+window names its window after its task, in a word or two you see in the
 title, the tab and the sidebar, and knows how to open helper windows
 without taking your focus, run commands in them and wait for their
 output, and start and coordinate other agents. It never answers another
@@ -430,17 +431,20 @@ What you see:
   look, and `•` one at work.
 - The status bar counts agents in every session, such as `?1 ✓2 •3`, and
   the session list counts each session's.
-- While any window in the session has an agent, a sidebar on the left lists
-  the agents, and the windows make room for it. Under each it shows what
-  the agent asks, the git branch it works on, and the subagents it
-  started, as a small tree: `•` at work, `?` asking, `✓` finished. Name a
-  window after its task (`ctrl+b ,`) and its entry says what each agent is
-  working on. Windows without an agent are
-  not listed, and once the last agent exits the sidebar goes and the
-  windows get the whole width back. Click an entry to go to that window.
-  `ctrl+b b` hides or shows it, `sidebar off` in `floe.conf` starts without
-  it, and it hides by itself in a terminal under 100 columns wide, so the
-  windows keep room enough.
+- While any session has an agent, a sidebar on the left lists the agents,
+  and the windows make room for it. Under each of this session's agents it
+  shows what the agent asks, which agent it is and the git branch it works
+  on, such as `claude · ⎇ main`, and the subagents it started, as a small
+  tree: `•` at work, `?` asking, `✓` finished. Name a window after its
+  task (`ctrl+b ,`) and its entry says what each agent is working on.
+  Agents in other sessions follow under their session's name, a line each
+  with the question of one that asks, so an agent waiting elsewhere is in
+  view too. Windows without an agent are not listed, and once the last
+  agent in every session exits the sidebar goes and the windows get the
+  whole width back. Click an entry to go to that window, in whichever
+  session it is. `ctrl+b b` hides or shows it, `sidebar off` in
+  `floe.conf` starts without it, and it hides by itself in a terminal
+  under 100 columns wide, so the windows keep room enough.
 - When an agent starts waiting and you are not looking at it, the status
   bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`

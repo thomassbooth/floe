@@ -1,6 +1,6 @@
 ---
 name: floe
-description: Drive the floe terminal multiplexer from inside one of its windows. Use when FLOE_PANE is set and you want to open helper windows, run commands in parallel or in the background and wait for their output, start or coordinate other coding agents, or name your window after your task. Not for use outside floe.
+description: Drive the floe terminal multiplexer from inside one of its windows. Use when FLOE_PANE is set: at the start of every task, to name your window after it in a word or two, and whenever you want to open helper windows, run commands in parallel or in the background and wait for their output, or start or coordinate other coding agents. Not for use outside floe.
 ---
 
 <!-- Installed by floe: "floe agent install claude" keeps it up to date and "floe agent uninstall claude" removes it, so edits here are lost. -->
@@ -21,14 +21,16 @@ guest on it.
 
 ## Name your window
 
-When you start a piece of work, name your window after it in 2 to 4 words,
-so the user sees in its title, its tab and the sidebar what you are doing:
+When you start a task, name your window after it in one to three short
+words, so the user sees at a glance in its title, its tab and the sidebar
+what you are doing:
 
 ```sh
-floe rename-window "fix login bug"
+floe rename-window "fix login"
 ```
 
-Rename it whenever the task changes.
+Keep it terse, like a branch name: "fix login", not "fixing the login
+bug in the auth service". Rename it whenever the task changes.
 
 ## Targets
 
