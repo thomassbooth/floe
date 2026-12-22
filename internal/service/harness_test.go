@@ -32,6 +32,8 @@ type fakeHost struct {
 	busy map[domain.PaneID]bool
 	// unknown holds the panes AtPrompt cannot tell about.
 	unknown map[domain.PaneID]bool
+	// deaf holds the panes whose agents do not read keys yet.
+	deaf    map[domain.PaneID]bool
 	notices *queue.Unbounded[domain.PaneNotice]
 	// dialogs are what panes ask, with a version that counts their changes.
 	dialogs map[domain.PaneID]domain.Dialog
@@ -54,6 +56,7 @@ func newFakeHost() *fakeHost {
 		programs:  map[domain.PaneID]domain.Program{},
 		busy:      map[domain.PaneID]bool{},
 		unknown:   map[domain.PaneID]bool{},
+		deaf:      map[domain.PaneID]bool{},
 		notices:   queue.New[domain.PaneNotice](),
 		dialogs:   map[domain.PaneID]domain.Dialog{},
 	}
@@ -192,6 +195,19 @@ func (h *fakeHost) setBusy(id domain.PaneID, busy bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.busy[id] = busy
+}
+
+func (h *fakeHost) ReadsPrompts(id domain.PaneID, _ string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return !h.deaf[id]
+}
+
+func (h *fakeHost) setDeaf(id domain.PaneID, deaf bool) {
+	h.mu.Lock()
+	h.deaf[id] = deaf
+	h.mu.Unlock()
+	h.output(id)
 }
 
 func (h *fakeHost) setUnknown(id domain.PaneID) {

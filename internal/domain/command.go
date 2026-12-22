@@ -286,7 +286,8 @@ func (p Program) IsShell() bool { return len(p.Args) == 0 }
 
 // PromptAgent pastes Text into Pane's agent and presses enter. It is
 // refused while the agent is blocked, or when the pane's shell is at its prompt
-// and would run Text as a command.
+// and would run Text as a command. The result can take a while, as an agent
+// that is still starting gets Text only once it reads keys.
 type PromptAgent struct {
 	Pane PaneID
 	Text string

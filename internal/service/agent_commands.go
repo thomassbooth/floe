@@ -13,28 +13,6 @@ var (
 	errNoAgentRunning = errors.New("no agent is running in the window, as its shell is at its prompt; floe run types a command there")
 )
 
-// promptAgent types a prompt into a pane and presses enter, unless its
-// agent is waiting for an answer or a shell would run the prompt as a command.
-// A program floe does not recognise may still be an agent, so it gets the
-// prompt, as does a pane the system will not tell about.
-func (s *Service) promptAgent(c domain.PromptAgent) error {
-	sess, ok := s.server.SessionForPane(c.Pane)
-	if !ok {
-		return errWindowGone
-	}
-	w, _ := sess.WindowForPane(c.Pane)
-	if w.Agent.State == domain.AgentBlocked {
-		return domain.ErrAgentBlocked
-	}
-	if atPrompt, known := s.host.AtPrompt(c.Pane); known && atPrompt {
-		return errNoAgentRunning
-	}
-	s.activity.typedKeys(c.Pane)
-	s.host.Paste(c.Pane, c.Text)
-	s.host.SendKey(c.Pane, domain.Key{Code: domain.KeyEnter})
-	return nil
-}
-
 func (s *Service) describeAgent(c domain.DescribeAgent) error {
 	sess, ok := s.server.SessionForPane(c.Pane)
 	if !ok {

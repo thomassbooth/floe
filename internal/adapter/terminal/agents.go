@@ -26,10 +26,13 @@ type agentProgram struct {
 	// file name says nothing, such as Claude Code's native build (named
 	// after its version) or a package's cli.js run by node.
 	paths []string
+	// pastes is set for an agent that turns on bracketed paste once it reads
+	// keys, which can be after its first hook.
+	pastes bool
 }
 
 var agentPrograms = []agentProgram{
-	{kind: "claude", names: []string{"claude"}, paths: []string{"/claude/versions/", "/@anthropic-ai/claude-code/"}},
+	{kind: "claude", names: []string{"claude"}, paths: []string{"/claude/versions/", "/@anthropic-ai/claude-code/"}, pastes: true},
 	{kind: "codex", names: []string{"codex"}, paths: []string{"/@openai/codex/"}},
 	{kind: "gemini", names: []string{"gemini"}, paths: []string{"/@google/gemini-cli/"}},
 	{kind: "qwen", names: []string{"qwen"}, paths: []string{"/@qwen-code/qwen-code/"}},

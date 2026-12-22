@@ -36,6 +36,7 @@ type request struct {
 func (s *Service) Run(ctx context.Context) error {
 	defer s.refuseWaiting()
 	defer s.answers.stop()
+	defer s.prompts.stop()
 	s.persist.restore()
 	for !s.lifecycle.done() {
 		select {
@@ -67,6 +68,8 @@ func (s *Service) Run(ctx context.Context) error {
 			for _, sess := range s.answers.tick() {
 				s.markDirty(sess.ID())
 			}
+		case <-s.prompts.due():
+			s.prompts.tick()
 		case <-s.host.Notices():
 			s.notices(s.host.TakeNotices())
 		}
@@ -99,11 +102,16 @@ func (s *Service) handle(req request) {
 		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused {
 			s.server.Touch(req.client)
 		}
-		if c, ok := req.cmd.(domain.AnswerAgent); ok {
+		switch c := req.cmd.(type) {
+		case domain.AnswerAgent:
 			// Its result comes later, once the answer is in.
 			if sess := s.answers.start(c, req.answer); sess != nil {
 				s.markDirty(sess.ID())
 			}
+			return
+		case domain.PromptAgent:
+			// Its result may come later, once the agent is ready.
+			s.prompts.start(c, req.answer)
 			return
 		}
 		res := s.run(req.client, req.cmd)
@@ -228,8 +236,6 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		return err
 	case domain.DescribeAgent:
 		return s.describeAgent(c)
-	case domain.PromptAgent:
-		return s.promptAgent(c)
 	case domain.FocusAgent:
 		return s.focusAgent(client)
 	case domain.ShowWindow:
@@ -376,6 +382,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
+	s.prompts.forget(exit.Pane)
 	s.clients.forgetPane(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
@@ -458,6 +465,7 @@ func (s *Service) paneOutput() {
 		if sess := s.answers.advance(p); sess != nil {
 			s.markDirty(sess.ID())
 		}
+		s.prompts.advance(p)
 		if s.activity.printed(sess, p) {
 			s.markDirty(sess.ID())
 		}

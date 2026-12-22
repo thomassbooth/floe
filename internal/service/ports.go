@@ -21,6 +21,9 @@ type PaneHost interface {
 	// while it is still starting. known is false when the pane has gone or the
 	// system would not say. It never waits.
 	AtPrompt(id domain.PaneID) (atPrompt, known bool)
+	// ReadsPrompts reports whether an agent of the given kind has begun to read
+	// keys in a pane, as far as floe can tell for that kind. It never waits.
+	ReadsPrompts(id domain.PaneID, kind string) bool
 	// Dialog reads what an agent of the given kind asks on a pane's screen.
 	// It never waits. version stands for the screen it was read from.
 	Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool)

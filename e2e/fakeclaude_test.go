@@ -20,6 +20,7 @@ import (
 //	result  the outcome of each call, one per line
 //	swap    once there, the next call's dialog shows at once, without a hook
 //	die     once there, it exits, leaving the dialog on the screen
+//	slow    if there, it is slow to read keys after its first hook
 const fakeClaudeEnv = "FAKE_CLAUDE_DIR"
 
 type fakeCall struct {
@@ -92,6 +93,13 @@ func runFakeClaude(dir string) {
 		panic(err)
 	}
 	fakeHook(map[string]any{"hook_event_name": "SessionStart", "source": "startup"})
+	there := func(name string) bool {
+		_, err := os.Stat(filepath.Join(dir, name))
+		return err == nil
+	}
+	if there("slow") {
+		time.Sleep(500 * time.Millisecond)
+	}
 	fmt.Print("\x1b[?2004h")
 	keys := make(chan string)
 	go func() {
@@ -104,10 +112,6 @@ func runFakeClaude(dir string) {
 			keys <- string(buf[:n])
 		}
 	}()
-	there := func(name string) bool {
-		_, err := os.Stat(filepath.Join(dir, name))
-		return err == nil
-	}
 	announced := true
 	for len(calls) > 0 {
 		s := &fakeScreen{dir: dir, call: calls[0], cursor: 1}
@@ -383,11 +387,10 @@ type asking struct {
 	dir string
 }
 
-func askWith(t *testing.T, calls ...fakeCall) *asking {
+// fakeClaudeDir is a directory for a fake Claude Code with calls to make,
+// which is the program named claude in it.
+func fakeClaudeDir(t *testing.T, calls ...fakeCall) string {
 	t.Helper()
-	tm := launch(t, 100, 40)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
 	// A short path, so the command fits on one line.
 	dir, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
@@ -408,6 +411,15 @@ func askWith(t *testing.T, calls ...fakeCall) *asking {
 	if err := os.Symlink(exe, filepath.Join(dir, "claude")); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+func askWith(t *testing.T, calls ...fakeCall) *asking {
+	t.Helper()
+	tm := launch(t, 100, 40)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	dir := fakeClaudeDir(t, calls...)
 	tm.typeLine(fakeClaudeEnv + "=" + dir + " " + dir + "/claude")
 	tm.waitFor("to cancel")
 	return &asking{term: tm, dir: dir}
