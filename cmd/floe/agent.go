@@ -32,7 +32,8 @@ Commands:
         --timeout (1m), then prompts it as prompt does
   prompt TARGET TEXT [--wait] [--timeout D] [--start-timeout D]
         type TEXT into the agent and press enter. Refused while it is
-        blocked, so a prompt never answers its question by mistake.
+        blocked, so a prompt never answers its question by mistake, and
+        when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
         and to stop again
   wait TARGET [--until STATE] [--timeout D]
