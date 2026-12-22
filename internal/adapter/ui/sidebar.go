@@ -260,7 +260,8 @@ func (m Model) sidebarLayout() sidebarView {
 	// When the blocks do not all fit, the last line counts the entries left
 	// out and the focused entry stays in view, with its session's heading.
 	// Blocks above it go first: whole sessions, then the session's own
-	// entries. The bottom block may be cut.
+	// entries. Below it, an entry shows whole or not at all, so none loses
+	// lines without saying so; only the focused entry may be cut.
 	shown := make([]bool, len(blocks))
 	for i := range shown {
 		shown[i] = true
@@ -294,19 +295,35 @@ func (m Model) sidebarLayout() sidebarView {
 			}
 		}
 	}
+	// fits is the rows a block needs to show at all.
+	fits := func(i int) int {
+		if i == focused {
+			return 1
+		}
+		return len(blocks[i].lines)
+	}
 	hidden, full, first := 0, false, true
 	for i, b := range blocks {
 		gap := !first && b.gap
-		// A block needs room for a line, past its gap, and a heading for one
-		// of its agents too. Once a block is left out, those after it go as
-		// well: an agent shown without its session's heading would seem to
-		// be in the session above.
-		rows := 1
+		// A block needs room past its gap, and a heading room for its first
+		// agent too. Once a block is left out, those after it go as well: an
+		// agent shown without its session's heading would seem to be in the
+		// session above.
+		rows := fits(i)
 		if gap {
 			rows++
 		}
 		if !b.entry {
-			rows++
+			next := i + 1
+			for next < len(blocks) && !shown[next] {
+				next++
+			}
+			if next < len(blocks) {
+				rows += fits(next)
+				if blocks[next].gap {
+					rows++
+				}
+			}
 		}
 		full = full || len(v.lines)+rows > limit
 		if !shown[i] || full {
@@ -449,10 +466,19 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
 			branch = treeLast
 		}
 		look := taskLook(task, m)
-		mark := bg.Foreground(look.color).Bold(look.bold).Render(look.marker)
+		markStyle := bg.Foreground(look.color)
+		if w.Focused && look.color == t.Accent {
+			markStyle = bg
+		}
+		mark := markStyle.Bold(look.bold).Render(look.marker)
 		style := text
-		if task.Finished() {
+		switch {
+		case task.Finished():
 			style = dim
+		case task.State == domain.AgentBlocked:
+			// The whole line, not just its marker, so a subagent that needs
+			// someone stands out among those at work.
+			style = bg.Foreground(t.Warn)
 		}
 		desc, kind := task.Description, task.Kind
 		if desc == "" {

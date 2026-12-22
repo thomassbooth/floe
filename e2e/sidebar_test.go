@@ -454,3 +454,36 @@ func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
 	}
 	t.Logf("in session 2:\n%s", tm.screen())
 }
+
+func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(fakeClaude(t))
+	tm.waitSidebar("▌○ 1 claude")
+	for _, in := range []string{
+		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"...","run_in_background":true}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Map the auth flow"}}`,
+		`{"hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"/elsewhere/notes.txt"}}`,
+		`{"hook_event_name":"Notification","agent_id":"a1","agent_type":"Explore","notification_type":"permission_prompt","message":"Claude needs your permission to use Write"}`,
+	} {
+		tm.hook(1, in)
+	}
+	tm.waitSidebar("▌  └ ? Map the auth flow")
+	row := tm.sidebarRow("▌  └ ? Map the auth flow")
+	t.Logf("asking:\n%s", tm.screen())
+	// The whole line is in the warning color, the description too, so it
+	// stands out from the subagents at work.
+	text := strings.Index(tm.sidebar()[row], "Map")
+	if got := tm.fg(text, row); !sameColor(got, violetWarn) {
+		t.Errorf("the description is %v, want the warning color", got)
+	}
+
+	tm.hook(1, `{"hook_event_name":"PostToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"/elsewhere/notes.txt"}}`)
+	tm.waitSidebar("▌  └ • Map the auth flow")
+	row = tm.sidebarRow("▌  └ • Map the auth flow")
+	if got := tm.fg(strings.Index(tm.sidebar()[row], "Map"), row); sameColor(got, violetWarn) {
+		t.Error("once answered, the description should lose the warning color")
+	}
+}

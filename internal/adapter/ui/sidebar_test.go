@@ -197,6 +197,16 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 	}
 }
 
+func TestTheSidebarLeavesOutAnEntryThatDoesNotFitWhole(t *testing.T) {
+	// Window 3's first line would fit but not its branch, so it goes
+	// whole, counted with window 4.
+	c := sidebarClient(t, 120, 11)
+	got := c.sidebarText()
+	if slices.Contains(got, " ? 3 claude                 40s") || got[len(got)-1] != " +2 more" {
+		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
+	}
+}
+
 func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
@@ -235,6 +245,19 @@ func TestTheSidebarLeavesOutTheQuestionAndCutsABranchShort(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("entry:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestTheFocusedEntryDrawsWorkingMarkersAlike(t *testing.T) {
+	c := sidebarClient(t, 120, 20)
+	scr := c.screen()
+	// Row 2 is the focused agent at work, and row 6 its working subagent.
+	agent, task := scr.CellAt(1, 2), scr.CellAt(5, 6)
+	if agent.Content != "•" || task.Content != "•" {
+		t.Fatalf("markers %q and %q:\n%s", agent.Content, task.Content, strings.Join(c.sidebarText(), "\n"))
+	}
+	if task.Style.Fg != agent.Style.Fg {
+		t.Fatalf("the subagent's marker is %v, want %v like its agent's", task.Style.Fg, agent.Style.Fg)
 	}
 }
 
@@ -648,6 +671,40 @@ func TestTheSidebarLeavesNoHeadingWithoutItsAgents(t *testing.T) {
 	got := c.sidebarText()
 	if slices.Contains(got, " ops                         ?1") || got[len(got)-1] != " +3 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestTheSidebarLeavesNoHeadingWithoutItsAgentsAtAnyHeight(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		client func(t *testing.T, h int) *client
+	}{
+		{"with agents in front", func(t *testing.T, h int) *client {
+			c := sidebarClient(t, 120, h)
+			c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
+			return c
+		}},
+		{"with none in front", func(t *testing.T, h int) *client {
+			c := sidebarlessClient(t, 120, h)
+			c.relayout(agentlessSession)
+			c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()[1:]}})
+			c.relayout(agentlessSession)
+			return c
+		}},
+	} {
+		for h := 4; h <= 32; h++ {
+			c := tc.client(t, h)
+			v := c.m.sidebarLayout()
+			for y, to := range v.rows {
+				if to.window != 0 {
+					continue
+				}
+				// A heading's first agent is past a blank line.
+				if under, ok := v.rows[y+2]; !ok || under.session != to.session || under.window == 0 {
+					t.Errorf("%s, %d rows: the heading on row %d has no agent under it:\n%s", tc.name, h, y, strings.Join(c.sidebarText(), "\n"))
+				}
+			}
+		}
 	}
 }
 
