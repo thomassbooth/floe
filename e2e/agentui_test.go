@@ -70,7 +70,7 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 	if !strings.HasPrefix(lines[28], "╰─ Allow rm -rf build? ─") {
 		t.Errorf("the question should be on the bottom border: %q", lines[28])
 	}
-	if !strings.Contains(tm.statusLine(), " 1 sh ?  2 sh ") || !strings.Contains(tm.statusLine(), "?1") {
+	if !strings.Contains(tm.statusLine(), " 1 sh ?  2 sh ") || !strings.Contains(tm.statusLine(), "? 1") {
 		t.Errorf("the tab and the count should show it: %q", tm.statusLine())
 	}
 	if got := tm.fg(0, 10); !sameColor(got, violetWarn) {
@@ -80,7 +80,7 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 	// Answered and back at work: the window calms down.
 	tm.reportAgent(1, "working", "claude", "")
 	tm.waitUntil("the working marker", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh • ─") && strings.Contains(tm.statusLine(), "•1")
+		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh • ─") && strings.Contains(tm.statusLine(), "• 1")
 	})
 	if got := tm.fg(0, 10); sameColor(got, violetWarn) {
 		t.Error("a working agent's window should lose the warning color")
@@ -92,7 +92,7 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 	// Finished while no one looked.
 	tm.reportAgent(1, "idle", "claude", "")
 	tm.waitUntil("the done marker", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh ✓ ─") && strings.Contains(tm.statusLine(), "✓1")
+		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh ✓ ─") && strings.Contains(tm.statusLine(), "✓ 1")
 	})
 	tm.waitNotification("floe: claude in 1:1 is done")
 
@@ -127,7 +127,7 @@ func TestNextAgentJumpsAcrossSessions(t *testing.T) {
 	}
 
 	tm.reportAgent(0, "working", "claude", "")
-	tm.waitStatus("•1")
+	tm.waitStatus("• 1")
 	tm.prefix("g")
 	tm.waitStatus("no agent is waiting for you")
 }
@@ -137,12 +137,12 @@ func TestAgentListSwitchesToTheAgentPicked(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.reportAgent(0, "working", "codex", "")
-	tm.waitStatus("•1")
+	tm.waitStatus("• 1")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
 	tm.reportAgent(0, "blocked", "claude", "Run the tests?")
-	tm.waitStatus("?1 •1")
+	tm.waitStatus("? 1  • 1")
 
 	tm.prefix("w")
 	tm.waitFor("Agents · 2")
@@ -176,13 +176,13 @@ func TestSwitcherShowsEachSessionsAgents(t *testing.T) {
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
 	tm.reportAgent(1, "blocked", "claude", "")
-	tm.waitStatus("?1")
+	tm.waitStatus("? 1")
 
 	tm.prefix("s")
 	tm.waitFor("enter switch")
 	tm.waitUntil("session 1 to count its agent", func(s string) bool {
 		for _, l := range strings.Split(s, "\n") {
-			if strings.Contains(l, " 1  ") && strings.Contains(l, "1 window  ?1") {
+			if strings.Contains(l, " 1  ") && strings.Contains(l, "1 window  ? 1") {
 				return true
 			}
 		}

@@ -16,7 +16,8 @@ var (
 	}
 	commands = []domain.Command{
 		domain.SetArea{}, domain.AttachSession{}, domain.CreateSession{},
-		domain.SwitchSession{}, domain.CycleSession{}, domain.RenameSession{}, domain.KillSession{},
+		domain.SwitchSession{}, domain.CycleSession{}, domain.RenameSession{}, domain.MoveSession{},
+		domain.KillSession{},
 		domain.NewWindow{}, domain.SplitWindow{}, domain.FocusDirection{},
 		domain.FocusWindow{}, domain.ResizeWindow{}, domain.MoveWindow{},
 		domain.CycleFocus{}, domain.PlaceWindow{}, domain.ResizeWindowEdge{},

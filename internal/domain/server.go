@@ -1,10 +1,8 @@
 package domain
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,7 +42,9 @@ type Client struct {
 // which session a client sees, and each session's area when clients share it.
 type Server struct {
 	sessions map[SessionID]*Session
-	clients  map[ClientID]*Client
+	// order is how sessions are listed: as created until someone moves one.
+	order   []SessionID
+	clients map[ClientID]*Client
 	// used is the logical time each session was last attached to or used.
 	used map[SessionID]uint64
 
@@ -74,6 +74,7 @@ func (s *Server) CreateSession(name string) (*Session, error) {
 	s.lastSession++
 	sess := NewSession(s.lastSession, name)
 	s.sessions[sess.ID()] = sess
+	s.order = append(s.order, sess.ID())
 	s.used[sess.ID()] = s.tick()
 	return sess, nil
 }
@@ -92,6 +93,28 @@ func (s *Server) RenameSession(id SessionID, name string) error {
 	return nil
 }
 
+// MoveSession lists a session just before another, or last when before is
+// zero.
+func (s *Server) MoveSession(id, before SessionID) error {
+	from := slices.Index(s.order, id)
+	if from < 0 {
+		return fmt.Errorf("move session %d: %w", id, ErrUnknownSession)
+	}
+	if before != 0 && !slices.Contains(s.order, before) {
+		return fmt.Errorf("move session %d before %d: %w", id, before, ErrUnknownSession)
+	}
+	if id == before {
+		return nil
+	}
+	s.order = slices.Delete(s.order, from, from+1)
+	to := len(s.order)
+	if before != 0 {
+		to = slices.Index(s.order, before)
+	}
+	s.order = slices.Insert(s.order, to, id)
+	return nil
+}
+
 // RemoveSession deletes a session. Clients attached to it become detached.
 func (s *Server) RemoveSession(id SessionID) error {
 	if _, ok := s.sessions[id]; !ok {
@@ -99,6 +122,7 @@ func (s *Server) RemoveSession(id SessionID) error {
 	}
 	delete(s.sessions, id)
 	delete(s.used, id)
+	s.order = slices.DeleteFunc(s.order, func(o SessionID) bool { return o == id })
 	for _, c := range s.clients {
 		if c.Session == id {
 			c.Session = 0
@@ -123,10 +147,12 @@ func (s *Server) SessionByName(name string) (*Session, bool) {
 	return nil, false
 }
 
-// Sessions returns every session, oldest first.
+// Sessions returns every session in the order they are listed.
 func (s *Server) Sessions() []*Session {
-	out := slices.Collect(maps.Values(s.sessions))
-	slices.SortFunc(out, func(a, b *Session) int { return cmp.Compare(a.ID(), b.ID()) })
+	out := make([]*Session, len(s.order))
+	for i, id := range s.order {
+		out[i] = s.sessions[id]
+	}
 	return out
 }
 
@@ -175,7 +201,7 @@ func (s *Server) NewPaneID() PaneID {
 	return s.lastPane
 }
 
-// Infos describes every session, oldest first.
+// Infos describes every session in the order they are listed.
 func (s *Server) Infos() []SessionInfo {
 	sessions := s.Sessions()
 	out := make([]SessionInfo, len(sessions))

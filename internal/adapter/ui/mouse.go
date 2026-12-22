@@ -8,8 +8,9 @@ import (
 )
 
 // A press decides what the drag after it does: feed a window's program
-// (capture), select text (selection.go) or move or resize a window
-// (drag.go). Motion and release go to whichever one the press started.
+// (capture), select text (selection.go), move or resize a window (drag.go)
+// or reorder the sidebar's sessions (sessiondrag.go). Motion and release go
+// to whichever one the press started.
 
 // capture sends a press, its drag and its release to one window's program,
 // even if the mouse leaves the window on the way.
@@ -23,6 +24,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	p := domain.Point{X: mouse.X, Y: mouse.Y}
 	m.selection, m.info, m.alert = nil, "", nil
+	m.sessionDrag = nil
 	if !m.pressOnOverlay(p) {
 		return nil
 	}
@@ -30,7 +32,9 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 		return m.statusBarClick(p, mouse.Button)
 	}
 	if p.X < m.sessionX {
-		m.sidebarClick(p, mouse.Button)
+		if p.X < sidebarWidth {
+			m.sidebarClick(p, mouse.Button)
+		}
 		return nil
 	}
 	t, ok := m.targetAt(p.X, p.Y)
@@ -102,6 +106,8 @@ func (m *Model) mouseMotion(msg tea.MouseMotionMsg) {
 		m.selection.extendTo(p)
 	case m.drag != nil:
 		m.dragTo(p)
+	case m.sessionDrag != nil:
+		m.sessionDrag.to(p)
 	}
 }
 
@@ -116,6 +122,8 @@ func (m *Model) mouseRelease(msg tea.MouseReleaseMsg) tea.Cmd {
 		return m.finishSelection()
 	case m.drag != nil:
 		m.drop(domain.Point{X: mouse.X, Y: mouse.Y})
+	case m.sessionDrag != nil:
+		m.dropSession(domain.Point{X: mouse.X, Y: mouse.Y})
 	}
 	return nil
 }

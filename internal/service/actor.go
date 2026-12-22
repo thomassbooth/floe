@@ -180,6 +180,12 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			return fmt.Errorf("switch to session %d: %w", c.ID, domain.ErrUnknownSession)
 		}
 		return s.attach(client, sess)
+	case domain.MoveSession:
+		if err := s.server.MoveSession(c.ID, c.Before); err != nil {
+			return err
+		}
+		s.listChanged = true
+		return nil
 	case domain.KillSession:
 		id := c.ID
 		if id == 0 {

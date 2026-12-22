@@ -104,8 +104,8 @@ func countAgents(list []domain.WindowInfo, session domain.SessionID) agentCounts
 	return c
 }
 
-// render writes the non-zero counts, such as "?1 ✓2 •3". With plain set it
-// uses base alone, for text on a highlight.
+// render writes the non-zero counts, such as "? 1  ✓ 2  • 3". With plain
+// set it uses base alone, for text on a highlight.
 func (c agentCounts) render(base lipgloss.Style, t theme.Theme, plain bool) string {
 	var parts []string
 	add := func(n int, marker string, fg color.Color, bold bool) {
@@ -116,12 +116,12 @@ func (c agentCounts) render(base lipgloss.Style, t theme.Theme, plain bool) stri
 		if !plain {
 			s = s.Foreground(fg).Bold(bold)
 		}
-		parts = append(parts, s.Render(fmt.Sprintf("%s%d", marker, n)))
+		parts = append(parts, s.Render(fmt.Sprintf("%s %d", marker, n)))
 	}
 	add(c.blocked, blockedMarker, t.Warn, true)
 	add(c.done, doneMarker, t.Success, true)
 	add(c.working, workingMarker, t.Accent, false)
-	return strings.Join(parts, base.Render(" "))
+	return strings.Join(parts, base.Render("  "))
 }
 
 // agentAge is compact, such as "40s", "3m", "2h" or "5d".
