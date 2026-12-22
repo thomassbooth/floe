@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -471,19 +472,25 @@ func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
 func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	seen := domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Dir: "notes"}
+	seen := domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Dir: "notes", Path: "/me/notes"}
 	h.host.notify(seen)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" && a.Path == "/me/notes" })
 
 	seen.Dir, seen.Branch = "", "main"
 	h.host.notify(seen)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "" && a.Branch == "main" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "" && a.Branch == "main" && a.Path == "/me/notes" })
+
+	// Moving within the repository changes the path alone. It is never
+	// shortened or tidied, unlike a name.
+	seen.Path = "/me/notes/two  spaces/" + strings.Repeat("deep/", 40) + "end"
+	h.host.notify(seen)
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Path == seen.Path && a.Branch == "main" })
 
 	seen.Dir, seen.Branch = "notes", ""
 	h.host.notify(seen)
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" })
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Dir != "" {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Dir != "" || a.Path != "" {
 		t.Fatalf("an agent that left should take its directory: %+v", a)
 	}
 }

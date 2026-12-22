@@ -18,7 +18,9 @@ Commands:
   list [--all] [--json]
         list the agents: their window, its name, the kind of agent, its
         status, for how long, and what a blocked one is asking. --all
-        lists every window, with an agent or not
+        lists every window, with an agent or not. --json adds, where
+        known, the agent's directory (dir), its git branch (branch) and
+        its subagents (subagents), running or just finished
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -45,7 +47,8 @@ Commands:
         --scrollback; --lines prints only the last N lines
   events [--json]
         print every agent's status, then each change to it, until
-        interrupted. --json prints a JSON object per line
+        interrupted. --json prints a JSON object per line, as list does,
+        and also when an agent's directory, branch or subagents change
   report STATE [--kind NAME] [--message TEXT]
         say what the agent in this window is doing: idle, working,
         blocked, or none once it has exited. An agent's word wins over

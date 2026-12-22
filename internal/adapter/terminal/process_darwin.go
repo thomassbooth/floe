@@ -3,6 +3,7 @@ package terminal
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -31,6 +32,9 @@ func workingDir(pid int) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "lsof", "-a", "-p", strconv.Itoa(pid), "-d", "cwd", "-Fn")
+	// In the C locale, which a server started outside a terminal may have,
+	// lsof writes "é" in a path as "\xc3\xa9".
+	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
 	// Otherwise a child lsof left behind holds the output open past the
 	// timeout.
 	cmd.WaitDelay = 100 * time.Millisecond

@@ -17,6 +17,7 @@ type sighting struct {
 	sure     bool
 	branch   string
 	dir      string
+	path     string
 	atPrompt bool
 }
 
@@ -122,6 +123,7 @@ func (h *Host) refresh() {
 				Sure:     s.sure,
 				Branch:   s.branch,
 				Dir:      s.dir,
+				Path:     s.path,
 				AtPrompt: s.atPrompt,
 			})
 		}
@@ -184,6 +186,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	}
 	s = sighting{kind: kind, state: l.state, sure: l.sure}
 	s.branch, s.dir = l.place(p, agent)
+	if filepath.IsAbs(l.dir) {
+		s.path = l.dir
+	}
 	return title, s, true
 }
 

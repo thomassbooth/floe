@@ -29,6 +29,21 @@ type agentJSON struct {
 	Status  string     `json:"status"`
 	Since   *time.Time `json:"since,omitempty"`
 	Message string     `json:"message"`
+	// Dir is an absolute path. Like Branch and Subagents, it is left out
+	// when unknown.
+	Dir       string         `json:"dir,omitempty"`
+	Branch    string         `json:"branch,omitempty"`
+	Subagents []subagentJSON `json:"subagents,omitempty"`
+}
+
+type subagentJSON struct {
+	// ID is missing until the agent has named the subagent.
+	ID          string    `json:"id,omitempty"`
+	Kind        string    `json:"kind,omitempty"`
+	Description string    `json:"description,omitempty"`
+	State       string    `json:"state"`
+	Since       time.Time `json:"since"`
+	Message     string    `json:"message,omitempty"`
 }
 
 type eventJSON struct {
@@ -47,6 +62,18 @@ func toJSON(w domain.WindowInfo) agentJSON {
 		State:   w.Agent.State.String(),
 		Status:  statusOf(w.Agent),
 		Message: w.Agent.Message,
+		Dir:     w.Agent.Path,
+		Branch:  w.Agent.Branch,
+	}
+	for _, t := range w.Agent.Tasks {
+		out.Subagents = append(out.Subagents, subagentJSON{
+			ID:          t.ID,
+			Kind:        t.Kind,
+			Description: t.Description,
+			State:       t.State.String(),
+			Since:       t.Since,
+			Message:     t.Message,
+		})
 	}
 	if w.Agent.Active() {
 		since := w.Agent.Since
@@ -181,7 +208,7 @@ func agentEvents(args []string) error {
 		_, err := fmt.Println(eventLine(w, time.Now()))
 		return err
 	}
-	var t agentTracker
+	t := agentTracker{details: *asJSON}
 	for _, w := range t.update(activeOnly(windows)) {
 		if err := emit(w); err != nil {
 			return err
@@ -230,11 +257,14 @@ func activeOnly(windows []domain.WindowInfo) []domain.WindowInfo {
 }
 
 type agentTracker struct {
-	last map[domain.PaneID]domain.WindowInfo
+	// details makes a change of directory, branch or subagents count too,
+	// which only the JSON shows.
+	details bool
+	last    map[domain.PaneID]domain.WindowInfo
 }
 
-// update returns the agents whose kind, status or message changed, then
-// those that are gone, as windows without an agent.
+// update returns the agents that changed, then those that are gone, as
+// windows without an agent.
 func (t *agentTracker) update(agents []domain.WindowInfo) []domain.WindowInfo {
 	if t.last == nil {
 		t.last = make(map[domain.PaneID]domain.WindowInfo)
@@ -244,7 +274,7 @@ func (t *agentTracker) update(agents []domain.WindowInfo) []domain.WindowInfo {
 	for _, w := range agents {
 		now[w.Pane] = true
 		old, ok := t.last[w.Pane]
-		if !ok || old.Agent.Kind != w.Agent.Kind || old.Agent.Status() != w.Agent.Status() || old.Agent.Message != w.Agent.Message {
+		if !ok || t.differ(old.Agent, w.Agent) {
 			changed = append(changed, w)
 		}
 		t.last[w.Pane] = w
@@ -259,4 +289,11 @@ func (t *agentTracker) update(agents []domain.WindowInfo) []domain.WindowInfo {
 	}
 	slices.SortFunc(gone, func(a, b domain.WindowInfo) int { return cmp.Compare(a.Pane, b.Pane) })
 	return append(changed, gone...)
+}
+
+func (t *agentTracker) differ(a, b domain.Agent) bool {
+	if a.Kind != b.Kind || a.Status() != b.Status() || a.Message != b.Message {
+		return true
+	}
+	return t.details && (a.Path != b.Path || a.Branch != b.Branch || !slices.EqualFunc(a.Tasks, b.Tasks, domain.Task.Equal))
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -163,6 +164,61 @@ func TestAgentTrackerReportsOnlyChanges(t *testing.T) {
 	}
 	if line := eventLine(got[1], time.Date(2026, 1, 1, 9, 5, 0, 0, time.UTC)); line != "09:05:00 s:2 claude none" {
 		t.Fatalf("event line %q", line)
+	}
+}
+
+func TestAgentTrackerReportsDetailsOnlyWhenAsked(t *testing.T) {
+	a := agent(domain.AgentWorking)
+	a.Path, a.Branch = "/src", "main"
+	a.Tasks = []domain.Task{{ID: "a1", Kind: "Explore", State: domain.AgentWorking}}
+	for name, change := range map[string]func(*domain.Agent){
+		"directory": func(a *domain.Agent) { a.Path = "/src/api" },
+		"branch":    func(a *domain.Agent) { a.Branch = "fix" },
+		"subagent":  func(a *domain.Agent) { a.Tasks = []domain.Task{{ID: "a1", Kind: "Explore", State: domain.AgentIdle}} },
+		"subagents": func(a *domain.Agent) { a.Tasks = nil },
+	} {
+		b := a
+		change(&b)
+		for _, details := range []bool{false, true} {
+			tr := agentTracker{details: details}
+			tr.update([]domain.WindowInfo{{Pane: 1, Agent: a}})
+			if got := tr.update([]domain.WindowInfo{{Pane: 1, Agent: a}}); len(got) != 0 {
+				t.Errorf("details %v: nothing changed, got %+v", details, got)
+			}
+			if got := tr.update([]domain.WindowInfo{{Pane: 1, Agent: b}}); (len(got) == 1) != details {
+				t.Errorf("%s changed, details %v: got %+v", name, details, got)
+			}
+		}
+	}
+}
+
+func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	a := agent(domain.AgentWorking)
+	a.Since = at
+	a.Dir = "src"
+	encode := func() string {
+		raw, err := json.Marshal(toJSON(domain.WindowInfo{SessionName: "main", Window: 2, Pane: 3, Label: "api", Agent: a}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	base := `{"target":"main:2","session":"main","window":2,"pane":3,"label":"api","kind":"claude",` +
+		`"state":"working","status":"working","since":"2026-01-01T12:00:00Z","message":""`
+	if got, want := encode(), base+"}"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	a.Path, a.Branch = "/src", "main"
+	a.Tasks = []domain.Task{
+		{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Since: at},
+		{Kind: "Plan", State: domain.AgentWorking, Since: at},
+	}
+	want := base + `,"dir":"/src","branch":"main","subagents":[` +
+		`{"id":"a1","kind":"Explore","description":"Look","state":"blocked","since":"2026-01-01T12:00:00Z","message":"May I?"},` +
+		`{"kind":"Plan","state":"working","since":"2026-01-01T12:00:00Z"}]}`
+	if got := encode(); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
 
