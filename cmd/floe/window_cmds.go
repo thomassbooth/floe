@@ -79,11 +79,13 @@ func windowCommands() []command {
 		},
 		{
 			name: "focus-window", group: groupWindows, script: true,
-			args:    "[-t TARGET] [--switch]",
+			args:    "[-t TARGET] [--switch] [--json]",
 			summary: "focus a window, bringing it to the front",
 			help: targetHelp + `
   --switch     if no terminal shows the window's session, switch the
                terminal used last to it
+  --json       print {"client_pid": PID}, the process of the floe client
+               that shows the window, or null if none does
 
 A minimized window comes back. Every terminal showing the window's
 session sees it focused. Without --switch no terminal changes session.
@@ -213,19 +215,32 @@ func renameWindow(args []string) error {
 	})
 }
 
+type focusJSON struct {
+	ClientPID *int `json:"client_pid"`
+}
+
 func focusWindow(args []string) error {
 	flags := newFlags("focus-window")
 	target := flags.String("t", "", "the window to focus")
 	show := flags.Bool("switch", false, "switch a terminal to the window's session")
+	asJSON := flags.Bool("json", false, "print JSON")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
 	}
-	if err := wantArgs(flags, rest, 0, 0, "no arguments but -t TARGET and --switch"); err != nil {
+	if err := wantArgs(flags, rest, 0, 0, "no arguments but -t TARGET, --switch and --json"); err != nil {
 		return err
 	}
 	return withServer(func(c *serverConn) error {
-		return c.script(*target, domain.FocusWindow{Switch: *show}).Err
+		r := c.script(*target, domain.FocusWindow{Switch: *show})
+		if r.Err != nil || !*asJSON {
+			return r.Err
+		}
+		var shown focusJSON
+		if r.ClientPID != 0 {
+			shown.ClientPID = &r.ClientPID
+		}
+		return json.NewEncoder(os.Stdout).Encode(shown)
 	})
 }
 

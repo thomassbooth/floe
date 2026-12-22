@@ -45,6 +45,7 @@ func roundTrip(t *testing.T, m Message) Message {
 func TestEveryCommandCrosses(t *testing.T) {
 	r := domain.Rect{X: 1, Y: 2, W: 30, H: 10}
 	samples := []domain.Command{
+		domain.IdentifyClient{PID: 4321},
 		domain.SetArea{Size: domain.Size{W: 80, H: 23}},
 		domain.AttachSession{Name: "work"},
 		domain.CreateSession{Name: "play", Dir: "/src", Detached: true},

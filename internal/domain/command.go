@@ -18,6 +18,16 @@ type Result struct {
 	// Sessions answers ListSessions, and a Detached CreateSession with the
 	// session it made.
 	Sessions []SessionInfo
+	// ClientPID answers a scripted FocusWindow with the process of the client
+	// that shows the window, the one used last if several do. Zero means none
+	// does.
+	ClientPID int
+}
+
+// IdentifyClient tells the server which process the client is, so a script
+// can find the terminal it runs in.
+type IdentifyClient struct {
+	PID int
 }
 
 // SetArea tells the server how much screen space the client has for windows.
@@ -284,6 +294,7 @@ type TerminalFocus struct {
 
 func (SetArea) command()          {}
 func (AttachSession) command()    {}
+func (IdentifyClient) command()   {}
 func (CreateSession) command()    {}
 func (SwitchSession) command()    {}
 func (CycleSession) command()     {}

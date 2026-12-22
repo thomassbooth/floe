@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -160,4 +161,47 @@ func TestFocusWindowCanSwitchTheTerminalToItsSession(t *testing.T) {
 	// And back again.
 	tm.mustFloe("focus-window", "--switch", "-t", "1:1")
 	tm.waitBadge("1")
+}
+
+// A widget raises the terminal that shows the window, so floe has to say
+// which that is, out of several.
+func TestFocusWindowSaysWhichClientShowsTheWindow(t *testing.T) {
+	o := options{w: 100, h: 30, config: t.TempDir(), state: t.TempDir(), runtime: runtimeDir(t)}
+	first := launchWith(t, o)
+	first.waitFor(" 1 sh ")
+	o.args = []string{"new", "-s", "other"}
+	second := launchWith(t, o)
+	second.waitBadge("other")
+	first.mustFloe("new", "-d", "-s", "random")
+
+	focus := func(target string, flags ...string) string {
+		t.Helper()
+		return strings.TrimSpace(first.mustFloe(append([]string{"focus-window", "--json", "-t", target}, flags...)...))
+	}
+	shownBy := func(tm *term) string { return fmt.Sprintf(`{"client_pid":%d}`, tm.cmd.Process.Pid) }
+
+	if got := focus("random:1"); got != `{"client_pid":null}` {
+		t.Fatalf("no terminal shows random, but got %s", got)
+	}
+	// A session on screen is pointed at where it is, and moves no one.
+	if got := focus("1:1", "--switch"); got != shownBy(first) {
+		t.Fatalf("got %s, want the first terminal, %s", got, shownBy(first))
+	}
+	if got := focus("other:1", "--switch"); got != shownBy(second) {
+		t.Fatalf("got %s, want the second terminal, %s", got, shownBy(second))
+	}
+	if first.badge() != "1" || second.badge() != "other" {
+		t.Fatalf("the terminals moved to %q and %q", first.badge(), second.badge())
+	}
+
+	// The terminal used last goes to a session that none shows.
+	first.typeLine("echo used-last")
+	first.waitFor("used-last")
+	if got := focus("random:1", "--switch"); got != shownBy(first) {
+		t.Fatalf("got %s, want the terminal used last, %s", got, shownBy(first))
+	}
+	first.waitBadge("random")
+	if second.badge() != "other" {
+		t.Fatalf("the second terminal moved to %q", second.badge())
+	}
 }

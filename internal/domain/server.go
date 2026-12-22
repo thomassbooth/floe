@@ -32,6 +32,8 @@ type Client struct {
 	Session SessionID
 	// Size is the area the client can show windows in.
 	Size Size
+	// PID is the client's process, or zero if it did not say.
+	PID int
 	// Background is set while the client's terminal lacks desktop focus.
 	Background bool
 	// active is the logical time of the client's last activity.
@@ -256,6 +258,13 @@ func (s *Server) SetClientSize(client ClientID, size Size) {
 	}
 }
 
+// SetClientPID records which process a client is.
+func (s *Server) SetClientPID(client ClientID, pid int) {
+	if c, ok := s.clients[client]; ok {
+		c.PID = pid
+	}
+}
+
 // SetClientFocus records whether a client's terminal has desktop focus.
 func (s *Server) SetClientFocus(client ClientID, focused bool) {
 	if c, ok := s.clients[client]; ok {
@@ -277,9 +286,19 @@ func (s *Server) Watched(session SessionID) bool {
 // MostRecentClient returns the attached client used last, the one in front
 // of the user. It reports false when none is attached.
 func (s *Server) MostRecentClient() (Client, bool) {
+	return s.mostRecentClient(func(c *Client) bool { return c.Session != 0 })
+}
+
+// MostRecentClientOf returns the client used last of those attached to
+// session. It reports false when none is.
+func (s *Server) MostRecentClientOf(session SessionID) (Client, bool) {
+	return s.mostRecentClient(func(c *Client) bool { return c.Session == session })
+}
+
+func (s *Server) mostRecentClient(ok func(*Client) bool) (Client, bool) {
 	var best *Client
 	for _, c := range s.clients {
-		if c.Session == 0 {
+		if !ok(c) {
 			continue
 		}
 		if best == nil || c.active > best.active {
