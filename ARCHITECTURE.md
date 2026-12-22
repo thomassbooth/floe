@@ -240,6 +240,12 @@ says it is floe's, so a later install replaces it and uninstall removes it
 while a file of someone else's by that name is left alone
 (`adapter/hooks/skill.go`).
 
+A skill is only advice, which an agent can forget. Hooks always run, and
+Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
+with each prompt the hook looks up the agent's window and prints its name,
+or that it has none, with how to rename it (`adapter/hooks/claude_context.go`).
+`WindowInfo.Named` tells a name someone gave from a title the program set.
+
 ### Where the screen rules come from
 
 The strings in `adapter/terminal/agents.go` were checked in December 2026

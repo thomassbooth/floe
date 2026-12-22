@@ -413,9 +413,10 @@ window names its window after its task, in a word or two you see in the
 title, the tab and the sidebar, and knows how to open helper windows
 without taking your focus, run commands in them and wait for their
 output, and start and coordinate other agents. It never answers another
-agent's question for you. Run the install again after upgrading floe to
-bring the hooks and the skill up to date; a skill by that name that floe
-did not write is left alone.
+agent's question for you. So that it does not forget, the hooks remind
+it of its window's name with each prompt you send. Run the install again
+after upgrading floe to bring the hooks and the skill up to date; a skill
+by that name that floe did not write is left alone.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins

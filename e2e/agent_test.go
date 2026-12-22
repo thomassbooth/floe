@@ -475,3 +475,28 @@ func TestAgentReadIncludesTheHistory(t *testing.T) {
 		t.Fatalf("--scrollback should hold every line once, in order:\n%s", all)
 	}
 }
+
+// Claude Code adds what the prompt hook prints to its context, so floe
+// reminds it of its window's name each time it is given a prompt.
+func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
+	tm := launch(t, 160, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	prompt := `printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"fix the login"}' | ` +
+		`"$FLOE_BIN" agent report --hook --kind claude | sed -e 's/.*Context":"/said: /' -e 's/\\"/"/g'`
+
+	tm.typeLine(prompt)
+	tm.waitFor("said: You are in floe window ")
+	tm.waitFor("which has no name yet")
+	t.Logf("unnamed:\n%s", tm.screen())
+
+	tm.typeLine(`clear; "$FLOE_BIN" rename-window "fix login"`)
+	tm.waitFor("╭─ 1 fix login ")
+	tm.typeLine(prompt)
+	tm.waitFor(`named "fix login".`)
+	tm.waitFor("If this prompt starts a different task")
+	if strings.Contains(tm.screen(), "no name yet") {
+		t.Fatalf("a named window should not be called unnamed:\n%s", tm.screen())
+	}
+	t.Logf("named:\n%s", tm.screen())
+}
