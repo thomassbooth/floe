@@ -397,7 +397,8 @@ func TestHelperProcess(t *testing.T) {
 
 func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 	h := newTestHost(t)
-	h.Spawn(1, domain.Size{W: 80, H: 10}, t.TempDir(), 0, domain.Program{})
+	dir := t.TempDir()
+	h.Spawn(1, domain.Size{W: 80, H: 10}, dir, 0, domain.Program{})
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -405,14 +406,15 @@ func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 	h.Paste(1, "FLOE_AGENT=mystery FLOE_TEST_HELPER=sleep "+exe+" -test.run=TestHelperProcess\r")
 	waitNotice(t, h,
 		domain.PaneNotice{Pane: 1, Kind: domain.NoticeTitle, Text: "mystery"},
-		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentIdle},
+		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentIdle, Dir: filepath.Base(dir)},
 	)
 }
 
 func TestHostSeesAnAgentRunAsAProgram(t *testing.T) {
 	h := newTestHost(t)
-	h.Spawn(1, domain.Size{W: 80, H: 10}, t.TempDir(), 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
-	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true})
+	dir := t.TempDir()
+	h.Spawn(1, domain.Size{W: 80, H: 10}, dir, 0, domain.Program{Args: []string{writeScript(t, "claude", fakeClaude)}})
+	waitNotice(t, h, domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true, Dir: filepath.Base(dir)})
 	h.Kill(1)
 	waitExited(t, h, 1)
 }

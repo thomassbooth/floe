@@ -438,11 +438,12 @@ What you see:
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
   under its name, so an agent waiting elsewhere is in view too. Under each
-  agent it shows the git branch it works on, such as `⎇ main`, and
-  whether it is `working`, `blocked` on a question, `done` but not yet
-  looked at, or `idle`, both in the color of that state. Then come the
-  subagents it started, as a small tree: `•` at work, `?` asking, in the
-  warning color, `✓` finished.
+  agent it shows the git branch it works on, such as `⎇ main`, or
+  its directory when there is no branch, such as `notes/`, and whether it
+  is `working`, `blocked` on a question, `done` but not yet looked at, or
+  `idle`, both in the color of that state. Then come the subagents it
+  started, as a small tree: `•` at work, `?` asking, in the warning color,
+  `✓` finished.
   What an agent asks stays in its window, so the sidebar keeps to a few
   lines. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.

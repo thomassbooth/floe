@@ -2,6 +2,8 @@ package terminal
 
 import (
 	"cmp"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -14,6 +16,7 @@ type sighting struct {
 	state    domain.AgentState
 	sure     bool
 	branch   string
+	dir      string
 	atPrompt bool
 }
 
@@ -118,6 +121,7 @@ func (h *Host) refresh() {
 				Agent:    s.state,
 				Sure:     s.sure,
 				Branch:   s.branch,
+				Dir:      s.dir,
 				AtPrompt: s.atPrompt,
 			})
 		}
@@ -178,11 +182,14 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		l.kind, l.seq, l.title = kind, read, osc
 		l.state, l.sure = agentState(kind, rows, osc)
 	}
-	return title, sighting{kind: kind, state: l.state, sure: l.sure, branch: l.branch(p, agent)}, true
+	s = sighting{kind: kind, state: l.state, sure: l.sure}
+	s.branch, s.dir = l.place(p, agent)
+	return title, s, true
 }
 
-// branch is the git branch checked out where process pid runs, or "".
-func (l *paneLook) branch(p *pane, pid int) string {
+// place is the git branch checked out where process pid runs or, without
+// one, the name of its directory.
+func (l *paneLook) place(p *pane, pid int) (branch, dir string) {
 	now := time.Now()
 	if pid != l.agent || now.Sub(l.dirAt) >= agentDirInterval {
 		dir, ok := workingDir(pid)
@@ -198,11 +205,30 @@ func (l *paneLook) branch(p *pane, pid int) string {
 		l.head, _ = headFile(l.dir)
 		l.headDir = l.dir
 	}
-	if l.head == "" {
+	if l.head != "" {
+		if branch, ok := branchIn(l.head); ok {
+			return branch, ""
+		}
+	}
+	return "", dirName(l.dir)
+}
+
+// dirName is a directory's name for people: its last element, or "~" for
+// the home directory.
+func dirName(dir string) string {
+	if dir == "" {
 		return ""
 	}
-	branch, _ := branchIn(l.head)
-	return branch
+	// Compared as files, since the system resolves the symlinks in a
+	// process's directory but not those in $HOME.
+	if home, err := os.UserHomeDir(); err == nil {
+		h, herr := os.Stat(home)
+		d, derr := os.Stat(dir)
+		if herr == nil && derr == nil && os.SameFile(h, d) {
+			return "~"
+		}
+	}
+	return filepath.Base(dir)
 }
 
 // process looks up a process, reusing last time's answer if its name is

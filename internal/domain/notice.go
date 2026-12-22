@@ -28,9 +28,10 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
-	// Agent, Sure, Branch and AtPrompt are set for NoticeAgent.
+	// Agent, Sure, Branch, Dir and AtPrompt are set for NoticeAgent.
 	Agent    AgentState
 	Sure     bool
 	Branch   string
+	Dir      string
 	AtPrompt bool
 }

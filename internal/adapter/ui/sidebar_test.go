@@ -252,6 +252,24 @@ func TestTheSidebarLeavesOutTheQuestionAndCutsABranchShort(t *testing.T) {
 	}
 }
 
+func TestTheSidebarShowsTheDirectoryWithoutABranch(t *testing.T) {
+	c := sidebarClient(t, 120, 20)
+	snap := c.m.layout
+	for _, tc := range []struct{ dir, want string }{
+		{"notes", "   notes/                 idle"},
+		{"~", "   ~/                     idle"},
+		{"/", "   /                      idle"},
+		{"a-directory-name-longer-than-the-sidebar", "   a-directory-name-long… idle"},
+		{"", "                          idle"},
+	} {
+		snap.Windows[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentIdle, Dir: tc.dir}
+		c.m.setLayout(snap)
+		if got := c.sidebarText()[4]; got != tc.want {
+			t.Errorf("dir %q: line %q, want %q", tc.dir, got, tc.want)
+		}
+	}
+}
+
 func TestTheFocusedEntryDrawsWorkingMarkersAlike(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	scr := c.screen()

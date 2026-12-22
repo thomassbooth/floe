@@ -7,9 +7,9 @@ import (
 
 // Limits so a runaway hook cannot flood the sidebar or the wire.
 const (
-	// maxAgentBranch exceeds what the sidebar shows, so the stored name is
-	// git's full one.
-	maxAgentBranch   = 128
+	// maxAgentPlace exceeds what the sidebar shows, so the stored name of a
+	// branch or directory is the full one.
+	maxAgentPlace    = 128
 	maxTaskKind      = 32
 	maxTaskID        = 64
 	maxTaskDescribed = 80

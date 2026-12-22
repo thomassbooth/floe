@@ -37,8 +37,8 @@ type sighting struct {
 	kind    string
 	state   domain.AgentState
 	message string
-	// branch comes only from the screen; agents do not report it.
-	branch string
+	// branch and dir come only from the watcher; agents do not report them.
+	branch, dir string
 }
 
 type activity struct {
@@ -202,7 +202,7 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 	if n.Agent == domain.AgentNone {
 		delete(a.seen, n.Pane)
 	} else {
-		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent, branch: n.Branch}
+		a.seen[n.Pane] = sighting{kind: n.Text, state: n.Agent, branch: n.Branch, dir: n.Dir}
 	}
 	// Only a change from what was seen before is news: the screen still shows
 	// the agent at rest for a moment after a hook says it took a prompt.
@@ -231,7 +231,7 @@ func (a *agentService) update(sess *domain.Session, pane domain.PaneID) bool {
 		now.kind = "agent"
 	}
 	changed := sess.SetAgent(pane, now.kind, now.state, now.message, a.now(), a.watched(sess, pane))
-	changed = sess.SetBranch(pane, seen.branch) || changed
+	changed = sess.SetPlace(pane, seen.branch, seen.dir) || changed
 	return sess.SetTasks(pane, act.tasks) || changed
 }
 
