@@ -32,7 +32,8 @@ func TestCtrlDragMovesAndResizesOutsideArrangeMode(t *testing.T) {
 
 func TestStatusBarButtonTogglesArrangeMode(t *testing.T) {
 	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
+	// The window's title can show before the status bar does.
+	tm.waitFor("arrange   ctrl+b prefix")
 
 	bar := tm.lines()[29]
 	x := column(bar, "arrange")
