@@ -79,15 +79,17 @@ func windowCommands() []command {
 		},
 		{
 			name: "focus-window", group: groupWindows, script: true,
-			args:    "[-t TARGET]",
+			args:    "[-t TARGET] [--switch]",
 			summary: "focus a window, bringing it to the front",
 			help: targetHelp + `
+  --switch     if no terminal shows the window's session, switch the
+               terminal used last to it
 
 A minimized window comes back. Every terminal showing the window's
-session sees it focused; none is switched to another session.
+session sees it focused. Without --switch no terminal changes session.
 
 ` + script.TargetHelp,
-			run: func(args []string) error { return onWindow("focus-window", args, domain.FocusWindow{}) },
+			run: focusWindow,
 		},
 	}
 }
@@ -208,6 +210,22 @@ func renameWindow(args []string) error {
 	}
 	return withServer(func(c *serverConn) error {
 		return c.script(*target, domain.RenameWindow{Name: name}).Err
+	})
+}
+
+func focusWindow(args []string) error {
+	flags := newFlags("focus-window")
+	target := flags.String("t", "", "the window to focus")
+	show := flags.Bool("switch", false, "switch a terminal to the window's session")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 0, 0, "no arguments but -t TARGET and --switch"); err != nil {
+		return err
+	}
+	return withServer(func(c *serverConn) error {
+		return c.script(*target, domain.FocusWindow{Switch: *show}).Err
 	})
 }
 
