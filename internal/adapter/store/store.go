@@ -56,17 +56,27 @@ type (
 		Windows []fileWindow `json:"windows"`
 	}
 	fileWindow struct {
-		ID        int       `json:"id"`
-		Frame     fileRect  `json:"frame"`
-		Restore   *fileRect `json:"restore,omitempty"`
-		Focused   bool      `json:"focused,omitempty"`
-		Minimized bool      `json:"minimized,omitempty"`
-		Pinned    bool      `json:"pinned,omitempty"`
-		Name      string    `json:"name,omitempty"`
-		Dir       string    `json:"dir,omitempty"`
+		ID      int       `json:"id"`
+		Frame   fileRect  `json:"frame"`
+		Restore *fileRect `json:"restore,omitempty"`
+		// The spots are missing from files written before they were saved.
+		Spot        fileSpot `json:"spot,omitzero"`
+		RestoreSpot fileSpot `json:"restoreSpot,omitzero"`
+
+		Focused   bool   `json:"focused,omitempty"`
+		Minimized bool   `json:"minimized,omitempty"`
+		Pinned    bool   `json:"pinned,omitempty"`
+		Name      string `json:"name,omitempty"`
+		Dir       string `json:"dir,omitempty"`
 	}
 	fileRect struct {
 		X, Y, W, H int
+	}
+	fileSpot struct {
+		Left, Top, Right, Bottom fileEdge
+	}
+	fileEdge struct {
+		At, Of int
 	}
 )
 
@@ -98,13 +108,15 @@ func (f *File) Load() ([]domain.SavedSession, error) {
 		out[i] = domain.SavedSession{Name: s.Name, Area: s.Area.domain()}
 		for _, w := range s.Windows {
 			sw := domain.SavedWindow{
-				ID:        domain.WindowID(w.ID),
-				Frame:     w.Frame.domain(),
-				Focused:   w.Focused,
-				Minimized: w.Minimized,
-				Pinned:    w.Pinned,
-				Name:      w.Name,
-				Dir:       w.Dir,
+				ID:          domain.WindowID(w.ID),
+				Frame:       w.Frame.domain(),
+				Spot:        w.Spot.domain(),
+				RestoreSpot: w.RestoreSpot.domain(),
+				Focused:     w.Focused,
+				Minimized:   w.Minimized,
+				Pinned:      w.Pinned,
+				Name:        w.Name,
+				Dir:         w.Dir,
 			}
 			if w.Restore != nil {
 				sw.Restore = w.Restore.domain()
@@ -183,15 +195,17 @@ func (f *File) Save(sessions []domain.SavedSession) error {
 		d.Sessions[i] = fileSession{Name: s.Name, Area: toFileRect(s.Area), Windows: []fileWindow{}}
 		for _, w := range s.Windows {
 			fw := fileWindow{
-				ID:        int(w.ID),
-				Frame:     toFileRect(w.Frame),
-				Focused:   w.Focused,
-				Minimized: w.Minimized,
-				Pinned:    w.Pinned,
-				Name:      w.Name,
-				Dir:       w.Dir,
+				ID:          int(w.ID),
+				Frame:       toFileRect(w.Frame),
+				Spot:        toFileSpot(w.Spot),
+				RestoreSpot: toFileSpot(w.RestoreSpot),
+				Focused:     w.Focused,
+				Minimized:   w.Minimized,
+				Pinned:      w.Pinned,
+				Name:        w.Name,
+				Dir:         w.Dir,
 			}
-			if !w.Restore.Empty() {
+			if w.Restore != (domain.Rect{}) {
 				r := toFileRect(w.Restore)
 				fw.Restore = &r
 			}
@@ -214,4 +228,22 @@ func (r fileRect) domain() domain.Rect {
 
 func toFileRect(r domain.Rect) fileRect {
 	return fileRect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func (s fileSpot) domain() domain.Spot {
+	return domain.Spot{
+		Left:   domain.Edge(s.Left),
+		Top:    domain.Edge(s.Top),
+		Right:  domain.Edge(s.Right),
+		Bottom: domain.Edge(s.Bottom),
+	}
+}
+
+func toFileSpot(s domain.Spot) fileSpot {
+	return fileSpot{
+		Left:   fileEdge(s.Left),
+		Top:    fileEdge(s.Top),
+		Right:  fileEdge(s.Right),
+		Bottom: fileEdge(s.Bottom),
+	}
 }

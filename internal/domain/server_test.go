@@ -223,6 +223,53 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRestoredWindowsScaleAsIfTheServerHadNotStopped(t *testing.T) {
+	for _, small := range []Rect{{W: 80}, {W: 5, H: 2}, {W: 33, H: 7}} {
+		s := NewServer()
+		sess := mustCreate(t, s, "work")
+		sess.SetArea(screen)
+		for _, dir := range []Direction{Right, Down, Right} {
+			sess.OpenWindow("sh", 0, dir, s.NewPaneID())
+		}
+		sess.ToggleMaximize(0)
+		sess.SetArea(small)
+
+		restored, err := NewServer().RestoreSession(s.Save()[0], "sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, area := range []Rect{small, screen, {W: 123, H: 37}} {
+			sess.SetArea(area)
+			restored.SetArea(area)
+			want, got := sess.Snapshot().Windows, restored.Snapshot().Windows
+			for i := range want {
+				if got[i].Frame != want[i].Frame || got[i].Restore != want[i].Restore {
+					t.Errorf("saved in %+v, shown in %+v: window %d is at %+v, back to %+v, want %+v, %+v",
+						small, area, want[i].ID, got[i].Frame, got[i].Restore, want[i].Frame, want[i].Restore)
+				}
+			}
+		}
+	}
+}
+
+func TestAnOldOrEditedSavedFrameIsWhereAWindowGoes(t *testing.T) {
+	frame := Rect{X: 10, Y: 5, W: 30, H: 10}
+	for name, spot := range map[string]Spot{
+		"no spot":         {},
+		"another's place": spotAt(Rect{W: 40, H: 24}, screen),
+	} {
+		sess, err := NewServer().RestoreSession(SavedSession{Name: "work", Area: screen, Windows: []SavedWindow{
+			{ID: 1, Frame: frame, Restore: frame, Spot: spot, RestoreSpot: spot},
+		}}, "sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := sess.Snapshot().Windows[0]; w.Frame != frame || w.Restore != frame {
+			t.Errorf("%s: window at %+v, back to %+v, want %+v", name, w.Frame, w.Restore, frame)
+		}
+	}
+}
+
 // requireEveryFieldSet fails unless each field of T, apart from skip, is set
 // in some item, so a field added later cannot pass a round trip as zero.
 func requireEveryFieldSet[T any](t *testing.T, items []T, skip ...string) {

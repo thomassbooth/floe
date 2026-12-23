@@ -170,3 +170,35 @@ func waitServerGone(t *testing.T, env []string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
+	state, runtime := t.TempDir(), runtimeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	tm.waitFor(" 1 sh ")
+	tm.prefix("|")
+	tm.waitFor(" 2 sh ")
+	tm.prefix("-")
+	tm.waitFor(" 3 sh ")
+	// Maximized, so where it goes back to has to survive as well.
+	tm.prefix("z")
+	tm.waitUntil("window 3 to fill the screen", func(string) bool {
+		return strings.HasPrefix(tm.lines()[0], "╭─ 3 sh ")
+	})
+
+	tm.resize(20, 1)
+	tm.waitUntil("floe to redraw", func(s string) bool { return strings.HasPrefix(s, " 1 ") })
+	tm.killServer()
+	tm.waitExit()
+
+	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	again.waitUntil("window 3 to fill the screen", func(string) bool {
+		lines := again.lines()
+		return strings.HasPrefix(lines[0], "╭─ 3 sh ") && strings.HasPrefix(lines[28], "╰")
+	})
+	again.prefix("z")
+	again.waitUntil("the windows to be where they were", func(string) bool {
+		lines := again.lines()
+		return strings.HasPrefix(lines[0], "╭─ 1 sh ") && column(lines[0], "╭─ 2 sh ") == 50 &&
+			column(lines[15], "╭─ 3 sh ") == 50 && strings.HasPrefix(lines[28], "╰")
+	})
+}
