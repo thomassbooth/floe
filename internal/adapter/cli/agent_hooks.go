@@ -222,6 +222,16 @@ func printSkillStatus(agent string, skill *hooks.Skill, path string) {
 	}
 }
 
+// reportHint is for when an agent, perhaps of no known kind, leaves floe
+// waiting for its state.
+func reportHint(kind string) string {
+	how := "floe agent help says how, under report"
+	if _, ok := hooks.HarnessNamed(kind); ok {
+		how = "floe agent install " + kind
+	}
+	return "does it report its state? (" + how + ")"
+}
+
 func count(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one

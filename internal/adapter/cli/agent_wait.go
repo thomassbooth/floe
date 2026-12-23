@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -267,15 +268,17 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 		return nil
 	}
 	before := win.Agent
+	kind := before.Kind
 	started := false
 	toStart := limit{c: after(startTimeout), expired: func() error {
 		if started {
 			return nil
 		}
-		return &exitError{code: exitTimeout, err: errors.New("the agent did not start working on the prompt; does it report its state? (floe agent install claude)")}
+		return &exitError{code: exitTimeout, err: errors.New("the agent did not start working on the prompt; " + reportHint(kind))}
 	}}
 	err := c.follow(win, windows, func(s sighting) (bool, error) {
 		a := s.agent
+		kind = cmp.Or(a.Kind, kind)
 		if !started {
 			started = a.State == domain.AgentWorking ||
 				(before.Active() && a.Active() && a.Since.After(before.Since))

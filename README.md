@@ -407,11 +407,11 @@ floe agent install codex     # then trust them in Codex, see below
 floe agent uninstall claude  # takes out floe's hooks and skill, and only those
 ```
 
-With the hooks floe also knows every subagent Claude Code starts, with
-what it was asked to do. A window stays at work while a subagent it started still
-runs, and a subagent that asks for permission makes its window ask. If
-you installed the hooks with an older floe, run the install again to add
-those for subagents, permission and interrupts.
+With the hooks floe also knows every subagent that Claude Code or Codex
+starts, with what it was asked to do. A window stays at work while a
+subagent it started still runs, and a subagent that asks for permission makes
+its window ask. If you installed the hooks with an older floe, run the
+install again to add those for subagents, permission and interrupts.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe

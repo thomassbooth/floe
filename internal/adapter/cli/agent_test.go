@@ -371,6 +371,19 @@ func TestAnUnknownKindsHookIsNeverReadAsAnothers(t *testing.T) {
 	}
 }
 
+func TestReportHintFitsTheAgent(t *testing.T) {
+	for kind, want := range map[string]string{
+		"claude": "does it report its state? (floe agent install claude)",
+		"codex":  "does it report its state? (floe agent install codex)",
+		"gemini": "does it report its state? (floe agent help says how, under report)",
+		"":       "does it report its state? (floe agent help says how, under report)",
+	} {
+		if got := reportHint(kind); got != want {
+			t.Errorf("%q: got %q, want %q", kind, got, want)
+		}
+	}
+}
+
 func TestAgentHelpNamesEveryHarnessWithHooks(t *testing.T) {
 	for _, h := range hooks.Harnesses() {
 		if !strings.Contains(agentUsage, "\n  install "+h.Name+" ") {

@@ -89,8 +89,8 @@ Commands:
   install codex [--settings FILE]
         make Codex report to floe, with hooks in $CODEX_HOME/hooks.json, or
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
-        only count while Codex runs without its shared background server:
-        the install says how to turn that off
+        show on its window once a conversation's first turn is over: the
+        install says how to have them from the start
   uninstall claude|codex [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone
