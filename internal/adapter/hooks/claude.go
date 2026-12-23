@@ -125,7 +125,7 @@ func AddClaude(data []byte, v Version) ([]byte, error) {
 		hooks = object()
 		root.set("hooks", hooks)
 	}
-	removeOurs(hooks)
+	removeOurs(hooks, nil)
 	for _, e := range claudeEvents {
 		event := e.name
 		if !slices.Contains(st.Installed, event) && !slices.Contains(st.Missing, event) {

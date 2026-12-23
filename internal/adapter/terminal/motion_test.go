@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 )
 
 // film plays a program's screens to a motion, one each time it prints.
@@ -75,6 +78,11 @@ func TestAScreenAtRestIsNotAtWork(t *testing.T) {
 	}{
 		"a blinking cursor":        {500 * time.Millisecond, frames("█ ")},
 		"a clock with seconds":     {time.Second, func(i int) string { return fmt.Sprintf("> \n main  12:%02d:%02d", i/60, i%60) }},
+		"a timer of minutes":       {time.Second, func(i int) string { return fmt.Sprintf("> \n idle %02d:%02d", i/60, i%60) }},
+		"a small animation":        {150 * time.Millisecond, frames("◐◓◑")},
+		"one there and back":       {150 * time.Millisecond, frames("·✢✳✢")},
+		"an animation and a clock": {200 * time.Millisecond, func(i int) string { return fmt.Sprintf("%s\n %d:%02d", frames("◐◓◑")(i), i/300, i/5%60) }},
+		"tips between two rules":   {4 * time.Second, func(i int) string { return fmt.Sprintf("────\n> \n────\n tip %d\n────", i) }},
 		"the same drawn again":     {100 * time.Millisecond, func(int) string { return "> " }},
 		"a status line, sometimes": {4 * time.Second, func(i int) string { return fmt.Sprintf("> \n %d%% left", i) }},
 	} {
@@ -86,6 +94,42 @@ func TestAScreenAtRestIsNotAtWork(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A program can go many seconds between one line and the next.
+func TestAProgramThatWritesALineNowAndThenIsAtWork(t *testing.T) {
+	log := func(height int) func(int) string {
+		return func(i int) string {
+			var rows []string
+			for n := max(0, i-height+1); n <= i; n++ {
+				rows = append(rows, fmt.Sprint("compiled part ", n))
+			}
+			return strings.Join(rows, "\n") + "\n────\n> \n────"
+		}
+	}
+	for name, height := range map[string]int{"on a screen with room": 100, "on a full screen": 5} {
+		t.Run(name, func(t *testing.T) {
+			f := newFilm()
+			f.play(24*time.Second, 6*time.Second, log(height))
+			for range 10 {
+				f.want(t, "between two lines", true)
+				f.rest(5900 * time.Millisecond)
+				f.want(t, "just before the next", true)
+				f.rest(-5900 * time.Millisecond)
+				f.play(24*time.Second, 6*time.Second, log(height))
+			}
+			f.rest(linesGap + time.Second)
+			f.want(t, "once no more come", false)
+		})
+	}
+}
+
+func TestAGreetingAndANoticeAreNotWork(t *testing.T) {
+	f := newFilm()
+	f.play(600*time.Millisecond, 100*time.Millisecond, func(i int) string { return strings.Repeat("hello\n", i+1) })
+	f.rest(3 * time.Second)
+	f.play(100*time.Millisecond, 100*time.Millisecond, func(int) string { return strings.Repeat("hello\n", 6) + "an update is available" })
+	f.want(t, "after both", false)
 }
 
 func TestOneBurstIsNotWork(t *testing.T) {
@@ -124,4 +168,27 @@ func TestAnotherProgramStartsAtRest(t *testing.T) {
 	f.want(t, "the same program", true)
 	f.follow(2)
 	f.want(t, "another program", false)
+}
+
+// Rules that always say something never ask how the screen moves, which costs
+// too much to find out for nothing.
+func TestOnlyScreensThatRulesMayNotReadAreWatchedForMotion(t *testing.T) {
+	for kind, want := range map[string]bool{harness.Claude: false, harness.Codex: false, harness.Pi: true, "mystery": true} {
+		t.Run(kind, func(t *testing.T) {
+			h := newTestHost(t)
+			h.NameAgents([]string{"mystery"}, nil)
+			h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{Args: writeScript(t, kind, "sleep 30")})
+			t.Cleanup(func() { h.Kill(1) })
+			waitForNotice(t, h, "an agent", func(n domain.PaneNotice) bool { return n.Kind == domain.NoticeAgent && n.Text == kind })
+			p, ok := h.pane(1)
+			if !ok {
+				t.Fatal("the pane has gone")
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if got := p.motion.of != 0; got != want {
+				t.Errorf("watched for motion = %v, want %v", got, want)
+			}
+		})
+	}
 }

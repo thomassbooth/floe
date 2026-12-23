@@ -70,7 +70,7 @@ func TestCursorsHooksComeAndGo(t *testing.T) {
 	checkHookFile(t, cursor, cursorHooks, `{"version": 1, "hooks": {"stop": [{"command": "./mine.sh", "loop_limit": 2}], "afterFileEdit": []}, "more": 1.50}`, "stop")
 	checkQuiet(t, cursorHooks.command, "agent report --hook --kind cursor")
 
-	data, err := cursorHooks.add(nil)
+	data, err := cursorHooks.add(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

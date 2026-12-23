@@ -35,7 +35,19 @@ func TestWhatCopilotSaysShowsWhatItDoes(t *testing.T) {
 	for name, c := range map[string]struct{ hooks, want []string }{
 		"a tool that needs permission": {
 			[]string{copilotStart, copilotPrompt, copilotPre, copilotNotify, copilotPost, copilotStop, copilotEnd},
-			[]string{"idle turn 0", working, "permission turn 1", idle},
+			[]string{"idle turn 0", working, "permission turn 1", working, idle},
+		},
+		"one that is refused, and the next": {
+			[]string{copilotPrompt, copilotPre, copilotNotify, copilotAsk, copilotAnswered, copilotStop},
+			[]string{working, "permission turn 1", "input turn 1", working, idle},
+		},
+		"a server's form": {
+			[]string{copilotPrompt, copilotPre, strings.Replace(copilotNotify, "permission_prompt", "elicitation_dialog", 1), copilotPost},
+			[]string{working, "input turn 1", working},
+		},
+		"a question that outlasts another call": {
+			[]string{copilotPrompt, copilotPre, copilotAsk, copilotPost, copilotAnswered},
+			[]string{working, "input turn 1", working},
 		},
 		"a question": {
 			[]string{copilotPrompt, copilotAsk, copilotAnswered, copilotStop},

@@ -1,6 +1,10 @@
 package harness
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestEveryHarnessCanBeToldFromTheOthers(t *testing.T) {
 	seen := map[string]string{}
@@ -14,7 +18,17 @@ func TestEveryHarnessCanBeToldFromTheOthers(t *testing.T) {
 			}
 			seen[id] = h.Name
 		}
-		for _, prog := range append(h.programs, h.paths...) {
+		if h.shared != nil && (h.shared.fit([]string{"notes.txt"}) || !h.shared.fit([]string{"--resume"})) {
+			t.Errorf("%s takes a file for its own, or no option", h.Name)
+		}
+		progs := slices.Concat(h.programs, h.packages)
+		for _, p := range h.packages {
+			progs = append(progs, "/usr/lib/node_modules/"+p+"/dist/cli.js")
+		}
+		for _, end := range h.installs {
+			progs = append(progs, "/home/me/"+strings.NewReplacer("[0-9]*", "1.2.3", "*", "1.2.3").Replace(end))
+		}
+		for _, prog := range progs {
 			if got, ok := OfProgram(prog); !ok || got.Name != h.Name {
 				t.Errorf("%q is taken for %q, want %s", prog, got.Name, h.Name)
 			}

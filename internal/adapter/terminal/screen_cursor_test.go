@@ -91,7 +91,7 @@ func TestCursorScreen(t *testing.T) {
 	})
 }
 
-// Only a screen that is sure corrects what an agent reports.
+// Only a rule that matches can correct what an agent reports.
 func TestCursorAtItsPromptIsSure(t *testing.T) {
 	for screen, want := range map[string]bool{
 		" → Plan, search, build anything\n\n  Composer 3\n  ~/shop · main": true,
@@ -100,8 +100,8 @@ func TestCursorAtItsPromptIsSure(t *testing.T) {
 		" → half typed\n": false,
 		"  Select a model\n  → Composer 3\n  Esc to close": false,
 	} {
-		if state, sure := agentState(harness.Cursor, strings.Split(screen, "\n"), ""); state != domain.AgentIdle || sure != want {
-			t.Errorf("state = %v, sure = %v, want idle, %v, on:\n%s", state, sure, want, screen)
+		if state, matched := rulesOf(harness.Cursor).read(strings.Split(screen, "\n"), ""); state != domain.AgentIdle || matched != want {
+			t.Errorf("state = %v, matched = %v, want idle, %v, on:\n%s", state, matched, want, screen)
 		}
 	}
 }

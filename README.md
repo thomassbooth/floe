@@ -255,6 +255,9 @@ fps 120
 
 # Take these programs for coding agents too.
 agents mycoder other-agent
+
+# And never these, though floe knows an agent by that name.
+not-agents copilot
 ```
 
 | Setting | Values | Default |
@@ -263,6 +266,7 @@ agents mycoder other-agent
 | `animations` | `on` or `off` | `on`, or `off` over SSH where frames can arrive late |
 | `dim-unfocused` | `on` or `off` | `on` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
+| `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |
 | `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
 | `sidebar` | `on` or `off`: while any session has agents, list them and their subagents on the left, in terminals at least 100 columns wide | `on` |
 
@@ -395,7 +399,8 @@ from before these were commands, still works.
 ### Coding agents
 
 floe recognises these coding agents when one runs in a window, even through
-node or python:
+node, python, `npx` and the like, or on Linux `sudo`. macOS does not let floe see
+what `sudo` runs:
 
 | Agent | Name | Screen | Title | Hooks | Answers |
 |---|---|---|---|---|---|
@@ -428,7 +433,8 @@ node or python:
 - **Screen.** floe reads an agent's screen to tell whether it is idle,
   working, or blocked on a question such as a permission prompt. When it can
   read nothing there, it goes by whether the screen keeps changing: an agent
-  whose screen stands still for five seconds is `quiet`.
+  whose screen stands still for five seconds is `quiet`, or ten for one that
+  writes a line now and then.
 - **Title.** A window is titled after its agent, and once the agent's own
   title has a name for what it is doing, after that. Codex can also say there
   which conversation it shows.
@@ -441,8 +447,13 @@ For an agent floe does not know, add its program to `agents` in
 `FLOE_AGENT=<name>` in its environment, with a name from the table or any
 other. floe has no rules for the screen of an agent it does not know, so it
 goes by the signs that most agents share, and else by whether the screen
-keeps changing. What you type, a blinking cursor, a clock and a resize do not
-count as changes.
+keeps changing. What you type, a blinking cursor or an animation of up to three
+frames, a clock or a timer such as `12:34`, and a resize do not count as changes.
+
+Some agents share their name with another program. floe tells those it knows of
+apart by their arguments, so `copilot svc deploy` is not taken for GitHub Copilot
+CLI. If it still takes a program for an agent that is none, add its name to
+`not-agents` in `floe.conf`.
 
 Reading the screen is a good guess. The agents with "yes" under Hooks can tell
 floe exactly what they are doing, through their hooks or a plugin. Run this once
@@ -504,9 +515,11 @@ with the agents themselves.
 
 Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
-over what floe sees on its screen, unless the screen clearly shows
+over what floe sees on its screen, unless the screen of an agent whose screens
+floe was tested with, so far only Claude Code, shows
 something else for a couple of seconds, as when you press escape to
-interrupt Claude Code, which older versions run no hook for. An agent need not
+interrupt it, which older versions run no hook for. A question that only the
+screen shows counts for any agent that does not report its questions itself. An agent need not
 report everything: one that only reports `idle` when it is done, say, is still
 seen to start work on its screen. When several
 agents run in one window, it shows the one that most needs you.

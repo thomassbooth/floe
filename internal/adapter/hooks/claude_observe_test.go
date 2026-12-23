@@ -214,9 +214,21 @@ func TestAReminderDoesNotStirAnAgentThatIsDone(t *testing.T) {
 		}
 	}
 	got := replay(t, "permission-given-then-refused", "PermissionRequest")
-	if want := "Notification: permission turn 1"; !slices.Contains(got, want) {
-		t.Errorf("got\n%s\nwant among them\n%s", strings.Join(got, "\n"), want)
+	i := slices.Index(got, "Notification: permission turn 1")
+	if i < 0 || got[i+1] != "PostToolUse: working turn 1" {
+		t.Errorf("it is not settled by the call's end:\n%s", strings.Join(got, "\n"))
 	}
+}
+
+// A form of an MCP server's has no request that names the call it is in.
+func TestAServersFormIsOverWithItsCall(t *testing.T) {
+	const base = `{"session_id":"c1","prompt_id":"p1","tool_name":"mcp__crm__find","tool_use_id":"x","hook_event_name":`
+	claude, _ := HarnessNamed("claude")
+	wantFollows(t, claude, []string{
+		base + `"UserPromptSubmit"}`, base + `"PreToolUse"}`,
+		base + `"Notification","notification_type":"elicitation_dialog","message":"Which account?"}`,
+		base + `"PostToolUse"}`,
+	}, "working turn 1", "input turn 1", "working turn 1")
 }
 
 func TestClaudeObservations(t *testing.T) {
@@ -243,15 +255,15 @@ func TestClaudeObservations(t *testing.T) {
 		{"quitting", `{"session_id":"b57ca5ae","prompt_id":"other","hook_event_name":"SessionEnd","reason":"other"}`,
 			[]lifecycle.Observation{{Who: lead, What: lifecycle.Ended{Reason: agent.Finished}}}},
 		{"a tool that failed", `{"session_id":"b57ca5ae","prompt_id":"b4072919","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_use_id":"x"}`,
-			[]lifecycle.Observation{{Who: lead, Turn: turn, What: lifecycle.ToolEnded{Call: "x"}}}},
+			[]lifecycle.Observation{{Who: lead, Turn: turn, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, Turn: turn, What: lifecycle.Settled{Call: "x"}}}},
 		{"a tool without an ID", `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"Bash"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "Bash"}}}},
+			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "Bash"}}, {Who: lead, What: lifecycle.Settled{Call: "Bash"}}}},
 		{"a subagent that returns", capturedAgentEnd, []lifecycle.Observation{
 			{Who: child("af7b4a53b10b76638"), What: lifecycle.Ended{Reason: agent.Finished}},
 			{Who: lead, Turn: turn, What: lifecycle.ChildDescribed{Child: "af7b4a53b10b76638", Details: lifecycle.Details{
 				Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv", Kind: "Explore", About: "List text files",
 			}}},
-			{Who: lead, Turn: turn, What: lifecycle.ToolEnded{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}},
+			{Who: lead, Turn: turn, What: lifecycle.ToolEnded{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}}, {Who: lead, Turn: turn, What: lifecycle.Settled{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}},
 		}},
 		{"starting a subagent", capturedAgentPre, []lifecycle.Observation{
 			{Who: lead, Turn: turn, What: lifecycle.ToolBegan{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv", Tool: "Agent", Mark: "4e1c011ad7b3d453"}},
@@ -264,7 +276,7 @@ func TestClaudeObservations(t *testing.T) {
 				Call: "toolu_1", Kind: "general-purpose", About: "Survey the tests", Background: true,
 			}}},
 			{Who: child("bg1"), What: lifecycle.Began{Kind: "general-purpose", Call: "toolu_1"}},
-			{Who: lead, What: lifecycle.ToolEnded{Call: "toolu_1"}},
+			{Who: lead, What: lifecycle.ToolEnded{Call: "toolu_1"}}, {Who: lead, What: lifecycle.Settled{Call: "toolu_1"}},
 		}},
 		{"a subagent's own subagent", `{"session_id":"b57ca5ae","agent_id":"bg1","hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"x","tool_response":{"status":"completed","agentId":"bg2"}}`,
 			[]lifecycle.Observation{
@@ -280,9 +292,9 @@ func TestClaudeObservations(t *testing.T) {
 		}},
 		{"stopping a subagent", stoppedSubagent, []lifecycle.Observation{
 			{Who: child("bg1"), What: lifecycle.Ended{Reason: agent.Stopped}},
-			{Who: lead, What: lifecycle.ToolEnded{Call: "x"}},
+			{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}},
 		}},
-		{"stopping a command", stoppedCommand, []lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}}},
+		{"stopping a command", stoppedCommand, []lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
 		{"a turn that ends with a subagent in the background", backgroundStop, []lifecycle.Observation{
 			{Who: lead, What: lifecycle.ChildrenLeft{Running: []string{"bg1"}}},
 			{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed}},
@@ -296,9 +308,9 @@ func TestClaudeObservations(t *testing.T) {
 		{"at its prompt in an older version", `{"session_id":"b57ca5ae","hook_event_name":"Notification","message":"Claude is waiting for your input"}`, nil},
 		{"signing in", `{"session_id":"b57ca5ae","hook_event_name":"Notification","notification_type":"auth_success"}`, nil},
 		{"odd tool input", `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"Read","tool_use_id":"x","tool_input":{"file_path":7}}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}}},
+			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
 		{"a subagent that returns without its ID", `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"Task","tool_use_id":"x","tool_response":"done"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}}},
+			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
 		{"still at its prompt", `{"session_id":"b57ca5ae","hook_event_name":"Notification","notification_type":"idle_prompt"}`, nil},
 		{"a stop from a version without subagents' IDs", `{"session_id":"b57ca5ae","hook_event_name":"SubagentStop"}`, nil},
 		{"an event it does not know", `{"session_id":"b57ca5ae","hook_event_name":"PreCompact"}`, nil},

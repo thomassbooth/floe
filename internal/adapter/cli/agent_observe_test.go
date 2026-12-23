@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 	"github.com/thomassbooth/floe/internal/observe"
 )
@@ -116,6 +117,44 @@ func TestEventsWithoutAnAgentAreRefused(t *testing.T) {
 	} {
 		if _, err := (&App{}).newObserver(args, io.Discard); err == nil || ExitCode(err) != exitUsage {
 			t.Errorf("%q: %v", args, err)
+		}
+	}
+}
+
+func TestTheDocumentationListsTheKindsThatAreRefused(t *testing.T) {
+	doc, err := os.ReadFile("../../../docs/observe.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, _ := strings.Cut(string(doc), "floe refuses these names for `--kind`")
+	list, _, _ := strings.Cut(after, ".")
+	var listed []string
+	for i, word := range strings.Split(list, "`") {
+		if i%2 == 1 {
+			listed = append(listed, word)
+		}
+	}
+	t.Setenv(PaneEnv, "7")
+	var refused []string
+	for _, h := range harness.All() {
+		if _, err := (&App{}).newObserver([]string{"--kind", h.Name}, io.Discard); err != nil {
+			refused = append(refused, h.Name)
+		}
+	}
+	slices.Sort(listed)
+	slices.Sort(refused)
+	if !slices.Equal(listed, refused) {
+		t.Errorf("it lists\n%q\nfloe refuses\n%q", listed, refused)
+	}
+}
+
+func TestQuietIsWhatItSays(t *testing.T) {
+	for args, want := range map[string]bool{
+		"": false, "--quiet": true, "-quiet": true, "--quiet=true": true, "--quiet=1": true, "--quiet=false": false, "-quiet=0": false,
+		"--quiet --quiet=false": false, "--quiet=maybe": false, "--kind x --bogus --quiet": true,
+	} {
+		if got := saysQuiet(strings.Fields(args)); got != want {
+			t.Errorf("%q: %v", args, got)
 		}
 	}
 }

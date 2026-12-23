@@ -87,6 +87,38 @@ func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
 	tm.waitStatusOf("1:1", "teller  done")
 }
 
+// The hooks of an agent may contradict each other, or start in the middle of a
+// turn. The server has to go on, and show nothing at work that is not.
+func TestAnUnknownAgentsNonsenseLeavesNothingStuck(t *testing.T) {
+	tm := startTeller(t)
+	tm.observes(
+		`{"event":"started"}`,
+		`{"event":"child_started","child":"k1","about":"Survey the tests"}`,
+		`{"event":"child_started","child":"k2","parent":"k1","about":"Read the docs"}`,
+		`{"event":"child_ended","child":"k2","how":"completed"}`,
+		`{"event":"child_ended","child":"k1","how":"completed"}`,
+		`{"event":"child_started","child":"k1","parent":"k2","about":"Survey the tests"}`,
+	)
+	tm.waitSidebar("   ├ • Survey the tests")
+	tm.observes(`{"event":"turn_ended","how":"interrupted"}`)
+	tm.waitUntil("the subagent to have stopped", func(string) bool { return !strings.Contains(tm.agentStatus("1:1"), "working") })
+}
+
+func TestAnUnknownAgentsCallsAtOnceDoNotAnswerEachOther(t *testing.T) {
+	tm := startTeller(t)
+	tm.observes(
+		`{"event":"turn_started"}`,
+		`{"event":"tool_started","tool":"shell"}`,
+		`{"event":"tool_started","tool":"shell"}`,
+		`{"event":"asked","kind":"permission","text":"Run make?","tool":"shell"}`,
+		`{"event":"tool_ended","tool":"shell"}`,
+	)
+	tm.waitStatusOf("1:1", "teller  blocked")
+	tm.staysFor(time.Second, "blocked", func() bool { return strings.Contains(tm.agentStatus("1:1"), "teller  blocked") })
+	tm.observes(`{"event":"tool_ended","tool":"shell"}`)
+	tm.waitStatusOf("1:1", "teller  working")
+}
+
 // A plugin keeps one floe running, and writes to it as things happen.
 func TestAPluginStreamsWhatHappens(t *testing.T) {
 	tm := startTeller(t)
@@ -190,4 +222,19 @@ func TestAPromptOfAnUnknownAgentIsFollowed(t *testing.T) {
 			t.Fatalf("got %v, want %s", ev, want)
 		}
 	}
+}
+
+// Whoever wraps an agent can report on it under a name of its own.
+func TestAnAgentUnderAnotherNameIsStillReadFromItsScreen(t *testing.T) {
+	tm := startPlayer(t, "claude", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.reportFrom(1, "idle", "wrapper", "")
+	tm.waitStatusOf("1:1", "wrapper  idle")
+	tm.does(1, "draw ask")
+	tm.waitStatusOf("1:1", "wrapper  blocked")
+	if r := tm.floe("", "agent", "prompt", "1:1", "go on"); r.code != 4 {
+		t.Errorf("prompt: %+v; want exit 4 as it is waiting for an answer", r)
+	}
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "wrapper  idle")
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"maps"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
@@ -11,17 +12,19 @@ import (
 // stepService tells the clients that asked what happens to agents, in the
 // domain's words. Nobody is told of what only changes in the model's books.
 type stepService struct {
-	server    *domain.Server
-	clients   *clientService
-	life      *lifecycle.Lifecycle
+	server  *domain.Server
+	clients *clientService
+	life    *lifecycle.Lifecycle
+	// wall turns when something happened into what clients have for it.
+	wall      func(time.Time) time.Time
 	followers map[domain.ClientID]bool
 	// closed has the windows that closed on agents whose end is yet to be heard.
 	closed map[domain.PaneID]domain.WindowInfo
 }
 
-func newStepService(server *domain.Server, clients *clientService, life *lifecycle.Lifecycle) *stepService {
+func newStepService(server *domain.Server, clients *clientService, life *lifecycle.Lifecycle, wall func(time.Time) time.Time) *stepService {
 	return &stepService{
-		server: server, clients: clients, life: life,
+		server: server, clients: clients, life: life, wall: wall,
 		followers: make(map[domain.ClientID]bool), closed: make(map[domain.PaneID]domain.WindowInfo),
 	}
 }
@@ -45,6 +48,7 @@ func (s *stepService) tell(happened []lifecycle.Happening) {
 		if !ok || h.Moved {
 			continue
 		}
+		step.At = s.wall(step.At)
 		if step.What == domain.StepChildStarted {
 			step.Text = s.life.Details(h.Agent).About
 		}

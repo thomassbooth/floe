@@ -13,6 +13,8 @@ import (
 type correlator struct {
 	// runs holds the latest execution of each agent.
 	runs map[agent.ID]*run
+	// live has those of runs that are not over, as far more are remembered.
+	live map[agent.ID]*run
 	// seats, conversations and children lead to an agent's latest run.
 	seats         map[seat]agent.ID
 	conversations map[conversation]agent.ID
@@ -78,9 +80,19 @@ type run struct {
 	worked bool
 	over   bool
 	ended  time.Time
+	// since is when the execution before this one ended, or zero. News from up to
+	// then is of that one.
+	since time.Time
 }
 
 func (r *run) isChild() bool { return r.child != childKey{} }
+
+// precedes reports whether o is news from before r. Only that its process is
+// gone counts whenever that was, as nothing runs in it any more.
+func (r *run) precedes(o Observation) bool {
+	_, ended := o.What.(Ended)
+	return !o.At.After(r.since) && !(ended && o.Who.Child == "" && o.Who.Process.known() && !o.Who.Shared)
+}
 
 // looksNew reports whether r may yet turn out to be an earlier agent.
 func (r *run) looksNew() bool { return r.conversation == "" && r.id.Number == 1 && !r.worked }
@@ -108,6 +120,7 @@ type match struct {
 func newCorrelator() *correlator {
 	return &correlator{
 		runs:          make(map[agent.ID]*run),
+		live:          make(map[agent.ID]*run),
 		seats:         make(map[seat]agent.ID),
 		conversations: make(map[conversation]agent.ID),
 		children:      make(map[childKey]agent.ID),
@@ -315,8 +328,8 @@ func (c *correlator) resumes(who Origin) agent.ID {
 // harness if that is given.
 func (c *correlator) in(who Origin) []*run {
 	var out []*run
-	for _, r := range c.runs {
-		if who.Window != "" && r.window == who.Window && r.on(who.Harness) && !r.over && r.inside == (agent.Place{}) {
+	for _, r := range c.live {
+		if who.Window != "" && r.window == who.Window && r.on(who.Harness) && r.inside == (agent.Place{}) {
 			out = append(out, r)
 		}
 	}
@@ -380,9 +393,31 @@ func (c *correlator) name(id agent.ID) agent.ExecutionID {
 	return agent.ExecutionID{Agent: agent.ID(fmt.Sprintf("agent-%d", c.made)), Number: 1}
 }
 
+// runsIn reports whether r is a live execution inside top, however deep.
+func (c *correlator) runsIn(r *run, top agent.ExecutionID) bool {
+	for r != nil && !r.over && r.inside != (agent.Place{}) {
+		if r.inside.Execution == top {
+			return true
+		}
+		r = c.runs[r.inside.Execution.Agent]
+	}
+	return false
+}
+
+// setParent makes child that of parent. A parent that is the child itself, below
+// it or inside it is not believed, whoever says so, as agents have to stay a tree.
+func (c *correlator) setParent(child, parent *run) bool {
+	child.said = ""
+	if child.id.Agent == parent.id.Agent || c.under(parent, child.id.Agent) || c.runsIn(parent, child.id) {
+		return false
+	}
+	child.parent = parent.id.Agent
+	return true
+}
+
 // started remembers a new execution by what is known of it.
 func (c *correlator) started(r *run) {
-	c.runs[r.id.Agent] = r
+	c.runs[r.id.Agent], c.live[r.id.Agent] = r, r
 	if r.isChild() {
 		c.children[r.child] = r.id.Agent
 	}
@@ -413,45 +448,48 @@ func (c *correlator) learn(r *run, who Origin) {
 func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 	if r := c.runs[id.Agent]; r != nil && r.id == id {
 		r.over, r.ended = true, at
+		delete(c.live, id.Agent)
 		if r.reports.states() && !r.seat.process.known() {
 			c.leaves(r.window, at)
 		}
 	}
 }
 
-// forget drops all that leads to an agent, but not that it is over, so that
-// late news of it does not bring in a new one.
-func (c *correlator) forget(id agent.ID) {
-	ended, parent := c.runs[id].ended, c.runs[id].parent
-	delete(c.runs, id)
+// forget drops all that leads to agents that are over, but not that they are, so
+// that late news of them does not bring in new ones. It takes them all at once,
+// as it has to look through everything.
+func (c *correlator) forget(gone map[agent.ID]bool) {
 	for _, r := range c.runs {
-		if r.parent == id {
-			r.parent = parent
+		for gone[r.parent] {
+			r.parent = c.runs[r.parent].parent
 		}
 	}
 	for s, of := range c.seats {
-		if of == id {
+		if gone[of] {
 			delete(c.seats, s)
 			if s.own() {
-				c.exited(s.process, ended)
+				c.exited(s.process, c.runs[of].ended)
 			}
 		}
 	}
 	for talk, of := range c.conversations {
-		if of == id {
+		if gone[of] {
 			delete(c.conversations, talk)
-			c.closed[talk] = ended
+			c.closed[talk] = c.runs[of].ended
 		}
 	}
 	for key, of := range c.children {
-		if of == id || key.lead == id {
+		if gone[of] || gone[key.lead] {
 			delete(c.children, key)
 		}
 	}
 	for key := range c.lost {
-		if key.lead == id {
+		if gone[key.lead] {
 			delete(c.lost, key)
 		}
+	}
+	for id := range gone {
+		delete(c.runs, id)
 	}
 }
 

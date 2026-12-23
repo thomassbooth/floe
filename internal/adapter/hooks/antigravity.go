@@ -41,7 +41,7 @@ var antigravityHarness = Harness{
 			return out, 0, err
 		})
 	},
-	Uninstall: func(path string) (Change, error) { return edit(path, removeAntigravity) },
+	Uninstall: func(path string) (Change, error) { return takeOutOf(path, removeAntigravity) },
 	Status:    func(path string) (Status, error) { return readStatus(path, antigravityStatus) },
 	Installed: antigravityInstalled,
 	Read:      readAntigravity,
@@ -163,13 +163,18 @@ func addAntigravity(data []byte) ([]byte, error) {
 	return root.encode(), nil
 }
 
-func removeAntigravity(data []byte) ([]byte, int, error) {
+func removeAntigravity(data, before []byte) ([]byte, int, error) {
 	root, ours, err := parseAntigravity(data)
 	if err != nil || ours == nil {
 		return data, 0, err
 	}
-	root.remove(antigravityHook)
-	return root.encode(), len(antigravityHandlers(ours)), nil
+	old, _, _ := parseSettings(before)
+	if empty, stood := old.get(antigravityHook); stood {
+		root.set(antigravityHook, empty)
+	} else {
+		root.remove(antigravityHook)
+	}
+	return asItWas(root, before), len(antigravityHandlers(ours)), nil
 }
 
 // AntigravityInput is the part of a hook's stdin that floe reads.

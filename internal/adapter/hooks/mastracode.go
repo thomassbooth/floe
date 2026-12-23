@@ -98,7 +98,7 @@ func AddMastra(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	removeMastra(root)
+	removeMastra(root, nil)
 	for _, event := range mastraEvents {
 		handlers, ok := root.get(event)
 		if !ok {
@@ -114,8 +114,9 @@ func AddMastra(data []byte) ([]byte, error) {
 }
 
 // removeMastra takes out all of floe's handlers and counts them. It also drops
-// events it left empty, but not ones that were.
-func removeMastra(root *node) int {
+// events it left empty, but not ones that were, nor ones that are in stood, the
+// file from before floe's hooks if known.
+func removeMastra(root, stood *node) int {
 	removed := 0
 	for _, event := range membersOf(root) {
 		if event.value.kind != arrayNode {
@@ -127,7 +128,7 @@ func removeMastra(root *node) int {
 			return ours
 		})
 		gone := before - len(event.value.items)
-		if removed += gone; gone > 0 && len(event.value.items) == 0 {
+		if removed += gone; gone > 0 && len(event.value.items) == 0 && (stood == nil || mustGet(stood, event.key) == nil) {
 			root.remove(event.key)
 		}
 	}
@@ -177,16 +178,20 @@ func InstallMastra(path string) (Change, error) {
 
 // UninstallMastra takes them out again.
 func UninstallMastra(path string) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) {
+	return takeOutOf(path, func(data, before []byte) ([]byte, int, error) {
 		root, err := parseMastra(data)
 		if err != nil {
 			return nil, 0, err
 		}
-		removed := removeMastra(root)
+		var stood *node
+		if before != nil {
+			stood, _ = parseMastra(before)
+		}
+		removed := removeMastra(root, stood)
 		if removed == 0 {
 			return data, 0, nil
 		}
-		return root.encode(), removed, nil
+		return asItWas(root, before), removed, nil
 	})
 }
 

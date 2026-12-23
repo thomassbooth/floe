@@ -3,7 +3,9 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 // The process may be named something else, as a script run by sh or Claude
@@ -27,4 +29,39 @@ func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
 
 	tm.send("\x03") // ctrl+c ends it; the shell is back
 	tm.waitFor("╭─ 1 sh ")
+}
+
+// Another well-known program can have an agent's name.
+func TestAProgramThatOnlySharesAnAgentsNameIsNone(t *testing.T) {
+	dir := t.TempDir()
+	config := t.TempDir()
+	writeProgram(t, filepath.Join(dir, "copilot"), "echo \"copilot runs $*\"\nsleep 30\n")
+	tm := launchWith(t, options{w: 100, h: 30, config: config})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("PATH=" + dir + ":$PATH; clear")
+	noAgent := func(when string) {
+		t.Helper()
+		tm.waitTitle("╭─ 1 ")
+		if out := tm.mustFloe("agent", "list"); strings.Contains(out, "copilot") {
+			t.Fatalf("%s:\n%s", when, out)
+		}
+	}
+
+	tm.typeLine("copilot svc deploy")
+	tm.waitFor("copilot runs svc deploy")
+	time.Sleep(time.Second) // for floe to have looked at it
+	noAgent("the AWS Copilot CLI is no agent")
+	tm.send("\x03")
+	tm.waitTitle("╭─ 1 sh ")
+
+	tm.typeLine("copilot --resume")
+	tm.waitFor("copilot runs --resume")
+	tm.waitUntil("the agent", func(string) bool {
+		return strings.Contains(tm.mustFloe("agent", "list"), "copilot")
+	})
+	writeConfig(t, config, "animations off\nnot-agents copilot\n")
+	tm.waitUntil("floe to take it for none", func(string) bool {
+		return !strings.Contains(tm.mustFloe("agent", "list"), "copilot")
+	})
 }

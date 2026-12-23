@@ -4,6 +4,7 @@
 package terminal
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -60,11 +61,11 @@ func NewHost(opts Options) *Host {
 	return h
 }
 
-// NameAgents has programs of these names taken for coding agents, besides those
-// floe knows, in place of any named before.
-func (h *Host) NameAgents(programs []string) {
-	programs = slices.Clone(programs)
-	h.watcher.named.Store(&programs)
+// NameAgents has programs of the names in agents taken for coding agents,
+// besides those floe knows, and none of those in others, in place of any named
+// before.
+func (h *Host) NameAgents(agents, others []string) {
+	h.watcher.named.Store(&naming{agents: slices.Clone(agents), others: slices.Clone(others)})
 	h.watcher.wake()
 }
 
@@ -146,29 +147,37 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 	}
 }
 
-// ReadsPrompts reports whether an agent of the given kind has begun to read
-// keys. Those that give no sign of it are taken to.
-func (h *Host) ReadsPrompts(id domain.PaneID, kind string) bool {
-	if agent, _ := harness.Named(kind); !agent.Pastes {
+// ReadsPrompts reports whether the agent in a pane has begun to read keys. Those
+// that give no sign of it are taken to. It goes by called only if the program in
+// front is none that floe knows.
+func (h *Host) ReadsPrompts(id domain.PaneID, called string) bool {
+	p, ok := h.pane(id)
+	if ok {
+		called = cmp.Or(p.agentKind(), called)
+	}
+	if agent, _ := harness.Named(called); !agent.Pastes {
 		return true
 	}
-	p, ok := h.pane(id)
 	return ok && p.wantsPaste()
 }
 
-// Prompt pastes text and presses enter, unless the pane's screen shows an
-// agent of the given kind waiting for an answer. It reports whether it typed.
-func (h *Host) Prompt(id domain.PaneID, kind, text string) bool {
+// Prompt pastes text and presses enter, unless the pane's screen shows its agent
+// waiting for an answer. It takes called as ReadsPrompts does, and reports
+// whether it typed.
+func (h *Host) Prompt(id domain.PaneID, called, text string) bool {
 	p, ok := h.pane(id)
-	return !ok || p.prompt(kind, text)
+	return !ok || p.prompt(called, text)
 }
 
-// Dialog reads what an agent of the given kind asks on a pane's screen, and
-// the screen's version for TypeAt.
-func (h *Host) Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool) {
+// Dialog reads what the agent on a pane's screen asks, and the screen's version
+// for TypeAt.
+func (h *Host) Dialog(id domain.PaneID) (d domain.Dialog, version uint64, ok bool) {
 	p, alive := h.pane(id)
-	read, known := dialogReaders[kind]
-	if !alive || !known {
+	if !alive {
+		return domain.Dialog{}, 0, false
+	}
+	read, known := dialogReaders[p.agentKind()]
+	if !known {
 		return domain.Dialog{}, 0, false
 	}
 	rows, version := p.screen()

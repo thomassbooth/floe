@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"cmp"
+	"slices"
 
 	"github.com/thomassbooth/floe/internal/agent"
 )
@@ -59,9 +60,9 @@ func (l *Lifecycle) Calls(id agent.ID) []agent.ToolCallID {
 	}
 	var out []agent.ToolCallID
 	for _, c := range a.Execution.Turn.Tools {
-		for harness, open := range l.turns[id].tools {
-			if open.id == c.ID {
-				out = append(out, harness)
+		for _, open := range l.turns[id].tools {
+			if open.id == c.ID && !slices.Contains(out, open.call) {
+				out = append(out, open.call)
 			}
 		}
 	}

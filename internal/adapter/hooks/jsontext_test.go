@@ -42,14 +42,14 @@ func TestSettingsKeepEveryByteThatIsNotFloes(t *testing.T) {
 			"flat":    {events: []string{"Start", "Stop", "End"}, command: command, flat: true},
 		} {
 			t.Run(name+", "+kind, func(t *testing.T) {
-				got, err := f.add([]byte(text))
+				got, err := f.add([]byte(text), nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if st, err := f.statusOf(got); err != nil || !st.Current() {
 					t.Errorf("status: %+v, %v in\n%s", st, err, got)
 				}
-				back, n, err := f.takeOut(got)
+				back, n, err := f.takeOut(got, nil)
 				if err != nil || n != 3 || string(back) != text {
 					t.Errorf("%d taken out, %v, left\n%s\nof\n%s", n, err, back, got)
 				}
@@ -60,7 +60,7 @@ func TestSettingsKeepEveryByteThatIsNotFloes(t *testing.T) {
 
 func TestSettingsGetHooksThatFitTheirLayout(t *testing.T) {
 	f := hookFile{events: []string{"Stop"}, command: "floe agent report --hook $FLOE_PANE"}
-	got, err := f.add([]byte("{\n\t\"a\": 1, // one\n\t\"b\": 2 // two\n}\n"))
+	got, err := f.add([]byte("{\n\t\"a\": 1, // one\n\t\"b\": 2 // two\n}\n"), nil)
 	want := `{
 	"a": 1, // one
 	"b": 2, // two
@@ -95,7 +95,7 @@ func TestTakingHooksOutLeavesTheUsersAround(t *testing.T) {
 		"{\"hooks\": {\"Stop\": [{\"hooks\": [ // note\n OURS ]}]}, \"a\": 1}":         `{ "a": 1}`,
 		"{\"hooks\": {\"Stop\": [{\"hooks\": [1, // note\n OURS ]}]}}":                 "{\"hooks\": {\"Stop\": [{\"hooks\": [1 // note\n  ]}]}}",
 	} {
-		got, _, err := f.takeOut([]byte(strings.ReplaceAll(in, "OURS", ours)))
+		got, _, err := f.takeOut([]byte(strings.ReplaceAll(in, "OURS", ours)), nil)
 		if err != nil || string(got) != want {
 			t.Errorf("%s\ngave %v\n%s\nwant\n%s", in, err, got, want)
 		}
@@ -106,24 +106,28 @@ func FuzzSettingsKeepEveryByteThatIsNotFloes(f *testing.F) {
 	for _, text := range settingsTexts {
 		f.Add(text)
 	}
+	f.Add("// ")
 	h := hookFile{events: []string{"Stop", "Start"}, command: "floe agent report --hook $FLOE_PANE"}
 	f.Fuzz(func(t *testing.T, text string) {
 		if strings.Contains(text, "agent report") {
 			t.Skip()
 		}
-		got, err := h.add([]byte(text))
+		got, err := h.add([]byte(text), nil)
 		if err != nil {
 			t.Skip()
 		}
 		if st, err := h.statusOf(got); err != nil || !st.Current() {
 			t.Fatalf("%q gave %q: %+v, %v", text, got, st, err)
 		}
-		back, n, err := h.takeOut(got)
+		back, n, err := h.takeOut(got, nil)
 		if err != nil || n != 2 {
 			t.Fatalf("%q gave %q and then %q: %d, %v", text, got, back, n, err)
 		}
 		if _, _, err := parseText(back); err != nil {
 			t.Fatalf("%q gave %q and then %q: %v", text, got, back, err)
+		}
+		if back, _, err := h.restore(got, []byte(text)); err != nil || text != "" && string(back) != text {
+			t.Fatalf("%q came back as %q, %v", text, back, err)
 		}
 	})
 }

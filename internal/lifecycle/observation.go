@@ -105,14 +105,27 @@ type TurnEnded struct {
 	Why string
 }
 
-// ToolBegan says a tool call began. A harness without IDs for them has the
-// tool's name as Call: an ID can be used again once its call has ended.
+// ToolBegan says a tool call began. An ID can be used again once its call has
+// ended. A harness without IDs has the tool's name as Call, and may then have
+// several with the same one open: each beginning is another call, unless it is of
+// the same instant, and what is asked about any of them is settled by the end of
+// the last.
 type ToolBegan struct {
 	Call agent.ToolCallID
 	Tool string
 	// Mark is for a harness whose requests do not name the call they are about:
 	// anything that is the same in both, such as what the tool was given.
 	Mark string
+}
+
+// nameless reports whether nothing tells the call from others of its tool.
+func (b ToolBegan) nameless() bool { return b.Tool != "" && string(b.Call) == b.Tool }
+
+func (b ToolBegan) marks() []string {
+	if b.Mark == "" {
+		return nil
+	}
+	return []string{b.Mark}
 }
 
 type ToolEnded struct{ Call agent.ToolCallID }
@@ -124,7 +137,7 @@ type Asked struct {
 	Kind    agent.RequestKind
 	Text    string
 	// Call is the tool call it asks about, if known. The request is settled
-	// once that ends.
+	// once that ends, or all it may be where they share an ID.
 	Call agent.ToolCallID
 	// Mark is that of the call, where it is not named.
 	Mark string

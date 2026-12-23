@@ -41,6 +41,7 @@ type Service struct {
 	layout      *layoutService
 	input       *inputService
 	activity    *activityService
+	agentClock  *agentClock
 	agents      *agentService
 	life        *lifeService
 	reconcile   *reconcileService
@@ -68,10 +69,11 @@ func New(host PaneHost, opts Options) *Service {
 	windows := newWindowService(server, host, layout, opts.Title)
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
-	life := newLifeService(opts.Processes, opts.Now)
+	clock := &agentClock{wall: opts.Now}
+	life := newLifeService(opts.Processes, clock.Now)
 	place := newPlaceService()
-	reconcile := newReconcileService(life, place.lost, opts.Now, opts.After)
-	agents := newAgentService(server, life, reconcile.quiet, opts.Now, opts.After)
+	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
+	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	clients := newClientService(server)
 	s := &Service{
 		host:        host,
@@ -85,16 +87,17 @@ func New(host PaneHost, opts Options) *Service {
 		layout:      layout,
 		input:       newInputService(host, activity),
 		activity:    activity,
+		agentClock:  clock,
 		agents:      agents,
 		life:        life,
 		place:       place,
 		reconcile:   reconcile,
 		answers:     newAnswerService(server, host, agents, activity, opts.Now, opts.After),
-		steps:       newStepService(server, clients, life.life),
-		promptTurns: newPromptTurnService(server, clients, life.life, opts.Now, opts.After),
+		steps:       newStepService(server, clients, life.life, clock.told),
+		promptTurns: newPromptTurnService(server, clients, life.life, clock.Now, opts.After),
 		dirty:       make(map[domain.SessionID]bool),
 	}
-	s.prompts = newPromptService(server, host, activity, s.followPrompt, opts.Now, opts.After)
+	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
 	return s
 }
 

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -58,6 +59,35 @@ func TestWhatMastraCodeSaysShowsWhatItDoes(t *testing.T) {
 				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
 		})
+	}
+}
+
+// Its calls have no IDs but its requests do, so the end of a call does not
+// answer what is asked about another.
+func TestAMastraCodeCallThatEndsLeavesWhatAnotherAsks(t *testing.T) {
+	l := lifecycle.New()
+	for i, step := range []struct{ hook, want string }{
+		{`"AgentStart"`, "working turn 1"},
+		{`"PreToolUse","tool_name":"execute_command","tool_input":{"command":"ls"}`, "working turn 1"},
+		{`"PreToolUse","tool_name":"execute_command","tool_input":{"command":"make"}`, "working turn 1"},
+		{`"PermissionRequest","permission_kind":"tool_approval","tool_call_id":"c2","tool_name":"execute_command"`, "permission turn 1"},
+		{`"PostToolUse","tool_name":"execute_command","tool_input":{"command":"ls"}`, "permission turn 1"},
+		{`"PermissionResult","permission_kind":"tool_approval","tool_call_id":"c2","tool_name":"execute_command","decision":"approved"`, "working turn 1"},
+	} {
+		in, err := ParseMastraInput([]byte(`{"session_id":"s","run_id":"r","hook_event_name":` + step.hook + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range MastraObservations(in) {
+			o.At = time.Unix(int64(i), 0)
+			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
+			if _, err := l.Observe(o); err != nil {
+				t.Fatalf("%s: %v", step.hook, err)
+			}
+		}
+		if got := shows(l); got != step.want {
+			t.Fatalf("%s: shows %q, want %q", step.hook, got, step.want)
+		}
 	}
 }
 

@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -31,10 +30,12 @@ type turnTracker struct {
 	order []string
 	// early is a turn without an ID whose end came before its prompt, if any.
 	early *namedTurn
-	over  recent
-	// tools are the open calls by the harness's IDs, and asks the open requests,
-	// oldest first.
-	tools map[agent.ToolCallID]*toolCall
+	// doubtful is set once the latest turn was ended by early. That may have been
+	// the end of the one before, said again, and then the turn goes on.
+	doubtful bool
+	over     recent
+	// tools are the open calls and asks the open requests, oldest first.
+	tools []*toolCall
 	asks  []*ask
 	// answered is when a request was last settled.
 	answered time.Time
@@ -43,13 +44,14 @@ type turnTracker struct {
 	made int
 }
 
-// toolCall is an open call. Its ID differs from the harness's if that was used
-// before.
+// toolCall is an open call.
 type toolCall struct {
-	id    agent.ToolCallID
-	tool  string
-	mark  string
-	began time.Time
+	// call is the harness's ID, and id differs from it if that was used before.
+	// Several have the same call if it is only the tool's name.
+	call, id agent.ToolCallID
+	tool     string
+	marks    []string
+	began    time.Time
 }
 
 // ask is an open request. Its ID differs from the harness's name for it if
@@ -79,7 +81,6 @@ func newTurnTracker() *turnTracker {
 	return &turnTracker{
 		named: make(map[string]*namedTurn),
 		over:  recent{ended: make(map[string]time.Time)},
-		tools: make(map[agent.ToolCallID]*toolCall),
 	}
 }
 
@@ -93,18 +94,31 @@ type place struct {
 	ended *namedTurn
 }
 
+// late reports whether what begins at a time did so before the latest turn that
+// is over ended. Of two things at the same instant, the first one heard came
+// first, unless it is what had begun then in the turn that ended.
+func (t *turnTracker) late(at time.Time) bool {
+	if !at.Equal(t.ended) {
+		return at.Before(t.ended)
+	}
+	if t.active {
+		return at.Before(t.lively)
+	}
+	return !at.After(t.lively)
+}
+
 // begin finds the turn that something beginning is in. needsPrompt is set for
 // what does not by itself show that a turn without an ID goes on.
 func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 	if o.Turn == "" {
 		switch {
-		case !o.At.After(t.ended):
+		case t.late(o.At):
 			return place{}, ErrLate
 		case t.active:
 			return place{}, nil
-		case needsPrompt:
+		case needsPrompt && !t.doubtful:
 			return place{}, ErrLate
-		case t.early != nil && !o.At.After(t.early.ended):
+		case t.early != nil && o.At.Before(t.early.ended):
 			return place{open: true, ended: t.early}, nil
 		}
 		return place{open: true}, nil
@@ -124,7 +138,7 @@ func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 		return place{}, ErrLate
 	case t.active:
 		return place{missed: true, open: true}, nil
-	case !o.At.After(t.ended):
+	case t.late(o.At):
 		return place{}, ErrLate
 	}
 	return place{open: true}, nil
@@ -143,7 +157,8 @@ func (t *turnTracker) end(o Observation, how TurnEnded) bool {
 	} else if !t.active && (t.early == nil || o.At.After(t.early.ended)) {
 		t.early = &namedTurn{ended: o.At, how: how}
 	}
-	return t.active && !o.At.Before(t.lively)
+	// Without an ID, one at the instant of the last end is that one, said again.
+	return t.active && !o.At.Before(t.lively) && (o.Turn != "" || o.At.After(t.ended))
 }
 
 // endedLast reports whether news of the end of a turn is about the latest one,
@@ -198,6 +213,7 @@ func (t *turnTracker) live(o Observation) {
 func (t *turnTracker) started(id agent.TurnID, at time.Time) {
 	t.label = turnLabel(id)
 	t.last, t.active, t.name, t.conversation, t.lively = id.Number, true, "", "", at
+	t.doubtful = false
 }
 
 func (t *turnTracker) stopped(at time.Time) {
@@ -222,7 +238,18 @@ func (t *turnTracker) toolName(id agent.ToolCallID) string {
 
 // toolOver drops the call with an ID of this package's.
 func (t *turnTracker) toolOver(id agent.ToolCallID) {
-	maps.DeleteFunc(t.tools, func(_ agent.ToolCallID, c *toolCall) bool { return c.id == id })
+	t.tools = slices.DeleteFunc(t.tools, func(c *toolCall) bool { return c.id == id })
+}
+
+// open returns the calls with an ID of the harness's.
+func (t *turnTracker) open(call agent.ToolCallID) []*toolCall {
+	var out []*toolCall
+	for _, c := range t.tools {
+		if c.call == call {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // askOver notes that the request with an ID of this package's is settled.
@@ -252,11 +279,11 @@ func (t *turnTracker) asked(what Asked) *ask {
 // askAbout finds the open request about a call: one that says so, else one that
 // does not say what it is about. It returns -1 if there is none.
 func (t *turnTracker) askAbout(call agent.ToolCallID) int {
-	mark := ""
-	if c := t.tools[call]; c != nil {
-		mark = c.mark
+	var marks []string
+	for _, c := range t.open(call) {
+		marks = append(marks, c.marks...)
 	}
-	if i := slices.IndexFunc(t.asks, func(a *ask) bool { return a.what.Call == call || mark != "" && a.what.Mark == mark }); i >= 0 {
+	if i := slices.IndexFunc(t.asks, func(a *ask) bool { return a.what.Call == call || slices.Contains(marks, a.what.Mark) }); i >= 0 {
 		return i
 	}
 	return slices.IndexFunc(t.asks, func(a *ask) bool {

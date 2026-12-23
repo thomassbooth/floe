@@ -21,58 +21,53 @@ type procArgs struct {
 	agent string
 }
 
+// naming is what the user says of programs, by their names.
+type naming struct {
+	// agents are to be taken for coding agents, besides those floe knows, and
+	// others not to be, though floe would.
+	agents, others []string
+}
+
 // agentKind says which coding agent a process is, or "". FLOE_AGENT wins
-// over the program and, for an interpreter, its script. A program in named that
-// floe does not know goes by its own name.
-func agentKind(p procArgs, named []string) string {
+// over the program and what that runs. A program in named.agents that floe does
+// not know goes by its own name.
+func agentKind(p procArgs, named naming) string {
 	if kind := strings.TrimSpace(p.agent); kind != "" {
 		return kind
 	}
-	candidates := []string{p.exe}
-	if len(p.args) > 0 {
-		candidates = append(candidates, p.args[0])
-		if isInterpreter(p.args[0]) || isInterpreter(p.exe) {
-			if script, ok := firstOperand(p.args[1:]); ok {
-				candidates = append(candidates, script)
-			}
+	for _, c := range p.commands() {
+		name := strings.TrimPrefix(path.Base(c[0]), "-")
+		if slices.Contains(named.others, name) {
+			continue
 		}
-	}
-	for _, c := range candidates {
-		if h, ok := harness.OfProgram(c); ok {
+		if h, ok := harness.OfProgram(c[0], c[1:]...); ok && !slices.Contains(named.others, h.Name) {
 			return h.Name
 		}
-		if name := strings.TrimPrefix(path.Base(c), "-"); slices.Contains(named, name) {
+		if slices.Contains(named.agents, name) {
 			return name
 		}
 	}
 	return ""
 }
 
-func isInterpreter(prog string) bool {
-	if prog == "" {
-		return false
+func rulesOf(kind string) screenRules {
+	if rules, ok := agentScreens[kind]; ok {
+		return rules
 	}
-	name := strings.TrimPrefix(path.Base(prog), "-")
-	return slices.Contains(interpreters, name) || strings.HasPrefix(name, "python")
-}
-
-func firstOperand(args []string) (string, bool) {
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			return a, true
-		}
-	}
-	return "", false
+	return genericScreen
 }
 
 // agentState reads an agent's state from its screen rows and title. sure is
-// false when no rule matched, and state is then what its rules assume, or
-// AgentNone if they leave that open.
+// false when no rule matched, or one that was never seen to fit the program.
 func agentState(kind string, rows []string, title string) (state domain.AgentState, sure bool) {
-	rules, ok := agentScreens[kind]
-	if !ok {
-		rules = genericScreen
-	}
+	rules := rulesOf(kind)
+	state, matched := rules.read(rows, title)
+	return state, matched && rules.seen
+}
+
+// read returns what the rules assume when none matched, which is AgentNone if
+// they leave that open.
+func (rules screenRules) read(rows []string, title string) (state domain.AgentState, matched bool) {
 	lines := screenLines(rows)
 	last := ""
 	if len(lines) > 0 {

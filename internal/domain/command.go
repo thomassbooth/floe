@@ -213,7 +213,7 @@ type Paste struct {
 }
 
 // ObserveAgent passes on what an agent in Pane, or its hook, says happened, in
-// order. The window the observations name is the pane's ID. Pane is 0 if whoever
+// order. It is the pane that tells their window. Pane is 0 if whoever
 // says it does not know the window, and then their conversation has to tell.
 type ObserveAgent struct {
 	Pane         PaneID

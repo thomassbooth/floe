@@ -46,7 +46,6 @@ type answerService struct {
 }
 
 type answering struct {
-	kind string
 	// call is the tool call that asks.
 	call  string
 	plan  agentdialog.Plan
@@ -101,7 +100,7 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 	_, call := s.agents.question(c.Pane)
 	now := s.now()
 	s.open[c.Pane] = &answering{
-		kind: w.Agent.Kind, call: call, plan: driver.Plan(q, c.Answers), reply: reply,
+		call: call, plan: driver.Plan(q, c.Answers), reply: reply,
 		begun: now, deadline: now.Add(answerStart),
 	}
 	s.advance(c.Pane)
@@ -114,7 +113,7 @@ func (s *answerService) advance(pane domain.PaneID) {
 	if a == nil {
 		return
 	}
-	d, version, shown := s.host.Dialog(pane, a.kind)
+	d, version, shown := s.host.Dialog(pane)
 	asked := s.agents.hasCall(pane, a.call)
 	if a.submitted {
 		if !asked || !shown || !a.plan.Shows(d) {

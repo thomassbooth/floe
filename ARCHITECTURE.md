@@ -219,7 +219,9 @@ window, so scripts can work in it at once.
 
 Two sources say what a coding agent in a window is doing. `terminal`
 watches each pane every half second: it finds the program in the
-foreground, by its path and arguments (`internal/harness`) or `FLOE_AGENT`,
+foreground, by its path and arguments (`internal/harness`), seeing through what
+starts it, such as `npx` or `sudo` (`launchers` in `adapter/terminal/command.go`),
+or by `FLOE_AGENT`,
 and for an agent it knows classifies the bottom of the live screen and its
 title with that agent's rules, which are data in
 `adapter/terminal/agents.go`. It tells the
@@ -239,6 +241,10 @@ read as another's: only a state that its command names counts. One without a
 without an entry can have its own hook or plugin say what happens with
 `floe agent observe`, described [below](#agents-that-say-what-happens-in-floes-words).
 
+The window that an `ObserveAgent` is for is its `Pane`. The service puts that on
+each of its observations, whatever window they name, so a sender cannot mix the two
+up.
+
 `lifeService` (`service/agent_life.go`) keeps that model, described
 [below](#the-model-of-agents), and three things feed it: what hooks observe, the
 end of an agent's process, and the screen, by way of `reconcileService`.
@@ -247,7 +253,9 @@ end of an agent's process, and the screen, by way of `reconcileService`.
 ### What floe knows of a harness
 
 `internal/harness` lists the coding agents floe knows: the name that tells each
-from the others, what people call it and how to recognise its program. What
+from the others, what people call it and how to recognise its program. Where
+another well-known program has the same name, `shared` says which arguments are
+the harness's own: `copilot svc deploy` is the AWS Copilot CLI. What
 floe can do with one is in the packages that do it, each with a table keyed by
 those names. A harness is only in those that have something for it:
 
@@ -299,8 +307,8 @@ adds only what is a matter of showing. The UI never sees the model:
   shows on its own line alone, as it is for the agent that runs it to deal with.
 
 The watcher also finds the git branch an agent works on: it looks up the
-agent process's directory every few seconds, since on macOS that takes
-`lsof`, and reads the repository's `HEAD` on every look, so a checkout
+agent process's directory every few seconds, on a goroutine of its own since on
+macOS that takes `lsof`, which can hang, and reads the repository's `HEAD` on every look, so a checkout
 shows at once (`adapter/terminal/git.go`). An agent can move, as into a
 worktree, without its process moving, so the directory its hooks name wins
 (`PaneHost.SetAgentDir`) until it exits. It rides on `NoticeAgent` as
@@ -312,8 +320,12 @@ Where no rule matches, the watcher goes by whether the screen keeps changing
 (`adapter/terminal/motion.go`). The pane looks at its screen as output comes, as
 looking every half second could meet a spinner at the same frame each time.
 Changes that follow a key, a paste, a mouse event or a resize do not count, nor
-does a screen that goes back and forth between two states, as with a blinking
-cursor, nor a clock. A second of changes is work, and five without any is
+does a screen that goes round between no more than three states, as with a
+blinking cursor or a small animation, nor a clock or a timer such as `12:34`. A
+spinner of more frames counts, as nothing tells it from an animation of as many.
+A second of changes is work, and so is a new line now and then, three times with
+less than ten seconds between them. Five seconds without a change, or ten for a
+program that writes such lines, is
 `AgentQuiet`. That can mean an agent is done or asks something, so it is a state
 of its own, and only of what shows: in the model the turn stays open, since no one
 knows that it ended. `reconcileService.quiet` says when it shows, which is not for
@@ -321,13 +333,19 @@ an agent known to say itself that it rests. A prompt is refused then, and
 `floe agent wait` ends with an exit code of its own.
 
 An agent whose idle rules are not known to match whenever it rests can have
-`otherwise` in its rules say what such a screen stands for instead.
+`otherwise` in its rules say what such a screen stands for instead. Its screen is
+then never watched for changes.
 
-The server reads `agents` in `floe.conf` itself, as it finds the agents, and
+The server reads `agents` and `not-agents` in `floe.conf` itself, as it finds the agents, and
 again when the file changes (`followConfig` in `cmd/floe/server.go`).
 
-Idle rules for the screen have to be as strict as blocked ones, since a state that
-a rule matched, `Sure` on the notice, corrects what hooks say. Claude Code
+A state on the notice is `Sure` if a rule matched that was seen to fit the real
+program, which `seen` in the harness's `screenRules` says. That corrects what
+hooks say. Any other rule comes from a program's source or documentation, or is
+one of the generic ones, and what it finds is a guess, as is what the screen's
+movement tells. `seenScreens` in `harness_test.go` has a screen for each state
+that rules marked `seen` can tell. Idle rules have to be as strict as blocked ones
+all the same, since a guess corrects some agents too. Claude Code
 titles itself idle while it asks, so its idle rule also checks that no dialog is
 open.
 
@@ -380,6 +398,11 @@ What the service knows of an agent can lag behind its window, and enter picks
 the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
 itself, under the lock that its output needs, and types only if it shows no
 question.
+
+How to read a window is for the terminal adapter to know. `ReadsPrompts`, `Prompt`
+and `Dialog` go by the program that the watcher last saw in front of the pane. The
+name that the agent goes by in the service, which its own report may have made
+up, only stands in where the watcher does not know the program.
 
 An event name that Claude Code does not know makes it warn at each start, or
 reject its settings. So `claudeEvents` (`adapter/hooks/claude.go`) gives the
@@ -523,17 +546,34 @@ Then:
   harness's own ID for a turn settles most of it; without one, only a prompt
   opens a turn. A new turn ends the one before it if no one said that it ended,
   which leaves open how: the end may only have gone unheard.
+- Without an ID, an end that comes while nothing goes on is either that of a turn
+  whose prompt is late, or the last one's, said again. An older prompt that comes
+  after it is taken for that turn's, which is over at once, or it could look
+  busy for good. If it was not, the next tool call shows that the turn goes on.
 - Nothing waits to be put in order. Each observation is judged by when it
   happened, and ends are remembered, so that a beginning they overtook is known
-  to be late. IDs may be used again: what begins after such an end is new.
+  to be late. IDs may be used again: what begins after such an end is new. What
+  begins at the very instant of an end counts as before it, but for a turn: that is
+  a new one if its beginning is heard after the end, as one hook can say both.
+- An execution that starts again does not take up news from before the last one
+  ended. Only that its process is gone counts whenever that was.
+- A call that has only its tool's name for an ID may be one of several that are
+  open. An end then ends one of them, and what is asked about such a call is settled by
+  the end of the last, as nothing tells which one asked. The other way round, a
+  question could look answered while the agent waits. An end that goes unheard
+  leaves it to the turn's end, the answer or the screen to settle that.
 - A child is made by its ID, not by its parent's announcement, which only gives
   it its details. It is taken to be waited for unless said to be in the
-  background.
+  background, and then ends with the turn it began in. If none was known to go on,
+  as when floe first hears of an agent in the middle of one, it ends once its
+  parent is next said to have ended a turn or to rest.
 - Children can have their own, to any depth. Whose a child is, the harness says
   (`Origin.Parent`), or the only agent of the process that announced such a one.
   If two did, or none, it counts as the lead's, whose process it is. Once its
   parent is known after all, it goes on inside that by a new execution, with all
-  that was open in it; `SpawnedBy` stays what was known when it came.
+  that was open in it; `SpawnedBy` stays what was known when it came. A parent
+  that is the child itself or below it is not believed, and the child stays where
+  it was. Every such claim goes through `setParent`, which keeps agents a tree.
 - A child is over once its work is, so what it left in the background cannot run
   inside it and runs inside the lead instead. That goes on if the child finished,
   but not if it was stopped or lost, as nothing may tell of it again. Whether a
@@ -578,6 +618,8 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
 - A subagent that is stopped has no `SubagentStop`: the result of `TaskStop`
   names it. `Stop` lists what still runs in the background, so the end of any
   other that went unheard is known by then (`ChildrenLeft`).
+- A form of an MCP server's and a sandboxed command that wants the network only have
+  their notification, which names no call. The next result of a call settles them.
 
 Where the installed Claude Code lacks some of these, floe leaves their hooks out,
 and less is known: a permission asked for only shows with its notification.
@@ -648,7 +690,8 @@ Letta Code has no adapter but a mod (`adapter/hooks/letta_mod.mjs`), JavaScript
 that Letta runs in its own process, which writes to `floe agent observe`. Its
 events (`src/mods/types.ts` in letta-ai/letta-code, 0.34.117) come only for a turn
 that finishes: one that is interrupted or fails has no end, and an approval no
-event, so those need rules for its screen that are sure. Its hooks in
+event. Approvals show from its screen. The mod says with each prompt that the
+turn's end can go unsaid, so floe also takes its screen's word that it rests. Its hooks in
 `settings.json` tell no more, and one for `PermissionRequest` that succeeds allows
 the call, so floe must never install that. A subagent is a process of its own, in
 which the mod does nothing.
@@ -693,6 +736,7 @@ Some have nothing that floe could install without being wrong at times:
   `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
   user only skipped the question, the next `AgentStart` begins another.
 - `PreToolUse` and `PostToolUse` have no ID for the call, and its name stands in.
+  Requests do have one, and say when they are settled, so they name no call.
 - Nothing without a `run_id` counts. Versions before 0.28.0 send none and do not say
   that a turn starts, and one that runs without its screen sends none either.
 - A subagent is known by the call that started it. Its own calls look like
@@ -737,7 +781,10 @@ Copilot CLI's (`copilot.go`, 1.0.129):
   has no such form, and does not name its event.
 - It runs no hook when it is interrupted or a tool is refused (`EndUnsaid`).
 - `PermissionRequest` runs for every call, asked for or not, so only the
-  notification says that someone is needed.
+  notification says that someone is needed. It does not name the call, and nothing
+  says that permission was given or refused, so the call's result settles it, or the
+  beginning of the next call. A subagent's calls do not, as there is no telling
+  whose the request was: its parent's do, once it is done.
 - A subagent's tool hooks have a session of their own, and older versions do not
   say whose they are. So a tool call names no conversation, and is left out if it
   is a subagent's.
@@ -763,7 +810,8 @@ Droid's (`droid.go`, 1.40.0):
 - An interrupt runs no hook (`EndUnsaid`), but a notification says once it has
   been at rest for a minute.
 - A tool call has no ID, no end if it fails, and does not say if it is a
-  subagent's, so there are no hooks for tools.
+  subagent's, so floe shows none. Its hooks for tools only tell that the permission
+  asked for before is settled, which nothing else does.
 - A subagent is a session that names the one that called it as it starts and
   stops, which is since 1.29, but not as it ends. So `SessionEnd` counts only for
   `/clear`, which no subagent has.
@@ -778,7 +826,7 @@ Code's field names, but:
 - Qwen Code has no event for an interrupt, but its usual interface says when it
   comes to rest. The other one does not, so `EndUnsaid` stays.
 - Qwen Code runs `StopFailure` below a process of its own that can outlive it, so
-  the agent is one further up (`Harness.Between`).
+  the agent is one further up (`Harness.Between`, which `Harness.AgentOf` goes by).
 - Qwen Code names a subagent after its kind and the call that starts it, and has
   it run in the background unless told not to. `Stop` lists those that still run.
 - Qoder's `QueryEnd` comes at the end of every turn, however that ends.
@@ -790,17 +838,25 @@ Code's field names, but:
   Codex as text (`adapter/hooks/jsontext.go`), where what is not its own stays as
   it is, byte for byte.
 
+Uninstalling cannot tell from the file alone whether an empty `"hooks": {}` was the
+user's. So the backup of the last file without floe's hooks is not overwritten by
+one that has them (`beforeFloe` in `hookfile.go`): what was in that stays, and if the
+rest says the same, the file gets its old layout back too.
+
 #### Whose hook it is
 
 Some harnesses run the hooks in Claude Code's settings as their own. floe's hook
 for Claude Code then says nothing (`hooks.RunByAnother`), or that agent would be
-taken for Claude Code and what its own hooks say be refused.
+taken for Claude Code and what its own hooks say be refused. It goes by what the
+process was started with, and where that does not tell, by `FLOE_AGENT`.
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the
 agent's process, and those above it tell whether that agent is itself run by
 another (`adapter/process`). `lifeService` has every process it hears of watched,
 so that an agent that is killed ends too. It forgets agents a day after they
-stopped running. The reply to `ObserveAgent` says whether another agent runs this
+stopped running. A sweep once a minute sees to that, and what is asked at every
+tool call goes only by the agents that run (`Roster.Live`), so what is remembered
+does not make the rest slower. `BenchmarkAToolCall` measures it. The reply to `ObserveAgent` says whether another agent runs this
 one (`RunByAnother`), whose hook then has nothing to say about the window.
 
 #### Which window a conversation is in
@@ -873,8 +929,8 @@ whose they are:
 - One floe can run for as long as the agent, so it reads all that the server
   sends to its clients, to let go of it and to notice when the server is gone.
 - Everything counts as of when its line is read, unless the line says. Those of the
-  same millisecond are put a nanosecond apart, since what begins at the very time
-  that something ended counts as before it.
+  same millisecond are put a nanosecond apart, since most of what begins at the very
+  time that something ended counts as before it.
 
 Two that report on the same agent would contradict each other, so floe refuses the
 names of harnesses that it has hooks for. Under any other name, the correlator
@@ -905,10 +961,16 @@ corrects from then on:
 
 - It goes by how things are, not by how they change, so it does not matter
   whether the screen or the hook was first.
+- Which of a pane's agents its screen shows (`inFront`) does not hang on the name,
+  as a wrapper can report under one of its own. The agent whose process is in front
+  is the one, else the one of the harness that the screen is read as, else one that
+  reports without a process or runs below the one in front. An agent with another
+  process is in the background, and the screen says nothing of it.
 - The two must have disagreed for two seconds: a hook can be slow, and a dialog
   takes a moment to show.
-- A screen that floe is sure of always counts. One that no rule matched is a guess,
-  which never overrides an agent that is followed by its events, however few
+- A screen that floe is sure of always counts. Any other is a guess. One that shows
+  a question counts for an agent that has never said by its states that it asks,
+  since only a rule that matched says so. Else a guess never overrides an agent that is followed by its events, however few
   came yet, except to end a turn or a request of one whose turns can end without
   a word (`Reports.EndsUnsaid`). Of one that reports states, it corrects just what that has never been
   known to say (`Reports`): that it works, for one that only says when it is done,
@@ -926,9 +988,19 @@ corrects from then on:
   reported since, which the screen had no time to show. If that is still amiss
   later, its turn comes.
 - A dialog that was on the screen and gives way to work was answered, which needs
-  no waiting: whatever asked before the dialog showed is settled at once.
+  no waiting: whatever asked before that dialog came is settled at once. What asked
+  since waits its turn, as its own dialog may be next.
+- A correction that the lifecycle refuses is older than what it knows. It is tried
+  again after two seconds if it is still due, however little it had to wait at
+  first, so no timer is ever set for the present moment.
 - `server.log` tells of each correction: `agent in pane 7: its screen says working, so took
   in a lifecycle.NobodyWaits that no one reported`.
+
+News is judged by when it happened, and what hooks say comes with the time on the
+wall, which can be put back. So the service keeps its own time for agents
+(`agentClock`): it stands still when the clock on the wall goes back, goes on from
+there, and moves what hooks say along. The steps that clients are sent have the
+time on the wall again.
 
 ### Where the screen rules come from
 
@@ -978,7 +1050,10 @@ against:
 - Muse Code: the strings of its 1.5.4 program and its docs. How they are laid out
   is assumed.
 
-Few of these were seen running. Where a rule fails to match, the agent shows as
+Only the rules for Claude Code were checked against the program as it ran, so
+they alone are marked `seen`. OpenCode 2.5.1 was run too, but for its plugin and
+not its screens. To mark another, capture its screens at rest, at work and asking,
+and add them to `seenScreens`. Where a rule fails to match, the agent shows as
 `quiet` or by whether its screen changes.
 
 ## Why the split was cheap

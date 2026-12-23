@@ -45,6 +45,7 @@ func TestInstallingInKimiLeavesTheRestOfItsSettings(t *testing.T) {
 		"no line at the end": strings.TrimSuffix(kimiSettings, "\n"),
 		"one line":           `a = "b"`,
 		"space at the end":   kimiSettings + "\n\n# the end\n\n",
+		"empty containers":   "hook = []\nx = {}\n[a]\n\n[b.c]\n[[d]]\n\n[[hooks]]\n",
 		"Windows' lines":     strings.ReplaceAll(kimiSettings, "\n", "\r\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -131,9 +132,13 @@ command = "say 'done'"
 
 func TestSettingsOfKimiThatFloeCannotAddTo(t *testing.T) {
 	for text, why := range map[string]string{
-		"hooks = []\n":                  "[[hooks]]",
-		"hooks.x = 1\n":                 "[[hooks]]",
-		"[hooks]\nx = 1\n":              "[[hooks]]",
+		"hooks = []\n":           "[[hooks]]",
+		"hooks.x = 1\n":          "[[hooks]]",
+		"[hooks]\nx = 1\n":       "[[hooks]]",
+		"[hooks.env]\nA = 1\n":   "not written as [[hooks]]",
+		"[[hooks.env]]\nA = 1\n": "not written as [[hooks]]",
+		"[[hooks]]\n[hooks]\n":   "not written as [[hooks]]",
+		"[[hooks]]\nevent = 'Stop'\n\n[hooks.env]\nA = 1\n": "line 4 of the settings has [hooks.env], a table within a hook",
 		"a = \n":                        "line 1: a value is missing",
 		"a = 1\n\nb = \"x\n":            "line 3: a string does not end",
 		"a = \"\"\"x\n":                 "a string does not end",

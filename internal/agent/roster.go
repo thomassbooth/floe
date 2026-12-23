@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,15 +31,19 @@ var (
 // concurrent use.
 type Roster struct {
 	agents map[ID]*record
-	// order lists the agents not retired as they came, so answers do not vary
-	// by run.
-	order []ID
+	// known has the agents not retired and alive those that run, as they came, so
+	// answers do not vary by run. Far more can be known than alive, so whatever
+	// is asked often goes by the latter.
+	known, alive []*record
+	came         int
 }
 
 // record is an agent and what is over in its execution, so that a late event
 // cannot open it again.
 type record struct {
 	agent Agent
+	// came is higher for each new agent.
+	came int
 	// endedTools are those of the current turn.
 	endedTools map[ToolCallID]bool
 	// settled holds the event that settled each request.
@@ -70,10 +75,42 @@ func (r *Roster) Forget(id ID) {
 // Agents returns the agents that are not retired, in the order they came.
 func (r *Roster) Agents() []Agent {
 	var out []Agent
-	for _, id := range r.order {
-		out = append(out, r.agents[id].agent.clone())
+	for _, rec := range r.known {
+		out = append(out, rec.agent.clone())
 	}
 	return out
+}
+
+// IDs returns those of the agents that are not retired, in the order they came.
+func (r *Roster) IDs() []ID { return ids(r.known) }
+
+// Live returns the IDs of the agents that run, in the order they came.
+func (r *Roster) Live() []ID { return ids(r.alive) }
+
+func ids(of []*record) []ID {
+	out := make([]ID, len(of))
+	for i, rec := range of {
+		out[i] = rec.agent.ID
+	}
+	return out
+}
+
+// with returns list, which is in the order its agents came, with rec in its place.
+func with(list []*record, rec *record) []*record {
+	i, _ := place(list, rec)
+	return slices.Insert(list, i, rec)
+}
+
+func without(list []*record, rec *record) []*record {
+	i, ok := place(list, rec)
+	if !ok {
+		return list
+	}
+	return slices.Delete(list, i, i+1)
+}
+
+func place(list []*record, rec *record) (int, bool) {
+	return slices.BinarySearchFunc(list, rec, func(a, b *record) int { return cmp.Compare(a.came, b.came) })
 }
 
 // Apply takes in an event, and is the only thing that changes an agent. It
@@ -147,10 +184,11 @@ func (r *Roster) agentStarted(ev AgentStarted) ([]Event, error) {
 	if !r.live(ev.Inside) {
 		return nil, ErrNowhere
 	}
-	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}}
-	rec.run(ev.Execution, ev.Harness, ev.Inside)
+	r.came++
+	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}, came: r.came}
 	r.agents[id] = rec
-	r.order = append(r.order, id)
+	r.known = with(r.known, rec)
+	r.run(rec, ev.Execution, ev.Harness, ev.Inside)
 	return []Event{ev}, nil
 }
 
@@ -176,7 +214,7 @@ func (r *Roster) executionStarted(ev ExecutionStarted) ([]Event, error) {
 	case !r.live(ev.Inside):
 		return nil, ErrNowhere
 	}
-	rec.run(ev.Execution, ev.Harness, ev.Inside)
+	r.run(rec, ev.Execution, ev.Harness, ev.Inside)
 	return []Event{ev}, nil
 }
 
@@ -206,7 +244,7 @@ func (r *Roster) agentRetired(ev AgentRetired) ([]Event, error) {
 	}
 	rec.agent.Retired = true
 	rec.endedTools, rec.settled = nil, nil
-	r.order = slices.DeleteFunc(r.order, func(id ID) bool { return id == ev.Agent })
+	r.known = without(r.known, rec)
 	return []Event{ev}, nil
 }
 
@@ -362,6 +400,7 @@ func (r *Roster) exit(rec *record, reason ExitReason) []Event {
 	}
 	happened = append(happened, rec.drop(reason == Crashed || reason == Stopped, func(Request) bool { return true })...)
 	e.Exit = reason
+	r.alive = without(r.alive, rec)
 	return append(happened, ExecutionExited{Execution: e.ID, Reason: reason})
 }
 
@@ -396,10 +435,11 @@ func turnOver(id TurnID, how TurnState, why string) Event {
 	return TurnOver{Turn: id}
 }
 
-func (r *record) run(id ExecutionID, harness string, inside Place) {
-	r.agent.Execution = Execution{ID: id, Harness: harness, Inside: inside}
-	r.endedTools = nil
-	r.settled = make(map[RequestID]Event)
+func (r *Roster) run(rec *record, id ExecutionID, harness string, inside Place) {
+	rec.agent.Execution = Execution{ID: id, Harness: harness, Inside: inside}
+	rec.endedTools = nil
+	rec.settled = make(map[RequestID]Event)
+	r.alive = with(r.alive, rec)
 }
 
 func (r *record) endTool(i int) Event {
@@ -487,8 +527,8 @@ func (r *Roster) running(id ID) (*record, bool) {
 // inside returns the agents whose live executions run directly inside id.
 func (r *Roster) inside(id ExecutionID) []*record {
 	var out []*record
-	for _, other := range r.order {
-		if rec, ok := r.running(other); ok && rec.agent.Execution.Inside.Execution == id {
+	for _, rec := range r.alive {
+		if rec.agent.Execution.Inside.Execution == id {
 			out = append(out, rec)
 		}
 	}

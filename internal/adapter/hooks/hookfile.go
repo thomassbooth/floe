@@ -80,8 +80,11 @@ func isOurs(handler *node) (string, bool) {
 	return command, isOurCommand(command)
 }
 
+// hookRun is in the command of every hook of floe's, of any version.
+const hookRun = "agent report --hook"
+
 func isOurCommand(command string) bool {
-	return strings.Contains(command, "agent report --hook") &&
+	return strings.Contains(command, hookRun) &&
 		(strings.Contains(command, "FLOE_PANE") || strings.Contains(command, "FLOE_BIN"))
 }
 
@@ -103,20 +106,21 @@ func eachOurs(groups *node, fn func(command string)) {
 }
 
 // removeOurs takes out all of floe's handlers and counts them.
-func removeOurs(hooks *node) int {
-	return filterOurs(hooks, func(string, *node) bool { return false })
+func removeOurs(hooks, before *node) int {
+	return filterOurs(hooks, before, func(string, *node) bool { return false })
 }
 
 // filterOurs takes out those of floe's handlers that keep refuses, and counts
-// them. It also drops groups and events it left empty, but not ones that were.
-func filterOurs(hooks *node, keep func(event string, handler *node) bool) int {
+// them. It also drops groups and events it left empty, but not events that are
+// in before, the hooks from before floe's if known.
+func filterOurs(hooks, before *node, keep func(event string, handler *node) bool) int {
 	removed := 0
 	for _, event := range membersOf(hooks) {
 		groups := event.value
 		if groups.kind != arrayNode {
 			continue
 		}
-		before := removed
+		had := removed
 		keptGroups := groups.items[:0]
 		for _, group := range groups.items {
 			handlers := mustGet(group, "hooks")
@@ -138,7 +142,7 @@ func filterOurs(hooks *node, keep func(event string, handler *node) bool) int {
 			}
 		}
 		groups.items = keptGroups
-		if removed > before && len(keptGroups) == 0 {
+		if _, stood := before.get(event.key); removed > had && len(keptGroups) == 0 && !stood {
 			hooks.remove(event.key)
 		}
 	}
@@ -172,24 +176,69 @@ type Change struct {
 	Note string
 }
 
-// removeHooks takes floe's hooks out of a settings file and counts them.
-func removeHooks(data []byte) ([]byte, int, error) {
+// removeHooks takes floe's hooks out of a settings file and counts them. Before
+// is the file from before they were put in, if known.
+func removeHooks(data, before []byte) ([]byte, int, error) {
 	root, hooks, err := parseSettings(data)
 	if err != nil || hooks == nil {
 		return data, 0, err
 	}
-	removed := removeOurs(hooks)
+	_, stood, _ := parseSettings(before)
+	removed := removeOurs(hooks, stood)
 	if removed == 0 {
 		return data, 0, nil
 	}
-	if len(hooks.members) == 0 {
+	if len(hooks.members) == 0 && stood == nil {
 		root.remove("hooks")
 	}
-	return root.encode(), removed, nil
+	return asItWas(root, before), removed, nil
+}
+
+// asItWas writes out settings that floe's hooks were taken out of. An install
+// lays out the whole file anew, so if it says the same as before then, it gets
+// its old layout back.
+func asItWas(root *node, before []byte) []byte {
+	out := root.encode()
+	if old, err := parseJSON(before); err == nil && bytes.Equal(old.encode(), out) {
+		return before
+	}
+	return out
 }
 
 // Uninstall removes floe's hooks from an agent's settings file.
-func Uninstall(path string) (Change, error) { return edit(path, removeHooks) }
+func Uninstall(path string) (Change, error) { return takeOutOf(path, removeHooks) }
+
+// takeOutOf edits a file with a function that takes floe's hooks out of it, and
+// that is given the file from before they were put in, or nil if not known.
+func takeOutOf(path string, remove func(data, before []byte) ([]byte, int, error)) (Change, error) {
+	return edit(path, func(data []byte) ([]byte, int, error) { return remove(data, beforeFloe(path)) })
+}
+
+const (
+	// firstBackup has the file as it was when floe last put its hooks in it.
+	firstBackup = ".floe-backup"
+	// laterBackup has it as it was before a change since.
+	laterBackup = ".floe-backup-2"
+)
+
+// beforeFloe returns a file as it was before floe's hooks were put in it, or nil
+// if there is no such backup.
+func beforeFloe(path string) []byte {
+	data, err := os.ReadFile(behindLink(path) + firstBackup)
+	if err != nil || hasOurs(data) {
+		return nil
+	}
+	return data
+}
+
+func hasOurs(settings []byte) bool { return bytes.Contains(settings, []byte(hookRun)) }
+
+func behindLink(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
+}
 
 func readStatus(path string, status func([]byte) (Status, error)) (Status, error) {
 	data, err := os.ReadFile(path)
@@ -207,9 +256,7 @@ func readStatus(path string, status func([]byte) (Status, error)) (Status, error
 // half of one. A symlinked settings file (dotfiles) stays a link.
 func edit(path string, change func([]byte) ([]byte, int, error)) (Change, error) {
 	res := Change{Path: path}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
+	path = behindLink(path)
 	perm := os.FileMode(0o644)
 	data, err := os.ReadFile(path)
 	switch {
@@ -230,7 +277,10 @@ func edit(path string, change func([]byte) ([]byte, int, error)) (Change, error)
 		return res, nil
 	}
 	if len(data) > 0 {
-		res.Backup = path + ".floe-backup"
+		res.Backup = path + firstBackup
+		if hasOurs(data) && beforeFloe(path) != nil {
+			res.Backup = path + laterBackup
+		}
 		if err := atomicfile.Write(res.Backup, data, perm); err != nil {
 			return res, err
 		}

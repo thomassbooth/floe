@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -88,21 +89,63 @@ func comesAndGoes(t *testing.T, h Harness, before string) (installed string) {
 
 func TestAHookRunByAnotherHarnessIsKnown(t *testing.T) {
 	for _, tt := range []struct {
-		args []string
-		want bool
+		args  []string
+		named string
+		want  bool
 	}{
-		{[]string{"claude"}, false},
-		{[]string{"/opt/homebrew/bin/claude", "-p", "ask grok"}, false},
-		{[]string{"node", "/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js"}, false},
-		{[]string{"/Users/me/.grok/bin/grok", "-c"}, true},
-		{[]string{"devin"}, true},
-		{[]string{"node", "/usr/local/bin/letta"}, true},
-		{[]string{"zsh", "-c", "grok"}, false},
-		{[]string{"something"}, false},
-		{nil, false},
+		{[]string{"claude"}, "", false},
+		{[]string{"/opt/homebrew/bin/claude", "-p", "ask grok"}, "", false},
+		{[]string{"node", "/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js"}, "", false},
+		{[]string{"/Users/me/.grok/bin/grok", "-c"}, "", true},
+		{[]string{"devin"}, "", true},
+		{[]string{"node", "/usr/local/bin/letta"}, "", true},
+		{[]string{"node", "--no-warnings", "/usr/local/bin/letta", "-p", "x"}, "", true},
+		{[]string{"/usr/bin/python3.12", "-u", "/home/me/.local/bin/aider"}, "", true},
+		{[]string{"node", "--no-warnings", "/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js"}, "", false},
+		{[]string{"node", "--no-warnings", "server.js", "letta"}, "", false},
+		{[]string{"node", "--no-warnings"}, "", false},
+		{[]string{"node", "--input-type=commonjs", "--eval", "letta"}, "", false},
+		{[]string{"something", "--model", "grok"}, "", false},
+		// A wrapper says what it runs, and what an agent runs inherits that.
+		{[]string{"bash", "my-wrapper"}, "grok", true},
+		{[]string{"bash", "my-wrapper"}, "claude", false},
+		{[]string{"bash", "my-wrapper"}, "my own name for it", false},
+		{[]string{"claude"}, "grok", false},
+		{nil, "grok", true},
+		{[]string{"zsh", "-c", "grok"}, "", false},
+		{[]string{"something"}, "", false},
+		{nil, "", false},
 	} {
-		if got := RunByAnother("claude", tt.args); got != tt.want {
-			t.Errorf("%q: %v", tt.args, got)
+		if got := RunByAnother("claude", tt.args, tt.named); got != tt.want {
+			t.Errorf("%q, named %q: %v", tt.args, tt.named, got)
+		}
+	}
+}
+
+func TestAHookIsRunByTheAgentAboveItsShell(t *testing.T) {
+	shell, helper, qwenItself, outer := lifecycle.Process{PID: 5}, lifecycle.Process{PID: 4}, lifecycle.Process{PID: 3}, lifecycle.Process{PID: 2}
+	args := func(pid int) []string {
+		if pid == helper.PID {
+			// Qwen Code has a process of its own see a StopFailure hook to its end.
+			return []string{"node", "--input-type=commonjs", "--eval", "x", "sh"}
+		}
+		return []string{"qwen"}
+	}
+	claude, _ := HarnessNamed("claude")
+	for _, tt := range []struct {
+		h           Harness
+		above, want []lifecycle.Process
+	}{
+		{claude, nil, nil},
+		{claude, []lifecycle.Process{shell}, nil},
+		{claude, []lifecycle.Process{shell, qwenItself, outer}, []lifecycle.Process{qwenItself, outer}},
+		{claude, []lifecycle.Process{shell, helper, qwenItself}, []lifecycle.Process{helper, qwenItself}},
+		{qwen, []lifecycle.Process{shell, qwenItself, outer}, []lifecycle.Process{qwenItself, outer}},
+		{qwen, []lifecycle.Process{shell, helper, qwenItself, outer}, []lifecycle.Process{qwenItself, outer}},
+		{Harness{}, []lifecycle.Process{shell, outer}, []lifecycle.Process{outer}},
+	} {
+		if got := tt.h.AgentOf(tt.above, args); !slices.Equal(got, tt.want) {
+			t.Errorf("%s below %v: %v, want %v", tt.h.Name, tt.above, got, tt.want)
 		}
 	}
 }

@@ -126,7 +126,8 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	}
 	// First, as the agent may be about to exit.
 	above := process.Ancestors(os.Getpid())
-	if len(above) > 1 && known && hooks.RunByAnother(harness.Name, process.Args(above[1].PID)) {
+	from := harness.AgentOf(above, process.Args)
+	if known && hooks.RunByAnother(harness.Name, argsOf(from), os.Getenv(agentEnv)) {
 		return errNotItsHook
 	}
 	data, err := readHookInput(os.Stdin)
@@ -136,25 +137,35 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	if !known || harness.Read == nil {
 		return a.observe(unknownHook(data, args, kind, pane, now, above), nil)
 	}
-	return a.observeHook(harness, data, args, pane, now, above)
+	return a.observeHook(harness, data, args, pane, now, from)
 }
 
-func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane domain.PaneID, at time.Time, above []lifecycle.Process) error {
+// agentEnv is how a wrapper says which agent it runs.
+const agentEnv = "FLOE_AGENT"
+
+// argsOf returns what the first of some processes was started with, if any.
+func argsOf(from []lifecycle.Process) []string {
+	if len(from) == 0 {
+		return nil
+	}
+	return process.Args(from[0].PID)
+}
+
+// observeHook passes on what a hook says that was run by the first of from, whose
+// others are above that.
+func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane domain.PaneID, at time.Time, from []lifecycle.Process) error {
 	in, err := h.Read(data)
 	if err != nil {
 		return err
 	}
 	out := hookObservations(in, args)
-	if h.Between != nil && len(above) > 2 && h.Between(process.Args(above[1].PID)) {
-		above = above[1:]
-	}
-	if h.Shared != nil && len(above) > 1 && h.Shared(process.Args(above[1].PID)) {
+	if h.Shared != nil && len(from) > 0 && h.Shared(argsOf(from)) {
 		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil)}, nil)
 	}
 	if pane == 0 {
 		return errNotInside
 	}
-	seen := domain.ObserveAgent{Pane: pane, Observations: seenFrom(out, pane, at, above), Dir: in.Dir, Call: in.Call}
+	seen := domain.ObserveAgent{Pane: pane, Observations: seenFrom(out, pane, at, from), Dir: in.Dir, Call: in.Call}
 	return a.observe(seen, func(client Server) error {
 		return addContext(os.Stdout, client, in, pane)
 	})
@@ -214,17 +225,17 @@ func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
 	return then(client)
 }
 
-// seenFrom adds where and when to what a hook run below the processes above says
-// happened. The nearest is the shell that runs the hook's command, and the one
-// that started it is the agent. Pane is 0 if the hook does not know its window.
-func seenFrom(out []lifecycle.Observation, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
+// seenFrom adds where and when to what a hook says happened that was run by the
+// first of from, whose others are above that. From is empty if the agent is gone,
+// and pane is 0 if the hook does not know its window.
+func seenFrom(out []lifecycle.Observation, pane domain.PaneID, at time.Time, from []lifecycle.Process) []lifecycle.Observation {
 	for i := range out {
 		out[i].At = at
 		if pane != 0 {
 			out[i].Who.Window = strconv.Itoa(int(pane))
 		}
-		if len(above) > 1 {
-			out[i].Who.Process, out[i].Who.Outer = above[1], above[2:]
+		if len(from) > 0 {
+			out[i].Who.Process, out[i].Who.Outer = from[0], from[1:]
 		}
 	}
 	return out

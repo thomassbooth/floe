@@ -69,17 +69,31 @@ type hookFile struct {
 
 func (f hookFile) install(path string) (Change, error) {
 	return edit(path, func(data []byte) ([]byte, int, error) {
-		out, err := f.add(data)
+		out, err := f.add(data, beforeFloe(path))
 		return out, 0, err
 	})
 }
 
-func (f hookFile) uninstall(path string) (Change, error) { return edit(path, f.takeOut) }
+func (f hookFile) uninstall(path string) (Change, error) { return takeOutOf(path, f.restore) }
+
+// restore takes floe's hooks out. A file that has not changed since they were put
+// in is as before again, down to the last space.
+func (f hookFile) restore(data, before []byte) ([]byte, int, error) {
+	out, n, err := f.takeOut(data, before)
+	if err != nil || n == 0 || len(before) == 0 {
+		return out, n, err
+	}
+	if installed, err := f.add(before, nil); err == nil && bytes.Equal(installed, data) {
+		return before, n, nil
+	}
+	return out, n, nil
+}
 
 func (f hookFile) status(path string) (Status, error) { return readStatus(path, f.statusOf) }
 
-// add puts floe's hooks last, in place of any older ones.
-func (f hookFile) add(data []byte) ([]byte, error) {
+// add puts floe's hooks last, in place of any older ones. Before is as for
+// takeOut.
+func (f hookFile) add(data, before []byte) ([]byte, error) {
 	st, err := f.statusOf(data)
 	if err != nil {
 		return nil, err
@@ -87,11 +101,11 @@ func (f hookFile) add(data []byte) ([]byte, error) {
 	if st.Current() {
 		return data, nil
 	}
-	if data, _, err = f.takeOut(data); err != nil {
+	if data, _, err = f.takeOut(data, before); err != nil {
 		return nil, err
 	}
 	if len(bytes.TrimSpace(withoutComments(data))) == 0 {
-		comments := bytes.TrimSpace(data)
+		comments := bytes.Clone(bytes.TrimSpace(data))
 		if len(comments) > 0 {
 			comments = append(comments, '\n')
 		}
@@ -139,11 +153,13 @@ func (f hookFile) entry(event string) *node {
 }
 
 // takeOut removes floe's hooks and counts them. Groups, events and hooks that
-// this leaves empty go as well, but a version stays, as it is not known who put
+// this leaves empty go as well, unless the events or hooks are in before, the
+// file from before floe's if known. A version stays, as it is not known who put
 // it there, and then so do the hooks.
-func (f hookFile) takeOut(data []byte) ([]byte, int, error) {
+func (f hookFile) takeOut(data, before []byte) ([]byte, int, error) {
+	_, stood, _ := parseText(before)
 	for n := 0; ; n++ {
-		root, _, err := parseText(data)
+		root, hooks, err := parseText(data)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -151,6 +167,7 @@ func (f hookFile) takeOut(data []byte) ([]byte, int, error) {
 		if path == nil {
 			return data, n, nil
 		}
+		_, eventStood := stood.get(hooks.members[path[1]].key)
 		for keep := 0; len(path) > keep; {
 			if f.version != "" {
 				keep = 1
@@ -162,6 +179,9 @@ func (f hookFile) takeOut(data []byte) ([]byte, int, error) {
 			}
 			if len(path) == groupHooks {
 				path = path[:groupHooks-1]
+			}
+			if len(path) == 2 && eventStood || len(path) == 1 && stood != nil {
+				break
 			}
 		}
 	}
@@ -289,15 +309,40 @@ func firstLine(text string) string {
 
 // RunByAnother reports whether the process with these arguments is another
 // harness than the one its hook is for. Some run Claude Code's hooks as their
-// own, whose input is then not what it seems.
-func RunByAnother(name string, args []string) bool {
-	for i, arg := range args {
-		if i > 1 || i == 1 && strings.HasPrefix(arg, "-") {
-			break
-		}
-		if h, ok := harness.OfProgram(arg); ok {
+// own, whose input is then not what it seems. Named is what FLOE_AGENT says, which
+// only counts if the arguments do not tell: an agent run by another inherits it.
+func RunByAnother(name string, args []string, named string) bool {
+	for _, prog := range programs(args) {
+		if h, ok := harness.OfProgram(prog); ok {
 			return h.Name != name
 		}
 	}
-	return false
+	h, ok := harness.Named(strings.TrimSpace(named))
+	return ok && h.Name != name
+}
+
+// programs are what the arguments of a process say that it runs: the program and
+// the script that it may be given.
+func programs(args []string) []string {
+	if len(args) < 2 {
+		return args
+	}
+	script := args[1:]
+	if runsScripts(args[0]) {
+		// What follows one of these is code, not a file.
+		isCode := func(arg string) bool { return slices.Contains([]string{"-c", "-e", "--eval", "-p", "--print"}, arg) }
+		for len(script) > 0 && strings.HasPrefix(script[0], "-") && !isCode(script[0]) {
+			script = script[1:]
+		}
+	}
+	if len(script) == 0 || strings.HasPrefix(script[0], "-") {
+		return args[:1]
+	}
+	return []string{args[0], script[0]}
+}
+
+// runsScripts reports whether a program takes flags of its own before a script.
+func runsScripts(prog string) bool {
+	name := filepath.Base(prog)
+	return slices.Contains([]string{"node", "nodejs", "bun", "ruby", "perl"}, name) || strings.HasPrefix(name, "python")
 }

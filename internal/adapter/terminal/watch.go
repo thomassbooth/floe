@@ -25,10 +25,11 @@ type watcher struct {
 	publish func([]domain.PaneNotice)
 	// looks is touched only by the watcher's goroutine.
 	looks map[domain.PaneID]*paneLook
-	// named are the programs that the user has floe take for agents, besides
-	// those it knows.
-	named atomic.Pointer[[]string]
-	// poke wakes the watcher early, when a program sets a title.
+	// named is what the user says of programs, or nil before anything is read.
+	named atomic.Pointer[naming]
+	// poke wakes the watcher early, when there is something new to see that it
+	// need not wait for: a title, a report of how to resume, other names for
+	// agents, or a directory that was looked up.
 	poke chan struct{}
 	stop chan struct{}
 	once sync.Once
@@ -69,8 +70,10 @@ type proc struct {
 // paneLook is what the watcher remembers of a pane between looks, so it
 // asks the system and rereads the screen only when something changed.
 type paneLook struct {
+	// wake has the watcher look again.
+	wake func()
 	// named is what the kinds in procs were worked out with.
-	named *[]string
+	named *naming
 	// procs is keyed by pid. A process is looked up again when its name
 	// changes, as it does on exec.
 	procs map[int]proc
@@ -83,12 +86,15 @@ type paneLook struct {
 	sure  bool
 	// dialog is what the screen asks, as of seq too.
 	dialog *domain.Dialog
-	// agent's procDir can take a program to find on macOS, so it is refreshed
-	// only every agentDirInterval.
+	// agent's procDir is refreshed only every agentDirInterval, by findDir. That
+	// can take a program to run on macOS, which may hang, so it never holds up
+	// the watcher: finding gets the answer.
 	agent   int
 	process lifecycle.Process
 	procDir string
 	dirAt   time.Time
+	findDir func(pid int) (string, bool)
+	finding chan string
 	// dir is where the agent works: where it says, or else procDir.
 	dir string
 	// headDir is the dir head (the git HEAD file) was found for.
@@ -100,8 +106,8 @@ type paneLook struct {
 }
 
 // newPaneLook starts from the pane's name, the title it opens with.
-func newPaneLook(p *pane) *paneLook {
-	return &paneLook{procs: make(map[int]proc), shown: p.name}
+func newPaneLook(p *pane, wake func()) *paneLook {
+	return &paneLook{wake: wake, procs: make(map[int]proc), shown: p.name, findDir: workingDir}
 }
 
 // agentDirInterval is how often an agent's directory is looked up. The
@@ -140,7 +146,7 @@ func (w *watcher) refresh() {
 	for id, p := range panes {
 		l, ok := w.looks[id]
 		if !ok {
-			l = newPaneLook(p)
+			l = newPaneLook(p, w.wake)
 			w.looks[id] = l
 		}
 		if l.named != named {
@@ -217,6 +223,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		}
 	}
 	l.procs = looked
+	if fgKnown || !p.shell {
+		p.sees(kind)
+	}
 
 	switch {
 	case p.shell && !fgKnown:
@@ -245,20 +254,21 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		}
 		if dialog != nil {
 			// Also in a window too small for the signs the rules go by.
-			l.state, l.sure = domain.AgentBlocked, true
+			l.state, l.sure = domain.AgentBlocked, rulesOf(kind).seen
 		}
 		if !dialog.Equal(l.dialog) {
 			l.dialog = dialog
 		}
 	}
 	s = sighting{kind: kind, state: l.state, sure: l.sure, dialog: l.dialog}
-	// Asked each time, so that how it moved is known once no rule matches.
-	switch works := p.works(agent); {
-	case s.state != domain.AgentNone:
-	case works:
-		s.state = domain.AgentWorking
-	default:
+	if rulesOf(kind).otherwise != domain.AgentNone {
+		p.works(0) // the rules always say something
+	} else if works := p.works(agent); s.state == domain.AgentNone {
+		// Asked each time, so that how it moved is known once no rule matches.
 		s.state = domain.AgentQuiet
+		if works {
+			s.state = domain.AgentWorking
+		}
 	}
 	s.branch, s.dir = l.place(p, now, agent)
 	if filepath.IsAbs(l.dir) {
@@ -281,15 +291,21 @@ func (l *paneLook) place(p *pane, seen paneSnapshot, pid int) (branch, dir strin
 		l.forgetAgent(p)
 	}
 	if pid != l.agent || now.Sub(l.dirAt) >= agentDirInterval {
-		dir, ok := workingDir(pid)
-		if !ok {
-			// The agent was most likely started in the shell's directory.
-			dir = cmp.Or(seen.oscDir, seen.startDir)
+		if pid != l.agent {
+			l.procDir, l.finding = "", nil
 		}
-		l.agent, l.procDir, l.dirAt = pid, dir, now
+		l.agent, l.dirAt = pid, now
 		l.process, _ = process.Of(pid)
+		l.lookUpDir(pid)
 	}
-	l.dir = cmp.Or(p.agentSays(), l.procDir)
+	select {
+	case l.procDir = <-l.finding:
+		l.finding = nil
+	default:
+	}
+	// Until it is found, the agent was most likely started in the shell's
+	// directory.
+	l.dir = cmp.Or(p.agentSays(), l.procDir, seen.oscDir, seen.startDir)
 	if l.dir != l.headDir || l.head == "" {
 		l.head, _ = headFile(l.dir)
 		l.headDir = l.dir
@@ -302,13 +318,33 @@ func (l *paneLook) place(p *pane, seen paneSnapshot, pid int) (branch, dir strin
 	return "", dirName(l.dir)
 }
 
+// lookUpDir keeps the last answer if there is no new one, and never has two
+// lookups run at once.
+func (l *paneLook) lookUpDir(pid int) {
+	if l.finding != nil {
+		return
+	}
+	found, last, find, wake := make(chan string, 1), l.procDir, l.findDir, l.wake
+	l.finding = found
+	go func() {
+		dir, ok := find(pid)
+		if !ok {
+			dir = last
+		}
+		found <- dir
+		if dir != last {
+			wake()
+		}
+	}()
+}
+
 // forgetAgent keeps the next agent from being placed where the last one was.
 // An agent whose first report beat this look is only misplaced until its next.
 func (l *paneLook) forgetAgent(p *pane) {
 	if l.agent == 0 {
 		return
 	}
-	l.agent, l.process = 0, lifecycle.Process{}
+	l.agent, l.process, l.procDir, l.finding = 0, lifecycle.Process{}, "", nil
 	p.setAgentDir("")
 }
 
@@ -332,7 +368,7 @@ func dirName(dir string) string {
 
 func (l *paneLook) kindOf(p procArgs) string {
 	if l.named == nil {
-		return agentKind(p, nil)
+		return agentKind(p, naming{})
 	}
 	return agentKind(p, *l.named)
 }

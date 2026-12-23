@@ -270,7 +270,7 @@ Press esc to cancel this request
 	})
 }
 
-// Only a screen that is sure corrects what an agent reports, so floe must know
+// Only a rule that matches can correct what an agent reports, so floe must know
 // Codex's prompt for what it is, and take no menu for it.
 func TestCodexAtItsPromptIsSure(t *testing.T) {
 	for screen, want := range map[string]bool{
@@ -280,8 +280,8 @@ func TestCodexAtItsPromptIsSure(t *testing.T) {
 		// Setting up the line that tells it is at its prompt.
 		"  Configure Status Line\n› [x] current-dir\n\n  gpt-5 default · /tmp/project\n  space toggle · enter save · esc cancel": false,
 	} {
-		if state, sure := agentState("codex", strings.Split(screen, "\n"), "project"); state != domain.AgentIdle || sure != want {
-			t.Errorf("state = %v, sure = %v, want idle, %v, on:\n%s", state, sure, want, screen)
+		if state, matched := rulesOf("codex").read(strings.Split(screen, "\n"), "project"); state != domain.AgentIdle || matched != want {
+			t.Errorf("state = %v, matched = %v, want idle, %v, on:\n%s", state, matched, want, screen)
 		}
 	}
 }

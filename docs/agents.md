@@ -9,8 +9,14 @@ Outside floe none of it does anything. `floe agent uninstall NAME` takes it out
 again, and `floe agent status` says what is installed where. Unless it says
 otherwise below, start an agent that already runs again for it to take effect.
 
-Where floe adds hooks to a file of settings, it changes nothing else in it and
-keeps the old file beside it.
+Where floe adds hooks to a file of settings, it keeps the old file beside it,
+with `.floe-backup` at the end of its name. Uninstalling takes out only what floe
+added. If you changed nothing since, the file is as it was byte for byte. When
+floe changes a file that has its hooks already, that one is kept as
+`.floe-backup-2`, so the first still has what you had before floe.
+
+"Needs" is the oldest version that says enough. The versions that floe was written
+for are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 | Agent | What floe adds | Needs |
 |---|---|---|
@@ -46,10 +52,11 @@ permission and subagents. What is different:
   `/reload` in one that already runs.
 - **OMP** also tells of plans to review, but not of other extensions' dialogs. A
   profile (`OMP_PROFILE`) has extensions of its own, so install it for each.
-- **Letta Code** tells of turns that finish and of tool calls. Approvals, and turns
-  that you interrupt or that fail, floe sees on its screen.
+- **Letta Code** tells of turns that finish and of tool calls. Approvals floe sees
+  on its screen, and that a turn you interrupt or that fails is over.
 - **Copilot** runs no hook when you interrupt it, so floe goes by the screen for
-  that. Its general-purpose subagents have no hooks.
+  that. That you allowed something shows once the call is over, with the next one or
+  on the screen. Its general-purpose subagents have no hooks.
 - **Grok** does not say that you allowed something: that shows with its next tool
   call or on its screen.
 - **Antigravity** has no hook for permission, which floe sees on its screen. When
@@ -57,8 +64,9 @@ permission and subagents. What is different:
 - **Cursor** tells of turns and of subagents in the foreground. Tool calls,
   questions and permission floe sees on its screen. Cursor's editor reads the
   same file, but the hooks say nothing there.
-- **Droid** tells of turns, permission and subagents. It runs no hook when you
-  interrupt it, so floe goes by the screen for that.
+- **Droid** tells of turns, permission and subagents. That you allowed something shows
+  once the call is over, with the next one or on its screen. It runs no hook when
+  you interrupt it, so floe goes by the screen for that.
 - **Kimi Code** does not tell of a question that it asks in the background, while it
   goes on working. One that already runs takes up the hooks by itself.
 - **MastraCode** does not say why a turn failed. A subagent that goes on in the

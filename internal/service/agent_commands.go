@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -16,6 +17,15 @@ var (
 
 // observeAgent has what came of it on the agent's window before it answers.
 func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
+	c.Observations = slices.Clone(c.Observations)
+	for i := range c.Observations {
+		o := &c.Observations[i]
+		o.At = s.agentClock.heard(o.At)
+		if c.Pane != 0 {
+			// Whatever they say of it, or one window's could change another's.
+			o.Who.Window = paneWindow(c.Pane)
+		}
+	}
 	if c.Pane == 0 {
 		if c.Pane, c.Observations = s.place.find(c.Observations); c.Pane == 0 {
 			return domain.Result{}

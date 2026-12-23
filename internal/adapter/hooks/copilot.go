@@ -149,6 +149,9 @@ func (in copilotInput) observations() []lifecycle.Observation {
 	case "PreToolUse":
 		var t copilotToolInput
 		_ = json.Unmarshal(in.ToolInput, &t)
+		// No hook tells that permission was given or refused, nor does the one that
+		// asks for it say for which call. That another call begins shows it.
+		say(lifecycle.Settled{Call: call})
 		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
 		switch in.ToolName {
 		case "AskUserQuestion", "ask_user":
@@ -157,6 +160,7 @@ func (in copilotInput) observations() []lifecycle.Observation {
 			say(lifecycle.ChildAnnounced{Details: lifecycle.Details{Call: call, Kind: t.AgentType, About: t.Description}})
 		}
 	case "PostToolUse", "PostToolUseFailure":
+		say(lifecycle.Settled{Call: call})
 		say(lifecycle.ToolEnded{Call: call})
 	case "Notification":
 		// PermissionRequest runs for each call, also if no one is asked.

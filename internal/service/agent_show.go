@@ -22,10 +22,10 @@ const (
 // agentShow is what is needed to show the agents in one pane, besides what the
 // lifecycle knows of them.
 type agentShow struct {
-	window string
-	life   *lifecycle.Lifecycle
-	// quiet reports whether all that is known of an agent is that it went quiet.
-	quiet func(agent.ID) bool
+	pane    domain.PaneID
+	window  string
+	life    *lifecycle.Lifecycle
+	screens *reconcileService
 	// seen is what the screen last showed.
 	seen sighting
 	// atPrompt is set while the pane's shell is at its prompt and no agent has
@@ -57,8 +57,8 @@ type shownSubagent struct {
 	domain.Task
 }
 
-func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, quiet func(agent.ID) bool) *agentShow {
-	return &agentShow{window: paneWindow(pane), life: life, quiet: quiet, calls: make(map[string]domain.ToolCall)}
+func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
+	return &agentShow{pane: pane, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall)}
 }
 
 func (s *agentShow) sighted(n domain.PaneNotice) {
@@ -102,7 +102,7 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 		// The hooks can miss that it asks.
 		state, message, failed = domain.AgentBlocked, "", false
 	}
-	if !asks && !failed && s.quiet(lead) {
+	if !asks && !failed && s.screens.quiet(s.pane, lead) {
 		state, message = domain.AgentQuiet, ""
 	}
 	return domain.Agent{
@@ -122,8 +122,9 @@ func (s *agentShow) pick() (agent.ID, bool) {
 	if len(leads) == 0 {
 		return "", false
 	}
+	front, _ := s.screens.inFront(s.pane)
 	onScreen := func(id agent.ID) int {
-		if s.life.Harness(id) == s.seen.kind {
+		if id == front {
 			return 1
 		}
 		return 0

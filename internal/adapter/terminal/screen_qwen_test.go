@@ -192,7 +192,7 @@ func TestQwenScreen(t *testing.T) {
 	})
 }
 
-// Only a screen that is sure corrects what an agent reports.
+// Only a rule that matches can correct what an agent reports.
 func TestQwenIsSurelyIdleOnlyAtItsPrompt(t *testing.T) {
 	for screen, want := range map[string]bool{
 		qwenAtRest: true,
@@ -201,9 +201,9 @@ func TestQwenIsSurelyIdleOnlyAtItsPrompt(t *testing.T) {
 		"Select Model\n● 1. qwen3-coder-plus\n  2. qwen3-max\n(Use Enter to select, Esc to cancel)": false,
 		"Use up/down to navigate, space to select, enter to confirm, esc to cancel." + qwenAtRest:   false,
 	} {
-		state, sure := agentState(harness.Qwen, strings.Split(screen, "\n"), "Qwen - project")
-		if state != domain.AgentIdle || sure != want {
-			t.Errorf("state = %v, sure = %v, want idle, %v, on:\n%s", state, sure, want, screen)
+		state, matched := rulesOf(harness.Qwen).read(strings.Split(screen, "\n"), "Qwen - project")
+		if state != domain.AgentIdle || matched != want {
+			t.Errorf("state = %v, matched = %v, want idle, %v, on:\n%s", state, matched, want, screen)
 		}
 	}
 }

@@ -172,7 +172,7 @@ func followConfig(host *terminal.Host) (stop func()) {
 	}
 	read := func() {
 		if conf, errs := settings.ReadConfig(path); len(errs) == 0 {
-			host.NameAgents(conf.Agents)
+			host.NameAgents(conf.Agents, conf.NotAgents)
 		}
 	}
 	files := settings.Watch(settings.WatchInterval, path)

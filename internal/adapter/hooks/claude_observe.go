@@ -85,6 +85,12 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 			sayOfChild(id, lifecycle.Ended{Reason: agent.Stopped})
 		}
 		say(lifecycle.ToolEnded{Call: in.callID()})
+		if in.AgentID == "" {
+			// What is only known from a notification, such as a server's form or a
+			// command that wants the network, names no call, so the end of one has to
+			// settle it. Those notifications are never known to be a subagent's.
+			say(lifecycle.Settled{Call: in.callID()})
+		}
 		return out
 	case "PermissionRequest":
 		if in.ToolName == claudeAsks {

@@ -7,6 +7,7 @@ import (
 )
 
 var claudeScreen = screenRules{
+	seen: true,
 	blocked: []screenRule{
 		// A permission prompt: "Do you want to proceed?" (or "to make
 		// this edit to main.go?" and the like), "❯ 1. Yes", ... "3.

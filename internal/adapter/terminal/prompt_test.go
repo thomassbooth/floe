@@ -49,3 +49,25 @@ func TestHostNeverTakesAProgramForAPrompt(t *testing.T) {
 		t.Fatalf("a program pane: AtPrompt = %v, %v", at, known)
 	}
 }
+
+// What an agent's own report calls it says nothing of how its screen looks.
+func TestHostGoesByTheProgramInFrontNotByWhatItIsCalled(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{Args: writeScript(t, "claude", fakeClaude)})
+	if h.ReadsPrompts(1, "claude") {
+		t.Error("before it is seen, it goes by what it is called, and that has yet to read keys")
+	}
+	waitForText(t, h, 1, "2. No")
+	deadline := time.Now().Add(5 * time.Second)
+	for h.ReadsPrompts(1, "wrapper") {
+		if time.Now().After(deadline) {
+			t.Fatal("it is taken to read keys, which Claude Code has yet to say")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, called := range []string{"wrapper", "aider", ""} {
+		if h.Prompt(1, called, "go on") {
+			t.Errorf("called %q, it was typed into while it asks", called)
+		}
+	}
+}
