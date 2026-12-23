@@ -6,7 +6,7 @@ from one version of floe to the next.
 floe follows some agents, such as Claude Code, by hooks of its own. For any other coding
 agent, `floe agent observe` lets that agent's own hook or plugin say what
 happened: turns, tool calls, questions and subagents. floe then shows the
-agent just as it shows those two.
+agent just as it shows those.
 
 ```sh
 echo '{"event":"turn_started","conversation":"c1"}' |
