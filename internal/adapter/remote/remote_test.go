@@ -374,6 +374,43 @@ func TestStoppingDoesNotWaitForeverForAClientTheServiceForgot(t *testing.T) {
 	r.stop()
 }
 
+func TestAFloodOfChangesWaitsForTheClientToTakeOne(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+
+	// The service's channel has room again only once the server took a change.
+	passedOn := 0
+	for range 200 {
+		select {
+		case f.changed <- struct{}{}:
+			passedOn++
+		default:
+		}
+		if _, ok := c.State(1); !ok {
+			t.Fatal("no answer while changes flood in")
+		}
+	}
+	if passedOn > 2 {
+		t.Fatalf("the server passed on %d changes that nobody took, want one, and one waiting", passedOn)
+	}
+
+	next(t, c.Changed())
+	next(t, c.Changed())
+	for range 3 {
+		f.signal()
+		next(t, c.Changed())
+	}
+}
+
+func TestAClientThatNeverTakesAChangeCanStillClose(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	f.signal()
+	f.signal() // has room once the server took the first
+	c.Close()
+	closedSoon(t, f.closed)
+}
+
 func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 	r := newRig(t, "build-1")
 	c, f := r.attach()

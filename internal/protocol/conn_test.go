@@ -257,6 +257,7 @@ func TestGridsAndStatesCross(t *testing.T) {
 		Hello{Version: Version, Build: "abc"},
 		Welcome{Err: "different build", Release: "v1.2.3"},
 		Changed{},
+		ChangedTaken{},
 		GridRequest{ID: 1, Pane: 2, Scroll: 3},
 		GridReply{ID: 1, Grid: grid, OK: true},
 		StateRequest{ID: 2, Pane: 2},

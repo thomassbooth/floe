@@ -158,6 +158,7 @@ sequenceDiagram
     S-->>RS: Changed signal
     RS-->>RC: protocol.Changed
     RC-->>UI: Changed()
+    RC->>RS: protocol.ChangedTaken
     UI->>RC: Grid(pane)
     RC->>RS: protocol.GridRequest
     RS->>S: Grid(pane)
@@ -165,6 +166,11 @@ sequenceDiagram
     RC-->>UI: grid
     UI-->>You: redraw
 ```
+
+The server sends the next `Changed` only after `ChangedTaken`, and one for all
+that changed in between. A program that prints without pause so costs the client
+no more than one message for each time it looks, and the last change always
+arrives.
 
 ## The server's log
 

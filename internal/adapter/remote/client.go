@@ -22,8 +22,11 @@ type Client struct {
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
 	// in keeps only the newest layout of each session, and so many steps of agents.
-	in      *queue.Coalescing[domain.Event, domain.SessionID]
-	events  chan domain.Event
+	in     *queue.Coalescing[domain.Event, domain.SessionID]
+	events chan domain.Event
+	// arrived has the server's Changed until it is taken from changed, which
+	// has no buffer so that the server hears when that is.
+	arrived chan struct{}
 	changed chan struct{}
 
 	mu      sync.Mutex
@@ -49,7 +52,8 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 		out:     queue.New[protocol.Message](),
 		in:      queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
-		changed: make(chan struct{}, 1),
+		arrived: make(chan struct{}, 1),
+		changed: make(chan struct{}),
 		waiting: make(map[uint64]chan protocol.Message),
 		quit:    make(chan struct{}),
 		done:    make(chan struct{}),
@@ -57,6 +61,7 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 	go c.read()
 	go c.write()
 	go c.pump()
+	go c.passChanges()
 	return c, nil
 }
 
@@ -210,7 +215,7 @@ func (c *Client) read() {
 			_, detached = m.Event.(domain.Detached)
 		case protocol.Changed:
 			select {
-			case c.changed <- struct{}{}:
+			case c.arrived <- struct{}{}:
 			default:
 			}
 		case protocol.GridReply:
@@ -256,6 +261,23 @@ func (c *Client) flush() bool {
 		}
 	}
 	return true
+}
+
+// passChanges tells the server when a change was taken, so it sends the next.
+func (c *Client) passChanges() {
+	for {
+		select {
+		case <-c.arrived:
+		case <-c.done:
+			return
+		}
+		select {
+		case c.changed <- struct{}{}:
+			c.out.Push(protocol.ChangedTaken{})
+		case <-c.done:
+			return
+		}
+	}
 }
 
 // pump moves queued events onto the Events channel, ending after Detached.

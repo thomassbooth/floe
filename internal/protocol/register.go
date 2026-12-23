@@ -13,7 +13,7 @@ import (
 var (
 	messages = []Message{
 		Hello{}, Welcome{}, Apply{}, CommandRequest{}, CommandReply{},
-		Event{}, Changed{},
+		Event{}, Changed{}, ChangedTaken{},
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
 	}
 	commands = []domain.Command{
