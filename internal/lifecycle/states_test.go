@@ -288,3 +288,18 @@ func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
 		t.Errorf("only %v came of it, too few to tell", seen)
 	}
 }
+
+// Word of what it did in between can come later, or not at all.
+func TestAnAgentThatNeedsSomethingElseAsksAnew(t *testing.T) {
+	f := start(t)
+	by := teller("robot", 9, 5)
+	needs := func(s agent.Status, text string) NowIs { return NowIs{Status: s, Text: text} }
+	f.see(by, 1, "", needs(agent.StatusNeedsInput, "Which?"))
+	f.see(by, 3, "", needs(agent.StatusNeedsPermission, ""))
+	f.want("agent-1#1 permission")
+	f.wantAsked("agent-1", "")
+	f.refuse(ErrLate, by, 2, "", working)
+	// This may well be about the same.
+	f.see(by, 4, "", needs(agent.StatusNeedsSomeone, ""))
+	f.want("agent-1#1 permission")
+}

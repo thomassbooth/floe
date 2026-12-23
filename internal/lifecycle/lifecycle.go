@@ -544,14 +544,16 @@ func (s *step) nowAsks(r *run, o Observation, what Asked) error {
 		return nil
 	}
 	old := t.asks[i]
-	tellsKind := old.what.Kind == agent.KindUnknown && what.Kind != agent.KindUnknown
+	tellsKind := what.Kind != old.what.Kind && what.Kind != agent.KindUnknown
 	if !tellsKind && (what.Text == "" || what.Text == old.what.Text) {
 		if o.At.After(old.at) {
 			old.at = o.At
 		}
 		return nil
 	}
-	what.Text = cmp.Or(what.Text, old.what.Text)
+	if old.what.Kind == agent.KindUnknown {
+		what.Text = cmp.Or(what.Text, old.what.Text)
+	}
 	if err := s.asked(r, o, what); err != nil {
 		return err
 	}
