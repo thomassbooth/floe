@@ -1,0 +1,32 @@
+{"on":"session_start","agent":{"kind":"main","id":"Main","name":"main","depth":0},"event":{"type":"session_start"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"t1","toolName":"bash","args":{"command":"make"}}}
+{"on":"tool_approval_requested","event":{"type":"tool_approval_requested","sessionId":"s1","approvalId":"a1","toolCallId":"t1","toolName":"bash","approvalMode":"always-ask","prompt":{"full":"make","compact":"make"},"safetyChecks":false,"answerable":true}}
+{"on":"tool_approval_resolved","event":{"type":"tool_approval_resolved","sessionId":"s1","approvalId":"a1","toolCallId":"t1","toolName":"bash","approved":true,"by":"local"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"t1","toolName":"bash","result":{"content":[]},"isError":false}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"t2","toolName":"ask","args":{"html":"<form><fieldset><legend>Which <b>store</b>?</legend></fieldset></form>"}}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"t2","toolName":"ask","result":{"content":[]},"isError":false}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"t3","toolName":"task","args":{}}}
+{"bus":"task:subagent:lifecycle","event":{"id":"0-Explore","agent":"explore","agentSource":"bundled","description":"Survey the tests","status":"started","parentToolCallId":"t3","index":0,"detached":true}}
+{"in":"sub","id":"s1-0","agent":{"kind":"sub","id":"0-Explore","name":"explore","depth":1,"parentId":"Main"},"on":"session_start","event":{"type":"session_start"}}
+{"in":"sub","id":"s1-0","on":"agent_start","event":{"type":"agent_start"}}
+{"in":"sub","id":"s1-0","on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"u1","toolName":"task","args":{}}}
+{"in":"sub","bus":"task:subagent:lifecycle","event":{"id":"0-Explore.0-Task","agent":"task","agentSource":"bundled","description":"Read the docs","status":"started","parentToolCallId":"u1","index":0}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"t3","toolName":"task","result":{"content":[]},"isError":false}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"stop"}],"willContinue":true,"awaitingAsyncWork":true}}
+{"in":"sub","bus":"task:subagent:lifecycle","event":{"id":"0-Explore.0-Task","agent":"task","agentSource":"bundled","status":"aborted","index":0}}
+{"in":"sub","id":"s1-0","on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"u1","toolName":"task","result":{"content":[]},"isError":false}}
+{"in":"sub","id":"s1-0","on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"stop"}]}}
+{"bus":"task:subagent:lifecycle","event":{"id":"0-Explore","agent":"explore","agentSource":"bundled","description":"Survey the tests","status":"completed","index":0,"detached":true}}
+{"in":"sub","id":"s1-0","on":"session_shutdown","event":{"type":"session_shutdown"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}],"willContinue":true}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}]}}
+{"on":"plan_review_requested","event":{"type":"plan_review_requested","reviewId":"p1","sessionId":"s1","title":"Move the store","planFilePath":"/tmp/plan.md","planContent":"","options":[]}}
+{"on":"plan_review_resolved","event":{"type":"plan_review_resolved","reviewId":"p1","sessionId":"s1","choice":"execute","by":"local"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"session_switch","id":"s2","event":{"type":"session_switch","reason":"new","previousSessionFile":"/tmp/s1.jsonl"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"aborted","errorMessage":"Interrupted by user"}]}}
+{"on":"session_shutdown","event":{"type":"session_shutdown"}}

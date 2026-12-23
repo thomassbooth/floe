@@ -1,0 +1,3 @@
+Written by hand, not captured: the events, their fields and the text of the
+Agent tool's results are as packages/agent-core-v2/src/features/externalHooks
+and src/features/subagent/tools/agent/agentTool.ts of Kimi Code 2.11.0 make them.

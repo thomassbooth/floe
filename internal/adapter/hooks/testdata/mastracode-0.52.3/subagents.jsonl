@@ -1,0 +1,6 @@
+{"At": 1, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-1"}}
+{"At": 2, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "SubagentStart", "run_id": "run-1", "tool_call_id": "a1", "agent_type": "explore", "task": "Read the docs\nall of them", "model_id": "m", "forked": false}}
+{"At": 3, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "SubagentStart", "run_id": "run-1", "tool_call_id": "a2", "agent_type": "execute", "task": "Survey the tests", "model_id": "m", "forked": true}}
+{"At": 4, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "SubagentEnd", "run_id": "run-1", "tool_call_id": "a2", "agent_type": "execute", "result": "no", "is_error": true, "duration_ms": 5}}
+{"At": 5, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "SubagentEnd", "run_id": "run-1", "tool_call_id": "a1", "agent_type": "explore", "result": "ok", "is_error": false, "duration_ms": 5}}
+{"At": 6, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-1", "stop_reason": "complete"}}

@@ -408,8 +408,8 @@ node or python:
 | Cursor CLI | `cursor` | yes | - | - | - |
 | GitHub Copilot CLI | `copilot` | yes | - | - | - |
 | Aider | `aider` | yes | - | - | - |
-| Pi | `pi` | yes | - | - | - |
-| OMP | `omp` | yes | - | - | - |
+| Pi | `pi` | yes | - | yes | - |
+| OMP | `omp` | yes | - | yes | - |
 | Antigravity CLI | `antigravity` | yes | - | yes | - |
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
@@ -417,11 +417,11 @@ node or python:
 | Grok CLI | `grok` | yes | - | yes | - |
 | Hermes Agent | `hermes` | yes | - | - | - |
 | Kilo Code CLI | `kilo` | yes | - | yes | - |
-| Kimi Code CLI | `kimi` | yes | - | - | - |
+| Kimi Code CLI | `kimi` | yes | - | yes | - |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
 | Maki | `maki` | yes | - | - | - |
-| MastraCode | `mastracode` | yes | - | - | - |
+| MastraCode | `mastracode` | yes | - | yes | - |
 | Muse Code | `muse` | yes | - | - | - |
 | Qoder CLI | `qoder` | yes | - | - | - |
 
@@ -525,6 +525,43 @@ What the others tell, and where it goes:
   `~/.letta/mods`. Approvals, and turns that you interrupt or that fail, floe sees
   on its screen.
 
+Pi and OMP load extensions, so for them floe adds one, and changes none of your
+settings:
+
+```sh
+floe agent install pi     # ~/.pi/agent/extensions/floe-pi.js, for Pi 0.80.5 or later
+floe agent install omp    # ~/.omp/agent/extensions/floe-omp.js
+```
+
+Both go by `PI_CODING_AGENT_DIR`, and OMP's by `PI_CONFIG_DIR` and `OMP_PROFILE`
+too. From Pi, floe learns of each turn and how it ended, tool calls, and dialogs
+that your other extensions open during a turn, from Pi 0.84.4 on. Pi itself asks for no
+permissions and has no subagents. From OMP it also learns of permissions,
+questions, plans to review and subagents, but not of other extensions'
+dialogs. Type `/reload` in a running Pi, and start a running OMP again.
+
+For Kimi Code (2.11.0 or later) floe adds hooks at the end of its settings, and
+leaves the rest as you wrote it, comments too:
+
+```sh
+floe agent install kimi   # in ~/.kimi-code/config.toml, or $KIMI_CODE_HOME
+```
+
+They tell floe of each turn and how it ended, tool calls, permissions, questions and
+subagents. They do not tell of a question that Kimi asks in the background, while it goes
+on working. A Kimi Code that already runs takes them up by itself.
+
+MastraCode (0.28.0 or later) has a file for hooks alone:
+
+```sh
+floe agent install mastracode   # in ~/.mastracode/hooks.json
+```
+
+From those floe learns of each turn and how it ended, but not why one failed, and of tool
+calls, permissions, questions, plans to review and subagents. One that goes on
+in the background once the turn is over shows as ended with it. Type `/hooks reload`
+in a running MastraCode.
+
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
@@ -621,8 +658,8 @@ for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
 
-`prompt --wait` ends once the agent and its subagents rest. With Claude Code's or
-Codex's hooks installed, or for an agent that uses `floe agent observe`, floe
+`prompt --wait` ends once the agent and its subagents rest. With the
+agent's hooks installed, or for an agent that uses `floe agent observe`, floe
 follows the very turn that the prompt starts, or the one that takes it in, so one
 typed while the agent still works is waited for as well. If that turn ends and no
 other starts within two seconds, it took the prompt in. Any other agent is judged

@@ -153,6 +153,20 @@ Commands:
         where $LETTA_MODS_DIR or $LETTA_CONFIG_DIR says). It tells of turns
         that finish and of tools. Approvals, and turns that are
         interrupted or fail, floe sees on its screen
+  install pi [--settings DIR]
+        make Pi report to floe, by an extension of floe's in the directory
+        that Pi loads them from: $PI_CODING_AGENT_DIR/extensions, or else
+        ~/.pi/agent/extensions. It takes Pi 0.80.5 or later
+  install omp [--settings DIR]
+        the same for OMP, in $PI_CODING_AGENT_DIR/extensions, or else
+        ~/.omp/agent/extensions, or in that of the profile $OMP_PROFILE
+  install kimi [--settings FILE]
+        make Kimi Code report to floe, with hooks at the end of its settings:
+        $KIMI_CODE_HOME/config.toml, or else ~/.kimi-code/config.toml. It
+        takes Kimi Code 2.11.0 or later, and asks kimi --version for that
+  install mastracode [--settings FILE]
+        make MastraCode report to floe, with hooks in
+        ~/.mastracode/hooks.json. It takes MastraCode 0.28.0 or later
   uninstall NAME [--settings FILE]
         take what floe installed for one of these agents out again, and
         floe's skill for Claude Code with its hooks, leaving all else alone

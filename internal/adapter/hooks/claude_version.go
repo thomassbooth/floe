@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Version is a release of Claude Code. The zero Version is one floe could not
+// Version is a release of a coding agent. The zero Version is one floe could not
 // tell.
 type Version struct {
 	numbers []int
@@ -51,8 +51,12 @@ var claudeVersionLine = regexp.MustCompile(`(?m)^((\d+(?:\.\d+)*)(-[0-9A-Za-z.-]
 
 // ParseClaudeVersion reads what "claude --version" prints, such as
 // "2.1.355 (Claude Code)". Anything else gives the zero Version.
-func ParseClaudeVersion(out string) Version {
-	m := claudeVersionLine.FindStringSubmatch(out)
+func ParseClaudeVersion(out string) Version { return parseVersion(out, claudeVersionLine) }
+
+// parseVersion reads a version by the groups that line has: all of it, its
+// numbers, and what marks a prerelease.
+func parseVersion(out string, line *regexp.Regexp) Version {
+	m := line.FindStringSubmatch(out)
 	if m == nil {
 		return Version{}
 	}
@@ -68,17 +72,22 @@ func ParseClaudeVersion(out string) Version {
 }
 
 const (
-	claudeVersionTimeout = 5 * time.Second
-	maxClaudeVersion     = 4 << 10
+	versionTimeout = 5 * time.Second
+	maxVersion     = 4 << 10
 )
 
 // InstalledClaudeVersion asks the claude on PATH for its version.
-func InstalledClaudeVersion() Version { return claudeVersion(claudeVersionTimeout) }
+func InstalledClaudeVersion() Version { return claudeVersion(versionTimeout) }
 
 func claudeVersion(timeout time.Duration) Version {
+	return programVersion("claude", claudeVersionLine, timeout)
+}
+
+// programVersion asks a program on PATH for its version.
+func programVersion(name string, line *regexp.Regexp, timeout time.Duration) Version {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "claude", "--version")
+	cmd := exec.CommandContext(ctx, name, "--version")
 	// What a killed wrapper leaves running may still hold the output open.
 	cmd.WaitDelay = timeout / 10
 	var out cappedBuffer
@@ -86,15 +95,15 @@ func claudeVersion(timeout time.Duration) Version {
 	if err := cmd.Run(); err != nil {
 		return Version{}
 	}
-	return ParseClaudeVersion(out.String())
+	return parseVersion(out.String(), line)
 }
 
-// cappedBuffer refuses more than maxClaudeVersion bytes. The buffer is a field,
+// cappedBuffer refuses more than maxVersion bytes. The buffer is a field,
 // not embedded, as its ReadFrom would get around the cap.
 type cappedBuffer struct{ buf bytes.Buffer }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
-	if b.buf.Len()+len(p) > maxClaudeVersion {
+	if b.buf.Len()+len(p) > maxVersion {
 		return 0, errors.New("too much output")
 	}
 	return b.buf.Write(p)

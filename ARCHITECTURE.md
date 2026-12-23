@@ -225,7 +225,7 @@ title with that agent's rules, which are data in
 `adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
 shell is back at its prompt. The agent can also say for itself: a hook of
-Claude Code's or Codex's, put in place by `floe agent install`,
+its own, put in place by `floe agent install`,
 runs `floe agent report --hook`, which puts the hook's event in the words of
 floe's own model and sends that as `ObserveAgent`. A plugin of floe's has `floe
 agent observe` do so.
@@ -661,6 +661,67 @@ Some have nothing that floe could install without being wrong at times:
   7577), so a plugin could work once `titleReader` reads that.
 - Gemini CLI has no hook for a turn that is interrupted or fails either, and keeps
   its hooks in settings with comments.
+
+`KimiObservations` (`adapter/hooks/kimi_observe.go`) is the third. Kimi Code's (2.11.0):
+
+- Its hooks are `[[hooks]]` tables in a TOML file that also holds the user's own
+  settings. floe reads just enough TOML (`adapter/hooks/toml.go`) to tell the
+  tables apart and what their strings say, and adds or cuts out whole tables as
+  text. It refuses a file that has its hooks in another form. Floe's hooks are known by
+  their command, as Kimi Code rewrites the file and may drop comments. A plugin would
+  need no edit, but has to be installed from within Kimi Code.
+- Versions before 2.11.0 do not say which agent a hook is about, so a subagent's `Stop`
+  looks like the turn's. Nothing is read from those but the end of a session, and
+  floe does not install hooks for them. One event that a version does not know makes it
+  refuse the file.
+- `TurnStarted` and `Stop` come for a subagent as for the main agent, with `agent_id`,
+  so those are the start and end of it. `SubagentStart` and `SubagentStop` name no ID,
+  and the latter does not come for one that failed.
+- `UserPromptSubmit` comes before another hook can refuse the prompt, and then no end
+  follows, so only `TurnStarted` counts.
+- Only what the `Agent` tool returns says which subagent a call started. Until then they
+  are matched in the order of the calls.
+
+`MastraObservations` (`adapter/hooks/mastracode_observe.go`) is the fourth. MastraCode's (0.52.3):
+
+- `run_id` is not a turn's: a question, plan or request for a directory ends a run as `suspended`,
+  and the answer starts another. That is one turn here, so the run's ID is not used
+  as its name. Its `Stop` says `complete` for a suspended run, so only `AgentEnd`
+  counts.
+- If the user stops a turn that is suspended, there may be neither an `Interrupt` nor an
+  `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
+  user only skipped the question, the next `AgentStart` begins another.
+- `PreToolUse` and `PostToolUse` have no ID for the call, and its name stands in.
+- Nothing without a `run_id` counts. Versions before 0.28.0 send none and do not say
+  that a turn starts, and one that runs without its screen sends none either.
+- A subagent is known by the call that started it. Its own calls look like
+  its parent's.
+
+#### Extensions that run inside the agent
+
+Pi and OMP load JavaScript of the user's into their own process, so floe's part
+there is an extension that writes to one `floe agent observe` for as long as a
+session runs ([below](#agents-that-say-what-happens-in-floes-words)). The file is all
+floe's (`ownFiles` in `adapter/hooks/files.go`), and is made of `extension_link.js`, which
+both have, and `pi_extension.js` or `omp_extension.js`. OMP began as Pi, but their events
+are no longer the same:
+
+- Pi's (1.11.0) `agent_end` can be followed by a retry, so its `agent_settled` ends a
+  turn. Versions without that get no events at all, as their turns would never end.
+  Dialogs of extensions (`ui_prompt_start`) are the only thing Pi waits for.
+- OMP's (19.8.12) `agent_end` says itself whether the run goes on. If it only waits for
+  background work it rests, as far as floe is concerned.
+- OMP runs a copy of the extension for each subagent, perhaps in a thread of its own,
+  and `ctx.agent` says which. The start and the end of a subagent are on the event bus
+  of the session that started it. A subagent is never asked for permission.
+- Both can be told to use one directory, by `PI_CODING_AGENT_DIR`. So the files have
+  names of their own, and each does nothing in the other agent.
+- An extension of someone else's can run more sessions in the process. The first one
+  is the window's, and the others say nothing.
+
+Their tests play scripts of events (`testdata/extensions`) to the extensions with node
+or bun, or with the runtime that `FLOE_TEST_JS` names, and are skipped without. What the
+extensions write is kept beside the scripts and goes through a lifecycle in any case.
 
 #### Whose hook it is
 
