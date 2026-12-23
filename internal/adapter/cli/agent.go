@@ -126,6 +126,9 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
+  install copilot [--settings DIR]
+        make GitHub Copilot CLI report to floe, with a file of hooks in
+        $COPILOT_HOME/hooks, or else ~/.copilot/hooks
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone

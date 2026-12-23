@@ -93,7 +93,11 @@ type NowIs struct {
 }
 
 // PromptTaken says an agent was given something to do, perhaps during a turn.
-type PromptTaken struct{}
+type PromptTaken struct {
+	// EndUnsaid is set where the end of the turn can go without a word, as for a
+	// harness that does not tell when it is interrupted.
+	EndUnsaid bool
+}
 
 // TurnEnded says how a turn ended: Completed, Failed, Interrupted or EndUnknown.
 type TurnEnded struct {

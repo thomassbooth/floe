@@ -1,0 +1,130 @@
+package e2e
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// hooked is an agent whose hooks floe installed, as it would run them.
+type hooked struct {
+	*term
+	commands map[string]string
+}
+
+// startHooked has floe install an agent's hooks in a home of its own, checks that
+// it can take them out again, and starts the agent in window 1.
+func startHooked(t *testing.T, kind, file string, settings ...string) hooked {
+	t.Helper()
+	tm := startPlayer(t, kind, "HOOKING "+plainPlayer, "ready")
+	home := t.TempDir()
+	tm.env = append(tm.env, "HOME="+home)
+	for _, name := range settings {
+		tm.env = append(tm.env, name+"=")
+	}
+	file = filepath.Join(home, file)
+	says := func(want string, args ...string) {
+		t.Helper()
+		if out := tm.mustFloe(args...); !strings.Contains(out, want) {
+			t.Fatalf("%q does not say %q:\n%s", args, want, out)
+		}
+	}
+	says(kind+" hooks:", "agent", "status")
+	for range 2 {
+		says(filepath.Dir(file), "agent", "install", kind)
+		says("already in", "agent", "install", kind)
+		says("installed in "+filepath.Dir(file), "agent", "status")
+		if _, err := os.Stat(file); err != nil {
+			t.Fatal(err)
+		}
+		says("Removed", "agent", "uninstall", kind)
+	}
+	tm.mustFloe("agent", "install", kind)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := hooked{term: tm, commands: hookCommands(t, data)}
+	h.leaveWindow()
+	h.does(1, "draw rest")
+	return h
+}
+
+// hookCommands finds the command of each event, however deep the agent has it.
+func hookCommands(t *testing.T, data []byte) map[string]string {
+	t.Helper()
+	var file struct{ Hooks map[string]any }
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	var find func(v any) string
+	find = func(v any) string {
+		switch v := v.(type) {
+		case []any:
+			for _, item := range v {
+				if s := find(item); s != "" {
+					return s
+				}
+			}
+		case map[string]any:
+			for _, key := range []string{"command", "bash"} {
+				if s, ok := v[key].(string); ok {
+					return s
+				}
+			}
+			return find(v["hooks"])
+		}
+		return ""
+	}
+	out := map[string]string{}
+	for event, v := range file.Hooks {
+		out[event] = find(v)
+	}
+	return out
+}
+
+func (h hooked) runs(event, input string) {
+	h.t.Helper()
+	command := h.commands[event]
+	if command == "" {
+		h.t.Fatalf("there is no hook for %s", event)
+	}
+	if out := h.play("1", playerRequest{Hook: command, Input: input}); out != "" {
+		h.t.Errorf("the hook for %s printed %q", event, out)
+	}
+}
+
+func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
+	h := startHooked(t, "copilot", ".copilot/hooks/floe.json", "COPILOT_HOME")
+	prompt := func() {
+		h.runs("UserPromptSubmit", `{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"Survey"}`)
+		h.does(1, "draw work")
+		h.waitStatusOf("1:1", "copilot  working")
+	}
+	h.runs("SessionStart", `{"hook_event_name":"SessionStart","session_id":"s1","source":"new"}`)
+	prompt()
+	h.runs("PreToolUse", `{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Agent","tool_input":{"agent_type":"explore","description":"Survey the tests"}}`)
+	h.runs("subagentStart", `{"sessionId":"s1","agentId":"k1","agentName":"explore"}`)
+	h.waitSidebar("   └ • Survey the tests")
+	h.runs("SubagentStop", `{"hook_event_name":"SubagentStop","session_id":"s1","agent_id":"k1","agent_name":"explore"}`)
+	h.does(1, "draw ask")
+	h.runs("Notification", `{"hook_event_name":"Notification","sessionId":"s1","notification_type":"permission_prompt","message":"May it run make?"}`)
+	h.waitStatusOf("1:1", "blocked")
+	h.does(1, "draw work")
+	h.waitStatusOf("1:1", "working")
+	h.runs("Stop", `{"hook_event_name":"Stop","session_id":"s1"}`)
+	h.does(1, "draw rest")
+	h.waitStatusOf("1:1", "done")
+
+	// Nothing tells of an interrupt, so the screen has to.
+	prompt()
+	h.does(1, "draw rest")
+	h.waitStatusOf("1:1", "done")
+
+	prompt()
+	h.runs("ErrorOccurred", `{"hook_event_name":"ErrorOccurred","session_id":"s1","error":{"message":"Overloaded"},"error_context":"model_call","recoverable":false}`)
+	h.does(1, "draw rest")
+	h.waitStatusOf("1:1", "failed")
+}

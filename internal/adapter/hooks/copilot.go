@@ -1,0 +1,200 @@
+package hooks
+
+import (
+	"cmp"
+	"encoding/json"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/harness"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+// copilotEvents are the events that copilotObservations takes in. Copilot
+// passes over ones it does not know. The names in PascalCase have it send
+// snake_case fields and the event's name; subagentStart has no such form.
+var copilotEvents = []string{
+	"SessionStart",
+	"UserPromptSubmit",
+	"PreToolUse",
+	"PostToolUse",
+	"PostToolUseFailure",
+	"Notification",
+	"ErrorOccurred",
+	"subagentStart",
+	"SubagentStop",
+	"Stop",
+	"SessionEnd",
+}
+
+var copilot = Harness{
+	Name: harness.Copilot,
+	SettingsPath: func(getenv func(string) string) (string, error) {
+		return below(getenv, "COPILOT_HOME", ".copilot", "hooks")
+	},
+	Install:   copilotFiles.install,
+	Uninstall: copilotFiles.uninstall,
+	Status:    copilotFiles.status,
+	Installed: `Copilot CLI in a floe window now tells floe what it does, from its next start.
+Outside floe the hooks do nothing.
+`,
+	Read: readCopilot,
+}
+
+// Copilot reads every file in its directory of hooks, so floe has one of its own.
+var copilotFiles = ownFiles{{name: "floe.json", text: copilotHooks()}}
+
+func copilotHooks() []byte {
+	hooks := object()
+	for _, event := range copilotEvents {
+		hook := object()
+		hook.set("type", &node{scalar: "command"})
+		// A tool is denied if its hook fails, and a file with fields that Copilot
+		// does not know may be refused, so the mark is a comment in the command.
+		hook.set("bash", &node{scalar: quietHook(harness.Copilot) + " # Installed by floe: floe agent uninstall copilot removes it"})
+		hook.set("timeoutSec", &node{scalar: json.Number("5")})
+		hooks.set(event, &node{kind: arrayNode, items: []*node{hook}})
+	}
+	root := object()
+	root.set("version", &node{scalar: json.Number("1")})
+	root.set("hooks", hooks)
+	return root.encode()
+}
+
+// copilotInput is the part of a hook's stdin that floe reads. subagentStart
+// and, by the docs, notifications have fields in camelCase.
+type copilotInput struct {
+	Event        string          `json:"hook_event_name"`
+	SessionID    string          `json:"session_id"`
+	SessionCamel string          `json:"sessionId"`
+	Dir          string          `json:"cwd"`
+	Reason       string          `json:"reason"`
+	Message      string          `json:"message"`
+	Notification string          `json:"notification_type"`
+	AgentID      string          `json:"agent_id"`
+	AgentIDCamel string          `json:"agentId"`
+	Parent       string          `json:"parent_agent_id"`
+	ParentCamel  string          `json:"parentAgentId"`
+	AgentName    string          `json:"agent_name"`
+	AgentCamel   string          `json:"agentName"`
+	ToolName     string          `json:"tool_name"`
+	ToolUseID    string          `json:"tool_use_id"`
+	Recoverable  bool            `json:"recoverable"`
+	ErrorContext string          `json:"error_context"`
+	ToolInput    json.RawMessage `json:"tool_input"`
+	Error        json.RawMessage `json:"error"`
+}
+
+type copilotToolInput struct {
+	// AgentType, Description and Name are of a call that starts a subagent.
+	AgentType   string `json:"agent_type"`
+	Description string `json:"description"`
+	Question    string `json:"question"`
+}
+
+func readCopilot(data []byte) (Report, error) {
+	in, err := readInput[copilotInput](data)
+	if err != nil {
+		return Report{}, err
+	}
+	in.SessionID = cmp.Or(in.SessionID, in.SessionCamel)
+	in.AgentID = cmp.Or(in.AgentID, in.AgentIDCamel)
+	in.Parent = cmp.Or(in.Parent, in.ParentCamel)
+	in.AgentName = cmp.Or(in.AgentName, in.AgentCamel)
+	if in.Event == "" && in.AgentName != "" {
+		in.Event = "subagentStart"
+	}
+	r := Report{Who: lifecycle.Origin{Harness: harness.Copilot, Conversation: in.SessionID}, Observations: in.observations()}
+	if in.AgentID == "" {
+		r.Dir = in.Dir
+	}
+	return r, nil
+}
+
+func (in copilotInput) observations() []lifecycle.Observation {
+	// Only hooks on a subagent's life have its lead's session. In others it is the
+	// subagent's own, which older versions do not even say, so those go by the
+	// process alone.
+	who := lifecycle.Origin{Harness: harness.Copilot}
+	var out []lifecycle.Observation
+	say := func(what lifecycle.Claim) {
+		out = append(out, lifecycle.Observation{Who: who, What: what})
+	}
+
+	switch in.Event {
+	case "subagentStart", "SubagentStop":
+		if in.AgentID == "" {
+			return nil // before 1.0.114
+		}
+		who.Conversation, who.Child, who.Parent = in.SessionID, in.AgentID, in.Parent
+		if in.Event == "SubagentStop" {
+			say(lifecycle.Ended{Reason: agent.Finished})
+		} else {
+			say(lifecycle.Began{Kind: in.AgentName})
+		}
+		return out
+	}
+	if in.AgentID != "" {
+		// Some subagents have such hooks but none that tells of their end.
+		return nil
+	}
+
+	call := callID(in.ToolUseID, in.ToolName, in.ToolInput)
+	switch in.Event {
+	case "SessionStart":
+		who.Conversation = in.SessionID
+		say(lifecycle.Began{})
+	case "UserPromptSubmit":
+		who.Conversation = in.SessionID
+		// Nothing tells of a turn that is interrupted.
+		say(lifecycle.PromptTaken{EndUnsaid: true})
+	case "PreToolUse":
+		var t copilotToolInput
+		_ = json.Unmarshal(in.ToolInput, &t)
+		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		switch in.ToolName {
+		case "AskUserQuestion", "ask_user":
+			say(lifecycle.Asked{Kind: agent.Input, Text: t.Question, Call: call})
+		case "Agent", "Task", "task":
+			say(lifecycle.ChildAnnounced{Details: lifecycle.Details{Call: call, Kind: t.AgentType, About: t.Description}})
+		}
+	case "PostToolUse", "PostToolUseFailure":
+		say(lifecycle.ToolEnded{Call: call})
+	case "Notification":
+		// PermissionRequest runs for each call, also if no one is asked.
+		switch in.Notification {
+		case "permission_prompt":
+			say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+		case "elicitation_dialog":
+			say(lifecycle.StillWaits{Kind: agent.Input, Text: in.Message})
+		}
+	case "ErrorOccurred":
+		if !in.Recoverable && in.ErrorContext != "tool_execution" {
+			say(lifecycle.TurnEnded{How: agent.Failed, Why: in.why()})
+		}
+	case "Stop":
+		who.Conversation = in.SessionID
+		say(lifecycle.TurnEnded{How: agent.Completed})
+	case "SessionEnd":
+		// Copilot goes on after /clear, so its end is for its process to tell.
+		if in.Reason == "error" {
+			say(lifecycle.TurnEnded{How: agent.Failed})
+		} else {
+			say(lifecycle.TurnEnded{How: agent.Interrupted})
+		}
+	}
+	return out
+}
+
+// why reads an error, which GitHub's docs have as an object and its SDK as a
+// string.
+func (in copilotInput) why() string {
+	var e struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(in.Error, &e) == nil {
+		return e.Message
+	}
+	var text string
+	_ = json.Unmarshal(in.Error, &text)
+	return text
+}

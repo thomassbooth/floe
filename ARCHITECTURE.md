@@ -224,8 +224,8 @@ and for an agent it knows classifies the bottom of the live screen and its
 title with that agent's rules, which are data in
 `adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
-shell is back at its prompt. The agent can also say for itself: a hook of
-Claude Code's or Codex's, put in place by `floe agent install`,
+shell is back at its prompt. The agent can also say for itself: one of
+its hooks, put in place by `floe agent install`,
 runs `floe agent report --hook`, which puts the hook's event in the words of
 floe's own model and sends that as `ObserveAgent`.
 
@@ -507,7 +507,9 @@ Then:
   through its whole life, so the first one, whichever it is, is taken to mean that
   it will tell of the rest too. A state is only known to be told once it was. So
   an adapter for a harness that tells just some of it, such as the end of each
-  turn, should say `NowIs`.
+  turn, should say `NowIs`. One that tells of all but how some turns end, as many
+  do when they are interrupted, says so with `EndUnsaid` on each `PromptTaken`,
+  and then the screen may end a turn even by a guess.
 
 Both packages have to hold for any harness, not only those floe knows. So the
 tests of `lifecycle` put the same made-up histories through harnesses of
@@ -563,6 +565,24 @@ rests. Codex's (0.180.0):
   names it.
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
+
+The other adapters read hooks that run a command as well, each in a file named
+after its agent. What a few of them need is in `adapter/hooks/shared.go`. Their
+tests are shaped after documents and sources, not captured. `quietHook` prints
+nothing and never fails, as some agents refuse a tool call over either.
+
+Copilot CLI's (`copilot.go`, 1.0.129):
+
+- It reads every file in its directory of hooks, so floe has one of its own.
+- An event named in PascalCase gets Claude Code's field names. `subagentStart`
+  has no such form, and does not name its event.
+- It runs no hook when it is interrupted or a tool is refused (`EndUnsaid`).
+- `PermissionRequest` runs for every call, asked for or not, so only the
+  notification says that someone is needed.
+- A subagent's tool hooks have a session of their own, and older versions do not
+  say whose they are. So a tool call names no conversation, and is left out if it
+  is a subagent's.
+- `/clear` runs `SessionEnd` though Copilot goes on, so that only ends the turn.
 
 #### Whose hook it is
 
@@ -679,7 +699,8 @@ corrects from then on:
   takes a moment to show.
 - A screen that floe is sure of always counts. One that no rule matched is a guess,
   which never overrides an agent that is followed by its events, however few
-  came yet. Of one that reports states, it corrects just what that has never been
+  came yet, except to end a turn or a request of one whose turns can end without
+  a word (`Reports.EndsUnsaid`). Of one that reports states, it corrects just what that has never been
   known to say (`Reports`): that it works, for one that only says when it is done,
   or that it rests, for one that only says when it works. That also takes a screen
   that a rule matched before, or there is no telling that floe can read it. An

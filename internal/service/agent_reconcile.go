@@ -187,7 +187,7 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 	switch {
 	case !life.Reported(lead):
 		return true
-	case says.Events:
+	case says.Events && !says.EndsUnsaid:
 		return false
 	case screen.was == domain.AgentNone:
 		// A guess is what no rule matched, which says something only of a
@@ -196,12 +196,12 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 	}
 	switch claim.(type) {
 	case lifecycle.PromptTaken:
-		return !says.Work
+		return !says.Work && !says.Events
 	case lifecycle.TurnEnded:
 		return !says.Rest
 	case lifecycle.NobodyWaits:
 		// What it asked may be more than the rules can read, unless they did.
-		return !says.Requests || screen.was == domain.AgentBlocked && !life.LastAsked(lead).After(screen.since)
+		return !says.Requests && !says.Events || screen.was == domain.AgentBlocked && !life.LastAsked(lead).After(screen.since)
 	}
 	return false
 }

@@ -401,7 +401,7 @@ node or python:
 | OpenCode | `opencode` | yes | task | - | - |
 | Amp | `amp` | yes | - | - | - |
 | Cursor CLI | `cursor` | yes | - | - | - |
-| GitHub Copilot CLI | `copilot` | common signs | - | - | - |
+| GitHub Copilot CLI | `copilot` | common signs | - | yes | - |
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | common signs | - | - | - |
 | OMP | `omp` | common signs | - | - | - |
@@ -434,9 +434,8 @@ For an agent floe does not know, or one started by a wrapper, set
 `FLOE_AGENT=<name>` in its environment, with a name from the table or any
 other.
 
-Reading the screen is a good guess. Claude Code and Codex can tell floe
-exactly what they are doing, through their hooks. Run this once for each you
-use:
+Reading the screen is a good guess. An agent with hooks in the table can tell
+floe exactly what it is doing. Run this once for each you use:
 
 ```sh
 floe agent install claude    # outside floe, the hooks do nothing
@@ -486,7 +485,15 @@ over ssh. Until then floe goes by the screen, which does not show subagents. To
 have it know from the start, type `/title` in Codex and add "Thread ID". floe
 leaves the ID out of the window's name, but other terminals show it.
 
-Other agents can do the same from their own hooks with
+What the hooks of others tell, and where they go:
+
+- **GitHub Copilot CLI**: turns, failures, tool calls, questions, permission
+  and subagents, though its general-purpose subagents have no hooks. The hooks
+  go in a file of floe's own, `~/.copilot/hooks/floe.json`, or in
+  `$COPILOT_HOME/hooks`. Copilot runs none when you interrupt it, so floe goes
+  by the screen for that.
+
+Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
 something else for a couple of seconds, as when you press escape to
@@ -508,7 +515,7 @@ What you see:
   look, and `•` one at work.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only Claude Code's hooks say it, or an
+  tell that from the screen, and only some hooks say it, such as Claude Code's, or an
   agent's own with `floe agent observe`. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
