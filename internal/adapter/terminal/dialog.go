@@ -12,7 +12,8 @@ import (
 // dialogReaders read the question an agent's screen shows, for the agents
 // whose dialogs floe can answer. They have to be exact: a row they do not
 // know means no dialog, since an answer is typed on the strength of what they
-// return. ARCHITECTURE.md says where the layouts came from.
+// return. Each also needs a driver in internal/agentdialog, which works out
+// the answer's keys. ARCHITECTURE.md says where the layouts came from.
 var dialogReaders = map[string]func(rows []string) *domain.Dialog{
 	"claude": claudeDialog,
 }

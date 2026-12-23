@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thomassbooth/floe/internal/agentdialog"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -139,7 +140,8 @@ func TestClaudeDialogReadsPermissions(t *testing.T) {
 		t.Fatalf("bash: %+v", d)
 	}
 	call := domain.ToolCall{ID: "a", Action: domain.CallRun, New: "for i in 1 2 3; do\n  echo \"this is a long line of a harmless command that will wrap in the window: $i\" >> long.txt\ndone"}
-	if _, ok := call.Question(*d); !ok {
+	driver, _ := agentdialog.For("claude")
+	if _, ok := driver.Question(call, *d); !ok {
 		t.Error("the dialog should fit its command")
 	}
 	d = readDialog(t, screenEdit)

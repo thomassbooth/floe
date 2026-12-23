@@ -75,6 +75,7 @@ flowchart TB
 
     subgraph core["Core"]
         service["<b>service</b>"]
+        agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
         domain["<b>domain</b><br/>imports nothing"]
     end
 
@@ -96,7 +97,8 @@ flowchart TB
     store --> domain & atomicfile
     hooks --> domain & atomicfile
     settings --> atomicfile & input & theme
-    service --> domain & queue
+    service --> agentdialog & domain & queue
+    agentdialog --> domain
     protocol --> domain
     input --> domain
     script --> input & domain
@@ -105,7 +107,7 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,domain coreStyle
+    class service,agentdialog,domain coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,opener,hooks,worktree outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
@@ -115,6 +117,7 @@ flowchart TB
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
+| Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees |
 | Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
@@ -233,10 +236,12 @@ tool call carries it as a `ToolCall`, and the watcher reads the dialog on
 the screen (`adapter/terminal/dialog.go`) into a `Dialog`. Only where one of
 the agent's open calls fits everything the dialog shows is there a
 `Question` (`domain/question.go`), so neither a half-drawn screen nor a call
-queued behind another passes for one. A dialog that fits a subagent's call
-gives none, as does one that names a subagent.
+queued behind another passes for one. Whether a call fits is up to the driver
+in `agentdialog` for the kind of agent the dialog was read from; without one,
+nothing the agent asks can be answered from outside. A dialog that fits a
+subagent's call gives none, as does one that names a subagent.
 
-`AnswerAgent` answers it (`service/answers.go`). `domain.AnswerPlan` works
+`AnswerAgent` answers it (`service/answers.go`). The driver's `Plan` works
 out one key at a time from the dialog as it is, and the actor types it when a
 change of the screen or a timer finds that the last key did what it should,
 that the call is still open, that the dialog has looked the same for a moment
@@ -331,4 +336,5 @@ either of them.
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | An agent floe recognises | `adapter/terminal/agents.go`: the names its program goes by and the text its screen shows when blocked or working, with a test screen in `agent_test.go` |
+| An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

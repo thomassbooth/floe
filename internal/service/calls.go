@@ -3,6 +3,7 @@ package service
 import (
 	"slices"
 
+	"github.com/thomassbooth/floe/internal/agentdialog"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -36,16 +37,22 @@ func (a *agentService) endCalls(pane domain.PaneID, ended func(openCall) bool) {
 	a.calls[pane] = slices.DeleteFunc(slices.Clone(a.calls[pane]), ended)
 }
 
+// driver goes by the kind seen on the screen, as the dialog was read for that.
+func (a *agentService) driver(pane domain.PaneID) (agentdialog.Driver, bool) {
+	return agentdialog.For(a.seen[pane].kind)
+}
+
 // question returns what the agent in the pane asks, if its window shows a
 // dialog that fits a call of its own. One that fits a subagent's as well could
 // be either's, so it counts as neither.
 func (a *agentService) question(pane domain.PaneID) (q *domain.Question, call string) {
 	d := a.seen[pane].dialog
-	if d == nil {
+	driver, ok := a.driver(pane)
+	if d == nil || !ok {
 		return nil, ""
 	}
 	for _, c := range slices.Backward(a.calls[pane]) {
-		asked, ok := c.Question(*d)
+		asked, ok := driver.Question(c.ToolCall, *d)
 		switch {
 		case !ok:
 		case c.task != "":
