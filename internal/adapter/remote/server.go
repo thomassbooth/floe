@@ -147,7 +147,8 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 		wg.Wait()
 	}()
 	wg.Go(func() { forwardEvents(conn, client) })
-	wg.Go(func() { forwardChanges(conn, client, done) })
+	taken := make(chan struct{}, 1)
+	wg.Go(func() { forwardChanges(conn, client, taken, done) })
 
 	for {
 		m, err := conn.Receive()
@@ -168,6 +169,11 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 				case <-done:
 				}
 			})
+		case protocol.ChangedTaken:
+			select {
+			case taken <- struct{}{}:
+			default:
+			}
 		case protocol.GridRequest:
 			g, ok := client.Grid(m.Pane, m.Scroll)
 			err = conn.Send(protocol.GridReply{ID: m.ID, Grid: g, OK: ok})
@@ -223,11 +229,18 @@ func forwardEvents(conn *protocol.Conn, client LocalClient) {
 	_ = conn.Close()
 }
 
-func forwardChanges(conn *protocol.Conn, client LocalClient, done <-chan struct{}) {
+// forwardChanges leaves later changes with client, which keeps one signal for
+// all of them, until the last one sent was taken.
+func forwardChanges(conn *protocol.Conn, client LocalClient, taken, done <-chan struct{}) {
 	for {
 		select {
 		case <-client.Changed():
 			if err := conn.Send(protocol.Changed{}); err != nil {
+				return
+			}
+			select {
+			case <-taken:
+			case <-done:
 				return
 			}
 		case <-done:
