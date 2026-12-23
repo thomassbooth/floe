@@ -252,7 +252,7 @@ those names. A harness is only in those that have something for it:
 
 | Table | What it is for |
 |---|---|
-| `agentScreens` in `adapter/terminal/agents.go` | Telling its state from its screen. Others go by `genericScreen` |
+| `agentScreens` in `adapter/terminal/agents.go` | Telling its state from its screen, by the rules in its `screen_*.go`. Others go by `genericScreen` |
 | `agentTitles` in `adapter/terminal/agent_title.go` | Its task and conversation, from its title |
 | `harnesses` in `adapter/hooks/harness.go` | Its hooks |
 | `dialogReaders` in `adapter/terminal/dialog.go` | Reading its questions |

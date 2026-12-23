@@ -48,7 +48,8 @@ type screenRule struct {
 }
 
 // screenRules are checked blocked, working, idle, then fall back to
-// otherwise (idle if unset). Blocked rules must be strict: scripts prompt
+// otherwise. Unset, that says the screen tells nothing, which is right for every
+// agent whose idle rules are known to match whenever it rests. Blocked rules must be strict: scripts prompt
 // idle agents, so a question mistaken for idle could get answered by a
 // prompt. Idle rules must be strict too, since a matched state overrides
 // what the agent reported, so one matching a question hides that it needs
@@ -93,131 +94,31 @@ func wrapped(text string) string {
 
 // agentScreens holds each kind's rules; others use genericScreen.
 var agentScreens = map[string]screenRules{
-	harness.Claude: {
-		blocked: []screenRule{
-			// A permission prompt: "Do you want to proceed?" (or "to make
-			// this edit to main.go?" and the like), "❯ 1. Yes", ... "3.
-			// No, and tell Claude what to do differently (esc)".
-			{all: []string{"do you want to"}, any: cancels, re: yesFirst},
-			// Leaving plan mode.
-			{all: []string{"ready to execute. would you like to proceed?"}, re: yesFirst},
-			// Any other dialog, such as trusting a folder.
-			{all: []string{"enter to confirm", "esc to cancel"}},
-			// A question for the user.
-			{all: []string{"enter to select", "to navigate", "esc to cancel"}},
-		},
-		working: []screenRule{
-			// "✻ Thinking… (12s · ↑ 1.2k tokens · esc to interrupt)", or
-			// in the footer in later versions.
-			{all: []string{"esc to interrupt"}},
-			// The spinner line with its timer, if the hint is hidden.
-			{re: regexp.MustCompile(`(?m)^[✻✳✶✢✽·*] \S[^\n]*…\s*\(\d+[smh]`)},
-			// A spinning title: braille up to 2.1.227, half circles after.
-			{in: regionTitle, re: regexp.MustCompile(`^[\x{2800}-\x{28FF}\x{25D0}-\x{25D3}] `)},
-		},
-		idle: []screenRule{
-			// The resting title, "✳ Fix the test", with no dialog open.
-			// A turn cut short or a question told no runs no hook, so
-			// this is how floe learns the agent is back at its prompt.
-			{in: regionTitle, re: regexp.MustCompile(`^✳ `), none: claudeDialogs},
-		},
-	},
-	harness.Codex: {
-		blocked: []screenRule{
-			// The approval overlay's footer.
-			{all: []string{"press enter to confirm or esc to cancel"}},
-			// "Would you like to run the following command?" and the
-			// like, above "› 1. Yes, proceed (y)".
-			{any: cancels, re: regexp.MustCompile(`(?s)(would you like|do you want) to .*?\?.*\n1\. yes\b`)},
-			// Older versions: "Allow command?" and "Yes (y)".
-			{all: []string{"allow command?", "yes (y)"}},
-			{in: regionTitle, all: []string{"action required"}},
-			// Before the first prompt. None has a footer in common with
-			// the rest, and a small window cuts the choices off.
-			{all: []string{"choose how you want to use codex", "sign in with"}},
-			{all: []string{"trust this folder?", "your trust decision will be saved"}},
-			// At the first start after its hooks changed.
-			{all: []string{"hooks need review", "trust all and continue"}},
-		},
-		working: []screenRule{
-			// "• Working (5s • esc to interrupt)".
-			{all: []string{"esc to interrupt"}},
-			{in: regionTitle, re: regexp.MustCompile(`(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)`)},
-		},
-		idle: []screenRule{
-			// "gpt-5 high · ~/project" below the prompt, which every dialog
-			// takes the place of.
-			{re: regexp.MustCompile(`(?m)^\S+ (?:default|none|minimal|low|medium|high|xhigh|max)\b.* · [~/]`)},
-		},
-	},
-	harness.Gemini: geminiScreen,
-	harness.Qwen:   geminiScreen,
-	harness.OpenCode: {
-		blocked: []screenRule{
-			{all: []string{"△ permission required"}},
-		},
-		working: []screenRule{
-			{all: []string{"esc interrupt"}},
-			{all: []string{"esc again to interrupt"}},
-			{all: []string{"esc to interrupt"}},
-		},
-	},
-	harness.Amp: {
-		blocked: []screenRule{
-			{all: []string{"waiting for approval"}},
-			{all: []string{"allow editing file:"}},
-			{all: []string{"allow creating file:"}},
-			{all: []string{"approve", "deny with feedback"}},
-			{in: regionTitle, all: []string{"plugin confirmation needed"}},
-		},
-		working: []screenRule{
-			{all: []string{"esc to cancel"}},
-			{re: regexp.MustCompile(`(?m)^╰\s+\S+\s+(thinking|streaming|running tools|waiting)\s+─`)},
-			{in: regionTitle, re: brailleSpinner},
-		},
-	},
-	harness.Cursor: {
-		blocked: []screenRule{
-			// "Run this command?" with "Run (once) (y)" and "Skip (esc
-			// or n)".
-			{all: []string{"run this command?", "skip (esc or n)"}},
-			{all: []string{"write to this file?", "proceed (y)"}},
-		},
-		working: []screenRule{
-			{all: []string{"ctrl+c to stop"}},
-		},
-	},
-	harness.Aider: {
-		// Old questions stay on screen, so only one at its very end counts. It
-		// ends "(Y)es/(N)o [Yes]: ", maybe with a partial answer.
-		blocked: []screenRule{
-			{re: regexp.MustCompile(wrapped("(y)es/(n)o") + `[^\[]*(` + wrapped("[yes]:") + `|` + wrapped("[no]:") + `)( \S*)?$`)},
-		},
-		// Its prompt, "> " or "architect> ". It shows no sign of working,
-		// so anything else is taken for work. That goes for a prompt being
-		// typed that wraps, as an answer that quotes something can end in the
-		// same rows.
-		idle: []screenRule{
-			{in: regionLastRow, re: regexp.MustCompile(`^[\w-]*>( |$)`)},
-		},
-		otherwise: domain.AgentWorking,
-	},
-}
-
-// geminiScreen serves Gemini CLI and its fork Qwen Code.
-var geminiScreen = screenRules{
-	blocked: []screenRule{
-		// "Apply this change?" and the like, "● 1. Allow once" (formerly
-		// "Yes, allow once") ... "No, suggest changes (esc)".
-		{
-			all: []string{"no, suggest changes"},
-			re:  regexp.MustCompile(`(?s)(apply this change\?|allow execution of|do you want to proceed\?).*\n1\. (allow|yes)\b`),
-		},
-	},
-	working: []screenRule{
-		// "⠏ Thinking... (esc to cancel, 5s)".
-		{all: []string{"esc to cancel"}},
-	},
+	harness.Claude:      claudeScreen,
+	harness.Codex:       codexScreen,
+	harness.Gemini:      geminiScreen,
+	harness.Qwen:        geminiScreen,
+	harness.OpenCode:    openCodeScreen,
+	harness.Amp:         ampScreen,
+	harness.Cursor:      cursorScreen,
+	harness.Copilot:     copilotScreen,
+	harness.Aider:       aiderScreen,
+	harness.Pi:          piScreen,
+	harness.OMP:         ompScreen,
+	harness.Antigravity: antigravityScreen,
+	harness.Cline:       clineScreen,
+	harness.Devin:       devinScreen,
+	harness.Droid:       droidScreen,
+	harness.Grok:        grokScreen,
+	harness.Hermes:      hermesScreen,
+	harness.Kilo:        kiloScreen,
+	harness.Kimi:        kimiScreen,
+	harness.Kiro:        kiroScreen,
+	harness.Letta:       lettaScreen,
+	harness.Maki:        makiScreen,
+	harness.MastraCode:  mastraCodeScreen,
+	harness.Muse:        museScreen,
+	harness.Qoder:       qoderScreen,
 }
 
 // genericScreen uses the signs most agents share.

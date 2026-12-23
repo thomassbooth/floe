@@ -401,24 +401,24 @@ node or python:
 | OpenCode | `opencode` | yes | task | - | - |
 | Amp | `amp` | yes | - | - | - |
 | Cursor CLI | `cursor` | yes | - | - | - |
-| GitHub Copilot CLI | `copilot` | common signs | - | - | - |
+| GitHub Copilot CLI | `copilot` | yes | - | - | - |
 | Aider | `aider` | yes | - | - | - |
-| Pi | `pi` | common signs | - | - | - |
-| OMP | `omp` | common signs | - | - | - |
-| Antigravity CLI | `antigravity` | common signs | - | - | - |
-| Cline | `cline` | common signs | - | - | - |
-| Devin CLI | `devin` | common signs | - | - | - |
-| Droid | `droid` | common signs | - | - | - |
-| Grok CLI | `grok` | common signs | - | - | - |
-| Hermes Agent | `hermes` | common signs | - | - | - |
-| Kilo Code CLI | `kilo` | common signs | - | - | - |
-| Kimi Code CLI | `kimi` | common signs | - | - | - |
-| Kiro CLI | `kiro` | common signs | - | - | - |
-| Letta Code | `letta` | common signs | - | - | - |
-| Maki | `maki` | common signs | - | - | - |
-| MastraCode | `mastracode` | common signs | - | - | - |
-| Muse Code | `muse` | common signs | - | - | - |
-| Qoder CLI | `qoder` | common signs | - | - | - |
+| Pi | `pi` | yes | - | - | - |
+| OMP | `omp` | yes | - | - | - |
+| Antigravity CLI | `antigravity` | yes | - | - | - |
+| Cline | `cline` | yes | - | - | - |
+| Devin CLI | `devin` | yes | - | - | - |
+| Droid | `droid` | yes | - | - | - |
+| Grok CLI | `grok` | yes | - | - | - |
+| Hermes Agent | `hermes` | yes | - | - | - |
+| Kilo Code CLI | `kilo` | yes | - | - | - |
+| Kimi Code CLI | `kimi` | yes | - | - | - |
+| Kiro CLI | `kiro` | yes | - | - | - |
+| Letta Code | `letta` | yes | - | - | - |
+| Maki | `maki` | yes | - | - | - |
+| MastraCode | `mastracode` | yes | - | - | - |
+| Muse Code | `muse` | yes | - | - | - |
+| Qoder CLI | `qoder` | yes | - | - | - |
 
 - **Screen.** floe reads an agent's screen to tell whether it is idle,
   working, or blocked on a question such as a permission prompt. For one it

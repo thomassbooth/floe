@@ -226,6 +226,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		rows, read := p.screen()
 		l.kind, l.seq, l.title = kind, read, osc
 		l.state, l.sure = agentState(kind, rows, osc)
+		if l.state == domain.AgentNone {
+			l.state = domain.AgentIdle
+		}
 		var dialog *domain.Dialog
 		if read, ok := dialogReaders[kind]; ok {
 			dialog = read(rows)
