@@ -17,12 +17,24 @@ import (
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
-// replay plays what a real Claude Code 2.1.355 gave its hooks on macOS, without
-// paths, prompts and answers, and returns each change in what shows of it. Some
-// events can be left out, as an older version or older hooks would.
+// replay is replayFrom for Claude Code. Some events can be left out, as an older
+// version or older hooks would.
 func replay(t *testing.T, name string, without ...string) []string {
 	t.Helper()
-	f, err := os.Open(filepath.Join("testdata", "claude-2.1.355", name+".jsonl"))
+	return replayFrom(t, "claude-2.1.355", name, func(data []byte) (string, []lifecycle.Observation, error) {
+		in, err := ParseClaudeInput(data)
+		if slices.Contains(without, in.Event) {
+			return in.Event, nil, err
+		}
+		return in.Event, ClaudeObservations(in), err
+	})
+}
+
+// replayFrom plays what a real agent gave its hooks on macOS, without paths,
+// prompts and answers, and returns each change in what shows of it.
+func replayFrom(t *testing.T, version, name string, read func([]byte) (event string, says []lifecycle.Observation, err error)) []string {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", version, name+".jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,22 +52,19 @@ func replay(t *testing.T, name string, without ...string) []string {
 		if err := json.Unmarshal(lines.Bytes(), &hook); err != nil {
 			t.Fatal(err)
 		}
-		in, err := ParseClaudeInput(hook.In)
+		event, says, err := read(hook.In)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if slices.Contains(without, in.Event) {
-			continue
-		}
-		for _, o := range ClaudeObservations(in) {
+		for _, o := range says {
 			o.At = start.Add(time.Duration(hook.At * float64(time.Second)))
 			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
-				t.Fatalf("%s at %v: %#v: %v", in.Event, hook.At, o, err)
+				t.Fatalf("%s at %v: %#v: %v", event, hook.At, o, err)
 			}
 		}
 		if now := shows(l); now != last {
-			out = append(out, in.Event+": "+now)
+			out = append(out, event+": "+now)
 			last = now
 		}
 	}

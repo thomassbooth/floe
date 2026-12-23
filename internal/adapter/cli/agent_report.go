@@ -91,11 +91,18 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	}
 	// First, as the agent may be about to exit.
 	above := process.Ancestors(os.Getpid())
-	in, err := readHookInput(os.Stdin)
+	data, err := readHookInput(os.Stdin)
 	if err != nil {
 		return err
 	}
-	observed := hookObservations(in, pane, now, above)
+	if kind == "codex" {
+		return a.observeCodex(data, pane, now, above)
+	}
+	in, err := hooks.ParseClaudeInput(data)
+	if err != nil {
+		return err
+	}
+	observed := seenFrom(hooks.ClaudeObservations(in), pane, now, above)
 	reports, reportsErr := hookReports(in, args)
 	if reportsErr != nil && len(observed) == 0 {
 		return reportsErr
@@ -125,11 +132,29 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	return errors.Join(err, requestWithin(client, domain.ObserveAgent{Observations: observed}, hookTimeout).Err)
 }
 
-// hookObservations is what a hook run below the processes above says happened.
-// The nearest is the shell that runs the hook's command, and the one that
-// started it is the agent.
-func hookObservations(in hooks.ClaudeInput, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
-	out := hooks.ClaudeObservations(in)
+// observeCodex leaves out the reports for what floe shows today, which for Codex
+// goes by its screen.
+func (a *App) observeCodex(data []byte, pane domain.PaneID, at time.Time, above []lifecycle.Process) error {
+	in, err := hooks.ParseCodexInput(data)
+	if err != nil {
+		return err
+	}
+	observed := seenFrom(hooks.CodexObservations(in), pane, at, above)
+	if len(observed) == 0 {
+		return nil
+	}
+	client, err := a.opts.Dial()
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	return requestWithin(client, domain.ObserveAgent{Observations: observed}, hookTimeout).Err
+}
+
+// seenFrom adds where and when to what a hook run below the processes above says
+// happened. The nearest is the shell that runs the hook's command, and the one
+// that started it is the agent.
+func seenFrom(out []lifecycle.Observation, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
 	for i := range out {
 		out[i].At = at
 		out[i].Who.Window = strconv.Itoa(int(pane))
@@ -198,15 +223,11 @@ func hookReports(in hooks.ClaudeInput, args []string) ([]domain.ReportAgent, err
 
 // readHookInput finds no input when stdin is a terminal, as when someone
 // tries the hook by hand.
-func readHookInput(stdin *os.File) (hooks.ClaudeInput, error) {
+func readHookInput(stdin *os.File) ([]byte, error) {
 	if info, err := stdin.Stat(); err != nil || info.Mode()&os.ModeCharDevice != 0 {
-		return hooks.ClaudeInput{}, nil
+		return []byte("{}"), nil
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, maxHookInput))
-	if err != nil {
-		return hooks.ClaudeInput{}, err
-	}
-	return hooks.ParseClaudeInput(data)
+	return io.ReadAll(io.LimitReader(stdin, maxHookInput))
 }
 
 func (a *App) report(d time.Duration, reports ...domain.ReportAgent) error {

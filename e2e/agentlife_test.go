@@ -14,7 +14,7 @@ import (
 )
 
 // hookingAgent runs the hooks that it reads from its terminal, a line each, the
-// way Claude Code does, or sets its title to what follows "title". It is named after Claude Code, so floe takes it for that.
+// way Claude Code does, or sets its title to what follows "title". It is named after the agent it stands for, so floe takes it for that.
 const hookingAgent = `#!/bin/sh
 echo "agent $$ ready"
 while read -r hook; do
@@ -27,9 +27,9 @@ while read -r hook; do
 done
 `
 
-// startHookingAgent runs one by a command with HOOKING in its place. It returns a
+// startHookingAgent runs one of a kind by a command with HOOKING in its place. It returns a
 // way to run a hook in it and one to read what the server logged of agents.
-func startHookingAgent(t *testing.T, command string) (tm *term, hook func(event, rest string), logged func() []string) {
+func startHookingAgent(t *testing.T, kind, command string) (tm *term, hook func(event, rest string), logged func() []string) {
 	t.Helper()
 	state := t.TempDir()
 	tm = launchWith(t, options{w: 100, h: 40, state: state})
@@ -40,10 +40,10 @@ func startHookingAgent(t *testing.T, command string) (tm *term, hook func(event,
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(hookingAgent), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, kind), []byte(hookingAgent), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "hook"), []byte(hooks.ClaudeCommand), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "hook"), []byte(strings.Replace(hooks.ClaudeCommand, "--kind claude", "--kind "+kind, 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	logged = func() []string {
@@ -60,7 +60,7 @@ func startHookingAgent(t *testing.T, command string) (tm *term, hook func(event,
 		tm.typeLine(fmt.Sprintf(`{"n":%d,"session_id":"c1","hook_event_name":%q%s}`, n, event, rest))
 		tm.waitFor(fmt.Sprintf(`ran {"n":%d,`, n))
 	}
-	tm.typeLine(strings.Replace(command, "HOOKING", fmt.Sprintf(`HOOK="$(cat %s/hook)" %s/claude`, dir, dir), 1))
+	tm.typeLine(strings.Replace(command, "HOOKING", fmt.Sprintf(`HOOK="$(cat %s/hook)" %s/%s`, dir, dir, kind), 1))
 	tm.waitFor("ready")
 	return tm, hook, logged
 }
@@ -68,7 +68,7 @@ func startHookingAgent(t *testing.T, command string) (tm *term, hook func(event,
 // Claude Code runs no hook when it is given permission, only once the call it
 // was for is over, which can take long.
 func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
-	tm, hook, logged := startHookingAgent(t, "HOOKING")
+	tm, hook, logged := startHookingAgent(t, "claude", "HOOKING")
 	hook("SessionStart", `,"source":"startup"`)
 	hook("UserPromptSubmit", `,"prompt_id":"p1"`)
 	hook("PreToolUse", `,"prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}`)
@@ -85,11 +85,30 @@ func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
 	}
 }
 
+func TestCodexsHooksReachItsLifecycle(t *testing.T) {
+	tm, hook, logged := startHookingAgent(t, "codex", "HOOKING")
+	hook("SessionStart", `,"source":"startup"`)
+	hook("UserPromptSubmit", `,"turn_id":"t1"`)
+	hook("PreToolUse", `,"turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"}`)
+	hook("PermissionRequest", `,"turn_id":"t1","tool_name":"Bash","tool_input":{"command":"make","description":"Build"}`)
+	last := func(want string) func(string) bool {
+		return func(string) bool {
+			l := logged()
+			return len(l) > 0 && strings.Contains(l[len(l)-1], want)
+		}
+	}
+	tm.waitUntil("it to ask", last("by its lifecycle blocked; last heard lifecycle.Asked"))
+	hook("PostToolUse", `,"turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"},"tool_response":""`)
+	tm.waitUntil("the call to settle that", last("by its lifecycle working; last heard lifecycle.ToolEnded"))
+	hook("Stop", `,"turn_id":"t1"`)
+	tm.waitUntil("both to agree", last("both say idle"))
+}
+
 // What floe shows of an agent and what its lifecycle makes of it are compared
 // in the server's log, until the second takes over.
 func TestTheServerLogSaysWhereAnAgentsLifecycleDiffers(t *testing.T) {
 	// In a subshell, floe does not see that it is an agent.
-	tm, hook, logged := startHookingAgent(t, "(HOOKING; cat)")
+	tm, hook, logged := startHookingAgent(t, "claude", "(HOOKING; cat)")
 	started := regexp.MustCompile(`agent (\d+) ready`).FindStringSubmatch(tm.screen())
 	hook("SessionStart", `,"source":"startup"`)
 	hook("UserPromptSubmit", `,"prompt_id":"p1"`)

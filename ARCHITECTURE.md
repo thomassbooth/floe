@@ -414,6 +414,22 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
 Where the installed Claude Code lacks some of these, floe leaves their hooks out,
 and less is known: a permission asked for only shows with its notification.
 
+`CodexObservations` (`adapter/hooks/codex_observe.go`) is the second, for hooks
+that run `floe agent report --hook --kind codex`. `floe agent install` does not
+add those yet, as only the lifecycle takes them in. Codex's (0.180.0):
+
+- `SessionStart` comes with the first prompt, not when Codex starts, so until
+  then it is known from its screen alone.
+- A `turn_id` is that of the agent the hook is about, subagents included. Those
+  always run in the background, and can be given more to do after
+  `SubagentStop`.
+- `PermissionRequest` has more in its tool input than the call does, so the mark
+  is made of the command alone. Nor does Codex say that permission was given.
+- A subagent that is closed has no `SubagentStop`: the call to `close_agent`
+  names it.
+- `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
+  there was, so the end of its process is what counts.
+
 #### Side by side
 
 A hook sends both a `ReportAgent`, for the old tracking, and an `ObserveAgent`
