@@ -15,6 +15,7 @@ import (
 
 type switcher struct {
 	selected int
+	top      int
 }
 
 func newSwitcher(list domain.SessionsChanged) *switcher {
@@ -76,6 +77,9 @@ func (*switcher) wheel() bool { return false }
 func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	area, list, t := m.snap.Area, m.sessions, m.theme
 	s.clamp(len(list.Sessions))
+	room := area.H - 2 - 4 // the border, the heading and the help
+	from, to, help := listWindow(s.top, s.selected, len(list.Sessions), room, switcherHelp)
+	s.top = from
 
 	windows := func(info domain.SessionInfo) string {
 		if info.Windows == 1 {
@@ -93,9 +97,9 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	if agentsWidth > 0 {
 		agentsWidth += 2
 	}
-	inner := max(3+nameWidth+2+windowsWidth+agentsWidth+1, nameWidth+20, lipgloss.Width(switcherHelp)+2)
+	inner := max(3+nameWidth+2+windowsWidth+agentsWidth+1, nameWidth+20, lipgloss.Width(help)+2)
 	inner = min(inner, area.W-4)
-	if inner < 10 || area.H < 6 {
+	if inner < 10 || room < 1 {
 		return nil, true
 	}
 
@@ -107,23 +111,24 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		panel.Bold(true).Foreground(t.Accent).Render(" Sessions"),
 		panel.Render(""),
 	}
-	for i, info := range list.Sessions {
+	for i, info := range list.Sessions[from:to] {
+		chosen := from+i == s.selected
 		marker := " "
 		if info.ID == list.Current {
 			marker = "●"
 		}
 		base := plain
-		if i == s.selected {
+		if chosen {
 			base = highlight
 		}
 		line := base.Render(fmt.Sprintf(" %s %-*s  %-*s", marker, nameWidth, info.Name, windowsWidth, windows(info)))
-		if counts := countAgents(m.agents, info.ID).render(base, t, i == s.selected); counts != "" {
+		if counts := countAgents(m.agents, info.ID).render(base, t, chosen); counts != "" {
 			line += base.Render("  ") + counts
 		}
 		line = ansi.Truncate(line, inner, "…")
 		rows = append(rows, line+base.Render(strings.Repeat(" ", max(inner-lipgloss.Width(line), 0))))
 	}
-	rows = append(rows, panel.Render(""), dim.Render(ansi.Truncate(" "+switcherHelp, inner, "…")))
+	rows = append(rows, panel.Render(""), dim.Render(ansi.Truncate(" "+help, inner, "…")))
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -132,7 +137,6 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		Render(strings.Join(rows, "\n"))
 
 	w, h := lipgloss.Width(box), lipgloss.Height(box)
-	h = min(h, area.H)
 	x := area.X + (area.W-w)/2
 	y := area.Y + (area.H-h)/2
 	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, w, h))

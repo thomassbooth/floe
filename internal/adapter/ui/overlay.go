@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -19,11 +21,23 @@ type overlay interface {
 	// paste takes the text in place of the window under the overlay.
 	paste(text string)
 	// wheel reports whether the mouse wheel goes on to what is under the
-	// overlay.
+	// overlay. If not, it moves the overlay's selection.
 	wheel() (through bool)
 	// draw returns ok when it shows a cursor of its own or must hide the
 	// window's; the cursor may be nil.
 	draw(m Model, scr uv.Screen) (cursor *tea.Cursor, ok bool)
+}
+
+// listWindow returns which of n rows to show in room rows, [from, to), moving
+// from top only as far as the selected row needs. The help line gains the
+// number left out.
+func listWindow(top, selected, n, room int, help string) (from, to int, helpLine string) {
+	from = max(min(top, selected, n-room), selected-room+1, 0)
+	to = min(from+room, n)
+	if hidden := n - (to - from); hidden > 0 {
+		help = fmt.Sprintf("%d more · %s", hidden, help)
+	}
+	return from, to, help
 }
 
 // awaiter is an overlay that hears how its commands went, such as a prompt

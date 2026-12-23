@@ -12,6 +12,12 @@ const wheelLines = 3
 // down arrows instead, as most terminals do.
 func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 	if m.overlay != nil && !m.overlay.wheel() {
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			m.keyToOverlay(domain.Key{Code: domain.KeyUp})
+		case tea.MouseWheelDown:
+			m.keyToOverlay(domain.Key{Code: domain.KeyDown})
+		}
 		return
 	}
 	mouse := msg.Mouse()
