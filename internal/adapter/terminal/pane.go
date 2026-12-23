@@ -1,0 +1,464 @@
+package terminal
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/vt"
+	"github.com/creack/pty"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/queue"
+)
+
+// killGrace is how long a pane's process gets after SIGHUP before SIGKILL.
+const killGrace = 2 * time.Second
+
+const scrollbackLines = 10_000
+
+// maxClipboard keeps a runaway program from flooding the clipboard.
+const maxClipboard = 1 << 20
+
+// pane is one running shell and its virtual screen. Data flows through three
+// goroutines so that no lock is held while waiting on the shell:
+//
+//	readOutput:   pty  -> emulator
+//	forwardInput: emulator input (keys, query replies) -> queue
+//	writeInput:   queue -> pty
+type pane struct {
+	mu sync.Mutex // guards everything below but input and the closing
+	// cmd and pty stay nil until the shell starts. killed is set by a kill
+	// that came first.
+	cmd    *exec.Cmd
+	pty    *os.File
+	killed bool
+	// name is the shell's or program's name, for the title.
+	name  string
+	shell bool
+	args  []string
+	// startDir is kept so a pane opened from this one before its shell is
+	// up still gets it.
+	startDir string
+
+	emu *vt.Emulator
+	// repeater is how output gets to emu.
+	repeater *repeater
+	// seq counts screen changes, so the watcher rereads only on change.
+	seq uint64
+	// oscTitle and oscDir are what programs last reported by escape
+	// sequence.
+	oscTitle string
+	oscDir   string
+	// agentDir is where the pane's agent says it works. Its hooks set it,
+	// through Host.SetAgentDir, and the watcher clears it once that agent is
+	// gone.
+	agentDir   string
+	mouseModes map[ansi.DECMode]bool
+	// pasteMode is set while the program asks for bracketed paste.
+	pasteMode bool
+
+	input    *queue.Unbounded[[]byte]
+	done     chan struct{}
+	stopOnce sync.Once
+	killOnce sync.Once
+}
+
+// newPane returns a pane whose process has yet to start. Its programs' bells
+// and copied text go to notify, and retitled is called when one sets a title.
+func newPane(size domain.Size, name, dir string, prog domain.Program, notify func(kind domain.NoticeKind, text string), retitled func()) *pane {
+	p := &pane{
+		name:       name,
+		shell:      prog.IsShell(),
+		args:       prog.Args,
+		startDir:   dir,
+		emu:        vt.NewEmulator(size.W, size.H),
+		mouseModes: make(map[ansi.DECMode]bool),
+		input:      queue.New[[]byte](),
+		done:       make(chan struct{}),
+	}
+	p.repeater = newRepeater(p.emu)
+	p.emu.SetScrollbackSize(scrollbackLines)
+	// Callbacks run inside emu.Write with p.mu held, so notify and retitled
+	// must never take the host lock.
+	p.emu.SetCallbacks(vt.Callbacks{
+		Title: func(t string) {
+			p.oscTitle = cleanTitle(t)
+			retitled()
+		},
+		WorkingDirectory: func(dir string) {
+			p.oscDir = dir
+		},
+		Bell: func() {
+			notify(domain.NoticeBell, "")
+		},
+		EnableMode: func(m ansi.Mode) {
+			if d, ok := m.(ansi.DECMode); ok && isMouseMode(d) {
+				p.mouseModes[d] = true
+			}
+			if m == ansi.ModeBracketedPaste {
+				p.pasteMode = true
+			}
+		},
+		DisableMode: func(m ansi.Mode) {
+			if d, ok := m.(ansi.DECMode); ok {
+				delete(p.mouseModes, d)
+			}
+			if m == ansi.ModeBracketedPaste {
+				p.pasteMode = false
+			}
+		},
+	})
+	p.emu.RegisterOscHandler(52, func(data []byte) bool {
+		if text, ok := clipboardText(data); ok {
+			notify(domain.NoticeClipboard, text)
+		}
+		return true
+	})
+	return p
+}
+
+// run starts cmd and returns once it has exited, or could not start.
+func (p *pane) run(cmd *exec.Cmd, changed func()) error {
+	started, err := p.start(cmd)
+	if started {
+		go p.readOutput(changed)
+		go p.writeInput()
+		_ = cmd.Wait()
+	}
+	p.shutdown()
+	return err
+}
+
+// start holds the lock throughout, so a resize or a kill that came first is
+// not missed: the process starts at the screen's size now, or not at all.
+func (p *pane) start(cmd *exec.Cmd) (started bool, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.startDir = cmd.Dir
+	if p.killed {
+		return false, nil
+	}
+	size := domain.Size{W: p.emu.Width(), H: p.emu.Height()}
+	f, err := pty.StartWithSize(cmd, winsize(size))
+	if err != nil {
+		return false, fmt.Errorf("start %s: %w", cmd.Path, err)
+	}
+	p.cmd, p.pty = cmd, f
+	return true, nil
+}
+
+// paneSnapshot is a pane as it was at one moment, for work that is too slow
+// to do under its lock.
+type paneSnapshot struct {
+	// pid is 0 and pty nil until the process has started.
+	pid      int
+	pty      *os.File
+	seq      uint64
+	oscTitle string
+	oscDir   string
+	startDir string
+}
+
+func (p *pane) snapshot() paneSnapshot {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := paneSnapshot{pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, oscDir: p.oscDir, startDir: p.startDir}
+	if p.cmd != nil {
+		s.pid = p.cmd.Process.Pid
+	}
+	return s
+}
+
+func (p *pane) setAgentDir(dir string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.agentDir = dir
+}
+
+// agentSays is where the pane's agent says it works, if it has. It is not in
+// the snapshot, since a hook can set it while the watcher is still looking.
+func (p *pane) agentSays() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.agentDir
+}
+
+func (p *pane) sendKey(key domain.Key) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.emu.SendKey(toVTKey(key))
+}
+
+func (p *pane) paste(text string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.emu.Paste(text)
+}
+
+// typeAt pastes text, or with none types key, only if the screen is still at
+// version.
+func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.seq != version {
+		return false
+	}
+	if text != "" {
+		p.emu.Paste(text)
+	} else {
+		p.emu.SendKey(toVTKey(key))
+	}
+	return true
+}
+
+func (p *pane) sendMouse(ev domain.MouseEvent) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	report := p.mouseReport()
+	if report == domain.MouseReportOff {
+		return
+	}
+	if ev.Action == domain.MouseMove {
+		held := ev.Button != domain.ButtonNone
+		if report == domain.MouseReportClicks || (report == domain.MouseReportDrags && !held) {
+			return
+		}
+	}
+	p.emu.SendMouse(toVTMouse(ev))
+}
+
+func (p *pane) wantsPaste() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pasteMode
+}
+
+func (p *pane) state() domain.PaneState {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return domain.PaneState{
+		Scrollback: p.emu.ScrollbackLen(),
+		AltScreen:  p.emu.IsAltScreen(),
+		Mouse:      p.mouseReport(),
+	}
+}
+
+// mouseReport must be called with p.mu held.
+func (p *pane) mouseReport() domain.MouseReport {
+	switch {
+	case p.mouseModes[ansi.ModeMouseAnyEvent]:
+		return domain.MouseReportMotion
+	case p.mouseModes[ansi.ModeMouseButtonEvent]:
+		return domain.MouseReportDrags
+	case p.mouseModes[ansi.ModeMouseNormal], p.mouseModes[ansi.ModeMouseHighlight], p.mouseModes[ansi.ModeMouseX10]:
+		return domain.MouseReportClicks
+	}
+	return domain.MouseReportOff
+}
+
+func isMouseMode(d ansi.DECMode) bool {
+	switch d {
+	case ansi.ModeMouseX10, ansi.ModeMouseNormal, ansi.ModeMouseHighlight,
+		ansi.ModeMouseButtonEvent, ansi.ModeMouseAnyEvent:
+		return true
+	}
+	return false
+}
+
+func (p *pane) readOutput(changed func()) {
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := p.pty.Read(buf)
+		if n > 0 {
+			for rest := buf[:n]; len(rest) > 0; {
+				p.mu.Lock()
+				rest = p.repeater.write(rest)
+				p.seq++
+				p.mu.Unlock()
+			}
+			changed()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (p *pane) forwardInput() {
+	buf := make([]byte, 4096)
+	for {
+		n, err := p.emu.Read(buf)
+		if n > 0 {
+			p.input.Push(append([]byte(nil), buf[:n]...))
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (p *pane) writeInput() {
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-p.input.Ready():
+			for _, b := range p.input.Drain() {
+				if _, err := p.pty.Write(b); err != nil {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (p *pane) resize(size domain.Size) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.emu.Resize(size.W, size.H)
+	p.seq++
+	if p.pty != nil {
+		_ = pty.Setsize(p.pty, winsize(size))
+	}
+}
+
+// grid copies the screen as seen scroll lines up into the history.
+func (p *pane) grid(scroll int) domain.Grid {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	w, h := p.emu.Width(), p.emu.Height()
+	history := p.emu.ScrollbackLen()
+	scroll = min(max(scroll, 0), history)
+	g := domain.Grid{
+		Size:          domain.Size{W: w, H: h},
+		Cells:         make([]domain.Cell, w*h),
+		CursorVisible: !p.emu.CursorHidden() && scroll == 0,
+	}
+	cur := p.emu.CursorPosition()
+	g.Cursor = domain.Point{X: cur.X, Y: cur.Y}
+
+	top := history - scroll // first row, counting history then screen
+	numbers := make(map[uv.Link]int)
+	for y := range h {
+		line := top + y
+		for x := range w {
+			var c *uv.Cell
+			if line < history {
+				c = p.emu.ScrollbackCellAt(x, line)
+			} else {
+				c = p.emu.CellAt(x, line-history)
+			}
+			cell := fromVTCell(c)
+			if c != nil && !c.Link.IsZero() {
+				cell.Link = linkNumber(&g, numbers, c.Link)
+			}
+			g.Cells[y*w+x] = cell
+		}
+	}
+	return g
+}
+
+// linkNumber returns a cell's link number in g, adding the link on first
+// sight. Unsafe links come back as 0, no link.
+func linkNumber(g *domain.Grid, numbers map[uv.Link]int, sent uv.Link) int {
+	n, seen := numbers[sent]
+	if seen {
+		return n
+	}
+	if link, ok := domain.NewLink(sent.URL, sent.Params); ok {
+		g.Links = append(g.Links, link)
+		n = len(g.Links)
+	}
+	numbers[sent] = n
+	return n
+}
+
+// screen returns the live screen's rows as text and the change count they
+// are as of.
+func (p *pane) screen() ([]string, uint64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	w, h := p.emu.Width(), p.emu.Height()
+	rows := make([]string, h)
+	var b strings.Builder
+	for y := range h {
+		b.Reset()
+		for x := range w {
+			c := p.emu.CellAt(x, y)
+			switch {
+			case c == nil || c.Content == "" && c.Width > 0:
+				b.WriteByte(' ')
+			case c.Width > 0:
+				b.WriteString(c.Content)
+			}
+		}
+		rows[y] = b.String()
+	}
+	return rows, p.seq
+}
+
+func (p *pane) kill() {
+	p.mu.Lock()
+	started := p.cmd != nil
+	p.killed = !started
+	p.mu.Unlock()
+	if !started {
+		return // start sees killed and never starts the shell
+	}
+	p.killOnce.Do(func() {
+		pid := p.cmd.Process.Pid
+		// The shell leads its own process group, so this reaches its
+		// foreground jobs too.
+		_ = syscall.Kill(-pid, syscall.SIGHUP)
+		time.AfterFunc(killGrace, func() {
+			select {
+			case <-p.done:
+			default:
+				_ = syscall.Kill(-pid, syscall.SIGKILL)
+			}
+		})
+	})
+}
+
+func (p *pane) shutdown() {
+	p.stopOnce.Do(func() {
+		close(p.done)
+		if p.pty != nil {
+			_ = p.pty.Close()
+		}
+		// Ends forwardInput. Closing the pipe rather than the emulator
+		// avoids racing with its unsynchronized closed flag.
+		if c, ok := p.emu.InputPipe().(io.Closer); ok {
+			_ = c.Close()
+		}
+	})
+}
+
+// clipboardText decodes an OSC 52 "52;c;<base64>". Reads ("?") are refused
+// so programs in floe never see what was copied elsewhere.
+func clipboardText(data []byte) (string, bool) {
+	parts := bytes.SplitN(data, []byte{';'}, 3)
+	if len(parts) != 3 || string(parts[2]) == "?" || base64.StdEncoding.DecodedLen(len(parts[2])) > maxClipboard {
+		return "", false
+	}
+	text, err := base64.StdEncoding.DecodeString(string(parts[2]))
+	if err != nil {
+		return "", false
+	}
+	return string(text), true
+}
+
+func winsize(s domain.Size) *pty.Winsize {
+	return &pty.Winsize{Cols: uint16(s.W), Rows: uint16(s.H)}
+}

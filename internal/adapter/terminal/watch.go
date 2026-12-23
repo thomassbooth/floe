@@ -4,11 +4,39 @@ import (
 	"cmp"
 	"os"
 	"path/filepath"
-	"strings"
+	"sync"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
+
+// watchInterval is how often panes are polled for a new foreground program,
+// which the terminal gives no notice of, and for agents' states.
+const watchInterval = 500 * time.Millisecond
+
+// watcher looks at every pane now and then for its title and for what an agent
+// in it is doing. It makes system calls, so it does so without holding a lock.
+type watcher struct {
+	panes func() map[domain.PaneID]*pane
+	// publish drops the notices of panes that have ended.
+	publish func([]domain.PaneNotice)
+	// looks is touched only by the watcher's goroutine.
+	looks map[domain.PaneID]*paneLook
+	// poke wakes the watcher early, when a program sets a title.
+	poke chan struct{}
+	stop chan struct{}
+	once sync.Once
+}
+
+func newWatcher(panes func() map[domain.PaneID]*pane, publish func([]domain.PaneNotice)) *watcher {
+	return &watcher{
+		panes:   panes,
+		publish: publish,
+		looks:   make(map[domain.PaneID]*paneLook),
+		poke:    make(chan struct{}, 1),
+		stop:    make(chan struct{}),
+	}
+}
 
 // sighting is what the watcher reports of a pane's agent in a NoticeAgent.
 type sighting struct {
@@ -53,76 +81,63 @@ type paneLook struct {
 	// headDir is the dir head (the git HEAD file) was found for.
 	headDir string
 	head    string
-	sent    sighting
+	// shown and sent are the title and sighting last told.
+	shown string
+	sent  sighting
+}
+
+// newPaneLook starts from the pane's name, the title it opens with.
+func newPaneLook(p *pane) *paneLook {
+	return &paneLook{procs: make(map[int]proc), shown: p.name}
 }
 
 // agentDirInterval is how often an agent's directory is looked up. The
 // branch is still read from git on every look, so a checkout shows at once.
 const agentDirInterval = 10 * time.Second
 
-func (h *Host) pokeWatcher() {
+func (w *watcher) close() {
+	w.once.Do(func() { close(w.stop) })
+}
+
+// wake never blocks, as it is called with a pane's lock held.
+func (w *watcher) wake() {
 	select {
-	case h.poke <- struct{}{}:
+	case w.poke <- struct{}{}:
 	default:
 	}
 }
 
-func (h *Host) watch() {
+func (w *watcher) run() {
 	tick := time.NewTicker(watchInterval)
 	defer tick.Stop()
 	for {
 		select {
-		case <-h.stop:
+		case <-w.stop:
 			return
 		case <-tick.C:
-		case <-h.poke:
+		case <-w.poke:
 		}
-		h.refresh()
+		w.refresh()
 	}
 }
 
-func (h *Host) refresh() {
-	h.mu.Lock()
-	panes := make(map[domain.PaneID]*pane, len(h.panes))
-	for id, p := range h.panes {
-		panes[id] = p
-	}
-	h.mu.Unlock()
-
-	// Without the host lock: this makes system calls.
-	titles := make(map[domain.PaneID]string, len(panes))
-	seen := make(map[domain.PaneID]sighting, len(panes))
+func (w *watcher) refresh() {
+	panes := w.panes()
+	var notices []domain.PaneNotice
 	for id, p := range panes {
-		l, ok := h.looks[id]
+		l, ok := w.looks[id]
 		if !ok {
-			l = &paneLook{procs: make(map[int]proc)}
-			h.looks[id] = l
+			l = newPaneLook(p)
+			w.looks[id] = l
 		}
 		title, s, ok := l.look(p)
-		titles[id] = title
-		if ok {
-			seen[id] = s
+		if l.shown != title {
+			l.shown = title
+			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title})
 		}
-	}
-	for id := range h.looks {
-		if _, ok := panes[id]; !ok {
-			delete(h.looks, id)
-		}
-	}
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for id, t := range titles {
-		if _, alive := h.panes[id]; alive && h.titles[id] != t {
-			h.titles[id] = t
-			h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: t})
-		}
-	}
-	for id, s := range seen {
-		l := h.looks[id]
-		if _, alive := h.panes[id]; alive && l.sent != s {
+		if ok && l.sent != s {
 			l.sent = s
-			h.notices.Push(domain.PaneNotice{
+			notices = append(notices, domain.PaneNotice{
 				Pane:     id,
 				Kind:     domain.NoticeAgent,
 				Text:     s.kind,
@@ -136,6 +151,12 @@ func (h *Host) refresh() {
 			})
 		}
 	}
+	for id := range w.looks {
+		if _, ok := panes[id]; !ok {
+			delete(w.looks, id)
+		}
+	}
+	w.publish(notices)
 }
 
 // look works out a pane's title and agent. The title is a foreground
@@ -143,19 +164,17 @@ func (h *Host) refresh() {
 // title the program set, else the pane's name. ok is false when there is
 // nothing to report, as before the process has started.
 func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
-	p.mu.Lock()
-	osc, cmd, f, seq := p.oscTitle, p.cmd, p.pty, p.seq
-	p.mu.Unlock()
+	now := p.snapshot()
+	osc, own := now.oscTitle, now.pid
 	title = p.name
 	if osc != "" {
 		title = osc
 	}
-	if cmd == nil {
+	if own == 0 {
 		return p.name, sighting{}, false
 	}
 
-	own := cmd.Process.Pid
-	pgid, fgKnown := foreground(f)
+	pgid, fgKnown := foreground(now.pty)
 	looked := make(map[int]proc, 2)
 	var kind string
 	agent := 0
@@ -188,7 +207,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	case kind == "":
 		return title, sighting{}, true
 	}
-	if kind != l.kind || seq != l.seq || osc != l.title {
+	if kind != l.kind || now.seq != l.seq || osc != l.title {
 		rows, read := p.screen()
 		l.kind, l.seq, l.title = kind, read, osc
 		l.state, l.sure = agentState(kind, rows, osc)
@@ -205,7 +224,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		}
 	}
 	s = sighting{kind: kind, state: l.state, sure: l.sure, dialog: l.dialog}
-	s.branch, s.dir = l.place(p, agent)
+	s.branch, s.dir = l.place(p, now, agent)
 	if filepath.IsAbs(l.dir) {
 		s.path = l.dir
 	}
@@ -214,7 +233,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 
 // place is the git branch checked out where the agent, process pid, works
 // or, without one, the name of its directory.
-func (l *paneLook) place(p *pane, pid int) (branch, dir string) {
+func (l *paneLook) place(p *pane, seen paneSnapshot, pid int) (branch, dir string) {
 	now := time.Now()
 	if l.agent != 0 && pid != l.agent {
 		l.forgetAgent(p)
@@ -223,15 +242,11 @@ func (l *paneLook) place(p *pane, pid int) (branch, dir string) {
 		dir, ok := workingDir(pid)
 		if !ok {
 			// The agent was most likely started in the shell's directory.
-			p.mu.Lock()
-			dir = cmp.Or(p.oscDir, p.startDir)
-			p.mu.Unlock()
+			dir = cmp.Or(seen.oscDir, seen.startDir)
 		}
 		l.agent, l.procDir, l.dirAt = pid, dir, now
 	}
-	p.mu.Lock()
-	l.dir = cmp.Or(p.agentDir, l.procDir)
-	p.mu.Unlock()
+	l.dir = cmp.Or(p.agentSays(), l.procDir)
 	if l.dir != l.headDir || l.head == "" {
 		l.head, _ = headFile(l.dir)
 		l.headDir = l.dir
@@ -251,9 +266,7 @@ func (l *paneLook) forgetAgent(p *pane) {
 		return
 	}
 	l.agent = 0
-	p.mu.Lock()
-	p.agentDir = ""
-	p.mu.Unlock()
+	p.setAgentDir("")
 }
 
 // dirName is a directory's name for people: its last element, or "~" for
@@ -294,28 +307,4 @@ func (l *paneLook) process(pid int, looked map[int]proc) (pr proc, known bool) {
 	pr.kind = agentKind(args)
 	looked[pid] = pr
 	return pr, true
-}
-
-// screen returns the live screen's rows as text and the change count they
-// are as of.
-func (p *pane) screen() ([]string, uint64) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	w, h := p.emu.Width(), p.emu.Height()
-	rows := make([]string, h)
-	var b strings.Builder
-	for y := range h {
-		b.Reset()
-		for x := range w {
-			c := p.emu.CellAt(x, y)
-			switch {
-			case c == nil || c.Content == "" && c.Width > 0:
-				b.WriteByte(' ')
-			case c.Width > 0:
-				b.WriteString(c.Content)
-			}
-		}
-		rows[y] = b.String()
-	}
-	return rows, p.seq
 }

@@ -444,10 +444,11 @@ func TestHostRunsAProgramInsteadOfTheShell(t *testing.T) {
 	// The program's environment is its own plus floe's variables, not
 	// the server's.
 	waitForText(t, h, 4, "pane=4 test=yes only=1 arg=one home=none")
-	h.mu.Lock()
-	title := h.titles[4]
-	h.mu.Unlock()
-	if title != "tool" {
+	p, ok := h.pane(4)
+	if !ok {
+		t.Fatal("the pane has gone")
+	}
+	if title, _, _ := newPaneLook(p).look(p); title != "tool" {
 		t.Fatalf("title = %q, want the program's name", title)
 	}
 	h.Paste(4, "bye\r")
