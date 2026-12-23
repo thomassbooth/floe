@@ -81,8 +81,10 @@ Commands:
         make Claude Code report to floe, with hooks in its settings:
         $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
         It also puts floe's skill beside them, in skills/floe/SKILL.md,
-        which teaches Claude Code in a floe window to drive floe. Run it
-        again after upgrading floe to bring both up to date
+        which teaches Claude Code in a floe window to drive floe. It asks
+        claude --version which hooks that version knows, and leaves out
+        the others. Run it again after upgrading floe or Claude Code to
+        bring both up to date
   uninstall claude [--settings FILE]
         take floe's hooks out of those settings, and floe's skill from
         beside them, leaving everything else alone

@@ -16,8 +16,8 @@ const taskLinger = time.Minute
 // agentTrack is all that is known of the agent in one pane, from two views of
 // it: its own reports from hooks, which are exact and win, and what the host
 // sees on screen, for agents that report nothing. Hooks do not run for
-// everything (Claude Code runs none when escape cuts a turn short or a question
-// is declined), so a sure sign of a new state on screen stands until the
+// everything (Claude Code before 2.1.335 runs none when escape cuts a turn short
+// or a question is declined), so a sure sign of a new state on screen stands until the
 // agent's next report.
 //
 // Its methods return the track as it is next and change nothing in place, as

@@ -154,7 +154,7 @@ func TestWhatClaudeCodeSaysShowsWhatItDoes(t *testing.T) {
 	}
 }
 
-// Hooks are only installed for ClaudeEvents, which leaves out some of these.
+// Installs leave out SubagentStart where Claude Code may not know it.
 func TestASubagentIsKnownWithoutWordOfItsStart(t *testing.T) {
 	got := replay(t, "background-subagent-asks", "SubagentStart")
 	want := "PostToolUse: working turn 1, Run touch probe-h1.txt working turn 1"
