@@ -25,6 +25,7 @@ points to; run `shellcheck install.sh` after changing it.
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
 | `internal/domain` | Sessions, windows, layout rules. Imports nothing |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
+| `internal/agentdialog` | Per kind of agent: which tool call a dialog is about, and the keys that answer it. Pure |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code's hooks and floe's skill for it, git worktrees |
