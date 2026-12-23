@@ -403,8 +403,8 @@ node or python:
 | Cursor CLI | `cursor` | yes | - | - | - |
 | GitHub Copilot CLI | `copilot` | common signs | - | - | - |
 | Aider | `aider` | yes | - | - | - |
-| Pi | `pi` | common signs | - | - | - |
-| OMP | `omp` | common signs | - | - | - |
+| Pi | `pi` | common signs | - | yes | - |
+| OMP | `omp` | common signs | - | yes | - |
 | Antigravity CLI | `antigravity` | common signs | - | - | - |
 | Cline | `cline` | common signs | - | - | - |
 | Devin CLI | `devin` | common signs | - | - | - |
@@ -485,6 +485,21 @@ started with settings that `codex resume` would not bring back, such as `--yolo`
 over ssh. Until then floe goes by the screen, which does not show subagents. To
 have it know from the start, type `/title` in Codex and add "Thread ID". floe
 leaves the ID out of the window's name, but other terminals show it.
+
+Pi and OMP load extensions, so for them floe adds one, and changes none of your
+settings:
+
+```sh
+floe agent install pi     # ~/.pi/agent/extensions/floe-pi.js, for Pi 0.80.5 or later
+floe agent install omp    # ~/.omp/agent/extensions/floe-omp.js
+```
+
+Both go by `PI_CODING_AGENT_DIR`, and OMP's by `PI_CONFIG_DIR` and `OMP_PROFILE`
+too. From Pi, floe learns of each turn and how it ended, tool calls, and dialogs
+that your other extensions open during a turn, from Pi 0.84.4 on. Pi itself asks for no
+permissions and has no subagents. From OMP it also learns of permissions,
+questions, plans to review and subagents, but not of other extensions'
+dialogs. Type `/reload` in a running Pi, and start a running OMP again.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins

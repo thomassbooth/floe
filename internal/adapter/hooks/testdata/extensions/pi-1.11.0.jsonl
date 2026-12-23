@@ -1,0 +1,25 @@
+{"on":"session_start","event":{"type":"session_start","reason":"startup"}}
+{"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"custom"}}
+{"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"custom"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_1","toolName":"bash","args":{"command":"make"}}}
+{"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"confirm","title":"Allow make?"}}
+{"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"confirm","title":"Allow make?"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_1","toolName":"bash","result":{"content":[]},"isError":false}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}]}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"user","content":"go on"},{"role":"assistant","content":[],"stopReason":"stop"}]}}
+{"on":"agent_settled","event":{"type":"agent_settled","aborted":false}}
+{"in":"another","id":"s9","on":"session_start","event":{"type":"session_start","reason":"startup"}}
+{"in":"another","id":"s9","on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}]}}
+{"on":"agent_settled","event":{"type":"agent_settled","aborted":false}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"toolUse"}]}}
+{"on":"agent_settled","event":{"type":"agent_settled","aborted":true}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"session_shutdown","event":{"type":"session_shutdown","reason":"new"}}
+{"in":"next","id":"s2","on":"session_start","event":{"type":"session_start","reason":"new"}}
+{"in":"next","id":"s2","on":"agent_start","event":{"type":"agent_start"}}
+{"in":"next","id":"s2","on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"call_1|fc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","toolName":"read","args":{}}}

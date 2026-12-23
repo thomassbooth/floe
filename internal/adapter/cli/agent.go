@@ -126,6 +126,13 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
+  install pi [--settings DIR]
+        make Pi report to floe, by an extension of floe's in the directory
+        that Pi loads them from: $PI_CODING_AGENT_DIR/extensions, or else
+        ~/.pi/agent/extensions. It takes Pi 0.80.5 or later
+  install omp [--settings DIR]
+        the same for OMP, in $PI_CODING_AGENT_DIR/extensions, or else
+        ~/.omp/agent/extensions, or in that of the profile $OMP_PROFILE
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone

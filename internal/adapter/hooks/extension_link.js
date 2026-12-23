@@ -1,0 +1,154 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
+
+// Everything here runs inside the agent. So nothing may throw, wait, print, keep
+// the agent from ending or outlive it.
+
+const inFloe = Boolean(process.env.FLOE_PANE);
+
+// openLink returns what passes events on to floe, by one floe that runs for as
+// long as any session here uses it.
+function openLink(kind) {
+	const maxStarts = 5;
+	const maxUnread = 1 << 20;
+	const users = new Set();
+	let floe;
+	let starts = 0;
+
+	const start = () => {
+		if (starts >= maxStarts) return undefined;
+		starts++;
+		const child = spawn(
+			process.env.FLOE_BIN || "floe",
+			["agent", "observe", "--kind", kind, "--pid", String(process.pid), "--quiet"],
+			// The agent's directory can be gone, which would fail the start.
+			{ cwd: "/", stdio: ["pipe", "ignore", "ignore"] },
+		);
+		const gone = () => {
+			if (floe === child) floe = undefined;
+		};
+		child.on("error", () => {
+			starts = maxStarts;
+			gone();
+		});
+		child.on("exit", gone);
+		child.stdin.on("error", gone);
+		child.unref();
+		child.stdin.unref?.();
+		return child;
+	};
+
+	return {
+		say(event) {
+			try {
+				if (users.size === 0) return;
+				floe ??= start();
+				// A floe that is stuck must not fill the agent's memory.
+				if (!floe || floe.stdin.writableLength > maxUnread) return;
+				floe.stdin.write(`${JSON.stringify({ ...event, at: new Date().toISOString() })}\n`);
+			} catch {}
+		},
+		join(user) {
+			users.add(user);
+		},
+		leave(user) {
+			users.delete(user);
+			if (users.size > 0) return;
+			try {
+				floe?.stdin.end();
+			} catch {}
+			floe = undefined;
+		},
+	};
+}
+
+// claim makes the first session of the process the one its window shows, until
+// that releases it. Others, as another extension can start, are not for floe.
+const shown = Symbol.for("floe.session");
+
+function claim(owner) {
+	globalThis[shown] ??= owner;
+	return globalThis[shown] === owner;
+}
+
+function release(owner) {
+	if (globalThis[shown] === owner) globalThis[shown] = undefined;
+}
+
+// safely runs a handler such that the agent never hears of it: what one returns
+// or throws can change what the agent does.
+const safely = (handler) => (event, ctx) => {
+	try {
+		handler(event, ctx);
+	} catch {}
+};
+
+// idOf keeps an ID within what floe takes, as some providers' are very long.
+const idOf = (id) => {
+	const text = String(id);
+	return text.length <= 200 ? text : createHash("sha256").update(text).digest("hex");
+};
+
+const brief = (text) => (typeof text === "string" && text ? text.slice(0, 1000) : undefined);
+
+const absolute = (dir) => (typeof dir === "string" && isAbsolute(dir) ? dir : undefined);
+
+// endOf tells how a run ended by its last answer.
+function endOf(messages) {
+	const last = (messages ?? []).findLast((m) => m?.role === "assistant");
+	switch (last?.stopReason) {
+		case "error":
+			return { how: "failed", why: brief(last.errorMessage) };
+		case "aborted":
+			return { how: "interrupted" };
+	}
+	return { how: "completed" };
+}
+
+// follow keeps track of what floe was told of the session a window shows.
+function follow(link) {
+	// Turns have no IDs of their own. Another process can go on with a
+	// conversation, so these are for this one.
+	const turns = `${process.pid}-${Date.now()}`;
+	let count = 0;
+	let conversation;
+	let turn;
+	let asks = 0;
+	const say = (event) => link.say({ conversation, ...event });
+
+	const lead = {
+		get busy() {
+			return turn !== undefined;
+		},
+		in(id, dir) {
+			if (conversation !== undefined && id !== conversation) lead.rest({ how: "interrupted" });
+			conversation = id;
+			say({ event: "started", dir: absolute(dir) });
+		},
+		work() {
+			if (turn !== undefined) return;
+			turn = `${turns}-${++count}`;
+			say({ event: "turn_started", turn });
+		},
+		rest(end) {
+			if (turn === undefined) return;
+			say({ event: "turn_ended", turn, ...end });
+			turn = undefined;
+		},
+		toolBegan(call, tool) {
+			lead.work();
+			say({ event: "tool_started", turn, call: idOf(call), tool });
+		},
+		toolEnded(call, tool) {
+			say({ event: "tool_ended", turn, call: idOf(call), tool });
+		},
+		// ask returns what settles the request.
+		ask(kind, text, call) {
+			const request = `${turns}-ask-${++asks}`;
+			say({ event: "asked", turn, request, kind, text: brief(text), call: call && idOf(call) });
+			return (how) => say({ event: "settled", request, how });
+		},
+	};
+	return lead;
+}

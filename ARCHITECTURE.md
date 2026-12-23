@@ -564,6 +564,32 @@ rests. Codex's (0.180.0):
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
 
+#### Extensions that run inside the agent
+
+Pi and OMP load JavaScript of the user's into their own process, so floe's part
+there is an extension that writes to one `floe agent observe` for as long as a
+session runs ([below](#agents-that-say-what-happens-in-floes-words)). The file is all
+floe's (`ownFiles` in `adapter/hooks/files.go`), and is made of `extension_link.js`, which
+both have, and `pi_extension.js` or `omp_extension.js`. OMP began as Pi, but their events
+are no longer the same:
+
+- Pi's (1.11.0) `agent_end` can be followed by a retry, so its `agent_settled` ends a
+  turn. Versions without that get no events at all, as their turns would never end.
+  Dialogs of extensions (`ui_prompt_start`) are the only thing Pi waits for.
+- OMP's (19.8.12) `agent_end` says itself whether the run goes on. If it only waits for
+  background work it rests, as far as floe is concerned.
+- OMP runs a copy of the extension for each subagent, perhaps in a thread of its own,
+  and `ctx.agent` says which. The start and the end of a subagent are on the event bus
+  of the session that started it. A subagent is never asked for permission.
+- Both can be told to use one directory, by `PI_CODING_AGENT_DIR`. So the files have
+  names of their own, and each does nothing in the other agent.
+- An extension of someone else's can run more sessions in the process. The first one
+  is the window's, and the others say nothing.
+
+Their tests play scripts of events (`testdata/extensions`) to the extensions with node
+or bun, or with the runtime that `FLOE_TEST_JS` names, and are skipped without. What the
+extensions write is kept beside the scripts and goes through a lifecycle in any case.
+
 #### Whose hook it is
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the
