@@ -31,6 +31,10 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	sweep, err := startSweeper(dir)
+	if err != nil {
+		panic(err)
+	}
 	binary = filepath.Join(dir, "floe")
 	build := exec.Command("go", "build", "-o", binary, "../cmd/floe")
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
@@ -48,7 +52,11 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
 	code := m.Run()
-	os.RemoveAll(dir)
+	if err := checkNoServers(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		code = max(code, 1)
+	}
+	sweep()
 	os.Exit(code)
 }
 
@@ -171,6 +179,7 @@ func launchWith(t *testing.T, o options) *term {
 	if o.binary == "" {
 		o.binary = binary
 	}
+	serverStates[o.runtime] = append(serverStates[o.runtime], o.state)
 	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
@@ -224,11 +233,8 @@ func launchWith(t *testing.T, o options) *term {
 		cmd.Process.Kill()
 		<-tm.done
 		f.Close()
-		// Stop this test's server too, unless it already stopped. Never
-		// without env: that would find the user's own server.
-		kill := exec.Command(binary, "kill-server")
-		kill.Env = env
-		_ = kill.Run()
+		// Never without env: that would find the user's own server.
+		stopServer(t, env, o.runtime)
 	})
 	return tm
 }

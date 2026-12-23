@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -129,7 +128,7 @@ func TestKillingTheLastSessionStopsTheServer(t *testing.T) {
 	tm.waitFor(" 2 sh ")
 	tm.prefix("q")
 	tm.waitExit()
-	waitServerGone(t, tm.env)
+	waitServerGone(t, runtime)
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitFor(" 1 sh ")
@@ -154,18 +153,17 @@ func TestRestoredWindowsDoNotKeepOldProgramTitles(t *testing.T) {
 	again.waitFor("╭─ 1 sh ")
 }
 
-func waitServerGone(t *testing.T, env []string) {
+// waitServerGone waits for a server to stop by itself.
+func waitServerGone(t *testing.T, runtime string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		cmd := exec.Command(binary, "kill-server")
-		cmd.Env = env
-		out, err := cmd.CombinedOutput()
-		if err != nil && strings.Contains(string(out), "no floe server is running") {
+		pid, running := serverRunning(t, runtime)
+		if !running {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the server is still running: %s", out)
+			t.Fatalf("the server, process %d, is still running", pid)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
