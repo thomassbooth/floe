@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agentdialog"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -48,7 +49,7 @@ type answering struct {
 	kind string
 	// call is the tool call that asks.
 	call  string
-	plan  *domain.AnswerPlan
+	plan  agentdialog.Plan
 	reply func(domain.Result)
 	begun time.Time
 	// deadline ends it, with a reason that depends on how far it got.
@@ -92,10 +93,14 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) *
 	if err := q.Check(c.Answers); err != nil {
 		return fail(err)
 	}
+	driver, ok := s.agents.driver(c.Pane)
+	if !ok {
+		return fail(domain.ErrQuestionGone)
+	}
 	_, call := s.agents.question(c.Pane)
 	now := s.now()
 	s.open[c.Pane] = &answering{
-		kind: w.Agent.Kind, call: call, plan: domain.NewAnswerPlan(q, c.Answers), reply: reply,
+		kind: w.Agent.Kind, call: call, plan: driver.Plan(q, c.Answers), reply: reply,
 		begun: now, deadline: now.Add(answerStart),
 	}
 	return s.advance(c.Pane)
@@ -127,7 +132,7 @@ func (s *answerService) advance(pane domain.PaneID) *domain.Session {
 	}
 	if !shown {
 		a.steady = nil
-		return s.expire(pane, a, domain.ErrOtherScreen)
+		return s.expire(pane, a, agentdialog.ErrOtherScreen)
 	}
 	if !d.Equal(a.steady) {
 		a.steady, a.steadyAt = &d, s.now()
@@ -140,18 +145,18 @@ func (s *answerService) advance(pane domain.PaneID) *domain.Session {
 	}
 	step, err := a.plan.Next(d)
 	switch {
-	case errors.Is(err, domain.ErrOtherScreen):
+	case errors.Is(err, agentdialog.ErrOtherScreen):
 		return s.expire(pane, a, err)
 	case err != nil:
 		return s.finish(pane, err)
 	}
 	if settled := a.steadyAt.Add(answerSettle); s.now().Before(settled) {
 		s.wake(settled)
-		return s.expire(pane, a, domain.ErrOtherScreen)
+		return s.expire(pane, a, agentdialog.ErrOtherScreen)
 	}
 	if !s.host.TypeAt(pane, version, step.Key, step.Text) {
 		// The screen has changed since, which brings advance back.
-		return s.expire(pane, a, domain.ErrOtherScreen)
+		return s.expire(pane, a, agentdialog.ErrOtherScreen)
 	}
 	s.activity.typed(pane)
 	a.typed, a.done, a.submitted = true, step.Done, step.Final

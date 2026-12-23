@@ -1,19 +1,18 @@
-package main
+package cli
 
 import (
 	"strings"
 
-	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-func readAgent(args []string) error {
-	return readWindow("agent read", args, true)
+func (a *App) readAgent(args []string) error {
+	return a.readWindow("agent read", args, true)
 }
 
 // screenText is a pane's screen, with scrollback its history too, without
 // trailing blanks. It reports false if the pane has gone.
-func screenText(client *remote.Client, pane domain.PaneID, scrollback bool) ([]string, bool) {
+func screenText(client Server, pane domain.PaneID, scrollback bool) ([]string, bool) {
 	screen, ok := client.Grid(pane, 0)
 	if !ok {
 		return nil, false

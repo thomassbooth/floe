@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -12,7 +12,7 @@ import (
 
 const defaultReadyTimeout = time.Minute
 
-func startAgent(args []string) error {
+func (a *App) startAgent(args []string) error {
 	flags := newFlags("agent start")
 	session := flags.String("session", "", "the session to open the window in")
 	dir := flags.String("dir", "", "the directory to run in")
@@ -60,7 +60,7 @@ func startAgent(args []string) error {
 		}
 	}
 
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -7,30 +7,28 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/input"
 )
 
 // listKeys fails if keybinds.conf has problems, after listing them.
-func listKeys(w io.Writer) error {
-	path, err := settings.KeybindsPath()
+func (a *App) listKeys(w io.Writer) error {
+	kb, err := a.opts.Keybinds()
 	if err != nil {
 		return err
 	}
-	km, errs := settings.ReadKeybinds(path)
-	if len(errs) > 0 {
-		for _, err := range errs {
+	if len(kb.Problems) > 0 {
+		for _, err := range kb.Problems {
 			fmt.Fprintln(w, "floe:", err)
 		}
 		return errors.New("fix keybinds.conf to see your keys")
 	}
-	fmt.Fprintf(w, "# Change these in %s.\n\n", path)
-	fmt.Fprintf(w, "prefix %s\n\n", km.Prefix)
+	fmt.Fprintf(w, "# Change these in %s.\n\n", kb.Path)
+	fmt.Fprintf(w, "prefix %s\n\n", kb.Keymap.Prefix)
 	fmt.Fprintln(w, "# After the prefix: bind <key> <action>")
-	writeBindings(w, km.Bindings)
+	writeBindings(w, kb.Keymap.Bindings)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "# In arrange mode: bind --arrange <key> <action>")
-	writeBindings(w, km.Arrange)
+	writeBindings(w, kb.Keymap.Arrange)
 	return nil
 }
 

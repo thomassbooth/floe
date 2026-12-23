@@ -1,0 +1,48 @@
+package main
+
+import (
+	"os"
+
+	"github.com/thomassbooth/floe/internal/adapter/cli"
+	"github.com/thomassbooth/floe/internal/adapter/settings"
+	"github.com/thomassbooth/floe/internal/adapter/socket"
+)
+
+// commandLine connects floe's commands to the server and the settings.
+func commandLine() *cli.App {
+	return cli.New(cli.Options{
+		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
+		NotRunning:  socket.ErrNotRunning,
+		DialOrStart: func() (cli.Server, error) { return dialCommands(startOne) },
+		Attach:      runClient,
+		KillServer:  killServer,
+		Keybinds:    readKeybinds,
+		Release:     release(),
+	})
+}
+
+func dialCommands(missing whenNotRunning) (cli.Server, error) {
+	client, err := dialServer(serverPath(), missing)
+	if err != nil {
+		// A nil *remote.Client would be a Server that is not nil.
+		return nil, err
+	}
+	return client, nil
+}
+
+// serverPath prefers the server that runs this window.
+func serverPath() string {
+	if path := os.Getenv(insideEnv); path != "" {
+		return path
+	}
+	return socket.DefaultPath()
+}
+
+func readKeybinds() (cli.Keybinds, error) {
+	path, err := settings.KeybindsPath()
+	if err != nil {
+		return cli.Keybinds{}, err
+	}
+	km, problems := settings.ReadKeybinds(path)
+	return cli.Keybinds{Path: path, Keymap: km, Problems: problems}, nil
+}

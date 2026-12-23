@@ -27,7 +27,8 @@ var rules = map[string]struct {
 	"internal/input":            {project: []string{"internal/domain"}},
 	"internal/protocol":         {project: []string{"internal/domain"}},
 	"internal/script":           {project: []string{"internal/domain", "internal/input"}},
-	"internal/service":          {project: []string{"internal/domain", "internal/queue"}},
+	"internal/agentdialog":      {project: []string{"internal/domain"}},
+	"internal/service":          {project: []string{"internal/agentdialog", "internal/domain", "internal/queue"}},
 	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
 	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
 	"internal/adapter/terminal": {project: []string{"internal/domain", "internal/queue"}, thirdParty: true},
@@ -35,9 +36,10 @@ var rules = map[string]struct {
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/worktree", "internal/domain", "internal/input", "internal/script"}},
 	"internal/adapter/hooks":    {project: []string{"internal/atomicfile", "internal/domain"}},
 	"internal/adapter/worktree": {},
-	"cmd/floe":                  {project: []string{"internal/adapter/hooks", "internal/adapter/opener", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/adapter/worktree", "internal/domain", "internal/input", "internal/script", "internal/service"}, thirdParty: true},
+	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/service"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 
