@@ -59,6 +59,7 @@ flowchart TB
 
     subgraph adaptersIn["Adapters in: drive the service"]
         ui["<b>ui</b>"]
+        cli["<b>cli</b>"]
         remote["<b>remote</b>"]
     end
 
@@ -86,7 +87,9 @@ flowchart TB
         atomicfile["<b>atomicfile</b>"]
     end
 
-    cmd --> ui & remote & service & terminal & store & settings & socket & opener & hooks & worktree & script
+    cmd --> ui & cli & remote & service & domain
+    cmd --> terminal & store & settings & socket & opener
+    cli --> hooks & worktree & script & input & domain
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & queue
@@ -103,7 +106,7 @@ flowchart TB
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,domain coreStyle
-    class ui,remote inStyle
+    class ui,cli,remote inStyle
     class terminal,store,settings,socket,opener,hooks,worktree outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
 ```
@@ -112,7 +115,7 @@ flowchart TB
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
-| Adapters in | `adapter/ui`, `adapter/remote` | Drive the service: the terminal UI, and the socket bridge |
+| Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees |
 | Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
@@ -150,13 +153,15 @@ sequenceDiagram
 
 Each of floe's commands for scripts, such as `floe split-right` or
 `floe run`, is a short-lived client of its own. The commands are listed in
-`cmd/floe/commands.go`, which also makes one for every key binding a
+`adapter/cli/commands.go`, which also makes one for every key binding a
 script can use, with the words `script` turns into a command, named as
 the bindings are. A command resolves its `-t` target to a window with
 `ListWindows`, or a session with `ListSessions`, then sends one command
 wrapped in `domain.Scripted`, with that window's pane, or the session, or
 else the pane from `FLOE_PANE`. It waits for the result, prints what it
-says and exits. It never attaches to a session, so it cannot change
+says and exits. `cli` knows the server only as its `cli.Server` port;
+`cmd/floe/commandline.go` gives it the connection, and what else it needs
+of floe's processes. A command never attaches to a session, so it cannot change
 anyone's screen size or which session they see. The service turns the
 pane into its session and window, aims the command at that window instead
 of the focused one, and decides what a script may send
@@ -320,7 +325,7 @@ either of them.
 | Something drawn beside the windows, like the sidebar (`adapter/ui/sidebar.go`) | The UI tells the server its area is narrower and keeps the server's snapshot as `layout` and a copy moved right by `sessionX` as `snap`. It moves `sessionX` only once the server's snapshot for the new area arrives, so windows never show cut off for a moment. Everything else works in screen cells on `snap`; only commands that carry a position back to the server, `PlaceWindow` and `ResizeWindowEdge`, take the offset off |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go`, `drag.go`, `selection.go` and `scroll.go` |
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |
-| A command for scripts | `cmd/floe/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
+| A command for scripts | `adapter/cli/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |

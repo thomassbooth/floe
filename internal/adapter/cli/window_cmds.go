@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -30,7 +30,7 @@ else a shell. A window running COMMAND closes when it exits, so to keep
 what a command prints, open a shell and type the command into it with
 floe run.`
 
-func windowCommands() []command {
+func (a *App) windowCommands() []command {
 	return []command{
 		{
 			name: "new-window", group: groupWindows, script: true,
@@ -40,42 +40,42 @@ func windowCommands() []command {
                TARGET; else in this session, inside floe, or the most
                recently used one
 ` + openHelp,
-			run: func(args []string) error { return openWindow("new-window", args, false, 0) },
+			run: func(args []string) error { return a.openWindow("new-window", args, false, 0) },
 		},
 		{
 			name: "split-right", group: groupWindows, script: true,
 			args:    "[-t TARGET] [-c DIR] [--name NAME] [--no-focus] [--json] [COMMAND [ARGS...]]",
 			summary: "split a window, open one on its right and print its TARGET",
 			help:    targetHelp + "\n" + openHelp + "\n\n" + script.TargetHelp,
-			run:     func(args []string) error { return openWindow("split-right", args, true, domain.Right) },
+			run:     func(args []string) error { return a.openWindow("split-right", args, true, domain.Right) },
 		},
 		{
 			name: "split-down", group: groupWindows, script: true,
 			args:    "[-t TARGET] [-c DIR] [--name NAME] [--no-focus] [--json] [COMMAND [ARGS...]]",
 			summary: "split a window, open one below it and print its TARGET",
 			help:    targetHelp + "\n" + openHelp + "\n\n" + script.TargetHelp,
-			run:     func(args []string) error { return openWindow("split-down", args, true, domain.Down) },
+			run:     func(args []string) error { return a.openWindow("split-down", args, true, domain.Down) },
 		},
 		{
 			name: "rename-window", group: groupWindows, script: true,
 			args:    "[-t TARGET] NAME",
 			summary: "name a window; the name shows in its title, tab and sidebar",
 			help:    targetHelp + "\n\nThe name stays until the window is renamed.\n\n" + script.TargetHelp,
-			run:     renameWindow,
+			run:     a.renameWindow,
 		},
 		{
 			name: "kill-window", group: groupWindows, script: true,
 			args:    "[-t TARGET]",
 			summary: "close a window and end its program; close does the same",
 			help:    targetHelp + "\n\n" + script.TargetHelp,
-			run:     func(args []string) error { return onWindow("kill-window", args, domain.CloseWindow{}) },
+			run:     func(args []string) error { return a.onWindow("kill-window", args, domain.CloseWindow{}) },
 		},
 		{
 			name: "close", group: groupWindows, script: true, hidden: true,
 			args:    "[-t TARGET]",
 			summary: "close a window and end its program, as kill-window does",
 			help:    targetHelp + "\n\n" + script.TargetHelp,
-			run:     func(args []string) error { return onWindow("close", args, domain.CloseWindow{}) },
+			run:     func(args []string) error { return a.onWindow("close", args, domain.CloseWindow{}) },
 		},
 		{
 			name: "focus-window", group: groupWindows, script: true,
@@ -91,7 +91,7 @@ A minimized window comes back. Every terminal showing the window's
 session sees it focused. Without --switch no terminal changes session.
 
 ` + script.TargetHelp,
-			run: focusWindow,
+			run: a.focusWindow,
 		},
 	}
 }
@@ -129,7 +129,7 @@ func addOpenFlags(flags *flag.FlagSet) openFlags {
 	}
 }
 
-func openWindow(name string, args []string, split bool, side domain.Direction) error {
+func (a *App) openWindow(name string, args []string, split bool, side domain.Direction) error {
 	flags := newFlags(name)
 	f := addOpenFlags(flags)
 	command, err := parseFlags(flags, args)
@@ -145,7 +145,7 @@ func openWindow(name string, args []string, split bool, side domain.Direction) e
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		var r domain.Result
 		if split {
 			r = c.script(*f.target, create)
@@ -166,16 +166,16 @@ func openWindow(name string, args []string, split bool, side domain.Direction) e
 // window it names; with no target, this session or the most recently used.
 func (c *serverConn) inSession(target string, cmd domain.Command) domain.Result {
 	if target == "" {
-		return request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
+		return Request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
 	}
 	if s, err := c.session(target); err == nil {
-		return request(c.client, domain.Scripted{Session: s.ID, Command: cmd})
+		return Request(c.client, domain.Scripted{Session: s.ID, Command: cmd})
 	}
 	w, _, err := c.resolve(target)
 	if err != nil {
 		return domain.Result{Err: fmt.Errorf("no session or window %q", target)}
 	}
-	return request(c.client, domain.Scripted{Session: w.Session, Command: cmd})
+	return Request(c.client, domain.Scripted{Session: w.Session, Command: cmd})
 }
 
 // absDir makes dir absolute, since the server runs elsewhere.
@@ -199,7 +199,7 @@ func programFor(command []string) (domain.Program, error) {
 	return domain.Program{Args: append([]string{path}, command[1:]...), Env: os.Environ()}, nil
 }
 
-func renameWindow(args []string) error {
+func (a *App) renameWindow(args []string) error {
 	flags := newFlags("rename-window")
 	target := flags.String("t", "", "the window to rename")
 	rest, err := parseArgs(flags, args)
@@ -210,7 +210,7 @@ func renameWindow(args []string) error {
 	if strings.TrimSpace(name) == "" {
 		return usageErr(fmt.Errorf("rename-window takes the NAME to give the window (%s)", helpHint(flags)))
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		return c.script(*target, domain.RenameWindow{Name: name}).Err
 	})
 }
@@ -219,7 +219,7 @@ type focusJSON struct {
 	ClientPID *int `json:"client_pid"`
 }
 
-func focusWindow(args []string) error {
+func (a *App) focusWindow(args []string) error {
 	flags := newFlags("focus-window")
 	target := flags.String("t", "", "the window to focus")
 	show := flags.Bool("switch", false, "switch a terminal to the window's session")
@@ -231,7 +231,7 @@ func focusWindow(args []string) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments but -t TARGET, --switch and --json"); err != nil {
 		return err
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		r := c.script(*target, domain.FocusWindow{Switch: *show})
 		if r.Err != nil || !*asJSON {
 			return r.Err
@@ -244,7 +244,7 @@ func focusWindow(args []string) error {
 	})
 }
 
-func onWindow(name string, args []string, cmd domain.Command) error {
+func (a *App) onWindow(name string, args []string, cmd domain.Command) error {
 	flags := newFlags(name)
 	target := flags.String("t", "", "the window to act on")
 	rest, err := parseArgs(flags, args)
@@ -254,14 +254,14 @@ func onWindow(name string, args []string, cmd domain.Command) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments but -t TARGET"); err != nil {
 		return err
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		return c.script(*target, cmd).Err
 	})
 }
 
 // arrangeCommand makes a command of a scriptable key binding, such as tidy
 // or resize-right, acting on the window -t names.
-func arrangeCommand(m script.Message) command {
+func (a *App) arrangeCommand(m script.Message) command {
 	args := "[-t TARGET]"
 	if m.Args != "" {
 		args += " " + m.Args
@@ -281,7 +281,7 @@ func arrangeCommand(m script.Message) command {
 			if err != nil {
 				return usageErr(err)
 			}
-			return withServer(func(c *serverConn) error {
+			return a.withServer(func(c *serverConn) error {
 				return c.script(*target, cmd).Err
 			})
 		},

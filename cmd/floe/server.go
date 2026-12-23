@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
@@ -21,9 +22,6 @@ import (
 // insideEnv holds the server's socket in every pane, so floe can tell it
 // runs inside itself.
 const insideEnv = "FLOE"
-
-// paneEnv holds each pane's ID, so floe's commands act on their window.
-const paneEnv = "FLOE_PANE"
 
 // binEnv holds the server's floe binary in every pane, so an agent's hooks
 // reach the server with a floe of the same build.
@@ -102,7 +100,7 @@ func serve(ready func(string)) error {
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
 		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + exe},
-		PaneEnv: paneEnv,
+		PaneEnv: cli.PaneEnv,
 	})
 	defer host.Close()
 	svc := service.New(host, service.Options{

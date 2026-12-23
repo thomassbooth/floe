@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"fmt"
@@ -18,30 +18,30 @@ were commands of their own.
 Commands:
 `
 
-func otherCommands() []command {
+func (a *App) otherCommands() []command {
 	return []command{
 		{
 			name: "agent", group: groupAgents,
 			args:    "COMMAND [ARGUMENTS]",
 			summary: "see, start, prompt and wait for coding agents",
-			run:     runAgent,
+			run:     a.runAgent,
 		},
 		{
 			name: "keys", group: groupOther,
 			summary: "list every key binding, as set in keybinds.conf",
-			run:     func([]string) error { return listKeys(os.Stdout) },
+			run:     func([]string) error { return a.listKeys(os.Stdout) },
 		},
 		{
 			name: "msg", group: groupOther,
 			args:    "COMMAND [ARGUMENTS]",
 			summary: "the same as floe COMMAND, for older scripts",
-			run:     sendMessage,
+			run:     a.sendMessage,
 		},
 		{
 			name: "version", group: groupOther,
 			summary: "show the version",
 			run: func([]string) error {
-				fmt.Println("floe", release())
+				fmt.Println("floe", a.opts.Release)
 				return nil
 			},
 		},
@@ -50,7 +50,7 @@ func otherCommands() []command {
 			args:    "[COMMAND]",
 			summary: "show this help, or what a command takes",
 			run: func([]string) error {
-				printUsage(os.Stdout)
+				a.printUsage(os.Stdout)
 				return nil
 			},
 		},
@@ -58,34 +58,34 @@ func otherCommands() []command {
 }
 
 // sendMessage runs a scriptable command by name, as floe msg always has.
-func sendMessage(args []string) error {
+func (a *App) sendMessage(args []string) error {
 	if len(args) == 0 || isHelp(args[0]) {
-		return listMessages(os.Stdout)
+		return a.listMessages(os.Stdout)
 	}
-	cmd, ok := findCommand(args[0])
+	cmd, ok := a.findCommand(args[0])
 	if !ok || !cmd.script {
 		return unknownCommand(args[0], "floe msg help lists them")
 	}
-	return runCommand(args)
+	return a.Run(args)
 }
 
 // currentPane is zero outside floe.
 func currentPane() (domain.PaneID, error) {
-	v := os.Getenv(paneEnv)
+	v := os.Getenv(PaneEnv)
 	if v == "" {
 		return 0, nil
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		return 0, fmt.Errorf("%s=%q is not a pane; unset it to act on the focused window", paneEnv, v)
+		return 0, fmt.Errorf("%s=%q is not a pane; unset it to act on the focused window", PaneEnv, v)
 	}
 	return domain.PaneID(n), nil
 }
 
-func listMessages(w io.Writer) error {
+func (a *App) listMessages(w io.Writer) error {
 	fmt.Fprint(w, msgUsage)
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	for _, c := range commands {
+	for _, c := range a.commands {
 		if c.script && !c.hidden {
 			fmt.Fprintf(tw, "  %s\t%s\n", c.name, c.summary)
 		}

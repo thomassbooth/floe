@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
@@ -114,7 +113,7 @@ func uninstallSkill(path string) error {
 	return nil
 }
 
-func agentStatus(args []string) error {
+func (a *App) agentStatus(args []string) error {
 	flags := newFlags("agent status")
 	settings := flags.String("settings", "", "Claude Code's settings file")
 	rest, err := parseArgs(flags, args)
@@ -129,9 +128,9 @@ func agentStatus(args []string) error {
 	if err != nil {
 		return err
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	switch {
-	case errors.Is(err, socket.ErrNotRunning):
+	case errors.Is(err, a.opts.NotRunning):
 		fmt.Println("server:       not running")
 	case err != nil:
 		fmt.Printf("server:       %v\n", err)

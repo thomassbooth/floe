@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -158,7 +158,7 @@ func blockedError(a domain.Agent) error {
 	return &exitError{code: exitBlocked, err: errors.New(msg)}
 }
 
-func waitAgent(args []string) error {
+func (a *App) waitAgent(args []string) error {
 	flags := newFlags("agent wait")
 	want := flags.String("until", "done", "the state to wait for")
 	timeout := flags.Duration("timeout", 0, "how long to wait at most")
@@ -172,7 +172,7 @@ func waitAgent(args []string) error {
 	if !slices.Contains(untilStates, *want) {
 		return usageErr(fmt.Errorf("agent wait: --until takes %s, not %q", strings.Join(untilStates, ", "), *want))
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ func first(args []string) string {
 	return args[0]
 }
 
-func promptAgent(args []string) error {
+func (a *App) promptAgent(args []string) error {
 	flags := newFlags("agent prompt")
 	wait := flags.Bool("wait", false, "wait for the agent to work on the prompt")
 	timeout := flags.Duration("timeout", 0, "how long --wait waits at most")
@@ -219,7 +219,7 @@ func promptAgent(args []string) error {
 	if err := wantArgs(flags, rest, 2, 2, "a TARGET and the TEXT of the prompt"); err != nil {
 		return err
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}

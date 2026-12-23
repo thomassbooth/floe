@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -60,8 +60,8 @@ func TestExitCodes(t *testing.T) {
 		{usageErr(errors.New("bad flag")), 2},
 		{describe(&exitError{code: exitTimeout, err: errTimedOut}, domain.WindowInfo{SessionName: "s", Window: 1}, "to be idle"), 124},
 	} {
-		if got := exitCode(tc.err); got != tc.code {
-			t.Errorf("exitCode(%v) = %d, want %d", tc.err, got, tc.code)
+		if got := ExitCode(tc.err); got != tc.code {
+			t.Errorf("ExitCode(%v) = %d, want %d", tc.err, got, tc.code)
 		}
 	}
 	err := describe(&exitError{code: exitTimeout, err: errTimedOut}, domain.WindowInfo{SessionName: "s", Window: 1}, "to be idle")
@@ -102,7 +102,7 @@ func TestUntil(t *testing.T) {
 		done, err := until(tc.want, tc.s, tc.seenAgent)
 		code := 0
 		if err != nil {
-			code = exitCode(err)
+			code = ExitCode(err)
 		}
 		if done != tc.done || code != tc.code {
 			t.Errorf("until %s with %+v (seen %v): got %v, code %d; want %v, %d", tc.want, tc.s, tc.seenAgent, done, code, tc.done, tc.code)

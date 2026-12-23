@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -102,24 +102,24 @@ Agents other than Claude Code can report what they do by running
 their environment says which window they are in.
 `
 
-func runAgent(args []string) error {
+func (a *App) runAgent(args []string) error {
 	if len(args) == 0 || isHelp(args[0]) {
 		fmt.Print(agentUsage)
 		return nil
 	}
 	agentCommands := map[string]func([]string) error{
-		"list":      listAgents,
-		"start":     startAgent,
-		"prompt":    promptAgent,
-		"answer":    answerAgent,
-		"wait":      waitAgent,
-		"read":      readAgent,
-		"events":    agentEvents,
-		"describe":  describeAgent,
-		"report":    reportAgent,
+		"list":      a.listAgents,
+		"start":     a.startAgent,
+		"prompt":    a.promptAgent,
+		"answer":    a.answerAgent,
+		"wait":      a.waitAgent,
+		"read":      a.readAgent,
+		"events":    a.agentEvents,
+		"describe":  a.describeAgent,
+		"report":    a.reportAgent,
 		"install":   installHooks,
 		"uninstall": uninstallHooks,
-		"status":    agentStatus,
+		"status":    a.agentStatus,
 	}
 	run, ok := agentCommands[args[0]]
 	if !ok {
