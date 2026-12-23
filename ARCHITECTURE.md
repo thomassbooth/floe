@@ -608,7 +608,65 @@ rests. Codex's (0.180.0):
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
 
+`AntigravityObservations` (`adapter/hooks/antigravity_observe.go`) is for
+Antigravity CLI. Its hooks go under a name of floe's own in a file that maps names
+to hooks. As its documentation has it (1.6.3):
+
+- `PreInvocation` comes before every call of the model, not only the first of a
+  turn. So it is taken as a prompt each time, which adds nothing to a turn that
+  goes on.
+- `Stop` says how a turn ended, a cancelled one included.
+- No hook tells of a permission prompt, so only the screen shows it.
+- A subagent is a conversation of its own that names its root. Versions before
+  1.5.22 do not name it, and floe then says nothing rather than take a subagent
+  for the agent itself.
+- Its server (`agy server`) runs the hooks of several windows and nothing says
+  which, so floe goes by the screens of those.
+- A hook has to print JSON, or it counts as failed.
+
+`GrokObservations` (`adapter/hooks/grok_observe.go`) is for Grok CLI, whose source
+(xai-org/grok-build, 1.0.45) says:
+
+- It reads every file in its directory of hooks, so floe has one of its own there.
+  It runs no hook that names an unset variable without a default, hence
+  `${FLOE_PANE:-}` in `grokCommand`.
+- A `promptId` is a turn's ID, but only prompts and ends carry it. The end of a turn
+  that was interrupted can come after the next prompt.
+- `Stop`, `StopFailure` and `StopCancelled` tell a turn's end between them. A few
+  turns, such as one that is rewound, have none; for those there is `idle_prompt`,
+  a minute later.
+- What a subagent does has the subagent's session ID, and `subagentType` to tell it
+  from the lead's. A permission prompt has neither, so whose it is stays open.
+- That permission was given is not said. Calls are got ready one by one, so the next
+  one tells that whatever was asked is settled.
+- With a leader (`grok agent leader`), one process runs the hooks of several
+  windows, and nothing says which, so floe goes by the screens of those.
+
+Letta Code has no adapter but a mod (`adapter/hooks/letta_mod.mjs`), JavaScript
+that Letta runs in its own process, which writes to `floe agent observe`. Its
+events (`src/mods/types.ts` in letta-ai/letta-code, 0.34.117) come only for a turn
+that finishes: one that is interrupted or fails has no end, and an approval no
+event, so those need rules for its screen that are sure. Its hooks in
+`settings.json` tell no more, and one for `PermissionRequest` that succeeds allows
+the call, so floe must never install that. A subagent is a process of its own, in
+which the mod does nothing.
+
+Some have nothing that floe could install without being wrong at times:
+
+- Devin CLI runs hooks for prompts, tools, permission and `Stop`, but its
+  documentation has none for a turn that is interrupted or fails, nor says how to
+  tell a subagent's from its own.
+- Hermes Agent (1.0) runs the plugins of all windows in one gateway, which does
+  not know the window. Its windows do report the conversation as Codex's do (OSC
+  7577), so a plugin could work once `titleReader` reads that.
+- Gemini CLI has no hook for a turn that is interrupted or fails either, and keeps
+  its hooks in settings with comments.
+
 #### Whose hook it is
+
+Some harnesses run the hooks in Claude Code's settings as their own. floe's hook
+for Claude Code then says nothing (`hooks.RunByAnother`), or that agent would be
+taken for Claude Code and what its own hooks say be refused.
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the
 agent's process, and those above it tell whether that agent is itself run by

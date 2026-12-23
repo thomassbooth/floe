@@ -410,16 +410,16 @@ node or python:
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | yes | - | - | - |
 | OMP | `omp` | yes | - | - | - |
-| Antigravity CLI | `antigravity` | yes | - | - | - |
+| Antigravity CLI | `antigravity` | yes | - | yes | - |
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
 | Droid | `droid` | yes | - | - | - |
-| Grok CLI | `grok` | yes | - | - | - |
+| Grok CLI | `grok` | yes | - | yes | - |
 | Hermes Agent | `hermes` | yes | - | - | - |
 | Kilo Code CLI | `kilo` | yes | - | yes | - |
 | Kimi Code CLI | `kimi` | yes | - | - | - |
 | Kiro CLI | `kiro` | yes | - | - | - |
-| Letta Code | `letta` | yes | - | - | - |
+| Letta Code | `letta` | yes | - | yes | - |
 | Maki | `maki` | yes | - | - | - |
 | MastraCode | `mastracode` | yes | - | - | - |
 | Muse Code | `muse` | yes | - | - | - |
@@ -444,17 +444,19 @@ goes by the signs that most agents share, and else by whether the screen
 keeps changing. What you type, a blinking cursor, a clock and a resize do not
 count as changes.
 
-Reading the screen is a good guess. Some agents can tell floe exactly what
-they are doing, through their hooks or a plugin. Run this once for each you use:
+Reading the screen is a good guess. The agents with "yes" under Hooks can tell
+floe exactly what they are doing, through their hooks or a plugin. Run this once
+for each you use, by its name from the table:
 
 ```sh
-floe agent install claude    # outside floe, the hooks do nothing
-floe agent install codex     # then trust them in Codex, see below
-floe agent install opencode  # a plugin, as for kilo
-floe agent uninstall claude  # takes out floe's hooks and skill, and only those
+floe agent install claude    # outside floe, it does nothing
+floe agent install codex     # then trust the hooks in Codex, see below
+floe agent install opencode
+floe agent uninstall claude  # takes out what floe put there, and only that
 ```
 
-With these floe also knows every subagent that an agent starts, with what it was asked to do. A window stays at work while a
+With these floe also knows the subagents that most of them start, with what each
+was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts.
@@ -510,6 +512,19 @@ do not say which session a window shows, so floe takes it to be the one you last
 prompted there. One that shows the sessions of a server elsewhere, as with
 `opencode attach`, says nothing.
 
+What the others tell, and where it goes:
+
+- **Antigravity CLI** (1.5.22 or later): turns and how they end, tool calls,
+  questions and subagents, by hooks under the name `floe` in
+  `~/.gemini/config/hooks.json`. floe sees permission prompts on its screen, and
+  goes by the screen alone when windows share its server (`agy --server`).
+- **Grok CLI** (1.0.4 or later): the same and permission prompts, by a file of
+  floe's own in `$GROK_HOME/hooks`, or else `~/.grok/hooks`. That you allowed
+  something shows with its next tool call or on its screen.
+- **Letta Code**: turns that finish and tool calls, by a mod of floe's own in
+  `~/.letta/mods`. Approvals, and turns that you interrupt or that fail, floe sees
+  on its screen.
+
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
@@ -535,9 +550,8 @@ What you see:
   tell which, so it never says "done" of it and types no prompt into it.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only the hooks of Claude Code, the
-  plugins for OpenCode and Kilo Code, or an agent's own with
-  `floe agent observe` say it. While
+  tell that from the screen: the agent's hooks or plugin have to say it, or its
+  own with `floe agent observe`, and not every agent does. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
   with `✗` for those that failed until you have looked,

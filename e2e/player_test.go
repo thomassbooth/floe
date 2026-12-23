@@ -60,7 +60,7 @@ const (
 
 // playerNames are the names it runs under. floe does not know the teller, and
 // of gemini and aider only their screens.
-var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "kilo", "teller", outsidePlayer}
+var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "kilo", "teller", "agy", "grok", "letta", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or the shell command Hook as
 // one, or floe with Args, or do as the line Do says, or run another player named

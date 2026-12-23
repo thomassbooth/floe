@@ -97,9 +97,10 @@ Commands:
         what floe sees on its screen until it reports none
   report --hook [STATE] [--kind NAME]
         the same, from an agent's hook: reads the hook's JSON on stdin and
-        goes by its event, for ` + harnessNames(" and ", " (the default)") + `. A hook of
-        any other NAME has to give the STATE, and a blocked agent's message
-        is taken from the "message" in the JSON.
+        goes by its event, for the agents below that floe installs such
+        hooks for (claude is the default). A hook of any other NAME has to
+        give the STATE, and a blocked agent's message is taken from the
+        "message" in the JSON.
         It never fails, so it cannot get in the agent's way, and outside
         floe it does nothing. It prints only at a prompt, to tell the
         agent its window's name and the other agents in its repository
@@ -138,14 +139,27 @@ Commands:
         make Kilo Code report to floe from its next start on, with a plugin
         in the plugins directory of $KILO_CONFIG_DIR, or else of
         ~/.config/kilo
-  uninstall ` + harnessNames("|", "") + ` [--settings FILE]
-        take floe's hooks out of that file, or its plugin out of that
-        directory, and floe's skill for Claude Code from beside the hooks,
-        leaving everything else alone
+  install antigravity [--settings FILE]
+        make Antigravity CLI (agy) report to floe, with hooks in
+        ~/.gemini/config/hooks.json. Permission prompts it does not report:
+        floe sees those on its screen
+  install grok [--settings DIR]
+        make Grok CLI report to floe, with a file of hooks in
+        $GROK_HOME/hooks, or else ~/.grok/hooks. floe learns that you
+        allowed something only once Grok goes on to its next tool, or
+        from its screen
+  install letta [--settings DIR]
+        make Letta Code report to floe, with a mod in ~/.letta/mods (or
+        where $LETTA_MODS_DIR or $LETTA_CONFIG_DIR says). It tells of turns
+        that finish and of tools. Approvals, and turns that are
+        interrupted or fail, floe sees on its screen
+  uninstall NAME [--settings FILE]
+        take what floe installed for one of these agents out again, and
+        floe's skill for Claude Code with its hooks, leaving all else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether the hooks for ` + harnessProducts(", here in FILE,") + ` and
-        floe's skill are installed
+        whether floe's skill and its hooks for each of these agents are
+        installed, those for Claude Code in FILE
   help  show this help
 
 ` + script.TargetHelp + `
@@ -155,7 +169,7 @@ given above.
 
 ` + exitCodesHelp + `
 
-Agents other than ` + harnessProducts("") + ` can report what they do by running
+Agents that floe has no hooks for can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
 their environment says which window they are in. One whose hooks or plugin
 can tell all that happens can use "floe agent observe" instead.

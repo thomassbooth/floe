@@ -1,0 +1,8 @@
+["conversation_open",{"agentId":"agent-1","agentName":"Ada","conversationId":"default","reason":"startup"}]
+["turn_start",{"agentId":"agent-1","conversationId":"default","input":[{"role":"user","content":"build it"}]}]
+["tool_start",{"agentId":"agent-1","conversationId":"default","toolCallId":"c1","toolName":"Bash","args":{"command":"make"}}]
+["tool_end",{"agentId":"agent-1","conversationId":"default","toolCallId":"c1","toolName":"Bash","args":{"command":"make"},"status":"success","output":"ok"}]
+["turn_end",{"agentId":"agent-1","conversationId":"default","stopReason":"end_turn","assistantMessage":"Built."}]
+["conversation_close",{"agentId":"agent-1","conversationId":"default","reason":"new"}]
+["conversation_open",{"agentId":"agent-1","agentName":"Ada","conversationId":"conv-2","reason":"new"}]
+["turn_start",{"agentId":"agent-1","conversationId":"conv-2","input":[]}]
