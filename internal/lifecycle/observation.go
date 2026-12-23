@@ -1,0 +1,130 @@
+// Package lifecycle turns what is observed of agents, which can be late, out
+// of order, repeated or missing, into the events of package agent.
+//
+// Whatever observes an agent puts it in the words of an Observation and does
+// not say what it means. A correlator works out whose it is, and a turn
+// tracker which turn it is about and whether it still counts.
+package lifecycle
+
+import (
+	"time"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+// Observation is one thing seen of an agent, or said by it.
+type Observation struct {
+	Who Origin
+	// At is when it happened, not when it arrived.
+	At time.Time
+	// Turn is the harness's own ID for the turn of the agent in Who, or "". It
+	// is never that of the agent's parent.
+	Turn string
+	What Claim
+}
+
+// Origin is the evidence of whose an observation is. Any of it can be missing.
+type Origin struct {
+	// Process is the harness's, which is what tells executions apart.
+	Process Process
+	// Outer are the processes Process descends from, nearest first.
+	Outer []Process
+	// Conversation is the harness's ID for it. An agent can go from one to
+	// another, and one can go on in another process.
+	Conversation string
+	// Child is the harness's ID for an agent that shares its parent's
+	// process, or "" for the parent itself.
+	Child string
+	// Window is where the agent runs. Agents run by others share it.
+	Window  string
+	Harness string
+}
+
+// Process is a process for good, as the system uses a PID again.
+type Process struct {
+	PID     int
+	Started time.Time
+}
+
+func (p Process) known() bool { return p.PID != 0 }
+
+// Claim is what an observation says happened.
+type Claim interface {
+	// begins reports whether it is a beginning. Only those can open anything:
+	// news of an end can come long after.
+	begins() bool
+}
+
+// Began says an agent was seen or said to run.
+type Began struct {
+	// Kind and Call match a child to what its parent said of it, if known.
+	Kind string
+	Call agent.ToolCallID
+}
+
+// Ended says an agent is gone.
+type Ended struct{ Reason agent.ExitReason }
+
+// PromptTaken says an agent was given something to do, perhaps during a turn.
+type PromptTaken struct{}
+
+// TurnEnded says how a turn ended: Completed, Failed or Interrupted.
+type TurnEnded struct {
+	How agent.TurnState
+	Why string
+}
+
+type ToolBegan struct {
+	Call agent.ToolCallID
+	Tool string
+}
+
+type ToolEnded struct{ Call agent.ToolCallID }
+
+// Asked says an agent waits for a person.
+type Asked struct {
+	// Request is "" if the harness does not name it.
+	Request agent.RequestID
+	Kind    agent.RequestKind
+	Text    string
+	// Call is the tool call it asks about, if known. The request is settled
+	// once that ends.
+	Call agent.ToolCallID
+}
+
+// Settled says a person answered a request, or that it went away.
+type Settled struct {
+	Request   agent.RequestID
+	Withdrawn bool
+}
+
+// ChildAnnounced says an agent is about to start a child, by a tool call. It
+// does not make one, as the child may never start.
+type ChildAnnounced struct{ Details }
+
+// ChildDescribed gives the details of the child with an ID.
+type ChildDescribed struct {
+	Child string
+	Details
+}
+
+// Details are what a parent says of a child.
+type Details struct {
+	// Call is the tool call that starts it, or "".
+	Call  agent.ToolCallID
+	Kind  string
+	About string
+	// Background children go on when the turn that started them ends.
+	Background bool
+}
+
+func (Began) begins() bool          { return true }
+func (PromptTaken) begins() bool    { return true }
+func (ToolBegan) begins() bool      { return true }
+func (Asked) begins() bool          { return true }
+func (ChildAnnounced) begins() bool { return true }
+func (Ended) begins() bool          { return false }
+func (TurnEnded) begins() bool      { return false }
+func (ToolEnded) begins() bool      { return false }
+func (Settled) begins() bool        { return false }
+func (ChildDescribed) begins() bool { return false }

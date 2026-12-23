@@ -78,6 +78,7 @@ flowchart TB
         agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
         domain["<b>domain</b><br/>imports nothing"]
         agent["<b>agent</b><br/>what agents are;<br/>not used yet"]
+        lifecycle["<b>lifecycle</b><br/>what is seen of agents;<br/>not used yet"]
     end
 
     subgraph helpers["Pure helpers"]
@@ -100,6 +101,7 @@ flowchart TB
     settings --> atomicfile & input & theme
     service --> agentdialog & domain & queue
     agentdialog --> domain
+    lifecycle --> agent
     protocol --> domain
     input --> domain
     script --> input & domain
@@ -108,7 +110,7 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentdialog,domain,agent coreStyle
+    class service,agentdialog,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,opener,hooks,worktree outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
@@ -118,6 +120,7 @@ flowchart TB
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
 | Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle. Not used yet |
+| Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means. Not used yet |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
@@ -346,6 +349,30 @@ Agent         a logical worker, and who spawned it
 - A completed turn does not say that the work is done, which is not for this
   model to know. Nor is a parent about to wake for a finished subagent: whoever
   announces that a team is done should wait a moment first.
+
+`internal/lifecycle` feeds that model. An adapter will put what it hears or sees
+in the words of an `Observation` (who, when, which turn, and a claim such as
+`TurnEnded`), leaving out its harness's quirks but not judging what it means.
+Then:
+
+- The correlator says whose it is. A process, by its PID and start time, is one
+  execution. Failing that a conversation tells, then a window with one agent in
+  it, and otherwise nothing does: it never guesses. An execution whose process
+  is gone gets no more news. One that ended with what it ran inside, while its
+  own process did not, comes back with its next sign of life.
+- The turn tracker says which turn it is about. Only something beginning can
+  open a turn, or bring in a child, as news of an end can come long after. A
+  harness's own ID for a turn settles most of it; without one, only a prompt
+  opens a turn. A new turn ends the one before it if no one said that it ended.
+- Nothing waits to be put in order. Each observation is judged by when it
+  happened, and ends are remembered, so that a beginning they overtook is known
+  to be late.
+- A child is made by its ID, not by its parent's announcement, which only gives
+  it its details. It is taken to be waited for unless said to be in the
+  background.
+
+What no one reports, such as an interrupt that a harness says nothing of, is
+still to be found by comparing with the screen and the process.
 
 ### Where the screen rules come from
 
