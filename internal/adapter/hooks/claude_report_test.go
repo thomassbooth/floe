@@ -37,6 +37,7 @@ func TestClaudeReport(t *testing.T) {
 	}{
 		{"prompt", capturedPrompt, []domain.ReportAgent{{State: domain.AgentWorking}}},
 		{"start", `{"hook_event_name":"SessionStart","source":"startup"}`, []domain.ReportAgent{{State: domain.AgentIdle, NewConversation: true}}},
+		{"clear", `{"hook_event_name":"SessionStart","source":"clear"}`, []domain.ReportAgent{{State: domain.AgentIdle, NewConversation: true, Replaces: true}}},
 		{"compact", `{"hook_event_name":"SessionStart","source":"compact"}`, []domain.ReportAgent{{State: domain.AgentIdle}}},
 		{"starting a subagent", capturedAgentPre, []domain.ReportAgent{
 			{State: domain.AgentWorking},

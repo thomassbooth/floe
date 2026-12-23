@@ -215,6 +215,12 @@ type ReportAgent struct {
 	// NewConversation says the agent started afresh, so finished subagents
 	// are forgotten.
 	NewConversation bool
+	// Conversation is the agent's ID for the conversation the report is from,
+	// or "". It tells the pane's agent from one that agent runs, which
+	// inherits the pane. Replaces says a new one goes on in the same program,
+	// so it takes the place of the last.
+	Conversation string
+	Replaces     bool
 	// Task makes the report about a subagent, ignoring State and Message.
 	Task *TaskReport
 	// Settled says Running lists every subagent still running, so the rest

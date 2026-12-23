@@ -94,6 +94,7 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	}
 	for i := range reports {
 		reports[i].Pane, reports[i].Kind, reports[i].Seq = pane, kind, seq
+		reports[i].Conversation = in.SessionID
 		// A subagent may work in a worktree of its own.
 		if in.AgentID == "" {
 			reports[i].Dir = in.Dir

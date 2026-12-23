@@ -46,6 +46,7 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 	case "SessionStart":
 		// A fresh conversation, unless this one was only compacted.
 		r.NewConversation = in.Source != "compact"
+		r.Replaces = in.Source == "clear" || in.Source == "resume"
 	case "PreToolUse":
 		if isClaudeAgentTool(in.ToolName) {
 			t := in.toolInput()

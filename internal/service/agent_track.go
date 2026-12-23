@@ -27,6 +27,11 @@ type agentTrack struct {
 	// not. tasks, pending and calls come from its reports too.
 	said  statement
 	tasks []domain.Task
+	// conversation is the one the agent reports from, if it says. nested are
+	// those of agents it runs itself, kept after it exits as they may outlive
+	// it, oldest first.
+	conversation string
+	nested       []string
 	// pending is set when a subagent finished while the agent was idle: the
 	// agent wakes up to take in what it found, so it is not done yet.
 	pending bool
@@ -63,9 +68,15 @@ const (
 	// reportOrphaned is about a subagent of no agent, so a late one from an
 	// exited agent does not wait for the next agent in the pane.
 	reportOrphaned
+	// reportNested is from an agent that the pane's own runs.
+	reportNested
 )
 
 func (t agentTrack) report(r domain.ReportAgent, now time.Time) (agentTrack, reportOutcome) {
+	t, own := t.own(r)
+	if !own {
+		return t, reportNested
+	}
 	// Even from a report that was overtaken, as calls made side by side are.
 	t = t.noteCall(r)
 	if r.Task == nil || r.Task.ID != "" {
@@ -91,12 +102,39 @@ func (t agentTrack) report(r domain.ReportAgent, now time.Time) (agentTrack, rep
 	return t.taskReported(*r.Task, now), reportTaken
 }
 
+// maxNested bounds the conversations remembered as nested.
+const maxNested = 32
+
+// own reports whether r is from the pane's own agent. Another conversation is
+// a nested agent's if it starts while the agent's own goes on. One whose start
+// went unheard is taken for the agent's, so that it is never ignored for good.
+func (t agentTrack) own(r domain.ReportAgent) (agentTrack, bool) {
+	starts := r.NewConversation && r.Task == nil
+	nested := slices.Contains(t.nested, r.Conversation)
+	switch {
+	case r.Conversation == "" || r.Conversation == t.conversation:
+		return t, true
+	case t.conversation == "":
+		return t, starts || !nested
+	case nested:
+		return t, false
+	case starts && !r.Replaces:
+		t.nested = append(slices.Clone(t.nested), r.Conversation)
+		t.nested = t.nested[max(0, len(t.nested)-maxNested):]
+		return t, false
+	}
+	return t, true
+}
+
 func (t agentTrack) agentReported(r domain.ReportAgent, now time.Time) agentTrack {
 	if r.State == domain.AgentNone {
 		return t.exited()
 	}
 	if r.State == domain.AgentIdle {
 		t = t.endCalls(func(c openCall) bool { return c.task == "" })
+	}
+	if r.Conversation != "" {
+		t.conversation = r.Conversation
 	}
 	t.said = statement{kind: r.Kind, state: r.State, message: r.Message}
 	// Whatever the agent says next, it has taken in what its subagents
@@ -149,7 +187,7 @@ func (t agentTrack) sighted(n domain.PaneNotice) agentTrack {
 
 // exited leaves what the screen shows to the watcher, which sees for itself.
 func (t agentTrack) exited() agentTrack {
-	return agentTrack{seen: t.seen, seq: t.seq}
+	return agentTrack{seen: t.seen, seq: t.seq, nested: t.nested}
 }
 
 // forgetFinished drops the subagents that had finished by the given time.

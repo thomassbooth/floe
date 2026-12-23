@@ -211,6 +211,12 @@ subagent orders its own reports. The window shows the agent and its
 subagents together: blocked when one of them asks, and at work while one
 still runs, even after the agent itself has stopped.
 
+An agent can run another, as with `claude -p` from a script, and that one
+inherits `FLOE_PANE` and so reports for the same window. Reports carry the
+`Conversation` they are from, Claude Code's `session_id`, and one that starts
+while the agent's own goes on is a nested agent's, whose reports are refused.
+`/clear` and `/resume` start another in the same program, so those take over.
+
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
 `lsof`, and reads the repository's `HEAD` on every look, so a checkout

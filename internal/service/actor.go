@@ -226,14 +226,17 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		s.clients.watch(client, c.Pane)
 		return nil
 	case domain.ReportAgent:
+		sess, changed, err := s.agents.report(c)
+		if err != nil {
+			return err
+		}
 		if c.Dir != "" {
 			s.host.SetAgentDir(c.Pane, c.Dir)
 		}
-		sess, changed, err := s.agents.report(c)
 		if changed {
 			s.markDirty(sess.ID())
 		}
-		return err
+		return nil
 	case domain.DescribeAgent:
 		return s.describeAgent(c)
 	case domain.FocusAgent:
