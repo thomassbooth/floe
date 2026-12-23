@@ -10,13 +10,14 @@ free-floating windows. Read [README.md](README.md) for what it does and
 make build        # build ./floe (gitignored)
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
-make check        # everything CI runs: gofmt, vet, unit tests with -race, e2e
+make check        # all of it: gofmt, vet, unit tests with -race, e2e
 make help         # every target
 ```
 
-CI runs `make check`'s steps on both macOS and Linux, so run it before
-calling a change done. `install.sh` is the one-line installer the README
-points to; run `shellcheck install.sh` after changing it.
+Nothing on GitHub runs the tests, so run `make check` before calling a change
+done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
+`install.sh` is the one-line installer the README points to; run
+`shellcheck install.sh` after changing it.
 
 ## Layout
 
@@ -109,12 +110,10 @@ points to; run `shellcheck install.sh` after changing it.
   changelog, so write it like a commit subject. Label a fix `bug` to list
   it under Fixes, and a change users never see (a refactor, tests, tooling)
   `internal` to leave it out.
-- Releases are made by pushing a `v*` tag. CI's checks run on the tag first,
-  on Linux alone as macOS runners are scarce, and nothing is published unless
-  they pass. Before tagging, see that main passes on macOS, on CI or your own
-  Mac. GoReleaser then builds the archives, publishes the GitHub release with
-  GitHub's notes and updates the Homebrew tap. Then the Changelog workflow
-  regenerates `CHANGELOG.md` from every release's notes and commits it to
+- Releases are made by pushing a `v*` tag. That publishes
+  whatever is tagged, untested, so run `make check` first. GoReleaser builds
+  the archives, publishes the GitHub release with GitHub's notes and updates
+  the Homebrew tap. Then the Changelog workflow regenerates `CHANGELOG.md` from every release's notes and commits it to
   main. Never edit `CHANGELOG.md`; to fix an entry, edit the release's notes
   on GitHub and run the Changelog workflow from the Actions tab. Try a
   release locally with `make snapshot`.

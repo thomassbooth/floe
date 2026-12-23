@@ -542,12 +542,12 @@ but programs that were running in them do not.
 ```sh
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
-make check        # everything CI runs
+make check        # every test, and gofmt and vet
 make help         # every target
 ```
 
-CI runs every test on macOS and Linux. To release, push a tag such as
-`v0.1.0`: GoReleaser builds the archives, publishes a GitHub release and
+GitHub runs no tests, so run `make check` first. To release, push a tag such
+as `v0.1.0`: GoReleaser builds the archives, publishes a GitHub release and
 updates the Homebrew tap, and [CHANGELOG.md](CHANGELOG.md) is regenerated
 from the release notes.
 
