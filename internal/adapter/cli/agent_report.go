@@ -80,7 +80,7 @@ func stateClaim(state domain.AgentState, message string) lifecycle.Claim {
 	case domain.AgentWorking:
 		return lifecycle.NowIs{Status: agent.StatusWorking}
 	case domain.AgentBlocked:
-		return lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: message}
+		return lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: message}
 	case domain.AgentIdle:
 		return lifecycle.NowIs{Status: agent.StatusIdle}
 	}

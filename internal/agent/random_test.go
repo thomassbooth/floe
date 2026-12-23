@@ -41,7 +41,7 @@ func randomEvent(rng *rand.Rand, r *Roster) Event {
 		return Place{Execution: ex(), Turn: rng.IntN(3)}
 	}
 	name := func() string { return fmt.Sprint("x", rng.IntN(3)) }
-	switch rng.IntN(16) {
+	switch rng.IntN(18) {
 	case 0, 1:
 		ev := AgentStarted{Execution: exec(id(), 1), Inside: place()}
 		if rng.IntN(2) == 0 {
@@ -80,15 +80,16 @@ func randomEvent(rng *rand.Rand, r *Roster) Event {
 		return InputRequested{Execution: ex(), Turn: rng.IntN(3), Request: RequestID(name())}
 	case 14:
 		return PermissionRequested{Execution: ex(), Turn: rng.IntN(3), Request: RequestID(name())}
+	case 15:
+		return AttentionRequested{Execution: ex(), Turn: rng.IntN(3), Request: RequestID(name())}
+	case 16:
+		return TurnOver{tn()}
 	}
 	e, q := ex(), RequestID(name())
 	if a, _ := r.Agent(e.Agent); len(a.Execution.Requests) > 0 {
 		q = a.Execution.Requests[0].ID
 	}
-	if rng.IntN(2) == 0 {
-		return RequestResolved{e, q}
-	}
-	return RequestWithdrawn{e, q}
+	return []Event{RequestResolved{e, q}, RequestWithdrawn{e, q}, RequestClosed{e, q}}[rng.IntN(3)]
 }
 
 func TestNoOrderOfEventsBreaksTheRules(t *testing.T) {
@@ -138,7 +139,7 @@ func TestNoOrderOfEventsBreaksTheRules(t *testing.T) {
 			}
 		}
 	}
-	for _, ev := range []Event{AgentStarted{}, ExecutionStarted{}, ExecutionExited{}, AgentRetired{}, TurnStarted{}, TurnCompleted{}, TurnFailed{}, TurnInterrupted{}, ToolStarted{}, ToolEnded{}, InputRequested{}, PermissionRequested{}, RequestResolved{}, RequestWithdrawn{}} {
+	for _, ev := range []Event{AgentStarted{}, ExecutionStarted{}, ExecutionExited{}, AgentRetired{}, TurnStarted{}, TurnCompleted{}, TurnFailed{}, TurnInterrupted{}, TurnOver{}, ToolStarted{}, ToolEnded{}, InputRequested{}, PermissionRequested{}, AttentionRequested{}, RequestResolved{}, RequestWithdrawn{}, RequestClosed{}} {
 		if name := fmt.Sprintf("%T", ev); took[name] < 20 {
 			t.Errorf("%s took effect only %d times, too few to tell", name, took[name])
 		}

@@ -101,7 +101,7 @@ func replayFrom(t *testing.T, version, name string, read func([]byte) (event str
 
 func shows(l *lifecycle.Lifecycle) string {
 	names := map[agent.Status]string{
-		agent.StatusExited: "exited", agent.StatusNeedsPermission: "permission", agent.StatusNeedsInput: "input",
+		agent.StatusExited: "exited", agent.StatusNeedsPermission: "permission", agent.StatusNeedsInput: "input", agent.StatusNeedsSomeone: "someone",
 		agent.StatusWorking: "working", agent.StatusFailed: "failed", agent.StatusIdle: "idle",
 	}
 	var out []string

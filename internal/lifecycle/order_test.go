@@ -35,7 +35,7 @@ func (h *history) tool(who Origin, turn string, last bool) {
 	h.say(who, turn, ToolBegan{Call: call, Tool: "shell"})
 	if h.rng.IntN(3) == 0 {
 		q := agent.RequestID(h.id("ask"))
-		h.say(who, turn, Asked{Request: q, Kind: agent.Permission, Call: call})
+		h.say(who, turn, Asked{Request: q, Kind: []agent.RequestKind{agent.Permission, agent.Input, agent.KindUnknown}[h.rng.IntN(3)], Call: call})
 		if last {
 			return
 		}
@@ -82,7 +82,7 @@ func live(rng *rand.Rand, r Origin, plain bool) []Observation {
 		case !last && !plain && rng.IntN(4) == 0:
 			// Interrupted, which this harness says nothing of.
 		default:
-			h.say(r, turn, TurnEnded{How: []agent.TurnState{agent.Completed, agent.Failed, agent.Interrupted}[rng.IntN(3)]})
+			h.say(r, turn, TurnEnded{How: []agent.TurnState{agent.Completed, agent.Failed, agent.Interrupted, agent.EndUnknown}[rng.IntN(4)]})
 			if !plain && rng.IntN(4) == 0 {
 				h.tool(r, turn, false)
 				h.say(r, turn, TurnEnded{How: agent.Completed})

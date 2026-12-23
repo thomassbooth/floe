@@ -78,8 +78,8 @@ func newTurnTracker() *turnTracker {
 
 // place is what to do about an observation's turn before anything else.
 type place struct {
-	// interrupt says the active turn is over, though nothing said so.
-	interrupt bool
+	// missed says the active turn is over, though nothing said so.
+	missed bool
 	// open says a turn starts, which is the active one from then on.
 	open bool
 	// ended is set for a turn whose end came first, so that it is over at once.
@@ -107,7 +107,7 @@ func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 		if !o.At.After(t.ended) || t.active && !o.At.After(t.lively) {
 			return place{}, ErrLate
 		}
-		return place{interrupt: t.active, open: true, ended: known}, nil
+		return place{missed: t.active, open: true, ended: known}, nil
 	}
 	switch {
 	case t.active && (known != nil && known.number == t.last || t.name == ""):
@@ -116,7 +116,7 @@ func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 		// Of a turn from before the active one.
 		return place{}, ErrLate
 	case t.active:
-		return place{interrupt: true, open: true}, nil
+		return place{missed: true, open: true}, nil
 	case !o.At.After(t.ended):
 		return place{}, ErrLate
 	}

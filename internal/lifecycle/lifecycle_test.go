@@ -59,7 +59,7 @@ func (f *fixture) refuse(want error, who Origin, sec float64, turn string, what 
 func (f *fixture) want(want ...string) {
 	f.t.Helper()
 	names := map[agent.Status]string{
-		agent.StatusExited: "exited", agent.StatusNeedsPermission: "permission", agent.StatusNeedsInput: "input",
+		agent.StatusExited: "exited", agent.StatusNeedsPermission: "permission", agent.StatusNeedsInput: "input", agent.StatusNeedsSomeone: "someone",
 		agent.StatusWorking: "working", agent.StatusFailed: "failed", agent.StatusIdle: "idle",
 	}
 	var got []string
@@ -257,7 +257,7 @@ func TestANewTurnEndsOneWhoseEndWasMissed(t *testing.T) {
 	f.see(r, 2, "t1", ToolBegan{Call: "x"})
 	want := []agent.Event{
 		agent.ToolEnded{Turn: agent.TurnID{Execution: agent.ExecutionID{Agent: "agent-1", Number: 1}, Number: 1}, Call: "x"},
-		agent.TurnInterrupted{Turn: agent.TurnID{Execution: agent.ExecutionID{Agent: "agent-1", Number: 1}, Number: 1}},
+		agent.TurnOver{Turn: agent.TurnID{Execution: agent.ExecutionID{Agent: "agent-1", Number: 1}, Number: 1}},
 		agent.TurnStarted{Turn: agent.TurnID{Execution: agent.ExecutionID{Agent: "agent-1", Number: 1}, Number: 2}},
 	}
 	if got := f.see(r, 3, "t2", PromptTaken{}); !slices.Equal(got, want) {

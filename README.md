@@ -453,7 +453,9 @@ Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
 something else for a couple of seconds, as when you press escape to
-interrupt Claude Code, which older versions run no hook for. When several
+interrupt Claude Code, which older versions run no hook for. An agent need not
+report everything: one that only reports `idle` when it is done, say, is still
+seen to start work on its screen. When several
 agents run in one window, it shows the one that most needs you.
 
 What you see:

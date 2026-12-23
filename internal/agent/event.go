@@ -50,6 +50,11 @@ type TurnInterrupted struct {
 	Turn TurnID
 }
 
+// TurnOver says a turn is over, but not how it ended.
+type TurnOver struct {
+	Turn TurnID
+}
+
 type ToolStarted struct {
 	Turn TurnID
 	Call ToolCall
@@ -78,6 +83,15 @@ type PermissionRequested struct {
 	Text    string
 }
 
+// AttentionRequested says the agent waits for a person, but not what for.
+type AttentionRequested struct {
+	Execution ExecutionID
+	// Turn is the number of the active turn, or 0 outside any.
+	Turn    int
+	Request RequestID
+	Text    string
+}
+
 // RequestResolved says a person settled a request, whatever the answer.
 type RequestResolved struct {
 	Execution ExecutionID
@@ -90,6 +104,13 @@ type RequestWithdrawn struct {
 	Request   RequestID
 }
 
+// RequestClosed says a request is no longer open, but not whether anyone
+// answered it.
+type RequestClosed struct {
+	Execution ExecutionID
+	Request   RequestID
+}
+
 func (AgentStarted) event()        {}
 func (AgentRetired) event()        {}
 func (ExecutionStarted) event()    {}
@@ -98,9 +119,12 @@ func (TurnStarted) event()         {}
 func (TurnCompleted) event()       {}
 func (TurnFailed) event()          {}
 func (TurnInterrupted) event()     {}
+func (TurnOver) event()            {}
 func (ToolStarted) event()         {}
 func (ToolEnded) event()           {}
 func (InputRequested) event()      {}
 func (PermissionRequested) event() {}
+func (AttentionRequested) event()  {}
 func (RequestResolved) event()     {}
 func (RequestWithdrawn) event()    {}
+func (RequestClosed) event()       {}

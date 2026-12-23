@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"time"
@@ -176,11 +177,15 @@ func (s *step) apply(ev agent.Event) error {
 			s.turns[h.Turn.Execution.Agent].stopped(s.at)
 		case agent.TurnInterrupted:
 			s.turns[h.Turn.Execution.Agent].stopped(s.at)
+		case agent.TurnOver:
+			s.turns[h.Turn.Execution.Agent].stopped(s.at)
 		case agent.ToolEnded:
 			s.turns[h.Turn.Execution.Agent].toolOver(h.Call)
 		case agent.RequestResolved:
 			s.turns[h.Execution.Agent].askOver(h.Request, s.at)
 		case agent.RequestWithdrawn:
+			s.turns[h.Execution.Agent].askOver(h.Request, s.at)
+		case agent.RequestClosed:
 			s.turns[h.Execution.Agent].askOver(h.Request, s.at)
 		case agent.ExecutionExited:
 			s.whose.over(h.Execution, s.at)
@@ -208,9 +213,7 @@ func (s *step) find(o Observation) (*run, error) {
 		}
 	}
 	s.whose.learn(lead, o.Who)
-	if _, says := o.What.(NowIs); says {
-		lead.speaks = true
-	}
+	lead.reports.note(o)
 	if o.Who.Child == "" {
 		return lead, nil
 	}
@@ -246,6 +249,10 @@ func (s *step) startLead(m match, who Origin) (*run, error) {
 		delete(s.whose.gone, who.Process)
 	}
 	r := &run{id: s.whose.name(m.agent), window: who.Window, harness: who.Harness}
+	if before := s.whose.runs[m.agent]; before != nil {
+		// Its hooks are still there, though the first word of it may be a state.
+		r.reports.Events = before.reports.Events
+	}
 	var by agent.ID
 	// One known by its window alone is only found again if it is inside no other.
 	if outer := s.whose.outer(who); outer != nil && (who.Process.known() || who.Conversation != "") {
@@ -351,8 +358,8 @@ func (s *step) begin(r *run, o Observation, needsPrompt bool) error {
 	if err != nil {
 		return err
 	}
-	if p.interrupt {
-		if err := s.apply(agent.TurnInterrupted{Turn: s.turn(r)}); err != nil {
+	if p.missed {
+		if err := s.apply(agent.TurnOver{Turn: s.turn(r)}); err != nil {
 			return err
 		}
 	}
@@ -380,6 +387,8 @@ func (s *step) endTurn(r *run, how TurnEnded) error {
 		return s.apply(agent.TurnFailed{Turn: s.turn(r), Why: how.Why})
 	case agent.Interrupted:
 		return s.apply(agent.TurnInterrupted{Turn: s.turn(r)})
+	case agent.EndUnknown:
+		return s.apply(agent.TurnOver{Turn: s.turn(r)})
 	}
 	return ErrUnknown
 }
@@ -475,7 +484,7 @@ func (s *step) callOver(r *run, turn string, call agent.ToolCallID, mark string,
 		if !about || ended.Before(a.at) {
 			continue
 		}
-		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: a.id}); err != nil {
+		if err := s.apply(agent.RequestClosed{Execution: r.id, Request: a.id}); err != nil {
 			return err
 		}
 		err = nil
@@ -492,7 +501,7 @@ func (s *step) nowIs(r *run, o Observation, what NowIs) error {
 	t.said = o.At
 	switch what.Status {
 	case agent.StatusIdle:
-		how := TurnEnded{How: agent.Completed}
+		how := TurnEnded{How: agent.EndUnknown}
 		if t.end(o, how) {
 			if err := s.endTurn(r, how); err != nil {
 				return err
@@ -510,6 +519,8 @@ func (s *step) nowIs(r *run, o Observation, what NowIs) error {
 		return s.nowAsks(r, o, Asked{Kind: agent.Input, Text: what.Text})
 	case agent.StatusNeedsPermission:
 		return s.nowAsks(r, o, Asked{Kind: agent.Permission, Text: what.Text})
+	case agent.StatusNeedsSomeone:
+		return s.nowAsks(r, o, Asked{Kind: agent.KindUnknown, Text: what.Text})
 	}
 	return ErrUnknown
 }
@@ -530,16 +541,18 @@ func (s *step) nowAsks(r *run, o Observation, what Asked) error {
 		return nil
 	}
 	old := t.asks[i]
-	if what.Text == "" || what.Text == old.what.Text {
+	tellsKind := old.what.Kind == agent.KindUnknown && what.Kind != agent.KindUnknown
+	if !tellsKind && (what.Text == "" || what.Text == old.what.Text) {
 		if o.At.After(old.at) {
 			old.at = o.At
 		}
 		return nil
 	}
+	what.Text = cmp.Or(what.Text, old.what.Text)
 	if err := s.asked(r, o, what); err != nil {
 		return err
 	}
-	return s.apply(agent.RequestResolved{Execution: r.id, Request: old.id})
+	return s.apply(agent.RequestClosed{Execution: r.id, Request: old.id})
 }
 
 // waits reports whether an agent or a child of it has an open request, and when
@@ -612,10 +625,13 @@ func (s *step) request(r *run, a *ask) agent.Event {
 	if t := s.turns[r.id.Agent]; t.active {
 		turn = t.last
 	}
-	if a.what.Kind == agent.Permission {
+	switch a.what.Kind {
+	case agent.Permission:
 		return agent.PermissionRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
+	case agent.Input:
+		return agent.InputRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
 	}
-	return agent.InputRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
+	return agent.AttentionRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
 }
 
 func (s *step) settled(r *run, o Observation, what Settled) error {
@@ -651,7 +667,7 @@ func (s *step) stopsAsking(r *run, o Observation) error {
 		if a.at.After(o.At) {
 			continue
 		}
-		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: a.id}); err != nil {
+		if err := s.apply(agent.RequestClosed{Execution: r.id, Request: a.id}); err != nil {
 			return err
 		}
 	}

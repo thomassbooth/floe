@@ -370,9 +370,9 @@ harnesses are translated into.
 ```
 Agent         a logical worker, and who spawned it
 └ Execution   one run of it: on a harness, perhaps inside another's
-  ├ Turn      one stretch of work: completed, failed or interrupted
+  ├ Turn      one stretch of work: completed, failed, interrupted or over somehow
   │ └ Tool call
-  └ Request   input or permission that only a person can give
+  └ Request   input, permission or who knows what, that only a person can give
 ```
 
 - An agent outlasts its executions, one of which can be live at a time. It is
@@ -388,6 +388,12 @@ Agent         a logical worker, and who spawned it
 - `Roster.Apply` is the only way to change anything. It returns every event
   that came of the one it was given, which are the history: the roster keeps
   only what is current.
+- What is not known is said to be so, and never put down as the likeliest:
+  `ExitUnknown` for an execution, `EndUnknown` for a turn (`TurnOver`) and
+  `KindUnknown` for a request (`AttentionRequested`), which shows as
+  `StatusNeedsSomeone`. `RequestResolved` is for an answer someone is known to have
+  given and `RequestWithdrawn` for a request that went without one, as when its
+  turn is cut short. `RequestClosed` says only that it is no longer open.
 - Status is worked out from what is open. `Agent.Status` is about one agent;
   `Roster.TeamStatus` is about it and all that runs inside its execution, and
   leaves out agents it spawned that run on their own.
@@ -410,7 +416,8 @@ Then:
 - The turn tracker says which turn it is about. Only something beginning can
   open a turn, or bring in a child, as news of an end can come long after. A
   harness's own ID for a turn settles most of it; without one, only a prompt
-  opens a turn. A new turn ends the one before it if no one said that it ended.
+  opens a turn. A new turn ends the one before it if no one said that it ended,
+  which leaves open how: the end may only have gone unheard.
 - Nothing waits to be put in order. Each observation is judged by when it
   happened, and ends are remembered, so that a beginning they overtook is known
   to be late. IDs may be used again: what begins after such an end is new.
@@ -421,7 +428,13 @@ Then:
   level, where every other claim is an edge. The lifecycle has happen what must
   have, such as a turn that starts or a request that is settled. The latest one
   counts, and an older one is late. It adds nothing to a request that something
-  tells more of.
+  tells more of, and does not say how a turn ended or a request was settled.
+- `Reports` is what an agent has been known to tell of itself, for whoever has to
+  judge what its silence means. Events are for an adapter that follows its harness
+  through its whole life, so the first one, whichever it is, is taken to mean that
+  it will tell of the rest too. A state is only known to be told once it was. So
+  an adapter for a harness that tells just some of it, such as the end of each
+  turn, should say `NowIs`.
 
 Both packages have to hold for any harness, not only those floe knows. So the
 tests of `lifecycle` put the same made-up histories through harnesses of
@@ -549,8 +562,19 @@ corrects from then on:
 
 - It goes by how things are, not by how they change, so it does not matter
   whether the screen or the hook was first.
-- Only a screen that floe is sure of counts, and only once the two have disagreed
-  for two seconds: a hook can be slow, and a dialog takes a moment to show.
+- The two must have disagreed for two seconds: a hook can be slow, and a dialog
+  takes a moment to show.
+- A screen that floe is sure of always counts. One that no rule matched is a guess,
+  which never overrides an agent that is followed by its events, however few
+  came yet. Of one that reports states, it corrects just what that has never been
+  known to say (`Reports`): that it works, for one that only says when it is done,
+  or that it rests, for one that only says when it works. That also takes a screen
+  that a rule matched before, or there is no telling that floe can read it. An
+  agent that has only said `working` so far, on a screen that then looks idle, can
+  show as idle too early, until it first says so itself. From then on its word
+  stands.
+- A guess does not settle a request that the agent reports itself, as it may be one
+  that no rule reads, unless its dialog was on the screen and has gone since.
 - What it finds amiss goes in as an observation like any other, such as
   `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
   reported since, which the screen had no time to show. If that is still amiss

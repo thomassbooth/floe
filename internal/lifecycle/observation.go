@@ -58,7 +58,9 @@ type Process struct {
 
 func (p Process) known() bool { return p.PID != 0 }
 
-// Claim is what an observation says happened.
+// Claim is what an observation says happened. All but NowIs are for whoever
+// follows an agent through its life, so that silence means nothing happened. One
+// that hears only of some of it, such as the end of each turn, says NowIs.
 type Claim interface {
 	// begins reports whether it is a beginning. Only those can open anything:
 	// news of an end can come long after.
@@ -79,8 +81,8 @@ type Ended struct{ Reason agent.ExitReason }
 // for one that reports states alone: the latest is all there is to know, and
 // may be said again and again. Its children speak for themselves.
 type NowIs struct {
-	// Status is StatusIdle, StatusWorking, StatusNeedsInput or
-	// StatusNeedsPermission. An agent that is gone has Ended.
+	// Status is StatusIdle, StatusWorking or one that needs a person. An agent
+	// that is gone has Ended.
 	Status agent.Status
 	// Text is what an agent that needs someone asks, if it says.
 	Text string
@@ -89,7 +91,7 @@ type NowIs struct {
 // PromptTaken says an agent was given something to do, perhaps during a turn.
 type PromptTaken struct{}
 
-// TurnEnded says how a turn ended: Completed, Failed or Interrupted.
+// TurnEnded says how a turn ended: Completed, Failed, Interrupted or EndUnknown.
 type TurnEnded struct {
 	How agent.TurnState
 	Why string

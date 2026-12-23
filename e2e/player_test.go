@@ -56,8 +56,8 @@ const (
 )
 
 // playerNames are the names it runs under. floe does not know the teller, and
-// of gemini only its screen.
-var playerNames = []string{"claude", "codex", "gemini", "teller", outsidePlayer}
+// of gemini, aider and opencode only their screens.
+var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "teller", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or floe with Args, or do as
 // the line Do says, or run another player named Run.
@@ -232,7 +232,8 @@ func resumable(how string) {
 	fmt.Printf("\x1b]7577;%s:mac=%x\x1b\\", body, sha256.Sum256([]byte(body+":"+os.Getenv("OSC7577_TOKEN"))))
 }
 
-// draw shows what Claude Code 2.1.332 or Codex 0.180.0 does.
+// draw shows what Claude Code 2.1.332 or Codex 0.180.0 does, or enough of what
+// others do for floe to read.
 func (p *player) draw(look string) {
 	const line = "────────────────\r\n"
 	screen := map[string]string{
@@ -241,7 +242,20 @@ func (p *player) draw(look string) {
 		"ask":         "\x1b]0;✳ Claude Code\a Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n Esc to cancel · Tab to amend\r\n",
 		"interrupted": "\x1b]0;✳ Claude Code\a  ⎿  Interrupted · What should Claude do instead?\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
 	}
-	if p.kind == "codex" {
+	switch p.kind {
+	case "aider":
+		screen = map[string]string{
+			"rest": "Applied edit to main.go\r\n> ",
+			"work": "> count\r\nLet me count\r\n",
+			"ask":  "make test\r\nCreate new file? (Y)es/(N)o [Yes]: ",
+		}
+	case "opencode":
+		screen = map[string]string{
+			"rest": "Counted.\r\n\r\n  Build  GPT-5\r\n  ctrl+p commands\r\n",
+			"work": "Counting\r\n\r\n  Build  GPT-5\r\n  esc interrupt\r\n",
+			"ask":  "△ Permission required\r\n  $ make test\r\n  Allow once   Allow always   Reject\r\n",
+		}
+	case "codex":
 		const prompt = "\r\n› Ask Codex to do anything\r\n\r\n  gpt-5 high · ~/project\r\n"
 		screen = map[string]string{
 			"rest": "• Counted.\r\n" + prompt,

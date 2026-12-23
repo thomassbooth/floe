@@ -302,7 +302,7 @@ func TestAReportedStateSaysWhichProcessesMayBeTheAgent(t *testing.T) {
 	for state, want := range map[domain.AgentState]lifecycle.Claim{
 		domain.AgentIdle:    lifecycle.NowIs{Status: agent.StatusIdle},
 		domain.AgentWorking: lifecycle.NowIs{Status: agent.StatusWorking},
-		domain.AgentBlocked: lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"},
+		domain.AgentBlocked: lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"},
 		domain.AgentNone:    lifecycle.Ended{Reason: agent.Finished},
 	} {
 		if got := saidOf(stateClaim(state, "Allow it?"), "fake", 7, at, above); !reflect.DeepEqual(got, lifecycle.Observation{Who: who, At: at, What: want}) {
@@ -319,7 +319,7 @@ func TestAHookThatNamesTheStateIsHeardByTheLifecycle(t *testing.T) {
 		want                        lifecycle.Claim
 	}{
 		{"the event says it", "claude", prompt, "blocked", lifecycle.PromptTaken{}},
-		{"the event says nothing", "claude", silent, "blocked", lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow?"}},
+		{"the event says nothing", "claude", silent, "blocked", lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow?"}},
 		{"nothing says anything", "claude", silent, "asleep", nil},
 		{"another harness", "codex", `{"hook_event_name":"New","session_id":"c1"}`, "working", lifecycle.NowIs{Status: agent.StatusWorking}},
 	} {
@@ -361,7 +361,7 @@ func hookInput(t *testing.T, input string) {
 
 func TestAnUnknownKindsHookIsNeverReadAsAnothers(t *testing.T) {
 	const start = `{"hook_event_name":"SessionStart","session_id":"s","message":"Allow it?","cwd":"/src"}`
-	needs := lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"}
+	needs := lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"}
 	for _, tc := range []struct {
 		name, kind, input string
 		args              []string

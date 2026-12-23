@@ -69,6 +69,55 @@ func TestAStateBecomesWhatMustHaveHappened(t *testing.T) {
 	}
 }
 
+// A state says how things are, but not how they came to be so.
+func TestAStateClaimsNoMoreThanItKnows(t *testing.T) {
+	f := start(t)
+	a := teller("fake")
+	ex := agent.ExecutionID{Agent: "agent-1", Number: 1}
+	says := func(sec float64, st agent.Status, text string, want ...agent.Event) {
+		t.Helper()
+		if got := f.see(a, sec, "", NowIs{Status: st, Text: text}); !slices.Equal(got, want) {
+			t.Fatalf("at %v: got %#v, want %#v", sec, got, want)
+		}
+	}
+	f.see(a, 1, "", working)
+	says(2, agent.StatusNeedsSomeone, "Go on?", agent.AttentionRequested{Execution: ex, Turn: 1, Request: "request-1", Text: "Go on?"})
+	f.want("agent-1#1 someone")
+	// What it is for can come later.
+	says(3, agent.StatusNeedsPermission, "",
+		agent.PermissionRequested{Execution: ex, Turn: 1, Request: "request-2", Text: "Go on?"}, agent.RequestClosed{Execution: ex, Request: "request-1"})
+	says(4, agent.StatusNeedsSomeone, "")
+	says(5, agent.StatusWorking, "", agent.RequestClosed{Execution: ex, Request: "request-2"})
+	says(6, agent.StatusIdle, "", agent.TurnOver{Turn: agent.TurnID{Execution: ex, Number: 1}})
+	f.want("agent-1#1 idle")
+}
+
+func TestAnAgentIsKnownByWhatItTells(t *testing.T) {
+	r, by := robot(5, "c1"), teller("robot", 9, 5)
+	seen := Origin{Window: "w1", Harness: "robot"}
+	f := start(t)
+	want := func(want Reports) {
+		t.Helper()
+		if got := f.l.Reports("agent-1"); got != want {
+			t.Fatalf("reports %+v, want %+v", got, want)
+		}
+	}
+	f.see(seen, 1, "", Began{})
+	f.see(seen, 2, "", PromptTaken{}) // which someone saw, and it did not say
+	want(Reports{})
+	f.see(by, 3, "", idle)
+	want(Reports{Rest: true})
+	f.see(by, 4, "", asks("Which?"))
+	f.see(by, 5, "", working)
+	want(Reports{Work: true, Rest: true, Requests: true})
+	f.see(r, 6, "", Began{})
+	want(Reports{Events: true, Work: true, Rest: true, Requests: true})
+	// Back after it was said to be gone, it is followed as before.
+	f.see(by, 7, "", gone)
+	f.see(by, 8, "", working)
+	want(Reports{Events: true, Work: true})
+}
+
 func TestTheSameStateAgainChangesNothing(t *testing.T) {
 	f := start(t)
 	a := teller("fake")

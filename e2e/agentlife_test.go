@@ -257,6 +257,42 @@ func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
 	}
 }
 
+// Aider can run a command each time it is done and at no other time, and its
+// screen has no sure sign of work.
+func TestAnAgentThatOnlyReportsItsRestIsSeenToWork(t *testing.T) {
+	tm := startPlayer(t, "aider", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "aider  idle")
+	for range 2 {
+		tm.does(1, "draw work")
+		tm.waitStatusOf("1:1", "aider  working")
+		tm.does(1, "draw ask")
+		tm.waitStatusOf("1:1", "aider  blocked")
+		tm.does(1, "draw work")
+		tm.waitStatusOf("1:1", "aider  working")
+		tm.does(1, "draw rest")
+		tm.reportFrom(1, "idle", "aider", "")
+		tm.waitStatusOf("1:1", "aider  done")
+	}
+}
+
+// OpenCode's screen has no sure sign of rest.
+func TestAnAgentThatOnlyReportsItsWorkIsSeenToRest(t *testing.T) {
+	tm := startPlayer(t, "opencode", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "opencode  idle")
+	for range 2 {
+		tm.does(1, "draw work")
+		tm.reportFrom(1, "working", "opencode", "")
+		tm.waitStatusOf("1:1", "opencode  working")
+		time.Sleep(time.Second) // for floe to have seen it at work
+		tm.does(1, "draw rest")
+		tm.waitStatusOf("1:1", "opencode  done")
+	}
+}
+
 // An agent with hooks of floe's can have others of its user's.
 func TestAnAgentWithHooksThatAlsoReportsItsStateIsOne(t *testing.T) {
 	// In a subshell, floe does not see that it is an agent.

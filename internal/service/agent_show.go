@@ -199,7 +199,7 @@ func (s *agentShow) describe(t *shownSubagent, a agent.Agent) (domain.AgentState
 	about := s.life.Details(t.id)
 	t.ID, t.Kind, t.Description = s.life.ChildID(t.id), cmp.Or(about.Kind, a.Name), about.About
 	switch a.Status() {
-	case agent.StatusNeedsPermission, agent.StatusNeedsInput:
+	case agent.StatusNeedsPermission, agent.StatusNeedsInput, agent.StatusNeedsSomeone:
 		return domain.AgentBlocked, a.Execution.Requests[0].Text
 	case agent.StatusWorking:
 		return domain.AgentWorking, ""

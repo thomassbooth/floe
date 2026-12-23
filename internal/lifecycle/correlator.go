@@ -65,10 +65,9 @@ type run struct {
 	window       string
 	harness      string
 	// child is set for one in its parent's process.
-	child  childKey
-	inside agent.Place
-	// speaks is set once it has said what it does.
-	speaks bool
+	child   childKey
+	inside  agent.Place
+	reports Reports
 	// worked is set once it has had a turn.
 	worked bool
 	over   bool
@@ -82,7 +81,7 @@ func (r *run) looksNew() bool { return r.conversation == "" && r.id.Number == 1 
 
 // reported reports whether the agent, or the end of its process, tells of it.
 func (r *run) reported() bool {
-	return r.seat.process.known() || r.conversation != "" || r.speaks
+	return r.seat.process.known() || r.conversation != "" || r.reports.states()
 }
 
 // on reports whether r may be on a harness, as either can be unknown.
@@ -400,7 +399,7 @@ func (c *correlator) learn(r *run, who Origin) {
 func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 	if r := c.runs[id.Agent]; r != nil && r.id == id {
 		r.over, r.ended = true, at
-		if r.speaks && !r.seat.process.known() {
+		if r.reports.states() && !r.seat.process.known() {
 			c.leaves(r.window, at)
 		}
 	}
