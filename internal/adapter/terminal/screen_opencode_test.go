@@ -161,13 +161,23 @@ func TestOpenCodeScreen(t *testing.T) {
      2. No, reject
 
 ` + openCodePrompt},
-		{name: "finds text in the session", want: domain.AgentIdle, screen: `
+		{name: "finds text in the session", want: domain.AgentNone, screen: `
   ┃  permission                                                                    1/3
   ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
                                      enter next  shift+enter previous  esc close
 `},
+		{name: "starts up", want: domain.AgentNone, screen: `
+$ opencode
+Starting background server...
+`},
+		{name: "picks a model right above the prompt", want: domain.AgentNone, screen: `
+          Select model                                        esc
+
+          Search
+
+          Claude Sonnet Anthropic
+` + openCodePrompt + `
+   ~/project                                                tab agents  ctrl+p commands
+`},
 	})
-	if _, sure := agentState(harness.OpenCode, []string{openCodePrompt}, ""); sure {
-		t.Error("the prompt is sure to be idle, though a menu may be open above it")
-	}
 }

@@ -3,19 +3,20 @@ package terminal
 import (
 	"regexp"
 	"slices"
-
-	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// openCodeScreen has no idle rule: the prompt and its footer stay in sight
-// below an open menu, such as the model picker, which in a tall window is
-// above the rows that rules see.
 var openCodeScreen = screenRules{
 	blocked: slices.Concat(openCodeAsks, []screenRule{
 		{all: []string{"△ session location unavailable", "enter confirm"}},
 	}),
-	working:   openCodeWorks,
-	otherwise: domain.AgentIdle,
+	working: openCodeWorks,
+	idle: []screenRule{
+		// The bottom edge of the prompt's box, which every dialog that opens by
+		// itself takes the place of. A menu the user opens leaves it in sight and
+		// says "esc" beside its title, but in a tall window that is above the
+		// rows that rules see.
+		{re: regexp.MustCompile(`(?m)^╹▀{5,}`), none: []string{" esc "}},
+	},
 }
 
 // openCodeAsks and openCodeWorks also fit Kilo Code, a fork of OpenCode.

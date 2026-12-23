@@ -5,7 +5,8 @@ import (
 	"slices"
 )
 
-// kiloScreen has no idle rule for the same reason as openCodeScreen.
+// kiloScreen has no idle rule: the prompt stays in sight below an open menu, such
+// as the model picker, which in a tall window is above the rows that rules see.
 var kiloScreen = screenRules{
 	blocked: slices.Concat(openCodeAsks, []screenRule{
 		// Its title has these icons only if the user turned them on. It also

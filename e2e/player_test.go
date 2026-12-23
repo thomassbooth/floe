@@ -283,7 +283,7 @@ func (p *player) draw(look string) {
 		}
 	case "opencode":
 		screen = map[string]string{
-			"rest": "Counted.\r\n\r\n  Build  GPT-5\r\n  ctrl+p commands\r\n",
+			"rest": "Counted.\r\n\r\n  ┃  Build  GPT-5\r\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀\r\n  ctrl+p commands\r\n",
 			"work": "Counting\r\n\r\n  Build  GPT-5\r\n  esc interrupt\r\n",
 			"ask":  "△ Permission required\r\n  $ make test\r\n  Allow once   Allow always   Reject\r\n",
 		}
