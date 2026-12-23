@@ -3,6 +3,8 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +33,8 @@ import (
 //	ask        ask to run a command
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
+//	shows ID   say that it can be resumed with the conversation ID, as Codex does
+//	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
 //	esc        show that it was interrupted, which runs no hook
 //	exit       exit without a word
@@ -46,6 +50,8 @@ const (
 	// plainPlayer as an argument has it start without a hook or a screen of
 	// its own.
 	plainPlayer = "plain"
+	// serverPlayer as an argument makes it Codex's background server.
+	serverPlayer = "app-server"
 )
 
 // playerNames are the names it runs under. floe does not know the teller.
@@ -89,7 +95,7 @@ func runPlayer() bool {
 	defer l.Close()
 	go p.serve(l)
 	switch {
-	case kind == outsidePlayer:
+	case kind == outsidePlayer, len(os.Args) > 1 && os.Args[1] == serverPlayer:
 	case len(os.Args) > 1 && os.Args[1] == plainPlayer:
 		fmt.Printf("agent %d ready\n", os.Getpid())
 	default:
@@ -149,7 +155,11 @@ func (p *player) hook(r playerRequest) playerReply {
 	if !strings.Contains(r.Input, `"session_id"`) {
 		r.Input = fmt.Sprintf(`{"session_id":%q,%s`, p.session, strings.TrimPrefix(r.Input, "{"))
 	}
-	cmd := exec.Command("sh", "-c", strings.Replace(hooks.ClaudeCommand, "--kind claude", "--kind "+r.Kind, 1))
+	command := hooks.ClaudeCommand
+	if r.Kind == "codex" {
+		command = hooks.CodexCommand
+	}
+	cmd := exec.Command("sh", "-c", strings.Replace(command, "--kind claude", "--kind "+r.Kind, 1))
 	cmd.Stdin = strings.NewReader(r.Input)
 	cmd.Dir = r.Dir
 	return outcome(cmd)
@@ -191,6 +201,11 @@ func (p *player) do(line string) {
 		p.draw(rest)
 	case "title":
 		fmt.Print("\x1b]0;" + rest + "\a")
+	case "shows":
+		resumable("argv=" + base64.StdEncoding.EncodeToString([]byte("/opt/codex")) + "," +
+			base64.StdEncoding.EncodeToString([]byte("resume")) + "," + base64.StdEncoding.EncodeToString([]byte(rest)))
+	case "unsaid":
+		resumable("clear=1")
 	case "start":
 		fmt.Print("\x1b]0;⠋ project\a")
 		time.Sleep(4 * time.Millisecond)
@@ -200,6 +215,11 @@ func (p *player) do(line string) {
 	case "exit":
 		os.Exit(0)
 	}
+}
+
+func resumable(how string) {
+	body := fmt.Sprintf("pid=%d:time=%d:%s", os.Getpid(), time.Now().Unix(), how)
+	fmt.Printf("\x1b]7577;%s:mac=%x\x1b\\", body, sha256.Sum256([]byte(body+":"+os.Getenv("OSC7577_TOKEN"))))
 }
 
 // draw shows what Claude Code 2.1.332 or Codex 0.180.0 does.
@@ -296,6 +316,35 @@ func (tm *term) startOutside(name string) {
 	cmd := exec.Command(exe)
 	cmd.Args[0] = outsidePlayer
 	cmd.Env = append(slices.Clone(tm.env), "FLOE_PANE="+name, "FLOE_BIN="+binary)
+	tm.startUnseen(cmd)
+}
+
+// startCodexServer starts the server that Codex's windows share, as the one in
+// pane would, or one outside floe if that is "".
+func (tm *term) startCodexServer(pane string) {
+	tm.t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		tm.t.Fatal(err)
+	}
+	cmd := exec.Command(exe, serverPlayer)
+	cmd.Args[0] = "codex"
+	cmd.Env = append(slices.Clone(tm.env), playerEnv+"="+serverPlayer, "FLOE_PANE="+pane, "FLOE_BIN="+binary)
+	tm.startUnseen(cmd)
+	tm.waitUntil("Codex's server to listen", func(string) bool {
+		_, err := os.Stat(playerSocket(tm.runtime(), serverPlayer))
+		return err == nil
+	})
+}
+
+func (tm *term) serverHook(conversation, input string) {
+	tm.t.Helper()
+	tm.play(serverPlayer, playerRequest{Kind: "codex", Input: fmt.Sprintf(`{"session_id":%q,%s`, conversation, strings.TrimPrefix(input, "{"))})
+}
+
+// startUnseen starts a program outside every window, until the test ends.
+func (tm *term) startUnseen(cmd *exec.Cmd) {
+	tm.t.Helper()
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		tm.t.Fatal(err)

@@ -79,3 +79,9 @@ func envValue(env []string, name string) string {
 	}
 	return ""
 }
+
+// inGroup reports whether a process that still runs is in a process group.
+func inGroup(pid, pgid int) bool {
+	got, err := unix.Getpgid(pid)
+	return err == nil && got == pgid
+}

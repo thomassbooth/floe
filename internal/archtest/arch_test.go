@@ -35,7 +35,7 @@ var rules = map[string]struct {
 	"internal/service":          {project: []string{"internal/agent", "internal/agentdialog", "internal/domain", "internal/lifecycle", "internal/queue"}},
 	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
 	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
-	"internal/adapter/terminal": {project: []string{"internal/domain", "internal/queue"}, thirdParty: true},
+	"internal/adapter/terminal": {project: []string{"internal/adapter/process", "internal/domain", "internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/store":    {project: []string{"internal/domain", "internal/atomicfile"}},
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},

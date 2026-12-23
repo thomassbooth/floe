@@ -7,7 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 // watchInterval is how often panes are polled for a new foreground program,
@@ -47,6 +49,9 @@ type sighting struct {
 	dir      string
 	path     string
 	atPrompt bool
+	// conversation is the one the agent's window shows, if it says.
+	conversation string
+	process      lifecycle.Process
 	// dialog is the same pointer for as long as the dialog looks the same, so
 	// sightings compare with ==.
 	dialog *domain.Dialog
@@ -74,6 +79,7 @@ type paneLook struct {
 	// agent's procDir can take a program to find on macOS, so it is refreshed
 	// only every agentDirInterval.
 	agent   int
+	process lifecycle.Process
 	procDir string
 	dirAt   time.Time
 	// dir is where the agent works: where it says, or else procDir.
@@ -148,6 +154,9 @@ func (w *watcher) refresh() {
 				Path:     s.path,
 				AtPrompt: s.atPrompt,
 				Dialog:   s.dialog,
+
+				Conversation: s.conversation,
+				Process:      s.process,
 			})
 		}
 	}
@@ -179,7 +188,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	var kind string
 	agent := 0
 	if fgKnown && pgid != own {
-		fg, _ := l.process(pgid, looked)
+		fg, _ := l.program(pgid, looked)
 		switch {
 		case fg.kind != "":
 			title = fg.kind
@@ -190,7 +199,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	}
 	if !p.shell && kind == "" {
 		// A program pane's own process is the agent.
-		self, known := l.process(own, looked)
+		self, known := l.program(own, looked)
 		kind, agent = self.kind, own
 		if !known {
 			kind = agentKind(procArgs{args: p.args})
@@ -208,7 +217,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		return title, sighting{}, true
 	}
 	title = kind
+	agentTitle := ""
 	if now.titledBy == agent {
+		agentTitle = osc
 		title = cmp.Or(agentTask(kind, osc), kind)
 	}
 	if kind != l.kind || now.seq != l.seq || osc != l.title {
@@ -232,6 +243,12 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	if filepath.IsAbs(l.dir) {
 		s.path = l.dir
 	}
+	// Not what an earlier program said, which may have been killed.
+	var resume []string
+	if len(now.resume.argv) > 0 && inGroup(now.resume.pid, agent) {
+		resume = now.resume.argv
+	}
+	s.process, s.conversation = l.process, agentConversation(kind, resume, agentTitle)
 	return title, s, true
 }
 
@@ -249,6 +266,7 @@ func (l *paneLook) place(p *pane, seen paneSnapshot, pid int) (branch, dir strin
 			dir = cmp.Or(seen.oscDir, seen.startDir)
 		}
 		l.agent, l.procDir, l.dirAt = pid, dir, now
+		l.process, _ = process.Of(pid)
 	}
 	l.dir = cmp.Or(p.agentSays(), l.procDir)
 	if l.dir != l.headDir || l.head == "" {
@@ -269,7 +287,7 @@ func (l *paneLook) forgetAgent(p *pane) {
 	if l.agent == 0 {
 		return
 	}
-	l.agent = 0
+	l.agent, l.process = 0, lifecycle.Process{}
 	p.setAgentDir("")
 }
 
@@ -291,9 +309,9 @@ func dirName(dir string) string {
 	return filepath.Base(dir)
 }
 
-// process looks up a process, reusing last time's answer if its name is
+// program looks up a process, reusing last time's answer if its name is
 // unchanged, and adds it to looked.
-func (l *paneLook) process(pid int, looked map[int]proc) (pr proc, known bool) {
+func (l *paneLook) program(pid int, looked map[int]proc) (pr proc, known bool) {
 	name, ok := processName(pid)
 	if !ok {
 		return proc{}, false

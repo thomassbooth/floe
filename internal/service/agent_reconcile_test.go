@@ -21,7 +21,7 @@ type reconciled struct {
 func startReconciled(t *testing.T) *reconciled {
 	clk := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	life := newLifeService(nil, clk.Now)
-	return &reconciled{t: t, clock: clk, life: life, loop: newReconcileService(life, clk.Now, clk.After)}
+	return &reconciled{t: t, clock: clk, life: life, loop: newReconcileService(life, newPlaceService().lost, clk.Now, clk.After)}
 }
 
 // pass lets time go by in steps, as the actor would.

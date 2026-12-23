@@ -77,7 +77,8 @@ func parseSettings(data []byte) (root, hooks *node, err error) {
 // isOurs also matches handlers from older floe versions.
 func isOurs(handler *node) (string, bool) {
 	command, _ := mustGet(handler, "command").str()
-	return command, strings.Contains(command, "FLOE_PANE") && strings.Contains(command, "agent report --hook")
+	return command, strings.Contains(command, "agent report --hook") &&
+		(strings.Contains(command, "FLOE_PANE") || strings.Contains(command, "FLOE_BIN"))
 }
 
 func eachOurs(groups *node, fn func(command string)) {

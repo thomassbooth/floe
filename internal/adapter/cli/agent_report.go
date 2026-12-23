@@ -105,13 +105,15 @@ func (a *App) describeAgent(args []string) error {
 	return requestWithin(conn.client, domain.DescribeAgent{Pane: conn.here, Text: rest[0]}, msgTimeout).Err
 }
 
+var errNotInside = errors.New("not inside floe")
+
 // reportFromHook returns its error only for tests; the hook ignores it.
 func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so what they say counts as of their start.
 	now := time.Now()
 	pane, err := currentPane()
-	if err != nil || pane == 0 {
-		return fmt.Errorf("not inside floe")
+	if err != nil || pane == 0 && kind != "codex" {
+		return errNotInside
 	}
 	if parseErr != nil {
 		return parseErr
@@ -163,12 +165,15 @@ func hookObservations(in hooks.ClaudeInput, args []string, kind string, pane dom
 }
 
 func (a *App) observeCodex(data []byte, pane domain.PaneID, at time.Time, above []lifecycle.Process) error {
-	if len(above) > 1 && hooks.CodexShared(process.Args(above[1].PID)) {
-		return errors.New("a server that windows share ran the hook, so its window is unknown")
-	}
 	in, err := hooks.ParseCodexInput(data)
 	if err != nil {
 		return err
+	}
+	if len(above) > 1 && hooks.CodexShared(process.Args(above[1].PID)) {
+		return a.observe(domain.ObserveAgent{Observations: seenFrom(hooks.CodexObservations(in), 0, at, nil)}, nil)
+	}
+	if pane == 0 {
+		return errNotInside
 	}
 	return a.observe(domain.ObserveAgent{Pane: pane, Observations: seenFrom(hooks.CodexObservations(in), pane, at, above)}, nil)
 }
@@ -193,11 +198,13 @@ func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
 
 // seenFrom adds where and when to what a hook run below the processes above says
 // happened. The nearest is the shell that runs the hook's command, and the one
-// that started it is the agent.
+// that started it is the agent. Pane is 0 if the hook does not know its window.
 func seenFrom(out []lifecycle.Observation, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
 	for i := range out {
 		out[i].At = at
-		out[i].Who.Window = strconv.Itoa(int(pane))
+		if pane != 0 {
+			out[i].Who.Window = strconv.Itoa(int(pane))
+		}
 		if len(above) > 1 {
 			out[i].Who.Process, out[i].Who.Outer = above[1], above[2:]
 		}

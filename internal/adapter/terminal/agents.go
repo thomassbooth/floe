@@ -32,11 +32,15 @@ type agentProgram struct {
 	// task reads what the agent works on from its title, or is nil for one
 	// that does not say it there.
 	task func(title string) string
+	// conversation reads the ID of the agent's conversation, or enough of its
+	// beginning to tell it, from the arguments that resume it or from its
+	// title. Either can be empty. It is nil for an agent that says neither.
+	conversation func(resume []string, title string) string
 }
 
 var agentPrograms = []agentProgram{
 	{kind: "claude", names: []string{"claude"}, paths: []string{"/claude/versions/", "/@anthropic-ai/claude-code/"}, pastes: true, task: claudeTask},
-	{kind: "codex", names: []string{"codex"}, paths: []string{"/@openai/codex/"}, task: codexTask},
+	{kind: "codex", names: []string{"codex"}, paths: []string{"/@openai/codex/"}, task: codexTask, conversation: codexConversation},
 	{kind: "gemini", names: []string{"gemini"}, paths: []string{"/@google/gemini-cli/"}},
 	{kind: "qwen", names: []string{"qwen"}, paths: []string{"/@qwen-code/qwen-code/"}},
 	{kind: "opencode", names: []string{"opencode"}, paths: []string{"/opencode-ai/"}, task: openCodeTask},
@@ -95,6 +99,8 @@ var (
 	brailleSpinner = regexp.MustCompile(`^[\x{2800}-\x{28FF}] `)
 	// claudeSign starts Claude Code's title: a star at rest, or its spinner.
 	claudeSign = regexp.MustCompile(`^[✳\x{2800}-\x{28FF}\x{25D0}-\x{25D3}]$`)
+	// codexID is a conversation's ID in Codex's title, which cuts it short.
+	codexID = regexp.MustCompile(`^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{5}(?:[0-9a-f]{7}|\.\.\.)$`)
 	// codexAsks takes the spinner's place, and blinks.
 	codexAsks = regexp.MustCompile(`^\[ [!.] \] Action Required$`)
 	// claudeDialogs are footers and prompts of Claude Code's dialogs, known

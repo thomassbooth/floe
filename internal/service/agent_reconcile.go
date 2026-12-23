@@ -18,7 +18,9 @@ import (
 // It goes by how things are, not by how they change, so nothing depends on
 // which of the two is heard of first.
 type reconcileService struct {
-	life  *lifeService
+	life *lifeService
+	// lost reports whether reports on a pane's agent no longer reach it.
+	lost  func(domain.PaneID) bool
 	now   func() time.Time
 	after func(time.Duration) <-chan time.Time
 	// screens hold what each pane's screen shows.
@@ -69,9 +71,9 @@ const screenGrace = 2 * time.Second
 // one that worked is done after.
 const blinkGrace = 300 * time.Millisecond
 
-func newReconcileService(life *lifeService, now func() time.Time, after func(time.Duration) <-chan time.Time) *reconcileService {
+func newReconcileService(life *lifeService, lost func(domain.PaneID) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *reconcileService {
 	return &reconcileService{
-		life: life, now: now, after: after,
+		life: life, lost: lost, now: now, after: after,
 		screens: make(map[domain.PaneID]screenSight), reported: make(map[domain.PaneID]bool),
 		apart: make(map[domain.PaneID]dispute),
 	}
@@ -155,7 +157,7 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 		return finding{screen.harness, lifecycle.Began{}}
 	case len(shown) != 1:
 		return finding{} // there is no telling whose screen it is
-	case !screen.sure && life.Reported(shown[0]):
+	case !screen.sure && life.Reported(shown[0]) && !r.lost(pane):
 		return finding{}
 	}
 	lead, team := shown[0], life.TeamStatus(shown[0]).State
@@ -192,7 +194,7 @@ func (r *reconcileService) grace(pane domain.PaneID, f finding) time.Duration {
 func (r *reconcileService) noteReported(pane domain.PaneID) {
 	leads := r.life.life.In(paneWindow(pane))
 	if len(leads) > 0 || r.screens[pane].state == domain.AgentNone {
-		r.reported[pane] = slices.ContainsFunc(leads, r.life.life.Reported)
+		r.reported[pane] = slices.ContainsFunc(leads, r.life.life.Reported) && !r.lost(pane)
 	}
 }
 

@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/thomassbooth/floe/internal/lifecycle"
+
 // NoticeKind says what a pane's program did.
 type NoticeKind int
 
@@ -28,8 +30,7 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
-	// Agent, Sure, Branch, Dir, Path, Dialog and AtPrompt are set for
-	// NoticeAgent.
+	// The rest are set for NoticeAgent.
 	Agent    AgentState
 	Sure     bool
 	Branch   string
@@ -38,4 +39,9 @@ type PaneNotice struct {
 	AtPrompt bool
 	// Dialog is what the agent's window asks, if floe can read it.
 	Dialog *Dialog
+	// Conversation is the harness's ID for the one the agent's window shows, or
+	// enough of its beginning to tell it, or "" if the window does not say.
+	Conversation string
+	// Process is the agent's, or zero if the system does not say.
+	Process lifecycle.Process
 }

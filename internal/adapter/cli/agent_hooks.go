@@ -119,14 +119,10 @@ Outside floe the hooks do nothing.
 `)
 	}
 	fmt.Print(`
-Codex shares one background server between its windows, and hooks run by that
-cannot say which window they are about, so floe passes over them and goes by
-the screen. For the hooks to count, turn the server off:
-
-  codex features disable daemon_auto_start
-  codex app-server daemon stop    # interrupts what still runs in it
-
-or start Codex with "codex --no-daemon".
+Codex says which conversation a window shows once its first turn is over. Until
+then floe goes by the screen, which does not show subagents. To have it from the
+start, type /title in Codex and add "Thread ID": floe leaves that out of the
+window's name, but other terminals show it.
 `)
 	return nil
 }

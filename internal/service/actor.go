@@ -387,6 +387,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
 	s.reconcile.forget(exit.Pane)
+	s.place.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
 	s.clients.forgetPane(exit.Pane)
@@ -448,8 +449,12 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeAgent:
+			held := s.place.sighted(n)
 			s.reconcile.sighted(n)
 			s.agents.sighted(n)
+			if len(held) > 0 {
+				s.agents.observed(domain.ObserveAgent{Pane: n.Pane}, s.life.observe(held))
+			}
 			// Each counts, even if the next one is here already.
 			s.followAgents()
 		case domain.NoticeClipboard:

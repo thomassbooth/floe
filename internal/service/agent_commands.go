@@ -15,6 +15,11 @@ var (
 
 // observeAgent has what came of it on the agent's window before it answers.
 func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
+	if c.Pane == 0 {
+		if c.Pane, c.Observations = s.place.find(c.Observations); c.Pane == 0 {
+			return domain.Result{}
+		}
+	}
 	if _, ok := s.server.SessionForPane(c.Pane); !ok {
 		return domain.Result{Err: errWindowGone}
 	}
