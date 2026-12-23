@@ -204,6 +204,11 @@ func (p *pane) agentSays() string {
 func (p *pane) sendKey(key domain.Key) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if key.Code == domain.KeyEnter && key.Mod&(domain.ModShift|domain.ModCtrl) != 0 {
+		// The emulator would send a plain enter, which submits a prompt that is
+		// not finished. There is no other code for these.
+		return
+	}
 	p.emu.SendKey(toVTKey(key))
 }
 
