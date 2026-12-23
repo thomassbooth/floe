@@ -101,7 +101,7 @@ func (c *compared) settle() {
 }
 
 func robot(pid int) lifecycle.Origin {
-	return lifecycle.Origin{Harness: "robot", Window: "1", Process: lifecycle.Process{PID: pid, Started: 1}}
+	return lifecycle.Origin{Harness: "claude", Window: "1", Process: lifecycle.Process{PID: pid, Started: 1}}
 }
 
 func (c *compared) observe(who lifecycle.Origin, what ...lifecycle.Claim) {
@@ -224,21 +224,21 @@ func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
 	c.logs("back at the shell", "both say none")
 }
 
-func TestAnAgentKnownFromItsScreenAloneIsNotCompared(t *testing.T) {
+func TestAnAgentKnownFromItsScreenAloneIsTheSameToBoth(t *testing.T) {
 	c := startCompared(t)
-	r := robot(10)
+	for _, st := range []domain.AgentState{domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked, domain.AgentWorking, domain.AgentIdle} {
+		c.seeAgent(1, st, false)
+		c.logs("as it goes")
+		c.clock.advance(time.Minute)
+		c.logs("a while later")
+	}
+	c.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	c.logs("it exits")
+	c.clock.advance(time.Minute)
+	c.logs("long gone")
+
+	// What reports only its state says nothing to compare.
 	c.seeAgent(1, domain.AgentIdle, true)
-	c.report(domain.AgentIdle)
-	c.observe(r, lifecycle.Began{})
-	c.logs("while it runs")
-	c.report(domain.AgentNone)
-	c.observe(r, lifecycle.Ended{Reason: agent.Finished})
-	c.clock.advance(time.Minute)
-	c.logs("its screen is still there")
-	c.seeAgent(1, domain.AgentWorking, true)
-	c.clock.advance(time.Minute)
-	c.logs("another took its place")
-	// One that only reports has nothing to be compared with either.
 	c.report(domain.AgentWorking)
 	c.clock.advance(time.Minute)
 	c.logs("one without hooks reports")

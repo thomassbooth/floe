@@ -220,6 +220,32 @@ var screenCases = []screenCase{
 › Ask Codex to do anything
 `},
 
+	// Codex 0.180.0 in a floe window of 40 columns.
+	{name: "codex asks to sign in", kind: "codex", want: domain.AgentBlocked, screen: `
+  Welcome to Codex, OpenAI's
+command-line coding agent
+
+  Choose how you want to use Codex.
+
+> 1. Sign in with ChatGPT
+  2. Sign in with Device Code
+  3. Sign in another way
+  Press enter to continue
+`},
+	{name: "codex asks to trust a folder", kind: "codex", want: domain.AgentBlocked, screen: `
+  Folder access
+
+  Trust this folder? Codex can read,
+  edit, and run files here, subject
+  to your permission settings.
+
+  Folder settings can run code
+  automatically, even without a
+  model request. Continue only if
+  you trust these files. Your trust
+  decision will be saved.
+`},
+
 	// Gemini CLI, from its snapshot tests.
 	{name: "gemini asks to apply a change", kind: "gemini", want: domain.AgentBlocked, screen: `
 ╭──────────────────────────────────────────────────────────────────────────────╮
@@ -323,6 +349,20 @@ func TestAgentStateFromTheScreen(t *testing.T) {
 				t.Errorf("state = %v, want %v; the rules saw:\n%s", got, c.want, strings.Join(screenLines(rows), "\n"))
 			}
 		})
+	}
+}
+
+// Only a screen that is sure corrects what an agent reports, so floe must know
+// Codex's prompt for what it is, and take no menu for it.
+func TestCodexAtItsPromptIsSure(t *testing.T) {
+	for screen, want := range map[string]bool{
+		"› Ask Codex to do anything\n\n  gpt-5 default · /tmp/project\n  ? for shortcuts":                true,
+		"› half typed\n\n  gpt-6.3-astra xhigh · ~/code\n":                                               true,
+		"  Select Model and Effort\n\n› 1. GPT-6.3 Astra\n  2. GPT-6.2 Sol\n\n  enter select · esc back": false,
+	} {
+		if state, sure := agentState("codex", strings.Split(screen, "\n"), "project"); state != domain.AgentIdle || sure != want {
+			t.Errorf("state = %v, sure = %v, want idle, %v, on:\n%s", state, sure, want, screen)
+		}
 	}
 }
 

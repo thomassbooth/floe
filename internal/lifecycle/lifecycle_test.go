@@ -138,6 +138,33 @@ func TestAnAgentTakenForNewTurnsOutToBeAnEarlierOne(t *testing.T) {
 	f.want("agent-1#2 working")
 }
 
+// So does its window, where that is all there is at first.
+func TestAnAgentSeenInItsWindowTurnsOutToBeAnEarlierOne(t *testing.T) {
+	f := start(t)
+	f.see(robot(1, "c1"), 1, "", Began{})
+	f.see(robot(1, "c1"), 2, "", Ended{agent.Finished})
+	f.see(Origin{Window: "w1", Harness: "robot"}, 3, "", Began{})
+	f.want("agent-1#1 exited", "agent-2#1 idle")
+	if f.l.Reported("agent-2") {
+		t.Error("one that was only seen counts as reported")
+	}
+	f.see(robot(2, "c1"), 4, "", Began{})
+	f.want("agent-1#2 idle")
+	if !f.l.Reported("agent-1") {
+		t.Error("one that reports counts as only seen")
+	}
+}
+
+func TestAWindowTellsAnAgentOnlyOnItsHarness(t *testing.T) {
+	f := start(t)
+	f.see(Origin{Window: "w1", Harness: "android"}, 1, "", Began{})
+	f.see(robot(1, "c1"), 2, "", Began{})
+	f.want("agent-1#1 idle", "agent-2#1 idle")
+	f.see(Origin{Window: "w1", Harness: "android"}, 3, "", PromptTaken{})
+	f.want("agent-1#1 working", "agent-2#1 idle")
+	f.refuse(ErrUnknown, Origin{Window: "w1"}, 4, "", PromptTaken{})
+}
+
 func TestTheWeakerEvidenceStandsInForAProcess(t *testing.T) {
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", Began{})

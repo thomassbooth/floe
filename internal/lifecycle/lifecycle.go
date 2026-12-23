@@ -76,6 +76,21 @@ func (l *Lifecycle) Status(id agent.ID) agent.Status {
 	return agent.StatusExited
 }
 
+// Harness is what an agent runs on.
+func (l *Lifecycle) Harness(id agent.ID) string {
+	if r := l.whose.runs[id]; r != nil {
+		return r.harness
+	}
+	return ""
+}
+
+// Reported tells an agent that something reports on from one known by its
+// window alone, of which nothing more will be heard unless someone looks.
+func (l *Lifecycle) Reported(id agent.ID) bool {
+	r := l.whose.runs[id]
+	return r != nil && r.reported()
+}
+
 // Details are what a child's parent said of it.
 func (l *Lifecycle) Details(child agent.ID) Details { return l.details[child] }
 

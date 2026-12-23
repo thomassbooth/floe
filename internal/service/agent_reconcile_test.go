@@ -47,7 +47,7 @@ func (r *reconciled) hear(who lifecycle.Origin, turn string, what ...lifecycle.C
 }
 
 func (r *reconciled) see(st domain.AgentState, sure bool) {
-	r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Agent: st, Sure: sure})
+	r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: sure})
 	r.loop.check()
 }
 
@@ -192,5 +192,81 @@ func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
 		if len(r.loop.apart) > 0 || r.loop.timer != nil {
 			t.Fatalf("seed %d: still at it once they agree", seed)
 		}
+	}
+}
+
+// An agent without hooks is as its screen is, at once and even where that is
+// only a guess, as there is nothing else to go by.
+func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
+	states := []domain.AgentState{domain.AgentNone, domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked}
+	for seed := range uint64(500) {
+		rng := rand.New(rand.NewPCG(seed, 2))
+		r := startReconciled(t)
+		for range 30 {
+			r.clock.advance(time.Millisecond)
+			st := states[rng.IntN(len(states))]
+			kind := []string{"codex", "gemini"}[rng.IntN(2)]
+			r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: kind, Agent: st, Sure: rng.IntN(2) > 0})
+			r.loop.check()
+			r.want("seen", st, 0)
+			if leads := r.life.life.In("1"); st != domain.AgentNone && (len(leads) != 1 || r.life.life.Harness(leads[0]) != kind) {
+				t.Fatalf("seed %d: %d agents for the one %s", seed, len(leads), kind)
+			}
+		}
+		if r.loop.timer != nil {
+			t.Fatalf("seed %d: still at it", seed)
+		}
+	}
+}
+
+func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {
+	r := startReconciled(t)
+	r.see(domain.AgentWorking, true)
+	r.want("seen", domain.AgentWorking, 0)
+	r.hear(robot(10), "t1", lifecycle.PromptTaken{}, lifecycle.ToolBegan{Call: "x"})
+	if n := len(r.life.life.Agents()); n != 1 {
+		t.Fatalf("%d agents, want the one", n)
+	}
+	// From here on its reports count for more than a passing look.
+	r.see(domain.AgentIdle, true)
+	r.want("a look", domain.AgentWorking, 0)
+	r.pass(long)
+	r.want("a lasting one", domain.AgentIdle, 0)
+}
+
+// The screen shows an agent for a moment after its last word.
+func TestAnAgentThatSaidGoodbyeIsNotTakenForAnother(t *testing.T) {
+	r := startReconciled(t)
+	r.see(domain.AgentIdle, true)
+	r.hear(robot(10), "", lifecycle.Began{}, lifecycle.Ended{Reason: agent.Finished})
+	r.pass(screenGrace / 2)
+	r.see(domain.AgentNone, false)
+	r.pass(long)
+	r.want("it is gone", domain.AgentNone, 0)
+	if n := len(r.life.life.Agents()); n != 1 {
+		t.Fatalf("%d agents, want the one", n)
+	}
+	// The next has no reports to wait for.
+	r.see(domain.AgentWorking, false)
+	r.want("another", domain.AgentWorking, 0)
+}
+
+// One agent is in the background, so the screen is another's.
+func TestAScreenSaysNothingOfAnAgentOnAnotherHarness(t *testing.T) {
+	r := startReconciled(t)
+	r.hear(robot(10), "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentIdle, Sure: true})
+	r.loop.check()
+	r.pass(long)
+	r.want("it works on", domain.AgentWorking, 0)
+}
+
+func TestAnAgentOnlySeenGoesWithItsWindow(t *testing.T) {
+	r := startReconciled(t)
+	r.see(domain.AgentBlocked, true)
+	r.loop.forget(1)
+	r.want("closed", domain.AgentNone, 0)
+	if len(r.loop.screens)+len(r.loop.reported)+len(r.loop.apart) > 0 {
+		t.Error("the window is still remembered")
 	}
 }

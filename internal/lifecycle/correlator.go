@@ -72,6 +72,12 @@ type run struct {
 
 func (r *run) isChild() bool { return r.child != childKey{} }
 
+// looksNew reports whether r may yet turn out to be an earlier agent.
+func (r *run) looksNew() bool { return r.conversation == "" && r.id.Number == 1 && !r.worked }
+
+// reported reports whether the agent, or the end of its process, tells of it.
+func (r *run) reported() bool { return r.seat.process.known() || r.conversation != "" }
+
 // match is whose an observation is.
 type match struct {
 	// run is a known one, or nil if one has to start.
@@ -122,7 +128,7 @@ func (c *correlator) lead(o Observation) (match, error) {
 	if who.Window == "" && who.Conversation != "" {
 		return c.byConversation(o)
 	}
-	here := c.in(who.Window)
+	here := c.in(who)
 	switch {
 	case len(here) == 0 && began && who.Window != "":
 		if closed, ok := c.closed[who.conversation()]; ok && !o.At.After(closed) {
@@ -182,7 +188,7 @@ func (c *correlator) bySeat(o Observation) (match, error) {
 			return match{}, ErrLate // the agent runs elsewhere since
 		}
 		if !r.over {
-			if earlier := c.resumes(who); earlier != "" && r.conversation == "" && r.id.Number == 1 && !r.worked {
+			if earlier := c.resumes(who); earlier != "" && r.looksNew() {
 				return match{agent: earlier, mistaken: r}, nil
 			}
 			return match{run: r}, nil
@@ -198,6 +204,9 @@ func (c *correlator) bySeat(o Observation) (match, error) {
 		return match{}, ErrLate
 	}
 	if r := c.withoutProcess(who); r != nil {
+		if earlier := c.resumes(who); earlier != "" && r.looksNew() {
+			return match{agent: earlier, mistaken: r}, nil
+		}
 		return match{run: r}, nil
 	}
 	if who.Shared {
@@ -235,7 +244,7 @@ func (c *correlator) withoutProcess(who Origin) *run {
 	if who.Shared {
 		return nil // the one in the window may be another of its agents
 	}
-	here := c.in(who.Window)
+	here := c.in(who)
 	if len(here) == 1 && !here[0].seat.process.known() && (who.Conversation == "" || here[0].conversation == "") {
 		return here[0]
 	}
@@ -250,11 +259,12 @@ func (c *correlator) resumes(who Origin) agent.ID {
 	return ""
 }
 
-// in returns the live agents in a window that run inside no other.
-func (c *correlator) in(window string) []*run {
+// in returns the live agents in who's window that run inside no other, of its
+// harness if that is given.
+func (c *correlator) in(who Origin) []*run {
 	var out []*run
 	for _, r := range c.runs {
-		if window != "" && r.window == window && !r.over && r.inside == (agent.Place{}) {
+		if who.Window != "" && r.window == who.Window && (who.Harness == "" || r.harness == who.Harness) && !r.over && r.inside == (agent.Place{}) {
 			out = append(out, r)
 		}
 	}

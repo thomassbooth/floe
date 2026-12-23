@@ -26,7 +26,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
 | `internal/domain` | Sessions, windows, layout rules, and the commands and events. Imports only `lifecycle`, for what hooks observed |
 | `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. Kept beside the old tracking in `internal/service`; nothing shows it yet |
-| `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. Nothing uses it yet |
+| `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. `service` keeps one but shows nothing of it yet |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
 | `internal/agentdialog` | Per kind of agent: which tool call a dialog is about, and the keys that answer it. Pure |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
