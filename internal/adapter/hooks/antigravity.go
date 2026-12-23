@@ -17,7 +17,7 @@ const antigravityHook = "floe"
 // print. Antigravity takes no output for a mistake, and before 1.5.25 refused
 // the tool call for it.
 var antigravityEvents = []struct{ name, answer string }{
-	{"PreToolUse", `{"decision":"allow"}`},
+	{"PreToolUse", `{}`},
 	{"PostToolUse", `{}`},
 	{"PreInvocation", `{}`},
 	{"Stop", `{"decision":"allow"}`},
