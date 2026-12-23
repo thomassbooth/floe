@@ -41,7 +41,7 @@ your programs: run `floe` again and everything is where you left it.
 - **Sessions that survive.** Detach with `ctrl+b d` or just close the
   terminal; programs keep running in the background server. Layouts and
   working directories are also saved to disk, so they come back after a
-  reboot (with fresh shells).
+  reboot (with fresh shells, and Claude Code back in its conversations).
 - **Several sessions.** Name them, switch between them from a list, and
   attach to the same session from more than one terminal.
 - **Mouse everywhere.** Click a tab to focus its window, middle-click a tab to
@@ -516,6 +516,13 @@ calls, questions and subagents, can say so with `floe agent observe`, as JSON
 on stdin. This is **experimental**, and the format may still change:
 [docs/observe.md](docs/observe.md) describes it.
 
+When the server starts again, after a reboot or `floe kill-server`, each window
+that had Claude Code open runs `claude --resume` with the conversation it was in,
+in the same directory. That takes the hooks, as they say which conversation it is,
+and one you have sent a prompt in. What it was in the middle of is not picked up:
+it waits for your next prompt. Options you started it with, such as `--model`, are not
+given again.
+
 What you see:
 
 - A window whose agent is waiting for an answer gets a warning-colored
@@ -670,6 +677,8 @@ binary, so the next `floe` replaces it:
   and layouts come back, with fresh shells.
 - With anything else running, or a session open in another terminal, it lists
   what would stop and asks first. If you say no, everything goes on as it was.
+  Of the programs that stop, only Claude Code with floe's hooks installed comes
+  back by itself, in [its conversation](#coding-agents).
 
 Only running `floe`, `floe attach` or `floe new` at a terminal does this, and only
 from a later release. Other commands, and a build of your own, tell you to run

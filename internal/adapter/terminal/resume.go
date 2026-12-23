@@ -16,7 +16,7 @@ import (
 // can be resumed tell the terminal how with OSC 7577, and sign it with that, so
 // that nothing else a program prints is taken for such a report.
 //
-// floe resumes nothing. An agent names its conversation in the command.
+// floe runs none of these commands. An agent names its conversation in it.
 const resumeEnv = "OSC7577_TOKEN"
 
 // resumeAge is how old, or how far ahead, a report may be.

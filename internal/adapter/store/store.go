@@ -68,6 +68,12 @@ type (
 		Pinned    bool   `json:"pinned,omitempty"`
 		Name      string `json:"name,omitempty"`
 		Dir       string `json:"dir,omitempty"`
+
+		Conversation fileConversation `json:"conversation,omitzero"`
+	}
+	fileConversation struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
 	}
 	fileRect struct {
 		X, Y, W, H int
@@ -117,6 +123,8 @@ func (f *File) Load() ([]domain.SavedSession, error) {
 				Pinned:      w.Pinned,
 				Name:        w.Name,
 				Dir:         w.Dir,
+
+				Conversation: domain.Conversation(w.Conversation),
 			}
 			if w.Restore != nil {
 				sw.Restore = w.Restore.domain()
@@ -204,6 +212,8 @@ func (f *File) Save(sessions []domain.SavedSession) error {
 				Pinned:      w.Pinned,
 				Name:        w.Name,
 				Dir:         w.Dir,
+
+				Conversation: fileConversation(w.Conversation),
 			}
 			if w.Restore != (domain.Rect{}) {
 				r := toFileRect(w.Restore)

@@ -12,6 +12,9 @@ type PaneHost interface {
 	// can be slow: the pane takes keys and resizes at once, and a process that
 	// cannot start is reported on Exited.
 	Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program)
+	// Resume has the shell of a pane just spawned bring back an agent's
+	// conversation, if there is a way to for its kind. It never waits.
+	Resume(id domain.PaneID, c domain.Conversation)
 	// WorkingDir returns the directory a pane's process is in. It can be
 	// slow, so the actor never calls it.
 	WorkingDir(id domain.PaneID) (string, bool)

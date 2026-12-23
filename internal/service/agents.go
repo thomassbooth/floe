@@ -180,3 +180,17 @@ func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) 
 func (a *agentService) list() []domain.WindowInfo {
 	return a.sent
 }
+
+// conversation is that of the agent shown in a pane, if it said which it is in,
+// and whether it has had a turn there.
+func (s *agentService) conversation(pane domain.PaneID) (c domain.Conversation, spoken bool) {
+	show := s.shows[pane]
+	if show == nil || show.lead == "" {
+		return domain.Conversation{}, false
+	}
+	id := s.life.life.Conversation(show.lead)
+	if id == "" {
+		return domain.Conversation{}, false
+	}
+	return domain.Conversation{Kind: s.life.life.Harness(show.lead), ID: id}, s.life.life.Spoken(show.lead)
+}
