@@ -149,10 +149,12 @@ func agentName(w domain.WindowInfo) string {
 }
 
 // agentAlert is a passing status bar message about an agent that started
-// waiting for someone.
+// waiting for someone. It goes once that agent has moved on.
 type agentAlert struct {
-	text string
-	look agentLook
+	text   string
+	look   agentLook
+	pane   domain.PaneID
+	status string
 }
 
 // agentsChanged raises an alert for each agent that just became blocked or
@@ -168,6 +170,11 @@ func (m *Model) agentsChanged(list []domain.WindowInfo) {
 	before := make(map[domain.PaneID]string, len(prev))
 	for _, w := range prev {
 		before[w.Pane] = w.Agent.Status()
+	}
+	if a := m.alert; a != nil && !slices.ContainsFunc(list, func(w domain.WindowInfo) bool {
+		return w.Pane == a.pane && w.Agent.Status() == a.status
+	}) {
+		m.alert = nil
 	}
 	var unseen []domain.WindowInfo
 	for _, w := range list {
@@ -188,7 +195,7 @@ func (m *Model) agentsChanged(list []domain.WindowInfo) {
 		text += " · " + key
 	}
 	look, _ := lookOf(first.Agent, m.theme)
-	m.alert = &agentAlert{text: text, look: look}
+	m.alert = &agentAlert{text: text, look: look, pane: first.Pane, status: first.Agent.Status()}
 	m.info = ""
 }
 
