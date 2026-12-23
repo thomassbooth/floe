@@ -78,8 +78,7 @@ func (tm *term) expectExit(code int, says string, args ...string) {
 func fakeAgent(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-agent")
-	script := `#!/bin/sh
-report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+	writeProgram(t, path, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
 report idle
 echo "fake agent ready"
 while IFS= read -r line; do
@@ -91,10 +90,7 @@ while IFS= read -r line; do
 	echo "got: $line"
 	report idle
 done
-`
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+`)
 	return path
 }
 
@@ -513,14 +509,7 @@ func putClaude(dir, version string) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	script := "#!/bin/sh\n[ \"$*\" = --version ] && [ -s '" + dir + "/version' ] && cat '" + dir + "/version'\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		return err
-	}
-	// The first run of a new script can take seconds on a busy Mac, which
-	// floe would not wait for.
-	_ = exec.Command(path).Run()
-	return nil
+	return putProgram(path, "[ \"$*\" = --version ] && [ -s '"+dir+"/version' ] && cat '"+dir+"/version'\n")
 }
 
 func TestAgentInstallGoesByTheVersionOfClaudeCode(t *testing.T) {

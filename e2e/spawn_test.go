@@ -11,10 +11,7 @@ import (
 // which on macOS runs lsof and can be slow on a busy machine.
 func TestASlowDirectoryLookupDoesNotFreezeFloe(t *testing.T) {
 	bin := t.TempDir()
-	slow := "#!/bin/sh\nsleep 2\n"
-	if err := os.WriteFile(filepath.Join(bin, "lsof"), []byte(slow), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeProgram(t, filepath.Join(bin, "lsof"), "sleep 2\n")
 	tm := launchWith(t, options{w: 100, h: 30, env: []string{"PATH=" + bin + ":" + os.Getenv("PATH")}})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

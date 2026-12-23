@@ -37,6 +37,10 @@ func TestMain(m *testing.M) {
 	if err := build.Run(); err != nil {
 		panic(err)
 	}
+	// As in putProgram, so the first test does not wait for its scan.
+	if err := exec.Command(binary, "version").Run(); err != nil {
+		panic(err)
+	}
 	// Floe asks the claude on PATH for its version. The machine's own must
 	// neither run nor matter, so this one is found first and gives none.
 	if err := putClaude(filepath.Join(dir, "bin"), ""); err != nil {
@@ -46,6 +50,28 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// putProgram writes a shell script to run by its path or name. macOS scans
+// every new executable when it first runs, one after another for the whole
+// machine, which can outlast any wait for what the script does. So its first
+// run is here, where nothing times it, and does nothing.
+func putProgram(path, body string) error {
+	const firstRun = "FLOE_TEST_FIRST_RUN"
+	script := "#!/bin/sh\n[ -z \"$" + firstRun + "\" ] || exit 0\n" + body
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		return err
+	}
+	cmd := exec.Command(path)
+	cmd.Env = append(os.Environ(), firstRun+"=1")
+	return cmd.Run()
+}
+
+func writeProgram(t *testing.T, path, body string) {
+	t.Helper()
+	if err := putProgram(path, body); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // term is an outer terminal running floe.

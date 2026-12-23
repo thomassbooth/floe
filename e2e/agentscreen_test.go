@@ -20,8 +20,7 @@ func fakeClaude(t *testing.T) string {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	script := filepath.Join(dir, "claude")
-	body := `#!/bin/sh
-hook() { printf '%s' "$1" | "$FLOE_BIN" agent report --hook --kind claude >/dev/null; }
+	writeProgram(t, script, `hook() { printf '%s' "$1" | "$FLOE_BIN" agent report --hook --kind claude >/dev/null; }
 title() { printf '\033]0;%s\007' "$1"; }
 promptbox() { printf '%s\n' '────────────────' '❯ ' '────────────────' '  ⏸ manual mode on'; }
 hook '{"hook_event_name":"SessionStart","source":"startup"}'
@@ -51,10 +50,7 @@ while read -r line; do
 		;;
 	esac
 done
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+`)
 	return script
 }
 
