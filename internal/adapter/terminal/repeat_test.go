@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 func TestRepeater(t *testing.T) {
@@ -30,7 +30,7 @@ func TestRepeater(t *testing.T) {
 		{"huge count", "─\x1b[999999999b", strings.TrimSuffix(strings.Repeat(strings.Repeat("─", w)+"\n", h-1), "\n") + "\n─"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			emu := vt.NewEmulator(w, h)
+			emu := cvt.NewEmulator(w, h)
 			r := newRepeater(emu)
 			for rest := []byte(tc.output); len(rest) > 0; {
 				rest = r.write(rest)
@@ -50,7 +50,7 @@ func TestRepeater(t *testing.T) {
 func TestRepeaterAcrossReads(t *testing.T) {
 	const output = "t─\x1b[3b"
 	for cut := 1; cut < len(output); cut++ {
-		emu := vt.NewEmulator(12, 1)
+		emu := cvt.NewEmulator(12, 1)
 		r := newRepeater(emu)
 		for _, read := range []string{output[:cut], output[cut:]} {
 			for rest := []byte(read); len(rest) > 0; {
@@ -79,7 +79,7 @@ func TestRepeaterCutsOutputWhereItDoesNotShow(t *testing.T) {
 		}
 		output := b.String()
 
-		want, got := vt.NewEmulator(20, 5), vt.NewEmulator(20, 5)
+		want, got := cvt.NewEmulator(20, 5), cvt.NewEmulator(20, 5)
 		_, _ = want.WriteString(output)
 		r := newRepeater(got)
 		for rest := []byte(output); len(rest) > 0; {

@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/creack/pty"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -26,9 +26,8 @@ const killGrace = 2 * time.Second
 
 const scrollbackLines = 10_000
 
-// maxHold is about how long output may keep a pane locked. A line feed is slow
-// once the history is full, so one read of a flood can take 20 ms, and typing
-// in any window waits for the pane.
+// maxHold is about how long output may keep a pane locked, since typing in any
+// window waits for the pane.
 const maxHold = time.Millisecond
 
 // maxClipboard keeps a runaway program from flooding the clipboard.
@@ -55,7 +54,7 @@ type pane struct {
 	// up still gets it.
 	startDir string
 
-	emu *vt.Emulator
+	emu *cvt.Emulator
 	// repeater is how output gets to emu.
 	repeater *repeater
 	// seq counts screen changes, so the watcher rereads only on change.
@@ -86,7 +85,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		shell:      prog.IsShell(),
 		args:       prog.Args,
 		startDir:   dir,
-		emu:        vt.NewEmulator(size.W, size.H),
+		emu:        cvt.NewEmulator(size.W, size.H),
 		mouseModes: make(map[ansi.DECMode]bool),
 		input:      queue.New[[]byte](),
 		done:       make(chan struct{}),
@@ -95,7 +94,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	p.emu.SetScrollbackSize(scrollbackLines)
 	// Callbacks run inside emu.Write with p.mu held, so notify and retitled
 	// must never take the host lock.
-	p.emu.SetCallbacks(vt.Callbacks{
+	p.emu.SetCallbacks(cvt.Callbacks{
 		Title: func(t string) {
 			p.oscTitle = cleanTitle(t)
 			retitled()
@@ -205,6 +204,11 @@ func (p *pane) agentSays() string {
 func (p *pane) sendKey(key domain.Key) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if key.Code == domain.KeyEnter && key.Mod&(domain.ModShift|domain.ModCtrl) != 0 {
+		// The emulator would send a plain enter, which submits a prompt that is
+		// not finished. There is no other code for these.
+		return
+	}
 	p.emu.SendKey(toVTKey(key))
 }
 

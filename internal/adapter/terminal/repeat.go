@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"charm.land/cvt"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 )
 
 // repeater writes a program's output to an emulator and carries out CSI b,
@@ -14,14 +14,14 @@ import (
 //
 // As in tmux, only a character printed just before the sequence is repeated.
 type repeater struct {
-	emu    *vt.Emulator
+	emu    *cvt.Emulator
 	parser *ansi.Parser
 	// last is 0 unless the last thing in the output was a character.
 	last  rune
 	count int
 }
 
-func newRepeater(emu *vt.Emulator) *repeater {
+func newRepeater(emu *cvt.Emulator) *repeater {
 	r := &repeater{emu: emu, parser: ansi.NewParser()}
 	// The contents of strings such as titles are not needed here.
 	r.parser.SetDataSize(1)
@@ -54,7 +54,8 @@ func newRepeater(emu *vt.Emulator) *repeater {
 	return r
 }
 
-// pieceSize is small, since each byte can be a line feed, the slowest of all.
+// pieceSize is small, since each byte can be a line feed, which moves every
+// line of the screen.
 const pieceSize = 16
 
 // write writes a short piece of output, or up to and including its first
