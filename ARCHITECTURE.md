@@ -356,8 +356,10 @@ in the words of an `Observation` (who, when, which turn, and a claim such as
 Then:
 
 - The correlator says whose it is. A process, by its PID and start time, is one
-  execution. Failing that a conversation tells, then a window with one agent in
-  it, and otherwise nothing does: it never guesses. An execution whose process
+  execution, unless the adapter says that several agents share it, as in a
+  server: then each is a conversation in it, and all end with it. Failing a
+  process a conversation tells, then a window with one agent in it, and
+  otherwise nothing does: it never guesses. An execution whose process
   is gone gets no more news. One that ended with what it ran inside, while its
   own process did not, comes back with its next sign of life.
 - The turn tracker says which turn it is about. Only something beginning can
@@ -366,10 +368,16 @@ Then:
   opens a turn. A new turn ends the one before it if no one said that it ended.
 - Nothing waits to be put in order. Each observation is judged by when it
   happened, and ends are remembered, so that a beginning they overtook is known
-  to be late.
+  to be late. IDs may be used again: what begins after such an end is new.
 - A child is made by its ID, not by its parent's announcement, which only gives
   it its details. It is taken to be waited for unless said to be in the
   background.
+
+Both packages have to hold for any harness, not only those floe knows. So the
+tests of `lifecycle` put the same made-up histories through harnesses of
+different shapes, such as one process for all agents, no IDs, or nothing but
+prompts and ends, and expect the same to show. A harness that fits none of these
+is a new shape there, and never a special case in the model.
 
 What no one reports, such as an interrupt that a harness says nothing of, is
 still to be found by comparing with the screen and the process.

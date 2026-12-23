@@ -1,0 +1,237 @@
+package lifecycle
+
+import (
+	"testing"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+// hosted is an agent of a harness that runs all of them in one process.
+func hosted(process int, conversation string) Origin {
+	who := robot(process, conversation)
+	who.Shared = true
+	return who
+}
+
+// remote is an agent that runs where neither its process nor a window shows.
+func remote(conversation string) Origin {
+	return Origin{Conversation: conversation, Harness: "robot"}
+}
+
+func TestAgentsThatShareAProcessAreToldByConversation(t *testing.T) {
+	f := start(t)
+	f.see(hosted(1, "c1"), 1, "t1", PromptTaken{})
+	f.see(hosted(1, "c2"), 2, "", Began{})
+	f.see(hosted(1, "c2").childOf("k"), 3, "", Began{})
+	f.want("agent-1#1 working", "agent-2#1 idle", "agent-3#1 working")
+	// One that ends leaves the others be.
+	f.see(hosted(1, "c2"), 4, "", Ended{agent.Finished})
+	f.want("agent-1#1 working", "agent-2#1 exited", "agent-3#1 exited")
+	f.refuse(ErrLate, hosted(1, "c2"), 3, "t1", PromptTaken{})
+	// Its process still runs, so it can go on there.
+	f.see(hosted(1, "c2"), 5, "t2", PromptTaken{})
+	f.want("agent-1#1 working", "agent-2#2 working", "agent-3#1 exited")
+	// Without a conversation it could be either.
+	nobody := hosted(1, "")
+	f.refuse(ErrUnknown, nobody, 6, "", PromptTaken{})
+	f.refuse(ErrUnknown, nobody.childOf("k"), 6, "", Ended{agent.Finished})
+}
+
+func TestASharedProcessTakesAllItsAgentsWithIt(t *testing.T) {
+	for name, who := range map[string]Origin{
+		"said to be shared": {Process: pid(1), Shared: true},
+		"just the process":  {Process: pid(1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := start(t)
+			f.see(hosted(1, "c1"), 1, "t1", PromptTaken{})
+			f.see(hosted(1, "c2"), 1, "", Began{})
+			f.see(hosted(2, "c3"), 1, "", Began{})
+			f.see(who, 2, "", Ended{agent.Crashed})
+			f.want("agent-1#1 exited", "agent-2#1 exited", "agent-3#1 idle")
+			f.refuse(ErrLate, who, 2, "", Ended{agent.Crashed})
+			f.refuse(ErrLate, hosted(1, "c1"), 3, "t2", PromptTaken{})
+			f.refuse(ErrLate, hosted(1, "c9"), 3, "", Began{})
+			// Another process that takes up the conversation has the same agent.
+			f.see(hosted(3, "c1"), 4, "", Began{})
+			f.want("agent-1#2 idle", "agent-2#1 exited", "agent-3#1 idle")
+		})
+	}
+}
+
+func TestAnAgentCanMoveBetweenSharedProcesses(t *testing.T) {
+	f := start(t)
+	f.see(hosted(1, "c1"), 1, "", Began{})
+	f.see(hosted(1, "c1"), 2, "", Ended{agent.Finished})
+	f.see(hosted(2, "c1"), 3, "", Began{})
+	f.refuse(ErrLate, hosted(1, "c1"), 1.5, "t1", PromptTaken{})
+	f.see(hosted(2, "c1"), 4, "", Ended{agent.Finished})
+	f.see(hosted(1, "c1"), 5, "t2", PromptTaken{})
+	f.want("agent-1#3 working")
+}
+
+func TestAnUnseenAgentsEndIsRememberedWithoutAProcessOfItsOwn(t *testing.T) {
+	for name, who := range map[string]Origin{"shared": hosted(1, "c1"), "remote": remote("c1")} {
+		t.Run(name, func(t *testing.T) {
+			f := start(t)
+			f.refuse(ErrUnknown, who, 5, "", Ended{agent.Finished})
+			f.refuse(ErrUnknown, who, 4, "", Ended{agent.Finished})
+			f.refuse(ErrLate, who, 4.5, "", Began{})
+			f.refuse(ErrLate, who, 6, "", ToolEnded{"x"}) // it would take a beginning
+			f.refuse(ErrLate, who, 2, "t1", PromptTaken{})
+			f.see(who, 6, "", Began{})
+			f.want("agent-1#1 idle")
+			// The same goes for one that is forgotten.
+			f.see(who, 7, "", Ended{agent.Finished})
+			if err := f.l.Retire("agent-1"); err != nil {
+				t.Fatal(err)
+			}
+			f.refuse(ErrLate, who, 6.5, "t2", PromptTaken{})
+			f.see(who, 8, "t3", PromptTaken{})
+			f.want("agent-2#1 working")
+		})
+	}
+}
+
+func TestAConversationIsEnoughWhereNothingElseShows(t *testing.T) {
+	f := start(t)
+	f.see(remote("c1"), 1, "", Began{})
+	f.see(remote("c2"), 2, "t1", PromptTaken{})
+	f.want("agent-1#1 idle", "agent-2#1 working")
+	f.see(remote("c2"), 3, "", Ended{agent.Finished})
+	f.see(remote("c2"), 4, "t2", PromptTaken{})
+	f.want("agent-1#1 idle", "agent-2#2 working")
+}
+
+func TestHarnessesDoNotShareConversations(t *testing.T) {
+	f := start(t)
+	other := remote("1")
+	other.Harness = "android"
+	f.see(remote("1"), 1, "t1", PromptTaken{})
+	f.see(other, 2, "", Began{})
+	f.want("agent-1#1 working", "agent-2#1 idle")
+}
+
+// A harness without IDs for its calls has the tool's name instead.
+func TestACallCanHaveTheIDOfAnEarlierOne(t *testing.T) {
+	for _, turn := range []string{"t1", ""} {
+		f := start(t)
+		r := robot(1, "c1")
+		tools := func() int { return len(f.l.Agents()[0].Execution.Turn.Tools) }
+		f.see(r, 1, turn, PromptTaken{})
+		f.see(r, 2, turn, ToolBegan{Call: "shell"})
+		f.see(r, 3, turn, ToolEnded{"shell"})
+		f.see(r, 4, turn, ToolBegan{Call: "shell"})
+		if tools() != 1 {
+			t.Fatalf("turn %q: %d calls open, want the second", turn, tools())
+		}
+		f.see(r, 5, turn, Asked{Kind: agent.Permission, Call: "shell"})
+		f.refuse(ErrLate, r, 3, turn, ToolEnded{"shell"})
+		f.refuse(ErrLate, r, 2, turn, ToolBegan{Call: "shell"})
+		f.want("agent-1#1 permission")
+		f.see(r, 6, turn, ToolEnded{"shell"})
+		f.want("agent-1#1 working")
+		f.refuse(ErrLate, r, 3, turn, ToolEnded{"shell"})
+		f.refuse(ErrLate, r, 4, turn, ToolBegan{Call: "shell"})
+		if tools() != 0 {
+			t.Fatalf("turn %q: %d calls open, want none", turn, tools())
+		}
+	}
+}
+
+func TestARequestCanHaveTheIDOfAnEarlierOne(t *testing.T) {
+	for _, id := range []agent.RequestID{"1", ""} {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, "t1", PromptTaken{})
+		f.see(r, 2, "t1", Asked{Request: id, Kind: agent.Input, Text: "Which?"})
+		f.see(r, 3, "t1", Settled{Request: id})
+		f.see(r, 4, "t1", Asked{Request: id, Kind: agent.Input, Text: "Which?"})
+		f.want("agent-1#1 input")
+		f.refuse(ErrLate, r, 3, "t1", Settled{Request: id})
+		f.see(r, 5, "t1", Settled{Request: id})
+		f.refuse(ErrLate, r, 4, "t1", Asked{Request: id, Kind: agent.Input, Text: "Which?"})
+		f.want("agent-1#1 working")
+	}
+}
+
+func TestWithoutTurnIDsAnEndCanStillOvertakeItsPrompt(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 0, "", Began{})
+	f.refuse(ErrLate, r, 2, "", TurnEnded{How: agent.Failed, Why: "overloaded"})
+	f.see(r, 1, "", PromptTaken{})
+	f.want("agent-1#1 failed")
+	f.see(r, 3, "", PromptTaken{})
+	f.want("agent-1#1 working")
+	// This began before the turn that failed was over.
+	f.refuse(ErrLate, r, 1.5, "", ToolBegan{Call: "x"})
+}
+
+func TestAnAgentRunFromASharedProcessIsInsideWhatIsSure(t *testing.T) {
+	f := start(t)
+	f.see(robot(1, "c1"), 1, "", Began{})
+	server := hosted(2, "c2")
+	server.Outer = []Process{pid(1)}
+	f.see(server, 2, "", Began{})
+	// Any agent of the server may run it, but the server runs in the first.
+	inner := robot(3, "c3")
+	inner.Outer = []Process{pid(2), pid(1)}
+	f.see(inner, 3, "u1", PromptTaken{})
+	for i, want := range []agent.ID{"", "agent-1", "agent-1"} {
+		if got := f.l.Agents()[i].Execution.Inside.Execution.Agent; got != want {
+			t.Errorf("agent-%d is inside %q, want %q", i+1, got, want)
+		}
+	}
+}
+
+func TestAConversationIsKnownAgainOnceItsSharedProcessShows(t *testing.T) {
+	f := start(t)
+	f.see(remote("c1"), 1, "", Began{})
+	f.see(hosted(1, "c1"), 2, "t1", PromptTaken{})
+	f.want("agent-1#1 working")
+	f.see(Origin{Process: pid(1), Shared: true}, 3, "", Ended{agent.Finished})
+	f.want("agent-1#1 exited")
+	// An agent without a conversation is not taken for one of the server's.
+	f.see(Origin{Window: "w1"}, 4, "", Began{})
+	f.see(hosted(2, "c2"), 5, "t1", PromptTaken{})
+	f.want("agent-1#1 exited", "agent-2#1 idle", "agent-3#1 working")
+}
+
+func TestAForgottenAgentInAWindowStaysForgotten(t *testing.T) {
+	f := start(t)
+	r := robot(0, "c1") // its process does not show
+	f.see(r, 1, "", Began{})
+	f.see(r, 3, "", Ended{agent.Finished})
+	if err := f.l.Retire("agent-1"); err != nil {
+		t.Fatal(err)
+	}
+	f.refuse(ErrLate, r, 2, "", Began{})
+	f.see(r, 4, "", Began{})
+	f.want("agent-2#1 idle")
+}
+
+func TestASharedProcessCanEndAfterSomeOfItsAgents(t *testing.T) {
+	f := start(t)
+	f.see(hosted(1, "c1"), 1, "", Began{})
+	f.see(hosted(1, "c2"), 1, "", Began{})
+	f.see(hosted(1, "c1"), 2, "", Ended{agent.Finished})
+	f.see(hosted(1, ""), 3, "", Ended{agent.Crashed})
+	f.want("agent-1#1 exited", "agent-2#1 exited")
+	if got := f.l.Agents()[0].Execution.Exit; got != agent.Finished {
+		t.Errorf("the first exited %v, want it to stay finished", got)
+	}
+}
+
+func TestAnUnnamedAnswerSettlesANamedRequest(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	ask := Asked{Request: "q", Kind: agent.Permission}
+	f.see(r, 1, "t1", PromptTaken{})
+	f.see(r, 2, "t1", ask)
+	f.see(r, 4, "t1", ask)
+	f.refuse(ErrLate, r, 3, "t1", Settled{}) // from before it asked again
+	f.see(r, 5, "t1", Settled{})
+	f.refuse(ErrLate, r, 4, "t1", ask)
+	f.want("agent-1#1 working")
+}

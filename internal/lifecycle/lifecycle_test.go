@@ -121,7 +121,7 @@ func TestAResumedConversationIsTheSameAgent(t *testing.T) {
 	f.see(robot(3, "c1"), 5, "", Began{})
 	f.want("agent-1#2 idle", "agent-2#1 idle")
 	// Without a process to tell them apart, it is the first one's.
-	f.see(Origin{Conversation: "c1"}, 6, "t1", PromptTaken{})
+	f.see(remote("c1"), 6, "t1", PromptTaken{})
 	f.want("agent-1#2 working", "agent-2#1 idle")
 }
 
@@ -141,7 +141,7 @@ func TestAnAgentTakenForNewTurnsOutToBeAnEarlierOne(t *testing.T) {
 func TestTheWeakerEvidenceStandsInForAProcess(t *testing.T) {
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", Began{})
-	talk := Origin{Conversation: "c1"}
+	talk := remote("c1")
 	f.see(talk, 2, "t1", PromptTaken{})
 	f.see(Origin{Window: "w1"}, 3, "t1", TurnEnded{How: agent.Completed})
 	f.want("agent-1#1 idle")
@@ -149,12 +149,12 @@ func TestTheWeakerEvidenceStandsInForAProcess(t *testing.T) {
 	f.refuse(ErrUnknown, Origin{}, 4, "t2", PromptTaken{})
 	f.refuse(ErrUnknown, Origin{Window: "elsewhere"}, 4, "t2", PromptTaken{})
 	// It may be the window's agent or one that runs inside it.
-	f.refuse(ErrUnknown, Origin{Conversation: "c2", Window: "w1"}, 4, "t2", PromptTaken{})
+	f.refuse(ErrUnknown, Origin{Conversation: "c2", Window: "w1", Harness: "robot"}, 4, "t2", PromptTaken{})
 }
 
 func TestAnAgentWithoutAProcessIsKnownAgainOnceItHasOne(t *testing.T) {
 	f := start(t)
-	f.see(Origin{Conversation: "c1", Window: "w1"}, 1, "", Began{})
+	f.see(Origin{Conversation: "c1", Window: "w1", Harness: "robot"}, 1, "", Began{})
 	f.see(robot(1, "c1"), 2, "t1", PromptTaken{})
 	f.see(Origin{Process: pid(1)}, 3, "t1", TurnEnded{How: agent.Completed})
 	f.want("agent-1#1 idle")
