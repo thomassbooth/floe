@@ -725,9 +725,10 @@ or bun, or with the runtime that `FLOE_TEST_JS` names, and are skipped without. 
 extensions write is kept beside the scripts and goes through a lifecycle in any case.
 
 Copilot, Cursor, Droid, Qwen Code and Qoder have hooks that run a command as
-well, each read in a file named after its agent. What a few of them need is in `adapter/hooks/shared.go`. Their
-tests are shaped after documents and sources, not captured. `quietHook` prints
-nothing and never fails, as some agents refuse a tool call over either.
+well, each read in a file named after its agent. What a few of them need is in
+`adapter/hooks/shared.go`. Their tests are shaped after documents and sources,
+not captured. `quietHook` prints nothing and never fails, as some agents refuse
+a tool call over either.
 
 Copilot CLI's (`copilot.go`, 1.0.129):
 
