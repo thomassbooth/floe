@@ -148,3 +148,35 @@ func TestCursorsHooksSayWhatItDoes(t *testing.T) {
 	runs("stop", `,"status":"error"`)
 	h.waitStatusOf("1:1", "failed")
 }
+
+func TestDroidsHooksSayWhatItDoes(t *testing.T) {
+	h := startHooked(t, "droid", "droid", ".factory/settings.local.json")
+	runs := func(event, session, more string) {
+		t.Helper()
+		h.runs(event, `{"hook_event_name":"`+event+`","session_id":"`+session+`"`+more+`}`)
+	}
+	prompt := func() {
+		t.Helper()
+		runs("UserPromptSubmit", "s1", `,"prompt":"Survey"`)
+		h.does(1, "draw work")
+		h.waitStatusOf("1:1", "droid  working")
+	}
+	runs("SessionStart", "s1", `,"source":"startup"`)
+	prompt()
+	runs("SessionStart", "k1", `,"source":"startup","calling_session_id":"s1"`)
+	h.waitSidebar("   └ • subagent")
+	runs("SubagentStop", "k1", `,"calling_session_id":"s1"`)
+	h.waitSidebar("   └ ✓ subagent")
+	h.does(1, "draw ask")
+	runs("Notification", "s1", `,"notification_type":"permission_prompt","message":"May it run make?"`)
+	h.waitStatusOf("1:1", "blocked")
+	h.does(1, "draw work")
+	h.waitStatusOf("1:1", "working")
+	runs("Stop", "s1", "")
+	h.does(1, "draw rest")
+	h.waitStatusOf("1:1", "done")
+
+	prompt()
+	h.does(1, "draw rest")
+	h.waitStatusOf("1:1", "done")
+}

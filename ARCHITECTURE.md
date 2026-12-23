@@ -597,6 +597,18 @@ Cursor CLI's (`cursor.go`, 2026.12.15):
 - A background subagent has no `subagentStop`, so none is said to be in the
   background, and each ends with the turn at the latest.
 
+Droid's (`droid.go`, 1.40.0):
+
+- Its own `/hooks` saves in `hooks.json`, but an event there puts the same event
+  in `settings.json` out of use, so floe's hooks go in `settings.local.json`.
+- An interrupt runs no hook (`EndUnsaid`), but a notification says once it has
+  been at rest for a minute.
+- A tool call has no ID, no end if it fails, and does not say if it is a
+  subagent's, so there are no hooks for tools.
+- A subagent is a session that names the one that called it as it starts and
+  stops, which is since 1.29, but not as it ends. So `SessionEnd` counts only for
+  `/clear`, which no subagent has.
+
 #### Whose hook it is
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the

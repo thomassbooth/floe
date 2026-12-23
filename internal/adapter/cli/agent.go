@@ -131,6 +131,8 @@ Commands:
         $COPILOT_HOME/hooks, or else ~/.copilot/hooks
   install cursor [--settings FILE]
         make Cursor CLI report to floe, with hooks in ~/.cursor/hooks.json
+  install droid [--settings FILE]
+        make Droid report to floe, with hooks in ~/.factory/settings.local.json
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone

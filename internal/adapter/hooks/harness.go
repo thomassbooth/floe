@@ -90,6 +90,7 @@ Outside floe the hooks do nothing.
 	},
 	copilot,
 	cursor,
+	droid,
 }
 
 const codexNote = `
