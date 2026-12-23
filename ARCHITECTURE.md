@@ -732,7 +732,11 @@ against:
 - Gemini CLI: `ToolConfirmationMessage.tsx`, its snapshots and
   `LoadingIndicator.tsx` in
   [google-gemini/gemini-cli](https://github.com/google-gemini/gemini-cli).
-  Qwen Code is a fork of it.
+  Qwen Code began as a fork of it but has dialogs of its own by now:
+  `packages/cli/src/ui` in [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code).
+- Cline: `apps/cli` in [cline/cline](https://github.com/cline/cline).
+- Copilot and Qoder: the JavaScript in their npm packages, `@github/copilot` 1.0.129
+  and Qoder CLI 1.2.4.
 - Amp: herdr's `amp.toml`.
 - OpenCode: `packages/tui` in
   [anomalyco/opencode](https://github.com/anomalyco/opencode), and Kilo Code in its
