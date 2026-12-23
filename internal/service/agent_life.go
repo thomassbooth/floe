@@ -3,7 +3,6 @@ package service
 import (
 	"errors"
 	"log"
-	"slices"
 	"strconv"
 	"time"
 
@@ -89,13 +88,6 @@ func (l *lifeService) view(pane domain.PaneID) agentView {
 		v.subagents += len(l.life.Children(lead))
 	}
 	return v
-}
-
-// onlySeen reports whether there are agents in a pane, but nothing reports on
-// any of them.
-func (l *lifeService) onlySeen(pane domain.PaneID) bool {
-	leads := l.life.In(paneWindow(pane))
-	return len(leads) > 0 && !slices.ContainsFunc(leads, l.life.Reported)
 }
 
 var shownAs = map[agent.TeamState]domain.AgentState{

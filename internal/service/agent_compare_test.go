@@ -196,7 +196,10 @@ func TestASubagentOnlyOneKnowsOfIsLogged(t *testing.T) {
 	c.viewer.apply(domain.SplitWindow{Dir: domain.Right})
 	c.viewer.apply(domain.CloseWindow{ID: 1})
 	c.viewer.layoutUntil(func(s domain.Snapshot) bool { return len(s.Windows) == 1 && s.Windows[0].Pane != 1 })
-	c.observe(child, lifecycle.Ended{Reason: agent.Finished})
+	late := lifecycle.Observation{Who: robot(11), At: c.clock.Now(), What: lifecycle.Began{}}
+	if err := result(t, c.script.c.Request(domain.ObserveAgent{Observations: []lifecycle.Observation{late}})).Err; err != errWindowGone {
+		t.Errorf("news from a closed window: %v, want it refused", err)
+	}
 	c.clock.advance(time.Minute)
 	for range 20 { // a timer that is due gets its turn among these
 		c.settle()
@@ -237,11 +240,34 @@ func TestAnAgentKnownFromItsScreenAloneIsTheSameToBoth(t *testing.T) {
 	c.clock.advance(time.Minute)
 	c.logs("long gone")
 
-	// What reports only its state says nothing to compare.
-	c.seeAgent(1, domain.AgentIdle, true)
-	c.report(domain.AgentWorking)
+}
+
+func TestAnAgentThatReportsStatesAloneIsTheSameToBoth(t *testing.T) {
+	c := startCompared(t)
+	robot := lifecycle.Origin{Harness: "robot", Window: "1"}
+	for _, says := range []struct {
+		state domain.AgentState
+		claim lifecycle.Claim
+	}{
+		{domain.AgentWorking, lifecycle.NowIs{Status: agent.StatusWorking}},
+		{domain.AgentBlocked, lifecycle.NowIs{Status: agent.StatusNeedsInput}},
+		{domain.AgentIdle, lifecycle.NowIs{Status: agent.StatusIdle}},
+		{domain.AgentNone, lifecycle.Ended{Reason: agent.Finished}},
+		{domain.AgentWorking, lifecycle.NowIs{Status: agent.StatusWorking}},
+	} {
+		c.report(says.state)
+		c.observe(robot, says.claim)
+		c.clock.advance(time.Minute)
+		c.logs("it is " + says.state.String())
+	}
+	if got := c.processes.watches(); len(got) > 0 {
+		t.Errorf("watches %v, which may not be the agent", got)
+	}
+	// It never says that it exits.
+	c.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	c.logs("back at the shell")
 	c.clock.advance(time.Minute)
-	c.logs("one without hooks reports")
+	c.logs("long gone")
 }
 
 func TestWhatTheScreenShowsCountsAsShown(t *testing.T) {

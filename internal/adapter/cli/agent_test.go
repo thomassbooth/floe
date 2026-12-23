@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -71,7 +72,7 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-func agent(st domain.AgentState) domain.Agent {
+func claudeIn(st domain.AgentState) domain.Agent {
 	return domain.Agent{Kind: "claude", State: st}
 }
 
@@ -83,23 +84,23 @@ func TestUntil(t *testing.T) {
 		done      bool
 		code      int
 	}{
-		{want: "idle", s: sighting{agent: agent(domain.AgentIdle)}, done: true},
-		{want: "idle", s: sighting{agent: agent(domain.AgentWorking)}},
-		{want: "idle", s: sighting{agent: agent(domain.AgentBlocked)}},
+		{want: "idle", s: sighting{agent: claudeIn(domain.AgentIdle)}, done: true},
+		{want: "idle", s: sighting{agent: claudeIn(domain.AgentWorking)}},
+		{want: "idle", s: sighting{agent: claudeIn(domain.AgentBlocked)}},
 		{want: "idle", s: sighting{}},
 		{want: "idle", s: sighting{gone: true}, done: true, code: exitGone},
-		{want: "working", s: sighting{agent: agent(domain.AgentWorking)}, done: true},
-		{want: "blocked", s: sighting{agent: agent(domain.AgentBlocked)}, done: true},
-		{want: "done", s: sighting{agent: agent(domain.AgentIdle)}, done: true},
-		{want: "done", s: sighting{agent: agent(domain.AgentBlocked)}, done: true, code: exitBlocked},
-		{want: "done", s: sighting{agent: agent(domain.AgentWorking)}},
+		{want: "working", s: sighting{agent: claudeIn(domain.AgentWorking)}, done: true},
+		{want: "blocked", s: sighting{agent: claudeIn(domain.AgentBlocked)}, done: true},
+		{want: "done", s: sighting{agent: claudeIn(domain.AgentIdle)}, done: true},
+		{want: "done", s: sighting{agent: claudeIn(domain.AgentBlocked)}, done: true, code: exitBlocked},
+		{want: "done", s: sighting{agent: claudeIn(domain.AgentWorking)}},
 		// No agent yet: one may be about to start.
 		{want: "done", s: sighting{}},
 		{want: "done", s: sighting{}, seenAgent: true, done: true, code: exitGone},
 		{want: "exit", s: sighting{}},
 		{want: "exit", s: sighting{}, seenAgent: true, done: true},
 		{want: "exit", s: sighting{gone: true}, done: true},
-		{want: "exit", s: sighting{agent: agent(domain.AgentIdle)}, seenAgent: true},
+		{want: "exit", s: sighting{agent: claudeIn(domain.AgentIdle)}, seenAgent: true},
 	} {
 		done, err := until(tc.want, tc.s, tc.seenAgent)
 		code := 0
@@ -147,18 +148,18 @@ func TestAgentTrackerReportsOnlyChanges(t *testing.T) {
 		return domain.WindowInfo{SessionName: "s", Window: domain.WindowID(pane), Pane: pane, Agent: a}
 	}
 	var tr agentTracker
-	got := tr.update([]domain.WindowInfo{win(1, agent(domain.AgentIdle)), win(2, agent(domain.AgentWorking))})
+	got := tr.update([]domain.WindowInfo{win(1, claudeIn(domain.AgentIdle)), win(2, claudeIn(domain.AgentWorking))})
 	if len(got) != 2 {
 		t.Fatalf("first update: %+v", got)
 	}
 	// Since moves on, but nothing anyone sees changed.
-	same := agent(domain.AgentIdle)
+	same := claudeIn(domain.AgentIdle)
 	same.Since = time.Now()
-	if got := tr.update([]domain.WindowInfo{win(1, same), win(2, agent(domain.AgentWorking))}); len(got) != 0 {
+	if got := tr.update([]domain.WindowInfo{win(1, same), win(2, claudeIn(domain.AgentWorking))}); len(got) != 0 {
 		t.Fatalf("nothing changed, got %+v", got)
 	}
 	// Done is a change of status, and an agent that is gone is one too.
-	done := agent(domain.AgentIdle)
+	done := claudeIn(domain.AgentIdle)
 	done.Unseen = true
 	got = tr.update([]domain.WindowInfo{win(1, done)})
 	if len(got) != 2 || got[0].Agent.Status() != "done" || got[1].Pane != 2 || got[1].Agent.Active() {
@@ -170,7 +171,7 @@ func TestAgentTrackerReportsOnlyChanges(t *testing.T) {
 }
 
 func TestAgentTrackerReportsDetailsOnlyWhenAsked(t *testing.T) {
-	a := agent(domain.AgentWorking)
+	a := claudeIn(domain.AgentWorking)
 	a.Path, a.Branch = "/src", "main"
 	a.Tasks = []domain.Task{{ID: "a1", Kind: "Explore", State: domain.AgentWorking}}
 	for name, change := range map[string]func(*domain.Agent){
@@ -197,7 +198,7 @@ func TestAgentTrackerReportsDetailsOnlyWhenAsked(t *testing.T) {
 
 func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	a := agent(domain.AgentWorking)
+	a := claudeIn(domain.AgentWorking)
 	a.Since = at
 	a.Dir = "src"
 	encode := func() string {
@@ -286,5 +287,47 @@ func TestAHookIsFromTheProcessThatRanItsShell(t *testing.T) {
 	// Whoever ran the shell has gone, so there is no telling who it was.
 	if got := seenFrom(in(), 7, at, []lifecycle.Process{shell}); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
 		t.Errorf("got %+v, want no process", got)
+	}
+}
+
+func TestAReportedStateSaysWhichProcessesMayBeTheAgent(t *testing.T) {
+	at := time.Unix(5, 0)
+	above := []lifecycle.Process{{PID: 4, Started: 40}, {PID: 3, Started: 30}}
+	who := lifecycle.Origin{Harness: "fake", Window: "7", Outer: above}
+	for state, want := range map[domain.AgentState]lifecycle.Claim{
+		domain.AgentIdle:    lifecycle.NowIs{Status: agent.StatusIdle},
+		domain.AgentWorking: lifecycle.NowIs{Status: agent.StatusWorking},
+		domain.AgentBlocked: lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"},
+		domain.AgentNone:    lifecycle.Ended{Reason: agent.Finished},
+	} {
+		if got := saidOf(state, "Allow it?", "fake", 7, at, above); !reflect.DeepEqual(got, lifecycle.Observation{Who: who, At: at, What: want}) {
+			t.Errorf("%v: got %+v, want %+v of %+v", state, got, want, who)
+		}
+	}
+}
+
+func TestAHookThatNamesTheStateIsHeardByTheLifecycle(t *testing.T) {
+	shell, owner := lifecycle.Process{PID: 4, Started: 40}, lifecycle.Process{PID: 3, Started: 30}
+	observe := func(in hooks.ClaudeInput, kind string, args ...string) lifecycle.Observation {
+		t.Helper()
+		reports, _ := hookReports(in, args)
+		got := hookObservations(in, reports, len(args) > 0, kind, 7, time.Unix(5, 0), []lifecycle.Process{shell, owner})
+		if len(got) != 1 {
+			t.Fatalf("got %+v, want one observation", got)
+		}
+		return got[0]
+	}
+	prompt := hooks.ClaudeInput{Event: "UserPromptSubmit", SessionID: "c1"}
+	if got := observe(prompt, "claude", "working"); got.What != (lifecycle.PromptTaken{}) || got.Who.Process != owner {
+		t.Errorf("got %+v, want what the event says", got)
+	}
+	silent := hooks.ClaudeInput{Event: "Notification", SessionID: "c1", Message: "Allow?"}
+	want := lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow?"}
+	if got := observe(silent, "claude", "blocked"); got.What != want || got.Who.Process != owner || got.Who.Conversation != "c1" {
+		t.Errorf("got %+v, want the state", got)
+	}
+	// Its events are not Claude Code's, whatever they are called.
+	if got := observe(prompt, "fake", "blocked"); got.What != (lifecycle.NowIs{Status: agent.StatusNeedsInput}) || got.Who.Harness != "fake" || got.Who.Process.PID != 0 {
+		t.Errorf("got %+v, want the state of the other agent", got)
 	}
 }

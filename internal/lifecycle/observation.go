@@ -33,7 +33,8 @@ type Origin struct {
 	// each is told by its conversation. The end of such a process, with no
 	// conversation given, is the end of them all.
 	Shared bool
-	// Outer are the processes Process descends from, nearest first.
+	// Outer are the processes Process descends from, nearest first. Without a
+	// Process, one of them may be the agent, but there is no telling which.
 	Outer []Process
 	// Conversation is the harness's ID for it, which it never uses for another.
 	// An agent with a process of its own can go from one to another, and one can
@@ -73,6 +74,17 @@ type Began struct {
 
 // Ended says an agent is gone.
 type Ended struct{ Reason agent.ExitReason }
+
+// NowIs says what an agent does, by its own word, but not what happened. It is
+// for one that reports states alone: the latest is all there is to know, and
+// may be said again and again. Its children speak for themselves.
+type NowIs struct {
+	// Status is StatusIdle, StatusWorking, StatusNeedsInput or
+	// StatusNeedsPermission. An agent that is gone has Ended.
+	Status agent.Status
+	// Text is what an agent that needs someone asks, if it says.
+	Text string
+}
 
 // PromptTaken says an agent was given something to do, perhaps during a turn.
 type PromptTaken struct{}
@@ -150,6 +162,7 @@ type Details struct {
 }
 
 func (Began) begins() bool          { return true }
+func (NowIs) begins() bool          { return true }
 func (PromptTaken) begins() bool    { return true }
 func (ToolBegan) begins() bool      { return true }
 func (Asked) begins() bool          { return true }

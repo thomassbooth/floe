@@ -32,7 +32,9 @@ type turnTracker struct {
 	asks  []*ask
 	// answered is when a request was last settled.
 	answered time.Time
-	made     int
+	// said is when the agent last said what it does.
+	said time.Time
+	made int
 }
 
 // toolCall is an open call. Its ID differs from the harness's if that was used
@@ -50,6 +52,9 @@ type ask struct {
 	what Asked
 	at   time.Time
 }
+
+// nameless is a request that only news of how things are now can settle.
+func (a Asked) nameless() bool { return a.Request == "" && a.Call == "" && a.Mark == "" }
 
 // namedTurn is what is known of a turn the harness has an ID for. If it goes on
 // after its end, it has several numbers, one after the other.

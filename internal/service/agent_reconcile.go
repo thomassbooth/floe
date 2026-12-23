@@ -69,16 +69,35 @@ func newReconcileService(life *lifeService, now func() time.Time, after func(tim
 
 func (r *reconcileService) sighted(n domain.PaneNotice) {
 	r.changed = true
+	if n.AtPrompt {
+		r.left(n.Pane)
+	}
 	r.screens[n.Pane] = screenSight{}
 	if n.Agent != domain.AgentNone {
 		r.screens[n.Pane] = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure}
 	}
 }
 
-// forget is for a pane that is gone, and with it any agent known by it alone.
+// left ends the agents of a pane that is back at its shell, or gone, but for
+// those whose own process tells. Which process the others are is anyone's guess:
+// a report can come from a shell that ends at once.
+//
+// It goes by the moment the shell is back, as someone can also report from its
+// prompt.
+func (r *reconcileService) left(pane domain.PaneID) {
+	life := r.life.life
+	for _, lead := range life.In(paneWindow(pane)) {
+		if !life.HasProcess(lead) {
+			r.life.take(lifecycle.Observation{
+				Who: lifecycle.Origin{Window: paneWindow(pane), Harness: life.Harness(lead)}, At: r.now(),
+				What: lifecycle.Ended{Reason: agent.ExitUnknown},
+			})
+		}
+	}
+}
+
 func (r *reconcileService) forget(pane domain.PaneID) {
-	r.screens[pane] = screenSight{}
-	r.settle(pane)
+	r.left(pane)
 	delete(r.screens, pane)
 	delete(r.reported, pane)
 	delete(r.apart, pane)
@@ -93,7 +112,8 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	leads := life.In(paneWindow(pane))
 	var shown []agent.ID
 	for _, lead := range leads {
-		if h := life.Harness(lead); h == screen.harness {
+		// One that reports may not say what it runs on.
+		if h := life.Harness(lead); h == screen.harness || h == "" {
 			shown = append(shown, lead)
 		} else if !life.Reported(lead) {
 			return finding{h, lifecycle.Ended{Reason: agent.ExitUnknown}}

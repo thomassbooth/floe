@@ -91,6 +91,13 @@ func (l *Lifecycle) Reported(id agent.ID) bool {
 	return r != nil && r.reported()
 }
 
+// HasProcess reports whether an agent's process is known, so that its end is
+// for that to tell.
+func (l *Lifecycle) HasProcess(id agent.ID) bool {
+	r := l.whose.runs[id]
+	return r != nil && r.seat.process.known()
+}
+
 // Details are what a child's parent said of it.
 func (l *Lifecycle) Details(child agent.ID) Details { return l.details[child] }
 
@@ -127,6 +134,10 @@ func (l *Lifecycle) Observe(o Observation) ([]agent.Event, error) {
 	if s.whose.endsAll(o) {
 		err := s.allEnded(o)
 		return s.happened, err
+	}
+	// Its end is left out, as that would be taken for the end of the process.
+	if r := s.whose.above(o.Who); r != nil && o.What.begins() {
+		o.Who.Process = r.seat.process
 	}
 	r, err := s.find(o)
 	if err != nil {
@@ -197,6 +208,9 @@ func (s *step) find(o Observation) (*run, error) {
 		}
 	}
 	s.whose.learn(lead, o.Who)
+	if _, says := o.What.(NowIs); says {
+		lead.speaks = true
+	}
 	if o.Who.Child == "" {
 		return lead, nil
 	}
@@ -233,7 +247,8 @@ func (s *step) startLead(m match, who Origin) (*run, error) {
 	}
 	r := &run{id: s.whose.name(m.agent), window: who.Window, harness: who.Harness}
 	var by agent.ID
-	if outer := s.whose.outer(who); outer != nil {
+	// One known by its window alone is only found again if it is inside no other.
+	if outer := s.whose.outer(who); outer != nil && (who.Process.known() || who.Conversation != "") {
 		// Not inside a turn: its own process says when it ends.
 		r.inside = agent.Place{Execution: outer.id}
 		by = outer.id.Agent
@@ -279,7 +294,16 @@ func (s *step) take(r *run, o Observation) error {
 	case Began:
 		return nil
 	case Ended:
+		if t.said.After(o.At) && !o.Who.Process.known() {
+			return ErrLate
+		}
+		// Whoever else says so may be wrong that the process is gone.
+		if r.seat.own() && o.Who.Process.known() {
+			s.whose.gone[r.seat.process] = true
+		}
 		return s.ended(r, what)
+	case NowIs:
+		return s.nowIs(r, o, what)
 	case PromptTaken:
 		return s.begin(r, o, false)
 	case TurnEnded:
@@ -384,9 +408,6 @@ func (s *step) allEnded(o Observation) error {
 }
 
 func (s *step) ended(r *run, how Ended) error {
-	if r.seat.own() {
-		s.whose.gone[r.seat.process] = true
-	}
 	// A child's end is all it says of its turn.
 	if r.isChild() && how.Reason == agent.Finished && s.turns[r.id.Agent].active {
 		if err := s.apply(agent.TurnCompleted{Turn: s.turn(r)}); err != nil {
@@ -462,21 +483,89 @@ func (s *step) callOver(r *run, turn string, call agent.ToolCallID, mark string,
 	return err
 }
 
+// nowIs has happen what must have, for the agent to do what it says.
+func (s *step) nowIs(r *run, o Observation, what NowIs) error {
+	t := s.turns[r.id.Agent]
+	if !o.At.After(t.said) {
+		return ErrLate
+	}
+	t.said = o.At
+	switch what.Status {
+	case agent.StatusIdle:
+		how := TurnEnded{How: agent.Completed}
+		if t.end(o, how) {
+			if err := s.endTurn(r, how); err != nil {
+				return err
+			}
+		} else if t.active {
+			return ErrLate
+		}
+		return s.stopsAsking(r, o)
+	case agent.StatusWorking:
+		if err := s.begin(r, o, false); err != nil {
+			return err
+		}
+		return s.stopsAsking(r, o)
+	case agent.StatusNeedsInput:
+		return s.nowAsks(r, o, Asked{Kind: agent.Input, Text: what.Text})
+	case agent.StatusNeedsPermission:
+		return s.nowAsks(r, o, Asked{Kind: agent.Permission, Text: what.Text})
+	}
+	return ErrUnknown
+}
+
+// nowAsks adds nothing to a request that something tells more of, whoever's in
+// the team it is.
+func (s *step) nowAsks(r *run, o Observation, what Asked) error {
+	waits, answered := s.waits(r)
+	if !waits {
+		if !o.At.After(answered) {
+			return ErrLate
+		}
+		return s.asked(r, o, what)
+	}
+	t := s.turns[r.id.Agent]
+	i := slices.IndexFunc(t.asks, func(a *ask) bool { return a.what.nameless() })
+	if i < 0 {
+		return nil
+	}
+	old := t.asks[i]
+	if what.Text == "" || what.Text == old.what.Text {
+		if o.At.After(old.at) {
+			old.at = o.At
+		}
+		return nil
+	}
+	if err := s.asked(r, o, what); err != nil {
+		return err
+	}
+	return s.apply(agent.RequestResolved{Execution: r.id, Request: old.id})
+}
+
+// waits reports whether an agent or a child of it has an open request, and when
+// one was last settled.
+func (s *step) waits(lead *run) (waits bool, answered time.Time) {
+	for id, r := range s.whose.runs {
+		if r != lead && (r.over || r.child.lead != lead.id.Agent) {
+			continue
+		}
+		t := s.turns[id]
+		waits = waits || len(t.asks) > 0
+		if t.answered.After(answered) {
+			answered = t.answered
+		}
+	}
+	return waits, answered
+}
+
 // stillWaits takes the lead for the one that waits if none is known to, as long
 // as it works: a harness can remind of a child's request as if it were its own.
 func (s *step) stillWaits(r *run, o Observation, what StillWaits) error {
-	t := s.turns[r.id.Agent]
-	late := !t.current(o)
-	for id, other := range s.whose.runs {
-		if other != r && (other.over || other.child.lead != r.id.Agent) {
-			continue
-		}
-		if len(s.turns[id].asks) > 0 {
-			return nil
-		}
-		late = late || !o.At.After(s.turns[id].answered)
-	}
-	if late {
+	waits, answered := s.waits(r)
+	switch {
+	case waits:
+		return nil
+	case !s.turns[r.id.Agent].current(o) || !o.At.After(answered):
 		return ErrLate
 	}
 	return s.asked(r, o, Asked{Kind: what.Kind, Text: what.Text})
@@ -546,13 +635,20 @@ func (s *step) settled(r *run, o Observation, what Settled) error {
 
 func (s *step) nobodyWaits(lead *run, o Observation) error {
 	for _, id := range append([]agent.ID{lead.id.Agent}, s.Children(lead.id.Agent)...) {
-		for _, a := range slices.Clone(s.turns[id].asks) {
-			if a.at.After(o.At) {
-				continue
-			}
-			if err := s.apply(agent.RequestResolved{Execution: s.whose.runs[id].id, Request: a.id}); err != nil {
-				return err
-			}
+		if err := s.stopsAsking(s.whose.runs[id], o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *step) stopsAsking(r *run, o Observation) error {
+	for _, a := range slices.Clone(s.turns[r.id.Agent].asks) {
+		if a.at.After(o.At) {
+			continue
+		}
+		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: a.id}); err != nil {
+			return err
 		}
 	}
 	return nil

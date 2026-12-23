@@ -177,7 +177,8 @@ func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
 			claims := []lifecycle.Claim{
 				lifecycle.PromptTaken{}, lifecycle.TurnEnded{How: agent.Completed}, lifecycle.ToolBegan{Call: "x", Mark: "m"},
 				lifecycle.ToolEnded{Call: "x"}, lifecycle.Asked{Kind: agent.Permission, Mark: "m"}, lifecycle.StillWaits{Kind: agent.Input},
-				lifecycle.Settled{}, lifecycle.NobodyWaits{},
+				lifecycle.Settled{}, lifecycle.NobodyWaits{}, lifecycle.NowIs{Status: agent.StatusIdle},
+				lifecycle.NowIs{Status: agent.StatusWorking}, lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Which?"},
 			}
 			r.hear(a, turn, claims[rng.IntN(len(claims))])
 			r.see(states[rng.IntN(3)], rng.IntN(4) > 0)
@@ -269,4 +270,63 @@ func TestAnAgentOnlySeenGoesWithItsWindow(t *testing.T) {
 	if len(r.loop.screens)+len(r.loop.reported)+len(r.loop.apart) > 0 {
 		t.Error("the window is still remembered")
 	}
+}
+
+func TestTheScreenCorrectsAnAgentThatReportsStatesAlone(t *testing.T) {
+	for _, harness := range []string{"claude", ""} {
+		r := startReconciled(t)
+		a := lifecycle.Origin{Window: "1", Harness: harness}
+		says := func(st agent.Status) { r.hear(a, "", lifecycle.NowIs{Status: st, Text: "Allow it?"}) }
+		says(agent.StatusWorking)
+		r.see(domain.AgentIdle, false)
+		r.pass(time.Minute)
+		r.want("a guess", domain.AgentWorking, 0)
+		r.see(domain.AgentIdle, true)
+		r.pass(screenGrace / 2)
+		r.want("too soon", domain.AgentWorking, 0)
+		r.pass(long)
+		r.want("sure for long enough", domain.AgentIdle, 0)
+
+		says(agent.StatusNeedsInput)
+		r.want("its own word is newer", domain.AgentBlocked, 0)
+		r.see(domain.AgentWorking, true)
+		r.pass(long)
+		r.want("answered", domain.AgentWorking, 0)
+		r.see(domain.AgentIdle, true)
+		for range 20 {
+			says(agent.StatusWorking)
+			r.pass(screenGrace / 2)
+			r.want("it keeps saying that it works", domain.AgentWorking, 0)
+		}
+		if n := len(r.life.life.Agents()); n != 1 {
+			t.Fatalf("%d agents, want the one", n)
+		}
+	}
+}
+
+func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
+	r := startReconciled(t)
+	prompt := func() {
+		r.clock.advance(time.Millisecond)
+		r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+		r.loop.check()
+	}
+	a := lifecycle.Origin{Window: "1", Harness: "fake"}
+	r.hear(a, "", lifecycle.NowIs{Status: agent.StatusWorking})
+	r.see(domain.AgentNone, false)
+	r.pass(time.Minute)
+	r.want("a program floe does not know is in front", domain.AgentWorking, 0)
+	prompt()
+	r.want("it exits without a word", domain.AgentNone, 0)
+	// As from the prompt itself, or from the background.
+	r.hear(a, "", lifecycle.NowIs{Status: agent.StatusWorking})
+	r.pass(time.Minute)
+	r.want("reported since", domain.AgentWorking, 0)
+	r.loop.forget(1)
+	r.want("its window closes", domain.AgentNone, 0)
+
+	r.hear(robot(10), "t1", lifecycle.PromptTaken{})
+	prompt()
+	r.pass(long)
+	r.want("suspended", domain.AgentWorking, 0)
 }

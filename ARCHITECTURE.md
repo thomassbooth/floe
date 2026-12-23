@@ -95,7 +95,7 @@ flowchart TB
 
     cmd --> ui & cli & remote & service & domain & queue
     cmd --> terminal & store & settings & socket & opener & process
-    cli --> hooks & worktree & process & script & input & domain & lifecycle
+    cli --> hooks & worktree & process & script & input & domain & lifecycle & agent
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & queue
@@ -404,6 +404,11 @@ Then:
 - A child is made by its ID, not by its parent's announcement, which only gives
   it its details. It is taken to be waited for unless said to be in the
   background.
+- An agent can also say no more than what it does now, which is `NowIs`: a
+  level, where every other claim is an edge. The lifecycle has happen what must
+  have, such as a turn that starts or a request that is settled. The latest one
+  counts, and an older one is late. It adds nothing to a request that something
+  tells more of.
 
 Both packages have to hold for any harness, not only those floe knows. So the
 tests of `lifecycle` put the same made-up histories through harnesses of
@@ -457,11 +462,8 @@ process it hears of watched, so that an agent that is killed ends too. It
 forgets agents a day after they stopped running.
 
 `compareService` (`service/agent_compare.go`) holds the two against each other for
-every pane with an agent: the state, and how many subagents run. It leaves out
-agents that run `floe agent report` themselves, which gives a state but not what
-happened.
-Where they stay apart for a second it says so in `server.log`, and again once
-they agree:
+every pane with an agent: the state, and how many subagents run. Where they stay
+apart for a second it says so in `server.log`, and again once they agree:
 
 ```
 agent in pane 7: shown as working, but by its lifecycle blocked; last heard lifecycle.Asked 1.05s ago; screen says blocked
@@ -471,6 +473,27 @@ agent in pane 7: both say blocked, after 5.92s apart
 These lines are to show what the new model still misses, and never say what the
 agent does or was asked. The old tracking and the comparison go once the new
 one is shown.
+
+#### Agents that report only their state
+
+`floe agent report STATE` sends both as well: the observation is a `NowIs`, or
+`Ended` for `none`. Which process is the agent is not known then. The agent may
+have run the command itself, by a shell or by a script of its own, or someone
+typed it at the window's prompt, and to watch a shell that is gone at once would
+end the agent early. So the observation names no process, only those above it:
+
+- If one of those is known from hooks to be an agent, and `--kind` says nothing
+  else, the report is that agent's, so one that has both stays one.
+- Otherwise it is the agent in the window, or a new one there. One that floe only
+  saw on the screen is taken to be the same, whatever `--kind` calls it.
+- Such an agent ends when it says `none`, when the window's shell is back at its
+  prompt, or with the window. If it was only suspended, its next report brings in
+  a new one.
+- `none` ends an agent with hooks as well, but its process still runs, so its
+  next sign of life brings it back.
+
+A hook that an older floe installed may name a state. It counts if the hook's
+event says nothing.
 
 #### Putting right what no one reports
 
