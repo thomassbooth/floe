@@ -46,11 +46,14 @@ func (s *Session) save() SavedSession {
 	saved := SavedSession{Name: s.name, Area: s.area}
 	for _, id := range s.stack.IDs() {
 		w := s.windows[id]
-		frame, _ := s.stack.Frame(id)
+		var restore Rect
+		if p, held := s.restore[id]; held {
+			restore = p.in(s.area)
+		}
 		saved.Windows = append(saved.Windows, SavedWindow{
 			ID:        id,
-			Frame:     frame,
-			Restore:   s.restore[id],
+			Frame:     s.spots[id].in(s.area),
+			Restore:   restore,
 			Focused:   id == focus,
 			Minimized: s.isMinimized(id),
 			Pinned:    w.Pinned,
@@ -80,7 +83,7 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 		sess.windows[w.ID].Pinned = sw.Pinned
 		sess.windows[w.ID].Name = sw.Name
 		if !sw.Restore.Empty() {
-			sess.restore[w.ID] = sw.Restore
+			sess.restore[w.ID] = spotAt(sw.Restore, sess.area)
 		}
 		if sw.Focused {
 			focus = w.ID
