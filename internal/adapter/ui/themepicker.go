@@ -17,6 +17,7 @@ import (
 type themePicker struct {
 	themes   []theme.Theme
 	selected int
+	top      int
 	original theme.Theme
 }
 
@@ -67,14 +68,17 @@ func (*themePicker) wheel() bool { return false }
 // every terminal.
 func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	area, t := m.snap.Area, m.theme
+	room := area.H - 2 - 4 // the border, the heading and the help
+	from, to, help := listWindow(p.top, p.selected, len(p.themes), room, themePickerHelp)
+	p.top = from
 	labelW := 0
 	for _, th := range p.themes {
 		labelW = max(labelW, lipgloss.Width(th.Label))
 	}
 	const swatchW = 4 * 2 // four colors, two cells each
-	inner := max(labelW+4+swatchW+1, lipgloss.Width(themePickerHelp)+2)
+	inner := max(labelW+4+swatchW+1, lipgloss.Width(help)+2)
 	inner = min(inner, area.W-4)
-	if inner < 16 || area.H < 6 {
+	if inner < 16 || room < 1 {
 		return nil, true
 	}
 
@@ -85,7 +89,7 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		panel.Bold(true).Foreground(t.Accent).Width(inner).Render(" Themes"),
 		panel.Width(inner).Render(""),
 	}
-	for i, th := range p.themes {
+	for i, th := range p.themes[from:to] {
 		marker := " "
 		if th.Name == p.original.Name {
 			marker = "●"
@@ -94,7 +98,7 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		label = ansi.Truncate(label, inner-swatchW-1, "…")
 		gap := strings.Repeat(" ", max(inner-swatchW-1-lipgloss.Width(label), 0))
 		style := panel
-		if i == p.selected {
+		if from+i == p.selected {
 			style = selected
 		}
 		var swatches strings.Builder
@@ -105,7 +109,7 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	}
 	rows = append(rows,
 		panel.Width(inner).Render(""),
-		panel.Foreground(t.BarDim).Width(inner).Render(ansi.Truncate(" "+themePickerHelp, inner, "…")),
+		panel.Foreground(t.BarDim).Width(inner).Render(ansi.Truncate(" "+help, inner, "…")),
 	)
 
 	box := lipgloss.NewStyle().
@@ -113,7 +117,7 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		BorderForeground(t.Accent).
 		BorderBackground(t.BarBg).
 		Render(strings.Join(rows, "\n"))
-	w, h := lipgloss.Width(box), min(lipgloss.Height(box), area.H)
+	w, h := lipgloss.Width(box), lipgloss.Height(box)
 	x := area.X + (area.W-w)/2
 	y := area.Y + (area.H-h)/2
 	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, w, h))

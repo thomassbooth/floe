@@ -317,7 +317,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
 | Click the agent count, such as `? 1  ✓ 2` | List every agent |
-| Scroll the wheel | Scroll back through the window's history |
+| Scroll the wheel | Scroll back through the window's history, or move through an open list |
 | Drag over text | Select it and copy it to the clipboard |
 | Double- / triple-click | Select a word / a line |
 | Double-click a title bar or tab | Name that window |
