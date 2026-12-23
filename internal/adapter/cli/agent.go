@@ -137,6 +137,9 @@ Commands:
         make Kimi Code report to floe, with hooks at the end of its settings:
         $KIMI_CODE_HOME/config.toml, or else ~/.kimi-code/config.toml. It
         takes Kimi Code 2.11.0 or later, and asks kimi --version for that
+  install mastracode [--settings FILE]
+        make MastraCode report to floe, with hooks in
+        ~/.mastracode/hooks.json. It takes MastraCode 0.28.0 or later
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone

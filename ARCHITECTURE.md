@@ -225,7 +225,7 @@ title with that agent's rules, which are data in
 `adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
 shell is back at its prompt. The agent can also say for itself: a hook of
-Claude Code's or Codex's, put in place by `floe agent install`,
+its own, put in place by `floe agent install`,
 runs `floe agent report --hook`, which puts the hook's event in the words of
 floe's own model and sends that as `ObserveAgent`.
 
@@ -583,6 +583,21 @@ rests. Codex's (0.180.0):
   follows, so only `TurnStarted` counts.
 - Only what the `Agent` tool returns says which subagent a call started. Until then they
   are matched in the order of the calls.
+
+`MastraObservations` (`adapter/hooks/mastracode_observe.go`) is the fourth. MastraCode's (0.52.3):
+
+- `run_id` is not a turn's: a question, plan or request for a directory ends a run as `suspended`,
+  and the answer starts another. That is one turn here, so the run's ID is not used
+  as its name. Its `Stop` says `complete` for a suspended run, so only `AgentEnd`
+  counts.
+- If the user stops a turn that is suspended, there may be neither an `Interrupt` nor an
+  `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
+  user only skipped the question, the next `AgentStart` begins another.
+- `PreToolUse` and `PostToolUse` have no ID for the call, and its name stands in.
+- Nothing without a `run_id` counts. Versions before 0.28.0 send none and do not say
+  that a turn starts, and one that runs without its screen sends none either.
+- A subagent is known by the call that started it. Its own calls look like
+  its parent's.
 
 #### Extensions that run inside the agent
 

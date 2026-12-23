@@ -3,7 +3,7 @@
 **Experimental.** The command, its events and their fields may still change
 from one version of floe to the next.
 
-floe follows Claude Code and Codex by hooks of its own. For any other coding
+floe follows some agents, such as Claude Code, by hooks of its own. For any other coding
 agent, `floe agent observe` lets that agent's own hook or plugin say what
 happened: turns, tool calls, questions and subagents. floe then shows the
 agent just as it shows those two.

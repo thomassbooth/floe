@@ -416,7 +416,7 @@ node or python:
 | Kiro CLI | `kiro` | common signs | - | - | - |
 | Letta Code | `letta` | common signs | - | - | - |
 | Maki | `maki` | common signs | - | - | - |
-| MastraCode | `mastracode` | common signs | - | - | - |
+| MastraCode | `mastracode` | common signs | - | yes | - |
 | Muse Code | `muse` | common signs | - | - | - |
 | Qoder CLI | `qoder` | common signs | - | - | - |
 
@@ -434,9 +434,9 @@ For an agent floe does not know, or one started by a wrapper, set
 `FLOE_AGENT=<name>` in its environment, with a name from the table or any
 other.
 
-Reading the screen is a good guess. Claude Code and Codex can tell floe
-exactly what they are doing, through their hooks. Run this once for each you
-use:
+Reading the screen is a good guess. The agents with a "yes" under Hooks can tell
+floe exactly what they are doing, through their hooks. Run this once for each
+you use, such as:
 
 ```sh
 floe agent install claude    # outside floe, the hooks do nothing
@@ -444,8 +444,8 @@ floe agent install codex     # then trust them in Codex, see below
 floe agent uninstall claude  # takes out floe's hooks and skill, and only those
 ```
 
-With the hooks floe also knows every subagent that Claude Code or Codex
-starts, with what it was asked to do. A window stays at work while a
+With the hooks floe also knows every subagent that Claude Code, Codex
+or another agent starts, with what it was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts.
@@ -512,6 +512,17 @@ They tell floe of each turn and how it ended, tool calls, permissions, questions
 subagents. They do not tell of a question that Kimi asks in the background, while it goes
 on working. A Kimi Code that already runs takes them up by itself.
 
+MastraCode (0.28.0 or later) has a file for hooks alone:
+
+```sh
+floe agent install mastracode   # in ~/.mastracode/hooks.json
+```
+
+From those floe learns of each turn and how it ended, but not why one failed, and of tool
+calls, permissions, questions, plans to review and subagents. One that goes on
+in the background once the turn is over shows as ended with it. Type `/hooks reload`
+in a running MastraCode.
+
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
@@ -534,7 +545,7 @@ What you see:
   look, and `•` one at work.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only Claude Code's hooks say it, or an
+  tell that from the screen, and so far the hooks of all but Codex say it, or an
   agent's own with `floe agent observe`. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
@@ -603,8 +614,8 @@ for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
 
-`prompt --wait` ends once the agent and its subagents rest. With Claude Code's or
-Codex's hooks installed, or for an agent that uses `floe agent observe`, floe
+`prompt --wait` ends once the agent and its subagents rest. With the
+agent's hooks installed, or for an agent that uses `floe agent observe`, floe
 follows the very turn that the prompt starts, or the one that takes it in, so one
 typed while the agent still works is waited for as well. If that turn ends and no
 other starts within two seconds, it took the prompt in. Any other agent is judged

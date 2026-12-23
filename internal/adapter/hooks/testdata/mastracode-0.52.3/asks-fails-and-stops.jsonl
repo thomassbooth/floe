@@ -1,0 +1,40 @@
+{"At": 1, "In": {"session_id": "session-init", "cwd": "/work/repo", "hook_event_name": "SessionStart"}}
+{"At": 2, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-1"}}
+{"At": 3, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-1", "permission_kind": "tool_approval", "tool_call_id": "c1", "tool_name": "execute_command", "tool_input": {"command": "make"}}}
+{"At": 4, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-1", "permission_kind": "tool_approval", "tool_call_id": "c1", "tool_name": "execute_command", "tool_input": {"command": "make"}, "decision": "approved"}}
+{"At": 5, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PreToolUse", "run_id": "run-1", "tool_name": "execute_command", "tool_input": {"command": "make"}}}
+{"At": 6, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PostToolUse", "run_id": "run-1", "tool_name": "execute_command", "tool_input": {"command": "make"}, "tool_output": "ok", "tool_error": false}}
+{"At": 7, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-1", "permission_kind": "tool_approval", "tool_call_id": "c2", "tool_name": "execute_command", "tool_input": {"command": "make"}}}
+{"At": 8, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-1", "permission_kind": "tool_approval", "tool_call_id": "c2", "tool_name": "execute_command", "tool_input": {"command": "make"}, "decision": "dismissed"}}
+{"At": 9, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-1", "stop_reason": "complete"}}
+{"At": 10, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-2"}}
+{"At": 11, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-2", "permission_kind": "ask_question", "tool_call_id": "c3", "tool_name": "ask_user", "tool_input": {"question": "Which store?", "options": [{"label": "A"}, {"label": "B"}]}}}
+{"At": 12, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-2", "permission_kind": "ask_question", "tool_call_id": "c3", "tool_name": "ask_user", "tool_input": {"question": "Which store?", "options": [{"label": "A"}, {"label": "B"}]}, "decision": "answered"}}
+{"At": 13, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-2", "stop_reason": "suspended"}}
+{"At": 14, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-3"}}
+{"At": 15, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-3", "permission_kind": "plan_approval", "tool_call_id": "c4", "tool_name": "submit_plan", "tool_input": {"path": "plan.md"}}}
+{"At": 16, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-3", "stop_reason": "suspended"}}
+{"At": 17, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-3", "permission_kind": "plan_approval", "tool_call_id": "c4", "tool_name": "submit_plan", "tool_input": {"path": "plan.md"}, "decision": "approved"}}
+{"At": 18, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-4"}}
+{"At": 19, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-4", "permission_kind": "sandbox_access", "tool_call_id": "c5", "tool_name": "request_access", "tool_input": {"path": "/etc"}}}
+{"At": 20, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-4", "permission_kind": "sandbox_access", "tool_call_id": "c5", "tool_name": "request_access", "tool_input": {"path": "/etc"}, "decision": "dismissed"}}
+{"At": 21, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-4", "stop_reason": "suspended"}}
+{"At": 22, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-5"}}
+{"At": 23, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-5", "stop_reason": "complete"}}
+{"At": 24, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-6"}}
+{"At": 25, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-6", "stop_reason": "error"}}
+{"At": 26, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-7"}}
+{"At": 27, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "Interrupt", "run_id": "run-7", "reason": "user_interrupt"}}
+{"At": 28, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-7", "stop_reason": "aborted"}}
+{"At": 29, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-8"}}
+{"At": 30, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-8", "permission_kind": "ask_question", "tool_call_id": "c6", "tool_name": "ask_user", "tool_input": {"question": "Which store?", "options": [{"label": "A"}, {"label": "B"}]}}}
+{"At": 31, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "Interrupt", "run_id": "run-8", "reason": "user_interrupt"}}
+{"At": 32, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-8", "permission_kind": "ask_question", "tool_call_id": "c6", "tool_name": "ask_user", "tool_input": {"question": "Which store?", "options": [{"label": "A"}, {"label": "B"}]}, "decision": "dismissed"}}
+{"At": 33, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-8", "stop_reason": "suspended"}}
+{"At": 34, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-9"}}
+{"At": 35, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionRequest", "run_id": "run-9", "permission_kind": "ask_question", "tool_call_id": "c7", "tool_name": "ask_user", "tool_input": {"question": "Which store?", "options": [{"label": "A"}, {"label": "B"}]}}}
+{"At": 36, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentEnd", "run_id": "run-9", "stop_reason": "suspended"}}
+{"At": 37, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "PermissionResult", "run_id": "run-9", "permission_kind": "ask_question", "tool_call_id": "c7", "tool_name": "ask_user", "tool_input": {"question": "Which store?", "options": [{"label": "A"}, {"label": "B"}]}, "decision": "dismissed"}}
+{"At": 38, "In": {"session_id": "thread-1", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-10"}}
+{"At": 39, "In": {"session_id": "thread-2", "cwd": "/work/repo", "hook_event_name": "SessionStart", "run_id": "run-10", "source": "thread_change"}}
+{"At": 40, "In": {"session_id": "thread-2", "cwd": "/work/repo", "hook_event_name": "AgentStart", "run_id": "run-11"}}
