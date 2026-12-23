@@ -1,0 +1,12 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","dir":"/"}
+{"event":"turn_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5"}
+{"event":"tool_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","call":"call_6","tool":"subagent"}
+{"event":"tool_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","call":"call_6","tool":"subagent"}
+{"event":"child_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","kind":"general","about":"Survey slow 25","background":true,"child":"ses_d5b8dc837ffepQlg0JkgRqWZFg"}
+{"event":"turn_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"completed"}
+{"event":"turn_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5"}
+{"event":"turn_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"interrupted"}
+{"event":"child_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"completed","child":"ses_d5b8dc837ffepQlg0JkgRqWZFg"}
+{"event":"turn_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5"}
+{"event":"turn_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"completed"}

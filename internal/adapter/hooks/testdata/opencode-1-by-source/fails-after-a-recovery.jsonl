@@ -1,0 +1,15 @@
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"session.error","properties":{"sessionID":"ses_a","error":{"name":"ContextOverflowError","data":{"message":"Too long"}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"retry"}}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"session.error","properties":{"sessionID":"ses_a","error":{"name":"APIError","data":{"message":"the model is broken"}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}

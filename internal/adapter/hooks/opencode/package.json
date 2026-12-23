@@ -1,0 +1,8 @@
+{
+  "name": "floe",
+  "description": "Installed by floe: tells the floe window that the agent runs in what it does. floe agent install replaces this, and floe agent uninstall removes it.",
+  "type": "module",
+  "exports": {
+    "./tui": "./tui.js"
+  }
+}

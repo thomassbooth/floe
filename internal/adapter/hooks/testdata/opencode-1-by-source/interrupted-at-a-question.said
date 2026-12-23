@@ -1,0 +1,6 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"tool_started","conversation":"ses_a","call":"call_1","tool":"question"}
+{"event":"asked","conversation":"ses_a","request":"que_1","kind":"input","text":"Which color?","call":"call_1"}
+{"event":"turn_ended","conversation":"ses_a","how":"interrupted"}

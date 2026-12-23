@@ -1,0 +1,8 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"asked","conversation":"ses_a","request":"que_1","kind":"input","text":"Implement the plan?"}
+{"event":"settled","conversation":"ses_a","request":"que_1","how":"withdrawn"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}

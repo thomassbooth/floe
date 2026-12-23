@@ -1,0 +1,12 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"tool_started","conversation":"ses_a","call":"call_1","tool":"task"}
+{"event":"child_started","conversation":"ses_a","kind":"general","about":"Survey the tests","background":true,"child":"ses_b"}
+{"event":"tool_started","conversation":"ses_a","call":"call_2","tool":"question","child":"ses_b"}
+{"event":"asked","conversation":"ses_a","request":"que_1","kind":"input","text":"Which color?","call":"call_2","child":"ses_b"}
+{"event":"settled","conversation":"ses_a","request":"que_1","how":"answered","child":"ses_b"}
+{"event":"tool_ended","conversation":"ses_a","call":"call_2","tool":"question","child":"ses_b"}
+{"event":"child_ended","conversation":"ses_a","how":"completed","child":"ses_b"}
+{"event":"tool_ended","conversation":"ses_a","call":"call_1","tool":"task"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}

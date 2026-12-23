@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/thomassbooth/floe/internal/atomicfile"
 )
@@ -20,6 +21,8 @@ type ownFile struct {
 	text []byte
 }
 
+// ownFiles are in the order to write them in: a file comes after those it needs,
+// as an agent may load it at once.
 type ownFiles []ownFile
 
 func (fs ownFiles) status(dir string) (Status, error) {
@@ -69,7 +72,8 @@ func (fs ownFiles) uninstall(dir string) (Change, error) {
 	if err != nil || st.None() {
 		return ch, err
 	}
-	for _, f := range fs {
+	// Backwards, so that what an agent loads goes before what that needs.
+	for _, f := range slices.Backward(fs) {
 		path := filepath.Join(dir, f.name)
 		switch err := os.Remove(path); {
 		case errors.Is(err, os.ErrNotExist):

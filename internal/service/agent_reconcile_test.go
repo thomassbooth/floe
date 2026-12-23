@@ -440,6 +440,28 @@ func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
 }
 
 // The screen does not show how a turn ended, or what a person is needed for.
+// A plugin that has yet to start says nothing of a question at first, and then
+// all of it, but knows nothing of the one that the screen showed meanwhile.
+func TestAQuestionOnlySeenGoesWithItsDialog(t *testing.T) {
+	r := startReconciled(t)
+	a := robot(10)
+	r.see(domain.AgentIdle, false)
+	r.see(domain.AgentBlocked, true)
+	r.want("before any report", domain.AgentBlocked, 0)
+	r.hear(a, "", lifecycle.Began{}, lifecycle.PromptTaken{}, lifecycle.Asked{Request: "r1", Kind: agent.Permission})
+	r.hear(a, "", lifecycle.Settled{Request: "r1"}, lifecycle.TurnEnded{How: agent.Completed})
+	r.see(domain.AgentIdle, false)
+	r.pass(long)
+	r.want("once it is answered", domain.AgentIdle, 0)
+
+	r.see(domain.AgentBlocked, true)
+	r.pass(long)
+	r.hear(a, "", lifecycle.PromptTaken{}, lifecycle.Asked{Request: "r2", Kind: agent.Permission})
+	r.see(domain.AgentIdle, false)
+	r.pass(long)
+	r.want("while one that it told of is open", domain.AgentBlocked, 0)
+}
+
 func TestTheScreenClaimsNoMoreThanItShows(t *testing.T) {
 	r := startReconciled(t)
 	r.see(domain.AgentWorking, true)

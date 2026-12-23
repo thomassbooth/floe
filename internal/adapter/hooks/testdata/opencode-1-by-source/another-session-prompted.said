@@ -1,0 +1,10 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a"}
+{"event":"started","conversation":"ses_b","dir":"/"}
+{"event":"turn_started","conversation":"ses_b"}
+{"event":"turn_ended","conversation":"ses_b","how":"completed"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}

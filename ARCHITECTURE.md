@@ -227,7 +227,8 @@ service with a `NoticeAgent` when what it sees changes, including when a
 shell is back at its prompt. The agent can also say for itself: a hook of
 Claude Code's or Codex's, put in place by `floe agent install`,
 runs `floe agent report --hook`, which puts the hook's event in the words of
-floe's own model and sends that as `ObserveAgent`.
+floe's own model and sends that as `ObserveAgent`. A plugin of floe's has `floe
+agent observe` do so.
 
 All that floe does with a harness's hooks is one `Harness` in
 `adapter/hooks/harness.go`: where they go, how to install them and tell how they
@@ -393,6 +394,31 @@ stay and count as current. After a downgrade, install takes them out.
 says it is floe's, so a later install replaces it and uninstall removes it
 while a file of someone else's by that name is left alone
 (`adapter/hooks/skill.go`).
+
+OpenCode and its fork Kilo Code run plugins in JavaScript, which floe has built
+in (`adapter/hooks/opencode`). They are files of floe's alone (`ownFiles` in
+`adapter/hooks/files.go`), marked as the skill is, in a directory that the agent
+reads, so none of the user's settings change. A plugin keeps one `floe agent
+observe` running and writes lines to it. `agent.js` is what they share: it
+follows every session it hears of, but tells floe only of the one the window
+shows and its subagents, and tells all over again to a floe that it had to
+start anew. What else there is depends on who knows that session:
+
+- OpenCode 2 has one server for all windows, so `tui.js` runs in the window's
+  terminal interface. It hears events, and looks at OpenCode's own lists
+  for what no event told: what went on before it came, or while the server was
+  gone. Leaving a session ends its turn without saying how, not the
+  conversation, as another window can show the same one.
+- OpenCode 1 and Kilo Code have a server in the window's process, where `v1.js`
+  runs. It takes the session last prompted for the one shown, and does nothing in
+  a server on its own.
+
+`testdata/opencode-2.5.1` has what the plugin heard in a real OpenCode and what
+it said. One test plays that to the plugin, where there is a JavaScript to run it
+with, and another gives what it said to a lifecycle. For OpenCode 1 and Kilo Code
+the events are written after their source, not recorded. After a change to a
+plugin, `go test ./internal/adapter/hooks -run SayWhatTheyHear -record` writes
+what it says now.
 
 A skill is only advice, which an agent can forget. Hooks always run, and
 Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
@@ -705,7 +731,9 @@ corrects from then on:
   show as idle too early, until it first says so itself. From then on its word
   stands.
 - A guess does not settle a request that the agent reports itself, as it may be one
-  that no rule reads, unless its dialog was on the screen and has gone since.
+  that no rule reads, unless its dialog was on the screen and has gone since. It
+  does settle one that only the screen told of (`OnlySeenToAsk`), once that shows
+  no dialog any more: the agent never reported it, so it will not say it is over.
 - What it finds amiss goes in as an observation like any other, such as
   `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
   reported since, which the screen had no time to show. If that is still amiss
