@@ -29,6 +29,7 @@ var rules = map[string]struct {
 	"internal/agent":            {},
 	"internal/harness":          {},
 	"internal/lifecycle":        {project: []string{"internal/agent"}},
+	"internal/observe":          {project: []string{"internal/agent", "internal/lifecycle"}},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/atomicfile":       {},
@@ -44,7 +45,7 @@ var rules = map[string]struct {
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/lifecycle", "internal/script"}},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/lifecycle", "internal/observe", "internal/script"}},
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/lifecycle"}},
 	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
@@ -112,7 +113,7 @@ func TestLayering(t *testing.T) {
 // Floe's model of agents has to fit any of them, so it may not know one.
 func TestTheAgentModelNamesNoHarness(t *testing.T) {
 	var files []string
-	for _, dir := range []string{"agent", "lifecycle"} {
+	for _, dir := range []string{"agent", "lifecycle", "observe"} {
 		found, err := filepath.Glob("../" + dir + "/*.go")
 		if err != nil || len(found) == 0 {
 			t.Fatalf("found %d files in %s: %v", len(found), dir, err)

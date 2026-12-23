@@ -479,6 +479,11 @@ report everything: one that only reports `idle` when it is done, say, is still
 seen to start work on its screen. When several
 agents run in one window, it shows the one that most needs you.
 
+An agent whose hooks or plugin can tell everything that happens, its turns, tool
+calls, questions and subagents, can say so with `floe agent observe`, as JSON
+on stdin. This is **experimental**, and the format may still change:
+[docs/observe.md](docs/observe.md) describes it.
+
 What you see:
 
 - A window whose agent is waiting for an answer gets a warning-colored
@@ -487,7 +492,8 @@ What you see:
   look, and `•` one at work.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only Claude Code's hooks say it. While
+  tell that from the screen, and so far only Claude Code's hooks say it, or an
+  agent's own with `floe agent observe`. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
   with `✗` for those that failed until you have looked,

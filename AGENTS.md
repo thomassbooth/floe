@@ -35,6 +35,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code's and Codex's hooks and floe's skill, git worktrees, when processes end |
 | `internal/protocol` | Messages between client and server, gob encoded |
+| `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |

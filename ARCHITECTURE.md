@@ -89,6 +89,7 @@ flowchart TB
         protocol["<b>protocol</b>"]
         input["<b>input</b>"]
         script["<b>script</b>"]
+        observe["<b>observe</b><br/>events told in<br/>floe's own words"]
         theme["<b>theme</b>"]
         queue["<b>queue</b>"]
         atomicfile["<b>atomicfile</b>"]
@@ -96,7 +97,7 @@ flowchart TB
 
     cmd --> ui & cli & remote & service & domain & queue
     cmd --> terminal & store & settings & socket & opener & process
-    cli --> hooks & worktree & process & script & input & domain & harness & lifecycle & agent
+    cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & harness & lifecycle & process & queue
@@ -111,6 +112,7 @@ flowchart TB
     protocol --> domain & lifecycle
     input --> domain
     script --> input & domain
+    observe --> lifecycle & agent
 
     classDef coreStyle fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
@@ -119,7 +121,7 @@ flowchart TB
     class service,agentdialog,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,opener,hooks,worktree,process outStyle
-    class protocol,input,script,theme,queue,atomicfile helperStyle
+    class protocol,input,script,observe,theme,queue,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
@@ -132,7 +134,7 @@ flowchart TB
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end |
-| Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
+| Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
 ## A key press, end to end
@@ -232,7 +234,9 @@ All that floe does with a harness's hooks is one `Harness` in
 stand, and how to read what one says. The commands in `adapter/cli` go through
 that list and name no harness. A hook with a `--kind` that is not on it is never
 read as another's: only a state that its command names counts. One without a
-`--kind` is Claude Code's, as older versions of floe installed those.
+`--kind` is Claude Code's, as older versions of floe installed those. A harness
+without an entry can have its own hook or plugin say what happens with
+`floe agent observe`, described [below](#agents-that-say-what-happens-in-floes-words).
 
 `lifeService` (`service/agent_life.go`) keeps that model, described
 [below](#the-model-of-agents), and three things feed it: what hooks observe, the
@@ -584,6 +588,44 @@ end the agent early. So the observation names no process, only those above it:
 A hook that an older floe installed may name a state. It counts if the hook's
 event says nothing.
 
+#### Agents that say what happens in floe's words
+
+`floe agent observe` is a neutral way into `lifecycle`, for a harness that floe has
+no adapter for. `observe` reads its lines, whose format is in
+[docs/observe.md](docs/observe.md), and is as strict as an adapter is lenient: whoever
+writes them has to find out what is wrong. `adapter/cli/agent_observe.go` adds
+whose they are:
+
+- The process is only ever what `--pid` says. A hook's command is often run by a
+  shell, but one that has nothing else to do can replace itself with floe, whose
+  parent is then the agent. A plugin's floe is the agent's own child. So nothing
+  tells for sure from below, and without `--pid` the processes above are only
+  given as `Outer`, as for a state.
+- An agent's `ended` leaves its process out. That still runs, and if it counted as
+  gone, nothing more would be heard of a next conversation in it. The end of the
+  process is for the watcher to see.
+- `--shared` is `Origin.Shared`. Unlike Codex's, such agents have to name
+  their windows, since floe has no way to read the conversation from theirs.
+- Whatever begins comes with a `Began` for the agent itself, as a plugin can be
+  loaded in the middle of a conversation, and one without a process is only
+  brought in by that or by a state.
+- One floe can run for as long as the agent, so it reads all that the server
+  sends to its clients, to let go of it and to notice when the server is gone.
+- Everything counts as of when its line is read, unless the line says. Those of the
+  same millisecond are put a nanosecond apart, since what begins at the very time
+  that something ended counts as before it.
+
+Two that report on the same agent would contradict each other, so floe refuses the
+names of harnesses that it has hooks for. Under any other name, the correlator
+holds a live process to the harness that it was first heard of on: what a second
+one says of it is refused as `ErrUnknown`, and `server.log` tells of it. Without
+`--pid`, such a one counts as an agent that runs inside the first.
+
+What `observe` leaves out is what a harness's events do not need once someone
+translates them: `NobodyWaits`, which only a look at the screen can tell,
+`StillWaits`, a reminder that its author can drop, and `Mark`, as a call can have
+any ID that both sides agree on.
+
 #### Putting right what no one reports
 
 No harness reports everything: Claude Code does not say that a permission was
@@ -669,5 +711,6 @@ either of them.
 | How an agent's screen looks when blocked, working or idle | `agentScreens` in `adapter/terminal/agents.go`, with a test screen in `agent_test.go` |
 | What an agent says in its title | `agentTitles` in `adapter/terminal/agent_title.go` |
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
+| Something else that any agent can tell floe | A claim in `lifecycle/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
 | An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls, with an example in `harness_test.go` there |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

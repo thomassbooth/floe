@@ -235,6 +235,11 @@ func (c *correlator) bySeat(o Observation) (match, error) {
 			return match{}, ErrLate // the agent runs elsewhere since
 		}
 		if !r.over {
+			// Whoever only saw the process end names no window, and is right
+			// whatever ran in it.
+			if who.Window != "" && !r.on(who.Harness) {
+				return match{}, ErrUnknown
+			}
 			if earlier := c.resumes(who); earlier != "" && r.looksNew() {
 				return match{agent: earlier, mistaken: r}, nil
 			}

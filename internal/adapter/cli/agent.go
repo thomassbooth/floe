@@ -4,7 +4,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strings"
 
+	"github.com/thomassbooth/floe/internal/observe"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
@@ -81,6 +83,20 @@ Commands:
         It never fails, so it cannot get in the agent's way, and outside
         floe it does nothing. It prints only at a prompt, to tell the
         agent its window's name and the other agents in its repository
+  observe --kind NAME [--pid PID [--shared]] [--conversation ID] [--quiet]
+        EXPERIMENTAL, and may still change: say what happens to an agent
+        that floe has no hooks for, from its own hook or plugin. It reads
+        a JSON object per line on stdin and acts on each as it comes, such
+        as {"event":"turn_started","conversation":"c1"}. The events are
+        ` + observedEvents() + `.
+        --pid is the agent's process: $PPID in a hook's shell command, the
+        plugin's own process in a plugin. Without it every event needs a
+        conversation. --shared says that process runs the agents of several
+        windows, so each event also names its "pane". A line that makes no
+        sense is reported with its number and passed over, and the exit
+        code is then 2. With --quiet, for real use, it never fails and
+        prints nothing. All of it is in
+        https://github.com/thomassbooth/floe/blob/main/docs/observe.md
   install claude [--settings FILE]
         make Claude Code report to floe, with hooks in its settings:
         $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
@@ -112,8 +128,28 @@ given above.
 
 Agents other than ` + harnessProducts("") + ` can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
-their environment says which window they are in.
+their environment says which window they are in. One whose hooks or plugin
+can tell all that happens can use "floe agent observe" instead.
 `
+
+// observedEvents lists them over lines of the usage.
+func observedEvents() string {
+	var b strings.Builder
+	width := 0
+	for i, name := range observe.Names() {
+		switch {
+		case i == 0:
+		case width+len(name) > 60:
+			b.WriteString(",\n        ")
+			width = 0
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(name)
+		width += len(name) + 2
+	}
+	return b.String()
+}
 
 func (a *App) runAgent(args []string) error {
 	if len(args) == 0 || isHelp(args[0]) {
@@ -130,6 +166,7 @@ func (a *App) runAgent(args []string) error {
 		"events":    a.agentEvents,
 		"describe":  a.describeAgent,
 		"report":    a.reportAgent,
+		"observe":   a.observeAgent,
 		"install":   installAgent,
 		"uninstall": uninstallAgent,
 		"status":    a.agentStatus,
