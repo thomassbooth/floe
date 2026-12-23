@@ -1,0 +1,470 @@
+package agent
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+)
+
+// Why an event is refused. Apply wraps these.
+var (
+	ErrInvalid        = errors.New("the event is incomplete")
+	ErrUnknownAgent   = errors.New("no such agent")
+	ErrKnownAgent     = errors.New("the agent is already known")
+	ErrRetired        = errors.New("the agent is retired")
+	ErrRunning        = errors.New("the agent has a live execution")
+	ErrExecutionOver  = errors.New("the execution is over")
+	ErrNoExecution    = errors.New("no such execution")
+	ErrNowhere        = errors.New("what the execution would run inside is not live")
+	ErrTurnActive     = errors.New("the execution has an active turn")
+	ErrTurnOver       = errors.New("the turn is over")
+	ErrNoTurn         = errors.New("no such turn")
+	ErrToolOver       = errors.New("the tool call is over")
+	ErrNoTool         = errors.New("no such tool call")
+	ErrRequestSettled = errors.New("the request is settled")
+	ErrNoRequest      = errors.New("no such request")
+	ErrDiffers        = errors.New("the same ID was used for something else")
+)
+
+// Roster holds every agent and the rules between them. It is not safe for
+// concurrent use.
+type Roster struct {
+	agents map[ID]*record
+	// order lists the agents not retired as they came, so answers do not vary
+	// by run.
+	order []ID
+}
+
+// record is an agent and what is over in its execution, so that a late event
+// cannot open it again.
+type record struct {
+	agent Agent
+	// endedTools are those of the current turn.
+	endedTools map[ToolCallID]bool
+	// settled holds the event that settled each request.
+	settled map[RequestID]Event
+}
+
+// NewRoster returns a roster without agents.
+func NewRoster() *Roster {
+	return &Roster{agents: make(map[ID]*record)}
+}
+
+// Agent returns an agent as it is now, retired or not.
+func (r *Roster) Agent(id ID) (Agent, bool) {
+	rec, ok := r.agents[id]
+	if !ok {
+		return Agent{}, false
+	}
+	return rec.agent.clone(), true
+}
+
+// Agents returns the agents that are not retired, in the order they came.
+func (r *Roster) Agents() []Agent {
+	var out []Agent
+	for _, id := range r.order {
+		out = append(out, r.agents[id].agent.clone())
+	}
+	return out
+}
+
+// Apply takes in an event, and is the only thing that changes an agent. It
+// returns all that happened, ending with the event itself: what it ends comes
+// first, from the inside out. An event that is already true returns nothing.
+// One that breaks a rule changes nothing and returns why.
+func (r *Roster) Apply(ev Event) ([]Event, error) {
+	happened, err := r.apply(ev)
+	if err != nil {
+		return nil, fmt.Errorf("%T: %w", ev, err)
+	}
+	return happened, nil
+}
+
+func (r *Roster) apply(ev Event) ([]Event, error) {
+	switch ev := ev.(type) {
+	case AgentStarted:
+		return r.agentStarted(ev)
+	case ExecutionStarted:
+		return r.executionStarted(ev)
+	case ExecutionExited:
+		return r.executionExited(ev)
+	case AgentRetired:
+		return r.agentRetired(ev)
+	case TurnStarted:
+		return r.turnStarted(ev)
+	case TurnCompleted:
+		return r.turnEnded(ev.Turn, Completed, "")
+	case TurnFailed:
+		return r.turnEnded(ev.Turn, Failed, ev.Why)
+	case TurnInterrupted:
+		return r.turnEnded(ev.Turn, Interrupted, "")
+	case ToolStarted:
+		return r.toolStarted(ev)
+	case ToolEnded:
+		return r.toolEnded(ev)
+	case InputRequested:
+		return r.requested(ev, ev.Execution, Request{ID: ev.Request, Kind: Input, Text: ev.Text, Turn: ev.Turn})
+	case PermissionRequested:
+		return r.requested(ev, ev.Execution, Request{ID: ev.Request, Kind: Permission, Text: ev.Text, Turn: ev.Turn})
+	case RequestResolved:
+		return r.settled(ev, ev.Execution, ev.Request)
+	case RequestWithdrawn:
+		return r.settled(ev, ev.Execution, ev.Request)
+	}
+	return nil, ErrInvalid
+}
+
+func (r *Roster) agentStarted(ev AgentStarted) ([]Event, error) {
+	id := ev.Execution.Agent
+	if id == "" || ev.Execution.Number < 1 {
+		return nil, ErrInvalid
+	}
+	if rec, ok := r.agents[id]; ok {
+		a := rec.agent
+		same := a.Name == ev.Name && a.SpawnedBy == ev.SpawnedBy && a.Execution.startedAs(ev.Execution, ev.Harness, ev.Inside)
+		if same && a.Execution.Running() {
+			return nil, nil
+		}
+		return nil, ErrKnownAgent
+	}
+	if ev.SpawnedBy != "" && r.agents[ev.SpawnedBy] == nil {
+		return nil, fmt.Errorf("spawned by %q: %w", ev.SpawnedBy, ErrUnknownAgent)
+	}
+	if !r.live(ev.Inside) {
+		return nil, ErrNowhere
+	}
+	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}}
+	rec.run(ev.Execution, ev.Harness, ev.Inside)
+	r.agents[id] = rec
+	r.order = append(r.order, id)
+	return []Event{ev}, nil
+}
+
+func (r *Roster) executionStarted(ev ExecutionStarted) ([]Event, error) {
+	rec, ok := r.agents[ev.Execution.Agent]
+	if !ok {
+		return nil, ErrUnknownAgent
+	}
+	last := rec.agent.Execution
+	switch {
+	case rec.agent.Retired:
+		return nil, ErrRetired
+	case ev.Execution.Number < last.ID.Number:
+		return nil, ErrExecutionOver
+	case ev.Execution == last.ID && !last.Running():
+		return nil, ErrExecutionOver
+	case ev.Execution == last.ID && !last.startedAs(ev.Execution, ev.Harness, ev.Inside):
+		return nil, ErrDiffers
+	case ev.Execution == last.ID:
+		return nil, nil
+	case last.Running():
+		return nil, ErrRunning
+	case !r.live(ev.Inside):
+		return nil, ErrNowhere
+	}
+	rec.run(ev.Execution, ev.Harness, ev.Inside)
+	return []Event{ev}, nil
+}
+
+func (r *Roster) executionExited(ev ExecutionExited) ([]Event, error) {
+	if ev.Reason <= Running || ev.Reason > ExitUnknown {
+		return nil, ErrInvalid
+	}
+	rec, err := r.current(ev.Execution)
+	if errors.Is(err, ErrExecutionOver) && rec != nil && rec.agent.Execution.Exit == ev.Reason {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.exit(rec, ev.Reason), nil
+}
+
+func (r *Roster) agentRetired(ev AgentRetired) ([]Event, error) {
+	rec, ok := r.agents[ev.Agent]
+	switch {
+	case !ok:
+		return nil, ErrUnknownAgent
+	case rec.agent.Retired:
+		return nil, nil
+	case rec.agent.Execution.Running():
+		return nil, ErrRunning
+	}
+	rec.agent.Retired = true
+	rec.endedTools, rec.settled = nil, nil
+	r.order = slices.DeleteFunc(r.order, func(id ID) bool { return id == ev.Agent })
+	return []Event{ev}, nil
+}
+
+func (r *Roster) turnStarted(ev TurnStarted) ([]Event, error) {
+	rec, err := r.current(ev.Turn.Execution)
+	if err != nil {
+		return nil, err
+	}
+	last := rec.agent.Execution.Turn
+	switch {
+	case ev.Turn.Number < 1:
+		return nil, ErrInvalid
+	case ev.Turn.Number < last.Number:
+		return nil, ErrTurnOver
+	case ev.Turn.Number == last.Number && last.State != Active:
+		return nil, ErrTurnOver
+	case ev.Turn.Number == last.Number:
+		return nil, nil
+	case last.State == Active:
+		return nil, ErrTurnActive
+	}
+	rec.agent.Execution.Turn = Turn{Number: ev.Turn.Number, State: Active}
+	rec.endedTools = make(map[ToolCallID]bool)
+	return []Event{ev}, nil
+}
+
+func (r *Roster) turnEnded(id TurnID, how TurnState, why string) ([]Event, error) {
+	rec, err := r.activeTurn(id)
+	if errors.Is(err, ErrTurnOver) && rec != nil {
+		if t := rec.agent.Execution.Turn; t.State == how && t.Failure == why {
+			return nil, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.endTurn(rec, how, why, Stopped), nil
+}
+
+func (r *Roster) toolStarted(ev ToolStarted) ([]Event, error) {
+	rec, err := r.activeTurn(ev.Turn)
+	if err != nil {
+		return nil, err
+	}
+	t := &rec.agent.Execution.Turn
+	i := slices.IndexFunc(t.Tools, func(c ToolCall) bool { return c.ID == ev.Call.ID })
+	switch {
+	case ev.Call.ID == "":
+		return nil, ErrInvalid
+	case rec.endedTools[ev.Call.ID]:
+		return nil, ErrToolOver
+	case i >= 0 && t.Tools[i] != ev.Call:
+		return nil, ErrDiffers
+	case i >= 0:
+		return nil, nil
+	}
+	t.Tools = append(t.Tools, ev.Call)
+	return []Event{ev}, nil
+}
+
+func (r *Roster) toolEnded(ev ToolEnded) ([]Event, error) {
+	rec, err := r.activeTurn(ev.Turn)
+	if err != nil {
+		return nil, err
+	}
+	if rec.endedTools[ev.Call] {
+		return nil, nil
+	}
+	t := &rec.agent.Execution.Turn
+	i := slices.IndexFunc(t.Tools, func(c ToolCall) bool { return c.ID == ev.Call })
+	if i < 0 {
+		return nil, ErrNoTool
+	}
+	return []Event{rec.endTool(i)}, nil
+}
+
+func (r *Roster) requested(ev Event, id ExecutionID, q Request) ([]Event, error) {
+	rec, err := r.current(id)
+	if err != nil {
+		return nil, err
+	}
+	if q.ID == "" || q.Turn < 0 {
+		return nil, ErrInvalid
+	}
+	if rec.settled[q.ID] != nil {
+		return nil, ErrRequestSettled
+	}
+	e := &rec.agent.Execution
+	if i := slices.IndexFunc(e.Requests, func(o Request) bool { return o.ID == q.ID }); i >= 0 {
+		if e.Requests[i] != q {
+			return nil, ErrDiffers
+		}
+		return nil, nil
+	}
+	if q.Turn != 0 {
+		if _, err := r.activeTurn(TurnID{Execution: id, Number: q.Turn}); err != nil {
+			return nil, err
+		}
+	}
+	e.Requests = append(e.Requests, q)
+	return []Event{ev}, nil
+}
+
+func (r *Roster) settled(ev Event, id ExecutionID, request RequestID) ([]Event, error) {
+	rec, err := r.current(id)
+	if err != nil {
+		return nil, err
+	}
+	switch before := rec.settled[request]; {
+	case before == ev:
+		return nil, nil
+	case before != nil:
+		return nil, ErrRequestSettled
+	}
+	i := slices.IndexFunc(rec.agent.Execution.Requests, func(q Request) bool { return q.ID == request })
+	if i < 0 {
+		return nil, ErrNoRequest
+	}
+	return []Event{rec.settle(i, ev)}, nil
+}
+
+// exit ends a live execution and all inside it. What runs inside crashes
+// with it, and is stopped if it ended in good order.
+func (r *Roster) exit(rec *record, reason ExitReason) []Event {
+	e := &rec.agent.Execution
+	inner := Stopped
+	if reason == Crashed || reason == ExitUnknown {
+		inner = reason
+	}
+	var happened []Event
+	if e.Turn.State == Active {
+		how := Interrupted
+		if reason == Crashed {
+			how = Failed
+		}
+		happened = r.endTurn(rec, how, "", inner)
+	}
+	for _, in := range r.inside(e.ID) {
+		happened = append(happened, r.exit(in, inner)...)
+	}
+	happened = append(happened, rec.withdraw(func(Request) bool { return true })...)
+	e.Exit = reason
+	return append(happened, ExecutionExited{Execution: e.ID, Reason: reason})
+}
+
+// endTurn ends the active turn and all inside it, executions for the reason
+// inner.
+func (r *Roster) endTurn(rec *record, how TurnState, why string, inner ExitReason) []Event {
+	e := &rec.agent.Execution
+	id := TurnID{Execution: e.ID, Number: e.Turn.Number}
+	var happened []Event
+	for _, in := range r.inside(e.ID) {
+		if in.agent.Execution.Inside.Turn == id.Number {
+			happened = append(happened, r.exit(in, inner)...)
+		}
+	}
+	for len(e.Turn.Tools) > 0 {
+		happened = append(happened, rec.endTool(0))
+	}
+	happened = append(happened, rec.withdraw(func(q Request) bool { return q.Turn == id.Number })...)
+	e.Turn.State, e.Turn.Failure = how, why
+	switch how {
+	case Completed:
+		return append(happened, TurnCompleted{Turn: id})
+	case Failed:
+		return append(happened, TurnFailed{Turn: id, Why: why})
+	}
+	return append(happened, TurnInterrupted{Turn: id})
+}
+
+func (r *record) run(id ExecutionID, harness string, inside Place) {
+	r.agent.Execution = Execution{ID: id, Harness: harness, Inside: inside}
+	r.endedTools = nil
+	r.settled = make(map[RequestID]Event)
+}
+
+func (r *record) endTool(i int) Event {
+	e := &r.agent.Execution
+	id := e.Turn.Tools[i].ID
+	e.Turn.Tools = slices.Delete(e.Turn.Tools, i, i+1)
+	r.endedTools[id] = true
+	return ToolEnded{Turn: TurnID{Execution: e.ID, Number: e.Turn.Number}, Call: id}
+}
+
+func (r *record) settle(i int, ev Event) Event {
+	e := &r.agent.Execution
+	r.settled[e.Requests[i].ID] = ev
+	e.Requests = slices.Delete(e.Requests, i, i+1)
+	return ev
+}
+
+func (r *record) withdraw(which func(Request) bool) []Event {
+	e := &r.agent.Execution
+	var happened []Event
+	for {
+		i := slices.IndexFunc(e.Requests, which)
+		if i < 0 {
+			return happened
+		}
+		happened = append(happened, r.settle(i, RequestWithdrawn{Execution: e.ID, Request: e.Requests[i].ID}))
+	}
+}
+
+func (e Execution) startedAs(id ExecutionID, harness string, inside Place) bool {
+	return e.ID == id && e.Harness == harness && e.Inside == inside
+}
+
+// current returns the agent whose live execution id is. With ErrExecutionOver
+// it also returns the agent if id is still its last.
+func (r *Roster) current(id ExecutionID) (*record, error) {
+	rec, ok := r.agents[id.Agent]
+	if !ok {
+		return nil, ErrUnknownAgent
+	}
+	e := rec.agent.Execution
+	switch {
+	case id.Number < 1 || id.Number > e.ID.Number:
+		return nil, ErrNoExecution
+	case id.Number < e.ID.Number:
+		return nil, ErrExecutionOver
+	case !e.Running():
+		return rec, ErrExecutionOver
+	}
+	return rec, nil
+}
+
+// activeTurn returns the agent whose active turn id is. With ErrTurnOver it
+// also returns the agent if id is still its last.
+func (r *Roster) activeTurn(id TurnID) (*record, error) {
+	rec, err := r.current(id.Execution)
+	if rec == nil {
+		return nil, err
+	}
+	t := rec.agent.Execution.Turn
+	switch {
+	case err != nil && id.Number > t.Number:
+		return nil, err
+	case id.Number < 1 || id.Number > t.Number:
+		return nil, ErrNoTurn
+	case id.Number < t.Number:
+		return nil, ErrTurnOver
+	case t.State != Active:
+		return rec, ErrTurnOver
+	}
+	return rec, nil
+}
+
+func (r *Roster) running(id ID) (*record, bool) {
+	rec, ok := r.agents[id]
+	return rec, ok && rec.agent.Execution.Running()
+}
+
+// inside returns the agents whose live executions run directly inside id.
+func (r *Roster) inside(id ExecutionID) []*record {
+	var out []*record
+	for _, other := range r.order {
+		if rec, ok := r.running(other); ok && rec.agent.Execution.Inside.Execution == id {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// live reports whether something can start inside p.
+func (r *Roster) live(p Place) bool {
+	if p == (Place{}) {
+		return true
+	}
+	rec, err := r.current(p.Execution)
+	if err != nil {
+		return false
+	}
+	t := rec.agent.Execution.Turn
+	return p.Turn == 0 || p.Turn == t.Number && t.State == Active
+}

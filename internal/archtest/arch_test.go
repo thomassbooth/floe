@@ -6,7 +6,9 @@ package archtest
 import (
 	"encoding/json"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +23,7 @@ var rules = map[string]struct {
 	thirdParty bool
 }{
 	"internal/domain":           {},
+	"internal/agent":            {},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/atomicfile":       {},
@@ -97,5 +100,24 @@ func TestLayering(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("no packages checked")
+	}
+}
+
+// Floe's model of agents has to fit any of them, so it may not know one.
+func TestTheAgentModelNamesNoHarness(t *testing.T) {
+	files, err := filepath.Glob("../agent/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found %d files: %v", len(files), err)
+	}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"claude", "codex", "gemini", "qwen", "opencode", "copilot", "cursor", "aider"} {
+			if strings.Contains(strings.ToLower(string(src)), name) {
+				t.Errorf("%s names %s", f, name)
+			}
+		}
 	}
 }
