@@ -35,8 +35,6 @@ type (
 	eventMsg        struct{ event domain.Event }
 	eventsClosedMsg struct{}
 	changedMsg      struct{}
-	rearmChangedMsg struct{}
-	frameMsg        struct{}
 )
 
 // Model is the Bubble Tea model for the multiplexer.
@@ -59,13 +57,10 @@ type Model struct {
 	source       ConfigSource
 	configNotice string
 
-	// frameInterval paces drawing, checking for pane output and animation.
-	frameInterval time.Duration
-	now           func() time.Time
-	frame         string
-	cursor        *tea.Cursor
-	drawnAt       time.Time
-	framePending  bool
+	now    func() time.Time
+	frame  string
+	cursor *tea.Cursor
+	pacing
 
 	width, height int
 	placement
@@ -131,6 +126,7 @@ func New(backend Backend, o Options) Model {
 		scroll:       make(map[domain.PaneID]int),
 		seen:         make(map[domain.PaneID]int),
 		now:          time.Now,
+		pacing:       newPacing(),
 	}
 	m.useConfig(o.Config)
 	return m
@@ -149,30 +145,17 @@ func (m Model) Init() tea.Cmd {
 // rather than in View, which Bubble Tea calls after every message: drawing
 // for each drag message fell ever further behind the mouse.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if _, ok := msg.(frameMsg); ok {
-		m.framePending = false
-		m.draw()
-		return m, nil
+	switch msg.(type) {
+	case frameMsg:
+		cmd := m.frameDue()
+		return m, cmd
+	case echoMsg:
+		cmd := m.echoDue()
+		return m, cmd
 	}
 	m, cmd := m.update(msg)
-	return m, tea.Batch(cmd, m.tickSidebar(), m.redraw())
-}
-
-func (m *Model) redraw() tea.Cmd {
-	if m.framePending {
-		return nil
-	}
-	if wait := m.frameInterval - m.now().Sub(m.drawnAt); wait > 0 {
-		m.framePending = true
-		return tea.Tick(wait, func(time.Time) tea.Msg { return frameMsg{} })
-	}
-	m.draw()
-	return nil
-}
-
-func (m *Model) draw() {
-	m.frame, m.cursor = m.render()
-	m.drawnAt = m.now()
+	cmd = tea.Batch(cmd, m.tickSidebar(), m.redraw())
+	return m, cmd
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -278,13 +261,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case changedMsg:
-		m.holdScrolledViews()
-		// Wait a frame before listening again so a busy pane cannot redraw
-		// more than once per frame.
-		return m, tea.Tick(m.frameInterval, func(time.Time) tea.Msg { return rearmChangedMsg{} })
-
-	case rearmChangedMsg:
-		return m, m.waitChanged
+		m.listening = false
 
 	case animTickMsg:
 		return m, m.stepAnimation(msg.at)
@@ -317,6 +294,10 @@ func (m *Model) apply(cmd domain.Command) {
 	}
 	m.backend.Apply(cmd)
 	m.unscrollOnInput(cmd)
+	switch cmd.(type) {
+	case domain.SendKey, domain.Paste:
+		m.typed = true
+	}
 }
 
 // runAction does what a binding asks of the client itself.
