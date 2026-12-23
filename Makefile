@@ -26,7 +26,7 @@ test: ## Run every test: unit, architecture and end-to-end
 test-short: ## Run the tests, skipping the slower end-to-end ones
 	go test -short ./...
 
-check: fmt-check vet unit e2e ## Run everything CI runs
+check: fmt-check vet unit e2e ## Run every check there is
 
 # GO_FILES are the project's Go files. Like the go tool, they leave out
 # directories whose names start with ".", such as agents' worktrees in
