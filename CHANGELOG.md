@@ -3,6 +3,31 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.11.0](https://github.com/thomassbooth/floe/releases/tag/v0.11.0) - 2026-12-23
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.11.0 -->
+
+### Fixes
+* Repeat the right character when a program draws a line by @thomassbooth in https://github.com/thomassbooth/floe/pull/35
+* Submit an agent's first prompt even while it is starting by @thomassbooth in https://github.com/thomassbooth/floe/pull/36
+* Keep floe agent prompt from approving a permission dialog by @thomassbooth in https://github.com/thomassbooth/floe/pull/44
+* Open new windows in the directory the shell reports by @thomassbooth in https://github.com/thomassbooth/floe/pull/43
+* Stop the server even while clients are connecting by @thomassbooth in https://github.com/thomassbooth/floe/pull/46
+* Say when sessions stop being saved by @thomassbooth in https://github.com/thomassbooth/floe/pull/47
+* Run an agent in its worktree even after the worktree was deleted by @thomassbooth in https://github.com/thomassbooth/floe/pull/48
+* Keep a maximized window's old size when it is nudged by @thomassbooth in https://github.com/thomassbooth/floe/pull/49
+* Return windows to where they were when the terminal grows back by @thomassbooth in https://github.com/thomassbooth/floe/pull/50
+* End floe agent wait when the agent exits by @thomassbooth in https://github.com/thomassbooth/floe/pull/51
+* Keep an agent's window its own when it runs another agent by @thomassbooth in https://github.com/thomassbooth/floe/pull/52
+* Stop showing an interrupted agent's subagents as busy or blocked by @thomassbooth in https://github.com/thomassbooth/floe/pull/53
+* Keep typing quick while a program floods a window with output by @thomassbooth in https://github.com/thomassbooth/floe/pull/54
+* Paste into the prompt that is open, not the window behind it by @thomassbooth in https://github.com/thomassbooth/floe/pull/55
+* Click only what the status bar shows by @thomassbooth in https://github.com/thomassbooth/floe/pull/56
+* Keep wide characters and whole words in a selection by @thomassbooth in https://github.com/thomassbooth/floe/pull/57
+* Scroll session and theme lists that are taller than the screen by @thomassbooth in https://github.com/thomassbooth/floe/pull/58
+### Changes
+* Install the newer Claude Code hooks where its version knows them by @thomassbooth in https://github.com/thomassbooth/floe/pull/65
+
 ## [v0.10.0](https://github.com/thomassbooth/floe/releases/tag/v0.10.0) - 2026-12-22
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.10.0 -->
