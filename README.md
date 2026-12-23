@@ -319,7 +319,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Click the agent count, such as `? 1  ✓ 2` | List every agent |
 | Scroll the wheel | Scroll back through the window's history |
 | Drag over text | Select it and copy it to the clipboard |
-| Double- / triple-click | Select a word / a line |
+| Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
 | Double-click a title bar or tab | Name that window |
 | Double-click a session's name in the sidebar | Rename that session |
 | Click a link in the focused window | Open it, or copy it if it is a local file or you are on SSH |
