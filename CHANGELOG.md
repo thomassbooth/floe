@@ -3,6 +3,15 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.13.0](https://github.com/thomassbooth/floe/releases/tag/v0.13.0) - 2026-12-23
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.13.0 -->
+
+### Changes
+* Show failed turns, and follow agents that report only part of what they do by @thomassbooth in https://github.com/thomassbooth/floe/pull/82
+* Wait for the turn a prompt starts, and let any agent say what it does by @thomassbooth in https://github.com/thomassbooth/floe/pull/83
+* Follow many more coding agents, and any other by whether its screen moves by @thomassbooth in https://github.com/thomassbooth/floe/pull/84
+
 ## [v0.12.0](https://github.com/thomassbooth/floe/releases/tag/v0.12.0) - 2026-12-23
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.12.0 -->
