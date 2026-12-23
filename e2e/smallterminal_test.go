@@ -96,8 +96,11 @@ func TestAListWithNoRoomAtAllDoesNotTakeTheKeys(t *testing.T) {
 			if !openFirst {
 				tm.prefix("s")
 			}
-			tm.send("x=o; echo t${x}ld\r")
+			tm.send("x=o; echo t${x}ld")
 			tm.resize(80, 24)
+			// Run any sooner, its output would break where the window was narrow.
+			tm.waitFor("_ □ ×")
+			tm.send("\r")
 			tm.waitFor("told")
 			if s := tm.screen(); strings.Contains(s, "Sessions") {
 				t.Fatalf("the list came back:\n%s", s)
