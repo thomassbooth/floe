@@ -110,9 +110,9 @@ points to; run `shellcheck install.sh` after changing it.
   it under Fixes, and a change users never see (a refactor, tests, tooling)
   `internal` to leave it out.
 - Releases are made by pushing a `v*` tag. CI's checks run on the tag first,
-  and nothing is published unless they pass on both platforms; if one
-  fails for want of a runner, use "Re-run failed jobs" on the Release run.
-  GoReleaser then builds the archives, publishes the GitHub release with
+  on Linux alone as macOS runners are scarce, and nothing is published unless
+  they pass. Before tagging, see that main passes on macOS, on CI or your own
+  Mac. GoReleaser then builds the archives, publishes the GitHub release with
   GitHub's notes and updates the Homebrew tap. Then the Changelog workflow
   regenerates `CHANGELOG.md` from every release's notes and commits it to
   main. Never edit `CHANGELOG.md`; to fix an entry, edit the release's notes

@@ -6,6 +6,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
   workflow_call:
+    inputs:
+      os:
+        description: The runners to test on, as a JSON list
+        type: string
 
 # A newer push to a pull request, or closing it, cancels its older run, so
 # that run no longer queues for the few macOS runners. Every other run has a
@@ -21,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.os || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
