@@ -213,7 +213,9 @@ they bring news of the agent's subagents, which Claude Code tells apart by an `a
 Such a report carries a `TaskReport` and leaves the agent's own state
 alone. `domain.UpdateTasks` matches a subagent to the call that announced
 it, by kind and in order, since the announcement comes before the
-subagent has an ID, and `SettleTasks` finishes those the agent no longer
+subagent has an ID. `SubagentStart` does not count here: it runs beside the
+hook that ties the ID to the call, so it can come first and be matched to the
+wrong one. `SettleTasks` finishes those the agent no longer
 lists as running when it stops. A finished subagent stays listed for a
 minute (`taskLinger`), whatever prompts come meanwhile, since Claude Code
 prompts itself when a background subagent finishes. Hooks run side by side, so each agent and
@@ -237,8 +239,9 @@ worktree, without its process moving, so the directory its hooks name wins
 instead, for the sidebar. `Path` always carries the directory's absolute
 path, for scripts.
 
-Hooks do not run for everything, though: Claude Code runs none when
-escape cuts a turn short or says no to a question. So when the screen
+Hooks do not run for everything, though: Claude Code before
+2.1.335 runs none when escape cuts a turn short or says no to a question, and
+the old tracking does not take in the one that later versions run. So when the screen
 changes to a state a rule matched, `Sure` on the notice as opposed to a
 state assumed for want of a sign, that stands in for the missing report
 until the agent's next one. It goes for the subagents too: those of an
@@ -299,6 +302,13 @@ What the service knows of an agent can lag behind its window, and enter picks
 the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
 itself, under the lock that its output needs, and types only if it shows no
 question.
+
+An event name that Claude Code does not know makes it warn at each start, or
+reject its settings. So `claudeEvents` (`adapter/hooks/claude.go`) gives the
+newer events the version that added them, and install and status run
+`claude --version` (`adapter/hooks/claude_version.go`) to see which it knows.
+When that gives no answer, newer events are not added, but those already there
+stay and count as current. After a downgrade, install takes them out.
 
 `floe agent install claude` also writes floe's skill for Claude Code,
 `adapter/hooks/claude_skill.md`, which is built into the binary, to
@@ -398,7 +408,8 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
   nothing to a request that is known, and never opens a turn.
 - `Interrupt` (since 2.1.335) is how it says that escape ended a turn.
 
-Floe's installed hooks do not include `PermissionRequest` and `Interrupt` yet.
+Where the installed Claude Code lacks some of these, floe leaves their hooks out,
+and less is known: a permission asked for only shows with its notification.
 
 #### Side by side
 

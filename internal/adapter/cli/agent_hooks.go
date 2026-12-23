@@ -37,7 +37,8 @@ func installHooks(args []string) error {
 	if err != nil {
 		return err
 	}
-	ch, err := hooks.InstallClaude(path)
+	version := hooks.InstalledClaudeVersion()
+	ch, err := hooks.InstallClaude(path, version)
 	if err != nil {
 		return err
 	}
@@ -54,7 +55,18 @@ waiting for you, sessions already running included; outside floe the hooks
 do nothing.
 `)
 	}
+	if len(ch.LeftOut) > 0 {
+		fmt.Println(leftOutHooks(ch.LeftOut, version))
+	}
 	return installSkill(hooks.ClaudeSkillPath(path))
+}
+
+func leftOutHooks(events []string, version hooks.Version) string {
+	what := strings.Join(events, ", ")
+	if !version.Known() {
+		return fmt.Sprintf("Left out newer hooks (%s), as floe could not tell the version of Claude Code: run floe agent install claude again once claude --version works, or after upgrading Claude Code, to add them.", what)
+	}
+	return fmt.Sprintf("Left out newer hooks (%s), which Claude Code %s does not know: run floe agent install claude again after upgrading Claude Code to add them.", what, version)
 }
 
 func installSkill(path string) error {
@@ -161,7 +173,7 @@ func (a *App) agentStatus(args []string) error {
 			return err
 		}
 	}
-	st, err := hooks.ReadClaudeStatus(path)
+	st, err := hooks.ReadClaudeStatus(path, hooks.InstalledClaudeVersion())
 	switch {
 	case err != nil:
 		fmt.Printf("claude hooks: %v\n", err)

@@ -427,12 +427,15 @@ only in the JSON of `floe agent list` and `floe agent events`.
 
 Run the install again after upgrading floe to bring the hooks and the skill
 up to date; a skill by that name that floe did not write is left alone.
+Run it after upgrading Claude Code too: some hooks only work in newer
+versions, so floe asks `claude --version` and installs those yours knows.
+`floe agent status` says when the hooks are out of date.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, until the screen clearly shows it has
 moved on, as when you press escape to interrupt Claude Code or to say no
-to it, which runs no hook.
+to it, which older versions run no hook for.
 
 What you see:
 

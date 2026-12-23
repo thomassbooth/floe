@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -108,7 +109,7 @@ func show(rs []domain.ReportAgent) string {
 }
 
 func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
-	installed, err := AddClaude(nil)
+	installed, err := AddClaude(nil, newest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,18 +121,66 @@ func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
 	hooks.remove("SubagentStop")
 	older := root.encode()
 
-	st, err := ClaudeStatus(older)
+	st, err := ClaudeStatus(older, newest)
 	if err != nil || st.Current() || st.None() || !reflect.DeepEqual(st.Missing, []string{"SubagentStop"}) {
 		t.Fatalf("status = %+v, %v; want only SubagentStop missing", st, err)
 	}
-	updated, err := AddClaude(older)
+	updated, err := AddClaude(older, newest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := ClaudeStatus(updated); !st.Current() {
+	if st, _ := ClaudeStatus(updated, newest); !st.Current() {
 		t.Fatalf("after an update: %+v", st)
 	}
-	if _, n, _ := RemoveClaude(updated); n != len(ClaudeEvents) {
-		t.Fatalf("the update left %d hooks, want one per event: %d", n, len(ClaudeEvents))
+	if _, n, _ := RemoveClaude(updated); n != len(claudeEvents) {
+		t.Fatalf("the update left %d hooks, want one per event: %d", n, len(claudeEvents))
+	}
+}
+
+// SubagentStart runs beside the hook that tells the subagent's ID and what it
+// was asked to do, so the two arrive in either order.
+func TestAStartedSubagentIsListedOnceUnderWhatItWasAskedToDo(t *testing.T) {
+	const (
+		preA   = `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"ta","tool_input":{"description":"Map the auth flow"}}`
+		preB   = `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"tb","tool_input":{"description":"Read the notes"}}`
+		startA = `{"hook_event_name":"SubagentStart","agent_id":"a","agent_type":"general-purpose"}`
+		startB = `{"hook_event_name":"SubagentStart","agent_id":"b","agent_type":"general-purpose"}`
+		postA  = `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"ta","tool_input":{"description":"Map the auth flow"},"tool_response":{"status":"async_launched","agentId":"a"}}`
+		postB  = `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"tb","tool_input":{"description":"Read the notes"},"tool_response":{"status":"async_launched","agentId":"b"}}`
+	)
+	typed := func(hook string) string {
+		return strings.Replace(hook, `"description"`, `"subagent_type":"general-purpose","description"`, 1)
+	}
+	for name, order := range map[string][]string{
+		"in order":                   {preA, startA, postA, preB, startB, postB},
+		"started after it is named":  {preA, postA, startA, preB, postB, startB},
+		"started before its call":    {startA, preA, postA, startB, preB, postB},
+		"side by side, second first": {preA, preB, startB, startA, postB, postA},
+	} {
+		for _, kind := range []string{"", "general-purpose"} {
+			var tasks []domain.Task
+			for _, hook := range order {
+				if kind != "" {
+					hook = typed(hook)
+				}
+				in, err := ParseClaudeInput([]byte(hook))
+				if err != nil {
+					t.Fatal(err)
+				}
+				reports, _ := ClaudeReport(in)
+				for _, r := range reports {
+					if r.Task != nil {
+						tasks = domain.UpdateTasks(tasks, *r.Task, time.Unix(0, 0))
+					}
+				}
+			}
+			got := make(map[string]string)
+			for _, task := range tasks {
+				got[task.ID] = task.Description
+			}
+			if want := map[string]string{"a": "Map the auth flow", "b": "Read the notes"}; len(tasks) != 2 || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s, of kind %q: got %+v", name, kind, tasks)
+			}
+		}
 	}
 }

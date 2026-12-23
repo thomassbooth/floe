@@ -71,7 +71,11 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 func claudeSubagentReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 	task := domain.TaskReport{ID: in.AgentID, Kind: in.AgentType, State: domain.AgentWorking}
 	switch in.Event {
-	case "SubagentStart", "PreToolUse":
+	case "SubagentStart":
+		// It can arrive before the hook that says which subagent has this ID,
+		// and going by the kind alone would list one twice or mix two up.
+		return nil, false
+	case "PreToolUse":
 	case "PostToolUse", "PostToolUseFailure":
 		// A subagent that hands back a report stops before that tool call
 		// is said to be done.

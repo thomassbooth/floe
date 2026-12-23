@@ -37,6 +37,12 @@ func TestMain(m *testing.M) {
 	if err := build.Run(); err != nil {
 		panic(err)
 	}
+	// Floe asks the claude on PATH for its version. The machine's own must
+	// neither run nor matter, so this one is found first and gives none.
+	if err := putClaude(filepath.Join(dir, "bin"), ""); err != nil {
+		panic(err)
+	}
+	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

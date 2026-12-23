@@ -496,6 +496,105 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	tm.expectExit(2, "not \"codex\"", "agent", "install", "codex")
 }
 
+// putClaude puts a claude in dir that only tells its version, or fails if that
+// is empty. Another call changes the version.
+func putClaude(dir, version string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	says := ""
+	if version != "" {
+		says = version + " (Claude Code)\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, "version"), []byte(says), 0o644); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, "claude")
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	script := "#!/bin/sh\n[ \"$*\" = --version ] && [ -s '" + dir + "/version' ] && cat '" + dir + "/version'\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		return err
+	}
+	// The first run of a new script can take seconds on a busy Mac, which
+	// floe would not wait for.
+	_ = exec.Command(path).Run()
+	return nil
+}
+
+func TestAgentInstallGoesByTheVersionOfClaudeCode(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	config, bin := t.TempDir(), t.TempDir()
+	tm.env = append(tm.env, "CLAUDE_CONFIG_DIR="+config, "PATH="+bin+":"+os.Getenv("PATH"))
+	settings := filepath.Join(config, "settings.json")
+	mine := `{"hooks": {"Interrupt": [{"hooks": [{"type": "command", "command": "mine"}]}]}}`
+	if err := os.WriteFile(settings, []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	events := []string{"SubagentStart", "PermissionRequest", "Interrupt"}
+	for _, step := range []struct {
+		version string
+		before  string
+		install string
+		leftOut string
+		has     []string
+	}{
+		{"", "not installed", "Added floe's hooks", "(PermissionRequest, Interrupt, SubagentStart), as floe could not tell the version", nil},
+		{"2.1.99", "out of date", "Added floe's hooks", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
+		{"2.1.99", "installed in", "already in", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
+		{"2.1.355", "out of date", "Added floe's hooks", "", events},
+		{"2.1.355", "installed in", "already in", "", events},
+		{"", "installed in", "already in", "", events},
+		{"2.0.44", "out of date", "Added floe's hooks", "(PermissionRequest, Interrupt), which Claude Code 2.0.44 does not know", events[:1]},
+	} {
+		if err := putClaude(bin, step.version); err != nil {
+			t.Fatal(err)
+		}
+		if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: "+step.before) {
+			t.Fatalf("status with version %q:\n%s", step.version, out)
+		}
+		out := tm.mustFloe("agent", "install", "claude")
+		if !strings.Contains(out, step.install) || !strings.Contains(out, step.leftOut) || strings.Contains(out, "Left out") != (step.leftOut != "") {
+			t.Fatalf("install with version %q:\n%s", step.version, out)
+		}
+		if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: installed") {
+			t.Fatalf("status after an install with version %q:\n%s", step.version, out)
+		}
+		if got := floesEvents(t, settings, events); !slices.Equal(got, step.has) {
+			t.Fatalf("version %q has floe's hooks for %q, want %q", step.version, got, step.has)
+		}
+	}
+
+	tm.mustFloe("agent", "uninstall", "claude")
+	got, _ := os.ReadFile(settings)
+	if strings.Contains(string(got), "FLOE") || !strings.Contains(string(got), `"mine"`) {
+		t.Fatalf("after uninstall:\n%s", got)
+	}
+}
+
+// floesEvents returns those of events that floe has a hook for in settings.
+func floesEvents(t *testing.T, settings string, events []string) []string {
+	t.Helper()
+	data, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct{ Hooks map[string]json.RawMessage }
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	var has []string
+	for _, e := range events {
+		if strings.Contains(string(file.Hooks[e]), "agent report --hook") {
+			has = append(has, e)
+		}
+	}
+	return has
+}
+
 func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

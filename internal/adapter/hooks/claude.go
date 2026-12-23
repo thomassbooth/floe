@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/atomicfile"
@@ -23,19 +24,29 @@ const ClaudeCommand = `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report -
 // claudeTimeout is in seconds and only bounds a stuck server.
 const claudeTimeout = 5
 
-// ClaudeEvents are the hook events floe listens to. Only add ones every recent
-// Claude Code knows: an unknown name can make it reject the whole file.
-var ClaudeEvents = []string{
-	"SessionStart",
-	"UserPromptSubmit",
-	"PreToolUse",
-	"PostToolUse",
-	"PostToolUseFailure",
-	"Notification",
-	"Stop",
-	"StopFailure",
-	"SubagentStop",
-	"SessionEnd",
+type claudeEvent struct {
+	name string
+	// since is the first version that knows the event, if floe checks. An
+	// older one warns about it at each start, or rejects the whole file.
+	since Version
+}
+
+// claudeEvents are the hook events floe listens to. Give a new one the version
+// that Claude Code's changelog says added it.
+var claudeEvents = []claudeEvent{
+	{name: "SessionStart"},
+	{name: "UserPromptSubmit"},
+	{name: "PreToolUse"},
+	{name: "PermissionRequest", since: release(2, 0, 45)},
+	{name: "PostToolUse"},
+	{name: "PostToolUseFailure"},
+	{name: "Notification"},
+	{name: "Stop"},
+	{name: "StopFailure"},
+	{name: "Interrupt", since: release(2, 1, 335)},
+	{name: "SubagentStart", since: release(2, 0, 43)},
+	{name: "SubagentStop"},
+	{name: "SessionEnd"},
 }
 
 // ClaudeInput is the part of a hook's stdin that floe reads.
@@ -121,25 +132,39 @@ func ClaudeSettingsPath(getenv func(string) string) (string, error) {
 	return filepath.Join(home, ".claude", "settings.json"), nil
 }
 
-// Status is how far floe's hooks are installed in a settings file.
+// Status is how far floe's hooks are installed in a settings file, for one
+// version of Claude Code.
 type Status struct {
 	Installed, Missing []string
+	// Unsupported are installed, but the version does not know them.
+	Unsupported []string
+	// LeftOut are not installed, as the version does not know them or could
+	// not be told.
+	LeftOut []string
 	// Stale counts floe hooks that run an older command.
 	Stale int
 }
 
-// Current reports whether every hook is installed and up to date.
-func (s Status) Current() bool { return len(s.Missing) == 0 && s.Stale == 0 }
+// Current reports whether every hook the version knows, and no other, is
+// installed and up to date.
+func (s Status) Current() bool {
+	return len(s.Missing) == 0 && len(s.Unsupported) == 0 && s.Stale == 0
+}
 
 // None reports whether no hook of floe's is installed at all.
-func (s Status) None() bool { return len(s.Installed) == 0 && s.Stale == 0 }
+func (s Status) None() bool {
+	return len(s.Installed) == 0 && len(s.Unsupported) == 0 && s.Stale == 0
+}
 
-// AddClaude adds floe's hooks to Claude Code settings, replacing older ones
-// and keeping everything else. Settings already current come back as is.
-func AddClaude(data []byte) ([]byte, error) {
-	if st, err := ClaudeStatus(data); err != nil {
+// AddClaude adds floe's hooks for the events that version v knows to Claude
+// Code settings, replacing older ones and keeping everything else. Settings
+// already current come back as is.
+func AddClaude(data []byte, v Version) ([]byte, error) {
+	st, err := ClaudeStatus(data, v)
+	if err != nil {
 		return nil, err
-	} else if st.Current() {
+	}
+	if st.Current() {
 		return data, nil
 	}
 	root, hooks, err := parseSettings(data)
@@ -151,7 +176,11 @@ func AddClaude(data []byte) ([]byte, error) {
 		root.set("hooks", hooks)
 	}
 	removeOurs(hooks)
-	for _, event := range ClaudeEvents {
+	for _, e := range claudeEvents {
+		event := e.name
+		if !slices.Contains(st.Installed, event) && !slices.Contains(st.Missing, event) {
+			continue
+		}
 		groups, ok := hooks.get(event)
 		if !ok {
 			groups = &node{kind: arrayNode}
@@ -181,23 +210,35 @@ func RemoveClaude(data []byte) ([]byte, int, error) {
 	return root.encode(), removed, nil
 }
 
-// ClaudeStatus says how far floe's hooks are installed in Claude Code settings.
-func ClaudeStatus(data []byte) (Status, error) {
+// ClaudeStatus says how far floe's hooks are installed in Claude Code settings,
+// for version v. If that is unknown, newer events may be there or not.
+func ClaudeStatus(data []byte, v Version) (Status, error) {
 	_, hooks, err := parseSettings(data)
 	if err != nil {
 		return Status{}, err
 	}
 	var st Status
-	for _, event := range ClaudeEvents {
-		current := false
-		groups, _ := hooks.get(event)
+	for _, e := range claudeEvents {
+		ours, current := false, false
+		groups, _ := hooks.get(e.name)
 		eachOurs(groups, func(command string) {
+			ours = true
 			current = current || command == ClaudeCommand
 		})
-		if current {
-			st.Installed = append(st.Installed, event)
-		} else {
-			st.Missing = append(st.Missing, event)
+		newer := e.since.Known()
+		switch {
+		case newer && v.Known() && !v.atLeast(e.since):
+			if ours {
+				st.Unsupported = append(st.Unsupported, e.name)
+			} else {
+				st.LeftOut = append(st.LeftOut, e.name)
+			}
+		case newer && !v.Known() && !ours:
+			st.LeftOut = append(st.LeftOut, e.name)
+		case current:
+			st.Installed = append(st.Installed, e.name)
+		default:
+			st.Missing = append(st.Missing, e.name)
 		}
 	}
 	for _, m := range membersOf(hooks) {
@@ -322,14 +363,26 @@ type Change struct {
 	Changed bool
 	Backup  string
 	Removed int
+	// LeftOut are the events an install did not add, for want of a version of
+	// Claude Code that is known to have them.
+	LeftOut []string
 }
 
-// InstallClaude installs floe's hooks into a Claude Code settings file.
-func InstallClaude(path string) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) {
-		out, err := AddClaude(data)
+// InstallClaude installs floe's hooks for version v into a Claude Code
+// settings file.
+func InstallClaude(path string, v Version) (Change, error) {
+	var leftOut []string
+	ch, err := edit(path, func(data []byte) ([]byte, int, error) {
+		out, err := AddClaude(data, v)
+		if err != nil {
+			return nil, 0, err
+		}
+		st, err := ClaudeStatus(out, v)
+		leftOut = st.LeftOut
 		return out, 0, err
 	})
+	ch.LeftOut = leftOut
+	return ch, err
 }
 
 // UninstallClaude removes floe's hooks from a Claude Code settings file.
@@ -338,12 +391,12 @@ func UninstallClaude(path string) (Change, error) {
 }
 
 // ReadClaudeStatus is ClaudeStatus for the settings file at path.
-func ReadClaudeStatus(path string) (Status, error) {
+func ReadClaudeStatus(path string, v Version) (Status, error) {
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Status{}, err
 	}
-	st, err := ClaudeStatus(data)
+	st, err := ClaudeStatus(data, v)
 	if err != nil {
 		return Status{}, fmt.Errorf("%s: %w", path, err)
 	}
