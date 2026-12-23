@@ -30,13 +30,16 @@ type turnTracker struct {
 	// oldest first.
 	tools map[agent.ToolCallID]*toolCall
 	asks  []*ask
-	made  int
+	// answered is when a request was last settled.
+	answered time.Time
+	made     int
 }
 
 // toolCall is an open call. Its ID differs from the harness's if that was used
 // before.
 type toolCall struct {
 	id    agent.ToolCallID
+	mark  string
 	began time.Time
 }
 
@@ -176,6 +179,9 @@ func (t *turnTracker) askOver(id agent.RequestID, at time.Time) {
 	t.asks = slices.DeleteFunc(t.asks, func(a *ask) bool {
 		if a.id == id {
 			t.over.add(requestKey(a.what.Request), at)
+			if at.After(t.answered) {
+				t.answered = at
+			}
 		}
 		return a.id == id
 	})
@@ -208,6 +214,9 @@ type recent struct {
 	ended map[string]time.Time
 	order []string
 }
+
+// until returns when something with an ID last ended, or zero.
+func (r *recent) until(id string) time.Time { return r.ended[id] }
 
 // covers reports whether what began at a time is over.
 func (r *recent) covers(id string, began time.Time) bool {

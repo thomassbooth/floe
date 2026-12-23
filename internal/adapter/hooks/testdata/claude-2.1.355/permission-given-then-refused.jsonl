@@ -1,0 +1,12 @@
+{"at": 0.0, "in": {"hook_event_name": "SessionStart", "session_id": "a7c00e30", "source": "startup"}}
+{"at": 6.543, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "a7c00e30", "prompt_id": "c0192506"}}
+{"at": 7.686, "in": {"hook_event_name": "PreToolUse", "session_id": "a7c00e30", "prompt_id": "c0192506", "tool_name": "Bash", "tool_input": {"command": "touch probe-e1.txt", "description": "Create empty file probe-e1.txt in working directory"}, "tool_use_id": "WKYkGE9P"}}
+{"at": 7.745, "in": {"hook_event_name": "PermissionRequest", "session_id": "a7c00e30", "prompt_id": "c0192506", "tool_name": "Bash", "tool_input": {"command": "touch probe-e1.txt", "description": "Create empty file probe-e1.txt in working directory"}}}
+{"at": 13.778, "in": {"hook_event_name": "Notification", "session_id": "a7c00e30", "prompt_id": "c0192506", "notification_type": "permission_prompt", "message": "Claude needs your permission"}}
+{"at": 16.97, "in": {"hook_event_name": "PostToolUse", "session_id": "a7c00e30", "prompt_id": "c0192506", "tool_name": "Bash", "tool_input": {"command": "touch probe-e1.txt", "description": "Create empty file probe-e1.txt in working directory"}, "tool_use_id": "WKYkGE9P"}}
+{"at": 18.214, "in": {"hook_event_name": "Stop", "session_id": "a7c00e30", "prompt_id": "c0192506", "background_tasks": []}}
+{"at": 19.933, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "a7c00e30", "prompt_id": "0177ff8c"}}
+{"at": 21.281, "in": {"hook_event_name": "PreToolUse", "session_id": "a7c00e30", "prompt_id": "0177ff8c", "tool_name": "Bash", "tool_input": {"command": "touch probe-e2.txt", "description": "Create empty file probe-e2.txt in working directory"}, "tool_use_id": "X59vFpgy"}}
+{"at": 21.329, "in": {"hook_event_name": "PermissionRequest", "session_id": "a7c00e30", "prompt_id": "0177ff8c", "tool_name": "Bash", "tool_input": {"command": "touch probe-e2.txt", "description": "Create empty file probe-e2.txt in working directory"}}}
+{"at": 23.536, "in": {"hook_event_name": "Interrupt", "session_id": "a7c00e30", "source": "user", "reason": "permission_denied", "via": "terminal", "prompt_id": "0177ff8c"}}
+{"at": 28.335, "in": {"hook_event_name": "SessionEnd", "session_id": "a7c00e30", "reason": "prompt_input_exit", "prompt_id": "ef63d4ff"}}

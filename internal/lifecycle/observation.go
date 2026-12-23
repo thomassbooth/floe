@@ -86,6 +86,9 @@ type TurnEnded struct {
 type ToolBegan struct {
 	Call agent.ToolCallID
 	Tool string
+	// Mark is for a harness whose requests do not name the call they are about:
+	// anything that is the same in both, such as what the tool was given.
+	Mark string
 }
 
 type ToolEnded struct{ Call agent.ToolCallID }
@@ -99,6 +102,15 @@ type Asked struct {
 	// Call is the tool call it asks about, if known. The request is settled
 	// once that ends.
 	Call agent.ToolCallID
+	// Mark is that of the call, where it is not named.
+	Mark string
+}
+
+// StillWaits is a reminder that an agent, or a child of it, waits for a person.
+// It adds nothing to a request that is known, whoever's that is.
+type StillWaits struct {
+	Kind agent.RequestKind
+	Text string
 }
 
 // Settled says a person answered a request, or that it went away.
@@ -136,4 +148,5 @@ func (Ended) begins() bool          { return false }
 func (TurnEnded) begins() bool      { return false }
 func (ToolEnded) begins() bool      { return false }
 func (Settled) begins() bool        { return false }
+func (StillWaits) begins() bool     { return false }
 func (ChildDescribed) begins() bool { return false }

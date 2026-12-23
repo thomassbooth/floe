@@ -9,6 +9,7 @@ import (
 type claudeTool struct {
 	Description  string `json:"description"`
 	SubagentType string `json:"subagent_type"`
+	Background   bool   `json:"run_in_background"`
 }
 
 // claudeAgentResult is a finished foreground or launched background subagent.

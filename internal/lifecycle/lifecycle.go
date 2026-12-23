@@ -125,6 +125,7 @@ func (s *step) apply(ev agent.Event) error {
 
 // toolKey has the turn in it, as a harness may count calls anew in each.
 func toolKey(turn string, id agent.ToolCallID) string { return "tool " + turn + " " + string(id) }
+func markKey(turn, mark string) string                { return "mark " + turn + " " + mark }
 func requestKey(id agent.RequestID) string            { return "request " + string(id) }
 
 // find returns the execution an observation is about, starting it if need be.
@@ -236,6 +237,8 @@ func (s *step) take(r *run, o Observation) error {
 		return s.toolEnded(r, o, what.Call)
 	case Asked:
 		return s.asked(r, o, what)
+	case StillWaits:
+		return s.stillWaits(r, o, what)
 	case Settled:
 		return s.settled(r, o, what)
 	case ChildAnnounced:
@@ -338,12 +341,13 @@ func (s *step) toolBegan(r *run, o Observation, what ToolBegan) error {
 		return err
 	}
 	t := s.turns[r.id.Agent]
-	if t.over.covers(toolKey(o.Turn, what.Call), o.At) {
-		return ErrLate
+	if key := toolKey(o.Turn, what.Call); t.over.covers(key, o.At) {
+		// Only now is it known which request its end settled.
+		return s.callOver(r, o.Turn, "", what.Mark, t.over.until(key))
 	}
 	c := t.tools[what.Call]
 	if c == nil {
-		c = &toolCall{id: what.Call}
+		c = &toolCall{id: what.Call, mark: what.Mark}
 	}
 	start := func() error {
 		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: c.id, Tool: what.Tool}})
@@ -367,21 +371,55 @@ func (s *step) toolEnded(r *run, o Observation, call agent.ToolCallID) error {
 	t := s.turns[r.id.Agent]
 	s.announced[r.id.Agent].drop(call)
 	t.over.add(toolKey(o.Turn, call), o.At)
-	late := ErrLate
+	c := t.tools[call]
+	if !t.current(o) || c == nil || o.At.Before(c.began) {
+		return s.callOver(r, o.Turn, call, "", o.At)
+	}
+	if err := s.callOver(r, o.Turn, call, c.mark, o.At); err != nil && err != ErrLate {
+		return err
+	}
+	return s.apply(agent.ToolEnded{Turn: s.turn(r), Call: c.id})
+}
+
+// callOver settles the requests about a call that ended, by its ID or its mark.
+// It returns ErrLate if there are none.
+func (s *step) callOver(r *run, turn string, call agent.ToolCallID, mark string, ended time.Time) error {
+	t := s.turns[r.id.Agent]
+	if mark != "" {
+		t.over.add(markKey(turn, mark), ended)
+	}
+	err := ErrLate
 	for _, a := range slices.Clone(t.asks) {
-		if a.what.Call != call || call == "" || o.At.Before(a.at) {
+		about := call != "" && a.what.Call == call || mark != "" && a.what.Mark == mark
+		if !about || ended.Before(a.at) {
 			continue
 		}
 		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: a.id}); err != nil {
 			return err
 		}
-		late = nil
+		err = nil
 	}
-	c := t.tools[call]
-	if !t.current(o) || c == nil || o.At.Before(c.began) {
-		return late
+	return err
+}
+
+// stillWaits takes the lead for the one that waits if none is known to, as long
+// as it works: a harness can remind of a child's request as if it were its own.
+func (s *step) stillWaits(r *run, o Observation, what StillWaits) error {
+	t := s.turns[r.id.Agent]
+	late := !t.current(o)
+	for id, other := range s.whose.runs {
+		if other != r && (other.over || other.child.lead != r.id.Agent) {
+			continue
+		}
+		if len(s.turns[id].asks) > 0 {
+			return nil
+		}
+		late = late || !o.At.After(s.turns[id].answered)
 	}
-	return s.apply(agent.ToolEnded{Turn: s.turn(r), Call: c.id})
+	if late {
+		return ErrLate
+	}
+	return s.asked(r, o, Asked{Kind: what.Kind, Text: what.Text})
 }
 
 func (s *step) asked(r *run, o Observation, what Asked) error {
@@ -394,7 +432,8 @@ func (s *step) asked(r *run, o Observation, what Asked) error {
 	} else if !o.At.After(t.ended) {
 		return ErrLate
 	}
-	if t.over.covers(requestKey(what.Request), o.At) || what.Call != "" && t.over.covers(toolKey(o.Turn, what.Call), o.At) {
+	if t.over.covers(requestKey(what.Request), o.At) || what.Call != "" && t.over.covers(toolKey(o.Turn, what.Call), o.At) ||
+		what.Mark != "" && t.over.covers(markKey(o.Turn, what.Mark), o.At) {
 		return ErrLate
 	}
 	if a := t.asked(what); a != nil {

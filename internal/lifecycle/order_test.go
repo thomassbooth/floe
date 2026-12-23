@@ -181,6 +181,17 @@ var shapes = []shape{
 		}
 		return o
 	}},
+	{name: "requests that do not name their call", as: func(o Observation) Observation {
+		switch what := o.What.(type) {
+		case ToolBegan:
+			what.Mark = "given " + string(what.Call)
+			o.What = what
+		case Asked:
+			what.Mark, what.Call = "given "+string(what.Call), ""
+			o.What = what
+		}
+		return o
+	}},
 	{name: "turns alone", says: onlyTurns, plain: true, as: func(o Observation) Observation { return o }},
 	{name: "turns alone without IDs", says: onlyTurns, plain: true, as: func(o Observation) Observation {
 		o.Turn = ""
