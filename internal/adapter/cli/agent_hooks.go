@@ -7,28 +7,17 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-// harnessNames names those whose hooks floe knows, with note after the default.
-func harnessNames(sep, note string) string {
-	return eachHarness(sep, note, func(name string) string { return name })
-}
-
-// harnessProducts is harnessNames for people.
-func harnessProducts(note string) string { return eachHarness(" and ", note, harness.Product) }
-
-func eachHarness(sep, note string, say func(name string) string) string {
-	var said []string
+// harnessNames names those whose hooks floe knows, as in "a, b or c".
+func harnessNames() string {
+	var names []string
 	for _, h := range hooks.Harnesses() {
-		s := say(h.Name)
-		if h.Name == hooks.DefaultHarness {
-			s += note
-		}
-		said = append(said, s)
+		names = append(names, h.Name)
 	}
-	return strings.Join(said, sep)
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " or " + names[last]
 }
 
 // hookTarget reads the arguments of install and uninstall: the agent, and the
@@ -40,12 +29,12 @@ func hookTarget(name string, args []string) (hooks.Harness, string, error) {
 	if err != nil {
 		return hooks.Harness{}, "", err
 	}
-	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+harnessNames(" or ", "")); err != nil {
+	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+harnessNames()); err != nil {
 		return hooks.Harness{}, "", err
 	}
 	h, ok := hooks.HarnessNamed(rest[0])
 	if !ok {
-		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, harnessNames(" or ", ""), rest[0]))
+		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, harnessNames(), rest[0]))
 	}
 	path := *settings
 	if path == "" {

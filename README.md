@@ -405,7 +405,7 @@ node or python:
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | common signs | - | - | - |
 | OMP | `omp` | common signs | - | - | - |
-| Antigravity CLI | `antigravity` | common signs | - | - | - |
+| Antigravity CLI | `antigravity` | common signs | - | yes | - |
 | Cline | `cline` | common signs | - | - | - |
 | Devin CLI | `devin` | common signs | - | - | - |
 | Droid | `droid` | common signs | - | - | - |

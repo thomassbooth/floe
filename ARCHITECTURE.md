@@ -564,7 +564,27 @@ rests. Codex's (0.180.0):
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
 
+`AntigravityObservations` (`adapter/hooks/antigravity_observe.go`) is for
+Antigravity CLI. Its hooks go under a name of floe's own in a file that maps names
+to hooks. As its documentation has it (1.6.3):
+
+- `PreInvocation` comes before every call of the model, not only the first of a
+  turn. So it is taken as a prompt each time, which adds nothing to a turn that
+  goes on.
+- `Stop` says how a turn ended, a cancelled one included.
+- No hook tells of a permission prompt, so only the screen shows it.
+- A subagent is a conversation of its own that names its root. Versions before
+  1.5.22 do not name it, and floe then says nothing rather than take a subagent
+  for the agent itself.
+- Its server (`agy server`) runs the hooks of several windows and nothing says
+  which, so floe goes by the screens of those.
+- A hook has to print JSON, or it counts as failed.
+
 #### Whose hook it is
+
+Some harnesses run the hooks in Claude Code's settings as their own. floe's hook
+for Claude Code then says nothing (`hooks.RunByAnother`), or that agent would be
+taken for Claude Code and what its own hooks say be refused.
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the
 agent's process, and those above it tell whether that agent is itself run by

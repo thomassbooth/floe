@@ -1,0 +1,118 @@
+package hooks
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/harness"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+func readAntigravity(data []byte) (Report, error) {
+	var in AntigravityInput
+	if err := json.Unmarshal(data, &in); err != nil {
+		return Report{}, fmt.Errorf("read the hook's input: %w", err)
+	}
+	r := Report{Who: in.who(), Observations: AntigravityObservations(in)}
+	if in.Root == in.Conversation {
+		r.Dir = in.Dir
+	}
+	return r, nil
+}
+
+func (in AntigravityInput) who() lifecycle.Origin {
+	who := lifecycle.Origin{Harness: harness.Antigravity, Conversation: in.Root}
+	if in.Root != in.Conversation {
+		who.Child = in.Conversation
+	}
+	return who
+}
+
+// AntigravityObservations is ClaudeObservations for Antigravity CLI. It says
+// nothing for versions that do not tell a subagent's hooks from the agent's own.
+func AntigravityObservations(in AntigravityInput) []lifecycle.Observation {
+	if in.Root == "" || in.Conversation == "" {
+		return nil
+	}
+	t := told{who: in.who()}
+	call := agent.ToolCallID(cmp.Or(in.Call.ID, in.Call.Name))
+	switch in.Event {
+	case "PreInvocation":
+		// It comes before each call of the model, the first of which is all there
+		// is to tell that a turn starts.
+		if t.who.Child != "" {
+			t.sayAs(lifecycle.Origin{Harness: t.who.Harness, Conversation: in.Root}, lifecycle.ChildDescribed{
+				Child: in.Conversation, Details: lifecycle.Details{About: firstLine(in.LastInput), Background: true},
+			})
+		}
+		t.say(lifecycle.PromptTaken{})
+	case "PreToolUse":
+		t.say(lifecycle.ToolBegan{Call: call, Tool: in.Call.Name})
+		if in.Call.Name == "ask_question" {
+			t.say(lifecycle.Asked{Kind: agent.Input, Text: in.question(), Call: call})
+		}
+	case "PostToolUse":
+		if in.Call.Name == "manage_subagents" && in.Error == "" {
+			in.killed(&t)
+		}
+		t.say(lifecycle.ToolEnded{Call: call})
+	case "Stop":
+		in.stopped(&t)
+	}
+	return t.out
+}
+
+func (in AntigravityInput) question() string {
+	var args struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if json.Unmarshal(in.Call.Args, &args) != nil || len(args.Questions) == 0 {
+		return ""
+	}
+	return args.Questions[0].Question
+}
+
+// killed says which subagents a call ended.
+func (in AntigravityInput) killed(t *told) {
+	var args struct {
+		Action string
+		IDs    []string `json:"ConversationIds"`
+	}
+	if json.Unmarshal(in.Call.Args, &args) != nil {
+		return
+	}
+	switch args.Action {
+	case "kill":
+		for _, id := range args.IDs {
+			who := lifecycle.Origin{Harness: t.who.Harness, Conversation: in.Root, Child: id}
+			t.sayAs(who, lifecycle.Ended{Reason: agent.Stopped})
+		}
+	case "kill_all":
+		t.say(lifecycle.ChildrenLeft{})
+	}
+}
+
+func (in AntigravityInput) stopped(t *told) {
+	end := lifecycle.TurnEnded{How: agent.Completed}
+	switch in.Reason {
+	case "ERROR":
+		end = lifecycle.TurnEnded{How: agent.Failed, Why: in.Error}
+	case "USER_CANCELED":
+		end.How = agent.Interrupted
+	case "":
+		end.How = agent.EndUnknown
+	}
+	t.say(end)
+	if t.who.Child != "" {
+		reason := agent.Finished
+		if end.How == agent.Interrupted {
+			reason = agent.Stopped
+		}
+		// A message can wake it up again, which brings it back.
+		t.say(lifecycle.Ended{Reason: reason})
+	}
+}
