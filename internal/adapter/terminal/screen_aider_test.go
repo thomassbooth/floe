@@ -39,6 +39,24 @@ Added main.py to the chat`},
 		{name: "aider after a question", want: domain.AgentWorking, screen: `
 Add main.py to the chat? (Y)es/(N)o/(D)on't ask again [Yes]: y
 Added main.py to the chat
+     ░█    Waiting for claude-sonnet`},
+		{name: "aider waiting, the block on its way back", want: domain.AgentWorking, screen: `
+> fix the parser
+        █░ Waiting for claude-sonnet`},
+		{name: "aider waiting, without unicode", want: domain.AgentWorking, screen: `
+> fix the parser
+ =#        Waiting for claude-sonnet`},
+		{name: "aider writing a commit message", want: domain.AgentWorking, screen: `
+Applied edit to main.py
+░█         Generating commit message with claude-haiku`},
+		{name: "aider's answer says what it waits for", want: domain.AgentWorking, screen: `
+The loop is stuck:
 Waiting for claude-sonnet`},
+		{name: "aider taking prompts of several lines", want: domain.AgentIdle, screen: `
+architect multi> refactor the parser
+architect multi> `},
+		{name: "aider listing commands while one is typed", want: domain.AgentWorking, screen: `
+> /re
+/read-only  /reasoning-effort  /report  /reset`},
 	})
 }
