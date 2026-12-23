@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ type Result struct {
 
 // Ensure returns the worktree with branch checked out in the repository
 // holding from, making one if needed, and the branch from from's HEAD if it
-// does not exist yet.
+// does not exist yet. A worktree deleted by hand is made again where it was.
 func Ensure(from, branch string) (Result, error) {
 	if _, err := git(from, "check-ref-format", "--branch", branch); err != nil {
 		return Result{}, fmt.Errorf("%q is not a branch name git allows", branch)
@@ -43,10 +44,18 @@ func Ensure(from, branch string) (Result, error) {
 	if len(list) == 0 {
 		return Result{}, fmt.Errorf("%s: git listed no worktrees", from)
 	}
-	for _, e := range list {
-		if e.Branch == branch {
-			return Result{Path: e.Path}, nil
+	for i, e := range list {
+		if e.Branch != branch {
+			continue
 		}
+		// The main worktree need not hold a .git, but the others must.
+		if _, err := os.Stat(filepath.Join(e.Path, ".git")); i > 0 && errors.Is(err, fs.ErrNotExist) {
+			// Git keeps a deleted worktree listed. Forcing it once still
+			// refuses a locked one, which may be on a disk not mounted.
+			_, err := git(from, "worktree", "add", "--quiet", "--force", e.Path, branch)
+			return Result{Path: e.Path, Created: true}, err
+		}
+		return Result{Path: e.Path}, nil
 	}
 	path := Dir(list[0].Path, branch)
 	if _, err := os.Stat(path); err == nil {
