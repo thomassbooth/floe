@@ -111,7 +111,6 @@ func checkHookFile(t *testing.T, h Harness, f hookFile, have, event string) {
 		}
 	}
 
-	have = string(parse(t, have).encode())
 	write := func(text string) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
@@ -143,7 +142,7 @@ func checkHookFile(t *testing.T, h Harness, f hookFile, have, event string) {
 		t.Errorf("a second uninstall: %+v, %v", ch, err)
 	}
 
-	for _, broken := range []string{`{"hooks": `, `[]`, `{"hooks": []}`, `{"hooks": {"` + event + `": 1}}`, "{} // mine"} {
+	for _, broken := range []string{`{"hooks": `, `[]`, `{"hooks": []}`, `{"hooks": {"` + event + `": 1}}`} {
 		write(broken)
 		if _, err := h.Install(path); err == nil || string(read(t, path)) != broken {
 			t.Errorf("%s: %v, left\n%s", broken, err, read(t, path))

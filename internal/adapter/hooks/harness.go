@@ -26,7 +26,10 @@ type Harness struct {
 	// Shared reports whether a process with these arguments runs the hooks of
 	// several windows, so that its environment does not tell whose one is.
 	Shared func(args []string) bool
-	Skill  *Skill
+	// Between reports whether a process with these arguments stands between the
+	// agent and the shell of a hook that it runs.
+	Between func(args []string) bool
+	Skill   *Skill
 }
 
 // Report is what one run of a hook says.
@@ -91,6 +94,8 @@ Outside floe the hooks do nothing.
 	copilot,
 	cursor,
 	droid,
+	qwen,
+	qoder,
 }
 
 const codexNote = `

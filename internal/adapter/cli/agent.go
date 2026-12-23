@@ -133,6 +133,12 @@ Commands:
         make Cursor CLI report to floe, with hooks in ~/.cursor/hooks.json
   install droid [--settings FILE]
         make Droid report to floe, with hooks in ~/.factory/settings.local.json
+  install qwen [--settings FILE]
+        make Qwen Code report to floe, with hooks in $QWEN_HOME/settings.json,
+        or else ~/.qwen/settings.json
+  install qoder [--settings FILE]
+        make Qoder CLI report to floe, with hooks in
+        $QODER_CONFIG_DIR/settings.json, or else ~/.qoder/settings.json
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone

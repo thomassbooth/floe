@@ -455,6 +455,36 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 	}
 }
 
+// Qwen Code has a process of its own see a StopFailure hook to its end.
+func TestAHookBelowAProcessInBetweenIsTheAgents(t *testing.T) {
+	qwen, _ := hooks.HarnessNamed("qwen")
+	for name, c := range map[string]struct {
+		args []string
+		want int
+	}{
+		"run by the agent":  {[]string{"qwen"}, 1},
+		"run by its helper": {[]string{"node", "--input-type=commonjs", "--eval", "x", "sh"}, 2},
+	} {
+		cmd := exec.Command("sh", append([]string{"-c", "read x"}, c.args...)...)
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}, {PID: os.Getppid()}}
+		server := &heardServer{}
+		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
+		err = a.observeHook(qwen, []byte(`{"hook_event_name":"StopFailure","session_id":"s1"}`), nil, 1, time.Now(), above)
+		if err != nil || len(server.heard.Observations) != 1 || server.heard.Observations[0].Who.Process != above[c.want] {
+			t.Errorf("%s: got %+v, %v", name, server.heard, err)
+		}
+		_ = in.Close()
+		_ = cmd.Wait()
+	}
+}
+
 // heardServer keeps what a hook tells the server.
 type heardServer struct {
 	Server

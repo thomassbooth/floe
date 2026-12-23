@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -62,7 +63,7 @@ func below(getenv func(string) string, variable, home string, path ...string) (s
 }
 
 // hookFile is a JSON file of the user's in which an agent looks for its hooks,
-// an object "hooks" that lists what to run for each event.
+// an object "hooks" that lists what to run for each event. It may have comments.
 type hookFile struct {
 	events  []string
 	command string
@@ -82,7 +83,7 @@ func (f hookFile) install(path string) (Change, error) {
 	})
 }
 
-func (f hookFile) uninstall(path string) (Change, error) { return edit(path, f.remove) }
+func (f hookFile) uninstall(path string) (Change, error) { return edit(path, f.takeOut) }
 
 func (f hookFile) status(path string) (Status, error) { return readStatus(path, f.statusOf) }
 
@@ -95,30 +96,42 @@ func (f hookFile) add(data []byte) ([]byte, error) {
 	if st.Current() {
 		return data, nil
 	}
-	root, hooks, err := parseSettings(data)
+	if data, _, err = f.takeOut(data); err != nil {
+		return nil, err
+	}
+	if len(bytes.TrimSpace(withoutComments(data))) == 0 {
+		comments := bytes.TrimSpace(data)
+		if len(comments) > 0 {
+			comments = append(comments, '\n')
+		}
+		data = append(comments, "{}\n"...)
+	}
+	root, hooks, err := parseText(data)
 	if err != nil {
 		return nil, err
 	}
 	if _, ok := root.get("version"); !ok && f.version != "" {
-		root.set("version", &node{scalar: json.Number(f.version)})
+		data = addItem(data, nil, "version", &node{scalar: json.Number(f.version)})
 	}
 	if hooks == nil {
-		hooks = object()
-		root.set("hooks", hooks)
+		data = addItem(data, nil, "hooks", object())
 	}
-	f.takeOut(hooks)
 	for _, event := range f.events {
+		if root, hooks, err = parseText(data); err != nil {
+			return nil, err
+		}
+		at := []int{root.index("hooks")}
 		list, ok := hooks.get(event)
-		if !ok {
-			list = &node{kind: arrayNode}
-			hooks.set(event, list)
-		}
-		if list.kind != arrayNode {
+		switch {
+		case !ok:
+			data = addItem(data, at, event, &node{kind: arrayNode, items: []*node{f.entry(event)}})
+		case list.kind != arrayNode:
 			return nil, fmt.Errorf("hooks.%s in the settings is not a list", event)
+		default:
+			data = addItem(data, append(at, hooks.index(event)), "", f.entry(event))
 		}
-		list.items = append(list.items, f.entry(event))
 	}
-	return root.encode(), nil
+	return data, nil
 }
 
 func (f hookFile) entry(event string) *node {
@@ -134,49 +147,71 @@ func (f hookFile) entry(event string) *node {
 	return entry
 }
 
-// remove leaves a version where it is, as it is not known who put it there.
-func (f hookFile) remove(data []byte) ([]byte, int, error) {
-	if !f.flat {
-		return removeHooks(data)
+// takeOut removes floe's hooks and counts them. Groups, events and hooks that
+// this leaves empty go as well, but a version stays, as it is not known who put
+// it there, and then so do the hooks.
+func (f hookFile) takeOut(data []byte) ([]byte, int, error) {
+	for n := 0; ; n++ {
+		root, _, err := parseText(data)
+		if err != nil {
+			return nil, 0, err
+		}
+		path := f.find(root)
+		if path == nil {
+			return data, n, nil
+		}
+		for keep := 0; len(path) > keep; {
+			if f.version != "" {
+				keep = 1
+			}
+			data = cutItem(data, path)
+			path = path[:len(path)-1]
+			if len(findPlaces(withoutComments(data)).at(path).items) > 0 {
+				break
+			}
+			if len(path) == groupHooks {
+				path = path[:groupHooks-1]
+			}
+		}
 	}
-	root, hooks, err := parseSettings(data)
-	if err != nil {
-		return data, 0, err
-	}
-	removed := f.takeOut(hooks)
-	if removed == 0 {
-		return data, 0, nil
-	}
-	return root.encode(), removed, nil
 }
 
-func (f hookFile) takeOut(hooks *node) int {
-	if !f.flat {
-		return removeOurs(hooks)
-	}
-	removed := 0
-	for _, event := range membersOf(hooks) {
+// groupHooks is how long the path to the hooks of a group is: hooks, event,
+// group, hooks. No other path is that long but one to a group's hook.
+const groupHooks = 4
+
+// find returns the path to one of floe's hooks, or nil.
+func (f hookFile) find(root *node) []int {
+	hooks, _ := root.get("hooks")
+	for e, event := range membersOf(hooks) {
 		if event.value.kind != arrayNode {
 			continue
 		}
-		var kept []*node
-		for _, entry := range event.value.items {
-			if _, ok := isOurs(entry); !ok {
-				kept = append(kept, entry)
+		for i, entry := range event.value.items {
+			path := []int{root.index("hooks"), e, i}
+			if _, ok := isOurs(entry); ok && f.flat {
+				return path
+			}
+			handlers := mustGet(entry, "hooks")
+			if f.flat || handlers == nil || handlers.kind != arrayNode {
+				continue
+			}
+			for h, handler := range handlers.items {
+				if _, ok := isOurs(handler); ok {
+					return append(path, entry.index("hooks"), h)
+				}
 			}
 		}
-		n := len(event.value.items) - len(kept)
-		event.value.items = kept
-		if n > 0 && len(kept) == 0 {
-			hooks.remove(event.key)
-		}
-		removed += n
 	}
-	return removed
+	return nil
+}
+
+func parseText(data []byte) (root, hooks *node, err error) {
+	return parseSettings(withoutComments(data))
 }
 
 func (f hookFile) statusOf(data []byte) (Status, error) {
-	_, hooks, err := parseSettings(data)
+	_, hooks, err := parseText(data)
 	if err != nil {
 		return Status{}, err
 	}

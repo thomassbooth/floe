@@ -139,6 +139,9 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 		return err
 	}
 	out := hookObservations(in, args)
+	if h.Between != nil && len(above) > 2 && h.Between(process.Args(above[1].PID)) {
+		above = above[1:]
+	}
 	if h.Shared != nil && len(above) > 1 && h.Shared(process.Args(above[1].PID)) {
 		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil)}, nil)
 	}

@@ -397,7 +397,7 @@ node or python:
 | Claude Code | `claude` | yes | task | yes | yes |
 | Codex | `codex` | yes | task, conversation | yes | - |
 | Gemini CLI | `gemini` | yes | - | - | - |
-| Qwen Code | `qwen` | yes | - | - | - |
+| Qwen Code | `qwen` | yes | - | yes | - |
 | OpenCode | `opencode` | yes | task | - | - |
 | Amp | `amp` | yes | - | - | - |
 | Cursor CLI | `cursor` | yes | - | yes | - |
@@ -418,7 +418,7 @@ node or python:
 | Maki | `maki` | common signs | - | - | - |
 | MastraCode | `mastracode` | common signs | - | - | - |
 | Muse Code | `muse` | common signs | - | - | - |
-| Qoder CLI | `qoder` | common signs | - | - | - |
+| Qoder CLI | `qoder` | common signs | - | yes | - |
 
 - **Screen.** floe reads an agent's screen to tell whether it is idle,
   working, or blocked on a question such as a permission prompt. For one it
@@ -500,6 +500,15 @@ What the hooks of others tell, and where they go:
   subagents. The hooks go in `~/.factory/settings.local.json`, as hooks there
   add to yours, where the same in `hooks.json` could put yours out of use. Droid
   runs none when you interrupt it, so floe goes by the screen for that.
+- **Qwen Code**: turns and why they fail, interrupts, tool calls, questions,
+  permission and subagents. The hooks go in `~/.qwen/settings.json`, or in
+  `$QWEN_HOME`.
+- **Qoder CLI**: the same, but a subagent in the background does not show once
+  the turn that started it is over, as Qoder does not say when one is stopped.
+  The hooks go in `~/.qoder/settings.json`, or in `$QODER_CONFIG_DIR`.
+
+All but Copilot's are added to a file that may hold settings of yours. floe
+changes nothing else in it, comments included, and keeps the old one beside it.
 
 Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins

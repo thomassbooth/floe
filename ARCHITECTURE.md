@@ -609,6 +609,28 @@ Droid's (`droid.go`, 1.40.0):
   stops, which is since 1.29, but not as it ends. So `SessionEnd` counts only for
   `/clear`, which no subagent has.
 
+Qwen Code's (`qwen.go`, 0.31.0) and Qoder CLI's (`qoder.go`, 1.2.4) have Claude
+Code's field names, but:
+
+- `PermissionRequest` of either also runs where no one is asked, so floe goes by
+  the notification, which comes with the dialog. Qoder's names the tool call. Qwen
+  Code's does not, but no tool of an agent's begins until all its dialogs are
+  answered.
+- Qwen Code has no event for an interrupt, but its usual interface says when it
+  comes to rest. The other one does not, so `EndUnsaid` stays.
+- Qwen Code runs `StopFailure` below a process of its own that can outlive it, so
+  the agent is one further up (`Harness.Between`).
+- Qwen Code names a subagent after its kind and the call that starts it, and has
+  it run in the background unless told not to. `Stop` lists those that still run.
+- Qoder's `QueryEnd` comes at the end of every turn, however that ends.
+- Neither says that a subagent is stopped, and Qoder never lists them. So none of
+  Qoder's is said to be in the background, nor do its tool calls count: one would
+  bring it back after its parent's turn, for good. What it asks counts as the
+  main agent's.
+- Its settings may have comments. So floe edits those of all but Claude Code and
+  Codex as text (`adapter/hooks/jsontext.go`), where what is not its own stays as
+  it is, byte for byte.
+
 #### Whose hook it is
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the

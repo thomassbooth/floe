@@ -180,3 +180,76 @@ func TestDroidsHooksSayWhatItDoes(t *testing.T) {
 	h.does(1, "draw rest")
 	h.waitStatusOf("1:1", "done")
 }
+
+func TestQwensHooksSayWhatItDoes(t *testing.T) {
+	h := startHooked(t, "qwen", "qwen", ".qwen/settings.json", "QWEN_HOME")
+	runs := func(event, more string) {
+		t.Helper()
+		h.runs(event, `{"hook_event_name":"`+event+`","session_id":"s1"`+more+`}`)
+	}
+	prompt := func() {
+		t.Helper()
+		runs("UserPromptSubmit", `,"prompt":"Survey"`)
+		h.waitStatusOf("1:1", "qwen  working")
+	}
+	runs("SessionStart", `,"source":"startup"`)
+	prompt()
+	runs("PreToolUse", `,"tool_name":"agent","tool_input":{"description":"Survey the tests","subagent_type":"Explore"},"tool_use_id":"toolu_1","tool_call_id":"call_1"`)
+	runs("SubagentStart", `,"agent_id":"Explore-call_1","agent_type":"Explore"`)
+	h.waitSidebar("   └ • Survey the tests")
+	runs("SubagentStop", `,"agent_id":"Explore-call_1","agent_type":"Explore","background_tasks":[]`)
+	runs("Notification", `,"notification_type":"permission_prompt","message":"Qwen Code needs your permission to use edit"`)
+	h.waitStatusOf("1:1", "blocked")
+	runs("PreToolUse", `,"tool_name":"edit","tool_input":{},"tool_use_id":"toolu_2","tool_call_id":"call_2"`)
+	h.waitStatusOf("1:1", "working")
+	runs("Stop", `,"background_tasks":[]`)
+	h.waitStatusOf("1:1", "done")
+
+	prompt()
+	runs("Notification", `,"notification_type":"idle_prompt","message":"Qwen Code is waiting for your input"`)
+	h.waitStatusOf("1:1", "done")
+
+	// Qwen Code runs this one below a process that sees it to its end.
+	prompt()
+	h.commands["StopFailure"] = `exec sh -c 'sh -c "$2"; :' --input-type=commonjs --eval '` + h.commands["StopFailure"] + `'`
+	runs("StopFailure", `,"error":"server_error","error_details":"Overloaded"`)
+	h.waitStatusOf("1:1", "failed")
+}
+
+func TestQodersHooksSayWhatItDoes(t *testing.T) {
+	h := startHooked(t, "qoder", "qodercli", ".qoder/settings.json", "QODER_CONFIG_DIR")
+	runs := func(event, more string) {
+		t.Helper()
+		h.runs(event, `{"hook_event_name":"`+event+`","session_id":"s1"`+more+`}`)
+	}
+	prompt := func() {
+		t.Helper()
+		runs("UserPromptSubmit", `,"prompt":"Survey"`)
+		h.waitStatusOf("1:1", "qoder  working")
+	}
+	runs("SessionStart", `,"source":"startup"`)
+	prompt()
+	runs("PreToolUse", `,"tool_name":"Agent","tool_input":{"description":"Survey the tests","subagent_type":"Explore"},"tool_use_id":"t1"`)
+	runs("SubagentStart", `,"agent_id":"k1","agent_type":"Explore"`)
+	h.waitSidebar("   └ • Survey the tests")
+	runs("SubagentStop", `,"agent_id":"k1","agent_type":"Explore"`)
+	h.waitSidebar("   └ ✓ Survey the tests")
+	runs("PostToolUse", `,"tool_name":"Agent","tool_use_id":"t1"`)
+	runs("PreToolUse", `,"tool_name":"Bash","tool_input":{"command":"make"},"tool_use_id":"t2"`)
+	runs("Notification", `,"notification_type":"permission_prompt","message":"Tool Bash requires confirmation","details":{"toolName":"Bash","toolUseId":"t2"}`)
+	h.waitStatusOf("1:1", "blocked")
+	runs("PostToolUse", `,"tool_name":"Bash","tool_use_id":"t2"`)
+	h.waitStatusOf("1:1", "working")
+	runs("Stop", "")
+	runs("QueryEnd", `,"reason":"end_turn"`)
+	h.waitStatusOf("1:1", "done")
+
+	prompt()
+	runs("QueryEnd", `,"reason":"abort"`)
+	h.waitStatusOf("1:1", "done")
+
+	prompt()
+	runs("StopFailure", `,"error":"rate_limit","error_details":"Too many requests"`)
+	runs("QueryEnd", `,"reason":"error"`)
+	h.waitStatusOf("1:1", "failed")
+}
