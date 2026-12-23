@@ -68,6 +68,10 @@ func (l *Lifecycle) forget(id agent.ID) {
 // expected, and worth no more than a line in a log.
 func (l *Lifecycle) Observe(o Observation) ([]agent.Event, error) {
 	s := &step{Lifecycle: l, at: o.At}
+	if s.whose.endsAll(o) {
+		err := s.allEnded(o)
+		return s.happened, err
+	}
 	r, err := s.find(o)
 	if err != nil {
 		return s.happened, err
@@ -106,12 +110,11 @@ func (s *step) apply(ev agent.Event) error {
 		case agent.TurnInterrupted:
 			s.turns[h.Turn.Execution.Agent].stopped(s.at)
 		case agent.ToolEnded:
-			t := s.turns[h.Turn.Execution.Agent]
-			t.over.add(toolKey(t.name, h.Call))
+			s.turns[h.Turn.Execution.Agent].toolOver(h.Call)
 		case agent.RequestResolved:
-			s.turns[h.Execution.Agent].over.add(requestKey(h.Request))
+			s.turns[h.Execution.Agent].askOver(h.Request, s.at)
 		case agent.RequestWithdrawn:
-			s.turns[h.Execution.Agent].over.add(requestKey(h.Request))
+			s.turns[h.Execution.Agent].askOver(h.Request, s.at)
 		case agent.ExecutionExited:
 			s.whose.over(h.Execution, s.at)
 		}
@@ -228,24 +231,18 @@ func (s *step) take(r *run, o Observation) error {
 		}
 		return s.endTurn(r, what)
 	case ToolBegan:
-		if err := s.begin(r, o, true); err != nil {
-			return err
-		}
-		if t.over.has[toolKey(o.Turn, what.Call)] {
-			return ErrLate
-		}
-		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: what.Call, Tool: what.Tool}})
+		return s.toolBegan(r, o, what)
 	case ToolEnded:
 		return s.toolEnded(r, o, what.Call)
 	case Asked:
 		return s.asked(r, o, what)
 	case Settled:
-		return s.settled(r, what)
+		return s.settled(r, o, what)
 	case ChildAnnounced:
 		if err := s.begin(r, o, true); err != nil {
 			return err
 		}
-		if t.over.has[toolKey(o.Turn, what.Call)] {
+		if t.over.covers(toolKey(o.Turn, what.Call), o.At) {
 			return ErrLate
 		}
 		s.announced[r.id.Agent].add(announcement{Details: what.Details})
@@ -300,9 +297,32 @@ func (s *step) endTurn(r *run, how TurnEnded) error {
 	return ErrUnknown
 }
 
+// allEnded ends every agent in a process that several share.
+func (s *step) allEnded(o Observation) error {
+	s.whose.gone[o.Who.Process] = true
+	err := ErrUnknown
+	for _, a := range s.agents.Agents() {
+		r := s.whose.runs[a.ID]
+		if r.seat.process != o.Who.Process {
+			continue
+		}
+		if err == ErrUnknown {
+			err = ErrLate
+		}
+		if r.over {
+			continue // perhaps along with another of them
+		}
+		if err := s.ended(r, o.What.(Ended)); err != nil {
+			return err
+		}
+		err = nil
+	}
+	return err
+}
+
 func (s *step) ended(r *run, how Ended) error {
-	if !r.isChild() && r.process.known() {
-		s.whose.gone[r.process] = true
+	if r.seat.own() {
+		s.whose.gone[r.seat.process] = true
 	}
 	// A child's end is all it says of its turn.
 	if r.isChild() && how.Reason == agent.Finished && s.turns[r.id.Agent].active {
@@ -313,24 +333,55 @@ func (s *step) ended(r *run, how Ended) error {
 	return s.apply(agent.ExecutionExited{Execution: r.id, Reason: how.Reason})
 }
 
+func (s *step) toolBegan(r *run, o Observation, what ToolBegan) error {
+	if err := s.begin(r, o, true); err != nil {
+		return err
+	}
+	t := s.turns[r.id.Agent]
+	if t.over.covers(toolKey(o.Turn, what.Call), o.At) {
+		return ErrLate
+	}
+	c := t.tools[what.Call]
+	if c == nil {
+		c = &toolCall{id: what.Call}
+	}
+	start := func() error {
+		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: c.id, Tool: what.Tool}})
+	}
+	err := start()
+	if errors.Is(err, agent.ErrToolOver) {
+		c.id = agent.ToolCallID(t.another(string(what.Call)))
+		err = start()
+	}
+	if err != nil {
+		return err
+	}
+	t.tools[what.Call] = c
+	if o.At.After(c.began) {
+		c.began = o.At
+	}
+	return nil
+}
+
 func (s *step) toolEnded(r *run, o Observation, call agent.ToolCallID) error {
 	t := s.turns[r.id.Agent]
 	s.announced[r.id.Agent].drop(call)
-	t.over.add(toolKey(o.Turn, call))
-	if !t.current(o) {
-		return ErrLate
-	}
-	if q, ok := t.calls[call]; ok {
-		delete(t.calls, call)
-		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: q}); err != nil {
+	t.over.add(toolKey(o.Turn, call), o.At)
+	late := ErrLate
+	for _, a := range slices.Clone(t.asks) {
+		if a.what.Call != call || call == "" || o.At.Before(a.at) {
+			continue
+		}
+		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: a.id}); err != nil {
 			return err
 		}
+		late = nil
 	}
-	err := s.apply(agent.ToolEnded{Turn: s.turn(r), Call: call})
-	if errors.Is(err, agent.ErrNoTool) {
-		return ErrLate
+	c := t.tools[call]
+	if !t.current(o) || c == nil || o.At.Before(c.began) {
+		return late
 	}
-	return err
+	return s.apply(agent.ToolEnded{Turn: s.turn(r), Call: c.id})
 }
 
 func (s *step) asked(r *run, o Observation, what Asked) error {
@@ -343,60 +394,55 @@ func (s *step) asked(r *run, o Observation, what Asked) error {
 	} else if !o.At.After(t.ended) {
 		return ErrLate
 	}
-	if t.over.has[requestKey(what.Request)] || what.Call != "" && t.over.has[toolKey(o.Turn, what.Call)] {
+	if t.over.covers(requestKey(what.Request), o.At) || what.Call != "" && t.over.covers(toolKey(o.Turn, what.Call), o.At) {
 		return ErrLate
 	}
-	if what.Request == "" {
-		if s.asks(r, what) {
-			return nil
+	if a := t.asked(what); a != nil {
+		if o.At.After(a.at) {
+			a.at = o.At
 		}
-		what.Request = t.request()
+		return nil
 	}
-	turn := 0
-	if t.active {
-		turn = t.last
+	a := &ask{id: what.Request, what: what, at: o.At}
+	if a.id == "" {
+		a.id = agent.RequestID(t.another("request"))
 	}
-	var ev agent.Event = agent.InputRequested{Execution: r.id, Turn: turn, Request: what.Request, Text: what.Text}
-	if what.Kind == agent.Permission {
-		ev = agent.PermissionRequested{Execution: r.id, Turn: turn, Request: what.Request, Text: what.Text}
+	err := s.apply(s.request(r, a))
+	if errors.Is(err, agent.ErrRequestSettled) {
+		a.id = agent.RequestID(t.another(string(what.Request)))
+		err = s.apply(s.request(r, a))
 	}
-	if err := s.apply(ev); err != nil {
+	if err != nil {
 		return err
 	}
-	if what.Call != "" {
-		t.calls[what.Call] = what.Request
-	}
+	t.asks = append(t.asks, a)
 	return nil
 }
 
-// asks reports whether an agent already asks the same thing.
-func (s *step) asks(r *run, what Asked) bool {
-	a, _ := s.agents.Agent(r.id.Agent)
-	return slices.ContainsFunc(a.Execution.Requests, func(q agent.Request) bool {
-		return q.Kind == what.Kind && q.Text == what.Text
-	})
+func (s *step) request(r *run, a *ask) agent.Event {
+	turn := 0
+	if t := s.turns[r.id.Agent]; t.active {
+		turn = t.last
+	}
+	if a.what.Kind == agent.Permission {
+		return agent.PermissionRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
+	}
+	return agent.InputRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
 }
 
-func (s *step) settled(r *run, what Settled) error {
-	id := what.Request
-	if id == "" {
-		// Agents ask one thing at a time, so it is the oldest.
-		a, _ := s.agents.Agent(r.id.Agent)
-		if len(a.Execution.Requests) == 0 {
-			return ErrLate
-		}
-		id = a.Execution.Requests[0].ID
-	}
-	s.turns[r.id.Agent].over.add(requestKey(id))
-	var ev agent.Event = agent.RequestResolved{Execution: r.id, Request: id}
-	if what.Withdrawn {
-		ev = agent.RequestWithdrawn{Execution: r.id, Request: id}
-	}
-	err := s.apply(ev)
-	if errors.Is(err, agent.ErrNoRequest) || errors.Is(err, agent.ErrRequestSettled) {
+func (s *step) settled(r *run, o Observation, what Settled) error {
+	t := s.turns[r.id.Agent]
+	t.over.add(requestKey(what.Request), o.At)
+	// Without a name it is the oldest, as agents ask one thing at a time.
+	i := slices.IndexFunc(t.asks, func(a *ask) bool { return what.Request == "" || a.what.Request == what.Request })
+	if i < 0 || o.At.Before(t.asks[i].at) {
 		return ErrLate
 	}
-	return err
+	id := t.asks[i].id
+	if what.Withdrawn {
+		return s.apply(agent.RequestWithdrawn{Execution: r.id, Request: id})
+	}
+	return s.apply(agent.RequestResolved{Execution: r.id, Request: id})
 }
 
 // described takes in the details of a child. If it turns out to be in the

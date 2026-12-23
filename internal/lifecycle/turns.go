@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -21,10 +23,29 @@ type turnTracker struct {
 	// ended is when the latest turn that is over ended.
 	ended time.Time
 	named map[string]*namedTurn
+	// early is a turn without an ID whose end came before its prompt, if any.
+	early *namedTurn
 	over  recent
-	// calls leads from the calls that open requests ask about to those.
-	calls map[agent.ToolCallID]agent.RequestID
+	// tools are the open calls by the harness's IDs, and asks the open requests,
+	// oldest first.
+	tools map[agent.ToolCallID]*toolCall
+	asks  []*ask
 	made  int
+}
+
+// toolCall is an open call. Its ID differs from the harness's if that was used
+// before.
+type toolCall struct {
+	id    agent.ToolCallID
+	began time.Time
+}
+
+// ask is an open request. Its ID differs from the harness's name for it if
+// that has none, or was used before.
+type ask struct {
+	id   agent.RequestID
+	what Asked
+	at   time.Time
 }
 
 // namedTurn is what is known of a turn the harness has an ID for. If it goes on
@@ -40,8 +61,8 @@ type namedTurn struct {
 func newTurnTracker() *turnTracker {
 	return &turnTracker{
 		named: make(map[string]*namedTurn),
-		over:  recent{has: make(map[string]bool)},
-		calls: make(map[agent.ToolCallID]agent.RequestID),
+		over:  recent{ended: make(map[string]time.Time)},
+		tools: make(map[agent.ToolCallID]*toolCall),
 	}
 }
 
@@ -60,10 +81,14 @@ type place struct {
 func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 	if o.Turn == "" {
 		switch {
+		case !o.At.After(t.ended):
+			return place{}, ErrLate
 		case t.active:
 			return place{}, nil
-		case needsPrompt || !o.At.After(t.ended):
+		case needsPrompt:
 			return place{}, ErrLate
+		case t.early != nil && !o.At.After(t.early.ended):
+			return place{open: true, ended: t.early}, nil
 		}
 		return place{open: true}, nil
 	}
@@ -102,6 +127,8 @@ func (t *turnTracker) end(o Observation, how TurnEnded) bool {
 		if known.number != t.last && (t.name != "" || known.number != 0) {
 			return false
 		}
+	} else if !t.active && (t.early == nil || o.At.After(t.early.ended)) {
+		t.early = &namedTurn{ended: o.At, how: how}
 	}
 	return t.active && !o.At.Before(t.lively)
 }
@@ -137,34 +164,68 @@ func (t *turnTracker) stopped(at time.Time) {
 	if n := t.named[t.name]; n != nil && at.After(n.ended) {
 		n.ended = at
 	}
-	clear(t.calls)
 }
 
-// request makes up an ID for a request that has none.
-func (t *turnTracker) request() agent.RequestID {
+// toolOver drops the call with an ID of this package's.
+func (t *turnTracker) toolOver(id agent.ToolCallID) {
+	maps.DeleteFunc(t.tools, func(_ agent.ToolCallID, c *toolCall) bool { return c.id == id })
+}
+
+// askOver notes that the request with an ID of this package's is settled.
+func (t *turnTracker) askOver(id agent.RequestID, at time.Time) {
+	t.asks = slices.DeleteFunc(t.asks, func(a *ask) bool {
+		if a.id == id {
+			t.over.add(requestKey(a.what.Request), at)
+		}
+		return a.id == id
+	})
+}
+
+// asked finds the open request that what asks again, if it does.
+func (t *turnTracker) asked(what Asked) *ask {
+	for _, a := range t.asks {
+		if what.Request != "" && a.what.Request == what.Request ||
+			what.Request == "" && a.what.Kind == what.Kind && a.what.Text == what.Text {
+			return a
+		}
+	}
+	return nil
+}
+
+// another makes up an ID, for something without one or with one used before.
+func (t *turnTracker) another(id string) string {
 	t.made++
-	return agent.RequestID(fmt.Sprintf("request-%d", t.made))
+	return fmt.Sprintf("%s-%d", id, t.made)
 }
 
 // maxRecent bounds the ends remembered. Their beginnings come within moments,
 // if they come late at all.
 const maxRecent = 256
 
-// recent remembers the calls and requests that have ended, so that news of
-// their beginning is known to be late.
+// recent remembers when calls and requests ended, so that news of their
+// beginning is known to be late, and a later use of the same ID is not.
 type recent struct {
-	has   map[string]bool
+	ended map[string]time.Time
 	order []string
 }
 
-func (r *recent) add(id string) {
-	if r.has[id] {
+// covers reports whether what began at a time is over.
+func (r *recent) covers(id string, began time.Time) bool {
+	ended, ok := r.ended[id]
+	return ok && !began.After(ended)
+}
+
+func (r *recent) add(id string, at time.Time) {
+	last, ok := r.ended[id]
+	if !ok || at.After(last) {
+		r.ended[id] = at
+	}
+	if ok {
 		return
 	}
-	r.has[id] = true
 	r.order = append(r.order, id)
 	if len(r.order) > maxRecent {
-		delete(r.has, r.order[0])
+		delete(r.ended, r.order[0])
 		r.order = r.order[1:]
 	}
 }

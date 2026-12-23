@@ -48,10 +48,11 @@ func (h *history) tool(who Origin, turn string, last bool) {
 	}
 }
 
-// live makes up a life of a few turns, the last of which may still go on.
-func live(rng *rand.Rand) []Observation {
+// live makes up a life of a few turns, the last of which may still go on. A
+// plain one has nothing that only a turn's ID can tell: a turn that goes on
+// after its end, or gave way to the next without a word.
+func live(rng *rand.Rand, r Origin, plain bool) []Observation {
 	h := &history{rng: rng, now: epoch}
-	r := robot(1, "c1")
 	h.say(r, "", Began{})
 	turns := 1 + rng.IntN(4)
 	for n := range turns {
@@ -78,11 +79,11 @@ func live(rng *rand.Rand) []Observation {
 		switch {
 		case last && rng.IntN(2) == 0:
 			h.tool(r, turn, true)
-		case !last && rng.IntN(4) == 0:
+		case !last && !plain && rng.IntN(4) == 0:
 			// Interrupted, which this harness says nothing of.
 		default:
 			h.say(r, turn, TurnEnded{How: []agent.TurnState{agent.Completed, agent.Failed, agent.Interrupted}[rng.IntN(3)]})
-			if rng.IntN(4) == 0 {
+			if !plain && rng.IntN(4) == 0 {
 				h.tool(r, turn, false)
 				h.say(r, turn, TurnEnded{How: agent.Completed})
 			}
@@ -103,7 +104,7 @@ func showing(l *Lifecycle) string {
 		if !e.Running() {
 			continue
 		}
-		out = append(out, fmt.Sprintf("status %d, turn %d, tools %v, requests %d", a.Status(), e.Turn.State, e.Turn.Tools, len(e.Requests)))
+		out = append(out, fmt.Sprintf("status %d, turn %d, tools %d, requests %d", a.Status(), e.Turn.State, len(e.Turn.Tools), len(e.Requests)))
 	}
 	slices.Sort(out)
 	return strings.Join(out, "\n")
@@ -120,39 +121,138 @@ func deliver(t *testing.T, seed uint64, all []Observation) *Lifecycle {
 	return l
 }
 
-func TestTheOrderThingsArriveInDoesNotMatter(t *testing.T) {
-	seen := make(map[string]int)
-	for seed := range uint64(4000) {
-		rng := rand.New(rand.NewPCG(seed, 0))
-		all := live(rng)
-		want := showing(deliver(t, seed, all))
-		seen[want]++
+// shape is a way for a harness to differ from the robot, which says all.
+type shape struct {
+	name string
+	// says reports whether it says such a thing at all, or everything if nil.
+	says func(Observation) bool
+	// as puts an observation of the robot's the way it says it.
+	as func(Observation) Observation
+	// plain is for one that has no way to say what live leaves out of a plain
+	// life.
+	plain bool
+	// inOrder is for one that says too little to tell what comes late.
+	inOrder bool
+}
 
-		// Late by up to a few seconds, and some of it twice.
-		type arrival struct {
-			Observation
-			at time.Time
+func onlyTurns(o Observation) bool {
+	switch o.What.(type) {
+	case Began, Ended, PromptTaken, TurnEnded:
+		return o.Who.Child == ""
+	}
+	return false
+}
+
+var shapes = []shape{
+	{name: "says all", as: func(o Observation) Observation { return o }},
+	{name: "one process for all", as: func(o Observation) Observation {
+		o.Who.Process, o.Who.Shared = pid(1), true
+		return o
+	}},
+	{name: "one process and window for all", as: func(o Observation) Observation {
+		o.Who.Process, o.Who.Shared, o.Who.Window = pid(1), true, "w1"
+		return o
+	}},
+	{name: "nothing but a conversation", as: func(o Observation) Observation {
+		o.Who = remote(o.Who.Conversation).childOf(o.Who.Child)
+		return o
+	}},
+	{name: "nothing but a window", inOrder: true, as: func(o Observation) Observation {
+		o.Who.Process, o.Who.Conversation = Process{}, ""
+		return o
+	}},
+	{name: "no turn IDs", plain: true, inOrder: true, as: func(o Observation) Observation {
+		o.Turn = ""
+		return o
+	}},
+	{name: "no IDs", plain: true, inOrder: true, as: func(o Observation) Observation {
+		o.Turn = ""
+		switch what := o.What.(type) {
+		case ToolBegan:
+			what.Call = "shell"
+			o.What = what
+		case ToolEnded:
+			o.What = ToolEnded{"shell"}
+		case Asked:
+			what.Request, what.Call = "", "shell"
+			o.What = what
+		case Settled:
+			o.What = Settled{}
 		}
-		var arrivals []arrival
-		for _, o := range all {
-			for range 1 + rng.IntN(4)/3 {
-				arrivals = append(arrivals, arrival{o, o.At.Add(time.Duration(rng.IntN(3000)) * time.Millisecond)})
+		return o
+	}},
+	{name: "turns alone", says: onlyTurns, plain: true, as: func(o Observation) Observation { return o }},
+	{name: "turns alone without IDs", says: onlyTurns, plain: true, as: func(o Observation) Observation {
+		o.Turn = ""
+		return o
+	}},
+}
+
+// TestEveryShapeOfHarnessShowsTheSame compares each with the robot, which says
+// the same things with all the evidence there is and in order.
+func TestEveryShapeOfHarnessShowsTheSame(t *testing.T) {
+	for _, s := range shapes {
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			seen := make(map[string]int)
+			for seed := range uint64(4000) {
+				rng := rand.New(rand.NewPCG(seed, 0))
+				var robots, all []Observation
+				for n := range 1 + rng.IntN(3) {
+					who := robot(1+n, fmt.Sprint("c", n))
+					who.Window = fmt.Sprint("w", n)
+					robots = append(robots, live(rng, who, s.plain)...)
+				}
+				if s.says != nil {
+					robots = slices.DeleteFunc(robots, func(o Observation) bool { return !s.says(o) })
+				}
+				slices.SortStableFunc(robots, func(a, b Observation) int { return a.At.Compare(b.At) })
+				for _, o := range robots {
+					all = append(all, s.as(o))
+				}
+				want := showing(deliver(t, seed, robots))
+				seen[want]++
+				check(t, seed, "in order", all, want)
+				if !s.inOrder {
+					check(t, seed, "mixed up", mixUp(rng, all), want)
+				}
 			}
-		}
-		slices.SortStableFunc(arrivals, func(a, b arrival) int { return a.at.Compare(b.at) })
-		var mixed []Observation
-		for _, a := range arrivals {
-			mixed = append(mixed, a.Observation)
-		}
-		if got := showing(deliver(t, seed, mixed)); got != want {
-			var log strings.Builder
-			for _, o := range mixed {
-				fmt.Fprintf(&log, "%6.3f %-7s %-8s %#v\n", o.At.Sub(epoch).Seconds(), o.Turn, o.Who.Child, o.What)
+			if len(seen) < 5 {
+				t.Errorf("only %d different outcomes, too few to tell: %v", len(seen), seen)
 			}
-			t.Fatalf("seed %d: in order:\n%s\nmixed up:\n%s\narrived:\n%s", seed, want, got, log.String())
+		})
+	}
+}
+
+// mixUp has each observation late by up to a few seconds, and some of it twice.
+func mixUp(rng *rand.Rand, all []Observation) []Observation {
+	type arrival struct {
+		Observation
+		at time.Time
+	}
+	var arrivals []arrival
+	for _, o := range all {
+		for range 1 + rng.IntN(4)/3 {
+			arrivals = append(arrivals, arrival{o, o.At.Add(time.Duration(rng.IntN(3000)) * time.Millisecond)})
 		}
 	}
-	if len(seen) < 5 {
-		t.Errorf("only %d different outcomes, too few to tell: %v", len(seen), seen)
+	slices.SortStableFunc(arrivals, func(a, b arrival) int { return a.at.Compare(b.at) })
+	var mixed []Observation
+	for _, a := range arrivals {
+		mixed = append(mixed, a.Observation)
 	}
+	return mixed
+}
+
+func check(t *testing.T, seed uint64, how string, arrived []Observation, want string) {
+	t.Helper()
+	got := showing(deliver(t, seed, arrived))
+	if got == want {
+		return
+	}
+	var log strings.Builder
+	for _, o := range arrived {
+		fmt.Fprintf(&log, "%6.3f %-3s %-7s %-8s %#v\n", o.At.Sub(epoch).Seconds(), o.Who.Conversation, o.Turn, o.Who.Child, o.What)
+	}
+	t.Fatalf("seed %d, %s: want:\n%s\ngot:\n%s\narrived:\n%s", seed, how, want, got, log.String())
 }

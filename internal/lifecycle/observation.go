@@ -23,14 +23,21 @@ type Observation struct {
 	What Claim
 }
 
-// Origin is the evidence of whose an observation is. Any of it can be missing.
+// Origin is the evidence of whose an observation is. Any of it but the harness
+// can be missing.
 type Origin struct {
-	// Process is the harness's, which is what tells executions apart.
+	// Process is the harness's. Unless it is Shared, it is what tells
+	// executions apart.
 	Process Process
+	// Shared says that Process runs several agents, as a server does, so that
+	// each is told by its conversation. The end of such a process, with no
+	// conversation given, is the end of them all.
+	Shared bool
 	// Outer are the processes Process descends from, nearest first.
 	Outer []Process
-	// Conversation is the harness's ID for it. An agent can go from one to
-	// another, and one can go on in another process.
+	// Conversation is the harness's ID for it, which it never uses for another.
+	// An agent with a process of its own can go from one to another, and one can
+	// go on in another process.
 	Conversation string
 	// Child is the harness's ID for an agent that shares its parent's
 	// process, or "" for the parent itself.
@@ -74,6 +81,8 @@ type TurnEnded struct {
 	Why string
 }
 
+// ToolBegan says a tool call began. A harness without IDs for them has the
+// tool's name as Call: an ID can be used again once its call has ended.
 type ToolBegan struct {
 	Call agent.ToolCallID
 	Tool string

@@ -13,15 +13,40 @@ import (
 type correlator struct {
 	// runs holds the latest execution of each agent.
 	runs map[agent.ID]*run
-	// processes, conversations and children lead to an agent's latest run.
-	processes     map[Process]agent.ID
-	conversations map[string]agent.ID
+	// seats, conversations and children lead to an agent's latest run.
+	seats         map[seat]agent.ID
+	conversations map[conversation]agent.ID
 	children      map[childKey]agent.ID
 	// gone are processes that have exited, some of them never seen to run.
 	gone map[Process]bool
+	// closed says when conversations ended whose agents are not known, or no
+	// longer. Unlike a process, one can go on after its end.
+	closed map[conversation]time.Time
 	// lost says when children ended that were never seen to begin.
 	lost map[childKey]time.Time
 	made int
+}
+
+// seat is what tells an execution for certain: a process of its own, or a
+// conversation in a shared one.
+type seat struct {
+	process      Process
+	conversation string
+}
+
+func (s seat) own() bool { return s.process.known() && s.conversation == "" }
+
+func (o Origin) seat() seat {
+	if o.Shared {
+		return seat{process: o.Process, conversation: o.Conversation}
+	}
+	return seat{process: o.Process}
+}
+
+type conversation struct{ harness, id string }
+
+func (o Origin) conversation() conversation {
+	return conversation{harness: o.Harness, id: o.Conversation}
 }
 
 type childKey struct {
@@ -32,7 +57,7 @@ type childKey struct {
 // run is an execution and the evidence that tells it.
 type run struct {
 	id           agent.ExecutionID
-	process      Process
+	seat         seat
 	conversation string
 	window       string
 	harness      string
@@ -60,10 +85,11 @@ type match struct {
 func newCorrelator() *correlator {
 	return &correlator{
 		runs:          make(map[agent.ID]*run),
-		processes:     make(map[Process]agent.ID),
-		conversations: make(map[string]agent.ID),
+		seats:         make(map[seat]agent.ID),
+		conversations: make(map[conversation]agent.ID),
 		children:      make(map[childKey]agent.ID),
 		gone:          make(map[Process]bool),
+		closed:        make(map[conversation]time.Time),
 		lost:          make(map[childKey]time.Time),
 	}
 }
@@ -72,22 +98,36 @@ func newCorrelator() *correlator {
 // it may be about. The strongest evidence decides, and none is a guess.
 func (c *correlator) lead(o Observation) (match, error) {
 	who := o.Who
+	if who.Shared && who.Conversation == "" {
+		return match{}, ErrUnknown
+	}
 	if who.Process.known() {
-		return c.byProcess(o)
+		return c.bySeat(o)
 	}
 	_, began := o.What.(Began)
-	if r := c.runs[c.conversations[who.Conversation]]; r != nil {
+	began = began && who.Child == ""
+	if r := c.talking(who); r != nil {
+		// Where a process was seen to end, that can be a moment after news from
+		// it that comes late.
+		again := began || o.What.begins() && !r.seat.process.known()
 		switch {
 		case !r.over:
 			return match{run: r}, nil
-		case began && who.Child == "" && o.At.After(r.ended):
+		case again && o.At.After(r.ended):
 			return match{agent: r.id.Agent}, nil
 		}
+		r.endedAgain(o)
 		return match{}, ErrLate
+	}
+	if who.Window == "" && who.Conversation != "" {
+		return c.byConversation(o)
 	}
 	here := c.in(who.Window)
 	switch {
-	case len(here) == 0 && began && who.Child == "" && who.Window != "":
+	case len(here) == 0 && began && who.Window != "":
+		if closed, ok := c.closed[who.conversation()]; ok && !o.At.After(closed) {
+			return match{}, ErrLate
+		}
 		return match{}, nil
 	case len(here) == 1 && (who.Conversation == "" || here[0].conversation == ""):
 		return match{run: here[0]}, nil
@@ -95,16 +135,51 @@ func (c *correlator) lead(o Observation) (match, error) {
 	return match{}, ErrUnknown
 }
 
-func (c *correlator) byProcess(o Observation) (match, error) {
+// endsAll reports whether o is the end of a process that several agents share,
+// even if whoever saw it end does not know that they did.
+func (c *correlator) endsAll(o Observation) bool {
+	who := o.Who
+	if _, ended := o.What.(Ended); !ended || who.Child != "" || !who.Process.known() {
+		return false
+	}
+	if who.Shared {
+		return who.Conversation == ""
+	}
+	for _, r := range c.runs {
+		if r.seat.process == who.Process && !r.seat.own() {
+			return true
+		}
+	}
+	return false
+}
+
+// byConversation is for an agent that nothing but its conversation tells, and
+// that is not known.
+func (c *correlator) byConversation(o Observation) (match, error) {
+	who := o.Who
+	closed, ok := c.closed[who.conversation()]
+	if _, ended := o.What.(Ended); ended && who.Child == "" {
+		if o.At.After(closed) {
+			c.closed[who.conversation()] = o.At
+		}
+		return match{}, ErrUnknown
+	}
+	if ok && !(o.What.begins() && o.At.After(closed)) {
+		return match{}, ErrLate
+	}
+	return match{agent: c.resumes(who)}, nil
+}
+
+func (c *correlator) bySeat(o Observation) (match, error) {
 	who := o.Who
 	if c.gone[who.Process] {
 		return match{}, ErrLate
 	}
 	_, ended := o.What.(Ended)
 	ended = ended && who.Child == ""
-	if r := c.runs[c.processes[who.Process]]; r != nil {
-		if r.process != who.Process {
-			return match{}, ErrLate // the agent runs in another one since
+	if r := c.runs[c.seats[who.seat()]]; r != nil {
+		if r.seat != who.seat() && !(who.Shared && r.over) {
+			return match{}, ErrLate // the agent runs elsewhere since
 		}
 		if !r.over {
 			if earlier := c.resumes(who); earlier != "" && r.conversation == "" && r.id.Number == 1 && !r.worked {
@@ -112,17 +187,21 @@ func (c *correlator) byProcess(o Observation) (match, error) {
 			}
 			return match{run: r}, nil
 		}
-		// It ended along with something else, but its process did not.
+		// Its process did not end, only it or something it ran inside.
 		if o.What.begins() && o.At.After(r.ended) {
 			return match{agent: r.id.Agent}, nil
 		}
-		if ended {
+		if ended && !who.Shared {
 			c.gone[who.Process] = true
 		}
+		r.endedAgain(o)
 		return match{}, ErrLate
 	}
 	if r := c.withoutProcess(who); r != nil {
 		return match{run: r}, nil
+	}
+	if who.Shared {
+		return c.byConversation(o)
 	}
 	if ended {
 		c.gone[who.Process] = true
@@ -131,14 +210,33 @@ func (c *correlator) byProcess(o Observation) (match, error) {
 	return match{agent: c.resumes(who)}, nil
 }
 
+// endedAgain takes in the end of a run that already looked over. Its own end
+// counts, or a sign of life from before it would bring the agent back.
+func (r *run) endedAgain(o Observation) {
+	if _, ended := o.What.(Ended); ended && o.Who.Child == r.child.child && o.At.After(r.ended) {
+		r.ended = o.At
+	}
+}
+
+// talking returns the latest run of who's conversation, or nil.
+func (c *correlator) talking(who Origin) *run {
+	if who.Conversation == "" {
+		return nil
+	}
+	return c.runs[c.conversations[who.conversation()]]
+}
+
 // withoutProcess finds a live execution that who's process may be, one known
 // only by weaker evidence so far.
 func (c *correlator) withoutProcess(who Origin) *run {
-	if r := c.runs[c.conversations[who.Conversation]]; r != nil && !r.over && !r.process.known() {
+	if r := c.talking(who); r != nil && !r.over && !r.seat.process.known() {
 		return r
 	}
+	if who.Shared {
+		return nil // the one in the window may be another of its agents
+	}
 	here := c.in(who.Window)
-	if len(here) == 1 && !here[0].process.known() && (who.Conversation == "" || here[0].conversation == "") {
+	if len(here) == 1 && !here[0].seat.process.known() && (who.Conversation == "" || here[0].conversation == "") {
 		return here[0]
 	}
 	return nil
@@ -146,7 +244,7 @@ func (c *correlator) withoutProcess(who Origin) *run {
 
 // resumes returns the agent that had who's conversation and no longer runs.
 func (c *correlator) resumes(who Origin) agent.ID {
-	if r := c.runs[c.conversations[who.Conversation]]; r != nil && r.over {
+	if r := c.talking(who); r != nil && r.over {
 		return r.id.Agent
 	}
 	return ""
@@ -163,10 +261,11 @@ func (c *correlator) in(window string) []*run {
 	return out
 }
 
-// outer returns the nearest live execution that who's process descends from.
+// outer returns the nearest live execution that who's process descends from. A
+// shared process is passed over, as it does not say which of its agents it is.
 func (c *correlator) outer(who Origin) *run {
 	for _, p := range who.Outer {
-		if r := c.runs[c.processes[p]]; r != nil && r.process == p && !r.over {
+		if r := c.runs[c.seats[seat{process: p}]]; r != nil && r.seat.process == p && !r.over {
 			return r
 		}
 	}
@@ -184,11 +283,7 @@ func (c *correlator) child(lead agent.ID, o Observation) (match, error) {
 	case r != nil && o.What.begins() && o.At.After(r.ended):
 		return match{agent: r.id.Agent}, nil
 	case r != nil:
-		// Its own end counts even if it was already ended with its parent's
-		// turn, or a sign of life from before would bring it back.
-		if ended && o.At.After(r.ended) {
-			r.ended = o.At
-		}
+		r.endedAgain(o)
 		return match{}, ErrLate
 	case o.What.begins() && o.At.After(c.lost[key]):
 		return match{}, nil
@@ -219,8 +314,8 @@ func (c *correlator) started(r *run) {
 // learn adds the evidence in who to its execution.
 func (c *correlator) learn(r *run, who Origin) {
 	if who.Process.known() {
-		r.process = who.Process
-		c.processes[who.Process] = r.id.Agent
+		r.seat = who.seat()
+		c.seats[r.seat] = r.id.Agent
 	}
 	if r.window == "" {
 		r.window = who.Window
@@ -230,8 +325,8 @@ func (c *correlator) learn(r *run, who Origin) {
 	}
 	r.conversation = who.Conversation
 	// One that two run at once stays the first one's.
-	if had := c.runs[c.conversations[who.Conversation]]; had == nil || had.over {
-		c.conversations[who.Conversation] = r.id.Agent
+	if had := c.talking(who); had == nil || had.over {
+		c.conversations[who.conversation()] = r.id.Agent
 	}
 }
 
@@ -241,19 +336,23 @@ func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 	}
 }
 
-// forget drops all that leads to an agent.
+// forget drops all that leads to an agent, but not that it is over, so that
+// late news of it does not bring in a new one.
 func (c *correlator) forget(id agent.ID) {
+	ended := c.runs[id].ended
 	delete(c.runs, id)
-	for p, of := range c.processes {
+	for s, of := range c.seats {
 		if of == id {
-			delete(c.processes, p)
-			// So that late news of it does not bring in a new agent.
-			c.gone[p] = true
+			delete(c.seats, s)
+			if s.own() {
+				c.gone[s.process] = true
+			}
 		}
 	}
-	for conversation, of := range c.conversations {
+	for talk, of := range c.conversations {
 		if of == id {
-			delete(c.conversations, conversation)
+			delete(c.conversations, talk)
+			c.closed[talk] = ended
 		}
 	}
 	for key, of := range c.children {
