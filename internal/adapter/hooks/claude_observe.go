@@ -53,6 +53,9 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 				say(lifecycle.ChildDescribed{Child: res.AgentID, Details: d})
 			}
 		}
+		if id, ok := in.stoppedAgent(); ok {
+			sayOfChild(id, lifecycle.Ended{Reason: agent.Stopped})
+		}
 		say(lifecycle.ToolEnded{Call: in.callID()})
 		return out
 	case "PermissionRequest":
@@ -90,6 +93,13 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 	case "UserPromptSubmit":
 		say(lifecycle.PromptTaken{})
 	case "Stop":
+		if known, running := in.runningSubagents(); known {
+			var left lifecycle.ChildrenLeft
+			for _, r := range running {
+				left.Running = append(left.Running, r.ID)
+			}
+			say(left)
+		}
 		say(lifecycle.TurnEnded{How: agent.Completed})
 	case "StopFailure":
 		say(lifecycle.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error)})

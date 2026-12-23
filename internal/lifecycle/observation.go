@@ -131,6 +131,10 @@ type ChildDescribed struct {
 	Details
 }
 
+// ChildrenLeft says which children of an agent still run. The others are gone,
+// as one that is stopped may not get to say so itself.
+type ChildrenLeft struct{ Running []string }
+
 // Details are what a parent says of a child.
 type Details struct {
 	// Call is the tool call that starts it, or "".
@@ -152,3 +156,4 @@ func (ToolEnded) begins() bool      { return false }
 func (Settled) begins() bool        { return false }
 func (StillWaits) begins() bool     { return false }
 func (ChildDescribed) begins() bool { return false }
+func (ChildrenLeft) begins() bool   { return false }

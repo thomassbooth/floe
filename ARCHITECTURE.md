@@ -407,6 +407,9 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
   about a subagent without saying so, so it only reminds: `StillWaits` adds
   nothing to a request that is known, and never opens a turn.
 - `Interrupt` (since 2.1.335) is how it says that escape ended a turn.
+- A subagent that is stopped has no `SubagentStop`: the result of `TaskStop`
+  names it. `Stop` lists what still runs in the background, so the end of any
+  other that went unheard is known by then (`ChildrenLeft`).
 
 Where the installed Claude Code lacks some of these, floe leaves their hooks out,
 and less is known: a permission asked for only shows with its notification.
