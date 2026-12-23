@@ -93,7 +93,7 @@ flowchart TB
         atomicfile["<b>atomicfile</b>"]
     end
 
-    cmd --> ui & cli & remote & service & domain
+    cmd --> ui & cli & remote & service & domain & queue
     cmd --> terminal & store & settings & socket & opener & process
     cli --> hooks & worktree & process & script & input & domain & lifecycle
     ui --> input & theme & domain
@@ -161,6 +161,22 @@ sequenceDiagram
     RC-->>UI: grid
     UI-->>You: redraw
 ```
+
+## The server's log
+
+The server logs to its stderr, which the client that starts it opens as
+`server.log`. The actor logs too and must not wait for the disk, so
+`serverLog` (`cmd/floe/serverlog.go`) takes each line at once, with the time it
+was logged, and writes it from a goroutine of its own. If the disk takes
+nothing, up to 1 MiB waits and later lines are dropped; once it does again, a
+line says how many are missing there.
+
+The log is flushed before the server lets go of its lock, so it is whole by the
+time `floe kill-server` returns, but for no more than a second, as a stuck disk
+must not keep the server from stopping. A panic in the actor flushes it too,
+since the runtime writes the trace straight to stderr. After one in any other
+goroutine, or a fatal error of the runtime, the last lines logged can be
+missing.
 
 ## A script's command
 

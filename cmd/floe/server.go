@@ -49,16 +49,26 @@ func runServer(args []string) error {
 		defer ready("") // closing tells the client the server gave up
 	}
 
-	// Everything printed goes to the server log; main prints the error.
+	// Stderr is the server log, where the runtime also writes a crash.
 	log.SetPrefix(fmt.Sprintf("floe server %d: ", os.Getpid()))
-	err := serve(ready)
-	if err != nil {
+	logs := newServerLog(os.Stderr, maxLogHeld)
+	log.SetOutput(logs)
+	if err := serve(ready, logs); err != nil {
 		ready(err.Error())
+		log.Print(err)
+		logs.flush()
+		return loggedError{err}
 	}
-	return err
+	return nil
 }
 
-func serve(ready func(string)) error {
+// loggedError is in the server log already. Printing it as well could wait
+// for a stuck disk forever.
+type loggedError struct{ error }
+
+func (e loggedError) Unwrap() error { return e.error }
+
+func serve(ready func(string), logs *serverLog) error {
 	// The server has no terminal; only SIGTERM, from kill-server, stops it.
 	// Catch and drop the others rather than ignore them: programs started
 	// in panes would inherit ignoring them, and Ctrl+C would not work.
@@ -80,6 +90,8 @@ func serve(ready func(string)) error {
 		return err
 	}
 	defer lock.Release()
+	// Before the lock goes, so that the log is whole once kill-server returns.
+	defer logs.flush()
 	listener, err := socket.Listen(path, lock)
 	if err != nil {
 		return err
@@ -115,7 +127,11 @@ func serve(ready func(string)) error {
 	runCtx, stopRun := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stopRun()
 	ran := make(chan error, 1)
-	go func() { ran <- svc.Run(runCtx) }()
+	go func() {
+		// Deferred for a panic, so that its trace follows what led to it.
+		defer logs.flush()
+		ran <- svc.Run(runCtx)
+	}()
 
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
@@ -168,7 +184,9 @@ func openServerLog(path string) (*os.File, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("open the server log: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	// Appending keeps lines whole when two clients start a server at once: both
+	// servers then write here, until the one that came second ends.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open the server log: %w", err)
 	}
