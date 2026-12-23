@@ -70,10 +70,8 @@ func TestACrashedServerIsReplaced(t *testing.T) {
 
 // Agents' hooks and scripts connect at any moment, this one included.
 func TestTheServerStopsWhileCommandsKeepConnecting(t *testing.T) {
-	runtime := runtimeDir(t)
-	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
+	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
-	pid := serverPID(t, runtime)
 
 	stop := make(chan struct{})
 	var commands sync.WaitGroup
@@ -95,12 +93,7 @@ func TestTheServerStopsWhileCommandsKeepConnecting(t *testing.T) {
 	defer close(stop)
 	time.Sleep(200 * time.Millisecond)
 
-	kill := exec.Command(binary, "kill-server")
-	kill.Env = tm.env
-	if out, err := kill.CombinedOutput(); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Fatalf("kill-server: %v: %s", err, out)
-	}
+	tm.killServer()
 	tm.waitExit()
 }
 

@@ -73,6 +73,9 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
   its own `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR`, so they
   never touch your real settings, sessions or server. Use `launch` or
   `launchWith` in `e2e/e2e_test.go` rather than starting floe another way.
+  They stop the test's server afterwards, and fail the test if it will not.
+- Write the scripts that end-to-end tests run with `writeProgram`. macOS scans
+  each new executable when it first runs, which can take many seconds.
 - Service tests use the fake host in `internal/service/harness_test.go`.
 - Wait for what should appear on screen (`waitFor` and friends); do not
   sleep for a fixed time. A flaky test is a bug, so fix it rather than

@@ -17,8 +17,7 @@ import (
 // way Claude Code does, sets its title to what follows "title", or has floe
 // report the state that follows "report". It is named after the agent it stands
 // for, so floe takes it for that.
-const hookingAgent = `#!/bin/sh
-echo "agent $$ ready"
+const hookingAgent = `echo "agent $$ ready"
 while read -r hook; do
 	case "$hook" in title*)
 		printf '\033]0;%s\007' "${hook#title }"
@@ -57,9 +56,7 @@ func startHookingAgent(t *testing.T, kind, command string) (tm *term, hook func(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	if err := os.WriteFile(filepath.Join(dir, kind), []byte(hookingAgent), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeProgram(t, filepath.Join(dir, kind), hookingAgent)
 	if err := os.WriteFile(filepath.Join(dir, "hook"), []byte(strings.Replace(hooks.ClaudeCommand, "--kind claude", "--kind "+kind, 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -117,8 +114,7 @@ func TestCodexsHooksReachItsLifecycle(t *testing.T) {
 
 // tellingAgent says what state it is in, as its terminal tells it to: itself, or
 // by a shell that is gone at once.
-const tellingAgent = `#!/bin/sh
-echo "teller ready"
+const tellingAgent = `echo "teller ready"
 while read -r how state message; do
 	set -- agent report "$state" --kind teller --message "$message"
 	case "$how" in
@@ -143,9 +139,7 @@ func TestAnAgentsReportsOfItsStateReachItsLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	if err := os.WriteFile(filepath.Join(dir, "teller"), []byte(tellingAgent), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeProgram(t, filepath.Join(dir, "teller"), tellingAgent)
 	tm.typeLine(dir + "/teller")
 	tm.waitFor("ready")
 

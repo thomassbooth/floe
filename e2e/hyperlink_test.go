@@ -122,11 +122,9 @@ func fakeOpener(t *testing.T) (env []string, opened string) {
 	t.Helper()
 	dir := t.TempDir()
 	opened = filepath.Join(dir, "opened")
-	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s' \"$1\" >> %s\n", opened)
+	script := fmt.Sprintf("printf '%%s' \"$1\" >> %s\n", opened)
 	for _, name := range []string{"open", "xdg-open"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		writeProgram(t, filepath.Join(dir, name), script)
 	}
 	return []string{"PATH=" + dir + ":" + os.Getenv("PATH")}, opened
 }

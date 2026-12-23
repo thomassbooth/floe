@@ -16,10 +16,7 @@ func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	script := filepath.Join(dir, "claude")
-	body := "#!/bin/sh\nprintf ' Do you want to proceed?\\n \\342\\235\\257 1. Yes\\n   2. No (esc)\\n'\nsleep 30\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeProgram(t, script, "printf ' Do you want to proceed?\\n \\342\\235\\257 1. Yes\\n   2. No (esc)\\n'\nsleep 30\n")
 
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")

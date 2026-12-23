@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,9 +16,7 @@ func TestCodexWaitingToStartNeedsSomeone(t *testing.T) {
 			tm := launch(t, 100, 30)
 			tm.waitPrompts(1)
 			script := filepath.Join(t.TempDir(), "codex")
-			if err := os.WriteFile(script, []byte("#!/bin/sh\ncat <<'X'\n"+screen+"\nX\nread -r line\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			writeProgram(t, script, "cat <<'X'\n"+screen+"\nX\nread -r line\n")
 			tm.typeLine(script)
 			tm.waitUntil("codex to need someone", func(string) bool {
 				return strings.Contains(tm.mustFloe("agent", "list"), "blocked")

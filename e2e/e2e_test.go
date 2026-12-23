@@ -31,10 +31,18 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	sweep, err := startSweeper(dir)
+	if err != nil {
+		panic(err)
+	}
 	binary = filepath.Join(dir, "floe")
 	build := exec.Command("go", "build", "-o", binary, "../cmd/floe")
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
+		panic(err)
+	}
+	// As in putProgram, so the first test does not wait for its scan.
+	if err := exec.Command(binary, "version").Run(); err != nil {
 		panic(err)
 	}
 	// Floe asks the claude on PATH for its version. The machine's own must
@@ -44,8 +52,34 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
 	code := m.Run()
-	os.RemoveAll(dir)
+	if err := checkNoServers(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		code = max(code, 1)
+	}
+	sweep()
 	os.Exit(code)
+}
+
+// putProgram writes a shell script to run by its path or name. macOS scans
+// every new executable when it first runs, one after another for the whole
+// machine, which can outlast any wait for what the script does. So its first
+// run is here, where nothing times it, and does nothing.
+func putProgram(path, body string) error {
+	const firstRun = "FLOE_TEST_FIRST_RUN"
+	script := "#!/bin/sh\n[ -z \"$" + firstRun + "\" ] || exit 0\n" + body
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		return err
+	}
+	cmd := exec.Command(path)
+	cmd.Env = append(os.Environ(), firstRun+"=1")
+	return cmd.Run()
+}
+
+func writeProgram(t *testing.T, path, body string) {
+	t.Helper()
+	if err := putProgram(path, body); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // term is an outer terminal running floe.
@@ -145,6 +179,7 @@ func launchWith(t *testing.T, o options) *term {
 	if o.binary == "" {
 		o.binary = binary
 	}
+	serverStates[o.runtime] = append(serverStates[o.runtime], o.state)
 	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
@@ -198,11 +233,8 @@ func launchWith(t *testing.T, o options) *term {
 		cmd.Process.Kill()
 		<-tm.done
 		f.Close()
-		// Stop this test's server too, unless it already stopped. Never
-		// without env: that would find the user's own server.
-		kill := exec.Command(binary, "kill-server")
-		kill.Env = env
-		_ = kill.Run()
+		// Never without env: that would find the user's own server.
+		stopServer(t, env, o.runtime)
 	})
 	return tm
 }

@@ -44,8 +44,7 @@ func TestHostTellsWhenTheShellIsAtItsPrompt(t *testing.T) {
 
 func TestHostNeverTakesAProgramForAPrompt(t *testing.T) {
 	h := newTestHost(t)
-	tool := writeScript(t, "tool", `read line`)
-	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{Args: []string{tool}})
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{Args: []string{"/bin/sh", "-c", "read line"}})
 	if at, known := h.AtPrompt(1); at || !known {
 		t.Fatalf("a program pane: AtPrompt = %v, %v", at, known)
 	}
