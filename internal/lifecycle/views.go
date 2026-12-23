@@ -1,0 +1,69 @@
+package lifecycle
+
+import (
+	"cmp"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+// Agent returns an agent as it is now, retired or not.
+func (l *Lifecycle) Agent(id agent.ID) (agent.Agent, bool) { return l.agents.Agent(id) }
+
+// AllIn returns the live agents in a window, whoever runs them, in the order
+// they came.
+func (l *Lifecycle) AllIn(window string) []agent.ID {
+	return l.running(func(r *run) bool { return r.window == window })
+}
+
+// Conversation is the harness's ID for the one an agent is in, or "".
+func (l *Lifecycle) Conversation(id agent.ID) string {
+	if r := l.whose.runs[id]; r != nil {
+		return r.conversation
+	}
+	return ""
+}
+
+// ChildID is the harness's ID for a child, or "" for any other agent.
+func (l *Lifecycle) ChildID(id agent.ID) string {
+	if r := l.whose.runs[id]; r != nil {
+		return r.child.child
+	}
+	return ""
+}
+
+// Calls returns the harness's IDs of the calls an agent has open, oldest first.
+func (l *Lifecycle) Calls(id agent.ID) []agent.ToolCallID {
+	a, ok := l.agents.Agent(id)
+	if !ok {
+		return nil
+	}
+	var out []agent.ToolCallID
+	for _, c := range a.Execution.Turn.Tools {
+		for harness, open := range l.turns[id].tools {
+			if open.id == c.ID {
+				out = append(out, harness)
+			}
+		}
+	}
+	return out
+}
+
+// RunByAnother reports whether who's process is that of a live agent that runs
+// inside another's execution.
+func (l *Lifecycle) RunByAnother(who Origin) bool {
+	r := l.whose.runs[l.whose.seats[who.seat()]]
+	return who.Process.known() && r != nil && !r.over && r.inside != agent.Place{}
+}
+
+// Origin is evidence enough to tell a live agent by, for an observation that
+// does not come from its harness.
+func (l *Lifecycle) Origin(id agent.ID) Origin {
+	r := l.whose.runs[id]
+	if r == nil {
+		return Origin{}
+	}
+	return Origin{
+		Process: r.seat.process, Shared: r.seat.conversation != "", Conversation: cmp.Or(r.seat.conversation, r.conversation),
+		Window: r.window, Harness: r.harness,
+	}
+}

@@ -1,0 +1,79 @@
+package lifecycle
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+func TestTheOpenCallsOfAnAgentHaveTheirHarnesssIDs(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "", Began{})
+	id := f.l.In("w1")[0]
+	if got := f.l.Calls(id); len(got) != 0 {
+		t.Fatalf("calls %q before any", got)
+	}
+	f.see(r, 2, "t1", ToolBegan{Call: "x"})
+	f.see(r, 3, "t1", ToolEnded{Call: "x"})
+	// The harness counts anew.
+	f.see(r, 4, "t1", ToolBegan{Call: "y"})
+	f.see(r, 5, "t1", ToolBegan{Call: "x"})
+	if got := f.l.Calls(id); !slices.Equal(got, []agent.ToolCallID{"y", "x"}) {
+		t.Fatalf("calls %q", got)
+	}
+	f.see(r, 6, "t1", TurnEnded{How: agent.Completed})
+	if got := f.l.Calls(id); len(got) != 0 {
+		t.Fatalf("calls %q after the turn", got)
+	}
+}
+
+func TestAnAnswerCanBeAboutACall(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", ToolBegan{Call: "x", Mark: "m"})
+	f.see(r, 2, "t1", ToolBegan{Call: "y"})
+	f.see(r, 3, "t1", Asked{Request: "1", Kind: agent.Permission, Mark: "m"})
+	f.see(r, 4, "t1", Asked{Request: "2", Kind: agent.Permission, Call: "y"})
+	f.see(r, 5, "", Settled{Call: "y"})
+	a, _ := f.l.Agent(f.l.In("w1")[0])
+	if len(a.Execution.Requests) != 1 || len(f.l.Calls(a.ID)) != 2 {
+		t.Fatalf("want one request less and both calls open: %+v", a.Execution)
+	}
+	f.refuse(ErrLate, r, 6, "", Settled{Call: "y"})
+	f.see(r, 7, "", Settled{Call: "x"})
+	f.want("agent-1#1 working")
+	// One that does not say what it is about may be about any.
+	f.see(r, 8, "t1", Asked{Kind: agent.Input})
+	f.see(r, 9, "", Settled{Call: "x"})
+	f.want("agent-1#1 working")
+}
+
+func TestEveryAgentInAWindowIsKnownAsItsHarnessKnowsIt(t *testing.T) {
+	f := start(t)
+	outer := robot(1, "c1")
+	f.see(outer, 1, "t1", PromptTaken{})
+	f.see(outer.childOf("k"), 2, "", Began{})
+	inner := robot(2, "c2")
+	inner.Outer = []Process{pid(1)}
+	f.see(inner, 3, "", Began{})
+
+	all := f.l.AllIn("w1")
+	if len(all) != 3 || len(f.l.AllIn("w2")) != 0 {
+		t.Fatalf("in the window: %q", all)
+	}
+	for i, want := range []struct{ conversation, child string }{{"c1", ""}, {f.l.Conversation(all[1]), "k"}, {"c2", ""}} {
+		if c, k := f.l.Conversation(all[i]), f.l.ChildID(all[i]); c != want.conversation || k != want.child {
+			t.Errorf("%s: conversation %q, child %q", all[i], c, k)
+		}
+	}
+	if f.l.RunByAnother(outer) || !f.l.RunByAnother(inner) || f.l.RunByAnother(robot(9, "c9")) {
+		t.Error("only the inner one is run by another")
+	}
+	f.see(f.l.Origin(all[2]), 4, "", Ended{Reason: agent.Finished})
+	f.want("agent-1#1 working", "agent-2#1 working", "agent-3#1 exited")
+	if f.l.RunByAnother(inner) {
+		t.Error("it is gone")
+	}
+}

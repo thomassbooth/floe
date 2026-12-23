@@ -620,9 +620,13 @@ func (s *step) request(r *run, a *ask) agent.Event {
 
 func (s *step) settled(r *run, o Observation, what Settled) error {
 	t := s.turns[r.id.Agent]
-	t.over.add(requestKey(what.Request), o.At)
 	// Without a name it is the oldest, as agents ask one thing at a time.
 	i := slices.IndexFunc(t.asks, func(a *ask) bool { return what.Request == "" || a.what.Request == what.Request })
+	if what.Call != "" {
+		i = t.askAbout(what.Call)
+	} else {
+		t.over.add(requestKey(what.Request), o.At)
+	}
 	if i < 0 || o.At.Before(t.asks[i].at) {
 		return ErrLate
 	}

@@ -203,6 +203,21 @@ func (t *turnTracker) asked(what Asked) *ask {
 	return nil
 }
 
+// askAbout finds the open request about a call: one that says so, else one that
+// does not say what it is about. It returns -1 if there is none.
+func (t *turnTracker) askAbout(call agent.ToolCallID) int {
+	mark := ""
+	if c := t.tools[call]; c != nil {
+		mark = c.mark
+	}
+	if i := slices.IndexFunc(t.asks, func(a *ask) bool { return a.what.Call == call || mark != "" && a.what.Mark == mark }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(t.asks, func(a *ask) bool {
+		return a.what.Request == "" && a.what.Call == "" && a.what.Mark == ""
+	})
+}
+
 // another makes up an ID, for something without one or with one used before.
 func (t *turnTracker) another(id string) string {
 	t.made++
