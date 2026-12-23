@@ -70,14 +70,10 @@ func (h *Host) Close() {
 // directory can be slow; a shell that cannot start is reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	size = clampSize(size)
-	name := h.shellName
-	if !prog.IsShell() {
-		name = filepath.Base(prog.Args[0])
-	}
 	notify := func(kind domain.NoticeKind, text string) {
 		h.notices.Push(domain.PaneNotice{Pane: id, Kind: kind, Text: text})
 	}
-	p := newPane(size, name, dir, prog, notify, h.watcher.wake)
+	p := newPane(size, prog.Title(h.shellName), dir, prog, notify, h.watcher.wake)
 	h.mu.Lock()
 	h.panes[id] = p
 	h.mu.Unlock()

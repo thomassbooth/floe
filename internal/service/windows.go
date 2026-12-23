@@ -52,6 +52,7 @@ func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (dom
 		like domain.Window
 		err  error
 	)
+	title := c.Program.Title(w.title)
 	if c.Split {
 		split, ok, targetErr := sess.Target(c.ID)
 		if targetErr != nil {
@@ -60,12 +61,12 @@ func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (dom
 		if ok {
 			like = split
 		}
-		if win, err = sess.OpenWindow(w.title, split.ID, c.Side, w.server.NewPaneID()); err != nil {
+		if win, err = sess.OpenWindow(title, split.ID, c.Side, w.server.NewPaneID()); err != nil {
 			return domain.Window{}, err
 		}
 	} else {
 		like, _ = sess.Focused()
-		if win, err = sess.OpenAt(w.title, w.server.NewPaneID(), domain.Rect{}); err != nil {
+		if win, err = sess.OpenAt(title, w.server.NewPaneID(), domain.Rect{}); err != nil {
 			return domain.Window{}, err
 		}
 	}

@@ -63,6 +63,9 @@ type pane struct {
 	// sequence. oscDir is "" after a report of no directory on this machine.
 	oscTitle string
 	oscDir   string
+	// titledBy is the process group in front when the title was set, as a
+	// shell's title outlasts the start of a program.
+	titledBy int
 	// agentDir is where the pane's agent says it works. Its hooks set it,
 	// through Host.SetAgentDir, and the watcher clears it once that agent is
 	// gone.
@@ -97,6 +100,10 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	p.emu.SetCallbacks(cvt.Callbacks{
 		Title: func(t string) {
 			p.oscTitle = cleanTitle(t)
+			p.titledBy = 0
+			if p.pty != nil {
+				p.titledBy, _ = foreground(p.pty)
+			}
 			retitled()
 		},
 		Bell: func() {
@@ -173,6 +180,7 @@ type paneSnapshot struct {
 	pty      *os.File
 	seq      uint64
 	oscTitle string
+	titledBy int
 	oscDir   string
 	startDir string
 }
@@ -180,7 +188,7 @@ type paneSnapshot struct {
 func (p *pane) snapshot() paneSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := paneSnapshot{pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, oscDir: p.oscDir, startDir: p.startDir}
+	s := paneSnapshot{pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, oscDir: p.oscDir, startDir: p.startDir}
 	if p.cmd != nil {
 		s.pid = p.cmd.Process.Pid
 	}

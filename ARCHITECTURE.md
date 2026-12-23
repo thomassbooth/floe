@@ -338,6 +338,9 @@ Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
 with each prompt the hook looks up the agent's window and prints its name,
 or that it has none, with how to rename it (`adapter/hooks/claude_context.go`).
 `WindowInfo.Named` tells a name someone gave from a title the program set.
+An agent's own title can do so as well: how to read the task from it is part of
+the agent's entry in `agentPrograms`. A title the shell set before the agent
+started does not count (`pane.titledBy`).
 
 The same hook lists the other agents in the repository, since an agent
 would not think to look for them. The hook process works out which those

@@ -159,7 +159,7 @@ func runFakeClaude(dir string) {
 			}
 		}
 	}
-	fmt.Print("\x1b[2J\x1b[H\x1b]0;✳ Done\x07all done\r\n❯ ")
+	fmt.Print("\x1b[2J\x1b[H\x1b]0;✳ Claude Code\x07all done\r\n❯ ")
 	fakeHook(map[string]any{"hook_event_name": "Stop"})
 	for k := range keys {
 		(&fakeScreen{dir: dir}).log("keys", fmt.Sprintf("late %q", k))
@@ -304,7 +304,7 @@ func (s *fakeScreen) draw() {
 		}
 		return " "
 	}
-	b.WriteString("\x1b[2J\x1b[H\x1b]0;✳ Asking\x07")
+	b.WriteString("\x1b[2J\x1b[H\x1b]0;✳ Claude Code\x07")
 	line("⏺ Something said before. 1. Yes")
 	line("")
 	line("%s", strings.Repeat("─", 60))

@@ -30,6 +30,7 @@ import (
 //	work       take a prompt and work on it
 //	ask        ask to run a command
 //	draw LOOK  only change what its screen shows
+//	title TEXT set its terminal's title
 //	start      show what Codex does as it starts: its title works for an instant
 //	esc        show that it was interrupted, which runs no hook
 //	exit       exit without a word
@@ -188,6 +189,8 @@ func (p *player) do(line string) {
 		says(`{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`)
 	case "draw":
 		p.draw(rest)
+	case "title":
+		fmt.Print("\x1b]0;" + rest + "\a")
 	case "start":
 		fmt.Print("\x1b]0;⠋ project\a")
 		time.Sleep(4 * time.Millisecond)
@@ -204,9 +207,9 @@ func (p *player) draw(look string) {
 	const line = "────────────────\r\n"
 	screen := map[string]string{
 		"rest":        "\x1b]0;✳ Claude Code\a" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
-		"work":        "\x1b]0;◐ Counting\aone\r\ntwo\r\n✻ Counting… (3s)\r\n\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on · esc to interrupt\r\n",
-		"ask":         "\x1b]0;✳ Counting\a Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n Esc to cancel · Tab to amend\r\n",
-		"interrupted": "\x1b]0;✳ Counting\a  ⎿  Interrupted · What should Claude do instead?\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
+		"work":        "\x1b]0;◐ Claude Code\aone\r\ntwo\r\n✻ Counting… (3s)\r\n\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on · esc to interrupt\r\n",
+		"ask":         "\x1b]0;✳ Claude Code\a Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n Esc to cancel · Tab to amend\r\n",
+		"interrupted": "\x1b]0;✳ Claude Code\a  ⎿  Interrupted · What should Claude do instead?\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
 	}
 	if p.kind == "codex" {
 		const prompt = "\r\n› Ask Codex to do anything\r\n\r\n  gpt-5 high · ~/project\r\n"
@@ -242,13 +245,16 @@ func playerProgram(t *testing.T, kind string) string {
 // fakeClaude is a Claude Code at rest, with its hooks and screen.
 func fakeClaude(t *testing.T) string { return playerProgram(t, "claude") }
 
+// runtime takes the last of several, as programs do: the tests may themselves
+// run where one is set.
 func (tm *term) runtime() string {
+	dir := ""
 	for _, v := range tm.env {
-		if dir, ok := strings.CutPrefix(v, "XDG_RUNTIME_DIR="); ok {
-			return dir
+		if d, ok := strings.CutPrefix(v, "XDG_RUNTIME_DIR="); ok {
+			dir = d
 		}
 	}
-	return ""
+	return dir
 }
 
 // play has the player called name, a pane's number unless another player runs
