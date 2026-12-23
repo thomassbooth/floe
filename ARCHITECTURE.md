@@ -98,7 +98,7 @@ flowchart TB
     cli --> hooks & worktree & process & script & input & domain & lifecycle & agent
     ui --> input & theme & domain
     remote --> protocol & queue & domain
-    terminal --> domain & queue
+    terminal --> domain & lifecycle & process & queue
     store --> domain & atomicfile
     hooks --> domain & atomicfile & lifecycle & agent
     settings --> atomicfile & input & theme
@@ -443,10 +443,10 @@ rests. Codex's (0.180.0):
 
 - By default, one background server (`codex app-server`) runs the hooks of all
   its windows. It has the environment of the window that started it, so
-  `FLOE_PANE` is wrong for the others, and it outlives them all. Nothing in the
-  hook's input tells the window either. So floe leaves out hooks that such a
-  server ran (`CodexShared`), and Codex is followed by its screen unless it runs
-  without one.
+  `FLOE_PANE` is wrong for the others, and it outlives them all. So a hook that
+  such a server ran (`CodexShared`) names no window, only its conversation, and
+  the window has to say which one it shows (see "Which window a conversation is
+  in").
 - It runs a hook only once the user trusts it, and knows it by its place in
   `hooks.json` and a hash of what it is. So `CodexCommand` must not change
   without need, and an install updates floe's hooks where they are rather
@@ -472,6 +472,31 @@ another (`adapter/process`). `lifeService` has every process it hears of watched
 so that an agent that is killed ends too. It forgets agents a day after they
 stopped running. The reply to `ObserveAgent` says whether another agent runs this
 one (`RunByAnother`), whose hook then has nothing to say about the window.
+
+#### Which window a conversation is in
+
+An `ObserveAgent` without a pane is about a conversation whose window its sender
+does not know. `placeService` (`service/agent_place.go`) finds the window that
+shows it and adds that window's agent process, so from then on it is as if the
+agent had run the hook itself. It never guesses, from the directory or the time:
+what no window claims is held, within bounds, and goes in with the time it
+happened once one does. A subagent stays with the window whose agent started it,
+even after that went on to another conversation.
+
+The terminal adapter reads the conversation from what the agent's window prints
+(`agentProgram.conversation`), which no other window can print for it:
+
+- OSC 7577 is for terminals that bring programs back: a program that finds
+  `OSC7577_TOKEN` in its environment reports the command that resumes it, signed
+  with that token (`terminal/resume.go`). floe gives each pane a token of its own
+  and runs none of these commands. Codex (0.176 on) reports `codex resume ID`, but
+  only between turns, and only if that would bring back the same settings:
+  `tui/src/app/terminal_resume.rs` in openai/codex. It takes it back on `/new`.
+- Codex's title can hold the ID, cut to 29 characters, if the user asks for that.
+
+While the window of an agent says nothing, though it did before, its reports no
+longer reach it. Its screen then decides at once, as for an agent without hooks
+(`placeService.lost`).
 
 #### Agents that report only their state
 

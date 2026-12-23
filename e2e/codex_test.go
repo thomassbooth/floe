@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // These come before Codex's first prompt, so without them it seems at rest.
@@ -90,5 +91,66 @@ func TestAgentInstallCodexHooks(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(file); string(after) != broken {
 		t.Fatalf("a broken file was changed: %q", after)
+	}
+}
+
+// Codex's windows share a server that runs all their hooks, with the
+// environment of the window that started it.
+func TestTheHooksOfCodexsServerReachTheRightWindow(t *testing.T) {
+	const one, two, three = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca", "01a2a3c4-4544-7f41-a9cb-909d50b597ff"
+	for _, startedIn := range []string{"1", ""} {
+		t.Run("started in "+startedIn, func(t *testing.T) {
+			tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+			tm.leaveWindow()
+			tm.waitPrompts(1)
+			tm.typeLine(playerProgram(t, "codex") + " " + plainPlayer)
+			tm.waitUntil("a second codex", func(s string) bool { return strings.Count(s, "ready") == 2 })
+			tm.does(1, "draw rest")
+			tm.does(2, "draw rest")
+			tm.waitStatusOf("1:2", "codex  idle")
+			tm.startCodexServer(startedIn)
+
+			// The window says nothing until its first turn is over.
+			tm.serverHook(two, `{"hook_event_name":"SessionStart","source":"startup"}`)
+			tm.serverHook(two, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+			tm.does(2, "draw work")
+			tm.waitStatusOf("1:2", "codex  working")
+			tm.serverHook(two, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c1","tool_input":{"message":"Survey the tests"},"tool_response":"{\"agent_id\":\"k1\"}"}`)
+			tm.serverHook(two, `{"hook_event_name":"SubagentStart","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
+			tm.serverHook(two, `{"hook_event_name":"Stop","turn_id":"t1"}`)
+			tm.does(2, "draw rest")
+			tm.does(2, "shows "+two)
+			tm.waitStatusOf("1:2", "codex  working")
+			tm.waitSidebar("▌  └ • Survey the tests")
+			tm.staysFor(3*time.Second, "at work for its subagent alone", func() bool {
+				return strings.Contains(tm.agentStatus("1:2"), "codex  working") && strings.Contains(tm.agentStatus("1:1"), "codex  idle")
+			})
+			t.Logf("a subagent goes on:\n%s", tm.screen())
+
+			// The other one has the ID in its title.
+			tm.does(1, "title ⠹ Fix the login | project | "+one[:29]+"...")
+			tm.waitStatusOf("1:1", "codex  working")
+			tm.serverHook(one, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+			tm.does(1, "draw work")
+			tm.serverHook(one, `{"hook_event_name":"PermissionRequest","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"make"}}`)
+			tm.waitStatusOf("1:1", "codex  blocked")
+
+			// In a new conversation the second is known by its screen, and a
+			// subagent of the last one is still its own.
+			tm.does(2, "unsaid")
+			tm.serverHook(two, `{"hook_event_name":"SubagentStop","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
+			tm.waitStatusOf("1:2", "codex  idle")
+			tm.serverHook(three, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+			tm.does(2, "draw work")
+			tm.waitStatusOf("1:2", "codex  working")
+			tm.serverHook(two, `{"hook_event_name":"SessionEnd"}`)
+			tm.staysFor(time.Second, "working", func() bool { return strings.Contains(tm.agentStatus("1:2"), "codex  working") })
+			tm.serverHook(three, `{"hook_event_name":"Stop","turn_id":"t1"}`)
+			tm.does(2, "draw rest")
+			tm.does(2, "shows "+three)
+			tm.waitStatusOf("1:2", "codex  idle")
+			tm.serverHook(three, `{"hook_event_name":"UserPromptSubmit","turn_id":"t2"}`)
+			tm.waitStatusOf("1:2", "codex  working")
+		})
 	}
 }

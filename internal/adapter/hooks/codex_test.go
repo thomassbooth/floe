@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const floeCodexHandler = `{"type": "command", "command": "[ -z \"$FLOE_PANE\" ] || \"${FLOE_BIN:-floe}\" agent report --hook --kind codex 2>/dev/null || true", "timeout": 5}`
+const floeCodexHandler = `{"type": "command", "command": "\"${FLOE_BIN:-floe}\" agent report --hook --kind codex 2>/dev/null || true", "timeout": 5}`
 
 func addCodex(t *testing.T, in string) string {
 	t.Helper()

@@ -7,9 +7,10 @@ import (
 	"slices"
 )
 
-// CodexCommand is ClaudeCommand for Codex. Codex asks the user to trust a hook
-// again whenever its command or timeout changes, so neither should.
-const CodexCommand = `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report --hook --kind codex 2>/dev/null || true`
+// CodexCommand is ClaudeCommand for Codex. It asks for no window, as Codex's
+// background server may have been started outside floe. Codex asks the user to
+// trust a hook again whenever its command or timeout changes, so neither should.
+const CodexCommand = `"${FLOE_BIN:-floe}" agent report --hook --kind codex 2>/dev/null || true`
 
 // codexEvents are the events that CodexObservations takes in. Codex passes over
 // ones it does not know, so they need no version.
@@ -125,6 +126,6 @@ func ReadCodexStatus(path string) (Status, error) { return readStatus(path, Code
 
 // CodexShared reports whether a hook run by a process with these arguments comes
 // from Codex's background server. That runs the hooks of every window's Codex,
-// all with the environment of the window that happened to start it, so there
-// is no telling whose they are.
+// all with the environment of the one that happened to start it, so only their
+// conversation tells whose they are.
 func CodexShared(args []string) bool { return slices.Contains(args, "app-server") }

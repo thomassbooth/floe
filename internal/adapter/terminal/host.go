@@ -86,14 +86,14 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, pr
 	if dir == "" && like != 0 {
 		dir, _ = h.WorkingDir(like)
 	}
-	err := p.run(h.command(id, dir, prog), func() { h.markChanged(id) })
+	err := p.run(h.command(id, p.token, dir, prog), func() { h.markChanged(id) })
 	h.mu.Lock()
 	delete(h.panes, id)
 	h.mu.Unlock()
 	h.exited <- domain.PaneExit{Pane: id, Err: err}
 }
 
-func (h *Host) command(id domain.PaneID, dir string, prog domain.Program) *exec.Cmd {
+func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program) *exec.Cmd {
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
 	cmd.Env = os.Environ()
@@ -104,6 +104,7 @@ func (h *Host) command(id domain.PaneID, dir string, prog domain.Program) *exec.
 		}
 	}
 	cmd.Env = append(cmd.Env, h.opts.Env...)
+	cmd.Env = append(cmd.Env, resumeEnv+"="+token)
 	if h.opts.PaneEnv != "" {
 		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
 	}

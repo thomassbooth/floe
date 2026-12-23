@@ -66,6 +66,10 @@ type pane struct {
 	// titledBy is the process group in front when the title was set, as a
 	// shell's title outlasts the start of a program.
 	titledBy int
+	// token signs what the pane's programs say of how to resume them, and
+	// resume is the last of it.
+	token  string
+	resume resumeReport
 	// agentDir is where the pane's agent says it works. Its hooks set it,
 	// through Host.SetAgentDir, and the watcher clears it once that agent is
 	// gone.
@@ -92,6 +96,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		mouseModes: make(map[ansi.DECMode]bool),
 		input:      queue.New[[]byte](),
 		done:       make(chan struct{}),
+		token:      newResumeToken(),
 	}
 	p.repeater = newRepeater(p.emu)
 	p.emu.SetScrollbackSize(scrollbackLines)
@@ -130,6 +135,14 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	p.emu.RegisterOscHandler(7, func(data []byte) bool {
 		if _, report, ok := bytes.Cut(data, []byte{';'}); ok {
 			p.oscDir = reportedDir(string(report))
+		}
+		return true
+	})
+	p.emu.RegisterOscHandler(7577, func(data []byte) bool {
+		_, report, _ := bytes.Cut(data, []byte{';'})
+		if r, ok := readResume(report, p.token, time.Now()); ok {
+			p.resume = r
+			retitled()
 		}
 		return true
 	})
@@ -181,6 +194,7 @@ type paneSnapshot struct {
 	seq      uint64
 	oscTitle string
 	titledBy int
+	resume   resumeReport
 	oscDir   string
 	startDir string
 }
@@ -188,7 +202,7 @@ type paneSnapshot struct {
 func (p *pane) snapshot() paneSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := paneSnapshot{pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, oscDir: p.oscDir, startDir: p.startDir}
+	s := paneSnapshot{pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir}
 	if p.cmd != nil {
 		s.pid = p.cmd.Process.Pid
 	}

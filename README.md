@@ -403,7 +403,7 @@ use:
 
 ```sh
 floe agent install claude    # outside floe, the hooks do nothing
-floe agent install codex     # see below for what Codex needs besides
+floe agent install codex     # then trust them in Codex, see below
 floe agent uninstall claude  # takes out floe's hooks and skill, and only those
 ```
 
@@ -440,15 +440,14 @@ need review", where you pick "Trust all and continue", or look at them first.
 Type `/hooks` in Codex to do that later. Updating floe leaves them as they
 are, so it does not ask again.
 
-Codex also shares one background server between its windows, and a hook run by
-that cannot say which window it is about. floe passes over those and goes by
-the screen, so for the hooks to count, turn that server off, or start Codex
-with `codex --no-daemon`:
-
-```sh
-codex features disable daemon_auto_start
-codex app-server daemon stop  # interrupts what still runs in it
-```
+Codex shares one background server between its windows, whose hooks say which
+conversation they are about but not which window. From 0.176, Codex tells the
+terminal which conversation its window shows, so floe matches the two. It
+does so only once a conversation's first turn is over, and not at all if Codex was
+started with settings that `codex resume` would not bring back, such as `--yolo`, or
+over ssh. Until then floe goes by the screen, which does not show subagents. To
+have it know from the start, type `/title` in Codex and add "Thread ID". floe
+leaves the ID out of the window's name, but other terminals show it.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins

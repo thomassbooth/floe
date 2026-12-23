@@ -21,6 +21,12 @@ type state struct {
 // maxAncestors is far more than any real chain of processes.
 const maxAncestors = 64
 
+// Of returns the process that has pid now.
+func Of(pid int) (p lifecycle.Process, ok bool) {
+	s, err := look(pid)
+	return lifecycle.Process{PID: pid, Started: s.started}, err == nil && !s.zombie
+}
+
 // Ancestors returns the processes that pid descends from, nearest first. It
 // stops at one that the system does not tell of.
 func Ancestors(pid int) []lifecycle.Process {

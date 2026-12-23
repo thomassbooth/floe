@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 func gridText(g domain.Grid) string {
@@ -308,7 +309,8 @@ func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
 	}
 }
 
-// waitNotice waits for all of want, in any order, ignoring other notices.
+// waitNotice waits for all of want, in any order, ignoring other notices and
+// which process an agent is, as long as that is known.
 func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -318,6 +320,10 @@ func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 		case <-h.Notices():
 			for _, n := range h.TakeNotices() {
 				got = append(got, n)
+				if n.Kind == domain.NoticeAgent && (n.Agent != domain.AgentNone) != (n.Process.PID != 0) {
+					t.Errorf("process %d of %+v", n.Process.PID, n)
+				}
+				n.Process = lifecycle.Process{}
 				if i := slices.Index(want, n); i >= 0 {
 					want = slices.Delete(want, i, i+1)
 				}

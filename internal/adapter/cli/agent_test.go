@@ -311,10 +311,10 @@ func TestAHookThatNamesTheStateIsHeardByTheLifecycle(t *testing.T) {
 }
 
 // Codex's background server has the environment of whichever window started it.
-func TestAHookOfCodexsSharedServerIsNotTakenForItsWindows(t *testing.T) {
-	dialed := errors.New("dialed")
-	a := &App{opts: Options{Dial: func() (Server, error) { return nil, dialed }}}
-	report := func(args ...string) error {
+func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
+	report := func(pane domain.PaneID, args ...string) (domain.ObserveAgent, error) {
+		server := &heardServer{}
+		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
 		cmd := exec.Command("sh", append([]string{"-c", "read x"}, args...)...)
 		in, err := cmd.StdinPipe()
 		if err != nil {
@@ -328,12 +328,36 @@ func TestAHookOfCodexsSharedServerIsNotTakenForItsWindows(t *testing.T) {
 			_ = cmd.Wait()
 		}()
 		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}}
-		return a.observeCodex([]byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), 1, time.Now(), above)
+		err = a.observeCodex([]byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), pane, time.Now(), above)
+		return server.heard, err
 	}
-	if err := report("codex"); !errors.Is(err, dialed) {
-		t.Errorf("a window's own Codex: got %v, want it to tell the server", err)
+	own, err := report(1, "codex")
+	if err != nil || own.Pane != 1 || len(own.Observations) != 1 || own.Observations[0].Who.Window != "1" || own.Observations[0].Who.Process.PID == 0 {
+		t.Errorf("a window's own Codex: got %+v, %v", own, err)
 	}
-	if err := report("codex", "app-server", "--listen", "unix://"); err == nil || errors.Is(err, dialed) {
-		t.Errorf("the shared server: got %v, want it left out", err)
+	if none, err := report(0, "codex"); !errors.Is(err, errNotInside) || len(none.Observations) > 0 {
+		t.Errorf("one outside floe: got %+v, %v", none, err)
+	}
+	for _, pane := range []domain.PaneID{0, 1} {
+		got, err := report(pane, "codex", "app-server", "--listen", "unix://")
+		want := lifecycle.Origin{Harness: "codex", Conversation: "c1"}
+		if err != nil || got.Pane != 0 || len(got.Observations) != 1 || !reflect.DeepEqual(got.Observations[0].Who, want) {
+			t.Errorf("the shared server, started in pane %d: got %+v, %v", pane, got, err)
+		}
 	}
 }
+
+// heardServer keeps what a hook tells the server.
+type heardServer struct {
+	Server
+	heard domain.ObserveAgent
+}
+
+func (s *heardServer) Request(c domain.Command) <-chan domain.Result {
+	s.heard, _ = c.(domain.ObserveAgent)
+	r := make(chan domain.Result, 1)
+	r <- domain.Result{}
+	return r
+}
+
+func (s *heardServer) Close() {}
