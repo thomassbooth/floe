@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -58,6 +59,34 @@ func TestRepeaterAcrossReads(t *testing.T) {
 		}
 		if got := strings.TrimRight(emu.String(), " \r\n"); got != "t────" {
 			t.Errorf("cut at byte %d shows %q", cut, got)
+		}
+	}
+}
+
+// Writing in pieces shows what writing all at once does.
+func TestRepeaterCutsOutputWhereItDoesNotShow(t *testing.T) {
+	parts := []string{
+		"a", "hello world", " ", "\r\n", "\t", "\b", "─│┌", "世界", "e\u0301", "👩\u200d💻", "🇬🇧", "1\ufe0f\u20e3",
+		"\x1b[31m", "\x1b[1;38;2;10;200;30m", "\x1b[0m", "\x1b[2;3H", "\x1b[K", "\x1b[2J", "\x1b[?1049h", "\x1b[?1049l",
+		"\x1b]2;a title ✳ of some length\x07", "\x1b]8;;https://example.com/a/long/path\x1b\\", "\x1b]8;;\x1b\\",
+		"\x1b(0", "\x1b(B", "\x1bP+q544e;524742\x1b\\", "\x1b7", "\x1b8", "\xff",
+	}
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		var b strings.Builder
+		for range 40 {
+			b.WriteString(parts[rnd.IntN(len(parts))])
+		}
+		output := b.String()
+
+		want, got := vt.NewEmulator(20, 5), vt.NewEmulator(20, 5)
+		_, _ = want.WriteString(output)
+		r := newRepeater(got)
+		for rest := []byte(output); len(rest) > 0; {
+			rest = r.write(rest)
+		}
+		if got.Render() != want.Render() || got.CursorPosition() != want.CursorPosition() || got.ScrollbackLen() != want.ScrollbackLen() {
+			t.Fatalf("%q in pieces shows\n%q, want\n%q", output, got.Render(), want.Render())
 		}
 	}
 }
