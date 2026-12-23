@@ -1,12 +1,15 @@
 package service
 
 import (
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agentdialog"
 	"github.com/thomassbooth/floe/internal/domain"
 )
+
+var errNestedAgent = errors.New("the report is from an agent that the window's own agent runs")
 
 // agentService keeps a track of the agent in each pane, shows it on the pane's
 // window and works out whom to tell when an agent needs someone.
@@ -34,6 +37,8 @@ func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, erro
 	track, outcome := a.tracks[r.Pane].report(r, a.now())
 	a.tracks[r.Pane] = track
 	switch outcome {
+	case reportNested:
+		return nil, false, errNestedAgent
 	case reportOrphaned:
 		return nil, false, nil
 	case reportOvertaken:
