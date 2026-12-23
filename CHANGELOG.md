@@ -3,6 +3,16 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.14.0](https://github.com/thomassbooth/floe/releases/tag/v0.14.0) - 2026-12-23
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.14.0 -->
+
+### Fixes
+* Keep agents' states right when their reports contradict, repeat or go missing by @thomassbooth in https://github.com/thomassbooth/floe/pull/87
+### Changes
+* Replace an old server when a newer floe starts by @thomassbooth in https://github.com/thomassbooth/floe/pull/85
+* Bring Claude Code back to its conversations after a restart by @thomassbooth in https://github.com/thomassbooth/floe/pull/86
+
 ## [v0.13.0](https://github.com/thomassbooth/floe/releases/tag/v0.13.0) - 2026-12-23
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.13.0 -->
