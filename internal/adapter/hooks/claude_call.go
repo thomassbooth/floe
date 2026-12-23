@@ -36,23 +36,16 @@ var claudeCalls = map[string]domain.CallAction{
 	"Edit":            domain.CallEdit,
 }
 
-// call returns the tool call the hook announces, or the ID of the one it
-// says is over.
-func (in ClaudeInput) call() (*domain.ToolCall, string) {
+// ClaudeCall returns what the tool call that the hook announces is about, or nil
+// if it is none that floe can answer for.
+func ClaudeCall(in ClaudeInput) *domain.ToolCall {
 	action, ok := claudeCalls[in.ToolName]
-	if !ok || in.ToolUseID == "" {
-		return nil, ""
-	}
-	switch in.Event {
-	case "PostToolUse", "PostToolUseFailure":
-		return nil, in.ToolUseID
-	case "PreToolUse":
-	default:
-		return nil, ""
+	if !ok || in.ToolUseID == "" || in.Event != "PreToolUse" {
+		return nil
 	}
 	var t claudeCallInput
 	if len(in.ToolInput) > maxCallText || json.Unmarshal(in.ToolInput, &t) != nil {
-		return nil, ""
+		return nil
 	}
 	c := &domain.ToolCall{ID: in.ToolUseID, Action: action, Path: t.FilePath}
 	switch action {
@@ -72,5 +65,5 @@ func (in ClaudeInput) call() (*domain.ToolCall, string) {
 			c.Items = append(c.Items, it)
 		}
 	}
-	return c, ""
+	return c
 }

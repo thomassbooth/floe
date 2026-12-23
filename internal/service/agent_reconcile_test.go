@@ -51,9 +51,28 @@ func (r *reconciled) see(st domain.AgentState, sure bool) {
 	r.loop.check()
 }
 
+// agentView is what the agents in a pane come to.
+type agentView struct {
+	state     domain.AgentState
+	subagents int
+}
+
+func robot(pid int) lifecycle.Origin {
+	return lifecycle.Origin{Harness: "claude", Window: "1", Process: lifecycle.Process{PID: pid, Started: 1}}
+}
+
+func (r *reconciled) view() agentView {
+	var v agentView
+	for _, lead := range r.life.life.In("1") {
+		v.state = max(v.state, shownAs[r.life.life.TeamStatus(lead).State])
+		v.subagents += len(r.life.life.Children(lead))
+	}
+	return v
+}
+
 func (r *reconciled) want(when string, st domain.AgentState, subagents int) {
 	r.t.Helper()
-	if got, want := r.life.view(1), (agentView{state: st, subagents: subagents}); got != want {
+	if got, want := r.view(), (agentView{state: st, subagents: subagents}); got != want {
 		r.t.Fatalf("%s: got %v, want %v", when, got, want)
 	}
 }
@@ -68,7 +87,6 @@ func TestAnAnswerNoOneReportsShowsOnTheScreen(t *testing.T) {
 	r.pass(time.Minute)
 	r.want("while it asks", domain.AgentBlocked, 0)
 	r.see(domain.AgentWorking, true)
-	r.pass(long)
 	r.want("while the call it may make goes on", domain.AgentWorking, 0)
 }
 
@@ -187,7 +205,7 @@ func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
 		last := states[rng.IntN(3)]
 		r.see(last, true)
 		r.pass(2 * long)
-		if got := r.life.view(1).state; got != last {
+		if got := r.view().state; got != last {
 			t.Fatalf("seed %d: the screen says %v, but its lifecycle %v", seed, last, got)
 		}
 		if len(r.loop.apart) > 0 || r.loop.timer != nil {

@@ -270,6 +270,9 @@ type harness struct {
 	svc    *Service
 	cancel context.CancelFunc
 	errc   chan error
+	// agents are those agentIs has spoken for, and pids the last process made up.
+	agents map[domain.PaneID]*paneAgent
+	pids   int
 }
 
 // clock is a time source tests move by hand. Waits made with After end
@@ -316,11 +319,17 @@ func (c *clock) advance(d time.Duration) {
 
 func start(t *testing.T, host *fakeHost) *harness {
 	t.Helper()
+	return startWith(t, host, Options{})
+}
+
+func startWith(t *testing.T, host *fakeHost, opts Options) *harness {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	clk := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	h := &harness{t: t, host: host, clock: clk, cancel: cancel, errc: make(chan error, 1)}
-	h.svc = New(host, Options{Title: "sh", Now: clk.Now, After: clk.After})
+	h := &harness{t: t, host: host, clock: clk, cancel: cancel, errc: make(chan error, 1), agents: map[domain.PaneID]*paneAgent{}, pids: 100}
+	opts.Title, opts.Now, opts.After = "sh", clk.Now, clk.After
+	h.svc = New(host, opts)
 	go func() { h.errc <- h.svc.Run(ctx) }()
 	return h
 }

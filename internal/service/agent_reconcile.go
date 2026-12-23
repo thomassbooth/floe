@@ -40,6 +40,8 @@ type screenSight struct {
 	harness string
 	state   domain.AgentState
 	sure    bool
+	// at is when it was noticed.
+	at time.Time
 }
 
 // finding is what must have happened to the window's agent on harness for its
@@ -72,9 +74,21 @@ func (r *reconcileService) sighted(n domain.PaneNotice) {
 	if n.AtPrompt {
 		r.left(n.Pane)
 	}
-	r.screens[n.Pane] = screenSight{}
+	before, now := r.screens[n.Pane], screenSight{}
 	if n.Agent != domain.AgentNone {
-		r.screens[n.Pane] = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure}
+		now = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure, at: r.now()}
+	}
+	r.screens[n.Pane] = now
+	if before.state == domain.AgentBlocked && now.state == domain.AgentWorking {
+		r.answered(n.Pane, before.at)
+	}
+}
+
+// answered needs no grace: whatever asked had its dialog on the screen by the
+// given time, and that has made way for work.
+func (r *reconcileService) answered(pane domain.PaneID, shown time.Time) {
+	if f := r.amiss(pane); f.claim == (lifecycle.NobodyWaits{}) {
+		r.correct(pane, f, shown)
 	}
 }
 
@@ -219,16 +233,16 @@ func (r *reconcileService) tick() {
 // settle corrects all it can, as one thing can show another: a turn cut short
 // while it asked.
 func (r *reconcileService) settle(pane domain.PaneID) {
-	for f := r.amiss(pane); f != (finding{}) && r.correct(pane, f); {
+	for f := r.amiss(pane); f != (finding{}) && r.correct(pane, f, r.now().Add(-r.grace(pane))); {
 		f = r.amiss(pane)
 	}
 }
 
-// correct reports whether it changed anything. What it says counts as of when
-// the grace began: the screen has had no time to show what was reported since.
-func (r *reconcileService) correct(pane domain.PaneID, f finding) bool {
+// correct reports whether it changed anything. What it says counts as of a time
+// after which the screen may not show yet what was reported.
+func (r *reconcileService) correct(pane domain.PaneID, f finding, asOf time.Time) bool {
 	if !r.life.take(lifecycle.Observation{
-		Who: lifecycle.Origin{Window: paneWindow(pane), Harness: f.harness}, At: r.now().Add(-r.grace(pane)), What: f.claim,
+		Who: lifecycle.Origin{Window: paneWindow(pane), Harness: f.harness}, At: asOf, What: f.claim,
 	}) {
 		return false
 	}

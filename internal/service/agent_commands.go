@@ -13,6 +13,29 @@ var (
 	errNoAgentRunning = errors.New("no agent is running in the window, as its shell is at its prompt; floe run types a command there")
 )
 
+// observeAgent has what came of it on the agent's window before it answers.
+func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
+	if _, ok := s.server.SessionForPane(c.Pane); !ok {
+		return domain.Result{Err: errWindowGone}
+	}
+	news := s.life.observe(c.Observations)
+	s.agents.observed(c, news)
+	res := domain.Result{RunByAnother: s.life.runByAnother(c.Observations)}
+	if c.Dir != "" && !res.RunByAnother {
+		s.host.SetAgentDir(c.Pane, c.Dir)
+	}
+	s.followAgents()
+	return res
+}
+
+// followAgents puts what came of the latest news of agents on their windows.
+func (s *Service) followAgents() {
+	s.reconcile.check()
+	for _, sess := range s.agents.refresh() {
+		s.markDirty(sess.ID())
+	}
+}
+
 func (s *Service) describeAgent(c domain.DescribeAgent) error {
 	sess, ok := s.server.SessionForPane(c.Pane)
 	if !ok {

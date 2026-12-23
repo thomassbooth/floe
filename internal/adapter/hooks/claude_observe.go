@@ -5,10 +5,37 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
+
+type claudeTool struct {
+	Description  string `json:"description"`
+	SubagentType string `json:"subagent_type"`
+	Background   bool   `json:"run_in_background"`
+}
+
+// claudeAgentResult is a finished foreground or launched background subagent.
+type claudeAgentResult struct {
+	Status      string `json:"status"`
+	AgentID     string `json:"agentId"`
+	AgentType   string `json:"agentType"`
+	Description string `json:"description"`
+}
+
+type claudeBackgroundTask struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Status string `json:"status"`
+}
+
+// claudeStopped is what the tool that stops a background task returns.
+type claudeStopped struct {
+	ID   string `json:"task_id"`
+	Type string `json:"task_type"`
+}
 
 // ClaudeObservations puts a hook event in the words of an agent's lifecycle, in
 // order, leaving the time, the process and the window to the caller. It is
@@ -74,6 +101,11 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 			say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
 		case "elicitation_dialog", "elicitation_url_dialog":
 			say(lifecycle.StillWaits{Kind: agent.Input, Text: in.Message})
+		case "":
+			// Older versions have only the message.
+			if strings.Contains(in.Message, "permission") {
+				say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+			}
 		}
 		return out
 	}
@@ -93,12 +125,8 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 	case "UserPromptSubmit":
 		say(lifecycle.PromptTaken{})
 	case "Stop":
-		if known, running := in.runningSubagents(); known {
-			var left lifecycle.ChildrenLeft
-			for _, r := range running {
-				left.Running = append(left.Running, r.ID)
-			}
-			say(left)
+		if running, known := in.runningSubagents(); known {
+			say(lifecycle.ChildrenLeft{Running: running})
 		}
 		say(lifecycle.TurnEnded{How: agent.Completed})
 	case "StopFailure":
@@ -156,4 +184,38 @@ func (in ClaudeInput) childDetails(res claudeAgentResult) lifecycle.Details {
 		Call: in.callID(), Kind: cmp.Or(t.SubagentType, res.AgentType),
 		About: cmp.Or(t.Description, res.Description), Background: t.Background,
 	}
+}
+
+// isClaudeAgentTool also accepts Task, the Agent tool's old name.
+func isClaudeAgentTool(name string) bool { return name == "Agent" || name == "Task" }
+
+// stoppedAgent returns the ID of the subagent that a call stopped. Claude Code
+// runs no SubagentStop for it.
+func (in ClaudeInput) stoppedAgent() (string, bool) {
+	var res claudeStopped
+	if in.Event != "PostToolUse" || in.ToolName != "TaskStop" || json.Unmarshal(in.ToolResponse, &res) != nil {
+		return "", false
+	}
+	return res.ID, res.Type == "local_agent" && res.ID != ""
+}
+
+// runningSubagents returns the IDs of those in the background. It reports false
+// when an older Claude Code does not say.
+func (in ClaudeInput) runningSubagents() (ids []string, known bool) {
+	var tasks []claudeBackgroundTask
+	if in.BackgroundTasks == nil || json.Unmarshal(in.BackgroundTasks, &tasks) != nil {
+		return nil, false
+	}
+	for _, t := range tasks {
+		if t.Type == "subagent" && t.Status == "running" && t.ID != "" {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids, true
+}
+
+func (in ClaudeInput) toolInput() claudeTool {
+	var t claudeTool
+	_ = json.Unmarshal(in.ToolInput, &t)
+	return t
 }
