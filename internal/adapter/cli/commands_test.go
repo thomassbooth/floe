@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -11,8 +11,9 @@ import (
 )
 
 func TestEveryCommandIsDescribedOnce(t *testing.T) {
+	app := New(Options{})
 	seen := map[string]bool{}
-	for _, c := range commands {
+	for _, c := range app.commands {
 		if seen[c.name] {
 			t.Errorf("%s is listed twice", c.name)
 		}
@@ -32,8 +33,9 @@ func TestEveryCommandIsDescribedOnce(t *testing.T) {
 }
 
 func TestEveryOldMessageIsStillACommandForMsg(t *testing.T) {
+	app := New(Options{})
 	for _, m := range script.Messages() {
-		c, ok := findCommand(m.Name)
+		c, ok := app.findCommand(m.Name)
 		if !ok || !c.script {
 			t.Errorf("floe msg %s no longer works", m.Name)
 		}
@@ -41,6 +43,7 @@ func TestEveryOldMessageIsStillACommandForMsg(t *testing.T) {
 }
 
 func TestHelpAboutHelpIsHelp(t *testing.T) {
+	app := New(Options{})
 	null, err := os.Create(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
@@ -50,19 +53,20 @@ func TestHelpAboutHelpIsHelp(t *testing.T) {
 	os.Stdout = null
 	defer func() { os.Stdout = stdout }()
 	for _, args := range [][]string{{"help", "help"}, {"--help", "-h"}, {"help", "run"}, {"run", "--help"}} {
-		if err := runCommand(args); err != nil {
+		if err := app.Run(args); err != nil {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
-	if err := runCommand([]string{"help", "nope"}); exitCode(err) != exitUsage {
+	if err := app.Run([]string{"help", "nope"}); ExitCode(err) != exitUsage {
 		t.Errorf("help for no command: %v", err)
 	}
 }
 
 func TestHelpFitsAnEightyColumnTerminal(t *testing.T) {
+	app := New(Options{})
 	var out bytes.Buffer
-	printUsage(&out)
-	for _, c := range commands {
+	app.printUsage(&out)
+	for _, c := range app.commands {
 		c.printHelp(&out)
 	}
 	for line := range strings.Lines(out.String()) {

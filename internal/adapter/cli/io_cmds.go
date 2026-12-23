@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -31,7 +31,7 @@ const (
 const ioTargetHelp = `  -t TARGET    the window; else this window, inside floe. Outside floe it
                must be given`
 
-func ioCommands() []command {
+func (a *App) ioCommands() []command {
 	return []command{
 		{
 			name: "send-keys", group: groupIO, script: true,
@@ -46,7 +46,7 @@ Every argument is checked before anything is typed. Flags go before the
 keys; "--" ends them, to type text that starts with a dash.
 
 ` + script.TargetHelp,
-			run: sendKeys,
+			run: a.sendKeys,
 		},
 		{
 			name: "run", group: groupIO, script: true,
@@ -65,7 +65,7 @@ wait-output, for instance for a line it echoes when done:
 Flags go before COMMAND; "--" ends them.
 
 ` + script.TargetHelp,
-			run: runInShell,
+			run: a.runInShell,
 		},
 		{
 			name: "read", group: groupIO, script: true,
@@ -76,7 +76,7 @@ Flags go before COMMAND; "--" ends them.
   --scrollback include the window's history above the screen
 
 ` + script.TargetHelp,
-			run: func(args []string) error { return readWindow("read", args, false) },
+			run: func(args []string) error { return a.readWindow("read", args, false) },
 		},
 		{
 			name: "wait-output", group: groupIO, script: true,
@@ -97,12 +97,12 @@ on screen. It prints the last line that matches, and exits 3 if the
 window closes first.
 
 ` + script.TargetHelp,
-			run: waitOutput,
+			run: a.waitOutput,
 		},
 	}
 }
 
-func sendKeys(args []string) error {
+func (a *App) sendKeys(args []string) error {
 	flags := newFlags("send-keys")
 	target := flags.String("t", "", "the window to type into")
 	literal := flags.Bool("l", false, "type every argument as text")
@@ -114,16 +114,16 @@ func sendKeys(args []string) error {
 	if err != nil {
 		return usageErr(fmt.Errorf("send-keys: %w", err))
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		w, err := c.target(*target)
 		if err != nil {
 			return err
 		}
-		return request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.SendKeys{Keys: keys}}).Err
+		return Request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.SendKeys{Keys: keys}}).Err
 	})
 }
 
-func runInShell(args []string) error {
+func (a *App) runInShell(args []string) error {
 	flags := newFlags("run")
 	target := flags.String("t", "", "the window to run in")
 	rest, err := parseFlags(flags, args)
@@ -134,7 +134,7 @@ func runInShell(args []string) error {
 	if strings.TrimSpace(line) == "" {
 		return usageErr(fmt.Errorf("run takes the COMMAND to run (%s)", helpHint(flags)))
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		w, err := c.target(*target)
 		if err != nil {
 			return err
@@ -145,7 +145,7 @@ func runInShell(args []string) error {
 		if err := c.waitReady(w); err != nil {
 			return err
 		}
-		if err := request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.RunCommand{Line: line}}).Err; err != nil {
+		if err := Request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.RunCommand{Line: line}}).Err; err != nil {
 			return fmt.Errorf("%s: %w", w.Target(), err)
 		}
 		return nil
@@ -153,7 +153,7 @@ func runInShell(args []string) error {
 }
 
 func (c *serverConn) waitReady(win domain.WindowInfo) error {
-	if err := request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
+	if err := Request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
 		return &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}
 	}
 	giveUp := time.After(readyWait)
@@ -195,7 +195,7 @@ func (c *serverConn) target(target string) (domain.WindowInfo, error) {
 
 // readWindow with positional also takes the window without -t, as floe
 // agent read does.
-func readWindow(name string, args []string, positional bool) error {
+func (a *App) readWindow(name string, args []string, positional bool) error {
 	flags := newFlags(name)
 	target := flags.String("t", "", "the window to read")
 	lines := flags.Int("lines", 0, "print only the last N lines")
@@ -217,7 +217,7 @@ func readWindow(name string, args []string, positional bool) error {
 	if *lines < 0 {
 		return usageErr(fmt.Errorf("%s: --lines must not be negative", name))
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		win, err := c.target(*target)
 		if err != nil {
 			return err
@@ -236,7 +236,7 @@ func readWindow(name string, args []string, positional bool) error {
 	})
 }
 
-func waitOutput(args []string) error {
+func (a *App) waitOutput(args []string) error {
 	flags := newFlags("wait-output")
 	target := flags.String("t", "", "the window to watch")
 	match := flags.String("match", "", "text to wait for")
@@ -254,7 +254,7 @@ func waitOutput(args []string) error {
 	if err != nil {
 		return usageErr(fmt.Errorf("wait-output: %w (%s)", err, helpHint(flags)))
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		win, err := c.target(*target)
 		if err != nil {
 			return err
@@ -285,7 +285,7 @@ func lineMatcher(match, pattern string) (func(string) bool, string, error) {
 // waitFor returns the last line that matches. The server signals each
 // change to the window's screen, so it reads the text only then.
 func (c *serverConn) waitFor(win domain.WindowInfo, matches func(string) bool, want string, scrollback bool, timeout time.Duration) (string, error) {
-	if err := request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
+	if err := Request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
 		return "", &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}
 	}
 	interrupted := make(chan os.Signal, 1)

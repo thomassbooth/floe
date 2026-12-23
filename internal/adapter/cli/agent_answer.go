@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -14,7 +14,7 @@ import (
 // itself when a step has no effect.
 const answerTimeout = 60 * time.Second
 
-func answerAgent(args []string) error {
+func (a *App) answerAgent(args []string) error {
 	flags := newFlags("agent answer")
 	id := flags.String("id", "", "the question's id, from agent list --json")
 	rest, err := parseArgs(flags, args)
@@ -33,7 +33,7 @@ func answerAgent(args []string) error {
 			return usageErr(fmt.Errorf("agent answer: %q: %w", arg, err))
 		}
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}
