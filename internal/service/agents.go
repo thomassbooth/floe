@@ -20,6 +20,8 @@ type agentService struct {
 	tracks map[domain.PaneID]agentTrack
 	// sent is what clients were last sent.
 	sent []domain.WindowInfo
+	// changed is set until compareService has looked.
+	changed bool
 	// timer fires when the subagent that finished longest ago may be due to go.
 	timer <-chan time.Time
 }
@@ -61,7 +63,20 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 }
 
 func (a *agentService) show(sess *domain.Session, pane domain.PaneID) bool {
+	a.changed = true
 	return sess.SetAgent(pane, a.tracks[pane].agent(), a.now(), a.watched(sess, pane))
+}
+
+// view is what a pane's agent shows as, and whether it reported any of it.
+func (a *agentService) view(pane domain.PaneID) (v agentView, reported bool) {
+	t := a.tracks[pane]
+	v.state = t.agent().State
+	for _, x := range t.tasks {
+		if !x.Finished() {
+			v.subagents++
+		}
+	}
+	return v, t.said.state != domain.AgentNone
 }
 
 func (a *agentService) due() <-chan time.Time {

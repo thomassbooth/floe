@@ -1,15 +1,19 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 // hookTimeout bounds how much a stuck server can slow an agent down.
@@ -76,7 +80,8 @@ func (a *App) describeAgent(args []string) error {
 func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so the order they started in orders
 	// their reports.
-	seq := time.Now().UnixNano()
+	now := time.Now()
+	seq := now.UnixNano()
 	pane, err := currentPane()
 	if err != nil || pane == 0 {
 		return fmt.Errorf("not inside floe")
@@ -84,13 +89,16 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	if parseErr != nil {
 		return parseErr
 	}
+	// First, as the agent may be about to exit.
+	above := process.Ancestors(os.Getpid())
 	in, err := readHookInput(os.Stdin)
 	if err != nil {
 		return err
 	}
-	reports, err := hookReports(in, args)
-	if err != nil {
-		return err
+	observed := hookObservations(in, pane, now, above)
+	reports, reportsErr := hookReports(in, args)
+	if reportsErr != nil && len(observed) == 0 {
+		return reportsErr
 	}
 	for i := range reports {
 		reports[i].Pane, reports[i].Kind, reports[i].Seq = pane, kind, seq
@@ -105,10 +113,31 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 		return err
 	}
 	defer client.Close()
-	if err := send(client, hookTimeout, reports...); err != nil {
+	err = reportsErr
+	if err == nil {
+		if err = send(client, hookTimeout, reports...); err == nil {
+			err = addContext(os.Stdout, client, in, pane)
+		}
+	}
+	if len(observed) == 0 {
 		return err
 	}
-	return addContext(os.Stdout, client, in, pane)
+	return errors.Join(err, requestWithin(client, domain.ObserveAgent{Observations: observed}, hookTimeout).Err)
+}
+
+// hookObservations is what a hook run below the processes above says happened.
+// The nearest is the shell that runs the hook's command, and the one that
+// started it is the agent.
+func hookObservations(in hooks.ClaudeInput, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
+	out := hooks.ClaudeObservations(in)
+	for i := range out {
+		out[i].At = at
+		out[i].Who.Window = strconv.Itoa(int(pane))
+		if len(above) > 1 {
+			out[i].Who.Process, out[i].Who.Outer = above[1], above[2:]
+		}
+	}
+	return out
 }
 
 // addContext prints what the hook adds to the agent's context, if anything.

@@ -33,10 +33,12 @@ flowchart LR
         domain["<b>domain</b><br/>sessions, windows, layout rules"]
         terminal["<b>terminal</b><br/>shells, programs, PTYs,<br/>screens, agents"]
         store[("<b>store</b><br/>sessions.json")]
+        process["<b>process</b><br/>when agents' processes end"]
         rserver --> service
         service --> domain
         service -- "PaneHost port" --> terminal
         service -- "SessionStore port" --> store
+        service -- "ProcessWatcher port" --> process
     end
 
     you --> ui
@@ -71,14 +73,15 @@ flowchart TB
         opener["<b>opener</b>"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
+        process["<b>process</b>"]
     end
 
     subgraph core["Core"]
         service["<b>service</b>"]
         agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
-        domain["<b>domain</b><br/>imports nothing"]
-        agent["<b>agent</b><br/>what agents are;<br/>not used yet"]
-        lifecycle["<b>lifecycle</b><br/>what is seen of agents;<br/>not used yet"]
+        domain["<b>domain</b><br/>sessions, windows,<br/>commands, events"]
+        agent["<b>agent</b><br/>what agents are;<br/>not shown yet"]
+        lifecycle["<b>lifecycle</b><br/>what is seen of agents;<br/>not shown yet"]
     end
 
     subgraph helpers["Pure helpers"]
@@ -91,18 +94,20 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain
-    cmd --> terminal & store & settings & socket & opener
-    cli --> hooks & worktree & script & input & domain
+    cmd --> terminal & store & settings & socket & opener & process
+    cli --> hooks & worktree & process & script & input & domain & lifecycle
     ui --> input & theme & domain
     remote --> protocol & queue & domain
     terminal --> domain & queue
     store --> domain & atomicfile
     hooks --> domain & atomicfile & lifecycle & agent
     settings --> atomicfile & input & theme
-    service --> agentdialog & domain & queue
+    process --> lifecycle & queue
+    service --> agentdialog & domain & lifecycle & agent & queue
+    domain --> lifecycle
     agentdialog --> domain
     lifecycle --> agent
-    protocol --> domain
+    protocol --> domain & lifecycle
     input --> domain
     script --> input & domain
 
@@ -112,19 +117,19 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentdialog,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,opener,hooks,worktree outStyle
+    class terminal,store,settings,socket,opener,hooks,worktree,process outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
-| Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle. Not used yet |
-| Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means. Not used yet |
+| Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle. Not shown yet |
+| Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means. Not shown yet |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees, when processes end |
 | Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -320,7 +325,8 @@ than instructions, since one agent's words end up in another's context.
 
 What the service knows of an agent today is shaped by Claude Code's hooks.
 `internal/agent` is floe's own model, which knows no harness, and which
-harnesses will be translated into. Nothing uses it yet.
+harnesses are translated into. The server keeps it beside the old tracking, but
+shows only the old one yet: see [Side by side](#side-by-side).
 
 ```
 Agent         a logical worker, and who spawned it
@@ -350,7 +356,7 @@ Agent         a logical worker, and who spawned it
   model to know. Nor is a parent about to wake for a finished subagent: whoever
   announces that a team is done should wait a moment first.
 
-`internal/lifecycle` feeds that model. An adapter will put what it hears or sees
+`internal/lifecycle` feeds that model. An adapter puts what it hears or sees
 in the words of an `Observation` (who, when, which turn, and a claim such as
 `TurnEnded`), leaving out its harness's quirks but not judging what it means.
 Then:
@@ -394,8 +400,33 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
 
 Floe's installed hooks do not include `PermissionRequest` and `Interrupt` yet.
 
-What no one reports, such as an interrupt that a harness says nothing of, is
-still to be found by comparing with the screen and the process.
+#### Side by side
+
+A hook sends both a `ReportAgent`, for the old tracking, and an `ObserveAgent`
+with its observations. It runs in a shell that the agent started, so the
+hook's grandparent is the agent's process, and those above it tell whether
+that agent is itself run by another (`adapter/process`). `lifeService`
+(`service/agent_life.go`) feeds the observations to a `Lifecycle`, and has every
+process it hears of watched, so that an agent that is killed ends too. It
+forgets agents a day after they stopped running.
+
+`compareService` (`service/agent_compare.go`) holds the two against each other for
+every pane whose agent has hooks: the state, and how many subagents run.
+Where they stay apart for a second it says so in `server.log`, and again once
+they agree:
+
+```
+agent in pane 7: shown as working, but by its lifecycle blocked; last heard lifecycle.Asked 1.05s ago; screen says blocked
+agent in pane 7: both say blocked, after 5.92s apart
+```
+
+These lines are to show what the new model still misses, and never say what the
+agent does or was asked. The old tracking and the comparison go once the new
+one is shown.
+
+What no one reports is still to be found by comparing with the screen: an
+interrupt that a harness says nothing of, or that a permission was given, which
+Claude Code tells only once the call it was for is over.
 
 ### Where the screen rules come from
 

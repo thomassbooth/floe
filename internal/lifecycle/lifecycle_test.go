@@ -14,7 +14,7 @@ var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func at(sec float64) time.Time { return epoch.Add(time.Duration(sec * float64(time.Second))) }
 
-func pid(n int) Process { return Process{PID: n, Started: epoch} }
+func pid(n int) Process { return Process{PID: n, Started: 1} }
 
 // robot is a made-up harness that says all there is to say. Tests leave out
 // what they are about.
@@ -87,7 +87,7 @@ func TestAProcessIsOneExecution(t *testing.T) {
 	// So is one with the same PID, which the system uses again.
 	f.see(Origin{Process: pid(2), Window: "w1"}, 6, "", Ended{agent.Crashed})
 	again := robot(2, "c4")
-	again.Process.Started = at(7)
+	again.Process.Started = 7
 	f.see(again, 7, "", Began{})
 	f.want("agent-1#1 exited", "agent-2#1 exited", "agent-3#1 idle")
 }
@@ -468,4 +468,49 @@ func TestARetiredAgentIsForgotten(t *testing.T) {
 	f.refuse(ErrLate, robot(1, "c1"), 3, "t1", PromptTaken{})
 	f.see(robot(2, "c1"), 4, "", Began{})
 	f.want("agent-2#1 idle")
+}
+
+func TestTheAgentsInAWindow(t *testing.T) {
+	f := start(t)
+	in := func(when string, window string, want ...agent.ID) {
+		t.Helper()
+		if got := f.l.In(window); !slices.Equal(got, want) {
+			t.Fatalf("%s: in %s are %v, want %v", when, window, got, want)
+		}
+	}
+	first, second, elsewhere := robot(1, "c1"), robot(2, "c2"), robot(3, "c3")
+	elsewhere.Window = "w2"
+	f.see(first, 1, "", Began{})
+	f.see(second, 2, "", Began{})
+	f.see(elsewhere, 3, "", Began{})
+	f.see(first.childOf("a"), 4, "", Began{})
+	f.see(first.childOf("b"), 5, "", Began{})
+	inner := robot(4, "c4")
+	inner.Outer = []Process{pid(1)}
+	f.see(inner, 6, "", Began{})
+	in("all there", "w1", "agent-1", "agent-2")
+	in("all there", "w2", "agent-3")
+	in("all there", "w3")
+	if got, want := f.l.Children("agent-1"), []agent.ID{"agent-4", "agent-5"}; !slices.Equal(got, want) {
+		t.Errorf("children are %v, want %v without the one in a process of its own", got, want)
+	}
+	f.see(first.childOf("a"), 7, "", Ended{agent.Finished})
+	if got, want := f.l.Children("agent-1"), []agent.ID{"agent-5"}; !slices.Equal(got, want) {
+		t.Errorf("children are %v, want %v once one ended", got, want)
+	}
+	f.see(first, 8, "", Ended{agent.Finished})
+	in("one ended", "w1", "agent-2")
+}
+
+func TestOnlyAgentsLongGoneAreRetired(t *testing.T) {
+	f := start(t)
+	f.see(robot(1, "c1"), 1, "", Began{})
+	f.see(robot(2, "c2"), 2, "", Began{})
+	f.see(robot(3, "c3"), 3, "", Began{})
+	f.see(robot(1, "c1"), 4, "", Ended{agent.Finished})
+	f.see(robot(2, "c2"), 6, "", Ended{agent.Finished})
+	f.l.RetireBefore(at(5))
+	f.want("agent-2#1 exited", "agent-3#1 idle")
+	// Late news of it brings nothing back.
+	f.refuse(ErrLate, robot(1, "c1"), 3.5, "t1", PromptTaken{})
 }

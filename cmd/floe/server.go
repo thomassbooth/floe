@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
@@ -103,9 +104,12 @@ func serve(ready func(string)) error {
 		PaneEnv: cli.PaneEnv,
 	})
 	defer host.Close()
+	processes := process.NewWatcher()
+	defer processes.Close()
 	svc := service.New(host, service.Options{
-		Title: filepath.Base(shell),
-		Store: openStore(),
+		Title:     filepath.Base(shell),
+		Store:     openStore(),
+		Processes: processes,
 	})
 
 	runCtx, stopRun := signal.NotifyContext(context.Background(), syscall.SIGTERM)

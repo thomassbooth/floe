@@ -12,6 +12,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 func TestParseArgsTakesFlagsAnywhere(t *testing.T) {
@@ -260,5 +261,28 @@ func TestHookReportsFromClaudeCodesInput(t *testing.T) {
 	}
 	if _, err := hookReports(hooks.ClaudeInput{Event: "Notification", NotificationType: "auth_success"}, nil); err == nil {
 		t.Fatal("an event that says nothing should report nothing")
+	}
+}
+
+func TestAHookIsFromTheProcessThatRanItsShell(t *testing.T) {
+	in := hooks.ClaudeInput{Event: "SessionStart", SessionID: "c1"}
+	at := time.Unix(5, 0)
+	shell, agent, outer := lifecycle.Process{PID: 4, Started: 40}, lifecycle.Process{PID: 3, Started: 30}, lifecycle.Process{PID: 2, Started: 20}
+	got := hookObservations(in, 7, at, []lifecycle.Process{shell, agent, outer})
+	want := []lifecycle.Observation{{
+		Who:  lifecycle.Origin{Harness: "claude", Conversation: "c1", Window: "7", Process: agent, Outer: []lifecycle.Process{outer}},
+		At:   at,
+		What: lifecycle.Began{},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	want[0].Who.Outer = []lifecycle.Process{}
+	if got := hookObservations(in, 7, at, []lifecycle.Process{shell, agent}); !reflect.DeepEqual(got, want) {
+		t.Errorf("with nothing above it: got %+v, want %+v", got, want)
+	}
+	// Whoever ran the shell has gone, so there is no telling who it was.
+	if got := hookObservations(in, 7, at, []lifecycle.Process{shell}); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
+		t.Errorf("got %+v, want no process", got)
 	}
 }

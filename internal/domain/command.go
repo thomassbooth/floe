@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/thomassbooth/floe/internal/lifecycle"
+
 // Command is a request from a client, applied by the service. Window
 // commands act on the client's session, and a zero window ID or Window
 // means the focused window.
@@ -234,6 +236,12 @@ type ReportAgent struct {
 	CallEnded string
 }
 
+// ObserveAgent passes on what an agent's hook says happened, in order. The
+// window it names is its pane's ID.
+type ObserveAgent struct {
+	Observations []lifecycle.Observation
+}
+
 // DescribeAgent says in a sentence what the agent in Pane is doing, for other
 // agents to read. It stands until the next one, a new conversation or the
 // agent's exit.
@@ -355,6 +363,7 @@ func (SendKey) command()          {}
 func (Paste) command()            {}
 func (Scripted) command()         {}
 func (ReportAgent) command()      {}
+func (ObserveAgent) command()     {}
 func (DescribeAgent) command()    {}
 func (ListWindows) command()      {}
 func (CreateWindow) command()     {}

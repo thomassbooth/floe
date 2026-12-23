@@ -49,8 +49,10 @@ type Origin struct {
 
 // Process is a process for good, as the system uses a PID again.
 type Process struct {
-	PID     int
-	Started time.Time
+	PID int
+	// Started is when it started, in whatever measure the system has. It is
+	// only ever compared.
+	Started int64
 }
 
 func (p Process) known() bool { return p.PID != 0 }

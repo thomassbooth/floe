@@ -21,6 +21,8 @@ type Options struct {
 	After func(time.Duration) <-chan time.Time
 	// Store keeps sessions between runs; nil keeps nothing.
 	Store SessionStore
+	// Processes tells of agents' ends; nil leaves it to their hooks.
+	Processes ProcessWatcher
 }
 
 // Service is the entry point to the service layer.
@@ -40,6 +42,8 @@ type Service struct {
 	input     *inputService
 	activity  *activityService
 	agents    *agentService
+	life      *lifeService
+	compare   *compareService
 	answers   *answerService
 	prompts   *promptService
 	// dirty lists sessions whose layout must be republished.
@@ -62,6 +66,7 @@ func New(host PaneHost, opts Options) *Service {
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
 	agents := newAgentService(server, opts.Now, opts.After)
+	life := newLifeService(opts.Processes, opts.Now)
 	return &Service{
 		host:      host,
 		inbox:     queue.New[request](),
@@ -75,6 +80,8 @@ func New(host PaneHost, opts Options) *Service {
 		input:     newInputService(host, activity),
 		activity:  activity,
 		agents:    agents,
+		life:      life,
+		compare:   newCompareService(server, agents, life, opts.Now, opts.After),
 		answers:   newAnswerService(server, host, agents, activity, opts.Now, opts.After),
 		prompts:   newPromptService(server, host, activity, opts.Now, opts.After),
 		dirty:     make(map[domain.SessionID]bool),

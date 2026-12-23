@@ -4,10 +4,12 @@ import (
 	"encoding/gob"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 // Every concrete type that travels inside an interface must be registered
-// with gob. The tests check these lists against the domain package.
+// with gob. The tests check these lists against the domain and
+// lifecycle packages.
 var (
 	messages = []Message{
 		Hello{}, Welcome{}, Apply{}, CommandRequest{}, CommandReply{},
@@ -25,7 +27,7 @@ var (
 		domain.CloseWindow{}, domain.SendKey{}, domain.SendMouse{},
 		domain.Paste{}, domain.MinimizeWindow{}, domain.RestoreMinimized{},
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
-		domain.ReportAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
+		domain.ReportAgent{}, domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{}, domain.WatchPane{},
 		domain.PromptAgent{}, domain.AnswerAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{},
@@ -34,6 +36,11 @@ var (
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},
 		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{},
 		domain.AgentNeedsYou{},
+	}
+	claims = []lifecycle.Claim{
+		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{},
+		lifecycle.ToolBegan{}, lifecycle.ToolEnded{}, lifecycle.Asked{}, lifecycle.StillWaits{},
+		lifecycle.Settled{}, lifecycle.ChildAnnounced{}, lifecycle.ChildDescribed{},
 	}
 )
 
@@ -46,6 +53,9 @@ func init() {
 	}
 	for _, e := range events {
 		gob.Register(e)
+	}
+	for _, c := range claims {
+		gob.Register(c)
 	}
 	gob.Register(Error{})
 }
