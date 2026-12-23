@@ -26,6 +26,11 @@ const killGrace = 2 * time.Second
 
 const scrollbackLines = 10_000
 
+// maxHold is about how long output may keep a pane locked. A line feed is slow
+// once the history is full, so one read of a flood can take 20 ms, and typing
+// in any window waits for the pane.
+const maxHold = time.Millisecond
+
 // maxClipboard keeps a runaway program from flooding the clipboard.
 const maxClipboard = 1 << 20
 
@@ -298,10 +303,7 @@ func (p *pane) readOutput(changed func()) {
 		n, err := p.pty.Read(buf)
 		if n > 0 {
 			for rest := buf[:n]; len(rest) > 0; {
-				p.mu.Lock()
-				rest = p.repeater.write(rest)
-				p.seq++
-				p.mu.Unlock()
+				rest = p.show(rest)
 			}
 			changed()
 		}
@@ -309,6 +311,17 @@ func (p *pane) readOutput(changed func()) {
 			return
 		}
 	}
+}
+
+// show writes output to the screen for up to maxHold and returns the rest.
+func (p *pane) show(output []byte) []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.seq++
+	for start := time.Now(); len(output) > 0 && time.Since(start) < maxHold; {
+		output = p.repeater.write(output)
+	}
+	return output
 }
 
 func (p *pane) forwardInput() {

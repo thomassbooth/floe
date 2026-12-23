@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
@@ -53,11 +54,21 @@ func newRepeater(emu *vt.Emulator) *repeater {
 	return r
 }
 
-// write writes output up to and including its first repeat and returns the
-// rest, so that the caller can let go of the pane's lock in between: output
-// full of long repeats would otherwise hold it for seconds.
+// pieceSize is small, since each byte can be a line feed, the slowest of all.
+const pieceSize = 16
+
+// write writes a short piece of output, or up to and including its first
+// repeat, and returns the rest, so that the caller can let go of the pane's
+// lock in between.
+//
+// A piece ends before an ASCII character, since the emulator ends a cluster
+// such as an emoji of several characters where a write ends.
 func (r *repeater) write(output []byte) []byte {
 	for i, b := range output {
+		if i >= pieceSize && b < utf8.RuneSelf {
+			_, _ = r.emu.Write(output[:i])
+			return output[i:]
+		}
 		r.parser.Advance(b)
 		if r.count > 0 {
 			_, _ = r.emu.Write(output[:i+1])

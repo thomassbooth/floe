@@ -258,6 +258,24 @@ func TestHostScrollsIntoHistory(t *testing.T) {
 	}
 }
 
+// Typing in any window waits for a pane's lock, so a flooding program must not
+// keep it for a whole read.
+func TestAFloodLetsGoOfThePaneInBetween(t *testing.T) {
+	p := newPane(domain.Size{W: 80, H: 24}, "sh", "", domain.Program{}, func(domain.NoticeKind, string) {}, func() {})
+	flood := []byte(strings.Repeat("y\r\n", scrollbackLines))
+	turns := 0
+	for rest := flood; len(rest) > 0; turns++ {
+		rest = p.show(rest)
+	}
+	// It all takes at least tens of milliseconds on any machine.
+	if turns < 5 {
+		t.Fatalf("%d lines took the lock only %d times", scrollbackLines, turns)
+	}
+	if got := p.state().Scrollback; got < scrollbackLines-24 {
+		t.Fatalf("only %d lines were kept", got)
+	}
+}
+
 func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
