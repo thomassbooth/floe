@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/input"
 )
 
 var area = domain.Rect{W: 100, H: 30}
@@ -23,8 +26,17 @@ var (
 	right = domain.Rect{X: 50, W: 50, H: 30}
 )
 
-func settled(s domain.Snapshot) Model {
-	return Model{animate: true, snap: s}
+// settled shows s on a screen of just its size, with animations on.
+func settled(t *testing.T, s domain.Snapshot) *Model {
+	t.Helper()
+	return &shown(t, s, true).m
+}
+
+func shown(t *testing.T, s domain.Snapshot, animations bool) *client {
+	t.Helper()
+	c := openClient(t, Config{Keymap: input.DefaultKeymap(), Animations: animations}, area.W, area.H+statusBarHeight)
+	c.show(s)
+	return c
 }
 
 func (m *Model) at(d time.Duration) {
@@ -45,7 +57,7 @@ func TestLerpRectMovesEdges(t *testing.T) {
 }
 
 func TestSplitAnimatesBothWindows(t *testing.T) {
-	m := settled(snapOf(full))
+	m := settled(t, snapOf(full))
 	if cmd := m.setLayout(snapOf(left, right)); cmd == nil || m.anim == nil {
 		t.Fatal("a split should start an animation")
 	}
@@ -74,7 +86,7 @@ func TestSplitAnimatesBothWindows(t *testing.T) {
 }
 
 func TestSmallMovesJump(t *testing.T) {
-	m := settled(snapOf(left, right))
+	m := settled(t, snapOf(left, right))
 	nudged := snapOf(domain.Rect{W: 52, H: 30}, domain.Rect{X: 52, W: 48, H: 29})
 	if m.setLayout(nudged); m.anim != nil {
 		t.Fatal("a nudge of two cells should not animate")
@@ -82,7 +94,7 @@ func TestSmallMovesJump(t *testing.T) {
 }
 
 func TestRedrawsDoNotRestartAnAnimation(t *testing.T) {
-	m := settled(snapOf(full))
+	m := settled(t, snapOf(full))
 	m.setLayout(snapOf(left, right))
 	m.at(animDuration / 2)
 	anim := m.anim
@@ -95,7 +107,7 @@ func TestRedrawsDoNotRestartAnAnimation(t *testing.T) {
 }
 
 func TestNewLayoutMidwayStartsFromWhereWindowsAre(t *testing.T) {
-	m := settled(snapOf(full))
+	m := settled(t, snapOf(full))
 	m.setLayout(snapOf(left, right))
 	m.at(animDuration / 2)
 	midway := m.drawnFrame(m.snap.Windows[0])
@@ -109,15 +121,17 @@ func TestNewLayoutMidwayStartsFromWhereWindowsAre(t *testing.T) {
 }
 
 func TestNoAnimationWhen(t *testing.T) {
+	dragging := shown(t, snapOf(full), true)
+	dragging.press(20, 0, tea.ModCtrl)
 	for name, tc := range map[string]struct {
-		m    Model
+		m    *Model
 		next domain.Snapshot
 	}{
-		"turned off":        {Model{snap: snapOf(full)}, snapOf(left, right)},
-		"attaching":         {settled(domain.Snapshot{}), snapOf(left, right)},
-		"dragging":          {Model{animate: true, snap: snapOf(full), drag: &drag{}}, snapOf(left)},
-		"switching session": {settled(snapOf(full)), func() domain.Snapshot { s := snapOf(left, right); s.Session = 2; return s }()},
-		"resizing the terminal": {settled(snapOf(full)), func() domain.Snapshot {
+		"turned off":        {&shown(t, snapOf(full), false).m, snapOf(left, right)},
+		"attaching":         {settled(t, domain.Snapshot{}), snapOf(left, right)},
+		"dragging":          {&dragging.m, snapOf(left)},
+		"switching session": {settled(t, snapOf(full)), func() domain.Snapshot { s := snapOf(left, right); s.Session = 2; return s }()},
+		"resizing the terminal": {settled(t, snapOf(full)), func() domain.Snapshot {
 			s := snapOf(domain.Rect{W: 80, H: 30})
 			s.Area.W = 80
 			return s
