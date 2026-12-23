@@ -265,10 +265,12 @@ func TestHookReportsFromClaudeCodesInput(t *testing.T) {
 }
 
 func TestAHookIsFromTheProcessThatRanItsShell(t *testing.T) {
-	in := hooks.ClaudeInput{Event: "SessionStart", SessionID: "c1"}
+	in := func() []lifecycle.Observation {
+		return hooks.ClaudeObservations(hooks.ClaudeInput{Event: "SessionStart", SessionID: "c1"})
+	}
 	at := time.Unix(5, 0)
 	shell, agent, outer := lifecycle.Process{PID: 4, Started: 40}, lifecycle.Process{PID: 3, Started: 30}, lifecycle.Process{PID: 2, Started: 20}
-	got := hookObservations(in, 7, at, []lifecycle.Process{shell, agent, outer})
+	got := seenFrom(in(), 7, at, []lifecycle.Process{shell, agent, outer})
 	want := []lifecycle.Observation{{
 		Who:  lifecycle.Origin{Harness: "claude", Conversation: "c1", Window: "7", Process: agent, Outer: []lifecycle.Process{outer}},
 		At:   at,
@@ -278,11 +280,11 @@ func TestAHookIsFromTheProcessThatRanItsShell(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	want[0].Who.Outer = []lifecycle.Process{}
-	if got := hookObservations(in, 7, at, []lifecycle.Process{shell, agent}); !reflect.DeepEqual(got, want) {
+	if got := seenFrom(in(), 7, at, []lifecycle.Process{shell, agent}); !reflect.DeepEqual(got, want) {
 		t.Errorf("with nothing above it: got %+v, want %+v", got, want)
 	}
 	// Whoever ran the shell has gone, so there is no telling who it was.
-	if got := hookObservations(in, 7, at, []lifecycle.Process{shell}); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
+	if got := seenFrom(in(), 7, at, []lifecycle.Process{shell}); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
 		t.Errorf("got %+v, want no process", got)
 	}
 }
