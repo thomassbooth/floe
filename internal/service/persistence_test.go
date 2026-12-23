@@ -19,6 +19,7 @@ type fakeStore struct {
 	// backups counts calls to Backup, which fails with backupErr.
 	backups   int
 	backupErr error
+	saveErr   error
 }
 
 func (s *fakeStore) Load() ([]domain.SavedSession, error) { return s.loaded, s.loadErr }
@@ -34,7 +35,13 @@ func (s *fakeStore) Save(sessions []domain.SavedSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.saves = append(s.saves, sessions)
-	return nil
+	return s.saveErr
+}
+
+func (s *fakeStore) failSaves(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saveErr = err
 }
 
 func (s *fakeStore) last() ([]domain.SavedSession, int) {
@@ -177,4 +184,30 @@ func eventually3s(t *testing.T, cond func() bool) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+func TestServiceTellsWhoeverAttachesThatSavingFails(t *testing.T) {
+	store := &fakeStore{saveErr: errors.New("disk full")}
+	h := startWithStore(t, newFakeHost(), store)
+	first := h.open()
+	if failed := first.failure(); !errors.Is(failed.Err, store.saveErr) {
+		t.Fatalf("got %v", failed.Err)
+	}
+	second := h.connect()
+	second.apply(domain.AttachSession{})
+	if failed := second.failure(); !errors.Is(failed.Err, store.saveErr) {
+		t.Fatalf("got %v", failed.Err)
+	}
+
+	// Once saving works again, there is nothing to tell.
+	store.failSaves(nil)
+	first.apply(domain.SplitWindow{Dir: domain.Right})
+	eventually3s(t, func() bool { return h.svc.persist.saveErr() == nil })
+	third := h.connect()
+	third.apply(domain.AttachSession{})
+	third.layoutUntil(windows(2))
+	if r := result(t, third.c.Request(domain.RenameWindow{Name: "done"})); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	third.layoutUntil(func(s domain.Snapshot) bool { return s.Windows[0].Name == "done" || s.Windows[1].Name == "done" })
 }
