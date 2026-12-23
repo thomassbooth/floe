@@ -408,7 +408,7 @@ With the hooks floe also knows every subagent Claude Code starts, with
 what it was asked to do. A window stays at work while a subagent it started still
 runs, and a subagent that asks for permission makes its window ask. If
 you installed the hooks with an older floe, run the install again to add
-the one for subagents finishing.
+those for subagents, permission and interrupts.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
@@ -433,9 +433,10 @@ versions, so floe asks `claude --version` and installs those yours knows.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
-over what floe sees on its screen, until the screen clearly shows it has
-moved on, as when you press escape to interrupt Claude Code or to say no
-to it, which older versions run no hook for.
+over what floe sees on its screen, unless the screen clearly shows
+something else for a couple of seconds, as when you press escape to
+interrupt Claude Code, which older versions run no hook for. When several
+agents run in one window, it shows the one that most needs you.
 
 What you see:
 

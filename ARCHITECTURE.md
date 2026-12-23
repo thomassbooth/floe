@@ -80,8 +80,8 @@ flowchart TB
         service["<b>service</b>"]
         agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
         domain["<b>domain</b><br/>sessions, windows,<br/>commands, events"]
-        agent["<b>agent</b><br/>what agents are;<br/>not shown yet"]
-        lifecycle["<b>lifecycle</b><br/>what is seen of agents;<br/>not shown yet"]
+        agent["<b>agent</b><br/>what agents are"]
+        lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
     end
 
     subgraph helpers["Pure helpers"]
@@ -124,8 +124,8 @@ flowchart TB
 | Layer | Packages | Job |
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
-| Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle. Not shown yet |
-| Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means. Not shown yet |
+| Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
+| Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
@@ -221,29 +221,40 @@ agent's rules, which are data in `adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
 shell is back at its prompt. The agent can also say for itself: a Claude
 Code hook, put in place by `floe agent install claude` (`adapter/hooks`),
-runs `floe agent report --hook`, which works out the state from the hook's
-event and sends `ReportAgent`.
+runs `floe agent report --hook`, which puts the hook's event in the words of
+floe's own model and sends that as `ObserveAgent`.
 
-The hooks say more than the state (`adapter/hooks/claude_report.go`):
-they bring news of the agent's subagents, which Claude Code tells apart by an `agent_id` on their events.
-Such a report carries a `TaskReport` and leaves the agent's own state
-alone. `domain.UpdateTasks` matches a subagent to the call that announced
-it, by kind and in order, since the announcement comes before the
-subagent has an ID. `SubagentStart` does not count here: it runs beside the
-hook that ties the ID to the call, so it can come first and be matched to the
-wrong one. `SettleTasks` finishes those the agent no longer
-lists as running when it stops. A finished subagent stays listed for a
-minute (`taskLinger`), whatever prompts come meanwhile, since Claude Code
-prompts itself when a background subagent finishes. Hooks run side by side, so each agent and
-subagent orders its own reports. The window shows the agent and its
-subagents together: blocked when one of them asks, and at work while one
-still runs, even after the agent itself has stopped.
+`lifeService` (`service/agent_life.go`) keeps that model, described
+[below](#the-model-of-agents), and three things feed it: what hooks observe, the
+end of an agent's process, and the screen, by way of `reconcileService`.
+`agentService` (`service/agents.go`) turns it into what a window shows.
 
-An agent can run another, as with `claude -p` from a script, and that one
-inherits `FLOE_PANE` and so reports for the same window. Reports carry the
-`Conversation` they are from, Claude Code's `session_id`, and one that starts
-while the agent's own goes on is a nested agent's, whose reports are refused.
-`/clear` and `/resume` start another in the same program, so those take over.
+### From the model to the window
+
+The model says what agents are; the domain's `Agent` and `Task` are what the UI,
+the notifications and `floe agent` show of them. An `agentShow`
+(`service/agent_show.go`), one per pane, works out the second from the first and
+adds only what is a matter of showing. The UI never sees the model:
+
+- Of several agents in a pane it shows the one that most needs someone, then the
+  one whose screen it is, then the newest. One that another agent runs, as with
+  `claude -p` from a script, counts with the one that runs it and never takes the
+  window.
+- The state is that of the agent and all that runs inside it (`TeamStatus`):
+  blocked when a subagent asks, and at work while one still runs, even after the
+  agent itself has stopped.
+- A subagent is listed from its start until a minute after its end
+  (`taskLinger`), whatever prompts come meanwhile. A new conversation in the same
+  program leaves those that finished behind.
+- The end of the last subagent often wakes the agent that started it, which Claude
+  Code says some 70 ms later with a prompt of its own. So an agent that rested
+  while its subagents worked counts as working for two seconds more (`wakeGrace`),
+  and is not said to be done twice. The end of its own turn shows at once.
+- With the shell at its prompt no agent shows, but one with a process of its own
+  is not gone: put in the background, it shows again, subagents and all, once it
+  is back or does something.
+
+A turn that failed shows as one that ended: the domain has no state for it yet.
 
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
@@ -255,29 +266,22 @@ worktree, without its process moving, so the directory its hooks name wins
 instead, for the sidebar. `Path` always carries the directory's absolute
 path, for scripts.
 
-Hooks do not run for everything, though: Claude Code before
-2.1.335 runs none when escape cuts a turn short or says no to a question, and
-the old tracking does not take in the one that later versions run. So when the screen
-changes to a state a rule matched, `Sure` on the notice as opposed to a
-state assumed for want of a sign, that stands in for the missing report
-until the agent's next one. It goes for the subagents too: those of an
-interrupted agent have finished unless they run in the background, and none
-waits for an answer once the window asks for none. Only a change counts,
-since the screen still shows the agent at rest for a moment after a hook says
-it took a prompt.
-That is why idle rules have to be as strict as blocked ones: Claude Code
-titles itself idle while it asks, so its idle rule also checks that no
-dialog is open.
+Idle rules for the screen have to be as strict as blocked ones, since a state that
+a rule matched, `Sure` on the notice, corrects what hooks say. Claude Code
+titles itself idle while it asks, so its idle rule also checks that no dialog is
+open.
 
 What a blocked agent asks takes both sources too. The hook that announces a
 tool call carries it as a `ToolCall`, and the watcher reads the dialog on
 the screen (`adapter/terminal/dialog.go`) into a `Dialog`. Only where one of
-the agent's open calls fits everything the dialog shows is there a
+the calls that the model has open for the agent fits everything the dialog shows is there a
 `Question` (`domain/question.go`), so neither a half-drawn screen nor a call
 queued behind another passes for one. Whether a call fits is up to the driver
 in `agentdialog` for the kind of agent the dialog was read from; without one,
 nothing the agent asks can be answered from outside. A dialog that fits a
-subagent's call gives none, as does one that names a subagent.
+subagent's call gives none, as does one that names a subagent, but the window is
+blocked all the same. Once floe has typed an answer it takes the request for
+settled, as no hook says so before the call is over.
 
 `AnswerAgent` answers it (`service/answers.go`). The driver's `Plan` works
 out one key at a time from the dialog as it is, and the actor types it when a
@@ -288,11 +292,7 @@ still the one that was read. What remains is the instant in which the program
 has moved on but its output has not arrived. That is also why text goes in
 without enter, which follows once the text shows in its place.
 
-The service merges the two in an `agentTrack` (`service/agent_track.go`), one
-per pane, the agent's own word winning until it exits but for those
-corrections. A report, a notice or time passing turns a track into the next
-without changing it in place, and `agentTrack.agent` works out what to show of
-it. `service/agents.go` keeps the tracks and puts the result on the window with
+`agentService` puts the result on the window with
 `Session.SetAgent`. The domain adds what depends on the window: since when,
 what the agent says it is doing, and the mark on an agent that finished while
 no one was looking. No one is looking when no client shows the window, or
@@ -347,12 +347,10 @@ repository and checkout each agent's `Path` is in. What each is doing is
 conversation clears. It is quoted, and introduced as information rather
 than instructions, since one agent's words end up in another's context.
 
-### The model it is moving to
+### The model of agents
 
-What the service knows of an agent today is shaped by Claude Code's hooks.
-`internal/agent` is floe's own model, which knows no harness, and which
-harnesses are translated into. The server keeps it beside the old tracking, but
-shows only the old one yet: see [Side by side](#side-by-side).
+`internal/agent` is floe's own model of agents, which knows no harness, and which
+harnesses are translated into.
 
 ```
 Agent         a logical worker, and who spawned it
@@ -379,8 +377,8 @@ Agent         a logical worker, and who spawned it
   `Roster.TeamStatus` is about it and all that runs inside its execution, and
   leaves out agents it spawned that run on their own.
 - A completed turn does not say that the work is done, which is not for this
-  model to know. Nor is a parent about to wake for a finished subagent: whoever
-  announces that a team is done should wait a moment first.
+  model to know. Nor is a parent about to wake for a finished subagent, which is
+  why what shows waits a moment.
 
 `internal/lifecycle` feeds that model. An adapter puts what it hears or sees
 in the words of an `Observation` (who, when, which turn, and a claim such as
@@ -436,8 +434,9 @@ Where the installed Claude Code lacks some of these, floe leaves their hooks out
 and less is known: a permission asked for only shows with its notification.
 
 `CodexObservations` (`adapter/hooks/codex_observe.go`) is the second, for hooks
-that run `floe agent report --hook --kind codex`. `floe agent install` does not
-add those yet, as only the lifecycle takes them in. Codex's (0.180.0):
+that run `floe agent report --hook --kind codex`. Without them Codex is known from
+its screen alone, which does not show that a subagent goes on once Codex itself
+rests. Codex's (0.180.0):
 
 - `SessionStart` comes with the first prompt, not when Codex starts, so until
   then it is known from its screen alone.
@@ -451,33 +450,18 @@ add those yet, as only the lifecycle takes them in. Codex's (0.180.0):
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
 
-#### Side by side
+#### Whose hook it is
 
-A hook sends both a `ReportAgent`, for the old tracking, and an `ObserveAgent`
-with its observations. It runs in a shell that the agent started, so the
-hook's grandparent is the agent's process, and those above it tell whether
-that agent is itself run by another (`adapter/process`). `lifeService`
-(`service/agent_life.go`) feeds the observations to a `Lifecycle`, and has every
-process it hears of watched, so that an agent that is killed ends too. It
-forgets agents a day after they stopped running.
-
-`compareService` (`service/agent_compare.go`) holds the two against each other for
-every pane with an agent: the state, and how many subagents run. Where they stay
-apart for a second it says so in `server.log`, and again once they agree:
-
-```
-agent in pane 7: shown as working, but by its lifecycle blocked; last heard lifecycle.Asked 1.05s ago; screen says blocked
-agent in pane 7: both say blocked, after 5.92s apart
-```
-
-These lines are to show what the new model still misses, and never say what the
-agent does or was asked. The old tracking and the comparison go once the new
-one is shown.
+A hook runs in a shell that the agent started, so the hook's grandparent is the
+agent's process, and those above it tell whether that agent is itself run by
+another (`adapter/process`). `lifeService` has every process it hears of watched,
+so that an agent that is killed ends too. It forgets agents a day after they
+stopped running. The reply to `ObserveAgent` says whether another agent runs this
+one (`RunByAnother`), whose hook then has nothing to say about the window.
 
 #### Agents that report only their state
 
-`floe agent report STATE` sends both as well: the observation is a `NowIs`, or
-`Ended` for `none`. Which process is the agent is not known then. The agent may
+`floe agent report STATE` sends a `NowIs`, or `Ended` for `none`. Which process is the agent is not known then. The agent may
 have run the command itself, by a shell or by a script of its own, or someone
 typed it at the window's prompt, and to watch a shell that is gone at once would
 end the agent early. So the observation names no process, only those above it:
@@ -490,7 +474,8 @@ end the agent early. So the observation names no process, only those above it:
   prompt, or with the window. If it was only suspended, its next report brings in
   a new one.
 - `none` ends an agent with hooks as well, but its process still runs, so its
-  next sign of life brings it back.
+  next sign of life brings it back. If its screen is all that says it is still
+  there, that takes two seconds, since an agent that leaves shows a moment longer.
 
 A hook that an older floe installed may name a state. It counts if the hook's
 event says nothing.
@@ -517,6 +502,8 @@ corrects from then on:
   `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
   reported since, which the screen had no time to show. If that is still amiss
   later, its turn comes.
+- A dialog that was on the screen and gives way to work was answered, which needs
+  no waiting: whatever asked before the dialog showed is settled at once.
 - `server.log` tells of each correction: `agent in pane 7: its screen says working, so took
   in a lifecycle.NobodyWaits that no one reported`.
 
