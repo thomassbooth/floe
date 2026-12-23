@@ -16,9 +16,9 @@ type hooked struct {
 
 // startHooked has floe install an agent's hooks in a home of its own, checks that
 // it can take them out again, and starts the agent in window 1.
-func startHooked(t *testing.T, kind, file string, settings ...string) hooked {
+func startHooked(t *testing.T, kind, program, file string, settings ...string) hooked {
 	t.Helper()
-	tm := startPlayer(t, kind, "HOOKING "+plainPlayer, "ready")
+	tm := startPlayer(t, program, "HOOKING "+plainPlayer, "ready")
 	home := t.TempDir()
 	tm.env = append(tm.env, "HOME="+home)
 	for _, name := range settings {
@@ -97,7 +97,7 @@ func (h hooked) runs(event, input string) {
 }
 
 func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
-	h := startHooked(t, "copilot", ".copilot/hooks/floe.json", "COPILOT_HOME")
+	h := startHooked(t, "copilot", "copilot", ".copilot/hooks/floe.json", "COPILOT_HOME")
 	prompt := func() {
 		h.runs("UserPromptSubmit", `{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"Survey"}`)
 		h.does(1, "draw work")
@@ -126,5 +126,25 @@ func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
 	prompt()
 	h.runs("ErrorOccurred", `{"hook_event_name":"ErrorOccurred","session_id":"s1","error":{"message":"Overloaded"},"error_context":"model_call","recoverable":false}`)
 	h.does(1, "draw rest")
+	h.waitStatusOf("1:1", "failed")
+}
+
+func TestCursorsHooksSayWhatItDoes(t *testing.T) {
+	h := startHooked(t, "cursor", "cursor-agent", ".cursor/hooks.json")
+	runs := func(event, more string) {
+		t.Helper()
+		h.runs(event, `{"hook_event_name":"`+event+`","conversation_id":"c1","cursor_version":"2026.12.15-99da7c2"`+more+`}`)
+	}
+	runs("sessionStart", "")
+	runs("beforeSubmitPrompt", `,"prompt":"Survey"`)
+	h.waitStatusOf("1:1", "cursor  working")
+	runs("subagentStart", `,"subagent_id":"k1","subagent_type":"explore","task":"Survey the tests"`)
+	h.waitSidebar("   └ • Survey the tests")
+	runs("subagentStop", `,"subagent_id":"k1","status":"completed"`)
+	runs("stop", `,"status":"completed"`)
+	h.waitStatusOf("1:1", "done")
+	runs("beforeSubmitPrompt", `,"prompt":"Survey"`)
+	h.waitStatusOf("1:1", "working")
+	runs("stop", `,"status":"error"`)
 	h.waitStatusOf("1:1", "failed")
 }

@@ -111,9 +111,8 @@ func readCopilot(data []byte) (Report, error) {
 }
 
 func (in copilotInput) observations() []lifecycle.Observation {
-	// Only hooks on a subagent's life have its lead's session. In others it is the
-	// subagent's own, which older versions do not even say, so those go by the
-	// process alone.
+	// A subagent's hooks have a session of their own, which older versions do not
+	// even say, so what can be a subagent's goes by the process alone.
 	who := lifecycle.Origin{Harness: harness.Copilot}
 	var out []lifecycle.Observation
 	say := func(what lifecycle.Claim) {
@@ -125,7 +124,7 @@ func (in copilotInput) observations() []lifecycle.Observation {
 		if in.AgentID == "" {
 			return nil // before 1.0.114
 		}
-		who.Conversation, who.Child, who.Parent = in.SessionID, in.AgentID, in.Parent
+		who.Child, who.Parent = in.AgentID, in.Parent
 		if in.Event == "SubagentStop" {
 			say(lifecycle.Ended{Reason: agent.Finished})
 		} else {

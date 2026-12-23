@@ -68,9 +68,7 @@ func checkQuiet(t *testing.T, command, wantArgs string) {
 	t.Helper()
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")
-	if err := os.WriteFile(filepath.Join(dir, "floe"), []byte("#!/bin/sh\necho \"$@\" >>"+ran+"\necho loud; echo loud >&2; exit 3\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeScript(t, filepath.Join(dir, "floe"), "echo \"$@\" >>"+ran+"\necho loud; echo loud >&2; exit 3")
 	for _, c := range []struct {
 		name string
 		env  []string
@@ -89,5 +87,82 @@ func checkQuiet(t *testing.T, command, wantArgs string) {
 		if got, _ := os.ReadFile(ran); string(got) != c.want {
 			t.Errorf("%s: floe ran with %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// checkHookFile installs hooks in what the user may have, updates and removes
+// them. Have holds a hook of the user's for an event that floe listens to too.
+func checkHookFile(t *testing.T, h Harness, f hookFile, have, event string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sub", "hooks.json")
+	if ch, err := h.Install(path); err != nil || !ch.Changed || ch.Backup != "" {
+		t.Fatalf("install in no file: %+v, %v", ch, err)
+	}
+	if st, err := h.Status(path); err != nil || !st.Current() || !slices.Equal(st.Installed, f.events) {
+		t.Errorf("status: %+v, %v", st, err)
+	}
+	for _, event := range f.events {
+		_, hooks, err := parseSettings(read(t, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.ours(mustGet(hooks, event)); !slices.Equal(got, []string{f.command}) {
+			t.Errorf("%s runs %q", event, got)
+		}
+	}
+
+	have = string(parse(t, have).encode())
+	write := func(text string) {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(have)
+	ch, err := h.Install(path)
+	if err != nil || !ch.Changed || string(read(t, ch.Backup)) != have {
+		t.Fatalf("install: %+v, %v", ch, err)
+	}
+	installed := string(read(t, path))
+	if ch, err := h.Install(path); err != nil || ch.Changed {
+		t.Errorf("a second install: %+v, %v", ch, err)
+	}
+
+	old := strings.Replace(installed, ">/dev/null 2>&1", "", 1)
+	write(old)
+	if st, err := h.Status(path); err != nil || st.Current() || st.Stale != 1 {
+		t.Errorf("status of an older hook: %+v, %v", st, err)
+	}
+	if _, err := h.Install(path); err != nil || string(read(t, path)) != installed {
+		t.Errorf("an update gave %v\n%s", err, read(t, path))
+	}
+
+	if ch, err := h.Uninstall(path); err != nil || ch.Removed != len(f.events) || string(read(t, path)) != have {
+		t.Errorf("uninstall: %+v, %v, left\n%s\nwant\n%s", ch, err, read(t, path), have)
+	}
+	if ch, err := h.Uninstall(path); err != nil || ch.Changed {
+		t.Errorf("a second uninstall: %+v, %v", ch, err)
+	}
+
+	for _, broken := range []string{`{"hooks": `, `[]`, `{"hooks": []}`, `{"hooks": {"` + event + `": 1}}`, "{} // mine"} {
+		write(broken)
+		if _, err := h.Install(path); err == nil || string(read(t, path)) != broken {
+			t.Errorf("%s: %v, left\n%s", broken, err, read(t, path))
+		}
+	}
+}
+
+func read(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func writeScript(t *testing.T, path, script string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
 }

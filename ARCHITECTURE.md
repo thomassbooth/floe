@@ -584,6 +584,19 @@ Copilot CLI's (`copilot.go`, 1.0.129):
   is a subagent's.
 - `/clear` runs `SessionEnd` though Copilot goes on, so that only ends the turn.
 
+Cursor CLI's (`cursor.go`, 2026.12.15):
+
+- Its editor reads the same file. The CLI's version is a date, so a hook with any
+  other version is not taken for the window's agent.
+- Older versions put a here-document after the command, which only feeds the last
+  part of a list, so the command is in braces.
+- A subagent's tool hooks have its own conversation and nothing says whose it is.
+  So there are none for tools.
+- A prompt may be queued during a turn. The hooks do name turns, but if the first
+  is interrupted the other never starts, so floe passes the names over.
+- A background subagent has no `subagentStop`, so none is said to be in the
+  background, and each ends with the turn at the latest.
+
 #### Whose hook it is
 
 A hook runs in a shell that the agent started, so the hook's grandparent is the

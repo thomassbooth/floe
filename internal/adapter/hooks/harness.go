@@ -89,6 +89,7 @@ Outside floe the hooks do nothing.
 		Shared: CodexShared,
 	},
 	copilot,
+	cursor,
 }
 
 const codexNote = `

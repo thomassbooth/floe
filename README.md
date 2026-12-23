@@ -400,7 +400,7 @@ node or python:
 | Qwen Code | `qwen` | yes | - | - | - |
 | OpenCode | `opencode` | yes | task | - | - |
 | Amp | `amp` | yes | - | - | - |
-| Cursor CLI | `cursor` | yes | - | - | - |
+| Cursor CLI | `cursor` | yes | - | yes | - |
 | GitHub Copilot CLI | `copilot` | common signs | - | yes | - |
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | common signs | - | - | - |
@@ -492,6 +492,10 @@ What the hooks of others tell, and where they go:
   go in a file of floe's own, `~/.copilot/hooks/floe.json`, or in
   `$COPILOT_HOME/hooks`. Copilot runs none when you interrupt it, so floe goes
   by the screen for that.
+- **Cursor CLI**: turns and how they end, and subagents in the foreground. The
+  hooks go in `~/.cursor/hooks.json`, which Cursor's editor reads as well, but
+  there they say nothing. Tool calls, questions and permission still come from
+  the screen.
 
 Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
