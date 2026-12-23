@@ -77,3 +77,30 @@ func TestEveryAgentInAWindowIsKnownAsItsHarnessKnowsIt(t *testing.T) {
 		t.Error("it is gone")
 	}
 }
+
+func TestAFailureIsOverWithTheNextTurnOrConversation(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", PromptTaken{})
+	id := f.l.In("w1")[0]
+	want := func(why string, failed bool) {
+		t.Helper()
+		if gotWhy, got := f.l.Failure(id); got != failed || gotWhy != why {
+			t.Fatalf("failure %q, %v; want %q, %v", gotWhy, got, why, failed)
+		}
+	}
+	want("", false)
+	f.see(r, 2, "t1", TurnEnded{How: agent.Failed, Why: "overloaded"})
+	want("overloaded", true)
+	f.see(r, 3, "", Began{}) // the same conversation, as after it was compacted
+	want("overloaded", true)
+	f.see(r, 4, "t2", PromptTaken{})
+	want("", false)
+	f.see(r, 5, "t2", TurnEnded{How: agent.Failed})
+	want("", true)
+	f.see(robot(1, "c2"), 6, "", Began{})
+	want("", false)
+	f.see(robot(1, "c2"), 7, "t3", PromptTaken{})
+	f.see(robot(1, "c2"), 8, "t3", TurnEnded{How: agent.Failed, Why: "again"})
+	want("again", true)
+}

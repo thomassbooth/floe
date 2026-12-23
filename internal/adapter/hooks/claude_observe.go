@@ -42,7 +42,7 @@ type claudeStopped struct {
 // about what happened alone: a hook that says how things are now, such as that
 // Claude Code still sits at its prompt, says nothing here.
 func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
-	who := lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID}
+	who := in.who()
 	turn := in.PromptID
 	if in.AgentID != "" {
 		turn = ""
@@ -63,7 +63,7 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 		switch {
 		case in.ToolName == claudeAsks:
 			say(lifecycle.Asked{Kind: agent.Input, Text: in.question(), Call: in.callID()})
-		case isClaudeAgentTool(in.ToolName) && in.AgentID == "":
+		case isClaudeAgentTool(in.ToolName):
 			say(lifecycle.ChildAnnounced{Details: in.childDetails(claudeAgentResult{})})
 		}
 		return out
@@ -145,6 +145,10 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 	return out
 }
 
+func (in ClaudeInput) who() lifecycle.Origin {
+	return lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID}
+}
+
 // claudeAsks is the tool that asks the user a question.
 const claudeAsks = "AskUserQuestion"
 
@@ -168,11 +172,11 @@ func (in ClaudeInput) question() string {
 	return t.Questions[0].Question
 }
 
-// agentResult reports false for all but what the main agent's Agent tool
-// returned. A subagent's own subagents are known by their hooks alone.
+// agentResult reports false for all but what the Agent tool returned, to the
+// main agent or to a subagent that has its own.
 func (in ClaudeInput) agentResult() (claudeAgentResult, bool) {
 	var res claudeAgentResult
-	if in.AgentID != "" || !isClaudeAgentTool(in.ToolName) || json.Unmarshal(in.ToolResponse, &res) != nil {
+	if !isClaudeAgentTool(in.ToolName) || json.Unmarshal(in.ToolResponse, &res) != nil {
 		return claudeAgentResult{}, false
 	}
 	return res, res.AgentID != ""

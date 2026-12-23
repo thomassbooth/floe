@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -78,7 +80,7 @@ func stateClaim(state domain.AgentState, message string) lifecycle.Claim {
 	case domain.AgentWorking:
 		return lifecycle.NowIs{Status: agent.StatusWorking}
 	case domain.AgentBlocked:
-		return lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: message}
+		return lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: message}
 	case domain.AgentIdle:
 		return lifecycle.NowIs{Status: agent.StatusIdle}
 	}
@@ -111,8 +113,9 @@ var errNotInside = errors.New("not inside floe")
 func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so what they say counts as of their start.
 	now := time.Now()
+	harness, known := hooks.HarnessNamed(cmp.Or(kind, hooks.DefaultHarness))
 	pane, err := currentPane()
-	if err != nil || pane == 0 && kind != "codex" {
+	if err != nil || pane == 0 && harness.Shared == nil {
 		return errNotInside
 	}
 	if parseErr != nil {
@@ -124,58 +127,64 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	if err != nil {
 		return err
 	}
-	if kind == "codex" {
-		return a.observeCodex(data, pane, now, above)
+	if !known {
+		return a.observe(unknownHook(data, args, kind, pane, now, above), nil)
 	}
-	in, err := hooks.ParseClaudeInput(data)
+	return a.observeHook(harness, data, args, pane, now, above)
+}
+
+func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane domain.PaneID, at time.Time, above []lifecycle.Process) error {
+	in, err := h.Read(data)
 	if err != nil {
 		return err
 	}
-	seen := domain.ObserveAgent{Pane: pane, Observations: hookObservations(in, args, kind, pane, now, above), Call: hooks.ClaudeCall(in)}
-	// A subagent may work in a worktree of its own.
-	if in.AgentID == "" {
-		seen.Dir = in.Dir
+	out := hookObservations(in, args)
+	if h.Shared != nil && len(above) > 1 && h.Shared(process.Args(above[1].PID)) {
+		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil)}, nil)
 	}
+	if pane == 0 {
+		return errNotInside
+	}
+	seen := domain.ObserveAgent{Pane: pane, Observations: seenFrom(out, pane, at, above), Dir: in.Dir, Call: in.Call}
 	return a.observe(seen, func(client Server) error {
 		return addContext(os.Stdout, client, in, pane)
 	})
 }
 
 // hookObservations goes by the event. Where a hook installed by an older floe
-// names the state and the event says nothing, that state counts, as it does for
-// an agent whose events floe does not know.
-func hookObservations(in hooks.ClaudeInput, args []string, kind string, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
-	var named lifecycle.Claim
-	if len(args) > 0 {
-		if state, err := domain.ParseAgentState(args[0]); err == nil {
-			named = stateClaim(state, in.Message)
-		}
+// names the state and the event says nothing, that state counts.
+func hookObservations(in hooks.Report, args []string) []lifecycle.Observation {
+	if len(in.Observations) > 0 {
+		return in.Observations
 	}
-	if named != nil && kind != "" && kind != "claude" {
-		return []lifecycle.Observation{saidOf(named, kind, pane, at, above)}
+	if named, ok := namedState(args, in.Message); ok {
+		return []lifecycle.Observation{{Who: in.Who, What: named}}
 	}
-	out := hooks.ClaudeObservations(in)
-	if named != nil && len(out) == 0 {
-		out = []lifecycle.Observation{{
-			Who:  lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID},
-			What: named,
-		}}
-	}
-	return seenFrom(out, pane, at, above)
+	return nil
 }
 
-func (a *App) observeCodex(data []byte, pane domain.PaneID, at time.Time, above []lifecycle.Process) error {
-	in, err := hooks.ParseCodexInput(data)
-	if err != nil {
-		return err
+// unknownHook goes by the state that the hook's command names, if any. The
+// events of a harness that floe does not know could mean anything, so of the
+// input it takes only what floe agent help asks for, and the directory.
+func unknownHook(data []byte, args []string, kind string, pane domain.PaneID, at time.Time, above []lifecycle.Process) domain.ObserveAgent {
+	var in struct {
+		Message string `json:"message"`
+		Dir     string `json:"cwd"`
 	}
-	if len(above) > 1 && hooks.CodexShared(process.Args(above[1].PID)) {
-		return a.observe(domain.ObserveAgent{Observations: seenFrom(hooks.CodexObservations(in), 0, at, nil)}, nil)
+	_ = json.Unmarshal(data, &in) // the state counts whatever the input is
+	named, ok := namedState(args, in.Message)
+	if !ok {
+		return domain.ObserveAgent{}
 	}
-	if pane == 0 {
-		return errNotInside
+	return domain.ObserveAgent{Pane: pane, Observations: []lifecycle.Observation{saidOf(named, kind, pane, at, above)}, Dir: in.Dir}
+}
+
+func namedState(args []string, message string) (lifecycle.Claim, bool) {
+	if len(args) == 0 {
+		return nil, false
 	}
-	return a.observe(domain.ObserveAgent{Pane: pane, Observations: seenFrom(hooks.CodexObservations(in), pane, at, above)}, nil)
+	state, err := domain.ParseAgentState(args[0])
+	return stateClaim(state, message), err == nil
 }
 
 // observe sends what a hook says happened, if anything, and then does what is
@@ -213,8 +222,8 @@ func seenFrom(out []lifecycle.Observation, pane domain.PaneID, at time.Time, abo
 }
 
 // addContext prints what the hook adds to the agent's context, if anything.
-func addContext(stdout io.Writer, client Server, in hooks.ClaudeInput, pane domain.PaneID) error {
-	if !hooks.ClaudeAddsContext(in) {
+func addContext(stdout io.Writer, client Server, in hooks.Report, pane domain.PaneID) error {
+	if in.Context == nil {
 		return nil
 	}
 	r := requestWithin(client, domain.ListWindows{}, hookTimeout)
@@ -225,7 +234,7 @@ func addContext(stdout io.Writer, client Server, in hooks.ClaudeInput, pane doma
 	if i < 0 {
 		return fmt.Errorf("no window has pane %d", pane)
 	}
-	_, err := fmt.Fprintf(stdout, "%s\n", hooks.ClaudeContext(r.Windows[i], neighbours(r.Windows, pane, in.Dir)))
+	_, err := fmt.Fprintf(stdout, "%s\n", in.Context(r.Windows[i], neighbours(r.Windows, pane, in.Dir)))
 	return err
 }
 

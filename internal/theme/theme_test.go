@@ -41,17 +41,19 @@ func TestCatalogIsReadable(t *testing.T) {
 			{"focused tab text", th.BarFg, th.ActiveTabBg, 4.5},
 			{"hints", th.BarDim, th.BarBg, 3},
 			{"badge text", th.BadgeFg, th.Accent, 3},
+			{"error in the status bar", th.Error, th.BarBg, 4.5},
+			{"error on the focused tab", th.Error, th.ActiveTabBg, 3},
 			{"warning in the status bar", th.Warn, th.BarBg, 4.5},
 			{"warning on the focused tab", th.Warn, th.ActiveTabBg, 3},
 			{"success in the status bar", th.Success, th.BarBg, 4.5},
 			{"success on the focused tab", th.Success, th.ActiveTabBg, 3},
 		}
-		// Warnings and successes must not pass for the focused frame, or a
+		// Errors, warnings and successes must not pass for the focused frame, or a
 		// waiting window would look focused.
 		for _, c := range []struct {
 			what string
 			col  color.Color
-		}{{"warning", th.Warn}, {"success", th.Success}} {
+		}{{"error", th.Error}, {"warning", th.Warn}, {"success", th.Success}} {
 			if c.col == nil {
 				t.Errorf("%s: no %s color", th.Name, c.what)
 				continue

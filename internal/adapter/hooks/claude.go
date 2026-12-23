@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // ClaudeCommand is what floe's Claude Code hooks run. FLOE_BIN keeps it on
@@ -75,6 +76,22 @@ func ParseClaudeInput(data []byte) (ClaudeInput, error) {
 		return ClaudeInput{}, fmt.Errorf("read the hook's input: %w", err)
 	}
 	return in, nil
+}
+
+func readClaude(data []byte) (Report, error) {
+	in, err := ParseClaudeInput(data)
+	if err != nil {
+		return Report{}, err
+	}
+	r := Report{Who: in.who(), Observations: ClaudeObservations(in), Message: in.Message, Call: ClaudeCall(in)}
+	// A subagent may work in a worktree of its own.
+	if in.AgentID == "" {
+		r.Dir = in.Dir
+	}
+	if ClaudeAddsContext(in) {
+		r.Context = ClaudeContext
+	}
+	return r, nil
 }
 
 // ClaudeSettingsPath is Claude Code's user settings file.
@@ -183,6 +200,19 @@ func InstallClaude(path string, v Version) (Change, error) {
 	})
 	ch.LeftOut = leftOut
 	return ch, err
+}
+
+// claudeLeftOut tells the user why an install for version v added no hooks for
+// some events, or is "" if there are none.
+func claudeLeftOut(events []string, v Version) string {
+	what := strings.Join(events, ", ")
+	switch {
+	case len(events) == 0:
+		return ""
+	case !v.Known():
+		return fmt.Sprintf("Left out newer hooks (%s), as floe could not tell the version of Claude Code: run floe agent install claude again once claude --version works, or after upgrading Claude Code, to add them.\n", what)
+	}
+	return fmt.Sprintf("Left out newer hooks (%s), which Claude Code %s does not know: run floe agent install claude again after upgrading Claude Code to add them.\n", what, v)
 }
 
 // ReadClaudeStatus is ClaudeStatus for the settings file at path.

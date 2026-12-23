@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -78,6 +79,26 @@ func claudeIn(st domain.AgentState) domain.Agent {
 	return domain.Agent{Kind: "claude", State: st}
 }
 
+func failedAgent() domain.Agent {
+	return domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Message: "API overloaded"}
+}
+
+func TestAFailureIsAddedToTheJSON(t *testing.T) {
+	a := failedAgent()
+	a.Tasks = []domain.Task{{ID: "a1", State: domain.AgentIdle, Failed: true, Message: "out of tokens"}}
+	got := toJSON(domain.WindowInfo{Agent: a})
+	if got.State != "idle" || got.Status != "failed" || !got.Failed || got.Message != "API overloaded" {
+		t.Errorf("a failed agent is still one that can take a prompt: %+v", got)
+	}
+	if s := got.Subagents[0]; s.State != "idle" || !s.Failed || s.Message != "out of tokens" {
+		t.Errorf("subagent: %+v", s)
+	}
+	fine, err := json.Marshal(toJSON(domain.WindowInfo{Agent: claudeIn(domain.AgentIdle)}))
+	if err != nil || strings.Contains(string(fine), "failed") {
+		t.Errorf("one that did not fail: %s, %v", fine, err)
+	}
+}
+
 func TestUntil(t *testing.T) {
 	for _, tc := range []struct {
 		want      string
@@ -99,6 +120,11 @@ func TestUntil(t *testing.T) {
 		// No agent yet: one may be about to start.
 		{want: "done", s: sighting{}},
 		{want: "done", s: sighting{}, seenAgent: true, done: true, code: exitGone},
+		// A failed turn ends a wait for any rest, but not as one that went well.
+		{want: "done", s: sighting{agent: failedAgent()}, done: true, code: exitFailed},
+		{want: "idle", s: sighting{agent: failedAgent()}, done: true, code: exitFailed},
+		{want: "working", s: sighting{agent: failedAgent()}},
+		{want: "exit", s: sighting{agent: failedAgent()}, seenAgent: true},
 		{want: "exit", s: sighting{}},
 		{want: "exit", s: sighting{}, seenAgent: true, done: true},
 		{want: "exit", s: sighting{gone: true}, done: true},
@@ -276,7 +302,7 @@ func TestAReportedStateSaysWhichProcessesMayBeTheAgent(t *testing.T) {
 	for state, want := range map[domain.AgentState]lifecycle.Claim{
 		domain.AgentIdle:    lifecycle.NowIs{Status: agent.StatusIdle},
 		domain.AgentWorking: lifecycle.NowIs{Status: agent.StatusWorking},
-		domain.AgentBlocked: lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"},
+		domain.AgentBlocked: lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"},
 		domain.AgentNone:    lifecycle.Ended{Reason: agent.Finished},
 	} {
 		if got := saidOf(stateClaim(state, "Allow it?"), "fake", 7, at, above); !reflect.DeepEqual(got, lifecycle.Observation{Who: who, At: at, What: want}) {
@@ -286,32 +312,114 @@ func TestAReportedStateSaysWhichProcessesMayBeTheAgent(t *testing.T) {
 }
 
 func TestAHookThatNamesTheStateIsHeardByTheLifecycle(t *testing.T) {
-	shell, owner := lifecycle.Process{PID: 4, Started: 40}, lifecycle.Process{PID: 3, Started: 30}
-	observe := func(in hooks.ClaudeInput, kind string, args ...string) lifecycle.Observation {
-		t.Helper()
-		got := hookObservations(in, args, kind, 7, time.Unix(5, 0), []lifecycle.Process{shell, owner})
-		if len(got) != 1 {
-			t.Fatalf("got %+v, want one observation", got)
+	const prompt = `{"hook_event_name":"UserPromptSubmit","session_id":"c1"}`
+	const silent = `{"hook_event_name":"Notification","session_id":"c1","message":"Allow?"}`
+	for _, tc := range []struct {
+		name, harness, input, state string
+		want                        lifecycle.Claim
+	}{
+		{"the event says it", "claude", prompt, "blocked", lifecycle.PromptTaken{}},
+		{"the event says nothing", "claude", silent, "blocked", lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow?"}},
+		{"nothing says anything", "claude", silent, "asleep", nil},
+		{"another harness", "codex", `{"hook_event_name":"New","session_id":"c1"}`, "working", lifecycle.NowIs{Status: agent.StatusWorking}},
+	} {
+		h, _ := hooks.HarnessNamed(tc.harness)
+		in, err := h.Read([]byte(tc.input))
+		if err != nil {
+			t.Fatal(err)
 		}
-		return got[0]
+		got := hookObservations(in, []string{tc.state})
+		if tc.want == nil {
+			if len(got) > 0 {
+				t.Errorf("%s: got %+v, want nothing", tc.name, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].What != tc.want || got[0].Who.Harness != tc.harness || got[0].Who.Conversation != "c1" {
+			t.Errorf("%s: got %+v, want %+v of %s", tc.name, got, tc.want, tc.harness)
+		}
 	}
-	prompt := hooks.ClaudeInput{Event: "UserPromptSubmit", SessionID: "c1"}
-	if got := observe(prompt, "claude", "working"); got.What != (lifecycle.PromptTaken{}) || got.Who.Process != owner {
-		t.Errorf("got %+v, want what the event says", got)
+}
+
+func hookInput(t *testing.T, input string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "input")
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	silent := hooks.ClaudeInput{Event: "Notification", SessionID: "c1", Message: "Allow?"}
-	want := lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow?"}
-	if got := observe(silent, "claude", "blocked"); got.What != want || got.Who.Process != owner || got.Who.Conversation != "c1" {
-		t.Errorf("got %+v, want the state", got)
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Its events are not Claude Code's, whatever they are called.
-	if got := observe(prompt, "fake", "blocked"); got.What != (lifecycle.NowIs{Status: agent.StatusNeedsInput}) || got.Who.Harness != "fake" || got.Who.Process.PID != 0 {
-		t.Errorf("got %+v, want the state of the other agent", got)
+	stdin := os.Stdin
+	os.Stdin = f
+	t.Cleanup(func() {
+		os.Stdin = stdin
+		_ = f.Close()
+	})
+}
+
+func TestAnUnknownKindsHookIsNeverReadAsAnothers(t *testing.T) {
+	const start = `{"hook_event_name":"SessionStart","session_id":"s","message":"Allow it?","cwd":"/src"}`
+	needs := lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"}
+	for _, tc := range []struct {
+		name, kind, input string
+		args              []string
+		harness           string
+		want              lifecycle.Claim
+	}{
+		{"no state", "gemini", start, nil, "", nil},
+		{"no such state", "gemini", start, []string{"asleep"}, "", nil},
+		{"a state", "gemini", start, []string{"blocked"}, "gemini", needs},
+		{"a state, and input of its own", "gemini", `EVENT start`, []string{"working"}, "gemini", lifecycle.NowIs{Status: agent.StatusWorking}},
+		{"no kind, as older floes installed", "", start, nil, "claude", lifecycle.Began{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(PaneEnv, "7")
+			hookInput(t, tc.input)
+			server := &heardServer{}
+			a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
+			if err := a.reportFromHook(tc.args, nil, tc.kind); err != nil {
+				t.Fatal(err)
+			}
+			got := server.heard.Observations
+			if tc.want == nil {
+				if len(got) > 0 {
+					t.Fatalf("got %+v, want nothing", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].What != tc.want || got[0].Who.Harness != tc.harness || got[0].Who.Window != "7" {
+				t.Fatalf("got %+v, want %+v of %s", got, tc.want, tc.harness)
+			}
+		})
+	}
+}
+
+func TestReportHintFitsTheAgent(t *testing.T) {
+	for kind, want := range map[string]string{
+		"claude": "does it report its state? (floe agent install claude)",
+		"codex":  "does it report its state? (floe agent install codex)",
+		"gemini": "does it report its state? (floe agent help says how, under report)",
+		"":       "does it report its state? (floe agent help says how, under report)",
+	} {
+		if got := reportHint(kind); got != want {
+			t.Errorf("%q: got %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestAgentHelpNamesEveryHarnessWithHooks(t *testing.T) {
+	for _, h := range hooks.Harnesses() {
+		if !strings.Contains(agentUsage, "\n  install "+h.Name+" ") {
+			t.Errorf("floe agent help does not say how to install the hooks of %s", h.Name)
+		}
 	}
 }
 
 // Codex's background server has the environment of whichever window started it.
 func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
+	codex, _ := hooks.HarnessNamed("codex")
 	report := func(pane domain.PaneID, args ...string) (domain.ObserveAgent, error) {
 		server := &heardServer{}
 		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
@@ -328,7 +436,7 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 			_ = cmd.Wait()
 		}()
 		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}}
-		err = a.observeCodex([]byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), pane, time.Now(), above)
+		err = a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), nil, pane, time.Now(), above)
 		return server.heard, err
 	}
 	own, err := report(1, "codex")

@@ -102,6 +102,8 @@ const (
 	Completed
 	Failed
 	Interrupted
+	// EndUnknown is a turn known only to be over.
+	EndUnknown
 )
 
 // ToolCall is one use of a tool.
@@ -126,6 +128,8 @@ type RequestKind int
 const (
 	Input RequestKind = iota + 1
 	Permission
+	// KindUnknown is a request known only to need a person.
+	KindUnknown
 )
 
 // clone shares nothing with a that could change.

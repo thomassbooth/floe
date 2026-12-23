@@ -164,6 +164,8 @@ type Change struct {
 	// LeftOut are the events an install did not add, for want of a version of
 	// the agent that is known to have them.
 	LeftOut []string
+	// Note is what to tell the user after every install, if anything.
+	Note string
 }
 
 // removeHooks takes floe's hooks out of a settings file and counts them.

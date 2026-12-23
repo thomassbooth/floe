@@ -1,0 +1,61 @@
+package lifecycle
+
+import (
+	"time"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+// Reports is what an agent has been known to tell of itself. What it never told
+// of may well happen without a word.
+type Reports struct {
+	// Events is set for one that is followed by its events, whichever came so
+	// far: whoever turns those into claims knows all that it tells.
+	Events bool
+	// Work, Rest and Requests are set once it said by NowIs that it does so. One
+	// that says states chooses which, so each stands for itself alone.
+	Work, Rest, Requests bool
+}
+
+func (r Reports) states() bool { return r.Work || r.Rest || r.Requests }
+
+// note takes in what an observation shows of the agent that leads it.
+func (r *Reports) note(o Observation) {
+	what, says := o.What.(NowIs)
+	switch {
+	case !says:
+		// Without either it can be from someone who looks at the window.
+		r.Events = r.Events || o.Who.Process.known() || o.Who.Conversation != ""
+	case o.Who.Child != "":
+	case what.Status == agent.StatusWorking:
+		r.Work = true
+	case what.Status == agent.StatusIdle:
+		r.Rest = true
+	default:
+		r.Requests = true
+	}
+}
+
+// Reports returns what an agent has been known to tell of itself.
+func (l *Lifecycle) Reports(id agent.ID) Reports {
+	if r := l.whose.runs[id]; r != nil {
+		return r.reports
+	}
+	return Reports{}
+}
+
+// LastAsked is when the newest request that is open in an agent or a child of it
+// was last made, or zero.
+func (l *Lifecycle) LastAsked(lead agent.ID) time.Time {
+	var last time.Time
+	for _, id := range append(l.Children(lead), lead) {
+		if t := l.turns[id]; t != nil {
+			for _, a := range t.asks {
+				if a.at.After(last) {
+					last = a.at
+				}
+			}
+		}
+	}
+	return last
+}

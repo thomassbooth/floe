@@ -50,13 +50,21 @@ func NewRoster() *Roster {
 	return &Roster{agents: make(map[ID]*record)}
 }
 
-// Agent returns an agent as it is now, retired or not.
+// Agent returns an agent as it is now, even a retired one until it is forgotten.
 func (r *Roster) Agent(id ID) (Agent, bool) {
 	rec, ok := r.agents[id]
 	if !ok {
 		return Agent{}, false
 	}
 	return rec.agent.clone(), true
+}
+
+// Forget drops all that is kept of a retired agent. That it never runs again is
+// then for whoever names agents to see to, by not using its ID for another.
+func (r *Roster) Forget(id ID) {
+	if rec, ok := r.agents[id]; ok && rec.agent.Retired {
+		delete(r.agents, id)
+	}
 }
 
 // Agents returns the agents that are not retired, in the order they came.
@@ -98,6 +106,8 @@ func (r *Roster) apply(ev Event) ([]Event, error) {
 		return r.turnEnded(ev.Turn, Failed, ev.Why)
 	case TurnInterrupted:
 		return r.turnEnded(ev.Turn, Interrupted, "")
+	case TurnOver:
+		return r.turnEnded(ev.Turn, EndUnknown, "")
 	case ToolStarted:
 		return r.toolStarted(ev)
 	case ToolEnded:
@@ -106,9 +116,13 @@ func (r *Roster) apply(ev Event) ([]Event, error) {
 		return r.requested(ev, ev.Execution, Request{ID: ev.Request, Kind: Input, Text: ev.Text, Turn: ev.Turn})
 	case PermissionRequested:
 		return r.requested(ev, ev.Execution, Request{ID: ev.Request, Kind: Permission, Text: ev.Text, Turn: ev.Turn})
+	case AttentionRequested:
+		return r.requested(ev, ev.Execution, Request{ID: ev.Request, Kind: KindUnknown, Text: ev.Text, Turn: ev.Turn})
 	case RequestResolved:
 		return r.settled(ev, ev.Execution, ev.Request)
 	case RequestWithdrawn:
+		return r.settled(ev, ev.Execution, ev.Request)
+	case RequestClosed:
 		return r.settled(ev, ev.Execution, ev.Request)
 	}
 	return nil, ErrInvalid
@@ -222,14 +236,24 @@ func (r *Roster) turnStarted(ev TurnStarted) ([]Event, error) {
 func (r *Roster) turnEnded(id TurnID, how TurnState, why string) ([]Event, error) {
 	rec, err := r.activeTurn(id)
 	if errors.Is(err, ErrTurnOver) && rec != nil {
-		if t := rec.agent.Execution.Turn; t.State == how && t.Failure == why {
+		t := &rec.agent.Execution.Turn
+		switch {
+		case t.State == how && t.Failure == why:
 			return nil, nil
+		case t.State == EndUnknown && rec.agent.Execution.Running():
+			// What was inside it has ended already.
+			t.State, t.Failure = how, why
+			return []Event{turnOver(id, how, why)}, nil
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	return r.endTurn(rec, how, why, Stopped), nil
+	inner := Stopped
+	if how == EndUnknown {
+		inner = ExitUnknown
+	}
+	return r.endTurn(rec, how, why, inner), nil
 }
 
 func (r *Roster) toolStarted(ev ToolStarted) ([]Event, error) {
@@ -324,16 +348,19 @@ func (r *Roster) exit(rec *record, reason ExitReason) []Event {
 	}
 	var happened []Event
 	if e.Turn.State == Active {
-		how := Interrupted
-		if reason == Crashed {
+		how := EndUnknown
+		switch reason {
+		case Crashed:
 			how = Failed
+		case Stopped:
+			how = Interrupted
 		}
 		happened = r.endTurn(rec, how, "", inner)
 	}
 	for _, in := range r.inside(e.ID) {
 		happened = append(happened, r.exit(in, inner)...)
 	}
-	happened = append(happened, rec.withdraw(func(Request) bool { return true })...)
+	happened = append(happened, rec.drop(reason == Crashed || reason == Stopped, func(Request) bool { return true })...)
 	e.Exit = reason
 	return append(happened, ExecutionExited{Execution: e.ID, Reason: reason})
 }
@@ -352,15 +379,21 @@ func (r *Roster) endTurn(rec *record, how TurnState, why string, inner ExitReaso
 	for len(e.Turn.Tools) > 0 {
 		happened = append(happened, rec.endTool(0))
 	}
-	happened = append(happened, rec.withdraw(func(q Request) bool { return q.Turn == id.Number })...)
+	happened = append(happened, rec.drop(how == Failed || how == Interrupted, func(q Request) bool { return q.Turn == id.Number })...)
 	e.Turn.State, e.Turn.Failure = how, why
+	return append(happened, turnOver(id, how, why))
+}
+
+func turnOver(id TurnID, how TurnState, why string) Event {
 	switch how {
 	case Completed:
-		return append(happened, TurnCompleted{Turn: id})
+		return TurnCompleted{Turn: id}
 	case Failed:
-		return append(happened, TurnFailed{Turn: id, Why: why})
+		return TurnFailed{Turn: id, Why: why}
+	case Interrupted:
+		return TurnInterrupted{Turn: id}
 	}
-	return append(happened, TurnInterrupted{Turn: id})
+	return TurnOver{Turn: id}
 }
 
 func (r *record) run(id ExecutionID, harness string, inside Place) {
@@ -384,7 +417,9 @@ func (r *record) settle(i int, ev Event) Event {
 	return ev
 }
 
-func (r *record) withdraw(which func(Request) bool) []Event {
+// drop closes the requests that what asked them leaves behind. Only if that was
+// cut short is it known that no one answered them.
+func (r *record) drop(cutShort bool, which func(Request) bool) []Event {
 	e := &r.agent.Execution
 	var happened []Event
 	for {
@@ -392,7 +427,11 @@ func (r *record) withdraw(which func(Request) bool) []Event {
 		if i < 0 {
 			return happened
 		}
-		happened = append(happened, r.settle(i, RequestWithdrawn{Execution: e.ID, Request: e.Requests[i].ID}))
+		var ev Event = RequestClosed{Execution: e.ID, Request: e.Requests[i].ID}
+		if cutShort {
+			ev = RequestWithdrawn{Execution: e.ID, Request: e.Requests[i].ID}
+		}
+		happened = append(happened, r.settle(i, ev))
 	}
 }
 

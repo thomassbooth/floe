@@ -107,6 +107,67 @@ func TestNextAgentPrefersBlockedThenDoneLongestWaitingFirst(t *testing.T) {
 	}
 }
 
+func TestAFailureIsUnseenUntilFocusedAndLastsUntilTheNextTurn(t *testing.T) {
+	s := NewServer()
+	sess := twoAgents(t, s, "work")
+	agent := func() Agent { w, _ := sess.WindowForPane(1); return w.Agent }
+	failed := Agent{Kind: "claude", State: AgentIdle, Failed: true, Message: " API\n overloaded "}
+
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking}, t0, false)
+	sess.SetAgent(1, failed, t0.Add(time.Second), false)
+	if a := agent(); a.Status() != "failed" || a.Done() || !a.Attention() || a.Message != "API overloaded" {
+		t.Fatalf("want it failed and wanting someone: %+v", a)
+	}
+	w, _ := sess.WindowForPane(1)
+	sess.Focus(w.ID)
+	if a := agent(); a.Status() != "failed" || a.Attention() || a.Message == "" {
+		t.Fatalf("seen, it has still failed but wants no one: %+v", a)
+	}
+
+	// Without a word of the turn in between, a failure is news all the same.
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentIdle}, t0.Add(2*time.Second), false)
+	if a := agent(); a.Status() != "idle" || a.Message != "" {
+		t.Fatalf("want it over: %+v", a)
+	}
+	sess.SetAgent(1, failed, t0.Add(3*time.Second), false)
+	if a := agent(); !a.Attention() || !a.Since.Equal(t0.Add(3*time.Second)) {
+		t.Fatalf("want it to have failed since then: %+v", a)
+	}
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentIdle}, t0.Add(4*time.Second), false)
+	if a := agent(); a.Status() != "idle" {
+		t.Fatalf("a failure that is over is not work that is done: %+v", a)
+	}
+
+	for _, st := range []AgentState{AgentWorking, AgentBlocked} {
+		sess.SetAgent(1, Agent{Kind: "claude", State: st, Failed: true}, t0, false)
+		if a := agent(); a.Failed || a.Status() != st.String() {
+			t.Fatalf("only an agent at rest has failed: %+v", a)
+		}
+	}
+	if (Agent{State: AgentIdle}).Equal(Agent{State: AgentIdle, Failed: true}) {
+		t.Fatal("a failure makes a difference")
+	}
+}
+
+func TestAFailedAgentComesAfterBlockedAndBeforeDone(t *testing.T) {
+	s := NewServer()
+	work := twoAgents(t, s, "work")
+	play := twoAgents(t, s, "play")
+	work.SetAgent(1, Agent{Kind: "claude", State: AgentWorking}, t0, false)
+	work.SetAgent(1, Agent{Kind: "claude", State: AgentIdle}, t0.Add(time.Second), false)
+	work.SetAgent(2, Agent{Kind: "claude", State: AgentIdle, Failed: true}, t0.Add(2*time.Second), false)
+	play.SetAgent(3, Agent{Kind: "claude", State: AgentBlocked}, t0.Add(3*time.Second), false)
+	play.SetAgent(4, Agent{Kind: "claude", State: AgentIdle, Failed: true}, t0, true) // seen
+	cur := PaneID(0)
+	for _, want := range []PaneID{3, 2, 1, 3} {
+		next, ok := s.NextAgent(cur)
+		if !ok || next.Pane != want {
+			t.Fatalf("after %d comes %d, want %d", cur, next.Pane, want)
+		}
+		cur = next.Pane
+	}
+}
+
 func TestNoAgentWaitingMeansNoNextAgent(t *testing.T) {
 	s := NewServer()
 	sess := twoAgents(t, s, "work")

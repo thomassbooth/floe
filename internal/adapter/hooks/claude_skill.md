@@ -89,6 +89,8 @@ floe agent list
 - Exit code 4, or the status `blocked`, means the agent is waiting for an
   answer. Tell the user what it asks and let them decide: never answer it
   or send it keys yourself unless they say so.
+- Exit code 5, or the status `failed`, means the agent's turn failed, as
+  when its API is overloaded. The message says why; its work is not done.
 - After a timeout, look with `floe agent read` before prompting again: the
   prompt may have been delivered.
 

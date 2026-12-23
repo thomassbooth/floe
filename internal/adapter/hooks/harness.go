@@ -1,0 +1,106 @@
+package hooks
+
+import (
+	"slices"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+// Harness is all that floe does with the hooks of one kind of coding agent.
+// What is nil or empty is something the agent has no use for.
+type Harness struct {
+	// Name is what the agent is called wherever floe tells kinds apart: by
+	// --kind, by its screen and in the model of agents.
+	Name string
+	// SettingsPath is where the agent keeps its hooks.
+	SettingsPath func(getenv func(string) string) (string, error)
+	Install      func(path string) (Change, error)
+	Status       func(path string) (Status, error)
+	// Installed is what to tell the user once hooks are newly in place.
+	Installed string
+	// Read makes sense of what one of the agent's hooks gets on stdin.
+	Read func(data []byte) (Report, error)
+	// Shared reports whether a process with these arguments runs the hooks of
+	// several windows, so that its environment does not tell whose one is.
+	Shared func(args []string) bool
+	Skill  *Skill
+}
+
+// Report is what one run of a hook says.
+type Report struct {
+	// Who is the agent, as far as the hook's input tells.
+	Who          lifecycle.Origin
+	Observations []lifecycle.Observation
+	// Message is what a blocked agent asks, if the hook says.
+	Message string
+	// Dir is where the window's own agent works, not a subagent of it.
+	Dir string
+	// Call is the tool call that the hook announces, if floe can answer for it.
+	Call *domain.ToolCall
+	// Context is what the hook prints for the agent in window w to read, or nil
+	// when it adds nothing.
+	Context func(w domain.WindowInfo, others []Neighbour) []byte
+}
+
+// DefaultHarness is the one meant where none is named, as by the hooks that
+// older versions of floe installed.
+const DefaultHarness = "claude"
+
+var harnesses = []Harness{
+	{
+		Name:         "claude",
+		SettingsPath: ClaudeSettingsPath,
+		Install: func(path string) (Change, error) {
+			v := InstalledClaudeVersion()
+			ch, err := InstallClaude(path, v)
+			ch.Note = claudeLeftOut(ch.LeftOut, v)
+			return ch, err
+		},
+		Status: func(path string) (Status, error) { return ReadClaudeStatus(path, InstalledClaudeVersion()) },
+		Installed: `Claude Code in a floe window now tells floe whether it is idle, working or
+waiting for you, sessions already running included; outside floe the hooks
+do nothing.
+`,
+		Read:  readClaude,
+		Skill: claudeSkill,
+	},
+	{
+		Name:         "codex",
+		SettingsPath: CodexHooksPath,
+		Install: func(path string) (Change, error) {
+			ch, err := InstallCodex(path)
+			ch.Note = codexNote
+			return ch, err
+		},
+		Status: ReadCodexStatus,
+		Installed: `
+Codex runs them only once you trust them. The next time you start it, it says
+"Hooks need review": pick "Trust all and continue", or "Review hooks" to see
+them first. If you skip that, type /hooks in Codex to do it later. It asks
+again only if the hooks change, which updating floe does not do by itself.
+Outside floe the hooks do nothing.
+`,
+		Read:   readCodex,
+		Shared: CodexShared,
+	},
+}
+
+const codexNote = `
+Codex says which conversation a window shows once its first turn is over. Until
+then floe goes by the screen, which does not show subagents. To have it from the
+start, type /title in Codex and add "Thread ID": floe leaves that out of the
+window's name, but other terminals show it.
+`
+
+// Harnesses are those whose hooks floe knows, in the order to list them.
+func Harnesses() []Harness { return slices.Clone(harnesses) }
+
+// HarnessNamed reports false for a harness whose hooks floe does not know.
+func HarnessNamed(name string) (Harness, bool) {
+	i := slices.IndexFunc(harnesses, func(h Harness) bool { return h.Name == name })
+	if i < 0 {
+		return Harness{}, false
+	}
+	return harnesses[i], true
+}

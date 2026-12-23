@@ -140,7 +140,23 @@ func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
 	tm.waitSidebar("▌○ 1 claude")
 }
 
-// By default Codex's hooks do not reach floe, so its screen has to do.
+// Claude Code says nothing of what became of the inner one.
+func TestASubagentThatIsStoppedTakesItsOwnSubagentWithIt(t *testing.T) {
+	tm := startClaude(t)
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+	tm.hook(1, surveyLaunched)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","agent_id":"a1","tool_name":"Agent","tool_use_id":"t3","tool_input":{"description":"Map it","subagent_type":"Plan"}}`)
+	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"Plan"}`)
+	tm.waitSidebar("▌  ├ • Survey the tests")
+	tm.waitSidebar("▌  └ • Map it")
+	t.Logf("at work:\n%s", tm.screen())
+	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_use_id":"t4","tool_response":{"task_id":"a1","task_type":"local_agent"}}`)
+	tm.waitSidebar("▌  ├ ✓ Survey the tests")
+	tm.waitSidebar("▌  └ ✓ Map it")
+}
+
+// Codex runs floe's hooks only once they are installed and trusted, so until
+// then its screen has to do.
 func TestCodexGoesByItsScreenAlone(t *testing.T) {
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
@@ -226,6 +242,70 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 	says(true, "working", "", "teller  working")
 	tm.typeLine("exit")
 	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
+}
+
+// The events of an agent whose hooks floe does not know are not Claude Code's,
+// whatever they are called.
+func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
+	tm := startPlayer(t, "gemini", "HOOKING "+plainPlayer, "ready")
+	tm.waitStatusOf("1:1", "gemini  idle")
+	hook := func(kind, input string) {
+		t.Helper()
+		if said := tm.play("1", playerRequest{Kind: kind, Input: input}); said != "" {
+			t.Errorf("the hook printed %q, which the agent would read", said)
+		}
+	}
+	stays := func(want string) {
+		t.Helper()
+		tm.staysFor(time.Second, want, func() bool {
+			return strings.Contains(tm.agentStatus("1:1"), want) && !strings.Contains(tm.mustFloe("agent", "list"), "claude")
+		})
+	}
+	hook("gemini", `{"hook_event_name":"SessionStart","session_id":"s"}`)
+	hook("gemini", `{"hook_event_name":"UserPromptSubmit","session_id":"s"}`)
+	stays("gemini  idle")
+
+	hook("gemini blocked", `{"hook_event_name":"UserPromptSubmit","session_id":"s","message":"Allow it?"}`)
+	stays("gemini  blocked")
+	if out := tm.mustFloe("agent", "list"); !strings.Contains(out, "Allow it?") {
+		t.Errorf("want what it asks in\n%s", out)
+	}
+}
+
+// Aider can run a command each time it is done and at no other time, and its
+// screen has no sure sign of work.
+func TestAnAgentThatOnlyReportsItsRestIsSeenToWork(t *testing.T) {
+	tm := startPlayer(t, "aider", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "aider  idle")
+	for range 2 {
+		tm.does(1, "draw work")
+		tm.waitStatusOf("1:1", "aider  working")
+		tm.does(1, "draw ask")
+		tm.waitStatusOf("1:1", "aider  blocked")
+		tm.does(1, "draw work")
+		tm.waitStatusOf("1:1", "aider  working")
+		tm.does(1, "draw rest")
+		tm.reportFrom(1, "idle", "aider", "")
+		tm.waitStatusOf("1:1", "aider  done")
+	}
+}
+
+// OpenCode's screen has no sure sign of rest.
+func TestAnAgentThatOnlyReportsItsWorkIsSeenToRest(t *testing.T) {
+	tm := startPlayer(t, "opencode", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "opencode  idle")
+	for range 2 {
+		tm.does(1, "draw work")
+		tm.reportFrom(1, "working", "opencode", "")
+		tm.waitStatusOf("1:1", "opencode  working")
+		time.Sleep(time.Second) // for floe to have seen it at work
+		tm.does(1, "draw rest")
+		tm.waitStatusOf("1:1", "opencode  done")
+	}
 }
 
 // An agent with hooks of floe's can have others of its user's.

@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -110,6 +111,16 @@ var (
 	claudeDialogs = []string{"esc to cancel", "(esc)", "enter to confirm", "enter to select", "to navigate", "would you like to proceed?"}
 )
 
+// wrapped is a pattern for text that a narrow window may break anywhere, for
+// programs that leave wrapping to the terminal.
+func wrapped(text string) string {
+	var parts []string
+	for _, r := range text {
+		parts = append(parts, regexp.QuoteMeta(string(r)))
+	}
+	return strings.Join(parts, `\n?`)
+}
+
 // agentScreens holds each kind's rules; others use genericScreen.
 var agentScreens = map[string]screenRules{
 	"claude": {
@@ -207,10 +218,10 @@ var agentScreens = map[string]screenRules{
 		},
 	},
 	"aider": {
-		// Old questions stay on screen, so only the last row counts. A
-		// question ends "(Y)es/(N)o [Yes]: ", maybe with a partial answer.
+		// Old questions stay on screen, so only one at its very end counts. It
+		// ends "(Y)es/(N)o [Yes]: ", maybe with a partial answer.
 		blocked: []screenRule{
-			{in: regionLastRow, re: regexp.MustCompile(`\(y\)es/\(n\)o.*\[(yes|no)\]:( \S*)?$`)},
+			{re: regexp.MustCompile(wrapped("(y)es/(n)o") + `[^\[]*(` + wrapped("[yes]:") + `|` + wrapped("[no]:") + `)( \S*)?$`)},
 		},
 		// Its prompt, "> " or "architect> ". It shows no sign of working,
 		// so anything else is taken for work.

@@ -6,7 +6,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 )
 
-// Agent returns an agent as it is now, retired or not.
+// Agent returns an agent that is not retired, as it is now.
 func (l *Lifecycle) Agent(id agent.ID) (agent.Agent, bool) { return l.agents.Agent(id) }
 
 // AllIn returns the live agents in a window, whoever runs them, in the order
@@ -21,6 +21,19 @@ func (l *Lifecycle) Conversation(id agent.ID) string {
 		return r.conversation
 	}
 	return ""
+}
+
+// Failure reports whether an agent's last turn failed, and why if known. It is
+// over once another turn starts, or another conversation: nothing in that failed.
+func (l *Lifecycle) Failure(id agent.ID) (why string, failed bool) {
+	a, ok := l.agents.Agent(id)
+	if !ok || a.Execution.Turn.State != agent.Failed {
+		return "", false
+	}
+	if in := l.turns[id].conversation; in != "" && in != l.Conversation(id) {
+		return "", false
+	}
+	return a.Execution.Turn.Failure, true
 }
 
 // ChildID is the harness's ID for a child, or "" for any other agent.

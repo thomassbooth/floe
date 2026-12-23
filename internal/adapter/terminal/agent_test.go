@@ -332,6 +332,17 @@ Commit 1a2b3c4 fix: handle empty input
 architect> refactor the parser`},
 	{name: "aider asks a question", kind: "aider", want: domain.AgentBlocked, screen: `
 Add main.py to the chat? (Y)es/(N)o/(D)on't ask again [Yes]: `},
+	{name: "aider asks in a narrow window", kind: "aider", want: domain.AgentBlocked, screen: `
+Add main.py to the chat? (Y)es/(N)o/(D)on't
+ask again [Yes]: `},
+	{name: "aider asks in a window that splits every part", kind: "aider", want: domain.AgentBlocked, screen: `
+Create new file? (Y)
+es/(N)o [Ye
+s]: n`},
+	{name: "aider after a question in a narrow window", kind: "aider", want: domain.AgentWorking, screen: `
+Add main.py to the chat? (Y)es/(N)o/(D)on't
+ask again [Yes]: y
+Added main.py to the chat`},
 	{name: "aider after a question", kind: "aider", want: domain.AgentWorking, screen: `
 Add main.py to the chat? (Y)es/(N)o/(D)on't ask again [Yes]: y
 Added main.py to the chat

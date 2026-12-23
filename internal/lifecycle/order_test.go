@@ -35,7 +35,7 @@ func (h *history) tool(who Origin, turn string, last bool) {
 	h.say(who, turn, ToolBegan{Call: call, Tool: "shell"})
 	if h.rng.IntN(3) == 0 {
 		q := agent.RequestID(h.id("ask"))
-		h.say(who, turn, Asked{Request: q, Kind: agent.Permission, Call: call})
+		h.say(who, turn, Asked{Request: q, Kind: []agent.RequestKind{agent.Permission, agent.Input, agent.KindUnknown}[h.rng.IntN(3)], Call: call})
 		if last {
 			return
 		}
@@ -45,6 +45,25 @@ func (h *history) tool(who Origin, turn string, last bool) {
 	}
 	if !last {
 		h.say(who, turn, ToolEnded{call})
+	}
+}
+
+// family has a child start one of its own, and that perhaps another. Not all of
+// them say that they end, as each does with the one that waits for it.
+func (h *history) family(parent Origin, deep int) {
+	k := parent.childOf(h.id("child"))
+	k.Parent = parent.Child
+	h.say(parent, "", ChildAnnounced{Details{Kind: "explorer"}})
+	h.say(k, "", Began{Kind: "explorer"})
+	h.tool(k, "", false)
+	if deep > 1 {
+		h.family(k, deep-1)
+	}
+	switch h.rng.IntN(3) {
+	case 0:
+		h.say(k, "", Ended{agent.Finished})
+	case 1:
+		h.tool(k, "", true)
 	}
 }
 
@@ -63,8 +82,16 @@ func live(rng *rand.Rand, r Origin, plain bool) []Observation {
 		for range rng.IntN(4) {
 			if rng.IntN(3) == 0 {
 				k := r.childOf(h.id("child"))
+				k.Parent = r.Conversation
 				h.say(r, turn, ChildAnnounced{Details{Kind: "explorer"}})
 				h.say(k, "", Began{Kind: "explorer"})
+				if rng.IntN(2) == 0 {
+					h.family(k, 1+rng.IntN(2))
+				}
+				if rng.IntN(6) == 0 {
+					h.say(k, "", Ended{agent.Stopped})
+					continue
+				}
 				children = append(children, k)
 				continue
 			}
@@ -82,7 +109,7 @@ func live(rng *rand.Rand, r Origin, plain bool) []Observation {
 		case !last && !plain && rng.IntN(4) == 0:
 			// Interrupted, which this harness says nothing of.
 		default:
-			h.say(r, turn, TurnEnded{How: []agent.TurnState{agent.Completed, agent.Failed, agent.Interrupted}[rng.IntN(3)]})
+			h.say(r, turn, TurnEnded{How: []agent.TurnState{agent.Completed, agent.Failed, agent.Interrupted, agent.EndUnknown}[rng.IntN(4)]})
 			if !plain && rng.IntN(4) == 0 {
 				h.tool(r, turn, false)
 				h.say(r, turn, TurnEnded{How: agent.Completed})
@@ -154,10 +181,13 @@ var shapes = []shape{
 		return o
 	}},
 	{name: "nothing but a conversation", as: func(o Observation) Observation {
-		o.Who = remote(o.Who.Conversation).childOf(o.Who.Child)
+		o.Who = Origin{Conversation: o.Who.Conversation, Child: o.Who.Child, Parent: o.Who.Parent, Harness: o.Who.Harness}
 		return o
 	}},
 	{name: "nothing but a window", inOrder: true, as: func(o Observation) Observation {
+		if o.Who.Parent == o.Who.Conversation {
+			o.Who.Parent = ""
+		}
 		o.Who.Process, o.Who.Conversation = Process{}, ""
 		return o
 	}},
@@ -192,6 +222,14 @@ var shapes = []shape{
 		}
 		return o
 	}},
+	{name: "children that do not say whose they are", inOrder: true, as: func(o Observation) Observation {
+		o.Who.Parent = ""
+		return o
+	}},
+	{name: "no announcements", says: func(o Observation) bool {
+		_, announces := o.What.(ChildAnnounced)
+		return !announces
+	}, as: func(o Observation) Observation { return o }},
 	{name: "turns alone", says: onlyTurns, plain: true, as: func(o Observation) Observation { return o }},
 	{name: "turns alone without IDs", says: onlyTurns, plain: true, as: func(o Observation) Observation {
 		o.Turn = ""
@@ -263,7 +301,52 @@ func check(t *testing.T, seed uint64, how string, arrived []Observation, want st
 	}
 	var log strings.Builder
 	for _, o := range arrived {
-		fmt.Fprintf(&log, "%6.3f %-3s %-7s %-8s %#v\n", o.At.Sub(epoch).Seconds(), o.Who.Conversation, o.Turn, o.Who.Child, o.What)
+		fmt.Fprintf(&log, "%6.3f %-3s %-7s %-8s %-8s %#v\n", o.At.Sub(epoch).Seconds(), o.Who.Conversation, o.Turn, o.Who.Child, o.Who.Parent, o.What)
 	}
 	t.Fatalf("seed %d, %s: want:\n%s\ngot:\n%s\narrived:\n%s", seed, how, want, got, log.String())
+}
+
+// What only looks at an agent can find a turn over before word comes of how it
+// ended.
+func TestHowATurnEndedCanBeToldAfterItIsKnownToBeOver(t *testing.T) {
+	seen := Origin{Window: "w1"}
+	failed := TurnEnded{How: agent.Failed, Why: "overloaded"}
+	for _, turn := range []string{"t1", ""} {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, turn, PromptTaken{})
+		f.see(seen, 3, "", TurnEnded{How: agent.EndUnknown})
+		f.want("agent-1#1 idle")
+		f.see(r, 4, turn, failed)
+		f.want("agent-1#1 failed")
+		if why, _ := f.l.Failure("agent-1"); why != "overloaded" {
+			t.Errorf("turn %q failed for %q", turn, why)
+		}
+		// It ended in one way only.
+		f.refuse(ErrLate, r, 5, turn, TurnEnded{How: agent.Completed})
+		f.refuse(ErrLate, r, 3.5, turn, PromptTaken{})
+		f.see(r, 6, "", PromptTaken{})
+		f.want("agent-1#1 working")
+
+		// Word of it can be from before it was seen to be over, which only its
+		// ID tells from the end of an earlier turn.
+		f = start(t)
+		f.see(r, 1, turn, PromptTaken{})
+		f.see(seen, 3, "", TurnEnded{How: agent.EndUnknown})
+		if turn == "" {
+			f.refuse(ErrLate, r, 2, turn, failed)
+			f.want("agent-1#1 idle")
+		} else {
+			f.see(r, 2, turn, failed)
+			f.want("agent-1#1 failed")
+		}
+
+		// Another turn's end says nothing of it.
+		f = start(t)
+		f.see(r, 2, "t2", PromptTaken{})
+		f.see(seen, 3, "", TurnEnded{How: agent.EndUnknown})
+		f.refuse(ErrLate, r, 4, "t1", failed)
+		f.refuse(ErrLate, r, 1, "", failed)
+		f.want("agent-1#1 idle")
+	}
 }

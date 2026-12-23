@@ -40,9 +40,13 @@ type Origin struct {
 	// An agent with a process of its own can go from one to another, and one can
 	// go on in another process.
 	Conversation string
-	// Child is the harness's ID for an agent that shares its parent's
-	// process, or "" for the parent itself.
+	// Child is the harness's ID for an agent that shares the process of
+	// another, its lead, or "" for the lead itself. A child can have children.
 	Child string
+	// Parent is the harness's ID for the agent that started Child: that of
+	// another child, or the Conversation for the lead. It is "" where the harness
+	// does not say, and what agents say of their children has to tell.
+	Parent string
 	// Window is where the agent runs. Agents run by others share it.
 	Window  string
 	Harness string
@@ -58,7 +62,9 @@ type Process struct {
 
 func (p Process) known() bool { return p.PID != 0 }
 
-// Claim is what an observation says happened.
+// Claim is what an observation says happened. All but NowIs are for whoever
+// follows an agent through its life, so that silence means nothing happened. One
+// that hears only of some of it, such as the end of each turn, says NowIs.
 type Claim interface {
 	// begins reports whether it is a beginning. Only those can open anything:
 	// news of an end can come long after.
@@ -79,8 +85,8 @@ type Ended struct{ Reason agent.ExitReason }
 // for one that reports states alone: the latest is all there is to know, and
 // may be said again and again. Its children speak for themselves.
 type NowIs struct {
-	// Status is StatusIdle, StatusWorking, StatusNeedsInput or
-	// StatusNeedsPermission. An agent that is gone has Ended.
+	// Status is StatusIdle, StatusWorking or one that needs a person. An agent
+	// that is gone has Ended.
 	Status agent.Status
 	// Text is what an agent that needs someone asks, if it says.
 	Text string
@@ -89,7 +95,7 @@ type NowIs struct {
 // PromptTaken says an agent was given something to do, perhaps during a turn.
 type PromptTaken struct{}
 
-// TurnEnded says how a turn ended: Completed, Failed or Interrupted.
+// TurnEnded says how a turn ended: Completed, Failed, Interrupted or EndUnknown.
 type TurnEnded struct {
 	How agent.TurnState
 	Why string
@@ -144,14 +150,17 @@ type NobodyWaits struct{}
 // does not make one, as the child may never start.
 type ChildAnnounced struct{ Details }
 
-// ChildDescribed gives the details of the child with an ID.
+// ChildDescribed gives the details of the child with an ID, whose parent is the
+// one that says so.
 type ChildDescribed struct {
 	Child string
 	Details
 }
 
 // ChildrenLeft says which children of an agent still run. The others are gone,
-// as one that is stopped may not get to say so itself.
+// as one that is stopped may not get to say so itself. It can name children of
+// theirs, but need not: those it leaves out are for their own parent to speak
+// of, as long as that runs.
 type ChildrenLeft struct{ Running []string }
 
 // Details are what a parent says of a child.

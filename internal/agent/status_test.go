@@ -12,7 +12,7 @@ func TestStatusShowsWhatMattersMost(t *testing.T) {
 		change(&e)
 		return e
 	}
-	in, perm := Request{ID: "i", Kind: Input}, Request{ID: "p", Kind: Permission}
+	in, perm, some := Request{ID: "i", Kind: Input}, Request{ID: "p", Kind: Permission}, Request{ID: "s", Kind: KindUnknown}
 	for name, c := range map[string]struct {
 		e    Execution
 		want Status
@@ -21,11 +21,14 @@ func TestStatusShowsWhatMattersMost(t *testing.T) {
 		"no turn yet":         {live, StatusIdle},
 		"exited while asking": {with(func(e *Execution) { e.Exit, e.Requests = Crashed, []Request{perm} }), StatusExited},
 		"asks for both":       {with(func(e *Execution) { e.Requests = []Request{in, perm} }), StatusNeedsPermission},
+		"asks who knows what": {with(func(e *Execution) { e.Requests, e.Turn.State = []Request{some}, Active }), StatusNeedsSomeone},
+		"asks more than that": {with(func(e *Execution) { e.Requests = []Request{some, in} }), StatusNeedsInput},
 		"asks in a turn":      {with(func(e *Execution) { e.Requests, e.Turn.State = []Request{in}, Active }), StatusNeedsInput},
 		"active":              {with(func(e *Execution) { e.Turn.State = Active }), StatusWorking},
 		"completed":           {with(func(e *Execution) { e.Turn.State = Completed }), StatusIdle},
 		"failed":              {with(func(e *Execution) { e.Turn.State = Failed }), StatusFailed},
 		"interrupted":         {with(func(e *Execution) { e.Turn.State = Interrupted }), StatusIdle},
+		"over somehow":        {with(func(e *Execution) { e.Turn.State = EndUnknown }), StatusIdle},
 	} {
 		if got := (Agent{ID: "a", Execution: c.e}).Status(); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

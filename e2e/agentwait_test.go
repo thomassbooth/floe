@@ -41,3 +41,16 @@ func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
 	// A name that fits no window is more likely a slip.
 	tm.expectExit(1, "no such window", "agent", "wait", "1:reviewer", "--until", "exit")
 }
+
+func TestAPromptThatStartsNothingSaysHowTheAgentCanReport(t *testing.T) {
+	for kind, hint := range map[string]string{
+		"codex":  "(floe agent install codex)",
+		"gemini": "(floe agent help says how, under report)",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			tm := startPlayer(t, kind, "HOOKING "+plainPlayer, "ready")
+			tm.waitStatusOf("1:1", kind+"  idle")
+			tm.expectExit(124, "does it report its state? "+hint, "agent", "prompt", "1:1", "hello", "--wait", "--start-timeout", "500ms")
+		})
+	}
+}

@@ -24,9 +24,11 @@ type agentJSON struct {
 	Label   string `json:"label"`
 	Kind    string `json:"kind"`
 	// State is idle, working, blocked or none; Status adds done, for an
-	// agent that finished while no one was looking.
-	State   string     `json:"state"`
-	Status  string     `json:"status"`
+	// agent that finished while no one was looking, and failed.
+	State  string `json:"state"`
+	Status string `json:"status"`
+	// Failed is there for an idle agent whose last turn failed.
+	Failed  bool       `json:"failed,omitempty"`
 	Since   *time.Time `json:"since,omitempty"`
 	Message string     `json:"message"`
 	// Dir is an absolute path. Like Branch and Subagents, it is left out
@@ -46,6 +48,7 @@ type subagentJSON struct {
 	Kind        string    `json:"kind,omitempty"`
 	Description string    `json:"description,omitempty"`
 	State       string    `json:"state"`
+	Failed      bool      `json:"failed,omitempty"`
 	Since       time.Time `json:"since"`
 	Message     string    `json:"message,omitempty"`
 }
@@ -65,6 +68,7 @@ func toJSON(w domain.WindowInfo) agentJSON {
 		Kind:        w.Agent.Kind,
 		State:       w.Agent.State.String(),
 		Status:      statusOf(w.Agent),
+		Failed:      w.Agent.Failed,
 		Message:     w.Agent.Message,
 		Dir:         w.Agent.Path,
 		Branch:      w.Agent.Branch,
@@ -78,6 +82,7 @@ func toJSON(w domain.WindowInfo) agentJSON {
 			Kind:        t.Kind,
 			Description: t.Description,
 			State:       t.State.String(),
+			Failed:      t.Failed,
 			Since:       t.Since,
 			Message:     t.Message,
 		})

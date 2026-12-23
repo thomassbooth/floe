@@ -2,7 +2,7 @@ package lifecycle
 
 import (
 	"fmt"
-	"slices"
+	"maps"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -17,8 +17,8 @@ type correlator struct {
 	seats         map[seat]agent.ID
 	conversations map[conversation]agent.ID
 	children      map[childKey]agent.ID
-	// gone are processes that have exited, some of them never seen to run.
-	gone map[Process]bool
+	// gone says when processes exited, some of them never seen to run.
+	gone map[Process]time.Time
 	// closed says when conversations ended whose agents are not known, or no
 	// longer. Unlike a process, one can go on after its end.
 	closed map[conversation]time.Time
@@ -52,6 +52,7 @@ func (o Origin) conversation() conversation {
 	return conversation{harness: o.Harness, id: o.Conversation}
 }
 
+// childKey has the lead whose process a child shares, however deep it is.
 type childKey struct {
 	lead  agent.ID
 	child string
@@ -65,10 +66,14 @@ type run struct {
 	window       string
 	harness      string
 	// child is set for one in its parent's process.
-	child  childKey
-	inside agent.Place
-	// speaks is set once it has said what it does.
-	speaks bool
+	child childKey
+	// parent is whose child it is, as far as is known by now. The agent's
+	// SpawnedBy is what was known when it came, which never changes.
+	parent agent.ID
+	// said is the harness's ID for its parent while that is not known to run.
+	said    string
+	inside  agent.Place
+	reports Reports
 	// worked is set once it has had a turn.
 	worked bool
 	over   bool
@@ -82,7 +87,7 @@ func (r *run) looksNew() bool { return r.conversation == "" && r.id.Number == 1 
 
 // reported reports whether the agent, or the end of its process, tells of it.
 func (r *run) reported() bool {
-	return r.seat.process.known() || r.conversation != "" || r.speaks
+	return r.seat.process.known() || r.conversation != "" || r.reports.states()
 }
 
 // on reports whether r may be on a harness, as either can be unknown.
@@ -106,7 +111,7 @@ func newCorrelator() *correlator {
 		seats:         make(map[seat]agent.ID),
 		conversations: make(map[conversation]agent.ID),
 		children:      make(map[childKey]agent.ID),
-		gone:          make(map[Process]bool),
+		gone:          make(map[Process]time.Time),
 		closed:        make(map[conversation]time.Time),
 		lost:          make(map[childKey]time.Time),
 		left:          make(map[string]time.Time),
@@ -217,13 +222,16 @@ func (c *correlator) byConversation(o Observation) (match, error) {
 
 func (c *correlator) bySeat(o Observation) (match, error) {
 	who := o.Who
-	if c.gone[who.Process] {
+	if _, gone := c.gone[who.Process]; gone {
 		return match{}, ErrLate
 	}
 	_, ended := o.What.(Ended)
 	ended = ended && who.Child == ""
 	if r := c.runs[c.seats[who.seat()]]; r != nil {
 		if r.seat != who.seat() && !(who.Shared && r.over) {
+			if ended && !who.Shared {
+				c.exited(who.Process, o.At)
+			}
 			return match{}, ErrLate // the agent runs elsewhere since
 		}
 		if !r.over {
@@ -237,7 +245,7 @@ func (c *correlator) bySeat(o Observation) (match, error) {
 			return match{agent: r.id.Agent}, nil
 		}
 		if ended && !who.Shared {
-			c.gone[who.Process] = true
+			c.exited(who.Process, o.At)
 		}
 		r.endedAgain(o)
 		return match{}, ErrLate
@@ -252,7 +260,7 @@ func (c *correlator) bySeat(o Observation) (match, error) {
 		return c.byConversation(o)
 	}
 	if ended {
-		c.gone[who.Process] = true
+		c.exited(who.Process, o.At)
 		return match{}, ErrUnknown
 	}
 	return match{agent: c.resumes(who)}, nil
@@ -400,7 +408,7 @@ func (c *correlator) learn(r *run, who Origin) {
 func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 	if r := c.runs[id.Agent]; r != nil && r.id == id {
 		r.over, r.ended = true, at
-		if r.speaks && !r.seat.process.known() {
+		if r.reports.states() && !r.seat.process.known() {
 			c.leaves(r.window, at)
 		}
 	}
@@ -409,13 +417,18 @@ func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 // forget drops all that leads to an agent, but not that it is over, so that
 // late news of it does not bring in a new one.
 func (c *correlator) forget(id agent.ID) {
-	ended := c.runs[id].ended
+	ended, parent := c.runs[id].ended, c.runs[id].parent
 	delete(c.runs, id)
+	for _, r := range c.runs {
+		if r.parent == id {
+			r.parent = parent
+		}
+	}
 	for s, of := range c.seats {
 		if of == id {
 			delete(c.seats, s)
 			if s.own() {
-				c.gone[s.process] = true
+				c.exited(s.process, ended)
 			}
 		}
 	}
@@ -437,41 +450,23 @@ func (c *correlator) forget(id agent.ID) {
 	}
 }
 
-// maxAnnounced bounds the children announced that never came.
-const maxAnnounced = 32
-
-// announcements are the children an execution said it is about to start.
-type announcements []announcement
-
-type announcement struct {
-	Details
-	child string
+// exited remembers that a process is gone.
+func (c *correlator) exited(p Process, at time.Time) {
+	if at.After(c.gone[p]) {
+		c.gone[p] = at
+	}
 }
 
-func (a *announcements) add(n announcement) {
-	*a = append(*a, n)
-	*a = (*a)[max(0, len(*a)-maxAnnounced):]
-}
-
-// take finds what was said of a child: by its ID or its call, else the oldest
-// of its kind, as children start in the order they were announced.
-func (a *announcements) take(child string, as Began) Details {
-	i := slices.IndexFunc(*a, func(n announcement) bool {
-		return n.child == child || as.Call != "" && n.Call == as.Call
+// forgetBefore drops what only tells that news from before t is late, and the
+// ways to an agent through processes that it left.
+func (c *correlator) forgetBefore(t time.Time) {
+	maps.DeleteFunc(c.seats, func(s seat, of agent.ID) bool {
+		_, gone := c.gone[s.process]
+		return gone && c.runs[of].seat != s
 	})
-	if i < 0 {
-		i = slices.IndexFunc(*a, func(n announcement) bool {
-			return n.child == "" && (as.Call == "" || n.Call == "") && (as.Kind == "" || n.Kind == as.Kind)
-		})
-	}
-	if i < 0 {
-		return Details{}
-	}
-	d := (*a)[i].Details
-	*a = slices.Delete(*a, i, i+1)
-	return d
-}
-
-func (a *announcements) drop(call agent.ToolCallID) {
-	*a = slices.DeleteFunc(*a, func(n announcement) bool { return call != "" && n.Call == call && n.child == "" })
+	before := func(at time.Time) bool { return at.Before(t) }
+	maps.DeleteFunc(c.gone, func(_ Process, at time.Time) bool { return before(at) })
+	maps.DeleteFunc(c.closed, func(_ conversation, at time.Time) bool { return before(at) })
+	maps.DeleteFunc(c.lost, func(_ childKey, at time.Time) bool { return before(at) })
+	maps.DeleteFunc(c.left, func(_ string, at time.Time) bool { return before(at) })
 }

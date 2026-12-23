@@ -294,15 +294,18 @@ func TestTheSidebarShowsTheAgentsStateBesideItsBranch(t *testing.T) {
 	for _, tc := range []struct {
 		state  domain.AgentState
 		unseen bool
+		failed bool
 		want   color.Color
 		status string
 	}{
-		{domain.AgentIdle, false, th.BarDim, "idle"},
-		{domain.AgentWorking, false, th.Accent, "working"},
-		{domain.AgentIdle, true, th.Success, "done"},
-		{domain.AgentBlocked, false, th.Warn, "blocked"},
+		{domain.AgentIdle, false, false, th.BarDim, "idle"},
+		{domain.AgentWorking, false, false, th.Accent, "working"},
+		{domain.AgentIdle, true, false, th.Success, "done"},
+		{domain.AgentIdle, true, true, th.Error, "failed"},
+		{domain.AgentIdle, false, true, th.Error, "failed"},
+		{domain.AgentBlocked, false, false, th.Warn, "blocked"},
 	} {
-		w.Agent.State, w.Agent.Unseen = tc.state, tc.unseen
+		w.Agent.State, w.Agent.Unseen, w.Agent.Failed = tc.state, tc.unseen, tc.failed
 		c.show(snap)
 		// Row 4 is the branch, under the entry's first line.
 		if cell := c.screen().CellAt(3, 4); cell.Content != "⎇" || cell.Style.Fg != tc.want {
@@ -314,6 +317,26 @@ func TestTheSidebarShowsTheAgentsStateBesideItsBranch(t *testing.T) {
 		if cell := c.screen().CellAt(sidebarWidth-2, 4); cell.Style.Fg != tc.want {
 			t.Errorf("state %v unseen %v: status is %v, want %v", tc.state, tc.unseen, cell.Style.Fg, tc.want)
 		}
+	}
+}
+
+func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
+	c := sidebarClient(t, 120, 20)
+	snap := c.m.layout
+	snap.Windows[2].Agent = domain.Agent{
+		Kind: "claude", State: domain.AgentWorking,
+		Tasks: []domain.Task{
+			{Description: "find tests", State: domain.AgentIdle, Failed: true, Message: "API overloaded"},
+			{Description: "run them", State: domain.AgentIdle},
+		},
+	}
+	c.show(snap)
+	got := c.sidebarText()
+	if got[5] != "   ├ ✗ find tests" || got[6] != "   └ ✓ run them" {
+		t.Fatalf("subagents %q", got[5:7])
+	}
+	if cell := c.screen().CellAt(5, 5); cell.Style.Fg != c.m.theme.BarDim {
+		t.Errorf("its marker is %v, but it is for its agent to deal with", cell.Style.Fg)
 	}
 }
 

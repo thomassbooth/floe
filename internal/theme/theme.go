@@ -25,8 +25,8 @@ type Theme struct {
 	BarDim      color.Color // hints and secondary text
 	BadgeFg     color.Color // text on the accent color
 	ActiveTabBg color.Color // focused tab in the status bar
-	Error       color.Color
-	// Warn and Success are drawn on the terminal's background and on BarBg.
+	// Error, Warn and Success are drawn on the terminal's background and on BarBg.
+	Error   color.Color
 	Warn    color.Color
 	Success color.Color
 
@@ -74,7 +74,7 @@ var catalog = []Theme{
 		Name: "catppuccin-latte", Label: "Catppuccin Latte", Dark: false,
 		Accent: hex("#8839EF"), Border: hex("#9CA0B0"), Title: hex("#6C6F85"),
 		BarBg: hex("#DCE0E8"), BarFg: hex("#4C4F69"), BarDim: hex("#5C5F77"),
-		BadgeFg: hex("#EFF1F5"), ActiveTabBg: hex("#CCD0DA"), Error: hex("#D20F39"),
+		BadgeFg: hex("#EFF1F5"), ActiveTabBg: hex("#CCD0DA"), Error: hex("#C40E35"),
 		Warn: hex("#985000"), Success: hex("#2A6E1B"),
 	},
 	{
@@ -95,7 +95,7 @@ var catalog = []Theme{
 		Name: "nord", Label: "Nord", Dark: true,
 		Accent: hex("#88C0D0"), Border: hex("#4C566A"), Title: hex("#81A1C1"),
 		BarBg: hex("#2E3440"), BarFg: hex("#ECEFF4"), BarDim: hex("#9AA5B8"),
-		BadgeFg: hex("#2E3440"), ActiveTabBg: hex("#434C5E"), Error: hex("#BF616A"),
+		BadgeFg: hex("#2E3440"), ActiveTabBg: hex("#434C5E"), Error: hex("#E08D95"),
 		Warn: hex("#EBCB8B"), Success: hex("#A3BE8C"),
 	},
 	{
@@ -109,7 +109,7 @@ var catalog = []Theme{
 		Name: "dracula", Label: "Dracula", Dark: true,
 		Accent: hex("#BD93F9"), Border: hex("#6272A4"), Title: hex("#9AA5CE"),
 		BarBg: hex("#21222C"), BarFg: hex("#F8F8F2"), BarDim: hex("#9AA5CE"),
-		BadgeFg: hex("#21222C"), ActiveTabBg: hex("#44475A"), Error: hex("#FF5555"),
+		BadgeFg: hex("#21222C"), ActiveTabBg: hex("#44475A"), Error: hex("#FF6060"),
 		Warn: hex("#FFB86C"), Success: hex("#50FA7B"),
 	},
 }

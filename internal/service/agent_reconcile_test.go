@@ -344,6 +344,116 @@ func TestTheScreenCorrectsAnAgentThatReportsStatesAlone(t *testing.T) {
 	}
 }
 
+// guessed is a screen that shows a state by rule, and then one that no rule
+// matches.
+func (r *reconciled) guessed(sure, guess domain.AgentState) {
+	r.see(sure, true)
+	r.pass(time.Second)
+	r.see(guess, false)
+}
+
+func TestAGuessCountsForWhatAnAgentNeverReports(t *testing.T) {
+	const idle, working, blocked = domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked
+	status := map[domain.AgentState]agent.Status{idle: agent.StatusIdle, working: agent.StatusWorking, blocked: agent.StatusNeedsSomeone}
+	type states []domain.AgentState
+	for name, c := range map[string]struct {
+		// told are the states it reports, the last of which holds.
+		told states
+		// The screen is sure of one state, and then only guesses.
+		sure, guess, want domain.AgentState
+	}{
+		"rest alone, and it works":            {states{idle}, idle, working, working},
+		"work alone, and it rests":            {states{working}, working, idle, idle},
+		"both, and it seems to work":          {states{working, idle}, idle, working, idle},
+		"both, and it seems to rest":          {states{idle, working}, working, idle, working},
+		"requests, and none shows":            {states{blocked}, working, idle, blocked},
+		"requests, and one was on the screen": {states{blocked}, blocked, working, working},
+		"all, and one was on the screen":      {states{working, idle, blocked}, blocked, idle, idle},
+		"rest alone, and it stopped asking":   {states{idle}, blocked, working, working},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := startReconciled(t)
+			for _, st := range c.told {
+				r.hear(lifecycle.Origin{Window: "1", Harness: "claude"}, "", lifecycle.NowIs{Status: status[st]})
+			}
+			r.guessed(c.sure, c.guess)
+			r.pass(time.Minute)
+			if r.view().state != c.want {
+				t.Fatalf("got %v, want %v", r.view().state, c.want)
+			}
+			if r.loop.timer != nil {
+				t.Error("still at it")
+			}
+		})
+	}
+}
+
+// The dialog that was on the screen says nothing of a request made since, which
+// may be one that no rule reads.
+func TestAGuessSettlesNoRequestNewerThanTheDialogThatWent(t *testing.T) {
+	r := startReconciled(t)
+	asks := func() {
+		r.hear(lifecycle.Origin{Window: "1", Harness: "claude"}, "", lifecycle.NowIs{Status: agent.StatusNeedsSomeone})
+	}
+	asks()
+	r.guessed(domain.AgentBlocked, domain.AgentWorking)
+	r.pass(long)
+	r.want("answered", domain.AgentWorking, 0)
+	asks()
+	r.pass(time.Minute)
+	r.want("it asks again", domain.AgentBlocked, 0)
+}
+
+// It may be about to report the rest as well.
+func TestAGuessWaitsForAReport(t *testing.T) {
+	r := startReconciled(t)
+	says := func(st agent.Status) {
+		r.hear(lifecycle.Origin{Window: "1", Harness: "claude"}, "", lifecycle.NowIs{Status: st})
+	}
+	says(agent.StatusWorking)
+	r.guessed(domain.AgentWorking, domain.AgentIdle)
+	r.pass(screenGrace - 200*time.Millisecond)
+	r.want("too soon", domain.AgentWorking, 0)
+	says(agent.StatusIdle)
+	says(agent.StatusWorking)
+	r.pass(time.Minute)
+	r.want("it does say when it rests", domain.AgentWorking, 0)
+}
+
+// Whatever little was heard of an agent that is followed by its events, the
+// rest will be as well.
+func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
+	a := robot(10)
+	r := startReconciled(t)
+	r.hear(a, "", lifecycle.Began{})
+	r.guessed(domain.AgentIdle, domain.AgentWorking)
+	r.pass(time.Minute)
+	r.want("it only began", domain.AgentIdle, 0)
+	r.hear(a, "t1", lifecycle.PromptTaken{})
+	r.guessed(domain.AgentWorking, domain.AgentIdle)
+	r.pass(time.Minute)
+	r.want("it only took a prompt", domain.AgentWorking, 0)
+	r.hear(a, "t1", lifecycle.Asked{Kind: agent.Permission})
+	r.guessed(domain.AgentBlocked, domain.AgentWorking)
+	r.pass(time.Minute)
+	r.want("it only asked", domain.AgentBlocked, 0)
+}
+
+// The screen does not show how a turn ended, or what a person is needed for.
+func TestTheScreenClaimsNoMoreThanItShows(t *testing.T) {
+	r := startReconciled(t)
+	r.see(domain.AgentWorking, true)
+	r.see(domain.AgentBlocked, true)
+	lead := r.life.life.In("1")[0]
+	if got := r.life.life.Status(lead); got != agent.StatusNeedsSomeone {
+		t.Errorf("asking: status %v, want one that does not say for what", got)
+	}
+	r.see(domain.AgentIdle, true)
+	if a, _ := r.life.life.Agent(lead); a.Execution.Turn.State != agent.EndUnknown {
+		t.Errorf("at rest: its turn is %v, want it over somehow", a.Execution.Turn.State)
+	}
+}
+
 func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
 	r := startReconciled(t)
 	prompt := func() {
@@ -369,4 +479,17 @@ func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
 	prompt()
 	r.pass(long)
 	r.want("suspended", domain.AgentWorking, 0)
+}
+
+func TestAFailureHeardOfAfterTheScreenCameToRestCounts(t *testing.T) {
+	r := startReconciled(t)
+	a := robot(10)
+	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.see(domain.AgentIdle, true)
+	r.pass(long)
+	r.want("once its screen is at rest", domain.AgentIdle, 0)
+	r.hear(a, "t1", lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"})
+	if why, failed := r.life.life.Failure(r.life.life.In("1")[0]); !failed || why != "overloaded" {
+		t.Fatalf("failed = %v for %q, want it to be known", failed, why)
+	}
 }

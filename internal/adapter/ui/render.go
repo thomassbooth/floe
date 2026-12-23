@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
+	"image/color"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -152,8 +154,11 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		set(b.close+1, f.Y, " ")
 		titleEnd = b.minimize - 2
 	}
-	if blocked {
-		m.drawAgentQuestion(scr, w)
+	switch {
+	case blocked:
+		m.drawAgentNote(scr, w, cmp.Or(w.Agent.Message, "waiting for you"), m.theme.Warn)
+	case w.Agent.Failed:
+		m.drawAgentNote(scr, w, cmp.Or(w.Agent.Message, "failed"), m.theme.Error)
 	}
 	room := titleEnd - (f.X + 2)
 	if room < 3 {
@@ -177,14 +182,10 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	uv.NewStyledString(title).Draw(scr, area)
 }
 
-// drawAgentQuestion writes a blocked agent's question on its bottom border,
-// so it can be read without switching to the window.
-func (m Model) drawAgentQuestion(scr uv.Screen, w domain.WindowView) {
+// drawAgentNote writes what a blocked agent asks, or why one failed, on its
+// bottom border, so it can be read without switching to the window.
+func (m Model) drawAgentNote(scr uv.Screen, w domain.WindowView, text string, fg color.Color) {
 	f := w.Frame
-	text := w.Agent.Message
-	if text == "" {
-		text = "waiting for you"
-	}
 	// Keep clear of the corners and the scroll marker.
 	room := f.W - 4
 	if m.scroll[w.Pane] > 0 {
@@ -193,7 +194,7 @@ func (m Model) drawAgentQuestion(scr uv.Screen, w domain.WindowView) {
 	if room < 8 {
 		return
 	}
-	style := lipgloss.NewStyle().Foreground(m.theme.Warn)
+	style := lipgloss.NewStyle().Foreground(fg)
 	label := ansi.Truncate(" "+text+" ", room, "… ")
 	area := uv.Rect(f.X+2, f.Bottom()-1, lipgloss.Width(label), 1)
 	uv.NewStyledString(style.Render(label)).Draw(scr, area)

@@ -70,6 +70,7 @@ func agentIn(session domain.SessionID, name string, window domain.WindowID, pane
 var (
 	blocked = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm -rf build?"}
 	done    = domain.Agent{Kind: "codex", State: domain.AgentIdle, Unseen: true}
+	failed  = domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Unseen: true, Message: "API overloaded"}
 	working = domain.Agent{Kind: "claude", State: domain.AgentWorking}
 	idle    = domain.Agent{Kind: "claude", State: domain.AgentIdle}
 )
@@ -105,6 +106,26 @@ func TestABlockedWindowStandsOutUntilItHasFocus(t *testing.T) {
 	}
 }
 
+func seen(a domain.Agent) domain.Agent {
+	a.Unseen = false
+	return a
+}
+
+func TestAFailedWindowSaysWhyOnItsBorder(t *testing.T) {
+	c := newClient(t)
+	withOtherWindow(c, failed)
+	scr := c.screen()
+	bottom := otherWindow.Bottom() - 1
+	x := cellOf(t, scr, bottom, "─ API overloaded ─")
+	if got := fgAt(scr, x+2, bottom); got != c.m.theme.Error {
+		t.Errorf("the reason is %v, want the error color", got)
+	}
+	withOtherWindow(c, working)
+	if strings.Contains(row(c.screen(), bottom), "overloaded") {
+		t.Error("the reason should go with the next turn")
+	}
+}
+
 func TestTitleMarkersForEachState(t *testing.T) {
 	for _, tt := range []struct {
 		agent domain.Agent
@@ -112,6 +133,8 @@ func TestTitleMarkersForEachState(t *testing.T) {
 	}{
 		{blocked, " 2 claude ? "},
 		{done, " 2 claude ✓ "},
+		{failed, " 2 claude ✗ "},
+		{seen(failed), " 2 claude ✗ "},
 		{working, " 2 claude • "},
 		{idle, " 2 claude ─"},
 		{domain.Agent{}, " 2 claude ─"},
@@ -145,6 +168,8 @@ func TestTabMarkersPutTheMostUrgentFirst(t *testing.T) {
 		want       string
 	}{
 		{"blocked beats the bell", blocked, true, true, blockedMarker},
+		{"failed beats the bell", failed, true, true, failedMarker},
+		{"the bell beats a failure someone saw", seen(failed), true, false, bellMarker},
 		{"the bell beats done", done, true, false, bellMarker},
 		{"done beats busy", done, false, true, doneMarker},
 		{"working", working, false, false, workingMarker},
@@ -172,8 +197,10 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 		agentIn(2, "play", 2, 6, done),
 		agentIn(1, "work", 3, 3, working),
 		agentIn(1, "work", 4, 4, idle),
+		agentIn(1, "work", 5, 7, failed),
+		agentIn(1, "work", 6, 8, seen(failed)),
 	}
-	if s := bar(); !strings.Contains(s, "? 2  ✓ 1  • 1   arrange ") {
+	if s := bar(); !strings.Contains(s, "? 2  ✗ 1  ✓ 1  • 1   arrange ") {
 		t.Fatalf("status bar %q, want the counts before the toggle", s)
 	}
 
@@ -241,6 +268,8 @@ func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 		agentIn(1, "work", 2, 2, at(working, 40*time.Second)),
 		agentIn(2, "play", 1, 5, at(done, 3*time.Minute)),
 		agentIn(2, "play", 2, 6, at(blocked, 2*time.Hour)),
+		agentIn(2, "play", 3, 7, at(failed, time.Minute)),
+		agentIn(2, "play", 4, 8, at(seen(failed), time.Minute)),
 	}
 	c.prefix('w')
 	o, ok := c.m.overlay.(*agentList)
@@ -252,17 +281,18 @@ func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 	for _, w := range v.items {
 		order = append(order, w.Target())
 	}
-	if got := strings.Join(order, " "); got != "play:2 play:1 work:2 work:1" {
-		t.Fatalf("order %q, want blocked, done, working, idle", got)
+	if got := strings.Join(order, " "); got != "play:2 play:3 play:1 work:2 play:4 work:1" {
+		t.Fatalf("order %q, want blocked, failed, done, working, failed but seen, idle", got)
 	}
 	text := ansi.Strip(strings.Join(v.lines, "\n"))
-	for _, want := range []string{"Agents · 4", "? blocked  play:2", "Allow rm -rf build?", "✓ done     play:1", "codex", "3m", "40s", "○ idle", "1h", "2h"} {
+	for _, want := range []string{"Agents · 6", "? blocked  play:2", "Allow rm -rf build?", "✗ failed   play:3", "API overloaded", "✓ done     play:1", "codex", "3m", "40s", "○ idle", "1h", "2h"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the list should show %q:\n%s", want, text)
 		}
 	}
 
 	c.key(tea.Key{Code: 'j'})
+	c.key(tea.Key{Code: tea.KeyDown})
 	c.key(tea.Key{Code: tea.KeyDown})
 	c.key(tea.Key{Code: tea.KeyUp})
 	c.key(tea.Key{Code: tea.KeyEnter})
@@ -271,7 +301,7 @@ func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 	}
 	want := domain.ShowWindow{Session: 2, Window: 1}
 	if got := sent[domain.ShowWindow](c.backend); len(got) != 1 || got[0] != want {
-		t.Fatalf("enter on the second agent sent %v, want %v", got, want)
+		t.Fatalf("enter on the third agent sent %v, want %v", got, want)
 	}
 }
 
@@ -409,6 +439,29 @@ func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
 	c.key(tea.Key{Code: 'x', Text: "x"})
 	if c.m.alert != nil {
 		t.Fatal("a key should clear the alert")
+	}
+}
+
+func TestAnAlertOfAFailureSaysWhyAndKeepsItsKey(t *testing.T) {
+	c := newClient(t)
+	long := failed
+	long.Message = strings.Repeat("overloaded ", 10)
+	for _, tt := range []struct {
+		agent domain.Agent
+		want  string
+	}{
+		{failed, "claude in work:2 failed: API overloaded · ctrl+b g"},
+		{long, "claude in work:2 failed: " + long.Message[:39] + "… · ctrl+b g"},
+		{domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Unseen: true}, "claude in work:2 failed · ctrl+b g"},
+	} {
+		c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, working)})
+		c.m.agentsChanged([]domain.WindowInfo{agentIn(1, "work", 2, 2, tt.agent)})
+		if c.m.alert == nil || c.m.alert.text != tt.want {
+			t.Errorf("alert %+v, want %q", c.m.alert, tt.want)
+		}
+	}
+	if got := alertText(agentIn(1, "work", 2, 2, long), true); !strings.HasSuffix(got, long.Message) {
+		t.Errorf("the desktop hears it in full: %q", got)
 	}
 }
 

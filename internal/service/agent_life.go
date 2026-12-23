@@ -46,13 +46,14 @@ func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) 
 			l.processes.Watch(p)
 		}
 	}
-	l.life.RetireBefore(l.now().Add(-agentMemory))
 	return news
 }
 
 // take reports whether anything came of o.
 func (l *lifeService) take(o lifecycle.Observation) bool {
 	l.news++
+	// First, so that the time it goes by is right even if the clock was put back.
+	l.life.RetireBefore(l.now().Add(-agentMemory))
 	happened, err := l.life.Observe(o)
 	if err != nil && !errors.Is(err, lifecycle.ErrLate) {
 		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)

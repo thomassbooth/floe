@@ -158,14 +158,14 @@ const (
 	bellMarker = "!"
 )
 
-// tabMarker picks the most urgent marker. A blocked agent outranks the bell
-// since it cannot go on without someone, while a bell only says something
-// happened.
+// tabMarker picks the most urgent marker. An agent that is blocked, or that
+// failed unseen, outranks the bell since it cannot go on without someone, while a
+// bell only says something happened.
 func (m Model) tabMarker(w domain.WindowView) agentLook {
 	t := m.theme
 	agent, hasAgent := titleMarker(w.Agent, t)
 	switch {
-	case hasAgent && agent.marker == blockedMarker:
+	case hasAgent && agentRank(w.Agent) <= rankFailed:
 		return agent
 	case w.Bell:
 		return agentLook{marker: bellMarker, color: t.Error, bold: true}

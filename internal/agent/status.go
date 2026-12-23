@@ -11,6 +11,8 @@ const (
 	StatusExited Status = iota
 	StatusNeedsPermission
 	StatusNeedsInput
+	// StatusNeedsSomeone means it waits for a person, but not what for.
+	StatusNeedsSomeone
 	StatusWorking
 	// StatusFailed means its last turn failed.
 	StatusFailed
@@ -30,6 +32,8 @@ func (a Agent) Status() Status {
 		return StatusNeedsPermission
 	case asks(Input):
 		return StatusNeedsInput
+	case len(e.Requests) > 0:
+		return StatusNeedsSomeone
 	case e.Turn.State == Active:
 		return StatusWorking
 	case e.Turn.State == Failed:

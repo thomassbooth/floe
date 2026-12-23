@@ -93,7 +93,7 @@ func (a *App) startAgent(args []string) error {
 		}
 		return s.agent.State == domain.AgentIdle, nil
 	}, timeLimit(*timeout))
-	if err := describe(err, win, "to be ready for a prompt; does it report its state? (floe agent install claude)"); err != nil {
+	if err := describe(err, win, "to be ready for a prompt; "+reportHint(win.Agent.Kind)); err != nil {
 		return err
 	}
 	return conn.prompt(win, windows, *prompt, *wait, defaultStartTimeout, 0)

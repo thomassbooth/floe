@@ -466,9 +466,13 @@ func agentPlace(a domain.Agent) string {
 	return ""
 }
 
-// taskLook ticks off a finished subagent quietly, since it wants no one.
+// taskLook marks a finished subagent quietly, since it wants no one: one that
+// failed is for its agent to deal with.
 func taskLook(task domain.Task, m Model) agentLook {
 	if task.Finished() {
+		if task.Failed {
+			return agentLook{marker: failedMarker, color: m.theme.BarDim}
+		}
 		return agentLook{marker: doneMarker, color: m.theme.BarDim}
 	}
 	look, _ := lookOf(domain.Agent{State: task.State}, m.theme)

@@ -44,9 +44,17 @@ func ParseCodexInput(data []byte) (CodexInput, error) {
 	return in, nil
 }
 
+func readCodex(data []byte) (Report, error) {
+	in, err := ParseCodexInput(data)
+	if err != nil {
+		return Report{}, err
+	}
+	return Report{Who: in.who(), Observations: CodexObservations(in)}, nil
+}
+
 // CodexObservations is ClaudeObservations for Codex.
 func CodexObservations(in CodexInput) []lifecycle.Observation {
-	who := lifecycle.Origin{Harness: "codex", Conversation: in.SessionID, Child: in.AgentID}
+	who := in.who()
 	var out []lifecycle.Observation
 	say := func(what lifecycle.Claim) {
 		out = append(out, lifecycle.Observation{Who: who, Turn: in.TurnID, What: what})
@@ -90,6 +98,10 @@ func CodexObservations(in CodexInput) []lifecycle.Observation {
 		say(lifecycle.TurnEnded{How: agent.Interrupted})
 	}
 	return out
+}
+
+func (in CodexInput) who() lifecycle.Origin {
+	return lifecycle.Origin{Harness: "codex", Conversation: in.SessionID, Child: in.AgentID}
 }
 
 // calls allows for the namespace that some tool names have in front.

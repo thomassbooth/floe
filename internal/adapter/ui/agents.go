@@ -20,6 +20,7 @@ import (
 // so a window with an agent at rest looks like any other.
 const (
 	blockedMarker = "?"
+	failedMarker  = "✗"
 	doneMarker    = "✓"
 	workingMarker = "•"
 	idleMarker    = "○"
@@ -37,6 +38,9 @@ func lookOf(a domain.Agent, t theme.Theme) (agentLook, bool) {
 		return agentLook{}, false
 	case a.State == domain.AgentBlocked:
 		return agentLook{marker: blockedMarker, color: t.Warn, bold: true}, true
+	case a.Failed:
+		// Until its next turn, but quieter once someone has seen it.
+		return agentLook{marker: failedMarker, color: t.Error, bold: a.Unseen}, true
 	case a.Done():
 		return agentLook{marker: doneMarker, color: t.Success, bold: true}, true
 	case a.State == domain.AgentWorking:
@@ -53,17 +57,31 @@ func titleMarker(a domain.Agent, t theme.Theme) (agentLook, bool) {
 	return look, true
 }
 
-// agentRank orders agents by how much they want someone.
+// These order agents by how much they want someone.
+const (
+	rankBlocked = iota
+	rankFailed
+	rankDone
+	rankWorking
+	// rankFailedSeen is left alone by someone who knows.
+	rankFailedSeen
+	rankIdle
+)
+
 func agentRank(a domain.Agent) int {
 	switch {
 	case a.State == domain.AgentBlocked:
-		return 0
+		return rankBlocked
+	case a.Failed && a.Unseen:
+		return rankFailed
 	case a.Done():
-		return 1
+		return rankDone
 	case a.State == domain.AgentWorking:
-		return 2
+		return rankWorking
+	case a.Failed:
+		return rankFailedSeen
 	}
-	return 3
+	return rankIdle
 }
 
 // sortAgents puts those wanting someone first, each group longest waiting
@@ -82,7 +100,7 @@ func sortAgents(list []domain.WindowInfo) []domain.WindowInfo {
 }
 
 type agentCounts struct {
-	blocked, done, working int
+	blocked, failed, done, working int
 }
 
 // countAgents counts only those in session when it is not zero.
@@ -93,11 +111,13 @@ func countAgents(list []domain.WindowInfo, session domain.SessionID) agentCounts
 			continue
 		}
 		switch agentRank(w.Agent) {
-		case 0:
+		case rankBlocked:
 			c.blocked++
-		case 1:
+		case rankFailed:
+			c.failed++
+		case rankDone:
 			c.done++
-		case 2:
+		case rankWorking:
 			c.working++
 		}
 	}
@@ -119,6 +139,7 @@ func (c agentCounts) render(base lipgloss.Style, t theme.Theme, plain bool) stri
 		parts = append(parts, s.Render(fmt.Sprintf("%s %d", marker, n)))
 	}
 	add(c.blocked, blockedMarker, t.Warn, true)
+	add(c.failed, failedMarker, t.Error, true)
 	add(c.done, doneMarker, t.Success, true)
 	add(c.working, workingMarker, t.Accent, false)
 	return strings.Join(parts, base.Render("  "))
@@ -157,8 +178,8 @@ type agentAlert struct {
 	status string
 }
 
-// agentsChanged raises an alert for each agent that just became blocked or
-// done out of view. The first list is how things already stood, so it
+// agentsChanged raises an alert for each agent that just became blocked,
+// failed or done out of view. The first list is how things already stood, so it
 // raises nothing. Desktop notifications are the server's call, since only
 // it knows which attached terminal is in front of the user.
 func (m *Model) agentsChanged(list []domain.WindowInfo) {
@@ -210,10 +231,25 @@ func (m Model) looksAt(w domain.WindowInfo) bool {
 	return w.Session == m.snap.Session && w.Window == m.snap.Focused
 }
 
-// alertText is such as "claude in work:2 needs you". With full set it adds
-// what a blocked agent asks, for a notification read away from the screen.
+// maxAlertReason leaves room in the status bar for the key that goes there.
+const maxAlertReason = 40
+
+// alertText is such as "claude in work:2 needs you". With full set it has all
+// that a blocked agent asks, or why one failed, for a notification read away from
+// the screen.
 func alertText(w domain.WindowInfo, full bool) string {
-	if w.Agent.State != domain.AgentBlocked {
+	switch {
+	case w.Agent.Failed:
+		text := fmt.Sprintf("%s in %s failed", agentName(w), w.Target())
+		why := w.Agent.Message
+		if !full {
+			why = ansi.Truncate(why, maxAlertReason, "…")
+		}
+		if why != "" {
+			text += ": " + why
+		}
+		return text
+	case w.Agent.State != domain.AgentBlocked:
 		return fmt.Sprintf("%s in %s is done", agentName(w), w.Target())
 	}
 	text := fmt.Sprintf("%s in %s needs you", agentName(w), w.Target())

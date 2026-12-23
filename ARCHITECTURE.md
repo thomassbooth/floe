@@ -129,7 +129,7 @@ flowchart TB
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees, when processes end |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end |
 | Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -219,10 +219,17 @@ foreground, by its path and arguments or `FLOE_AGENT`, and for an agent it
 knows classifies the bottom of the live screen and its title with that
 agent's rules, which are data in `adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
-shell is back at its prompt. The agent can also say for itself: a Claude
-Code hook, put in place by `floe agent install claude` (`adapter/hooks`),
+shell is back at its prompt. The agent can also say for itself: a hook of
+Claude Code's or Codex's, put in place by `floe agent install`,
 runs `floe agent report --hook`, which puts the hook's event in the words of
 floe's own model and sends that as `ObserveAgent`.
+
+All that floe does with a harness's hooks is one `Harness` in
+`adapter/hooks/harness.go`: where they go, how to install them and tell how they
+stand, and how to read what one says. The commands in `adapter/cli` go through
+that list and name no harness. A hook with a `--kind` that is not on it is never
+read as another's: only a state that its command names counts. One without a
+`--kind` is Claude Code's, as older versions of floe installed those.
 
 `lifeService` (`service/agent_life.go`) keeps that model, described
 [below](#the-model-of-agents), and three things feed it: what hooks observe, the
@@ -253,8 +260,13 @@ adds only what is a matter of showing. The UI never sees the model:
 - With the shell at its prompt no agent shows, but one with a process of its own
   is not gone: put in the background, it shows again, subagents and all, once it
   is back or does something.
-
-A turn that failed shows as one that ended: the domain has no state for it yet.
+- A turn that failed (`Lifecycle.Failure`) is a mark on an idle agent, `Failed`,
+  with the reason as its `Message`, and not an `AgentState`: the agent can take a
+  prompt like any other, and scripts that wait for `idle` must not wait for good.
+  It shows once the whole team is at rest, since a subagent's end can wake the
+  agent, which may then recover. It lasts until the next turn or conversation.
+  Looking at the window only ends the call for attention. A subagent's failure
+  shows on its own line alone, as it is for the agent that runs it to deal with.
 
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
@@ -294,9 +306,9 @@ without enter, which follows once the text shows in its place.
 
 `agentService` puts the result on the window with
 `Session.SetAgent`. The domain adds what depends on the window: since when,
-what the agent says it is doing, and the mark on an agent that finished while
-no one was looking. No one is looking when no client shows the window, or
-when every terminal showing it is in the background: the UI turns the
+what the agent says it is doing, and the mark on an agent that finished or
+failed while no one was looking. No one is looking when no client shows the
+window, or when every terminal showing it is in the background: the UI turns the
 terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and every client,
 attached or not, is sent the whole list as `AgentsChanged` when it
 connects and whenever it changes. That is what the UI counts and alerts
@@ -358,9 +370,9 @@ harnesses are translated into.
 ```
 Agent         a logical worker, and who spawned it
 └ Execution   one run of it: on a harness, perhaps inside another's
-  ├ Turn      one stretch of work: completed, failed or interrupted
+  ├ Turn      one stretch of work: completed, failed, interrupted or over somehow
   │ └ Tool call
-  └ Request   input or permission that only a person can give
+  └ Request   input, permission or who knows what, that only a person can give
 ```
 
 - An agent outlasts its executions, one of which can be live at a time. It is
@@ -372,10 +384,17 @@ Agent         a logical worker, and who spawned it
   or one turn of it, as for a subagent the turn waits for.
 - What ends takes all inside it along, and nothing that ended opens again:
   executions and turns are numbered upwards, so late news of an old one is
-  refused. If a turn was wrongly taken for over, what follows is a new one.
+  refused. If a turn was wrongly taken for over, what follows is a new one. Only
+  how a turn ended can still be told where that was not known.
 - `Roster.Apply` is the only way to change anything. It returns every event
   that came of the one it was given, which are the history: the roster keeps
   only what is current.
+- What is not known is said to be so, and never put down as the likeliest:
+  `ExitUnknown` for an execution, `EndUnknown` for a turn (`TurnOver`) and
+  `KindUnknown` for a request (`AttentionRequested`), which shows as
+  `StatusNeedsSomeone`. `RequestResolved` is for an answer someone is known to have
+  given and `RequestWithdrawn` for a request that went without one, as when its
+  turn is cut short. `RequestClosed` says only that it is no longer open.
 - Status is worked out from what is open. `Agent.Status` is about one agent;
   `Roster.TeamStatus` is about it and all that runs inside its execution, and
   leaves out agents it spawned that run on their own.
@@ -398,18 +417,37 @@ Then:
 - The turn tracker says which turn it is about. Only something beginning can
   open a turn, or bring in a child, as news of an end can come long after. A
   harness's own ID for a turn settles most of it; without one, only a prompt
-  opens a turn. A new turn ends the one before it if no one said that it ended.
+  opens a turn. A new turn ends the one before it if no one said that it ended,
+  which leaves open how: the end may only have gone unheard.
 - Nothing waits to be put in order. Each observation is judged by when it
   happened, and ends are remembered, so that a beginning they overtook is known
   to be late. IDs may be used again: what begins after such an end is new.
 - A child is made by its ID, not by its parent's announcement, which only gives
   it its details. It is taken to be waited for unless said to be in the
   background.
+- Children can have their own, to any depth. Whose a child is, the harness says
+  (`Origin.Parent`), or the only agent of the process that announced such a one.
+  If two did, or none, it counts as the lead's, whose process it is. Once its
+  parent is known after all, it goes on inside that by a new execution, with all
+  that was open in it; `SpawnedBy` stays what was known when it came.
+- A child is over once its work is, so what it left in the background cannot run
+  inside it and runs inside the lead instead. That goes on if the child finished,
+  but not if it was stopped or lost, as nothing may tell of it again. Whether a
+  child still runs is for its own parent to say (`ChildrenLeft`), and for the next
+  one up only once that is gone.
+- What is over is remembered for as long as an ended agent is, and all older news
+  is late from then on. So forgetting brings nothing back, and nothing piles up.
 - An agent can also say no more than what it does now, which is `NowIs`: a
   level, where every other claim is an edge. The lifecycle has happen what must
   have, such as a turn that starts or a request that is settled. The latest one
   counts, and an older one is late. It adds nothing to a request that something
-  tells more of.
+  tells more of, and does not say how a turn ended or a request was settled.
+- `Reports` is what an agent has been known to tell of itself, for whoever has to
+  judge what its silence means. Events are for an adapter that follows its harness
+  through its whole life, so the first one, whichever it is, is taken to mean that
+  it will tell of the rest too. A state is only known to be told once it was. So
+  an adapter for a harness that tells just some of it, such as the end of each
+  turn, should say `NowIs`.
 
 Both packages have to hold for any harness, not only those floe knows. So the
 tests of `lifecycle` put the same made-up histories through harnesses of
@@ -428,6 +466,8 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
   tool and its input. The notification that follows after six seconds may be
   about a subagent without saying so, so it only reminds: `StillWaits` adds
   nothing to a request that is known, and never opens a turn.
+- A subagent's hooks have its ID, also those of its own Agent calls, so what it
+  starts is known to be its.
 - `Interrupt` (since 2.1.335) is how it says that escape ended a turn.
 - A subagent that is stopped has no `SubagentStop`: the result of `TaskStop`
   names it. `Stop` lists what still runs in the background, so the end of any
@@ -537,8 +577,19 @@ corrects from then on:
 
 - It goes by how things are, not by how they change, so it does not matter
   whether the screen or the hook was first.
-- Only a screen that floe is sure of counts, and only once the two have disagreed
-  for two seconds: a hook can be slow, and a dialog takes a moment to show.
+- The two must have disagreed for two seconds: a hook can be slow, and a dialog
+  takes a moment to show.
+- A screen that floe is sure of always counts. One that no rule matched is a guess,
+  which never overrides an agent that is followed by its events, however few
+  came yet. Of one that reports states, it corrects just what that has never been
+  known to say (`Reports`): that it works, for one that only says when it is done,
+  or that it rests, for one that only says when it works. That also takes a screen
+  that a rule matched before, or there is no telling that floe can read it. An
+  agent that has only said `working` so far, on a screen that then looks idle, can
+  show as idle too early, until it first says so itself. From then on its word
+  stands.
+- A guess does not settle a request that the agent reports itself, as it may be one
+  that no rule reads, unless its dialog was on the screen and has gone since.
 - What it finds amiss goes in as an observation like any other, such as
   `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
   reported since, which the screen had no time to show. If that is still amiss
@@ -590,5 +641,6 @@ either of them.
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | An agent floe recognises | `adapter/terminal/agents.go`: the names its program goes by and the text its screen shows when blocked or working, with a test screen in `agent_test.go` |
+| An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
 | An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

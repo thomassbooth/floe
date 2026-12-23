@@ -255,6 +255,30 @@ func TestInterruptingATurnEndsWhatItWaitedFor(t *testing.T) {
 	}
 }
 
+// Nothing is made out to be cut short, or left without an answer, that may have
+// gone well unheard.
+func TestWhatIsLeftOpenEndsAsFarAsIsKnown(t *testing.T) {
+	over, a := RequestClosed{exec("a", 1), "q"}, turn("a", 1, 1)
+	withdrawn := RequestWithdrawn{exec("a", 1), "q"}
+	for name, c := range map[string]struct {
+		ev   Event
+		want []Event
+	}{
+		"over somehow": {TurnOver{a}, []Event{TurnOver{turn("c", 1, 1)}, exit("c", 1, ExitUnknown), over, TurnOver{a}}},
+		"completed":    {TurnCompleted{a}, []Event{TurnInterrupted{turn("c", 1, 1)}, exit("c", 1, Stopped), over, TurnCompleted{a}}},
+		"failed":       {TurnFailed{Turn: a}, []Event{TurnInterrupted{turn("c", 1, 1)}, exit("c", 1, Stopped), withdrawn, TurnFailed{Turn: a}}},
+		"it finished":  {exit("a", 1, Finished), []Event{TurnInterrupted{turn("c", 1, 1)}, exit("c", 1, Stopped), over, TurnOver{a}, exit("a", 1, Finished)}},
+		"it is gone":   {exit("a", 1, ExitUnknown), []Event{TurnOver{turn("c", 1, 1)}, exit("c", 1, ExitUnknown), over, TurnOver{a}, exit("a", 1, ExitUnknown)}},
+		"it was stopped": {exit("a", 1, Stopped),
+			[]Event{TurnInterrupted{turn("c", 1, 1)}, exit("c", 1, Stopped), withdrawn, TurnInterrupted{a}, exit("a", 1, Stopped)}},
+	} {
+		r := given(t, start("a"), TurnStarted{a}, child("c", "a", 1), TurnStarted{turn("c", 1, 1)}, permission("a", 1, "q"))
+		if got := apply(t, r, c.ev); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got\n%#v\nwant\n%#v", name, got, c.want)
+		}
+	}
+}
+
 func TestACrashTakesDownAllInsideButNotAgentsOnTheirOwn(t *testing.T) {
 	alone := start("alone")
 	alone.SpawnedBy = "a"
@@ -313,7 +337,11 @@ func TestARepeatChangesNothing(t *testing.T) {
 		RequestResolved{exec("a", 1), "q"},
 		permission("a", 1, "r"),
 		RequestWithdrawn{exec("a", 1), "r"},
+		AttentionRequested{Execution: exec("a", 1), Request: "s"},
+		RequestClosed{exec("a", 1), "s"},
 		TurnFailed{turn("a", 1, 1), "why"},
+		TurnStarted{turn("a", 1, 2)},
+		TurnOver{turn("a", 1, 2)},
 		exit("a", 1, Finished),
 		ExecutionStarted{Execution: exec("a", 2)},
 		exit("a", 2, ExitUnknown),
@@ -333,5 +361,23 @@ func TestAnAgentHandedOutIsACopy(t *testing.T) {
 		if e := get(t, r, "a").Execution; e.Turn.Tools[0].ID != "t" || e.Requests[0].ID != "q" {
 			t.Fatalf("changing a copy changed the agent: %+v", e)
 		}
+	}
+}
+
+func TestOnlyARetiredAgentCanBeForgotten(t *testing.T) {
+	r := NewRoster()
+	apply(t, r, AgentStarted{Execution: exec("a", 1)})
+	apply(t, r, AgentStarted{Execution: exec("b", 1), SpawnedBy: "a"})
+	apply(t, r, ExecutionExited{Execution: exec("a", 1), Reason: Finished})
+	r.Forget("a")
+	get(t, r, "a")
+	apply(t, r, AgentRetired{"a"})
+	r.Forget("a")
+	r.Forget("nobody")
+	if _, ok := r.Agent("a"); ok {
+		t.Error("it is still known")
+	}
+	if got := get(t, r, "b"); got.SpawnedBy != "a" {
+		t.Errorf("who started b changed: %+v", got)
 	}
 }

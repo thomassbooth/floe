@@ -43,10 +43,10 @@ type screenSight struct {
 	harness string
 	state   domain.AgentState
 	sure    bool
-	// at is when it was noticed, and was the state it showed before this one,
-	// if of the same harness.
-	at  time.Time
-	was domain.AgentState
+	// at is when it was noticed, since when it came to show its state, and was
+	// the one it showed before, if of the same harness.
+	at, since time.Time
+	was       domain.AgentState
 }
 
 // finding is what must have happened to the window's agent on harness for its
@@ -86,11 +86,11 @@ func (r *reconcileService) sighted(n domain.PaneNotice) {
 	}
 	before, now := r.screens[n.Pane], screenSight{}
 	if n.Agent != domain.AgentNone {
-		now = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure, at: r.now()}
+		now = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure, at: r.now(), since: r.now()}
 		switch {
 		case before.harness != now.harness:
 		case before.state == now.state:
-			now.was = before.was
+			now.was, now.since = before.was, before.since
 		default:
 			now.was = before.state
 		}
@@ -157,25 +157,53 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 		return finding{screen.harness, lifecycle.Began{}}
 	case len(shown) != 1:
 		return finding{} // there is no telling whose screen it is
-	case !screen.sure && life.Reported(shown[0]) && !r.lost(pane):
-		return finding{}
 	}
 	lead, team := shown[0], life.TeamStatus(shown[0]).State
 	var claim lifecycle.Claim
 	switch {
 	case screen.state == domain.AgentBlocked && team != agent.TeamWaiting:
-		claim = lifecycle.Asked{Kind: agent.Input}
+		claim = lifecycle.Asked{Kind: agent.KindUnknown}
 	case screen.state != domain.AgentBlocked && team == agent.TeamWaiting:
 		claim = lifecycle.NobodyWaits{}
 	case screen.state == domain.AgentIdle && life.Status(lead) == agent.StatusWorking:
 		// Its children may well go on.
-		claim = lifecycle.TurnEnded{How: agent.Interrupted}
+		claim = lifecycle.TurnEnded{How: agent.EndUnknown}
 	case screen.state == domain.AgentWorking && team == agent.TeamAtRest:
 		claim = lifecycle.PromptTaken{}
 	default:
 		return finding{}
 	}
+	if !screen.sure && !r.lost(pane) && !r.guessCounts(lead, screen, claim) {
+		return finding{}
+	}
 	return finding{screen.harness, claim}
+}
+
+// guessCounts reports whether claim counts though the screen is not sure of it:
+// only where the agent has never been known to say such a thing itself.
+func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim lifecycle.Claim) bool {
+	life := r.life.life
+	says := life.Reports(lead)
+	switch {
+	case !life.Reported(lead):
+		return true
+	case says.Events:
+		return false
+	case screen.was == domain.AgentNone:
+		// A guess is what no rule matched, which says something only of a
+		// screen that rules are known to match.
+		return false
+	}
+	switch claim.(type) {
+	case lifecycle.PromptTaken:
+		return !says.Work
+	case lifecycle.TurnEnded:
+		return !says.Rest
+	case lifecycle.NobodyWaits:
+		// What it asked may be more than the rules can read, unless they did.
+		return !says.Requests || screen.was == domain.AgentBlocked && !life.LastAsked(lead).After(screen.since)
+	}
+	return false
 }
 
 // grace is how long f must hold, to wait for reports if there are any to be had.
