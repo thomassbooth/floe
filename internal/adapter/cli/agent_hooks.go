@@ -4,71 +4,71 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-// hookAgent is an agent that floe can install its hooks for.
-type hookAgent struct {
-	name string
-	// path is where the agent keeps its hooks, unless --settings says otherwise.
-	path               func(getenv func(string) string) (string, error)
-	install, uninstall func(path string) error
-}
-
-var hookAgents = []hookAgent{
-	{name: "claude", path: hooks.ClaudeSettingsPath, install: installClaude, uninstall: uninstallClaude},
-	{name: "codex", path: hooks.CodexHooksPath, install: installCodex, uninstall: uninstallHooks},
-}
-
-func hookAgentNames() string {
+func harnessNames() string {
 	var names []string
-	for _, a := range hookAgents {
-		names = append(names, a.name)
+	for _, h := range hooks.Harnesses() {
+		names = append(names, h.Name)
 	}
 	return strings.Join(names, " or ")
 }
 
 // hookTarget reads the arguments of install and uninstall: the agent, and the
 // file with its hooks.
-func hookTarget(name string, args []string) (hookAgent, string, error) {
+func hookTarget(name string, args []string) (hooks.Harness, string, error) {
 	flags := newFlags("agent " + name)
 	settings := flags.String("settings", "", "the file to change")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
-		return hookAgent{}, "", err
+		return hooks.Harness{}, "", err
 	}
-	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+hookAgentNames()); err != nil {
-		return hookAgent{}, "", err
+	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+harnessNames()); err != nil {
+		return hooks.Harness{}, "", err
 	}
-	i := slices.IndexFunc(hookAgents, func(a hookAgent) bool { return a.name == rest[0] })
-	if i < 0 {
-		return hookAgent{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, hookAgentNames(), rest[0]))
+	harness, ok := hooks.HarnessNamed(rest[0])
+	if !ok {
+		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, harnessNames(), rest[0]))
 	}
 	path := *settings
 	if path == "" {
-		path, err = hookAgents[i].path(os.Getenv)
+		path, err = harness.SettingsPath(os.Getenv)
 	}
-	return hookAgents[i], path, err
+	return harness, path, err
 }
 
 func installAgent(args []string) error {
-	agent, path, err := hookTarget("install", args)
+	harness, path, err := hookTarget("install", args)
 	if err != nil {
 		return err
 	}
-	return agent.install(path)
+	ch, err := harness.Install(path)
+	if err != nil {
+		return err
+	}
+	if printInstalled(ch) {
+		fmt.Print(harness.Installed)
+	}
+	fmt.Print(ch.Note)
+	if harness.Skill == nil {
+		return nil
+	}
+	return installSkill(harness.Skill, harness.Skill.Path(path))
 }
 
 func uninstallAgent(args []string) error {
-	agent, path, err := hookTarget("uninstall", args)
+	harness, path, err := hookTarget("uninstall", args)
 	if err != nil {
 		return err
 	}
-	return agent.uninstall(path)
+	if err := uninstallHooks(path); err != nil || harness.Skill == nil {
+		return err
+	}
+	return uninstallSkill(harness.Skill, harness.Skill.Path(path))
 }
 
 // printInstalled reports whether the hooks were not there yet.
@@ -85,58 +85,8 @@ func printInstalled(ch hooks.Change) bool {
 	return true
 }
 
-// installClaude also installs floe's skill beside the hooks.
-func installClaude(path string) error {
-	version := hooks.InstalledClaudeVersion()
-	ch, err := hooks.InstallClaude(path, version)
-	if err != nil {
-		return err
-	}
-	if printInstalled(ch) {
-		fmt.Print(`Claude Code in a floe window now tells floe whether it is idle, working or
-waiting for you, sessions already running included; outside floe the hooks
-do nothing.
-`)
-	}
-	if len(ch.LeftOut) > 0 {
-		fmt.Println(leftOutHooks(ch.LeftOut, version))
-	}
-	return installSkill(hooks.ClaudeSkillPath(path))
-}
-
-func installCodex(path string) error {
-	ch, err := hooks.InstallCodex(path)
-	if err != nil {
-		return err
-	}
-	if printInstalled(ch) {
-		fmt.Print(`
-Codex runs them only once you trust them. The next time you start it, it says
-"Hooks need review": pick "Trust all and continue", or "Review hooks" to see
-them first. If you skip that, type /hooks in Codex to do it later. It asks
-again only if the hooks change, which updating floe does not do by itself.
-Outside floe the hooks do nothing.
-`)
-	}
-	fmt.Print(`
-Codex says which conversation a window shows once its first turn is over. Until
-then floe goes by the screen, which does not show subagents. To have it from the
-start, type /title in Codex and add "Thread ID": floe leaves that out of the
-window's name, but other terminals show it.
-`)
-	return nil
-}
-
-func leftOutHooks(events []string, version hooks.Version) string {
-	what := strings.Join(events, ", ")
-	if !version.Known() {
-		return fmt.Sprintf("Left out newer hooks (%s), as floe could not tell the version of Claude Code: run floe agent install claude again once claude --version works, or after upgrading Claude Code, to add them.", what)
-	}
-	return fmt.Sprintf("Left out newer hooks (%s), which Claude Code %s does not know: run floe agent install claude again after upgrading Claude Code to add them.", what, version)
-}
-
-func installSkill(path string) error {
-	sk, err := hooks.InstallClaudeSkill(path)
+func installSkill(skill *hooks.Skill, path string) error {
+	sk, err := skill.Install(path)
 	if err != nil {
 		return err
 	}
@@ -148,11 +98,7 @@ func installSkill(path string) error {
 	case hooks.SkillForeign:
 		fmt.Fprintf(os.Stderr, "floe: left %s alone: it is not floe's skill\n", path)
 	default:
-		fmt.Printf(`Added floe's skill in %s.
-Claude Code in a floe window now knows how to open windows without taking
-your focus, run commands in them and wait for their output, start and
-coordinate other agents, and name its window after what it is doing.
-`, path)
+		fmt.Printf("Added floe's skill in %s.\n%s", path, skill.Installed)
 	}
 	return nil
 }
@@ -174,15 +120,8 @@ func uninstallHooks(path string) error {
 	return nil
 }
 
-func uninstallClaude(path string) error {
-	if err := uninstallHooks(path); err != nil {
-		return err
-	}
-	return uninstallSkill(hooks.ClaudeSkillPath(path))
-}
-
-func uninstallSkill(path string) error {
-	sk, err := hooks.UninstallClaudeSkill(path)
+func uninstallSkill(skill *hooks.Skill, path string) error {
+	sk, err := skill.Uninstall(path)
 	switch {
 	case err != nil:
 		return err
@@ -196,7 +135,7 @@ func uninstallSkill(path string) error {
 
 func (a *App) agentStatus(args []string) error {
 	flags := newFlags("agent status")
-	settings := flags.String("settings", "", "Claude Code's settings file")
+	settings := flags.String("settings", "", "the settings file of the default agent")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -236,34 +175,19 @@ func (a *App) agentStatus(args []string) error {
 		fmt.Println("this window:  none, not run inside floe")
 	}
 
-	path := *settings
-	if path == "" {
-		if path, err = hooks.ClaudeSettingsPath(os.Getenv); err != nil {
-			return err
+	for _, h := range hooks.Harnesses() {
+		path := *settings
+		if path == "" || h.Name != hooks.DefaultHarness {
+			if path, err = h.SettingsPath(os.Getenv); err != nil {
+				return err
+			}
+		}
+		st, err := h.Status(path)
+		printHookStatus(h.Name, path, st, err)
+		if h.Skill != nil {
+			printSkillStatus(h.Name, h.Skill, h.Skill.Path(path))
 		}
 	}
-	st, err := hooks.ReadClaudeStatus(path, hooks.InstalledClaudeVersion())
-	printHookStatus("claude", path, st, err)
-	skill := hooks.ClaudeSkillPath(path)
-	sk, err := hooks.ReadSkillState(skill)
-	switch {
-	case err != nil:
-		fmt.Printf("claude skill: %v\n", err)
-	case sk == hooks.SkillCurrent:
-		fmt.Printf("claude skill: installed in %s\n", skill)
-	case sk == hooks.SkillStale:
-		fmt.Printf("claude skill: out of date in %s; floe agent install claude updates it\n", skill)
-	case sk == hooks.SkillForeign:
-		fmt.Printf("claude skill: %s is not floe's\n", skill)
-	default:
-		fmt.Printf("claude skill: not installed; floe agent install claude adds it in %s\n", skill)
-	}
-
-	if path, err = hooks.CodexHooksPath(os.Getenv); err != nil {
-		return err
-	}
-	st, err = hooks.ReadCodexStatus(path)
-	printHookStatus("codex", path, st, err)
 	return nil
 }
 
@@ -278,6 +202,23 @@ func printHookStatus(agent, path string, st hooks.Status, err error) {
 		fmt.Printf("not installed; floe agent install %s adds them to %s\n", agent, path)
 	default:
 		fmt.Printf("out of date in %s; floe agent install %s updates them\n", path, agent)
+	}
+}
+
+func printSkillStatus(agent string, skill *hooks.Skill, path string) {
+	fmt.Printf("%-13s ", agent+" skill:")
+	st, err := skill.State(path)
+	switch {
+	case err != nil:
+		fmt.Println(err)
+	case st == hooks.SkillCurrent:
+		fmt.Printf("installed in %s\n", path)
+	case st == hooks.SkillStale:
+		fmt.Printf("out of date in %s; floe agent install %s updates it\n", path, agent)
+	case st == hooks.SkillForeign:
+		fmt.Printf("%s is not floe's\n", path)
+	default:
+		fmt.Printf("not installed; floe agent install %s adds it in %s\n", agent, path)
 	}
 }
 

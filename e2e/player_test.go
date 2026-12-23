@@ -54,8 +54,9 @@ const (
 	serverPlayer = "app-server"
 )
 
-// playerNames are the names it runs under. floe does not know the teller.
-var playerNames = []string{"claude", "codex", "teller", outsidePlayer}
+// playerNames are the names it runs under. floe does not know the teller, and
+// of gemini only its screen.
+var playerNames = []string{"claude", "codex", "gemini", "teller", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or floe with Args, or do as
 // the line Do says, or run another player named Run.

@@ -42,7 +42,7 @@ type claudeStopped struct {
 // about what happened alone: a hook that says how things are now, such as that
 // Claude Code still sits at its prompt, says nothing here.
 func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
-	who := lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID}
+	who := in.who()
 	turn := in.PromptID
 	if in.AgentID != "" {
 		turn = ""
@@ -143,6 +143,10 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 		}
 	}
 	return out
+}
+
+func (in ClaudeInput) who() lifecycle.Origin {
+	return lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID}
 }
 
 // claudeAsks is the tool that asks the user a question.

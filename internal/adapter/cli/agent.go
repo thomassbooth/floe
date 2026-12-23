@@ -71,9 +71,10 @@ Commands:
         blocked, or none once it has exited. An agent's word wins over
         what floe sees on its screen until it reports none
   report --hook [STATE] [--kind NAME]
-        the same, from an agent's hook: reads the hook's JSON on stdin,
-        takes the state from its event (as Claude Code names them) unless
-        STATE is given, and a blocked agent's message from its "message".
+        the same, from an agent's hook: reads the hook's JSON on stdin and
+        goes by its event, for claude (the default) and codex. A hook of
+        any other NAME has to give the STATE, and a blocked agent's message
+        is taken from the "message" in the JSON.
         It never fails, so it cannot get in the agent's way, and outside
         floe it does nothing. It prints only at a prompt, to tell the
         agent its window's name and the other agents in its repository

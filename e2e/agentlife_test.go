@@ -140,7 +140,8 @@ func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
 	tm.waitSidebar("▌○ 1 claude")
 }
 
-// By default Codex's hooks do not reach floe, so its screen has to do.
+// Codex runs floe's hooks only once they are installed and trusted, so until
+// then its screen has to do.
 func TestCodexGoesByItsScreenAlone(t *testing.T) {
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
@@ -226,6 +227,34 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 	says(true, "working", "", "teller  working")
 	tm.typeLine("exit")
 	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
+}
+
+// The events of an agent whose hooks floe does not know are not Claude Code's,
+// whatever they are called.
+func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
+	tm := startPlayer(t, "gemini", "HOOKING "+plainPlayer, "ready")
+	tm.waitStatusOf("1:1", "gemini  idle")
+	hook := func(kind, input string) {
+		t.Helper()
+		if said := tm.play("1", playerRequest{Kind: kind, Input: input}); said != "" {
+			t.Errorf("the hook printed %q, which the agent would read", said)
+		}
+	}
+	stays := func(want string) {
+		t.Helper()
+		tm.staysFor(time.Second, want, func() bool {
+			return strings.Contains(tm.agentStatus("1:1"), want) && !strings.Contains(tm.mustFloe("agent", "list"), "claude")
+		})
+	}
+	hook("gemini", `{"hook_event_name":"SessionStart","session_id":"s"}`)
+	hook("gemini", `{"hook_event_name":"UserPromptSubmit","session_id":"s"}`)
+	stays("gemini  idle")
+
+	hook("gemini blocked", `{"hook_event_name":"UserPromptSubmit","session_id":"s","message":"Allow it?"}`)
+	stays("gemini  blocked")
+	if out := tm.mustFloe("agent", "list"); !strings.Contains(out, "Allow it?") {
+		t.Errorf("want what it asks in\n%s", out)
+	}
 }
 
 // An agent with hooks of floe's can have others of its user's.

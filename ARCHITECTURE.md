@@ -129,7 +129,7 @@ flowchart TB
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, Claude Code's settings, git worktrees, when processes end |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end |
 | Helpers | `protocol`, `input`, `script`, `theme`, `queue`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -219,10 +219,17 @@ foreground, by its path and arguments or `FLOE_AGENT`, and for an agent it
 knows classifies the bottom of the live screen and its title with that
 agent's rules, which are data in `adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
-shell is back at its prompt. The agent can also say for itself: a Claude
-Code hook, put in place by `floe agent install claude` (`adapter/hooks`),
+shell is back at its prompt. The agent can also say for itself: a hook of
+Claude Code's or Codex's, put in place by `floe agent install`,
 runs `floe agent report --hook`, which puts the hook's event in the words of
 floe's own model and sends that as `ObserveAgent`.
+
+All that floe does with a harness's hooks is one `Harness` in
+`adapter/hooks/harness.go`: where they go, how to install them and tell how they
+stand, and how to read what one says. The commands in `adapter/cli` go through
+that list and name no harness. A hook with a `--kind` that is not on it is never
+read as another's: only a state that its command names counts. One without a
+`--kind` is Claude Code's, as older versions of floe installed those.
 
 `lifeService` (`service/agent_life.go`) keeps that model, described
 [below](#the-model-of-agents), and three things feed it: what hooks observe, the
@@ -590,5 +597,6 @@ either of them.
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | An agent floe recognises | `adapter/terminal/agents.go`: the names its program goes by and the text its screen shows when blocked or working, with a test screen in `agent_test.go` |
+| An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
 | An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |
