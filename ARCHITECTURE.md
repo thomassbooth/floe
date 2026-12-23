@@ -687,7 +687,9 @@ corrects from then on:
   show as idle too early, until it first says so itself. From then on its word
   stands.
 - A guess does not settle a request that the agent reports itself, as it may be one
-  that no rule reads, unless its dialog was on the screen and has gone since.
+  that no rule reads, unless its dialog was on the screen and has gone since. It
+  does settle one that only the screen told of (`OnlySeenToAsk`), once that shows
+  no dialog any more: the agent never reported it, so it will not say it is over.
 - What it finds amiss goes in as an observation like any other, such as
   `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
   reported since, which the screen had no time to show. If that is still amiss

@@ -607,13 +607,16 @@ func (s *step) asked(r *run, o Observation, what Asked) error {
 		what.Mark != "" && t.over.covers(markKey(o.Turn, what.Mark), o.At) {
 		return ErrLate
 	}
+	_, says := o.What.(NowIs)
+	seen := !says && o.Who.fromWindow()
 	if a := t.asked(what); a != nil {
 		if o.At.After(a.at) {
 			a.at = o.At
 		}
+		a.seen = a.seen && seen
 		return nil
 	}
-	a := &ask{id: what.Request, what: what, at: o.At}
+	a := &ask{id: what.Request, what: what, at: o.At, seen: seen}
 	if a.id == "" {
 		a.id = agent.RequestID(t.another("request"))
 	}

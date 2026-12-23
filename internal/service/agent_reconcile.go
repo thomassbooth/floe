@@ -187,6 +187,9 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 	switch {
 	case !life.Reported(lead):
 		return true
+	case claim == (lifecycle.NobodyWaits{}) && screen.was == domain.AgentBlocked && life.OnlySeenToAsk(lead):
+		// The agent never tells of the end of what only its screen showed.
+		return true
 	case says.Events:
 		return false
 	case screen.was == domain.AgentNone:
