@@ -85,6 +85,8 @@ func New(host PaneHost, opts Options) *Service {
 // CreateSession to show a session, and SetArea to give its screen size.
 func (s *Service) Connect() *Client {
 	c := newClient(domain.ClientID(s.lastClient.Add(1)), s)
-	s.inbox.Push(request{kind: requestConnect, client: c.id, handle: c})
+	if !s.inbox.Push(request{kind: requestConnect, client: c.id, handle: c}) {
+		c.deliver(domain.Detached{Err: errStopped})
+	}
 	return c
 }
