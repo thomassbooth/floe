@@ -626,6 +626,7 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
 	tm.waitSidebar("▌  ⎇ main")
+	tm.waitFor("manual mode on") // its first hook, which forgets descriptions, has run
 
 	inPane := func(pane int, dir, stdin string, args ...string) string {
 		t.Helper()
@@ -653,6 +654,9 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	}
 	// Claude can move into a worktree without its process moving.
 	side := filepath.Join(base, "side")
+	// Its screen has to show work too, or floe seeing it at rest is news.
+	tm.typeLine("work")
+	tm.waitFor("esc to interrupt")
 	tm.hook(1, fmt.Sprintf(`{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":%q}`, side))
 	tm.waitSidebar("▌  ⎇ side")
 	if got := prompt(side); !strings.Contains(got, `- 1:1, working, on side, in the same checkout as you`) {
