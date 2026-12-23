@@ -662,10 +662,18 @@ anything but running a command and writing or editing a file.
 
 ## After upgrading
 
-A server only talks to clients built from the same binary. If you rebuild
-floe while a server is running, `floe` will tell you so; run
-`floe kill-server` and then `floe` again. Your windows and layouts come back,
-but programs that were running in them do not.
+The server runs on in the background when you close floe, so after an upgrade
+the old one is still there. A server only talks to clients built from the same
+binary, so the next `floe` replaces it:
+
+- With nothing but idle shells in its windows, it does so at once. Your windows
+  and layouts come back, with fresh shells.
+- With anything else running, or a session open in another terminal, it lists
+  what would stop and asks first. If you say no, everything goes on as it was.
+
+Only running `floe`, `floe attach` or `floe new` at a terminal does this, and only
+from a later release. Other commands, and a build of your own, tell you to run
+`floe kill-server` instead, so that trying one out never stops your programs.
 
 ## Development
 

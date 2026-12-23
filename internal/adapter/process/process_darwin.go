@@ -20,3 +20,18 @@ func look(pid int) (state, error) {
 		zombie:  kp.Proc.P_stat == zombieStat,
 	}, nil
 }
+
+// all returns the processes that have not ended.
+func all() ([]int, error) {
+	procs, err := unix.SysctlKinfoProcSlice("kern.proc.all")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int, 0, len(procs))
+	for _, kp := range procs {
+		if kp.Proc.P_stat != zombieStat {
+			out = append(out, int(kp.Proc.P_pid))
+		}
+	}
+	return out, nil
+}

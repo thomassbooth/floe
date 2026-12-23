@@ -21,7 +21,7 @@ func runClient(first domain.Command) error {
 	if os.Getenv(insideEnv) != "" {
 		return fmt.Errorf("already inside floe; unset %s to run floe inside itself", insideEnv)
 	}
-	client, err := dialServer(socket.DefaultPath(), startOne)
+	client, err := dialToAttach(socket.DefaultPath())
 	if err != nil {
 		return err
 	}

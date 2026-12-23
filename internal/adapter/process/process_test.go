@@ -61,7 +61,12 @@ func TestArgsAreThoseItWasStartedWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := cmd.Process.Pid
-	if got := Args(pid); !slices.Equal(got, []string{"sleep", "60"}) {
+	// Linux has them a moment after the program has started.
+	got := Args(pid)
+	for deadline := time.Now().Add(5 * time.Second); got == nil && time.Now().Before(deadline); got = Args(pid) {
+		time.Sleep(time.Millisecond)
+	}
+	if !slices.Equal(got, []string{"sleep", "60"}) {
 		t.Errorf("got %q", got)
 	}
 	_ = cmd.Process.Kill()

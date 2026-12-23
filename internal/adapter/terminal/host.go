@@ -5,6 +5,7 @@ package terminal
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/queue"
@@ -202,6 +204,22 @@ func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
 		return false, false
 	}
 	return pgid == now.pid, true
+}
+
+// Running names what runs in the panes, leaving out those whose shell is at its
+// prompt with no jobs in the background. It asks the system, so it can be slow.
+func (h *Host) Running() (map[domain.PaneID]string, error) {
+	sessions, err := process.BySession()
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+	out := make(map[domain.PaneID]string)
+	for id, p := range h.livePanes() {
+		if name := p.running(sessions); name != "" {
+			out[id] = name
+		}
+	}
+	return out, nil
 }
 
 // SetAgentDir takes only an absolute directory.

@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -209,6 +210,35 @@ func (p *pane) snapshot() paneSnapshot {
 		s.pid = p.cmd.Process.Pid
 	}
 	return s
+}
+
+// running names a program in the pane other than an idle shell, or is "".
+// sessions are the system's processes by session, each pane being one.
+func (p *pane) running(sessions map[int][]int) string {
+	now := p.snapshot()
+	switch {
+	case !p.shell:
+		return p.name
+	case now.pid == 0:
+		return ""
+	}
+	pgid, known := foreground(now.pty)
+	if !known {
+		return "a program"
+	}
+	if pgid != now.pid {
+		name, _ := processName(pgid)
+		return cmp.Or(name, "a program")
+	}
+	shell, _ := processName(now.pid)
+	for _, pid := range sessions[now.pid] {
+		// Shells run copies of themselves in the background, as for a prompt
+		// that is drawn bit by bit. One that runs a job has that in the session.
+		if name, ok := processName(pid); ok && pid != now.pid && name != shell {
+			return name + " in the background"
+		}
+	}
+	return ""
 }
 
 func (p *pane) setAgentDir(dir string) {
