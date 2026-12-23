@@ -206,6 +206,10 @@ func (s *fakeScreen) key(k string) string {
 		digit = int(k[0] - '0')
 	}
 	if s.items == nil {
+		// Enter picks the row the cursor is on, whatever was pasted before it.
+		if strings.HasSuffix(k, "\r") {
+			digit = s.cursor
+		}
 		if digit >= 1 && digit <= 3 {
 			return fmt.Sprintf("option %d", digit)
 		}

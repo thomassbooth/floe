@@ -118,6 +118,15 @@ func agentState(kind string, rows []string, title string) (state domain.AgentSta
 	return domain.AgentIdle, false
 }
 
+// asks reports whether an agent's screen shows it waiting for an answer.
+func asks(kind string, rows []string, title string) bool {
+	if read, ok := dialogReaders[kind]; ok && read(rows) != nil {
+		return true
+	}
+	state, _ := agentState(kind, rows, title)
+	return state == domain.AgentBlocked
+}
+
 // matches takes text one line per row, and bottom, for none, flattened.
 func (r screenRule) matches(text, bottom string) bool {
 	flat := strings.Join(strings.Fields(text), " ")
