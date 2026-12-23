@@ -278,7 +278,7 @@ func (p *player) draw(look string) {
 	case "aider":
 		screen = map[string]string{
 			"rest": "Applied edit to main.go\r\n> ",
-			"work": "> count\r\nLet me count\r\n",
+			"work": "> count\r\n░█        Waiting for sonnet",
 			"ask":  "make test\r\nAdd main.go to the chat? (Y)es/(N)o/(D)on't ask again [Yes]: ",
 		}
 	case "opencode":
