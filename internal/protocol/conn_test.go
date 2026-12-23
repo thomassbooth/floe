@@ -189,6 +189,7 @@ func TestEveryObservationCrosses(t *testing.T) {
 		lifecycle.ChildAnnounced{Details: d},
 		lifecycle.ChildDescribed{Child: "c1", Details: d},
 		lifecycle.ChildrenLeft{Running: []string{"c1"}},
+		lifecycle.NobodyWaits{},
 	}
 	if len(samples) != len(claims) {
 		t.Fatalf("%d samples for %d registered claims", len(samples), len(claims))

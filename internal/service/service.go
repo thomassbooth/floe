@@ -43,6 +43,7 @@ type Service struct {
 	activity  *activityService
 	agents    *agentService
 	life      *lifeService
+	reconcile *reconcileService
 	compare   *compareService
 	answers   *answerService
 	prompts   *promptService
@@ -81,6 +82,7 @@ func New(host PaneHost, opts Options) *Service {
 		activity:  activity,
 		agents:    agents,
 		life:      life,
+		reconcile: newReconcileService(life, opts.Now, opts.After),
 		compare:   newCompareService(server, agents, life, opts.Now, opts.After),
 		answers:   newAnswerService(server, host, agents, activity, opts.Now, opts.After),
 		prompts:   newPromptService(server, host, activity, opts.Now, opts.After),

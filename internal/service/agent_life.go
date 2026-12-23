@@ -21,6 +21,8 @@ type lifeService struct {
 	harnesses map[lifecycle.Process]string
 	// changed is set until compareService has looked.
 	changed bool
+	// news counts what was taken in, for reconcileService.
+	news int
 }
 
 // agentMemory is how long an agent that no longer runs is kept, in case it is
@@ -46,11 +48,15 @@ func (l *lifeService) observe(observations []lifecycle.Observation) {
 	l.life.RetireBefore(l.now().Add(-agentMemory))
 }
 
-func (l *lifeService) take(o lifecycle.Observation) {
+// take reports whether anything came of o.
+func (l *lifeService) take(o lifecycle.Observation) bool {
 	l.changed = true
-	if _, err := l.life.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
+	l.news++
+	happened, err := l.life.Observe(o)
+	if err != nil && !errors.Is(err, lifecycle.ErrLate) {
 		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)
 	}
+	return len(happened) > 0
 }
 
 func (l *lifeService) ended() <-chan struct{} {

@@ -438,9 +438,24 @@ These lines are to show what the new model still misses, and never say what the
 agent does or was asked. The old tracking and the comparison go once the new
 one is shown.
 
-What no one reports is still to be found by comparing with the screen: an
-interrupt that a harness says nothing of, or that a permission was given, which
-Claude Code tells only once the call it was for is over.
+#### Putting right what no one reports
+
+No harness reports everything: Claude Code does not say that a permission was
+given until the call it was for is over, for one. What goes unheard once would
+stay wrong for good, so `reconcileService` (`service/agent_reconcile.go`) holds
+the lifecycle against the pane's screen, and `adapter/process` against the
+processes that still run.
+
+- It goes by how things are, not by how they change, so it does not matter
+  whether the screen or the hook was first.
+- Only a screen that floe is sure of counts, and only once the two have disagreed
+  for two seconds: a hook can be slow, and a dialog takes a moment to show.
+- What it finds amiss goes in as an observation like any other, such as
+  `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
+  reported since, which the screen had no time to show. If that is still amiss
+  later, its turn comes.
+- `server.log` tells of each: `agent in pane 7: its screen says working, so took
+  in a lifecycle.NobodyWaits that no one reported`.
 
 ### Where the screen rules come from
 

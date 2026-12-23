@@ -121,6 +121,10 @@ type Settled struct {
 	Withdrawn bool
 }
 
+// NobodyWaits says that neither an agent nor a child of it waits for a person,
+// as far as can be seen, but not who did before or what the answer was.
+type NobodyWaits struct{}
+
 // ChildAnnounced says an agent is about to start a child, by a tool call. It
 // does not make one, as the child may never start.
 type ChildAnnounced struct{ Details }
@@ -155,5 +159,6 @@ func (TurnEnded) begins() bool      { return false }
 func (ToolEnded) begins() bool      { return false }
 func (Settled) begins() bool        { return false }
 func (StillWaits) begins() bool     { return false }
+func (NobodyWaits) begins() bool    { return false }
 func (ChildDescribed) begins() bool { return false }
 func (ChildrenLeft) begins() bool   { return false }
