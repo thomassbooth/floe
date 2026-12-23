@@ -3,6 +3,23 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.12.0](https://github.com/thomassbooth/floe/releases/tag/v0.12.0) - 2026-12-23
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.12.0 -->
+
+### Fixes
+* Show a stopped subagent as finished at once by @thomassbooth in https://github.com/thomassbooth/floe/pull/68
+* Keep every character when wide text wraps by @thomassbooth in https://github.com/thomassbooth/floe/pull/70
+* Grow squashed windows back after a restart by @thomassbooth in https://github.com/thomassbooth/floe/pull/71
+* Show lists and prompts in a terminal of any size by @thomassbooth in https://github.com/thomassbooth/floe/pull/72
+* Show Codex as waiting when it asks to sign in or trust a folder by @thomassbooth in https://github.com/thomassbooth/floe/pull/73
+* Keep windows going when the server log cannot be written by @thomassbooth in https://github.com/thomassbooth/floe/pull/75
+* Show what agents and their subagents are really doing by @thomassbooth in https://github.com/thomassbooth/floe/pull/78
+### Changes
+* Install floe's hooks for Codex with floe agent install codex by @thomassbooth in https://github.com/thomassbooth/floe/pull/79
+* Name an agent's window after what it works on by @thomassbooth in https://github.com/thomassbooth/floe/pull/80
+* Follow Codex's subagents while its windows share a server by @thomassbooth in https://github.com/thomassbooth/floe/pull/81
+
 ## [v0.11.0](https://github.com/thomassbooth/floe/releases/tag/v0.11.0) - 2026-12-23
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.11.0 -->
