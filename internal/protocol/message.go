@@ -14,9 +14,15 @@ type Message interface {
 
 // Hello is the first message a client sends. Build identifies the floe
 // binary, so a client never talks to a server running different code.
+//
+// Hello and Welcome pass between different releases of floe. Fields may be
+// added, which the other side may not know, but none removed or changed.
 type Hello struct {
 	Version int
 	Build   string
+	// Survey asks only what the server runs, whatever the client's build. An
+	// older server takes it for any other client.
+	Survey bool
 }
 
 // Welcome answers Hello. Err is set when the server refuses the client and
@@ -24,6 +30,10 @@ type Hello struct {
 type Welcome struct {
 	Err     string
 	Release string
+	// Surveyed is set if the server knows what it runs, and Running says what
+	// that is, a line each, leaving out shells at their prompt.
+	Surveyed bool
+	Running  []string
 }
 
 // Apply carries a command from a client that does not wait for its result.

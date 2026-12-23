@@ -137,7 +137,7 @@ func serve(ready func(string), logs *serverLog) error {
 
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
-	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, build, release())
+	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, build, release())
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, listener) }()
 

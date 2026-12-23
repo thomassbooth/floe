@@ -37,16 +37,24 @@ func dialServer(path string, missing whenNotRunning) (*remote.Client, error) {
 	client, err := remote.Dial(conn, build)
 	var other *remote.OtherBuildError
 	if errors.As(err, &other) {
-		return nil, otherBuild(other.Release)
+		return nil, otherBuildError{other}
 	}
 	return client, err
 }
 
-func otherBuild(server string) error {
-	what := fmt.Sprintf("is floe %s, but this is floe %s", server, release())
-	if server == release() {
-		what = fmt.Sprintf("is a different build of floe %s", server)
+// otherBuildError tells what to do about a server of another build.
+type otherBuildError struct{ *remote.OtherBuildError }
+
+func (e otherBuildError) Error() string {
+	return fmt.Sprintf(`the running floe server %s.
+Run "floe kill-server" to replace it: windows and layouts are kept, but the programs in them stop`, e.what())
+}
+
+func (e otherBuildError) Unwrap() error { return e.OtherBuildError }
+
+func (e otherBuildError) what() string {
+	if e.Release == release() {
+		return fmt.Sprintf("is a different build of floe %s", e.Release)
 	}
-	return fmt.Errorf(`the running floe server %s.
-Run "floe kill-server" to replace it: windows and layouts are kept, but the programs in them stop`, what)
+	return fmt.Sprintf("is floe %s, but this is floe %s", e.Release, release())
 }

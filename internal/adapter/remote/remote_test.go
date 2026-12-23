@@ -105,7 +105,7 @@ func newRig(t *testing.T, build string, opts ...func(*Server)) *rig {
 		f := newFakeLocal()
 		r.locals <- f
 		return f
-	}, build, "v9.9.9")
+	}, func() ([]string, bool) { return []string{"1:1  vim"}, true }, build, "v9.9.9")
 	r.server.drainTimeout = 100 * time.Millisecond
 	for _, opt := range opts {
 		opt(r.server)
@@ -326,6 +326,14 @@ func TestServerRefusesOtherBuilds(t *testing.T) {
 	case <-r.locals:
 		t.Fatal("a refused client must not reach the service")
 	default:
+	}
+}
+
+func TestServerTellsAnyBuildWhatItRuns(t *testing.T) {
+	r := newRig(t, "build-1")
+	running, known, err := Survey(r.dialConn())
+	if err != nil || !known || !reflect.DeepEqual(running, []string{"1:1  vim"}) {
+		t.Fatalf("survey = %q, %v, %v", running, known, err)
 	}
 }
 

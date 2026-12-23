@@ -80,6 +80,22 @@ func handshake(conn *protocol.Conn, build string) error {
 	return nil
 }
 
+// Survey asks the server over rwc, of any build, what it runs besides shells at
+// their prompt. known is false if it cannot say, as one older than the question.
+func Survey(rwc io.ReadWriteCloser) (running []string, known bool, err error) {
+	conn := protocol.NewConn(rwc)
+	defer conn.Close()
+	if err := conn.Send(protocol.Hello{Version: protocol.Version, Survey: true}); err != nil {
+		return nil, false, fmt.Errorf("ask the floe server what it runs: %w", err)
+	}
+	m, err := conn.Receive()
+	if err != nil {
+		return nil, false, fmt.Errorf("ask the floe server what it runs: %w", err)
+	}
+	welcome, _ := m.(protocol.Welcome)
+	return welcome.Running, welcome.Surveyed, nil
+}
+
 // Apply queues a command without blocking. A failure comes as CommandFailed.
 func (c *Client) Apply(cmd domain.Command) {
 	c.out.Push(protocol.Apply{Command: cmd})

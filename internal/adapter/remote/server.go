@@ -33,6 +33,7 @@ const (
 // Server accepts connections and gives each its own client of the service.
 type Server struct {
 	connect      func() LocalClient
+	survey       func() (running []string, known bool)
 	build        string
 	release      string
 	helloTimeout time.Duration
@@ -45,10 +46,12 @@ type Server struct {
 	wg     sync.WaitGroup
 }
 
-// NewServer returns a server that lets in only clients of the same build.
-func NewServer(connect func() LocalClient, build, release string) *Server {
+// NewServer returns a server that lets in only clients of the same build. Any
+// other may ask for a survey: what stopping the server would end.
+func NewServer(connect func() LocalClient, survey func() (running []string, known bool), build, release string) *Server {
 	return &Server{
 		connect:      connect,
+		survey:       survey,
 		build:        build,
 		release:      release,
 		helloTimeout: defaultHelloTimeout,
@@ -186,13 +189,18 @@ func (s *Server) greet(conn *protocol.Conn) error {
 		return err
 	}
 	hello, ok := m.(protocol.Hello)
+	if hello.Survey {
+		running, known := s.survey()
+		if err := conn.Send(protocol.Welcome{Release: s.release, Surveyed: known, Running: running}); err != nil {
+			return err
+		}
+		return errSurveyed
+	}
 	var refusal string
 	switch {
 	case !ok:
 		refusal = fmt.Sprintf("expected a hello, got %T", m)
-	case hello.Version != protocol.Version:
-		refusal = fmt.Sprintf("server speaks protocol %d, client %d", protocol.Version, hello.Version)
-	case hello.Build != s.build:
+	case hello.Version != protocol.Version, hello.Build != s.build:
 		refusal = ErrOtherBuild.Error()
 	}
 	if err := conn.Send(protocol.Welcome{Err: refusal, Release: s.release}); err != nil {
@@ -227,6 +235,9 @@ func forwardChanges(conn *protocol.Conn, client LocalClient, done <-chan struct{
 		}
 	}
 }
+
+// errSurveyed ends a connection that was only for a survey.
+var errSurveyed = errors.New("surveyed")
 
 // ErrOtherBuild refuses a client from another build. Dial wraps it in an
 // *OtherBuildError.
