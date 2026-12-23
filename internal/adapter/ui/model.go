@@ -223,7 +223,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.takeResult(msg)
 
 	case tea.PasteMsg:
-		m.backend.Apply(domain.Paste{Text: msg.Content})
+		if m.overlay != nil {
+			m.overlay.paste(msg.Content)
+		} else {
+			m.apply(domain.Paste{Text: msg.Content})
+		}
 
 	case tea.MouseClickMsg:
 		cmd := m.mousePress(msg)

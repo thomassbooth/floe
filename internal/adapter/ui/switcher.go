@@ -69,6 +69,10 @@ func (s *switcher) press(*Model, domain.Point) (bool, bool) {
 	return true, false
 }
 
+func (*switcher) paste(string) {}
+
+func (*switcher) wheel() bool { return false }
+
 func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	area, list, t := m.snap.Area, m.sessions, m.theme
 	s.clamp(len(list.Sessions))
