@@ -29,14 +29,17 @@ type agentProgram struct {
 	// pastes is set for an agent that turns on bracketed paste once it reads
 	// keys, which can be after its first hook.
 	pastes bool
+	// task reads what the agent works on from its title, or is nil for one
+	// that does not say it there.
+	task func(title string) string
 }
 
 var agentPrograms = []agentProgram{
-	{kind: "claude", names: []string{"claude"}, paths: []string{"/claude/versions/", "/@anthropic-ai/claude-code/"}, pastes: true},
-	{kind: "codex", names: []string{"codex"}, paths: []string{"/@openai/codex/"}},
+	{kind: "claude", names: []string{"claude"}, paths: []string{"/claude/versions/", "/@anthropic-ai/claude-code/"}, pastes: true, task: claudeTask},
+	{kind: "codex", names: []string{"codex"}, paths: []string{"/@openai/codex/"}, task: codexTask},
 	{kind: "gemini", names: []string{"gemini"}, paths: []string{"/@google/gemini-cli/"}},
 	{kind: "qwen", names: []string{"qwen"}, paths: []string{"/@qwen-code/qwen-code/"}},
-	{kind: "opencode", names: []string{"opencode"}, paths: []string{"/opencode-ai/"}},
+	{kind: "opencode", names: []string{"opencode"}, paths: []string{"/opencode-ai/"}, task: openCodeTask},
 	{kind: "amp", names: []string{"amp"}, paths: []string{"/@sourcegraph/amp/"}},
 	{kind: "cursor", names: []string{"cursor-agent"}, paths: []string{"/cursor-agent/"}},
 	{kind: "copilot", names: []string{"copilot"}, paths: []string{"/@github/copilot/"}},
@@ -90,6 +93,10 @@ var (
 	// brailleSpinner starts the title of a working Claude Code (up to
 	// 2.1.227), Amp or Codex.
 	brailleSpinner = regexp.MustCompile(`^[\x{2800}-\x{28FF}] `)
+	// claudeSign starts Claude Code's title: a star at rest, or its spinner.
+	claudeSign = regexp.MustCompile(`^[✳\x{2800}-\x{28FF}\x{25D0}-\x{25D3}]$`)
+	// codexAsks takes the spinner's place, and blinks.
+	codexAsks = regexp.MustCompile(`^\[ [!.] \] Action Required$`)
 	// claudeDialogs are footers and prompts of Claude Code's dialogs, known
 	// or not. Its title says idle while it asks, so its idle rule must see
 	// none of these. Plain questions are left out, since its answers often

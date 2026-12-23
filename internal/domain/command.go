@@ -1,6 +1,10 @@
 package domain
 
-import "github.com/thomassbooth/floe/internal/lifecycle"
+import (
+	"path/filepath"
+
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
 
 // Command is a request from a client, applied by the service. Window
 // commands act on the client's session, and a zero window ID or Window
@@ -272,6 +276,15 @@ type Program struct {
 
 // IsShell reports whether there is no program, so the pane runs the shell.
 func (p Program) IsShell() bool { return len(p.Args) == 0 }
+
+// Title is what a window running the program is called until it says more, or
+// shell if there is no program.
+func (p Program) Title(shell string) string {
+	if p.IsShell() {
+		return shell
+	}
+	return filepath.Base(p.Args[0])
+}
 
 // PromptAgent pastes Text into Pane's agent and presses enter. It is
 // refused while the agent is blocked, or when the pane's shell is at its prompt

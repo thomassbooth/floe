@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewWindowsOpenInTheFocusedWindowsDirectory(t *testing.T) {
@@ -136,4 +137,38 @@ func TestTabsShowBusyPanesAndBells(t *testing.T) {
 	tm.waitUntil("tab 1 to read 1 sh again", func(string) bool { return strings.Contains(tab1(), "1 sh !") })
 	tm.click(column(bar(), "1 sh"), 29)
 	tm.waitUntil("the bell to clear", func(string) bool { return !strings.Contains(bar(), "!") })
+}
+
+func TestAnAgentsWindowIsNamedAfterItsTask(t *testing.T) {
+	for _, tc := range []struct{ kind, unnamed, title, want string }{
+		{"claude", "✳ Claude Code", "✳ Fix the login", "Fix the login"},
+		{"codex", "project", "⠹ Fix the login | project", "Fix the login"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			tm := launch(t, 160, 30)
+			tm.waitPrompts(1)
+			// Shells can set a title of their own, which is no task.
+			tm.typeLine(`printf '\033]0;✳ me | home\007'; ` + playerProgram(t, tc.kind) + " " + plainPlayer)
+			tm.waitFor("ready")
+			tm.waitFor(" 1 " + tc.kind + " ")
+			tm.does(1, "title "+tc.unnamed)
+			tm.staysFor(time.Second, "named "+tc.kind, func() bool { return strings.Contains(tm.screen(), " 1 "+tc.kind+" ") })
+			tm.does(1, "title "+tc.title)
+			tm.waitFor(" 1 " + tc.want + " ")
+
+			tm.mustFloe("rename-window", "-t", "1:1", "mine")
+			tm.waitFor(" 1 mine ")
+			tm.does(1, "title "+tc.title+" now")
+			tm.staysFor(time.Second, "named by the user", func() bool { return strings.Contains(tm.screen(), " 1 mine ") })
+		})
+	}
+}
+
+func TestAnAgentStartedInAWindowOfItsOwnNamesItToo(t *testing.T) {
+	tm := launch(t, 160, 30)
+	tm.waitPrompts(1)
+	tm.mustFloe("agent", "start", "--session", "1", "--", playerProgram(t, "codex"), plainPlayer)
+	tm.waitFor(" 2 codex ")
+	tm.does(2, "title Fix the login | project")
+	tm.waitFor(" 2 Fix the login ")
 }

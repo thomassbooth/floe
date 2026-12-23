@@ -159,9 +159,9 @@ func (w *watcher) refresh() {
 	w.publish(notices)
 }
 
-// look works out a pane's title and agent. The title is a foreground
-// program other than the pane's own (by agent kind if it is one), else the
-// title the program set, else the pane's name. ok is false when there is
+// look works out a pane's title and agent. The title is what an agent says it
+// works on, else a foreground program other than the pane's own (by agent kind
+// if it is one), else the title the program set, else the pane's name. ok is false when there is
 // nothing to report, as before the process has started.
 func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	now := p.snapshot()
@@ -206,6 +206,10 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		return title, sighting{atPrompt: true}, true
 	case kind == "":
 		return title, sighting{}, true
+	}
+	title = kind
+	if now.titledBy == agent {
+		title = cmp.Or(agentTask(kind, osc), kind)
 	}
 	if kind != l.kind || now.seq != l.seq || osc != l.title {
 		rows, read := p.screen()

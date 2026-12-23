@@ -393,7 +393,8 @@ floe recognises Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Amp,
 Cursor's agent, GitHub Copilot CLI and Aider when one runs in a window,
 even through node or python, and reads its screen to tell whether it is
 idle, working, or blocked on a question such as a permission prompt. Its
-window is titled after it. For an agent floe does not know, or one started
+window is titled after it, and once Claude Code, Codex or OpenCode has a name
+for what it is doing, after that. For an agent floe does not know, or one started
 by a wrapper, set `FLOE_AGENT=<name>` in its environment.
 
 Reading the screen is a good guess. Claude Code and Codex can tell floe
