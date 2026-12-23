@@ -60,16 +60,28 @@ func (s *promptService) advance(pane domain.PaneID) {
 	case err != nil:
 		s.refuse(pane, err)
 	case ready:
-		held := s.held[pane]
-		delete(s.held, pane)
-		s.activity.typedKeys(pane)
-		for _, p := range held {
-			s.host.Paste(pane, p.text)
-			s.host.SendKey(pane, domain.Key{Code: domain.KeyEnter})
-			p.reply(domain.Result{})
-		}
+		s.enter(pane)
 	default:
 		s.expire(pane)
+	}
+}
+
+func (s *promptService) enter(pane domain.PaneID) {
+	held := s.held[pane]
+	delete(s.held, pane)
+	kind := ""
+	if sess, ok := s.server.SessionForPane(pane); ok {
+		w, _ := sess.WindowForPane(pane)
+		kind = w.Agent.Kind
+	}
+	for _, p := range held {
+		// What the agent last said can lag behind what its window shows.
+		if !s.host.Prompt(pane, kind, p.text) {
+			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
+			continue
+		}
+		s.activity.typedKeys(pane)
+		p.reply(domain.Result{})
 	}
 }
 

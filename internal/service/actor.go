@@ -48,6 +48,12 @@ func (s *Service) Run(ctx context.Context) error {
 			return ctx.Err()
 		case <-s.persist.due():
 			s.persist.save()
+		case <-s.persist.failing:
+			// Only once until saving works again, or it would be said at
+			// every change.
+			if err := s.persist.saveErr(); err != nil {
+				s.clients.broadcastAttached(domain.CommandFailed{Err: err})
+			}
 		case <-s.inbox.Ready():
 			for _, req := range s.inbox.Drain() {
 				s.handle(req)
@@ -135,10 +141,13 @@ func (req request) answer(r domain.Result) {
 	}
 }
 
-// refuseWaiting closes the inbox when Run returns and answers the requests
-// still in it, so no client waits for a result forever.
+// refuseWaiting closes the inbox when Run returns, answers the requests still
+// in it and detaches the clients it never saw, so no one waits forever.
 func (s *Service) refuseWaiting() {
 	for _, req := range s.inbox.Close() {
+		if req.kind == requestConnect {
+			req.handle.deliver(domain.Detached{Err: errStopped})
+		}
 		req.answer(domain.Result{Err: errStopped})
 	}
 }
@@ -355,7 +364,11 @@ func (s *Service) attach(client domain.ClientID, sess *domain.Session) error {
 	s.markDirty(sess.ID())
 	s.refreshArea(sess.ID())
 	// Not on connecting: scripts and hooks connect too, and would drop it.
-	if err := s.persist.takeErr(); err != nil {
+	err = s.persist.takeErr()
+	if err == nil && old == 0 {
+		err = s.persist.saveErr()
+	}
+	if err != nil {
 		s.clients.send(client, domain.CommandFailed{Err: err})
 	}
 	return nil

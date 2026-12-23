@@ -352,6 +352,20 @@ func TestStoppingLetsClientsHearTheyAreDetached(t *testing.T) {
 	}
 }
 
+// stuckClient is one the service never detaches.
+type stuckClient struct{ *fakeLocal }
+
+func (stuckClient) Close() {}
+
+func TestStoppingDoesNotWaitForeverForAClientTheServiceForgot(t *testing.T) {
+	r := newRig(t, "build-1", func(s *Server) {
+		connect := s.connect
+		s.connect = func() LocalClient { return stuckClient{connect().(*fakeLocal)} }
+	})
+	r.attach()
+	r.stop()
+}
+
 func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 	r := newRig(t, "build-1")
 	c, f := r.attach()

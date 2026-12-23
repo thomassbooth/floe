@@ -24,6 +24,10 @@ type PaneHost interface {
 	// ReadsPrompts reports whether an agent of the given kind has begun to read
 	// keys in a pane, as far as floe can tell for that kind. It never waits.
 	ReadsPrompts(id domain.PaneID, kind string) bool
+	// Prompt pastes text and presses enter, unless the pane's screen shows an
+	// agent of the given kind waiting for an answer, which enter would give. It
+	// reports whether it typed, and never waits.
+	Prompt(id domain.PaneID, kind, text string) bool
 	// Dialog reads what an agent of the given kind asks on a pane's screen.
 	// It never waits. version stands for the screen it was read from.
 	Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool)

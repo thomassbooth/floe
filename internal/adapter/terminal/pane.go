@@ -56,7 +56,7 @@ type pane struct {
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
 	// oscTitle and oscDir are what programs last reported by escape
-	// sequence.
+	// sequence. oscDir is "" after a report of no directory on this machine.
 	oscTitle string
 	oscDir   string
 	// agentDir is where the pane's agent says it works. Its hooks set it,
@@ -95,9 +95,6 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			p.oscTitle = cleanTitle(t)
 			retitled()
 		},
-		WorkingDirectory: func(dir string) {
-			p.oscDir = dir
-		},
 		Bell: func() {
 			notify(domain.NoticeBell, "")
 		},
@@ -117,6 +114,13 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 				p.pasteMode = false
 			}
 		},
+	})
+	// In the library's place, which takes no path with a semicolon in it.
+	p.emu.RegisterOscHandler(7, func(data []byte) bool {
+		if _, report, ok := bytes.Cut(data, []byte{';'}); ok {
+			p.oscDir = reportedDir(string(report))
+		}
+		return true
 	})
 	p.emu.RegisterOscHandler(52, func(data []byte) bool {
 		if text, ok := clipboardText(data); ok {
@@ -218,6 +222,19 @@ func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
 	} else {
 		p.emu.SendKey(toVTKey(key))
 	}
+	return true
+}
+
+// prompt holds the lock throughout, so no dialog can come between the look at
+// the screen and the keys.
+func (p *pane) prompt(kind, text string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if kind != "" && asks(kind, p.rows(), p.oscTitle) {
+		return false
+	}
+	p.emu.Paste(text)
+	p.emu.SendKey(toVTKey(domain.Key{Code: domain.KeyEnter}))
 	return true
 }
 
@@ -389,6 +406,11 @@ func linkNumber(g *domain.Grid, numbers map[uv.Link]int, sent uv.Link) int {
 func (p *pane) screen() ([]string, uint64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.rows(), p.seq
+}
+
+// rows must be called with p.mu held.
+func (p *pane) rows() []string {
 	w, h := p.emu.Width(), p.emu.Height()
 	rows := make([]string, h)
 	var b strings.Builder
@@ -405,7 +427,7 @@ func (p *pane) screen() ([]string, uint64) {
 		}
 		rows[y] = b.String()
 	}
-	return rows, p.seq
+	return rows
 }
 
 func (p *pane) kill() {

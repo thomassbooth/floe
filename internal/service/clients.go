@@ -113,3 +113,12 @@ func (c *clientService) broadcast(ev domain.Event) {
 		h.deliver(ev)
 	}
 }
+
+// broadcastAttached reaches the clients someone may be looking at.
+func (c *clientService) broadcastAttached(ev domain.Event) {
+	for id, h := range c.handles {
+		if client, _ := c.server.Client(id); client.Session != 0 {
+			h.deliver(ev)
+		}
+	}
+}

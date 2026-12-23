@@ -276,6 +276,10 @@ as one paste, which it puts in its input box and does not submit. So the
 service holds a prompt (`service/prompts.go`) until `PaneHost.ReadsPrompts`
 says the agent has turned on bracketed paste, and refuses it if that never
 comes. Agents without `pastes` in `adapter/terminal/agents.go` get it at once.
+What the service knows of an agent can lag behind its window, and enter picks
+the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
+itself, under the lock that its output needs, and types only if it shows no
+question.
 
 `floe agent install claude` also writes floe's skill for Claude Code,
 `adapter/hooks/claude_skill.md`, which is built into the binary, to

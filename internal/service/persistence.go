@@ -33,16 +33,19 @@ type persistenceService struct {
 	pending chan []domain.SavedSession
 	saved   chan struct{} // closed when the saver has stopped
 
-	// err is the first load or save error no one has seen yet: a later one must
-	// not hide where unrestored sessions went. The saver sets it from its own
-	// goroutine, hence mu.
-	mu  sync.Mutex
+	// err is the first startup problem no one has seen yet: a later one must
+	// not hide where unrestored sessions went.
 	err error
+
+	// unsaved is why the last save failed, or nil if it did not. The saver
+	// sets it from its own goroutine, hence mu.
+	mu      sync.Mutex
+	unsaved error
+	// failing signals that saving has begun to fail.
+	failing chan struct{}
 }
 
 func (p *persistenceService) fail(err error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.err == nil {
 		p.err = err
 	}
@@ -50,11 +53,15 @@ func (p *persistenceService) fail(err error) {
 
 // takeErr returns the error to show, once.
 func (p *persistenceService) takeErr() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	err := p.err
 	p.err = nil
 	return err
+}
+
+func (p *persistenceService) saveErr() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.unsaved
 }
 
 func newPersistenceService(store SessionStore, host PaneHost, server *domain.Server, sessions *sessionService, layout *layoutService, title string) *persistenceService {
@@ -67,6 +74,7 @@ func newPersistenceService(store SessionStore, host PaneHost, server *domain.Ser
 		title:    title,
 		pending:  make(chan []domain.SavedSession, 1),
 		saved:    make(chan struct{}),
+		failing:  make(chan struct{}, 1),
 	}
 	if store == nil {
 		close(p.saved)
@@ -168,8 +176,7 @@ func (p *persistenceService) saver() {
 	}
 }
 
-// write keeps errors for the next client that attaches; they never stop the
-// service.
+// write keeps an error for clients to be told of; it never stops the service.
 func (p *persistenceService) write(snapshot []domain.SavedSession) {
 	for i := range snapshot {
 		for j := range snapshot[i].Windows {
@@ -177,7 +184,17 @@ func (p *persistenceService) write(snapshot []domain.SavedSession) {
 			w.Dir, _ = p.host.WorkingDir(w.Pane)
 		}
 	}
-	if err := p.store.Save(snapshot); err != nil {
-		p.fail(err)
+	err := p.store.Save(snapshot)
+	p.mu.Lock()
+	begun := err != nil && p.unsaved == nil
+	p.unsaved = err
+	p.mu.Unlock()
+	if !begun {
+		return
+	}
+	log.Print(err)
+	select {
+	case p.failing <- struct{}{}:
+	default:
 	}
 }
