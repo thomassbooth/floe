@@ -23,6 +23,19 @@ func (l *Lifecycle) Conversation(id agent.ID) string {
 	return ""
 }
 
+// Failure reports whether an agent's last turn failed, and why if known. It is
+// over once another turn starts, or another conversation: nothing in that failed.
+func (l *Lifecycle) Failure(id agent.ID) (why string, failed bool) {
+	a, ok := l.agents.Agent(id)
+	if !ok || a.Execution.Turn.State != agent.Failed {
+		return "", false
+	}
+	if in := l.turns[id].conversation; in != "" && in != l.Conversation(id) {
+		return "", false
+	}
+	return a.Execution.Turn.Failure, true
+}
+
 // ChildID is the harness's ID for a child, or "" for any other agent.
 func (l *Lifecycle) ChildID(id agent.ID) string {
 	if r := l.whose.runs[id]; r != nil {

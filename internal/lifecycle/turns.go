@@ -18,6 +18,8 @@ type turnTracker struct {
 	active bool
 	// name is the harness's ID for it, if it gave one.
 	name string
+	// conversation is the one it is in, if known.
+	conversation string
 	// lively is when something last began in it.
 	lively time.Time
 	// ended is when the latest turn that is over ended.
@@ -151,6 +153,9 @@ func (t *turnTracker) live(o Observation) {
 	if o.At.After(t.lively) {
 		t.lively = o.At
 	}
+	if o.Who.Conversation != "" {
+		t.conversation = o.Who.Conversation
+	}
 	if o.Turn != "" && t.name == "" {
 		t.name = o.Turn
 		if t.named[o.Turn] == nil {
@@ -161,7 +166,7 @@ func (t *turnTracker) live(o Observation) {
 }
 
 func (t *turnTracker) started(number int, at time.Time) {
-	t.last, t.active, t.name, t.lively = number, true, "", at
+	t.last, t.active, t.name, t.conversation, t.lively = number, true, "", "", at
 }
 
 func (t *turnTracker) stopped(at time.Time) {

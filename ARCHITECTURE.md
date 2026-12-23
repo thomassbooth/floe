@@ -260,8 +260,13 @@ adds only what is a matter of showing. The UI never sees the model:
 - With the shell at its prompt no agent shows, but one with a process of its own
   is not gone: put in the background, it shows again, subagents and all, once it
   is back or does something.
-
-A turn that failed shows as one that ended: the domain has no state for it yet.
+- A turn that failed (`Lifecycle.Failure`) is a mark on an idle agent, `Failed`,
+  with the reason as its `Message`, and not an `AgentState`: the agent can take a
+  prompt like any other, and scripts that wait for `idle` must not wait for good.
+  It shows once the whole team is at rest, since a subagent's end can wake the
+  agent, which may then recover. It lasts until the next turn or conversation.
+  Looking at the window only ends the call for attention. A subagent's failure
+  shows on its own line alone, as it is for the agent that runs it to deal with.
 
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
@@ -301,9 +306,9 @@ without enter, which follows once the text shows in its place.
 
 `agentService` puts the result on the window with
 `Session.SetAgent`. The domain adds what depends on the window: since when,
-what the agent says it is doing, and the mark on an agent that finished while
-no one was looking. No one is looking when no client shows the window, or
-when every terminal showing it is in the background: the UI turns the
+what the agent says it is doing, and the mark on an agent that finished or
+failed while no one was looking. No one is looking when no client shows the
+window, or when every terminal showing it is in the background: the UI turns the
 terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and every client,
 attached or not, is sent the whole list as `AgentsChanged` when it
 connects and whenever it changes. That is what the UI counts and alerts

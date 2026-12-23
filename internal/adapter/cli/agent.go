@@ -17,11 +17,13 @@ script or from another agent.
 Commands:
   list [--all] [--json]
         list the agents: their window, its name, the kind of agent, its
-        status, for how long, and what a blocked one is asking. --all
-        lists every window, with an agent or not. --json adds, where
-        known, the agent's directory (dir), its git branch (branch),
-        what it says it is doing (description) and its subagents
-        (subagents), running or just finished
+        status, for how long, and what a blocked one is asking or why a
+        failed one failed. --all lists every window, with an agent or not.
+        --json adds, where known, the agent's directory (dir), its git
+        branch (branch), what it says it is doing (description) and its
+        subagents (subagents), running or just finished. An agent whose
+        last turn failed has the status failed until its next turn, and in
+        --json the state idle, as it can take a prompt, with failed true
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -38,7 +40,7 @@ Commands:
         blocked, so a prompt never answers its question by mistake, and
         when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
-        and to stop again
+        and to stop again, and exits with 5 if its turn failed
   answer TARGET --id ID ANSWER...
         answer the question a blocked agent asks, as list --json gives it
         under "question", with its id. One ANSWER for each of its items,
@@ -53,7 +55,8 @@ Commands:
         wait until the agent is idle, working or blocked; done, which is
         not working (the default); or exit, which is its window closed or
         the agent gone. If it exits first, a wait for anything else
-        exits with 3
+        exits with 3. A wait for idle or done exits with 5 if the
+        agent's last turn failed
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
         --scrollback; --lines prints only the last N lines

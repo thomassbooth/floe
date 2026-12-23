@@ -178,7 +178,7 @@ twice to send `ctrl+b` itself to the program in the window.
 
 | Keys | Action |
 |---|---|
-| `g` | Go to the agent that most needs you: blocked first, then done, longest waiting first. Press again for the next |
+| `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first. Press again for the next |
 | `w` | List every agent in every session; enter or a click goes to one |
 
 ### General
@@ -296,7 +296,7 @@ status bar.
 | `bar-bg`, `bar-fg`, `bar-dim` | The status bar's and popups' background, text and quieter text |
 | `badge-fg` | Text on the accent color |
 | `active-tab-bg` | The focused window's tab in the status bar |
-| `error`, `warn`, `success` | Problems; agents that need you; agents that are done |
+| `error`, `warn`, `success` | Problems and agents that failed; agents that need you; agents that are done |
 | `sidebar-bg`, `sidebar-fg` | The sidebar's background and text; the status bar's if left out |
 | `sidebar-active-bg` | The focused window's entry in the sidebar; `active-tab-bg` if left out |
 
@@ -384,8 +384,8 @@ A command that fails says why on stderr and exits with a status that says
 how: 1 when something went wrong, such as no server or no such window; 2
 for a mistake in the command itself; 3 when the window it waited on
 closed; 4 when an agent it waited on is blocked, waiting for an answer;
-124 when it timed out. `floe msg COMMAND`, from before these were commands,
-still works.
+5 when that agent's turn failed; 124 when it timed out. `floe msg COMMAND`,
+from before these were commands, still works.
 
 ### Coding agents
 
@@ -462,17 +462,22 @@ What you see:
   border, a `?` after its title, and the question on its bottom border.
 - `✓` marks an agent that finished while you were not looking, until you
   look, and `•` one at work.
+- `✗` marks an agent whose turn failed, as when its API is overloaded, with
+  the reason on its window's bottom border, until its next turn. floe cannot
+  tell that from the screen, and so far only Claude Code's hooks say it. While
+  a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
+  with `✗` for those that failed until you have looked,
   and the session list counts each session's.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
   under its name, so an agent waiting elsewhere is in view too. Under each
   agent it shows the git branch it works on, such as `⎇ main`, or
   its directory when there is no branch, such as `notes/`, and whether it
-  is `working`, `blocked` on a question, `done` but not yet looked at, or
-  `idle`, both in the color of that state. Then come the subagents it
+  is `working`, `blocked` on a question, `failed`, `done` but not yet
+  looked at, or `idle`, both in the color of that state. Then come the subagents it
   started, as a small tree: `•` at work, `?` asking, in the warning color,
-  `✓` finished.
+  `✓` finished, `✗` failed.
   What an agent asks stays in its window, so the sidebar keeps to a few
   lines. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
@@ -488,8 +493,8 @@ What you see:
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
-- When an agent starts waiting and you are not looking at it, the status
-  bar says so and your terminal shows a desktop notification (OSC 9, which
+- When an agent starts waiting, or fails, and you are not looking at it, the
+  status bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
   keeps them off the desktop.
 
@@ -519,7 +524,10 @@ it has started: `dir`, its directory's absolute path, `branch`, its git
 branch, `description`, what it says it is doing, and `subagents`, oldest
 first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the
-`message` it is blocked on. Whatever is
+`message` it is blocked on. An agent whose last turn failed has the `status`
+`failed` and the reason as its `message`. Its `state` is `idle`, as it can take
+another prompt, with `failed` set to true, which a subagent can have too. `wait`
+for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
 

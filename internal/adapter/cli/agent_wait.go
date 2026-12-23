@@ -145,6 +145,8 @@ func until(want string, s sighting, seenAgent bool) (bool, error) {
 		return true, &exitError{code: exitGone, err: errors.New("the window closed")}
 	case seenAgent && !a.Active():
 		return true, errAgentExited
+	case a.Failed && (want == "done" || want == "idle"):
+		return true, failedError(a)
 	case want == "done":
 		switch a.State {
 		case domain.AgentIdle:
@@ -163,6 +165,14 @@ func blockedError(a domain.Agent) error {
 		msg += ": " + a.Message
 	}
 	return &exitError{code: exitBlocked, err: errors.New(msg)}
+}
+
+func failedError(a domain.Agent) error {
+	msg := "the agent's turn failed"
+	if a.Message != "" {
+		msg += ": " + a.Message
+	}
+	return &exitError{code: exitFailed, err: errors.New(msg)}
 }
 
 func (a *App) waitAgent(args []string) error {
@@ -292,6 +302,8 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 			return true, errAgentExited
 		case a.State == domain.AgentBlocked:
 			return true, blockedError(a)
+		case a.Failed:
+			return true, failedError(a)
 		}
 		return a.State == domain.AgentIdle, nil
 	}, toStart, timeLimit(timeout))

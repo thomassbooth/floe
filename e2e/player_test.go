@@ -31,6 +31,7 @@ import (
 //
 //	work       take a prompt and work on it
 //	ask        ask to run a command
+//	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
@@ -74,6 +75,9 @@ type playerReply struct {
 	Failed   bool
 }
 
+// pasteMarks are around a prompt that floe types.
+var pasteMarks = strings.NewReplacer("\x1b[200~", "", "\x1b[201~", "")
+
 func playerSocket(runtime, name string) string { return filepath.Join(runtime, "player-"+name) }
 
 // runPlayer reports whether this process is a player, once it is done.
@@ -105,7 +109,7 @@ func runPlayer() bool {
 	}
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
-		p.do(lines.Text())
+		p.do(pasteMarks.Replace(lines.Text()))
 	}
 	return true
 }
@@ -198,6 +202,11 @@ func (p *player) do(line string) {
 		says(`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"rm1","tool_input":{"command":"rm -rf build"}}`)
 		p.draw("ask")
 		says(`{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`)
+	case "fail":
+		says(`{"hook_event_name":"UserPromptSubmit","prompt":"count"}`)
+		p.draw("work")
+		p.draw("rest")
+		says(fmt.Sprintf(`{"hook_event_name":"StopFailure","error":"overloaded","last_assistant_message":%q}`, rest))
 	case "draw":
 		p.draw(rest)
 	case "title":
@@ -227,7 +236,7 @@ func resumable(how string) {
 func (p *player) draw(look string) {
 	const line = "────────────────\r\n"
 	screen := map[string]string{
-		"rest":        "\x1b]0;✳ Claude Code\a" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
+		"rest":        "\x1b[?2004h\x1b]0;✳ Claude Code\a" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
 		"work":        "\x1b]0;◐ Claude Code\aone\r\ntwo\r\n✻ Counting… (3s)\r\n\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on · esc to interrupt\r\n",
 		"ask":         "\x1b]0;✳ Claude Code\a Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n Esc to cancel · Tab to amend\r\n",
 		"interrupted": "\x1b]0;✳ Claude Code\a  ⎿  Interrupted · What should Claude do instead?\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",

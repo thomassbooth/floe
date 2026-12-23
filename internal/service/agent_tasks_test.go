@@ -226,3 +226,67 @@ func TestAnAgentThatAnotherRunsDoesNotTakeItsWindow(t *testing.T) {
 	outer.says(lifecycle.TurnEnded{How: agent.Completed})
 	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
 }
+
+var overloaded = lifecycle.TurnEnded{How: agent.Failed, Why: "API overloaded"}
+
+func hasFailed(a domain.Agent) bool { return a.Failed && a.State == domain.AgentIdle }
+
+func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{}, overloaded)
+	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
+		t.Fatalf("shown %+v", got)
+	}
+	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
+	a.says(lifecycle.PromptTaken{})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && !a.Failed && a.Message == "" })
+
+	a.says(overloaded)
+	agentOf(t, viewer, 1, hasFailed)
+	a.who.Conversation = "c2"
+	a.says(lifecycle.Began{})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle && !a.Failed && !a.Unseen })
+}
+
+func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	bg := a.starts("bg1", "worker", "", true)
+	a.says(overloaded)
+	if got := viewer.stateAfter(h, 1, "alone"); got != domain.AgentWorking {
+		t.Fatalf("with a subagent still working the window is %v", got)
+	}
+	bg.says(lifecycle.Asked{Kind: agent.Permission, Text: "Allow rm?"})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool {
+		return a.State == domain.AgentBlocked && !a.Failed && a.Message == "Allow rm?"
+	})
+	bg.says(lifecycle.NobodyWaits{}, lifecycle.Ended{Reason: agent.Finished})
+	if got := viewer.stateAfter(h, 1, "a moment"); got != domain.AgentWorking {
+		t.Fatalf("its subagent's end may yet wake it, but it is %v", got)
+	}
+	h.clock.advance(wakeGrace)
+	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
+		t.Fatalf("shown %+v", got)
+	}
+}
+
+func TestASubagentsFailureIsItsOwn(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	kid := a.starts("k", "worker", "", true)
+	kid.says(overloaded, lifecycle.Ended{Reason: agent.Finished})
+	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
+	if task := got.Tasks[0]; !task.Failed || task.Message != "API overloaded" || got.State != domain.AgentWorking {
+		t.Fatalf("shown %+v", got)
+	}
+	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	if got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle }); got.Failed {
+		t.Fatalf("the agent itself did not fail: %+v", got)
+	}
+}

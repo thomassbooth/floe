@@ -50,6 +50,8 @@ const (
 	// a command waited on it.
 	exitGone    = 3
 	exitBlocked = 4
+	// exitFailed is an agent that stopped because its turn failed.
+	exitFailed  = 5
 	exitTimeout = 124
 )
 
@@ -59,6 +61,7 @@ const exitCodesHelp = `Exit codes:
   2    a mistake in the command, such as an unknown flag
   3    the window closed, or the agent exited
   4    the agent is blocked, waiting for someone to answer it
+  5    the agent's turn failed, as when its API is overloaded
   124  timed out
   130  interrupted, as by ctrl+c`
 

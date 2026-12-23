@@ -144,7 +144,7 @@ func (o *agentList) layout(m Model) agentListView {
 	for i, w := range items {
 		look, _ := lookOf(w.Agent, t)
 		base, marker, status, name := panel, panel.Foreground(look.color).Bold(look.bold), panel.Foreground(look.color), panel
-		kind, message := dim, panel.Foreground(t.Warn)
+		kind, message := dim, panel.Foreground(look.color)
 		if i == sel {
 			base, marker, status, name, kind, message = selected, selected, selected, selected, selected, selected
 		}
@@ -226,10 +226,10 @@ func (o *agentList) layout(m Model) agentListView {
 	return v
 }
 
-// agentListLines is how many lines an agent takes: a blocked one's question
-// goes on a second.
+// agentListLines is how many lines an agent takes: a blocked one's question, or
+// why one failed, goes on a second.
 func agentListLines(w domain.WindowInfo) int {
-	if w.Agent.State == domain.AgentBlocked && w.Agent.Message != "" {
+	if w.Agent.Message != "" {
 		return 2
 	}
 	return 1

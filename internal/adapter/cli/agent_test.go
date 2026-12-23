@@ -79,6 +79,26 @@ func claudeIn(st domain.AgentState) domain.Agent {
 	return domain.Agent{Kind: "claude", State: st}
 }
 
+func failedAgent() domain.Agent {
+	return domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Message: "API overloaded"}
+}
+
+func TestAFailureIsAddedToTheJSON(t *testing.T) {
+	a := failedAgent()
+	a.Tasks = []domain.Task{{ID: "a1", State: domain.AgentIdle, Failed: true, Message: "out of tokens"}}
+	got := toJSON(domain.WindowInfo{Agent: a})
+	if got.State != "idle" || got.Status != "failed" || !got.Failed || got.Message != "API overloaded" {
+		t.Errorf("a failed agent is still one that can take a prompt: %+v", got)
+	}
+	if s := got.Subagents[0]; s.State != "idle" || !s.Failed || s.Message != "out of tokens" {
+		t.Errorf("subagent: %+v", s)
+	}
+	fine, err := json.Marshal(toJSON(domain.WindowInfo{Agent: claudeIn(domain.AgentIdle)}))
+	if err != nil || strings.Contains(string(fine), "failed") {
+		t.Errorf("one that did not fail: %s, %v", fine, err)
+	}
+}
+
 func TestUntil(t *testing.T) {
 	for _, tc := range []struct {
 		want      string
@@ -100,6 +120,11 @@ func TestUntil(t *testing.T) {
 		// No agent yet: one may be about to start.
 		{want: "done", s: sighting{}},
 		{want: "done", s: sighting{}, seenAgent: true, done: true, code: exitGone},
+		// A failed turn ends a wait for any rest, but not as one that went well.
+		{want: "done", s: sighting{agent: failedAgent()}, done: true, code: exitFailed},
+		{want: "idle", s: sighting{agent: failedAgent()}, done: true, code: exitFailed},
+		{want: "working", s: sighting{agent: failedAgent()}},
+		{want: "exit", s: sighting{agent: failedAgent()}, seenAgent: true},
 		{want: "exit", s: sighting{}},
 		{want: "exit", s: sighting{}, seenAgent: true, done: true},
 		{want: "exit", s: sighting{gone: true}, done: true},

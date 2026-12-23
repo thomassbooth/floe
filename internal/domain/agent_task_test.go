@@ -32,9 +32,11 @@ func TestWhatASubagentSaysIsKeptShortAndOnOneLine(t *testing.T) {
 	given := []Task{
 		{ID: "x", Kind: "Plan", Description: strings.Repeat("a", 200), State: AgentBlocked, Message: "Allow\n  rm -rf build?"},
 		{ID: "y", State: AgentWorking, Message: "old"},
+		{ID: "z", State: AgentIdle, Failed: true, Message: "API\noverloaded"},
 	}
 	got := withTasks(t, given...)
-	if got[0].Message != "Allow rm -rf build?" || len([]rune(got[0].Description)) != maxTaskDescribed || got[1].Message != "" {
+	if got[0].Message != "Allow rm -rf build?" || len([]rune(got[0].Description)) != maxTaskDescribed || got[1].Message != "" ||
+		!got[2].Failed || got[2].Message != "API overloaded" || got[2].Equal(Task{ID: "z", State: AgentIdle, Message: "API overloaded"}) {
 		t.Fatalf("kept %+v", got)
 	}
 	if given[1].Message != "old" {

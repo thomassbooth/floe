@@ -91,13 +91,17 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 
 	s.followSubagents(now)
 	state, message := s.state(now)
+	failed := false
+	if state == domain.AgentIdle {
+		message, failed = s.life.Failure(lead)
+	}
 	question, _, asks := s.question()
 	if asks && state != domain.AgentBlocked {
 		// The hooks can miss that it asks.
-		state, message = domain.AgentBlocked, ""
+		state, message, failed = domain.AgentBlocked, "", false
 	}
 	return domain.Agent{
-		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state, Message: message,
+		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state, Failed: failed, Message: message,
 		Branch: s.seen.branch, Dir: s.seen.dir, Path: s.seen.path,
 		Tasks: s.listed(now), Question: question,
 	}, afresh
@@ -119,11 +123,18 @@ func (s *agentShow) pick() (agent.ID, bool) {
 		}
 		return 0
 	}
+	failed := func(id agent.ID) int {
+		if _, failed := s.life.Failure(id); failed {
+			return 1
+		}
+		return 0
+	}
 	slices.Reverse(leads)
 	return slices.MaxFunc(leads, func(a, b agent.ID) int {
 		return cmp.Or(
 			// The states are in order of how pressing they are.
 			cmp.Compare(shownAs[s.life.TeamStatus(a).State], shownAs[s.life.TeamStatus(b).State]),
+			cmp.Compare(failed(a), failed(b)),
 			cmp.Compare(onScreen(a), onScreen(b)),
 		)
 	}), true
@@ -164,22 +175,27 @@ func (s *agentShow) followSubagents(now time.Time) {
 	for i := range s.subagents {
 		t := &s.subagents[i]
 		t.over = !slices.Contains(running, t.id)
+		a, _ := s.life.Agent(t.id)
 		state, message := domain.AgentIdle, ""
 		if !t.over {
-			state, message = s.describe(t)
+			state, message = s.describe(t, a)
+		}
+		// Its parent deals with that, so it says nothing of the parent's state.
+		failed := state == domain.AgentIdle && a.Execution.Turn.State == agent.Failed
+		if failed {
+			message = a.Execution.Turn.Failure
 		}
 		if state != t.State {
 			t.State, t.Since = state, now
 		}
-		t.Message = message
+		t.Failed, t.Message = failed, message
 	}
 	s.subagents = slices.DeleteFunc(s.subagents, func(t shownSubagent) bool { return t.over && t.gone(now) })
 }
 
 // describe brings a running subagent's details up to date, which can come after
 // it began, and returns what it does.
-func (s *agentShow) describe(t *shownSubagent) (domain.AgentState, string) {
-	a, _ := s.life.Agent(t.id)
+func (s *agentShow) describe(t *shownSubagent, a agent.Agent) (domain.AgentState, string) {
 	about := s.life.Details(t.id)
 	t.ID, t.Kind, t.Description = s.life.ChildID(t.id), cmp.Or(about.Kind, a.Name), about.About
 	switch a.Status() {

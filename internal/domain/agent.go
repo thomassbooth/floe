@@ -57,10 +57,13 @@ type Agent struct {
 	// Kind names the agent, such as "claude" or "codex".
 	Kind  string
 	State AgentState
-	// Message says what a blocked agent is asking.
+	// Failed is set while an idle agent's last turn is one that failed, until
+	// its next. It can take a prompt like any other, so this is no state.
+	Failed bool
+	// Message says what a blocked agent is asking, or why a failed one failed.
 	Message string
 	Since   time.Time
-	// Unseen is set when the agent finished while no one was looking.
+	// Unseen is set when the agent finished or failed while no one was looking.
 	// Focusing the window clears it.
 	Unseen bool
 	// Branch is the git branch where the agent runs, or "" if unknown.
@@ -84,7 +87,7 @@ type Agent struct {
 
 // Equal reports whether a and b say the same about an agent.
 func (a Agent) Equal(b Agent) bool {
-	return a.Kind == b.Kind && a.State == b.State && a.Message == b.Message &&
+	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
 		a.About == b.About && a.Question.Same(b.Question) &&
 		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal)
@@ -94,17 +97,21 @@ func (a Agent) Equal(b Agent) bool {
 func (a Agent) Active() bool { return a.State != AgentNone }
 
 // Done reports whether the agent finished a task that no one has looked at yet.
-func (a Agent) Done() bool { return a.State == AgentIdle && a.Unseen }
+func (a Agent) Done() bool { return a.State == AgentIdle && !a.Failed && a.Unseen }
 
-// Attention reports whether the agent is blocked, or done and unseen.
-func (a Agent) Attention() bool { return a.State == AgentBlocked || a.Done() }
+// Attention reports whether the agent is blocked, or done or failed and unseen.
+func (a Agent) Attention() bool {
+	return a.State == AgentBlocked || a.State == AgentIdle && a.Unseen
+}
 
-// Status is a one-word summary for people: "blocked", "done", "working" or
-// "idle", or "" for no agent.
+// Status is a one-word summary for people: "blocked", "failed", "done",
+// "working" or "idle", or "" for no agent.
 func (a Agent) Status() string {
 	switch {
 	case !a.Active():
 		return ""
+	case a.Failed:
+		return "failed"
 	case a.Done():
 		return "done"
 	}
@@ -122,7 +129,8 @@ func CleanAgentText(s string, max int) string {
 
 // SetAgent records what the agent in pane's window is doing, the zero Agent
 // once it has gone, and reports whether the window changed. An agent that
-// stops working while not watched becomes unseen until the window is focused.
+// stops working, or fails, while not watched becomes unseen until the window is
+// focused.
 // The window keeps track of Since, Unseen and About, so those of next are
 // ignored.
 func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool) bool {
@@ -137,21 +145,25 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	// The path is kept as it is, since a shortened one leads nowhere.
 	next.Branch = CleanAgentText(next.Branch, maxAgentPlace)
 	next.Dir = CleanAgentText(next.Dir, maxAgentPlace)
-	if next.State == AgentBlocked {
+	next.Failed = next.Failed && next.State == AgentIdle
+	if next.State != AgentBlocked {
+		next.Question = nil
+	}
+	if next.State == AgentBlocked || next.Failed {
 		next.Message = CleanAgentText(next.Message, maxAgentMessage)
 	} else {
-		next.Message, next.Question = "", nil
+		next.Message = ""
 	}
 	if next.Question.Same(old.Question) {
 		next.Question = old.Question
 	}
 	next.Tasks = cleanTasks(next.Tasks)
-	if next.State != old.State {
+	if next.State != old.State || next.Failed != old.Failed {
 		next.Since = now
 		switch {
-		case next.State == AgentIdle && old.State == AgentWorking:
+		case next.Failed, next.State == AgentIdle && old.State == AgentWorking:
 			next.Unseen = !watched
-		case next.State != AgentIdle:
+		case next.State != AgentIdle, old.Failed:
 			next.Unseen = false
 		}
 	}
@@ -253,7 +265,8 @@ func (s *Server) Agents() []WindowInfo {
 }
 
 // NextAgent picks the agent after current that most needs someone: blocked
-// first, then done and unseen, each longest waiting first, wrapping around.
+// first, then failed, then done, these two only if unseen, each longest waiting
+// first, wrapping around.
 // It reports false when no agent wants attention.
 func (s *Server) NextAgent(current PaneID) (WindowInfo, bool) {
 	var waiting []WindowInfo
@@ -266,10 +279,13 @@ func (s *Server) NextAgent(current PaneID) (WindowInfo, bool) {
 		return WindowInfo{}, false
 	}
 	rank := func(a Agent) int {
-		if a.State == AgentBlocked {
+		switch {
+		case a.State == AgentBlocked:
 			return 0
+		case a.Failed:
+			return 1
 		}
-		return 1
+		return 2
 	}
 	slices.SortStableFunc(waiting, func(a, b WindowInfo) int {
 		return cmp.Or(
