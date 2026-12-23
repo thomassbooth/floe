@@ -23,6 +23,8 @@ type lifeService struct {
 	harnesses map[lifecycle.Process]string
 	// news counts what was taken in, for those who follow it.
 	news int
+	// happened is what came of it and has not been passed on yet.
+	happened []lifecycle.Happening
 }
 
 // agentMemory is how long an agent that no longer runs is kept, in case it is
@@ -58,7 +60,14 @@ func (l *lifeService) take(o lifecycle.Observation) bool {
 	if err != nil && !errors.Is(err, lifecycle.ErrLate) {
 		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)
 	}
+	l.happened = append(l.happened, happened...)
 	return len(happened) > 0
+}
+
+func (l *lifeService) takeHappened() []lifecycle.Happening {
+	happened := l.happened
+	l.happened = nil
+	return happened
 }
 
 func (l *lifeService) ended() <-chan struct{} {
@@ -100,3 +109,8 @@ var shownAs = map[agent.TeamState]domain.AgentState{
 }
 
 func paneWindow(pane domain.PaneID) string { return strconv.Itoa(int(pane)) }
+
+func paneOf(window string) domain.PaneID {
+	pane, _ := strconv.Atoi(window)
+	return domain.PaneID(pane)
+}

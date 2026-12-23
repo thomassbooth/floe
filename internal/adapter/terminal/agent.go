@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 )
 
 // screenRows is enough for a permission prompt with its command, few enough
@@ -36,27 +37,8 @@ func agentKind(p procArgs) string {
 		}
 	}
 	for _, c := range candidates {
-		if kind := programKind(c); kind != "" {
-			return kind
-		}
-	}
-	return ""
-}
-
-func programKind(prog string) string {
-	if prog == "" {
-		return ""
-	}
-	// A login shell's name starts with "-", as in "-zsh".
-	name := strings.TrimPrefix(path.Base(prog), "-")
-	for _, a := range agentPrograms {
-		if slices.Contains(a.names, name) {
-			return a.kind
-		}
-		for _, p := range a.paths {
-			if strings.Contains(prog, p) {
-				return a.kind
-			}
+		if h, ok := harness.OfProgram(c); ok {
+			return h.Name
 		}
 	}
 	return ""

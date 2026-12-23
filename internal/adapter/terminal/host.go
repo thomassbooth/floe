@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -138,7 +139,7 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 // ReadsPrompts reports whether an agent of the given kind has begun to read
 // keys. Those that give no sign of it are taken to.
 func (h *Host) ReadsPrompts(id domain.PaneID, kind string) bool {
-	if !slices.ContainsFunc(agentPrograms, func(a agentProgram) bool { return a.kind == kind && a.pastes }) {
+	if agent, _ := harness.Named(kind); !agent.Pastes {
 		return true
 	}
 	p, ok := h.pane(id)

@@ -4,11 +4,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strings"
 
+	"github.com/thomassbooth/floe/internal/observe"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-const agentUsage = `usage: floe agent <command> [arguments]
+var agentUsage = `usage: floe agent <command> [arguments]
 
 Works with the coding agents, such as Claude Code, in floe's windows: see
 what they are doing, start them, prompt them and wait for them, from a
@@ -40,7 +42,10 @@ Commands:
         blocked, so a prompt never answers its question by mistake, and
         when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
-        and to stop again, and exits with 5 if its turn failed
+        and to stop again, and exits with 5 if its turn failed. With
+        Claude Code's or Codex's hooks, or "observe", it follows the very
+        turn that TEXT starts, or the one that takes it in. It ends once
+        the agent's subagents rest too
   answer TARGET --id ID ANSWER...
         answer the question a blocked agent asks, as list --json gives it
         under "question", with its id. One ANSWER for each of its items,
@@ -60,11 +65,24 @@ Commands:
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
         --scrollback; --lines prints only the last N lines
-  events [--json]
+  events [--steps] [--json]
         print every agent's status, then each change to it, until
         interrupted. --json prints a JSON object per line, as list does,
         and also when an agent's directory, branch, description or
-        subagents change
+        subagents change. --steps also prints what each agent and
+        subagent does, with the time it happened:
+          agent_started, agent_ended     (finished, crashed, stopped)
+          child_started, child_ended     the same, of one another runs
+          turn_started, turn_ended       (completed, failed, interrupted)
+          tool_started, tool_ended
+          asked                          (input, permission)
+          settled                        (answered, withdrawn)
+          steps_lost                     some are missing, as whatever
+                                         reads this was too slow
+        Any of these in brackets can be unknown, and a turn_ended can
+        come again to say how. In --json the word is the "event", which
+        the other lines do not have. Only hooks and "observe" tell of all
+        this: a screen shows little more than turns
   describe TEXT
         say in a sentence what the agent in this window is doing, for the
         other agents: floe tells Claude Code about those working in the
@@ -75,12 +93,26 @@ Commands:
         what floe sees on its screen until it reports none
   report --hook [STATE] [--kind NAME]
         the same, from an agent's hook: reads the hook's JSON on stdin and
-        goes by its event, for claude (the default) and codex. A hook of
+        goes by its event, for ` + harnessNames(" and ", " (the default)") + `. A hook of
         any other NAME has to give the STATE, and a blocked agent's message
         is taken from the "message" in the JSON.
         It never fails, so it cannot get in the agent's way, and outside
         floe it does nothing. It prints only at a prompt, to tell the
         agent its window's name and the other agents in its repository
+  observe --kind NAME [--pid PID [--shared]] [--conversation ID] [--quiet]
+        EXPERIMENTAL, and may still change: say what happens to an agent
+        that floe has no hooks for, from its own hook or plugin. It reads
+        a JSON object per line on stdin and acts on each as it comes, such
+        as {"event":"turn_started","conversation":"c1"}. The events are
+        ` + observedEvents() + `.
+        --pid is the agent's process: $PPID in a hook's shell command, the
+        plugin's own process in a plugin. Without it every event needs a
+        conversation. --shared says that process runs the agents of several
+        windows, so each event also names its "pane". A line that makes no
+        sense is reported with its number and passed over, and the exit
+        code is then 2. With --quiet, for real use, it never fails and
+        prints nothing. All of it is in
+        https://github.com/thomassbooth/floe/blob/main/docs/observe.md
   install claude [--settings FILE]
         make Claude Code report to floe, with hooks in its settings:
         $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
@@ -94,12 +126,12 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
-  uninstall claude|codex [--settings FILE]
+  uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether the hooks for Claude Code, here in FILE, and Codex and
+        whether the hooks for ` + harnessProducts(", here in FILE,") + ` and
         floe's skill are installed
   help  show this help
 
@@ -110,10 +142,30 @@ given above.
 
 ` + exitCodesHelp + `
 
-Agents other than Claude Code and Codex can report what they do by running
+Agents other than ` + harnessProducts("") + ` can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
-their environment says which window they are in.
+their environment says which window they are in. One whose hooks or plugin
+can tell all that happens can use "floe agent observe" instead.
 `
+
+// observedEvents lists them over lines of the usage.
+func observedEvents() string {
+	var b strings.Builder
+	width := 0
+	for i, name := range observe.Names() {
+		switch {
+		case i == 0:
+		case width+len(name) > 60:
+			b.WriteString(",\n        ")
+			width = 0
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(name)
+		width += len(name) + 2
+	}
+	return b.String()
+}
 
 func (a *App) runAgent(args []string) error {
 	if len(args) == 0 || isHelp(args[0]) {
@@ -130,6 +182,7 @@ func (a *App) runAgent(args []string) error {
 		"events":    a.agentEvents,
 		"describe":  a.describeAgent,
 		"report":    a.reportAgent,
+		"observe":   a.observeAgent,
 		"install":   installAgent,
 		"uninstall": uninstallAgent,
 		"status":    a.agentStatus,

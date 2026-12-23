@@ -360,3 +360,25 @@ func TestOnceNobodyWaitsNoRequestIsOpen(t *testing.T) {
 	f.see(r, 60, "t1", ToolEnded{"x"})
 	f.want("agent-1#1 working", "agent-2#1 working")
 }
+
+// Two that report on one process under different names would undo each other.
+func TestAProcessIsOnOneHarnessAtATime(t *testing.T) {
+	for name, who := range map[string]Origin{"own": robot(1, "c1"), "shared": hosted(1, "c1")} {
+		t.Run(name, func(t *testing.T) {
+			f := start(t)
+			other := who
+			other.Harness = "android"
+			f.see(who, 1, "t1", PromptTaken{})
+			f.refuse(ErrUnknown, other, 2, "x1", PromptTaken{})
+			f.refuse(ErrUnknown, other, 3, "", Ended{agent.Finished})
+			f.see(who, 4, "t1", ToolBegan{Call: "a"})
+			f.want("agent-1#1 working")
+			if h := f.l.Harness("agent-1"); h != who.Harness {
+				t.Errorf("it is on %s", h)
+			}
+			// Whoever sees a process end does not have to know what ran in it.
+			f.see(Origin{Process: who.Process, Harness: other.Harness}, 5, "", Ended{agent.ExitUnknown})
+			f.want("agent-1#1 exited")
+		})
+	}
+}

@@ -5,7 +5,16 @@ import (
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 )
+
+func TestTheDriversAreOfKnownHarnesses(t *testing.T) {
+	for name := range drivers {
+		if _, ok := harness.Named(name); !ok {
+			t.Errorf("drivers has %q, which is not in internal/harness", name)
+		}
+	}
+}
 
 func colors() domain.ToolCall {
 	return domain.ToolCall{ID: "call", Action: domain.CallAsk, Items: []domain.QuestionItem{{

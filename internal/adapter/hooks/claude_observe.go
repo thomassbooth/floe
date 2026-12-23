@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -146,7 +147,7 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 }
 
 func (in ClaudeInput) who() lifecycle.Origin {
-	return lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID}
+	return lifecycle.Origin{Harness: harness.Claude, Conversation: in.SessionID, Child: in.AgentID}
 }
 
 // claudeAsks is the tool that asks the user a question.

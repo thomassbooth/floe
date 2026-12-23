@@ -27,6 +27,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/domain` | Sessions, windows, layout rules, and the commands and events. Imports only `lifecycle`, for what hooks observed |
 | `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. `internal/service` turns it into the domain's `Agent`, which is what shows |
 | `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. `service` keeps one and shows what comes of it |
+| `internal/harness` | The coding agents floe knows by name, which key the tables of what it can do with each |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
 | `internal/agentdialog` | Per kind of agent: which tool call a dialog is about, and the keys that answer it. Pure |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
@@ -34,6 +35,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code's and Codex's hooks and floe's skill, git worktrees, when processes end |
 | `internal/protocol` | Messages between client and server, gob encoded |
+| `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |

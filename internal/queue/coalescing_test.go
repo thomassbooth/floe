@@ -88,3 +88,30 @@ func TestCoalescingKeepsOrderAndCoalescesSignals(t *testing.T) {
 	default:
 	}
 }
+
+func TestALimitLeavesAGapWhereItemsAreLost(t *testing.T) {
+	gap := item{val: -1}
+	q := NewCoalescing(itemKey).Limit(4, func(it item) bool { return it.key == "" }, gap)
+	push := func(from, to int) {
+		for i := from; i <= to; i++ {
+			q.Push(item{val: i})
+		}
+	}
+	push(1, 6)
+	q.Push(item{key: "a", val: 100}) // which the limit is not for
+	push(7, 8)
+	for range 2 {
+		q.Pop()
+	}
+	push(9, 9) // one place is not room enough
+	q.Pop()
+	push(10, 12)
+	want := []item{{val: 4}, gap, {key: "a", val: 100}, {val: 10}, {val: 11}, gap}
+	if got := popAll(q); !slices.Equal(got, want) {
+		t.Fatalf("popped %v, want %v", got, want)
+	}
+	push(13, 13)
+	if got := popAll(q); !slices.Equal(got, []item{{val: 13}}) {
+		t.Fatalf("popped %v once there was room", got)
+	}
+}

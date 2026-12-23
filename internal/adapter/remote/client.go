@@ -21,7 +21,7 @@ type Client struct {
 
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
-	// in keeps only the newest layout of each session.
+	// in keeps only the newest layout of each session, and so many steps of agents.
 	in      *queue.Coalescing[domain.Event, domain.SessionID]
 	events  chan domain.Event
 	changed chan struct{}
@@ -47,7 +47,7 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 	c := &Client{
 		conn:    conn,
 		out:     queue.New[protocol.Message](),
-		in:      queue.NewCoalescing(domain.Supersedes),
+		in:      queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
 		waiting: make(map[uint64]chan protocol.Message),

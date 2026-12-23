@@ -330,6 +330,14 @@ Commit 1a2b3c4 fix: handle empty input
 > `},
 	{name: "aider in architect mode, typing", kind: "aider", want: domain.AgentIdle, screen: `
 architect> refactor the parser`},
+	{name: "aider with a prompt being typed that wraps", kind: "aider", want: domain.AgentWorking, screen: `
+Applied edit to main.py
+> refactor the parser so that empty input
+ is an error`},
+	{name: "aider writing an answer that ends in the same rows", kind: "aider", want: domain.AgentWorking, screen: `
+The issue asks for this:
+> refactor the parser so that empty input
+ is an error`},
 	{name: "aider asks a question", kind: "aider", want: domain.AgentBlocked, screen: `
 Add main.py to the chat? (Y)es/(N)o/(D)on't ask again [Yes]: `},
 	{name: "aider asks in a narrow window", kind: "aider", want: domain.AgentBlocked, screen: `

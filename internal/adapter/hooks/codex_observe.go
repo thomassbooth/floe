@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -101,7 +102,7 @@ func CodexObservations(in CodexInput) []lifecycle.Observation {
 }
 
 func (in CodexInput) who() lifecycle.Origin {
-	return lifecycle.Origin{Harness: "codex", Conversation: in.SessionID, Child: in.AgentID}
+	return lifecycle.Origin{Harness: harness.Codex, Conversation: in.SessionID, Child: in.AgentID}
 }
 
 // calls allows for the namespace that some tool names have in front.

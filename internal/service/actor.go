@@ -72,6 +72,8 @@ func (s *Service) Run(ctx context.Context) error {
 			s.answers.tick()
 		case <-s.prompts.due():
 			s.prompts.tick()
+		case <-s.promptTurns.due():
+			s.promptTurns.tick()
 		case <-s.host.Notices():
 			s.notices(s.host.TakeNotices())
 		case <-s.life.ended():
@@ -96,6 +98,8 @@ func (s *Service) handle(req request) {
 		// first and does not take it for agents that just changed.
 		s.clients.send(req.client, domain.AgentsChanged{Agents: s.agents.list()})
 	case requestDisconnect:
+		s.steps.unfollow(req.client)
+		s.promptTurns.unfollow(req.client)
 		if old := s.clients.detach(req.client, nil); old != 0 {
 			s.listChanged = true
 			s.refreshArea(old)
@@ -116,7 +120,7 @@ func (s *Service) handle(req request) {
 			return
 		case domain.PromptAgent:
 			// Its result may come later, once the agent is ready.
-			s.prompts.start(c, req.answer)
+			s.prompts.start(req.client, c, req.answer)
 			return
 		}
 		res := s.run(req.client, req.cmd)
@@ -234,6 +238,9 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			return errWindowGone
 		}
 		s.clients.watch(client, c.Pane)
+		return nil
+	case domain.FollowSteps:
+		s.steps.follow(client)
 		return nil
 	case domain.DescribeAgent:
 		return s.describeAgent(c)
@@ -391,6 +398,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.answers.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
 	s.clients.forgetPane(exit.Pane)
+	s.steps.closing(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
 		return

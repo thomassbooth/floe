@@ -31,6 +31,9 @@ type Result struct {
 	// RunByAnother answers ObserveAgent: the window belongs to an agent that
 	// runs the one observed.
 	RunByAnother bool
+	// PromptFollowed answers PromptAgent: the agent reports its turns, so
+	// PromptFollowed events say what becomes of the prompt.
+	PromptFollowed bool
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -294,7 +297,13 @@ func (p Program) Title(shell string) string {
 type PromptAgent struct {
 	Pane PaneID
 	Text string
+	// Follow asks for PromptFollowed events, for an agent that reports its turns.
+	Follow bool
 }
+
+// FollowSteps has the client sent an AgentStep for everything that happens to
+// agents from now on, tool calls included, until it disconnects.
+type FollowSteps struct{}
 
 // AnswerAgent answers the question with the given ID that Pane's agent asks.
 // The result comes once the answer is in. It is refused, typing nothing more,
@@ -360,6 +369,7 @@ func (RunCommand) command()       {}
 func (WatchPane) command()        {}
 func (ListSessions) command()     {}
 func (PromptAgent) command()      {}
+func (FollowSteps) command()      {}
 func (AnswerAgent) command()      {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}

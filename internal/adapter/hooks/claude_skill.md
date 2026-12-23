@@ -91,6 +91,10 @@ floe agent list
   or send it keys yourself unless they say so.
 - Exit code 5, or the status `failed`, means the agent's turn failed, as
   when its API is overloaded. The message says why; its work is not done.
+- `--wait` ends once the agent and its subagents are done with your prompt,
+  also if you prompt it while it still works on something else.
+- `floe agent events --steps --json` prints a line for each turn, tool call and
+  question of every agent as it happens, until interrupted.
 - After a timeout, look with `floe agent read` before prompting again: the
   prompt may have been delivered.
 

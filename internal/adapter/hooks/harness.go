@@ -4,14 +4,14 @@ import (
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 // Harness is all that floe does with the hooks of one kind of coding agent.
 // What is nil or empty is something the agent has no use for.
 type Harness struct {
-	// Name is what the agent is called wherever floe tells kinds apart: by
-	// --kind, by its screen and in the model of agents.
+	// Name is one of those in internal/harness.
 	Name string
 	// SettingsPath is where the agent keeps its hooks.
 	SettingsPath func(getenv func(string) string) (string, error)
@@ -45,11 +45,11 @@ type Report struct {
 
 // DefaultHarness is the one meant where none is named, as by the hooks that
 // older versions of floe installed.
-const DefaultHarness = "claude"
+const DefaultHarness = harness.Claude
 
 var harnesses = []Harness{
 	{
-		Name:         "claude",
+		Name:         harness.Claude,
 		SettingsPath: ClaudeSettingsPath,
 		Install: func(path string) (Change, error) {
 			v := InstalledClaudeVersion()
@@ -66,7 +66,7 @@ do nothing.
 		Skill: claudeSkill,
 	},
 	{
-		Name:         "codex",
+		Name:         harness.Codex,
 		SettingsPath: CodexHooksPath,
 		Install: func(path string) (Change, error) {
 			ch, err := InstallCodex(path)

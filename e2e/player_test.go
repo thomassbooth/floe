@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -42,6 +43,8 @@ import (
 type player struct {
 	kind, session string
 	mu            sync.Mutex
+	// told is the input of the floe agent observe that it keeps running, if any.
+	told io.Writer
 }
 
 const (
@@ -59,8 +62,9 @@ const (
 // of gemini, aider and opencode only their screens.
 var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "teller", outsidePlayer}
 
-// playerRequest has a player run a hook of Kind, or floe with Args, or do as
-// the line Do says, or run another player named Run.
+// playerRequest has a player run a hook of Kind, or the shell command Hook as
+// one, or floe with Args, or do as the line Do says, or run another player named
+// Run, or Tell floe a line as a plugin would, by a floe that it keeps running.
 type playerRequest struct {
 	Kind, Input string
 	Args        []string
@@ -68,6 +72,8 @@ type playerRequest struct {
 	Shell   bool
 	Dir     string
 	Do, Run string
+
+	Hook, Tell string
 }
 
 type playerReply struct {
@@ -137,6 +143,12 @@ func (p *player) answer(r playerRequest) playerReply {
 		return p.run(r.Run)
 	case r.Kind != "":
 		return p.hook(r)
+	case r.Tell != "":
+		return p.tell(r.Tell)
+	case r.Hook != "":
+		cmd := exec.Command("sh", "-c", r.Hook)
+		cmd.Stdin = strings.NewReader(r.Input)
+		return outcome(cmd)
 	}
 	cmd := exec.Command(os.Getenv("FLOE_BIN"), r.Args...)
 	if r.Shell {
@@ -144,6 +156,26 @@ func (p *player) answer(r playerRequest) playerReply {
 	}
 	cmd.Dir = r.Dir
 	return outcome(cmd)
+}
+
+func (p *player) tell(line string) playerReply {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.told == nil {
+		cmd := exec.Command(os.Getenv("FLOE_BIN"), "agent", "observe", "--kind", p.kind, "--pid", strconv.Itoa(os.Getpid()))
+		in, err := cmd.StdinPipe()
+		if err == nil {
+			err = cmd.Start()
+		}
+		if err != nil {
+			return playerReply{Err: err.Error(), Failed: true}
+		}
+		p.told = in
+	}
+	if _, err := fmt.Fprintln(p.told, line); err != nil {
+		return playerReply{Err: err.Error(), Failed: true}
+	}
+	return playerReply{}
 }
 
 func outcome(cmd *exec.Cmd) playerReply {

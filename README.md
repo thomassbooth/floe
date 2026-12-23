@@ -389,13 +389,34 @@ from before these were commands, still works.
 
 ### Coding agents
 
-floe recognises Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Amp,
-Cursor's agent, GitHub Copilot CLI and Aider when one runs in a window,
-even through node or python, and reads its screen to tell whether it is
-idle, working, or blocked on a question such as a permission prompt. Its
-window is titled after it, and once Claude Code, Codex or OpenCode has a name
-for what it is doing, after that. For an agent floe does not know, or one started
-by a wrapper, set `FLOE_AGENT=<name>` in its environment.
+floe recognises these coding agents when one runs in a window, even through
+node or python:
+
+| Agent | Name | Screen | Title | Hooks | Answers |
+|---|---|---|---|---|---|
+| Claude Code | `claude` | yes | task | yes | yes |
+| Codex | `codex` | yes | task, conversation | yes | - |
+| Gemini CLI | `gemini` | yes | - | - | - |
+| Qwen Code | `qwen` | yes | - | - | - |
+| OpenCode | `opencode` | yes | task | - | - |
+| Amp | `amp` | yes | - | - | - |
+| Cursor CLI | `cursor` | yes | - | - | - |
+| GitHub Copilot CLI | `copilot` | common signs | - | - | - |
+| Aider | `aider` | yes | - | - | - |
+
+- **Screen.** floe reads an agent's screen to tell whether it is idle,
+  working, or blocked on a question such as a permission prompt. For one it
+  has no rules of its own for, it goes by the signs that most agents share.
+- **Title.** A window is titled after its agent, and once the agent's own
+  title has a name for what it is doing, after that. Codex can also say there
+  which conversation it shows.
+- **Hooks.** The agent can tell floe exactly what it is doing, see below.
+- **Answers.** `floe agent answer` can answer its questions, with its hooks
+  installed.
+
+For an agent floe does not know, or one started by a wrapper, set
+`FLOE_AGENT=<name>` in its environment, with a name from the table or any
+other.
 
 Reading the screen is a good guess. Claude Code and Codex can tell floe
 exactly what they are doing, through their hooks. Run this once for each you
@@ -458,6 +479,11 @@ report everything: one that only reports `idle` when it is done, say, is still
 seen to start work on its screen. When several
 agents run in one window, it shows the one that most needs you.
 
+An agent whose hooks or plugin can tell everything that happens, its turns, tool
+calls, questions and subagents, can say so with `floe agent observe`, as JSON
+on stdin. This is **experimental**, and the format may still change:
+[docs/observe.md](docs/observe.md) describes it.
+
 What you see:
 
 - A window whose agent is waiting for an answer gets a warning-colored
@@ -466,7 +492,8 @@ What you see:
   look, and `•` one at work.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only Claude Code's hooks say it. While
+  tell that from the screen, and so far only Claude Code's hooks say it, or an
+  agent's own with `floe agent observe`. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
   with `✗` for those that failed until you have looked,
@@ -510,6 +537,7 @@ floe agent wait main:3 --until blocked
 floe agent answer main:3 --id ID 2 # pick the second option of its question
 floe agent read main:3 --lines 20  # the text on its screen
 floe agent events --json           # every change, as it happens
+floe agent events --steps          # and every turn, tool call and question
 floe agent help                    # everything, with exit codes
 ```
 
@@ -532,6 +560,42 @@ another prompt, with `failed` set to true, which a subagent can have too. `wait`
 for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
+
+`prompt --wait` ends once the agent and its subagents rest. With Claude Code's or
+Codex's hooks installed, or for an agent that uses `floe agent observe`, floe
+follows the very turn that the prompt starts, or the one that takes it in, so one
+typed while the agent still works is waited for as well. If that turn ends and no
+other starts within two seconds, it took the prompt in. Any other agent is judged
+by the changes of its state.
+
+`events --steps` also prints what each agent and subagent does, for scripts that
+need more than its state:
+
+```
+15:04:05 main:3 claude turn_started
+15:04:07 main:3 claude tool_started Bash
+15:04:07 main:3 claude asked permission Claude needs your permission to use Bash
+15:04:12 main:3 claude turn_ended failed API overloaded
+```
+
+With `--json` such a line has an `event`, which the others do not, and the `time`
+it happened, which can be before that of a line already printed:
+
+| `event` | With |
+|---|---|
+| `agent_started`, `agent_ended` | `how`: `finished`, `crashed` or `stopped` |
+| `child_started`, `child_ended` | the same, of an agent that another one runs, such as a subagent, and its `description` |
+| `turn_started`, `turn_ended` | `turn`, `how`: `completed`, `failed` or `interrupted`, and `why` it failed |
+| `tool_started`, `tool_ended` | `turn`, `call` and `tool` |
+| `asked` | `request`, `kind`: `input` or `permission`, and the `message` |
+| `settled` | `request`, `how`: `answered` or `withdrawn` |
+| `steps_lost` | nothing: some are missing here, as whatever reads this was too slow |
+
+`how` and `kind` are `unknown` where floe cannot tell, and a second `turn_ended`
+for the same `turn` can still say how it ended. `agent` has the agent's `id`,
+which stays the same while the server runs, its `kind`, the `parent` that runs it
+and, as `subagent`, the `id` that `list --json` gives it. `turn` is unique to the
+agent. Without hooks or `observe`, floe sees little more than turns.
 
 With Claude Code's hooks installed, `floe agent list --json` and `events
 --json` give what a blocked Claude Code asks under `question`: its `id`, its

@@ -221,12 +221,12 @@ func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
 	}
 }
 
-// agentEvents follows floe agent events --json. Each call of the function it
+// agentEvents follows floe agent events --json, with more flags if given. Each call of the function it
 // returns gives the next event.
-func (tm *term) agentEvents() func() map[string]any {
+func (tm *term) agentEvents(flags ...string) func() map[string]any {
 	t := tm.t
 	t.Helper()
-	cmd := exec.Command(binary, "agent", "events", "--json")
+	cmd := exec.Command(binary, append([]string{"agent", "events", "--json"}, flags...)...)
 	cmd.Env = tm.env
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

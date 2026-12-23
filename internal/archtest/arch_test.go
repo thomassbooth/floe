@@ -9,9 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/harness"
 )
 
 const module = "github.com/thomassbooth/floe"
@@ -24,24 +27,26 @@ var rules = map[string]struct {
 }{
 	"internal/domain":           {project: []string{"internal/lifecycle"}},
 	"internal/agent":            {},
+	"internal/harness":          {},
 	"internal/lifecycle":        {project: []string{"internal/agent"}},
+	"internal/observe":          {project: []string{"internal/agent", "internal/lifecycle"}},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/atomicfile":       {},
 	"internal/input":            {project: []string{"internal/domain"}},
 	"internal/protocol":         {project: []string{"internal/domain", "internal/lifecycle"}},
 	"internal/script":           {project: []string{"internal/domain", "internal/input"}},
-	"internal/agentdialog":      {project: []string{"internal/domain"}},
+	"internal/agentdialog":      {project: []string{"internal/domain", "internal/harness"}},
 	"internal/service":          {project: []string{"internal/agent", "internal/agentdialog", "internal/domain", "internal/lifecycle", "internal/queue"}},
 	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
 	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
-	"internal/adapter/terminal": {project: []string{"internal/adapter/process", "internal/domain", "internal/lifecycle", "internal/queue"}, thirdParty: true},
+	"internal/adapter/terminal": {project: []string{"internal/adapter/process", "internal/domain", "internal/harness", "internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/store":    {project: []string{"internal/domain", "internal/atomicfile"}},
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/input", "internal/lifecycle", "internal/script"}},
-	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/lifecycle"}},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/lifecycle", "internal/observe", "internal/script"}},
+	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/lifecycle"}},
 	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
 	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service"}, thirdParty: true},
@@ -108,7 +113,7 @@ func TestLayering(t *testing.T) {
 // Floe's model of agents has to fit any of them, so it may not know one.
 func TestTheAgentModelNamesNoHarness(t *testing.T) {
 	var files []string
-	for _, dir := range []string{"agent", "lifecycle"} {
+	for _, dir := range []string{"agent", "lifecycle", "observe"} {
 		found, err := filepath.Glob("../" + dir + "/*.go")
 		if err != nil || len(found) == 0 {
 			t.Fatalf("found %d files in %s: %v", len(found), dir, err)
@@ -120,9 +125,11 @@ func TestTheAgentModelNamesNoHarness(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"claude", "codex", "gemini", "qwen", "opencode", "copilot", "cursor", "aider"} {
-			if strings.Contains(strings.ToLower(string(src)), name) {
-				t.Errorf("%s names %s", f, name)
+		for _, h := range harness.All() {
+			// At the start of a word, since "example" holds "amp".
+			capital := strings.ToUpper(h.Name[:1]) + h.Name[1:]
+			if m := regexp.MustCompile(`(?i:\b` + h.Name + `)|` + capital).Find(src); m != nil {
+				t.Errorf("%s names %s: %s", f, h.Name, m)
 			}
 		}
 	}

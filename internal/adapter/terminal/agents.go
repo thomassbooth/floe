@@ -5,10 +5,11 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 )
 
-// The data behind agent detection. Adding an agent is one entry in
-// agentPrograms and, if the generic rules do not fit, one in agentScreens.
+// How to read the screens of the harnesses in internal/harness. One that the
+// generic rules fit needs no entry in agentScreens.
 // ARCHITECTURE.md lists where the strings came from.
 //
 // Rules see the screen's bottom rows in lower case, with borders and
@@ -19,37 +20,6 @@ import (
 // agentEnv names an agent floe cannot recognise by its program, such as one
 // started by a wrapper: FLOE_AGENT=claude.
 const agentEnv = "FLOE_AGENT"
-
-type agentProgram struct {
-	kind  string
-	names []string
-	// paths are path parts only the agent's install has, for programs whose
-	// file name says nothing, such as Claude Code's native build (named
-	// after its version) or a package's cli.js run by node.
-	paths []string
-	// pastes is set for an agent that turns on bracketed paste once it reads
-	// keys, which can be after its first hook.
-	pastes bool
-	// task reads what the agent works on from its title, or is nil for one
-	// that does not say it there.
-	task func(title string) string
-	// conversation reads the ID of the agent's conversation, or enough of its
-	// beginning to tell it, from the arguments that resume it or from its
-	// title. Either can be empty. It is nil for an agent that says neither.
-	conversation func(resume []string, title string) string
-}
-
-var agentPrograms = []agentProgram{
-	{kind: "claude", names: []string{"claude"}, paths: []string{"/claude/versions/", "/@anthropic-ai/claude-code/"}, pastes: true, task: claudeTask},
-	{kind: "codex", names: []string{"codex"}, paths: []string{"/@openai/codex/"}, task: codexTask, conversation: codexConversation},
-	{kind: "gemini", names: []string{"gemini"}, paths: []string{"/@google/gemini-cli/"}},
-	{kind: "qwen", names: []string{"qwen"}, paths: []string{"/@qwen-code/qwen-code/"}},
-	{kind: "opencode", names: []string{"opencode"}, paths: []string{"/opencode-ai/"}, task: openCodeTask},
-	{kind: "amp", names: []string{"amp"}, paths: []string{"/@sourcegraph/amp/"}},
-	{kind: "cursor", names: []string{"cursor-agent"}, paths: []string{"/cursor-agent/"}},
-	{kind: "copilot", names: []string{"copilot"}, paths: []string{"/@github/copilot/"}},
-	{kind: "aider", names: []string{"aider"}},
-}
 
 // interpreters run the script in their first operand, as in
 // "node /usr/local/bin/claude". Any name starting "python" counts too.
@@ -123,7 +93,7 @@ func wrapped(text string) string {
 
 // agentScreens holds each kind's rules; others use genericScreen.
 var agentScreens = map[string]screenRules{
-	"claude": {
+	harness.Claude: {
 		blocked: []screenRule{
 			// A permission prompt: "Do you want to proceed?" (or "to make
 			// this edit to main.go?" and the like), "❯ 1. Yes", ... "3.
@@ -152,7 +122,7 @@ var agentScreens = map[string]screenRules{
 			{in: regionTitle, re: regexp.MustCompile(`^✳ `), none: claudeDialogs},
 		},
 	},
-	"codex": {
+	harness.Codex: {
 		blocked: []screenRule{
 			// The approval overlay's footer.
 			{all: []string{"press enter to confirm or esc to cancel"}},
@@ -180,9 +150,9 @@ var agentScreens = map[string]screenRules{
 			{re: regexp.MustCompile(`(?m)^\S+ (?:default|none|minimal|low|medium|high|xhigh|max)\b.* · [~/]`)},
 		},
 	},
-	"gemini": geminiScreen,
-	"qwen":   geminiScreen,
-	"opencode": {
+	harness.Gemini: geminiScreen,
+	harness.Qwen:   geminiScreen,
+	harness.OpenCode: {
 		blocked: []screenRule{
 			{all: []string{"△ permission required"}},
 		},
@@ -192,7 +162,7 @@ var agentScreens = map[string]screenRules{
 			{all: []string{"esc to interrupt"}},
 		},
 	},
-	"amp": {
+	harness.Amp: {
 		blocked: []screenRule{
 			{all: []string{"waiting for approval"}},
 			{all: []string{"allow editing file:"}},
@@ -206,7 +176,7 @@ var agentScreens = map[string]screenRules{
 			{in: regionTitle, re: brailleSpinner},
 		},
 	},
-	"cursor": {
+	harness.Cursor: {
 		blocked: []screenRule{
 			// "Run this command?" with "Run (once) (y)" and "Skip (esc
 			// or n)".
@@ -217,14 +187,16 @@ var agentScreens = map[string]screenRules{
 			{all: []string{"ctrl+c to stop"}},
 		},
 	},
-	"aider": {
+	harness.Aider: {
 		// Old questions stay on screen, so only one at its very end counts. It
 		// ends "(Y)es/(N)o [Yes]: ", maybe with a partial answer.
 		blocked: []screenRule{
 			{re: regexp.MustCompile(wrapped("(y)es/(n)o") + `[^\[]*(` + wrapped("[yes]:") + `|` + wrapped("[no]:") + `)( \S*)?$`)},
 		},
 		// Its prompt, "> " or "architect> ". It shows no sign of working,
-		// so anything else is taken for work.
+		// so anything else is taken for work. That goes for a prompt being
+		// typed that wraps, as an answer that quotes something can end in the
+		// same rows.
 		idle: []screenRule{
 			{in: regionLastRow, re: regexp.MustCompile(`^[\w-]*>( |$)`)},
 		},

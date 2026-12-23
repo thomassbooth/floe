@@ -19,7 +19,7 @@ func newClient(id domain.ClientID, svc *Service) *Client {
 	c := &Client{
 		id:      id,
 		svc:     svc,
-		queue:   queue.NewCoalescing(domain.Supersedes),
+		queue:   queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
 	}
