@@ -56,7 +56,7 @@ func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
 	if !ok {
 		return nil, false
 	}
-	a.tracks[n.Pane] = a.tracks[n.Pane].sighted(n)
+	a.tracks[n.Pane] = a.tracks[n.Pane].sighted(n, a.now())
 	return sess, a.show(sess, n.Pane)
 }
 

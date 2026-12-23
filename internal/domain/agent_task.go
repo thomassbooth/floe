@@ -29,6 +29,8 @@ type Task struct {
 	// Message says what a blocked subagent is asking.
 	Message string
 	Since   time.Time
+	// Background subagents go on when the agent stops or is interrupted.
+	Background bool
 }
 
 // Finished reports whether the subagent is done.
@@ -37,7 +39,8 @@ func (t Task) Finished() bool { return t.State == AgentIdle }
 // Equal reports whether t and o say the same about a subagent.
 func (t Task) Equal(o Task) bool {
 	return t.ID == o.ID && t.Kind == o.Kind && t.Description == o.Description &&
-		t.State == o.State && t.Message == o.Message && t.Since.Equal(o.Since)
+		t.State == o.State && t.Message == o.Message && t.Since.Equal(o.Since) &&
+		t.Background == o.Background
 }
 
 // TaskReport is what an agent says about one of its subagents.
@@ -48,6 +51,7 @@ type TaskReport struct {
 	Description string
 	State       AgentState
 	Message     string
+	Background  bool
 	// Trailing marks news of something the subagent began earlier, such as
 	// the end of a tool call. It may come after the subagent has finished,
 	// and then does not mean that it is running again.
@@ -91,6 +95,7 @@ func UpdateTasks(tasks []Task, r TaskReport, now time.Time) []Task {
 	if t.Description == "" {
 		t.Description = r.Description
 	}
+	t.Background = t.Background || r.Background
 	if r.Trailing && t.Finished() {
 		r.State = t.State
 	}
@@ -152,6 +157,29 @@ func SettleTasks(tasks []Task, running []TaskReport, now time.Time) []Task {
 		if !t.Finished() && (t.ID == "" || !ids[t.ID]) {
 			t.State, t.Message, t.Since = AgentIdle, "", now
 			out[i] = t
+		}
+	}
+	return out
+}
+
+// InterruptTasks finishes the subagents that an interrupted agent takes with
+// it.
+func InterruptTasks(tasks []Task, now time.Time) []Task {
+	out := slices.Clone(tasks)
+	for i, t := range out {
+		if !t.Finished() && !t.Background {
+			out[i].State, out[i].Message, out[i].Since = AgentIdle, "", now
+		}
+	}
+	return out
+}
+
+// UnblockTasks sets the subagents that wait for an answer to work again.
+func UnblockTasks(tasks []Task, now time.Time) []Task {
+	out := slices.Clone(tasks)
+	for i, t := range out {
+		if t.State == AgentBlocked {
+			out[i].State, out[i].Message, out[i].Since = AgentWorking, "", now
 		}
 	}
 	return out

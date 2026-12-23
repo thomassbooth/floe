@@ -231,8 +231,11 @@ Hooks do not run for everything, though: Claude Code runs none when
 escape cuts a turn short or says no to a question. So when the screen
 changes to a state a rule matched, `Sure` on the notice as opposed to a
 state assumed for want of a sign, that stands in for the missing report
-until the agent's next one. Only a change counts, since the screen still
-shows the agent at rest for a moment after a hook says it took a prompt.
+until the agent's next one. It goes for the subagents too: those of an
+interrupted agent have finished unless they run in the background, and none
+waits for an answer once the window asks for none. Only a change counts,
+since the screen still shows the agent at rest for a moment after a hook says
+it took a prompt.
 That is why idle rules have to be as strict as blocked ones: Claude Code
 titles itself idle while it asks, so its idle rule also checks that no
 dialog is open.
