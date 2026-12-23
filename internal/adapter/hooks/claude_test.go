@@ -127,7 +127,7 @@ func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 		t.Fatalf("a second install changed the file: %v\n%s", err, again)
 	}
 
-	back, n, err := RemoveClaude(got)
+	back, n, err := removeHooks(got)
 	if err != nil || n != len(claudeEvents) {
 		t.Fatalf("removed %d, %v; want %d", n, err, len(claudeEvents))
 	}
@@ -162,7 +162,7 @@ func TestAddClaudeReplacesAnOlderHook(t *testing.T) {
 	}
 }
 
-func TestRemoveClaude(t *testing.T) {
+func TestRemoveHooks(t *testing.T) {
 	for _, tc := range []struct {
 		name, in, want string
 	}{
@@ -181,7 +181,7 @@ func TestRemoveClaude(t *testing.T) {
 			want: "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mine\"\n          }\n        ]\n      }\n    ],\n    \"Empty\": []\n  }\n}\n",
 		},
 	} {
-		got, _, err := RemoveClaude([]byte(tc.in))
+		got, _, err := removeHooks([]byte(tc.in))
 		if err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
@@ -234,7 +234,7 @@ func TestInstallClaudeWritesAtomicallyWithABackup(t *testing.T) {
 		t.Fatalf("a second install should change nothing: %+v, %v", ch, err)
 	}
 
-	ch, err = UninstallClaude(link)
+	ch, err = Uninstall(link)
 	if err != nil || !ch.Changed || ch.Removed != len(claudeEvents) {
 		t.Fatalf("uninstall: %+v, %v", ch, err)
 	}
@@ -252,7 +252,7 @@ func TestInstallClaudeCreatesTheFile(t *testing.T) {
 	if err != nil || !ch.Changed || ch.Backup != "" {
 		t.Fatalf("install: %+v, %v", ch, err)
 	}
-	if ch, err := UninstallClaude(path); err != nil || ch.Removed != len(claudeEvents) {
+	if ch, err := Uninstall(path); err != nil || ch.Removed != len(claudeEvents) {
 		t.Fatalf("uninstall: %+v, %v", ch, err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "{}\n" {
@@ -290,7 +290,7 @@ func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
 	if st, _ := ClaudeStatus(updated, newest); !st.Current() {
 		t.Fatalf("after an update: %+v", st)
 	}
-	if _, n, _ := RemoveClaude(updated); n != len(claudeEvents) {
+	if _, n, _ := removeHooks(updated); n != len(claudeEvents) {
 		t.Fatalf("the update left %d hooks, want one per event: %d", n, len(claudeEvents))
 	}
 }

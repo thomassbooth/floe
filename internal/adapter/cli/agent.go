@@ -85,12 +85,18 @@ Commands:
         claude --version which hooks that version knows, and leaves out
         the others. Run it again after upgrading floe or Claude Code to
         bring both up to date
-  uninstall claude [--settings FILE]
-        take floe's hooks out of those settings, and floe's skill from
-        beside them, leaving everything else alone
+  install codex [--settings FILE]
+        make Codex report to floe, with hooks in $CODEX_HOME/hooks.json, or
+        else ~/.codex/hooks.json. Codex asks you once to trust them. They
+        only count while Codex runs without its shared background server:
+        the install says how to turn that off
+  uninstall claude|codex [--settings FILE]
+        take floe's hooks out of that file, and floe's skill for Claude
+        Code from beside it, leaving everything else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether Claude Code's hooks and floe's skill are installed
+        whether the hooks for Claude Code, here in FILE, and Codex and
+        floe's skill are installed
   help  show this help
 
 ` + script.TargetHelp + `
@@ -100,7 +106,7 @@ given above.
 
 ` + exitCodesHelp + `
 
-Agents other than Claude Code can report what they do by running
+Agents other than Claude Code and Codex can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
 their environment says which window they are in.
 `
@@ -120,8 +126,8 @@ func (a *App) runAgent(args []string) error {
 		"events":    a.agentEvents,
 		"describe":  a.describeAgent,
 		"report":    a.reportAgent,
-		"install":   installHooks,
-		"uninstall": uninstallHooks,
+		"install":   installAgent,
+		"uninstall": uninstallAgent,
 		"status":    a.agentStatus,
 	}
 	run, ok := agentCommands[args[0]]

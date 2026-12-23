@@ -54,6 +54,23 @@ func TestAncestorsAreNearestFirst(t *testing.T) {
 	}
 }
 
+func TestArgsAreThoseItWasStartedWith(t *testing.T) {
+	cmd := exec.Command("sleep", "60")
+	cmd.Env = []string{"NOT=an-argument"}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	if got := Args(pid); !slices.Equal(got, []string{"sleep", "60"}) {
+		t.Errorf("got %q", got)
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	if got := Args(pid); got != nil {
+		t.Errorf("once it is gone, got %q", got)
+	}
+}
+
 func TestAWatchedProcessIsToldOfOnceItEnds(t *testing.T) {
 	w := NewWatcher()
 	defer w.Close()

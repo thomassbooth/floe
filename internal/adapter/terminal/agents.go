@@ -138,10 +138,12 @@ var agentScreens = map[string]screenRules{
 			// Older versions: "Allow command?" and "Yes (y)".
 			{all: []string{"allow command?", "yes (y)"}},
 			{in: regionTitle, all: []string{"action required"}},
-			// Before the first session. Neither has a footer in common with
+			// Before the first prompt. None has a footer in common with
 			// the rest, and a small window cuts the choices off.
 			{all: []string{"choose how you want to use codex", "sign in with"}},
 			{all: []string{"trust this folder?", "your trust decision will be saved"}},
+			// At the first start after its hooks changed.
+			{all: []string{"hooks need review", "trust all and continue"}},
 		},
 		working: []screenRule{
 			// "• Working (5s • esc to interrupt)".

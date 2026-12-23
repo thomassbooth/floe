@@ -154,7 +154,7 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 		if again, err := AddClaude(got, v); err != nil || string(again) != string(got) {
 			t.Errorf("%q: a second install changed the file: %v\n%s", tc.version, err, again)
 		}
-		if back, n, err := RemoveClaude(got); err != nil || string(back) != "{}\n" || n != len(claudeEvents)-len(tc.leftOut) {
+		if back, n, err := removeHooks(got); err != nil || string(back) != "{}\n" || n != len(claudeEvents)-len(tc.leftOut) {
 			t.Errorf("%q: uninstall removed %d, %v, leaving %s", tc.version, n, err, back)
 		}
 	}

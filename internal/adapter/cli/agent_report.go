@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -162,6 +163,9 @@ func hookObservations(in hooks.ClaudeInput, args []string, kind string, pane dom
 }
 
 func (a *App) observeCodex(data []byte, pane domain.PaneID, at time.Time, above []lifecycle.Process) error {
+	if len(above) > 1 && hooks.CodexShared(process.Args(above[1].PID)) {
+		return errors.New("a server that windows share ran the hook, so its window is unknown")
+	}
 	in, err := hooks.ParseCodexInput(data)
 	if err != nil {
 		return err
