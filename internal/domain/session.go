@@ -38,9 +38,9 @@ type Session struct {
 	windows map[WindowID]*Window
 	panes   map[PaneID]WindowID
 	stack   *Stack
-	spots   map[WindowID]spot
+	spots   map[WindowID]Spot
 	// restore holds the free spot of maximized and snapped windows.
-	restore map[WindowID]spot
+	restore map[WindowID]Spot
 	// history lists windows from least to most recently focused.
 	history []WindowID
 	// minimized lists minimized windows, the most recently minimized last.
@@ -58,8 +58,8 @@ func NewSession(id SessionID, name string) *Session {
 		windows: make(map[WindowID]*Window),
 		panes:   make(map[PaneID]WindowID),
 		stack:   NewStack(),
-		spots:   make(map[WindowID]spot),
-		restore: make(map[WindowID]spot),
+		spots:   make(map[WindowID]Spot),
+		restore: make(map[WindowID]Spot),
 	}
 }
 
@@ -145,7 +145,7 @@ func (s *Session) canOpen(pane PaneID) error {
 	return nil
 }
 
-func (s *Session) add(title string, pane PaneID, frame Rect, from ...spot) Window {
+func (s *Session) add(title string, pane PaneID, frame Rect, from ...Spot) Window {
 	s.lastWindow++
 	w := &Window{ID: s.lastWindow, Pane: pane, Title: title}
 	s.windows[w.ID] = w
@@ -158,7 +158,7 @@ func (s *Session) add(title string, pane PaneID, frame Rect, from ...spot) Windo
 
 // put gives a window a frame and reports whether it changed. from is as for
 // spotAt.
-func (s *Session) put(id WindowID, frame Rect, from ...spot) bool {
+func (s *Session) put(id WindowID, frame Rect, from ...Spot) bool {
 	old, had := s.spots[id]
 	s.spots[id] = spotAt(frame, s.area, from...)
 	return !had || old.in(s.area) != frame
@@ -200,7 +200,7 @@ func (s *Session) CloseWindow(id WindowID) error {
 
 // absorb gives gone's space to the windows that exactly tile one of its
 // sides, preferring the side with the most recently focused window.
-func (s *Session) absorb(was spot) {
+func (s *Session) absorb(was Spot) {
 	gone := was.in(s.area)
 	var best []WindowID
 	bestRank := -1

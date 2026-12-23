@@ -18,7 +18,12 @@ type SavedWindow struct {
 	Frame Rect
 	// Restore is where a maximized or snapped window goes back to; empty
 	// for a free window.
-	Restore   Rect
+	Restore Rect
+	// Spot and RestoreSpot are what Frame and Restore were worked out from.
+	// Those alone would keep windows squashed for good if the terminal was
+	// small when they were saved. Both are zero in older files.
+	Spot, RestoreSpot Spot
+
 	Focused   bool
 	Minimized bool
 	Pinned    bool
@@ -47,18 +52,21 @@ func (s *Session) save() SavedSession {
 	for _, id := range s.stack.IDs() {
 		w := s.windows[id]
 		var restore Rect
-		if p, held := s.restore[id]; held {
-			restore = p.in(s.area)
+		restoreSpot, held := s.restore[id]
+		if held {
+			restore = restoreSpot.in(s.area)
 		}
 		saved.Windows = append(saved.Windows, SavedWindow{
-			ID:        id,
-			Frame:     s.spots[id].in(s.area),
-			Restore:   restore,
-			Focused:   id == focus,
-			Minimized: s.isMinimized(id),
-			Pinned:    w.Pinned,
-			Name:      w.Name,
-			Pane:      w.Pane,
+			ID:          id,
+			Frame:       s.spots[id].in(s.area),
+			Restore:     restore,
+			Spot:        s.spots[id],
+			RestoreSpot: restoreSpot,
+			Focused:     id == focus,
+			Minimized:   s.isMinimized(id),
+			Pinned:      w.Pinned,
+			Name:        w.Name,
+			Pane:        w.Pane,
 		})
 	}
 	return saved
@@ -82,7 +90,13 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 		w := sess.add(title, s.NewPaneID(), sw.Frame)
 		sess.windows[w.ID].Pinned = sw.Pinned
 		sess.windows[w.ID].Name = sw.Name
-		if !sw.Restore.Empty() {
+		if savedAs(sw.Spot, sw.Frame, sess.area) {
+			sess.spots[w.ID] = sw.Spot
+		}
+		switch {
+		case savedAs(sw.RestoreSpot, sw.Restore, sess.area):
+			sess.restore[w.ID] = sw.RestoreSpot
+		case !sw.Restore.Empty():
 			sess.restore[w.ID] = spotAt(sw.Restore, sess.area)
 		}
 		if sw.Focused {
@@ -101,4 +115,10 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 		sess.Focus(focus)
 	}
 	return sess, nil
+}
+
+// savedAs reports whether spot was saved along with frame. If they disagree,
+// only the frame was kept up to date, as when someone edits the file.
+func savedAs(spot Spot, frame, area Rect) bool {
+	return spot != (Spot{}) && spot.in(area) == frame
 }
