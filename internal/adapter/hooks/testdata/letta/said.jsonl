@@ -1,0 +1,7 @@
+{"conversation":"agent-1/default","event":"started"}
+{"conversation":"agent-1/default","event":"turn_started"}
+{"conversation":"agent-1/default","event":"tool_started","call":"c1","tool":"Bash"}
+{"conversation":"agent-1/default","event":"tool_ended","call":"c1","tool":"Bash"}
+{"conversation":"agent-1/default","event":"turn_ended","how":"completed"}
+{"conversation":"agent-1/conv-2","event":"started"}
+{"conversation":"agent-1/conv-2","event":"turn_started"}

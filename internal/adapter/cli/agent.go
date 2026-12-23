@@ -136,6 +136,11 @@ Commands:
         $GROK_HOME/hooks, or else ~/.grok/hooks. floe learns that you
         allowed something only once Grok goes on to its next tool, or
         from its screen
+  install letta [--settings DIR]
+        make Letta Code report to floe, with a mod in ~/.letta/mods (or
+        where $LETTA_MODS_DIR or $LETTA_CONFIG_DIR says). It tells of turns
+        that finish and of tools. Approvals, and turns that are
+        interrupted or fail, floe sees on its screen
   uninstall NAME [--settings FILE]
         take floe's hooks for one of these agents out again, and floe's
         skill for Claude Code from beside them, leaving all else alone

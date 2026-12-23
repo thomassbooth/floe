@@ -90,6 +90,7 @@ Outside floe the hooks do nothing.
 	},
 	antigravityHarness,
 	grokHarness,
+	lettaHarness,
 }
 
 const codexNote = `

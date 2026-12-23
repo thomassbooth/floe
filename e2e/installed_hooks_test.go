@@ -111,3 +111,36 @@ func TestGrokTellsWhatItDoes(t *testing.T) {
 	tm.waitStatusOf("1:1", "grok  failed")
 	tm.waitFor("─ Too many requests ─")
 }
+
+// The lines are those that the tests of package hooks have the mod write.
+func TestLettaTellsWhatItDoes(t *testing.T) {
+	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "letta", "said.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm := startPlayer(t, "letta", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	for i, line := range strings.Split(strings.TrimSpace(string(said)), "\n") {
+		tm.play("1", playerRequest{Tell: line})
+		// The second conversation comes in at rest.
+		tm.waitStatusOf("1:1", "letta  "+[]string{"idle", "working", "working", "working", "done", "done", "working"}[i])
+	}
+}
+
+func TestAgentInstallLetta(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	home := t.TempDir()
+	tm.env = append(tm.env, "HOME="+home, "LETTA_CONFIG_DIR=", "LETTA_MODS_DIR=")
+	dir := filepath.Join(home, ".letta", "mods")
+	for _, step := range []struct{ do, says string }{
+		{"status", "letta hooks:  not installed; floe agent install letta adds them to " + dir},
+		{"install letta", "Added floe's hooks to " + dir},
+		{"status", "letta hooks:  installed in " + dir},
+		{"uninstall letta", "Removed 1 hooks of floe's from " + dir},
+	} {
+		if out := tm.mustFloe(append([]string{"agent"}, strings.Fields(step.do)...)...); !strings.Contains(out, step.says) {
+			t.Errorf("agent %s says\n%s", step.do, out)
+		}
+	}
+}

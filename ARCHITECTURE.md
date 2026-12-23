@@ -598,6 +598,26 @@ to hooks. As its documentation has it (1.6.3):
 - With a leader (`grok agent leader`), one process runs the hooks of several
   windows, and nothing says which, so floe goes by the screens of those.
 
+Letta Code has no adapter but a mod (`adapter/hooks/letta_mod.mjs`), JavaScript
+that Letta runs in its own process, which writes to `floe agent observe`. Its
+events (`src/mods/types.ts` in letta-ai/letta-code, 0.34.117) come only for a turn
+that finishes: one that is interrupted or fails has no end, and an approval no
+event, so those need rules for its screen that are sure. Its hooks in
+`settings.json` tell no more, and one for `PermissionRequest` that succeeds allows
+the call, so floe must never install that. A subagent is a process of its own, in
+which the mod does nothing.
+
+Some have nothing that floe could install without being wrong at times:
+
+- Devin CLI runs hooks for prompts, tools, permission and `Stop`, but its
+  documentation has none for a turn that is interrupted or fails, nor says how to
+  tell a subagent's from its own.
+- Hermes Agent (1.0) runs the plugins of all windows in one gateway, which does
+  not know the window. Its windows do report the conversation as Codex's do (OSC
+  7577), so a plugin could work once `titleReader` reads that.
+- Gemini CLI has no hook for a turn that is interrupted or fails either, and keeps
+  its hooks in settings with comments.
+
 #### Whose hook it is
 
 Some harnesses run the hooks in Claude Code's settings as their own. floe's hook

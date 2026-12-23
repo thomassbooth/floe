@@ -414,7 +414,7 @@ node or python:
 | Kilo Code CLI | `kilo` | common signs | - | - | - |
 | Kimi Code CLI | `kimi` | common signs | - | - | - |
 | Kiro CLI | `kiro` | common signs | - | - | - |
-| Letta Code | `letta` | common signs | - | - | - |
+| Letta Code | `letta` | common signs | - | yes | - |
 | Maki | `maki` | common signs | - | - | - |
 | MastraCode | `mastracode` | common signs | - | - | - |
 | Muse Code | `muse` | common signs | - | - | - |
@@ -434,18 +434,20 @@ For an agent floe does not know, or one started by a wrapper, set
 `FLOE_AGENT=<name>` in its environment, with a name from the table or any
 other.
 
-Reading the screen is a good guess. Claude Code and Codex can tell floe
-exactly what they are doing, through their hooks. Run this once for each you
-use:
+Reading the screen is a good guess. The agents with "yes" under Hooks can tell
+floe exactly what they are doing. Run this once for each you use:
 
 ```sh
-floe agent install claude    # outside floe, the hooks do nothing
-floe agent install codex     # then trust them in Codex, see below
-floe agent uninstall claude  # takes out floe's hooks and skill, and only those
+floe agent install claude       # outside floe, the hooks do nothing
+floe agent install codex        # then trust them in Codex, see below
+floe agent install antigravity
+floe agent install grok
+floe agent install letta
+floe agent uninstall claude     # takes out floe's hooks and skill, and only those
 ```
 
-With the hooks floe also knows every subagent that Claude Code or Codex
-starts, with what it was asked to do. A window stays at work while a
+With the hooks floe also knows every subagent that Claude Code, Codex,
+Antigravity CLI or Grok CLI starts, with what it was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts.
@@ -486,6 +488,19 @@ over ssh. Until then floe goes by the screen, which does not show subagents. To
 have it know from the start, type `/title` in Codex and add "Thread ID". floe
 leaves the ID out of the window's name, but other terminals show it.
 
+What the others tell, and where it goes:
+
+- **Antigravity CLI** (1.5.22 or later): turns and how they end, tool calls,
+  questions and subagents, by hooks under the name `floe` in
+  `~/.gemini/config/hooks.json`. floe sees permission prompts on its screen, and
+  goes by the screen alone when windows share its server (`agy --server`).
+- **Grok CLI** (1.0.4 or later): the same and permission prompts, by a file of
+  floe's own in `$GROK_HOME/hooks`, or else `~/.grok/hooks`. That you allowed
+  something shows with its next tool call or on its screen.
+- **Letta Code**: turns that finish and tool calls, by a mod of floe's own in
+  `~/.letta/mods`. Approvals, and turns that you interrupt or that fail, floe sees
+  on its screen.
+
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
@@ -508,8 +523,8 @@ What you see:
   look, and `•` one at work.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only Claude Code's hooks say it, or an
-  agent's own with `floe agent observe`. While
+  tell that from the screen: the hooks of Claude Code, Antigravity CLI and Grok
+  CLI say it, or an agent's own with `floe agent observe`. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
   with `✗` for those that failed until you have looked,
