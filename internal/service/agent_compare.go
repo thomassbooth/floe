@@ -87,11 +87,7 @@ func (c *compareService) check() {
 	c.agents.changed, c.life.changed = false, false
 	now := c.now()
 	for pane, p := range c.panes {
-		shown, reported := c.agents.view(pane)
-		life := c.life.view(pane)
-		if reported && c.life.onlySeen(pane) {
-			shown = life // it reports its state, but not what happens
-		}
+		shown, life := c.agents.view(pane), c.life.view(pane)
 		switch {
 		case shown == life:
 			if p.told {

@@ -12,6 +12,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/worktree"
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -51,9 +52,42 @@ func (a *App) reportAgent(args []string) error {
 	if pane == 0 {
 		return fmt.Errorf("agent report only works inside a floe window (%s is not set)", PaneEnv)
 	}
-	return a.report(msgTimeout, domain.ReportAgent{
-		Pane: pane, Kind: *kind, State: state, Message: *message, Seq: time.Now().UnixNano(),
-	})
+	now := time.Now()
+	client, err := a.opts.Dial()
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err := send(client, msgTimeout, domain.ReportAgent{
+		Pane: pane, Kind: *kind, State: state, Message: *message, Seq: now.UnixNano(),
+	}); err != nil {
+		return err
+	}
+	said := []lifecycle.Observation{saidOf(state, *message, *kind, pane, now, process.Ancestors(os.Getpid()))}
+	return requestWithin(client, domain.ObserveAgent{Observations: said}, msgTimeout).Err
+}
+
+// saidOf puts a state that an agent reports in the words of its lifecycle. Any
+// of the processes above may be the agent, as it can run the command itself, by
+// a shell or by a script of its own, and so can someone at the window's prompt.
+func saidOf(state domain.AgentState, message, kind string, pane domain.PaneID, at time.Time, above []lifecycle.Process) lifecycle.Observation {
+	return lifecycle.Observation{
+		Who:  lifecycle.Origin{Harness: kind, Window: strconv.Itoa(int(pane)), Outer: above},
+		At:   at,
+		What: stateClaim(state, message),
+	}
+}
+
+func stateClaim(state domain.AgentState, message string) lifecycle.Claim {
+	switch state {
+	case domain.AgentWorking:
+		return lifecycle.NowIs{Status: agent.StatusWorking}
+	case domain.AgentBlocked:
+		return lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: message}
+	case domain.AgentIdle:
+		return lifecycle.NowIs{Status: agent.StatusIdle}
+	}
+	return lifecycle.Ended{Reason: agent.Finished}
 }
 
 func (a *App) describeAgent(args []string) error {
@@ -102,8 +136,8 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	if err != nil {
 		return err
 	}
-	observed := seenFrom(hooks.ClaudeObservations(in), pane, now, above)
 	reports, reportsErr := hookReports(in, args)
+	observed := hookObservations(in, reports, len(args) > 0, kind, pane, now, above)
 	if reportsErr != nil && len(observed) == 0 {
 		return reportsErr
 	}
@@ -130,6 +164,24 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 		return err
 	}
 	return errors.Join(err, requestWithin(client, domain.ObserveAgent{Observations: observed}, hookTimeout).Err)
+}
+
+// hookObservations goes by the event. Where a hook installed by an older floe
+// names the state and the event says nothing, that state counts, as it does for
+// an agent whose events floe does not know.
+func hookObservations(in hooks.ClaudeInput, reports []domain.ReportAgent, named bool, kind string, pane domain.PaneID, at time.Time, above []lifecycle.Process) []lifecycle.Observation {
+	named = named && len(reports) > 0
+	if named && kind != "" && kind != "claude" {
+		return []lifecycle.Observation{saidOf(reports[0].State, reports[0].Message, kind, pane, at, above)}
+	}
+	out := hooks.ClaudeObservations(in)
+	if named && len(out) == 0 {
+		out = []lifecycle.Observation{{
+			Who:  lifecycle.Origin{Harness: "claude", Conversation: in.SessionID, Child: in.AgentID},
+			What: stateClaim(reports[0].State, reports[0].Message),
+		}}
+	}
+	return seenFrom(out, pane, at, above)
 }
 
 // observeCodex leaves out the reports for what floe shows today, which for Codex
@@ -228,15 +280,6 @@ func readHookInput(stdin *os.File) ([]byte, error) {
 		return []byte("{}"), nil
 	}
 	return io.ReadAll(io.LimitReader(stdin, maxHookInput))
-}
-
-func (a *App) report(d time.Duration, reports ...domain.ReportAgent) error {
-	client, err := a.opts.Dial()
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-	return send(client, d, reports...)
 }
 
 func send(client Server, d time.Duration, reports ...domain.ReportAgent) error {

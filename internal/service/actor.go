@@ -255,6 +255,13 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		}
 		return nil
 	case domain.ObserveAgent:
+		for _, o := range c.Observations {
+			if pane, ok := windowPane(o.Who.Window); ok {
+				if _, ok := s.server.SessionForPane(pane); !ok {
+					return errWindowGone
+				}
+			}
+		}
 		s.life.observe(c.Observations)
 		s.compare.heard(c.Observations)
 		return nil

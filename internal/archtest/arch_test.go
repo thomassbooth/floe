@@ -40,7 +40,7 @@ var rules = map[string]struct {
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/domain", "internal/input", "internal/lifecycle", "internal/script"}},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/input", "internal/lifecycle", "internal/script"}},
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/lifecycle"}},
 	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},

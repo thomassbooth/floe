@@ -190,6 +190,7 @@ func TestEveryObservationCrosses(t *testing.T) {
 		lifecycle.ChildDescribed{Child: "c1", Details: d},
 		lifecycle.ChildrenLeft{Running: []string{"c1"}},
 		lifecycle.NobodyWaits{},
+		lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Which one?"},
 	}
 	if len(samples) != len(claims) {
 		t.Fatalf("%d samples for %d registered claims", len(samples), len(claims))

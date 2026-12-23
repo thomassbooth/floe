@@ -67,16 +67,16 @@ func (a *agentService) show(sess *domain.Session, pane domain.PaneID) bool {
 	return sess.SetAgent(pane, a.tracks[pane].agent(), a.now(), a.watched(sess, pane))
 }
 
-// view is what a pane's agent shows as, and whether it reported any of it.
-func (a *agentService) view(pane domain.PaneID) (v agentView, reported bool) {
+// view is what a pane's agent shows as.
+func (a *agentService) view(pane domain.PaneID) agentView {
 	t := a.tracks[pane]
-	v.state = t.agent().State
+	v := agentView{state: t.agent().State}
 	for _, x := range t.tasks {
 		if !x.Finished() {
 			v.subagents++
 		}
 	}
-	return v, t.said.state != domain.AgentNone
+	return v
 }
 
 func (a *agentService) due() <-chan time.Time {

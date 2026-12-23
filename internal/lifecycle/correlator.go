@@ -24,6 +24,9 @@ type correlator struct {
 	closed map[conversation]time.Time
 	// lost says when children ended that were never seen to begin.
 	lost map[childKey]time.Time
+	// left says when the last agent that only its window tells said it is gone
+	// from there, or was found to be.
+	left map[string]time.Time
 	made int
 }
 
@@ -64,6 +67,8 @@ type run struct {
 	// child is set for one in its parent's process.
 	child  childKey
 	inside agent.Place
+	// speaks is set once it has said what it does.
+	speaks bool
 	// worked is set once it has had a turn.
 	worked bool
 	over   bool
@@ -76,7 +81,14 @@ func (r *run) isChild() bool { return r.child != childKey{} }
 func (r *run) looksNew() bool { return r.conversation == "" && r.id.Number == 1 && !r.worked }
 
 // reported reports whether the agent, or the end of its process, tells of it.
-func (r *run) reported() bool { return r.seat.process.known() || r.conversation != "" }
+func (r *run) reported() bool {
+	return r.seat.process.known() || r.conversation != "" || r.speaks
+}
+
+// on reports whether r may be on a harness, as either can be unknown.
+func (r *run) on(harness string) bool {
+	return harness == "" || r.harness == "" || r.harness == harness
+}
 
 // match is whose an observation is.
 type match struct {
@@ -97,6 +109,7 @@ func newCorrelator() *correlator {
 		gone:          make(map[Process]bool),
 		closed:        make(map[conversation]time.Time),
 		lost:          make(map[childKey]time.Time),
+		left:          make(map[string]time.Time),
 	}
 }
 
@@ -109,6 +122,13 @@ func (c *correlator) lead(o Observation) (match, error) {
 	}
 	if who.Process.known() {
 		return c.bySeat(o)
+	}
+	if r := c.above(who); r != nil {
+		if !r.over {
+			return match{run: r}, nil
+		}
+		r.endedAgain(o)
+		return match{}, ErrLate
 	}
 	_, began := o.What.(Began)
 	began = began && who.Child == ""
@@ -129,16 +149,35 @@ func (c *correlator) lead(o Observation) (match, error) {
 		return c.byConversation(o)
 	}
 	here := c.in(who)
+	_, says := o.What.(NowIs)
+	says = says && who.Child == ""
+	if len(here) == 0 && says {
+		// One that was only seen is known better by its own word.
+		anyone := c.in(Origin{Window: who.Window})
+		if len(anyone) == 1 && !anyone[0].reported() {
+			here = anyone
+		}
+	}
 	switch {
-	case len(here) == 0 && began && who.Window != "":
-		if closed, ok := c.closed[who.conversation()]; ok && !o.At.After(closed) {
+	case len(here) == 0 && (began || says) && who.Window != "":
+		if closed, ok := c.closed[who.conversation()]; ok && !o.At.After(closed) || o.At.Before(c.left[who.Window]) {
 			return match{}, ErrLate
 		}
 		return match{}, nil
 	case len(here) == 1 && (who.Conversation == "" || here[0].conversation == ""):
 		return match{run: here[0]}, nil
+	case len(here) == 0 && who.Child == "" && who.Window != "":
+		if _, ended := o.What.(Ended); ended {
+			c.leaves(who.Window, o.At)
+		}
 	}
 	return match{}, ErrUnknown
+}
+
+func (c *correlator) leaves(window string, at time.Time) {
+	if at.After(c.left[window]) {
+		c.left[window] = at
+	}
 }
 
 // endsAll reports whether o is the end of a process that several agents share,
@@ -264,11 +303,26 @@ func (c *correlator) resumes(who Origin) agent.ID {
 func (c *correlator) in(who Origin) []*run {
 	var out []*run
 	for _, r := range c.runs {
-		if who.Window != "" && r.window == who.Window && (who.Harness == "" || r.harness == who.Harness) && !r.over && r.inside == (agent.Place{}) {
+		if who.Window != "" && r.window == who.Window && r.on(who.Harness) && !r.over && r.inside == (agent.Place{}) {
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// above returns the latest run of the nearest agent, live or not, that who may
+// be, where only the processes above it are known.
+func (c *correlator) above(who Origin) *run {
+	if who.Process.known() {
+		return nil
+	}
+	for _, p := range who.Outer {
+		r := c.runs[c.seats[seat{process: p}]]
+		if r != nil && r.seat.process == p && r.window == who.Window && r.on(who.Harness) {
+			return r
+		}
+	}
+	return nil
 }
 
 // outer returns the nearest live execution that who's process descends from. A
@@ -330,6 +384,9 @@ func (c *correlator) learn(r *run, who Origin) {
 	if r.window == "" {
 		r.window = who.Window
 	}
+	if who.Harness != "" {
+		r.harness = who.Harness
+	}
 	if who.Conversation == "" {
 		return
 	}
@@ -343,6 +400,9 @@ func (c *correlator) learn(r *run, who Origin) {
 func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 	if r := c.runs[id.Agent]; r != nil && r.id == id {
 		r.over, r.ended = true, at
+		if r.speaks && !r.seat.process.known() {
+			c.leaves(r.window, at)
+		}
 	}
 }
 
