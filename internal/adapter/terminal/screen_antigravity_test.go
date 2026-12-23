@@ -9,7 +9,7 @@ import (
 
 func TestAntigravityScreen(t *testing.T) {
 	checkScreens(t, harness.Antigravity, []screenCase{
-		{name: "antigravity at its prompt", want: domain.AgentIdle, screen: `
+		{name: "antigravity at its prompt", want: domain.AgentNone, screen: `
   The tests pass.
 
 ──────────────────────────────────────────────────────────────────
@@ -115,7 +115,7 @@ Select login method:
 ──────────────────────────────────────────────────────────────────
 ? for shortcuts                       auto · Gemini 4 Argon · high
 `},
-		{name: "antigravity's answer quotes a question", want: domain.AgentIdle, screen: `
+		{name: "antigravity's answer quotes a question", want: domain.AgentNone, screen: `
   Do you want to proceed?
   1. Yes
   2. Yes, and always allow it

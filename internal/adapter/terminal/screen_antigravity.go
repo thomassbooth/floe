@@ -28,11 +28,4 @@ var antigravityScreen = screenRules{
 		// spinner can stand by a summary of the agent's thoughts.
 		{re: regexp.MustCompile(`(?m)^[\x{2801}-\x{28FF}]{1,2}\s+[^\s\x{2800}-\x{28FF}]`)},
 	},
-	idle: []screenRule{
-		// "? for shortcuts" below the prompt box.
-		{
-			re:   regexp.MustCompile(`(?m)^─[^\n]*\n>[^─]*\n─[^\n]*\n\? for shortcuts\b[^─]*\z`),
-			none: []string{"↑/↓ navigate", "esc to cancel", "esc close", "esc back", "alt+j manage"},
-		},
-	},
 }
