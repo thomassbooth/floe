@@ -127,7 +127,7 @@ func (t agentTrack) taskReported(r domain.TaskReport, now time.Time) agentTrack 
 	return t
 }
 
-func (t agentTrack) sighted(n domain.PaneNotice) agentTrack {
+func (t agentTrack) sighted(n domain.PaneNotice, now time.Time) agentTrack {
 	if n.AtPrompt {
 		// Back at the shell, so the agent has exited, even if it never
 		// said so.
@@ -141,8 +141,18 @@ func (t agentTrack) sighted(n domain.PaneNotice) agentTrack {
 	t.seen = sighting{kind: n.Text, state: n.Agent, branch: n.Branch, dir: n.Dir, path: n.Path, dialog: n.Dialog}
 	// Only a change from what was seen before is news: the screen still shows
 	// the agent at rest for a moment after a hook says it took a prompt.
-	if t.said.state != domain.AgentNone && n.Sure && before != domain.AgentNone && before != n.Agent && t.said.state != n.Agent {
+	if t.said.state == domain.AgentNone || !n.Sure || before == domain.AgentNone || before == n.Agent {
+		return t
+	}
+	if t.said.state != n.Agent {
+		if n.Agent == domain.AgentIdle {
+			t.tasks = domain.InterruptTasks(t.tasks, now)
+		}
 		t.said.state, t.said.message = n.Agent, ""
+	}
+	if before == domain.AgentBlocked {
+		// The window asks for one of them at a time, and now for none.
+		t.tasks = domain.UnblockTasks(t.tasks, now)
 	}
 	return t
 }
