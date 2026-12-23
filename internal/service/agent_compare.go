@@ -18,7 +18,7 @@ type compareService struct {
 	life   *lifeService
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time
-	// panes are those whose agents lifeService has heard of.
+	// panes are those that had an agent since the two last agreed on none.
 	panes map[domain.PaneID]*comparison
 	timer <-chan time.Time
 }
@@ -73,6 +73,12 @@ func (c *compareService) heard(observations []lifecycle.Observation) {
 	}
 }
 
+func (c *compareService) sighted(n domain.PaneNotice) {
+	if n.Agent != domain.AgentNone && c.panes[n.Pane] == nil {
+		c.panes[n.Pane] = &comparison{}
+	}
+}
+
 // check looks only if either side may have changed.
 func (c *compareService) check() {
 	if !c.agents.changed && !c.life.changed {
@@ -83,8 +89,8 @@ func (c *compareService) check() {
 	for pane, p := range c.panes {
 		shown, reported := c.agents.view(pane)
 		life := c.life.view(pane)
-		if !reported && life == (agentView{}) {
-			shown = life // one known from its screen alone, if any
+		if reported && c.life.onlySeen(pane) {
+			shown = life // it reports its state, but not what happens
 		}
 		switch {
 		case shown == life:
@@ -131,8 +137,12 @@ func (c *compareService) tick() {
 			continue
 		}
 		p.logged, p.told = true, true
-		log.Printf("agent in pane %d: shown as %v, but by its lifecycle %v; last heard %T %v ago; screen says %v",
-			pane, p.shown, p.life, p.heard, now.Sub(p.at).Round(time.Millisecond), c.agents.tracks[pane].seen.state)
+		heard := "heard nothing"
+		if p.heard != nil {
+			heard = fmt.Sprintf("last heard %T %v ago", p.heard, now.Sub(p.at).Round(time.Millisecond))
+		}
+		log.Printf("agent in pane %d: shown as %v, but by its lifecycle %v; %s; screen says %v",
+			pane, p.shown, p.life, heard, c.agents.tracks[pane].seen.state)
 	}
 	c.schedule()
 }

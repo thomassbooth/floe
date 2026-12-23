@@ -425,7 +425,9 @@ process it hears of watched, so that an agent that is killed ends too. It
 forgets agents a day after they stopped running.
 
 `compareService` (`service/agent_compare.go`) holds the two against each other for
-every pane whose agent has hooks: the state, and how many subagents run.
+every pane with an agent: the state, and how many subagents run. It leaves out
+agents that run `floe agent report` themselves, which gives a state but not what
+happened.
 Where they stay apart for a second it says so in `server.log`, and again once
 they agree:
 
@@ -446,6 +448,12 @@ stay wrong for good, so `reconcileService` (`service/agent_reconcile.go`) holds
 the lifecycle against the pane's screen, and `adapter/process` against the
 processes that still run.
 
+Most harnesses have no hooks that floe knows. Of an agent on one of those the
+screen is all there is, so the same loop brings it in, follows it at once, even
+where the state is a guess, and lets it go with its window. If a hook does
+report on it later, that is known to be the same agent, and the screen only
+corrects from then on:
+
 - It goes by how things are, not by how they change, so it does not matter
   whether the screen or the hook was first.
 - Only a screen that floe is sure of counts, and only once the two have disagreed
@@ -454,7 +462,7 @@ processes that still run.
   `NobodyWaits` or `TurnEnded`, as of two seconds ago. So it never undoes what was
   reported since, which the screen had no time to show. If that is still amiss
   later, its turn comes.
-- `server.log` tells of each: `agent in pane 7: its screen says working, so took
+- `server.log` tells of each correction: `agent in pane 7: its screen says working, so took
   in a lifecycle.NobodyWaits that no one reported`.
 
 ### Where the screen rules come from

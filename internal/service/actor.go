@@ -473,6 +473,7 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			}
 		case domain.NoticeAgent:
 			s.reconcile.sighted(n)
+			s.compare.sighted(n)
 			if sess, changed := s.agents.sighted(n); changed {
 				s.markDirty(sess.ID())
 			}

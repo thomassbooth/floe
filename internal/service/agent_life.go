@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"log"
+	"slices"
 	"strconv"
 	"time"
 
@@ -12,7 +13,8 @@ import (
 )
 
 // lifeService keeps floe's own model of the agents, from what their hooks say
-// happened and from the end of their processes. Nothing shows it yet.
+// happened, from the end of their processes and, by reconcileService, from their
+// screens. Nothing shows it yet.
 type lifeService struct {
 	life      *lifecycle.Lifecycle
 	processes ProcessWatcher
@@ -87,6 +89,13 @@ func (l *lifeService) view(pane domain.PaneID) agentView {
 		v.subagents += len(l.life.Children(lead))
 	}
 	return v
+}
+
+// onlySeen reports whether there are agents in a pane, but nothing reports on
+// any of them.
+func (l *lifeService) onlySeen(pane domain.PaneID) bool {
+	leads := l.life.In(paneWindow(pane))
+	return len(leads) > 0 && !slices.ContainsFunc(leads, l.life.Reported)
 }
 
 var shownAs = map[agent.TeamState]domain.AgentState{
