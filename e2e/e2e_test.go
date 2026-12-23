@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 	"github.com/creack/pty"
 )
 
@@ -56,7 +56,7 @@ type term struct {
 	// env is floe's environment, which also finds its server.
 	env           []string
 	mu            sync.Mutex
-	emu           *vt.Emulator
+	emu           *cvt.Emulator
 	done          chan struct{}
 	clipboard     string
 	notifications []string
@@ -151,7 +151,7 @@ func launchWith(t *testing.T, o options) *term {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tm := &term{t: t, cmd: cmd, env: env, pty: f, emu: vt.NewEmulator(w, h), done: make(chan struct{})}
+	tm := &term{t: t, cmd: cmd, env: env, pty: f, emu: cvt.NewEmulator(w, h), done: make(chan struct{})}
 	if o.background != nil {
 		tm.emu.SetDefaultBackgroundColor(o.background)
 	}

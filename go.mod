@@ -7,10 +7,10 @@ retract [v0.1.0, v0.2.0]
 
 require (
 	charm.land/bubbletea/v2 v2.1.0
+	charm.land/cvt v1.0.1
 	charm.land/lipgloss/v2 v2.0.6
-	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
-	github.com/charmbracelet/x/ansi v0.11.9
-	github.com/charmbracelet/x/vt v0.1.0
+	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.24
 	golang.org/x/sys v0.47.0
 )

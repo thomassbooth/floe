@@ -262,14 +262,15 @@ func TestHostScrollsIntoHistory(t *testing.T) {
 // keep it for a whole read.
 func TestAFloodLetsGoOfThePaneInBetween(t *testing.T) {
 	p := newPane(domain.Size{W: 80, H: 24}, "sh", "", domain.Program{}, func(domain.NoticeKind, string) {}, func() {})
-	flood := []byte(strings.Repeat("y\r\n", scrollbackLines))
+	const lines = 50 * scrollbackLines
+	flood := []byte(strings.Repeat("y\r\n", lines))
 	turns := 0
 	for rest := flood; len(rest) > 0; turns++ {
 		rest = p.show(rest)
 	}
 	// It all takes at least tens of milliseconds on any machine.
 	if turns < 5 {
-		t.Fatalf("%d lines took the lock only %d times", scrollbackLines, turns)
+		t.Fatalf("%d lines took the lock only %d times", lines, turns)
 	}
 	if got := p.state().Scrollback; got < scrollbackLines-24 {
 		t.Fatalf("only %d lines were kept", got)

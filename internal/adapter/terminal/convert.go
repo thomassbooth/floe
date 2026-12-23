@@ -3,36 +3,36 @@ package terminal
 import (
 	"image/color"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
 var specialKeys = map[rune]rune{
-	domain.KeyUp:     vt.KeyUp,
-	domain.KeyDown:   vt.KeyDown,
-	domain.KeyLeft:   vt.KeyLeft,
-	domain.KeyRight:  vt.KeyRight,
-	domain.KeyHome:   vt.KeyHome,
-	domain.KeyEnd:    vt.KeyEnd,
-	domain.KeyPgUp:   vt.KeyPgUp,
-	domain.KeyPgDown: vt.KeyPgDown,
-	domain.KeyInsert: vt.KeyInsert,
-	domain.KeyDelete: vt.KeyDelete,
-	domain.KeyF1:     vt.KeyF1,
-	domain.KeyF2:     vt.KeyF2,
-	domain.KeyF3:     vt.KeyF3,
-	domain.KeyF4:     vt.KeyF4,
-	domain.KeyF5:     vt.KeyF5,
-	domain.KeyF6:     vt.KeyF6,
-	domain.KeyF7:     vt.KeyF7,
-	domain.KeyF8:     vt.KeyF8,
-	domain.KeyF9:     vt.KeyF9,
-	domain.KeyF10:    vt.KeyF10,
-	domain.KeyF11:    vt.KeyF11,
-	domain.KeyF12:    vt.KeyF12,
+	domain.KeyUp:     cvt.KeyUp,
+	domain.KeyDown:   cvt.KeyDown,
+	domain.KeyLeft:   cvt.KeyLeft,
+	domain.KeyRight:  cvt.KeyRight,
+	domain.KeyHome:   cvt.KeyHome,
+	domain.KeyEnd:    cvt.KeyEnd,
+	domain.KeyPgUp:   cvt.KeyPgUp,
+	domain.KeyPgDown: cvt.KeyPgDown,
+	domain.KeyInsert: cvt.KeyInsert,
+	domain.KeyDelete: cvt.KeyDelete,
+	domain.KeyF1:     cvt.KeyF1,
+	domain.KeyF2:     cvt.KeyF2,
+	domain.KeyF3:     cvt.KeyF3,
+	domain.KeyF4:     cvt.KeyF4,
+	domain.KeyF5:     cvt.KeyF5,
+	domain.KeyF6:     cvt.KeyF6,
+	domain.KeyF7:     cvt.KeyF7,
+	domain.KeyF8:     cvt.KeyF8,
+	domain.KeyF9:     cvt.KeyF9,
+	domain.KeyF10:    cvt.KeyF10,
+	domain.KeyF11:    cvt.KeyF11,
+	domain.KeyF12:    cvt.KeyF12,
 }
 
 func toVTKey(k domain.Key) uv.KeyPressEvent {
