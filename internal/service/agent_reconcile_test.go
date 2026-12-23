@@ -480,3 +480,16 @@ func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
 	r.pass(long)
 	r.want("suspended", domain.AgentWorking, 0)
 }
+
+func TestAFailureHeardOfAfterTheScreenCameToRestCounts(t *testing.T) {
+	r := startReconciled(t)
+	a := robot(10)
+	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.see(domain.AgentIdle, true)
+	r.pass(long)
+	r.want("once its screen is at rest", domain.AgentIdle, 0)
+	r.hear(a, "t1", lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"})
+	if why, failed := r.life.life.Failure(r.life.life.In("1")[0]); !failed || why != "overloaded" {
+		t.Fatalf("failed = %v for %q, want it to be known", failed, why)
+	}
+}

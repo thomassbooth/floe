@@ -50,7 +50,8 @@ type TurnInterrupted struct {
 	Turn TurnID
 }
 
-// TurnOver says a turn is over, but not how it ended.
+// TurnOver says a turn is over, but not how it ended. One of the others can
+// still follow to say so.
 type TurnOver struct {
 	Turn TurnID
 }

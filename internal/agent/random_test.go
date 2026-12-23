@@ -151,6 +151,13 @@ func broken(before, after map[ID]Agent) string {
 	for id, was := range before {
 		is := after[id]
 		we, ie := was.Execution, is.Execution
+		if w, i := &we.Turn, ie.Turn; w.State == EndUnknown && we.Running() && ie.ID == we.ID && i.Number == w.Number {
+			// How it ended may still be told, but nothing else of it.
+			w.State, w.Failure = i.State, i.Failure
+			if i.State == Active {
+				return fmt.Sprintf("%s took up a finished turn", id)
+			}
+		}
 		switch {
 		case is.ID != was.ID || is.SpawnedBy != was.SpawnedBy:
 			return fmt.Sprintf("%s changed who it is", id)

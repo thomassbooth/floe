@@ -267,3 +267,48 @@ func check(t *testing.T, seed uint64, how string, arrived []Observation, want st
 	}
 	t.Fatalf("seed %d, %s: want:\n%s\ngot:\n%s\narrived:\n%s", seed, how, want, got, log.String())
 }
+
+// What only looks at an agent can find a turn over before word comes of how it
+// ended.
+func TestHowATurnEndedCanBeToldAfterItIsKnownToBeOver(t *testing.T) {
+	seen := Origin{Window: "w1"}
+	failed := TurnEnded{How: agent.Failed, Why: "overloaded"}
+	for _, turn := range []string{"t1", ""} {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, turn, PromptTaken{})
+		f.see(seen, 3, "", TurnEnded{How: agent.EndUnknown})
+		f.want("agent-1#1 idle")
+		f.see(r, 4, turn, failed)
+		f.want("agent-1#1 failed")
+		if why, _ := f.l.Failure("agent-1"); why != "overloaded" {
+			t.Errorf("turn %q failed for %q", turn, why)
+		}
+		// It ended in one way only.
+		f.refuse(ErrLate, r, 5, turn, TurnEnded{How: agent.Completed})
+		f.refuse(ErrLate, r, 3.5, turn, PromptTaken{})
+		f.see(r, 6, "", PromptTaken{})
+		f.want("agent-1#1 working")
+
+		// Word of it can be from before it was seen to be over, which only its
+		// ID tells from the end of an earlier turn.
+		f = start(t)
+		f.see(r, 1, turn, PromptTaken{})
+		f.see(seen, 3, "", TurnEnded{How: agent.EndUnknown})
+		if turn == "" {
+			f.refuse(ErrLate, r, 2, turn, failed)
+			f.want("agent-1#1 idle")
+		} else {
+			f.see(r, 2, turn, failed)
+			f.want("agent-1#1 failed")
+		}
+
+		// Another turn's end says nothing of it.
+		f = start(t)
+		f.see(r, 2, "t2", PromptTaken{})
+		f.see(seen, 3, "", TurnEnded{How: agent.EndUnknown})
+		f.refuse(ErrLate, r, 4, "t1", failed)
+		f.refuse(ErrLate, r, 1, "", failed)
+		f.want("agent-1#1 idle")
+	}
+}

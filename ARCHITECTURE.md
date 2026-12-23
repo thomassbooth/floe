@@ -384,7 +384,8 @@ Agent         a logical worker, and who spawned it
   or one turn of it, as for a subagent the turn waits for.
 - What ends takes all inside it along, and nothing that ended opens again:
   executions and turns are numbered upwards, so late news of an old one is
-  refused. If a turn was wrongly taken for over, what follows is a new one.
+  refused. If a turn was wrongly taken for over, what follows is a new one. Only
+  how a turn ended can still be told where that was not known.
 - `Roster.Apply` is the only way to change anything. It returns every event
   that came of the one it was given, which are the history: the roster keeps
   only what is current.

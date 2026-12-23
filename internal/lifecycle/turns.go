@@ -143,6 +143,21 @@ func (t *turnTracker) end(o Observation, how TurnEnded) bool {
 	return t.active && !o.At.Before(t.lively)
 }
 
+// endedLast reports whether news of the end of a turn is about the latest one,
+// which is over already. Without its ID, news from before that end could be about
+// an earlier one, whose next prompt is yet to come.
+func (t *turnTracker) endedLast(o Observation) bool {
+	switch known := t.named[o.Turn]; {
+	case t.active:
+		return false
+	case o.Turn != "" && o.Turn == t.name:
+		return !o.At.Before(t.lively)
+	case o.Turn != "" && (t.name != "" || known != nil && known.number != 0):
+		return false
+	}
+	return !o.At.Before(t.ended)
+}
+
 // current reports whether what ends within a turn is in the active one.
 func (t *turnTracker) current(o Observation) bool {
 	return t.active && (o.Turn == "" || t.name == "" || o.Turn == t.name)

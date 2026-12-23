@@ -314,9 +314,14 @@ func (s *step) take(r *run, o Observation) error {
 	case PromptTaken:
 		return s.begin(r, o, false)
 	case TurnEnded:
-		if !t.end(o, what) {
+		if t.end(o, what) {
+			return s.endTurn(r, what)
+		}
+		a, _ := s.agents.Agent(r.id.Agent)
+		if a.Execution.Turn.State != agent.EndUnknown || what.How == agent.EndUnknown || !t.endedLast(o) {
 			return ErrLate
 		}
+		t.early = nil // that end is of this turn, not of one to come
 		return s.endTurn(r, what)
 	case ToolBegan:
 		return s.toolBegan(r, o, what)
