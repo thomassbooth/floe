@@ -156,6 +156,18 @@ func TestCodexGoesByItsScreenAlone(t *testing.T) {
 	tm.waitStatusOf("1:1", "codex  done")
 }
 
+func TestCodexThatOnlyStartsIsNotDone(t *testing.T) {
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "codex  idle")
+	tm.does(1, "start")
+	tm.staysFor(1500*time.Millisecond, "idle", func() bool { return strings.Contains(tm.agentStatus("1:1"), "codex  idle") })
+	if got := tm.shownNotifications(); len(got) > 0 {
+		t.Errorf("notified: %q", got)
+	}
+}
+
 func TestCodexsHooksShowOnItsWindow(t *testing.T) {
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.does(1, "draw rest")

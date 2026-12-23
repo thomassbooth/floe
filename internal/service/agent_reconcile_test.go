@@ -221,12 +221,18 @@ func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
 	for seed := range uint64(500) {
 		rng := rand.New(rand.NewPCG(seed, 2))
 		r := startReconciled(t)
+		var before screenSight
 		for range 30 {
 			r.clock.advance(time.Millisecond)
 			st := states[rng.IntN(len(states))]
 			kind := []string{"codex", "gemini"}[rng.IntN(2)]
 			r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: kind, Agent: st, Sure: rng.IntN(2) > 0})
 			r.loop.check()
+			if before.harness == kind && before.state == domain.AgentIdle && st == domain.AgentWorking {
+				r.want("maybe a blink", domain.AgentIdle, 0)
+				r.pass(blinkGrace)
+			}
+			before = screenSight{harness: kind, state: st}
 			r.want("seen", st, 0)
 			if leads := r.life.life.In("1"); st != domain.AgentNone && (len(leads) != 1 || r.life.life.Harness(leads[0]) != kind) {
 				t.Fatalf("seed %d: %d agents for the one %s", seed, len(leads), kind)
@@ -236,6 +242,22 @@ func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
 			t.Fatalf("seed %d: still at it", seed)
 		}
 	}
+}
+
+func TestWorkThatOnlyFlashesOnAScreenIsNone(t *testing.T) {
+	r := startReconciled(t)
+	r.see(domain.AgentIdle, false)
+	r.see(domain.AgentWorking, true)
+	r.pass(blinkGrace / 3)
+	r.want("for an instant", domain.AgentIdle, 0)
+	r.see(domain.AgentIdle, true)
+	r.pass(time.Minute)
+	r.want("at rest all along", domain.AgentIdle, 0)
+	r.see(domain.AgentWorking, true)
+	r.pass(blinkGrace)
+	r.want("at work", domain.AgentWorking, 0)
+	r.see(domain.AgentIdle, true)
+	r.want("done", domain.AgentIdle, 0)
 }
 
 func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {

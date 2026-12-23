@@ -490,7 +490,9 @@ processes that still run.
 
 Most harnesses have no hooks that floe knows. Of an agent on one of those the
 screen is all there is, so the same loop brings it in, follows it at once, even
-where the state is a guess, and lets it go with its window. If a hook does
+where the state is a guess, and lets it go with its window. Only work after rest
+has to show for a moment (`blinkGrace`), as Codex's title says so for an instant
+when it starts, and what worked is done after. If a hook does
 report on it later, that is known to be the same agent, and the screen only
 corrects from then on:
 

@@ -30,6 +30,7 @@ import (
 //	work       take a prompt and work on it
 //	ask        ask to run a command
 //	draw LOOK  only change what its screen shows
+//	start      show what Codex does as it starts: its title works for an instant
 //	esc        show that it was interrupted, which runs no hook
 //	exit       exit without a word
 type player struct {
@@ -187,6 +188,10 @@ func (p *player) do(line string) {
 		says(`{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`)
 	case "draw":
 		p.draw(rest)
+	case "start":
+		fmt.Print("\x1b]0;⠋ project\a")
+		time.Sleep(4 * time.Millisecond)
+		fmt.Print("\x1b]0;project\a")
 	case "esc":
 		p.draw("interrupted")
 	case "exit":
