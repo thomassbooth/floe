@@ -24,6 +24,7 @@ var claudeScreen = screenRules{
 		{all: []string{"claude has a question for you. it shows once you send or clear"}},
 		{all: []string{"a request is waiting for your answer. it shows once this"}},
 		// Before the first prompt.
+		{all: []string{"↑/↓ to navigate · enter to continue"}},
 		{all: []string{"quick safety check: is this a project you created or one you trust?", "yes, i trust this"}},
 		{all: []string{"managed settings require approval", "yes, i trust these settings"}},
 		// Any other dialog, such as trusting a folder.

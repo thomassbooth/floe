@@ -28,6 +28,26 @@ const claudeIdle = `
 
 func TestClaudeScreen(t *testing.T) {
 	checkScreens(t, harness.Claude, []screenCase{
+		// Claude Code 2.1.355 at its very first start, as captured in a floe pane.
+		{name: "claude asks for a theme", want: domain.AgentBlocked, screen: `
+ Let's get started.
+ Choose the text style that looks best with your terminal
+ To change this later, run /theme
+ ❯ ✔ Auto (match terminal)
+     Dark mode
+     Light mode
+     Dark mode (colorblind-friendly)
+     Light mode (colorblind-friendly)
+     Dark mode (ANSI colors only)
+     Light mode (ANSI colors only)
+ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1  function greet() {
+  2 -  console.log("Hello, World!");
+  2 +  console.log("Hello, Claude!");
+  3  }
+ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ ↑/↓ to navigate · enter to continue · ctrl+t to disable highlighting
+`},
 		{name: "claude at its prompt", title: "✳ Claude Code", want: domain.AgentIdle, screen: claudeIdle},
 		{name: "claude asks to trust a folder", want: domain.AgentBlocked, screen: `
 ────────────────────────────────────────────────────────────────────────────────────────────────────
