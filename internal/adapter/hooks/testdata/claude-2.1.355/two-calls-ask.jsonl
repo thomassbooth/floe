@@ -1,0 +1,10 @@
+{"at": 0.0, "in": {"hook_event_name": "SessionStart", "session_id": "ac2b2ca0", "source": "startup"}}
+{"at": 6.57, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503"}}
+{"at": 7.909, "in": {"hook_event_name": "PreToolUse", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "tool_name": "Bash", "tool_input": {"command": "touch probe-i1.txt", "description": "Create empty file probe-i1.txt"}, "tool_use_id": "Dyu2VSGJ"}}
+{"at": 7.962, "in": {"hook_event_name": "PermissionRequest", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "tool_name": "Bash", "tool_input": {"command": "touch probe-i1.txt", "description": "Create empty file probe-i1.txt"}}}
+{"at": 11.181, "in": {"hook_event_name": "PostToolUse", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "tool_name": "Bash", "tool_input": {"command": "touch probe-i1.txt", "description": "Create empty file probe-i1.txt"}, "tool_use_id": "Dyu2VSGJ"}}
+{"at": 11.225, "in": {"hook_event_name": "PreToolUse", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "tool_name": "Bash", "tool_input": {"command": "touch probe-i2.txt", "description": "Create empty file probe-i2.txt"}, "tool_use_id": "f2UrvLaV"}}
+{"at": 11.274, "in": {"hook_event_name": "PermissionRequest", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "tool_name": "Bash", "tool_input": {"command": "touch probe-i2.txt", "description": "Create empty file probe-i2.txt"}}}
+{"at": 14.122, "in": {"hook_event_name": "PostToolUse", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "tool_name": "Bash", "tool_input": {"command": "touch probe-i2.txt", "description": "Create empty file probe-i2.txt"}, "tool_use_id": "f2UrvLaV"}}
+{"at": 15.223, "in": {"hook_event_name": "Stop", "session_id": "ac2b2ca0", "prompt_id": "1e7b4503", "background_tasks": []}}
+{"at": 17.206, "in": {"hook_event_name": "SessionEnd", "session_id": "ac2b2ca0", "reason": "prompt_input_exit", "prompt_id": "bc9adc56"}}

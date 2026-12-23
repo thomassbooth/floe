@@ -1,0 +1,7 @@
+{"at": 0.0, "in": {"hook_event_name": "SessionStart", "session_id": "bf1260ad", "source": "startup"}}
+{"at": 6.557, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "bf1260ad", "prompt_id": "4d0f506f"}}
+{"at": 7.912, "in": {"hook_event_name": "PreToolUse", "session_id": "bf1260ad", "prompt_id": "4d0f506f", "tool_name": "Bash", "tool_use_id": "v88sWYqX"}}
+{"at": 9.596, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "bf1260ad", "prompt_id": "4d0f506f"}}
+{"at": 18.065, "in": {"hook_event_name": "PostToolUse", "session_id": "bf1260ad", "prompt_id": "4d0f506f", "tool_name": "Bash", "tool_use_id": "v88sWYqX"}}
+{"at": 18.958, "in": {"hook_event_name": "Stop", "session_id": "bf1260ad", "prompt_id": "4d0f506f", "background_tasks": []}}
+{"at": 26.0, "in": {"hook_event_name": "SessionEnd", "session_id": "bf1260ad", "reason": "prompt_input_exit", "prompt_id": "239c5b33"}}

@@ -97,7 +97,7 @@ flowchart TB
     remote --> protocol & queue & domain
     terminal --> domain & queue
     store --> domain & atomicfile
-    hooks --> domain & atomicfile
+    hooks --> domain & atomicfile & lifecycle & agent
     settings --> atomicfile & input & theme
     service --> agentdialog & domain & queue
     agentdialog --> domain
@@ -378,6 +378,21 @@ tests of `lifecycle` put the same made-up histories through harnesses of
 different shapes, such as one process for all agents, no IDs, or nothing but
 prompts and ends, and expect the same to show. A harness that fits none of these
 is a new shape there, and never a special case in the model.
+
+The first adapter is `ClaudeObservations` (`adapter/hooks/claude_observe.go`).
+It is a plain function from one hook to what it says happened: it remembers
+nothing, and the time, process and window are for the caller to add. Its tests
+replay real sessions (`testdata`). What it absorbs of Claude Code's:
+
+- A turn's `prompt_id` is its ID, but a subagent's hooks have the parent's and
+  `SessionEnd` one that no turn had, so those are dropped.
+- `PermissionRequest` does not name its call, so both carry a mark made of the
+  tool and its input. The notification that follows after six seconds may be
+  about a subagent without saying so, so it only reminds: `StillWaits` adds
+  nothing to a request that is known, and never opens a turn.
+- `Interrupt` (since 2.1.335) is how it says that escape ended a turn.
+
+Floe's installed hooks do not include `PermissionRequest` and `Interrupt` yet.
 
 What no one reports, such as an interrupt that a harness says nothing of, is
 still to be found by comparing with the screen and the process.

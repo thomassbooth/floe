@@ -1,0 +1,9 @@
+{"at": 0.0, "in": {"hook_event_name": "SessionStart", "session_id": "029474ae", "source": "startup"}}
+{"at": 6.543, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "029474ae", "prompt_id": "62155259"}}
+{"at": 7.823, "in": {"hook_event_name": "PreToolUse", "session_id": "029474ae", "prompt_id": "62155259", "tool_name": "Bash", "tool_input": {"command": "sleep 25", "timeout": 60000, "description": "Sleep for 25 seconds in the foreground"}, "tool_use_id": "qR7RqXnX"}}
+{"at": 10.015, "in": {"hook_event_name": "Interrupt", "session_id": "029474ae", "source": "user", "reason": "stop", "via": "terminal", "prompt_id": "62155259"}}
+{"at": 14.589, "in": {"hook_event_name": "UserPromptSubmit", "session_id": "029474ae", "prompt_id": "dce4f887"}}
+{"at": 15.616, "in": {"hook_event_name": "Stop", "session_id": "029474ae", "prompt_id": "dce4f887", "background_tasks": []}}
+{"at": 17.305, "in": {"hook_event_name": "SessionEnd", "session_id": "029474ae", "reason": "clear", "prompt_id": "9d7de4e5"}}
+{"at": 17.362, "in": {"hook_event_name": "SessionStart", "session_id": "5c067a51", "source": "clear"}}
+{"at": 21.19, "in": {"hook_event_name": "SessionEnd", "session_id": "5c067a51", "reason": "prompt_input_exit", "prompt_id": "d4a22d19"}}

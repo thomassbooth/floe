@@ -235,3 +235,79 @@ func TestAnUnnamedAnswerSettlesANamedRequest(t *testing.T) {
 	f.refuse(ErrLate, r, 4, "t1", ask)
 	f.want("agent-1#1 working")
 }
+
+func TestARequestIsMatchedToItsCallByWhatBothSay(t *testing.T) {
+	began := ToolBegan{Call: "x", Mark: "rm build"}
+	ask := Asked{Kind: agent.Permission, Mark: "rm build"}
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", PromptTaken{})
+	f.see(r, 2, "t1", began)
+	f.see(r, 2, "t1", ToolBegan{Call: "y", Mark: "ls"})
+	f.see(r, 3, "t1", ask)
+	f.see(r, 4, "t1", ToolEnded{"y"})
+	f.want("agent-1#1 permission")
+	f.see(r, 5, "t1", ToolEnded{"x"})
+	f.want("agent-1#1 working")
+	f.refuse(ErrLate, r, 3, "t1", ask)
+	// The same thing can be asked again.
+	f.see(r, 6, "t1", ToolBegan{Call: "z", Mark: "rm build"})
+	f.see(r, 7, "t1", ask)
+	f.want("agent-1#1 permission")
+
+	// The end can come first, when it is not known yet what it is the end of.
+	f = start(t)
+	f.see(r, 1, "t1", PromptTaken{})
+	f.see(r, 3, "t1", ask)
+	f.see(r, 3, "t1", Asked{Request: "other", Kind: agent.Input})
+	f.refuse(ErrLate, r, 5, "t1", ToolEnded{"x"})
+	f.want("agent-1#1 permission")
+	f.see(r, 2, "t1", began)
+	f.want("agent-1#1 input")
+	f.see(r, 6, "t1", Settled{Request: "other"})
+	f.want("agent-1#1 working")
+	f.refuse(ErrLate, r, 3, "t1", ask)
+}
+
+func TestAReminderAddsNothingToWhatIsKnown(t *testing.T) {
+	still := StillWaits{Kind: agent.Permission}
+	r := robot(1, "c1")
+	setUp := func() *fixture {
+		f := start(t)
+		f.see(r, 1, "t1", PromptTaken{})
+		f.see(r, 1, "t1", ChildAnnounced{Details{Kind: "explorer", Background: true}})
+		f.see(r.childOf("k"), 2, "", Began{Kind: "explorer"})
+		return f
+	}
+
+	f := setUp()
+	f.see(r, 3, "t1", Asked{Request: "q", Kind: agent.Permission, Text: "Run it?"})
+	f.see(r, 9, "t1", still)
+	f.see(r, 10, "t1", Settled{Request: "q"})
+	f.want("agent-1#1 working", "agent-2#1 working")
+	f.refuse(ErrLate, r, 9.5, "t1", still)
+
+	// It is a child that waits, after the turn that is said to.
+	f = setUp()
+	f.see(r, 3, "t1", TurnEnded{How: agent.Completed})
+	f.see(r.childOf("k"), 4, "", Asked{Request: "q", Kind: agent.Permission})
+	f.see(r, 10, "t1", still)
+	f.want("agent-1#1 idle", "agent-2#1 permission")
+	f.see(r.childOf("k"), 11, "", Settled{Request: "q"})
+	f.refuse(ErrLate, r, 10, "t1", still)
+	f.want("agent-1#1 idle", "agent-2#1 working")
+	// A reminder does not open a turn, even without word of any request.
+	f.refuse(ErrLate, r, 12, "t1", still)
+	f.refuse(ErrLate, r, 12, "t2", still)
+	f.want("agent-1#1 idle", "agent-2#1 working")
+
+	// During the turn it is all there is to go by.
+	f = setUp()
+	f.see(r, 4, "t1", still)
+	f.want("agent-1#1 permission", "agent-2#1 working")
+	// Another agent's requests are its own.
+	other := robot(2, "c2")
+	f.see(other, 5, "u1", PromptTaken{})
+	f.see(other, 6, "u1", still)
+	f.want("agent-1#1 permission", "agent-2#1 working", "agent-3#1 permission")
+}
