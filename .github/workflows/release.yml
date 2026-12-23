@@ -12,6 +12,10 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
+    with:
+      # Not macOS: its runners are scarce, and a job that gets none is cancelled,
+      # which would hold up the release. It is tested on each push to main.
+      os: '["ubuntu-latest"]'
 
   release:
     needs: check
