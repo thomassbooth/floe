@@ -168,3 +168,26 @@ func TestAnotherNameForAnAgentWithHooksChangesNothing(t *testing.T) {
 	tm.does(1, "draw rest")
 	tm.waitStatusOf("1:1", "claude  idle")
 }
+
+// What an agent says of itself reaches scripts as that of any other.
+func TestAPromptOfAnUnknownAgentIsFollowed(t *testing.T) {
+	tm := startTeller(t)
+	tm.observes(`{"event":"turn_started","turn":"t1"}`)
+	tm.waitStatusOf("1:1", "teller  working")
+	events := tm.agentEvents("--steps")
+	events()
+	done := tm.promptWaits("now add a test")
+	tm.observes(`{"event":"turn_ended","turn":"t1","how":"completed"}`, `{"event":"turn_started","turn":"t2"}`)
+	tm.stillWaits(done, time.Second, "while its own turn goes on")
+	tm.observes(`{"event":"turn_ended","turn":"t2","how":"failed","why":"` + overloaded + `"}`)
+	tm.waitEnds(done, 5, "once its own turn failed")
+	for _, want := range []string{"turn_ended completed", "turn_started <nil>", "turn_ended failed"} {
+		ev := events()
+		for ev["event"] == nil {
+			ev = events()
+		}
+		if got := fmt.Sprint(ev["event"], " ", ev["how"]); got != want || ev["agent"].(map[string]any)["kind"] != "teller" {
+			t.Fatalf("got %v, want %s", ev, want)
+		}
+	}
+}

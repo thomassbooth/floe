@@ -562,10 +562,11 @@ unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
 
 `prompt --wait` ends once the agent and its subagents rest. With Claude Code's or
-Codex's hooks installed, floe follows the very turn that the prompt starts, or
-the one that takes it in, so one typed while the agent still works is waited for
-as well. If that turn ends and no other starts within two seconds, it took the
-prompt in. Any other agent is judged by the changes of its state.
+Codex's hooks installed, or for an agent that uses `floe agent observe`, floe
+follows the very turn that the prompt starts, or the one that takes it in, so one
+typed while the agent still works is waited for as well. If that turn ends and no
+other starts within two seconds, it took the prompt in. Any other agent is judged
+by the changes of its state.
 
 `events --steps` also prints what each agent and subagent does, for scripts that
 need more than its state:
@@ -594,7 +595,7 @@ it happened, which can be before that of a line already printed:
 for the same `turn` can still say how it ended. `agent` has the agent's `id`,
 which stays the same while the server runs, its `kind`, the `parent` that runs it
 and, as `subagent`, the `id` that `list --json` gives it. `turn` is unique to the
-agent. Without hooks floe sees little more than turns.
+agent. Without hooks or `observe`, floe sees little more than turns.
 
 With Claude Code's hooks installed, `floe agent list --json` and `events
 --json` give what a blocked Claude Code asks under `question`: its `id`, its
