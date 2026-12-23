@@ -11,6 +11,7 @@ import (
 func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	p := cellUnder(mouse)
+	_, bar := m.statusBar(m.width) // as clicked, before its message goes
 	m.info, m.alert = "", nil
 	m.dropSelection()
 	m.cancelGesture()
@@ -18,7 +19,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 		return nil
 	}
 	if p.Y == m.statusBarRow() {
-		return m.statusBarClick(p, mouse.Button)
+		return m.statusBarClick(p, bar, mouse.Button)
 	}
 	if p.X < m.sessionX {
 		if p.X < sidebarWidth {
@@ -97,12 +98,8 @@ func (m Model) arranging() bool {
 	return m.keys.Mode() == input.Arrange
 }
 
-func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
+func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseButton) tea.Cmd {
 	x := p.X
-	if x >= m.width {
-		return nil
-	}
-	_, spots := m.statusBar(m.width)
 	if button == tea.MouseLeft && spots.toggle.has(x) {
 		m.keys.ToggleArrange()
 		return nil
@@ -111,13 +108,13 @@ func (m *Model) statusBarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 		m.keys.Reset()
 		return m.openAgentList()
 	}
-	if button == tea.MouseLeft && x < m.badgeWidth() {
+	if button == tea.MouseLeft && spots.badge.has(x) {
 		m.keys.Reset()
 		m.overlay = newSwitcher(m.sessions)
 		return nil
 	}
-	for _, tab := range m.statusTabs() {
-		if x < tab.x0 || x >= tab.x1 {
+	for _, tab := range spots.tabs {
+		if !tab.has(x) {
 			continue
 		}
 		switch button {

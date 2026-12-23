@@ -439,6 +439,17 @@ func TestAgentStartInAWorktree(t *testing.T) {
 	tm.waitFor(" 2 fix/login ")
 	want := filepath.Join(base, "app-worktrees", "fix-login")
 	waitForFile(t, where, want+"\n")
+
+	// Deleted by hand, a worktree stays on git's list.
+	if err := os.RemoveAll(want); err != nil {
+		t.Fatal(err)
+	}
+	again := filepath.Join(base, "again")
+	r = tm.floe("", "agent", "start", "--dir", repo, "--worktree", "fix/login", "--", "/bin/sh", "-c", "pwd > "+again+"; exec sleep 60")
+	if r.code != 0 || !strings.Contains(r.stderr, "made a worktree for branch fix/login") {
+		t.Fatalf("start once the worktree was deleted: %+v", r)
+	}
+	waitForFile(t, again, want+"\n")
 }
 
 func waitForFile(t *testing.T, path, want string) {

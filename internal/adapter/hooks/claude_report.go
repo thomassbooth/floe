@@ -46,6 +46,7 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 	case "SessionStart":
 		// A fresh conversation, unless this one was only compacted.
 		r.NewConversation = in.Source != "compact"
+		r.Replaces = in.Source == "clear" || in.Source == "resume"
 	case "PreToolUse":
 		if isClaudeAgentTool(in.ToolName) {
 			t := in.toolInput()
@@ -114,7 +115,7 @@ func claudeAgentLaunched(in ClaudeInput) (*domain.TaskReport, bool) {
 		// floe listened for it.
 		task.State = domain.AgentIdle
 	case "async_launched":
-		task.State, task.Trailing = domain.AgentWorking, true
+		task.State, task.Trailing, task.Background = domain.AgentWorking, true, true
 	default:
 		return nil, false
 	}
@@ -134,7 +135,7 @@ func (in ClaudeInput) runningSubagents() (bool, []domain.TaskReport) {
 	for _, t := range tasks {
 		if t.Type == "subagent" && t.Status == "running" && t.ID != "" {
 			running = append(running, domain.TaskReport{
-				ID: t.ID, Kind: t.AgentType, Description: t.Description, State: domain.AgentWorking,
+				ID: t.ID, Kind: t.AgentType, Description: t.Description, State: domain.AgentWorking, Background: true,
 			})
 		}
 	}

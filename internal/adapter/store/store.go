@@ -200,10 +200,10 @@ func (f *File) Save(sessions []domain.SavedSession) error {
 	}
 	raw, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
-		return fmt.Errorf("save sessions: %w", err)
+		return fmt.Errorf("sessions not saved: %w", err)
 	}
 	if err := atomicfile.Write(f.path, append(raw, '\n'), 0o600); err != nil {
-		return fmt.Errorf("save sessions: %w", err)
+		return fmt.Errorf("sessions not saved: %w", err)
 	}
 	return nil
 }

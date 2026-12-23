@@ -6,17 +6,21 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/script"
 )
 
 const defaultStartTimeout = 30 * time.Second
 
 // promptTimeout outlasts the server's own wait for an agent that is starting.
 const promptTimeout = 20 * time.Second
+
+var errAgentExited = &exitError{code: exitGone, err: errors.New("the agent exited")}
 
 var errInterrupted = &exitError{code: 130, err: errors.New("interrupted")}
 
@@ -130,7 +134,7 @@ func after(d time.Duration) <-chan time.Time {
 var untilStates = []string{"idle", "working", "blocked", "done", "exit"}
 
 // until says whether s is what wait --until wants, and how the wait ends
-// if so. seenAgent lets exit mean an agent that has gone.
+// if so. seenAgent tells an agent that has gone from one yet to start.
 func until(want string, s sighting, seenAgent bool) (bool, error) {
 	a := s.agent
 	switch {
@@ -138,6 +142,8 @@ func until(want string, s sighting, seenAgent bool) (bool, error) {
 		return s.gone || (seenAgent && !a.Active()), nil
 	case s.gone:
 		return true, &exitError{code: exitGone, err: errors.New("the window closed")}
+	case seenAgent && !a.Active():
+		return true, errAgentExited
 	case want == "done":
 		switch a.State {
 		case domain.AgentIdle:
@@ -178,6 +184,9 @@ func (a *App) waitAgent(args []string) error {
 	}
 	defer conn.Close()
 	win, windows, err := conn.resolve(first(rest))
+	if *want == "exit" && errors.Is(err, script.ErrNoTarget) && byNumber(first(rest)) {
+		return nil // closed before the wait began
+	}
 	if err != nil {
 		return err
 	}
@@ -187,6 +196,13 @@ func (a *App) waitAgent(args []string) error {
 		return until(*want, s, seenAgent)
 	}, timeLimit(*timeout))
 	return describe(err, win, "to be "+*want)
+}
+
+// byNumber reports whether target gives its window's number, as agent start
+// prints it. A name that fits no window may be a slip.
+func byNumber(target string) bool {
+	_, err := strconv.Atoi(target[strings.LastIndex(target, ":")+1:])
+	return err == nil
 }
 
 func describe(err error, win domain.WindowInfo, what string) error {
@@ -270,7 +286,7 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 		case !started:
 			return false, nil
 		case !a.Active():
-			return true, &exitError{code: exitGone, err: errors.New("the agent exited")}
+			return true, errAgentExited
 		case a.State == domain.AgentBlocked:
 			return true, blockedError(a)
 		}

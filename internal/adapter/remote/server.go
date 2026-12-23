@@ -119,7 +119,11 @@ func (s *Server) shutdown() {
 		_ = conn.Close()
 	}
 	s.mu.Unlock()
-	<-ended
+	// One the service never detaches must not keep the server from exiting.
+	select {
+	case <-ended:
+	case <-time.After(s.drainTimeout):
+	}
 }
 
 func (s *Server) serve(conn *protocol.Conn, c net.Conn) {

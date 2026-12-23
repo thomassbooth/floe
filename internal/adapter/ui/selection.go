@@ -31,16 +31,23 @@ type selection struct {
 // selecting changes the model's selection. The two are dropped together.
 type selecting struct {
 	*selection
+	// clicks is 2 to select by words and 3 by lines, and first what the
+	// press selected, which stays selected wherever the mouse goes.
+	clicks int
+	first  [2]domain.Point
 	// link is followed if the button is let go without selecting anything.
 	link *domain.Link
 }
 
 func (s selection) ordered() (start, end domain.Point) {
-	a, b := s.anchor, s.head
-	if b.Y < a.Y || (b.Y == a.Y && b.X < a.X) {
-		a, b = b, a
+	if before(s.head, s.anchor) {
+		return s.head, s.anchor
 	}
-	return a, b
+	return s.anchor, s.head
+}
+
+func before(a, b domain.Point) bool {
+	return a.Y < b.Y || a.Y == b.Y && a.X < b.X
 }
 
 // contains runs like text: whole lines in between the ends.
@@ -59,6 +66,11 @@ func (s selection) contains(x, y int) bool {
 	return true
 }
 
+// covers takes in a wide character when either half is selected.
+func (s selection) covers(x, y, width int) bool {
+	return s.contains(x, y) || s.contains(x+width-1, y)
+}
+
 // empty is a plain click.
 func (s selection) empty() bool {
 	return s.anchor == s.head && !s.whole
@@ -71,7 +83,7 @@ func selectedText(g domain.Grid, s selection) string {
 		var b strings.Builder
 		for x := range g.Size.W {
 			c := g.At(x, y)
-			if c.Width == 0 || !s.contains(x, y) {
+			if c.Width == 0 || !s.covers(x, y, c.Width) {
 				continue
 			}
 			if c.Content == "" {
@@ -87,6 +99,9 @@ func selectedText(g domain.Grid, s selection) string {
 
 func wordAt(g domain.Grid, x, y int) (from, to int) {
 	isWord := func(x int) bool {
+		for x > 0 && g.At(x, y).Width == 0 {
+			x-- // the right half of a wide character
+		}
 		c := g.At(x, y).Content
 		return c != "" && !strings.ContainsAny(c, " \t\"'`()[]{}<>|,;")
 	}
@@ -120,11 +135,9 @@ func (m Model) drawSelection(scr uv.Screen, w domain.WindowView) {
 	area := w.Content
 	for y := range area.H {
 		for x := range area.W {
-			if !s.contains(x, y) {
-				continue
-			}
 			cell := scr.CellAt(area.X+x, area.Y+y)
-			if cell == nil {
+			// Writing to the right half of a wide character would erase it.
+			if cell == nil || cell.Width == 0 || !s.covers(x, y, cell.Width) {
 				continue
 			}
 			c := cell.Clone()
@@ -169,26 +182,48 @@ func (m *Model) startSelection(w domain.WindowView, p domain.Point) *selecting {
 		anchor:  at,
 		head:    at,
 	}
+	m.selection = s
+	sel := &selecting{selection: s, clicks: count}
 	if count > 1 {
 		if g, ok := m.backend.Grid(w.Pane, s.scroll); ok {
 			s.whole = true
-			if count == 2 {
-				from, to := wordAt(g, at.X, at.Y)
-				s.anchor.X, s.head.X = from, to
-			} else {
-				s.anchor.X, s.head.X = 0, lineEnd(g, at.Y)
-			}
+			s.anchor, s.head = sel.unitAt(g, at)
+			sel.first = [2]domain.Point{s.anchor, s.head}
 		}
 	}
-	m.selection = s
-	return &selecting{selection: s}
+	return sel
 }
 
-func (s *selecting) motion(_ *Model, mouse tea.Mouse) {
-	s.head = domain.Point{
+// unitAt returns the ends of the word or line there.
+func (s *selecting) unitAt(g domain.Grid, at domain.Point) (from, to domain.Point) {
+	from, to = at, at
+	if s.clicks == 2 {
+		from.X, to.X = wordAt(g, at.X, at.Y)
+	} else {
+		from.X, to.X = 0, lineEnd(g, at.Y)
+	}
+	return from, to
+}
+
+func (s *selecting) motion(m *Model, mouse tea.Mouse) {
+	at := domain.Point{
 		X: min(max(mouse.X-s.content.X, 0), s.content.W-1),
 		Y: min(max(mouse.Y-s.content.Y, 0), s.content.H-1),
 	}
+	if s.whole {
+		if g, ok := m.backend.Grid(s.pane, s.scroll); ok {
+			s.anchor, s.head = s.first[0], s.first[1]
+			from, to := s.unitAt(g, at)
+			if before(from, s.anchor) {
+				s.anchor = from
+			}
+			if before(s.head, to) {
+				s.head = to
+			}
+		}
+		return
+	}
+	s.head = at
 	// Having dragged away, coming back is changing your mind, not a click.
 	if s.head != s.anchor {
 		s.link = nil

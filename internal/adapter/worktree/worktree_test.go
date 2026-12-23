@@ -100,6 +100,39 @@ func TestEnsureChecksOutABranchThatExists(t *testing.T) {
 	}
 }
 
+func TestEnsureBringsBackAWorktreeThatWasDeleted(t *testing.T) {
+	app := repo(t)
+	path := filepath.Join(filepath.Dir(app), "elsewhere")
+	run(t, app, "worktree", "add", "-q", "-b", "x", path)
+	tip := run(t, path, "rev-parse", "HEAD")
+	for _, leaveEmpty := range []bool{false, true} {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if leaveEmpty {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := Ensure(app, "x")
+		if err != nil || res != (Result{Path: path, Created: true}) {
+			t.Fatalf("empty directory %v: got %+v, %v; want it made again at %s", leaveEmpty, res, err, path)
+		}
+		if b, at := run(t, path, "branch", "--show-current"), run(t, path, "rev-parse", "HEAD"); b != "x" || at != tip {
+			t.Fatalf("it is on %q at %s, want x at %s", b, at, tip)
+		}
+	}
+
+	// A lock may mean a disk that is not plugged in.
+	run(t, app, "worktree", "lock", path)
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := Ensure(app, "x"); err == nil || !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("locked: got %+v, %v; want an error", res, err)
+	}
+}
+
 func TestEnsureRefusesWhatItCannotDo(t *testing.T) {
 	app := repo(t)
 	if _, err := Ensure(app, "bad..name"); err == nil || !strings.Contains(err.Error(), "not a branch name") {

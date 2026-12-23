@@ -1,0 +1,43 @@
+package e2e
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAgentWaitEndsWhenTheAgentLeavesItsWindow(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("agent", "wait", "1:1", "--until", "idle", "--timeout", "10s")
+
+	blocked, exit := make(chan ran, 1), make(chan ran, 1)
+	go func() { blocked <- tm.floe("", "agent", "wait", "1:1", "--until", "blocked", "--timeout", "10s") }()
+	go func() { exit <- tm.floe("", "agent", "wait", "1:1", "--until", "exit", "--timeout", "10s") }()
+	time.Sleep(time.Second) // for both to have seen the agent
+	tm.typeLine("quit")
+	if r := <-exit; r.code != 0 {
+		t.Errorf("--until exit: %+v", r)
+	}
+	if r := <-blocked; r.code != 3 || !strings.Contains(r.stderr, "the agent exited") {
+		t.Errorf("--until blocked: %+v; want exit 3 saying the agent exited", r)
+	}
+}
+
+// A script may start to wait only after a quick agent's window has closed.
+func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--no-focus", "--", "/bin/sh", "-c", "exit 0"))
+	tm.waitUntil("the window to close", func(string) bool {
+		return !strings.Contains(tm.mustFloe("agent", "list", "--all"), target)
+	})
+
+	tm.mustFloe("agent", "wait", target, "--until", "exit", "--timeout", "10s")
+	tm.expectExit(1, "no such window", "agent", "wait", target)
+	// A name that fits no window is more likely a slip.
+	tm.expectExit(1, "no such window", "agent", "wait", "1:reviewer", "--until", "exit")
+}

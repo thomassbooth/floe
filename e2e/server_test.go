@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -52,14 +53,7 @@ func TestACrashedServerIsReplaced(t *testing.T) {
 	tm.waitFor(" 2 sh ")
 	waitSaved(t, state, 2)
 
-	raw, err := os.ReadFile(filepath.Join(runtime, "floe", "default.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	pid := serverPID(t, runtime)
 	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +66,55 @@ func TestACrashedServerIsReplaced(t *testing.T) {
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitFor("╭─ 1 sh ")
 	again.waitFor("╭─ 2 sh ")
+}
+
+// Agents' hooks and scripts connect at any moment, this one included.
+func TestTheServerStopsWhileCommandsKeepConnecting(t *testing.T) {
+	runtime := runtimeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
+	tm.waitPrompts(1)
+	pid := serverPID(t, runtime)
+
+	stop := make(chan struct{})
+	var commands sync.WaitGroup
+	for range 8 {
+		commands.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				cmd := exec.Command(binary, "ls")
+				cmd.Env = tm.env
+				_ = cmd.Run()
+			}
+		})
+	}
+	defer commands.Wait()
+	defer close(stop)
+	time.Sleep(200 * time.Millisecond)
+
+	kill := exec.Command(binary, "kill-server")
+	kill.Env = tm.env
+	if out, err := kill.CombinedOutput(); err != nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Fatalf("kill-server: %v: %s", err, out)
+	}
+	tm.waitExit()
+}
+
+func serverPID(t *testing.T, runtime string) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(runtime, "floe", "default.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pid
 }
 
 func waitSaved(t *testing.T, state string, n int) {

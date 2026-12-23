@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -178,12 +179,26 @@ func (c *serverConn) inSession(target string, cmd domain.Command) domain.Result 
 	return Request(c.client, domain.Scripted{Session: w.Session, Command: cmd})
 }
 
-// absDir makes dir absolute, since the server runs elsewhere.
+// absDir makes dir absolute, since the server runs elsewhere. It refuses one
+// that is not there, which the server would swap for its own.
 func absDir(dir string) (string, error) {
 	if dir == "" {
 		return os.Getwd()
 	}
-	return filepath.Abs(dir)
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", fmt.Errorf("%s: no such directory", dir)
+	case err != nil:
+		return "", err
+	case !info.IsDir():
+		return "", fmt.Errorf("%s: not a directory", dir)
+	}
+	return dir, nil
 }
 
 // programFor resolves the program with this environment, since the

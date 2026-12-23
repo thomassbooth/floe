@@ -52,7 +52,8 @@ Commands:
   wait TARGET [--until STATE] [--timeout D]
         wait until the agent is idle, working or blocked; done, which is
         not working (the default); or exit, which is its window closed or
-        the agent gone
+        the agent gone. If it exits first, a wait for anything else
+        exits with 3
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
         --scrollback; --lines prints only the last N lines

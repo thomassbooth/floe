@@ -246,6 +246,17 @@ func (tm *term) click(x, y int) {
 	tm.send(fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<0;%d;%dm", x+1, y+1, x+1, y+1))
 }
 
+// resize changes the size of the terminal floe runs in.
+func (tm *term) resize(w, h int) {
+	tm.t.Helper()
+	tm.mu.Lock()
+	tm.emu.Resize(w, h)
+	tm.mu.Unlock()
+	if err := pty.Setsize(tm.pty, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)}); err != nil {
+		tm.t.Fatal(err)
+	}
+}
+
 func (tm *term) screen() string {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()

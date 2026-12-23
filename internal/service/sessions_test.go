@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -152,4 +153,23 @@ func TestServiceCyclesThroughSessions(t *testing.T) {
 	c.layoutUntil(named("1")) // past the end, back to the start
 	c.apply(domain.CycleSession{Delta: -1})
 	c.layoutUntil(named("work"))
+}
+
+func TestServiceDetachesClientsThatConnectWhileItStops(t *testing.T) {
+	host := newFakeHost()
+	host.slowDirs = make(chan struct{})
+	h := startWithStore(t, host, &fakeStore{})
+	h.open()
+	h.cancel()
+	// Stopping waits for the last save, which waits for slowDirs.
+	time.Sleep(50 * time.Millisecond)
+	during := h.connect()
+	close(host.slowDirs)
+	h.stopped()
+	after := h.connect()
+	for name, c := range map[string]*testClient{"during": during, "after": after} {
+		if d := c.detached(); !errors.Is(d.Err, errStopped) {
+			t.Errorf("%s: detached with %v, want %v", name, d.Err, errStopped)
+		}
+	}
 }

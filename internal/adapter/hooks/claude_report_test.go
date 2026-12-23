@@ -37,6 +37,7 @@ func TestClaudeReport(t *testing.T) {
 	}{
 		{"prompt", capturedPrompt, []domain.ReportAgent{{State: domain.AgentWorking}}},
 		{"start", `{"hook_event_name":"SessionStart","source":"startup"}`, []domain.ReportAgent{{State: domain.AgentIdle, NewConversation: true}}},
+		{"clear", `{"hook_event_name":"SessionStart","source":"clear"}`, []domain.ReportAgent{{State: domain.AgentIdle, NewConversation: true, Replaces: true}}},
 		{"compact", `{"hook_event_name":"SessionStart","source":"compact"}`, []domain.ReportAgent{{State: domain.AgentIdle}}},
 		{"starting a subagent", capturedAgentPre, []domain.ReportAgent{
 			{State: domain.AgentWorking},
@@ -62,14 +63,14 @@ func TestClaudeReport(t *testing.T) {
 			task(domain.TaskReport{ID: "af7b4a53b10b76638", Kind: "Explore", Description: "List text files", State: domain.AgentIdle}),
 		}},
 		{"background subagent launched", backgroundLaunched, []domain.ReportAgent{
-			task(domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking, Trailing: true}),
+			task(domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking, Background: true, Trailing: true}),
 		}},
 		{"stop", capturedStop, []domain.ReportAgent{
 			{State: domain.AgentIdle, Settled: true},
 		}},
 		{"stop with a subagent in the background", backgroundStop, []domain.ReportAgent{{
 			State: domain.AgentIdle, Settled: true,
-			Running: []domain.TaskReport{{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking}},
+			Running: []domain.TaskReport{{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking, Background: true}},
 		}}},
 		{"stop from an older version", `{"hook_event_name":"Stop"}`, []domain.ReportAgent{{State: domain.AgentIdle}}},
 		{"agent result without an ID", `{"hook_event_name":"PostToolUse","tool_name":"Task","tool_response":"done"}`, []domain.ReportAgent{{State: domain.AgentWorking}}},

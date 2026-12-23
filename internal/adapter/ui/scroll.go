@@ -66,7 +66,7 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 // setScroll drops a selection in that pane, since its cells no longer
 // line up.
 func (m *Model) setScroll(pane domain.PaneID, lines, history int) {
-	if s := m.selection; s != nil && s.pane == pane && m.scroll[pane] != lines {
+	if s := m.selection; s != nil && s.pane == pane && s.scroll != lines {
 		m.dropSelection()
 	}
 	if lines <= 0 {
@@ -89,6 +89,9 @@ func (m *Model) holdScrolledViews() {
 		}
 		if grown := st.Scrollback - m.seen[pane]; grown > 0 {
 			lines += grown
+			if s := m.selection; s != nil && s.pane == pane {
+				s.scroll = lines // still on the same text
+			}
 		}
 		m.setScroll(pane, min(lines, st.Scrollback), st.Scrollback)
 	}

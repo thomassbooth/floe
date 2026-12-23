@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"errors"
-	"math"
-)
+import "errors"
 
 // ErrUnknownWindow means the session does not hold the window.
 var ErrUnknownWindow = errors.New("unknown window")
@@ -88,19 +85,6 @@ func abs(v int) int {
 		return -v
 	}
 	return v
-}
-
-// scale maps r proportionally from one area to another. It scales edges, not
-// sizes, so windows that touched still touch.
-func scale(r, from, to Rect) Rect {
-	sx := func(x int) int {
-		return to.X + int(math.Round(float64(x-from.X)*float64(to.W)/float64(from.W)))
-	}
-	sy := func(y int) int {
-		return to.Y + int(math.Round(float64(y-from.Y)*float64(to.H)/float64(from.H)))
-	}
-	x0, y0 := sx(r.X), sy(r.Y)
-	return Rect{X: x0, Y: y0, W: sx(r.Right()) - x0, H: sy(r.Bottom()) - y0}
 }
 
 // clamp limits v to [lo, hi]; when the range is empty, hi wins.

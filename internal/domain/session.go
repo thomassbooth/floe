@@ -38,8 +38,9 @@ type Session struct {
 	windows map[WindowID]*Window
 	panes   map[PaneID]WindowID
 	stack   *Stack
-	// restore holds the free frame of maximized and snapped windows.
-	restore map[WindowID]Rect
+	spots   map[WindowID]spot
+	// restore holds the free spot of maximized and snapped windows.
+	restore map[WindowID]spot
 	// history lists windows from least to most recently focused.
 	history []WindowID
 	// minimized lists minimized windows, the most recently minimized last.
@@ -57,7 +58,8 @@ func NewSession(id SessionID, name string) *Session {
 		windows: make(map[WindowID]*Window),
 		panes:   make(map[PaneID]WindowID),
 		stack:   NewStack(),
-		restore: make(map[WindowID]Rect),
+		spots:   make(map[WindowID]spot),
+		restore: make(map[WindowID]spot),
 	}
 }
 
@@ -71,20 +73,8 @@ func (s *Session) Name() string { return s.name }
 func (s *Session) Area() Rect { return s.area }
 
 // SetArea sets the screen area windows are placed in, scaling them with it.
-func (s *Session) SetArea(r Rect) {
-	old := s.area
-	s.area = r
-	if old.Empty() || r.Empty() || old == r {
-		return
-	}
-	for _, id := range s.stack.IDs() {
-		f, _ := s.stack.Frame(id)
-		s.stack.SetFrame(id, scale(f, old, r))
-	}
-	for id, f := range s.restore {
-		s.restore[id] = scale(f, old, r)
-	}
-}
+// Back at an earlier area, windows not moved since are back where they were.
+func (s *Session) SetArea(r Rect) { s.area = r }
 
 // Len returns the number of windows.
 func (s *Session) Len() int { return len(s.windows) }
@@ -110,18 +100,18 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 	if err != nil {
 		return Window{}, fmt.Errorf("open window: split %w", err)
 	}
-	frame := s.area
-	if ok {
-		f, _ := s.stack.Frame(cur.ID)
-		if keep, open, ok := split(f, dir); ok {
-			s.stack.SetFrame(cur.ID, keep)
-			delete(s.restore, cur.ID)
-			frame = open
-		} else {
-			frame = Rect{X: f.X + 2, Y: f.Y + 1, W: f.W, H: f.H}
-		}
+	if !ok {
+		return s.add(title, pane, s.area), nil
 	}
-	return s.add(title, pane, frame), nil
+	was := s.spots[cur.ID]
+	f := was.in(s.area)
+	keep, open, ok := split(f, dir)
+	if !ok {
+		return s.add(title, pane, Rect{X: f.X + 2, Y: f.Y + 1, W: f.W, H: f.H}), nil
+	}
+	s.put(cur.ID, keep, was)
+	delete(s.restore, cur.ID)
+	return s.add(title, pane, open, was), nil
 }
 
 // OpenAt adds and focuses a window showing pane at frame, kept on screen;
@@ -155,14 +145,23 @@ func (s *Session) canOpen(pane PaneID) error {
 	return nil
 }
 
-func (s *Session) add(title string, pane PaneID, frame Rect) Window {
+func (s *Session) add(title string, pane PaneID, frame Rect, from ...spot) Window {
 	s.lastWindow++
 	w := &Window{ID: s.lastWindow, Pane: pane, Title: title}
 	s.windows[w.ID] = w
 	s.panes[w.Pane] = w.ID
-	s.stack.Add(w.ID, fit(frame, s.area))
+	s.stack.Add(w.ID)
+	s.put(w.ID, fit(frame, s.area), from...)
 	s.touch(w.ID)
 	return *w
+}
+
+// put gives a window a frame and reports whether it changed. from is as for
+// spotAt.
+func (s *Session) put(id WindowID, frame Rect, from ...spot) bool {
+	old, had := s.spots[id]
+	s.spots[id] = spotAt(frame, s.area, from...)
+	return !had || old.in(s.area) != frame
 }
 
 func (s *Session) occupied(frame Rect) bool {
@@ -181,8 +180,9 @@ func (s *Session) CloseWindow(id WindowID) error {
 	if !ok {
 		return fmt.Errorf("close window %d: %w", id, ErrUnknownWindow)
 	}
-	gone, _ := s.stack.Frame(id)
+	gone := s.spots[id]
 	s.stack.Remove(id)
+	delete(s.spots, id)
 	delete(s.windows, id)
 	delete(s.panes, w.Pane)
 	delete(s.restore, id)
@@ -200,7 +200,8 @@ func (s *Session) CloseWindow(id WindowID) error {
 
 // absorb gives gone's space to the windows that exactly tile one of its
 // sides, preferring the side with the most recently focused window.
-func (s *Session) absorb(gone Rect) {
+func (s *Session) absorb(was spot) {
+	gone := was.in(s.area)
 	var best []WindowID
 	bestRank := -1
 	for _, side := range []Direction{Left, Right, Up, Down} {
@@ -217,8 +218,8 @@ func (s *Session) absorb(gone Rect) {
 		}
 	}
 	for _, id := range best {
-		f, _ := s.stack.Frame(id)
-		s.stack.SetFrame(id, grow(f, gone))
+		own := s.spots[id]
+		s.put(id, grow(own.in(s.area), gone), own, was)
 		delete(s.restore, id)
 	}
 }
@@ -235,7 +236,7 @@ func (s *Session) coveringSide(gone Rect, side Direction) ([]WindowID, bool) {
 		if s.windows[id].Pinned {
 			continue // it was placed by hand, so it keeps its size
 		}
-		f, _ := s.stack.Frame(id)
+		f := s.spots[id].in(s.area)
 		var touches bool
 		var sp span
 		switch side {
@@ -311,9 +312,10 @@ func (s *Session) Snapshot() Snapshot {
 	}
 	for _, p := range slices.Concat(hidden, placements) {
 		w := s.windows[p.Window]
+		var free Rect
 		restore, held := s.restore[w.ID]
 		if held {
-			restore = fit(restore, s.area)
+			free = fit(restore.in(s.area), s.area)
 		}
 		snap.Windows = append(snap.Windows, WindowView{
 			ID:        w.ID,
@@ -328,7 +330,7 @@ func (s *Session) Snapshot() Snapshot {
 			Maximized: held && p.Frame == s.area,
 			Minimized: s.isMinimized(w.ID),
 			Pinned:    w.Pinned,
-			Restore:   restore,
+			Restore:   free,
 			Agent:     w.Agent,
 		})
 	}
@@ -346,14 +348,14 @@ func (s *Session) placements() []Placement {
 	return out
 }
 
-// frame returns the stored frame fitted to the area, which differs only
-// while the area is too small.
+// frame returns where a window is shown: its spot, fitted to the area in case
+// that is too small.
 func (s *Session) frame(id WindowID) (Rect, bool) {
-	f, ok := s.stack.Frame(id)
+	p, ok := s.spots[id]
 	if !ok {
 		return Rect{}, false
 	}
-	return fit(f, s.area), true
+	return fit(p.in(s.area), s.area), true
 }
 
 // pick is Target for methods that report only whether they changed anything.

@@ -211,6 +211,12 @@ subagent orders its own reports. The window shows the agent and its
 subagents together: blocked when one of them asks, and at work while one
 still runs, even after the agent itself has stopped.
 
+An agent can run another, as with `claude -p` from a script, and that one
+inherits `FLOE_PANE` and so reports for the same window. Reports carry the
+`Conversation` they are from, Claude Code's `session_id`, and one that starts
+while the agent's own goes on is a nested agent's, whose reports are refused.
+`/clear` and `/resume` start another in the same program, so those take over.
+
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, since on macOS that takes
 `lsof`, and reads the repository's `HEAD` on every look, so a checkout
@@ -225,8 +231,11 @@ Hooks do not run for everything, though: Claude Code runs none when
 escape cuts a turn short or says no to a question. So when the screen
 changes to a state a rule matched, `Sure` on the notice as opposed to a
 state assumed for want of a sign, that stands in for the missing report
-until the agent's next one. Only a change counts, since the screen still
-shows the agent at rest for a moment after a hook says it took a prompt.
+until the agent's next one. It goes for the subagents too: those of an
+interrupted agent have finished unless they run in the background, and none
+waits for an answer once the window asks for none. Only a change counts,
+since the screen still shows the agent at rest for a moment after a hook says
+it took a prompt.
 That is why idle rules have to be as strict as blocked ones: Claude Code
 titles itself idle while it asks, so its idle rule also checks that no
 dialog is open.
@@ -276,6 +285,10 @@ as one paste, which it puts in its input box and does not submit. So the
 service holds a prompt (`service/prompts.go`) until `PaneHost.ReadsPrompts`
 says the agent has turned on bracketed paste, and refuses it if that never
 comes. Agents without `pastes` in `adapter/terminal/agents.go` get it at once.
+What the service knows of an agent can lag behind its window, and enter picks
+the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
+itself, under the lock that its output needs, and types only if it shows no
+question.
 
 `floe agent install claude` also writes floe's skill for Claude Code,
 `adapter/hooks/claude_skill.md`, which is built into the binary, to

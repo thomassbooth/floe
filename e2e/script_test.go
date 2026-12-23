@@ -287,6 +287,25 @@ func namedDir(t *testing.T, name string) string {
 	return dir
 }
 
+func TestCommandsRefuseADirectoryThatIsNotThere(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	gone := filepath.Join(t.TempDir(), "gone")
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tm.expectExit(1, gone+": no such directory", "new-window", "-c", gone)
+	tm.expectExit(1, gone+": no such directory", "split-right", "-c", gone)
+	tm.expectExit(1, gone+": no such directory", "new", "-s", "other", "-c", gone)
+	tm.expectExit(1, gone+": no such directory", "agent", "start", "--dir", gone, "--", "sleep", "60")
+	tm.expectExit(1, file+": not a directory", "new-window", "-c", file)
+	if out := tm.mustFloe("new-window"); strings.TrimSpace(out) != "1:2" {
+		t.Fatalf("a refused command opened a window: the next one is %s", out)
+	}
+}
+
 func TestCommandsExplainMistakes(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
