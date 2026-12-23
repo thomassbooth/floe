@@ -21,7 +21,8 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	var left strings.Builder
 	left.WriteString(badge.Render(m.sessionLabel()))
 	left.WriteString(bar.Render(" "))
-	for _, tab := range m.statusTabs() {
+	tabs := m.statusTabs()
+	for _, tab := range tabs {
 		style := dim
 		switch {
 		case tab.window.Focused:
@@ -96,6 +97,13 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	if need > 0 && lipgloss.Width(l)+need > width {
 		l = ansi.Truncate(l, max(width-need, 0), dim.Render("…"))
 	}
+	spots.badge = newSpan(0, m.badgeWidth(), lipgloss.Width(l))
+	for _, tab := range tabs {
+		// Only as much of the tab as was not cut off.
+		if tab.span = newSpan(tab.x0, tab.x1-tab.x0, lipgloss.Width(l)); tab.span != (span{}) {
+			spots.tabs = append(spots.tabs, tab)
+		}
+	}
 	room := width - lipgloss.Width(l) - 1
 	switch {
 	case lead == "" || lipgloss.Width(lead+right) <= room:
@@ -118,9 +126,10 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	return ansi.Truncate(l+bar.Render(strings.Repeat(" ", gap))+right, width, ""), spots
 }
 
-// barSpots are the status bar's clickable buttons.
+// barSpots are what can be clicked in the status bar, where it shows.
 type barSpots struct {
-	toggle, agents span
+	badge, toggle, agents span
+	tabs                  []statusTab
 }
 
 // span is a run of columns in the status bar, [x0, x1).
@@ -137,12 +146,11 @@ func newSpan(x0, width, barWidth int) span {
 
 func (s span) has(x int) bool { return x >= s.x0 && x < s.x1 }
 
-// statusTab covers columns [x0, x1).
 type statusTab struct {
+	span
 	window domain.WindowView
 	label  string
 	marker agentLook
-	x0, x1 int
 }
 
 const (
@@ -172,8 +180,8 @@ func (m Model) tabMarker(w domain.WindowView) agentLook {
 // maxTabLabel keeps one long title from crowding out the other tabs.
 const maxTabLabel = 24
 
-// statusTabs is shared by drawing and clicks, so a click always lands on
-// the tab drawn there.
+// statusTabs gives every tab its place, including those the bar has no room
+// for. Clicks go by barSpots.
 func (m Model) statusTabs() []statusTab {
 	windows := slices.Clone(m.snap.Windows)
 	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
@@ -187,7 +195,7 @@ func (m Model) statusTabs() []statusTab {
 		if marker.marker != "" {
 			width += 1 + lipgloss.Width(marker.marker) // a space, then the marker
 		}
-		tabs[i] = statusTab{window: w, label: label, marker: marker, x0: x, x1: x + width}
+		tabs[i] = statusTab{window: w, label: label, marker: marker, span: span{x0: x, x1: x + width}}
 		x += width
 	}
 	return tabs
