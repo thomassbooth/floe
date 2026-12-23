@@ -463,6 +463,12 @@ func waitForFile(t *testing.T, path, want string) {
 	}
 }
 
+// hookStatus is what floe agent status says, whatever its columns are.
+func (tm *term) hookStatus() string {
+	tm.t.Helper()
+	return strings.Join(strings.Fields(tm.mustFloe("agent", "status")), " ")
+}
+
 func TestAgentInstallClaudeHooks(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
@@ -473,13 +479,13 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: not installed") || !strings.Contains(out, "server:       running, 0 agents") {
+	if out := tm.hookStatus(); !strings.Contains(out, `until "floe agent install NAME": claude`) || !strings.Contains(out, "server: running, 0 agents") {
 		t.Fatalf("status:\n%s", out)
 	}
 	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Added floe's hooks to "+settings) {
 		t.Fatalf("install:\n%s", out)
 	}
-	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: installed") {
+	if out := tm.hookStatus(); !strings.Contains(out, "claude hooks: installed") {
 		t.Fatalf("status:\n%s", out)
 	}
 	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "already") {
@@ -489,7 +495,7 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	if got, _ := os.ReadFile(settings); string(got) != "{\n  \"model\": \"opus\"\n}\n" {
 		t.Fatalf("after uninstall: %q", got)
 	}
-	tm.expectExit(2, ", not \"gemini\"", "agent", "install", "gemini")
+	tm.expectExit(2, "nothing to install for \"gemini\"", "agent", "install", "gemini")
 }
 
 // putClaude puts a claude in dir that only tells its version, or fails if that
@@ -531,25 +537,25 @@ func TestAgentInstallGoesByTheVersionOfClaudeCode(t *testing.T) {
 		leftOut string
 		has     []string
 	}{
-		{"", "not installed", "Added floe's hooks", "(PermissionRequest, Interrupt, SubagentStart), as floe could not tell the version", nil},
-		{"2.1.99", "out of date", "Added floe's hooks", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
-		{"2.1.99", "installed in", "already in", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
-		{"2.1.355", "out of date", "Added floe's hooks", "", events},
-		{"2.1.355", "installed in", "already in", "", events},
-		{"", "installed in", "already in", "", events},
-		{"2.0.44", "out of date", "Added floe's hooks", "(PermissionRequest, Interrupt), which Claude Code 2.0.44 does not know", events[:1]},
+		{"", `until "floe agent install NAME": claude`, "Added floe's hooks", "(PermissionRequest, Interrupt, SubagentStart), as floe could not tell the version", nil},
+		{"2.1.99", "claude hooks: out of date", "Added floe's hooks", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
+		{"2.1.99", "claude hooks: installed in", "already in", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
+		{"2.1.355", "claude hooks: out of date", "Added floe's hooks", "", events},
+		{"2.1.355", "claude hooks: installed in", "already in", "", events},
+		{"", "claude hooks: installed in", "already in", "", events},
+		{"2.0.44", "claude hooks: out of date", "Added floe's hooks", "(PermissionRequest, Interrupt), which Claude Code 2.0.44 does not know", events[:1]},
 	} {
 		if err := putClaude(bin, step.version); err != nil {
 			t.Fatal(err)
 		}
-		if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: "+step.before) {
+		if out := tm.hookStatus(); !strings.Contains(out, step.before) {
 			t.Fatalf("status with version %q:\n%s", step.version, out)
 		}
 		out := tm.mustFloe("agent", "install", "claude")
 		if !strings.Contains(out, step.install) || !strings.Contains(out, step.leftOut) || strings.Contains(out, "Left out") != (step.leftOut != "") {
 			t.Fatalf("install with version %q:\n%s", step.version, out)
 		}
-		if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude hooks: installed") {
+		if out := tm.hookStatus(); !strings.Contains(out, "claude hooks: installed") {
 			t.Fatalf("status after an install with version %q:\n%s", step.version, out)
 		}
 		if got := floesEvents(t, settings, events); !slices.Equal(got, step.has) {
@@ -598,7 +604,7 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(got), "---\nname: floe\n") || !strings.Contains(string(got), "floe rename-window") {
 		t.Fatalf("the skill: %v\n%s", err, got)
 	}
-	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude skill: installed in "+skill) {
+	if out := tm.hookStatus(); !strings.Contains(out, "claude skill: installed in "+skill) {
 		t.Fatalf("status:\n%s", out)
 	}
 	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "floe's skill is already in") {
@@ -609,7 +615,7 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 	if err := os.WriteFile(skill, []byte("---\nname: floe\n---\n<!-- Installed by floe: old -->\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, "claude skill: out of date") {
+	if out := tm.hookStatus(); !strings.Contains(out, "claude skill: out of date") {
 		t.Fatalf("status:\n%s", out)
 	}
 	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Updated floe's skill in "+skill) {

@@ -10,31 +10,29 @@ import (
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-// harnessNames names those whose hooks floe knows, as in "a, b or c".
-func harnessNames() string {
+func harnessNames() []string {
 	var names []string
 	for _, h := range hooks.Harnesses() {
 		names = append(names, h.Name)
 	}
-	last := len(names) - 1
-	return strings.Join(names[:last], ", ") + " or " + names[last]
+	return names
 }
 
 // hookTarget reads the arguments of install and uninstall: the agent, and the
 // file with its hooks.
 func hookTarget(name string, args []string) (hooks.Harness, string, error) {
 	flags := newFlags("agent " + name)
-	settings := flags.String("settings", "", "the file to change")
+	settings := flags.String("settings", "", "the file or directory to change")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return hooks.Harness{}, "", err
 	}
-	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+harnessNames()); err != nil {
+	if err := wantArgs(flags, rest, 1, 1, "the agent, one of "+strings.Join(harnessNames(), ", ")); err != nil {
 		return hooks.Harness{}, "", err
 	}
 	h, ok := hooks.HarnessNamed(rest[0])
 	if !ok {
-		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, harnessNames(), rest[0]))
+		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has nothing to %[1]s for %[2]q, only for %[3]s. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, rest[0], strings.Join(harnessNames(), ", ")))
 	}
 	path := *settings
 	if path == "" {
@@ -52,7 +50,7 @@ func installAgent(args []string) error {
 	if err != nil {
 		return err
 	}
-	if printInstalled(ch) {
+	if printInstalled(h, ch) {
 		fmt.Print(h.Installed)
 	}
 	fmt.Print(ch.Note)
@@ -73,18 +71,25 @@ func uninstallAgent(args []string) error {
 	return uninstallSkill(h.Skill, h.Skill.Path(path))
 }
 
-// printInstalled reports whether the hooks were not there yet.
-func printInstalled(ch hooks.Change) bool {
+// printInstalled reports whether what floe adds was not there yet.
+func printInstalled(h hooks.Harness, ch hooks.Change) bool {
 	if !ch.Changed {
-		fmt.Printf("floe's hooks are already in %s\n", ch.Path)
+		fmt.Printf("floe's %s already in %s\n", isOrAre(h), ch.Path)
 		return false
 	}
-	fmt.Printf("Added floe's hooks to %s", ch.Path)
+	fmt.Printf("Added floe's %s to %s", h.Adds(), ch.Path)
 	if ch.Backup != "" {
 		fmt.Printf(", keeping the old file in %s", ch.Backup)
 	}
 	fmt.Println(".")
 	return true
+}
+
+func isOrAre(h hooks.Harness) string {
+	if h.Adds() == hooks.AddsHooks {
+		return h.Adds() + " are"
+	}
+	return h.Adds() + " is"
 }
 
 func installSkill(skill *hooks.Skill, path string) error {
@@ -111,10 +116,10 @@ func uninstallHooks(h hooks.Harness, path string) error {
 		return err
 	}
 	if !ch.Changed {
-		fmt.Printf("floe has no hooks in %s\n", ch.Path)
+		fmt.Printf("floe has no %s in %s\n", h.Adds(), ch.Path)
 		return nil
 	}
-	fmt.Printf("Removed %d hooks of floe's from %s", ch.Removed, ch.Path)
+	fmt.Printf("Removed floe's %s from %s", h.Adds(), ch.Path)
 	if ch.Backup != "" {
 		fmt.Printf(", keeping the old file in %s", ch.Backup)
 	}
@@ -153,75 +158,96 @@ func (a *App) agentStatus(args []string) error {
 	conn, err := a.connectServer()
 	switch {
 	case errors.Is(err, a.opts.NotRunning):
-		fmt.Println("server:       not running")
+		statusLine("server", "not running")
 	case err != nil:
-		fmt.Printf("server:       %v\n", err)
+		statusLine("server", err.Error())
 	default:
 		defer conn.Close()
 		windows, recent, err := conn.windows()
 		if err != nil {
 			return err
 		}
-		fmt.Printf("server:       running, %s\n", count(len(activeOnly(windows)), "agent", "agents"))
+		statusLine("server", "running, "+count(len(activeOnly(windows)), "agent", "agents"))
 		if here != 0 {
 			if w, err := script.ResolveTarget(".", windows, script.Place{Pane: here, Recent: recent}); err == nil {
 				what := "no agent"
 				if w.Agent.Active() {
 					what = w.Agent.Kind + " " + w.Agent.Status()
 				}
-				fmt.Printf("this window:  %s, %s\n", w.Target(), what)
+				statusLine("this window", w.Target()+", "+what)
 			}
 		}
 	}
 	if here == 0 {
-		fmt.Println("this window:  none, not run inside floe")
+		statusLine("this window", "none, not run inside floe")
 	}
 
+	var missing []string
 	for _, h := range hooks.Harnesses() {
 		path := *settings
 		if path == "" || h.Name != hooks.DefaultHarness {
 			if path, err = h.SettingsPath(os.Getenv); err != nil {
-				return err
+				statusLine(h.Name+" "+h.Adds(), err.Error())
+				continue
 			}
 		}
 		st, err := h.Status(path)
-		printHookStatus(h.Name, path, st, err)
+		if err == nil && st.None() {
+			missing = append(missing, h.Name)
+		} else {
+			printHookStatus(h, path, st, err)
+		}
 		if h.Skill != nil {
 			printSkillStatus(h.Name, h.Skill, h.Skill.Path(path))
 		}
 	}
+	if len(missing) > 0 {
+		fmt.Printf("\nfloe goes by the screen of these, until \"floe agent install NAME\":\n        %s\n", wrapped(missing))
+	}
 	return nil
 }
 
-func printHookStatus(agent, path string, st hooks.Status, err error) {
-	fmt.Printf("%-13s ", agent+" hooks:")
+// statusLine keeps what is said of each thing in one column.
+func statusLine(what, how string) { fmt.Printf("%-*s %s\n", statusWidth, what+":", how) }
+
+// statusWidth fits the longest name that floe has something for.
+var statusWidth = func() int {
+	width := 0
+	for _, h := range hooks.Harnesses() {
+		width = max(width, len(h.Name+" "+h.Adds()+":"))
+	}
+	return width
+}()
+
+func printHookStatus(h hooks.Harness, path string, st hooks.Status, err error) {
+	how := fmt.Sprintf("out of date in %s; floe agent install %s updates it", path, h.Name)
 	switch {
 	case err != nil:
-		fmt.Println(err)
+		how = err.Error()
 	case st.Current():
-		fmt.Printf("installed in %s\n", path)
-	case st.None():
-		fmt.Printf("not installed; floe agent install %s adds them to %s\n", agent, path)
-	default:
-		fmt.Printf("out of date in %s; floe agent install %s updates them\n", path, agent)
+		how = "installed in " + path
 	}
+	statusLine(h.Name+" "+h.Adds(), how)
 }
 
+// printSkillStatus says nothing of a skill that is not there: it comes with the
+// hooks.
 func printSkillStatus(agent string, skill *hooks.Skill, path string) {
-	fmt.Printf("%-13s ", agent+" skill:")
 	st, err := skill.State(path)
+	var how string
 	switch {
 	case err != nil:
-		fmt.Println(err)
+		how = err.Error()
 	case st == hooks.SkillCurrent:
-		fmt.Printf("installed in %s\n", path)
+		how = "installed in " + path
 	case st == hooks.SkillStale:
-		fmt.Printf("out of date in %s; floe agent install %s updates it\n", path, agent)
+		how = fmt.Sprintf("out of date in %s; floe agent install %s updates it", path, agent)
 	case st == hooks.SkillForeign:
-		fmt.Printf("%s is not floe's\n", path)
+		how = path + " is not floe's"
 	default:
-		fmt.Printf("not installed; floe agent install %s adds it in %s\n", agent, path)
+		return
 	}
+	statusLine(agent+" skill", how)
 }
 
 // reportHint is for when an agent, perhaps of no known kind, leaves floe

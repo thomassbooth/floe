@@ -29,8 +29,8 @@ func TestAgentInstallExtensions(t *testing.T) {
 	}
 	for _, name := range []string{"pi", "omp"} {
 		file := filepath.Join(dir, "floe-"+name+".js")
-		says("not installed; floe agent install "+name+" adds them to "+dir, "agent", "status")
-		says("Added floe's hooks to "+dir, "agent", "install", name)
+		says("floe goes by the screen of these", "agent", "status")
+		says("Added floe's extension to "+dir, "agent", "install", name)
 		says("already in "+dir, "agent", "install", name)
 		installed, err := os.ReadFile(file)
 		if err != nil {
@@ -40,13 +40,13 @@ func TestAgentInstallExtensions(t *testing.T) {
 			t.Fatal(err)
 		}
 		says("out of date in "+dir+"; floe agent install "+name, "agent", "status")
-		says("Added floe's hooks to "+dir, "agent", "install", name)
+		says("Added floe's extension to "+dir, "agent", "install", name)
 		if again, _ := os.ReadFile(file); string(again) != string(installed) {
 			t.Fatalf("an update left:\n%s", again)
 		}
 	}
-	says("Removed 1 hooks of floe's from "+dir, "agent", "uninstall", "pi")
-	says("Removed 1 hooks of floe's from "+dir, "agent", "uninstall", "omp")
+	says("Removed floe's extension from "+dir, "agent", "uninstall", "pi")
+	says("Removed floe's extension from "+dir, "agent", "uninstall", "omp")
 	if left, _ := os.ReadDir(dir); len(left) != 1 || left[0].Name() != "mine.ts" {
 		t.Errorf("uninstalling left %v", left)
 	}

@@ -1,0 +1,162 @@
+package hooks
+
+import (
+	"cmp"
+	"encoding/json"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/harness"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+var qoder = Harness{
+	Name: harness.Qoder,
+	SettingsPath: func(getenv func(string) string) (string, error) {
+		return below(getenv, "QODER_CONFIG_DIR", ".qoder", "settings.json")
+	},
+	Install:   qoderHooks.install,
+	Uninstall: qoderHooks.uninstall,
+	Status:    qoderHooks.status,
+	Installed: `Qoder CLI in a floe window now tells floe what it does, from its next start.
+Outside floe the hooks do nothing.
+`,
+	Read: readQoder,
+}
+
+var qoderHooks = hookFile{
+	events: []string{
+		"SessionStart",
+		"UserPromptSubmit",
+		"PreToolUse",
+		"PostToolUse",
+		"PostToolUseFailure",
+		"Notification",
+		"SubagentStart",
+		"SubagentStop",
+		"Stop",
+		"StopFailure",
+		"QueryEnd",
+		"SessionEnd",
+	},
+	command: quietHook(harness.Qoder),
+}
+
+type qoderInput struct {
+	ClaudeInput
+	ErrorDetails string `json:"error_details"`
+	// Prompt is what a notification says of the dialog on the screen.
+	Prompt struct {
+		Tool  string `json:"toolName"`
+		Call  string `json:"toolUseId"`
+		Input struct {
+			Questions []struct{ Question string } `json:"questions"`
+		} `json:"input"`
+	} `json:"details"`
+}
+
+func readQoder(data []byte) (Report, error) {
+	in, err := readInput[qoderInput](data)
+	if err != nil {
+		return Report{}, err
+	}
+	who := lifecycle.Origin{Harness: harness.Qoder, Conversation: in.SessionID}
+	r := Report{Who: who}
+	say := func(what lifecycle.Claim) {
+		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	}
+	if in.AgentID != "" {
+		// Its end goes unsaid if it is stopped, so it is not taken to be in the
+		// background, and its tool calls do not count: they would bring it back
+		// after its parent's turn, for good.
+		who.Child = in.AgentID
+		switch in.Event {
+		case "SubagentStart":
+			say(lifecycle.Began{Kind: in.AgentType})
+		case "SubagentStop":
+			say(lifecycle.Ended{Reason: agent.Finished})
+		case "StopFailure":
+			say(lifecycle.Ended{Reason: agent.Crashed})
+		case "Notification", "PostToolUse", "PostToolUseFailure":
+			// The main agent has its dialogs instead, until the call is over.
+			who.Child = ""
+			if in.Event != "Notification" {
+				say(lifecycle.ToolEnded{Call: agent.ToolCallID(in.ToolUseID)})
+			} else if what := in.dialog(); what != nil {
+				say(what)
+			}
+		}
+		return r, nil
+	}
+
+	r.Dir = in.Dir
+	call := agent.ToolCallID(in.ToolUseID)
+	switch in.Event {
+	case "SessionStart":
+		say(lifecycle.Began{})
+	case "UserPromptSubmit":
+		// It is not known since when QueryEnd tells of an interrupt, and nothing
+		// says that permission was given.
+		say(lifecycle.PromptTaken{EndUnsaid: true})
+	case "PreToolUse":
+		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		if in.ToolName == "Agent" {
+			var t struct {
+				Kind  string `json:"subagent_type"`
+				About string `json:"description"`
+			}
+			_ = json.Unmarshal(in.ToolInput, &t)
+			say(lifecycle.ChildAnnounced{Details: lifecycle.Details{Call: call, Kind: t.Kind, About: t.About}})
+		}
+	case "PostToolUse", "PostToolUseFailure":
+		say(lifecycle.ToolEnded{Call: call})
+	case "Notification":
+		if what := in.dialog(); what != nil {
+			say(what)
+		} else if in.NotificationType == "idle_prompt" {
+			say(lifecycle.TurnEnded{How: agent.EndUnknown})
+		}
+	case "Stop":
+		say(lifecycle.TurnEnded{How: agent.Completed})
+	case "StopFailure":
+		say(lifecycle.TurnEnded{How: agent.Failed, Why: cmp.Or(in.ErrorDetails, in.Error)})
+	case "QueryEnd":
+		// It comes after the two above, and alone when a turn is interrupted.
+		how := agent.EndUnknown
+		switch in.Reason {
+		case "end_turn":
+			how = agent.Completed
+		case "abort":
+			how = agent.Interrupted
+		case "error":
+			how = agent.Failed
+		}
+		say(lifecycle.TurnEnded{How: how})
+	case "SessionEnd":
+		// It goes on after /clear and /resume, and otherwise its process tells.
+		say(lifecycle.TurnEnded{How: agent.Interrupted})
+	}
+	return r, nil
+}
+
+// qoderForm names what an MCP server asks the user to fill in.
+const qoderForm = "elicitation"
+
+// dialog is what a notification says of a dialog on the screen, or nil.
+func (in qoderInput) dialog() lifecycle.Claim {
+	call := agent.ToolCallID(in.Prompt.Call)
+	switch {
+	case in.NotificationType == "elicitation_dialog":
+		return lifecycle.Asked{Request: qoderForm, Kind: agent.Input, Text: in.Message}
+	case in.NotificationType == "elicitation_response":
+		return lifecycle.Settled{Request: qoderForm}
+	case in.NotificationType != "permission_prompt":
+		return nil
+	case in.Prompt.Tool != "AskUserQuestion":
+		return lifecycle.Asked{Kind: agent.Permission, Text: in.Message, Call: call}
+	}
+	ask := lifecycle.Asked{Kind: agent.Input, Call: call}
+	if q := in.Prompt.Input.Questions; len(q) > 0 {
+		ask.Text = q[0].Question
+	}
+	return ask
+}

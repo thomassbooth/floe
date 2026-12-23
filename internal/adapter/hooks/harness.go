@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -18,6 +19,8 @@ type Harness struct {
 	Install      func(path string) (Change, error)
 	Uninstall    func(path string) (Change, error)
 	Status       func(path string) (Status, error)
+	// What is a word for what floe adds, or "" for AddsHooks.
+	What string
 	// Installed is what to tell the user once hooks are newly in place.
 	Installed string
 	// Read makes sense of what one of the agent's hooks gets on stdin. It is nil
@@ -26,8 +29,17 @@ type Harness struct {
 	// Shared reports whether a process with these arguments runs the hooks of
 	// several windows, so that its environment does not tell whose one is.
 	Shared func(args []string) bool
-	Skill  *Skill
+	// Between reports whether a process with these arguments stands between the
+	// agent and the shell of a hook that it runs.
+	Between func(args []string) bool
+	Skill   *Skill
 }
+
+// AddsHooks is what floe adds for most harnesses.
+const AddsHooks = "hooks"
+
+// Adds is a word for what floe adds.
+func (h Harness) Adds() string { return cmp.Or(h.What, AddsHooks) }
 
 // Report is what one run of a hook says.
 type Report struct {
@@ -97,6 +109,11 @@ Outside floe the hooks do nothing.
 	ompHarness,
 	kimiHarness,
 	mastraHarness,
+	copilot,
+	cursor,
+	droid,
+	qwen,
+	qoder,
 }
 
 const codexNote = `

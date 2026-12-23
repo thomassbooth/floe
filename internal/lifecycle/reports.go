@@ -12,6 +12,8 @@ type Reports struct {
 	// Events is set for one that is followed by its events, whichever came so
 	// far: whoever turns those into claims knows all that it tells.
 	Events bool
+	// EndsUnsaid is set for one of those that may not tell of the end of a turn.
+	EndsUnsaid bool
 	// Work, Rest and Requests are set once it said by NowIs that it does so. One
 	// that says states chooses which, so each stands for itself alone.
 	Work, Rest, Requests bool
@@ -25,6 +27,8 @@ func (r *Reports) note(o Observation) {
 	switch {
 	case !says:
 		r.Events = r.Events || !o.Who.fromWindow()
+		prompt, _ := o.What.(PromptTaken)
+		r.EndsUnsaid = r.EndsUnsaid || prompt.EndUnsaid
 	case o.Who.Child != "":
 	case what.Status == agent.StatusWorking:
 		r.Work = true

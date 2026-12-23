@@ -19,11 +19,11 @@ func TestAgentInstallMastraCodeHooks(t *testing.T) {
 			t.Fatalf("%q does not say %q:\n%s", args, want, out)
 		}
 	}
-	says("not installed; floe agent install mastracode adds them to "+file, "agent", "status")
+	says("floe goes by the screen of these", "agent", "status")
 	says("Added floe's hooks to "+file, "agent", "install", "mastracode")
 	says("installed in "+file, "agent", "status")
 	says("already in "+file, "agent", "install", "mastracode")
-	says("Removed 10 hooks of floe's from "+file, "agent", "uninstall", "mastracode")
+	says("Removed floe's hooks from "+file, "agent", "uninstall", "mastracode")
 	if after, _ := os.ReadFile(file); string(after) != "{}\n" {
 		t.Fatalf("after uninstall:\n%s", after)
 	}

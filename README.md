@@ -402,18 +402,18 @@ node or python:
 | Claude Code | `claude` | yes | task | yes | yes |
 | Codex | `codex` | yes | task, conversation | yes | - |
 | Gemini CLI | `gemini` | yes | - | - | - |
-| Qwen Code | `qwen` | yes | - | - | - |
+| Qwen Code | `qwen` | yes | - | yes | - |
 | OpenCode | `opencode` | yes | task | yes | - |
 | Amp | `amp` | yes | - | - | - |
-| Cursor CLI | `cursor` | yes | - | - | - |
-| GitHub Copilot CLI | `copilot` | yes | - | - | - |
+| Cursor CLI | `cursor` | yes | - | yes | - |
+| GitHub Copilot CLI | `copilot` | yes | - | yes | - |
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | yes | - | yes | - |
 | OMP | `omp` | yes | - | yes | - |
 | Antigravity CLI | `antigravity` | yes | - | yes | - |
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
-| Droid | `droid` | yes | - | - | - |
+| Droid | `droid` | yes | - | yes | - |
 | Grok CLI | `grok` | yes | - | yes | - |
 | Hermes Agent | `hermes` | yes | - | - | - |
 | Kilo Code CLI | `kilo` | yes | - | yes | - |
@@ -423,7 +423,7 @@ node or python:
 | Maki | `maki` | yes | - | - | - |
 | MastraCode | `mastracode` | yes | - | yes | - |
 | Muse Code | `muse` | yes | - | - | - |
-| Qoder CLI | `qoder` | yes | - | - | - |
+| Qoder CLI | `qoder` | common signs | - | yes | - |
 
 - **Screen.** floe reads an agent's screen to tell whether it is idle,
   working, or blocked on a question such as a permission prompt. When it can
@@ -497,72 +497,12 @@ over ssh. Until then floe goes by the screen, which does not show subagents. To
 have it know from the start, type `/title` in Codex and add "Thread ID". floe
 leaves the ID out of the window's name, but other terminals show it.
 
-OpenCode gets a plugin, in `floe` and `floe.js` in
-`~/.config/opencode/plugins`, or in `plugins` in `$OPENCODE_CONFIG_DIR`.
-OpenCode 2 loads it at once, also in the windows it already runs in. Its windows
-share a server that keeps sessions running when you leave them. A floe window
-shows the session on its screen, so it is at rest once you leave a running one,
-and at work again when you come back. The plugin says nothing of a question that
-an MCP server asks outside a session, nor of `opencode run` in OpenCode 2: there
-floe goes by the screen.
+What each of the other agents tells floe, where its hooks or plugin go and which
+version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2,
+they were written from the agents' documentation and source, and not yet tested
+with the agents themselves.
 
-OpenCode 1 loads the plugin when it next starts, and so does Kilo Code, which
-has it in `~/.config/kilo/plugins`, or in `plugins` in `$KILO_CONFIG_DIR`. These
-do not say which session a window shows, so floe takes it to be the one you last
-prompted there. One that shows the sessions of a server elsewhere, as with
-`opencode attach`, says nothing.
-
-What the others tell, and where it goes:
-
-- **Antigravity CLI** (1.5.22 or later): turns and how they end, tool calls,
-  questions and subagents, by hooks under the name `floe` in
-  `~/.gemini/config/hooks.json`. floe sees permission prompts on its screen, and
-  goes by the screen alone when windows share its server (`agy --server`).
-- **Grok CLI** (1.0.4 or later): the same and permission prompts, by a file of
-  floe's own in `$GROK_HOME/hooks`, or else `~/.grok/hooks`. That you allowed
-  something shows with its next tool call or on its screen.
-- **Letta Code**: turns that finish and tool calls, by a mod of floe's own in
-  `~/.letta/mods`. Approvals, and turns that you interrupt or that fail, floe sees
-  on its screen.
-
-Pi and OMP load extensions, so for them floe adds one, and changes none of your
-settings:
-
-```sh
-floe agent install pi     # ~/.pi/agent/extensions/floe-pi.js, for Pi 0.80.5 or later
-floe agent install omp    # ~/.omp/agent/extensions/floe-omp.js
-```
-
-Both go by `PI_CODING_AGENT_DIR`, and OMP's by `PI_CONFIG_DIR` and `OMP_PROFILE`
-too. From Pi, floe learns of each turn and how it ended, tool calls, and dialogs
-that your other extensions open during a turn, from Pi 0.84.4 on. Pi itself asks for no
-permissions and has no subagents. From OMP it also learns of permissions,
-questions, plans to review and subagents, but not of other extensions'
-dialogs. Type `/reload` in a running Pi, and start a running OMP again.
-
-For Kimi Code (2.11.0 or later) floe adds hooks at the end of its settings, and
-leaves the rest as you wrote it, comments too:
-
-```sh
-floe agent install kimi   # in ~/.kimi-code/config.toml, or $KIMI_CODE_HOME
-```
-
-They tell floe of each turn and how it ended, tool calls, permissions, questions and
-subagents. They do not tell of a question that Kimi asks in the background, while it goes
-on working. A Kimi Code that already runs takes them up by itself.
-
-MastraCode (0.28.0 or later) has a file for hooks alone:
-
-```sh
-floe agent install mastracode   # in ~/.mastracode/hooks.json
-```
-
-From those floe learns of each turn and how it ended, but not why one failed, and of tool
-calls, permissions, questions, plans to review and subagents. One that goes on
-in the background once the turn is over shows as ended with it. Type `/hooks reload`
-in a running MastraCode.
-
-Other agents can do the same from their own hooks with
+Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
 something else for a couple of seconds, as when you press escape to
@@ -588,8 +528,8 @@ What you see:
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
   tell that from the screen: the agent's hooks or plugin have to say it, or its
-  own with `floe agent observe`, and not every agent does. While
-  a subagent still works or asks, that shows instead.
+  own with `floe agent observe`, and not every agent does. While a subagent
+  still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
   with `✗` for those that failed until you have looked,
   and the session list counts each session's.

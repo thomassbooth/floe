@@ -551,7 +551,9 @@ Then:
   through its whole life, so the first one, whichever it is, is taken to mean that
   it will tell of the rest too. A state is only known to be told once it was. So
   an adapter for a harness that tells just some of it, such as the end of each
-  turn, should say `NowIs`.
+  turn, should say `NowIs`. One that tells of all but how some turns end, as many
+  do when they are interrupted, says so with `EndUnsaid` on each `PromptTaken`,
+  and then the screen may end a turn even by a guess.
 
 Both packages have to hold for any harness, not only those floe knows. So the
 tests of `lifecycle` put the same made-up histories through harnesses of
@@ -659,10 +661,9 @@ Some have nothing that floe could install without being wrong at times:
 - Hermes Agent (1.0) runs the plugins of all windows in one gateway, which does
   not know the window. Its windows do report the conversation as Codex's do (OSC
   7577), so a plugin could work once `titleReader` reads that.
-- Gemini CLI has no hook for a turn that is interrupted or fails either, and keeps
-  its hooks in settings with comments.
+- Gemini CLI has no hook for a turn that is interrupted or fails either.
 
-`KimiObservations` (`adapter/hooks/kimi_observe.go`) is the third. Kimi Code's (2.11.0):
+`KimiObservations` (`adapter/hooks/kimi_observe.go`) is for Kimi Code (2.11.0):
 
 - Its hooks are `[[hooks]]` tables in a TOML file that also holds the user's own
   settings. floe reads just enough TOML (`adapter/hooks/toml.go`) to tell the
@@ -682,7 +683,7 @@ Some have nothing that floe could install without being wrong at times:
 - Only what the `Agent` tool returns says which subagent a call started. Until then they
   are matched in the order of the calls.
 
-`MastraObservations` (`adapter/hooks/mastracode_observe.go`) is the fourth. MastraCode's (0.52.3):
+`MastraObservations` (`adapter/hooks/mastracode_observe.go`) is for MastraCode (0.52.3):
 
 - `run_id` is not a turn's: a question, plan or request for a directory ends a run as `suspended`,
   and the answer starts another. That is one turn here, so the run's ID is not used
@@ -722,6 +723,71 @@ are no longer the same:
 Their tests play scripts of events (`testdata/extensions`) to the extensions with node
 or bun, or with the runtime that `FLOE_TEST_JS` names, and are skipped without. What the
 extensions write is kept beside the scripts and goes through a lifecycle in any case.
+
+Copilot, Cursor, Droid, Qwen Code and Qoder have hooks that run a command as
+well, each read in a file named after its agent. What a few of them need is in `adapter/hooks/shared.go`. Their
+tests are shaped after documents and sources, not captured. `quietHook` prints
+nothing and never fails, as some agents refuse a tool call over either.
+
+Copilot CLI's (`copilot.go`, 1.0.129):
+
+- It reads every file in its directory of hooks, so floe has one of its own.
+- An event named in PascalCase gets Claude Code's field names. `subagentStart`
+  has no such form, and does not name its event.
+- It runs no hook when it is interrupted or a tool is refused (`EndUnsaid`).
+- `PermissionRequest` runs for every call, asked for or not, so only the
+  notification says that someone is needed.
+- A subagent's tool hooks have a session of their own, and older versions do not
+  say whose they are. So a tool call names no conversation, and is left out if it
+  is a subagent's.
+- `/clear` runs `SessionEnd` though Copilot goes on, so that only ends the turn.
+
+Cursor CLI's (`cursor.go`, 2026.12.15):
+
+- Its editor reads the same file. The CLI's version is a date, so a hook with any
+  other version is not taken for the window's agent.
+- Older versions put a here-document after the command, which only feeds the last
+  part of a list, so the command is in braces.
+- A subagent's tool hooks have its own conversation and nothing says whose it is.
+  So there are none for tools.
+- A prompt may be queued during a turn. The hooks do name turns, but if the first
+  is interrupted the other never starts, so floe passes the names over.
+- A background subagent has no `subagentStop`, so none is said to be in the
+  background, and each ends with the turn at the latest.
+
+Droid's (`droid.go`, 1.40.0):
+
+- Its own `/hooks` saves in `hooks.json`, but an event there puts the same event
+  in `settings.json` out of use, so floe's hooks go in `settings.local.json`.
+- An interrupt runs no hook (`EndUnsaid`), but a notification says once it has
+  been at rest for a minute.
+- A tool call has no ID, no end if it fails, and does not say if it is a
+  subagent's, so there are no hooks for tools.
+- A subagent is a session that names the one that called it as it starts and
+  stops, which is since 1.29, but not as it ends. So `SessionEnd` counts only for
+  `/clear`, which no subagent has.
+
+Qwen Code's (`qwen.go`, 0.31.0) and Qoder CLI's (`qoder.go`, 1.2.4) have Claude
+Code's field names, but:
+
+- `PermissionRequest` of either also runs where no one is asked, so floe goes by
+  the notification, which comes with the dialog. Qoder's names the tool call. Qwen
+  Code's does not, but no tool of an agent's begins until all its dialogs are
+  answered.
+- Qwen Code has no event for an interrupt, but its usual interface says when it
+  comes to rest. The other one does not, so `EndUnsaid` stays.
+- Qwen Code runs `StopFailure` below a process of its own that can outlive it, so
+  the agent is one further up (`Harness.Between`).
+- Qwen Code names a subagent after its kind and the call that starts it, and has
+  it run in the background unless told not to. `Stop` lists those that still run.
+- Qoder's `QueryEnd` comes at the end of every turn, however that ends.
+- Neither says that a subagent is stopped, and Qoder never lists them. So none of
+  Qoder's is said to be in the background, nor do its tool calls count: one would
+  bring it back after its parent's turn, for good. What it asks counts as the
+  main agent's.
+- Its settings may have comments. So floe edits those of all but Claude Code and
+  Codex as text (`adapter/hooks/jsontext.go`), where what is not its own stays as
+  it is, byte for byte.
 
 #### Whose hook it is
 
@@ -842,7 +908,8 @@ corrects from then on:
   takes a moment to show.
 - A screen that floe is sure of always counts. One that no rule matched is a guess,
   which never overrides an agent that is followed by its events, however few
-  came yet. Of one that reports states, it corrects just what that has never been
+  came yet, except to end a turn or a request of one whose turns can end without
+  a word (`Reports.EndsUnsaid`). Of one that reports states, it corrects just what that has never been
   known to say (`Reports`): that it works, for one that only says when it is done,
   or that it rests, for one that only says when it works. That also takes a screen
   that a rule matched before, or there is no telling that floe can read it. An
@@ -882,8 +949,8 @@ against:
   Qwen Code began as a fork of it but has dialogs of its own by now:
   `packages/cli/src/ui` in [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code).
 - Cline: `apps/cli` in [cline/cline](https://github.com/cline/cline).
-- Copilot and Qoder: the JavaScript in their npm packages, `@github/copilot` 1.0.129
-  and Qoder CLI 1.2.4.
+- Copilot: the JavaScript in its npm package, `@github/copilot` 1.0.129.
+- Qoder CLI has no rules of its own, as its package hides what its screens say.
 - Amp: herdr's `amp.toml`.
 - OpenCode: `packages/tui` in
   [anomalyco/opencode](https://github.com/anomalyco/opencode), and Kilo Code in its

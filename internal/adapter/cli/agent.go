@@ -109,7 +109,7 @@ Commands:
         that floe has no hooks for, from its own hook or plugin. It reads
         a JSON object per line on stdin and acts on each as it comes, such
         as {"event":"turn_started","conversation":"c1"}. The events are
-        ` + observedEvents() + `.
+        ` + wrapped(observe.Names()) + `.
         --pid is the agent's process: $PPID in a hook's shell command, the
         plugin's own process in a plugin. Without it every event needs a
         conversation. --shared says that process runs the agents of several
@@ -131,49 +131,19 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
-  install opencode [--settings DIR]
-        make OpenCode report to floe, with a plugin in the plugins
-        directory of $OPENCODE_CONFIG_DIR, or else of ~/.config/opencode.
-        OpenCode 2 loads it at once, OpenCode 1 at its next start
-  install kilo [--settings DIR]
-        make Kilo Code report to floe from its next start on, with a plugin
-        in the plugins directory of $KILO_CONFIG_DIR, or else of
-        ~/.config/kilo
-  install antigravity [--settings FILE]
-        make Antigravity CLI (agy) report to floe, with hooks in
-        ~/.gemini/config/hooks.json. Permission prompts it does not report:
-        floe sees those on its screen
-  install grok [--settings DIR]
-        make Grok CLI report to floe, with a file of hooks in
-        $GROK_HOME/hooks, or else ~/.grok/hooks. floe learns that you
-        allowed something only once Grok goes on to its next tool, or
-        from its screen
-  install letta [--settings DIR]
-        make Letta Code report to floe, with a mod in ~/.letta/mods (or
-        where $LETTA_MODS_DIR or $LETTA_CONFIG_DIR says). It tells of turns
-        that finish and of tools. Approvals, and turns that are
-        interrupted or fail, floe sees on its screen
-  install pi [--settings DIR]
-        make Pi report to floe, by an extension of floe's in the directory
-        that Pi loads them from: $PI_CODING_AGENT_DIR/extensions, or else
-        ~/.pi/agent/extensions. It takes Pi 0.80.5 or later
-  install omp [--settings DIR]
-        the same for OMP, in $PI_CODING_AGENT_DIR/extensions, or else
-        ~/.omp/agent/extensions, or in that of the profile $OMP_PROFILE
-  install kimi [--settings FILE]
-        make Kimi Code report to floe, with hooks at the end of its settings:
-        $KIMI_CODE_HOME/config.toml, or else ~/.kimi-code/config.toml. It
-        takes Kimi Code 2.11.0 or later, and asks kimi --version for that
-  install mastracode [--settings FILE]
-        make MastraCode report to floe, with hooks in
-        ~/.mastracode/hooks.json. It takes MastraCode 0.28.0 or later
-  uninstall NAME [--settings FILE]
+  install NAME [--settings PATH]
+        the same for another agent, with hooks or a plugin of floe's in the
+        file or directory where that one looks for them. The names are
+        ` + wrapped(harnessNames()) + `.
+        What each of them tells, and which version it takes, is in
+        https://github.com/thomassbooth/floe/blob/main/docs/agents.md
+  uninstall NAME [--settings PATH]
         take what floe installed for one of these agents out again, and
         floe's skill for Claude Code with its hooks, leaving all else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether floe's skill and its hooks for each of these agents are
-        installed, those for Claude Code in FILE
+        for which agents floe's hooks, plugins and skill are installed and
+        up to date, those for Claude Code in FILE
   help  show this help
 
 ` + script.TargetHelp + `
@@ -189,11 +159,11 @@ their environment says which window they are in. One whose hooks or plugin
 can tell all that happens can use "floe agent observe" instead.
 `
 
-// observedEvents lists them over lines of the usage.
-func observedEvents() string {
+// wrapped lists names over as many lines of the help as they take.
+func wrapped(names []string) string {
 	var b strings.Builder
 	width := 0
-	for i, name := range observe.Names() {
+	for i, name := range names {
 		switch {
 		case i == 0:
 		case width+len(name) > 60:

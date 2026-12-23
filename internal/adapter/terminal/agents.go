@@ -118,7 +118,6 @@ var agentScreens = map[string]screenRules{
 	harness.Maki:        makiScreen,
 	harness.MastraCode:  mastraCodeScreen,
 	harness.Muse:        museScreen,
-	harness.Qoder:       qoderScreen,
 }
 
 // genericScreen uses the signs most agents share.

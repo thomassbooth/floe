@@ -50,7 +50,7 @@ func kimiVersion() Version { return programVersion("kimi", kimiVersionLine, vers
 
 // KimiCommand is ClaudeCommand for Kimi Code. What a hook prints can end up in
 // the conversation.
-const KimiCommand = `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report --hook --kind kimi >/dev/null 2>&1 || true`
+var KimiCommand = quietHook(harness.Kimi)
 
 // kimiEvents are the events that KimiObservations takes in. A version that does
 // not know one refuses the whole file.

@@ -16,6 +16,7 @@ var lettaMod []byte
 var lettaFiles = ownFiles{{name: "floe.mjs", text: lettaMod}}
 
 var lettaHarness = Harness{
+	What:         "mod",
 	Name:         harness.Letta,
 	SettingsPath: LettaModsDir,
 	Install:      lettaFiles.install,

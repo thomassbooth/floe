@@ -60,7 +60,7 @@ const (
 
 // playerNames are the names it runs under. floe does not know the teller, and
 // of gemini and aider only their screens.
-var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "kilo", "teller", "agy", "grok", "letta", "pi", "omp", "kimi", "mastracode", outsidePlayer}
+var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "kilo", "teller", "agy", "grok", "letta", "pi", "omp", "kimi", "mastracode", "copilot", "cursor-agent", "droid", "qwen", "qodercli", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or the shell command Hook as
 // one, or floe with Args, or do as the line Do says, or run another player named
@@ -291,6 +291,20 @@ func (p *player) draw(look string) {
 			"rest": "Counted.\r\n\r\n  ┃  Build  GPT-5\r\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀\r\n  ctrl+p commands\r\n",
 			"work": "Counting\r\n\r\n  Build  GPT-5\r\n  esc interrupt\r\n",
 			"ask":  "△ Permission required\r\n  $ make test\r\n  Allow once   Allow always   Reject\r\n",
+		}
+	case "copilot":
+		const prompt = line + "❯\r\n" + line + " / commands · ? help\r\n"
+		screen = map[string]string{
+			"rest": "● Counted.\r\n" + prompt,
+			"work": " ◉ Counting esc interrupt\r\n" + prompt,
+			"ask":  "Do you want to run this command?\r\n❯ 1. Yes\r\n  2. No\r\n↑/↓ navigate · enter select · esc cancel\r\n",
+		}
+	case "droid":
+		const box = " Auto (Low)\r\n╭────────────────╮\r\n│ > %-14s│\r\n╰────────────────╯\r\n"
+		screen = map[string]string{
+			"rest": "⛬  Counted.\r\n" + fmt.Sprintf(box, ""),
+			"work": " ⢰ Executing...  (Press ESC to stop)\r\n" + fmt.Sprintf(box, "Enter to steer"),
+			"ask":  " Yes, allow\r\n No, cancel\r\n ↑↓ navigate  Enter select  Esc cancel\r\n",
 		}
 	case "codex":
 		const prompt = "\r\n› Ask Codex to do anything\r\n\r\n  gpt-5 high · ~/project\r\n"

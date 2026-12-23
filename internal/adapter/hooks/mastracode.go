@@ -27,7 +27,7 @@ work, so floe still goes by their screen. Outside floe the hooks do nothing.
 
 // MastraCommand is ClaudeCommand for MastraCode, which warns about a hook that
 // fails.
-const MastraCommand = `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report --hook --kind mastracode >/dev/null 2>&1 || true`
+var MastraCommand = quietHook(harness.MastraCode)
 
 // mastraEvents are the events that MastraObservations takes in. MastraCode
 // passes over ones it does not know, so they need no version.

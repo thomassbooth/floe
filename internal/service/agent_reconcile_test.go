@@ -439,6 +439,41 @@ func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
 	r.want("it only asked", domain.AgentBlocked, 0)
 }
 
+func TestAGuessEndsATurnWhoseEndCanGoUnsaid(t *testing.T) {
+	const idle, working, blocked = domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked
+	prompt := lifecycle.PromptTaken{EndUnsaid: true}
+	asked := lifecycle.Asked{Kind: agent.Permission, Text: "Run make?"}
+	for name, c := range map[string]struct {
+		told              []lifecycle.Claim
+		sure, guess, want domain.AgentState
+	}{
+		"interrupted":                          {[]lifecycle.Claim{prompt}, working, idle, idle},
+		"interrupted while it asked":           {[]lifecycle.Claim{prompt, asked}, blocked, idle, idle},
+		"asks what no rule reads":              {[]lifecycle.Claim{prompt, asked}, working, idle, blocked},
+		"a guess at work is no news of a turn": {[]lifecycle.Claim{prompt, lifecycle.TurnEnded{How: agent.Completed}}, idle, working, idle},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := startReconciled(t)
+			r.hear(robot(10), "", c.told...)
+			r.guessed(c.sure, c.guess)
+			r.pass(time.Minute)
+			r.want("after a minute", c.want, 0)
+		})
+	}
+
+	r := startReconciled(t)
+	r.hear(robot(10), "", prompt)
+	r.see(idle, false)
+	r.pass(time.Minute)
+	r.want("no rule ever read the screen", working, 0)
+	r.guessed(working, idle)
+	r.pass(long)
+	r.want("one did", idle, 0)
+	r.see(working, true)
+	r.pass(long)
+	r.want("it was at work after all", working, 0)
+}
+
 // The screen does not show how a turn ended, or what a person is needed for.
 // A plugin that has yet to start says nothing of a question at first, and then
 // all of it, but knows nothing of the one that the screen showed meanwhile.

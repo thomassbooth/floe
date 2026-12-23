@@ -261,7 +261,7 @@ func (s *step) startLead(m match, who Origin) (*run, error) {
 	r := &run{id: s.whose.name(m.agent), window: who.Window, harness: who.Harness}
 	if before := s.whose.runs[m.agent]; before != nil {
 		// Its hooks are still there, though the first word of it may be a state.
-		r.reports.Events = before.reports.Events
+		r.reports.Events, r.reports.EndsUnsaid = before.reports.Events, before.reports.EndsUnsaid
 	}
 	var by agent.ID
 	// One known by its window alone is only found again if it is inside no other.

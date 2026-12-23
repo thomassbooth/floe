@@ -32,7 +32,7 @@ func extensionHarness(name, file string, text []byte, dir func(func(string) stri
 	mark := fmt.Appendf(nil, "// %s \"floe agent install %s\" writes this file again, and \"floe agent\n// uninstall %[2]s\" takes it out.\n\n", fileMark, name)
 	files := ownFiles{{name: file, text: slices.Concat(mark, extensionLink, text)}}
 	return Harness{
-		Name: name, SettingsPath: dir, Installed: installed,
+		Name: name, SettingsPath: dir, Installed: installed, What: "extension",
 		Install: files.install, Uninstall: files.uninstall, Status: files.status,
 	}
 }

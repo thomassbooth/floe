@@ -1,0 +1,81 @@
+# What each agent tells floe
+
+`floe agent install NAME` has an agent tell floe what it does, instead of floe
+going by its screen alone. This is what it adds for each, and what floe then
+still has to see on the screen. Claude Code and Codex are in the
+[README](../README.md#coding-agents).
+
+Outside floe none of it does anything. `floe agent uninstall NAME` takes it out
+again, and `floe agent status` says what is installed where. Unless it says
+otherwise below, start an agent that already runs again for it to take effect.
+
+Where floe adds hooks to a file of settings, it changes nothing else in it and
+keeps the old file beside it.
+
+| Agent | What floe adds | Needs |
+|---|---|---|
+| OpenCode | a plugin, in `$OPENCODE_CONFIG_DIR/plugins` or `~/.config/opencode/plugins` | - |
+| Kilo Code CLI | a plugin, in `$KILO_CONFIG_DIR/plugins` or `~/.config/kilo/plugins` | - |
+| Pi | an extension, in `$PI_CODING_AGENT_DIR/extensions` or `~/.pi/agent/extensions` | 0.80.5 |
+| OMP | an extension, in `$PI_CODING_AGENT_DIR/extensions` or `~/.omp/agent/extensions` | - |
+| Letta Code | a mod, in `$LETTA_MODS_DIR` or `~/.letta/mods` | - |
+| GitHub Copilot CLI | a file of hooks, in `$COPILOT_HOME/hooks` or `~/.copilot/hooks` | - |
+| Grok CLI | a file of hooks, in `$GROK_HOME/hooks` or `~/.grok/hooks` | 1.0.4 |
+| Antigravity CLI | hooks named `floe`, in `~/.gemini/config/hooks.json` | 1.5.22 |
+| Cursor CLI | hooks, in `~/.cursor/hooks.json` | - |
+| Droid | hooks, in `~/.factory/settings.local.json` | 1.29 for subagents |
+| Kimi Code CLI | hooks, in `$KIMI_CODE_HOME/config.toml` or `~/.kimi-code/config.toml` | 2.11.0 |
+| MastraCode | hooks, in `~/.mastracode/hooks.json` | 0.28.0 |
+| Qwen Code | hooks, in `$QWEN_HOME/settings.json` or `~/.qwen/settings.json` | - |
+| Qoder CLI | hooks, in `$QODER_CONFIG_DIR/settings.json` or `~/.qoder/settings.json` | - |
+
+All of them tell of turns, and most of how each ended, of tool calls, questions,
+permission and subagents. What is different:
+
+- **OpenCode** 2 loads the plugin at once, also in the windows it already runs
+  in. Its windows share a server that keeps sessions running when you leave
+  them. A floe window stands for the session on its screen, so it is at rest once
+  you leave a running one, and at work again when you come back. The plugin says
+  nothing of a question that an MCP server asks outside a session, nor of
+  `opencode run`.
+- **OpenCode** 1 and **Kilo Code** do not say which session a window shows, so
+  floe takes it to be the one you last prompted there. One that shows the
+  sessions of a server elsewhere, as with `opencode attach`, says nothing.
+- **Pi** asks for no permission and has no subagents. The dialogs that your other
+  extensions open during a turn count as questions, from Pi 0.84.4 on. Type
+  `/reload` in one that already runs.
+- **OMP** also tells of plans to review, but not of other extensions' dialogs. A
+  profile (`OMP_PROFILE`) has extensions of its own, so install it for each.
+- **Letta Code** tells of turns that finish and of tool calls. Approvals, and turns
+  that you interrupt or that fail, floe sees on its screen.
+- **Copilot** runs no hook when you interrupt it, so floe goes by the screen for
+  that. Its general-purpose subagents have no hooks.
+- **Grok** does not say that you allowed something: that shows with its next tool
+  call or on its screen.
+- **Antigravity** has no hook for permission, which floe sees on its screen. When
+  windows share its server (`agy --server`) floe goes by the screen alone.
+- **Cursor** tells of turns and of subagents in the foreground. Tool calls,
+  questions and permission floe sees on its screen. Cursor's editor reads the
+  same file, but the hooks say nothing there.
+- **Droid** tells of turns, permission and subagents. It runs no hook when you
+  interrupt it, so floe goes by the screen for that.
+- **Kimi Code** does not tell of a question that it asks in the background, while it
+  goes on working. One that already runs takes up the hooks by itself.
+- **MastraCode** does not say why a turn failed. A subagent that goes on in the
+  background shows as ended with the turn. Type `/hooks reload` in one that
+  already runs.
+- **Qoder** does not say when a subagent in the background is stopped, so one no
+  longer shows once the turn that started it is over.
+
+## How sure this is
+
+OpenCode 2.5.1 was tested by running it. The others were written from their
+documentation and source, and tested with input shaped after those. If floe shows
+one of them wrong, please
+[open an issue](https://github.com/thomassbooth/floe/issues) with its version.
+
+## Agents that are not here
+
+floe goes by the screen of any other agent. Devin CLI, Gemini CLI and Hermes Agent
+have hooks too, but those leave out things that floe would then show wrong, such
+as a turn that was interrupted, or which window it was in.

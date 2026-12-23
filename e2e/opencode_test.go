@@ -82,8 +82,8 @@ func TestAgentInstallPutsAPluginInItsPlace(t *testing.T) {
 				t.Fatalf("%q does not say %q:\n%s", args, want, out)
 			}
 		}
-		says("not installed; floe agent install "+kind+" adds them to "+dir, "agent", "status")
-		says("Added floe's hooks to "+dir, "agent", "install", kind)
+		says("floe goes by the screen of these", "agent", "status")
+		says("Added floe's plugin to "+dir, "agent", "install", kind)
 		says(" installed in "+dir, "agent", "status")
 		says("already in "+dir, "agent", "install", kind)
 
@@ -92,7 +92,7 @@ func TestAgentInstallPutsAPluginInItsPlace(t *testing.T) {
 			t.Fatal(err)
 		}
 		says(" out of date in "+dir, "agent", "status")
-		says("Added floe's hooks to "+dir, "agent", "install", kind)
+		says("Added floe's plugin to "+dir, "agent", "install", kind)
 		says(" installed in "+dir, "agent", "status")
 
 		tm.mustFloe("agent", "uninstall", kind)

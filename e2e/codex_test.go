@@ -46,7 +46,7 @@ func TestAgentInstallCodexHooks(t *testing.T) {
 		}
 	}
 
-	says("codex hooks:  not installed; floe agent install codex adds them to "+file, "agent", "status")
+	says("floe goes by the screen of these", "agent", "status")
 	says("Added floe's hooks to "+file, "agent", "install", "codex")
 	installed, err := os.ReadFile(file)
 	if err != nil {
@@ -61,7 +61,7 @@ func TestAgentInstallCodexHooks(t *testing.T) {
 	if stop := got.Hooks["Stop"]; len(stop) != 2 || stop[0].Hooks[0].Command != "say 'done' && true" || !strings.Contains(stop[1].Hooks[0].Command, "agent report --hook --kind codex") {
 		t.Fatalf("the hooks for Stop: %+v", stop)
 	}
-	says("codex hooks:  installed in "+file, "agent", "status")
+	says(" installed in "+file, "agent", "status")
 	says("already in "+file, "agent", "install", "codex")
 	if again, _ := os.ReadFile(file); string(again) != string(installed) {
 		t.Fatalf("a second install changed the file:\n%s", again)
@@ -70,13 +70,13 @@ func TestAgentInstallCodexHooks(t *testing.T) {
 	if err := os.WriteFile(file, []byte(strings.Replace(string(installed), "2>/dev/null || true", "", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	says("codex hooks:  out of date in "+file, "agent", "status")
+	says(" out of date in "+file, "agent", "status")
 	says("Added floe's hooks to "+file, "agent", "install", "codex")
 	if again, _ := os.ReadFile(file); string(again) != string(installed) {
 		t.Fatalf("an update left:\n%s", again)
 	}
 
-	says("Removed 10 hooks of floe's from "+file, "agent", "uninstall", "codex")
+	says("Removed floe's hooks from "+file, "agent", "uninstall", "codex")
 	if after, _ := os.ReadFile(file); string(after) != mine {
 		t.Fatalf("after uninstall:\n%s", after)
 	}

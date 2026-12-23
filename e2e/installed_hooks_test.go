@@ -134,10 +134,10 @@ func TestAgentInstallLetta(t *testing.T) {
 	tm.env = append(tm.env, "HOME="+home, "LETTA_CONFIG_DIR=", "LETTA_MODS_DIR=")
 	dir := filepath.Join(home, ".letta", "mods")
 	for _, step := range []struct{ do, says string }{
-		{"status", "letta hooks:  not installed; floe agent install letta adds them to " + dir},
-		{"install letta", "Added floe's hooks to " + dir},
-		{"status", "letta hooks:  installed in " + dir},
-		{"uninstall letta", "Removed 1 hooks of floe's from " + dir},
+		{"status", "floe goes by the screen of these"},
+		{"install letta", "Added floe's mod to " + dir},
+		{"status", " installed in " + dir},
+		{"uninstall letta", "Removed floe's mod from " + dir},
 	} {
 		if out := tm.mustFloe(append([]string{"agent"}, strings.Fields(step.do)...)...); !strings.Contains(out, step.says) {
 			t.Errorf("agent %s says\n%s", step.do, out)

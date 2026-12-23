@@ -23,7 +23,7 @@ func TestAgentInstallKimiHooks(t *testing.T) {
 			t.Fatalf("%q does not say %q:\n%s", args, want, out)
 		}
 	}
-	says("not installed; floe agent install kimi adds them to "+file, "agent", "status")
+	says("floe goes by the screen of these", "agent", "status")
 	says("Added floe's hooks to "+file, "agent", "install", "kimi")
 	installed, err := os.ReadFile(file)
 	if err != nil || !strings.HasPrefix(string(installed), mine) {
@@ -34,7 +34,7 @@ func TestAgentInstallKimiHooks(t *testing.T) {
 	}
 	says("installed in "+file, "agent", "status")
 	says("already in "+file, "agent", "install", "kimi")
-	says("Removed 10 hooks of floe's from "+file, "agent", "uninstall", "kimi")
+	says("Removed floe's hooks from "+file, "agent", "uninstall", "kimi")
 	if after, _ := os.ReadFile(file); string(after) != mine {
 		t.Fatalf("after uninstall:\n%s", after)
 	}

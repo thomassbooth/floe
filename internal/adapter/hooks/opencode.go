@@ -33,6 +33,7 @@ var opencodePlugins = ownFiles{
 }
 
 var opencodeHarness = Harness{
+	What:         "plugin",
 	Name:         harness.OpenCode,
 	SettingsPath: opencodePluginsPath("OPENCODE_CONFIG_DIR", "opencode"),
 	Install:      opencodePlugins.install,
@@ -51,6 +52,7 @@ var kiloPlugins = ownFiles{
 }
 
 var kiloHarness = Harness{
+	What:         "plugin",
 	Name:         harness.Kilo,
 	SettingsPath: opencodePluginsPath("KILO_CONFIG_DIR", "kilo"),
 	Install:      kiloPlugins.install,
