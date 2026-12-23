@@ -49,7 +49,7 @@ func replay(t *testing.T, name string, without ...string) []string {
 		}
 		for _, o := range ClaudeObservations(in) {
 			o.At = start.Add(time.Duration(hook.At * float64(time.Second)))
-			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: start}, "w1"
+			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 				t.Fatalf("%s at %v: %#v: %v", in.Event, hook.At, o, err)
 			}

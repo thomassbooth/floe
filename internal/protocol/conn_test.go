@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"net"
 	"reflect"
 	"slices"
@@ -13,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 func pipe(t testing.TB) (*Conn, *Conn) {
@@ -82,6 +85,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 			Settled: true,
 			Running: []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
 		},
+		domain.ObserveAgent{Observations: []lifecycle.Observation{{Turn: "p1", What: lifecycle.PromptTaken{}}}},
 		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
 		domain.ListWindows{},
 		domain.ListSessions{},
@@ -167,6 +171,40 @@ func TestErrorsCrossAsText(t *testing.T) {
 	got = roundTrip(t, Event{Event: domain.Detached{Err: errors.New("shell would not start")}})
 	if err := got.(Event).Event.(domain.Detached).Err; err == nil || err.Error() != "shell would not start" {
 		t.Fatalf("detached error = %v", err)
+	}
+}
+
+func TestEveryObservationCrosses(t *testing.T) {
+	d := lifecycle.Details{Call: "t1", Kind: "Explore", About: "Look", Background: true}
+	samples := []lifecycle.Claim{
+		lifecycle.Began{Kind: "Explore", Call: "t1"},
+		lifecycle.Ended{Reason: agent.Crashed},
+		lifecycle.PromptTaken{},
+		lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"},
+		lifecycle.ToolBegan{Call: "t1", Tool: "Bash", Mark: "m"},
+		lifecycle.ToolEnded{Call: "t1"},
+		lifecycle.Asked{Request: "r1", Kind: agent.Permission, Text: "May I?", Call: "t1", Mark: "m"},
+		lifecycle.StillWaits{Kind: agent.Input, Text: "Which?"},
+		lifecycle.Settled{Request: "r1", Withdrawn: true},
+		lifecycle.ChildAnnounced{Details: d},
+		lifecycle.ChildDescribed{Child: "c1", Details: d},
+	}
+	if len(samples) != len(claims) {
+		t.Fatalf("%d samples for %d registered claims", len(samples), len(claims))
+	}
+	var all []lifecycle.Observation
+	for _, c := range samples {
+		all = append(all, lifecycle.Observation{
+			Who: lifecycle.Origin{
+				Process: lifecycle.Process{PID: 10, Started: 7}, Shared: true, Outer: []lifecycle.Process{{PID: 1, Started: 2}},
+				Conversation: "c1", Child: "a1", Window: "7", Harness: "claude",
+			},
+			At: time.Unix(0, 1700000000123456789), Turn: "p1", What: c,
+		})
+	}
+	sent := CommandRequest{ID: 1, Command: domain.ObserveAgent{Observations: all}}
+	if got := roundTrip(t, sent); !reflect.DeepEqual(got, sent) {
+		t.Errorf("sent %#v\ngot %#v", sent, got)
 	}
 }
 
@@ -262,11 +300,15 @@ func TestReceiveReportsEOFWhenClosed(t *testing.T) {
 
 // An unregistered command or event type would fail to send at run time.
 func TestEveryDomainTypeIsRegistered(t *testing.T) {
-	pkgs, err := parser.ParseDir(token.NewFileSet(), "../domain", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	implementers := map[string][]string{}
+	pkgs := map[string]*ast.Package{}
+	for _, dir := range []string{"../domain", "../lifecycle"} {
+		found, err := parser.ParseDir(token.NewFileSet(), dir, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		maps.Copy(pkgs, found)
+	}
 	for _, pkg := range pkgs {
 		for _, f := range pkg.Files {
 			for _, d := range f.Decls {
@@ -285,11 +327,12 @@ func TestEveryDomainTypeIsRegistered(t *testing.T) {
 		slices.Sort(want)
 		slices.Sort(registered)
 		if !slices.Equal(want, registered) {
-			t.Errorf("domain types with %s(): %v\nregistered: %v", method, want, registered)
+			t.Errorf("types with %s(): %v\nregistered: %v", method, want, registered)
 		}
 	}
 	check("command", typeNames(commands))
 	check("event", typeNames(events))
+	check("begins", typeNames(claims))
 }
 
 func typeNames[T any](values []T) []string {

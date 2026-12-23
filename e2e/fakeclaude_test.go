@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/adapter/hooks"
 )
 
 // The tests' own binary plays Claude Code when fakeClaudeEnv names a
@@ -163,7 +165,7 @@ func runFakeClaude(dir string) {
 
 func fakeHook(in map[string]any) {
 	data, _ := json.Marshal(in)
-	cmd := exec.Command(os.Getenv("FLOE_BIN"), "agent", "report", "--hook", "--kind", "claude")
+	cmd := exec.Command("sh", "-c", hooks.ClaudeCommand) // in a shell, as Claude Code does
 	cmd.Stdin = strings.NewReader(string(data))
 	_ = cmd.Run()
 }

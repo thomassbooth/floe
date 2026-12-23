@@ -1,5 +1,5 @@
 // Package archtest enforces the layering rules: the domain is pure, the
-// service depends only inward, and only the UI and terminal adapters
+// service depends only inward, and only the UI, terminal and process adapters
 // may import third-party libraries such as Bubble Tea.
 package archtest
 
@@ -22,17 +22,17 @@ var rules = map[string]struct {
 	project    []string
 	thirdParty bool
 }{
-	"internal/domain":           {},
+	"internal/domain":           {project: []string{"internal/lifecycle"}},
 	"internal/agent":            {},
 	"internal/lifecycle":        {project: []string{"internal/agent"}},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/atomicfile":       {},
 	"internal/input":            {project: []string{"internal/domain"}},
-	"internal/protocol":         {project: []string{"internal/domain"}},
+	"internal/protocol":         {project: []string{"internal/domain", "internal/lifecycle"}},
 	"internal/script":           {project: []string{"internal/domain", "internal/input"}},
 	"internal/agentdialog":      {project: []string{"internal/domain"}},
-	"internal/service":          {project: []string{"internal/agentdialog", "internal/domain", "internal/queue"}},
+	"internal/service":          {project: []string{"internal/agent", "internal/agentdialog", "internal/domain", "internal/lifecycle", "internal/queue"}},
 	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/theme"}, thirdParty: true},
 	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue"}},
 	"internal/adapter/terminal": {project: []string{"internal/domain", "internal/queue"}, thirdParty: true},
@@ -40,10 +40,11 @@ var rules = map[string]struct {
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/worktree", "internal/domain", "internal/input", "internal/script"}},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/domain", "internal/input", "internal/lifecycle", "internal/script"}},
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/lifecycle"}},
+	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
-	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/service"}, thirdParty: true},
+	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/service"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 

@@ -44,6 +44,28 @@ func (l *Lifecycle) Agents() []agent.Agent { return l.agents.Agents() }
 // TeamStatus is what an agent and all that runs inside its execution do.
 func (l *Lifecycle) TeamStatus(lead agent.ID) agent.TeamStatus { return l.agents.TeamStatus(lead) }
 
+// In returns the live agents in a window that run inside no other, in the order
+// they came. More than one can be, as when one of them was put in the background.
+func (l *Lifecycle) In(window string) []agent.ID {
+	return l.running(func(r *run) bool { return r.window == window && r.inside == agent.Place{} })
+}
+
+// Children returns the live agents that share their parent's process, in the
+// order they came.
+func (l *Lifecycle) Children(parent agent.ID) []agent.ID {
+	return l.running(func(r *run) bool { return r.child.lead == parent })
+}
+
+func (l *Lifecycle) running(of func(*run) bool) []agent.ID {
+	var out []agent.ID
+	for _, a := range l.agents.Agents() {
+		if r := l.whose.runs[a.ID]; !r.over && of(r) {
+			out = append(out, a.ID)
+		}
+	}
+	return out
+}
+
 // Details are what a child's parent said of it.
 func (l *Lifecycle) Details(child agent.ID) Details { return l.details[child] }
 
@@ -54,6 +76,15 @@ func (l *Lifecycle) Retire(id agent.ID) error {
 	}
 	l.forget(id)
 	return nil
+}
+
+// RetireBefore forgets the agents that stopped running before t.
+func (l *Lifecycle) RetireBefore(t time.Time) {
+	for _, a := range l.agents.Agents() {
+		if r := l.whose.runs[a.ID]; r.over && r.ended.Before(t) {
+			_ = l.Retire(a.ID) // it does not run, which is all that could refuse it
+		}
+	}
 }
 
 func (l *Lifecycle) forget(id agent.ID) {

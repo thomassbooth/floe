@@ -78,7 +78,12 @@ func (s *Service) Run(ctx context.Context) error {
 			s.prompts.tick()
 		case <-s.host.Notices():
 			s.notices(s.host.TakeNotices())
+		case <-s.life.ended():
+			s.life.takeEnded()
+		case <-s.compare.due():
+			s.compare.tick()
 		}
+		s.compare.check()
 		s.publish()
 	}
 	// Every session was ended on purpose: save that, so none come back.
@@ -246,6 +251,10 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			s.markDirty(sess.ID())
 		}
 		return nil
+	case domain.ObserveAgent:
+		s.life.observe(c.Observations)
+		s.compare.heard(c.Observations)
+		return nil
 	case domain.DescribeAgent:
 		return s.describeAgent(c)
 	case domain.FocusAgent:
@@ -397,6 +406,7 @@ func (s *Service) refreshArea(id domain.SessionID) {
 func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
+	s.compare.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
 	s.clients.forgetPane(exit.Pane)

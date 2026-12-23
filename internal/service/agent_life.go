@@ -1,0 +1,98 @@
+package service
+
+import (
+	"errors"
+	"log"
+	"strconv"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+// lifeService keeps floe's own model of the agents, from what their hooks say
+// happened and from the end of their processes. Nothing shows it yet.
+type lifeService struct {
+	life      *lifecycle.Lifecycle
+	processes ProcessWatcher
+	now       func() time.Time
+	// harnesses are those of the processes that are watched.
+	harnesses map[lifecycle.Process]string
+	// changed is set until compareService has looked.
+	changed bool
+}
+
+// agentMemory is how long an agent that no longer runs is kept, in case it is
+// taken up again.
+const agentMemory = 24 * time.Hour
+
+func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService {
+	return &lifeService{
+		life: lifecycle.New(), processes: processes, now: now,
+		harnesses: make(map[lifecycle.Process]string),
+	}
+}
+
+func (l *lifeService) observe(observations []lifecycle.Observation) {
+	for _, o := range observations {
+		l.take(o)
+		p := o.Who.Process
+		if _, watched := l.harnesses[p]; l.processes != nil && p.PID != 0 && !watched {
+			l.harnesses[p] = o.Who.Harness
+			l.processes.Watch(p)
+		}
+	}
+	l.life.RetireBefore(l.now().Add(-agentMemory))
+}
+
+func (l *lifeService) take(o lifecycle.Observation) {
+	l.changed = true
+	if _, err := l.life.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
+		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)
+	}
+}
+
+func (l *lifeService) ended() <-chan struct{} {
+	if l.processes == nil {
+		return nil
+	}
+	return l.processes.Ended()
+}
+
+func (l *lifeService) takeEnded() {
+	for _, p := range l.processes.TakeEnded() {
+		// Late if the agent said so itself, or never said more.
+		l.take(lifecycle.Observation{
+			Who:  lifecycle.Origin{Harness: l.harnesses[p], Process: p},
+			At:   l.now(),
+			What: lifecycle.Ended{Reason: agent.ExitUnknown},
+		})
+		delete(l.harnesses, p)
+	}
+}
+
+// view is what the pane's agents would show as.
+func (l *lifeService) view(pane domain.PaneID) agentView {
+	var v agentView
+	for _, lead := range l.life.In(paneWindow(pane)) {
+		// The most pressing of them, which is how the states are ordered.
+		v.state = max(v.state, shownAs[l.life.TeamStatus(lead).State])
+		v.subagents += len(l.life.Children(lead))
+	}
+	return v
+}
+
+var shownAs = map[agent.TeamState]domain.AgentState{
+	agent.TeamExited:  domain.AgentNone,
+	agent.TeamAtRest:  domain.AgentIdle,
+	agent.TeamWorking: domain.AgentWorking,
+	agent.TeamWaiting: domain.AgentBlocked,
+}
+
+func paneWindow(pane domain.PaneID) string { return strconv.Itoa(int(pane)) }
+
+func windowPane(window string) (domain.PaneID, bool) {
+	n, err := strconv.Atoi(window)
+	return domain.PaneID(n), err == nil
+}

@@ -23,15 +23,15 @@ points to; run `shellcheck install.sh` after changing it.
 | Path | What |
 |---|---|
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
-| `internal/domain` | Sessions, windows, layout rules. Imports nothing |
-| `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. Nothing uses it yet |
+| `internal/domain` | Sessions, windows, layout rules, and the commands and events. Imports only `lifecycle`, for what hooks observed |
+| `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. Kept beside the old tracking in `internal/service`; nothing shows it yet |
 | `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. Nothing uses it yet |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
 | `internal/agentdialog` | Per kind of agent: which tool call a dialog is about, and the keys that answer it. Pure |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/cli` | Floe's commands for scripts and agents: their flags, waiting, output and exit codes |
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
-| `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code's hooks and floe's skill for it, git worktrees |
+| `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, Claude Code's hooks and floe's skill for it, git worktrees, when processes end |
 | `internal/protocol` | Messages between client and server, gob encoded |
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
@@ -44,7 +44,8 @@ points to; run `shellcheck install.sh` after changing it.
   an entry in `rules` in `internal/archtest/arch_test.go`, listing the
   project packages it may import and whether it may use third-party code.
   A new package without one fails the tests. Only `adapter/ui`,
-  `adapter/terminal` and `cmd/floe` may import third-party libraries.
+  `adapter/terminal`, `adapter/process` and `cmd/floe` may import third-party
+  libraries.
 - **Adapters live in `internal/adapter`.** Whatever drives the service
   (the UI, the commands, the socket bridge) or is driven by it (PTYs, files, the desktop)
   goes there; the core and pure helpers stay directly under `internal`.

@@ -1,6 +1,9 @@
 package service
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
 
 // PaneHost runs the processes behind panes; adapter/terminal implements it.
 type PaneHost interface {
@@ -55,6 +58,18 @@ type PaneHost interface {
 	Notices() <-chan struct{}
 	// TakeNotices returns the notices since it was last called, oldest first.
 	TakeNotices() []domain.PaneNotice
+}
+
+// ProcessWatcher tells when processes end, whoever started them;
+// adapter/process implements it.
+type ProcessWatcher interface {
+	// Watch has the end of a process told, once, even if it ended before. It
+	// never waits.
+	Watch(lifecycle.Process)
+	// Ended receives a coalesced signal; TakeEnded says which processes ended.
+	Ended() <-chan struct{}
+	// TakeEnded returns the processes that ended since it was last called.
+	TakeEnded() []lifecycle.Process
 }
 
 // SessionStore keeps sessions between runs; adapter/store implements it.
