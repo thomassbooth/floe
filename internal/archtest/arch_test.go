@@ -24,6 +24,7 @@ var rules = map[string]struct {
 }{
 	"internal/domain":           {},
 	"internal/agent":            {},
+	"internal/lifecycle":        {project: []string{"internal/agent"}},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/atomicfile":       {},
@@ -105,9 +106,13 @@ func TestLayering(t *testing.T) {
 
 // Floe's model of agents has to fit any of them, so it may not know one.
 func TestTheAgentModelNamesNoHarness(t *testing.T) {
-	files, err := filepath.Glob("../agent/*.go")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("found %d files: %v", len(files), err)
+	var files []string
+	for _, dir := range []string{"agent", "lifecycle"} {
+		found, err := filepath.Glob("../" + dir + "/*.go")
+		if err != nil || len(found) == 0 {
+			t.Fatalf("found %d files in %s: %v", len(found), dir, err)
+		}
+		files = append(files, found...)
 	}
 	for _, f := range files {
 		src, err := os.ReadFile(f)

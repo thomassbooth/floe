@@ -1,0 +1,423 @@
+package lifecycle
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+// Why an observation changes nothing.
+var (
+	// ErrUnknown means the evidence does not say whose it is.
+	ErrUnknown = errors.New("no telling which agent this is about")
+	// ErrLate means what it is about is over.
+	ErrLate = errors.New("this is news of something that is over")
+)
+
+// Lifecycle keeps the agents as they are observed to be. It is not safe for
+// concurrent use.
+type Lifecycle struct {
+	agents *agent.Roster
+	whose  *correlator
+	// turns and announced are of the latest execution of each agent.
+	turns     map[agent.ID]*turnTracker
+	announced map[agent.ID]*announcements
+	details   map[agent.ID]Details
+}
+
+// New returns a lifecycle that knows no agents.
+func New() *Lifecycle {
+	return &Lifecycle{
+		agents:    agent.NewRoster(),
+		whose:     newCorrelator(),
+		turns:     make(map[agent.ID]*turnTracker),
+		announced: make(map[agent.ID]*announcements),
+		details:   make(map[agent.ID]Details),
+	}
+}
+
+// Agents returns the agents that are not retired, in the order they came.
+func (l *Lifecycle) Agents() []agent.Agent { return l.agents.Agents() }
+
+// TeamStatus is what an agent and all that runs inside its execution do.
+func (l *Lifecycle) TeamStatus(lead agent.ID) agent.TeamStatus { return l.agents.TeamStatus(lead) }
+
+// Details are what a child's parent said of it.
+func (l *Lifecycle) Details(child agent.ID) Details { return l.details[child] }
+
+// Retire forgets an agent that does not run.
+func (l *Lifecycle) Retire(id agent.ID) error {
+	if _, err := l.agents.Apply(agent.AgentRetired{Agent: id}); err != nil {
+		return err
+	}
+	l.forget(id)
+	return nil
+}
+
+func (l *Lifecycle) forget(id agent.ID) {
+	l.whose.forget(id)
+	delete(l.turns, id)
+	delete(l.announced, id)
+	delete(l.details, id)
+}
+
+// Observe takes in an observation and returns what came of it, which is
+// nothing for one that is already known. ErrUnknown and ErrLate are to be
+// expected, and worth no more than a line in a log.
+func (l *Lifecycle) Observe(o Observation) ([]agent.Event, error) {
+	s := &step{Lifecycle: l, at: o.At}
+	r, err := s.find(o)
+	if err != nil {
+		return s.happened, err
+	}
+	if err = s.take(r, o); err == errOver {
+		err = nil
+	}
+	return s.happened, err
+}
+
+// errOver stops work on something that began in a turn already known to be over.
+var errOver = errors.New("the turn is over")
+
+// step is the work on one observation.
+type step struct {
+	*Lifecycle
+	at       time.Time
+	happened []agent.Event
+}
+
+// apply passes an event on and keeps up with all that came of it.
+func (s *step) apply(ev agent.Event) error {
+	happened, err := s.agents.Apply(ev)
+	if err != nil {
+		return err
+	}
+	for _, h := range happened {
+		switch h := h.(type) {
+		case agent.TurnStarted:
+			s.turns[h.Turn.Execution.Agent].started(h.Turn.Number, s.at)
+			s.whose.runs[h.Turn.Execution.Agent].worked = true
+		case agent.TurnCompleted:
+			s.turns[h.Turn.Execution.Agent].stopped(s.at)
+		case agent.TurnFailed:
+			s.turns[h.Turn.Execution.Agent].stopped(s.at)
+		case agent.TurnInterrupted:
+			s.turns[h.Turn.Execution.Agent].stopped(s.at)
+		case agent.ToolEnded:
+			t := s.turns[h.Turn.Execution.Agent]
+			t.over.add(toolKey(t.name, h.Call))
+		case agent.RequestResolved:
+			s.turns[h.Execution.Agent].over.add(requestKey(h.Request))
+		case agent.RequestWithdrawn:
+			s.turns[h.Execution.Agent].over.add(requestKey(h.Request))
+		case agent.ExecutionExited:
+			s.whose.over(h.Execution, s.at)
+		}
+	}
+	s.happened = append(s.happened, happened...)
+	return nil
+}
+
+// toolKey has the turn in it, as a harness may count calls anew in each.
+func toolKey(turn string, id agent.ToolCallID) string { return "tool " + turn + " " + string(id) }
+func requestKey(id agent.RequestID) string            { return "request " + string(id) }
+
+// find returns the execution an observation is about, starting it if need be.
+func (s *step) find(o Observation) (*run, error) {
+	m, err := s.whose.lead(o)
+	if err != nil {
+		return nil, err
+	}
+	lead := m.run
+	if lead == nil {
+		if lead, err = s.startLead(m, o.Who); err != nil {
+			return nil, err
+		}
+	}
+	s.whose.learn(lead, o.Who)
+	if o.Who.Child == "" {
+		return lead, nil
+	}
+
+	m, err = s.whose.child(lead.id.Agent, o)
+	if err != nil {
+		return nil, err
+	}
+	if m.run != nil {
+		return m.run, nil
+	}
+	as, _ := o.What.(Began)
+	d, again := s.details[m.agent]
+	if !again {
+		d = s.announced[lead.id.Agent].take(o.Who.Child, as)
+		if d.Kind == "" {
+			d.Kind = as.Kind
+		}
+	}
+	return s.startChild(lead, m.agent, o.Who.Child, d)
+}
+
+func (s *step) startLead(m match, who Origin) (*run, error) {
+	if m.mistaken != nil {
+		old := m.mistaken.id
+		if err := s.apply(agent.ExecutionExited{Execution: old, Reason: agent.ExitUnknown}); err != nil {
+			return nil, err
+		}
+		if err := s.apply(agent.AgentRetired{Agent: old.Agent}); err != nil {
+			return nil, err
+		}
+		s.forget(old.Agent)
+		delete(s.whose.gone, who.Process)
+	}
+	r := &run{id: s.whose.name(m.agent), window: who.Window, harness: who.Harness}
+	var by agent.ID
+	if outer := s.whose.outer(who); outer != nil {
+		// Not inside a turn: its own process says when it ends.
+		r.inside = agent.Place{Execution: outer.id}
+		by = outer.id.Agent
+	}
+	return r, s.start(r, by, "")
+}
+
+// startChild starts a child in its parent's process, and its turn, as it works
+// from its beginning to its end. It is taken to be waited for unless said to be
+// in the background: if that is wrong, it ends too early and its next sign of
+// life brings it back, where the opposite would leave it busy for good.
+func (s *step) startChild(lead *run, known agent.ID, child string, d Details) (*run, error) {
+	r := &run{id: s.whose.name(known), window: lead.window, harness: lead.harness, child: childKey{lead: lead.id.Agent, child: child}}
+	r.inside = agent.Place{Execution: lead.id}
+	if t := s.turns[lead.id.Agent]; t.active && !d.Background {
+		r.inside.Turn = t.last
+	}
+	if err := s.start(r, lead.id.Agent, d.Kind); err != nil {
+		return nil, err
+	}
+	s.details[r.id.Agent] = d
+	return r, s.apply(agent.TurnStarted{Turn: agent.TurnID{Execution: r.id, Number: 1}})
+}
+
+func (s *step) start(r *run, by agent.ID, name string) error {
+	var ev agent.Event = agent.AgentStarted{Execution: r.id, Name: name, SpawnedBy: by, Harness: r.harness, Inside: r.inside}
+	if r.id.Number > 1 {
+		ev = agent.ExecutionStarted{Execution: r.id, Harness: r.harness, Inside: r.inside}
+	}
+	if err := s.apply(ev); err != nil {
+		return err
+	}
+	s.turns[r.id.Agent] = newTurnTracker()
+	s.announced[r.id.Agent] = &announcements{}
+	s.whose.started(r)
+	return nil
+}
+
+// take acts on what an observation says of the execution it is about.
+func (s *step) take(r *run, o Observation) error {
+	t := s.turns[r.id.Agent]
+	switch what := o.What.(type) {
+	case Began:
+		return nil
+	case Ended:
+		return s.ended(r, what)
+	case PromptTaken:
+		return s.begin(r, o, false)
+	case TurnEnded:
+		if !t.end(o, what) {
+			return ErrLate
+		}
+		return s.endTurn(r, what)
+	case ToolBegan:
+		if err := s.begin(r, o, true); err != nil {
+			return err
+		}
+		if t.over.has[toolKey(o.Turn, what.Call)] {
+			return ErrLate
+		}
+		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: what.Call, Tool: what.Tool}})
+	case ToolEnded:
+		return s.toolEnded(r, o, what.Call)
+	case Asked:
+		return s.asked(r, o, what)
+	case Settled:
+		return s.settled(r, what)
+	case ChildAnnounced:
+		if err := s.begin(r, o, true); err != nil {
+			return err
+		}
+		if t.over.has[toolKey(o.Turn, what.Call)] {
+			return ErrLate
+		}
+		s.announced[r.id.Agent].add(announcement{Details: what.Details})
+		return nil
+	case ChildDescribed:
+		return s.described(r, what)
+	}
+	return ErrUnknown
+}
+
+func (s *step) turn(r *run) agent.TurnID {
+	return agent.TurnID{Execution: r.id, Number: s.turns[r.id.Agent].last}
+}
+
+// begin sees to it that the turn something begins in is the active one.
+func (s *step) begin(r *run, o Observation, needsPrompt bool) error {
+	t := s.turns[r.id.Agent]
+	p, err := t.begin(o, needsPrompt)
+	if err != nil {
+		return err
+	}
+	if p.interrupt {
+		if err := s.apply(agent.TurnInterrupted{Turn: s.turn(r)}); err != nil {
+			return err
+		}
+	}
+	if p.open {
+		if err := s.apply(agent.TurnStarted{Turn: agent.TurnID{Execution: r.id, Number: t.last + 1}}); err != nil {
+			return err
+		}
+	}
+	t.live(o)
+	if p.ended != nil {
+		s.at = p.ended.ended
+		if err := s.endTurn(r, p.ended.how); err != nil {
+			return err
+		}
+		return errOver
+	}
+	return nil
+}
+
+func (s *step) endTurn(r *run, how TurnEnded) error {
+	switch how.How {
+	case agent.Completed:
+		return s.apply(agent.TurnCompleted{Turn: s.turn(r)})
+	case agent.Failed:
+		return s.apply(agent.TurnFailed{Turn: s.turn(r), Why: how.Why})
+	case agent.Interrupted:
+		return s.apply(agent.TurnInterrupted{Turn: s.turn(r)})
+	}
+	return ErrUnknown
+}
+
+func (s *step) ended(r *run, how Ended) error {
+	if !r.isChild() && r.process.known() {
+		s.whose.gone[r.process] = true
+	}
+	// A child's end is all it says of its turn.
+	if r.isChild() && how.Reason == agent.Finished && s.turns[r.id.Agent].active {
+		if err := s.apply(agent.TurnCompleted{Turn: s.turn(r)}); err != nil {
+			return err
+		}
+	}
+	return s.apply(agent.ExecutionExited{Execution: r.id, Reason: how.Reason})
+}
+
+func (s *step) toolEnded(r *run, o Observation, call agent.ToolCallID) error {
+	t := s.turns[r.id.Agent]
+	s.announced[r.id.Agent].drop(call)
+	t.over.add(toolKey(o.Turn, call))
+	if !t.current(o) {
+		return ErrLate
+	}
+	if q, ok := t.calls[call]; ok {
+		delete(t.calls, call)
+		if err := s.apply(agent.RequestResolved{Execution: r.id, Request: q}); err != nil {
+			return err
+		}
+	}
+	err := s.apply(agent.ToolEnded{Turn: s.turn(r), Call: call})
+	if errors.Is(err, agent.ErrNoTool) {
+		return ErrLate
+	}
+	return err
+}
+
+func (s *step) asked(r *run, o Observation, what Asked) error {
+	t := s.turns[r.id.Agent]
+	// An agent can ask before its first turn, such as to sign in.
+	if o.Turn != "" || t.active {
+		if err := s.begin(r, o, true); err != nil {
+			return err
+		}
+	} else if !o.At.After(t.ended) {
+		return ErrLate
+	}
+	if t.over.has[requestKey(what.Request)] || what.Call != "" && t.over.has[toolKey(o.Turn, what.Call)] {
+		return ErrLate
+	}
+	if what.Request == "" {
+		if s.asks(r, what) {
+			return nil
+		}
+		what.Request = t.request()
+	}
+	turn := 0
+	if t.active {
+		turn = t.last
+	}
+	var ev agent.Event = agent.InputRequested{Execution: r.id, Turn: turn, Request: what.Request, Text: what.Text}
+	if what.Kind == agent.Permission {
+		ev = agent.PermissionRequested{Execution: r.id, Turn: turn, Request: what.Request, Text: what.Text}
+	}
+	if err := s.apply(ev); err != nil {
+		return err
+	}
+	if what.Call != "" {
+		t.calls[what.Call] = what.Request
+	}
+	return nil
+}
+
+// asks reports whether an agent already asks the same thing.
+func (s *step) asks(r *run, what Asked) bool {
+	a, _ := s.agents.Agent(r.id.Agent)
+	return slices.ContainsFunc(a.Execution.Requests, func(q agent.Request) bool {
+		return q.Kind == what.Kind && q.Text == what.Text
+	})
+}
+
+func (s *step) settled(r *run, what Settled) error {
+	id := what.Request
+	if id == "" {
+		// Agents ask one thing at a time, so it is the oldest.
+		a, _ := s.agents.Agent(r.id.Agent)
+		if len(a.Execution.Requests) == 0 {
+			return ErrLate
+		}
+		id = a.Execution.Requests[0].ID
+	}
+	s.turns[r.id.Agent].over.add(requestKey(id))
+	var ev agent.Event = agent.RequestResolved{Execution: r.id, Request: id}
+	if what.Withdrawn {
+		ev = agent.RequestWithdrawn{Execution: r.id, Request: id}
+	}
+	err := s.apply(ev)
+	if errors.Is(err, agent.ErrNoRequest) || errors.Is(err, agent.ErrRequestSettled) {
+		return ErrLate
+	}
+	return err
+}
+
+// described takes in the details of a child. If it turns out to be in the
+// background, it has to run there instead, as an execution cannot move.
+func (s *step) described(lead *run, what ChildDescribed) error {
+	key := childKey{lead: lead.id.Agent, child: what.Child}
+	r := s.whose.runs[s.whose.children[key]]
+	if r == nil {
+		if _, lost := s.whose.lost[key]; !lost {
+			s.announced[lead.id.Agent].drop(what.Call)
+			s.announced[lead.id.Agent].add(announcement{Details: what.Details, child: what.Child})
+		}
+		return nil
+	}
+	s.details[r.id.Agent] = what.Details
+	if r.over || !what.Background || r.inside.Turn == 0 {
+		return nil
+	}
+	if err := s.apply(agent.ExecutionExited{Execution: r.id, Reason: agent.Stopped}); err != nil {
+		return err
+	}
+	_, err := s.startChild(lead, r.id.Agent, what.Child, what.Details)
+	return err
+}

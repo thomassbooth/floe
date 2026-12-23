@@ -1,0 +1,170 @@
+package lifecycle
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/agent"
+)
+
+// turnTracker says which turn of one execution an observation is about, and
+// whether it still counts. Observations are not put in order first, since
+// there is no telling how long to wait: each is judged by when it happened.
+type turnTracker struct {
+	// last is the number of the latest turn, and active whether it goes on.
+	last   int
+	active bool
+	// name is the harness's ID for it, if it gave one.
+	name string
+	// lively is when something last began in it.
+	lively time.Time
+	// ended is when the latest turn that is over ended.
+	ended time.Time
+	named map[string]*namedTurn
+	over  recent
+	// calls leads from the calls that open requests ask about to those.
+	calls map[agent.ToolCallID]agent.RequestID
+	made  int
+}
+
+// namedTurn is what is known of a turn the harness has an ID for. If it goes on
+// after its end, it has several numbers, one after the other.
+type namedTurn struct {
+	// number is 0 while only its end is known.
+	number int
+	// ended is the latest time it was said to be over, and how the way it was.
+	ended time.Time
+	how   TurnEnded
+}
+
+func newTurnTracker() *turnTracker {
+	return &turnTracker{
+		named: make(map[string]*namedTurn),
+		over:  recent{has: make(map[string]bool)},
+		calls: make(map[agent.ToolCallID]agent.RequestID),
+	}
+}
+
+// place is what to do about an observation's turn before anything else.
+type place struct {
+	// interrupt says the active turn is over, though nothing said so.
+	interrupt bool
+	// open says a turn starts, which is the active one from then on.
+	open bool
+	// ended is set for a turn whose end came first, so that it is over at once.
+	ended *namedTurn
+}
+
+// begin finds the turn that something beginning is in. needsPrompt is set for
+// what does not by itself show that a turn without an ID goes on.
+func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
+	if o.Turn == "" {
+		switch {
+		case t.active:
+			return place{}, nil
+		case needsPrompt || !o.At.After(t.ended):
+			return place{}, ErrLate
+		}
+		return place{open: true}, nil
+	}
+	known := t.named[o.Turn]
+	if known != nil && !o.At.After(known.ended) {
+		if !o.At.After(t.ended) || t.active && !o.At.After(t.lively) {
+			return place{}, ErrLate
+		}
+		return place{interrupt: t.active, open: true, ended: known}, nil
+	}
+	switch {
+	case t.active && (known != nil && known.number == t.last || t.name == ""):
+		return place{}, nil
+	case t.active && !o.At.After(t.lively):
+		// Of a turn from before the active one.
+		return place{}, ErrLate
+	case t.active:
+		return place{interrupt: true, open: true}, nil
+	case !o.At.After(t.ended):
+		return place{}, ErrLate
+	}
+	return place{open: true}, nil
+}
+
+// end reports whether news of the end of a turn ends the active one.
+func (t *turnTracker) end(o Observation, how TurnEnded) bool {
+	if o.Turn != "" {
+		known := t.named[o.Turn]
+		if known == nil {
+			known = &namedTurn{}
+			t.named[o.Turn] = known
+		}
+		if o.At.After(known.ended) {
+			known.ended, known.how = o.At, how
+		}
+		if known.number != t.last && (t.name != "" || known.number != 0) {
+			return false
+		}
+	}
+	return t.active && !o.At.Before(t.lively)
+}
+
+// current reports whether what ends within a turn is in the active one.
+func (t *turnTracker) current(o Observation) bool {
+	return t.active && (o.Turn == "" || t.name == "" || o.Turn == t.name)
+}
+
+// live notes that something began in the active turn.
+func (t *turnTracker) live(o Observation) {
+	if o.At.After(t.lively) {
+		t.lively = o.At
+	}
+	if o.Turn != "" && t.name == "" {
+		t.name = o.Turn
+		if t.named[o.Turn] == nil {
+			t.named[o.Turn] = &namedTurn{}
+		}
+		t.named[o.Turn].number = t.last
+	}
+}
+
+func (t *turnTracker) started(number int, at time.Time) {
+	t.last, t.active, t.name, t.lively = number, true, "", at
+}
+
+func (t *turnTracker) stopped(at time.Time) {
+	t.active = false
+	if at.After(t.ended) {
+		t.ended = at
+	}
+	if n := t.named[t.name]; n != nil && at.After(n.ended) {
+		n.ended = at
+	}
+	clear(t.calls)
+}
+
+// request makes up an ID for a request that has none.
+func (t *turnTracker) request() agent.RequestID {
+	t.made++
+	return agent.RequestID(fmt.Sprintf("request-%d", t.made))
+}
+
+// maxRecent bounds the ends remembered. Their beginnings come within moments,
+// if they come late at all.
+const maxRecent = 256
+
+// recent remembers the calls and requests that have ended, so that news of
+// their beginning is known to be late.
+type recent struct {
+	has   map[string]bool
+	order []string
+}
+
+func (r *recent) add(id string) {
+	if r.has[id] {
+		return
+	}
+	r.has[id] = true
+	r.order = append(r.order, id)
+	if len(r.order) > maxRecent {
+		delete(r.has, r.order[0])
+		r.order = r.order[1:]
+	}
+}
