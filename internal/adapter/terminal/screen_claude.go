@@ -14,10 +14,25 @@ var claudeScreen = screenRules{
 		{all: []string{"do you want to"}, any: cancels, re: yesFirst},
 		// Leaving plan mode.
 		{all: []string{"ready to execute. would you like to proceed?"}, re: yesFirst},
+		// The same from 2.1.337 on, which has "Ready to code?" above it.
+		{all: []string{"would you like to proceed?"}, any: []string{"no, keep planning", "esc to cancel"}, re: yesFirst},
+		{all: []string{"enter plan mode?", "yes, enter plan mode"}},
+		{all: []string{"run a dynamic workflow?", "yes, run it"}},
+		// While someone types, a question waits (2.1.339 on): "Claude has a
+		// question for you. It shows once you send or clear what you're
+		// typing." Its title says idle meanwhile.
+		{all: []string{"claude has a question for you. it shows once you send or clear"}},
+		{all: []string{"a request is waiting for your answer. it shows once this"}},
+		// Before the first prompt.
+		{all: []string{"quick safety check: is this a project you created or one you trust?", "yes, i trust this"}},
+		{all: []string{"managed settings require approval", "yes, i trust these settings"}},
 		// Any other dialog, such as trusting a folder.
 		{all: []string{"enter to confirm", "esc to cancel"}},
 		// A question for the user.
 		{all: []string{"enter to select", "to navigate", "esc to cancel"}},
+		// One of several questions, in a window that leaves out the rest:
+		// "←/→ to switch · enter to select · esc to cancel".
+		{all: []string{"←/→ to switch", "enter to select", "esc to cancel"}},
 	},
 	working: []screenRule{
 		// "✻ Thinking… (12s · ↑ 1.2k tokens · esc to interrupt)", or

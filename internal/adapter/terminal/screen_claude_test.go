@@ -101,6 +101,66 @@ func TestClaudeScreen(t *testing.T) {
 
  Enter to select · ↑/↓ to navigate · Esc to cancel
 `},
+		{name: "claude asks one of several questions, small", title: "✳ Pick a library", want: domain.AgentBlocked, screen: `
+  Ask  Library   Features   Submit
+
+  │ Which library should we use?
+  ❯ 1. Alpha
+  +2 more options
+  ←/→ to switch · enter to select · esc to cancel
+`},
+		{name: "claude has a plan, since 2.1.337", title: "✳ Plan the change", want: domain.AgentBlocked, screen: `
+ Ready to code?
+
+ Would you like to proceed?
+
+ ❯ 1. Yes, clear context (12% used) and auto-accept edits
+   2. Yes, auto-accept edits
+   3. No, keep planning
+`},
+		{name: "claude asks to plan first", want: domain.AgentBlocked, screen: `
+ Enter plan mode?
+
+ ❯ 1. Yes, enter plan mode
+   2. No
+`},
+		{name: "claude asks to run a workflow", want: domain.AgentBlocked, screen: `
+ Run a dynamic workflow?
+
+ This dynamic workflow will spin up multiple subagents across the following phases:
+
+ ❯ 1. Yes, run it
+   2. View workflow summary
+   3. No
+`},
+		{name: "claude has a question that waits for a draft", title: "✳ Change the API", want: domain.AgentBlocked, screen: `
+⏺ I will ask first.
+
+      Claude has a question for you. It shows once you send or clear what you're typing.
+────────────────────────────────────────────────────────────────────────────
+❯ half typed
+────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on
+`},
+		{name: "claude asks to trust a folder, newer", want: domain.AgentBlocked, screen: `
+ /tmp/project
+
+ Quick safety check: is this a project you created or one you trust?
+
+ ❯ No, exit
+   Yes, I trust this folder
+`},
+		{name: "claude's answer ends in a question", title: "✳ Change the API", want: domain.AgentIdle, screen: `
+⏺ That is the plan. Would you like to go on?
+
+  1. Yes, with tests
+  2. No
+
+────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts
+`},
 		{name: "claude thinking", want: domain.AgentWorking, screen: `
 > fix the failing test
 
@@ -206,6 +266,7 @@ func TestClaudeIsSurelyIdleOnlyAtRest(t *testing.T) {
 		{"asking to run a command", "✳ Count to 3000", claudeAsksToRun, domain.AgentBlocked, true},
 		{"in a dialog floe does not know", "✳ Claude Code", " Pick a colour\n ❯ Red\n   Blue\n Esc to cancel", domain.AgentIdle, false},
 		{"working", "◐ Count to 3000", claudeIdle, domain.AgentWorking, true},
+		{"a question waits for a draft", "✳ Change the API", "      Claude has a question for you. It shows once you send or clear what you're typing.\n❯ half typed\n", domain.AgentBlocked, true},
 		{"without a title", "", claudeInterrupted, domain.AgentIdle, false},
 	}
 	for _, c := range cases {
