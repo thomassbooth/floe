@@ -66,6 +66,16 @@ func (l *Lifecycle) running(of func(*run) bool) []agent.ID {
 	return out
 }
 
+// Status is what an agent itself does, whatever its children do.
+func (l *Lifecycle) Status(id agent.ID) agent.Status {
+	for _, a := range l.agents.Agents() {
+		if a.ID == id {
+			return a.Status()
+		}
+	}
+	return agent.StatusExited
+}
+
 // Details are what a child's parent said of it.
 func (l *Lifecycle) Details(child agent.ID) Details { return l.details[child] }
 
@@ -281,6 +291,8 @@ func (s *step) take(r *run, o Observation) error {
 		}
 		s.announced[r.id.Agent].add(announcement{Details: what.Details})
 		return nil
+	case NobodyWaits:
+		return s.nobodyWaits(r, o)
 	case ChildDescribed:
 		return s.described(r, what)
 	case ChildrenLeft:
@@ -515,6 +527,20 @@ func (s *step) settled(r *run, o Observation, what Settled) error {
 		return s.apply(agent.RequestWithdrawn{Execution: r.id, Request: id})
 	}
 	return s.apply(agent.RequestResolved{Execution: r.id, Request: id})
+}
+
+func (s *step) nobodyWaits(lead *run, o Observation) error {
+	for _, id := range append([]agent.ID{lead.id.Agent}, s.Children(lead.id.Agent)...) {
+		for _, a := range slices.Clone(s.turns[id].asks) {
+			if a.at.After(o.At) {
+				continue
+			}
+			if err := s.apply(agent.RequestResolved{Execution: s.whose.runs[id].id, Request: a.id}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *step) childrenLeft(lead *run, o Observation, what ChildrenLeft) error {

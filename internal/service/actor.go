@@ -80,9 +80,12 @@ func (s *Service) Run(ctx context.Context) error {
 			s.notices(s.host.TakeNotices())
 		case <-s.life.ended():
 			s.life.takeEnded()
+		case <-s.reconcile.due():
+			s.reconcile.tick()
 		case <-s.compare.due():
 			s.compare.tick()
 		}
+		s.reconcile.check()
 		s.compare.check()
 		s.publish()
 	}
@@ -406,6 +409,7 @@ func (s *Service) refreshArea(id domain.SessionID) {
 func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
+	s.reconcile.forget(exit.Pane)
 	s.compare.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
@@ -468,6 +472,7 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeAgent:
+			s.reconcile.sighted(n)
 			if sess, changed := s.agents.sighted(n); changed {
 				s.markDirty(sess.ID())
 			}

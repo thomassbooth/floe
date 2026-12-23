@@ -339,3 +339,24 @@ func TestOnlyTheChildrenSaidToBeLeftGoOn(t *testing.T) {
 		})
 	}
 }
+
+// What is seen can show that no one is asked any more, but not who had asked.
+func TestOnceNobodyWaitsNoRequestIsOpen(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	seen := Origin{Window: "w1"}
+	f.see(r, 1, "t1", PromptTaken{})
+	f.see(r.childOf("k"), 2, "", Began{})
+	f.see(r, 3, "t1", ToolBegan{Call: "x", Mark: "m"})
+	f.see(r, 3, "t1", Asked{Kind: agent.Permission, Mark: "m"})
+	f.see(r.childOf("k"), 4, "", Asked{Kind: agent.Input, Text: "Which?"})
+	f.want("agent-1#1 permission", "agent-2#1 input")
+	f.see(seen, 3.5, "", NobodyWaits{}) // the child asked later
+	f.want("agent-1#1 working", "agent-2#1 input")
+	f.see(seen, 5, "", NobodyWaits{})
+	f.want("agent-1#1 working", "agent-2#1 working")
+	// A reminder from before then changes nothing, nor does the call's end.
+	f.refuse(ErrLate, r, 4.5, "t1", StillWaits{Kind: agent.Permission})
+	f.see(r, 60, "t1", ToolEnded{"x"})
+	f.want("agent-1#1 working", "agent-2#1 working")
+}
