@@ -717,24 +717,50 @@ corrects from then on:
 
 ### Where the screen rules come from
 
-The strings in `adapter/terminal/agents.go` were checked in December 2026
+The strings in `adapter/terminal/screen_*.go` were checked in December 2026
 against:
 
 - Claude Code: its 2.1.332 binary (`strings`) and screens captured in a
   floe pane, plus [herdr's rules](https://github.com/herdrdev/herdr/blob/master/distribution/agent-detection/claude.toml) (Apache-2.0).
+  The newer dialogs: the strings of 2.1.355 and its changelog.
 - Claude Code's dialogs, for answering them: screens and keys of 2.1.355
   running in a floe window.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
-  herdr's `codex.toml`.
+  herdr's `codex.toml`. Its questions and forms: `request_user_input` and
+  `mcp_server_elicitation` there.
 - Gemini CLI: `ToolConfirmationMessage.tsx`, its snapshots and
   `LoadingIndicator.tsx` in
   [google-gemini/gemini-cli](https://github.com/google-gemini/gemini-cli).
   Qwen Code is a fork of it.
-- OpenCode, Amp and Cursor's agent: herdr's `opencode.toml`, `amp.toml`
-  and `cursor.toml`.
-- Aider: `aider/io.py` (`confirm_ask` and the `> ` prompt) in
+- Amp: herdr's `amp.toml`.
+- OpenCode: `packages/tui` in
+  [anomalyco/opencode](https://github.com/anomalyco/opencode), and Kilo Code in its
+  fork, [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode).
+- Cursor's agent: the JavaScript in its own package, 2026.12.15.
+- Aider: `aider/io.py` (`confirm_ask` and the `> ` prompt) and `waiting.py` in
   [Aider-AI/aider](https://github.com/Aider-AI/aider).
+- Pi, OMP and MastraCode: [earendil-works/pi](https://github.com/earendil-works/pi),
+  [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) and `mastracode/tui` in
+  [mastra-ai/mastra](https://github.com/mastra-ai/mastra).
+- Kimi: [MoonshotAI/kimi-code](https://github.com/MoonshotAI/kimi-code), and
+  [kimi-cli](https://github.com/MoonshotAI/kimi-cli) before it.
+- Grok: [xai-org/grok-build](https://github.com/xai-org/grok-build), and
+  [superagent-ai/grok-cli](https://github.com/superagent-ai/grok-cli), which has the
+  same program name.
+- Hermes, Letta and Maki:
+  [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent),
+  [letta-ai/letta-code](https://github.com/letta-ai/letta-code) and
+  [tontinton/maki](https://github.com/tontinton/maki).
+- Kiro: the JavaScript in its 3.14.0 program, and its open predecessor,
+  [aws/amazon-q-developer-cli](https://github.com/aws/amazon-q-developer-cli).
+- Droid, Devin and Antigravity, whose source is closed: their docs and changelogs,
+  and screens that people put in public issues.
+- Muse Code: the strings of its 1.5.4 program and its docs. How they are laid out
+  is assumed.
+
+Few of these were seen running. Where a rule fails to match, the agent shows as
+`quiet` or by whether its screen changes.
 
 ## Why the split was cheap
 
@@ -757,7 +783,7 @@ either of them.
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the README's table, which a failing test prints |
-| How an agent's screen looks when blocked, working or idle | `agentScreens` in `adapter/terminal/agents.go`, with a test screen in `agent_test.go` |
+| How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `adapter/terminal`, which `agentScreens` in `agents.go` lists, with test screens beside it |
 | What an agent says in its title | `agentTitles` in `adapter/terminal/agent_title.go` |
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
 | Something else that any agent can tell floe | A claim in `lifecycle/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
