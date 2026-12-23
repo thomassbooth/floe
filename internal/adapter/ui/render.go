@@ -38,6 +38,9 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 			cursor = nil
 		}
 		grid, ok := m.backend.Grid(w.Pane, m.scroll[w.Pane])
+		if w.Focused {
+			*m.typedInto = grid
+		}
 		if !ok {
 			continue
 		}

@@ -21,6 +21,9 @@ type fakeBackend struct {
 	replies []chan domain.Result
 	// grids counts screens fetched, one per window per draw.
 	grids int
+	// screen is on every pane's screen, and onGrid runs as one is fetched.
+	screen string
+	onGrid func()
 }
 
 func (b *fakeBackend) Apply(c domain.Command) { b.applied = append(b.applied, c) }
@@ -41,7 +44,13 @@ func (b *fakeBackend) Events() <-chan domain.Event { return nil }
 func (b *fakeBackend) Changed() <-chan struct{}    { return nil }
 func (b *fakeBackend) Grid(domain.PaneID, int) (domain.Grid, bool) {
 	b.grids++
-	return domain.Grid{}, false
+	if b.onGrid != nil {
+		b.onGrid()
+	}
+	if b.screen == "" {
+		return domain.Grid{}, false
+	}
+	return domain.Grid{Size: domain.Size{W: 1, H: 1}, Cells: []domain.Cell{{Content: b.screen, Width: 1}}}, true
 }
 
 func (b *fakeBackend) State(id domain.PaneID) (domain.PaneState, bool) {
@@ -86,6 +95,7 @@ func newClient(t *testing.T) *client {
 			Frame: testWindow, Content: testWindow.Inset(1),
 		}},
 	})
+	c.m.nextFrame = time.Time{}
 	c.send(frameMsg{})
 	c.backend.applied, c.backend.grids, c.waiting = nil, 0, nil
 	return c
