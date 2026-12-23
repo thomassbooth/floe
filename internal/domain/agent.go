@@ -21,9 +21,12 @@ const (
 	AgentWorking
 	// AgentBlocked is an agent waiting for an answer, such as approval of a command.
 	AgentBlocked
+	// AgentQuiet is an agent that no longer does anything to be seen, where
+	// nothing tells whether it waits for a prompt or for an answer.
+	AgentQuiet
 )
 
-var agentStateNames = []string{"none", "idle", "working", "blocked"}
+var agentStateNames = []string{"none", "idle", "working", "blocked", "quiet"}
 
 // String names the state as the CLI and the docs do.
 func (s AgentState) String() string {
@@ -33,9 +36,10 @@ func (s AgentState) String() string {
 	return fmt.Sprintf("AgentState(%d)", int(s))
 }
 
-// ParseAgentState reads a state named as String names it.
+// ParseAgentState reads a state that an agent can report, named as String names
+// it. None reports AgentQuiet, which is what floe makes of silence.
 func ParseAgentState(name string) (AgentState, error) {
-	if i := slices.Index(agentStateNames, name); i >= 0 {
+	if i := slices.Index(agentStateNames, name); i >= 0 && AgentState(i) != AgentQuiet {
 		return AgentState(i), nil
 	}
 	return AgentNone, fmt.Errorf("unknown agent state %q (want idle, working or blocked)", name)
@@ -44,6 +48,13 @@ func ParseAgentState(name string) (AgentState, error) {
 // ErrAgentBlocked refuses a prompt to an agent that is waiting for an
 // answer: typing into its question could answer it by mistake.
 var ErrAgentBlocked = errors.New("the agent is waiting for an answer")
+
+// ErrAgentQuiet refuses a prompt to an agent that may be waiting for an answer.
+var ErrAgentQuiet = errors.New("the agent is quiet, and may be waiting for an answer")
+
+// quietWorthTelling is how long an agent must have been at work for someone to
+// be told that it went quiet. Starting up or opening a menu looks like work too.
+const quietWorthTelling = 10 * time.Second
 
 // Limits so a runaway hook cannot flood the status bar or the wire.
 const (
@@ -63,7 +74,8 @@ type Agent struct {
 	// Message says what a blocked agent is asking, or why a failed one failed.
 	Message string
 	Since   time.Time
-	// Unseen is set when the agent finished or failed while no one was looking.
+	// Unseen is set when the agent finished, failed or went quiet after some
+	// work while no one was looking.
 	// Focusing the window clears it.
 	Unseen bool
 	// Branch is the git branch where the agent runs, or "" if unknown.
@@ -99,13 +111,14 @@ func (a Agent) Active() bool { return a.State != AgentNone }
 // Done reports whether the agent finished a task that no one has looked at yet.
 func (a Agent) Done() bool { return a.State == AgentIdle && !a.Failed && a.Unseen }
 
-// Attention reports whether the agent is blocked, or done or failed and unseen.
+// Attention reports whether the agent is blocked, or done, failed or quiet and
+// unseen.
 func (a Agent) Attention() bool {
-	return a.State == AgentBlocked || a.State == AgentIdle && a.Unseen
+	return a.State == AgentBlocked || (a.State == AgentIdle || a.State == AgentQuiet) && a.Unseen
 }
 
 // Status is a one-word summary for people: "blocked", "failed", "done",
-// "working" or "idle", or "" for no agent.
+// "quiet", "working" or "idle", or "" for no agent.
 func (a Agent) Status() string {
 	switch {
 	case !a.Active():
@@ -163,6 +176,8 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 		switch {
 		case next.Failed, next.State == AgentIdle && old.State == AgentWorking:
 			next.Unseen = !watched
+		case next.State == AgentQuiet && old.State == AgentWorking:
+			next.Unseen = !watched && now.Sub(old.Since) >= quietWorthTelling
 		case next.State != AgentIdle, old.Failed:
 			next.Unseen = false
 		}
@@ -265,8 +280,8 @@ func (s *Server) Agents() []WindowInfo {
 }
 
 // NextAgent picks the agent after current that most needs someone: blocked
-// first, then failed, then done, these two only if unseen, each longest waiting
-// first, wrapping around.
+// first, then failed, then quiet, as that may be waiting for an answer, then done,
+// all but the first only if unseen, each longest waiting first, wrapping around.
 // It reports false when no agent wants attention.
 func (s *Server) NextAgent(current PaneID) (WindowInfo, bool) {
 	var waiting []WindowInfo
@@ -284,8 +299,10 @@ func (s *Server) NextAgent(current PaneID) (WindowInfo, bool) {
 			return 0
 		case a.Failed:
 			return 1
+		case a.State == AgentQuiet:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	slices.SortStableFunc(waiting, func(a, b WindowInfo) int {
 		return cmp.Or(

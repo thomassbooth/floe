@@ -137,6 +137,8 @@ func TestTitleMarkersForEachState(t *testing.T) {
 		{seen(failed), " 2 claude ✗ "},
 		{working, " 2 claude • "},
 		{idle, " 2 claude ─"},
+		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true}, " 2 claude ~ "},
+		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet}, " 2 claude ─"},
 		{domain.Agent{}, " 2 claude ─"},
 	} {
 		c := newClient(t)
@@ -144,6 +146,16 @@ func TestTitleMarkersForEachState(t *testing.T) {
 		if line := row(c.screen(), otherWindow.Y); !strings.Contains(line, tt.title) {
 			t.Errorf("%s: title row %q, want %q", tt.agent.Status(), line, tt.title)
 		}
+	}
+}
+
+func TestAQuietAgentIsNotSaidToBeDone(t *testing.T) {
+	quiet := agentIn(1, "work", 2, 2, domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true})
+	if got, want := alertText(quiet, true), "mystery in work:2 went quiet: it is done, or waiting for an answer"; got != want {
+		t.Errorf("alert %q, want %q", got, want)
+	}
+	if c := countAgents([]domain.WindowInfo{quiet}, 0); c != (agentCounts{quiet: 1}) {
+		t.Errorf("counts %+v", c)
 	}
 }
 

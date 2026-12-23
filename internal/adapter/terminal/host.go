@@ -58,6 +58,14 @@ func NewHost(opts Options) *Host {
 	return h
 }
 
+// NameAgents has programs of these names taken for coding agents, besides those
+// floe knows, in place of any named before.
+func (h *Host) NameAgents(programs []string) {
+	programs = slices.Clone(programs)
+	h.watcher.named.Store(&programs)
+	h.watcher.wake()
+}
+
 // Close stops the host's background work and ends every pane.
 func (h *Host) Close() {
 	h.watcher.close()

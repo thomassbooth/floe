@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,10 @@ func TestParseConfig(t *testing.T) {
 	if errs != nil || cfg.Sidebar == nil || *cfg.Sidebar {
 		t.Fatalf("sidebar = %v, %v, want off", cfg.Sidebar, errs)
 	}
+	cfg, errs = ParseConfig("agents mycoder other-agent\n")
+	if errs != nil || !slices.Equal(cfg.Agents, []string{"mycoder", "other-agent"}) {
+		t.Fatalf("agents = %v, %v", cfg.Agents, errs)
+	}
 	cfg, errs = ParseConfig("fps 120\n")
 	if errs != nil || cfg.FPS == nil || *cfg.FPS != 120 {
 		t.Fatalf("fps = %v, %v, want 120", cfg.FPS, errs)
@@ -37,7 +42,7 @@ func TestParseConfig(t *testing.T) {
 }
 
 func TestParseConfigReportsEveryLine(t *testing.T) {
-	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\nnotify yes\nsidebar\n")
+	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\nnotify yes\nsidebar\nagents\nagents /bin/mycoder\n")
 	var got []string
 	for _, e := range errs {
 		got = append(got, e.Error())
@@ -53,6 +58,8 @@ func TestParseConfigReportsEveryLine(t *testing.T) {
 		"line 8: fps takes a number from 1 to 120",
 		"line 9: notify takes on or off",
 		"line 10: sidebar takes on or off",
+		"line 11: agents takes the names of programs, without their directory",
+		"line 12: agents takes the names of programs, without their directory",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("errors:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

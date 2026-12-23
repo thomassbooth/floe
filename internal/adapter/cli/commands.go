@@ -51,7 +51,9 @@ const (
 	exitGone    = 3
 	exitBlocked = 4
 	// exitFailed is an agent that stopped because its turn failed.
-	exitFailed  = 5
+	exitFailed = 5
+	// exitQuiet is an agent that stopped, floe cannot tell why.
+	exitQuiet   = 6
 	exitTimeout = 124
 )
 
@@ -62,6 +64,7 @@ const exitCodesHelp = `Exit codes:
   3    the window closed, or the agent exited
   4    the agent is blocked, waiting for someone to answer it
   5    the agent's turn failed, as when its API is overloaded
+  6    the agent has gone quiet: it is done, or waiting for an answer
   124  timed out
   130  interrupted, as by ctrl+c`
 

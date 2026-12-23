@@ -49,6 +49,12 @@ type screenSight struct {
 	was       domain.AgentState
 }
 
+// mayBlink is false for one that is known to work by how long it has been
+// changing.
+func (s screenSight) mayBlink() bool {
+	return s.was == domain.AgentIdle || s.was == domain.AgentQuiet && s.sure
+}
+
 // finding is what must have happened to the window's agent on harness for its
 // screen to be as it is. It is zero if that is no surprise.
 type finding struct {
@@ -134,6 +140,21 @@ func (r *reconcileService) forget(pane domain.PaneID) {
 	delete(r.apart, pane)
 }
 
+// quiet reports whether the pane's agent has gone quiet for all that is known:
+// nothing on its screen tells what it waits for, and it has never been known to
+// say itself when it rests. What it was at stays open, as that may not be over.
+func (r *reconcileService) quiet(pane domain.PaneID, lead agent.ID) bool {
+	life, screen := r.life.life, r.screens[pane]
+	if h := life.Harness(lead); screen.state != domain.AgentQuiet || h != "" && h != screen.harness {
+		return false
+	}
+	if life.TeamStatus(lead).State == agent.TeamWaiting || len(life.Children(lead)) > 0 {
+		return false
+	}
+	says := life.Reports(lead)
+	return !life.Reported(lead) || r.lost(pane) || !says.Events && !says.Rest && screen.was != domain.AgentNone
+}
+
 func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	screen, looked := r.screens[pane]
 	if !looked {
@@ -211,7 +232,7 @@ func (r *reconcileService) grace(pane domain.PaneID, f finding) time.Duration {
 	switch {
 	case r.reported[pane]:
 		return screenGrace
-	case f.claim == (lifecycle.PromptTaken{}) && r.screens[pane].was == domain.AgentIdle:
+	case f.claim == (lifecycle.PromptTaken{}) && r.screens[pane].mayBlink():
 		return blinkGrace
 	}
 	return 0

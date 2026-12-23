@@ -252,10 +252,14 @@ dim-unfocused off
 
 # Draw up to 120 frames a second, for a high refresh rate display.
 fps 120
+
+# Take these programs for coding agents too.
+agents mycoder other-agent
 ```
 
 | Setting | Values | Default |
 |---|---|---|
+| `agents` | names of programs, without their directory, to take for coding agents besides those floe knows, see [below](#coding-agents) | none |
 | `animations` | `on` or `off` | `on`, or `off` over SSH where frames can arrive late |
 | `dim-unfocused` | `on` or `off` | `on` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
@@ -384,7 +388,8 @@ A command that fails says why on stderr and exits with a status that says
 how: 1 when something went wrong, such as no server or no such window; 2
 for a mistake in the command itself; 3 when the window it waited on
 closed; 4 when an agent it waited on is blocked, waiting for an answer;
-5 when that agent's turn failed; 124 when it timed out. `floe msg COMMAND`,
+5 when that agent's turn failed; 6 when it went quiet, so is done or waiting
+for an answer; 124 when it timed out. `floe msg COMMAND`,
 from before these were commands, still works.
 
 ### Coding agents
@@ -421,8 +426,9 @@ node or python:
 | Qoder CLI | `qoder` | yes | - | - | - |
 
 - **Screen.** floe reads an agent's screen to tell whether it is idle,
-  working, or blocked on a question such as a permission prompt. For one it
-  has no rules of its own for, it goes by the signs that most agents share.
+  working, or blocked on a question such as a permission prompt. When it can
+  read nothing there, it goes by whether the screen keeps changing: an agent
+  whose screen stands still for five seconds is `quiet`.
 - **Title.** A window is titled after its agent, and once the agent's own
   title has a name for what it is doing, after that. Codex can also say there
   which conversation it shows.
@@ -430,9 +436,13 @@ node or python:
 - **Answers.** `floe agent answer` can answer its questions, with its hooks
   installed.
 
-For an agent floe does not know, or one started by a wrapper, set
+For an agent floe does not know, add its program to `agents` in
+[`floe.conf`](#settings). For one started by a wrapper, set
 `FLOE_AGENT=<name>` in its environment, with a name from the table or any
-other.
+other. floe has no rules for the screen of an agent it does not know, so it
+goes by the signs that most agents share, and else by whether the screen
+keeps changing. What you type, a blinking cursor, a clock and a resize do not
+count as changes.
 
 Reading the screen is a good guess. Claude Code and Codex can tell floe
 exactly what they are doing, through their hooks. Run this once for each you
@@ -506,6 +516,9 @@ What you see:
   border, a `?` after its title, and the question on its bottom border.
 - `✓` marks an agent that finished while you were not looking, until you
   look, and `•` one at work.
+- `~` marks an agent that went quiet after some work while you were not
+  looking, until you look. It is done or waiting for an answer: floe cannot
+  tell which, so it never says "done" of it and types no prompt into it.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
   tell that from the screen, and so far only Claude Code's hooks say it, or an
@@ -519,8 +532,8 @@ What you see:
   under its name, so an agent waiting elsewhere is in view too. Under each
   agent it shows the git branch it works on, such as `⎇ main`, or
   its directory when there is no branch, such as `notes/`, and whether it
-  is `working`, `blocked` on a question, `failed`, `done` but not yet
-  looked at, or `idle`, both in the color of that state. Then come the subagents it
+  is `working`, `blocked` on a question, `failed`, `quiet`, `done` but not
+  yet looked at, or `idle`, both in the color of that state. Then come the subagents it
   started, as a small tree: `•` at work, `?` asking, in the warning color,
   `✓` finished, `✗` failed.
   What an agent asks stays in its window, so the sidebar keeps to a few
@@ -538,7 +551,8 @@ What you see:
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
-- When an agent starts waiting, or fails, and you are not looking at it, the
+- When an agent starts waiting, fails, or goes quiet after at least ten seconds
+  of work, and you are not looking at it, the
   status bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
   keeps them off the desktop.
@@ -562,7 +576,8 @@ just by its number or name in the current session. `--worktree BRANCH`
 runs the agent in a git worktree of that branch, made if needed beside the
 repository in `<repo>-worktrees/<branch>`, and `--no-focus` opens its
 window behind the focused one. `prompt` is refused while the agent is
-blocked, so it never answers a question by mistake, and when the window's
+blocked, so it never answers a question by mistake, or `quiet`, as it may be
+asking one, and when the window's
 shell is at its prompt, so the shell never runs it as a command.
 
 With `--json`, `list` and `events` also say where each agent works and what

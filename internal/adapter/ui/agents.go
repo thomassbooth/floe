@@ -16,13 +16,14 @@ import (
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
-// Markers for an agent's state. Idle agents get one only in the agent list,
-// so a window with an agent at rest looks like any other.
+// Markers for an agent's state. Idle agents, and quiet ones that someone has
+// looked at since, get one only in the agent list and the sidebar, so a window with an agent at rest looks like any other.
 const (
 	blockedMarker = "?"
 	failedMarker  = "✗"
 	doneMarker    = "✓"
 	workingMarker = "•"
+	quietMarker   = "~"
 	idleMarker    = "○"
 )
 
@@ -45,13 +46,17 @@ func lookOf(a domain.Agent, t theme.Theme) (agentLook, bool) {
 		return agentLook{marker: doneMarker, color: t.Success, bold: true}, true
 	case a.State == domain.AgentWorking:
 		return agentLook{marker: workingMarker, color: t.Accent}, true
+	case a.State == domain.AgentQuiet && a.Unseen:
+		return agentLook{marker: quietMarker, color: t.Warn}, true
+	case a.State == domain.AgentQuiet:
+		return agentLook{marker: quietMarker, color: t.BarDim}, true
 	}
 	return agentLook{marker: idleMarker, color: t.BarDim}, true
 }
 
 func titleMarker(a domain.Agent, t theme.Theme) (agentLook, bool) {
 	look, ok := lookOf(a, t)
-	if !ok || look.marker == idleMarker {
+	if !ok || look.marker == idleMarker || a.State == domain.AgentQuiet && !a.Unseen {
 		return agentLook{}, false
 	}
 	return look, true
@@ -61,6 +66,7 @@ func titleMarker(a domain.Agent, t theme.Theme) (agentLook, bool) {
 const (
 	rankBlocked = iota
 	rankFailed
+	rankQuiet
 	rankDone
 	rankWorking
 	// rankFailedSeen is left alone by someone who knows.
@@ -74,6 +80,8 @@ func agentRank(a domain.Agent) int {
 		return rankBlocked
 	case a.Failed && a.Unseen:
 		return rankFailed
+	case a.State == domain.AgentQuiet && a.Unseen:
+		return rankQuiet
 	case a.Done():
 		return rankDone
 	case a.State == domain.AgentWorking:
@@ -100,7 +108,7 @@ func sortAgents(list []domain.WindowInfo) []domain.WindowInfo {
 }
 
 type agentCounts struct {
-	blocked, failed, done, working int
+	blocked, failed, quiet, done, working int
 }
 
 // countAgents counts only those in session when it is not zero.
@@ -115,6 +123,8 @@ func countAgents(list []domain.WindowInfo, session domain.SessionID) agentCounts
 			c.blocked++
 		case rankFailed:
 			c.failed++
+		case rankQuiet:
+			c.quiet++
 		case rankDone:
 			c.done++
 		case rankWorking:
@@ -140,6 +150,7 @@ func (c agentCounts) render(base lipgloss.Style, t theme.Theme, plain bool) stri
 	}
 	add(c.blocked, blockedMarker, t.Warn, true)
 	add(c.failed, failedMarker, t.Error, true)
+	add(c.quiet, quietMarker, t.Warn, false)
 	add(c.done, doneMarker, t.Success, true)
 	add(c.working, workingMarker, t.Accent, false)
 	return strings.Join(parts, base.Render("  "))
@@ -179,7 +190,7 @@ type agentAlert struct {
 }
 
 // agentsChanged raises an alert for each agent that just became blocked,
-// failed or done out of view. The first list is how things already stood, so it
+// failed, quiet or done out of view. The first list is how things already stood, so it
 // raises nothing. Desktop notifications are the server's call, since only
 // it knows which attached terminal is in front of the user.
 func (m *Model) agentsChanged(list []domain.WindowInfo) {
@@ -247,6 +258,12 @@ func alertText(w domain.WindowInfo, full bool) string {
 		}
 		if why != "" {
 			text += ": " + why
+		}
+		return text
+	case w.Agent.State == domain.AgentQuiet:
+		text := fmt.Sprintf("%s in %s went quiet", agentName(w), w.Target())
+		if full {
+			text += ": it is done, or waiting for an answer"
 		}
 		return text
 	case w.Agent.State != domain.AgentBlocked:

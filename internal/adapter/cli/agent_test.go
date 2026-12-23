@@ -117,6 +117,10 @@ func TestUntil(t *testing.T) {
 		{want: "done", s: sighting{agent: claudeIn(domain.AgentIdle)}, done: true},
 		{want: "done", s: sighting{agent: claudeIn(domain.AgentBlocked)}, done: true, code: exitBlocked},
 		{want: "done", s: sighting{agent: claudeIn(domain.AgentWorking)}},
+		// It may be done, or not.
+		{want: "done", s: sighting{agent: claudeIn(domain.AgentQuiet)}, done: true, code: exitQuiet},
+		{want: "quiet", s: sighting{agent: claudeIn(domain.AgentQuiet)}, done: true},
+		{want: "idle", s: sighting{agent: claudeIn(domain.AgentQuiet)}},
 		// No agent yet: one may be about to start.
 		{want: "done", s: sighting{}},
 		{want: "done", s: sighting{}, seenAgent: true, done: true, code: exitGone},

@@ -69,8 +69,9 @@ func New(host PaneHost, opts Options) *Service {
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
 	life := newLifeService(opts.Processes, opts.Now)
-	agents := newAgentService(server, life, opts.Now, opts.After)
 	place := newPlaceService()
+	reconcile := newReconcileService(life, place.lost, opts.Now, opts.After)
+	agents := newAgentService(server, life, reconcile.quiet, opts.Now, opts.After)
 	clients := newClientService(server)
 	s := &Service{
 		host:        host,
@@ -87,7 +88,7 @@ func New(host PaneHost, opts Options) *Service {
 		agents:      agents,
 		life:        life,
 		place:       place,
-		reconcile:   newReconcileService(life, place.lost, opts.Now, opts.After),
+		reconcile:   reconcile,
 		answers:     newAnswerService(server, host, agents, activity, opts.Now, opts.After),
 		steps:       newStepService(server, clients, life.life),
 		promptTurns: newPromptTurnService(server, clients, life.life, opts.Now, opts.After),

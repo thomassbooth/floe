@@ -22,8 +22,9 @@ type procArgs struct {
 }
 
 // agentKind says which coding agent a process is, or "". FLOE_AGENT wins
-// over the program and, for an interpreter, its script.
-func agentKind(p procArgs) string {
+// over the program and, for an interpreter, its script. A program in named that
+// floe does not know goes by its own name.
+func agentKind(p procArgs, named []string) string {
 	if kind := strings.TrimSpace(p.agent); kind != "" {
 		return kind
 	}
@@ -39,6 +40,9 @@ func agentKind(p procArgs) string {
 	for _, c := range candidates {
 		if h, ok := harness.OfProgram(c); ok {
 			return h.Name
+		}
+		if name := strings.TrimPrefix(path.Base(c), "-"); slices.Contains(named, name) {
+			return name
 		}
 	}
 	return ""

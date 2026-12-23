@@ -14,9 +14,11 @@ import (
 type agentService struct {
 	server *domain.Server
 	life   *lifeService
-	now    func() time.Time
-	after  func(time.Duration) <-chan time.Time
-	shows  map[domain.PaneID]*agentShow
+	// quiet is reconcileService's.
+	quiet func(domain.PaneID, agent.ID) bool
+	now   func() time.Time
+	after func(time.Duration) <-chan time.Time
+	shows map[domain.PaneID]*agentShow
 	// changed is set when a show may have, and news is lifeService's as of the
 	// last refresh.
 	changed bool
@@ -28,13 +30,13 @@ type agentService struct {
 	timerAt time.Time
 }
 
-func newAgentService(server *domain.Server, life *lifeService, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
-	return &agentService{server: server, life: life, now: now, after: after, shows: make(map[domain.PaneID]*agentShow)}
+func newAgentService(server *domain.Server, life *lifeService, quiet func(domain.PaneID, agent.ID) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
+	return &agentService{server: server, life: life, quiet: quiet, now: now, after: after, shows: make(map[domain.PaneID]*agentShow)}
 }
 
 func (a *agentService) show(pane domain.PaneID) *agentShow {
 	if a.shows[pane] == nil {
-		a.shows[pane] = newAgentShow(pane, a.life.life)
+		a.shows[pane] = newAgentShow(pane, a.life.life, func(lead agent.ID) bool { return a.quiet(pane, lead) })
 	}
 	a.changed = true
 	return a.shows[pane]
@@ -138,7 +140,7 @@ func (a *agentService) watched(sess *domain.Session, pane domain.PaneID) bool {
 }
 
 // changes also returns the agents that have just come to need someone:
-// blocked, or done unseen.
+// blocked, or done, failed or quiet unseen.
 func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool) {
 	now := a.server.Agents()
 	if slices.EqualFunc(now, a.sent, domain.WindowInfo.Equal) {

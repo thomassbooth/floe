@@ -307,6 +307,24 @@ worktree, without its process moving, so the directory its hooks name wins
 instead, for the sidebar. `Path` always carries the directory's absolute
 path, for scripts.
 
+Where no rule matches, the watcher goes by whether the screen keeps changing
+(`adapter/terminal/motion.go`). The pane looks at its screen as output comes, as
+looking every half second could meet a spinner at the same frame each time.
+Changes that follow a key, a paste, a mouse event or a resize do not count, nor
+does a screen that goes back and forth between two states, as with a blinking
+cursor, nor a clock. A second of changes is work, and five without any is
+`AgentQuiet`. That can mean an agent is done or asks something, so it is a state
+of its own, and only of what shows: in the model the turn stays open, since no one
+knows that it ended. `reconcileService.quiet` says when it shows, which is not for
+an agent known to say itself that it rests. A prompt is refused then, and
+`floe agent wait` ends with an exit code of its own.
+
+An agent whose idle rules are not known to match whenever it rests can have
+`otherwise` in its rules say what such a screen stands for instead.
+
+The server reads `agents` in `floe.conf` itself, as it finds the agents, and
+again when the file changes (`followConfig` in `cmd/floe/server.go`).
+
 Idle rules for the screen have to be as strict as blocked ones, since a state that
 a rule matched, `Sure` on the notice, corrects what hooks say. Claude Code
 titles itself idle while it asks, so its idle rule also checks that no dialog is

@@ -14,6 +14,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/adapter/terminal"
@@ -116,6 +117,7 @@ func serve(ready func(string), logs *serverLog) error {
 		PaneEnv: cli.PaneEnv,
 	})
 	defer host.Close()
+	defer followConfig(host)()
 	processes := process.NewWatcher()
 	defer processes.Close()
 	svc := service.New(host, service.Options{
@@ -159,6 +161,37 @@ func serve(ready func(string), logs *serverLog) error {
 		return runErr
 	}
 	return serveErr
+}
+
+// followConfig keeps the server to what floe.conf says of it, until the function
+// it returns is called. Clients tell the user of mistakes, which change nothing.
+func followConfig(host *terminal.Host) (stop func()) {
+	path, err := settings.ConfigPath()
+	if err != nil {
+		return func() {}
+	}
+	read := func() {
+		if conf, errs := settings.ReadConfig(path); len(errs) == 0 {
+			host.NameAgents(conf.Agents)
+		}
+	}
+	files := settings.Watch(settings.WatchInterval, path)
+	read()
+	stopped := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-stopped:
+				return
+			case <-files.Changed():
+				read()
+			}
+		}
+	}()
+	return func() {
+		files.Close()
+		close(stopped)
+	}
 }
 
 // openStore returns nil without a sessions file: sessions are then not

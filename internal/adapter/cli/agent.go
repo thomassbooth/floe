@@ -25,7 +25,9 @@ Commands:
         branch (branch), what it says it is doing (description) and its
         subagents (subagents), running or just finished. An agent whose
         last turn failed has the status failed until its next turn, and in
-        --json the state idle, as it can take a prompt, with failed true
+        --json the state idle, as it can take a prompt, with failed true.
+        One is quiet when its screen has stopped changing and floe cannot
+        tell from it whether it is done or waiting for an answer
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -39,7 +41,8 @@ Commands:
         --timeout (1m), then prompts it as prompt does
   prompt TARGET TEXT [--wait] [--timeout D] [--start-timeout D]
         type TEXT into the agent and press enter. Refused while it is
-        blocked, so a prompt never answers its question by mistake, and
+        blocked, so a prompt never answers its question by mistake, or
+        quiet (exit code 6), as it may be asking one, and
         when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
         and to stop again, and exits with 5 if its turn failed. With
@@ -57,9 +60,10 @@ Commands:
         ANSWER does not fit. Only Claude Code's questions, and its
         requests to run a command or write or edit a file, can be answered
   wait TARGET [--until STATE] [--timeout D]
-        wait until the agent is idle, working or blocked; done, which is
-        not working (the default); or exit, which is its window closed or
-        the agent gone. If it exits first, a wait for anything else
+        wait until the agent is idle, working, blocked or quiet; done,
+        which is not working (the default); or exit, which is its window
+        closed or the agent gone. A wait for done exits with 4 if the
+        agent is blocked, and 6 if it is quiet, so may not be done. If it exits first, a wait for anything else
         exits with 3. A wait for idle or done exits with 5 if the
         agent's last turn failed
   read [TARGET] [--lines N] [--scrollback]

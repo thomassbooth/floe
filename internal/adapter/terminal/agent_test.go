@@ -77,9 +77,11 @@ func TestAgentKindFromTheProcess(t *testing.T) {
 		{"an editor on a file called claude", procArgs{exe: "/usr/bin/vim", args: []string{"vim", "claude"}}, ""},
 		{"node running something else", procArgs{exe: "/usr/local/bin/node", args: []string{"node", "server.js"}}, ""},
 		{"a shell running a command line", procArgs{exe: "/bin/sh", args: []string{"sh", "-c", "vim claude"}}, ""},
+		{"one the user named", procArgs{exe: "/opt/bin/mycoder", args: []string{"mycoder"}}, "mycoder"},
+		{"one the user named, through node", procArgs{exe: "/usr/bin/node", args: []string{"node", "/opt/bin/mycoder"}}, "mycoder"},
 		{"nothing known", procArgs{}, ""},
 	} {
-		if got := agentKind(c.p); got != c.want {
+		if got := agentKind(c.p, []string{"mycoder"}); got != c.want {
 			t.Errorf("%s: kind = %q, want %q", c.name, got, c.want)
 		}
 	}

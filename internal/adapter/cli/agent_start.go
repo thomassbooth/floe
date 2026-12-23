@@ -93,8 +93,16 @@ func (a *App) startAgent(args []string) error {
 		}
 		return s.agent.State == domain.AgentIdle, nil
 	}, timeLimit(*timeout))
-	if err := describe(err, win, "to be ready for a prompt; "+reportHint(win.Agent.Kind)); err != nil {
+	if err := describe(err, win, "to be ready for a prompt; "+notReadyHint(win.Agent)); err != nil {
 		return err
 	}
 	return conn.prompt(win, windows, *prompt, *wait, defaultStartTimeout, 0)
+}
+
+func notReadyHint(a domain.Agent) string {
+	hint := reportHint(a.Kind)
+	if a.State == domain.AgentQuiet {
+		hint = "it is quiet, and may be waiting for an answer; " + hint
+	}
+	return hint
 }

@@ -136,7 +136,7 @@ func after(d time.Duration) <-chan time.Time {
 	return time.After(d)
 }
 
-var untilStates = []string{"idle", "working", "blocked", "done", "exit"}
+var untilStates = []string{"idle", "working", "blocked", "quiet", "done", "exit"}
 
 // until says whether s is what wait --until wants, and how the wait ends
 // if so. seenAgent tells an agent that has gone from one yet to start.
@@ -157,11 +157,16 @@ func until(want string, s sighting, seenAgent bool) (bool, error) {
 			return true, nil
 		case domain.AgentBlocked:
 			return true, blockedError(a)
+		case domain.AgentQuiet:
+			return true, errQuiet
 		}
 		return false, nil
 	}
 	return a.Active() && a.State.String() == want, nil
 }
+
+// errQuiet leaves it to whoever waits to look, as floe cannot tell.
+var errQuiet = &exitError{code: exitQuiet, err: errors.New("the agent has gone quiet: it is done, or waiting for an answer; floe agent read shows its screen")}
 
 func blockedError(a domain.Agent) error {
 	msg := "the agent is blocked, waiting for an answer"
@@ -276,8 +281,11 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 	}
 	typed := requestWithin(c.client, domain.PromptAgent{Pane: win.Pane, Text: text, Follow: wait}, promptTimeout)
 	if err := typed.Err; err != nil {
-		if err.Error() == domain.ErrAgentBlocked.Error() {
+		switch err.Error() {
+		case domain.ErrAgentBlocked.Error():
 			return describe(blockedError(win.Agent), win, "")
+		case domain.ErrAgentQuiet.Error():
+			return describe(&exitError{code: exitQuiet, err: errors.New(err.Error() + ", so nothing was typed; floe agent read shows its screen, and floe send-keys types anyway")}, win, "")
 		}
 		return err
 	}
@@ -316,6 +324,8 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 			return true, errAgentExited
 		case a.State == domain.AgentBlocked:
 			return true, blockedError(a)
+		case a.State == domain.AgentQuiet:
+			return true, errQuiet
 		case a.Failed:
 			return true, failedError(a)
 		}
