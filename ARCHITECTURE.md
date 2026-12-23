@@ -489,7 +489,7 @@ either of them.
 
 | To add | Start in |
 |---|---|
-| A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` |
+| A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` with `openOverlay`, which refuses when the terminal is too small to show it. A list draws itself in a `listBox`, which gives up its frame before its rows |
 | Something drawn beside the windows, like the sidebar (`adapter/ui/sidebar.go`) | `placement` in `adapter/ui/placement.go`: the UI tells the server its area is narrower and keeps the server's snapshot as `layout` and a copy moved right by `sessionX` as `snap`. It moves `sessionX` only once the server's snapshot for the new area arrives, so windows never show cut off for a moment. Everything else works in screen cells on `snap`; only commands that carry a position back to the server, `PlaceWindow` and `ResizeWindowEdge`, take the offset off, with `toServer` |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go` and `scroll.go`. What follows the mouse until the button is let go is a `gesture` (`gesture.go`), as in `drag.go`, `selection.go` and `sessiondrag.go`; a press starts one with `begin` |
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |

@@ -248,7 +248,9 @@ func (m Model) bindingKey(name string) string {
 }
 
 func (m *Model) openAgentList() tea.Cmd {
-	m.overlay = newAgentList(m)
+	if !m.openOverlay(newAgentList(m)) {
+		return nil
+	}
 	return agentListTick()
 }
 

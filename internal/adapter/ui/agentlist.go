@@ -83,6 +83,7 @@ const (
 
 // agentListView maps each screen row to the agent it shows.
 type agentListView struct {
+	panel listBox
 	box   domain.Rect
 	lines []string
 	items []domain.WindowInfo
@@ -92,7 +93,7 @@ type agentListView struct {
 // layout is shared by drawing and clicks, so a click always lands on the
 // agent drawn there.
 func (o *agentList) layout(m Model) agentListView {
-	area, t := m.snap.Area, m.theme
+	t := m.theme
 	items := sortAgents(m.agents)
 	v := agentListView{items: items, rows: map[int]int{}}
 	sel := o.index(items)
@@ -109,14 +110,22 @@ func (o *agentList) layout(m Model) agentListView {
 		ageW = max(ageW, lipgloss.Width(agentAge(w.Agent.Since, now)))
 	}
 	rowW := 1 + 1 + 1 + statusW + 2 + targetW + 2 + nameW + 2 + ageW + 1
-	inner := max(rowW, lipgloss.Width(agentListHelp)+2, minAgentList)
-	inner = min(inner, area.W-4)
-	if inner < 16 || area.H < 7 {
-		return v
+	lineCount := 0
+	for _, w := range items {
+		lineCount += agentListLines(w)
 	}
+	box := m.newListBox(max(lineCount, 1))
+	box.narrow(max(rowW, minAgentList), agentListHelp)
+	inner, room := box.inner, box.room
 	// The name takes any room left, so the times line up at the right, and
 	// gives way first when there is too little.
-	nameW = max(nameW+inner-rowW, 4)
+	const minName = 4
+	short := rowW-nameW+minName > inner
+	if short {
+		// Then the status goes, which the marker shows too.
+		rowW -= statusW + 2
+	}
+	nameW = max(nameW+inner-rowW, minName)
 
 	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
 	dim := panel.Foreground(t.BarDim)
@@ -130,7 +139,6 @@ func (o *agentList) layout(m Model) agentListView {
 		return s + bg.Render(strings.Repeat(" ", max(inner-lipgloss.Width(s), 0)))
 	}
 
-	// A blocked agent's question takes a second line.
 	type entry struct{ lines []string }
 	entries := make([]entry, len(items))
 	for i, w := range items {
@@ -147,21 +155,25 @@ func (o *agentList) layout(m Model) agentListView {
 		}
 		nameCell += base.Render(strings.Repeat(" ", max(nameW-lipgloss.Width(nameCell), 0)))
 		age := agentAge(w.Agent.Since, now)
-		line := base.Render(" ") + marker.Render(look.marker) + base.Render(" ") +
-			status.Render(pad(w.Agent.Status(), statusW)) + base.Render("  ") +
-			base.Render(pad(w.Target(), targetW)) + base.Render("  ") +
+		line := base.Render(" ") + marker.Render(look.marker) + base.Render(" ")
+		if !short {
+			line += status.Render(pad(w.Agent.Status(), statusW)) + base.Render("  ")
+		}
+		line += base.Render(pad(w.Target(), targetW)) + base.Render("  ") +
 			nameCell + base.Render("  ") +
 			kind.Render(strings.Repeat(" ", ageW-lipgloss.Width(age))+age) + base.Render(" ")
 		e := entry{lines: []string{finish(line, base)}}
-		if w.Agent.State == domain.AgentBlocked && w.Agent.Message != "" {
-			indent := 1 + 1 + 1 + statusW + 2
+		if agentListLines(w) > 1 && room > 1 {
+			indent := 1 + 1 + 1
+			if !short {
+				indent += statusW + 2
+			}
 			text := ansi.Truncate(w.Agent.Message, max(inner-indent-1, 1), "…")
 			e.lines = append(e.lines, finish(base.Render(strings.Repeat(" ", indent))+message.Render(text), base))
 		}
 		entries[i] = e
 	}
 
-	room := area.H - 2 - 4 // the border, the heading and the help
 	fits := func(top, last int) bool {
 		n := 0
 		for i := top; i <= last; i++ {
@@ -173,30 +185,31 @@ func (o *agentList) layout(m Model) agentListView {
 	for o.top < sel && !fits(o.top, sel) {
 		o.top++
 	}
+	// A list with room again, on a screen that grew, fills it.
+	for o.top > 0 && fits(o.top-1, len(entries)-1) {
+		o.top--
+	}
 
-	heading := " Agents"
+	heading := "Agents"
 	if n := len(items); n > 0 {
 		heading += fmt.Sprintf(" · %d", n)
 	}
-	v.lines = []string{
-		finish(panel.Bold(true).Foreground(t.Accent).Render(heading), panel),
-		finish("", panel),
-	}
-	firstRow := 1 + len(v.lines) // below the border and the heading
+	var rows []string
 	if len(items) == 0 {
-		v.lines = append(v.lines, finish(dim.Render(" "+agentListEmpty), panel))
+		rows = append(rows, finish(dim.Render(" "+agentListEmpty), panel))
 	}
+	agentAt := make(map[int]int) // by place in rows
 	used, shown := 0, 0
 	for i := o.top; i < len(entries); i++ {
 		if used+len(entries[i].lines) > room {
 			break
 		}
 		for range entries[i].lines {
-			v.rows[firstRow+used] = i
+			agentAt[used] = i
 			used++
 		}
 		shown++
-		v.lines = append(v.lines, entries[i].lines...)
+		rows = append(rows, entries[i].lines...)
 	}
 	help := agentListHelp
 	switch hidden := len(items) - shown; {
@@ -205,17 +218,21 @@ func (o *agentList) layout(m Model) agentListView {
 	case hidden > 0:
 		help = fmt.Sprintf("%d more · %s", hidden, help)
 	}
-	v.lines = append(v.lines, finish("", panel), finish(dim.Render(" "+help), panel))
-
-	w, h := inner+2, len(v.lines)+2
-	h = min(h, area.H)
-	v.box = domain.Rect{X: area.X + (area.W-w)/2, Y: area.Y + (area.H-h)/2, W: w, H: h}
-	rows := make(map[int]int, len(v.rows))
-	for r, i := range v.rows {
-		rows[v.box.Y+r] = i
+	lines, firstRow := box.lines(heading, rows, help)
+	v.lines, v.panel, v.box = lines, box, box.place(lines)
+	for r, i := range agentAt {
+		v.rows[v.box.Y+firstRow+r] = i
 	}
-	v.rows = rows
 	return v
+}
+
+// agentListLines is how many lines an agent takes: a blocked one's question
+// goes on a second.
+func agentListLines(w domain.WindowInfo) int {
+	if w.Agent.State == domain.AgentBlocked && w.Agent.Message != "" {
+		return 2
+	}
+	return 1
 }
 
 // agentListLabel gives the kind only when the label does not already say it.
@@ -245,15 +262,6 @@ func (*agentList) wheel() bool { return false }
 
 func (o *agentList) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
-	if v.box.Empty() {
-		return nil, true
-	}
-	t := m.theme
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(t.Accent).
-		BorderBackground(t.BarBg).
-		Render(strings.Join(v.lines, "\n"))
-	uv.NewStyledString(box).Draw(scr, uv.Rect(v.box.X, v.box.Y, v.box.W, v.box.H))
+	v.panel.draw(scr, v.lines)
 	return nil, true
 }
