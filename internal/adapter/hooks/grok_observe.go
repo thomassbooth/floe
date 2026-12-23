@@ -1,0 +1,145 @@
+package hooks
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/harness"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+func readGrok(data []byte) (Report, error) {
+	var in GrokInput
+	if err := json.Unmarshal(data, &in); err != nil {
+		return Report{}, fmt.Errorf("read the hook's input: %w", err)
+	}
+	r := Report{Who: in.who(), Observations: GrokObservations(in)}
+	if in.Event == "UserPromptSubmit" && in.SubagentType == "" {
+		r.Dir = in.Dir
+	}
+	return r, nil
+}
+
+// who leaves the conversation out where it could be a subagent's or its lead's:
+// the process, which is the same, tells whose it is then.
+func (in GrokInput) who() lifecycle.Origin {
+	who := lifecycle.Origin{Harness: harness.Grok, Conversation: in.Session}
+	switch {
+	case in.Event == "SubagentStart" || in.Event == "SubagentStop":
+		who.Conversation, who.Child = "", in.SubagentID
+	case in.SubagentType != "":
+		who.Conversation, who.Child = "", in.Session
+	case in.Event == "PermissionDenied" || in.Event == "Notification" && in.Notification != "idle_prompt":
+		who.Conversation = ""
+	}
+	return who
+}
+
+// GrokObservations is ClaudeObservations for Grok CLI.
+func GrokObservations(in GrokInput) []lifecycle.Observation {
+	t := told{who: in.who(), turn: in.Prompt}
+	call := agent.ToolCallID(cmp.Or(in.ToolUseID, in.ToolName))
+	switch in.Event {
+	case "UserPromptSubmit":
+		t.say(lifecycle.PromptTaken{})
+	case "PreToolUse":
+		// It gets calls ready one by one, each of which may wait for permission. So
+		// that for the last one was given, which no hook tells.
+		t.say(lifecycle.Settled{Call: call})
+		t.say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		switch in.ToolName {
+		case "spawn_subagent":
+			t.say(lifecycle.ChildAnnounced{Details: in.childDetails(call)})
+		case "ask_user_question":
+			t.say(lifecycle.Asked{Kind: agent.Input, Text: in.question(), Call: call})
+		}
+	case "PostToolUse", "PostToolUseFailure":
+		if id := in.spawned(); id != "" {
+			t.say(lifecycle.ChildDescribed{Child: id, Details: in.childDetails(call)})
+		}
+		t.say(lifecycle.Settled{Call: call})
+		t.say(lifecycle.ToolEnded{Call: call})
+	case "PermissionDenied":
+		t.say(lifecycle.Settled{Call: call})
+		t.say(lifecycle.ToolEnded{Call: call})
+	case "Notification":
+		in.notified(&t)
+	case "Stop":
+		in.stopped(&t)
+	case "StopFailure":
+		t.say(lifecycle.TurnEnded{How: agent.Failed, Why: firstLine(cmp.Or(in.LastMessage, in.Details, in.Error))})
+		t.childOver(agent.Finished)
+	case "StopCancelled":
+		t.say(lifecycle.TurnEnded{How: agent.Interrupted})
+		t.childOver(agent.Stopped)
+	case "SubagentStart":
+		t.say(lifecycle.Began{Kind: in.SubagentType})
+	case "SubagentStop":
+		t.childOver(agent.Finished)
+	case "SessionEnd":
+		// When Grok itself ends is for its process to say.
+		t.childOver(agent.Finished)
+	}
+	return t.out
+}
+
+func (in GrokInput) notified(t *told) {
+	switch in.Notification {
+	case "permission_prompt":
+		t.say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+	case "elicitation_dialog":
+		t.say(lifecycle.StillWaits{Kind: agent.Input, Text: in.Message})
+	case "idle_prompt":
+		// It is at rest, though a turn that was rewound has no end of its own.
+		t.say(lifecycle.TurnEnded{How: agent.EndUnknown})
+	}
+}
+
+func (in GrokInput) stopped(t *told) {
+	if in.Prompt == "" {
+		return // the session ends, not a turn
+	}
+	var running []string
+	for _, b := range in.Background {
+		if b.Type == "subagent" {
+			running = append(running, b.ID)
+		}
+	}
+	t.say(lifecycle.ChildrenLeft{Running: running})
+	t.say(lifecycle.TurnEnded{How: agent.Completed})
+}
+
+func (in GrokInput) question() string {
+	var args struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if json.Unmarshal(in.ToolInput, &args) != nil || len(args.Questions) == 0 {
+		return ""
+	}
+	return args.Questions[0].Question
+}
+
+// spawned is the subagent that a call started, if its result says so.
+func (in GrokInput) spawned() string {
+	var res struct {
+		ID string `json:"subagent_id"`
+	}
+	if in.ToolName != "spawn_subagent" || json.Unmarshal(in.ToolResult, &res) != nil {
+		return ""
+	}
+	return res.ID
+}
+
+func (in GrokInput) childDetails(call agent.ToolCallID) lifecycle.Details {
+	args := struct {
+		Description string `json:"description"`
+		Type        string `json:"subagent_type"`
+		Background  bool   `json:"run_in_background"`
+	}{Type: "general-purpose", Background: true}
+	_ = json.Unmarshal(in.ToolInput, &args)
+	return lifecycle.Details{Call: call, Kind: args.Type, About: args.Description, Background: args.Background}
+}

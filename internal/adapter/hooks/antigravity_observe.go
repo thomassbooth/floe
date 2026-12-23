@@ -107,12 +107,10 @@ func (in AntigravityInput) stopped(t *told) {
 		end.How = agent.EndUnknown
 	}
 	t.say(end)
-	if t.who.Child != "" {
-		reason := agent.Finished
-		if end.How == agent.Interrupted {
-			reason = agent.Stopped
-		}
-		// A message can wake it up again, which brings it back.
-		t.say(lifecycle.Ended{Reason: reason})
+	// A message can wake a subagent up again, which brings it back.
+	if end.How == agent.Interrupted {
+		t.childOver(agent.Stopped)
+	} else {
+		t.childOver(agent.Finished)
 	}
 }

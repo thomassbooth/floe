@@ -131,6 +131,11 @@ Commands:
         make Antigravity CLI (agy) report to floe, with hooks in
         ~/.gemini/config/hooks.json. Permission prompts it does not report:
         floe sees those on its screen
+  install grok [--settings DIR]
+        make Grok CLI report to floe, with a file of hooks in
+        $GROK_HOME/hooks, or else ~/.grok/hooks. floe learns that you
+        allowed something only once Grok goes on to its next tool, or
+        from its screen
   uninstall NAME [--settings FILE]
         take floe's hooks for one of these agents out again, and floe's
         skill for Claude Code from beside them, leaving all else alone

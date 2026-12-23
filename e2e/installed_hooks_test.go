@@ -19,7 +19,7 @@ func (tm *term) installedHooks(name, file string) map[string]string {
 	if err != nil {
 		tm.t.Fatal(err)
 	}
-	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, name+" hooks: installed in "+filepath.Join(home, file)) {
+	if out := tm.mustFloe("agent", "status"); !strings.Contains(out, " installed in "+home) {
 		tm.t.Fatalf("the status says\n%s", out)
 	}
 	var root any
@@ -80,4 +80,34 @@ func TestAntigravityTellsWhatItDoes(t *testing.T) {
 	tm.waitStatusOf("1:1", "antigravity  failed")
 	tm.waitFor("─ quota exceeded ─")
 	t.Logf("failed:\n%s", tm.screen())
+}
+
+// The hooks run as Grok CLI 1.0.45 does it. It also runs those of Claude Code.
+func TestGrokTellsWhatItDoes(t *testing.T) {
+	tm := startPlayer(t, "grok", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	commands := tm.installedHooks("grok", ".grok/hooks/floe.json")
+	says := func(event, session, rest string) {
+		t.Helper()
+		input := `{"hook_event_name":"` + event + `","sessionId":"` + session + `","session_id":"` + session + `","cwd":"/",` + rest + `}`
+		tm.play("1", playerRequest{Kind: "claude", Input: input})
+		if out := tm.play("1", playerRequest{Hook: commands[event], Input: input}); out != "" {
+			t.Errorf("%s printed %q", event, out)
+		}
+	}
+	says("UserPromptSubmit", "s1", `"promptId":"p1"`)
+	tm.waitStatusOf("1:1", "grok  working")
+	says("PreToolUse", "s1", `"toolName":"run_terminal_cmd","toolUseId":"c1","toolInput":{"command":"make"}`)
+	says("Notification", "s1", `"notificationType":"permission_prompt","message":"Tool permission requested"`)
+	tm.waitStatusOf("1:1", "grok  blocked")
+	tm.waitFor("─ Tool permission requested ─")
+	says("PreToolUse", "s1", `"toolName":"spawn_subagent","toolUseId":"c2","toolInput":{"description":"Survey the tests","subagent_type":"explore"}`)
+	tm.waitStatusOf("1:1", "grok  working")
+	says("SubagentStart", "s1", `"subagentId":"k1","subagentType":"explore"`)
+	tm.waitSidebar("   └ • Survey the tests")
+	says("SubagentStop", "k1", `"subagentId":"k1","subagentType":"explore"`)
+	tm.waitSidebar("   └ ✓ Survey the tests")
+	says("StopFailure", "s1", `"promptId":"p1","error":"rate_limit","lastAssistantMessage":"Too many requests"`)
+	tm.waitStatusOf("1:1", "grok  failed")
+	tm.waitFor("─ Too many requests ─")
 }

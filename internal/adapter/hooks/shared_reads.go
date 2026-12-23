@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -41,6 +42,13 @@ func (t *told) say(what lifecycle.Claim) {
 // sayAs is about another agent, whose turn is not known.
 func (t *told) sayAs(who lifecycle.Origin, what lifecycle.Claim) {
 	t.out = append(t.out, lifecycle.Observation{Who: who, What: what})
+}
+
+// childOver ends the agent if it is a subagent, whose work is over.
+func (t *told) childOver(why agent.ExitReason) {
+	if t.who.Child != "" {
+		t.say(lifecycle.Ended{Reason: why})
+	}
 }
 
 func firstLine(text string) string {

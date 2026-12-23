@@ -409,7 +409,7 @@ node or python:
 | Cline | `cline` | common signs | - | - | - |
 | Devin CLI | `devin` | common signs | - | - | - |
 | Droid | `droid` | common signs | - | - | - |
-| Grok CLI | `grok` | common signs | - | - | - |
+| Grok CLI | `grok` | common signs | - | yes | - |
 | Hermes Agent | `hermes` | common signs | - | - | - |
 | Kilo Code CLI | `kilo` | common signs | - | - | - |
 | Kimi Code CLI | `kimi` | common signs | - | - | - |

@@ -580,6 +580,24 @@ to hooks. As its documentation has it (1.6.3):
   which, so floe goes by the screens of those.
 - A hook has to print JSON, or it counts as failed.
 
+`GrokObservations` (`adapter/hooks/grok_observe.go`) is for Grok CLI, whose source
+(xai-org/grok-build, 1.0.45) says:
+
+- It reads every file in its directory of hooks, so floe has one of its own there.
+  It runs no hook that names an unset variable without a default, hence
+  `${FLOE_PANE:-}` in `grokCommand`.
+- A `promptId` is a turn's ID, but only prompts and ends carry it. The end of a turn
+  that was interrupted can come after the next prompt.
+- `Stop`, `StopFailure` and `StopCancelled` tell a turn's end between them. A few
+  turns, such as one that is rewound, have none; for those there is `idle_prompt`,
+  a minute later.
+- What a subagent does has the subagent's session ID, and `subagentType` to tell it
+  from the lead's. A permission prompt has neither, so whose it is stays open.
+- That permission was given is not said. Calls are got ready one by one, so the next
+  one tells that whatever was asked is settled.
+- With a leader (`grok agent leader`), one process runs the hooks of several
+  windows, and nothing says which, so floe goes by the screens of those.
+
 #### Whose hook it is
 
 Some harnesses run the hooks in Claude Code's settings as their own. floe's hook
