@@ -179,6 +179,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.dropUnseenOverlay()
 		moved, wait := m.placeSession()
 		if !moved {
 			m.sendArea()
@@ -324,9 +325,9 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 	case input.ActionAgents:
 		return m.openAgentList()
 	case input.ActionThemePicker:
-		m.overlay = newThemePicker(m.themes(), m.theme)
+		m.openOverlay(newThemePicker(m.themes(), m.theme))
 	case input.ActionSessionSwitcher:
-		m.overlay = newSwitcher(m.sessions)
+		m.openOverlay(newSwitcher(m.sessions))
 	case input.ActionRenameSession:
 		m.promptSessionName(m.snap.Session, m.snap.Name)
 	case input.ActionRenameWindow:
@@ -344,18 +345,18 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 // promptSessionName keeps to the session it opened for, since the client may
 // switch to another while the prompt is open.
 func (m *Model) promptSessionName(id domain.SessionID, name string) {
-	m.overlay = newPrompt("rename session", name, func(name string) domain.Command {
+	m.openOverlay(newPrompt("rename session", name, func(name string) domain.Command {
 		return domain.RenameSession{ID: id, Name: name}
-	})
+	}))
 }
 
 // promptWindowName starts from the window's name, not its title, so enter on
 // an unnamed window does not freeze the title as a name.
 func (m *Model) promptWindowName(w domain.WindowView) {
 	id := w.ID
-	m.overlay = newPrompt("rename window", w.Name, func(name string) domain.Command {
+	m.openOverlay(newPrompt("rename window", w.Name, func(name string) domain.Command {
 		return domain.RenameWindow{ID: id, Name: name}
-	})
+	}))
 }
 
 func (m *Model) keepTheme(t theme.Theme) {

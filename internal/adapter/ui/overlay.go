@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"fmt"
-
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -28,16 +26,44 @@ type overlay interface {
 	draw(m Model, scr uv.Screen) (cursor *tea.Cursor, ok bool)
 }
 
-// listWindow returns which of n rows to show in room rows, [from, to), moving
-// from top only as far as the selected row needs. The help line gains the
-// number left out.
-func listWindow(top, selected, n, room int, help string) (from, to int, helpLine string) {
-	from = max(min(top, selected, n-room), selected-room+1, 0)
-	to = min(from+room, n)
-	if hidden := n - (to - from); hidden > 0 {
-		help = fmt.Sprintf("%d more · %s", hidden, help)
+// minOverlayWidth is the least that shows which row is selected, or what is
+// being typed.
+const minOverlayWidth = 8
+
+// overlayFits reports whether an overlay can be drawn. One that cannot must
+// not be open, since it would take keys without anyone seeing what they do.
+func (m Model) overlayFits() bool {
+	return m.width >= minOverlayWidth && m.height >= 1
+}
+
+// openOverlay reports whether there was room for o.
+func (m *Model) openOverlay(o overlay) bool {
+	if !m.overlayFits() {
+		m.notice = "the terminal is too small"
+		return false
 	}
-	return from, to, help
+	m.overlay = o
+	return true
+}
+
+// dropUnseenOverlay cancels the overlay, as escape does, once the terminal is
+// too small to draw it.
+func (m *Model) dropUnseenOverlay() {
+	if m.overlay != nil && !m.overlayFits() {
+		m.overlay.key(m, domain.Key{Code: domain.KeyEscape})
+		m.overlay = nil
+	}
+}
+
+// overlayArea is where lists go. It follows this terminal rather than the
+// session, which may be laid out for a bigger one. With a single row on the
+// screen, they cover the status bar.
+func (m Model) overlayArea() domain.Rect {
+	x := m.sessionX
+	if m.width < sidebarMinScreen {
+		x = 0 // the windows are about to move there
+	}
+	return domain.Rect{X: x, W: m.width - x, H: max(m.height-statusBarHeight, 1)}
 }
 
 // awaiter is an overlay that hears how its commands went, such as a prompt

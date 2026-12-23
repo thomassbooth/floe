@@ -67,28 +67,26 @@ func (*themePicker) wheel() bool { return false }
 // draw draws swatches as colored cells so they are one column wide in
 // every terminal.
 func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
-	area, t := m.snap.Area, m.theme
-	room := area.H - 2 - 4 // the border, the heading and the help
-	from, to, help := listWindow(p.top, p.selected, len(p.themes), room, themePickerHelp)
-	p.top = from
+	t := m.theme
 	labelW := 0
 	for _, th := range p.themes {
 		labelW = max(labelW, lipgloss.Width(th.Label))
 	}
-	const swatchW = 4 * 2 // four colors, two cells each
-	inner := max(labelW+4+swatchW+1, lipgloss.Width(help)+2)
-	inner = min(inner, area.W-4)
-	if inner < 16 || room < 1 {
-		return nil, true
+	swatchW := 4 * 2 // four colors, two cells each
+	box := m.newListBox(len(p.themes))
+	from, to, help := box.window(p.top, p.selected, len(p.themes), themePickerHelp)
+	p.top = from
+	box.narrow(labelW+4+swatchW+1, help)
+	inner := box.inner
+	swatched := inner >= minFramedList
+	if !swatched {
+		swatchW = 0 // the names need the room
 	}
 
 	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
 	selected := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
 
-	rows := []string{
-		panel.Bold(true).Foreground(t.Accent).Width(inner).Render(" Themes"),
-		panel.Width(inner).Render(""),
-	}
+	var rows []string
 	for i, th := range p.themes[from:to] {
 		marker := " "
 		if th.Name == p.original.Name {
@@ -102,24 +100,14 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 			style = selected
 		}
 		var swatches strings.Builder
-		for _, c := range []color.Color{th.Accent, th.BarBg, th.BarFg, th.Error} {
-			swatches.WriteString(lipgloss.NewStyle().Background(c).Render("  "))
+		if swatched {
+			for _, c := range []color.Color{th.Accent, th.BarBg, th.BarFg, th.Error} {
+				swatches.WriteString(lipgloss.NewStyle().Background(c).Render("  "))
+			}
 		}
 		rows = append(rows, style.Render(label+gap)+swatches.String()+style.Render(" "))
 	}
-	rows = append(rows,
-		panel.Width(inner).Render(""),
-		panel.Foreground(t.BarDim).Width(inner).Render(ansi.Truncate(" "+help, inner, "…")),
-	)
-
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(t.Accent).
-		BorderBackground(t.BarBg).
-		Render(strings.Join(rows, "\n"))
-	w, h := lipgloss.Width(box), lipgloss.Height(box)
-	x := area.X + (area.W-w)/2
-	y := area.Y + (area.H-h)/2
-	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, w, h))
+	lines, _ := box.lines("Themes", rows, help)
+	box.draw(scr, lines)
 	return nil, true
 }

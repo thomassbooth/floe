@@ -110,7 +110,7 @@ func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseB
 	}
 	if button == tea.MouseLeft && spots.badge.has(x) {
 		m.keys.Reset()
-		m.overlay = newSwitcher(m.sessions)
+		m.openOverlay(newSwitcher(m.sessions))
 		return nil
 	}
 	for _, tab := range spots.tabs {

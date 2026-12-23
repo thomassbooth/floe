@@ -75,11 +75,8 @@ func (*switcher) paste(string) {}
 func (*switcher) wheel() bool { return false }
 
 func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
-	area, list, t := m.snap.Area, m.sessions, m.theme
+	list, t := m.sessions, m.theme
 	s.clamp(len(list.Sessions))
-	room := area.H - 2 - 4 // the border, the heading and the help
-	from, to, help := listWindow(s.top, s.selected, len(list.Sessions), room, switcherHelp)
-	s.top = from
 
 	windows := func(info domain.SessionInfo) string {
 		if info.Windows == 1 {
@@ -97,20 +94,14 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	if agentsWidth > 0 {
 		agentsWidth += 2
 	}
-	inner := max(3+nameWidth+2+windowsWidth+agentsWidth+1, nameWidth+20, lipgloss.Width(help)+2)
-	inner = min(inner, area.W-4)
-	if inner < 10 || room < 1 {
-		return nil, true
-	}
-
-	panel := plain.Width(inner)
-	dim := panel.Foreground(t.BarDim)
+	box := m.newListBox(len(list.Sessions))
+	from, to, help := box.window(s.top, s.selected, len(list.Sessions), switcherHelp)
+	s.top = from
+	box.narrow(max(3+nameWidth+2+windowsWidth+agentsWidth+1, nameWidth+20), help)
+	inner := box.inner
 	highlight := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
 
-	rows := []string{
-		panel.Bold(true).Foreground(t.Accent).Render(" Sessions"),
-		panel.Render(""),
-	}
+	var rows []string
 	for i, info := range list.Sessions[from:to] {
 		chosen := from+i == s.selected
 		marker := " "
@@ -128,17 +119,7 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		line = ansi.Truncate(line, inner, "…")
 		rows = append(rows, line+base.Render(strings.Repeat(" ", max(inner-lipgloss.Width(line), 0))))
 	}
-	rows = append(rows, panel.Render(""), dim.Render(ansi.Truncate(" "+help, inner, "…")))
-
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(t.Accent).
-		BorderBackground(t.BarBg).
-		Render(strings.Join(rows, "\n"))
-
-	w, h := lipgloss.Width(box), lipgloss.Height(box)
-	x := area.X + (area.W-w)/2
-	y := area.Y + (area.H-h)/2
-	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, w, h))
+	lines, _ := box.lines("Sessions", rows, help)
+	box.draw(scr, lines)
 	return nil, true
 }

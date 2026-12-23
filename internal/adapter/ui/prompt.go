@@ -85,27 +85,55 @@ func (p *prompt) press(m *Model, at domain.Point) (bool, bool) {
 	return false, at.Y != m.statusBarRow()
 }
 
+const (
+	// minPromptText is what the label leaves the text on a narrow screen.
+	minPromptText = 12
+	// minPromptLabel is the least of the label worth showing.
+	minPromptLabel = 7
+)
+
 func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	t := m.theme
-	width := m.width
 	bar := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
 	badge := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true).Padding(0, 1)
 
-	label := badge.Render(p.label) + bar.Render(" ")
 	text := string(p.text)
-	hint := bar.Foreground(t.BarDim).Render("enter save · esc cancel ")
+	textW := lipgloss.Width(text) + 1 // with the cursor
+	hint, hintStyle := "enter save · esc cancel ", bar.Foreground(t.BarDim)
 	if p.err != "" {
-		hint = bar.Foreground(t.Error).Render("✗ " + p.err + " ")
+		hint, hintStyle = "✗ "+p.err+" ", bar.Foreground(t.Error)
 	}
-	cursor := lipgloss.Width(label) + lipgloss.Width(text)
-	// The hint gives way to long text, but a reason to fix it stays in view.
-	if p.err == "" && cursor+lipgloss.Width(hint)+1 > width {
+	hintW := lipgloss.Width(hint)
+
+	const around = 3 // the badge's padding and the space after it
+	name := ansi.Truncate(p.label, max(m.width-minPromptText-around, 0), "…")
+	if p.err != "" && lipgloss.Width(p.label)+around+textW+hintW > m.width {
+		name = "" // the reason to fix the text says enough
+	}
+	var label string
+	if lipgloss.Width(name) >= minPromptLabel {
+		label = badge.Render(name) + bar.Render(" ")
+	}
+	room := m.width - lipgloss.Width(label)
+
+	// The hint gives way to long text, but a reason to fix it leaves the text
+	// only a third. Text that does not fit shows its end, where the typing is.
+	textRoom := room
+	switch {
+	case p.err != "":
+		textRoom = max(room-hintW, room/3)
+	case textW+hintW > room:
 		hint = ""
 	}
+	if over := textW - textRoom; over > 0 {
+		text = ansi.TruncateLeft(text, over+1, "…")
+	}
+	cursor := min(lipgloss.Width(label+text), m.width-1)
+	hint = ansi.Truncate(hint, m.width-cursor-1, "…")
 
-	gap := max(width-lipgloss.Width(label)-lipgloss.Width(text)-lipgloss.Width(hint), 1)
-	line := ansi.Truncate(label+bar.Render(text+strings.Repeat(" ", gap))+hint, width, "")
+	gap := strings.Repeat(" ", max(m.width-lipgloss.Width(label+text+hint), 0))
+	line := label + bar.Render(text+gap) + hintStyle.Render(hint)
 	row := m.statusBarRow()
-	uv.NewStyledString(line).Draw(scr, uv.Rect(0, row, width, statusBarHeight))
-	return tea.NewCursor(min(cursor, width-1), row), true
+	uv.NewStyledString(line).Draw(scr, uv.Rect(0, row, m.width, statusBarHeight))
+	return tea.NewCursor(cursor, row), true
 }
