@@ -44,7 +44,7 @@ var rules = map[string]struct {
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/lifecycle"}},
 	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
-	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/service"}, thirdParty: true},
+	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 
