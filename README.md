@@ -396,11 +396,13 @@ idle, working, or blocked on a question such as a permission prompt. Its
 window is titled after it. For an agent floe does not know, or one started
 by a wrapper, set `FLOE_AGENT=<name>` in its environment.
 
-Reading the screen is a good guess. For Claude Code, run this once and it
-tells floe exactly what it is doing, through its hooks:
+Reading the screen is a good guess. Claude Code and Codex can tell floe
+exactly what they are doing, through their hooks. Run this once for each you
+use:
 
 ```sh
 floe agent install claude    # outside floe, the hooks do nothing
+floe agent install codex     # see below for what Codex needs besides
 floe agent uninstall claude  # takes out floe's hooks and skill, and only those
 ```
 
@@ -430,6 +432,22 @@ up to date; a skill by that name that floe did not write is left alone.
 Run it after upgrading Claude Code too: some hooks only work in newer
 versions, so floe asks `claude --version` and installs those yours knows.
 `floe agent status` says when the hooks are out of date.
+
+Codex's hooks go in `$CODEX_HOME/hooks.json`, or else `~/.codex/hooks.json`.
+Codex runs them only once you trust them: at its next start it says "Hooks
+need review", where you pick "Trust all and continue", or look at them first.
+Type `/hooks` in Codex to do that later. Updating floe leaves them as they
+are, so it does not ask again.
+
+Codex also shares one background server between its windows, and a hook run by
+that cannot say which window it is about. floe passes over those and goes by
+the screen, so for the hooks to count, turn that server off, or start Codex
+with `codex --no-daemon`:
+
+```sh
+codex features disable daemon_auto_start
+codex app-server daemon stop  # interrupts what still runs in it
+```
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins

@@ -438,6 +438,17 @@ that run `floe agent report --hook --kind codex`. Without them Codex is known fr
 its screen alone, which does not show that a subagent goes on once Codex itself
 rests. Codex's (0.180.0):
 
+- By default, one background server (`codex app-server`) runs the hooks of all
+  its windows. It has the environment of the window that started it, so
+  `FLOE_PANE` is wrong for the others, and it outlives them all. Nothing in the
+  hook's input tells the window either. So floe leaves out hooks that such a
+  server ran (`CodexShared`), and Codex is followed by its screen unless it runs
+  without one.
+- It runs a hook only once the user trusts it, and knows it by its place in
+  `hooks.json` and a hash of what it is. So `CodexCommand` must not change
+  without need, and an install updates floe's hooks where they are rather
+  than moving the user's.
+- It passes over events that it does not know, so the install asks for no version.
 - `SessionStart` comes with the first prompt, not when Codex starts, so until
   then it is known from its screen alone.
 - A `turn_id` is that of the agent the hook is about, subagents included. Those

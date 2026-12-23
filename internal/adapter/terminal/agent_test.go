@@ -245,6 +245,16 @@ command-line coding agent
   you trust these files. Your trust
   decision will be saved.
 `},
+	{name: "codex asks to trust hooks", kind: "codex", want: domain.AgentBlocked, screen: `
+  Hooks need review
+  10 hooks are new or changed.
+  Hooks can run outside the sandbox
+  after you trust them.
+› 1. Review hooks
+  2. Trust all and continue
+  3. Continue without trusting (hooks
+  enter confirm · esc skip
+`},
 
 	// Gemini CLI, from its snapshot tests.
 	{name: "gemini asks to apply a change", kind: "gemini", want: domain.AgentBlocked, screen: `

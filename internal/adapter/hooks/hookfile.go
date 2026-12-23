@@ -1,0 +1,236 @@
+package hooks
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/thomassbooth/floe/internal/atomicfile"
+)
+
+// Claude Code and Codex keep their hooks in the same shape: an object "hooks"
+// that lists groups of handlers for each event.
+
+// hookTimeout is in seconds and only bounds a stuck server.
+const hookTimeout = 5
+
+// Status is how far floe's hooks are installed in a settings file, for one
+// version of the agent.
+type Status struct {
+	Installed, Missing []string
+	// Unsupported are installed, but the version does not know them.
+	Unsupported []string
+	// LeftOut are not installed, as the version does not know them or could
+	// not be told.
+	LeftOut []string
+	// Stale counts floe hooks that run an older command.
+	Stale int
+}
+
+// Current reports whether every hook the version knows, and no other, is
+// installed and up to date.
+func (s Status) Current() bool {
+	return len(s.Missing) == 0 && len(s.Unsupported) == 0 && s.Stale == 0
+}
+
+// None reports whether no hook of floe's is installed at all.
+func (s Status) None() bool {
+	return len(s.Installed) == 0 && len(s.Unsupported) == 0 && s.Stale == 0
+}
+
+// commandGroup has no matcher, so it runs for every tool and notification.
+func commandGroup(command string) *node {
+	handler := object()
+	handler.set("type", &node{scalar: "command"})
+	handler.set("command", &node{scalar: command})
+	handler.set("timeout", &node{scalar: json.Number(fmt.Sprint(hookTimeout))})
+	group := object()
+	group.set("hooks", &node{kind: arrayNode, items: []*node{handler}})
+	return group
+}
+
+func parseSettings(data []byte) (root, hooks *node, err error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return object(), nil, nil
+	}
+	root, err = parseJSON(data)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the settings are not valid JSON: %w", err)
+	}
+	if root.kind != objectNode {
+		return nil, nil, errors.New("the settings are not a JSON object")
+	}
+	hooks, ok := root.get("hooks")
+	if !ok {
+		return root, nil, nil
+	}
+	if hooks.kind != objectNode {
+		return nil, nil, errors.New(`"hooks" in the settings is not an object`)
+	}
+	return root, hooks, nil
+}
+
+// isOurs also matches handlers from older floe versions.
+func isOurs(handler *node) (string, bool) {
+	command, _ := mustGet(handler, "command").str()
+	return command, strings.Contains(command, "FLOE_PANE") && strings.Contains(command, "agent report --hook")
+}
+
+func eachOurs(groups *node, fn func(command string)) {
+	if groups == nil || groups.kind != arrayNode {
+		return
+	}
+	for _, group := range groups.items {
+		handlers := mustGet(group, "hooks")
+		if handlers == nil || handlers.kind != arrayNode {
+			continue
+		}
+		for _, h := range handlers.items {
+			if command, ok := isOurs(h); ok {
+				fn(command)
+			}
+		}
+	}
+}
+
+// removeOurs takes out all of floe's handlers and counts them.
+func removeOurs(hooks *node) int {
+	return filterOurs(hooks, func(string, *node) bool { return false })
+}
+
+// filterOurs takes out those of floe's handlers that keep refuses, and counts
+// them. It also drops groups and events it left empty, but not ones that were.
+func filterOurs(hooks *node, keep func(event string, handler *node) bool) int {
+	removed := 0
+	for _, event := range membersOf(hooks) {
+		groups := event.value
+		if groups.kind != arrayNode {
+			continue
+		}
+		before := removed
+		keptGroups := groups.items[:0]
+		for _, group := range groups.items {
+			handlers := mustGet(group, "hooks")
+			if handlers == nil || handlers.kind != arrayNode || len(handlers.items) == 0 {
+				keptGroups = append(keptGroups, group)
+				continue
+			}
+			kept := handlers.items[:0]
+			for _, h := range handlers.items {
+				if _, ok := isOurs(h); ok && !keep(event.key, h) {
+					removed++
+				} else {
+					kept = append(kept, h)
+				}
+			}
+			handlers.items = kept
+			if len(kept) > 0 {
+				keptGroups = append(keptGroups, group)
+			}
+		}
+		groups.items = keptGroups
+		if removed > before && len(keptGroups) == 0 {
+			hooks.remove(event.key)
+		}
+	}
+	return removed
+}
+
+// membersOf returns a copy, safe to range over while removing members.
+func membersOf(n *node) []member {
+	if n == nil {
+		return nil
+	}
+	return append([]member(nil), n.members...)
+}
+
+func mustGet(n *node, key string) *node {
+	v, _ := n.get(key)
+	return v
+}
+
+// Change is what installing or removing hooks did to a settings file.
+type Change struct {
+	Path string
+	// Backup is set when Changed and the file had old contents.
+	Changed bool
+	Backup  string
+	Removed int
+	// LeftOut are the events an install did not add, for want of a version of
+	// the agent that is known to have them.
+	LeftOut []string
+}
+
+// removeHooks takes floe's hooks out of a settings file and counts them.
+func removeHooks(data []byte) ([]byte, int, error) {
+	root, hooks, err := parseSettings(data)
+	if err != nil || hooks == nil {
+		return data, 0, err
+	}
+	removed := removeOurs(hooks)
+	if removed == 0 {
+		return data, 0, nil
+	}
+	if len(hooks.members) == 0 {
+		root.remove("hooks")
+	}
+	return root.encode(), removed, nil
+}
+
+// Uninstall removes floe's hooks from an agent's settings file.
+func Uninstall(path string) (Change, error) { return edit(path, removeHooks) }
+
+func readStatus(path string, status func([]byte) (Status, error)) (Status, error) {
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Status{}, err
+	}
+	st, err := status(data)
+	if err != nil {
+		return Status{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return st, nil
+}
+
+// edit backs up and replaces the file atomically, so the agent never reads
+// half of one. A symlinked settings file (dotfiles) stays a link.
+func edit(path string, change func([]byte) ([]byte, int, error)) (Change, error) {
+	res := Change{Path: path}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	perm := os.FileMode(0o644)
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return res, err
+	default:
+		if info, err := os.Stat(path); err == nil {
+			perm = info.Mode().Perm()
+		}
+	}
+	out, removed, err := change(data)
+	if err != nil {
+		return res, fmt.Errorf("%s: %w", path, err)
+	}
+	res.Removed = removed
+	if bytes.Equal(out, data) {
+		return res, nil
+	}
+	if len(data) > 0 {
+		res.Backup = path + ".floe-backup"
+		if err := atomicfile.Write(res.Backup, data, perm); err != nil {
+			return res, err
+		}
+	}
+	if err := atomicfile.Write(path, out, perm); err != nil {
+		return res, err
+	}
+	res.Changed = true
+	return res, nil
+}

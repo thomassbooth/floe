@@ -489,7 +489,7 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	if got, _ := os.ReadFile(settings); string(got) != "{\n  \"model\": \"opus\"\n}\n" {
 		t.Fatalf("after uninstall: %q", got)
 	}
-	tm.expectExit(2, "not \"codex\"", "agent", "install", "codex")
+	tm.expectExit(2, "floe has hooks for claude or codex, not \"gemini\"", "agent", "install", "gemini")
 }
 
 // putClaude puts a claude in dir that only tells its version, or fails if that

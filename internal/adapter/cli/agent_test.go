@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -305,5 +307,33 @@ func TestAHookThatNamesTheStateIsHeardByTheLifecycle(t *testing.T) {
 	// Its events are not Claude Code's, whatever they are called.
 	if got := observe(prompt, "fake", "blocked"); got.What != (lifecycle.NowIs{Status: agent.StatusNeedsInput}) || got.Who.Harness != "fake" || got.Who.Process.PID != 0 {
 		t.Errorf("got %+v, want the state of the other agent", got)
+	}
+}
+
+// Codex's background server has the environment of whichever window started it.
+func TestAHookOfCodexsSharedServerIsNotTakenForItsWindows(t *testing.T) {
+	dialed := errors.New("dialed")
+	a := &App{opts: Options{Dial: func() (Server, error) { return nil, dialed }}}
+	report := func(args ...string) error {
+		cmd := exec.Command("sh", append([]string{"-c", "read x"}, args...)...)
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = in.Close()
+			_ = cmd.Wait()
+		}()
+		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}}
+		return a.observeCodex([]byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), 1, time.Now(), above)
+	}
+	if err := report("codex"); !errors.Is(err, dialed) {
+		t.Errorf("a window's own Codex: got %v, want it to tell the server", err)
+	}
+	if err := report("codex", "app-server", "--listen", "unix://"); err == nil || errors.Is(err, dialed) {
+		t.Errorf("the shared server: got %v, want it left out", err)
 	}
 }
