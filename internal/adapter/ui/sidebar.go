@@ -93,7 +93,7 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 	case !ok:
 	case to.window == 0:
 		m.lastClick.session = to.session
-		m.sessionDrag = &sessionDrag{session: to.session, startY: p.Y, y: p.Y}
+		m.begin(&sessionDrag{session: to.session, startY: p.Y, y: p.Y})
 	case to.session == m.snap.Session:
 		m.focus(to.window)
 	default:

@@ -241,7 +241,7 @@ func TestCtrlTitleDragMovesAndSnaps(t *testing.T) {
 	if got := sent[domain.SnapWindow](c.backend); len(got) != 1 || got[0] != (domain.SnapWindow{ID: 1, Zone: domain.ZoneLeft}) {
 		t.Fatalf("dropping on the left edge should snap left, sent %v", got)
 	}
-	if c.m.drag != nil {
+	if c.m.gesture != nil {
 		t.Fatal("the drag should end on release")
 	}
 }

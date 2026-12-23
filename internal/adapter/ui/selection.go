@@ -16,16 +16,21 @@ const multiClickWindow = 400 * time.Millisecond
 
 // selection runs from where the mouse went down (anchor) to where it is now
 // (head), in cells of the window's content as shown, so it belongs to one
-// scroll position and size of the window.
+// scroll position and size of the window. It stays highlighted after the
+// gesture that made it, selecting, until the next click or key.
 type selection struct {
 	window       domain.WindowID
 	pane         domain.PaneID
 	content      domain.Rect
 	scroll       int
 	anchor, head domain.Point
-	dragging     bool
 	// whole is set for word and line selections, which are never empty.
 	whole bool
+}
+
+// selecting changes the model's selection. The two are dropped together.
+type selecting struct {
+	*selection
 	// link is followed if the button is let go without selecting anything.
 	link *domain.Link
 }
@@ -150,20 +155,19 @@ func (m *Model) countClick(p domain.Point) int {
 	return count
 }
 
-// startSelection starts a drag, or takes the word on a double click and the
+// startSelection selects nothing yet, or the word on a double click and the
 // line on a triple click.
-func (m *Model) startSelection(w domain.WindowView, p domain.Point) {
+func (m *Model) startSelection(w domain.WindowView, p domain.Point) *selecting {
 	count := m.countClick(p)
 
 	at := domain.Point{X: p.X - w.Content.X, Y: p.Y - w.Content.Y}
 	s := &selection{
-		window:   w.ID,
-		pane:     w.Pane,
-		content:  w.Content,
-		scroll:   m.scroll[w.Pane],
-		anchor:   at,
-		head:     at,
-		dragging: true,
+		window:  w.ID,
+		pane:    w.Pane,
+		content: w.Content,
+		scroll:  m.scroll[w.Pane],
+		anchor:  at,
+		head:    at,
 	}
 	if count > 1 {
 		if g, ok := m.backend.Grid(w.Pane, s.scroll); ok {
@@ -177,12 +181,13 @@ func (m *Model) startSelection(w domain.WindowView, p domain.Point) {
 		}
 	}
 	m.selection = s
+	return &selecting{selection: s}
 }
 
-func (s *selection) extendTo(p domain.Point) {
+func (s *selecting) motion(_ *Model, mouse tea.Mouse) {
 	s.head = domain.Point{
-		X: min(max(p.X-s.content.X, 0), s.content.W-1),
-		Y: min(max(p.Y-s.content.Y, 0), s.content.H-1),
+		X: min(max(mouse.X-s.content.X, 0), s.content.W-1),
+		Y: min(max(mouse.Y-s.content.Y, 0), s.content.H-1),
 	}
 	// Having dragged away, coming back is changing your mind, not a click.
 	if s.head != s.anchor {
@@ -190,11 +195,9 @@ func (s *selection) extendTo(p domain.Point) {
 	}
 }
 
-// finishSelection copies the text, leaving the highlight until the next
-// click or key. A click that selected nothing follows the link it hit.
-func (m *Model) finishSelection() tea.Cmd {
-	s := m.selection
-	s.dragging = false
+// release copies the text. A click that selected nothing follows the link it
+// hit.
+func (s *selecting) release(m *Model, _ tea.Mouse) tea.Cmd {
 	if s.empty() {
 		m.selection = nil
 		if s.link != nil {
@@ -206,12 +209,21 @@ func (m *Model) finishSelection() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	text := selectedText(g, *s)
+	text := selectedText(g, *s.selection)
 	if text == "" {
 		return nil
 	}
 	m.info = fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text))
 	return tea.SetClipboard(text)
+}
+
+func (s *selecting) cancel() bool { return true }
+
+func (m *Model) dropSelection() {
+	m.selection = nil
+	if _, ok := m.gesture.(*selecting); ok {
+		m.gesture = nil
+	}
 }
 
 // dropStaleSelection forgets a selection whose cells no longer line up.
@@ -225,5 +237,5 @@ func (m *Model) dropStaleSelection() {
 			return
 		}
 	}
-	m.selection = nil
+	m.dropSelection()
 }

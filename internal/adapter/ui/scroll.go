@@ -58,7 +58,7 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 // line up.
 func (m *Model) setScroll(pane domain.PaneID, lines, history int) {
 	if s := m.selection; s != nil && s.pane == pane && m.scroll[pane] != lines {
-		m.selection = nil
+		m.dropSelection()
 	}
 	if lines <= 0 {
 		delete(m.scroll, pane)

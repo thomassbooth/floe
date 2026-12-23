@@ -78,7 +78,8 @@ func (m *Model) showLayout() tea.Cmd {
 	prev := m.snap
 	m.shiftLayout()
 	next := m.snap
-	if !m.animate || m.drag != nil || len(prev.Windows) == 0 ||
+	_, dragging := m.windowDrag()
+	if !m.animate || dragging || len(prev.Windows) == 0 ||
 		prev.Session != next.Session || prev.Area != next.Area {
 		m.anim = nil
 		return nil

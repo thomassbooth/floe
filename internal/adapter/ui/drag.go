@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
 
 type drag struct {
 	window domain.WindowID
@@ -41,10 +45,10 @@ func resizeDrag(w domain.WindowView, edges []domain.Direction, p domain.Point) *
 	return &drag{window: w.ID, edges: edges, start: p}
 }
 
-// dragTo sends absolute commands, so a fast drag that skips cells still
+// motion sends absolute commands, so a fast drag that skips cells still
 // lands exactly under the mouse.
-func (m *Model) dragTo(p domain.Point) {
-	d := m.drag
+func (d *drag) motion(m *Model, mouse tea.Mouse) {
+	p := cellUnder(mouse)
 	if !d.moved && p == d.start {
 		return
 	}
@@ -75,13 +79,15 @@ func (m *Model) dragTo(p domain.Point) {
 	}
 }
 
-func (m *Model) drop(p domain.Point) {
-	d := m.drag
-	m.drag = nil
+// release snaps a window dropped at the edge of the area.
+func (d *drag) release(m *Model, mouse tea.Mouse) tea.Cmd {
 	if !d.move || !d.moved {
-		return
+		return nil
 	}
-	if zone := domain.ZoneAt(p, m.snap.Area); zone != domain.ZoneNone {
+	if zone := domain.ZoneAt(cellUnder(mouse), m.snap.Area); zone != domain.ZoneNone {
 		m.backend.Apply(domain.SnapWindow{ID: d.window, Zone: zone})
 	}
+	return nil
 }
+
+func (d *drag) cancel() bool { return false }
