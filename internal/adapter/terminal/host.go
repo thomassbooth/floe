@@ -148,6 +148,13 @@ func (h *Host) ReadsPrompts(id domain.PaneID, kind string) bool {
 	return ok && p.wantsPaste()
 }
 
+// Prompt pastes text and presses enter, unless the pane's screen shows an
+// agent of the given kind waiting for an answer. It reports whether it typed.
+func (h *Host) Prompt(id domain.PaneID, kind, text string) bool {
+	p, ok := h.pane(id)
+	return !ok || p.prompt(kind, text)
+}
+
 // Dialog reads what an agent of the given kind asks on a pane's screen, and
 // the screen's version for TypeAt.
 func (h *Host) Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool) {

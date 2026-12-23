@@ -221,6 +221,19 @@ func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
 	return true
 }
 
+// prompt holds the lock throughout, so no dialog can come between the look at
+// the screen and the keys.
+func (p *pane) prompt(kind, text string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if kind != "" && asks(kind, p.rows(), p.oscTitle) {
+		return false
+	}
+	p.emu.Paste(text)
+	p.emu.SendKey(toVTKey(domain.Key{Code: domain.KeyEnter}))
+	return true
+}
+
 func (p *pane) sendMouse(ev domain.MouseEvent) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -389,6 +402,11 @@ func linkNumber(g *domain.Grid, numbers map[uv.Link]int, sent uv.Link) int {
 func (p *pane) screen() ([]string, uint64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.rows(), p.seq
+}
+
+// rows must be called with p.mu held.
+func (p *pane) rows() []string {
 	w, h := p.emu.Width(), p.emu.Height()
 	rows := make([]string, h)
 	var b strings.Builder
@@ -405,7 +423,7 @@ func (p *pane) screen() ([]string, uint64) {
 		}
 		rows[y] = b.String()
 	}
-	return rows, p.seq
+	return rows
 }
 
 func (p *pane) kill() {
