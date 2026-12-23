@@ -3,15 +3,32 @@ package terminal
 import (
 	"slices"
 	"strings"
+
+	"github.com/thomassbooth/floe/internal/harness"
 )
+
+// titleReader makes sense of what an agent says in its window's title.
+type titleReader struct {
+	// task reads what the agent works on, or is nil for one that does not say
+	// it there.
+	task func(title string) string
+	// conversation reads the ID of the agent's conversation, or enough of its
+	// beginning to tell it, from the arguments that resume it or from its
+	// title. Either can be empty. It is nil for an agent that says neither.
+	conversation func(resume []string, title string) string
+}
+
+var agentTitles = map[string]titleReader{
+	harness.Claude:   {task: claudeTask},
+	harness.Codex:    {task: codexTask, conversation: codexConversation},
+	harness.OpenCode: {task: openCodeTask},
+}
 
 // agentTask is what the agent of a kind says in its title that it works on, or
 // "" if it does not say.
 func agentTask(kind, title string) string {
-	for _, a := range agentPrograms {
-		if a.kind == kind && a.task != nil {
-			return a.task(title)
-		}
+	if read := agentTitles[kind].task; read != nil {
+		return read(title)
 	}
 	return ""
 }
@@ -57,10 +74,8 @@ func codexConversation(resume []string, title string) string {
 
 // agentConversation is the conversation that the agent of a kind says it is in.
 func agentConversation(kind string, resume []string, title string) string {
-	for _, a := range agentPrograms {
-		if a.kind == kind && a.conversation != nil {
-			return a.conversation(resume, title)
-		}
+	if read := agentTitles[kind].conversation; read != nil {
+		return read(resume, title)
 	}
 	return ""
 }

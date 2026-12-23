@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 )
 
 // Driver knows the dialogs of one kind of agent.
@@ -45,10 +46,10 @@ var (
 	ErrBegun       = errors.New("someone has begun to type an answer in the window")
 )
 
-// drivers has the agents whose questions floe can answer, by their kind in
-// adapter/terminal, which needs a dialog reader for each too.
+// drivers has the agents whose questions floe can answer, by their name
+// in internal/harness. Each needs a dialog reader in adapter/terminal too.
 var drivers = map[string]Driver{
-	"claude": claude{},
+	harness.Claude: claude{},
 }
 
 // For returns the driver for a kind of agent, if floe can answer its questions.

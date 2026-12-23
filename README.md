@@ -389,13 +389,34 @@ from before these were commands, still works.
 
 ### Coding agents
 
-floe recognises Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Amp,
-Cursor's agent, GitHub Copilot CLI and Aider when one runs in a window,
-even through node or python, and reads its screen to tell whether it is
-idle, working, or blocked on a question such as a permission prompt. Its
-window is titled after it, and once Claude Code, Codex or OpenCode has a name
-for what it is doing, after that. For an agent floe does not know, or one started
-by a wrapper, set `FLOE_AGENT=<name>` in its environment.
+floe recognises these coding agents when one runs in a window, even through
+node or python:
+
+| Agent | Name | Screen | Title | Hooks | Answers |
+|---|---|---|---|---|---|
+| Claude Code | `claude` | yes | task | yes | yes |
+| Codex | `codex` | yes | task, conversation | yes | - |
+| Gemini CLI | `gemini` | yes | - | - | - |
+| Qwen Code | `qwen` | yes | - | - | - |
+| OpenCode | `opencode` | yes | task | - | - |
+| Amp | `amp` | yes | - | - | - |
+| Cursor CLI | `cursor` | yes | - | - | - |
+| GitHub Copilot CLI | `copilot` | common signs | - | - | - |
+| Aider | `aider` | yes | - | - | - |
+
+- **Screen.** floe reads an agent's screen to tell whether it is idle,
+  working, or blocked on a question such as a permission prompt. For one it
+  has no rules of its own for, it goes by the signs that most agents share.
+- **Title.** A window is titled after its agent, and once the agent's own
+  title has a name for what it is doing, after that. Codex can also say there
+  which conversation it shows.
+- **Hooks.** The agent can tell floe exactly what it is doing, see below.
+- **Answers.** `floe agent answer` can answer its questions, with its hooks
+  installed.
+
+For an agent floe does not know, or one started by a wrapper, set
+`FLOE_AGENT=<name>` in its environment, with a name from the table or any
+other.
 
 Reading the screen is a good guess. Claude Code and Codex can tell floe
 exactly what they are doing, through their hooks. Run this once for each you

@@ -8,7 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-const agentUsage = `usage: floe agent <command> [arguments]
+var agentUsage = `usage: floe agent <command> [arguments]
 
 Works with the coding agents, such as Claude Code, in floe's windows: see
 what they are doing, start them, prompt them and wait for them, from a
@@ -75,7 +75,7 @@ Commands:
         what floe sees on its screen until it reports none
   report --hook [STATE] [--kind NAME]
         the same, from an agent's hook: reads the hook's JSON on stdin and
-        goes by its event, for claude (the default) and codex. A hook of
+        goes by its event, for ` + harnessNames(" and ", " (the default)") + `. A hook of
         any other NAME has to give the STATE, and a blocked agent's message
         is taken from the "message" in the JSON.
         It never fails, so it cannot get in the agent's way, and outside
@@ -94,12 +94,12 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
-  uninstall claude|codex [--settings FILE]
+  uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether the hooks for Claude Code, here in FILE, and Codex and
+        whether the hooks for ` + harnessProducts(", here in FILE,") + ` and
         floe's skill are installed
   help  show this help
 
@@ -110,7 +110,7 @@ given above.
 
 ` + exitCodesHelp + `
 
-Agents other than Claude Code and Codex can report what they do by running
+Agents other than ` + harnessProducts("") + ` can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
 their environment says which window they are in.
 `

@@ -7,15 +7,28 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
-func harnessNames() string {
-	var names []string
+// harnessNames names those whose hooks floe knows, with note after the default.
+func harnessNames(sep, note string) string {
+	return eachHarness(sep, note, func(name string) string { return name })
+}
+
+// harnessProducts is harnessNames for people.
+func harnessProducts(note string) string { return eachHarness(" and ", note, harness.Product) }
+
+func eachHarness(sep, note string, say func(name string) string) string {
+	var said []string
 	for _, h := range hooks.Harnesses() {
-		names = append(names, h.Name)
+		s := say(h.Name)
+		if h.Name == hooks.DefaultHarness {
+			s += note
+		}
+		said = append(said, s)
 	}
-	return strings.Join(names, " or ")
+	return strings.Join(said, sep)
 }
 
 // hookTarget reads the arguments of install and uninstall: the agent, and the
@@ -27,48 +40,48 @@ func hookTarget(name string, args []string) (hooks.Harness, string, error) {
 	if err != nil {
 		return hooks.Harness{}, "", err
 	}
-	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+harnessNames()); err != nil {
+	if err := wantArgs(flags, rest, 1, 1, "the agent to "+name+" hooks for: "+harnessNames(" or ", "")); err != nil {
 		return hooks.Harness{}, "", err
 	}
-	harness, ok := hooks.HarnessNamed(rest[0])
+	h, ok := hooks.HarnessNamed(rest[0])
 	if !ok {
-		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, harnessNames(), rest[0]))
+		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has hooks for %s, not %q. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, harnessNames(" or ", ""), rest[0]))
 	}
 	path := *settings
 	if path == "" {
-		path, err = harness.SettingsPath(os.Getenv)
+		path, err = h.SettingsPath(os.Getenv)
 	}
-	return harness, path, err
+	return h, path, err
 }
 
 func installAgent(args []string) error {
-	harness, path, err := hookTarget("install", args)
+	h, path, err := hookTarget("install", args)
 	if err != nil {
 		return err
 	}
-	ch, err := harness.Install(path)
+	ch, err := h.Install(path)
 	if err != nil {
 		return err
 	}
 	if printInstalled(ch) {
-		fmt.Print(harness.Installed)
+		fmt.Print(h.Installed)
 	}
 	fmt.Print(ch.Note)
-	if harness.Skill == nil {
+	if h.Skill == nil {
 		return nil
 	}
-	return installSkill(harness.Skill, harness.Skill.Path(path))
+	return installSkill(h.Skill, h.Skill.Path(path))
 }
 
 func uninstallAgent(args []string) error {
-	harness, path, err := hookTarget("uninstall", args)
+	h, path, err := hookTarget("uninstall", args)
 	if err != nil {
 		return err
 	}
-	if err := uninstallHooks(path); err != nil || harness.Skill == nil {
+	if err := uninstallHooks(path); err != nil || h.Skill == nil {
 		return err
 	}
-	return uninstallSkill(harness.Skill, harness.Skill.Path(path))
+	return uninstallSkill(h.Skill, h.Skill.Path(path))
 }
 
 // printInstalled reports whether the hooks were not there yet.

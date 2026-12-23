@@ -79,6 +79,7 @@ flowchart TB
     subgraph core["Core"]
         service["<b>service</b>"]
         agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
+        harness["<b>harness</b><br/>which agents<br/>floe knows"]
         domain["<b>domain</b><br/>sessions, windows,<br/>commands, events"]
         agent["<b>agent</b><br/>what agents are"]
         lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
@@ -95,17 +96,17 @@ flowchart TB
 
     cmd --> ui & cli & remote & service & domain & queue
     cmd --> terminal & store & settings & socket & opener & process
-    cli --> hooks & worktree & process & script & input & domain & lifecycle & agent
+    cli --> hooks & worktree & process & script & input & domain & harness & lifecycle & agent
     ui --> input & theme & domain
     remote --> protocol & queue & domain
-    terminal --> domain & lifecycle & process & queue
+    terminal --> domain & harness & lifecycle & process & queue
     store --> domain & atomicfile
-    hooks --> domain & atomicfile & lifecycle & agent
+    hooks --> domain & harness & atomicfile & lifecycle & agent
     settings --> atomicfile & input & theme
     process --> lifecycle & queue
     service --> agentdialog & domain & lifecycle & agent & queue
     domain --> lifecycle
-    agentdialog --> domain
+    agentdialog --> domain & harness
     lifecycle --> agent
     protocol --> domain & lifecycle
     input --> domain
@@ -115,7 +116,7 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentdialog,domain,agent,lifecycle coreStyle
+    class service,agentdialog,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,opener,hooks,worktree,process outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
@@ -127,6 +128,7 @@ flowchart TB
 | Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
 | Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
+| Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end |
@@ -215,9 +217,10 @@ window, so scripts can work in it at once.
 
 Two sources say what a coding agent in a window is doing. `terminal`
 watches each pane every half second: it finds the program in the
-foreground, by its path and arguments or `FLOE_AGENT`, and for an agent it
-knows classifies the bottom of the live screen and its title with that
-agent's rules, which are data in `adapter/terminal/agents.go`. It tells the
+foreground, by its path and arguments (`internal/harness`) or `FLOE_AGENT`,
+and for an agent it knows classifies the bottom of the live screen and its
+title with that agent's rules, which are data in
+`adapter/terminal/agents.go`. It tells the
 service with a `NoticeAgent` when what it sees changes, including when a
 shell is back at its prompt. The agent can also say for itself: a hook of
 Claude Code's or Codex's, put in place by `floe agent install`,
@@ -235,6 +238,28 @@ read as another's: only a state that its command names counts. One without a
 [below](#the-model-of-agents), and three things feed it: what hooks observe, the
 end of an agent's process, and the screen, by way of `reconcileService`.
 `agentService` (`service/agents.go`) turns it into what a window shows.
+
+### What floe knows of a harness
+
+`internal/harness` lists the coding agents floe knows: the name that tells each
+from the others, what people call it and how to recognise its program. What
+floe can do with one is in the packages that do it, each with a table keyed by
+those names. A harness is only in those that have something for it:
+
+| Table | What it is for |
+|---|---|
+| `agentScreens` in `adapter/terminal/agents.go` | Telling its state from its screen. Others go by `genericScreen` |
+| `agentTitles` in `adapter/terminal/agent_title.go` | Its task and conversation, from its title |
+| `harnesses` in `adapter/hooks/harness.go` | Its hooks |
+| `dialogReaders` in `adapter/terminal/dialog.go` | Reading its questions |
+| `drivers` in `agentdialog/agentdialog.go` | Answering them, which also takes a reader and hooks that report tool calls |
+
+`adapter/terminal/harness_test.go` looks at them together. It fails for a
+question that is read but cannot be answered, and keeps the README's table of
+what floe can do with each agent in step. A name in any table that
+`internal/harness` does not have fails a test too. An agent of any other name,
+as from `FLOE_AGENT` or `--kind`, is in no table and goes by that name
+everywhere.
 
 ### From the model to the window
 
@@ -325,7 +350,7 @@ second before on a busy machine. Typed then, a prompt and its enter reach it
 as one paste, which it puts in its input box and does not submit. So the
 service holds a prompt (`service/prompts.go`) until `PaneHost.ReadsPrompts`
 says the agent has turned on bracketed paste, and refuses it if that never
-comes. Agents without `pastes` in `adapter/terminal/agents.go` get it at once.
+comes. Agents without `Pastes` in `internal/harness` get it at once.
 What the service knows of an agent can lag behind its window, and enter picks
 the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
 itself, under the lock that its output needs, and types only if it shows no
@@ -351,7 +376,7 @@ with each prompt the hook looks up the agent's window and prints its name,
 or that it has none, with how to rename it (`adapter/hooks/claude_context.go`).
 `WindowInfo.Named` tells a name someone gave from a title the program set.
 An agent's own title can do so as well: how to read the task from it is part of
-the agent's entry in `agentPrograms`. A title the shell set before the agent
+`agentTitles` in `adapter/terminal/agent_title.go`. A title the shell set before the agent
 started does not count (`pane.titledBy`).
 
 The same hook lists the other agents in the repository, since an agent
@@ -524,7 +549,7 @@ happened once one does. A subagent stays with the window whose agent started it,
 even after that went on to another conversation.
 
 The terminal adapter reads the conversation from what the agent's window prints
-(`agentProgram.conversation`), which no other window can print for it:
+(`titleReader.conversation`), which no other window can print for it:
 
 - OSC 7577 is for terminals that bring programs back: a program that finds
   `OSC7577_TOKEN` in its environment reports the command that resumes it, signed
@@ -640,7 +665,9 @@ either of them.
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
-| An agent floe recognises | `adapter/terminal/agents.go`: the names its program goes by and the text its screen shows when blocked or working, with a test screen in `agent_test.go` |
+| An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the README's table, which a failing test prints |
+| How an agent's screen looks when blocked, working or idle | `agentScreens` in `adapter/terminal/agents.go`, with a test screen in `agent_test.go` |
+| What an agent says in its title | `agentTitles` in `adapter/terminal/agent_title.go` |
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
-| An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls |
+| An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls, with an example in `harness_test.go` there |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |
