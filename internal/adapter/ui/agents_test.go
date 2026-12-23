@@ -19,8 +19,10 @@ var otherWindow = domain.Rect{X: 55, Y: 5, W: 40, H: 12}
 
 // withOtherWindow adds window 2, in pane 2, beside the focused window 1.
 func withOtherWindow(c *client, agent domain.Agent) {
-	c.m.snap.Windows = append(c.m.snap.Windows, domain.WindowView{
-		ID: 2, Pane: 2, Title: "claude", Frame: otherWindow, Content: otherWindow.Inset(1), Agent: agent,
+	c.change(func(s *domain.Snapshot) {
+		s.Windows = append(s.Windows, domain.WindowView{
+			ID: 2, Pane: 2, Title: "claude", Frame: otherWindow, Content: otherWindow.Inset(1), Agent: agent,
+		})
 	})
 }
 
@@ -91,7 +93,9 @@ func TestABlockedWindowStandsOutUntilItHasFocus(t *testing.T) {
 	}
 
 	// With focus, the frame says so as any other does.
-	c.m.snap.Windows[0].Focused, c.m.snap.Windows[1].Focused = false, true
+	c.change(func(s *domain.Snapshot) {
+		s.Windows[0].Focused, s.Windows[1].Focused, s.Focused = false, true, 2
+	})
 	scr = c.screen()
 	if got := fgAt(scr, otherWindow.X, top+3); got != th.Accent {
 		t.Errorf("the border of a focused blocked window is %v, want the accent", got)
@@ -123,8 +127,10 @@ func TestTitleMarkersForEachState(t *testing.T) {
 func TestANarrowWindowKeepsItsMarker(t *testing.T) {
 	c := newClient(t)
 	withOtherWindow(c, blocked)
-	c.m.snap.Windows[1].Name = "a window with a very long name indeed"
-	c.m.snap.Windows[1].Frame.W = 20
+	c.change(func(s *domain.Snapshot) {
+		s.Windows[1].Name = "a window with a very long name indeed"
+		s.Windows[1].Frame.W = 20
+	})
 	line := string([]rune(row(c.screen(), otherWindow.Y))[otherWindow.X : otherWindow.X+20])
 	if !strings.Contains(line, "… ? ") {
 		t.Errorf("the name should give way to the marker: %q", line)
@@ -147,7 +153,7 @@ func TestTabMarkersPutTheMostUrgentFirst(t *testing.T) {
 	} {
 		c := newClient(t)
 		withOtherWindow(c, tt.agent)
-		c.m.snap.Windows[1].Bell, c.m.snap.Windows[1].Busy = tt.bell, tt.busy
+		c.change(func(s *domain.Snapshot) { s.Windows[1].Bell, s.Windows[1].Busy = tt.bell, tt.busy })
 		if got := c.m.statusTabs()[1].marker.marker; got != tt.want {
 			t.Errorf("%s: marker %q, want %q", tt.name, got, tt.want)
 		}
@@ -186,10 +192,13 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 
 func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 	c := newClient(t)
-	c.m.width = 40
-	for i := 2; i <= 8; i++ {
-		c.m.snap.Windows = append(c.m.snap.Windows, domain.WindowView{ID: domain.WindowID(i), Pane: domain.PaneID(i), Title: "a long title"})
-	}
+	c.send(tea.WindowSizeMsg{Width: 40, Height: 30})
+	c.change(func(s *domain.Snapshot) {
+		s.Area.W = 40
+		for i := 2; i <= 8; i++ {
+			s.Windows = append(s.Windows, domain.WindowView{ID: domain.WindowID(i), Pane: domain.PaneID(i), Title: "a long title"})
+		}
+	})
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
 	line, spots := c.m.statusBar(c.m.width)
 	text := ansi.Strip(line)
@@ -308,7 +317,8 @@ func TestAgentListWhenThereAreNone(t *testing.T) {
 
 func TestALongAgentListKeepsThePickInView(t *testing.T) {
 	c := newClient(t)
-	c.m.height, c.m.snap.Area.H = 14, 13
+	c.send(tea.WindowSizeMsg{Width: 100, Height: 14})
+	c.change(func(s *domain.Snapshot) { s.Area.H = 13 })
 	for i := range 20 {
 		c.m.agents = append(c.m.agents, agentIn(1, "work", domain.WindowID(i+1), domain.PaneID(i+1), working))
 	}

@@ -71,11 +71,12 @@ type client struct {
 	waiting []tea.Cmd
 }
 
+// newClient shows testWindow, with nothing sent or drawn since.
 func newClient(t *testing.T) *client {
-	b := &fakeBackend{states: map[domain.PaneID]domain.PaneState{1: {}}}
-	m := New(b, Options{Config: Config{Keymap: input.DefaultKeymap()}})
-	m.width, m.height = 100, 30
-	m.snap = domain.Snapshot{
+	t.Helper()
+	c := openClient(t, Config{Keymap: input.DefaultKeymap()}, 100, 30)
+	c.backend.states[1] = domain.PaneState{}
+	c.show(domain.Snapshot{
 		Session: 1,
 		Name:    "work",
 		Area:    domain.Rect{W: 100, H: 29},
@@ -84,8 +85,33 @@ func newClient(t *testing.T) *client {
 			ID: 1, Pane: 1, Title: "sh", Focused: true,
 			Frame: testWindow, Content: testWindow.Inset(1),
 		}},
-	}
-	return &client{t: t, m: m, backend: b}
+	})
+	c.send(frameMsg{})
+	c.backend.applied, c.backend.grids, c.waiting = nil, 0, nil
+	return c
+}
+
+// openClient has had no layout from the server yet.
+func openClient(t *testing.T, cfg Config, w, h int) *client {
+	t.Helper()
+	b := &fakeBackend{states: map[domain.PaneID]domain.PaneState{}}
+	c := &client{t: t, m: New(b, Options{Config: cfg}), backend: b}
+	c.send(tea.WindowSizeMsg{Width: w, Height: h})
+	return c
+}
+
+func (c *client) show(s domain.Snapshot) {
+	c.t.Helper()
+	c.send(eventMsg{event: domain.LayoutChanged{Snapshot: s}})
+}
+
+// change sends the server's layout again with something about it changed.
+func (c *client) change(edit func(*domain.Snapshot)) {
+	c.t.Helper()
+	s := c.m.layout
+	s.Windows = slices.Clone(s.Windows)
+	edit(&s)
+	c.show(s)
 }
 
 func (c *client) send(msg tea.Msg) {
@@ -215,7 +241,7 @@ func TestCtrlTitleDragMovesAndSnaps(t *testing.T) {
 	if got := sent[domain.SnapWindow](c.backend); len(got) != 1 || got[0] != (domain.SnapWindow{ID: 1, Zone: domain.ZoneLeft}) {
 		t.Fatalf("dropping on the left edge should snap left, sent %v", got)
 	}
-	if c.m.drag != nil {
+	if c.m.gesture != nil {
 		t.Fatal("the drag should end on release")
 	}
 }
@@ -239,7 +265,7 @@ func TestCtrlEdgeDragResizes(t *testing.T) {
 
 func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
 	c := newClient(t)
-	now := time.Unix(0, 0)
+	now := time.Now().Add(time.Minute) // well after the last frame
 	c.m.now = func() time.Time { return now }
 
 	c.press(49, 16, tea.ModCtrl) // the bottom right corner
@@ -248,7 +274,7 @@ func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
 		c.move(49+i, 16, tea.ModCtrl)
 		snap.Windows[0].Frame.W = testWindow.W + i
 		snap.Windows[0].Content = snap.Windows[0].Frame.Inset(1)
-		c.send(eventMsg{event: domain.LayoutChanged{Snapshot: snap}})
+		c.show(snap)
 	}
 	if c.backend.grids != 1 {
 		t.Fatalf("drew the screen %d times in one frame, want once", c.backend.grids)

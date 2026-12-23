@@ -68,18 +68,7 @@ type Model struct {
 	framePending  bool
 
 	width, height int
-	// layout is the session as the server sent it, in the coordinates of
-	// the area it was given, and snap the same moved right of the sidebar
-	// to column sessionX. Everything in screen cells uses snap.
-	layout   domain.Snapshot
-	snap     domain.Snapshot
-	sessionX int
-	// areaX is where the area last sent to the server starts. placing is
-	// set while waiting for the server to lay windows out in it, and
-	// placings counts those waits so a timeout knows if it is the latest.
-	areaX    int
-	placing  bool
-	placings int
+	placement
 	// sidebar is whether this client wants the sidebar, sidebarSetting
 	// what floe.conf last said, and sidebarDue when its ages next need
 	// redrawing.
@@ -90,12 +79,9 @@ type Model struct {
 	notice   string
 
 	overlay overlay
-	drag    *drag
-	// sessionDrag is a press on a session's name in the sidebar.
-	sessionDrag *sessionDrag
-	// capture is the window whose program gets the mouse until the button
-	// pressed in it is let go.
-	capture   *capture
+	// gesture is nil unless a mouse button is down on something that
+	// follows it.
+	gesture   gesture
 	selection *selection
 	// lastClick spots double and triple clicks.
 	lastClick click
@@ -223,7 +209,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		m.notice, m.info, m.alert = "", "", nil
-		m.selection = nil
+		m.dropSelection()
 		var cmd tea.Cmd
 		if k, ok := toDomainKey(tea.Key(msg)); ok {
 			cmd = m.handleKey(k)
@@ -305,8 +291,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(k domain.Key) tea.Cmd {
-	if m.sessionDrag != nil && k.Code == domain.KeyEscape {
-		m.sessionDrag = nil
+	if k.Code == domain.KeyEscape && m.cancelGesture() {
 		return nil
 	}
 	if m.overlay != nil {

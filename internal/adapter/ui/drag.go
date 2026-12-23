@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
 
 type drag struct {
 	window domain.WindowID
@@ -41,48 +45,49 @@ func resizeDrag(w domain.WindowView, edges []domain.Direction, p domain.Point) *
 	return &drag{window: w.ID, edges: edges, start: p}
 }
 
-// dragTo sends absolute commands, so a fast drag that skips cells still
+// motion sends absolute commands, so a fast drag that skips cells still
 // lands exactly under the mouse.
-func (m *Model) dragTo(p domain.Point) {
-	d := m.drag
+func (d *drag) motion(m *Model, mouse tea.Mouse) {
+	p := cellUnder(mouse)
 	if !d.moved && p == d.start {
 		return
 	}
 	d.moved = true
 	if d.move {
 		d.zone = domain.ZoneAt(p, m.snap.Area)
+		at := m.toServer(domain.Point{X: p.X - d.offset.X, Y: p.Y - d.offset.Y})
 		m.backend.Apply(domain.PlaceWindow{ID: d.window, Frame: domain.Rect{
-			X: p.X - d.offset.X - m.sessionX,
-			Y: p.Y - d.offset.Y,
+			X: at.X,
+			Y: at.Y,
 			W: d.size.W,
 			H: d.size.H,
 		}})
 		return
 	}
-	// The server's coordinates start at the left of the session's area, not
-	// of the screen.
-	x := p.X - m.sessionX
+	at := m.toServer(p)
 	for _, edge := range d.edges {
-		pos := x
+		pos := at.X
 		switch edge {
 		case domain.Right:
-			pos = x + 1
+			pos = at.X + 1
 		case domain.Up:
-			pos = p.Y
+			pos = at.Y
 		case domain.Down:
-			pos = p.Y + 1
+			pos = at.Y + 1
 		}
 		m.backend.Apply(domain.ResizeWindowEdge{ID: d.window, Edge: edge, Position: pos})
 	}
 }
 
-func (m *Model) drop(p domain.Point) {
-	d := m.drag
-	m.drag = nil
+// release snaps a window dropped at the edge of the area.
+func (d *drag) release(m *Model, mouse tea.Mouse) tea.Cmd {
 	if !d.move || !d.moved {
-		return
+		return nil
 	}
-	if zone := domain.ZoneAt(p, m.snap.Area); zone != domain.ZoneNone {
+	if zone := domain.ZoneAt(cellUnder(mouse), m.snap.Area); zone != domain.ZoneNone {
 		m.backend.Apply(domain.SnapWindow{ID: d.window, Zone: zone})
 	}
+	return nil
 }
+
+func (d *drag) cancel() bool { return false }

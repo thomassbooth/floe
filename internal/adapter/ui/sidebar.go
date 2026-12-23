@@ -50,26 +50,6 @@ const sidebarFocusBar = "▌"
 // branchMarker is in every font, unlike the Nerd Font branch glyph.
 const branchMarker = "⎇"
 
-func shiftSnapshot(s domain.Snapshot, dx int) domain.Snapshot {
-	if dx == 0 {
-		return s
-	}
-	move := func(r domain.Rect) domain.Rect {
-		if r.Empty() {
-			return r // no place to move, such as no Restore
-		}
-		r.X += dx
-		return r
-	}
-	s.Area = move(s.Area)
-	s.Windows = slices.Clone(s.Windows)
-	for i := range s.Windows {
-		w := &s.Windows[i]
-		w.Frame, w.Content, w.Restore = move(w.Frame), move(w.Content), move(w.Restore)
-	}
-	return s
-}
-
 func (m Model) sidebarShown() bool {
 	return m.sidebar && m.width >= sidebarMinScreen && m.height > statusBarHeight && m.agentsAnywhere()
 }
@@ -82,62 +62,6 @@ func (m Model) agentsAnywhere() bool {
 
 func hasAgents(s domain.Snapshot) bool {
 	return slices.ContainsFunc(s.Windows, func(w domain.WindowView) bool { return w.Agent.Active() })
-}
-
-// placeTimeout is how long to wait for the server's layout of a new area
-// before moving the windows there anyway. The server misses it only when it
-// lays the session out for another client used since.
-const placeTimeout = 250 * time.Millisecond
-
-type placeTimeoutMsg struct{ n int }
-
-// placeSession puts the session's area right of the sidebar, or at the left
-// edge, and tells the server when that moves it. The screen keeps its
-// arrangement until the server's layout arrives (see placed): moving the
-// old layout across would briefly show windows cut off by the edge.
-func (m *Model) placeSession() (moved bool, wait tea.Cmd) {
-	x := 0
-	if m.sidebarShown() {
-		x = sidebarSpace
-	}
-	if x == m.areaX {
-		return false, nil
-	}
-	m.areaX = x
-	m.sendArea()
-	// Back to the area on screen before the server answered: nothing to
-	// wait for.
-	m.placing = x != m.sessionX
-	if !m.placing {
-		return true, nil
-	}
-	m.placings++
-	n := m.placings
-	return true, tea.Tick(placeTimeout, func(time.Time) tea.Msg { return placeTimeoutMsg{n: n} })
-}
-
-func (m *Model) placed() {
-	m.placing = false
-	m.sessionX = m.areaX
-	m.snap = shiftSnapshot(m.layout, m.sessionX)
-	// Animating windows from where they were would sweep them under the
-	// sidebar.
-	m.anim = nil
-	m.dropStaleSelection()
-}
-
-func (m *Model) placeTimedOut(msg placeTimeoutMsg) {
-	if m.placing && msg.n == m.placings {
-		m.placed()
-	}
-}
-
-func (m Model) areaSize() domain.Size {
-	return domain.Size{W: max(m.width-m.areaX, 0), H: max(m.height-statusBarHeight, 0)}
-}
-
-func (m *Model) sendArea() {
-	m.backend.Apply(domain.SetArea{Size: m.areaSize()})
 }
 
 func (m *Model) toggleSidebar() tea.Cmd {
@@ -169,7 +93,7 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 	case !ok:
 	case to.window == 0:
 		m.lastClick.session = to.session
-		m.sessionDrag = &sessionDrag{session: to.session, startY: p.Y, y: p.Y}
+		m.begin(&sessionDrag{session: to.session, startY: p.Y, y: p.Y})
 	case to.session == m.snap.Session:
 		m.focus(to.window)
 	default:

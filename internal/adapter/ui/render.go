@@ -60,8 +60,8 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	if m.allMinimized() {
 		m.drawRestoreHint(canvas, m.snap.Area)
 	}
-	if m.drag != nil && m.drag.zone != domain.ZoneNone {
-		m.drawZone(canvas, m.drag.zone.Rect(m.snap.Area))
+	if d, ok := m.windowDrag(); ok && d.zone != domain.ZoneNone {
+		m.drawZone(canvas, d.zone.Rect(m.snap.Area))
 	}
 	if m.keys.Mode() == input.Prefix {
 		m.drawWhichKey(canvas, m.snap.Area)
@@ -115,8 +115,9 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		style.Fg = m.theme.Warn
 	}
 	b := roundedBorder
+	d, dragging := m.windowDrag()
 	switch {
-	case m.drag != nil && m.drag.window == w.ID:
+	case dragging && d.window == w.ID:
 		b = heavyBorder
 	case m.arranging():
 		b = dashedBorder

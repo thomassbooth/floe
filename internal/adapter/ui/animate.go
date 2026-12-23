@@ -71,14 +71,15 @@ func (m *Model) setLayout(next domain.Snapshot) tea.Cmd {
 		m.placed()
 		return wait
 	}
-	return tea.Batch(wait, m.showLayout(next))
+	return tea.Batch(wait, m.showLayout())
 }
 
-func (m *Model) showLayout(next domain.Snapshot) tea.Cmd {
+func (m *Model) showLayout() tea.Cmd {
 	prev := m.snap
-	next = shiftSnapshot(next, m.sessionX)
-	m.snap = next
-	if !m.animate || m.drag != nil || len(prev.Windows) == 0 ||
+	m.shiftLayout()
+	next := m.snap
+	_, dragging := m.windowDrag()
+	if !m.animate || dragging || len(prev.Windows) == 0 ||
 		prev.Session != next.Session || prev.Area != next.Area {
 		m.anim = nil
 		return nil

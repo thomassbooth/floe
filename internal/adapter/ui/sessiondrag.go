@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -21,34 +22,36 @@ type sessionDrag struct {
 	moved   bool
 }
 
-func (d *sessionDrag) to(p domain.Point) {
-	d.y = p.Y
-	d.moved = d.moved || p.Y != d.startY
+func (d *sessionDrag) motion(_ *Model, mouse tea.Mouse) {
+	d.y = mouse.Y
+	d.moved = d.moved || mouse.Y != d.startY
 }
 
-// dropSession switches to the session when the press turned out a click.
-func (m *Model) dropSession(p domain.Point) {
-	d := m.sessionDrag
-	d.to(p)
-	m.sessionDrag = nil
+// release switches to the session when the press turned out a click.
+func (d *sessionDrag) release(m *Model, mouse tea.Mouse) tea.Cmd {
+	d.motion(m, mouse)
 	if !d.moved {
 		if d.session != m.snap.Session {
 			m.keys.Reset()
 			m.apply(domain.SwitchSession{ID: d.session})
 		}
-		return
+		return nil
 	}
 	m.lastClick = click{} // a drag is not the first half of a double-click
 	if m.sessionX == 0 {
-		return // the sidebar went during the drag
+		return nil // the sidebar went during the drag
 	}
 	if spot, ok := m.sidebarLayout().dropSpot(d); ok {
 		m.apply(domain.MoveSession{ID: d.session, Before: spot.before})
 	}
+	return nil
 }
 
+func (d *sessionDrag) cancel() bool { return true }
+
 func (m Model) draggingSession(id domain.SessionID) bool {
-	return m.sessionDrag != nil && m.sessionDrag.moved && m.sessionDrag.session == id
+	d, ok := m.gesture.(*sessionDrag)
+	return ok && d.moved && d.session == id
 }
 
 // sessionSpot is a place in the list a session can be dropped.
@@ -103,10 +106,11 @@ func (v sidebarView) dropSpot(d *sessionDrag) (sessionSpot, bool) {
 }
 
 func (m Model) drawDropLine(scr uv.Screen, v sidebarView) {
-	if m.sessionDrag == nil || !m.sessionDrag.moved {
+	d, ok := m.gesture.(*sessionDrag)
+	if !ok || !d.moved {
 		return
 	}
-	spot, ok := v.dropSpot(m.sessionDrag)
+	spot, ok := v.dropSpot(d)
 	if !ok {
 		return
 	}

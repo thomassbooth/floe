@@ -7,24 +7,13 @@ import (
 	"github.com/thomassbooth/floe/internal/input"
 )
 
-// A press decides what the drag after it does: feed a window's program
-// (capture), select text (selection.go), move or resize a window (drag.go)
-// or reorder the sidebar's sessions (sessiondrag.go). Motion and release go
-// to whichever one the press started.
-
-// capture sends a press, its drag and its release to one window's program,
-// even if the mouse leaves the window on the way.
-type capture struct {
-	window  domain.WindowID
-	content domain.Rect
-	button  domain.MouseButton
-}
-
+// mousePress decides what the drag after it does (see gesture).
 func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	mouse := msg.Mouse()
-	p := domain.Point{X: mouse.X, Y: mouse.Y}
-	m.selection, m.info, m.alert = nil, "", nil
-	m.sessionDrag = nil
+	p := cellUnder(mouse)
+	m.info, m.alert = "", nil
+	m.dropSelection()
+	m.cancelGesture()
 	if !m.pressOnOverlay(p) {
 		return nil
 	}
@@ -53,8 +42,9 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	}
 	if t.part == partContent && m.wantsMouse(t.window) {
 		m.focus(id)
-		m.capture = &capture{window: id, content: t.window.Content, button: mouseButtons[mouse.Button]}
-		m.forward(m.capture, domain.MousePress, mouse)
+		c := &capture{window: id, content: t.window.Content, button: mouseButtons[mouse.Button]}
+		m.begin(c)
+		m.forward(c, domain.MousePress, mouse)
 		return nil
 	}
 	if mouse.Button != tea.MouseLeft {
@@ -68,12 +58,13 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	switch t.part {
 	case partContent:
 		if !m.arranging() {
-			m.startSelection(t.window, p)
+			s := m.startSelection(t.window, p)
 			// The click that brings a window forward does only that, since
 			// you may not have read what is under it.
 			if link, ok := m.linkAt(t.window, p); ok && t.window.Focused {
-				m.selection.link = &link
+				s.link = &link
 			}
+			m.begin(s)
 		}
 	case partClose:
 		m.backend.Apply(domain.CloseWindow{ID: id})
@@ -84,46 +75,14 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	case partTitle:
 		switch {
 		case arranging:
-			m.drag = m.moveDrag(t.window, p)
+			m.begin(m.moveDrag(t.window, p))
 		case m.countClick(p) == 2:
 			m.promptWindowName(t.window)
 		}
 	case partEdge:
 		if arranging {
-			m.drag = resizeDrag(t.window, t.edges, p)
+			m.begin(resizeDrag(t.window, t.edges, p))
 		}
-	}
-	return nil
-}
-
-func (m *Model) mouseMotion(msg tea.MouseMotionMsg) {
-	mouse := msg.Mouse()
-	p := domain.Point{X: mouse.X, Y: mouse.Y}
-	switch {
-	case m.capture != nil:
-		m.forward(m.capture, domain.MouseMove, mouse)
-	case m.selection != nil && m.selection.dragging:
-		m.selection.extendTo(p)
-	case m.drag != nil:
-		m.dragTo(p)
-	case m.sessionDrag != nil:
-		m.sessionDrag.to(p)
-	}
-}
-
-func (m *Model) mouseRelease(msg tea.MouseReleaseMsg) tea.Cmd {
-	mouse := msg.Mouse()
-	switch {
-	case m.capture != nil:
-		c := m.capture
-		m.capture = nil
-		m.forward(c, domain.MouseRelease, mouse)
-	case m.selection != nil && m.selection.dragging:
-		return m.finishSelection()
-	case m.drag != nil:
-		m.drop(domain.Point{X: mouse.X, Y: mouse.Y})
-	case m.sessionDrag != nil:
-		m.dropSession(domain.Point{X: mouse.X, Y: mouse.Y})
 	}
 	return nil
 }
