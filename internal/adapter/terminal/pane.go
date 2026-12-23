@@ -56,7 +56,7 @@ type pane struct {
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
 	// oscTitle and oscDir are what programs last reported by escape
-	// sequence.
+	// sequence. oscDir is "" after a report of no directory on this machine.
 	oscTitle string
 	oscDir   string
 	// agentDir is where the pane's agent says it works. Its hooks set it,
@@ -95,9 +95,6 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			p.oscTitle = cleanTitle(t)
 			retitled()
 		},
-		WorkingDirectory: func(dir string) {
-			p.oscDir = dir
-		},
 		Bell: func() {
 			notify(domain.NoticeBell, "")
 		},
@@ -117,6 +114,13 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 				p.pasteMode = false
 			}
 		},
+	})
+	// In the library's place, which takes no path with a semicolon in it.
+	p.emu.RegisterOscHandler(7, func(data []byte) bool {
+		if _, report, ok := bytes.Cut(data, []byte{';'}); ok {
+			p.oscDir = reportedDir(string(report))
+		}
+		return true
 	})
 	p.emu.RegisterOscHandler(52, func(data []byte) bool {
 		if text, ok := clipboardText(data); ok {

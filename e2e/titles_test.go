@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,48 @@ func TestNewWindowsOpenInTheFocusedWindowsDirectory(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// Many shells report their directory as they draw the prompt, as fish and
+// macOS's zsh do.
+func TestNewWindowsOpenInTheDirectoryAShellReports(t *testing.T) {
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, report, want string }{
+		{"this machine", "file://" + host + "%s/caf%%C3%%A9%%20100%%25", "café 100%"},
+		{"no host", "file://%s/caf%%C3%%A9%%20100%%25", "café 100%"},
+		// As from a shell reached over ssh.
+		{"another machine", "file://elsewhere.example%s/other", "café 100%"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, err := os.MkdirTemp("/tmp", "mx")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.RemoveAll(dir) })
+			dir, _ = filepath.EvalSymlinks(dir)
+			for _, sub := range []string{"café 100%", "other"} {
+				if err := os.Mkdir(filepath.Join(dir, sub), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tm := launch(t, 160, 30)
+			tm.waitFor(" 1 sh ")
+			tm.waitPrompts(1)
+			tm.typeLine("cd '" + filepath.Join(dir, "café 100%") + "'")
+			report := fmt.Sprintf(tc.report, dir)
+			tm.typeLine(`printf '\033]7;%s\007' '` + report + `'; echo repor''ted`)
+			tm.waitFor("reported")
+
+			tm.prefix("|")
+			tm.waitFor(" 2 sh ")
+			tm.waitPrompts(2)
+			tm.typeLine(`echo "in=${PWD##*/}."`)
+			tm.waitFor("in=" + tc.want + ".")
+		})
+	}
 }
 
 func TestTitleShowsTheRunningProgram(t *testing.T) {
