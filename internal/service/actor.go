@@ -135,10 +135,13 @@ func (req request) answer(r domain.Result) {
 	}
 }
 
-// refuseWaiting closes the inbox when Run returns and answers the requests
-// still in it, so no client waits for a result forever.
+// refuseWaiting closes the inbox when Run returns, answers the requests still
+// in it and detaches the clients it never saw, so no one waits forever.
 func (s *Service) refuseWaiting() {
 	for _, req := range s.inbox.Close() {
+		if req.kind == requestConnect {
+			req.handle.deliver(domain.Detached{Err: errStopped})
+		}
 		req.answer(domain.Result{Err: errStopped})
 	}
 }
