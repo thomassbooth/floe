@@ -8,8 +8,12 @@ func (s *Session) Place(id WindowID, frame Rect) bool {
 	if !ok {
 		return false
 	}
+	frame = fit(frame, s.area)
+	if f, _ := s.frame(id); f == frame {
+		return false // so a maximized window keeps its way back
+	}
 	delete(s.restore, id)
-	return s.stack.SetFrame(id, fit(frame, s.area))
+	return s.stack.SetFrame(id, frame)
 }
 
 // Move shifts a window amount cells toward dir, kept on screen.

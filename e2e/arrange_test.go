@@ -74,6 +74,20 @@ func TestArrangeModeKeyboard(t *testing.T) {
 	tm.waitFor("typed-again")
 }
 
+func TestNudgingAMaximizedWindowKeepsItsOldSize(t *testing.T) {
+	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
+	tm.prefix("z")
+	tm.waitCell(0, 0, "╭")
+	tm.waitFor("╭─ 2 sh ")
+	tm.arrange()
+	tm.send("hjklL") // it fills the screen, so it has nowhere to go
+	tm.leaveArrange()
+
+	tm.prefix("z")
+	tm.waitCell(25, 7, "╭")
+	tm.waitCell(74, 20, "╯")
+}
+
 func TestPrefixListShowsArrange(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
