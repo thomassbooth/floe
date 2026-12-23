@@ -373,6 +373,16 @@ func TestSessionToggleMaximize(t *testing.T) {
 		t.Fatalf("restored window = %+v", w)
 	}
 
+	// A nudge that cannot move it does not forget where it was.
+	s.ToggleMaximize(2)
+	if s.Move(2, Right, 2) || s.Resize(2, Down, 2) || s.Place(2, screen) {
+		t.Fatal("a maximized window has nowhere to go")
+	}
+	s.ToggleMaximize(2)
+	if w := s.Snapshot().Windows[1]; w.Frame != (Rect{X: 40, W: 40, H: 24}) {
+		t.Fatalf("restored after a nudge = %+v", w)
+	}
+
 	// Moving a maximized window keeps it where it was moved to.
 	s.ToggleMaximize(2)
 	s.Place(2, Rect{X: 5, Y: 5, W: 20, H: 8})
