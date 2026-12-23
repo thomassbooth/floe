@@ -1,0 +1,63 @@
+// Package cli runs floe's commands for scripts and coding agents, such as
+// "floe split-right" and "floe agent wait": what they take, what they ask
+// the server, what they print and how they exit.
+package cli
+
+import (
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/input"
+)
+
+// PaneEnv holds each pane's ID, so a command acts on the window it runs in.
+const PaneEnv = "FLOE_PANE"
+
+// Server is a connection to the floe server; remote.Client implements it.
+type Server interface {
+	// Request returns a channel for the command's result.
+	Request(cmd domain.Command) <-chan domain.Result
+	// Events is closed after Detached, which also comes if the connection
+	// breaks.
+	Events() <-chan domain.Event
+	// Changed signals, coalesced, when a watched pane's screen changes.
+	Changed() <-chan struct{}
+	// Grid returns a pane's screen, scrolled scroll lines up into its history.
+	Grid(pane domain.PaneID, scroll int) (domain.Grid, bool)
+	State(pane domain.PaneID) (domain.PaneState, bool)
+	Close()
+}
+
+// Keybinds are the key bindings in effect and the file that sets them.
+type Keybinds struct {
+	Path     string
+	Keymap   input.Keymap
+	Problems []error
+}
+
+// Options connect the commands to the rest of floe.
+type Options struct {
+	// Dial never starts a server. Without one it fails with NotRunning.
+	Dial       func() (Server, error)
+	NotRunning error
+	// DialOrStart starts a server if there is none.
+	DialOrStart func() (Server, error)
+	// Attach shows a session in this terminal until it is detached. first
+	// says which, as AttachSession or CreateSession.
+	Attach     func(first domain.Command) error
+	KillServer func() error
+	Keybinds   func() (Keybinds, error)
+	// Release is floe's version.
+	Release string
+}
+
+// App is floe's command line, connected to the rest of floe.
+type App struct {
+	opts     Options
+	commands []command
+}
+
+// New builds the command line.
+func New(opts Options) *App {
+	a := &App{opts: opts}
+	a.commands = a.buildCommands()
+	return a
+}

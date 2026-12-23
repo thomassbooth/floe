@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "floe:", err)
-		os.Exit(exitCode(err))
+		os.Exit(cli.ExitCode(err))
 	}
 }
 
@@ -29,5 +30,5 @@ func run(args []string) error {
 		fmt.Println("floe", release())
 		return nil
 	}
-	return runCommand(args)
+	return commandLine().Run(args)
 }

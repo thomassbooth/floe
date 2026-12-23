@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"fmt"
@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -19,7 +18,7 @@ const hookTimeout = 2 * time.Second
 // maxHookInput is far more than any prompt, but a bound all the same.
 const maxHookInput = 64 << 20
 
-func reportAgent(args []string) error {
+func (a *App) reportAgent(args []string) error {
 	flags := newFlags("agent report")
 	kind := flags.String("kind", "", "the agent's name, such as claude")
 	message := flags.String("message", "", "what a blocked agent is asking")
@@ -28,7 +27,7 @@ func reportAgent(args []string) error {
 	if *hook {
 		// A hook must never fail loudly: whatever goes wrong, the agent
 		// carries on as if floe were not there.
-		_ = reportFromHook(rest, err, *kind)
+		_ = a.reportFromHook(rest, err, *kind)
 		return nil
 	}
 	if err != nil {
@@ -46,14 +45,14 @@ func reportAgent(args []string) error {
 		return err
 	}
 	if pane == 0 {
-		return fmt.Errorf("agent report only works inside a floe window (%s is not set)", paneEnv)
+		return fmt.Errorf("agent report only works inside a floe window (%s is not set)", PaneEnv)
 	}
-	return report(msgTimeout, domain.ReportAgent{
+	return a.report(msgTimeout, domain.ReportAgent{
 		Pane: pane, Kind: *kind, State: state, Message: *message, Seq: time.Now().UnixNano(),
 	})
 }
 
-func describeAgent(args []string) error {
+func (a *App) describeAgent(args []string) error {
 	flags := newFlags("agent describe")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
@@ -62,19 +61,19 @@ func describeAgent(args []string) error {
 	if err := wantArgs(flags, rest, 1, 1, "a TEXT: one sentence on what the agent is doing"); err != nil {
 		return err
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	if conn.here == 0 {
-		return fmt.Errorf("agent describe only works inside a floe window (%s is not set)", paneEnv)
+		return fmt.Errorf("agent describe only works inside a floe window (%s is not set)", PaneEnv)
 	}
 	return requestWithin(conn.client, domain.DescribeAgent{Pane: conn.here, Text: rest[0]}, msgTimeout).Err
 }
 
 // reportFromHook returns its error only for tests; the hook ignores it.
-func reportFromHook(args []string, parseErr error, kind string) error {
+func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so the order they started in orders
 	// their reports.
 	seq := time.Now().UnixNano()
@@ -100,7 +99,7 @@ func reportFromHook(args []string, parseErr error, kind string) error {
 			reports[i].Dir = in.Dir
 		}
 	}
-	client, err := dialInside()
+	client, err := a.opts.Dial()
 	if err != nil {
 		return err
 	}
@@ -112,7 +111,7 @@ func reportFromHook(args []string, parseErr error, kind string) error {
 }
 
 // addContext prints what the hook adds to the agent's context, if anything.
-func addContext(stdout io.Writer, client *remote.Client, in hooks.ClaudeInput, pane domain.PaneID) error {
+func addContext(stdout io.Writer, client Server, in hooks.ClaudeInput, pane domain.PaneID) error {
 	if !hooks.ClaudeAddsContext(in) {
 		return nil
 	}
@@ -180,8 +179,8 @@ func readHookInput(stdin *os.File) (hooks.ClaudeInput, error) {
 	return hooks.ParseClaudeInput(data)
 }
 
-func report(d time.Duration, reports ...domain.ReportAgent) error {
-	client, err := dialInside()
+func (a *App) report(d time.Duration, reports ...domain.ReportAgent) error {
+	client, err := a.opts.Dial()
 	if err != nil {
 		return err
 	}
@@ -189,7 +188,7 @@ func report(d time.Duration, reports ...domain.ReportAgent) error {
 	return send(client, d, reports...)
 }
 
-func send(client *remote.Client, d time.Duration, reports ...domain.ReportAgent) error {
+func send(client Server, d time.Duration, reports ...domain.ReportAgent) error {
 	for _, r := range reports {
 		if err := requestWithin(client, r, d).Err; err != nil {
 			return err

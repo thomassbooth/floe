@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/ui"
@@ -29,7 +30,7 @@ func runClient(first domain.Command) error {
 	client.Apply(domain.IdentifyClient{PID: os.Getpid()})
 	// Ask before taking over the terminal, so a session that does not
 	// exist, or a name that is taken, is said plainly on the way out.
-	if err := request(client, first).Err; err != nil {
+	if err := cli.Request(client, first).Err; err != nil {
 		return err
 	}
 	files := openConfig()

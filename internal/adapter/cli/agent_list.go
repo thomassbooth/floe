@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"cmp"
@@ -96,7 +96,7 @@ func statusOf(a domain.Agent) string {
 	return "none"
 }
 
-func listAgents(args []string) error {
+func (a *App) listAgents(args []string) error {
 	flags := newFlags("agent list")
 	all := flags.Bool("all", false, "list every window")
 	asJSON := flags.Bool("json", false, "print JSON")
@@ -107,7 +107,7 @@ func listAgents(args []string) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
 		return err
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-func agentEvents(args []string) error {
+func (a *App) agentEvents(args []string) error {
 	flags := newFlags("agent events")
 	asJSON := flags.Bool("json", false, "print JSON lines")
 	rest, err := parseArgs(flags, args)
@@ -194,7 +194,7 @@ func agentEvents(args []string) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
 		return err
 	}
-	conn, err := connectServer()
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -10,14 +10,14 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-func sessionCommands() []command {
+func (a *App) sessionCommands() []command {
 	return []command{
 		{
 			name: "ls", group: groupSessions,
 			args:    "[--json]",
 			summary: "list the sessions: names, windows and attached terminals",
 			help:    "  --json   print a JSON array instead",
-			run:     listSessions,
+			run:     a.listSessions,
 		},
 		{
 			name: "attach", group: groupSessions,
@@ -26,7 +26,7 @@ func sessionCommands() []command {
 			help: `With no NAME, attach to the most recently used session, making one if
 there is none, as floe with no command does. It does not work inside floe,
 where a session is already showing: switch with ctrl+b s.`,
-			run: attach,
+			run: a.attach,
 		},
 		{
 			name: "new", group: groupSessions,
@@ -39,14 +39,14 @@ where a session is already showing: switch with ctrl+b s.`,
   --json    with -d, print the session as a JSON object instead
 
 It starts the server if needed. Inside floe it works only with -d.`,
-			run: newSession,
+			run: a.newSession,
 		},
 		{
 			name: "rename-session", group: groupSessions, script: true,
 			args:    "[-t SESSION] NAME",
 			summary: "rename a session",
 			help:    "  -t SESSION   the session to rename; else this one, or the most\n               recently used",
-			run:     renameSession,
+			run:     a.renameSession,
 		},
 		{
 			name: "kill-session", group: groupSessions, script: true,
@@ -54,7 +54,7 @@ It starts the server if needed. Inside floe it works only with -d.`,
 			summary: "end a session and every program in it",
 			help: `With no NAME, end this session, inside floe, or else the most recently
 used one.`,
-			run: killSession,
+			run: a.killSession,
 		},
 		{
 			name: "kill-server", group: groupSessions,
@@ -68,7 +68,7 @@ used one.`,
 				if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
 					return err
 				}
-				return killServer()
+				return a.opts.KillServer()
 			},
 		},
 	}
@@ -84,7 +84,7 @@ func toSessionJSON(s domain.SessionInfo) sessionJSON {
 	return sessionJSON{Name: s.Name, Windows: s.Windows, Clients: s.Clients}
 }
 
-func listSessions(args []string) error {
+func (a *App) listSessions(args []string) error {
 	flags := newFlags("ls")
 	asJSON := flags.Bool("json", false, "print JSON")
 	rest, err := parseArgs(flags, args)
@@ -94,7 +94,7 @@ func listSessions(args []string) error {
 	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
 		return err
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		sessions, err := c.sessions()
 		if err != nil {
 			return err
@@ -129,7 +129,7 @@ func sessionName(flags interface{ Name() string }, flagged string, rest []string
 	return flagged, nil
 }
 
-func attach(args []string) error {
+func (a *App) attach(args []string) error {
 	flags := newFlags("attach")
 	flagged := flags.String("t", "", "the session to attach to")
 	rest, err := parseArgs(flags, args)
@@ -140,10 +140,10 @@ func attach(args []string) error {
 	if err != nil {
 		return err
 	}
-	return runClient(domain.AttachSession{Name: name})
+	return a.opts.Attach(domain.AttachSession{Name: name})
 }
 
-func newSession(args []string) error {
+func (a *App) newSession(args []string) error {
 	flags := newFlags("new")
 	name := flags.String("s", "", "the session's name")
 	dir := flags.String("c", "", "where its first window starts")
@@ -165,15 +165,15 @@ func newSession(args []string) error {
 	}
 	create := domain.CreateSession{Name: strings.TrimSpace(*name), Dir: where}
 	if !*detached {
-		return runClient(create)
+		return a.opts.Attach(create)
 	}
 	create.Detached = true
-	client, err := dialServer(serverPath(), startOne)
+	client, err := a.opts.DialOrStart()
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	r := request(client, create)
+	r := Request(client, create)
 	if r.Err != nil {
 		return r.Err
 	}
@@ -187,7 +187,7 @@ func newSession(args []string) error {
 	return err
 }
 
-func renameSession(args []string) error {
+func (a *App) renameSession(args []string) error {
 	flags := newFlags("rename-session")
 	target := flags.String("t", "", "the session to rename")
 	rest, err := parseArgs(flags, args)
@@ -198,12 +198,12 @@ func renameSession(args []string) error {
 	if strings.TrimSpace(name) == "" {
 		return usageErr(fmt.Errorf("rename-session takes the session's new NAME (%s)", helpHint(flags)))
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		return c.onSession(*target, domain.RenameSession{Name: name}).Err
 	})
 }
 
-func killSession(args []string) error {
+func (a *App) killSession(args []string) error {
 	flags := newFlags("kill-session")
 	flagged := flags.String("t", "", "the session to end")
 	rest, err := parseArgs(flags, args)
@@ -214,7 +214,7 @@ func killSession(args []string) error {
 	if err != nil {
 		return err
 	}
-	return withServer(func(c *serverConn) error {
+	return a.withServer(func(c *serverConn) error {
 		return c.onSession(name, domain.KillSession{}).Err
 	})
 }
@@ -223,11 +223,11 @@ func killSession(args []string) error {
 // the most recently used.
 func (c *serverConn) onSession(name string, cmd domain.Command) domain.Result {
 	if name == "" {
-		return request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
+		return Request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
 	}
 	s, err := c.session(name)
 	if err != nil {
 		return domain.Result{Err: err}
 	}
-	return request(c.client, domain.Scripted{Session: s.ID, Command: cmd})
+	return Request(c.client, domain.Scripted{Session: s.ID, Command: cmd})
 }

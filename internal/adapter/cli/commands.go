@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/remote"
-	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
 	"github.com/thomassbooth/floe/internal/script"
@@ -81,42 +79,39 @@ new never start a server.
 ` + exitCodesHelp + `
 `
 
-// commands is filled in by init, since some, such as help, list the others.
-var commands []command
-
-func init() { commands = buildCommands() }
-
 // buildCommands adds a command for each key binding a script can use that
 // has none, so every action a key can do from a script is a command too.
-func buildCommands() []command {
-	all := slices.Concat(sessionCommands(), windowCommands(), ioCommands(), otherCommands())
+func (a *App) buildCommands() []command {
+	all := slices.Concat(a.sessionCommands(), a.windowCommands(), a.ioCommands(), a.otherCommands())
 	for _, m := range script.Messages() {
 		if slices.ContainsFunc(all, func(c command) bool { return c.name == m.Name }) {
 			continue
 		}
-		all = append(all, arrangeCommand(m))
+		all = append(all, a.arrangeCommand(m))
 	}
 	return all
 }
 
-func findCommand(name string) (command, bool) {
-	i := slices.IndexFunc(commands, func(c command) bool { return c.name == name })
+func (a *App) findCommand(name string) (command, bool) {
+	i := slices.IndexFunc(a.commands, func(c command) bool { return c.name == name })
 	if i < 0 {
 		return command{}, false
 	}
-	return commands[i], true
+	return a.commands[i], true
 }
 
-func runCommand(args []string) error {
+// Run runs the command args names, with its arguments; args must not be
+// empty. ExitCode turns its error into an exit code.
+func (a *App) Run(args []string) error {
 	name := args[0]
 	if isHelp(name) {
 		if len(args) > 1 && !isHelp(args[1]) {
-			return runCommand([]string{args[1], "--help"})
+			return a.Run([]string{args[1], "--help"})
 		}
-		printUsage(os.Stdout)
+		a.printUsage(os.Stdout)
 		return nil
 	}
-	cmd, ok := findCommand(name)
+	cmd, ok := a.findCommand(name)
 	if !ok {
 		return unknownCommand(name, "floe help lists them")
 	}
@@ -138,15 +133,15 @@ func unknownCommand(name, hint string) error {
 	return usageErr(fmt.Errorf("unknown command %q; %s", name, hint))
 }
 
-func printUsage(w io.Writer) {
+func (a *App) printUsage(w io.Writer) {
 	fmt.Fprint(w, usageHead)
 	width := 0
-	for _, c := range commands {
+	for _, c := range a.commands {
 		width = max(width, len(c.name))
 	}
 	for _, g := range groups {
 		fmt.Fprintf(w, "\n%s:\n", g)
-		for _, c := range commands {
+		for _, c := range a.commands {
 			if c.group == g && !c.hidden {
 				fmt.Fprintf(w, "  %-*s   %s\n", width, c.name, c.summary)
 			}
@@ -189,7 +184,8 @@ func usageErr(err error) error {
 	return &exitError{code: exitUsage, err: err}
 }
 
-func exitCode(err error) int {
+// ExitCode is the code to exit with after err, as floe help lists them.
+func ExitCode(err error) int {
 	var e *exitError
 	if errors.As(err, &e) {
 		return e.code
@@ -250,25 +246,14 @@ func wantArgs(flags *flag.FlagSet, args []string, least, most int, what string) 
 	return nil
 }
 
-// dialInside never starts a server.
-func dialInside() (*remote.Client, error) {
-	return dialServer(serverPath(), giveUp)
-}
-
-func serverPath() string {
-	if path := os.Getenv(insideEnv); path != "" {
-		return path
-	}
-	return socket.DefaultPath()
-}
-
-func request(client *remote.Client, cmd domain.Command) domain.Result {
+// Request sends cmd and waits a while for its result.
+func Request(client Server, cmd domain.Command) domain.Result {
 	return requestWithin(client, cmd, msgTimeout)
 }
 
 const msgTimeout = 10 * time.Second
 
-func requestWithin(client *remote.Client, cmd domain.Command, d time.Duration) domain.Result {
+func requestWithin(client Server, cmd domain.Command, d time.Duration) domain.Result {
 	select {
 	case r := <-client.Request(cmd):
 		return r
@@ -278,18 +263,18 @@ func requestWithin(client *remote.Client, cmd domain.Command, d time.Duration) d
 }
 
 type serverConn struct {
-	client *remote.Client
+	client Server
 	// here is zero outside floe.
 	here domain.PaneID
 }
 
 // connectServer never starts a server.
-func connectServer() (*serverConn, error) {
+func (a *App) connectServer() (*serverConn, error) {
 	here, err := currentPane()
 	if err != nil {
 		return nil, err
 	}
-	client, err := dialInside()
+	client, err := a.opts.Dial()
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +285,7 @@ func (c *serverConn) Close() { c.client.Close() }
 
 // windows also returns the session used most recently.
 func (c *serverConn) windows() ([]domain.WindowInfo, domain.SessionID, error) {
-	r := request(c.client, domain.ListWindows{})
+	r := Request(c.client, domain.ListWindows{})
 	return r.Windows, r.Session, r.Err
 }
 
@@ -314,7 +299,7 @@ func (c *serverConn) resolve(target string) (domain.WindowInfo, []domain.WindowI
 }
 
 func (c *serverConn) sessions() ([]domain.SessionInfo, error) {
-	r := request(c.client, domain.ListSessions{})
+	r := Request(c.client, domain.ListSessions{})
 	return r.Sessions, r.Err
 }
 
@@ -342,11 +327,11 @@ func (c *serverConn) script(target string, cmd domain.Command) domain.Result {
 		}
 		pane = w.Pane
 	}
-	return request(c.client, domain.Scripted{Pane: pane, Command: cmd})
+	return Request(c.client, domain.Scripted{Pane: pane, Command: cmd})
 }
 
-func withServer(f func(*serverConn) error) error {
-	conn, err := connectServer()
+func (a *App) withServer(f func(*serverConn) error) error {
+	conn, err := a.connectServer()
 	if err != nil {
 		return err
 	}
