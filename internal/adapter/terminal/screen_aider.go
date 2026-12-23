@@ -1,10 +1,6 @@
 package terminal
 
-import (
-	"regexp"
-
-	"github.com/thomassbooth/floe/internal/domain"
-)
+import "regexp"
 
 var aiderScreen = screenRules{
 	// Old questions stay on screen, so only one at its very end counts. It
@@ -24,5 +20,4 @@ var aiderScreen = screenRules{
 	idle: []screenRule{
 		{in: regionLastRow, re: regexp.MustCompile(`^(?:[\w-]+ multi|[\w-]*)>( |$)`)},
 	},
-	otherwise: domain.AgentWorking,
 }
