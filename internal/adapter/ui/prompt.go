@@ -43,17 +43,33 @@ func (p *prompt) key(_ *Model, k domain.Key) (domain.Command, bool) {
 	case k.Code == 'u' && k.Mod == domain.ModCtrl:
 		p.text = nil
 	case k.Text != "" && k.Mod&domain.ModCtrl == 0:
-		for _, r := range k.Text {
-			if unicode.IsPrint(r) {
-				p.text = append(p.text, r)
-			}
-		}
+		p.insert(k.Text)
 	}
 	if string(p.text) != before {
 		p.err = ""
 	}
 	return nil, false
 }
+
+func (p *prompt) insert(text string) {
+	for _, r := range text {
+		if unicode.IsPrint(r) {
+			p.text = append(p.text, r)
+			p.err = ""
+		}
+	}
+}
+
+var lineBreaks = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ", "\t", " ")
+
+// paste puts several lines on one. A break never submits, since a line copied
+// whole ends in one.
+func (p *prompt) paste(text string) {
+	p.insert(lineBreaks.Replace(strings.Trim(text, "\r\n")))
+}
+
+// wheel leaves windows free to scroll, as press does to click.
+func (p *prompt) wheel() bool { return true }
 
 func (p *prompt) result(_ *Model, r domain.Result) bool {
 	if r.Err != nil {

@@ -59,6 +59,10 @@ func (p *themePicker) current() theme.Theme {
 
 const themePickerHelp = "↑↓ preview · enter keep · esc cancel"
 
+func (*themePicker) paste(string) {}
+
+func (*themePicker) wheel() bool { return false }
+
 // draw draws swatches as colored cells so they are one column wide in
 // every terminal.
 func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {

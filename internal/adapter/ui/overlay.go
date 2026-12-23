@@ -16,6 +16,11 @@ type overlay interface {
 	// press sees a mouse press anywhere on the screen. It reports whether the
 	// overlay closes, and whether the press goes on to what is under it.
 	press(m *Model, p domain.Point) (closed, through bool)
+	// paste takes the text in place of the window under the overlay.
+	paste(text string)
+	// wheel reports whether the mouse wheel goes on to what is under the
+	// overlay.
+	wheel() (through bool)
 	// draw returns ok when it shows a cursor of its own or must hide the
 	// window's; the cursor may be nil.
 	draw(m Model, scr uv.Screen) (cursor *tea.Cursor, ok bool)

@@ -239,6 +239,10 @@ func agentListName(w domain.WindowInfo) string {
 	return label + " · " + kind
 }
 
+func (*agentList) paste(string) {}
+
+func (*agentList) wheel() bool { return false }
+
 func (o *agentList) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
 	if v.box.Empty() {
