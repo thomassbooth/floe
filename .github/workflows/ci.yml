@@ -4,9 +4,19 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+# A newer push to a pull request, or closing it, cancels its older run, so
+# that run no longer queues for the few macOS runners. Every other run has a
+# group of its own: a shared one would drop main's waiting runs.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    # Closing starts a run only to cancel the older one.
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
