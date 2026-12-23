@@ -65,7 +65,8 @@ func New(host PaneHost, opts Options) *Service {
 		opts.After = func(d time.Duration) <-chan time.Time { return time.NewTimer(d).C }
 	}
 	server := domain.NewServer()
-	layout := newLayoutService(host, opts.Now)
+	clients := newClientService(server)
+	layout := newLayoutService(host, opts.Now, clients.outdate)
 	windows := newWindowService(server, host, layout, opts.Title)
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
@@ -74,7 +75,6 @@ func New(host PaneHost, opts Options) *Service {
 	place := newPlaceService()
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
-	clients := newClientService(server)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),

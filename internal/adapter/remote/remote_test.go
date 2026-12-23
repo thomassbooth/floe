@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,11 @@ type fakeLocal struct {
 	events  chan domain.Event
 	changed chan struct{}
 	closed  chan struct{}
+	// outdated is what TakeChanged returns next, grids how many screens were
+	// fetched, and onGrid runs as one is.
+	outdated chan domain.PaneID
+	grids    atomic.Int32
+	onGrid   func()
 
 	detachOnce, closeOnce sync.Once
 }
@@ -32,6 +38,8 @@ func newFakeLocal() *fakeLocal {
 		events:  make(chan domain.Event, 64),
 		changed: make(chan struct{}, 1),
 		closed:  make(chan struct{}),
+
+		outdated: make(chan domain.PaneID, 1),
 	}
 }
 
@@ -48,7 +56,13 @@ func (f *fakeLocal) Request(cmd domain.Command) <-chan domain.Result {
 func (f *fakeLocal) Events() <-chan domain.Event { return f.events }
 func (f *fakeLocal) Changed() <-chan struct{}    { return f.changed }
 func (f *fakeLocal) emit(ev domain.Event)        { f.events <- ev }
-func (f *fakeLocal) signal()                     { f.changed <- struct{}{} }
+
+func (f *fakeLocal) TakeChanged() []domain.PaneID { return []domain.PaneID{<-f.outdated} }
+
+func (f *fakeLocal) change(id domain.PaneID) {
+	f.outdated <- id
+	f.changed <- struct{}{}
+}
 
 func (f *fakeLocal) detach(err error) {
 	f.detachOnce.Do(func() {
@@ -72,6 +86,10 @@ func (f *fakeLocal) State(id domain.PaneID) (domain.PaneState, bool) {
 func (f *fakeLocal) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 	if id != 1 {
 		return domain.Grid{}, false
+	}
+	f.grids.Add(1)
+	if f.onGrid != nil {
+		f.onGrid()
 	}
 	return domain.Grid{
 		Size:  domain.Size{W: 1, H: 1},
@@ -200,7 +218,7 @@ func TestClientTalksToTheServiceThroughTheServer(t *testing.T) {
 		t.Fatalf("event = %#v", got)
 	}
 
-	f.signal()
+	f.change(1)
 	next(t, c.Changed())
 
 	g, ok := c.Grid(1, 3)
@@ -374,41 +392,51 @@ func TestStoppingDoesNotWaitForeverForAClientTheServiceForgot(t *testing.T) {
 	r.stop()
 }
 
-func TestAFloodOfChangesWaitsForTheClientToTakeOne(t *testing.T) {
+func TestAScreenIsFetchedAgainOnlyOnceItChanged(t *testing.T) {
 	r := newRig(t, "build-1")
 	c, f := r.attach()
-
-	// The service's channel has room again only once the server took a change.
-	passedOn := 0
-	for range 200 {
-		select {
-		case f.changed <- struct{}{}:
-			passedOn++
-		default:
+	fetched := func(scroll int, want int32) {
+		t.Helper()
+		if g, ok := c.Grid(1, scroll); !ok || g.At(0, 0).Content != string(rune('0'+scroll)) {
+			t.Fatalf("grid = %#v, %v", g, ok)
 		}
-		if _, ok := c.State(1); !ok {
-			t.Fatal("no answer while changes flood in")
+		if n := f.grids.Load(); n != want {
+			t.Fatalf("fetched %d times, want %d", n, want)
 		}
 	}
-	if passedOn > 2 {
-		t.Fatalf("the server passed on %d changes that nobody took, want one, and one waiting", passedOn)
-	}
+	fetched(0, 1)
+	fetched(0, 1)
+	fetched(3, 2) // scrolled, so another screen
+	fetched(3, 2)
 
+	f.change(2)
 	next(t, c.Changed())
+	fetched(3, 2)
+
+	f.change(1)
 	next(t, c.Changed())
-	for range 3 {
-		f.signal()
-		next(t, c.Changed())
-	}
+	fetched(3, 3)
+	fetched(3, 3)
 }
 
-func TestAClientThatNeverTakesAChangeCanStillClose(t *testing.T) {
+// The change can overtake the screen, which may be from before it.
+func TestAScreenThatChangesOnItsWayIsFetchedAgain(t *testing.T) {
 	r := newRig(t, "build-1")
 	c, f := r.attach()
-	f.signal()
-	f.signal() // has room once the server took the first
-	c.Close()
-	closedSoon(t, f.closed)
+	f.onGrid = func() {
+		f.onGrid = nil
+		f.change(1)
+		next(t, c.Changed())
+	}
+	c.Grid(1, 0)
+	c.Grid(1, 0)
+	if n := f.grids.Load(); n != 2 {
+		t.Fatalf("fetched %d times, want 2", n)
+	}
+	c.Grid(1, 0)
+	if n := f.grids.Load(); n != 2 {
+		t.Fatalf("fetched %d times, want the second kept", n)
+	}
 }
 
 func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {

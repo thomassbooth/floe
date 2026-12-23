@@ -124,24 +124,6 @@ func TestRunCommandTypesOnlyAtAPrompt(t *testing.T) {
 	}
 }
 
-func TestWatchPaneSignalsAClientThatIsNotAttached(t *testing.T) {
-	h := start(t, newFakeHost())
-	twoWindows(h)
-	script := h.connect()
-	if r := result(t, script.c.Request(domain.WatchPane{Pane: 1})); r.Err != nil {
-		t.Fatal(r.Err)
-	}
-	h.host.output(1)
-	select {
-	case <-script.c.Changed():
-	case <-time.After(2 * time.Second):
-		t.Fatal("no signal for the watched pane")
-	}
-	if r := result(t, script.c.Request(domain.WatchPane{Pane: 99})); !errors.Is(r.Err, errWindowGone) {
-		t.Fatalf("watching no pane should fail, got %v", r.Err)
-	}
-}
-
 func TestDetachedSessionStartsWithoutAnyoneAttached(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := h.open()

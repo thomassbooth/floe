@@ -5,34 +5,21 @@ import "github.com/thomassbooth/floe/internal/domain"
 type clientService struct {
 	server  *domain.Server
 	handles map[domain.ClientID]*Client
-	// watchers holds the clients watching each pane with WatchPane.
-	watchers map[domain.PaneID]map[domain.ClientID]bool
 }
 
 func newClientService(server *domain.Server) *clientService {
 	return &clientService{
-		server:   server,
-		handles:  make(map[domain.ClientID]*Client),
-		watchers: make(map[domain.PaneID]map[domain.ClientID]bool),
+		server:  server,
+		handles: make(map[domain.ClientID]*Client),
 	}
 }
 
-// watch lasts until the client disconnects or the pane goes.
-func (c *clientService) watch(id domain.ClientID, pane domain.PaneID) {
-	if c.watchers[pane] == nil {
-		c.watchers[pane] = make(map[domain.ClientID]bool)
+// outdate must come after the pane's screen changed, or a client could fetch
+// the old one again and never hear that it is.
+func (c *clientService) outdate(pane domain.PaneID) {
+	for _, h := range c.handles {
+		h.outdate(pane)
 	}
-	c.watchers[pane][id] = true
-}
-
-func (c *clientService) signalWatchers(pane domain.PaneID) {
-	for id := range c.watchers[pane] {
-		c.signalChanged(id)
-	}
-}
-
-func (c *clientService) forgetPane(pane domain.PaneID) {
-	delete(c.watchers, pane)
 }
 
 func (c *clientService) connect(h *Client) {
@@ -72,12 +59,6 @@ func (c *clientService) detach(id domain.ClientID, cause error) domain.SessionID
 	h.deliver(domain.Detached{Err: cause})
 	c.server.RemoveClient(id)
 	delete(c.handles, id)
-	for pane, ids := range c.watchers {
-		delete(ids, id)
-		if len(ids) == 0 {
-			delete(c.watchers, pane)
-		}
-	}
 	return client.Session
 }
 
@@ -90,12 +71,6 @@ func (c *clientService) detachAll(cause error) {
 func (c *clientService) send(id domain.ClientID, ev domain.Event) {
 	if h, ok := c.handles[id]; ok {
 		h.deliver(ev)
-	}
-}
-
-func (c *clientService) signalChanged(id domain.ClientID) {
-	if h, ok := c.handles[id]; ok {
-		h.signalChanged()
 	}
 }
 

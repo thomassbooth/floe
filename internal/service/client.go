@@ -1,6 +1,8 @@
 package service
 
 import (
+	"sync"
+
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/queue"
 )
@@ -13,6 +15,12 @@ type Client struct {
 	queue   *queue.Coalescing[domain.Event, domain.SessionID]
 	events  chan domain.Event
 	changed chan struct{}
+
+	mu sync.Mutex
+	// held has the panes whose screen the client fetched and that have not
+	// changed since, and outdated those that then did.
+	held     map[domain.PaneID]bool
+	outdated []domain.PaneID
 }
 
 func newClient(id domain.ClientID, svc *Service) *Client {
@@ -22,6 +30,7 @@ func newClient(id domain.ClientID, svc *Service) *Client {
 		queue:   queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
+		held:    make(map[domain.PaneID]bool),
 	}
 	go c.pump()
 	return c
@@ -50,13 +59,34 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 // after Detached.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
-// Changed receives a coalesced signal when a pane in the client's session
-// changes.
+// Changed receives a coalesced signal when a screen the client fetched with
+// Grid is out of date; TakeChanged says which.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
+
+// TakeChanged returns the panes whose screens went out of date since it was
+// last called. Each comes once, and again only after another Grid, so a program
+// that prints without pause costs a client no more than it asks for.
+func (c *Client) TakeChanged() []domain.PaneID {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.outdated
+	c.outdated = nil
+	return out
+}
 
 // Grid copies a pane's screen, scrolled scroll lines up into its history.
 func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
-	return c.svc.host.Grid(id, scroll)
+	// Before the copy, so that no change after it is missed.
+	c.mu.Lock()
+	c.held[id] = true
+	c.mu.Unlock()
+	g, ok := c.svc.host.Grid(id, scroll)
+	if !ok {
+		c.mu.Lock()
+		delete(c.held, id)
+		c.mu.Unlock()
+	}
+	return g, ok
 }
 
 // State describes a pane's history and input modes.
@@ -75,7 +105,17 @@ func (c *Client) deliver(ev domain.Event) {
 	c.queue.Push(ev)
 }
 
-func (c *Client) signalChanged() {
+func (c *Client) outdate(id domain.PaneID) {
+	c.mu.Lock()
+	held := c.held[id]
+	if held {
+		delete(c.held, id)
+		c.outdated = append(c.outdated, id)
+	}
+	c.mu.Unlock()
+	if !held {
+		return
+	}
 	select {
 	case c.changed <- struct{}{}:
 	default:

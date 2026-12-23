@@ -88,7 +88,6 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
-		domain.WatchPane{Pane: 7},
 		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true},
 		domain.FollowSteps{},
 		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},
@@ -256,8 +255,7 @@ func TestGridsAndStatesCross(t *testing.T) {
 	for _, m := range []Message{
 		Hello{Version: Version, Build: "abc"},
 		Welcome{Err: "different build", Release: "v1.2.3"},
-		Changed{},
-		ChangedTaken{},
+		Changed{Panes: []domain.PaneID{2, 5}},
 		GridRequest{ID: 1, Pane: 2, Scroll: 3},
 		GridReply{ID: 1, Grid: grid, OK: true},
 		StateRequest{ID: 2, Pane: 2},

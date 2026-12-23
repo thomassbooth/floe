@@ -101,20 +101,16 @@ var underlines = map[domain.Underline]uv.Underline{
 	domain.UnderlineDashed: uv.UnderlineDashed,
 }
 
-func toUVCell(c domain.Cell) uv.Cell {
-	out := uv.Cell{
-		Content: c.Content,
-		Width:   c.Width,
-		Style: uv.Style{
-			Fg:             toColor(c.Style.Fg),
-			Bg:             toColor(c.Style.Bg),
-			UnderlineColor: toColor(c.Style.UnderlineColor),
-			Underline:      underlines[c.Style.Underline],
-		},
+func toUVStyle(s domain.Style) uv.Style {
+	out := uv.Style{
+		Fg:             toColor(s.Fg),
+		Bg:             toColor(s.Bg),
+		UnderlineColor: toColor(s.UnderlineColor),
+		Underline:      underlines[s.Underline],
 	}
 	for _, a := range attrs {
-		if c.Style.Attrs&a.from != 0 {
-			out.Style.Attrs |= a.to
+		if s.Attrs&a.from != 0 {
+			out.Attrs |= a.to
 		}
 	}
 	return out

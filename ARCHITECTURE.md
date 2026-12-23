@@ -158,7 +158,6 @@ sequenceDiagram
     S-->>RS: Changed signal
     RS-->>RC: protocol.Changed
     RC-->>UI: Changed()
-    RC->>RS: protocol.ChangedTaken
     UI->>RC: Grid(pane)
     RC->>RS: protocol.GridRequest
     RS->>S: Grid(pane)
@@ -167,10 +166,11 @@ sequenceDiagram
     UI-->>You: redraw
 ```
 
-The server sends the next `Changed` only after `ChangedTaken`, and one for all
-that changed in between. A program that prints without pause so costs the client
-no more than one message for each time it looks, and the last change always
-arrives.
+`Changed` names the panes whose screens the client fetched and that are now out
+of date. `remote.Client` keeps the others, so a redraw fetches only what changed.
+A pane is named once, and again only after the client has fetched it again: a
+program that prints without pause costs the client no more than it asks for, and
+a window no one looks at costs nothing.
 
 ## The server's log
 
@@ -213,11 +213,10 @@ it just behind the focused window and gives focus back, so no one's typing
 goes astray. `SendKeys` types a list of keys checked by `script.ParseKeys`
 before anything is sent. `RunCommand` asks the `PaneHost` port whether the
 shell is at its prompt, a single system call that never waits, and types
-the line only if so. `floe wait-output` sends `WatchPane`, after which the
-service signals the script's connection whenever that pane's screen
-changes, as it signals clients that view the session; the script then
-reads the screen with `Grid`, which goes to the terminal adapter directly,
-never through the actor. `CreateSession` with `Detached` lays out a
+the line only if so. `floe wait-output` reads the screen with `Grid`, which
+goes to the terminal adapter directly, never through the actor. As with any
+client, the service then signals its connection once that screen changes, and
+it reads it again. `CreateSession` with `Detached` lays out a
 session no one views in `Server.DetachedArea` and starts its first
 window, so scripts can work in it at once.
 

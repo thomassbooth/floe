@@ -13,7 +13,7 @@ import (
 var (
 	messages = []Message{
 		Hello{}, Welcome{}, Apply{}, CommandRequest{}, CommandReply{},
-		Event{}, Changed{}, ChangedTaken{},
+		Event{}, Changed{},
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
 	}
 	commands = []domain.Command{
@@ -28,7 +28,7 @@ var (
 		domain.Paste{}, domain.MinimizeWindow{}, domain.RestoreMinimized{},
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
 		domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
-		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{}, domain.WatchPane{},
+		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{},
 		domain.PromptAgent{}, domain.FollowSteps{}, domain.AnswerAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{},
 	}

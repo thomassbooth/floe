@@ -131,16 +131,14 @@ func TestServicePassesClipboardCopiesToViewers(t *testing.T) {
 	}
 }
 
-// handled waits until the service has dealt with pane output, then retitles
-// window 1 and returns the layout that shows it, so the test can look at
-// the effect of that output.
-func handled(t *testing.T, h *harness, c *testClient, title string) domain.Snapshot {
-	t.Helper()
-	select {
-	case <-c.c.Changed():
-	case <-time.After(2 * time.Second):
-		t.Fatal("the output was never handled")
-	}
+// printed has a pane print and waits until the service has dealt with it, then
+// retitles window 1 and returns the layout that shows it, so the test can look
+// at the effect of that output.
+func printed(h *harness, c *testClient, pane domain.PaneID, title string) domain.Snapshot {
+	h.t.Helper()
+	c.look(pane)
+	h.host.output(pane)
+	c.told(pane)
 	h.host.retitle(1, title)
 	return c.layoutUntil(func(s domain.Snapshot) bool { return s.Windows[0].Title == title })
 }
@@ -163,13 +161,11 @@ func TestServiceMarksPanesThatKeepPrintingBusyUntilQuiet(t *testing.T) {
 	c.layoutUntil(windows(2))
 
 	// Window 1's shell redraws to fit its new size: not work.
-	h.host.output(1)
-	handled(t, h, c, "redrawn")
+	printed(h, c, 1, "redrawn")
 	h.clock.advance(time.Second)
 
 	// One burst of output, like a prompt, is not work either.
-	h.host.output(1)
-	if snap := handled(t, h, c, "burst"); snap.Windows[0].Busy {
+	if snap := printed(h, c, 1, "burst"); snap.Windows[0].Busy {
 		t.Fatal("a single burst is not work")
 	}
 
@@ -177,16 +173,14 @@ func TestServiceMarksPanesThatKeepPrintingBusyUntilQuiet(t *testing.T) {
 	h.clock.advance(busyAfter)
 	h.host.output(1)
 	c.layoutUntil(busy(1, true))
-	h.host.output(2)
-	handled(t, h, c, "started")
+	printed(h, c, 2, "started")
 	h.clock.advance(busyAfter)
 	h.host.output(2)
 	c.layoutUntil(busy(2, true))
 
 	// Window 1 prints again, so it outlasts window 2.
 	h.clock.advance(busyAfter)
-	h.host.output(1)
-	handled(t, h, c, "printing")
+	printed(h, c, 1, "printing")
 	h.clock.advance(busyQuiet - busyAfter)
 	snap := c.layoutUntil(busy(2, false))
 	if !snap.Windows[0].Busy {
@@ -206,13 +200,11 @@ func TestServiceDoesNotTakeEchoesAsWork(t *testing.T) {
 		defer h.host.mu.Unlock()
 		return len(h.host.keys[1]) == 1
 	})
-	h.host.output(1)
-	handled(t, h, c, "echoed")
+	printed(h, c, 1, "echoed")
 
 	// Output after the echo starts afresh, as though the echo never was.
 	h.clock.advance(echoQuiet)
-	h.host.output(1)
-	if snap := handled(t, h, c, "started"); snap.Windows[0].Busy {
+	if snap := printed(h, c, 1, "started"); snap.Windows[0].Busy {
 		t.Fatal("the echo of a key is not work")
 	}
 	h.clock.advance(busyAfter)

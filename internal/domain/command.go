@@ -264,12 +264,6 @@ type RunCommand struct {
 	Line   string
 }
 
-// WatchPane asks for a Changed signal whenever Pane's screen changes, until
-// the client disconnects, so an unattached script can wait without polling.
-type WatchPane struct {
-	Pane PaneID
-}
-
 // Program is what a pane runs instead of the shell.
 type Program struct {
 	// Args is the program's absolute path, then its arguments.
@@ -366,7 +360,6 @@ func (ListWindows) command()      {}
 func (CreateWindow) command()     {}
 func (SendKeys) command()         {}
 func (RunCommand) command()       {}
-func (WatchPane) command()        {}
 func (ListSessions) command()     {}
 func (PromptAgent) command()      {}
 func (FollowSteps) command()      {}

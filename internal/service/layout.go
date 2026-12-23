@@ -10,6 +10,9 @@ import (
 type layoutService struct {
 	host PaneHost
 	now  func() time.Time
+	// outdate tells clients that a pane's screen changed, as a resize does
+	// even if the program prints nothing.
+	outdate func(domain.PaneID)
 	// sizes is the size each pane was last told about.
 	sizes   map[domain.PaneID]domain.Size
 	resized map[domain.PaneID]time.Time
@@ -19,10 +22,11 @@ type layoutService struct {
 // program redrawing to fit, rather than as activity.
 const redrawQuiet = 500 * time.Millisecond
 
-func newLayoutService(host PaneHost, now func() time.Time) *layoutService {
+func newLayoutService(host PaneHost, now func() time.Time, outdate func(domain.PaneID)) *layoutService {
 	return &layoutService{
 		host:    host,
 		now:     now,
+		outdate: outdate,
 		sizes:   make(map[domain.PaneID]domain.Size),
 		resized: make(map[domain.PaneID]time.Time),
 	}
@@ -68,6 +72,7 @@ func (l *layoutService) sync(sess *domain.Session) domain.Snapshot {
 			l.sizes[w.Pane] = size
 			l.resized[w.Pane] = l.now()
 			l.host.Resize(w.Pane, size)
+			l.outdate(w.Pane)
 		}
 	}
 	return snap

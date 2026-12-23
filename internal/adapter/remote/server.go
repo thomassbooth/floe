@@ -20,6 +20,7 @@ type LocalClient interface {
 	Request(domain.Command) <-chan domain.Result
 	Events() <-chan domain.Event
 	Changed() <-chan struct{}
+	TakeChanged() []domain.PaneID
 	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
 	State(id domain.PaneID) (domain.PaneState, bool)
 	Close()
@@ -147,8 +148,7 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 		wg.Wait()
 	}()
 	wg.Go(func() { forwardEvents(conn, client) })
-	taken := make(chan struct{}, 1)
-	wg.Go(func() { forwardChanges(conn, client, taken, done) })
+	wg.Go(func() { forwardChanges(conn, client, done) })
 
 	for {
 		m, err := conn.Receive()
@@ -169,11 +169,6 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 				case <-done:
 				}
 			})
-		case protocol.ChangedTaken:
-			select {
-			case taken <- struct{}{}:
-			default:
-			}
 		case protocol.GridRequest:
 			g, ok := client.Grid(m.Pane, m.Scroll)
 			err = conn.Send(protocol.GridReply{ID: m.ID, Grid: g, OK: ok})
@@ -229,18 +224,11 @@ func forwardEvents(conn *protocol.Conn, client LocalClient) {
 	_ = conn.Close()
 }
 
-// forwardChanges leaves later changes with client, which keeps one signal for
-// all of them, until the last one sent was taken.
-func forwardChanges(conn *protocol.Conn, client LocalClient, taken, done <-chan struct{}) {
+func forwardChanges(conn *protocol.Conn, client LocalClient, done <-chan struct{}) {
 	for {
 		select {
 		case <-client.Changed():
-			if err := conn.Send(protocol.Changed{}); err != nil {
-				return
-			}
-			select {
-			case <-taken:
-			case <-done:
+			if err := conn.Send(protocol.Changed{Panes: client.TakeChanged()}); err != nil {
 				return
 			}
 		case <-done:
