@@ -1,9 +1,11 @@
 package e2e
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A prompt is prose for an agent, so a shell must never get to run it.
@@ -68,5 +70,23 @@ func TestAFirstPromptWaitsForClaudeToReadKeys(t *testing.T) {
 	tm.waitUntil("the prompt to arrive", func(string) bool { return strings.Contains(typed(), `\r`) })
 	if got, want := typed(), `late "\x1b[200~fix it\x1b[201~\r"`+"\n"; got != want {
 		t.Fatalf("typed %s, want a paste of its own, then enter: %s", got, want)
+	}
+}
+
+// What an agent last reported can lag behind its window, and enter approves
+// what a dialog asks.
+func TestAgentPromptNeverAnswersADialog(t *testing.T) {
+	a := askWith(t, fakeCall{ID: "c1", Tool: "WebFetch", Input: json.RawMessage(runRemove)})
+	if out := a.mustFloe("agent", "list"); !strings.Contains(out, "working") {
+		t.Fatalf("the agent should have said only that it works:\n%s", out)
+	}
+
+	r := a.floe("", "agent", "prompt", "1:1", "also fix the tests")
+	time.Sleep(200 * time.Millisecond)
+	if keys, got := a.read("keys"), a.read("result"); keys != "" || got != "" {
+		t.Errorf("typed %s, which picked %q", keys, got)
+	}
+	if r.code != 4 || !strings.Contains(r.stderr, "waiting for an answer") {
+		t.Errorf("%+v; want exit 4 saying it is waiting for an answer", r)
 	}
 }

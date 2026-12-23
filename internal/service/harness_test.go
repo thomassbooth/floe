@@ -148,6 +148,17 @@ func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 	return h.programs[id].IsShell() && !h.busy[id], true
 }
 
+func (h *fakeHost) Prompt(id domain.PaneID, _, text string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, asks := h.dialogs[id]; asks {
+		return false
+	}
+	h.pastes[id] = append(h.pastes[id], text)
+	h.keys[id] = append(h.keys[id], domain.Key{Code: domain.KeyEnter})
+	return true
+}
+
 func (h *fakeHost) Dialog(id domain.PaneID, _ string) (domain.Dialog, uint64, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
