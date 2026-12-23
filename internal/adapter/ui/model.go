@@ -68,18 +68,7 @@ type Model struct {
 	framePending  bool
 
 	width, height int
-	// layout is the session as the server sent it, in the coordinates of
-	// the area it was given, and snap the same moved right of the sidebar
-	// to column sessionX. Everything in screen cells uses snap.
-	layout   domain.Snapshot
-	snap     domain.Snapshot
-	sessionX int
-	// areaX is where the area last sent to the server starts. placing is
-	// set while waiting for the server to lay windows out in it, and
-	// placings counts those waits so a timeout knows if it is the latest.
-	areaX    int
-	placing  bool
-	placings int
+	placement
 	// sidebar is whether this client wants the sidebar, sidebarSetting
 	// what floe.conf last said, and sidebarDue when its ages next need
 	// redrawing.

@@ -51,26 +51,25 @@ func (m *Model) dragTo(p domain.Point) {
 	d.moved = true
 	if d.move {
 		d.zone = domain.ZoneAt(p, m.snap.Area)
+		at := m.toServer(domain.Point{X: p.X - d.offset.X, Y: p.Y - d.offset.Y})
 		m.backend.Apply(domain.PlaceWindow{ID: d.window, Frame: domain.Rect{
-			X: p.X - d.offset.X - m.sessionX,
-			Y: p.Y - d.offset.Y,
+			X: at.X,
+			Y: at.Y,
 			W: d.size.W,
 			H: d.size.H,
 		}})
 		return
 	}
-	// The server's coordinates start at the left of the session's area, not
-	// of the screen.
-	x := p.X - m.sessionX
+	at := m.toServer(p)
 	for _, edge := range d.edges {
-		pos := x
+		pos := at.X
 		switch edge {
 		case domain.Right:
-			pos = x + 1
+			pos = at.X + 1
 		case domain.Up:
-			pos = p.Y
+			pos = at.Y
 		case domain.Down:
-			pos = p.Y + 1
+			pos = at.Y + 1
 		}
 		m.backend.Apply(domain.ResizeWindowEdge{ID: d.window, Edge: edge, Position: pos})
 	}
