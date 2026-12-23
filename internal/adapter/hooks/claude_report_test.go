@@ -29,6 +29,12 @@ const (
 	subagentAsks       = `{"session_id":"b57ca5ae","agent_id":"bg1","agent_type":"general-purpose","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`
 )
 
+// What TaskStop returns, from Claude Code 2.1.355.
+const (
+	stoppedSubagent = `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_use_id":"x","tool_input":{"task_id":"bg1"},"tool_response":{"message":"Successfully stopped task: bg1 (Survey)","task_id":"bg1","task_type":"local_agent","command":"Survey"}}`
+	stoppedCommand  = `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_use_id":"x","tool_input":{"task_id":"b1"},"tool_response":{"task_id":"b1","task_type":"local_bash","command":"sleep 100"}}`
+)
+
 func TestClaudeReport(t *testing.T) {
 	task := func(r domain.TaskReport) domain.ReportAgent { return domain.ReportAgent{Task: &r} }
 	for _, tc := range []struct {
@@ -75,6 +81,10 @@ func TestClaudeReport(t *testing.T) {
 		}}},
 		{"stop from an older version", `{"hook_event_name":"Stop"}`, []domain.ReportAgent{{State: domain.AgentIdle}}},
 		{"agent result without an ID", `{"hook_event_name":"PostToolUse","tool_name":"Task","tool_response":"done"}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
+		{"stopping a subagent", stoppedSubagent, []domain.ReportAgent{
+			{State: domain.AgentWorking}, task(domain.TaskReport{ID: "bg1", State: domain.AgentIdle}),
+		}},
+		{"stopping a command", stoppedCommand, []domain.ReportAgent{{State: domain.AgentWorking}}},
 		{"main tool done keeps it working", `{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
 		{"odd tool input", `{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":7}}`, []domain.ReportAgent{{State: domain.AgentWorking}}},
 		{"blocked", `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Allow?"}`, []domain.ReportAgent{{State: domain.AgentBlocked, Message: "Allow?"}}},

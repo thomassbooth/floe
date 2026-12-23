@@ -564,6 +564,22 @@ func TestASubagentThatHandsBackAReportIsFinished(t *testing.T) {
 	tm.waitSidebar("▌  ├ • Map the auth flow")
 }
 
+// Claude Code runs no SubagentStop for a subagent that it stops, only the hook
+// of the tool that did it.
+func TestASubagentThatIsStoppedIsFinishedAtOnce(t *testing.T) {
+	tm := sidebarWindows(t)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"alpha","subagent_type":"general-purpose"}}`)
+	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"alpha","subagent_type":"general-purpose"},"tool_response":{"status":"async_launched","agentId":"a1"}}`)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"beta","subagent_type":"general-purpose"}}`)
+	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"beta","subagent_type":"general-purpose"},"tool_response":{"status":"async_launched","agentId":"a2"}}`)
+	tm.waitSidebar("   ├ • alpha")
+	tm.waitSidebar("   └ • beta")
+
+	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_use_id":"t3","tool_input":{"task_id":"a1"},"tool_response":{"task_id":"a1","task_type":"local_agent","command":"alpha"}}`)
+	tm.waitSidebar("   ├ ✓ alpha")
+	tm.waitSidebar("   └ • beta")
+}
+
 func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")

@@ -283,6 +283,8 @@ func (s *step) take(r *run, o Observation) error {
 		return nil
 	case ChildDescribed:
 		return s.described(r, what)
+	case ChildrenLeft:
+		return s.childrenLeft(r, o, what)
 	}
 	return ErrUnknown
 }
@@ -513,6 +515,19 @@ func (s *step) settled(r *run, o Observation, what Settled) error {
 		return s.apply(agent.RequestWithdrawn{Execution: r.id, Request: id})
 	}
 	return s.apply(agent.RequestResolved{Execution: r.id, Request: id})
+}
+
+func (s *step) childrenLeft(lead *run, o Observation, what ChildrenLeft) error {
+	for _, id := range s.Children(lead.id.Agent) {
+		r := s.whose.runs[id]
+		if r.over || slices.Contains(what.Running, r.child.child) || s.turns[id].lively.After(o.At) {
+			continue
+		}
+		if err := s.ended(r, Ended{Reason: agent.ExitUnknown}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // described takes in the details of a child. If it turns out to be in the

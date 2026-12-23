@@ -95,6 +95,14 @@ func TestWhatClaudeCodeSaysShowsWhatItDoes(t *testing.T) {
 			"Stop: idle turn 2, Run touch probe-h1.txt exited turn 1",
 			"SessionEnd: exited turn 2, Run touch probe-h1.txt exited turn 1",
 		},
+		"blocked-subagent-stopped": {
+			"SessionStart: idle turn 0",
+			"UserPromptSubmit: working turn 1",
+			"PostToolUse: working turn 1, asker working turn 1",
+			"PermissionRequest: working turn 1, asker permission turn 1",
+			"PostToolUse: working turn 1, asker exited turn 1",
+			"Stop: idle turn 1, asker exited turn 1",
+		},
 		"interrupt-then-clear": {
 			"SessionStart: idle turn 0",
 			"UserPromptSubmit: working turn 1",
@@ -232,6 +240,17 @@ func TestClaudeObservations(t *testing.T) {
 		{"a subagent that stops", capturedSubStop, []lifecycle.Observation{
 			{Who: child("af7b4a53b10b76638"), What: lifecycle.Ended{Reason: agent.Finished}},
 		}},
+		{"stopping a subagent", stoppedSubagent, []lifecycle.Observation{
+			{Who: child("bg1"), What: lifecycle.Ended{Reason: agent.Stopped}},
+			{Who: lead, What: lifecycle.ToolEnded{Call: "x"}},
+		}},
+		{"stopping a command", stoppedCommand, []lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}}},
+		{"a turn that ends with a subagent in the background", backgroundStop, []lifecycle.Observation{
+			{Who: lead, What: lifecycle.ChildrenLeft{Running: []string{"bg1"}}},
+			{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed}},
+		}},
+		{"a turn that ends in an older version", `{"session_id":"b57ca5ae","hook_event_name":"Stop"}`,
+			[]lifecycle.Observation{{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed}}}},
 		{"a server that asks", `{"session_id":"b57ca5ae","prompt_id":"b4072919","hook_event_name":"Notification","notification_type":"elicitation_dialog","message":"Which account?"}`,
 			[]lifecycle.Observation{{Who: lead, Turn: turn, What: lifecycle.StillWaits{Kind: agent.Input, Text: "Which account?"}}}},
 		{"still at its prompt", `{"session_id":"b57ca5ae","hook_event_name":"Notification","notification_type":"idle_prompt"}`, nil},

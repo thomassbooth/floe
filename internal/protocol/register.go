@@ -40,7 +40,7 @@ var (
 	claims = []lifecycle.Claim{
 		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{},
 		lifecycle.ToolBegan{}, lifecycle.ToolEnded{}, lifecycle.Asked{}, lifecycle.StillWaits{},
-		lifecycle.Settled{}, lifecycle.ChildAnnounced{}, lifecycle.ChildDescribed{},
+		lifecycle.Settled{}, lifecycle.ChildAnnounced{}, lifecycle.ChildDescribed{}, lifecycle.ChildrenLeft{},
 	}
 )
 

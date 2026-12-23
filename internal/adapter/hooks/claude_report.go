@@ -28,6 +28,12 @@ type claudeBackgroundTask struct {
 	AgentType   string `json:"agent_type"`
 }
 
+// claudeStopped is what the tool that stops a background task returns.
+type claudeStopped struct {
+	ID   string `json:"task_id"`
+	Type string `json:"task_type"`
+}
+
 // ClaudeReport turns a hook event into the reports to send, in order, leaving
 // Pane, Kind and Seq to the caller. It reports false for events that say nothing.
 func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
@@ -60,6 +66,9 @@ func ClaudeReport(in ClaudeInput) ([]domain.ReportAgent, bool) {
 			if task, ok := claudeAgentLaunched(in); ok {
 				return []domain.ReportAgent{{Task: task}}, true
 			}
+		}
+		if id, ok := in.stoppedAgent(); ok {
+			return []domain.ReportAgent{r, {Task: &domain.TaskReport{ID: id, State: domain.AgentIdle}}}, true
 		}
 	case "Stop":
 		r.Settled, r.Running = in.runningSubagents()
@@ -125,6 +134,16 @@ func claudeAgentLaunched(in ClaudeInput) (*domain.TaskReport, bool) {
 		return nil, false
 	}
 	return task, true
+}
+
+// stoppedAgent returns the ID of the subagent that a call stopped. Claude Code
+// runs no SubagentStop for it.
+func (in ClaudeInput) stoppedAgent() (string, bool) {
+	var res claudeStopped
+	if in.Event != "PostToolUse" || in.ToolName != "TaskStop" || json.Unmarshal(in.ToolResponse, &res) != nil {
+		return "", false
+	}
+	return res.ID, res.Type == "local_agent" && res.ID != ""
 }
 
 // runningSubagents reports false when an older Claude Code does not say.

@@ -311,3 +311,31 @@ func TestAReminderAddsNothingToWhatIsKnown(t *testing.T) {
 	f.see(other, 6, "u1", still)
 	f.want("agent-1#1 permission", "agent-2#1 working", "agent-3#1 permission")
 }
+
+// Who stops a child does not always have it say goodbye.
+func TestOnlyTheChildrenSaidToBeLeftGoOn(t *testing.T) {
+	for name, r := range map[string]Origin{"own process": robot(1, "c1"), "shared": hosted(1, "c1"), "remote": remote("c1")} {
+		t.Run(name, func(t *testing.T) {
+			f := start(t)
+			f.see(r, 1, "", PromptTaken{})
+			for i, id := range []string{"a", "b", "c"} {
+				f.see(r, 2+float64(i)/10, "", ChildDescribed{Child: id, Details: Details{Background: true}})
+				f.see(r.childOf(id), 3+float64(i)/10, "", Began{})
+			}
+			f.see(r.childOf("a"), 4, "", ToolBegan{Call: "x"})
+			f.see(r.childOf("a"), 4, "", Asked{Kind: agent.Permission, Call: "x"})
+			f.want("agent-1#1 working", "agent-2#1 permission", "agent-3#1 working", "agent-4#1 working")
+			// c began after this was so, and only the news of it is late.
+			f.see(r, 3.15, "", ChildrenLeft{Running: []string{"b"}})
+			f.want("agent-1#1 working", "agent-2#1 permission", "agent-3#1 working", "agent-4#1 working")
+			f.see(r, 5, "", ChildrenLeft{Running: []string{"b"}})
+			f.want("agent-1#1 working", "agent-2#1 exited", "agent-3#1 working", "agent-4#1 exited")
+			f.see(r, 6, "", TurnEnded{How: agent.Completed})
+			f.see(r, 7, "", ChildrenLeft{})
+			f.want("agent-1#1 idle", "agent-2#1 exited", "agent-3#1 exited", "agent-4#1 exited")
+			if got := f.l.TeamStatus("agent-1").State; got != agent.TeamAtRest {
+				t.Fatalf("the team is %v, want at rest", got)
+			}
+		})
+	}
+}
