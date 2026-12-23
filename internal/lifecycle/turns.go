@@ -25,6 +25,8 @@ type turnTracker struct {
 	// ended is when the latest turn that is over ended.
 	ended time.Time
 	named map[string]*namedTurn
+	// order has the names of named, the longest known first.
+	order []string
 	// early is a turn without an ID whose end came before its prompt, if any.
 	early *namedTurn
 	over  recent
@@ -126,11 +128,7 @@ func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 // end reports whether news of the end of a turn ends the active one.
 func (t *turnTracker) end(o Observation, how TurnEnded) bool {
 	if o.Turn != "" {
-		known := t.named[o.Turn]
-		if known == nil {
-			known = &namedTurn{}
-			t.named[o.Turn] = known
-		}
+		known := t.remember(o.Turn)
 		if o.At.After(known.ended) {
 			known.ended, known.how = o.At, how
 		}
@@ -158,6 +156,21 @@ func (t *turnTracker) endedLast(o Observation) bool {
 	return !o.At.Before(t.ended)
 }
 
+// remember returns what is known of the turn with a name. The oldest makes way
+// for a new one, as news of it would be older than the last turn's end.
+func (t *turnTracker) remember(name string) *namedTurn {
+	if t.named[name] == nil {
+		if len(t.order) >= maxRecent {
+			oldest := slices.IndexFunc(t.order, func(n string) bool { return n != t.name })
+			delete(t.named, t.order[oldest])
+			t.order = slices.Delete(t.order, oldest, oldest+1)
+		}
+		t.named[name] = &namedTurn{}
+		t.order = append(t.order, name)
+	}
+	return t.named[name]
+}
+
 // current reports whether what ends within a turn is in the active one.
 func (t *turnTracker) current(o Observation) bool {
 	return t.active && (o.Turn == "" || t.name == "" || o.Turn == t.name)
@@ -173,10 +186,7 @@ func (t *turnTracker) live(o Observation) {
 	}
 	if o.Turn != "" && t.name == "" {
 		t.name = o.Turn
-		if t.named[o.Turn] == nil {
-			t.named[o.Turn] = &namedTurn{}
-		}
-		t.named[o.Turn].number = t.last
+		t.remember(o.Turn).number = t.last
 	}
 }
 

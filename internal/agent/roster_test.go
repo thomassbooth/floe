@@ -363,3 +363,21 @@ func TestAnAgentHandedOutIsACopy(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyARetiredAgentCanBeForgotten(t *testing.T) {
+	r := NewRoster()
+	apply(t, r, AgentStarted{Execution: exec("a", 1)})
+	apply(t, r, AgentStarted{Execution: exec("b", 1), SpawnedBy: "a"})
+	apply(t, r, ExecutionExited{Execution: exec("a", 1), Reason: Finished})
+	r.Forget("a")
+	get(t, r, "a")
+	apply(t, r, AgentRetired{"a"})
+	r.Forget("a")
+	r.Forget("nobody")
+	if _, ok := r.Agent("a"); ok {
+		t.Error("it is still known")
+	}
+	if got := get(t, r, "b"); got.SpawnedBy != "a" {
+		t.Errorf("who started b changed: %+v", got)
+	}
+}

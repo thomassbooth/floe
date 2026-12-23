@@ -425,6 +425,18 @@ Then:
 - A child is made by its ID, not by its parent's announcement, which only gives
   it its details. It is taken to be waited for unless said to be in the
   background.
+- Children can have their own, to any depth. Whose a child is, the harness says
+  (`Origin.Parent`), or the only agent of the process that announced such a one.
+  If two did, or none, it counts as the lead's, whose process it is. Once its
+  parent is known after all, it goes on inside that by a new execution, with all
+  that was open in it; `SpawnedBy` stays what was known when it came.
+- A child is over once its work is, so what it left in the background cannot run
+  inside it and runs inside the lead instead. That goes on if the child finished,
+  but not if it was stopped or lost, as nothing may tell of it again. Whether a
+  child still runs is for its own parent to say (`ChildrenLeft`), and for the next
+  one up only once that is gone.
+- What is over is remembered for as long as an ended agent is, and all older news
+  is late from then on. So forgetting brings nothing back, and nothing piles up.
 - An agent can also say no more than what it does now, which is `NowIs`: a
   level, where every other claim is an edge. The lifecycle has happen what must
   have, such as a turn that starts or a request that is settled. The latest one
@@ -454,6 +466,8 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
   tool and its input. The notification that follows after six seconds may be
   about a subagent without saying so, so it only reminds: `StillWaits` adds
   nothing to a request that is known, and never opens a turn.
+- A subagent's hooks have its ID, also those of its own Agent calls, so what it
+  starts is known to be its.
 - `Interrupt` (since 2.1.335) is how it says that escape ended a turn.
 - A subagent that is stopped has no `SubagentStop`: the result of `TaskStop`
   names it. `Stop` lists what still runs in the background, so the end of any

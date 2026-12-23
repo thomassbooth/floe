@@ -267,7 +267,11 @@ func TestClaudeObservations(t *testing.T) {
 			{Who: lead, What: lifecycle.ToolEnded{Call: "toolu_1"}},
 		}},
 		{"a subagent's own subagent", `{"session_id":"b57ca5ae","agent_id":"bg1","hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"x","tool_response":{"status":"completed","agentId":"bg2"}}`,
-			[]lifecycle.Observation{{Who: child("bg1"), What: lifecycle.ToolEnded{Call: "x"}}}},
+			[]lifecycle.Observation{
+				{Who: child("bg2"), What: lifecycle.Ended{Reason: agent.Finished}},
+				{Who: child("bg1"), What: lifecycle.ChildDescribed{Child: "bg2", Details: lifecycle.Details{Call: "x"}}},
+				{Who: child("bg1"), What: lifecycle.ToolEnded{Call: "x"}},
+			}},
 		{"a subagent's tool, in its parent's turn", capturedSubPost, []lifecycle.Observation{
 			{Who: child("a2687dbe6f4c9c86c"), What: lifecycle.ToolEnded{Call: "toolu_019nrE6AraT1An7C2GSavocK"}},
 		}},
@@ -377,5 +381,65 @@ func TestAStartedSubagentIsListedOnceUnderWhatItWasAskedToDo(t *testing.T) {
 				t.Errorf("%s, of kind %q: got %+v", name, kind, got)
 			}
 		}
+	}
+}
+
+// Made up of what is recorded: the tool a subagent starts with, and the ID that
+// all the hooks of a subagent have.
+func TestASubagentsOwnSubagentIsKnownToBeIts(t *testing.T) {
+	claude := func(data []byte) ([]lifecycle.Observation, error) {
+		in, err := ParseClaudeInput(data)
+		return ClaudeObservations(in), err
+	}
+	codex := func(data []byte) ([]lifecycle.Observation, error) {
+		in, err := ParseCodexInput(data)
+		return CodexObservations(in), err
+	}
+	for name, tc := range map[string]struct {
+		read  func([]byte) ([]lifecycle.Observation, error)
+		hooks []string
+		// by is who started the inner one, as far as was known when it came.
+		by     agent.ID
+		inside agent.ID
+	}{
+		"claude, waited for": {claude, []string{
+			`{"session_id":"c","hook_event_name":"UserPromptSubmit","prompt_id":"p"}`,
+			`{"session_id":"c","hook_event_name":"SubagentStart","agent_id":"a","agent_type":"Plan"}`,
+			`{"session_id":"c","hook_event_name":"PreToolUse","agent_id":"a","tool_name":"Agent","tool_use_id":"x","tool_input":{"description":"Map it","subagent_type":"Explore"}}`,
+			`{"session_id":"c","hook_event_name":"SubagentStart","agent_id":"b","agent_type":"Explore"}`,
+		}, "agent-2", "agent-2"},
+		"claude, in the background": {claude, []string{
+			`{"session_id":"c","hook_event_name":"UserPromptSubmit","prompt_id":"p"}`,
+			`{"session_id":"c","hook_event_name":"SubagentStart","agent_id":"a","agent_type":"Plan"}`,
+			`{"session_id":"c","hook_event_name":"PostToolUse","agent_id":"a","tool_name":"Agent","tool_use_id":"x","tool_input":{"description":"Map it","subagent_type":"Explore"},"tool_response":{"status":"async_launched","agentId":"b"}}`,
+		}, "agent-2", "agent-1"},
+		"codex": {codex, []string{
+			`{"session_id":"c","hook_event_name":"UserPromptSubmit","turn_id":"1"}`,
+			`{"session_id":"c","hook_event_name":"SubagentStart","turn_id":"2","agent_id":"a","agent_type":"default"}`,
+			`{"session_id":"c","hook_event_name":"PostToolUse","turn_id":"2","agent_id":"a","tool_name":"spawn_agent","tool_use_id":"x","tool_input":{"message":"Map it"},"tool_response":"{\"agent_id\":\"b\"}"}`,
+			`{"session_id":"c","hook_event_name":"SubagentStart","turn_id":"3","agent_id":"b","agent_type":"default"}`,
+		}, "agent-2", "agent-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := lifecycle.New()
+			at := time.Unix(1, 0)
+			for _, hook := range tc.hooks {
+				says, err := tc.read([]byte(hook))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, o := range says {
+					at = at.Add(time.Millisecond)
+					o.At, o.Who.Window, o.Who.Process = at, "w1", lifecycle.Process{PID: 1, Started: 1}
+					if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
+						t.Fatalf("%#v: %v", o, err)
+					}
+				}
+			}
+			inner, _ := l.Agent("agent-3")
+			if inner.SpawnedBy != tc.by || inner.Execution.Inside.Execution.Agent != tc.inside || l.Details("agent-3").About != "Map it" {
+				t.Errorf("got %+v, about %q", inner, l.Details("agent-3").About)
+			}
+		})
 	}
 }

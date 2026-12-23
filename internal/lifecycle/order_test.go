@@ -48,6 +48,25 @@ func (h *history) tool(who Origin, turn string, last bool) {
 	}
 }
 
+// family has a child start one of its own, and that perhaps another. Not all of
+// them say that they end, as each does with the one that waits for it.
+func (h *history) family(parent Origin, deep int) {
+	k := parent.childOf(h.id("child"))
+	k.Parent = parent.Child
+	h.say(parent, "", ChildAnnounced{Details{Kind: "explorer"}})
+	h.say(k, "", Began{Kind: "explorer"})
+	h.tool(k, "", false)
+	if deep > 1 {
+		h.family(k, deep-1)
+	}
+	switch h.rng.IntN(3) {
+	case 0:
+		h.say(k, "", Ended{agent.Finished})
+	case 1:
+		h.tool(k, "", true)
+	}
+}
+
 // live makes up a life of a few turns, the last of which may still go on. A
 // plain one has nothing that only a turn's ID can tell: a turn that goes on
 // after its end, or gave way to the next without a word.
@@ -63,8 +82,16 @@ func live(rng *rand.Rand, r Origin, plain bool) []Observation {
 		for range rng.IntN(4) {
 			if rng.IntN(3) == 0 {
 				k := r.childOf(h.id("child"))
+				k.Parent = r.Conversation
 				h.say(r, turn, ChildAnnounced{Details{Kind: "explorer"}})
 				h.say(k, "", Began{Kind: "explorer"})
+				if rng.IntN(2) == 0 {
+					h.family(k, 1+rng.IntN(2))
+				}
+				if rng.IntN(6) == 0 {
+					h.say(k, "", Ended{agent.Stopped})
+					continue
+				}
 				children = append(children, k)
 				continue
 			}
@@ -154,10 +181,13 @@ var shapes = []shape{
 		return o
 	}},
 	{name: "nothing but a conversation", as: func(o Observation) Observation {
-		o.Who = remote(o.Who.Conversation).childOf(o.Who.Child)
+		o.Who = Origin{Conversation: o.Who.Conversation, Child: o.Who.Child, Parent: o.Who.Parent, Harness: o.Who.Harness}
 		return o
 	}},
 	{name: "nothing but a window", inOrder: true, as: func(o Observation) Observation {
+		if o.Who.Parent == o.Who.Conversation {
+			o.Who.Parent = ""
+		}
 		o.Who.Process, o.Who.Conversation = Process{}, ""
 		return o
 	}},
@@ -192,6 +222,14 @@ var shapes = []shape{
 		}
 		return o
 	}},
+	{name: "children that do not say whose they are", inOrder: true, as: func(o Observation) Observation {
+		o.Who.Parent = ""
+		return o
+	}},
+	{name: "no announcements", says: func(o Observation) bool {
+		_, announces := o.What.(ChildAnnounced)
+		return !announces
+	}, as: func(o Observation) Observation { return o }},
 	{name: "turns alone", says: onlyTurns, plain: true, as: func(o Observation) Observation { return o }},
 	{name: "turns alone without IDs", says: onlyTurns, plain: true, as: func(o Observation) Observation {
 		o.Turn = ""
@@ -263,7 +301,7 @@ func check(t *testing.T, seed uint64, how string, arrived []Observation, want st
 	}
 	var log strings.Builder
 	for _, o := range arrived {
-		fmt.Fprintf(&log, "%6.3f %-3s %-7s %-8s %#v\n", o.At.Sub(epoch).Seconds(), o.Who.Conversation, o.Turn, o.Who.Child, o.What)
+		fmt.Fprintf(&log, "%6.3f %-3s %-7s %-8s %-8s %#v\n", o.At.Sub(epoch).Seconds(), o.Who.Conversation, o.Turn, o.Who.Child, o.Who.Parent, o.What)
 	}
 	t.Fatalf("seed %d, %s: want:\n%s\ngot:\n%s\narrived:\n%s", seed, how, want, got, log.String())
 }

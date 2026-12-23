@@ -140,6 +140,21 @@ func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
 	tm.waitSidebar("▌○ 1 claude")
 }
 
+// Claude Code says nothing of what became of the inner one.
+func TestASubagentThatIsStoppedTakesItsOwnSubagentWithIt(t *testing.T) {
+	tm := startClaude(t)
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+	tm.hook(1, surveyLaunched)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","agent_id":"a1","tool_name":"Agent","tool_use_id":"t3","tool_input":{"description":"Map it","subagent_type":"Plan"}}`)
+	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"Plan"}`)
+	tm.waitSidebar("▌  ├ • Survey the tests")
+	tm.waitSidebar("▌  └ • Map it")
+	t.Logf("at work:\n%s", tm.screen())
+	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_use_id":"t4","tool_response":{"task_id":"a1","task_type":"local_agent"}}`)
+	tm.waitSidebar("▌  ├ ✓ Survey the tests")
+	tm.waitSidebar("▌  └ ✓ Map it")
+}
+
 // Codex runs floe's hooks only once they are installed and trusted, so until
 // then its screen has to do.
 func TestCodexGoesByItsScreenAlone(t *testing.T) {

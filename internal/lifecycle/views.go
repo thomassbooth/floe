@@ -6,7 +6,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 )
 
-// Agent returns an agent as it is now, retired or not.
+// Agent returns an agent that is not retired, as it is now.
 func (l *Lifecycle) Agent(id agent.ID) (agent.Agent, bool) { return l.agents.Agent(id) }
 
 // AllIn returns the live agents in a window, whoever runs them, in the order

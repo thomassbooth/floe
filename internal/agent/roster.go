@@ -50,13 +50,21 @@ func NewRoster() *Roster {
 	return &Roster{agents: make(map[ID]*record)}
 }
 
-// Agent returns an agent as it is now, retired or not.
+// Agent returns an agent as it is now, even a retired one until it is forgotten.
 func (r *Roster) Agent(id ID) (Agent, bool) {
 	rec, ok := r.agents[id]
 	if !ok {
 		return Agent{}, false
 	}
 	return rec.agent.clone(), true
+}
+
+// Forget drops all that is kept of a retired agent. That it never runs again is
+// then for whoever names agents to see to, by not using its ID for another.
+func (r *Roster) Forget(id ID) {
+	if rec, ok := r.agents[id]; ok && rec.agent.Retired {
+		delete(r.agents, id)
+	}
 }
 
 // Agents returns the agents that are not retired, in the order they came.
