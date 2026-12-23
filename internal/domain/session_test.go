@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"maps"
 	"slices"
 	"testing"
 )
@@ -720,4 +721,73 @@ func TestSessionTogglePinWithoutWindows(t *testing.T) {
 	if s.TogglePin(0) {
 		t.Fatal("there is nothing to pin")
 	}
+}
+
+func TestSessionReturnsWindowsWhenTheAreaComesBack(t *testing.T) {
+	s := newSession(t, Right, Down)
+	s.OpenAt("sh", 4, Rect{X: 7, Y: 3, W: 33, H: 11})
+	s.OpenAt("sh", 5, Rect{X: 13, Y: 5, W: 31, H: 9})
+	s.ToggleMaximize(5)
+	before := frames(s)
+
+	for _, a := range []Rect{{W: 37, H: 11}, {W: 5, H: 2}, {}, {W: 211, H: 59}, {W: 79, H: 23}} {
+		s.SetArea(a)
+	}
+	s.SetArea(screen)
+	if got := frames(s); !maps.Equal(got, before) {
+		t.Fatalf("got %v, want %v", got, before)
+	}
+	s.ToggleMaximize(5)
+	if got := frames(s)[5]; got != (Rect{X: 13, Y: 5, W: 31, H: 9}) {
+		t.Fatalf("where it was before it was maximized: %+v", got)
+	}
+}
+
+func TestSessionKeepsWhatWasDoneWhileTheAreaWasSmall(t *testing.T) {
+	small := Rect{W: 47, H: 13}
+
+	t.Run("a moved window stays moved, the others return", func(t *testing.T) {
+		s := newSession(t, Right)
+		s.OpenAt("sh", 3, Rect{X: 7, Y: 3, W: 33, H: 11})
+		before := frames(s)
+		s.SetArea(small)
+		s.Place(3, Rect{X: 0, Y: 0, W: 20, H: 6})
+		s.SetArea(screen)
+		got := frames(s)
+		if got[1] != before[1] || got[2] != before[2] {
+			t.Fatalf("got %v, want 1 and 2 as in %v", got, before)
+		}
+		if got[3] != (Rect{W: 34, H: 11}) {
+			t.Fatalf("window 3 = %+v", got[3])
+		}
+	})
+
+	t.Run("resizing moves only the edge that was dragged", func(t *testing.T) {
+		s := newSession(t)
+		s.OpenAt("sh", 2, Rect{X: 7, Y: 3, W: 33, H: 11})
+		s.SetArea(small)
+		s.ResizeEdge(2, Right, 40)
+		s.SetArea(screen)
+		if got := frames(s)[2]; got != (Rect{X: 7, Y: 3, W: 61, H: 11}) {
+			t.Fatalf("window 2 = %+v", got)
+		}
+	})
+
+	t.Run("a split undone leaves no trace", func(t *testing.T) {
+		s := newSession(t, Right)
+		before := frames(s)
+		small := Rect{W: 61, H: 13}
+		s.SetArea(small)
+		s.OpenWindow("sh", 2, Right, 3)
+		s.SetArea(screen)
+		if got := frames(s); got[2].Right() != got[3].X || got[3].Right() != screen.W || got[1].Right() != got[2].X {
+			t.Fatalf("the windows should still line up: %v", got)
+		}
+		s.SetArea(small)
+		s.CloseWindow(3)
+		s.SetArea(screen)
+		if got := frames(s); !maps.Equal(got, before) {
+			t.Fatalf("got %v, want %v", got, before)
+		}
+	})
 }

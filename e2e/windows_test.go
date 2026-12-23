@@ -98,6 +98,26 @@ func twoWindows(t *testing.T) *term {
 	return tm
 }
 
+func TestShrinkingTheTerminalAndBackLeavesWindowsWhereTheyWere(t *testing.T) {
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.prefix("c")
+	tm.waitCell(25, 7, "╭")
+	tm.ctrlDrag(40, 7, 46, 10) // off the round numbers that scale without loss
+	tm.waitCell(31, 10, "╭")
+	tm.waitCell(80, 23, "╯")
+
+	for _, size := range [][2]int{{47, 13}, {93, 28}, {61, 17}} {
+		tm.resize(size[0], size[1])
+		tm.waitCell(size[0]-1, 0, "╮") // window 1 fills the screen
+		tm.waitCell(size[0]-1, size[1]-2, "╯")
+	}
+	tm.resize(100, 30)
+	tm.waitCell(99, 28, "╯")
+	tm.waitCell(31, 10, "╭")
+	tm.waitCell(80, 23, "╯")
+}
+
 func TestDragTitleMovesWindow(t *testing.T) {
 	tm := twoWindows(t)
 	tm.arrange()

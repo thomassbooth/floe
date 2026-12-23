@@ -37,7 +37,7 @@ func TestSessionBackgroundKeepsFocusOnTheWindowThatHadIt(t *testing.T) {
 func TestStackLower(t *testing.T) {
 	s := NewStack()
 	for id := WindowID(1); id <= 4; id++ {
-		s.Add(id, Rect{W: 10, H: 5})
+		s.Add(id)
 	}
 	if !s.Lower(4, 2) || !slices.Equal(s.IDs(), []WindowID{1, 4, 2, 3}) {
 		t.Fatalf("after lowering 4 behind 2: %v", s.IDs())

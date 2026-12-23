@@ -7,9 +7,9 @@ import (
 
 func TestStackOrderAndRaise(t *testing.T) {
 	s := NewStack()
-	s.Add(1, Rect{W: 10, H: 5})
-	s.Add(2, Rect{W: 10, H: 5})
-	s.Add(3, Rect{W: 10, H: 5})
+	s.Add(1)
+	s.Add(2)
+	s.Add(3)
 
 	if !slices.Equal(s.IDs(), []WindowID{1, 2, 3}) {
 		t.Fatalf("order = %v", s.IDs())
@@ -29,23 +29,6 @@ func TestStackOrderAndRaise(t *testing.T) {
 	}
 	if !slices.Equal(s.IDs(), []WindowID{2, 1}) || s.Len() != 2 {
 		t.Fatalf("after removing 3: %v", s.IDs())
-	}
-}
-
-func TestStackFrames(t *testing.T) {
-	s := NewStack()
-	s.Add(1, Rect{X: 1, W: 10, H: 5})
-	if s.SetFrame(1, Rect{X: 1, W: 10, H: 5}) {
-		t.Fatal("same frame is not a change")
-	}
-	if !s.SetFrame(1, Rect{X: 2, W: 10, H: 5}) {
-		t.Fatal("expected a change")
-	}
-	if f, _ := s.Frame(1); f.X != 2 {
-		t.Fatalf("frame = %+v", f)
-	}
-	if s.SetFrame(9, Rect{}) {
-		t.Fatal("unknown window")
 	}
 }
 
@@ -75,8 +58,8 @@ func TestFitKeepsWindowsOnScreen(t *testing.T) {
 func TestScaleKeepsTouchingWindowsTouching(t *testing.T) {
 	from := Rect{W: 80, H: 24}
 	to := Rect{W: 123, H: 37}
-	left := scale(Rect{W: 40, H: 24}, from, to)
-	right := scale(Rect{X: 40, W: 40, H: 24}, from, to)
+	left := spotAt(Rect{W: 40, H: 24}, from).in(to)
+	right := spotAt(Rect{X: 40, W: 40, H: 24}, from).in(to)
 	if left.Right() != right.X || right.Right() != to.W || left.H != to.H {
 		t.Fatalf("left %+v, right %+v", left, right)
 	}

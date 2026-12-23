@@ -13,7 +13,7 @@ func (s *Session) Place(id WindowID, frame Rect) bool {
 		return false // so a maximized window keeps its way back
 	}
 	delete(s.restore, id)
-	return s.stack.SetFrame(id, frame)
+	return s.put(id, frame, s.spots[id])
 }
 
 // Move shifts a window amount cells toward dir, kept on screen.
@@ -97,7 +97,7 @@ func (s *Session) ToggleMaximize(id WindowID) bool {
 	f, _ := s.frame(id)
 	if prev, held := s.restore[id]; held && f == s.area {
 		delete(s.restore, id)
-		return s.stack.SetFrame(id, fit(prev, s.area))
+		return s.put(id, fit(prev.in(s.area), s.area), prev)
 	}
 	return s.snapTo(id, s.area)
 }
@@ -150,7 +150,7 @@ func (s *Session) snapTo(id WindowID, target Rect) bool {
 		return false
 	}
 	if _, held := s.restore[id]; !held {
-		s.restore[id] = f
+		s.restore[id] = spotAt(f, s.area, s.spots[id])
 	}
-	return s.stack.SetFrame(id, target)
+	return s.put(id, target)
 }

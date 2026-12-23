@@ -2,35 +2,33 @@ package domain
 
 import "slices"
 
-// Stack holds window frames and their stacking order, back to front.
+// Stack holds the windows' stacking order, back to front.
 type Stack struct {
-	order  []WindowID
-	frames map[WindowID]Rect
+	order []WindowID
 }
 
 // NewStack returns an empty stack.
 func NewStack() *Stack {
-	return &Stack{frames: make(map[WindowID]Rect)}
+	return &Stack{}
 }
 
 // Len returns the number of windows.
 func (s *Stack) Len() int { return len(s.order) }
 
 // Add puts a window on top of the stack.
-func (s *Stack) Add(id WindowID, frame Rect) {
-	if _, ok := s.frames[id]; !ok {
+func (s *Stack) Add(id WindowID) {
+	if !slices.Contains(s.order, id) {
 		s.order = append(s.order, id)
 	}
-	s.frames[id] = frame
 }
 
 // Remove takes a window out and reports whether it was there.
 func (s *Stack) Remove(id WindowID) bool {
-	if _, ok := s.frames[id]; !ok {
+	i := slices.Index(s.order, id)
+	if i < 0 {
 		return false
 	}
-	delete(s.frames, id)
-	s.order = slices.DeleteFunc(s.order, func(o WindowID) bool { return o == id })
+	s.order = slices.Delete(s.order, i, i+1)
 	return true
 }
 
@@ -53,22 +51,6 @@ func (s *Stack) Lower(id, behind WindowID) bool {
 	}
 	order := slices.Delete(slices.Clone(s.order), i, i+1)
 	s.order = slices.Insert(order, slices.Index(order, behind), id)
-	return true
-}
-
-// Frame returns where a window is.
-func (s *Stack) Frame(id WindowID) (Rect, bool) {
-	r, ok := s.frames[id]
-	return r, ok
-}
-
-// SetFrame moves a window and reports whether the frame changed.
-func (s *Stack) SetFrame(id WindowID, r Rect) bool {
-	old, ok := s.frames[id]
-	if !ok || old == r {
-		return false
-	}
-	s.frames[id] = r
 	return true
 }
 
