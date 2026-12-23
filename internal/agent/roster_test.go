@@ -1,0 +1,337 @@
+package agent
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+func exec(id ID, n int) ExecutionID       { return ExecutionID{Agent: id, Number: n} }
+func turn(id ID, execution, n int) TurnID { return TurnID{Execution: exec(id, execution), Number: n} }
+func start(id ID) AgentStarted            { return AgentStarted{Execution: exec(id, 1), Name: string(id)} }
+func exit(id ID, n int, r ExitReason) Event {
+	return ExecutionExited{Execution: exec(id, n), Reason: r}
+}
+func permission(id ID, turn int, q RequestID) Event {
+	return PermissionRequested{Execution: exec(id, 1), Turn: turn, Request: q, Text: "Allow it?"}
+}
+
+// child is spawned by, and runs inside, the first execution of parent, in the
+// given turn or, with 0, in the background.
+func child(id, parent ID, turn int) AgentStarted {
+	ev := start(id)
+	ev.SpawnedBy, ev.Inside = parent, Place{Execution: exec(parent, 1), Turn: turn}
+	return ev
+}
+
+func given(t *testing.T, evs ...Event) *Roster {
+	t.Helper()
+	r := NewRoster()
+	for _, ev := range evs {
+		apply(t, r, ev)
+	}
+	return r
+}
+
+func apply(t *testing.T, r *Roster, ev Event) []Event {
+	t.Helper()
+	happened, err := r.Apply(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(happened) == 0 {
+		t.Fatalf("%#v changed nothing", ev)
+	}
+	return happened
+}
+
+func refuses(t *testing.T, r *Roster, ev Event, want error) {
+	t.Helper()
+	before := dump(r)
+	if happened, err := r.Apply(ev); !errors.Is(err, want) || happened != nil {
+		t.Errorf("%#v: got %v, %v; want %v", ev, happened, err, want)
+	}
+	if after := dump(r); !reflect.DeepEqual(before, after) {
+		t.Errorf("%#v was refused but changed\n%+v\nto\n%+v", ev, before, after)
+	}
+}
+
+func ignores(t *testing.T, r *Roster, ev Event) {
+	t.Helper()
+	before := dump(r)
+	if happened, err := r.Apply(ev); err != nil || happened != nil {
+		t.Errorf("repeated %#v: got %v, %v", ev, happened, err)
+	}
+	if after := dump(r); !reflect.DeepEqual(before, after) {
+		t.Errorf("repeated %#v changed\n%+v\nto\n%+v", ev, before, after)
+	}
+}
+
+func dump(r *Roster) map[ID]Agent {
+	out := make(map[ID]Agent)
+	for id := range r.agents {
+		out[id], _ = r.Agent(id)
+	}
+	return out
+}
+
+func get(t *testing.T, r *Roster, id ID) Agent {
+	t.Helper()
+	a, ok := r.Agent(id)
+	if !ok {
+		t.Fatalf("no agent %s", id)
+	}
+	return a
+}
+
+func TestAnAgentHasOneLiveExecutionAndOneActiveTurn(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)})
+	refuses(t, r, ExecutionStarted{Execution: exec("a", 2)}, ErrRunning)
+	refuses(t, r, TurnStarted{turn("a", 1, 2)}, ErrTurnActive)
+}
+
+func TestWhoSpawnedAnAgentNeverChanges(t *testing.T) {
+	r := given(t, start("a"), start("b"), child("c", "a", 0))
+	other := child("c", "a", 0)
+	other.SpawnedBy = "b"
+	refuses(t, r, other, ErrKnownAgent)
+
+	apply(t, r, exit("c", 1, Finished))
+	apply(t, r, ExecutionStarted{Execution: exec("c", 2), Inside: Place{Execution: exec("b", 1)}})
+	if got := get(t, r, "c").SpawnedBy; got != "a" {
+		t.Errorf("spawned by %q after running inside another agent, want a", got)
+	}
+	refuses(t, r, AgentStarted{Execution: exec("d", 1), SpawnedBy: "nobody"}, ErrUnknownAgent)
+	refuses(t, r, AgentStarted{Execution: exec("d", 1), SpawnedBy: "d"}, ErrUnknownAgent)
+}
+
+func TestAnExecutionStartsOnlyInsideWhatIsLive(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, TurnCompleted{turn("a", 1, 1)})
+	refuses(t, r, child("c", "a", 1), ErrNowhere)
+	refuses(t, r, child("c", "a", 2), ErrNowhere)
+	refuses(t, r, AgentStarted{Execution: exec("c", 1), Inside: Place{Turn: 1}}, ErrNowhere)
+	apply(t, r, exit("a", 1, Finished))
+	refuses(t, r, child("c", "a", 0), ErrNowhere)
+}
+
+func TestAnAgentBeginsWithAnExecution(t *testing.T) {
+	r := NewRoster()
+	refuses(t, r, ExecutionStarted{Execution: exec("a", 1)}, ErrUnknownAgent)
+	refuses(t, r, AgentStarted{Execution: exec("a", 0)}, ErrInvalid)
+	refuses(t, r, AgentStarted{Execution: exec("", 1)}, ErrInvalid)
+	apply(t, r, start("a"))
+	if got := get(t, r, "a").Status(); got != StatusIdle {
+		t.Errorf("status = %v, want idle", got)
+	}
+}
+
+func TestAnotherExecutionBringsAnAgentBack(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, exit("a", 1, Crashed))
+	if got := get(t, r, "a"); got.Status() != StatusExited || got.Execution.Exit != Crashed {
+		t.Fatalf("after a crash: %+v", got)
+	}
+	apply(t, r, ExecutionStarted{Execution: exec("a", 2), Harness: "another"})
+	got := get(t, r, "a")
+	if got.Status() != StatusIdle || got.Name != "a" || got.Execution.Harness != "another" {
+		t.Errorf("after a restart: %+v", got)
+	}
+	// Late news of the first run must not touch the second.
+	refuses(t, r, ToolStarted{Turn: turn("a", 1, 1), Call: ToolCall{ID: "t"}}, ErrExecutionOver)
+	refuses(t, r, TurnStarted{turn("a", 1, 2)}, ErrExecutionOver)
+	refuses(t, r, permission("a", 0, "q"), ErrExecutionOver)
+	refuses(t, r, exit("a", 1, Finished), ErrExecutionOver)
+}
+
+func TestARetiredAgentNeverRunsAgain(t *testing.T) {
+	r := given(t, start("a"), child("c", "a", 0))
+	refuses(t, r, AgentRetired{"a"}, ErrRunning)
+	apply(t, r, exit("a", 1, Finished))
+	apply(t, r, AgentRetired{"a"})
+	ignores(t, r, AgentRetired{"a"})
+	refuses(t, r, ExecutionStarted{Execution: exec("a", 2)}, ErrRetired)
+	refuses(t, r, start("a"), ErrKnownAgent)
+	if got := r.Agents(); len(got) != 1 || got[0].ID != "c" {
+		t.Errorf("agents = %+v, want only c", got)
+	}
+	if got := get(t, r, "a"); !got.Retired || got.Name != "a" {
+		t.Errorf("a retired agent should still say who it was: %+v", got)
+	}
+	refuses(t, r, AgentRetired{"nobody"}, ErrUnknownAgent)
+}
+
+func TestNothingFinishedReopens(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)},
+		ToolStarted{turn("a", 1, 1), ToolCall{ID: "t"}}, ToolEnded{turn("a", 1, 1), "t"},
+		permission("a", 1, "q"), RequestResolved{exec("a", 1), "q"})
+	refuses(t, r, ToolStarted{turn("a", 1, 1), ToolCall{ID: "t"}}, ErrToolOver)
+	refuses(t, r, permission("a", 1, "q"), ErrRequestSettled)
+	refuses(t, r, RequestWithdrawn{exec("a", 1), "q"}, ErrRequestSettled)
+
+	apply(t, r, TurnCompleted{turn("a", 1, 1)})
+	refuses(t, r, TurnStarted{turn("a", 1, 1)}, ErrTurnOver)
+	refuses(t, r, TurnFailed{Turn: turn("a", 1, 1)}, ErrTurnOver)
+	refuses(t, r, ToolStarted{turn("a", 1, 1), ToolCall{ID: "u"}}, ErrTurnOver)
+	refuses(t, r, permission("a", 1, "r"), ErrTurnOver)
+
+	apply(t, r, exit("a", 1, Finished))
+	refuses(t, r, start("a"), ErrKnownAgent)
+	refuses(t, r, ExecutionStarted{Execution: exec("a", 1)}, ErrExecutionOver)
+	refuses(t, r, exit("a", 1, Crashed), ErrExecutionOver)
+	refuses(t, r, TurnStarted{turn("a", 1, 2)}, ErrExecutionOver)
+}
+
+func TestWhatNeverWasIsRefused(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)})
+	for _, c := range []struct {
+		ev   Event
+		want error
+	}{
+		{nil, ErrInvalid},
+		{exit("b", 1, Finished), ErrUnknownAgent},
+		{exit("a", 2, Finished), ErrNoExecution},
+		{exit("a", 1, Running), ErrInvalid},
+		{TurnStarted{turn("a", 1, 0)}, ErrInvalid},
+		{TurnCompleted{turn("a", 1, 2)}, ErrNoTurn},
+		{ToolStarted{turn("a", 1, 1), ToolCall{}}, ErrInvalid},
+		{ToolEnded{turn("a", 1, 1), "t"}, ErrNoTool},
+		{permission("a", 1, ""), ErrInvalid},
+		{permission("a", 2, "q"), ErrNoTurn},
+		{RequestResolved{exec("a", 1), "q"}, ErrNoRequest},
+	} {
+		refuses(t, r, c.ev, c.want)
+	}
+}
+
+func TestAnIDStandsForOneThing(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)},
+		ToolStarted{turn("a", 1, 1), ToolCall{ID: "t", Tool: "shell"}}, permission("a", 1, "q"))
+	refuses(t, r, ToolStarted{turn("a", 1, 1), ToolCall{ID: "t", Tool: "edit"}}, ErrDiffers)
+	refuses(t, r, permission("a", 0, "q"), ErrDiffers)
+	refuses(t, r, InputRequested{Execution: exec("a", 1), Turn: 1, Request: "q", Text: "Allow it?"}, ErrDiffers)
+	refuses(t, r, ExecutionStarted{Execution: exec("a", 1), Harness: "another"}, ErrDiffers)
+}
+
+func TestARequestCanComeBeforeAnyTurn(t *testing.T) {
+	r := given(t, start("a"), permission("a", 0, "trust"))
+	if got := get(t, r, "a").Status(); got != StatusNeedsPermission {
+		t.Fatalf("status = %v, want needs permission", got)
+	}
+	// It does not belong to the turn, so it stays when that ends.
+	apply(t, r, TurnStarted{turn("a", 1, 1)})
+	apply(t, r, TurnCompleted{turn("a", 1, 1)})
+	if got := get(t, r, "a").Status(); got != StatusNeedsPermission {
+		t.Errorf("status after a turn = %v, want needs permission", got)
+	}
+	apply(t, r, RequestResolved{exec("a", 1), "trust"})
+	if got := get(t, r, "a").Status(); got != StatusIdle {
+		t.Errorf("status once settled = %v, want idle", got)
+	}
+}
+
+func TestInterruptingATurnEndsWhatItWaitedFor(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)},
+		child("waited", "a", 1), TurnStarted{turn("waited", 1, 1)},
+		child("background", "a", 0), TurnStarted{turn("background", 1, 1)},
+		ToolStarted{turn("a", 1, 1), ToolCall{ID: "t"}}, permission("a", 1, "q"))
+	want := []Event{
+		TurnInterrupted{turn("waited", 1, 1)},
+		exit("waited", 1, Stopped),
+		ToolEnded{turn("a", 1, 1), "t"},
+		RequestWithdrawn{exec("a", 1), "q"},
+		TurnInterrupted{turn("a", 1, 1)},
+	}
+	if got := apply(t, r, TurnInterrupted{turn("a", 1, 1)}); !slices.Equal(got, want) {
+		t.Errorf("got\n%#v\nwant\n%#v", got, want)
+	}
+	if got := get(t, r, "a").Status(); got != StatusIdle {
+		t.Errorf("agent = %v, want idle", got)
+	}
+	if got := get(t, r, "background").Status(); got != StatusWorking {
+		t.Errorf("background = %v, want working", got)
+	}
+	if got := r.TeamStatus("a").State; got != TeamWorking {
+		t.Errorf("team = %v, want working", got)
+	}
+}
+
+func TestACrashTakesDownAllInsideButNotAgentsOnTheirOwn(t *testing.T) {
+	alone := start("alone")
+	alone.SpawnedBy = "a"
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, alone,
+		child("waited", "a", 1), TurnStarted{turn("waited", 1, 1)},
+		child("deep", "waited", 0), child("background", "a", 0))
+	want := []Event{
+		TurnFailed{Turn: turn("waited", 1, 1)},
+		exit("deep", 1, Crashed),
+		exit("waited", 1, Crashed),
+		TurnFailed{Turn: turn("a", 1, 1)},
+		exit("background", 1, Crashed),
+		exit("a", 1, Crashed),
+	}
+	if got := apply(t, r, exit("a", 1, Crashed)); !slices.Equal(got, want) {
+		t.Errorf("got\n%#v\nwant\n%#v", got, want)
+	}
+	if got := get(t, r, "alone").Status(); got != StatusIdle {
+		t.Errorf("alone = %v, want idle", got)
+	}
+}
+
+func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, TurnFailed{turn("a", 1, 1), "overloaded"})
+	if got := get(t, r, "a"); got.Status() != StatusFailed || got.Execution.Turn.Failure != "overloaded" {
+		t.Fatalf("after a failure: %+v", got)
+	}
+	apply(t, r, TurnStarted{turn("a", 1, 2)})
+	apply(t, r, TurnCompleted{turn("a", 1, 2)})
+	if got := get(t, r, "a").Status(); got != StatusIdle {
+		t.Errorf("after a retry: %v, want idle", got)
+	}
+}
+
+// Whoever feeds the roster can be wrong about a turn, or a subagent, having
+// ended. More of it goes on as something new.
+func TestWhatWasWronglyEndedGoesOnAnew(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, child("c", "a", 1), TurnInterrupted{turn("a", 1, 1)})
+	apply(t, r, TurnStarted{turn("a", 1, 2)})
+	apply(t, r, ExecutionStarted{Execution: exec("c", 2), Inside: Place{Execution: exec("a", 1), Turn: 2}})
+	apply(t, r, TurnStarted{turn("c", 2, 1)})
+	if a, c := get(t, r, "a").Status(), get(t, r, "c").Status(); a != StatusWorking || c != StatusWorking {
+		t.Errorf("agent %v and child %v, want both working", a, c)
+	}
+}
+
+func TestARepeatChangesNothing(t *testing.T) {
+	r := NewRoster()
+	for _, ev := range []Event{
+		start("a"),
+		TurnStarted{turn("a", 1, 1)},
+		child("c", "a", 1),
+		ToolStarted{turn("a", 1, 1), ToolCall{ID: "t"}},
+		ToolEnded{turn("a", 1, 1), "t"},
+		permission("a", 1, "q"),
+		RequestResolved{exec("a", 1), "q"},
+		permission("a", 1, "r"),
+		RequestWithdrawn{exec("a", 1), "r"},
+		TurnFailed{turn("a", 1, 1), "why"},
+		exit("a", 1, Finished),
+		ExecutionStarted{Execution: exec("a", 2)},
+		exit("a", 2, ExitUnknown),
+		AgentRetired{"a"},
+	} {
+		apply(t, r, ev)
+		ignores(t, r, ev)
+	}
+}
+
+func TestAnAgentHandedOutIsACopy(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)},
+		ToolStarted{turn("a", 1, 1), ToolCall{ID: "t"}}, permission("a", 1, "q"))
+	for _, got := range []Agent{get(t, r, "a"), r.Agents()[0]} {
+		got.Execution.Turn.Tools[0].ID = "changed"
+		got.Execution.Requests[0].ID = "changed"
+		if e := get(t, r, "a").Execution; e.Turn.Tools[0].ID != "t" || e.Requests[0].ID != "q" {
+			t.Fatalf("changing a copy changed the agent: %+v", e)
+		}
+	}
+}

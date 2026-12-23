@@ -77,6 +77,7 @@ flowchart TB
         service["<b>service</b>"]
         agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
         domain["<b>domain</b><br/>imports nothing"]
+        agent["<b>agent</b><br/>what agents are;<br/>not used yet"]
     end
 
     subgraph helpers["Pure helpers"]
@@ -107,7 +108,7 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentdialog,domain coreStyle
+    class service,agentdialog,domain,agent coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,opener,hooks,worktree outStyle
     class protocol,input,script,theme,queue,atomicfile helperStyle
@@ -116,6 +117,7 @@ flowchart TB
 | Layer | Packages | Job |
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
+| Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle. Not used yet |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
@@ -310,6 +312,40 @@ repository and checkout each agent's `Path` is in. What each is doing is
 `Agent.About`, which the agent writes with `DescribeAgent` and a new
 conversation clears. It is quoted, and introduced as information rather
 than instructions, since one agent's words end up in another's context.
+
+### The model it is moving to
+
+What the service knows of an agent today is shaped by Claude Code's hooks.
+`internal/agent` is floe's own model, which knows no harness, and which
+harnesses will be translated into. Nothing uses it yet.
+
+```
+Agent         a logical worker, and who spawned it
+└ Execution   one run of it: on a harness, perhaps inside another's
+  ├ Turn      one stretch of work: completed, failed or interrupted
+  │ └ Tool call
+  └ Request   input or permission that only a person can give
+```
+
+- An agent outlasts its executions, one of which can be live at a time. It is
+  exited without one, and another brings it back. Only `AgentRetired` is for
+  good. A new execution is the same agent only where that is known, never
+  because it looks alike.
+- Who spawned an agent never changes, and is not whose execution it runs
+  inside. That can be another agent's execution, as for a background subagent,
+  or one turn of it, as for a subagent the turn waits for.
+- What ends takes all inside it along, and nothing that ended opens again:
+  executions and turns are numbered upwards, so late news of an old one is
+  refused. If a turn was wrongly taken for over, what follows is a new one.
+- `Roster.Apply` is the only way to change anything. It returns every event
+  that came of the one it was given, which are the history: the roster keeps
+  only what is current.
+- Status is worked out from what is open. `Agent.Status` is about one agent;
+  `Roster.TeamStatus` is about it and all that runs inside its execution, and
+  leaves out agents it spawned that run on their own.
+- A completed turn does not say that the work is done, which is not for this
+  model to know. Nor is a parent about to wake for a finished subagent: whoever
+  announces that a team is done should wait a moment first.
 
 ### Where the screen rules come from
 
