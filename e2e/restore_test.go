@@ -103,6 +103,24 @@ func TestKillServerSavesLayoutsForTheNextServer(t *testing.T) {
 	})
 }
 
+func TestAWindowWhoseDirectoryIsGoneStillComesBack(t *testing.T) {
+	state, runtime := t.TempDir(), runtimeDir(t)
+	dir := namedDir(t, "short-lived")
+	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime, args: []string{"new", "-s", "work", "-c", dir}})
+	tm.waitPrompts(1)
+	tm.killServer()
+	tm.waitExit()
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	again.waitBadge("work")
+	again.waitPrompts(1)
+	again.typeLine("echo still-$((6*7))")
+	again.waitFor("still-42")
+}
+
 func TestKillingTheLastSessionStopsTheServer(t *testing.T) {
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
