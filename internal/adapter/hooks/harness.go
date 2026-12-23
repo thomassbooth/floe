@@ -16,10 +16,12 @@ type Harness struct {
 	// SettingsPath is where the agent keeps its hooks.
 	SettingsPath func(getenv func(string) string) (string, error)
 	Install      func(path string) (Change, error)
+	Uninstall    func(path string) (Change, error)
 	Status       func(path string) (Status, error)
 	// Installed is what to tell the user once hooks are newly in place.
 	Installed string
-	// Read makes sense of what one of the agent's hooks gets on stdin.
+	// Read makes sense of what one of the agent's hooks gets on stdin. It is nil
+	// for one that puts what happens in floe's own words, for floe agent observe.
 	Read func(data []byte) (Report, error)
 	// Shared reports whether a process with these arguments runs the hooks of
 	// several windows, so that its environment does not tell whose one is.
@@ -57,7 +59,8 @@ var harnesses = []Harness{
 			ch.Note = claudeLeftOut(ch.LeftOut, v)
 			return ch, err
 		},
-		Status: func(path string) (Status, error) { return ReadClaudeStatus(path, InstalledClaudeVersion()) },
+		Uninstall: Uninstall,
+		Status:    func(path string) (Status, error) { return ReadClaudeStatus(path, InstalledClaudeVersion()) },
 		Installed: `Claude Code in a floe window now tells floe whether it is idle, working or
 waiting for you, sessions already running included; outside floe the hooks
 do nothing.
@@ -73,7 +76,8 @@ do nothing.
 			ch.Note = codexNote
 			return ch, err
 		},
-		Status: ReadCodexStatus,
+		Uninstall: Uninstall,
+		Status:    ReadCodexStatus,
 		Installed: `
 Codex runs them only once you trust them. The next time you start it, it says
 "Hooks need review": pick "Trust all and continue", or "Review hooks" to see

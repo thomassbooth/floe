@@ -78,7 +78,7 @@ func uninstallAgent(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := uninstallHooks(path); err != nil || h.Skill == nil {
+	if err := uninstallHooks(h, path); err != nil || h.Skill == nil {
 		return err
 	}
 	return uninstallSkill(h.Skill, h.Skill.Path(path))
@@ -116,8 +116,8 @@ func installSkill(skill *hooks.Skill, path string) error {
 	return nil
 }
 
-func uninstallHooks(path string) error {
-	ch, err := hooks.Uninstall(path)
+func uninstallHooks(h hooks.Harness, path string) error {
+	ch, err := h.Uninstall(path)
 	if err != nil {
 		return err
 	}

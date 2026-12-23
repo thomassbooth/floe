@@ -127,7 +127,7 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	if err != nil {
 		return err
 	}
-	if !known {
+	if !known || harness.Read == nil {
 		return a.observe(unknownHook(data, args, kind, pane, now, above), nil)
 	}
 	return a.observeHook(harness, data, args, pane, now, above)

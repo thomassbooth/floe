@@ -126,9 +126,10 @@ func TestTheAgentModelNamesNoHarness(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, h := range harness.All() {
-			// At the start of a word, since "example" holds "amp".
+			// A word, or one of those in an identifier: "example" holds "amp", and
+			// "picks" begins with "pi".
 			capital := strings.ToUpper(h.Name[:1]) + h.Name[1:]
-			if m := regexp.MustCompile(`(?i:\b` + h.Name + `)|` + capital).Find(src); m != nil {
+			if m := regexp.MustCompile(`(?i:\b` + h.Name + `\b)|\b` + h.Name + `[A-Z_]|` + capital + `(?:[A-Z_]|\b)`).Find(src); m != nil {
 				t.Errorf("%s names %s: %s", f, h.Name, m)
 			}
 		}

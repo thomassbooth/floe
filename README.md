@@ -403,6 +403,22 @@ node or python:
 | Cursor CLI | `cursor` | yes | - | - | - |
 | GitHub Copilot CLI | `copilot` | common signs | - | - | - |
 | Aider | `aider` | yes | - | - | - |
+| Pi | `pi` | common signs | - | - | - |
+| OMP | `omp` | common signs | - | - | - |
+| Antigravity CLI | `antigravity` | common signs | - | - | - |
+| Cline | `cline` | common signs | - | - | - |
+| Devin CLI | `devin` | common signs | - | - | - |
+| Droid | `droid` | common signs | - | - | - |
+| Grok CLI | `grok` | common signs | - | - | - |
+| Hermes Agent | `hermes` | common signs | - | - | - |
+| Kilo Code CLI | `kilo` | common signs | - | - | - |
+| Kimi Code CLI | `kimi` | common signs | - | - | - |
+| Kiro CLI | `kiro` | common signs | - | - | - |
+| Letta Code | `letta` | common signs | - | - | - |
+| Maki | `maki` | common signs | - | - | - |
+| MastraCode | `mastracode` | common signs | - | - | - |
+| Muse Code | `muse` | common signs | - | - | - |
+| Qoder CLI | `qoder` | common signs | - | - | - |
 
 - **Screen.** floe reads an agent's screen to tell whether it is idle,
   working, or blocked on a question such as a permission prompt. For one it
