@@ -1,0 +1,24 @@
+{"route":{"type":"session","sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.created","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","agent":"build","location":{"directory":"/"}}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.tool.input.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"call_1","name":"subagent"}}
+{"type":"session.created","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0","parentID":"ses_d5b8e1680ffevr7us5ATOdtVO5","agent":"nester","title":"Survey delegate(please run)","location":{"directory":"/"}}}
+{"type":"session.tool.success","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"call_1"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0"}}
+{"type":"session.tool.input.started","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0","id":"call_2","name":"subagent"}}
+{"type":"session.created","data":{"sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5","parentID":"ses_d5b8e1577ffeBTLrHOijtpJET0","agent":"general","title":"Survey please run","location":{"directory":"/"}}}
+{"type":"session.tool.success","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0","id":"call_2"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.tool.input.started","data":{"sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5","id":"call_3","name":"shell"}}
+{"type":"permission.asked","data":{"id":"per_2a471ec44001zWXH7x7KuZ2wXV","sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5","action":"shell","resources":["touch probe-file"],"source":{"type":"tool","messageID":"msg_2a471eb71001DsvhZgUr70qh74","id":"call_3"}}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"permission.replied","data":{"sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5","requestID":"per_2a471ec44001zWXH7x7KuZ2wXV","reply":"once"}}
+{"type":"session.tool.success","data":{"sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5","id":"call_3"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1498ffeavDcjhG57DoYM5"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1577ffeBTLrHOijtpJET0"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}

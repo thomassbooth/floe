@@ -1,0 +1,8 @@
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}
+{"id":"evt_1","type":"question.asked","properties":{"id":"que_1","sessionID":"ses_a","questions":[{"question":"Implement the plan?","header":"Plan","options":[]}]}}
+{"id":"evt_1","type":"question.rejected","properties":{"sessionID":"ses_a","requestID":"que_1"}}

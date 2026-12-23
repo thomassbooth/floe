@@ -398,7 +398,7 @@ node or python:
 | Codex | `codex` | yes | task, conversation | yes | - |
 | Gemini CLI | `gemini` | yes | - | - | - |
 | Qwen Code | `qwen` | yes | - | - | - |
-| OpenCode | `opencode` | yes | task | - | - |
+| OpenCode | `opencode` | yes | task | yes | - |
 | Amp | `amp` | yes | - | - | - |
 | Cursor CLI | `cursor` | yes | - | - | - |
 | GitHub Copilot CLI | `copilot` | common signs | - | - | - |
@@ -411,7 +411,7 @@ node or python:
 | Droid | `droid` | common signs | - | - | - |
 | Grok CLI | `grok` | common signs | - | - | - |
 | Hermes Agent | `hermes` | common signs | - | - | - |
-| Kilo Code CLI | `kilo` | common signs | - | - | - |
+| Kilo Code CLI | `kilo` | common signs | - | yes | - |
 | Kimi Code CLI | `kimi` | common signs | - | - | - |
 | Kiro CLI | `kiro` | common signs | - | - | - |
 | Letta Code | `letta` | common signs | - | - | - |
@@ -434,18 +434,17 @@ For an agent floe does not know, or one started by a wrapper, set
 `FLOE_AGENT=<name>` in its environment, with a name from the table or any
 other.
 
-Reading the screen is a good guess. Claude Code and Codex can tell floe
-exactly what they are doing, through their hooks. Run this once for each you
-use:
+Reading the screen is a good guess. Some agents can tell floe exactly what
+they are doing, through their hooks or a plugin. Run this once for each you use:
 
 ```sh
 floe agent install claude    # outside floe, the hooks do nothing
 floe agent install codex     # then trust them in Codex, see below
+floe agent install opencode  # a plugin, as for kilo
 floe agent uninstall claude  # takes out floe's hooks and skill, and only those
 ```
 
-With the hooks floe also knows every subagent that Claude Code or Codex
-starts, with what it was asked to do. A window stays at work while a
+With these floe also knows every subagent that an agent starts, with what it was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts.
@@ -486,6 +485,21 @@ over ssh. Until then floe goes by the screen, which does not show subagents. To
 have it know from the start, type `/title` in Codex and add "Thread ID". floe
 leaves the ID out of the window's name, but other terminals show it.
 
+OpenCode gets a plugin, in `floe` and `floe.js` in
+`~/.config/opencode/plugins`, or in `plugins` in `$OPENCODE_CONFIG_DIR`.
+OpenCode 2 loads it at once, also in the windows it already runs in. Its windows
+share a server that keeps sessions running when you leave them. A floe window
+shows the session on its screen, so it is at rest once you leave a running one,
+and at work again when you come back. The plugin says nothing of a question that
+an MCP server asks outside a session, nor of `opencode run` in OpenCode 2: there
+floe goes by the screen.
+
+OpenCode 1 loads the plugin when it next starts, and so does Kilo Code, which
+has it in `~/.config/kilo/plugins`, or in `plugins` in `$KILO_CONFIG_DIR`. These
+do not say which session a window shows, so floe takes it to be the one you last
+prompted there. One that shows the sessions of a server elsewhere, as with
+`opencode attach`, says nothing.
+
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
 over what floe sees on its screen, unless the screen clearly shows
@@ -508,8 +522,9 @@ What you see:
   look, and `•` one at work.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
   the reason on its window's bottom border, until its next turn. floe cannot
-  tell that from the screen, and so far only Claude Code's hooks say it, or an
-  agent's own with `floe agent observe`. While
+  tell that from the screen, and so far only the hooks of Claude Code, the
+  plugins for OpenCode and Kilo Code, or an agent's own with
+  `floe agent observe` say it. While
   a subagent still works or asks, that shows instead.
 - The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
   with `✗` for those that failed until you have looked,

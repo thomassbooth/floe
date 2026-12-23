@@ -126,9 +126,18 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
+  install opencode [--settings DIR]
+        make OpenCode report to floe, with a plugin in the plugins
+        directory of $OPENCODE_CONFIG_DIR, or else of ~/.config/opencode.
+        OpenCode 2 loads it at once, OpenCode 1 at its next start
+  install kilo [--settings DIR]
+        make Kilo Code report to floe from its next start on, with a plugin
+        in the plugins directory of $KILO_CONFIG_DIR, or else of
+        ~/.config/kilo
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
-        take floe's hooks out of that file, and floe's skill for Claude
-        Code from beside it, leaving everything else alone
+        take floe's hooks out of that file, or its plugin out of that
+        directory, and floe's skill for Claude Code from beside the hooks,
+        leaving everything else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
         whether the hooks for ` + harnessProducts(", here in FILE,") + ` and

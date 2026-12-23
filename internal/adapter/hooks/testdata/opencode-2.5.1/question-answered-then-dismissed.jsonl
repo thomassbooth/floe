@@ -1,0 +1,14 @@
+{"type":"session.created","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","agent":"build","location":{"directory":"/"}}}
+{"route":{"type":"session","sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.tool.input.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"call_4","name":"question"}}
+{"type":"form.created","data":{"form":{"id":"frm_2a47204c0001XGYkogYG6W6p6r","sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","title":"Questions","metadata":{"kind":"question","tool":{"messageID":"msg_2a47203ed001XySyah0pelBlDK","id":"call_4"}},"fields":[{"key":"q0","title":"Color","description":"Which color?","type":"string","options":[{"value":"Red","label":"Red","description":"warm"},{"value":"Blue","label":"Blue","description":"cold"}],"custom":true}]}}}
+{"type":"form.replied","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"frm_2a47204c0001XGYkogYG6W6p6r"}}
+{"type":"session.tool.success","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"call_4"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.tool.input.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"call_5","name":"question"}}
+{"type":"form.created","data":{"form":{"id":"frm_2a472172b001vw65bcw2j39651","sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","title":"Questions","metadata":{"kind":"question","tool":{"messageID":"msg_2a47216560014a2sHF7EAOQG63","id":"call_5"}},"fields":[{"key":"q0","title":"Color","description":"Which color?","type":"string","options":[{"value":"Red","label":"Red","description":"warm"},{"value":"Blue","label":"Blue","description":"cold"}],"custom":true}]}}}
+{"type":"form.cancelled","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"frm_2a472172b001vw65bcw2j39651"}}
+{"type":"session.tool.failed","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","id":"call_5"}}
+{"type":"session.execution.interrupted","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}

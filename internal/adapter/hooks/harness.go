@@ -88,6 +88,8 @@ Outside floe the hooks do nothing.
 		Read:   readCodex,
 		Shared: CodexShared,
 	},
+	opencodeHarness,
+	kiloHarness,
 }
 
 const codexNote = `
