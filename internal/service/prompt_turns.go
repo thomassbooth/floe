@@ -121,7 +121,7 @@ func (s *promptTurnService) refresh() {
 		next := domain.PromptFollowed{
 			Pane:    p.pane,
 			Started: p.turn != agent.TurnID{} || p.during != agent.TurnID{},
-			Over:    !w.Agent.Active() || w.Agent.State == domain.AgentBlocked || p.over && w.Agent.State == domain.AgentIdle,
+			Over:    !w.Agent.Active() || w.Agent.State == domain.AgentBlocked || w.Agent.State == domain.AgentQuiet || p.over && w.Agent.State == domain.AgentIdle,
 		}
 		if next.Started != p.told.Started || next.Over {
 			p.told = next

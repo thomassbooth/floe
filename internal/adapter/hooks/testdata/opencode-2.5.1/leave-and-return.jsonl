@@ -1,0 +1,5 @@
+{"type":"session.created","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5","agent":"build","location":{"directory":"/"}}}
+{"route":{"type":"session","sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}
+{"route":{"type":"home"}}
+{"route":{"type":"session","sessionID":"ses_d5b8e1680ffevr7us5ATOdtVO5"}}

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,9 @@ type Config struct {
 	// Notify sends a desktop notification when a coding agent needs someone.
 	Notify  *bool
 	Sidebar *bool
+	// Agents are the names of programs to take for coding agents, besides those
+	// floe knows.
+	Agents []string
 }
 
 // MaxFPS is the highest fps floe.conf allows.
@@ -100,6 +104,12 @@ func ParseConfig(src string) (Config, []error) {
 				continue
 			}
 			cfg.Sidebar = &on
+		case "agents":
+			if len(args) == 0 || slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, "/") }) {
+				fail("agents takes the names of programs, without their directory")
+				continue
+			}
+			cfg.Agents = args
 		default:
 			fail("unknown setting %q", name)
 		}

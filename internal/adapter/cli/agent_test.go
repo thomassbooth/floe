@@ -16,6 +16,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -117,6 +118,10 @@ func TestUntil(t *testing.T) {
 		{want: "done", s: sighting{agent: claudeIn(domain.AgentIdle)}, done: true},
 		{want: "done", s: sighting{agent: claudeIn(domain.AgentBlocked)}, done: true, code: exitBlocked},
 		{want: "done", s: sighting{agent: claudeIn(domain.AgentWorking)}},
+		// It may be done, or not.
+		{want: "done", s: sighting{agent: claudeIn(domain.AgentQuiet)}, done: true, code: exitQuiet},
+		{want: "quiet", s: sighting{agent: claudeIn(domain.AgentQuiet)}, done: true},
+		{want: "idle", s: sighting{agent: claudeIn(domain.AgentQuiet)}},
 		// No agent yet: one may be about to start.
 		{want: "done", s: sighting{}},
 		{want: "done", s: sighting{}, seenAgent: true, done: true, code: exitGone},
@@ -409,10 +414,18 @@ func TestReportHintFitsTheAgent(t *testing.T) {
 	}
 }
 
-func TestAgentHelpNamesEveryHarnessWithHooks(t *testing.T) {
+func TestTheDocsHaveEveryHarnessWithHooks(t *testing.T) {
+	docs, err := os.ReadFile("../../../docs/agents.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, h := range hooks.Harnesses() {
-		if !strings.Contains(agentUsage, "\n  install "+h.Name+" ") {
-			t.Errorf("floe agent help does not say how to install the hooks of %s", h.Name)
+		if strings.Contains(agentUsage, "\n  install "+h.Name+" ") {
+			continue // floe agent help has all of it
+		}
+		known, _ := harness.Named(h.Name)
+		if !strings.Contains(string(docs), "\n| "+known.Product+" |") {
+			t.Errorf("docs/agents.md does not say what %s tells floe", known.Product)
 		}
 	}
 }
@@ -452,6 +465,36 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 		if err != nil || got.Pane != 0 || len(got.Observations) != 1 || !reflect.DeepEqual(got.Observations[0].Who, want) {
 			t.Errorf("the shared server, started in pane %d: got %+v, %v", pane, got, err)
 		}
+	}
+}
+
+// Qwen Code has a process of its own see a StopFailure hook to its end.
+func TestAHookBelowAProcessInBetweenIsTheAgents(t *testing.T) {
+	qwen, _ := hooks.HarnessNamed("qwen")
+	for name, c := range map[string]struct {
+		args []string
+		want int
+	}{
+		"run by the agent":  {[]string{"qwen"}, 1},
+		"run by its helper": {[]string{"node", "--input-type=commonjs", "--eval", "x", "sh"}, 2},
+	} {
+		cmd := exec.Command("sh", append([]string{"-c", "read x"}, c.args...)...)
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}, {PID: os.Getppid()}}
+		server := &heardServer{}
+		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
+		err = a.observeHook(qwen, []byte(`{"hook_event_name":"StopFailure","session_id":"s1"}`), nil, 1, time.Now(), above)
+		if err != nil || len(server.heard.Observations) != 1 || server.heard.Observations[0].Who.Process != above[c.want] {
+			t.Errorf("%s: got %+v, %v", name, server.heard, err)
+		}
+		_ = in.Close()
+		_ = cmd.Wait()
 	}
 }
 

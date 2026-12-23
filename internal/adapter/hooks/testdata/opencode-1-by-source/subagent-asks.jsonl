@@ -1,0 +1,18 @@
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"task","state":{"status":"running"}},"time":1}}
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_b","info":{"id":"ses_b","directory":"/","title":"Survey the tests (@general subagent)","parentID":"ses_a"}}}
+{"prompt":"ses_b"}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_b","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_b","part":{"id":"prt_1","type":"tool","sessionID":"ses_b","messageID":"msg_1","callID":"call_2","tool":"question","state":{"status":"running"}},"time":1}}
+{"id":"evt_1","type":"question.asked","properties":{"id":"que_1","sessionID":"ses_b","questions":[{"question":"Which color?","header":"Color","options":[]}],"tool":{"messageID":"msg_2","callID":"call_2"}}}
+{"id":"evt_1","type":"question.replied","properties":{"sessionID":"ses_b","requestID":"que_1","answers":[["Red"]]}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_b","part":{"id":"prt_1","type":"tool","sessionID":"ses_b","messageID":"msg_1","callID":"call_2","tool":"question","state":{"status":"completed"}},"time":1}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_b","info":{"id":"msg_1","sessionID":"ses_b","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_b","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_b"}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"task","state":{"status":"completed"}},"time":1}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}

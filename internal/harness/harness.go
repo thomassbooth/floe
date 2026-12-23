@@ -11,15 +11,31 @@ import (
 
 // The names that floe tells harnesses apart by, as in --kind and FLOE_AGENT.
 const (
-	Claude   = "claude"
-	Codex    = "codex"
-	Gemini   = "gemini"
-	Qwen     = "qwen"
-	OpenCode = "opencode"
-	Amp      = "amp"
-	Cursor   = "cursor"
-	Copilot  = "copilot"
-	Aider    = "aider"
+	Claude      = "claude"
+	Codex       = "codex"
+	Gemini      = "gemini"
+	Qwen        = "qwen"
+	OpenCode    = "opencode"
+	Amp         = "amp"
+	Cursor      = "cursor"
+	Copilot     = "copilot"
+	Aider       = "aider"
+	Pi          = "pi"
+	OMP         = "omp"
+	Antigravity = "antigravity"
+	Cline       = "cline"
+	Devin       = "devin"
+	Droid       = "droid"
+	Grok        = "grok"
+	Hermes      = "hermes"
+	Kilo        = "kilo"
+	Kimi        = "kimi"
+	Kiro        = "kiro"
+	Letta       = "letta"
+	Maki        = "maki"
+	MastraCode  = "mastracode"
+	Muse        = "muse"
+	Qoder       = "qoder"
 )
 
 // Harness is a program that coding agents run on.
@@ -48,6 +64,22 @@ var all = []Harness{
 	{Name: Cursor, Product: "Cursor CLI", programs: []string{"cursor-agent"}, paths: []string{"/cursor-agent/"}},
 	{Name: Copilot, Product: "GitHub Copilot CLI", programs: []string{"copilot"}, paths: []string{"/@github/copilot/"}},
 	{Name: Aider, Product: "Aider", programs: []string{"aider"}},
+	{Name: Pi, Product: "Pi", programs: []string{"pi"}},
+	{Name: OMP, Product: "OMP", programs: []string{"omp"}},
+	{Name: Antigravity, Product: "Antigravity CLI", programs: []string{"agy", "antigravity", "antigravity-cli"}},
+	{Name: Cline, Product: "Cline", programs: []string{"cline"}},
+	{Name: Devin, Product: "Devin CLI", programs: []string{"devin"}},
+	{Name: Droid, Product: "Droid", programs: []string{"droid"}},
+	{Name: Grok, Product: "Grok CLI", programs: []string{"grok"}},
+	{Name: Hermes, Product: "Hermes Agent", programs: []string{"hermes", "hermes-agent"}},
+	{Name: Kilo, Product: "Kilo Code CLI", programs: []string{"kilo"}},
+	{Name: Kimi, Product: "Kimi Code CLI", programs: []string{"kimi", "kimi-code"}},
+	{Name: Kiro, Product: "Kiro CLI", programs: []string{"kiro", "kiro-cli"}},
+	{Name: Letta, Product: "Letta Code", programs: []string{"letta", "letta-code"}},
+	{Name: Maki, Product: "Maki", programs: []string{"maki"}},
+	{Name: MastraCode, Product: "MastraCode", programs: []string{"mastracode"}},
+	{Name: Muse, Product: "Muse Code", programs: []string{"muse", "muse-code"}},
+	{Name: Qoder, Product: "Qoder CLI", programs: []string{"qodercli", "qoder"}},
 }
 
 // All returns the harnesses floe knows, in the order to list them.

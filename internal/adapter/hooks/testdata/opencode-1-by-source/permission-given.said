@@ -1,0 +1,8 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"tool_started","conversation":"ses_a","call":"call_1","tool":"bash"}
+{"event":"asked","conversation":"ses_a","request":"per_1","kind":"permission","text":"bash: touch x","call":"call_1"}
+{"event":"settled","conversation":"ses_a","request":"per_1","how":"answered"}
+{"event":"tool_ended","conversation":"ses_a","call":"call_1","tool":"bash"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}

@@ -22,8 +22,9 @@ type procArgs struct {
 }
 
 // agentKind says which coding agent a process is, or "". FLOE_AGENT wins
-// over the program and, for an interpreter, its script.
-func agentKind(p procArgs) string {
+// over the program and, for an interpreter, its script. A program in named that
+// floe does not know goes by its own name.
+func agentKind(p procArgs, named []string) string {
 	if kind := strings.TrimSpace(p.agent); kind != "" {
 		return kind
 	}
@@ -39,6 +40,9 @@ func agentKind(p procArgs) string {
 	for _, c := range candidates {
 		if h, ok := harness.OfProgram(c); ok {
 			return h.Name
+		}
+		if name := strings.TrimPrefix(path.Base(c), "-"); slices.Contains(named, name) {
+			return name
 		}
 	}
 	return ""
@@ -62,7 +66,8 @@ func firstOperand(args []string) (string, bool) {
 }
 
 // agentState reads an agent's state from its screen rows and title. sure is
-// false when no rule matched and the state is a default.
+// false when no rule matched, and state is then what its rules assume, or
+// AgentNone if they leave that open.
 func agentState(kind string, rows []string, title string) (state domain.AgentState, sure bool) {
 	rules, ok := agentScreens[kind]
 	if !ok {
@@ -94,10 +99,8 @@ func agentState(kind string, rows []string, title string) (state domain.AgentSta
 		return domain.AgentWorking, true
 	case matchesAny(rules.idle):
 		return domain.AgentIdle, true
-	case rules.otherwise != domain.AgentNone:
-		return rules.otherwise, false
 	}
-	return domain.AgentIdle, false
+	return rules.otherwise, false
 }
 
 // asks reports whether an agent's screen shows it waiting for an answer.

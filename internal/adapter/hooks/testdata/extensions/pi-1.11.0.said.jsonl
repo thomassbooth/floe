@@ -1,0 +1,16 @@
+{"conversation":"s1","event":"started","dir":"/tmp"}
+{"conversation":"s1","event":"turn_started","turn":"1"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_1","tool":"bash"}
+{"conversation":"s1","event":"asked","turn":"1","request":"ask-1","kind":"input","text":"Allow make?"}
+{"conversation":"s1","event":"settled","request":"ask-1"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_1","tool":"bash"}
+{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed"}
+{"conversation":"s1","event":"turn_started","turn":"2"}
+{"conversation":"s1","event":"turn_ended","turn":"2","how":"failed","why":"529 overloaded"}
+{"conversation":"s1","event":"turn_started","turn":"3"}
+{"conversation":"s1","event":"turn_ended","turn":"3","how":"interrupted"}
+{"conversation":"s1","event":"turn_started","turn":"4"}
+{"conversation":"s1","event":"turn_ended","turn":"4","how":"interrupted"}
+{"conversation":"s2","event":"started","dir":"/tmp"}
+{"conversation":"s2","event":"turn_started","turn":"1"}
+{"conversation":"s2","event":"tool_started","turn":"1","call":"2bc49d659e3ebae8d557d56a1689aef9deb1d681afbdeea96f45f358a1a326b1","tool":"read"}

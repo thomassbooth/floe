@@ -58,6 +58,8 @@ type ask struct {
 	id   agent.RequestID
 	what Asked
 	at   time.Time
+	// seen is set for one that nobody but someone who looks at the window told of.
+	seen bool
 }
 
 // nameless is a request that only news of how things are now can settle.

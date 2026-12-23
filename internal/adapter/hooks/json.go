@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -92,6 +93,11 @@ func (n *node) get(key string) (*node, bool) {
 		}
 	}
 	return nil, false
+}
+
+// index is where a member is, or -1.
+func (n *node) index(key string) int {
+	return slices.IndexFunc(n.members, func(m member) bool { return m.key == key })
 }
 
 func (n *node) set(key string, value *node) {

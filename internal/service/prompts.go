@@ -93,8 +93,8 @@ func (s *promptService) enter(pane domain.PaneID) {
 	}
 }
 
-// ready refuses an agent that is waiting for an answer and a shell that would
-// run the prompt as a command. A program floe does not recognise may still be
+// ready refuses an agent that is waiting for an answer, or may be, and a shell that
+// would run the prompt as a command. A program floe does not recognise may still be
 // an agent, so it gets the prompt, as does a pane the system will not tell
 // about.
 func (s *promptService) ready(pane domain.PaneID) (bool, error) {
@@ -103,8 +103,11 @@ func (s *promptService) ready(pane domain.PaneID) (bool, error) {
 		return false, errWindowGone
 	}
 	w, _ := sess.WindowForPane(pane)
-	if w.Agent.State == domain.AgentBlocked {
+	switch w.Agent.State {
+	case domain.AgentBlocked:
 		return false, domain.ErrAgentBlocked
+	case domain.AgentQuiet:
+		return false, domain.ErrAgentQuiet
 	}
 	if atPrompt, known := s.host.AtPrompt(pane); known && atPrompt {
 		return false, errNoAgentRunning

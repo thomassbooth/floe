@@ -91,6 +91,9 @@ floe agent list
   or send it keys yourself unless they say so.
 - Exit code 5, or the status `failed`, means the agent's turn failed, as
   when its API is overloaded. The message says why; its work is not done.
+- Exit code 6, or the status `quiet`, means floe cannot read the agent's
+  screen and it stands still: it is done or waits for an answer. Look with
+  `floe agent read` before you go on; floe refuses to prompt it.
 - `--wait` ends once the agent and its subagents are done with your prompt,
   also if you prompt it while it still works on something else.
 - `floe agent events --steps --json` prints a line for each turn, tool call and

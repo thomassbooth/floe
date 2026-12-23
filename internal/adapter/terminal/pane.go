@@ -59,6 +59,8 @@ type pane struct {
 	repeater *repeater
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
+	// motion follows how the screen changes while an agent is in front.
+	motion motion
 	// oscTitle and oscDir are what programs last reported by escape
 	// sequence. oscDir is "" after a report of no directory on this machine.
 	oscTitle string
@@ -226,6 +228,7 @@ func (p *pane) agentSays() string {
 func (p *pane) sendKey(key domain.Key) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.motion.excuse(time.Now(), echoExcuse)
 	if key.Code == domain.KeyEnter && key.Mod&(domain.ModShift|domain.ModCtrl) != 0 {
 		// The emulator would send a plain enter, which submits a prompt that is
 		// not finished. There is no other code for these.
@@ -237,6 +240,7 @@ func (p *pane) sendKey(key domain.Key) {
 func (p *pane) paste(text string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.motion.excuse(time.Now(), echoExcuse)
 	p.emu.Paste(text)
 }
 
@@ -248,6 +252,7 @@ func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
 	if p.seq != version {
 		return false
 	}
+	p.motion.excuse(time.Now(), echoExcuse)
 	if text != "" {
 		p.emu.Paste(text)
 	} else {
@@ -264,6 +269,7 @@ func (p *pane) prompt(kind, text string) bool {
 	if kind != "" && asks(kind, p.rows(), p.oscTitle) {
 		return false
 	}
+	p.motion.excuse(time.Now(), echoExcuse)
 	p.emu.Paste(text)
 	p.emu.SendKey(toVTKey(domain.Key{Code: domain.KeyEnter}))
 	return true
@@ -282,6 +288,7 @@ func (p *pane) sendMouse(ev domain.MouseEvent) {
 			return
 		}
 	}
+	p.motion.excuse(time.Now(), echoExcuse)
 	p.emu.SendMouse(toVTMouse(ev))
 }
 
@@ -347,6 +354,9 @@ func (p *pane) show(output []byte) []byte {
 	for start := time.Now(); len(output) > 0 && time.Since(start) < maxHold; {
 		output = p.repeater.write(output)
 	}
+	if now := time.Now(); p.motion.due(now) {
+		p.motion.see(p.rows(), now)
+	}
 	return output
 }
 
@@ -383,6 +393,7 @@ func (p *pane) resize(size domain.Size) {
 	defer p.mu.Unlock()
 	p.emu.Resize(size.W, size.H)
 	p.seq++
+	p.motion.excuse(time.Now(), resizeExcuse)
 	if p.pty != nil {
 		_ = pty.Setsize(p.pty, winsize(size))
 	}
@@ -438,6 +449,20 @@ func linkNumber(g *domain.Grid, numbers map[uv.Link]int, sent uv.Link) int {
 	}
 	numbers[sent] = n
 	return n
+}
+
+// works reports whether the screen of the agent that is process pid keeps
+// changing.
+func (p *pane) works(pid int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.motion.follow(pid)
+	now := time.Now()
+	// The last of a burst of output can have come too soon to be looked at.
+	if p.motion.due(now) {
+		p.motion.see(p.rows(), now)
+	}
+	return p.motion.works(now)
 }
 
 // screen returns the live screen's rows as text and the change count they

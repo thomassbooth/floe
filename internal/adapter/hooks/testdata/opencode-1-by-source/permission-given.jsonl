@@ -1,0 +1,16 @@
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"session.updated","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","time":{"created":1}}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"bash","state":{"status":"pending"}},"time":1}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"bash","state":{"status":"running"}},"time":1}}
+{"id":"evt_1","type":"permission.asked","properties":{"id":"per_1","sessionID":"ses_a","permission":"bash","patterns":["touch x"],"metadata":{},"always":[],"tool":{"messageID":"msg_1","callID":"call_1"}}}
+{"id":"evt_1","type":"permission.replied","properties":{"sessionID":"ses_a","requestID":"per_1","reply":"once"}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"bash","state":{"status":"completed"}},"time":1}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"tool-calls","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}

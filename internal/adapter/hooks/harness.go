@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -16,16 +17,29 @@ type Harness struct {
 	// SettingsPath is where the agent keeps its hooks.
 	SettingsPath func(getenv func(string) string) (string, error)
 	Install      func(path string) (Change, error)
+	Uninstall    func(path string) (Change, error)
 	Status       func(path string) (Status, error)
+	// What is a word for what floe adds, or "" for AddsHooks.
+	What string
 	// Installed is what to tell the user once hooks are newly in place.
 	Installed string
-	// Read makes sense of what one of the agent's hooks gets on stdin.
+	// Read makes sense of what one of the agent's hooks gets on stdin. It is nil
+	// for one that puts what happens in floe's own words, for floe agent observe.
 	Read func(data []byte) (Report, error)
 	// Shared reports whether a process with these arguments runs the hooks of
 	// several windows, so that its environment does not tell whose one is.
 	Shared func(args []string) bool
-	Skill  *Skill
+	// Between reports whether a process with these arguments stands between the
+	// agent and the shell of a hook that it runs.
+	Between func(args []string) bool
+	Skill   *Skill
 }
+
+// AddsHooks is what floe adds for most harnesses.
+const AddsHooks = "hooks"
+
+// Adds is a word for what floe adds.
+func (h Harness) Adds() string { return cmp.Or(h.What, AddsHooks) }
 
 // Report is what one run of a hook says.
 type Report struct {
@@ -57,7 +71,8 @@ var harnesses = []Harness{
 			ch.Note = claudeLeftOut(ch.LeftOut, v)
 			return ch, err
 		},
-		Status: func(path string) (Status, error) { return ReadClaudeStatus(path, InstalledClaudeVersion()) },
+		Uninstall: Uninstall,
+		Status:    func(path string) (Status, error) { return ReadClaudeStatus(path, InstalledClaudeVersion()) },
 		Installed: `Claude Code in a floe window now tells floe whether it is idle, working or
 waiting for you, sessions already running included; outside floe the hooks
 do nothing.
@@ -73,7 +88,8 @@ do nothing.
 			ch.Note = codexNote
 			return ch, err
 		},
-		Status: ReadCodexStatus,
+		Uninstall: Uninstall,
+		Status:    ReadCodexStatus,
 		Installed: `
 Codex runs them only once you trust them. The next time you start it, it says
 "Hooks need review": pick "Trust all and continue", or "Review hooks" to see
@@ -84,6 +100,20 @@ Outside floe the hooks do nothing.
 		Read:   readCodex,
 		Shared: CodexShared,
 	},
+	opencodeHarness,
+	kiloHarness,
+	antigravityHarness,
+	grokHarness,
+	lettaHarness,
+	piHarness,
+	ompHarness,
+	kimiHarness,
+	mastraHarness,
+	copilot,
+	cursor,
+	droid,
+	qwen,
+	qoder,
 }
 
 const codexNote = `

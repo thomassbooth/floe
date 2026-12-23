@@ -25,7 +25,9 @@ Commands:
         branch (branch), what it says it is doing (description) and its
         subagents (subagents), running or just finished. An agent whose
         last turn failed has the status failed until its next turn, and in
-        --json the state idle, as it can take a prompt, with failed true
+        --json the state idle, as it can take a prompt, with failed true.
+        One is quiet when its screen has stopped changing and floe cannot
+        tell from it whether it is done or waiting for an answer
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -39,7 +41,8 @@ Commands:
         --timeout (1m), then prompts it as prompt does
   prompt TARGET TEXT [--wait] [--timeout D] [--start-timeout D]
         type TEXT into the agent and press enter. Refused while it is
-        blocked, so a prompt never answers its question by mistake, and
+        blocked, so a prompt never answers its question by mistake, or
+        quiet (exit code 6), as it may be asking one, and
         when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
         and to stop again, and exits with 5 if its turn failed. With
@@ -57,9 +60,10 @@ Commands:
         ANSWER does not fit. Only Claude Code's questions, and its
         requests to run a command or write or edit a file, can be answered
   wait TARGET [--until STATE] [--timeout D]
-        wait until the agent is idle, working or blocked; done, which is
-        not working (the default); or exit, which is its window closed or
-        the agent gone. If it exits first, a wait for anything else
+        wait until the agent is idle, working, blocked or quiet; done,
+        which is not working (the default); or exit, which is its window
+        closed or the agent gone. A wait for done exits with 4 if the
+        agent is blocked, and 6 if it is quiet, so may not be done. If it exits first, a wait for anything else
         exits with 3. A wait for idle or done exits with 5 if the
         agent's last turn failed
   read [TARGET] [--lines N] [--scrollback]
@@ -93,9 +97,10 @@ Commands:
         what floe sees on its screen until it reports none
   report --hook [STATE] [--kind NAME]
         the same, from an agent's hook: reads the hook's JSON on stdin and
-        goes by its event, for ` + harnessNames(" and ", " (the default)") + `. A hook of
-        any other NAME has to give the STATE, and a blocked agent's message
-        is taken from the "message" in the JSON.
+        goes by its event, for the agents below that floe installs such
+        hooks for (claude is the default). A hook of any other NAME has to
+        give the STATE, and a blocked agent's message is taken from the
+        "message" in the JSON.
         It never fails, so it cannot get in the agent's way, and outside
         floe it does nothing. It prints only at a prompt, to tell the
         agent its window's name and the other agents in its repository
@@ -104,7 +109,7 @@ Commands:
         that floe has no hooks for, from its own hook or plugin. It reads
         a JSON object per line on stdin and acts on each as it comes, such
         as {"event":"turn_started","conversation":"c1"}. The events are
-        ` + observedEvents() + `.
+        ` + wrapped(observe.Names()) + `.
         --pid is the agent's process: $PPID in a hook's shell command, the
         plugin's own process in a plugin. Without it every event needs a
         conversation. --shared says that process runs the agents of several
@@ -126,13 +131,19 @@ Commands:
         else ~/.codex/hooks.json. Codex asks you once to trust them. They
         show on its window once a conversation's first turn is over: the
         install says how to have them from the start
-  uninstall ` + harnessNames("|", "") + ` [--settings FILE]
-        take floe's hooks out of that file, and floe's skill for Claude
-        Code from beside it, leaving everything else alone
+  install NAME [--settings PATH]
+        the same for another agent, with hooks or a plugin of floe's in the
+        file or directory where that one looks for them. The names are
+        ` + wrapped(harnessNames()) + `.
+        What each of them tells, and which version it takes, is in
+        https://github.com/thomassbooth/floe/blob/main/docs/agents.md
+  uninstall NAME [--settings PATH]
+        take what floe installed for one of these agents out again, and
+        floe's skill for Claude Code with its hooks, leaving all else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
-        whether the hooks for ` + harnessProducts(", here in FILE,") + ` and
-        floe's skill are installed
+        for which agents floe's hooks, plugins and skill are installed and
+        up to date, those for Claude Code in FILE
   help  show this help
 
 ` + script.TargetHelp + `
@@ -142,17 +153,17 @@ given above.
 
 ` + exitCodesHelp + `
 
-Agents other than ` + harnessProducts("") + ` can report what they do by running
+Agents that floe has no hooks for can report what they do by running
 "floe agent report STATE --kind NAME" from their own hooks: FLOE_PANE in
 their environment says which window they are in. One whose hooks or plugin
 can tell all that happens can use "floe agent observe" instead.
 `
 
-// observedEvents lists them over lines of the usage.
-func observedEvents() string {
+// wrapped lists names over as many lines of the help as they take.
+func wrapped(names []string) string {
 	var b strings.Builder
 	width := 0
-	for i, name := range observe.Names() {
+	for i, name := range names {
 		switch {
 		case i == 0:
 		case width+len(name) > 60:

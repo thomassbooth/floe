@@ -1,0 +1,10 @@
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"question","state":{"status":"running"}},"time":1}}
+{"id":"evt_1","type":"question.asked","properties":{"id":"que_1","sessionID":"ses_a","questions":[{"question":"Which color?","header":"Color","options":[]}],"tool":{"messageID":"msg_1","callID":"call_1"}}}
+{"id":"evt_1","type":"session.error","properties":{"sessionID":"ses_a","error":{"name":"MessageAbortedError","data":{"message":"Aborted"}}}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"tool","sessionID":"ses_a","messageID":"msg_1","callID":"call_1","tool":"question","state":{"status":"error"}},"time":1}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}

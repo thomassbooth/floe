@@ -1,0 +1,4 @@
+Written by hand, not captured: the events and their fields are as
+mastracode/sdk/src/hooks/{types,manager}.ts of mastra-ai/mastra make them, and
+their order as mastracode/tui/src/tui and packages/core/src/agent-controller do.
+Version 0.52.3 does not have SessionStart's source yet.

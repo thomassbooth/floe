@@ -59,8 +59,8 @@ const (
 )
 
 // playerNames are the names it runs under. floe does not know the teller, and
-// of gemini, aider and opencode only their screens.
-var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "teller", outsidePlayer}
+// of gemini and aider only their screens.
+var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "kilo", "teller", "agy", "grok", "letta", "pi", "omp", "kimi", "mastracode", "copilot", "cursor-agent", "droid", "qwen", "qodercli", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or the shell command Hook as
 // one, or floe with Args, or do as the line Do says, or run another player named
@@ -193,8 +193,13 @@ func (p *player) hook(r playerRequest) playerReply {
 		r.Input = fmt.Sprintf(`{"session_id":%q,%s`, p.session, strings.TrimPrefix(r.Input, "{"))
 	}
 	command := hooks.ClaudeCommand
-	if r.Kind == "codex" {
+	switch r.Kind {
+	case "codex":
 		command = hooks.CodexCommand
+	case "kimi":
+		command = hooks.KimiCommand
+	case "mastracode":
+		command = hooks.MastraCommand
 	}
 	cmd := exec.Command("sh", "-c", strings.Replace(command, "--kind claude", "--kind "+r.Kind, 1))
 	cmd.Stdin = strings.NewReader(r.Input)
@@ -278,14 +283,28 @@ func (p *player) draw(look string) {
 	case "aider":
 		screen = map[string]string{
 			"rest": "Applied edit to main.go\r\n> ",
-			"work": "> count\r\nLet me count\r\n",
+			"work": "> count\r\n░█        Waiting for sonnet",
 			"ask":  "make test\r\nAdd main.go to the chat? (Y)es/(N)o/(D)on't ask again [Yes]: ",
 		}
 	case "opencode":
 		screen = map[string]string{
-			"rest": "Counted.\r\n\r\n  Build  GPT-5\r\n  ctrl+p commands\r\n",
+			"rest": "Counted.\r\n\r\n  ┃  Build  GPT-5\r\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀\r\n  ctrl+p commands\r\n",
 			"work": "Counting\r\n\r\n  Build  GPT-5\r\n  esc interrupt\r\n",
 			"ask":  "△ Permission required\r\n  $ make test\r\n  Allow once   Allow always   Reject\r\n",
+		}
+	case "copilot":
+		const prompt = line + "❯\r\n" + line + " / commands · ? help\r\n"
+		screen = map[string]string{
+			"rest": "● Counted.\r\n" + prompt,
+			"work": " ◉ Counting esc interrupt\r\n" + prompt,
+			"ask":  "Do you want to run this command?\r\n❯ 1. Yes\r\n  2. No\r\n↑/↓ navigate · enter select · esc cancel\r\n",
+		}
+	case "droid":
+		const box = " Auto (Low)\r\n╭────────────────╮\r\n│ > %-14s│\r\n╰────────────────╯\r\n"
+		screen = map[string]string{
+			"rest": "⛬  Counted.\r\n" + fmt.Sprintf(box, ""),
+			"work": " ⢰ Executing...  (Press ESC to stop)\r\n" + fmt.Sprintf(box, "Enter to steer"),
+			"ask":  " Yes, allow\r\n No, cancel\r\n ↑↓ navigate  Enter select  Esc cancel\r\n",
 		}
 	case "codex":
 		const prompt = "\r\n› Ask Codex to do anything\r\n\r\n  gpt-5 high · ~/project\r\n"

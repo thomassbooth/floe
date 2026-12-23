@@ -188,3 +188,36 @@ func TestAgentStatesParseByName(t *testing.T) {
 		t.Fatal("unknown states should be refused")
 	}
 }
+
+func TestAnAgentThatGoesQuietIsNeverDone(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		worked    time.Duration
+		watched   bool
+		attention bool
+	}{
+		{"after real work", time.Minute, false, true},
+		{"after a moment, as when it starts", 2 * time.Second, false, false},
+		{"in front of someone", time.Minute, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sess := twoAgents(t, NewServer(), "work")
+			sess.SetAgent(1, Agent{Kind: "mystery", State: AgentWorking}, t0, c.watched)
+			sess.SetAgent(1, Agent{Kind: "mystery", State: AgentQuiet}, t0.Add(c.worked), c.watched)
+			w, _ := sess.WindowForPane(1)
+			if w.Agent.Status() != "quiet" || w.Agent.Done() || w.Agent.Attention() != c.attention {
+				t.Fatalf("status %q, done %v, attention %v", w.Agent.Status(), w.Agent.Done(), w.Agent.Attention())
+			}
+			sess.MarkSeen(w.ID)
+			if w, _ = sess.WindowForPane(1); w.Agent.Attention() {
+				t.Fatal("looking at it should end the call for attention")
+			}
+		})
+	}
+}
+
+func TestNoAgentReportsThatItIsQuiet(t *testing.T) {
+	if _, err := ParseAgentState("quiet"); err == nil {
+		t.Fatal("quiet is what floe makes of silence")
+	}
+}

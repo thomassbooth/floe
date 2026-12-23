@@ -449,7 +449,7 @@ func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
 	h.Paste(1, "FLOE_AGENT=mystery FLOE_TEST_HELPER=sleep "+exe+" -test.run=TestHelperProcess\r")
 	waitNotice(t, h,
 		domain.PaneNotice{Pane: 1, Kind: domain.NoticeTitle, Text: "mystery"},
-		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentIdle, Dir: filepath.Base(dir), Path: dir},
+		domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "mystery", Agent: domain.AgentQuiet, Dir: filepath.Base(dir), Path: dir},
 	)
 }
 

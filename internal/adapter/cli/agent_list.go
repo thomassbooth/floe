@@ -23,7 +23,7 @@ type agentJSON struct {
 	Pane    int    `json:"pane"`
 	Label   string `json:"label"`
 	Kind    string `json:"kind"`
-	// State is idle, working, blocked or none; Status adds done, for an
+	// State is idle, working, blocked, quiet or none; Status adds done, for an
 	// agent that finished while no one was looking, and failed.
 	State  string `json:"state"`
 	Status string `json:"status"`

@@ -107,7 +107,10 @@ func (a *App) describeAgent(args []string) error {
 	return requestWithin(conn.client, domain.DescribeAgent{Pane: conn.here, Text: rest[0]}, msgTimeout).Err
 }
 
-var errNotInside = errors.New("not inside floe")
+var (
+	errNotInside  = errors.New("not inside floe")
+	errNotItsHook = errors.New("another agent ran the hook as its own")
+)
 
 // reportFromHook returns its error only for tests; the hook ignores it.
 func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
@@ -123,11 +126,14 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	}
 	// First, as the agent may be about to exit.
 	above := process.Ancestors(os.Getpid())
+	if len(above) > 1 && known && hooks.RunByAnother(harness.Name, process.Args(above[1].PID)) {
+		return errNotItsHook
+	}
 	data, err := readHookInput(os.Stdin)
 	if err != nil {
 		return err
 	}
-	if !known {
+	if !known || harness.Read == nil {
 		return a.observe(unknownHook(data, args, kind, pane, now, above), nil)
 	}
 	return a.observeHook(harness, data, args, pane, now, above)
@@ -139,6 +145,9 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 		return err
 	}
 	out := hookObservations(in, args)
+	if h.Between != nil && len(above) > 2 && h.Between(process.Args(above[1].PID)) {
+		above = above[1:]
+	}
 	if h.Shared != nil && len(above) > 1 && h.Shared(process.Args(above[1].PID)) {
 		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil)}, nil)
 	}

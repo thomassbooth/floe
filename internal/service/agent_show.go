@@ -24,6 +24,8 @@ const (
 type agentShow struct {
 	window string
 	life   *lifecycle.Lifecycle
+	// quiet reports whether all that is known of an agent is that it went quiet.
+	quiet func(agent.ID) bool
 	// seen is what the screen last showed.
 	seen sighting
 	// atPrompt is set while the pane's shell is at its prompt and no agent has
@@ -55,8 +57,8 @@ type shownSubagent struct {
 	domain.Task
 }
 
-func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle) *agentShow {
-	return &agentShow{window: paneWindow(pane), life: life, calls: make(map[string]domain.ToolCall)}
+func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, quiet func(agent.ID) bool) *agentShow {
+	return &agentShow{window: paneWindow(pane), life: life, quiet: quiet, calls: make(map[string]domain.ToolCall)}
 }
 
 func (s *agentShow) sighted(n domain.PaneNotice) {
@@ -99,6 +101,9 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 	if asks && state != domain.AgentBlocked {
 		// The hooks can miss that it asks.
 		state, message, failed = domain.AgentBlocked, "", false
+	}
+	if !asks && !failed && s.quiet(lead) {
+		state, message = domain.AgentQuiet, ""
 	}
 	return domain.Agent{
 		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state, Failed: failed, Message: message,

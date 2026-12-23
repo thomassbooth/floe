@@ -83,12 +83,12 @@ func (a *App) newObserver(args []string, stderr io.Writer) (*observer, error) {
 	bad := func(format string, args ...any) (*observer, error) {
 		return nil, usageErr(fmt.Errorf("agent observe: "+format, args...))
 	}
-	switch _, known := hooks.HarnessNamed(*kind); {
+	switch h, known := hooks.HarnessNamed(*kind); {
 	case *kind == "":
 		return bad("say what the agent is with --kind NAME")
 	case len(*kind) > maxObservedKind || strings.ContainsFunc(*kind, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }):
 		return bad("--kind must be one word of at most %d bytes, not %q", maxObservedKind, *kind)
-	case known:
+	case known && h.Read != nil:
 		return bad("floe follows %s by hooks of its own, which floe agent install %[1]s adds", *kind)
 	case *shared && *pid == 0:
 		return bad("--shared needs the --pid of the process that is shared")

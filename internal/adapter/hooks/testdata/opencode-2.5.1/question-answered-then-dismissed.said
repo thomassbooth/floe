@@ -1,0 +1,14 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","dir":"/"}
+{"event":"turn_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5"}
+{"event":"tool_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","call":"call_4","tool":"question"}
+{"event":"asked","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","request":"frm_2a47204c0001XGYkogYG6W6p6r","kind":"input","text":"Which color?","call":"call_4"}
+{"event":"settled","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","request":"frm_2a47204c0001XGYkogYG6W6p6r","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","call":"call_4","tool":"question"}
+{"event":"turn_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"completed"}
+{"event":"turn_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5"}
+{"event":"tool_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","call":"call_5","tool":"question"}
+{"event":"asked","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","request":"frm_2a472172b001vw65bcw2j39651","kind":"input","text":"Which color?","call":"call_5"}
+{"event":"settled","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","request":"frm_2a472172b001vw65bcw2j39651","how":"withdrawn"}
+{"event":"tool_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","call":"call_5","tool":"question"}
+{"event":"turn_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"interrupted"}
