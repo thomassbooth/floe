@@ -26,6 +26,11 @@ type persistenceService struct {
 	// title is what restored windows are called until their shell says
 	// otherwise.
 	title string
+	now   func() time.Time
+	// conversation is agentService's.
+	conversation func(domain.PaneID) (c domain.Conversation, spoken bool)
+	// resumed are the conversations brought back in restored panes.
+	resumed map[domain.PaneID]resumed
 
 	timer *time.Timer
 	// pending hands the latest snapshot to the saver; an unsaved older one
@@ -43,6 +48,15 @@ type persistenceService struct {
 	unsaved error
 	// failing signals that saving has begun to fail.
 	failing chan struct{}
+}
+
+// resumeGrace is how long an agent that is brought back has to say so, before
+// its conversation is taken to be closed.
+const resumeGrace = 30 * time.Second
+
+type resumed struct {
+	domain.Conversation
+	at time.Time
 }
 
 func (p *persistenceService) fail(err error) {
@@ -64,7 +78,7 @@ func (p *persistenceService) saveErr() error {
 	return p.unsaved
 }
 
-func newPersistenceService(store SessionStore, host PaneHost, server *domain.Server, sessions *sessionService, layout *layoutService, title string) *persistenceService {
+func newPersistenceService(store SessionStore, host PaneHost, server *domain.Server, sessions *sessionService, layout *layoutService, conversation func(domain.PaneID) (domain.Conversation, bool), title string, now func() time.Time) *persistenceService {
 	p := &persistenceService{
 		store:    store,
 		host:     host,
@@ -72,9 +86,13 @@ func newPersistenceService(store SessionStore, host PaneHost, server *domain.Ser
 		sessions: sessions,
 		layout:   layout,
 		title:    title,
+		now:      now,
 		pending:  make(chan []domain.SavedSession, 1),
 		saved:    make(chan struct{}),
 		failing:  make(chan struct{}, 1),
+
+		conversation: conversation,
+		resumed:      make(map[domain.PaneID]resumed),
 	}
 	if store == nil {
 		close(p.saved)
@@ -97,6 +115,8 @@ func (p *persistenceService) restore() {
 		return
 	}
 	var rejected error
+	// Two windows cannot both go on with one conversation.
+	taken := map[domain.Conversation]bool{{}: true}
 	for _, ss := range saved {
 		sess, err := p.server.RestoreSession(ss, p.title)
 		if err != nil {
@@ -104,13 +124,18 @@ func (p *persistenceService) restore() {
 			rejected = cmp.Or(rejected, err)
 			continue
 		}
-		dirs := make(map[domain.WindowID]string, len(ss.Windows))
+		were := make(map[domain.WindowID]domain.SavedWindow, len(ss.Windows))
 		for _, sw := range ss.Windows {
-			dirs[sw.ID] = sw.Dir
+			were[sw.ID] = sw
 		}
 		for _, w := range sess.Snapshot().Windows {
-			p.host.Spawn(w.Pane, w.Content.Size(), dirs[w.ID], 0, domain.Program{})
+			p.host.Spawn(w.Pane, w.Content.Size(), were[w.ID].Dir, 0, domain.Program{})
 			p.layout.track(w.Pane, w.Content.Size())
+			if c := were[w.ID].Conversation; !taken[c] {
+				taken[c] = true
+				p.resumed[w.Pane] = resumed{Conversation: c, at: p.now()}
+				p.host.Resume(w.Pane, c)
+			}
 		}
 		p.sessions.restored()
 	}
@@ -151,7 +176,33 @@ func (p *persistenceService) save() {
 	case <-p.pending: // replace an older snapshot not yet saved
 	default:
 	}
-	p.pending <- p.server.Save()
+	p.pending <- p.snapshot()
+}
+
+// snapshot is of all but the windows' directories, which are slow to look up.
+func (p *persistenceService) snapshot() []domain.SavedSession {
+	sessions := p.server.Save()
+	for _, sess := range sessions {
+		for i := range sess.Windows {
+			w := &sess.Windows[i]
+			w.Conversation = p.resumable(w.Pane)
+		}
+	}
+	return sessions
+}
+
+// resumable is the conversation to bring back in a pane after a restart. One
+// that was brought back before need not have had a turn since.
+func (p *persistenceService) resumable(pane domain.PaneID) domain.Conversation {
+	c, spoken := p.conversation(pane)
+	before, was := p.resumed[pane]
+	switch {
+	case spoken, was && c == before.Conversation:
+		return c
+	case was && c == (domain.Conversation{}) && p.now().Sub(before.at) < resumeGrace:
+		return before.Conversation
+	}
+	return domain.Conversation{}
 }
 
 // final waits for any save in progress, then saves before the shells stop,
@@ -166,7 +217,7 @@ func (p *persistenceService) final() {
 	}
 	close(p.pending)
 	<-p.saved
-	p.write(p.server.Save())
+	p.write(p.snapshot())
 }
 
 func (p *persistenceService) saver() {

@@ -3,7 +3,8 @@ package domain
 import "fmt"
 
 // SavedSession is a session written down to restore after a restart.
-// Programs and titles are not saved: restored windows start fresh shells.
+// Programs and titles are not saved: restored windows start fresh shells, which
+// may bring back an agent's conversation.
 type SavedSession struct {
 	Name string
 	Area Rect
@@ -33,6 +34,14 @@ type SavedWindow struct {
 	Pane PaneID
 	// Dir is where the restored window's shell starts.
 	Dir string
+	// Conversation is that of the agent in the window, or zero.
+	Conversation Conversation
+}
+
+// Conversation is one that an agent can be started again with.
+type Conversation struct {
+	// Kind names the agent, as in Agent, and ID is its own name for it.
+	Kind, ID string
 }
 
 // Save writes down every session in the order they are listed, which is how

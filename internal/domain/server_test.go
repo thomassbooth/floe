@@ -175,8 +175,8 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	if len(saved) != 2 || saved[0].Name != "work" || len(saved[0].Windows) != 3 {
 		t.Fatalf("saved = %+v", saved)
 	}
-	// The caller fills in Dir; panes are never carried over.
-	requireEveryFieldSet(t, saved[0].Windows, "Dir", "Pane")
+	// The caller fills in Dir and Conversation; panes are never carried over.
+	requireEveryFieldSet(t, saved[0].Windows, "Dir", "Conversation", "Pane")
 
 	fresh := NewServer()
 	for _, ss := range saved {

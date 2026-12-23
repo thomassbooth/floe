@@ -80,6 +80,11 @@ type pane struct {
 	mouseModes map[ansi.DECMode]bool
 	// pasteMode is set while the program asks for bracketed paste.
 	pasteMode bool
+	// readsLines is closed once a program has asked for bracketed paste, as
+	// shells do when they first read a line. typedInto is set once anyone typed.
+	readsLines chan struct{}
+	readsOnce  sync.Once
+	typedInto  bool
 
 	input    *queue.Unbounded[[]byte]
 	done     chan struct{}
@@ -98,6 +103,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		emu:        cvt.NewEmulator(size.W, size.H),
 		mouseModes: make(map[ansi.DECMode]bool),
 		input:      queue.New[[]byte](),
+		readsLines: make(chan struct{}),
 		done:       make(chan struct{}),
 		token:      newResumeToken(),
 	}
@@ -123,6 +129,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			}
 			if m == ansi.ModeBracketedPaste {
 				p.pasteMode = true
+				p.readsOnce.Do(func() { close(p.readsLines) })
 			}
 		},
 		DisableMode: func(m ansi.Mode) {
@@ -258,6 +265,7 @@ func (p *pane) agentSays() string {
 func (p *pane) sendKey(key domain.Key) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.typedInto = true
 	p.motion.excuse(time.Now(), echoExcuse)
 	if key.Code == domain.KeyEnter && key.Mod&(domain.ModShift|domain.ModCtrl) != 0 {
 		// The emulator would send a plain enter, which submits a prompt that is
@@ -270,6 +278,7 @@ func (p *pane) sendKey(key domain.Key) {
 func (p *pane) paste(text string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.typedInto = true
 	p.motion.excuse(time.Now(), echoExcuse)
 	p.emu.Paste(text)
 }

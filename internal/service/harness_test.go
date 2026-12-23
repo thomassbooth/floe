@@ -40,6 +40,8 @@ type fakeHost struct {
 	version uint64
 	// agentDirs are those given to SetAgentDir.
 	agentDirs map[domain.PaneID]string
+	// resumed are the conversations given to Resume.
+	resumed map[domain.PaneID]domain.Conversation
 }
 
 func newFakeHost() *fakeHost {
@@ -51,6 +53,7 @@ func newFakeHost() *fakeHost {
 		changed: make(chan struct{}, 1),
 
 		agentDirs: map[domain.PaneID]string{},
+		resumed:   map[domain.PaneID]domain.Conversation{},
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
 		spawnDirs: map[domain.PaneID]string{},
 		programs:  map[domain.PaneID]domain.Program{},
@@ -77,6 +80,12 @@ func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like do
 	h.sizes[id] = size
 	h.spawnDirs[id] = dir
 	h.programs[id] = prog
+}
+
+func (h *fakeHost) Resume(id domain.PaneID, c domain.Conversation) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.resumed[id] = c
 }
 
 // WorkingDir is slow on a real host, so the actor must never call it: here

@@ -80,7 +80,7 @@ func New(host PaneHost, opts Options) *Service {
 		clients:     clients,
 		sessions:    sessions,
 		lifecycle:   newLifecycleService(server, sessions),
-		persist:     newPersistenceService(opts.Store, host, server, sessions, layout, opts.Title),
+		persist:     newPersistenceService(opts.Store, host, server, sessions, layout, agents.conversation, opts.Title, opts.Now),
 		windows:     windows,
 		layout:      layout,
 		input:       newInputService(host, activity),

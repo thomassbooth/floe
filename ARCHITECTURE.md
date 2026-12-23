@@ -1007,4 +1007,5 @@ either of them.
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
 | Something else that any agent can tell floe | A claim in `lifecycle/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
 | An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls, with an example in `harness_test.go` there |
+| An agent whose conversations come back after a restart | `resumeCommands` in `adapter/terminal/resume_agent.go`, if its hooks tell the conversation's ID |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

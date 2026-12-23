@@ -23,6 +23,13 @@ func (l *Lifecycle) Conversation(id agent.ID) string {
 	return ""
 }
 
+// Spoken reports whether an agent has had a turn in the conversation it is in. One
+// without any may not be there to go back to.
+func (l *Lifecycle) Spoken(id agent.ID) bool {
+	t, in := l.turns[id], l.Conversation(id)
+	return t != nil && t.last > 0 && in != "" && t.conversation == in
+}
+
 // Failure reports whether an agent's last turn failed, and why if known. It is
 // over once another turn starts, or another conversation: nothing in that failed.
 func (l *Lifecycle) Failure(id agent.ID) (why string, failed bool) {
