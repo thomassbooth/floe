@@ -71,31 +71,32 @@ func newAnswerService(server *domain.Server, host PaneHost, agents *agentService
 	}
 }
 
-// start begins an answer; reply gets the result, maybe later. It returns the
-// session whose window changed, if one did.
-func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) *domain.Session {
-	fail := func(err error) *domain.Session {
-		reply(domain.Result{Err: err})
-		return nil
-	}
+// start begins an answer; reply gets the result, maybe later.
+func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
+	fail := func(err error) { reply(domain.Result{Err: err}) }
 	sess, ok := s.server.SessionForPane(c.Pane)
 	if !ok {
-		return fail(errWindowGone)
+		fail(errWindowGone)
+		return
 	}
 	if s.open[c.Pane] != nil {
-		return fail(errAnswering)
+		fail(errAnswering)
+		return
 	}
 	w, _ := sess.WindowForPane(c.Pane)
 	q := w.Agent.Question
 	if q == nil || q.ID != c.Question {
-		return fail(domain.ErrQuestionGone)
+		fail(domain.ErrQuestionGone)
+		return
 	}
 	if err := q.Check(c.Answers); err != nil {
-		return fail(err)
+		fail(err)
+		return
 	}
 	driver, ok := s.agents.driver(c.Pane)
 	if !ok {
-		return fail(domain.ErrQuestionGone)
+		fail(domain.ErrQuestionGone)
+		return
 	}
 	_, call := s.agents.question(c.Pane)
 	now := s.now()
@@ -103,78 +104,88 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) *
 		kind: w.Agent.Kind, call: call, plan: driver.Plan(q, c.Answers), reply: reply,
 		begun: now, deadline: now.Add(answerStart),
 	}
-	return s.advance(c.Pane)
+	s.advance(c.Pane)
 }
 
 // advance types the next key of the pane's answer if its window is ready for
-// it. It returns the session whose window changed, if one did.
-func (s *answerService) advance(pane domain.PaneID) *domain.Session {
+// it.
+func (s *answerService) advance(pane domain.PaneID) {
 	a := s.open[pane]
 	if a == nil {
-		return nil
+		return
 	}
 	d, version, shown := s.host.Dialog(pane, a.kind)
 	asked := s.agents.hasCall(pane, a.call)
 	if a.submitted {
 		if !asked || !shown || !a.plan.Shows(d) {
-			return s.finish(pane, nil)
+			s.finish(pane, nil)
+			return
 		}
-		return s.expire(pane, a, errStillAsked)
+		s.expire(pane, a, errStillAsked)
+		return
 	}
 	switch last := s.activity.keyed[pane]; {
 	case !asked:
-		return s.finish(pane, domain.ErrQuestionGone)
+		s.finish(pane, domain.ErrQuestionGone)
+		return
 	case !last.IsZero() && last.After(a.begun.Add(-typingQuiet)):
-		return s.finish(pane, errTyping)
+		s.finish(pane, errTyping)
+		return
 	}
 	if atPrompt, _ := s.host.AtPrompt(pane); atPrompt {
-		return s.finish(pane, errNoAgentRunning)
+		s.finish(pane, errNoAgentRunning)
+		return
 	}
 	if !shown {
 		a.steady = nil
-		return s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		return
 	}
 	if !d.Equal(a.steady) {
 		a.steady, a.steadyAt = &d, s.now()
 	}
 	if a.done != nil {
 		if !a.done(d) {
-			return s.expire(pane, a, errNoEffect)
+			s.expire(pane, a, errNoEffect)
+			return
 		}
 		a.done = nil
 	}
 	step, err := a.plan.Next(d)
 	switch {
 	case errors.Is(err, agentdialog.ErrOtherScreen):
-		return s.expire(pane, a, err)
+		s.expire(pane, a, err)
+		return
 	case err != nil:
-		return s.finish(pane, err)
+		s.finish(pane, err)
+		return
 	}
 	if settled := a.steadyAt.Add(answerSettle); s.now().Before(settled) {
 		s.wake(settled)
-		return s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		return
 	}
 	if !s.host.TypeAt(pane, version, step.Key, step.Text) {
 		// The screen has changed since, which brings advance back.
-		return s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		return
 	}
 	s.activity.typed(pane)
 	a.typed, a.done, a.submitted = true, step.Done, step.Final
 	a.deadline = s.now().Add(answerStep)
 	s.wake(a.deadline)
-	return nil
 }
 
 // expire fails the answer once its deadline has passed.
-func (s *answerService) expire(pane domain.PaneID, a *answering, err error) *domain.Session {
+func (s *answerService) expire(pane domain.PaneID, a *answering, err error) {
 	if s.now().Before(a.deadline) {
 		s.wake(a.deadline)
-		return nil
+		return
 	}
-	return s.finish(pane, err)
+	s.finish(pane, err)
 }
 
-func (s *answerService) finish(pane domain.PaneID, err error) *domain.Session {
+func (s *answerService) finish(pane domain.PaneID, err error) {
 	a := s.open[pane]
 	delete(s.open, pane)
 	if err != nil {
@@ -182,13 +193,10 @@ func (s *answerService) finish(pane domain.PaneID, err error) *domain.Session {
 			err = fmt.Errorf("%w; the answer is only partly filled in, and was not submitted", err)
 		}
 		a.reply(domain.Result{Err: err})
-		return nil
+		return
 	}
+	s.agents.answered(pane, a.call)
 	a.reply(domain.Result{})
-	if sess, changed := s.agents.answered(pane, a.call); changed {
-		return sess
-	}
-	return nil
 }
 
 func (s *answerService) due() <-chan time.Time { return s.timer }
@@ -199,17 +207,12 @@ func (s *answerService) wake(at time.Time) {
 	}
 }
 
-// tick looks at every open answer again, returning the sessions whose windows
-// changed.
-func (s *answerService) tick() []*domain.Session {
+// tick looks at every open answer again.
+func (s *answerService) tick() {
 	s.timer = nil
-	var changed []*domain.Session
 	for pane := range s.open {
-		if sess := s.advance(pane); sess != nil {
-			changed = append(changed, sess)
-		}
+		s.advance(pane)
 	}
-	return changed
 }
 
 func (s *answerService) forget(pane domain.PaneID) {

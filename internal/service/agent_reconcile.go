@@ -33,6 +33,7 @@ type reconcileService struct {
 	changed bool
 	news    int
 	timer   <-chan time.Time
+	timerAt time.Time
 }
 
 // screenSight is zero for a screen with no agent on it.
@@ -40,6 +41,10 @@ type screenSight struct {
 	harness string
 	state   domain.AgentState
 	sure    bool
+	// at is when it was noticed, and was the state it showed before this one,
+	// if of the same harness.
+	at  time.Time
+	was domain.AgentState
 }
 
 // finding is what must have happened to the window's agent on harness for its
@@ -59,6 +64,11 @@ type dispute struct {
 // moment to show.
 const screenGrace = 2 * time.Second
 
+// blinkGrace is how long a screen at rest must show work before it counts where
+// nothing else tells. A title can say so for an instant as an agent starts, and
+// one that worked is done after.
+const blinkGrace = 300 * time.Millisecond
+
 func newReconcileService(life *lifeService, now func() time.Time, after func(time.Duration) <-chan time.Time) *reconcileService {
 	return &reconcileService{
 		life: life, now: now, after: after,
@@ -72,9 +82,28 @@ func (r *reconcileService) sighted(n domain.PaneNotice) {
 	if n.AtPrompt {
 		r.left(n.Pane)
 	}
-	r.screens[n.Pane] = screenSight{}
+	before, now := r.screens[n.Pane], screenSight{}
 	if n.Agent != domain.AgentNone {
-		r.screens[n.Pane] = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure}
+		now = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure, at: r.now()}
+		switch {
+		case before.harness != now.harness:
+		case before.state == now.state:
+			now.was = before.was
+		default:
+			now.was = before.state
+		}
+	}
+	r.screens[n.Pane] = now
+	if before.state == domain.AgentBlocked && now.state == domain.AgentWorking {
+		r.answered(n.Pane, before.at)
+	}
+}
+
+// answered needs no grace: whatever asked had its dialog on the screen by the
+// given time, and that has made way for work.
+func (r *reconcileService) answered(pane domain.PaneID, shown time.Time) {
+	if f := r.amiss(pane); f.claim == (lifecycle.NobodyWaits{}) {
+		r.correct(pane, f, shown)
 	}
 }
 
@@ -147,10 +176,13 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	return finding{screen.harness, claim}
 }
 
-// grace is how long to wait for reports, if there are any to be had.
-func (r *reconcileService) grace(pane domain.PaneID) time.Duration {
-	if r.reported[pane] {
+// grace is how long f must hold, to wait for reports if there are any to be had.
+func (r *reconcileService) grace(pane domain.PaneID, f finding) time.Duration {
+	switch {
+	case r.reported[pane]:
 		return screenGrace
+	case f.claim == (lifecycle.PromptTaken{}) && r.screens[pane].was == domain.AgentIdle:
+		return blinkGrace
 	}
 	return 0
 }
@@ -171,9 +203,7 @@ func (r *reconcileService) check() {
 	}
 	for pane := range r.screens {
 		r.noteReported(pane)
-		if r.grace(pane) == 0 {
-			r.settle(pane)
-		}
+		r.settle(pane, 0)
 		switch amiss := r.amiss(pane); {
 		case amiss == finding{}:
 			delete(r.apart, pane)
@@ -188,17 +218,11 @@ func (r *reconcileService) check() {
 func (r *reconcileService) due() <-chan time.Time { return r.timer }
 
 func (r *reconcileService) schedule() {
-	if r.timer != nil {
-		return
-	}
-	var first time.Time
-	for _, d := range r.apart {
-		if first.IsZero() || d.since.Before(first) {
-			first = d.since
+	for pane, d := range r.apart {
+		at := d.since.Add(r.grace(pane, d.finding))
+		if r.timer == nil || at.Before(r.timerAt) {
+			r.timer, r.timerAt = r.after(at.Sub(r.now())), at
 		}
-	}
-	if !first.IsZero() {
-		r.timer = r.after(first.Add(screenGrace).Sub(r.now()))
 	}
 }
 
@@ -208,27 +232,31 @@ func (r *reconcileService) tick() {
 	r.timer = nil
 	now := r.now()
 	for pane, d := range r.apart {
-		if now.Sub(d.since) >= screenGrace {
+		if held := now.Sub(d.since); held >= r.grace(pane, d.finding) {
 			delete(r.apart, pane)
-			r.settle(pane)
+			r.settle(pane, held)
 		}
 	}
 	r.schedule()
 }
 
-// settle corrects all it can, as one thing can show another: a turn cut short
-// while it asked.
-func (r *reconcileService) settle(pane domain.PaneID) {
-	for f := r.amiss(pane); f != (finding{}) && r.correct(pane, f); {
-		f = r.amiss(pane)
+// settle corrects all that needs no more than the time held, as one thing can
+// show another: a turn cut short while it asked.
+func (r *reconcileService) settle(pane domain.PaneID, held time.Duration) {
+	for {
+		f := r.amiss(pane)
+		grace := r.grace(pane, f)
+		if f == (finding{}) || grace > held || !r.correct(pane, f, r.now().Add(-grace)) {
+			return
+		}
 	}
 }
 
-// correct reports whether it changed anything. What it says counts as of when
-// the grace began: the screen has had no time to show what was reported since.
-func (r *reconcileService) correct(pane domain.PaneID, f finding) bool {
+// correct reports whether it changed anything. What it says counts as of a time
+// after which the screen may not show yet what was reported.
+func (r *reconcileService) correct(pane domain.PaneID, f finding, asOf time.Time) bool {
 	if !r.life.take(lifecycle.Observation{
-		Who: lifecycle.Origin{Window: paneWindow(pane), Harness: f.harness}, At: r.now().Add(-r.grace(pane)), What: f.claim,
+		Who: lifecycle.Origin{Window: paneWindow(pane), Harness: f.harness}, At: asOf, What: f.claim,
 	}) {
 		return false
 	}

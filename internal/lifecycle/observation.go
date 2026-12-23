@@ -129,7 +129,10 @@ type StillWaits struct {
 
 // Settled says a person answered a request, or that it went away.
 type Settled struct {
-	Request   agent.RequestID
+	Request agent.RequestID
+	// Call is for one who knows which call the request was about but not its
+	// name. The call itself goes on.
+	Call      agent.ToolCallID
 	Withdrawn bool
 }
 

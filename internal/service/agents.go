@@ -1,7 +1,6 @@
 package service
 
 import (
-	"errors"
 	"slices"
 	"time"
 
@@ -9,140 +8,114 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-var errNestedAgent = errors.New("the report is from an agent that the window's own agent runs")
-
-// agentService keeps a track of the agent in each pane, shows it on the pane's
-// window and works out whom to tell when an agent needs someone.
+// agentService puts what lifeService knows of the agents in each pane on the
+// pane's window, and works out whom to tell when one needs someone.
 type agentService struct {
 	server *domain.Server
+	life   *lifeService
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time
-	tracks map[domain.PaneID]agentTrack
+	shows  map[domain.PaneID]*agentShow
+	// changed is set when a show may have, and news is lifeService's as of the
+	// last refresh.
+	changed bool
+	news    int
 	// sent is what clients were last sent.
 	sent []domain.WindowInfo
-	// changed is set until compareService has looked.
-	changed bool
-	// timer fires when the subagent that finished longest ago may be due to go.
-	timer <-chan time.Time
+	// timer fires when time alone may change what shows.
+	timer   <-chan time.Time
+	timerAt time.Time
 }
 
-func newAgentService(server *domain.Server, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
-	return &agentService{server: server, now: now, after: after, tracks: make(map[domain.PaneID]agentTrack)}
+func newAgentService(server *domain.Server, life *lifeService, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
+	return &agentService{server: server, life: life, now: now, after: after, shows: make(map[domain.PaneID]*agentShow)}
 }
 
-// report returns the session whose window changed, if one did.
-func (a *agentService) report(r domain.ReportAgent) (*domain.Session, bool, error) {
-	sess, ok := a.server.SessionForPane(r.Pane)
-	if !ok {
-		return nil, false, errWindowGone
+func (a *agentService) show(pane domain.PaneID) *agentShow {
+	if a.shows[pane] == nil {
+		a.shows[pane] = newAgentShow(pane, a.life.life)
 	}
-	track, outcome := a.tracks[r.Pane].report(r, a.now())
-	a.tracks[r.Pane] = track
-	switch outcome {
-	case reportNested:
-		return nil, false, errNestedAgent
-	case reportOrphaned:
-		return nil, false, nil
-	case reportOvertaken:
-		return sess, a.show(sess, r.Pane), nil
-	}
-	a.scheduleExpiry()
-	fresh := r.Task == nil && (r.NewConversation || r.State == domain.AgentNone)
-	changed := fresh && sess.DescribeAgent(r.Pane, "")
-	return sess, a.show(sess, r.Pane) || changed, nil
-}
-
-// sighted returns the session whose window changed, if one did.
-func (a *agentService) sighted(n domain.PaneNotice) (*domain.Session, bool) {
-	sess, ok := a.server.SessionForPane(n.Pane)
-	if !ok {
-		return nil, false
-	}
-	a.tracks[n.Pane] = a.tracks[n.Pane].sighted(n, a.now())
-	return sess, a.show(sess, n.Pane)
-}
-
-func (a *agentService) show(sess *domain.Session, pane domain.PaneID) bool {
 	a.changed = true
-	return sess.SetAgent(pane, a.tracks[pane].agent(), a.now(), a.watched(sess, pane))
+	return a.shows[pane]
 }
 
-// view is what a pane's agent shows as.
-func (a *agentService) view(pane domain.PaneID) agentView {
-	t := a.tracks[pane]
-	v := agentView{state: t.agent().State}
-	for _, x := range t.tasks {
-		if !x.Finished() {
-			v.subagents++
-		}
+// observed takes in what lifeService does not keep of c. news says whether
+// lifeService made anything of it.
+func (a *agentService) observed(c domain.ObserveAgent, news bool) {
+	s := a.show(c.Pane)
+	if news {
+		s.atPrompt = false
 	}
-	return v
-}
-
-func (a *agentService) due() <-chan time.Time {
-	return a.timer
-}
-
-func (a *agentService) scheduleExpiry() {
-	if a.timer != nil {
-		return // set for a subagent that finished earlier
-	}
-	var first time.Time
-	for _, t := range a.tracks {
-		if at := t.firstFinished(); first.IsZero() || !at.IsZero() && at.Before(first) {
-			first = at
-		}
-	}
-	if !first.IsZero() {
-		a.timer = a.after(first.Add(taskLinger).Sub(a.now()))
+	if c.Call != nil {
+		s.noteCall(*c.Call)
 	}
 }
 
-// expire drops the subagents that finished taskLinger ago and returns the
-// sessions whose windows changed.
-func (a *agentService) expire() []*domain.Session {
-	a.timer = nil
-	by := a.now().Add(-taskLinger)
+func (a *agentService) sighted(n domain.PaneNotice) { a.show(n.Pane).sighted(n) }
+
+// refresh returns the sessions whose windows changed.
+func (a *agentService) refresh() []*domain.Session {
+	if !a.changed && a.news == a.life.news {
+		return nil
+	}
+	a.changed, a.news = false, a.life.news
+	now := a.now()
 	var changed []*domain.Session
-	for pane, t := range a.tracks {
-		next := t.forgetFinished(by)
-		if len(next.tasks) == len(t.tasks) {
+	var next time.Time
+	for pane, s := range a.shows {
+		sess, ok := a.server.SessionForPane(pane)
+		if !ok {
 			continue
 		}
-		a.tracks[pane] = next
-		if sess, ok := a.server.SessionForPane(pane); ok && a.show(sess, pane) {
+		shown, afresh := s.agent(now)
+		cleared := afresh && sess.DescribeAgent(pane, "")
+		if sess.SetAgent(pane, shown, now, a.watched(sess, pane)) || cleared {
 			changed = append(changed, sess)
 		}
+		if at := s.due(now); !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
 	}
-	a.scheduleExpiry()
+	if !next.IsZero() && (a.timer == nil || next.Before(a.timerAt)) {
+		a.timer, a.timerAt = a.after(next.Sub(now)), next
+	}
 	return changed
 }
 
-func (a *agentService) forget(pane domain.PaneID) {
-	delete(a.tracks, pane)
-}
+func (a *agentService) due() <-chan time.Time { return a.timer }
 
+// tick has the next refresh look at everything.
+func (a *agentService) tick() { a.timer, a.changed = nil, true }
+
+func (a *agentService) forget(pane domain.PaneID) { delete(a.shows, pane) }
+
+// driver goes by the kind seen on the screen, as the dialog was read for that.
 func (a *agentService) driver(pane domain.PaneID) (agentdialog.Driver, bool) {
-	return a.tracks[pane].driver()
+	if s := a.shows[pane]; s != nil {
+		return agentdialog.For(s.seen.kind)
+	}
+	return nil, false
 }
 
 // question also returns the ID of the call that asks it.
 func (a *agentService) question(pane domain.PaneID) (*domain.Question, string) {
-	return a.tracks[pane].question()
+	if s := a.shows[pane]; s != nil {
+		q, call, _ := s.question()
+		return q, call
+	}
+	return nil, ""
 }
 
 func (a *agentService) hasCall(pane domain.PaneID, call string) bool {
-	return slices.ContainsFunc(a.tracks[pane].calls, func(c openCall) bool { return c.ID == call })
+	s := a.shows[pane]
+	return s != nil && slices.ContainsFunc(s.openCalls(), func(c openCall) bool { return c.ID == call })
 }
 
-// answered forgets the call behind a question, before a hook says it is over.
-func (a *agentService) answered(pane domain.PaneID, call string) (*domain.Session, bool) {
-	sess, ok := a.server.SessionForPane(pane)
-	if !ok {
-		return nil, false
-	}
-	a.tracks[pane] = a.tracks[pane].endCalls(func(c openCall) bool { return c.ID == call })
-	return sess, a.show(sess, pane)
+// answered drops the question that a call asked, before a hook says it is over.
+func (a *agentService) answered(pane domain.PaneID, call string) {
+	s := a.show(pane)
+	delete(s.calls, call)
+	a.life.answered(s.lead, call)
 }
 
 // watched means the pane's window has focus in a session a client shows, in

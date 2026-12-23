@@ -44,7 +44,6 @@ type Service struct {
 	agents    *agentService
 	life      *lifeService
 	reconcile *reconcileService
-	compare   *compareService
 	answers   *answerService
 	prompts   *promptService
 	// dirty lists sessions whose layout must be republished.
@@ -66,8 +65,8 @@ func New(host PaneHost, opts Options) *Service {
 	windows := newWindowService(server, host, layout, opts.Title)
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
-	agents := newAgentService(server, opts.Now, opts.After)
 	life := newLifeService(opts.Processes, opts.Now)
+	agents := newAgentService(server, life, opts.Now, opts.After)
 	return &Service{
 		host:      host,
 		inbox:     queue.New[request](),
@@ -83,7 +82,6 @@ func New(host PaneHost, opts Options) *Service {
 		agents:    agents,
 		life:      life,
 		reconcile: newReconcileService(life, opts.Now, opts.After),
-		compare:   newCompareService(server, agents, life, opts.Now, opts.After),
 		answers:   newAnswerService(server, host, agents, activity, opts.Now, opts.After),
 		prompts:   newPromptService(server, host, activity, opts.Now, opts.After),
 		dirty:     make(map[domain.SessionID]bool),

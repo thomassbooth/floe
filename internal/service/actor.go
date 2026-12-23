@@ -67,13 +67,9 @@ func (s *Service) Run(ctx context.Context) error {
 				s.markDirty(sess.ID())
 			}
 		case <-s.agents.due():
-			for _, sess := range s.agents.expire() {
-				s.markDirty(sess.ID())
-			}
+			s.agents.tick()
 		case <-s.answers.due():
-			for _, sess := range s.answers.tick() {
-				s.markDirty(sess.ID())
-			}
+			s.answers.tick()
 		case <-s.prompts.due():
 			s.prompts.tick()
 		case <-s.host.Notices():
@@ -82,11 +78,8 @@ func (s *Service) Run(ctx context.Context) error {
 			s.life.takeEnded()
 		case <-s.reconcile.due():
 			s.reconcile.tick()
-		case <-s.compare.due():
-			s.compare.tick()
 		}
-		s.reconcile.check()
-		s.compare.check()
+		s.followAgents()
 		s.publish()
 	}
 	// Every session was ended on purpose: save that, so none come back.
@@ -119,9 +112,7 @@ func (s *Service) handle(req request) {
 		switch c := req.cmd.(type) {
 		case domain.AnswerAgent:
 			// Its result comes later, once the answer is in.
-			if sess := s.answers.start(c, req.answer); sess != nil {
-				s.markDirty(sess.ID())
-			}
+			s.answers.start(c, req.answer)
 			return
 		case domain.PromptAgent:
 			// Its result may come later, once the agent is ready.
@@ -177,6 +168,8 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 		}
 	case domain.Scripted:
 		return s.scripted(c)
+	case domain.ObserveAgent:
+		return s.observeAgent(c)
 	}
 	return domain.Result{Err: s.apply(client, cmd)}
 }
@@ -241,29 +234,6 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			return errWindowGone
 		}
 		s.clients.watch(client, c.Pane)
-		return nil
-	case domain.ReportAgent:
-		sess, changed, err := s.agents.report(c)
-		if err != nil {
-			return err
-		}
-		if c.Dir != "" {
-			s.host.SetAgentDir(c.Pane, c.Dir)
-		}
-		if changed {
-			s.markDirty(sess.ID())
-		}
-		return nil
-	case domain.ObserveAgent:
-		for _, o := range c.Observations {
-			if pane, ok := windowPane(o.Who.Window); ok {
-				if _, ok := s.server.SessionForPane(pane); !ok {
-					return errWindowGone
-				}
-			}
-		}
-		s.life.observe(c.Observations)
-		s.compare.heard(c.Observations)
 		return nil
 	case domain.DescribeAgent:
 		return s.describeAgent(c)
@@ -417,7 +387,6 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
 	s.reconcile.forget(exit.Pane)
-	s.compare.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
 	s.clients.forgetPane(exit.Pane)
@@ -480,10 +449,9 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			}
 		case domain.NoticeAgent:
 			s.reconcile.sighted(n)
-			s.compare.sighted(n)
-			if sess, changed := s.agents.sighted(n); changed {
-				s.markDirty(sess.ID())
-			}
+			s.agents.sighted(n)
+			// Each counts, even if the next one is here already.
+			s.followAgents()
 		case domain.NoticeClipboard:
 			for _, c := range s.server.ClientsOf(sess.ID()) {
 				s.clients.send(c, domain.ClipboardSet{Text: n.Text})
@@ -501,9 +469,7 @@ func (s *Service) paneOutput() {
 		}
 		sessions[sess.ID()] = true
 		s.clients.signalWatchers(p)
-		if sess := s.answers.advance(p); sess != nil {
-			s.markDirty(sess.ID())
-		}
+		s.answers.advance(p)
 		s.prompts.advance(p)
 		if s.activity.printed(sess, p) {
 			s.markDirty(sess.ID())

@@ -1,237 +1,279 @@
 package e2e
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
-
-	"github.com/thomassbooth/floe/internal/adapter/hooks"
+	"time"
 )
 
-// hookingAgent runs the hooks that it reads from its terminal, a line each, the
-// way Claude Code does, sets its title to what follows "title", or has floe
-// report the state that follows "report". It is named after the agent it stands
-// for, so floe takes it for that.
-const hookingAgent = `echo "agent $$ ready"
-while read -r hook; do
-	case "$hook" in title*)
-		printf '\033]0;%s\007' "${hook#title }"
-		continue
-		;;
-	report*)
-		"$FLOE_BIN" agent report "${hook#report }" --kind claude
-		echo "reported ${hook#report }"
-		continue
-	esac
-	printf '%s' "$hook" | sh -c "$HOOK" >/dev/null
-	echo "ran $hook" | cut -c1-20
-done
-`
-
-// agentLog is what the server whose state is kept in a directory logged of agents.
-func agentLog(t *testing.T, state string) []string {
+// startPlayer runs a player in window 1. HOOKING stands for it in command.
+func startPlayer(t *testing.T, kind, command, ready string) *term {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(state, "floe", "server.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return regexp.MustCompile(`agent in pane .*`).FindAllString(string(raw), -1)
-}
-
-// startHookingAgent runs one of a kind by a command with HOOKING in its place. It returns a
-// way to run a hook in it and one to read what the server logged of agents.
-func startHookingAgent(t *testing.T, kind, command string) (tm *term, hook func(event, rest string), logged func() []string) {
-	t.Helper()
-	state := t.TempDir()
-	tm = launchWith(t, options{w: 100, h: 40, state: state})
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	dir, err := os.MkdirTemp("/tmp", "mx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	writeProgram(t, filepath.Join(dir, kind), hookingAgent)
-	if err := os.WriteFile(filepath.Join(dir, "hook"), []byte(strings.Replace(hooks.ClaudeCommand, "--kind claude", "--kind "+kind, 1)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	logged = func() []string { return agentLog(t, state) }
-	n := 0
-	hook = func(event, rest string) {
-		t.Helper()
-		n++
-		tm.typeLine(fmt.Sprintf(`{"n":%d,"session_id":"c1","hook_event_name":%q%s}`, n, event, rest))
-		tm.waitFor(fmt.Sprintf(`ran {"n":%d,`, n))
-	}
-	tm.typeLine(strings.Replace(command, "HOOKING", fmt.Sprintf(`HOOK="$(cat %s/hook)" %s/%s`, dir, dir, kind), 1))
-	tm.waitFor("ready")
-	return tm, hook, logged
+	tm.typeLine(strings.Replace(command, "HOOKING", playerProgram(t, kind), 1))
+	tm.waitFor(ready)
+	return tm
 }
+
+func startClaude(t *testing.T) *term {
+	tm := startPlayer(t, "claude", "HOOKING", "manual mode on")
+	tm.waitSidebar("▌○ 1 claude")
+	return tm
+}
+
+// leaveWindow opens and focuses window 2, so that what the agent in window 1
+// comes to is for floe to tell.
+func (tm *term) leaveWindow() {
+	tm.t.Helper()
+	tm.prefix("|")
+	tm.waitFor(" 2 sh ")
+}
+
+func (tm *term) waitStatusOf(target, want string) {
+	tm.t.Helper()
+	tm.waitUntil(target+" to be "+want, func(string) bool { return strings.Contains(tm.agentStatus(target), want) })
+}
+
+// staysFor checks that ok holds for a while.
+func (tm *term) staysFor(d time.Duration, what string, ok func() bool) {
+	tm.t.Helper()
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if !ok() {
+			tm.t.Fatalf("%s did not last:\n%s\n%s", what, tm.mustFloe("agent", "list"), tm.screen())
+		}
+	}
+}
+
+const (
+	surveyLaunched = `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Survey the tests","subagent_type":"Explore","run_in_background":true},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Survey the tests"}}`
+	surveyRunning  = `{"hook_event_name":"Stop","background_tasks":[{"id":"a1","type":"subagent","status":"running","description":"Survey the tests","agent_type":"Explore"}]}`
+)
 
 // Claude Code runs no hook when it is given permission, only once the call it
 // was for is over, which can take long.
 func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
-	tm, hook, logged := startHookingAgent(t, "claude", "HOOKING")
-	hook("SessionStart", `,"source":"startup"`)
-	hook("UserPromptSubmit", `,"prompt_id":"p1"`)
-	hook("PreToolUse", `,"prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}`)
-	hook("PermissionRequest", `,"prompt_id":"p1","tool_name":"Bash","tool_input":{}`)
-	tm.waitUntil("the difference in the log", func(string) bool { return len(logged()) == 1 })
-	tm.typeLine("title ⠂ Build")
-	tm.waitUntil("both to agree", func(string) bool { return len(logged()) == 3 })
-	got := logged()
-	if want := "agent in pane 1: its screen says working, so took in a lifecycle.NobodyWaits"; !strings.HasPrefix(got[1], want) {
-		t.Errorf("logged %q, want %q", got[1], want)
-	}
-	if !strings.HasPrefix(got[2], "agent in pane 1: both say working") {
-		t.Errorf("logged %q, want both to agree", got[2])
+	tm := startClaude(t)
+	tm.does(1, "draw work")
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1"}`)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}}`)
+	tm.hook(1, `{"hook_event_name":"PermissionRequest","prompt_id":"p1","tool_name":"Bash","tool_input":{}}`)
+	tm.waitSidebar("▌? 1 claude")
+	tm.does(1, "draw ask")
+	tm.staysFor(time.Second, "asking", func() bool { return tm.sidebarRow("▌? 1 claude") >= 0 })
+	tm.does(1, "draw work")
+	tm.waitSidebar("▌• 1 claude")
+}
+
+// Its title says that it rests as soon as it is about to ask, before there is
+// any dialog, and its hook can take a moment to say so.
+func TestAnAgentAboutToAskIsNotDone(t *testing.T) {
+	tm := startClaude(t)
+	tm.leaveWindow()
+	tm.does(1, "work")
+	tm.waitSidebar(" • 1 claude")
+	time.Sleep(time.Second) // for floe to have seen it at work
+	tm.does(1, "draw rest")
+	tm.staysFor(1200*time.Millisecond, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "working") })
+	tm.hook(1, `{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{}}`)
+	tm.does(1, "draw ask")
+	tm.waitNotification("floe: claude in 1:1 needs you")
+	tm.waitSidebar(" ? 1 claude")
+	if got := tm.shownNotifications(); len(got) != 1 {
+		t.Errorf("want one notification, that it needs someone: %q", got)
 	}
 }
 
-func TestCodexsHooksReachItsLifecycle(t *testing.T) {
-	tm, hook, logged := startHookingAgent(t, "codex", "HOOKING")
-	hook("SessionStart", `,"source":"startup"`)
-	hook("UserPromptSubmit", `,"turn_id":"t1"`)
-	hook("PreToolUse", `,"turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"}`)
-	hook("PermissionRequest", `,"turn_id":"t1","tool_name":"Bash","tool_input":{"command":"make","description":"Build"}`)
-	last := func(want string) func(string) bool {
-		return func(string) bool {
-			l := logged()
-			return len(l) > 0 && strings.Contains(l[len(l)-1], want)
-		}
+func TestAnAgentNeedsSomeoneOnceItsSubagentDoes(t *testing.T) {
+	tm := startClaude(t)
+	tm.leaveWindow()
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+	tm.hook(1, surveyLaunched)
+	tm.hook(1, surveyRunning)
+	tm.waitSidebar("   └ • Survey the tests")
+	if got := tm.agentStatus("1:1"); !strings.Contains(got, "working") {
+		t.Fatalf("while a subagent works: %q", got)
 	}
-	tm.waitUntil("it to ask", last("by its lifecycle blocked; last heard lifecycle.Asked"))
-	hook("PostToolUse", `,"turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"},"tool_response":""`)
-	tm.waitUntil("the call to settle that", last("by its lifecycle working; last heard lifecycle.ToolEnded"))
-	hook("Stop", `,"turn_id":"t1"`)
-	tm.waitUntil("both to agree", last("both say idle"))
+	tm.hook(1, `{"hook_event_name":"PermissionRequest","agent_id":"a1","agent_type":"Explore","tool_name":"Bash","tool_input":{"command":"make"}}`)
+	tm.does(1, "draw ask")
+	tm.waitSidebar(" ? 1 claude")
+	tm.waitSidebar("   └ ? Survey the tests")
+	t.Logf("asking:\n%s", tm.screen())
+	tm.waitNotification("floe: claude in 1:1 needs you")
+	if got := tm.shownNotifications(); len(got) != 1 {
+		t.Errorf("want one notification: %q", got)
+	}
 }
 
-// tellingAgent says what state it is in, as its terminal tells it to: itself, or
-// by a shell that is gone at once.
-const tellingAgent = `echo "teller ready"
-while read -r how state message; do
-	set -- agent report "$state" --kind teller --message "$message"
-	case "$how" in
-	itself) "$FLOE_BIN" "$@" ;;
-	shell) sh -c '"$FLOE_BIN" "$@"; true' sh "$@" ;;
-	quit) exit ;;
-	esac
-	echo "code=$? $state"
-done
-`
+// Its end wakes Claude Code a moment later.
+func TestAnAgentIsDoneOnceForItsLastSubagent(t *testing.T) {
+	tm := startClaude(t)
+	tm.leaveWindow()
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+	tm.hook(1, surveyLaunched)
+	tm.hook(1, surveyRunning)
+	tm.hook(1, `{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore"}`)
+	tm.waitSidebar("   └ ✓ Survey the tests")
+	tm.does(1, "work")
+	tm.staysFor(2500*time.Millisecond, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "working") })
+	tm.hook(1, `{"hook_event_name":"Stop","background_tasks":[]}`)
+	tm.does(1, "draw rest")
+	tm.waitNotification("floe: claude in 1:1 is done")
+	if got := tm.shownNotifications(); len(got) != 1 {
+		t.Errorf("want one notification: %q", got)
+	}
+}
+
+// What it waited for goes with its turn, and no hook tells of each.
+func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
+	tm := startClaude(t)
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"Map it","subagent_type":"Plan"}}`)
+	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"Plan"}`)
+	tm.waitSidebar("▌  └ • Map it")
+	tm.hook(1, `{"hook_event_name":"Interrupt","source":"user"}`)
+	tm.waitSidebar("▌  └ ✓ Map it")
+	tm.waitSidebar("▌○ 1 claude")
+}
+
+// By default Codex's hooks do not reach floe, so its screen has to do.
+func TestCodexGoesByItsScreenAlone(t *testing.T) {
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	for _, look := range []struct{ draw, shows string }{{"rest", "○"}, {"work", "•"}, {"ask", "?"}, {"work", "•"}, {"rest", "✓"}} {
+		tm.does(1, "draw "+look.draw)
+		tm.waitSidebar(" " + look.shows + " 1 codex")
+	}
+	tm.waitNotification("floe: codex in 1:1 is done")
+	if got := tm.shownNotifications(); len(got) != 2 {
+		t.Errorf("want two notifications, that it asked and that it is done: %q", got)
+	}
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "codex  done")
+}
+
+func TestCodexThatOnlyStartsIsNotDone(t *testing.T) {
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "codex  idle")
+	tm.does(1, "start")
+	tm.staysFor(1500*time.Millisecond, "idle", func() bool { return strings.Contains(tm.agentStatus("1:1"), "codex  idle") })
+	if got := tm.shownNotifications(); len(got) > 0 {
+		t.Errorf("notified: %q", got)
+	}
+}
+
+func TestCodexsHooksShowOnItsWindow(t *testing.T) {
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.does(1, "draw rest")
+	tm.waitSidebar("▌○ 1 codex")
+	tm.leaveWindow()
+	tm.codexHook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+	tm.waitSidebar(" • 1 codex")
+	tm.does(1, "draw work")
+	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"}}`)
+	tm.codexHook(1, `{"hook_event_name":"PermissionRequest","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"make","description":"Build"}}`)
+	tm.waitSidebar(" ? 1 codex")
+	tm.codexHook(1, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"},"tool_response":""}`)
+	tm.waitSidebar(" • 1 codex")
+
+	// It rests while a subagent goes on, which its screen does not show.
+	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c2","tool_input":{"message":"Survey the tests"}}`)
+	tm.codexHook(1, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c2","tool_input":{"message":"Survey the tests"},"tool_response":"{\"agent_id\":\"k1\",\"nickname\":\"Archimedes\"}"}`)
+	tm.codexHook(1, `{"hook_event_name":"SubagentStart","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
+	tm.codexHook(1, `{"hook_event_name":"Stop","turn_id":"t1"}`)
+	tm.does(1, "draw rest")
+	tm.waitSidebar("   └ • Survey the tests")
+	tm.staysFor(3*time.Second, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "codex  working") })
+	t.Logf("a subagent goes on:\n%s", tm.screen())
+	tm.codexHook(1, `{"hook_event_name":"SubagentStop","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
+	tm.waitSidebar(" ✓ 1 codex")
+	tm.waitNotification("floe: codex in 1:1 is done")
+	if got := tm.shownNotifications(); len(got) != 2 {
+		t.Errorf("want two notifications, that it asked and that it is done: %q", got)
+	}
+}
 
 // An agent that floe does not know reports no more than what state it is in.
-// After each state a hook that says nothing to the lifecycle tells the old
-// tracking that it is idle, so that the log says what the lifecycle makes of it.
-func TestAnAgentsReportsOfItsStateReachItsLifecycle(t *testing.T) {
-	state := t.TempDir()
-	tm := launchWith(t, options{w: 100, h: 40, state: state})
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	dir, err := os.MkdirTemp("/tmp", "mx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	writeProgram(t, filepath.Join(dir, "teller"), tellingAgent)
-	tm.typeLine(dir + "/teller")
-	tm.waitFor("ready")
-
-	lines, said := 0, 0
-	logs := func(want string) {
+func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
+	tm := startPlayer(t, "teller", "HOOKING "+plainPlayer, "ready")
+	says := func(shell bool, state, message, want string) {
 		t.Helper()
-		lines++
-		tm.waitUntil(want+" in the log", func(string) bool { return len(agentLog(t, state)) >= lines })
-		if got := agentLog(t, state); len(got) != lines || !strings.HasPrefix(got[lines-1], "agent in pane 1: "+want) {
-			t.Fatalf("logged %q, want %q last", got, want)
+		tm.play("1", playerRequest{Args: reportArgs(state, "teller", message), Shell: shell})
+		if got := tm.agentStatus("1:1"); !strings.Contains(got, want) || (want == "") != (got == "") {
+			t.Fatalf("after %s: %q, want %q", state, got, want)
 		}
 	}
-	says := func(how, st string) {
-		t.Helper()
-		said++
-		tm.typeLine(how + " " + st)
-		tm.waitUntil("it to say "+st, func(screen string) bool { return strings.Count(screen, "code=0 ") == said })
+	says(false, "working", "", "teller  working")
+	says(false, "blocked", "Allow it?", "teller  blocked")
+	if out := tm.mustFloe("agent", "list"); !strings.Contains(out, "Allow it?") {
+		t.Errorf("want what it asks in\n%s", out)
 	}
-	is := func(st string) {
-		t.Helper()
-		tm.session("", "Notification", `,"notification_type":"idle_prompt"`)
-		logs("shown as idle, but by its lifecycle " + st + "; last heard lifecycle.NowIs")
-	}
-
-	says("itself", "working")
-	is("working")
-	says("itself", "blocked Allow it?")
-	logs("both say blocked")
-	is("blocked")
-	// The shell it reports by ends long before this is logged.
-	says("shell", "working")
-	logs("both say working")
-	is("working")
-	says("shell", "idle")
-	logs("both say idle")
-	says("itself", "working")
-	is("working")
-	says("itself", "none")
-	logs("both say none")
+	// The shell it reports by is gone at once, and the agent is not.
+	says(true, "working", "", "teller  working")
+	says(true, "idle", "", "teller  idle")
+	tm.staysFor(time.Second, "idle", func() bool { return strings.Contains(tm.agentStatus("1:1"), "idle") })
+	says(false, "working", "", "teller  working")
+	says(false, "none", "", "")
 
 	// It goes on after all, and then exits without a word.
-	says("shell", "working")
-	is("working")
-	tm.typeLine("quit")
-	logs("both say none")
+	says(true, "working", "", "teller  working")
+	tm.typeLine("exit")
+	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
 }
 
 // An agent with hooks of floe's can have others of its user's.
 func TestAnAgentWithHooksThatAlsoReportsItsStateIsOne(t *testing.T) {
-	tm, hook, logged := startHookingAgent(t, "claude", "(HOOKING; cat)")
-	hook("SessionStart", `,"source":"startup"`)
-	hook("UserPromptSubmit", `,"prompt_id":"p1"`)
-	tm.typeLine("report working")
-	tm.waitFor("reported working")
-	hook("Stop", `,"prompt_id":"p1"`)
-	// Too late to say anything, but the old tracking goes by it. A second
-	// agent would still work.
-	hook("PostToolUse", `,"prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}`)
-	tm.waitUntil("the difference in the log", func(string) bool { return len(logged()) == 1 })
-	if want := "agent in pane 1: shown as working, but by its lifecycle idle"; !strings.HasPrefix(logged()[0], want) {
-		t.Fatalf("logged %q, want %q", logged(), want)
+	// In a subshell, floe does not see that it is an agent.
+	tm := startPlayer(t, "claude", "(HOOKING "+plainPlayer+"; cat)", "ready")
+	tm.hook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1"}`)
+	tm.reportFrom(1, "working", "claude", "")
+	tm.waitStatusOf("1:1", "claude  working")
+	tm.hook(1, `{"hook_event_name":"Stop","prompt_id":"p1"}`)
+	// A second agent would still work.
+	tm.waitStatusOf("1:1", "claude  idle")
+	// Late news of the turn that is over changes nothing.
+	tm.hook(1, `{"hook_event_name":"PostToolUse","prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}}`)
+	if got := tm.agentStatus("1:1"); !strings.Contains(got, "claude  idle") {
+		t.Fatalf("after late news: %q", got)
 	}
 }
 
-// What floe shows of an agent and what its lifecycle makes of it are compared
-// in the server's log, until the second takes over.
-func TestTheServerLogSaysWhereAnAgentsLifecycleDiffers(t *testing.T) {
-	// In a subshell, floe does not see that it is an agent.
-	tm, hook, logged := startHookingAgent(t, "claude", "(HOOKING; cat)")
+// No hook tells that it was killed. The program that takes its place keeps the
+// shell's prompt away, so the screen does not either.
+func TestAnAgentThatIsKilledIsGone(t *testing.T) {
+	tm := startPlayer(t, "claude", "(HOOKING "+plainPlayer+"; cat)", "ready")
 	started := regexp.MustCompile(`agent (\d+) ready`).FindStringSubmatch(tm.screen())
-	hook("SessionStart", `,"source":"startup"`)
-	hook("UserPromptSubmit", `,"prompt_id":"p1"`)
-	hook("PreToolUse", `,"prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}`)
-	// Only the lifecycle takes this one in.
-	hook("PermissionRequest", `,"prompt_id":"p1","tool_name":"Bash","tool_input":{}`)
-	want := "agent in pane 1: shown as working, but by its lifecycle blocked; last heard lifecycle.Asked"
-	tm.waitUntil("the difference in the log", func(string) bool { return len(logged()) == 1 })
-	if got := logged(); !strings.HasPrefix(got[0], want) {
-		t.Fatalf("logged %q, want %q", got, want)
+	tm.hook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+	tm.waitSidebar("▌• 1 ")
+	pid, err := strconv.Atoi(started[1])
+	if err != nil {
+		t.Fatal(err)
 	}
-	hook("PostToolUse", `,"prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}`)
-	tm.waitUntil("both to agree", func(string) bool { return len(logged()) == 2 })
-
-	// It is killed, which no hook tells of. The program that takes its place
-	// keeps the shell's prompt away, so only the lifecycle knows.
-	pid, _ := strconv.Atoi(started[1])
 	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	tm.waitUntil("its end in the log", func(string) bool { return len(logged()) == 3 })
-	want = "agent in pane 1: shown as working, but by its lifecycle none; last heard lifecycle.ToolEnded"
-	if got := logged(); !strings.HasPrefix(got[1], "agent in pane 1: both say working, after") || !strings.HasPrefix(got[2], want) {
-		t.Fatalf("logged %q, want %q last", got, want)
+	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
+	tm.waitCell(0, 0, "╭")
+}
+
+// An agent that says it is done for good may show on the screen for a moment.
+func TestAnAgentThatSaysGoodbyeDoesNotComeBack(t *testing.T) {
+	tm := startClaude(t)
+	tm.hook(1, `{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}`)
+	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
+	tm.staysFor(500*time.Millisecond, "its absence", func() bool { return tm.agentStatus("1:1") == "" })
+	tm.typeLine("exit")
+	tm.waitPrompts(1)
+	if got := tm.agentStatus("1:1"); got != "" {
+		t.Fatalf("it came back: %q", got)
 	}
 }

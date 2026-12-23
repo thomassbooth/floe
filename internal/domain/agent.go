@@ -145,9 +145,7 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	if next.Question.Same(old.Question) {
 		next.Question = old.Question
 	}
-	if len(next.Tasks) == 0 {
-		next.Tasks = nil
-	}
+	next.Tasks = cleanTasks(next.Tasks)
 	if next.State != old.State {
 		next.Since = now
 		switch {

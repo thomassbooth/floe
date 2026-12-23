@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"log"
+	"slices"
 	"strconv"
 	"time"
 
@@ -13,16 +14,14 @@ import (
 
 // lifeService keeps floe's own model of the agents, from what their hooks say
 // happened, from the end of their processes and, by reconcileService, from their
-// screens. Nothing shows it yet.
+// screens. agentService shows it.
 type lifeService struct {
 	life      *lifecycle.Lifecycle
 	processes ProcessWatcher
 	now       func() time.Time
 	// harnesses are those of the processes that are watched.
 	harnesses map[lifecycle.Process]string
-	// changed is set until compareService has looked.
-	changed bool
-	// news counts what was taken in, for reconcileService.
+	// news counts what was taken in, for those who follow it.
 	news int
 }
 
@@ -37,9 +36,10 @@ func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService
 	}
 }
 
-func (l *lifeService) observe(observations []lifecycle.Observation) {
+// observe reports whether anything came of the observations.
+func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) {
 	for _, o := range observations {
-		l.take(o)
+		news = l.take(o) || news
 		p := o.Who.Process
 		if _, watched := l.harnesses[p]; l.processes != nil && p.PID != 0 && !watched {
 			l.harnesses[p] = o.Who.Harness
@@ -47,11 +47,11 @@ func (l *lifeService) observe(observations []lifecycle.Observation) {
 		}
 	}
 	l.life.RetireBefore(l.now().Add(-agentMemory))
+	return news
 }
 
 // take reports whether anything came of o.
 func (l *lifeService) take(o lifecycle.Observation) bool {
-	l.changed = true
 	l.news++
 	happened, err := l.life.Observe(o)
 	if err != nil && !errors.Is(err, lifecycle.ErrLate) {
@@ -79,15 +79,16 @@ func (l *lifeService) takeEnded() {
 	}
 }
 
-// view is what the pane's agents would show as.
-func (l *lifeService) view(pane domain.PaneID) agentView {
-	var v agentView
-	for _, lead := range l.life.In(paneWindow(pane)) {
-		// The most pressing of them, which is how the states are ordered.
-		v.state = max(v.state, shownAs[l.life.TeamStatus(lead).State])
-		v.subagents += len(l.life.Children(lead))
-	}
-	return v
+// answered takes in that floe itself answered what an agent asked about a call,
+// which no harness may say before the call is over.
+func (l *lifeService) answered(id agent.ID, call string) {
+	l.take(lifecycle.Observation{Who: l.life.Origin(id), At: l.now(), What: lifecycle.Settled{Call: agent.ToolCallID(call)}})
+}
+
+// runByAnother reports whether the observations are of an agent that another
+// one runs, which has the window only on loan.
+func (l *lifeService) runByAnother(observations []lifecycle.Observation) bool {
+	return slices.ContainsFunc(observations, func(o lifecycle.Observation) bool { return l.life.RunByAnother(o.Who) })
 }
 
 var shownAs = map[agent.TeamState]domain.AgentState{
@@ -98,8 +99,3 @@ var shownAs = map[agent.TeamState]domain.AgentState{
 }
 
 func paneWindow(pane domain.PaneID) string { return strconv.Itoa(int(pane)) }
-
-func windowPane(window string) (domain.PaneID, bool) {
-	n, err := strconv.Atoi(window)
-	return domain.PaneID(n), err == nil
-}

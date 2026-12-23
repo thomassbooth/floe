@@ -16,7 +16,7 @@ func starting(t *testing.T) (*harness, *testClient) {
 	h.host.setBusy(1, true)
 	h.host.setDeaf(1, true)
 	script := h.connect()
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 1}))
+	h.agentIs(1, domain.AgentIdle, "")
 	return h, script
 }
 
@@ -53,7 +53,7 @@ func TestAHeldPromptIsRefusedOnceItCannotBeTyped(t *testing.T) {
 	}{
 		"never ready": {func(h *harness, _ *testClient) { h.clock.advance(promptReady) }, errNotReady},
 		"blocked": {func(h *harness, script *testClient) {
-			result(h.t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Seq: 2}))
+			h.agentIs(1, domain.AgentBlocked, "")
 			h.host.setDeaf(1, false)
 		}, domain.ErrAgentBlocked},
 		"back at the shell": {func(h *harness, _ *testClient) {

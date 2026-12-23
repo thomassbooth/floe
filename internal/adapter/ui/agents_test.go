@@ -412,6 +412,26 @@ func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
 	}
 }
 
+func TestAnAlertGoesOnceItsAgentMovesOn(t *testing.T) {
+	c := newClient(t)
+	other := func(state domain.AgentState) []domain.WindowInfo {
+		return []domain.WindowInfo{agentIn(1, "work", 2, 7, domain.Agent{Kind: "claude", State: state})}
+	}
+	c.m.agentsChanged(other(domain.AgentWorking))
+	c.m.agentsChanged(other(domain.AgentBlocked))
+	c.m.agentsChanged(other(domain.AgentBlocked))
+	if c.m.alert == nil {
+		t.Fatal("it still waits")
+	}
+	if c.m.agentsChanged(other(domain.AgentWorking)); c.m.alert != nil {
+		t.Fatalf("it was answered: %+v", c.m.alert)
+	}
+	c.m.agentsChanged(other(domain.AgentBlocked))
+	if c.m.agentsChanged(nil); c.m.alert != nil {
+		t.Fatalf("it is gone: %+v", c.m.alert)
+	}
+}
+
 func TestNoAlertForTheWindowOnScreen(t *testing.T) {
 	c := newClient(t)
 	c.m.agentsKnown = true

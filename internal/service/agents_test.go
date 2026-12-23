@@ -5,8 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/queue"
 )
 
 func (c *testClient) agentsUntil(ok func([]domain.WindowInfo) bool) []domain.WindowInfo {
@@ -34,10 +38,7 @@ func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
 	viewer := twoWindows(h)
 	other := h.connect() // not attached to anything
 
-	r := result(t, other.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 1}))
-	if r.Err != nil {
-		t.Fatal(r.Err)
-	}
+	h.agentIs(1, domain.AgentBlocked, "Allow?")
 	snap := viewer.layoutUntil(agentState(1, domain.AgentBlocked))
 	if a := view(t, snap, 1).Agent; a.Kind != "claude" || a.Message != "Allow?" {
 		t.Fatalf("agent = %+v", a)
@@ -52,22 +53,18 @@ func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
 	late.agentsUntil(func(l []domain.WindowInfo) bool { return len(l) == 1 })
 }
 
-func TestOlderAgentReportsAreDropped(t *testing.T) {
+// Hooks run side by side, so one can reach floe after one that began later.
+func TestNewsThatComesLateChangesNothing(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	script := h.connect()
-	for _, r := range []domain.ReportAgent{
-		{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 5},
-		{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 3},
-	} {
-		if res := result(t, script.c.Request(r)); res.Err != nil {
-			t.Fatal(res.Err)
-		}
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{}, lifecycle.TurnEnded{How: agent.Completed}, lifecycle.PromptTaken{})
+	late := lifecycle.Observation{Who: a.who, At: h.clock.Now().Add(-time.Millisecond), What: lifecycle.TurnEnded{How: agent.Completed}}
+	if r := a.send(domain.ObserveAgent{Observations: []lifecycle.Observation{late}}); r.Err != nil {
+		t.Fatal(r.Err)
 	}
-	h.host.retitle(1, "marker") // something after the reports, to wait for
-	snap := viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Title == "marker" })
-	if got := view(t, snap, 1).Agent.State; got != domain.AgentWorking {
-		t.Fatalf("state = %v, want working: the idle report was older", got)
+	if got := viewer.stateAfter(h, 1, "marker"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want working: the turn that ended was the one before", got)
 	}
 }
 
@@ -78,18 +75,14 @@ func TestReportsWinOverTheScreenUntilTheShellIsBack(t *testing.T) {
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle})
 	viewer.layoutUntil(agentState(1, domain.AgentIdle))
 
-	script := h.connect()
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentWorking, Seq: 1}))
-	snap := viewer.layoutUntil(agentState(1, domain.AgentWorking))
-	if k := view(t, snap, 1).Agent.Kind; k != "claude" {
-		t.Fatalf("a report without a kind should take the one seen: %q", k)
-	}
+	h.agentIs(1, domain.AgentWorking, "")
+	viewer.layoutUntil(agentState(1, domain.AgentWorking))
 
 	// The screen takes it for blocked without a sure sign, so the agent's
 	// own word stands.
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked})
 	h.host.retitle(1, "marker")
-	snap = viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Title == "marker" })
+	snap := viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Title == "marker" })
 	if got := view(t, snap, 1).Agent.State; got != domain.AgentWorking {
 		t.Fatalf("state = %v, want the reported working", got)
 	}
@@ -112,70 +105,35 @@ func (c *testClient) stateAfter(h *harness, pane domain.PaneID, marker string) d
 	return view(c.t, snap, domain.WindowID(pane)).Agent.State
 }
 
-// Claude Code runs no hook when escape cuts a turn short or declines a
-// question.
-func TestASureChangeOnTheScreenCorrectsTheLastReport(t *testing.T) {
+// A harness may say nothing when escape cuts a turn short or declines a question.
+func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	script := h.connect()
-	report := func(st domain.AgentState, msg string, seq int64) {
-		t.Helper()
-		if r := result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: st, Message: msg, Seq: seq})); r.Err != nil {
-			t.Fatal(r.Err)
-		}
-	}
-
-	// Escape during a turn.
-	h.seeAgent(1, domain.AgentIdle, true)
-	viewer.layoutUntil(agentState(1, domain.AgentIdle))
-	report(domain.AgentWorking, "", 1)
-	viewer.layoutUntil(agentState(1, domain.AgentWorking))
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
 	h.seeAgent(1, domain.AgentWorking, true)
 	h.seeAgent(1, domain.AgentIdle, true)
+	if got := viewer.stateAfter(h, 1, "a look"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want working: a report may be on its way", got)
+	}
+	h.clock.advance(screenGrace)
 	viewer.layoutUntil(agentState(1, domain.AgentIdle))
 
-	// Escape on a question: it no longer needs anyone, and what it asked
-	// is gone.
-	report(domain.AgentBlocked, "Allow rm?", 2)
+	a.says(lifecycle.PromptTaken{}, lifecycle.Asked{Kind: agent.Permission, Text: "Allow rm?"})
 	viewer.layoutUntil(agentState(1, domain.AgentBlocked))
 	h.seeAgent(1, domain.AgentBlocked, true)
-	h.seeAgent(1, domain.AgentIdle, true)
-	snap := viewer.layoutUntil(agentState(1, domain.AgentIdle))
+	h.clock.advance(time.Millisecond)
+	h.seeAgent(1, domain.AgentWorking, true)
+	snap := viewer.layoutUntil(agentState(1, domain.AgentWorking)) // at once
 	if m := view(t, snap, 1).Agent.Message; m != "" {
 		t.Fatalf("message = %q, want none", m)
-	}
-
-	// The agent's next report wins again.
-	report(domain.AgentWorking, "", 3)
-	viewer.layoutUntil(agentState(1, domain.AgentWorking))
-}
-
-// A hook says the agent took a prompt a moment before its screen shows
-// it. The screen still at rest, sure or not, is no news then.
-func TestTheScreenOnlyCorrectsAReportWhenItChanges(t *testing.T) {
-	h := start(t, newFakeHost())
-	viewer := twoWindows(h)
-	script := h.connect()
-
-	h.seeAgent(1, domain.AgentIdle, true)
-	viewer.layoutUntil(agentState(1, domain.AgentIdle))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 1}))
-	viewer.layoutUntil(agentState(1, domain.AgentWorking))
-	h.seeAgent(1, domain.AgentIdle, false)
-	if got := viewer.stateAfter(h, 1, "unsure"); got != domain.AgentWorking {
-		t.Fatalf("state = %v, want working: the screen only guessed", got)
-	}
-	h.seeAgent(1, domain.AgentIdle, true)
-	if got := viewer.stateAfter(h, 1, "same"); got != domain.AgentWorking {
-		t.Fatalf("state = %v, want working: the screen did not change", got)
 	}
 }
 
 func TestReportFromAClosedWindowIsRefused(t *testing.T) {
 	h := start(t, newFakeHost())
 	twoWindows(h)
-	script := h.connect()
-	r := result(t, script.c.Request(domain.ReportAgent{Pane: 99, State: domain.AgentIdle}))
+	r := h.agentIn(99, "c1").send(domain.ObserveAgent{}, lifecycle.Began{})
 	if !errors.Is(r.Err, errWindowGone) {
 		t.Fatalf("got %v", r.Err)
 	}
@@ -189,8 +147,7 @@ func TestFocusAgentGoesToTheBlockedAgentInAnotherSession(t *testing.T) {
 	viewer.apply(domain.SplitWindow{Dir: domain.Right})
 	viewer.layoutUntil(windows(2)) // pane 3, focused
 
-	script := h.connect()
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
+	h.agentIs(1, domain.AgentBlocked, "")
 	r := result(t, viewer.c.Request(domain.FocusAgent{}))
 	if r.Err != nil {
 		t.Fatal(r.Err)
@@ -200,7 +157,7 @@ func TestFocusAgentGoesToTheBlockedAgentInAnotherSession(t *testing.T) {
 		t.Fatalf("focused %+v", w)
 	}
 
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
+	h.agentIs(1, domain.AgentWorking, "")
 	r = result(t, viewer.c.Request(domain.FocusAgent{}))
 	if !errors.Is(r.Err, errNoAgentWaiting) {
 		t.Fatalf("no agent waits now, got %v", r.Err)
@@ -210,9 +167,8 @@ func TestFocusAgentGoesToTheBlockedAgentInAnotherSession(t *testing.T) {
 func TestAgentFinishingInAnUnfocusedWindowIsDoneUntilShown(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused
-	script := h.connect()
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 1}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 2}))
+	h.agentIs(1, domain.AgentWorking, "")
+	h.agentIs(1, domain.AgentIdle, "")
 	viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Agent.Done() })
 
 	result(t, viewer.c.Request(domain.ShowWindow{Session: 1, Window: 1}))
@@ -237,7 +193,7 @@ func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
 		t.Fatalf("pastes %q, keys %+v", pastes, keys)
 	}
 
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentBlocked, Seq: 1}))
+	h.agentIs(1, domain.AgentBlocked, "")
 	if r := result(t, script.c.Request(domain.PromptAgent{Pane: 1, Text: "y"})); !errors.Is(r.Err, domain.ErrAgentBlocked) {
 		t.Fatalf("got %v", r.Err)
 	}
@@ -261,7 +217,7 @@ func TestPromptAgentRefusesOnlyAShellKnownToBeAtItsPrompt(t *testing.T) {
 		t.Fatalf("a shell at its prompt should refuse, got %v", err)
 	}
 	// An agent can exit without a word, so what it last said does not count.
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentWorking, Seq: 1}))
+	h.agentIs(1, domain.AgentWorking, "")
 	if err := prompt(1); !errors.Is(err, errNoAgentRunning) {
 		t.Fatalf("an agent that has exited should refuse, got %v", err)
 	}
@@ -371,21 +327,20 @@ func TestOnlyTheMostRecentlyActiveClientIsAskedToNotify(t *testing.T) {
 	h := start(t, newFakeHost())
 	a := twoWindows(h) // window 2 focused
 	b := h.open()      // the same session, and active last
-	script := h.connect()
 
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
+	h.agentIs(1, domain.AgentBlocked, "")
 	b.eventsUntil(needsYou(1, domain.AgentBlocked))
 
 	// Now a is used, and is the one told when the agent is done.
 	result(t, a.c.Request(domain.SetArea{Size: domain.Size{W: 80, H: 24}}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 3}))
+	h.agentIs(1, domain.AgentWorking, "")
+	h.agentIs(1, domain.AgentIdle, "")
 	if n := countNeedsYou(a.eventsUntil(needsYou(1, domain.AgentIdle))); n != 1 {
 		t.Fatalf("a should be asked once, about done, but was asked %d times", n)
 	}
 
 	// Anything b was asked would come before this list.
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 4}))
+	h.agentIs(1, domain.AgentWorking, "")
 	if n := countNeedsYou(b.eventsUntil(listed(1, domain.AgentWorking))); n != 0 {
 		t.Fatalf("b was no longer the active client, yet was asked %d more times", n)
 	}
@@ -394,28 +349,26 @@ func TestOnlyTheMostRecentlyActiveClientIsAskedToNotify(t *testing.T) {
 func TestNoNotificationForTheWindowOnScreen(t *testing.T) {
 	h := start(t, newFakeHost())
 	v := twoWindows(h) // window 2 focused
-	script := h.connect()
 
-	result(t, script.c.Request(domain.ReportAgent{Pane: 2, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 2, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
+	h.agentIs(2, domain.AgentBlocked, "")
+	h.agentIs(2, domain.AgentWorking, "")
 	if n := countNeedsYou(v.eventsUntil(listed(2, domain.AgentWorking))); n != 0 {
 		t.Fatalf("the agent is on screen, yet the client was asked %d times", n)
 	}
 
 	// With the terminal in the background, no one sees the screen.
 	result(t, v.c.Request(domain.TerminalFocus{Focused: false}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 2, Kind: "claude", State: domain.AgentBlocked, Seq: 3}))
+	h.agentIs(2, domain.AgentBlocked, "")
 	v.eventsUntil(needsYou(2, domain.AgentBlocked))
 }
 
 func TestAnAgentFinishingOnTheScreenOfABackgroundTerminalIsDone(t *testing.T) {
 	h := start(t, newFakeHost())
 	v := h.open()
-	script := h.connect()
 
 	result(t, v.c.Request(domain.TerminalFocus{Focused: false}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 1}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 2}))
+	h.agentIs(1, domain.AgentWorking, "")
+	h.agentIs(1, domain.AgentIdle, "")
 	v.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Agent.Done() })
 	v.eventsUntil(needsYou(1, domain.AgentIdle))
 
@@ -424,8 +377,8 @@ func TestAnAgentFinishingOnTheScreenOfABackgroundTerminalIsDone(t *testing.T) {
 	v.layoutUntil(func(s domain.Snapshot) bool { return !view(t, s, 1).Agent.Done() })
 
 	// And with it in front, finishing on screen is not done.
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 3}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentIdle, Seq: 4}))
+	h.agentIs(1, domain.AgentWorking, "")
+	h.agentIs(1, domain.AgentIdle, "")
 	snap := v.layoutUntil(agentState(1, domain.AgentIdle))
 	if view(t, snap, 1).Agent.Done() {
 		t.Fatal("an agent that finishes on screen in front of the user is seen")
@@ -436,14 +389,13 @@ func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
 	h := start(t, newFakeHost())
 	a := twoWindows(h) // window 2 focused
 	b := h.open()
-	script := h.connect()
 
 	// a is used last; b going to the background must not take that over.
 	result(t, a.c.Request(domain.SetArea{Size: domain.Size{W: 80, H: 24}}))
 	result(t, b.c.Request(domain.TerminalFocus{Focused: false}))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentBlocked, Seq: 1}))
+	h.agentIs(1, domain.AgentBlocked, "")
 	a.eventsUntil(needsYou(1, domain.AgentBlocked))
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, Kind: "claude", State: domain.AgentWorking, Seq: 2}))
+	h.agentIs(1, domain.AgentWorking, "")
 	if n := countNeedsYou(b.eventsUntil(listed(1, domain.AgentWorking))); n != 0 {
 		t.Fatalf("b went to the background, yet was asked %d times", n)
 	}
@@ -457,8 +409,7 @@ func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Branch: "fix-login"})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Branch == "fix-login" })
 
-	script := h.connect()
-	result(t, script.c.Request(domain.ReportAgent{Pane: 1, State: domain.AgentWorking, Seq: 1}))
+	h.agentIs(1, domain.AgentWorking, "")
 	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking }); a.Branch != "fix-login" {
 		t.Fatalf("a report should keep the branch: %+v", a)
 	}
@@ -498,9 +449,9 @@ func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
 func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	r := &reporter{t: t, c: h.connect(), pane: 1}
+	script := h.connect()
 	describe := func(pane domain.PaneID, text string) error {
-		return result(t, r.c.c.Request(domain.DescribeAgent{Pane: pane, Text: text})).Err
+		return result(t, script.c.Request(domain.DescribeAgent{Pane: pane, Text: text})).Err
 	}
 	if err := describe(1, "Too early"); !errors.Is(err, errNoAgentHere) {
 		t.Fatalf("with no agent: %v", err)
@@ -509,24 +460,25 @@ func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 		t.Fatalf("with no window: %v", err)
 	}
 
-	r.send(main(domain.AgentWorking))
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
 	if err := describe(1, "Fixing\nthe  login"); err != nil {
 		t.Fatal(err)
 	}
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.About == "Fixing the login" })
-	r.send(main(domain.AgentIdle))
+	a.says(lifecycle.TurnEnded{How: agent.Completed})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool {
 		return a.State == domain.AgentIdle && a.About == "Fixing the login"
 	})
-	r.send(domain.ReportAgent{State: domain.AgentIdle, NewConversation: true})
+	a.who.Conversation = "c2"
+	a.says(lifecycle.Began{})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.About == "" })
 
 	// Another agent can take the window before the watcher sees none there.
-	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentWorking})
 	if err := describe(1, "Old work"); err != nil {
 		t.Fatal(err)
 	}
-	r.send(main(domain.AgentNone))
+	a.says(lifecycle.Ended{Reason: agent.Finished})
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentWorking})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Kind == "codex" && a.About == "" })
 }
@@ -534,12 +486,96 @@ func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 func TestTheHostHearsWhereAnAgentWorks(t *testing.T) {
 	h := start(t, newFakeHost())
 	twoWindows(h)
-	r := &reporter{t: t, c: h.connect(), pane: 1}
-	r.send(domain.ReportAgent{State: domain.AgentWorking, Dir: "/src/side"})
-	r.send(main(domain.AgentIdle))
+	outer := h.agentIn(1, "c1")
+	outer.send(domain.ObserveAgent{Dir: "/src/side"}, lifecycle.PromptTaken{})
+	outer.says(lifecycle.ToolBegan{Call: "t"})
+	// One it runs has no say in where the window's agent works.
+	if r := outer.runs("c2").send(domain.ObserveAgent{Dir: "/tmp"}, lifecycle.Began{}); !r.RunByAnother {
+		t.Error("the inner agent should hear that the window is another's")
+	}
 	h.host.mu.Lock()
 	defer h.host.mu.Unlock()
 	if got := h.host.agentDirs[1]; got != "/src/side" {
 		t.Fatalf("the host was told %q", got)
 	}
+}
+
+// An agent put in the background is out of sight, but not gone.
+func TestAnAgentPutInTheBackgroundShowsAgainOnceItIsBack(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	h.seeAgent(1, domain.AgentWorking, true)
+	a.child("k").says(lifecycle.Began{})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
+	h.seeAgent(1, domain.AgentWorking, true)
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && len(a.Tasks) == 1 })
+}
+
+func TestTheMostPressingOfTheAgentsInAWindowShows(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	first, second := h.agentIn(1, "c1"), h.agentIn(1, "c2")
+	second.who.Harness = "codex"
+	first.says(lifecycle.PromptTaken{})
+	second.says(lifecycle.Began{})
+	if got := viewer.stateAfter(h, 1, "one works"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want working", got)
+	}
+	second.says(lifecycle.PromptTaken{}, lifecycle.Asked{Kind: agent.Permission, Text: "Allow?"})
+	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
+	if a.Kind != "codex" || a.Message != "Allow?" {
+		t.Fatalf("agent = %+v", a)
+	}
+	second.says(lifecycle.Ended{Reason: agent.Finished})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && a.Kind == "claude" })
+}
+
+func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
+	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	h := startWatched(t, p)
+	viewer := h.open()
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	a.says(lifecycle.ToolBegan{Call: "t"})
+	if got := p.watches(); len(got) != 1 || got[0] != a.who.Process {
+		t.Fatalf("watches %v, want its process once", got)
+	}
+	viewer.layoutUntil(agentState(1, domain.AgentWorking))
+	p.over.Push(a.who.Process)
+	viewer.layoutUntil(agentState(1, domain.AgentNone))
+}
+
+func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
+	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	h := startWatched(t, p)
+	viewer := h.open()
+	a := h.agentIn(1, "")
+	a.who = lifecycle.Origin{Harness: "robot", Window: "1"}
+	for _, says := range []struct {
+		claim lifecycle.Claim
+		want  domain.AgentState
+	}{
+		{lifecycle.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
+		{lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"}, domain.AgentBlocked},
+		{lifecycle.NowIs{Status: agent.StatusIdle}, domain.AgentIdle},
+		{lifecycle.Ended{Reason: agent.Finished}, domain.AgentNone},
+		{lifecycle.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
+	} {
+		a.says(says.claim)
+		got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == says.want })
+		if got.Active() && got.Kind != "robot" || (got.Message == "Allow it?") != (says.want == domain.AgentBlocked) {
+			t.Fatalf("after %+v: %+v", says.claim, got)
+		}
+		h.clock.advance(time.Minute)
+	}
+	if got := p.watches(); len(got) > 0 {
+		t.Errorf("watches %v, which may not be the agent", got)
+	}
+	// It never says that it exits.
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
 }

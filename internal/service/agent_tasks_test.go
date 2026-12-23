@@ -3,36 +3,12 @@ package service
 import (
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
-
-// reporter sends reports the way a Claude Code agent's hooks in one pane
-// do, each hook later than the one before.
-type reporter struct {
-	t    *testing.T
-	c    *testClient
-	pane domain.PaneID
-	seq  int64
-}
-
-// send reports under one order number, as one hook does.
-func (r *reporter) send(reports ...domain.ReportAgent) {
-	r.t.Helper()
-	r.seq++
-	for _, rep := range reports {
-		rep.Pane, rep.Kind, rep.Seq = r.pane, "claude", r.seq
-		if res := result(r.t, r.c.c.Request(rep)); res.Err != nil {
-			r.t.Fatal(res.Err)
-		}
-	}
-}
-
-func main(state domain.AgentState) domain.ReportAgent {
-	return domain.ReportAgent{State: state}
-}
-
-func task(t domain.TaskReport) domain.ReportAgent { return domain.ReportAgent{Task: &t} }
 
 // agentOf waits for a layout in which the agent of the window with pane,
 // which twoWindows gives the same number, matches ok.
@@ -50,105 +26,108 @@ func taskStates(tasks []domain.Task) []string {
 	return out
 }
 
+func (a *paneAgent) starts(child, kind, about string, background bool) *paneAgent {
+	a.h.t.Helper()
+	a.says(lifecycle.ChildDescribed{Child: child, Details: lifecycle.Details{Kind: kind, About: about, Background: background}})
+	k := a.child(child)
+	k.says(lifecycle.Began{})
+	return k
+}
+
 func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused
-	r := &reporter{t: t, c: h.connect(), pane: 1}
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	first := a.starts("a1", "Explore", "List text files", false)
+	second := a.starts("a2", "Explore", "Read the notes", false)
 
-	r.send(main(domain.AgentWorking))
-	r.send(main(domain.AgentWorking),
-		task(domain.TaskReport{Kind: "Explore", Description: "List text files", State: domain.AgentWorking}))
-	r.send(main(domain.AgentWorking),
-		task(domain.TaskReport{Kind: "Explore", Description: "Read the notes", State: domain.AgentWorking}))
-	r.send(task(domain.TaskReport{ID: "a1", Kind: "Explore", State: domain.AgentWorking}))
-	r.send(task(domain.TaskReport{ID: "a2", Kind: "Explore", State: domain.AgentWorking}))
-
-	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 2 && a.Tasks[1].ID == "a2" })
-	if a.State != domain.AgentWorking ||
-		a.Tasks[0].Description != "List text files" || a.Tasks[0].ID != "a1" ||
-		a.Tasks[1].Description != "Read the notes" {
-		t.Fatalf("agent = %+v", a)
+	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 2 })
+	if got.State != domain.AgentWorking ||
+		got.Tasks[0].ID != "a1" || got.Tasks[0].Kind != "Explore" || got.Tasks[0].Description != "List text files" ||
+		got.Tasks[1].ID != "a2" || got.Tasks[1].Description != "Read the notes" {
+		t.Fatalf("agent = %+v", got)
 	}
 
-	r.send(task(domain.TaskReport{ID: "a1", Kind: "Explore", State: domain.AgentIdle}))
-	r.send(task(domain.TaskReport{ID: "a1", Kind: "Explore", Description: "List text files", State: domain.AgentIdle}))
-	r.send(task(domain.TaskReport{ID: "a2", Kind: "Explore", State: domain.AgentIdle}))
-	r.send(domain.ReportAgent{State: domain.AgentIdle, Settled: true})
-
-	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle })
-	if !a.Done() || !slices.Equal(taskStates(a.Tasks), []string{"a1:idle", "a2:idle"}) {
-		t.Fatalf("agent = %+v", a)
+	first.says(lifecycle.Ended{Reason: agent.Finished})
+	second.says(lifecycle.Ended{Reason: agent.Finished})
+	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	got = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle })
+	if !got.Done() || !slices.Equal(taskStates(got.Tasks), []string{"a1:idle", "a2:idle"}) {
+		t.Fatalf("agent = %+v", got)
 	}
-	list := viewer.agentsUntil(func(l []domain.WindowInfo) bool {
-		return len(l) == 1 && l[0].Agent.Done()
-	})
+	list := viewer.agentsUntil(func(l []domain.WindowInfo) bool { return len(l) == 1 && l[0].Agent.Done() })
 	if len(list[0].Agent.Tasks) != 2 {
 		t.Fatalf("listed %+v", list[0].Agent)
 	}
 
 	// A new conversation leaves them behind.
-	r.send(domain.ReportAgent{State: domain.AgentIdle, NewConversation: true})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Tasks == nil })
+	a.who.Conversation = "c2"
+	a.says(lifecycle.Began{})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.Tasks == nil })
 }
 
 func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
-	r := &reporter{t: t, c: h.connect(), pane: 1}
-	bg := domain.TaskReport{ID: "bg1", Kind: "general-purpose", Description: "Survey the tests", State: domain.AgentWorking}
-
-	r.send(main(domain.AgentWorking))
-	r.send(main(domain.AgentWorking),
-		task(domain.TaskReport{Kind: bg.Kind, Description: bg.Description, State: domain.AgentWorking}))
-	r.send(task(bg)) // launched in the background, which names it
-	r.send(domain.ReportAgent{State: domain.AgentIdle, Settled: true, Running: []domain.TaskReport{bg}})
-	r.send(task(domain.TaskReport{ID: "bg1", Kind: bg.Kind, State: domain.AgentWorking}))
-
-	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].ID == "bg1" })
-	if a.State != domain.AgentWorking || a.Done() {
-		t.Fatalf("with a subagent still working the window is working: %+v", a)
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	bg := a.starts("bg1", "general-purpose", "Survey the tests", true)
+	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	if got := viewer.stateAfter(h, 1, "alone"); got != domain.AgentWorking {
+		t.Fatalf("with a subagent still working the window is %v", got)
 	}
 
-	// The subagent finishing wakes the agent to read what it found, so it
-	// is still not done.
-	r.send(task(domain.TaskReport{ID: "bg1", Kind: bg.Kind, State: domain.AgentIdle}))
-	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
-	if a.State != domain.AgentWorking || a.Done() {
-		t.Fatalf("the agent has yet to take in the result: %+v", a)
+	// Its end wakes the agent to read what it found, so it is still not done.
+	bg.says(lifecycle.Ended{Reason: agent.Finished})
+	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
+	if got.State != domain.AgentWorking || got.Done() {
+		t.Fatalf("the agent has yet to take in the result: %+v", got)
 	}
-
-	r.send(main(domain.AgentWorking))
-	evs := viewer.eventsUntil(listed(1, domain.AgentWorking))
-	r.send(domain.ReportAgent{State: domain.AgentIdle, Settled: true})
-	evs = append(evs, viewer.eventsUntil(needsYou(1, domain.AgentIdle))...)
+	a.says(lifecycle.PromptTaken{})
+	h.clock.advance(wakeGrace)
+	if got := viewer.stateAfter(h, 1, "awake"); got != domain.AgentWorking {
+		t.Fatalf("awake, it is %v", got)
+	}
+	a.says(lifecycle.TurnEnded{How: agent.Completed}) // which needs no grace
+	h.agentIs(2, domain.AgentWorking, "")
+	evs := viewer.eventsUntil(listed(2, domain.AgentWorking))
 	if n := countNeedsYou(evs); n != 1 {
 		t.Fatalf("asked to notify %d times; want once, when it was really done", n)
 	}
-	a = evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if !a.Done() || len(a.Tasks) != 1 {
-		t.Fatalf("agent = %+v", a)
+}
+
+// Not every harness wakes an agent when its subagents are through.
+func TestAnAgentThatDoesNotWakeIsDoneAfterAMoment(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	a := h.agentIn(1, "c1")
+	a.says(lifecycle.PromptTaken{})
+	bg := a.starts("bg1", "worker", "", true)
+	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	bg.says(lifecycle.Ended{Reason: agent.Finished})
+	if got := viewer.stateAfter(h, 1, "a moment"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want working", got)
 	}
+	h.clock.advance(wakeGrace)
+	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
 }
 
 func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	r := &reporter{t: t, c: h.connect(), pane: 1}
-	finish := func(id string) {
-		t.Helper()
-		r.send(task(domain.TaskReport{ID: id, Kind: "Explore", State: domain.AgentIdle}))
+	lead := h.agentIn(1, "c1")
+	lead.says(lifecycle.PromptTaken{})
+	kids := map[string]*paneAgent{}
+	for _, id := range []string{"a", "b", "c"} {
+		kids[id] = lead.starts(id, "Explore", "", true)
 	}
-	r.send(main(domain.AgentWorking),
-		task(domain.TaskReport{ID: "a", Kind: "Explore", State: domain.AgentWorking}),
-		task(domain.TaskReport{ID: "b", Kind: "Explore", State: domain.AgentWorking}),
-		task(domain.TaskReport{ID: "c", Kind: "Explore", State: domain.AgentWorking}))
-	finish("a")
+	kids["a"].says(lifecycle.Ended{Reason: agent.Finished})
 	h.clock.advance(taskLinger / 2)
-	finish("b")
+	kids["b"].says(lifecycle.Ended{Reason: agent.Finished})
 
 	// A prompt in the meantime takes none of them away.
-	r.send(main(domain.AgentIdle))
-	r.send(main(domain.AgentWorking))
+	lead.says(lifecycle.TurnEnded{How: agent.Completed}, lifecycle.PromptTaken{})
 	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 3 && a.Tasks[1].Finished() })
 	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"a:idle", "b:idle", "c:working"}) {
 		t.Fatalf("tasks = %v", got)
@@ -170,80 +149,80 @@ func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
 func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	r := &reporter{t: t, c: h.connect(), pane: 1}
-	r.send(domain.ReportAgent{State: domain.AgentIdle, Settled: true, Running: []domain.TaskReport{{ID: "x", Kind: "Plan"}}})
-	r.send(task(domain.TaskReport{ID: "x", Kind: "Plan", State: domain.AgentBlocked, Message: "Allow rm -rf build?"}))
+	lead := h.agentIn(1, "c1")
+	lead.says(lifecycle.PromptTaken{})
+	x := lead.starts("x", "Plan", "", true)
+	lead.says(lifecycle.TurnEnded{How: agent.Completed})
+	x.says(lifecycle.Asked{Kind: agent.Permission, Text: "Allow rm -rf build?"})
 
 	evs := viewer.eventsUntil(needsYou(1, domain.AgentBlocked))
+	if n := countNeedsYou(evs); n != 1 {
+		t.Fatalf("asked to notify %d times", n)
+	}
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if a.Message != "Allow rm -rf build?" || a.Tasks[0].Message != "Allow rm -rf build?" {
+	if a.Message != "Allow rm -rf build?" || a.Tasks[0].Message != "Allow rm -rf build?" || a.Tasks[0].State != domain.AgentBlocked {
 		t.Fatalf("agent = %+v", a)
 	}
 
 	// Answered, it works on, and so does the window.
-	r.send(task(domain.TaskReport{ID: "x", Kind: "Plan", State: domain.AgentWorking}))
+	x.says(lifecycle.Settled{})
 	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked }); a.State != domain.AgentWorking || a.Message != "" {
 		t.Fatalf("agent = %+v", a)
 	}
 }
 
-func TestReportsAboutDifferentSubagentsAreNeverDroppedForEachOther(t *testing.T) {
+func TestASubagentStoppedEarlyIsNoLongerRunning(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	script := h.connect()
-	send := func(r domain.ReportAgent) {
-		t.Helper()
-		r.Pane = 1
-		if res := result(t, script.c.Request(r)); res.Err != nil {
-			t.Fatal(res.Err)
-		}
-	}
-	// Hooks started in the order of their Seq, but reached floe backwards.
-	// Each latest report asks something, so the questions show which
-	// report won.
-	send(domain.ReportAgent{State: domain.AgentWorking, Seq: 1})
-	send(task(domain.TaskReport{ID: "b", Kind: "Explore", State: domain.AgentWorking}))
-	send(domain.ReportAgent{Seq: 5, Task: &domain.TaskReport{ID: "a", Kind: "Explore", State: domain.AgentBlocked, Message: "a's latest"}})
-	send(domain.ReportAgent{Seq: 4, State: domain.AgentBlocked, Message: "main's latest"})
-	send(domain.ReportAgent{Seq: 3, Task: &domain.TaskReport{ID: "b", Kind: "Explore", State: domain.AgentBlocked, Message: "b's"}})
-	// An announcement has no ID and is never dropped, however late.
-	send(domain.ReportAgent{Seq: 2, Task: &domain.TaskReport{Kind: "Plan", Description: "plan", State: domain.AgentWorking}})
-	// And this one really is older than a's latest.
-	send(domain.ReportAgent{Seq: 4, Task: &domain.TaskReport{ID: "a", Kind: "Explore", State: domain.AgentWorking}})
-
-	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 3 })
-	if a.Message != "main's latest" || a.Tasks[0].Message != "b's" || a.Tasks[1].Message != "a's latest" || a.Tasks[2].Description != "plan" {
-		t.Fatalf("agent = %+v", a)
+	lead := h.agentIn(1, "c1")
+	lead.says(lifecycle.PromptTaken{})
+	lead.starts("fg", "Explore", "", false)
+	lead.starts("bg", "Plan", "", true)
+	lead.says(lifecycle.TurnEnded{How: agent.Interrupted}, lifecycle.ChildrenLeft{Running: []string{"bg"}})
+	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 2 && a.Tasks[0].Finished() })
+	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"fg:idle", "bg:working"}) {
+		t.Fatalf("tasks = %v", got)
 	}
 }
 
 func TestAnAgentThatExitsTakesItsSubagentsWithIt(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
-	r := &reporter{t: t, c: h.connect(), pane: 1}
-	r.send(main(domain.AgentWorking), task(domain.TaskReport{ID: "x", Kind: "Explore", State: domain.AgentWorking}))
+	lead := h.agentIn(1, "c1")
+	lead.says(lifecycle.PromptTaken{})
+	kid := lead.starts("x", "Explore", "", false)
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
 
-	r.send(domain.ReportAgent{State: domain.AgentNone})
+	lead.says(lifecycle.Ended{Reason: agent.Finished})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
-	// A late report from one of its subagents brings nothing back.
-	r.send(task(domain.TaskReport{ID: "y", Kind: "Explore", State: domain.AgentWorking}))
-	r.send(main(domain.AgentIdle))
+	// Late news from one of its subagents brings nothing back.
+	kid.says(lifecycle.ToolBegan{Call: "late"})
+	if got := viewer.stateAfter(h, 1, "late"); got != domain.AgentNone {
+		t.Fatalf("state = %v after late news", got)
+	}
+	h.agentIn(1, "c2").says(lifecycle.Began{})
 	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() }); a.Tasks != nil {
 		t.Fatalf("a new agent should start with no subagents: %+v", a)
 	}
+}
 
-	// Back at the prompt, the same.
-	r.send(main(domain.AgentWorking), task(domain.TaskReport{ID: "z", Kind: "Explore", State: domain.AgentWorking}))
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
-	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Tasks != nil {
-		t.Fatalf("agent = %+v", a)
+// What an agent runs in a process of its own is not the window's agent.
+func TestAnAgentThatAnotherRunsDoesNotTakeItsWindow(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	outer := h.agentIn(1, "c1")
+	outer.says(lifecycle.PromptTaken{}, lifecycle.ToolBegan{Call: "t"})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking })
+	inner := outer.runs("c2")
+	inner.says(lifecycle.Began{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{How: agent.Completed})
+	if got := viewer.stateAfter(h, 1, "inner done"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want the outer agent's", got)
 	}
-
-	// An agent only seen on the screen has no subagents.
-	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentWorking})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() }); a.Tasks != nil {
-		t.Fatalf("agent = %+v", a)
+	inner.says(lifecycle.Ended{Reason: agent.Finished})
+	if got := viewer.stateAfter(h, 1, "inner gone"); got != domain.AgentWorking {
+		t.Fatalf("state = %v, want the outer agent's", got)
 	}
+	h.clock.advance(time.Minute)
+	outer.says(lifecycle.TurnEnded{How: agent.Completed})
+	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
 }

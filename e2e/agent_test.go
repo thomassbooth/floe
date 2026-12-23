@@ -328,6 +328,7 @@ func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
 		t.Fatalf("after a prompt: %v", ev)
 	}
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"...","run_in_background":true}}`)
+	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}`)
 	subagent := func(ev map[string]any) map[string]any {
 		t.Helper()
 		list, _ := ev["subagents"].([]any)
@@ -337,16 +338,13 @@ func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
 		return list[0].(map[string]any)
 	}
 	s := subagent(next())
-	if _, ok := s["id"]; ok || s["kind"] != "Explore" || s["description"] != "Map the auth flow" || s["state"] != "working" {
-		t.Fatalf("a subagent just announced: %v", s)
+	if s["id"] != "a1" || s["kind"] != "Explore" || s["description"] != "Map the auth flow" || s["state"] != "working" {
+		t.Fatalf("a subagent that started: %v", s)
 	}
 	if _, err := time.Parse(time.RFC3339, fmt.Sprint(s["since"])); err != nil {
 		t.Fatal(err)
 	}
 	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Map the auth flow"}}`)
-	if s := subagent(next()); s["id"] != "a1" {
-		t.Fatalf("a subagent with its ID: %v", s)
-	}
 	tm.hook(1, `{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore"}`)
 	if s := subagent(next()); s["id"] != "a1" || s["state"] != "idle" {
 		t.Fatalf("a finished subagent: %v", s)
@@ -371,13 +369,15 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 
-	notification := `{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`
+	tm.hook(1, `{"session_id":"c1","hook_event_name":"UserPromptSubmit"}`)
+	notification := `{"session_id":"c1","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`
 	input := filepath.Join(t.TempDir(), "notification.json")
 	if err := os.WriteFile(input, []byte(notification), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tm.typeLine(binary + " agent report --hook --kind claude < " + input + "; echo code=$?")
-	tm.waitFor("code=0")
+	if said := tm.hook(1, notification); said != "" {
+		t.Errorf("the hook printed %q, which the agent would read", said)
+	}
 	out := tm.mustFloe("agent", "list")
 	if !strings.Contains(out, "claude  blocked") || !strings.Contains(out, "Claude needs your permission to use Bash") {
 		t.Fatalf("list:\n%s", out)
@@ -716,23 +716,12 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.waitSidebar("▌  ⎇ main")
 	tm.waitFor("manual mode on") // its first hook, which forgets descriptions, has run
 
-	inPane := func(pane int, dir, stdin string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(binary, args...)
-		cmd.Env = append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
-		cmd.Dir = dir
-		cmd.Stdin = strings.NewReader(stdin)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("floe %v: %v: %s", args, err, out)
-		}
-		return string(out)
-	}
-	inPane(1, repo, "", "agent", "describe", "Rewriting the parser")
+	tm.floePane("agent", "describe", "Rewriting the parser")
 
 	tm.mustFloe("new-window", "--no-focus")
 	prompt := func(dir string) string {
-		return inPane(2, dir, `{"hook_event_name":"UserPromptSubmit","prompt":"go"}`, "agent", "report", "--hook", "--kind", "claude")
+		t.Helper()
+		return tm.play("2", playerRequest{Kind: "claude", Input: `{"hook_event_name":"UserPromptSubmit","prompt":"go"}`, Dir: dir})
 	}
 	if got := prompt(repo); !strings.Contains(got, `- 1:1, idle, on main, in the same checkout as you: \"Rewriting the parser\"`) {
 		t.Fatalf("in the same checkout: %s", got)

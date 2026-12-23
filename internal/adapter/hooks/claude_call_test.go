@@ -16,31 +16,27 @@ const (
 	capturedWritten = `{"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"/w/b.txt","content":"hello\n"},"tool_use_id":"toolu_014"}`
 )
 
-func TestClaudeReportsCallsThatMayAsk(t *testing.T) {
+func TestClaudeCallsThatMayAsk(t *testing.T) {
 	for _, tc := range []struct {
-		name, in, ended string
-		want            *domain.ToolCall
+		name, in string
+		want     *domain.ToolCall
 	}{
-		{"question", capturedAsk, "", &domain.ToolCall{ID: "toolu_015", Action: domain.CallAsk, Items: []domain.QuestionItem{{
+		{"question", capturedAsk, &domain.ToolCall{ID: "toolu_015", Action: domain.CallAsk, Items: []domain.QuestionItem{{
 			Header: "Tools", Text: "Which tools?", Multi: true, FreeText: true,
 			Options: []domain.QuestionOption{{Label: "Hammer", Description: "hit"}, {Label: "Saw", Description: "cut"}},
 		}}}},
-		{"subagent", capturedSubBash, "", &domain.ToolCall{ID: "toolu_011", Action: domain.CallRun, New: "touch sub.txt"}},
-		{"edit", capturedEdit, "", &domain.ToolCall{ID: "toolu_01R", Action: domain.CallEdit, Path: "/w/b.txt", Old: "hello", New: "goodbye"}},
-		{"over", capturedWritten, "toolu_014", nil},
-		{"another tool", strings.Replace(capturedEdit, `"Edit"`, `"WebFetch"`, 1), "", nil},
-		{"too long", strings.Replace(capturedEdit, "goodbye", strings.Repeat("a", maxCallText), 1), "", nil},
+		{"subagent", capturedSubBash, &domain.ToolCall{ID: "toolu_011", Action: domain.CallRun, New: "touch sub.txt"}},
+		{"edit", capturedEdit, &domain.ToolCall{ID: "toolu_01R", Action: domain.CallEdit, Path: "/w/b.txt", Old: "hello", New: "goodbye"}},
+		{"over", capturedWritten, nil},
+		{"another tool", strings.Replace(capturedEdit, `"Edit"`, `"WebFetch"`, 1), nil},
+		{"too long", strings.Replace(capturedEdit, "goodbye", strings.Repeat("a", maxCallText), 1), nil},
 	} {
 		in, err := ParseClaudeInput([]byte(tc.in))
 		if err != nil {
 			t.Fatal(err)
 		}
-		reports, ok := ClaudeReport(in)
-		if !ok || len(reports) != 1 || reports[0].CallEnded != tc.ended || !reflect.DeepEqual(reports[0].Call, tc.want) {
-			t.Errorf("%s: %+v", tc.name, reports)
-		}
-		if sub := reports[0].Task != nil; sub != (tc.name == "subagent") {
-			t.Errorf("%s: about a subagent: %v", tc.name, sub)
+		if got := ClaudeCall(in); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 }

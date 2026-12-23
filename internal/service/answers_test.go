@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 func touchCall(id string) *domain.ToolCall {
@@ -20,23 +22,17 @@ func touchDialog() *domain.Dialog {
 type asker struct {
 	*harness
 	viewer, script *testClient
+	agent          *paneAgent
 }
 
 // asks starts a service whose pane 1 asks to run a command.
 func asks(t *testing.T) (*asker, *domain.Question) {
 	h := start(t, newFakeHost())
-	a := &asker{harness: h, viewer: twoWindows(h), script: h.connect()}
+	a := &asker{harness: h, viewer: twoWindows(h), script: h.connect(), agent: h.agentIn(1, "c")}
 	h.host.setBusy(1, true)
-	a.report(domain.ReportAgent{State: domain.AgentWorking, Call: touchCall("c1"), Seq: 1})
+	a.agent.says(lifecycle.PromptTaken{})
+	a.agent.calls(touchCall("c1"))
 	return a, a.ask(touchDialog())
-}
-
-func (a *asker) report(r domain.ReportAgent) {
-	a.t.Helper()
-	r.Pane, r.Kind = 1, "claude"
-	if res := result(a.t, a.script.c.Request(r)); res.Err != nil {
-		a.t.Fatal(res.Err)
-	}
 }
 
 func (a *asker) see(d *domain.Dialog, st domain.AgentState) {
@@ -105,7 +101,7 @@ func TestAnAnswerIsDroppedWhenTheScreenOrTheAgentMovesOn(t *testing.T) {
 		"another dialog": {func(a *asker) { a.host.show(1, other) }, "does not show"},
 		"no dialog":      {func(a *asker) { a.host.show(1, nil) }, "does not show"},
 		"the call ended": {func(a *asker) {
-			a.report(domain.ReportAgent{State: domain.AgentWorking, CallEnded: "c1", Seq: 2})
+			a.agent.says(lifecycle.ToolEnded{Call: "c1"})
 		}, "no longer asks"},
 		"at the shell": {func(a *asker) { a.host.setBusy(1, false) }, "shell is at its prompt"},
 		"typing": {func(a *asker) {
@@ -162,23 +158,23 @@ func TestQuestionsOfSubagentsAreLeftOut(t *testing.T) {
 	if q == nil {
 		t.Fatal("no question")
 	}
-	task := &domain.TaskReport{ID: "sub", Kind: "Explore", State: domain.AgentWorking}
-	a.report(domain.ReportAgent{Task: task, Call: touchCall("c2"), Seq: 2})
+	sub := a.agent.child("sub")
+	sub.says(lifecycle.Began{})
+	sub.calls(touchCall("c2"))
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked && ag.Question == nil })
 	// Once the subagent is through, the dialog can only be the agent's.
-	task.State = domain.AgentIdle
-	a.report(domain.ReportAgent{Task: task, Seq: 3})
+	sub.says(lifecycle.Ended{Reason: agent.Finished})
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question != nil && ag.Question.ID == q.ID })
 }
 
 func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
 	a, q := asks(t)
-	a.report(domain.ReportAgent{State: domain.AgentBlocked, Message: "Allow?", Seq: 2})
+	a.agent.says(lifecycle.Asked{Kind: agent.Permission, Call: "c1", Text: "Allow?"})
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
 		return len(l) == 1 && l[0].Agent.Question != nil && l[0].Agent.Message == "Allow?"
 	})
-	// The next call makes it another question, in a report that came late.
-	a.report(domain.ReportAgent{State: domain.AgentWorking, Call: touchCall("c2"), Seq: 1})
+	// The next call makes it another question.
+	a.agent.calls(touchCall("c2"))
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
 		ag := l[0].Agent
 		return ag.State == domain.AgentBlocked && ag.Message == "Allow?" && ag.Question != nil && ag.Question.ID != q.ID
@@ -192,8 +188,8 @@ func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
 
 func TestAnAgentThatAsksIsBlockedWhateverItsHooksSay(t *testing.T) {
 	a, q := asks(t)
-	a.report(domain.ReportAgent{State: domain.AgentWorking, CallEnded: "made alongside", Seq: 2})
-	a.report(domain.ReportAgent{State: domain.AgentWorking, Call: touchCall("c2"), Seq: 3})
+	a.agent.says(lifecycle.NobodyWaits{})
+	a.agent.calls(touchCall("c2"))
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
 		return ag.State == domain.AgentBlocked && ag.Question != nil && ag.Question.ID != q.ID
 	})

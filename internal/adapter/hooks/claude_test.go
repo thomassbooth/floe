@@ -3,10 +3,9 @@ package hooks
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/thomassbooth/floe/internal/domain"
 )
 
 // floeGroup is floe's matcher group as it reads in the file at indent.
@@ -261,43 +260,38 @@ func TestInstallClaudeCreatesTheFile(t *testing.T) {
 	}
 }
 
-func TestClaudeState(t *testing.T) {
-	for _, tc := range []struct {
-		in    string
-		state domain.AgentState
-		ok    bool
-	}{
-		{`{"hook_event_name":"SessionStart","source":"startup"}`, domain.AgentIdle, true},
-		{`{"hook_event_name":"UserPromptSubmit","prompt":"hi"}`, domain.AgentWorking, true},
-		{`{"hook_event_name":"PreToolUse","tool_name":"Bash"}`, domain.AgentWorking, true},
-		{`{"hook_event_name":"PostToolUse"}`, domain.AgentWorking, true},
-		{`{"hook_event_name":"PostToolUseFailure"}`, domain.AgentWorking, true},
-		{`{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`, domain.AgentBlocked, true},
-		{`{"hook_event_name":"Notification","notification_type":"elicitation_dialog","message":"?"}`, domain.AgentBlocked, true},
-		{`{"hook_event_name":"Notification","notification_type":"idle_prompt"}`, domain.AgentIdle, true},
-		{`{"hook_event_name":"Notification","notification_type":"auth_success"}`, domain.AgentNone, false},
-		{`{"hook_event_name":"Notification","message":"Claude needs your permission to use Bash"}`, domain.AgentBlocked, true},
-		{`{"hook_event_name":"Notification","message":"Claude is waiting for your input"}`, domain.AgentIdle, true},
-		{`{"hook_event_name":"Stop","stop_hook_active":false}`, domain.AgentIdle, true},
-		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, domain.AgentIdle, true},
-		{`{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}`, domain.AgentNone, true},
-		{`{"hook_event_name":"SessionEnd","reason":"clear"}`, domain.AgentNone, false},
-		{`{"hook_event_name":"SubagentStop"}`, domain.AgentNone, false},
-		{`{"hook_event_name":"PermissionRequest","tool_name":"Bash"}`, domain.AgentNone, false},
-		{`{"hook_event_name":"Interrupt","source":"user","reason":"stop"}`, domain.AgentNone, false},
-		{`{}`, domain.AgentNone, false},
-	} {
-		in, err := ParseClaudeInput([]byte(tc.in))
-		if err != nil {
-			t.Fatal(err)
-		}
-		state, ok := ClaudeState(in)
-		if state != tc.state || ok != tc.ok {
-			t.Errorf("%s: got %v, %v; want %v, %v", tc.in, state, ok, tc.state, tc.ok)
-		}
-	}
+func TestClaudeInputMustBeJSON(t *testing.T) {
 	if _, err := ParseClaudeInput([]byte("not json")); err == nil {
 		t.Error("bad input should fail")
+	}
+}
+
+func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
+	installed, err := AddClaude(nil, newest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hooks installed by a floe from before it listened for SubagentStop.
+	root, hooks, err := parseSettings(installed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks.remove("SubagentStop")
+	older := root.encode()
+
+	st, err := ClaudeStatus(older, newest)
+	if err != nil || st.Current() || st.None() || !reflect.DeepEqual(st.Missing, []string{"SubagentStop"}) {
+		t.Fatalf("status = %+v, %v; want only SubagentStop missing", st, err)
+	}
+	updated, err := AddClaude(older, newest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := ClaudeStatus(updated, newest); !st.Current() {
+		t.Fatalf("after an update: %+v", st)
+	}
+	if _, n, _ := RemoveClaude(updated); n != len(claudeEvents) {
+		t.Fatalf("the update left %d hooks, want one per event: %d", n, len(claudeEvents))
 	}
 }
 

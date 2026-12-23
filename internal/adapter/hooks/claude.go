@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/atomicfile"
-	"github.com/thomassbooth/floe/internal/domain"
 )
 
 // ClaudeCommand is what floe's Claude Code hooks run. FLOE_BIN keeps it on
@@ -84,40 +83,6 @@ func ParseClaudeInput(data []byte) (ClaudeInput, error) {
 		return ClaudeInput{}, fmt.Errorf("read the hook's input: %w", err)
 	}
 	return in, nil
-}
-
-// ClaudeState maps a hook event to the agent's state, or false if it has none.
-func ClaudeState(in ClaudeInput) (domain.AgentState, bool) {
-	switch in.Event {
-	case "SessionStart":
-		return domain.AgentIdle, true
-	case "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure":
-		return domain.AgentWorking, true
-	case "Stop", "StopFailure":
-		return domain.AgentIdle, true
-	case "SessionEnd":
-		// /clear and /resume start another conversation in the same process.
-		if in.Reason == "clear" || in.Reason == "resume" {
-			return domain.AgentNone, false
-		}
-		return domain.AgentNone, true
-	case "Notification":
-		switch in.NotificationType {
-		case "permission_prompt", "elicitation_dialog":
-			return domain.AgentBlocked, true
-		case "idle_prompt":
-			return domain.AgentIdle, true
-		case "":
-			// Versions before notification_type only had the message.
-			switch {
-			case strings.Contains(in.Message, "permission"):
-				return domain.AgentBlocked, true
-			case strings.Contains(in.Message, "waiting for your input"):
-				return domain.AgentIdle, true
-			}
-		}
-	}
-	return domain.AgentNone, false
 }
 
 // ClaudeSettingsPath is Claude Code's user settings file.

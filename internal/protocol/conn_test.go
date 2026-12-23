@@ -78,14 +78,10 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.TogglePin{ID: 4},
 		domain.RenameWindow{ID: 3, Name: "build"},
 		domain.Scripted{Pane: 7, Session: 2, Command: domain.RenameWindow{Name: "logs"}},
-		domain.ReportAgent{
-			Pane: 7, Kind: "claude", State: domain.AgentBlocked, Message: "Allow?", Seq: 42, Dir: "/src",
-			NewConversation: true, Conversation: "c1", Replaces: true,
-			Task:    &domain.TaskReport{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?"},
-			Settled: true,
-			Running: []domain.TaskReport{{ID: "bg", Kind: "Plan", Description: "Plan it", State: domain.AgentWorking}},
+		domain.ObserveAgent{
+			Pane: 7, Observations: []lifecycle.Observation{{Turn: "p1", What: lifecycle.PromptTaken{}}}, Dir: "/src",
+			Call: &domain.ToolCall{ID: "t1", Action: domain.CallRun, New: "make"},
 		},
-		domain.ObserveAgent{Observations: []lifecycle.Observation{{Turn: "p1", What: lifecycle.PromptTaken{}}}},
 		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
 		domain.ListWindows{},
 		domain.ListSessions{},

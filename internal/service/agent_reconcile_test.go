@@ -51,9 +51,28 @@ func (r *reconciled) see(st domain.AgentState, sure bool) {
 	r.loop.check()
 }
 
+// agentView is what the agents in a pane come to.
+type agentView struct {
+	state     domain.AgentState
+	subagents int
+}
+
+func robot(pid int) lifecycle.Origin {
+	return lifecycle.Origin{Harness: "claude", Window: "1", Process: lifecycle.Process{PID: pid, Started: 1}}
+}
+
+func (r *reconciled) view() agentView {
+	var v agentView
+	for _, lead := range r.life.life.In("1") {
+		v.state = max(v.state, shownAs[r.life.life.TeamStatus(lead).State])
+		v.subagents += len(r.life.life.Children(lead))
+	}
+	return v
+}
+
 func (r *reconciled) want(when string, st domain.AgentState, subagents int) {
 	r.t.Helper()
-	if got, want := r.life.view(1), (agentView{state: st, subagents: subagents}); got != want {
+	if got, want := r.view(), (agentView{state: st, subagents: subagents}); got != want {
 		r.t.Fatalf("%s: got %v, want %v", when, got, want)
 	}
 }
@@ -68,7 +87,6 @@ func TestAnAnswerNoOneReportsShowsOnTheScreen(t *testing.T) {
 	r.pass(time.Minute)
 	r.want("while it asks", domain.AgentBlocked, 0)
 	r.see(domain.AgentWorking, true)
-	r.pass(long)
 	r.want("while the call it may make goes on", domain.AgentWorking, 0)
 }
 
@@ -187,7 +205,7 @@ func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
 		last := states[rng.IntN(3)]
 		r.see(last, true)
 		r.pass(2 * long)
-		if got := r.life.view(1).state; got != last {
+		if got := r.view().state; got != last {
 			t.Fatalf("seed %d: the screen says %v, but its lifecycle %v", seed, last, got)
 		}
 		if len(r.loop.apart) > 0 || r.loop.timer != nil {
@@ -203,12 +221,18 @@ func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
 	for seed := range uint64(500) {
 		rng := rand.New(rand.NewPCG(seed, 2))
 		r := startReconciled(t)
+		var before screenSight
 		for range 30 {
 			r.clock.advance(time.Millisecond)
 			st := states[rng.IntN(len(states))]
 			kind := []string{"codex", "gemini"}[rng.IntN(2)]
 			r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: kind, Agent: st, Sure: rng.IntN(2) > 0})
 			r.loop.check()
+			if before.harness == kind && before.state == domain.AgentIdle && st == domain.AgentWorking {
+				r.want("maybe a blink", domain.AgentIdle, 0)
+				r.pass(blinkGrace)
+			}
+			before = screenSight{harness: kind, state: st}
 			r.want("seen", st, 0)
 			if leads := r.life.life.In("1"); st != domain.AgentNone && (len(leads) != 1 || r.life.life.Harness(leads[0]) != kind) {
 				t.Fatalf("seed %d: %d agents for the one %s", seed, len(leads), kind)
@@ -218,6 +242,22 @@ func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
 			t.Fatalf("seed %d: still at it", seed)
 		}
 	}
+}
+
+func TestWorkThatOnlyFlashesOnAScreenIsNone(t *testing.T) {
+	r := startReconciled(t)
+	r.see(domain.AgentIdle, false)
+	r.see(domain.AgentWorking, true)
+	r.pass(blinkGrace / 3)
+	r.want("for an instant", domain.AgentIdle, 0)
+	r.see(domain.AgentIdle, true)
+	r.pass(time.Minute)
+	r.want("at rest all along", domain.AgentIdle, 0)
+	r.see(domain.AgentWorking, true)
+	r.pass(blinkGrace)
+	r.want("at work", domain.AgentWorking, 0)
+	r.see(domain.AgentIdle, true)
+	r.want("done", domain.AgentIdle, 0)
 }
 
 func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {

@@ -1,0 +1,337 @@
+package e2e
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/adapter/hooks"
+)
+
+// player is the tests' own binary standing for a coding agent. floe tells
+// agents by their process, so all that one says has to come from the same one.
+// It runs in a window under the agent's name, or outside every terminal for a
+// window whose program is no player.
+//
+// It does as the lines it reads say, and as the requests on its socket:
+//
+//	work       take a prompt and work on it
+//	ask        ask to run a command
+//	draw LOOK  only change what its screen shows
+//	start      show what Codex does as it starts: its title works for an instant
+//	esc        show that it was interrupted, which runs no hook
+//	exit       exit without a word
+type player struct {
+	kind, session string
+	mu            sync.Mutex
+}
+
+const (
+	outsidePlayer = "floe-player"
+	// playerEnv names one that another player runs.
+	playerEnv = "FAKE_PLAYER"
+	// plainPlayer as an argument has it start without a hook or a screen of
+	// its own.
+	plainPlayer = "plain"
+)
+
+// playerNames are the names it runs under. floe does not know the teller.
+var playerNames = []string{"claude", "codex", "teller", outsidePlayer}
+
+// playerRequest has a player run a hook of Kind, or floe with Args, or do as
+// the line Do says, or run another player named Run.
+type playerRequest struct {
+	Kind, Input string
+	Args        []string
+	// Shell has a shell that is gone at once run floe.
+	Shell   bool
+	Dir     string
+	Do, Run string
+}
+
+type playerReply struct {
+	Out, Err string
+	Failed   bool
+}
+
+func playerSocket(runtime, name string) string { return filepath.Join(runtime, "player-"+name) }
+
+// runPlayer reports whether this process is a player, once it is done.
+func runPlayer() bool {
+	kind := filepath.Base(os.Args[0])
+	if !slices.Contains(playerNames, kind) {
+		return false
+	}
+	p := &player{kind: kind, session: fmt.Sprintf("session-%d", os.Getpid())}
+	name := os.Getenv(playerEnv)
+	if name == "" {
+		name = os.Getenv("FLOE_PANE")
+	}
+	path := playerSocket(os.Getenv("XDG_RUNTIME_DIR"), name)
+	_ = os.Remove(path) // of one that was killed
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		panic(err)
+	}
+	defer l.Close()
+	go p.serve(l)
+	switch {
+	case kind == outsidePlayer:
+	case len(os.Args) > 1 && os.Args[1] == plainPlayer:
+		fmt.Printf("agent %d ready\n", os.Getpid())
+	default:
+		p.hook(playerRequest{Kind: kind, Input: `{"hook_event_name":"SessionStart","source":"startup"}`})
+		p.draw("rest")
+	}
+	lines := bufio.NewScanner(os.Stdin)
+	for lines.Scan() {
+		p.do(lines.Text())
+	}
+	return true
+}
+
+func (p *player) serve(l net.Listener) {
+	for {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		var r playerRequest
+		if json.NewDecoder(conn).Decode(&r) == nil {
+			_ = json.NewEncoder(conn).Encode(p.answer(r))
+		}
+		conn.Close()
+	}
+}
+
+func (p *player) answer(r playerRequest) playerReply {
+	switch {
+	case r.Do != "":
+		p.do(r.Do)
+		return playerReply{}
+	case r.Run != "":
+		return p.run(r.Run)
+	case r.Kind != "":
+		return p.hook(r)
+	}
+	cmd := exec.Command(os.Getenv("FLOE_BIN"), r.Args...)
+	if r.Shell {
+		cmd = exec.Command("sh", append([]string{"-c", `"$FLOE_BIN" "$@"; exit $?`, "sh"}, r.Args...)...)
+	}
+	cmd.Dir = r.Dir
+	return outcome(cmd)
+}
+
+func outcome(cmd *exec.Cmd) playerReply {
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	err := cmd.Run()
+	return playerReply{Out: out.String(), Err: stderr.String(), Failed: err != nil}
+}
+
+// hook runs floe's hook in a shell, as agents do.
+func (p *player) hook(r playerRequest) playerReply {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !strings.Contains(r.Input, `"session_id"`) {
+		r.Input = fmt.Sprintf(`{"session_id":%q,%s`, p.session, strings.TrimPrefix(r.Input, "{"))
+	}
+	cmd := exec.Command("sh", "-c", strings.Replace(hooks.ClaudeCommand, "--kind claude", "--kind "+r.Kind, 1))
+	cmd.Stdin = strings.NewReader(r.Input)
+	cmd.Dir = r.Dir
+	return outcome(cmd)
+}
+
+// run starts another player in a process of its own, as claude -p does.
+func (p *player) run(name string) playerReply {
+	exe, err := os.Executable()
+	if err != nil {
+		return playerReply{Err: err.Error(), Failed: true}
+	}
+	cmd := exec.Command(exe, plainPlayer)
+	cmd.Args[0] = "claude"
+	cmd.Env = append(os.Environ(), playerEnv+"="+name)
+	_, err = cmd.StdinPipe() // closed as this process ends, which ends it too
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
+		return playerReply{Err: err.Error(), Failed: true}
+	}
+	go func() { _ = cmd.Wait() }()
+	return playerReply{}
+}
+
+func (p *player) do(line string) {
+	what, rest, _ := strings.Cut(line, " ")
+	says := func(input string) { p.hook(playerRequest{Kind: p.kind, Input: input}) }
+	switch what {
+	case "work":
+		says(`{"hook_event_name":"UserPromptSubmit","prompt":"count"}`)
+		p.draw("work")
+	case "ask":
+		says(`{"hook_event_name":"UserPromptSubmit","prompt":"rm"}`)
+		says(`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"rm1","tool_input":{"command":"rm -rf build"}}`)
+		p.draw("ask")
+		says(`{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`)
+	case "draw":
+		p.draw(rest)
+	case "start":
+		fmt.Print("\x1b]0;⠋ project\a")
+		time.Sleep(4 * time.Millisecond)
+		fmt.Print("\x1b]0;project\a")
+	case "esc":
+		p.draw("interrupted")
+	case "exit":
+		os.Exit(0)
+	}
+}
+
+// draw shows what Claude Code 2.1.332 or Codex 0.180.0 does.
+func (p *player) draw(look string) {
+	const line = "────────────────\r\n"
+	screen := map[string]string{
+		"rest":        "\x1b]0;✳ Claude Code\a" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
+		"work":        "\x1b]0;◐ Counting\aone\r\ntwo\r\n✻ Counting… (3s)\r\n\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on · esc to interrupt\r\n",
+		"ask":         "\x1b]0;✳ Counting\a Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n Esc to cancel · Tab to amend\r\n",
+		"interrupted": "\x1b]0;✳ Counting\a  ⎿  Interrupted · What should Claude do instead?\r\n" + line + "❯ \r\n" + line + "  ⏸ manual mode on\r\n",
+	}
+	if p.kind == "codex" {
+		const prompt = "\r\n› Ask Codex to do anything\r\n\r\n  gpt-5 high · ~/project\r\n"
+		screen = map[string]string{
+			"rest": "• Counted.\r\n" + prompt,
+			"work": "• Working (5s • esc to interrupt)\r\n" + prompt,
+			"ask":  "  Would you like to run the following command?\r\n\r\n  $ rm -rf build\r\n\r\n› 1. Yes, proceed (y)\r\n  2. No (esc)\r\n\r\n  Press enter to confirm or esc to cancel\r\n",
+		}
+	}
+	fmt.Print("\x1b[2J\x1b[H" + screen[look])
+}
+
+// playerProgram returns a command that runs a player of a kind in a window.
+func playerProgram(t *testing.T, kind string) string {
+	t.Helper()
+	// A short path, so the command fits on one line.
+	dir, err := os.MkdirTemp("/tmp", "mx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, kind)
+	if err := os.Symlink(exe, path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// fakeClaude is a Claude Code at rest, with its hooks and screen.
+func fakeClaude(t *testing.T) string { return playerProgram(t, "claude") }
+
+func (tm *term) runtime() string {
+	for _, v := range tm.env {
+		if dir, ok := strings.CutPrefix(v, "XDG_RUNTIME_DIR="); ok {
+			return dir
+		}
+	}
+	return ""
+}
+
+// play has the player called name, a pane's number unless another player runs
+// it, do as r says. If there is none in that pane, it starts one outside.
+func (tm *term) play(name string, r playerRequest) string {
+	tm.t.Helper()
+	path := playerSocket(tm.runtime(), name)
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		tm.startOutside(name)
+		deadline := time.Now().Add(10 * time.Second)
+		for conn, err = net.Dial("unix", path); err != nil; conn, err = net.Dial("unix", path) {
+			if time.Now().After(deadline) {
+				tm.t.Fatalf("no player %s: %v", name, err)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	defer conn.Close()
+	var got playerReply
+	if err := errors.Join(json.NewEncoder(conn).Encode(r), json.NewDecoder(conn).Decode(&got)); err != nil {
+		tm.t.Fatalf("player %s: %+v: %v", name, r, err)
+	}
+	if got.Failed {
+		tm.t.Fatalf("player %s: %+v: %s%s", name, r, got.Out, got.Err)
+	}
+	return got.Out
+}
+
+func (tm *term) startOutside(name string) {
+	tm.t.Helper()
+	if _, err := strconv.Atoi(name); err != nil {
+		return // another player runs it, and it may not listen yet
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		tm.t.Fatal(err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Args[0] = outsidePlayer
+	cmd.Env = append(slices.Clone(tm.env), "FLOE_PANE="+name, "FLOE_BIN="+binary)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		tm.t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		tm.t.Fatal(err)
+	}
+	tm.t.Cleanup(func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	})
+}
+
+// hook runs floe's Claude Code hook from the agent in pane, and returns what it
+// adds to the agent's context.
+func (tm *term) hook(pane int, input string) string {
+	tm.t.Helper()
+	return tm.play(strconv.Itoa(pane), playerRequest{Kind: "claude", Input: input})
+}
+
+func (tm *term) codexHook(pane int, input string) {
+	tm.t.Helper()
+	tm.play(strconv.Itoa(pane), playerRequest{Kind: "codex", Input: input})
+}
+
+func reportArgs(state, kind, message string) []string {
+	args := []string{"agent", "report", state, "--kind", kind}
+	if message != "" {
+		args = append(args, "--message", message)
+	}
+	return args
+}
+
+// reportFrom reports a state from the agent in pane, so no client sees it as
+// input.
+func (tm *term) reportFrom(pane int, state, kind, message string) {
+	tm.t.Helper()
+	tm.play(strconv.Itoa(pane), playerRequest{Args: reportArgs(state, kind, message)})
+}
+
+// does has the agent in pane do as a line says, without typing it.
+func (tm *term) does(pane int, line string) {
+	tm.t.Helper()
+	tm.play(strconv.Itoa(pane), playerRequest{Do: line})
+}

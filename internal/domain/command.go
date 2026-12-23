@@ -24,6 +24,9 @@ type Result struct {
 	// that shows the window, the one used last if several do. Zero means none
 	// does.
 	ClientPID int
+	// RunByAnother answers ObserveAgent: the window belongs to an agent that
+	// runs the one observed.
+	RunByAnother bool
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -202,44 +205,16 @@ type Paste struct {
 	Text string
 }
 
-// ReportAgent says what the coding agent in Pane is doing, from its hooks,
-// overriding what floe sees on screen. A report with a lower Seq than the
-// last about the same agent or subagent is dropped, except a new subagent's
-// announcement, which nothing can have overtaken.
-type ReportAgent struct {
-	Pane    PaneID
-	Kind    string
-	State   AgentState
-	Message string
-	Seq     int64
+// ObserveAgent passes on what an agent in Pane, or its hook, says happened, in
+// order. The window the observations name is the pane's ID.
+type ObserveAgent struct {
+	Pane         PaneID
+	Observations []lifecycle.Observation
 	// Dir is the directory the agent now works in, or "" if it did not say.
 	Dir string
-	// NewConversation says the agent started afresh, so finished subagents
-	// are forgotten.
-	NewConversation bool
-	// Conversation is the agent's ID for the conversation the report is from,
-	// or "". It tells the pane's agent from one that agent runs, which
-	// inherits the pane. Replaces says a new one goes on in the same program,
-	// so it takes the place of the last.
-	Conversation string
-	Replaces     bool
-	// Task makes the report about a subagent, ignoring State and Message.
-	Task *TaskReport
-	// Settled says Running lists every subagent still running, so the rest
-	// have finished. It is separate because gob sends an empty list as nil.
-	Settled bool
-	Running []TaskReport
-	// Call is a tool call the agent, or the subagent Task names, is about to
-	// make, and CallEnded the ID of one that is over. They count even in a
-	// report that comes out of order.
-	Call      *ToolCall
-	CallEnded string
-}
-
-// ObserveAgent passes on what an agent's hook says happened, in order. The
-// window it names is its pane's ID.
-type ObserveAgent struct {
-	Observations []lifecycle.Observation
+	// Call is what a call that begins with these is about, if floe may be able
+	// to answer for it.
+	Call *ToolCall
 }
 
 // DescribeAgent says in a sentence what the agent in Pane is doing, for other
@@ -362,7 +337,6 @@ func (SendMouse) command()        {}
 func (SendKey) command()          {}
 func (Paste) command()            {}
 func (Scripted) command()         {}
-func (ReportAgent) command()      {}
 func (ObserveAgent) command()     {}
 func (DescribeAgent) command()    {}
 func (ListWindows) command()      {}
