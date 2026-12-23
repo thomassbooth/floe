@@ -97,7 +97,7 @@ var agentScreens = map[string]screenRules{
 	harness.Claude:      claudeScreen,
 	harness.Codex:       codexScreen,
 	harness.Gemini:      geminiScreen,
-	harness.Qwen:        geminiScreen,
+	harness.Qwen:        qwenScreen,
 	harness.OpenCode:    openCodeScreen,
 	harness.Amp:         ampScreen,
 	harness.Cursor:      cursorScreen,
