@@ -548,3 +548,34 @@ func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
 	p.over.Push(a.who.Process)
 	viewer.layoutUntil(agentState(1, domain.AgentNone))
 }
+
+func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
+	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	h := startWatched(t, p)
+	viewer := h.open()
+	a := h.agentIn(1, "")
+	a.who = lifecycle.Origin{Harness: "robot", Window: "1"}
+	for _, says := range []struct {
+		claim lifecycle.Claim
+		want  domain.AgentState
+	}{
+		{lifecycle.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
+		{lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"}, domain.AgentBlocked},
+		{lifecycle.NowIs{Status: agent.StatusIdle}, domain.AgentIdle},
+		{lifecycle.Ended{Reason: agent.Finished}, domain.AgentNone},
+		{lifecycle.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
+	} {
+		a.says(says.claim)
+		got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == says.want })
+		if got.Active() && got.Kind != "robot" || (got.Message == "Allow it?") != (says.want == domain.AgentBlocked) {
+			t.Fatalf("after %+v: %+v", says.claim, got)
+		}
+		h.clock.advance(time.Minute)
+	}
+	if got := p.watches(); len(got) > 0 {
+		t.Errorf("watches %v, which may not be the agent", got)
+	}
+	// It never says that it exits.
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
+}

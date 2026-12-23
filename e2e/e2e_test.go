@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 		runFakeClaude(dir)
 		return
 	}
+	if runPlayer() {
+		return
+	}
 	dir, err := os.MkdirTemp("", "floe-e2e")
 	if err != nil {
 		panic(err)

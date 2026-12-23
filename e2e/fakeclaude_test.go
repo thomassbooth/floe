@@ -95,6 +95,9 @@ func runFakeClaude(dir string) {
 		panic(err)
 	}
 	fakeHook(map[string]any{"hook_event_name": "SessionStart", "source": "startup"})
+	if len(calls) > 0 {
+		fakeHook(map[string]any{"hook_event_name": "UserPromptSubmit", "prompt": "go"})
+	}
 	there := func(name string) bool {
 		_, err := os.Stat(filepath.Join(dir, name))
 		return err == nil
@@ -164,6 +167,7 @@ func runFakeClaude(dir string) {
 }
 
 func fakeHook(in map[string]any) {
+	in["session_id"] = "fake"
 	data, _ := json.Marshal(in)
 	cmd := exec.Command("sh", "-c", hooks.ClaudeCommand) // in a shell, as Claude Code does
 	cmd.Stdin = strings.NewReader(string(data))

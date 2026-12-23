@@ -1,28 +1,9 @@
 package e2e
 
 import (
-	"fmt"
-	"os/exec"
-	"slices"
 	"strings"
 	"testing"
 )
-
-// reportFrom reports from outside every terminal, so no client sees it as
-// input.
-func (tm *term) reportFrom(pane int, state, kind, message string) {
-	tm.t.Helper()
-	env := append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
-	args := []string{"agent", "report", state, "--kind", kind}
-	if message != "" {
-		args = append(args, "--message", message)
-	}
-	cmd := exec.Command(binary, args...)
-	cmd.Env = env
-	if out, err := cmd.CombinedOutput(); err != nil {
-		tm.t.Fatalf("floe %v: %v: %s", args, err, out)
-	}
-}
 
 // agentStatus is what floe agent list says about target, such as
 // "claude  done", or "".

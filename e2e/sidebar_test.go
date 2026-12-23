@@ -3,9 +3,7 @@ package e2e
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -264,17 +262,6 @@ func TestAClickInTheSidebarFocusesThatWindow(t *testing.T) {
 	tm.waitSidebar("▌• 1 ")
 }
 
-// hook runs floe's Claude Code hook in pane, from outside every terminal.
-func (tm *term) hook(pane int, input string) {
-	tm.t.Helper()
-	cmd := exec.Command(binary, "agent", "report", "--hook", "--kind", "claude")
-	cmd.Env = append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
-	cmd.Stdin = strings.NewReader(input)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		tm.t.Fatalf("hook %s: %v: %s", input, err, out)
-	}
-}
-
 func TestTheSidebarShowsTheBranchAnAgentIsOn(t *testing.T) {
 	repo, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
@@ -471,6 +458,7 @@ func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
 	for _, in := range []string{
 		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
 		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"..."}}`,
+		`{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}`,
 	} {
 		tm.hook(1, in)
 	}
@@ -551,6 +539,7 @@ func TestASubagentThatHandsBackAReportIsFinished(t *testing.T) {
 		`{"hook_event_name":"PostToolUse","agent_id":"a1","agent_type":"Explore","tool_name":"SubagentHandback","tool_use_id":"t3","tool_input":{},"tool_response":{}}`,
 		// Shows that floe has taken in all of the above.
 		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t4","tool_input":{"description":"Draft the fix","subagent_type":"Plan","prompt":"..."}}`,
+		`{"hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"Plan"}`,
 	} {
 		tm.hook(1, in)
 	}
@@ -601,6 +590,7 @@ func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
 	// found, and starts another.
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>"}`)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"Draft the fix","subagent_type":"Plan","prompt":"..."}}`)
+	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"Plan"}`)
 	tm.waitSidebar("▌  └ • Draft the fix")
 	t.Logf("after the wake-up:\n%s", tm.screen())
 	if tm.sidebarRow("▌  ├ ✓ Map the auth flow") < 0 {
