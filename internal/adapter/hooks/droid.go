@@ -23,12 +23,15 @@ it needs your permission, from its next start. Outside floe the hooks do nothing
 	Read: readDroid,
 }
 
-// The hooks for tools are left out: nothing says whether a call is a subagent's,
-// and one that fails or is cancelled has no end.
+// The hooks for tools are only there to tell that what was asked is settled:
+// nothing says whether a call is a subagent's, and one that fails or is
+// cancelled has no end.
 var droidHooks = hookFile{
 	events: []string{
 		"SessionStart",
 		"UserPromptSubmit",
+		"PreToolUse",
+		"PostToolUse",
 		"Notification",
 		"SubagentStop",
 		"Stop",
@@ -92,6 +95,10 @@ func readDroid(data []byte) (Report, error) {
 		default:
 			return r, nil
 		}
+	case "PreToolUse", "PostToolUse":
+		// Nothing else tells that permission was given or refused.
+		who, dir = lifecycle.Origin{Harness: harness.Droid}, ""
+		what = lifecycle.Settled{}
 	case "Stop":
 		what = lifecycle.TurnEnded{How: agent.Completed}
 	case "SessionEnd":

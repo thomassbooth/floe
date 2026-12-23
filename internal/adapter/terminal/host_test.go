@@ -485,9 +485,69 @@ func TestHostRunsAProgramInsteadOfTheShell(t *testing.T) {
 	if !ok {
 		t.Fatal("the pane has gone")
 	}
-	if title, _, _ := newPaneLook(p).look(p); title != "tool" {
+	if title, _, _ := newPaneLook(p, func() {}).look(p); title != "tool" {
 		t.Fatalf("title = %q, want the program's name", title)
 	}
 	h.Paste(4, "bye\r")
 	waitExited(t, h, 4)
+}
+
+func waitForNotice(t *testing.T, h *Host, what string, is func(domain.PaneNotice) bool) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-h.Notices():
+			if slices.ContainsFunc(h.TakeNotices(), is) {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("no notice of %s", what)
+		}
+	}
+}
+
+// Finding a process's directory runs a program on macOS, and the watcher looks
+// at every pane.
+func TestASlowDirectoryDoesNotHoldUpTheWatcher(t *testing.T) {
+	h := newTestHost(t)
+	started, real := realTempDir(t), realTempDir(t)
+	h.Spawn(1, domain.Size{W: 60, H: 10}, started, 0, domain.Program{Args: writeScript(t, "claude", "sleep 30")})
+	t.Cleanup(func() { h.Kill(1) })
+	waitForNotice(t, h, "the agent", func(n domain.PaneNotice) bool { return n.Kind == domain.NoticeAgent && n.Text == "claude" })
+	p, ok := h.pane(1)
+	if !ok {
+		t.Fatal("the pane has gone")
+	}
+
+	woken := make(chan struct{}, 1)
+	l := newPaneLook(p, func() { woken <- struct{}{} })
+	answer := make(chan string)
+	l.findDir = func(int) (string, bool) { return <-answer, true }
+	looked := make(chan sighting)
+	look := func() sighting {
+		go func() {
+			_, s, _ := l.look(p)
+			looked <- s
+		}()
+		select {
+		case s := <-looked:
+			return s
+		case <-time.After(5 * time.Second):
+			t.Fatal("the look waits for the directory")
+			return sighting{}
+		}
+	}
+	if s := look(); s.path != started {
+		t.Fatalf("meanwhile the agent is in %q, want where its pane started, %q", s.path, started)
+	}
+	answer <- real
+	select {
+	case <-woken:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing has the watcher look again")
+	}
+	if s := look(); s.path != real {
+		t.Fatalf("the agent is in %q, want %q", s.path, real)
+	}
 }

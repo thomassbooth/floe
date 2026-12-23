@@ -579,3 +579,18 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
 }
+
+func TestAnObservationCountsForTheWindowItWasSentFor(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	h.agentIs(1, domain.AgentIdle, "")
+	viewer.layoutUntil(agentState(1, domain.AgentIdle))
+
+	astray := h.agentIn(2, "")
+	astray.who = lifecycle.Origin{Harness: "claude", Window: paneWindow(1)}
+	astray.says(lifecycle.NowIs{Status: agent.StatusWorking})
+	snap := viewer.layoutUntil(agentState(2, domain.AgentWorking))
+	if got := view(t, snap, 1).Agent.State; got != domain.AgentIdle {
+		t.Fatalf("the agent in the other window is %v", got)
+	}
+}

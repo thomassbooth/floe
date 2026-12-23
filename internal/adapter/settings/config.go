@@ -22,6 +22,9 @@ type Config struct {
 	// Agents are the names of programs to take for coding agents, besides those
 	// floe knows.
 	Agents []string
+	// NotAgents are the names of programs never to take for one, though floe
+	// would.
+	NotAgents []string
 }
 
 // MaxFPS is the highest fps floe.conf allows.
@@ -104,12 +107,16 @@ func ParseConfig(src string) (Config, []error) {
 				continue
 			}
 			cfg.Sidebar = &on
-		case "agents":
+		case "agents", "not-agents":
 			if len(args) == 0 || slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, "/") }) {
-				fail("agents takes the names of programs, without their directory")
+				fail("%s takes the names of programs, without their directory", name)
 				continue
 			}
-			cfg.Agents = args
+			if name == "agents" {
+				cfg.Agents = args
+			} else {
+				cfg.NotAgents = args
+			}
 		default:
 			fail("unknown setting %q", name)
 		}

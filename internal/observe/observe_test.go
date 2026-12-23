@@ -26,6 +26,7 @@ func TestWhatEachEventClaims(t *testing.T) {
 		`{"event":"ended"}`:   {seen(c1, "", lifecycle.Ended{Reason: agent.Finished})},
 
 		`{"event":"turn_started","turn":"t1"}`:                              {runs, seen(c1, "t1", lifecycle.PromptTaken{})},
+		`{"event":"turn_started","end_unsaid":true}`:                        {runs, seen(c1, "", lifecycle.PromptTaken{EndUnsaid: true})},
 		`{"event":"turn_ended"}`:                                            {seen(c1, "", lifecycle.TurnEnded{How: agent.EndUnknown})},
 		`{"event":"turn_ended","turn":"t1","how":"completed"}`:              {seen(c1, "t1", lifecycle.TurnEnded{How: agent.Completed})},
 		`{"event":"turn_ended","how":"failed","why":"over\nloaded\u001b["}`: {seen(c1, "", lifecycle.TurnEnded{How: agent.Failed, Why: "over loaded ["})},
@@ -94,32 +95,36 @@ func TestWhatALineSaysBesides(t *testing.T) {
 func TestABadLineSaysWhatIsWrong(t *testing.T) {
 	long := strings.Repeat("x", maxID+1)
 	for in, want := range map[string]string{
-		`{`:                                                    "not a JSON object on a line of its own",
-		`{"event":"started"} {}`:                               "not a JSON object on a line of its own",
-		`[]`:                                                   "want a JSON object, not array",
-		`{}`:                                                   `no "event"`,
-		`{"event":"turn_begun"}`:                               `unknown event "turn_begun" (want started, ended, turn_started,`,
-		`{"event":"started","turn":1}`:                         `"turn" must be a string, not number`,
-		`{"event":"started","pane":"1"}`:                       `"pane" must be a whole number, not string`,
-		`{"event":"started","pane":0}`:                         `"pane" must be the FLOE_PANE of a window`,
-		`{"event":"started","at":"now"}`:                       `"at" must be a time like`,
-		`{"event":"started","dir":"src"}`:                      `"dir" must be an absolute path`,
-		`{"event":"started","child":"k1"}`:                     "child_started",
-		`{"event":"ended","child":"k1"}`:                       "child_ended",
-		`{"event":"turn_ended","how":"badly"}`:                 `turn_ended: unknown "how" "badly" (want completed, failed, interrupted)`,
-		`{"event":"tool_started"}`:                             `tool_started: needs a "call"`,
-		`{"event":"tool_ended"}`:                               `tool_ended: needs a "call"`,
-		`{"event":"asked","kind":"money"}`:                     `(want input, permission)`,
-		`{"event":"settled","how":"lost"}`:                     `(want answered, withdrawn)`,
-		`{"event":"child_announced","child":"k1"}`:             "child_started",
-		`{"event":"child_started"}`:                            `needs a "child"`,
-		`{"event":"child_described"}`:                          `needs a "child"`,
-		`{"event":"child_ended"}`:                              `needs a "child"`,
-		`{"event":"children_left"}`:                            `needs "running"`,
-		`{"event":"children_left","running":["` + long + `"]}`: `"running" is longer than 256 bytes`,
-		`{"event":"started","conversation":"` + long + `"}`:    `"conversation" is longer than 256 bytes`,
-		`{"event":"state"}`:                                    `needs a "state"`,
-		`{"event":"state","state":"none"}`:                     `(want blocked, idle, working)`,
+		`{`:                                "not a JSON object on a line of its own",
+		`{"event":"started"} {}`:           "not a JSON object on a line of its own",
+		`[]`:                               "want a JSON object, not array",
+		`{}`:                               `no "event"`,
+		`{"event":"turn_begun"}`:           `unknown event "turn_begun" (want started, ended, turn_started,`,
+		`{"event":"started","turn":1}`:     `"turn" must be a string, not number`,
+		`{"event":"started","pane":"1"}`:   `"pane" must be a whole number, not string`,
+		`{"event":"started","pane":0}`:     `"pane" must be the FLOE_PANE of a window`,
+		`{"event":"started","at":"now"}`:   `"at" must be a time like`,
+		`{"event":"started","dir":"src"}`:  `"dir" must be an absolute path`,
+		`{"event":"started","child":"k1"}`: "child_started",
+		`{"event":"turn_started","end_unsaid":"yes"}`:            `"end_unsaid" must be true or false, not string`,
+		`{"event":"child_started","child":"k1","parent":"k1"}`:   `child_started: "parent" is the "child" itself`,
+		`{"event":"child_announced","parent":"k1","child":"k1"}`: `"parent" is the "child" itself`,
+		`{"event":"asked","parent":"k1","child":"k1"}`:           `"parent" is the "child" itself`,
+		`{"event":"ended","child":"k1"}`:                         "child_ended",
+		`{"event":"turn_ended","how":"badly"}`:                   `turn_ended: unknown "how" "badly" (want completed, failed, interrupted)`,
+		`{"event":"tool_started"}`:                               `tool_started: needs a "call"`,
+		`{"event":"tool_ended"}`:                                 `tool_ended: needs a "call"`,
+		`{"event":"asked","kind":"money"}`:                       `(want input, permission)`,
+		`{"event":"settled","how":"lost"}`:                       `(want answered, withdrawn)`,
+		`{"event":"child_announced","child":"k1"}`:               "child_started",
+		`{"event":"child_started"}`:                              `needs a "child"`,
+		`{"event":"child_described"}`:                            `needs a "child"`,
+		`{"event":"child_ended"}`:                                `needs a "child"`,
+		`{"event":"children_left"}`:                              `needs "running"`,
+		`{"event":"children_left","running":["` + long + `"]}`:   `"running" is longer than 256 bytes`,
+		`{"event":"started","conversation":"` + long + `"}`:      `"conversation" is longer than 256 bytes`,
+		`{"event":"state"}`:                                      `needs a "state"`,
+		`{"event":"state","state":"none"}`:                       `(want blocked, idle, working)`,
 	} {
 		if got, err := Read([]byte(in), ""); err == nil || !strings.Contains(err.Error(), want) || got.Observations != nil {
 			t.Errorf("%.60s: got %+v, %v; want %q", in, got, err, want)
@@ -164,6 +169,15 @@ func TestWhateverBeginsShowsThatTheAgentRuns(t *testing.T) {
 	}
 	if life := follow(t, `{"event":"child_started","child":"k1"}`); len(life.AllIn("1")) != 2 {
 		t.Errorf("a child without its agent: %v", life.Agents())
+	}
+}
+
+func TestAnAgentCanSayThatItsTurnsMayEndUnheard(t *testing.T) {
+	for in, want := range map[string]bool{`{"event":"turn_started","end_unsaid":true}`: true, `{"event":"turn_started"}`: false} {
+		life := follow(t, in)
+		if got := life.Reports(life.In("1")[0]).EndsUnsaid; got != want {
+			t.Errorf("after %s it is %v", in, got)
+		}
 	}
 }
 

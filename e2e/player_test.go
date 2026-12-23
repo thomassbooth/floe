@@ -52,8 +52,8 @@ const (
 	// playerEnv names one that another player runs.
 	playerEnv = "FAKE_PLAYER"
 	// plainPlayer as an argument has it start without a hook or a screen of
-	// its own.
-	plainPlayer = "plain"
+	// its own. It looks like an option, as a word can be a command that no agent runs.
+	plainPlayer = "--plain"
 	// serverPlayer as an argument makes it Codex's background server.
 	serverPlayer = "app-server"
 )
@@ -298,6 +298,11 @@ func (p *player) draw(look string) {
 			"rest": "● Counted.\r\n" + prompt,
 			"work": " ◉ Counting esc interrupt\r\n" + prompt,
 			"ask":  "Do you want to run this command?\r\n❯ 1. Yes\r\n  2. No\r\n↑/↓ navigate · enter select · esc cancel\r\n",
+		}
+	case "qwen":
+		// Claude Code's title at rest is Qwen Code's when it asks.
+		screen = map[string]string{
+			"rest": "\x1b]0;Qwen - project\a" + line + ">   Type your message or @path/to/file\r\n" + line + "  ? for shortcuts\r\n",
 		}
 	case "droid":
 		const box = " Auto (Low)\r\n╭────────────────╮\r\n│ > %-14s│\r\n╰────────────────╯\r\n"

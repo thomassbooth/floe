@@ -35,6 +35,19 @@ type Harness struct {
 	Skill   *Skill
 }
 
+// AgentOf returns the agent that runs a hook, followed by the processes above it,
+// or nothing if it is gone. Above are those that the hook runs below, nearest
+// first: the shell that runs its command, what may stand between, and the agent.
+func (h Harness) AgentOf(above []lifecycle.Process, args func(pid int) []string) []lifecycle.Process {
+	if len(above) > 0 {
+		above = above[1:]
+	}
+	if h.Between != nil && len(above) > 1 && h.Between(args(above[0].PID)) {
+		above = above[1:]
+	}
+	return above
+}
+
 // AddsHooks is what floe adds for most harnesses.
 const AddsHooks = "hooks"
 

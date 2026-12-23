@@ -21,10 +21,6 @@ import (
 // started by a wrapper: FLOE_AGENT=claude.
 const agentEnv = "FLOE_AGENT"
 
-// interpreters run the script in their first operand, as in
-// "node /usr/local/bin/claude". Any name starting "python" counts too.
-var interpreters = []string{"node", "nodejs", "bun", "python", "ruby", "perl", "sh", "bash", "zsh", "dash", "ksh"}
-
 // region is the part of what a pane shows that a rule looks at.
 type region int
 
@@ -51,12 +47,17 @@ type screenRule struct {
 // otherwise. Unset, that says the screen tells nothing, which is right for every
 // agent whose idle rules are known to match whenever it rests. Blocked rules must be strict: scripts prompt
 // idle agents, so a question mistaken for idle could get answered by a
-// prompt. Idle rules must be strict too, since a matched state overrides
+// prompt. Idle rules must be strict too, since a matched state can override
 // what the agent reported, so one matching a question hides that it needs
 // someone.
 type screenRules struct {
 	blocked, working, idle []screenRule
 	otherwise              domain.AgentState
+	// seen is set once the rules were checked against the program as it ran, and
+	// not only its source or documentation. Only then does a match outrank what
+	// the agent says itself. It takes captured screens in seenScreens, in
+	// harness_test.go.
+	seen bool
 }
 
 // Patterns several agents share.
@@ -120,7 +121,8 @@ var agentScreens = map[string]screenRules{
 	harness.Muse:        museScreen,
 }
 
-// genericScreen uses the signs most agents share.
+// genericScreen uses the signs most agents share. It can never be seen, as it is
+// for whatever program comes.
 var genericScreen = screenRules{
 	blocked: []screenRule{
 		{any: cancels, re: regexp.MustCompile(`(?s)(would you like|do you want) to .*?\?.*\n1\. yes\b`)},

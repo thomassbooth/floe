@@ -47,6 +47,7 @@ type line struct {
 	Child        string   `json:"child"`
 	Parent       string   `json:"parent"`
 	Turn         string   `json:"turn"`
+	EndUnsaid    bool     `json:"end_unsaid"`
 	Call         string   `json:"call"`
 	Tool         string   `json:"tool"`
 	Request      string   `json:"request"`
@@ -143,6 +144,9 @@ func (l *line) common() (Event, error) {
 			return Event{}, fmt.Errorf("%q is longer than %d bytes", name, maxID)
 		}
 	}
+	if l.Child != "" && l.Parent == l.Child {
+		return Event{}, fmt.Errorf(`"parent" is the "child" itself, %q: it must be the subagent that started it, or be left out for the agent's own`, l.Child)
+	}
 	for _, text := range []*string{&l.Text, &l.About, &l.Why} {
 		*text = clean(*text)
 	}
@@ -217,7 +221,7 @@ func (l *line) ended() error {
 
 func (l *line) turnStarted() error {
 	l.runs()
-	l.say(lifecycle.PromptTaken{})
+	l.say(lifecycle.PromptTaken{EndUnsaid: l.EndUnsaid})
 	return nil
 }
 

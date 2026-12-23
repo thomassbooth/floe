@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"log"
 	"slices"
 	"time"
@@ -41,12 +42,17 @@ type reconcileService struct {
 // screenSight is zero for a screen with no agent on it.
 type screenSight struct {
 	harness string
+	process lifecycle.Process
 	state   domain.AgentState
 	sure    bool
-	// at is when it was noticed, since when it came to show its state, and was
-	// the one it showed before, if of the same harness.
-	at, since time.Time
-	was       domain.AgentState
+	// since is when it came to show its state, and was the one it showed before,
+	// if of the same harness.
+	since time.Time
+	was   domain.AgentState
+	// dialog is what it last asked in this state, if that could be read, and asked
+	// when it came to ask that.
+	dialog *domain.Dialog
+	asked  time.Time
 }
 
 // mayBlink is false for one that is known to work by how long it has been
@@ -92,23 +98,27 @@ func (r *reconcileService) sighted(n domain.PaneNotice) {
 	}
 	before, now := r.screens[n.Pane], screenSight{}
 	if n.Agent != domain.AgentNone {
-		now = screenSight{harness: n.Text, state: n.Agent, sure: n.Sure, at: r.now(), since: r.now()}
+		at := r.now()
+		now = screenSight{harness: n.Text, process: n.Process, state: n.Agent, sure: n.Sure, since: at, dialog: n.Dialog, asked: at}
 		switch {
 		case before.harness != now.harness:
 		case before.state == now.state:
 			now.was, now.since = before.was, before.since
+			if before.dialog == nil || now.dialog == nil || now.dialog.AsksSame(before.dialog) {
+				now.dialog, now.asked = cmp.Or(now.dialog, before.dialog), before.asked
+			}
 		default:
 			now.was = before.state
 		}
 	}
 	r.screens[n.Pane] = now
 	if before.state == domain.AgentBlocked && now.state == domain.AgentWorking {
-		r.answered(n.Pane, before.at)
+		r.answered(n.Pane, before.asked)
 	}
 }
 
-// answered needs no grace: whatever asked had its dialog on the screen by the
-// given time, and that has made way for work.
+// answered needs no grace: the dialog that came to the screen at the given time
+// has made way for work. What was asked since may have one yet to show.
 func (r *reconcileService) answered(pane domain.PaneID, shown time.Time) {
 	if f := r.amiss(pane); f.claim == (lifecycle.NobodyWaits{}) {
 		r.correct(pane, f, shown)
@@ -145,7 +155,7 @@ func (r *reconcileService) forget(pane domain.PaneID) {
 // say itself when it rests. What it was at stays open, as that may not be over.
 func (r *reconcileService) quiet(pane domain.PaneID, lead agent.ID) bool {
 	life, screen := r.life.life, r.screens[pane]
-	if h := life.Harness(lead); screen.state != domain.AgentQuiet || h != "" && h != screen.harness {
+	if front, ok := r.inFront(pane); screen.state != domain.AgentQuiet || !ok || front != lead {
 		return false
 	}
 	if life.TeamStatus(lead).State == agent.TeamWaiting || len(life.Children(lead)) > 0 {
@@ -155,6 +165,35 @@ func (r *reconcileService) quiet(pane domain.PaneID, lead agent.ID) bool {
 	return !life.Reported(lead) || r.lost(pane) || !says.Events && !says.Rest && screen.was != domain.AgentNone
 }
 
+// inFront returns the agent of those in a pane that its screen shows, if there is
+// telling which. That need not be the one of the harness that the screen is read
+// as: what reports on an agent can call it something else.
+func (r *reconcileService) inFront(pane domain.PaneID) (lead agent.ID, ok bool) {
+	life, screen := r.life.life, r.screens[pane]
+	leads := life.In(paneWindow(pane))
+	// The strongest evidence decides.
+	for _, fits := range []func(agent.ID) bool{
+		func(id agent.ID) bool { p := life.Origin(id).Process; return p.PID != 0 && p == screen.process },
+		func(id agent.ID) bool { h := life.Harness(id); return h == screen.harness || h == "" },
+		// One without a process is over once its pane is back at the shell, so it
+		// is not in the background.
+		func(id agent.ID) bool {
+			return life.Reported(id) && !life.HasProcess(id) || r.life.runsWithin(id, screen.process)
+		},
+	} {
+		var found []agent.ID
+		for _, id := range leads {
+			if fits(id) {
+				found = append(found, id)
+			}
+		}
+		if len(found) > 0 {
+			return found[0], len(found) == 1
+		}
+	}
+	return "", false
+}
+
 func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	screen, looked := r.screens[pane]
 	if !looked {
@@ -162,12 +201,10 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	}
 	life := r.life.life
 	leads := life.In(paneWindow(pane))
-	var shown []agent.ID
-	for _, lead := range leads {
-		// One that reports may not say what it runs on.
-		if h := life.Harness(lead); h == screen.harness || h == "" {
-			shown = append(shown, lead)
-		} else if !life.Reported(lead) {
+	lead, known := r.inFront(pane)
+	for _, other := range leads {
+		// One that was only ever seen is gone once another is, or was that one.
+		if h := life.Harness(other); h != "" && other != lead && (known || h != screen.harness) && !life.Reported(other) {
 			return finding{h, lifecycle.Ended{Reason: agent.ExitUnknown}}
 		}
 	}
@@ -176,10 +213,10 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 		return finding{}
 	case len(leads) == 0:
 		return finding{screen.harness, lifecycle.Began{}}
-	case len(shown) != 1:
+	case !known:
 		return finding{} // there is no telling whose screen it is
 	}
-	lead, team := shown[0], life.TeamStatus(shown[0]).State
+	team := life.TeamStatus(lead).State
 	var claim lifecycle.Claim
 	switch {
 	case screen.state == domain.AgentBlocked && team != agent.TeamWaiting:
@@ -197,7 +234,7 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	if !screen.sure && !r.lost(pane) && !r.guessCounts(lead, screen, claim) {
 		return finding{}
 	}
-	return finding{screen.harness, claim}
+	return finding{cmp.Or(life.Harness(lead), screen.harness), claim}
 }
 
 // guessCounts reports whether claim counts though the screen is not sure of it:
@@ -211,6 +248,11 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 	case claim == (lifecycle.NobodyWaits{}) && screen.was == domain.AgentBlocked && life.OnlySeenToAsk(lead):
 		// The agent never tells of the end of what only its screen showed.
 		return true
+	case claim == (lifecycle.Asked{Kind: agent.KindUnknown}):
+		// Unlike rest, a question is never what the lack of a sign stands for. So
+		// it counts, unless the agent says itself when it asks. While a request of
+		// its own is open, there is no such claim.
+		return !says.Requests
 	case says.Events && !says.EndsUnsaid:
 		return false
 	case screen.was == domain.AgentNone:
@@ -239,6 +281,16 @@ func (r *reconcileService) grace(pane domain.PaneID, f finding) time.Duration {
 		return blinkGrace
 	}
 	return 0
+}
+
+// patience is how long f stays amiss before the timer has it put right. Without
+// any grace that was tried at once, so what is left was refused, as older than
+// what is known, and only time can change that.
+func (r *reconcileService) patience(pane domain.PaneID, f finding) time.Duration {
+	if grace := r.grace(pane, f); grace > 0 {
+		return grace
+	}
+	return screenGrace
 }
 
 // noteReported keeps what was so of the last agent until the screen shows it is
@@ -273,7 +325,7 @@ func (r *reconcileService) due() <-chan time.Time { return r.timer }
 
 func (r *reconcileService) schedule() {
 	for pane, d := range r.apart {
-		at := d.since.Add(r.grace(pane, d.finding))
+		at := d.since.Add(r.patience(pane, d.finding))
 		if r.timer == nil || at.Before(r.timerAt) {
 			r.timer, r.timerAt = r.after(at.Sub(r.now())), at
 		}
@@ -281,12 +333,14 @@ func (r *reconcileService) schedule() {
 }
 
 // tick corrects what has been amiss for long enough. What still is after that is
-// about something newer, and the next check gives it its time as well.
+// about something newer, and the next check gives it its time as well, so the
+// timer never fires twice for the same moment.
 func (r *reconcileService) tick() {
 	r.timer = nil
 	now := r.now()
 	for pane, d := range r.apart {
-		if held := now.Sub(d.since); held >= r.grace(pane, d.finding) {
+		if held := now.Sub(d.since); held >= r.patience(pane, d.finding) {
+			r.changed = true
 			delete(r.apart, pane)
 			r.settle(pane, held)
 		}

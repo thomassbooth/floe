@@ -200,6 +200,94 @@ func TestNonsenseOfWhoseAChildIsDoesNoHarm(t *testing.T) {
 	f.want("agent-1#1 working", "agent-2#1 exited", "agent-3#1 exited")
 }
 
+// A child that begins again may name anyone as its parent, itself and those below
+// it included. It keeps the one it had.
+func TestAChildThatBeginsAgainIsNotBelowItself(t *testing.T) {
+	said := func(o Origin, parent string) Origin { o.Parent = parent; return o }
+	for name, parent := range map[string]string{"itself": "a", "its child": "b", "its child's child": "c"} {
+		t.Run(name, func(t *testing.T) {
+			f, r := lineage(t)
+			a := r.childOf("a")
+			f.see(said(r.childOf("b"), "a"), 3, "", Began{})
+			f.see(said(r.childOf("c"), "b"), 4, "", Began{})
+			f.see(a, 5, "", Ended{agent.Finished})
+			f.see(said(a, parent), 6, "", Began{})
+			f.want("agent-1#1 working", "agent-2#2 working", "agent-3#1 exited", "agent-4#1 exited")
+			if _, in := f.place("agent-2"); in != turnOf("agent-1", 1) {
+				t.Errorf("inside %+v, want the lead's turn", in)
+			}
+			if got := f.l.Children("agent-1"); !slices.Equal(got, []agent.ID{"agent-2"}) {
+				t.Errorf("the lead has %v", got)
+			}
+			f.see(a, 7, "", Ended{agent.Stopped})
+			f.want("agent-1#1 working", "agent-2#2 exited", "agent-3#1 exited", "agent-4#1 exited")
+		})
+	}
+}
+
+// Nor is one below a child that named it before it was known itself.
+func TestAParentThatComesAfterItsChildEndedIsNotBelowThat(t *testing.T) {
+	f, r := lineage(t)
+	b, c := r.childOf("b"), r.childOf("c")
+	b.Parent, c.Parent = "c", "b"
+	f.see(b, 3, "", Began{})
+	f.see(b, 4, "", Ended{agent.Finished})
+	f.see(c, 5, "", Began{})
+	f.see(c, 6, "", Ended{agent.Stopped})
+	f.want("agent-1#1 working", "agent-2#1 working", "agent-3#1 exited", "agent-4#1 exited")
+}
+
+// Such as where floe is first heard of in the middle of a turn. Nothing would
+// tell of the child again if it was cut short.
+func TestAChildThatIsWaitedForDoesNotOutliveTheNextTurn(t *testing.T) {
+	for name, next := range map[string][]Claim{
+		"a turn":              {PromptTaken{}, TurnEnded{How: agent.Interrupted}},
+		"only the end of one": {TurnEnded{How: agent.Interrupted}},
+		"a state":             {NowIs{Status: agent.StatusWorking}, NowIs{Status: agent.StatusIdle}},
+		"rest again":          {NowIs{Status: agent.StatusIdle}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := start(t)
+			r := robot(1, "c1")
+			f.see(r, 1, "", Began{})
+			f.see(r.childOf("a"), 2, "", Began{})
+			f.see(r, 2, "", ChildDescribed{Child: "b", Details: Details{Background: true}})
+			f.see(r.childOf("b"), 2, "", Began{})
+			f.want("agent-1#1 idle", "agent-2#1 working", "agent-3#1 working")
+			for i, what := range next {
+				f.see(r, float64(3+i), "", what)
+			}
+			f.want("agent-1#1 idle", "agent-2#1 exited", "agent-3#1 working")
+		})
+	}
+	t.Run("missed", func(t *testing.T) {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, "", Began{})
+		f.see(r.childOf("a"), 2, "", Began{})
+		f.see(r, 3, "t1", PromptTaken{})
+		f.see(r, 4, "t2", PromptTaken{})
+		f.want("agent-1#1 working", "agent-2#1 exited")
+	})
+	t.Run("how the last one ended", func(t *testing.T) {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, "", PromptTaken{})
+		f.see(r, 2, "", TurnEnded{How: agent.EndUnknown})
+		f.see(r.childOf("a"), 3, "", Began{})
+		f.see(r, 4, "", TurnEnded{How: agent.Failed})
+		f.want("agent-1#1 failed", "agent-2#1 exited")
+	})
+	t.Run("late", func(t *testing.T) {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, "", Began{})
+		f.see(r.childOf("a"), 5, "", Began{})
+		f.refuse(ErrLate, r, 4, "", TurnEnded{How: agent.Completed})
+		f.want("agent-1#1 idle", "agent-2#1 working")
+	})
+}
+
 // deep has the child "a" start "b" in the background, both of which go on.
 func deep(t *testing.T) (*fixture, Origin) {
 	f, r := lineage(t)

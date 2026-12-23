@@ -3,6 +3,8 @@ package terminal
 import (
 	"hash/fnv"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -13,12 +15,21 @@ type motion struct {
 	// of is the process it is about, or 0 while nobody asks.
 	of      int
 	sampled time.Time
-	// shown are the last two screens that differed, the latest first. One that
-	// goes back and forth between two, as with a blinking cursor, is at rest.
-	shown [2]uint64
+	// shown are the last screens that differed, the latest first. One that goes
+	// round between so few, as with a blinking cursor or a small animation, is at
+	// rest. turned is when it last did, as after a while without that what was
+	// shown before says nothing.
+	shown  [3]uint64
+	turned time.Time
+	// rows are those of the latest.
+	rows []string
 	// first and last are when the latest stretch of changes began and ended.
 	first, last time.Time
-	working     bool
+	// lines counts the moments at which the program wrote lines, each some time
+	// after the one before, and lined is when the last was.
+	lines   int
+	lined   time.Time
+	working bool
 	// excused is until when changes are put down to someone typing or a resize.
 	excused time.Time
 }
@@ -35,14 +46,19 @@ const (
 	// motionStops bridges the pauses of an agent that works without a spinner,
 	// as while a command runs.
 	motionStops = 5 * time.Second
+	// linesStart is how many times lines must come, no more than linesGap apart,
+	// for a program that writes one now and then to count as at work. A greeting
+	// and a notice after it are not to.
+	linesStart = 3
+	linesGap   = 10 * time.Second
 
 	echoExcuse   = 500 * time.Millisecond
 	resizeExcuse = time.Second
 )
 
-// clockTime is a clock that shows seconds. One that does not changes too seldom
-// to matter.
-var clockTime = regexp.MustCompile(`\d{1,2}:\d{2}:\d{2}`)
+// clockTime is a clock or a timer, as many screens have at rest too. A clock
+// without seconds is one as well, though it changes too seldom to matter.
+var clockTime = regexp.MustCompile(`\d+:\d{2}(?::\d{2})?`)
 
 // follow starts afresh for another process.
 func (m *motion) follow(pid int) {
@@ -65,37 +81,95 @@ func (m *motion) excuse(now time.Time, d time.Duration) {
 func (m *motion) see(rows []string, now time.Time) {
 	m.sampled = now
 	h := fnv.New64a()
-	for _, row := range rows {
-		_, _ = h.Write([]byte(clockTime.ReplaceAllLiteralString(row, "")))
+	timeless := make([]string, len(rows))
+	for i, row := range rows {
+		timeless[i] = clockTime.ReplaceAllLiteralString(row, "")
+		_, _ = h.Write([]byte(timeless[i]))
 		_, _ = h.Write([]byte{'\n'})
 	}
-	switch sum := h.Sum64(); sum {
-	case m.shown[0]:
+	sum := h.Sum64()
+	seen := slices.Index(m.shown[:], sum)
+	if seen == 0 {
 		return
-	case m.shown[1]:
-		m.shown[0], m.shown[1] = m.shown[1], m.shown[0]
-		return
-	default:
-		m.shown[0], m.shown[1] = sum, m.shown[0]
 	}
-	switch {
-	case now.Before(m.excused):
+	if now.Sub(m.turned) > motionStops {
+		seen, m.shown = -1, [3]uint64{m.shown[0]}
+	}
+	m.turned = now
+	last := seen
+	if seen < 0 {
+		last = len(m.shown) - 1
+	}
+	copy(m.shown[1:last+1], m.shown[:last])
+	m.shown[0] = sum
+	before := m.rows
+	m.rows = timeless
+	if seen < 0 {
+		m.changed(addsLines(before, timeless), now)
+	}
+}
+
+// changed takes in a screen that was not among the last.
+func (m *motion) changed(wrote bool, now time.Time) {
+	if now.Before(m.excused) {
 		// There is no telling who changed it, so work that goes on is not
 		// taken to be over either.
 		if m.working {
 			m.last = now
 		}
 		return
-	case !m.working && now.Sub(m.last) > motionGap:
+	}
+	if !m.working && now.Sub(m.last) > motionGap {
 		m.first = now
 	}
 	m.last = now
-	m.working = m.working || now.Sub(m.first) >= motionStarts
+	if pause := now.Sub(m.lined); wrote {
+		if pause > linesGap {
+			m.lines = 0
+		}
+		if pause > motionGap {
+			m.lines++
+		}
+		m.lined = now
+	}
+	m.working = m.working || now.Sub(m.first) >= motionStarts || m.lines >= linesStart
 }
 
 func (m *motion) works(now time.Time) bool {
-	if m.working && now.Sub(m.last) >= motionStops {
-		m.working = false
+	stops := motionStops
+	if m.lines >= linesStart && now.Sub(m.lined) < linesGap {
+		stops = linesGap
+	}
+	if m.working && now.Sub(m.last) >= stops {
+		m.working, m.lines = false, 0
 	}
 	return m.working
+}
+
+// addsLines reports whether a screen has new text that did not take the place of
+// what was there: it has more lines, or those it had have moved. A status line
+// that says something else is no such thing.
+func addsLines(before, after []string) bool {
+	at := make(map[string]int, len(before))
+	had := 0
+	for i, row := range before {
+		if row = strings.TrimSpace(row); row != "" {
+			if _, twice := at[row]; twice {
+				i = -1 // no telling which of them moved
+			}
+			at[row] = i
+			had++
+		}
+	}
+	has, fresh, moved := 0, false, false
+	for i, row := range after {
+		if row = strings.TrimSpace(row); row == "" {
+			continue
+		}
+		has++
+		was, known := at[row]
+		fresh = fresh || !known
+		moved = moved || known && was > i
+	}
+	return fresh && had > 0 && (has > had || moved)
 }

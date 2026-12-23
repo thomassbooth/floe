@@ -60,7 +60,7 @@ func AddCodex(data []byte) ([]byte, error) {
 		root.set("hooks", hooks)
 	}
 	has := map[string]bool{}
-	filterOurs(hooks, func(event string, handler *node) bool {
+	filterOurs(hooks, nil, func(event string, handler *node) bool {
 		if has[event] || !slices.Contains(codexEvents, event) {
 			return false
 		}

@@ -18,15 +18,21 @@ echo '{"event":"turn_started","conversation":"c1"}' |
 Use `observe` only if you can tell floe the agent's **whole life**: that each
 turn starts, that it ends however it ends (also when it fails or is
 interrupted), and each question with its answer. From the first event on, floe
-takes silence to mean that nothing happened. If you never say that a turn was
-interrupted, the agent shows as working until its next turn.
+takes silence to mean that nothing happened.
+
+Many agents run no hook when they are interrupted. If yours is one, say so with
+`"end_unsaid":true` on each `turn_started`. floe then also goes by the screen to
+see that a turn is over. Without it, a turn whose end you never tell of can show as
+working until the next.
 
 If you know only a part, such as when a turn is done, use
 `floe agent report idle|working|blocked`. floe then fills in the rest from the
 screen as well as it can.
 
-floe refuses `--kind claude` and `--kind codex`, since two that tell of the same
-turns would contradict each other. Use the name that `floe agent list` shows, if
+floe refuses these names for `--kind`, whose agents it follows by hooks of its own:
+`claude`, `codex`, `antigravity`, `grok`, `kimi`, `mastracode`, `copilot`, `cursor`,
+`droid`, `qwen` and `qoder`. Two that tell of the same turns would contradict each
+other. Use the name that `floe agent list` shows, if
 floe already knows the agent by its screen: under another name it is
 another agent in the same window.
 
@@ -104,7 +110,7 @@ Leave out what you do not know. It is never guessed for you.
 |---|---|---|
 | `started` | the agent runs, or took up another conversation. Optional: whatever else begins shows that too | |
 | `ended` | the agent is gone. With `--pid`, floe also sees that for itself, and more news brings the agent back | |
-| `turn_started` | it was given something to do. During a turn that joins it | `turn` |
+| `turn_started` | it was given something to do. During a turn that joins it | `turn`, `end_unsaid`: whether the end of the turn can go without a word, as when nothing tells of an interrupt |
 | `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed |
 | `tool_started` | a tool call began. It belongs to a turn, so say that one started first | `call`, `tool`, `turn` |
 | `tool_ended` | the call is over, however it went. That settles what was asked about it | `call`, `tool`, `turn` |
@@ -125,8 +131,8 @@ Every event can also have these:
 |---|---|
 | `conversation` | Your ID for the conversation, session or thread. For a subagent's events it is that of the agent you see in the window |
 | `child` | The subagent that the event is about. Without it, it is about the agent itself |
-| `parent` | The subagent that started `child`. Leave it out, or give the conversation, for the agent's own |
-| `at` | When it happened, as in `2026-01-31T09:30:00.123Z`. Without it, when floe read the line. Give it if your hooks run side by side, since floe goes by time and not by which came first |
+| `parent` | The subagent that started `child`. Leave it out, or give the conversation, for the agent's own. It is never `child` itself, and one that is below `child` is not believed |
+| `at` | When it happened, as in `2026-01-31T09:30:00.123Z`. Without it, when floe read the line. Give it if your hooks run side by side, since floe goes by time and not by which came first. Of two at the same instant, a turn that starts comes after the end that floe heard before it |
 | `dir` | The directory the agent now works in, as an absolute path |
 | `pane` | The `FLOE_PANE` of the window, for `--shared` |
 
@@ -136,11 +142,14 @@ And of those in the table above:
   of up to 256 bytes that is the same each time.
 - `turn` is that of the agent the event is about, never of its parent.
 - `call`: if your calls have no IDs, give only the `tool`, by the same name
-  each time. If a question does not name its call, make up a `call` out of
-  what both have, such as a hash of the tool's input.
+  each time. Each `tool_started` is then another call, and a question about that
+  `tool` is settled once as many have ended as had begun, since nothing tells which of
+  them asked. So report the end of every call, and say `settled` when the
+  question is answered if you can. If a question does not name its call, make up
+  a `call` out of what both have, such as a hash of the tool's input.
 - `about` says in a few words what a subagent is to do.
 - `background` subagents go on when the turn that started them ends. Others end
-  with it.
+  with it, or with the next one if none was known to go on when they started.
 
 ### Limits and mistakes
 

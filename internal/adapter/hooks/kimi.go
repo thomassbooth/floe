@@ -89,9 +89,23 @@ func kimiTables(data []byte) ([]tomlTable, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, t := range tables {
-		if i == 0 && slices.Contains(t.keys, "hooks") || t.named("hooks") && !t.list {
-			return nil, errors.New("the hooks in the settings are not written as [[hooks]] tables, which floe needs to add its own: write them so and try again")
+	errOtherForm := errors.New("the hooks in the settings are not written as [[hooks]] tables, which floe needs to add its own: write them so and try again")
+	if slices.Contains(tables[0].keys, "hooks") {
+		return nil, errOtherForm
+	}
+	listed := false
+	for _, t := range tables {
+		if !t.named("hooks") {
+			continue
+		}
+		listed = listed || t.list && len(t.path) == 1
+		switch {
+		case !listed || !t.list && len(t.path) == 1:
+			return nil, errOtherForm
+		case !t.list:
+			line := 1 + bytes.Count(data[:t.start], []byte("\n"))
+			return nil, fmt.Errorf("line %d of the settings has [%s], a table within a hook, and floe only reads hooks that are one [[hooks]] table each: write it in the hook itself, as %s = { ... }, and try again",
+				line, strings.Join(t.path, "."), strings.Join(t.path[1:], "."))
 		}
 	}
 	return tables, nil

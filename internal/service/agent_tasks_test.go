@@ -331,8 +331,8 @@ func TestAgentsLongGoneAreForgottenWhateverIsHeard(t *testing.T) {
 		l.takeEnded()
 		clock.advance(time.Hour)
 	}
-	if len(l.harnesses) != 0 {
-		t.Errorf("%d processes are still taken to be watched", len(l.harnesses))
+	if len(l.watched) != 0 {
+		t.Errorf("%d processes are still taken to be watched", len(l.watched))
 	}
 	clock.advance(2 * agentMemory)
 	l.take(lifecycle.Observation{Who: lifecycle.Origin{Harness: "aider", Window: "2"}, At: clock.Now(), What: lifecycle.Began{}})

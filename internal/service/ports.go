@@ -27,16 +27,17 @@ type PaneHost interface {
 	// while it is still starting. known is false when the pane has gone or the
 	// system would not say. It never waits.
 	AtPrompt(id domain.PaneID) (atPrompt, known bool)
-	// ReadsPrompts reports whether an agent of the given kind has begun to read
-	// keys in a pane, as far as floe can tell for that kind. It never waits.
-	ReadsPrompts(id domain.PaneID, kind string) bool
-	// Prompt pastes text and presses enter, unless the pane's screen shows an
-	// agent of the given kind waiting for an answer, which enter would give. It
-	// reports whether it typed, and never waits.
-	Prompt(id domain.PaneID, kind, text string) bool
-	// Dialog reads what an agent of the given kind asks on a pane's screen.
-	// It never waits. version stands for the screen it was read from.
-	Dialog(id domain.PaneID, kind string) (d domain.Dialog, version uint64, ok bool)
+	// ReadsPrompts reports whether the agent in a pane has begun to read keys, as
+	// far as floe can tell. The host goes by the program it sees there, and by
+	// what the agent is called only if it does not know that. It never waits.
+	ReadsPrompts(id domain.PaneID, called string) bool
+	// Prompt pastes text and presses enter, unless the pane's screen shows its
+	// agent waiting for an answer, which enter would give. It takes called as
+	// ReadsPrompts does, reports whether it typed, and never waits.
+	Prompt(id domain.PaneID, called, text string) bool
+	// Dialog reads what the agent on a pane's screen asks. It never waits.
+	// version stands for the screen it was read from.
+	Dialog(id domain.PaneID) (d domain.Dialog, version uint64, ok bool)
 	// TypeAt pastes text, or with none types key, only if the pane's screen
 	// has not changed since version, and reports whether it did.
 	TypeAt(id domain.PaneID, version uint64, key domain.Key, text string) bool

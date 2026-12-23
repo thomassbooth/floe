@@ -110,6 +110,12 @@ type DialogRow struct {
 	Checked bool
 }
 
+// AsksSame reports whether d and o ask about the same call, wherever their cursor
+// is. The questions of one CallAsk cannot be told from those of another.
+func (d *Dialog) AsksSame(o *Dialog) bool {
+	return d.Action == o.Action && (d.Action == CallAsk || d.Title == o.Title && d.Path == o.Path && d.Old == o.Old && d.New == o.New)
+}
+
 // Equal reports whether d and o look the same.
 func (d *Dialog) Equal(o *Dialog) bool {
 	if d == nil || o == nil {

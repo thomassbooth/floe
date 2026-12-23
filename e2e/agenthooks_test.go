@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // hooked is an agent whose hooks floe installed, as it would run them.
@@ -112,6 +113,7 @@ func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
 	h.does(1, "draw ask")
 	h.runs("Notification", `{"hook_event_name":"Notification","sessionId":"s1","notification_type":"permission_prompt","message":"May it run make?"}`)
 	h.waitStatusOf("1:1", "blocked")
+	time.Sleep(time.Second) // for floe to have seen it ask
 	h.does(1, "draw work")
 	h.waitStatusOf("1:1", "working")
 	h.runs("Stop", `{"hook_event_name":"Stop","session_id":"s1"}`)
@@ -127,6 +129,47 @@ func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
 	h.runs("ErrorOccurred", `{"hook_event_name":"ErrorOccurred","session_id":"s1","error":{"message":"Overloaded"},"error_context":"model_call","recoverable":false}`)
 	h.does(1, "draw rest")
 	h.waitStatusOf("1:1", "failed")
+}
+
+// No rule reads the screen here, so only the hooks tell that permission was given.
+func TestPermissionThatWasGivenShowsByTheNextHook(t *testing.T) {
+	for _, c := range []struct{ kind, program, file, permission string }{
+		{"copilot", "copilot", ".copilot/hooks/floe.json", `"sessionId":"s1"`},
+		{"droid", "droid", ".factory/settings.local.json", `"session_id":"s1"`},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			tm := startPlayer(t, c.program, "HOOKING "+plainPlayer, "ready")
+			tm.leaveWindow()
+			home := t.TempDir()
+			tm.env = append(tm.env, "HOME="+home, "COPILOT_HOME=")
+			tm.mustFloe("agent", "install", c.kind)
+			data, err := os.ReadFile(filepath.Join(home, c.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := hooked{term: tm, commands: hookCommands(t, data)}
+			runs := func(event, more string) {
+				t.Helper()
+				h.runs(event, `{"hook_event_name":"`+event+`",`+more+`}`)
+			}
+			const call = `"session_id":"s1","tool_name":"Bash","tool_input":{"command":"make"}`
+			asks := func() {
+				t.Helper()
+				runs("PreToolUse", call)
+				runs("Notification", c.permission+`,"notification_type":"permission_prompt","message":"May it run make?"`)
+				h.waitStatusOf("1:1", "blocked")
+			}
+			runs("UserPromptSubmit", `"session_id":"s1","prompt":"Build it"`)
+			h.waitStatusOf("1:1", "working")
+			asks()
+			runs("PostToolUse", call)
+			h.waitStatusOf("1:1", "working")
+			// Refused, which only shows once it goes on with another call.
+			asks()
+			runs("PreToolUse", `"session_id":"s1","tool_name":"Read","tool_input":{"path":"Makefile"}`)
+			h.waitStatusOf("1:1", "working")
+		})
+	}
 }
 
 func TestCursorsHooksSayWhatItDoes(t *testing.T) {
@@ -170,6 +213,7 @@ func TestDroidsHooksSayWhatItDoes(t *testing.T) {
 	h.does(1, "draw ask")
 	runs("Notification", "s1", `,"notification_type":"permission_prompt","message":"May it run make?"`)
 	h.waitStatusOf("1:1", "blocked")
+	time.Sleep(time.Second) // for floe to have seen it ask
 	h.does(1, "draw work")
 	h.waitStatusOf("1:1", "working")
 	runs("Stop", "s1", "")

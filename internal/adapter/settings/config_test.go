@@ -35,6 +35,10 @@ func TestParseConfig(t *testing.T) {
 	if errs != nil || !slices.Equal(cfg.Agents, []string{"mycoder", "other-agent"}) {
 		t.Fatalf("agents = %v, %v", cfg.Agents, errs)
 	}
+	cfg, errs = ParseConfig("not-agents copilot pi\n")
+	if errs != nil || cfg.Agents != nil || !slices.Equal(cfg.NotAgents, []string{"copilot", "pi"}) {
+		t.Fatalf("not-agents = %v, agents = %v, %v", cfg.NotAgents, cfg.Agents, errs)
+	}
 	cfg, errs = ParseConfig("fps 120\n")
 	if errs != nil || cfg.FPS == nil || *cfg.FPS != 120 {
 		t.Fatalf("fps = %v, %v, want 120", cfg.FPS, errs)
@@ -42,7 +46,7 @@ func TestParseConfig(t *testing.T) {
 }
 
 func TestParseConfigReportsEveryLine(t *testing.T) {
-	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\nnotify yes\nsidebar\nagents\nagents /bin/mycoder\n")
+	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\nnotify yes\nsidebar\nagents\nagents /bin/mycoder\nnot-agents\n")
 	var got []string
 	for _, e := range errs {
 		got = append(got, e.Error())
@@ -60,6 +64,7 @@ func TestParseConfigReportsEveryLine(t *testing.T) {
 		"line 10: sidebar takes on or off",
 		"line 11: agents takes the names of programs, without their directory",
 		"line 12: agents takes the names of programs, without their directory",
+		"line 13: not-agents takes the names of programs, without their directory",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("errors:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

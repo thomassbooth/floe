@@ -475,7 +475,8 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	dir := t.TempDir()
 	tm.env = append(tm.env, "CLAUDE_CONFIG_DIR="+dir)
 	settings := filepath.Join(dir, "settings.json")
-	if err := os.WriteFile(settings, []byte(`{"model": "opus"}`), 0o644); err != nil {
+	const mine = `{"model": "opus", "hooks": {}}`
+	if err := os.WriteFile(settings, []byte(mine), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -492,7 +493,7 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 		t.Fatalf("second install:\n%s", out)
 	}
 	tm.mustFloe("agent", "uninstall", "claude")
-	if got, _ := os.ReadFile(settings); string(got) != "{\n  \"model\": \"opus\"\n}\n" {
+	if got, _ := os.ReadFile(settings); string(got) != mine {
 		t.Fatalf("after uninstall: %q", got)
 	}
 	tm.expectExit(2, "nothing to install for \"gemini\"", "agent", "install", "gemini")

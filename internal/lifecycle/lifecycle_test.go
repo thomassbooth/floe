@@ -290,6 +290,112 @@ func TestATurnThatGoesOnAfterItsEndIsANewOne(t *testing.T) {
 	}
 }
 
+// An agent that comes back starts anew, but what it did before is still over.
+func TestNewsFromBeforeAnAgentCameBackIsLate(t *testing.T) {
+	for _, turn := range []string{"t1", ""} {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, turn, PromptTaken{})
+		f.see(r, 4, turn, TurnEnded{How: agent.Completed})
+		f.see(teller("robot", 1), 5, "", Ended{agent.Finished}) // which its process belies
+		f.see(r, 7, "", Began{})
+		f.want("agent-1#2 idle")
+		for _, what := range []Claim{PromptTaken{}, ToolBegan{Call: "x"}, Asked{Kind: agent.Input}, NowIs{Status: agent.StatusWorking}, TurnEnded{How: agent.Completed}} {
+			f.refuse(ErrLate, r, 3, turn, what)
+		}
+		f.refuse(ErrLate, r.childOf("k"), 3, "", Began{})
+		f.refuse(ErrLate, teller("robot", 1), 5, "", Ended{agent.Finished})
+		// This is of what goes on, though it was overtaken by its beginning.
+		f.see(r, 6, "t2", PromptTaken{})
+		f.want("agent-1#2 working")
+		// Its process is gone whenever that was seen.
+		f.see(Origin{Process: pid(1)}, 5, "", Ended{agent.ExitUnknown})
+		f.want("agent-1#2 exited")
+	}
+
+	f := start(t)
+	r := robot(1, "c1")
+	k := r.childOf("k")
+	f.see(r, 1, "t1", PromptTaken{})
+	f.see(k, 2, "", Began{})
+	f.see(k, 4, "", Ended{agent.Finished})
+	f.see(k, 5, "", ToolBegan{Call: "y"})
+	f.refuse(ErrLate, k, 3, "", ToolBegan{Call: "x"})
+	f.refuse(ErrLate, k, 4, "", Ended{agent.Finished})
+	f.want("agent-1#1 working", "agent-2#2 working")
+}
+
+// Agents that cannot tell their calls apart may still have several at once.
+func TestCallsKnownByTheirToolAlone(t *testing.T) {
+	began, ended := ToolBegan{Call: "shell", Tool: "shell"}, ToolEnded{"shell"}
+	ask := Asked{Kind: agent.Permission, Text: "Run make?", Call: "shell"}
+	open := func(f *fixture, want int) {
+		t.Helper()
+		if got := len(f.l.Agents()[0].Execution.Turn.Tools); got != want {
+			t.Fatalf("%d calls are open, want %d", got, want)
+		}
+		if got := len(f.l.Calls("agent-1")); got != min(want, 1) {
+			t.Fatalf("%d IDs of open calls", got)
+		}
+	}
+	begin := func() (*fixture, Origin) {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, "", PromptTaken{})
+		f.see(r, 2, "", began)
+		f.see(r, 3, "", began)
+		f.see(r, 3, "", began) // said twice
+		open(f, 2)
+		return f, r
+	}
+
+	f, r := begin()
+	f.see(r, 4, "", ask)
+	f.see(r, 5, "", ended) // which may be that of the other
+	f.want("agent-1#1 permission")
+	open(f, 1)
+	f.refuse(ErrLate, r, 5, "", ended)
+	f.see(r, 2, "", began) // said twice, the first of them after its end
+	open(f, 1)
+	f.want("agent-1#1 permission")
+	f.see(r, 6, "", ended)
+	f.want("agent-1#1 working")
+	open(f, 0)
+	f.refuse(ErrLate, r, 5.5, "", ask)
+	f.see(r, 7, "", began)
+	open(f, 1)
+
+	// It can ask only after another ended, or word of it come late.
+	f, r = begin()
+	f.see(r, 5, "", ended)
+	f.see(r, 4, "", ask)
+	f.want("agent-1#1 permission")
+	f.see(r, 6, "", Settled{Call: "shell"})
+	f.want("agent-1#1 working")
+	open(f, 1)
+
+	// One that began since then has no part in it.
+	f = start(t)
+	f.see(r, 1, "", PromptTaken{})
+	f.see(r, 2, "", began)
+	f.see(r, 3, "", ask)
+	f.see(r, 6, "", began)
+	f.see(r, 5, "", ended)
+	f.want("agent-1#1 working")
+	open(f, 1)
+
+	// What was given to each tells what is asked, but not which one ended.
+	f = start(t)
+	f.see(r, 1, "", PromptTaken{})
+	f.see(r, 2, "", ToolBegan{Call: "shell", Tool: "shell", Mark: "make"})
+	f.see(r, 3, "", ToolBegan{Call: "shell", Tool: "shell", Mark: "ls"})
+	f.see(r, 4, "", Asked{Kind: agent.Permission, Mark: "make"})
+	f.see(r, 5, "", ended)
+	f.want("agent-1#1 permission")
+	f.see(r, 6, "", ended)
+	f.want("agent-1#1 working")
+}
+
 func TestTurnsWithoutIDsGoByTime(t *testing.T) {
 	f := start(t)
 	r := robot(1, "c1")
@@ -329,6 +435,57 @@ func TestATurnWhoseEndCameFirstIsNotLost(t *testing.T) {
 	f.refuse(ErrLate, r, 3.5, "t2", ToolBegan{Call: "x"})
 	f.see(r, 5, "t2", ToolBegan{Call: "y"})
 	f.want("agent-1#1 working")
+}
+
+// Nor is one whose end may have been that of the turn before, said again.
+func TestATurnThatOnlySeemedToBeOverGoesOn(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "", PromptTaken{})
+	f.see(r, 2, "", TurnEnded{How: agent.Completed})
+	f.refuse(ErrLate, r, 62, "", TurnEnded{How: agent.EndUnknown}) // it rests, as it says after a minute
+	f.see(r, 61.9, "", PromptTaken{})
+	f.want("agent-1#1 idle")
+	f.refuse(ErrLate, r, 61.95, "", ToolBegan{Call: "x"})
+	f.see(r, 63, "", ToolBegan{Call: "y"})
+	f.want("agent-1#1 working")
+	f.see(r, 64, "", TurnEnded{How: agent.Completed})
+	f.refuse(ErrLate, r, 65, "", ToolBegan{Call: "z"})
+	f.want("agent-1#1 idle")
+}
+
+// As what one hook says all happened at once.
+func TestOfTwoThingsAtOnceTheFirstHeardCameFirst(t *testing.T) {
+	for _, turns := range [][2]string{{"", ""}, {"t1", "t2"}} {
+		f := start(t)
+		r := robot(1, "c1")
+		done := TurnEnded{How: agent.Completed}
+		f.see(r, 1, turns[0], PromptTaken{})
+		f.see(r, 2, turns[0], done)
+		f.see(r, 2, turns[1], PromptTaken{})
+		f.want("agent-1#1 working")
+		// Said twice, neither says more.
+		f.refuse(ErrLate, r, 2, turns[0], done)
+		f.see(r, 2, turns[1], PromptTaken{})
+		f.want("agent-1#1 working")
+		f.see(r, 3, turns[1], done)
+		f.want("agent-1#1 idle")
+
+		// This one is the same turn's, said twice.
+		f = start(t)
+		f.see(r, 2, turns[0], PromptTaken{})
+		f.see(r, 2, turns[0], done)
+		f.refuse(ErrLate, r, 2, turns[0], PromptTaken{})
+		f.want("agent-1#1 idle")
+	}
+
+	// Nor does an end miss a turn that began and ended at once, after another.
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", PromptTaken{})
+	f.see(r, 2, "t2", PromptTaken{})
+	f.see(r, 2, "t2", TurnEnded{How: agent.Completed})
+	f.want("agent-1#1 idle")
 }
 
 func TestARequestIsSettledByWhatItAsksAbout(t *testing.T) {

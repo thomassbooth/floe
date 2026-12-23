@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -47,8 +46,9 @@ func (c *correlator) answersFor(child *run) *run {
 // to be in the background: if that is wrong, it ends too early and its next sign
 // of life brings it back, where the opposite would leave it busy for good.
 func (s *step) startChild(lead *run, known agent.ID, o Observation) (*run, error) {
-	parent, d := s.whose.named(lead, o.Who), s.details[known]
-	if before := s.whose.runs[known]; before == nil {
+	named, d := s.whose.named(lead, o.Who), s.details[known]
+	parent, before := named, s.whose.runs[known]
+	if before == nil {
 		var err error
 		if parent, d, err = s.startedBy(lead, parent, o); err != nil {
 			return nil, err
@@ -61,10 +61,20 @@ func (s *step) startChild(lead *run, known agent.ID, o Observation) (*run, error
 	}
 	r := &run{
 		id: s.whose.name(known), window: lead.window, harness: lead.harness,
-		child: childKey{lead: lead.id.Agent, child: o.Who.Child}, parent: parent.id.Agent,
-		inside: s.placeUnder(parent, lead, d.Background),
+		child: childKey{lead: lead.id.Agent, child: o.Who.Child},
 	}
-	if parent == lead && o.Who.Parent != o.Who.Conversation {
+	if before != nil {
+		r.since = before.ended
+	}
+	if !s.whose.setParent(r, parent) {
+		// Only one that was known before can have others below it.
+		if parent = s.whose.runs[before.parent]; parent == nil {
+			parent = lead
+		}
+		s.whose.setParent(r, parent)
+	}
+	r.inside = s.placeUnder(parent, lead, d.Background)
+	if named == nil {
 		r.said = o.Who.Parent
 	}
 	if err := s.start(r, r.parent, d.Kind); err != nil {
@@ -74,9 +84,11 @@ func (s *step) startChild(lead *run, known agent.ID, o Observation) (*run, error
 		return nil, err
 	}
 	s.details[r.id.Agent] = d
-	for _, id := range s.running(func(k *run) bool { return k.child.lead == lead.id.Agent && k.said == r.child.child }) {
-		if err := s.adopt(s.whose.runs[id], r); err != nil {
-			return nil, err
+	for _, id := range s.agents.IDs() {
+		if k := s.whose.runs[id]; k.child.lead == lead.id.Agent && k.said == r.child.child {
+			if err := s.adopt(k, r); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return r, nil
@@ -191,14 +203,9 @@ func (s *step) placed(lead, child *run, who Origin) (*run, error) {
 // adopt has a child be that of parent, and run where it should by what is known
 // of it now.
 func (s *step) adopt(child, parent *run) error {
-	child.said = ""
-	if child == parent || s.whose.under(parent, child.id.Agent) {
-		return nil
-	}
 	background := s.details[child.id.Agent].Background
 	same := child.parent == parent.id.Agent
-	child.parent = parent.id.Agent
-	if child.over || !background && (same || parent.over) {
+	if !s.whose.setParent(child, parent) || child.over || !background && (same || parent.over) {
 		return nil
 	}
 	in := s.placeUnder(parent, s.whose.runs[child.child.lead], background)
@@ -227,7 +234,7 @@ type packed struct {
 func (s *step) pack(r *run) packed {
 	a, _ := s.agents.Agent(r.id.Agent)
 	p := packed{run: r, was: a.Execution, turns: *s.turns[r.id.Agent], announced: s.announced[r.id.Agent]}
-	p.turns.tools, p.turns.asks = maps.Clone(p.turns.tools), slices.Clone(p.turns.asks)
+	p.turns.tools, p.turns.asks = slices.Clone(p.turns.tools), slices.Clone(p.turns.asks)
 	for _, id := range s.running(func(k *run) bool { return k.isChild() && k.inside.Execution == r.id }) {
 		p.inner = append(p.inner, s.pack(s.whose.runs[id]))
 	}
@@ -240,6 +247,7 @@ func (s *step) unpack(p packed, in agent.Place) error {
 	r := &run{
 		id: s.whose.name(id), window: p.run.window, harness: p.run.harness,
 		child: p.run.child, parent: p.run.parent, said: p.run.said, inside: in,
+		since: p.run.since,
 	}
 	if err := s.start(r, r.parent, ""); err != nil {
 		return err
@@ -280,12 +288,33 @@ func (s *step) unpack(p packed, in agent.Place) error {
 	return nil
 }
 
+// endWaited ends the children that a parent waits for but that began while no
+// turn of it was known, so that they are inside none. They end once it is known to
+// rest, as they would with a turn: nothing else may tell that they were cut
+// short. It passes over those that did something since.
+func (s *step) endWaited(parent *run, how agent.TurnState) (ended bool, err error) {
+	why := agent.Stopped
+	if how == agent.EndUnknown {
+		why = agent.ExitUnknown
+	}
+	for _, id := range s.running(func(k *run) bool { return k.isChild() && k.inside == agent.Place{Execution: parent.id} }) {
+		if s.details[id].Background || s.turns[id].lively.After(s.at) {
+			continue
+		}
+		if err := s.apply(agent.ExecutionExited{Execution: s.whose.runs[id].id, Reason: why}); err != nil {
+			return ended, err
+		}
+		ended = true
+	}
+	return ended, nil
+}
+
 // endBelow ends what a child that is gone leaves behind: all that waits for
 // nobody else now, and unless it finished also what it left in the background.
 // It passes over those that did something since or are to be spared.
 func (s *step) endBelow(gone childKey, why agent.ExitReason, spare []string) error {
 	parent, known := s.whose.children[gone]
-	for _, id := range s.agentIDs() {
+	for _, id := range s.agents.IDs() {
 		k := s.whose.runs[id]
 		if k.child.lead != gone.lead || !(known && k.parent == parent) && k.said != gone.child {
 			continue
@@ -310,14 +339,6 @@ func (s *step) endBelow(gone childKey, why agent.ExitReason, spare []string) err
 		}
 	}
 	return nil
-}
-
-func (s *step) agentIDs() []agent.ID {
-	var out []agent.ID
-	for _, a := range s.agents.Agents() {
-		out = append(out, a.ID)
-	}
-	return out
 }
 
 // holds reports whether a child or anything inside it is one of some, so that

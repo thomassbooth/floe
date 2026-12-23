@@ -204,7 +204,7 @@ func TestGeminiScreen(t *testing.T) {
 	})
 }
 
-// Only a screen that is sure corrects what an agent reports.
+// Only a rule that matches can correct what an agent reports.
 func TestGeminiIsSurelyIdleOnlyAtItsPrompt(t *testing.T) {
 	for screen, want := range map[string]bool{
 		geminiAtRest: true,
@@ -223,9 +223,9 @@ func TestGeminiIsSurelyIdleOnlyAtItsPrompt(t *testing.T) {
 `: false,
 		" Enter to select · ↑/↓ to navigate · ←/→ to reorder · Esc to close": false,
 	} {
-		state, sure := agentState(harness.Gemini, strings.Split(screen, "\n"), "◇  Ready (project)")
-		if state != domain.AgentIdle || sure != want {
-			t.Errorf("state = %v, sure = %v, want idle, %v, on:\n%s", state, sure, want, screen)
+		state, matched := rulesOf(harness.Gemini).read(strings.Split(screen, "\n"), "◇  Ready (project)")
+		if state != domain.AgentIdle || matched != want {
+			t.Errorf("state = %v, matched = %v, want idle, %v, on:\n%s", state, matched, want, screen)
 		}
 	}
 }

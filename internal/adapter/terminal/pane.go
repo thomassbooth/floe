@@ -76,7 +76,9 @@ type pane struct {
 	// agentDir is where the pane's agent says it works. Its hooks set it,
 	// through Host.SetAgentDir, and the watcher clears it once that agent is
 	// gone.
-	agentDir   string
+	agentDir string
+	// kind is that of the agent in front as the watcher last saw, or "".
+	kind       string
 	mouseModes map[ansi.DECMode]bool
 	// pasteMode is set while the program asks for bracketed paste.
 	pasteMode bool
@@ -262,6 +264,18 @@ func (p *pane) agentSays() string {
 	return p.agentDir
 }
 
+func (p *pane) sees(kind string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.kind = kind
+}
+
+func (p *pane) agentKind() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.kind
+}
+
 func (p *pane) sendKey(key domain.Key) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -302,10 +316,10 @@ func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
 
 // prompt holds the lock throughout, so no dialog can come between the look at
 // the screen and the keys.
-func (p *pane) prompt(kind, text string) bool {
+func (p *pane) prompt(called, text string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if kind != "" && asks(kind, p.rows(), p.oscTitle) {
+	if kind := cmp.Or(p.kind, called); kind != "" && asks(kind, p.rows(), p.oscTitle) {
 		return false
 	}
 	p.motion.excuse(time.Now(), echoExcuse)

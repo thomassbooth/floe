@@ -168,7 +168,7 @@ func (h *fakeHost) Prompt(id domain.PaneID, _, text string) bool {
 	return true
 }
 
-func (h *fakeHost) Dialog(id domain.PaneID, _ string) (domain.Dialog, uint64, bool) {
+func (h *fakeHost) Dialog(id domain.PaneID) (domain.Dialog, uint64, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	d, ok := h.dialogs[id]

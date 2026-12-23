@@ -14,11 +14,11 @@ import (
 type agentService struct {
 	server *domain.Server
 	life   *lifeService
-	// quiet is reconcileService's.
-	quiet func(domain.PaneID, agent.ID) bool
-	now   func() time.Time
-	after func(time.Duration) <-chan time.Time
-	shows map[domain.PaneID]*agentShow
+	// screens tells what the panes' screens say of the agents in them.
+	screens *reconcileService
+	now     func() time.Time
+	after   func(time.Duration) <-chan time.Time
+	shows   map[domain.PaneID]*agentShow
 	// changed is set when a show may have, and news is lifeService's as of the
 	// last refresh.
 	changed bool
@@ -30,13 +30,13 @@ type agentService struct {
 	timerAt time.Time
 }
 
-func newAgentService(server *domain.Server, life *lifeService, quiet func(domain.PaneID, agent.ID) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
-	return &agentService{server: server, life: life, quiet: quiet, now: now, after: after, shows: make(map[domain.PaneID]*agentShow)}
+func newAgentService(server *domain.Server, life *lifeService, screens *reconcileService, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
+	return &agentService{server: server, life: life, screens: screens, now: now, after: after, shows: make(map[domain.PaneID]*agentShow)}
 }
 
 func (a *agentService) show(pane domain.PaneID) *agentShow {
 	if a.shows[pane] == nil {
-		a.shows[pane] = newAgentShow(pane, a.life.life, func(lead agent.ID) bool { return a.quiet(pane, lead) })
+		a.shows[pane] = newAgentShow(pane, a.life.life, a.screens)
 	}
 	a.changed = true
 	return a.shows[pane]

@@ -47,7 +47,8 @@ export default function activate(letta) {
 	const events = letta.capabilities.events ?? {};
 	const call = (event) => ({ call: event.toolCallId ?? undefined, tool: event.toolName });
 	on(events.lifecycle, "conversation_open", () => ({ event: "started" }));
-	on(events.turns, "turn_start", () => ({ event: "turn_started" }));
+	// Nothing tells of a turn that is interrupted or fails.
+	on(events.turns, "turn_start", () => ({ event: "turn_started", end_unsaid: true }));
 	on(events.tools, "tool_start", (event) => ({ event: "tool_started", ...call(event) }));
 	on(events.tools, "tool_end", (event) => ({ event: "tool_ended", ...call(event) }));
 	on(events.turns, "turn_end", (event) => ({

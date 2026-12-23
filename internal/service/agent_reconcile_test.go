@@ -8,6 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/queue"
 )
 
 // reconciled is the loop on its own, with an agent in pane 1.
@@ -549,4 +550,122 @@ func TestAFailureHeardOfAfterTheScreenCameToRestCounts(t *testing.T) {
 	if why, failed := r.life.life.Failure(r.life.life.In("1")[0]); !failed || why != "overloaded" {
 		t.Fatalf("failed = %v for %q, want it to be known", failed, why)
 	}
+}
+
+// drained lets the loop do all that it will without any time passing, and
+// returns how often it came back for more.
+func (r *reconciled) drained() int {
+	const enough = 100
+	for i := range enough {
+		r.loop.check()
+		if r.loop.timer == nil || r.loop.timerAt.After(r.clock.Now()) {
+			return i
+		}
+		r.loop.tick()
+	}
+	return enough
+}
+
+// What an agent last did is dated ahead of the clock, so all that its screen
+// shows is refused as older.
+func TestARefusedCorrectionWaitsForTimeToPass(t *testing.T) {
+	r := startReconciled(t)
+	who, ahead := lifecycle.Origin{Harness: "claude", Window: "1"}, r.clock.Now().Add(time.Minute)
+	r.life.observe([]lifecycle.Observation{
+		{Who: who, At: r.clock.Now(), What: lifecycle.Began{}},
+		{Who: who, At: r.clock.Now().Add(time.Millisecond), What: lifecycle.PromptTaken{}},
+		{Who: who, At: ahead, What: lifecycle.TurnEnded{How: agent.Completed}},
+	})
+	r.loop.check()
+	r.see(domain.AgentWorking, true)
+	r.clock.advance(time.Second)
+	before := r.life.news
+	if n := r.drained(); n > 2 {
+		t.Fatalf("it came back %d times or more at the same moment, and took in %d observations", n, r.life.news-before)
+	}
+	r.pass(time.Minute + long)
+	r.want("once the clock has caught up", domain.AgentWorking, 0)
+}
+
+// An agent's own report may call it something that its program does not.
+func TestAnAgentReportedUnderAnotherNameIsStillTheOneOnTheScreen(t *testing.T) {
+	front := lifecycle.Process{PID: 10, Started: 1}
+	by := func(who lifecycle.Origin) lifecycle.Origin {
+		who.Harness, who.Window = "wrapper", "1"
+		return who
+	}
+	for name, who := range map[string]lifecycle.Origin{
+		"a state by a command":    by(lifecycle.Origin{Outer: []lifecycle.Process{front}}),
+		"events of a process":     by(lifecycle.Origin{Process: front, Conversation: "c"}),
+		"events of one within it": by(lifecycle.Origin{Process: lifecycle.Process{PID: 11, Started: 1}, Outer: []lifecycle.Process{front}, Conversation: "c"}),
+	} {
+		for _, seenFirst := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				r := startReconciled(t)
+				r.life.processes = &fakeProcesses{over: queue.New[lifecycle.Process]()}
+				see := func(st domain.AgentState) {
+					r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: true, Process: front})
+					r.loop.check()
+				}
+				if seenFirst {
+					see(domain.AgentIdle)
+				}
+				r.hear(who, "", lifecycle.Began{}, lifecycle.NowIs{Status: agent.StatusIdle})
+				see(domain.AgentIdle)
+				r.pass(long)
+				see(domain.AgentBlocked)
+				r.want("a report may be on its way", domain.AgentIdle, 0)
+				r.pass(long)
+				r.want("its screen asks", domain.AgentBlocked, 0)
+				see(domain.AgentIdle)
+				r.pass(long)
+				r.want("answered", domain.AgentIdle, 0)
+				leads := r.life.life.In("1")
+				if seenFirst && who.Process.PID == 11 {
+					return // it may as well be another, that the one on the screen runs
+				}
+				if len(leads) != 1 || r.life.life.Harness(leads[0]) != "wrapper" {
+					t.Fatalf("%d agents, want the one by the name it gave", len(leads))
+				}
+			})
+		}
+	}
+}
+
+// Two calls ask at once or one after the other, and their dialogs queue up.
+func TestAnAnswerSettlesOnlyWhatItsDialogAsked(t *testing.T) {
+	first := &domain.Dialog{Action: domain.CallRun, Title: "Bash command", New: "make", Cursor: 1}
+	moved := *first
+	moved.Cursor = 2
+	second := &domain.Dialog{Action: domain.CallRun, Title: "Bash command", New: "make test", Cursor: 1}
+	start := func() (*reconciled, func(domain.AgentState, *domain.Dialog)) {
+		r := startReconciled(t)
+		r.hear(robot(10), "t1", lifecycle.PromptTaken{}, lifecycle.Asked{Request: "one", Kind: agent.Permission})
+		return r, func(st domain.AgentState, d *domain.Dialog) {
+			r.clock.advance(500 * time.Millisecond)
+			r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: true, Dialog: d})
+			r.loop.check()
+		}
+	}
+
+	r, see := start()
+	see(domain.AgentBlocked, first)
+	r.hear(robot(10), "t1", lifecycle.Asked{Request: "two", Kind: agent.Permission})
+	see(domain.AgentBlocked, &moved)
+	see(domain.AgentWorking, nil)
+	r.want("only the first was answered", domain.AgentBlocked, 0)
+	see(domain.AgentBlocked, second)
+	r.pass(time.Minute)
+	if n := len(r.life.life.TeamStatus(r.life.life.In("1")[0]).Needs); n != 1 {
+		t.Fatalf("%d requests are open, want the second", n)
+	}
+	see(domain.AgentWorking, nil)
+	r.want("both are answered", domain.AgentWorking, 0)
+
+	r, see = start()
+	see(domain.AgentBlocked, first)
+	r.hear(robot(10), "t1", lifecycle.Asked{Request: "two", Kind: agent.Permission})
+	see(domain.AgentBlocked, second)
+	see(domain.AgentWorking, nil)
+	r.want("the second took the place of the first", domain.AgentWorking, 0)
 }

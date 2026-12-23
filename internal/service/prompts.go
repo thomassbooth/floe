@@ -76,15 +76,15 @@ func (s *promptService) advance(pane domain.PaneID) {
 func (s *promptService) enter(pane domain.PaneID) {
 	held := s.held[pane]
 	delete(s.held, pane)
-	kind := ""
+	called := ""
 	if sess, ok := s.server.SessionForPane(pane); ok {
 		w, _ := sess.WindowForPane(pane)
-		kind = w.Agent.Kind
+		called = w.Agent.Kind
 	}
 	for _, p := range held {
 		typed := s.now()
 		// What the agent last said can lag behind what its window shows.
-		if !s.host.Prompt(pane, kind, p.text) {
+		if !s.host.Prompt(pane, called, p.text) {
 			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
 			continue
 		}

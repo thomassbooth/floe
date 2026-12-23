@@ -275,13 +275,13 @@ func TestGridLines(t *testing.T) {
 	}
 }
 
-func TestAHookIsFromTheProcessThatRanItsShell(t *testing.T) {
+func TestAHookIsFromTheProcessThatRanIt(t *testing.T) {
 	in := func() []lifecycle.Observation {
 		return hooks.ClaudeObservations(hooks.ClaudeInput{Event: "SessionStart", SessionID: "c1"})
 	}
 	at := time.Unix(5, 0)
-	shell, agent, outer := lifecycle.Process{PID: 4, Started: 40}, lifecycle.Process{PID: 3, Started: 30}, lifecycle.Process{PID: 2, Started: 20}
-	got := seenFrom(in(), 7, at, []lifecycle.Process{shell, agent, outer})
+	agent, outer := lifecycle.Process{PID: 3, Started: 30}, lifecycle.Process{PID: 2, Started: 20}
+	got := seenFrom(in(), 7, at, []lifecycle.Process{agent, outer})
 	want := []lifecycle.Observation{{
 		Who:  lifecycle.Origin{Harness: "claude", Conversation: "c1", Window: "7", Process: agent, Outer: []lifecycle.Process{outer}},
 		At:   at,
@@ -291,11 +291,11 @@ func TestAHookIsFromTheProcessThatRanItsShell(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	want[0].Who.Outer = []lifecycle.Process{}
-	if got := seenFrom(in(), 7, at, []lifecycle.Process{shell, agent}); !reflect.DeepEqual(got, want) {
+	if got := seenFrom(in(), 7, at, []lifecycle.Process{agent}); !reflect.DeepEqual(got, want) {
 		t.Errorf("with nothing above it: got %+v, want %+v", got, want)
 	}
-	// Whoever ran the shell has gone, so there is no telling who it was.
-	if got := seenFrom(in(), 7, at, []lifecycle.Process{shell}); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
+	// Whoever ran it has gone, so there is no telling who it was.
+	if got := seenFrom(in(), 7, at, nil); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
 		t.Errorf("got %+v, want no process", got)
 	}
 }
@@ -448,8 +448,8 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 			_ = in.Close()
 			_ = cmd.Wait()
 		}()
-		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}}
-		err = a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), nil, pane, time.Now(), above)
+		from := []lifecycle.Process{{PID: cmd.Process.Pid}}
+		err = a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), nil, pane, time.Now(), from)
 		return server.heard, err
 	}
 	own, err := report(1, "codex")
@@ -468,33 +468,18 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 	}
 }
 
-// Qwen Code has a process of its own see a StopFailure hook to its end.
-func TestAHookBelowAProcessInBetweenIsTheAgents(t *testing.T) {
-	qwen, _ := hooks.HarnessNamed("qwen")
-	for name, c := range map[string]struct {
-		args []string
-		want int
-	}{
-		"run by the agent":  {[]string{"qwen"}, 1},
-		"run by its helper": {[]string{"node", "--input-type=commonjs", "--eval", "x", "sh"}, 2},
-	} {
-		cmd := exec.Command("sh", append([]string{"-c", "read x"}, c.args...)...)
-		in, err := cmd.StdinPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		above := []lifecycle.Process{{PID: os.Getpid()}, {PID: cmd.Process.Pid}, {PID: os.Getppid()}}
-		server := &heardServer{}
-		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
-		err = a.observeHook(qwen, []byte(`{"hook_event_name":"StopFailure","session_id":"s1"}`), nil, 1, time.Now(), above)
-		if err != nil || len(server.heard.Observations) != 1 || server.heard.Observations[0].Who.Process != above[c.want] {
-			t.Errorf("%s: got %+v, %v", name, server.heard, err)
-		}
-		_ = in.Close()
-		_ = cmd.Wait()
+// A wrapper that floe cannot tell by its name says which agent it runs.
+func TestAHookLeavesTheWindowToTheAgentThatAWrapperNames(t *testing.T) {
+	t.Setenv(PaneEnv, "7")
+	server := &heardServer{}
+	a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
+	t.Setenv(agentEnv, "grok")
+	if err := a.reportFromHook(nil, nil, "claude"); !errors.Is(err, errNotItsHook) {
+		t.Errorf("a hook of Claude Code's that Grok runs: %v", err)
+	}
+	t.Setenv(agentEnv, "claude")
+	if err := a.reportFromHook(nil, nil, "claude"); err != nil {
+		t.Errorf("one that Claude Code runs: %v", err)
 	}
 }
 

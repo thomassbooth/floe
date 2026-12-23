@@ -10,6 +10,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/agentdialog"
+	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 )
 
@@ -30,12 +31,52 @@ func TestTheTablesAreOfKnownHarnesses(t *testing.T) {
 		"dialogReaders":    slices.Collect(maps.Keys(dialogReaders)),
 		"hooks.harnesses":  hooked,
 		"callHooks (test)": slices.Collect(maps.Keys(callHooks)),
+		"seenScreens":      slices.Collect(maps.Keys(seenScreens)),
 	} {
 		for _, name := range names {
 			if _, ok := harness.Named(name); !ok {
 				t.Errorf("%s has %q, which is not in internal/harness", table, name)
 			}
 		}
+	}
+}
+
+// seenScreens has, for each harness whose rules are marked seen, a screen for
+// every state that they can tell.
+var seenScreens = map[string][]screenCase{
+	harness.Claude: {
+		{name: "at rest", title: "✳ Count to 3000", want: domain.AgentIdle, screen: claudeInterrupted},
+		{name: "at work", title: "◐ Count to 3000", want: domain.AgentWorking, screen: claudeIdle},
+		{name: "asking", title: "✳ Count to 3000", want: domain.AgentBlocked, screen: claudeAsksToRun},
+	},
+}
+
+func TestRulesMarkedSeenHaveAScreenForEachState(t *testing.T) {
+	for kind, rules := range agentScreens {
+		if !rules.seen {
+			if len(seenScreens[kind]) > 0 {
+				t.Errorf("%s has screens in seenScreens, but its rules are not marked seen", kind)
+			}
+			continue
+		}
+		shown := map[domain.AgentState]bool{}
+		for _, c := range seenScreens[kind] {
+			state, sure := agentState(kind, strings.Split(strings.TrimPrefix(c.screen, "\n"), "\n"), c.title)
+			if state != c.want || !sure {
+				t.Errorf("%s %s: state = %v, sure = %v; want %v, true", kind, c.name, state, sure, c.want)
+			}
+			shown[state] = true
+		}
+		for state, rs := range map[domain.AgentState][]screenRule{
+			domain.AgentBlocked: rules.blocked, domain.AgentWorking: rules.working, domain.AgentIdle: rules.idle,
+		} {
+			if len(rs) > 0 && !shown[state] {
+				t.Errorf("%s is sure of %v, but seenScreens has no such screen", kind, state)
+			}
+		}
+	}
+	if genericScreen.seen {
+		t.Error("the generic rules are for programs that nobody has seen")
 	}
 }
 

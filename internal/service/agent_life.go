@@ -19,8 +19,10 @@ type lifeService struct {
 	life      *lifecycle.Lifecycle
 	processes ProcessWatcher
 	now       func() time.Time
-	// harnesses are those of the processes that are watched.
-	harnesses map[lifecycle.Process]string
+	// watched has what was said of the processes that are watched.
+	watched map[lifecycle.Process]lifecycle.Origin
+	// swept is when what is long over was last forgotten.
+	swept time.Time
 	// news counts what was taken in, for those who follow it.
 	news int
 	// happened is what came of it and has not been passed on yet.
@@ -31,10 +33,14 @@ type lifeService struct {
 // taken up again.
 const agentMemory = 24 * time.Hour
 
+// sweepEvery keeps what an observation costs from growing with all that is
+// remembered, which a sweep has to look through.
+const sweepEvery = time.Minute
+
 func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService {
 	return &lifeService{
 		life: lifecycle.New(), processes: processes, now: now,
-		harnesses: make(map[lifecycle.Process]string),
+		watched: make(map[lifecycle.Process]lifecycle.Origin),
 	}
 }
 
@@ -43,8 +49,8 @@ func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) 
 	for _, o := range observations {
 		news = l.take(o) || news
 		p := o.Who.Process
-		if _, watched := l.harnesses[p]; l.processes != nil && p.PID != 0 && !watched {
-			l.harnesses[p] = o.Who.Harness
+		if _, watched := l.watched[p]; l.processes != nil && p.PID != 0 && !watched {
+			l.watched[p] = o.Who
 			l.processes.Watch(p)
 		}
 	}
@@ -54,14 +60,22 @@ func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) 
 // take reports whether anything came of o.
 func (l *lifeService) take(o lifecycle.Observation) bool {
 	l.news++
-	// First, so that the time it goes by is right even if the clock was put back.
-	l.life.RetireBefore(l.now().Add(-agentMemory))
+	if now := l.now(); now.Sub(l.swept) >= sweepEvery {
+		l.swept = now
+		l.life.RetireBefore(now.Add(-agentMemory))
+	}
 	happened, err := l.life.Observe(o)
 	if err != nil && !errors.Is(err, lifecycle.ErrLate) {
 		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)
 	}
 	l.happened = append(l.happened, happened...)
 	return len(happened) > 0
+}
+
+// runsWithin reports whether an agent's process is known, and is one or below it.
+func (l *lifeService) runsWithin(id agent.ID, one lifecycle.Process) bool {
+	p := l.life.Origin(id).Process
+	return p.PID != 0 && one.PID != 0 && (p == one || slices.Contains(l.watched[p].Outer, one))
 }
 
 func (l *lifeService) takeHappened() []lifecycle.Happening {
@@ -81,11 +95,11 @@ func (l *lifeService) takeEnded() {
 	for _, p := range l.processes.TakeEnded() {
 		// Late if the agent said so itself, or never said more.
 		l.take(lifecycle.Observation{
-			Who:  lifecycle.Origin{Harness: l.harnesses[p], Process: p},
+			Who:  lifecycle.Origin{Harness: l.watched[p].Harness, Process: p},
 			At:   l.now(),
 			What: lifecycle.Ended{Reason: agent.ExitUnknown},
 		})
-		delete(l.harnesses, p)
+		delete(l.watched, p)
 	}
 }
 

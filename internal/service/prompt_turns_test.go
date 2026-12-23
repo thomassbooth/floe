@@ -111,6 +111,7 @@ func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
 		},
 		"a turn whose end is heard of first": func(p *prompted) {
 			p.prompt()
+			p.h.clock.advance(2 * s)
 			p.hears(2*s, fails)
 			p.wantStarted("before its start is known", false)
 			p.hears(1*s, lifecycle.PromptTaken{})

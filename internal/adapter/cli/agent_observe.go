@@ -23,7 +23,7 @@ import (
 const maxObservedKind = 32
 
 func (a *App) observeAgent(args []string) error {
-	quiet := slices.Contains(args, "--quiet") || slices.Contains(args, "-quiet")
+	quiet := saysQuiet(args)
 	stderr := io.Writer(os.Stderr)
 	if quiet {
 		stderr = io.Discard
@@ -39,6 +39,20 @@ func (a *App) observeAgent(args []string) error {
 	// Whoever writes the events could fail if nobody read them.
 	_, _ = io.Copy(io.Discard, os.Stdin)
 	return nil
+}
+
+// saysQuiet looks for --quiet by itself, as it also counts if the other flags make
+// no sense.
+func saysQuiet(args []string) bool {
+	quiet := false
+	for _, arg := range args {
+		name, value, given := strings.Cut(arg, "=")
+		if name == "--quiet" || name == "-quiet" {
+			on, err := strconv.ParseBool(value)
+			quiet = !given || err == nil && on
+		}
+	}
+	return quiet
 }
 
 // observer passes on what an agent's hook or plugin says happened, line by line

@@ -91,7 +91,7 @@ func TestAddCodexKeepsTheUsersHooks(t *testing.T) {
 	if again := addCodex(t, got); again != got {
 		t.Errorf("a second install gave\n%s", again)
 	}
-	back, n, err := removeHooks([]byte(got))
+	back, n, err := removeHooks([]byte(got), nil)
 	if err != nil || n != len(codexEvents) || string(back) != userHooks {
 		t.Errorf("uninstall took out %d, %v, and left\n%s", n, err, back)
 	}

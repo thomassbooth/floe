@@ -134,6 +134,15 @@ func TestNoOrderOfEventsBreaksTheRules(t *testing.T) {
 			if got := dump(replayed); !reflect.DeepEqual(got, after) {
 				fail("replayed to\n%+v\nwant\n%+v", got, after)
 			}
+			var running []ID
+			for _, a := range r.Agents() {
+				if a.Execution.Running() {
+					running = append(running, a.ID)
+				}
+			}
+			if live := r.Live(); !slices.Equal(live, running) {
+				fail("%v are said to run, but %v do", live, running)
+			}
 			if err := broken(before, after); err != "" {
 				fail("%s", err)
 			}

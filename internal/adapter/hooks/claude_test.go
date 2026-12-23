@@ -127,7 +127,7 @@ func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 		t.Fatalf("a second install changed the file: %v\n%s", err, again)
 	}
 
-	back, n, err := removeHooks(got)
+	back, n, err := removeHooks(got, nil)
 	if err != nil || n != len(claudeEvents) {
 		t.Fatalf("removed %d, %v; want %d", n, err, len(claudeEvents))
 	}
@@ -181,7 +181,7 @@ func TestRemoveHooks(t *testing.T) {
 			want: "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mine\"\n          }\n        ]\n      }\n    ],\n    \"Empty\": []\n  }\n}\n",
 		},
 	} {
-		got, _, err := removeHooks([]byte(tc.in))
+		got, _, err := removeHooks([]byte(tc.in), nil)
 		if err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
@@ -290,7 +290,7 @@ func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
 	if st, _ := ClaudeStatus(updated, newest); !st.Current() {
 		t.Fatalf("after an update: %+v", st)
 	}
-	if _, n, _ := removeHooks(updated); n != len(claudeEvents) {
+	if _, n, _ := removeHooks(updated, nil); n != len(claudeEvents) {
 		t.Fatalf("the update left %d hooks, want one per event: %d", n, len(claudeEvents))
 	}
 }
