@@ -133,6 +133,10 @@ Commands:
   install omp [--settings DIR]
         the same for OMP, in $PI_CODING_AGENT_DIR/extensions, or else
         ~/.omp/agent/extensions, or in that of the profile $OMP_PROFILE
+  install kimi [--settings FILE]
+        make Kimi Code report to floe, with hooks at the end of its settings:
+        $KIMI_CODE_HOME/config.toml, or else ~/.kimi-code/config.toml. It
+        takes Kimi Code 2.11.0 or later, and asks kimi --version for that
   uninstall ` + harnessNames("|", "") + ` [--settings FILE]
         take floe's hooks out of that file, and floe's skill for Claude
         Code from beside it, leaving everything else alone

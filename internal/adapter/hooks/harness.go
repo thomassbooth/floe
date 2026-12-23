@@ -90,6 +90,7 @@ Outside floe the hooks do nothing.
 	},
 	piHarness,
 	ompHarness,
+	kimiHarness,
 }
 
 const codexNote = `

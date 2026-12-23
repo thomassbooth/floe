@@ -60,7 +60,7 @@ const (
 
 // playerNames are the names it runs under. floe does not know the teller, and
 // of gemini, aider and opencode only their screens.
-var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "teller", "pi", "omp", outsidePlayer}
+var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "teller", "pi", "omp", "kimi", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or the shell command Hook as
 // one, or floe with Args, or do as the line Do says, or run another player named
@@ -193,8 +193,11 @@ func (p *player) hook(r playerRequest) playerReply {
 		r.Input = fmt.Sprintf(`{"session_id":%q,%s`, p.session, strings.TrimPrefix(r.Input, "{"))
 	}
 	command := hooks.ClaudeCommand
-	if r.Kind == "codex" {
+	switch r.Kind {
+	case "codex":
 		command = hooks.CodexCommand
+	case "kimi":
+		command = hooks.KimiCommand
 	}
 	cmd := exec.Command("sh", "-c", strings.Replace(command, "--kind claude", "--kind "+r.Kind, 1))
 	cmd.Stdin = strings.NewReader(r.Input)

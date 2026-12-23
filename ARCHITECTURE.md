@@ -564,6 +564,26 @@ rests. Codex's (0.180.0):
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
 
+`KimiObservations` (`adapter/hooks/kimi_observe.go`) is the third. Kimi Code's (2.11.0):
+
+- Its hooks are `[[hooks]]` tables in a TOML file that also holds the user's own
+  settings. floe reads just enough TOML (`adapter/hooks/toml.go`) to tell the
+  tables apart and what their strings say, and adds or cuts out whole tables as
+  text. It refuses a file that has its hooks in another form. Floe's hooks are known by
+  their command, as Kimi Code rewrites the file and may drop comments. A plugin would
+  need no edit, but has to be installed from within Kimi Code.
+- Versions before 2.11.0 do not say which agent a hook is about, so a subagent's `Stop`
+  looks like the turn's. Nothing is read from those but the end of a session, and
+  floe does not install hooks for them. One event that a version does not know makes it
+  refuse the file.
+- `TurnStarted` and `Stop` come for a subagent as for the main agent, with `agent_id`,
+  so those are the start and end of it. `SubagentStart` and `SubagentStop` name no ID,
+  and the latter does not come for one that failed.
+- `UserPromptSubmit` comes before another hook can refuse the prompt, and then no end
+  follows, so only `TurnStarted` counts.
+- Only what the `Agent` tool returns says which subagent a call started. Until then they
+  are matched in the order of the calls.
+
 #### Extensions that run inside the agent
 
 Pi and OMP load JavaScript of the user's into their own process, so floe's part

@@ -412,7 +412,7 @@ node or python:
 | Grok CLI | `grok` | common signs | - | - | - |
 | Hermes Agent | `hermes` | common signs | - | - | - |
 | Kilo Code CLI | `kilo` | common signs | - | - | - |
-| Kimi Code CLI | `kimi` | common signs | - | - | - |
+| Kimi Code CLI | `kimi` | common signs | - | yes | - |
 | Kiro CLI | `kiro` | common signs | - | - | - |
 | Letta Code | `letta` | common signs | - | - | - |
 | Maki | `maki` | common signs | - | - | - |
@@ -500,6 +500,17 @@ that your other extensions open during a turn, from Pi 0.84.4 on. Pi itself asks
 permissions and has no subagents. From OMP it also learns of permissions,
 questions, plans to review and subagents, but not of other extensions'
 dialogs. Type `/reload` in a running Pi, and start a running OMP again.
+
+For Kimi Code (2.11.0 or later) floe adds hooks at the end of its settings, and
+leaves the rest as you wrote it, comments too:
+
+```sh
+floe agent install kimi   # in ~/.kimi-code/config.toml, or $KIMI_CODE_HOME
+```
+
+They tell floe of each turn and how it ended, tool calls, permissions, questions and
+subagents. They do not tell of a question that Kimi asks in the background, while it goes
+on working. A Kimi Code that already runs takes them up by itself.
 
 Other agents can do the same from their own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
