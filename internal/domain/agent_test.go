@@ -26,10 +26,10 @@ func TestAnAgentThatFinishesUnwatchedIsDoneUntilFocused(t *testing.T) {
 	sess := twoAgents(t, s, "work")
 	pane := PaneID(1)
 
-	if !sess.SetAgent(pane, "claude", AgentWorking, "", t0, false) {
+	if !sess.SetAgent(pane, Agent{Kind: "claude", State: AgentWorking}, t0, false) {
 		t.Fatal("starting work should change the window")
 	}
-	sess.SetAgent(pane, "claude", AgentIdle, "", t0.Add(time.Minute), false)
+	sess.SetAgent(pane, Agent{Kind: "claude", State: AgentIdle}, t0.Add(time.Minute), false)
 	w, _ := sess.WindowForPane(pane)
 	if !w.Agent.Done() || w.Agent.Status() != "done" || !w.Agent.Since.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("agent should be done since it went idle: %+v", w.Agent)
@@ -47,8 +47,8 @@ func TestAnAgentThatFinishesUnwatchedIsDoneUntilFocused(t *testing.T) {
 func TestAnAgentThatFinishesWatchedIsJustIdle(t *testing.T) {
 	s := NewServer()
 	sess := twoAgents(t, s, "work")
-	sess.SetAgent(2, "claude", AgentWorking, "", t0, true)
-	sess.SetAgent(2, "claude", AgentIdle, "", t0, true)
+	sess.SetAgent(2, Agent{Kind: "claude", State: AgentWorking}, t0, true)
+	sess.SetAgent(2, Agent{Kind: "claude", State: AgentIdle}, t0, true)
 	if w, _ := sess.WindowForPane(2); w.Agent.Done() {
 		t.Fatalf("a watched agent should not be done: %+v", w.Agent)
 	}
@@ -57,16 +57,16 @@ func TestAnAgentThatFinishesWatchedIsJustIdle(t *testing.T) {
 func TestAgentMessagesAreKeptOnlyWhileBlockedAndCleaned(t *testing.T) {
 	s := NewServer()
 	sess := twoAgents(t, s, "work")
-	sess.SetAgent(1, "claude", AgentBlocked, "  Allow\n rm -rf build?  ", t0, false)
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentBlocked, Message: "  Allow\n rm -rf build?  "}, t0, false)
 	w, _ := sess.WindowForPane(1)
 	if w.Agent.Message != "Allow rm -rf build?" {
 		t.Fatalf("message = %q", w.Agent.Message)
 	}
-	sess.SetAgent(1, "claude", AgentWorking, "ignored", t0, false)
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking, Message: "ignored"}, t0, false)
 	if w, _ = sess.WindowForPane(1); w.Agent.Message != "" {
 		t.Fatalf("a working agent keeps no message: %q", w.Agent.Message)
 	}
-	sess.SetAgent(1, "claude", AgentNone, "", t0, false)
+	sess.SetAgent(1, Agent{}, t0, false)
 	if w, _ = sess.WindowForPane(1); !w.Agent.Equal(Agent{}) {
 		t.Fatalf("an agent that exited should be forgotten: %+v", w.Agent)
 	}
@@ -77,11 +77,11 @@ func TestNextAgentPrefersBlockedThenDoneLongestWaitingFirst(t *testing.T) {
 	work := twoAgents(t, s, "work")
 	play := twoAgents(t, s, "play")
 	// Panes 1 and 2 are in work, 3 and 4 in play.
-	work.SetAgent(1, "claude", AgentWorking, "", t0, false)
-	work.SetAgent(1, "claude", AgentIdle, "", t0.Add(1*time.Second), false) // done
-	work.SetAgent(2, "codex", AgentBlocked, "", t0.Add(3*time.Second), false)
-	play.SetAgent(3, "claude", AgentBlocked, "", t0.Add(2*time.Second), false)
-	play.SetAgent(4, "claude", AgentWorking, "", t0, false)
+	work.SetAgent(1, Agent{Kind: "claude", State: AgentWorking}, t0, false)
+	work.SetAgent(1, Agent{Kind: "claude", State: AgentIdle}, t0.Add(1*time.Second), false) // done
+	work.SetAgent(2, Agent{Kind: "codex", State: AgentBlocked}, t0.Add(3*time.Second), false)
+	play.SetAgent(3, Agent{Kind: "claude", State: AgentBlocked}, t0.Add(2*time.Second), false)
+	play.SetAgent(4, Agent{Kind: "claude", State: AgentWorking}, t0, false)
 
 	var order []PaneID
 	cur := PaneID(0)
@@ -110,7 +110,7 @@ func TestNextAgentPrefersBlockedThenDoneLongestWaitingFirst(t *testing.T) {
 func TestNoAgentWaitingMeansNoNextAgent(t *testing.T) {
 	s := NewServer()
 	sess := twoAgents(t, s, "work")
-	sess.SetAgent(1, "claude", AgentWorking, "", t0, false)
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking}, t0, false)
 	if _, ok := s.NextAgent(0); ok {
 		t.Fatal("a working agent does not need anyone")
 	}

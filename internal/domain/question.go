@@ -118,21 +118,3 @@ func (d *Dialog) Equal(o *Dialog) bool {
 	return d.Action == o.Action && d.Review == o.Review && d.Title == o.Title && d.Text == o.Text && d.Clipped == o.Clipped && d.Path == o.Path && d.Old == o.Old && d.New == o.New &&
 		d.Multi == o.Multi && d.Hidden == o.Hidden && d.Cursor == o.Cursor && slices.Equal(d.Rows, o.Rows)
 }
-
-// SetQuestion records what the agent in pane's window asks, nil when nothing
-// can be answered from outside, and reports whether the window changed.
-func (s *Session) SetQuestion(pane PaneID, q *Question) bool {
-	id, ok := s.panes[pane]
-	if !ok {
-		return false
-	}
-	w := s.windows[id]
-	if w.Agent.State != AgentBlocked {
-		q = nil
-	}
-	if q.Same(w.Agent.Question) {
-		return false
-	}
-	w.Agent.Question = q
-	return true
-}

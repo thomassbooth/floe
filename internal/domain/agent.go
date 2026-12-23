@@ -120,61 +120,50 @@ func CleanAgentText(s string, max int) string {
 	return s
 }
 
-// SetAgent records what the agent in pane's window is doing and reports
-// whether the window changed. An agent that stops working while not watched
-// becomes unseen until the window is focused.
-func (s *Session) SetAgent(pane PaneID, kind string, state AgentState, message string, now time.Time, watched bool) bool {
+// SetAgent records what the agent in pane's window is doing, the zero Agent
+// once it has gone, and reports whether the window changed. An agent that
+// stops working while not watched becomes unseen until the window is focused.
+// The window keeps track of Since, Unseen and About, so those of next are
+// ignored.
+func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool) bool {
 	id, ok := s.panes[pane]
 	if !ok {
 		return false
 	}
 	w := s.windows[id]
 	old := w.Agent
-	next := old
-	next.Kind = CleanAgentText(kind, maxAgentKind)
-	next.State = state
-	next.Message = ""
-	if state == AgentBlocked {
-		next.Message = CleanAgentText(message, maxAgentMessage)
+	next.Since, next.Unseen, next.About = old.Since, old.Unseen, old.About
+	next.Kind = CleanAgentText(next.Kind, maxAgentKind)
+	// The path is kept as it is, since a shortened one leads nowhere.
+	next.Branch = CleanAgentText(next.Branch, maxAgentPlace)
+	next.Dir = CleanAgentText(next.Dir, maxAgentPlace)
+	if next.State == AgentBlocked {
+		next.Message = CleanAgentText(next.Message, maxAgentMessage)
+	} else {
+		next.Message, next.Question = "", nil
 	}
-	if state != old.State {
+	if next.Question.Same(old.Question) {
+		next.Question = old.Question
+	}
+	if len(next.Tasks) == 0 {
+		next.Tasks = nil
+	}
+	if next.State != old.State {
 		next.Since = now
 		switch {
-		case state == AgentIdle && old.State == AgentWorking:
+		case next.State == AgentIdle && old.State == AgentWorking:
 			next.Unseen = !watched
-		case state != AgentIdle:
+		case next.State != AgentIdle:
 			next.Unseen = false
 		}
 	}
-	if state == AgentNone {
+	if !next.Active() {
 		next = Agent{}
 	}
 	if next.Equal(old) {
 		return false
 	}
 	w.Agent = next
-	return true
-}
-
-// SetPlace records where the agent in pane's window works, a git branch or
-// else a directory's name, and the directory's path, and reports whether the
-// window changed. A window with no agent has none of them.
-func (s *Session) SetPlace(pane PaneID, branch, dir, path string) bool {
-	id, ok := s.panes[pane]
-	if !ok {
-		return false
-	}
-	w := s.windows[id]
-	if !w.Agent.Active() {
-		branch, dir, path = "", "", ""
-	}
-	// The path is kept as it is, since a shortened one leads nowhere.
-	branch = CleanAgentText(branch, maxAgentPlace)
-	dir = CleanAgentText(dir, maxAgentPlace)
-	if branch == w.Agent.Branch && dir == w.Agent.Dir && path == w.Agent.Path {
-		return false
-	}
-	w.Agent.Branch, w.Agent.Dir, w.Agent.Path = branch, dir, path
 	return true
 }
 
@@ -192,26 +181,6 @@ func (s *Session) DescribeAgent(pane PaneID, about string) bool {
 		return false
 	}
 	w.Agent.About = about
-	return true
-}
-
-// SetTasks records the subagents of the agent in pane's window and reports
-// whether the window changed. A window with no agent has no subagents.
-func (s *Session) SetTasks(pane PaneID, tasks []Task) bool {
-	id, ok := s.panes[pane]
-	if !ok {
-		return false
-	}
-	w := s.windows[id]
-	if !w.Agent.Active() || len(tasks) == 0 {
-		tasks = nil
-	}
-	next := w.Agent
-	next.Tasks = tasks
-	if next.Equal(w.Agent) {
-		return false
-	}
-	w.Agent = next
 	return true
 }
 

@@ -250,10 +250,14 @@ still the one that was read. What remains is the instant in which the program
 has moved on but its output has not arrived. That is also why text goes in
 without enter, which follows once the text shows in its place.
 
-The service (`service/agents.go`) merges the two, the agent's own word
-winning until it exits but for those corrections, and keeps the result on
-the window in the domain, which also marks an agent that finished while no
-one was looking. No one is looking when no client shows the window, or
+The service merges the two in an `agentTrack` (`service/agent_track.go`), one
+per pane, the agent's own word winning until it exits but for those
+corrections. A report, a notice or time passing turns a track into the next
+without changing it in place, and `agentTrack.agent` works out what to show of
+it. `service/agents.go` keeps the tracks and puts the result on the window with
+`Session.SetAgent`. The domain adds what depends on the window: since when,
+what the agent says it is doing, and the mark on an agent that finished while
+no one was looking. No one is looking when no client shows the window, or
 when every terminal showing it is in the background: the UI turns the
 terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and every client,
 attached or not, is sent the whole list as `AgentsChanged` when it
