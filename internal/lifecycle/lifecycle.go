@@ -137,7 +137,7 @@ func (l *Lifecycle) forget(id agent.ID) {
 // Observe takes in an observation and returns what came of it, which is
 // nothing for one that is already known. ErrUnknown and ErrLate are to be
 // expected, and worth no more than a line in a log.
-func (l *Lifecycle) Observe(o Observation) ([]agent.Event, error) {
+func (l *Lifecycle) Observe(o Observation) ([]Happening, error) {
 	if o.At.Before(l.horizon) {
 		return nil, ErrLate
 	}
@@ -167,7 +167,9 @@ var errOver = errors.New("the turn is over")
 type step struct {
 	*Lifecycle
 	at       time.Time
-	happened []agent.Event
+	happened []Happening
+	// moving is set while a child goes on elsewhere as another execution.
+	moving bool
 }
 
 // apply passes an event on and keeps up with all that came of it.
@@ -177,9 +179,10 @@ func (s *step) apply(ev agent.Event) error {
 		return err
 	}
 	for _, h := range happened {
+		s.happened = append(s.happened, s.happening(h))
 		switch h := h.(type) {
 		case agent.TurnStarted:
-			s.turns[h.Turn.Execution.Agent].started(h.Turn.Number, s.at)
+			s.turns[h.Turn.Execution.Agent].started(h.Turn, s.at)
 			s.whose.runs[h.Turn.Execution.Agent].worked = true
 		case agent.TurnCompleted:
 			s.turns[h.Turn.Execution.Agent].stopped(s.at)
@@ -201,7 +204,6 @@ func (s *step) apply(ev agent.Event) error {
 			s.whose.over(h.Execution, s.at)
 		}
 	}
-	s.happened = append(s.happened, happened...)
 	return nil
 }
 
@@ -282,6 +284,8 @@ func (s *step) start(r *run, by agent.ID, name string) error {
 	s.turns[r.id.Agent] = newTurnTracker()
 	s.announced[r.id.Agent] = &announcements{}
 	s.whose.started(r)
+	// Only now is it known whose execution that is.
+	s.happened[len(s.happened)-1] = s.happening(ev)
 	return nil
 }
 
@@ -440,7 +444,7 @@ func (s *step) toolBegan(r *run, o Observation, what ToolBegan) error {
 	}
 	c := t.tools[what.Call]
 	if c == nil {
-		c = &toolCall{id: what.Call, mark: what.Mark}
+		c = &toolCall{id: what.Call, tool: what.Tool, mark: what.Mark}
 	}
 	start := func() error {
 		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: c.id, Tool: what.Tool}})

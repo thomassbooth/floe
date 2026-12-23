@@ -342,6 +342,8 @@ terminal's focus reports into `TerminalFocus`. Clients see agents in their layou
 attached or not, is sent the whole list as `AgentsChanged` when it
 connects and whenever it changes. That is what the UI counts and alerts
 from, and what `floe agent wait` and `events` follow without attaching.
+What happens in between, such as each tool call, only those who ask are sent
+(see [below](#from-the-model-to-clients)).
 Desktop notifications are the server's call, since only it sees every
 terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
 the most recently active client alone, unless that client shows the
@@ -390,6 +392,35 @@ repository and checkout each agent's `Path` is in. What each is doing is
 `Agent.About`, which the agent writes with `DescribeAgent` and a new
 conversation clears. It is quoted, and introduced as information rather
 than instructions, since one agent's words end up in another's context.
+
+### From the model to clients
+
+What a window shows is a level, and the events of the model are edges. Each
+`Happening` that comes of an observation (`lifecycle/happening.go`) says when it
+happened and to whom, and `followAgents` passes them on once the windows are up to
+date:
+
+- `stepService` (`service/agent_steps.go`) puts them in the domain's words, as an
+  `AgentStep`, for the clients that sent `FollowSteps`, as `floe agent events
+  --steps` does. No one else is sent any, as tool calls are many. Where a child
+  only turns out to be another's, the model ends its execution and starts one,
+  but nothing happened to it, so that is left out (`Happening.Moved`).
+- A newer step does not replace an older one, so they are no matter for
+  `Supersedes`. At most `MaxStepsQueued` wait for a client, in the server as in the
+  client's own process. What does not fit is lost, and one `StepsLost` stands in
+  its place (`Coalescing.Limit`).
+- `promptTurnService` (`service/prompt_turns.go`) finds the turn of a prompt, for
+  `prompt --wait`. That is the next one that began after the prompt was typed, by
+  the time it happened and not by when floe heard of it. A turn that went on just
+  then may take the prompt in, or hold it up: it is the prompt's if no other starts
+  within two seconds of news of its end (`heldGrace`). If it turns out to have
+  ended before the prompt was typed, it plays no part. The server does this, as
+  only it knows when it typed, and sees what happens and what the window shows in
+  one order. It sends `PromptFollowed` to the client that asked.
+- The wait still ends once the whole team rests, `wakeGrace` included, and not
+  with the turn: what subagents find is part of the work, and wakes the agent to
+  take it in. For an agent that does not report its turns (`Reports.Events`), or
+  whose reports do not reach its window, the client goes by changes of state.
 
 ### The model of agents
 

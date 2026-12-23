@@ -418,3 +418,29 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 		t.Fatalf("the UI got\n%v\nwant\n%v", got, want)
 	}
 }
+
+// A script can pipe the steps of agents into something that never reads them.
+func TestAClientThatIsNotReadKeepsOnlySoManySteps(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	for range domain.MaxStepsQueued + 100 {
+		f.emit(domain.AgentStep{What: domain.StepToolStarted})
+	}
+	f.detach(nil)
+	select {
+	case <-c.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client never read them all")
+	}
+	steps := 0
+	var last domain.AgentStep
+	for ev := range c.Events() {
+		if s, ok := ev.(domain.AgentStep); ok {
+			steps, last = steps+1, s
+		}
+	}
+	// One was on its way already, and the gap comes on top.
+	if steps > domain.MaxStepsQueued+2 || last.What != domain.StepsLost {
+		t.Errorf("kept %d steps, the last %+v", steps, last)
+	}
+}

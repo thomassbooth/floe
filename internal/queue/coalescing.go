@@ -17,11 +17,40 @@ type Coalescing[T any, K comparable] struct {
 	// position in items into a stable sequence number and back.
 	popped int
 	latest map[K]int
+	limit  *limit[T]
 }
 
 type slot[T any] struct {
 	v       T
 	dropped bool
+}
+
+// limit is for items that each count, but not at any price.
+type limit[T any] struct {
+	on     func(T) bool
+	max    int
+	gap    T
+	queued int
+	// losing is set from the item that did not fit until there is room again.
+	losing bool
+}
+
+// admit returns what to queue for v, if anything.
+func (l *limit[T]) admit(v T) (T, bool) {
+	if l == nil || !l.on(v) {
+		return v, true
+	}
+	switch {
+	// Room for one alone would have a slow consumer see little but gaps.
+	case l.losing && l.queued > l.max/2:
+		return v, false
+	case l.queued >= l.max:
+		v, l.losing = l.gap, true
+	default:
+		l.losing = false
+	}
+	l.queued++
+	return v, true
 }
 
 // NewCoalescing returns an empty queue. key reports false for items that
@@ -34,9 +63,22 @@ func NewCoalescing[T any, K comparable](key func(T) (K, bool)) *Coalescing[T, K]
 	}
 }
 
+// Limit keeps at most max of the items on is true of, which must not supersede
+// each other. What does not fit is lost, and one gap, for which on is true as
+// well, takes its place in line on top of those. Call it before the first Push.
+func (q *Coalescing[T, K]) Limit(max int, on func(T) bool, gap T) *Coalescing[T, K] {
+	q.limit = &limit[T]{on: on, max: max, gap: gap}
+	return q
+}
+
 // Push appends v and drops the queued item it supersedes.
 func (q *Coalescing[T, K]) Push(v T) {
 	q.mu.Lock()
+	v, fits := q.limit.admit(v)
+	if !fits {
+		q.mu.Unlock()
+		return
+	}
 	if k, ok := q.key(v); ok {
 		if seq, queued := q.latest[k]; queued {
 			q.items[seq-q.popped] = slot[T]{dropped: true}
@@ -76,6 +118,9 @@ func (q *Coalescing[T, K]) Pop() (T, bool) {
 			// Only the newest item for a key is ever left undropped,
 			// so this was the one latest pointed at.
 			delete(q.latest, k)
+		}
+		if q.limit != nil && q.limit.on(s.v) {
+			q.limit.queued--
 		}
 		return s.v, true
 	}

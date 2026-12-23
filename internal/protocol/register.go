@@ -29,13 +29,13 @@ var (
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
 		domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{}, domain.WatchPane{},
-		domain.PromptAgent{}, domain.AnswerAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
+		domain.PromptAgent{}, domain.FollowSteps{}, domain.AnswerAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{},
 	}
 	events = []domain.Event{
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},
 		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{},
-		domain.AgentNeedsYou{},
+		domain.AgentNeedsYou{}, domain.AgentStep{}, domain.PromptFollowed{},
 	}
 	claims = []lifecycle.Claim{
 		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{},

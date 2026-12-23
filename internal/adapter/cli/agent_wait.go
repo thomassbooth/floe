@@ -28,6 +28,8 @@ var errInterrupted = &exitError{code: 130, err: errors.New("interrupted")}
 type sighting struct {
 	agent domain.Agent
 	gone  bool
+	// prompt is what the server last said of a prompt that it follows.
+	prompt domain.PromptFollowed
 }
 
 // limit is a time limit on a follow: when c fires, expired says whether
@@ -89,6 +91,8 @@ func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, 
 						now.agent = w.Agent
 					}
 				}
+			case domain.PromptFollowed:
+				now.prompt = ev
 			case domain.SessionsChanged:
 				// A window closing changes its session's count of
 				// windows; only then is the list worth asking for.
@@ -262,13 +266,16 @@ func (a *App) promptAgent(args []string) error {
 // waits for the agent to start within startTimeout, then to stop within
 // timeout of the prompt. win is the agent as it was just before.
 //
-// A quick agent may finish before floe hears it working, so any change of
-// state after the prompt counts as starting.
+// The server follows the turn that the prompt started, for an agent that reports
+// its turns. Of any other only the state is known. A quick one may finish before
+// floe hears it working, so any change of state after the prompt counts as
+// starting.
 func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, text string, wait bool, startTimeout, timeout time.Duration) error {
 	if strings.TrimSpace(text) == "" {
 		return usageErr(errors.New("agent prompt: the prompt is empty"))
 	}
-	if err := requestWithin(c.client, domain.PromptAgent{Pane: win.Pane, Text: text}, promptTimeout).Err; err != nil {
+	typed := requestWithin(c.client, domain.PromptAgent{Pane: win.Pane, Text: text, Follow: wait}, promptTimeout)
+	if err := typed.Err; err != nil {
 		if err.Error() == domain.ErrAgentBlocked.Error() {
 			return describe(blockedError(win.Agent), win, "")
 		}
@@ -289,6 +296,13 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 	err := c.follow(win, windows, func(s sighting) (bool, error) {
 		a := s.agent
 		kind = cmp.Or(a.Kind, kind)
+		if typed.PromptFollowed {
+			started = s.prompt.Started || s.prompt.Over
+			if !s.gone && !s.prompt.Over {
+				return false, nil
+			}
+			a = s.prompt.Agent
+		}
 		if !started {
 			started = a.State == domain.AgentWorking ||
 				(before.Active() && a.Active() && a.Since.After(before.Since))

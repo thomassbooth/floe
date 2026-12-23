@@ -59,6 +59,20 @@ type AgentNeedsYou struct {
 	Agent WindowInfo
 }
 
+// PromptFollowed tells the client that sent a PromptAgent with Follow what
+// became of the prompt, after its result and whenever that changes.
+type PromptFollowed struct {
+	Pane PaneID
+	// Started is set while a turn is known that the prompt started, or that may
+	// take it in.
+	Started bool
+	// Over is set once there is no more to follow: that turn is over and the agent
+	// and its subagents rest, or it is blocked, or gone.
+	Over bool
+	// Agent is the window's agent as it was then.
+	Agent Agent
+}
+
 func (LayoutChanged) event()   {}
 func (SessionsChanged) event() {}
 func (ClipboardSet) event()    {}
@@ -66,3 +80,5 @@ func (CommandFailed) event()   {}
 func (Detached) event()        {}
 func (AgentsChanged) event()   {}
 func (AgentNeedsYou) event()   {}
+func (AgentStep) event()       {}
+func (PromptFollowed) event()  {}

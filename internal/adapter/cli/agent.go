@@ -42,7 +42,10 @@ Commands:
         blocked, so a prompt never answers its question by mistake, and
         when the window's shell is at its prompt, which would run TEXT.
         --wait then waits for it to start working (--start-timeout, 30s)
-        and to stop again, and exits with 5 if its turn failed
+        and to stop again, and exits with 5 if its turn failed. With
+        Claude Code's or Codex's hooks it follows the very turn that TEXT
+        starts, or the one that takes it in. It ends once the agent's
+        subagents rest too
   answer TARGET --id ID ANSWER...
         answer the question a blocked agent asks, as list --json gives it
         under "question", with its id. One ANSWER for each of its items,
@@ -62,11 +65,24 @@ Commands:
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
         --scrollback; --lines prints only the last N lines
-  events [--json]
+  events [--steps] [--json]
         print every agent's status, then each change to it, until
         interrupted. --json prints a JSON object per line, as list does,
         and also when an agent's directory, branch, description or
-        subagents change
+        subagents change. --steps also prints what each agent and
+        subagent does, with the time it happened:
+          agent_started, agent_ended     (finished, crashed, stopped)
+          child_started, child_ended     the same, of one another runs
+          turn_started, turn_ended       (completed, failed, interrupted)
+          tool_started, tool_ended
+          asked                          (input, permission)
+          settled                        (answered, withdrawn)
+          steps_lost                     some are missing, as whatever
+                                         reads this was too slow
+        Any of these in brackets can be unknown, and a turn_ended can
+        come again to say how. In --json the word is the "event", which
+        the other lines do not have. Only hooks tell of all this: a
+        screen shows little more than turns
   describe TEXT
         say in a sentence what the agent in this window is doing, for the
         other agents: floe tells Claude Code about those working in the

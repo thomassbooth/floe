@@ -89,7 +89,8 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
 		domain.WatchPane{Pane: 7},
-		domain.PromptAgent{Pane: 7, Text: "fix it"},
+		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true},
+		domain.FollowSteps{},
 		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},
 		domain.FocusAgent{},
 		domain.ShowWindow{Session: 2, Window: 3},
@@ -142,6 +143,12 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.Detached{},
 		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}}},
 		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
+		domain.AgentStep{
+			What: domain.StepAsked, At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), SessionName: "main", Window: 1, Pane: 7,
+			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Task: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
+			Asks: "permission", How: "unknown", Text: "May I?",
+		},
+		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent},
 	}
 	if len(samples) != len(events) {
 		t.Fatalf("%d samples for %d registered events", len(samples), len(events))

@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -33,12 +34,27 @@ func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
 	return res
 }
 
-// followAgents puts what came of the latest news of agents on their windows.
+// followAgents puts what came of the latest news of agents on their windows, and
+// then passes it on.
 func (s *Service) followAgents() {
 	s.reconcile.check()
 	for _, sess := range s.agents.refresh() {
 		s.markDirty(sess.ID())
 	}
+	happened := s.life.takeHappened()
+	s.steps.tell(happened)
+	s.promptTurns.take(happened)
+	s.promptTurns.refresh()
+}
+
+// followPrompt reports false for an agent that is not known to report its turns.
+func (s *Service) followPrompt(client domain.ClientID, pane domain.PaneID, typed time.Time) bool {
+	lead := s.agents.lead(pane)
+	if lead == "" || !s.life.life.Reports(lead).Events || s.place.lost(pane) {
+		return false
+	}
+	s.promptTurns.follow(client, pane, lead, typed)
+	return true
 }
 
 func (s *Service) describeAgent(c domain.DescribeAgent) error {

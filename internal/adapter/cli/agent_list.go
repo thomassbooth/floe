@@ -192,6 +192,7 @@ func ago(d time.Duration) string {
 func (a *App) agentEvents(args []string) error {
 	flags := newFlags("agent events")
 	asJSON := flags.Bool("json", false, "print JSON lines")
+	steps := flags.Bool("steps", false, "print what each agent does too")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -204,6 +205,11 @@ func (a *App) agentEvents(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if *steps {
+		if err := requestWithin(conn.client, domain.FollowSteps{}, msgTimeout).Err; err != nil {
+			return err
+		}
+	}
 	windows, _, err := conn.windows()
 	if err != nil {
 		return err
@@ -240,6 +246,10 @@ func (a *App) agentEvents(args []string) error {
 					if err := emit(w); err != nil {
 						return err
 					}
+				}
+			case domain.AgentStep:
+				if err := printStep(os.Stdout, ev, *asJSON, time.Now()); err != nil {
+					return err
 				}
 			case domain.Detached:
 				return errLostServer

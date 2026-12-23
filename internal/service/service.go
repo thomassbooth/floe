@@ -32,21 +32,23 @@ type Service struct {
 	lastClient atomic.Int64
 
 	// Owned by the actor goroutine; see actor.go.
-	server    *domain.Server
-	clients   *clientService
-	sessions  *sessionService
-	lifecycle *lifecycleService
-	persist   *persistenceService
-	windows   *windowService
-	layout    *layoutService
-	input     *inputService
-	activity  *activityService
-	agents    *agentService
-	life      *lifeService
-	reconcile *reconcileService
-	place     *placeService
-	answers   *answerService
-	prompts   *promptService
+	server      *domain.Server
+	clients     *clientService
+	sessions    *sessionService
+	lifecycle   *lifecycleService
+	persist     *persistenceService
+	windows     *windowService
+	layout      *layoutService
+	input       *inputService
+	activity    *activityService
+	agents      *agentService
+	life        *lifeService
+	reconcile   *reconcileService
+	place       *placeService
+	answers     *answerService
+	prompts     *promptService
+	steps       *stepService
+	promptTurns *promptTurnService
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
 	// listChanged is set when every client needs a new session list.
@@ -69,26 +71,30 @@ func New(host PaneHost, opts Options) *Service {
 	life := newLifeService(opts.Processes, opts.Now)
 	agents := newAgentService(server, life, opts.Now, opts.After)
 	place := newPlaceService()
-	return &Service{
-		host:      host,
-		inbox:     queue.New[request](),
-		server:    server,
-		clients:   newClientService(server),
-		sessions:  sessions,
-		lifecycle: newLifecycleService(server, sessions),
-		persist:   newPersistenceService(opts.Store, host, server, sessions, layout, opts.Title),
-		windows:   windows,
-		layout:    layout,
-		input:     newInputService(host, activity),
-		activity:  activity,
-		agents:    agents,
-		life:      life,
-		place:     place,
-		reconcile: newReconcileService(life, place.lost, opts.Now, opts.After),
-		answers:   newAnswerService(server, host, agents, activity, opts.Now, opts.After),
-		prompts:   newPromptService(server, host, activity, opts.Now, opts.After),
-		dirty:     make(map[domain.SessionID]bool),
+	clients := newClientService(server)
+	s := &Service{
+		host:        host,
+		inbox:       queue.New[request](),
+		server:      server,
+		clients:     clients,
+		sessions:    sessions,
+		lifecycle:   newLifecycleService(server, sessions),
+		persist:     newPersistenceService(opts.Store, host, server, sessions, layout, opts.Title),
+		windows:     windows,
+		layout:      layout,
+		input:       newInputService(host, activity),
+		activity:    activity,
+		agents:      agents,
+		life:        life,
+		place:       place,
+		reconcile:   newReconcileService(life, place.lost, opts.Now, opts.After),
+		answers:     newAnswerService(server, host, agents, activity, opts.Now, opts.After),
+		steps:       newStepService(server, clients, life.life),
+		promptTurns: newPromptTurnService(server, clients, life.life, opts.Now, opts.After),
+		dirty:       make(map[domain.SessionID]bool),
 	}
+	s.prompts = newPromptService(server, host, activity, s.followPrompt, opts.Now, opts.After)
+	return s
 }
 
 // Connect registers a new client. It starts unattached: send AttachSession or

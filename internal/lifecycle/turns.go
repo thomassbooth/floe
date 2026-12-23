@@ -16,6 +16,8 @@ type turnTracker struct {
 	// last is the number of the latest turn, and active whether it goes on.
 	last   int
 	active bool
+	// label is what others know it by.
+	label string
 	// name is the harness's ID for it, if it gave one.
 	name string
 	// conversation is the one it is in, if known.
@@ -45,6 +47,7 @@ type turnTracker struct {
 // before.
 type toolCall struct {
 	id    agent.ToolCallID
+	tool  string
 	mark  string
 	began time.Time
 }
@@ -190,8 +193,9 @@ func (t *turnTracker) live(o Observation) {
 	}
 }
 
-func (t *turnTracker) started(number int, at time.Time) {
-	t.last, t.active, t.name, t.conversation, t.lively = number, true, "", "", at
+func (t *turnTracker) started(id agent.TurnID, at time.Time) {
+	t.label = turnLabel(id)
+	t.last, t.active, t.name, t.conversation, t.lively = id.Number, true, "", "", at
 }
 
 func (t *turnTracker) stopped(at time.Time) {
@@ -202,6 +206,16 @@ func (t *turnTracker) stopped(at time.Time) {
 	if n := t.named[t.name]; n != nil && at.After(n.ended) {
 		n.ended = at
 	}
+}
+
+// toolName returns the tool of the open call with an ID of this package's.
+func (t *turnTracker) toolName(id agent.ToolCallID) string {
+	for _, c := range t.tools {
+		if c.id == id {
+			return c.tool
+		}
+	}
+	return ""
 }
 
 // toolOver drops the call with an ID of this package's.

@@ -537,6 +537,7 @@ floe agent wait main:3 --until blocked
 floe agent answer main:3 --id ID 2 # pick the second option of its question
 floe agent read main:3 --lines 20  # the text on its screen
 floe agent events --json           # every change, as it happens
+floe agent events --steps          # and every turn, tool call and question
 floe agent help                    # everything, with exit codes
 ```
 
@@ -559,6 +560,41 @@ another prompt, with `failed` set to true, which a subagent can have too. `wait`
 for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.
+
+`prompt --wait` ends once the agent and its subagents rest. With Claude Code's or
+Codex's hooks installed, floe follows the very turn that the prompt starts, or
+the one that takes it in, so one typed while the agent still works is waited for
+as well. If that turn ends and no other starts within two seconds, it took the
+prompt in. Any other agent is judged by the changes of its state.
+
+`events --steps` also prints what each agent and subagent does, for scripts that
+need more than its state:
+
+```
+15:04:05 main:3 claude turn_started
+15:04:07 main:3 claude tool_started Bash
+15:04:07 main:3 claude asked permission Claude needs your permission to use Bash
+15:04:12 main:3 claude turn_ended failed API overloaded
+```
+
+With `--json` such a line has an `event`, which the others do not, and the `time`
+it happened, which can be before that of a line already printed:
+
+| `event` | With |
+|---|---|
+| `agent_started`, `agent_ended` | `how`: `finished`, `crashed` or `stopped` |
+| `child_started`, `child_ended` | the same, of an agent that another one runs, such as a subagent, and its `description` |
+| `turn_started`, `turn_ended` | `turn`, `how`: `completed`, `failed` or `interrupted`, and `why` it failed |
+| `tool_started`, `tool_ended` | `turn`, `call` and `tool` |
+| `asked` | `request`, `kind`: `input` or `permission`, and the `message` |
+| `settled` | `request`, `how`: `answered` or `withdrawn` |
+| `steps_lost` | nothing: some are missing here, as whatever reads this was too slow |
+
+`how` and `kind` are `unknown` where floe cannot tell, and a second `turn_ended`
+for the same `turn` can still say how it ended. `agent` has the agent's `id`,
+which stays the same while the server runs, its `kind`, the `parent` that runs it
+and, as `subagent`, the `id` that `list --json` gives it. `turn` is unique to the
+agent. Without hooks floe sees little more than turns.
 
 With Claude Code's hooks installed, `floe agent list --json` and `events
 --json` give what a blocked Claude Code asks under `question`: its `id`, its

@@ -40,7 +40,11 @@ func (f *fixture) see(who Origin, sec float64, turn string, what Claim) []agent.
 	if err != nil {
 		f.t.Fatalf("%#v at %v: %v", what, sec, err)
 	}
-	return happened
+	var out []agent.Event
+	for _, h := range happened {
+		out = append(out, h.Event)
+	}
+	return out
 }
 
 func (f *fixture) refuse(want error, who Origin, sec float64, turn string, what Claim) {

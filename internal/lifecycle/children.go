@@ -205,6 +205,8 @@ func (s *step) adopt(child, parent *run) error {
 	if in == child.inside {
 		return nil
 	}
+	s.moving = true
+	defer func() { s.moving = false }()
 	m := s.pack(child)
 	if err := s.apply(agent.ExecutionExited{Execution: child.id, Reason: agent.Stopped}); err != nil {
 		return err
@@ -249,6 +251,7 @@ func (s *step) unpack(p packed, in agent.Place) error {
 	}
 	s.announced[id] = p.announced
 	t := s.turns[id]
+	t.label = p.turns.label
 	t.over, t.made, t.tools = over, p.turns.made, p.turns.tools
 	t.answered, t.said = p.turns.answered, p.turns.said
 	if t.active {

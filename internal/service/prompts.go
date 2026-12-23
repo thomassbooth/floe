@@ -27,25 +27,32 @@ type promptService struct {
 	// held are the prompts of each pane, in the order they came.
 	held  map[domain.PaneID][]heldPrompt
 	timer <-chan time.Time
+	// follow has a client told what becomes of the prompt it had typed at a time,
+	// if the pane's agent reports that.
+	follow func(domain.ClientID, domain.PaneID, time.Time) bool
 }
 
 type heldPrompt struct {
+	client   domain.ClientID
+	follow   bool
 	text     string
 	deadline time.Time
 	reply    func(domain.Result)
 }
 
-func newPromptService(server *domain.Server, host PaneHost, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptService {
+func newPromptService(server *domain.Server, host PaneHost, activity *activityService, follow func(domain.ClientID, domain.PaneID, time.Time) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptService {
 	return &promptService{
-		server: server, host: host, activity: activity,
+		server: server, host: host, activity: activity, follow: follow,
 		now: now, after: after, held: make(map[domain.PaneID][]heldPrompt),
 	}
 }
 
 // start types a prompt, or holds it until the agent is ready; reply gets the
 // result.
-func (s *promptService) start(c domain.PromptAgent, reply func(domain.Result)) {
-	s.held[c.Pane] = append(s.held[c.Pane], heldPrompt{text: c.Text, deadline: s.now().Add(promptReady), reply: reply})
+func (s *promptService) start(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
+	s.held[c.Pane] = append(s.held[c.Pane], heldPrompt{
+		client: client, follow: c.Follow, text: c.Text, deadline: s.now().Add(promptReady), reply: reply,
+	})
 	s.advance(c.Pane)
 }
 
@@ -75,13 +82,14 @@ func (s *promptService) enter(pane domain.PaneID) {
 		kind = w.Agent.Kind
 	}
 	for _, p := range held {
+		typed := s.now()
 		// What the agent last said can lag behind what its window shows.
 		if !s.host.Prompt(pane, kind, p.text) {
 			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
 			continue
 		}
 		s.activity.typedKeys(pane)
-		p.reply(domain.Result{})
+		p.reply(domain.Result{PromptFollowed: p.follow && s.follow(p.client, pane, typed)})
 	}
 }
 

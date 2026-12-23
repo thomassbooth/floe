@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/agentdialog"
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -86,6 +87,14 @@ func (a *agentService) due() <-chan time.Time { return a.timer }
 
 // tick has the next refresh look at everything.
 func (a *agentService) tick() { a.timer, a.changed = nil, true }
+
+// lead is the agent shown in a pane, or "".
+func (a *agentService) lead(pane domain.PaneID) agent.ID {
+	if s := a.shows[pane]; s != nil {
+		return s.lead
+	}
+	return ""
+}
 
 func (a *agentService) forget(pane domain.PaneID) { delete(a.shows, pane) }
 
