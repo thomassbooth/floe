@@ -32,6 +32,7 @@ const (
 type Client struct {
 	conn    *protocol.Conn
 	machine domain.MachineID
+	ahead   time.Duration
 	pulse   *pulse
 
 	// out holds messages waiting to be written, so Apply never blocks.
@@ -83,14 +84,14 @@ type screen struct {
 func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 	p := &pulse{every: pingInterval(), pings: clientPings}
 	conn := protocol.NewConn(hearing{rwc, p})
-	machine, err := handshake(conn, build)
+	welcome, err := handshake(conn, build)
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
 	c := &Client{
 		conn:    conn,
-		machine: machine,
+		machine: welcome.Machine,
 		pulse:   p,
 		out:     queue.New[protocol.Message](),
 		in:      queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
@@ -103,6 +104,9 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 		quit:    make(chan struct{}),
 		done:    make(chan struct{}),
 	}
+	if !welcome.Now.IsZero() {
+		c.ahead = time.Until(welcome.Now)
+	}
 	p.changed = c.setSilent
 	go c.read()
 	go c.write()
@@ -110,28 +114,32 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 	return c, nil
 }
 
-func handshake(conn *protocol.Conn, build string) (domain.MachineID, error) {
+func handshake(conn *protocol.Conn, build string) (protocol.Welcome, error) {
 	if err := conn.Send(protocol.Hello{Version: protocol.Version, Build: build}); err != nil {
-		return "", fmt.Errorf("greet the floe server: %w", err)
+		return protocol.Welcome{}, fmt.Errorf("greet the floe server: %w", err)
 	}
 	m, err := conn.Receive()
 	if err != nil {
-		return "", fmt.Errorf("greet the floe server: %w", err)
+		return protocol.Welcome{}, fmt.Errorf("greet the floe server: %w", err)
 	}
 	welcome, ok := m.(protocol.Welcome)
 	switch {
 	case !ok:
-		return "", fmt.Errorf("greet the floe server: unexpected %T", m)
+		return protocol.Welcome{}, fmt.Errorf("greet the floe server: unexpected %T", m)
 	case welcome.Err == ErrOtherBuild.Error():
-		return "", &OtherBuildError{Release: welcome.Release}
+		return protocol.Welcome{}, &OtherBuildError{Release: welcome.Release}
 	case welcome.Err != "":
-		return "", fmt.Errorf("the floe server refused: %s", welcome.Err)
+		return protocol.Welcome{}, fmt.Errorf("the floe server refused: %s", welcome.Err)
 	}
-	return welcome.Machine, nil
+	return welcome, nil
 }
 
 // Machine is the one the server runs on.
 func (c *Client) Machine() domain.MachineID { return c.machine }
+
+// ClockAhead is how far the server's clock is ahead of the one here, as it was
+// when the connection began.
+func (c *Client) ClockAhead() time.Duration { return c.ahead }
 
 // KeepAlive pings the server, for one on another machine, which can go without
 // the connection ending. While it does not answer, Connected is false and

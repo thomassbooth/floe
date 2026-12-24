@@ -322,6 +322,10 @@ type ShowWindow struct {
 // it does not, an agent finishing in the window on screen is unseen.
 type TerminalFocus struct {
 	Focused bool
+	// Aside is set while the terminal shows another machine, so that no one can
+	// see this one. A client that never attached can say so too, and is then
+	// told of agents that need someone.
+	Aside bool
 }
 
 func (SetArea) command()          {}

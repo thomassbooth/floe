@@ -253,7 +253,7 @@ func (s *Server) greet(conn *protocol.Conn) error {
 	case hello.Version != protocol.Version, hello.Build != s.build:
 		refusal = ErrOtherBuild.Error()
 	}
-	if err := conn.Send(protocol.Welcome{Err: refusal, Release: s.release, Machine: s.machine}); err != nil {
+	if err := conn.Send(protocol.Welcome{Err: refusal, Release: s.release, Machine: s.machine, Now: time.Now()}); err != nil {
 		return err
 	}
 	if refusal != "" {

@@ -21,7 +21,7 @@ type fakeMachines struct {
 }
 
 func (f *fakeMachines) List() MachineList {
-	return MachineList{Machines: slices.Clone(f.list.Machines), Problem: f.list.Problem}
+	return MachineList{Machines: slices.Clone(f.list.Machines), Problem: f.list.Problem, Here: "here"}
 }
 func (f *fakeMachines) Changed() <-chan struct{}                   { return nil }
 func (f *fakeMachines) SuggestName(address string) (string, error) { return address, nil }
@@ -132,7 +132,7 @@ func (f *fleet) open(name string, b *fakeBackend, s domain.Snapshot) {
 	f.t.Helper()
 	f.pick(name)
 	f.from(b, domain.LayoutChanged{Snapshot: s})
-	f.send(readyMsg{link: b})
+	f.send(readyMsg{link: b, of: s})
 	if f.m.backend != b {
 		f.t.Fatalf("%s is not on the screen", name)
 	}
@@ -156,7 +156,9 @@ func (f *fleet) typed(s string) {
 func TestNothingIsAskedOfAMachineThatIsNotOpened(t *testing.T) {
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
-	if len(b.applied) != 0 || b.grids != 0 {
+	// It only hears that the user is at this terminal, but looks elsewhere.
+	want := []domain.Command{domain.TerminalFocus{Focused: true, Aside: true}}
+	if !reflect.DeepEqual(b.applied, want) || b.grids != 0 {
 		t.Errorf("sent %v and fetched %d screens", b.applied, b.grids)
 	}
 	if f.m.backend != f.backend {
@@ -178,12 +180,12 @@ func TestAMachineShowsOnceItsScreensAreThere(t *testing.T) {
 	if f.m.backend != f.backend {
 		t.Fatal("it shows before its screens are there")
 	}
-	f.send(readyMsg{link: b})
+	f.send(readyMsg{link: b, of: session("far", "far-window")})
 	if f.m.backend != b || f.m.snap.Name != "far" || f.m.overlay != nil {
 		t.Errorf("shows %q, overlay %T", f.m.snap.Name, f.m.overlay)
 	}
-	if got := sent[domain.TerminalFocus](f.backend); len(got) == 0 || got[len(got)-1].Focused {
-		t.Errorf("this machine heard of the focus: %v", got)
+	if got := sent[domain.TerminalFocus](f.backend); len(got) == 0 || !got[len(got)-1].Aside {
+		t.Errorf("this machine was not told that another shows: %v", got)
 	}
 }
 
@@ -198,7 +200,7 @@ func TestLeavingTheListStopsWaitingForAMachine(t *testing.T) {
 		f.pick("workbox")
 		f.send(leave)
 		f.from(b, domain.LayoutChanged{Snapshot: session("far", "far-window")})
-		f.send(readyMsg{link: b})
+		f.send(readyMsg{link: b, of: session("far", "far-window")})
 		if f.m.backend != f.backend {
 			t.Errorf("%s: it opened all the same", name)
 		}
@@ -249,7 +251,7 @@ func TestALateAnswerToAnotherMachineIsDropped(t *testing.T) {
 	home := f.m.view
 	f.open("workbox", b, session("far", "far-window"))
 	f.send(resultMsg{view: home, result: domain.Result{Err: errors.New("no such session")}})
-	f.send(readyMsg{link: f.backend})
+	f.send(readyMsg{link: f.backend, of: session("far", "far-window")})
 	if f.m.notice != "" || f.m.backend != b {
 		t.Errorf("notice %q", f.m.notice)
 	}
@@ -300,7 +302,7 @@ func TestTheOpenMachineCarriesOnWhenItIsBack(t *testing.T) {
 		t.Fatalf("attached %+v", got)
 	}
 	f.from(again, domain.LayoutChanged{Snapshot: session("far", "far-window")})
-	f.send(readyMsg{link: again})
+	f.send(readyMsg{link: again, of: session("far", "far-window")})
 	if f.m.backend != again || f.m.scroll[1] != 5 || f.m.notice != "" {
 		t.Errorf("scrolled %d, notice %q", f.m.scroll[1], f.m.notice)
 	}
@@ -324,7 +326,7 @@ func TestASessionThatIsGoneIsReplacedWithANotice(t *testing.T) {
 		t.Fatalf("attached %+v", got)
 	}
 	f.from(again, domain.LayoutChanged{Snapshot: session("other", "x")})
-	f.send(readyMsg{link: again})
+	f.send(readyMsg{link: again, of: session("far", "far-window")})
 	if f.m.notice != "session far is gone from workbox; this is other" || f.m.scroll[1] != 0 {
 		t.Errorf("notice %q, scrolled %d", f.m.notice, f.m.scroll[1])
 	}

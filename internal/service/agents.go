@@ -159,11 +159,11 @@ func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool)
 	return now, needy, true
 }
 
-// notifyAbout picks the most recently active client, the terminal in front of
-// the user, so there is one notification rather than one per terminal. It
-// reports false when that client already shows the agent's focused window.
+// notifyAbout picks the terminal in front of the user, so there is one
+// notification rather than one per terminal. It reports false when that already
+// shows the agent's focused window.
 func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) {
-	c, ok := a.server.MostRecentClient()
+	c, ok := a.server.ClientToNotify()
 	if !ok {
 		return 0, false
 	}

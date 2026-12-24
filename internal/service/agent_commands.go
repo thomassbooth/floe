@@ -103,13 +103,13 @@ func (s *Service) showWindow(client domain.ClientID, session domain.SessionID, w
 	if _, ok := sess.Window(window); !ok {
 		return fmt.Errorf("show window %d: %w", window, domain.ErrUnknownWindow)
 	}
-	if cur, ok := s.clients.session(client); !ok || cur != sess {
-		if err := s.attach(client, sess); err != nil {
-			return err
-		}
-	}
+	// Focus first: attaching marks the focused window seen, which must not be
+	// one the user never asked for.
 	if sess.Focus(window) {
 		s.markDirty(sess.ID())
+	}
+	if cur, ok := s.clients.session(client); !ok || cur != sess {
+		return s.attach(client, sess)
 	}
 	return nil
 }

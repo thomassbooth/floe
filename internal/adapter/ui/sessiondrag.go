@@ -16,10 +16,10 @@ import (
 // until the mouse leaves the row, then a drag to another place in the list.
 // It keeps only where the mouse is, so the list may change under it.
 type sessionDrag struct {
-	session domain.SessionID
-	startY  int
-	y       int
-	moved   bool
+	at     sidebarTarget
+	startY int
+	y      int
+	moved  bool
 }
 
 func (d *sessionDrag) motion(_ *Model, mouse tea.Mouse) {
@@ -31,9 +31,12 @@ func (d *sessionDrag) motion(_ *Model, mouse tea.Mouse) {
 func (d *sessionDrag) release(m *Model, mouse tea.Mouse) tea.Cmd {
 	d.motion(m, mouse)
 	if !d.moved {
-		if d.session != m.snap.Session {
+		switch {
+		case d.at.on != m.view:
+			return m.goTo(d.at.on, d.at.session, 0, m.targetName(d.at))
+		case d.at.session != m.snap.Session:
 			m.keys.Reset()
-			m.apply(domain.SwitchSession{ID: d.session})
+			m.apply(domain.SwitchSession{ID: d.at.session})
 		}
 		return nil
 	}
@@ -42,16 +45,21 @@ func (d *sessionDrag) release(m *Model, mouse tea.Mouse) tea.Cmd {
 		return nil // the sidebar went during the drag
 	}
 	if spot, ok := m.sidebarLayout().dropSpot(d); ok {
-		m.apply(domain.MoveSession{ID: d.session, Before: spot.before})
+		move := domain.MoveSession{ID: d.at.session, Before: spot.before}
+		if v := d.at.on; v == m.view {
+			m.apply(move)
+		} else if v.link != nil {
+			v.link.Apply(move)
+		}
 	}
 	return nil
 }
 
 func (d *sessionDrag) cancel() bool { return true }
 
-func (m Model) draggingSession(id domain.SessionID) bool {
+func (m Model) draggingSession(at sidebarTarget) bool {
 	d, ok := m.gesture.(*sessionDrag)
-	return ok && d.moved && d.session == id
+	return ok && d.moved && d.at == at
 }
 
 // sessionSpot is a place in the list a session can be dropped.
@@ -63,15 +71,24 @@ type sessionSpot struct {
 }
 
 // dropSpot returns the place between sessions nearest the mouse, or false
-// when dropping there would change nothing.
+// when dropping there would change nothing. Sessions stay on their machine.
 func (v sidebarView) dropSpot(d *sessionDrag) (sessionSpot, bool) {
-	from := slices.Index(v.sessions, d.session)
+	var sessions []domain.SessionID
+	for _, to := range v.sessions {
+		if to.on == d.at.on {
+			sessions = append(sessions, to.session)
+		}
+	}
+	from := slices.Index(sessions, d.at.session)
 	if from < 0 {
 		return sessionSpot{}, false // it has gone, or its last agent has
 	}
 	heading := make(map[domain.SessionID]int)
 	end := 0
 	for y, to := range v.rows {
+		if to.on != d.at.on || to.session == 0 {
+			continue
+		}
 		if to.window == 0 {
 			heading[to.session] = y
 		}
@@ -85,9 +102,8 @@ func (v sidebarView) dropSpot(d *sessionDrag) (sessionSpot, bool) {
 		}
 	}
 	last := -1
-	for i, id := range v.sessions {
+	for i, id := range sessions {
 		if y, ok := heading[id]; ok {
-			// The row above a heading is always blank.
 			consider(i, sessionSpot{before: id, row: y - 1})
 			last = i
 		}
@@ -98,8 +114,8 @@ func (v sidebarView) dropSpot(d *sessionDrag) (sessionSpot, bool) {
 	// The place after the last session in view may still be before others
 	// that did not fit.
 	bottom := sessionSpot{row: min(end, len(v.lines)-1)}
-	if last+1 < len(v.sessions) {
-		bottom.before = v.sessions[last+1]
+	if last+1 < len(sessions) {
+		bottom.before = sessions[last+1]
 	}
 	consider(last+1, bottom)
 	return best, at != from && at != from+1
@@ -121,11 +137,11 @@ func (m Model) drawDropLine(scr uv.Screen, v sidebarView) {
 
 // compareSessions follows the server's list. A session not on it yet goes
 // after those that are.
-func (m Model) compareSessions(a, b domain.SessionID) int {
+func (v *view) compareSessions(a, b domain.SessionID) int {
 	place := func(id domain.SessionID) int {
-		i := slices.IndexFunc(m.sessions.Sessions, func(s domain.SessionInfo) bool { return s.ID == id })
+		i := slices.IndexFunc(v.sessions.Sessions, func(s domain.SessionInfo) bool { return s.ID == id })
 		if i < 0 {
-			return len(m.sessions.Sessions)
+			return len(v.sessions.Sessions)
 		}
 		return i
 	}

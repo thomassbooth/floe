@@ -41,6 +41,8 @@ type Welcome struct {
 	Running  []string
 	// Machine is the one the server runs on.
 	Machine domain.MachineID
+	// Now is its time of day, by which the times it sends are to be read.
+	Now time.Time
 }
 
 // Ping asks for a Pong, to tell a connection that is quiet from one that is

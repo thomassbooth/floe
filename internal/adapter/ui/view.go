@@ -2,6 +2,7 @@ package ui
 
 import (
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,6 +20,10 @@ type view struct {
 	// whose end is floe's.
 	id      string
 	machine Machine
+	// host is which machine it is, once known, and clockAhead how far its clock
+	// is ahead of the one here.
+	host       domain.MachineID
+	clockAhead time.Duration
 	// backend is where the screens shown come from and what the user does goes
 	// to. After the connection is lost it still has the last screens.
 	backend Backend
@@ -102,7 +107,7 @@ func (m *Model) show(v *view) tea.Cmd {
 	m.lastClick, m.sidebarDue, m.typed = click{}, time.Time{}, false
 	m.keys.Reset()
 	m.cancelOverlay()
-	m.backend.Apply(domain.TerminalFocus{Focused: false})
+	m.tellAside(m.backend)
 	m.view = v
 	return m.settle()
 }
@@ -124,25 +129,26 @@ type joinedMsg struct {
 	result  domain.Result
 }
 
-// readyMsg says that the screens of the session link joined are here.
-type readyMsg struct{ link Backend }
+// readyMsg says that the screens of a layout from link are here.
+type readyMsg struct {
+	link Backend
+	of   domain.Snapshot
+}
 
 // join asks for the session that v showed last, or with none for the one used
 // last there. Its layout then comes as an event.
 func (m Model) join(v *view, session string) tea.Cmd {
 	v.asked = true
-	m.view = v // m is a copy
-	v.areaX = m.sidebarColumn()
 	link := v.link
 	link.Apply(domain.TerminalFocus{Focused: !m.blurred})
-	link.Apply(domain.SetArea{Size: m.areaSize()})
+	m.sendAreaOf(v)
 	reply := link.Request(domain.AttachSession{Name: session})
 	return func() tea.Msg { return joinedMsg{link: link, session: session, result: <-reply} }
 }
 
 func (m *Model) joined(msg joinedMsg) tea.Cmd {
 	v := m.viewOf(msg.link)
-	if v == nil || v.link != msg.link || msg.result.Err == nil {
+	if v == nil || v.link != msg.link || msg.result.Err == nil || !v.asked {
 		return nil
 	}
 	if msg.session != "" && msg.link.Connected() {
@@ -151,6 +157,9 @@ func (m *Model) joined(msg joinedMsg) tea.Cmd {
 	}
 	// It is asked again once the machine answers (see machinesChanged).
 	v.joining = joining{}
+	if v != m.view {
+		m.tellAside(v.link)
+	}
 	if m.opening == v.id && msg.link.Connected() {
 		m.opening = ""
 		m.notice = v.machine.Name + ": " + msg.result.Err.Error()
@@ -175,24 +184,48 @@ func (v *view) arrived(s domain.Snapshot) tea.Cmd {
 			}
 		}
 		wg.Wait()
-		return readyMsg{link: link}
+		return readyMsg{link: link, of: s}
 	}
 }
 
-// ready makes the connection the backend.
+// drawable reports whether the screens fetched for one layout are all that
+// another needs, which may have come since.
+func drawable(s, fetched domain.Snapshot) bool {
+	return !slices.ContainsFunc(s.Windows, func(w domain.WindowView) bool {
+		return !w.Minimized && !slices.ContainsFunc(fetched.Windows, func(f domain.WindowView) bool { return f.Pane == w.Pane && !f.Minimized })
+	})
+}
+
+// adopt makes the connection the backend, with the layout that came last.
+func (m *Model) adopt(v *view) {
+	next := *v.incoming
+	if v.backend != v.link {
+		if next.Session != v.layout.Session || next.Name != v.layout.Name {
+			clear(v.scroll)
+			clear(v.seen)
+		}
+		v.backend, v.listening = v.link, false
+	}
+	v.joining = joining{}
+	v.layout = next
+	v.moveSession()
+}
+
+// ready is for a machine whose screens are here.
 func (m *Model) ready(msg readyMsg) tea.Cmd {
 	v := m.viewOf(msg.link)
 	if v == nil || v.link != msg.link || v.incoming == nil {
 		return nil
 	}
-	next, missing := *v.incoming, v.missing
-	if next.Session != v.layout.Session || next.Name != v.layout.Name {
-		clear(v.scroll)
-		clear(v.seen)
+	v.fetching = false
+	if !drawable(*v.incoming, msg.of) {
+		return v.arrived(*v.incoming)
 	}
-	v.backend, v.joining, v.listening = v.link, joining{}, false
-	v.layout = next
-	v.moveSession()
+	if m.goingTo(v) {
+		return m.finishTrip()
+	}
+	missing := v.missing
+	m.adopt(v)
 	var shown tea.Cmd
 	switch {
 	case v == m.view:
@@ -206,23 +239,24 @@ func (m *Model) ready(msg readyMsg) tea.Cmd {
 	case m.opening == v.id:
 		shown = m.show(v)
 	default:
-		v.backend.Apply(domain.TerminalFocus{Focused: false})
+		m.tellAside(v.backend)
 		return nil
 	}
 	m.opened(v)
 	if missing != "" {
-		m.notice = "session " + missing + " is gone from " + v.machine.Name + "; this is " + next.Name
+		m.notice = "session " + missing + " is gone from " + v.machine.Name + "; this is " + v.layout.Name
 	}
 	return shown
 }
 
 // aside takes an event from a machine that is not on the screen, or that is
-// about to be again. Only what tells how things are there counts: a copy, a
-// failure or a notification would seem to be of the machine that is.
+// about to be again. A copy or a failure would seem to be of the machine that is,
+// so they do not count.
 func (m *Model) aside(v *view, ev domain.Event, from Backend) tea.Cmd {
 	switch ev := ev.(type) {
 	case domain.LayoutChanged:
-		if from != v.backend {
+		// On the way there, nothing may show before the target does.
+		if from != v.backend || m.goingTo(v) && (v.incoming != nil || m.trip.shownBy(ev.Snapshot)) {
 			return v.arrived(ev.Snapshot)
 		}
 		v.layout = ev.Snapshot
@@ -230,7 +264,11 @@ func (m *Model) aside(v *view, ev domain.Event, from Backend) tea.Cmd {
 	case domain.SessionsChanged:
 		v.sessions = ev
 	case domain.AgentsChanged:
-		v.agents, v.agentsKnown = ev.Agents, true
+		m.agentsChanged(v, ev.Agents)
+		_, wait := m.placeSession()
+		return wait
+	case domain.AgentNeedsYou:
+		return m.notifyDesktop(v, ev.Agent)
 	case domain.Detached:
 		return m.parted(v, ev.Err, from)
 	}
@@ -247,12 +285,15 @@ func (m *Model) parted(v *view, err error, from Backend) tea.Cmd {
 	if v.link != from {
 		return nil // there is another already
 	}
+	if m.goingTo(v) {
+		m.failTrip(m.nameOf(v) + " is disconnected")
+	}
 	v.link, v.gone, v.joining = nil, from, joining{}
 	if err != nil {
 		return nil
 	}
 	left := newView(v.id, nowhere{}, v.machine)
-	left.gone = from
+	left.gone, left.host = from, v.host
 	m.views[v.id] = left
 	if v != m.view {
 		return nil

@@ -46,7 +46,8 @@ your programs: run `floe` again and everything is where you left it.
   attach to the same session from more than one terminal.
 - **Other machines.** Save the machines whose floe you use and switch between
   them from a list, [over ssh](#other-machines), with your settings here and
-  only what changes on screen sent across.
+  only what changes on screen sent across. The agents of all of them show
+  side by side.
 - **Mouse everywhere.** Click a tab to focus its window, middle-click a tab to
   close it, scroll back through history with the wheel, and select text to
   copy it. Programs that use the mouse, such as editors, get it too.
@@ -184,8 +185,8 @@ twice to send `ctrl+b` itself to the program in the window.
 
 | Keys | Action |
 |---|---|
-| `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first. Press again for the next |
-| `w` | List every agent in every session; enter or a click goes to one |
+| `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](#other-machines). Press again for the next |
+| `w` | List every agent in every session of every machine; enter or a click goes to one |
 
 ### General
 
@@ -326,7 +327,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
 | Click _ / □ / × in a title bar | Minimize / maximize / close the window |
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
-| Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session it is |
+| Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session and on whichever machine it is |
 | Click a session's name in the sidebar | Switch to that session |
 | Drag a session's name in the sidebar | Move the session up or down the list; `esc` cancels |
 | Middle-click a tab | Close that window |
@@ -366,6 +367,19 @@ machine in front of you. Only which programs count as
 - The status bar begins with the name of the machine you are on, unless it is
   the one in front of you. The name also heads the sidebar, and a click on it
   opens the list.
+- While agents run on any of your machines, the sidebar shows them all, each
+  machine under its name: the one you are on first, then the others in the order
+  of the list. A click on an agent or a session goes there. What is on screen
+  stays until that is ready, and what you type on the way goes to it, or
+  nowhere if it cannot be reached.
+- A machine that is not connected shows its state beside its name instead of its
+  agents. Click the name for the list with that machine selected, where `enter`
+  logs in or tries again.
+- With too little room for all, agents that need you show first, on whichever
+  machine they are, and the last line counts what is left out.
+- `ctrl+b g`, `ctrl+b w` and the counts on the status bar cover every connected
+  machine. The other lists, such as that of the sessions, are of the one you are
+  on.
 - Going from one machine to another, each is as you left it. Everything runs on
   while you look elsewhere, and after you detach or close your laptop.
 - floe connects to your machines when it starts, and again whenever a
@@ -383,7 +397,8 @@ machine in front of you. Only which programs count as
   there, or here. Select the machine again once it is.
 - A link to a file, or to `localhost`, there is copied, not opened: here it
   would lead to something else.
-- Notifications come from the machine you are on, not from the others.
+- Notifications come from every connected machine and name it. If you are at a
+  terminal on that machine itself, that one shows them instead.
 - Commands for scripts act on the machine they run on, so run them there.
 - On a Linux machine where logind is set to `KillUserProcesses=yes`, logging out
   ends the server there, as it does tmux.

@@ -164,11 +164,9 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case eventMsg:
-		// Programs on other machines that are busy cost no drawing here.
-		if v := m.viewOf(msg.from); v != nil && v != m.view && msg.from == v.backend {
-			if _, ok := msg.event.(domain.LayoutChanged); ok {
-				return m, m.takeEvent(msg)
-			}
+		if v := m.viewOf(msg.from); v != nil && v != m.view && m.changesNothing(v, msg.from, msg.event) {
+			cmd := m.takeEvent(msg)
+			return m, cmd
 		}
 	case frameMsg:
 		cmd := m.frameDue()
@@ -203,11 +201,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.FocusMsg:
 		m.blurred = false
-		m.backend.Apply(domain.TerminalFocus{Focused: true})
+		m.tellFocus()
 
 	case tea.BlurMsg:
 		m.blurred = true
-		m.backend.Apply(domain.TerminalFocus{Focused: false})
+		m.tellFocus()
 
 	case agentListTickMsg:
 		return m, m.agentListTicked()
@@ -218,7 +216,18 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case placeTimeoutMsg:
 		m.placeTimedOut(msg)
 
+	case tripAnswerMsg:
+		cmd := m.tripAnswered(msg)
+		return m, cmd
+
+	case tripTimeMsg:
+		m.tripTimed(msg)
+
 	case tea.KeyPressMsg:
+		if m.trip != nil {
+			m.trip.held = append(m.trip.held, msg)
+			return m, nil
+		}
 		m.notice, m.info, m.alert = "", "", nil
 		m.dropSelection()
 		var cmd tea.Cmd
@@ -252,9 +261,12 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, cmd
 
 	case tea.PasteMsg:
-		if m.overlay != nil {
+		switch {
+		case m.trip != nil:
+			m.trip.held = append(m.trip.held, msg)
+		case m.overlay != nil:
 			m.overlay.paste(msg.Content)
-		} else {
+		default:
 			m.apply(domain.Paste{Text: msg.Content})
 		}
 
@@ -311,11 +323,11 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 		}
 		m.sessions = ev
 	case domain.AgentsChanged:
-		m.agentsChanged(ev.Agents)
+		m.agentsChanged(m.view, ev.Agents)
 		_, wait := m.placeSession()
 		return wait
 	case domain.AgentNeedsYou:
-		return m.notifyDesktop(ev.Agent)
+		return m.notifyDesktop(m.view, ev.Agent)
 	case domain.ClipboardSet:
 		return tea.SetClipboard(ev.Text)
 	case domain.CommandFailed:
@@ -336,6 +348,12 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 	res, ok := m.keys.Handle(k)
 	if !ok {
 		return nil
+	}
+	if _, next := res.Command.(domain.FocusAgent); next && m.several() {
+		// With none, the server says so.
+		if a, ok := m.nextAgent(); ok {
+			return m.goToAgent(a)
+		}
 	}
 	cmd := m.runAction(res.Action)
 	m.apply(res.Command)

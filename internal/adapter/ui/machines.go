@@ -3,6 +3,7 @@ package ui
 import (
 	"runtime"
 	"slices"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -35,6 +36,8 @@ type MachineList struct {
 	Machines []SavedMachine
 	// Problem is why the saved list cannot be read, or "".
 	Problem string
+	// Here is the machine that floe runs on.
+	Here domain.MachineID
 }
 
 // SavedMachine is a machine on the list.
@@ -48,8 +51,12 @@ type SavedMachine struct {
 	Status, Problem string
 	// Same says which other one this turned out to be, or "".
 	Same string
-	// Backend is nil unless connected.
-	Backend Backend
+	// Host is which machine it is, once a connection has told.
+	Host domain.MachineID
+	// Backend is nil unless connected, and ClockAhead how far the clock there is
+	// ahead of the one here.
+	Backend    Backend
+	ClockAhead time.Duration
 }
 
 // MachineState is what selecting a machine would do.
@@ -85,6 +92,8 @@ type machineState struct {
 	loggingIn       bool
 	// blurred is set while the terminal lacks desktop focus.
 	blurred bool
+	// trip is the way to another machine's window, or nil.
+	trip *trip
 	// later has what an overlay started.
 	later []tea.Cmd
 }
@@ -130,14 +139,22 @@ func (m *Model) machinesChanged() tea.Cmd {
 			v = newView(s.ID, nowhere{}, s.Machine)
 			m.views[s.ID] = v
 		}
-		v.machine.Name = s.Machine.Name
+		v.machine.Name, v.host = s.Machine.Name, s.Host
 		if s.Backend == nil {
 			continue
 		}
 		if s.Backend != v.link && s.Backend != v.gone {
+			if m.goingTo(v) {
+				m.failTrip(m.nameOf(v) + " was disconnected")
+			}
 			v.link, v.joining = s.Backend, joining{}
-			v.machine = s.Machine
+			v.machine, v.clockAhead = s.Machine, s.ClockAhead
+			// What changed while it was away is no news.
+			v.agentsKnown = false
 			cmds = append(cmds, waitEvent(v.link))
+			if v != m.view {
+				m.tellAside(v.link)
+			}
 		}
 		// Also when it answers again, after a silence that this fell in.
 		if v == m.view && v.link != nil && v.link != v.backend && !v.asked {
@@ -148,6 +165,9 @@ func (m *Model) machinesChanged() tea.Cmd {
 		if _, ok := m.saved(id); ok || id == "" {
 			continue
 		}
+		if m.goingTo(v) {
+			m.endTrip()
+		}
 		delete(m.views, id)
 		if m.opening == id {
 			m.opening = ""
@@ -156,7 +176,10 @@ func (m *Model) machinesChanged() tea.Cmd {
 			cmds = append(cmds, m.goHome(v.machine.Name+" is no longer on the list of machines"))
 		}
 	}
-	return tea.Batch(append(cmds, m.carryOn())...)
+	cmds = append(cmds, m.carryOn())
+	// Agents come and go with the connections.
+	_, wait := m.placeSession()
+	return tea.Batch(append(cmds, wait)...)
 }
 
 // openMachine shows a machine once it can. Meanwhile, and if it cannot, the list
@@ -230,8 +253,10 @@ func (m *Model) openMachineList() {
 		}
 		return
 	}
-	m.openOverlay(&machineList{selected: m.view.id})
+	m.openMachineListAt(m.view.id)
 }
+
+func (m *Model) openMachineListAt(id string) { m.openOverlay(&machineList{selected: id}) }
 
 // onMachines reports whether the overlay is about the list of machines, rather
 // than the machine on the screen.
@@ -245,16 +270,28 @@ func (m Model) onMachines() bool {
 	return false
 }
 
-// machineTrouble is the word beside the name of a machine that is not there, or
-// "".
-func (m Model) machineTrouble() string {
-	if m.backend.Connected() {
-		return ""
+// machineTrouble is the word beside the name of the machine on the screen while
+// it is not there, or "".
+func (m Model) machineTrouble() string { return m.troubleOf(m.view) }
+
+func (m Model) troubleOf(v *view) string {
+	s, saved := m.saved(v.id)
+	if v == m.view || !saved {
+		switch {
+		case v.backend.Connected():
+			return ""
+		case s.State == MachineNeedsLogin || s.State == MachineStuck:
+			return s.Status
+		}
+		return disconnected
 	}
-	if s, ok := m.saved(m.view.id); ok && (s.State == MachineNeedsLogin || s.State == MachineStuck) {
+	switch {
+	case s.State != MachineConnected:
 		return s.Status
+	case v.link == nil || !v.link.Connected():
+		return disconnected
 	}
-	return disconnected
+	return ""
 }
 
 // promptAddress asks where a new machine is, and then for its name. Escape goes

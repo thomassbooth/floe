@@ -117,8 +117,9 @@ func (s *Service) handle(req request) {
 			req.answer(domain.Result{Err: errDisconnected})
 			return
 		}
-		// Backgrounding the terminal is leaving it, not activity.
-		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused {
+		// Backgrounding the terminal is leaving it, not activity, and so is
+		// turning to another machine.
+		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused && !f.Aside {
 			s.server.Touch(req.client)
 		}
 		switch c := req.cmd.(type) {
@@ -254,7 +255,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 	case domain.ShowWindow:
 		return s.showWindow(client, c.Session, c.Window)
 	case domain.TerminalFocus:
-		s.terminalFocus(client, c.Focused)
+		s.terminalFocus(client, c)
 		return nil
 	}
 
@@ -338,9 +339,9 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 
 // terminalFocus marks the focused window, and its agent, seen when the user
 // comes back to the terminal.
-func (s *Service) terminalFocus(client domain.ClientID, focused bool) {
-	s.server.SetClientFocus(client, focused)
-	if focused {
+func (s *Service) terminalFocus(client domain.ClientID, f domain.TerminalFocus) {
+	s.server.SetClientFocus(client, f.Focused, f.Aside)
+	if f.Focused && !f.Aside {
 		s.seen(client)
 	}
 }

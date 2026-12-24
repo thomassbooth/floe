@@ -11,6 +11,10 @@ import (
 func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	p := cellUnder(mouse)
+	if m.clickedAway(p) {
+		return nil
+	}
+	m.endTrip()
 	_, bar := m.statusBar(m.width) // as clicked, before its message goes
 	m.info, m.alert = "", nil
 	m.dropSelection()
@@ -23,7 +27,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	}
 	if p.X < m.sessionX {
 		if p.X < sidebarWidth {
-			m.sidebarClick(p, mouse.Button)
+			return m.sidebarClick(p, mouse.Button)
 		}
 		return nil
 	}

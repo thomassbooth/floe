@@ -8,10 +8,14 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/machines"
 	"github.com/thomassbooth/floe/internal/adapter/ui"
+	"github.com/thomassbooth/floe/internal/domain"
 )
 
 // savedMachines has the UI use a Keeper.
-type savedMachines struct{ *machines.Keeper }
+type savedMachines struct {
+	*machines.Keeper
+	here domain.MachineID
+}
 
 // keepMachines returns nil if there is nowhere to keep a list, which the
 // settings have told already.
@@ -20,13 +24,14 @@ func keepMachines() *savedMachines {
 	if err != nil {
 		return nil
 	}
-	return &savedMachines{machines.Keep(file, connector(), thisMachine())}
+	here := thisMachine()
+	return &savedMachines{Keeper: machines.Keep(file, connector(), here), here: here}
 }
 
 // List implements ui.Machines.
 func (s savedMachines) List() ui.MachineList {
 	list, err := s.Keeper.List()
-	var out ui.MachineList
+	out := ui.MachineList{Here: s.here}
 	if err != nil {
 		out.Problem = err.Error()
 	}
@@ -36,6 +41,7 @@ func (s savedMachines) List() ui.MachineList {
 			Machine: ui.Machine{Name: m.Name, Elsewhere: !m.Here},
 			Address: m.Address,
 			Problem: m.Problem,
+			Host:    m.Host,
 		}
 		saved.State, saved.Status = describe(m.State)
 		switch {
@@ -45,7 +51,8 @@ func (s savedMachines) List() ui.MachineList {
 			saved.Same = "the same machine as " + m.SameAs
 		}
 		if m.Link != nil {
-			saved.Backend = m.Link.(*machines.Connection)
+			conn := m.Link.(*machines.Connection)
+			saved.Backend, saved.ClockAhead = conn, conn.ClockAhead()
 		}
 		out.Machines = append(out.Machines, saved)
 	}

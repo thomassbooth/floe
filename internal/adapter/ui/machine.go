@@ -54,16 +54,20 @@ func (m Model) machineLabel(width int) string {
 // machineHeading is a line across the sidebar, unlike the headings of sessions
 // below it.
 func (m Model) machineHeading() string {
+	return m.ruledHeading(m.machine.Name, m.machineTrouble(), lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg))
+}
+
+func (m Model) ruledHeading(name, trouble string, style lipgloss.Style) string {
 	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
 	rule := func(n int, fg color.Color) string {
 		return panel.Foreground(fg).Render(strings.Repeat("─", max(n, 0)))
 	}
 	right := panel.Render(" ")
-	if trouble := m.machineTrouble(); trouble != "" {
+	if trouble != "" {
 		right = panel.Foreground(m.theme.Error).Bold(true).Render(" " + trouble + " ")
 	}
 	// The spaces around the name, and at least one cell of the line.
 	room := sidebarWidth - lipgloss.Width(right) - 3
-	left := panel.Render(" " + fitMachine(m.machine.Name, room) + " ")
+	left := style.Render(" " + fitMachine(name, room) + " ")
 	return left + rule(sidebarWidth-lipgloss.Width(left)-lipgloss.Width(right), m.theme.BarDim) + right
 }
