@@ -80,7 +80,10 @@ func (m Model) drawWhichKey(scr uv.Screen) {
 			if r < len(col) {
 				cell = col[r]
 			}
-			line += cell + panel.Render(strings.Repeat(" ", max(columns[i][0].width+gap-lipgloss.Width(cell), 0)))
+			line += cell
+			if i < len(rows)-1 {
+				line += panel.Render(strings.Repeat(" ", max(columns[i][0].width+gap-lipgloss.Width(cell), 0)))
+			}
 		}
 		lines = append(lines, line)
 	}

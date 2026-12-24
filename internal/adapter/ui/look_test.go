@@ -5,7 +5,11 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/input"
 )
 
 func TestOnlyTheFocusedWindowHasButtons(t *testing.T) {
@@ -69,5 +73,30 @@ func TestAClickOnATabFocusesItsWindow(t *testing.T) {
 	c.press(x+3, y, 0)
 	if got := sent[domain.FocusWindow](c.backend); len(got) != 1 || got[0].ID != 2 {
 		t.Errorf("sent %v", c.backend.applied)
+	}
+}
+
+func TestTheListOfKeysIsCutOffOnlyWhereItHasTo(t *testing.T) {
+	for _, w := range []int{60, 80, 100, 120, 160} {
+		c := openClient(t, Config{Keymap: input.DefaultKeymap()}, w, 40)
+		c.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})
+		scr := c.screen()
+		for y := range c.m.statusBarRow() {
+			if line := row(scr, y); strings.Contains(line, "…") {
+				t.Errorf("%d columns, row %d: %q", w, y, line)
+			}
+		}
+	}
+}
+
+func TestATabIsCutOffWithOneMark(t *testing.T) {
+	c := newClient(t)
+	withOtherWindow(c, blocked)
+	c.change(func(s *domain.Snapshot) { s.Windows[0].Name = "Rework the scrollback reset after a resize" })
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
+	for w := 24; w < 100; w++ {
+		if line, _ := c.m.statusBar(w); strings.Contains(ansi.Strip(line), "……") {
+			t.Errorf("%d columns: %q", w, ansi.Strip(line))
+		}
 	}
 }

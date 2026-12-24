@@ -105,7 +105,12 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	}
 	if need > 0 && lipgloss.Width(l)+need > width {
 		// Which machine this is, and that it is gone, outrank the rest.
-		l = ansi.Truncate(l, max(width-need, least), dim.Render("…"))
+		room := max(width-need, least)
+		mark := dim.Render("…")
+		if strings.HasSuffix(ansi.Strip(ansi.Truncate(l, room-1, "")), "…") {
+			mark = "" // a long name is cut off right there
+		}
+		l = ansi.Truncate(l, room, mark)
 	}
 	spots.machine = newSpan(0, machineW, lipgloss.Width(l))
 	spots.badge = newSpan(machineW, m.badgeWidth(), lipgloss.Width(l))
