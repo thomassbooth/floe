@@ -70,9 +70,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 
 ## Performance
 
-When something is slow, run `floe profile 5s` while it is. The table it prints
-times each step from a program printing to the screen showing it; look there
-before reading a CPU profile, as lag is often waiting, not work.
+- When something is slow, run `floe profile 5s` while it is.
 
 ## Testing
 
