@@ -11,6 +11,7 @@ make build        # build ./floe (gitignored)
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
 make check        # all of it: gofmt, vet, unit tests with -race, e2e
+make bench        # compare speed with origin/main, or BASE=<commit>; a minute
 make help         # every target
 ```
 
@@ -39,7 +40,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
-| `scripts` | Release tooling: `changelog.sh` writes `CHANGELOG.md` |
+| `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench` |
 
 ## Rules that the code relies on
 
@@ -66,6 +67,11 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 - **Client and server must match.** A server refuses a client from a
   different build. After rebuilding, run `floe kill-server` before trying
   the new binary by hand.
+
+## Performance
+
+- After changing how output is read, sent or drawn, run `make bench` with
+  nothing else busy and put its table in the pull request.
 
 ## Testing
 
