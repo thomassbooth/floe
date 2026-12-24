@@ -235,3 +235,21 @@ func TestSleepingDoesNotCountAsSilence(t *testing.T) {
 		t.Fatalf("told %v, want it back at once", told)
 	}
 }
+
+func TestAClientSaysThatItsConnectionIsGone(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, _, link := r.far(neverSilent)
+	select {
+	case <-c.Done():
+		t.Fatal("gone from the start")
+	default:
+	}
+	_ = link.Close()
+	closedSoon(t, c.Done())
+	if c.Connected() {
+		t.Error("it is still connected")
+	}
+	if got := <-c.Request(domain.Tidy{}); !errors.Is(got.Err, ErrLostServer) {
+		t.Errorf("a request fails with %v", got.Err)
+	}
+}

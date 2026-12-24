@@ -105,6 +105,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		// Which machine this is, and that it is gone, outrank the rest.
 		l = ansi.Truncate(l, max(width-need, least), dim.Render("…"))
 	}
+	spots.machine = newSpan(0, machineW, lipgloss.Width(l))
 	spots.badge = newSpan(machineW, m.badgeWidth(), lipgloss.Width(l))
 	for _, tab := range tabs {
 		// Only as much of the tab as was not cut off.
@@ -136,8 +137,8 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 
 // barSpots are what can be clicked in the status bar, where it shows.
 type barSpots struct {
-	badge, toggle, agents span
-	tabs                  []statusTab
+	machine, badge, toggle, agents span
+	tabs                           []statusTab
 }
 
 // span is a run of columns in the status bar, [x0, x1).

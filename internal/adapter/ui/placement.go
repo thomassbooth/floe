@@ -79,17 +79,17 @@ func shiftSnapshot(s domain.Snapshot, dx int) domain.Snapshot {
 // lays the session out for another client used since.
 const placeTimeout = 250 * time.Millisecond
 
-type placeTimeoutMsg struct{ n int }
+type placeTimeoutMsg struct {
+	view *view
+	n    int
+}
 
 // placeSession puts the session's area right of the sidebar, or at the left
 // edge, and tells the server when that moves it. The screen keeps its
 // arrangement until the server's layout arrives (see placed): moving the
 // old layout across would briefly show windows cut off by the edge.
 func (m *Model) placeSession() (moved bool, wait tea.Cmd) {
-	x := 0
-	if m.sidebarShown() {
-		x = sidebarSpace
-	}
+	x := m.sidebarColumn()
 	if x == m.areaX {
 		return false, nil
 	}
@@ -98,8 +98,16 @@ func (m *Model) placeSession() (moved bool, wait tea.Cmd) {
 	if !m.placing {
 		return true, nil
 	}
-	n := m.placings
-	return true, tea.Tick(placeTimeout, func(time.Time) tea.Msg { return placeTimeoutMsg{n: n} })
+	v, n := m.view, m.placings
+	return true, tea.Tick(placeTimeout, func(time.Time) tea.Msg { return placeTimeoutMsg{view: v, n: n} })
+}
+
+// sidebarColumn is where the session goes: right of the sidebar if there is one.
+func (m Model) sidebarColumn() int {
+	if m.sidebarShown() {
+		return sidebarSpace
+	}
+	return 0
 }
 
 func (m *Model) placed() {
@@ -111,7 +119,7 @@ func (m *Model) placed() {
 }
 
 func (m *Model) placeTimedOut(msg placeTimeoutMsg) {
-	if m.placing && msg.n == m.placings {
+	if msg.view == m.view && m.placing && msg.n == m.placings {
 		m.placed()
 	}
 }

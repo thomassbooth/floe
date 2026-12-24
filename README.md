@@ -44,8 +44,8 @@ your programs: run `floe` again and everything is where you left it.
   reboot (with fresh shells, and Claude Code back in its conversations).
 - **Several sessions.** Name them, switch between them from a list, and
   attach to the same session from more than one terminal.
-- **Other machines.** `floe --remote workbox` shows the floe that runs on
-  another machine, [over ssh](#another-machine), with your settings here and
+- **Other machines.** Save the machines whose floe you use and switch between
+  them from a list, [over ssh](#other-machines), with your settings here and
   only what changes on screen sent across.
 - **Mouse everywhere.** Click a tab to focus its window, middle-click a tab to
   close it, scroll back through history with the wheel, and select text to
@@ -135,6 +135,7 @@ floe               # attach to the server, starting it if needed
 floe attach work   # attach to the session called work
 floe new -s work   # make a session and attach to it
 floe --remote box  # show the floe that runs on another machine
+floe machine list  # list the machines that ctrl+b r opens; also add, rename, remove
 floe ls            # list the sessions
 floe kill-server   # stop the server and every program in it; layouts are kept
 floe keys          # list every key binding and the name to change it by
@@ -190,6 +191,7 @@ twice to send `ctrl+b` itself to the program in the window.
 
 | Keys | Action |
 |---|---|
+| `r` | List your [other machines](#other-machines): open, add, rename or remove one |
 | `t` | Pick a theme, with a live preview |
 | `b` | Hide or show the sidebar of agents and their subagents in this terminal |
 
@@ -335,17 +337,67 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
 | Double-click a title bar or tab | Name that window |
 | Double-click a session's name in the sidebar | Rename that session |
+| Click the name of [another machine](#other-machines) on the status bar or the sidebar | List your machines |
 | Click a link in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
 
-### Another machine
+### Other machines
 
-`floe --remote workbox` shows the sessions of the floe on `workbox`, which can be
-anything `ssh` takes: a host from your ssh config, or `me@example.com`. The
+Press `ctrl+b r` for the list of your machines, and `a` in it to add one. Its
+address can be anything `ssh` takes: a host from your ssh config, or
+`me@example.com`. `enter` or a click shows the sessions of the floe there. The
 windows and programs run there. They are drawn here, so your theme, keys and
 other settings, the clipboard, notifications and web links are those of the
 machine in front of you. Only which programs count as
 [agents](#settings) is up to the `floe.conf` there.
+
+| Keys in the list | Action |
+|---|---|
+| `enter` or a click | Open the machine, or try again to reach it |
+| `a` | Add a machine |
+| `r` | Rename it |
+| `e` | Edit its address |
+| `x` | Remove it from the list, after asking; nothing there is touched |
+| `esc` or `q` | Close the list |
+
+- It takes `ssh` here and the same release of floe on both machines. floe uses
+  your own ssh config, keys and agent. It starts the server there if none runs,
+  and never stops, upgrades or installs anything there.
+- The status bar begins with the name of the machine you are on, unless it is
+  the one in front of you. The name also heads the sidebar, and a click on it
+  opens the list.
+- Going from one machine to another, each is as you left it. Everything runs on
+  while you look elsewhere, and after you detach or close your laptop.
+- floe connects to your machines when it starts, and again whenever a
+  connection is lost, trying less and less often, at most some 2 minutes apart.
+  Selecting a machine tries it at once.
+- When the machine you are on stops answering, "disconnected" shows beside its
+  name. What was on screen stays, but what you type is dropped rather than sent
+  all at once later. When it is back, you go on in the same session.
+- "needs login" means that ssh has to ask you something, such as a password or
+  whether to trust a new machine. It asks only when you select that machine:
+  floe steps aside and comes back when ssh is done, or when you press `ctrl+c`.
+  floe neither sees nor saves what you type there. If a machine always asks, a
+  key in your ssh agent saves you that.
+- "no floe" and "other floe" mean that floe has to be installed or upgraded
+  there, or here. Select the machine again once it is.
+- A link to a file, or to `localhost`, there is copied, not opened: here it
+  would lead to something else.
+- Notifications come from the machine you are on, not from the others.
+- Commands for scripts act on the machine they run on, so run them there.
+- On a Linux machine where logind is set to `KillUserProcesses=yes`, logging out
+  ends the server there, as it does tmux.
+
+`floe machine` changes the list from a script, without connecting to anything:
+
+```sh
+floe machine add me@example.com --name work
+floe machine list          # or --json
+floe machine rename work office
+floe machine remove office
+```
+
+To show just one machine, without a list or saving anything:
 
 ```sh
 floe --remote workbox               # the session used last
@@ -353,22 +405,8 @@ floe --remote workbox attach work   # the session called work
 floe --remote workbox new -s work   # a new one
 ```
 
-- It takes `ssh` here and the same release of floe on both machines. floe uses
-  your own ssh config, keys and agent and stores nothing. It starts the server
-  there if none runs, and never stops, upgrades or installs anything there.
-- The status bar begins with the machine's name, which also heads the sidebar.
-- Detach, or close your laptop, and everything there runs on. The next
-  `floe --remote workbox` brings you back to it.
-- When the machine stops answering, "disconnected" shows beside its name. What
-  was on screen stays, but what you type is dropped rather than sent all at once
-  later. It goes on by itself if the machine is back soon. If not, ssh gives up
-  after most of a minute and floe ends, saying why.
-- A link to a file, or to `localhost`, there is copied, not opened: here it
-  would lead to something else.
-- Commands for scripts act on the machine they run on, so run them there. Inside a
-  floe window `--remote` is refused too; use another terminal.
-- On a Linux machine where logind is set to `KillUserProcesses=yes`, logging out
-  ends the server there, as it does tmux.
+That floe does not reconnect: once ssh gives up, after most of a minute, it ends
+and says why. Inside a floe window `--remote` is refused; use another terminal.
 
 ### Scripting
 
@@ -707,6 +745,7 @@ anything but running a command and writing or editing a file.
 | Path | What |
 |---|---|
 | `~/.config/floe/settings.json` | Your chosen theme |
+| `~/.config/floe/machines.json` | The names and addresses of your other machines |
 | `~/.config/floe/keybinds.conf` | Your own keys, if you write one |
 | `~/.config/floe/floe.conf` | Other settings, such as animations and dimming |
 | `~/.config/floe/themes/*.conf` | Your own themes, if you make any |

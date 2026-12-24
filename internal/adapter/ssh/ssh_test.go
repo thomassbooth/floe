@@ -260,3 +260,65 @@ func TestServeConnectsUntilEitherSideIsDone(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAQuietLinkHasNoTerminalAndSaysSoToSSH(t *testing.T) {
+	fakeSSH(t, `case "$*" in *BatchMode=yes*LogLevel=INFO*) ;; *) exit 9 ;; esac
+[ "$SSH_ASKPASS_REQUIRE" = never ] || exit 8
+if (: </dev/tty) 2>/dev/null; then exit 7; fi
+echo 'floe-bridge: ready v1'; exec cat`)
+	l, err := DialQuietly(context.Background(), "workbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	ended(t, l)
+}
+
+// The words are those of OpenSSH 10.2.
+func TestWhyAQuietLinkFailed(t *testing.T) {
+	for name, c := range map[string]struct {
+		does  string
+		cause Cause
+		said  string
+	}{
+		"password": {`echo "me@box: Permission denied (publickey,password)." >&2; exit 255`, NeedsLogin, "me@box: Permission denied (publickey,password)."},
+		"unknown host": {`echo "No ED25519 host key is known for box." >&2; echo "Host key verification failed." >&2; exit 255`,
+			NeedsLogin, "Host key verification failed."},
+		"unknown jump host": {`echo "Host key verification failed." >&2; echo "Connection closed by UNKNOWN port 65535" >&2; exit 255`,
+			NeedsLogin, "Host key verification failed."},
+		"changed host": {`echo "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @" >&2; echo "Host key verification failed." >&2; exit 255`,
+			Unreachable, `its host key is not the one ssh knows; "ssh box" says more`},
+		"refused":   {`echo "ssh: connect to host box port 22: Connection refused" >&2; exit 255`, Unreachable, "ssh: connect to host box port 22: Connection refused"},
+		"no floe":   {`echo; echo "floe-bridge: missing"; exit 127`, NoFloe, ""},
+		"old floe":  {`echo 'floe: unknown command "bridge"' >&2; exit 2`, OldFloe, ""},
+		"no server": {`echo "floe-bridge: failed the disk is full"; exit 1`, FloeFailed, "the disk is full"},
+		// What the far shell prints is not ssh's.
+		"exits": {`echo "Permission denied (by me)" >&2; exit 3`, Unreachable, "ssh ended with exit status 3: Permission denied (by me)"},
+	} {
+		fakeSSH(t, c.does)
+		_, err := DialQuietly(context.Background(), "box")
+		var e *Error
+		if !errors.As(err, &e) || e.Cause != c.cause || e.Said != c.said {
+			t.Errorf("%s: %+v, want cause %d, said %q", name, err, c.cause, c.said)
+			if e != nil {
+				t.Logf("cause %d, said %q", e.Cause, e.Said)
+			}
+		}
+	}
+}
+
+// Closing would wait for an ssh that still has something to send.
+func TestADroppedLinkIsGoneAtOnce(t *testing.T) {
+	fakeSSH(t, `echo 'floe-bridge: ready v1'; exec sleep 30`)
+	l, err := DialQuietly(context.Background(), "workbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now()
+	l.Drop()
+	if took := time.Since(before); took >= exitGrace {
+		t.Errorf("took %v", took)
+	}
+	_ = l.Close()
+	ended(t, l)
+}

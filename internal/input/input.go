@@ -33,6 +33,8 @@ const (
 	ActionRenameWindow
 	ActionDetach
 	ActionAgents
+	// ActionMachines lists the other machines whose floe can be shown.
+	ActionMachines
 	// ActionSidebar toggles the sidebar for this client alone.
 	ActionSidebar
 )

@@ -58,6 +58,7 @@ It starts the server if needed. Inside floe it works only with -d.`,
 used one.`,
 			run: a.killSession,
 		},
+		a.machineCommand(),
 		{
 			name: "kill-server", group: groupSessions,
 			summary: "stop the server and every program in it; layouts are kept",

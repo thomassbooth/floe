@@ -18,6 +18,12 @@ type prompt struct {
 	label  string
 	text   []rune
 	submit func(string) domain.Command
+	// act takes the text instead, in a prompt that is not for a session. It
+	// opens whatever comes next, and back what escape goes back to.
+	act  func(*Model, string) error
+	back func(*Model)
+	// example shows until something is typed.
+	example string
 	// err is why the last submit failed, until the text changes.
 	err string
 }
@@ -26,8 +32,16 @@ func newPrompt(label, initial string, submit func(string) domain.Command) *promp
 	return &prompt{label: label, text: []rune(initial), submit: submit}
 }
 
-func (p *prompt) key(_ *Model, k domain.Key) (domain.Command, bool) {
+func (p *prompt) key(m *Model, k domain.Key) (domain.Command, bool) {
 	switch {
+	case k.Code == domain.KeyEnter && p.act != nil:
+		if err := p.act(m, string(p.text)); err != nil {
+			p.err = err.Error()
+		}
+		return nil, false
+	case k.Code == domain.KeyEscape && p.back != nil:
+		p.back(m)
+		return nil, false
 	case k.Code == domain.KeyEnter:
 		cmd := p.submit(string(p.text))
 		return cmd, cmd == nil
@@ -130,9 +144,13 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	}
 	cursor := min(lipgloss.Width(label+text), m.width-1)
 	hint = ansi.Truncate(hint, m.width-cursor-1, "…")
+	var example string
+	if len(p.text) == 0 && 1+lipgloss.Width(label+p.example+hint)+1 < m.width {
+		example = p.example // after the cursor, so as not to seem typed
+	}
 
-	gap := strings.Repeat(" ", max(m.width-lipgloss.Width(label+text+hint), 0))
-	line := label + bar.Render(text+gap) + hintStyle.Render(hint)
+	gap := strings.Repeat(" ", max(m.width-lipgloss.Width(label+text+hint+example)-1, 0))
+	line := label + bar.Render(text+" ") + bar.Foreground(t.BarDim).Render(example) + bar.Render(gap) + hintStyle.Render(hint)
 	row := m.statusBarRow()
 	uv.NewStyledString(line).Draw(scr, uv.Rect(0, row, m.width, statusBarHeight))
 	return tea.NewCursor(cursor, row), true

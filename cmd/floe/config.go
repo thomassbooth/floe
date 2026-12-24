@@ -42,7 +42,7 @@ func (s configSource) Load() ui.Config {
 	}
 }
 
-func clientOptions(src configSource, machine ui.Machine) ui.Options {
+func clientOptions(src configSource, machine ui.Machine, saved *savedMachines) ui.Options {
 	// Over SSH the desktop is at the other end, out of floe's reach.
 	var openLink func(string) error
 	if !overSSH() {
@@ -54,9 +54,13 @@ func clientOptions(src configSource, machine ui.Machine) ui.Options {
 		Source:   src,
 		OpenLink: openLink,
 	}
-	// A nil *settings.File would be a Preferences that is not nil.
+	// A nil *settings.File would be a Preferences that is not nil, and so with
+	// the machines.
 	if prefs := src.files.Prefs(); prefs != nil {
 		o.Prefs = prefs
+	}
+	if saved != nil {
+		o.Machines = saved
 	}
 	return o
 }

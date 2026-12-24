@@ -31,9 +31,6 @@ type pacing struct {
 	framePending, echoPending bool
 	// typed is set by a key sent to a program, until its echo has a timer.
 	typed bool
-	// listening is off from hearing that a pane changed until the next draw,
-	// which shows whatever else changes before it.
-	listening bool
 	// typedInto is the focused window's screen as last drawn.
 	typedInto *domain.Grid
 	// after sends msg once d has passed.
@@ -42,7 +39,6 @@ type pacing struct {
 
 func newPacing() pacing {
 	return pacing{
-		listening: true,
 		typedInto: new(domain.Grid),
 		after: func(d time.Duration, msg tea.Msg) tea.Cmd {
 			return tea.Tick(d, func(time.Time) tea.Msg { return msg })
@@ -124,7 +120,7 @@ func (m *Model) draw() tea.Cmd {
 	if !m.listening {
 		m.holdScrolledViews()
 		m.listening = true
-		listen = m.waitChanged
+		listen = waitChanged(m.backend)
 	}
 	m.frame, m.cursor = m.render()
 	return listen

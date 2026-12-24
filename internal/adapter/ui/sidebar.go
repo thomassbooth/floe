@@ -85,6 +85,11 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
 	}
 	// The first click switches sessions, which can scroll a full sidebar, so
 	// the second counts for the session the first was on.
+	if p.Y == sidebarPadTop && m.machineHeaded() && m.machines != nil {
+		m.keys.Reset()
+		m.openMachineList()
+		return
+	}
 	first := m.lastClick.session
 	if m.countClick(p) == 2 && first != 0 {
 		m.renameListed(first)
@@ -238,7 +243,7 @@ func (m Model) sidebarLayout() sidebarView {
 		v.lines = append(v.lines, blank)
 	}
 	// On a low screen the agents matter more, and the status bar has the name.
-	if m.machine.Name != "" && height >= sidebarMinHeading {
+	if m.machineHeaded() {
 		v.lines = append(v.lines, m.machineHeading(), blank)
 	}
 	room, limit := height-len(v.lines), height
@@ -315,6 +320,12 @@ func (m Model) sidebarLayout() sidebarView {
 		delete(v.rows, height-1)
 	}
 	return v
+}
+
+// machineHeaded reports whether the sidebar names the machine, on the first line
+// below sidebarPadTop.
+func (m Model) machineHeaded() bool {
+	return m.machine.Name != "" && m.statusBarRow() >= sidebarMinHeading
 }
 
 // sidebarHeading names a session in bold, with its agents counted on the

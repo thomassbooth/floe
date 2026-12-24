@@ -45,8 +45,8 @@ func (m Model) machineLabel(width int) string {
 	}
 	chip := lipgloss.NewStyle().Background(m.theme.ActiveTabBg).Foreground(m.theme.BarFg)
 	label := chip.Render(" " + fitMachine(m.machine.Name, max(width/machineShare, minMachineName)) + " ")
-	if !m.backend.Connected() {
-		label += chip.Foreground(m.theme.Error).Bold(true).Render(disconnected + " ")
+	if trouble := m.machineTrouble(); trouble != "" {
+		label += chip.Foreground(m.theme.Error).Bold(true).Render(trouble + " ")
 	}
 	return label
 }
@@ -59,8 +59,8 @@ func (m Model) machineHeading() string {
 		return panel.Foreground(fg).Render(strings.Repeat("─", max(n, 0)))
 	}
 	right := panel.Render(" ")
-	if !m.backend.Connected() {
-		right = panel.Foreground(m.theme.Error).Bold(true).Render(" " + disconnected + " ")
+	if trouble := m.machineTrouble(); trouble != "" {
+		right = panel.Foreground(m.theme.Error).Bold(true).Render(" " + trouble + " ")
 	}
 	// The spaces around the name, and at least one cell of the line.
 	room := sidebarWidth - lipgloss.Width(right) - 3

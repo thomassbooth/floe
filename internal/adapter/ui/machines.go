@@ -1,0 +1,332 @@
+package ui
+
+import (
+	"runtime"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// Machines are the other machines that the user saved, and the connections to
+// them. Only a Login waits for anything but the disk.
+type Machines interface {
+	List() MachineList
+	// Changed signals, coalesced, when List returns something else.
+	Changed() <-chan struct{}
+	// SuggestName is for a machine at address, or an error if that cannot be
+	// one.
+	SuggestName(address string) (string, error)
+	// Add saves a machine and starts connecting to it.
+	Add(address, name string) (id string, err error)
+	SetAddress(id, address string) error
+	Rename(id, name string) error
+	Remove(id string) error
+	// Connect tries a machine at once, whose State is MachineConnecting until
+	// that is done, unless it is connected already.
+	Connect(id string)
+	// Login connects to a machine with the terminal its own to ask on.
+	Login(id string) tea.ExecCommand
+}
+
+// MachineList is what Machines knows.
+type MachineList struct {
+	Machines []SavedMachine
+	// Problem is why the saved list cannot be read, or "".
+	Problem string
+}
+
+// SavedMachine is a machine on the list.
+type SavedMachine struct {
+	ID      string
+	Machine Machine
+	Address string
+	State   MachineState
+	// Status is a word or two for State, and Problem a line on why it is not
+	// connected, or "".
+	Status, Problem string
+	// Same says which other one this turned out to be, or "".
+	Same string
+	// Backend is nil unless connected.
+	Backend Backend
+}
+
+// MachineState is what selecting a machine would do.
+type MachineState int
+
+const (
+	MachineConnecting MachineState = iota
+	MachineConnected
+	// MachineAway is tried again by itself, and at once when selected.
+	MachineAway
+	MachineNeedsLogin
+	// MachineStuck is tried again only when selected.
+	MachineStuck
+)
+
+type (
+	machinesChangedMsg struct{}
+	loginDoneMsg       struct{ err error }
+)
+
+// machineState is the Model's part in all this.
+type machineState struct {
+	// machines is nil where there is no list.
+	machines Machines
+	list     MachineList
+	// views has each machine on the list, and under "" the one that floe
+	// started with.
+	views map[string]*view
+	// opening is the machine the user selected and waits for, or "", adding
+	// the one that was only just added, and loggingIn set while ssh has the
+	// terminal.
+	opening, adding string
+	loggingIn       bool
+	// blurred is set while the terminal lacks desktop focus.
+	blurred bool
+	// later has what an overlay started.
+	later []tea.Cmd
+}
+
+// hereName is what the list calls the machine that floe runs on.
+func hereName() string {
+	if runtime.GOOS == "darwin" {
+		return "this mac"
+	}
+	return "this machine"
+}
+
+func (m Model) waitMachines() tea.Msg {
+	<-m.machines.Changed()
+	return machinesChangedMsg{}
+}
+
+// saved returns false for a machine that is not on the list.
+func (m Model) saved(id string) (SavedMachine, bool) {
+	i := slices.IndexFunc(m.list.Machines, func(s SavedMachine) bool { return s.ID == id })
+	if i < 0 {
+		return SavedMachine{}, false
+	}
+	return m.list.Machines[i], true
+}
+
+// machinesChanged brings the views in line with the list, and carries on with
+// the machine that the user is waiting for.
+func (m *Model) machinesChanged() tea.Cmd {
+	before := m.list.Problem
+	m.list = m.machines.List()
+	switch p := m.list.Problem; {
+	case p == before:
+	case p != "":
+		m.notice = p
+	case m.notice == before:
+		m.notice = ""
+	}
+	var cmds []tea.Cmd
+	for _, s := range m.list.Machines {
+		v := m.views[s.ID]
+		if v == nil {
+			v = newView(s.ID, nowhere{}, s.Machine)
+			m.views[s.ID] = v
+		}
+		v.machine.Name = s.Machine.Name
+		if s.Backend == nil {
+			continue
+		}
+		if s.Backend != v.link && s.Backend != v.gone {
+			v.link, v.joining = s.Backend, joining{}
+			v.machine = s.Machine
+			cmds = append(cmds, waitEvent(v.link))
+		}
+		// Also when it answers again, after a silence that this fell in.
+		if v == m.view && v.link != nil && v.link != v.backend && !v.asked {
+			cmds = append(cmds, m.join(v, v.layout.Name))
+		}
+	}
+	for id, v := range m.views {
+		if _, ok := m.saved(id); ok || id == "" {
+			continue
+		}
+		delete(m.views, id)
+		if m.opening == id {
+			m.opening = ""
+		}
+		if v == m.view {
+			cmds = append(cmds, m.goHome(v.machine.Name+" is no longer on the list of machines"))
+		}
+	}
+	return tea.Batch(append(cmds, m.carryOn())...)
+}
+
+// openMachine shows a machine once it can. Meanwhile, and if it cannot, the list
+// says how it is doing.
+func (m *Model) openMachine(id string) tea.Cmd {
+	if id == "" {
+		m.opening = ""
+		m.cancelOverlay()
+		return m.show(m.home())
+	}
+	m.opening = id
+	m.machines.Connect(id)
+	return m.machinesChanged()
+}
+
+// carryOn does the next thing it takes to open the machine that the user
+// selected.
+func (m *Model) carryOn() tea.Cmd {
+	s, ok := m.saved(m.opening)
+	if m.opening == "" || !ok || m.loggingIn {
+		return nil
+	}
+	v := m.views[s.ID]
+	switch s.State {
+	case MachineConnected:
+		switch {
+		case v.link == nil: // it was just lost, which the list will say too
+		case v.link == v.backend:
+			cmd := m.show(v)
+			m.opened(v)
+			m.cancelOverlay()
+			return cmd
+		case !v.asked:
+			return m.join(v, v.layout.Name)
+		}
+	case MachineNeedsLogin:
+		m.loggingIn = true
+		return tea.Exec(m.machines.Login(s.ID), func(err error) tea.Msg { return loginDoneMsg{err: err} })
+	case MachineAway, MachineStuck:
+		m.opening = ""
+	}
+	return nil
+}
+
+func (m *Model) loggedIn(msg loginDoneMsg) tea.Cmd {
+	m.loggingIn = false
+	if msg.err != nil {
+		m.opening = "" // or it would ask again at once
+	}
+	return m.machinesChanged()
+}
+
+// opened ends the wait for a machine that is now on the screen.
+func (m *Model) opened(v *view) {
+	if m.opening != v.id {
+		return
+	}
+	m.opening = ""
+	if s, ok := m.saved(v.id); ok && m.adding == v.id && s.Same != "" {
+		m.info = s.Machine.Name + " is " + s.Same
+	}
+	m.adding = ""
+}
+
+// openMachineList also explains why there is none.
+func (m *Model) openMachineList() {
+	if m.machines == nil {
+		m.notice = "there is no list of machines here"
+		if m.machine.Name != "" {
+			m.notice = "floe --remote shows only " + m.machine.Name + "; run floe without it for the list of machines"
+		}
+		return
+	}
+	m.openOverlay(&machineList{selected: m.view.id})
+}
+
+// onMachines reports whether the overlay is about the list of machines, rather
+// than the machine on the screen.
+func (m Model) onMachines() bool {
+	switch o := m.overlay.(type) {
+	case *machineList:
+		return true
+	case *prompt:
+		return o.act != nil
+	}
+	return false
+}
+
+// machineTrouble is the word beside the name of a machine that is not there, or
+// "".
+func (m Model) machineTrouble() string {
+	if m.backend.Connected() {
+		return ""
+	}
+	if s, ok := m.saved(m.view.id); ok && (s.State == MachineNeedsLogin || s.State == MachineStuck) {
+		return s.Status
+	}
+	return disconnected
+}
+
+// promptAddress asks where a new machine is, and then for its name. Escape goes
+// back to the list with back selected.
+func (m *Model) promptAddress(back string) {
+	m.openOverlay(newMachinePrompt("add machine", "", "me@example.com or a host from your ssh config", func(m *Model, address string) error {
+		name, err := m.machines.SuggestName(address)
+		if err != nil {
+			return err
+		}
+		m.openOverlay(newMachinePrompt("machine name", name, "", func(m *Model, name string) error {
+			id, err := m.machines.Add(address, name)
+			if err != nil {
+				return err
+			}
+			m.openOverlay(&machineList{selected: id})
+			m.adding = id
+			m.later = append(m.later, m.openMachine(id))
+			return nil
+		}, back))
+		return nil
+	}, back))
+}
+
+func (m *Model) promptMachine(label string, s SavedMachine, value string, change func(id, value string) error) {
+	m.openOverlay(newMachinePrompt(label, value, "", func(m *Model, value string) error {
+		if err := change(s.ID, value); err != nil {
+			return err
+		}
+		m.openOverlay(&machineList{selected: s.ID})
+		m.later = append(m.later, m.machinesChanged())
+		return nil
+	}, s.ID))
+}
+
+// newMachinePrompt goes back to the list, with back selected, on escape.
+func newMachinePrompt(label, initial, example string, act func(*Model, string) error, back string) *prompt {
+	p := newPrompt(label, initial, nil)
+	p.act, p.example = act, example
+	p.back = func(m *Model) { m.openOverlay(&machineList{selected: back}) }
+	return p
+}
+
+// eventMsg and changedMsg say which connection they are from.
+func waitEvent(from Backend) tea.Cmd {
+	return func() tea.Msg {
+		ev, ok := <-from.Events()
+		if !ok {
+			return eventsClosedMsg{from: from}
+		}
+		return eventMsg{from: from, event: ev}
+	}
+}
+
+func waitChanged(from Backend) tea.Cmd {
+	return func() tea.Msg {
+		<-from.Changed()
+		return changedMsg{from: from}
+	}
+}
+
+func (m *Model) takeEvent(msg eventMsg) tea.Cmd {
+	next := waitEvent(msg.from)
+	if _, last := msg.event.(domain.Detached); last {
+		next = nil
+	}
+	v := m.viewOf(msg.from)
+	if v == nil {
+		return next // so that the connection can end
+	}
+	if v != m.view || msg.from != v.backend {
+		return tea.Batch(next, m.aside(v, msg.event, msg.from))
+	}
+	return tea.Batch(next, m.event(msg.event))
+}

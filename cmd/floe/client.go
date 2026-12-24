@@ -44,9 +44,15 @@ func runClient(host string, first domain.Command) error {
 	}
 	files := openConfig()
 	defer files.Close()
+	var saved *savedMachines
+	if host == "" {
+		if saved = keepMachines(); saved != nil {
+			defer saved.Close()
+		}
+	}
 	// The model decides how often to draw, so a change to fps applies at
 	// once; frames where nothing was drawn cost next to nothing.
-	program := tea.NewProgram(ui.New(client, clientOptions(files, client.machine)), tea.WithFPS(settings.MaxFPS))
+	program := tea.NewProgram(ui.New(client, clientOptions(files, client.machine, saved)), tea.WithFPS(settings.MaxFPS))
 
 	// Closing the terminal sends SIGHUP. The server keeps everything
 	// running; just stop showing it.
@@ -60,6 +66,11 @@ func runClient(host string, first domain.Command) error {
 		select {
 		case <-signals:
 			signalled.Store(true)
+			if saved != nil && saved.GiveUpLogin() {
+				// Killed while ssh has the terminal, floe would leave it raw.
+				program.Quit()
+				return
+			}
 			program.Kill()
 		case <-stopped:
 		}
@@ -75,8 +86,8 @@ func runClient(host string, first domain.Command) error {
 		}
 		if m.DetachedFrom != "" {
 			where := m.DetachedFrom
-			if client.machine.Name != "" {
-				where += " on " + client.machine.Name
+			if m.DetachedOn != "" {
+				where += " on " + m.DetachedOn
 			}
 			fmt.Printf("[detached from session %s]\n", where)
 		}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 	"testing"
@@ -130,6 +131,18 @@ func (c *client) change(edit func(*domain.Snapshot)) {
 
 func (c *client) send(msg tea.Msg) {
 	c.t.Helper()
+	// Unless a test says otherwise, it is from the machine on the screen.
+	switch from := msg.(type) {
+	case eventMsg:
+		from.from = cmp.Or(from.from, c.m.backend)
+		msg = from
+	case changedMsg:
+		from.from = cmp.Or(from.from, c.m.backend)
+		msg = from
+	case placeTimeoutMsg:
+		from.view = cmp.Or(from.view, c.m.view)
+		msg = from
+	}
 	next, cmd := c.m.Update(msg)
 	c.m = next.(Model)
 	if cmd != nil {
