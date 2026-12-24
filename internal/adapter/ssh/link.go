@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -34,9 +33,18 @@ func (l *Link) Write(b []byte) (int, error) { return l.in.Write(b) }
 func (l *Link) Release() string { return l.release }
 
 // Why is the last thing ssh said, or "". Call it after Close.
-func (l *Link) Why() string {
-	lines := strings.Split(strings.TrimSpace(l.said.text()), "\n")
-	return clean(lines[len(lines)-1])
+func (l *Link) Why() string { return lastWords(l.said.text()) }
+
+// Drop is Close for a machine that does not answer: nothing written since
+// would arrive.
+func (l *Link) Drop() {
+	l.once.Do(func() {
+		_ = l.in.Close()
+		l.kill()
+		_ = l.outFile.Close()
+	})
+	<-l.exited
+	<-l.heard
 }
 
 // Close ends the connection, once what was written has been sent if that takes

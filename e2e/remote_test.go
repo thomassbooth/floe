@@ -22,22 +22,37 @@ type farMachine struct {
 	run   string // its XDG_RUNTIME_DIR
 	// near is what launching floe here takes to find the fake ssh.
 	near []string
+	// fleet is where that ssh and the machines it knows are.
+	fleet string
 }
 
 // fakeSSH checks how floe calls ssh, then runs the command for the other
 // machine as sshd would: through a login shell, with little in its environment.
-// With $FAR/ask it asks for a password on the terminal first. It is replaced by what it runs, so its process is the bridge. $FAR/before is
-// printed first, as by a startup file, and $FAR/later goes to stderr once
-// it is there, as when ssh has something to say while the UI runs.
+// $FLEET has a file for each machine, which sets FAR, its root, and FAR_RUN. With
+// $FAR/off it is not there. With $FAR/ask it asks for a password on the terminal
+// first, or fails if it may not. It is replaced by what it runs, so its process
+// is the bridge. $FAR/before is printed first, as by a startup file, and
+// $FAR/later goes to stderr once it is there, as when ssh has something to say
+// while the UI runs.
 const fakeSSH = `
+quiet=
+if [ "$4 $5 $6" = "BatchMode=yes -o LogLevel=INFO" ]; then
+	quiet=yes
+	shift 6
+	set -- -T -C "$@"
+fi
 [ $# = 11 ] && [ "$1 $2 $3 $4 $5 $6 $7 $8 $9" = "-T -C -o RemoteCommand=none -o ServerAliveInterval=15 -o ServerAliveCountMax=3 --" ] || {
 	echo "fake ssh: unexpected arguments: $*" >&2
 	exit 98
 }
 shift 9
-[ "$1" = workbox ] || { echo "ssh: Could not resolve hostname $1" >&2; exit 255; }
+[ -e "$FLEET/${1##*@}" ] || { echo "ssh: Could not resolve hostname $1" >&2; exit 255; }
+. "$FLEET/${1##*@}"
+echo "$quiet" >>"$FAR/calls"
+[ ! -e "$FAR/off" ] || { echo "ssh: connect to host $1 port 22: Connection refused" >&2; exit 255; }
 echo $$ >>"$FAR/pids"
 if [ -e "$FAR/ask" ]; then
+	[ -z "$quiet" ] || { echo "me@workbox: Permission denied (publickey,password)." >&2; exit 255; }
 	printf "me@workbox's password: " >/dev/tty
 	read -r password </dev/tty
 	[ "$password" = secret ] || { echo "Permission denied (password)." >&2; exit 255; }
@@ -57,8 +72,21 @@ exec env -i HOME="$FAR/home/me" SHELL=/bin/sh ENV="$FAR/profile.sh" PATH="$(cat 
 	/bin/sh -c "$command"
 `
 
-// newFarMachine has floe installed on its PATH, unless floe is "".
+// newFarMachine is workbox. It has floe installed on its PATH, unless floe is "".
 func newFarMachine(t *testing.T, floe string) *farMachine {
+	t.Helper()
+	near := t.TempDir()
+	writeProgram(t, filepath.Join(near, "ssh"), fakeSSH)
+	return farMachineIn(t, near, "workbox", floe)
+}
+
+// another is a machine that the same ssh reaches.
+func (m *farMachine) another(name, floe string) *farMachine {
+	m.t.Helper()
+	return farMachineIn(m.t, m.fleet, name, floe)
+}
+
+func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
@@ -67,8 +95,8 @@ func newFarMachine(t *testing.T, floe string) *farMachine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &farMachine{t: t, root: root, run: runtimeDir(t)}
-	for _, dir := range []string{"home/me", "config", "state", "bin", "near"} {
+	m := &farMachine{t: t, root: root, run: runtimeDir(t), fleet: near}
+	for _, dir := range []string{"home/me", "config", "state", "bin"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -79,8 +107,10 @@ func newFarMachine(t *testing.T, floe string) *farMachine {
 		// In a directory of the tests' own, so the sweeper finds its server.
 		m.write("path", filepath.Dir(m.install(floe)))
 	}
-	writeProgram(t, filepath.Join(root, "near", "ssh"), fakeSSH)
-	m.near = []string{"PATH=" + filepath.Join(root, "near") + ":" + os.Getenv("PATH"), "FAR=" + root, "FAR_RUN=" + m.run}
+	if err := os.WriteFile(filepath.Join(near, name), []byte("FAR='"+root+"'\nFAR_RUN='"+m.run+"'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.near = []string{"PATH=" + near + ":" + os.Getenv("PATH"), "FLEET=" + near}
 
 	state := filepath.Join(root, "state")
 	serverStates[m.run] = append(serverStates[m.run], state)

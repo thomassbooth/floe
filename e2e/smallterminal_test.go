@@ -90,13 +90,15 @@ func TestAListWithNoRoomAtAllDoesNotTakeTheKeys(t *testing.T) {
 			tm.waitPrompts(1)
 			if openFirst {
 				tm.prefix("s")
-				tm.waitFor("Sessions")
+				tm.waitFor("enter switch") // the key guide has "Sessions" too
 			}
 			tm.shrink("1", 5, 24)
 			if !openFirst {
 				tm.prefix("s")
 			}
 			tm.send("x=o; echo t${x}ld")
+			// Or floe could hear of the size first, and rightly open the list.
+			tm.waitFor("│d ") // the last letter, wrapped
 			tm.resize(80, 24)
 			// Run any sooner, its output would break where the window was narrow.
 			tm.waitFor("_ □ ×")

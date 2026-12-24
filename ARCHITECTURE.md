@@ -46,8 +46,8 @@ flowchart LR
     socket["<b>socket</b><br/>where it lives,<br/>lock file"] -.- rserver
 ```
 
-The server can be on another machine, with `floe --remote`: see
-[Another machine](#another-machine).
+The server can be on another machine, and one client can have connections to
+several: see [Other machines](#other-machines).
 
 ## The layers
 
@@ -74,6 +74,7 @@ flowchart TB
         settings["<b>settings</b>"]
         socket["<b>socket</b>"]
         opener["<b>opener</b>"]
+        machines["<b>machines</b><br/>saved machines and<br/>connections to them"]
         ssh["<b>ssh</b>"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
@@ -102,10 +103,11 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & ssh & opener & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & opener & process & profile
     cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
+    machines --> remote & ssh & settings & atomicfile & domain
     terminal --> domain & harness & lifecycle & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
@@ -127,7 +129,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentdialog,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,ssh,opener,hooks,worktree,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,opener,hooks,worktree,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -140,7 +142,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `ssh`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -214,11 +216,11 @@ checkout that ignores it, such as `.claude/worktrees`, Go records the commit of
 the outer checkout and misses any changes. To try a commit on two platforms, use
 `go install github.com/thomassbooth/floe/cmd/floe@<commit>` for each.
 
-## Another machine
+## Other machines
 
-`floe --remote HOST` differs from `floe` only in how it reaches the server.
-`cmd/floe/remotehost.go` opens the connection, and from there on it is a
-`remote.Client` like any other.
+A server on another machine differs from the one here only in how it is reached.
+`machines.Connector` opens the connection, and from there on it is a
+`remote.Client` like any other. `floe --remote HOST` has just that one.
 
 ```mermaid
 flowchart LR
@@ -240,7 +242,43 @@ version. `adapter/ssh` has both ends of that and nothing of the protocol. While
 connecting, ssh has the terminal, as it may ask for a password. After that
 what it says is only kept, to explain a connection that is lost. One `ssh.Link`
 is one connection to one machine; whoever wants more, or another after one is
-lost, calls `ssh.Dial` again.
+lost, dials again.
+
+**Several of them.** The UI has the user's machines from its `ui.Machines` port,
+which `cmd/floe/machines.go` puts before a `machines.Keeper`. It never deals with
+ssh: a machine on the list has a state and, while connected, a `ui.Backend`.
+
+```mermaid
+flowchart LR
+    model["<b>ui.Model</b>"] --> v0["view: this machine"] --> c0["<b>remote.Client</b>"]
+    model --> v1["view: workbox"] --> c1["<b>remote.Client</b>"] --> l1["<b>ssh.Link</b>"]
+    model -- "ui.Machines port" --> keeper["<b>machines.Keeper</b><br/>a goroutine per machine"]
+    keeper --> file[("machines.json")]
+    keeper -. "makes, and makes again" .-> c1
+```
+
+- *The Keeper* (`adapter/machines/keeper.go`) follows the saved file, connects
+  to each machine and makes a lost connection again. When to try is in
+  `retry.go`, which is pure: a second at first, twice as long each time up to 2
+  minutes, give or take a quarter so that machines lost together are not all
+  tried together, and at once after sleep. What only a person can change, such as
+  a floe that is missing, is tried only when they select the machine.
+- *Asking.* `ssh.DialQuietly` runs ssh with `BatchMode=yes` in a session of its
+  own, with no terminal to ask on. Only what ssh prints tells that it would have
+  had to ask (`ssh/failure.go`), so another ssh than OpenSSH may show as "cannot
+  reach". When the user selects such a machine, Bubble Tea lets go of the
+  terminal and `ssh.DialAlone` runs ssh as the job in front, so that ctrl+c ends
+  that ssh and nothing else. The connection it makes is then used like any other.
+- *A view* (`ui/view.go`) is all the UI knows of one machine: layout, sessions,
+  agents, how far each pane is scrolled. Session 1 of two machines is not the
+  same, so nothing of the kind may be in `Model` itself. Every message from a
+  connection says which one it is from, and `Model` embeds the view that is on
+  the screen. A machine comes onto it only once its layout and screens are here:
+  until then, what is typed still goes where it seems to.
+- *A machine that is not on the screen* costs little. Until it is first opened
+  its server sends no layouts or screens. After that it stays attached, without
+  focus, and as nothing is drawn, it is sent no more than a few screens
+  of each pane.
 
 **Which machine.** The server's `Welcome` says which one it is on, with an ID
 that `store.Machine` makes from a random value in the state directory and the
@@ -261,7 +299,9 @@ arrives counts as a sign of life (`adapter/remote/pulse.go`).
 - After 15, the server tells the service that the client is silent, and it no
   longer counts as watching: an agent that finishes is unseen. When it is back,
   that stays so until someone types there.
-- ssh's own keepalive ends the connection after some 45, and floe with it.
+- After 10 more, the `Keeper` gives up the connection and makes another, unless
+  that would take a login. `floe --remote` leaves it to ssh's own keepalive, which
+  ends the connection after some 45 seconds, and floe with it.
 
 Silence is counted in steps that passed, not read off a clock. Go's clock
 stands still while a Mac or a Linux machine sleeps, but need not everywhere, so a
@@ -1175,6 +1215,7 @@ either of them.
 | A command for scripts | `adapter/cli/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
+| Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the README's table, which a failing test prints |

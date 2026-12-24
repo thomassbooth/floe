@@ -50,9 +50,17 @@ func (m *Model) openOverlay(o overlay) bool {
 // too small to draw it.
 func (m *Model) dropUnseenOverlay() {
 	if m.overlay != nil && !m.overlayFits() {
-		m.overlay.key(m, domain.Key{Code: domain.KeyEscape})
-		m.overlay = nil
+		m.opening = ""
+		m.cancelOverlay()
 	}
+}
+
+// cancelOverlay has the overlay undo what it only previewed, and closes it.
+func (m *Model) cancelOverlay() {
+	if m.overlay != nil && !m.onMachines() {
+		m.overlay.key(m, domain.Key{Code: domain.KeyEscape})
+	}
+	m.overlay = nil
 }
 
 // overlayArea is where lists go. It follows this terminal rather than the
@@ -75,6 +83,7 @@ type awaiter interface {
 }
 
 type resultMsg struct {
+	view   *view
 	from   awaiter
 	result domain.Result
 }
@@ -92,8 +101,8 @@ func (m *Model) keyToOverlay(k domain.Key) tea.Cmd {
 		m.apply(cmd)
 		return nil
 	}
-	reply := m.backend.Request(cmd)
-	return func() tea.Msg { return resultMsg{from: a, result: <-reply} }
+	v, reply := m.view, m.backend.Request(cmd)
+	return func() tea.Msg { return resultMsg{view: v, from: a, result: <-reply} }
 }
 
 // takeResult shows a failure in the status bar once the overlay that asked

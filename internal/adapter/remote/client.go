@@ -146,8 +146,21 @@ func (c *Client) KeepAlive() {
 }
 
 // Connected is false while the server's machine does not answer, which only
-// KeepAlive finds out. Changed signals when it changes.
-func (c *Client) Connected() bool { return !c.pulse.silent.Load() }
+// KeepAlive finds out, and once the connection is gone. Changed signals when it
+// changes.
+func (c *Client) Connected() bool { return !c.pulse.silent.Load() && !c.isGone() }
+
+// Done is closed when the connection is gone.
+func (c *Client) Done() <-chan struct{} { return c.done }
+
+func (c *Client) isGone() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
+}
 
 func (c *Client) setSilent(silent bool) {
 	c.mu.Lock()
@@ -207,7 +220,11 @@ func describesClient(cmd domain.Command) bool {
 // A failure goes only to the channel, not to the events.
 func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 	result := make(chan domain.Result, 1)
-	if !c.Connected() {
+	switch {
+	case c.isGone():
+		result <- domain.Result{Err: ErrLostServer}
+		return result
+	case !c.Connected():
 		result <- domain.Result{Err: ErrDisconnected}
 		return result
 	}
@@ -426,6 +443,7 @@ func (c *Client) answer(req uint64, m protocol.Message) {
 
 // read makes sure the UI always hears Detached when the connection ends.
 func (c *Client) read() {
+	defer c.signal()
 	defer close(c.done)
 	detached := false
 	for !detached {

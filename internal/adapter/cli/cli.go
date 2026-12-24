@@ -49,6 +49,7 @@ type Options struct {
 	Attach     func(host string, first domain.Command) error
 	KillServer func() error
 	Keybinds   func() (Keybinds, error)
+	Machines   func() (Machines, error)
 	// Profile records what the server and its clients do for d, into dir.
 	Profile func(dir string, d time.Duration) ([]stage.Recording, error)
 	// Release is floe's version.

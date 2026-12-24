@@ -37,15 +37,19 @@ type Backend interface {
 }
 
 type (
-	eventMsg        struct{ event domain.Event }
-	eventsClosedMsg struct{}
-	changedMsg      struct{}
+	eventMsg struct {
+		from  Backend
+		event domain.Event
+	}
+	eventsClosedMsg struct{ from Backend }
+	changedMsg      struct{ from Backend }
 )
 
 // Model is the Bubble Tea model for the multiplexer.
 type Model struct {
-	backend Backend
-	machine Machine
+	// view is the machine on the screen.
+	*view
+	machineState
 	keys    *input.Machine
 	prefs   Preferences
 	theme   theme.Theme
@@ -71,15 +75,13 @@ type Model struct {
 	pacing
 
 	width, height int
-	placement
 	// sidebar is whether this client wants the sidebar, sidebarSetting
 	// what floe.conf last said, and sidebarDue when its ages next need
 	// redrawing.
 	sidebar, sidebarSetting bool
 	sidebarDue              time.Time
 
-	sessions domain.SessionsChanged
-	notice   string
+	notice string
 
 	overlay overlay
 	// gesture is nil unless a mouse button is down on something that
@@ -89,27 +91,22 @@ type Model struct {
 	// lastClick spots double and triple clicks.
 	lastClick click
 	info      string
-	// agentsKnown is set once the server's first AgentsChanged arrives,
-	// which it sends on connect even when there are none.
-	agents      []domain.WindowInfo
-	agentsKnown bool
-	alert       *agentAlert
-	notify      bool
-	// scroll is how far each pane is scrolled into its history, and seen
-	// how long that history was, so new output does not move the view.
-	scroll map[domain.PaneID]int
-	seen   map[domain.PaneID]int
+	alert     *agentAlert
+	notify    bool
 
 	// Err is set when the client was detached because of a failure.
 	Err error
 	// DetachedFrom names the session the user detached from; empty unless
-	// they did.
-	DetachedFrom string
+	// they did. DetachedOn names the machine it is on, if that has a name.
+	DetachedFrom, DetachedOn string
 }
 
 // Options are the client's choices.
 type Options struct {
+	// Machine is the one that backend is on.
 	Machine Machine
+	// Machines are the others; nil has no list of them.
+	Machines Machines
 	// Config is what the config files said at startup.
 	Config Config
 	// Source reads them again when they change; nil reads them only at
@@ -124,30 +121,39 @@ type Options struct {
 
 // New returns a model that drives backend.
 func New(backend Backend, o Options) Model {
+	home := newView("", backend, o.Machine)
+	home.link = backend
 	m := Model{
-		backend:      backend,
-		machine:      o.Machine,
+		view:         home,
+		machineState: machineState{machines: o.Machines, views: map[string]*view{"": home}},
 		prefs:        o.Prefs,
 		source:       o.Source,
 		openLink:     o.OpenLink,
 		notice:       o.Config.Notice,
 		configNotice: o.Config.Notice,
 		theme:        theme.MustLookup(theme.Default),
-		scroll:       make(map[domain.PaneID]int),
-		seen:         make(map[domain.PaneID]int),
 		now:          time.Now,
 		canvas:       lipgloss.NewCanvas(0, 0),
 		pacing:       newPacing(),
 	}
 	m.useConfig(o.Config)
+	if m.machines != nil {
+		// Init has them connect; until then only a problem matters.
+		if m.list.Problem = m.machines.List().Problem; m.list.Problem != "" && m.notice == "" {
+			m.notice = m.list.Problem
+		}
+	}
 	return m
 }
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.waitEvent, m.waitChanged, tea.RequestBackgroundColor}
+	cmds := []tea.Cmd{waitEvent(m.backend), waitChanged(m.backend), tea.RequestBackgroundColor}
 	if m.source != nil {
 		cmds = append(cmds, m.waitConfig)
+	}
+	if m.machines != nil {
+		cmds = append(cmds, func() tea.Msg { return machinesChangedMsg{} })
 	}
 	return tea.Batch(cmds...)
 }
@@ -156,7 +162,14 @@ func (m Model) Init() tea.Cmd {
 // rather than in View, which Bubble Tea calls after every message: drawing
 // for each drag message fell ever further behind the mouse.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg.(type) {
+	switch msg := msg.(type) {
+	case eventMsg:
+		// Programs on other machines that are busy cost no drawing here.
+		if v := m.viewOf(msg.from); v != nil && v != m.view && msg.from == v.backend {
+			if _, ok := msg.event.(domain.LayoutChanged); ok {
+				return m, m.takeEvent(msg)
+			}
+		}
 	case frameMsg:
 		cmd := m.frameDue()
 		return m, cmd
@@ -165,7 +178,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	m, cmd := m.update(msg)
-	cmd = tea.Batch(cmd, m.tickSidebar(), m.redraw())
+	cmd = tea.Batch(append(m.later, cmd, m.tickSidebar(), m.redraw())...)
+	m.later = nil
 	return m, cmd
 }
 
@@ -188,9 +202,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case tea.FocusMsg:
+		m.blurred = false
 		m.backend.Apply(domain.TerminalFocus{Focused: true})
 
 	case tea.BlurMsg:
+		m.blurred = true
 		m.backend.Apply(domain.TerminalFocus{Focused: false})
 
 	case agentListTickMsg:
@@ -215,7 +231,25 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, cmd
 
 	case resultMsg:
-		m.takeResult(msg)
+		if msg.view == m.view {
+			m.takeResult(msg)
+		}
+
+	case machinesChangedMsg:
+		cmd := m.machinesChanged()
+		return m, tea.Batch(cmd, m.waitMachines)
+
+	case loginDoneMsg:
+		cmd := m.loggedIn(msg)
+		return m, cmd
+
+	case joinedMsg:
+		cmd := m.joined(msg)
+		return m, cmd
+
+	case readyMsg:
+		cmd := m.ready(msg)
+		return m, cmd
 
 	case tea.PasteMsg:
 		if m.overlay != nil {
@@ -242,37 +276,18 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.mouseWheel(msg)
 
 	case eventMsg:
-		switch ev := msg.event.(type) {
-		case domain.LayoutChanged:
-			anim := m.setLayout(ev.Snapshot)
-			m.dropStaleSelection()
-			return m, tea.Batch(m.waitEvent, anim)
-		case domain.SessionsChanged:
-			if s, ok := m.overlay.(*switcher); ok {
-				s.follow(m.sessions.Sessions, ev.Sessions)
-			}
-			m.sessions = ev
-		case domain.AgentsChanged:
-			m.agentsChanged(ev.Agents)
-			_, wait := m.placeSession()
-			return m, tea.Batch(m.waitEvent, wait)
-		case domain.AgentNeedsYou:
-			return m, tea.Batch(m.waitEvent, m.notifyDesktop(ev.Agent))
-		case domain.ClipboardSet:
-			return m, tea.Batch(m.waitEvent, tea.SetClipboard(ev.Text))
-		case domain.CommandFailed:
-			m.notice = ev.Err.Error()
-		case domain.Detached:
-			m.Err = ev.Err
-			return m, tea.Quit
-		}
-		return m, m.waitEvent
+		cmd := m.takeEvent(msg)
+		return m, cmd
 
 	case eventsClosedMsg:
-		return m, tea.Quit
+		if msg.from == m.home().backend {
+			return m, tea.Quit
+		}
 
 	case changedMsg:
-		m.listening = false
+		if v := m.viewOf(msg.from); v != nil && v.backend == msg.from {
+			v.listening = false
+		}
 
 	case animTickMsg:
 		return m, m.stepAnimation(msg.at)
@@ -281,6 +296,34 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.configLoaded(msg)
 	}
 	return m, nil
+}
+
+// event takes an event from the machine on the screen.
+func (m *Model) event(ev domain.Event) tea.Cmd {
+	switch ev := ev.(type) {
+	case domain.LayoutChanged:
+		anim := m.setLayout(ev.Snapshot)
+		m.dropStaleSelection()
+		return anim
+	case domain.SessionsChanged:
+		if s, ok := m.overlay.(*switcher); ok {
+			s.follow(m.sessions.Sessions, ev.Sessions)
+		}
+		m.sessions = ev
+	case domain.AgentsChanged:
+		m.agentsChanged(ev.Agents)
+		_, wait := m.placeSession()
+		return wait
+	case domain.AgentNeedsYou:
+		return m.notifyDesktop(ev.Agent)
+	case domain.ClipboardSet:
+		return tea.SetClipboard(ev.Text)
+	case domain.CommandFailed:
+		m.notice = ev.Err.Error()
+	case domain.Detached:
+		return m.parted(m.view, ev.Err, m.backend)
+	}
+	return nil
 }
 
 func (m *Model) handleKey(k domain.Key) tea.Cmd {
@@ -328,7 +371,9 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 			m.promptWindowName(w)
 		}
 	case input.ActionDetach:
-		m.DetachedFrom = m.snap.Name
+		m.DetachedFrom, m.DetachedOn = m.snap.Name, m.machine.Name
+	case input.ActionMachines:
+		m.openMachineList()
 	case input.ActionSidebar:
 		return m.toggleSidebar()
 	}
@@ -365,19 +410,6 @@ func (m *Model) keepTheme(t theme.Theme) {
 
 func (m Model) statusBarRow() int {
 	return m.height - statusBarHeight
-}
-
-func (m Model) waitEvent() tea.Msg {
-	ev, ok := <-m.backend.Events()
-	if !ok {
-		return eventsClosedMsg{}
-	}
-	return eventMsg{event: ev}
-}
-
-func (m Model) waitChanged() tea.Msg {
-	<-m.backend.Changed()
-	return changedMsg{}
 }
 
 // View implements tea.Model.
