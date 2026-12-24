@@ -296,6 +296,10 @@ flowchart LR
 - *The sidebar* has a layout for one machine (`ui/sidebarfit.go`) and one for
   several (`ui/sidebarmachines.go`), where `fitRows` decides who shows when there
   is too little room. With no machine saved, all is as if there were no list.
+- *Zoomed out* (`ui/zoomedout.go`) is an overlay over the whole screen, status bar
+  included, with the agents in the order of the sidebar. The windows under it stay
+  as they are, so going back is only closing it. Its rows come from one `layout`
+  for drawing and clicks, which leaves out whole agents before it cuts one short.
 - *A trip* (`ui/trip.go`) goes to a window of another machine in one step. The
   client asks that server to show it, and the screen changes only once the
   layout with that window and its screens are here. Here the user means what they
@@ -568,6 +572,13 @@ connects and whenever it changes. That is what the UI counts and alerts
 from, and what `floe agent wait` and `events` follow without attaching.
 What happens in between, such as each tool call, only those who ask are sent
 (see [below](#from-the-model-to-clients)).
+What agents did of late is kept by `pastService` (`service/past.go`), in memory
+only: each change of state since the user was last away, or in the last hour, with a
+limit for each agent. Away is ten minutes in which no attached client sent
+anything that only a user does (`userDid`), so a client that connects again by
+itself does not count. The client the user comes back to is sent `CameBack`, if
+agents did something meanwhile, and asks each machine for `PastAgents` to say so
+in the status bar and on its page (`ui/past.go`, `ui/pastpage.go`).
 Desktop notifications are the server's call, since only it sees every
 terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
 one client alone, unless that client shows the agent's window in a terminal in

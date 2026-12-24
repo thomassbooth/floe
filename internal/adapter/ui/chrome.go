@@ -59,13 +59,13 @@ func selectedStyle(t theme.Theme) lipgloss.Style {
 }
 
 // dimmed reports whether what is open wants the rest of the screen out of the
-// way. The themes are previewed on it, a prompt can be about it, and a
-// question is often about what a window shows.
+// way. The themes are previewed on it, a prompt can be about it, a question is
+// often about what a window shows, and a page covers it.
 func (m Model) dimmed() bool {
 	switch m.overlay.(type) {
 	case nil:
 		return m.keys.Mode() == input.Prefix
-	case *prompt, *themePicker, *answerSheet:
+	case *prompt, *themePicker, *answerSheet, *pastPage:
 		return false
 	}
 	return true
