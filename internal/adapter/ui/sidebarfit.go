@@ -11,7 +11,7 @@ import (
 type sidebarBlock struct {
 	lines []string
 	to    sidebarTarget
-	// gap puts a blank line before the block.
+	// gap puts a blank line before the block, to keep sessions apart.
 	gap bool
 	// entry counts the block among those "+N more" leaves out.
 	entry bool
@@ -41,7 +41,7 @@ func (m Model) oneMachineLayout() sidebarView {
 				focused = len(blocks)
 			}
 			to.window = w.ID
-			blocks = append(blocks, sidebarBlock{lines: m.sidebarEntry(w, now), to: to, gap: true, entry: true})
+			blocks = append(blocks, sidebarBlock{lines: m.sidebarEntry(w, now), to: to, entry: true})
 		}
 	}
 	if focused < 0 {
@@ -76,7 +76,7 @@ func (m Model) oneMachineLayout() sidebarView {
 	}
 	// On a low screen the agents matter more, and the status bar has the name.
 	if m.machineHeaded() {
-		v.lines = append(v.lines, m.machineHeading(), blank)
+		v.lines = append(v.lines, m.machineHeading())
 	}
 	room, limit := height-len(v.lines), height
 	if need(len(blocks)-1) > room {
@@ -118,9 +118,6 @@ func (m Model) oneMachineLayout() sidebarView {
 			}
 			if next < len(blocks) {
 				rows += fits(next)
-				if blocks[next].gap {
-					rows++
-				}
 			}
 		}
 		full = full || len(v.lines)+rows > limit

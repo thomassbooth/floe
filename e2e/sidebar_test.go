@@ -124,7 +124,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			}
 			// The plain shell in window 1 gets no entry.
 			tm.waitSidebar("▌  └ ✓ Draft the fix")
-			want := []string{"", " 1", "", "▌• 2 ", "▌                      working", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
+			want := []string{"", " 1", "▌• 2 ", "▌                      working", "▌  ├ • Map the auth flow", "▌  └ ✓ Draft the fix · Plan"}
 			for y, w := range want {
 				if got := tm.sidebar()[y]; !strings.HasPrefix(got, w) {
 					t.Errorf("sidebar row %d is %q, want it to start with %q", y, got, w)
@@ -344,19 +344,16 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	if !strings.HasPrefix(side[0], " 1") || !strings.HasSuffix(side[0], "• 1") {
 		t.Errorf("the first line is %q, want session 1's heading with its agent counted", side[0])
 	}
-	if side[1] != "" {
-		t.Errorf("the line under the heading should be blank: %q", side[1])
+	if !strings.HasPrefix(side[1], " • 1 ") {
+		t.Errorf("the second line is %q, want session 1's agent under its heading", side[1])
 	}
-	if !strings.HasPrefix(side[2], " • 1 ") {
-		t.Errorf("the third line is %q, want session 1's agent under its heading", side[2])
-	}
-	if got := strings.TrimSpace(side[3]); got != "working" {
-		t.Errorf("the fourth line is %q, want the agent's status", got)
+	if got := strings.TrimSpace(side[2]); got != "working" {
+		t.Errorf("the third line is %q, want the agent's status", got)
 	}
 	// Session 2 has no agent, so it gets no heading.
-	for y, l := range side[4:] {
+	for y, l := range side[3:] {
 		if strings.TrimSpace(l) != "" {
-			t.Errorf("row %d is %q, want nothing for session 2", sidebarTop+y+4, l)
+			t.Errorf("row %d is %q, want nothing for session 2", sidebarTop+y+3, l)
 		}
 	}
 	t.Logf("in session 2:\n%s", tm.screen())

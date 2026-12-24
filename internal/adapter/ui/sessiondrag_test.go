@@ -145,7 +145,7 @@ func TestEscapeCancelsASessionDrag(t *testing.T) {
 }
 
 func TestDroppingAtTheBottomOfAFullSidebarGoesBeforeWhatDidNotFit(t *testing.T) {
-	c := threeSessions(t, 24)
+	c := threeSessions(t, 19)
 	got := c.sidebarText()
 	if !strings.HasSuffix(got[len(got)-1], " more") {
 		t.Fatalf("everything fits:\n%s", strings.Join(got, "\n"))

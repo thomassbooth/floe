@@ -42,7 +42,7 @@ func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 		t.Errorf("bar = %q", got)
 	}
 	got := c.sidebarText()
-	want := []string{"", " workbox ─────────────────────", "", " work"}
+	want := []string{"", " workbox ─────────────────────", " work"}
 	for y, w := range want {
 		if !strings.HasPrefix(got[y], w) {
 			t.Errorf("sidebar row %d = %q, want %q", y, got[y], w)
