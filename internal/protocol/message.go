@@ -10,7 +10,7 @@ import (
 )
 
 // Version must match for a client and server to talk.
-const Version = 9
+const Version = 10
 
 // Message is anything sent over a connection.
 type Message interface {
@@ -65,15 +65,27 @@ type Event struct {
 	Event domain.Event
 }
 
-// Changed tells a client that screens it fetched are out of date. The server
-// names a pane once, and again only after another GridRequest for it, so a
-// program that floods its window with output does not flood the client.
-type Changed struct {
-	Panes []domain.PaneID
+// ScreenUpdate brings the last screen that the client got of a pane up to
+// date. The server sends them unasked after a GridRequest, but only so many
+// that the client has not said Seen to, each with all that changed since the
+// last: a slow client or link skips what it has no time for.
+type ScreenUpdate struct {
+	Pane  domain.PaneID
+	Seq   uint64
+	Patch Patch
+	State domain.PaneState
+	// Gone is set, and the rest is not, once the pane is.
+	Gone bool
+}
+
+// Seen says that the client has used a pane's screen as of Seq.
+type Seen struct {
+	Pane domain.PaneID
+	Seq  uint64
 }
 
 // GridRequest asks for a pane's screen, scrolled Scroll lines into its
-// history.
+// history, and for a ScreenUpdate whenever that changes.
 type GridRequest struct {
 	ID     uint64
 	Pane   domain.PaneID
@@ -82,9 +94,13 @@ type GridRequest struct {
 
 // GridReply answers a GridRequest. OK is false when the pane is gone.
 type GridReply struct {
-	ID   uint64
-	Grid domain.Grid
-	OK   bool
+	ID     uint64
+	Pane   domain.PaneID
+	Scroll int
+	Seq    uint64
+	Grid   domain.Grid
+	State  domain.PaneState
+	OK     bool
 }
 
 // StateRequest asks for a pane's state.
@@ -138,7 +154,8 @@ func (Apply) message()          {}
 func (CommandRequest) message() {}
 func (CommandReply) message()   {}
 func (Event) message()          {}
-func (Changed) message()        {}
+func (ScreenUpdate) message()   {}
+func (Seen) message()           {}
 func (GridRequest) message()    {}
 func (GridReply) message()      {}
 func (StateRequest) message()   {}

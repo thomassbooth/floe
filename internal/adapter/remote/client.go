@@ -30,11 +30,9 @@ type Client struct {
 	mu      sync.Mutex
 	nextID  uint64
 	waiting map[uint64]chan protocol.Message
-	// screens has the last screen fetched of each pane that has not changed
-	// since, and changes counts how often each did, so that a screen on its
-	// way while the pane changes is not kept.
+	// screens has the last screen fetched of each pane, which the server
+	// keeps up to date.
 	screens map[domain.PaneID]screen
-	changes map[domain.PaneID]uint64
 	record  Record
 
 	// closing is set by Close, so the connection ending is not a failure.
@@ -47,6 +45,10 @@ type Client struct {
 type screen struct {
 	scroll int
 	grid   domain.Grid
+	state  domain.PaneState
+	seq    uint64
+	// unseen is set from an update until Grid returns it.
+	unseen bool
 }
 
 // Dial connects to the server over rwc, or fails with an *OtherBuildError.
@@ -64,7 +66,6 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 		changed: make(chan struct{}, 1),
 		waiting: make(map[uint64]chan protocol.Message),
 		screens: make(map[domain.PaneID]screen),
-		changes: make(map[domain.PaneID]uint64),
 		quit:    make(chan struct{}),
 		done:    make(chan struct{}),
 	}
@@ -136,19 +137,26 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 // Events is closed after Detached, which also comes if the connection breaks.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
-// Changed signals, coalesced, when a screen fetched with Grid is out of date.
+// Changed signals, coalesced, when Grid returns something newer than before.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
-// Grid returns a pane's screen, scrolled scroll lines up, asking the server
-// only if it changed since the last time. The caller must not change it.
+// Grid returns a pane's screen, scrolled scroll lines up. It waits for the
+// server only the first time, and when scroll is not what it last was. The
+// caller must not change the screen.
 func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 	c.mu.Lock()
 	kept, ok := c.screens[id]
-	changes := c.changes[id]
-	c.mu.Unlock()
 	if ok && kept.scroll == scroll {
+		unseen := kept.unseen
+		kept.unseen = false
+		c.screens[id] = kept
+		c.mu.Unlock()
+		if unseen {
+			c.out.Push(protocol.Seen{Pane: id, Seq: kept.seq})
+		}
 		return kept.grid, true
 	}
+	c.mu.Unlock()
 	defer stage.Fetch.Begin().End()
 	m, ok := c.ask(func(req uint64) protocol.Message {
 		return protocol.GridRequest{ID: req, Pane: id, Scroll: scroll}
@@ -157,27 +165,47 @@ func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 		return domain.Grid{}, false
 	}
 	r := m.(protocol.GridReply)
-	if r.OK {
-		c.mu.Lock()
-		if c.changes[id] == changes {
-			c.screens[id] = screen{scroll: scroll, grid: r.Grid}
-		}
-		c.mu.Unlock()
-	}
 	return r.Grid, r.OK
 }
 
-func (c *Client) outdate(panes []domain.PaneID) {
+// keep must run as messages arrive, since updates are to the last reply.
+func (c *Client) keep(r protocol.GridReply) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, id := range panes {
-		delete(c.screens, id)
-		c.changes[id]++
+	if !r.OK {
+		delete(c.screens, r.Pane)
+		return
 	}
+	c.screens[r.Pane] = screen{scroll: r.Scroll, grid: r.Grid, state: r.State, seq: r.Seq}
 }
 
-// State asks the server about a pane's history and input modes.
+func (c *Client) update(u protocol.ScreenUpdate) error {
+	defer stage.Patch.Begin().End()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	kept, ok := c.screens[u.Pane]
+	if u.Gone || !ok {
+		delete(c.screens, u.Pane)
+		return nil
+	}
+	g, err := u.Patch.Apply(kept.grid)
+	if err != nil {
+		return err
+	}
+	kept.grid, kept.state, kept.seq, kept.unseen = g, u.State, u.Seq, true
+	c.screens[u.Pane] = kept
+	return nil
+}
+
+// State returns a pane's history and input modes, as of the screen that Grid
+// returns. It asks the server about a pane whose screen was never fetched.
 func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
+	c.mu.Lock()
+	kept, ok := c.screens[id]
+	c.mu.Unlock()
+	if ok {
+		return kept.state, true
+	}
 	m, ok := c.ask(func(req uint64) protocol.Message {
 		return protocol.StateRequest{ID: req, Pane: id}
 	})
@@ -247,13 +275,17 @@ func (c *Client) read() {
 		case protocol.Event:
 			c.in.Push(m.Event)
 			_, detached = m.Event.(domain.Detached)
-		case protocol.Changed:
-			c.outdate(m.Panes)
+		case protocol.ScreenUpdate:
+			if c.update(m) != nil {
+				_ = c.conn.Close() // the next Receive fails
+				continue
+			}
 			select {
 			case c.changed <- struct{}{}:
 			default:
 			}
 		case protocol.GridReply:
+			c.keep(m)
 			c.answer(m.ID, m)
 		case protocol.StateReply:
 			c.answer(m.ID, m)

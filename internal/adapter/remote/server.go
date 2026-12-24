@@ -160,7 +160,8 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 		wg.Wait()
 	}()
 	wg.Go(func() { forwardEvents(conn, client) })
-	wg.Go(func() { forwardChanges(conn, client, done) })
+	screens := newScreens(conn, client)
+	wg.Go(func() { screens.run(done) })
 
 	for {
 		m, err := conn.Receive()
@@ -181,9 +182,8 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 				case <-done:
 				}
 			})
-		case protocol.GridRequest:
-			g, ok := client.Grid(m.Pane, m.Scroll)
-			err = conn.Send(protocol.GridReply{ID: m.ID, Grid: g, OK: ok})
+		case protocol.GridRequest, protocol.Seen:
+			screens.asked.Push(m)
 		case protocol.StateRequest:
 			st, ok := client.State(m.Pane)
 			err = conn.Send(protocol.StateReply{ID: m.ID, State: st, OK: ok})
@@ -240,19 +240,6 @@ func forwardEvents(conn *protocol.Conn, client LocalClient) {
 		}
 	}
 	_ = conn.Close()
-}
-
-func forwardChanges(conn *protocol.Conn, client LocalClient, done <-chan struct{}) {
-	for {
-		select {
-		case <-client.Changed():
-			if err := conn.Send(protocol.Changed{Panes: client.TakeChanged()}); err != nil {
-				return
-			}
-		case <-done:
-			return
-		}
-	}
 }
 
 // errSurveyed ends a connection that was only for a survey.

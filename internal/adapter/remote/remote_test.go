@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/protocol"
 )
 
 type fakeLocal struct {
@@ -27,6 +28,9 @@ type fakeLocal struct {
 	outdated chan domain.PaneID
 	grids    atomic.Int32
 	onGrid   func()
+	// text is on the screen of pane 1, or else how far it is scrolled up.
+	text atomic.Value
+	gone atomic.Bool
 
 	detachOnce, closeOnce sync.Once
 }
@@ -59,6 +63,11 @@ func (f *fakeLocal) emit(ev domain.Event)        { f.events <- ev }
 
 func (f *fakeLocal) TakeChanged() []domain.PaneID { return []domain.PaneID{<-f.outdated} }
 
+func (f *fakeLocal) show(text string) {
+	f.text.Store(text)
+	f.change(1)
+}
+
 func (f *fakeLocal) change(id domain.PaneID) {
 	f.outdated <- id
 	f.changed <- struct{}{}
@@ -84,16 +93,20 @@ func (f *fakeLocal) State(id domain.PaneID) (domain.PaneState, bool) {
 }
 
 func (f *fakeLocal) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
-	if id != 1 {
+	if id != 1 || f.gone.Load() {
 		return domain.Grid{}, false
 	}
 	f.grids.Add(1)
 	if f.onGrid != nil {
 		f.onGrid()
 	}
+	text, ok := f.text.Load().(string)
+	if !ok {
+		text = string(rune('0' + scroll))
+	}
 	return domain.Grid{
 		Size:  domain.Size{W: 1, H: 1},
-		Cells: []domain.Cell{{Content: string(rune('0' + scroll)), Width: 1}},
+		Cells: []domain.Cell{{Content: text, Width: 1}},
 	}, true
 }
 
@@ -218,13 +231,12 @@ func TestClientTalksToTheServiceThroughTheServer(t *testing.T) {
 		t.Fatalf("event = %#v", got)
 	}
 
-	f.change(1)
-	next(t, c.Changed())
-
 	g, ok := c.Grid(1, 3)
 	if !ok || g.At(0, 0).Content != "3" {
 		t.Fatalf("grid = %#v, %v", g, ok)
 	}
+	f.change(1)
+	next(t, c.Changed())
 	if _, ok := c.Grid(2, 0); ok {
 		t.Fatal("grid of a missing pane should not be ok")
 	}
@@ -392,50 +404,88 @@ func TestStoppingDoesNotWaitForeverForAClientTheServiceForgot(t *testing.T) {
 	r.stop()
 }
 
-func TestAScreenIsFetchedAgainOnlyOnceItChanged(t *testing.T) {
-	r := newRig(t, "build-1")
-	c, f := r.attach()
-	fetched := func(scroll int, want int32) {
-		t.Helper()
-		if g, ok := c.Grid(1, scroll); !ok || g.At(0, 0).Content != string(rune('0'+scroll)) {
-			t.Fatalf("grid = %#v, %v", g, ok)
-		}
-		if n := f.grids.Load(); n != want {
-			t.Fatalf("fetched %d times, want %d", n, want)
-		}
+func shows(t *testing.T, c *Client, scroll int, want string) {
+	t.Helper()
+	if g, ok := c.Grid(1, scroll); !ok || g.At(0, 0).Content != want {
+		t.Fatalf("grid = %#v, %v, want %q", g, ok, want)
 	}
-	fetched(0, 1)
-	fetched(0, 1)
-	fetched(3, 2) // scrolled, so another screen
-	fetched(3, 2)
-
-	f.change(2)
-	next(t, c.Changed())
-	fetched(3, 2)
-
-	f.change(1)
-	next(t, c.Changed())
-	fetched(3, 3)
-	fetched(3, 3)
 }
 
-// The change can overtake the screen, which may be from before it.
-func TestAScreenThatChangesOnItsWayIsFetchedAgain(t *testing.T) {
+func TestChangesReachAScreenWithoutAskingForThem(t *testing.T) {
 	r := newRig(t, "build-1")
 	c, f := r.attach()
-	f.onGrid = func() {
-		f.onGrid = nil
-		f.change(1)
+	shows(t, c, 0, "0")
+
+	f.show("a")
+	next(t, c.Changed())
+	// The server is stuck, so this would never return if it asked.
+	stuck := make(chan struct{})
+	f.onGrid = func() { <-stuck }
+	defer close(stuck)
+	shows(t, c, 0, "a")
+	shows(t, c, 0, "a")
+	if st, ok := c.State(1); !ok || st.Scrollback != 42 {
+		t.Fatalf("state = %+v, %v", st, ok)
+	}
+}
+
+func TestAScrolledScreenIsAnotherScreen(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	shows(t, c, 0, "0")
+	shows(t, c, 3, "3")
+	f.show("a")
+	next(t, c.Changed())
+	shows(t, c, 3, "a")
+}
+
+func TestAFloodDoesNotRunAheadOfTheClient(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	shows(t, c, 0, "0")
+	before := f.grids.Load()
+	flood := func() {
+		for end := time.Now().Add(4 * maxUnseen * updateGap); time.Now().Before(end); time.Sleep(100 * time.Microsecond) {
+			f.show("b")
+		}
+	}
+	flood()
+	if n := f.grids.Load() - before; n != maxUnseen {
+		t.Fatalf("sent %d updates to a client that looked at none, want %d", n, maxUnseen)
+	}
+
+	// Once it looks it catches up, in one go.
+	f.show("z")
+	shows(t, c, 0, "b")
+	for {
 		next(t, c.Changed())
+		if g, _ := c.Grid(1, 0); g.At(0, 0).Content == "z" {
+			break
+		}
 	}
-	c.Grid(1, 0)
-	c.Grid(1, 0)
-	if n := f.grids.Load(); n != 2 {
-		t.Fatalf("fetched %d times, want 2", n)
+	if n := f.grids.Load() - before; n > maxUnseen+1 {
+		t.Fatalf("sent %d updates, want just one more", n)
 	}
-	c.Grid(1, 0)
-	if n := f.grids.Load(); n != 2 {
-		t.Fatalf("fetched %d times, want the second kept", n)
+}
+
+func TestAClosedPanesScreenIsGone(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	shows(t, c, 0, "0")
+	f.gone.Store(true)
+	f.change(1)
+	next(t, c.Changed())
+	if g, ok := c.Grid(1, 0); ok {
+		t.Fatalf("a closed pane still shows %+v", g)
+	}
+}
+
+func TestALateSeenDoesNotHoldUpdatesBack(t *testing.T) {
+	s := newScreens(nil, nil)
+	s.views[1] = &view{sent: 9, seen: 9}
+	s.take(protocol.Seen{Pane: 1, Seq: 2})
+	if v := s.views[1]; v.seen != 9 {
+		t.Fatalf("seen up to %d, want still 9", v.seen)
 	}
 }
 
