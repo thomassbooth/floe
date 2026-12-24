@@ -103,16 +103,7 @@ func withoutAgents(s domain.Snapshot) domain.Snapshot {
 	return s
 }
 
-// sidebarText leaves out the arrows of open headings, which nearly all are.
 func (c *client) sidebarText() []string {
-	var out []string
-	for _, l := range c.sidebarWithArrows() {
-		out = append(out, strings.TrimRight(strings.Replace(l, openArrow, " ", 1), " "))
-	}
-	return out
-}
-
-func (c *client) sidebarWithArrows() []string {
 	canvas := c.screen()
 	var out []string
 	for y := range c.m.statusBarRow() {

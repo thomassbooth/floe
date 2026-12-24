@@ -339,7 +339,6 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
 | Double-click a title bar or tab | Name that window |
 | Double-click a session's name in the sidebar | Rename that session |
-| Click the arrow, `▾` or `▸`, before the name of a session or a machine in the sidebar | [Fold or unfold](#coding-agents) it |
 | Click the name of [another machine](#other-machines) on the status bar or the sidebar | List your machines |
 | Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
@@ -670,11 +669,6 @@ What you see:
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
-- For a shorter sidebar, click the arrow before a session's name to fold it. Its
-  counts stay, and so do the agents that need you and the one you are in, so
-  folding never hides a question. With [other machines](#other-machines), each
-  machine folds the same way. What is folded is remembered in that terminal until
-  you detach.
 - When an agent starts waiting, fails, or goes quiet after at least ten seconds
   of work, and you are not looking at it, the
   status bar says so and your terminal shows a desktop notification (OSC 9, which

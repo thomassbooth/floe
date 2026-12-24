@@ -289,8 +289,6 @@ flowchart LR
 - *The sidebar* has a layout for one machine (`ui/sidebarfit.go`) and one for
   several (`ui/sidebarmachines.go`), where `fitRows` decides who shows when there
   is too little room. With no machine saved, all is as if there were no list.
-  What is folded (`ui/sidebarfold.go`) is kept in each `view`, so the server knows
-  nothing of it.
 - *A trip* (`ui/trip.go`) goes to a window of another machine in one step. The
   client asks that server to show it, and the screen changes only once the
   layout with that window and its screens are here. Here the user means what they

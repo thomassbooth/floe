@@ -16,16 +16,7 @@ const sidebarSpace = sidebarWidth + 1
 // sidebarTop is the row of the first heading, past the padding.
 const sidebarTop = 1
 
-// sidebar leaves out the arrows of open headings, which nearly all are.
 func (tm *term) sidebar() []string {
-	var out []string
-	for _, l := range tm.sidebarWithArrows() {
-		out = append(out, strings.Replace(l, "▾", " ", 1))
-	}
-	return out
-}
-
-func (tm *term) sidebarWithArrows() []string {
 	var out []string
 	for _, l := range tm.lines() {
 		r := []rune(l)
