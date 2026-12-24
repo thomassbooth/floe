@@ -30,12 +30,20 @@ type Error struct {
 	Cause Cause
 	// Said is what ssh, or floe there, had to say about it, on one line, or "".
 	Said string
+	// Far is what the other end told of its machine before.
+	Far  Far
 	text string
 }
 
 func (e *Error) Error() string { return e.text }
 
 func (l *Link) failure(host, word string, err error) *Error {
+	e := l.why(host, word, err)
+	e.Far = l.far
+	return e
+}
+
+func (l *Link) why(host, word string, err error) *Error {
 	said := l.said.text()
 	if word == missing {
 		return &Error{Cause: NoFloe, text: fmt.Sprintf(`floe is not installed on %[1]s, or not where it can be found.

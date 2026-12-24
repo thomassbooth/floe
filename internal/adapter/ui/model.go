@@ -248,6 +248,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		cmd := m.machinesChanged()
 		return m, tea.Batch(cmd, m.waitMachines)
 
+	case installDoneMsg:
+		cmd := m.installed(msg)
+		return m, cmd
+
 	case loginDoneMsg:
 		cmd := m.loggedIn(msg)
 		return m, cmd

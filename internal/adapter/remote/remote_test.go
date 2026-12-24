@@ -366,9 +366,9 @@ func TestServerRefusesOtherBuilds(t *testing.T) {
 
 func TestServerTellsAnyBuildWhatItRuns(t *testing.T) {
 	r := newRig(t, "build-1")
-	running, known, err := Survey(r.dialConn())
-	if err != nil || !known || !reflect.DeepEqual(running, []string{"1:1  vim"}) {
-		t.Fatalf("survey = %q, %v, %v", running, known, err)
+	found, err := Survey(r.dialConn())
+	if want := (Surveyed{Release: "v9.9.9", Running: []string{"1:1  vim"}, Known: true}); err != nil || !reflect.DeepEqual(found, want) {
+		t.Fatalf("survey = %+v, %v", found, err)
 	}
 }
 

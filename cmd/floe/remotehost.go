@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/thomassbooth/floe/internal/adapter/machines"
+	releases "github.com/thomassbooth/floe/internal/adapter/release"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/adapter/ui"
@@ -43,20 +44,58 @@ func attachOver(host string) (*attachment, error) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	conn, err := connector().Connect(ctx, host, os.Stderr)
+	if need := machines.NeedOf(err); need != nil && ctx.Err() == nil {
+		stop() // or ctrl+c would not end the question
+		return offerFloe(host, need, err)
+	}
 	if ctx.Err() != nil && err != nil {
 		return nil, fmt.Errorf("gave up connecting to %s", host)
 	}
 	if err != nil {
 		return nil, err
 	}
+	return attachedTo(host, conn), nil
+}
+
+func attachedTo(host string, conn *machines.Connection) *attachment {
 	return &attachment{Client: conn.Client, far: conn, machine: ui.Machine{
-		Name:      strings.TrimPrefix(host, "ssh://"),
+		Name:      nameOf(host),
 		Elsewhere: !conn.Machine().Same(thisMachine()),
-	}}, nil
+	}}
+}
+
+func nameOf(host string) string { return strings.TrimPrefix(host, "ssh://") }
+
+// offerFloe asks whether to have floe on host be what this one takes. err is why
+// it is not.
+func offerFloe(host string, need *machines.Need, err error) (*attachment, error) {
+	name := nameOf(host)
+	question, note := need.Question(name)
+	switch {
+	case question == "":
+		return nil, errors.New(need.Advice(name))
+	case !atTerminal():
+		text := err.Error() + "\nAt a terminal, floe --remote " + host + " offers to " + need.Verb() + " it."
+		if byHand := need.ByHand(); byHand != "" {
+			text += " Or run this there:\n" + byHand
+		}
+		return nil, errors.New(text)
+	}
+	fmt.Fprintf(os.Stderr, "%s\n%s\n", question, note)
+	if !confirm("Go ahead?") {
+		return nil, fmt.Errorf("floe on %s was left as it is", name)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	conn, err := connector().Install(ctx, host, name, need, false, os.Stderr)
+	if err != nil {
+		return nil, err
+	}
+	return attachedTo(host, conn), nil
 }
 
 func connector() machines.Connector {
-	return machines.Connector{Build: buildID, Release: release()}
+	return machines.Connector{Build: buildID, Release: release(), Releases: releases.Default()}
 }
 
 // thisMachine is "" if it cannot be told. Then no other machine is this one.

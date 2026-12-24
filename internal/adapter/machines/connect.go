@@ -7,19 +7,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
+	"github.com/thomassbooth/floe/internal/adapter/release"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/ssh"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// Connector connects to floes on other machines. It never stops, replaces or
-// installs anything there.
+// Connector connects to floes on other machines. Only Install changes anything
+// there.
 type Connector struct {
 	// Build is this floe's, which a server has to match.
 	Build func() (string, error)
 	// Release is this floe's version.
 	Release string
+	// Releases is where the floe for another platform comes from.
+	Releases release.Source
 }
 
 // Connection is a client of the server on another machine.
@@ -31,16 +35,75 @@ type Connection struct {
 // Connect has ssh ask on the terminal, for floe --remote, with its messages on
 // stderr. An error says all that the user needs.
 func (c Connector) Connect(ctx context.Context, host string, stderr io.Writer) (*Connection, error) {
-	return c.connect(ctx, host, func() (*ssh.Link, error) { return ssh.Dial(ctx, host, stderr) })
+	return c.connect(ctx, host, false, func() (*ssh.Link, error) { return ssh.Dial(ctx, host, stderr) })
 }
 
-func (c Connector) connect(ctx context.Context, host string, dial func() (*ssh.Link, error)) (*Connection, error) {
-	build, err := c.Build()
+// connect may dial twice without the user noticing if quiet is set, to find out
+// more about a server of another build.
+func (c Connector) connect(ctx context.Context, host string, quiet bool, dial func() (*ssh.Link, error)) (*Connection, error) {
+	link, err := dial()
+	var failed *ssh.Error
+	if errors.As(err, &failed) && (failed.Cause == ssh.NoFloe || failed.Cause == ssh.OldFloe) {
+		return nil, &needError{err, c.need(failed.Far)}
+	}
 	if err != nil {
 		return nil, err
 	}
-	link, err := dial()
+	if link.Release() != c.Release {
+		// The server will refuse this floe, which can ask it only one thing.
+		other := &otherFloe{host: host, here: c.Release, installed: link.Release()}
+		need := c.need(link.Far())
+		if err := survey(ctx, link, need); err != nil {
+			return nil, fmt.Errorf("connect to floe on %s: %w", host, err)
+		}
+		if other.running = need.server; other.running != c.Release {
+			return nil, &needError{other, need}
+		}
+		if link, err = dial(); err != nil {
+			return nil, err
+		}
+	}
+	client, err := c.greet(ctx, host, link)
+	var other *otherFloe
+	if !errors.As(err, &other) {
+		return client, err
+	}
+	need := c.need(link.Far())
+	need.server = other.running
+	if quiet && release.Newer(c.Release, other.running) {
+		if link, err := dial(); err == nil {
+			_ = survey(ctx, link, need)
+		}
+	}
+	return nil, &needError{other, need}
+}
+
+// survey asks a server what it is and runs, which ends the connection.
+func survey(ctx context.Context, link *ssh.Link, need *Need) error {
+	stop := context.AfterFunc(ctx, link.Drop)
+	defer stop()
+	found, err := remote.Survey(link)
 	if err != nil {
+		return err
+	}
+	need.server, need.known = found.Release, found.Known
+	need.programs = 0
+	for _, r := range found.Running {
+		if !strings.HasSuffix(r, shownSomewhere) {
+			need.programs++
+		}
+	}
+	return nil
+}
+
+// shownSomewhere ends what a server says of a session that is open in a
+// terminal, among the programs it runs.
+const shownSomewhere = "  open in a terminal"
+
+func (c Connector) greet(ctx context.Context, host string, link *ssh.Link) (*Connection, error) {
+	build, err := c.Build()
+	if err != nil {
+		link.Drop()
 		return nil, err
 	}
 	hungUp := context.AfterFunc(ctx, link.Drop)
@@ -154,7 +217,7 @@ func judge(err error) (State, string) {
 	case ssh.NoFloe:
 		return NoFloe, "floe is not installed there, or not on the PATH"
 	case ssh.OldFloe:
-		return OtherFloe, "floe there is too old to be reached from here; upgrade it there"
+		return OtherFloe, "floe there is too old to be reached from here"
 	}
 	if failed.Said == "" {
 		return Unreachable, "ssh could not connect and did not say why"

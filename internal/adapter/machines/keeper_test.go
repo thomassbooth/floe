@@ -56,6 +56,9 @@ type lab struct {
 	ids   map[string]domain.MachineID
 	links map[string]*fakeLink
 	dials map[string][]time.Time
+	// puts are the machines floe was put on, unless putFails.
+	puts     []string
+	putFails error
 	// takes is how long a dial lasts.
 	takes time.Duration
 	began time.Time
@@ -68,6 +71,14 @@ func newLab(t *testing.T) *lab {
 	}
 	l.Keeper = newKeeper(&File{path: filepath.Join(t.TempDir(), "machines.json")}, "here", l.dialFake)
 	l.roll = func() float64 { return 0.5 }
+	l.put = func(_ context.Context, e Entry, _ *Need, out io.Writer) (Link, error) {
+		l.puts = append(l.puts, e.Name)
+		if l.putFails != nil {
+			return nil, l.putFails
+		}
+		l.fail(e.Address, nil)
+		return l.dialFake(context.Background(), e.Address, out)
+	}
 	return l
 }
 
@@ -479,4 +490,63 @@ func TestEachFailureHasItsState(t *testing.T) {
 			t.Errorf("%#v: %v, %q", tt.err, state, problem)
 		}
 	}
+}
+
+func TestFloeIsPutOnAMachineOnlyWhenAsked(t *testing.T) {
+	inLab(t, func(t *testing.T, l *lab) {
+		need := &Need{here: "v2.0.0", far: ssh.Far{System: "Linux", Processor: "x86_64"}}
+		l.fail("box", &needError{&ssh.Error{Cause: ssh.NoFloe}, need})
+		id := l.add("box")
+		if m := l.is(id, NoFloe); m.Need != need {
+			t.Errorf("need = %+v", m.Need)
+		}
+		time.Sleep(time.Hour)
+		l.Connect(id)
+		if synctest.Wait(); len(l.puts) != 0 {
+			t.Fatalf("it was put on %v by itself", l.puts)
+		}
+
+		l.putFails = &installFailed{"The disk is full.\nNothing on box was changed.", io.ErrShortWrite}
+		if err := l.Install(context.Background(), id, need, io.Discard); !errors.Is(err, io.ErrShortWrite) {
+			t.Errorf("err = %v", err)
+		}
+		if m := l.is(id, NoFloe); m.Need != need || m.Problem != "Installing floe failed; enter looks at it again" {
+			t.Errorf("after it failed: %+v", m)
+		}
+
+		l.putFails = nil
+		if err := l.Install(context.Background(), id, need, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if m := l.is(id, Connected); m.Need != nil {
+			t.Error("it still needs something")
+		}
+	})
+}
+
+func TestAnInstallCanBeGivenUp(t *testing.T) {
+	inLab(t, func(t *testing.T, l *lab) {
+		need := &Need{here: "v2.0.0", far: ssh.Far{System: "Linux", Processor: "x86_64"}}
+		l.fail("box", &needError{&ssh.Error{Cause: ssh.NoFloe}, need})
+		id := l.add("box")
+		l.is(id, NoFloe)
+		l.put = func(ctx context.Context, _ Entry, _ *Need, _ io.Writer) (Link, error) {
+			<-ctx.Done()
+			return nil, &gaveUp{"given up"}
+		}
+		for name, end := range map[string]func(context.CancelFunc){
+			"ctrl+c":               func(cancel context.CancelFunc) { cancel() },
+			"closing the terminal": func(context.CancelFunc) { l.GiveUpLogin() },
+		} {
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() { time.Sleep(time.Second); end(cancel) }()
+			if err := l.Install(ctx, id, need, io.Discard); !errors.Is(err, context.Canceled) {
+				t.Errorf("%s: err = %v", name, err)
+			}
+			cancel()
+			if m := l.is(id, NoFloe); m.Problem != "Installing floe was not finished" {
+				t.Errorf("%s: problem = %q", name, m.Problem)
+			}
+		}
+	})
 }

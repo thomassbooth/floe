@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"runtime"
 	"slices"
 	"time"
@@ -29,7 +30,13 @@ type Machines interface {
 	Connect(id string)
 	// Login connects to a machine with the terminal its own to ask on.
 	Login(id string) tea.ExecCommand
+	// Install does what the Question of a machine's Fix asks and connects to it,
+	// likewise. It fails with ErrGaveUp if the user ended it.
+	Install(id string) tea.ExecCommand
 }
+
+// ErrGaveUp is an Install that the user ended, which they know.
+var ErrGaveUp = errors.New("given up")
 
 // MachineList is what Machines knows.
 type MachineList struct {
@@ -49,6 +56,8 @@ type SavedMachine struct {
 	// Status is a word or two for State, and Problem a line on why it is not
 	// connected, or "".
 	Status, Problem string
+	// Fix is what a MachineStuck takes, if anything is known.
+	Fix Fix
 	// Same says which other one this turned out to be, or "".
 	Same string
 	// Host is which machine it is, once a connection has told.
@@ -57,6 +66,16 @@ type SavedMachine struct {
 	// ahead of the one here.
 	Backend    Backend
 	ClockAhead time.Duration
+}
+
+// Fix is what it takes to have floe on a machine be what this one needs.
+type Fix struct {
+	// Question asks whether floe should see to it, or is "" if it cannot. Note
+	// says what that means, or what the user can do instead, a line for each
+	// thing.
+	Question, Note string
+	// Verb is what a yes does, such as "install".
+	Verb string
 }
 
 // MachineState is what selecting a machine would do.
@@ -75,6 +94,10 @@ const (
 type (
 	machinesChangedMsg struct{}
 	loginDoneMsg       struct{ err error }
+	installDoneMsg     struct {
+		id  string
+		err error
+	}
 )
 
 // machineState is the Model's part in all this.
@@ -221,8 +244,13 @@ func (m *Model) carryOn() tea.Cmd {
 	case MachineNeedsLogin:
 		m.loggingIn = true
 		return tea.Exec(m.machines.Login(s.ID), func(err error) tea.Msg { return loginDoneMsg{err: err} })
-	case MachineAway, MachineStuck:
+	case MachineAway:
 		m.opening = ""
+	case MachineStuck:
+		m.opening = ""
+		if _, listed := m.overlay.(*machineList); listed && s.Fix != (Fix{}) {
+			m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: s.Fix})
+		}
 	}
 	return nil
 }
@@ -230,9 +258,33 @@ func (m *Model) carryOn() tea.Cmd {
 func (m *Model) loggedIn(msg loginDoneMsg) tea.Cmd {
 	m.loggingIn = false
 	if msg.err != nil {
-		m.opening = "" // or it would ask again at once
+		m.list = m.machines.List()
+		// Or it would ask again at once. One that takes more than a login does not.
+		if s, ok := m.saved(m.opening); !ok || s.State != MachineStuck {
+			m.opening = ""
+		}
 	}
 	return m.machinesChanged()
+}
+
+func (m *Model) install(id string) tea.Cmd {
+	m.openOverlay(&machineList{selected: id})
+	m.opening, m.loggingIn = id, true
+	return tea.Exec(m.machines.Install(id), func(err error) tea.Msg { return installDoneMsg{id: id, err: err} })
+}
+
+func (m *Model) installed(msg installDoneMsg) tea.Cmd {
+	m.loggingIn = false
+	if msg.err != nil {
+		m.opening = ""
+	}
+	cmd := m.machinesChanged()
+	s, ok := m.saved(msg.id)
+	if msg.err == nil || errors.Is(msg.err, ErrGaveUp) || !ok || !m.onMachines() {
+		return cmd
+	}
+	m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: Fix{Note: msg.err.Error()}, failed: true})
+	return cmd
 }
 
 // opened ends the wait for a machine that is now on the screen.
@@ -265,7 +317,7 @@ func (m *Model) openMachineListAt(id string) { m.openOverlay(&machineList{select
 // than the machine on the screen.
 func (m Model) onMachines() bool {
 	switch o := m.overlay.(type) {
-	case *machineList:
+	case *machineList, *machineFix:
 		return true
 	case *prompt:
 		return o.act != nil

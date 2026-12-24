@@ -58,6 +58,11 @@ func (f *fakeMachines) Login(id string) tea.ExecCommand {
 	return noLogin{}
 }
 
+func (f *fakeMachines) Install(id string) tea.ExecCommand {
+	f.asked = append(f.asked, "install on "+id)
+	return noLogin{}
+}
+
 type noLogin struct{}
 
 func (noLogin) Run() error          { return nil }
@@ -466,6 +471,129 @@ func TestWrapNote(t *testing.T) {
 	} {
 		if got := wrapNote(c.text, c.hint, 8, c.most); !slices.Equal(got, c.want) {
 			t.Errorf("%q, %q in %d lines = %q, want %q", c.text, c.hint, c.most, got, c.want)
+		}
+	}
+}
+
+func (f *fleet) stuck(name string, fix Fix) {
+	f.t.Helper()
+	for i := range f.machines.list.Machines {
+		if f.machines.list.Machines[i].ID == name {
+			f.machines.list.Machines[i].Fix = fix
+		}
+	}
+	f.set(name, MachineStuck, nil)
+}
+
+var toInstall = Fix{Question: "Install floe v2.0.0 on workbox?", Note: "It goes in ~/.local/bin.", Verb: "install"}
+
+func (f *fleet) installs() int {
+	n := 0
+	for _, a := range f.machines.asked {
+		if a == "install on workbox" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestFloeIsInstalledOnlyAfterAYes(t *testing.T) {
+	f := newFleet(t, "workbox")
+	f.stuck("workbox", toInstall)
+	if f.m.overlay != nil {
+		t.Fatal("it asks by itself")
+	}
+	for _, no := range []tea.Msg{
+		tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape},
+		tea.KeyPressMsg{Code: 'n', Text: "n"}, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl},
+	} {
+		f.pick("workbox")
+		if text := strings.Join(f.lines(), "\n"); !strings.Contains(text, toInstall.Question) || !strings.Contains(text, toInstall.Note) {
+			t.Fatalf("it does not ask:\n%s", text)
+		}
+		f.send(no)
+		if l, ok := f.m.overlay.(*machineList); !ok || l.selected != "workbox" || f.installs() != 0 {
+			t.Fatalf("after %v: overlay %T, %v", no, f.m.overlay, f.machines.asked)
+		}
+	}
+
+	f.pick("workbox")
+	f.typed("y")
+	if f.installs() != 1 {
+		t.Fatalf("asked for %v", f.machines.asked)
+	}
+	b := f.connect("workbox")
+	f.send(installDoneMsg{id: "workbox"})
+	f.from(b, domain.LayoutChanged{Snapshot: session("far", "far-window")})
+	f.send(readyMsg{link: b, of: session("far", "far-window")})
+	if f.m.backend != b || f.m.overlay != nil {
+		t.Errorf("shows %q, overlay %T", f.m.snap.Name, f.m.overlay)
+	}
+}
+
+func TestAYesIsOnlyForWhatWasAsked(t *testing.T) {
+	f := newFleet(t, "workbox")
+	f.stuck("workbox", toInstall)
+	f.pick("workbox")
+	f.stuck("workbox", Fix{Question: "Update floe on workbox from v1.0.0 to v2.0.0?", Verb: "update"})
+	f.typed("y")
+	if f.installs() != 0 {
+		t.Error("it did something else than it asked")
+	}
+}
+
+func TestAnInstallThatFailsSaysWhy(t *testing.T) {
+	f := newFleet(t, "workbox")
+	f.stuck("workbox", toInstall)
+	f.pick("workbox")
+	f.typed("y")
+	f.send(installDoneMsg{id: "workbox", err: errors.New("The disk is full.\nNothing on workbox was changed.")})
+	if text := strings.Join(f.lines(), "\n"); !strings.Contains(text, "The disk is full.") || !strings.Contains(text, "Nothing on workbox was changed.") {
+		t.Fatalf("it does not say why:\n%s", text)
+	}
+	f.typed("y")
+	if _, ok := f.m.overlay.(*machineList); !ok || f.installs() != 1 {
+		t.Errorf("overlay %T, %v", f.m.overlay, f.machines.asked)
+	}
+	// Someone who gives up knows why.
+	f.pick("workbox")
+	f.typed("y")
+	f.send(installDoneMsg{id: "workbox", err: ErrGaveUp})
+	if _, ok := f.m.overlay.(*machineList); !ok {
+		t.Errorf("overlay %T", f.m.overlay)
+	}
+}
+
+// The question follows the login that found out, without another.
+func TestALoginThatFindsNoFloeLeadsToTheQuestion(t *testing.T) {
+	f := newFleet(t, "workbox")
+	f.set("workbox", MachineNeedsLogin, nil)
+	f.pick("workbox")
+	for i := range f.machines.list.Machines {
+		f.machines.list.Machines[i].Fix, f.machines.list.Machines[i].State = toInstall, MachineStuck
+	}
+	f.send(loginDoneMsg{err: errors.New("no floe")})
+	if _, ok := f.m.overlay.(*machineFix); !ok {
+		t.Errorf("overlay %T", f.m.overlay)
+	}
+}
+
+func TestAdviceFitsSmallTerminals(t *testing.T) {
+	long := Fix{Note: strings.Repeat("floe on workbox is v1.0.0, from Homebrew. ", 6) + "\nbrew update && brew upgrade floe"}
+	for _, size := range [][2]int{{120, 30}, {80, 24}, {40, 12}, {20, 8}, {10, 3}, {8, 1}} {
+		f := newFleet(t, "workbox")
+		f.stuck("workbox", long)
+		f.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		f.pick("workbox")
+		if _, ok := f.m.overlay.(*machineFix); !ok {
+			t.Fatalf("%v: overlay %T", size, f.m.overlay)
+		}
+		for range 40 {
+			f.key(tea.Key{Code: tea.KeyDown})
+			f.lines()
+		}
+		if text := strings.Join(f.lines(), "\n"); size[0] >= 40 && !strings.Contains(text, "upgrade floe") {
+			t.Errorf("%v: the end cannot be reached:\n%s", size, text)
 		}
 	}
 }

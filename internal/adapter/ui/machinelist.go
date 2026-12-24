@@ -269,7 +269,14 @@ func (o *machineList) note(m Model, id string) (text, hint string, fg color.Colo
 	case MachineNeedsLogin:
 		hint = "enter logs in · e edits address"
 	case MachineStuck:
-		hint = "enter tries again · e edits address"
+		switch {
+		case s.Fix.Verb != "":
+			hint = "enter " + s.Fix.Verb + "s it, after asking"
+		case s.Fix.Note != "":
+			hint = "enter says what to do"
+		default:
+			hint = "enter tries again · e edits address"
+		}
 	case MachineConnected:
 		if s.Same != "" {
 			return "It is " + s.Same + ".", "", t.BarDim

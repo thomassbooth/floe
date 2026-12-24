@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"io"
+	"os/signal"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -44,6 +48,9 @@ func (s savedMachines) List() ui.MachineList {
 			Host:    m.Host,
 		}
 		saved.State, saved.Status = describe(m.State)
+		if m.Need != nil {
+			saved.Fix = fixOf(m.Name, m.Need)
+		}
 		switch {
 		case m.Here:
 			saved.Same = "the machine floe runs on"
@@ -82,6 +89,48 @@ func (savedMachines) SuggestName(address string) (string, error) { return machin
 
 // Login implements ui.Machines.
 func (s savedMachines) Login(id string) tea.ExecCommand { return &login{keeper: s.Keeper, id: id} }
+
+func fixOf(name string, need *machines.Need) ui.Fix {
+	question, note := need.Question(name)
+	if question == "" {
+		return ui.Fix{Note: need.Advice(name)}
+	}
+	return ui.Fix{Question: question, Note: note, Verb: need.Verb()}
+}
+
+// Install implements ui.Machines.
+func (s savedMachines) Install(id string) tea.ExecCommand {
+	in := &installation{login: login{keeper: s.Keeper, id: id}}
+	list, _ := s.Keeper.List()
+	for _, m := range list {
+		if m.ID == id {
+			in.need = m.Need
+		}
+	}
+	return in
+}
+
+// installation is like login. While floe works on it alone, ctrl+c has to end
+// just that.
+type installation struct {
+	login
+	need *machines.Need
+}
+
+// Run implements tea.ExecCommand.
+func (i *installation) Run() error {
+	if i.need == nil {
+		return errors.New("this machine is not what it was; select it again")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT)
+	defer stop()
+	_, _ = io.WriteString(i.out, "\r\n")
+	err := i.keeper.Install(ctx, i.id, i.need, i.out)
+	if errors.Is(err, context.Canceled) {
+		return ui.ErrGaveUp
+	}
+	return err
+}
 
 // login runs while the UI has let go of the terminal.
 type login struct {

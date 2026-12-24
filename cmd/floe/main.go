@@ -31,7 +31,7 @@ func run(args []string) error {
 		return runServer(args[1:])
 	case "bridge":
 		// Started over ssh by floe --remote; not for people to run.
-		return runBridge()
+		return runBridge(args[1:])
 	case "version", "-v", "--version":
 		fmt.Println("floe", release())
 		return nil
