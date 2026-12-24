@@ -121,7 +121,7 @@ func TestTheHooksOfCodexsServerReachTheRightWindow(t *testing.T) {
 			tm.does(2, "draw rest")
 			tm.does(2, "shows "+two)
 			tm.waitStatusOf("1:2", "codex  working")
-			tm.waitSidebar("▌   └ • Survey the tests")
+			tm.waitSidebar("    └ • Survey the tests")
 			tm.staysFor(3*time.Second, "at work for its subagent alone", func() bool {
 				return strings.Contains(tm.agentStatus("1:2"), "codex  working") && strings.Contains(tm.agentStatus("1:1"), "codex  idle")
 			})

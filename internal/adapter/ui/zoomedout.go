@@ -76,12 +76,13 @@ func (m Model) zoomAgents() []zoomAgent {
 			continue
 		}
 		for _, g := range m.sessionGroups(v) {
+			front := v == m.view && g.id == m.snap.Session
 			for _, w := range g.windows {
 				out = append(out, zoomAgent{
 					agentAt: agentAt{on: v, WindowInfo: domain.WindowInfo{
 						Session: g.id, SessionName: g.name, Window: w.ID, Pane: w.Pane, Label: windowName(w), Agent: w.Agent,
 					}},
-					heading: g.name, front: g.front, here: g.front && w.Focused,
+					heading: g.name, front: front, here: front && w.Focused,
 				})
 			}
 		}

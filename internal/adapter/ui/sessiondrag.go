@@ -88,7 +88,7 @@ func (v sidebarView) dropSpot(d *sessionDrag) (sessionSpot, bool) {
 		if to.on != d.at.on || to.session == 0 {
 			continue
 		}
-		if to.window == 0 {
+		if to.window == 0 && !to.idle {
 			heading[to.session] = y
 		}
 		end = max(end, y+1)

@@ -293,9 +293,13 @@ flowchart LR
   agent, in the order that `Server.NextAgent` has on one. Times of agents are by
   the clock of their machine, and `Welcome` has what that says, so the client can
   take off the difference.
-- *The sidebar* has a layout for one machine (`ui/sidebarfit.go`) and one for
-  several (`ui/sidebarmachines.go`), where `fitRows` decides who shows when there
-  is too little room. With no machine saved, all is as if there were no list.
+- *The sidebar* has one layout for one machine or several
+  (`ui/sidebarmachines.go`): a row for each session, agent and machine without
+  sessions to list. Where not all fits, `fitRows` (`ui/sidebarfit.go`)
+  goes through `sidebarSavings`, the least useful lines first and row by row from
+  the bottom, and stops once the rest fits. Only if that is not enough does
+  `leaveOut` choose who shows. With no machine saved, all is as if there were no
+  list.
 - *Zoomed out* (`ui/zoomedout.go`) is an overlay over the whole screen, status bar
   included, with the agents in the order of the sidebar. The windows under it stay
   as they are, so going back is only closing it. Its rows come from one `layout`

@@ -349,7 +349,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
 | Double-click a title bar or tab | Name that window |
 | Double-click a session's name in the sidebar | Rename that session |
-| Click the name of a [machine](#other-machines) in the sidebar | Go to it, connecting first if need be |
+| Click a [machine](#other-machines) without agents in the sidebar | Go to it, connecting first if need be |
 | Click the name of another machine on the status bar | List your machines |
 | Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
@@ -388,10 +388,11 @@ machine in front of you. Only which programs count as
   `avahi-tools`.
 - The status bar begins with the name of the machine you are on, unless it is
   the one in front of you. A click on it opens the list.
-- While agents run on any of your machines, the sidebar shows them all, each
-  machine under its name: this one at the top, then the others in the order of the
-  list, whichever you are on. A click on an agent, a session or the name of a
-  machine goes there. What is on screen stays until that is ready, and what you
+- While agents run on any of your machines, the sidebar shows them all: those of
+  this one at the top, then the others in the order of the list, whichever you are
+  on. A session on another machine says so beside its name, such as `on workbox`. A
+  machine without agents has a line of its own. A click on an agent, a session or
+  such a machine goes there. What is on screen stays until that is ready, and what you
   type on the way goes to it, or nowhere if it cannot be reached.
 - A machine that is not connected shows its state beside its name instead of its
   agents. A click on the name logs in, or tries again and goes there once it
@@ -677,7 +678,8 @@ What you see:
   how long it has waited on its bottom border. The one that `ctrl+b a` or
   `ctrl+b g` goes to next says so there.
 - `✓` marks an agent that finished while you were not looking, until you
-  look. `•` marks one at work, on its tab and in the sidebar.
+  look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
+  windows when there is no sidebar.
 - `~` marks an agent that went quiet after some work while you were not
   looking, until you look. It is done or waiting for an answer: floe cannot
   tell which, so it never says "done" of it and types no prompt into it.
@@ -710,13 +712,17 @@ What you see:
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
   under its name, which has a color of its own and is bold for the session
-  you are in, so an agent waiting elsewhere is in view too. Each
-  agent has its state as a marker, the name of its window and for how long it
-  has been so. `○` is one at rest. Under it are the git branch it works on, such as `⎇ main`,
-  or its directory when there is no branch, such as `notes/`, what it asks,
-  and the subagents it started, as a small tree: `•` at work, `?` asking, `✗`
-  failed, and how many are finished, such as `✓ 2 done`. A bar on the left marks
-  the focused window. Name a window after its
+  you are in, so an agent waiting elsewhere is in view too. Each has a line: the number of its window, its state as a marker,
+  its name and for how long it has been so. One that asks or went quiet is in
+  bold and the color of a warning, and one at rest is dim and has no marker. A bar on
+  the left marks the focused window. Under an agent that failed is the reason, and
+  under any agent are the subagents it started, as a small tree: `•` at
+  work, `?` asking, `✗` failed and `✓` finished. More than three finished ones are
+  counted, such as `✓ 5 done`. With too little room for all that, the sidebar
+  gives up the least useful lines first: agents at rest share one for each session, such
+  as `4 idle`, then subagents are counted, then the blank lines between sessions
+  go. Agents are left out, as `+2 more`, only after that, and those that need you last.
+  Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
   A finished subagent stays listed for about a minute.
   Sessions are listed in the order you made them until you drag one by its

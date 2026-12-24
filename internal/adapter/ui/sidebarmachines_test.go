@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -87,110 +88,93 @@ func (f *fleet) rowOf(text string) int {
 }
 
 func TestTheSidebarShowsEveryMachine(t *testing.T) {
-	f, _ := threeMachines(t, 120, 30)
-	here := "  " + hereName() + " "
-	here += strings.Repeat("─", 30-ansi.StringWidth(here))
+	f, b := threeMachines(t, 120, 30)
 	f.shows(
 		"",
-		here,
-		"",
 		"  floe",
-		"▌ • claude                  2m",
-		"", "",
-		"  workbox ────────────────────",
+		" ▌1 • claude                2m",
 		"",
-		"  work",
-		"  ? claude                  7h",
-		"    Allow rm -rf build?",
+		"  work              on workbox",
+		"  1 ? claude                7h",
 		"",
-		"  second",
-		"  • claude                  5m",
-		"", "",
-		"  buildbox ────── disconnected",
+		"  second            on workbox",
+		"  3 • claude                5m",
+		"",
+		"  buildbox        disconnected",
 	)
-
-	// Machines are kept further apart than sessions while there is room.
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 18})
-	f.shows(
-		"",
-		here,
-		"",
-		"  floe",
-		"▌ • claude                  2m",
-		"",
-		"  workbox ────────────────────",
-		"",
-		"  work",
-		"  ? claude                  7h",
-		"    Allow rm -rf build?",
-		"",
-		"  second",
-		"  • claude                  5m",
-		"",
-		"  buildbox ────── disconnected",
-	)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 15})
-	f.shows(
-		"",
-		here,
-		"  floe",
-		"▌ • claude                  2m",
-		"",
-		"  workbox ────────────────────",
-		"  work",
-		"  ? claude                  7h",
-		"    Allow rm -rf build?",
-		"  second",
-		"  • claude                  5m",
-		"",
-		"  buildbox ────── disconnected",
-	)
-
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	f.set("workbox", MachineNeedsLogin, nil)
 	f.shows(
 		"",
-		here,
+		"  floe",
+		" ▌1 • claude                2m",
+		"",
+		"  workbox          needs login",
+		"  buildbox        disconnected",
+	)
+	// One that is connected and has no agents is still there to go to.
+	f.set("workbox", MachineConnected, b)
+	f.from(b, domain.AgentsChanged{})
+	f.shows(
 		"",
 		"  floe",
-		"▌ • claude                  2m",
-		"", "",
-		"  workbox ──────── needs login",
-		"  buildbox ────── disconnected",
+		" ▌1 • claude                2m",
+		"",
+		"  workbox            no agents",
+		"  buildbox        disconnected",
 	)
 }
 
-func TestTheOpenMachineStandsOutWhereItIs(t *testing.T) {
+func TestMachinesKeepTheirPlaceWhicheverIsOpen(t *testing.T) {
 	f, b := threeMachines(t, 120, 30)
-	accent, plain := f.m.theme.Accent, f.m.theme.SidebarFg
-	f.open("workbox", b, session("work", "claude"))
-	f.settleArea()
-	f.open("buildbox", f.connect("buildbox"), session("main", ""))
-	f.settleArea()
-	h, w, b2 := f.rowOf(hereName()), f.rowOf("workbox"), f.rowOf("buildbox")
-	if h != 1 || w < h || b2 < w {
-		t.Fatalf("this machine is on row %d, workbox on %d, buildbox on %d", h, w, b2)
-	}
 	work := session("work", "claude")
 	work.Windows[0].Agent = ago(blocked, 7*time.Hour)
 	f.open("workbox", b, work)
 	f.settleArea()
-	if got := []int{f.rowOf(hereName()), f.rowOf("workbox"), f.rowOf("buildbox")}; !slices.Equal(got, []int{h, w, b2}) {
-		t.Fatalf("opening another moved them from %v to %v", []int{h, w, b2}, got)
-	}
-	screen := f.screen()
-	if got := fgAt(screen, 2, f.rowOf("workbox")); got != color.Color(accent) {
-		t.Errorf("the open machine is %v", got)
-	}
-	if got, want := fgAt(screen, 2, f.rowOf("workbox")+2), f.m.theme.SidebarSession; got != want {
-		t.Errorf("the session on the screen is %v, want %v", got, want)
-	}
-	// Headings of other machines are plain, and sessions have a color of their own.
-	names := f.m.theme.SidebarSession
-	for name, want := range map[string]color.Color{hereName() + " ─": plain, "floe": names, "second": names} {
-		if got := fgAt(screen, 2, f.rowOf("  "+name)); got != want {
-			t.Errorf("%s is %v, want %v", name, got, want)
+	f.shows(
+		"",
+		"  floe",
+		"  1 • claude                2m",
+		"",
+		"  work              on workbox",
+		" ▌1 ? claude                7h",
+		"",
+		"  second            on workbox",
+		"  3 • claude                5m",
+		"",
+		"  buildbox        disconnected",
+	)
+	screen, th := f.screen(), f.m.theme
+	for text, want := range map[string]color.Color{"  floe": th.SidebarSession, "  work ": th.SidebarSession, "  buildbox": th.BarDim} {
+		if got := fgAt(screen, 2, f.rowOf(text)); got != want {
+			t.Errorf("%q is %v, want %v", text, got, want)
 		}
+	}
+	for text, want := range map[string]bool{"  work ": true, "  floe": false, "  second": false} {
+		if got := screen.CellAt(2, f.rowOf(text)).Style.Attrs&uv.AttrBold != 0; got != want {
+			t.Errorf("%q is bold: %v, want %v", text, got, want)
+		}
+	}
+	if got := fgAt(screen, sidebarWidth-2, f.rowOf("  work ")); got != th.BarDim {
+		t.Errorf("the name of the machine is %v", got)
+	}
+}
+
+func TestLongNamesOfASessionAndItsMachineShareTheLine(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"api", "deploy@build-1.internal", "  api      on build-1.internal"},
+		{"api", "deploy@build-server-eu-west-1.internal", "  api  on build-se…-1.internal"},
+		{"customer-onboarding-redesign", "box", "  customer-onboarding…  on box"},
+		{"customer-onboarding-redesign", "build-server-eu-west-1", "  customer-onb…  on bui…west-1"},
+	} {
+		c := farClient(t, tc[1], 120, 30)
+		got := ansi.Strip(c.m.sessionHeading(c.m.view, sessionGroup{id: 1, name: tc[0]}))
+		if ansi.StringWidth(got) != sidebarWidth || strings.TrimRight(got, " ") != strings.TrimRight(tc[2], " ") {
+			t.Errorf("%q, want %q", got, tc[2])
+		}
+	}
+	c := sidebarClient(t, 120, 30)
+	if got := ansi.Strip(c.m.sessionHeading(c.m.view, sessionGroup{id: 1, name: "customer-onboarding-redesign-2027"})); got != "  customer-onboarding-redesig… " {
+		t.Errorf("%q", got)
 	}
 }
 
@@ -261,12 +245,10 @@ func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
 		h, away := i/2, i%2 == 1
 		f, b := threeMachines(t, 100, h)
 		f.from(b, domain.AgentsChanged{Agents: crowd(12)})
-		open := hereName()
 		if away {
-			open = "workbox"
 			elsewhere := session("elsewhere", "")
 			elsewhere.Session = 9
-			f.open(open, b, elsewhere)
+			f.open("workbox", b, elsewhere)
 			f.settleArea()
 		}
 		got := f.sidebarText()
@@ -274,11 +256,8 @@ func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
 		if len(got) != h-statusBarHeight {
 			t.Fatalf("%d rows on a screen of %d", len(got), h)
 		}
-		if h >= 7 && (!strings.Contains(text, " ? claude") || !strings.Contains(text, " workbox ─")) {
+		if h >= 7 && (!strings.Contains(text, " ? claude") || !strings.Contains(text, " on workbox")) {
 			t.Errorf("height %d leaves out who is blocked:\n%s", h, text)
-		}
-		if h > sidebarMinHeading && !strings.Contains(text, " "+open+" ─") {
-			t.Errorf("height %d leaves out the open machine:\n%s", h, text)
 		}
 		// What shows and what is said to be left out are all there is.
 		shown, more := 0, 0
@@ -320,9 +299,15 @@ func TestManyMachinesLeaveRoomForAgents(t *testing.T) {
 	}
 }
 
+// clickHeading clicks a machine, or the first session on it.
 func (f *fleet) clickHeading(name string) {
 	f.t.Helper()
-	y := f.rowOf(" " + name + " ─")
+	y := slices.IndexFunc(f.sidebarText(), func(l string) bool {
+		return strings.HasPrefix(l+" ", "  "+name+" ") || strings.HasSuffix(l, " on "+name)
+	})
+	if y < 0 {
+		f.t.Fatalf("no %s:\n%s", name, strings.Join(f.sidebarText(), "\n"))
+	}
 	f.press(5, y, 0)
 	f.release(5, y, 0)
 }
@@ -330,6 +315,7 @@ func (f *fleet) clickHeading(name string) {
 func TestAClickOnAMachineGoesStraightToIt(t *testing.T) {
 	f, b := threeMachines(t, 120, 30)
 	home := f.backend
+	f.from(b, domain.AgentsChanged{})
 	home.applied, b.applied = nil, nil
 	f.clickHeading("workbox")
 	if got := sent[domain.AttachSession](b); f.m.overlay != nil || !slices.Equal(got, []domain.AttachSession{{}}) {
@@ -353,11 +339,16 @@ func TestAClickOnAMachineGoesStraightToIt(t *testing.T) {
 	if len(b.applied) != n || f.m.overlay != nil || f.m.view.id != "workbox" {
 		t.Errorf("it did %v, overlay %T", b.applied[n:], f.m.overlay)
 	}
+	agents := domain.AgentsChanged{Agents: []domain.WindowInfo{agentIn(1, "floe", 1, 1, working)}}
+	f.from(b, agents)
+	f.from(home, domain.AgentsChanged{})
+	f.m.lastClick = click{}
 	f.clickHeading(hereName())
 	if f.m.view != f.m.home() || f.m.overlay != nil {
 		t.Errorf("shows %q, overlay %T", f.m.snap.Name, f.m.overlay)
 	}
 	// It is as it was left.
+	f.from(b, domain.AgentsChanged{})
 	f.m.lastClick = click{}
 	f.clickHeading("workbox")
 	if f.m.view.id != "workbox" || f.m.snap.Name != "second" {
@@ -454,7 +445,7 @@ func TestAgesGoByTheClockOfTheirMachine(t *testing.T) {
 	f.set("buildbox", MachineConnected, b)
 	// Blocked for three minutes, by a clock that is an hour ahead.
 	f.from(b, domain.AgentsChanged{Agents: []domain.WindowInfo{agentIn(1, "ci", 1, 1, ago(blocked, 3*time.Minute-time.Hour))}})
-	row := f.rowOf("buildbox") + 3
+	row := f.rowOf("on buildbox") + 1
 	if got := f.sidebarText()[row]; !strings.HasSuffix(got, " 3m") {
 		t.Errorf("it reads %q", got)
 	}
@@ -469,8 +460,8 @@ func TestADraggedSessionStaysOnItsMachine(t *testing.T) {
 	b.applied, f.backend.applied = nil, nil
 	from := f.rowOf("second")
 	f.press(3, from, 0)
-	f.move(3, f.rowOf(" floe"), 0) // over a session of this machine
-	f.release(3, f.rowOf(" floe"), 0)
+	f.move(3, f.rowOf("  floe"), 0) // over a session of this machine
+	f.release(3, f.rowOf("  floe"), 0)
 	if got := sent[domain.MoveSession](b); !slices.Equal(got, []domain.MoveSession{{ID: 2, Before: 1}}) {
 		t.Errorf("moved %+v", got)
 	}

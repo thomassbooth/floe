@@ -228,6 +228,8 @@ const (
 func (m Model) tabMarker(w domain.WindowView) agentLook {
 	t := m.theme
 	agent, hasAgent := titleMarker(w.Agent, t)
+	// Beside the sidebar, which has the same agents, it would only say so twice.
+	hasAgent = hasAgent && m.sessionX == 0
 	switch {
 	case hasAgent && agentRank(w.Agent) <= rankFailed:
 		return agent

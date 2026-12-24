@@ -42,22 +42,16 @@ func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 		t.Errorf("bar = %q", got)
 	}
 	got := c.sidebarText()
-	want := []string{"", "  workbox ────────────────────", "", "  work"}
-	for y, w := range want {
-		if !strings.HasPrefix(got[y], w) {
-			t.Errorf("sidebar row %d = %q, want %q", y, got[y], w)
-		}
+	if want := "  work              on workbox"; got[0] != "" || got[1] != want {
+		t.Errorf("the sidebar starts with %q, want %q", got[:2], want)
 	}
 
 	c.disconnect(true)
 	if got := c.bar(); !strings.HasPrefix(got, "  workbox disconnected  work ") {
 		t.Errorf("bar = %q", got)
 	}
-	if got := c.sidebarText()[1]; got != "  workbox ─────── disconnected" {
-		t.Errorf("heading = %q", got)
-	}
 	c.disconnect(false)
-	if got := c.bar() + c.sidebarText()[1]; strings.Contains(got, disconnected) {
+	if got := c.bar(); strings.Contains(got, disconnected) {
 		t.Errorf("still disconnected: %q", got)
 	}
 }
@@ -104,13 +98,6 @@ func TestALongMachineNameLosesTheUserFirst(t *testing.T) {
 	for width, want := range map[int]string{40: name, 27: "build-server-17.example.com", 12: "build-serve…", 0: ""} {
 		if got := fitMachine(name, width); got != want {
 			t.Errorf("in %d: %q, want %q", width, got, want)
-		}
-	}
-	c := farClient(t, name, 120, 30)
-	for _, away := range []bool{false, true} {
-		c.disconnect(away)
-		if got := c.m.machineHeading(); ansi.StringWidth(got) != sidebarWidth {
-			t.Errorf("the heading takes %d columns: %q", ansi.StringWidth(got), ansi.Strip(got))
 		}
 	}
 }

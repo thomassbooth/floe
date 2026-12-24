@@ -300,8 +300,7 @@ func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
-	// The sidebar goes by the name alone.
-	tm.waitSidebar("▌   " + filepath.Base(repo) + "/")
+	tm.waitUntil("the directory to be known", func(string) bool { return strings.Contains(tm.mustFloe("agent", "list", "--json"), repo) })
 
 	next := tm.agentEvents()
 	ev := next()
@@ -720,7 +719,7 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
-	tm.waitSidebar("▌   ⎇ main")
+	tm.waitBranch("main")
 	tm.waitFor("manual mode on") // its first hook, which forgets descriptions, has run
 
 	tm.floePane("agent", "describe", "Rewriting the parser")
@@ -742,7 +741,7 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.typeLine("work")
 	tm.waitFor("esc to interrupt")
 	tm.hook(1, fmt.Sprintf(`{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":%q}`, side))
-	tm.waitSidebar("▌   ⎇ side")
+	tm.waitUntil("the first to be on side", func(string) bool { return strings.Contains(tm.mustFloe("agent", "list", "--json"), `"branch": "side"`) })
 	if got := prompt(side); !strings.Contains(got, `- 1:1, working, on side, in the same checkout as you`) {
 		t.Fatalf("once the other has moved into the worktree: %s", got)
 	}

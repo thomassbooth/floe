@@ -15,7 +15,8 @@ func TestATurnThatFailsShowsAndSaysWhy(t *testing.T) {
 
 	tm.waitNotification("floe: claude in 1:1 failed: " + overloaded)
 	tm.waitStatus("✗ claude in 1:1 failed: " + overloaded + " · ctrl+b g")
-	tm.waitSidebar("  ✗ claude")
+	tm.waitSidebar("  # ✗ claude")
+	tm.waitSidebar("      " + overloaded)
 	tm.waitStatus("  1 needs you")
 	tm.waitFor("─ " + overloaded + " ─")
 	t.Logf("failed:\n%s", tm.screen())
@@ -30,7 +31,7 @@ func TestATurnThatFailsShowsAndSaysWhy(t *testing.T) {
 
 	// Looking at it puts the user in the know, but does not undo it.
 	tm.prefix("g")
-	tm.waitSidebar("▌ ✗ claude")
+	tm.waitSidebar(" ▌# ✗ claude")
 	tm.waitUntil("the count to go", func(string) bool { return !strings.Contains(tm.statusLine(), "needs you") })
 	tm.prefix("g")
 	tm.waitStatus("no agent is waiting for you")
