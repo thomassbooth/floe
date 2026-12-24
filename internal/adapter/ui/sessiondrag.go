@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -130,7 +129,7 @@ func (m Model) drawDropLine(scr uv.Screen, v sidebarView) {
 	if !ok {
 		return
 	}
-	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg)
+	panel := m.sidebarStyle()
 	line := panel.Render(" ") + panel.Foreground(m.theme.Accent).Render(strings.Repeat("━", sidebarWidth-2)) + panel.Render(" ")
 	uv.NewStyledString(line).Draw(scr, uv.Rect(0, spot.row, sidebarWidth, 1))
 }

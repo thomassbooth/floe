@@ -8,16 +8,15 @@ import (
 )
 
 // waitWholeBox waits for the overlay with title to show row, and checks that
-// none of its edges are cut off.
+// its keys are not cut off.
 func (tm *term) waitWholeBox(title, row, help string) {
 	tm.t.Helper()
 	tm.waitFor(title)
 	tm.waitFor(row)
 	lines := tm.lines()
 	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, title) })
-	left := column(lines[at], title) - 2
 	end := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, help) })
-	if end < 0 || tm.cell(left, at-1) != "╭" || tm.cell(left, end+1) != "╰" {
+	if at < 0 || end < 0 || !strings.Contains(lines[end], "esc ") {
 		tm.t.Fatalf("the list is cut off:\n%s", tm.screen())
 	}
 }
@@ -34,7 +33,7 @@ func TestALongSessionListScrolls(t *testing.T) {
 	// It opens on the current session, the last.
 	tm.waitWholeBox("Sessions", "● 12 ", "enter switch")
 	t.Logf("last:\n%s", tm.screen())
-	tm.waitFor("5 more · ")
+	tm.waitFor("5 more   ")
 
 	tm.send(strings.Repeat("k", 11))
 	tm.waitWholeBox("Sessions", "  1   ", "enter switch")
@@ -60,6 +59,6 @@ func TestALongThemeListScrolls(t *testing.T) {
 	t.Logf("open:\n%s", tm.screen())
 	tm.send(strings.Repeat("j", 40)) // stops at the last
 	tm.waitUntil("the list to scroll", func(s string) bool { return !strings.Contains(s, "●") })
-	tm.waitWholeBox("Themes", " more · ", "enter keep")
+	tm.waitWholeBox("Themes", " more   ", "enter keep")
 	t.Logf("last:\n%s", tm.screen())
 }

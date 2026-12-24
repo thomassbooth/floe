@@ -23,7 +23,7 @@ func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
 	tm.waitFor(" 2 helper ")
 	tm.typeLine("echo still-typing-here")
 	tm.waitFor("still-typing-here")
-	if s := tm.screen(); strings.Contains(s, "╭─ 2 helper") || !strings.HasPrefix(s, "╭─ 1 ") {
+	if s := tm.screen(); strings.Contains(s, "╭─ helper") || !strings.HasPrefix(s, "╭─ ") {
 		t.Fatalf("window 1 should stay in front:\n%s", s)
 	}
 
@@ -32,7 +32,7 @@ func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
 	if out := tm.mustFloe("new-window"); out != "1:3\n" {
 		t.Fatalf("new-window printed %q, want 1:3", out)
 	}
-	tm.waitFor("╭─ 3 ")
+	tm.waitFor(" 3 ")
 	tm.waitPrompts(2)
 	tm.typeLine("echo in-three")
 	tm.waitFor("in-three")
@@ -44,7 +44,7 @@ func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
 
 	// Asked to, a script brings a window to the front.
 	tm.mustFloe("focus-window", "-t", "helper")
-	tm.waitFor("╭─ 2 helper")
+	tm.waitFor(" 2 helper")
 }
 
 func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
@@ -67,7 +67,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 	if win.Target != "1:2" || win.Session != "1" || win.Window != 2 || win.Name != "where" {
 		t.Fatalf("split-right --json: %+v", win)
 	}
-	tm.waitFor("╮╭─ 2 where ")
+	tm.waitFor("╮╭─ where ")
 	tm.waitFor(filepath.Base(dir))
 
 	// Splitting a window named by its name.
@@ -76,7 +76,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 	}
 	tm.waitUntil("window 3 below window 2", func(string) bool {
 		for _, l := range tm.lines() {
-			if column(l, "╭─ 3 sh ") == 50 {
+			if column(l, "╭─ sh ") == 50 {
 				return true
 			}
 		}
@@ -172,7 +172,7 @@ func TestRenameAndKillWindowsFromTheCommandLine(t *testing.T) {
 	tm.waitPrompts(2)
 
 	tm.mustFloe("rename-window", "-t", "1:1", "build", "logs")
-	tm.waitFor("╭─ 1 build logs ")
+	tm.waitFor(" 1 build logs ")
 	tm.mustFloe("kill-window", "-t", "build logs")
 	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, "build logs") })
 	tm.mustFloe("close", "-t", "2")
@@ -187,8 +187,8 @@ func TestCommandsActOnTheWindowTheyRunIn(t *testing.T) {
 	// It prints the new window's target and leaves focus where it is.
 	tm.typeLine(binary + " split-right --no-focus; " + binary + " rename-window mine")
 	tm.waitFor("1:2")
-	tm.waitFor("╭─ 1 mine ")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 1 mine ")
+	tm.waitFor(" 2 sh ")
 	tm.typeLine("echo left-$((3))")
 	tm.waitFor("│left-3")
 	for _, l := range tm.lines() {

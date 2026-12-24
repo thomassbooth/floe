@@ -76,8 +76,8 @@ func TestANewReleaseReplacesAnIdleServer(t *testing.T) {
 	})
 	before := u.pid()
 	tm := launchWith(t, u.options)
-	tm.waitFor("╭─ 1 sh ")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 1 sh ")
+	tm.waitFor(" 2 sh ")
 	if u.pid() == before {
 		t.Error("the old server still runs")
 	}
@@ -94,7 +94,7 @@ func TestANewReleaseAsksBeforeItStopsPrograms(t *testing.T) {
 				if strings.Contains(tt.command, "&") {
 					tm.waitFor("\n│started")
 				} else {
-					tm.waitFor("╭─ 1 sleep ")
+					tm.waitFor(" 1 sleep ")
 				}
 			})
 			before := u.pid()
@@ -114,7 +114,7 @@ func TestANewReleaseAsksBeforeItStopsPrograms(t *testing.T) {
 			tm = launchWith(t, u.options)
 			tm.waitFor("Restart it now? [y/N]")
 			tm.typeLine("y")
-			tm.waitFor("╭─ 1 sh ")
+			tm.waitFor(" 1 sh ")
 			if u.pid() == before {
 				t.Error("the old server still runs")
 			}

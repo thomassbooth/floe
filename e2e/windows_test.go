@@ -134,7 +134,7 @@ func TestDragTitleMovesWindow(t *testing.T) {
 	tm.release(30, 5)
 
 	tm.waitCell(20, 5, "╭")
-	if l := tm.lines()[5]; column(l, "╭┄ 2 sh ") != 20 {
+	if l := tm.lines()[5]; column(l, "╭┄ sh ") != 20 {
 		t.Fatalf("window 2 should start at column 20: %q", l)
 	}
 	t.Logf("after move:\n%s", tm.screen())
@@ -148,7 +148,7 @@ func TestDragWindowStaysOnScreen(t *testing.T) {
 	tm.waitCell(50, 0, "╭")
 	tm.drag(60, 0, 0, 0)
 	tm.waitUntil("window 2 at the left edge", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭┄ 2 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
 	})
 }
 
@@ -182,7 +182,7 @@ func TestMaximizeButton(t *testing.T) {
 	tm.press(94, 0) // the □ of window 2
 	tm.release(94, 0)
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 2 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭─ sh ")
 	})
 	tm.press(94, 0)
 	tm.release(94, 0)
@@ -219,7 +219,7 @@ func TestNewWindowOpensCenteredAtHalfTheWindowArea(t *testing.T) {
 	tm.waitCell(25, 7, "╭")
 	tm.waitCell(74, 20, "╯")
 	t.Logf("new window:\n%s", tm.screen())
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 1 sh ") || !strings.HasSuffix(l, "╮") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ sh ") || !strings.HasSuffix(l, "╮") {
 		t.Fatalf("window 1 should still fill the screen: %q", l)
 	}
 
@@ -282,7 +282,7 @@ func TestMiddleClickingTabClosesWindow(t *testing.T) {
 	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, " 1 sh ") })
 	// Window 2 takes the space back.
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 2 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭─ sh ")
 	})
 	if bar := tm.lines()[29]; strings.Contains(bar, "1 sh") || !strings.Contains(bar, "2 sh") {
 		t.Fatalf("status bar = %q", bar)

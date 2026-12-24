@@ -14,9 +14,9 @@ import (
 
 func (m Model) statusBar(width int) (line string, spots barSpots) {
 	t := m.theme
-	bar := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	bar := m.barStyle()
 	dim := bar.Foreground(t.BarDim)
-	badge := m.badgeStyle()
+	mode := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true).Padding(0, 1)
 
 	machine := m.machineLabel(width)
 	machineW := lipgloss.Width(machine)
@@ -26,36 +26,36 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	}
 	var left strings.Builder
 	left.WriteString(machine)
-	left.WriteString(badge.Render(m.sessionLabel()))
-	left.WriteString(bar.Render(" "))
+	left.WriteString(m.badge())
 	tabs := m.statusTabs()
+	if len(tabs) > 0 {
+		left.WriteString(bar.Render(strings.Repeat(" ", tabs[0].x0-lipgloss.Width(left.String()))))
+	}
 	for _, tab := range tabs {
-		style := dim
+		number, name := dim, dim
 		switch {
 		case tab.window.Focused:
-			style = bar.Background(t.ActiveTabBg).Bold(true)
+			number, name = bar.Foreground(t.Accent).Bold(true), bar.Bold(true)
 		case tab.window.Minimized:
-			style = dim.Italic(true)
+			name = dim.Italic(true)
 		}
-		left.WriteString(style.Render(tab.label))
+		id, rest, _ := strings.Cut(tab.label[1:], " ")
+		left.WriteString(bar.Render(" ") + number.Render(id) + name.Render(" "+rest))
 		if tab.marker.marker != "" {
-			left.WriteString(style.Render(" "))
-			mark := style.Foreground(tab.marker.color).Bold(tab.marker.bold)
-			// The accent can be faint on the focused tab's background.
-			if tab.window.Focused && tab.marker.color == t.Accent {
-				mark = style
-			}
-			left.WriteString(mark.Render(tab.marker.marker))
+			left.WriteString(bar.Render(" ") + bar.Foreground(tab.marker.color).Bold(tab.marker.bold).Render(tab.marker.marker))
 		}
-		left.WriteString(style.Render(" "))
+		left.WriteString(bar.Render(" "))
 	}
 
 	// It covers every connected machine, as the sidebar does.
 	// The agent count leads the right side so it stays when the rest is cut.
-	agents := countAgents(infos(m.allAgents()), 0).render(bar, t, false)
+	var agents string
+	if n := countAgents(infos(m.allAgents()), 0).needYou(); n > 0 {
+		agents = bar.Foreground(t.Warn).Bold(true).Render(needYou(n))
+	}
 	var lead string
 	if agents != "" {
-		lead = agents + bar.Render("  ")
+		lead = agents + bar.Render("   ")
 	}
 	var right, toggle string
 	// A message outranks the count, which outranks the rest of the right.
@@ -77,17 +77,18 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	case message:
 	case m.keys.Mode() == input.Prefix:
 		// The full list is in the which-key popup.
-		right = badge.Render("PREFIX") + dim.Render(" esc cancel ")
+		right = bar.Foreground(t.Accent).Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" then a key") +
+			bar.Render(helpGap) + bar.Bold(true).Render("esc") + dim.Render(" cancel  ")
 	case m.keys.Mode() == input.Repeat:
-		right = badge.Render("REPEAT") + bar.Render(" ") + hints(m.keys.Keymap().Bindings, bar, dim, true) + dim.Render("· any other key exits ")
+		right = mode.Render("REPEAT") + bar.Render(" ") + hints(m.keys.Keymap().Bindings, bar, dim, true) + dim.Render("· any other key exits ")
 	case m.keys.Mode() == input.Arrange:
 		// The badge doubles as the button that leaves arrange mode.
-		toggle = badge.Render("ARRANGE")
+		toggle = mode.Render("ARRANGE")
 		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Arrange, bar, dim, false)
 	default:
 		plain = true
-		toggle = bar.Background(t.ActiveTabBg).Render(" arrange ")
-		right = toggle + bar.Render("  ") + bar.Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" prefix ")
+		toggle = dim.Render(" arrange ")
+		right = toggle + bar.Render("  ") + bar.Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" keys  ")
 	}
 
 	l := left.String()
@@ -104,7 +105,12 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	}
 	if need > 0 && lipgloss.Width(l)+need > width {
 		// Which machine this is, and that it is gone, outrank the rest.
-		l = ansi.Truncate(l, max(width-need, least), dim.Render("…"))
+		room := max(width-need, least)
+		mark := dim.Render("…")
+		if strings.HasSuffix(ansi.Strip(ansi.Truncate(l, room-1, "")), "…") {
+			mark = "" // a long name is cut off right there
+		}
+		l = ansi.Truncate(l, room, mark)
 	}
 	spots.machine = newSpan(0, machineW, lipgloss.Width(l))
 	spots.badge = newSpan(machineW, m.badgeWidth(), lipgloss.Width(l))
@@ -196,7 +202,8 @@ func (m Model) statusTabs() []statusTab {
 	windows := slices.Clone(m.snap.Windows)
 	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
 
-	x := lipgloss.Width(m.machineLabel(m.width)) + m.badgeWidth() + 1
+	// Beside the sidebar, they start under the windows.
+	x := max(lipgloss.Width(m.machineLabel(m.width))+m.badgeWidth(), m.sessionX+1)
 	tabs := make([]statusTab, len(windows))
 	for i, w := range windows {
 		label := ansi.Truncate(" "+windowLabel(w), maxTabLabel, "…")
@@ -218,12 +225,16 @@ func (m Model) sessionLabel() string {
 	return m.snap.Name
 }
 
-func (m Model) badgeWidth() int {
-	return lipgloss.Width(m.badgeStyle().Render(m.sessionLabel()))
-}
+func (m Model) badgeWidth() int { return lipgloss.Width(m.badge()) }
 
-func (m Model) badgeStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Background(m.theme.Accent).Foreground(m.theme.BadgeFg).Bold(true).Padding(0, 1)
+// badge names the session.
+func (m Model) badge() string {
+	bar := m.barStyle()
+	margin := barMargin
+	if m.machine.Name != "" {
+		margin = 1
+	}
+	return bar.Render(strings.Repeat(" ", margin)) + bar.Foreground(m.theme.Accent).Bold(true).Render(m.sessionLabel()) + bar.Render("  ")
 }
 
 type hint struct {
@@ -244,11 +255,11 @@ func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 		name := b.Help
 		switch b.Command.(type) {
 		case domain.FocusDirection:
-			name = "focus"
+			name = "window that way"
 		case domain.ResizeWindow:
 			name = "resize"
 		case domain.CycleSession:
-			name = "prev/next"
+			name = "prev, next session"
 		}
 		if i, ok := index[name]; ok {
 			list[i].keys = append(list[i].keys, b.Keys[0])

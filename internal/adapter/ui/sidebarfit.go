@@ -3,8 +3,6 @@ package ui
 import (
 	"fmt"
 	"strings"
-
-	"charm.land/lipgloss/v2"
 )
 
 // sidebarBlock is lines that show or hide together, such as an entry.
@@ -20,9 +18,8 @@ type sidebarBlock struct {
 // oneMachineLayout lists the sessions of the machine on the screen, for when
 // there is no other.
 func (m Model) oneMachineLayout() sidebarView {
-	t := m.theme
 	height := m.statusBarRow()
-	panel := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
+	panel := m.sidebarStyle()
 	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
 	v := sidebarView{rows: map[int]sidebarTarget{}}
 
@@ -36,12 +33,13 @@ func (m Model) oneMachineLayout() sidebarView {
 			head = len(blocks)
 		}
 		blocks = append(blocks, sidebarBlock{lines: []string{m.sessionHeading(m.view, g)}, to: to, gap: len(blocks) > 0})
-		for _, w := range g.windows {
+		for i, w := range g.windows {
 			if w.Focused {
 				focused = len(blocks)
 			}
 			to.window = w.ID
-			blocks = append(blocks, sidebarBlock{lines: m.sidebarEntry(w, now), to: to, gap: true, entry: true})
+			lines, _ := m.sidebarEntry(w, now)
+			blocks = append(blocks, sidebarBlock{lines: lines, to: to, gap: i > 0, entry: true})
 		}
 	}
 	if focused < 0 {
@@ -79,6 +77,12 @@ func (m Model) oneMachineLayout() sidebarView {
 		v.lines = append(v.lines, m.machineHeading(), blank)
 	}
 	room, limit := height-len(v.lines), height
+	if need(len(blocks)-1) > room {
+		// Agents matter more than the lines between them.
+		for i := range blocks {
+			blocks[i].gap = blocks[i].gap && !blocks[i].entry
+		}
+	}
 	if need(len(blocks)-1) > room {
 		room--
 		limit--
@@ -147,7 +151,7 @@ func (m Model) oneMachineLayout() sidebarView {
 		v.lines = append(v.lines, blank)
 	}
 	if hidden > 0 && height > 0 {
-		more := panel.Foreground(t.BarDim).Render(fmt.Sprintf(" +%d more", hidden))
+		more := panel.Foreground(m.theme.BarDim).Render(fmt.Sprintf("  +%d more", hidden))
 		v.lines[height-1] = fill(more, "", panel)
 		delete(v.rows, height-1)
 	}

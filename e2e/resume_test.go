@@ -39,7 +39,7 @@ func TestClaudeGoesBackToItsConversationAfterARestart(t *testing.T) {
 		return started() == "--model best\n--resume fake\n"
 	})
 	again.waitFor("to cancel")
-	again.waitFor("╭─ 1 claude ")
+	again.waitFor(" 1 claude ")
 	if s := again.screen(); strings.Count(s, "claude --resume") > 1 {
 		t.Errorf("the command shows more than once:\n%s", s)
 	}

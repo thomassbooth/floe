@@ -106,7 +106,7 @@ func TestAListStaysOnThisTerminalInASessionLaidOutForABiggerOne(t *testing.T) {
 	c := openTestClient(t)
 	c.change(func(s *domain.Snapshot) { s.Area = domain.Rect{W: 300, H: 100} })
 	c.m.openOverlay(newSwitcher(c.m.sessions))
-	if screen := strings.Join(c.screenAt(80, 24), "\n"); !strings.Contains(screen, "│ Sessions") || !strings.Contains(screen, "esc close │") {
+	if screen := strings.Join(c.screenAt(80, 24), "\n"); !strings.Contains(screen, " Sessions ") || !strings.Contains(screen, " esc close ") {
 		t.Fatalf("the list is off the screen:\n%s", screen)
 	}
 }

@@ -67,11 +67,7 @@ func (m *Model) cancelOverlay() {
 // session, which may be laid out for a bigger one. With a single row on the
 // screen, they cover the status bar.
 func (m Model) overlayArea() domain.Rect {
-	x := m.sessionX
-	if m.width < sidebarMinScreen {
-		x = 0 // the windows are about to move there
-	}
-	return domain.Rect{X: x, W: m.width - x, H: max(m.height-statusBarHeight, 1)}
+	return domain.Rect{W: m.width, H: max(m.height-statusBarHeight, 1)}
 }
 
 // awaiter is an overlay that hears how its commands went, such as a prompt

@@ -38,11 +38,11 @@ func (c *client) disconnect(away bool) {
 
 func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 	c := farClient(t, "workbox", 120, 30)
-	if got := c.bar(); !strings.HasPrefix(got, " workbox  work   1 zsh ") {
+	if got := c.bar(); !strings.HasPrefix(got, "  workbox  work                   1 zsh ") {
 		t.Errorf("bar = %q", got)
 	}
 	got := c.sidebarText()
-	want := []string{"", " workbox ─────────────────────", "", " work"}
+	want := []string{"", "  workbox ────────────────────", "", "  work"}
 	for y, w := range want {
 		if !strings.HasPrefix(got[y], w) {
 			t.Errorf("sidebar row %d = %q, want %q", y, got[y], w)
@@ -50,10 +50,10 @@ func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 	}
 
 	c.disconnect(true)
-	if got := c.bar(); !strings.HasPrefix(got, " workbox disconnected  work ") {
+	if got := c.bar(); !strings.HasPrefix(got, "  workbox disconnected  work ") {
 		t.Errorf("bar = %q", got)
 	}
-	if got := c.sidebarText()[1]; got != " workbox ──────── disconnected" {
+	if got := c.sidebarText()[1]; got != "  workbox ─────── disconnected" {
 		t.Errorf("heading = %q", got)
 	}
 	c.disconnect(false)
@@ -65,10 +65,10 @@ func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 // Everything but the name takes what it says of windows from the same layout.
 func TestWithoutAMachineToNameTheScreenIsAsItWas(t *testing.T) {
 	c := sidebarClient(t, 120, 30)
-	if got := c.bar(); !strings.HasPrefix(got, " work   1 zsh ") {
+	if got := c.bar(); !strings.HasPrefix(got, "  work                            1 zsh ") {
 		t.Errorf("bar = %q", got)
 	}
-	if got := c.sidebarText()[sidebarPadTop]; !strings.HasPrefix(got, " work ") {
+	if got := c.sidebarText()[sidebarPadTop]; !strings.HasPrefix(got, "  work") {
 		t.Errorf("first heading = %q", got)
 	}
 	if got := c.m.View().WindowTitle; got != "floe" {
@@ -88,10 +88,10 @@ func TestADisconnectedMachineShowsHoweverNarrowTheBar(t *testing.T) {
 				if ansi.StringWidth(got) != w {
 					t.Fatalf("at %d columns the bar takes %d: %q", w, ansi.StringWidth(got), got)
 				}
-				if !strings.Contains(got, " "+disconnected+" ") {
+				if !strings.Contains(got, " "+disconnected) {
 					t.Fatalf("at %d columns: %q", w, got)
 				}
-				if name == "workbox" && w >= 28 && !strings.HasPrefix(got, " workbox ") {
+				if name == "workbox" && w >= 28 && !strings.HasPrefix(got, "  workbox ") {
 					t.Fatalf("at %d columns: %q", w, got)
 				}
 			}

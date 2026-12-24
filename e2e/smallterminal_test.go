@@ -15,7 +15,7 @@ func (tm *term) shrink(name string, w, h int) {
 	tm.waitUntil("floe to fit the terminal", func(string) bool {
 		lines := tm.lines()
 		framed := h < 4 || strings.HasSuffix(lines[0], "╮")
-		return framed && strings.HasPrefix(lines[h-1], " "+name)
+		return framed && strings.HasPrefix(lines[h-1], "  "+name)
 	})
 }
 
@@ -36,7 +36,7 @@ func TestASessionListShowsInASmallTerminal(t *testing.T) {
 			tm.send("\r")
 			tm.waitUntil("the switch to bb", func(string) bool {
 				lines := tm.lines()
-				return strings.HasPrefix(lines[len(lines)-1], " bb")
+				return strings.HasPrefix(lines[len(lines)-1], "  bb")
 			})
 		})
 	}
@@ -98,7 +98,7 @@ func TestAListWithNoRoomAtAllDoesNotTakeTheKeys(t *testing.T) {
 			}
 			tm.send("x=o; echo t${x}ld")
 			// Or floe could hear of the size first, and rightly open the list.
-			tm.waitFor("│d ") // the last letter, wrapped
+			tm.waitFor("│d") // the last letter, wrapped
 			tm.resize(80, 24)
 			// Run any sooner, its output would break where the window was narrow.
 			tm.waitFor("_ □ ×")

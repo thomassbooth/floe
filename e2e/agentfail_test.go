@@ -15,8 +15,8 @@ func TestATurnThatFailsShowsAndSaysWhy(t *testing.T) {
 
 	tm.waitNotification("floe: claude in 1:1 failed: " + overloaded)
 	tm.waitStatus("✗ claude in 1:1 failed: " + overloaded + " · ctrl+b g")
-	tm.waitSidebar(" ✗ 1 claude")
-	tm.waitStatus("✗ 1")
+	tm.waitSidebar("  ✗ claude")
+	tm.waitStatus("  1 needs you")
 	tm.waitFor("─ " + overloaded + " ─")
 	t.Logf("failed:\n%s", tm.screen())
 	if out := tm.agentStatus("1:1"); !strings.Contains(out, "claude  failed") || !strings.Contains(out, overloaded) {
@@ -24,14 +24,14 @@ func TestATurnThatFailsShowsAndSaysWhy(t *testing.T) {
 	}
 
 	tm.prefix("w")
-	tm.waitFor("✗ failed  1:1")
+	tm.waitFor("Failed")
 	tm.send("\x1b")
-	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "Agents · 1") })
+	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "Agents  1") })
 
 	// Looking at it puts the user in the know, but does not undo it.
 	tm.prefix("g")
-	tm.waitSidebar("▌✗ 1 claude")
-	tm.waitUntil("the count to go", func(string) bool { return !strings.Contains(tm.statusLine(), "✗ 1") })
+	tm.waitSidebar("▌ ✗ claude")
+	tm.waitUntil("the count to go", func(string) bool { return !strings.Contains(tm.statusLine(), "needs you") })
 	tm.prefix("g")
 	tm.waitStatus("no agent is waiting for you")
 	tm.waitStatusOf("1:1", "failed")

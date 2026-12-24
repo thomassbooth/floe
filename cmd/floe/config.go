@@ -13,7 +13,7 @@ type configSource struct{ files *settings.Files }
 func openConfig() configSource {
 	return configSource{settings.OpenFiles(settings.Defaults{
 		Animations:   !overSSH(),
-		DimUnfocused: true,
+		DimUnfocused: false,
 		FPS:          ui.DefaultFPS,
 		Notify:       true,
 		Sidebar:      true,

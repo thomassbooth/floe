@@ -18,6 +18,7 @@ var colorSettings = map[string]func(*Theme) *color.Color{
 	"border":            func(t *Theme) *color.Color { return &t.Border },
 	"title":             func(t *Theme) *color.Color { return &t.Title },
 	"bar-bg":            func(t *Theme) *color.Color { return &t.BarBg },
+	"panel-bg":          func(t *Theme) *color.Color { return &t.PanelBg },
 	"bar-fg":            func(t *Theme) *color.Color { return &t.BarFg },
 	"bar-dim":           func(t *Theme) *color.Color { return &t.BarDim },
 	"badge-fg":          func(t *Theme) *color.Color { return &t.BadgeFg },
@@ -32,7 +33,8 @@ var colorSettings = map[string]func(*Theme) *color.Color{
 
 // Parse reads a custom theme called name from its file: one "setting value"
 // per line, # for comments. Colors left out come from the base theme
-// (Default if none), except the sidebar's, which follow the theme's bar.
+// (Default if none), except the popups' and the sidebar's, which follow the
+// rest of the theme.
 // It returns every problem found, each naming its line.
 //
 //	label       Midnight

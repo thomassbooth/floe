@@ -3,7 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
-	"image/color"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -75,8 +75,11 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	if d, ok := m.windowDrag(); ok && d.zone != domain.ZoneNone {
 		m.drawZone(canvas, d.zone.Rect(m.snap.Area))
 	}
+	if m.dimmed() {
+		dimCanvas(canvas)
+	}
 	if m.keys.Mode() == input.Prefix {
-		m.drawWhichKey(canvas, m.snap.Area)
+		m.drawWhichKey(canvas)
 	}
 
 	line, _ := m.statusBar(m.width)
@@ -116,15 +119,11 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		}
 	}
 
-	// A blocked agent's window stands out unless it has focus, which says
-	// someone is already looking at it.
-	blocked := w.Agent.State == domain.AgentBlocked
+	// Only focus colors the frame. An agent that wants someone says so in the
+	// title and at the bottom.
 	style := uv.Style{Fg: m.theme.Border}
-	switch {
-	case w.Focused:
+	if w.Focused {
 		style.Fg = m.theme.Accent
-	case blocked:
-		style.Fg = m.theme.Warn
 	}
 	b := roundedBorder
 	d, dragging := m.windowDrag()
@@ -154,7 +153,8 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	set(right, bottom, b.bottomRight)
 
 	titleEnd := right - 1
-	if b, ok := buttons(f); ok {
+	if b, ok := buttons(w); ok {
+		style.Fg = m.theme.Title
 		set(b.minimize-1, f.Y, " ")
 		set(b.minimize, f.Y, "_")
 		set(b.maximize-1, f.Y, " ")
@@ -165,62 +165,117 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		titleEnd = b.minimize - 2
 	}
 	switch {
-	case blocked:
-		m.drawAgentNote(scr, w, cmp.Or(w.Agent.Message, "waiting for you"), m.theme.Warn)
+	case w.Agent.State == domain.AgentBlocked:
+		m.drawWaiting(scr, w)
 	case w.Agent.Failed:
-		m.drawAgentNote(scr, w, cmp.Or(w.Agent.Message, "failed"), m.theme.Error)
+		note := lipgloss.NewStyle().Foreground(m.theme.Error)
+		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message, "failed")+" ", m.bottomRoom(w), "… ")))
 	}
-	room := titleEnd - (f.X + 2)
-	if room < 3 {
-		return
+	if w.Pinned && titleEnd-(f.X+2) >= lipgloss.Width(pinnedLabel)+minTitle {
+		titleEnd -= lipgloss.Width(pinnedLabel)
+		label := lipgloss.NewStyle().Foreground(m.theme.Title).Render(pinnedLabel)
+		uv.NewStyledString(label).Draw(scr, uv.Rect(titleEnd, f.Y, lipgloss.Width(pinnedLabel), 1))
+		titleEnd--
 	}
-	titleStyle := lipgloss.NewStyle().Foreground(m.theme.Title)
-	switch {
-	case w.Focused:
-		titleStyle = titleStyle.Foreground(m.theme.Accent).Bold(true)
-	case blocked:
-		titleStyle = titleStyle.Foreground(m.theme.Warn)
+	if title := m.windowTitle(w, titleEnd-(f.X+2)); title != "" {
+		uv.NewStyledString(title).Draw(scr, uv.Rect(f.X+2, f.Y, lipgloss.Width(title), 1))
 	}
-	// The agent's marker is never cut off: the label gives way first.
-	var marker string
-	if look, ok := titleMarker(w.Agent, m.theme); ok && room >= 5 {
-		marker = lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + titleStyle.Render(" ")
-		room -= lipgloss.Width(look.marker) + 1
-	}
-	title := titleStyle.Render(ansi.Truncate(" "+windowLabel(w)+" ", room, "… ")) + marker
-	area := uv.Rect(f.X+2, f.Y, lipgloss.Width(title), 1)
-	uv.NewStyledString(title).Draw(scr, area)
 }
 
-// drawAgentNote writes what a blocked agent asks, or why one failed, on its
-// bottom border, so it can be read without switching to the window.
-func (m Model) drawAgentNote(scr uv.Screen, w domain.WindowView, text string, fg color.Color) {
-	f := w.Frame
-	// Keep clear of the corners and the scroll marker.
-	room := f.W - 4
+const (
+	pinnedLabel = " pinned "
+	// minTitle is what a title gets before anything is put beside it.
+	minTitle = 12
+)
+
+// windowTitle is what wants someone, the name and then, quieter, the program
+// or the kind of agent. That goes first when there is too little room, and what
+// wants someone is never cut off.
+func (m Model) windowTitle(w domain.WindowView, room int) string {
+	if room < 3 {
+		return ""
+	}
+	quiet := lipgloss.NewStyle().Foreground(m.theme.Title)
+	style := quiet
+	switch {
+	case w.Focused:
+		style = style.Foreground(m.ink()).Bold(true)
+	case w.Agent.State == domain.AgentBlocked:
+		style = style.Foreground(m.theme.Warn).Bold(true)
+	}
+	title := style.Render(" ")
+	room -= 2 // the spaces around it
+	if look, ok := titleMarker(w.Agent, m.theme); ok && look.marker != workingMarker && room >= 3 {
+		title += lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + style.Render(" ")
+		room -= lipgloss.Width(look.marker) + 1
+	}
+	name := windowName(w)
+	title += style.Render(shorten(name, room))
+	if kind := windowKind(w); kind != "" && lipgloss.Width(name+" "+kind) <= room {
+		title += quiet.Render(" " + kind)
+	}
+	return title + style.Render(" ")
+}
+
+// bottomRoom keeps clear of the corners and the scroll marker.
+func (m Model) bottomRoom(w domain.WindowView) int {
+	room := w.Frame.W - 4
 	if m.scroll[w.Pane] > 0 {
 		room -= lipgloss.Width(fmt.Sprintf(" ↑ %d ", m.scroll[w.Pane])) + 1
 	}
-	if room < 8 {
-		return
-	}
-	style := lipgloss.NewStyle().Foreground(fg)
-	label := ansi.Truncate(" "+text+" ", room, "… ")
-	area := uv.Rect(f.X+2, f.Bottom()-1, lipgloss.Width(label), 1)
-	uv.NewStyledString(style.Render(label)).Draw(scr, area)
+	return room
 }
 
-const pinMarker = "◆"
+func (m Model) drawOnBottom(scr uv.Screen, w domain.WindowView, label string) {
+	if m.bottomRoom(w) >= 8 {
+		uv.NewStyledString(label).Draw(scr, uv.Rect(w.Frame.X+2, w.Frame.Bottom()-1, lipgloss.Width(label), 1))
+	}
+}
 
+// drawWaiting says how long an agent has waited for someone, which matters most
+// with several of them, and which key goes to it if it is the next.
+func (m Model) drawWaiting(scr uv.Screen, w domain.WindowView) {
+	room := m.bottomRoom(w)
+	text := " waiting for you "
+	if age := agentAge(w.Agent.Since, m.now().Add(m.clockAhead)); age != "" {
+		text = " waiting " + age + " "
+	}
+	text = ansi.Truncate(text, room, "… ")
+	m.drawOnBottom(scr, w, lipgloss.NewStyle().Foreground(m.theme.Warn).Render(text))
+
+	key := m.bindingKey("next-agent")
+	if w.Focused || key == "" || m.scroll[w.Pane] > 0 {
+		return
+	}
+	hint := lipgloss.NewStyle().Foreground(m.ink()).Bold(true).Render(" "+key) + lipgloss.NewStyle().Foreground(m.theme.Title).Render(" answer ")
+	width := lipgloss.Width(hint)
+	if lipgloss.Width(text)+2+width > room {
+		return
+	}
+	if next, ok := m.nextAgent(); !ok || next.on != m.view || next.Pane != w.Pane {
+		return
+	}
+	uv.NewStyledString(hint).Draw(scr, uv.Rect(w.Frame.Right()-2-width, w.Frame.Bottom()-1, width, 1))
+}
+
+func windowName(w domain.WindowView) string { return cmp.Or(w.Name, w.Title) }
+
+// windowKind is the kind of agent in a window, or else the program, unless the
+// name says it already.
+func windowKind(w domain.WindowView) string {
+	kind := w.Agent.Kind
+	if kind == "" {
+		kind = w.Title
+	}
+	if strings.Contains(strings.ToLower(windowName(w)), strings.ToLower(kind)) {
+		return ""
+	}
+	return kind
+}
+
+// windowLabel has the number to go by in commands and in the tabs.
 func windowLabel(w domain.WindowView) string {
-	name := w.Name
-	if name == "" {
-		name = w.Title
-	}
-	if w.Pinned {
-		return fmt.Sprintf("%d %s %s", w.ID, pinMarker, name)
-	}
-	return fmt.Sprintf("%d %s", w.ID, name)
+	return fmt.Sprintf("%d %s", w.ID, windowName(w))
 }
 
 func (m Model) allMinimized() bool {

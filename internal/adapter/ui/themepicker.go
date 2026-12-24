@@ -58,7 +58,7 @@ func (p *themePicker) current() theme.Theme {
 	return p.themes[p.selected]
 }
 
-const themePickerHelp = "↑↓ preview · enter keep · esc cancel"
+var themePickerHelp = keyHelp{{"enter", "keep"}, {"jk", "preview"}, {"esc", "cancel"}}
 
 func (*themePicker) paste(string) {}
 
@@ -78,15 +78,12 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	p.top = from
 	box.narrow(labelW+4+swatchW+1, help)
 	inner := box.inner
-	swatched := inner >= minFramedList
+	swatched := inner >= minPaddedList
 	if !swatched {
 		swatchW = 0 // the names need the room
 	}
 
-	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
-	selected := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
-
-	var rows []string
+	var rows []listRow
 	for i, th := range p.themes[from:to] {
 		marker := " "
 		if th.Name == p.original.Name {
@@ -95,9 +92,9 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		label := " " + marker + " " + th.Label
 		label = ansi.Truncate(label, inner-swatchW-1, "…")
 		gap := strings.Repeat(" ", max(inner-swatchW-1-lipgloss.Width(label), 0))
-		style := panel
+		style := panelStyle(t)
 		if from+i == p.selected {
-			style = selected
+			style = selectedStyle(t)
 		}
 		var swatches strings.Builder
 		if swatched {
@@ -105,7 +102,7 @@ func (p *themePicker) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 				swatches.WriteString(lipgloss.NewStyle().Background(c).Render("  "))
 			}
 		}
-		rows = append(rows, style.Render(label+gap)+swatches.String()+style.Render(" "))
+		rows = append(rows, listRow{text: style.Render(label+gap) + swatches.String() + style.Render(" "), selected: from+i == p.selected})
 	}
 	lines, _ := box.lines("Themes", rows, help)
 	box.draw(scr, lines)

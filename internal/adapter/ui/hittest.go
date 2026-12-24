@@ -22,13 +22,15 @@ type target struct {
 
 const minButtonsWidth = 16
 
-// titleButtons sit at the right of the top border as " _ □ × ─╮".
+// titleButtons sit at the right of the focused window's top border as
+// " _ □ × ─╮". The others have none, to be clicked by accident or otherwise.
 type titleButtons struct {
 	minimize, maximize, close int
 }
 
-func buttons(f domain.Rect) (titleButtons, bool) {
-	if f.W < minButtonsWidth {
+func buttons(w domain.WindowView) (titleButtons, bool) {
+	f := w.Frame
+	if !w.Focused || f.W < minButtonsWidth {
 		return titleButtons{}, false
 	}
 	corner := f.Right() - 1
@@ -47,7 +49,7 @@ func (m Model) targetAt(x, y int) (target, bool) {
 	top, bottom := y == f.Y, y == f.Bottom()-1
 
 	if top {
-		if b, ok := buttons(f); ok {
+		if b, ok := buttons(w); ok {
 			switch {
 			case x >= b.close-1 && x <= b.close+1:
 				return target{window: w, part: partClose}, true

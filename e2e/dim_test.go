@@ -44,8 +44,15 @@ func (tm *term) waitFaint(text string, faint bool) {
 	})
 }
 
+func launchDimming(t *testing.T) *term {
+	t.Helper()
+	config := t.TempDir()
+	writeConfig(t, config, "animations off\ndim-unfocused on\n")
+	return launchWith(t, options{w: 100, h: 30, config: config, animate: true})
+}
+
 func TestUnfocusedWindowsAreDimmed(t *testing.T) {
-	tm := launch(t, 100, 30)
+	tm := launchDimming(t)
 	tm.waitPrompts(1)
 	tm.typeLine("echo left-$((1+1))")
 	tm.waitFor("left-2")
@@ -68,7 +75,7 @@ func TestUnfocusedWindowsAreDimmed(t *testing.T) {
 }
 
 func TestDimmingKeepsAProgramsColorsAndOverridesBold(t *testing.T) {
-	tm := launch(t, 100, 30)
+	tm := launchDimming(t)
 	tm.waitPrompts(1)
 	tm.typeLine(`printf '\033[1;38;2;10;200;30mgreen-%s\033[0m\n' bold`)
 	tm.waitFor("green-bold")
@@ -91,10 +98,8 @@ func TestDimmingKeepsAProgramsColorsAndOverridesBold(t *testing.T) {
 	}
 }
 
-func TestDimmingCanBeTurnedOff(t *testing.T) {
-	config := t.TempDir()
-	writeConfig(t, config, "animations off\ndim-unfocused off\n")
-	tm := launchWith(t, options{w: 100, h: 30, config: config, animate: true})
+func TestWindowsAreNotDimmedUnlessAskedFor(t *testing.T) {
+	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 	tm.typeLine("echo left-$((1+1))")
 	tm.waitFor("left-2")

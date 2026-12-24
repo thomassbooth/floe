@@ -28,12 +28,20 @@ func pinnedOverOne(t *testing.T) (tm *term, x, y int) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.prefix("c")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
 	tm.prefix("p")
-	tm.waitFor("╭─ 2 ◆ sh ")
-	x, y = tm.find("╭─ 2 ◆ sh ")
+	tm.waitFor(" pinned ")
+	x, y = tm.pinnedAt()
 	return tm, x, y
+}
+
+// pinnedAt is where the corner of the pinned window is.
+func (tm *term) pinnedAt() (x, y int) {
+	tm.t.Helper()
+	x, y = tm.find(" pinned ")
+	before := string([]rune(tm.lines()[y])[:x])
+	return column(before, before[strings.LastIndexAny(before, "╭"):]), y
 }
 
 func TestPinnedWindowStaysOnTopOfTheFocusedOne(t *testing.T) {
@@ -46,7 +54,7 @@ func TestPinnedWindowStaysOnTopOfTheFocusedOne(t *testing.T) {
 	if lx, _ := tm.find("typed-2"); lx >= x {
 		t.Fatalf("typing should go to window 1:\n%s", tm.screen())
 	}
-	if got, gy := tm.find("╭─ 2 ◆ sh "); got != x || gy != y {
+	if got, gy := tm.pinnedAt(); got != x || gy != y {
 		t.Fatalf("window 2 should stay where it was, on top:\n%s", tm.screen())
 	}
 
@@ -62,17 +70,17 @@ func TestPinnedWindowStaysOnTopOfTheFocusedOne(t *testing.T) {
 func TestPinnedWindowFloatsOverAMaximizedOne(t *testing.T) {
 	tm := twoWindows(t)
 	tm.prefix("c")
-	tm.waitFor("╭─ 3 sh ")
+	tm.waitFor(" 3 sh ")
 	tm.waitPrompts(3)
 	tm.prefix("p")
-	tm.waitFor("╭─ 3 ◆ sh ")
+	tm.waitFor(" pinned ")
 	tm.click(column(tm.lines()[29], "2 sh"), 29)
 	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 sh") })
 
 	tm.prefix("z")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.waitCell(0, 0, "╭")
-	if !strings.Contains(tm.screen(), "╭─ 3 ◆ sh ") {
+	if !strings.Contains(tm.screen(), " pinned ") {
 		t.Fatalf("the pinned window should stay in view:\n%s", tm.screen())
 	}
 }
@@ -81,35 +89,29 @@ func TestMaximizedPinnedWindowLetsOthersBeSeen(t *testing.T) {
 	tm, _, _ := pinnedOverOne(t)
 	tm.prefix("z")
 	tm.waitCell(0, 0, "╭")
-	tm.waitFor("╭─ 2 ◆ sh ")
+	tm.waitFor(" pinned ")
 
 	// Otherwise it would hide window 1 for as long as it stays maximized.
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
-	tm.waitFor("╭─ 1 sh ")
+	tm.waitFor(" 1 sh ")
 }
 
 func TestUnpinningPutsAWindowBackInTheStack(t *testing.T) {
 	tm, _, _ := pinnedOverOne(t)
 
 	tm.prefix("p")
-	tm.waitFor("╭─ 2 sh ")
-	if strings.Contains(tm.lines()[29], "◆") {
-		t.Fatalf("the tab should lose its mark: %q", tm.lines()[29])
-	}
+	tm.waitFor(" 2 sh ")
+	tm.waitUntil("the title to lose its mark", func(s string) bool { return !strings.Contains(s, " pinned ") })
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
-	tm.waitUntil("window 1 to cover window 2", func(s string) bool { return !strings.Contains(s, "╭─ 2 ") })
+	tm.waitUntil("window 1 to cover window 2", func(s string) bool { return strings.Count(s, "╭─ ") == 1 })
 }
 
-func TestPinnedWindowShowsOnItsTab(t *testing.T) {
+func TestTheTabOfAPinnedWindowGoesToIt(t *testing.T) {
 	tm, _, _ := pinnedOverOne(t)
-	if bar := tm.lines()[29]; !strings.Contains(bar, "2 ◆ sh") {
-		t.Fatalf("the tab should carry the mark: %q", bar)
-	}
-	// The tab still lands on the window it is drawn for.
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
 	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 sh") })
-	tm.click(column(tm.lines()[29], "2 ◆ sh"), 29)
-	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 ◆ sh") })
+	tm.click(column(tm.lines()[29], "2 sh"), 29)
+	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 sh") })
 	tm.typeLine("echo in-two-$((1+1))")
 	tm.waitFor("in-two-2")
 }
@@ -128,10 +130,10 @@ func TestCursorHidesBehindAPinnedWindow(t *testing.T) {
 	tm.waitUntil("the cursor to hide under window 2", func(string) bool { return tm.cursorHidden() })
 
 	// It comes back once window 1 is drawn over window 2.
-	tm.click(column(tm.lines()[29], "2 ◆ sh"), 29)
-	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 ◆ sh") })
+	tm.click(column(tm.lines()[29], "2 sh"), 29)
+	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 sh") })
 	tm.prefix("p")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
 	tm.waitUntil("the cursor to come back", func(string) bool { return !tm.cursorHidden() })
 }
@@ -139,16 +141,16 @@ func TestCursorHidesBehindAPinnedWindow(t *testing.T) {
 func TestTidyLeavesAPinnedWindowWhereItIs(t *testing.T) {
 	tm := twoWindows(t)
 	tm.prefix("c")
-	tm.waitFor("╭─ 3 sh ")
+	tm.waitFor(" 3 sh ")
 	tm.waitPrompts(3)
 	tm.prefix("p")
-	tm.waitFor("╭─ 3 ◆ sh ")
-	x, y := tm.find("╭─ 3 ◆ sh ")
+	tm.waitFor(" pinned ")
+	x, y := tm.pinnedAt()
 
 	tm.prefix("=")
 	tm.typeLine("echo tidied-$((1+1))")
 	tm.waitFor("tidied-2")
-	if got, gy := tm.find("╭─ 3 ◆ sh "); got != x || gy != y {
+	if got, gy := tm.pinnedAt(); got != x || gy != y {
 		t.Fatalf("the pinned window should not move:\n%s", tm.screen())
 	}
 	// The other two keep sharing the whole screen, underneath it.
@@ -164,8 +166,8 @@ func TestPinnedWindowMovesInArrangeMode(t *testing.T) {
 	tm.send("l")
 	tm.send("j")
 	tm.waitUntil("window 2 to move", func(string) bool {
-		gx, gy, ok := tm.locate("╭┄ 2 ◆ sh ")
-		return ok && gx == x+2 && gy == y+1
+		gx, gy := tm.pinnedAt()
+		return gx == x+2 && gy == y+1
 	})
 
 	// Arrange mode reaches it from another window with tab, and can pin
@@ -173,9 +175,9 @@ func TestPinnedWindowMovesInArrangeMode(t *testing.T) {
 	tm.send("\t")
 	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 sh") })
 	tm.send("\t")
-	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 ◆ sh") })
+	tm.waitUntil("window 2 to get focus", func(string) bool { return tm.focusedTab("2 sh") })
 	tm.send("p")
-	tm.waitFor("╭┄ 2 sh ")
+	tm.waitUntil("window 2 to be unpinned", func(s string) bool { return !strings.Contains(s, " pinned ") })
 }
 
 func TestPinIsRememberedAfterARestart(t *testing.T) {
@@ -183,10 +185,10 @@ func TestPinIsRememberedAfterARestart(t *testing.T) {
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitPrompts(1)
 	tm.prefix("c")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
 	tm.prefix("p")
-	tm.waitFor("╭─ 2 ◆ sh ")
+	tm.waitFor(" pinned ")
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
 	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 sh") })
 
@@ -194,6 +196,6 @@ func TestPinIsRememberedAfterARestart(t *testing.T) {
 	tm.waitExit()
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
-	again.waitFor("╭─ 2 ◆ sh ")
+	again.waitFor(" pinned ")
 	again.waitUntil("window 1 to keep focus", func(string) bool { return again.focusedTab("1 sh") })
 }

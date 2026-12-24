@@ -30,19 +30,19 @@ unbind |
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	tm.waitFor("ctrl+a prefix")
+	tm.waitFor("ctrl+a keys")
 
 	// The old prefix goes to the program like any other key.
 	tm.send("\x02")
-	if strings.Contains(tm.lines()[29], "PREFIX") {
+	if strings.Contains(tm.lines()[29], "then a key") {
 		t.Fatalf("ctrl+b should no longer be the prefix: %q", tm.lines()[29])
 	}
 
 	tm.send("\x01")
-	tm.waitFor("PREFIX")
+	tm.waitFor("then a key")
 	t.Logf("which-key:\n%s", tm.screen())
-	if !strings.Contains(tm.screen(), "ctrl+a again sends it") {
-		t.Error("the command list should name the new prefix")
+	if !strings.Contains(tm.screen(), "ctrl+a then a key") {
+		t.Error("the status bar should name the new prefix")
 	}
 	tm.send("v")
 	tm.waitFor(" 2 sh ")
@@ -50,9 +50,9 @@ unbind |
 
 	// | was unbound, so it does nothing after the prefix.
 	tm.send("\x01")
-	tm.waitFor("PREFIX")
+	tm.waitFor("then a key")
 	tm.send("|")
-	tm.waitUntil("the prefix to end", func(s string) bool { return !strings.Contains(s, "PREFIX") })
+	tm.waitUntil("the prefix to end", func(s string) bool { return !strings.Contains(s, "then a key") })
 	if strings.Contains(tm.screen(), " 3 sh ") {
 		t.Fatal("| should no longer split")
 	}
@@ -66,7 +66,7 @@ func TestCustomArrangeBinding(t *testing.T) {
 	tm.prefix("a")
 	tm.waitFor("ARRANGE")
 	tm.send("w")
-	tm.waitFor("ctrl+b prefix")
+	tm.waitFor("ctrl+b keys")
 }
 
 func TestBrokenKeybindsFallBackToDefaults(t *testing.T) {
@@ -79,7 +79,7 @@ func TestBrokenKeybindsFallBackToDefaults(t *testing.T) {
 	// None of the file applies, so the defaults still work.
 	tm.prefix("|")
 	tm.waitFor(" 2 sh ")
-	tm.waitFor("ctrl+b prefix")
+	tm.waitFor("ctrl+b keys")
 }
 
 func TestKeysCommandListsBindings(t *testing.T) {

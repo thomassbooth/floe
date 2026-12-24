@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
@@ -87,35 +88,75 @@ func (f *fleet) rowOf(text string) int {
 
 func TestTheSidebarShowsEveryMachine(t *testing.T) {
 	f, _ := threeMachines(t, 120, 30)
-	here := " " + hereName() + " "
+	here := "  " + hereName() + " "
+	here += strings.Repeat("─", 30-ansi.StringWidth(here))
 	f.shows(
 		"",
-		here+strings.Repeat("─", 30-len(here)),
-		" floe                      • 1",
-		"▌• 1 claude                 2m",
-		"▌                      working",
+		here,
 		"",
-		" workbox ─────────────────────",
-		" work                      ? 1",
-		" ? 1 claude                 7h",
-		"                       blocked",
-		" second                    • 1",
-		" • 3 claude                 5m",
-		"                       working",
+		"  floe",
+		"▌ • claude                  2m",
+		"", "",
+		"  workbox ────────────────────",
 		"",
-		" buildbox ─────── disconnected",
+		"  work",
+		"  ? claude                  7h",
+		"    Allow rm -rf build?",
+		"",
+		"  second",
+		"  • claude                  5m",
+		"", "",
+		"  buildbox ────── disconnected",
 	)
 
+	// Machines are kept further apart than sessions while there is room.
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 18})
+	f.shows(
+		"",
+		here,
+		"",
+		"  floe",
+		"▌ • claude                  2m",
+		"",
+		"  workbox ────────────────────",
+		"",
+		"  work",
+		"  ? claude                  7h",
+		"    Allow rm -rf build?",
+		"",
+		"  second",
+		"  • claude                  5m",
+		"",
+		"  buildbox ────── disconnected",
+	)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 15})
+	f.shows(
+		"",
+		here,
+		"  floe",
+		"▌ • claude                  2m",
+		"",
+		"  workbox ────────────────────",
+		"  work",
+		"  ? claude                  7h",
+		"    Allow rm -rf build?",
+		"  second",
+		"  • claude                  5m",
+		"",
+		"  buildbox ────── disconnected",
+	)
+
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	f.set("workbox", MachineNeedsLogin, nil)
 	f.shows(
 		"",
-		here+strings.Repeat("─", 30-len(here)),
-		" floe                      • 1",
-		"▌• 1 claude                 2m",
-		"▌                      working",
+		here,
 		"",
-		" workbox ───────── needs login",
-		" buildbox ─────── disconnected",
+		"  floe",
+		"▌ • claude                  2m",
+		"", "",
+		"  workbox ──────── needs login",
+		"  buildbox ────── disconnected",
 	)
 }
 
@@ -138,12 +179,13 @@ func TestTheOpenMachineStandsOutWhereItIs(t *testing.T) {
 		t.Fatalf("opening another moved them from %v to %v", []int{h, w, b2}, got)
 	}
 	screen := f.screen()
-	if got := fgAt(screen, 1, f.rowOf("workbox")); got != color.Color(accent) {
+	if got := fgAt(screen, 2, f.rowOf("workbox")); got != color.Color(accent) {
 		t.Errorf("the open machine is %v", got)
 	}
-	for _, name := range []string{hereName(), "floe", "second"} {
-		if got := fgAt(screen, 1, f.rowOf(" "+name+" ")); got != color.Color(plain) {
-			t.Errorf("%s is %v", name, got)
+	// Headings of other machines are plain, and of sessions behind, dim.
+	for name, want := range map[string]color.Color{hereName() + " ─": plain, "floe": f.m.theme.BarDim, "second": f.m.theme.BarDim} {
+		if got := fgAt(screen, 2, f.rowOf("  "+name)); got != want {
+			t.Errorf("%s is %v, want %v", name, got, want)
 		}
 	}
 }
@@ -228,7 +270,7 @@ func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
 		if len(got) != h-statusBarHeight {
 			t.Fatalf("%d rows on a screen of %d", len(got), h)
 		}
-		if h >= 7 && (!strings.Contains(text, " ? 13 claude") || !strings.Contains(text, " workbox ─")) {
+		if h >= 7 && (!strings.Contains(text, " ? claude") || !strings.Contains(text, " workbox ─")) {
 			t.Errorf("height %d leaves out who is blocked:\n%s", h, text)
 		}
 		if h > sidebarMinHeading && !strings.Contains(text, " "+open+" ─") {
@@ -408,7 +450,7 @@ func TestAgesGoByTheClockOfTheirMachine(t *testing.T) {
 	f.set("buildbox", MachineConnected, b)
 	// Blocked for three minutes, by a clock that is an hour ahead.
 	f.from(b, domain.AgentsChanged{Agents: []domain.WindowInfo{agentIn(1, "ci", 1, 1, ago(blocked, 3*time.Minute-time.Hour))}})
-	row := f.rowOf("buildbox") + 2
+	row := f.rowOf("buildbox") + 3
 	if got := f.sidebarText()[row]; !strings.HasSuffix(got, " 3m") {
 		t.Errorf("it reads %q", got)
 	}

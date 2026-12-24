@@ -60,7 +60,7 @@ func (tm *term) asks(name, question string) {
 	x, y := tm.find(" " + name + " ")
 	tm.click(x+1, y)
 	tm.waitFor(question)
-	tm.waitFor("y yes · any other key no")
+	tm.waitFor("y yes   any other key no")
 }
 
 func TestFloeIsInstalledFromTheListAndOpened(t *testing.T) {
@@ -89,7 +89,7 @@ func TestFloeIsInstalledFromTheListAndOpened(t *testing.T) {
 
 	tm.asks("workbox", "Install floe v1.1.0 on workbox?")
 	tm.send("y")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	tm.says("there")
 	m.owns(floe)
@@ -106,7 +106,7 @@ func TestFloeIsUpdatedWithTheProgramsStopped(t *testing.T) {
 	old.prefix("|")
 	old.waitPrompts(2)
 	old.typeLine("sleep 1000")
-	old.waitFor("╭─ 2 sleep ")
+	old.waitFor(" 2 sleep ")
 	old.prefix("d")
 	old.waitExit()
 	before := serverPID(t, m.run)
@@ -127,9 +127,9 @@ func TestFloeIsUpdatedWithTheProgramsStopped(t *testing.T) {
 
 	tm.asks("workbox", "Update floe on workbox")
 	tm.send("y")
-	tm.waitBar(" workbox  1 ")
-	tm.waitFor("╭─ 1 sh ")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitBar("  workbox  1 ")
+	tm.waitFor(" 1 sh ")
+	tm.waitFor(" 2 sh ")
 	m.owns(floe)
 	if serverPID(t, m.run) == before {
 		t.Error("the old server still runs")
@@ -154,7 +154,7 @@ func TestAnUpdatedFloeWithAnOldServerIsRestarted(t *testing.T) {
 	tm.waitFor("No programs are running in floe there.")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.send("y")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns("")
 	if serverPID(t, m.run) == before {
@@ -291,7 +291,7 @@ func TestFloeForAnotherPlatformIsDownloaded(t *testing.T) {
 
 	tm.asks("workbox", "Install floe v1.1.0 on workbox?")
 	tm.send("y")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns(floe)
 }
@@ -332,7 +332,7 @@ func TestInstallingAsksForAPasswordLikeALogin(t *testing.T) {
 	tm.send("j\r")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
-	tm.waitFor("y yes · any other key no")
+	tm.waitFor("y yes   any other key no")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.send("y")
 	tm.waitFor("password: ")
@@ -343,11 +343,11 @@ func TestInstallingAsksForAPasswordLikeALogin(t *testing.T) {
 	tm.send("\r")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
-	tm.waitFor("y yes · any other key no")
+	tm.waitFor("y yes   any other key no")
 	tm.send("y")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns(binary)
 }
@@ -369,7 +369,7 @@ func TestRemoteOffersToInstallAndUpdate(t *testing.T) {
 	tm.waitPrompts(1)
 	m.owns(older)
 	tm.typeLine("sleep 1000")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 	tm.prefix("d")
 	tm.waitExit()
 
@@ -379,7 +379,7 @@ func TestRemoteOffersToInstallAndUpdate(t *testing.T) {
 	tm.waitFor("Go ahead? [y/N]")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.typeLine("y")
-	tm.waitFor("╭─ 1 sh ")
+	tm.waitFor(" 1 sh ")
 	m.owns(floe)
 	noServerHere(t, tm)
 }
@@ -417,7 +417,7 @@ exit 1
 	tm.waitFor("Any programs running in floe there stop.")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.send("y")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns(floe)
 }

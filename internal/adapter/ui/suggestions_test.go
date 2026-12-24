@@ -100,14 +100,14 @@ func TestSuggestionsAreRightAboveTheirPrompt(t *testing.T) {
 	lines := f.lines()
 	n := len(lines)
 	want := []string{
-		"╭─────────────────────────╮",
-		"│ den          ssh config │",
-		"│ office       ssh config │",
-		"│ attic.local  network    │",
-		"╰─────────────────────────╯",
+		"",
+		"              den          ssh config",
+		"              office       ssh config",
+		"              attic.local  network",
+		"",
 	}
 	for i, w := range want {
-		if got := []rune(lines[n-7+i]); !strings.HasPrefix(string(got[12:]), w) {
+		if got := lines[n-7+i]; got != w {
 			t.Errorf("%q, want %q", string(got), w)
 		}
 	}
@@ -116,7 +116,7 @@ func TestSuggestionsAreRightAboveTheirPrompt(t *testing.T) {
 	if lines = f.lines(); !strings.HasPrefix(lines[n-1], " add machine  office ") {
 		t.Errorf("%q", lines[n-1])
 	}
-	// The border is not one of them, nor of the window behind.
+	// The margin is not one of them, nor of the window behind.
 	f.press(12, n-5, 0)
 	if f.text() != "office" || f.m.overlay == nil {
 		t.Errorf("%q", f.text())
@@ -134,8 +134,8 @@ func TestSuggestionsAreRightAboveTheirPrompt(t *testing.T) {
 				}
 			}
 			s := strings.Join(rows, "\n")
-			if shows := strings.Contains(s, "╰"); w >= minSuggestedW && h > minSuggestedAt && !strings.Contains(s, " office") {
-				t.Errorf("%dx%d, box %v:\n%s", w, h, shows, s)
+			if w >= minSuggestedW && h > minSuggestedAt && !strings.Contains(s, " office") {
+				t.Errorf("%dx%d:\n%s", w, h, s)
 			}
 		}
 	}

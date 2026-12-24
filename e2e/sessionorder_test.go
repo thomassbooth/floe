@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// headingRow finds a session's heading, which ends with its agent count.
+// headingRow finds a session's heading.
 func (tm *term) headingRow(session string) int {
 	for y, l := range tm.sidebar() {
-		if strings.HasPrefix(l, " "+session+" ") && strings.HasSuffix(l, "• 1") {
+		if l == "  "+session {
 			return y
 		}
 	}
@@ -29,7 +29,7 @@ func TestDraggingASessionInTheSidebarReordersIt(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitSidebar("▌• 1 ")
+	tm.waitSidebar("▌ • ")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)

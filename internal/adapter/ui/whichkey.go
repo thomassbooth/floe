@@ -6,11 +6,15 @@ import (
 
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-
-	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/charmbracelet/x/ansi"
 )
 
-const columnGap = 4
+const (
+	columnGap = 4
+	// maxColumnGap is what the columns get where there is room to spare.
+	maxColumnGap = 8
+	keysMargin   = 4
+)
 
 type whichKeyGroup struct {
 	name    string
@@ -19,85 +23,83 @@ type whichKeyGroup struct {
 	width   int // width of the whole section
 }
 
-// drawWhichKey shows every binding after the prefix key in a panel at the
-// bottom right of area.
-func (m Model) drawWhichKey(scr uv.Screen, area domain.Rect) {
-	// Stay off the outermost cells, where window frames usually are.
-	area = area.Inset(1)
-	area.W--
-	t := m.theme
-	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
-	heading := panel.Foreground(t.Accent).Bold(true)
-	key := panel.Bold(true)
-	dim := panel.Foreground(t.BarDim)
-
+// drawWhichKey shows every binding after the prefix key, across the bottom of
+// the screen.
+func (m Model) drawWhichKey(scr uv.Screen) {
+	bottom := m.statusBarRow()
 	groups := m.whichKeyGroups()
-	if len(groups) == 0 {
+	if len(groups) == 0 || bottom < 1 {
 		return
 	}
-	footer := m.keys.Keymap().Prefix.String() + " again sends it · esc cancel"
-	if lipgloss.Width(footer)+4 > area.W {
-		footer = "esc cancel"
+	panel := panelStyle(m.theme)
+	heading := panel.Foreground(m.theme.BarDim)
+	key := panel.Foreground(m.theme.Accent).Bold(true)
+
+	margin := keysMargin
+	if columnsWidth(packWhichKey(groups, m.width-2*margin)) > m.width-2*margin {
+		margin = 1
+	}
+	columns := packWhichKey(groups, m.width-2*margin)
+	gap := columnGap
+	if n := len(columns) - 1; n > 0 {
+		gap += min((m.width-2*margin-columnsWidth(columns))/n, maxColumnGap-columnGap)
 	}
 
-	columns := packWhichKey(groups, area.W-4)
-	inner := max(columnsWidth(columns), lipgloss.Width(footer))
-
-	pad := func(s string, w int) string { return s + strings.Repeat(" ", max(w-lipgloss.Width(s), 0)) }
-	cell := func(g whichKeyGroup, row int) string {
-		if row == 0 {
-			return heading.Render(pad(g.name, g.width))
-		}
-		e := g.entries[row-1]
-		return key.Render(pad(joinKeys(e.keys), g.keyW)) + panel.Render("  ") + panel.Render(pad(e.help, g.width-g.keyW-2))
-	}
-
-	var lines [][]string
 	height := 0
 	for _, col := range columns {
-		var l []string
-		for i, g := range col {
-			if i > 0 {
-				l = append(l, panel.Render(strings.Repeat(" ", g.width)))
+		height = max(height, columnHeight(col))
+	}
+	// Blank lines, below the headings and around it all, are for tall screens.
+	roomy := height+len(columns[0])+2+minWindowsLeft <= bottom
+	rows := make([][]string, len(columns))
+	height = 0
+	for i, col := range columns {
+		for j, g := range col {
+			if j > 0 {
+				rows[i] = append(rows[i], "")
 			}
-			for r := range len(g.entries) + 1 {
-				l = append(l, cell(g, r))
+			rows[i] = append(rows[i], heading.Render(g.name))
+			if roomy {
+				rows[i] = append(rows[i], "")
+			}
+			for _, e := range g.entries {
+				rows[i] = append(rows[i], key.Render(pad(joinKeys(e.keys), g.keyW))+panel.Render("  "+e.help))
 			}
 		}
-		lines = append(lines, l)
-		height = max(height, len(l))
+		height = max(height, len(rows[i]))
 	}
-	var rows []string
+
+	var lines []string
+	if roomy {
+		lines = append(lines, "")
+	}
 	for r := range height {
-		var line strings.Builder
-		for i, l := range lines {
-			if i > 0 {
-				line.WriteString(panel.Render(strings.Repeat(" ", columnGap)))
+		line := panel.Render(strings.Repeat(" ", margin))
+		for i, col := range rows {
+			var cell string
+			if r < len(col) {
+				cell = col[r]
 			}
-			if r < len(l) {
-				line.WriteString(l[r])
-			} else {
-				line.WriteString(panel.Render(strings.Repeat(" ", columns[i][0].width)))
+			line += cell
+			if i < len(rows)-1 {
+				line += panel.Render(strings.Repeat(" ", max(columns[i][0].width+gap-lipgloss.Width(cell), 0)))
 			}
 		}
-		rows = append(rows, line.String())
+		lines = append(lines, line)
 	}
-	rows = append(rows, "", dim.Render(footer))
-
-	for i, r := range rows {
-		rows[i] = panel.Render(" ") + r + panel.Render(strings.Repeat(" ", max(inner-lipgloss.Width(r), 0))+" ")
+	if roomy {
+		lines = append(lines, "")
 	}
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(t.Accent).
-		BorderBackground(t.BarBg).
-		Render(strings.Join(rows, "\n"))
-
-	w, h := lipgloss.Width(box), lipgloss.Height(box)
-	x := max(area.Right()-w-1, area.X)
-	y := max(area.Bottom()-h, area.Y)
-	uv.NewStyledString(box).Draw(scr, uv.Rect(x, y, min(w, area.W), min(h, area.H)))
+	lines = lines[:min(len(lines), bottom)]
+	for i, l := range lines {
+		l = ansi.Truncate(l, m.width, "…")
+		l += panel.Render(strings.Repeat(" ", max(m.width-lipgloss.Width(l), 0)))
+		uv.NewStyledString(l).Draw(scr, uv.Rect(0, bottom-len(lines)+i, m.width, 1))
+	}
 }
+
+// minWindowsLeft is how much of the windows shows above blank lines.
+const minWindowsLeft = 4
 
 // packWhichKey splits the sections, in order, into columns that fit room,
 // picking the fewest rows and then the most columns. When nothing fits,

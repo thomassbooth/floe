@@ -96,7 +96,7 @@ func TestAddingAMachineSuggestsThoseAround(t *testing.T) {
 	}
 	tm.waitUntil("the search to end", func(string) bool { return syscall.Kill(pids[0], 0) != nil })
 	tm.send("\r")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 }
 
 func TestASearchEndsWithFloe(t *testing.T) {

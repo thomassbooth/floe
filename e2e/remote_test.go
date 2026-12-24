@@ -219,7 +219,7 @@ func TestRemoteShowsWindowsThatRunThere(t *testing.T) {
 	m := newFarMachine(t, binary)
 	tm := m.open(options{})
 	tm.waitPrompts(1)
-	if last := tm.lines()[29]; !strings.HasPrefix(last, " workbox  1   1 sh ") {
+	if last := tm.lines()[29]; !strings.HasPrefix(last, "  workbox  1   1 sh ") {
 		t.Errorf("status bar = %q", last)
 	}
 	tm.typeLine("echo in-$XDG_STATE_HOME; pwd")
@@ -242,8 +242,8 @@ func TestRemoteShowsWindowsThatRunThere(t *testing.T) {
 
 	again := m.open(options{}, "attach", "1")
 	again.waitFor("there-42")
-	again.waitFor("╭─ 1 sh ")
-	again.waitFor("╭─ 2 sh ")
+	again.waitFor(" 1 sh ")
+	again.waitFor(" 2 sh ")
 	noServerHere(t, again)
 }
 
@@ -376,7 +376,7 @@ func TestLosingTheConnectionEndsOnlyTheClient(t *testing.T) {
 	// It is not on the screen, which has not moved.
 	tm.typeLine("echo more-$((2+2))")
 	tm.waitFor("more-4")
-	if s := tm.screen(); strings.Contains(s, "closed by") || !strings.HasPrefix(s, "╭─ 1 sh ") {
+	if s := tm.screen(); strings.Contains(s, "closed by") || !strings.HasPrefix(s, "╭─ sh ") {
 		t.Errorf("ssh wrote over the screen:\n%s", s)
 	}
 
@@ -461,12 +461,12 @@ func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
 	tm.typeLine("i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo line-$i; done; while read l; do echo got-$l; done")
 	tm.waitFor("line-60")
 	m.report("working")
-	tm.waitSidebar(" workbox ───")
+	tm.waitSidebar("  workbox ───")
 	t.Logf("connected:\n%s", tm.screen())
 
 	m.signal(syscall.SIGSTOP)
 	tm.waitFor(" workbox disconnected ")
-	tm.waitSidebar(" workbox ──────── disconnected")
+	tm.waitSidebar("  workbox ─────── disconnected")
 	t.Logf("disconnected:\n%s", tm.screen())
 
 	// It stays usable: the last screen is there, and nothing waits.
@@ -476,11 +476,11 @@ func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
 	}
 	tm.typeLine("burst")
 	tm.prefix("s")
-	tm.waitFor("│ Sessions")
+	tm.waitFor(" Sessions ")
 	tm.send("\x1b")
-	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "│ Sessions") })
+	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, " Sessions ") })
 	tm.prefix("b") // the sidebar goes, though the server cannot lay it out
-	tm.waitUntil("the sidebar to go", func(string) bool { return tm.sidebarRow(" workbox ──") < 0 })
+	tm.waitUntil("the sidebar to go", func(string) bool { return tm.sidebarRow("  workbox ──") < 0 })
 	if took := time.Since(began); took > 5*time.Second {
 		t.Errorf("it took %v", took)
 	}
@@ -534,15 +534,15 @@ func TestADisconnectedMachineCanBeLeft(t *testing.T) {
 	tm.waitPrompts(1)
 	t.Logf("60 columns:\n%s", tm.screen())
 	tm.resize(40, 12)
-	tm.waitUntil("the bar at 40 columns", func(string) bool { return strings.HasPrefix(tm.lines()[11], " workbox  1 ") })
+	tm.waitUntil("the bar at 40 columns", func(string) bool { return strings.HasPrefix(tm.lines()[11], "  workbox  1 ") })
 	t.Logf("40 columns:\n%s", tm.screen())
 	tm.resize(60, 20)
-	tm.waitUntil("the bar at 60 columns", func(string) bool { return strings.HasPrefix(tm.lines()[19], " workbox  1 ") })
+	tm.waitUntil("the bar at 60 columns", func(string) bool { return strings.HasPrefix(tm.lines()[19], "  workbox  1 ") })
 	m.signal(syscall.SIGSTOP)
 	tm.waitFor(" workbox disconnected ")
 	t.Logf("60 columns:\n%s", tm.screen())
 	tm.resize(40, 12)
-	tm.waitUntil("the bar at 40 columns", func(string) bool { return strings.HasPrefix(tm.lines()[11], " workbox disconnected ") })
+	tm.waitUntil("the bar at 40 columns", func(string) bool { return strings.HasPrefix(tm.lines()[11], "  workbox disconnected ") })
 	t.Logf("40 columns:\n%s", tm.screen())
 	began := time.Now()
 	tm.prefix("d")

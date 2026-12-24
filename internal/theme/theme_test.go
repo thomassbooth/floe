@@ -38,15 +38,19 @@ func TestCatalogIsReadable(t *testing.T) {
 			min    float64
 		}{
 			{"status bar text", th.BarFg, th.BarBg, 4.5},
-			{"focused tab text", th.BarFg, th.ActiveTabBg, 4.5},
+			{"popup text", th.BarFg, th.PanelBg, 4.5},
+			{"selected text", th.BarFg, th.ActiveTabBg, 4.5},
 			{"hints", th.BarDim, th.BarBg, 3},
+			{"hints in a popup", th.BarDim, th.PanelBg, 3},
+			{"unfocused frames", th.Border, th.BarBg, 3},
 			{"badge text", th.BadgeFg, th.Accent, 3},
+			{"keys in a popup", th.Accent, th.PanelBg, 3},
 			{"error in the status bar", th.Error, th.BarBg, 4.5},
-			{"error on the focused tab", th.Error, th.ActiveTabBg, 3},
+			{"error on a selected row", th.Error, th.ActiveTabBg, 3},
 			{"warning in the status bar", th.Warn, th.BarBg, 4.5},
-			{"warning on the focused tab", th.Warn, th.ActiveTabBg, 3},
+			{"warning on a selected row", th.Warn, th.ActiveTabBg, 3},
 			{"success in the status bar", th.Success, th.BarBg, 4.5},
-			{"success on the focused tab", th.Success, th.ActiveTabBg, 3},
+			{"success on a selected row", th.Success, th.ActiveTabBg, 3},
 		}
 		// Errors, warnings and successes must not pass for the focused frame, or a
 		// waiting window would look focused.

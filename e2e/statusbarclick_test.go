@@ -47,7 +47,7 @@ func TestMiddleClickingAMessageClosesNoWindow(t *testing.T) {
 	tm.middleClick(x, 19)
 	tm.waitMessageGone()
 	tm.prefix("c") // done after the click, so that has had its effect
-	tm.waitFor("─ 3 sh ")
+	tm.waitFor("─ sh ")
 	if !strings.Contains(tm.statusLine(), "2 another") {
 		t.Fatalf("a middle click on the message closed the window whose tab it covers:\n%s", tm.screen())
 	}

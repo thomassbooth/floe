@@ -87,13 +87,13 @@ func TestTitleShowsTheRunningProgram(t *testing.T) {
 	tm.waitPrompts(1)
 
 	tm.typeLine("sleep 30")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 	if bar := tm.lines()[29]; !strings.Contains(bar, "1 sleep") {
 		t.Fatalf("the status bar tab should show the program: %q", bar)
 	}
 
 	tm.send("\x03") // ctrl+c ends it; the shell is back
-	tm.waitFor("╭─ 1 sh ")
+	tm.waitFor(" 1 sh ")
 }
 
 // A title holding characters whose UTF-8 bytes include 0x9C, such as the
@@ -104,7 +104,7 @@ func TestTitleKeepsCharactersBeyondASCII(t *testing.T) {
 	tm.waitPrompts(1)
 
 	tm.typeLine(`printf '\033]2;\342\234\263 star\007'`)
-	tm.waitFor("╭─ 1 ✳ star ")
+	tm.waitFor(" 1 ✳ star ")
 }
 
 func TestTabsShowBusyPanesAndBells(t *testing.T) {
