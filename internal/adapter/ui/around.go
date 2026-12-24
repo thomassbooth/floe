@@ -155,9 +155,11 @@ func (m Model) changesNothing(v *view, from Backend, ev domain.Event) bool {
 		return slices.EqualFunc(v.sessions.Sessions, ev.Sessions, func(a, b domain.SessionInfo) bool { return a.ID == b.ID })
 	case domain.AgentsChanged:
 		same := domain.WindowInfo.Equal
-		if _, listed := m.overlay.(*agentList); !listed && !m.sidebarShown() {
-			// Only the counts can show.
-			same = func(a, b domain.WindowInfo) bool { return a.Pane == b.Pane && a.Agent.Status() == b.Agent.Status() }
+		if !m.agentsOpen() && !m.sidebarShown() {
+			// Only the counts and a question can show.
+			same = func(a, b domain.WindowInfo) bool {
+				return a.Pane == b.Pane && a.Agent.Status() == b.Agent.Status() && (a.Agent.State != domain.AgentBlocked || a.Equal(b))
+			}
 		}
 		return v.agentsKnown && slices.EqualFunc(v.agents, ev.Agents, same)
 	}

@@ -119,7 +119,7 @@ func TestSessionBindings(t *testing.T) {
 func TestArrangeModeCapturesKeysUntilDone(t *testing.T) {
 	run(t, []step{
 		{prefix, nil, Prefix},
-		{char('a'), ActionArrange, Arrange},
+		{char('A'), ActionArrange, Arrange},
 		{char('l'), domain.MoveWindow{Dir: domain.Right, Amount: 2}, Arrange},
 		{char('j'), domain.MoveWindow{Dir: domain.Down, Amount: 1}, Arrange},
 		{char('L'), domain.ResizeWindow{Dir: domain.Right, Amount: 2}, Arrange},

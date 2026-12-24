@@ -112,7 +112,7 @@ func (o *machineList) press(m *Model, p domain.Point) (bool, bool) {
 
 func (*machineList) paste(string) {}
 
-func (*machineList) wheel() bool { return false }
+func (*machineList) wheel(Model, domain.Point) bool { return false }
 
 const (
 	// maxMachineNote is in lines, the last of which says what to do.

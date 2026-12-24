@@ -53,11 +53,14 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	if n := countAgents(infos(m.allAgents()), 0).needYou(); n > 0 {
 		agents = bar.Foreground(t.Warn).Bold(true).Render(needYou(n))
 	}
-	var lead string
+	var lead, answer string
 	if agents != "" {
 		lead = agents + bar.Render("   ")
+		if key := m.bindingKey("answer"); key != "" && len(m.asking()) > 0 {
+			answer = bar.Bold(true).Render(key) + dim.Render(" answer")
+		}
 	}
-	var right, toggle string
+	var right, toggle, missed string
 	// A message outranks the count, which outranks the rest of the right.
 	// Plain is the bar outside any mode, whose toggle and prefix hint may
 	// go to make room for the count.
@@ -89,6 +92,11 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		plain = true
 		toggle = dim.Render(" arrange ")
 		right = toggle + bar.Render("  ") + bar.Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" keys  ")
+		if c := m.missedCounts(); c != (agentCounts{}) {
+			if key := m.bindingKey("earlier"); key != "" {
+				missed = dim.Render("while away ") + c.render(bar, t) + bar.Bold(true).Render("  "+key) + bar.Render(helpGap)
+			}
+		}
 	}
 
 	l := left.String()
@@ -121,6 +129,22 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		}
 	}
 	room := width - lipgloss.Width(l) - 1
+	if !plain || lipgloss.Width(lead+answer+helpGap+right) > room {
+		answer = ""
+	}
+	if answer != "" {
+		answer += bar.Render(helpGap)
+	}
+	if lipgloss.Width(missed+lead+answer+right) > room {
+		missed = ""
+	}
+	if answer != "" {
+		// The question gets what is left.
+		if asks := m.nextAsks(room - lipgloss.Width(missed+lead+answer+right)); asks != "" {
+			answer = asks + bar.Render(helpGap) + answer
+		}
+		lead += answer
+	}
 	switch {
 	case lead == "" || lipgloss.Width(lead+right) <= room:
 	case message:
@@ -129,23 +153,47 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		// Rather the count alone than the rest cut off mid-word.
 		lead, right, toggle = agents+bar.Render(" "), "", ""
 	}
-	right = lead + right
+	right = missed + lead + right
 	if lipgloss.Width(right) > room {
 		right = ansi.Truncate(right, max(room, 0), "…")
 	}
 	gap := max(width-lipgloss.Width(l)-lipgloss.Width(right), 0)
-	x0 := lipgloss.Width(l) + gap
+	spots.missed = newSpan(lipgloss.Width(l)+gap, max(lipgloss.Width(missed)-len(helpGap), 0), width)
+	x0 := lipgloss.Width(l) + gap + lipgloss.Width(missed)
 	spots.agents = newSpan(x0, lipgloss.Width(agents), width)
+	if answer != "" {
+		spots.answer = newSpan(x0+lipgloss.Width(agents)+len(helpGap), lipgloss.Width(answer)-len(helpGap), width)
+	}
 	if toggle != "" {
 		spots.toggle = newSpan(x0+lipgloss.Width(lead), lipgloss.Width(toggle), width)
 	}
 	return ansi.Truncate(l+bar.Render(strings.Repeat(" ", gap))+right, width, ""), spots
 }
 
+const (
+	// minBarAsks tells enough of a question to be worth the room.
+	minBarAsks = 24
+	maxBarAsks = 72
+)
+
+// nextAsks is who the answer key goes to first and what it asks, such as
+// "rate limits  Which limit should come first?", if room has enough of that and
+// a gap after it.
+func (m Model) nextAsks(room int) string {
+	room = min(room-len(helpGap), maxBarAsks)
+	if room < minBarAsks {
+		return ""
+	}
+	a := m.asking()[0]
+	bar := m.barStyle()
+	name := shorten(visible(agentListName(a)), room/3)
+	return ansi.Truncate(bar.Render(name)+bar.Foreground(m.theme.BarDim).Render("  "+asksOnOneLine(a.Agent)), room, "…")
+}
+
 // barSpots are what can be clicked in the status bar, where it shows.
 type barSpots struct {
-	machine, badge, toggle, agents span
-	tabs                           []statusTab
+	machine, badge, toggle, agents, missed, answer span
+	tabs                                           []statusTab
 }
 
 // span is a run of columns in the status bar, [x0, x1).

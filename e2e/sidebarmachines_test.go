@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // reports has the agent in a pane of a server say how it is doing.
@@ -45,10 +46,15 @@ func (m *farMachine) workAndSecond() {
 func (tm *term) goesTo(from, to string) {
 	tm.t.Helper()
 	tm.waitUntil("the bar to begin with "+to, func(s string) bool {
-		lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-		last := lines[len(lines)-1]
+		last := tm.statusLine()
 		if !strings.HasPrefix(last, to) && !strings.HasPrefix(last, from) {
-			tm.t.Fatalf("on the way from %q to %q:\n%s", from, to, s)
+			// The screen can be read halfway through a draw, which is over in a
+			// moment. What floe itself shows in between stays for longer.
+			time.Sleep(5 * time.Millisecond)
+			last = tm.statusLine()
+		}
+		if !strings.HasPrefix(last, to) && !strings.HasPrefix(last, from) {
+			tm.t.Fatalf("on the way from %q to %q, the bar was %q:\n%s", from, to, last, s)
 		}
 		return strings.HasPrefix(last, to)
 	})
