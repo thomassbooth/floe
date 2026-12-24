@@ -73,6 +73,8 @@ func TestFloeIsInstalledFromTheListAndOpened(t *testing.T) {
 	tm.send("a")
 	tm.waitFor("add machine")
 	tm.send("workbox\r")
+	tm.waitFor(" log in as  ")
+	tm.send("\r")
 	tm.waitFor(" machine name  workbox")
 	tm.send("\r")
 	// Adding it leads to the question.

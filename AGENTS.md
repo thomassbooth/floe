@@ -34,7 +34,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/cli` | Floe's commands for scripts and agents: their flags, waiting, output and exit codes |
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
-| `internal/adapter/machines` | The other machines the user saved, the connections to them, made again when lost, and what it takes to have floe there |
+| `internal/adapter/machines` | The other machines the user saved, the connections to them, made again when lost, those that could be added, and what it takes to have floe there |
 | `internal/adapter/release` | Floe's own releases: which is later, and the binary of one for a platform, downloaded and checked. Knows nothing of ssh |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, when processes end, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |

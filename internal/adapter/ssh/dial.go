@@ -19,10 +19,11 @@ import (
 )
 
 func arguments(host, command string, quiet bool) []string {
-	args := []string{
+	args, host := target(host)
+	args = append(args,
 		"-T", // a terminal there would garble what is not text
 		"-C",
-	}
+	)
 	if quiet {
 		// Whatever the user's level is, this one says why it failed.
 		args = append(args, "-o", "BatchMode=yes", "-o", "LogLevel=INFO")
@@ -49,8 +50,8 @@ func CheckHost(host string) error {
 	return nil
 }
 
-// Dial connects to the floe server on host, which is anything ssh takes, and
-// starts one if there is none. Meanwhile ssh may ask for a password on the
+// Dial connects to the floe server on host, which is anything ssh takes or has
+// its port after a colon, and starts one if there is none. Meanwhile ssh may ask for a password on the
 // terminal, and what it has to say goes to stderr. After that nothing does, as
 // the screen is then someone else's. A failure of ssh or of the other end is an
 // *Error.

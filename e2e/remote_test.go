@@ -35,7 +35,11 @@ type farMachine struct {
 // $FAR/later goes to stderr once it is there, as when ssh has something to say
 // while the UI runs.
 const fakeSSH = `
-quiet=
+quiet= port=
+if [ "$1" = -p ]; then
+	port=:$2
+	shift 2
+fi
 if [ "$4 $5 $6" = "BatchMode=yes -o LogLevel=INFO" ]; then
 	quiet=yes
 	shift 6
@@ -46,8 +50,8 @@ fi
 	exit 98
 }
 shift 9
-[ -e "$FLEET/${1##*@}" ] || { echo "ssh: Could not resolve hostname $1" >&2; exit 255; }
-. "$FLEET/${1##*@}"
+[ -e "$FLEET/${1##*@}$port" ] || { echo "ssh: Could not resolve hostname $1" >&2; exit 255; }
+. "$FLEET/${1##*@}$port"
 echo "$quiet" >>"$FAR/calls"
 [ ! -e "$FAR/off" ] || { echo "ssh: connect to host $1 port 22: Connection refused" >&2; exit 255; }
 echo $$ >>"$FAR/pids"
@@ -72,11 +76,20 @@ exec env -i HOME="$FAR/home/me" SHELL=/bin/sh ENV="$FAR/profile.sh" PATH="$(cat 
 	/bin/sh -c "$command"
 `
 
+// fakeFinder says what $FLEET/network has, and what is added to it, as long as
+// it runs. The real one would find the machines of whoever runs the tests.
+const fakeFinder = `
+echo $$ >>"$FLEET/searches"
+touch "$FLEET/network"
+exec tail -n +1 -f "$FLEET/network"
+`
+
 // newFarMachine is workbox. It has floe installed on its PATH, unless floe is "".
 func newFarMachine(t *testing.T, floe string) *farMachine {
 	t.Helper()
 	near := t.TempDir()
 	writeProgram(t, filepath.Join(near, "ssh"), fakeSSH)
+	writeProgram(t, filepath.Join(near, finder), fakeFinder)
 	return farMachineIn(t, near, "workbox", floe)
 }
 
@@ -110,7 +123,7 @@ func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 	if err := os.WriteFile(filepath.Join(near, name), []byte("FAR='"+root+"'\nFAR_RUN='"+m.run+"'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m.near = []string{"PATH=" + near + ":" + os.Getenv("PATH"), "FLEET=" + near}
+	m.near = []string{"PATH=" + near + ":" + os.Getenv("PATH"), "FLEET=" + near, "HOME=" + filepath.Join(near, "home")}
 
 	state := filepath.Join(root, "state")
 	serverStates[m.run] = append(serverStates[m.run], state)

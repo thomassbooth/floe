@@ -87,6 +87,28 @@ func describe(s machines.State) (ui.MachineState, string) {
 // SuggestName implements ui.Machines.
 func (savedMachines) SuggestName(address string) (string, error) { return machines.NameFor(address) }
 
+// SuggestUser implements ui.Machines.
+func (savedMachines) SuggestUser(address string) string { return machines.UserFor(address) }
+
+// Suggest implements ui.Machines.
+func (s savedMachines) Suggest(ctx context.Context) <-chan ui.Suggestion {
+	out := make(chan ui.Suggestion)
+	go func() {
+		defer close(out)
+		for found := range s.Keeper.Suggest(ctx) {
+			from := "ssh config"
+			if found.Announced {
+				from = "network"
+			}
+			select {
+			case out <- ui.Suggestion{Address: found.Address, From: from}:
+			case <-ctx.Done():
+			}
+		}
+	}()
+	return out
+}
+
 // Login implements ui.Machines.
 func (s savedMachines) Login(id string) tea.ExecCommand { return &login{keeper: s.Keeper, id: id} }
 

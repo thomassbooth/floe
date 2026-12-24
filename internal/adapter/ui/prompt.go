@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -15,8 +16,10 @@ import (
 // prompt is a one-line input over the status bar. It stays open until its
 // command succeeds, so a refused name can be fixed rather than retyped.
 type prompt struct {
-	label  string
-	text   []rune
+	label string
+	text  []rune
+	// at is where typing goes, as so many runes into the text.
+	at     int
 	submit func(string) domain.Command
 	// act takes the text instead, in a prompt that is not for a session. It
 	// opens whatever comes next, and back what escape goes back to.
@@ -26,10 +29,19 @@ type prompt struct {
 	example string
 	// err is why the last submit failed, until the text changes.
 	err string
+	// suggested is nil in a prompt that has nothing to choose from.
+	suggested *suggestions
 }
 
 func newPrompt(label, initial string, submit func(string) domain.Command) *prompt {
-	return &prompt{label: label, text: []rune(initial), submit: submit}
+	p := &prompt{label: label, submit: submit}
+	p.set(initial)
+	return p
+}
+
+func (p *prompt) set(text string) {
+	p.text = []rune(text)
+	p.at = len(p.text)
 }
 
 func (p *prompt) key(m *Model, k domain.Key) (domain.Command, bool) {
@@ -51,25 +63,54 @@ func (p *prompt) key(m *Model, k domain.Key) (domain.Command, bool) {
 	before := string(p.text)
 	switch {
 	case k.Code == domain.KeyBackspace:
-		if len(p.text) > 0 {
-			p.text = p.text[:len(p.text)-1]
+		if p.at > 0 {
+			p.at--
+			p.text = slices.Delete(p.text, p.at, p.at+1)
+		}
+	case k.Code == domain.KeyDelete:
+		if p.at < len(p.text) {
+			p.text = slices.Delete(p.text, p.at, p.at+1)
 		}
 	case k.Code == 'u' && k.Mod == domain.ModCtrl:
-		p.text = nil
+		p.set("")
+	case k.Code == domain.KeyLeft:
+		p.at = max(p.at-1, 0)
+	case k.Code == domain.KeyRight:
+		p.at = min(p.at+1, len(p.text))
+	case k.Code == domain.KeyHome || k.Code == 'a' && k.Mod == domain.ModCtrl:
+		p.at = 0
+	case k.Code == domain.KeyEnd || k.Code == 'e' && k.Mod == domain.ModCtrl:
+		p.at = len(p.text)
+	case p.suggested != nil && (k.Code == domain.KeyDown || k.Code == domain.KeyTab && k.Mod == 0):
+		p.set(p.suggested.move(1))
+		p.err = ""
+		return nil, false
+	case p.suggested != nil && (k.Code == domain.KeyUp || k.Code == domain.KeyTab && k.Mod == domain.ModShift):
+		p.set(p.suggested.move(-1))
+		p.err = ""
+		return nil, false
 	case k.Text != "" && k.Mod&domain.ModCtrl == 0:
 		p.insert(k.Text)
 	}
 	if string(p.text) != before {
-		p.err = ""
+		p.changed()
 	}
 	return nil, false
+}
+
+func (p *prompt) changed() {
+	p.err = ""
+	if p.suggested != nil {
+		p.suggested.narrow(string(p.text))
+	}
 }
 
 func (p *prompt) insert(text string) {
 	for _, r := range text {
 		if unicode.IsPrint(r) {
-			p.text = append(p.text, r)
-			p.err = ""
+			p.text = slices.Insert(p.text, p.at, r)
+			p.at++
+			p.changed()
 		}
 	}
 }
@@ -94,8 +135,18 @@ func (p *prompt) result(_ *Model, r domain.Result) bool {
 }
 
 // press leaves the prompt open, so windows can still be clicked, but
-// swallows clicks on the status bar, which the prompt covers.
+// swallows clicks on the status bar, which the prompt covers. One on a
+// suggestion picks it.
 func (p *prompt) press(m *Model, at domain.Point) (bool, bool) {
+	if p.suggested != nil {
+		if i, inside := p.suggested.at(*m, at); inside {
+			if i >= 0 {
+				p.set(p.suggested.pick(i))
+				p.err = ""
+			}
+			return false, false
+		}
+	}
 	return false, at.Y != m.statusBarRow()
 }
 
@@ -104,6 +155,8 @@ const (
 	minPromptText = 12
 	// minPromptLabel is the least of the label worth showing.
 	minPromptLabel = 7
+	// aroundLabel is the badge's padding and the space after it.
+	aroundLabel = 3
 )
 
 func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
@@ -114,14 +167,18 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	text := string(p.text)
 	textW := lipgloss.Width(text) + 1 // with the cursor
 	hint, hintStyle := "enter save · esc cancel ", bar.Foreground(t.BarDim)
+	if p.suggested != nil {
+		if _, _, _, ok := p.suggested.box(m); ok {
+			hint = "↑↓ pick · " + hint
+		}
+	}
 	if p.err != "" {
 		hint, hintStyle = "✗ "+p.err+" ", bar.Foreground(t.Error)
 	}
 	hintW := lipgloss.Width(hint)
 
-	const around = 3 // the badge's padding and the space after it
-	name := ansi.Truncate(p.label, max(m.width-minPromptText-around, 0), "…")
-	if p.err != "" && lipgloss.Width(p.label)+around+textW+hintW > m.width {
+	name := ansi.Truncate(p.label, max(m.width-minPromptText-aroundLabel, 0), "…")
+	if p.err != "" && lipgloss.Width(p.label)+aroundLabel+textW+hintW > m.width {
 		name = "" // the reason to fix the text says enough
 	}
 	var label string
@@ -131,7 +188,7 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	room := m.width - lipgloss.Width(label)
 
 	// The hint gives way to long text, but a reason to fix it leaves the text
-	// only a third. Text that does not fit shows its end, where the typing is.
+	// only a third. Text that does not fit shows its end, or where the typing is.
 	textRoom := room
 	switch {
 	case p.err != "":
@@ -139,11 +196,20 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	case textW+hintW > room:
 		hint = ""
 	}
+	column := lipgloss.Width(string(p.text[:p.at]))
 	if over := textW - textRoom; over > 0 {
-		text = ansi.TruncateLeft(text, over+1, "…")
+		if column <= over { // the "…" would cover it
+			over = max(column-textRoom/2, 0)
+		}
+		if over > 0 {
+			text = ansi.TruncateLeft(text, over+1, "…")
+			column -= over
+		}
+		text = ansi.Truncate(text, max(textRoom-1, 0), "…")
 	}
-	cursor := min(lipgloss.Width(label+text), m.width-1)
-	hint = ansi.Truncate(hint, m.width-cursor-1, "…")
+	end := min(lipgloss.Width(label+text), m.width-1)
+	cursor := min(lipgloss.Width(label)+column, end)
+	hint = ansi.Truncate(hint, m.width-end-1, "…")
 	var example string
 	if len(p.text) == 0 && 1+lipgloss.Width(label+p.example+hint)+1 < m.width {
 		example = p.example // after the cursor, so as not to seem typed
@@ -153,5 +219,8 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	line := label + bar.Render(text+" ") + bar.Foreground(t.BarDim).Render(example) + bar.Render(gap) + hintStyle.Render(hint)
 	row := m.statusBarRow()
 	uv.NewStyledString(line).Draw(scr, uv.Rect(0, row, m.width, statusBarHeight))
+	if p.suggested != nil {
+		p.suggested.draw(m, scr)
+	}
 	return tea.NewCursor(cursor, row), true
 }

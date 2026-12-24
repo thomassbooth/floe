@@ -367,6 +367,15 @@ machine in front of you. Only which programs count as
   your own ssh config, keys and agent. It starts the server there if none runs,
   and installs or updates floe there only when you say yes to that (see
   [below](#floe-on-the-other-machine)).
+- While you add a machine, floe suggests the hosts in your `~/.ssh/config` and the
+  machines on your network that take ssh, such as a Mac with Remote Login on.
+  `↑` and `↓` or a click fill one in, and typing leaves out the others. An
+  address can say it all, as in `me@192.168.1.20:2222`. If it does not say whom to
+  log in as, and is not a host in your ssh config, floe asks, with your name here
+  filled in. floe looks only while it
+  asks for the address, and connects to nothing before you add it. On Linux,
+  looking at the network takes `avahi-browse`, from the package `avahi-utils` or
+  `avahi-tools`.
 - The status bar begins with the name of the machine you are on, unless it is
   the one in front of you. A click on it opens the list.
 - While agents run on any of your machines, the sidebar shows them all, each
