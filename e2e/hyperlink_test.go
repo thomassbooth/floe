@@ -330,3 +330,31 @@ func TestCtrlClickWhereThereIsNoLinkOpensNothing(t *testing.T) {
 		t.Fatal("nothing should open")
 	}
 }
+
+// Dev servers such as Vite print their address as plain text, in color.
+func TestClickOpensAPlainURL(t *testing.T) {
+	env, opened := fakeOpener(t)
+	tm := launchWith(t, options{w: 120, h: 30, env: env})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(`clear; printf 'Local: \033[36mhttp://localhost:\033[1m%s\033[22m/\033[0m.\n' 5173`)
+	tm.waitFor("Local: http://localhost:5173/.")
+
+	x, y := tm.find("http://localhost:5173/.")
+	tm.click(x+len("http://localhost:5"), y)
+	tm.waitOpened(opened, "http://localhost:5173/")
+	tm.waitFor("opened http://localhost:5173/")
+}
+
+func TestClickOpensAPlainURLWrappedOverTwoLines(t *testing.T) {
+	env, opened := fakeOpener(t)
+	tm := launchWith(t, options{w: 120, h: 30, env: env})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(`clear; printf 'https://example.com/%0200d/%s\n' 0 end-$((1+1))`)
+	tm.waitFor("/end-2")
+
+	x, y := tm.find("/end-2")
+	tm.click(x+2, y)
+	tm.waitOpened(opened, "https://example.com/"+strings.Repeat("0", 200)+"/end-2")
+}
