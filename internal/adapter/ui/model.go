@@ -27,7 +27,11 @@ type Backend interface {
 	// result on the channel instead of as an event.
 	Request(domain.Command) <-chan domain.Result
 	Events() <-chan domain.Event
+	// Changed signals when a screen, or what Connected says, has changed.
 	Changed() <-chan struct{}
+	// Connected is false while the server's machine does not answer. The last
+	// screens then stay, and nothing the user does reaches it.
+	Connected() bool
 	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
 	State(id domain.PaneID) (domain.PaneState, bool)
 }
@@ -41,6 +45,7 @@ type (
 // Model is the Bubble Tea model for the multiplexer.
 type Model struct {
 	backend Backend
+	machine Machine
 	keys    *input.Machine
 	prefs   Preferences
 	theme   theme.Theme
@@ -104,6 +109,7 @@ type Model struct {
 
 // Options are the client's choices.
 type Options struct {
+	Machine Machine
 	// Config is what the config files said at startup.
 	Config Config
 	// Source reads them again when they change; nil reads them only at
@@ -120,6 +126,7 @@ type Options struct {
 func New(backend Backend, o Options) Model {
 	m := Model{
 		backend:      backend,
+		machine:      o.Machine,
 		prefs:        o.Prefs,
 		source:       o.Source,
 		openLink:     o.OpenLink,
@@ -293,7 +300,8 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 }
 
 func (m *Model) apply(cmd domain.Command) {
-	if cmd == nil {
+	// Unsent keys must not scroll a window back down either.
+	if cmd == nil || !m.backend.Connected() {
 		return
 	}
 	m.backend.Apply(cmd)
@@ -378,6 +386,9 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "floe"
+	if m.machine.Name != "" {
+		v.WindowTitle += " " + m.machine.Name
+	}
 	// Lets an agent notify the desktop even about the window on screen
 	// while the terminal is in the background.
 	v.ReportFocus = true

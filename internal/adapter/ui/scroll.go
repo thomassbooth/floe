@@ -54,6 +54,9 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 		return
 	}
 
+	if !m.backend.Connected() {
+		return // the history stays with the server
+	}
 	lines := m.scroll[w.Pane]
 	if up {
 		lines = min(lines+wheelLines, st.Scrollback)

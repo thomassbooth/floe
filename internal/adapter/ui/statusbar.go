@@ -18,7 +18,14 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	dim := bar.Foreground(t.BarDim)
 	badge := m.badgeStyle()
 
+	machine := m.machineLabel(width)
+	machineW := lipgloss.Width(machine)
+	least := 0
+	if machineW > 0 {
+		least = machineW + 1 // with what marks the rest as cut off
+	}
 	var left strings.Builder
+	left.WriteString(machine)
 	left.WriteString(badge.Render(m.sessionLabel()))
 	left.WriteString(bar.Render(" "))
 	tabs := m.statusTabs()
@@ -95,9 +102,10 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		need = lipgloss.Width(agents) + 2
 	}
 	if need > 0 && lipgloss.Width(l)+need > width {
-		l = ansi.Truncate(l, max(width-need, 0), dim.Render("…"))
+		// Which machine this is, and that it is gone, outrank the rest.
+		l = ansi.Truncate(l, max(width-need, least), dim.Render("…"))
 	}
-	spots.badge = newSpan(0, m.badgeWidth(), lipgloss.Width(l))
+	spots.badge = newSpan(machineW, m.badgeWidth(), lipgloss.Width(l))
 	for _, tab := range tabs {
 		// Only as much of the tab as was not cut off.
 		if tab.span = newSpan(tab.x0, tab.x1-tab.x0, lipgloss.Width(l)); tab.span != (span{}) {
@@ -186,7 +194,7 @@ func (m Model) statusTabs() []statusTab {
 	windows := slices.Clone(m.snap.Windows)
 	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
 
-	x := m.badgeWidth() + 1
+	x := lipgloss.Width(m.machineLabel(m.width)) + m.badgeWidth() + 1
 	tabs := make([]statusTab, len(windows))
 	for i, w := range windows {
 		label := ansi.Truncate(" "+windowLabel(w), maxTabLabel, "…")

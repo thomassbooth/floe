@@ -44,6 +44,9 @@ your programs: run `floe` again and everything is where you left it.
   reboot (with fresh shells, and Claude Code back in its conversations).
 - **Several sessions.** Name them, switch between them from a list, and
   attach to the same session from more than one terminal.
+- **Other machines.** `floe --remote workbox` shows the floe that runs on
+  another machine, [over ssh](#another-machine), with your settings here and
+  only what changes on screen sent across.
 - **Mouse everywhere.** Click a tab to focus its window, middle-click a tab to
   close it, scroll back through history with the wheel, and select text to
   copy it. Programs that use the mouse, such as editors, get it too.
@@ -131,6 +134,7 @@ as WezTerm, Ghostty, kitty, iTerm2 or Alacritty.
 floe               # attach to the server, starting it if needed
 floe attach work   # attach to the session called work
 floe new -s work   # make a session and attach to it
+floe --remote box  # show the floe that runs on another machine
 floe ls            # list the sessions
 floe kill-server   # stop the server and every program in it; layouts are kept
 floe keys          # list every key binding and the name to change it by
@@ -333,6 +337,38 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Double-click a session's name in the sidebar | Rename that session |
 | Click a link in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
+
+### Another machine
+
+`floe --remote workbox` shows the sessions of the floe on `workbox`, which can be
+anything `ssh` takes: a host from your ssh config, or `me@example.com`. The
+windows and programs run there. They are drawn here, so your theme, keys and
+other settings, the clipboard, notifications and web links are those of the
+machine in front of you. Only which programs count as
+[agents](#settings) is up to the `floe.conf` there.
+
+```sh
+floe --remote workbox               # the session used last
+floe --remote workbox attach work   # the session called work
+floe --remote workbox new -s work   # a new one
+```
+
+- It takes `ssh` here and the same release of floe on both machines. floe uses
+  your own ssh config, keys and agent and stores nothing. It starts the server
+  there if none runs, and never stops, upgrades or installs anything there.
+- The status bar begins with the machine's name, which also heads the sidebar.
+- Detach, or close your laptop, and everything there runs on. The next
+  `floe --remote workbox` brings you back to it.
+- When the machine stops answering, "disconnected" shows beside its name. What
+  was on screen stays, but what you type is dropped rather than sent all at once
+  later. It goes on by itself if the machine is back soon. If not, ssh gives up
+  after most of a minute and floe ends, saying why.
+- A link to a file, or to `localhost`, there is copied, not opened: here it
+  would lead to something else.
+- Commands for scripts act on the machine they run on, so run them there. Inside a
+  floe window `--remote` is refused too; use another terminal.
+- On a Linux machine where logind is set to `KillUserProcesses=yes`, logging out
+  ends the server there, as it does tmux.
 
 ### Scripting
 
@@ -677,6 +713,7 @@ anything but running a command and writing or editing a file.
 | `~/.local/state/floe/sessions.json` | Saved sessions, for after a restart |
 | `~/.local/state/floe/sessions.json.backup-*` | Saved sessions floe could not restore, such as from a newer version, kept as they were |
 | `~/.local/state/floe/server.log` | What the server has to say |
+| `~/.local/state/floe/machine` | A random value, by which floe tells this machine from another |
 | `$TMPDIR/floe-<uid>/` | The server's socket, private to you |
 
 `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` are honored.

@@ -24,7 +24,11 @@ type fakeBackend struct {
 	// screen is on every pane's screen, and onGrid runs as one is fetched.
 	screen string
 	onGrid func()
+	// away is set while the server's machine does not answer.
+	away bool
 }
+
+func (b *fakeBackend) Connected() bool { return !b.away }
 
 func (b *fakeBackend) Apply(c domain.Command) { b.applied = append(b.applied, c) }
 

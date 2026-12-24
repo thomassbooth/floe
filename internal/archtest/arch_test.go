@@ -46,12 +46,13 @@ var rules = map[string]struct {
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
 	"internal/adapter/opener":   {},
+	"internal/adapter/ssh":      {},
 	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/lifecycle", "internal/observe", "internal/script", "internal/stage"}},
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/lifecycle"}},
 	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
 	"internal/adapter/profile":  {project: []string{"internal/stage"}},
-	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
+	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 

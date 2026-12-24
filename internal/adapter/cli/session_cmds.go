@@ -26,7 +26,8 @@ func (a *App) sessionCommands() []command {
 			help: `With no NAME, attach to the most recently used session, making one if
 there is none, as floe with no command does. It does not work inside floe,
 where a session is already showing: switch with ctrl+b s.`,
-			run: a.attach,
+			remote: true,
+			run:    a.attach,
 		},
 		{
 			name: "new", group: groupSessions,
@@ -39,7 +40,8 @@ where a session is already showing: switch with ctrl+b s.`,
   --json    with -d, print the session as a JSON object instead
 
 It starts the server if needed. Inside floe it works only with -d.`,
-			run: a.newSession,
+			remote: true,
+			run:    a.newSession,
 		},
 		{
 			name: "rename-session", group: groupSessions, script: true,
@@ -140,7 +142,7 @@ func (a *App) attach(args []string) error {
 	if err != nil {
 		return err
 	}
-	return a.opts.Attach(domain.AttachSession{Name: name})
+	return a.opts.Attach(a.host, domain.AttachSession{Name: name})
 }
 
 func (a *App) newSession(args []string) error {
@@ -159,13 +161,20 @@ func (a *App) newSession(args []string) error {
 	if *asJSON && !*detached {
 		return usageErr(fmt.Errorf("new: --json describes a session made with -d (%s)", helpHint(flags)))
 	}
+	if a.host != "" {
+		if *dir != "" || *detached {
+			return usageErr(fmt.Errorf("new: with --remote it takes only -s; run floe new on %s itself for the rest", a.host))
+		}
+		// This directory means nothing there: it starts in the home directory.
+		return a.opts.Attach(a.host, domain.CreateSession{Name: strings.TrimSpace(*name)})
+	}
 	where, err := absDir(*dir)
 	if err != nil {
 		return err
 	}
 	create := domain.CreateSession{Name: strings.TrimSpace(*name), Dir: where}
 	if !*detached {
-		return a.opts.Attach(create)
+		return a.opts.Attach("", create)
 	}
 	create.Detached = true
 	client, err := a.opts.DialOrStart()

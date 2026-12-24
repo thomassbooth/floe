@@ -12,7 +12,7 @@ import (
 // lifecycle packages.
 var (
 	messages = []Message{
-		Hello{}, Welcome{}, Apply{}, CommandRequest{}, CommandReply{},
+		Hello{}, Welcome{}, Ping{}, Pong{}, Apply{}, CommandRequest{}, CommandReply{},
 		Event{}, ScreenUpdate{}, Seen{},
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
 		CanRecord{}, RecordRequest{}, RecordReply{}, Record{}, Recorded{},

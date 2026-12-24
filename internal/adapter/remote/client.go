@@ -6,6 +6,7 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/protocol"
@@ -16,9 +17,22 @@ import (
 // ErrLostServer detaches a client whose connection to the server broke.
 var ErrLostServer = errors.New("lost the connection to the floe server")
 
+// ErrDisconnected refuses a request while the server's machine does not answer.
+var ErrDisconnected = errors.New("disconnected")
+
+const (
+	// fetchPatience is how long the UI may stand still for a screen from
+	// another machine.
+	fetchPatience = time.Second
+	// closePatience is how long Close waits for a server that does not read.
+	closePatience = 2 * time.Second
+)
+
 // Client stands in for the service in the UI's process. It is concurrency safe.
 type Client struct {
-	conn *protocol.Conn
+	conn    *protocol.Conn
+	machine domain.MachineID
+	pulse   *pulse
 
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
@@ -33,13 +47,27 @@ type Client struct {
 	// screens has the last screen fetched of each pane, which the server
 	// keeps up to date.
 	screens map[domain.PaneID]screen
-	record  Record
+	// asked has the last screen asked for of each pane, until it comes.
+	asked  map[domain.PaneID]asked
+	record Record
+	// away is closed while the server's machine does not answer.
+	away chan struct{}
+	// patience is fetchPatience once KeepAlive is on, else forever.
+	patience time.Duration
 
 	// closing is set by Close, so the connection ending is not a failure.
 	closing atomic.Bool
 	quit    chan struct{} // closed by Close: write what is queued and stop
 	done    chan struct{} // closed when the connection is gone
 	once    sync.Once
+}
+
+type asked struct {
+	req    uint64
+	scroll int
+	// late is set once Grid has stopped waiting, so that the screen is told
+	// of when it comes.
+	late bool
 }
 
 type screen struct {
@@ -53,46 +81,90 @@ type screen struct {
 
 // Dial connects to the server over rwc, or fails with an *OtherBuildError.
 func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
-	conn := protocol.NewConn(rwc)
-	if err := handshake(conn, build); err != nil {
+	p := &pulse{every: pingInterval(), pings: clientPings}
+	conn := protocol.NewConn(hearing{rwc, p})
+	machine, err := handshake(conn, build)
+	if err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
 	c := &Client{
 		conn:    conn,
+		machine: machine,
+		pulse:   p,
 		out:     queue.New[protocol.Message](),
 		in:      queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
 		waiting: make(map[uint64]chan protocol.Message),
 		screens: make(map[domain.PaneID]screen),
+		asked:   make(map[domain.PaneID]asked),
+		away:    make(chan struct{}),
 		quit:    make(chan struct{}),
 		done:    make(chan struct{}),
 	}
+	p.changed = c.setSilent
 	go c.read()
 	go c.write()
 	go c.pump()
 	return c, nil
 }
 
-func handshake(conn *protocol.Conn, build string) error {
+func handshake(conn *protocol.Conn, build string) (domain.MachineID, error) {
 	if err := conn.Send(protocol.Hello{Version: protocol.Version, Build: build}); err != nil {
-		return fmt.Errorf("greet the floe server: %w", err)
+		return "", fmt.Errorf("greet the floe server: %w", err)
 	}
 	m, err := conn.Receive()
 	if err != nil {
-		return fmt.Errorf("greet the floe server: %w", err)
+		return "", fmt.Errorf("greet the floe server: %w", err)
 	}
 	welcome, ok := m.(protocol.Welcome)
 	switch {
 	case !ok:
-		return fmt.Errorf("greet the floe server: unexpected %T", m)
+		return "", fmt.Errorf("greet the floe server: unexpected %T", m)
 	case welcome.Err == ErrOtherBuild.Error():
-		return &OtherBuildError{Release: welcome.Release}
+		return "", &OtherBuildError{Release: welcome.Release}
 	case welcome.Err != "":
-		return fmt.Errorf("the floe server refused: %s", welcome.Err)
+		return "", fmt.Errorf("the floe server refused: %s", welcome.Err)
 	}
-	return nil
+	return welcome.Machine, nil
+}
+
+// Machine is the one the server runs on.
+func (c *Client) Machine() domain.MachineID { return c.machine }
+
+// KeepAlive pings the server, for one on another machine, which can go without
+// the connection ending. While it does not answer, Connected is false and
+// nothing here waits for it.
+func (c *Client) KeepAlive() {
+	c.mu.Lock()
+	c.patience = fetchPatience
+	c.mu.Unlock()
+	ping := func() { c.out.Push(protocol.Ping{}) }
+	ping()
+	go c.pulse.run(c.done, ping)
+}
+
+// Connected is false while the server's machine does not answer, which only
+// KeepAlive finds out. Changed signals when it changes.
+func (c *Client) Connected() bool { return !c.pulse.silent.Load() }
+
+func (c *Client) setSilent(silent bool) {
+	c.mu.Lock()
+	if silent {
+		close(c.away)
+	} else {
+		c.away = make(chan struct{})
+	}
+	c.mu.Unlock()
+	c.signal()
+}
+
+func (c *Client) signal() {
+	select {
+	case c.changed <- struct{}{}:
+	default:
+	}
 }
 
 // Survey asks the server over rwc, of any build, what it runs besides shells at
@@ -112,14 +184,33 @@ func Survey(rwc io.ReadWriteCloser) (running []string, known bool, err error) {
 }
 
 // Apply queues a command without blocking. A failure comes as CommandFailed.
+// What someone does while the server does not answer is dropped: they cannot see
+// what it does, and all of it at once could do harm when the server is back.
 func (c *Client) Apply(cmd domain.Command) {
+	if !c.Connected() && !describesClient(cmd) {
+		return
+	}
 	c.out.Push(protocol.Apply{Command: cmd})
+}
+
+// describesClient reports whether a command says how the client is, rather than
+// asks for something to be done.
+func describesClient(cmd domain.Command) bool {
+	switch cmd.(type) {
+	case domain.IdentifyClient, domain.SetArea, domain.TerminalFocus:
+		return true
+	}
+	return false
 }
 
 // Request queues a command like Apply and returns a channel for its result.
 // A failure goes only to the channel, not to the events.
 func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 	result := make(chan domain.Result, 1)
+	if !c.Connected() {
+		result <- domain.Result{Err: ErrDisconnected}
+		return result
+	}
 	req, reply := c.expect()
 	c.out.Push(protocol.CommandRequest{ID: req, Command: cmd})
 	go func() {
@@ -137,41 +228,82 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 // Events is closed after Detached, which also comes if the connection breaks.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
-// Changed signals, coalesced, when Grid returns something newer than before.
+// Changed signals, coalesced, when Grid returns something newer than before,
+// or Connected changes.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
 // Grid returns a pane's screen, scrolled scroll lines up. It waits for the
-// server only the first time, and when scroll is not what it last was. The
-// caller must not change the screen.
+// server only the first time, and when scroll is not what it last was. With
+// KeepAlive on it soon returns the last screen instead, and Changed signals when
+// the right one is there. The caller must not change the screen.
 func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 	c.mu.Lock()
 	kept, ok := c.screens[id]
-	if ok && kept.scroll == scroll {
-		unseen := kept.unseen
+	before := c.asked[id]
+	c.mu.Unlock()
+	switch {
+	case ok && kept.scroll == scroll:
+	case !c.Connected():
+	case before.late && before.scroll == scroll:
+	default:
+		if !c.fetch(id, scroll, before.late) {
+			return domain.Grid{}, false
+		}
+	}
+	return c.last(id)
+}
+
+// last returns the newest screen there is of a pane.
+func (c *Client) last(id domain.PaneID) (domain.Grid, bool) {
+	c.mu.Lock()
+	kept, ok := c.screens[id]
+	unseen := kept.unseen
+	if unseen {
 		kept.unseen = false
 		c.screens[id] = kept
-		c.mu.Unlock()
-		if unseen {
-			c.out.Push(protocol.Seen{Pane: id, Seq: kept.seq})
-		}
-		return kept.grid, true
 	}
 	c.mu.Unlock()
-	defer stage.Fetch.Begin().End()
-	m, ok := c.ask(func(req uint64) protocol.Message {
-		return protocol.GridRequest{ID: req, Pane: id, Scroll: scroll}
-	})
-	if !ok {
-		return domain.Grid{}, false
+	if unseen {
+		c.out.Push(protocol.Seen{Pane: id, Seq: kept.seq})
 	}
-	r := m.(protocol.GridReply)
-	return r.Grid, r.OK
+	return kept.grid, ok
+}
+
+// fetch asks for a pane's screen and waits for it, unless the one before is
+// late already. It reports false if that never comes; a late one does.
+func (c *Client) fetch(id domain.PaneID, scroll int, late bool) bool {
+	defer stage.Fetch.Begin().End()
+	req, reply := c.expect()
+	defer c.forget(req)
+	c.mu.Lock()
+	c.asked[id] = asked{req: req, scroll: scroll, late: late}
+	c.mu.Unlock()
+	c.out.Push(protocol.GridRequest{ID: req, Pane: id, Scroll: scroll})
+	if late || c.await(reply) != nil {
+		return true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.patience == 0 {
+		return false
+	}
+	if a, waiting := c.asked[id]; waiting && a.req == req {
+		a.late = true
+		c.asked[id] = a
+	}
+	return true
 }
 
 // keep must run as messages arrive, since updates are to the last reply.
 func (c *Client) keep(r protocol.GridReply) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if a, ok := c.asked[r.Pane]; ok && a.req == r.ID {
+		delete(c.asked, r.Pane)
+		if a.late {
+			c.signal()
+		}
+	}
 	if !r.OK {
 		delete(c.screens, r.Pane)
 		return
@@ -206,6 +338,9 @@ func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
 	if ok {
 		return kept.state, true
 	}
+	if !c.Connected() {
+		return domain.PaneState{}, false
+	}
 	m, ok := c.ask(func(req uint64) protocol.Message {
 		return protocol.StateRequest{ID: req, Pane: id}
 	})
@@ -216,25 +351,52 @@ func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
 	return r.State, r.OK
 }
 
-// Close sends what is queued, then disconnects. Sessions keep running.
+// Close sends what is queued, then disconnects, soon even if the server does
+// not read it. Sessions keep running.
 func (c *Client) Close() {
 	c.once.Do(func() {
 		c.closing.Store(true)
 		close(c.quit)
 	})
-	<-c.done
+	patience := closePatience
+	if !c.Connected() {
+		patience = 0
+	}
+	select {
+	case <-c.done:
+	case <-time.After(patience):
+		_ = c.conn.Close()
+		<-c.done
+	}
 }
 
 func (c *Client) ask(build func(req uint64) protocol.Message) (protocol.Message, bool) {
 	req, reply := c.expect()
 	defer c.forget(req)
 	c.out.Push(build(req))
+	m := c.await(reply)
+	return m, m != nil
+}
+
+// await returns nil if the answer does not come, or not in time.
+func (c *Client) await(reply <-chan protocol.Message) protocol.Message {
+	c.mu.Lock()
+	away, patience := c.away, c.patience
+	c.mu.Unlock()
+	var late <-chan time.Time
+	if patience > 0 {
+		timer := time.NewTimer(patience)
+		defer timer.Stop()
+		late = timer.C
+	}
 	select {
 	case m := <-reply:
-		return m, true
+		return m
 	case <-c.done:
-		return nil, false
+	case <-away:
+	case <-late:
 	}
+	return nil
 }
 
 // expect must be paired with forget.
@@ -280,10 +442,7 @@ func (c *Client) read() {
 				_ = c.conn.Close() // the next Receive fails
 				continue
 			}
-			select {
-			case c.changed <- struct{}{}:
-			default:
-			}
+			c.signal()
 		case protocol.GridReply:
 			c.keep(m)
 			c.answer(m.ID, m)

@@ -14,7 +14,7 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		if !errors.As(err, new(loggedError)) {
+		if !errors.As(err, new(toldError)) {
 			fmt.Fprintln(os.Stderr, "floe:", err)
 		}
 		os.Exit(cli.ExitCode(err))
@@ -23,12 +23,15 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return runClient(domain.AttachSession{})
+		return runClient("", domain.AttachSession{})
 	}
 	switch args[0] {
 	case "server":
 		// Started by the client; not for people to run.
 		return runServer(args[1:])
+	case "bridge":
+		// Started over ssh by floe --remote; not for people to run.
+		return runBridge()
 	case "version", "-v", "--version":
 		fmt.Println("floe", release())
 		return nil

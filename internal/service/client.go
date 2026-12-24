@@ -94,6 +94,12 @@ func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
 	return c.svc.host.State(id)
 }
 
+// SetSilent says whether the client's machine has stopped answering. Until it
+// does again, no one counts as watching there. The client stays connected.
+func (c *Client) SetSilent(silent bool) {
+	c.svc.inbox.Push(request{kind: requestSilence, client: c.id, silent: silent})
+}
+
 // Close disconnects the client. Its sessions keep running.
 func (c *Client) Close() {
 	c.svc.inbox.Push(request{kind: requestDisconnect, client: c.id})

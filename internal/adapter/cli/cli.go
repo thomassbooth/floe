@@ -44,8 +44,9 @@ type Options struct {
 	// DialOrStart starts a server if there is none.
 	DialOrStart func() (Server, error)
 	// Attach shows a session in this terminal until it is detached. first
-	// says which, as AttachSession or CreateSession.
-	Attach     func(first domain.Command) error
+	// says which, as AttachSession or CreateSession. The server is that of
+	// host, or with "" the one here.
+	Attach     func(host string, first domain.Command) error
 	KillServer func() error
 	Keybinds   func() (Keybinds, error)
 	// Profile records what the server and its clients do for d, into dir.
@@ -58,6 +59,8 @@ type Options struct {
 type App struct {
 	opts     Options
 	commands []command
+	// host is the machine --remote names, or "".
+	host string
 }
 
 // New builds the command line.

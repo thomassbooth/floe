@@ -17,10 +17,13 @@ type linkOpenedMsg struct {
 }
 
 // uvLinks works each link out once per frame. The first entry stands for
-// no link.
-func uvLinks(links []domain.Link) []uv.Link {
+// no link, as do those the outer terminal would look for on the wrong machine.
+func uvLinks(links []domain.Link, from Machine) []uv.Link {
 	out := make([]uv.Link, len(links)+1)
 	for i, l := range links {
+		if from.Elsewhere && l.IsLocal() {
+			continue
+		}
 		out[i+1].URL = l.URL
 		if l.ID != "" {
 			out[i+1].Params = "id=" + l.ID
@@ -46,6 +49,11 @@ func (m Model) linkAt(w domain.WindowView, p domain.Point) (domain.Link, bool) {
 // can run it and a link's text need not say where it goes. A link with no
 // way to open, such as over SSH, is copied too.
 func (m *Model) followLink(l domain.Link) tea.Cmd {
+	if m.machine.Elsewhere && l.IsLocal() {
+		cmd := m.copyLink(l.URL)
+		m.info = "copied link, to something on " + m.machine.Name + ": " + l.URL
+		return cmd
+	}
 	if l.IsFile() || m.openLink == nil {
 		return m.copyLink(l.URL)
 	}

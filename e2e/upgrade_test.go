@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// builds holds the floes built by buildRelease, for every test to share.
+// builds holds the floes built by buildFloe, for every test to share.
 var builds struct {
 	sync.Mutex
 	paths map[string]string
@@ -17,26 +17,32 @@ var builds struct {
 // buildRelease builds floe as a release of its own.
 func buildRelease(t *testing.T, version string) string {
 	t.Helper()
+	return buildFloe(t, "floe-"+version, "-X main.version="+version)
+}
+
+// buildFloe builds floe with flags for the linker, as name.
+func buildFloe(t *testing.T, name, ldflags string) string {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}
 	builds.Lock()
 	defer builds.Unlock()
-	if path, ok := builds.paths[version]; ok {
+	if path, ok := builds.paths[name]; ok {
 		return path
 	}
-	path := filepath.Join(filepath.Dir(binary), "floe-"+version)
-	if out, err := exec.Command("go", "build", "-ldflags", "-X main.version="+version, "-o", path, "../cmd/floe").CombinedOutput(); err != nil {
-		t.Fatalf("build %s: %v: %s", version, err, out)
+	path := filepath.Join(filepath.Dir(binary), name)
+	if out, err := exec.Command("go", "build", "-ldflags", ldflags, "-o", path, "../cmd/floe").CombinedOutput(); err != nil {
+		t.Fatalf("build %s: %v: %s", name, err, out)
 	}
 	// So that no test waits for macOS to scan it.
 	if out, err := exec.Command(path, "version").CombinedOutput(); err != nil {
-		t.Fatalf("run %s: %v: %s", version, err, out)
+		t.Fatalf("run %s: %v: %s", name, err, out)
 	}
 	if builds.paths == nil {
 		builds.paths = make(map[string]string)
 	}
-	builds.paths[version] = path
+	builds.paths[name] = path
 	return path
 }
 

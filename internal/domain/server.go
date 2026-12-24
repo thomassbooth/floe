@@ -36,6 +36,9 @@ type Client struct {
 	PID int
 	// Background is set while the client's terminal lacks desktop focus.
 	Background bool
+	// Silent is set while the client's machine does not answer, so that no one
+	// can be looking, whatever Background last said.
+	Silent bool
 	// active is the logical time of the client's last activity.
 	active uint64
 }
@@ -272,11 +275,21 @@ func (s *Server) SetClientFocus(client ClientID, focused bool) {
 	}
 }
 
-// Watched reports whether a client shows the session in a terminal with
-// desktop focus.
+// SetClientSilent records whether a client's machine has stopped answering.
+func (s *Server) SetClientSilent(client ClientID, silent bool) {
+	if c, ok := s.clients[client]; ok {
+		c.Silent = silent
+	}
+}
+
+// Looking reports whether someone can see what the client shows: its terminal
+// has desktop focus and its machine answers.
+func (c Client) Looking() bool { return !c.Background && !c.Silent }
+
+// Watched reports whether a client that shows the session is Looking.
 func (s *Server) Watched(session SessionID) bool {
 	for _, c := range s.clients {
-		if c.Session == session && !c.Background {
+		if c.Session == session && c.Looking() {
 			return true
 		}
 	}
@@ -284,8 +297,12 @@ func (s *Server) Watched(session SessionID) bool {
 }
 
 // MostRecentClient returns the attached client used last, the one in front
-// of the user. It reports false when none is attached.
+// of the user. One that is Silent is that only if there is no other. It reports
+// false when none is attached.
 func (s *Server) MostRecentClient() (Client, bool) {
+	if c, ok := s.mostRecentClient(func(c *Client) bool { return c.Session != 0 && !c.Silent }); ok {
+		return c, true
+	}
 	return s.mostRecentClient(func(c *Client) bool { return c.Session != 0 })
 }
 

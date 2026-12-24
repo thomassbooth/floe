@@ -151,7 +151,7 @@ func TestTitleMarkersForEachState(t *testing.T) {
 
 func TestAQuietAgentIsNotSaidToBeDone(t *testing.T) {
 	quiet := agentIn(1, "work", 2, 2, domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true})
-	if got, want := alertText(quiet, true), "mystery in work:2 went quiet: it is done, or waiting for an answer"; got != want {
+	if got, want := alertText(quiet, "", true), "mystery in work:2 went quiet: it is done, or waiting for an answer"; got != want {
 		t.Errorf("alert %q, want %q", got, want)
 	}
 	if c := countAgents([]domain.WindowInfo{quiet}, 0); c != (agentCounts{quiet: 1}) {
@@ -472,7 +472,7 @@ func TestAnAlertOfAFailureSaysWhyAndKeepsItsKey(t *testing.T) {
 			t.Errorf("alert %+v, want %q", c.m.alert, tt.want)
 		}
 	}
-	if got := alertText(agentIn(1, "work", 2, 2, long), true); !strings.HasSuffix(got, long.Message) {
+	if got := alertText(agentIn(1, "work", 2, 2, long), "", true); !strings.HasSuffix(got, long.Message) {
 		t.Errorf("the desktop hears it in full: %q", got)
 	}
 }

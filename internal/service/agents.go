@@ -167,7 +167,7 @@ func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) 
 	if !ok {
 		return 0, false
 	}
-	if c.Session == w.Session && !c.Background {
+	if c.Session == w.Session && c.Looking() {
 		if sess, ok := a.server.Session(w.Session); ok {
 			if f, ok := sess.Focused(); ok && f.ID == w.Window {
 				return 0, false
