@@ -156,8 +156,10 @@ func (m Model) changesNothing(v *view, from Backend, ev domain.Event) bool {
 	case domain.AgentsChanged:
 		same := domain.WindowInfo.Equal
 		if !m.agentsOpen() && !m.sidebarShown() {
-			// Only the counts can show.
-			same = func(a, b domain.WindowInfo) bool { return a.Pane == b.Pane && a.Agent.Status() == b.Agent.Status() }
+			// Only the counts and a question can show.
+			same = func(a, b domain.WindowInfo) bool {
+				return a.Pane == b.Pane && a.Agent.Status() == b.Agent.Status() && (a.Agent.State != domain.AgentBlocked || a.Equal(b))
+			}
 		}
 		return v.agentsKnown && slices.EqualFunc(v.agents, ev.Agents, same)
 	}

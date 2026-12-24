@@ -253,11 +253,39 @@ func TestTheStatusBarHasTheAnswerKeyWhileSomeoneAsks(t *testing.T) {
 	}
 	c.m.agents = append(c.m.agents, agentIn(1, "work", 2, 2, blocked))
 	s, spots := bar()
-	if got := strings.Index(s, "ctrl+b a answer"); got < 0 || got != spots.answer.x0 {
+	if got := strings.Index(s, "ctrl+b a answer"); got < spots.answer.x0 || got >= spots.answer.x1 {
 		t.Fatalf("%q has it at %d, clicks at %+v", s, got, spots.answer)
 	}
 	c.press(spots.answer.x0, c.m.statusBarRow(), 0)
 	if _, ok := c.m.overlay.(*answerSheet); !ok {
 		t.Errorf("a click opened %s", fmt.Sprintf("%T", c.m.overlay))
+	}
+}
+
+func TestTheStatusBarSaysWhatTheFirstToAnswerAsks(t *testing.T) {
+	c := newClient(t)
+	bar := func(w int) string { line, _ := c.m.statusBar(w); return ansi.Strip(line) }
+	first := choice("a", "Which limit should come first,\nper key or per address, when a caller is over both of them at once?", "Per key")
+	first.Since = c.m.now().Add(-time.Hour)
+	second := choice("b", "Which font?", "Sans")
+	second.Since = c.m.now().Add(-time.Minute)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 5, 7, second), agentIn(1, "work", 6, 8, first)}
+	if got := bar(200); !strings.Contains(got, "2 need you   claude  Which limit should come first, per key or per address") || strings.Contains(got, "font") {
+		t.Errorf("wide: %q", got)
+	}
+	was := false
+	for w := 20; w <= 200; w++ {
+		got := bar(w)
+		if n := ansi.StringWidth(got); n != w {
+			t.Fatalf("%d wide at %d: %q", n, w, got)
+		}
+		shows := strings.Contains(got, "Which")
+		if was && !shows || shows && !strings.Contains(got, "ctrl+b a answer   ") {
+			t.Fatalf("at %d the question takes room from the rest: %q", w, got)
+		}
+		was = shows
+	}
+	if !strings.Contains(bar(100), "Which limit") {
+		t.Errorf("no question at 100: %q", bar(100))
 	}
 }

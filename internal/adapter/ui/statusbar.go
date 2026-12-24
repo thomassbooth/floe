@@ -125,6 +125,9 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	}
 	room := width - lipgloss.Width(l) - 1
 	if plain && answer != "" && lipgloss.Width(lead+answer+helpGap+right) <= room {
+		if asks := m.nextAsks(room - lipgloss.Width(lead+answer+helpGap+right)); asks != "" {
+			answer = asks + bar.Render(helpGap) + answer
+		}
 		lead += answer + bar.Render(helpGap)
 	} else {
 		answer = ""
@@ -151,6 +154,26 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		spots.toggle = newSpan(x0+lipgloss.Width(lead), lipgloss.Width(toggle), width)
 	}
 	return ansi.Truncate(l+bar.Render(strings.Repeat(" ", gap))+right, width, ""), spots
+}
+
+const (
+	// minBarAsks tells enough of a question to be worth the room.
+	minBarAsks = 24
+	maxBarAsks = 72
+)
+
+// nextAsks is who the answer key goes to first and what it asks, such as
+// "rate limits  Which limit should come first?", if room has enough of that and
+// a gap after it.
+func (m Model) nextAsks(room int) string {
+	room = min(room-len(helpGap), maxBarAsks)
+	if room < minBarAsks {
+		return ""
+	}
+	a := m.asking()[0]
+	bar := m.barStyle()
+	name := shorten(visible(agentListName(a)), room/3)
+	return ansi.Truncate(bar.Render(name)+bar.Foreground(m.theme.BarDim).Render("  "+asksOnOneLine(a.Agent)), room, "…")
 }
 
 // barSpots are what can be clicked in the status bar, where it shows.

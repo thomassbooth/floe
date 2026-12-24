@@ -271,12 +271,15 @@ func (m Model) sheetNext(a agentAt, width int) string {
 	ground := panelStyle(m.theme)
 	quiet := ground.Foreground(m.theme.BarDim)
 	name := shorten(visible(agentListName(a)), max(width/3, minTitle))
-	asks := a.Agent.Message
-	if q, ok := pickable(a.Agent); ok {
+	return ansi.Truncate(quiet.Render("Then  ")+ground.Render(name)+quiet.Render("  "+asksOnOneLine(a.Agent)), width, "…")
+}
+
+func asksOnOneLine(a domain.Agent) string {
+	asks := a.Message
+	if q, ok := pickable(a); ok {
 		asks = q.Items[0].Text
 	}
-	asks = strings.Join(strings.Fields(visible(asks)), " ")
-	return ansi.Truncate(quiet.Render("Then  ")+ground.Render(name)+quiet.Render("  "+asks), width, "…")
+	return strings.Join(strings.Fields(visible(asks)), " ")
 }
 
 func (o *answerSheet) help(m Model, v answerSheetView, s said, width int) string {

@@ -221,7 +221,7 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 		agentIn(1, "work", 5, 7, failed),
 		agentIn(1, "work", 6, 8, seen(failed)),
 	}
-	if s := bar(); !strings.Contains(s, "  3 need you   ctrl+b a answer    arrange ") {
+	if s := bar(); !strings.Contains(s, "  3 need you   claude  Allow rm -rf build?   ctrl+b a answer    arrange ") {
 		t.Fatalf("status bar %q, want who needs the user before the toggle", s)
 	}
 

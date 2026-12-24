@@ -342,7 +342,9 @@ func TestAnswerSheetGoesThroughWhoAsks(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine(fakeClaudeEnv + "=" + second.dir + " " + second.dir + "/claude")
 	tm.waitFor("Which color?")
-	tm.waitStatus("2 need you   ctrl+b a answer")
+	tm.waitStatus("2 need you   ")
+	tm.waitStatus("   ctrl+b a answer")
+	t.Logf("the bar:\n%s", tm.statusLine())
 
 	tm.prefix("a")
 	tm.waitFor("1 of 2")

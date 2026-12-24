@@ -340,7 +340,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
 | Click `2 need you` on the status bar | List every agent |
-| Click `ctrl+b a answer` on the status bar | Answer the agents that ask something |
+| Click `ctrl+b a answer` on the status bar, or the question before it | Answer the agents that ask something |
 | Click an answer or the agent after `Then`, while answering | Pick that answer, or go on to that agent |
 | Scroll the wheel | Scroll back through the window's history, or move through what is open under the mouse |
 | Drag over text | Select it and copy it to the clipboard |
@@ -690,7 +690,8 @@ What you see:
 - `ctrl+b a` opens what agents ask at the bottom of the screen, with the
   windows above it as they were. `1` to `9` answer, and the next question
   follows, until none is left. `tab` goes on without an answer, `enter` goes to
-  the window and `esc` leaves the rest for later.
+  the window and `esc` leaves the rest for later. Where there is room, the status
+  bar shows who is first and what it asks.
 - `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
   asks is beside the list, and `1` to `9` answer it there too.
 - An answer counts only once all of the question has been on the screen, which for

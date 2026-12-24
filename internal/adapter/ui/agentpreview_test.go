@@ -180,7 +180,8 @@ func TestTheListGoesByWhatIsSelected(t *testing.T) {
 	if got := c.answers(); len(got) != 0 {
 		t.Fatalf("sent %+v", got)
 	}
-	if text := c.text(); !strings.Contains(text, "Which last?") || strings.Contains(text, "Which first?") {
+	text, _, _ := strings.Cut(c.text(), " need you ") // the status bar has the first
+	if !strings.Contains(text, "Which last?") || strings.Contains(text, "Which first?") {
 		t.Fatalf("the preview is of another:\n%s", text)
 	}
 	*now = now.Add(time.Second)
