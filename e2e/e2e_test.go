@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 		runFakeClaude(dir)
 		return
 	}
+	if runBenchProgram() {
+		return
+	}
 	if runPlayer() {
 		return
 	}
@@ -97,6 +100,8 @@ type term struct {
 	done          chan struct{}
 	clipboard     string
 	notifications []string
+	// tap also gets all that floe prints, as it comes.
+	tap func([]byte)
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -217,6 +222,9 @@ func launchWith(t *testing.T, o options) *term {
 			n, err := f.Read(buf)
 			if n > 0 {
 				tm.mu.Lock()
+				if tm.tap != nil {
+					tm.tap(buf[:n])
+				}
 				tm.emu.Write(buf[:n])
 				tm.mu.Unlock()
 			}
@@ -261,6 +269,12 @@ func (tm *term) killServer() {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		tm.t.Fatalf("kill-server: %v: %s", err, out)
 	}
+}
+
+func (tm *term) tapOutput(tap func([]byte)) {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	tm.tap = tap
 }
 
 func (tm *term) send(s string) {

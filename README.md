@@ -704,6 +704,7 @@ from a later release. Other commands, and a build of your own, tell you to run
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
 make check        # every test, and gofmt and vet
+make bench        # compare its speed with that of origin/main
 make help         # every target
 ```
 
