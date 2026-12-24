@@ -17,8 +17,8 @@ type Message interface {
 	message()
 }
 
-// Hello is the first message a client sends. Build identifies the floe
-// binary, so a client never talks to a server running different code.
+// Hello is the first message a client sends. Build identifies the
+// code of the floe, so a client never talks to a server running different code.
 //
 // Hello and Welcome pass between different releases of floe. Fields may be
 // added, which the other side may not know, but none removed or changed.
