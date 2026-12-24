@@ -98,7 +98,12 @@ type Model struct {
 	lastClick click
 	info      string
 	alert     *agentAlert
-	notify    bool
+	// missed is how agents ended up while the user was away, as of missedAt, and
+	// missedLook finds out. turnedAt is when they last left another machine.
+	missed             agentCounts
+	missedAt, turnedAt time.Time
+	missedLook         *pastLook
+	notify             bool
 
 	// Err is set when the client was detached because of a failure.
 	Err error
@@ -252,6 +257,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		return m, cmd
 
+	case pastMsg:
+		m.tookPast(msg)
+
 	case answeredMsg:
 		m.answered(msg)
 
@@ -352,6 +360,8 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 		return wait
 	case domain.AgentNeedsYou:
 		return m.notifyDesktop(m.view, ev.Agent)
+	case domain.CameBack:
+		return m.cameBack()
 	case domain.ClipboardSet:
 		return tea.SetClipboard(ev.Text)
 	case domain.CommandFailed:
@@ -405,6 +415,8 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 	switch a {
 	case input.ActionAgents:
 		return m.openAgentList()
+	case input.ActionPast:
+		return m.openPast()
 	case input.ActionZoomOut:
 		return m.zoomOut()
 	case input.ActionThemePicker:

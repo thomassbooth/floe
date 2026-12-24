@@ -17,6 +17,7 @@ func DefaultKeymap() Keymap {
 		Bindings: []Binding{
 			{Name: "next-agent", Keys: []domain.Key{char('g')}, Command: domain.FocusAgent{}, Group: "Go to", Help: "next agent waiting"},
 			{Name: "agents", Keys: []domain.Key{char('w')}, Action: ActionAgents, Group: "Go to", Help: "all agents"},
+			{Name: "earlier", Keys: []domain.Key{char('e')}, Action: ActionPast, Group: "Go to", Help: "while you were away"},
 			{Name: "zoom-out", Keys: []domain.Key{char('o')}, Action: ActionZoomOut, Group: "Go to", Help: "zoom out"},
 			{Name: "focus-left", Keys: []domain.Key{char('h'), special(domain.KeyLeft, 0)}, Command: domain.FocusDirection{Dir: domain.Left}, Group: "Go to", Help: "focus left"},
 			{Name: "focus-down", Keys: []domain.Key{char('j'), special(domain.KeyDown, 0)}, Command: domain.FocusDirection{Dir: domain.Down}, Group: "Go to", Help: "focus down"},

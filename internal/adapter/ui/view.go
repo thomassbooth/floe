@@ -108,7 +108,7 @@ func (m *Model) show(v *view) tea.Cmd {
 	m.keys.Reset()
 	m.cancelOverlay()
 	m.tellAside(m.backend)
-	m.view = v
+	m.view, m.turnedAt = v, m.now()
 	return m.settle()
 }
 

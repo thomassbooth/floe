@@ -33,6 +33,8 @@ const (
 	ActionRenameWindow
 	ActionDetach
 	ActionAgents
+	// ActionPast shows what agents did while the user was away.
+	ActionPast
 	// ActionZoomOut fills the screen with the agents of every machine.
 	ActionZoomOut
 	// ActionMachines lists the other machines whose floe can be shown.

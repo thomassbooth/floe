@@ -188,6 +188,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 |---|---|
 | `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](#other-machines). Press again for the next |
 | `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](#coding-agents) with `1` to `9` |
+| `e` | Show what your [agents](#coding-agents) did while you were away, or in the last hour: when each worked, waited for you, finished or failed. `j` `k` or arrows choose, enter or a click goes to one, and `esc` goes back |
 | `o` | Zoom out: fill the screen with [every agent](#coding-agents) on every machine and its subagents. `j` `k` or arrows choose, enter or a click goes there, and `esc` goes back to where you were |
 
 ### General
@@ -725,6 +726,14 @@ What you see:
   status bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
   keeps them off the desktop.
+- `ctrl+b e` shows what your agents did while you were away, or in the last hour if
+  you were not: a line through time for each, `━` where it worked and `╌` where it
+  waited for you, how long it waited, and what it asks or why it failed. `enter`
+  goes to its window. When you come back after ten minutes or more and
+  something happened, the status bar says how things ended up, such as
+  `while away ? 1  ✓ 2`, and a click on that opens the same page. This covers every
+  connected machine, and windows that have closed, but not what was
+  before the server last started.
 
 Scripts and other agents can drive agents too:
 

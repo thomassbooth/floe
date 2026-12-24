@@ -31,12 +31,13 @@ var (
 		domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{},
 		domain.PromptAgent{}, domain.FollowSteps{}, domain.AnswerAgent{}, domain.FocusAgent{}, domain.ShowWindow{},
-		domain.TerminalFocus{},
+		domain.TerminalFocus{}, domain.PastAgents{},
 	}
 	events = []domain.Event{
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},
 		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{},
 		domain.AgentNeedsYou{}, domain.AgentStep{}, domain.PromptFollowed{},
+		domain.CameBack{},
 	}
 	claims = []lifecycle.Claim{
 		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{},
