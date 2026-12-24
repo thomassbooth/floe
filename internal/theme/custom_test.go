@@ -17,6 +17,7 @@ base        tokyo-night
 accent      #7AA2F7
 bar-bg      #0B0C12
 sidebar-fg  #ABC
+sidebar-session #DEF
 `)
 	if errs != nil {
 		t.Fatal(errs)
@@ -27,6 +28,9 @@ sidebar-fg  #ABC
 	}
 	if got.Accent != rgb(0x7A, 0xA2, 0xF7) || got.BarBg != rgb(0x0B, 0x0C, 0x12) {
 		t.Errorf("set colors: accent %v, bar %v", got.Accent, got.BarBg)
+	}
+	if got.SidebarSession != rgb(0xDD, 0xEE, 0xFF) {
+		t.Errorf("session names: %v", got.SidebarSession)
 	}
 	if got.Border != base.Border || got.Warn != base.Warn {
 		t.Error("colors it does not set should be its base's")

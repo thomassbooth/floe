@@ -41,6 +41,9 @@ type Theme struct {
 	SidebarBg       color.Color
 	SidebarFg       color.Color
 	SidebarActiveBg color.Color
+	// SidebarSession is for the names of sessions. It is unlike the accent and
+	// the colors of states, so that a name passes for neither.
+	SidebarSession color.Color
 }
 
 func (t Theme) complete() Theme {
@@ -75,56 +78,56 @@ var catalog = []Theme{
 		Accent: hex("#8B5CF6"), Border: hex("#6B7481"), Title: hex("#9CA3AF"),
 		BarBg: hex("#1F2937"), BarFg: hex("#E5E7EB"), BarDim: hex("#9CA3AF"),
 		BadgeFg: hex("#FFFFFF"), ActiveTabBg: hex("#374151"), Error: hex("#F87171"),
-		Warn: hex("#FBBF24"), Success: hex("#34D399"),
+		Warn: hex("#FBBF24"), Success: hex("#34D399"), SidebarSession: hex("#38BDF8"),
 	},
 	{
 		Name: "catppuccin-mocha", Label: "Catppuccin Mocha", Dark: true,
 		Accent: hex("#CBA6F7"), Border: hex("#6C7086"), Title: hex("#A6ADC8"),
 		BarBg: hex("#181825"), BarFg: hex("#CDD6F4"), BarDim: hex("#9399B2"),
 		BadgeFg: hex("#11111B"), ActiveTabBg: hex("#313244"), Error: hex("#F38BA8"),
-		Warn: hex("#F9E2AF"), Success: hex("#A6E3A1"),
+		Warn: hex("#F9E2AF"), Success: hex("#A6E3A1"), SidebarSession: hex("#89B4FA"),
 	},
 	{
 		Name: "catppuccin-latte", Label: "Catppuccin Latte", Dark: false,
 		Accent: hex("#8839EF"), Border: hex("#787C90"), Title: hex("#6C6F85"),
 		BarBg: hex("#DCE0E8"), BarFg: hex("#4C4F69"), BarDim: hex("#5C5F77"),
 		BadgeFg: hex("#EFF1F5"), ActiveTabBg: hex("#CCD0DA"), Error: hex("#C40E35"),
-		Warn: hex("#985000"), Success: hex("#2A6E1B"),
+		Warn: hex("#985000"), Success: hex("#2A6E1B"), SidebarSession: hex("#1A53C6"),
 	},
 	{
 		Name: "tokyo-night", Label: "Tokyo Night", Dark: true,
 		Accent: hex("#7AA2F7"), Border: hex("#5B648E"), Title: hex("#A9B1D6"),
 		BarBg: hex("#16161E"), BarFg: hex("#C0CAF5"), BarDim: hex("#737AA2"),
 		BadgeFg: hex("#1A1B26"), ActiveTabBg: hex("#292E42"), Error: hex("#F7768E"),
-		Warn: hex("#E0AF68"), Success: hex("#9ECE6A"),
+		Warn: hex("#E0AF68"), Success: hex("#9ECE6A"), SidebarSession: hex("#BB9AF7"),
 	},
 	{
 		Name: "gruvbox", Label: "Gruvbox", Dark: true,
 		Accent: hex("#FE8019"), Border: hex("#766B60"), Title: hex("#A89984"),
 		BarBg: hex("#1D2021"), BarFg: hex("#EBDBB2"), BarDim: hex("#A89984"),
 		BadgeFg: hex("#1D2021"), ActiveTabBg: hex("#3C3836"), Error: hex("#FB4934"),
-		Warn: hex("#FABD2F"), Success: hex("#B8BB26"),
+		Warn: hex("#FABD2F"), Success: hex("#B8BB26"), SidebarSession: hex("#D3869B"),
 	},
 	{
 		Name: "nord", Label: "Nord", Dark: true,
 		Accent: hex("#88C0D0"), Border: hex("#6B829C"), Title: hex("#81A1C1"),
 		BarBg: hex("#2E3440"), BarFg: hex("#ECEFF4"), BarDim: hex("#9AA5B8"),
 		BadgeFg: hex("#2E3440"), ActiveTabBg: hex("#434C5E"), Error: hex("#E08D95"),
-		Warn: hex("#EBCB8B"), Success: hex("#A3BE8C"),
+		Warn: hex("#EBCB8B"), Success: hex("#A3BE8C"), SidebarSession: hex("#C9A0DC"),
 	},
 	{
 		Name: "rose-pine", Label: "Rosé Pine", Dark: true,
 		Accent: hex("#EBBCBA"), Border: hex("#6C6983"), Title: hex("#908CAA"),
 		BarBg: hex("#1F1D2E"), BarFg: hex("#E0DEF4"), BarDim: hex("#908CAA"),
 		BadgeFg: hex("#191724"), ActiveTabBg: hex("#403D52"), Error: hex("#EB6F92"),
-		Warn: hex("#F6C177"), Success: hex("#9CCFD8"),
+		Warn: hex("#F6C177"), Success: hex("#9CCFD8"), SidebarSession: hex("#C4A7E7"),
 	},
 	{
 		Name: "dracula", Label: "Dracula", Dark: true,
 		Accent: hex("#BD93F9"), Border: hex("#6272A4"), Title: hex("#9AA5CE"),
 		BarBg: hex("#21222C"), BarFg: hex("#F8F8F2"), BarDim: hex("#9AA5CE"),
 		BadgeFg: hex("#21222C"), ActiveTabBg: hex("#44475A"), Error: hex("#FF6060"),
-		Warn: hex("#FFB86C"), Success: hex("#50FA7B"),
+		Warn: hex("#FFB86C"), Success: hex("#50FA7B"), SidebarSession: hex("#8BE9FD"),
 	},
 }
 

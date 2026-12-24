@@ -212,8 +212,9 @@ func TestSessionsFromTheCommandLine(t *testing.T) {
 		t.Fatalf("new -d printed %q", out)
 	}
 	// It runs with no one attached, and scripts can use it straight away.
-	tm.mustFloe("run", "-t", "work:1", "pwd")
-	if out := tm.mustFloe("wait-output", "-t", "work:1", "--match", "work-dir", "--timeout", "10s"); !strings.HasSuffix(out, "/work-dir\n") {
+	// The whole path could wrap, and wait-output reads a line at a time.
+	tm.mustFloe("run", "-t", "work:1", "echo in-${PWD##*/}")
+	if out := tm.mustFloe("wait-output", "-t", "work:1", "--match", "in-work-dir", "--timeout", "10s"); !strings.HasSuffix(out, "in-work-dir\n") {
 		t.Fatalf("its first window should start in %s: %q", dir, out)
 	}
 	if out := tm.mustFloe("new-window", "-t", "work"); out != "work:2\n" {

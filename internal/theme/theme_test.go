@@ -51,6 +51,7 @@ func TestCatalogIsReadable(t *testing.T) {
 			{"warning on a selected row", th.Warn, th.ActiveTabBg, 3},
 			{"success in the status bar", th.Success, th.BarBg, 4.5},
 			{"success on a selected row", th.Success, th.ActiveTabBg, 3},
+			{"session names", th.SidebarSession, th.BarBg, 4.5},
 		}
 		// Errors, warnings and successes must not pass for the focused frame, or a
 		// waiting window would look focused.
@@ -64,6 +65,14 @@ func TestCatalogIsReadable(t *testing.T) {
 			}
 			if distance(c.col, th.Accent) < 60 {
 				t.Errorf("%s: the %s color is too close to the accent", th.Name, c.what)
+			}
+		}
+		for what, other := range map[string]color.Color{
+			"accent": th.Accent, "text": th.SidebarFg, "quieter text": th.BarDim,
+			"error": th.Error, "warning": th.Warn, "success": th.Success,
+		} {
+			if d := distance(th.SidebarSession, other); d < 45 {
+				t.Errorf("%s: session names are too close to the %s color: %.0f", th.Name, what, d)
 			}
 		}
 		for _, c := range checks {
