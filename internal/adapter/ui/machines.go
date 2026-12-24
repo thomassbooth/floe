@@ -176,6 +176,9 @@ func (m *Model) machinesChanged() tea.Cmd {
 			cmds = append(cmds, m.goHome(v.machine.Name+" is no longer on the list of machines"))
 		}
 	}
+	if a := m.alert; a != nil && (m.views[a.on.id] != a.on || m.troubleOf(a.on) != "") {
+		m.alert = nil // nobody can go there
+	}
 	cmds = append(cmds, m.carryOn())
 	// Agents come and go with the connections.
 	_, wait := m.placeSession()

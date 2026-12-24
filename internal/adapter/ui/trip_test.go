@@ -265,9 +265,12 @@ func TestAMachineThatWasNeverOpenedNotifiesByName(t *testing.T) {
 	}
 
 	// After a reconnection, what happened meanwhile is no news.
-	f.m.alert = nil
 	f.from(b, domain.Detached{Err: errors.New("lost")})
 	f.set("workbox", MachineAway, nil)
+	if f.m.alert != nil {
+		t.Errorf("sends the user to a machine that is gone: %+v", f.m.alert)
+	}
+	f.m.alert = nil
 	again := f.connect("workbox")
 	f.from(again, agents(failed))
 	if f.m.alert != nil {
