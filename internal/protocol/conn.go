@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/stage"
 )
 
 // Conn sends and receives messages over a byte stream. Send is safe to call
@@ -34,6 +35,7 @@ func NewConn(rwc io.ReadWriteCloser) *Conn {
 func (c *Conn) Send(m Message) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	defer stage.Send.Begin().End()
 	if err := c.enc.Encode(envelope{Message: portable(m)}); err != nil {
 		return fmt.Errorf("send %T: %w", m, err)
 	}

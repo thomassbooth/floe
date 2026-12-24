@@ -10,6 +10,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/protocol"
 	"github.com/thomassbooth/floe/internal/queue"
+	"github.com/thomassbooth/floe/internal/stage"
 )
 
 // ErrLostServer detaches a client whose connection to the server broke.
@@ -34,6 +35,7 @@ type Client struct {
 	// way while the pane changes is not kept.
 	screens map[domain.PaneID]screen
 	changes map[domain.PaneID]uint64
+	record  Record
 
 	// closing is set by Close, so the connection ending is not a failure.
 	closing atomic.Bool
@@ -147,6 +149,7 @@ func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 	if ok && kept.scroll == scroll {
 		return kept.grid, true
 	}
+	defer stage.Fetch.Begin().End()
 	m, ok := c.ask(func(req uint64) protocol.Message {
 		return protocol.GridRequest{ID: req, Pane: id, Scroll: scroll}
 	})
@@ -256,6 +259,10 @@ func (c *Client) read() {
 			c.answer(m.ID, m)
 		case protocol.CommandReply:
 			c.answer(m.ID, m)
+		case protocol.RecordReply:
+			c.answer(m.ID, m)
+		case protocol.Record:
+			go c.recordFor(m)
 		}
 	}
 	_ = c.conn.Close()

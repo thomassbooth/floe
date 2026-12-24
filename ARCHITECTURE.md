@@ -74,6 +74,7 @@ flowchart TB
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
         process["<b>process</b>"]
+        profile["<b>profile</b>"]
     end
 
     subgraph core["Core"]
@@ -92,24 +93,26 @@ flowchart TB
         observe["<b>observe</b><br/>events told in<br/>floe's own words"]
         theme["<b>theme</b>"]
         queue["<b>queue</b>"]
+        stage["<b>stage</b><br/>the steps that<br/>profiles time"]
         atomicfile["<b>atomicfile</b>"]
     end
 
-    cmd --> ui & cli & remote & service & domain & queue
-    cmd --> terminal & store & settings & socket & opener & process
-    cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent
-    ui --> input & theme & domain
-    remote --> protocol & queue & domain
-    terminal --> domain & harness & lifecycle & process & queue
+    cmd --> ui & cli & remote & service & domain & queue & stage
+    cmd --> terminal & store & settings & socket & opener & process & profile
+    cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent & stage
+    ui --> input & theme & domain & stage
+    remote --> protocol & queue & domain & stage
+    terminal --> domain & harness & lifecycle & process & queue & stage
+    profile --> stage
     store --> domain & atomicfile
     hooks --> domain & harness & atomicfile & lifecycle & agent
     settings --> atomicfile & input & theme
     process --> lifecycle & queue
-    service --> agentdialog & domain & lifecycle & agent & queue
+    service --> agentdialog & domain & lifecycle & agent & queue & stage
     domain --> lifecycle
     agentdialog --> domain & harness
     lifecycle --> agent
-    protocol --> domain & lifecycle
+    protocol --> domain & lifecycle & stage
     input --> domain
     script --> input & domain
     observe --> lifecycle & agent
@@ -120,8 +123,8 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentdialog,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,opener,hooks,worktree,process outStyle
-    class protocol,input,script,observe,theme,queue,atomicfile helperStyle
+    class terminal,store,settings,socket,opener,hooks,worktree,process,profile outStyle
+    class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
@@ -133,9 +136,22 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end |
-| Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `atomicfile` | Pure building blocks |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
+| Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
+
+## Profiling
+
+`floe profile` asks the server for a recording (`RecordRequest`), and the server
+asks every client that offered one with `CanRecord`, so that all cover the same
+moment. This stays in `adapter/remote`: the service knows nothing of it. Each
+process writes its own CPU profile and execution trace (`adapter/profile`).
+
+`stage` names the steps that output goes through on its way to the screen. They
+are timed by the clock rather than by CPU, as lag is often time spent waiting,
+which a CPU profile does not show. Unless something records, a step costs one
+atomic load. To time another, add a `Stage` and call `Begin` and `End` around it,
+in one goroutine.
 
 ## A key press, end to end
 

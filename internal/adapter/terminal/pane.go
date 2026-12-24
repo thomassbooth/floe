@@ -20,6 +20,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/queue"
+	"github.com/thomassbooth/floe/internal/stage"
 )
 
 // killGrace is how long a pane's process gets after SIGHUP before SIGKILL.
@@ -406,6 +407,7 @@ func (p *pane) readOutput(changed func()) {
 
 // show writes output to the screen for up to maxHold and returns the rest.
 func (p *pane) show(output []byte) []byte {
+	defer stage.Parse.Begin().End()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.seq++
@@ -459,6 +461,7 @@ func (p *pane) resize(size domain.Size) {
 
 // grid copies the screen as seen scroll lines up into the history.
 func (p *pane) grid(scroll int) domain.Grid {
+	defer stage.Copy.Begin().End()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
