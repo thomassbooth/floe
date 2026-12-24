@@ -28,6 +28,8 @@ func runClient(first domain.Command) error {
 	defer client.Close()
 
 	client.Apply(domain.IdentifyClient{PID: os.Getpid()})
+	process := fmt.Sprintf("client-%d", os.Getpid())
+	client.OfferRecording(process, recordAs(process))
 	// Ask before taking over the terminal, so a session that does not
 	// exist, or a name that is taken, is said plainly on the way out.
 	if err := cli.Request(client, first).Err; err != nil {

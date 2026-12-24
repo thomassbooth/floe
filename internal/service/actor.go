@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/stage"
 )
 
 var (
@@ -81,8 +82,10 @@ func (s *Service) Run(ctx context.Context) error {
 		case <-s.reconcile.due():
 			s.reconcile.tick()
 		}
+		publishing := stage.Publish.Begin()
 		s.followAgents()
 		s.publish()
+		publishing.End()
 	}
 	// Every session was ended on purpose: save that, so none come back.
 	s.persist.final()
@@ -91,6 +94,7 @@ func (s *Service) Run(ctx context.Context) error {
 }
 
 func (s *Service) handle(req request) {
+	defer stage.Handle.Begin().End()
 	switch req.kind {
 	case requestConnect:
 		s.clients.connect(req.handle)

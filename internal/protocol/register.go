@@ -15,6 +15,7 @@ var (
 		Hello{}, Welcome{}, Apply{}, CommandRequest{}, CommandReply{},
 		Event{}, Changed{},
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
+		CanRecord{}, RecordRequest{}, RecordReply{}, Record{}, Recorded{},
 	}
 	commands = []domain.Command{
 		domain.IdentifyClient{}, domain.SetArea{}, domain.AttachSession{}, domain.CreateSession{},

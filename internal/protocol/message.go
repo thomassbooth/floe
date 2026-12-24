@@ -2,10 +2,15 @@
 // their encoding over any byte stream.
 package protocol
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/stage"
+)
 
 // Version must match for a client and server to talk.
-const Version = 8
+const Version = 9
 
 // Message is anything sent over a connection.
 type Message interface {
@@ -95,6 +100,38 @@ type StateReply struct {
 	OK    bool
 }
 
+// CanRecord offers to profile the client's process when the server says Record.
+type CanRecord struct {
+	Process string
+}
+
+// RecordRequest asks the server for a profile of itself and of every client
+// that sent CanRecord, all over the same time, in files in Dir.
+type RecordRequest struct {
+	ID  uint64
+	Dir string
+	For time.Duration
+}
+
+// RecordReply answers a RecordRequest once all are done, the server's first.
+type RecordReply struct {
+	ID         uint64
+	Recordings []stage.Recording
+}
+
+// Record has a client profile itself now.
+type Record struct {
+	ID  uint64
+	Dir string
+	For time.Duration
+}
+
+// Recorded answers a Record.
+type Recorded struct {
+	ID        uint64
+	Recording stage.Recording
+}
+
 func (Hello) message()          {}
 func (Welcome) message()        {}
 func (Apply) message()          {}
@@ -106,3 +143,8 @@ func (GridRequest) message()    {}
 func (GridReply) message()      {}
 func (StateRequest) message()   {}
 func (StateReply) message()     {}
+func (CanRecord) message()      {}
+func (RecordRequest) message()  {}
+func (RecordReply) message()    {}
+func (Record) message()         {}
+func (Recorded) message()       {}

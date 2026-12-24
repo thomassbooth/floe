@@ -135,6 +135,7 @@ floe ls            # list the sessions
 floe kill-server   # stop the server and every program in it; layouts are kept
 floe keys          # list every key binding and the name to change it by
 floe agent <cmd>   # see, start, prompt and wait for coding agents
+floe profile 5s    # record what floe spends its time on, if it is slow
 floe help          # every command; floe COMMAND --help for one
 ```
 

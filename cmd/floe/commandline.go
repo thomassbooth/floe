@@ -17,6 +17,7 @@ func commandLine() *cli.App {
 		Attach:      runClient,
 		KillServer:  killServer,
 		Keybinds:    readKeybinds,
+		Profile:     recordProfiles,
 		Release:     release(),
 	})
 }

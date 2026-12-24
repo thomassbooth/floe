@@ -37,6 +37,7 @@ func (a *App) otherCommands() []command {
 			summary: "the same as floe COMMAND, for older scripts",
 			run:     a.sendMessage,
 		},
+		a.profileCommand(),
 		{
 			name: "version", group: groupOther,
 			summary: "show the version",

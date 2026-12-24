@@ -123,7 +123,7 @@ func newRig(t *testing.T, build string, opts ...func(*Server)) *rig {
 		f := newFakeLocal()
 		r.locals <- f
 		return f
-	}, func() ([]string, bool) { return []string{"1:1  vim"}, true }, build, "v9.9.9")
+	}, func() ([]string, bool) { return []string{"1:1  vim"}, true }, fakeRecord("server"), build, "v9.9.9")
 	r.server.drainTimeout = 100 * time.Millisecond
 	for _, opt := range opts {
 		opt(r.server)

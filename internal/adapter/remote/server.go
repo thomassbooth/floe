@@ -35,29 +35,38 @@ const (
 type Server struct {
 	connect      func() LocalClient
 	survey       func() (running []string, known bool)
+	record       Record
 	build        string
 	release      string
 	helloTimeout time.Duration
 	// drainTimeout lets connections pass on their last events on shutdown.
 	drainTimeout time.Duration
 
-	mu     sync.Mutex
-	conns  map[*protocol.Conn]bool
-	closed bool
-	wg     sync.WaitGroup
+	mu    sync.Mutex
+	conns map[*protocol.Conn]bool
+	// recorders names the clients that can profile themselves, and recordings
+	// has those asked to, by the ID each will answer with.
+	recorders  map[*protocol.Conn]string
+	recordings map[uint64]recording
+	nextRecord uint64
+	closed     bool
+	wg         sync.WaitGroup
 }
 
 // NewServer returns a server that lets in only clients of the same build. Any
 // other may ask for a survey: what stopping the server would end.
-func NewServer(connect func() LocalClient, survey func() (running []string, known bool), build, release string) *Server {
+func NewServer(connect func() LocalClient, survey func() (running []string, known bool), record Record, build, release string) *Server {
 	return &Server{
 		connect:      connect,
 		survey:       survey,
+		record:       record,
 		build:        build,
 		release:      release,
 		helloTimeout: defaultHelloTimeout,
 		drainTimeout: defaultDrainTimeout,
 		conns:        make(map[*protocol.Conn]bool),
+		recorders:    make(map[*protocol.Conn]string),
+		recordings:   make(map[uint64]recording),
 	}
 }
 
@@ -101,6 +110,7 @@ func (s *Server) untrack(conn *protocol.Conn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.conns, conn)
+	s.stopRecording(conn)
 }
 
 func (s *Server) shutdown() {
@@ -140,9 +150,11 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 
 	client := s.connect()
 	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	defer func() {
 		close(done)
+		cancel()
 		client.Close()
 		_ = conn.Close()
 		wg.Wait()
@@ -175,6 +187,12 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 		case protocol.StateRequest:
 			st, ok := client.State(m.Pane)
 			err = conn.Send(protocol.StateReply{ID: m.ID, State: st, OK: ok})
+		case protocol.CanRecord:
+			s.canRecord(conn, m.Process)
+		case protocol.Recorded:
+			s.recorded(m.ID, m.Recording)
+		case protocol.RecordRequest:
+			wg.Go(func() { _ = conn.Send(protocol.RecordReply{ID: m.ID, Recordings: s.recordAll(ctx, m)}) })
 		default:
 			err = fmt.Errorf("unexpected %T", m)
 		}

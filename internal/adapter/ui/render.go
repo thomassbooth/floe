@@ -12,13 +12,17 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/stage"
 )
 
 func (m Model) render() (string, *tea.Cursor) {
 	if m.width <= 0 || m.height <= 0 {
 		return "", nil
 	}
+	painting := stage.Paint.Begin()
 	canvas, cursor := m.paint()
+	painting.End()
+	defer stage.Render.Begin().End()
 	return canvas.Render(), cursor
 }
 

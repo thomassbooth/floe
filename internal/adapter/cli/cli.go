@@ -4,8 +4,11 @@
 package cli
 
 import (
+	"time"
+
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/stage"
 )
 
 // PaneEnv holds each pane's ID, so a command acts on the window it runs in.
@@ -45,6 +48,8 @@ type Options struct {
 	Attach     func(first domain.Command) error
 	KillServer func() error
 	Keybinds   func() (Keybinds, error)
+	// Profile records what the server and its clients do for d, into dir.
+	Profile func(dir string, d time.Duration) ([]stage.Recording, error)
 	// Release is floe's version.
 	Release string
 }
