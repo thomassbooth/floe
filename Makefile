@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check fmt-check vet unit e2e snapshot changelog clean help
+.PHONY: build install uninstall test test-short check bench fmt-check vet unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -46,6 +46,12 @@ unit: ## Run the unit tests with the race detector
 # result is out of date: -count=1 always runs them.
 e2e: ## Run the end-to-end tests
 	go test -count=1 ./e2e/...
+
+# BASE is what to compare with.
+BASE ?= origin/main
+
+bench: ## Compare the speed of this floe with BASE, origin/main by default
+	sh scripts/bench.sh "$(BASE)"
 
 snapshot: ## Build a release into dist/ without publishing it
 	goreleaser release --snapshot --clean
