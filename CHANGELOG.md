@@ -3,6 +3,16 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.18.0](https://github.com/thomassbooth/floe/releases/tag/v0.18.0) - 2026-12-24
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.18.0 -->
+
+### Changes
+* Show what your agents did while you were away with ctrl+b e by @thomassbooth in https://github.com/thomassbooth/floe/pull/110
+* Zoom out to every agent on every machine with ctrl+b o by @thomassbooth in https://github.com/thomassbooth/floe/pull/111
+* Answer the agents that ask something with ctrl+b a by @thomassbooth in https://github.com/thomassbooth/floe/pull/112
+* Give each agent one line in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/113
+
 ## [v0.17.1](https://github.com/thomassbooth/floe/releases/tag/v0.17.1) - 2026-12-24
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.17.1 -->
