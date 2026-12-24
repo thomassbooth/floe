@@ -53,8 +53,9 @@ type AgentsChanged struct {
 }
 
 // AgentNeedsYou asks a client to notify the desktop of an agent that just
-// became blocked or done unseen. Only the most recently active client gets
-// it, so each agent raises one notification however many are attached.
+// became blocked or done unseen. Only the client in front of the user gets it
+// (see Server.ClientToNotify), so each agent raises one notification however
+// many are connected.
 type AgentNeedsYou struct {
 	Agent WindowInfo
 }

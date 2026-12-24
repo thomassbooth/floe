@@ -276,9 +276,23 @@ flowchart LR
   the screen. A machine comes onto it only once its layout and screens are here:
   until then, what is typed still goes where it seems to.
 - *A machine that is not on the screen* costs little. Until it is first opened
-  its server sends no layouts or screens. After that it stays attached, without
-  focus, and as nothing is drawn, it is sent no more than a few screens
-  of each pane.
+  its server sends lists of sessions and agents, but no layouts or screens. After
+  that it stays attached, and as nothing is drawn, it is sent no more than a few
+  screens of each pane. What it sends is drawn only if it looks different
+  (`changesNothing` in `ui/around.go`).
+- *All at once* (`ui/around.go`): the sidebar, the list of agents, the counts and
+  `ctrl+b g` go over `Model.around`, which has each machine once, also when two
+  entries lead to the same one. With several machines the client picks the next
+  agent, in the order that `Server.NextAgent` has on one. Times of agents are by
+  the clock of their machine, and `Welcome` has what that says, so the client can
+  take off the difference.
+- *The sidebar* has a layout for one machine (`ui/sidebarfit.go`) and one for
+  several (`ui/sidebarmachines.go`), where `fitRows` decides who shows when there
+  is too little room. With no machine saved, all is as if there were no list.
+- *A trip* (`ui/trip.go`) goes to a window of another machine in one step. The
+  client asks that server to show it, and the screen changes only once the
+  layout with that window and its screens are here. Here the user means what they
+  type for the target, so it is held until then.
 
 **Which machine.** The server's `Welcome` says which one it is on, with an ID
 that `store.Machine` makes from a random value in the state directory and the
@@ -524,8 +538,11 @@ What happens in between, such as each tool call, only those who ask are sent
 (see [below](#from-the-model-to-clients)).
 Desktop notifications are the server's call, since only it sees every
 terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
-the most recently active client alone, unless that client shows the
-agent's window in a terminal in front of the user. `floe agent start`
+one client alone, unless that client shows the agent's window in a terminal in
+front of the user. `Server.ClientToNotify` picks the one used last. A terminal
+that shows [another machine](#other-machines) says so with `TerminalFocus.Aside`:
+it counts as watching nothing here, and is told only if no one is at a terminal
+that shows this machine. `floe agent start`
 opens its window with `CreateWindow`, running a program instead of a
 shell, and `prompt` is `PromptAgent`.
 

@@ -36,6 +36,8 @@ type Machine struct {
 	// one, or "", and Here whether it is the one this floe runs on.
 	SameAs string
 	Here   bool
+	// Host is which machine it is, as far as a connection has told.
+	Host domain.MachineID
 	// Link is nil unless the machine is Connected.
 	Link Link
 }
@@ -141,7 +143,7 @@ func (k *Keeper) List() ([]Machine, error) {
 	defer k.mu.Unlock()
 	out := make([]Machine, len(k.machines))
 	for i, m := range k.machines {
-		out[i] = Machine{Entry: m.entry, State: m.state, Problem: m.problem, Link: m.link, Here: m.id.Same(k.here)}
+		out[i] = Machine{Entry: m.entry, State: m.state, Problem: m.problem, Link: m.link, Host: m.id, Here: m.id.Same(k.here)}
 		for _, o := range k.machines {
 			if o != m && m.id.Same(o.id) {
 				out[i].SameAs = o.entry.Name

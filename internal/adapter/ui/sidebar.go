@@ -57,9 +57,15 @@ func (m Model) sidebarShown() bool {
 }
 
 // agentsAnywhere checks the layout too, since it can name an agent before
-// the agent list from the server does.
+// the agent list from the server does. Agents of the open machine count while it
+// is gone, or its windows would move over at every hiccup.
 func (m Model) agentsAnywhere() bool {
-	return hasAgents(m.layout) || slices.ContainsFunc(m.agents, func(w domain.WindowInfo) bool { return w.Agent.Active() })
+	return hasAgents(m.layout) || anyActive(m.agents) ||
+		slices.ContainsFunc(m.around(), func(v *view) bool { return m.troubleOf(v) == "" && anyActive(v.agents) })
+}
+
+func anyActive(list []domain.WindowInfo) bool {
+	return slices.ContainsFunc(list, func(w domain.WindowInfo) bool { return w.Agent.Active() })
 }
 
 func hasAgents(s domain.Snapshot) bool {
@@ -79,34 +85,53 @@ func (m *Model) toggleSidebar() tea.Cmd {
 	return wait
 }
 
-func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) {
+func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 	if button != tea.MouseLeft {
-		return
+		return nil
 	}
 	// The first click switches sessions, which can scroll a full sidebar, so
 	// the second counts for the session the first was on.
-	if p.Y == sidebarPadTop && m.machineHeaded() && m.machines != nil {
-		m.keys.Reset()
-		m.openMachineList()
-		return
-	}
 	first := m.lastClick.session
 	if m.countClick(p) == 2 && first != 0 {
 		m.renameListed(first)
-		return
+		return nil
 	}
 	to, ok := m.sidebarLayout().rows[p.Y]
 	switch {
 	case !ok:
+	case to.session == 0:
+		if m.machines != nil {
+			m.keys.Reset()
+			m.openMachineListAt(to.on.id)
+		}
 	case to.window == 0:
-		m.lastClick.session = to.session
-		m.begin(&sessionDrag{session: to.session, startY: p.Y, y: p.Y})
+		if to.on == m.view {
+			m.lastClick.session = to.session
+		}
+		m.begin(&sessionDrag{at: to, startY: p.Y, y: p.Y})
+	case to.on != m.view:
+		return m.goTo(to.on, to.session, to.window, m.targetName(to))
 	case to.session == m.snap.Session:
 		m.focus(to.window)
 	default:
 		m.keys.Reset()
 		m.apply(domain.ShowWindow{Session: to.session, Window: to.window})
 	}
+	return nil
+}
+
+// targetName is "session:window", or the session alone.
+func (m Model) targetName(to sidebarTarget) string {
+	for _, w := range to.on.agents {
+		switch {
+		case w.Session != to.session:
+		case to.window == 0:
+			return "session " + w.SessionName
+		case w.Window == to.window:
+			return w.Target()
+		}
+	}
+	return "that window"
 }
 
 func (m *Model) renameListed(id domain.SessionID) {
@@ -119,11 +144,14 @@ func (m *Model) renameListed(id domain.SessionID) {
 }
 
 // sidebarTarget is where a click on a sidebar row goes: a window, or with
-// no window, a session.
+// no window a session, or with neither a machine.
 type sidebarTarget struct {
+	on      *view
 	session domain.SessionID
 	window  domain.WindowID
 }
+
+func (t sidebarTarget) isSession() bool { return t.session != 0 && t.window == 0 }
 
 // sidebarView has one line per screen row above the status bar, and where
 // each row that leads somewhere goes.
@@ -131,206 +159,78 @@ type sidebarView struct {
 	lines []string
 	rows  map[int]sidebarTarget
 	// sessions are those listed, in order, with any that did not fit.
-	sessions []domain.SessionID
-}
-
-// sidebarBlock is lines that show or hide together, such as an entry.
-type sidebarBlock struct {
-	lines []string
-	to    sidebarTarget
-	// gap puts a blank line before the block.
-	gap bool
-	// entry counts the block among those "+N more" leaves out.
-	entry bool
+	sessions []sidebarTarget
 }
 
 // sidebarLayout is shared by drawing and clicks, so a click always lands
 // on the window drawn there.
 func (m Model) sidebarLayout() sidebarView {
-	t := m.theme
-	height := m.statusBarRow()
-	panel := lipgloss.NewStyle().Background(t.SidebarBg).Foreground(t.SidebarFg)
-	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
-	v := sidebarView{rows: map[int]sidebarTarget{}}
-
-	// Sessions keep the order of the server's list, the one in front
-	// included, so the sidebar stays put when you switch between them.
-	now := m.now()
-	var blocks []sidebarBlock
-	head, focused, placed := -1, -1, false
-	own := func() {
-		placed = true
-		// Like any other session, the one in front is listed only while it
-		// has agents, so a new session adds no empty heading.
-		windows := slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
-		if len(windows) == 0 {
-			return
-		}
-		slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
-		var list []domain.WindowInfo
-		for _, w := range m.snap.Windows {
-			list = append(list, domain.WindowInfo{Agent: w.Agent})
-		}
-		head = len(blocks)
-		blocks = append(blocks, sidebarBlock{
-			lines: []string{m.sidebarHeading(m.snap.Session, m.sessionLabel(), countAgents(list, 0), t.Accent)},
-			to:    sidebarTarget{session: m.snap.Session},
-			gap:   len(blocks) > 0,
-		})
-		for _, w := range windows {
-			if w.Focused {
-				focused = len(blocks)
-			}
-			blocks = append(blocks, sidebarBlock{
-				lines: m.sidebarEntry(w, now),
-				to:    sidebarTarget{session: m.snap.Session, window: w.ID},
-				gap:   true,
-				entry: true,
-			})
-		}
+	if m.several() {
+		return m.machinesLayout()
 	}
-	for _, s := range m.otherSessions() {
-		if !placed && m.compareSessions(s[0].Session, m.snap.Session) > 0 {
-			own()
-		}
-		heading := m.sidebarHeading(s[0].Session, s[0].SessionName, countAgents(s, 0), t.SidebarFg)
-		blocks = append(blocks, sidebarBlock{lines: []string{heading}, to: sidebarTarget{session: s[0].Session}, gap: len(blocks) > 0})
-		for _, w := range s {
-			blocks = append(blocks, sidebarBlock{
-				lines: m.sidebarEntry(domain.WindowView{ID: w.Window, Title: w.Label, Agent: w.Agent}, now),
-				to:    sidebarTarget{session: w.Session, window: w.Window},
-				gap:   true,
-				entry: true,
-			})
-		}
-	}
-	if !placed {
-		own()
-	}
-	if focused < 0 {
-		focused = head
-	}
-	for _, b := range blocks {
-		if !b.entry {
-			v.sessions = append(v.sessions, b.to.session)
-		}
-	}
-
-	// When the blocks do not all fit, the last line counts the entries left
-	// out and the focused entry stays in view, with its session's heading.
-	// Blocks above it go first: whole sessions, then the session's own
-	// entries. Below it, an entry shows whole or not at all, so none loses
-	// lines without saying so; only the focused entry may be cut.
-	shown := make([]bool, len(blocks))
-	for i := range shown {
-		shown[i] = true
-	}
-	need := func(to int) int {
-		n, first := 0, true
-		for i := 0; i <= to; i++ {
-			if !shown[i] {
-				continue
-			}
-			if !first && blocks[i].gap {
-				n++
-			}
-			first = false
-			n += len(blocks[i].lines)
-		}
-		return n
-	}
-	for range sidebarPadTop {
-		v.lines = append(v.lines, blank)
-	}
-	// On a low screen the agents matter more, and the status bar has the name.
-	if m.machineHeaded() {
-		v.lines = append(v.lines, m.machineHeading(), blank)
-	}
-	room, limit := height-len(v.lines), height
-	if need(len(blocks)-1) > room {
-		room--
-		limit--
-		for i := 0; i < focused && need(focused) > room; i++ {
-			if i == head {
-				continue
-			}
-			shown[i] = false
-			for !blocks[i].entry && i+1 < focused && blocks[i+1].entry && blocks[i+1].to.session == blocks[i].to.session {
-				i++
-				shown[i] = false
-			}
-		}
-	}
-	// fits is the rows a block needs to show at all.
-	fits := func(i int) int {
-		if i == focused {
-			return 1
-		}
-		return len(blocks[i].lines)
-	}
-	hidden, full, first := 0, false, true
-	for i, b := range blocks {
-		gap := !first && b.gap
-		// A block needs room past its gap, and a heading room for its first
-		// agent too. Once a block is left out, those after it go as well: an
-		// agent shown without its session's heading would seem to be in the
-		// session above.
-		rows := fits(i)
-		if gap {
-			rows++
-		}
-		if !b.entry {
-			next := i + 1
-			for next < len(blocks) && !shown[next] {
-				next++
-			}
-			if next < len(blocks) {
-				rows += fits(next)
-				if blocks[next].gap {
-					rows++
-				}
-			}
-		}
-		full = full || len(v.lines)+rows > limit
-		if !shown[i] || full {
-			if b.entry {
-				hidden++
-			}
-			continue
-		}
-		first = false
-		if gap {
-			v.lines = append(v.lines, blank)
-		}
-		for _, l := range b.lines {
-			if len(v.lines) >= limit {
-				break
-			}
-			v.rows[len(v.lines)] = b.to
-			v.lines = append(v.lines, l)
-		}
-	}
-	v.lines = v.lines[:min(len(v.lines), max(height, 0))]
-	for len(v.lines) < height {
-		v.lines = append(v.lines, blank)
-	}
-	if hidden > 0 && height > 0 {
-		more := panel.Foreground(t.BarDim).Render(fmt.Sprintf(" +%d more", hidden))
-		v.lines[height-1] = fill(more, "", panel)
-		delete(v.rows, height-1)
-	}
-	return v
+	return m.oneMachineLayout()
 }
 
-// machineHeaded reports whether the sidebar names the machine, on the first line
-// below sidebarPadTop.
-func (m Model) machineHeaded() bool {
-	return m.machine.Name != "" && m.statusBarRow() >= sidebarMinHeading
+// sessionGroup is a session with agents, as the sidebar lists it.
+type sessionGroup struct {
+	id     domain.SessionID
+	name   string
+	counts agentCounts
+	// front is set for the session on the screen.
+	front   bool
+	windows []domain.WindowView
+}
+
+// sessionGroups keeps the order of the server's list, the session in front
+// included, so the sidebar stays put when you switch between them.
+func (m Model) sessionGroups(v *view) []sessionGroup {
+	var groups []sessionGroup
+	front := domain.SessionID(0)
+	if v == m.view {
+		front = m.snap.Session
+		var all []domain.WindowInfo
+		for _, w := range m.snap.Windows {
+			all = append(all, domain.WindowInfo{Agent: w.Agent})
+		}
+		g := sessionGroup{id: front, name: m.sessionLabel(), counts: countAgents(all, 0), front: true}
+		// Like any other session, it is listed only while it has agents, so a new
+		// session adds no empty heading.
+		g.windows = slices.DeleteFunc(slices.Clone(m.snap.Windows), func(w domain.WindowView) bool { return !w.Agent.Active() })
+		if len(g.windows) > 0 {
+			groups = append(groups, g)
+		}
+	}
+	bySession := make(map[domain.SessionID][]domain.WindowInfo)
+	for _, w := range v.agents {
+		if w.Agent.Active() && (v != m.view || w.Session != front) {
+			bySession[w.Session] = append(bySession[w.Session], w)
+		}
+	}
+	for id, list := range bySession {
+		g := sessionGroup{id: id, name: list[0].SessionName, counts: countAgents(list, 0)}
+		for _, w := range list {
+			g.windows = append(g.windows, domain.WindowView{ID: w.Window, Pane: w.Pane, Title: w.Label, Agent: w.Agent})
+		}
+		groups = append(groups, g)
+	}
+	for _, g := range groups {
+		slices.SortFunc(g.windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
+	}
+	slices.SortFunc(groups, func(a, b sessionGroup) int { return v.compareSessions(a.id, b.id) })
+	return groups
+}
+
+func (m Model) sessionHeading(v *view, g sessionGroup) string {
+	fg := m.theme.SidebarFg
+	if g.front {
+		fg = m.theme.Accent
+	}
+	return m.sidebarHeading(sidebarTarget{on: v, session: g.id}, g.name, g.counts, fg)
 }
 
 // sidebarHeading names a session in bold, with its agents counted on the
 // right.
-func (m Model) sidebarHeading(id domain.SessionID, name string, counts agentCounts, fg color.Color) string {
+func (m Model) sidebarHeading(at sidebarTarget, name string, counts agentCounts, fg color.Color) string {
 	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
 	right := counts.render(panel, m.theme, false)
 	room := sidebarWidth - 2 - lipgloss.Width(right)
@@ -338,33 +238,11 @@ func (m Model) sidebarHeading(id domain.SessionID, name string, counts agentCoun
 		room--
 	}
 	style := panel.Foreground(fg).Bold(true)
-	if m.draggingSession(id) {
+	if m.draggingSession(at) {
 		style = style.Background(m.theme.Accent).Foreground(m.theme.BadgeFg)
 	}
 	label := style.Render(ansi.Truncate(name, room, "…"))
 	return fill(panel.Render(" ")+label, right+panel.Render(" "), panel)
-}
-
-// otherSessions groups the agents of every other session, in the order of
-// the server's list and of their windows' numbers.
-func (m Model) otherSessions() [][]domain.WindowInfo {
-	agents := slices.Clone(m.agents)
-	slices.SortFunc(agents, func(a, b domain.WindowInfo) int {
-		return cmp.Or(m.compareSessions(a.Session, b.Session), cmp.Compare(a.Window, b.Window))
-	})
-	var groups [][]domain.WindowInfo
-	for _, w := range agents {
-		if w.Session == m.snap.Session || !w.Agent.Active() {
-			continue
-		}
-		i := slices.IndexFunc(groups, func(g []domain.WindowInfo) bool { return g[0].Session == w.Session })
-		if i < 0 {
-			groups = append(groups, nil)
-			i = len(groups) - 1
-		}
-		groups[i] = append(groups[i], w)
-	}
-	return groups
 }
 
 func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {
@@ -527,20 +405,27 @@ func (m *Model) tickSidebar() tea.Cmd {
 	}
 	now := m.now()
 	var next time.Time
-	due := func(a domain.Agent) {
-		if !a.Active() || a.Since.IsZero() {
-			return
+	for _, v := range m.around() {
+		if m.several() && m.troubleOf(v) != "" {
+			continue
 		}
-		if at := ageChange(a.Since, now); next.IsZero() || at.Before(next) {
-			next = at
+		due := func(a domain.Agent) {
+			if !a.Active() || a.Since.IsZero() {
+				return
+			}
+			if at := ageChange(a.Since.Add(-v.clockAhead), now); next.IsZero() || at.Before(next) {
+				next = at
+			}
 		}
-	}
-	for _, w := range m.snap.Windows {
-		due(w.Agent)
-	}
-	for _, w := range m.agents {
-		if w.Session != m.snap.Session {
-			due(w.Agent)
+		if v == m.view {
+			for _, w := range m.snap.Windows {
+				due(w.Agent)
+			}
+		}
+		for _, w := range v.agents {
+			if v != m.view || w.Session != m.snap.Session {
+				due(w.Agent)
+			}
 		}
 	}
 	if next.IsZero() || !m.sidebarDue.IsZero() && !next.Before(m.sidebarDue) {

@@ -107,6 +107,9 @@ func TestAClientSaysWhichMachineItReached(t *testing.T) {
 	if c.Machine() != "machine-1" {
 		t.Fatalf("machine = %q", c.Machine())
 	}
+	if ahead := c.ClockAhead().Abs(); ahead > 10*time.Second {
+		t.Errorf("the clock of the same machine is %v off", ahead)
+	}
 }
 
 func TestAServerThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {

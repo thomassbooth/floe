@@ -1,0 +1,306 @@
+package e2e
+
+import (
+	"fmt"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+// reports has the agent in a pane of a server say how it is doing.
+func (tm *term) reports(pane int, state, message string) {
+	tm.t.Helper()
+	cmd := exec.Command(binary, reportArgs(state, "claude", message)...)
+	cmd.Env = append(slices.Clone(tm.env), "FLOE_PANE="+strconv.Itoa(pane))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		tm.t.Fatalf("report %s: %v: %s", state, err, out)
+	}
+}
+
+// hosts has a program that repeats what it reads play an agent in a window.
+func (tm *term) hosts(target string, pane int, name, state, message string) {
+	tm.t.Helper()
+	tm.mustFloe("run", "-t", target, "echo up-$((1+1)); cat")
+	tm.mustFloe("wait-output", "-t", target, "--regex", "up-2", "--timeout", "10s")
+	tm.mustFloe("rename-window", "-t", target, name)
+	tm.reports(pane, state, message)
+}
+
+// workAndSecond has a blocked agent in work:1, a shell with focus in work:2 and
+// an agent that works in second:1.
+func (m *farMachine) workAndSecond() {
+	m.t.Helper()
+	m.mustFloe("new", "-d", "-s", "work")
+	m.mustFloe("new-window", "-t", "work")
+	m.mustFloe("new", "-d", "-s", "second")
+	m.hosts("work:1", 1, "api", "blocked", "Allow rm?")
+	m.hosts("second:1", 3, "refactor", "working", "")
+}
+
+// goesTo waits for the bar to begin with to, and has nothing but from there
+// until then.
+func (tm *term) goesTo(from, to string) {
+	tm.t.Helper()
+	tm.waitUntil("the bar to begin with "+to, func(s string) bool {
+		lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+		last := lines[len(lines)-1]
+		if !strings.HasPrefix(last, to) && !strings.HasPrefix(last, from) {
+			tm.t.Fatalf("on the way from %q to %q:\n%s", from, to, s)
+		}
+		return strings.HasPrefix(last, to)
+	})
+}
+
+func (tm *term) clickSidebar(prefix string) {
+	tm.t.Helper()
+	tm.waitSidebar(prefix)
+	tm.click(5, tm.sidebarRow(prefix))
+}
+
+func (tm *term) waitNoSidebar(prefix string) {
+	tm.t.Helper()
+	tm.waitUntil(fmt.Sprintf("the sidebar not to show %q", prefix), func(string) bool { return tm.sidebarRow(prefix) < 0 })
+}
+
+func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
+	m := newFarMachine(t, binary)
+	b := m.another("buildbox", binary)
+	m.workAndSecond()
+	tm := m.openHere(options{w: 120, sidebar: true}, "workbox", "buildbox")
+	// Agents of a machine that was never opened bring it.
+	tm.waitSidebar(" workbox ──")
+	tm.waitSidebar(" " + hereName() + " ──")
+	tm.waitSidebar(" buildbox ──")
+	tm.hosts("1:1", 1, "local", "working", "")
+	tm.waitSidebar("▌• 1 local")
+	tm.waitStatus("? 1")
+	tm.waitStatus("• 2")
+	t.Logf("three machines:\n%s", tm.screen())
+
+	// Straight to an agent whose window has no focus there, typing at once.
+	tm.clickSidebar(" ? 1 api")
+	tm.typeLine("to-api")
+	tm.goesTo(" 1 ", " workbox  work ")
+	tm.waitSidebar("▌? 1 api")
+	if y := tm.sidebarRow(" " + hereName() + " ──"); y != sidebarTop {
+		t.Errorf("with another machine open, this one is on row %d", y)
+	}
+	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-api") == 2 })
+	t.Logf("on workbox:\n%s", tm.screen())
+
+	// Its other session, and back to this machine, whose window has the same
+	// number.
+	tm.clickSidebar(" • 1 refactor")
+	tm.waitBar(" workbox  second ")
+	tm.typeLine("to-refactor")
+	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-refactor") == 2 })
+	tm.clickSidebar(" • 1 local")
+	tm.typeLine("to-local")
+	tm.goesTo(" workbox  second ", " 1 ")
+	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-local") == 2 })
+	if s := tm.screen(); strings.Contains(s, "to-api") || strings.Contains(s, "to-refactor") {
+		t.Errorf("typed in the wrong place:\n%s", s)
+	}
+	// A session, to the window that has focus there.
+	tm.clickSidebar(" work ")
+	tm.goesTo(" 1 ", " workbox  work ")
+	tm.waitSidebar("▌? 1 api")
+	tm.clickSidebar(" 1 ")
+	tm.goesTo(" workbox  work ", " 1 ")
+	if out := m.mustFloe("read", "-t", "second:1"); strings.Count(out, "to-") != 2 {
+		t.Errorf("second:1 has\n%s", out)
+	}
+
+	// It is gone by the time of the click, or never answers.
+	m.signal(syscall.SIGSTOP)
+	m.mustFloe("kill-window", "-t", "second:1")
+	tm.clickSidebar(" • 1 refactor")
+	tm.waitFor("workbox does not answer")
+	if !strings.HasPrefix(tm.statusLine(), " 1 ") {
+		t.Errorf("it left:\n%s", tm.screen())
+	}
+	m.signal(syscall.SIGCONT)
+	tm.waitNoSidebar(" • 1 refactor")
+
+	tm.resize(100, 16)
+	tm.waitUntil("the new size", func(string) bool { return strings.HasSuffix(tm.lines()[0], "╮") && len(tm.lines()) == 16 })
+	tm.waitSidebar(" ? 1 api")
+	t.Logf("100x16:\n%s", tm.screen())
+	b.mustFloe("new", "-d", "-s", "main")
+	b.hosts("main:1", 1, "ci", "blocked", "")
+	tm.waitSidebar(" ? 1 ci")
+	t.Logf("100x16, more than fit:\n%s", tm.screen())
+}
+
+func TestTheNextAgentAndTheListOfAgentsCoverEveryMachine(t *testing.T) {
+	m := newFarMachine(t, binary)
+	m.workAndSecond()
+	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
+	tm.hosts("1:1", 1, "local", "working", "")
+	tm.waitSidebar(" ? 1 api")
+	tm.prefix("|")
+	tm.waitFor("╭─ 2 sh ")
+	tm.reports(1, "blocked", "")
+	tm.waitStatus("? 2")
+
+	tm.prefix("g")
+	tm.goesTo(" 1 ", " workbox  work ")
+	tm.waitSidebar("▌? 1 api")
+	tm.prefix("g")
+	tm.goesTo(" workbox  work ", " 1 ")
+	tm.waitSidebar("▌? 1 local")
+	tm.prefix("g")
+	tm.goesTo(" 1 ", " workbox  work ")
+
+	tm.prefix("w")
+	tm.waitFor("│ Agents · 3")
+	tm.waitFor("? blocked  workbox ")
+	tm.waitFor("? blocked  " + hereName())
+	t.Logf("the list:\n%s", tm.screen())
+	x, y := tm.find("second:1")
+	tm.click(x, y)
+	tm.waitBar(" workbox  second ")
+
+	// Nobody waits.
+	m.reports(1, "working", "")
+	tm.reports(1, "working", "")
+	tm.waitStatus("• 3")
+	tm.prefix("g")
+	tm.waitFor("no agent is waiting for you")
+
+	for _, size := range [][2]int{{60, 20}, {40, 12}} {
+		tm.resize(size[0], size[1])
+		tm.waitUntil("the new size", func(string) bool {
+			l := tm.lines()
+			return strings.HasSuffix(l[0], "╮") && strings.HasPrefix(l[len(l)-1], " workbox ")
+		})
+		tm.prefix("w")
+		tm.waitFor(" Agents · 3")
+		t.Logf("%dx%d:\n%s", size[0], size[1], tm.screen())
+		tm.send("\x1b")
+		tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, " Agents · ") })
+	}
+}
+
+func TestTheSidebarSaysHowEachMachineIsDoing(t *testing.T) {
+	m := newFarMachine(t, binary)
+	m.workAndSecond()
+	b := m.another("buildbox", binary)
+	b.write("ask", "")
+	tm := m.openHere(options{w: 120, sidebar: true}, "workbox", "buildbox")
+	tm.hosts("1:1", 1, "local", "working", "")
+	tm.waitSidebar(" ? 1 api")
+	tm.waitSidebar(" buildbox ──────── needs login")
+
+	m.write("off", "")
+	m.signal(syscall.SIGKILL)
+	tm.waitNoSidebar(" ? 1 api")
+	tm.waitSidebar(" workbox ──────── cannot reach")
+	tm.waitStatus("• 1")
+	if strings.Contains(tm.statusLine(), "?") {
+		t.Errorf("it counts an agent that nobody can reach: %q", tm.statusLine())
+	}
+	t.Logf("one lost, one needs a login:\n%s", tm.screen())
+
+	// The heading leads to the list, and one enter to the login.
+	tm.clickSidebar(" buildbox ──")
+	tm.waitFor("│ Machines")
+	tm.waitFor("enter logs in")
+	tm.send("\r")
+	tm.waitFor("password: ")
+	tm.typeLine("secret")
+	tm.waitBar(" buildbox  1 ")
+
+	m.remove("off")
+	tm.waitSidebar(" ? 1 api")
+	tm.clickSidebar(" ? 1 api")
+	tm.goesTo(" buildbox  1 ", " workbox  work ")
+	// The end of the open machine hides its agents as well.
+	m.write("off", "")
+	m.signal(syscall.SIGKILL)
+	tm.waitFor(" workbox disconnected ")
+	tm.waitNoSidebar("▌? 1 api")
+	m.remove("off")
+	tm.waitSidebar("▌? 1 api")
+}
+
+func TestEveryMachineNotifiesOnce(t *testing.T) {
+	m := newFarMachine(t, binary)
+	m.workAndSecond()
+	config := t.TempDir()
+	m.machine(config, "add", "me@workbox", "--name", "twin") // shows, as the first
+	tm := m.openHere(options{w: 120, sidebar: true, config: config}, "workbox")
+	tm.waitUntil("both entries to connect", func(string) bool { return len(m.pids()) == 2 })
+	tm.waitSidebar(" ? 1 api")
+	// Neither entry was opened, and what was there before is no news.
+	m.reports(3, "blocked", "Allow push?")
+	tm.waitNotification("claude in second:1 on twin needs you: Allow push?")
+	tm.waitFor("second:1 on twin needs you")
+	t.Logf("the alert:\n%s", tm.screen())
+
+	// Nor after a reconnection.
+	m.signal(syscall.SIGKILL)
+	tm.waitUntil("two more connections", func(string) bool { return len(m.pids()) == 3 })
+	tm.waitSidebar(" ? 1 refactor")
+
+	// Another terminal there is in front. This one shows workbox and leaves
+	// again, which must not keep the notification from that one.
+	tm.clickSidebar(" ? 1 refactor")
+	tm.waitUntil("workbox", func(string) bool { return strings.Contains(tm.statusLine(), " second ") })
+	tm.clickSidebar(" " + hereName() + " ")
+	tm.waitFor("│ Machines")
+	tm.send("\r")
+	tm.waitBar(" 1 ")
+	tm.send("\x1b[O") // the user turns to
+	there := launchWith(t, options{w: 100, h: 30, env: m.env, runtime: m.run, args: []string{"attach", "work"}})
+	there.waitFor(" 2 sh ")
+	there.send("\x1b[I")
+	there.typeLine("echo in-$((1+1))")
+	there.waitFor("in-2")
+	m.reports(3, "working", "")
+	there.waitStatus("• 1")
+	m.reports(3, "blocked", "Allow merge?")
+	there.waitNotification("claude in second:1 needs you: Allow merge?")
+
+	// Back here, it is this one's to tell again.
+	there.send("\x1b[O")
+	tm.send("\x1b[I")
+	there.typeLine("echo out-$((1+1))")
+	there.waitFor("out-2")
+	tm.says("here")
+	m.reports(3, "working", "")
+	tm.waitStatus("• 1")
+	m.reports(3, "blocked", "Allow tag?")
+	tm.waitNotification("on twin needs you: Allow tag?")
+
+	// The window on the screen needs no notification.
+	tm.clickSidebar(" ? 1 refactor")
+	tm.waitUntil("workbox", func(string) bool { return strings.Contains(tm.statusLine(), " second ") })
+	m.reports(3, "working", "")
+	tm.waitSidebar("▌• 1 refactor")
+	m.reports(3, "blocked", "Allow it all?")
+	tm.waitSidebar("▌? 1 refactor")
+	m.reports(1, "working", "")
+	m.reports(1, "blocked", "Last?")
+	tm.waitNotification("claude in work:1 on twin needs you: Last?")
+
+	if got := tm.shownNotifications(); len(got) != 3 {
+		t.Errorf("notified here: %q", got)
+	}
+	if got := there.shownNotifications(); len(got) != 1 {
+		t.Errorf("notified there: %q", got)
+	}
+}
+
+func TestWithoutSavedMachinesTheSidebarNamesNone(t *testing.T) {
+	m := newFarMachine(t, binary)
+	tm := m.openHere(options{w: 120, sidebar: true})
+	tm.hosts("1:1", 1, "local", "working", "")
+	tm.waitSidebar("▌• 1 local")
+	if got := tm.sidebar()[sidebarTop]; !strings.HasPrefix(got, " 1 ") {
+		t.Errorf("it begins with %q", got)
+	}
+}

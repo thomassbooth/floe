@@ -94,12 +94,12 @@ func agentRank(a domain.Agent) int {
 
 // sortAgents puts those wanting someone first, each group longest waiting
 // first.
-func sortAgents(list []domain.WindowInfo) []domain.WindowInfo {
+func sortAgents(list []agentAt) []agentAt {
 	list = slices.Clone(list)
-	slices.SortStableFunc(list, func(a, b domain.WindowInfo) int {
+	slices.SortStableFunc(list, func(a, b agentAt) int {
 		return cmp.Or(
 			cmp.Compare(agentRank(a.Agent), agentRank(b.Agent)),
-			a.Agent.Since.Compare(b.Agent.Since),
+			a.since().Compare(b.since()),
 			cmp.Compare(a.SessionName, b.SessionName),
 			cmp.Compare(a.Window, b.Window),
 		)
@@ -185,6 +185,7 @@ func agentName(w domain.WindowInfo) string {
 type agentAlert struct {
 	text   string
 	look   agentLook
+	on     *view
 	pane   domain.PaneID
 	status string
 }
@@ -193,33 +194,36 @@ type agentAlert struct {
 // failed, quiet or done out of view. The first list is how things already stood, so it
 // raises nothing. Desktop notifications are the server's call, since only
 // it knows which attached terminal is in front of the user.
-func (m *Model) agentsChanged(list []domain.WindowInfo) {
-	prev, known := m.agents, m.agentsKnown
-	m.agents, m.agentsKnown = list, true
-	if !known {
+func (m *Model) agentsChanged(v *view, list []domain.WindowInfo) {
+	prev, known := v.agents, v.agentsKnown
+	v.agents, v.agentsKnown = list, true
+	if !known || !slices.Contains(m.around(), v) {
 		return
 	}
 	before := make(map[domain.PaneID]string, len(prev))
 	for _, w := range prev {
 		before[w.Pane] = w.Agent.Status()
 	}
-	if a := m.alert; a != nil && !slices.ContainsFunc(list, func(w domain.WindowInfo) bool {
+	if a := m.alert; a != nil && a.on == v && !slices.ContainsFunc(list, func(w domain.WindowInfo) bool {
 		return w.Pane == a.pane && w.Agent.Status() == a.status
 	}) {
 		m.alert = nil
 	}
 	var unseen []domain.WindowInfo
 	for _, w := range list {
-		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() && !m.looksAt(w) {
+		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() && !(v == m.view && m.looksAt(w)) {
 			unseen = append(unseen, w)
 		}
 	}
 	if len(unseen) == 0 {
 		return
 	}
-	unseen = sortAgents(unseen)
-	first := unseen[0]
-	text := alertText(first, "", false)
+	first := sortAgents(on(v, unseen))[0]
+	var machine string
+	if m.several() {
+		machine = m.nameOf(v)
+	}
+	text := alertText(first.WindowInfo, machine, false)
 	if more := len(unseen) - 1; more > 0 {
 		text += fmt.Sprintf(" · %d more", more)
 	}
@@ -227,15 +231,15 @@ func (m *Model) agentsChanged(list []domain.WindowInfo) {
 		text += " · " + key
 	}
 	look, _ := lookOf(first.Agent, m.theme)
-	m.alert = &agentAlert{text: text, look: look, pane: first.Pane, status: first.Agent.Status()}
+	m.alert = &agentAlert{text: text, look: look, on: v, pane: first.Pane, status: first.Agent.Status()}
 	m.info = ""
 }
 
-func (m Model) notifyDesktop(w domain.WindowInfo) tea.Cmd {
+func (m Model) notifyDesktop(v *view, w domain.WindowInfo) tea.Cmd {
 	if !m.notify {
 		return nil
 	}
-	return tea.Raw(desktopNotification(alertText(w, m.machine.Name, true)))
+	return tea.Raw(desktopNotification(alertText(w, m.nameOf(m.shownAs(v)), true)))
 }
 
 func (m Model) looksAt(w domain.WindowInfo) bool {

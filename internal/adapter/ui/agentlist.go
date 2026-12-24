@@ -17,25 +17,32 @@ import (
 type agentList struct {
 	// selected is kept by pane so the pick stays put while the list
 	// changes under it.
-	selected domain.PaneID
+	selected paneAt
 	top      int
 }
 
+type paneAt struct {
+	on   *view
+	pane domain.PaneID
+}
+
+func (a agentAt) paneAt() paneAt { return paneAt{on: a.on, pane: a.Pane} }
+
 func newAgentList(m *Model) *agentList {
 	o := &agentList{}
-	if items := sortAgents(m.agents); len(items) > 0 {
-		o.selected = items[0].Pane
+	if items := sortAgents(m.allAgents()); len(items) > 0 {
+		o.selected = items[0].paneAt()
 	}
 	return o
 }
 
 // index falls back to the first when the picked agent has gone.
-func (o *agentList) index(items []domain.WindowInfo) int {
-	return max(slices.IndexFunc(items, func(w domain.WindowInfo) bool { return w.Pane == o.selected }), 0)
+func (o *agentList) index(items []agentAt) int {
+	return max(slices.IndexFunc(items, func(a agentAt) bool { return a.paneAt() == o.selected }), 0)
 }
 
 func (o *agentList) key(m *Model, k domain.Key) (domain.Command, bool) {
-	items := sortAgents(m.agents)
+	items := sortAgents(m.allAgents())
 	i := o.index(items)
 	switch {
 	case k.Code == domain.KeyUp || k.Code == 'k':
@@ -43,18 +50,15 @@ func (o *agentList) key(m *Model, k domain.Key) (domain.Command, bool) {
 	case k.Code == domain.KeyDown || k.Code == 'j':
 		i++
 	case k.Code == domain.KeyEnter && len(items) > 0:
-		return show(items[i]), true
+		m.later = append(m.later, m.goToAgent(items[i]))
+		return nil, true
 	case k.Code == domain.KeyEscape || k.Code == 'q':
 		return nil, true
 	}
 	if len(items) > 0 {
-		o.selected = items[min(max(i, 0), len(items)-1)].Pane
+		o.selected = items[min(max(i, 0), len(items)-1)].paneAt()
 	}
 	return nil, false
-}
-
-func show(w domain.WindowInfo) domain.Command {
-	return domain.ShowWindow{Session: w.Session, Window: w.Window}
 }
 
 // press closes the list on a click outside it.
@@ -64,9 +68,10 @@ func (o *agentList) press(m *Model, p domain.Point) (bool, bool) {
 		return true, false
 	}
 	if i, ok := v.rows[p.Y]; ok {
-		w := v.items[i]
-		o.selected = w.Pane
-		m.apply(show(w))
+		a := v.items[i]
+		o.selected = a.paneAt()
+		m.countClick(p) // for clickedAway
+		m.later = append(m.later, m.goToAgent(a))
 		return true, false
 	}
 	return false, false
@@ -77,6 +82,8 @@ const (
 	agentListEmpty = "No coding agents are running."
 	maxAgentTarget = 20
 	maxAgentName   = 32
+	// maxAgentMachine is for the column that names the machine.
+	maxAgentMachine = 16
 	// minAgentList keeps a short list reading as a panel.
 	minAgentList = 48
 )
@@ -86,7 +93,7 @@ type agentListView struct {
 	panel listBox
 	box   domain.Rect
 	lines []string
-	items []domain.WindowInfo
+	items []agentAt
 	rows  map[int]int
 }
 
@@ -94,25 +101,31 @@ type agentListView struct {
 // agent drawn there.
 func (o *agentList) layout(m Model) agentListView {
 	t := m.theme
-	items := sortAgents(m.agents)
+	items := sortAgents(m.allAgents())
 	v := agentListView{items: items, rows: map[int]int{}}
 	sel := o.index(items)
 	if len(items) > 0 {
-		o.selected = items[sel].Pane
+		o.selected = items[sel].paneAt()
 	}
 	now := m.now()
 
-	statusW, targetW, nameW, ageW := 0, 0, 0, 0
+	statusW, targetW, machineW, nameW, ageW := 0, 0, 0, 0, 0
 	for _, w := range items {
 		statusW = max(statusW, lipgloss.Width(w.Agent.Status()))
 		targetW = max(targetW, min(lipgloss.Width(w.Target()), maxAgentTarget))
-		nameW = max(nameW, min(lipgloss.Width(agentListName(w)), maxAgentName))
-		ageW = max(ageW, lipgloss.Width(agentAge(w.Agent.Since, now)))
+		nameW = max(nameW, min(lipgloss.Width(agentListName(w.WindowInfo)), maxAgentName))
+		ageW = max(ageW, lipgloss.Width(agentAge(w.since(), now)))
+		if m.several() {
+			machineW = max(machineW, min(lipgloss.Width(m.nameOf(w.on)), maxAgentMachine))
+		}
 	}
 	rowW := 1 + 1 + 1 + statusW + 2 + targetW + 2 + nameW + 2 + ageW + 1
+	if machineW > 0 {
+		rowW += machineW + 2
+	}
 	lineCount := 0
 	for _, w := range items {
-		lineCount += agentListLines(w)
+		lineCount += agentListLines(w.WindowInfo)
 	}
 	box := m.newListBox(max(lineCount, 1))
 	box.narrow(max(rowW, minAgentList), agentListHelp)
@@ -148,22 +161,25 @@ func (o *agentList) layout(m Model) agentListView {
 		if i == sel {
 			base, marker, status, name, kind, message = selected, selected, selected, selected, selected, selected
 		}
-		label, kindText := agentListLabel(w)
+		label, kindText := agentListLabel(w.WindowInfo)
 		nameCell := name.Render(ansi.Truncate(label, nameW, "…"))
 		if kindText != "" && lipgloss.Width(label) < nameW {
 			nameCell += kind.Render(ansi.Truncate(" · "+kindText, nameW-lipgloss.Width(label), "…"))
 		}
 		nameCell += base.Render(strings.Repeat(" ", max(nameW-lipgloss.Width(nameCell), 0)))
-		age := agentAge(w.Agent.Since, now)
+		age := agentAge(w.since(), now)
 		line := base.Render(" ") + marker.Render(look.marker) + base.Render(" ")
 		if !short {
 			line += status.Render(pad(w.Agent.Status(), statusW)) + base.Render("  ")
+		}
+		if machineW > 0 {
+			line += kind.Render(pad(fitMachine(m.nameOf(w.on), machineW), machineW)) + base.Render("  ")
 		}
 		line += base.Render(pad(w.Target(), targetW)) + base.Render("  ") +
 			nameCell + base.Render("  ") +
 			kind.Render(strings.Repeat(" ", ageW-lipgloss.Width(age))+age) + base.Render(" ")
 		e := entry{lines: []string{finish(line, base)}}
-		if agentListLines(w) > 1 && room > 1 {
+		if agentListLines(w.WindowInfo) > 1 && room > 1 {
 			indent := 1 + 1 + 1
 			if !short {
 				indent += statusW + 2

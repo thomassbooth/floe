@@ -154,6 +154,16 @@ type click struct {
 	count int
 	// session is the one whose name in the sidebar was clicked, if any.
 	session domain.SessionID
+	// away is set once the click led to another machine. What is under the mouse
+	// then moves, so a second click would hit something else.
+	away bool
+}
+
+// clickedAway reports whether p is the second click of a double-click whose
+// first led to another machine.
+func (m Model) clickedAway(p domain.Point) bool {
+	c := m.lastClick
+	return c.away && c.x == p.X && c.y == p.Y && time.Since(c.at) < multiClickWindow
 }
 
 // countClick returns 1, 2 or 3 for a single, double or triple click, then

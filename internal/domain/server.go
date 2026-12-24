@@ -36,11 +36,16 @@ type Client struct {
 	PID int
 	// Background is set while the client's terminal lacks desktop focus.
 	Background bool
+	// Aside is set while the client's terminal shows another machine.
+	Aside bool
 	// Silent is set while the client's machine does not answer, so that no one
 	// can be looking, whatever Background last said.
 	Silent bool
 	// active is the logical time of the client's last activity.
 	active uint64
+	// cameAside is the logical time the user last turned to its terminal while
+	// it was Aside. That is no activity in the session it left.
+	cameAside uint64
 }
 
 // Server is every session and connected client. It decides session names,
@@ -268,10 +273,16 @@ func (s *Server) SetClientPID(client ClientID, pid int) {
 	}
 }
 
-// SetClientFocus records whether a client's terminal has desktop focus.
-func (s *Server) SetClientFocus(client ClientID, focused bool) {
-	if c, ok := s.clients[client]; ok {
-		c.Background = !focused
+// SetClientFocus records whether a client's terminal has desktop focus, and
+// whether it shows another machine.
+func (s *Server) SetClientFocus(client ClientID, focused, aside bool) {
+	c, ok := s.clients[client]
+	if !ok {
+		return
+	}
+	c.Background, c.Aside = !focused, aside
+	if focused && aside {
+		c.cameAside = s.tick()
 	}
 }
 
@@ -283,8 +294,8 @@ func (s *Server) SetClientSilent(client ClientID, silent bool) {
 }
 
 // Looking reports whether someone can see what the client shows: its terminal
-// has desktop focus and its machine answers.
-func (c Client) Looking() bool { return !c.Background && !c.Silent }
+// has desktop focus and shows this machine, and the client's machine answers.
+func (c Client) Looking() bool { return !c.Background && !c.Aside && !c.Silent }
 
 // Watched reports whether a client that shows the session is Looking.
 func (s *Server) Watched(session SessionID) bool {
@@ -306,6 +317,34 @@ func (s *Server) MostRecentClient() (Client, bool) {
 	return s.mostRecentClient(func(c *Client) bool { return c.Session != 0 })
 }
 
+// ClientToNotify returns the client in front of the user, to tell of an agent
+// that needs them. It is the one used last of those that show this machine, as
+// long as someone is Looking there. If no one is, one whose terminal has desktop
+// focus and shows another machine goes before it. It reports false when there is
+// none.
+func (s *Server) ClientToNotify() (Client, bool) {
+	shows := func(c *Client) bool { return c.Session != 0 && !c.Aside }
+	for _, c := range s.clients {
+		if shows(c) && c.Looking() {
+			return s.mostRecentClient(func(c *Client) bool { return shows(c) && !c.Silent })
+		}
+	}
+	if c, ok := s.mostRecentAside(func(c *Client) bool { return !c.Background && !c.Silent }); ok {
+		return c, true
+	}
+	if c, ok := s.mostRecentClient(func(c *Client) bool { return shows(c) && !c.Silent }); ok {
+		return c, true
+	}
+	if c, ok := s.mostRecentAside(func(c *Client) bool { return !c.Silent }); ok {
+		return c, true
+	}
+	return s.mostRecentClient(shows)
+}
+
+func (s *Server) mostRecentAside(ok func(*Client) bool) (Client, bool) {
+	return s.latestClient(func(c *Client) bool { return c.Aside && ok(c) }, func(c *Client) uint64 { return c.cameAside })
+}
+
 // MostRecentClientOf returns the client used last of those attached to
 // session. It reports false when none is.
 func (s *Server) MostRecentClientOf(session SessionID) (Client, bool) {
@@ -313,12 +352,17 @@ func (s *Server) MostRecentClientOf(session SessionID) (Client, bool) {
 }
 
 func (s *Server) mostRecentClient(ok func(*Client) bool) (Client, bool) {
+	return s.latestClient(ok, func(c *Client) uint64 { return c.active })
+}
+
+func (s *Server) latestClient(ok func(*Client) bool, at func(*Client) uint64) (Client, bool) {
 	var best *Client
 	for _, c := range s.clients {
 		if !ok(c) {
 			continue
 		}
-		if best == nil || c.active > best.active {
+		// By ID when none was ever turned to, so that it is always the same one.
+		if best == nil || at(c) > at(best) || at(c) == at(best) && c.ID > best.ID {
 			best = c
 		}
 	}

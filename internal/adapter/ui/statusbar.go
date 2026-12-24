@@ -50,8 +50,9 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		left.WriteString(style.Render(" "))
 	}
 
+	// It covers every connected machine, as the sidebar does.
 	// The agent count leads the right side so it stays when the rest is cut.
-	agents := countAgents(m.agents, 0).render(bar, t, false)
+	agents := countAgents(infos(m.allAgents()), 0).render(bar, t, false)
 	var lead string
 	if agents != "" {
 		lead = agents + bar.Render("  ")
