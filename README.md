@@ -566,9 +566,10 @@ install again to add those for subagents, permission and interrupts.
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
 window names its window after its task, in a word or two you see in the
-title, the tab and the sidebar, and knows when and how to open helper windows
-without taking your focus, run commands in them and wait for their
-output, and start and coordinate other agents. It never answers another
+title, the tab and the sidebar, and runs dev servers, watchers and long
+builds in windows of their own, where you can see and stop them, without
+taking your focus. It also knows how to read those windows, and how to
+start and coordinate other agents. It never answers another
 agent's question for you. So that it does not forget, the hooks remind
 it of its window's name with each prompt you send.
 

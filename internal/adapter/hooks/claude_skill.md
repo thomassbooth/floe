@@ -1,6 +1,6 @@
 ---
 name: floe
-description: Drive the floe terminal multiplexer from inside one of its windows. Use when FLOE_PANE is set: at the start of every task, to name your window after it in a word or two, and whenever you want to run a dev server, watcher or long build, open helper windows, or start or coordinate other coding agents. Not for use outside floe.
+description: Run dev servers, watchers, long builds and other coding agents in windows of the floe terminal multiplexer, where the user can see them. Use when FLOE_PANE is set, before you start any server (npm run dev, vite, python -m http.server), watcher or long build, even one only you need, and to name your window, read other windows or coordinate agents. Not for use outside floe.
 ---
 
 <!-- Installed by floe: "floe agent install claude" keeps it up to date and "floe agent uninstall claude" removes it, so edits here are lost. -->
@@ -29,14 +29,38 @@ work, so look again with `floe agent list --json` before a wide change,
 switching branches or committing. If your work overlaps another agent's,
 tell the user rather than prompting that agent yourself.
 
-## When to open a window
+## Choose where a command runs
 
-Open one for what the user would want to watch or use: a dev server, log
-or watcher, a long build or test run, another agent on its own branch, or
-a program they must type into. For anything else, such as quick commands
-and searches, use your own tools.
+- **A window of its own** for what keeps running or the user would want to
+  watch or use: a dev server, log or watcher, a long build or test run, or
+  a program they must type into. Do this without being asked.
+- **An agent window** for another coding agent: see "Other agents".
+- **Your own tools** for the rest, such as quick commands and searches.
 
-## Helper windows
+Never start a server or watcher in the background of your own shell, with
+`&`, `nohup` or a background task: the user cannot see it, read its errors
+or stop it. That includes one you start only to test or screenshot your work.
+
+## Run a dev server
+
+Look for one that is already running, and use it rather than start another:
+
+```sh
+floe read -t "dev server" --lines 20
+```
+
+If there is no such window, open one beside yours and wait until it is up:
+
+```sh
+t=$(floe split-right --no-focus -c "$PWD" --name "dev server")
+floe run -t "$t" 'npm run dev'
+floe wait-output -t "$t" --regex 'localhost:[0-9]+' --timeout 60s
+```
+
+Then tell the user its address and window. Leave it running while they may
+be using it, and read the window when a page misbehaves.
+
+## Run a build or tests
 
 ```sh
 t=$(floe split-right --no-focus -c "$PWD" --name tests)
@@ -45,13 +69,17 @@ floe wait-output -t "$t" --regex 'tests done: [0-9]+' --timeout 10m
 floe read -t "$t" --lines 80
 ```
 
+## Work with windows
+
 - `split-right` suits a wide window and `split-down` a tall one;
-  `new-window` floats over the others.
+  `new-window` floats over the others. Use a window you already opened
+  again rather than splitting into ever narrower ones.
 - `floe run` types into the window's shell and does not wait. It refuses
   while a program is running there.
 - `floe wait-output` also matches the command line you typed, so match
   something only the output holds, like `tests done: 0` above. It exits
-  124 on timeout and 3 if the window closed.
+  124 on timeout and 3 if the window closed. After a timeout, read the
+  window before you run anything again.
 - `--scrollback` makes `read` and `wait-output` include the history.
 - A window opened with a command, as in `floe new-window -- make`, closes
   with its output when it exits. Prefer a shell and `floe run`.
@@ -108,5 +136,5 @@ floe agent list
 - Without `-t` a command acts on your own window. For any other, pass the
   target a command printed, such as `work:3`; never guess it.
 - Close windows you opened when done, with `floe kill-window -t "$t"`, and
-  no others. Never run `floe kill-server` or `floe kill-session` unless
+  no others. A dev server the user may be using is not done. Never run `floe kill-server` or `floe kill-session` unless
   the user asks.
