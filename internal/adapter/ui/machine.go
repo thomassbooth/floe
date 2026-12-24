@@ -3,7 +3,6 @@ package ui
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -24,10 +23,12 @@ const disconnected = "disconnected"
 // fitMachine shortens a name to width, giving up the user in user@host first.
 func fitMachine(name string, width int) string {
 	if ansi.StringWidth(name) > width {
-		name = name[strings.LastIndex(name, "@")+1:]
+		name = withoutUser(name)
 	}
 	return ansi.Truncate(name, max(width, 0), "…")
 }
+
+func withoutUser(name string) string { return name[strings.LastIndex(name, "@")+1:] }
 
 const (
 	// minMachineName is the least of a name that tells anything.
@@ -48,24 +49,4 @@ func (m Model) machineLabel(width int) string {
 		label += bar.Foreground(m.theme.Error).Bold(true).Render(" " + trouble)
 	}
 	return label + bar.Render(" ")
-}
-
-// machineHeading is a line across the sidebar, unlike the headings of sessions
-// below it.
-func (m Model) machineHeading() string {
-	return m.ruledHeading(m.machine.Name, m.machineTrouble(), m.sidebarStyle().Bold(true))
-}
-
-func (m Model) ruledHeading(name, trouble string, style lipgloss.Style) string {
-	panel := m.sidebarStyle()
-	right := panel.Render(" ")
-	if trouble != "" {
-		right = panel.Render(" " + trouble + " ")
-	}
-	margin := panel.Render(strings.Repeat(" ", barMargin))
-	// A space after the name, and at least one cell of the line.
-	room := sidebarWidth - barMargin - lipgloss.Width(right) - 2
-	left := margin + style.Render(fitMachine(name, room)) + panel.Render(" ")
-	rule := strings.Repeat("─", max(sidebarWidth-lipgloss.Width(left)-lipgloss.Width(right), 0))
-	return left + panel.Foreground(m.theme.Border).Render(rule) + right
 }

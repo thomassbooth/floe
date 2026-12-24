@@ -1,165 +1,279 @@
 package ui
 
 import (
-	"fmt"
-	"strings"
+	"cmp"
+	"slices"
+	"strconv"
+
+	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// sidebarBlock is lines that show or hide together, such as an entry.
-type sidebarBlock struct {
-	lines []string
-	to    sidebarTarget
-	// gap puts a blank line before the block.
-	gap bool
-	// entry counts the block among those "+N more" leaves out.
-	entry bool
+type rowKind int
+
+const (
+	rowSession rowKind = iota
+	rowAgent
+	// rowIdle stands for the agents at rest of a session once they are merged.
+	rowIdle
+	// rowMachine is a machine without a session to list.
+	rowMachine
+)
+
+type sidebarRow struct {
+	kind rowKind
+	to   sidebarTarget
+	// heading is the line of a session or a machine.
+	heading string
+	// session is the place of the heading it goes under, or its own.
+	session int
+	entry   sidebarEntry
+	agent   domain.Agent
+	focused bool
+	// stands is how many agents a rowIdle has, and digits how wide the numbers
+	// of windows are.
+	stands, digits int
+
+	// What it gave up for want of room.
+	doneCounted, allCounted, merged, close bool
+
+	// show is how many of the lines show.
+	show int
 }
 
-// oneMachineLayout lists the sessions of the machine on the screen, for when
-// there is no other.
-func (m Model) oneMachineLayout() sidebarView {
-	height := m.statusBarRow()
-	panel := m.sidebarStyle()
-	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
-	v := sidebarView{rows: map[int]sidebarTarget{}}
+// resting is an agent that wants nothing and is not looked at. One that went quiet
+// is not known to be idle.
+func (r sidebarRow) resting() bool {
+	return r.kind == rowAgent && !r.focused && r.agent.State == domain.AgentIdle && agentRank(r.agent) == rankIdle && len(r.agent.Tasks) == 0
+}
 
-	now := m.now()
-	var blocks []sidebarBlock
-	head, focused := -1, -1
-	for _, g := range m.sessionGroups(m.view) {
-		to := sidebarTarget{on: m.view, session: g.id}
-		v.sessions = append(v.sessions, to)
-		if g.front {
-			head = len(blocks)
-		}
-		blocks = append(blocks, sidebarBlock{lines: []string{m.sessionHeading(m.view, g)}, to: to, gap: len(blocks) > 0})
-		for i, w := range g.windows {
-			if w.Focused {
-				focused = len(blocks)
-			}
-			to.window = w.ID
-			lines, _ := m.sidebarEntry(w, now)
-			blocks = append(blocks, sidebarBlock{lines: lines, to: to, gap: i > 0, entry: true})
-		}
+func (r sidebarRow) tasks() []string {
+	switch {
+	case r.allCounted:
+		return r.entry.count
+	case r.doneCounted:
+		return r.entry.counted
 	}
-	if focused < 0 {
-		focused = head
-	}
+	return r.entry.tasks
+}
 
-	// When the blocks do not all fit, the last line counts the entries left
-	// out and the focused entry stays in view, with its session's heading.
-	// Blocks above it go first: whole sessions, then the session's own
-	// entries. Below it, an entry shows whole or not at all, so none loses
-	// lines without saying so; only the focused entry may be cut.
-	shown := make([]bool, len(blocks))
-	for i := range shown {
-		shown[i] = true
+// brief is how many of the lines come before those of its subagents.
+func (r sidebarRow) brief() int {
+	switch {
+	case r.merged, r.kind == rowIdle && r.stands == 0:
+		return 0
+	case r.kind == rowAgent && r.entry.reason != "":
+		return 2
 	}
-	need := func(to int) int {
-		n, first := 0, true
-		for i := 0; i <= to; i++ {
-			if !shown[i] {
-				continue
-			}
-			if !first && blocks[i].gap {
-				n++
-			}
-			first = false
-			n += len(blocks[i].lines)
+	return 1
+}
+
+func (r sidebarRow) high() int {
+	if r.merged || r.kind != rowAgent {
+		return r.brief()
+	}
+	return r.brief() + len(r.tasks())
+}
+
+func (r sidebarRow) lines() []string {
+	if r.kind != rowAgent {
+		return []string{r.heading}
+	}
+	out := []string{r.entry.name}
+	if r.entry.reason != "" {
+		out = append(out, r.entry.reason)
+	}
+	return append(out, r.tasks()...)
+}
+
+// sidebarSavings are what the sidebar gives up when not all fits, the least
+// useful first. Each is made row by row from the bottom, and only until the rest
+// fits.
+var sidebarSavings = []func(rows []sidebarRow, i int){
+	mergeResting,
+	func(rows []sidebarRow, i int) { rows[i].doneCounted = true },
+	func(rows []sidebarRow, i int) { rows[i].allCounted = rows[i].allCounted || !rows[i].focused },
+	func(rows []sidebarRow, i int) { rows[i].close = true },
+	func(rows []sidebarRow, i int) { rows[i].allCounted = true },
+}
+
+// mergeResting puts the agents at rest above a rowIdle on its line, if there are
+// several.
+func mergeResting(rows []sidebarRow, i int) {
+	if rows[i].kind != rowIdle {
+		return
+	}
+	var resting []int
+	for j := rows[i].session + 1; j < i; j++ {
+		if rows[j].resting() {
+			resting = append(resting, j)
 		}
-		return n
 	}
-	for range sidebarPadTop {
-		v.lines = append(v.lines, blank)
+	if len(resting) < 2 {
+		return
 	}
-	// On a low screen the agents matter more, and the status bar has the name.
-	if m.machineHeaded() {
-		v.lines = append(v.lines, m.machineHeading(), blank)
+	for _, j := range resting {
+		rows[j].merged = true
+		rows[j].show = 0
 	}
-	room, limit := height-len(v.lines), height
-	if need(len(blocks)-1) > room {
-		// Agents matter more than the lines between them.
-		for i := range blocks {
-			blocks[i].gap = blocks[i].gap && !blocks[i].entry
-		}
-	}
-	if need(len(blocks)-1) > room {
-		room--
-		limit--
-		for i := 0; i < focused && need(focused) > room; i++ {
-			if i == head {
-				continue
-			}
-			shown[i] = false
-			for !blocks[i].entry && i+1 < focused && blocks[i+1].entry && blocks[i+1].to.session == blocks[i].to.session {
-				i++
-				shown[i] = false
-			}
-		}
-	}
-	// fits is the rows a block needs to show at all.
-	fits := func(i int) int {
-		if i == focused {
-			return 1
-		}
-		return len(blocks[i].lines)
-	}
-	hidden, full, first := 0, false, true
-	for i, b := range blocks {
-		gap := !first && b.gap
-		// A block needs room past its gap, and a heading room for its first
-		// agent too. Once a block is left out, those after it go as well: an
-		// agent shown without its session's heading would seem to be in the
-		// session above.
-		rows := fits(i)
-		if gap {
-			rows++
-		}
-		if !b.entry {
-			next := i + 1
-			for next < len(blocks) && !shown[next] {
-				next++
-			}
-			if next < len(blocks) {
-				rows += fits(next)
-				if blocks[next].gap {
-					rows++
-				}
-			}
-		}
-		full = full || len(v.lines)+rows > limit
-		if !shown[i] || full {
-			if b.entry {
-				hidden++
-			}
+	rows[i].stands = len(resting)
+}
+
+// gapsBefore says which of the rows that show have a blank line before them.
+// Machines without sessions stay together.
+func gapsBefore(rows []sidebarRow) []bool {
+	gaps := make([]bool, len(rows))
+	last := -1
+	for i, r := range rows {
+		if r.show == 0 {
 			continue
 		}
-		first = false
-		if gap {
-			v.lines = append(v.lines, blank)
-		}
-		for _, l := range b.lines {
-			if len(v.lines) >= limit {
-				break
-			}
-			v.rows[len(v.lines)] = b.to
-			v.lines = append(v.lines, l)
-		}
+		heads := r.kind == rowSession || r.kind == rowMachine && last >= 0 && rows[last].kind != rowMachine
+		gaps[i] = last >= 0 && heads && !r.close
+		last = i
 	}
-	v.lines = v.lines[:min(len(v.lines), max(height, 0))]
-	for len(v.lines) < height {
-		v.lines = append(v.lines, blank)
-	}
-	if hidden > 0 && height > 0 {
-		more := panel.Foreground(m.theme.BarDim).Render(fmt.Sprintf("  +%d more", hidden))
-		v.lines[height-1] = fill(more, "", panel)
-		delete(v.rows, height-1)
-	}
-	return v
+	return gaps
 }
 
-// machineHeaded reports whether the sidebar names the machine, on the first line
-// below sidebarPadTop.
-func (m Model) machineHeaded() bool {
-	return m.machine.Name != "" && m.statusBarRow() >= sidebarMinHeading
+func rowsHigh(rows []sidebarRow) int {
+	n := 0
+	for i, gap := range gapsBefore(rows) {
+		n += rows[i].show
+		if gap {
+			n++
+		}
+	}
+	return n
+}
+
+// bareShare is the part of a sidebar that is too small, one in so many, that
+// machines without agents may take before agents that need no one.
+const bareShare = 4
+
+// fitRows decides what shows in room lines. If that is not all agents and
+// machines, the last line is left to say so.
+func fitRows(rows []sidebarRow, room int) {
+	for i := range rows {
+		rows[i].show = rows[i].high()
+	}
+	high := rowsHigh(rows)
+	for _, save := range sidebarSavings {
+		for i := len(rows) - 1; i >= 0 && high > room; i-- {
+			save(rows, i)
+			rows[i].show = rows[i].high()
+			high = rowsHigh(rows)
+		}
+	}
+	if high > room && !leaveOut(rows, room) {
+		leaveOut(rows, room-1)
+	}
+}
+
+// leaveOut shows only some of the rows: agents that need someone first, then the
+// focused one, a few machines without agents, others at work and those at rest. An
+// agent never shows without the heading that says where it is. It reports whether
+// all agents and machines show after all, with less said of them.
+func leaveOut(rows []sidebarRow, room int) bool {
+	for i := range rows {
+		rows[i].show = 0
+	}
+	// take shows n lines of a row, if there is room for them.
+	take := func(i, n int) {
+		head := rows[i].session
+		before, headBefore := rows[i].show, rows[head].show
+		rows[head].show = 1
+		rows[i].show = max(rows[i].show, min(n, rows[i].high()))
+		if rowsHigh(rows) > room {
+			rows[i].show, rows[head].show = before, headBefore
+		}
+	}
+
+	var first, working, idle, machines []int
+	for i, r := range rows {
+		switch {
+		case r.kind == rowMachine:
+			machines = append(machines, i)
+		case r.kind == rowSession || r.high() == 0:
+		case r.kind == rowIdle || r.resting():
+			idle = append(idle, i)
+		case r.agent.Attention() || r.focused:
+			first = append(first, i)
+		default:
+			working = append(working, i)
+		}
+	}
+	slices.SortStableFunc(first, func(a, b int) int {
+		x, y := rows[a].agent, rows[b].agent
+		return cmp.Or(
+			cmp.Compare(btoi(y.Attention()), btoi(x.Attention())),
+			cmp.Compare(agentRank(x), agentRank(y)),
+			x.Since.Compare(y.Since),
+		)
+	})
+	some := min(len(machines), max(room, 0)/bareShare)
+	for _, i := range slices.Concat(first, machines[:some], working, idle, machines[some:]) {
+		take(i, 1)
+	}
+	// Who there is matters more than why one failed or what it started.
+	for _, i := range slices.Concat(first, working) {
+		if rows[i].show > 0 {
+			take(i, rows[i].brief())
+		}
+	}
+	for _, i := range slices.Concat(first, working) {
+		if rows[i].show == rows[i].brief() {
+			take(i, rows[i].high())
+		}
+	}
+	return !slices.ContainsFunc(rows, func(r sidebarRow) bool { return r.show == 0 && r.high() > 0 })
+}
+
+// sidebarRows has nothing of the agents of a machine that is not connected.
+func (m Model) sidebarRows() []sidebarRow {
+	groups := map[*view][]sessionGroup{}
+	digits := 1
+	for _, v := range m.around() {
+		if m.several() && m.troubleOf(v) != "" {
+			continue
+		}
+		groups[v] = m.sessionGroups(v)
+		for _, g := range groups[v] {
+			for _, w := range g.windows {
+				digits = max(digits, len(strconv.Itoa(int(w.ID))))
+			}
+		}
+	}
+
+	var rows []sidebarRow
+	for _, v := range m.around() {
+		if m.several() && len(groups[v]) == 0 {
+			state := m.troubleOf(v)
+			if state == "" && v.agentsKnown {
+				state = noAgents
+			}
+			rows = append(rows, sidebarRow{kind: rowMachine, to: sidebarTarget{on: v}, heading: m.machineLine(v, state), session: len(rows)})
+		}
+		now := m.now().Add(v.clockAhead)
+		for _, g := range groups[v] {
+			session := len(rows)
+			to := sidebarTarget{on: v, session: g.id}
+			rows = append(rows, sidebarRow{kind: rowSession, to: to, heading: m.sessionHeading(v, g), session: session})
+			for _, w := range g.windows {
+				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, digits, now), agent: w.Agent, focused: w.Focused}
+				r.to.window = w.ID
+				// The time orders those that need someone, across machines.
+				r.agent.Since = agentAt{on: v, WindowInfo: domain.WindowInfo{Agent: w.Agent}}.since()
+				rows = append(rows, r)
+			}
+			to.idle = true
+			rows = append(rows, sidebarRow{kind: rowIdle, to: to, session: session, digits: digits})
+		}
+	}
+	return rows
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

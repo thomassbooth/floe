@@ -1,14 +1,16 @@
 package e2e
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
 
-// headingRow finds a session's heading.
+// headingRow finds a session's heading, which may name its machine.
 func (tm *term) headingRow(session string) int {
+	heading := regexp.MustCompile("^  " + regexp.QuoteMeta(session) + "( {2,}on .+)?$")
 	for y, l := range tm.sidebar() {
-		if l == "  "+session {
+		if heading.MatchString(l) {
 			return y
 		}
 	}
@@ -29,7 +31,7 @@ func TestDraggingASessionInTheSidebarReordersIt(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitSidebar("▌ • ")
+	tm.waitSidebar(" ▌# • ")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)

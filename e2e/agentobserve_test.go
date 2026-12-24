@@ -33,7 +33,7 @@ func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
 	tm.waitStatusOf("1:1", "teller  idle")
 	tm.observes(`{"event":"turn_started","turn":"t1"}`, `{"event":"tool_started","turn":"t1","call":"x1","tool":"shell"}`)
 	tm.waitStatusOf("1:1", "teller  working")
-	tm.waitSidebar("  • ")
+	tm.waitSidebar("  # • ")
 
 	tm.observes(`{"event":"asked","turn":"t1","request":"r1","kind":"permission","text":"Run make?","call":"x1"}`)
 	tm.waitStatusOf("1:1", "teller  blocked")
@@ -50,7 +50,7 @@ func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
 	// A whole turn at once, which fails.
 	tm.observes(`{"event":"turn_started","turn":"t2"}`, `{"event":"turn_ended","turn":"t2","how":"failed","why":"`+overloaded+`"}`)
 	tm.waitStatusOf("1:1", "teller  failed")
-	tm.waitSidebar("  ✗ ")
+	tm.waitSidebar("  # ✗ ")
 	tm.waitFor("─ " + overloaded + " ─")
 	tm.waitNotification("floe: teller in 1:1 failed: " + overloaded)
 
@@ -83,7 +83,7 @@ func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
 	tm.waitSidebar("    └ ✗ Read the docs")
 	tm.waitSidebar("    ├ • Survey the tests")
 	tm.observes(`{"event":"children_left","running":[]}`)
-	tm.waitSidebar("    └ ✓ 1 done")
+	tm.waitSidebar("    ├ ✓ Survey the tests")
 	tm.waitStatusOf("1:1", "teller  done")
 }
 

@@ -461,12 +461,11 @@ func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
 	tm.typeLine("i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo line-$i; done; while read l; do echo got-$l; done")
 	tm.waitFor("line-60")
 	m.report("working")
-	tm.waitSidebar("  workbox ───")
+	tm.waitFor("on workbox")
 	t.Logf("connected:\n%s", tm.screen())
 
 	m.signal(syscall.SIGSTOP)
 	tm.waitFor(" workbox disconnected ")
-	tm.waitSidebar("  workbox ─────── disconnected")
 	t.Logf("disconnected:\n%s", tm.screen())
 
 	// It stays usable: the last screen is there, and nothing waits.
@@ -480,7 +479,7 @@ func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
 	tm.send("\x1b")
 	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, " Sessions ") })
 	tm.prefix("b") // the sidebar goes, though the server cannot lay it out
-	tm.waitUntil("the sidebar to go", func(string) bool { return tm.sidebarRow("  workbox ──") < 0 })
+	tm.waitUntil("the sidebar to go", func(string) bool { return !strings.Contains(tm.screen(), "on workbox") })
 	if took := time.Since(began); took > 5*time.Second {
 		t.Errorf("it took %v", took)
 	}

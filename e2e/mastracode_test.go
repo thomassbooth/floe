@@ -48,7 +48,7 @@ func TestMastraCodeIsFollowedByItsHooks(t *testing.T) {
 	hook(`{"hook_event_name":"SubagentStart","run_id":"r2","tool_call_id":"a1","agent_type":"explore","task":"Survey the tests"}`)
 	tm.waitSidebar("    └ • Survey the tests")
 	hook(`{"hook_event_name":"SubagentEnd","run_id":"r2","tool_call_id":"a1","agent_type":"explore","result":"ok","is_error":false,"duration_ms":5}`)
-	tm.waitSidebar("    └ ✓ 1 done")
+	tm.waitSidebar("    └ ✓ Survey the tests")
 	hook(`{"hook_event_name":"AgentEnd","run_id":"r2","stop_reason":"complete"}`)
 	tm.waitStatusOf("1:1", "done")
 	hook(`{"hook_event_name":"AgentStart","run_id":"r3"}`)

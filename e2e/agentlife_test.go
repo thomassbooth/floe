@@ -22,7 +22,7 @@ func startPlayer(t *testing.T, kind, command, ready string) *term {
 
 func startClaude(t *testing.T) *term {
 	tm := startPlayer(t, "claude", "HOOKING", "manual mode on")
-	tm.waitSidebar("▌ ○ claude")
+	tm.waitSidebar(" ▌#   claude")
 	return tm
 }
 
@@ -62,11 +62,11 @@ func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1"}`)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","prompt_id":"p1","tool_name":"Bash","tool_use_id":"t1","tool_input":{}}`)
 	tm.hook(1, `{"hook_event_name":"PermissionRequest","prompt_id":"p1","tool_name":"Bash","tool_input":{}}`)
-	tm.waitSidebar("▌ ? claude")
+	tm.waitSidebar(" ▌# ? claude")
 	tm.does(1, "draw ask")
-	tm.staysFor(time.Second, "asking", func() bool { return tm.sidebarRow("▌ ? claude") >= 0 })
+	tm.staysFor(time.Second, "asking", func() bool { return tm.sidebarRow(" ▌# ? claude") >= 0 })
 	tm.does(1, "draw work")
-	tm.waitSidebar("▌ • claude")
+	tm.waitSidebar(" ▌# • claude")
 }
 
 // Its title says that it rests as soon as it is about to ask, before there is
@@ -75,14 +75,14 @@ func TestAnAgentAboutToAskIsNotDone(t *testing.T) {
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.does(1, "work")
-	tm.waitSidebar("  • claude")
+	tm.waitSidebar("  # • claude")
 	time.Sleep(time.Second) // for floe to have seen it at work
 	tm.does(1, "draw rest")
 	tm.staysFor(1200*time.Millisecond, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "working") })
 	tm.hook(1, `{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{}}`)
 	tm.does(1, "draw ask")
 	tm.waitNotification("floe: claude in 1:1 needs you")
-	tm.waitSidebar("  ? claude")
+	tm.waitSidebar("  # ? claude")
 	if got := tm.shownNotifications(); len(got) != 1 {
 		t.Errorf("want one notification, that it needs someone: %q", got)
 	}
@@ -100,7 +100,7 @@ func TestAnAgentNeedsSomeoneOnceItsSubagentDoes(t *testing.T) {
 	}
 	tm.hook(1, `{"hook_event_name":"PermissionRequest","agent_id":"a1","agent_type":"Explore","tool_name":"Bash","tool_input":{"command":"make"}}`)
 	tm.does(1, "draw ask")
-	tm.waitSidebar("  ? claude")
+	tm.waitSidebar("  # ? claude")
 	tm.waitSidebar("    └ ? Survey the tests")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.waitNotification("floe: claude in 1:1 needs you")
@@ -117,7 +117,7 @@ func TestAnAgentIsDoneOnceForItsLastSubagent(t *testing.T) {
 	tm.hook(1, surveyLaunched)
 	tm.hook(1, surveyRunning)
 	tm.hook(1, `{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore"}`)
-	tm.waitSidebar("    └ ✓ 1 done")
+	tm.waitSidebar("    └ ✓ Survey the tests")
 	tm.does(1, "work")
 	tm.staysFor(2500*time.Millisecond, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "working") })
 	tm.hook(1, `{"hook_event_name":"Stop","background_tasks":[]}`)
@@ -134,10 +134,10 @@ func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"Map it","subagent_type":"Plan"}}`)
 	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"Plan"}`)
-	tm.waitSidebar("▌   └ • Map it")
+	tm.waitSidebar("    └ • Map it")
 	tm.hook(1, `{"hook_event_name":"Interrupt","source":"user"}`)
-	tm.waitSidebar("▌   └ ✓ 1 done")
-	tm.waitSidebar("▌ ○ claude")
+	tm.waitSidebar("    └ ✓ Map it")
+	tm.waitSidebar(" ▌#   claude")
 }
 
 // Claude Code says nothing of what became of the inner one.
@@ -147,11 +147,12 @@ func TestASubagentThatIsStoppedTakesItsOwnSubagentWithIt(t *testing.T) {
 	tm.hook(1, surveyLaunched)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","agent_id":"a1","tool_name":"Agent","tool_use_id":"t3","tool_input":{"description":"Map it","subagent_type":"Plan"}}`)
 	tm.hook(1, `{"hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"Plan"}`)
-	tm.waitSidebar("▌   ├ • Survey the tests")
-	tm.waitSidebar("▌   └ • Map it")
+	tm.waitSidebar("    ├ • Survey the tests")
+	tm.waitSidebar("    └ • Map it")
 	t.Logf("at work:\n%s", tm.screen())
 	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_use_id":"t4","tool_response":{"task_id":"a1","task_type":"local_agent"}}`)
-	tm.waitSidebar("▌   └ ✓ 2 done")
+	tm.waitSidebar("    ├ ✓ Survey the tests")
+	tm.waitSidebar("    └ ✓ Map it")
 }
 
 // Codex runs floe's hooks only once they are installed and trusted, so until
@@ -159,9 +160,9 @@ func TestASubagentThatIsStoppedTakesItsOwnSubagentWithIt(t *testing.T) {
 func TestCodexGoesByItsScreenAlone(t *testing.T) {
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
-	for _, look := range []struct{ draw, shows string }{{"rest", "○"}, {"work", "•"}, {"ask", "?"}, {"work", "•"}, {"rest", "✓"}} {
+	for _, look := range []struct{ draw, shows string }{{"rest", " "}, {"work", "•"}, {"ask", "?"}, {"work", "•"}, {"rest", "✓"}} {
 		tm.does(1, "draw "+look.draw)
-		tm.waitSidebar("  " + look.shows + " codex")
+		tm.waitSidebar("  # " + look.shows + " codex")
 	}
 	tm.waitNotification("floe: codex in 1:1 is done")
 	if got := tm.shownNotifications(); len(got) != 2 {
@@ -186,17 +187,17 @@ func TestCodexThatOnlyStartsIsNotDone(t *testing.T) {
 func TestCodexsHooksShowOnItsWindow(t *testing.T) {
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.does(1, "draw rest")
-	tm.waitSidebar("▌ ○ codex")
+	tm.waitSidebar(" ▌#   codex")
 	tm.leaveWindow()
 	tm.codexHook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
 	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
-	tm.waitSidebar("  • codex")
+	tm.waitSidebar("  # • codex")
 	tm.does(1, "draw work")
 	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"}}`)
 	tm.codexHook(1, `{"hook_event_name":"PermissionRequest","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"make","description":"Build"}}`)
-	tm.waitSidebar("  ? codex")
+	tm.waitSidebar("  # ? codex")
 	tm.codexHook(1, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"},"tool_response":""}`)
-	tm.waitSidebar("  • codex")
+	tm.waitSidebar("  # • codex")
 
 	// It rests while a subagent goes on, which its screen does not show.
 	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c2","tool_input":{"message":"Survey the tests"}}`)
@@ -208,7 +209,7 @@ func TestCodexsHooksShowOnItsWindow(t *testing.T) {
 	tm.staysFor(3*time.Second, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "codex  working") })
 	t.Logf("a subagent goes on:\n%s", tm.screen())
 	tm.codexHook(1, `{"hook_event_name":"SubagentStop","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
-	tm.waitSidebar("  ✓ codex")
+	tm.waitSidebar("  # ✓ codex")
 	tm.waitNotification("floe: codex in 1:1 is done")
 	if got := tm.shownNotifications(); len(got) != 2 {
 		t.Errorf("want two notifications, that it asked and that it is done: %q", got)
@@ -332,7 +333,7 @@ func TestAnAgentThatIsKilledIsGone(t *testing.T) {
 	started := regexp.MustCompile(`agent (\d+) ready`).FindStringSubmatch(tm.screen())
 	tm.hook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
-	tm.waitSidebar("▌ • ")
+	tm.waitSidebar(" ▌# • ")
 	pid, err := strconv.Atoi(started[1])
 	if err != nil {
 		t.Fatal(err)
