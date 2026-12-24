@@ -29,6 +29,7 @@ var colorSettings = map[string]func(*Theme) *color.Color{
 	"sidebar-bg":        func(t *Theme) *color.Color { return &t.SidebarBg },
 	"sidebar-fg":        func(t *Theme) *color.Color { return &t.SidebarFg },
 	"sidebar-active-bg": func(t *Theme) *color.Color { return &t.SidebarActiveBg },
+	"sidebar-session":   func(t *Theme) *color.Color { return &t.SidebarSession },
 }
 
 // Parse reads a custom theme called name from its file: one "setting value"

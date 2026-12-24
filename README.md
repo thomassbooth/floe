@@ -319,6 +319,7 @@ status bar.
 | `error`, `warn`, `success` | Problems and agents that failed; agents that need you; agents that are done |
 | `sidebar-bg`, `sidebar-fg` | The sidebar's background, none if left out, and text, `bar-fg` if left out |
 | `sidebar-active-bg` | The background of the focused window's entry in the sidebar; none if left out |
+| `sidebar-session` | The names of sessions in the sidebar |
 
 Colors are written `#RRGGBB` or `#RGB`.
 
@@ -690,7 +691,8 @@ What you see:
   questions at once, has to be answered in the window.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
-  under its name, so an agent waiting elsewhere is in view too. Each
+  under its name, which has a color of its own and is bold for the session
+  you are in, so an agent waiting elsewhere is in view too. Each
   agent has its state as a marker, the name of its window and for how long it
   has been so. `○` is one at rest. Under it are the git branch it works on, such as `⎇ main`,
   or its directory when there is no branch, such as `notes/`, what it asks,

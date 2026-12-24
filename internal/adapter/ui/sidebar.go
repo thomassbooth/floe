@@ -213,15 +213,13 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 	return groups
 }
 
-// sessionHeading names a session in bold.
+// sessionHeading names a session in a color of its own, so that it stands out
+// from its agents, and in bold if it is the one on the screen.
 func (m Model) sessionHeading(v *view, g sessionGroup) string {
 	panel := m.sidebarStyle()
-	style := panel.Bold(true)
-	switch {
-	case m.draggingSession(sidebarTarget{on: v, session: g.id}):
+	style := panel.Foreground(m.theme.SidebarSession).Bold(g.front)
+	if m.draggingSession(sidebarTarget{on: v, session: g.id}) {
 		style = style.Background(m.theme.Accent).Foreground(m.theme.BadgeFg)
-	case !g.front:
-		style = style.Foreground(m.theme.BarDim)
 	}
 	name := style.Render(ansi.Truncate(g.name, sidebarWidth-barMargin-1, "…"))
 	return fill(panel.Render(strings.Repeat(" ", barMargin))+name, "", panel)

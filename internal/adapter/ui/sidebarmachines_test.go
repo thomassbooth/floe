@@ -182,8 +182,12 @@ func TestTheOpenMachineStandsOutWhereItIs(t *testing.T) {
 	if got := fgAt(screen, 2, f.rowOf("workbox")); got != color.Color(accent) {
 		t.Errorf("the open machine is %v", got)
 	}
-	// Headings of other machines are plain, and of sessions behind, dim.
-	for name, want := range map[string]color.Color{hereName() + " ─": plain, "floe": f.m.theme.BarDim, "second": f.m.theme.BarDim} {
+	if got, want := fgAt(screen, 2, f.rowOf("workbox")+2), f.m.theme.SidebarSession; got != want {
+		t.Errorf("the session on the screen is %v, want %v", got, want)
+	}
+	// Headings of other machines are plain, and sessions have a color of their own.
+	names := f.m.theme.SidebarSession
+	for name, want := range map[string]color.Color{hereName() + " ─": plain, "floe": names, "second": names} {
 		if got := fgAt(screen, 2, f.rowOf("  "+name)); got != want {
 			t.Errorf("%s is %v, want %v", name, got, want)
 		}
