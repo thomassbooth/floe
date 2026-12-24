@@ -58,6 +58,10 @@ type Model struct {
 	dim     bool
 	// openLink is nil where links cannot be opened.
 	openLink func(url string) error
+	// ownAddress is nil where there is none to tell; address is what it said
+	// when the prefix key was last pressed.
+	ownAddress func() string
+	address    string
 	// themeChosen is set once a theme was picked, now or in an earlier run,
 	// so the terminal's background no longer decides it.
 	themeChosen  bool
@@ -117,6 +121,9 @@ type Options struct {
 	// OpenLink opens a link on the desktop. Nil makes following a link
 	// copy it instead.
 	OpenLink func(url string) error
+	// OwnAddress is the IP address of the machine the client is on, or "" if
+	// it is on no network. It must not block.
+	OwnAddress func() string
 }
 
 // New returns a model that drives backend.
@@ -129,6 +136,7 @@ func New(backend Backend, o Options) Model {
 		prefs:        o.Prefs,
 		source:       o.Source,
 		openLink:     o.OpenLink,
+		ownAddress:   o.OwnAddress,
 		notice:       o.Config.Notice,
 		configNotice: o.Config.Notice,
 		theme:        theme.MustLookup(theme.Default),
@@ -356,6 +364,9 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 		return m.keyToOverlay(k)
 	}
 	res, ok := m.keys.Handle(k)
+	if m.keys.Mode() == input.Prefix {
+		m.lookUpAddress()
+	}
 	if !ok {
 		return nil
 	}
@@ -404,6 +415,8 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		m.openMachineList()
 	case input.ActionSidebar:
 		return m.toggleSidebar()
+	case input.ActionCopyAddress:
+		return m.copyAddress()
 	}
 	return nil
 }

@@ -49,10 +49,11 @@ func clientOptions(src configSource, machine ui.Machine, saved *savedMachines) u
 		openLink = opener.Open
 	}
 	o := ui.Options{
-		Machine:  machine,
-		Config:   src.Load(),
-		Source:   src,
-		OpenLink: openLink,
+		Machine:    machine,
+		Config:     src.Load(),
+		Source:     src,
+		OpenLink:   openLink,
+		OwnAddress: ownAddress,
 	}
 	// A nil *settings.File would be a Preferences that is not nil, and so with
 	// the machines.

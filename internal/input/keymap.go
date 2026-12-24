@@ -55,6 +55,7 @@ func DefaultKeymap() Keymap {
 			{Name: "theme", Keys: []domain.Key{char('t')}, Action: ActionThemePicker, Group: "General", Help: "theme"},
 			// Like ctrl+b in many editors, which shows or hides their sidebar.
 			{Name: "sidebar", Keys: []domain.Key{char('b')}, Action: ActionSidebar, Group: "General", Help: "sidebar"},
+			{Name: "copy-ip", Keys: []domain.Key{char('i')}, Action: ActionCopyAddress, Group: "General", Help: "copy IP"},
 		},
 		Arrange: arrangeBindings(),
 	}
