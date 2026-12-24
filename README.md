@@ -188,6 +188,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 |---|---|
 | `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](#other-machines). Press again for the next |
 | `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](#coding-agents) with `1` to `9` |
+| `o` | Zoom out: fill the screen with [every agent](#coding-agents) on every machine and its subagents. `j` `k` or arrows choose, enter or a click goes there, and `esc` goes back to where you were |
 
 ### General
 
@@ -392,7 +393,7 @@ machine in front of you. Only which programs count as
   connects, unless you do something else meanwhile.
 - With too little room for all, agents that need you show first, on whichever
   machine they are, and the last line counts what is left out.
-- `ctrl+b g`, `ctrl+b w` and the count on the status bar cover every connected
+- `ctrl+b g`, `ctrl+b w`, `ctrl+b o` and the count on the status bar cover every connected
   machine. The other lists, such as that of the sessions, are of the one you are
   on.
 - Going from one machine to another, each is as you left it. Everything runs on
@@ -689,6 +690,13 @@ What you see:
   takes `space` to scroll. For a permission that is the command, or the file and what
   changes in it. What floe cannot show in full there, such as several
   questions at once, has to be answered in the window.
+- `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
+  under its session, in the order of the sidebar. Beside its name and for how long
+  it has been so are what it asks or why it failed, its branch or directory, and
+  under it each of its subagents, the finished ones dimmed. A narrow terminal has
+  these below each other. With too little room for all, the first and last lines
+  count the agents left out, and the machines that are not connected are named at
+  the bottom.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
   under its name, which has a color of its own and is bold for the session
