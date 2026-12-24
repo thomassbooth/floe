@@ -183,6 +183,20 @@ func check(e Entry, others []Entry) error {
 	return nil
 }
 
+// hostOf leaves out the user. The port is "" if the address has none.
+func hostOf(address string) (name, port string) {
+	name, isURL := strings.CutPrefix(address, "ssh://")
+	name = name[strings.LastIndex(name, "@")+1:]
+	if isURL {
+		name = strings.TrimSuffix(name, "/")
+		if i := strings.LastIndex(name, ":"); i >= 0 && !strings.HasSuffix(name, "]") {
+			name, port = name[:i], name[i+1:]
+		}
+		name = strings.Trim(name, "[]")
+	}
+	return name, port
+}
+
 // NameFor suggests what to call the machine at address: its host's own name,
 // without the user, port and domain.
 func NameFor(address string) (string, error) {
@@ -190,15 +204,7 @@ func NameFor(address string) (string, error) {
 	if err := ssh.CheckHost(address); err != nil {
 		return "", err
 	}
-	name, isURL := strings.CutPrefix(address, "ssh://")
-	name = name[strings.LastIndex(name, "@")+1:]
-	if isURL {
-		name = strings.TrimSuffix(name, "/")
-		if i := strings.LastIndex(name, ":"); i >= 0 && !strings.HasSuffix(name, "]") {
-			name = name[:i]
-		}
-		name = strings.Trim(name, "[]")
-	}
+	name, _ := hostOf(address)
 	if _, err := netip.ParseAddr(name); err != nil {
 		name, _, _ = strings.Cut(name, ".")
 	}

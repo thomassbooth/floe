@@ -270,6 +270,12 @@ flowchart LR
   reach". When the user selects such a machine, Bubble Tea lets go of the
   terminal and `ssh.DialAlone` runs ssh as the job in front, so that ctrl+c ends
   that ssh and nothing else. The connection it makes is then used like any other.
+- *Suggestions* (`Keeper.Suggest`) come one by one while the prompt for an address
+  is open (`ui/suggestions.go`), and `Model.endSearch` ends the search however that
+  closes. `ssh/hosts.go` reads the user's ssh config. `ssh/announced.go` runs
+  `dns-sd` or `avahi-browse`, since the service behind each gets answers that a
+  firewall would keep from floe. Of what the network says, only a host name and a
+  port are taken, and only if they can be nothing else.
 - *A view* (`ui/view.go`) is all the UI knows of one machine: layout, sessions,
   agents, how far each pane is scrolled. Session 1 of two machines is not the
   same, so nothing of the kind may be in `Model` itself. Every message from a

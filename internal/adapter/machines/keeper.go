@@ -54,6 +54,7 @@ type Keeper struct {
 	// put installs, updates or restarts floe there, and connects.
 	put     func(ctx context.Context, e Entry, need *Need, out io.Writer) (Link, error)
 	roll    func() float64
+	finders finders
 	changed chan struct{}
 
 	ctx  context.Context
@@ -110,6 +111,7 @@ func Keep(file *File, connector Connector, here domain.MachineID) *Keeper {
 		}
 		return c, nil
 	}
+	k.finders = sshFinders()
 	k.reload()
 	watcher := settings.Watch(settings.WatchInterval, file.path)
 	k.wg.Go(func() {

@@ -176,6 +176,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	m, cmd := m.update(msg)
+	m.endSearch()
 	cmd = tea.Batch(append(m.later, cmd, m.tickSidebar(), m.redraw())...)
 	m.later = nil
 	return m, cmd
@@ -256,6 +257,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case loginDoneMsg:
 		cmd := m.loggedIn(msg)
 		return m, cmd
+
+	case suggestedMsg:
+		return m, m.suggested(msg)
 
 	case joinedMsg:
 		cmd := m.joined(msg)

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"io"
 	"reflect"
@@ -18,6 +19,9 @@ import (
 type fakeMachines struct {
 	list  MachineList
 	asked []string
+	// suggest is what a search finds, until searching is done.
+	suggest   chan Suggestion
+	searching context.Context
 }
 
 func (f *fakeMachines) List() MachineList {
@@ -25,6 +29,11 @@ func (f *fakeMachines) List() MachineList {
 }
 func (f *fakeMachines) Changed() <-chan struct{}                   { return nil }
 func (f *fakeMachines) SuggestName(address string) (string, error) { return address, nil }
+
+func (f *fakeMachines) Suggest(ctx context.Context) <-chan Suggestion {
+	f.searching, f.suggest = ctx, make(chan Suggestion, 100)
+	return f.suggest
+}
 
 func (f *fakeMachines) Add(address, name string) (string, error) {
 	if name == "taken" {

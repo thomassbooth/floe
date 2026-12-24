@@ -72,11 +72,20 @@ exec env -i HOME="$FAR/home/me" SHELL=/bin/sh ENV="$FAR/profile.sh" PATH="$(cat 
 	/bin/sh -c "$command"
 `
 
+// fakeFinder says what $FLEET/network has, and what is added to it, as long as
+// it runs. The real one would find the machines of whoever runs the tests.
+const fakeFinder = `
+echo $$ >>"$FLEET/searches"
+touch "$FLEET/network"
+exec tail -n +1 -f "$FLEET/network"
+`
+
 // newFarMachine is workbox. It has floe installed on its PATH, unless floe is "".
 func newFarMachine(t *testing.T, floe string) *farMachine {
 	t.Helper()
 	near := t.TempDir()
 	writeProgram(t, filepath.Join(near, "ssh"), fakeSSH)
+	writeProgram(t, filepath.Join(near, finder), fakeFinder)
 	return farMachineIn(t, near, "workbox", floe)
 }
 
@@ -110,7 +119,7 @@ func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 	if err := os.WriteFile(filepath.Join(near, name), []byte("FAR='"+root+"'\nFAR_RUN='"+m.run+"'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m.near = []string{"PATH=" + near + ":" + os.Getenv("PATH"), "FLEET=" + near}
+	m.near = []string{"PATH=" + near + ":" + os.Getenv("PATH"), "FLEET=" + near, "HOME=" + filepath.Join(near, "home")}
 
 	state := filepath.Join(root, "state")
 	serverStates[m.run] = append(serverStates[m.run], state)

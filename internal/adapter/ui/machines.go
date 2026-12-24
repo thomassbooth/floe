@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"runtime"
 	"slices"
@@ -21,6 +22,9 @@ type Machines interface {
 	// SuggestName is for a machine at address, or an error if that cannot be
 	// one.
 	SuggestName(address string) (string, error)
+	// Suggest sends machines that could be added as it finds them. It closes the
+	// channel when ctx is done or there are no more to come.
+	Suggest(ctx context.Context) <-chan Suggestion
 	// Add saves a machine and starts connecting to it.
 	Add(address, name string) (id string, err error)
 	SetAddress(id, address string) error
@@ -34,6 +38,13 @@ type Machines interface {
 	// Install does what the Question of a machine's Fix asks and connects to it,
 	// likewise. It fails with ErrGaveUp if the user ended it.
 	Install(id string) tea.ExecCommand
+}
+
+// Suggestion is a machine that is not on the list yet.
+type Suggestion struct {
+	Address string
+	// From is a word or two on where it was found.
+	From string
 }
 
 // ErrGaveUp is an Install that the user ended, which they know.
@@ -119,6 +130,8 @@ type machineState struct {
 	blurred bool
 	// trip is the way to another machine's window, or nil.
 	trip *trip
+	// search is under way while the prompt for an address is open.
+	search *search
 	// later has what an overlay started.
 	later []tea.Cmd
 }
@@ -414,7 +427,7 @@ func (m Model) troubleOf(v *view) string {
 // promptAddress asks where a new machine is, and then for its name. Escape goes
 // back to the list with back selected.
 func (m *Model) promptAddress(back string) {
-	m.openOverlay(newMachinePrompt("add machine", "", "me@example.com or a host from your ssh config", func(m *Model, address string) error {
+	p := newMachinePrompt("add machine", "", "me@example.com or a host from your ssh config", func(m *Model, address string) error {
 		name, err := m.machines.SuggestName(address)
 		if err != nil {
 			return err
@@ -430,7 +443,10 @@ func (m *Model) promptAddress(back string) {
 			return nil
 		}, back))
 		return nil
-	}, back))
+	}, back)
+	if m.openOverlay(p) {
+		m.later = append(m.later, m.startSearch(p))
+	}
 }
 
 func (m *Model) promptMachine(label string, s SavedMachine, value string, change func(id, value string) error) {
