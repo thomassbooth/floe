@@ -66,8 +66,9 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 - **New commands and events cross the wire.** Anything that goes between
   client and server must be registered in `internal/protocol/register.go`.
 - **Client and server must match.** A server refuses a client from a
-  different build. After rebuilding, run `floe kill-server` before trying
-  the new binary by hand.
+  different build: another release, or for one built here, any other binary.
+  After rebuilding, run `floe kill-server` before trying the new binary by
+  hand.
 
 ## Performance
 

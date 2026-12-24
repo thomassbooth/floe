@@ -196,6 +196,20 @@ without pause costs a slow client or link no more than it can use, and a window 
 one looks at soon costs nothing. Shown again, such a window catches up in one
 update.
 
+## Which client and server may talk
+
+Domain types cross the wire as they are and change without a new
+`protocol.Version`, so a server refuses a client built from different code.
+`buildID` (`cmd/floe/build.go`) names a published release, or a version that
+`go install` downloaded, by the version that Go records of its source. That is
+the same on every platform, so a client on a Mac can talk to a server on Linux.
+
+Any other build is named by a hash of its binary, and only talks to that same
+binary, even if Go recorded a commit for it. In a git worktree inside another
+checkout that ignores it, such as `.claude/worktrees`, Go records the commit of
+the outer checkout and misses any changes. To try a commit on two platforms, use
+`go install github.com/thomassbooth/floe/cmd/floe@<commit>` for each.
+
 ## The server's log
 
 The server logs to its stderr, which the client that starts it opens as

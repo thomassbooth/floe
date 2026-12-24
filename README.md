@@ -684,8 +684,8 @@ anything but running a command and writing or editing a file.
 ## After upgrading
 
 The server runs on in the background when you close floe, so after an upgrade
-the old one is still there. A server only talks to clients built from the same
-binary, so the next `floe` replaces it:
+the old one is still there. A server only talks to clients of exactly the same
+release, on whatever platform, so the next `floe` replaces it:
 
 - With nothing but idle shells in its windows, it does so at once. Your windows
   and layouts come back, with fresh shells.
