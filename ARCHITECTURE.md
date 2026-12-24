@@ -172,21 +172,29 @@ sequenceDiagram
     S->>T: SendKey
     T-->>S: screen changed
     S-->>RS: Changed signal
-    RS-->>RC: protocol.Changed
+    RS->>S: Grid(pane)
+    RS-->>RC: protocol.ScreenUpdate, only the cells that changed
     RC-->>UI: Changed()
     UI->>RC: Grid(pane)
-    RC->>RS: protocol.GridRequest
-    RS->>S: Grid(pane)
-    RS-->>RC: protocol.GridReply, compact screen bytes
-    RC-->>UI: grid
+    RC-->>UI: grid, from its own copy
+    RC->>RS: protocol.Seen
     UI-->>You: redraw
 ```
 
-`Changed` names the panes whose screens the client fetched and that are now out
-of date. `remote.Client` keeps the others, so a redraw fetches only what changed.
-A pane is named once, and again only after the client has fetched it again: a
-program that prints without pause costs the client no more than it asks for, and
-a window no one looks at costs nothing.
+The first time the UI needs a pane's screen, `remote.Client` asks for it with a
+`GridRequest` and keeps it. From then on the server sends what changes in it
+unasked (`internal/adapter/remote/screens.go`), so drawing never waits for the
+connection, however far away the server is. Only scrolling does, as the history
+stays with the server.
+
+An update is a `protocol.Patch`: how far the screen moved up, then the cells that
+differ, along with the pane's `PaneState`. It is made from the pane as it is when
+it is sent and what the client was sent last, so one update covers any number of
+changes. The client says `Seen` when it draws one. While some are unseen, more go
+out at most 60 times a second, and none once 8 are. So a program that prints
+without pause costs a slow client or link no more than it can use, and a window no
+one looks at soon costs nothing. Shown again, such a window catches up in one
+update.
 
 ## The server's log
 

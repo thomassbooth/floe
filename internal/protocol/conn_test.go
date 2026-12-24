@@ -255,9 +255,11 @@ func TestGridsAndStatesCross(t *testing.T) {
 	for _, m := range []Message{
 		Hello{Version: Version, Build: "abc"},
 		Welcome{Err: "different build", Release: "v1.2.3"},
-		Changed{Panes: []domain.PaneID{2, 5}},
+		ScreenUpdate{Pane: 2, Seq: 9, State: domain.PaneState{Scrollback: 3}, Patch: Diff(domain.Grid{}, grid)},
+		ScreenUpdate{Pane: 2, Gone: true},
+		Seen{Pane: 2, Seq: 9},
 		GridRequest{ID: 1, Pane: 2, Scroll: 3},
-		GridReply{ID: 1, Grid: grid, OK: true},
+		GridReply{ID: 1, Pane: 2, Scroll: 3, Seq: 8, Grid: grid, State: domain.PaneState{Scrollback: 10, AltScreen: true, Mouse: domain.MouseReportDrags}, OK: true},
 		StateRequest{ID: 2, Pane: 2},
 		StateReply{ID: 2, State: domain.PaneState{Scrollback: 10, AltScreen: true, Mouse: domain.MouseReportDrags}, OK: true},
 	} {

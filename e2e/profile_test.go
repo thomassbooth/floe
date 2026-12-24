@@ -15,7 +15,7 @@ func TestProfileRecordsTheRunningServerAndClient(t *testing.T) {
 
 	dir := filepath.Join(t.TempDir(), "new", "dir")
 	out := tm.mustFloe("profile", "500ms", "--out", dir)
-	for _, want := range []string{"server: ", "client-", "parse", "copy", "fetch", "paint", "render"} {
+	for _, want := range []string{"server: ", "client-", "parse", "copy", "compare", "patch", "paint", "render"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the summary has no %q:\n%s", want, out)
 		}

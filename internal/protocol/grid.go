@@ -24,6 +24,10 @@ const (
 // reader allocate without limit.
 const maxGridCells = 1 << 22
 
+func sizeFits(s domain.Size) bool {
+	return s.W >= 0 && s.H >= 0 && s.W <= maxGridCells && s.H <= maxGridCells && s.W*s.H <= maxGridCells
+}
+
 // GobEncode writes the reply in the compact form.
 func (r GridReply) GobEncode() ([]byte, error) {
 	g := r.Grid
@@ -37,14 +41,51 @@ func (r GridReply) GobEncode() ([]byte, error) {
 	for _, n := range []int{g.Size.W, g.Size.H, g.Cursor.X, g.Cursor.Y} {
 		b = binary.AppendVarint(b, int64(n))
 	}
-	b = binary.AppendUvarint(b, uint64(len(g.Links)))
-	for _, l := range g.Links {
-		b = appendString(b, l.URL)
-		b = appendString(b, l.ID)
+	b = appendLinks(b, g.Links)
+	b = appendCells(b, g.Cells)
+	b = binary.AppendVarint(b, int64(r.Pane))
+	b = binary.AppendVarint(b, int64(r.Scroll))
+	b = binary.AppendUvarint(b, r.Seq)
+	b = binary.AppendVarint(b, int64(r.State.Scrollback))
+	b = appendBool(b, r.State.AltScreen)
+	return binary.AppendVarint(b, int64(r.State.Mouse)), nil
+}
+
+// GobDecode reads a reply written by GobEncode.
+func (r *GridReply) GobDecode(data []byte) error {
+	d := decoder{b: data}
+	r.ID = d.uvarint()
+	r.OK = d.bool()
+	g := domain.Grid{CursorVisible: d.bool()}
+	g.Size.W, g.Size.H = d.int(), d.int()
+	g.Cursor.X, g.Cursor.Y = d.int(), d.int()
+	if d.err != nil {
+		return d.err
 	}
+	if !sizeFits(g.Size) {
+		return fmt.Errorf("bad grid size %dx%d", g.Size.W, g.Size.H)
+	}
+	g.Links = d.links()
+	g.Cells = d.cells(g.Size.W*g.Size.H, len(g.Links))
+	r.Pane, r.Scroll, r.Seq = domain.PaneID(d.int()), d.int(), d.uvarint()
+	r.State = domain.PaneState{Scrollback: d.int(), AltScreen: d.bool(), Mouse: domain.MouseReport(d.int())}
+	if d.err != nil {
+		return d.err
+	}
+	if len(d.b) != 0 {
+		return errors.New("grid has trailing bytes")
+	}
+	if len(g.Cells) == 0 {
+		g.Cells = nil
+	}
+	r.Grid = g
+	return nil
+}
+
+func appendCells(b []byte, cells []domain.Cell) []byte {
 	var style domain.Style
 	link := 0
-	for i, c := range g.Cells {
+	for i, c := range cells {
 		var flags byte
 		if i == 0 || c.Style != style {
 			flags |= cellStyle
@@ -74,76 +115,16 @@ func (r GridReply) GobEncode() ([]byte, error) {
 			link = c.Link
 		}
 	}
-	return b, nil
+	return b
 }
 
-// GobDecode reads a reply written by GobEncode.
-func (r *GridReply) GobDecode(data []byte) error {
-	d := decoder{b: data}
-	r.ID = d.uvarint()
-	r.OK = d.bool()
-	g := domain.Grid{CursorVisible: d.bool()}
-	g.Size.W, g.Size.H = d.int(), d.int()
-	g.Cursor.X, g.Cursor.Y = d.int(), d.int()
-	if d.err != nil {
-		return d.err
+func appendLinks(b []byte, links []domain.Link) []byte {
+	b = binary.AppendUvarint(b, uint64(len(links)))
+	for _, l := range links {
+		b = appendString(b, l.URL)
+		b = appendString(b, l.ID)
 	}
-	if g.Size.W < 0 || g.Size.H < 0 || g.Size.W*g.Size.H > maxGridCells {
-		return fmt.Errorf("bad grid size %dx%d", g.Size.W, g.Size.H)
-	}
-	// Each link takes at least two bytes, which bounds a corrupt count.
-	links := d.uvarint()
-	if d.err != nil {
-		return d.err
-	}
-	if links > uint64(len(d.b))/2 {
-		return fmt.Errorf("bad link count %d", links)
-	}
-	if links > 0 {
-		g.Links = make([]domain.Link, links)
-	}
-	for i := range g.Links {
-		g.Links[i] = domain.Link{URL: d.string(), ID: d.string()}
-	}
-	g.Cells = make([]domain.Cell, g.Size.W*g.Size.H)
-	var style domain.Style
-	link := 0
-	for i := range g.Cells {
-		c := &g.Cells[i]
-		flags := d.byte()
-		c.Width = 1
-		if flags&cellWidth != 0 {
-			c.Width = d.int()
-		}
-		if flags&cellBlank != 0 {
-			c.Content = " "
-		} else {
-			c.Content = d.string()
-		}
-		if flags&cellStyle != 0 {
-			style = d.style()
-		}
-		c.Style = style
-		if flags&cellLink != 0 {
-			n := d.uvarint()
-			if n > links {
-				return fmt.Errorf("bad link number %d of %d", n, links)
-			}
-			link = int(n)
-		}
-		c.Link = link
-		if d.err != nil {
-			return d.err
-		}
-	}
-	if len(d.b) != 0 {
-		return errors.New("grid has trailing bytes")
-	}
-	if len(g.Cells) == 0 {
-		g.Cells = nil
-	}
-	r.Grid = g
-	return nil
+	return b
 }
 
 func appendBool(b []byte, v bool) []byte {
@@ -238,4 +219,63 @@ func (d *decoder) style() domain.Style {
 	s.Underline = domain.Underline(d.byte())
 	s.Attrs = domain.Attr(d.byte())
 	return s
+}
+
+func (d *decoder) links() []domain.Link {
+	n := d.uvarint()
+	// Each link takes at least two bytes, which bounds a corrupt count.
+	if d.err == nil && n > uint64(len(d.b))/2 {
+		d.err = fmt.Errorf("bad link count %d", n)
+	}
+	if d.err != nil || n == 0 {
+		return nil
+	}
+	links := make([]domain.Link, n)
+	for i := range links {
+		links[i] = domain.Link{URL: d.string(), ID: d.string()}
+	}
+	return links
+}
+
+// cells reads n cells, which refer to that many links.
+func (d *decoder) cells(n, links int) []domain.Cell {
+	// Each cell takes at least a byte, which bounds a corrupt count.
+	if d.err == nil && (n < 0 || n > len(d.b)) {
+		d.err = errShort
+	}
+	if d.err != nil {
+		return nil
+	}
+	cells := make([]domain.Cell, n)
+	var style domain.Style
+	link := 0
+	for i := range cells {
+		c := &cells[i]
+		flags := d.byte()
+		c.Width = 1
+		if flags&cellWidth != 0 {
+			c.Width = d.int()
+		}
+		if flags&cellBlank != 0 {
+			c.Content = " "
+		} else {
+			c.Content = d.string()
+		}
+		if flags&cellStyle != 0 {
+			style = d.style()
+		}
+		c.Style = style
+		if flags&cellLink != 0 {
+			n := d.uvarint()
+			if n > uint64(links) {
+				d.err = fmt.Errorf("bad link number %d of %d", n, links)
+			}
+			link = int(n)
+		}
+		c.Link = link
+		if d.err != nil {
+			return nil
+		}
+	}
+	return cells
 }

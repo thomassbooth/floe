@@ -22,12 +22,14 @@ var (
 	Handle  = &Stage{name: "handle"}
 	Publish = &Stage{name: "publish"}
 	Copy    = &Stage{name: "copy"}
+	Compare = &Stage{name: "compare"}
 	Send    = &Stage{name: "send"}
 	Fetch   = &Stage{name: "fetch"}
+	Patch   = &Stage{name: "patch"}
 	Paint   = &Stage{name: "paint"}
 	Render  = &Stage{name: "render"}
 
-	all = []*Stage{Parse, Handle, Publish, Copy, Send, Fetch, Paint, Render}
+	all = []*Stage{Parse, Handle, Publish, Copy, Compare, Send, Fetch, Patch, Paint, Render}
 )
 
 // Timing sums up a stage over a recording.

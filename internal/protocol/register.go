@@ -13,7 +13,7 @@ import (
 var (
 	messages = []Message{
 		Hello{}, Welcome{}, Apply{}, CommandRequest{}, CommandReply{},
-		Event{}, Changed{},
+		Event{}, ScreenUpdate{}, Seen{},
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
 		CanRecord{}, RecordRequest{}, RecordReply{}, Record{}, Recorded{},
 	}
