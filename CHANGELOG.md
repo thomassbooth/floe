@@ -3,6 +3,18 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.15.0](https://github.com/thomassbooth/floe/releases/tag/v0.15.0) - 2026-12-24
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.15.0 -->
+
+### Fixes
+* Use far less CPU while programs print without pause by @thomassbooth in https://github.com/thomassbooth/floe/pull/88
+* Show typing sooner, and draw as often as the fps setting says by @thomassbooth in https://github.com/thomassbooth/floe/pull/89
+* Use far less CPU to read what busy programs print by @thomassbooth in https://github.com/thomassbooth/floe/pull/90
+* Redraw for far less when only some windows change by @thomassbooth in https://github.com/thomassbooth/floe/pull/91
+### Changes
+* Find out why floe is slow with floe profile by @thomassbooth in https://github.com/thomassbooth/floe/pull/93
+
 ## [v0.14.0](https://github.com/thomassbooth/floe/releases/tag/v0.14.0) - 2026-12-23
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.14.0 -->
