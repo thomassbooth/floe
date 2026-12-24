@@ -171,7 +171,11 @@ func columnsWidth(columns [][]whichKeyGroup) int {
 func (m Model) whichKeyGroups() []whichKeyGroup {
 	var groups []whichKeyGroup
 	index := map[string]int{}
-	for _, h := range hintList(m.keys.Keymap().Bindings, false) {
+	bindings := slices.Clone(m.keys.Keymap().Bindings)
+	for i := range bindings {
+		bindings[i].Help = m.bindingHelp(bindings[i])
+	}
+	for _, h := range hintList(bindings, false) {
 		i, ok := index[h.group]
 		if !ok {
 			i = len(groups)

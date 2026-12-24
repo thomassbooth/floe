@@ -196,6 +196,7 @@ twice to send `ctrl+b` itself to the program in the window.
 | `r` | List your [other machines](#other-machines): open, add, rename or remove one |
 | `t` | Pick a theme, with a live preview |
 | `b` | Hide or show the sidebar of agents and their subagents in this terminal |
+| `i` | Copy the IP address of the machine in front of you, to reach it from another. The list of keys that `ctrl+b` opens shows it |
 
 ### Arrange mode
 

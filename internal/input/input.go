@@ -37,6 +37,8 @@ const (
 	ActionMachines
 	// ActionSidebar toggles the sidebar for this client alone.
 	ActionSidebar
+	// ActionCopyAddress copies the IP address of the machine the client is on.
+	ActionCopyAddress
 )
 
 // Result is a command for the server, an action for the client, or neither.
