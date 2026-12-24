@@ -33,16 +33,11 @@ func uvLinks(links []domain.Link, from Machine) []uv.Link {
 }
 
 func (m Model) linkAt(w domain.WindowView, p domain.Point) (domain.Link, bool) {
-	x, y := p.X-w.Content.X, p.Y-w.Content.Y
 	g, ok := m.backend.Grid(w.Pane, m.scroll[w.Pane])
 	if !ok {
 		return domain.Link{}, false
 	}
-	c := g.At(x, y)
-	if c.Width == 0 && x > 0 { // the second half of a wide character
-		c = g.At(x-1, y)
-	}
-	return g.LinkOf(c)
+	return g.LinkAt(p.X-w.Content.X, p.Y-w.Content.Y)
 }
 
 // followLink copies a file link instead of opening it, because opening one

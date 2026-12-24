@@ -28,6 +28,7 @@ your programs: run `floe` again and everything is where you left it.
 - **Hyperlinks.** Links that programs print, such as from `ls --hyperlink` or
   `delta`, reach your terminal, which can open them. A click also opens one
   from inside floe, or a ctrl+click in a program that uses the mouse itself.
+  So does one on a plain `http://` or `https://` address, such as a dev server's.
   Over SSH, or for a link to a local file, it copies the link instead.
 - **Focus you can see.** Windows without focus are dimmed, so the one you are
   typing in stands out. Turn it off in `floe.conf`.
@@ -340,7 +341,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Double-click a session's name in the sidebar | Rename that session |
 | Click the arrow, `▾` or `▸`, before the name of a session or a machine in the sidebar | [Fold or unfold](#coding-agents) it |
 | Click the name of [another machine](#other-machines) on the status bar or the sidebar | List your machines |
-| Click a link in the focused window | Open it, or copy it if it is a local file or you are on SSH |
+| Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
 
 ### Other machines
