@@ -335,8 +335,18 @@ func agentListTick() tea.Cmd {
 
 // agentListTicked stops ticking once the list is closed.
 func (m Model) agentListTicked() tea.Cmd {
-	if _, ok := m.overlay.(*agentList); ok {
+	if m.agentsOpen() {
 		return agentListTick()
 	}
 	return nil
+}
+
+// agentsOpen reports whether what is open shows more of agents than how many
+// there are.
+func (m Model) agentsOpen() bool {
+	switch m.overlay.(type) {
+	case *agentList, *zoomedOut:
+		return true
+	}
+	return false
 }
