@@ -18,7 +18,7 @@ type Server interface {
 	// Events is closed after Detached, which also comes if the connection
 	// breaks.
 	Events() <-chan domain.Event
-	// Changed signals, coalesced, when a watched pane's screen changes.
+	// Changed signals, coalesced, when a screen read with Grid changes.
 	Changed() <-chan struct{}
 	// Grid returns a pane's screen, scrolled scroll lines up into its history.
 	Grid(pane domain.PaneID, scroll int) (domain.Grid, bool)

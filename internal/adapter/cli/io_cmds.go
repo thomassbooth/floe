@@ -153,9 +153,6 @@ func (a *App) runInShell(args []string) error {
 }
 
 func (c *serverConn) waitReady(win domain.WindowInfo) error {
-	if err := Request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
-		return &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}
-	}
 	giveUp := time.After(readyWait)
 	for {
 		text, ok := screenText(c.client, win.Pane, false)
@@ -282,12 +279,9 @@ func lineMatcher(match, pattern string) (func(string) bool, string, error) {
 	return re.MatchString, fmt.Sprintf("a line matching %q", pattern), nil
 }
 
-// waitFor returns the last line that matches. The server signals each
-// change to the window's screen, so it reads the text only then.
+// waitFor returns the last line that matches. The server signals when the
+// screen it read changes, so it reads the text again only then.
 func (c *serverConn) waitFor(win domain.WindowInfo, matches func(string) bool, want string, scrollback bool, timeout time.Duration) (string, error) {
-	if err := Request(c.client, domain.WatchPane{Pane: win.Pane}).Err; err != nil {
-		return "", &exitError{code: exitGone, err: fmt.Errorf("%s: %w", win.Target(), err)}
-	}
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/input"
@@ -57,7 +58,9 @@ type Model struct {
 	source       ConfigSource
 	configNotice string
 
-	now    func() time.Time
+	now func() time.Time
+	// canvas is painted on again for each frame, as a new one costs a lot.
+	canvas *lipgloss.Canvas
 	frame  string
 	cursor *tea.Cursor
 	pacing
@@ -126,6 +129,7 @@ func New(backend Backend, o Options) Model {
 		scroll:       make(map[domain.PaneID]int),
 		seen:         make(map[domain.PaneID]int),
 		now:          time.Now,
+		canvas:       lipgloss.NewCanvas(0, 0),
 		pacing:       newPacing(),
 	}
 	m.useConfig(o.Config)

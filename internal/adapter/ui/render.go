@@ -22,8 +22,11 @@ func (m Model) render() (string, *tea.Cursor) {
 	return canvas.Render(), cursor
 }
 
+// paint returns a canvas that is only good until the next paint.
 func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
-	canvas := lipgloss.NewCanvas(m.width, m.height)
+	canvas := m.canvas
+	canvas.Resize(m.width, m.height)
+	canvas.Clear()
 
 	var cursor *tea.Cursor
 	for _, w := range m.snap.Windows {
@@ -292,21 +295,33 @@ func (m Model) drawZone(scr uv.Screen, r domain.Rect) {
 // text brighter.
 func drawGrid(scr uv.Screen, area domain.Rect, g domain.Grid, dim bool) {
 	links := uvLinks(g.Links)
+	toStyle := func(s domain.Style) uv.Style {
+		out := toUVStyle(s)
+		if dim {
+			out.Attrs = out.Attrs&^uv.AttrBold | uv.AttrFaint
+		}
+		return out
+	}
+	// Neighbors mostly share a style, and converting one costs the most here.
+	var from domain.Style
+	style := toStyle(from)
+	// Outside the loop, or each cell would be an allocation.
+	var uc uv.Cell
 	for y := range min(g.Size.H, area.H) {
 		for x := range min(g.Size.W, area.W) {
 			c := g.At(x, y)
 			if c.Width == 0 || x+c.Width > area.W {
 				continue
 			}
-			uc := toUVCell(c)
+			if c.Style != from {
+				from, style = c.Style, toStyle(c.Style)
+			}
+			uc = uv.Cell{Content: c.Content, Width: c.Width, Style: style}
 			if c.Link > 0 && c.Link < len(links) {
 				uc.Link = links[c.Link]
 			}
 			if uc.Content == "" {
 				uc.Content = " "
-			}
-			if dim {
-				uc.Style.Attrs = uc.Style.Attrs&^uv.AttrBold | uv.AttrFaint
 			}
 			scr.SetCell(area.X+x, area.Y+y, &uc)
 		}

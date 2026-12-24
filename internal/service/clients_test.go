@@ -51,25 +51,53 @@ func TestServiceClosingClientKeepsSessionsRunning(t *testing.T) {
 	}
 }
 
-func TestServiceSignalsOutputOnlyToViewers(t *testing.T) {
+func TestOutputIsToldOnlyToClientsWithThatScreen(t *testing.T) {
 	h := start(t, newFakeHost())
-	a := h.open() // session 1, pane 1
-	b := h.connect()
-	b.apply(domain.SetArea{Size: domain.Size{W: 80, H: 24}})
-	b.apply(domain.CreateSession{Name: "other"}) // pane 2
-	b.layoutUntil(named("other"))
-
+	a, b := h.open(), h.open() // both view pane 1
+	a.look(1)
 	h.host.output(1)
-	select {
-	case <-a.c.Changed():
-	case <-time.After(2 * time.Second):
-		t.Fatal("the viewer of pane 1 should be told")
-	}
+	a.told(1)
 	select {
 	case <-b.c.Changed():
-		t.Fatal("a client in another session should not be told")
+		t.Fatal("a client that never fetched the screen should not be told")
 	case <-time.After(50 * time.Millisecond):
 	}
+}
+
+func TestAFloodOfOutputIsToldOnceUntilTheClientLooksAgain(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	script := h.connect() // not attached to any session
+	script.look(1)
+	h.host.output(1)
+	script.told(1)
+	for range 100 {
+		c.look(1)
+		h.host.output(1)
+		c.told(1) // so the service has dealt with it
+	}
+	select {
+	case <-script.c.Changed():
+		t.Fatal("told again of a screen it knows is out of date")
+	default:
+	}
+
+	script.look(1)
+	h.host.output(1)
+	script.told(1)
+}
+
+func TestAResizedOrClosedWindowsScreenIsOutOfDate(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	c.look(1)
+	c.apply(domain.SplitWindow{Dir: domain.Right})
+	c.told(1)
+	c.layoutUntil(windows(2))
+
+	c.look(2)
+	c.apply(domain.CloseWindow{ID: 2})
+	c.told(2)
 }
 
 func TestServiceTellsEveryClientAboutNewSessions(t *testing.T) {

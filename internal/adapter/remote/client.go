@@ -22,22 +22,29 @@ type Client struct {
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
 	// in keeps only the newest layout of each session, and so many steps of agents.
-	in     *queue.Coalescing[domain.Event, domain.SessionID]
-	events chan domain.Event
-	// arrived has the server's Changed until it is taken from changed, which
-	// has no buffer so that the server hears when that is.
-	arrived chan struct{}
+	in      *queue.Coalescing[domain.Event, domain.SessionID]
+	events  chan domain.Event
 	changed chan struct{}
 
 	mu      sync.Mutex
 	nextID  uint64
 	waiting map[uint64]chan protocol.Message
+	// screens has the last screen fetched of each pane that has not changed
+	// since, and changes counts how often each did, so that a screen on its
+	// way while the pane changes is not kept.
+	screens map[domain.PaneID]screen
+	changes map[domain.PaneID]uint64
 
 	// closing is set by Close, so the connection ending is not a failure.
 	closing atomic.Bool
 	quit    chan struct{} // closed by Close: write what is queued and stop
 	done    chan struct{} // closed when the connection is gone
 	once    sync.Once
+}
+
+type screen struct {
+	scroll int
+	grid   domain.Grid
 }
 
 // Dial connects to the server over rwc, or fails with an *OtherBuildError.
@@ -52,16 +59,16 @@ func Dial(rwc io.ReadWriteCloser, build string) (*Client, error) {
 		out:     queue.New[protocol.Message](),
 		in:      queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
-		arrived: make(chan struct{}, 1),
-		changed: make(chan struct{}),
+		changed: make(chan struct{}, 1),
 		waiting: make(map[uint64]chan protocol.Message),
+		screens: make(map[domain.PaneID]screen),
+		changes: make(map[domain.PaneID]uint64),
 		quit:    make(chan struct{}),
 		done:    make(chan struct{}),
 	}
 	go c.read()
 	go c.write()
 	go c.pump()
-	go c.passChanges()
 	return c, nil
 }
 
@@ -127,11 +134,19 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 // Events is closed after Detached, which also comes if the connection breaks.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
-// Changed signals, coalesced, when a pane in the client's session changes.
+// Changed signals, coalesced, when a screen fetched with Grid is out of date.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
-// Grid asks the server for a pane's screen, scrolled scroll lines up.
+// Grid returns a pane's screen, scrolled scroll lines up, asking the server
+// only if it changed since the last time. The caller must not change it.
 func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
+	c.mu.Lock()
+	kept, ok := c.screens[id]
+	changes := c.changes[id]
+	c.mu.Unlock()
+	if ok && kept.scroll == scroll {
+		return kept.grid, true
+	}
 	m, ok := c.ask(func(req uint64) protocol.Message {
 		return protocol.GridRequest{ID: req, Pane: id, Scroll: scroll}
 	})
@@ -139,7 +154,23 @@ func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
 		return domain.Grid{}, false
 	}
 	r := m.(protocol.GridReply)
+	if r.OK {
+		c.mu.Lock()
+		if c.changes[id] == changes {
+			c.screens[id] = screen{scroll: scroll, grid: r.Grid}
+		}
+		c.mu.Unlock()
+	}
 	return r.Grid, r.OK
+}
+
+func (c *Client) outdate(panes []domain.PaneID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, id := range panes {
+		delete(c.screens, id)
+		c.changes[id]++
+	}
 }
 
 // State asks the server about a pane's history and input modes.
@@ -214,8 +245,9 @@ func (c *Client) read() {
 			c.in.Push(m.Event)
 			_, detached = m.Event.(domain.Detached)
 		case protocol.Changed:
+			c.outdate(m.Panes)
 			select {
-			case c.arrived <- struct{}{}:
+			case c.changed <- struct{}{}:
 			default:
 			}
 		case protocol.GridReply:
@@ -261,23 +293,6 @@ func (c *Client) flush() bool {
 		}
 	}
 	return true
-}
-
-// passChanges tells the server when a change was taken, so it sends the next.
-func (c *Client) passChanges() {
-	for {
-		select {
-		case <-c.arrived:
-		case <-c.done:
-			return
-		}
-		select {
-		case c.changed <- struct{}{}:
-			c.out.Push(protocol.ChangedTaken{})
-		case <-c.done:
-			return
-		}
-	}
 }
 
 // pump moves queued events onto the Events channel, ending after Detached.

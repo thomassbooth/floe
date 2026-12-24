@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -236,7 +237,7 @@ func (h *fakeHost) setUnknown(id domain.PaneID) {
 	h.unknown[id] = true
 }
 
-func (h *fakeHost) Grid(domain.PaneID, int) (domain.Grid, bool)  { return domain.Grid{}, false }
+func (h *fakeHost) Grid(domain.PaneID, int) (domain.Grid, bool)  { return domain.Grid{}, true }
 func (h *fakeHost) State(domain.PaneID) (domain.PaneState, bool) { return domain.PaneState{}, false }
 func (h *fakeHost) Exited() <-chan domain.PaneExit               { return h.exited }
 func (h *fakeHost) Changed() <-chan struct{}                     { return h.changed }
@@ -373,6 +374,25 @@ func (h *harness) open() *testClient {
 	c.apply(domain.AttachSession{})
 	c.layoutUntil(func(s domain.Snapshot) bool { return len(s.Windows) > 0 })
 	return c
+}
+
+// look fetches a pane's screen, so the client is told when it changes.
+func (c *testClient) look(pane domain.PaneID) { c.c.Grid(pane, 0) }
+
+// told waits to hear that the screen fetched of a pane is out of date.
+func (c *testClient) told(pane domain.PaneID) {
+	c.t.Helper()
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case <-c.c.Changed():
+			if slices.Contains(c.c.TakeChanged(), pane) {
+				return
+			}
+		case <-timeout:
+			c.t.Fatalf("never told that pane %d changed", pane)
+		}
+	}
 }
 
 func (c *testClient) apply(cmd domain.Command) { c.c.Apply(cmd) }

@@ -5,7 +5,7 @@ package protocol
 import "github.com/thomassbooth/floe/internal/domain"
 
 // Version must match for a client and server to talk.
-const Version = 7
+const Version = 8
 
 // Message is anything sent over a connection.
 type Message interface {
@@ -60,14 +60,12 @@ type Event struct {
 	Event domain.Event
 }
 
-// Changed tells a client that a pane in its session changed. The server
-// sends no other until the client answers with ChangedTaken, so a program
-// that floods its window with output does not flood the client.
-type Changed struct{}
-
-// ChangedTaken says that whoever draws for the client took the last Changed.
-// Changes since then wait at the server, which sends one Changed for them all.
-type ChangedTaken struct{}
+// Changed tells a client that screens it fetched are out of date. The server
+// names a pane once, and again only after another GridRequest for it, so a
+// program that floods its window with output does not flood the client.
+type Changed struct {
+	Panes []domain.PaneID
+}
 
 // GridRequest asks for a pane's screen, scrolled Scroll lines into its
 // history.
@@ -104,7 +102,6 @@ func (CommandRequest) message() {}
 func (CommandReply) message()   {}
 func (Event) message()          {}
 func (Changed) message()        {}
-func (ChangedTaken) message()   {}
 func (GridRequest) message()    {}
 func (GridReply) message()      {}
 func (StateRequest) message()   {}

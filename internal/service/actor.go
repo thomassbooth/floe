@@ -233,12 +233,6 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			id = sess.ID()
 		}
 		return s.killSession(id)
-	case domain.WatchPane:
-		if _, ok := s.server.SessionForPane(c.Pane); !ok {
-			return errWindowGone
-		}
-		s.clients.watch(client, c.Pane)
-		return nil
 	case domain.FollowSteps:
 		s.steps.follow(client)
 		return nil
@@ -397,7 +391,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.place.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
-	s.clients.forgetPane(exit.Pane)
+	s.clients.outdate(exit.Pane)
 	s.steps.closing(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
 	if !closed {
@@ -474,23 +468,16 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 }
 
 func (s *Service) paneOutput() {
-	sessions := map[domain.SessionID]bool{}
 	for _, p := range s.host.TakeChanged() {
+		s.clients.outdate(p)
 		sess, ok := s.server.SessionForPane(p)
 		if !ok {
 			continue
 		}
-		sessions[sess.ID()] = true
-		s.clients.signalWatchers(p)
 		s.answers.advance(p)
 		s.prompts.advance(p)
 		if s.activity.printed(sess, p) {
 			s.markDirty(sess.ID())
-		}
-	}
-	for id := range sessions {
-		for _, c := range s.server.ClientsOf(id) {
-			s.clients.signalChanged(c)
 		}
 	}
 }
