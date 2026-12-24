@@ -70,12 +70,8 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 
 ## Performance
 
-Run `make bench` before calling a change done if it touches how output is read,
-sent or drawn, and put its table in the pull request. It runs this floe and
-`origin/main` in turn on the same machine, so close whatever else is busy, and
-run nothing beside it. `WORSE` means every round was slower than every round of the
-other, by a tenth or more; run it again before believing a surprise. It is not part of
-`make check`, as timings depend on what else the machine does.
+- After changing how output is read, sent or drawn, run `make bench` with
+  nothing else busy and put its table in the pull request.
 
 ## Testing
 
