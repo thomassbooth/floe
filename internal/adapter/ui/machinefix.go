@@ -12,12 +12,14 @@ import (
 )
 
 // machineFix is the overlay that asks whether to install floe on a machine or
-// the like, or says why that cannot be done or went wrong. It goes back to the
-// list.
+// the like, or says why that cannot be done or went wrong. It goes back to where
+// the user was.
 type machineFix struct {
 	id, name string
 	fix      Fix
 	failed   bool
+	// clicked is set if the user came from the sidebar, not from the list.
+	clicked bool
 	// top is the first line shown of a text that does not fit.
 	top int
 }
@@ -33,9 +35,12 @@ func (o *machineFix) key(m *Model, k domain.Key) (domain.Command, bool) {
 	case k.Code == 'y' && k.Mod&domain.ModCtrl == 0 && o.fix.Question != "":
 		// What it asked about may be another machine by now.
 		if s, ok := m.saved(o.id); ok && s.Fix == o.fix {
-			m.later = append(m.later, m.install(o.id))
+			m.later = append(m.later, m.install(o.id, o.clicked))
 			return nil, false
 		}
+	}
+	if o.clicked {
+		return nil, true
 	}
 	m.openOverlay(&machineList{selected: o.id})
 	return nil, false

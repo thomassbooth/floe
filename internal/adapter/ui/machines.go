@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"errors"
 	"runtime"
 	"slices"
@@ -95,8 +96,9 @@ type (
 	machinesChangedMsg struct{}
 	loginDoneMsg       struct{ err error }
 	installDoneMsg     struct {
-		id  string
-		err error
+		id      string
+		clicked bool
+		err     error
 	}
 )
 
@@ -221,6 +223,55 @@ func (m *Model) openMachine(id string) tea.Cmd {
 	return m.machinesChanged()
 }
 
+// clickMachine goes to a machine without the list. What it takes to connect shows
+// in the status bar, unless ssh or floe has to ask the user something.
+func (m *Model) clickMachine(v *view) tea.Cmd {
+	if m.machines == nil {
+		return nil // floe --remote has only this one
+	}
+	m.stopOpening()
+	m.keys.Reset()
+	m.notice = ""
+	if m.troubleOf(v) == "" && v.link != nil {
+		if v == m.view {
+			return nil
+		}
+		return m.goToMachine(v)
+	}
+	cmd := m.openMachine(v.id)
+	if m.opening != "" && !m.loggingIn {
+		m.info = connectingTo(v)
+	}
+	return cmd
+}
+
+func connectingTo(v *view) string { return "connecting to " + v.machine.Name }
+
+// stopOpening is for a user who goes on with something else than the machine they
+// clicked.
+func (m *Model) stopOpening() {
+	if v := m.views[m.opening]; v != nil && m.info == connectingTo(v) {
+		m.info = ""
+	}
+	m.opening = ""
+}
+
+// goOn is for input while a clicked machine connects: the user is busy here, so
+// it must not take the screen from them later. The list has its own ways out.
+func (m *Model) goOn() {
+	if m.overlay == nil {
+		m.stopOpening()
+	}
+}
+
+// notOpened ends the wait for a machine. The list says why by itself.
+func (m *Model) notOpened(s SavedMachine) {
+	m.stopOpening()
+	if m.overlay == nil {
+		m.notice = s.Machine.Name + ": " + cmp.Or(s.Problem, s.Status)
+	}
+}
+
 // carryOn does the next thing it takes to open the machine that the user
 // selected.
 func (m *Model) carryOn() tea.Cmd {
@@ -245,12 +296,15 @@ func (m *Model) carryOn() tea.Cmd {
 		m.loggingIn = true
 		return tea.Exec(m.machines.Login(s.ID), func(err error) tea.Msg { return loginDoneMsg{err: err} })
 	case MachineAway:
-		m.opening = ""
+		m.notOpened(s)
 	case MachineStuck:
-		m.opening = ""
-		if _, listed := m.overlay.(*machineList); listed && s.Fix != (Fix{}) {
-			m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: s.Fix})
+		_, listed := m.overlay.(*machineList)
+		if s.Fix == (Fix{}) || !listed && m.overlay != nil {
+			m.notOpened(s)
+			break
 		}
+		m.stopOpening()
+		m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: s.Fix, clicked: !listed})
 	}
 	return nil
 }
@@ -260,17 +314,25 @@ func (m *Model) loggedIn(msg loginDoneMsg) tea.Cmd {
 	if msg.err != nil {
 		m.list = m.machines.List()
 		// Or it would ask again at once. One that takes more than a login does not.
-		if s, ok := m.saved(m.opening); !ok || s.State != MachineStuck {
+		if s, ok := m.saved(m.opening); !ok {
 			m.opening = ""
+		} else if s.State != MachineStuck {
+			m.notOpened(s)
 		}
 	}
 	return m.machinesChanged()
 }
 
-func (m *Model) install(id string) tea.Cmd {
-	m.openOverlay(&machineList{selected: id})
+func (m *Model) install(id string, clicked bool) tea.Cmd {
+	if clicked {
+		m.cancelOverlay()
+	} else {
+		m.openOverlay(&machineList{selected: id})
+	}
 	m.opening, m.loggingIn = id, true
-	return tea.Exec(m.machines.Install(id), func(err error) tea.Msg { return installDoneMsg{id: id, err: err} })
+	return tea.Exec(m.machines.Install(id), func(err error) tea.Msg {
+		return installDoneMsg{id: id, clicked: clicked, err: err}
+	})
 }
 
 func (m *Model) installed(msg installDoneMsg) tea.Cmd {
@@ -280,10 +342,10 @@ func (m *Model) installed(msg installDoneMsg) tea.Cmd {
 	}
 	cmd := m.machinesChanged()
 	s, ok := m.saved(msg.id)
-	if msg.err == nil || errors.Is(msg.err, ErrGaveUp) || !ok || !m.onMachines() {
+	if msg.err == nil || errors.Is(msg.err, ErrGaveUp) || !ok || !msg.clicked && !m.onMachines() {
 		return cmd
 	}
-	m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: Fix{Note: msg.err.Error()}, failed: true})
+	m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: Fix{Note: msg.err.Error()}, failed: true, clicked: msg.clicked})
 	return cmd
 }
 
@@ -292,7 +354,7 @@ func (m *Model) opened(v *view) {
 	if m.opening != v.id {
 		return
 	}
-	m.opening = ""
+	m.stopOpening()
 	if s, ok := m.saved(v.id); ok && m.adding == v.id && s.Same != "" {
 		m.info = s.Machine.Name + " is " + s.Same
 	}

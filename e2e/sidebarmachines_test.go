@@ -205,11 +205,8 @@ func TestTheSidebarSaysHowEachMachineIsDoing(t *testing.T) {
 	}
 	t.Logf("one lost, one needs a login:\n%s", tm.screen())
 
-	// The heading leads to the list, and one enter to the login.
+	// A click on the heading leads to the login, and from there to the machine.
 	tm.clickSidebar(" buildbox ──")
-	tm.waitFor("│ Machines")
-	tm.waitFor("enter logs in")
-	tm.send("\r")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
 	tm.waitBar(" buildbox  1 ")
@@ -225,6 +222,29 @@ func TestTheSidebarSaysHowEachMachineIsDoing(t *testing.T) {
 	tm.waitNoSidebar("▌? 1 api")
 	m.remove("off")
 	tm.waitSidebar("▌? 1 api")
+}
+
+func TestAClickOnAMachineGoesToIt(t *testing.T) {
+	m := newFarMachine(t, binary)
+	m.workAndSecond()
+	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
+	tm.typeLine("echo left-$((1+1))")
+	tm.waitFor("left-2")
+	tm.waitSidebar(" ? 1 api")
+	// It was never opened, so any session there will do.
+	tm.clickSidebar(" workbox ──")
+	tm.waitBar(" workbox ")
+	t.Logf("there:\n%s", tm.screen())
+	tm.typeLine("typed there")
+	tm.waitFor("typed there")
+	tm.clickSidebar(" " + hereName() + " ")
+	tm.waitFor("left-2")
+	// Each is as it was left.
+	tm.clickSidebar(" workbox ──")
+	tm.waitFor("typed there")
+	if s := tm.screen(); strings.Contains(s, "│ Machines") {
+		t.Errorf("the list is in the way:\n%s", s)
+	}
 }
 
 func TestEveryMachineNotifiesOnce(t *testing.T) {
@@ -251,8 +271,6 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	tm.clickSidebar(" ? 1 refactor")
 	tm.waitUntil("workbox", func(string) bool { return strings.Contains(tm.statusLine(), " second ") })
 	tm.clickSidebar(" " + hereName() + " ")
-	tm.waitFor("│ Machines")
-	tm.send("\r")
 	tm.waitBar(" 1 ")
 	tm.send("\x1b[O") // the user turns to
 	there := launchWith(t, options{w: 100, h: 30, env: m.env, runtime: m.run, args: []string{"attach", "work"}})

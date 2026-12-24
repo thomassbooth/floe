@@ -228,6 +228,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.trip.held = append(m.trip.held, msg)
 			return m, nil
 		}
+		m.goOn()
 		m.notice, m.info, m.alert = "", "", nil
 		m.dropSelection()
 		var cmd tea.Cmd
@@ -265,6 +266,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, cmd
 
 	case tea.PasteMsg:
+		m.goOn()
 		switch {
 		case m.trip != nil:
 			m.trip.held = append(m.trip.held, msg)
