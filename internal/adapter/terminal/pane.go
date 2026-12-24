@@ -385,8 +385,10 @@ func isMouseMode(d ansi.DECMode) bool {
 
 func (p *pane) readOutput(changed func()) {
 	buf := make([]byte, 32*1024)
+	var burst burst
 	for {
 		n, err := p.pty.Read(buf)
+		read := time.Now()
 		if n > 0 {
 			for rest := buf[:n]; len(rest) > 0; {
 				rest = p.show(rest)
@@ -395,6 +397,9 @@ func (p *pane) readOutput(changed func()) {
 		}
 		if err != nil {
 			return
+		}
+		if d := burst.wait(n, read); d > 0 {
+			time.Sleep(d)
 		}
 	}
 }
