@@ -567,6 +567,13 @@ connects and whenever it changes. That is what the UI counts and alerts
 from, and what `floe agent wait` and `events` follow without attaching.
 What happens in between, such as each tool call, only those who ask are sent
 (see [below](#from-the-model-to-clients)).
+What agents did of late is kept by `pastService` (`service/past.go`), in memory
+only: each change of state since the user was last away, or in the last hour, with a
+limit for each agent. Away is ten minutes in which no attached client sent
+anything that only a user does (`userDid`), so a client that connects again by
+itself does not count. The client the user comes back to is sent `CameBack`, if
+agents did something meanwhile, and asks each machine for `PastAgents` to say so
+in the status bar and on its page (`ui/past.go`, `ui/pastpage.go`).
 Desktop notifications are the server's call, since only it sees every
 terminal: when an agent comes to need someone, it sends `AgentNeedsYou` to
 one client alone, unless that client shows the agent's window in a terminal in

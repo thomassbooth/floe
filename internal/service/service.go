@@ -50,6 +50,7 @@ type Service struct {
 	prompts     *promptService
 	steps       *stepService
 	promptTurns *promptTurnService
+	past        *pastService
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
 	// listChanged is set when every client needs a new session list.
@@ -95,6 +96,7 @@ func New(host PaneHost, opts Options) *Service {
 		answers:     newAnswerService(server, host, agents, activity, opts.Now, opts.After),
 		steps:       newStepService(server, clients, life.life, clock.told),
 		promptTurns: newPromptTurnService(server, clients, life.life, clock.Now, opts.After),
+		past:        newPastService(opts.Now),
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)

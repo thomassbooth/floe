@@ -34,6 +34,8 @@ type Result struct {
 	// PromptFollowed answers PromptAgent: the agent reports its turns, so
 	// PromptFollowed events say what becomes of the prompt.
 	PromptFollowed bool
+	// Past answers PastAgents.
+	Past *AgentPast
 }
 
 // IdentifyClient tells the server which process the client is, so a script
