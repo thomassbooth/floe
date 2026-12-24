@@ -3,6 +3,13 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.17.1](https://github.com/thomassbooth/floe/releases/tag/v0.17.1) - 2026-12-24
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.17.1 -->
+
+### Changes
+* Give session names in the sidebar a color of their own by @thomassbooth in https://github.com/thomassbooth/floe/pull/109
+
 ## [v0.17.0](https://github.com/thomassbooth/floe/releases/tag/v0.17.0) - 2026-12-24
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.17.0 -->
