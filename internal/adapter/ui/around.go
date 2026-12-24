@@ -14,14 +14,14 @@ import (
 // and with floe --remote, all is as it is with just one.
 func (m Model) several() bool { return len(m.list.Machines) > 0 }
 
-// around returns each machine once, the open one first and then in the order of
-// the list. Of two entries that are one machine it has the open one, or else the
+// around returns each machine once: this one, then the others in the order of
+// the list, so that none moves when another is opened. Of two entries that are one machine it has the open one, or else the
 // first that is connected.
 func (m Model) around() []*view {
 	if !m.several() {
 		return []*view{m.view}
 	}
-	all := []*view{m.view, m.home()}
+	all := []*view{m.home()}
 	for _, s := range m.list.Machines {
 		if v := m.views[s.ID]; v != nil {
 			all = append(all, v)
@@ -33,7 +33,7 @@ func (m Model) around() []*view {
 		switch {
 		case i < 0:
 			out = append(out, v)
-		case out[i] != m.view && m.troubleOf(out[i]) != "" && m.troubleOf(v) == "":
+		case v == m.view, out[i] != m.view && m.troubleOf(out[i]) != "" && m.troubleOf(v) == "":
 			out[i] = v
 		}
 	}

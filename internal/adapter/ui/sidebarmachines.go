@@ -19,6 +19,8 @@ type machineRow struct {
 	machine, session int
 	agent            domain.Agent
 	focused          bool
+	// open is set for the heading of the machine on the screen.
+	open bool
 	// show is how many of the lines show.
 	show int
 }
@@ -99,13 +101,14 @@ func leftOut(agents, machines int) string {
 }
 
 // machineSidebarRows has nothing of the agents of a machine that is not
-// connected. On a low screen the open machine, which comes first, goes unnamed.
+// connected. On a low screen the open machine goes unnamed if it is the first:
+// further down, its agents would seem to be on the one above.
 func (m Model) machineSidebarRows(low bool) []machineRow {
 	var rows []machineRow
 	for _, v := range m.around() {
 		machine := len(rows)
-		head := machineRow{to: sidebarTarget{on: v}, machine: machine, session: machine}
-		if !low || v != m.view {
+		head := machineRow{to: sidebarTarget{on: v}, machine: machine, session: machine, open: v == m.view}
+		if !low || v != m.view || machine > 0 {
 			head.lines = []string{m.headingOf(v)}
 		}
 		rows = append(rows, head)
@@ -214,8 +217,8 @@ func fitRows(rows []machineRow, room int, low bool) {
 		}
 		return cmp.Or(cmp.Compare(agentRank(x), agentRank(y)), x.Since.Compare(y.Since))
 	})
-	if len(rows) > 0 {
-		take(0, 1)
+	if i := slices.IndexFunc(rows, func(r machineRow) bool { return r.open }); i >= 0 && !low {
+		take(i, 1)
 	}
 	for _, i := range first {
 		take(i, briefEntry)

@@ -85,8 +85,8 @@ func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
 	tm.typeLine("to-api")
 	tm.goesTo(" 1 ", " workbox  work ")
 	tm.waitSidebar("▌? 1 api")
-	if y := tm.sidebarRow(" workbox ──"); y != sidebarTop {
-		t.Errorf("the open machine is on row %d", y)
+	if y := tm.sidebarRow(" " + hereName() + " ──"); y != sidebarTop {
+		t.Errorf("with another machine open, this one is on row %d", y)
 	}
 	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-api") == 2 })
 	t.Logf("on workbox:\n%s", tm.screen())

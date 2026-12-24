@@ -368,8 +368,8 @@ machine in front of you. Only which programs count as
   the one in front of you. The name also heads the sidebar, and a click on it
   opens the list.
 - While agents run on any of your machines, the sidebar shows them all, each
-  machine under its name: the one you are on first, then the others in the order
-  of the list. A click on an agent or a session goes there. What is on screen
+  machine under its name: this one at the top, then the others in the order of the
+  list, whichever you are on. A click on an agent or a session goes there. What is on screen
   stays until that is ready, and what you type on the way goes to it, or
   nowhere if it cannot be reached.
 - A machine that is not connected shows its state beside its name instead of its

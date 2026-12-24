@@ -118,13 +118,23 @@ func TestTheSidebarShowsEveryMachine(t *testing.T) {
 	)
 }
 
-func TestTheOpenMachineComesFirstAndStandsOut(t *testing.T) {
+func TestTheOpenMachineStandsOutWhereItIs(t *testing.T) {
 	f, b := threeMachines(t, 120, 30)
 	accent, plain := f.m.theme.Accent, f.m.theme.SidebarFg
 	f.open("workbox", b, session("work", "claude"))
 	f.settleArea()
-	if w, h := f.rowOf("workbox"), f.rowOf(hereName()); w != 1 || h < w {
-		t.Fatalf("workbox on row %d, this one on %d", w, h)
+	f.open("buildbox", f.connect("buildbox"), session("main", ""))
+	f.settleArea()
+	h, w, b2 := f.rowOf(hereName()), f.rowOf("workbox"), f.rowOf("buildbox")
+	if h != 1 || w < h || b2 < w {
+		t.Fatalf("this machine is on row %d, workbox on %d, buildbox on %d", h, w, b2)
+	}
+	work := session("work", "claude")
+	work.Windows[0].Agent = ago(blocked, 7*time.Hour)
+	f.open("workbox", b, work)
+	f.settleArea()
+	if got := []int{f.rowOf(hereName()), f.rowOf("workbox"), f.rowOf("buildbox")}; !slices.Equal(got, []int{h, w, b2}) {
+		t.Fatalf("opening another moved them from %v to %v", []int{h, w, b2}, got)
 	}
 	screen := f.screen()
 	if got := fgAt(screen, 1, f.rowOf("workbox")); got != color.Color(accent) {
@@ -200,9 +210,18 @@ func crowd(n int) []domain.WindowInfo {
 }
 
 func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
-	for h := 6; h < 60; h++ {
+	for i := 6 * 2; i < 60*2; i++ {
+		h, away := i/2, i%2 == 1
 		f, b := threeMachines(t, 100, h)
 		f.from(b, domain.AgentsChanged{Agents: crowd(12)})
+		open := hereName()
+		if away {
+			open = "workbox"
+			elsewhere := session("elsewhere", "")
+			elsewhere.Session = 9
+			f.open(open, b, elsewhere)
+			f.settleArea()
+		}
 		got := f.sidebarText()
 		text := strings.Join(got, "\n")
 		if len(got) != h-statusBarHeight {
@@ -211,7 +230,7 @@ func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
 		if h >= 7 && (!strings.Contains(text, " ? 13 claude") || !strings.Contains(text, " workbox ─")) {
 			t.Errorf("height %d leaves out who is blocked:\n%s", h, text)
 		}
-		if h > sidebarMinHeading && !strings.Contains(got[1], hereName()) {
+		if h > sidebarMinHeading && !strings.Contains(text, " "+open+" ─") {
 			t.Errorf("height %d leaves out the open machine:\n%s", h, text)
 		}
 		// What shows and what is said to be left out are all there is.
