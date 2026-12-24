@@ -100,10 +100,7 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 	switch {
 	case !ok:
 	case to.session == 0:
-		if m.machines != nil {
-			m.keys.Reset()
-			m.openMachineListAt(to.on.id)
-		}
+		return m.clickMachine(to.on)
 	case to.window == 0:
 		if to.on == m.view {
 			m.lastClick.session = to.session

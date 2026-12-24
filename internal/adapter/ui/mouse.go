@@ -15,6 +15,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 		return nil
 	}
 	m.endTrip()
+	m.goOn()
 	_, bar := m.statusBar(m.width) // as clicked, before its message goes
 	m.info, m.alert = "", nil
 	m.dropSelection()

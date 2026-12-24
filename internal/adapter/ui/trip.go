@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,7 +21,8 @@ const (
 // user types is held, as they mean it for the target.
 type trip struct {
 	to *view
-	// window is 0 for whichever has focus in the session.
+	// window is 0 for whichever has focus in the session, and session 0 for the
+	// one that the machine showed last.
 	session domain.SessionID
 	window  domain.WindowID
 	// name is what the user knows the target by.
@@ -43,7 +45,7 @@ type (
 )
 
 func (t *trip) shownBy(s domain.Snapshot) bool {
-	return s.Session == t.session && (t.window == 0 || s.Focused == t.window)
+	return t.session == 0 || s.Session == t.session && (t.window == 0 || s.Focused == t.window)
 }
 
 func (m Model) goingTo(v *view) bool { return m.trip != nil && m.trip.to == v }
@@ -55,6 +57,7 @@ func (m *Model) goToAgent(a agentAt) tea.Cmd {
 // goTo shows a session, or a window of it, on any machine.
 func (m *Model) goTo(v *view, session domain.SessionID, window domain.WindowID, name string) tea.Cmd {
 	m.endTrip()
+	m.stopOpening()
 	var cmd domain.Command = domain.ShowWindow{Session: session, Window: window}
 	if window == 0 {
 		cmd = domain.SwitchSession{ID: session}
@@ -67,7 +70,28 @@ func (m *Model) goTo(v *view, session domain.SessionID, window domain.WindowID, 
 		m.notice = m.nameOf(v) + ": " + trouble
 		return nil
 	}
-	t := &trip{to: v, session: session, window: window, name: name + " on " + m.nameOf(v)}
+	return m.travel(&trip{to: v, session: session, window: window, name: name + " on " + m.nameOf(v)}, cmd)
+}
+
+// goToMachine shows a connected machine as it was left, or the session used last
+// there.
+func (m *Model) goToMachine(v *view) tea.Cmd {
+	if v.link == v.backend {
+		last := m.lastClick
+		cmd := m.show(v)
+		m.lastClick, m.lastClick.away = last, true
+		return cmd
+	}
+	session := v.layout.Name
+	if !slices.ContainsFunc(v.sessions.Sessions, func(s domain.SessionInfo) bool { return s.Name == session }) {
+		session = ""
+	}
+	return m.travel(&trip{to: v, name: m.nameOf(v)}, domain.AttachSession{Name: session})
+}
+
+// travel begins a trip to where cmd leads.
+func (m *Model) travel(t *trip, cmd domain.Command) tea.Cmd {
+	v := t.to
 	m.trip, m.opening, m.notice = t, "", ""
 	m.lastClick.away = true
 	m.keys.Reset()
@@ -99,7 +123,11 @@ func (m *Model) tripAnswered(msg tripAnswerMsg) tea.Cmd {
 	}
 	if msg.result.Err != nil {
 		if t.to.link != nil && t.to.link.Connected() {
-			m.failTrip(t.name + " is gone")
+			why := t.name + " is gone"
+			if t.session == 0 {
+				why = t.name + ": " + msg.result.Err.Error()
+			}
+			m.failTrip(why)
 		} else {
 			m.failTrip(m.nameOf(t.to) + " does not answer")
 		}

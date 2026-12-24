@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"image/color"
 	"reflect"
 	"slices"
@@ -273,17 +274,131 @@ func TestManyMachinesLeaveRoomForAgents(t *testing.T) {
 	}
 }
 
-func TestAClickOnAHeadingOpensTheListOnThatMachine(t *testing.T) {
-	f, _ := threeMachines(t, 120, 30)
-	f.set("buildbox", MachineNeedsLogin, nil)
-	f.press(3, f.rowOf("buildbox"), 0)
-	if l, ok := f.m.overlay.(*machineList); !ok || l.selected != "buildbox" {
-		t.Fatalf("overlay %+v", f.m.overlay)
+func (f *fleet) clickHeading(name string) {
+	f.t.Helper()
+	y := f.rowOf(" " + name + " ─")
+	f.press(5, y, 0)
+	f.release(5, y, 0)
+}
+
+func TestAClickOnAMachineGoesStraightToIt(t *testing.T) {
+	f, b := threeMachines(t, 120, 30)
+	home := f.backend
+	home.applied, b.applied = nil, nil
+	f.clickHeading("workbox")
+	if got := sent[domain.AttachSession](b); f.m.overlay != nil || !slices.Equal(got, []domain.AttachSession{{}}) {
+		t.Fatalf("overlay %T, asked for %+v", f.m.overlay, got)
 	}
-	f.key(tea.Key{Code: tea.KeyEnter})
-	if !slices.Contains(f.machines.asked, "log in to buildbox") {
-		t.Errorf("asked %v", f.machines.asked)
+	f.typed("ls")
+	f.answered(b, nil)
+	f.from(b, domain.LayoutChanged{Snapshot: second()})
+	f.send(readyMsg{link: b, of: second()})
+	if f.m.backend != b || f.m.snap.Name != "second" {
+		t.Fatalf("shows %q", f.m.snap.Name)
 	}
+	if here, there := len(sent[domain.SendKey](home)), len(sent[domain.SendKey](b)); here != 0 || there != 2 {
+		t.Errorf("typed %d keys here and %d there", here, there)
+	}
+
+	// A click on the open one does nothing, and one on the other goes back.
+	n := len(b.applied)
+	f.m.lastClick = click{}
+	f.clickHeading("workbox")
+	if len(b.applied) != n || f.m.overlay != nil || f.m.view.id != "workbox" {
+		t.Errorf("it did %v, overlay %T", b.applied[n:], f.m.overlay)
+	}
+	f.clickHeading(hereName())
+	if f.m.view != f.m.home() || f.m.overlay != nil {
+		t.Errorf("shows %q, overlay %T", f.m.snap.Name, f.m.overlay)
+	}
+	// It is as it was left.
+	f.m.lastClick = click{}
+	f.clickHeading("workbox")
+	if f.m.view.id != "workbox" || f.m.snap.Name != "second" {
+		t.Errorf("shows %q", f.m.snap.Name)
+	}
+}
+
+func TestAClickOnAMachineThatIsNotConnected(t *testing.T) {
+	t.Run("needs a login", func(t *testing.T) {
+		f, _ := threeMachines(t, 120, 30)
+		f.set("buildbox", MachineNeedsLogin, nil)
+		f.clickHeading("buildbox")
+		if !slices.Contains(f.machines.asked, "log in to buildbox") || f.m.overlay != nil {
+			t.Fatalf("asked %v, overlay %T", f.machines.asked, f.m.overlay)
+		}
+		f.send(loginDoneMsg{err: errors.New("exit status 255")})
+		if f.m.opening != "" || f.m.overlay != nil || !strings.HasPrefix(f.m.notice, "buildbox: ") {
+			t.Errorf("opening %q, overlay %T, notice %q", f.m.opening, f.m.overlay, f.m.notice)
+		}
+	})
+	connecting := func(t *testing.T) *fleet {
+		f, _ := threeMachines(t, 120, 30)
+		f.set("buildbox", MachineConnecting, nil)
+		f.clickHeading("buildbox")
+		if f.m.info != "connecting to buildbox" || f.m.overlay != nil {
+			t.Fatalf("says %q, overlay %T", f.m.info, f.m.overlay)
+		}
+		return f
+	}
+	t.Run("connects", func(t *testing.T) {
+		f := connecting(t)
+		b := f.connect("buildbox")
+		f.from(b, domain.LayoutChanged{Snapshot: second()})
+		f.send(readyMsg{link: b, of: second()})
+		if f.m.backend != b || f.m.info != "" {
+			t.Errorf("shows %q, says %q", f.m.snap.Name, f.m.info)
+		}
+	})
+	t.Run("cannot be reached", func(t *testing.T) {
+		f := connecting(t)
+		f.set("buildbox", MachineAway, nil)
+		if f.m.info != "" || f.m.notice != "buildbox: disconnected" {
+			t.Errorf("says %q, notice %q", f.m.info, f.m.notice)
+		}
+	})
+	for name, act := range map[string]func(*fleet){
+		"typing":          func(f *fleet) { f.typed("l") },
+		"pasting":         func(f *fleet) { f.send(tea.PasteMsg{Content: "ls"}) },
+		"a click":         func(f *fleet) { f.press(60, 20, 0) },
+		"another machine": func(f *fleet) { f.clickHeading("workbox") },
+	} {
+		t.Run(name+" calls it off", func(t *testing.T) {
+			f := connecting(t)
+			act(f)
+			b := f.connect("buildbox")
+			f.from(b, domain.LayoutChanged{Snapshot: second()})
+			f.send(readyMsg{link: b, of: second()})
+			if f.m.view != f.m.home() || f.m.info != "" {
+				t.Errorf("shows %q, says %q", f.m.snap.Name, f.m.info)
+			}
+		})
+	}
+	t.Run("has no floe", func(t *testing.T) {
+		f, _ := threeMachines(t, 120, 30)
+		f.stuck("buildbox", Fix{Verb: "install", Question: "Install floe on buildbox?", Note: "It goes in ~/.local/bin."})
+		f.clickHeading("buildbox")
+		if _, ok := f.m.overlay.(*machineFix); !ok {
+			t.Fatalf("overlay %T", f.m.overlay)
+		}
+		f.typed("n")
+		if f.m.overlay != nil {
+			t.Fatalf("a no leads to %T", f.m.overlay)
+		}
+		f.clickHeading("buildbox")
+		f.typed("y")
+		if !slices.Contains(f.machines.asked, "install on buildbox") || f.m.overlay != nil {
+			t.Fatalf("asked %v, overlay %T", f.machines.asked, f.m.overlay)
+		}
+		f.send(installDoneMsg{id: "buildbox", clicked: true, err: errors.New("The disk is full.")})
+		if o, ok := f.m.overlay.(*machineFix); !ok || !o.failed {
+			t.Fatalf("overlay %T", f.m.overlay)
+		}
+		f.typed("n")
+		if f.m.overlay != nil {
+			t.Errorf("then %T", f.m.overlay)
+		}
+	})
 }
 
 func TestAgesGoByTheClockOfTheirMachine(t *testing.T) {

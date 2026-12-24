@@ -339,7 +339,8 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
 | Double-click a title bar or tab | Name that window |
 | Double-click a session's name in the sidebar | Rename that session |
-| Click the name of [another machine](#other-machines) on the status bar or the sidebar | List your machines |
+| Click the name of a [machine](#other-machines) in the sidebar | Go to it, connecting first if need be |
+| Click the name of another machine on the status bar | List your machines |
 | Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
 
@@ -367,16 +368,15 @@ machine in front of you. Only which programs count as
   and installs or updates floe there only when you say yes to that (see
   [below](#floe-on-the-other-machine)).
 - The status bar begins with the name of the machine you are on, unless it is
-  the one in front of you. The name also heads the sidebar, and a click on it
-  opens the list.
+  the one in front of you. A click on it opens the list.
 - While agents run on any of your machines, the sidebar shows them all, each
   machine under its name: this one at the top, then the others in the order of the
-  list, whichever you are on. A click on an agent or a session goes there. What is on screen
-  stays until that is ready, and what you type on the way goes to it, or
-  nowhere if it cannot be reached.
+  list, whichever you are on. A click on an agent, a session or the name of a
+  machine goes there. What is on screen stays until that is ready, and what you
+  type on the way goes to it, or nowhere if it cannot be reached.
 - A machine that is not connected shows its state beside its name instead of its
-  agents. Click the name for the list with that machine selected, where `enter`
-  logs in or tries again.
+  agents. A click on the name logs in, or tries again and goes there once it
+  connects, unless you do something else meanwhile.
 - With too little room for all, agents that need you show first, on whichever
   machine they are, and the last line counts what is left out.
 - `ctrl+b g`, `ctrl+b w` and the counts on the status bar cover every connected
