@@ -419,6 +419,8 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		return m.openPast()
 	case input.ActionZoomOut:
 		return m.zoomOut()
+	case input.ActionAnswer:
+		return m.openAnswerSheet()
 	case input.ActionThemePicker:
 		m.openOverlay(newThemePicker(m.themes(), m.theme))
 	case input.ActionSessionSwitcher:

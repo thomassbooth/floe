@@ -451,7 +451,7 @@ func (o *pastPage) press(m *Model, p domain.Point) (bool, bool) {
 
 func (*pastPage) paste(string) {}
 
-func (*pastPage) wheel() bool { return false }
+func (*pastPage) wheel(Model, domain.Point) bool { return false }
 
 func (o *pastPage) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	for y, l := range o.layout(m).lines {

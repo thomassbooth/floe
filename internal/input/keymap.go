@@ -15,6 +15,7 @@ func DefaultKeymap() Keymap {
 	return Keymap{
 		Prefix: domain.Key{Code: 'b', Mod: domain.ModCtrl},
 		Bindings: []Binding{
+			{Name: "answer", Keys: []domain.Key{char('a')}, Action: ActionAnswer, Group: "Go to", Help: "answer agents"},
 			{Name: "next-agent", Keys: []domain.Key{char('g')}, Command: domain.FocusAgent{}, Group: "Go to", Help: "next agent waiting"},
 			{Name: "agents", Keys: []domain.Key{char('w')}, Action: ActionAgents, Group: "Go to", Help: "all agents"},
 			{Name: "earlier", Keys: []domain.Key{char('e')}, Action: ActionPast, Group: "Go to", Help: "while you were away"},
@@ -44,7 +45,7 @@ func DefaultKeymap() Keymap {
 			{Name: "resize-down", Keys: []domain.Key{char('J'), special(domain.KeyDown, domain.ModShift)}, Command: domain.ResizeWindow{Dir: domain.Down, Amount: resizeStep}, Group: "Arrange", Help: "resize down", Repeat: true},
 			{Name: "resize-up", Keys: []domain.Key{char('K'), special(domain.KeyUp, domain.ModShift)}, Command: domain.ResizeWindow{Dir: domain.Up, Amount: resizeStep}, Group: "Arrange", Help: "resize up", Repeat: true},
 			{Name: "resize-right", Keys: []domain.Key{char('L'), special(domain.KeyRight, domain.ModShift)}, Command: domain.ResizeWindow{Dir: domain.Right, Amount: resizeStep}, Group: "Arrange", Help: "resize right", Repeat: true},
-			{Name: "arrange", Keys: []domain.Key{char('a')}, Action: ActionArrange, Group: "Arrange", Help: "arrange mode"},
+			{Name: "arrange", Keys: []domain.Key{char('A')}, Action: ActionArrange, Group: "Arrange", Help: "arrange mode"},
 
 			{Name: "rename-window", Keys: []domain.Key{char(',')}, Action: ActionRenameWindow, Group: "Name and close", Help: "name window"},
 			{Name: "rename-session", Keys: []domain.Key{char('$')}, Action: ActionRenameSession, Group: "Name and close", Help: "name session"},
@@ -84,7 +85,7 @@ func arrangeBindings() []Binding {
 		{Name: "focus-next", Keys: []domain.Key{special(domain.KeyTab, 0)}, Command: domain.CycleFocus{Delta: 1}, Help: "switch"},
 		{Name: "focus-prev", Keys: []domain.Key{special(domain.KeyTab, domain.ModShift)}, Command: domain.CycleFocus{Delta: -1}, Help: "switch"},
 
-		{Name: "done", Keys: []domain.Key{special(domain.KeyEscape, 0), special(domain.KeyEnter, 0), char('a'), char('q')}, Action: ActionArrange, Help: "done"},
+		{Name: "done", Keys: []domain.Key{special(domain.KeyEscape, 0), special(domain.KeyEnter, 0), char('A'), char('a'), char('q')}, Action: ActionArrange, Help: "done"},
 
 		{Name: "tidy", Keys: []domain.Key{char('=')}, Command: domain.Tidy{}, Help: "tidy"},
 		{Name: "maximize", Keys: []domain.Key{char('z')}, Command: domain.ToggleMaximize{}, Help: "maximize"},

@@ -37,6 +37,8 @@ const (
 	ActionPast
 	// ActionZoomOut fills the screen with the agents of every machine.
 	ActionZoomOut
+	// ActionAnswer opens the questions of agents, to answer them.
+	ActionAnswer
 	// ActionMachines lists the other machines whose floe can be shown.
 	ActionMachines
 	// ActionSidebar toggles the sidebar for this client alone.

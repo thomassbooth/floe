@@ -135,7 +135,7 @@ func (o *zoomedOut) press(m *Model, p domain.Point) (bool, bool) {
 
 func (*zoomedOut) paste(string) {}
 
-func (*zoomedOut) wheel() bool { return false }
+func (*zoomedOut) wheel(Model, domain.Point) bool { return false }
 
 func (o *zoomedOut) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	for y, l := range o.layout(m).lines {

@@ -232,7 +232,7 @@ func (m *Model) agentsChanged(v *view, list []domain.WindowInfo) {
 	if more := len(unseen) - 1; more > 0 {
 		text += fmt.Sprintf(" · %d more", more)
 	}
-	if key := m.bindingKey("next-agent"); key != "" {
+	if key := cmp.Or(m.answerKey(v, first.Pane), m.bindingKey("next-agent")); key != "" {
 		text += " · " + key
 	}
 	look, _ := lookOf(first.Agent, m.theme)
@@ -345,8 +345,21 @@ func (m Model) agentListTicked() tea.Cmd {
 // there are.
 func (m Model) agentsOpen() bool {
 	switch m.overlay.(type) {
-	case *agentList, *zoomedOut:
+	case *agentList, *answerSheet, *zoomedOut:
 		return true
 	}
 	return false
+}
+
+// answerKey is the key that opens the answer sheet, or "" unless it opens on this
+// agent and it can be answered there.
+func (m Model) answerKey(on *view, pane domain.PaneID) string {
+	asking := m.asking()
+	if len(asking) == 0 || asking[0].paneAt() != (paneAt{on: on, pane: pane}) {
+		return ""
+	}
+	if _, ok := pickable(asking[0].Agent); !ok {
+		return ""
+	}
+	return m.bindingKey("answer")
 }

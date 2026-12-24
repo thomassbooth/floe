@@ -205,3 +205,27 @@ func TestOfSeveralMachinesTheShortestTimeAwayCounts(t *testing.T) {
 		t.Errorf("from %v to %v, %v", from, to, away)
 	}
 }
+
+func TestWhatTheUserMissedAndWhoAsksShareTheStatusBar(t *testing.T) {
+	c := newClient(t)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
+	c.m.missed, c.m.missedAt = agentCounts{done: 2}, c.m.now()
+	for w := 20; w <= 200; w++ {
+		line, spots := c.m.statusBar(w)
+		bar := ansi.Strip(line)
+		at := func(s span) string { return ansi.Strip(ansi.Cut(line, s.x0, s.x1)) }
+		if got := ansi.StringWidth(bar); got != w {
+			t.Fatalf("%d wide at %d: %q", got, w, bar)
+		}
+		answer, missed, asks := strings.Contains(bar, "ctrl+b a answer"), strings.Contains(bar, "while away"), strings.Contains(bar, "Allow rm")
+		if missed && !answer || asks && !missed {
+			t.Fatalf("at %d the wrong one went first: %q", w, bar)
+		}
+		if missed && at(spots.missed) != "while away ✓ 2  ctrl+b e" || answer && !strings.HasSuffix(at(spots.answer), "ctrl+b a answer") {
+			t.Fatalf("at %d clicks land on %q and %q: %q", w, at(spots.missed), at(spots.answer), bar)
+		}
+	}
+	if line, _ := c.m.statusBar(200); !strings.Contains(ansi.Strip(line), "while away ✓ 2  ctrl+b e   1 needs you   claude  Allow rm -rf build?   ctrl+b a answer") {
+		t.Errorf("wide: %q", ansi.Strip(line))
+	}
+}

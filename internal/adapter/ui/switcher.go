@@ -70,7 +70,7 @@ func (s *switcher) press(*Model, domain.Point) (bool, bool) {
 
 func (*switcher) paste(string) {}
 
-func (*switcher) wheel() bool { return false }
+func (*switcher) wheel(Model, domain.Point) bool { return false }
 
 func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	list, t := m.sessions, m.theme

@@ -325,11 +325,11 @@ func (m Model) agentWhere(a agentAt) string {
 
 func (*agentList) paste(string) {}
 
-func (*agentList) wheel() bool { return false }
+func (*agentList) wheel(Model, domain.Point) bool { return false }
 
 func (o *agentList) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
-	o.shown(m, v)
+	o.seen(m.now(), v.preview.complete)
 	v.panel.draw(scr, v.lines)
 	return nil, true
 }

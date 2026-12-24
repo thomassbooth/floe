@@ -117,6 +117,10 @@ func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseB
 		m.keys.Reset()
 		return m.openPast()
 	}
+	if button == tea.MouseLeft && spots.answer.has(x) {
+		m.keys.Reset()
+		return m.openAnswerSheet()
+	}
 	if button == tea.MouseLeft && spots.badge.has(x) {
 		m.keys.Reset()
 		m.openOverlay(newSwitcher(m.sessions))
