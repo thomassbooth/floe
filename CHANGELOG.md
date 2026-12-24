@@ -3,6 +3,13 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.17.0](https://github.com/thomassbooth/floe/releases/tag/v0.17.0) - 2026-12-24
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.17.0 -->
+
+### Changes
+* Give floe a calmer look and answer agents from their list by @thomassbooth in https://github.com/thomassbooth/floe/pull/108
+
 ## [v0.16.0](https://github.com/thomassbooth/floe/releases/tag/v0.16.0) - 2026-12-24
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.16.0 -->
