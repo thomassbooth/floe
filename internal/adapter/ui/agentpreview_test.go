@@ -137,17 +137,14 @@ func TestOnlyWhatTheListShowsInFullIsAnsweredThere(t *testing.T) {
 	several.Question.Items = append(several.Question.Items, domain.QuestionItem{Text: "Second?", Options: []domain.QuestionOption{{Label: "Yes"}}})
 	multi := choice("q", "Which?", "One", "Two")
 	multi.Question.Items[0].Multi = true
-	permission := choice("q", "Do you want to proceed?", "Yes", "No")
-	permission.Question.Kind = domain.QuestionPermission
 	for name, tc := range map[string]struct {
 		w, h  int
 		agent domain.Agent
 	}{
-		"several questions":           {120, 30, several},
-		"several answers":             {120, 30, multi},
-		"a permission without a call": {120, 30, permission},
-		"no room for a preview":       {80, 30, choice("q", "Which?", "One", "Two")},
-		"a low screen":                {120, 12, choice("q", "Which?", "One", "Two")},
+		"several questions":     {120, 30, several},
+		"several answers":       {120, 30, multi},
+		"no room for a preview": {80, 30, choice("q", "Which?", "One", "Two")},
+		"a low screen":          {120, 12, choice("q", "Which?", "One", "Two")},
 	} {
 		c, now := asking(t, tc.w, tc.h, tc.agent)
 		text := c.text()
@@ -197,5 +194,23 @@ func TestAPreviewHidesNothingThatIsThere(t *testing.T) {
 	c, _ := asking(t, 120, 30, choice("q", "rm\u202e -rf\x1b[8m /", "Yes"))
 	if text := c.text(); !strings.Contains(text, "rm\uFFFD -rf\uFFFD[8m /") {
 		t.Errorf("shown as:\n%s", text)
+	}
+}
+
+func TestAPermissionShowsWhatItIsFor(t *testing.T) {
+	a := choice("q", "rm -rf build\nRemove the build\nDo you want to proceed?", "Yes", "No")
+	a.Message = "Claude needs your permission to use Bash"
+	a.Question.Kind, a.Question.Items[0].Header = domain.QuestionPermission, "Bash command"
+	c, now := asking(t, 120, 30, a)
+	text := c.text()
+	for _, want := range []string{"Bash command", "rm -rf build", "Do you want to proceed?", "2  No"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q:\n%s", want, text)
+		}
+	}
+	*now = now.Add(time.Second)
+	c.typed("2")
+	if got := c.answers(); len(got) != 1 || got[0].Answers[0].Picks[0] != 2 {
+		t.Errorf("sent %+v", got)
 	}
 }

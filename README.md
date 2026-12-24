@@ -685,7 +685,8 @@ What you see:
 - `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
   asks is beside the list, and `1` to `9` answer it without leaving where you
   are. That works once all of the question has been on the screen, which for a long one
-  takes `space` to scroll. What floe cannot show in full there, such as several
+  takes `space` to scroll. For a permission that is the command, or the file and what
+  changes in it. What floe cannot show in full there, such as several
   questions at once, has to be answered in the window.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed

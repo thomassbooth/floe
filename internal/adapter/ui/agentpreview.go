@@ -51,15 +51,15 @@ const (
 	answerIndent  = 3
 )
 
-// pickable returns the question if picking one of its options answers it, and
-// the user can be shown all that it is about.
+// pickable returns the question if picking one of its options answers it. The
+// text of a permission has all that its dialog shows, such as the command.
 func pickable(a domain.Agent) (*domain.Question, bool) {
 	q := a.Question
 	if a.State != domain.AgentBlocked || q == nil || len(q.Items) != 1 || q.Items[0].Multi {
 		return nil, false
 	}
 	n := len(q.Items[0].Options)
-	return q, n > 0 && n <= 9 && q.Kind == domain.QuestionChoice
+	return q, n > 0 && n <= 9
 }
 
 func (o *agentList) preview(m Model, a agentAt, width, height int) agentPreview {
@@ -86,6 +86,10 @@ func (o *agentList) preview(m Model, a agentAt, width, height int) agentPreview 
 	case can:
 		p.question = q.ID
 		p.answers = len(q.Items[0].Options)
+		if q.Kind == domain.QuestionPermission && q.Items[0].Header != "" {
+			add(&body, quiet, q.Items[0].Header)
+			body = append(body, "")
+		}
 		add(&body, ground, q.Items[0].Text)
 		for i, option := range q.Items[0].Options {
 			for j, l := range wrapped(option.Label, inner-answerIndent) {

@@ -326,3 +326,30 @@ func TestAgentEventsTellAboutQuestions(t *testing.T) {
 		return q != nil && strings.Contains(q.Items[0].Text, "rm -rf precious")
 	})
 }
+
+func TestAnswerFromTheAgentList(t *testing.T) {
+	a := askWith(t, run("c1", runTouch), run("c2", runRemove), ask("c3", askColor))
+	a.waitQuestion(asked)
+	a.prefix("w")
+	// It takes a moment to be ready for a key. By then the next question has
+	// come too recently for the same key to answer it.
+	press := func(shows, key, want string) {
+		t.Helper()
+		a.waitFor(shows)
+		a.waitFor("answer from here")
+		t.Logf("%s:\n%s", shows, a.screen())
+		a.waitUntil(want, func(string) bool {
+			if strings.HasSuffix(a.read("result"), want+"\n") {
+				return true
+			}
+			a.send(key)
+			return false
+		})
+	}
+	press("touch a.txt", "1", "c1: option 1")
+	press("rm -rf precious", "3", "c2: option 3")
+	press("Which color?", "2", "c3: Blue")
+	a.waitUntil("the list to say that nothing is asked", func(s string) bool { return !strings.Contains(s, "answer from here") })
+	a.send("\x1b")
+	a.wantResult("c1: option 1\nc2: option 3\nc3: Blue")
+}
