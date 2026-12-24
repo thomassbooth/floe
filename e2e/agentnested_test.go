@@ -19,6 +19,12 @@ func TestAnAgentRunByAnotherLeavesItsWindowAlone(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
+	// The agents here report from outside the window. floe hides them if it only
+	// then finds the shell at its prompt, so have it look before they start.
+	tm.typeLine("cat")
+	tm.waitFor(" 1 cat ")
+	tm.send("\x04")
+	tm.waitFor(" 1 sh ")
 	list := func(when string, want ...string) {
 		t.Helper()
 		out := tm.mustFloe("agent", "list", "--json")

@@ -2,12 +2,14 @@ package ssh
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"os"
 	"os/exec"
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 // Link is a connection to the floe server on another machine: what is written
@@ -19,6 +21,9 @@ type Link struct {
 	out     *bufio.Reader
 	said    *speech
 	release string
+	far     Far
+	// free ends ssh being the one in front, once it is done with the terminal.
+	free func()
 
 	exited chan struct{} // closed once ssh is reaped
 	heard  chan struct{} // closed once there is no more of its stderr
@@ -31,6 +36,9 @@ func (l *Link) Write(b []byte) (int, error) { return l.in.Write(b) }
 // Release is the version of floe that is installed there. The server may still
 // be an older one.
 func (l *Link) Release() string { return l.release }
+
+// Far is what the other end told of its machine.
+func (l *Link) Far() Far { return l.far }
 
 // Why is the last thing ssh said, or "". Call it after Close.
 func (l *Link) Why() string { return lastWords(l.said.text()) }
@@ -95,7 +103,7 @@ func (s *speech) Write(b []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.to != nil {
-		_, _ = s.to.Write(b)
+		_, _ = s.to.Write(tame(b))
 	}
 	s.tail = append(s.tail, b...)
 	if over := len(s.tail) - maxSpeech; over > 0 {
@@ -115,4 +123,15 @@ func (s *speech) text() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return string(s.tail)
+}
+
+// tame leaves nothing that would control the terminal, as what comes from the
+// other machine's shell is among what ssh says.
+func tame(b []byte) []byte {
+	return bytes.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' || unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, bytes.ToValidUTF8(b, []byte("?")))
 }

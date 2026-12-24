@@ -364,7 +364,8 @@ machine in front of you. Only which programs count as
 
 - It takes `ssh` here and the same release of floe on both machines. floe uses
   your own ssh config, keys and agent. It starts the server there if none runs,
-  and never stops, upgrades or installs anything there.
+  and installs or updates floe there only when you say yes to that (see
+  [below](#floe-on-the-other-machine)).
 - The status bar begins with the name of the machine you are on, unless it is
   the one in front of you. The name also heads the sidebar, and a click on it
   opens the list.
@@ -394,8 +395,9 @@ machine in front of you. Only which programs count as
   floe steps aside and comes back when ssh is done, or when you press `ctrl+c`.
   floe neither sees nor saves what you type there. If a machine always asks, a
   key in your ssh agent saves you that.
-- "no floe" and "other floe" mean that floe has to be installed or upgraded
-  there, or here. Select the machine again once it is.
+- "no floe" and "other floe" mean that floe has to be installed or updated
+  there, or here. Select the machine, and floe offers to do it or says what you
+  can do.
 - A link to a file, or to `localhost`, there is copied, not opened: here it
   would lead to something else.
 - Notifications come from every connected machine and name it. If you are at a
@@ -403,6 +405,28 @@ machine in front of you. Only which programs count as
 - Commands for scripts act on the machine they run on, so run them there.
 - On a Linux machine where logind is set to `KillUserProcesses=yes`, logging out
   ends the server there, as it does tmux.
+
+#### floe on the other machine
+
+When you select a machine without floe, or with an older one that floe put
+there, floe asks whether to install or update it. `floe --remote HOST` asks the
+same, if it is at a terminal.
+
+- It goes in `~/.local/bin` there, over ssh, which may ask for your password once
+  more. That takes no admin rights, and no internet there: a machine with the
+  same system and processor as this one gets a copy of the floe you are running.
+  For another, floe downloads that release from GitHub to this machine and checks
+  it against its checksum.
+- The old one is replaced only once the new one is there in full and runs. If
+  anything fails before that, or you press `ctrl+c`, nothing there has changed.
+- An update restarts the server there, which stops the programs in it. The
+  question says how many there are, if the floe there can tell. Windows and
+  layouts are kept.
+- floe updates only what it put there. For one from Homebrew, a Linux package,
+  `install.sh` or `go install`, it shows the command to run there.
+- It never goes back to an older release: if floe there is newer, update this one.
+- A build that is not a release can go only to a machine with the same system and
+  processor.
 
 `floe machine` changes the list from a script, without connecting to anything:
 

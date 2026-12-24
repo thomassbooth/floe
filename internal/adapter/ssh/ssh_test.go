@@ -208,7 +208,20 @@ func elsewhere(t *testing.T, root string) string {
 			out[i] = root + p
 		}
 	}
-	return findAndServe(out)
+	return findAndServe(out, "bridge")
+}
+
+// told reads the facts of what a script printed, and returns the rest.
+func told(t *testing.T, out string) (Far, string) {
+	t.Helper()
+	var l Link
+	var rest strings.Builder
+	for line := range strings.Lines(out) {
+		if word, ok := strings.CutPrefix(line, mark); !ok || !l.far.learn(strings.TrimSuffix(word, "\n")) {
+			rest.WriteString(line)
+		}
+	}
+	return l.far, strings.TrimPrefix(rest.String(), "\n")
 }
 
 // Whatever shell a user has there runs the command, and may not be like sh.
@@ -227,16 +240,24 @@ func TestFloeIsFoundFromAnyLoginShell(t *testing.T) {
 				cmd.Args = []string{shell, "-f", "-c", cmd.Args[2]}
 			}
 			out, _ := cmd.CombinedOutput()
-			return strings.TrimSpace(string(out))
+			return string(out)
 		}
 		for _, at := range []string{"path/floe", "usr/local/bin/floe", "opt/homebrew/bin/floe", "home/linuxbrew/.linuxbrew/bin/floe", "me and you/.local/bin/floe"} {
 			root := t.TempDir()
 			putScript(t, filepath.Join(root, at))
-			if got := run(root, filepath.Join(root, "me and you")); got != "found bridge" {
+			got := run(root, filepath.Join(root, "me and you"))
+			far, rest := told(t, got)
+			if rest != "found bridge\n" {
 				t.Errorf("%s, floe in %s: %q", name, at, got)
 			}
+			if want := (Floe{Path: filepath.Join(root, at), Own: strings.Contains(at, ".local"), Link: script, Release: "found version"}); len(far.Floes) != 1 || far.Floes[0] != want {
+				t.Errorf("%s, floe in %s: told of %+v", name, at, far.Floes)
+			}
+			if far.System == "" || far.Processor == "" {
+				t.Errorf("%s: told of %+v", name, far)
+			}
 		}
-		if got := run(t.TempDir(), t.TempDir()); got != mark+missing {
+		if got := run(t.TempDir(), t.TempDir()); !strings.HasSuffix(got, "\n"+mark+missing+"\n") {
 			t.Errorf("%s, no floe: %q", name, got)
 		}
 	}

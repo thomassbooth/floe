@@ -273,7 +273,8 @@ func TestRemoteFindsFloeOffThePath(t *testing.T) {
 
 func TestRemoteWithoutFloeSaysSo(t *testing.T) {
 	m := newFarMachine(t, "")
-	tm := m.open(options{w: 200})
+	tm := launchWith(t, options{w: 200, h: 30, env: append(m.near, "FLOE_TESTED="+binary), binary: "/bin/sh",
+		args: []string{"-c", `"$FLOE_TESTED" --remote workbox </dev/null`}})
 	tm.waitExit()
 	tm.waitFor("floe is not installed on workbox")
 	noServerHere(t, tm)
@@ -326,7 +327,9 @@ func TestRemoteLeavesAServerOfAnotherReleaseAlone(t *testing.T) {
 
 	newer := m.open(options{w: 200, binary: buildRelease(t, "v1.1.0")})
 	newer.waitExit()
-	newer.waitFor("floe on workbox is v1.0.0, but this is floe v1.1.0")
+	newer.waitFor("floe on workbox is v1.0.0, in ")
+	newer.waitFor("this one is v1.1.0")
+	newer.waitFor("floe did not put it there") // the rest wraps
 	if s := newer.screen(); strings.Contains(s, "kill-server") || strings.Contains(s, "[y/N]") {
 		t.Errorf("it offers to stop the server there:\n%s", s)
 	}
@@ -334,8 +337,12 @@ func TestRemoteLeavesAServerOfAnotherReleaseAlone(t *testing.T) {
 	// Upgraded there, but its server still runs.
 	m.write("path", filepath.Dir(m.install(buildRelease(t, "v1.1.0"))))
 	newer = m.open(options{w: 200, binary: buildRelease(t, "v1.1.0")})
+	newer.waitFor("Restart floe on workbox, to go from v1.0.0 to v1.1.0?")
+	newer.waitFor("Go ahead? [y/N]")
+	t.Logf("asking:\n%s", newer.screen())
+	newer.typeLine("")
 	newer.waitExit()
-	newer.waitFor("the floe server running on workbox is still v1.0.0, though floe there is v1.1.0 by now")
+	newer.waitFor("floe on workbox was left as it is")
 
 	if serverPID(t, m.run) != before {
 		t.Error("the server there was replaced")

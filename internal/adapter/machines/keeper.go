@@ -38,6 +38,8 @@ type Machine struct {
 	Here   bool
 	// Host is which machine it is, as far as a connection has told.
 	Host domain.MachineID
+	// Need is what it takes in a NoFloe or OtherFloe, or nil if that is not known.
+	Need *Need
 	// Link is nil unless the machine is Connected.
 	Link Link
 }
@@ -48,7 +50,9 @@ type Keeper struct {
 	file *File
 	here domain.MachineID
 	// dial connects quietly, or with stderr has ssh ask on the terminal.
-	dial    func(ctx context.Context, address string, stderr io.Writer) (Link, error)
+	dial func(ctx context.Context, address string, stderr io.Writer) (Link, error)
+	// put installs, updates or restarts floe there, and connects.
+	put     func(ctx context.Context, e Entry, need *Need, out io.Writer) (Link, error)
 	roll    func() float64
 	changed chan struct{}
 
@@ -71,6 +75,7 @@ type kept struct {
 	entry   Entry
 	state   State
 	problem string
+	need    *Need
 	link    Link
 	id      domain.MachineID
 	// asked is set from the user wanting the machine until run tries it, and
@@ -87,7 +92,7 @@ type kept struct {
 // changes. here is this machine.
 func Keep(file *File, connector Connector, here domain.MachineID) *Keeper {
 	k := newKeeper(file, here, func(ctx context.Context, address string, stderr io.Writer) (Link, error) {
-		c, err := connector.connect(ctx, address, func() (*ssh.Link, error) {
+		c, err := connector.connect(ctx, address, stderr == nil, func() (*ssh.Link, error) {
 			if stderr != nil {
 				return ssh.DialAlone(ctx, address, stderr)
 			}
@@ -98,6 +103,13 @@ func Keep(file *File, connector Connector, here domain.MachineID) *Keeper {
 		}
 		return c, nil
 	})
+	k.put = func(ctx context.Context, e Entry, need *Need, out io.Writer) (Link, error) {
+		c, err := connector.Install(ctx, e.Address, e.Name, need, true, out)
+		if err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
 	k.reload()
 	watcher := settings.Watch(settings.WatchInterval, file.path)
 	k.wg.Go(func() {
@@ -143,7 +155,7 @@ func (k *Keeper) List() ([]Machine, error) {
 	defer k.mu.Unlock()
 	out := make([]Machine, len(k.machines))
 	for i, m := range k.machines {
-		out[i] = Machine{Entry: m.entry, State: m.state, Problem: m.problem, Link: m.link, Host: m.id, Here: m.id.Same(k.here)}
+		out[i] = Machine{Entry: m.entry, State: m.state, Problem: m.problem, Link: m.link, Host: m.id, Here: m.id.Same(k.here), Need: m.need}
 		for _, o := range k.machines {
 			if o != m && m.id.Same(o.id) {
 				out[i].SameAs = o.entry.Name
@@ -237,7 +249,7 @@ func (k *Keeper) Connect(id string) {
 		return
 	}
 	m.asked = true
-	m.state, m.problem = Connecting, ""
+	m.state, m.problem, m.need = Connecting, "", nil
 	select {
 	case m.wake <- struct{}{}:
 	default:
@@ -248,29 +260,66 @@ func (k *Keeper) Connect(id string) {
 // Login connects to a machine with ssh asking on the terminal, which must be
 // free for it. What ssh says goes to stderr.
 func (k *Keeper) Login(id string, stderr io.Writer) error {
+	m, e, ctx, done, err := k.withUser(id)
+	if err != nil {
+		return err
+	}
+	defer done()
+	link, err := k.dial(ctx, e.Address, stderr)
+	if err != nil {
+		state, problem := judge(err)
+		k.fail(m, state, problem, NeedOf(err))
+		return errors.New(problem)
+	}
+	return k.give(m, link)
+}
+
+// Install does what the Need of a machine asks for, which the user agreed to,
+// and connects to it. The terminal is as for Login. An error says all that the
+// user needs, and wraps context.Canceled if they gave up.
+func (k *Keeper) Install(ctx context.Context, id string, need *Need, out io.Writer) error {
+	m, e, own, done, err := k.withUser(id)
+	if err != nil {
+		return err
+	}
+	defer done()
+	defer context.AfterFunc(ctx, done)()
+	state := k.stateOf(m)
+	link, err := k.put(own, e, need, out)
+	if err != nil {
+		problem := need.verbNoun() + " failed; enter looks at it again"
+		if errors.Is(err, context.Canceled) {
+			problem = need.verbNoun() + " was not finished"
+		}
+		if found := NeedOf(err); found != nil {
+			state, _ = judge(err)
+			need = found
+		}
+		k.fail(m, state, problem, need)
+		return err
+	}
+	return k.give(m, link)
+}
+
+// withUser is for what waits for the user, which GiveUpLogin ends.
+func (k *Keeper) withUser(id string) (m *kept, e Entry, ctx context.Context, done func(), err error) {
 	k.mu.Lock()
-	m := k.find(id)
-	if m == nil {
-		k.mu.Unlock()
-		return errGone
+	defer k.mu.Unlock()
+	if m = k.find(id); m == nil {
+		return nil, Entry{}, nil, nil, errGone
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	k.giveUp = cancel
-	address := m.entry.Address
-	k.mu.Unlock()
-	defer func() {
+	return m, m.entry, ctx, func() {
 		k.mu.Lock()
 		k.giveUp = nil
 		k.mu.Unlock()
 		cancel()
-	}()
+	}, nil
+}
 
-	link, err := k.dial(ctx, address, stderr)
-	if err != nil {
-		state, problem := judge(err)
-		k.set(m, state, problem, nil)
-		return errors.New(problem)
-	}
+// give hands a link that took the user to the goroutine of its machine.
+func (k *Keeper) give(m *kept, link Link) error {
 	// By the time this returns it must no longer be one that needs a login.
 	k.set(m, Connecting, "", nil)
 	select {
@@ -311,7 +360,7 @@ func (k *Keeper) run(m *kept, address string) {
 		login := false
 		if err != nil {
 			state, problem := judge(err)
-			if !k.set(m, state, problem, nil) {
+			if !k.fail(m, state, problem, NeedOf(err)) {
 				continue
 			}
 			link, login = k.rest(m, &again), true
@@ -429,7 +478,19 @@ func (k *Keeper) answer(m *kept) {
 func (k *Keeper) set(m *kept, state State, problem string, link Link) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	return k.setLocked(m, state, problem, nil, link)
+}
+
+// fail is set for a connection that could not be made, with what it takes.
+func (k *Keeper) fail(m *kept, state State, problem string, need *Need) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.setLocked(m, state, problem, need, nil)
+}
+
+func (k *Keeper) setLocked(m *kept, state State, problem string, need *Need, link Link) bool {
 	defer k.signal()
+	m.need = need
 	if m.asked && link == nil {
 		m.state, m.problem, m.link = Connecting, "", nil
 		return false

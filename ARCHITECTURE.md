@@ -76,6 +76,7 @@ flowchart TB
         opener["<b>opener</b>"]
         machines["<b>machines</b><br/>saved machines and<br/>connections to them"]
         ssh["<b>ssh</b>"]
+        release["<b>release</b><br/>downloads of floe"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
         process["<b>process</b>"]
@@ -103,11 +104,11 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & opener & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & process & profile
     cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
-    machines --> remote & ssh & settings & atomicfile & domain
+    machines --> remote & ssh & release & settings & atomicfile & domain
     terminal --> domain & harness & lifecycle & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
@@ -129,7 +130,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentdialog,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,opener,hooks,worktree,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -142,7 +143,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -293,6 +294,26 @@ flowchart LR
   client asks that server to show it, and the screen changes only once the
   layout with that window and its screens are here. Here the user means what they
   type for the target, so it is held until then.
+
+**Floe there.** Before the bridge starts, the command that finds floe there also
+tells of the machine and of every floe on it (`ssh/find.go`). If there is none,
+or it or its server is another build, the error carries that as a
+`machines.Need` (`machines/need.go`), which decides without asking anyone else
+whether to install, update or restart floe there or to leave it, and has the
+texts. Only `Keeper.Install`, after a yes, acts on it.
+
+- `adapter/release` downloads the binary for another platform to this machine, and
+  the same platform gets this very file. `ssh.Install` then does all else in one
+  connection: a script (`ssh/install.go`) reads that many bytes into a temporary
+  file beside `~/.local/bin/floe`, checks their number, runs it once for its
+  version, renames it into place and becomes its bridge.
+- `floe bridge replace` first stops the server there if that is an older
+  release, the way `floe kill-server` does. A plain `floe bridge`, which is all that
+  background connections run, never does.
+- A server of another build still answers what it runs (`remote.Survey`), which
+  is how the question can say what stops.
+- What other machines' startup files, ssh or floes print is cleaned of control
+  characters before it reaches the terminal.
 
 **Which machine.** The server's `Welcome` says which one it is on, with an ID
 that `store.Machine` makes from a random value in the state directory and the

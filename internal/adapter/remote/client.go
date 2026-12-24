@@ -189,19 +189,27 @@ func (c *Client) signal() {
 }
 
 // Survey asks the server over rwc, of any build, what it runs besides shells at
-// their prompt. known is false if it cannot say, as one older than the question.
-func Survey(rwc io.ReadWriteCloser) (running []string, known bool, err error) {
+// their prompt.
+func Survey(rwc io.ReadWriteCloser) (Surveyed, error) {
 	conn := protocol.NewConn(rwc)
 	defer conn.Close()
 	if err := conn.Send(protocol.Hello{Version: protocol.Version, Survey: true}); err != nil {
-		return nil, false, fmt.Errorf("ask the floe server what it runs: %w", err)
+		return Surveyed{}, fmt.Errorf("ask the floe server what it runs: %w", err)
 	}
 	m, err := conn.Receive()
 	if err != nil {
-		return nil, false, fmt.Errorf("ask the floe server what it runs: %w", err)
+		return Surveyed{}, fmt.Errorf("ask the floe server what it runs: %w", err)
 	}
 	welcome, _ := m.(protocol.Welcome)
-	return welcome.Running, welcome.Surveyed, nil
+	return Surveyed{Release: welcome.Release, Running: welcome.Running, Known: welcome.Surveyed}, nil
+}
+
+// Surveyed is what a server says of itself. Known is false if it cannot say what
+// it runs, as one older than the question.
+type Surveyed struct {
+	Release string
+	Running []string
+	Known   bool
 }
 
 // Apply queues a command without blocking. A failure comes as CommandFailed.
