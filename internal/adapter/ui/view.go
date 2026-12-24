@@ -45,6 +45,7 @@ type view struct {
 	// how long that history was, so new output does not move the view.
 	scroll map[domain.PaneID]int
 	seen   map[domain.PaneID]int
+	folds  folds
 	// listening is off from hearing that a pane changed until the next draw,
 	// which shows whatever else changes before it. So a view that is not drawn
 	// hears no more than once.
@@ -66,6 +67,7 @@ func newView(id string, backend Backend, machine Machine) *view {
 	return &view{
 		id: id, backend: backend, machine: machine, listening: true,
 		scroll: make(map[domain.PaneID]int), seen: make(map[domain.PaneID]int),
+		folds: folds{sessions: make(map[domain.SessionID]bool)},
 	}
 }
 
@@ -293,7 +295,7 @@ func (m *Model) parted(v *view, err error, from Backend) tea.Cmd {
 		return nil
 	}
 	left := newView(v.id, nowhere{}, v.machine)
-	left.gone, left.host = from, v.host
+	left.gone, left.host, left.folds.machine = from, v.host, v.folds.machine
 	m.views[v.id] = left
 	if v != m.view {
 		return nil

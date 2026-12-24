@@ -21,6 +21,8 @@ type machineRow struct {
 	focused          bool
 	// open is set for the heading of the machine on the screen.
 	open bool
+	// away is how many agents are folded away under a heading.
+	away int
 	// show is how many of the lines show.
 	show int
 }
@@ -63,6 +65,7 @@ func (m Model) machinesLayout() sidebarView {
 			case r.isMachine() && len(r.lines) > 0:
 				machines++
 			}
+			agents += r.away
 			continue
 		}
 		if gapBefore(rows, i) {
@@ -108,7 +111,7 @@ func (m Model) machineSidebarRows(low bool) []machineRow {
 	for _, v := range m.around() {
 		machine := len(rows)
 		head := machineRow{to: sidebarTarget{on: v}, machine: machine, session: machine, open: v == m.view}
-		if !low || v != m.view || machine > 0 {
+		if !low || v != m.view || machine > 0 || m.machineFolded(v) {
 			head.lines = []string{m.headingOf(v)}
 		}
 		rows = append(rows, head)
@@ -117,10 +120,15 @@ func (m Model) machineSidebarRows(low bool) []machineRow {
 		}
 		now := m.now().Add(v.clockAhead)
 		for _, g := range m.sessionGroups(v) {
+			windows, away := m.unfolded(v, g)
+			if len(windows) == 0 && m.machineFolded(v) {
+				rows[machine].away += away
+				continue
+			}
 			session := len(rows)
 			to := sidebarTarget{on: v, session: g.id}
-			rows = append(rows, machineRow{lines: []string{m.sessionHeading(v, g)}, to: to, machine: machine, session: session})
-			for _, w := range g.windows {
+			rows = append(rows, machineRow{lines: []string{m.sessionHeading(v, g)}, to: to, machine: machine, session: session, away: away})
+			for _, w := range windows {
 				to.window = w.ID
 				// The time orders those that need someone.
 				w.Agent.Since = agentAt{on: v, WindowInfo: domain.WindowInfo{Agent: w.Agent}}.since()
@@ -152,7 +160,7 @@ func gapBefore(rows []machineRow, i int) bool {
 	if last < 0 {
 		return false
 	}
-	below := func(r machineRow) bool { return r.isAgent() && r.show > 0 && r.machine == i }
+	below := func(r machineRow) bool { return !r.isMachine() && r.show > 0 && r.machine == i }
 	return !rows[last].isMachine() || slices.ContainsFunc(rows, below)
 }
 
@@ -236,7 +244,8 @@ func fitRows(rows []machineRow, room int, low bool) {
 		take(i, 1)
 	}
 	for i, r := range rows {
-		if r.isAgent() && r.show == 0 {
+		// A heading with agents folded away says something on its own.
+		if (r.isAgent() || !r.isMachine() && r.away > 0) && r.show == 0 {
 			take(i, len(r.lines))
 		}
 	}
@@ -259,5 +268,13 @@ func (m Model) headingOf(v *view) string {
 	if v == m.view {
 		name = name.Foreground(m.theme.Accent).Bold(true)
 	}
-	return m.ruledHeading(m.nameOf(v), m.troubleOf(v), name)
+	beside := m.troubleBeside(v)
+	if beside == "" && m.machineFolded(v) {
+		var counts agentCounts
+		for _, g := range m.sessionGroups(v) {
+			counts = counts.plus(g.counts)
+		}
+		beside = counts.render(lipgloss.NewStyle().Background(m.theme.SidebarBg), m.theme, false)
+	}
+	return m.ruledHeading(m.foldArrow(sidebarTarget{on: v}), m.nameOf(v), beside, name)
 }

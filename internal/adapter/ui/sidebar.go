@@ -89,6 +89,12 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 	if button != tea.MouseLeft {
 		return nil
 	}
+	to, ok := m.sidebarLayout().rows[p.Y]
+	if ok && p.X == foldColumn && m.foldable(to) {
+		m.lastClick = click{}
+		m.toggleFold(to)
+		return nil
+	}
 	// The first click switches sessions, which can scroll a full sidebar, so
 	// the second counts for the session the first was on.
 	first := m.lastClick.session
@@ -96,7 +102,6 @@ func (m *Model) sidebarClick(p domain.Point, button tea.MouseButton) tea.Cmd {
 		m.renameListed(first)
 		return nil
 	}
-	to, ok := m.sidebarLayout().rows[p.Y]
 	switch {
 	case !ok:
 	case to.session == 0:
@@ -242,7 +247,7 @@ func (m Model) sidebarHeading(at sidebarTarget, name string, counts agentCounts,
 		style = style.Background(m.theme.Accent).Foreground(m.theme.BadgeFg)
 	}
 	label := style.Render(ansi.Truncate(name, room, "…"))
-	return fill(panel.Render(" ")+label, right+panel.Render(" "), panel)
+	return fill(m.foldArrow(at)+label, right+panel.Render(" "), panel)
 }
 
 func (m Model) sidebarEntry(w domain.WindowView, now time.Time) []string {

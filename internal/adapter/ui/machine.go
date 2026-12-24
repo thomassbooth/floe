@@ -54,20 +54,33 @@ func (m Model) machineLabel(width int) string {
 // machineHeading is a line across the sidebar, unlike the headings of sessions
 // below it.
 func (m Model) machineHeading() string {
-	return m.ruledHeading(m.machine.Name, m.machineTrouble(), lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg))
+	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
+	return m.ruledHeading(panel.Render(" "), m.machine.Name, m.troubleBeside(m.view), panel)
 }
 
-func (m Model) ruledHeading(name, trouble string, style lipgloss.Style) string {
+// troubleBeside is what goes at the end of the heading of a machine that is not
+// connected, or "".
+func (m Model) troubleBeside(v *view) string {
+	trouble := m.troubleOf(v)
+	if trouble == "" {
+		return ""
+	}
+	return lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.Error).Bold(true).Render(trouble)
+}
+
+// ruledHeading has first in its first cell, and beside, if any, at the end of the
+// line. Both are styled already.
+func (m Model) ruledHeading(first, name, beside string, style lipgloss.Style) string {
 	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
 	rule := func(n int, fg color.Color) string {
 		return panel.Foreground(fg).Render(strings.Repeat("─", max(n, 0)))
 	}
 	right := panel.Render(" ")
-	if trouble != "" {
-		right = panel.Foreground(m.theme.Error).Bold(true).Render(" " + trouble + " ")
+	if beside != "" {
+		right = right + beside + right
 	}
 	// The spaces around the name, and at least one cell of the line.
 	room := sidebarWidth - lipgloss.Width(right) - 3
-	left := style.Render(" " + fitMachine(name, room) + " ")
+	left := first + style.Render(fitMachine(name, room)+" ")
 	return left + rule(sidebarWidth-lipgloss.Width(left)-lipgloss.Width(right), m.theme.BarDim) + right
 }

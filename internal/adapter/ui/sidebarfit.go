@@ -13,9 +13,12 @@ type sidebarBlock struct {
 	to    sidebarTarget
 	// gap puts a blank line before the block.
 	gap bool
-	// entry counts the block among those "+N more" leaves out.
-	entry bool
+	// agents is how many "+N more" has to count when the block is left out: one
+	// for an agent, and for a heading those folded away under it.
+	agents int
 }
+
+func (b sidebarBlock) entry() bool { return b.to.window != 0 }
 
 // oneMachineLayout lists the sessions of the machine on the screen, for when
 // there is no other.
@@ -35,13 +38,16 @@ func (m Model) oneMachineLayout() sidebarView {
 		if g.front {
 			head = len(blocks)
 		}
-		blocks = append(blocks, sidebarBlock{lines: []string{m.sessionHeading(m.view, g)}, to: to, gap: len(blocks) > 0})
-		for _, w := range g.windows {
+		windows, away := m.unfolded(m.view, g)
+		// Sessions with nothing below them go together.
+		gap := len(blocks) > 0 && (len(windows) > 0 || blocks[len(blocks)-1].entry())
+		blocks = append(blocks, sidebarBlock{lines: []string{m.sessionHeading(m.view, g)}, to: to, gap: gap, agents: away})
+		for _, w := range windows {
 			if w.Focused {
 				focused = len(blocks)
 			}
 			to.window = w.ID
-			blocks = append(blocks, sidebarBlock{lines: m.sidebarEntry(w, now), to: to, gap: true, entry: true})
+			blocks = append(blocks, sidebarBlock{lines: m.sidebarEntry(w, now), to: to, gap: true, agents: 1})
 		}
 	}
 	if focused < 0 {
@@ -87,7 +93,7 @@ func (m Model) oneMachineLayout() sidebarView {
 				continue
 			}
 			shown[i] = false
-			for !blocks[i].entry && i+1 < focused && blocks[i+1].entry && blocks[i+1].to.session == blocks[i].to.session {
+			for !blocks[i].entry() && i+1 < focused && blocks[i+1].entry() && blocks[i+1].to.session == blocks[i].to.session {
 				i++
 				shown[i] = false
 			}
@@ -111,12 +117,12 @@ func (m Model) oneMachineLayout() sidebarView {
 		if gap {
 			rows++
 		}
-		if !b.entry {
+		if !b.entry() {
 			next := i + 1
 			for next < len(blocks) && !shown[next] {
 				next++
 			}
-			if next < len(blocks) {
+			if next < len(blocks) && blocks[next].entry() {
 				rows += fits(next)
 				if blocks[next].gap {
 					rows++
@@ -125,9 +131,7 @@ func (m Model) oneMachineLayout() sidebarView {
 		}
 		full = full || len(v.lines)+rows > limit
 		if !shown[i] || full {
-			if b.entry {
-				hidden++
-			}
+			hidden += b.agents
 			continue
 		}
 		first = false
