@@ -134,6 +134,13 @@ func countAgents(list []domain.WindowInfo, session domain.SessionID) agentCounts
 	return c
 }
 
+func (c agentCounts) plus(o agentCounts) agentCounts {
+	return agentCounts{
+		blocked: c.blocked + o.blocked, failed: c.failed + o.failed, quiet: c.quiet + o.quiet,
+		done: c.done + o.done, working: c.working + o.working,
+	}
+}
+
 // render writes the non-zero counts, such as "? 1  ✓ 2  • 3". With plain
 // set it uses base alone, for text on a highlight.
 func (c agentCounts) render(base lipgloss.Style, t theme.Theme, plain bool) string {
