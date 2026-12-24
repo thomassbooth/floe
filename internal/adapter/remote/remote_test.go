@@ -31,6 +31,8 @@ type fakeLocal struct {
 	// text is on the screen of pane 1, or else how far it is scrolled up.
 	text atomic.Value
 	gone atomic.Bool
+	// silent has what SetSilent was told.
+	silent chan bool
 
 	detachOnce, closeOnce sync.Once
 }
@@ -44,6 +46,7 @@ func newFakeLocal() *fakeLocal {
 		closed:  make(chan struct{}),
 
 		outdated: make(chan domain.PaneID, 1),
+		silent:   make(chan bool, 64),
 	}
 }
 
@@ -62,6 +65,8 @@ func (f *fakeLocal) Changed() <-chan struct{}    { return f.changed }
 func (f *fakeLocal) emit(ev domain.Event)        { f.events <- ev }
 
 func (f *fakeLocal) TakeChanged() []domain.PaneID { return []domain.PaneID{<-f.outdated} }
+
+func (f *fakeLocal) SetSilent(silent bool) { f.silent <- silent }
 
 func (f *fakeLocal) show(text string) {
 	f.text.Store(text)
@@ -136,7 +141,7 @@ func newRig(t *testing.T, build string, opts ...func(*Server)) *rig {
 		f := newFakeLocal()
 		r.locals <- f
 		return f
-	}, func() ([]string, bool) { return []string{"1:1  vim"}, true }, fakeRecord("server"), build, "v9.9.9")
+	}, func() ([]string, bool) { return []string{"1:1  vim"}, true }, fakeRecord("server"), build, "v9.9.9", "machine-1")
 	r.server.drainTimeout = 100 * time.Millisecond
 	for _, opt := range opts {
 		opt(r.server)

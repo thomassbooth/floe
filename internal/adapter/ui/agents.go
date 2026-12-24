@@ -219,7 +219,7 @@ func (m *Model) agentsChanged(list []domain.WindowInfo) {
 	}
 	unseen = sortAgents(unseen)
 	first := unseen[0]
-	text := alertText(first, false)
+	text := alertText(first, "", false)
 	if more := len(unseen) - 1; more > 0 {
 		text += fmt.Sprintf(" · %d more", more)
 	}
@@ -235,7 +235,7 @@ func (m Model) notifyDesktop(w domain.WindowInfo) tea.Cmd {
 	if !m.notify {
 		return nil
 	}
-	return tea.Raw(desktopNotification(alertText(w, true)))
+	return tea.Raw(desktopNotification(alertText(w, m.machine.Name, true)))
 }
 
 func (m Model) looksAt(w domain.WindowInfo) bool {
@@ -247,11 +247,15 @@ const maxAlertReason = 40
 
 // alertText is such as "claude in work:2 needs you". With full set it has all
 // that a blocked agent asks, or why one failed, for a notification read away from
-// the screen.
-func alertText(w domain.WindowInfo, full bool) string {
+// the screen, and names the machine if there is one to name.
+func alertText(w domain.WindowInfo, machine string, full bool) string {
+	place := w.Target()
+	if machine != "" {
+		place += " on " + machine
+	}
 	switch {
 	case w.Agent.Failed:
-		text := fmt.Sprintf("%s in %s failed", agentName(w), w.Target())
+		text := fmt.Sprintf("%s in %s failed", agentName(w), place)
 		why := w.Agent.Message
 		if !full {
 			why = ansi.Truncate(why, maxAlertReason, "…")
@@ -261,15 +265,15 @@ func alertText(w domain.WindowInfo, full bool) string {
 		}
 		return text
 	case w.Agent.State == domain.AgentQuiet:
-		text := fmt.Sprintf("%s in %s went quiet", agentName(w), w.Target())
+		text := fmt.Sprintf("%s in %s went quiet", agentName(w), place)
 		if full {
 			text += ": it is done, or waiting for an answer"
 		}
 		return text
 	case w.Agent.State != domain.AgentBlocked:
-		return fmt.Sprintf("%s in %s is done", agentName(w), w.Target())
+		return fmt.Sprintf("%s in %s is done", agentName(w), place)
 	}
-	text := fmt.Sprintf("%s in %s needs you", agentName(w), w.Target())
+	text := fmt.Sprintf("%s in %s needs you", agentName(w), place)
 	if full && w.Agent.Message != "" {
 		text += ": " + w.Agent.Message
 	}

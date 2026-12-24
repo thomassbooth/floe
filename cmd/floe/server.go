@@ -58,16 +58,16 @@ func runServer(args []string) error {
 		ready(err.Error())
 		log.Print(err)
 		logs.flush()
-		return loggedError{err}
+		return toldError{err}
 	}
 	return nil
 }
 
-// loggedError is in the server log already. Printing it as well could wait
-// for a stuck disk forever.
-type loggedError struct{ error }
+// toldError is known already: from the server log, where printing it as well
+// could wait for a stuck disk forever, or at the other end of a bridge.
+type toldError struct{ error }
 
-func (e loggedError) Unwrap() error { return e.error }
+func (e toldError) Unwrap() error { return e.error }
 
 func serve(ready func(string), logs *serverLog) error {
 	// The server has no terminal; only SIGTERM, from kill-server, stops it.
@@ -103,6 +103,10 @@ func serve(ready func(string), logs *serverLog) error {
 	if err != nil {
 		return err
 	}
+	machine, err := store.Machine()
+	if err != nil {
+		log.Print(err)
+	}
 	shell, err := terminal.DefaultShell()
 	if err != nil {
 		return err
@@ -137,7 +141,7 @@ func serve(ready func(string), logs *serverLog) error {
 
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
-	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, recordAs("server"), build, release())
+	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, recordAs("server"), build, release(), machine)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, listener) }()
 

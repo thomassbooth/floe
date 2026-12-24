@@ -23,6 +23,8 @@ type LocalClient interface {
 	TakeChanged() []domain.PaneID
 	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
 	State(id domain.PaneID) (domain.PaneState, bool)
+	// SetSilent says whether the client's machine has stopped answering.
+	SetSilent(silent bool)
 	Close()
 }
 
@@ -38,6 +40,8 @@ type Server struct {
 	record       Record
 	build        string
 	release      string
+	machine      domain.MachineID
+	pingEvery    time.Duration
 	helloTimeout time.Duration
 	// drainTimeout lets connections pass on their last events on shutdown.
 	drainTimeout time.Duration
@@ -54,14 +58,17 @@ type Server struct {
 }
 
 // NewServer returns a server that lets in only clients of the same build. Any
-// other may ask for a survey: what stopping the server would end.
-func NewServer(connect func() LocalClient, survey func() (running []string, known bool), record Record, build, release string) *Server {
+// other may ask for a survey: what stopping the server would end. It tells all
+// of them which machine it is on.
+func NewServer(connect func() LocalClient, survey func() (running []string, known bool), record Record, build, release string, machine domain.MachineID) *Server {
 	return &Server{
 		connect:      connect,
 		survey:       survey,
 		record:       record,
 		build:        build,
 		release:      release,
+		machine:      machine,
+		pingEvery:    pingInterval(),
 		helloTimeout: defaultHelloTimeout,
 		drainTimeout: defaultDrainTimeout,
 		conns:        make(map[*protocol.Conn]bool),
@@ -84,14 +91,15 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			}
 			return fmt.Errorf("accept: %w", err)
 		}
-		conn := protocol.NewConn(c)
+		p := &pulse{every: s.pingEvery, pings: serverPings}
+		conn := protocol.NewConn(hearing{c, p})
 		if !s.track(conn) {
 			_ = conn.Close()
 			return nil
 		}
 		s.wg.Go(func() {
 			defer s.untrack(conn)
-			s.serve(conn, c)
+			s.serve(conn, c, p)
 		})
 	}
 }
@@ -140,7 +148,7 @@ func (s *Server) shutdown() {
 	}
 }
 
-func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
+func (s *Server) serve(conn *protocol.Conn, c net.Conn, p *pulse) {
 	defer conn.Close()
 	_ = c.SetReadDeadline(time.Now().Add(s.helloTimeout))
 	if err := s.greet(conn); err != nil {
@@ -162,6 +170,20 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 	wg.Go(func() { forwardEvents(conn, client) })
 	screens := newScreens(conn, client)
 	wg.Go(func() { screens.run(done) })
+	p.changed = client.SetSilent
+	pings := false
+	// Sent from aside, so that a link too slow for it never holds up keys.
+	pong := make(chan struct{}, 1)
+	wg.Go(func() {
+		for {
+			select {
+			case <-pong:
+				_ = conn.Send(protocol.Pong{})
+			case <-done:
+				return
+			}
+		}
+	})
 
 	for {
 		m, err := conn.Receive()
@@ -169,6 +191,15 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn) {
 			return
 		}
 		switch m := m.(type) {
+		case protocol.Ping:
+			select {
+			case pong <- struct{}{}:
+			default:
+			}
+			if !pings {
+				pings = true
+				wg.Go(func() { p.run(done, nil) })
+			}
 		case protocol.Apply:
 			client.Apply(m.Command)
 		case protocol.CommandRequest:
@@ -210,7 +241,7 @@ func (s *Server) greet(conn *protocol.Conn) error {
 	hello, ok := m.(protocol.Hello)
 	if hello.Survey {
 		running, known := s.survey()
-		if err := conn.Send(protocol.Welcome{Release: s.release, Surveyed: known, Running: running}); err != nil {
+		if err := conn.Send(protocol.Welcome{Release: s.release, Machine: s.machine, Surveyed: known, Running: running}); err != nil {
 			return err
 		}
 		return errSurveyed
@@ -222,7 +253,7 @@ func (s *Server) greet(conn *protocol.Conn) error {
 	case hello.Version != protocol.Version, hello.Build != s.build:
 		refusal = ErrOtherBuild.Error()
 	}
-	if err := conn.Send(protocol.Welcome{Err: refusal, Release: s.release}); err != nil {
+	if err := conn.Send(protocol.Welcome{Err: refusal, Release: s.release, Machine: s.machine}); err != nil {
 		return err
 	}
 	if refusal != "" {

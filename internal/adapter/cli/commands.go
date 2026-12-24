@@ -25,6 +25,8 @@ type command struct {
 	script bool
 	// hidden leaves another name of a listed command out of floe help.
 	hidden bool
+	// remote marks a command that --remote can come before.
+	remote bool
 	run    func(args []string) error
 }
 
@@ -68,9 +70,11 @@ const exitCodesHelp = `Exit codes:
   124  timed out
   130  interrupted, as by ctrl+c`
 
-const usageHead = `usage: floe [COMMAND] [ARGUMENTS]
+const usageHead = `usage: floe [--remote HOST] [COMMAND] [ARGUMENTS]
 
-With no command, attach to the floe server, starting it if needed.
+With no command, attach to the floe server, starting it if needed. With
+--remote that is the server on another machine, reached with ssh, which takes
+HOST; only no command, attach and new work there.
 Run "floe COMMAND --help" for what a command takes.
 `
 
@@ -109,6 +113,9 @@ func (a *App) findCommand(name string) (command, bool) {
 // Run runs the command args names, with its arguments; args must not be
 // empty. ExitCode turns its error into an exit code.
 func (a *App) Run(args []string) error {
+	if host, rest, ok := cutRemote(args); ok {
+		return a.runRemote(host, rest)
+	}
 	name := args[0]
 	if isHelp(name) {
 		if len(args) > 1 && !isHelp(args[1]) {
@@ -121,12 +128,56 @@ func (a *App) Run(args []string) error {
 	if !ok {
 		return unknownCommand(name, "floe help lists them")
 	}
+	if _, _, late := cutRemote(args[1:]); late && cmd.remote {
+		return usageErr(fmt.Errorf("--remote goes before the command: floe --remote HOST %s", name))
+	}
 	err := cmd.run(args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		cmd.printHelp(os.Stdout)
 		return nil
 	}
 	return err
+}
+
+// cutRemote takes --remote HOST from the front of args. host is "" if args end
+// there.
+func cutRemote(args []string) (host string, rest []string, ok bool) {
+	if len(args) == 0 {
+		return "", nil, false
+	}
+	for _, flag := range []string{"--remote", "-remote"} {
+		if host, ok := strings.CutPrefix(args[0], flag+"="); ok {
+			return host, args[1:], true
+		}
+		if args[0] == flag {
+			if len(args) == 1 {
+				return "", nil, true
+			}
+			return args[1], args[2:], true
+		}
+	}
+	return "", nil, false
+}
+
+// runRemote refuses what would act on this machine, or fail over there.
+func (a *App) runRemote(host string, args []string) error {
+	if host == "" {
+		return usageErr(errors.New("--remote takes the machine to connect to, as you would name it for ssh: floe --remote HOST"))
+	}
+	if len(args) == 0 {
+		return a.opts.Attach(host, domain.AttachSession{})
+	}
+	if !isHelp(args[0]) {
+		cmd, ok := a.findCommand(args[0])
+		if !ok {
+			return unknownCommand(args[0], "floe help lists them")
+		}
+		if !cmd.remote {
+			return usageErr(fmt.Errorf("%[1]s does not work with --remote, only attach and new do; run floe %[1]s on %[2]s itself", args[0], host))
+		}
+	}
+	a.host = host
+	return a.Run(args)
 }
 
 // unknownCommand also explains a key binding that only makes sense at a

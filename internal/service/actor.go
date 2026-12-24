@@ -21,6 +21,7 @@ const (
 	requestCommand requestKind = iota
 	requestConnect
 	requestDisconnect
+	requestSilence
 )
 
 type request struct {
@@ -28,6 +29,7 @@ type request struct {
 	client domain.ClientID
 	handle *Client        // requestConnect
 	cmd    domain.Command // requestCommand
+	silent bool           // requestSilence
 	// reply is set only for a command sent with Request.
 	reply chan<- domain.Result
 }
@@ -108,6 +110,8 @@ func (s *Service) handle(req request) {
 			s.listChanged = true
 			s.refreshArea(old)
 		}
+	case requestSilence:
+		s.server.SetClientSilent(req.client, req.silent)
 	case requestCommand:
 		if !s.clients.connected(req.client) {
 			req.answer(domain.Result{Err: errDisconnected})
@@ -118,6 +122,9 @@ func (s *Service) handle(req request) {
 			s.server.Touch(req.client)
 		}
 		switch c := req.cmd.(type) {
+		case domain.SendKey, domain.Paste:
+			// It can be unseen still, after a time without a word from the client.
+			s.seen(req.client)
 		case domain.AnswerAgent:
 			// Its result comes later, once the answer is in.
 			s.answers.start(c, req.answer)
@@ -333,9 +340,13 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 // comes back to the terminal.
 func (s *Service) terminalFocus(client domain.ClientID, focused bool) {
 	s.server.SetClientFocus(client, focused)
-	if !focused {
-		return
+	if focused {
+		s.seen(client)
 	}
+}
+
+// seen marks the window that a client has focused as seen.
+func (s *Service) seen(client domain.ClientID) {
 	sess, ok := s.clients.session(client)
 	if !ok {
 		return

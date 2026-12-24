@@ -46,6 +46,9 @@ flowchart LR
     socket["<b>socket</b><br/>where it lives,<br/>lock file"] -.- rserver
 ```
 
+The server can be on another machine, with `floe --remote`: see
+[Another machine](#another-machine).
+
 ## The layers
 
 Arrows point the way imports go: inward, towards the domain. Nothing inside
@@ -71,6 +74,7 @@ flowchart TB
         settings["<b>settings</b>"]
         socket["<b>socket</b>"]
         opener["<b>opener</b>"]
+        ssh["<b>ssh</b>"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
         process["<b>process</b>"]
@@ -98,7 +102,7 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & opener & process & profile
+    cmd --> terminal & store & settings & socket & ssh & opener & process & profile
     cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
@@ -123,7 +127,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentdialog,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,opener,hooks,worktree,process,profile outStyle
+    class terminal,store,settings,socket,ssh,opener,hooks,worktree,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -136,7 +140,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `ssh`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -209,6 +213,60 @@ binary, even if Go recorded a commit for it. In a git worktree inside another
 checkout that ignores it, such as `.claude/worktrees`, Go records the commit of
 the outer checkout and misses any changes. To try a commit on two platforms, use
 `go install github.com/thomassbooth/floe/cmd/floe@<commit>` for each.
+
+## Another machine
+
+`floe --remote HOST` differs from `floe` only in how it reaches the server.
+`cmd/floe/remotehost.go` opens the connection, and from there on it is a
+`remote.Client` like any other.
+
+```mermaid
+flowchart LR
+    subgraph here["This machine"]
+        ui2["<b>ui</b>"] --> rclient2["<b>remote.Client</b>"]
+        rclient2 --> link["<b>ssh.Link</b>"]
+        link <-->|"pipes"| ssh2(["the user's ssh"])
+    end
+    subgraph there["HOST"]
+        bridge["<b>floe bridge</b><br/>ssh.Serve"] <-->|"Unix socket"| rserver2["<b>remote.Server</b>"]
+    end
+    ssh2 <==> bridge
+```
+
+ssh runs a hidden command there, `floe bridge`, which finds or starts the server
+as any client does and copies bytes both ways. Shells print things when they
+start, so the bridge first says a line that nothing else would, with its
+version. `adapter/ssh` has both ends of that and nothing of the protocol. While
+connecting, ssh has the terminal, as it may ask for a password. After that
+what it says is only kept, to explain a connection that is lost. One `ssh.Link`
+is one connection to one machine; whoever wants more, or another after one is
+lost, calls `ssh.Dial` again.
+
+**Which machine.** The server's `Welcome` says which one it is on, with an ID
+that `store.Machine` makes from a random value in the state directory and the
+system's own ID. `ui.Machine.Elsewhere` is whether that is another than this one.
+Whatever makes sense only on one machine goes by it: the client's process ID,
+the files of `floe profile`, links to files and to localhost. The name shown is
+only what the user typed.
+
+**Whether it is there.** A connection can be dead for long without ending. So a
+client with `KeepAlive` on, which only a remote one has, pings every 5 seconds,
+and `remote.Server` answers by itself, without the service. Anything that
+arrives counts as a sign of life (`adapter/remote/pulse.go`).
+
+- After 10 seconds without one, `Client.Connected` is false. `Grid` then returns
+  the last screen, `Request` fails at once, and `Apply` drops what the user does.
+  Only what says how the client is, such as its size, still goes out. What was
+  sent just before, not knowing, does arrive if the connection comes back.
+- After 15, the server tells the service that the client is silent, and it no
+  longer counts as watching: an agent that finishes is unseen. When it is back,
+  that stays so until someone types there.
+- ssh's own keepalive ends the connection after some 45, and floe with it.
+
+Silence is counted in steps that passed, not read off a clock. Go's clock
+stands still while a Mac or a Linux machine sleeps, but need not everywhere, so a
+jump in the time of day is taken for sleep, and the other side gets its full
+time to answer once more.
 
 ## The server's log
 

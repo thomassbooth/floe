@@ -39,7 +39,16 @@ type Welcome struct {
 	// that is, a line each, leaving out shells at their prompt.
 	Surveyed bool
 	Running  []string
+	// Machine is the one the server runs on.
+	Machine domain.MachineID
 }
+
+// Ping asks for a Pong, to tell a connection that is quiet from one that is
+// dead. Only a client on another machine sends it.
+type Ping struct{}
+
+// Pong answers a Ping.
+type Pong struct{}
 
 // Apply carries a command from a client that does not wait for its result.
 // If it fails, an Event carrying CommandFailed says so.
@@ -150,6 +159,8 @@ type Recorded struct {
 
 func (Hello) message()          {}
 func (Welcome) message()        {}
+func (Ping) message()           {}
+func (Pong) message()           {}
 func (Apply) message()          {}
 func (CommandRequest) message() {}
 func (CommandReply) message()   {}

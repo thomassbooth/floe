@@ -86,3 +86,27 @@ func TestGridLinkOf(t *testing.T) {
 		}
 	}
 }
+
+func TestALinkToThisMachineIsLocal(t *testing.T) {
+	for url, want := range map[string]bool{
+		"file:///tmp/a.txt":            true,
+		"file://host/tmp/a.txt":        true,
+		"http://localhost:3000/a":      true,
+		"http://LOCALHOST.":            true,
+		"http://app.localhost:8080":    true,
+		"http://127.0.0.1":             true,
+		"http://127.1.2.3:80":          true,
+		"http://0.0.0.0:8000":          true,
+		"http://[::1]:5173/":           true,
+		"https://example.com":          false,
+		"https://localhost.example":    false,
+		"http://192.168.1.4:3000":      false,
+		"mailto:someone@example.com":   false,
+		"https://example.com/%zz":      false,
+		"https://example.com/?u=file:": false,
+	} {
+		if got := (Link{URL: url}).IsLocal(); got != want {
+			t.Errorf("%s: %v, want %v", url, got, want)
+		}
+	}
+}

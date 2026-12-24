@@ -51,7 +51,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 		if !ok {
 			continue
 		}
-		drawGrid(canvas, w.Content, grid, m.dim && !w.Focused)
+		drawGrid(canvas, w.Content, grid, uvLinks(grid.Links, m.machine), m.dim && !w.Focused)
 		m.drawSelection(canvas, w)
 		m.drawScrollMarker(canvas, w)
 		if w.Focused {
@@ -297,8 +297,7 @@ func (m Model) drawZone(scr uv.Screen, r domain.Rect) {
 // drawGrid clips to both sizes, since they differ briefly while a resize
 // reaches the pane. Dim drops bold, since some terminals make bold faint
 // text brighter.
-func drawGrid(scr uv.Screen, area domain.Rect, g domain.Grid, dim bool) {
-	links := uvLinks(g.Links)
+func drawGrid(scr uv.Screen, area domain.Rect, g domain.Grid, links []uv.Link, dim bool) {
 	toStyle := func(s domain.Style) uv.Style {
 		out := toUVStyle(s)
 		if dim {

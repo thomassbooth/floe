@@ -36,6 +36,8 @@ const (
 	sidebarText      = 3
 	// sidebarPadTop keeps the first heading off the edge of the screen.
 	sidebarPadTop = 1
+	// sidebarMinHeading is the least height at which the machine is named.
+	sidebarMinHeading = 10
 	// sidebarIndent is past a subagent's tree branch and marker.
 	sidebarIndent = sidebarText + 4
 )
@@ -235,7 +237,11 @@ func (m Model) sidebarLayout() sidebarView {
 	for range sidebarPadTop {
 		v.lines = append(v.lines, blank)
 	}
-	room, limit := height-sidebarPadTop, height
+	// On a low screen the agents matter more, and the status bar has the name.
+	if m.machine.Name != "" && height >= sidebarMinHeading {
+		v.lines = append(v.lines, m.machineHeading(), blank)
+	}
+	room, limit := height-len(v.lines), height
 	if need(len(blocks)-1) > room {
 		room--
 		limit--

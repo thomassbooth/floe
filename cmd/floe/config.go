@@ -42,13 +42,14 @@ func (s configSource) Load() ui.Config {
 	}
 }
 
-func clientOptions(src configSource) ui.Options {
+func clientOptions(src configSource, machine ui.Machine) ui.Options {
 	// Over SSH the desktop is at the other end, out of floe's reach.
 	var openLink func(string) error
 	if !overSSH() {
 		openLink = opener.Open
 	}
 	o := ui.Options{
+		Machine:  machine,
 		Config:   src.Load(),
 		Source:   src,
 		OpenLink: openLink,
