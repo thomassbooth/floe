@@ -61,10 +61,10 @@ func (*machineFix) wheel() bool { return false }
 const maxFixText = 74
 
 func (o *machineFix) layout(m Model) (panel listBox, lines []string, box domain.Rect) {
-	heading, help := o.name, "any key goes back"
+	heading, help := o.name, keyHelp{{does: "any key goes back"}}
 	switch {
 	case o.fix.Question != "":
-		heading, help = o.fix.Question, "y yes · any other key no"
+		heading, help = o.fix.Question, keyHelp{{"y", "yes"}, {"any other key", "no"}}
 	case o.failed:
 		heading = o.name + ": it did not work"
 	}
@@ -91,14 +91,13 @@ func (o *machineFix) layout(m Model) (panel listBox, lines []string, box domain.
 	b.narrow(longest+2, help)
 	from := max(min(o.top, len(text)-b.room), 0)
 	o.top = from
-	style := lipgloss.NewStyle().Background(m.theme.BarBg).Foreground(m.theme.BarFg)
-	var rows []string
+	style := panelStyle(m.theme)
+	var rows []listRow
 	for _, l := range text[from:min(from+b.room, len(text))] {
-		l = ansi.Truncate(" "+l, b.inner, "…")
-		rows = append(rows, style.Render(l+strings.Repeat(" ", max(b.inner-lipgloss.Width(l), 0))))
+		rows = append(rows, listRow{text: style.Render(ansi.Truncate(" "+l, b.inner, "…"))})
 	}
 	if len(text) > b.room {
-		help = "↑↓ more · " + help
+		help = append(keyHelp{{"↑↓", "more"}}, help...)
 	}
 	lines, _ = b.lines(heading, rows, help)
 	return b, lines, b.place(lines)

@@ -71,21 +71,20 @@ func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
 	m.workAndSecond()
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox", "buildbox")
 	// Agents of a machine that was never opened bring it.
-	tm.waitSidebar(" workbox ──")
-	tm.waitSidebar(" " + hereName() + " ──")
-	tm.waitSidebar(" buildbox ──")
+	tm.waitSidebar("  workbox ──")
+	tm.waitSidebar("  " + hereName() + " ──")
+	tm.waitSidebar("  buildbox ──")
 	tm.hosts("1:1", 1, "local", "working", "")
-	tm.waitSidebar("▌• 1 local")
-	tm.waitStatus("? 1")
-	tm.waitStatus("• 2")
+	tm.waitSidebar("▌ • local")
+	tm.waitStatus("  1 needs you")
 	t.Logf("three machines:\n%s", tm.screen())
 
 	// Straight to an agent whose window has no focus there, typing at once.
-	tm.clickSidebar(" ? 1 api")
+	tm.clickSidebar("  ? api")
 	tm.typeLine("to-api")
-	tm.goesTo(" 1 ", " workbox  work ")
-	tm.waitSidebar("▌? 1 api")
-	if y := tm.sidebarRow(" " + hereName() + " ──"); y != sidebarTop {
+	tm.goesTo("  1 ", "  workbox  work ")
+	tm.waitSidebar("▌ ? api")
+	if y := tm.sidebarRow("  " + hereName() + " ──"); y != sidebarTop {
 		t.Errorf("with another machine open, this one is on row %d", y)
 	}
 	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-api") == 2 })
@@ -93,23 +92,23 @@ func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
 
 	// Its other session, and back to this machine, whose window has the same
 	// number.
-	tm.clickSidebar(" • 1 refactor")
-	tm.waitBar(" workbox  second ")
+	tm.clickSidebar("  • refactor")
+	tm.waitBar("  workbox  second ")
 	tm.typeLine("to-refactor")
 	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-refactor") == 2 })
-	tm.clickSidebar(" • 1 local")
+	tm.clickSidebar("  • local")
 	tm.typeLine("to-local")
-	tm.goesTo(" workbox  second ", " 1 ")
+	tm.goesTo("  workbox  second ", "  1 ")
 	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "to-local") == 2 })
 	if s := tm.screen(); strings.Contains(s, "to-api") || strings.Contains(s, "to-refactor") {
 		t.Errorf("typed in the wrong place:\n%s", s)
 	}
 	// A session, to the window that has focus there.
-	tm.clickSidebar(" work ")
-	tm.goesTo(" 1 ", " workbox  work ")
-	tm.waitSidebar("▌? 1 api")
-	tm.clickSidebar(" 1 ")
-	tm.goesTo(" workbox  work ", " 1 ")
+	tm.click(3, tm.headingRow("work"))
+	tm.goesTo("  1 ", "  workbox  work ")
+	tm.waitSidebar("▌ ? api")
+	tm.click(3, tm.headingRow("1"))
+	tm.goesTo("  workbox  work ", "  1 ")
 	if out := m.mustFloe("read", "-t", "second:1"); strings.Count(out, "to-") != 2 {
 		t.Errorf("second:1 has\n%s", out)
 	}
@@ -117,21 +116,21 @@ func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
 	// It is gone by the time of the click, or never answers.
 	m.signal(syscall.SIGSTOP)
 	m.mustFloe("kill-window", "-t", "second:1")
-	tm.clickSidebar(" • 1 refactor")
+	tm.clickSidebar("  • refactor")
 	tm.waitFor("workbox does not answer")
-	if !strings.HasPrefix(tm.statusLine(), " 1 ") {
+	if !strings.HasPrefix(tm.statusLine(), "  1 ") {
 		t.Errorf("it left:\n%s", tm.screen())
 	}
 	m.signal(syscall.SIGCONT)
-	tm.waitNoSidebar(" • 1 refactor")
+	tm.waitNoSidebar("  • refactor")
 
 	tm.resize(100, 16)
 	tm.waitUntil("the new size", func(string) bool { return strings.HasSuffix(tm.lines()[0], "╮") && len(tm.lines()) == 16 })
-	tm.waitSidebar(" ? 1 api")
+	tm.waitSidebar("  ? api")
 	t.Logf("100x16:\n%s", tm.screen())
 	b.mustFloe("new", "-d", "-s", "main")
 	b.hosts("main:1", 1, "ci", "blocked", "")
-	tm.waitSidebar(" ? 1 ci")
+	tm.waitSidebar("  ? ci")
 	t.Logf("100x16, more than fit:\n%s", tm.screen())
 }
 
@@ -140,34 +139,34 @@ func TestTheNextAgentAndTheListOfAgentsCoverEveryMachine(t *testing.T) {
 	m.workAndSecond()
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
 	tm.hosts("1:1", 1, "local", "working", "")
-	tm.waitSidebar(" ? 1 api")
+	tm.waitSidebar("  ? api")
 	tm.prefix("|")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.reports(1, "blocked", "")
-	tm.waitStatus("? 2")
+	tm.waitStatus("2 need you")
 
 	tm.prefix("g")
-	tm.goesTo(" 1 ", " workbox  work ")
-	tm.waitSidebar("▌? 1 api")
+	tm.goesTo("  1 ", "  workbox  work ")
+	tm.waitSidebar("▌ ? api")
 	tm.prefix("g")
-	tm.goesTo(" workbox  work ", " 1 ")
-	tm.waitSidebar("▌? 1 local")
+	tm.goesTo("  workbox  work ", "  1 ")
+	tm.waitSidebar("▌ ? local")
 	tm.prefix("g")
-	tm.goesTo(" 1 ", " workbox  work ")
+	tm.goesTo("  1 ", "  workbox  work ")
 
 	tm.prefix("w")
-	tm.waitFor("│ Agents · 3")
-	tm.waitFor("? blocked  workbox ")
-	tm.waitFor("? blocked  " + hereName())
+	tm.waitFor(" Agents  3")
+	tm.waitFor("workbox · work:1")
+	tm.waitFor(hereName() + " · 1:1")
 	t.Logf("the list:\n%s", tm.screen())
 	x, y := tm.find("second:1")
 	tm.click(x, y)
-	tm.waitBar(" workbox  second ")
+	tm.waitBar("  workbox  second ")
 
 	// Nobody waits.
 	m.reports(1, "working", "")
 	tm.reports(1, "working", "")
-	tm.waitStatus("• 3")
+	tm.waitUntil("nobody to wait", func(string) bool { return !strings.Contains(tm.statusLine(), "need") })
 	tm.prefix("g")
 	tm.waitFor("no agent is waiting for you")
 
@@ -175,13 +174,13 @@ func TestTheNextAgentAndTheListOfAgentsCoverEveryMachine(t *testing.T) {
 		tm.resize(size[0], size[1])
 		tm.waitUntil("the new size", func(string) bool {
 			l := tm.lines()
-			return strings.HasSuffix(l[0], "╮") && strings.HasPrefix(l[len(l)-1], " workbox ")
+			return strings.HasSuffix(l[0], "╮") && strings.HasPrefix(l[len(l)-1], "  workbox ")
 		})
 		tm.prefix("w")
-		tm.waitFor(" Agents · 3")
+		tm.waitFor(" Agents  3")
 		t.Logf("%dx%d:\n%s", size[0], size[1], tm.screen())
 		tm.send("\x1b")
-		tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, " Agents · ") })
+		tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, " Agents  ") })
 	}
 }
 
@@ -192,36 +191,35 @@ func TestTheSidebarSaysHowEachMachineIsDoing(t *testing.T) {
 	b.write("ask", "")
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox", "buildbox")
 	tm.hosts("1:1", 1, "local", "working", "")
-	tm.waitSidebar(" ? 1 api")
-	tm.waitSidebar(" buildbox ──────── needs login")
+	tm.waitSidebar("  ? api")
+	tm.waitSidebar("  buildbox ─────── needs login")
 
 	m.write("off", "")
 	m.signal(syscall.SIGKILL)
-	tm.waitNoSidebar(" ? 1 api")
-	tm.waitSidebar(" workbox ──────── cannot reach")
-	tm.waitStatus("• 1")
-	if strings.Contains(tm.statusLine(), "?") {
+	tm.waitNoSidebar("  ? api")
+	tm.waitSidebar("  workbox ─────── cannot reach")
+	if strings.Contains(tm.statusLine(), "need") {
 		t.Errorf("it counts an agent that nobody can reach: %q", tm.statusLine())
 	}
 	t.Logf("one lost, one needs a login:\n%s", tm.screen())
 
 	// A click on the heading leads to the login, and from there to the machine.
-	tm.clickSidebar(" buildbox ──")
+	tm.clickSidebar("  buildbox ──")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
-	tm.waitBar(" buildbox  1 ")
+	tm.waitBar("  buildbox  1 ")
 
 	m.remove("off")
-	tm.waitSidebar(" ? 1 api")
-	tm.clickSidebar(" ? 1 api")
-	tm.goesTo(" buildbox  1 ", " workbox  work ")
+	tm.waitSidebar("  ? api")
+	tm.clickSidebar("  ? api")
+	tm.goesTo("  buildbox  1 ", "  workbox  work ")
 	// The end of the open machine hides its agents as well.
 	m.write("off", "")
 	m.signal(syscall.SIGKILL)
 	tm.waitFor(" workbox disconnected ")
-	tm.waitNoSidebar("▌? 1 api")
+	tm.waitNoSidebar("▌ ? api")
 	m.remove("off")
-	tm.waitSidebar("▌? 1 api")
+	tm.waitSidebar("▌ ? api")
 }
 
 func TestAClickOnAMachineGoesToIt(t *testing.T) {
@@ -230,19 +228,19 @@ func TestAClickOnAMachineGoesToIt(t *testing.T) {
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
 	tm.typeLine("echo left-$((1+1))")
 	tm.waitFor("left-2")
-	tm.waitSidebar(" ? 1 api")
+	tm.waitSidebar("  ? api")
 	// It was never opened, so any session there will do.
-	tm.clickSidebar(" workbox ──")
-	tm.waitBar(" workbox ")
+	tm.clickSidebar("  workbox ──")
+	tm.waitBar("  workbox ")
 	t.Logf("there:\n%s", tm.screen())
 	tm.typeLine("typed there")
 	tm.waitFor("typed there")
-	tm.clickSidebar(" " + hereName() + " ")
+	tm.clickSidebar("  " + hereName() + " ")
 	tm.waitFor("left-2")
 	// Each is as it was left.
-	tm.clickSidebar(" workbox ──")
+	tm.clickSidebar("  workbox ──")
 	tm.waitFor("typed there")
-	if s := tm.screen(); strings.Contains(s, "│ Machines") {
+	if s := tm.screen(); strings.Contains(s, " Machines ") {
 		t.Errorf("the list is in the way:\n%s", s)
 	}
 }
@@ -254,7 +252,7 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	m.machine(config, "add", "me@workbox", "--name", "twin") // shows, as the first
 	tm := m.openHere(options{w: 120, sidebar: true, config: config}, "workbox")
 	tm.waitUntil("both entries to connect", func(string) bool { return len(m.pids()) == 2 })
-	tm.waitSidebar(" ? 1 api")
+	tm.waitSidebar("  ? api")
 	// Neither entry was opened, and what was there before is no news.
 	m.reports(3, "blocked", "Allow push?")
 	tm.waitNotification("claude in second:1 on twin needs you: Allow push?")
@@ -264,14 +262,14 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	// Nor after a reconnection.
 	m.signal(syscall.SIGKILL)
 	tm.waitUntil("two more connections", func(string) bool { return len(m.pids()) == 3 })
-	tm.waitSidebar(" ? 1 refactor")
+	tm.waitSidebar("  ? refactor")
 
 	// Another terminal there is in front. This one shows workbox and leaves
 	// again, which must not keep the notification from that one.
-	tm.clickSidebar(" ? 1 refactor")
+	tm.clickSidebar("  ? refactor")
 	tm.waitUntil("workbox", func(string) bool { return strings.Contains(tm.statusLine(), " second ") })
-	tm.clickSidebar(" " + hereName() + " ")
-	tm.waitBar(" 1 ")
+	tm.clickSidebar("  " + hereName() + " ")
+	tm.waitBar("  1 ")
 	tm.send("\x1b[O") // the user turns to
 	there := launchWith(t, options{w: 100, h: 30, env: m.env, runtime: m.run, args: []string{"attach", "work"}})
 	there.waitFor(" 2 sh ")
@@ -279,7 +277,7 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	there.typeLine("echo in-$((1+1))")
 	there.waitFor("in-2")
 	m.reports(3, "working", "")
-	there.waitStatus("• 1")
+	there.waitUntil("nobody else to wait", func(string) bool { return strings.Contains(there.statusLine(), "1 needs you") })
 	m.reports(3, "blocked", "Allow merge?")
 	there.waitNotification("claude in second:1 needs you: Allow merge?")
 
@@ -290,17 +288,17 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	there.waitFor("out-2")
 	tm.says("here")
 	m.reports(3, "working", "")
-	tm.waitStatus("• 1")
+	tm.waitStatus("  1 needs you")
 	m.reports(3, "blocked", "Allow tag?")
 	tm.waitNotification("on twin needs you: Allow tag?")
 
 	// The window on the screen needs no notification.
-	tm.clickSidebar(" ? 1 refactor")
+	tm.clickSidebar("  ? refactor")
 	tm.waitUntil("workbox", func(string) bool { return strings.Contains(tm.statusLine(), " second ") })
 	m.reports(3, "working", "")
-	tm.waitSidebar("▌• 1 refactor")
+	tm.waitSidebar("▌ • refactor")
 	m.reports(3, "blocked", "Allow it all?")
-	tm.waitSidebar("▌? 1 refactor")
+	tm.waitSidebar("▌ ? refactor")
 	m.reports(1, "working", "")
 	m.reports(1, "blocked", "Last?")
 	tm.waitNotification("claude in work:1 on twin needs you: Last?")
@@ -317,8 +315,8 @@ func TestWithoutSavedMachinesTheSidebarNamesNone(t *testing.T) {
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{w: 120, sidebar: true})
 	tm.hosts("1:1", 1, "local", "working", "")
-	tm.waitSidebar("▌• 1 local")
-	if got := tm.sidebar()[sidebarTop]; !strings.HasPrefix(got, " 1 ") {
+	tm.waitSidebar("▌ • local")
+	if got := tm.sidebar()[sidebarTop]; !strings.HasPrefix(got, "  1") {
 		t.Errorf("it begins with %q", got)
 	}
 }

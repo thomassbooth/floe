@@ -3,12 +3,10 @@ package ui
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -64,7 +62,7 @@ func (s *switcher) clamp(n int) {
 	s.selected = min(max(s.selected, 0), max(n-1, 0))
 }
 
-const switcherHelp = "↑↓ select · enter switch · n new · x kill · esc close"
+var switcherHelp = keyHelp{{"enter", "switch"}, {"n", "new"}, {"x", "kill"}, {"jk", "select"}, {"esc", "close"}}
 
 func (s *switcher) press(*Model, domain.Point) (bool, bool) {
 	return true, false
@@ -84,12 +82,12 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		}
 		return fmt.Sprintf("%d windows", info.Windows)
 	}
-	plain := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	plain := panelStyle(t)
 	nameWidth, windowsWidth, agentsWidth := 4, 0, 0
 	for _, info := range list.Sessions {
 		nameWidth = max(nameWidth, lipgloss.Width(info.Name))
 		windowsWidth = max(windowsWidth, lipgloss.Width(windows(info)))
-		agentsWidth = max(agentsWidth, lipgloss.Width(countAgents(m.agents, info.ID).render(plain, t, true)))
+		agentsWidth = max(agentsWidth, lipgloss.Width(countAgents(m.agents, info.ID).render(plain, t)))
 	}
 	if agentsWidth > 0 {
 		agentsWidth += 2
@@ -98,10 +96,8 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	from, to, help := box.window(s.top, s.selected, len(list.Sessions), switcherHelp)
 	s.top = from
 	box.narrow(max(3+nameWidth+2+windowsWidth+agentsWidth+1, nameWidth+20), help)
-	inner := box.inner
-	highlight := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
 
-	var rows []string
+	var rows []listRow
 	for i, info := range list.Sessions[from:to] {
 		chosen := from+i == s.selected
 		marker := " "
@@ -110,14 +106,13 @@ func (s *switcher) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		}
 		base := plain
 		if chosen {
-			base = highlight
+			base = selectedStyle(t)
 		}
 		line := base.Render(fmt.Sprintf(" %s %-*s  %-*s", marker, nameWidth, info.Name, windowsWidth, windows(info)))
-		if counts := countAgents(m.agents, info.ID).render(base, t, chosen); counts != "" {
+		if counts := countAgents(m.agents, info.ID).render(base, t); counts != "" {
 			line += base.Render("  ") + counts
 		}
-		line = ansi.Truncate(line, inner, "…")
-		rows = append(rows, line+base.Render(strings.Repeat(" ", max(inner-lipgloss.Width(line), 0))))
+		rows = append(rows, listRow{text: line, selected: chosen})
 	}
 	lines, _ := box.lines("Sessions", rows, help)
 	box.draw(scr, lines)

@@ -23,7 +23,7 @@ func TestPastingIntoThePromptEditsTheName(t *testing.T) {
 	tm.paste("api\r\nserver\r")
 	tm.waitFor(" my api server ")
 	tm.send("s\r")
-	tm.waitFor("╭─ 1 my api servers ")
+	tm.waitFor(" 1 my api servers ")
 	if s := tm.screen(); strings.Contains(s, "not found") || strings.Count(s, "$ ") != 1 {
 		t.Fatalf("the paste reached the shell:\n%s", s)
 	}

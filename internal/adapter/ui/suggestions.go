@@ -2,14 +2,12 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -142,7 +140,7 @@ func (s *suggestions) box(m Model) (box listBox, from, to int, ok bool) {
 	if len(matching) == 0 || above < minSuggestedAt || m.width < minSuggestedW {
 		return listBox{}, 0, 0, false
 	}
-	box = listBox{theme: m.theme, border: true, room: min(maxSuggested, max(above/2-2, 3))}
+	box = listBox{theme: m.theme, margin: true, room: min(maxSuggested, max(above/2-2, 3))}
 	if box.help = len(matching) > box.room; box.help {
 		box.room--
 	}
@@ -151,13 +149,14 @@ func (s *suggestions) box(m Model) (box listBox, from, to int, ok bool) {
 	s.top = from
 
 	addressW, fromW := s.widths()
-	box.inner = min(1+addressW+2+fromW+1, m.width-4)
+	box.inner = min(1+addressW+2+fromW+1, m.width-2*(listMargin+listClear))
 	h := to - from + 2
 	if box.help {
 		h++
 	}
-	x := max(min(s.textX-2, m.width-box.inner-3), 1)
-	box.area = domain.Rect{X: x, Y: above - 1 - h, W: box.inner + 2, H: h}
+	w := box.inner + 2*listMargin
+	x := max(min(s.textX-listMargin-1, m.width-w-listClear), listClear)
+	box.area = domain.Rect{X: x, Y: above - 1 - h, W: w, H: h}
 	return box, from, to, true
 }
 
@@ -179,21 +178,18 @@ func (s *suggestions) draw(m Model, scr uv.Screen) {
 	_, fromW := s.widths()
 	addressW := box.inner - fromW - 4
 	matching := s.matching()
-	var rows []string
+	var rows []listRow
 	for i, one := range matching[from:to] {
-		style := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+		style := panelStyle(t)
 		beside := style.Foreground(t.BarDim)
 		if from+i == s.picked {
-			style = lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
+			style = selectedStyle(t)
 			beside = style
 		}
-		pad := func(s string, w int) string {
-			s = ansi.Truncate(s, w, "…")
-			return s + strings.Repeat(" ", w-lipgloss.Width(s))
-		}
-		rows = append(rows, style.Render(" "+pad(one.Address, addressW)+"  ")+beside.Render(pad(one.From, fromW)+" "))
+		text := style.Render(" "+pad(one.Address, addressW)+"  ") + beside.Render(pad(one.From, fromW)+" ")
+		rows = append(rows, listRow{text: text, selected: from+i == s.picked})
 	}
-	lines, _ := box.lines("", rows, fmt.Sprintf("+%d more", len(matching)-len(rows)))
+	lines, _ := box.lines("", rows, withHidden(len(matching)-len(rows), nil))
 	box.draw(scr, lines)
 }
 
@@ -203,7 +199,7 @@ func (s *suggestions) at(m Model, p domain.Point) (i int, inside bool) {
 	if !ok || !box.area.Contains(p.X, p.Y) {
 		return -1, false
 	}
-	if i := from + p.Y - box.area.Y - 1; i >= from && i < to && p.X > box.area.X && p.X <= box.area.X+box.inner {
+	if i := from + p.Y - box.area.Y - 1; i >= from && i < to {
 		return i, true
 	}
 	return -1, true

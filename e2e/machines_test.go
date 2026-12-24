@@ -72,7 +72,7 @@ func (tm *term) row(name, status string) {
 func (tm *term) openList() {
 	tm.t.Helper()
 	tm.prefix("r")
-	tm.waitFor("│ Machines")
+	tm.waitFor(" Machines ")
 }
 
 // waitBar waits for the status bar to begin with text and no list to be open.
@@ -80,7 +80,7 @@ func (tm *term) waitBar(text string) {
 	tm.t.Helper()
 	tm.waitUntil("the bar to begin with "+text, func(s string) bool {
 		lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-		return strings.HasPrefix(lines[len(lines)-1], text) && !strings.Contains(s, "│ Machines")
+		return strings.HasPrefix(lines[len(lines)-1], text) && !strings.Contains(s, " Machines ")
 	})
 }
 
@@ -106,7 +106,7 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 	tm.says("here")
 	tm.openList()
 	t.Logf("nothing saved:\n%s", tm.screen())
-	tm.waitFor("● " + hereName())
+	tm.waitFor(" " + hereName() + "  this machine ")
 	tm.send("a")
 	tm.waitFor("add machine")
 	t.Logf("asking for the address:\n%s", tm.screen())
@@ -117,7 +117,7 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 	tm.waitFor(" machine name  workbox")
 	t.Logf("asking for the name:\n%s", tm.screen())
 	tm.send("\r")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	if s := tm.screen(); strings.Contains(s, "here-2") {
 		t.Errorf("this machine's screen is on workbox:\n%s", s)
@@ -132,11 +132,11 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 
 	// The name on the bar opens the list.
 	tm.click(3, 29)
-	tm.row("workbox", "connected")
+	tm.row("workbox", "you are here")
 	t.Logf("connected:\n%s", tm.screen())
 	x, y := tm.find(" " + hereName() + " ")
 	tm.click(x+1, y)
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	tm.waitFor("here-2")
 	tm.says("again")
 
@@ -151,7 +151,7 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 	tm.send("\r")
 	tm.waitFor("there is a machine called workbox already")
 	tm.send("2\r")
-	tm.waitBar(" workbox2  1 ")
+	tm.waitBar("  workbox2  1 ")
 	tm.waitFor("workbox2 is the same machine as workbox")
 	tm.prefix("d")
 	tm.waitExit()
@@ -175,7 +175,7 @@ func TestAMachineIsAddedByItsPortAndUser(t *testing.T) {
 	tm.send("\x15tbooth\r")
 	tm.waitFor(" machine name  10.0.0.7")
 	tm.send("\x15workbox\r")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	raw, _ := os.ReadFile(filepath.Join(config, "floe", "machines.json"))
 	if !strings.Contains(string(raw), `"address": "tbooth@10.0.0.7:2222"`) {
 		t.Errorf("machines.json holds %s", raw)
@@ -201,7 +201,7 @@ func TestAWrongAddressCanBeCorrected(t *testing.T) {
 	tm.send("\x15workbox\r")
 	tm.row("work", "connected")
 	tm.send("\r")
-	tm.waitBar(" work  1 ")
+	tm.waitBar("  work  1 ")
 	tm.waitPrompts(1)
 }
 
@@ -232,7 +232,7 @@ func TestAMachineWithoutTheSameFloeSaysWhatToDo(t *testing.T) {
 
 	m.write("path", filepath.Dir(m.install(buildRelease(t, "v1.1.0"))))
 	tm.send("k\r")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 }
 
@@ -252,13 +252,13 @@ func TestSSHAsksOnlyWhenTheUserSelectsTheMachine(t *testing.T) {
 	ask := func() {
 		t.Helper()
 		tm.waitUntil("a password prompt alone on the screen", func(s string) bool {
-			return strings.Contains(s, "password: ") && !strings.Contains(s, "│ Machines")
+			return strings.Contains(s, "password: ") && !strings.Contains(s, " Machines ")
 		})
 	}
 	back := func() {
 		t.Helper()
 		tm.waitUntil("floe to be back", func(s string) bool {
-			return strings.Contains(s, "│ Machines") && strings.Contains(s, "first-2") && !strings.Contains(s, "password: ")
+			return strings.Contains(s, " Machines ") && strings.Contains(s, "first-2") && !strings.Contains(s, "password: ")
 		})
 	}
 
@@ -281,7 +281,7 @@ func TestSSHAsksOnlyWhenTheUserSelectsTheMachine(t *testing.T) {
 	tm.send("\r")
 	ask()
 	tm.typeLine("secret")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	tm.says("there")
 
@@ -318,14 +318,14 @@ func TestGivingUpALoginLeavesOtherConnectionsAlone(t *testing.T) {
 	tm.send("j\r")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	before := len(m.pids())
 	tm.openList()
 	tm.send("j\r")
 	tm.waitFor("password: ")
 	tm.send("\x03")
 	tm.waitFor("the login was not finished")
-	tm.row("workbox", "connected")
+	tm.row("workbox", "you are here")
 	tm.row("third", "connected")
 	if len(m.pids()) != before || len(third.pids()) != 1 {
 		t.Errorf("ssh ran again: %v, %v", m.pids(), third.pids())
@@ -337,7 +337,7 @@ func TestEachMachineKeepsItsOwnPlace(t *testing.T) {
 	m.another("buildbox", binary)
 	tm := m.openHere(options{w: 120}, "workbox", "buildbox")
 	names := []string{hereName(), "workbox", "buildbox"}
-	bars := []string{" 1   1 sh", " workbox  1   1 sh", " buildbox  1   1 sh"}
+	bars := []string{"  1   1 sh", "  workbox  1   1 sh", "  buildbox  1   1 sh"}
 	tm.says("at-0")
 	for i := 1; i < 3; i++ {
 		tm.openList()
@@ -378,7 +378,7 @@ func TestEachMachineKeepsItsOwnPlace(t *testing.T) {
 	tm.says("quick")
 	// Windows of the same number are made and closed on one alone.
 	tm.prefix("|")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.choose(names[0])
 	tm.waitBar(bars[0])
 	if s := tm.screen(); strings.Contains(s, "2 sh") {
@@ -401,7 +401,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("j\r")
-	tm.waitBar(" workbox  work ")
+	tm.waitBar("  workbox  work ")
 	tm.waitPrompts(1)
 	tm.typeLine("while read l; do echo got-$l; done")
 	tm.typeLine("one")
@@ -417,7 +417,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 	tm.row("workbox", "cannot reach")
 	t.Logf("in the list:\n%s", tm.screen())
 	tm.send("\x1b")
-	tm.waitBar(" workbox disconnected ")
+	tm.waitBar("  workbox disconnected ")
 
 	m.remove("off")
 	tm.waitUntil("it to be back", func(s string) bool { return !strings.Contains(s, "disconnected") })
@@ -429,7 +429,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 
 	// Lost while another is on the screen, and selected at once.
 	tm.choose(hereName())
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	before := len(m.pids())
 	m.signal(syscall.SIGKILL)
 	tm.openList()
@@ -438,7 +438,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 	// It seems to be there until floe notices, which takes a moment, and what is
 	// typed into that connection is lost.
 	tm.waitUntil("another ssh", func(string) bool { return len(m.pids()) > before })
-	tm.waitBar(" workbox  work ")
+	tm.waitBar("  workbox  work ")
 	tm.typeLine("three")
 	tm.waitFor("got-three")
 	if s := tm.screen(); strings.Contains(s, "got-dropped") {
@@ -453,7 +453,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 	m.mustFloe("kill-session", "work")
 	m.remove("off")
 	tm.choose("workbox") // rather than wait
-	tm.waitBar(" workbox  other ")
+	tm.waitBar("  workbox  other ")
 	tm.waitFor("session work is gone from workbox; this is other")
 	t.Logf("another session:\n%s", tm.screen())
 	tm.waitPrompts(1)
@@ -467,10 +467,10 @@ func TestAMachineWhoseServerEndsLeavesTheUserHere(t *testing.T) {
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("j\r")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	tm.typeLine("exit")
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	tm.waitFor("floe on workbox ended")
 	tm.waitFor("here-2")
 	tm.says("still")
@@ -479,7 +479,7 @@ func TestAMachineWhoseServerEndsLeavesTheUserHere(t *testing.T) {
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("j\r")
-	tm.waitBar(" workbox  ")
+	tm.waitBar("  workbox  ")
 	tm.waitPrompts(1)
 	if s := tm.screen(); strings.Contains(s, " is gone ") {
 		t.Errorf("it misses a session that was ended on purpose:\n%s", s)
@@ -496,18 +496,18 @@ func TestMachinesAreRenamedAndRemoved(t *testing.T) {
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("j\r")
-	tm.waitBar(" workbox  1 ")
+	tm.waitBar("  workbox  1 ")
 	tm.openList()
 	tm.send("r")
 	tm.waitFor(" rename machine  workbox")
 	tm.send("\x15den\r")
-	tm.row("den", "connected")
+	tm.row("den", "you are here")
 	tm.send("\x1b")
-	tm.waitBar(" den  1 ")
+	tm.waitBar("  den  1 ")
 
 	// A script's change shows too.
 	m.machine(config, "rename", "den", "study")
-	tm.waitBar(" study  1 ")
+	tm.waitBar("  study  1 ")
 	if got := m.machine(config, "list"); !strings.Contains(got, "study  workbox") {
 		t.Errorf("floe machine list: %s", got)
 	}
@@ -521,13 +521,13 @@ func TestMachinesAreRenamedAndRemoved(t *testing.T) {
 	t.Logf("removing:\n%s", tm.screen())
 	tm.send("n")
 	tm.waitUntil("it to stay", func(s string) bool { return !strings.Contains(s, "Remove study") })
-	tm.row("study", "connected")
+	tm.row("study", "you are here")
 	tm.send("x")
 	tm.waitFor("Remove study from this list?")
 	tm.send("y")
-	tm.waitUntil("it to go", func(s string) bool { return strings.Contains(s, "│ Machines") && !strings.Contains(s, " study ") })
+	tm.waitUntil("it to go", func(s string) bool { return strings.Contains(s, " Machines ") && !strings.Contains(s, " study ") })
 	tm.send("\x1b")
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	m.noSSHLeft()
 	if _, running := serverRunning(t, m.run); !running {
 		t.Error("the server there ended")
@@ -542,19 +542,19 @@ func TestSavedMachinesConnectWithoutHoldingUpTheStart(t *testing.T) {
 	first.row("workbox", "connected")
 	first.row("nowhere", "cannot reach")
 	first.send("\x1b")
-	first.waitBar(" 1   1 sh")
+	first.waitBar("  1   1 sh")
 	first.prefix("d")
 	first.waitExit()
 	m.noSSHLeft()
 
 	tm := m.openHere(options{w: 120, config: config})
-	if last := tm.lines()[29]; !strings.HasPrefix(last, " 1   1 sh") {
+	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1 sh") {
 		t.Errorf("bar = %q", last)
 	}
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("\x1b")
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	if err := syscall.Kill(tm.cmd.Process.Pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -599,7 +599,7 @@ func TestAMachinesFileFloeCannotReadIsToldOfAndKept(t *testing.T) {
 func TestWithoutSavedMachinesNothingIsConnected(t *testing.T) {
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{})
-	if last := tm.lines()[29]; !strings.HasPrefix(last, " 1   1 sh") {
+	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1 sh") {
 		t.Errorf("bar = %q", last)
 	}
 	tm.prefix("d")
@@ -617,7 +617,7 @@ func TestTheListOfMachinesFitsSmallTerminals(t *testing.T) {
 	for _, size := range [][2]int{{120, 30}, {60, 20}, {40, 14}, {40, 8}, {20, 10}} {
 		tm.shrink("1", size[0], size[1])
 		tm.prefix("r")
-		tm.waitFor("● this")
+		tm.waitFor("this")
 		tm.waitFor("workbox")
 		if size[0] >= 40 && size[1] >= 14 {
 			tm.row("workbox", "needs login")
@@ -650,12 +650,12 @@ func TestAMachineIsNotOpenedAfterLookingElsewhere(t *testing.T) {
 	tm.send("j\r")
 	tm.row("workbox", "cannot reach")
 	tm.send("\x1b")
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	m.remove("off")
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("\x1b")
-	tm.waitBar(" 1   1 sh")
+	tm.waitBar("  1   1 sh")
 	tm.says("here")
 }
 

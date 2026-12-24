@@ -161,7 +161,7 @@ const (
 
 func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	t := m.theme
-	bar := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
+	bar := m.barStyle()
 	badge := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true).Padding(0, 1)
 
 	text := string(p.text)

@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -43,31 +42,30 @@ func (m Model) machineLabel(width int) string {
 	if m.machine.Name == "" {
 		return ""
 	}
-	chip := lipgloss.NewStyle().Background(m.theme.ActiveTabBg).Foreground(m.theme.BarFg)
-	label := chip.Render(" " + fitMachine(m.machine.Name, max(width/machineShare, minMachineName)) + " ")
+	bar := m.barStyle()
+	label := bar.Render(strings.Repeat(" ", barMargin) + fitMachine(m.machine.Name, max(width/machineShare, minMachineName)))
 	if trouble := m.machineTrouble(); trouble != "" {
-		label += chip.Foreground(m.theme.Error).Bold(true).Render(trouble + " ")
+		label += bar.Foreground(m.theme.Error).Bold(true).Render(" " + trouble)
 	}
-	return label
+	return label + bar.Render(" ")
 }
 
 // machineHeading is a line across the sidebar, unlike the headings of sessions
 // below it.
 func (m Model) machineHeading() string {
-	return m.ruledHeading(m.machine.Name, m.machineTrouble(), lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg))
+	return m.ruledHeading(m.machine.Name, m.machineTrouble(), m.sidebarStyle().Bold(true))
 }
 
 func (m Model) ruledHeading(name, trouble string, style lipgloss.Style) string {
-	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
-	rule := func(n int, fg color.Color) string {
-		return panel.Foreground(fg).Render(strings.Repeat("─", max(n, 0)))
-	}
+	panel := m.sidebarStyle()
 	right := panel.Render(" ")
 	if trouble != "" {
-		right = panel.Foreground(m.theme.Error).Bold(true).Render(" " + trouble + " ")
+		right = panel.Render(" " + trouble + " ")
 	}
-	// The spaces around the name, and at least one cell of the line.
-	room := sidebarWidth - lipgloss.Width(right) - 3
-	left := style.Render(" " + fitMachine(name, room) + " ")
-	return left + rule(sidebarWidth-lipgloss.Width(left)-lipgloss.Width(right), m.theme.BarDim) + right
+	margin := panel.Render(strings.Repeat(" ", barMargin))
+	// A space after the name, and at least one cell of the line.
+	room := sidebarWidth - barMargin - lipgloss.Width(right) - 2
+	left := margin + style.Render(fitMachine(name, room)) + panel.Render(" ")
+	rule := strings.Repeat("─", max(sidebarWidth-lipgloss.Width(left)-lipgloss.Width(right), 0))
+	return left + panel.Foreground(m.theme.Border).Render(rule) + right
 }

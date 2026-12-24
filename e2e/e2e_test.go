@@ -174,6 +174,15 @@ func launchWith(t *testing.T, o options) *term {
 	if err := os.WriteFile(profile, []byte("PS1='$ '\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Without a UTF-8 locale, as in a shell that a tool starts, sh reads the
+	// bytes of a name one by one.
+	utf8 := func(v string) bool {
+		name, value, _ := strings.Cut(v, "=")
+		return (name == "LC_ALL" || name == "LC_CTYPE" || name == "LANG") && value != ""
+	}
+	if !slices.ContainsFunc(env, utf8) {
+		env = append(env, "LC_ALL=en_US.UTF-8")
+	}
 	env = append(env,
 		"ENV="+profile,
 		"SHELL="+shell,
@@ -399,13 +408,13 @@ func TestStartsWithOneFramedShell(t *testing.T) {
 
 	lines := tm.lines()
 	t.Logf("screen:\n%s", tm.screen())
-	if !strings.HasPrefix(lines[0], "╭─ 1 sh ") || !strings.HasSuffix(lines[0], "╮") {
+	if !strings.HasPrefix(lines[0], "╭─ sh ") || !strings.HasSuffix(lines[0], "╮") {
 		t.Errorf("top border looks wrong: %q", lines[0])
 	}
 	if !strings.HasPrefix(lines[22], "╰") || !strings.HasSuffix(lines[22], "╯") {
 		t.Errorf("bottom border should sit just above the status bar: %q", lines[22])
 	}
-	if !strings.HasPrefix(lines[23], " 1 ") || !strings.Contains(lines[23], "ctrl+b prefix") {
+	if !strings.HasPrefix(lines[23], "  1   1 sh ") || !strings.Contains(lines[23], "ctrl+b keys") {
 		t.Errorf("status bar looks wrong: %q", lines[23])
 	}
 }
@@ -427,11 +436,11 @@ func TestSplitFocusAndClose(t *testing.T) {
 	t.Logf("after splits:\n%s", tm.screen())
 
 	lines := tm.lines()
-	if !strings.HasPrefix(lines[0], "╭─ 1 sh ") || !strings.Contains(lines[0], "╮╭─ 2 sh ") {
+	if !strings.HasPrefix(lines[0], "╭─ sh ") || !strings.Contains(lines[0], "╮╭─ sh ") {
 		t.Errorf("expected windows 1 and 2 side by side: %q", lines[0])
 	}
 	// 29 rows of windows split 15/14.
-	if !strings.Contains(lines[15], "╭─ 3 sh ") {
+	if !strings.Contains(lines[15], "╭─ sh ") {
 		t.Errorf("expected window 3 below window 2: %q", lines[14])
 	}
 
@@ -447,7 +456,7 @@ func TestSplitFocusAndClose(t *testing.T) {
 	// Close window 1; window 2 and 3 take the full width.
 	tm.prefix("x")
 	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, " 1 sh ") })
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 2 sh ") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ sh ") {
 		t.Errorf("expected window 2 at the top left: %q", l)
 	}
 }
@@ -468,7 +477,7 @@ func TestKeyboardResizeGrowsFocusedWindow(t *testing.T) {
 	})
 	tm.waitFor("REPEAT")
 	tm.send("\x1b")
-	tm.waitFor("ctrl+b prefix")
+	tm.waitFor("ctrl+b keys")
 }
 
 func TestShellExitClosesWindowAndLastExitQuits(t *testing.T) {

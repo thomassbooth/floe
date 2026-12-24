@@ -33,7 +33,7 @@ func TestCtrlDragMovesAndResizesOutsideArrangeMode(t *testing.T) {
 func TestStatusBarButtonTogglesArrangeMode(t *testing.T) {
 	tm := launch(t, 100, 30)
 	// The window's title can show before the status bar does.
-	tm.waitFor("arrange   ctrl+b prefix")
+	tm.waitFor("arrange   ctrl+b keys")
 
 	bar := tm.lines()[29]
 	x := column(bar, "arrange")
@@ -78,7 +78,7 @@ func TestNudgingAMaximizedWindowKeepsItsOldSize(t *testing.T) {
 	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
 	tm.prefix("z")
 	tm.waitCell(0, 0, "╭")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.arrange()
 	tm.send("hjklL") // it fills the screen, so it has nowhere to go
 	tm.leaveArrange()
@@ -92,7 +92,7 @@ func TestPrefixListShowsArrange(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")
-	tm.waitFor("Sessions")
+	tm.waitFor("Name and close")
 	if !strings.Contains(tm.screen(), "arrange") {
 		t.Fatalf("command list should offer arrange:\n%s", tm.screen())
 	}

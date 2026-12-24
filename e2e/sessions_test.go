@@ -153,7 +153,7 @@ func TestFocusWindowCanSwitchTheTerminalToItsSession(t *testing.T) {
 
 	tm.mustFloe("focus-window", "--switch", "-t", "work:agent")
 	tm.waitBadge("work")
-	tm.waitFor("╭─ 2 agent")
+	tm.waitFor(" 2 agent")
 	if out := tm.mustFloe("ls", "--json"); !strings.Contains(strings.Join(strings.Fields(out), ""), `"name":"work","windows":2,"clients":1`) {
 		t.Fatalf("the terminal should show work: %s", out)
 	}

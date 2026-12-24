@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -19,6 +17,8 @@ type machineRow struct {
 	machine, session int
 	agent            domain.Agent
 	focused          bool
+	// brief is how many of the lines come before those of its subagents.
+	brief int
 	// open is set for the heading of the machine on the screen.
 	open bool
 	// show is how many of the lines show.
@@ -29,8 +29,6 @@ func (r machineRow) isMachine() bool { return r.to.session == 0 }
 func (r machineRow) isAgent() bool   { return r.to.window != 0 }
 
 const (
-	// briefEntry is the lines of an agent without its subagents.
-	briefEntry = 2
 	// bareShare is the part of a sidebar that is too small, one in so many,
 	// that headings of machines without agents may take before agents that need
 	// no one.
@@ -40,7 +38,7 @@ const (
 // machinesLayout lists the agents of every machine, each under its heading.
 func (m Model) machinesLayout() sidebarView {
 	height := m.statusBarRow()
-	panel := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
+	panel := m.sidebarStyle()
 	blank := panel.Render(strings.Repeat(" ", sidebarWidth))
 	rows := m.machineSidebarRows(height < sidebarMinHeading)
 	v := sidebarView{rows: map[int]sidebarTarget{}}
@@ -49,7 +47,7 @@ func (m Model) machinesLayout() sidebarView {
 			v.sessions = append(v.sessions, r.to)
 		}
 	}
-	fitRows(rows, height-sidebarPadTop, height < sidebarMinHeading)
+	space := fitRows(rows, height-sidebarPadTop, height < sidebarMinHeading)
 
 	for range sidebarPadTop {
 		v.lines = append(v.lines, blank)
@@ -65,7 +63,7 @@ func (m Model) machinesLayout() sidebarView {
 			}
 			continue
 		}
-		if gapBefore(rows, i) {
+		for range gapBefore(rows, i, space) {
 			v.lines = append(v.lines, blank)
 		}
 		for _, l := range r.lines[:r.show] {
@@ -91,11 +89,11 @@ func leftOut(agents, machines int) string {
 	}
 	switch {
 	case agents > 0 && machines > 0:
-		return fmt.Sprintf(" +%d more · %d %s", agents, machines, noun)
+		return fmt.Sprintf("  +%d more · %d %s", agents, machines, noun)
 	case agents > 0:
-		return fmt.Sprintf(" +%d more", agents)
+		return fmt.Sprintf("  +%d more", agents)
 	case machines > 0:
-		return fmt.Sprintf(" +%d %s", machines, noun)
+		return fmt.Sprintf("  +%d %s", machines, noun)
 	}
 	return ""
 }
@@ -128,8 +126,9 @@ func (m Model) machineSidebarRows(low bool) []machineRow {
 				if !w.Agent.Since.IsZero() {
 					shown.Agent.Since = w.Agent.Since.Add(v.clockAhead)
 				}
+				lines, brief := m.sidebarEntry(shown, now)
 				rows = append(rows, machineRow{
-					lines: m.sidebarEntry(shown, now), to: to, machine: machine, session: session,
+					lines: lines, brief: brief, to: to, machine: machine, session: session,
 					agent: w.Agent, focused: w.Focused,
 				})
 			}
@@ -138,30 +137,51 @@ func (m Model) machineSidebarRows(low bool) []machineRow {
 	return rows
 }
 
-// gapBefore keeps machines apart, but not those with nothing below them.
-func gapBefore(rows []machineRow, i int) bool {
-	if !rows[i].isMachine() {
-		return false
-	}
+// spacing is how many blank lines the sidebar has room for.
+type spacing int
+
+const (
+	// tight only keeps machines apart, for when not all fits.
+	tight spacing = iota
+	// spaced keeps sessions and agents apart too, and airy machines further.
+	spaced
+	airy
+)
+
+// gapBefore is how many blank lines go before a row that shows. Machines with
+// nothing below them stay together.
+func gapBefore(rows []machineRow, i int, space spacing) int {
 	last := -1
 	for j := range i {
 		if rows[j].show > 0 {
 			last = j
 		}
 	}
-	if last < 0 {
-		return false
+	switch {
+	case last < 0:
+		return 0
+	case !rows[i].isMachine():
+		// The first agent stays with the heading of its session.
+		if space == tight || rows[i].isAgent() && !rows[last].isAgent() {
+			return 0
+		}
+		return 1
 	}
 	below := func(r machineRow) bool { return r.isAgent() && r.show > 0 && r.machine == i }
-	return !rows[last].isMachine() || slices.ContainsFunc(rows, below)
+	switch {
+	case rows[last].isMachine() && !slices.ContainsFunc(rows, below):
+		return 0
+	case space == airy:
+		return 2
+	}
+	return 1
 }
 
-func rowsHigh(rows []machineRow) int {
+func rowsHigh(rows []machineRow, space spacing) int {
 	n := 0
 	for i, r := range rows {
-		n += r.show
-		if r.show > 0 && gapBefore(rows, i) {
-			n++
+		if r.show > 0 {
+			n += r.show + gapBefore(rows, i, space)
 		}
 	}
 	return n
@@ -171,12 +191,14 @@ func rowsHigh(rows []machineRow) int {
 // left to say so. The open machine keeps its heading, then come agents that need
 // someone, the focused one, a few machines without agents and all others from
 // the top. An agent never shows without the headings that say where it is.
-func fitRows(rows []machineRow, room int, low bool) {
+func fitRows(rows []machineRow, room int, low bool) spacing {
 	for i := range rows {
 		rows[i].show = len(rows[i].lines)
 	}
-	if rowsHigh(rows) <= room {
-		return
+	for _, space := range []spacing{airy, spaced, tight} {
+		if rowsHigh(rows, space) <= room {
+			return space
+		}
 	}
 	for i := range rows {
 		rows[i].show = 0
@@ -192,7 +214,7 @@ func fitRows(rows []machineRow, room int, low bool) {
 		rows[at[0]].show = len(rows[at[0]].lines)
 		rows[at[1]].show = len(rows[at[1]].lines)
 		rows[i].show = max(rows[i].show, min(n, len(rows[i].lines)))
-		if rowsHigh(rows) <= room {
+		if rowsHigh(rows, tight) <= room {
 			return true
 		}
 		for k, j := range at {
@@ -221,7 +243,7 @@ func fitRows(rows []machineRow, room int, low bool) {
 		take(i, 1)
 	}
 	for _, i := range first {
-		take(i, briefEntry)
+		take(i, rows[i].brief)
 	}
 	for _, i := range first {
 		if rows[i].show > 0 {
@@ -243,6 +265,7 @@ func fitRows(rows []machineRow, room int, low bool) {
 	for _, i := range bare[some:] {
 		take(i, 1)
 	}
+	return tight
 }
 
 func btoi(b bool) int {
@@ -255,9 +278,9 @@ func btoi(b bool) int {
 // headingOf names a machine on a line across the sidebar. The open one stands
 // out.
 func (m Model) headingOf(v *view) string {
-	name := lipgloss.NewStyle().Background(m.theme.SidebarBg).Foreground(m.theme.SidebarFg)
+	name := m.sidebarStyle().Bold(true)
 	if v == m.view {
-		name = name.Foreground(m.theme.Accent).Bold(true)
+		name = name.Foreground(m.theme.Accent)
 	}
 	return m.ruledHeading(m.nameOf(v), m.troubleOf(v), name)
 }

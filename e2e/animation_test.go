@@ -54,7 +54,7 @@ func topRightCorner(screen string) int {
 
 func splitLayoutDone(screen string) bool {
 	first, _, _ := strings.Cut(screen, "\n")
-	return strings.HasPrefix(first, "╭─ 1 sh ") && strings.Contains(first, "╮╭─ 2 sh ")
+	return strings.HasPrefix(first, "╭─ sh ") && strings.Contains(first, "╮╭─ sh ")
 }
 
 func TestSplitAnimatesWindowsIntoPlace(t *testing.T) {
@@ -128,13 +128,10 @@ func TestFPSComesFromTheConfig(t *testing.T) {
 	tm.waitFor("floe.conf line 1: fps takes a number from 1 to 120")
 }
 
+// titleRow finds the focused window by its buttons, as dragging to the left
+// takes its name off the screen.
 func titleRow(screen string) int {
-	for i, l := range strings.Split(screen, "\n") {
-		if strings.Contains(l, " 2 sh ") && !strings.HasPrefix(strings.TrimSpace(l), "1 ") {
-			return i
-		}
-	}
-	return -1
+	return slices.IndexFunc(strings.Split(screen, "\n"), func(l string) bool { return strings.Contains(l, "_ □ ×") })
 }
 
 func TestDroppedWindowGlidesIntoItsSnapZone(t *testing.T) {
@@ -153,12 +150,13 @@ func TestDroppedWindowGlidesIntoItsSnapZone(t *testing.T) {
 	tm.waitUntil("window 2 to follow the mouse", func(s string) bool { return titleRow(s) == 10 })
 	tm.moveTo(0, 14)
 	tm.waitCell(0, 0, "╔")
+	tm.waitUntil("window 2 to be there", func(s string) bool { return titleRow(s) == 14 })
 	dropped := titleRow(tm.screen())
 	tm.release(0, 14)
 
 	seen := tm.frames("window 2 to fill the left half", func(s string) bool {
 		first, _, _ := strings.Cut(s, "\n")
-		return strings.HasPrefix(first, "╭┄ 2 sh ") && column(first, "╮") == 49
+		return strings.HasPrefix(first, "╭┄ sh ") && column(first, "╮") == 49
 	})
 	var between []int
 	for _, s := range seen {

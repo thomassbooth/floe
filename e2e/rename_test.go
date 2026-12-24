@@ -13,7 +13,7 @@ func renamed(t *testing.T) *term {
 	tm.prefix(",")
 	tm.waitFor("rename window")
 	tm.typeLine("build")
-	tm.waitFor("╭─ 1 build ")
+	tm.waitFor(" 1 build ")
 	return tm
 }
 
@@ -26,7 +26,7 @@ func TestWindowNameWinsOverTheProgramsTitle(t *testing.T) {
 	// Neither a foreground program nor a title it sets changes the name.
 	tm.typeLine(`printf '\033]2;from-program\007'; sleep 1; echo slept-$((1+1)); sleep 30`)
 	tm.waitFor("slept-2")
-	if s := tm.screen(); !strings.Contains(s, "╭─ 1 build ") || strings.Contains(s, "╭─ 1 sleep ") || strings.Contains(s, "╭─ 1 from-program ") {
+	if s := tm.screen(); !strings.Contains(s, "╭─ build ") || strings.Contains(s, "╭─ sleep ") || strings.Contains(s, "╭─ from-program ") {
 		t.Fatalf("the name should stay:\n%s", s)
 	}
 	tm.send("\x03")
@@ -40,10 +40,10 @@ func TestClearingAWindowsNameBringsBackTheTitle(t *testing.T) {
 	tm.waitFor("rename window")
 	tm.waitFor(" build ")
 	tm.send("\x15\r")
-	tm.waitFor("╭─ 1 sh ")
+	tm.waitFor(" 1 sh ")
 
 	tm.typeLine("sleep 30")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 	tm.send("\x03")
 }
 
@@ -54,8 +54,8 @@ func TestCancellingTheRenamePromptKeepsTheName(t *testing.T) {
 	tm.send("-more")
 	tm.waitFor(" build-more ")
 	tm.send("\x1b")
-	tm.waitFor("ctrl+b prefix")
-	tm.waitFor("╭─ 1 build ")
+	tm.waitFor("ctrl+b keys")
+	tm.waitFor(" 1 build ")
 }
 
 func TestUnnamedWindowsPromptStartsEmpty(t *testing.T) {
@@ -67,21 +67,21 @@ func TestUnnamedWindowsPromptStartsEmpty(t *testing.T) {
 
 	// Pressing enter straight away must not freeze the title as a name.
 	tm.send("\r")
-	tm.waitFor("ctrl+b prefix")
+	tm.waitFor("ctrl+b keys")
 	tm.typeLine("sleep 30")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 	tm.send("\x03")
 }
 
 func TestDoubleClickingATitleBarRenamesThatWindow(t *testing.T) {
 	tm := twoWindows(t)
-	x, y := tm.find("╭─ 1 sh ")
+	x, y := tm.find("╭─ sh ")
 	tm.click(x+4, y)
 	tm.click(x+4, y)
 	tm.waitFor("rename window")
 	tm.typeLine("left")
-	tm.waitFor("╭─ 1 left ")
-	if !strings.Contains(tm.screen(), "╭─ 2 sh ") {
+	tm.waitFor(" 1 left ")
+	if !strings.Contains(tm.screen(), "╭─ sh ") {
 		t.Fatalf("window 2 should keep its title:\n%s", tm.screen())
 	}
 }
@@ -93,13 +93,13 @@ func TestDoubleClickingATabRenamesThatWindow(t *testing.T) {
 	tm.click(x, 29)
 	tm.waitFor("rename window")
 	tm.typeLine("left")
-	tm.waitFor("╭─ 1 left ")
+	tm.waitFor(" 1 left ")
 	tm.waitUntil("the tab to follow", func(string) bool { return strings.Contains(tm.lines()[29], "1 left") })
 }
 
 func TestOneClickOnATitleBarDoesNotRename(t *testing.T) {
 	tm := twoWindows(t)
-	x, y := tm.find("╭─ 1 sh ")
+	x, y := tm.find("╭─ sh ")
 	tm.click(x+4, y)
 	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 sh") })
 	if strings.Contains(tm.screen(), "rename window") {
@@ -121,8 +121,8 @@ func TestLongWindowNameLeavesRoomInTheStatusBar(t *testing.T) {
 		return strings.Contains(bar, "long long long") && !strings.Contains(bar, "enter")
 	})
 	tm.send("\r")
-	tm.waitFor("╭─ 1 long long ")
-	tm.waitFor("ctrl+b prefix")
+	tm.waitFor(" 1 long long ")
+	tm.waitFor("ctrl+b keys")
 
 	bar := tm.lines()[29]
 	if !strings.Contains(bar, "…") || strings.Count(bar, "long") > 6 {
@@ -143,9 +143,9 @@ func TestWhichKeyListsBothRenames(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.send("\x02")
 	tm.waitFor(", ")
-	tm.waitFor("rename window")
+	tm.waitFor("name window")
 	s := tm.screen()
-	if !strings.Contains(s, "$   rename") {
+	if !strings.Contains(s, "$  name session") {
 		t.Fatalf("the session rename should keep its own row:\n%s", s)
 	}
 }
@@ -165,13 +165,13 @@ func TestWindowNameIsRememberedAfterARestart(t *testing.T) {
 	tm.prefix(",")
 	tm.waitFor("rename window")
 	tm.typeLine("build")
-	tm.waitFor("╭─ 1 build ")
+	tm.waitFor(" 1 build ")
 
 	tm.killServer()
 	tm.waitExit()
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
-	again.waitFor("╭─ 1 build ")
+	again.waitFor(" 1 build ")
 }
 
 func TestDoubleClickingASessionInTheSidebarRenamesIt(t *testing.T) {
@@ -179,7 +179,7 @@ func TestDoubleClickingASessionInTheSidebarRenamesIt(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitSidebar("▌• 1 ")
+	tm.waitSidebar("▌ • ")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)

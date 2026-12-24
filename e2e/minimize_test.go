@@ -15,7 +15,7 @@ func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
 	}
 	tm.press(92, 0)
 	tm.release(92, 0)
-	tm.waitUntil("window 2 to hide", func(s string) bool { return !strings.Contains(s, "╭─ 2 ") })
+	tm.waitUntil("window 2 to hide", func(s string) bool { return strings.Count(s, "╭─") == 1 })
 	if bar := tm.lines()[29]; !strings.Contains(bar, "2 sleep") && !strings.Contains(bar, "2 sh") {
 		t.Fatalf("a minimized window keeps its tab: %q", bar)
 	}
@@ -32,7 +32,7 @@ func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
 	tm.click(column(tm.lines()[29], "2 sh"), 29)
 	tm.waitCell(50, 0, "╭")
 	tm.waitFor("still-running")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 }
 
 func TestMinimizeEveryWindowAndRestoreFromTheKeyboard(t *testing.T) {
@@ -43,12 +43,12 @@ func TestMinimizeEveryWindowAndRestoreFromTheKeyboard(t *testing.T) {
 	tm.prefix("m")
 	tm.waitFor("Every window is minimized")
 	tm.waitFor("ctrl+b M")
-	if strings.Contains(tm.screen(), "╭─ 1 ") {
+	if strings.Contains(tm.screen(), "╭─ ") {
 		t.Fatalf("window 1 should be hidden:\n%s", tm.screen())
 	}
 
 	tm.prefix("M")
-	tm.waitFor("╭─ 1 sh ")
+	tm.waitFor(" 1 sh ")
 	tm.typeLine("echo back-again")
 	tm.waitFor("back-again")
 	if strings.Contains(tm.screen(), "Every window is minimized") {
@@ -59,7 +59,7 @@ func TestMinimizeEveryWindowAndRestoreFromTheKeyboard(t *testing.T) {
 	tm.prefix("m")
 	tm.waitFor("Every window is minimized")
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
-	tm.waitFor("╭─ 1 sh ")
+	tm.waitFor(" 1 sh ")
 	tm.typeLine("echo clicked-back")
 	tm.waitFor("clicked-back")
 }

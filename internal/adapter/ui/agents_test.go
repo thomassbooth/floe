@@ -77,20 +77,29 @@ var (
 
 func TestABlockedWindowStandsOutUntilItHasFocus(t *testing.T) {
 	c := newClient(t)
-	withOtherWindow(c, blocked)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	c.m.now = func() time.Time { return now }
+	waits := blocked
+	waits.Since = now.Add(-3 * time.Minute)
+	withOtherWindow(c, waits)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, waits)}
 	scr := c.screen()
 	th := c.m.theme
 	top, bottom := otherWindow.Y, otherWindow.Bottom()-1
 
-	if got := fgAt(scr, otherWindow.X, top+3); got != th.Warn {
-		t.Errorf("the border of a blocked window without focus is %v, want the warning color %v", got, th.Warn)
+	// Only focus colors a frame, so that it is never in doubt. The title and
+	// the note on the border say who is waiting.
+	if got := fgAt(scr, otherWindow.X, top+3); got != th.Border {
+		t.Errorf("the border of a blocked window without focus is %v, want the plain border %v", got, th.Border)
 	}
-	x := cellOf(t, scr, top, " 2 claude ? ")
-	if got := fgAt(scr, x+len(" 2 claude "), top); got != th.Warn {
-		t.Errorf("the marker is %v, want the warning color", got)
+	x := cellOf(t, scr, top, " ? claude ")
+	for _, at := range []int{x + 1, x + 3} {
+		if got := fgAt(scr, at, top); got != th.Warn {
+			t.Errorf("the marker and name are %v, want the warning color", got)
+		}
 	}
-	if !strings.Contains(row(scr, bottom), "─ Allow rm -rf build? ─") {
-		t.Errorf("the question should be on the bottom border: %q", row(scr, bottom))
+	if got := row(scr, bottom); !strings.Contains(got, "─ waiting 3m ─") || !strings.Contains(got, " ctrl+b g answer ") {
+		t.Errorf("the bottom border should say how long it waits and how to get there: %q", got)
 	}
 
 	// With focus, the frame says so as any other does.
@@ -131,15 +140,15 @@ func TestTitleMarkersForEachState(t *testing.T) {
 		agent domain.Agent
 		title string
 	}{
-		{blocked, " 2 claude ? "},
-		{done, " 2 claude ✓ "},
-		{failed, " 2 claude ✗ "},
-		{seen(failed), " 2 claude ✗ "},
-		{working, " 2 claude • "},
-		{idle, " 2 claude ─"},
-		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true}, " 2 claude ~ "},
-		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet}, " 2 claude ─"},
-		{domain.Agent{}, " 2 claude ─"},
+		{blocked, "─ ? claude "},
+		{done, "─ ✓ claude "},
+		{failed, "─ ✗ claude "},
+		{seen(failed), "─ ✗ claude "},
+		{working, "─ claude "},
+		{idle, "─ claude "},
+		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true}, "─ ~ claude "},
+		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet}, "─ claude "},
+		{domain.Agent{}, "─ claude "},
 	} {
 		c := newClient(t)
 		withOtherWindow(c, tt.agent)
@@ -167,7 +176,7 @@ func TestANarrowWindowKeepsItsMarker(t *testing.T) {
 		s.Windows[1].Frame.W = 20
 	})
 	line := string([]rune(row(c.screen(), otherWindow.Y))[otherWindow.X : otherWindow.X+20])
-	if !strings.Contains(line, "… ? ") {
+	if !strings.Contains(line, "─ ? a w") || !strings.Contains(line, "…") {
 		t.Errorf("the name should give way to the marker: %q", line)
 	}
 }
@@ -212,8 +221,8 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 		agentIn(1, "work", 5, 7, failed),
 		agentIn(1, "work", 6, 8, seen(failed)),
 	}
-	if s := bar(); !strings.Contains(s, "? 2  ✗ 1  ✓ 1  • 1   arrange ") {
-		t.Fatalf("status bar %q, want the counts before the toggle", s)
+	if s := bar(); !strings.Contains(s, "  3 need you    arrange ") {
+		t.Fatalf("status bar %q, want who needs the user before the toggle", s)
 	}
 
 	// A click on the counts lists the agents, and the tabs still work.
@@ -241,7 +250,7 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
 	line, spots := c.m.statusBar(c.m.width)
 	text := ansi.Strip(line)
-	if !strings.HasSuffix(text, "… ? 1 ") || lipgloss.Width(line) != c.m.width {
+	if !strings.HasSuffix(text, "… 1 needs you ") || lipgloss.Width(line) != c.m.width {
 		t.Fatalf("the tabs should give way to the count, without the rest cut short: %q", text)
 	}
 	if spots.toggle != (span{}) {
@@ -250,7 +259,7 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 
 	// Arrange mode keeps its badge, which is also its way out.
 	c.m.keys.ToggleArrange()
-	if text := ansi.Strip(func() string { l, _ := c.m.statusBar(c.m.width); return l }()); !strings.Contains(text, "? 1   ARRANGE") {
+	if text := ansi.Strip(func() string { l, _ := c.m.statusBar(c.m.width); return l }()); !strings.Contains(text, "1 needs you    ARRANGE") {
 		t.Fatalf("arrange mode should keep its badge: %q", text)
 	}
 	c.m.keys.ToggleArrange()
@@ -272,6 +281,7 @@ func TestNextAgentKey(t *testing.T) {
 
 func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 	c := newClient(t)
+	c.send(tea.WindowSizeMsg{Width: 80, Height: 40}) // no room for a preview
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	c.m.now = func() time.Time { return now }
 	at := func(a domain.Agent, ago time.Duration) domain.Agent { a.Since = now.Add(-ago); return a }
@@ -297,7 +307,7 @@ func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 		t.Fatalf("order %q, want blocked, failed, done, working, failed but seen, idle", got)
 	}
 	text := ansi.Strip(strings.Join(v.lines, "\n"))
-	for _, want := range []string{"Agents · 6", "? blocked  play:2", "Allow rm -rf build?", "✗ failed   play:3", "API overloaded", "✓ done     play:1", "codex", "3m", "40s", "○ idle", "1h", "2h"} {
+	for _, want := range []string{"Agents  6", "? claude ", "play:2", "Allow rm -rf build?", "✗ claude ", "API overloaded", "✓ codex ", "3m", "40s", "○ claude ", "1h", "2h"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the list should show %q:\n%s", want, text)
 		}
@@ -380,7 +390,7 @@ func TestALongAgentListKeepsThePickInView(t *testing.T) {
 	if !picked {
 		t.Fatal("the agent picked should be in view")
 	}
-	if text := ansi.Strip(strings.Join(v.lines, "\n")); !strings.Contains(text, "more · ") {
+	if text := ansi.Strip(strings.Join(v.lines, "\n")); !strings.Contains(text, " more   ") {
 		t.Fatalf("the list should say how many it leaves out:\n%s", text)
 	}
 }

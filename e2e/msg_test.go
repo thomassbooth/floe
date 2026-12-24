@@ -28,7 +28,7 @@ func TestMsgActsOnTheWindowItRunsInNotTheFocusedOne(t *testing.T) {
 		}
 	}
 
-	tm.waitFor("╭─ 2 logs ")
+	tm.waitFor(" 2 logs ")
 	if s := tm.screen(); strings.Contains(s, " 1 logs ") {
 		t.Fatalf("only window 2 should be renamed:\n%s", s)
 	}
@@ -42,7 +42,7 @@ func TestMsgSplitsTheWindowItRunsIn(t *testing.T) {
 	tm.typeLine(binary + " msg split-right")
 	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 1 ") || !strings.Contains(l, "╮╭─ 2 sh ") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ ") || !strings.Contains(l, "╮╭─ sh ") {
 		t.Fatalf("expected windows 1 and 2 side by side: %q", l)
 	}
 }
@@ -89,7 +89,7 @@ func TestMsgFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {
 	if out, err := msg.CombinedOutput(); err != nil {
 		t.Fatalf("floe msg: %v: %s", err, out)
 	}
-	tm.waitFor("╭─ 2 outside ")
+	tm.waitFor(" 2 outside ")
 }
 
 func TestMsgWithoutAServerSaysSoAndStartsNone(t *testing.T) {

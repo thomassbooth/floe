@@ -134,19 +134,24 @@ func countAgents(list []domain.WindowInfo, session domain.SessionID) agentCounts
 	return c
 }
 
-// render writes the non-zero counts, such as "? 1  ✓ 2  • 3". With plain
-// set it uses base alone, for text on a highlight.
-func (c agentCounts) render(base lipgloss.Style, t theme.Theme, plain bool) string {
+// needYou counts those that cannot go on without someone, or may not be able
+// to.
+func (c agentCounts) needYou() int { return c.blocked + c.failed + c.quiet }
+
+func needYou(n int) string {
+	if n == 1 {
+		return "1 needs you"
+	}
+	return fmt.Sprintf("%d need you", n)
+}
+
+// render writes the non-zero counts, such as "? 1  ✓ 2  • 3".
+func (c agentCounts) render(base lipgloss.Style, t theme.Theme) string {
 	var parts []string
 	add := func(n int, marker string, fg color.Color, bold bool) {
-		if n == 0 {
-			return
+		if n > 0 {
+			parts = append(parts, base.Foreground(fg).Bold(bold).Render(fmt.Sprintf("%s %d", marker, n)))
 		}
-		s := base
-		if !plain {
-			s = s.Foreground(fg).Bold(bold)
-		}
-		parts = append(parts, s.Render(fmt.Sprintf("%s %d", marker, n)))
 	}
 	add(c.blocked, blockedMarker, t.Warn, true)
 	add(c.failed, failedMarker, t.Error, true)

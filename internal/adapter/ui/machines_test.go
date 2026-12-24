@@ -313,11 +313,11 @@ func TestTheOpenMachineCarriesOnWhenItIsBack(t *testing.T) {
 	b.away = true
 	f.from(b, domain.Detached{Err: errors.New("lost")})
 	f.set("workbox", MachineAway, nil)
-	if f.m.backend != b || f.m.snap.Name != "far" || !strings.HasPrefix(f.bar(), " workbox disconnected  far ") {
+	if f.m.backend != b || f.m.snap.Name != "far" || !strings.HasPrefix(f.bar(), "  workbox disconnected  far ") {
 		t.Fatalf("bar = %q", f.bar())
 	}
 	f.set("workbox", MachineNeedsLogin, nil)
-	if !strings.HasPrefix(f.bar(), " workbox needs login  far ") {
+	if !strings.HasPrefix(f.bar(), "  workbox needs login  far ") {
 		t.Errorf("bar = %q", f.bar())
 	}
 	if slices.Contains(f.machines.asked, "log in to workbox") {

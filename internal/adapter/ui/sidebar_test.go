@@ -118,20 +118,19 @@ func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
 	// The plain shell in window 1 has no entry: the sidebar is for agents.
 	want := []string{
 		"",
-		" work            ? 1  ✓ 1  • 1",
+		"  work",
+		"▌ • refactor parser         3m",
+		"▌   ⎇ refactor/parser",
+		"▌   ├ ? read the grammar tests",
+		"▌   ├ • general-purpose",
+		"▌   └ ✓ 1 done",
 		"",
-		"▌• 2 refactor parser        3m",
-		"▌  ⎇ refactor/parser   working",
-		"▌  ├ ✓ find callers of Lex",
-		"▌  ├ ? read the grammar tests",
-		"▌  └ • general-purpose",
+		"  ? claude                 40s",
+		"    ⎇ main",
+		"    Allow rm -rf build?",
 		"",
-		" ? 3 claude                40s",
-		"   ⎇ main              blocked",
-		"",
-		" ✓ 4 codex                  2h",
-		"                          done",
-		"", "", "", "", "",
+		"  ✓ codex                   2h",
+		"", "", "", "", "", "",
 	}
 	if got := c.sidebarText(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -146,7 +145,7 @@ func (c *client) checkSidebarColors(height int) {
 	canvas := c.screen()
 	for y := range height {
 		want := c.m.theme.SidebarBg
-		if y >= 3 && y <= 7 {
+		if y >= 2 && y <= 6 {
 			want = c.m.theme.SidebarActiveBg
 		}
 		for x := range sidebarWidth {
@@ -165,13 +164,14 @@ func TestTheSidebarTakesItsThemesSidebarColors(t *testing.T) {
 	}
 	c.m.theme = th
 	c.checkSidebarColors(19)
-	// Row 9 names window 3, whose agent asks something.
-	if cell := c.screen().CellAt(3, 9); cell.Content != "3" || cell.Style.Fg != th.SidebarFg {
+	// The last entry is no agent's that needs anyone, and it is not focused.
+	c.change(func(s *domain.Snapshot) { s.Windows[0].Minimized = false })
+	if cell := c.screen().CellAt(4, 12); cell.Content != "c" || cell.Style.Fg != th.SidebarFg {
 		t.Fatalf("entry text %q is %v, want the sidebar's", cell.Content, cell.Style.Fg)
 	}
 	// The status bar keeps the bar's colors.
-	if cell := c.screen().CellAt(60, 19); cell.Style.Bg != th.BarBg {
-		t.Fatalf("status bar background %v, want %v", cell.Style.Bg, th.BarBg)
+	if cell := c.screen().CellAt(60, 19); cell.Style.Bg != nil {
+		t.Fatalf("status bar background %v, want none", cell.Style.Bg)
 	}
 }
 
@@ -181,15 +181,14 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 	// the padding.
 	want := []string{
 		"",
-		" work            ? 1  ✓ 1  • 1",
-		"",
-		"▌• 2 refactor parser        3m",
-		"▌  ⎇ refactor/parser   working",
-		"▌  ├ ✓ find callers of Lex",
-		"▌  ├ ? read the grammar tests",
-		"▌  └ • general-purpose",
-		"",
-		" +2 more",
+		"  work",
+		"▌ • refactor parser         3m",
+		"▌   ⎇ refactor/parser",
+		"▌   ├ ? read the grammar tests",
+		"▌   ├ • general-purpose",
+		"▌   └ ✓ 1 done",
+		"", "",
+		"  +2 more",
 	}
 	if got := c.sidebarText(); !slices.Equal(got, want) {
 		t.Fatalf("sidebar:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -198,7 +197,7 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 	// Window 3 did not fit, so the list moves down to show it.
 	c.focus(3)
 	got := c.sidebarText()
-	if got[3] != "▌? 3 claude                40s" || got[4] != "▌  ⎇ main              blocked" || got[6] != " ✓ 4 codex                  2h" {
+	if got[2] != "▌ ? claude                 40s" || got[3] != "▌   ⎇ main" || got[4] != "▌   Allow rm -rf build?" || got[5] != "  ✓ codex                   2h" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -206,9 +205,9 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 func TestTheSidebarLeavesOutAnEntryThatDoesNotFitWhole(t *testing.T) {
 	// Window 3's first line would fit but not its branch, so it goes
 	// whole, counted with window 4.
-	c := sidebarClient(t, 120, 12)
+	c := sidebarClient(t, 120, 11)
 	got := c.sidebarText()
-	if slices.Contains(got, " ? 3 claude                40s") || got[len(got)-1] != " +2 more" {
+	if slices.Contains(got, "  ? claude                 40s") || !slices.Contains(got, "  +2 more") {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -224,7 +223,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	}
 	c.show(snap)
 	got := c.sidebarText()
-	if got[3] != " • 1 a window with a name … 5s" || got[5] != "   └ • look at every single f…" {
+	if got[2] != "  • a window wi…the sidebar 5s" || got[3] != "    └ • look at every single …" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 	for y, line := range got {
@@ -234,7 +233,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	}
 }
 
-func TestTheSidebarLeavesOutTheQuestionAndCutsABranchShort(t *testing.T) {
+func TestTheSidebarShowsTheQuestionAndCutsABranchInTheMiddle(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
@@ -243,10 +242,11 @@ func TestTheSidebarLeavesOutTheQuestionAndCutsABranchShort(t *testing.T) {
 		Branch:  "feature/a-branch-name-longer-than-the-sidebar",
 	}
 	c.show(snap)
-	got := c.sidebarText()[3:6]
+	got := c.sidebarText()[2:6]
 	want := []string{
-		" ? 1 zsh                    5s",
-		"   ⎇ feature/a-branch… blocked",
+		"  ? zsh                     5s",
+		"    ⎇ feature/a-…n-the-sidebar",
+		"    Claude needs your permiss…",
 		"",
 	}
 	if !slices.Equal(got, want) {
@@ -258,15 +258,15 @@ func TestTheSidebarShowsTheDirectoryWithoutABranch(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	for _, tc := range []struct{ dir, want string }{
-		{"notes", "   notes/                 idle"},
-		{"~", "   ~/                     idle"},
-		{"/", "   /                      idle"},
-		{"a-directory-name-longer-than-the-sidebar", "   a-directory-name-long… idle"},
-		{"", "                          idle"},
+		{"notes", "    notes/"},
+		{"~", "    ~/"},
+		{"/", "    /"},
+		{"a-directory-name-longer-than-the-sidebar", "    a-directory-…-the-sidebar/"},
+		{"", ""},
 	} {
 		snap.Windows[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentIdle, Dir: tc.dir}
 		c.show(snap)
-		if got := c.sidebarText()[4]; got != tc.want {
+		if got := c.sidebarText()[3]; got != tc.want {
 			t.Errorf("dir %q: line %q, want %q", tc.dir, got, tc.want)
 		}
 	}
@@ -275,8 +275,8 @@ func TestTheSidebarShowsTheDirectoryWithoutABranch(t *testing.T) {
 func TestTheFocusedEntryDrawsWorkingMarkersAlike(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	scr := c.screen()
-	// Row 3 is the focused agent at work, and row 7 its working subagent.
-	agent, task := scr.CellAt(1, 3), scr.CellAt(5, 7)
+	// Row 2 is the focused agent at work, and row 5 its working subagent.
+	agent, task := scr.CellAt(2, 2), scr.CellAt(6, 5)
 	if agent.Content != "•" || task.Content != "•" {
 		t.Fatalf("markers %q and %q:\n%s", agent.Content, task.Content, strings.Join(c.sidebarText(), "\n"))
 	}
@@ -285,37 +285,37 @@ func TestTheFocusedEntryDrawsWorkingMarkersAlike(t *testing.T) {
 	}
 }
 
-func TestTheSidebarShowsTheAgentsStateBesideItsBranch(t *testing.T) {
+func TestOnlyWhoWaitsForTheUserHasAColoredName(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	th := c.m.theme
 	snap := c.m.layout
 	w := &snap.Windows[2] // the plain shell, unfocused
 	w.Agent = domain.Agent{Kind: "claude", Branch: "main"}
 	for _, tc := range []struct {
-		state  domain.AgentState
-		unseen bool
-		failed bool
-		want   color.Color
-		status string
+		state        domain.AgentState
+		unseen       bool
+		failed       bool
+		marker       string
+		color, named color.Color
 	}{
-		{domain.AgentIdle, false, false, th.BarDim, "idle"},
-		{domain.AgentWorking, false, false, th.Accent, "working"},
-		{domain.AgentIdle, true, false, th.Success, "done"},
-		{domain.AgentIdle, true, true, th.Error, "failed"},
-		{domain.AgentIdle, false, true, th.Error, "failed"},
-		{domain.AgentBlocked, false, false, th.Warn, "blocked"},
+		{domain.AgentIdle, false, false, "○", th.BarDim, th.SidebarFg},
+		{domain.AgentWorking, false, false, "•", th.Accent, th.SidebarFg},
+		{domain.AgentIdle, true, false, "✓", th.Success, th.SidebarFg},
+		{domain.AgentIdle, true, true, "✗", th.Error, th.SidebarFg},
+		{domain.AgentIdle, false, true, "✗", th.Error, th.SidebarFg},
+		{domain.AgentBlocked, false, false, "?", th.Warn, th.Warn},
 	} {
 		w.Agent.State, w.Agent.Unseen, w.Agent.Failed = tc.state, tc.unseen, tc.failed
 		c.show(snap)
-		// Row 4 is the branch, under the entry's first line.
-		if cell := c.screen().CellAt(3, 4); cell.Content != "⎇" || cell.Style.Fg != tc.want {
-			t.Errorf("state %v unseen %v: branch %q is %v, want %v", tc.state, tc.unseen, cell.Content, cell.Style.Fg, tc.want)
+		scr := c.screen()
+		if cell := scr.CellAt(2, 2); cell.Content != tc.marker || cell.Style.Fg != tc.color {
+			t.Errorf("state %v unseen %v: marker %q is %v, want %q in %v", tc.state, tc.unseen, cell.Content, cell.Style.Fg, tc.marker, tc.color)
 		}
-		if got := c.sidebarText()[4]; !strings.HasPrefix(got, "   ⎇ main ") || !strings.HasSuffix(got, " "+tc.status) {
-			t.Errorf("state %v unseen %v: branch line %q, want status %q", tc.state, tc.unseen, got, tc.status)
+		if got := fgAt(scr, 4, 2); got != tc.named {
+			t.Errorf("state %v unseen %v: the name is %v, want %v", tc.state, tc.unseen, got, tc.named)
 		}
-		if cell := c.screen().CellAt(sidebarWidth-2, 4); cell.Style.Fg != tc.want {
-			t.Errorf("state %v unseen %v: status is %v, want %v", tc.state, tc.unseen, cell.Style.Fg, tc.want)
+		if got := fgAt(scr, 4, 3); got != th.BarDim {
+			t.Errorf("state %v unseen %v: the branch is %v, want it dim", tc.state, tc.unseen, got)
 		}
 	}
 }
@@ -332,15 +332,15 @@ func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
 	}
 	c.show(snap)
 	got := c.sidebarText()
-	if got[5] != "   ├ ✗ find tests" || got[6] != "   └ ✓ run them" {
-		t.Fatalf("subagents %q", got[5:7])
+	if got[3] != "    ├ ✗ find tests" || got[4] != "    └ ✓ 1 done" {
+		t.Fatalf("subagents %q", got[3:5])
 	}
-	if cell := c.screen().CellAt(5, 5); cell.Style.Fg != c.m.theme.BarDim {
-		t.Errorf("its marker is %v, but it is for its agent to deal with", cell.Style.Fg)
+	if cell := c.screen().CellAt(6, 3); cell.Style.Fg != c.m.theme.Error {
+		t.Errorf("its marker is %v, want the error color", cell.Style.Fg)
 	}
 }
 
-func TestTheSidebarShowsTheKindOfASubagentWhenThereIsRoom(t *testing.T) {
+func TestASubagentsKindShowsOnlyWithoutADescription(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
@@ -348,7 +348,7 @@ func TestTheSidebarShowsTheKindOfASubagentWhenThereIsRoom(t *testing.T) {
 		Tasks: []domain.Task{{Kind: "Explore", Description: "find tests", State: domain.AgentWorking}},
 	}
 	c.show(snap)
-	if got := c.sidebarText()[5]; got != "   └ • find tests · Explore" {
+	if got := c.sidebarText()[3]; got != "    └ • find tests" {
 		t.Fatalf("subagent line %q", got)
 	}
 }
@@ -363,7 +363,7 @@ func TestWindowsSitRightOfTheSidebar(t *testing.T) {
 		t.Fatalf("window at the right of the screen: %v %v", w.ID, ok)
 	}
 	canvas := c.screen()
-	if got := cellOf(t, canvas, 0, "╭─ 1 zsh"); got != sidebarSpace {
+	if got := cellOf(t, canvas, 0, "╭─ zsh"); got != sidebarSpace {
 		t.Fatalf("window 1 is drawn at column %d, want %d", got, sidebarSpace)
 	}
 
@@ -382,7 +382,7 @@ func TestWindowsSitRightOfTheSidebar(t *testing.T) {
 
 	// The close button of window 2 is where it is drawn.
 	right := c.m.snap.Windows[3].Frame
-	b, _ := buttons(right)
+	b, _ := buttons(domain.WindowView{Frame: right, Focused: true})
 	c.press(b.close, 0, 0)
 	if !slices.Contains(c.backend.applied, domain.Command(domain.CloseWindow{ID: 2})) {
 		t.Fatalf("a click on the close button sent %v", c.backend.applied)
@@ -538,7 +538,7 @@ func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
 	if n := len(sent[domain.SetArea](c.backend)); n != 1 {
 		t.Fatalf("the area should be sent once, not %d times", n)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != 0 {
+	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != 0 {
 		t.Fatalf("window 1 is drawn at column %d, want 0", got)
 	}
 }
@@ -557,17 +557,17 @@ func TestTheSidebarComesWithTheFirstAgentAndGoesWithTheLast(t *testing.T) {
 	if got := c.sidebarText()[sidebarPadTop]; strings.Contains(got, "work") {
 		t.Fatalf("the sidebar came out before the windows made room: %q", got)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 2 refactor parser"); got != 60 {
+	if got := cellOf(t, c.screen(), 0, "╭─ refactor parser"); got != 60 {
 		t.Fatalf("window 2 is drawn at column %d, want 60 until the server answers", got)
 	}
 	c.relayout(sidebarSession)
-	if got := c.sidebarText()[3]; got != "▌• 2 refactor parser        3m" {
+	if got := c.sidebarText()[2]; got != "▌ • refactor parser         3m" {
 		t.Fatalf("sidebar:\n%s", strings.Join(c.sidebarText(), "\n"))
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != sidebarSpace {
+	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != sidebarSpace {
 		t.Fatalf("window 1 is drawn at column %d, want %d", got, sidebarSpace)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 2 refactor parser"); got != sidebarSpace+44 {
+	if got := cellOf(t, c.screen(), 0, "╭─ refactor parser"); got != sidebarSpace+44 {
 		t.Fatalf("window 2 is drawn at column %d, want %d", got, sidebarSpace+44)
 	}
 
@@ -586,14 +586,14 @@ func TestTheSidebarComesWithTheFirstAgentAndGoesWithTheLast(t *testing.T) {
 	if got := c.area(); got != (domain.Size{W: 120, H: 29}) {
 		t.Fatalf("area sent %v, want the whole screen", got)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != sidebarSpace {
+	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != sidebarSpace {
 		t.Fatalf("window 1 is drawn at column %d, want %d until the server answers", got, sidebarSpace)
 	}
 	c.relayout(agentlessSession)
 	if got := c.sidebarText()[sidebarPadTop]; strings.Contains(got, "work") {
 		t.Fatalf("the sidebar is still drawn: %q", got)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != 0 {
+	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != 0 {
 		t.Fatalf("window 1 is drawn at column %d, want 0", got)
 	}
 }
@@ -615,7 +615,7 @@ func TestTheSidebarComesOutWhenTheServerKeepsAnotherClientsArea(t *testing.T) {
 	if c.m.sessionX != sidebarSpace {
 		t.Fatal("the sidebar should come out once the wait is over")
 	}
-	if got := c.sidebarText()[3]; got != "▌• 2 refactor parser        3m" {
+	if got := c.sidebarText()[2]; got != "▌ • refactor parser         3m" {
 		t.Fatalf("sidebar:\n%s", strings.Join(c.sidebarText(), "\n"))
 	}
 }
@@ -662,31 +662,28 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	// own session.
 	want := []string{
 		"",
-		" play                      • 1",
+		"  play",
+		"  • claude                  5m",
+		"    ⎇ fix/login",
+		"    └ • map the auth flow",
 		"",
-		" • 1 claude                 5m",
-		"   ⎇ fix/login         working",
-		"   └ • map the auth flow",
+		"  ○ claude                  1h",
 		"",
-		" ○ 3 claude                 1h",
-		"                          idle",
-		"",
-		" ops                       ? 1",
-		"",
-		" ? 2 claude                20s",
-		"                       blocked",
+		"  ops",
+		"  ? claude                 20s",
+		"    Allow rm -rf build?",
 	}
-	at := slices.Index(got, " play                      • 1") - 1
+	at := slices.Index(got, "  play") - 1
 	if at < 0 || !slices.Equal(got[at:at+len(want)], want) {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 
 	// A click on a heading goes to that session, and on an agent to its
 	// window.
-	c.press(5, at+10, 0)
-	c.release(5, at+10, 0)
-	c.press(5, at+12, 0)
-	c.press(5, at+7, 0)
+	c.press(5, at+8, 0)
+	c.release(5, at+8, 0)
+	c.press(5, at+9, 0)
+	c.press(5, at+6, 0)
 	if got := sent[domain.SwitchSession](c.backend); !slices.Equal(got, []domain.SwitchSession{{ID: 3}}) {
 		t.Fatalf("switched to %v, want session 3", got)
 	}
@@ -697,13 +694,13 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 }
 
 func TestOtherSessionsGiveWayWhenTheSidebarIsFull(t *testing.T) {
-	c := sidebarClient(t, 120, 26)
+	c := sidebarClient(t, 120, 21)
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
 	// The session's own entries and session 2's fill the rows. Session 3's
 	// heading does not fit, so its agent is left out with it rather than
 	// shown under session 2's.
-	if got[len(got)-4] != " ○ 3 claude                 1h" || got[len(got)-2] != "" || got[len(got)-1] != " +1 more" {
+	if !slices.Contains(got, "  ○ claude                  1h") || slices.Contains(got, "  ops") || got[len(got)-1] != "  +1 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -718,7 +715,7 @@ func TestAgentsInOtherSessionsBringTheSidebar(t *testing.T) {
 	}
 	c.relayout(agentlessSession)
 	// The session in front has no agent, so only session 2 is listed.
-	if got := c.sidebarText(); got[1] != " play                      • 1" {
+	if got := c.sidebarText(); got[1] != "  play" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 	// Their ages tick too: session 3's agent has asked for 20s.
@@ -735,11 +732,11 @@ func TestAgentsInOtherSessionsBringTheSidebar(t *testing.T) {
 }
 
 func TestTheSidebarLeavesNoHeadingWithoutItsAgents(t *testing.T) {
-	// Session 3's heading would fit on the last row but its agent not.
-	c := sidebarClient(t, 120, 17)
+	// Session 2's heading would fit on the last row but its agent not.
+	c := sidebarClient(t, 120, 15)
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
-	if slices.Contains(got, " ops                       ? 1") || got[len(got)-1] != " +3 more" {
+	if slices.Contains(got, "  play") || !slices.Contains(got, "  +3 more") {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -769,8 +766,7 @@ func TestTheSidebarLeavesNoHeadingWithoutItsAgentsAtAnyHeight(t *testing.T) {
 				if to.window != 0 {
 					continue
 				}
-				// A heading's first agent is past a blank line.
-				if under, ok := v.rows[y+2]; !ok || under.session != to.session || under.window == 0 {
+				if under, ok := v.rows[y+1]; !ok || under.session != to.session || under.window == 0 {
 					t.Errorf("%s, %d rows: the heading on row %d has no agent under it:\n%s", tc.name, h, y, strings.Join(c.sidebarText(), "\n"))
 				}
 			}
@@ -800,26 +796,23 @@ func TestTheSidebarKeepsSessionsInTheOrderOfTheirNumbers(t *testing.T) {
 	got := c.sidebarText()
 	want := []string{
 		"",
-		" docs                      • 1",
+		"  docs",
+		"  • claude",
 		"",
-		" • 1 claude",
-		"                       working",
-		"",
-		" work            ? 1  ✓ 1  • 1",
-		"",
-		"▌• 2 refactor parser        3m",
+		"  work",
+		"▌ • refactor parser         3m",
 	}
 	if !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
-	ops := slices.Index(got, " ops                       ? 1")
-	if ops < 0 || got[ops-1] != "" || got[ops+2] != " ? 2 claude" {
+	ops := slices.Index(got, "  ops")
+	if ops < 0 || got[ops-1] != "" || got[ops+1] != "  ? claude" {
 		t.Fatalf("session 3 should come last:\n%s", strings.Join(got, "\n"))
 	}
 
 	// A click on the session's own heading does nothing.
-	c.press(5, 6, 0)
-	c.release(5, 6, 0)
+	c.press(5, 4, 0)
+	c.release(5, 4, 0)
 	if len(sent[domain.FocusWindow](c.backend)) > 0 || len(sent[domain.SwitchSession](c.backend)) > 0 {
 		t.Fatalf("applied %v, want nothing", c.backend.applied)
 	}
@@ -834,7 +827,7 @@ func TestTheSidebarKeepsTheFocusedWindowInViewUnderItsHeading(t *testing.T) {
 	// Session 1 and the entry at the top of session 2 make way, but the
 	// heading of window 4's session stays.
 	got := c.sidebarText()
-	if got[1] != " work            ? 1  ✓ 1  • 1" || got[3] != " ? 3 claude                40s" || got[6] != "▌✓ 4 codex                  2h" || got[len(got)-1] != " +3 more" {
+	if got[1] != "  work" || got[2] != "  ? claude                 40s" || got[5] != "▌ ✓ codex                   2h" || got[len(got)-1] != "  +3 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }

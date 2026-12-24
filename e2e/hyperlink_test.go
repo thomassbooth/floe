@@ -80,8 +80,13 @@ func TestLinkIsClippedByTheWindowOverIt(t *testing.T) {
 	_, y := tm.find(strings.Repeat("y", 110))
 
 	tm.prefix("c")
-	tm.waitFor("╭─ 2 sh ")
-	wx, wy := tm.find("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
+	wx, wy := 0, 0
+	for y, l := range tm.lines() {
+		if x := column(l, "╭─ sh "); x > 0 {
+			wx, wy = x, y
+		}
+	}
 	if y <= wy {
 		t.Fatalf("the row should run under window 2:\n%s", tm.screen())
 	}
@@ -244,7 +249,7 @@ func TestClickOnAWindowWithoutFocusOnlyFocusesIt(t *testing.T) {
 	x, y := tm.find("label-2 after")
 
 	tm.prefix("c")
-	tm.waitFor("╭─ 2 sh ")
+	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
 	tm.click(x, y)
 
@@ -268,7 +273,7 @@ func TestMouseProgramsKeepPlainClicksButNotCtrlClicks(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine(`clear; printf '\033]8;;https://example.com/app\033\\label-%s\033]8;;\033\\\n' $((1+1)); printf '\033[?1002h\033[?1006h'; stty raw -echo; cat -v`)
-	tm.waitFor("╭─ 1 cat ")
+	tm.waitFor(" 1 cat ")
 
 	x, y := tm.find("label-2")
 	tm.click(x, y)

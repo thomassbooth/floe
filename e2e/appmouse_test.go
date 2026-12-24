@@ -13,7 +13,7 @@ func mouseApp(t *testing.T) *term {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine(`clear; printf '\033[?1002h\033[?1006h'; stty raw -echo; cat -v`)
-	tm.waitFor("╭─ 1 cat ")
+	tm.waitFor(" 1 cat ")
 	return tm
 }
 

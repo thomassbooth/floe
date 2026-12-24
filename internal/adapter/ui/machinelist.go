@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"strings"
@@ -114,11 +115,12 @@ func (*machineList) paste(string) {}
 func (*machineList) wheel() bool { return false }
 
 const (
-	machineListHelp = "enter open · a add · r rename · x remove"
 	// maxMachineNote is in lines, the last of which says what to do.
 	maxMachineNote = 4
 	minListedName  = 8
 )
+
+var machineListHelp = keyHelp{{"enter", "open"}, {"a", "add"}, {"r", "rename"}, {"e", "edit address"}, {"x", "remove"}, {"esc", "close"}}
 
 // machineListView maps each screen row to the one it shows.
 type machineListView struct {
@@ -129,92 +131,185 @@ type machineListView struct {
 }
 
 // layout is shared by drawing and clicks, so a click always lands on the
-// machine drawn there.
+// machine drawn there. Each machine has a second line if they all fit with it.
 func (o *machineList) layout(m Model) machineListView {
 	t := m.theme
 	rows := m.machineRows()
 	sel := o.index(rows)
 	o.selected = rows[sel]
 
-	nameW, statusW := lipgloss.Width(hereName()), 0
-	for _, s := range m.list.Machines {
-		nameW = max(nameW, lipgloss.Width(s.Machine.Name))
-		statusW = max(statusW, lipgloss.Width(m.machineStatus(s)))
+	entries := make([]machineEntry, len(rows))
+	nameW, statusW, detailW := 0, 0, 0
+	for i, row := range rows {
+		e := m.machineEntry(row)
+		entries[i] = e
+		statusW = max(statusW, lipgloss.Width(e.status))
+		if row != addMachine {
+			nameW = max(nameW, lipgloss.Width(e.name))
+			detailW = max(detailW, lipgloss.Width(e.address), lipgloss.Width(e.detail))
+		}
 	}
 	const around = 3 // the marker, with a space on each side
 	box := m.newListBox(len(rows) + 1 + maxMachineNote)
-	box.narrow(around+nameW+2+statusW+1, machineListHelp)
+	tall := box.margin && box.room >= 2*len(rows)+1+maxMachineNote
+	wide := around + nameW + 2 + statusW + 1
+	if tall {
+		wide += min(detailW, maxMachineDetail) + 2
+	}
+	box.narrow(wide, machineListHelp)
 	inner := box.inner
-	if statusW > 0 && inner < around+minListedName+2+statusW+1 {
+	tall = tall && inner >= around+nameW+2+minMachineDetail+2+statusW+1
+	if !tall && inner < around+minListedName+2+statusW+1 {
 		statusW = 0 // the names need the room
 	}
-	if statusW > 0 {
+	switch {
+	case tall:
+		detailW = inner - around - nameW - 2 - 2 - statusW - 1
+	case statusW > 0:
 		nameW = inner - around - 2 - statusW - 1
-	} else {
+	default:
 		nameW = inner - around
 	}
 
 	note, hint, noteColor := o.note(m, rows[sel])
+	if tall && note == entries[sel].detail && lipgloss.Width(note) <= detailW+2+statusW {
+		note = "" // it shows already
+	}
 	// The rows matter more, so the note gets what they leave.
 	noteLines := wrapNote(note, hint, max(inner-around-1, 1), min(maxMachineNote, box.room-min(len(rows), 3)-1))
 	if len(noteLines) > 0 {
 		box.room -= 1 + len(noteLines)
 	}
-	from, to, help := box.window(o.top, sel, len(rows), machineListHelp)
-	o.top = from
-
-	panel := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
-	highlight := lipgloss.NewStyle().Background(t.Accent).Foreground(t.BadgeFg).Bold(true)
-	pad := func(s string, w int, style lipgloss.Style) string {
-		s = ansi.Truncate(s, w, "…")
-		return style.Render(s + strings.Repeat(" ", max(w-lipgloss.Width(s), 0)))
+	from, to, help := 0, len(rows), machineListHelp
+	if !tall {
+		from, to, help = box.window(o.top, sel, len(rows), machineListHelp)
 	}
-	var lines []string
+	o.top = from
+	spaced := tall && 3*len(rows)-2 <= box.room
+
+	panel := panelStyle(t)
+	var lines []listRow
+	machineOn := map[int]string{} // by place in lines
 	for i, row := range rows[from:to] {
+		e, chosen := entries[from+i], from+i == sel
 		base := panel
-		if from+i == sel {
-			base = highlight
+		if chosen {
+			base = selectedStyle(t).Bold(false)
 		}
-		marker, name, status, statusColor := " ", hereName(), "", t.BarDim
-		if row == m.view.id {
-			marker = "●"
+		name := base.Bold(true)
+		if row == m.view.id || row == addMachine {
+			name = name.Foreground(t.Accent)
 		}
-		switch s, saved := m.saved(row); {
+		add := func(text string) {
+			machineOn[len(lines)] = row
+			lines = append(lines, listRow{text: text, selected: chosen})
+		}
+		if spaced && i > 0 {
+			lines = append(lines, listRow{})
+		}
+		status := base.Render(strings.Repeat(" ", max(statusW-lipgloss.Width(e.status), 0))) + base.Foreground(e.color).Render(e.status) + base.Render(" ")
+		switch {
 		case row == addMachine:
-			marker, name = "+", "Add a machine"
-		case saved:
-			name, status = s.Machine.Name, m.machineStatus(s)
-			switch {
-			case s.State == MachineConnected && status == s.Status:
-				statusColor = t.Success
-			case s.State == MachineNeedsLogin:
-				statusColor = t.Warn
-			case s.State == MachineStuck:
-				statusColor = t.Error
+			add(name.Render(" + ") + base.Render(ansi.Truncate(e.name, inner-around, "…")))
+		case tall:
+			indent := strings.Repeat(" ", around)
+			add(base.Render(indent) + name.Render(pad(e.name, nameW)) + base.Render("  "+pad(shorten(e.address, detailW), detailW)+"  ") + status)
+			below := base
+			if !chosen {
+				below = below.Foreground(t.BarDim)
 			}
-		}
-		line := pad(" "+marker+" ", around, base) + pad(name, nameW, base)
-		if statusW > 0 {
-			style := base
-			if from+i != sel {
-				style = style.Foreground(statusColor)
+			add(below.Render(strings.Repeat(" ", around+nameW+2) + ansi.Truncate(e.detail, detailW+2+statusW, "…")))
+		default:
+			marker := " "
+			if row == m.view.id {
+				marker = "●"
 			}
-			line += base.Render("  ") + pad(status, statusW, style) + base.Render(" ")
+			line := name.Render(" "+marker+" ") + name.Render(pad(e.name, nameW))
+			if statusW > 0 {
+				line += base.Render("  ") + status
+			}
+			add(line)
 		}
-		lines = append(lines, line)
 	}
 	if len(noteLines) > 0 {
-		lines = append(lines, pad("", inner, panel))
+		lines = append(lines, listRow{})
 		for _, l := range noteLines {
-			lines = append(lines, pad(strings.Repeat(" ", around)+l, inner, panel.Foreground(noteColor)))
+			lines = append(lines, listRow{text: panel.Foreground(noteColor).Render(strings.Repeat(" ", around) + l)})
 		}
 	}
 	all, firstRow := box.lines("Machines", lines, help)
 	v := machineListView{panel: box, lines: all, box: box.place(all), rows: map[int]string{}}
-	for i, row := range rows[from:to] {
+	for i, row := range machineOn {
 		v.rows[v.box.Y+firstRow+i] = row
 	}
 	return v
+}
+
+const (
+	minMachineDetail = 24
+	maxMachineDetail = 48
+)
+
+// machineEntry is what the list says of a machine.
+type machineEntry struct {
+	name, address, detail, status string
+	color                         color.Color
+}
+
+func (m Model) machineEntry(row string) machineEntry {
+	t := m.theme
+	e := machineEntry{name: hereName(), address: "this machine", color: t.BarDim}
+	s, saved := m.saved(row)
+	switch {
+	case row == addMachine:
+		return machineEntry{name: "Add a machine", color: t.BarDim}
+	case !saved:
+		e.detail = m.machineSummary(m.home())
+	default:
+		e.name, e.address, e.status = s.Machine.Name, s.Address, m.machineStatus(s)
+		switch {
+		case s.State == MachineConnected && e.status == s.Status:
+			e.color = t.Success
+			if v := m.views[s.ID]; v != nil {
+				e.detail = m.machineSummary(v)
+			}
+		case s.State == MachineNeedsLogin:
+			e.color, e.detail = t.Warn, s.Problem
+		case s.State == MachineStuck:
+			e.color, e.detail = t.Error, s.Problem
+		default:
+			e.detail = s.Problem
+		}
+	}
+	if row == m.view.id && m.machineTrouble() == "" && m.opening == "" {
+		e.status, e.color = "you are here", t.Accent
+	}
+	return e
+}
+
+// machineSummary is such as "2 sessions, 4 agents, 1 needs you".
+func (m Model) machineSummary(v *view) string {
+	count := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	var parts []string
+	if n := len(v.sessions.Sessions); n > 0 {
+		parts = append(parts, count(n, "session"))
+	}
+	agents := 0
+	for _, w := range v.agents {
+		agents += btoi(w.Agent.Active())
+	}
+	if agents > 0 {
+		parts = append(parts, count(agents, "agent"))
+	}
+	if n := countAgents(v.agents, 0).needYou(); n > 0 {
+		parts = append(parts, needYou(n))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // wrapNote puts text and then hint, which has a line of its own, on at most so

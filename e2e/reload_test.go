@@ -9,14 +9,14 @@ func TestEditedKeybindsApplyWithoutDetaching(t *testing.T) {
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")
-	tm.waitFor("ctrl+b prefix")
+	tm.waitFor("ctrl+b keys")
 
 	writeKeybinds(t, config, "prefix ctrl+a\nbind v split-right\n")
 	tm.waitFor("config reloaded")
 	t.Logf("after the edit:\n%s", tm.screen())
 
 	tm.send("\x01")
-	tm.waitFor("PREFIX")
+	tm.waitFor("then a key")
 	tm.send("v")
 	tm.waitFor(" 2 sh ")
 }

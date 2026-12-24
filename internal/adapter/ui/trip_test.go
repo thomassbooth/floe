@@ -37,7 +37,7 @@ func TestAClickOnAnAgentElsewhereGoesStraightToIt(t *testing.T) {
 	f, b := threeMachines(t, 120, 30)
 	home := f.backend
 	home.applied, b.applied = nil, nil
-	f.clickAgent("3 claude")
+	f.clickAgent(" 5m")
 	if got := sent[domain.ShowWindow](b); !reflect.DeepEqual(got, []domain.ShowWindow{{Session: 2, Window: 3}}) {
 		t.Fatalf("asked for %+v", got)
 	}
@@ -115,7 +115,7 @@ func TestATripThatFailsSaysWhyAndStays(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, b := threeMachines(t, 120, 30)
-			f.clickAgent("3 claude")
+			f.clickAgent(" 5m")
 			trip := f.m.trip
 			f.typed("y")
 			f.backend.applied = nil
@@ -128,7 +128,7 @@ func TestATripThatFailsSaysWhyAndStays(t *testing.T) {
 			}
 			defer func() {
 				if name != "disconnected" {
-					f.clickAgent("3 claude")
+					f.clickAgent(" 5m")
 					if f.m.notice != "" {
 						t.Errorf("the next try still says %q", f.m.notice)
 					}
@@ -150,7 +150,7 @@ func TestATripThatFailsSaysWhyAndStays(t *testing.T) {
 
 func TestAClickElsewhereEndsTheTrip(t *testing.T) {
 	f, b := threeMachines(t, 120, 30)
-	f.clickAgent("3 claude")
+	f.clickAgent(" 5m")
 	f.press(60, 20, 0)
 	f.release(60, 20, 0)
 	f.from(b, domain.LayoutChanged{Snapshot: second()})
@@ -212,7 +212,7 @@ func TestTheAgentListNamesTheMachine(t *testing.T) {
 		t.Fatalf("lists %+v", v.items)
 	}
 	text := strings.Join(f.lines(), "\n")
-	for _, want := range []string{"workbox   work:1", hereName()} {
+	for _, want := range []string{"workbox · work:1", hereName()} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q:\n%s", want, text)
 		}
@@ -229,13 +229,13 @@ func TestTheAgentListNamesTheMachine(t *testing.T) {
 	}
 }
 
-func TestTheStatusBarCountsAgentsOfConnectedMachines(t *testing.T) {
+func TestTheStatusBarCountsWhoWaitsOnConnectedMachines(t *testing.T) {
 	f, _ := threeMachines(t, 120, 30)
-	if bar := f.bar(); !strings.Contains(bar, "• 2") || !strings.Contains(bar, "? 1") {
+	if bar := f.bar(); !strings.Contains(bar, " 1 needs you ") {
 		t.Errorf("bar = %q", bar)
 	}
 	f.set("workbox", MachineAway, nil)
-	if bar := f.bar(); !strings.Contains(bar, "• 1") || strings.Contains(bar, "? 1") {
+	if bar := f.bar(); strings.Contains(bar, "need") {
 		t.Errorf("bar = %q", bar)
 	}
 }

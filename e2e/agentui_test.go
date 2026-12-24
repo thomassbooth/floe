@@ -64,42 +64,39 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 	tm.waitNotification("floe: claude in 1:1 needs you: Allow rm -rf build?")
 	t.Logf("blocked:\n%s", tm.screen())
 	lines := tm.lines()
-	if !strings.HasPrefix(lines[0], "╭─ 1 sh ? ─") {
-		t.Errorf("the title should end in the blocked marker: %q", lines[0])
+	if !strings.HasPrefix(lines[0], "╭─ ? sh claude ─") {
+		t.Errorf("the title should begin with the blocked marker: %q", lines[0])
 	}
-	if !strings.HasPrefix(lines[28], "╰─ Allow rm -rf build? ─") {
-		t.Errorf("the question should be on the bottom border: %q", lines[28])
+	if !strings.HasPrefix(lines[28], "╰─ waiting ") {
+		t.Errorf("how long it has waited should be on the bottom border: %q", lines[28])
 	}
-	if !strings.Contains(tm.statusLine(), " 1 sh ?  2 sh ") || !strings.Contains(tm.statusLine(), "? 1") {
-		t.Errorf("the tab and the count should show it: %q", tm.statusLine())
+	if !strings.Contains(tm.statusLine(), " 1 sh ?  2 sh ") || !strings.Contains(tm.statusLine(), "1 needs you") {
+		t.Errorf("the tab and the bar should show it: %q", tm.statusLine())
 	}
-	if got := tm.fg(0, 10); !sameColor(got, violetWarn) {
-		t.Errorf("the blocked window's border is %v, want the warning color", got)
+	if got := tm.fg(0, 10); sameColor(got, violetWarn) {
+		t.Error("only the title and what is on the border should have the warning color")
 	}
 
 	// Answered and back at work: the window calms down.
 	tm.reportAgent(1, "working", "claude", "")
 	tm.waitUntil("the working marker", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh • ─") && strings.Contains(tm.statusLine(), "• 1")
+		return strings.HasPrefix(tm.lines()[0], "╭─ sh claude ─") && strings.Contains(tm.statusLine(), " 1 sh • ")
 	})
-	if got := tm.fg(0, 10); sameColor(got, violetWarn) {
-		t.Error("a working agent's window should lose the warning color")
-	}
-	if strings.Contains(tm.lines()[28], "Allow") {
-		t.Errorf("the question should go: %q", tm.lines()[28])
+	if strings.Contains(tm.lines()[28], "waiting") {
+		t.Errorf("nothing waits now: %q", tm.lines()[28])
 	}
 
 	// Finished while no one looked.
 	tm.reportAgent(1, "idle", "claude", "")
 	tm.waitUntil("the done marker", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh ✓ ─") && strings.Contains(tm.statusLine(), "✓ 1")
+		return strings.HasPrefix(tm.lines()[0], "╭─ ✓ sh claude ─") && strings.Contains(tm.statusLine(), " 1 sh ✓ ")
 	})
 	tm.waitNotification("floe: claude in 1:1 is done")
 
 	// Looking at it clears it, and an agent at rest is a plain window.
 	tm.prefix("h")
 	tm.waitUntil("the done marker to go", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 1 sh ─") && !strings.Contains(tm.statusLine(), "✓")
+		return strings.HasPrefix(tm.lines()[0], "╭─ sh claude ─") && !strings.Contains(tm.statusLine(), "✓")
 	})
 	if n := len(tm.shownNotifications()); n != 2 {
 		t.Errorf("want one notification per agent that wanted someone, got %q", tm.shownNotifications())
@@ -121,13 +118,14 @@ func TestNextAgentJumpsAcrossSessions(t *testing.T) {
 	tm.waitStatus("claude in 1:1 needs you")
 	tm.prefix("g")
 	tm.waitBadge("1")
-	tm.waitFor("Continue?")
+	tm.waitAsks("Continue?")
+	tm.waitFor("─ waiting ")
 	if !tm.focusedTab("1 sh ?") {
 		t.Errorf("the agent's window should have focus:\n%s", tm.screen())
 	}
 
 	tm.reportAgent(0, "working", "claude", "")
-	tm.waitStatus("• 1")
+	tm.waitTab("1 sh •")
 	tm.prefix("g")
 	tm.waitStatus("no agent is waiting for you")
 }
@@ -137,18 +135,18 @@ func TestAgentListSwitchesToTheAgentPicked(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.reportAgent(0, "working", "codex", "")
-	tm.waitStatus("• 1")
+	tm.waitTab("1 sh •")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
 	tm.reportAgent(0, "blocked", "claude", "Run the tests?")
-	tm.waitStatus("? 1  • 1")
+	tm.waitStatus("  1 needs you")
 
 	tm.prefix("w")
-	tm.waitFor("Agents · 2")
+	tm.waitFor("Agents  2")
 	t.Logf("agents:\n%s", tm.screen())
-	blockedX, blockedY := tm.find("? blocked  2:1")
-	workingX, workingY := tm.find("• working  1:1")
+	blockedX, blockedY := tm.find("2:1 · claude")
+	workingX, workingY := tm.find("1:1 · codex")
 	if workingY <= blockedY || blockedX != workingX {
 		t.Errorf("the blocked agent should come first, lined up with the rest:\n%s", tm.screen())
 	}
@@ -157,15 +155,15 @@ func TestAgentListSwitchesToTheAgentPicked(t *testing.T) {
 	tm.send("j")
 	tm.send("\r")
 	tm.waitBadge("1")
-	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "Agents · 2") })
+	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "Agents  2") })
 
 	// A click on an agent goes there too.
 	tm.prefix("w")
-	tm.waitFor("Agents · 2")
-	x, y := tm.find("? blocked  2:1")
+	tm.waitFor("Agents  2")
+	x, y := tm.find("2:1 · claude")
 	tm.click(x+4, y)
 	tm.waitBadge("2")
-	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "Agents · 2") })
+	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, "Agents  2") })
 }
 
 func TestSwitcherShowsEachSessionsAgents(t *testing.T) {
@@ -176,7 +174,7 @@ func TestSwitcherShowsEachSessionsAgents(t *testing.T) {
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
 	tm.reportAgent(1, "blocked", "claude", "")
-	tm.waitStatus("? 1")
+	tm.waitStatus("  1 needs you")
 
 	tm.prefix("s")
 	tm.waitFor("enter switch")

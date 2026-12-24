@@ -64,8 +64,8 @@ func TestACrashedServerIsReplaced(t *testing.T) {
 	}
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
-	again.waitFor("╭─ 1 sh ")
-	again.waitFor("╭─ 2 sh ")
+	again.waitFor(" 1 sh ")
+	again.waitFor(" 2 sh ")
 }
 
 // Agents' hooks and scripts connect at any moment, this one included.

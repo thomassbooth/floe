@@ -14,18 +14,18 @@ func TestClosingTheTerminalKeepsProgramsRunning(t *testing.T) {
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitPrompts(1)
 	tm.typeLine("echo marker-$((6*7)); sleep 600")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 
 	// The terminal closes: only the client goes.
 	tm.cmd.Process.Signal(syscall.SIGHUP)
 	tm.waitExit()
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
-	again.waitFor("╭─ 1 sleep ")
+	again.waitFor(" 1 sleep ")
 	again.waitFor("marker-42")
 	// It is the same program, still running: interrupt it.
 	again.send("\x03")
-	again.waitFor("╭─ 1 sh ")
+	again.waitFor(" 1 sh ")
 }
 
 func TestDetachKeyLeavesProgramsRunning(t *testing.T) {
@@ -37,7 +37,7 @@ func TestDetachKeyLeavesProgramsRunning(t *testing.T) {
 	tm.waitBadge("work")
 	tm.waitPrompts(1)
 	tm.typeLine("sleep 600")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 
 	tm.prefix("d")
 	tm.waitExit()
@@ -45,7 +45,7 @@ func TestDetachKeyLeavesProgramsRunning(t *testing.T) {
 
 	again := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	again.waitBadge("work")
-	again.waitFor("╭─ 1 sleep ")
+	again.waitFor(" 1 sleep ")
 }
 
 func TestTwoTerminalsShowTheSameSession(t *testing.T) {
@@ -85,9 +85,9 @@ func TestKillServerSavesLayoutsForTheNextServer(t *testing.T) {
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitBadge("work")
-	again.waitFor("╭─ 1 sh ")
-	again.waitFor("╭─ 2 sh ")
-	if l := again.lines()[0]; column(l, "╭─ 2 sh") != 50 {
+	again.waitFor(" 1 sh ")
+	again.waitFor(" 2 sh ")
+	if l := again.lines()[0]; column(l, "╮╭─ sh") != 49 {
 		t.Fatalf("window 2 should be back on the right half: %q", l)
 	}
 	again.waitPrompts(2)
@@ -143,14 +143,14 @@ func TestRestoredWindowsDoNotKeepOldProgramTitles(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine("sleep 60")
-	tm.waitFor("╭─ 1 sleep ")
+	tm.waitFor(" 1 sleep ")
 	tm.killServer()
 	tm.waitExit()
 
 	// The program does not come back, so neither should its title.
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitPrompts(1)
-	again.waitFor("╭─ 1 sh ")
+	again.waitFor(" 1 sh ")
 }
 
 // waitServerGone waits for a server to stop by itself.
@@ -180,23 +180,23 @@ func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
 	// Maximized, so where it goes back to has to survive as well.
 	tm.prefix("z")
 	tm.waitUntil("window 3 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ 3 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭─ sh ")
 	})
 
 	tm.resize(20, 1)
-	tm.waitUntil("floe to redraw", func(s string) bool { return strings.HasPrefix(s, " 1 ") })
+	tm.waitUntil("floe to redraw", func(s string) bool { return strings.HasPrefix(s, "  1 ") })
 	tm.killServer()
 	tm.waitExit()
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitUntil("window 3 to fill the screen", func(string) bool {
 		lines := again.lines()
-		return strings.HasPrefix(lines[0], "╭─ 3 sh ") && strings.HasPrefix(lines[28], "╰")
+		return strings.HasPrefix(lines[0], "╭─ sh ") && strings.HasPrefix(lines[28], "╰")
 	})
 	again.prefix("z")
 	again.waitUntil("the windows to be where they were", func(string) bool {
 		lines := again.lines()
-		return strings.HasPrefix(lines[0], "╭─ 1 sh ") && column(lines[0], "╭─ 2 sh ") == 50 &&
-			column(lines[15], "╭─ 3 sh ") == 50 && strings.HasPrefix(lines[28], "╰")
+		return strings.HasPrefix(lines[0], "╭─ sh ") && column(lines[0], "╮╭─ sh ") == 49 &&
+			column(lines[15], "╭─ sh ") == 50 && strings.HasPrefix(lines[28], "╰")
 	})
 }

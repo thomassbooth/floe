@@ -64,9 +64,11 @@ type Model struct {
 	address    string
 	// themeChosen is set once a theme was picked, now or in an earlier run,
 	// so the terminal's background no longer decides it.
-	themeChosen  bool
-	savedTheme   string
-	customThemes []theme.Theme
+	themeChosen bool
+	// groundDark is of the terminal's background, once it has told.
+	groundKnown, groundDark bool
+	savedTheme              string
+	customThemes            []theme.Theme
 	// source is nil when the config files are read only at startup.
 	source       ConfigSource
 	configNotice string
@@ -202,6 +204,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, wait
 
 	case tea.BackgroundColorMsg:
+		m.groundKnown, m.groundDark = true, msg.IsDark()
 		// Until a theme is picked, match the terminal: light themes for
 		// light backgrounds.
 		if !m.themeChosen && !msg.IsDark() {
@@ -248,6 +251,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		return m, cmd
+
+	case answeredMsg:
+		m.answered(msg)
 
 	case resultMsg:
 		if msg.view == m.view {

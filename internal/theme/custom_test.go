@@ -32,7 +32,7 @@ sidebar-fg  #ABC
 		t.Error("colors it does not set should be its base's")
 	}
 	// The sidebar follows the theme's own bar, not its base's, unless set.
-	if got.SidebarBg != got.BarBg || got.SidebarActiveBg != base.ActiveTabBg || got.SidebarFg != rgb(0xAA, 0xBB, 0xCC) {
+	if got.SidebarBg != nil || got.SidebarActiveBg != nil || got.PanelBg == nil || got.PanelBg == base.PanelBg || got.SidebarFg != rgb(0xAA, 0xBB, 0xCC) {
 		t.Errorf("sidebar: bg %v, active %v, fg %v", got.SidebarBg, got.SidebarActiveBg, got.SidebarFg)
 	}
 }
@@ -78,10 +78,11 @@ label
 	}
 }
 
-func TestBuiltInSidebarsMatchTheirStatusBars(t *testing.T) {
+// The sidebar and the status bar are on the terminal's own background.
+func TestBuiltInSidebarsHaveNoBackground(t *testing.T) {
 	for _, th := range All() {
-		if th.SidebarBg != th.BarBg || th.SidebarFg != th.BarFg || th.SidebarActiveBg != th.ActiveTabBg {
-			t.Errorf("%s: the sidebar should follow the status bar", th.Name)
+		if th.SidebarBg != nil || th.SidebarActiveBg != nil || th.SidebarFg != th.BarFg {
+			t.Errorf("%s: the sidebar should look like the status bar", th.Name)
 		}
 	}
 }

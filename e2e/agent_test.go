@@ -193,7 +193,7 @@ func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
 	tm.waitFor(" 2 helper ")
 	tm.typeLine("echo still-mine")
 	tm.waitFor("still-mine")
-	if s := tm.screen(); strings.Contains(s, "╭─ 2 helper") || !strings.HasPrefix(s, "╭─ 1 ") {
+	if s := tm.screen(); strings.Contains(s, "╭─ helper") || !strings.HasPrefix(s, "╭─ ") {
 		t.Fatalf("window 1 should stay in front:\n%s", s)
 	}
 }
@@ -301,7 +301,7 @@ func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
 	// The sidebar goes by the name alone.
-	tm.waitSidebar("▌  " + filepath.Base(repo) + "/")
+	tm.waitSidebar("▌   " + filepath.Base(repo) + "/")
 
 	next := tm.agentEvents()
 	ev := next()
@@ -687,7 +687,7 @@ func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
 	t.Logf("unnamed:\n%s", tm.screen())
 
 	tm.typeLine(`clear; "$FLOE_BIN" rename-window "fix login"`)
-	tm.waitFor("╭─ 1 fix login ")
+	tm.waitFor(" 1 fix login ")
 	tm.typeLine(prompt)
 	tm.waitFor(`named "fix login".`)
 	tm.waitFor("If this prompt starts a different task")
@@ -720,7 +720,7 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
-	tm.waitSidebar("▌  ⎇ main")
+	tm.waitSidebar("▌   ⎇ main")
 	tm.waitFor("manual mode on") // its first hook, which forgets descriptions, has run
 
 	tm.floePane("agent", "describe", "Rewriting the parser")
@@ -742,7 +742,7 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.typeLine("work")
 	tm.waitFor("esc to interrupt")
 	tm.hook(1, fmt.Sprintf(`{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":%q}`, side))
-	tm.waitSidebar("▌  ⎇ side")
+	tm.waitSidebar("▌   ⎇ side")
 	if got := prompt(side); !strings.Contains(got, `- 1:1, working, on side, in the same checkout as you`) {
 		t.Fatalf("once the other has moved into the worktree: %s", got)
 	}

@@ -27,7 +27,7 @@ func TestDraggingToTheEdgeSnapsAndDraggingAwayKeepsTheSize(t *testing.T) {
 	tm.release(0, 14)
 
 	tm.waitUntil("window 2 to fill the left half", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭┄ 2 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
 	})
 	tm.waitCell(49, 0, "╮")
 	tm.waitCell(0, 28, "╰")
@@ -46,7 +46,7 @@ func TestDraggingAMaximizedWindowRestoresItsSize(t *testing.T) {
 	tm := centeredWindow(t)
 	tm.send("z") // in arrange mode, z maximizes directly
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭┄ 2 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
 	})
 
 	// A maximized window cannot move at full size, so it comes away at its
@@ -90,7 +90,7 @@ func TestPlainClickOnTitleDoesNotSnapOrMove(t *testing.T) {
 	tm.leaveArrange()
 	tm.typeLine("echo still-here")
 	tm.waitFor("still-here")
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 1 sh ") || !strings.HasSuffix(l, "╮") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ sh ") || !strings.HasSuffix(l, "╮") {
 		t.Fatalf("window should still fill the screen: %q", l)
 	}
 }
@@ -129,7 +129,7 @@ func TestClickingASnappedWindowLeavesItSnapped(t *testing.T) {
 	tm.leaveArrange()
 	tm.typeLine("echo after-click")
 	tm.waitFor("after-click")
-	if tm.cell(49, 28) != "╯" || !strings.HasPrefix(tm.lines()[0], "╭─ 2 sh ") {
+	if tm.cell(49, 28) != "╯" || !strings.HasPrefix(tm.lines()[0], "╭─ sh ") {
 		t.Fatalf("a click undid the snap:\n%s", tm.screen())
 	}
 }
@@ -138,14 +138,14 @@ func TestClickingAMaximizedWindowLeavesItMaximized(t *testing.T) {
 	tm := centeredWindow(t)
 	tm.send("z")
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭┄ 2 sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
 	})
 
 	tm.jitterClick(20, 0)
 	tm.leaveArrange()
 	tm.typeLine("echo after-click")
 	tm.waitFor("after-click")
-	if !strings.HasPrefix(tm.lines()[0], "╭─ 2 sh ") {
+	if !strings.HasPrefix(tm.lines()[0], "╭─ sh ") {
 		t.Fatalf("a click un-maximized the window:\n%s", tm.screen())
 	}
 }

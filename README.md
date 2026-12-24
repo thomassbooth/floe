@@ -11,8 +11,8 @@ your programs: run `floe` again and everything is where you left it.
 ## Features
 
 - **Free windows.** In arrange mode, or anytime with ctrl held, drag a title
-  bar to move a window and drag an edge or corner to resize it. Each title
-  bar has minimize (_), maximize (□) and close (×) buttons.
+  bar to move a window and drag an edge or corner to resize it. The title
+  bar of the focused window has minimize (_), maximize (□) and close (×) buttons.
 - **Minimize.** Tuck a window away with `ctrl+b m` while its program keeps
   running. Its tab stays in the status bar, in italics, still showing when
   it is busy or rings the bell; click it or press `ctrl+b M` to bring the
@@ -30,8 +30,8 @@ your programs: run `floe` again and everything is where you left it.
   from inside floe, or a ctrl+click in a program that uses the mouse itself.
   So does one on a plain `http://` or `https://` address, such as a dev server's.
   Over SSH, or for a link to a local file, it copies the link instead.
-- **Focus you can see.** Windows without focus are dimmed, so the one you are
-  typing in stands out. Turn it off in `floe.conf`.
+- **Focus you can see.** The window you are typing in has a bright frame and the
+  only buttons. `dim-unfocused on` in `floe.conf` dims the others as well.
 - **Snapping.** Drop a window on the left or right edge to fill that half of
   the screen, or near the top or bottom of an edge for a quarter. `ctrl+b =` tidies every window
   into a layout that fills the screen.
@@ -150,8 +150,8 @@ The other commands are for scripts and agents: see [Scripting](#scripting).
 
 Everything else happens inside floe. The prefix key is `ctrl+b`, as in tmux
 (see [Custom keys](#custom-keys) to change it):
-press it, let go, then press the key for what you want. Press `ctrl+b`
-twice to send `ctrl+b` itself to the program in the window.
+press it, let go, then press the key for what you want. All the keys show
+until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the window.
 
 ### Windows
 
@@ -187,7 +187,7 @@ twice to send `ctrl+b` itself to the program in the window.
 | Keys | Action |
 |---|---|
 | `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](#other-machines). Press again for the next |
-| `w` | List every agent in every session of every machine; enter or a click goes to one |
+| `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](#coding-agents) with `1` to `9` |
 
 ### General
 
@@ -257,8 +257,8 @@ style as `keybinds.conf`:
 # Windows jump into place instead of gliding.
 animations off
 
-# Draw windows without focus at full brightness.
-dim-unfocused off
+# Dim the windows without focus.
+dim-unfocused on
 
 # Draw up to 120 frames a second, for a high refresh rate display.
 fps 120
@@ -274,7 +274,7 @@ not-agents copilot
 |---|---|---|
 | `agents` | names of programs, without their directory, to take for coding agents besides those floe knows, see [below](#coding-agents) | none |
 | `animations` | `on` or `off` | `on`, or `off` over SSH where frames can arrive late |
-| `dim-unfocused` | `on` or `off` | `on` |
+| `dim-unfocused` | `on` or `off`: draw windows without focus dimmer | `off` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |
 | `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
@@ -311,12 +311,14 @@ status bar.
 | `dark` | `on` or `off`: whether it suits a dark terminal background; as its base if left out |
 | `accent` | The focused window's frame, badges and selections |
 | `border`, `title` | Frames and titles of windows without focus |
-| `bar-bg`, `bar-fg`, `bar-dim` | The status bar's and popups' background, text and quieter text |
+| `bar-fg`, `bar-dim` | Text and quieter text on the status bar, the sidebar and popups |
+| `bar-bg` | The terminal background the theme is made for. The status bar is drawn on it only in a terminal of the other kind, light or dark |
+| `panel-bg` | The background of popups and lists; between `bar-bg` and `active-tab-bg` if left out |
 | `badge-fg` | Text on the accent color |
-| `active-tab-bg` | The focused window's tab in the status bar |
+| `active-tab-bg` | The selected row of a list |
 | `error`, `warn`, `success` | Problems and agents that failed; agents that need you; agents that are done |
-| `sidebar-bg`, `sidebar-fg` | The sidebar's background and text; the status bar's if left out |
-| `sidebar-active-bg` | The focused window's entry in the sidebar; `active-tab-bg` if left out |
+| `sidebar-bg`, `sidebar-fg` | The sidebar's background, none if left out, and text, `bar-fg` if left out |
+| `sidebar-active-bg` | The background of the focused window's entry in the sidebar; none if left out |
 
 Colors are written `#RRGGBB` or `#RGB`.
 
@@ -327,14 +329,14 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Drag a title bar, in arrange mode or with ctrl held | Move the window |
 | Drag an edge or corner, in arrange mode or with ctrl held | Resize the window |
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
-| Click _ / □ / × in a title bar | Minimize / maximize / close the window |
+| Click _ / □ / × in the focused window's title bar | Minimize / maximize / close the window |
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
 | Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session and on whichever machine it is |
 | Click a session's name in the sidebar | Switch to that session |
 | Drag a session's name in the sidebar | Move the session up or down the list; `esc` cancels |
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
-| Click the agent count, such as `? 1  ✓ 2` | List every agent |
+| Click `2 need you` on the status bar | List every agent |
 | Scroll the wheel | Scroll back through the window's history, or move through an open list |
 | Drag over text | Select it and copy it to the clipboard |
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
@@ -389,7 +391,7 @@ machine in front of you. Only which programs count as
   connects, unless you do something else meanwhile.
 - With too little room for all, agents that need you show first, on whichever
   machine they are, and the last line counts what is left out.
-- `ctrl+b g`, `ctrl+b w` and the counts on the status bar cover every connected
+- `ctrl+b g`, `ctrl+b w` and the count on the status bar cover every connected
   machine. The other lists, such as that of the sessions, are of the one you are
   on.
 - Going from one machine to another, each is as you left it. Everything runs on
@@ -664,10 +666,11 @@ given again.
 
 What you see:
 
-- A window whose agent is waiting for an answer gets a warning-colored
-  border, a `?` after its title, and the question on its bottom border.
+- A window whose agent is waiting for an answer gets a `?` before its title, and
+  how long it has waited on its bottom border. The one that `ctrl+b g` goes to
+  next says so there.
 - `✓` marks an agent that finished while you were not looking, until you
-  look, and `•` one at work.
+  look. `•` marks one at work, on its tab and in the sidebar.
 - `~` marks an agent that went quiet after some work while you were not
   looking, until you look. It is done or waiting for an answer: floe cannot
   tell which, so it never says "done" of it and types no prompt into it.
@@ -676,20 +679,23 @@ What you see:
   tell that from the screen: the agent's hooks or plugin have to say it, or its
   own with `floe agent observe`, and not every agent does. While a subagent
   still works or asks, that shows instead.
-- The status bar counts agents in every session, such as `? 1  ✓ 2  • 3`,
-  with `✗` for those that failed until you have looked,
-  and the session list counts each session's.
+- The status bar says how many agents in every session need you, such as
+  `2 need you`: those that ask, went quiet, or failed until you have looked. The
+  session list counts each session's agents.
+- `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
+  asks is beside the list, and `1` to `9` answer it without leaving where you
+  are. That works once all of the question has been on the screen, which for a long one
+  takes `space` to scroll. What floe cannot show in full there, such as several
+  questions at once, has to be answered in the window.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
-  under its name, so an agent waiting elsewhere is in view too. Under each
-  agent it shows the git branch it works on, such as `⎇ main`, or
-  its directory when there is no branch, such as `notes/`, and whether it
-  is `working`, `blocked` on a question, `failed`, `quiet`, `done` but not
-  yet looked at, or `idle`, both in the color of that state. Then come the subagents it
-  started, as a small tree: `•` at work, `?` asking, in the warning color,
-  `✓` finished, `✗` failed.
-  What an agent asks stays in its window, so the sidebar keeps to a few
-  lines. Name a window after its
+  under its name, so an agent waiting elsewhere is in view too. Each
+  agent has its state as a marker, the name of its window and for how long it
+  has been so. `○` is one at rest. Under it are the git branch it works on, such as `⎇ main`,
+  or its directory when there is no branch, such as `notes/`, what it asks,
+  and the subagents it started, as a small tree: `•` at work, `?` asking, `✗`
+  failed, and how many are finished, such as `✓ 2 done`. A bar on the left marks
+  the focused window. Name a window after its
   task (`ctrl+b ,`) and its entry says what each agent is working on.
   A finished subagent stays listed for about a minute.
   Sessions are listed in the order you made them until you drag one by its

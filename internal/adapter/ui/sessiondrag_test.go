@@ -33,7 +33,7 @@ func (c *client) list(names ...string) {
 
 func (c *client) headingRow(name string) int {
 	c.t.Helper()
-	y := slices.IndexFunc(c.sidebarText(), func(l string) bool { return strings.HasPrefix(l, " "+name+" ") })
+	y := slices.IndexFunc(c.sidebarText(), func(l string) bool { return l == "  "+name })
 	if y < 0 {
 		c.t.Fatalf("no heading %s:\n%s", name, strings.Join(c.sidebarText(), "\n"))
 	}
@@ -79,7 +79,7 @@ func TestDraggingASessionMovesIt(t *testing.T) {
 		if tc.over == "" && line < c.headingRow("ops") {
 			t.Errorf("%s to the end: line on row %d", tc.drag, line)
 		}
-		if bg := c.screen().CellAt(1, from).Style.Bg; bg != c.m.theme.Accent {
+		if bg := c.screen().CellAt(2, from).Style.Bg; bg != c.m.theme.Accent {
 			t.Errorf("the dragged name's background is %v, want the accent", bg)
 		}
 		if len(sent[domain.MoveSession](c.backend)) > 0 {
@@ -145,7 +145,7 @@ func TestEscapeCancelsASessionDrag(t *testing.T) {
 }
 
 func TestDroppingAtTheBottomOfAFullSidebarGoesBeforeWhatDidNotFit(t *testing.T) {
-	c := threeSessions(t, 24)
+	c := threeSessions(t, 18)
 	got := c.sidebarText()
 	if !strings.HasSuffix(got[len(got)-1], " more") {
 		t.Fatalf("everything fits:\n%s", strings.Join(got, "\n"))
