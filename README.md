@@ -45,8 +45,8 @@ your programs: run `floe` again and everything is where you left it.
 - **Several sessions.** Name them, switch between them from a list, and
   attach to the same session from more than one terminal.
 - **Other machines.** `floe --remote workbox` shows the floe that runs on
-  another machine, [over ssh](#another-machine). Typing and drawing stay quick,
-  as the windows are drawn here.
+  another machine, [over ssh](#another-machine), with your settings here and
+  only what changes on screen sent across.
 - **Mouse everywhere.** Click a tab to focus its window, middle-click a tab to
   close it, scroll back through history with the wheel, and select text to
   copy it. Programs that use the mouse, such as editors, get it too.
