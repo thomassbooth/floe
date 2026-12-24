@@ -162,7 +162,7 @@ func TestAnAnswerThatFailsCanBeTriedAgain(t *testing.T) {
 	*now = now.Add(time.Second)
 	c.typed("1")
 	o := c.m.overlay.(*agentList)
-	c.send(answeredMsg{list: o, of: o.of, result: domain.Result{Err: errors.New("the question is gone")}})
+	c.send(answeredMsg{by: &o.reading, of: o.of, result: domain.Result{Err: errors.New("the question is gone")}})
 	if !strings.Contains(c.m.notice, "the question is gone") {
 		t.Errorf("notice %q", c.m.notice)
 	}

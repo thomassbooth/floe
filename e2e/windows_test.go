@@ -75,7 +75,7 @@ func (tm *term) waitCell(x, y int, want string) {
 
 func (tm *term) arrange() {
 	tm.t.Helper()
-	tm.prefix("a")
+	tm.prefix("A")
 	tm.waitFor("ARRANGE")
 }
 

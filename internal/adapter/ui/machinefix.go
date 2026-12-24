@@ -55,7 +55,7 @@ func (o *machineFix) press(m *Model, p domain.Point) (bool, bool) {
 
 func (*machineFix) paste(string) {}
 
-func (*machineFix) wheel() bool { return false }
+func (*machineFix) wheel(Model, domain.Point) bool { return false }
 
 // maxFixText keeps lines short enough to read.
 const maxFixText = 74

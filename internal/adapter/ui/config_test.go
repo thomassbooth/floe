@@ -67,9 +67,9 @@ func TestAChangedKeyWorksAtOnce(t *testing.T) {
 func TestAReloadKeepsArrangeMode(t *testing.T) {
 	c := newClient(t)
 	src := withSource(c)
-	c.prefix('a')
+	c.prefix('A')
 	if c.m.keys.Mode() != input.Arrange {
-		t.Fatal("ctrl+b a should enter arrange mode")
+		t.Fatal("ctrl+b A should enter arrange mode")
 	}
 	src.config.DimUnfocused = !src.config.DimUnfocused
 	c.noticed(src.config)

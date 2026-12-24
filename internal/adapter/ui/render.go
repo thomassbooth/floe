@@ -243,7 +243,7 @@ func (m Model) drawWaiting(scr uv.Screen, w domain.WindowView) {
 	text = ansi.Truncate(text, room, "… ")
 	m.drawOnBottom(scr, w, lipgloss.NewStyle().Foreground(m.theme.Warn).Render(text))
 
-	key := m.bindingKey("next-agent")
+	key := cmp.Or(m.answerKey(m.view, w.Pane), m.bindingKey("next-agent"))
 	if w.Focused || key == "" || m.scroll[w.Pane] > 0 {
 		return
 	}

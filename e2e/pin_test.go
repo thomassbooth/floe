@@ -161,7 +161,7 @@ func TestTidyLeavesAPinnedWindowWhereItIs(t *testing.T) {
 func TestPinnedWindowMovesInArrangeMode(t *testing.T) {
 	tm, x, y := pinnedOverOne(t)
 
-	tm.prefix("a")
+	tm.prefix("A")
 	tm.waitFor("ARRANGE")
 	tm.send("l")
 	tm.send("j")

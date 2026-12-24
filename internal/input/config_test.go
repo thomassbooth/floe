@@ -77,9 +77,9 @@ func TestPrefixReplacesTheDefaultAndShadowsBindings(t *testing.T) {
 	if km.Prefix != (domain.Key{Code: 'a', Text: "a"}) {
 		t.Fatalf("prefix = %#v", km.Prefix)
 	}
-	// a was arrange's key; after the prefix it now sends a itself.
-	if got := keysOf(t, km.Bindings, "arrange"); got != "" {
-		t.Errorf("arrange should lose a: %q", got)
+	// a was the key of answer; after the prefix it now sends a itself.
+	if got := keysOf(t, km.Bindings, "answer"); got != "" {
+		t.Errorf("answer should lose a: %q", got)
 	}
 	m := NewMachine(km)
 	m.Handle(char('a'))
@@ -99,9 +99,9 @@ func TestCustomKeymapDrivesTheMachine(t *testing.T) {
 		t.Fatalf("v should split right: %#v", res)
 	}
 	m.Handle(ctrlA)
-	m.Handle(char('a'))
+	m.Handle(char('A'))
 	if m.Mode() != Arrange {
-		t.Fatal("a should still enter arrange mode")
+		t.Fatal("A should still enter arrange mode")
 	}
 	m.Handle(char('w'))
 	if m.Mode() != Normal {

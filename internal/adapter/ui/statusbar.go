@@ -53,9 +53,12 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	if n := countAgents(infos(m.allAgents()), 0).needYou(); n > 0 {
 		agents = bar.Foreground(t.Warn).Bold(true).Render(needYou(n))
 	}
-	var lead string
+	var lead, answer string
 	if agents != "" {
 		lead = agents + bar.Render("   ")
+		if key := m.bindingKey("answer"); key != "" && len(m.asking()) > 0 {
+			answer = bar.Bold(true).Render(key) + dim.Render(" answer")
+		}
 	}
 	var right, toggle string
 	// A message outranks the count, which outranks the rest of the right.
@@ -121,6 +124,11 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		}
 	}
 	room := width - lipgloss.Width(l) - 1
+	if plain && answer != "" && lipgloss.Width(lead+answer+helpGap+right) <= room {
+		lead += answer + bar.Render(helpGap)
+	} else {
+		answer = ""
+	}
 	switch {
 	case lead == "" || lipgloss.Width(lead+right) <= room:
 	case message:
@@ -136,6 +144,9 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	gap := max(width-lipgloss.Width(l)-lipgloss.Width(right), 0)
 	x0 := lipgloss.Width(l) + gap
 	spots.agents = newSpan(x0, lipgloss.Width(agents), width)
+	if answer != "" {
+		spots.answer = newSpan(x0+lipgloss.Width(agents)+len(helpGap), lipgloss.Width(answer), width)
+	}
 	if toggle != "" {
 		spots.toggle = newSpan(x0+lipgloss.Width(lead), lipgloss.Width(toggle), width)
 	}
@@ -144,8 +155,8 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 
 // barSpots are what can be clicked in the status bar, where it shows.
 type barSpots struct {
-	machine, badge, toggle, agents span
-	tabs                           []statusTab
+	machine, badge, toggle, agents, answer span
+	tabs                                   []statusTab
 }
 
 // span is a run of columns in the status bar, [x0, x1).

@@ -62,7 +62,7 @@ var themePickerHelp = keyHelp{{"enter", "keep"}, {"jk", "preview"}, {"esc", "can
 
 func (*themePicker) paste(string) {}
 
-func (*themePicker) wheel() bool { return false }
+func (*themePicker) wheel(Model, domain.Point) bool { return false }
 
 // draw draws swatches as colored cells so they are one column wide in
 // every terminal.

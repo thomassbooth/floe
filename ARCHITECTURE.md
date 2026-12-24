@@ -552,7 +552,8 @@ still the one that was read. What remains is the instant in which the program
 has moved on but its output has not arrived. That is also why text goes in
 without enter, which follows once the text shows in its place.
 
-The list of agents answers with the same command (`ui/agentpreview.go`), but a
+The answer sheet (`ui/answersheet.go`) and the list of agents
+(`ui/agentpreview.go`) answer with the same command. Both go by `ui/reading.go`: a
 key there is easily pressed by mistake or as another question comes. So it counts only if
 all of that question was on the screen for a moment (`answerPause`) before.
 

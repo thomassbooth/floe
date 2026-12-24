@@ -327,6 +327,50 @@ func TestAgentEventsTellAboutQuestions(t *testing.T) {
 	})
 }
 
+// Two agents ask in windows side by side, wide enough for the whole dialog, and
+// are answered one after the other.
+func TestAnswerSheetGoesThroughWhoAsks(t *testing.T) {
+	tm := launchWith(t, options{w: 190, h: 45, shell: "/bin/sh", sidebar: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	first := &asking{term: tm, dir: fakeClaudeDir(t, run("c1", runTouch))}
+	second := &asking{term: tm, dir: fakeClaudeDir(t, ask("c2", askColor))}
+	tm.typeLine(fakeClaudeEnv + "=" + first.dir + " " + first.dir + "/claude")
+	tm.waitFor("to cancel")
+	tm.prefix("|")
+	tm.waitFor(" 2 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(fakeClaudeEnv + "=" + second.dir + " " + second.dir + "/claude")
+	tm.waitFor("Which color?")
+	tm.waitStatus("2 need you   ctrl+b a answer")
+
+	tm.prefix("a")
+	tm.waitFor("1 of 2")
+	tm.waitFor("1-3 answer")
+	t.Logf("the first:\n%s", tm.screen())
+	if s := tm.screen(); strings.Count(s, "Something said before") != 2 {
+		t.Errorf("both windows should still show above the sheet:\n%s", s)
+	}
+	press := func(a *asking, key, want string) {
+		t.Helper()
+		a.waitUntil(want, func(string) bool {
+			if a.read("result") == want+"\n" {
+				return true
+			}
+			a.send(key)
+			return false
+		})
+	}
+	press(first, "1", "c1: option 1")
+	tm.waitFor("1-2 answer")
+	t.Logf("the second:\n%s", tm.screen())
+	press(second, "2", "c2: Blue")
+	tm.waitUntil("the sheet to close", func(s string) bool { return !strings.Contains(s, "esc later") })
+	if got := second.read("keys"); got != "\"2\"\n" {
+		t.Errorf("typed %s", got)
+	}
+}
+
 func TestAnswerFromTheAgentList(t *testing.T) {
 	a := askWith(t, run("c1", runTouch), run("c2", runRemove), ask("c3", askColor))
 	a.waitQuestion(asked)

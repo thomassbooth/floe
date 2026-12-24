@@ -124,7 +124,7 @@ func (p *prompt) paste(text string) {
 }
 
 // wheel leaves windows free to scroll, as press does to click.
-func (p *prompt) wheel() bool { return true }
+func (*prompt) wheel(Model, domain.Point) bool { return true }
 
 func (p *prompt) result(_ *Model, r domain.Result) bool {
 	if r.Err != nil {

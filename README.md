@@ -36,7 +36,7 @@ your programs: run `floe` again and everything is where you left it.
   the screen, or near the top or bottom of an edge for a quarter. `ctrl+b =` tidies every window
   into a layout that fills the screen.
 - **Arrange mode.** Move and resize windows from the keyboard or the mouse.
-  Turn it on with `ctrl+b a` or by clicking `arrange` in the status bar.
+  Turn it on with `ctrl+b A` or by clicking `arrange` in the status bar.
 - **Smooth.** Windows glide into place when you split, tidy, snap, maximize
   or open them. Turn it off in `floe.conf`.
 - **Sessions that survive.** Detach with `ctrl+b d` or just close the
@@ -68,6 +68,7 @@ your programs: run `floe` again and everything is where you left it.
 - **Coding agents.** floe knows when Claude Code, Codex, Gemini CLI and
   other agents run in its windows, and whether each is working, done or
   waiting for you. A window whose agent needs an answer stands out,
+  `ctrl+b a` answers them one after the other without leaving where you are,
   `ctrl+b g` jumps to the one that has waited longest, and the terminal
   you used last can notify you, even about the window on screen while you
   are in another app. Scripts, or other agents, can start agents in worktrees
@@ -169,7 +170,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | `p` | Pin the focused window on top of the others, or unpin it |
 | `,` | Name the focused window; an empty name goes back to the program's title |
 | `x` | Close the focused window |
-| `a` | Enter arrange mode |
+| `A` | Enter arrange mode |
 
 ### Sessions
 
@@ -186,6 +187,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 
 | Keys | Action |
 |---|---|
+| `a` | [Answer](#coding-agents) the agents that ask something, one after the other, longest waiting first, on any of your [machines](#other-machines) |
 | `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](#other-machines). Press again for the next |
 | `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](#coding-agents) with `1` to `9` |
 
@@ -210,7 +212,7 @@ windows without pressing the prefix each time.
 | `tab` / `shift+tab` | Focus the next or previous window |
 | `=` `z` `m` `M` `p` | Tidy, maximize, minimize, restore, pin |
 | `c` `\|` `-` `x` | New window, split, close |
-| `esc`, `enter`, `a` or `q` | Done |
+| `esc`, `enter`, `A`, `a` or `q` | Done |
 
 ### Custom keys
 
@@ -338,7 +340,9 @@ Colors are written `#RRGGBB` or `#RGB`.
 | Middle-click a tab | Close that window |
 | Click the session name | Open the session list |
 | Click `2 need you` on the status bar | List every agent |
-| Scroll the wheel | Scroll back through the window's history, or move through an open list |
+| Click `ctrl+b a answer` on the status bar | Answer the agents that ask something |
+| Click an answer or the agent after `Then`, while answering | Pick that answer, or go on to that agent |
+| Scroll the wheel | Scroll back through the window's history, or move through what is open under the mouse |
 | Drag over text | Select it and copy it to the clipboard |
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
 | Double-click a title bar or tab | Name that window |
@@ -668,8 +672,8 @@ given again.
 What you see:
 
 - A window whose agent is waiting for an answer gets a `?` before its title, and
-  how long it has waited on its bottom border. The one that `ctrl+b g` goes to
-  next says so there.
+  how long it has waited on its bottom border. The one that `ctrl+b a` or
+  `ctrl+b g` goes to next says so there.
 - `✓` marks an agent that finished while you were not looking, until you
   look. `•` marks one at work, on its tab and in the sidebar.
 - `~` marks an agent that went quiet after some work while you were not
@@ -683,11 +687,15 @@ What you see:
 - The status bar says how many agents in every session need you, such as
   `2 need you`: those that ask, went quiet, or failed until you have looked. The
   session list counts each session's agents.
+- `ctrl+b a` opens what agents ask at the bottom of the screen, with the
+  windows above it as they were. `1` to `9` answer, and the next question
+  follows, until none is left. `tab` goes on without an answer, `enter` goes to
+  the window and `esc` leaves the rest for later.
 - `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
-  asks is beside the list, and `1` to `9` answer it without leaving where you
-  are. That works once all of the question has been on the screen, which for a long one
-  takes `space` to scroll. For a permission that is the command, or the file and what
-  changes in it. What floe cannot show in full there, such as several
+  asks is beside the list, and `1` to `9` answer it there too.
+- An answer counts only once all of the question has been on the screen, which for
+  a long one takes `space` to scroll. For a permission that is the command, or the file and what
+  changes in it. What floe cannot show in full, such as several
   questions at once, has to be answered in the window.
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed

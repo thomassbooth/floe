@@ -11,7 +11,7 @@ const wheelLines = 3
 // mouseWheel sends a full-screen program, which has no history, up and
 // down arrows instead, as most terminals do.
 func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
-	if m.overlay != nil && !m.overlay.wheel() {
+	if m.overlay != nil && !m.overlay.wheel(*m, cellUnder(msg.Mouse())) {
 		switch msg.Button {
 		case tea.MouseWheelUp:
 			m.keyToOverlay(domain.Key{Code: domain.KeyUp})
