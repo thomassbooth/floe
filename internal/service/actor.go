@@ -122,6 +122,9 @@ func (s *Service) handle(req request) {
 		if f, ok := req.cmd.(domain.TerminalFocus); !ok || f.Focused && !f.Aside {
 			s.server.Touch(req.client)
 		}
+		if _, attached := s.clients.session(req.client); attached && userDid(req.cmd) {
+			s.userActed(req.client)
+		}
 		switch c := req.cmd.(type) {
 		case domain.SendKey, domain.Paste:
 			// It can be unseen still, after a time without a word from the client.
@@ -186,6 +189,11 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 		return s.scripted(c)
 	case domain.ObserveAgent:
 		return s.observeAgent(c)
+	case domain.PastAgents:
+		past := s.past.tell()
+		// Whoever asks is back, and needs no telling.
+		s.past.did()
+		return domain.Result{Past: past}
 	}
 	return domain.Result{Err: s.apply(client, cmd)}
 }
@@ -340,9 +348,20 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 // terminalFocus marks the focused window, and its agent, seen when the user
 // comes back to the terminal.
 func (s *Service) terminalFocus(client domain.ClientID, f domain.TerminalFocus) {
+	before, _ := s.server.Client(client)
 	s.server.SetClientFocus(client, f.Focused, f.Aside)
 	if f.Focused && !f.Aside {
+		if before.Background || before.Aside {
+			s.userActed(client)
+		}
 		s.seen(client)
+	}
+}
+
+// userActed is for what only someone at the client's terminal does.
+func (s *Service) userActed(client domain.ClientID) {
+	if s.past.did() {
+		s.clients.send(client, domain.CameBack{})
 	}
 }
 
@@ -523,6 +542,7 @@ func (s *Service) publish() {
 	clear(s.dirty)
 	s.listChanged = false
 	if agents, needy, changed := s.agents.changes(); changed {
+		s.past.changed(agents)
 		s.clients.broadcast(domain.AgentsChanged{Agents: agents})
 		for _, w := range needy {
 			if c, ok := s.agents.notifyAbout(w); ok {
