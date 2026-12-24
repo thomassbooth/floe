@@ -6,6 +6,7 @@ import (
 	"errors"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,6 +23,8 @@ type Machines interface {
 	// SuggestName is for a machine at address, or an error if that cannot be
 	// one.
 	SuggestName(address string) (string, error)
+	// SuggestUser is whom to log in as at address, or "" if that is settled.
+	SuggestUser(address string) string
 	// Suggest sends machines that could be added as it finds them. It closes the
 	// channel when ctx is done or there are no more to come.
 	Suggest(ctx context.Context) <-chan Suggestion
@@ -424,29 +427,54 @@ func (m Model) troubleOf(v *view) string {
 	return ""
 }
 
-// promptAddress asks where a new machine is, and then for its name. Escape goes
-// back to the list with back selected.
+// promptAddress asks where a new machine is, then whom to log in as there if
+// that is open, and then for its name. Escape goes back to the list with back
+// selected.
 func (m *Model) promptAddress(back string) {
 	p := newMachinePrompt("add machine", "", "me@example.com or a host from your ssh config", func(m *Model, address string) error {
 		name, err := m.machines.SuggestName(address)
 		if err != nil {
 			return err
 		}
-		m.openOverlay(newMachinePrompt("machine name", name, "", func(m *Model, name string) error {
-			id, err := m.machines.Add(address, name)
-			if err != nil {
-				return err
-			}
-			m.openOverlay(&machineList{selected: id})
-			m.adding = id
-			m.later = append(m.later, m.openMachine(id))
-			return nil
-		}, back))
+		if user := m.machines.SuggestUser(address); user != "" {
+			m.promptUser(address, user, back)
+		} else {
+			m.promptName(address, name, back)
+		}
 		return nil
 	}, back)
 	if m.openOverlay(p) {
 		m.later = append(m.later, m.startSearch(p))
 	}
+}
+
+func (m *Model) promptUser(address, suggested, back string) {
+	m.openOverlay(newMachinePrompt("log in as", suggested, "", func(m *Model, user string) error {
+		at := address
+		// Left as it is, the user's configuration of ssh still has a say.
+		if user = strings.TrimSpace(user); user != "" && user != suggested {
+			at = asUser(user+"@", address)
+		}
+		name, err := m.machines.SuggestName(at)
+		if err != nil {
+			return err
+		}
+		m.promptName(at, name, back)
+		return nil
+	}, back))
+}
+
+func (m *Model) promptName(address, name, back string) {
+	m.openOverlay(newMachinePrompt("machine name", name, "", func(m *Model, name string) error {
+		id, err := m.machines.Add(address, name)
+		if err != nil {
+			return err
+		}
+		m.openOverlay(&machineList{selected: id})
+		m.adding = id
+		m.later = append(m.later, m.openMachine(id))
+		return nil
+	}, back))
 }
 
 func (m *Model) promptMachine(label string, s SavedMachine, value string, change func(id, value string) error) {

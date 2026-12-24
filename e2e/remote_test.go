@@ -35,7 +35,11 @@ type farMachine struct {
 // $FAR/later goes to stderr once it is there, as when ssh has something to say
 // while the UI runs.
 const fakeSSH = `
-quiet=
+quiet= port=
+if [ "$1" = -p ]; then
+	port=:$2
+	shift 2
+fi
 if [ "$4 $5 $6" = "BatchMode=yes -o LogLevel=INFO" ]; then
 	quiet=yes
 	shift 6
@@ -46,8 +50,8 @@ fi
 	exit 98
 }
 shift 9
-[ -e "$FLEET/${1##*@}" ] || { echo "ssh: Could not resolve hostname $1" >&2; exit 255; }
-. "$FLEET/${1##*@}"
+[ -e "$FLEET/${1##*@}$port" ] || { echo "ssh: Could not resolve hostname $1" >&2; exit 255; }
+. "$FLEET/${1##*@}$port"
 echo "$quiet" >>"$FAR/calls"
 [ ! -e "$FAR/off" ] || { echo "ssh: connect to host $1 port 22: Connection refused" >&2; exit 255; }
 echo $$ >>"$FAR/pids"

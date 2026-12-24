@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/netip"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -183,20 +184,6 @@ func check(e Entry, others []Entry) error {
 	return nil
 }
 
-// hostOf leaves out the user. The port is "" if the address has none.
-func hostOf(address string) (name, port string) {
-	name, isURL := strings.CutPrefix(address, "ssh://")
-	name = name[strings.LastIndex(name, "@")+1:]
-	if isURL {
-		name = strings.TrimSuffix(name, "/")
-		if i := strings.LastIndex(name, ":"); i >= 0 && !strings.HasSuffix(name, "]") {
-			name, port = name[:i], name[i+1:]
-		}
-		name = strings.Trim(name, "[]")
-	}
-	return name, port
-}
-
 // NameFor suggests what to call the machine at address: its host's own name,
 // without the user, port and domain.
 func NameFor(address string) (string, error) {
@@ -204,7 +191,7 @@ func NameFor(address string) (string, error) {
 	if err := ssh.CheckHost(address); err != nil {
 		return "", err
 	}
-	name, _ := hostOf(address)
+	_, name, _ := ssh.Split(address)
 	if _, err := netip.ParseAddr(name); err != nil {
 		name, _, _ = strings.Cut(name, ".")
 	}
@@ -212,4 +199,22 @@ func NameFor(address string) (string, error) {
 		name = string(r[:maxName])
 	}
 	return name, nil
+}
+
+// UserFor suggests whom to log in as at address, or returns "" if the address or
+// the user's configuration of ssh leaves nothing to ask. ssh itself never asks: it
+// takes the name of the user here.
+func UserFor(address string) string {
+	name, host, _ := ssh.Split(address)
+	if name != "" {
+		return ""
+	}
+	if file, err := ssh.ConfigFile(); err == nil && slices.ContainsFunc(ssh.Hosts(file), func(h ssh.Host) bool { return h.Alias == host }) {
+		return ""
+	}
+	here, err := user.Current()
+	if err != nil {
+		return ""
+	}
+	return here.Username
 }

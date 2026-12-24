@@ -99,4 +99,7 @@ func place(name, port string) ssh.Host {
 	return ssh.Host{Name: strings.TrimSuffix(name, ".local"), Port: port}
 }
 
-func placeOf(address string) ssh.Host { return place(hostOf(address)) }
+func placeOf(address string) ssh.Host {
+	_, host, port := ssh.Split(address)
+	return place(host, port)
+}

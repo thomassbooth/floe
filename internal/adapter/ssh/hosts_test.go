@@ -63,7 +63,7 @@ Host
 func TestAnnouncedHostsAreOnlyHosts(t *testing.T) {
 	for _, tc := range []struct{ name, port, want string }{
 		{"den-mac.local.", "22", "den-mac.local"},
-		{"den_mac.local", "2222", "ssh://den_mac.local:2222"},
+		{"den_mac.local", "2222", "den_mac.local:2222"},
 		{name: "-oProxyCommand=boom", port: "22"},
 		{name: "-v.local", port: "22"},
 		{name: "a b.local", port: "22"},

@@ -115,7 +115,11 @@ func (s *suggestions) pick(i int) string {
 		return s.typed
 	}
 	user, _ := withUser(s.typed)
-	address := s.matching()[i].Address
+	return asUser(user, s.matching()[i].Address)
+}
+
+// asUser puts user, with its @, before the host of an address that has none.
+func asUser(user, address string) string {
 	if host, isURL := strings.CutPrefix(address, "ssh://"); isURL {
 		return "ssh://" + user + host
 	}

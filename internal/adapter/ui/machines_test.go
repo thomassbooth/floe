@@ -27,8 +27,21 @@ type fakeMachines struct {
 func (f *fakeMachines) List() MachineList {
 	return MachineList{Machines: slices.Clone(f.list.Machines), Problem: f.list.Problem, Here: "here"}
 }
-func (f *fakeMachines) Changed() <-chan struct{}                   { return nil }
-func (f *fakeMachines) SuggestName(address string) (string, error) { return address, nil }
+func (f *fakeMachines) Changed() <-chan struct{} { return nil }
+func (f *fakeMachines) SuggestName(address string) (string, error) {
+	if strings.Contains(address, " ") {
+		return "", errors.New("it has spaces")
+	}
+	return address, nil
+}
+
+// SuggestUser knows only of box who to log in as.
+func (f *fakeMachines) SuggestUser(address string) string {
+	if address == "box" || strings.Contains(address, "@") {
+		return ""
+	}
+	return "thom"
+}
 
 func (f *fakeMachines) Suggest(ctx context.Context) <-chan Suggestion {
 	f.searching, f.suggest = ctx, make(chan Suggestion, 100)
@@ -405,6 +418,47 @@ func TestAFailedLoginIsNotAskedForAgain(t *testing.T) {
 	}
 	if _, ok := f.m.overlay.(*machineList); !ok {
 		t.Errorf("overlay is %T, want the list, which says why", f.m.overlay)
+	}
+}
+
+func TestWhoToLogInAsIsAskedIfTheAddressDoesNotSay(t *testing.T) {
+	for _, tc := range []struct{ address, user, want string }{
+		{"den:2222", "", "den:2222"},
+		{"den:2222", "tb", "tb@den:2222"},
+		{"ssh://den:2222", "tb", "ssh://tb@den:2222"},
+		{"tb@den", "none", "tb@den"},
+		{"box", "none", "box"},
+	} {
+		f := newFleet(t)
+		f.m.openMachineList()
+		f.typed("a" + tc.address)
+		f.key(tea.Key{Code: tea.KeyEnter})
+		p := f.m.overlay.(*prompt)
+		if asks := p.label == "log in as"; asks != (tc.user != "none") {
+			t.Errorf("%s: asks for the %s", tc.address, p.label)
+			continue
+		} else if asks {
+			if string(p.text) != "thom" {
+				t.Errorf("it suggests %q", string(p.text))
+			}
+			if tc.user != "" {
+				f.key(tea.Key{Code: 'u', Mod: tea.ModCtrl})
+				f.typed("t b")
+				f.key(tea.Key{Code: tea.KeyEnter})
+				if p.err != "it has spaces" {
+					t.Errorf("a wrong name: %q", p.err)
+				}
+				f.key(tea.Key{Code: 'u', Mod: tea.ModCtrl})
+				f.typed(tc.user)
+			}
+			f.key(tea.Key{Code: tea.KeyEnter})
+		}
+		f.key(tea.Key{Code: 'u', Mod: tea.ModCtrl})
+		f.typed("mine")
+		f.key(tea.Key{Code: tea.KeyEnter})
+		if want := "add " + tc.want + " as mine"; !slices.Contains(f.machines.asked, want) {
+			t.Errorf("did %q, want %q", f.machines.asked, want)
+		}
 	}
 }
 

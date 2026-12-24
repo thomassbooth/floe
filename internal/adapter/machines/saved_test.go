@@ -137,6 +137,7 @@ func TestAMachineIsNamedAfterItsHost(t *testing.T) {
 		"ssh://me@build.example.com:22/": "build",
 		"ssh://workbox":                  "workbox",
 		"me@10.0.0.7":                    "10.0.0.7",
+		"build.example.com:2222":         "build",
 		"ssh://me@[fe80::1]:2222":        "fe80::1",
 		"fe80::1":                        "fe80::1",
 	} {

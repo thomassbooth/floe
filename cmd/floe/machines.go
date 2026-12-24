@@ -87,6 +87,9 @@ func describe(s machines.State) (ui.MachineState, string) {
 // SuggestName implements ui.Machines.
 func (savedMachines) SuggestName(address string) (string, error) { return machines.NameFor(address) }
 
+// SuggestUser implements ui.Machines.
+func (savedMachines) SuggestUser(address string) string { return machines.UserFor(address) }
+
 // Suggest implements ui.Machines.
 func (s savedMachines) Suggest(ctx context.Context) <-chan ui.Suggestion {
 	out := make(chan ui.Suggestion)

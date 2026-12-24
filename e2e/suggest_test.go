@@ -60,7 +60,7 @@ func TestAddingAMachineSuggestsThoseAround(t *testing.T) {
 	tm.waitFor(" workbox")
 	tm.waitFor(" den-mac.local")
 	m.announce("attic.local", 2200) // turned on just now
-	tm.waitFor(" ssh://attic.local:2200")
+	tm.waitFor(" attic.local:2200")
 	t.Logf("suggestions:\n%s", tm.screen())
 	if s := tm.screen(); strings.Contains(s, "buildbox") || strings.Contains(s, "example.com ") && strings.Contains(s, "*") {
 		t.Errorf("it suggests what cannot be added:\n%s", s)

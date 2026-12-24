@@ -145,6 +145,8 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 	tm.send("a")
 	tm.waitFor("add machine")
 	tm.send("workbox\r")
+	tm.waitFor(" log in as  ")
+	tm.send("\r")
 	tm.waitFor(" machine name  workbox")
 	tm.send("\r")
 	tm.waitFor("there is a machine called workbox already")
@@ -156,6 +158,30 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 	tm.waitFor("on workbox2]")
 }
 
+func TestAMachineIsAddedByItsPortAndUser(t *testing.T) {
+	m := newFarMachine(t, binary)
+	// The same machine, by its other port.
+	if err := os.Symlink(filepath.Join(m.fleet, "workbox"), filepath.Join(m.fleet, "10.0.0.7:2222")); err != nil {
+		t.Fatal(err)
+	}
+	config := t.TempDir()
+	tm := m.openHere(options{w: 120, config: config})
+	tm.openList()
+	tm.send("a")
+	tm.waitFor("add machine")
+	tm.send("10.0.0.7:2222\r")
+	tm.waitFor(" log in as  ")
+	t.Logf("asking for the user:\n%s", tm.screen())
+	tm.send("\x15tbooth\r")
+	tm.waitFor(" machine name  10.0.0.7")
+	tm.send("\x15workbox\r")
+	tm.waitBar(" workbox  1 ")
+	raw, _ := os.ReadFile(filepath.Join(config, "floe", "machines.json"))
+	if !strings.Contains(string(raw), `"address": "tbooth@10.0.0.7:2222"`) {
+		t.Errorf("machines.json holds %s", raw)
+	}
+}
+
 func TestAWrongAddressCanBeCorrected(t *testing.T) {
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{w: 120})
@@ -163,6 +189,8 @@ func TestAWrongAddressCanBeCorrected(t *testing.T) {
 	tm.send("a")
 	tm.waitFor("add machine")
 	tm.send("wrokbox\r")
+	tm.waitFor(" log in as  ")
+	tm.send("\r")
 	tm.waitFor(" machine name  wrokbox")
 	tm.send("\x15work\r")
 	tm.row("work", "cannot reach")
@@ -553,6 +581,8 @@ func TestAMachinesFileFloeCannotReadIsToldOfAndKept(t *testing.T) {
 	tm.send("a")
 	tm.waitFor("add machine")
 	tm.send("workbox\r")
+	tm.waitFor(" log in as  ")
+	tm.send("\r")
 	tm.waitFor(" machine name  workbox")
 	tm.send("\r")
 	tm.waitFor("not saving machines until this is fixed")

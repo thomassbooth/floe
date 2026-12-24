@@ -31,8 +31,9 @@ follows at once.
 
   add ADDRESS [--name NAME]
         put a machine on the list. ADDRESS is anything ssh takes, such as a
-        host from your ssh config or me@example.com. It is named after its
-        host unless you name it, and its name is printed
+        host from your ssh config or me@example.com, also with a port, as
+        in me@example.com:2222. It is named after its host unless you name
+        it, and its name is printed
   list [--json]
         list them: their names and addresses. --json prints a JSON array
   rename NAME NEW

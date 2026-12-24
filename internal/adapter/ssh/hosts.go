@@ -22,7 +22,7 @@ func (h Host) Address() string {
 	case h.Alias != "":
 		return h.Alias
 	case h.Port != "":
-		return "ssh://" + net.JoinHostPort(h.Name, h.Port)
+		return net.JoinHostPort(h.Name, h.Port)
 	}
 	return h.Name
 }

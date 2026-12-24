@@ -36,7 +36,7 @@ func (f *fleet) press1(code rune) { f.t.Helper(); f.send(tea.KeyPressMsg{Code: c
 func (f *fleet) text() string { return string(f.m.overlay.(*prompt).text) }
 
 func TestPickingASuggestionFillsInTheAddress(t *testing.T) {
-	f := adding(t, "den", "office", "attic.local", "ssh://shed.local:2222")
+	f := adding(t, "den", "office", "attic.local", "shed.local:2222")
 	steps := func(code rune, want ...string) {
 		t.Helper()
 		for _, w := range want {
@@ -46,15 +46,15 @@ func TestPickingASuggestionFillsInTheAddress(t *testing.T) {
 			}
 		}
 	}
-	steps(tea.KeyDown, "den", "office", "attic.local", "ssh://shed.local:2222", "", "den")
-	steps(tea.KeyUp, "", "ssh://shed.local:2222")
+	steps(tea.KeyDown, "den", "office", "attic.local", "shed.local:2222", "", "den")
+	steps(tea.KeyUp, "", "shed.local:2222")
 
 	// It narrows by the host, and keeps the user.
 	f.send(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	f.typed("me@S")
-	steps(tea.KeyDown, "ssh://me@shed.local:2222", "me@S")
+	steps(tea.KeyDown, "me@shed.local:2222", "me@S")
 	// One that comes meanwhile does not change what is picked.
-	steps(tea.KeyDown, "ssh://me@shed.local:2222")
+	steps(tea.KeyDown, "me@shed.local:2222")
 	f.finds("s-first.local")
 	steps(tea.KeyDown, "me@s-first.local")
 	f.send(tea.KeyPressMsg{Code: tea.KeyEnter})

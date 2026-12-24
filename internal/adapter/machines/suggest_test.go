@@ -37,7 +37,7 @@ func TestSuggestionsLeaveOutWhatIsThere(t *testing.T) {
 	f.suggest(t.Context(), saved, func(s Suggestion) { got = append(got, s) })
 	want := []Suggestion{
 		{Address: "den"}, {Address: "one"}, {Address: "two"},
-		{Address: "attic.local", Announced: true}, {Address: "ssh://attic.local:2222", Announced: true},
+		{Address: "attic.local", Announced: true}, {Address: "attic.local:2222", Announced: true},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)

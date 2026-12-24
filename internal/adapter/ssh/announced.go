@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -58,7 +57,7 @@ func announcedHost(name, port string) (Host, bool) {
 	if name == "" || len(name) > most || name[0] == '-' || strings.Trim(name, hostLetters) != "" {
 		return Host{}, false
 	}
-	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+	if !validPort(port) {
 		return Host{}, false
 	}
 	if port == "22" {
