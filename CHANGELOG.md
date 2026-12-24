@@ -3,6 +3,23 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.16.0](https://github.com/thomassbooth/floe/releases/tag/v0.16.0) - 2026-12-24
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.16.0 -->
+
+### Changes
+* Draw without waiting for the server by @thomassbooth in https://github.com/thomassbooth/floe/pull/94
+* Let a client and server of the same release talk across platforms by @thomassbooth in https://github.com/thomassbooth/floe/pull/95
+* Show the floe that runs on another machine with floe --remote by @thomassbooth in https://github.com/thomassbooth/floe/pull/96
+* Open the floe of your other machines from a list with ctrl+b r by @thomassbooth in https://github.com/thomassbooth/floe/pull/97
+* Show the agents of all your machines in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/98
+* Have Claude run dev servers in windows of their own by @thomassbooth in https://github.com/thomassbooth/floe/pull/102
+* Open plain web addresses with a click by @thomassbooth in https://github.com/thomassbooth/floe/pull/103
+* Offer to install or update floe on another machine by @thomassbooth in https://github.com/thomassbooth/floe/pull/101
+* Go straight to a machine with a click on its name by @thomassbooth in https://github.com/thomassbooth/floe/pull/105
+* Suggest machines when you add one by @thomassbooth in https://github.com/thomassbooth/floe/pull/106
+* Copy this machine's IP address with ctrl+b i by @thomassbooth in https://github.com/thomassbooth/floe/pull/107
+
 ## [v0.15.0](https://github.com/thomassbooth/floe/releases/tag/v0.15.0) - 2026-12-24
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.15.0 -->
