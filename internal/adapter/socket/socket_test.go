@@ -3,6 +3,7 @@ package socket
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,5 +112,38 @@ func TestRefusesAPathTooLongForASocket(t *testing.T) {
 	_, err := Acquire(path)
 	if err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
 		t.Fatalf("err = %v, want advice to shorten the path", err)
+	}
+}
+
+// Whoever can enter the directory can put a socket of their own in it, and
+// a client that connected to that would send them every key typed.
+func TestDoesNotConnectInADirectoryOthersCanEnter(t *testing.T) {
+	path := socketPath(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	if err := os.Chmod(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	conn, err := Dial(path)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("connected to a socket in a directory open to other users")
+	}
+	if !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("err = %v, want one that is ErrUnsafe", err)
+	}
+}
+
+func TestNoDirectoryIsNoServerAndNotUnsafe(t *testing.T) {
+	_, err := Dial(filepath.Join(t.TempDir(), "absent", "default.sock"))
+	if err == nil || errors.Is(err, ErrUnsafe) {
+		t.Fatalf("err = %v, want only that nothing is there", err)
 	}
 }

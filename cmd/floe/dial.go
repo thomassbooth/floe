@@ -27,7 +27,7 @@ func dialServer(path string, missing whenNotRunning) (*remote.Client, error) {
 	case startOne:
 		conn, err = connect(path)
 	case giveUp:
-		if conn, err = socket.Dial(path); err != nil {
+		if conn, err = socket.Dial(path); err != nil && !errors.Is(err, socket.ErrUnsafe) {
 			err = socket.ErrNotRunning
 		}
 	}

@@ -19,6 +19,10 @@ var ErrRunning = errors.New("a floe server is already running")
 // ErrNotRunning means no server holds the lock.
 var ErrNotRunning = errors.New("no floe server is running")
 
+// ErrUnsafe means the socket's directory is not the user's alone, so whatever
+// listens in it may be someone else's.
+var ErrUnsafe = errors.New("the socket directory is not safe to use")
+
 // DefaultPath returns the server's socket path.
 func DefaultPath() string {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
@@ -41,6 +45,12 @@ func prepareDir(path string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("make socket directory: %w", err)
 	}
+	return checkDir(dir)
+}
+
+// checkDir fails with ErrUnsafe unless dir is a directory of the user's that
+// nobody else can enter.
+func checkDir(dir string) error {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return fmt.Errorf("check socket directory: %w", err)
@@ -48,11 +58,11 @@ func prepareDir(path string) error {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	switch {
 	case !info.IsDir():
-		return fmt.Errorf("socket directory %s is not a directory", dir)
+		return fmt.Errorf("%w: %s is not a directory", ErrUnsafe, dir)
 	case !ok || int(st.Uid) != os.Getuid():
-		return fmt.Errorf("socket directory %s belongs to someone else", dir)
+		return fmt.Errorf("%w: %s belongs to someone else", ErrUnsafe, dir)
 	case info.Mode().Perm()&0o077 != 0:
-		return fmt.Errorf("socket directory %s is open to other users (mode %v)", dir, info.Mode().Perm())
+		return fmt.Errorf("%w: %s is open to other users (mode %v)", ErrUnsafe, dir, info.Mode().Perm())
 	}
 	return nil
 }
@@ -109,8 +119,13 @@ func Listen(path string, _ *Lock) (net.Listener, error) {
 	return l, nil
 }
 
-// Dial connects to the server at path.
+// Dial connects to the server at path. It fails with ErrUnsafe, and connects
+// to nothing, if the directory is one that someone else could have put a
+// socket in, as the directory in /tmp is until the user's server makes it.
 func Dial(path string) (net.Conn, error) {
+	if err := checkDir(filepath.Dir(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	return net.Dial("unix", path)
 }
 
