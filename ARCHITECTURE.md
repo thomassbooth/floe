@@ -299,7 +299,9 @@ flowchart LR
   goes through `sidebarSavings`, the least useful lines first and row by row from
   the bottom, and stops once the rest fits. Only if that is not enough does
   `leaveOut` choose who shows. With no machine saved, all is as if there were no
-  list.
+  list. The spinners of agents at work share the timer of the ages (`tickSidebar`) and
+  take their frame from the clock, so they turn together, and stop with
+  `animations off`.
 - *Zoomed out* (`ui/zoomedout.go`) is an overlay over the whole screen, status bar
   included, with the agents in the order of the sidebar. The windows under it stay
   as they are, so going back is only closing it. Its rows come from one `layout`

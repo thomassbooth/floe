@@ -48,7 +48,7 @@ func (m Model) sidebarLayout() sidebarView {
 		}
 		lines := r.lines()
 		if r.kind == rowIdle {
-			lines = []string{m.idleLine(r.stands, r.digits)}
+			lines = []string{m.idleLine(r.stands)}
 		}
 		for _, l := range lines[:r.show] {
 			v.rows[len(v.lines)] = r.to
@@ -67,10 +67,10 @@ func (m Model) sidebarLayout() sidebarView {
 }
 
 // idleLine is for n agents at rest that have no room for a line each.
-func (m Model) idleLine(n, digits int) string {
+func (m Model) idleLine(n int) string {
 	panel := m.sidebarStyle()
-	left := panel.Render(strings.Repeat(" ", barMargin+digits+3))
-	return fill(left+panel.Foreground(m.theme.BarDim).Render(fmt.Sprintf("%d idle", n)), "", panel)
+	left := panel.Render(strings.Repeat(" ", barMargin))
+	return fill(left+panel.Foreground(m.theme.BarDim).Render(fmt.Sprintf("%s %d idle", idleMarker, n)), "", panel)
 }
 
 func leftOut(agents, machines int) string {

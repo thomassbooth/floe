@@ -92,13 +92,13 @@ func TestTheSidebarShowsEveryMachine(t *testing.T) {
 	f.shows(
 		"",
 		"  floe",
-		" ▌1 • claude                2m",
+		" ▌• claude                  2m",
 		"",
 		"  work              on workbox",
-		"  1 ? claude                7h",
+		"  ? claude                  7h",
 		"",
 		"  second            on workbox",
-		"  3 • claude                5m",
+		"  • claude                  5m",
 		"",
 		"  buildbox        disconnected",
 	)
@@ -106,7 +106,7 @@ func TestTheSidebarShowsEveryMachine(t *testing.T) {
 	f.shows(
 		"",
 		"  floe",
-		" ▌1 • claude                2m",
+		" ▌• claude                  2m",
 		"",
 		"  workbox          needs login",
 		"  buildbox        disconnected",
@@ -117,7 +117,7 @@ func TestTheSidebarShowsEveryMachine(t *testing.T) {
 	f.shows(
 		"",
 		"  floe",
-		" ▌1 • claude                2m",
+		" ▌• claude                  2m",
 		"",
 		"  workbox            no agents",
 		"  buildbox        disconnected",
@@ -133,13 +133,13 @@ func TestMachinesKeepTheirPlaceWhicheverIsOpen(t *testing.T) {
 	f.shows(
 		"",
 		"  floe",
-		"  1 • claude                2m",
+		"  • claude                  2m",
 		"",
 		"  work              on workbox",
-		" ▌1 ? claude                7h",
+		" ▌? claude                  7h",
 		"",
 		"  second            on workbox",
-		"  3 • claude                5m",
+		"  • claude                  5m",
 		"",
 		"  buildbox        disconnected",
 	)

@@ -33,7 +33,7 @@ func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
 	tm.waitStatusOf("1:1", "teller  idle")
 	tm.observes(`{"event":"turn_started","turn":"t1"}`, `{"event":"tool_started","turn":"t1","call":"x1","tool":"shell"}`)
 	tm.waitStatusOf("1:1", "teller  working")
-	tm.waitSidebar("  # • ")
+	tm.waitSidebar("  • ")
 
 	tm.observes(`{"event":"asked","turn":"t1","request":"r1","kind":"permission","text":"Run make?","call":"x1"}`)
 	tm.waitStatusOf("1:1", "teller  blocked")
@@ -50,7 +50,7 @@ func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
 	// A whole turn at once, which fails.
 	tm.observes(`{"event":"turn_started","turn":"t2"}`, `{"event":"turn_ended","turn":"t2","how":"failed","why":"`+overloaded+`"}`)
 	tm.waitStatusOf("1:1", "teller  failed")
-	tm.waitSidebar("  # ✗ ")
+	tm.waitSidebar("  ✗ ")
 	tm.waitFor("─ " + overloaded + " ─")
 	tm.waitNotification("floe: teller in 1:1 failed: " + overloaded)
 
@@ -72,18 +72,18 @@ func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
 		`{"event":"child_started","child":"k2","parent":"k1","about":"Read the docs"}`,
 		`{"event":"turn_ended","how":"completed"}`,
 	)
-	tm.waitSidebar("    └ • Read the docs")
-	tm.waitSidebar("    ├ • Survey the tests")
+	tm.waitSidebar("  └ • Read the docs")
+	tm.waitSidebar("  ├ • Survey the tests")
 	tm.staysFor(2500*time.Millisecond, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "teller  working") })
 	tm.observes(`{"event":"asked","child":"k2","request":"r1","kind":"input","text":"Which docs?"}`)
 	tm.waitStatusOf("1:1", "teller  blocked")
-	tm.waitSidebar("    └ ? Read the docs")
+	tm.waitSidebar("  └ ? Read the docs")
 	t.Logf("a subagent's subagent asks:\n%s", tm.screen())
 	tm.observes(`{"event":"settled","child":"k2","request":"r1"}`, `{"event":"child_ended","child":"k2","how":"failed","why":"no docs"}`)
-	tm.waitSidebar("    └ ✗ Read the docs")
-	tm.waitSidebar("    ├ • Survey the tests")
+	tm.waitSidebar("  └ ✗ Read the docs")
+	tm.waitSidebar("  ├ • Survey the tests")
 	tm.observes(`{"event":"children_left","running":[]}`)
-	tm.waitSidebar("    ├ ✓ Survey the tests")
+	tm.waitSidebar("  ├ ✓ Survey the tests")
 	tm.waitStatusOf("1:1", "teller  done")
 }
 
@@ -99,7 +99,7 @@ func TestAnUnknownAgentsNonsenseLeavesNothingStuck(t *testing.T) {
 		`{"event":"child_ended","child":"k1","how":"completed"}`,
 		`{"event":"child_started","child":"k1","parent":"k2","about":"Survey the tests"}`,
 	)
-	tm.waitSidebar("    ├ • Survey the tests")
+	tm.waitSidebar("  ├ • Survey the tests")
 	tm.observes(`{"event":"turn_ended","how":"interrupted"}`)
 	tm.waitUntil("the subagent to have stopped", func(string) bool { return !strings.Contains(tm.agentStatus("1:1"), "working") })
 }

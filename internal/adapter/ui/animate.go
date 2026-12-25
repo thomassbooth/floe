@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,6 +15,26 @@ const animDuration = 150 * time.Millisecond
 // animNudge is the most an edge may move without animating: small steps,
 // like a keyboard resize, read better as a jump.
 const animNudge = 2
+
+// spinnerStep is slow enough that agents at work cost few redraws.
+const spinnerStep = 120 * time.Millisecond
+
+var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// spinnerAt depends on the time alone, so all spinners turn together.
+func spinnerAt(now time.Time) string {
+	return spinnerFrames[now.UnixNano()/int64(spinnerStep)%int64(len(spinnerFrames))]
+}
+
+func nextSpin(now time.Time) time.Time {
+	return time.Unix(0, (now.UnixNano()/int64(spinnerStep)+1)*int64(spinnerStep))
+}
+
+// spins reports whether the agent or one of its subagents has a spinner.
+func spins(a domain.Agent) bool {
+	return agentRank(a) == rankWorking ||
+		slices.ContainsFunc(a.Tasks, func(t domain.Task) bool { return t.State == domain.AgentWorking })
+}
 
 type animTickMsg struct{ at time.Time }
 
