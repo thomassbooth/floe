@@ -2,7 +2,6 @@ package domain
 
 import (
 	"slices"
-	"strings"
 )
 
 // SetTitle changes a window's title and reports whether it changed.
@@ -15,11 +14,16 @@ func (s *Session) SetTitle(id WindowID, title string) bool {
 	return true
 }
 
+// maxWindowName is longer than any border or tab shows.
+const maxWindowName = 80
+
 // RenameWindow names a window, shown instead of its title; empty clears it.
+// The name is kept as one line of what shows, since it is printed in the
+// terminals of whoever lists the windows.
 func (s *Session) RenameWindow(id WindowID, name string) bool {
 	id, ok := s.pick(id)
 	w := s.windows[id]
-	name = strings.TrimSpace(name)
+	name = CleanAgentText(name, maxWindowName)
 	if !ok || w.Name == name {
 		return false
 	}
