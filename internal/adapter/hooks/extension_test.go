@@ -77,6 +77,7 @@ func saidAt(line string) string {
 // extensibility/extensions/types.ts and task/session-observer-registry.ts say.
 // OMP 19.8.14 was seen to say what is in its script, and can be answered.
 func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		h      Harness
 		script string

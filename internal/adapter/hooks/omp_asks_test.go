@@ -90,6 +90,7 @@ func ompAnswer(id, request, answer string) string {
 }
 
 func TestOMPIsAnsweredByRequest(t *testing.T) {
+	t.Parallel()
 	said, replies := ompSays(t,
 		ompShell("r1", "make a")+`{"results":1}
 `+ompShell("r2", "make b")+`{"results":2}
@@ -138,6 +139,7 @@ func TestOMPIsAnsweredByRequest(t *testing.T) {
 }
 
 func TestAFloeStartedAgainHearsWhatOMPAsks(t *testing.T) {
+	t.Parallel()
 	said, _ := ompSays(t, ompShell("r1", "make a")+`{"on":"tool_execution_end","event":{"toolCallId":"other"},"until":"\"text\":\"$ make a\"","times":2}
 `, map[string][]string{"r1": {ompFloeLeaves}})
 	if n := strings.Count(said, `"text":"$ make a"`); n != 2 {

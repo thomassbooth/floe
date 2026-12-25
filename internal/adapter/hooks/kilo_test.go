@@ -28,6 +28,7 @@ func kiloHears(t *testing.T, recording string, answers map[string]string) (said,
 }
 
 func TestKiloCodesPluginSaysWhatItHears(t *testing.T) {
+	t.Parallel()
 	for _, file := range recordings(t, kiloRecordings) {
 		got, _ := kiloHears(t, file, nil)
 		if *record {
@@ -99,6 +100,7 @@ func kiloRecording(t *testing.T, lines string) string {
 }
 
 func TestKiloCodeIsAnsweredByRequest(t *testing.T) {
+	t.Parallel()
 	const make = `"permission":"bash","patterns":["make"],"always":["make *"]`
 	question := `{"type":"question.asked","properties":{"id":"q1","sessionID":"a","questions":[
 {"question":"Which?","header":"One","options":[{"label":"A","description":"a"},{"label":"B","description":"b"}]},
@@ -150,6 +152,7 @@ func TestKiloCodeIsAnsweredByRequest(t *testing.T) {
 
 // The window can be faster, and the event that says so late.
 func TestKiloCodeSaysThatARequestIsGone(t *testing.T) {
+	t.Parallel()
 	recording := kiloRecording(t, kiloCalls("bash", `{"command":"make"}`)+
 		`{"type":"permission.asked","properties":{"id":"p1","sessionID":"a","tool":{"callID":"c"},"permission":"bash","patterns":["make"]},"unknown":true}
 {"results":1}
@@ -165,6 +168,7 @@ func TestKiloCodeSaysThatARequestIsGone(t *testing.T) {
 // What Kilo Code asks that floe cannot tell in full, or that it takes only from a
 // person, is left to the window.
 func TestOnlyWhatKiloCodeTellsInFullIsAnswerable(t *testing.T) {
+	t.Parallel()
 	const patch = `"patch":"--- a\n+++ a\n@@ -1 +1 @@\n-a\n+b"`
 	const filediff = `"metadata":{"filepath":"/project/a","filediff":{"file":"/project/a",` + patch + `}}`
 	runs := kiloCalls("bash", `{"command":"make","workdir":"/elsewhere"}`)

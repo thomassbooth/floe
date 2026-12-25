@@ -91,6 +91,7 @@ func TestCursorsHooksComeAndGo(t *testing.T) {
 
 // Older versions of Cursor put the input after the command.
 func TestCursorsCommandReadsAHereDocument(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "floe")
 	got := bin + ".got"
 	writeScript(t, bin, "cat >"+got)
