@@ -1,0 +1,21 @@
+{"on":"session_start","answers":true,"agent":{"kind":"main"},"event":{"type":"session_start"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"call-1","toolName":"bash","args":{"command":"echo hi"},"intent":"run it"}}
+{"on":"tool_approval_requested","event":{"type":"tool_approval_requested","sessionId":"s1","approvalId":"approval-2","toolName":"bash","toolCallId":"call-1","approvalMode":"always-ask","safetyChecks":false,"prompt":{"full":"Allow tool: bash\nCommand: echo hi","compact":"Allow tool: bash\nCommand: echo hi","shellCommand":"echo hi","session":"Approve bash for this session"},"answerable":true}}
+{"on":"tool_approval_resolved","event":{"type":"tool_approval_resolved","sessionId":"s1","approvalId":"approval-2","toolCallId":"call-1","toolName":"bash","approved":false,"reason":"Aborted: Cancelled","by":"local"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"call-1","toolName":"bash","isError":true}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"call-3","toolName":"edit","args":{"input":"@@:open b.txt\n@@:find\nhello\n@@:rep\ngoodbye\n"},"intent":"edit it"}}
+{"on":"tool_approval_requested","event":{"type":"tool_approval_requested","sessionId":"s1","approvalId":"approval-4","toolName":"edit","toolCallId":"call-3","approvalMode":"always-ask","safetyChecks":false,"prompt":{"full":"Allow tool: edit\nFile: b.txt","compact":"Allow tool: edit\nFile: b.txt","session":"Approve edit for this session"},"answerable":true}}
+{"on":"tool_approval_resolved","event":{"type":"tool_approval_resolved","sessionId":"s1","approvalId":"approval-4","toolCallId":"call-3","toolName":"edit","approved":false,"reason":"Aborted: Cancelled","by":"local"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"call-3","toolName":"edit","isError":true}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"call-5","toolName":"write","args":{"path":"local://greet-plan.md","content":"# Greet\n\n## Steps\n\n1. Print a greeting.\n2. Stop.\n"},"intent":"plan"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"call-5","toolName":"write","isError":false}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"call-6","toolName":"bash","args":{"command":"propose greet"},"intent":"propose"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"call-6","toolName":"bash","isError":false}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"aborted"}]}}
+{"on":"plan_review_requested","event":{"type":"plan_review_requested","reviewId":"review-7","sessionId":"s1","title":"greet","planFilePath":"local://greet-plan.md","planContent":"# Greet\n\n## Steps\n\n1. Print a greeting.\n2. Stop.\n","options":[{"id":"execute","label":"Approve and execute","disabled":false},{"id":"compact","label":"Approve and compact context","disabled":false},{"id":"keep","label":"Approve and keep context (~10 / 128k)","disabled":false},{"id":"refine","label":"Refine plan","disabled":false},{"id":"save","label":"Save","disabled":false}],"tiers":[{"role":"smol","provider":"fake","model":"fake"},{"role":"default","provider":"fake","model":"fake"}]}}
+{"on":"plan_review_resolved","event":{"type":"plan_review_resolved","reviewId":"review-7","sessionId":"s1","choice":"execute","by":"extension"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"stop"}]}}

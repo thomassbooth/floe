@@ -124,6 +124,7 @@ Outside floe the hooks do nothing.
 	piHarness,
 	ompHarness,
 	kimiHarness,
+	makiHarness,
 	mastraHarness,
 	copilot,
 	cursor,

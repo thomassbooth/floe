@@ -1,0 +1,24 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","dir":"/project"}
+{"event":"turn_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2aj20p0_0","tool":"bash"}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabcc317001lqry3cM8aDO3Zy","kind":"permission","text":"bash: echo one echo two","call":"call_xmy2aj20p0_0","answerable":true,"items":[{"header":"Shell command","text":"$ echo one && echo two\ndescription: Say it","options":[{"label":"Allow once"},{"label":"Allow always","description":"In every project, from now on: echo *"},{"label":"Reject","description":"Also turns down everything else this session is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabcc317001lqry3cM8aDO3Zy","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2aj20p0_0","tool":"bash"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajn201_0","tool":"edit"}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabd2d7f001PmopR1kIDpTZNd","kind":"permission","text":"edit: b.txt","call":"call_xmy2ajn201_0","answerable":true,"items":[{"header":"Edit b.txt","text":"@@ -1,2 +1,2 @@\n-hello\n+goodbye\n world","options":[{"label":"Allow once"},{"label":"Reject","description":"Also turns down everything else this session is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabd2d7f001PmopR1kIDpTZNd","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajn201_0","tool":"edit"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajn7n2_0","tool":"question"}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"que_2aabd2e47001dF3WEEWS6a3qgB","kind":"input","text":"Which database should the service use?","call":"call_xmy2ajn7n2_0","answerable":true,"items":[{"header":"Database","text":"Which database should the service use?","multi":false,"free_text":true,"options":[{"label":"Postgres","description":"What the rest of the stack uses"},{"label":"SQLite","description":"A single file"}]},{"header":"Caches","text":"Which caches do you want?","multi":true,"free_text":true,"options":[{"label":"Redis","description":"In memory"},{"label":"Valkey","description":"A fork of Redis"},{"label":"None","description":"No cache at all"}]}]}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"que_2aabd2e47001dF3WEEWS6a3qgB","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajn7n2_0","tool":"question"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajnd23_0","tool":"bash"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajnd23_1","tool":"bash"}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabd2f0c001yPX5sFy0ZheoWi","kind":"permission","text":"bash: echo first","call":"call_xmy2ajnd23_0","answerable":true,"items":[{"header":"Shell command","text":"$ echo first\ndescription: Say hi","options":[{"label":"Allow once"},{"label":"Allow always","description":"In every project, from now on: echo *"},{"label":"Reject","description":"Also turns down everything else this session is asking for"}]}]}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabd2f0c003rPem5cwf5j7p39","kind":"permission","text":"bash: echo second","call":"call_xmy2ajnd23_1","answerable":true,"items":[{"header":"Shell command","text":"$ echo second\ndescription: Say hi","options":[{"label":"Allow once"},{"label":"Allow always","description":"In every project, from now on: echo *"},{"label":"Reject","description":"Also turns down everything else this session is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabd2f0c001yPX5sFy0ZheoWi","how":"answered"}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabd2f0c003rPem5cwf5j7p39","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajnd23_0","tool":"bash"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2ajnd23_1","tool":"bash"}
+{"event":"turn_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD"}

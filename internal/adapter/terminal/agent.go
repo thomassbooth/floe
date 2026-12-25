@@ -80,6 +80,8 @@ func (rules screenRules) read(rows []string, title string) (state domain.AgentSt
 			return last
 		case regionTitle:
 			return title
+		case regionBarred:
+			return strings.Join(barredLines(rows), "\n")
 		}
 		return strings.Join(lines, "\n")
 	}
@@ -122,6 +124,19 @@ func (r screenRule) matches(text, bottom string) bool {
 		return false
 	}
 	return r.re == nil || r.re.MatchString(text)
+}
+
+// barredLines are the rows of regionBarred, trimmed as screenLines trims them.
+func barredLines(rows []string) []string {
+	end := len(rows)
+	for end > 0 && strings.TrimSpace(rows[end-1]) == "" {
+		end--
+	}
+	start := end
+	for start > 0 && strings.HasPrefix(strings.TrimSpace(rows[start-1]), "┃") {
+		start--
+	}
+	return screenLines(rows[start:end])
 }
 
 // rowEdges are spaces, box borders, scroll bars and menu selection marks.

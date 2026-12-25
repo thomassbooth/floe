@@ -1,0 +1,14 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","dir":"/project"}
+{"event":"turn_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2alqvn21_0","tool":"bash"}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabead56001GbqBOxow3de54g","kind":"permission","text":"bash: echo hi","call":"call_xmy2alqvn21_0","answerable":true,"items":[{"header":"Shell command","text":"$ echo hi\ndescription: Say hi","options":[{"label":"Allow once"},{"label":"Allow always","description":"In every project, from now on: echo *"},{"label":"Reject","description":"Also turns down everything else this session is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabead56001GbqBOxow3de54g","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2alqvn21_0","tool":"bash"}
+{"event":"turn_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD"}
+{"event":"turn_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD"}
+{"event":"tool_started","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2alrh423_0","tool":"skill"}
+{"event":"asked","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabeb05d001QJabnEyvo3aA8I","kind":"permission","text":"bash: echo from-skill","call":"call_xmy2alrh423_0"}
+{"event":"settled","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","request":"per_2aabeb05d001QJabnEyvo3aA8I","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD","call":"call_xmy2alrh423_0","tool":"skill"}
+{"event":"turn_ended","conversation":"ses_d55433d45ffeTfo7cqIPFZMAAD"}

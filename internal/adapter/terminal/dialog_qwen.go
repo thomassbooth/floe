@@ -79,16 +79,6 @@ func qwenDialog(rows []string) *domain.Dialog {
 	return nil
 }
 
-func trimBlank(lines []string) []string {
-	for len(lines) > 0 && lines[0] == "" {
-		lines = lines[1:]
-	}
-	for len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
-}
-
 // qwenPermission takes the rows from the header on, the first of which has only
 // what it says of the call.
 func qwenPermission(tool string, lines []string) *domain.Dialog {

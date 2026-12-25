@@ -549,19 +549,19 @@ what `sudo` runs:
 | GitHub Copilot CLI | `copilot` | yes | - | yes | - |
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | yes | - | yes | - |
-| OMP | `omp` | yes | - | yes | - |
+| OMP | `omp` | yes | - | yes | yes |
 | Antigravity CLI | `antigravity` | yes | - | yes | - |
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
 | Droid | `droid` | yes | - | yes | - |
-| Grok CLI | `grok` | yes | - | yes | - |
+| Grok CLI | `grok` | yes | - | yes | yes |
 | Hermes Agent | `hermes` | yes | - | - | - |
-| Kilo Code CLI | `kilo` | yes | - | yes | - |
-| Kimi Code CLI | `kimi` | yes | - | yes | - |
+| Kilo Code CLI | `kilo` | yes | - | yes | yes |
+| Kimi Code CLI | `kimi` | yes | - | yes | yes |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
-| Maki | `maki` | yes | - | - | - |
-| MastraCode | `mastracode` | yes | - | yes | - |
+| Maki | `maki` | yes | - | yes | yes |
+| MastraCode | `mastracode` | yes | - | yes | yes |
 | Muse Code | `muse` | yes | - | - | - |
 | Qoder CLI | `qoder` | common signs | - | yes | - |
 
@@ -575,9 +575,16 @@ what `sudo` runs:
   which conversation it shows.
 - **Hooks.** The agent can tell floe exactly what it is doing, see below.
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
-  questions, with its hooks installed. For OpenCode that takes version 2. For Codex
-  it is permission to run a command, once floe knows which conversation its window
-  shows, see below. For Gemini CLI it is permission, not its other questions.
+  questions, with its hooks installed. For some that is not all of them:
+  - Codex: permission to run a command, once floe knows which conversation its
+    window shows, see below.
+  - Grok: xAI's Grok Build only, its commands and its questions with one answer to
+    pick.
+  - Kilo Code: with the plugin of this floe, see below.
+  - Kimi Code: version 2.11, not the older Python program of that name.
+  - Maki: permission to run a command or write a file, and its questions.
+  - OMP: approvals and plans to review, from version 19.5 on.
+  - OpenCode: version 2 only.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -607,9 +614,9 @@ With these floe also knows the subagents that most of them start, with what each
 was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
-install again to add those for subagents, permission and interrupts. For
-OpenCode, `floe agent install opencode` has to be run again before floe can answer
-it.
+install again to add those for subagents, permission and interrupts.
+Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
+each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
@@ -652,9 +659,9 @@ terminals show it. `codex --no-daemon` has no such server, so floe knows from th
 start there too.
 
 What each of the other agents tells floe, where its hooks or plugin go and which
-version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2,
-they were written from the agents' documentation and source, and not yet tested
-with the agents themselves.
+version it takes is in [docs/agents.md](docs/agents.md). Some of them
+were tested by running the agents, and the others only written from their
+documentation and source, as it says there.
 
 Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
@@ -844,13 +851,34 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   anything but running a command and, but for Codex, writing or editing a file.
   An option with `in_window` can only be picked in the window. `dir` says where a
   command would run if the agent's own dialog does not, as in Codex. Whatever else
-  the dialog leaves out of a call is in `text`, after "Not in the window:". Gemini
-  CLI does not say which of its calls a dialog is about, so floe leaves out
-  `question` while two are open that look the same there and are not.
+  the dialog leaves out of a call is in `text`, after "Not in the window:" (Kimi
+  Code and Grok have it elsewhere, see below). While two calls of an agent are open that
+  look the same in its window and are not, floe leaves out `question`.
+- Kimi Code is answered in the same way: its questions, and permission to run a
+  command or to write or edit a file, if its window shows all of it. In fullscreen
+  mode it shows only the first six rows, so a longer command or file has to be
+  answered there. `header` adds what its dialog leaves out, such as that a command
+  runs in the background or that text goes at the end of a file. "Approve for this
+  session" and "Reject with feedback" can only be picked in the window.
+- MastraCode is answered by typing in its window too, under the same checks: its
+  questions, whether it may use a tool, and whether it may use a directory. Its plans
+  are left to its window, and so is a list too long to show at once. floe never turns
+  on its YOLO mode, and does not offer that. Without that mode MastraCode asks whether
+  it may ask a question before it does, so there are two to answer.
+- Grok is answered by typing too, with the same checks. Allowing a command always, or
+  everything from then on, can only be done in its window, and so can its edits, as it
+  shows no more of them than the file. In a small window it leaves out rows without
+  saying so, and then floe leaves out `question`.
 - OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
   allow more than is shown, such as every edit.
+- OMP is answered through floe's extension, whatever its window shows. floe leaves out
+  `question` for the forms that OMP asks its own questions with, and wherever it cannot
+  tell all that an approval allows. To approve for the session takes the window.
+- Kilo Code is answered in the same way. Commands of a skill, leaving the sandbox and
+  what an organization manages have no `question`: Kilo Code wants a person to
+  approve those, in its window. To reject turns down all that the session asks for.
 
 ## Files
 

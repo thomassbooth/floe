@@ -16,8 +16,17 @@ var ompScreen = screenRules{
 		{re: regexp.MustCompile(`\S navigate {2}\S+ (?:select|toggle) {2}(?:[^\n]* {2})?\S+ cancel\b`)},
 		// The footer of an approval since version 19.
 		{re: regexp.MustCompile(`\S approve · \S+ deny\b`)},
+		// The same in a narrow window, which cuts its end, and with a message begun.
+		{re: regexp.MustCompile(`(?m)^\S+ choose · \S+ select · \S+ approve ·`)},
+		{re: regexp.MustCompile(`(?m)^\S+ deny and send ·`)},
+		// The form that OMP asks its questions with. Answered, it reads "? Ask".
+		{re: regexp.MustCompile(`(?m)^╭─ ask (?:· \d+ of \d+[^\n]* |\(\d+s\) )?─`)},
+		// The sign in the status row while it waits, for a form too tall to see all of.
+		{re: regexp.MustCompile(`(?m)^[❓\x{F059}] \d+[smh] `)},
 		// A finished plan.
 		{all: []string{"approve and execute", "approve and compact context", "refine plan"}},
+		// Since version 19 the last of those is there only with something to refine.
+		{all: []string{"plan mode - next step", "approve and execute"}},
 		// Signing in.
 		{re: regexp.MustCompile(`\(\S+ to cancel, \S+ to submit\)`)},
 	},

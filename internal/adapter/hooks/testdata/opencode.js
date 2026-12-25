@@ -3,7 +3,9 @@
 // A tui knows by itself which session it shows and what the sessions do. Its
 // client keeps the replies it is given in the file REPLIES. A line with results
 // waits until the plugin has said as often to floe, in the file SAID, what came
-// of an answer.
+// of an answer. A server gives the plugin a client only if there is such a file, and
+// one without its inner client if BARE is set. That does not know a request whose
+// line says unknown.
 
 import { appendFileSync, existsSync, readFileSync, writeSync } from "node:fs"
 import { join } from "node:path"
@@ -14,6 +16,11 @@ const heard = readFileSync(recording, "utf8").trim().split("\n").map((line) => J
 // The plugin looks after each line, not by the clock.
 const looks = []
 globalThis.setInterval = (look) => (looks.push(look), {})
+
+const results = async (n) => {
+  while (!existsSync(process.env.SAID) || readFileSync(process.env.SAID, "utf8").split('"answer_result"').length <= n)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+}
 
 const sides = {
   async tui() {
@@ -74,11 +81,7 @@ const sides = {
       },
     })
     return async (line) => {
-      if (line.results) {
-        while (!existsSync(process.env.SAID) || readFileSync(process.env.SAID, "utf8").split('"answer_result"').length <= line.results)
-          await new Promise((resolve) => setTimeout(resolve, 5))
-        return
-      }
+      if (line.results) return results(line.results)
       if (line.route) route = line.route
       else if (line.message) messages.set(line.session + line.message.id, line.message)
       else take(line)
@@ -88,11 +91,34 @@ const sides = {
   },
   async server() {
     const { default: plugin } = await import(join(plugins, "floe.js"))
-    const hooks = await plugin.server({})
-    return (line) =>
-      line.prompt
+    const asked = new Set()
+    // As Kilo Code 7.11.3 does: false for what only a person may approve, and an
+    // error that is returned, not thrown.
+    const reply = async (id, input, type, guarded) => {
+      appendFileSync(process.env.REPLIES, JSON.stringify(input) + "\n")
+      if (!asked.has(id)) return { error: { _tag: "RequestNotFoundError", requestID: id, message: "not found" } }
+      if (guarded) return { data: false }
+      asked.delete(id)
+      await hooks.event({ event: { type, properties: { sessionID: "a", requestID: id } } })
+      return { data: true }
+    }
+    const client = process.env.REPLIES && {
+      postSessionIdPermissionsPermissionId(input) {
+        return reply(input.path.permissionID, input, "permission.replied", input.path.permissionID === "guarded")
+      },
+      ...(!process.env.BARE && {
+        _client: { post: (input) => reply(input.path.requestID, input, "question.replied") },
+      }),
+    }
+    const hooks = await plugin.server({ client })
+    return (line) => {
+      if (line.results) return results(line.results)
+      if (line.hook) return hooks[line.hook](line.input, line.output)
+      if (line.type?.endsWith(".asked") && !line.unknown) asked.add(line.properties.id)
+      return line.prompt
         ? hooks["chat.message"]?.({ sessionID: line.prompt }, { parts: [{ type: "text", synthetic: line.synthetic }] })
         : hooks.event?.({ event: line })
+    }
   },
 }
 

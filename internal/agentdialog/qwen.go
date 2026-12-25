@@ -168,7 +168,7 @@ func (p *qwenPlan) Next(d domain.Dialog) (Step, error) {
 				continue
 			}
 			if d.Cursor != n {
-				return moveTo(n), nil
+				return jumpTo(n), nil
 			}
 			return Step{Key: domain.Key{Code: domain.KeySpace, Text: " "}, Done: func(d domain.Dialog) bool {
 				d = wholly(p.question.Items, d)
@@ -179,7 +179,7 @@ func (p *qwenPlan) Next(d domain.Dialog) (Step, error) {
 	if a.Text != "" {
 		p.written = typedAt(d, a)
 		if !p.written || !it.Multi {
-			return moveTo(field), nil
+			return jumpTo(field), nil
 		}
 	}
 	if d.Rows[field-1].Checked != (a.Text != "") {
@@ -219,7 +219,7 @@ func typedAt(d domain.Dialog, a domain.Answer) bool {
 	return squash(d.Rows[len(d.Rows)-1].Text) == squash(a.Text)
 }
 
-func moveTo(row int) Step {
+func jumpTo(row int) Step {
 	return Step{Key: digit(row), Done: func(d domain.Dialog) bool { return d.Cursor == row }}
 }
 

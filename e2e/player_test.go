@@ -36,8 +36,8 @@ import (
 //	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
-//	permit CMD ask to run a command as Codex, Gemini CLI or Qwen Code does, and
-//	           show which key answers
+//	permit CMD ask to run a command as Codex, Gemini CLI, Grok, Kimi Code or Qwen Code
+//	           does, and show which key answers
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
 //	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
@@ -121,6 +121,10 @@ func runPlayer() bool {
 	default:
 		p.hook(playerRequest{Kind: kind, Input: `{"hook_event_name":"SessionStart","source":"startup"}`})
 		p.draw("rest")
+	}
+	if len(os.Args) > 1 && os.Args[1] == mastraPlayer {
+		p.asksAsMastra()
+		return true
 	}
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Split(func(data []byte, atEOF bool) (int, []byte, error) {
@@ -281,6 +285,8 @@ func (p *player) do(line string) {
 		says(fmt.Sprintf(`{"hook_event_name":"StopFailure","error":"overloaded","last_assistant_message":%q}`, rest))
 	case "draw":
 		p.draw(rest)
+	case "print":
+		fmt.Print(rest)
 	case "permit":
 		stty("-icanon", "-echo")
 		p.permits.Store(true)
@@ -304,15 +310,18 @@ func (p *player) do(line string) {
 }
 
 func (p *player) askFor(command string) {
-	fmt.Print("\x1b[2J\x1b[H")
+	card := codexPermission
 	switch p.kind {
 	case "gemini":
-		fmt.Printf(geminiPermission, command, command)
+		card = geminiPermission
+	case "grok":
+		card = grokPermission
+	case "kimi":
+		card = kimiPermission
 	case "qwen":
-		fmt.Printf(qwenPermission, command, command)
-	default:
-		fmt.Printf(codexPermission, command, command)
+		card = qwenPermission
 	}
+	fmt.Print("\x1b[2J\x1b[H" + strings.ReplaceAll(card, "%s", command))
 }
 
 // geminiPermission is the dialog of Gemini CLI 0.74.1 and qwenPermission that of
@@ -350,6 +359,12 @@ const (
 const codexPermission = "  Would you like to run the following\r\n  command?\r\n\r\n  Environment: local\r\n\r\n  Reason: May I?\r\n\r\n  $ %s\r\n\r\n\r\n" +
 	"› 1. Yes, proceed (y)\r\n  2. Yes, and don't ask again for commands\r\n     that start with `%s` (p)\r\n" +
 	"  3. No, and tell Codex what to do\r\n     differently (esc)\r\n\r\n  Press enter to confirm or esc to cancel"
+
+// grokPermission is the card of Grok Build 1.0.116, captured in a floe window of
+// 70 columns.
+const grokPermission = "    ◆ Make an empty file…  0.6s ⇣11 [↓][stop]\r\n\r\n  ┃\r\n  ┃  ›  Make an empty file\r\n  ┃  │ %s\r\n  ┃  ← widen scope · e edit pattern\r\n" +
+	"  ┃  1 (○) Always allow: %s\r\n  ┃  3 (●) Yes, proceed\r\n  ┃  4 (○) No, reject (type to add feedback)\r\n  ┃  5 (○) Never allow: %s\r\n" +
+	"  ┃    (○) Yes, and don't ask again for anything (always-approve\r\n  ┃        mode)\r\n\r\n  1/5:select  │  Tab:next option  │  ←:scope"
 
 func stty(args ...string) {
 	cmd := exec.Command("stty", args...)
@@ -400,6 +415,8 @@ func (p *player) draw(look string) {
 			"rest": "\x1b]0;◇  Ready (project)\a" + prompt,
 			"work": "\x1b]0;✦  Working… (project)\a⠏ Thinking... (esc to cancel, 5s)\r\n" + prompt,
 		}
+	case "mastracode":
+		screen = map[string]string{"rest": mastraRests, "full": mastraFull}
 	case "qwen":
 		// Claude Code's title at rest is Qwen Code's when it asks.
 		screen = map[string]string{

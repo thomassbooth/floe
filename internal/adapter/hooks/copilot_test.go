@@ -107,6 +107,7 @@ func TestATurnOfCopilotsSurvivesASubagentsHooks(t *testing.T) {
 }
 
 func TestCopilotsHooksComeAndGo(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	dir, err := copilot.SettingsPath(func(name string) string { return map[string]string{"COPILOT_HOME": home}[name] })
 	if err != nil || dir != filepath.Join(home, "hooks") {
@@ -129,11 +130,15 @@ func TestCopilotsHooksComeAndGo(t *testing.T) {
 	if err := json.Unmarshal(data, &file); err != nil || file.Version != 1 {
 		t.Fatalf("%+v, %v", file, err)
 	}
+	commands := map[string]bool{}
 	for event, hooks := range file.Hooks {
 		if !slices.Contains(copilotEvents, event) || len(hooks) != 1 || hooks[0].Type != "command" || hooks[0].TimeoutSec != 5 {
 			t.Errorf("%s has %+v", event, hooks)
 		}
-		checkQuiet(t, hooks[0].Bash, harnessCopilotArgs)
+		commands[hooks[0].Bash] = true
+	}
+	for command := range commands {
+		checkQuiet(t, command, harnessCopilotArgs)
 	}
 	if len(file.Hooks) != len(copilotEvents) {
 		t.Errorf("there are %d events", len(file.Hooks))

@@ -1,11 +1,11 @@
 {"conversation":"s1","event":"started","dir":"/tmp"}
 {"conversation":"s1","event":"turn_started","turn":"1"}
 {"conversation":"s1","event":"tool_started","turn":"1","call":"t1","tool":"bash"}
-{"conversation":"s1","event":"asked","turn":"1","request":"ask-1","kind":"permission","text":"OMP needs your permission to use bash","call":"t1"}
-{"conversation":"s1","event":"settled","request":"ask-1"}
+{"conversation":"s1","event":"asked","turn":"1","request":"a1","kind":"permission","text":"OMP needs your permission to use bash","call":"t1"}
+{"conversation":"s1","event":"settled","request":"a1"}
 {"conversation":"s1","event":"tool_ended","turn":"1","call":"t1","tool":"bash"}
 {"conversation":"s1","event":"tool_started","turn":"1","call":"t2","tool":"ask"}
-{"conversation":"s1","event":"asked","turn":"1","request":"ask-2","kind":"input","text":"Which store?","call":"t2"}
+{"conversation":"s1","event":"asked","turn":"1","request":"ask-1","kind":"input","text":"Which store?","call":"t2"}
 {"conversation":"s1","event":"tool_ended","turn":"1","call":"t2","tool":"ask"}
 {"conversation":"s1","event":"tool_started","turn":"1","call":"t3","tool":"task"}
 {"event":"child_started","child":"0-Explore","call":"t3","kind":"explore","about":"Survey the tests","background":true}
@@ -19,8 +19,8 @@
 {"conversation":"s1","event":"turn_started","turn":"2"}
 {"conversation":"s1","event":"turn_ended","turn":"2","how":"failed","why":"529 overloaded"}
 {"conversation":"s1","event":"turn_started","turn":"3"}
-{"conversation":"s1","event":"asked","turn":"3","request":"ask-3","kind":"input","text":"Review the plan: Move the store"}
-{"conversation":"s1","event":"settled","request":"ask-3"}
+{"conversation":"s1","event":"asked","turn":"3","request":"p1","kind":"input","text":"Review the plan: Move the store"}
+{"conversation":"s1","event":"settled","request":"p1"}
 {"conversation":"s1","event":"turn_ended","turn":"3","how":"completed"}
 {"conversation":"s1","event":"turn_started","turn":"4"}
 {"conversation":"s1","event":"turn_ended","turn":"4","how":"interrupted"}

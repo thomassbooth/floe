@@ -15,7 +15,7 @@ func readGrok(data []byte) (Report, error) {
 	if err := json.Unmarshal(data, &in); err != nil {
 		return Report{}, fmt.Errorf("read the hook's input: %w", err)
 	}
-	r := Report{Who: in.who(), Observations: GrokObservations(in)}
+	r := Report{Who: in.who(), Observations: GrokObservations(in), Call: GrokCall(in)}
 	if in.Event == "UserPromptSubmit" && in.SubagentType == "" {
 		r.Dir = in.Dir
 	}

@@ -16,10 +16,14 @@ import (
 // return. Each also needs a driver in internal/agentdialog, which works out
 // the answer's keys. ARCHITECTURE.md says where the layouts came from.
 var dialogReaders = map[string]func(rows []string) *domain.Dialog{
-	harness.Claude: claudeDialog,
-	harness.Codex:  codexDialog,
-	harness.Gemini: geminiDialog,
-	harness.Qwen:   qwenDialog,
+	harness.Claude:     claudeDialog,
+	harness.Codex:      codexDialog,
+	harness.Gemini:     geminiDialog,
+	harness.Qwen:       qwenDialog,
+	harness.Maki:       makiDialog,
+	harness.Kimi:       kimiDialog,
+	harness.MastraCode: mastraCodeDialog,
+	harness.Grok:       grokDialog,
 }
 
 // The columns are part of the patterns, as they tell an answer from its

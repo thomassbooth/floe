@@ -53,7 +53,10 @@ func writeExtension(t *testing.T, h Harness) string {
 // runExtension plays a script to the extension of an agent, with env on top.
 func runExtension(t *testing.T, h Harness, script string, env ...string) {
 	t.Helper()
-	cmd := exec.Command(jsRuntime(t), filepath.Join("testdata", "extensions", "run.mjs"), writeExtension(t, h), filepath.Join("testdata", "extensions", script))
+	if !filepath.IsAbs(script) {
+		script = filepath.Join("testdata", "extensions", script)
+	}
+	cmd := exec.Command(jsRuntime(t), filepath.Join("testdata", "extensions", "run.mjs"), writeExtension(t, h), script)
 	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil || len(out) > 0 {
@@ -72,12 +75,14 @@ func saidAt(line string) string {
 // The .said.jsonl files have what the extensions write for the .jsonl scripts,
 // which are shaped as Pi's docs/extensions.md and types.d.ts and as OMP's
 // extensibility/extensions/types.ts and task/session-observer-registry.ts say.
+// OMP 19.8.14 was seen to say what is in its script, and can be answered.
 func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		h      Harness
 		script string
-	}{{piHarness, "pi-1.11.0"}, {ompHarness, "omp-19.8.12"}} {
-		t.Run(tt.h.Name, func(t *testing.T) {
+	}{{piHarness, "pi-1.11.0"}, {ompHarness, "omp-19.8.12"}, {ompHarness, "omp-19.8.14"}} {
+		t.Run(tt.script, func(t *testing.T) {
 			dir := t.TempDir()
 			floe, said := filepath.Join(dir, "floe"), filepath.Join(dir, "said")
 			// It appends "end" once the extension lets go of it.
@@ -85,7 +90,11 @@ func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
 			if err := os.WriteFile(floe, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			runExtension(t, tt.h, tt.script+".jsonl", "FLOE_PANE=1", "FLOE_BIN="+floe)
+			artifacts, err := filepath.Abs(filepath.Join("testdata", "extensions", tt.script))
+			if err != nil {
+				t.Fatal(err)
+			}
+			runExtension(t, tt.h, tt.script+".jsonl", "FLOE_PANE=1", "FLOE_BIN="+floe, "ARTIFACTS="+artifacts)
 			var args []byte
 			for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 				args, _ = os.ReadFile(said + ".args")

@@ -653,16 +653,25 @@ start anew. What else there is depends on who knows that session:
   gets no `items`: an edit that moves a file, a form with a field that has rules
   floe would not show, a tool that a program calls. "Always allow" is left
   out where OpenCode would save more than what is shown, as for every edit.
-- OpenCode 1 and Kilo Code have a server in the window's process, where `v1.js`
-  runs. It takes the session last prompted for the one shown, and does nothing in
-  a server on its own.
+- OpenCode 1 and Kilo Code have a server in the window's process, where `server.js`
+  runs, which `v1.js` and `kilo.js` make a plugin of. It takes the session last
+  prompted for the one shown, and does nothing in a server on its own.
+  For Kilo Code alone it also answers, with `kilo-asks.js`. The input of a call is what
+  the hook before each call was given, as the request leaves out such as its
+  directory. It replies with the client of the instance that heard the request, as no
+  other knows it, and takes only `true` for accepted: Kilo Code says `false` where it
+  wants a person. It could be told that one answered, but a script can answer
+  through floe too, so such requests get no `items`. Kilo Code's client has no method
+  for questions, only a private one that takes any route. Without that they get no
+  `items` either.
 
 `testdata/opencode-2.5.1` has what the plugin heard in a real OpenCode and what
 it said. One test plays that to the plugin, where there is a JavaScript to run it
-with, and another gives what it said to a lifecycle. For OpenCode 1 and Kilo Code
-the events are written after their source, not recorded. After a change to a
-plugin, `go test ./internal/adapter/hooks -run SayWhatTheyHear -record` writes
-what it says now.
+with, and another gives what it said to a lifecycle. `testdata/kilo-7.11.3` is the same
+for Kilo Code, which asked for the calls of a stand-in model. For OpenCode 1
+the events are written after its source, not recorded. After a change to a
+plugin, `go test ./internal/adapter/hooks -run 'SayWhatTheyHear|SaysWhatItHears' -record`
+writes what it says now.
 
 A skill is only advice, which an agent can forget. Hooks always run, and
 Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
@@ -912,6 +921,10 @@ to hooks. As its documentation has it (1.6.3):
   one tells that whatever was asked is settled.
 - With a leader (`grok agent leader`), one process runs the hooks of several
   windows, and nothing says which, so floe goes by the screens of those.
+- A command always starts in the hook's `cwd`, wherever the one before it went (tried
+  with 1.0.45 and 1.0.116). Its card does not say so, nor that it runs in the
+  background, so `GrokCall` tells both, and gives no call that has an argument it does
+  not know.
 
 Letta Code has no adapter but a mod (`adapter/hooks/letta_mod.mjs`), JavaScript
 that Letta runs in its own process, which writes to `floe agent observe`. Its
@@ -922,6 +935,25 @@ turn's end can go unsaid, so floe also takes its screen's word that it rests. It
 `settings.json` tell no more, and one for `PermissionRequest` that succeeds allows
 the call, so floe must never install that. A subagent is a process of its own, in
 which the mod does nothing.
+
+Maki (0.8.2) runs Lua plugins in its own process. Floe's (`adapter/hooks/maki`) is a
+package in the directory for those that a user puts in place by hand, so the user's
+`init.lua` stays as it is. `MakiObservations` (`adapter/hooks/maki_observe.go`) reads
+what it says:
+
+- A job of Maki's has no stdin, so each event goes through the environment to a
+  `floe agent report --hook` of its own, one after the other.
+- The plugin puts a layer around the slot `permission.prompt`, the only place that has the
+  whole call. The layer returns what the one below it does. Maki skips a layer, with
+  a warning, if its plugin lacks a permission that the tool has, so the manifest asks for
+  all that tools can have.
+- Nothing says that a prompt was answered, only that the session no longer waits
+  (`SessionStatusChanged`), and it stops for an instant between two prompts. So if it
+  waits again with nothing new asked, the plugin repeats what is not done yet.
+- A turn that the user stops may have no `TurnEnd`. That the session is idle ends it.
+- The calls of a `batch` or a script have no ID, so the plugin makes one up.
+- Edits are not told in full: Maki's `edit` also takes an old text that is not
+  quite what the file has, so what it replaces is not known beforehand.
 
 Some have nothing that floe could install without being wrong at times:
 
@@ -947,6 +979,12 @@ Some have nothing that floe could install without being wrong at times:
 - `TurnStarted` and `Stop` come for a subagent as for the main agent, with `agent_id`,
   so those are the start and end of it. `SubagentStart` and `SubagentStop` name no ID,
   and the latter does not come for one that failed.
+- `PermissionRequest` has the input that the call will run with and, in `display`,
+  its whole path or directory. `KimiCall` (`kimi_call.go`) reads those for
+  answering, and refuses a call with a field it does not know, as the dialog may not
+  show that. What it knows the dialog to leave out goes in `ToolCall.Note`, which
+  the question shows. Two open calls that look the same in the dialog but differ in
+  that give no question, as Kimi Code asks about calls made at once in any order.
 - `UserPromptSubmit` comes before another hook can refuse the prompt, and then no end
   follows, so only `TurnStarted` counts.
 - Only what the `Agent` tool returns says which subagent a call started. Until then they
@@ -962,7 +1000,11 @@ Some have nothing that floe could install without being wrong at times:
   `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
   user only skipped the question, the next `AgentStart` begins another.
 - `PreToolUse` and `PostToolUse` have no ID for the call, and its name stands in.
-  Requests do have one, and say when they are settled, so they name no call.
+  Requests do have one, and say when they are settled. But one ID can stand for several:
+  whether it may ask a question, that question, and all that a program of the agent's
+  asks to do. So a request is named by the ID and `permission_kind`, and the call that
+  it is about, whose text answers are checked against (`mastracode_call.go`), by a hash of
+  its input as well.
 - Nothing without a `run_id` counts. Versions before 0.28.0 send none and do not say
   that a turn starts, and one that runs without its screen sends none either.
 - A subagent is known by the call that started it. Its own calls look like
@@ -974,7 +1016,7 @@ Pi and OMP load JavaScript of the user's into their own process, so floe's part
 there is an extension that writes to one `floe agent observe` for as long as a
 session runs ([below](#agents-that-say-what-happens-in-floes-words)). The file is all
 floe's (`ownFiles` in `adapter/hooks/files.go`), and is made of `extension_link.js`, which
-both have, and `pi_extension.js` or `omp_extension.js`. OMP began as Pi, but their events
+both have, and `pi_extension.js` or `omp_asks.js` and `omp_extension.js`. OMP began as Pi, but their events
 are no longer the same:
 
 - Pi's (1.11.0) `agent_end` can be followed by a retry, so its `agent_settled` ends a
@@ -985,6 +1027,12 @@ are no longer the same:
 - OMP runs a copy of the extension for each subagent, perhaps in a thread of its own,
   and `ctx.agent` says which. The start and the end of a subagent are on the event bus
   of the session that started it. A subagent is never asked for permission.
+- OMP's answers approvals and plan reviews, by their IDs (`ctx.resolveToolApproval` and
+  `ctx.resolvePlanReview`, from 19.5.0). `omp_asks.js` puts them in full. It goes by the
+  arguments of the tool call, as the prompt that OMP gives cuts them and has only the
+  path of an edit, but checks that the two agree. Edits that do not hold the text they
+  change, by line or in words, get no `items`. A plan is read from its file, which OMP
+  goes by too, and again before it is approved.
 - Both can be told to use one directory, by `PI_CODING_AGENT_DIR`. So the files have
   names of their own, and each does nothing in the other agent.
 - An extension of someone else's can run more sessions in the process. The first one
@@ -1051,8 +1099,8 @@ Gemini CLI's (`gemini.go`, 0.74.1), all from running it:
   and `Notification` says that a dialog comes, not for which call.
 - Its dialog for a command shows nothing but the command. Where it runs, and
   whatever parameter floe does not know, comes from `BeforeTool` (`ToolCall.Note`).
-  Two open calls can then look the same and differ, and floe answers neither
-  (`agentdialog.Omits`). So every command has to be reported, whatever is in it.
+  Two open calls can then look the same and differ, and floe answers neither.
+  So every command has to be reported, whatever is in it.
 - A subagent's calls look like the main agent's, and count as that.
 - `timeout` is in milliseconds. A hook without a `name` shows as its whole command.
 
@@ -1295,6 +1343,53 @@ against:
   that it shows has to be the same as in the call. Gemini CLI can also show an
   empty box. Qwen Code lets the top scroll out of sight without a sign, can lose
   a character where it wraps a row, and draws a scroll bar over the last column.
+- Maki's prompts for permission and its questions, for answering them: screens and keys
+  of 0.8.2 running in a floe window with a stand-in for its model. What the version after
+  it adds, such as `Alt+Q hide`, is from its source. A prompt too tall for the
+  window loses its keys at the bottom without a sign. Its reader
+  (`adapter/terminal/dialog_maki.go`) returns such a one as `Clipped`, so that the
+  agent shows as blocked but has no question. A prompt has only the parts of a
+  command that are not allowed yet, so those are compared (`Parts`), and what floe
+  shows is the call. If two open calls of the agent fit it, there is no question.
+- Kimi Code's dialogs, for answering them: screens, keys and hooks of 2.11.0
+  running in a floe window with a stand-in for its model. Its reader is
+  `adapter/terminal/dialog_kimi.go` and its driver `agentdialog/kimi.go`. A digit
+  answers at once and the next request takes its place, so each dialog gets one
+  key. Even a single question ends with a page that sums up the answers, which is
+  submitted only if it has the ones meant. "Approve for this session" allows every
+  later edit of the file, so it is left to the window. A subagent's
+  dialog looks like the agent's own, and only the hook tells them apart. The older
+  kimi-cli draws boxes, which are not read, and runs none of floe's hooks.
+- MastraCode's approvals and questions, for answering them: screens, keys and hooks of
+  0.52.3 with a stand-in for its model. What it asks is a card in the chat and the
+  answers are in the panel at the bottom, so its reader
+  (`adapter/terminal/dialog_mastracode.go`) needs both. An approval takes a letter with no
+  confirmation, and a capital `Y` turns off all approvals for good, so the reader leaves that
+  out and the driver (`agentdialog/mastracode.go`) types only `y` or `n`. A list has no
+  numbers, and an answer that wraps looks like another, so the driver matches the rows
+  with what the hook said, and sees the arrow arrive before each next key. In
+  a short window a long list pushes out its question and its hint. That still counts as
+  asking, but cannot be answered from floe.
+- Grok Build's commands and questions, for answering them: screens, keys and hooks of
+  1.0.116 and 1.0.45 running in floe's terminal with a stand-in for its model. What
+  shapes its reader (`adapter/terminal/dialog_grok.go`) and driver
+  (`agentdialog/grok.go`):
+  - What a number does differs between versions and between commands. 1 approves
+    everything from then on in 1.0.45, and in 1.0.116 that option is last and has no
+    number, which the others skip. So the driver goes by labels alone.
+  - A window that is too small hides options, the title or the command without a sign.
+    So the title and the option that approves everything have to be there, and every
+    number be accounted for. The title is hidden
+    before what Auto-review said of the command is.
+  - 1.0.45 does not mark a command's rows, so one can imitate the options.
+  - A digit answers a question and goes on to the next, and after the last submits them
+    all, with those left open dropped. So floe goes back to the first. The cursor shows
+    only by its color, but the footer says `Enter:edit` on the row to type in, where a
+    digit would be text.
+  - Where several answers can be picked, a digit ticks one in 1.0.116 and submits in
+    1.0.45, and both look the same, so floe does not answer those.
+  - grok-dev has the same program name. It runs none of floe's hooks, and nothing it
+    draws fits the reader.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`. Its questions and forms: `request_user_input` and
@@ -1334,9 +1429,9 @@ against:
   is assumed.
 
 Only the rules for Claude Code were checked against the program as it ran, so
-they alone are marked `seen`. OpenCode 2.5.1 was run too, but for its plugin and
-not its screens. To mark another, capture its screens at rest, at work and asking,
-and add them to `seenScreens`. Where a rule fails to match, the agent shows as
+they alone are marked `seen`. Others were run too, but for their hooks or plugin and
+the screens on which they ask, and not for the rest. To mark another, capture its
+screens at rest, at work and asking, and add them to `seenScreens`. Where a rule fails to match, the agent shows as
 `quiet` or by whether its screen changes.
 
 ## Why the split was cheap

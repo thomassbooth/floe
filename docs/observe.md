@@ -31,7 +31,7 @@ screen as well as it can.
 
 floe refuses these names for `--kind`, whose agents it follows by hooks of its own:
 `claude`, `codex`, `antigravity`, `grok`, `kimi`, `mastracode`, `copilot`, `cursor`,
-`droid`, `gemini`, `qwen` and `qoder`. Two that tell of the same turns would contradict each
+`droid`, `gemini`, `maki`, `qwen` and `qoder`. Two that tell of the same turns would contradict each
 other. Use the name that `floe agent list` shows, if
 floe already knows the agent by its screen: under another name it is
 another agent in the same window.
