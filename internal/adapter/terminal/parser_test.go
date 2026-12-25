@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -25,5 +26,11 @@ func TestCleanTitleDropsWhatCouldGarbleAScreen(t *testing.T) {
 		if got := cleanTitle(in); got != want {
 			t.Errorf("cleanTitle(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestATitleIsKeptToALengthThatShows(t *testing.T) {
+	if got := len([]rune(cleanTitle(strings.Repeat("é", 100_000)))); got != maxTitle {
+		t.Fatalf("a title of 100,000 runes was kept at %d, want %d", got, maxTitle)
 	}
 }

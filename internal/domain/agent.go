@@ -135,13 +135,25 @@ func (a Agent) Status() string {
 	return a.State.String()
 }
 
-// CleanAgentText trims agent text to one line of at most max runes.
+// CleanAgentText trims agent text to one line of at most max runes, with
+// nothing in it that a terminal it is printed in could act on.
 func CleanAgentText(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = shown(strings.Join(strings.Fields(s), " "))
 	if r := []rune(s); len(r) > max {
 		s = string(r[:max-1]) + "…"
 	}
 	return s
+}
+
+// shown is s without what does not show: the control characters that
+// begin a terminal's sequences among them.
+func shown(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
 }
 
 // maxAnswer is far more than anyone writes at the end of a turn.
