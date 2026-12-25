@@ -16,10 +16,6 @@ type Answer struct {
 	Text  string
 }
 
-// EmptyAnswer starts a dialog's row to type in while nothing is typed there, so
-// no typed answer may start with it: the two could not be told apart.
-const EmptyAnswer = "Type something"
-
 // maxAnswerText is about what fits in a window along with the question. floe
 // submits an answer only once it can read it back.
 const maxAnswerText = 1000
@@ -44,6 +40,8 @@ func (it QuestionItem) check(a Answer) error {
 		return errors.New("the question takes no typed answer")
 	case a.Text != "" && len(a.Picks) > 0:
 		return errors.New("an answer either picks options or is typed")
+	case a.Text != "" && it.EmptyText != "" && strings.HasPrefix(a.Text, it.EmptyText):
+		return fmt.Errorf("a typed answer cannot start with %q, as the empty field does", it.EmptyText)
 	case a.Text != "":
 		return CheckAnswerText(a.Text)
 	case len(a.Picks) == 0:
@@ -67,7 +65,7 @@ func (it QuestionItem) check(a Answer) error {
 
 // CheckAnswerText refuses a typed answer that could do more than fill in a
 // line, such as submit it early or press keys, or that floe could not
-// recognise once typed.
+// recognise once typed, whatever the question.
 func CheckAnswerText(s string) error {
 	switch {
 	case strings.TrimSpace(s) == "":
@@ -76,8 +74,6 @@ func CheckAnswerText(s string) error {
 		return errors.New("a typed answer is one line, without control or invisible characters")
 	case utf8.RuneCountInString(s) > maxAnswerText:
 		return fmt.Errorf("a typed answer has at most %d characters", maxAnswerText)
-	case strings.HasPrefix(s, EmptyAnswer):
-		return fmt.Errorf("a typed answer cannot start with %q, as the empty field does", EmptyAnswer)
 	}
 	return nil
 }

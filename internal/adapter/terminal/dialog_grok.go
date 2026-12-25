@@ -217,7 +217,7 @@ func grokAsk(card []string, typing bool) *domain.Dialog {
 			case begun:
 				row.Text = strings.TrimSpace(answer)
 			case m[4] == grokPlaceholder && !typing:
-				row.Text = domain.EmptyAnswer
+				row.Text = grokPlaceholder
 			default:
 				return nil
 			}

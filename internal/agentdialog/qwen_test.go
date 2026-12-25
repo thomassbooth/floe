@@ -56,7 +56,7 @@ func (w *qwenWindow) dialog() domain.Dialog {
 	text := w.texts[w.at]
 	row := domain.DialogRow{Number: field, Text: text, Checked: text != ""}
 	if text == "" {
-		row.Text = domain.EmptyAnswer
+		row.Text = qwenEmpty
 	} else if w.cursor == field && len(text) > 20 {
 		row.Text = text[len(text)-20:]
 	}

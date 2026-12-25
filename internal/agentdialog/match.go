@@ -73,6 +73,18 @@ func distinct(items []domain.QuestionItem) bool {
 	return len(items) > 0
 }
 
+// typedOver returns items whose row to type in starts with empty while nothing
+// is typed there, so that no answer may. The call keeps its own.
+func typedOver(empty string, items []domain.QuestionItem) []domain.QuestionItem {
+	items = slices.Clone(items)
+	for i := range items {
+		if items[i].FreeText {
+			items[i].EmptyText = empty
+		}
+	}
+	return items
+}
+
 func questionID(parts ...string) string {
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:8])

@@ -13,6 +13,9 @@ import (
 var (
 	// ErrUnknown means the evidence does not say whose it is.
 	ErrUnknown = errors.New("no telling which agent this is about")
+	// ErrInvalid means it says nothing that can have happened, which only a
+	// mistake of whoever observed it explains.
+	ErrInvalid = errors.New("the observation says nothing that can be")
 	// ErrLate means what it is about is over.
 	ErrLate = errors.New("this is news of something that is over")
 )
@@ -143,8 +146,12 @@ func (l *Lifecycle) forget(gone map[agent.ID]bool) {
 
 // Observe takes in an observation and returns what came of it, which is
 // nothing for one that is already known. ErrUnknown and ErrLate are to be
-// expected, and worth no more than a line in a log.
+// expected, and worth no more than a line in a log. ErrInvalid is a mistake of
+// whoever made the observation, and changes nothing at all.
 func (l *Lifecycle) Observe(o Observation) ([]Happening, error) {
+	if !valid(o.What) {
+		return nil, ErrInvalid
+	}
 	if o.At.Before(l.horizon) {
 		return nil, ErrLate
 	}

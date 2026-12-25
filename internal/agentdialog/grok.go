@@ -16,6 +16,8 @@ const (
 	grokAlways = "Yes, and don't ask again for anything (always-approve mode)"
 	grokYes    = "Yes, proceed"
 	grokNo     = "No, reject (type to add feedback)"
+	// grokEmpty is all of the row to type in while nothing is typed there.
+	grokEmpty = "Type your answer here"
 )
 
 func (grok) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bool) {
@@ -28,7 +30,7 @@ func (grok) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bool
 			// that one alone, and the screen does not tell which.
 			return nil, false
 		}
-		q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: c.Items}
+		q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: typedOver(grokEmpty, c.Items)}
 		return q, grokItem(q, d) >= 0
 	}
 	options, ok := grokOptions(d)
@@ -205,7 +207,7 @@ func (p *grokAskPlan) Next(d domain.Dialog) (Step, error) {
 		}}, nil
 	case typing && a.Text != "" && squash(field.Text) == squash(a.Text):
 		return p.leave(domain.Key{Code: domain.KeyEnter}), nil
-	case typing || field.Text != domain.EmptyAnswer:
+	case typing || field.Text != grokEmpty:
 		return Step{}, ErrBegun
 	case d.Cursor == field.Number:
 		// Any key would be typed there.

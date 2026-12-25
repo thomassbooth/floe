@@ -18,6 +18,8 @@ const (
 	// qwenYesDefault is there when auto mode could not decide. It has Qwen Code
 	// ask more often from then on.
 	qwenYesDefault = "Switch to Default Mode and allow once (recommended)"
+	// qwenEmpty starts the row to type in while nothing is typed there.
+	qwenEmpty = "Type something"
 )
 
 // Question offers only the options that allow nothing but what is shown. The
@@ -28,7 +30,7 @@ func (qwen) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bool
 		if d.Action != domain.CallAsk || d.Clipped && !d.Review || !distinct(c.Items) {
 			return nil, false
 		}
-		q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: c.Items}
+		q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: typedOver(qwenEmpty, c.Items)}
 		return q, shownIn(q, d)
 	}
 	if c.Dir == "" {
@@ -197,10 +199,10 @@ func (p *qwenPlan) write(it domain.QuestionItem, a domain.Answer, d domain.Dialo
 			return false
 		}
 		shown := d.Rows[d.Cursor-1].Text
-		return shown != "" && !strings.HasPrefix(shown, domain.EmptyAnswer) && strings.HasSuffix(squash(a.Text), squash(shown))
+		return shown != "" && !strings.HasPrefix(shown, qwenEmpty) && strings.HasSuffix(squash(a.Text), squash(shown))
 	}
 	switch {
-	case strings.HasPrefix(d.Rows[d.Cursor-1].Text, domain.EmptyAnswer) && !d.Rows[d.Cursor-1].Checked:
+	case strings.HasPrefix(d.Rows[d.Cursor-1].Text, qwenEmpty) && !d.Rows[d.Cursor-1].Checked:
 		p.typed = true
 		return Step{Text: a.Text, Done: end}, nil
 	case !end(d) && p.typed:

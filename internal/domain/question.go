@@ -36,7 +36,11 @@ type QuestionItem struct {
 	Multi bool
 	// FreeText allows typing an answer instead.
 	FreeText bool
-	Options  []QuestionOption
+	// EmptyText is what the row to type in starts with while nothing is typed
+	// there, if the agent's dialog shows words of its own then. No typed answer
+	// may start with it: the two could not be told apart.
+	EmptyText string
+	Options   []QuestionOption
 }
 
 // QuestionOption is an answer to pick.

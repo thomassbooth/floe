@@ -53,6 +53,39 @@ func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
 	late.agentsUntil(func(l []domain.WindowInfo) bool { return len(l) == 1 })
 }
 
+// A claim can be missing from what a client sends, or say nothing that can be.
+// The server and every window's program outlive that, and the agent is as it was.
+func TestAnObservationWithoutAValidClaimChangesNothing(t *testing.T) {
+	for name, what := range map[string]lifecycle.Claim{"none": nil, "an end without a reason": lifecycle.Ended{}} {
+		t.Run(name, func(t *testing.T) {
+			processes := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+			h := startWatched(t, processes)
+			viewer := twoWindows(h)
+			a := h.agentIn(1, "c1")
+			a.says(lifecycle.PromptTaken{})
+			stray := lifecycle.Process{PID: 4242, Started: 1}
+			for _, who := range []lifecycle.Origin{
+				a.who, a.child("s1").who, {Harness: "claude", Conversation: "c1"}, {Harness: "claude", Process: stray},
+			} {
+				o := lifecycle.Observation{Who: who, At: h.clock.Now(), What: what}
+				if r := a.send(domain.ObserveAgent{Observations: []lifecycle.Observation{o}}); r.Err != nil {
+					t.Fatal(r.Err)
+				}
+			}
+			if got := viewer.stateAfter(h, 1, "marker"); got != domain.AgentWorking {
+				t.Fatalf("state = %v, want working", got)
+			}
+			if slices.Contains(processes.watches(), stray) {
+				t.Fatal("a process is watched that nothing valid was said of")
+			}
+			a.says(lifecycle.Ended{Reason: agent.Finished})
+			if got := viewer.stateAfter(h, 1, "over"); got != domain.AgentNone {
+				t.Fatalf("state = %v, want none: the agent ended", got)
+			}
+		})
+	}
+}
+
 // Hooks run side by side, so one can reach floe after one that began later.
 func TestNewsThatComesLateChangesNothing(t *testing.T) {
 	h := start(t, newFakeHost())

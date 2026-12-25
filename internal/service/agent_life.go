@@ -47,7 +47,11 @@ func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService
 // observe reports whether anything came of the observations.
 func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) {
 	for _, o := range observations {
-		news = l.take(o) || news
+		came, err := l.observeOne(o)
+		news = news || came
+		if errors.Is(err, lifecycle.ErrInvalid) {
+			continue // nothing says its process is an agent's
+		}
 		p := o.Who.Process
 		if _, watched := l.watched[p]; l.processes != nil && p.PID != 0 && !watched {
 			l.watched[p] = o.Who
@@ -59,6 +63,11 @@ func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) 
 
 // take reports whether anything came of o.
 func (l *lifeService) take(o lifecycle.Observation) bool {
+	news, _ := l.observeOne(o)
+	return news
+}
+
+func (l *lifeService) observeOne(o lifecycle.Observation) (news bool, err error) {
 	l.news++
 	if now := l.now(); now.Sub(l.swept) >= sweepEvery {
 		l.swept = now
@@ -69,7 +78,7 @@ func (l *lifeService) take(o lifecycle.Observation) bool {
 		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)
 	}
 	l.happened = append(l.happened, happened...)
-	return len(happened) > 0
+	return len(happened) > 0, err
 }
 
 // runsWithin reports whether an agent's process is known, and is one or below it.
