@@ -264,10 +264,10 @@ func (c *serverConn) prompt(win domain.WindowInfo, p domain.PromptAgent, startTi
 	p.Pane = win.Pane
 	typed := requestWithin(c.client, p, promptTimeout)
 	if err := typed.Err; err != nil {
-		switch err.Error() {
-		case domain.ErrAgentBlocked.Error():
+		switch {
+		case errors.Is(err, domain.ErrAgentBlocked):
 			return "", describe(blockedError(win.Agent), win, "")
-		case domain.ErrAgentQuiet.Error():
+		case errors.Is(err, domain.ErrAgentQuiet):
 			return "", describe(&exitError{code: exitQuiet, err: errors.New(err.Error() + ", so nothing was typed; floe agent read shows its screen, and floe send-keys types anyway")}, win, "")
 		}
 		return "", err
