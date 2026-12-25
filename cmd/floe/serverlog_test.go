@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -140,5 +141,23 @@ func TestAPanicFollowsWhatWasLoggedBeforeIt(t *testing.T) {
 	last, crash := strings.Index(string(out), fmt.Sprintf("line %d\n", lines-1)), strings.Index(string(out), "panic: as asked")
 	if last < 0 || crash < last {
 		t.Fatalf("the last line is at %d and the panic at %d of:\n%.2000s", last, crash, out)
+	}
+}
+
+func TestALogGrownLargeIsPutAsideForANewOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "server.log")
+	if err := os.WriteFile(path, make([]byte, maxServerLog+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := openServerLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if info, err := os.Stat(path); err != nil || info.Size() != 0 {
+		t.Fatalf("the new log: %v, %v", info, err)
+	}
+	if info, err := os.Stat(path + ".old"); err != nil || info.Size() != maxServerLog+1 {
+		t.Fatalf("the log put aside: %v, %v", info, err)
 	}
 }

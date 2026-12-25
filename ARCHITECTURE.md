@@ -372,7 +372,9 @@ time to answer once more.
 ## The server's log
 
 The server logs to its stderr, which the client that starts it opens as
-`server.log`. The actor logs too and must not wait for the disk, so
+`server.log`. It adds to what is there, so that what a crashed server said is
+still to be read after the next one starts; a log past 1 MiB becomes
+`server.log.old` first. The actor logs too and must not wait for the disk, so
 `serverLog` (`cmd/floe/serverlog.go`) takes each line at once, with the time it
 was logged, and writes it from a goroutine of its own. If the disk takes
 nothing, up to 1 MiB waits and later lines are dropped; once it does again, a
