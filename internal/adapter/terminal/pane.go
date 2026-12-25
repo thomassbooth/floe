@@ -306,12 +306,21 @@ func (p *pane) sendKey(key domain.Key) {
 	p.emu.SendKey(toVTKey(key))
 }
 
+// pastable is text without the mark that ends a paste, so that none of it
+// can pass for keys typed after one. Taking a mark out can leave another.
+func pastable(text string) string {
+	for strings.Contains(text, ansi.BracketedPasteEnd) {
+		text = strings.ReplaceAll(text, ansi.BracketedPasteEnd, "")
+	}
+	return text
+}
+
 func (p *pane) paste(text string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.typedInto = true
 	p.motion.Typed(time.Now())
-	p.emu.Paste(text)
+	p.emu.Paste(pastable(text))
 }
 
 // typeAt pastes text, or with none types key, only if the screen is still at
@@ -324,7 +333,7 @@ func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
 	}
 	p.motion.Typed(time.Now())
 	if text != "" {
-		p.emu.Paste(text)
+		p.emu.Paste(pastable(text))
 	} else {
 		p.emu.SendKey(toVTKey(key))
 	}
@@ -340,7 +349,7 @@ func (p *pane) prompt(called, text string) bool {
 		return false
 	}
 	p.motion.Typed(time.Now())
-	p.emu.Paste(text)
+	p.emu.Paste(pastable(text))
 	p.emu.SendKey(toVTKey(domain.Key{Code: domain.KeyEnter}))
 	return true
 }
