@@ -503,11 +503,41 @@ func (tm *term) tryPlay(name string, r playerRequest) playerReply {
 		}
 	}
 	defer conn.Close()
+	// Longer than any wait that a player is asked for. One that is suspended
+	// never replies.
+	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		tm.t.Fatal(err)
+	}
 	var got playerReply
 	if err := errors.Join(json.NewEncoder(conn).Encode(r), json.NewDecoder(conn).Decode(&got)); err != nil {
-		tm.t.Fatalf("player %s: %+v: %v", name, r, err)
+		tm.t.Fatalf("player %s: %+v: %v\nprocesses:\n%s\nscreen:\n%s", name, r, err, tm.processes(), tm.screen())
 	}
 	return got
+}
+
+// processes says how what runs in floe's windows is doing.
+func (tm *term) processes() string {
+	pid, running := serverRunning(tm.t, tm.runtime())
+	if !running {
+		return "(no server)"
+	}
+	out, err := exec.Command("ps", "-axo", "pid,ppid,pgid,stat,command").Output()
+	if err != nil {
+		return err.Error()
+	}
+	below := map[string]bool{strconv.Itoa(pid): true}
+	lines := strings.Split(string(out), "\n")
+	var found []string
+	for grew := true; grew; {
+		grew = false
+		for _, line := range lines {
+			if f := strings.Fields(line); len(f) > 1 && below[f[1]] && !below[f[0]] {
+				below[f[0]], grew = true, true
+				found = append(found, line)
+			}
+		}
+	}
+	return strings.Join(found, "\n")
 }
 
 func (tm *term) startOutside(name string) {
