@@ -278,7 +278,7 @@ func (m *Model) dropStaleSelection() {
 		return
 	}
 	for _, w := range m.snap.Windows {
-		if w.ID == s.window && w.Content == s.content && m.scroll[w.Pane] == s.scroll {
+		if w.ID == s.window && w.Pane == s.pane && w.Content == s.content && m.scroll[w.Pane] == s.scroll {
 			return
 		}
 	}

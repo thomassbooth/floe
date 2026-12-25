@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"path/filepath"
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
@@ -9,8 +10,29 @@ import (
 // Command is a request from a client, applied by the service. Window
 // commands act on the client's session, and a zero window ID or Window
 // means the focused window.
+//
+// Each session numbers its windows from one, so a command that names a
+// window says in Session whose window it means, and is refused with
+// ErrOtherSession anywhere else: the client may be shown another session
+// by the time the command arrives. A zero Session means whichever session
+// the command reaches, for a caller that has made sure of that already.
 type Command interface {
 	command()
+}
+
+// ErrOtherSession refuses a command that names a window of another session.
+var ErrOtherSession = errors.New("that was for a window of another session")
+
+// WindowOf returns the window a command names and the session it names it
+// in, either of which may be zero. ok is false for a command that cannot
+// name a window of a session.
+func WindowOf(cmd Command) (in SessionID, id WindowID, ok bool) {
+	c, ok := cmd.(interface{ window() (SessionID, WindowID) })
+	if !ok {
+		return 0, 0, false
+	}
+	in, id = c.window()
+	return in, id, true
 }
 
 // Result is what came of a command, for a client that asked to hear.
@@ -100,8 +122,9 @@ type KillSession struct {
 
 // SplitWindow splits a window, opening a new one on the Dir side.
 type SplitWindow struct {
-	ID  WindowID
-	Dir Direction
+	Session SessionID
+	ID      WindowID
+	Dir     Direction
 }
 
 // NewWindow opens a floating window at Frame, kept on screen; an empty Frame
@@ -112,30 +135,34 @@ type NewWindow struct {
 
 // FocusDirection moves focus to the neighbor of a window in direction Dir.
 type FocusDirection struct {
-	ID  WindowID
-	Dir Direction
+	Session SessionID
+	ID      WindowID
+	Dir     Direction
 }
 
 // FocusWindow moves focus to a specific window. From a script, Switch also
 // takes the terminal used last to the window's session if none shows it.
 type FocusWindow struct {
-	ID     WindowID
-	Switch bool
+	Session SessionID
+	ID      WindowID
+	Switch  bool
 }
 
 // ResizeWindow grows (Right, Down) or shrinks (Left, Up) a window by Amount
 // cells.
 type ResizeWindow struct {
-	ID     WindowID
-	Dir    Direction
-	Amount int
+	Session SessionID
+	ID      WindowID
+	Dir     Direction
+	Amount  int
 }
 
 // MoveWindow shifts a window Amount cells in direction Dir.
 type MoveWindow struct {
-	ID     WindowID
-	Dir    Direction
-	Amount int
+	Session SessionID
+	ID      WindowID
+	Dir     Direction
+	Amount  int
 }
 
 // CycleFocus moves focus Delta windows along in window order, wrapping around.
@@ -145,13 +172,15 @@ type CycleFocus struct {
 
 // PlaceWindow moves and sizes a window. It is kept on screen.
 type PlaceWindow struct {
-	ID    WindowID
-	Frame Rect
+	Session SessionID
+	ID      WindowID
+	Frame   Rect
 }
 
 // ResizeWindowEdge moves one edge of a window to Position: Left and Up
 // edges sit at it, Right and Down edges end just before it.
 type ResizeWindowEdge struct {
+	Session  SessionID
 	ID       WindowID
 	Edge     Direction
 	Position int
@@ -159,13 +188,15 @@ type ResizeWindowEdge struct {
 
 // ToggleMaximize makes a window fill the screen, or puts it back.
 type ToggleMaximize struct {
-	ID WindowID
+	Session SessionID
+	ID      WindowID
 }
 
 // MinimizeWindow hides a window until it is focused, leaving its program
 // running.
 type MinimizeWindow struct {
-	ID WindowID
+	Session SessionID
+	ID      WindowID
 }
 
 // RestoreMinimized shows and focuses the most recently minimized window.
@@ -173,19 +204,22 @@ type RestoreMinimized struct{}
 
 // TogglePin toggles keeping a window above unpinned ones even without focus.
 type TogglePin struct {
-	ID WindowID
+	Session SessionID
+	ID      WindowID
 }
 
 // RenameWindow names a window, shown instead of its title; empty clears it.
 type RenameWindow struct {
-	ID   WindowID
-	Name string
+	Session SessionID
+	ID      WindowID
+	Name    string
 }
 
 // SnapWindow moves a window into a zone of the screen, remembering where it was.
 type SnapWindow struct {
-	ID   WindowID
-	Zone Zone
+	Session SessionID
+	ID      WindowID
+	Zone    Zone
 }
 
 // Tidy snaps every window into a layout that fills the screen.
@@ -193,20 +227,23 @@ type Tidy struct{}
 
 // CloseWindow closes a window and ends its pane's process.
 type CloseWindow struct {
-	ID WindowID
+	Session SessionID
+	ID      WindowID
 }
 
 // SendKey forwards a key press to a window's pane.
 type SendKey struct {
-	Key    Key
-	Window WindowID
+	Key     Key
+	Session SessionID
+	Window  WindowID
 }
 
 // SendMouse forwards a mouse event to a window's pane, with X and Y
 // relative to the window's content.
 type SendMouse struct {
-	Window WindowID
-	Event  MouseEvent
+	Session SessionID
+	Window  WindowID
+	Event   MouseEvent
 }
 
 // Paste forwards pasted text to the focused pane.
@@ -409,3 +446,19 @@ func (AnswerPassed) command()     {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}
 func (TerminalFocus) command()    {}
+
+func (c SplitWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
+func (c FocusDirection) window() (SessionID, WindowID)   { return c.Session, c.ID }
+func (c FocusWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
+func (c ResizeWindow) window() (SessionID, WindowID)     { return c.Session, c.ID }
+func (c MoveWindow) window() (SessionID, WindowID)       { return c.Session, c.ID }
+func (c PlaceWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
+func (c ResizeWindowEdge) window() (SessionID, WindowID) { return c.Session, c.ID }
+func (c ToggleMaximize) window() (SessionID, WindowID)   { return c.Session, c.ID }
+func (c MinimizeWindow) window() (SessionID, WindowID)   { return c.Session, c.ID }
+func (c TogglePin) window() (SessionID, WindowID)        { return c.Session, c.ID }
+func (c RenameWindow) window() (SessionID, WindowID)     { return c.Session, c.ID }
+func (c SnapWindow) window() (SessionID, WindowID)       { return c.Session, c.ID }
+func (c CloseWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
+func (c SendKey) window() (SessionID, WindowID)          { return c.Session, c.Window }
+func (c SendMouse) window() (SessionID, WindowID)        { return c.Session, c.Window }

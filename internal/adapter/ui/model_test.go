@@ -224,9 +224,9 @@ func TestTitleBarButtons(t *testing.T) {
 		x    int
 		want domain.Command
 	}{
-		{42, domain.MinimizeWindow{ID: 1}},
-		{44, domain.ToggleMaximize{ID: 1}},
-		{46, domain.CloseWindow{ID: 1}},
+		{42, domain.MinimizeWindow{Session: 1, ID: 1}},
+		{44, domain.ToggleMaximize{Session: 1, ID: 1}},
+		{46, domain.CloseWindow{Session: 1, ID: 1}},
 	} {
 		c := newClient(t)
 		c.press(tt.x, 5, 0)
@@ -258,14 +258,14 @@ func TestCtrlTitleDragMovesAndSnaps(t *testing.T) {
 	}
 
 	c.move(30, 8, tea.ModCtrl)
-	want := domain.PlaceWindow{ID: 1, Frame: domain.Rect{X: 20, Y: 8, W: 40, H: 12}}
+	want := domain.PlaceWindow{Session: 1, ID: 1, Frame: domain.Rect{X: 20, Y: 8, W: 40, H: 12}}
 	if got := sent[domain.PlaceWindow](c.backend); len(got) != 1 || got[0] != want {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
 	c.move(0, 14, tea.ModCtrl)
 	c.release(0, 14, tea.ModCtrl)
-	if got := sent[domain.SnapWindow](c.backend); len(got) != 1 || got[0] != (domain.SnapWindow{ID: 1, Zone: domain.ZoneLeft}) {
+	if got := sent[domain.SnapWindow](c.backend); len(got) != 1 || got[0] != (domain.SnapWindow{Session: 1, ID: 1, Zone: domain.ZoneLeft}) {
 		t.Fatalf("dropping on the left edge should snap left, sent %v", got)
 	}
 	if c.m.gesture != nil {
@@ -279,8 +279,8 @@ func TestCtrlEdgeDragResizes(t *testing.T) {
 	c.move(55, 20, tea.ModCtrl)
 	c.release(55, 20, tea.ModCtrl)
 	want := []domain.ResizeWindowEdge{
-		{ID: 1, Edge: domain.Right, Position: 56},
-		{ID: 1, Edge: domain.Down, Position: 21},
+		{Session: 1, ID: 1, Edge: domain.Right, Position: 56},
+		{Session: 1, ID: 1, Edge: domain.Down, Position: 21},
 	}
 	if got := sent[domain.ResizeWindowEdge](c.backend); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

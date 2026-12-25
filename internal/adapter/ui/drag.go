@@ -7,7 +7,7 @@ import (
 )
 
 type drag struct {
-	window domain.WindowID
+	of windowRef
 	// move is set when dragging by the title bar; otherwise edges are.
 	move   bool
 	offset domain.Point // mouse position within the frame while moving
@@ -38,11 +38,11 @@ func (m Model) moveDrag(w domain.WindowView, p domain.Point) *drag {
 	if size != f.Size() {
 		offset.X = min(max(offset.X*size.W/max(f.W, 1), 1), max(size.W-2, 1))
 	}
-	return &drag{window: w.ID, move: true, offset: offset, size: size, start: p}
+	return &drag{of: m.refTo(w), move: true, offset: offset, size: size, start: p}
 }
 
-func resizeDrag(w domain.WindowView, edges []domain.Direction, p domain.Point) *drag {
-	return &drag{window: w.ID, edges: edges, start: p}
+func (m Model) resizeDrag(w domain.WindowView, edges []domain.Direction, p domain.Point) *drag {
+	return &drag{of: m.refTo(w), edges: edges, start: p}
 }
 
 // motion sends absolute commands, so a fast drag that skips cells still
@@ -56,7 +56,7 @@ func (d *drag) motion(m *Model, mouse tea.Mouse) {
 	if d.move {
 		d.zone = domain.ZoneAt(p, m.snap.Area)
 		at := m.toServer(domain.Point{X: p.X - d.offset.X, Y: p.Y - d.offset.Y})
-		m.backend.Apply(domain.PlaceWindow{ID: d.window, Frame: domain.Rect{
+		m.backend.Apply(domain.PlaceWindow{Session: d.of.session, ID: d.of.id, Frame: domain.Rect{
 			X: at.X,
 			Y: at.Y,
 			W: d.size.W,
@@ -75,7 +75,7 @@ func (d *drag) motion(m *Model, mouse tea.Mouse) {
 		case domain.Down:
 			pos = at.Y + 1
 		}
-		m.backend.Apply(domain.ResizeWindowEdge{ID: d.window, Edge: edge, Position: pos})
+		m.backend.Apply(domain.ResizeWindowEdge{Session: d.of.session, ID: d.of.id, Edge: edge, Position: pos})
 	}
 }
 
@@ -85,9 +85,11 @@ func (d *drag) release(m *Model, mouse tea.Mouse) tea.Cmd {
 		return nil
 	}
 	if zone := domain.ZoneAt(cellUnder(mouse), m.snap.Area); zone != domain.ZoneNone {
-		m.backend.Apply(domain.SnapWindow{ID: d.window, Zone: zone})
+		m.backend.Apply(domain.SnapWindow{Session: d.of.session, ID: d.of.id, Zone: zone})
 	}
 	return nil
 }
 
 func (d *drag) cancel() bool { return false }
+
+func (d *drag) window() (windowRef, bool) { return d.of, true }

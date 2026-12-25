@@ -342,7 +342,7 @@ func TestWindowsSitRightOfTheSidebar(t *testing.T) {
 	right := c.m.snap.Windows[3].Frame
 	b, _ := buttons(domain.WindowView{Frame: right, Focused: true})
 	c.press(b.close, 0, 0)
-	if !slices.Contains(c.backend.applied, domain.Command(domain.CloseWindow{ID: 2})) {
+	if !slices.Contains(c.backend.applied, domain.Command(domain.CloseWindow{Session: 1, ID: 2})) {
 		t.Fatalf("a click on the close button sent %v", c.backend.applied)
 	}
 }
@@ -362,7 +362,7 @@ func TestDragsTellTheServerWhereInItsArea(t *testing.T) {
 	c.press(f.X, f.Y+5, tea.ModCtrl)
 	c.move(f.X-4, f.Y+5, tea.ModCtrl)
 	edges := sent[domain.ResizeWindowEdge](c.backend)
-	if len(edges) == 0 || edges[len(edges)-1] != (domain.ResizeWindowEdge{ID: 2, Edge: domain.Left, Position: 40}) {
+	if len(edges) == 0 || edges[len(edges)-1] != (domain.ResizeWindowEdge{Session: 1, ID: 2, Edge: domain.Left, Position: 40}) {
 		t.Fatalf("resized with %v", edges)
 	}
 }
@@ -373,7 +373,7 @@ func TestAClickOnTheSidebarFocusesThatWindow(t *testing.T) {
 	c.press(10, 7, 0)
 	c.press(20, 4, 0)
 	got := sent[domain.FocusWindow](c.backend)
-	if !slices.Equal(got, []domain.FocusWindow{{ID: 4}, {ID: 2}}) {
+	if !slices.Equal(got, []domain.FocusWindow{{Session: 1, ID: 4}, {Session: 1, ID: 2}}) {
 		t.Fatalf("focused %v, want windows 4 then 2", got)
 	}
 	// A blank row does nothing, nor reaches a window under it.

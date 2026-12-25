@@ -347,7 +347,7 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 	switch ev := ev.(type) {
 	case domain.LayoutChanged:
 		anim := m.setLayout(ev.Snapshot)
-		m.dropStaleSelection()
+		m.dropStale()
 		return anim
 	case domain.SessionsChanged:
 		if s, ok := m.overlay.(*switcher); ok {
@@ -365,7 +365,9 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 	case domain.ClipboardSet:
 		return tea.SetClipboard(ev.Text)
 	case domain.CommandFailed:
-		m.notice = ev.Err.Error()
+		if !m.staleWindow(ev.Command) {
+			m.notice = ev.Err.Error()
+		}
 	case domain.Detached:
 		return m.parted(m.view, ev.Err, m.backend)
 	}
@@ -454,10 +456,12 @@ func (m *Model) promptSessionName(id domain.SessionID, name string) {
 // promptWindowName starts from the window's name, not its title, so enter on
 // an unnamed window does not freeze the title as a name.
 func (m *Model) promptWindowName(w domain.WindowView) {
-	id := w.ID
-	m.openOverlay(newPrompt("rename window", w.Name, func(name string) domain.Command {
-		return domain.RenameWindow{ID: id, Name: name}
-	}))
+	of := m.refTo(w)
+	p := newPrompt("rename window", w.Name, func(name string) domain.Command {
+		return domain.RenameWindow{Session: of.session, ID: of.id, Name: name}
+	})
+	p.of = &of
+	m.openOverlay(p)
 }
 
 func (m *Model) keepTheme(t theme.Theme) {

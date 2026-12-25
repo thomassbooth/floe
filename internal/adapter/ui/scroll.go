@@ -26,7 +26,7 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 		return
 	}
 	if w.Content.Contains(mouse.X, mouse.Y) && m.wantsMouse(w) {
-		c := &capture{window: w.ID, content: w.Content, button: mouseButtons[mouse.Button]}
+		c := &capture{of: m.refTo(w), content: w.Content, button: mouseButtons[mouse.Button]}
 		m.forward(c, domain.MouseWheel, mouse)
 		return
 	}
@@ -49,7 +49,7 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 			key.Code = domain.KeyUp
 		}
 		for range wheelLines {
-			m.backend.Apply(domain.SendKey{Key: key, Window: w.ID})
+			m.backend.Apply(domain.SendKey{Key: key, Session: m.snap.Session, Window: w.ID})
 		}
 		return
 	}
