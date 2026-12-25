@@ -1,5 +1,7 @@
 
-const link = openLink("omp");
+// asker is the session here that floe can answer.
+const asker = {};
+const link = openLink("omp", asker);
 
 // questionOf finds what an ask call asks first, in its form or, as older
 // versions have it, its list.
@@ -22,7 +24,9 @@ export default function floe(omp) {
 	let child;
 	// The turn is only there for a review, which OMP asks for at rest.
 	let onlyAsks = false;
-	const answered = new Map();
+	// What was asked and not yet settled, by the ID that floe has for it.
+	const open = new Map();
+	const calls = new Map();
 
 	const on = (who, name, handler) =>
 		omp.on(
@@ -45,7 +49,9 @@ export default function floe(omp) {
 			else if (!claim(owner)) return;
 			serves = kind;
 			link.join(owner);
-			if (kind === "main") lead.in(ctx.sessionManager.getSessionId(), ctx.cwd);
+			if (kind !== "main") return;
+			Object.assign(asker, { answer, again });
+			lead.in(ctx.sessionManager.getSessionId(), ctx.cwd);
 		}),
 	);
 	const moved = (_event, ctx) => lead.in(ctx.sessionManager.getSessionId(), ctx.cwd);
@@ -67,30 +73,65 @@ export default function floe(omp) {
 			return;
 		}
 		lead.toolBegan(event.toolCallId, event.toolName);
+		// Of two at once by the same ID, either could be the one that asks.
+		calls.set(event.toolCallId, calls.has(event.toolCallId) ? undefined : { tool: event.toolName, args: event.args });
+		for (const ask of open.values()) if (ask.call === event.toolCallId && !ask.reply) ask.tell();
 		// The end of the call settles it.
 		if (event.toolName === "ask") lead.ask("input", questionOf(event.args), event.toolCallId);
 	});
 	on("any", "tool_execution_end", (event) => {
 		if (child !== undefined) sayOfChild({ event: "tool_ended", call: idOf(event.toolCallId), tool: event.toolName });
 		else lead.toolEnded(event.toolCallId, event.toolName);
+		calls.delete(event.toolCallId);
 	});
 
+	// ask has all return what is asked in full and its reply, or nothing.
+	const ask = (id, kind, text, call, all) => {
+		const request = idOf(id);
+		const it = {
+			call,
+			tell() {
+				const { items, reply } = all() ?? {};
+				it.reply = reply;
+				it.settle = lead.ask(kind, text, call, request, items);
+			},
+		};
+		open.set(request, it);
+		it.tell();
+	};
 	const settle = (id) => {
-		answered.get(id)?.();
-		answered.delete(id);
+		const request = idOf(id);
+		open.get(request)?.settle();
+		open.delete(request);
+	};
+	const again = () => {
+		for (const it of open.values()) it.tell();
+	};
+	const answer = ({ answer, request, answers }) => {
+		const it = open.get(request);
+		let result = { how: "gone" };
+		try {
+			if (it?.reply) result = it.reply(answers);
+		} catch (error) {
+			result = { how: "refused", why: brief(String(error?.message || error)) };
+		}
+		link.say({ event: "answer_result", answer, how: result.how, why: result.why });
+		if (result.again) it.tell();
 	};
 	// A subagent has nobody to ask: OMP refuses at once what needs permission.
-	on("main", "tool_approval_requested", (event) => {
+	on("main", "tool_approval_requested", (event, ctx) => {
 		const text = `OMP needs your permission to use ${event.toolName}`;
-		answered.set(event.approvalId, lead.ask("permission", text, event.toolCallId));
+		ask(event.approvalId ?? event.toolCallId, "permission", text, event.toolCallId, () =>
+			approval(ctx, event, calls.get(event.toolCallId)),
+		);
 	});
-	on("main", "tool_approval_resolved", (event) => settle(event.approvalId));
-	on("main", "plan_review_requested", (event) => {
+	on("main", "tool_approval_resolved", (event) => settle(event.approvalId ?? event.toolCallId));
+	on("main", "plan_review_requested", (event, ctx) => {
 		if (!lead.busy) {
 			onlyAsks = true;
 			lead.work();
 		}
-		answered.set(event.reviewId, lead.ask("input", `Review the plan: ${event.title}`));
+		ask(event.reviewId, "input", `Review the plan: ${event.title}`, undefined, () => review(ctx, event));
 	});
 	on("main", "plan_review_resolved", (event) => {
 		settle(event.reviewId);
@@ -122,6 +163,10 @@ export default function floe(omp) {
 
 	on("any", "session_shutdown", () => {
 		if (serves === "main") lead.rest({ how: "interrupted" });
+		if (serves === "main") {
+			delete asker.answer;
+			delete asker.again;
+		}
 		if (typeof unsubscribe === "function") unsubscribe();
 		link.leave(owner);
 		release(owner);

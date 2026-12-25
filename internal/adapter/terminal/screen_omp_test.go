@@ -101,5 +101,83 @@ func TestOMPScreen(t *testing.T) {
  1. Yes
  2. No
 ` + ompPrompt},
+		// From here on, screens of 19.8.14 as they were, but for the directory.
+		{name: "asks for approval in a narrow window", title: "π: project", want: domain.AgentBlocked, screen: `
+  ⎋ run it                                      ok
+╭─ Allow tool: bash ─────────────────────────────╮
+│ Command: echo hi                               │
+│ ❯ Approve                                      │
+│   Approve bash for this session                │
+│   Deny                                         │
+├────────────────────────────────────────────────┤
+│ ↑/↓ choose · ⏎ select · ⌃⏎/⌃Q approve · ⎋ den… │
+╰────────────────────────────────────────────────╯
+ ⣄ 1s > ⬢ Fake > 🗑️ …proj ▶─0.0%────────╎─┃──128K─
+╰─
+`},
+		{name: "asks for approval, with a message begun", title: "π: project", want: domain.AgentBlocked, screen: `
+╭─ Allow tool: bash ─────────────────────────────╮
+│ Command: echo hi                               │
+│   Approve                                      │
+│   Approve bash for this session                │
+│ ❯ Deny and send message                        │
+├────────────────────────────────────────────────┤
+│ ⏎ deny and send · ⌃⏎/⌃Q approve · ⎋ deny · ⌃O… │
+╰────────────────────────────────────────────────╯
+ ⣠ 2s > ⬢ Fake > 🗑️ …proj > ⑂ main ▶─0.0%╎┃128K─
+╰─ use printf
+`},
+		{name: "asks a question", title: "π: project", want: domain.AgentBlocked, screen: `
+╭─ Ask ──────────────────────────────────────────╮
+│ Which database should the service use?         │
+│ ❯ ○ Postgres - What the rest of the stack uses │
+│   ○ SQLite - A single file                     │
+│   ○ Other: type your own                       │
+│                                                │
+│   Submit                                       │
+╰────────────────────────────────────────────────╯
+
+  ⎋ ask                                         ok
+`},
+		{name: "asks more than fits", title: "π: project", want: domain.AgentBlocked, screen: `
+│   ○ Option 4 with a fairly long label that wraps 3 - Description 4 which   │ │
+│     also goes on for quite a while so that it needs more than one row      │ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ ask                                                                       ok
+ ❓ 26s > ⬢ Fake > 🗑️ …proj > ⑂ main ?2 ▶─0.0%╎┃128K─
+╰─
+`},
+		{name: "was answered", title: "π: project", want: domain.AgentNone, screen: `
+╭─── ? Ask ──────────────────────────────────────╮
+│  Which database should the service use?        │
+│  ✓ Postgres - What the rest of the stack uses  │
+╰────────────────────────────────────────────────╯
+
+ done q1
+ ⏱️ 1.7s · 20 tok this turn
+
+                                                ok
+ π > ⬢ Fake > 🗑️ …proj > ⑂ main ▶─0.0%╎┃128K─
+╰─ ok
+`},
+		{name: "asks to approve a plan in a narrow window", title: "π: project", want: domain.AgentBlocked, screen: `
+╭─ Plan Review ──────────────────────────────────╮
+│  Greet                                       █ │
+│                                              █ │
+│  Steps                                       │ │
+│                                              │ │
+├────────────────────────────────────────────────┤
+│ Plan mode - next step                          │
+│ continue with  ◂  smol  ◀ default ▶  ▸         │
+│   ↳ Fake                                       │
+│ ❯ Approve and execute                          │
+│   Approve and compact context                  │
+│   Approve and keep context (~10 / 128k)        │
+│   Save                                         │
+├────────────────────────────────────────────────┤
+│ ↑/↓ select · ⏎ confirm · ←/→ model · c copy ·… │
+╰────────────────────────────────────────────────╯
+`},
 	})
 }

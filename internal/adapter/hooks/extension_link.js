@@ -1,15 +1,20 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { isAbsolute } from "node:path";
+import { readFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 
 // Everything here runs inside the agent. So nothing may throw, wait, print, keep
 // the agent from ending or outlive it.
 
+// MOST_ASKED is more than floe takes for an answer, and less than a line can hold.
+const MOST_ASKED = 1 << 16;
+
 const inFloe = Boolean(process.env.FLOE_PANE);
 
 // openLink returns what passes events on to floe, by one floe that runs for as
-// long as any session here uses it.
-function openLink(kind) {
+// long as any session here uses it. With an asker, that is told what floe answers,
+// and to say again all that is still asked to a floe that knows nothing of it.
+function openLink(kind, asker) {
 	const maxStarts = 5;
 	const maxUnread = 1 << 20;
 	const users = new Set();
@@ -23,7 +28,7 @@ function openLink(kind) {
 			process.env.FLOE_BIN || "floe",
 			["agent", "observe", "--kind", kind, "--pid", String(process.pid), "--quiet"],
 			// The agent's directory can be gone, which would fail the start.
-			{ cwd: "/", stdio: ["pipe", "ignore", "ignore"] },
+			{ cwd: "/", stdio: ["pipe", asker ? "pipe" : "ignore", "ignore"] },
 		);
 		const gone = () => {
 			if (floe === child) floe = undefined;
@@ -36,6 +41,7 @@ function openLink(kind) {
 		child.stdin.on("error", gone);
 		child.unref();
 		child.stdin.unref?.();
+		if (asker) listen(child.stdout, asker);
 		return child;
 	};
 
@@ -43,7 +49,10 @@ function openLink(kind) {
 		say(event) {
 			try {
 				if (users.size === 0) return;
-				floe ??= start();
+				if (!floe) {
+					floe = start();
+					if (floe && starts > 1) asker?.again?.();
+				}
 				// A floe that is stuck must not fill the agent's memory.
 				if (!floe || floe.stdin.writableLength > maxUnread) return;
 				floe.stdin.write(`${JSON.stringify({ ...event, at: new Date().toISOString() })}\n`);
@@ -61,6 +70,23 @@ function openLink(kind) {
 			floe = undefined;
 		},
 	};
+}
+
+function listen(stdout, asker) {
+	let rest = "";
+	stdout.unref?.();
+	stdout.setEncoding("utf8");
+	stdout.on("error", () => {});
+	stdout.on("data", (text) => {
+		const lines = (rest + text).split("\n");
+		rest = lines.pop();
+		for (const line of lines) {
+			try {
+				const said = JSON.parse(line);
+				if (said.event === "answer") asker.answer?.(said);
+			} catch {}
+		}
+	});
 }
 
 // claim makes the first session of the process the one its window shows, until
@@ -143,10 +169,11 @@ function follow(link) {
 		toolEnded(call, tool) {
 			say({ event: "tool_ended", turn, call: idOf(call), tool });
 		},
-		// ask returns what settles the request.
-		ask(kind, text, call) {
-			const request = `${turns}-ask-${++asks}`;
-			say({ event: "asked", turn, request, kind, text: brief(text), call: call && idOf(call) });
+		// ask returns what settles the request. With items, all that is asked, floe can
+		// answer it. They can come later, for the same request.
+		ask(kind, text, call, request = `${turns}-ask-${++asks}`, items = undefined) {
+			const all = items && JSON.stringify(items).length <= MOST_ASKED ? { answerable: true, items } : {};
+			say({ event: "asked", turn, request, kind, text: brief(text), call: call && idOf(call), ...all });
 			return (how) => say({ event: "settled", request, how });
 		},
 	};

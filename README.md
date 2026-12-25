@@ -549,7 +549,7 @@ what `sudo` runs:
 | GitHub Copilot CLI | `copilot` | yes | - | yes | - |
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | yes | - | yes | - |
-| OMP | `omp` | yes | - | yes | - |
+| OMP | `omp` | yes | - | yes | yes |
 | Antigravity CLI | `antigravity` | yes | - | yes | - |
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
@@ -578,6 +578,7 @@ what `sudo` runs:
   questions, with its hooks installed. For OpenCode that takes version 2. For Codex
   it is permission to run a command, once floe knows which conversation its window
   shows, see below.
+  For OMP it is approvals and plans to review, from version 19.5 on.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -609,7 +610,7 @@ subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts. For
 OpenCode, `floe agent install opencode` has to be run again before floe can answer
-it.
+it. So has `floe agent install omp` for OMP.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
@@ -652,7 +653,7 @@ terminals show it. `codex --no-daemon` has no such server, so floe knows from th
 start there too.
 
 What each of the other agents tells floe, where its hooks or plugin go and which
-version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2,
+version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2 and OMP,
 they were written from the agents' documentation and source, and not yet tested
 with the agents themselves.
 
@@ -848,6 +849,9 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
   allow more than is shown, such as every edit.
+- OMP is answered through floe's extension, whatever its window shows. floe leaves out
+  `question` for the forms that OMP asks its own questions with, and wherever it cannot
+  tell all that an approval allows. To approve for the session takes the window.
 
 ## Files
 

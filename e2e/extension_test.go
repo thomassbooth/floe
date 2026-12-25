@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -112,4 +114,39 @@ func TestOMPIsFollowedByItsExtension(t *testing.T) {
 	tm.waitStatusOf("1:1", "done")
 	tm.tellUntil(said, `"failed"`)
 	tm.waitStatusOf("1:1", "failed")
+}
+
+func TestAnswerOMPByRequest(t *testing.T) {
+	a := &asking{term: startPlayer(t, "omp", "HOOKING "+plainPlayer, "ready")}
+	a.leaveWindow()
+	said := saidBy(t, "omp-19.8.14")
+	asks := func(text string) *questionSeen {
+		t.Helper()
+		said = a.tellUntil(said, `"asked"`)
+		a.waitStatusOf("1:1", "blocked")
+		return a.waitQuestion(func(q *questionSeen) bool { return q != nil && strings.Contains(q.Items[0].Text, text) })
+	}
+	answered := func(q *questionSeen, request string, pick int) {
+		t.Helper()
+		done := make(chan ran, 1)
+		go func() { done <- a.answer(q.ID, strconv.Itoa(pick)) }()
+		id := answerIn(t, a.play("1", playerRequest{Hear: true}), request, pick)
+		a.play("1", playerRequest{Tell: fmt.Sprintf(`{"event":"answer_result","answer":%q,"how":"accepted"}`, id)})
+		if r := <-done; r.code != 0 || r.stdout+r.stderr != "" {
+			t.Fatalf("%+v", r)
+		}
+	}
+
+	command := asks("$ echo hi")
+	answered(command, "approval-2", 2)
+	// OMP's own dialog has only the name of the file.
+	edit := asks("Replace with:\n  goodbye")
+	a.refused(a.answer(command.ID, "1"), "no longer asks")
+	a.prefix("a")
+	a.waitFor("Edit b.txt")
+	a.waitFor("1-2 answer")
+	t.Logf("asking:\n%s", a.screen())
+	a.send("\x1b")
+	answered(edit, "approval-4", 1)
+	answered(asks("1. Print a greeting."), "review-7", 1)
 }
