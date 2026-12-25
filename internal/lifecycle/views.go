@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"cmp"
+	"github.com/thomassbooth/floe/internal/observed"
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -77,29 +78,29 @@ func (l *Lifecycle) Calls(id agent.ID) []agent.ToolCallID {
 
 // RunByAnother reports whether who's process is that of a live agent that runs
 // inside another's execution.
-func (l *Lifecycle) RunByAnother(who Origin) bool {
-	r := l.whose.runs[l.whose.seats[who.seat()]]
-	return who.Process.known() && r != nil && !r.over && r.inside != agent.Place{}
+func (l *Lifecycle) RunByAnother(who observed.Origin) bool {
+	r := l.whose.runs[l.whose.seats[seatOf(who)]]
+	return who.Process.Known() && r != nil && !r.over && r.inside != agent.Place{}
 }
 
 // Origin is evidence enough to tell a live agent by, for an observation that
 // does not come from its harness.
-func (l *Lifecycle) Origin(id agent.ID) Origin {
+func (l *Lifecycle) Origin(id agent.ID) observed.Origin {
 	r := l.whose.runs[id]
 	if r == nil {
-		return Origin{}
+		return observed.Origin{}
 	}
-	return Origin{
+	return observed.Origin{
 		Process: r.seat.process, Shared: r.seat.conversation != "", Conversation: cmp.Or(r.seat.conversation, r.conversation),
 		Window: r.window, Harness: r.harness,
 	}
 }
 
 // Asking returns the open request that who's harness calls by a name.
-func (l *Lifecycle) Asking(who Origin, name agent.RequestID) (agent.Need, bool) {
+func (l *Lifecycle) Asking(who observed.Origin, name agent.RequestID) (agent.Need, bool) {
 	r := l.whose.talking(who)
-	if who.Process.known() {
-		r = l.whose.runs[l.whose.seats[who.seat()]]
+	if who.Process.Known() {
+		r = l.whose.runs[l.whose.seats[seatOf(who)]]
 	}
 	if r != nil && who.Child != "" {
 		r = l.whose.runs[l.whose.children[childKey{lead: r.id.Agent, child: who.Child}]]

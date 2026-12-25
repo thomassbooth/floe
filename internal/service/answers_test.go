@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func touchCall(id string) *domain.ToolCall {
@@ -30,7 +30,7 @@ func asks(t *testing.T) (*asker, *domain.Question) {
 	h := start(t, newFakeHost())
 	a := &asker{harness: h, viewer: twoWindows(h), script: h.connect(), agent: h.agentIn(1, "c")}
 	h.host.setBusy(1, true)
-	a.agent.says(lifecycle.PromptTaken{})
+	a.agent.says(observed.PromptTaken{})
 	a.agent.calls(touchCall("c1"))
 	return a, a.ask(touchDialog())
 }
@@ -101,7 +101,7 @@ func TestAnAnswerIsDroppedWhenTheScreenOrTheAgentMovesOn(t *testing.T) {
 		"another dialog": {func(a *asker) { a.host.show(1, other) }, "does not show"},
 		"no dialog":      {func(a *asker) { a.host.show(1, nil) }, "does not show"},
 		"the call ended": {func(a *asker) {
-			a.agent.says(lifecycle.ToolEnded{Call: "c1"})
+			a.agent.says(observed.ToolEnded{Call: "c1"})
 		}, "no longer asks"},
 		"at the shell": {func(a *asker) { a.host.setBusy(1, false) }, "shell is at its prompt"},
 		"typing": {func(a *asker) {
@@ -159,17 +159,17 @@ func TestQuestionsOfSubagentsAreLeftOut(t *testing.T) {
 		t.Fatal("no question")
 	}
 	sub := a.agent.child("sub")
-	sub.says(lifecycle.Began{})
+	sub.says(observed.Began{})
 	sub.calls(touchCall("c2"))
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked && ag.Question == nil })
 	// Once the subagent is through, the dialog can only be the agent's.
-	sub.says(lifecycle.Ended{Reason: agent.Finished})
+	sub.says(observed.Ended{Reason: agent.Finished})
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question != nil && ag.Question.ID == q.ID })
 }
 
 func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
 	a, q := asks(t)
-	a.agent.says(lifecycle.Asked{Kind: agent.Permission, Call: "c1", Text: "Allow?"})
+	a.agent.says(observed.Asked{Kind: agent.Permission, Call: "c1", Text: "Allow?"})
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
 		return len(l) == 1 && l[0].Agent.Question != nil && l[0].Agent.Message == "Allow?"
 	})
@@ -188,7 +188,7 @@ func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
 
 func TestAnAgentThatAsksIsBlockedWhateverItsHooksSay(t *testing.T) {
 	a, q := asks(t)
-	a.agent.says(lifecycle.NobodyWaits{})
+	a.agent.says(observed.NobodyWaits{})
 	a.agent.calls(touchCall("c2"))
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
 		return ag.State == domain.AgentBlocked && ag.Question != nil && ag.Question.ID != q.ID
@@ -208,7 +208,7 @@ func asksAsGemini(t *testing.T, calls ...*domain.ToolCall) (*asker, *domain.Ques
 	a := &asker{harness: h, viewer: twoWindows(h), script: h.connect(), agent: h.agentIn(1, "c")}
 	a.agent.who.Harness = "gemini"
 	h.host.setBusy(1, true)
-	a.agent.says(lifecycle.PromptTaken{})
+	a.agent.says(observed.PromptTaken{})
 	for _, c := range calls {
 		a.agent.calls(c)
 	}
@@ -224,7 +224,7 @@ func TestCallsThatADialogCannotTellApartAreNotAnswered(t *testing.T) {
 	if a, q := asksAsGemini(t, touchCall("c1"), elsewhere); q != nil {
 		t.Errorf("with both open it asks %+v", q)
 	} else {
-		a.agent.says(lifecycle.ToolEnded{Call: "c1"})
+		a.agent.says(observed.ToolEnded{Call: "c1"})
 		if q := agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question != nil }).Question; q.Items[0].Dir != "/srv" {
 			t.Errorf("once the first is over it asks %+v", q)
 		}

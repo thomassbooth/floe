@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -29,9 +29,9 @@ func taskStates(tasks []domain.Task) []string {
 
 func (a *paneAgent) starts(child, kind, about string, background bool) *paneAgent {
 	a.h.t.Helper()
-	a.says(lifecycle.ChildDescribed{Child: child, Details: lifecycle.Details{Kind: kind, About: about, Background: background}})
+	a.says(observed.ChildDescribed{Child: child, Details: observed.Details{Kind: kind, About: about, Background: background}})
 	k := a.child(child)
-	k.says(lifecycle.Began{})
+	k.says(observed.Began{})
 	return k
 }
 
@@ -39,7 +39,7 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	first := a.starts("a1", "Explore", "List text files", false)
 	second := a.starts("a2", "Explore", "Read the notes", false)
 
@@ -50,9 +50,9 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 		t.Fatalf("agent = %+v", got)
 	}
 
-	first.says(lifecycle.Ended{Reason: agent.Finished})
-	second.says(lifecycle.Ended{Reason: agent.Finished})
-	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	first.says(observed.Ended{Reason: agent.Finished})
+	second.says(observed.Ended{Reason: agent.Finished})
+	a.says(observed.TurnEnded{How: agent.Completed})
 	got = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle })
 	if !got.Done() || !slices.Equal(taskStates(got.Tasks), []string{"a1:idle", "a2:idle"}) {
 		t.Fatalf("agent = %+v", got)
@@ -64,7 +64,7 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 
 	// A new conversation leaves them behind.
 	a.who.Conversation = "c2"
-	a.says(lifecycle.Began{})
+	a.says(observed.Began{})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.Tasks == nil })
 }
 
@@ -72,25 +72,25 @@ func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	bg := a.starts("bg1", "general-purpose", "Survey the tests", true)
-	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	a.says(observed.TurnEnded{How: agent.Completed})
 	if got := viewer.stateAfter(h, 1, "alone"); got != domain.AgentWorking {
 		t.Fatalf("with a subagent still working the window is %v", got)
 	}
 
 	// Its end wakes the agent to read what it found, so it is still not done.
-	bg.says(lifecycle.Ended{Reason: agent.Finished})
+	bg.says(observed.Ended{Reason: agent.Finished})
 	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
 	if got.State != domain.AgentWorking || got.Done() {
 		t.Fatalf("the agent has yet to take in the result: %+v", got)
 	}
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	h.clock.advance(wakeGrace)
 	if got := viewer.stateAfter(h, 1, "awake"); got != domain.AgentWorking {
 		t.Fatalf("awake, it is %v", got)
 	}
-	a.says(lifecycle.TurnEnded{How: agent.Completed}) // which needs no grace
+	a.says(observed.TurnEnded{How: agent.Completed}) // which needs no grace
 	h.agentIs(2, domain.AgentWorking, "")
 	evs := viewer.eventsUntil(listed(2, domain.AgentWorking))
 	if n := countNeedsYou(evs); n != 1 {
@@ -103,10 +103,10 @@ func TestAnAgentThatDoesNotWakeIsDoneAfterAMoment(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	bg := a.starts("bg1", "worker", "", true)
-	a.says(lifecycle.TurnEnded{How: agent.Completed})
-	bg.says(lifecycle.Ended{Reason: agent.Finished})
+	a.says(observed.TurnEnded{How: agent.Completed})
+	bg.says(observed.Ended{Reason: agent.Finished})
 	if got := viewer.stateAfter(h, 1, "a moment"); got != domain.AgentWorking {
 		t.Fatalf("state = %v, want working", got)
 	}
@@ -118,17 +118,17 @@ func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
-	lead.says(lifecycle.PromptTaken{})
+	lead.says(observed.PromptTaken{})
 	kids := map[string]*paneAgent{}
 	for _, id := range []string{"a", "b", "c"} {
 		kids[id] = lead.starts(id, "Explore", "", true)
 	}
-	kids["a"].says(lifecycle.Ended{Reason: agent.Finished})
+	kids["a"].says(observed.Ended{Reason: agent.Finished})
 	h.clock.advance(taskLinger / 2)
-	kids["b"].says(lifecycle.Ended{Reason: agent.Finished})
+	kids["b"].says(observed.Ended{Reason: agent.Finished})
 
 	// A prompt in the meantime takes none of them away.
-	lead.says(lifecycle.TurnEnded{How: agent.Completed}, lifecycle.PromptTaken{})
+	lead.says(observed.TurnEnded{How: agent.Completed}, observed.PromptTaken{})
 	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 3 && a.Tasks[1].Finished() })
 	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"a:idle", "b:idle", "c:working"}) {
 		t.Fatalf("tasks = %v", got)
@@ -151,10 +151,10 @@ func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
-	lead.says(lifecycle.PromptTaken{})
+	lead.says(observed.PromptTaken{})
 	x := lead.starts("x", "Plan", "", true)
-	lead.says(lifecycle.TurnEnded{How: agent.Completed})
-	x.says(lifecycle.Asked{Kind: agent.Permission, Text: "Allow rm -rf build?"})
+	lead.says(observed.TurnEnded{How: agent.Completed})
+	x.says(observed.Asked{Kind: agent.Permission, Text: "Allow rm -rf build?"})
 
 	evs := viewer.eventsUntil(needsYou(1, domain.AgentBlocked))
 	if n := countNeedsYou(evs); n != 1 {
@@ -166,7 +166,7 @@ func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 	}
 
 	// Answered, it works on, and so does the window.
-	x.says(lifecycle.Settled{})
+	x.says(observed.Settled{})
 	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked }); a.State != domain.AgentWorking || a.Message != "" {
 		t.Fatalf("agent = %+v", a)
 	}
@@ -176,10 +176,10 @@ func TestASubagentStoppedEarlyIsNoLongerRunning(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
-	lead.says(lifecycle.PromptTaken{})
+	lead.says(observed.PromptTaken{})
 	lead.starts("fg", "Explore", "", false)
 	lead.starts("bg", "Plan", "", true)
-	lead.says(lifecycle.TurnEnded{How: agent.Interrupted}, lifecycle.ChildrenLeft{Running: []string{"bg"}})
+	lead.says(observed.TurnEnded{How: agent.Interrupted}, observed.ChildrenLeft{Running: []string{"bg"}})
 	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 2 && a.Tasks[0].Finished() })
 	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"fg:idle", "bg:working"}) {
 		t.Fatalf("tasks = %v", got)
@@ -190,18 +190,18 @@ func TestAnAgentThatExitsTakesItsSubagentsWithIt(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
-	lead.says(lifecycle.PromptTaken{})
+	lead.says(observed.PromptTaken{})
 	kid := lead.starts("x", "Explore", "", false)
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
 
-	lead.says(lifecycle.Ended{Reason: agent.Finished})
+	lead.says(observed.Ended{Reason: agent.Finished})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
 	// Late news from one of its subagents brings nothing back.
-	kid.says(lifecycle.ToolBegan{Call: "late"})
+	kid.says(observed.ToolBegan{Call: "late"})
 	if got := viewer.stateAfter(h, 1, "late"); got != domain.AgentNone {
 		t.Fatalf("state = %v after late news", got)
 	}
-	h.agentIn(1, "c2").says(lifecycle.Began{})
+	h.agentIn(1, "c2").says(observed.Began{})
 	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() }); a.Tasks != nil {
 		t.Fatalf("a new agent should start with no subagents: %+v", a)
 	}
@@ -212,23 +212,23 @@ func TestAnAgentThatAnotherRunsDoesNotTakeItsWindow(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	outer := h.agentIn(1, "c1")
-	outer.says(lifecycle.PromptTaken{}, lifecycle.ToolBegan{Call: "t"})
+	outer.says(observed.PromptTaken{}, observed.ToolBegan{Call: "t"})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking })
 	inner := outer.runs("c2")
-	inner.says(lifecycle.Began{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{How: agent.Completed})
+	inner.says(observed.Began{}, observed.PromptTaken{}, observed.TurnEnded{How: agent.Completed})
 	if got := viewer.stateAfter(h, 1, "inner done"); got != domain.AgentWorking {
 		t.Fatalf("state = %v, want the outer agent's", got)
 	}
-	inner.says(lifecycle.Ended{Reason: agent.Finished})
+	inner.says(observed.Ended{Reason: agent.Finished})
 	if got := viewer.stateAfter(h, 1, "inner gone"); got != domain.AgentWorking {
 		t.Fatalf("state = %v, want the outer agent's", got)
 	}
 	h.clock.advance(time.Minute)
-	outer.says(lifecycle.TurnEnded{How: agent.Completed})
+	outer.says(observed.TurnEnded{How: agent.Completed})
 	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
 }
 
-var overloaded = lifecycle.TurnEnded{How: agent.Failed, Why: "API overloaded"}
+var overloaded = observed.TurnEnded{How: agent.Failed, Why: "API overloaded"}
 
 func hasFailed(a domain.Agent) bool { return a.Failed && a.State == domain.AgentIdle }
 
@@ -236,18 +236,18 @@ func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{}, overloaded)
+	a.says(observed.PromptTaken{}, overloaded)
 	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
 		t.Fatalf("shown %+v", got)
 	}
 	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && !a.Failed && a.Message == "" })
 
 	a.says(overloaded)
 	agentOf(t, viewer, 1, hasFailed)
 	a.who.Conversation = "c2"
-	a.says(lifecycle.Began{})
+	a.says(observed.Began{})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle && !a.Failed && !a.Unseen })
 }
 
@@ -255,17 +255,17 @@ func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	bg := a.starts("bg1", "worker", "", true)
 	a.says(overloaded)
 	if got := viewer.stateAfter(h, 1, "alone"); got != domain.AgentWorking {
 		t.Fatalf("with a subagent still working the window is %v", got)
 	}
-	bg.says(lifecycle.Asked{Kind: agent.Permission, Text: "Allow rm?"})
+	bg.says(observed.Asked{Kind: agent.Permission, Text: "Allow rm?"})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool {
 		return a.State == domain.AgentBlocked && !a.Failed && a.Message == "Allow rm?"
 	})
-	bg.says(lifecycle.NobodyWaits{}, lifecycle.Ended{Reason: agent.Finished})
+	bg.says(observed.NobodyWaits{}, observed.Ended{Reason: agent.Finished})
 	if got := viewer.stateAfter(h, 1, "a moment"); got != domain.AgentWorking {
 		t.Fatalf("its subagent's end may yet wake it, but it is %v", got)
 	}
@@ -279,14 +279,14 @@ func TestASubagentsFailureIsItsOwn(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	kid := a.starts("k", "worker", "", true)
-	kid.says(overloaded, lifecycle.Ended{Reason: agent.Finished})
+	kid.says(overloaded, observed.Ended{Reason: agent.Finished})
 	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
 	if task := got.Tasks[0]; !task.Failed || task.Message != "API overloaded" || got.State != domain.AgentWorking {
 		t.Fatalf("shown %+v", got)
 	}
-	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	a.says(observed.TurnEnded{How: agent.Completed})
 	if got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle }); got.Failed {
 		t.Fatalf("the agent itself did not fail: %+v", got)
 	}
@@ -296,18 +296,18 @@ func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
-	lead.says(lifecycle.PromptTaken{})
+	lead.says(observed.PromptTaken{})
 	x := lead.starts("x", "Plan", "Plan it", true)
 	y := x.starts("y", "Explore", "Map it", false)
-	lead.says(lifecycle.TurnEnded{How: agent.Completed})
-	y.says(lifecycle.Asked{Kind: agent.Permission, Text: "Allow make?"})
+	lead.says(observed.TurnEnded{How: agent.Completed})
+	y.says(observed.Asked{Kind: agent.Permission, Text: "Allow make?"})
 
 	evs := viewer.eventsUntil(needsYou(1, domain.AgentBlocked))
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
 	if got := taskStates(a.Tasks); a.Message != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Tasks[1].Description != "Map it" {
 		t.Fatalf("agent = %+v", a)
 	}
-	x.says(lifecycle.Ended{Reason: agent.Stopped})
+	x.says(observed.Ended{Reason: agent.Stopped})
 	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked })
 	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"x:idle", "y:idle"}) {
 		t.Fatalf("tasks = %v", got)
@@ -317,16 +317,16 @@ func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
 // Its screen alone tells of most agents, so that must be enough to forget by.
 func TestAgentsLongGoneAreForgottenWhateverIsHeard(t *testing.T) {
 	clock := &clock{now: time.Unix(1_000_000, 0)}
-	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	l := newLifeService(p, clock.Now)
 	for i := range 200 {
-		who := lifecycle.Origin{Harness: "claude", Window: "1", Process: lifecycle.Process{PID: 100 + i, Started: 1}}
-		l.observe([]lifecycle.Observation{{Who: who, At: clock.Now(), What: lifecycle.Began{}}})
+		who := observed.Origin{Harness: "claude", Window: "1", Process: observed.Process{PID: 100 + i, Started: 1}}
+		l.observe([]observed.Observation{{Who: who, At: clock.Now(), What: observed.Began{}}})
 		p.over.Push(who.Process)
 		l.takeEnded()
 		// News that comes once it is gone has it watched again, until that is
 		// told as well.
-		l.observe([]lifecycle.Observation{{Who: who, At: clock.Now(), What: lifecycle.PromptTaken{}}})
+		l.observe([]observed.Observation{{Who: who, At: clock.Now(), What: observed.PromptTaken{}}})
 		p.over.Push(who.Process)
 		l.takeEnded()
 		clock.advance(time.Hour)
@@ -335,7 +335,7 @@ func TestAgentsLongGoneAreForgottenWhateverIsHeard(t *testing.T) {
 		t.Errorf("%d processes are still taken to be watched", len(l.watched))
 	}
 	clock.advance(2 * agentMemory)
-	l.take(lifecycle.Observation{Who: lifecycle.Origin{Harness: "aider", Window: "2"}, At: clock.Now(), What: lifecycle.Began{}})
+	l.take(observed.Observation{Who: observed.Origin{Harness: "aider", Window: "2"}, At: clock.Now(), What: observed.Began{}})
 	if n := len(l.life.Agents()); n != 1 {
 		t.Errorf("%d agents are kept, want the one that runs", n)
 	}

@@ -11,68 +11,69 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
-func seen(who lifecycle.Origin, turn string, what lifecycle.Claim) lifecycle.Observation {
-	return lifecycle.Observation{Who: who, Turn: turn, What: what}
+func seen(who observed.Origin, turn string, what observed.Claim) observed.Observation {
+	return observed.Observation{Who: who, Turn: turn, What: what}
 }
 
 func TestWhatEachEventClaims(t *testing.T) {
-	c1 := lifecycle.Origin{Conversation: "c1"}
-	k1 := lifecycle.Origin{Conversation: "c1", Child: "k1"}
-	k2 := lifecycle.Origin{Conversation: "c1", Child: "k2", Parent: "k1"}
-	runs := seen(c1, "", lifecycle.Began{})
-	for in, want := range map[string][]lifecycle.Observation{
+	c1 := observed.Origin{Conversation: "c1"}
+	k1 := observed.Origin{Conversation: "c1", Child: "k1"}
+	k2 := observed.Origin{Conversation: "c1", Child: "k2", Parent: "k1"}
+	runs := seen(c1, "", observed.Began{})
+	for in, want := range map[string][]observed.Observation{
 		`{"event":"started"}`: {runs},
-		`{"event":"ended"}`:   {seen(c1, "", lifecycle.Ended{Reason: agent.Finished})},
+		`{"event":"ended"}`:   {seen(c1, "", observed.Ended{Reason: agent.Finished})},
 
-		`{"event":"prompted","text":"Fix\nthe login"}`:                      {runs, seen(c1, "", lifecycle.Prompted{Text: "Fix the login"})},
-		`{"event":"turn_started","turn":"t1"}`:                              {runs, seen(c1, "t1", lifecycle.PromptTaken{})},
-		`{"event":"turn_started","end_unsaid":true}`:                        {runs, seen(c1, "", lifecycle.PromptTaken{EndUnsaid: true})},
-		`{"event":"turn_ended"}`:                                            {seen(c1, "", lifecycle.TurnEnded{How: agent.EndUnknown})},
-		`{"event":"turn_ended","turn":"t1","how":"completed"}`:              {seen(c1, "t1", lifecycle.TurnEnded{How: agent.Completed})},
-		`{"event":"turn_ended","how":"failed","why":"over\nloaded\u001b["}`: {seen(c1, "", lifecycle.TurnEnded{How: agent.Failed, Why: "over loaded ["})},
-		`{"event":"turn_ended","how":"completed","said":"Two.\nLines."}`:    {seen(c1, "", lifecycle.TurnEnded{How: agent.Completed, Said: "Two.\nLines."})},
-		`{"event":"turn_ended","how":"interrupted"}`:                        {seen(c1, "", lifecycle.TurnEnded{How: agent.Interrupted})},
+		`{"event":"prompted","text":"Fix\nthe login"}`:                      {runs, seen(c1, "", observed.Prompted{Text: "Fix the login"})},
+		`{"event":"turn_started","turn":"t1"}`:                              {runs, seen(c1, "t1", observed.PromptTaken{})},
+		`{"event":"turn_started","end_unsaid":true}`:                        {runs, seen(c1, "", observed.PromptTaken{EndUnsaid: true})},
+		`{"event":"turn_ended"}`:                                            {seen(c1, "", observed.TurnEnded{How: agent.EndUnknown})},
+		`{"event":"turn_ended","turn":"t1","how":"completed"}`:              {seen(c1, "t1", observed.TurnEnded{How: agent.Completed})},
+		`{"event":"turn_ended","how":"failed","why":"over\nloaded\u001b["}`: {seen(c1, "", observed.TurnEnded{How: agent.Failed, Why: "over loaded ["})},
+		`{"event":"turn_ended","how":"completed","said":"Two.\nLines."}`:    {seen(c1, "", observed.TurnEnded{How: agent.Completed, Said: "Two.\nLines."})},
+		`{"event":"turn_ended","how":"interrupted"}`:                        {seen(c1, "", observed.TurnEnded{How: agent.Interrupted})},
 
-		`{"event":"tool_started","call":"x1","tool":"bash"}`: {runs, seen(c1, "", lifecycle.ToolBegan{Call: "x1", Tool: "bash"})},
-		`{"event":"tool_started","tool":"bash"}`:             {runs, seen(c1, "", lifecycle.ToolBegan{Call: "bash", Tool: "bash"})},
-		`{"event":"tool_ended","call":"x1","tool":"bash"}`:   {seen(c1, "", lifecycle.ToolEnded{Call: "x1"})},
-		`{"event":"tool_ended","tool":"bash"}`:               {seen(c1, "", lifecycle.ToolEnded{Call: "bash"})},
+		`{"event":"tool_started","call":"x1","tool":"bash"}`: {runs, seen(c1, "", observed.ToolBegan{Call: "x1", Tool: "bash"})},
+		`{"event":"tool_started","tool":"bash"}`:             {runs, seen(c1, "", observed.ToolBegan{Call: "bash", Tool: "bash"})},
+		`{"event":"tool_ended","call":"x1","tool":"bash"}`:   {seen(c1, "", observed.ToolEnded{Call: "x1"})},
+		`{"event":"tool_ended","tool":"bash"}`:               {seen(c1, "", observed.ToolEnded{Call: "bash"})},
 
-		`{"event":"asked"}`: {runs, seen(c1, "", lifecycle.Asked{Kind: agent.KindUnknown})},
+		`{"event":"asked"}`: {runs, seen(c1, "", observed.Asked{Kind: agent.KindUnknown})},
 		`{"event":"asked","request":"r1","kind":"permission","text":"Run make?","call":"x1"}`: {runs,
-			seen(c1, "", lifecycle.Asked{Request: "r1", Kind: agent.Permission, Text: "Run make?", Call: "x1"})},
-		`{"event":"asked","kind":"input","child":"k1"}`:            {runs, seen(k1, "", lifecycle.Asked{Kind: agent.Input})},
-		`{"event":"settled"}`:                                      {seen(c1, "", lifecycle.Settled{})},
-		`{"event":"settled","call":"x1"}`:                          {seen(c1, "", lifecycle.Settled{Call: "x1"})},
-		`{"event":"settled","request":"r1","call":"x1"}`:           {seen(c1, "", lifecycle.Settled{Request: "r1"})},
-		`{"event":"settled","request":"r1","how":"withdrawn"}`:     {seen(c1, "", lifecycle.Settled{Request: "r1", Withdrawn: true})},
-		`{"event":"child_announced","call":"x1","about":"Map it"}`: {runs, seen(c1, "", lifecycle.ChildAnnounced{Details: lifecycle.Details{Call: "x1", About: "Map it"}})},
-		`{"event":"child_announced","parent":"k1","kind":"plan"}`:  {runs, seen(k1, "", lifecycle.ChildAnnounced{Details: lifecycle.Details{Kind: "plan"}})},
+			seen(c1, "", observed.Asked{Request: "r1", Kind: agent.Permission, Text: "Run make?", Call: "x1"})},
+		`{"event":"asked","kind":"input","child":"k1"}`:            {runs, seen(k1, "", observed.Asked{Kind: agent.Input})},
+		`{"event":"settled"}`:                                      {seen(c1, "", observed.Settled{})},
+		`{"event":"settled","call":"x1"}`:                          {seen(c1, "", observed.Settled{Call: "x1"})},
+		`{"event":"settled","request":"r1","call":"x1"}`:           {seen(c1, "", observed.Settled{Request: "r1"})},
+		`{"event":"settled","request":"r1","how":"withdrawn"}`:     {seen(c1, "", observed.Settled{Request: "r1", Withdrawn: true})},
+		`{"event":"child_announced","call":"x1","about":"Map it"}`: {runs, seen(c1, "", observed.ChildAnnounced{Details: observed.Details{Call: "x1", About: "Map it"}})},
+		`{"event":"child_announced","parent":"k1","kind":"plan"}`:  {runs, seen(k1, "", observed.ChildAnnounced{Details: observed.Details{Kind: "plan"}})},
 
-		`{"event":"child_started","child":"k1","kind":"plan","call":"x1"}`: {runs, seen(k1, "", lifecycle.Began{Kind: "plan", Call: "x1"})},
+		`{"event":"child_started","child":"k1","kind":"plan","call":"x1"}`: {runs, seen(k1, "", observed.Began{Kind: "plan", Call: "x1"})},
 		`{"event":"child_started","child":"k2","parent":"k1","about":"Map it","background":true}`: {runs,
-			seen(k1, "", lifecycle.ChildDescribed{Child: "k2", Details: lifecycle.Details{About: "Map it", Background: true}}),
-			seen(k2, "", lifecycle.Began{})},
+			seen(k1, "", observed.ChildDescribed{Child: "k2", Details: observed.Details{About: "Map it", Background: true}}),
+			seen(k2, "", observed.Began{})},
 		`{"event":"child_described","child":"k1","parent":"c1","about":"Map it"}`: {
-			seen(c1, "", lifecycle.ChildDescribed{Child: "k1", Details: lifecycle.Details{About: "Map it"}})},
-		`{"event":"child_ended","child":"k1"}`: {seen(k1, "", lifecycle.Ended{Reason: agent.ExitUnknown})},
+			seen(c1, "", observed.ChildDescribed{Child: "k1", Details: observed.Details{About: "Map it"}})},
+		`{"event":"child_ended","child":"k1"}`: {seen(k1, "", observed.Ended{Reason: agent.ExitUnknown})},
 		`{"event":"child_ended","child":"k1","how":"completed"}`: {
-			seen(k1, "", lifecycle.TurnEnded{How: agent.Completed}), seen(k1, "", lifecycle.Ended{Reason: agent.Finished})},
+			seen(k1, "", observed.TurnEnded{How: agent.Completed}), seen(k1, "", observed.Ended{Reason: agent.Finished})},
 		`{"event":"child_ended","child":"k1","how":"failed","why":"lost"}`: {
-			seen(k1, "", lifecycle.TurnEnded{How: agent.Failed, Why: "lost"}), seen(k1, "", lifecycle.Ended{Reason: agent.Finished})},
+			seen(k1, "", observed.TurnEnded{How: agent.Failed, Why: "lost"}), seen(k1, "", observed.Ended{Reason: agent.Finished})},
 		`{"event":"child_ended","child":"k1","how":"interrupted"}`: {
-			seen(k1, "", lifecycle.TurnEnded{How: agent.Interrupted}), seen(k1, "", lifecycle.Ended{Reason: agent.Stopped})},
-		`{"event":"children_left","running":["k1"]}`: {seen(c1, "", lifecycle.ChildrenLeft{Running: []string{"k1"}})},
-		`{"event":"children_left","running":[]}`:     {seen(c1, "", lifecycle.ChildrenLeft{Running: []string{}})},
+			seen(k1, "", observed.TurnEnded{How: agent.Interrupted}), seen(k1, "", observed.Ended{Reason: agent.Stopped})},
+		`{"event":"children_left","running":["k1"]}`: {seen(c1, "", observed.ChildrenLeft{Running: []string{"k1"}})},
+		`{"event":"children_left","running":[]}`:     {seen(c1, "", observed.ChildrenLeft{Running: []string{}})},
 
-		`{"event":"state","state":"idle"}`:    {runs, seen(c1, "", lifecycle.NowIs{Status: agent.StatusIdle})},
-		`{"event":"state","state":"working"}`: {runs, seen(c1, "", lifecycle.NowIs{Status: agent.StatusWorking})},
-		`{"event":"state","state":"blocked"}`: {runs, seen(c1, "", lifecycle.NowIs{Status: agent.StatusNeedsSomeone})},
+		`{"event":"state","state":"idle"}`:    {runs, seen(c1, "", observed.NowIs{Status: agent.StatusIdle})},
+		`{"event":"state","state":"working"}`: {runs, seen(c1, "", observed.NowIs{Status: agent.StatusWorking})},
+		`{"event":"state","state":"blocked"}`: {runs, seen(c1, "", observed.NowIs{Status: agent.StatusNeedsSomeone})},
 		`{"event":"state","state":"blocked","kind":"input","text":"Which?"}`: {runs,
-			seen(c1, "", lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Which?"})},
-		`{"event":"started","conversation":"c2","of a later floe":[1]}`: {seen(lifecycle.Origin{Conversation: "c2"}, "", lifecycle.Began{})},
+			seen(c1, "", observed.NowIs{Status: agent.StatusNeedsInput, Text: "Which?"})},
+		`{"event":"started","conversation":"c2","of a later floe":[1]}`: {seen(observed.Origin{Conversation: "c2"}, "", observed.Began{})},
 	} {
 		got, err := Read([]byte(in), "c1")
 		if err != nil || !reflect.DeepEqual(got.Observations, want) {
@@ -90,7 +91,7 @@ func TestWhatALineSaysBesides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := []rune(long.Observations[1].What.(lifecycle.Asked).Text); len(text) != maxText || text[maxText-1] != '…' {
+	if text := []rune(long.Observations[1].What.(observed.Asked).Text); len(text) != maxText || text[maxText-1] != '…' {
 		t.Errorf("a long text was cut to %d", len(text))
 	}
 }

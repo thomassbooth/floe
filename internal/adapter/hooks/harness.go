@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Harness is all that floe does with the hooks of one kind of coding agent.
@@ -41,7 +41,7 @@ type Harness struct {
 // AgentOf returns the agent that runs a hook, followed by the processes above it,
 // or nothing if it is gone. Above are those that the hook runs below, nearest
 // first: the shell that runs its command, what may stand between, and the agent.
-func (h Harness) AgentOf(above []lifecycle.Process, args func(pid int) []string) []lifecycle.Process {
+func (h Harness) AgentOf(above []observed.Process, args func(pid int) []string) []observed.Process {
 	if len(above) > 0 {
 		above = above[1:]
 	}
@@ -60,8 +60,8 @@ func (h Harness) Adds() string { return cmp.Or(h.What, AddsHooks) }
 // Report is what one run of a hook says.
 type Report struct {
 	// Who is the agent, as far as the hook's input tells.
-	Who          lifecycle.Origin
-	Observations []lifecycle.Observation
+	Who          observed.Origin
+	Observations []observed.Observation
 	// Message is what a blocked agent asks, if the hook says.
 	Message string
 	// Dir is where the window's own agent works, not a subagent of it.

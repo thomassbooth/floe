@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Shaped as docs.github.com/copilot/reference/hooks-reference and the types of
@@ -79,7 +79,7 @@ func TestWhatCopilotSaysOfAFailure(t *testing.T) {
 		if err != nil || len(r.Observations) != 1 {
 			t.Fatalf("%+v, %v", r, err)
 		}
-		if got := r.Observations[0].What.(lifecycle.TurnEnded).Why; got != want {
+		if got := r.Observations[0].What.(observed.TurnEnded).Why; got != want {
 			t.Errorf("got %q", got)
 		}
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Inputs Claude Code 2.1.332 gave floe's hook in one run that started two
@@ -46,7 +47,7 @@ const (
 // version or older hooks would.
 func replay(t *testing.T, name string, without ...string) []string {
 	t.Helper()
-	return replayFrom(t, "claude-2.1.355", name, func(data []byte) (string, []lifecycle.Observation, error) {
+	return replayFrom(t, "claude-2.1.355", name, func(data []byte) (string, []observed.Observation, error) {
 		in, err := ParseClaudeInput(data)
 		if slices.Contains(without, in.Event) {
 			return in.Event, nil, err
@@ -57,7 +58,7 @@ func replay(t *testing.T, name string, without ...string) []string {
 
 // replayFrom plays what a real agent gave its hooks on macOS, without paths,
 // prompts and answers, and returns each change in what shows of it.
-func replayFrom(t *testing.T, version, name string, read func([]byte) (event string, says []lifecycle.Observation, err error)) []string {
+func replayFrom(t *testing.T, version, name string, read func([]byte) (event string, says []observed.Observation, err error)) []string {
 	t.Helper()
 	f, err := os.Open(filepath.Join("testdata", version, name+".jsonl"))
 	if err != nil {
@@ -83,7 +84,7 @@ func replayFrom(t *testing.T, version, name string, read func([]byte) (event str
 		}
 		for _, o := range says {
 			o.At = start.Add(time.Duration(hook.At * float64(time.Second)))
-			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.Who.Process, o.Who.Window = observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 				t.Fatalf("%s at %v: %#v: %v", event, hook.At, o, err)
 			}
@@ -232,8 +233,8 @@ func TestAServersFormIsOverWithItsCall(t *testing.T) {
 }
 
 func TestClaudeObservations(t *testing.T) {
-	lead := lifecycle.Origin{Harness: "claude", Conversation: "b57ca5ae"}
-	child := func(id string) lifecycle.Origin {
+	lead := observed.Origin{Harness: "claude", Conversation: "b57ca5ae"}
+	child := func(id string) observed.Origin {
 		who := lead
 		who.Child = id
 		return who
@@ -242,75 +243,75 @@ func TestClaudeObservations(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		in   string
-		want []lifecycle.Observation
+		want []observed.Observation
 	}{
 		{"a turn that failed", `{"session_id":"b57ca5ae","prompt_id":"b4072919","hook_event_name":"StopFailure","error":"rate_limit","last_assistant_message":"API Error: Rate limit reached"}`,
-			[]lifecycle.Observation{{Who: lead, Turn: turn, What: lifecycle.TurnEnded{How: agent.Failed, Why: "API Error: Rate limit reached"}}}},
+			[]observed.Observation{{Who: lead, Turn: turn, What: observed.TurnEnded{How: agent.Failed, Why: "API Error: Rate limit reached"}}}},
 		{"a turn that failed without a message", `{"session_id":"b57ca5ae","hook_event_name":"StopFailure","error":"rate_limit"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.TurnEnded{How: agent.Failed, Why: "rate_limit"}}}},
+			[]observed.Observation{{Who: lead, What: observed.TurnEnded{How: agent.Failed, Why: "rate_limit"}}}},
 		{"clearing", `{"session_id":"b57ca5ae","prompt_id":"other","hook_event_name":"SessionEnd","reason":"clear"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.TurnEnded{How: agent.Interrupted}}}},
+			[]observed.Observation{{Who: lead, What: observed.TurnEnded{How: agent.Interrupted}}}},
 		{"resuming another", `{"session_id":"b57ca5ae","prompt_id":"other","hook_event_name":"SessionEnd","reason":"resume"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.TurnEnded{How: agent.Interrupted}}}},
+			[]observed.Observation{{Who: lead, What: observed.TurnEnded{How: agent.Interrupted}}}},
 		{"quitting", `{"session_id":"b57ca5ae","prompt_id":"other","hook_event_name":"SessionEnd","reason":"other"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.Ended{Reason: agent.Finished}}}},
+			[]observed.Observation{{Who: lead, What: observed.Ended{Reason: agent.Finished}}}},
 		{"a tool that failed", `{"session_id":"b57ca5ae","prompt_id":"b4072919","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_use_id":"x"}`,
-			[]lifecycle.Observation{{Who: lead, Turn: turn, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, Turn: turn, What: lifecycle.Settled{Call: "x"}}}},
+			[]observed.Observation{{Who: lead, Turn: turn, What: observed.ToolEnded{Call: "x"}}, {Who: lead, Turn: turn, What: observed.Settled{Call: "x"}}}},
 		{"a tool without an ID", `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"Bash"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "Bash"}}, {Who: lead, What: lifecycle.Settled{Call: "Bash"}}}},
-		{"a subagent that returns", capturedAgentEnd, []lifecycle.Observation{
-			{Who: child("af7b4a53b10b76638"), What: lifecycle.Ended{Reason: agent.Finished}},
-			{Who: lead, Turn: turn, What: lifecycle.ChildDescribed{Child: "af7b4a53b10b76638", Details: lifecycle.Details{
+			[]observed.Observation{{Who: lead, What: observed.ToolEnded{Call: "Bash"}}, {Who: lead, What: observed.Settled{Call: "Bash"}}}},
+		{"a subagent that returns", capturedAgentEnd, []observed.Observation{
+			{Who: child("af7b4a53b10b76638"), What: observed.Ended{Reason: agent.Finished}},
+			{Who: lead, Turn: turn, What: observed.ChildDescribed{Child: "af7b4a53b10b76638", Details: observed.Details{
 				Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv", Kind: "Explore", About: "List text files",
 			}}},
-			{Who: lead, Turn: turn, What: lifecycle.ToolEnded{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}}, {Who: lead, Turn: turn, What: lifecycle.Settled{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}},
+			{Who: lead, Turn: turn, What: observed.ToolEnded{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}}, {Who: lead, Turn: turn, What: observed.Settled{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv"}},
 		}},
-		{"starting a subagent", capturedAgentPre, []lifecycle.Observation{
-			{Who: lead, Turn: turn, What: lifecycle.ToolBegan{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv", Tool: "Agent", Mark: "4e1c011ad7b3d453"}},
-			{Who: lead, Turn: turn, What: lifecycle.ChildAnnounced{Details: lifecycle.Details{
+		{"starting a subagent", capturedAgentPre, []observed.Observation{
+			{Who: lead, Turn: turn, What: observed.ToolBegan{Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv", Tool: "Agent", Mark: "4e1c011ad7b3d453"}},
+			{Who: lead, Turn: turn, What: observed.ChildAnnounced{Details: observed.Details{
 				Call: "toolu_01T3Q6V1i7nhyspqRm64gGEv", Kind: "Explore", About: "List text files",
 			}}},
 		}},
-		{"a subagent sent to the background", backgroundLaunched, []lifecycle.Observation{
-			{Who: lead, What: lifecycle.ChildDescribed{Child: "bg1", Details: lifecycle.Details{
+		{"a subagent sent to the background", backgroundLaunched, []observed.Observation{
+			{Who: lead, What: observed.ChildDescribed{Child: "bg1", Details: observed.Details{
 				Call: "toolu_1", Kind: "general-purpose", About: "Survey the tests", Background: true,
 			}}},
-			{Who: child("bg1"), What: lifecycle.Began{Kind: "general-purpose", Call: "toolu_1"}},
-			{Who: lead, What: lifecycle.ToolEnded{Call: "toolu_1"}}, {Who: lead, What: lifecycle.Settled{Call: "toolu_1"}},
+			{Who: child("bg1"), What: observed.Began{Kind: "general-purpose", Call: "toolu_1"}},
+			{Who: lead, What: observed.ToolEnded{Call: "toolu_1"}}, {Who: lead, What: observed.Settled{Call: "toolu_1"}},
 		}},
 		{"a subagent's own subagent", `{"session_id":"b57ca5ae","agent_id":"bg1","hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"x","tool_response":{"status":"completed","agentId":"bg2"}}`,
-			[]lifecycle.Observation{
-				{Who: child("bg2"), What: lifecycle.Ended{Reason: agent.Finished}},
-				{Who: child("bg1"), What: lifecycle.ChildDescribed{Child: "bg2", Details: lifecycle.Details{Call: "x"}}},
-				{Who: child("bg1"), What: lifecycle.ToolEnded{Call: "x"}},
+			[]observed.Observation{
+				{Who: child("bg2"), What: observed.Ended{Reason: agent.Finished}},
+				{Who: child("bg1"), What: observed.ChildDescribed{Child: "bg2", Details: observed.Details{Call: "x"}}},
+				{Who: child("bg1"), What: observed.ToolEnded{Call: "x"}},
 			}},
-		{"a subagent's tool, in its parent's turn", capturedSubPost, []lifecycle.Observation{
-			{Who: child("a2687dbe6f4c9c86c"), What: lifecycle.ToolEnded{Call: "toolu_019nrE6AraT1An7C2GSavocK"}},
+		{"a subagent's tool, in its parent's turn", capturedSubPost, []observed.Observation{
+			{Who: child("a2687dbe6f4c9c86c"), What: observed.ToolEnded{Call: "toolu_019nrE6AraT1An7C2GSavocK"}},
 		}},
-		{"a subagent that stops", capturedSubStop, []lifecycle.Observation{
-			{Who: child("af7b4a53b10b76638"), What: lifecycle.Ended{Reason: agent.Finished}},
+		{"a subagent that stops", capturedSubStop, []observed.Observation{
+			{Who: child("af7b4a53b10b76638"), What: observed.Ended{Reason: agent.Finished}},
 		}},
-		{"stopping a subagent", stoppedSubagent, []lifecycle.Observation{
-			{Who: child("bg1"), What: lifecycle.Ended{Reason: agent.Stopped}},
-			{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}},
+		{"stopping a subagent", stoppedSubagent, []observed.Observation{
+			{Who: child("bg1"), What: observed.Ended{Reason: agent.Stopped}},
+			{Who: lead, What: observed.ToolEnded{Call: "x"}}, {Who: lead, What: observed.Settled{Call: "x"}},
 		}},
-		{"stopping a command", stoppedCommand, []lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
-		{"a turn that ends with a subagent in the background", backgroundStop, []lifecycle.Observation{
-			{Who: lead, What: lifecycle.ChildrenLeft{Running: []string{"bg1"}}},
-			{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed, Said: "# Started\n\nThe survey runs in the background."}},
+		{"stopping a command", stoppedCommand, []observed.Observation{{Who: lead, What: observed.ToolEnded{Call: "x"}}, {Who: lead, What: observed.Settled{Call: "x"}}}},
+		{"a turn that ends with a subagent in the background", backgroundStop, []observed.Observation{
+			{Who: lead, What: observed.ChildrenLeft{Running: []string{"bg1"}}},
+			{Who: lead, What: observed.TurnEnded{How: agent.Completed, Said: "# Started\n\nThe survey runs in the background."}},
 		}},
 		{"a turn that ends in an older version", `{"session_id":"b57ca5ae","hook_event_name":"Stop"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed}}}},
+			[]observed.Observation{{Who: lead, What: observed.TurnEnded{How: agent.Completed}}}},
 		{"a server that asks", `{"session_id":"b57ca5ae","prompt_id":"b4072919","hook_event_name":"Notification","notification_type":"elicitation_dialog","message":"Which account?"}`,
-			[]lifecycle.Observation{{Who: lead, Turn: turn, What: lifecycle.StillWaits{Kind: agent.Input, Text: "Which account?"}}}},
+			[]observed.Observation{{Who: lead, Turn: turn, What: observed.StillWaits{Kind: agent.Input, Text: "Which account?"}}}},
 		{"a permission prompt in an older version", `{"session_id":"b57ca5ae","hook_event_name":"Notification","message":"Claude needs your permission to use Bash"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.StillWaits{Kind: agent.Permission, Text: "Claude needs your permission to use Bash"}}}},
+			[]observed.Observation{{Who: lead, What: observed.StillWaits{Kind: agent.Permission, Text: "Claude needs your permission to use Bash"}}}},
 		{"at its prompt in an older version", `{"session_id":"b57ca5ae","hook_event_name":"Notification","message":"Claude is waiting for your input"}`, nil},
 		{"signing in", `{"session_id":"b57ca5ae","hook_event_name":"Notification","notification_type":"auth_success"}`, nil},
 		{"odd tool input", `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"Read","tool_use_id":"x","tool_input":{"file_path":7}}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
+			[]observed.Observation{{Who: lead, What: observed.ToolEnded{Call: "x"}}, {Who: lead, What: observed.Settled{Call: "x"}}}},
 		{"a subagent that returns without its ID", `{"session_id":"b57ca5ae","hook_event_name":"PostToolUse","tool_name":"Task","tool_use_id":"x","tool_response":"done"}`,
-			[]lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
+			[]observed.Observation{{Who: lead, What: observed.ToolEnded{Call: "x"}}, {Who: lead, What: observed.Settled{Call: "x"}}}},
 		{"still at its prompt", `{"session_id":"b57ca5ae","hook_event_name":"Notification","notification_type":"idle_prompt"}`, nil},
 		{"a stop from a version without subagents' IDs", `{"session_id":"b57ca5ae","hook_event_name":"SubagentStop"}`, nil},
 		{"an event it does not know", `{"session_id":"b57ca5ae","hook_event_name":"PreCompact"}`, nil},
@@ -362,16 +363,16 @@ func TestAStartedSubagentIsListedOnceUnderWhatItWasAskedToDo(t *testing.T) {
 	} {
 		for _, kind := range []string{"", "general-purpose"} {
 			l := lifecycle.New()
-			who := lifecycle.Origin{Harness: "claude", Conversation: "c", Window: "w1", Process: lifecycle.Process{PID: 1, Started: 1}}
+			who := observed.Origin{Harness: "claude", Conversation: "c", Window: "w1", Process: observed.Process{PID: 1, Started: 1}}
 			at := time.Unix(1, 0)
-			see := func(o lifecycle.Observation) {
+			see := func(o observed.Observation) {
 				at = at.Add(time.Millisecond)
 				o.At, o.Who.Window, o.Who.Process = at, who.Window, who.Process
 				if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 					t.Fatalf("%s: %#v: %v", name, o, err)
 				}
 			}
-			see(lifecycle.Observation{Who: who, What: lifecycle.PromptTaken{}})
+			see(observed.Observation{Who: who, What: observed.PromptTaken{}})
 			for _, hook := range order {
 				if kind != "" {
 					hook = typed(hook)
@@ -399,16 +400,16 @@ func TestAStartedSubagentIsListedOnceUnderWhatItWasAskedToDo(t *testing.T) {
 // Made up of what is recorded: the tool a subagent starts with, and the ID that
 // all the hooks of a subagent have.
 func TestASubagentsOwnSubagentIsKnownToBeIts(t *testing.T) {
-	claude := func(data []byte) ([]lifecycle.Observation, error) {
+	claude := func(data []byte) ([]observed.Observation, error) {
 		in, err := ParseClaudeInput(data)
 		return ClaudeObservations(in), err
 	}
-	codex := func(data []byte) ([]lifecycle.Observation, error) {
+	codex := func(data []byte) ([]observed.Observation, error) {
 		in, err := ParseCodexInput(data)
 		return CodexObservations(in), err
 	}
 	for name, tc := range map[string]struct {
-		read  func([]byte) ([]lifecycle.Observation, error)
+		read  func([]byte) ([]observed.Observation, error)
 		hooks []string
 		// by is who started the inner one, as far as was known when it came.
 		by     agent.ID
@@ -442,7 +443,7 @@ func TestASubagentsOwnSubagentIsKnownToBeIts(t *testing.T) {
 				}
 				for _, o := range says {
 					at = at.Add(time.Millisecond)
-					o.At, o.Who.Window, o.Who.Process = at, "w1", lifecycle.Process{PID: 1, Started: 1}
+					o.At, o.Who.Window, o.Who.Process = at, "w1", observed.Process{PID: 1, Started: 1}
 					if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 						t.Fatalf("%#v: %v", o, err)
 					}

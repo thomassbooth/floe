@@ -2,7 +2,7 @@ package service
 
 import (
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // PaneHost runs the processes behind panes; adapter/terminal implements it.
@@ -69,11 +69,11 @@ type PaneHost interface {
 type ProcessWatcher interface {
 	// Watch has the end of a process told, once, even if it ended before. It
 	// never waits.
-	Watch(lifecycle.Process)
+	Watch(observed.Process)
 	// Ended receives a coalesced signal; TakeEnded says which processes ended.
 	Ended() <-chan struct{}
 	// TakeEnded returns the processes that ended since it was last called.
-	TakeEnded() []lifecycle.Process
+	TakeEnded() []observed.Process
 }
 
 // SessionStore keeps sessions between runs; adapter/store implements it.

@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func (h *harness) looks(st domain.AgentState, sure bool) {
@@ -61,17 +61,17 @@ func TestAQuestionThatLeavesTheScreenDoesNotStayOpen(t *testing.T) {
 // Quiet is for what no one tells: an agent's own word on whether it rests wins.
 func TestQuietGivesWayToWhatTheAgentReports(t *testing.T) {
 	who := robot(10)
-	at := func(st agent.Status) lifecycle.Claim { return lifecycle.NowIs{Status: st} }
+	at := func(st agent.Status) observed.Claim { return observed.NowIs{Status: st} }
 	for _, c := range []struct {
 		name string
-		says []lifecycle.Claim
+		says []observed.Claim
 		want bool
 	}{
-		{"it says that it rests", []lifecycle.Claim{at(agent.StatusIdle)}, false},
-		{"it works, and says when it rests", []lifecycle.Claim{at(agent.StatusIdle), at(agent.StatusWorking)}, false},
-		{"it only ever said that it works", []lifecycle.Claim{at(agent.StatusWorking)}, true},
-		{"it asks", []lifecycle.Claim{at(agent.StatusNeedsSomeone)}, false},
-		{"it tells everything", []lifecycle.Claim{lifecycle.Began{}, lifecycle.PromptTaken{}}, false},
+		{"it says that it rests", []observed.Claim{at(agent.StatusIdle)}, false},
+		{"it works, and says when it rests", []observed.Claim{at(agent.StatusIdle), at(agent.StatusWorking)}, false},
+		{"it only ever said that it works", []observed.Claim{at(agent.StatusWorking)}, true},
+		{"it asks", []observed.Claim{at(agent.StatusNeedsSomeone)}, false},
+		{"it tells everything", []observed.Claim{observed.Began{}, observed.PromptTaken{}}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := startReconciled(t)

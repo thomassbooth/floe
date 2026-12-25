@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func readGrok(data []byte) (Report, error) {
@@ -24,8 +24,8 @@ func readGrok(data []byte) (Report, error) {
 
 // who leaves the conversation out where it could be a subagent's or its lead's:
 // the process, which is the same, tells whose it is then.
-func (in GrokInput) who() lifecycle.Origin {
-	who := lifecycle.Origin{Harness: harness.Grok, Conversation: in.Session}
+func (in GrokInput) who() observed.Origin {
+	who := observed.Origin{Harness: harness.Grok, Conversation: in.Session}
 	switch {
 	case in.Event == "SubagentStart" || in.Event == "SubagentStop":
 		who.Conversation, who.Child = "", in.SubagentID
@@ -38,47 +38,47 @@ func (in GrokInput) who() lifecycle.Origin {
 }
 
 // GrokObservations is ClaudeObservations for Grok CLI.
-func GrokObservations(in GrokInput) []lifecycle.Observation {
+func GrokObservations(in GrokInput) []observed.Observation {
 	t := told{who: in.who(), turn: in.Prompt}
 	call := agent.ToolCallID(cmp.Or(in.ToolUseID, in.ToolName))
 	switch in.Event {
 	case "UserPromptSubmit":
-		t.say(lifecycle.PromptTaken{})
+		t.say(observed.PromptTaken{})
 		if t.who.Child == "" {
 			sayPrompt(t.say, in.PromptText)
 		}
 	case "PreToolUse":
 		// It gets calls ready one by one, each of which may wait for permission. So
 		// that for the last one was given, which no hook tells.
-		t.say(lifecycle.Settled{Call: call})
-		t.say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		t.say(observed.Settled{Call: call})
+		t.say(observed.ToolBegan{Call: call, Tool: in.ToolName})
 		switch in.ToolName {
 		case "spawn_subagent":
-			t.say(lifecycle.ChildAnnounced{Details: in.childDetails(call)})
+			t.say(observed.ChildAnnounced{Details: in.childDetails(call)})
 		case "ask_user_question":
-			t.say(lifecycle.Asked{Kind: agent.Input, Text: in.question(), Call: call})
+			t.say(observed.Asked{Kind: agent.Input, Text: in.question(), Call: call})
 		}
 	case "PostToolUse", "PostToolUseFailure":
 		if id := in.spawned(); id != "" {
-			t.say(lifecycle.ChildDescribed{Child: id, Details: in.childDetails(call)})
+			t.say(observed.ChildDescribed{Child: id, Details: in.childDetails(call)})
 		}
-		t.say(lifecycle.Settled{Call: call})
-		t.say(lifecycle.ToolEnded{Call: call})
+		t.say(observed.Settled{Call: call})
+		t.say(observed.ToolEnded{Call: call})
 	case "PermissionDenied":
-		t.say(lifecycle.Settled{Call: call})
-		t.say(lifecycle.ToolEnded{Call: call})
+		t.say(observed.Settled{Call: call})
+		t.say(observed.ToolEnded{Call: call})
 	case "Notification":
 		in.notified(&t)
 	case "Stop":
 		in.stopped(&t)
 	case "StopFailure":
-		t.say(lifecycle.TurnEnded{How: agent.Failed, Why: firstLine(cmp.Or(in.LastMessage, in.Details, in.Error))})
+		t.say(observed.TurnEnded{How: agent.Failed, Why: firstLine(cmp.Or(in.LastMessage, in.Details, in.Error))})
 		t.childOver(agent.Finished)
 	case "StopCancelled":
-		t.say(lifecycle.TurnEnded{How: agent.Interrupted})
+		t.say(observed.TurnEnded{How: agent.Interrupted})
 		t.childOver(agent.Stopped)
 	case "SubagentStart":
-		t.say(lifecycle.Began{Kind: in.SubagentType})
+		t.say(observed.Began{Kind: in.SubagentType})
 	case "SubagentStop":
 		t.childOver(agent.Finished)
 	case "SessionEnd":
@@ -91,12 +91,12 @@ func GrokObservations(in GrokInput) []lifecycle.Observation {
 func (in GrokInput) notified(t *told) {
 	switch in.Notification {
 	case "permission_prompt":
-		t.say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+		t.say(observed.StillWaits{Kind: agent.Permission, Text: in.Message})
 	case "elicitation_dialog":
-		t.say(lifecycle.StillWaits{Kind: agent.Input, Text: in.Message})
+		t.say(observed.StillWaits{Kind: agent.Input, Text: in.Message})
 	case "idle_prompt":
 		// It is at rest, though a turn that was rewound has no end of its own.
-		t.say(lifecycle.TurnEnded{How: agent.EndUnknown})
+		t.say(observed.TurnEnded{How: agent.EndUnknown})
 	}
 }
 
@@ -110,8 +110,8 @@ func (in GrokInput) stopped(t *told) {
 			running = append(running, b.ID)
 		}
 	}
-	t.say(lifecycle.ChildrenLeft{Running: running})
-	t.say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
+	t.say(observed.ChildrenLeft{Running: running})
+	t.say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 }
 
 func (in GrokInput) question() string {
@@ -137,12 +137,12 @@ func (in GrokInput) spawned() string {
 	return res.ID
 }
 
-func (in GrokInput) childDetails(call agent.ToolCallID) lifecycle.Details {
+func (in GrokInput) childDetails(call agent.ToolCallID) observed.Details {
 	args := struct {
 		Description string `json:"description"`
 		Type        string `json:"subagent_type"`
 		Background  bool   `json:"run_in_background"`
 	}{Type: "general-purpose", Background: true}
 	_ = json.Unmarshal(in.ToolInput, &args)
-	return lifecycle.Details{Call: call, Kind: args.Type, About: args.Description, Background: args.Background}
+	return observed.Details{Call: call, Kind: args.Type, About: args.Description, Background: args.Background}
 }

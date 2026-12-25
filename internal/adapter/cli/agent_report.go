@@ -16,7 +16,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // hookTimeout bounds how much a stuck server can slow an agent down.
@@ -60,31 +60,31 @@ func (a *App) reportAgent(args []string) error {
 		return err
 	}
 	defer client.Close()
-	said := []lifecycle.Observation{saidOf(stateClaim(state, *message), *kind, pane, now, process.Ancestors(os.Getpid()))}
+	said := []observed.Observation{saidOf(stateClaim(state, *message), *kind, pane, now, process.Ancestors(os.Getpid()))}
 	return requestWithin(client, domain.ObserveAgent{Pane: pane, Observations: said}, msgTimeout).Err
 }
 
 // saidOf puts a state that an agent reports in the words of its lifecycle. Any
 // of the processes above may be the agent, as it can run the command itself, by
 // a shell or by a script of its own, and so can someone at the window's prompt.
-func saidOf(claim lifecycle.Claim, kind string, pane domain.PaneID, at time.Time, above []lifecycle.Process) lifecycle.Observation {
-	return lifecycle.Observation{
-		Who:  lifecycle.Origin{Harness: kind, Window: strconv.Itoa(int(pane)), Outer: above},
+func saidOf(claim observed.Claim, kind string, pane domain.PaneID, at time.Time, above []observed.Process) observed.Observation {
+	return observed.Observation{
+		Who:  observed.Origin{Harness: kind, Window: strconv.Itoa(int(pane)), Outer: above},
 		At:   at,
 		What: claim,
 	}
 }
 
-func stateClaim(state domain.AgentState, message string) lifecycle.Claim {
+func stateClaim(state domain.AgentState, message string) observed.Claim {
 	switch state {
 	case domain.AgentWorking:
-		return lifecycle.NowIs{Status: agent.StatusWorking}
+		return observed.NowIs{Status: agent.StatusWorking}
 	case domain.AgentBlocked:
-		return lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: message}
+		return observed.NowIs{Status: agent.StatusNeedsSomeone, Text: message}
 	case domain.AgentIdle:
-		return lifecycle.NowIs{Status: agent.StatusIdle}
+		return observed.NowIs{Status: agent.StatusIdle}
 	}
-	return lifecycle.Ended{Reason: agent.Finished}
+	return observed.Ended{Reason: agent.Finished}
 }
 
 func (a *App) describeAgent(args []string) error {
@@ -144,7 +144,7 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 const agentEnv = "FLOE_AGENT"
 
 // argsOf returns what the first of some processes was started with, if any.
-func argsOf(from []lifecycle.Process) []string {
+func argsOf(from []observed.Process) []string {
 	if len(from) == 0 {
 		return nil
 	}
@@ -153,7 +153,7 @@ func argsOf(from []lifecycle.Process) []string {
 
 // observeHook passes on what a hook says that was run by the first of from, whose
 // others are above that.
-func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane domain.PaneID, at time.Time, from []lifecycle.Process) error {
+func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane domain.PaneID, at time.Time, from []observed.Process) error {
 	in, err := h.Read(data)
 	if err != nil {
 		return err
@@ -173,12 +173,12 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 
 // hookObservations goes by the event. Where a hook installed by an older floe
 // names the state and the event says nothing, that state counts.
-func hookObservations(in hooks.Report, args []string) []lifecycle.Observation {
+func hookObservations(in hooks.Report, args []string) []observed.Observation {
 	if len(in.Observations) > 0 {
 		return in.Observations
 	}
 	if named, ok := namedState(args, in.Message); ok {
-		return []lifecycle.Observation{{Who: in.Who, What: named}}
+		return []observed.Observation{{Who: in.Who, What: named}}
 	}
 	return nil
 }
@@ -186,7 +186,7 @@ func hookObservations(in hooks.Report, args []string) []lifecycle.Observation {
 // unknownHook goes by the state that the hook's command names, if any. The
 // events of a harness that floe does not know could mean anything, so of the
 // input it takes only what floe agent help asks for, and the directory.
-func unknownHook(data []byte, args []string, kind string, pane domain.PaneID, at time.Time, above []lifecycle.Process) domain.ObserveAgent {
+func unknownHook(data []byte, args []string, kind string, pane domain.PaneID, at time.Time, above []observed.Process) domain.ObserveAgent {
 	var in struct {
 		Message string `json:"message"`
 		Dir     string `json:"cwd"`
@@ -196,10 +196,10 @@ func unknownHook(data []byte, args []string, kind string, pane domain.PaneID, at
 	if !ok {
 		return domain.ObserveAgent{}
 	}
-	return domain.ObserveAgent{Pane: pane, Observations: []lifecycle.Observation{saidOf(named, kind, pane, at, above)}, Dir: in.Dir}
+	return domain.ObserveAgent{Pane: pane, Observations: []observed.Observation{saidOf(named, kind, pane, at, above)}, Dir: in.Dir}
 }
 
-func namedState(args []string, message string) (lifecycle.Claim, bool) {
+func namedState(args []string, message string) (observed.Claim, bool) {
 	if len(args) == 0 {
 		return nil, false
 	}
@@ -228,7 +228,7 @@ func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
 // seenFrom adds where and when to what a hook says happened that was run by the
 // first of from, whose others are above that. From is empty if the agent is gone,
 // and pane is 0 if the hook does not know its window.
-func seenFrom(out []lifecycle.Observation, pane domain.PaneID, at time.Time, from []lifecycle.Process) []lifecycle.Observation {
+func seenFrom(out []observed.Observation, pane domain.PaneID, at time.Time, from []observed.Process) []observed.Observation {
 	for i := range out {
 		out[i].At = at
 		if pane != 0 {

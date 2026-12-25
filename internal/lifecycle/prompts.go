@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/thomassbooth/floe/internal/observed"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -12,7 +13,7 @@ type prompt struct {
 	at                 time.Time
 }
 
-func (s *step) prompted(r *run, o Observation, what Prompted) error {
+func (s *step) prompted(r *run, o observed.Observation, what observed.Prompted) error {
 	id := r.id.Agent
 	if what.Text != "" && !o.At.Before(s.prompts[id].at) {
 		s.prompts[id] = prompt{text: what.Text, conversation: o.Who.Conversation, at: o.At}

@@ -11,7 +11,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // watchInterval is how often panes are polled for a new foreground program,
@@ -57,7 +57,7 @@ type sighting struct {
 	atPrompt bool
 	// conversation is the one the agent's window shows, if it says.
 	conversation string
-	process      lifecycle.Process
+	process      observed.Process
 	// dialog is the same pointer for as long as the dialog looks the same, so
 	// sightings compare with ==.
 	dialog *domain.Dialog
@@ -91,7 +91,7 @@ type paneLook struct {
 	// can take a program to run on macOS, which may hang, so it never holds up
 	// the watcher: finding gets the answer.
 	agent   int
-	process lifecycle.Process
+	process observed.Process
 	procDir string
 	dirAt   time.Time
 	findDir func(pid int) (string, bool)
@@ -362,7 +362,7 @@ func (l *paneLook) forgetAgent(p *pane) {
 	if l.agent == 0 {
 		return
 	}
-	l.agent, l.process, l.procDir, l.finding = 0, lifecycle.Process{}, "", nil
+	l.agent, l.process, l.procDir, l.finding = 0, observed.Process{}, "", nil
 	p.setAgentDir("")
 }
 

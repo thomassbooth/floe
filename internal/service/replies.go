@@ -13,7 +13,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // replyWithin is how long whoever passes an answer on has to say what came of it.
@@ -35,7 +35,7 @@ type requestKey struct {
 type heldRequest struct {
 	key requestKey
 	// who asked it, and name is what their harness calls it.
-	who  lifecycle.Origin
+	who  observed.Origin
 	name agent.RequestID
 	// from is the client that told of it and passes the answer on.
 	from     domain.ClientID
@@ -50,7 +50,7 @@ func (s *agentShow) noteRequest(c domain.ObserveAgent, from domain.ClientID) {
 		return !ok || !slices.ContainsFunc(a.Execution.Requests, func(q agent.Request) bool { return q.ID == k.id })
 	})
 	for _, o := range c.Observations {
-		asked, ok := o.What.(lifecycle.Asked)
+		asked, ok := o.What.(observed.Asked)
 		if !ok {
 			continue
 		}
@@ -94,7 +94,7 @@ func (a *agentService) request(pane domain.PaneID) *heldRequest {
 // settled takes in what became of a request, before the agent says so itself.
 func (a *agentService) settled(pane domain.PaneID, r *heldRequest, withdrawn bool) {
 	delete(a.show(pane).requests, r.key)
-	a.life.take(lifecycle.Observation{Who: r.who, At: a.life.now(), What: lifecycle.Settled{Request: r.name, Withdrawn: withdrawn}})
+	a.life.take(observed.Observation{Who: r.who, At: a.life.now(), What: observed.Settled{Request: r.name, Withdrawn: withdrawn}})
 }
 
 // unreachable drops the requests that only a client which is gone could answer.

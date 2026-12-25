@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"cmp"
 	"errors"
+	"github.com/thomassbooth/floe/internal/observed"
 	"slices"
 	"time"
 
@@ -28,7 +29,7 @@ type Lifecycle struct {
 	// turns and announced are of the latest execution of each agent.
 	turns     map[agent.ID]*turnTracker
 	announced map[agent.ID]*announcements
-	details   map[agent.ID]Details
+	details   map[agent.ID]observed.Details
 	prompts   map[agent.ID]prompt
 	// horizon is the time before which nothing is remembered to judge news by.
 	horizon time.Time
@@ -41,7 +42,7 @@ func New() *Lifecycle {
 		whose:     newCorrelator(),
 		turns:     make(map[agent.ID]*turnTracker),
 		announced: make(map[agent.ID]*announcements),
-		details:   make(map[agent.ID]Details),
+		details:   make(map[agent.ID]observed.Details),
 		prompts:   make(map[agent.ID]prompt),
 	}
 }
@@ -99,11 +100,11 @@ func (l *Lifecycle) Reported(id agent.ID) bool {
 // for that to tell.
 func (l *Lifecycle) HasProcess(id agent.ID) bool {
 	r := l.whose.runs[id]
-	return r != nil && r.seat.process.known()
+	return r != nil && r.seat.process.Known()
 }
 
 // Details are what a child's parent said of it.
-func (l *Lifecycle) Details(child agent.ID) Details { return l.details[child] }
+func (l *Lifecycle) Details(child agent.ID) observed.Details { return l.details[child] }
 
 // Retire forgets an agent that does not run.
 func (l *Lifecycle) Retire(id agent.ID) error {
@@ -148,8 +149,8 @@ func (l *Lifecycle) forget(gone map[agent.ID]bool) {
 // nothing for one that is already known. ErrUnknown and ErrLate are to be
 // expected, and worth no more than a line in a log. ErrInvalid is a mistake of
 // whoever made the observation, and changes nothing at all.
-func (l *Lifecycle) Observe(o Observation) ([]Happening, error) {
-	if !valid(o.What) {
+func (l *Lifecycle) Observe(o observed.Observation) ([]Happening, error) {
+	if !observed.Valid(o.What) {
 		return nil, ErrInvalid
 	}
 	if o.At.Before(l.horizon) {
@@ -161,7 +162,7 @@ func (l *Lifecycle) Observe(o Observation) ([]Happening, error) {
 		return s.happened, err
 	}
 	// Its end is left out, as that would be taken for the end of the process.
-	if r := s.whose.above(o.Who); r != nil && o.What.begins() {
+	if r := s.whose.above(o.Who); r != nil && o.What.Begins() {
 		o.Who.Process = r.seat.process
 	}
 	r, err := s.find(o)
@@ -233,7 +234,7 @@ func onceKey(news, turn string, call agent.ToolCallID, at time.Time) string {
 }
 
 // find returns the execution an observation is about, starting it if need be.
-func (s *step) find(o Observation) (*run, error) {
+func (s *step) find(o observed.Observation) (*run, error) {
 	m, err := s.whose.lead(o)
 	if err != nil {
 		return nil, err
@@ -255,7 +256,7 @@ func (s *step) find(o Observation) (*run, error) {
 
 	m, err = s.whose.child(lead.id.Agent, o)
 	if err != nil {
-		if end, ended := o.What.(Ended); ended {
+		if end, ended := o.What.(observed.Ended); ended {
 			// What it started may still seem to run.
 			if e := s.endBelow(childKey{lead: lead.id.Agent, child: o.Who.Child}, end.Reason, nil); e != nil {
 				return nil, e
@@ -272,7 +273,7 @@ func (s *step) find(o Observation) (*run, error) {
 	return s.placed(lead, m.run, o.Who)
 }
 
-func (s *step) startLead(m match, o Observation) (*run, error) {
+func (s *step) startLead(m match, o observed.Observation) (*run, error) {
 	who := o.Who
 	if m.mistaken != nil {
 		old := m.mistaken.id
@@ -295,7 +296,7 @@ func (s *step) startLead(m match, o Observation) (*run, error) {
 	}
 	var by agent.ID
 	// One known by its window alone is only found again if it is inside no other.
-	if outer := s.whose.outer(who); outer != nil && (who.Process.known() || who.Conversation != "") {
+	if outer := s.whose.outer(who); outer != nil && (who.Process.Known() || who.Conversation != "") {
 		// Not inside a turn: its own process says when it ends.
 		r.inside = agent.Place{Execution: outer.id}
 		by = outer.id.Agent
@@ -320,27 +321,27 @@ func (s *step) start(r *run, by agent.ID, name string) error {
 }
 
 // take acts on what an observation says of the execution it is about.
-func (s *step) take(r *run, o Observation) error {
+func (s *step) take(r *run, o observed.Observation) error {
 	t := s.turns[r.id.Agent]
 	switch what := o.What.(type) {
-	case Began:
+	case observed.Began:
 		return nil
-	case Ended:
-		if t.said.After(o.At) && !o.Who.Process.known() {
+	case observed.Ended:
+		if t.said.After(o.At) && !o.Who.Process.Known() {
 			return ErrLate
 		}
 		// Whoever else says so may be wrong that the process is gone.
-		if r.seat.own() && o.Who.Process.known() {
+		if r.seat.own() && o.Who.Process.Known() {
 			s.whose.exited(r.seat.process, o.At)
 		}
 		return s.ended(r, what)
-	case NowIs:
+	case observed.NowIs:
 		return s.nowIs(r, o, what)
-	case PromptTaken:
+	case observed.PromptTaken:
 		return s.begin(r, o, false)
-	case Prompted:
+	case observed.Prompted:
 		return s.prompted(r, o, what)
-	case TurnEnded:
+	case observed.TurnEnded:
 		if t.end(o, what) {
 			return s.endTurn(r, what)
 		}
@@ -360,17 +361,17 @@ func (s *step) take(r *run, o Observation) error {
 		}
 		t.early = nil // that end is of this turn, not of one to come
 		return s.endTurn(r, what)
-	case ToolBegan:
+	case observed.ToolBegan:
 		return s.toolBegan(r, o, what)
-	case ToolEnded:
+	case observed.ToolEnded:
 		return s.toolEnded(r, o, what.Call)
-	case Asked:
+	case observed.Asked:
 		return s.asked(r, o, what)
-	case StillWaits:
+	case observed.StillWaits:
 		return s.stillWaits(r, o, what)
-	case Settled:
+	case observed.Settled:
 		return s.settled(r, o, what)
-	case ChildAnnounced:
+	case observed.ChildAnnounced:
 		if err := s.begin(r, o, true); err != nil {
 			return err
 		}
@@ -379,11 +380,11 @@ func (s *step) take(r *run, o Observation) error {
 		}
 		s.announced[r.id.Agent].add(announcement{Details: what.Details})
 		return nil
-	case NobodyWaits:
+	case observed.NobodyWaits:
 		return s.nobodyWaits(r, o)
-	case ChildDescribed:
+	case observed.ChildDescribed:
 		return s.described(r, what)
-	case ChildrenLeft:
+	case observed.ChildrenLeft:
 		return s.childrenLeft(r, o, what)
 	}
 	return ErrUnknown
@@ -394,14 +395,14 @@ func (s *step) turn(r *run) agent.TurnID {
 }
 
 // begin sees to it that the turn something begins in is the active one.
-func (s *step) begin(r *run, o Observation, needsPrompt bool) error {
+func (s *step) begin(r *run, o observed.Observation, needsPrompt bool) error {
 	t := s.turns[r.id.Agent]
 	p, err := t.begin(o, needsPrompt)
 	if err != nil {
 		return err
 	}
 	if p.missed {
-		if err := s.endTurn(r, TurnEnded{How: agent.EndUnknown}); err != nil {
+		if err := s.endTurn(r, observed.TurnEnded{How: agent.EndUnknown}); err != nil {
 			return err
 		}
 	}
@@ -422,7 +423,7 @@ func (s *step) begin(r *run, o Observation, needsPrompt bool) error {
 	return nil
 }
 
-func (s *step) endTurn(r *run, how TurnEnded) error {
+func (s *step) endTurn(r *run, how observed.TurnEnded) error {
 	if s.turns[r.id.Agent].active {
 		if _, err := s.endWaited(r, how.How); err != nil {
 			return err
@@ -450,7 +451,7 @@ func (s *step) endTurn(r *run, how TurnEnded) error {
 }
 
 // allEnded ends every agent in a process that several share.
-func (s *step) allEnded(o Observation) error {
+func (s *step) allEnded(o observed.Observation) error {
 	s.whose.exited(o.Who.Process, o.At)
 	err := ErrUnknown
 	for _, id := range s.agents.IDs() {
@@ -464,7 +465,7 @@ func (s *step) allEnded(o Observation) error {
 		if r.over {
 			continue // perhaps along with another of them
 		}
-		if err := s.ended(r, o.What.(Ended)); err != nil {
+		if err := s.ended(r, o.What.(observed.Ended)); err != nil {
 			return err
 		}
 		err = nil
@@ -473,7 +474,7 @@ func (s *step) allEnded(o Observation) error {
 }
 
 // ended leaves those of spare that r started, if they run on their own.
-func (s *step) ended(r *run, how Ended, spare ...string) error {
+func (s *step) ended(r *run, how observed.Ended, spare ...string) error {
 	// A child's end is all it says of its turn.
 	if r.isChild() && how.Reason == agent.Finished && s.turns[r.id.Agent].active {
 		if err := s.apply(agent.TurnCompleted{Turn: s.turn(r)}); err != nil {
@@ -489,19 +490,19 @@ func (s *step) ended(r *run, how Ended, spare ...string) error {
 	return s.endBelow(r.child, how.Reason, spare)
 }
 
-func (s *step) toolBegan(r *run, o Observation, what ToolBegan) error {
+func (s *step) toolBegan(r *run, o observed.Observation, what observed.ToolBegan) error {
 	if err := s.begin(r, o, true); err != nil {
 		return err
 	}
 	t := s.turns[r.id.Agent]
 	if key := toolKey(o.Turn, what.Call); t.over.covers(key, o.At) {
 		// Only now is it known which request its end settled.
-		return s.callOver(r, o.Turn, "", what.marks(), t.over.until(key))
+		return s.callOver(r, o.Turn, "", marksOf(what), t.over.until(key))
 	}
 	open := t.open(what.Call)
-	c := &toolCall{call: what.Call, id: what.Call, tool: what.Tool, marks: what.marks()}
+	c := &toolCall{call: what.Call, id: what.Call, tool: what.Tool, marks: marksOf(what)}
 	switch {
-	case what.nameless():
+	case namelessCall(what):
 		if t.over.covers(onceKey("began", o.Turn, what.Call, o.At), o.At) ||
 			slices.ContainsFunc(open, func(c *toolCall) bool { return c.began.Equal(o.At) }) {
 			return nil // said twice
@@ -532,7 +533,7 @@ func (s *step) toolBegan(r *run, o Observation, what ToolBegan) error {
 	return nil
 }
 
-func (s *step) toolEnded(r *run, o Observation, call agent.ToolCallID) error {
+func (s *step) toolEnded(r *run, o observed.Observation, call agent.ToolCallID) error {
 	t := s.turns[r.id.Agent]
 	once := onceKey("ended", o.Turn, call, o.At)
 	if t.over.covers(once, o.At) {
@@ -583,7 +584,7 @@ func (s *step) callOver(r *run, turn string, call agent.ToolCallID, marks []stri
 }
 
 // nowIs has happen what must have, for the agent to do what it says.
-func (s *step) nowIs(r *run, o Observation, what NowIs) error {
+func (s *step) nowIs(r *run, o observed.Observation, what observed.NowIs) error {
 	t := s.turns[r.id.Agent]
 	if !o.At.After(t.said) {
 		return ErrLate
@@ -591,7 +592,7 @@ func (s *step) nowIs(r *run, o Observation, what NowIs) error {
 	t.said = o.At
 	switch what.Status {
 	case agent.StatusIdle:
-		how := TurnEnded{How: agent.EndUnknown}
+		how := observed.TurnEnded{How: agent.EndUnknown}
 		if t.end(o, how) {
 			if err := s.endTurn(r, how); err != nil {
 				return err
@@ -608,18 +609,18 @@ func (s *step) nowIs(r *run, o Observation, what NowIs) error {
 		}
 		return s.stopsAsking(r, o)
 	case agent.StatusNeedsInput:
-		return s.nowAsks(r, o, Asked{Kind: agent.Input, Text: what.Text})
+		return s.nowAsks(r, o, observed.Asked{Kind: agent.Input, Text: what.Text})
 	case agent.StatusNeedsPermission:
-		return s.nowAsks(r, o, Asked{Kind: agent.Permission, Text: what.Text})
+		return s.nowAsks(r, o, observed.Asked{Kind: agent.Permission, Text: what.Text})
 	case agent.StatusNeedsSomeone:
-		return s.nowAsks(r, o, Asked{Kind: agent.KindUnknown, Text: what.Text})
+		return s.nowAsks(r, o, observed.Asked{Kind: agent.KindUnknown, Text: what.Text})
 	}
 	return ErrUnknown
 }
 
 // nowAsks adds nothing to a request that something tells more of, whoever's in
 // the team it is.
-func (s *step) nowAsks(r *run, o Observation, what Asked) error {
+func (s *step) nowAsks(r *run, o observed.Observation, what observed.Asked) error {
 	waits, answered := s.waits(r)
 	if !waits {
 		if !o.At.After(answered) {
@@ -628,7 +629,7 @@ func (s *step) nowAsks(r *run, o Observation, what Asked) error {
 		return s.asked(r, o, what)
 	}
 	t := s.turns[r.id.Agent]
-	i := slices.IndexFunc(t.asks, func(a *ask) bool { return a.what.nameless() })
+	i := slices.IndexFunc(t.asks, func(a *ask) bool { return namelessAsk(a.what) })
 	if i < 0 {
 		return nil
 	}
@@ -667,7 +668,7 @@ func (s *step) waits(top *run) (waits bool, answered time.Time) {
 
 // stillWaits takes the lead for the one that waits if none is known to, as long
 // as it works: a harness can remind of a child's request as if it were its own.
-func (s *step) stillWaits(r *run, o Observation, what StillWaits) error {
+func (s *step) stillWaits(r *run, o observed.Observation, what observed.StillWaits) error {
 	waits, answered := s.waits(r)
 	switch {
 	case waits:
@@ -675,10 +676,10 @@ func (s *step) stillWaits(r *run, o Observation, what StillWaits) error {
 	case !s.turns[r.id.Agent].current(o) || !o.At.After(answered):
 		return ErrLate
 	}
-	return s.asked(r, o, Asked{Kind: what.Kind, Text: what.Text})
+	return s.asked(r, o, observed.Asked{Kind: what.Kind, Text: what.Text})
 }
 
-func (s *step) asked(r *run, o Observation, what Asked) error {
+func (s *step) asked(r *run, o observed.Observation, what observed.Asked) error {
 	t := s.turns[r.id.Agent]
 	// An agent can ask before its first turn, such as to sign in.
 	if o.Turn != "" || t.active {
@@ -692,8 +693,8 @@ func (s *step) asked(r *run, o Observation, what Asked) error {
 		what.Mark != "" && t.over.covers(markKey(o.Turn, what.Mark), o.At) {
 		return ErrLate
 	}
-	_, says := o.What.(NowIs)
-	seen := !says && o.Who.fromWindow()
+	_, says := o.What.(observed.NowIs)
+	seen := !says && fromWindow(o.Who)
 	if a := t.asked(what); a != nil {
 		if o.At.After(a.at) {
 			a.at = o.At
@@ -731,7 +732,7 @@ func (s *step) request(r *run, a *ask) agent.Event {
 	return agent.AttentionRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}
 }
 
-func (s *step) settled(r *run, o Observation, what Settled) error {
+func (s *step) settled(r *run, o observed.Observation, what observed.Settled) error {
 	t := s.turns[r.id.Agent]
 	// Without a name it is the oldest, as agents ask one thing at a time.
 	i := slices.IndexFunc(t.asks, func(a *ask) bool { return what.Request == "" || a.what.Request == what.Request })
@@ -750,7 +751,7 @@ func (s *step) settled(r *run, o Observation, what Settled) error {
 	return s.apply(agent.RequestResolved{Execution: r.id, Request: id})
 }
 
-func (s *step) nobodyWaits(lead *run, o Observation) error {
+func (s *step) nobodyWaits(lead *run, o observed.Observation) error {
 	for _, id := range append([]agent.ID{lead.id.Agent}, s.Children(lead.id.Agent)...) {
 		if err := s.stopsAsking(s.whose.runs[id], o); err != nil {
 			return err
@@ -759,7 +760,7 @@ func (s *step) nobodyWaits(lead *run, o Observation) error {
 	return nil
 }
 
-func (s *step) stopsAsking(r *run, o Observation) error {
+func (s *step) stopsAsking(r *run, o observed.Observation) error {
 	for _, a := range slices.Clone(s.turns[r.id.Agent].asks) {
 		if a.at.After(o.At) {
 			continue

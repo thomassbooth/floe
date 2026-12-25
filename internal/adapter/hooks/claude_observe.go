@@ -9,7 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 type claudeTool struct {
@@ -42,30 +42,30 @@ type claudeStopped struct {
 // order, leaving the time, the process and the window to the caller. It is
 // about what happened alone: a hook that says how things are now, such as that
 // Claude Code still sits at its prompt, says nothing here.
-func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
+func ClaudeObservations(in ClaudeInput) []observed.Observation {
 	who := in.who()
 	turn := in.PromptID
 	if in.AgentID != "" {
 		turn = ""
 	}
-	var out []lifecycle.Observation
-	say := func(what lifecycle.Claim) {
-		out = append(out, lifecycle.Observation{Who: who, Turn: turn, What: what})
+	var out []observed.Observation
+	say := func(what observed.Claim) {
+		out = append(out, observed.Observation{Who: who, Turn: turn, What: what})
 	}
-	sayOfChild := func(id string, what lifecycle.Claim) {
+	sayOfChild := func(id string, what observed.Claim) {
 		child := who
 		child.Child = id
-		out = append(out, lifecycle.Observation{Who: child, What: what})
+		out = append(out, observed.Observation{Who: child, What: what})
 	}
 
 	switch in.Event {
 	case "PreToolUse":
-		say(lifecycle.ToolBegan{Call: in.callID(), Tool: in.ToolName, Mark: in.callMark()})
+		say(observed.ToolBegan{Call: in.callID(), Tool: in.ToolName, Mark: in.callMark()})
 		switch {
 		case in.ToolName == claudeAsks:
-			say(lifecycle.Asked{Kind: agent.Input, Text: in.question(), Call: in.callID()})
+			say(observed.Asked{Kind: agent.Input, Text: in.question(), Call: in.callID()})
 		case isClaudeAgentTool(in.ToolName):
-			say(lifecycle.ChildAnnounced{Details: in.childDetails(claudeAgentResult{})})
+			say(observed.ChildAnnounced{Details: in.childDetails(claudeAgentResult{})})
 		}
 		return out
 	case "PostToolUse", "PostToolUseFailure":
@@ -74,44 +74,44 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 			switch res.Status {
 			case "async_launched":
 				d.Background = true
-				say(lifecycle.ChildDescribed{Child: res.AgentID, Details: d})
-				sayOfChild(res.AgentID, lifecycle.Began{Kind: d.Kind, Call: d.Call})
+				say(observed.ChildDescribed{Child: res.AgentID, Details: d})
+				sayOfChild(res.AgentID, observed.Began{Kind: d.Kind, Call: d.Call})
 			case "completed":
-				sayOfChild(res.AgentID, lifecycle.Ended{Reason: agent.Finished})
-				say(lifecycle.ChildDescribed{Child: res.AgentID, Details: d})
+				sayOfChild(res.AgentID, observed.Ended{Reason: agent.Finished})
+				say(observed.ChildDescribed{Child: res.AgentID, Details: d})
 			}
 		}
 		if id, ok := in.stoppedAgent(); ok {
-			sayOfChild(id, lifecycle.Ended{Reason: agent.Stopped})
+			sayOfChild(id, observed.Ended{Reason: agent.Stopped})
 		}
-		say(lifecycle.ToolEnded{Call: in.callID()})
+		say(observed.ToolEnded{Call: in.callID()})
 		if in.AgentID == "" {
 			// What is only known from a notification, such as a server's form or a
 			// command that wants the network, names no call, so the end of one has to
 			// settle it. Those notifications are never known to be a subagent's.
-			say(lifecycle.Settled{Call: in.callID()})
+			say(observed.Settled{Call: in.callID()})
 		}
 		return out
 	case "PermissionRequest":
 		if in.ToolName == claudeAsks {
 			// Its question is known from the call.
-			say(lifecycle.StillWaits{Kind: agent.Input, Text: in.question()})
+			say(observed.StillWaits{Kind: agent.Input, Text: in.question()})
 			return out
 		}
-		say(lifecycle.Asked{Kind: agent.Permission, Text: "Claude needs your permission to use " + in.ToolName, Mark: in.callMark()})
+		say(observed.Asked{Kind: agent.Permission, Text: "Claude needs your permission to use " + in.ToolName, Mark: in.callMark()})
 		return out
 	case "Notification":
 		// These come once a dialog has waited for some seconds, and do not say
 		// so if it is a subagent's.
 		switch in.NotificationType {
 		case "permission_prompt":
-			say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+			say(observed.StillWaits{Kind: agent.Permission, Text: in.Message})
 		case "elicitation_dialog", "elicitation_url_dialog":
-			say(lifecycle.StillWaits{Kind: agent.Input, Text: in.Message})
+			say(observed.StillWaits{Kind: agent.Input, Text: in.Message})
 		case "":
 			// Older versions have only the message.
 			if strings.Contains(in.Message, "permission") {
-				say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+				say(observed.StillWaits{Kind: agent.Permission, Text: in.Message})
 			}
 		}
 		return out
@@ -120,41 +120,41 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 	if in.AgentID != "" {
 		switch in.Event {
 		case "SubagentStart":
-			say(lifecycle.Began{Kind: in.AgentType})
+			say(observed.Began{Kind: in.AgentType})
 		case "SubagentStop":
-			say(lifecycle.Ended{Reason: agent.Finished})
+			say(observed.Ended{Reason: agent.Finished})
 		}
 		return out
 	}
 	switch in.Event {
 	case "SessionStart":
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	case "UserPromptSubmit":
-		say(lifecycle.PromptTaken{})
+		say(observed.PromptTaken{})
 		sayPrompt(say, in.Prompt)
 	case "Stop":
 		if running, known := in.runningSubagents(); known {
-			say(lifecycle.ChildrenLeft{Running: running})
+			say(observed.ChildrenLeft{Running: running})
 		}
-		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
+		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 	case "StopFailure":
-		say(lifecycle.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error)})
+		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error)})
 	case "Interrupt":
-		say(lifecycle.TurnEnded{How: agent.Interrupted})
+		say(observed.TurnEnded{How: agent.Interrupted})
 	case "SessionEnd":
 		turn = "" // it has an ID that no turn had
 		if in.Reason == "clear" || in.Reason == "resume" {
 			// Another conversation takes over in the same process.
-			say(lifecycle.TurnEnded{How: agent.Interrupted})
+			say(observed.TurnEnded{How: agent.Interrupted})
 		} else {
-			say(lifecycle.Ended{Reason: agent.Finished})
+			say(observed.Ended{Reason: agent.Finished})
 		}
 	}
 	return out
 }
 
-func (in ClaudeInput) who() lifecycle.Origin {
-	return lifecycle.Origin{Harness: harness.Claude, Conversation: in.SessionID, Child: in.AgentID}
+func (in ClaudeInput) who() observed.Origin {
+	return observed.Origin{Harness: harness.Claude, Conversation: in.SessionID, Child: in.AgentID}
 }
 
 // claudeAsks is the tool that asks the user a question.
@@ -190,9 +190,9 @@ func (in ClaudeInput) agentResult() (claudeAgentResult, bool) {
 	return res, res.AgentID != ""
 }
 
-func (in ClaudeInput) childDetails(res claudeAgentResult) lifecycle.Details {
+func (in ClaudeInput) childDetails(res claudeAgentResult) observed.Details {
 	t := in.toolInput()
-	return lifecycle.Details{
+	return observed.Details{
 		Call: in.callID(), Kind: cmp.Or(t.SubagentType, res.AgentType),
 		About: cmp.Or(t.Description, res.Description), Background: t.Background,
 	}

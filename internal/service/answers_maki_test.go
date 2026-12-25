@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Maki's prompt has only the parts of a command that are not allowed yet, so two
@@ -14,7 +14,7 @@ func TestAPromptThatFitsTwoCommandsIsLeftToItsWindow(t *testing.T) {
 	viewer := twoWindows(h)
 	maki := h.agentIn(1, "c")
 	h.host.setBusy(1, true)
-	maki.says(lifecycle.PromptTaken{})
+	maki.says(observed.PromptTaken{})
 	maki.calls(&domain.ToolCall{ID: "c1", Action: domain.CallRun, Dir: "/srv", New: "ls && rm a", Parts: []string{"rm a"}})
 	d := &domain.Dialog{Action: domain.CallRun, Title: "bash", Parts: []string{"rm a"}, Rows: []domain.DialogRow{{Key: "y", Text: "Allow"}, {Key: "n", Text: "Deny"}}}
 	h.host.show(1, d)
@@ -30,6 +30,6 @@ func TestAPromptThatFitsTwoCommandsIsLeftToItsWindow(t *testing.T) {
 	agentOf(t, viewer, 1, asked("ls && rm a"))
 	maki.calls(&domain.ToolCall{ID: "c2", Action: domain.CallRun, Dir: "/srv", New: "make && rm a", Parts: []string{"rm a"}})
 	agentOf(t, viewer, 1, asked(""))
-	maki.says(lifecycle.ToolEnded{Call: "c1"})
+	maki.says(observed.ToolEnded{Call: "c1"})
 	agentOf(t, viewer, 1, asked("make && rm a"))
 }

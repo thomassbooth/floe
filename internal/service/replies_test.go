@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // replier has an agent in pane 1 that is answered by the ID of its requests.
@@ -16,7 +16,7 @@ func repliesTo(t *testing.T) *replier {
 	h := start(t, newFakeHost())
 	a := &replier{&asker{harness: h, viewer: twoWindows(h), script: h.connect(), agent: h.agentIn(1, "c")}}
 	h.host.setBusy(1, true)
-	a.agent.says(lifecycle.PromptTaken{})
+	a.agent.says(observed.PromptTaken{})
 	return a
 }
 
@@ -29,7 +29,7 @@ func which(text string) *domain.Question {
 // asked has who ask something, and returns the question that floe shows then.
 func (r *replier) asked(who *paneAgent, request agent.RequestID, text string) *domain.Question {
 	r.t.Helper()
-	if res := who.send(domain.ObserveAgent{Question: which(text)}, lifecycle.Asked{Request: request, Kind: agent.Permission, Text: text}); res.Err != nil {
+	if res := who.send(domain.ObserveAgent{Question: which(text)}, observed.Asked{Request: request, Kind: agent.Permission, Text: text}); res.Err != nil {
 		r.t.Fatal(res.Err)
 	}
 	return r.shows(text)
@@ -89,7 +89,7 @@ func TestARequestIsAnsweredByItsID(t *testing.T) {
 	a.is(domain.AgentWorking)
 	a.refused(a.answer(q.ID, 1), "no longer asks")
 	// The agent's own word comes after that.
-	if r := a.agent.send(domain.ObserveAgent{}, lifecycle.Settled{Request: "r1"}); r.Err != nil {
+	if r := a.agent.send(domain.ObserveAgent{}, observed.Settled{Request: "r1"}); r.Err != nil {
 		t.Fatal(r.Err)
 	}
 	if got := a.host.typed(1); got != "" {
@@ -107,7 +107,7 @@ func TestWhatComesOfAnAnswerThatIsNotTaken(t *testing.T) {
 			a.results(a.agent.c, p.ID, domain.AnswerRefused, "not today")
 		}, "not today", true},
 		"settled elsewhere": {func(a *replier, p domain.PassAnswer) {
-			a.agent.says(lifecycle.Settled{Request: "r1"})
+			a.agent.says(observed.Settled{Request: "r1"})
 			a.results(a.agent.c, p.ID, domain.AnswerLate, "")
 		}, "no longer asks", false},
 		"settled unheard": {func(a *replier, p domain.PassAnswer) {
@@ -142,13 +142,13 @@ func TestAnAnswerNeverReachesAnotherRequest(t *testing.T) {
 	a := repliesTo(t)
 	first := a.asked(a.agent, "r1", "make?")
 	// The same request in other words is another question.
-	if r := a.agent.send(domain.ObserveAgent{Question: which("make all?")}, lifecycle.Asked{Request: "r1", Kind: agent.Permission, Text: "make?"}); r.Err != nil {
+	if r := a.agent.send(domain.ObserveAgent{Question: which("make all?")}, observed.Asked{Request: "r1", Kind: agent.Permission, Text: "make?"}); r.Err != nil {
 		t.Fatal(r.Err)
 	}
 	second := a.shows("make all?")
 	a.refused(a.answer(first.ID, 1), "no longer asks")
 	// So is the same in the words of another request.
-	a.agent.says(lifecycle.Settled{Request: "r1"})
+	a.agent.says(observed.Settled{Request: "r1"})
 	a.is(domain.AgentWorking)
 	third := a.asked(a.agent, "r2", "make all?")
 	if third.ID == second.ID {
@@ -164,7 +164,7 @@ func TestAnAnswerNeverReachesAnotherRequest(t *testing.T) {
 func TestTheQuestionIsThatOfTheTextInTheWindow(t *testing.T) {
 	a := repliesTo(t)
 	q := a.asked(a.agent, "r1", "make?")
-	if r := a.agent.send(domain.ObserveAgent{Question: which("rm?")}, lifecycle.Asked{Request: "r2", Kind: agent.Permission, Text: "rm?"}); r.Err != nil {
+	if r := a.agent.send(domain.ObserveAgent{Question: which("rm?")}, observed.Asked{Request: "r2", Kind: agent.Permission, Text: "rm?"}); r.Err != nil {
 		t.Fatal(r.Err)
 	}
 	a.answer(q.ID, 1)
@@ -175,14 +175,14 @@ func TestTheQuestionIsThatOfTheTextInTheWindow(t *testing.T) {
 	a.results(a.agent.c, p.ID, domain.AnswerAccepted, "")
 	a.shows("rm?")
 	// One that cannot be answered from outside leaves none.
-	a.agent.says(lifecycle.Settled{Request: "r2"}, lifecycle.Asked{Request: "r3", Kind: agent.Permission, Text: "sudo?"})
+	a.agent.says(observed.Settled{Request: "r2"}, observed.Asked{Request: "r3", Kind: agent.Permission, Text: "sudo?"})
 	a.is(domain.AgentBlocked)
 }
 
 func TestASubagentIsAnsweredToo(t *testing.T) {
 	a := repliesTo(t)
 	sub := a.agent.child("sub")
-	sub.says(lifecycle.Began{})
+	sub.says(observed.Began{})
 	q := a.asked(sub, "r1", "make?")
 	reply := a.answer(q.ID, 1)
 	p := a.passed(a.agent.c)

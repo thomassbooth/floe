@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Two calls of an agent's own can look the same in its dialog and still differ,
@@ -26,7 +26,7 @@ func TestAQuestionThatCouldBeEitherOfTwoCallsIsLeftOut(t *testing.T) {
 			return a.State == domain.AgentBlocked && a.Question != nil && a.Question.Items[0].Header == "Run this command?"+note
 		}
 	}
-	kimi.says(lifecycle.PromptTaken{})
+	kimi.says(observed.PromptTaken{})
 	kimi.calls(call("c1", ""))
 	h.host.show(1, d)
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "kimi", Agent: domain.AgentBlocked, Dialog: d})
@@ -36,7 +36,7 @@ func TestAQuestionThatCouldBeEitherOfTwoCallsIsLeftOut(t *testing.T) {
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentBlocked && a.Question == nil })
 
 	// Once the first is allowed it asks nothing, although it still runs.
-	if r := kimi.send(domain.ObserveAgent{Call: &domain.ToolCall{ID: "c1"}}, lifecycle.Settled{Call: "c1"}); r.Err != nil {
+	if r := kimi.send(domain.ObserveAgent{Call: &domain.ToolCall{ID: "c1"}}, observed.Settled{Call: "c1"}); r.Err != nil {
 		t.Fatal(r.Err)
 	}
 	agentOf(t, viewer, 1, asks(" It runs in the background."))

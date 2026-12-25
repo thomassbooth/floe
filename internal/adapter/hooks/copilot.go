@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // copilotEvents are the events that copilotObservations takes in. Copilot
@@ -106,20 +106,20 @@ func readCopilot(data []byte) (Report, error) {
 	if in.Event == "" && in.AgentName != "" {
 		in.Event = "subagentStart"
 	}
-	r := Report{Who: lifecycle.Origin{Harness: harness.Copilot, Conversation: in.SessionID}, Observations: in.observations()}
+	r := Report{Who: observed.Origin{Harness: harness.Copilot, Conversation: in.SessionID}, Observations: in.observations()}
 	if in.AgentID == "" {
 		r.Dir = in.Dir
 	}
 	return r, nil
 }
 
-func (in copilotInput) observations() []lifecycle.Observation {
+func (in copilotInput) observations() []observed.Observation {
 	// A subagent's hooks have a session of their own, which older versions do not
 	// even say, so what can be a subagent's goes by the process alone.
-	who := lifecycle.Origin{Harness: harness.Copilot}
-	var out []lifecycle.Observation
-	say := func(what lifecycle.Claim) {
-		out = append(out, lifecycle.Observation{Who: who, What: what})
+	who := observed.Origin{Harness: harness.Copilot}
+	var out []observed.Observation
+	say := func(what observed.Claim) {
+		out = append(out, observed.Observation{Who: who, What: what})
 	}
 
 	switch in.Event {
@@ -129,9 +129,9 @@ func (in copilotInput) observations() []lifecycle.Observation {
 		}
 		who.Child, who.Parent = in.AgentID, in.Parent
 		if in.Event == "SubagentStop" {
-			say(lifecycle.Ended{Reason: agent.Finished})
+			say(observed.Ended{Reason: agent.Finished})
 		} else {
-			say(lifecycle.Began{Kind: in.AgentName})
+			say(observed.Began{Kind: in.AgentName})
 		}
 		return out
 	}
@@ -144,49 +144,49 @@ func (in copilotInput) observations() []lifecycle.Observation {
 	switch in.Event {
 	case "SessionStart":
 		who.Conversation = in.SessionID
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	case "UserPromptSubmit":
 		who.Conversation = in.SessionID
 		// Nothing tells of a turn that is interrupted.
-		say(lifecycle.PromptTaken{EndUnsaid: true})
+		say(observed.PromptTaken{EndUnsaid: true})
 		sayPrompt(say, in.Prompt)
 	case "PreToolUse":
 		var t copilotToolInput
 		_ = json.Unmarshal(in.ToolInput, &t)
 		// No hook tells that permission was given or refused, nor does the one that
 		// asks for it say for which call. That another call begins shows it.
-		say(lifecycle.Settled{Call: call})
-		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		say(observed.Settled{Call: call})
+		say(observed.ToolBegan{Call: call, Tool: in.ToolName})
 		switch in.ToolName {
 		case "AskUserQuestion", "ask_user":
-			say(lifecycle.Asked{Kind: agent.Input, Text: t.Question, Call: call})
+			say(observed.Asked{Kind: agent.Input, Text: t.Question, Call: call})
 		case "Agent", "Task", "task":
-			say(lifecycle.ChildAnnounced{Details: lifecycle.Details{Call: call, Kind: t.AgentType, About: t.Description}})
+			say(observed.ChildAnnounced{Details: observed.Details{Call: call, Kind: t.AgentType, About: t.Description}})
 		}
 	case "PostToolUse", "PostToolUseFailure":
-		say(lifecycle.Settled{Call: call})
-		say(lifecycle.ToolEnded{Call: call})
+		say(observed.Settled{Call: call})
+		say(observed.ToolEnded{Call: call})
 	case "Notification":
 		// PermissionRequest runs for each call, also if no one is asked.
 		switch in.Notification {
 		case "permission_prompt":
-			say(lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message})
+			say(observed.StillWaits{Kind: agent.Permission, Text: in.Message})
 		case "elicitation_dialog":
-			say(lifecycle.StillWaits{Kind: agent.Input, Text: in.Message})
+			say(observed.StillWaits{Kind: agent.Input, Text: in.Message})
 		}
 	case "ErrorOccurred":
 		if !in.Recoverable && in.ErrorContext != "tool_execution" {
-			say(lifecycle.TurnEnded{How: agent.Failed, Why: in.why()})
+			say(observed.TurnEnded{How: agent.Failed, Why: in.why()})
 		}
 	case "Stop":
 		who.Conversation = in.SessionID
-		say(lifecycle.TurnEnded{How: agent.Completed, Said: lastSaid(cmp.Or(in.Transcript, in.TranscriptCamel), copilotEntry)})
+		say(observed.TurnEnded{How: agent.Completed, Said: lastSaid(cmp.Or(in.Transcript, in.TranscriptCamel), copilotEntry)})
 	case "SessionEnd":
 		// Copilot goes on after /clear, so its end is for its process to tell.
 		if in.Reason == "error" {
-			say(lifecycle.TurnEnded{How: agent.Failed})
+			say(observed.TurnEnded{How: agent.Failed})
 		} else {
-			say(lifecycle.TurnEnded{How: agent.Interrupted})
+			say(observed.TurnEnded{How: agent.Interrupted})
 		}
 	}
 	return out

@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // savedConversation waits until the only window is saved with want.
@@ -25,11 +25,11 @@ func TestTheConversationOfAWindowsAgentIsSaved(t *testing.T) {
 	a := h.agentIn(1, "c1")
 
 	// There is nothing to go back to before the first prompt.
-	a.says(lifecycle.Began{})
+	a.says(observed.Began{})
 	savedConversation(t, store, domain.Conversation{})
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	savedConversation(t, store, domain.Conversation{Kind: "claude", ID: "c1"})
-	a.says(lifecycle.TurnEnded{How: agent.Completed}, lifecycle.Ended{Reason: agent.Finished})
+	a.says(observed.TurnEnded{How: agent.Completed}, observed.Ended{Reason: agent.Finished})
 	savedConversation(t, store, domain.Conversation{})
 }
 
@@ -63,7 +63,7 @@ func TestARestoredWindowGoesBackToItsConversation(t *testing.T) {
 		c.apply(domain.AttachSession{})
 		pane := c.layoutUntil(windows(1)).Windows[0].Pane
 		savedConversation(t, store, c1)
-		h.agentIn(pane, "c1").says(lifecycle.Began{})
+		h.agentIn(pane, "c1").says(observed.Began{})
 		_, before := store.last()
 		c.apply(domain.RenameWindow{Name: "x"})
 		eventually3s(t, func() bool { _, n := store.last(); return n > before })

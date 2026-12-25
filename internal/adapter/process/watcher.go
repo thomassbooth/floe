@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -15,9 +15,9 @@ const watchInterval = 500 * time.Millisecond
 // a process's own parent, so it looks at them now and then.
 type Watcher struct {
 	mu      sync.Mutex
-	watched map[lifecycle.Process]bool
+	watched map[observed.Process]bool
 
-	ended *queue.Unbounded[lifecycle.Process]
+	ended *queue.Unbounded[observed.Process]
 	wake  chan struct{}
 	stop  chan struct{}
 	once  sync.Once
@@ -26,8 +26,8 @@ type Watcher struct {
 // NewWatcher starts a watcher; Close stops it.
 func NewWatcher() *Watcher {
 	w := &Watcher{
-		watched: make(map[lifecycle.Process]bool),
-		ended:   queue.New[lifecycle.Process](),
+		watched: make(map[observed.Process]bool),
+		ended:   queue.New[observed.Process](),
 		wake:    make(chan struct{}, 1),
 		stop:    make(chan struct{}),
 	}
@@ -36,7 +36,7 @@ func NewWatcher() *Watcher {
 }
 
 // Watch has the end of p told, once, even if it ended before. It never waits.
-func (w *Watcher) Watch(p lifecycle.Process) {
+func (w *Watcher) Watch(p observed.Process) {
 	w.mu.Lock()
 	w.watched[p] = true
 	w.mu.Unlock()
@@ -50,7 +50,7 @@ func (w *Watcher) Watch(p lifecycle.Process) {
 func (w *Watcher) Ended() <-chan struct{} { return w.ended.Ready() }
 
 // TakeEnded returns the processes that ended since it was last called.
-func (w *Watcher) TakeEnded() []lifecycle.Process { return w.ended.Drain() }
+func (w *Watcher) TakeEnded() []observed.Process { return w.ended.Drain() }
 
 // Close stops the watcher.
 func (w *Watcher) Close() { w.once.Do(func() { close(w.stop) }) }
@@ -79,7 +79,7 @@ func (w *Watcher) run() {
 // look reports whether any process is left to watch.
 func (w *Watcher) look() bool {
 	w.mu.Lock()
-	watched := make([]lifecycle.Process, 0, len(w.watched))
+	watched := make([]observed.Process, 0, len(w.watched))
 	for p := range w.watched {
 		watched = append(watched, p)
 	}

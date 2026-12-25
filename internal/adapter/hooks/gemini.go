@@ -9,7 +9,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 var gemini = Harness{
@@ -65,41 +65,41 @@ func readGemini(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	who := lifecycle.Origin{Harness: harness.Gemini, Conversation: in.SessionID}
+	who := observed.Origin{Harness: harness.Gemini, Conversation: in.SessionID}
 	r := Report{Who: who, Dir: in.Dir, Call: geminiCall(in)}
-	say := func(what lifecycle.Claim) {
-		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	say := func(what observed.Claim) {
+		r.Observations = append(r.Observations, observed.Observation{Who: who, What: what})
 	}
 	switch in.Event {
 	case "SessionStart":
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	case "BeforeAgent":
 		// Nothing tells that a turn was interrupted, or a call refused. It takes no
 		// prompt before the last turn is over.
-		say(lifecycle.TurnEnded{How: agent.EndUnknown})
-		say(lifecycle.PromptTaken{EndUnsaid: true})
+		say(observed.TurnEnded{How: agent.EndUnknown})
+		say(observed.PromptTaken{EndUnsaid: true})
 		sayPrompt(say, in.Prompt)
 	case "BeforeTool":
-		say(lifecycle.Settled{Request: geminiDialogs})
-		say(lifecycle.ToolBegan{Call: in.call(), Tool: in.ToolName})
+		say(observed.Settled{Request: geminiDialogs})
+		say(observed.ToolBegan{Call: in.call(), Tool: in.ToolName})
 	case "AfterTool":
 		// No call runs while another of its step still waits.
-		say(lifecycle.Settled{Request: geminiDialogs})
-		say(lifecycle.ToolEnded{Call: in.call()})
+		say(observed.Settled{Request: geminiDialogs})
+		say(observed.ToolEnded{Call: in.call()})
 	case "Notification":
 		if in.Notification != "ToolPermission" {
 			break
 		}
 		if in.Details.Type == "ask_user" {
-			say(lifecycle.Asked{Request: geminiDialogs, Kind: agent.Input})
+			say(observed.Asked{Request: geminiDialogs, Kind: agent.Input})
 		} else {
-			say(lifecycle.Asked{Request: geminiDialogs, Kind: agent.Permission, Text: "Gemini CLI needs your permission"})
+			say(observed.Asked{Request: geminiDialogs, Kind: agent.Permission, Text: "Gemini CLI needs your permission"})
 		}
 	case "AfterAgent":
-		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.Response})
+		say(observed.TurnEnded{How: agent.Completed, Said: in.Response})
 	case "SessionEnd":
 		// It goes on after /clear, and otherwise its process tells.
-		say(lifecycle.TurnEnded{How: agent.Interrupted})
+		say(observed.TurnEnded{How: agent.Interrupted})
 	}
 	return r, nil
 }

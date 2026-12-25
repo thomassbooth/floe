@@ -3,7 +3,7 @@ package hooks
 import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 var droid = Harness{
@@ -59,63 +59,63 @@ func readDroid(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	r := Report{Who: lifecycle.Origin{Harness: harness.Droid, Conversation: in.SessionID}}
+	r := Report{Who: observed.Origin{Harness: harness.Droid, Conversation: in.SessionID}}
 	who, dir := r.Who, in.Dir
-	var what lifecycle.Claim
+	var what observed.Claim
 	switch in.Event {
 	case "SessionStart":
-		what = lifecycle.Began{}
+		what = observed.Began{}
 		if in.Caller != "" {
 			// A subagent's session can also be opened again, as the window's own.
 			if in.Source != "startup" {
 				return r, nil
 			}
-			who, dir = lifecycle.Origin{Harness: harness.Droid, Child: in.SessionID}, ""
+			who, dir = observed.Origin{Harness: harness.Droid, Child: in.SessionID}, ""
 			// All that is known of it, which is more to see in a list than nothing.
-			what = lifecycle.Began{Kind: "subagent"}
+			what = observed.Began{Kind: "subagent"}
 		}
 	case "SubagentStop":
 		if in.Caller == "" {
 			return r, nil // before 1.29, which did not say whose end it was
 		}
-		who, dir = lifecycle.Origin{Harness: harness.Droid, Child: in.SessionID}, ""
-		what = lifecycle.Ended{Reason: agent.Finished}
+		who, dir = observed.Origin{Harness: harness.Droid, Child: in.SessionID}, ""
+		what = observed.Ended{Reason: agent.Finished}
 	case "UserPromptSubmit":
 		// Nothing tells of a turn that is interrupted.
-		what = lifecycle.PromptTaken{EndUnsaid: true}
+		what = observed.PromptTaken{EndUnsaid: true}
 	case "Notification":
 		// It may be of a subagent, whose session is not the window's.
-		who, dir = lifecycle.Origin{Harness: harness.Droid}, ""
+		who, dir = observed.Origin{Harness: harness.Droid}, ""
 		switch in.Notification {
 		case "permission_prompt":
-			what = lifecycle.StillWaits{Kind: agent.Permission, Text: in.Message}
+			what = observed.StillWaits{Kind: agent.Permission, Text: in.Message}
 		case "elicitation_dialog":
-			what = lifecycle.StillWaits{Kind: agent.Input, Text: in.Message}
+			what = observed.StillWaits{Kind: agent.Input, Text: in.Message}
 		case "idle_prompt":
 			// It has been at rest for a minute, also after an interrupt.
-			what = lifecycle.TurnEnded{How: agent.EndUnknown}
+			what = observed.TurnEnded{How: agent.EndUnknown}
 		default:
 			return r, nil
 		}
 	case "PreToolUse", "PostToolUse":
 		// Nothing else tells that permission was given or refused.
-		who, dir = lifecycle.Origin{Harness: harness.Droid}, ""
-		what = lifecycle.Settled{}
+		who, dir = observed.Origin{Harness: harness.Droid}, ""
+		what = observed.Settled{}
 	case "Stop":
-		what = lifecycle.TurnEnded{How: agent.Completed, Said: lastSaid(in.Transcript, roleEntry)}
+		what = observed.TurnEnded{How: agent.Completed, Said: lastSaid(in.Transcript, roleEntry)}
 	case "SessionEnd":
 		// After any other reason than /clear or /new its process ends, or it is a
 		// subagent's session.
 		if in.Reason != "clear" {
 			return r, nil
 		}
-		what = lifecycle.TurnEnded{How: agent.Interrupted}
+		what = observed.TurnEnded{How: agent.Interrupted}
 	default:
 		return r, nil
 	}
 	r.Dir = dir
-	say := func(what lifecycle.Claim) {
-		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	say := func(what observed.Claim) {
+		r.Observations = append(r.Observations, observed.Observation{Who: who, What: what})
 	}
 	say(what)
 	if in.Event == "UserPromptSubmit" {

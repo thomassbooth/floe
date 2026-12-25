@@ -16,6 +16,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
 	"github.com/thomassbooth/floe/internal/observe"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 var record = flag.Bool("record", false, "write what floe's plugins say to testdata")
@@ -129,7 +130,7 @@ func showsOf(t *testing.T, lines []byte) []string {
 		}
 		at = at.Add(time.Second)
 		for _, o := range ev.Observations {
-			o.At, o.Who.Process, o.Who.Window = at, lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.At, o.Who.Process, o.Who.Window = at, observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil {
 				t.Errorf("%s: %v", line, err)
 			}

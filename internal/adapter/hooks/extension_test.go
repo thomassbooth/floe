@@ -17,6 +17,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
 	"github.com/thomassbooth/floe/internal/observe"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // runtimeEnv names a JavaScript runtime for the tests, where neither node nor
@@ -178,7 +179,7 @@ func replaySaid(t *testing.T, name string) []string {
 		}
 		at = at.Add(time.Second)
 		for _, o := range ev.Observations {
-			o.At, o.Who.Process, o.Who.Window = at, lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.At, o.Who.Process, o.Who.Window = at, observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 				t.Fatalf("%s: %v", lines.Text(), err)
 			}

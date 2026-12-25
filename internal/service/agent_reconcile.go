@@ -8,7 +8,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // reconcileService holds what lifeService makes of an agent against what its
@@ -42,7 +42,7 @@ type reconcileService struct {
 // screenSight is zero for a screen with no agent on it.
 type screenSight struct {
 	harness string
-	process lifecycle.Process
+	process observed.Process
 	state   domain.AgentState
 	sure    bool
 	// since is when it came to show its state, and was the one it showed before,
@@ -65,7 +65,7 @@ func (s screenSight) mayBlink() bool {
 // screen to be as it is. It is zero if that is no surprise.
 type finding struct {
 	harness string
-	claim   lifecycle.Claim
+	claim   observed.Claim
 }
 
 type dispute struct {
@@ -120,7 +120,7 @@ func (r *reconcileService) sighted(n domain.PaneNotice) {
 // answered needs no grace: the dialog that came to the screen at the given time
 // has made way for work. What was asked since may have one yet to show.
 func (r *reconcileService) answered(pane domain.PaneID, shown time.Time) {
-	if f := r.amiss(pane); f.claim == (lifecycle.NobodyWaits{}) {
+	if f := r.amiss(pane); f.claim == (observed.NobodyWaits{}) {
 		r.correct(pane, f, shown)
 	}
 }
@@ -135,9 +135,9 @@ func (r *reconcileService) left(pane domain.PaneID) {
 	life := r.life.life
 	for _, lead := range life.In(paneWindow(pane)) {
 		if !life.HasProcess(lead) {
-			r.life.take(lifecycle.Observation{
-				Who: lifecycle.Origin{Window: paneWindow(pane), Harness: life.Harness(lead)}, At: r.now(),
-				What: lifecycle.Ended{Reason: agent.ExitUnknown},
+			r.life.take(observed.Observation{
+				Who: observed.Origin{Window: paneWindow(pane), Harness: life.Harness(lead)}, At: r.now(),
+				What: observed.Ended{Reason: agent.ExitUnknown},
 			})
 		}
 	}
@@ -205,29 +205,29 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 	for _, other := range leads {
 		// One that was only ever seen is gone once another is, or was that one.
 		if h := life.Harness(other); h != "" && other != lead && (known || h != screen.harness) && !life.Reported(other) {
-			return finding{h, lifecycle.Ended{Reason: agent.ExitUnknown}}
+			return finding{h, observed.Ended{Reason: agent.ExitUnknown}}
 		}
 	}
 	switch {
 	case screen.state == domain.AgentNone:
 		return finding{}
 	case len(leads) == 0:
-		return finding{screen.harness, lifecycle.Began{}}
+		return finding{screen.harness, observed.Began{}}
 	case !known:
 		return finding{} // there is no telling whose screen it is
 	}
 	team := life.TeamStatus(lead).State
-	var claim lifecycle.Claim
+	var claim observed.Claim
 	switch {
 	case screen.state == domain.AgentBlocked && team != agent.TeamWaiting:
-		claim = lifecycle.Asked{Kind: agent.KindUnknown}
+		claim = observed.Asked{Kind: agent.KindUnknown}
 	case screen.state != domain.AgentBlocked && team == agent.TeamWaiting:
-		claim = lifecycle.NobodyWaits{}
+		claim = observed.NobodyWaits{}
 	case screen.state == domain.AgentIdle && life.Status(lead) == agent.StatusWorking:
 		// Its children may well go on.
-		claim = lifecycle.TurnEnded{How: agent.EndUnknown}
+		claim = observed.TurnEnded{How: agent.EndUnknown}
 	case screen.state == domain.AgentWorking && team == agent.TeamAtRest:
-		claim = lifecycle.PromptTaken{}
+		claim = observed.PromptTaken{}
 	default:
 		return finding{}
 	}
@@ -239,16 +239,16 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 
 // guessCounts reports whether claim counts though the screen is not sure of it:
 // only where the agent has never been known to say such a thing itself.
-func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim lifecycle.Claim) bool {
+func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim observed.Claim) bool {
 	life := r.life.life
 	says := life.Reports(lead)
 	switch {
 	case !life.Reported(lead):
 		return true
-	case claim == (lifecycle.NobodyWaits{}) && screen.was == domain.AgentBlocked && life.OnlySeenToAsk(lead):
+	case claim == (observed.NobodyWaits{}) && screen.was == domain.AgentBlocked && life.OnlySeenToAsk(lead):
 		// The agent never tells of the end of what only its screen showed.
 		return true
-	case claim == (lifecycle.Asked{Kind: agent.KindUnknown}):
+	case claim == (observed.Asked{Kind: agent.KindUnknown}):
 		// Unlike rest, a question is never what the lack of a sign stands for. So
 		// it counts, unless the agent says itself when it asks. While a request of
 		// its own is open, there is no such claim.
@@ -261,11 +261,11 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 		return false
 	}
 	switch claim.(type) {
-	case lifecycle.PromptTaken:
+	case observed.PromptTaken:
 		return !says.Work && !says.Events
-	case lifecycle.TurnEnded:
+	case observed.TurnEnded:
 		return !says.Rest
-	case lifecycle.NobodyWaits:
+	case observed.NobodyWaits:
 		// What it asked may be more than the rules can read, unless they did.
 		return !says.Requests && !says.Events || screen.was == domain.AgentBlocked && !life.LastAsked(lead).After(screen.since)
 	}
@@ -277,7 +277,7 @@ func (r *reconcileService) grace(pane domain.PaneID, f finding) time.Duration {
 	switch {
 	case r.reported[pane]:
 		return screenGrace
-	case f.claim == (lifecycle.PromptTaken{}) && r.screens[pane].mayBlink():
+	case f.claim == (observed.PromptTaken{}) && r.screens[pane].mayBlink():
 		return blinkGrace
 	}
 	return 0
@@ -369,8 +369,8 @@ func (r *reconcileService) settle(pane domain.PaneID, held time.Duration) {
 // correct reports whether it changed anything. What it says counts as of a time
 // after which the screen may not show yet what was reported.
 func (r *reconcileService) correct(pane domain.PaneID, f finding, asOf time.Time) bool {
-	if !r.life.take(lifecycle.Observation{
-		Who: lifecycle.Origin{Window: paneWindow(pane), Harness: f.harness}, At: asOf, What: f.claim,
+	if !r.life.take(observed.Observation{
+		Who: observed.Origin{Window: paneWindow(pane), Harness: f.harness}, At: asOf, What: f.claim,
 	}) {
 		return false
 	}

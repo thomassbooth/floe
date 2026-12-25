@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Shaped as cursor.com/docs/hooks and the code of the CLI's 2026.12.15-99da7c2
@@ -55,7 +55,7 @@ func TestCursorSaysNoMoreThanIsSo(t *testing.T) {
 		`{"hook_event_name":"preToolUse","tool_name":"Shell",`+cursorBase+`}`,
 	)
 	r, err := readCursor([]byte(cursorPrompt))
-	if err != nil || r.Dir != "/src" || r.Observations[0].What != (lifecycle.PromptTaken{EndUnsaid: true}) {
+	if err != nil || r.Dir != "/src" || r.Observations[0].What != (observed.PromptTaken{EndUnsaid: true}) {
 		t.Errorf("%+v, %v", r, err)
 	}
 }

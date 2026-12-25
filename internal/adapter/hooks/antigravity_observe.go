@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func readAntigravity(data []byte) (Report, error) {
@@ -22,8 +22,8 @@ func readAntigravity(data []byte) (Report, error) {
 	return r, nil
 }
 
-func (in AntigravityInput) who() lifecycle.Origin {
-	who := lifecycle.Origin{Harness: harness.Antigravity, Conversation: in.Root}
+func (in AntigravityInput) who() observed.Origin {
+	who := observed.Origin{Harness: harness.Antigravity, Conversation: in.Root}
 	if in.Root != in.Conversation {
 		who.Child = in.Conversation
 	}
@@ -32,7 +32,7 @@ func (in AntigravityInput) who() lifecycle.Origin {
 
 // AntigravityObservations is ClaudeObservations for Antigravity CLI. It says
 // nothing for versions that do not tell a subagent's hooks from the agent's own.
-func AntigravityObservations(in AntigravityInput) []lifecycle.Observation {
+func AntigravityObservations(in AntigravityInput) []observed.Observation {
 	if in.Root == "" || in.Conversation == "" {
 		return nil
 	}
@@ -43,24 +43,24 @@ func AntigravityObservations(in AntigravityInput) []lifecycle.Observation {
 		// It comes before each call of the model, the first of which is all there
 		// is to tell that a turn starts.
 		if t.who.Child != "" {
-			t.sayAs(lifecycle.Origin{Harness: t.who.Harness, Conversation: in.Root}, lifecycle.ChildDescribed{
-				Child: in.Conversation, Details: lifecycle.Details{About: firstLine(in.LastInput), Background: true},
+			t.sayAs(observed.Origin{Harness: t.who.Harness, Conversation: in.Root}, observed.ChildDescribed{
+				Child: in.Conversation, Details: observed.Details{About: firstLine(in.LastInput), Background: true},
 			})
 		}
-		t.say(lifecycle.PromptTaken{})
+		t.say(observed.PromptTaken{})
 		if t.who.Child == "" {
 			sayPrompt(t.say, in.LastInput)
 		}
 	case "PreToolUse":
-		t.say(lifecycle.ToolBegan{Call: call, Tool: in.Call.Name})
+		t.say(observed.ToolBegan{Call: call, Tool: in.Call.Name})
 		if in.Call.Name == "ask_question" {
-			t.say(lifecycle.Asked{Kind: agent.Input, Text: in.question(), Call: call})
+			t.say(observed.Asked{Kind: agent.Input, Text: in.question(), Call: call})
 		}
 	case "PostToolUse":
 		if in.Call.Name == "manage_subagents" && in.Error == "" {
 			in.killed(&t)
 		}
-		t.say(lifecycle.ToolEnded{Call: call})
+		t.say(observed.ToolEnded{Call: call})
 	case "Stop":
 		in.stopped(&t)
 	}
@@ -91,19 +91,19 @@ func (in AntigravityInput) killed(t *told) {
 	switch args.Action {
 	case "kill":
 		for _, id := range args.IDs {
-			who := lifecycle.Origin{Harness: t.who.Harness, Conversation: in.Root, Child: id}
-			t.sayAs(who, lifecycle.Ended{Reason: agent.Stopped})
+			who := observed.Origin{Harness: t.who.Harness, Conversation: in.Root, Child: id}
+			t.sayAs(who, observed.Ended{Reason: agent.Stopped})
 		}
 	case "kill_all":
-		t.say(lifecycle.ChildrenLeft{})
+		t.say(observed.ChildrenLeft{})
 	}
 }
 
 func (in AntigravityInput) stopped(t *told) {
-	end := lifecycle.TurnEnded{How: agent.Completed}
+	end := observed.TurnEnded{How: agent.Completed}
 	switch in.Reason {
 	case "ERROR":
-		end = lifecycle.TurnEnded{How: agent.Failed, Why: in.Error}
+		end = observed.TurnEnded{How: agent.Failed, Why: in.Error}
 	case "USER_CANCELED":
 		end.How = agent.Interrupted
 	case "":

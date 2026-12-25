@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func TestWhatCodexSaysShowsWhatItDoes(t *testing.T) {
@@ -45,7 +45,7 @@ func TestWhatCodexSaysShowsWhatItDoes(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := replayFrom(t, "codex-0.180.0", name, func(data []byte) (string, []lifecycle.Observation, error) {
+			got := replayFrom(t, "codex-0.180.0", name, func(data []byte) (string, []observed.Observation, error) {
 				in, err := ParseCodexInput(data)
 				return in.Event, CodexObservations(in), err
 			})

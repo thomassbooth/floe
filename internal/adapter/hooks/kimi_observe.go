@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // KimiInput is the part of a Kimi Code hook's stdin that floe reads.
@@ -78,7 +78,7 @@ func readKimi(data []byte) (Report, error) {
 }
 
 // KimiObservations is ClaudeObservations for Kimi Code.
-func KimiObservations(in KimiInput) []lifecycle.Observation {
+func KimiObservations(in KimiInput) []observed.Observation {
 	who, turn := in.who(), ""
 	switch in.Event {
 	case "TurnStarted", "Stop", "Interrupt":
@@ -87,24 +87,24 @@ func KimiObservations(in KimiInput) []lifecycle.Observation {
 			turn = fmt.Sprint(*in.TurnID)
 		}
 	}
-	var out []lifecycle.Observation
-	say := func(what lifecycle.Claim) {
-		out = append(out, lifecycle.Observation{Who: who, Turn: turn, What: what})
+	var out []observed.Observation
+	say := func(what observed.Claim) {
+		out = append(out, observed.Observation{Who: who, Turn: turn, What: what})
 	}
 	if in.AgentID == "" {
 		// Older versions leave it out everywhere, and then there is no telling a
 		// subagent's end from that of the turn.
 		if in.Event == "SessionEnd" {
 			// Another session can follow in the same process.
-			say(lifecycle.TurnEnded{How: agent.Interrupted})
+			say(observed.TurnEnded{How: agent.Interrupted})
 		}
 		return out
 	}
 	// A subagent is over once its turn is. It can be given more to do, which
 	// brings it back.
-	ended := func(as lifecycle.TurnEnded, child agent.ExitReason) {
+	ended := func(as observed.TurnEnded, child agent.ExitReason) {
 		if who.Child != "" {
-			say(lifecycle.Ended{Reason: child})
+			say(observed.Ended{Reason: child})
 		} else {
 			say(as)
 		}
@@ -114,47 +114,47 @@ func KimiObservations(in KimiInput) []lifecycle.Observation {
 	switch in.Event {
 	case "TurnStarted":
 		if who.Child != "" {
-			say(lifecycle.Began{})
+			say(observed.Began{})
 		} else {
-			say(lifecycle.PromptTaken{})
+			say(observed.PromptTaken{})
 			if in.PromptFrom == "user" {
 				sayPrompt(say, in.Prompt)
 			}
 		}
 	case "PreToolUse":
-		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		say(observed.ToolBegan{Call: call, Tool: in.ToolName})
 		t := in.toolInput()
 		switch {
 		case in.ToolName == kimiAsks && !t.Background && len(t.Questions) > 0:
-			say(lifecycle.Asked{Kind: agent.Input, Text: t.Questions[0].Question, Call: call})
+			say(observed.Asked{Kind: agent.Input, Text: t.Questions[0].Question, Call: call})
 		case in.ToolName == kimiTask && t.Resume != "":
-			say(lifecycle.ChildDescribed{Child: strings.TrimSpace(t.Resume), Details: in.childDetails()})
+			say(observed.ChildDescribed{Child: strings.TrimSpace(t.Resume), Details: in.childDetails()})
 		case in.ToolName == kimiTask:
-			say(lifecycle.ChildAnnounced{Details: in.childDetails()})
+			say(observed.ChildAnnounced{Details: in.childDetails()})
 		}
 	case "PermissionRequest":
-		say(lifecycle.Asked{Kind: agent.Permission, Text: "Kimi needs your permission to use " + in.ToolName, Call: call})
+		say(observed.Asked{Kind: agent.Permission, Text: "Kimi needs your permission to use " + in.ToolName, Call: call})
 	case "PermissionResult":
-		say(lifecycle.Settled{Call: call})
+		say(observed.Settled{Call: call})
 	case "PostToolUse", "PostToolUseFailure":
 		if id, background := in.spawned(); id != "" {
 			d := in.childDetails()
 			d.Background = background
-			say(lifecycle.ChildDescribed{Child: id, Details: d})
+			say(observed.ChildDescribed{Child: id, Details: d})
 		}
-		say(lifecycle.ToolEnded{Call: call})
+		say(observed.ToolEnded{Call: call})
 	case "Stop":
-		ended(lifecycle.TurnEnded{How: agent.Completed, Said: in.Response}, agent.Finished)
+		ended(observed.TurnEnded{How: agent.Completed, Said: in.Response}, agent.Finished)
 	case "StopFailure":
-		ended(lifecycle.TurnEnded{How: agent.Failed, Why: in.ErrorMessage}, agent.Crashed)
+		ended(observed.TurnEnded{How: agent.Failed, Why: in.ErrorMessage}, agent.Crashed)
 	case "Interrupt":
-		ended(lifecycle.TurnEnded{How: agent.Interrupted}, agent.Stopped)
+		ended(observed.TurnEnded{How: agent.Interrupted}, agent.Stopped)
 	}
 	return out
 }
 
-func (in KimiInput) who() lifecycle.Origin {
-	who := lifecycle.Origin{Harness: harness.Kimi, Conversation: in.SessionID}
+func (in KimiInput) who() observed.Origin {
+	who := observed.Origin{Harness: harness.Kimi, Conversation: in.SessionID}
 	if in.AgentID != kimiMain {
 		who.Child = in.AgentID
 	}
@@ -167,9 +167,9 @@ func (in KimiInput) toolInput() kimiToolInput {
 	return t
 }
 
-func (in KimiInput) childDetails() lifecycle.Details {
+func (in KimiInput) childDetails() observed.Details {
 	t := in.toolInput()
-	return lifecycle.Details{
+	return observed.Details{
 		Call: agent.ToolCallID(in.ToolCallID), Kind: t.SubagentType, About: t.Description, Background: t.InBackground,
 	}
 }

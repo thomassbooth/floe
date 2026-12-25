@@ -2,13 +2,14 @@ package lifecycle
 
 import (
 	"fmt"
+	"github.com/thomassbooth/floe/internal/observed"
 	"slices"
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/agent"
 )
 
-func (f *fixture) happens(o Observation) []Happening {
+func (f *fixture) happens(o observed.Observation) []Happening {
 	f.t.Helper()
 	happened, err := f.l.Observe(o)
 	if err != nil {
@@ -28,14 +29,14 @@ func brief(happened []Happening) []string {
 func TestWhatHappensSaysWhenAndToWhom(t *testing.T) {
 	f := start(t)
 	r := robot(1, "c1")
-	f.see(r, 1, "t1", PromptTaken{})
-	f.see(r, 2, "t1", ToolBegan{Call: "x", Tool: "Dig"})
-	f.see(r, 3, "t1", ChildAnnounced{Details{Kind: "explorer"}})
-	child := f.happens(Observation{Who: r.childOf("a"), At: at(4), What: Began{Kind: "explorer"}})
+	f.see(r, 1, "t1", observed.PromptTaken{})
+	f.see(r, 2, "t1", observed.ToolBegan{Call: "x", Tool: "Dig"})
+	f.see(r, 3, "t1", observed.ChildAnnounced{Details: observed.Details{Kind: "explorer"}})
+	child := f.happens(observed.Observation{Who: childOf(r, "a"), At: at(4), What: observed.Began{Kind: "explorer"}})
 	if h := child[0]; h.Parent != "agent-1" || h.Child != "a" || h.Window != "w1" || h.Harness != "robot" {
 		t.Errorf("the child: %+v", h)
 	}
-	got := brief(f.happens(Observation{Who: r, At: at(5), Turn: "t1", What: TurnEnded{How: agent.Completed}}))
+	got := brief(f.happens(observed.Observation{Who: r, At: at(5), Turn: "t1", What: observed.TurnEnded{How: agent.Completed}}))
 	want := []string{
 		"5 agent-2 agent.TurnInterrupted 1.1", "5 agent-2 agent.ExecutionExited ",
 		"5 agent-1 agent.ToolEnded 1.1Dig", "5 agent-1 agent.TurnCompleted 1.1",
@@ -48,11 +49,11 @@ func TestWhatHappensSaysWhenAndToWhom(t *testing.T) {
 func TestATurnWhoseEndCameFirstHappenedInOrder(t *testing.T) {
 	f := start(t)
 	r := robot(1, "c1")
-	f.see(r, 1, "", Began{})
-	if _, err := f.l.Observe(Observation{Who: r, At: at(5), Turn: "t1", What: TurnEnded{How: agent.Failed}}); err != ErrLate {
+	f.see(r, 1, "", observed.Began{})
+	if _, err := f.l.Observe(observed.Observation{Who: r, At: at(5), Turn: "t1", What: observed.TurnEnded{How: agent.Failed}}); err != ErrLate {
 		t.Fatal(err)
 	}
-	got := brief(f.happens(Observation{Who: r, At: at(2), Turn: "t1", What: PromptTaken{}}))
+	got := brief(f.happens(observed.Observation{Who: r, At: at(2), Turn: "t1", What: observed.PromptTaken{}}))
 	want := []string{"2 agent-1 agent.TurnStarted 1.1", "5 agent-1 agent.TurnFailed 1.1"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -60,27 +61,27 @@ func TestATurnWhoseEndCameFirstHappenedInOrder(t *testing.T) {
 }
 
 func TestTheEndOfATurnSaysWhatTheAgentSaid(t *testing.T) {
-	says := TurnEnded{How: agent.Completed, Said: "Two."}
-	for name, run := range map[string]func(*fixture, Origin) []Happening{
-		"as it ends": func(f *fixture, r Origin) []Happening {
-			f.see(r, 2, "t1", PromptTaken{})
-			f.see(r, 3, "t1", ToolBegan{Call: "x", Tool: "Dig"})
-			return f.happens(Observation{Who: r, At: at(4), Turn: "t1", What: says})
+	says := observed.TurnEnded{How: agent.Completed, Said: "Two."}
+	for name, run := range map[string]func(*fixture, observed.Origin) []Happening{
+		"as it ends": func(f *fixture, r observed.Origin) []Happening {
+			f.see(r, 2, "t1", observed.PromptTaken{})
+			f.see(r, 3, "t1", observed.ToolBegan{Call: "x", Tool: "Dig"})
+			return f.happens(observed.Observation{Who: r, At: at(4), Turn: "t1", What: says})
 		},
-		"when its end is heard of first": func(f *fixture, r Origin) []Happening {
-			_, _ = f.l.Observe(Observation{Who: r, At: at(4), Turn: "t1", What: says})
-			return f.happens(Observation{Who: r, At: at(2), Turn: "t1", What: PromptTaken{}})
+		"when its end is heard of first": func(f *fixture, r observed.Origin) []Happening {
+			_, _ = f.l.Observe(observed.Observation{Who: r, At: at(4), Turn: "t1", What: says})
+			return f.happens(observed.Observation{Who: r, At: at(2), Turn: "t1", What: observed.PromptTaken{}})
 		},
-		"when someone saw that it was over": func(f *fixture, r Origin) []Happening {
-			f.see(r, 2, "t1", PromptTaken{})
-			f.see(r, 3, "", TurnEnded{How: agent.EndUnknown})
-			return f.happens(Observation{Who: r, At: at(4), Turn: "t1", What: says})
+		"when someone saw that it was over": func(f *fixture, r observed.Origin) []Happening {
+			f.see(r, 2, "t1", observed.PromptTaken{})
+			f.see(r, 3, "", observed.TurnEnded{How: agent.EndUnknown})
+			return f.happens(observed.Observation{Who: r, At: at(4), Turn: "t1", What: says})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
 			r := robot(1, "c1")
-			f.see(r, 1, "", Began{})
+			f.see(r, 1, "", observed.Began{})
 			got := run(f, r)
 			for i, h := range got {
 				if last := i == len(got)-1; last != (h.Said == "Two.") {
@@ -93,14 +94,14 @@ func TestTheEndOfATurnSaysWhatTheAgentSaid(t *testing.T) {
 
 func TestAChildThatMovesKeepsItsTurn(t *testing.T) {
 	f, r := lineage(t)
-	b := r.childOf("b")
-	f.see(b, 3, "", Began{Kind: "explorer"})
-	f.see(b, 4, "", ToolBegan{Call: "y", Tool: "Dig"})
-	moved := f.happens(Observation{Who: r.childOf("a"), At: at(5), What: ChildDescribed{Child: "b", Details: Details{Kind: "explorer"}}})
+	b := childOf(r, "b")
+	f.see(b, 3, "", observed.Began{Kind: "explorer"})
+	f.see(b, 4, "", observed.ToolBegan{Call: "y", Tool: "Dig"})
+	moved := f.happens(observed.Observation{Who: childOf(r, "a"), At: at(5), What: observed.ChildDescribed{Child: "b", Details: observed.Details{Kind: "explorer"}}})
 	if len(moved) == 0 || slices.ContainsFunc(moved, func(h Happening) bool { return !h.Moved }) {
 		t.Errorf("nothing happened to it, but: %+v", moved)
 	}
-	ended := f.happens(Observation{Who: b, At: at(6), What: ToolEnded{"y"}})
+	ended := f.happens(observed.Observation{Who: b, At: at(6), What: observed.ToolEnded{Call: "y"}})
 	if len(ended) != 1 || ended[0].Moved || ended[0].Turn != "1.1" || ended[0].Tool != "Dig" || ended[0].Parent != "agent-2" {
 		t.Errorf("got %+v", ended)
 	}
@@ -108,10 +109,10 @@ func TestAChildThatMovesKeepsItsTurn(t *testing.T) {
 
 func TestAnAgentTakenForANewOneIsStillToldApartAsItGoes(t *testing.T) {
 	f := start(t)
-	f.see(robot(1, "c1"), 1, "t1", PromptTaken{})
-	f.see(robot(1, "c1"), 2, "", Ended{agent.Finished})
-	f.see(Origin{Window: "w1", Harness: "robot"}, 3, "", Began{})
-	got := f.happens(Observation{Who: robot(2, "c1"), At: at(4), What: Began{}})
+	f.see(robot(1, "c1"), 1, "t1", observed.PromptTaken{})
+	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
+	f.see(observed.Origin{Window: "w1", Harness: "robot"}, 3, "", observed.Began{})
+	got := f.happens(observed.Observation{Who: robot(2, "c1"), At: at(4), What: observed.Began{}})
 	if got[0].Agent != "agent-2" || got[0].Window != "w1" || got[len(got)-1].Agent != "agent-1" || got[len(got)-1].Window != "w1" {
 		t.Errorf("got %+v", got)
 	}

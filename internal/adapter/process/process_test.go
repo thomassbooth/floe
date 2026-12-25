@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
-func this(t *testing.T, pid int) lifecycle.Process {
+func this(t *testing.T, pid int) observed.Process {
 	t.Helper()
 	s, err := look(pid)
 	if err != nil {
 		t.Fatalf("look at %d: %v", pid, err)
 	}
-	return lifecycle.Process{PID: pid, Started: s.started}
+	return observed.Process{PID: pid, Started: s.started}
 }
 
 func TestAncestorsAreNearestFirst(t *testing.T) {
@@ -48,7 +48,7 @@ func TestAncestorsAreNearestFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []lifecycle.Process{this(t, cmd.Process.Pid), this(t, os.Getpid())}
+	want := []observed.Process{this(t, cmd.Process.Pid), this(t, os.Getpid())}
 	if got := Ancestors(inner); len(got) < 2 || !slices.Equal(got[:2], want) {
 		t.Errorf("got %v, want it to begin with %v", got, want)
 	}
@@ -90,18 +90,18 @@ func TestAWatchedProcessIsToldOfOnceItEnds(t *testing.T) {
 		}()
 	}
 	ends, stays := this(t, quick.Process.Pid), this(t, slow.Process.Pid)
-	reused := lifecycle.Process{PID: stays.PID, Started: stays.Started - 1}
+	reused := observed.Process{PID: stays.PID, Started: stays.Started - 1}
 	w.Watch(stays)
 	w.Watch(ends)
 	w.Watch(reused)
-	expect := func(want lifecycle.Process) {
+	expect := func(want observed.Process) {
 		t.Helper()
 		select {
 		case <-w.Ended():
 		case <-time.After(5 * time.Second):
 			t.Fatalf("not told that %v ended", want)
 		}
-		if got := w.TakeEnded(); !slices.Equal(got, []lifecycle.Process{want}) {
+		if got := w.TakeEnded(); !slices.Equal(got, []observed.Process{want}) {
 			t.Fatalf("told that %v ended, want %v", got, want)
 		}
 	}
