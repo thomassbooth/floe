@@ -3,6 +3,30 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.20.0](https://github.com/thomassbooth/floe/releases/tag/v0.20.0) - 2026-12-25
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.20.0 -->
+
+### Fixes
+* Show what every kind of agent was asked to do in the lists of agents by @thomassbooth in https://github.com/thomassbooth/floe/pull/126
+* Stop the server keeping every script's connection for good by @thomassbooth in https://github.com/thomassbooth/floe/pull/128
+* Keep a terminal that falls behind only the newest list of sessions and agents by @thomassbooth in https://github.com/thomassbooth/floe/pull/129
+* Tell a blocked agent from a broken command however the server words it by @thomassbooth in https://github.com/thomassbooth/floe/pull/130
+* Close only the window whose output floe fails to read by @thomassbooth in https://github.com/thomassbooth/floe/pull/131
+* Stop window commands landing on another session's window by @thomassbooth in https://github.com/thomassbooth/floe/pull/132
+* Refuse an agent's report that says nothing before it changes anything by @thomassbooth in https://github.com/thomassbooth/floe/pull/133
+* Keep the newest rows on screen when a window gets lower by @thomassbooth in https://github.com/thomassbooth/floe/pull/136
+* Refuse to connect to a server in a directory others can enter by @thomassbooth in https://github.com/thomassbooth/floe/pull/138
+* Keep the server running when it cannot take a connection for a moment by @thomassbooth in https://github.com/thomassbooth/floe/pull/139
+* Stop pasted text ending its own paste by @thomassbooth in https://github.com/thomassbooth/floe/pull/140
+* Keep escape sequences in window names and agent text out of your terminal by @thomassbooth in https://github.com/thomassbooth/floe/pull/141
+* Keep the windows running when floe fails to follow an agent by @thomassbooth in https://github.com/thomassbooth/floe/pull/142
+* Find the server again after logging out of a Linux machine by @thomassbooth in https://github.com/thomassbooth/floe/pull/144
+### Changes
+* Ask another agent a question with floe agent ask by @thomassbooth in https://github.com/thomassbooth/floe/pull/125
+* Shorten the README and show floe in screenshots by @thomassbooth in https://github.com/thomassbooth/floe/pull/135
+* List the supported agents in the README by @thomassbooth in https://github.com/thomassbooth/floe/pull/137
+
 ## [v0.19.1](https://github.com/thomassbooth/floe/releases/tag/v0.19.1) - 2026-12-25
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.19.1 -->
