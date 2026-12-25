@@ -30,6 +30,7 @@ for are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 | Antigravity CLI | hooks named `floe`, in `~/.gemini/config/hooks.json` | 1.5.22 |
 | Cursor CLI | hooks, in `~/.cursor/hooks.json` | - |
 | Droid | hooks, in `~/.factory/settings.local.json` | 1.29 for subagents |
+| Gemini CLI | hooks, in `~/.gemini/settings.json` | 0.74 |
 | Kimi Code CLI | hooks, in `$KIMI_CODE_HOME/config.toml` or `~/.kimi-code/config.toml` | 2.11.0 |
 | MastraCode | hooks, in `~/.mastracode/hooks.json` | 0.28.0 |
 | Qwen Code | hooks, in `$QWEN_HOME/settings.json` or `~/.qwen/settings.json` | - |
@@ -74,6 +75,16 @@ permission and subagents. What is different:
 - **Droid** tells of turns, permission and subagents. That you allowed something shows
   once the call is over, with the next one or on its screen. It runs no hook when
   you interrupt it, so floe goes by the screen for that.
+- **Gemini CLI** runs hooks only in folders that you trust. It has none for a call
+  that you refuse or a turn that is interrupted, so floe goes by the screen for those,
+  and does not tell of subagents. While hooks run, it says "Executing Hook: floe".
+
+  floe can answer its permission to run a command and to write or edit a file, if all
+  of that shows in the window. Its other questions are left to the window.
+- **Qwen Code** has floe answer permission to run a command or to write or edit a
+  file, and its questions, if all of it shows in the window. A change to a file that
+  hides lines ("ctrl-s to show more lines") is left to the window, and so is writing
+  over a file that is there.
 - **Kimi Code** does not tell of a question that it asks in the background, while it
   goes on working. One that already runs takes up the hooks by itself.
 - **MastraCode** does not say why a turn failed. A subagent that goes on in the
@@ -84,13 +95,14 @@ permission and subagents. What is different:
 
 ## How sure this is
 
-OpenCode 2.5.1 was tested by running it. The others were written from their
+OpenCode 2.5.1, Gemini CLI 0.74.1 and Qwen Code 0.31.1 were tested by running them, the
+last two with a stand-in for their model. The others were written from their
 documentation and source, and tested with input shaped after those. If floe shows
 one of them wrong, please
 [open an issue](https://github.com/thomassbooth/floe/issues) with its version.
 
 ## Agents that are not here
 
-floe goes by the screen of any other agent. Devin CLI, Gemini CLI and Hermes Agent
+floe goes by the screen of any other agent. Devin CLI and Hermes Agent
 have hooks too, but those leave out things that floe would then show wrong, such
 as a turn that was interrupted, or which window it was in.

@@ -82,7 +82,7 @@ func shownIn(q *domain.Question, d domain.Dialog) bool {
 	switch {
 	case q.Kind == domain.QuestionPermission:
 		it := q.Items[0]
-		return d.Action != domain.CallAsk && squash(d.Text) == squash(it.Text) &&
+		return d.Action != domain.CallAsk && squash(d.Text) == squash(unnoted(it.Text)) &&
 			slices.EqualFunc(d.Rows, it.Options, func(r domain.DialogRow, o domain.QuestionOption) bool {
 				return squash(r.Text) == squash(o.Label)
 			})
@@ -90,6 +90,31 @@ func shownIn(q *domain.Question, d domain.Dialog) bool {
 		return len(q.Items) > 1 && d.Action == domain.CallAsk && reviewShows(q, d)
 	}
 	return slices.ContainsFunc(q.Items, func(it domain.QuestionItem) bool { return itemShownIn(it, d) })
+}
+
+// notInWindow starts the paragraph that floe adds to the text of a permission
+// for a call with a Note, above the question that the text ends with.
+const notInWindow = "Not in the window: "
+
+func noted(text, note string) string {
+	at := strings.LastIndex(text, "\n\n")
+	if note == "" || at < 0 {
+		return text
+	}
+	return text[:at] + "\n\n" + notInWindow + note + text[at:]
+}
+
+// unnoted undoes noted.
+func unnoted(text string) string {
+	end := strings.LastIndex(text, "\n\n")
+	if end < 0 {
+		return text
+	}
+	at := strings.LastIndex(text[:end], "\n\n")
+	if at < 0 || !strings.HasPrefix(text[at+2:], notInWindow) {
+		return text
+	}
+	return text[:at] + text[end:]
 }
 
 // itemShownIn allows for rows that do not fit, as long as the dialog accounts

@@ -247,8 +247,9 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 // The events of an agent whose hooks floe does not know are not Claude Code's,
 // whatever they are called.
 func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
-	tm := startPlayer(t, "gemini", "HOOKING "+plainPlayer, "ready")
-	tm.waitStatusOf("1:1", "gemini  idle")
+	tm := startPlayer(t, "aider", "HOOKING "+plainPlayer, "ready")
+	tm.does(1, "draw rest")
+	tm.waitStatusOf("1:1", "aider  idle")
 	hook := func(kind, input string) {
 		t.Helper()
 		if said := tm.play("1", playerRequest{Kind: kind, Input: input}); said != "" {
@@ -261,12 +262,12 @@ func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
 			return strings.Contains(tm.agentStatus("1:1"), want) && !strings.Contains(tm.mustFloe("agent", "list"), "claude")
 		})
 	}
-	hook("gemini", `{"hook_event_name":"SessionStart","session_id":"s"}`)
-	hook("gemini", `{"hook_event_name":"UserPromptSubmit","session_id":"s"}`)
-	stays("gemini  idle")
+	hook("aider", `{"hook_event_name":"SessionStart","session_id":"s"}`)
+	hook("aider", `{"hook_event_name":"UserPromptSubmit","session_id":"s"}`)
+	stays("aider  idle")
 
-	hook("gemini blocked", `{"hook_event_name":"UserPromptSubmit","session_id":"s","message":"Allow it?"}`)
-	stays("gemini  blocked")
+	hook("aider blocked", `{"hook_event_name":"UserPromptSubmit","session_id":"s","message":"Allow it?"}`)
+	stays("aider  blocked")
 	if out := tm.mustFloe("agent", "list"); !strings.Contains(out, "Allow it?") {
 		t.Errorf("want what it asks in\n%s", out)
 	}

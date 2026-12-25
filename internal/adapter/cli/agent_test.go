@@ -373,10 +373,10 @@ func TestAnUnknownKindsHookIsNeverReadAsAnothers(t *testing.T) {
 		harness           string
 		want              lifecycle.Claim
 	}{
-		{"no state", "gemini", start, nil, "", nil},
-		{"no such state", "gemini", start, []string{"asleep"}, "", nil},
-		{"a state", "gemini", start, []string{"blocked"}, "gemini", needs},
-		{"a state, and input of its own", "gemini", `EVENT start`, []string{"working"}, "gemini", lifecycle.NowIs{Status: agent.StatusWorking}},
+		{"no state", "amp", start, nil, "", nil},
+		{"no such state", "amp", start, []string{"asleep"}, "", nil},
+		{"a state", "amp", start, []string{"blocked"}, "amp", needs},
+		{"a state, and input of its own", "amp", `EVENT start`, []string{"working"}, "amp", lifecycle.NowIs{Status: agent.StatusWorking}},
 		{"no kind, as older floes installed", "", start, nil, "claude", lifecycle.Began{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -405,7 +405,7 @@ func TestReportHintFitsTheAgent(t *testing.T) {
 	for kind, want := range map[string]string{
 		"claude": "does it report its state? (floe agent install claude)",
 		"codex":  "does it report its state? (floe agent install codex)",
-		"gemini": "does it report its state? (floe agent help says how, under report)",
+		"amp":    "does it report its state? (floe agent help says how, under report)",
 		"":       "does it report its state? (floe agent help says how, under report)",
 	} {
 		if got := reportHint(kind); got != want {

@@ -124,8 +124,8 @@ func (r screenRule) matches(text, bottom string) bool {
 	return r.re == nil || r.re.MatchString(text)
 }
 
-// rowEdges are spaces, box borders and menu selection marks.
-const rowEdges = " \t│┃║|❯›→▶►●○◉◯"
+// rowEdges are spaces, box borders, scroll bars and menu selection marks.
+const rowEdges = " \t│┃║|█❯›→▶►●○◉◯"
 
 // screenLines returns the last screenRows non-empty rows, trimmed of
 // rowEdges and in lower case.

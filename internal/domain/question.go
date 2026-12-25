@@ -72,15 +72,20 @@ const (
 type ToolCall struct {
 	ID     string
 	Action CallAction
-	// Dir is where a CallRun would run, if the hook says.
+	// Dir is where a CallRun would run, if the hook says. For the rest it is
+	// where the agent works, if its dialog shows paths from there.
 	Dir string
 	// Items are set for CallAsk.
 	Items []QuestionItem
-	// Path is the file for CallCreate and CallEdit.
+	// Path is the file for CallCreate and CallEdit. For a CallRun it is the
+	// directory the call names, if the agent's dialog shows that.
 	Path string
 	// New is the command, the new file's content or, for CallEdit, the text
 	// that replaces Old.
 	Old, New string
+	// Note is what else the call says of itself that its dialog leaves out, on
+	// one line, for the user to see before they answer.
+	Note string
 }
 
 // Dialog is a question an agent's window shows, as read from its screen.

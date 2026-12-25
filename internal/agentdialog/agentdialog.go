@@ -51,7 +51,17 @@ var (
 var drivers = map[string]Driver{
 	harness.Claude: claude{},
 	harness.Codex:  codex{},
+	harness.Gemini: gemini{},
+	harness.Qwen:   qwen{},
 }
+
+// omits has the agents whose dialogs leave out some of what a call does, such as
+// where it runs. Two open calls can then fit one dialog and still differ.
+var omits = map[string]bool{harness.Gemini: true}
+
+// Omits reports whether a call that fits a dialog of this kind of agent only
+// counts as the one it is about if no other open call that differs fits too.
+func Omits(kind string) bool { return omits[kind] }
 
 // For returns the driver for a kind of agent, if floe can answer its questions.
 func For(kind string) (Driver, bool) {

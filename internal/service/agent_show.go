@@ -283,7 +283,8 @@ func (s *agentShow) openCalls() []openCall {
 // question returns what the agent shown asks, if its window shows a dialog that
 // fits a call of its own, and the ID of that call. One that fits another agent's
 // as well, such as a subagent's, could be either's, so it counts as neither,
-// but someone asks all the same.
+// but someone asks all the same. So does one that fits two calls of its own that
+// differ in what the dialog leaves out.
 func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
 	driver, ok := agentdialog.For(s.seen.kind)
 	if s.seen.dialog == nil || !ok {
@@ -297,7 +298,13 @@ func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
 			return nil, "", true
 		case q == nil:
 			q, call, asks = asked, c.ID, true
+		case agentdialog.Omits(s.seen.kind) && !slices.EqualFunc(q.Items, asked.Items, sameItem):
+			return nil, "", true
 		}
 	}
 	return q, call, asks
+}
+
+func sameItem(a, b domain.QuestionItem) bool {
+	return a.Header == b.Header && a.Text == b.Text && a.Dir == b.Dir
 }

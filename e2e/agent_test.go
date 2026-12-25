@@ -495,7 +495,7 @@ func TestAgentInstallClaudeHooks(t *testing.T) {
 	if got, _ := os.ReadFile(settings); string(got) != mine {
 		t.Fatalf("after uninstall: %q", got)
 	}
-	tm.expectExit(2, "nothing to install for \"gemini\"", "agent", "install", "gemini")
+	tm.expectExit(2, "nothing to install for \"amp\"", "agent", "install", "amp")
 }
 
 // putClaude puts a claude in dir that only tells its version, or fails if that

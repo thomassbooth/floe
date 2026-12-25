@@ -44,11 +44,12 @@ func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
 
 func TestAPromptThatStartsNothingSaysHowTheAgentCanReport(t *testing.T) {
 	for kind, hint := range map[string]string{
-		"codex":  "(floe agent install codex)",
-		"gemini": "(floe agent help says how, under report)",
+		"codex": "(floe agent install codex)",
+		"aider": "(floe agent help says how, under report)",
 	} {
 		t.Run(kind, func(t *testing.T) {
 			tm := startPlayer(t, kind, "HOOKING "+plainPlayer, "ready")
+			tm.does(1, "draw rest")
 			tm.waitStatusOf("1:1", kind+"  idle")
 			tm.expectExit(124, "does it report its state? "+hint, "agent", "prompt", "1:1", "hello", "--wait", "--start-timeout", "500ms")
 		})
