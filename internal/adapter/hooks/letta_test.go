@@ -63,6 +63,7 @@ func playLetta(t *testing.T, panels string, env ...string) (args, said string) {
 
 // The events are shaped as src/mods/types.ts of letta-ai/letta-code 0.34.117.
 func TestLettasModSaysWhatItDoes(t *testing.T) {
+	t.Parallel()
 	args, said := playLetta(t, "true", "FLOE_PANE=1")
 	if !strings.HasPrefix(args, "agent observe --quiet --kind letta --pid ") {
 		t.Errorf("it ran floe %s", args)

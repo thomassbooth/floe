@@ -1,0 +1,21 @@
+{"conversation":"s1","event":"started","dir":"/tmp"}
+{"conversation":"s1","event":"turn_started","turn":"1"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"call-1","tool":"bash"}
+{"conversation":"s1","event":"asked","turn":"1","request":"approval-2","kind":"permission","text":"OMP needs your permission to use bash","call":"call-1","answerable":true,"items":[{"header":"Shell command","text":"$ echo hi","options":[{"label":"Approve"},{"label":"Deny"}]}]}
+{"conversation":"s1","event":"settled","request":"approval-2"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"call-1","tool":"bash"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"call-3","tool":"edit"}
+{"conversation":"s1","event":"asked","turn":"1","request":"approval-4","kind":"permission","text":"OMP needs your permission to use edit","call":"call-3","answerable":true,"items":[{"header":"Edit b.txt","text":"Find:\n  hello\nReplace with:\n  goodbye","options":[{"label":"Approve"},{"label":"Deny"}]}]}
+{"conversation":"s1","event":"settled","request":"approval-4"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"call-3","tool":"edit"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"call-5","tool":"write"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"call-5","tool":"write"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"call-6","tool":"bash"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"call-6","tool":"bash"}
+{"conversation":"s1","event":"turn_ended","turn":"1","how":"interrupted"}
+{"conversation":"s1","event":"turn_started","turn":"2"}
+{"conversation":"s1","event":"asked","turn":"2","request":"review-7","kind":"input","text":"Review the plan: greet","answerable":true,"items":[{"header":"Plan: greet","text":"# Greet\n\n## Steps\n\n1. Print a greeting.\n2. Stop.\n","free_text":true,"options":[{"label":"Approve and execute","description":"Starts afresh with just the plan, with the model picked in its window"},{"label":"Approve and compact context","description":"Sums up the conversation first, then starts, with the model picked in its window"},{"label":"Approve and keep context (~10 / 128k)","description":"Goes on in this conversation, with the model picked in its window"}]}]}
+{"conversation":"s1","event":"settled","request":"review-7"}
+{"conversation":"s1","event":"turn_ended","turn":"2","how":"completed"}
+{"conversation":"s1","event":"turn_started","turn":"3"}
+{"conversation":"s1","event":"turn_ended","turn":"3","how":"completed"}

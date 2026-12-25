@@ -1017,7 +1017,7 @@ Pi and OMP load JavaScript of the user's into their own process, so floe's part
 there is an extension that writes to one `floe agent observe` for as long as a
 session runs ([below](#agents-that-say-what-happens-in-floes-words)). The file is all
 floe's (`ownFiles` in `adapter/hooks/files.go`), and is made of `extension_link.js`, which
-both have, and `pi_extension.js` or `omp_extension.js`. OMP began as Pi, but their events
+both have, and `pi_extension.js` or `omp_asks.js` and `omp_extension.js`. OMP began as Pi, but their events
 are no longer the same:
 
 - Pi's (1.11.0) `agent_end` can be followed by a retry, so its `agent_settled` ends a
@@ -1028,6 +1028,12 @@ are no longer the same:
 - OMP runs a copy of the extension for each subagent, perhaps in a thread of its own,
   and `ctx.agent` says which. The start and the end of a subagent are on the event bus
   of the session that started it. A subagent is never asked for permission.
+- OMP's answers approvals and plan reviews, by their IDs (`ctx.resolveToolApproval` and
+  `ctx.resolvePlanReview`, from 19.5.0). `omp_asks.js` puts them in full. It goes by the
+  arguments of the tool call, as the prompt that OMP gives cuts them and has only the
+  path of an edit, but checks that the two agree. Edits that do not hold the text they
+  change, by line or in words, get no `items`. A plan is read from its file, which OMP
+  goes by too, and again before it is approved.
 - Both can be told to use one directory, by `PI_CODING_AGENT_DIR`. So the files have
   names of their own, and each does nothing in the other agent.
 - An extension of someone else's can run more sessions in the process. The first one
@@ -1404,9 +1410,9 @@ against:
   is assumed.
 
 Only the rules for Claude Code were checked against the program as it ran, so
-they alone are marked `seen`. OpenCode 2.5.1 was run too, but for its plugin and
-not its screens, and Kilo Code 7.11.3 mostly for how it asks. To mark another, capture its screens at rest, at work and asking,
-and add them to `seenScreens`. Where a rule fails to match, the agent shows as
+they alone are marked `seen`. Others were run too, but for their hooks or plugin and
+the screens on which they ask, and not for the rest. To mark another, capture its
+screens at rest, at work and asking, and add them to `seenScreens`. Where a rule fails to match, the agent shows as
 `quiet` or by whether its screen changes.
 
 ## Why the split was cheap

@@ -7,18 +7,26 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/harness"
 )
 
+//go:embed omp_asks.js
+var ompAsks []byte
+
 //go:embed omp_extension.js
 var ompExtension []byte
 
-var ompHarness = extensionHarness(harness.OMP, "floe-omp.js", ompExtension, OMPExtensionsPath, `OMP in a floe window now tells floe what it does: its turns, tool calls,
+var ompHarness = func() Harness {
+	h := extensionHarness(harness.OMP, "floe-omp.js", slices.Concat(ompAsks, ompExtension), OMPExtensionsPath, `OMP in a floe window now tells floe what it does: its turns, tool calls,
 subagents, and what it asks you. An OMP that already runs does so once you
 start it again. Outside floe the extension does nothing.
 `)
+	h.Answers = true
+	return h
+}()
 
 // ompProfile is what OMP takes for the name of a profile.
 var ompProfile = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)

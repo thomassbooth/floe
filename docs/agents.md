@@ -68,6 +68,15 @@ permission and subagents. What is different:
   `/reload` in one that already runs.
 - **OMP** also tells of plans to review, but not of other extensions' dialogs. A
   profile (`OMP_PROFILE`) has extensions of its own, so install it for each.
+
+  From version 19.5 on floe can answer approvals and plans to review. If you installed
+  the extension with a floe that could not, run `floe agent install omp` again and
+  restart OMP. OMP's own dialog cuts a long command and of an edit names only the
+  file, but floe shows all of it. Left to the window are the forms that OMP asks its
+  questions with, edits by line number, what a tool runs by itself, and "Approve for
+  this session", which allows whatever else the tool is used for. An answer you type
+  to a plan is what to change in it. An approved plan runs on the model picked in the
+  window.
 - **Letta Code** tells of turns that finish and of tool calls. Approvals floe sees
   on its screen, and that a turn you interrupt or that fails is over.
 - **Maki** runs several sessions in a window, and floe hears of the one it shows. Type
@@ -106,9 +115,9 @@ permission and subagents. What is different:
 ## How sure this is
 
 These were tested by running them: OpenCode 2.5.1, Grok 1.0.45 and 1.0.116, Kimi
-Code 2.11.0, MastraCode 0.52.3, Maki 0.8.2 and Kilo Code 7.11.3. The others were
-written from their documentation and source, and tested with input shaped after
-those. If floe shows one of them wrong, please [open an
+Code 2.11.0, MastraCode 0.52.3, Maki 0.8.2, Kilo Code 7.11.3 and OMP 19.8.14. The
+others were written from their documentation and source, and tested with input
+shaped after those. If floe shows one of them wrong, please [open an
 issue](https://github.com/thomassbooth/floe/issues) with its version.
 
 ## Agents that are not here

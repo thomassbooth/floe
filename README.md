@@ -549,7 +549,7 @@ what `sudo` runs:
 | GitHub Copilot CLI | `copilot` | yes | - | yes | - |
 | Aider | `aider` | yes | - | - | - |
 | Pi | `pi` | yes | - | yes | - |
-| OMP | `omp` | yes | - | yes | - |
+| OMP | `omp` | yes | - | yes | yes |
 | Antigravity CLI | `antigravity` | yes | - | yes | - |
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
@@ -583,6 +583,7 @@ what `sudo` runs:
   - Kilo Code: with the plugin of this floe, see below.
   - Kimi Code: version 2.11, not the older Python program of that name.
   - Maki: permission to run a command or write a file, and its questions.
+  - OMP: approvals and plans to review, from version 19.5 on.
   - OpenCode: version 2 only.
 
 For an agent floe does not know, add its program to `agents` in
@@ -613,9 +614,9 @@ With these floe also knows the subagents that most of them start, with what each
 was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
-install again to add those for subagents, permission and interrupts. For
-OpenCode, `floe agent install opencode` has to be run again before floe can answer
-it. For Kilo Code that is `floe agent install kilo`, and then a restart of Kilo Code.
+install again to add those for subagents, permission and interrupts.
+Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
+each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
@@ -869,6 +870,9 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
   allow more than is shown, such as every edit.
+- OMP is answered through floe's extension, whatever its window shows. floe leaves out
+  `question` for the forms that OMP asks its own questions with, and wherever it cannot
+  tell all that an approval allows. To approve for the session takes the window.
 - Kilo Code is answered in the same way. Commands of a skill, leaving the sandbox and
   what an organization manages have no `question`: Kilo Code wants a person to
   approve those, in its window. To reject turns down all that the session asks for.
