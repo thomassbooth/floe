@@ -277,7 +277,7 @@ not-agents copilot
 | Setting | Values | Default |
 |---|---|---|
 | `agents` | names of programs, without their directory, to take for coding agents besides those floe knows, see [below](#coding-agents) | none |
-| `animations` | `on` or `off` | `on`, or `off` over SSH where frames can arrive late |
+| `animations` | `on` or `off`: windows glide into place, and agents at work spin in the sidebar | `on`, or `off` over SSH where frames can arrive late |
 | `dim-unfocused` | `on` or `off`: draw windows without focus dimmer | `off` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |
@@ -692,7 +692,7 @@ What you see:
   how long it has waited on its bottom border. The one that `ctrl+b a` or
   `ctrl+b g` goes to next says so there.
 - `✓` marks an agent that finished while you were not looking, until you
-  look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
+  look. `•` marks one at work, which in the sidebar spins. These marks are in the sidebar, or on the tabs of
   windows when there is no sidebar.
 - `~` marks an agent that went quiet after some work while you were not
   looking, until you look. It is done or waiting for an answer: floe cannot
@@ -728,9 +728,10 @@ What you see:
 - While any session has an agent, a sidebar on the left lists the agents,
   and the windows make room for it. Each session's agents are listed
   under its name, which has a color of its own and is bold for the session
-  you are in, so an agent waiting elsewhere is in view too. Each has a line: the number of its window, its state as a marker,
-  its name and for how long it has been so. One that asks or went quiet is in
-  bold and the color of a warning, and one at rest is dim and has no marker. A bar on
+  you are in, so an agent waiting elsewhere is in view too. Each has a line: its state as a colored marker,
+  its name and for how long it has been so. One at work has a spinner, or a plain
+  `•` with `animations off`, and one at rest is dim with a `○`. One that asks or went
+  quiet is in bold and the color of a warning. A bar on
   the left marks the focused window. Under an agent that failed is the reason, and
   under any agent are the subagents it started, as a small tree: `•` at
   work, `?` asking, `✗` failed and `✓` finished. More than three finished ones are

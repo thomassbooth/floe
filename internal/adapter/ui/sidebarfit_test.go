@@ -68,23 +68,23 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 		busyDay(t, h).shows(
 			"",
 			"  floe",
-			" ▌1 • fix scroll            8m",
-			"    ├ • Explore ho…s its place",
-			"    ├ • Explore ho…s on redraw",
-			"    ├ ✓ find callers",
-			"    └ ✓ read the tests",
-			"  2 ? sidebar ages          3m",
-			"  3   pane sizes           40m",
-			"  4   claude                1d",
+			" ▌• fix scroll              8m",
+			"  ├ • Explore how…ps its place",
+			"  ├ • Explore how…ts on redraw",
+			"  ├ ✓ find callers",
+			"  └ ✓ read the tests",
+			"  ? sidebar ages            3m",
+			"  ○ pane sizes             40m",
+			"  ○ claude                  1d",
 			"",
 			"  website",
-			"  1 ✓ hero copy            12m",
-			"  2 • image sizes           1m",
-			"  3 ✗ checkout              5m",
-			"      API error 529",
+			"  ✓ hero copy              12m",
+			"  • image sizes             1m",
+			"  ✗ checkout                5m",
+			"    API error 529",
 			"",
 			"  api               on workbox",
-			"  1 ? rate limits          22m",
+			"  ? rate limits            22m",
 			"",
 			"  studio          disconnected",
 		)
@@ -93,22 +93,22 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 	busyDay(t, 21).shows(
 		"",
 		"  floe",
-		" ▌1 • fix scroll            8m",
-		"    ├ • Explore ho…s its place",
-		"    ├ • Explore ho…s on redraw",
-		"    ├ ✓ find callers",
-		"    └ ✓ read the tests",
-		"  2 ? sidebar ages          3m",
-		"      2 idle",
+		" ▌• fix scroll              8m",
+		"  ├ • Explore how…ps its place",
+		"  ├ • Explore how…ts on redraw",
+		"  ├ ✓ find callers",
+		"  └ ✓ read the tests",
+		"  ? sidebar ages            3m",
+		"  ○ 2 idle",
 		"",
 		"  website",
-		"  1 ✓ hero copy            12m",
-		"  2 • image sizes           1m",
-		"  3 ✗ checkout              5m",
-		"      API error 529",
+		"  ✓ hero copy              12m",
+		"  • image sizes             1m",
+		"  ✗ checkout                5m",
+		"    API error 529",
 		"",
 		"  api               on workbox",
-		"  1 ? rate limits          22m",
+		"  ? rate limits            22m",
 		"",
 		"  studio          disconnected",
 	)
@@ -116,33 +116,33 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 	busyDay(t, 15).shows(
 		"",
 		"  floe",
-		" ▌1 • fix scroll            8m",
-		"    └ • 2 working · 2 done",
-		"  2 ? sidebar ages          3m",
-		"      2 idle",
+		" ▌• fix scroll              8m",
+		"  └ • 2 working · 2 done",
+		"  ? sidebar ages            3m",
+		"  ○ 2 idle",
 		"  website",
-		"  1 ✓ hero copy            12m",
-		"  2 • image sizes           1m",
-		"  3 ✗ checkout              5m",
-		"      API error 529",
+		"  ✓ hero copy              12m",
+		"  • image sizes             1m",
+		"  ✗ checkout                5m",
+		"    API error 529",
 		"  api               on workbox",
-		"  1 ? rate limits          22m",
+		"  ? rate limits            22m",
 		"  studio          disconnected",
 	)
 	// The reason of one that failed stays longer than what another started.
 	busyDay(t, 14).shows(
 		"",
 		"  floe",
-		" ▌1 • fix scroll            8m",
-		"  2 ? sidebar ages          3m",
-		"      2 idle",
+		" ▌• fix scroll              8m",
+		"  ? sidebar ages            3m",
+		"  ○ 2 idle",
 		"  website",
-		"  1 ✓ hero copy            12m",
-		"  2 • image sizes           1m",
-		"  3 ✗ checkout              5m",
-		"      API error 529",
+		"  ✓ hero copy              12m",
+		"  • image sizes             1m",
+		"  ✗ checkout                5m",
+		"    API error 529",
 		"  api               on workbox",
-		"  1 ? rate limits          22m",
+		"  ? rate limits            22m",
 		"  studio          disconnected",
 	)
 }
@@ -156,25 +156,13 @@ func TestManyFinishedSubagentsAreCounted(t *testing.T) {
 			w.Agent.Tasks = append(w.Agent.Tasks, domain.Task{Description: fmt.Sprint("part ", i), State: domain.AgentIdle})
 		}
 	})
-	if got, want := c.sidebarText()[3:5], []string{"    ├ • still at it         2m", "    └ ✓ 4 done"}; !slices.Equal(got, want) {
+	if got, want := c.sidebarText()[3:5], []string{"  ├ • still at it           2m", "  └ ✓ 4 done"}; !slices.Equal(got, want) {
 		t.Errorf("subagents %q, want %q", got, want)
 	}
 }
 
-func TestNumbersLineUpPastNine(t *testing.T) {
-	c := sidebarlessClient(t, 120, 30)
-	c.relayout(agentlessSession)
-	c.send(eventMsg{event: domain.AgentsChanged{Agents: []domain.WindowInfo{
-		agentIn(2, "play", 9, 5, ago(working, time.Minute)), agentIn(2, "play", 10, 6, ago(blocked, time.Hour)),
-	}}})
-	c.relayout(agentlessSession)
-	if got, want := c.sidebarText()[1:4], []string{"  play", "   9 • claude               1m", "  10 ? claude               1h"}; !slices.Equal(got, want) {
-		t.Errorf("sidebar %q, want %q", got, want)
-	}
-}
-
 func TestTheSidebarHoldsAtEveryHeight(t *testing.T) {
-	names := []string{"fix scroll", "sidebar ages", "pane sizes", "4   claude", "hero copy", "image sizes", "checkout", "rate limits"}
+	names := []string{"fix scroll", "sidebar ages", "pane sizes", "○ claude", "hero copy", "image sizes", "checkout", "rate limits"}
 	last := 0
 	for h := 2; h <= 60; h++ {
 		f := busyDay(t, h)
@@ -250,7 +238,7 @@ func TestOneThatWentQuietIsNotCountedAsIdle(t *testing.T) {
 		agentIn(2, "play", 4, 8, ago(working, time.Hour)),
 	}}})
 	c.relayout(agentlessSession)
-	if got, want := c.sidebarText()[1:], []string{"  play", "  2 ~ claude                1h", "  4 • claude                1h", "      2 idle"}; !slices.Equal(got, want) {
+	if got, want := c.sidebarText()[1:], []string{"  play", "  ~ claude                  1h", "  • claude                  1h", "  ○ 2 idle"}; !slices.Equal(got, want) {
 		t.Errorf("sidebar %q, want %q", got, want)
 	}
 }
@@ -260,14 +248,14 @@ func TestAnAgentAtRestThatIsFocusedKeepsItsLine(t *testing.T) {
 	f.focus(3)
 	got := f.sidebarText()
 	// The only other one at rest has a line as good as a count.
-	if !slices.Contains(got, " ▌3   pane sizes           40m") || !slices.Contains(got, "  4   claude                1d") {
+	if !slices.Contains(got, " ▌○ pane sizes             40m") || !slices.Contains(got, "  ○ claude                  1d") {
 		t.Errorf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
 
 func TestSubagentsThatNeedSomeoneAreCountedFirst(t *testing.T) {
 	c := sidebarClient(t, 120, 7)
-	if got := c.sidebarText(); !slices.Contains(got, "    └ ? 1 asking · 1 working …") {
+	if got := c.sidebarText(); !slices.Contains(got, "  └ ? 1 asking · 1 working · …") {
 		t.Errorf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }

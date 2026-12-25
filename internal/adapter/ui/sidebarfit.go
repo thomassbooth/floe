@@ -3,7 +3,6 @@ package ui
 import (
 	"cmp"
 	"slices"
-	"strconv"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -29,9 +28,8 @@ type sidebarRow struct {
 	entry   sidebarEntry
 	agent   domain.Agent
 	focused bool
-	// stands is how many agents a rowIdle has, and digits how wide the numbers
-	// of windows are.
-	stands, digits int
+	// stands is how many agents a rowIdle has.
+	stands int
 
 	// What it gave up for want of room.
 	doneCounted, allCounted, merged, close bool
@@ -230,17 +228,11 @@ func leaveOut(rows []sidebarRow, room int) bool {
 // sidebarRows has nothing of the agents of a machine that is not connected.
 func (m Model) sidebarRows() []sidebarRow {
 	groups := map[*view][]sessionGroup{}
-	digits := 1
 	for _, v := range m.around() {
 		if m.several() && m.troubleOf(v) != "" {
 			continue
 		}
 		groups[v] = m.sessionGroups(v)
-		for _, g := range groups[v] {
-			for _, w := range g.windows {
-				digits = max(digits, len(strconv.Itoa(int(w.ID))))
-			}
-		}
 	}
 
 	var rows []sidebarRow
@@ -258,14 +250,14 @@ func (m Model) sidebarRows() []sidebarRow {
 			to := sidebarTarget{on: v, session: g.id}
 			rows = append(rows, sidebarRow{kind: rowSession, to: to, heading: m.sessionHeading(v, g), session: session})
 			for _, w := range g.windows {
-				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, digits, now), agent: w.Agent, focused: w.Focused}
+				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, now), agent: w.Agent, focused: w.Focused}
 				r.to.window = w.ID
 				// The time orders those that need someone, across machines.
 				r.agent.Since = agentAt{on: v, WindowInfo: domain.WindowInfo{Agent: w.Agent}}.since()
 				rows = append(rows, r)
 			}
 			to.idle = true
-			rows = append(rows, sidebarRow{kind: rowIdle, to: to, session: session, digits: digits})
+			rows = append(rows, sidebarRow{kind: rowIdle, to: to, session: session})
 		}
 	}
 	return rows

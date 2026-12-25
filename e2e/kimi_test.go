@@ -69,7 +69,7 @@ func TestKimiIsFollowedByItsHooks(t *testing.T) {
 	tm.waitStatusOf("1:1", "working")
 	hook(`{"hook_event_name":"PreToolUse","agent_id":"main","tool_name":"Agent","tool_call_id":"c2","tool_input":{"description":"Survey the tests","subagent_type":"explore","run_in_background":true}}`)
 	hook(`{"hook_event_name":"TurnStarted","agent_id":"agent-0","turn_id":0,"origin_kind":"system_trigger"}`)
-	tm.waitSidebar("    └ • Survey the tests")
+	tm.waitSidebar("  └ • Survey the tests")
 	hook(`{"hook_event_name":"Stop","agent_id":"main","turn_id":0}`)
 	tm.waitStatusOf("1:1", "working")
 	hook(`{"hook_event_name":"Stop","agent_id":"agent-0","turn_id":0}`)

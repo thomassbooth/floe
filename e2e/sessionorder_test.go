@@ -31,7 +31,7 @@ func TestDraggingASessionInTheSidebarReordersIt(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitSidebar(" ▌# • ")
+	tm.waitSidebar(" ▌• ")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)

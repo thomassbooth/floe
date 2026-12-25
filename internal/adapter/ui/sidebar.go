@@ -210,8 +210,7 @@ type sidebarEntry struct {
 	tasks, counted, count []string
 }
 
-// sidebarEntry leaves digits columns for the number of the window.
-func (m Model) sidebarEntry(w domain.WindowView, digits int, now time.Time) sidebarEntry {
+func (m Model) sidebarEntry(w domain.WindowView, now time.Time) sidebarEntry {
 	t := m.theme
 	panel := m.sidebarStyle()
 	bg := panel
@@ -221,7 +220,7 @@ func (m Model) sidebarEntry(w domain.WindowView, digits int, now time.Time) side
 	dim := bg.Foreground(t.BarDim)
 	rank := agentRank(w.Agent)
 	asks := rank == rankBlocked || rank == rankQuiet
-	number, label, age := dim, bg, dim
+	label, age := bg, dim
 	switch {
 	case asks:
 		label = bg.Foreground(t.Warn).Bold(true)
@@ -236,16 +235,15 @@ func (m Model) sidebarEntry(w domain.WindowView, digits int, now time.Time) side
 	}
 	bar := bg.Render(" ")
 	if w.Focused {
-		number = bg.Foreground(t.Accent).Bold(true)
 		bar = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	edge := panel.Render(" ")
-	indent := edge + bg.Render(strings.Repeat(" ", digits+2))
+	indent := edge + bg.Render(" ")
 	line := func(left, name string, style lipgloss.Style, right string, rightStyle lipgloss.Style) string {
 		return sidebarLine(left, name, style, right, rightStyle, bg)
 	}
 
-	name := edge + bar + number.Render(fmt.Sprintf("%*d", digits, w.ID)) + bg.Render(" ") + m.sidebarMarker(w.Agent, bg) + bg.Render(" ")
+	name := edge + bar + m.sidebarMarker(w.Agent, bg) + bg.Render(" ")
 	e := sidebarEntry{name: line(name, windowName(w), label, agentAge(w.Agent.Since, now), age)}
 	if message := oneLine(w.Agent.Message); message != "" && w.Agent.Failed {
 		left := indent + bg.Render("  ")
@@ -313,27 +311,23 @@ func sidebarLine(left, name string, style lipgloss.Style, right string, rightSty
 	return fill(left+style.Render(shorten(name, room)), rightStyle.Render(right)+bg.Render(" "), bg)
 }
 
-// sidebarMarker is plain for an agent that works or is done, so that color is
-// left for those that need someone, and blank for one at rest.
 func (m Model) sidebarMarker(a domain.Agent, bg lipgloss.Style) string {
-	look, ok := titleMarker(a, m.theme)
-	switch {
-	case !ok && a.State == domain.AgentQuiet:
-		return bg.Foreground(m.theme.BarDim).Render(quietMarker)
-	case !ok:
-		return bg.Render(" ")
-	case look.marker == workingMarker, look.marker == doneMarker:
-		return bg.Render(look.marker)
-	}
-	return bg.Foreground(look.color).Bold(look.bold).Render(look.marker)
+	look, _ := lookOf(a, m.theme)
+	return m.renderMarker(look, bg)
 }
 
 func (m Model) taskMarker(task domain.Task, bg lipgloss.Style) string {
-	if task.State == domain.AgentWorking {
-		return bg.Render(workingMarker)
+	return m.renderMarker(taskLook(task, m), bg)
+}
+
+// renderMarker spins the marker of one at work. Only that one moves, so motion
+// always means work is going on.
+func (m Model) renderMarker(look agentLook, bg lipgloss.Style) string {
+	marker := look.marker
+	if marker == workingMarker && m.animate {
+		marker = spinnerAt(m.now())
 	}
-	look := taskLook(task, m)
-	return bg.Foreground(look.color).Bold(look.bold).Render(look.marker)
+	return bg.Foreground(look.color).Bold(look.bold).Render(marker)
 }
 
 // oneLine has a message of several lines on one.
@@ -417,8 +411,8 @@ func (m Model) drawSidebar(scr uv.Screen) {
 
 type sidebarTickMsg struct{ due time.Time }
 
-// tickSidebar redraws when an age in the sidebar, or on the frame of a waiting
-// agent's window, next changes, and no sooner.
+// tickSidebar redraws when a spinner or an age in the sidebar, or the age on the
+// frame of a waiting agent's window, next changes, and no sooner.
 func (m *Model) tickSidebar() tea.Cmd {
 	now := m.now()
 	var next time.Time
@@ -429,6 +423,11 @@ func (m *Model) tickSidebar() tea.Cmd {
 		due := func(a domain.Agent) {
 			if !a.Active() || m.sessionX == 0 && a.State != domain.AgentBlocked {
 				return
+			}
+			if m.sessionX > 0 && m.animate && spins(a) {
+				if at := nextSpin(now); next.IsZero() || at.Before(next) {
+					next = at
+				}
 			}
 			ages := []time.Time{a.Since}
 			if m.sessionX > 0 {

@@ -45,7 +45,7 @@ func TestTheAgentsWithAPluginAreFollowed(t *testing.T) {
 			tm.waitStatusOf("1:1", kind+"  working")
 			until(`"asked"`)
 			tm.waitStatusOf("1:1", kind+"  blocked")
-			tm.waitSidebar("    └ ? Survey please run")
+			tm.waitSidebar("  └ ? Survey please run")
 			tm.waitAsks("shell: touch probe-file")
 			t.Logf("asking:\n%s", tm.screen())
 			until(`"settled"`)
