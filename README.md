@@ -554,7 +554,7 @@ what `sudo` runs:
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
 | Droid | `droid` | yes | - | yes | - |
-| Grok CLI | `grok` | yes | - | yes | - |
+| Grok CLI | `grok` | yes | - | yes | yes |
 | Hermes Agent | `hermes` | yes | - | - | - |
 | Kilo Code CLI | `kilo` | yes | - | yes | - |
 | Kimi Code CLI | `kimi` | yes | - | yes | - |
@@ -577,7 +577,8 @@ what `sudo` runs:
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
   questions, with its hooks installed. For OpenCode that takes version 2. For Codex
   it is permission to run a command, once floe knows which conversation its window
-  shows, see below.
+  shows, see below. For Grok it is xAI's Grok Build only: commands, and questions with
+  one answer to pick.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -844,6 +845,10 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   anything but running a command and, in Claude Code, writing or editing a file.
   An option with `in_window` can only be picked in the window. `dir` says where a
   command would run if the agent's own dialog does not, as in Codex.
+- Grok is answered by typing too, with the same checks. Allowing a command always, or
+  everything from then on, can only be done in its window, and so can its edits, as it
+  shows no more of them than the file. In a small window it leaves out rows without
+  saying so, and then floe leaves out `question`.
 - OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would

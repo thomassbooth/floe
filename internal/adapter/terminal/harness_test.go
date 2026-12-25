@@ -19,6 +19,7 @@ import (
 var callHooks = map[string]string{
 	harness.Claude: `{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
 	harness.Codex:  `{"hook_event_name":"PreToolUse","session_id":"s","turn_id":"t","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
+	harness.Grok:   `{"hook_event_name":"PreToolUse","sessionId":"s","toolName":"run_terminal_command","toolUseId":"c","toolInput":{"command":"ls","description":"List"},"cwd":"/w"}`,
 }
 
 func TestTheTablesAreOfKnownHarnesses(t *testing.T) {

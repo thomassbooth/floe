@@ -912,6 +912,10 @@ to hooks. As its documentation has it (1.6.3):
   one tells that whatever was asked is settled.
 - With a leader (`grok agent leader`), one process runs the hooks of several
   windows, and nothing says which, so floe goes by the screens of those.
+- A command always starts in the hook's `cwd`, wherever the one before it went (tried
+  with 1.0.45 and 1.0.116). Its card does not say so, nor that it runs in the
+  background, so `GrokCall` tells both, and gives no call that has an argument it does
+  not know.
 
 Letta Code has no adapter but a mod (`adapter/hooks/letta_mod.mjs`), JavaScript
 that Letta runs in its own process, which writes to `floe agent observe`. Its
@@ -1276,6 +1280,26 @@ against:
   the command, but options can be missing without a sign, so the last has to be a
   "No". And a wrapped option drops the space it was wrapped at, or had none, as
   after a `/`, so what "commands that start with" allows is told by the command.
+- Grok Build's commands and questions, for answering them: screens, keys and hooks of
+  1.0.116 and 1.0.45 running in floe's terminal with a stand-in for its model. What
+  shapes its reader (`adapter/terminal/dialog_grok.go`) and driver
+  (`agentdialog/grok.go`):
+  - What a number does differs between versions and between commands. 1 approves
+    everything from then on in 1.0.45, and in 1.0.116 that option is last and has no
+    number, which the others skip. So the driver goes by labels alone.
+  - A window that is too small hides options, the title or the command without a sign.
+    So the title and the option that approves everything have to be there, and every
+    number be accounted for. The title is hidden
+    before what Auto-review said of the command is.
+  - 1.0.45 does not mark a command's rows, so one can imitate the options.
+  - A digit answers a question and goes on to the next, and after the last submits them
+    all, with those left open dropped. So floe goes back to the first. The cursor shows
+    only by its color, but the footer says `Enter:edit` on the row to type in, where a
+    digit would be text.
+  - Where several answers can be picked, a digit ticks one in 1.0.116 and submits in
+    1.0.45, and both look the same, so floe does not answer those.
+  - grok-dev has the same program name. It runs none of floe's hooks, and nothing it
+    draws fits the reader.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`. Its questions and forms: `request_user_input` and
