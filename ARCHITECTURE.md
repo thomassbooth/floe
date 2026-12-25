@@ -388,9 +388,15 @@ the server holds the programs of every window and reads whatever they print
 when its window is closed, and the pane's exit carries an error that says floe
 failed, which the service shows like that of a program that could not start.
 The watcher's look at one pane is contained too, but ends nothing: the pane is
-sound, so it only keeps the title and state it last had. A panic in the actor,
-or in what a caller does with a pane on its own goroutine, such as copying its
-screen, still ends the server.
+sound, so it only keeps the title and state it last had.
+
+On the actor, the work that only follows what agents do is contained as well
+(`service/agent_contain.go`): taking in what one reported, reading the
+screens, and putting what came of it on the windows. A panic there is logged
+and that piece of work is dropped, so what floe shows of the agents may be
+wrong until it is next told, while the layout and what is saved are as they
+were. Any other panic in the actor, or in what a caller does with a pane on
+its own goroutine, such as copying its screen, still ends the server.
 
 ## A script's command
 

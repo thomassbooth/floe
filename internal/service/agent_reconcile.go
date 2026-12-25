@@ -348,16 +348,22 @@ func (r *reconcileService) tick() {
 	r.schedule()
 }
 
+// maxCorrections is more than one look at a screen has ever needed. Without
+// an end, two corrections that each undid the other would hold the actor,
+// and with it every window, for good.
+const maxCorrections = 8
+
 // settle corrects all that needs no more than the time held, as one thing can
 // show another: a turn cut short while it asked.
 func (r *reconcileService) settle(pane domain.PaneID, held time.Duration) {
-	for {
+	for range maxCorrections {
 		f := r.amiss(pane)
 		grace := r.grace(pane, f)
 		if f == (finding{}) || grace > held || !r.correct(pane, f, r.now().Add(-grace)) {
 			return
 		}
 	}
+	log.Printf("agent in pane %d: its screen still says otherwise after %d corrections, so left it", pane, maxCorrections)
 }
 
 // correct reports whether it changed anything. What it says counts as of a time
