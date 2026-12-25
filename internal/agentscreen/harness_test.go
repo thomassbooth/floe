@@ -117,6 +117,7 @@ func TestTheDocsSayWhatFloeCanDoWithEachHarness(t *testing.T) {
 		}
 		return "-"
 	}
+	var answered, followed, seen []string
 	var want strings.Builder
 	want.WriteString("| Agent | Name | Screen | Title | Hooks | Answers |\n|---|---|---|---|---|---|\n")
 	for _, h := range harness.All() {
@@ -138,12 +139,27 @@ func TestTheDocsSayWhatFloeCanDoWithEachHarness(t *testing.T) {
 		_, typed := DriverFor(h.Name)
 		fmt.Fprintf(&want, "| %s | `%s` | %s | %s | %s | %s |\n",
 			h.Product, h.Name, screen, strings.Join(title, ", "), yes(hooked), yes(typed || hook.Answers))
+		switch {
+		case typed || hook.Answers:
+			answered = append(answered, h.Product)
+		case hooked:
+			followed = append(followed, h.Product)
+		default:
+			seen = append(seen, h.Product)
+		}
 	}
-	doc, err := os.ReadFile("../../docs/coding-agents.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(doc), "\n\n"+want.String()+"\n") {
-		t.Errorf("the table in docs/coding-agents.md should be:\n\n%s", want.String())
+	short := fmt.Sprintf("| floe can | Agents |\n|---|---|\n"+
+		"| Follow them exactly and answer them | %s |\n"+
+		"| Follow them exactly | %s |\n"+
+		"| Tell from the screen how they are doing | %s |\n",
+		strings.Join(answered, ", "), strings.Join(followed, ", "), strings.Join(seen, ", "))
+	for file, table := range map[string]string{"docs/coding-agents.md": want.String(), "README.md": short} {
+		doc, err := os.ReadFile("../../" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(doc), "\n\n"+table+"\n") {
+			t.Errorf("the table in %s should be:\n\n%s", file, table)
+		}
 	}
 }
