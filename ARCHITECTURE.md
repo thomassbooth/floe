@@ -1410,10 +1410,9 @@ against:
   is assumed.
 
 Only the rules for Claude Code were checked against the program as it ran, so
-they alone are marked `seen`. OpenCode 2.5.1 was run too, but for its plugin and
-not its screens, and OMP 19.8.14 for its extension and the screens on which it asks. To mark another, capture its screens at rest, at work and asking,
-not its screens, and Kilo Code 7.11.3 mostly for how it asks. To mark another, capture its screens at rest, at work and asking,
-and add them to `seenScreens`. Where a rule fails to match, the agent shows as
+they alone are marked `seen`. Others were run too, but for their hooks or plugin and
+the screens on which they ask, and not for the rest. To mark another, capture its
+screens at rest, at work and asking, and add them to `seenScreens`. Where a rule fails to match, the agent shows as
 `quiet` or by whether its screen changes.
 
 ## Why the split was cheap

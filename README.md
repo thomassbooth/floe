@@ -614,10 +614,9 @@ With these floe also knows the subagents that most of them start, with what each
 was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
-install again to add those for subagents, permission and interrupts. For
-OpenCode, `floe agent install opencode` has to be run again before floe can answer
-it. So has `floe agent install omp` for OMP.
-it. For Kilo Code that is `floe agent install kilo`, and then a restart of Kilo Code.
+install again to add those for subagents, permission and interrupts.
+Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
+each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
