@@ -27,8 +27,9 @@ const (
 )
 
 func connect(path string) (net.Conn, error) {
-	if conn, err := socket.Dial(path); err == nil {
-		return conn, nil
+	conn, err := socket.Dial(path)
+	if err == nil || errors.Is(err, socket.ErrUnsafe) {
+		return conn, err
 	}
 	if err := startServer(); err != nil {
 		return nil, err
@@ -38,8 +39,8 @@ func connect(path string) (net.Conn, error) {
 	deadline := time.Now().Add(startTimeout)
 	for {
 		conn, err := socket.Dial(path)
-		if err == nil {
-			return conn, nil
+		if err == nil || errors.Is(err, socket.ErrUnsafe) {
+			return conn, err
 		}
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("connect to the floe server: %w", err)
