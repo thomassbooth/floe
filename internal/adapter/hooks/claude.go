@@ -51,7 +51,8 @@ type ClaudeInput struct {
 	SessionID        string `json:"session_id"`
 	// PromptID is one per turn. A subagent's hooks have its parent's.
 	PromptID string `json:"prompt_id"`
-	// Error and LastMessage say why a turn failed.
+	// Error says why a turn failed. LastMessage does too, and is otherwise the last
+	// thing said in it.
 	Error       string `json:"error"`
 	LastMessage string `json:"last_assistant_message"`
 	// Dir follows the agent as it changes directory, which its process does

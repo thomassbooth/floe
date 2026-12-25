@@ -4,7 +4,7 @@
 {"conversation":"s1","event":"asked","turn":"1","request":"ask-1","kind":"input","text":"Allow make?"}
 {"conversation":"s1","event":"settled","request":"ask-1"}
 {"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_1","tool":"bash"}
-{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed"}
+{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed","said":"It is\ntwo."}
 {"conversation":"s1","event":"turn_started","turn":"2"}
 {"conversation":"s1","event":"turn_ended","turn":"2","how":"failed","why":"529 overloaded"}
 {"conversation":"s1","event":"turn_started","turn":"3"}

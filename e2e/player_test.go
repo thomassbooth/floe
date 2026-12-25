@@ -480,6 +480,16 @@ func (tm *term) runtime() string {
 // it, do as r says. If there is none in that pane, it starts one outside.
 func (tm *term) play(name string, r playerRequest) string {
 	tm.t.Helper()
+	got := tm.tryPlay(name, r)
+	if got.Failed {
+		tm.t.Fatalf("player %s: %+v: %s%s", name, r, got.Out, got.Err)
+	}
+	return got.Out
+}
+
+// tryPlay is play for what may fail.
+func (tm *term) tryPlay(name string, r playerRequest) playerReply {
+	tm.t.Helper()
 	path := playerSocket(tm.runtime(), name)
 	conn, err := net.Dial("unix", path)
 	if err != nil {
@@ -497,10 +507,7 @@ func (tm *term) play(name string, r playerRequest) string {
 	if err := errors.Join(json.NewEncoder(conn).Encode(r), json.NewDecoder(conn).Decode(&got)); err != nil {
 		tm.t.Fatalf("player %s: %+v: %v", name, r, err)
 	}
-	if got.Failed {
-		tm.t.Fatalf("player %s: %+v: %s%s", name, r, got.Out, got.Err)
-	}
-	return got.Out
+	return got
 }
 
 func (tm *term) startOutside(name string) {

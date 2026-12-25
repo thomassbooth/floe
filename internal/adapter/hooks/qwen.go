@@ -122,7 +122,7 @@ func readQwen(data []byte) (Report, error) {
 		// Only its usual interface tells when it comes to rest.
 		say(lifecycle.PromptTaken{EndUnsaid: true})
 	case "Stop":
-		say(lifecycle.TurnEnded{How: agent.Completed})
+		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 		if running, ok := in.running(); ok {
 			say(lifecycle.ChildrenLeft{Running: running})
 		}

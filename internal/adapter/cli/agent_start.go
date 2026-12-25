@@ -96,7 +96,8 @@ func (a *App) startAgent(args []string) error {
 	if err := describe(err, win, "to be ready for a prompt; "+notReadyHint(win.Agent)); err != nil {
 		return err
 	}
-	return conn.prompt(win, windows, *prompt, *wait, defaultStartTimeout, 0)
+	_, err = conn.prompt(win, windows, domain.PromptAgent{Text: *prompt, Follow: *wait}, defaultStartTimeout, 0)
+	return err
 }
 
 func notReadyHint(a domain.Agent) string {

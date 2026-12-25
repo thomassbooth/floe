@@ -297,7 +297,7 @@ func TestClaudeObservations(t *testing.T) {
 		{"stopping a command", stoppedCommand, []lifecycle.Observation{{Who: lead, What: lifecycle.ToolEnded{Call: "x"}}, {Who: lead, What: lifecycle.Settled{Call: "x"}}}},
 		{"a turn that ends with a subagent in the background", backgroundStop, []lifecycle.Observation{
 			{Who: lead, What: lifecycle.ChildrenLeft{Running: []string{"bg1"}}},
-			{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed}},
+			{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed, Said: "# Started\n\nThe survey runs in the background."}},
 		}},
 		{"a turn that ends in an older version", `{"session_id":"b57ca5ae","hook_event_name":"Stop"}`,
 			[]lifecycle.Observation{{Who: lead, What: lifecycle.TurnEnded{How: agent.Completed}}}},

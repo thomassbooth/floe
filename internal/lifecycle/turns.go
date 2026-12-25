@@ -150,6 +150,9 @@ func (t *turnTracker) end(o Observation, how TurnEnded) bool {
 		known := t.remember(o.Turn)
 		if o.At.After(known.ended) {
 			known.ended, known.how = o.At, how
+			if known.number != 0 {
+				known.how.Said = "" // only for a turn whose start is yet to come
+			}
 		}
 		if known.number != t.last && (t.name != "" || known.number != 0) {
 			return false

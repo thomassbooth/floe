@@ -113,19 +113,26 @@ local on = {
     say({ event = "TurnStart", session_id = data.session_id })
   end,
   TurnEnd = function(data)
+    local said = session(data.session_id).said
     sessions[data.session_id] = nil
-    say({ event = "TurnEnd", session_id = data.session_id, reason = data.reason })
+    say({ event = "TurnEnd", session_id = data.session_id, reason = data.reason, text = said })
   end,
   TurnError = function(data)
     sessions[data.session_id] = nil
     say({ event = "TurnError", session_id = data.session_id, text = data.message })
   end,
   TurnComplete = function(data)
+    local texts = {}
     for _, part in ipairs(data.message and data.message.content or {}) do
+      if part.type == "text" and type(part.text) == "string" then
+        texts[#texts + 1] = part.text
+      end
       if part.type == "tool_use" and part.name == "question" then
         questions[part.id] = part.input
       end
     end
+    -- Each step of a turn ends with this, and the last one's text is the answer.
+    session(data.session_id).said = #texts > 0 and table.concat(texts, "\n") or nil
   end,
   ToolStart = function(data)
     local event = { event = "ToolStart", session_id = data.session_id, tool_id = data.tool_id, tool = data.tool, cwd = maki.uv.cwd() }

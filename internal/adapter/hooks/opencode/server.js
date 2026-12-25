@@ -103,14 +103,17 @@ function hear({ type, properties: d }, client, asks) {
       break
     case "message.updated":
       if (d.info.role !== "assistant") return
+      if (agent.get(id)?.running) agent.say(id, d.info.id)
       if (d.info.error) ends.set(id, endOf(d.info.error))
       else if (d.info.time?.completed && d.info.finish && !["tool-calls", "unknown"].includes(d.info.finish))
         ends.set(id, { how: "completed" })
       break
     case "message.part.updated": {
       const { type, callID, tool, state } = d.part
-      if (type !== "tool") return
       const known = agent.get(id)
+      // The user's own text has parts too, of another message.
+      if (type === "text" && known?.said?.message === d.part.messageID) agent.say(id, d.part.messageID, d.part.id, d.part.text)
+      if (type !== "tool") return
       if (state.status === "completed" || state.status === "error") {
         calls.get(id)?.delete(callID)
         agent.toolOver(id, callID)

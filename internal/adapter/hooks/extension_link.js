@@ -129,7 +129,16 @@ function endOf(messages) {
 		case "aborted":
 			return { how: "interrupted" };
 	}
-	return { how: "completed" };
+	return { how: "completed", said: saidIn(last) };
+}
+
+// MOST_SAID keeps a line within what floe takes, however its text is escaped.
+const MOST_SAID = 1 << 15;
+
+function saidIn(message) {
+	const parts = Array.isArray(message?.content) ? message.content : [];
+	const text = parts.filter((p) => p?.type === "text").map((p) => p.text);
+	return text.join("\n").slice(0, MOST_SAID) || undefined;
 }
 
 // follow keeps track of what floe was told of the session a window shows.

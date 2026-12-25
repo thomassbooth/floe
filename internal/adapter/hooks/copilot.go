@@ -63,25 +63,27 @@ func copilotHooks() []byte {
 // copilotInput is the part of a hook's stdin that floe reads. subagentStart
 // and, by the docs, notifications have fields in camelCase.
 type copilotInput struct {
-	Event        string          `json:"hook_event_name"`
-	SessionID    string          `json:"session_id"`
-	SessionCamel string          `json:"sessionId"`
-	Dir          string          `json:"cwd"`
-	Reason       string          `json:"reason"`
-	Message      string          `json:"message"`
-	Notification string          `json:"notification_type"`
-	AgentID      string          `json:"agent_id"`
-	AgentIDCamel string          `json:"agentId"`
-	Parent       string          `json:"parent_agent_id"`
-	ParentCamel  string          `json:"parentAgentId"`
-	AgentName    string          `json:"agent_name"`
-	AgentCamel   string          `json:"agentName"`
-	ToolName     string          `json:"tool_name"`
-	ToolUseID    string          `json:"tool_use_id"`
-	Recoverable  bool            `json:"recoverable"`
-	ErrorContext string          `json:"error_context"`
-	ToolInput    json.RawMessage `json:"tool_input"`
-	Error        json.RawMessage `json:"error"`
+	Event           string          `json:"hook_event_name"`
+	SessionID       string          `json:"session_id"`
+	SessionCamel    string          `json:"sessionId"`
+	Dir             string          `json:"cwd"`
+	Transcript      string          `json:"transcript_path"`
+	TranscriptCamel string          `json:"transcriptPath"`
+	Reason          string          `json:"reason"`
+	Message         string          `json:"message"`
+	Notification    string          `json:"notification_type"`
+	AgentID         string          `json:"agent_id"`
+	AgentIDCamel    string          `json:"agentId"`
+	Parent          string          `json:"parent_agent_id"`
+	ParentCamel     string          `json:"parentAgentId"`
+	AgentName       string          `json:"agent_name"`
+	AgentCamel      string          `json:"agentName"`
+	ToolName        string          `json:"tool_name"`
+	ToolUseID       string          `json:"tool_use_id"`
+	Recoverable     bool            `json:"recoverable"`
+	ErrorContext    string          `json:"error_context"`
+	ToolInput       json.RawMessage `json:"tool_input"`
+	Error           json.RawMessage `json:"error"`
 }
 
 type copilotToolInput struct {
@@ -176,7 +178,7 @@ func (in copilotInput) observations() []lifecycle.Observation {
 		}
 	case "Stop":
 		who.Conversation = in.SessionID
-		say(lifecycle.TurnEnded{How: agent.Completed})
+		say(lifecycle.TurnEnded{How: agent.Completed, Said: lastSaid(cmp.Or(in.Transcript, in.TranscriptCamel), copilotEntry)})
 	case "SessionEnd":
 		// Copilot goes on after /clear, so its end is for its process to tell.
 		if in.Reason == "error" {

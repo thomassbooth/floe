@@ -773,6 +773,7 @@ Scripts and other agents can drive agents too:
 floe agent list                    # every agent, its window and status
 floe agent start --no-focus --worktree fix-login --prompt "fix the login bug" -- claude
 floe agent prompt main:3 "now add a test" --wait
+floe agent ask main:3 "which port does it use?"  # wait, and print only its answer
 floe agent wait main:3 --until blocked
 floe agent answer main:3 --id ID 2 # pick the second option of its question
 floe agent read main:3 --lines 20  # the text on its screen
@@ -808,6 +809,15 @@ follows the very turn that the prompt starts, or the one that takes it in, so on
 typed while the agent still works is waited for as well. If that turn ends and no
 other starts within two seconds, it took the prompt in. Any other agent is judged
 by the changes of its state.
+
+`ask` prompts the agent, waits as `prompt --wait` does and prints the last thing it
+says, so one agent can ask another what it knows. An agent that is asked by
+another is told who asks, that it is not you, and to change nothing for it. It cannot
+ask others until it has answered, so agents never wait for each other in a circle.
+Claude Code's skill has it ask questions on its own when another agent would know, but give
+others work only if you say so. An agent whose hooks do not hand over what it said
+has the text on its screen printed instead, and a line on stderr says so.
+[Which do](docs/agents.md#asking-an-agent) is listed for each.
 
 `events --steps` also prints what each agent and subagent does, for scripts that
 need more than its state:

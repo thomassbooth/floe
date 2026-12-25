@@ -716,6 +716,8 @@ date:
   ended before the prompt was typed, it plays no part. The server does this, as
   only it knows when it typed, and sees what happens and what the window shows in
   one order. It sends `PromptFollowed` to the client that asked.
+  At the end that has what the agent last `Said`, which goes to no one else and is
+  not kept: `floe agent ask` prints it.
 - The wait still ends once the whole team rests, `wakeGrace` included, and not
   with the turn: what subagents find is part of the work, and wakes the agent to
   take it in. For an agent that does not report its turns (`Reports.Events`), or

@@ -63,13 +63,14 @@ type line struct {
 	Background   bool     `json:"background"`
 	How          string   `json:"how"`
 	Why          string   `json:"why"`
+	Said         string   `json:"said"`
 	State        string   `json:"state"`
 	Running      []string `json:"running"`
 	Answerable   bool     `json:"answerable"`
 	Items        []item   `json:"items"`
 	Answer       string   `json:"answer"`
 
-	said     []lifecycle.Observation
+	claims   []lifecycle.Observation
 	question *domain.Question
 	passed   *domain.AnswerPassed
 }
@@ -129,7 +130,7 @@ func Read(data []byte, conversation string) (Event, error) {
 	if err != nil {
 		return Event{}, fmt.Errorf("%s: %w", l.Event, err)
 	}
-	out.Observations, out.Question, out.Passed = l.said, l.question, l.passed
+	out.Observations, out.Question, out.Passed = l.claims, l.question, l.passed
 	return out, nil
 }
 
@@ -195,7 +196,7 @@ func (l *line) who() lifecycle.Origin {
 }
 
 func (l *line) add(who lifecycle.Origin, turn string, what lifecycle.Claim) {
-	l.said = append(l.said, lifecycle.Observation{Who: who, Turn: turn, What: what})
+	l.claims = append(l.claims, lifecycle.Observation{Who: who, Turn: turn, What: what})
 }
 
 func (l *line) say(what lifecycle.Claim) { l.add(l.who(), l.Turn, what) }
@@ -247,7 +248,7 @@ func (l *line) end() (lifecycle.TurnEnded, error) {
 	how, err := oneOf("how", l.How, map[string]agent.TurnState{
 		"": agent.EndUnknown, "completed": agent.Completed, "failed": agent.Failed, "interrupted": agent.Interrupted,
 	})
-	return lifecycle.TurnEnded{How: how, Why: l.Why}, err
+	return lifecycle.TurnEnded{How: how, Why: l.Why, Said: l.Said}, err
 }
 
 // call is the tool's name for a harness without IDs for its calls.

@@ -47,6 +47,7 @@ type cursorInput struct {
 	Version      string   `json:"cursor_version"`
 	Roots        []string `json:"workspace_roots"`
 	Status       string   `json:"status"`
+	Transcript   string   `json:"transcript_path"`
 	SubagentID   string   `json:"subagent_id"`
 	SubagentType string   `json:"subagent_type"`
 	Task         string   `json:"task"`
@@ -100,7 +101,11 @@ func readCursor(data []byte) (Report, error) {
 		case "error":
 			how = agent.Failed
 		}
-		say(lifecycle.TurnEnded{How: how})
+		end := lifecycle.TurnEnded{How: how}
+		if how == agent.Completed {
+			end.Said = lastSaid(in.Transcript, roleEntry)
+		}
+		say(end)
 	case "sessionEnd":
 		say(lifecycle.Ended{Reason: agent.Finished})
 	}

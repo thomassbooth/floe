@@ -54,6 +54,8 @@ export default function activate(letta) {
 	on(events.turns, "turn_end", (event) => ({
 		event: "turn_ended",
 		how: event.stopReason === "end_turn" ? "completed" : undefined,
+		// floe refuses a line that is too long, and would miss the end of the turn.
+		said: event.assistantMessage?.slice(0, 1 << 15),
 	}));
 
 	return () => {

@@ -72,6 +72,8 @@ type PromptFollowed struct {
 	Over bool
 	// Agent is the window's agent as it was then.
 	Agent Agent
+	// Said is the last thing the agent said, once Over, if its harness tells.
+	Said string
 }
 
 // PassAnswer asks the client that told of a request to pass the answer on to the

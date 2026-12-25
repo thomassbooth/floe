@@ -89,7 +89,7 @@ A whole turn, with a question:
 {"event":"asked","conversation":"c1","turn":"t1","request":"r1","kind":"permission","text":"Run make?","call":"x1"}
 {"event":"settled","conversation":"c1","request":"r1"}
 {"event":"tool_ended","conversation":"c1","turn":"t1","call":"x1"}
-{"event":"turn_ended","conversation":"c1","turn":"t1","how":"failed","why":"API overloaded"}
+{"event":"turn_ended","conversation":"c1","turn":"t1","how":"completed","said":"It builds now."}
 ```
 
 A subagent that starts another, which asks something:
@@ -111,7 +111,7 @@ Leave out what you do not know. It is never guessed for you.
 | `started` | the agent runs, or took up another conversation. Optional: whatever else begins shows that too | |
 | `ended` | the agent is gone. With `--pid`, floe also sees that for itself, and more news brings the agent back | |
 | `turn_started` | it was given something to do. During a turn that joins it | `turn`, `end_unsaid`: whether the end of the turn can go without a word, as when nothing tells of an interrupt |
-| `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed |
+| `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed, `said`: the last message of a completed turn, which `floe agent ask` prints |
 | `tool_started` | a tool call began. It belongs to a turn, so say that one started first | `call`, `tool`, `turn` |
 | `tool_ended` | the call is over, however it went. That settles what was asked about it | `call`, `tool`, `turn` |
 | `asked` | the agent waits for a person | `request`, `kind`: `permission` or `input`, `text`, `call` it is about, `turn`; `answerable` and `items` to [let floe answer](#letting-floe-answer) |

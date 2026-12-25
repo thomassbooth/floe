@@ -13,6 +13,7 @@ import (
 // KimiInput is the part of a Kimi Code hook's stdin that floe reads.
 type KimiInput struct {
 	Event     string `json:"hook_event_name"`
+	Response  string `json:"response_text"`
 	SessionID string `json:"session_id"`
 	Dir       string `json:"cwd"`
 	Client    string `json:"client_type"`
@@ -137,7 +138,7 @@ func KimiObservations(in KimiInput) []lifecycle.Observation {
 		}
 		say(lifecycle.ToolEnded{Call: call})
 	case "Stop":
-		ended(lifecycle.TurnEnded{How: agent.Completed}, agent.Finished)
+		ended(lifecycle.TurnEnded{How: agent.Completed, Said: in.Response}, agent.Finished)
 	case "StopFailure":
 		ended(lifecycle.TurnEnded{How: agent.Failed, Why: in.ErrorMessage}, agent.Crashed)
 	case "Interrupt":

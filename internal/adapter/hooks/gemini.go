@@ -48,6 +48,7 @@ const geminiDialogs = "dialog"
 
 type geminiInput struct {
 	Event        string          `json:"hook_event_name"`
+	Response     string          `json:"prompt_response"`
 	SessionID    string          `json:"session_id"`
 	Dir          string          `json:"cwd"`
 	ToolName     string          `json:"tool_name"`
@@ -93,7 +94,7 @@ func readGemini(data []byte) (Report, error) {
 			say(lifecycle.Asked{Request: geminiDialogs, Kind: agent.Permission, Text: "Gemini CLI needs your permission"})
 		}
 	case "AfterAgent":
-		say(lifecycle.TurnEnded{How: agent.Completed})
+		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.Response})
 	case "SessionEnd":
 		// It goes on after /clear, and otherwise its process tells.
 		say(lifecycle.TurnEnded{How: agent.Interrupted})

@@ -1,0 +1,14 @@
+{"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
+{"prompt":"ses_a"}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_0","sessionID":"ses_a","role":"user","time":{"created":1}}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_0","type":"text","sessionID":"ses_a","messageID":"msg_0","text":"How many?"},"time":1}}
+{"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","time":{"created":1}}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_1","type":"text","sessionID":"ses_a","messageID":"msg_1","text":"Let me look."},"time":1}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","time":{"created":1},"finish":"tool-calls"}}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_2","sessionID":"ses_a","role":"assistant","time":{"created":1}}}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_2","type":"text","sessionID":"ses_a","messageID":"msg_2","text":""},"time":1}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_2","type":"text","sessionID":"ses_a","messageID":"msg_2","text":"It is\ntwo."},"time":1}}
+{"id":"evt_1","type":"message.part.updated","properties":{"sessionID":"ses_a","part":{"id":"prt_3","type":"text","sessionID":"ses_a","messageID":"msg_2","text":"Or three."},"time":1}}
+{"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_2","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_a"}}

@@ -105,6 +105,8 @@ func (in AntigravityInput) stopped(t *told) {
 		end.How = agent.Interrupted
 	case "":
 		end.How = agent.EndUnknown
+	default:
+		end.Said = lastSaid(in.Transcript, antigravityEntry)
 	}
 	t.say(end)
 	// A message can wake a subagent up again, which brings it back.

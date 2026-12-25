@@ -26,6 +26,8 @@ type Happening struct {
 	Turn string
 	// Tool is that of a call that began or ended.
 	Tool string
+	// Said is the last thing the agent said in a turn that ended, if known.
+	Said string
 	// Moved is set where nothing happened to the agent itself: it only came to be
 	// known whose child it is, and goes on there as another execution.
 	Moved bool

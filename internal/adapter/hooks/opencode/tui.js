@@ -125,6 +125,9 @@ function follow(ctx) {
         heard.add(id)
         agent.rest(id, "interrupted")
         break
+      case "session.text.ended":
+        agent.say(id, d.assistantMessageID, d.ordinal, d.text)
+        break
       case "session.tool.input.started":
         agent.tool(id, d.id, d.name)
         break

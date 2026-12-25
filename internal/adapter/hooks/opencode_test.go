@@ -64,8 +64,11 @@ var opencodeRecordings = []struct {
 		},
 		"question-answered-then-dismissed": {"idle turn 0", "working turn 1", "input turn 1", "working turn 1", "idle turn 1", "working turn 2", "input turn 2", "working turn 2", "idle turn 2"},
 		"turn-fails":                       {"idle turn 0", "working turn 1", "failed turn 1"},
+		// Not captured, but shaped as the events in the program are.
+		"answers": {"idle turn 0", "working turn 1", "idle turn 1", "working turn 2", "idle turn 2", "working turn 3", "idle turn 3"},
 	}},
 	{"opencode-1-by-source", "server", map[string][]string{
+		"answers":                   {"idle turn 0", "working turn 1", "idle turn 1"},
 		"another-session-prompted":  {"idle turn 0", "working turn 1", "idle turn 1", "working turn 2", "idle turn 2", "working turn 3", "idle turn 3"},
 		"fails-after-a-recovery":    {"idle turn 0", "working turn 1", "idle turn 1", "working turn 2", "failed turn 2"},
 		"interrupted-at-a-question": {"idle turn 0", "working turn 1", "input turn 1", "idle turn 1"},

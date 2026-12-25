@@ -123,14 +123,33 @@ permission and subagents. What is different:
 - **Qoder** does not say when a subagent in the background is stopped, so one no
   longer shows once the turn that started it is over.
 
+## Asking an agent
+
+`floe agent ask` prints the last message of the turn that answers. How floe gets it:
+
+| Agent | From |
+|---|---|
+| Claude Code, Codex, Gemini CLI, Grok, Kimi Code, Qwen Code, Qoder | the hook that says the turn is over |
+| OpenCode, Kilo Code, Pi, OMP, Letta Code, Maki | floe's plugin, extension or mod |
+| Copilot, Cursor, Droid, Antigravity | the end of the transcript that the hook names |
+| MastraCode, and any agent without floe's hooks | the screen |
+
+The first answer of a new Codex conversation comes from its screen too, as Codex runs
+no hook before its first turn.
+
+Hooks of the first group need nothing new. For the second, run `floe agent install NAME`
+again if `floe agent status` says it is out of date. When a transcript does not end in an
+answer, or cannot be read, floe prints the screen.
+
 ## How sure this is
 
 These were tested by running them: OpenCode 2.5.1, Grok 1.0.45 and 1.0.116, Kimi
 Code 2.11.0, MastraCode 0.52.3, Maki 0.8.2, Kilo Code 7.11.3, OMP 19.8.14, Gemini
 CLI 0.74.1 and Qwen Code 0.31.1. The others were written from their documentation
-and source, and tested with input shaped after those. If floe shows one of them
-wrong, please [open an issue](https://github.com/thomassbooth/floe/issues) with
-its version.
+and source, and tested with input shaped after those. Asking was tested by running Claude Code 2.1.355,
+Codex 0.180.0, OpenCode 2.5.1 and Pi 1.11.0, and for the others with input shaped
+that way. If floe shows one of them wrong, please
+[open an issue](https://github.com/thomassbooth/floe/issues) with its version.
 
 ## Agents that are not here
 

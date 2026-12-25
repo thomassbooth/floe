@@ -109,6 +109,7 @@ func (s *Service) handle(req request) {
 	case requestDisconnect:
 		s.steps.unfollow(req.client)
 		s.promptTurns.unfollow(req.client)
+		s.asks.close(req.client)
 		s.agents.unreachable(req.client)
 		s.replies.unreachable(req.client)
 		if old := s.clients.detach(req.client, nil); old != 0 {
@@ -139,6 +140,12 @@ func (s *Service) handle(req request) {
 			s.answers.start(c, req.answer)
 			return
 		case domain.PromptAgent:
+			if c.Ask {
+				if err := s.asks.open(req.client, c); err != nil {
+					req.answer(domain.Result{Err: err})
+					return
+				}
+			}
 			// Its result may come later, once the agent is ready.
 			s.prompts.start(req.client, c, req.answer)
 			return

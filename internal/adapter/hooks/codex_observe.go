@@ -16,8 +16,10 @@ import (
 
 // CodexInput is the part of a Codex hook's stdin that floe reads.
 type CodexInput struct {
-	Event     string `json:"hook_event_name"`
-	SessionID string `json:"session_id"`
+	Event string `json:"hook_event_name"`
+	// LastMessage comes with Stop.
+	LastMessage string `json:"last_assistant_message"`
+	SessionID   string `json:"session_id"`
 	// Dir is where a tool would work, which can differ from call to call.
 	Dir string `json:"cwd"`
 	// TurnID is that of the agent the hook is about, a subagent included.
@@ -106,7 +108,7 @@ func CodexObservations(in CodexInput) []lifecycle.Observation {
 		// It can be given more to do, which brings it back.
 		say(lifecycle.Ended{Reason: agent.Finished})
 	case "Stop":
-		say(lifecycle.TurnEnded{How: agent.Completed})
+		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 	case "Interrupt":
 		say(lifecycle.TurnEnded{How: agent.Interrupted})
 	case "SessionEnd":

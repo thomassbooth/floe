@@ -416,17 +416,25 @@ func (s *step) endTurn(r *run, how TurnEnded) error {
 			return err
 		}
 	}
-	switch how.How {
+	var ev agent.Event
+	switch turn := s.turn(r); how.How {
 	case agent.Completed:
-		return s.apply(agent.TurnCompleted{Turn: s.turn(r)})
+		ev = agent.TurnCompleted{Turn: turn}
 	case agent.Failed:
-		return s.apply(agent.TurnFailed{Turn: s.turn(r), Why: how.Why})
+		ev = agent.TurnFailed{Turn: turn, Why: how.Why}
 	case agent.Interrupted:
-		return s.apply(agent.TurnInterrupted{Turn: s.turn(r)})
+		ev = agent.TurnInterrupted{Turn: turn}
 	case agent.EndUnknown:
-		return s.apply(agent.TurnOver{Turn: s.turn(r)})
+		ev = agent.TurnOver{Turn: turn}
+	default:
+		return ErrUnknown
 	}
-	return ErrUnknown
+	before := len(s.happened)
+	err := s.apply(ev)
+	if n := len(s.happened); n > before {
+		s.happened[n-1].Said = how.Said // what it ended comes before it
+	}
+	return err
 }
 
 // allEnded ends every agent in a process that several share.

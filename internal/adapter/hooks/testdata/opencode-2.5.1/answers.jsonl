@@ -1,0 +1,12 @@
+{"type":"session.created","data":{"sessionID":"ses_a","agent":"build","location":{"directory":"/"}}}
+{"route":{"type":"session","sessionID":"ses_a"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_a"}}
+{"type":"session.text.ended","data":{"sessionID":"ses_a","assistantMessageID":"msg_1","ordinal":0,"text":"Let me look."}}
+{"type":"session.text.ended","data":{"sessionID":"ses_a","assistantMessageID":"msg_2","ordinal":0,"text":"It is\ntwo."}}
+{"type":"session.text.ended","data":{"sessionID":"ses_a","assistantMessageID":"msg_2","ordinal":2,"text":"Or three."}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_a"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_a"}}
+{"type":"session.text.ended","data":{"sessionID":"ses_a","assistantMessageID":"msg_3","ordinal":0,"text":"Half a tho"}}
+{"type":"session.execution.interrupted","data":{"sessionID":"ses_a","reason":"user"}}
+{"type":"session.execution.started","data":{"sessionID":"ses_a"}}
+{"type":"session.execution.succeeded","data":{"sessionID":"ses_a"}}

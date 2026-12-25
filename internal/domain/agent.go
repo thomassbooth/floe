@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // AgentState is what a coding agent in a window, such as Claude Code, is doing.
@@ -136,6 +137,25 @@ func CleanAgentText(s string, max int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > max {
 		s = string(r[:max-1]) + "…"
+	}
+	return s
+}
+
+// maxAnswer is far more than anyone writes at the end of a turn.
+const maxAnswer = 1 << 16
+
+// CleanAnswer keeps the lines of what an agent said, but no control characters,
+// which a terminal could act on.
+func CleanAnswer(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > maxAnswer {
+		s = string(r[:maxAnswer-1]) + "…"
 	}
 	return s
 }

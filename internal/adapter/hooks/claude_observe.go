@@ -135,7 +135,7 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 		if running, known := in.runningSubagents(); known {
 			say(lifecycle.ChildrenLeft{Running: running})
 		}
-		say(lifecycle.TurnEnded{How: agent.Completed})
+		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 	case "StopFailure":
 		say(lifecycle.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error)})
 	case "Interrupt":
