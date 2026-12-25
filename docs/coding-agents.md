@@ -1,0 +1,238 @@
+# Coding agents
+
+floe recognises these coding agents when one runs in a window, even through
+node, python, `npx` and the like, or on Linux `sudo`. macOS does not let floe see
+what `sudo` runs:
+
+| Agent | Name | Screen | Title | Hooks | Answers |
+|---|---|---|---|---|---|
+| Claude Code | `claude` | yes | task | yes | yes |
+| Codex | `codex` | yes | task, conversation | yes | yes |
+| Gemini CLI | `gemini` | yes | - | yes | yes |
+| Qwen Code | `qwen` | yes | - | yes | yes |
+| OpenCode | `opencode` | yes | task | yes | yes |
+| Amp | `amp` | yes | - | - | - |
+| Cursor CLI | `cursor` | yes | - | yes | - |
+| GitHub Copilot CLI | `copilot` | yes | - | yes | - |
+| Aider | `aider` | yes | - | - | - |
+| Pi | `pi` | yes | - | yes | - |
+| OMP | `omp` | yes | - | yes | yes |
+| Antigravity CLI | `antigravity` | yes | - | yes | - |
+| Cline | `cline` | yes | - | - | - |
+| Devin CLI | `devin` | yes | - | - | - |
+| Droid | `droid` | yes | - | yes | - |
+| Grok CLI | `grok` | yes | - | yes | yes |
+| Hermes Agent | `hermes` | yes | - | - | - |
+| Kilo Code CLI | `kilo` | yes | - | yes | yes |
+| Kimi Code CLI | `kimi` | yes | - | yes | yes |
+| Kiro CLI | `kiro` | yes | - | - | - |
+| Letta Code | `letta` | yes | - | yes | - |
+| Maki | `maki` | yes | - | yes | yes |
+| MastraCode | `mastracode` | yes | - | yes | yes |
+| Muse Code | `muse` | yes | - | - | - |
+| Qoder CLI | `qoder` | common signs | - | yes | - |
+
+- **Screen.** floe reads an agent's screen to tell whether it is idle,
+  working, or blocked on a question such as a permission prompt. When it can
+  read nothing there, it goes by whether the screen keeps changing: an agent
+  whose screen stands still for five seconds is `quiet`, or ten for one that
+  writes a line now and then.
+- **Title.** A window is titled after its agent, and once the agent's own
+  title has a name for what it is doing, after that. Codex can also say there
+  which conversation it shows.
+- **Hooks.** The agent can tell floe exactly what it is doing, see below.
+- **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
+  questions, with its hooks installed. For some that is not all of them:
+  - Codex: permission to run a command, once floe knows which conversation its
+    window shows, see below.
+  - Grok: xAI's Grok Build only, its commands and its questions with one answer to
+    pick.
+  - Kilo Code: with the plugin of this floe, see below.
+  - Kimi Code: version 2.11, not the older Python program of that name.
+  - Maki: permission to run a command or write a file, and its questions.
+  - OMP: approvals and plans to review, from version 19.5 on.
+  - OpenCode: version 2 only.
+
+For an agent floe does not know, add its program to `agents` in
+[`floe.conf`](configuration.md#settings). For one started by a wrapper, set
+`FLOE_AGENT=<name>` in its environment, with a name from the table or any
+other. floe has no rules for the screen of an agent it does not know, so it
+goes by the signs that most agents share, and else by whether the screen
+keeps changing. What you type, a blinking cursor or an animation of up to three
+frames, a clock or a timer such as `12:34`, and a resize do not count as changes.
+
+Some agents share their name with another program. floe tells those it knows of
+apart by their arguments, so `copilot svc deploy` is not taken for GitHub Copilot
+CLI. If it still takes a program for an agent that is none, add its name to
+`not-agents` in `floe.conf`.
+
+Reading the screen is a good guess. The agents with "yes" under Hooks can tell
+floe exactly what they are doing, through their hooks or a plugin. Run this once
+for each you use, by its name from the table:
+
+```sh
+floe agent install claude    # outside floe, it does nothing
+floe agent install codex     # then trust the hooks in Codex, see below
+floe agent install opencode
+floe agent uninstall claude  # takes out what floe put there, and only that
+```
+
+With these floe also knows what you last asked of each agent, which the lists of agents
+show, and the subagents that most of them start, with what each was asked to do. A window stays at work while a
+subagent it started still runs, and a subagent that asks for permission makes
+its window ask. If you installed the hooks with an older floe, run the
+install again to add those for subagents, permission and interrupts.
+Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
+each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
+
+The install also adds floe's skill for Claude Code, in
+`skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
+window names its window after its task, in a word or two you see in the
+title, the tab and the sidebar, and runs dev servers, watchers and long
+builds in windows of their own, where you can see and stop them, without
+taking your focus. It also knows how to read those windows, and how to
+start and coordinate other agents. It never answers another
+agent's question for you. So that it does not forget, the hooks remind
+it of its window's name with each prompt you send.
+
+Each prompt also tells Claude Code which other agents work in the same git
+repository, its worktrees included: their window, status, branch, running
+subagents, whether they share its checkout, and a sentence each agent
+wrote about its own work with `floe agent describe`. You see that sentence
+in the list of agents (`ctrl+b w`), zoomed out (`ctrl+b o`), and in the JSON of `floe agent list` and `floe agent events`.
+
+Run the install again after upgrading floe to bring the hooks and the skill
+up to date; a skill by that name that floe did not write is left alone.
+Run it after upgrading Claude Code too: some hooks only work in newer
+versions, so floe asks `claude --version` and installs those yours knows.
+`floe agent status` says when the hooks are out of date.
+
+Codex's hooks go in `$CODEX_HOME/hooks.json`, or else `~/.codex/hooks.json`.
+Codex runs them only once you trust them: at its next start it says "Hooks
+need review", where you pick "Trust all and continue", or look at them first.
+Type `/hooks` in Codex to do that later. Updating floe leaves them as they
+are, so it does not ask again.
+
+Codex shares one background server between its windows, whose hooks say which
+conversation they are about but not which window. From 0.176, Codex tells the
+terminal which conversation its window shows, so floe matches the two. It
+does so only once a conversation's first turn is over, and not at all if Codex was
+started with settings that `codex resume` would not bring back, such as `--yolo`, or
+over ssh. Until then floe goes by the screen, which does not show subagents, and
+what Codex asks has to be answered in its window: floe does not guess which of
+your windows a command is from. To have it know from the start, type `/title` in
+Codex and add "Thread ID". floe leaves the ID out of the window's name, but other
+terminals show it. `codex --no-daemon` has no such server, so floe knows from the
+start there too.
+
+What each of the other agents tells floe, where its hooks or plugin go and which
+version it takes is in [docs/agents.md](agents.md). Some of them
+were tested by running the agents, and the others only written from their
+documentation and source, as it says there.
+
+Any other agent can do the same from its own hooks with
+`floe agent report idle|working|blocked|none`. What an agent reports wins
+over what floe sees on its screen, unless the screen of an agent whose screens
+floe was tested with, so far only Claude Code, shows
+something else for a couple of seconds, as when you press escape to
+interrupt it, which older versions run no hook for. A question that only the
+screen shows counts for any agent that does not report its questions itself. An agent need not
+report everything: one that only reports `idle` when it is done, say, is still
+seen to start work on its screen. When several
+agents run in one window, it shows the one that most needs you.
+
+An agent whose hooks or plugin can tell everything that happens, its turns, tool
+calls, questions and subagents, can say so with `floe agent observe`, as JSON
+on stdin. This is **experimental**, and the format may still change:
+[docs/observe.md](observe.md) describes it.
+
+When the server starts again, after a reboot or `floe kill-server`, each window
+that had Claude Code open runs `claude --resume` with the conversation it was in,
+in the same directory. That takes the hooks, as they say which conversation it is,
+and one you have sent a prompt in. What it was in the middle of is not picked up:
+it waits for your next prompt. Options you started it with, such as `--model`, are not
+given again.
+
+What you see:
+
+- A window whose agent is waiting for an answer gets a `?` before its title, and
+  how long it has waited on its bottom border. The one that `ctrl+b a` or
+  `ctrl+b g` goes to next says so there.
+- `✓` marks an agent that finished while you were not looking, until you
+  look. `•` marks one at work, which in the sidebar spins. These marks are in the sidebar, or on the tabs of
+  windows when there is no sidebar.
+- `~` marks an agent that went quiet after some work while you were not
+  looking, until you look. It is done or waiting for an answer: floe cannot
+  tell which, so it never says "done" of it and types no prompt into it.
+- `✗` marks an agent whose turn failed, as when its API is overloaded, with
+  the reason on its window's bottom border, until its next turn. floe cannot
+  tell that from the screen: the agent's hooks or plugin have to say it, or its
+  own with `floe agent observe`, and not every agent does. While a subagent
+  still works or asks, that shows instead.
+- The status bar says how many agents in every session need you, such as
+  `2 need you`: those that ask, went quiet, or failed until you have looked. The
+  session list counts each session's agents.
+- `ctrl+b a` opens what agents ask at the bottom of the screen, with the
+  windows above it as they were. `1` to `9` answer, and the next question
+  follows, until none is left. `tab` goes on without an answer, `enter` goes to
+  the window and `esc` leaves the rest for later. Where there is room, the status
+  bar shows who is first and what it asks.
+- `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
+  asks is beside the list, and `1` to `9` answer it there too. One that asks nothing
+  has what it says it is doing there, or else what you last asked of it after a `›`, and its subagents.
+- An answer counts only once all of the question has been on the screen, which for
+  a long one takes `space` to scroll. For a permission that is the command, or the file and what
+  changes in it. What floe cannot show in full, such as several questions at once
+  or an edit in OpenCode that moves a file, has to be answered in the window. So
+  has an answer marked "only in its window", as floe cannot tell exactly what that allows.
+- `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
+  under its session, in the order of the sidebar. Beside its name and for how long
+  it has been so are what it asks, why it failed or else what it says it is doing or, after a `›`, what you last asked of it, its branch or directory, and
+  under it each of its subagents, the finished ones dimmed. A narrow terminal has
+  these below each other. With too little room for all, the first and last lines
+  count the agents left out, and the machines that are not connected are named at
+  the bottom.
+- While any session has an agent, a sidebar on the left lists the agents,
+  and the windows make room for it. Each session's agents are listed
+  under its name, which has a color of its own and is bold for the session
+  you are in, so an agent waiting elsewhere is in view too. Each has a line: its state as a colored marker,
+  its name and for how long it has been so. One at work has a spinner, or a plain
+  `•` with `animations off`, and one at rest is dim with a `○`. One that asks or went
+  quiet is in bold and the color of a warning. A bar on
+  the left marks the focused window. Under an agent that failed is the reason, and
+  under any agent are the subagents it started, as a small tree: `•` at
+  work, `?` asking, `✗` failed and `✓` finished. More than three finished ones are
+  counted, such as `✓ 5 done`. With too little room for all that, the sidebar
+  gives up the least useful lines first: agents at rest share one for each session, such
+  as `4 idle`, then subagents are counted, then the blank lines between sessions
+  go. Agents are left out, as `+2 more`, only after that, and those that need you last.
+  Name a window after its
+  task (`ctrl+b ,`) and its entry says what each agent is working on.
+  A finished subagent stays listed for about a minute.
+  Sessions are listed in the order you made them until you drag one by its
+  name to another place: a line shows where it will land. The order is the
+  same in every terminal, in the session list, for `ctrl+b (` and `)` and
+  in `floe ls`, and it survives a restart. An agent's entry looks the same
+  from every session, so the list stays put when you switch between them.
+  Windows and sessions without an agent are not listed, and once
+  the last agent in every session exits the sidebar goes and the windows
+  get the whole width back. Click an entry to go to that
+  window, in whichever session it is. `ctrl+b b` hides or shows it,
+  `sidebar off` in `floe.conf` starts without it, and it hides by itself
+  in a terminal under 100 columns wide, so the windows keep room enough.
+- When an agent starts waiting, fails, or goes quiet after at least ten seconds
+  of work, and you are not looking at it, the
+  status bar says so and your terminal shows a desktop notification (OSC 9, which
+  iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
+  keeps them off the desktop.
+- `ctrl+b e` shows what your agents did while you were away, or in the last hour if
+  you were not: a line through time for each, `━` where it worked and `╌` where it
+  waited for you, how long it waited, and what it asks or why it failed. `enter`
+  goes to its window. When you come back after ten minutes or more and
+  something happened, the status bar says how things ended up, such as
+  `while away ? 1  ✓ 2`, and a click on that opens the same page. This covers every
+  connected machine, and windows that have closed, but not what was
+  before the server last started.
+
+Scripts can start, prompt and answer agents as well: see
+[Scripting](scripting.md#driving-agents).

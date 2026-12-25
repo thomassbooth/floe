@@ -109,8 +109,8 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 - Long background, such as where detection rules came from, belongs in
   `ARCHITECTURE.md` or the commit message, not in the code.
 - In prose, docs and commit messages, use a plain dash `-`, never an em dash.
-- Keep `README.md` and `ARCHITECTURE.md` in step with behavior: new keys go
-  in the README tables, new packages in both the layout table above and the
+- Keep `docs/` and `ARCHITECTURE.md` in step with behavior: new keys go in the
+  tables of `docs/keys.md`, new packages in both the layout table above and the
   architecture diagrams.
 
 ## Commits and releases

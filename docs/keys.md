@@ -1,0 +1,120 @@
+# Keys and mouse
+
+The prefix key is `ctrl+b`, as in tmux
+(see [Custom keys](configuration.md#custom-keys) to change it):
+press it, let go, then press the key for what you want. All the keys show
+until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the window.
+
+## Windows
+
+| Keys | Action |
+|---|---|
+| `c` | New window, centered, half the size of the space for windows |
+| `\|` or `%` | Split the focused window, new window on the right |
+| `-` or `"` | Split the focused window, new window below |
+| `h` `j` `k` `l` or arrows | Move focus to the window in that direction |
+| `H` `J` `K` `L` or shift+arrows | Resize the focused window (repeatable) |
+| `=` | Tidy all windows into a layout that fills the screen |
+| `z` | Maximize the focused window, or put it back |
+| `m` | Minimize the focused window; its program keeps running |
+| `M` | Bring back the most recently minimized window |
+| `p` | Pin the focused window on top of the others, or unpin it |
+| `,` | Name the focused window; an empty name goes back to the program's title |
+| `x` | Close the focused window |
+| `A` | Enter arrange mode |
+
+## Sessions
+
+| Keys | Action |
+|---|---|
+| `s` | List sessions and switch between them |
+| `C` | New session |
+| `$` | Rename the current session |
+| `(` `)` | Previous or next session |
+| `d` | Detach: leave everything running and return to your shell |
+| `q` | Kill the current session and every program in it |
+
+## Agents
+
+| Keys | Action |
+|---|---|
+| `a` | [Answer](coding-agents.md) the agents that ask something, one after the other, longest waiting first, on any of your [machines](machines.md) |
+| `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](machines.md). Press again for the next |
+| `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](coding-agents.md) with `1` to `9` |
+| `e` | Show what your [agents](coding-agents.md) did while you were away, or in the last hour: when each worked, waited for you, finished or failed. `j` `k` or arrows choose, enter or a click goes to one, and `esc` goes back |
+| `o` | Zoom out: fill the screen with [every agent](coding-agents.md) on every machine and its subagents. `j` `k` or arrows choose, enter or a click goes there, and `esc` goes back to where you were |
+
+## General
+
+| Keys | Action |
+|---|---|
+| `r` | List your [other machines](machines.md): open, add, rename or remove one |
+| `t` | Pick a theme, with a live preview |
+| `b` | Hide or show the sidebar of agents and their subagents in this terminal |
+| `i` | Copy the IP address of the machine in front of you, to reach it from another. The list of keys that `ctrl+b` opens shows it |
+
+## Arrange mode
+
+Arrange mode takes over the keyboard until you leave it, so you can lay out
+windows without pressing the prefix each time.
+
+| Keys | Action |
+|---|---|
+| `h` `j` `k` `l` or arrows | Move the focused window |
+| `H` `J` `K` `L` or shift+arrows | Resize the focused window |
+| `tab` / `shift+tab` | Focus the next or previous window |
+| `=` `z` `m` `M` `p` | Tidy, maximize, minimize, restore, pin |
+| `c` `\|` `-` `x` | New window, split, close |
+| `esc`, `enter`, `A`, `a` or `q` | Done |
+
+## Mouse
+
+| Do this | To |
+|---|---|
+| Drag a title bar, in arrange mode or with ctrl held | Move the window |
+| Drag an edge or corner, in arrange mode or with ctrl held | Resize the window |
+| Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
+| Click _ / □ / × in the focused window's title bar | Minimize / maximize / close the window |
+| Click a tab in the status bar | Focus that window, bringing it back if minimized |
+| Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session and on whichever machine it is |
+| Click a session's name in the sidebar | Switch to that session |
+| Drag a session's name in the sidebar | Move the session up or down the list; `esc` cancels |
+| Middle-click a tab | Close that window |
+| Click the session name | Open the session list |
+| Click `2 need you` on the status bar | List every agent |
+| Click `ctrl+b a answer` on the status bar, or the question before it | Answer the agents that ask something |
+| Click an answer or the agent after `Then`, while answering | Pick that answer, or go on to that agent |
+| Scroll the wheel | Scroll back through the window's history, or move through what is open under the mouse |
+| Drag over text | Select it and copy it to the clipboard |
+| Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
+| Double-click a title bar or tab | Name that window |
+| Double-click a session's name in the sidebar | Rename that session |
+| Click a [machine](machines.md) without agents in the sidebar | Go to it, connecting first if need be |
+| Click the name of another machine on the status bar | List your machines |
+| Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
+| Ctrl+click a link | The same, in any window, even if its program uses the mouse |
+
+## Windows and tabs
+
+- A window is titled after the program in it until you name it. The name stays
+  through anything the program does, and comes back after a restart.
+- On a tab, `•` marks a program that is busy printing and `!` one that rang the
+  bell while you were not looking. The tab of a minimized window is in italics.
+- A pinned window stays put when you tidy, and floats over a maximized one.
+- Programs can copy to your system clipboard (OSC 52), even over SSH.
+
+## Commands
+
+```sh
+floe               # attach to the server, starting it if needed
+floe attach work   # attach to the session called work
+floe new -s work   # make a session and attach to it
+floe --remote box  # show the floe that runs on another machine
+floe ls            # list the sessions
+floe kill-server   # stop the server and every program in it; layouts are kept
+floe keys          # list every key binding and the name to change it by
+floe profile 5s    # record what floe spends its time on, if it is slow
+floe help          # every command; floe COMMAND --help for one
+```
+
+Those for scripts and agents are in [Scripting](scripting.md).
