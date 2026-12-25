@@ -10,7 +10,7 @@ import (
 )
 
 func touchCall(id string) *domain.ToolCall {
-	return &domain.ToolCall{ID: id, Action: domain.CallRun, New: "touch a"}
+	return &domain.ToolCall{ID: id, Action: domain.CallRun, Dir: "/tmp", New: "touch a"}
 }
 
 func touchDialog() *domain.Dialog {

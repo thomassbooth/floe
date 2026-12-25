@@ -134,9 +134,10 @@ Outside floe the hooks do nothing.
 
 const codexNote = `
 Codex says which conversation a window shows once its first turn is over. Until
-then floe goes by the screen, which does not show subagents. To have it from the
-start, type /title in Codex and add "Thread ID": floe leaves that out of the
-window's name, but other terminals show it.
+then floe goes by the screen, which does not show subagents, and what Codex asks
+can only be answered there. To have it from the start, type /title in Codex and
+add "Thread ID": floe leaves that out of the window's name, but other terminals
+show it.
 `
 
 // Harnesses are those whose hooks floe knows, in the order to list them.

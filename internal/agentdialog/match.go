@@ -10,18 +10,10 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-func (claude) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bool) {
-	if d.Action != c.Action {
-		return nil, false
-	}
-	if c.Action == domain.CallAsk {
-		if !distinct(c.Items) {
-			return nil, false
-		}
-		q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: c.Items}
-		return q, shownIn(q, d)
-	}
-	if len(d.Rows) == 0 || len(d.Rows) > 9 || !matches(c, d) {
+// permission returns what d asks if it asks to allow c, with every row of d as
+// an option.
+func permission(c domain.ToolCall, d domain.Dialog) (*domain.Question, bool) {
+	if d.Action != c.Action || len(d.Rows) == 0 || len(d.Rows) > 9 || !matches(c, d) {
 		return nil, false
 	}
 	item := domain.QuestionItem{Header: d.Title, Text: d.Text}
@@ -34,6 +26,21 @@ func (claude) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bo
 		id = append(id, squash(r.Text))
 	}
 	return &domain.Question{ID: questionID(id...), Kind: domain.QuestionPermission, Items: []domain.QuestionItem{item}}, true
+}
+
+// permissionPlan answers where a digit picks an option and submits it.
+type permissionPlan struct {
+	question *domain.Question
+	pick     int
+}
+
+func (p permissionPlan) Shows(d domain.Dialog) bool { return shownIn(p.question, d) }
+
+func (p permissionPlan) Next(d domain.Dialog) (Step, error) {
+	if !p.Shows(d) {
+		return Step{}, ErrOtherScreen
+	}
+	return Step{Key: digit(p.pick), Final: true}, nil
 }
 
 func matches(c domain.ToolCall, d domain.Dialog) bool {

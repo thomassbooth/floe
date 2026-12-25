@@ -58,7 +58,7 @@ func (l *line) whole(kind agent.RequestKind) (*domain.Question, error) {
 				return nil, fmt.Errorf(`option %d of item %d has no "label"`, j+1, i+1)
 			}
 			size += len(o.Label) + len(o.Description)
-			out.Options = append(out.Options, domain.QuestionOption(o))
+			out.Options = append(out.Options, domain.QuestionOption{Label: o.Label, Description: o.Description})
 		}
 		q.Items = append(q.Items, out)
 	}

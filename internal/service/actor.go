@@ -497,8 +497,11 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			held := s.place.sighted(n)
 			s.reconcile.sighted(n)
 			s.agents.sighted(n)
-			if len(held) > 0 {
-				s.agents.observed(domain.ObserveAgent{Pane: n.Pane}, s.life.observe(held), 0)
+			if len(held.observations) > 0 {
+				s.agents.observed(domain.ObserveAgent{Pane: n.Pane}, s.life.observe(held.observations), 0)
+				for i := range held.calls {
+					s.agents.observed(domain.ObserveAgent{Pane: n.Pane, Call: &held.calls[i]}, false, 0)
+				}
 			}
 			// Each counts, even if the next one is here already.
 			s.followAgents()

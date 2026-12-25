@@ -50,6 +50,7 @@ var (
 // in internal/harness. Each needs a dialog reader in adapter/terminal too.
 var drivers = map[string]Driver{
 	harness.Claude: claude{},
+	harness.Codex:  codex{},
 }
 
 // For returns the driver for a kind of agent, if floe can answer its questions.

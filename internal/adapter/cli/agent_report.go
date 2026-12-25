@@ -160,7 +160,7 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 	}
 	out := hookObservations(in, args)
 	if h.Shared != nil && len(from) > 0 && h.Shared(argsOf(from)) {
-		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil)}, nil)
+		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil), Call: in.Call}, nil)
 	}
 	if pane == 0 {
 		return errNotInside

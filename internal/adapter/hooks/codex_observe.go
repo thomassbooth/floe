@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -17,6 +18,8 @@ import (
 type CodexInput struct {
 	Event     string `json:"hook_event_name"`
 	SessionID string `json:"session_id"`
+	// Dir is where a tool would work, which can differ from call to call.
+	Dir string `json:"cwd"`
 	// TurnID is that of the agent the hook is about, a subagent included.
 	TurnID string `json:"turn_id"`
 	// AgentID and AgentType are empty for the main agent.
@@ -50,7 +53,20 @@ func readCodex(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return Report{Who: in.who(), Observations: CodexObservations(in)}, nil
+	return Report{Who: in.who(), Observations: CodexObservations(in), Call: CodexCall(in)}, nil
+}
+
+// CodexCall is ClaudeCall for Codex. floe can answer only for commands. What
+// asks about a patch shows its files but not the changes.
+func CodexCall(in CodexInput) *domain.ToolCall {
+	if in.Event != "PreToolUse" || in.ToolName != "Bash" || in.ToolUseID == "" || len(in.ToolInput) > maxCallText {
+		return nil
+	}
+	command := in.toolInput().Command
+	if command == "" {
+		return nil
+	}
+	return &domain.ToolCall{ID: in.ToolUseID, Action: domain.CallRun, Dir: in.Dir, New: command}
 }
 
 // CodexObservations is ClaudeObservations for Codex.

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +36,7 @@ import (
 //	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
+//	permit CMD ask to run a command as Codex does, and show which key answers
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
 //	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
@@ -45,6 +47,8 @@ type player struct {
 	mu            sync.Mutex
 	// told is the input of the floe agent observe that it keeps running, if any.
 	told io.Writer
+	// permits is set while a single key answers.
+	permits atomic.Bool
 	// answers are the lines that it writes back.
 	answers *bufio.Reader
 }
@@ -118,7 +122,19 @@ func runPlayer() bool {
 		p.draw("rest")
 	}
 	lines := bufio.NewScanner(os.Stdin)
+	lines.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		if p.permits.Load() && len(data) > 0 {
+			return 1, data[:1], nil
+		}
+		return bufio.ScanLines(data, atEOF)
+	})
 	for lines.Scan() {
+		if p.permits.CompareAndSwap(true, false) {
+			stty("sane")
+			p.draw("work")
+			fmt.Printf("picked %q\r\n", lines.Text())
+			continue
+		}
 		p.do(pasteMarks.Replace(lines.Text()))
 	}
 	return true
@@ -264,6 +280,10 @@ func (p *player) do(line string) {
 		says(fmt.Sprintf(`{"hook_event_name":"StopFailure","error":"overloaded","last_assistant_message":%q}`, rest))
 	case "draw":
 		p.draw(rest)
+	case "permit":
+		stty("-icanon", "-echo")
+		p.permits.Store(true)
+		fmt.Printf("\x1b[2J\x1b[H"+codexPermission, rest, rest)
 	case "title":
 		fmt.Print("\x1b]0;" + rest + "\a")
 	case "shows":
@@ -279,6 +299,20 @@ func (p *player) do(line string) {
 		p.draw("interrupted")
 	case "exit":
 		os.Exit(0)
+	}
+}
+
+// codexPermission is the prompt of Codex 0.180.0, captured in a floe
+// window of 42 columns.
+const codexPermission = "  Would you like to run the following\r\n  command?\r\n\r\n  Environment: local\r\n\r\n  Reason: May I?\r\n\r\n  $ %s\r\n\r\n\r\n" +
+	"› 1. Yes, proceed (y)\r\n  2. Yes, and don't ask again for commands\r\n     that start with `%s` (p)\r\n" +
+	"  3. No, and tell Codex what to do\r\n     differently (esc)\r\n\r\n  Press enter to confirm or esc to cancel"
+
+func stty(args ...string) {
+	cmd := exec.Command("stty", args...)
+	cmd.Stdin = os.Stdin
+	if err := cmd.Run(); err != nil {
+		panic(err)
 	}
 }
 

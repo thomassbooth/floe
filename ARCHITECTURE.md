@@ -549,7 +549,8 @@ queued behind another passes for one. Whether a call fits is up to the driver
 in `agentdialog` for the kind of agent the dialog was read from; without one,
 nothing the agent asks can be answered from outside. A dialog that fits a
 subagent's call gives none, as does one that names a subagent, but the window is
-blocked all the same. Once floe has typed an answer it takes the request for
+blocked all the same. An option whose reach the dialog does not tell for certain is
+in the question as `InWindow`: it keeps its number, but floe does not pick it. Once floe has typed an answer it takes the request for
 settled, as no hook says so before the call is over.
 
 `AnswerAgent` answers it (`service/answers.go`). The driver's `Plan` works
@@ -869,6 +870,12 @@ rests. Codex's (0.180.0):
   is made of the command alone. Nor does Codex say that permission was given.
 - A subagent that is closed has no `SubagentStop`: the call to `close_agent`
   names it.
+- `PreToolUse` comes before what asks about the call, with the very command that
+  this shows. So that is all it takes to answer it. What asks about a patch names
+  its files but not the changes, so floe does not answer that.
+  Nor does Codex show in which directory a command would run, which can be any that the
+  model names. The hook's `cwd` tells, so floe shows that (`QuestionItem.Dir`), and has
+  no question without it.
 - `/new` ends nothing. On leaving, a `SessionEnd` comes for every conversation
   there was, so the end of its process is what counts.
 
@@ -1086,7 +1093,9 @@ does not know. `placeService` (`service/agent_place.go`) finds the window that
 shows it and adds that window's agent process, so from then on it is as if the
 agent had run the hook itself. It never guesses, from the directory or the time:
 what no window claims is held, within bounds, and goes in with the time it
-happened once one does. A subagent stays with the window whose agent started it,
+happened once one does. The tool calls that came with it are held too, so what one of
+them asks can be answered from then on, and not before: two windows can ask for
+the same command. A subagent stays with the window whose agent started it,
 even after that went on to another conversation.
 
 The terminal adapter reads the conversation from what the agent's window prints
@@ -1257,6 +1266,16 @@ against:
   The newer dialogs: the strings of 2.1.355 and its changelog.
 - Claude Code's dialogs, for answering them: screens and keys of 2.1.355
   running in a floe window.
+- Codex's permission to run a command, for answering it: screens, keys and hooks
+  of 0.180.0 running in a floe window with a stand-in for its model, and
+  `approval_overlay.rs` and `list_selection_view.rs` in
+  `codex-rs/tui/src/bottom_pane`. Three things there shape its reader
+  (`adapter/terminal/dialog_codex.go`) and driver (`agentdialog/codex.go`). The
+  command and the reason, which the model wrote, are indented as the options are, so
+  either can imitate a dialog. In a short window, "[… 43 lines]" stands for a part of
+  the command, but options can be missing without a sign, so the last has to be a
+  "No". And a wrapped option drops the space it was wrapped at, or had none, as
+  after a `/`, so what "commands that start with" allows is told by the command.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`. Its questions and forms: `request_user_input` and

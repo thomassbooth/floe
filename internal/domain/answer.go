@@ -55,6 +55,9 @@ func (it QuestionItem) check(a Answer) error {
 		if p < 1 || p > len(it.Options) {
 			return fmt.Errorf("there is no option %d, only 1 to %d", p, len(it.Options))
 		}
+		if it.Options[p-1].InWindow {
+			return fmt.Errorf("option %d can only be picked in the agent's window", p)
+		}
 		if slices.Contains(a.Picks[:i], p) {
 			return fmt.Errorf("option %d is picked twice", p)
 		}

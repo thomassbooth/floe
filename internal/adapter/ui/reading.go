@@ -84,13 +84,21 @@ func (m Model) saying(a domain.Agent, ground lipgloss.Style, width int) said {
 			s.body = append(s.body, saidLine{})
 		}
 		add(ground, q.Items[0].Text)
+		if dir := q.Items[0].Dir; dir != "" {
+			s.body = append(s.body, saidLine{})
+			add(quiet, "Runs in "+dir)
+		}
 		for i, option := range q.Items[0].Options {
-			for j, l := range wrapped(option.Label, width-answerIndent) {
+			label, numbered, labelled, pick := option.Label, number, ground, i+1
+			if option.InWindow {
+				label, numbered, labelled, pick = label+" (only in its window)", quiet, quiet, 0
+			}
+			for j, l := range wrapped(label, width-answerIndent) {
 				n := strings.Repeat(" ", answerIndent)
 				if j == 0 {
 					n = fmt.Sprintf("%-*d", answerIndent, i+1)
 				}
-				s.answers = append(s.answers, saidLine{text: number.Render(n) + ground.Render(l), pick: i + 1})
+				s.answers = append(s.answers, saidLine{text: numbered.Render(n) + labelled.Render(l), pick: pick})
 			}
 			if option.Description != "" {
 				for _, l := range wrapped(option.Description, width-answerIndent) {
@@ -197,7 +205,8 @@ func (r *reading) answer(m *Model, a agentAt, pick int) {
 		return
 	}
 	of := readingOf{agent: a.paneAt(), question: q.ID}
-	if of != r.read || of == r.sent || pick > len(q.Items[0].Options) || m.now().Sub(r.readAt) < answerPause {
+	answers := []domain.Answer{{Picks: []int{pick}}}
+	if of != r.read || of == r.sent || q.Check(answers) != nil || m.now().Sub(r.readAt) < answerPause {
 		return
 	}
 	backend := m.backend
@@ -208,7 +217,7 @@ func (r *reading) answer(m *Model, a agentAt, pick int) {
 		return
 	}
 	r.sent = of
-	reply := backend.Request(domain.AnswerAgent{Pane: a.Pane, Question: q.ID, Answers: []domain.Answer{{Picks: []int{pick}}}})
+	reply := backend.Request(domain.AnswerAgent{Pane: a.Pane, Question: q.ID, Answers: answers})
 	m.later = append(m.later, func() tea.Msg { return answeredMsg{by: r, of: of, result: <-reply} })
 }
 

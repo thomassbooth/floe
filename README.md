@@ -540,7 +540,7 @@ what `sudo` runs:
 | Agent | Name | Screen | Title | Hooks | Answers |
 |---|---|---|---|---|---|
 | Claude Code | `claude` | yes | task | yes | yes |
-| Codex | `codex` | yes | task, conversation | yes | - |
+| Codex | `codex` | yes | task, conversation | yes | yes |
 | Gemini CLI | `gemini` | yes | - | - | - |
 | Qwen Code | `qwen` | yes | - | yes | - |
 | OpenCode | `opencode` | yes | task | yes | yes |
@@ -575,7 +575,9 @@ what `sudo` runs:
   which conversation it shows.
 - **Hooks.** The agent can tell floe exactly what it is doing, see below.
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
-  questions, with its hooks installed. For OpenCode that takes version 2.
+  questions, with its hooks installed. For OpenCode that takes version 2. For Codex
+  it is permission to run a command, once floe knows which conversation its window
+  shows, see below.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -642,9 +644,12 @@ conversation they are about but not which window. From 0.176, Codex tells the
 terminal which conversation its window shows, so floe matches the two. It
 does so only once a conversation's first turn is over, and not at all if Codex was
 started with settings that `codex resume` would not bring back, such as `--yolo`, or
-over ssh. Until then floe goes by the screen, which does not show subagents. To
-have it know from the start, type `/title` in Codex and add "Thread ID". floe
-leaves the ID out of the window's name, but other terminals show it.
+over ssh. Until then floe goes by the screen, which does not show subagents, and
+what Codex asks has to be answered in its window: floe does not guess which of
+your windows a command is from. To have it know from the start, type `/title` in
+Codex and add "Thread ID". floe leaves the ID out of the window's name, but other
+terminals show it. `codex --no-daemon` has no such server, so floe knows from the
+start there too.
 
 What each of the other agents tells floe, where its hooks or plugin go and which
 version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2,
@@ -703,7 +708,8 @@ What you see:
 - An answer counts only once all of the question has been on the screen, which for
   a long one takes `space` to scroll. For a permission that is the command, or the file and what
   changes in it. What floe cannot show in full, such as several questions at once
-  or an edit in OpenCode that moves a file, has to be answered in the window.
+  or an edit in OpenCode that moves a file, has to be answered in the window. So
+  has an answer marked "only in its window", as floe cannot tell exactly what that allows.
 - `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
   under its session, in the order of the sidebar. Beside its name and for how long
   it has been so are what it asks or why it failed, its branch or directory, and
@@ -823,19 +829,21 @@ which stays the same while the server runs, its `kind`, the `parent` that runs i
 and, as `subagent`, the `id` that `list --json` gives it. `turn` is unique to the
 agent. Without hooks or `observe`, floe sees little more than turns.
 
-With their hooks installed, `floe agent list --json` and `events
---json` give what a blocked Claude Code or OpenCode asks under `question`: its `id`, its
-`kind` (`choice` or `permission`) and its `items`, each with its `text` and
-`options`. `floe agent answer` answers it, with one answer for each item:
+With the hooks of an agent installed that has "yes" under Answers, `floe agent
+list --json` and `events --json` give what it asks while blocked under `question`:
+its `id`, its `kind` (`choice` or `permission`) and its `items`, each with its `text`
+and `options`. `floe agent answer` answers it, with one answer for each item:
 `2` picks an option, `1,3` several where `multi` is true, and `text:SOME
 WORDS` gives an answer of your own where `free_text` is. An `id` that the agent no
 longer asks, as when someone was faster in its window, exits 1 and answers nothing.
 
-- Claude Code is answered by typing in its window. floe checks before each key that
-  the window still shows that very question, and otherwise types nothing more
-  and exits 1. It leaves out `question` whenever it is not sure: for a
+- Claude Code and Codex are answered by typing in their window. floe checks before
+  each key that the window still shows that very question, and otherwise types
+  nothing more and exits 1. It leaves out `question` whenever it is not sure: for a
   subagent's question, a dialog too tall for its window, and permission for
-  anything but running a command and writing or editing a file.
+  anything but running a command and, in Claude Code, writing or editing a file.
+  An option with `in_window` can only be picked in the window. `dir` says where a
+  command would run if the agent's own dialog does not, as in Codex.
 - OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
