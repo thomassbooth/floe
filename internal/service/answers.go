@@ -37,6 +37,7 @@ type answerService struct {
 	server   *domain.Server
 	host     PaneHost
 	agents   *agentService
+	replies  *replyService
 	activity *activityService
 	now      func() time.Time
 	after    func(time.Duration) <-chan time.Time
@@ -63,14 +64,15 @@ type answering struct {
 	steadyAt time.Time
 }
 
-func newAnswerService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *answerService {
+func newAnswerService(server *domain.Server, host PaneHost, agents *agentService, replies *replyService, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *answerService {
 	return &answerService{
-		server: server, host: host, agents: agents, activity: activity,
+		server: server, host: host, agents: agents, replies: replies, activity: activity,
 		now: now, after: after, open: make(map[domain.PaneID]*answering),
 	}
 }
 
-// start begins an answer; reply gets the result, maybe later.
+// start begins an answer, by the request's ID where that can be done and else by
+// typing it; reply gets the result, maybe later.
 func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 	fail := func(err error) { reply(domain.Result{Err: err}) }
 	sess, ok := s.server.SessionForPane(c.Pane)
@@ -78,7 +80,7 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		fail(errWindowGone)
 		return
 	}
-	if s.open[c.Pane] != nil {
+	if s.open[c.Pane] != nil || s.replies.open[c.Pane] != nil {
 		fail(errAnswering)
 		return
 	}
@@ -90,6 +92,19 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 	}
 	if err := q.Check(c.Answers); err != nil {
 		fail(err)
+		return
+	}
+	if r := s.agents.request(c.Pane); r != nil {
+		if r.question.ID != c.Question {
+			fail(domain.ErrQuestionGone)
+			return
+		}
+		// Whatever they have filled in would be lost.
+		if s.typing(c.Pane, s.now()) {
+			fail(errTyping)
+			return
+		}
+		s.replies.start(c.Pane, r, c.Answers, reply)
 		return
 	}
 	driver, ok := s.agents.driver(c.Pane)
@@ -104,6 +119,12 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		begun: now, deadline: now.Add(answerStart),
 	}
 	s.advance(c.Pane)
+}
+
+// typing reports whether anyone typed in the pane since shortly before a time.
+func (s *answerService) typing(pane domain.PaneID, since time.Time) bool {
+	last := s.activity.keyed[pane]
+	return !last.IsZero() && last.After(since.Add(-typingQuiet))
 }
 
 // advance types the next key of the pane's answer if its window is ready for
@@ -123,11 +144,11 @@ func (s *answerService) advance(pane domain.PaneID) {
 		s.expire(pane, a, errStillAsked)
 		return
 	}
-	switch last := s.activity.keyed[pane]; {
+	switch {
 	case !asked:
 		s.finish(pane, domain.ErrQuestionGone)
 		return
-	case !last.IsZero() && last.After(a.begun.Add(-typingQuiet)):
+	case s.typing(pane, a.begun):
 		s.finish(pane, errTyping)
 		return
 	}

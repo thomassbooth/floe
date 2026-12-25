@@ -122,7 +122,7 @@ flowchart TB
     protocol --> domain & lifecycle & stage
     input --> domain
     script --> input & domain
-    observe --> lifecycle & agent
+    observe --> domain & lifecycle & agent
 
     classDef coreStyle fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
@@ -455,7 +455,8 @@ those names. A harness is only in those that have something for it:
 | `agentTitles` in `adapter/terminal/agent_title.go` | Its task and conversation, from its title |
 | `harnesses` in `adapter/hooks/harness.go` | Its hooks |
 | `dialogReaders` in `adapter/terminal/dialog.go` | Reading its questions |
-| `drivers` in `agentdialog/agentdialog.go` | Answering them, which also takes a reader and hooks that report tool calls |
+| `drivers` in `agentdialog/agentdialog.go` | Answering them by typing, which also takes a reader and hooks that report tool calls |
+| `Answers` in the harness's `hooks.Harness` | Answering them through its plugin, which takes none of those |
 
 `adapter/terminal/harness_test.go` looks at them together. It fails for a
 question that is read but cannot be answered, and keeps the README's table of
@@ -560,6 +561,14 @@ still the one that was read. What remains is the instant in which the program
 has moved on but its output has not arrived. That is also why text goes in
 without enter, which follows once the text shows in its place.
 
+The other route needs no screen. A plugin can tell of a request in full and take
+the answer to it ([below](#answers-by-the-id-of-a-request)). `agentShow` then
+holds a `heldRequest` with its `Question`, and `AnswerAgent` goes to
+`replyService` (`service/replies.go`) instead. Such a request comes before a
+dialog, and only the first of those that the window's agents wait for counts, as it
+is the one whose text the window shows. A subagent's request is as good as the
+agent's own here, since the ID says whose it is.
+
 The answer sheet (`ui/answersheet.go`) and the list of agents
 (`ui/agentpreview.go`) answer with the same command. Both go by `ui/reading.go`: a
 key there is easily pressed by mistake or as another question comes. So it counts only if
@@ -637,6 +646,12 @@ start anew. What else there is depends on who knows that session:
   for what no event told: what went on before it came, or while the server was
   gone. Leaving a session ends its turn without saying how, not the
   conversation, as another window can show the same one.
+  It also answers what OpenCode asks, by the ID of the request. `asks.js`
+  puts a request in full, from its details and the tool call that it is for, which
+  can come a moment later. Whatever it does not know for certain to be all of it
+  gets no `items`: an edit that moves a file, a form with a field that has rules
+  floe would not show, a tool that a program calls. "Always allow" is left
+  out where OpenCode would save more than what is shown, as for every edit.
 - OpenCode 1 and Kilo Code have a server in the window's process, where `v1.js`
   runs. It takes the session last prompted for the one shown, and does nothing in
   a server on its own.
@@ -1143,6 +1158,31 @@ holds a live process to the harness that it was first heard of on: what a second
 one says of it is refused as `ErrUnknown`, and `server.log` tells of it. Without
 `--pid`, such a one counts as an agent that runs inside the first.
 
+##### Answers by the ID of a request
+
+An `asked` that is `answerable` has all of a question, and floe answers by writing
+to the stdout of the `floe agent observe` that said so; the plugin writes back
+what came of it. That pipe is there already, only the plugin has the other end, and it
+ends with either of them. A port or a socket of the plugin's own would need a
+password and a way to find it, and outlive a crash. A hook that is run for one event
+is gone before anyone answers, so it does not say `answerable` and is sent nothing.
+
+- `observe` checks that the question is whole and refuses to cut it.
+  `domain.ObserveAgent` carries it to the service, `domain.PassAnswer` the
+  answer to that one client, and `domain.AnswerPassed` what came of it.
+- `lifecycle.Asking` finds which request of which agent the harness's ID is. The
+  question's own ID is a hash of that and of its words, so an answer cannot reach
+  a request asked in other words than the ones that were read.
+- `replyService` never waits. The client that passed an answer on has ten seconds to
+  say what became of it, and its answers fail when it goes. The question
+  stays if the plugin refused or said nothing, and goes with the client.
+- What settles a request anywhere, in the window too, withdraws the question. If that
+  happens as an answer is on its way, the agent itself decides which came first and the
+  plugin says `gone`.
+- `answerWriter` in `adapter/cli/agent_observe.go` writes from a goroutine of its own
+  and drops what a plugin does not read, so that one cannot hold up the server's
+  events.
+
 What `observe` leaves out is what a harness's events do not need once someone
 translates them: `NobodyWaits`, which only a look at the screen can tell,
 `StillWaits`, a reminder that its author can drop, and `Mark`, as a call can have
@@ -1287,6 +1327,7 @@ either of them.
 | What an agent says in its title | `agentTitles` in `adapter/terminal/agent_title.go` |
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
 | Something else that any agent can tell floe | A claim in `lifecycle/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
-| An agent whose questions floe can answer | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls, with an example in `harness_test.go` there |
+| An agent whose questions floe can answer by request | Its plugin says `answerable` and takes answers, as in `docs/observe.md`, and `Answers` in its `hooks.Harness` |
+| An agent whose questions floe can answer by typing | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls, with an example in `harness_test.go` there |
 | An agent whose conversations come back after a restart | `resumeCommands` in `adapter/terminal/resume_agent.go`, if its hooks tell the conversation's ID |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

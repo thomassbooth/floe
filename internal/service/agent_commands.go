@@ -16,7 +16,7 @@ var (
 )
 
 // observeAgent has what came of it on the agent's window before it answers.
-func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
+func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) domain.Result {
 	c.Observations = slices.Clone(c.Observations)
 	for i := range c.Observations {
 		o := &c.Observations[i]
@@ -35,7 +35,7 @@ func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
 		return domain.Result{Err: errWindowGone}
 	}
 	news := s.life.observe(c.Observations)
-	s.agents.observed(c, news)
+	s.agents.observed(c, news, client)
 	res := domain.Result{RunByAnother: s.life.runByAnother(c.Observations)}
 	if c.Dir != "" && !res.RunByAnother {
 		s.host.SetAgentDir(c.Pane, c.Dir)

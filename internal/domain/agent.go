@@ -93,7 +93,7 @@ type Agent struct {
 	// that finished a short while ago.
 	Tasks []Task
 	// Question is what a blocked agent asks, or nil unless floe is sure of
-	// it and can type the answer.
+	// it and can give the answer.
 	Question *Question
 }
 

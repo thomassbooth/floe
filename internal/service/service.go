@@ -47,6 +47,7 @@ type Service struct {
 	reconcile   *reconcileService
 	place       *placeService
 	answers     *answerService
+	replies     *replyService
 	prompts     *promptService
 	steps       *stepService
 	promptTurns *promptTurnService
@@ -76,6 +77,7 @@ func New(host PaneHost, opts Options) *Service {
 	place := newPlaceService()
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
+	replies := newReplyService(clients, agents, opts.Now, opts.After)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),
@@ -93,7 +95,8 @@ func New(host PaneHost, opts Options) *Service {
 		life:        life,
 		place:       place,
 		reconcile:   reconcile,
-		answers:     newAnswerService(server, host, agents, activity, opts.Now, opts.After),
+		answers:     newAnswerService(server, host, agents, replies, activity, opts.Now, opts.After),
+		replies:     replies,
 		steps:       newStepService(server, clients, life.life, clock.told),
 		promptTurns: newPromptTurnService(server, clients, life.life, clock.Now, opts.After),
 		past:        newPastService(opts.Now),

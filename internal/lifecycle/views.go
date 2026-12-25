@@ -88,3 +88,26 @@ func (l *Lifecycle) Origin(id agent.ID) Origin {
 		Window: r.window, Harness: r.harness,
 	}
 }
+
+// Asking returns the open request that who's harness calls by a name.
+func (l *Lifecycle) Asking(who Origin, name agent.RequestID) (agent.Need, bool) {
+	r := l.whose.talking(who)
+	if who.Process.known() {
+		r = l.whose.runs[l.whose.seats[who.seat()]]
+	}
+	if r != nil && who.Child != "" {
+		r = l.whose.runs[l.whose.children[childKey{lead: r.id.Agent, child: who.Child}]]
+	}
+	if r == nil || r.over || name == "" {
+		return agent.Need{}, false
+	}
+	a, _ := l.agents.Agent(r.id.Agent)
+	for _, open := range l.turns[r.id.Agent].asks {
+		for _, q := range a.Execution.Requests {
+			if open.what.Request == name && q.ID == open.id {
+				return agent.Need{Agent: r.id.Agent, Request: q}, true
+			}
+		}
+	}
+	return agent.Need{}, false
+}

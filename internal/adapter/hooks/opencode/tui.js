@@ -2,10 +2,12 @@
 // floe agent install replaces this file, and floe agent uninstall removes it.
 //
 // OpenCode 2 has one server for all its windows, so only a plugin of the terminal
-// interface knows which session its window shows. It hears of all of them.
+// interface knows which session its window shows. It hears of all of them, and
+// can answer what they ask by the ID of the request.
 
 import { existsSync } from "node:fs"
 import { createAgent, inFloe } from "./agent.js"
+import { permission, question } from "./asks.js"
 
 const LOOK = 250
 // PATIENCE is for how many looks OpenCode's own list may contradict an event,
@@ -15,11 +17,12 @@ const HANDOVER = 3_000
 const latest = Symbol.for("floe.opencode")
 
 function follow(ctx) {
-  const agent = createAgent("opencode")
+  const agent = createAgent("opencode", { answers: Boolean(ctx.client) })
   const { data, ui } = ctx
   // heard has the sessions whose work events told of, and settled the requests.
   const heard = new Set()
   const settled = new Set()
+  const looked = new Map()
   const odd = new Map()
   const fetched = new Set()
 
@@ -63,6 +66,17 @@ function follow(ctx) {
     return true
   }
 
+  // asks tells of a request, and for a while looks again for what was not known of
+  // it yet.
+  const asks = (id, request, about) => {
+    const known = agent.get(id)?.asks.get(request)
+    if (known?.answerable) return
+    const n = looked.get(request) ?? 0
+    if (known && n >= PATIENCE) return
+    looked.set(request, n + 1)
+    agent.ask(id, request, about())
+  }
+
   // compare finds what no event told of: what was so before the plugin came, and
   // what happened while there was no connection to the server.
   const compare = (id) => {
@@ -75,8 +89,8 @@ function follow(ctx) {
     if (!known.running) return
     const permissions = data.session.permission.list(id) ?? []
     const forms = data.session.form.list(id) ?? []
-    for (const p of permissions) if (!settled.has(p.id)) agent.ask(id, p.id, permission(p))
-    for (const f of forms) if (!settled.has(f.id)) agent.ask(id, f.id, question(f))
+    for (const p of permissions) if (!settled.has(p.id)) asks(id, p.id, () => permission(ctx, p))
+    for (const f of forms) if (!settled.has(f.id)) asks(id, f.id, () => question(ctx, f))
     const open = new Set([...permissions, ...forms].map((r) => r.id))
     for (const request of [...known.asks.keys()])
       if (differs(request, !open.has(request))) agent.settle(id, request, "withdrawn")
@@ -119,14 +133,14 @@ function follow(ctx) {
         agent.toolOver(id, d.id)
         break
       case "permission.asked":
-        agent.ask(id, d.id, permission(d))
+        asks(id, d.id, () => permission(ctx, d))
         break
       case "permission.replied":
         settled.add(d.requestID)
         agent.settle(id, d.requestID, "answered")
         break
       case "form.created":
-        agent.ask(id, d.form.id, question(d.form))
+        asks(id, d.form.id, () => question(ctx, d.form))
         break
       case "form.replied":
         settled.add(d.id)
@@ -172,18 +186,6 @@ function quietly(what) {
     return what()
   } catch {}
 }
-
-const permission = (p) => ({
-  kind: "permission",
-  text: p.message || [p.action, p.resources?.join(" ")].filter(Boolean).join(": "),
-  call: p.source?.id,
-})
-
-const question = (f) => ({
-  kind: "input",
-  text: f.fields?.[0]?.description || f.fields?.[0]?.title || f.title,
-  call: f.metadata?.tool?.id,
-})
 
 export default {
   id: "floe",

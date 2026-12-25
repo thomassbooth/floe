@@ -1,0 +1,22 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","dir":"/"}
+{"event":"turn_started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp"}
+{"event":"tool_started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","call":"call_27","tool":"shell"}
+{"event":"asked","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98a337001UUhAEYc346JBeO","kind":"permission","text":"external_directory: /etc/*","call":"call_27","answerable":true,"items":[{"header":"Access external directory","text":"- /etc/*\n\nFor $ cat hosts && echo ok","options":[{"label":"Allow once"},{"label":"Always allow","description":"In this project, from now on: /etc/*"},{"label":"Reject","description":"Also turns down whatever else this step is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98a337001UUhAEYc346JBeO","how":"answered"}
+{"event":"asked","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98a6b2001wBEU1E8J2R45Op","kind":"permission","text":"shell: cat hosts echo ok","call":"call_27","answerable":true,"items":[{"header":"Shell command","text":"$ cat hosts && echo ok\nworkdir: /etc","options":[{"label":"Allow once"},{"label":"Always allow","description":"In this project, from now on: cat *, echo *"},{"label":"Reject","description":"Also turns down whatever else this step is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98a6b2001wBEU1E8J2R45Op","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","call":"call_27","tool":"shell"}
+{"event":"turn_ended","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","how":"completed"}
+{"event":"turn_started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp"}
+{"event":"tool_started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","call":"call_28","tool":"patch"}
+{"event":"asked","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98aaf9001KZNCQ941DgVVHa","kind":"permission","text":"edit: a.txt b.txt c.txt","call":"call_28","answerable":true,"items":[{"header":"Edit 3 files","text":"Edit a.txt\n@@ -1,2 +1,2 @@\n-hello\n+goodbye\n same\n\nDelete b.txt\n@@ -1,2 +0,0 @@\n-one\n-two\n\nCreate c.txt\n@@ -0,0 +1,1 @@\n+new","options":[{"label":"Allow once"},{"label":"Reject","description":"Also turns down whatever else this step is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98aaf9001KZNCQ941DgVVHa","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","call":"call_28","tool":"patch"}
+{"event":"turn_ended","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","how":"completed"}
+{"event":"turn_started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp"}
+{"event":"tool_started","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","call":"call_29","tool":"webfetch"}
+{"event":"asked","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98b24c001hms1GHS7ojBMdg","kind":"permission","text":"webfetch: http://127.0.0.1:48123/x","call":"call_29","answerable":true,"items":[{"header":"Call tool webfetch","text":"- http://127.0.0.1:48123/x\nurl: http://127.0.0.1:48123/x\nformat: text","options":[{"label":"Allow once"},{"label":"Always allow","description":"In this project, from now on: http://127.0.0.1:48123, http://127.0.0.1:48123/*"},{"label":"Reject","description":"Also turns down whatever else this step is asking for"}]}]}
+{"event":"settled","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","request":"per_2aa98b24c001hms1GHS7ojBMdg","how":"answered"}
+{"event":"tool_ended","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","call":"call_29","tool":"webfetch"}
+{"event":"turn_ended","conversation":"ses_d55675d30ffeyrUByR87zwYBTp","how":"completed"}

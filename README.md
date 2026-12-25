@@ -543,7 +543,7 @@ what `sudo` runs:
 | Codex | `codex` | yes | task, conversation | yes | - |
 | Gemini CLI | `gemini` | yes | - | - | - |
 | Qwen Code | `qwen` | yes | - | yes | - |
-| OpenCode | `opencode` | yes | task | yes | - |
+| OpenCode | `opencode` | yes | task | yes | yes |
 | Amp | `amp` | yes | - | - | - |
 | Cursor CLI | `cursor` | yes | - | yes | - |
 | GitHub Copilot CLI | `copilot` | yes | - | yes | - |
@@ -574,8 +574,8 @@ what `sudo` runs:
   title has a name for what it is doing, after that. Codex can also say there
   which conversation it shows.
 - **Hooks.** The agent can tell floe exactly what it is doing, see below.
-- **Answers.** `floe agent answer` can answer its questions, with its hooks
-  installed.
+- **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
+  questions, with its hooks installed. For OpenCode that takes version 2.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -605,7 +605,9 @@ With these floe also knows the subagents that most of them start, with what each
 was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
-install again to add those for subagents, permission and interrupts.
+install again to add those for subagents, permission and interrupts. For
+OpenCode, `floe agent install opencode` has to be run again before floe can answer
+it.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
@@ -700,8 +702,8 @@ What you see:
   asks is beside the list, and `1` to `9` answer it there too.
 - An answer counts only once all of the question has been on the screen, which for
   a long one takes `space` to scroll. For a permission that is the command, or the file and what
-  changes in it. What floe cannot show in full, such as several
-  questions at once, has to be answered in the window.
+  changes in it. What floe cannot show in full, such as several questions at once
+  or an edit in OpenCode that moves a file, has to be answered in the window.
 - `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
   under its session, in the order of the sidebar. Beside its name and for how long
   it has been so are what it asks or why it failed, its branch or directory, and
@@ -821,16 +823,23 @@ which stays the same while the server runs, its `kind`, the `parent` that runs i
 and, as `subagent`, the `id` that `list --json` gives it. `turn` is unique to the
 agent. Without hooks or `observe`, floe sees little more than turns.
 
-With Claude Code's hooks installed, `floe agent list --json` and `events
---json` give what a blocked Claude Code asks under `question`: its `id`, its
+With their hooks installed, `floe agent list --json` and `events
+--json` give what a blocked Claude Code or OpenCode asks under `question`: its `id`, its
 `kind` (`choice` or `permission`) and its `items`, each with its `text` and
 `options`. `floe agent answer` answers it, with one answer for each item:
 `2` picks an option, `1,3` several where `multi` is true, and `text:SOME
-WORDS` types an answer where `free_text` is. floe checks before each key that
-the window still shows that very question, and otherwise types nothing more
-and exits 1. It leaves out `question` whenever it is not sure: for a
-subagent's question, a dialog too tall for its window, and permission for
-anything but running a command and writing or editing a file.
+WORDS` gives an answer of your own where `free_text` is. An `id` that the agent no
+longer asks, as when someone was faster in its window, exits 1 and answers nothing.
+
+- Claude Code is answered by typing in its window. floe checks before each key that
+  the window still shows that very question, and otherwise types nothing more
+  and exits 1. It leaves out `question` whenever it is not sure: for a
+  subagent's question, a dialog too tall for its window, and permission for
+  anything but running a command and writing or editing a file.
+- OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
+  are its subagents. floe leaves out `question` where the plugin cannot tell all of
+  what is asked, and the option to always allow something where that would
+  allow more than is shown, such as every edit.
 
 ## Files
 

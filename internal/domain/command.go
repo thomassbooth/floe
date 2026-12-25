@@ -225,7 +225,30 @@ type ObserveAgent struct {
 	// Call is what a call that begins with these is about, if floe may be able
 	// to answer for it.
 	Call *ToolCall
+	// Question is all that is asked with these, if whoever says so can pass on an
+	// answer to it by a PassAnswer. Its ID is for the service to give.
+	Question *Question
 }
+
+// AnswerPassed says what came of a PassAnswer. Only the client that was sent it
+// can say so.
+type AnswerPassed struct {
+	ID  string
+	How AnswerOutcome
+	// Why it was refused, if known.
+	Why string
+}
+
+// AnswerOutcome is what an agent did with an answer.
+type AnswerOutcome int
+
+const (
+	// AnswerRefused leaves the request open.
+	AnswerRefused AnswerOutcome = iota
+	AnswerAccepted
+	// AnswerLate is one to a request that was settled before it came.
+	AnswerLate
+)
 
 // DescribeAgent says in a sentence what the agent in Pane is doing, for other
 // agents to read. It stands until the next one, a new conversation or the
@@ -302,8 +325,8 @@ type PromptAgent struct {
 type FollowSteps struct{}
 
 // AnswerAgent answers the question with the given ID that Pane's agent asks.
-// The result comes once the answer is in. It is refused, typing nothing more,
-// as soon as the window shows anything but that question.
+// The result comes once the answer is in. It is refused as soon as the agent asks
+// anything but that question; what floe would type to answer it goes no further.
 type AnswerAgent struct {
 	Pane     PaneID
 	Question string
@@ -370,6 +393,7 @@ func (ListSessions) command()     {}
 func (PromptAgent) command()      {}
 func (FollowSteps) command()      {}
 func (AnswerAgent) command()      {}
+func (AnswerPassed) command()     {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}
 func (TerminalFocus) command()    {}
