@@ -43,14 +43,17 @@ func (a *agentService) show(pane domain.PaneID) *agentShow {
 }
 
 // observed takes in what lifeService does not keep of c. news says whether
-// lifeService made anything of it.
-func (a *agentService) observed(c domain.ObserveAgent, news bool) {
+// lifeService made anything of it, and by is the client that says so.
+func (a *agentService) observed(c domain.ObserveAgent, news bool, by domain.ClientID) {
 	s := a.show(c.Pane)
 	if news {
 		s.atPrompt = false
 	}
 	if c.Call != nil {
 		s.noteCall(*c.Call)
+	}
+	if c.Question != nil {
+		s.noteRequest(c, by)
 	}
 }
 

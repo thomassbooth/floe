@@ -44,7 +44,7 @@ another agent in the same window.
 | `--pid PID` | The agent's own process, which must be running |
 | `--shared` | That process runs the agents of several windows, as a server does |
 | `--conversation ID` | The conversation for events that do not name one |
-| `--quiet` | Never fail and print nothing |
+| `--quiet` | Never fail and print nothing but [answers](#letting-floe-answer) |
 
 `FLOE_PANE`, which floe sets in each window, says which window it is. Pass it on
 if the agent cleans its hooks' environment, and `FLOE` too.
@@ -114,8 +114,9 @@ Leave out what you do not know. It is never guessed for you.
 | `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed |
 | `tool_started` | a tool call began. It belongs to a turn, so say that one started first | `call`, `tool`, `turn` |
 | `tool_ended` | the call is over, however it went. That settles what was asked about it | `call`, `tool`, `turn` |
-| `asked` | the agent waits for a person | `request`, `kind`: `permission` or `input`, `text`, `call` it is about, `turn` |
+| `asked` | the agent waits for a person | `request`, `kind`: `permission` or `input`, `text`, `call` it is about, `turn`; `answerable` and `items` to [let floe answer](#letting-floe-answer) |
 | `settled` | that was answered, or went away | `request`, else `call`, else it is the oldest open one; `how`: `answered` or `withdrawn` |
+| `answer_result` | what came of an [answer that floe gave](#letting-floe-answer) | `answer`, `how`: `accepted`, `refused` or `gone`, `why` it was refused |
 | `child_announced` | the agent is about to start a subagent whose ID is not known yet | `call`, `kind`, `about`, `background`, `parent` |
 | `child_started` | a subagent runs | `child`, `parent`, `call`, `kind`, `about`, `background` |
 | `child_described` | the details of a subagent, all of them, if they come later | as for `child_started` |
@@ -151,6 +152,64 @@ And of those in the table above:
 - `background` subagents go on when the turn that started them ends. Others end
   with it, or with the next one if none was known to go on when they started.
 
+### Letting floe answer
+
+A plugin that keeps `floe agent observe` running can have floe answer what the agent
+asks, by the ID of the request: the user then does so from
+wherever they are, or a script with `floe agent answer`. Say `answerable`, and all
+that is asked:
+
+```json
+{"event":"asked","conversation":"c1","request":"r1","kind":"permission","text":"Run make?","call":"x1","answerable":true,"items":[{"header":"Shell command","text":"make -j8 all","options":[{"label":"Allow once"},{"label":"Always allow","description":"From now on: make *"},{"label":"Reject"}]}]}
+```
+
+Each of the `items` is one question. Its `text` keeps its lines, and it needs `options`,
+each with a `label`, or `free_text`, which allows an answer in words. `header`,
+an option's `description` and `multi`, for one that takes several options, are
+optional.
+
+**Only say `answerable` if `items` has everything that the user has to know**: the
+whole command, every file of an edit with what changes in it, what an option
+allows from now on. Leave out an option that allows more than you can show. For
+anything else send `asked` without it. floe then says that the agent waits, and
+it is answered in the window.
+
+Once the user answers, floe writes a line to its stdout:
+
+```
+{"event":"answer","answer":"a1","conversation":"c1","request":"r1","answers":[{"picks":[2]}]}
+```
+
+`answers` has one for each of the items, in their order. `picks` are the numbers
+of the options, counted from 1, and `text` is an answer in words. `child` is there for a
+subagent's request. Give the answer to that very `request`, never to
+whichever is open now, and then say what came of it with the same `answer`:
+
+```
+{"event":"answer_result","answer":"a1","how":"accepted"}
+```
+
+- `accepted`: the agent took it. That settles the request.
+- `gone`: the request was settled before, as in the window itself. An ID you
+  do not know is `gone` too.
+- `refused`: it did not take it, and `why`. The question stays, to be answered again.
+
+The user waits for that, so say it within ten seconds. floe then tells them that it does
+not know, and to look in the window.
+
+Besides:
+
+- Say `settled` as ever when a request is answered elsewhere or goes away. floe then
+  takes the question back.
+- If you learn only later what is asked in full, say `asked` again with the same
+  `request`, now with `items`. In the same way tell a new `floe agent observe` of all
+  that is still open: when one ends, so do its questions.
+- More than 16 KiB of `items` is not `answerable`. floe never cuts them.
+- A hook that runs once for each event cannot be answered, as floe has nobody
+  to write to once it has ended.
+- floe writes nothing else to stdout, and nothing at all unless you said
+  `answerable`. Read it, or answers get lost.
+
 ### Limits and mistakes
 
 A line can be up to 256 KiB. `text`, `why` and `about` are shown on one line,
@@ -174,7 +233,7 @@ floe: agent observe: 1 of 3 lines made no sense
 An event can make sense and still change nothing, as news of a turn that
 is over does. Outside floe, events are only checked, so you can try a hook there.
 
-Once it works, add `--quiet`. It then always exits with 0, prints nothing, and
+Once it works, add `--quiet`. It then always exits with 0, prints nothing but answers, and
 reads its input to the end even if it can do nothing with it, so that whatever
 writes to it does not fail either.
 
@@ -190,8 +249,7 @@ newer floe tells an older one as much as that understands.
 - That nobody waits for an answer, without saying whose request that was: floe
   concludes that from the screen. Say `settled` for the request.
 - That a question is still open: say `asked` once. The same `request`, or the
-  same `kind` and `text`, said again adds nothing.
+  same `kind` and `text`, said again adds nothing but its `items`.
 - Whether the work is done. That a turn is `completed` says only that the agent
   came to rest.
-- What a tool was given, so that floe could answer a question for you:
-  `floe agent answer` needs to know the agent's dialogs.
+- What a tool was given, other than as part of what is asked.

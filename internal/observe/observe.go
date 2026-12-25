@@ -1,6 +1,7 @@
 // Package observe reads what any harness's hook or plugin says happened to its
 // agents, in floe's own words: docs/observe.md describes them. It turns those
-// into the claims of package lifecycle and knows no harness.
+// into the claims of package lifecycle and knows no harness. The answers that go
+// back to the plugin are in the same words.
 package observe
 
 import (
@@ -15,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -36,6 +38,10 @@ type Event struct {
 	Pane int
 	// Dir is the directory the agent works in, or "".
 	Dir string
+	// Question is all that was asked, if the line says that it can be answered.
+	Question *domain.Question
+	// Passed is what came of an answer, for a line that says that and nothing else.
+	Passed *domain.AnswerPassed
 }
 
 type line struct {
@@ -59,8 +65,13 @@ type line struct {
 	Why          string   `json:"why"`
 	State        string   `json:"state"`
 	Running      []string `json:"running"`
+	Answerable   bool     `json:"answerable"`
+	Items        []item   `json:"items"`
+	Answer       string   `json:"answer"`
 
-	said []lifecycle.Observation
+	said     []lifecycle.Observation
+	question *domain.Question
+	passed   *domain.AnswerPassed
 }
 
 type event struct {
@@ -78,6 +89,7 @@ var events = []event{
 	{"tool_ended", (*line).toolEnded},
 	{"asked", (*line).asked},
 	{"settled", (*line).settled},
+	{"answer_result", (*line).answerResult},
 	{"child_announced", (*line).childAnnounced},
 	{"child_started", (*line).childStarted},
 	{"child_described", (*line).childDescribed},
@@ -117,7 +129,7 @@ func Read(data []byte, conversation string) (Event, error) {
 	if err != nil {
 		return Event{}, fmt.Errorf("%s: %w", l.Event, err)
 	}
-	out.Observations = l.said
+	out.Observations, out.Question, out.Passed = l.said, l.question, l.passed
 	return out, nil
 }
 
@@ -129,7 +141,7 @@ func explain(err error) error {
 	if kind.Field == "" {
 		return fmt.Errorf("want a JSON object, not %s", kind.Value)
 	}
-	want := map[string]string{"int": "a whole number", "bool": "true or false", "[]string": "a list of strings"}
+	want := map[string]string{"int": "a whole number", "bool": "true or false", "[]string": "a list of strings", "[]observe.item": "a list of objects", "observe.item": "an object", "[]observe.option": "a list of objects", "observe.option": "an object"}
 	return fmt.Errorf("%q must be %s, not %s", kind.Field, cmp.Or(want[kind.Type.String()], "a string"), kind.Value)
 }
 
@@ -137,7 +149,7 @@ func explain(err error) error {
 func (l *line) common() (Event, error) {
 	for name, ids := range map[string][]string{
 		"conversation": {l.Conversation}, "child": {l.Child}, "parent": {l.Parent}, "turn": {l.Turn},
-		"call": {l.Call}, "tool": {l.Tool}, "request": {l.Request}, "running": l.Running,
+		"call": {l.Call}, "tool": {l.Tool}, "request": {l.Request}, "running": l.Running, "answer": {l.Answer},
 	} {
 		if slices.ContainsFunc(ids, func(id string) bool { return len(id) > maxID }) {
 			// Cut short, it could be another's.
@@ -266,6 +278,9 @@ func (l *line) asked() error {
 	})
 	l.runs()
 	l.say(lifecycle.Asked{Request: agent.RequestID(l.Request), Kind: kind, Text: l.Text, Call: l.call()})
+	if err == nil && l.Answerable {
+		l.question, err = l.whole(kind)
+	}
 	return err
 }
 

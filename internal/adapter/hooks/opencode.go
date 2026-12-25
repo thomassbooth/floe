@@ -28,6 +28,7 @@ func opencodeFile(name string) []byte {
 var opencodePlugins = ownFiles{
 	{"floe/agent.js", opencodeFile("agent.js")},
 	{"floe/tui.js", opencodeFile("tui.js")},
+	{"floe/asks.js", opencodeFile("asks.js")},
 	{"floe/package.json", opencodeFile("package.json")},
 	{"floe.js", opencodeFile("v1.js")},
 }
@@ -39,6 +40,7 @@ var opencodeHarness = Harness{
 	Install:      opencodePlugins.install,
 	Uninstall:    opencodePlugins.uninstall,
 	Status:       opencodePlugins.status,
+	Answers:      true,
 	Installed: `OpenCode in a floe window now tells floe what it does and which session the
 window shows; outside floe the plugin does nothing. OpenCode 2 loads it at once,
 also where it already runs. Restart OpenCode 1.

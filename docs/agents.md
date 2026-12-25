@@ -44,6 +44,13 @@ permission and subagents. What is different:
   you leave a running one, and at work again when you come back. The plugin says
   nothing of a question that an MCP server asks outside a session, nor of
   `opencode run`.
+
+  floe can answer what it asks, also for its subagents. If you installed the plugin
+  with a floe that could not, run `floe agent install opencode` again. Left to
+  the window are edits that move a file, forms that are more than a question, and
+  tools that a program of the agent's calls. So is "Always allow" for edits and for
+  whatever else OpenCode would allow beyond what it shows. "Reject" also turns down what
+  else the same step asks for, as it does in OpenCode.
 - **OpenCode** 1 and **Kilo Code** do not say which session a window shows, so
   floe takes it to be the one you last prompted there. One that shows the
   sessions of a server elsewhere, as with `opencode attach`, says nothing.

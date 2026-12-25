@@ -1,8 +1,11 @@
 // Runs a plugin of floe's as OpenCode does, on what a recording has it hear:
 //   opencode.js PLUGINS tui|server RECORDING
-// A tui knows by itself which session it shows and what the sessions do.
+// A tui knows by itself which session it shows and what the sessions do. Its
+// client keeps the replies it is given in the file REPLIES. A line with results
+// waits until the plugin has said as often to floe, in the file SAID, what came
+// of an answer.
 
-import { readFileSync, writeSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync, writeSync } from "node:fs"
 import { join } from "node:path"
 
 const [plugins, side, recording] = process.argv.slice(2)
@@ -22,6 +25,15 @@ const sides = {
     const asked = { permission: new Map(), form: new Map() }
     const of = (requests) => ({ list: (id) => [...requests.values()].filter((r) => r.sessionID === id) })
     const root = (id) => (sessions.get(id)?.parentID ? root(sessions.get(id).parentID) : id)
+    const messages = new Map()
+    const reply = (requests, id, input, event) => {
+      if (process.env.REPLIES) appendFileSync(process.env.REPLIES, JSON.stringify(input) + "\n")
+      if (!requests.has(id)) return Promise.reject({ _tag: "PermissionNotFoundError", message: "not found" })
+      if (input.decision === "reject") return Promise.reject(new Error("not today"))
+      take(event)
+      listener({ details: event })
+      return Promise.resolve()
+    }
     const take = ({ type, data: d }) => {
       if (type === "session.created") sessions.set(d.sessionID, d)
       if (type === "session.execution.started") running.add(d.sessionID)
@@ -32,6 +44,21 @@ const sides = {
       if (type === "form.replied" || type === "form.cancelled") asked.form.delete(d.id)
     }
     plugin.setup({
+      client: {
+        permission: {
+          reply: (r) =>
+            reply(asked.permission, r.requestID, r, {
+              type: "permission.replied",
+              data: { sessionID: r.sessionID, requestID: r.requestID, reply: r.decision },
+            }),
+        },
+        session: {
+          form: {
+            reply: (r) =>
+              reply(asked.form, r.formID, r, { type: "form.replied", data: { sessionID: r.sessionID, id: r.formID } }),
+          },
+        },
+      },
       ui: { router: { current: () => route } },
       data: {
         listen: (f) => ((listener = f), () => {}),
@@ -40,13 +67,20 @@ const sides = {
           sync: async () => {},
           status: (id) => (running.has(id) ? "running" : "idle"),
           family: (id) => [...sessions.keys()].filter((other) => root(other) === id),
+          message: { get: (session, id) => messages.get(session + id), sync: async () => {} },
           permission: of(asked.permission),
           form: of(asked.form),
         },
       },
     })
-    return (line) => {
+    return async (line) => {
+      if (line.results) {
+        while (!existsSync(process.env.SAID) || readFileSync(process.env.SAID, "utf8").split('"answer_result"').length <= line.results)
+          await new Promise((resolve) => setTimeout(resolve, 5))
+        return
+      }
       if (line.route) route = line.route
+      else if (line.message) messages.set(line.session + line.message.id, line.message)
       else take(line)
       if (line.type && !line.lost) listener({ details: line })
       for (let i = 0; i < (line.looks ?? 1); i++) looks.forEach((look) => look())

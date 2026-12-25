@@ -91,6 +91,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true},
 		domain.FollowSteps{},
 		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},
+		domain.AnswerPassed{ID: "a1", How: domain.AnswerLate, Why: "not today"},
 		domain.FocusAgent{},
 		domain.ShowWindow{Session: 2, Window: 3},
 		domain.TerminalFocus{Focused: true},
@@ -150,6 +151,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		},
 		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent},
 		domain.CameBack{},
+		domain.PassAnswer{ID: "a1", Conversation: "c1", Child: "k1", Request: "r1", Answers: []domain.Answer{{Picks: []int{2}}, {Text: "other"}}},
 	}
 	if len(samples) != len(events) {
 		t.Fatalf("%d samples for %d registered events", len(samples), len(events))

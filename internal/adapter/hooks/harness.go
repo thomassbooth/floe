@@ -33,6 +33,9 @@ type Harness struct {
 	// agent and the shell of a hook that it runs.
 	Between func(args []string) bool
 	Skill   *Skill
+	// Answers is whether its plugin passes answers on by the ID of a request, as
+	// docs/observe.md describes, so that no dialog has to be read for them.
+	Answers bool
 }
 
 // AgentOf returns the agent that runs a hook, followed by the processes above it,
