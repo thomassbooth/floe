@@ -395,10 +395,11 @@ sound, so it only keeps the title and state it last had.
 
 On the actor, the work that only follows what agents do is contained as well
 (`service/agent_contain.go`): taking in what one reported, reading the
-screens, and putting what came of it on the windows. A panic there is logged
-and that piece of work is dropped, so what floe shows of the agents may be
-wrong until it is next told, while the layout and what is saved are as they
-were. Any other panic in the actor, or in what a caller does with a pane on
+screens, putting what came of it on the windows, and typing a prompt or an
+answer to one. A panic there is logged and that piece of work is dropped, so
+what floe shows of the agents may be wrong until it is next told, and whoever
+sent the prompt or answer is told it failed, while the layout and what is
+saved are as they were. Any other panic in the actor, or in what a caller does with a pane on
 its own goroutine, such as copying its screen, still ends the server.
 
 ## A script's command

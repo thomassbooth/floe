@@ -31,3 +31,20 @@ func TestABugInFollowingAgentsLeavesTheServerRunning(t *testing.T) {
 		return slices.ContainsFunc(s.Windows, func(w domain.WindowView) bool { return w.Name == "still here" })
 	})
 }
+
+func TestABugInPromptingAnAgentLeavesTheServerRunning(t *testing.T) {
+	host := newFakeHost()
+	host.promptBug = true
+	h := start(t, host)
+	viewer := twoWindows(h)
+	h.host.setBusy(1, true)
+
+	if r := result(t, h.connect().c.Request(domain.PromptAgent{Pane: 1, Text: "fix the tests"})); r.Err == nil {
+		t.Fatal("the one who sent the prompt was not told it failed")
+	}
+
+	viewer.apply(domain.RenameWindow{Name: "still here"})
+	viewer.layoutUntil(func(s domain.Snapshot) bool {
+		return slices.ContainsFunc(s.Windows, func(w domain.WindowView) bool { return w.Name == "still here" })
+	})
+}
