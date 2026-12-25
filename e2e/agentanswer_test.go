@@ -13,6 +13,7 @@ type questionSeen struct {
 	Kind  string
 	Items []struct {
 		Header, Text string
+		Dir          string
 		Multi        bool
 		FreeText     bool `json:"free_text"`
 		Options      []struct{ Label, Description string }

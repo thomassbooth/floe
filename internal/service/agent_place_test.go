@@ -97,19 +97,74 @@ func TestAnAgentThatGoesOnToAnotherConversationIsKnownByItsScreen(t *testing.T) 
 	viewer.layoutUntil(agentState(1, domain.AgentIdle))
 }
 
+func TestAQuestionWaitsForTheWindowToSayWhichConversationItShows(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	server := h.connect()
+	dialog := &domain.Dialog{Action: domain.CallRun, Title: "Run?", Text: "$ touch a", New: "touch a", Cursor: 1, Rows: []domain.DialogRow{
+		{Number: 1, Text: "Yes, proceed"}, {Number: 2, Text: "No, and tell Codex what to do differently"},
+	}}
+	// Both windows show the same.
+	shows := func(pane domain.PaneID, conversation string) {
+		h.host.show(pane, dialog)
+		h.host.notify(domain.PaneNotice{
+			Pane: pane, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentBlocked, Dialog: dialog,
+			Conversation: conversation, Process: lifecycle.Process{PID: int(pane), Started: 1},
+		})
+	}
+	shows(1, "")
+	shows(2, "")
+	who := lifecycle.Origin{Harness: "codex", Conversation: "talk-b"}
+	for _, c := range []domain.ObserveAgent{
+		{Observations: []lifecycle.Observation{{Who: who, At: h.clock.Now(), What: lifecycle.PromptTaken{}}}},
+		{Observations: []lifecycle.Observation{{Who: who, At: h.clock.Now(), What: lifecycle.ToolBegan{Call: "c0", Tool: "Bash"}}}, Call: touchCall("c0")},
+		{Observations: []lifecycle.Observation{{Who: who, At: h.clock.Now(), What: lifecycle.ToolEnded{Call: "c0"}}}},
+		{Observations: []lifecycle.Observation{{Who: who, At: h.clock.Now(), What: lifecycle.ToolBegan{Call: "c1", Tool: "Bash"}}}, Call: touchCall("c1")},
+	} {
+		if r := result(t, server.c.Request(c)); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	for _, w := range result(t, server.c.Request(domain.ListWindows{})).Windows {
+		if w.Agent.Question != nil {
+			t.Fatalf("pane %d has a question before its window is known", w.Pane)
+		}
+	}
+	shows(2, "talk-b")
+	q := agentOf(t, viewer, 2, func(a domain.Agent) bool { return a.Question != nil }).Question
+	for _, w := range result(t, server.c.Request(domain.ListWindows{})).Windows {
+		if w.Pane == 1 && w.Agent.Question != nil {
+			t.Fatalf("the other window has the question %+v", w.Agent.Question)
+		}
+	}
+	h.host.setBusy(2, true)
+	reply := server.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ID, Answers: []domain.Answer{{Picks: []int{2}}}})
+	result(t, server.c.Request(domain.ListWindows{}))
+	h.clock.advance(answerSettle)
+	eventually(t, func() bool { return h.host.typed(2) == "2" })
+	h.host.show(2, nil)
+	h.host.notify(domain.PaneNotice{Pane: 2, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentWorking, Conversation: "talk-b", Process: lifecycle.Process{PID: 2, Started: 1}})
+	if r := result(t, reply); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if got := h.host.typed(1); got != "" {
+		t.Errorf("typed %q in the other window", got)
+	}
+}
+
 func TestWhatNoWindowEverShowsIsNotKeptForGood(t *testing.T) {
 	p := newPlaceService()
 	for i := range 3 * maxHeldTalks {
 		for range 2 * maxHeldEach {
-			p.find([]lifecycle.Observation{{Who: lifecycle.Origin{Harness: "mill", Conversation: fmt.Sprint(i)}, What: lifecycle.PromptTaken{}}})
+			p.find([]lifecycle.Observation{{Who: lifecycle.Origin{Harness: "mill", Conversation: fmt.Sprint(i)}, What: lifecycle.PromptTaken{}}}, touchCall("c"))
 		}
 	}
 	if len(p.held) != maxHeldTalks || len(p.heldOrder) != maxHeldTalks {
 		t.Errorf("holds %d conversations, %d in order", len(p.held), len(p.heldOrder))
 	}
 	for talk, held := range p.held {
-		if len(held) != maxHeldEach {
-			t.Errorf("holds %d of %v", len(held), talk)
+		if len(held.observations) != maxHeldEach || len(held.calls) != maxHeldCalls {
+			t.Errorf("holds %d of %v, and %d calls", len(held.observations), talk, len(held.calls))
 		}
 	}
 }

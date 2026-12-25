@@ -154,3 +154,70 @@ func TestTheHooksOfCodexsServerReachTheRightWindow(t *testing.T) {
 		})
 	}
 }
+
+// The hooks of a shared server name no window, so only one that says which
+// conversation it shows can have its question answered.
+func TestAnswerCodexOnlyWhereItsWindowIsKnown(t *testing.T) {
+	const one, two = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca"
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	tm.waitPrompts(1)
+	tm.typeLine(playerProgram(t, "codex") + " " + plainPlayer)
+	tm.waitUntil("a second codex", func(s string) bool { return strings.Count(s, "ready") == 2 })
+	tm.startCodexServer("1")
+
+	question := func(pane int) *questionSeen {
+		t.Helper()
+		var list []struct {
+			Pane     int
+			Question *questionSeen
+		}
+		if err := json.Unmarshal([]byte(tm.mustFloe("agent", "list", "--json")), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range list {
+			if a.Pane == pane {
+				return a.Question
+			}
+		}
+		return nil
+	}
+	asks := func(pane int, conversation, call string) {
+		t.Helper()
+		tm.serverHook(conversation, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+		tm.serverHook(conversation, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"Bash","tool_use_id":"`+call+`","cwd":"/srv/`+call+`","tool_input":{"command":"touch a.txt"}}`)
+		tm.serverHook(conversation, `{"hook_event_name":"PermissionRequest","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"touch a.txt","description":"May I?"}}`)
+		tm.does(pane, "permit touch a.txt")
+	}
+	// Both ask for the same in their first turn, so nothing tells them apart.
+	asks(1, one, "c1")
+	asks(2, two, "c2")
+	tm.waitStatusOf("1:1", "codex  blocked")
+	tm.waitStatusOf("1:2", "codex  blocked")
+	tm.staysFor(time.Second, "without a question", func() bool { return question(1) == nil && question(2) == nil })
+
+	tm.does(2, "title ⠹ Touch | project | "+two[:29]+"...")
+	tm.waitUntil("the second one's question", func(string) bool { return question(2) != nil })
+	q := question(2)
+	if it := q.Items[0]; !strings.HasSuffix(it.Text, "$ touch a.txt") || len(it.Options) != 3 || it.Options[1].Label != "Yes, and don't ask again for commands that start with `touch a.txt`" {
+		t.Fatalf("question = %+v", q)
+	}
+	if dir := q.Items[0].Dir; dir != "/srv/c2" {
+		t.Fatalf("it runs in %q", dir)
+	}
+	if other := question(1); other != nil {
+		t.Fatalf("the other window has the question %+v", other)
+	}
+	tm.waitUntil("the typing to be long enough ago", func(string) bool {
+		r := tm.floe("", "agent", "answer", "--id", q.ID, "--", "1:2", "1")
+		return r.code == 0
+	})
+	tm.waitUntil("the key to arrive in the second window alone", func(string) bool {
+		return strings.Contains(tm.mustFloe("read", "-t", "1:2"), `picked "1"`)
+	})
+	// Codex says nothing more until the command is done.
+	tm.waitStatusOf("1:2", "codex  working")
+	if got := tm.mustFloe("read", "-t", "1:1"); !strings.Contains(got, "1. Yes, proceed") {
+		t.Fatalf("the first window shows\n%s", got)
+	}
+}

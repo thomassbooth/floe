@@ -14,12 +14,19 @@ import (
 // is said of one that no window shows is held until one does.
 type placeService struct {
 	panes map[domain.PaneID]*seatedAgent
-	held  map[talk][]lifecycle.Observation
+	held  map[talk]*heldTalk
 	// heldOrder has the conversations of held, the least recently heard first.
 	heldOrder []talk
 }
 
 type talk struct{ harness, conversation string }
+
+// heldTalk is what was said of a conversation, the oldest first, with the calls
+// that came with it, as in domain.ObserveAgent.
+type heldTalk struct {
+	observations []lifecycle.Observation
+	calls        []domain.ToolCall
+}
 
 // seatedAgent is the agent in front in a pane.
 type seatedAgent struct {
@@ -37,15 +44,18 @@ const (
 	// window may ever show, such as those outside floe.
 	maxHeldTalks = 64
 	maxHeldEach  = 1024
+	// maxHeldCalls is lower, as a call can be long and only one still open
+	// matters.
+	maxHeldCalls = 32
 )
 
 func newPlaceService() *placeService {
-	return &placeService{panes: make(map[domain.PaneID]*seatedAgent), held: make(map[talk][]lifecycle.Observation)}
+	return &placeService{panes: make(map[domain.PaneID]*seatedAgent), held: make(map[talk]*heldTalk)}
 }
 
 // find returns the pane that observations are about, and those of them that can
-// be told now.
-func (p *placeService) find(observations []lifecycle.Observation) (domain.PaneID, []lifecycle.Observation) {
+// be told now. It holds call with the rest if there are none.
+func (p *placeService) find(observations []lifecycle.Observation, call *domain.ToolCall) (domain.PaneID, []lifecycle.Observation) {
 	var pane domain.PaneID
 	var out []lifecycle.Observation
 	for _, o := range observations {
@@ -65,6 +75,12 @@ func (p *placeService) find(observations []lifecycle.Observation) (domain.PaneID
 		}
 		pane = at
 		out = append(out, p.panes[at].placed(at, o))
+	}
+	if pane == 0 && call != nil && len(observations) > 0 {
+		who := observations[0].Who
+		if h := p.held[talk{who.Harness, who.Conversation}]; h != nil {
+			h.calls = lastOf(append(h.calls, *call), maxHeldCalls)
+		}
 	}
 	return pane, out
 }
@@ -92,12 +108,16 @@ func (a *seatedAgent) placed(pane domain.PaneID, o lifecycle.Observation) lifecy
 
 func (p *placeService) hold(t talk, o lifecycle.Observation) {
 	p.heldOrder = append(slices.DeleteFunc(p.heldOrder, func(h talk) bool { return h == t }), t)
-	held := append(p.held[t], o)
-	p.held[t] = held[max(0, len(held)-maxHeldEach):]
+	if p.held[t] == nil {
+		p.held[t] = &heldTalk{}
+	}
+	p.held[t].observations = lastOf(append(p.held[t].observations, o), maxHeldEach)
 	if len(p.heldOrder) > maxHeldTalks {
 		p.drop(p.heldOrder[0])
 	}
 }
+
+func lastOf[T any](s []T, n int) []T { return s[max(0, len(s)-n):] }
 
 func (p *placeService) drop(t talk) {
 	delete(p.held, t)
@@ -105,10 +125,10 @@ func (p *placeService) drop(t talk) {
 }
 
 // sighted returns what was held of the conversation that the pane now shows.
-func (p *placeService) sighted(n domain.PaneNotice) []lifecycle.Observation {
+func (p *placeService) sighted(n domain.PaneNotice) (out heldTalk) {
 	if n.Agent == domain.AgentNone || n.Process == (lifecycle.Process{}) {
 		p.forget(n.Pane)
-		return nil
+		return out
 	}
 	a := p.panes[n.Pane]
 	if a == nil || a.process != n.Process || a.harness != n.Text {
@@ -116,14 +136,14 @@ func (p *placeService) sighted(n domain.PaneNotice) []lifecycle.Observation {
 		p.panes[n.Pane] = a
 	}
 	a.shows = n.Conversation
-	var out []lifecycle.Observation
 	for _, t := range slices.Clone(p.heldOrder) {
 		if !a.showing(t) {
 			continue
 		}
-		for _, o := range p.held[t] {
-			out = append(out, a.placed(n.Pane, o))
+		for _, o := range p.held[t].observations {
+			out.observations = append(out.observations, a.placed(n.Pane, o))
 		}
+		out.calls = append(out.calls, p.held[t].calls...)
 		p.drop(t)
 	}
 	return out

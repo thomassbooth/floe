@@ -27,6 +27,8 @@ type Question struct {
 type QuestionItem struct {
 	Header string
 	Text   string
+	// Dir is where a command would run, if the agent's own dialog does not say.
+	Dir string
 	// Multi allows picking several options.
 	Multi bool
 	// FreeText allows typing an answer instead.
@@ -38,6 +40,9 @@ type QuestionItem struct {
 type QuestionOption struct {
 	Label       string
 	Description string
+	// InWindow means it can only be picked in the agent's window, as floe cannot
+	// tell exactly what it allows.
+	InWindow bool
 }
 
 // Same reports whether q and o are the same question, or both none.
@@ -67,6 +72,8 @@ const (
 type ToolCall struct {
 	ID     string
 	Action CallAction
+	// Dir is where a CallRun would run, if the hook says.
+	Dir string
 	// Items are set for CallAsk.
 	Items []QuestionItem
 	// Path is the file for CallCreate and CallEdit.
@@ -103,7 +110,8 @@ type Dialog struct {
 const DialogSubmit = -1
 
 // DialogRow is one numbered answer in a dialog. Text holds its label and then
-// its description, which cannot be told apart once wrapped.
+// its description, which cannot be told apart once wrapped. It has a line break
+// where a wrapped row may or may not have had a space.
 type DialogRow struct {
 	Number  int
 	Text    string

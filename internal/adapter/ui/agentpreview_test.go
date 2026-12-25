@@ -57,6 +57,33 @@ func (c *client) typed(s string) {
 	}
 }
 
+func TestAnOptionForTheWindowAloneIsShownButNotPicked(t *testing.T) {
+	agent := choice("q", "Run it?", "Yes", "Yes, always", "No")
+	agent.Question.Items[0].Options[1].InWindow = true
+	c, now := asking(t, 120, 30, agent)
+	if text := c.text(); !strings.Contains(text, "2  Yes, always (only in its window)") || !strings.Contains(text, "3  No") {
+		t.Fatalf("the list:\n%s", text)
+	}
+	*now = now.Add(answerPause)
+	c.typed("2")
+	if got := c.answers(); len(got) != 0 {
+		t.Fatalf("answered %+v", got)
+	}
+	c.typed("3")
+	if got := c.answers(); len(got) != 1 || got[0].Answers[0].Picks[0] != 3 {
+		t.Fatalf("answered %+v, want the third", got)
+	}
+}
+
+func TestACommandIsShownWithWhereItRuns(t *testing.T) {
+	agent := choice("q", "$ rm -rf build", "Yes", "No")
+	agent.Question.Items[0].Dir = "/srv/live"
+	c, _ := asking(t, 120, 30, agent)
+	if text := c.text(); !strings.Contains(text, "Runs in /srv/live") {
+		t.Fatalf("the list:\n%s", text)
+	}
+}
+
 func TestAQuestionIsAnsweredFromTheListOnceItWasRead(t *testing.T) {
 	c, now := asking(t, 120, 30, choice("q", "Which first?", "The test", "The docs"))
 	c.typed("2")

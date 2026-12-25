@@ -174,7 +174,4 @@ func TestClaudeDialogReadsOnlyWhatItKnows(t *testing.T) {
 			t.Errorf("%s: %+v", name, d)
 		}
 	}
-	if dialogReaders["codex"] != nil {
-		t.Error("only Claude Code's dialogs are known")
-	}
 }

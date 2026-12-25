@@ -27,7 +27,7 @@ func (s *Service) observeAgent(c domain.ObserveAgent) domain.Result {
 		}
 	}
 	if c.Pane == 0 {
-		if c.Pane, c.Observations = s.place.find(c.Observations); c.Pane == 0 {
+		if c.Pane, c.Observations = s.place.find(c.Observations, c.Call); c.Pane == 0 {
 			return domain.Result{}
 		}
 	}

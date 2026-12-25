@@ -28,7 +28,21 @@ type claudePlan struct {
 	boxes   map[int]bool
 }
 
+func (claude) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bool) {
+	if c.Action != domain.CallAsk {
+		return permission(c, d)
+	}
+	if d.Action != domain.CallAsk || !distinct(c.Items) {
+		return nil, false
+	}
+	q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: c.Items}
+	return q, shownIn(q, d)
+}
+
 func (claude) Plan(q *domain.Question, answers []domain.Answer) Plan {
+	if q.Kind == domain.QuestionPermission {
+		return permissionPlan{question: q, pick: answers[0].Picks[0]}
+	}
 	return &claudePlan{question: q, answers: answers, boxes: make(map[int]bool)}
 }
 
@@ -37,9 +51,6 @@ func (p *claudePlan) Shows(d domain.Dialog) bool { return shownIn(p.question, d)
 func (p *claudePlan) Next(d domain.Dialog) (Step, error) {
 	if !shownIn(p.question, d) {
 		return Step{}, ErrOtherScreen
-	}
-	if p.question.Kind == domain.QuestionPermission {
-		return Step{Key: digit(p.answers[0].Picks[0]), Final: true}, nil
 	}
 	if !p.started {
 		if step, back, err := p.goBack(d); back || err != nil {
