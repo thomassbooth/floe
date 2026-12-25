@@ -52,7 +52,8 @@ func (l *Lifecycle) ChildID(id agent.ID) string {
 	return ""
 }
 
-// Calls returns the harness's IDs of the calls an agent has open, oldest first.
+// Calls returns the harness's IDs of the calls an agent has open, oldest first, and
+// then of those that it asks about but that are not known to have begun.
 func (l *Lifecycle) Calls(id agent.ID) []agent.ToolCallID {
 	a, ok := l.agents.Agent(id)
 	if !ok {
@@ -64,6 +65,11 @@ func (l *Lifecycle) Calls(id agent.ID) []agent.ToolCallID {
 			if open.id == c.ID && !slices.Contains(out, open.call) {
 				out = append(out, open.call)
 			}
+		}
+	}
+	for _, ask := range l.turns[id].asks {
+		if call := ask.what.Call; call != "" && !slices.Contains(out, call) {
+			out = append(out, call)
 		}
 	}
 	return out

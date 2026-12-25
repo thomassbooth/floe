@@ -912,6 +912,10 @@ to hooks. As its documentation has it (1.6.3):
   one tells that whatever was asked is settled.
 - With a leader (`grok agent leader`), one process runs the hooks of several
   windows, and nothing says which, so floe goes by the screens of those.
+- A command always starts in the hook's `cwd`, wherever the one before it went (tried
+  with 1.0.45 and 1.0.116). Its card does not say so, nor that it runs in the
+  background, so `GrokCall` tells both, and gives no call that has an argument it does
+  not know.
 
 Letta Code has no adapter but a mod (`adapter/hooks/letta_mod.mjs`), JavaScript
 that Letta runs in its own process, which writes to `floe agent observe`. Its
@@ -969,7 +973,11 @@ Some have nothing that floe could install without being wrong at times:
   `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
   user only skipped the question, the next `AgentStart` begins another.
 - `PreToolUse` and `PostToolUse` have no ID for the call, and its name stands in.
-  Requests do have one, and say when they are settled, so they name no call.
+  Requests do have one, and say when they are settled. But one ID can stand for several:
+  whether it may ask a question, that question, and all that a program of the agent's
+  asks to do. So a request is named by the ID and `permission_kind`, and the call that
+  it is about, whose text answers are checked against (`mastracode_call.go`), by a hash of
+  its input as well.
 - Nothing without a `run_id` counts. Versions before 0.28.0 send none and do not say
   that a turn starts, and one that runs without its screen sends none either.
 - A subagent is known by the call that started it. Its own calls look like
@@ -1291,6 +1299,36 @@ against:
   later edit of the file, so it is left to the window. A subagent's
   dialog looks like the agent's own, and only the hook tells them apart. The older
   kimi-cli draws boxes, which are not read, and runs none of floe's hooks.
+- MastraCode's approvals and questions, for answering them: screens, keys and hooks of
+  0.52.3 with a stand-in for its model. What it asks is a card in the chat and the
+  answers are in the panel at the bottom, so its reader
+  (`adapter/terminal/dialog_mastracode.go`) needs both. An approval takes a letter with no
+  confirmation, and a capital `Y` turns off all approvals for good, so the reader leaves that
+  out and the driver (`agentdialog/mastracode.go`) types only `y` or `n`. A list has no
+  numbers, and an answer that wraps looks like another, so the driver matches the rows
+  with what the hook said, and sees the arrow arrive before each next key. In
+  a short window a long list pushes out its question and its hint. That still counts as
+  asking, but cannot be answered from floe.
+- Grok Build's commands and questions, for answering them: screens, keys and hooks of
+  1.0.116 and 1.0.45 running in floe's terminal with a stand-in for its model. What
+  shapes its reader (`adapter/terminal/dialog_grok.go`) and driver
+  (`agentdialog/grok.go`):
+  - What a number does differs between versions and between commands. 1 approves
+    everything from then on in 1.0.45, and in 1.0.116 that option is last and has no
+    number, which the others skip. So the driver goes by labels alone.
+  - A window that is too small hides options, the title or the command without a sign.
+    So the title and the option that approves everything have to be there, and every
+    number be accounted for. The title is hidden
+    before what Auto-review said of the command is.
+  - 1.0.45 does not mark a command's rows, so one can imitate the options.
+  - A digit answers a question and goes on to the next, and after the last submits them
+    all, with those left open dropped. So floe goes back to the first. The cursor shows
+    only by its color, but the footer says `Enter:edit` on the row to type in, where a
+    digit would be text.
+  - Where several answers can be picked, a digit ticks one in 1.0.116 and submits in
+    1.0.45, and both look the same, so floe does not answer those.
+  - grok-dev has the same program name. It runs none of floe's hooks, and nothing it
+    draws fits the reader.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`. Its questions and forms: `request_user_input` and

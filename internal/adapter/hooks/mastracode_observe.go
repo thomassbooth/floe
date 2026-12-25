@@ -54,7 +54,7 @@ func readMastra(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return Report{Who: in.who(), Observations: MastraObservations(in), Dir: in.Dir}, nil
+	return Report{Who: in.who(), Observations: MastraObservations(in), Dir: in.Dir, Call: MastraCall(in)}, nil
 }
 
 // MastraObservations is ClaudeObservations for MastraCode.
@@ -85,9 +85,9 @@ func MastraObservations(in MastraInput) []lifecycle.Observation {
 		say(lifecycle.ToolEnded{Call: agent.ToolCallID(in.ToolName)})
 	case "PermissionRequest":
 		kind, text := in.asks()
-		say(lifecycle.Asked{Request: agent.RequestID(in.ToolCallID), Kind: kind, Text: text})
+		say(lifecycle.Asked{Request: in.request(), Kind: kind, Text: text, Call: in.callID()})
 	case "PermissionResult":
-		say(lifecycle.Settled{Request: agent.RequestID(in.ToolCallID)})
+		say(lifecycle.Settled{Request: in.request()})
 		if in.Decision == "dismissed" && in.Ask != mastraApproval {
 			// If the user stopped the turn at its question nothing more may come,
 			// and if it goes on it starts another run.

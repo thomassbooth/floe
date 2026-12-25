@@ -29,6 +29,23 @@ func TestTheOpenCallsOfAnAgentHaveTheirHarnesssIDs(t *testing.T) {
 	}
 }
 
+// Not every harness tells which call began, though it does of one it asks about.
+func TestACallThatIsAskedAboutIsOpenUntilThatIsSettled(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", ToolBegan{Call: "x"})
+	id := f.l.In("w1")[0]
+	f.see(r, 2, "t1", Asked{Request: "1", Kind: agent.Permission, Call: "x"})
+	f.see(r, 3, "t1", Asked{Request: "2", Kind: agent.Permission, Call: "y"})
+	if got := f.l.Calls(id); !slices.Equal(got, []agent.ToolCallID{"x", "y"}) {
+		t.Fatalf("calls %q", got)
+	}
+	f.see(r, 4, "t1", Settled{Request: "2"})
+	if got := f.l.Calls(id); !slices.Equal(got, []agent.ToolCallID{"x"}) {
+		t.Fatalf("calls %q once it is settled", got)
+	}
+}
+
 func TestAnAnswerCanBeAboutACall(t *testing.T) {
 	f := start(t)
 	r := robot(1, "c1")
