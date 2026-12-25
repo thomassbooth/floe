@@ -1,0 +1,94 @@
+package terminal
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// The rows that leave a screen made lower are its oldest, and they go to the
+// history whole, wide characters included, where scrolling back finds them.
+func TestRowsThatLeaveALowerScreenGoToItsHistory(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
+	t.Cleanup(func() { h.Kill(1) })
+	h.Paste(1, "clear; for i in 1 2 3 4 5 6 7; do echo \"row-$i-宽-end\"; done; echo all-printed\r")
+	waitForRow(t, h, "all-printed")
+
+	h.Resize(1, domain.Size{W: 40, H: 4})
+
+	g, _ := h.Grid(1, 0)
+	if now := rows(g); !strings.Contains(now, "row-7-宽-end\nall-printed\n") {
+		t.Fatalf("the newest rows left the screen:\n%s", now)
+	}
+	back, _ := h.Grid(1, history(h))
+	if top := rows(back); !strings.HasPrefix(top, "row-1-宽-end\nrow-2-宽-end\nrow-3-宽-end") {
+		t.Fatalf("history after %d rows left = \n%s", history(h), top)
+	}
+}
+
+func TestALowerScreenThatStillHoldsTheCursorKeepsItsRows(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
+	t.Cleanup(func() { h.Kill(1) })
+	h.Paste(1, "clear; echo only-row\r")
+	waitForRow(t, h, "only-row")
+	before := history(h)
+
+	h.Resize(1, domain.Size{W: 40, H: 6})
+
+	g, _ := h.Grid(1, 0)
+	if history(h) != before || !strings.HasPrefix(rows(g), "only-row\n") {
+		t.Fatalf("history went from %d to %d rows, screen:\n%s", before, history(h), gridText(g))
+	}
+}
+
+// A full-screen program draws itself again at the new size, and none of what
+// it showed is history.
+func TestAFullScreenProgramsRowsAreNotMadeHistory(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
+	t.Cleanup(func() { h.Kill(1) })
+	h.Paste(1, "clear; printf '\\033[?1049h\\033[9;1Hat-the-bottom'; read x\r")
+	waitForRow(t, h, "at-the-bottom")
+	before := history(h)
+
+	h.Resize(1, domain.Size{W: 40, H: 4})
+
+	if history(h) != before {
+		t.Fatalf("history went from %d to %d rows", before, history(h))
+	}
+}
+
+func history(h *Host) int {
+	state, _ := h.State(1)
+	return state.Scrollback
+}
+
+// rows is the screen with each row ending where its text does.
+func rows(g domain.Grid) string {
+	var b strings.Builder
+	for row := range strings.Lines(gridText(g)) {
+		b.WriteString(strings.TrimRight(row, " \n") + "\n")
+	}
+	return b.String()
+}
+
+// waitForRow waits for a row that is want and no more, which the command
+// that prints it, as it was typed, is not.
+func waitForRow(t *testing.T, h *Host, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		g, _ := h.Grid(1, 0)
+		if strings.Contains("\n"+rows(g), "\n"+want+"\n") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no row became %q:\n%s", want, rows(g))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

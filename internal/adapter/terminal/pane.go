@@ -470,11 +470,12 @@ func (p *pane) writeInput() {
 func (p *pane) resize(size domain.Size) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.keepNewest(size.H)
 	p.emu.Resize(size.W, size.H)
 	p.seq++
 	p.motion.Resized(time.Now())
 	if p.pty != nil {
-		_ = pty.Setsize(p.pty, winsize(size))
+		setSize(p.pty, size)
 	}
 }
 

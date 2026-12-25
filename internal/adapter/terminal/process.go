@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
+	"github.com/thomassbooth/floe/internal/domain"
 )
 
 // foreground returns the foreground process group of a pane's terminal. It
@@ -86,4 +87,17 @@ func envValue(env []string, name string) string {
 func inGroup(pid, pgid int) bool {
 	got, err := unix.Getpgid(pid)
 	return err == nil && got == pgid
+}
+
+// setSize tells a pane's terminal its size, which the program in it then
+// hears of. Like foreground it uses SyscallConn, which also lets it run as
+// the pane closes the terminal.
+func setSize(pty *os.File, size domain.Size) {
+	conn, err := pty.SyscallConn()
+	if err != nil {
+		return
+	}
+	_ = conn.Control(func(fd uintptr) {
+		_ = unix.IoctlSetWinsize(int(fd), unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(size.W), Row: uint16(size.H)})
+	})
 }
