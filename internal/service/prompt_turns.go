@@ -36,6 +36,9 @@ type followedPrompt struct {
 	// turn is the one that has the prompt, once known, and over whether it ended.
 	turn agent.TurnID
 	over bool
+	// said is the last thing the agent said in that turn or, woken by what its
+	// subagents found, in one after it.
+	said string
 	// told is what the client was last told.
 	told domain.PromptFollowed
 }
@@ -75,28 +78,38 @@ func (p *followedPrompt) take(h lifecycle.Happening, now time.Time) {
 		case before:
 			p.during, p.held = ev.Turn, time.Time{}
 		default:
-			p.turn = ev.Turn
+			p.turn, p.said = ev.Turn, ""
 		}
 	case agent.TurnCompleted:
-		p.ended(ev.Turn, before, now)
+		p.ended(ev.Turn, h.Said, before, now)
+	// What was said before a turn was cut short is no answer.
 	case agent.TurnFailed:
-		p.ended(ev.Turn, before, now)
+		p.ended(ev.Turn, "", before, now)
 	case agent.TurnInterrupted:
-		p.ended(ev.Turn, before, now)
+		p.ended(ev.Turn, "", before, now)
 	case agent.TurnOver:
-		p.ended(ev.Turn, before, now)
+		p.ended(ev.Turn, "", before, now)
 	}
 }
 
-func (p *followedPrompt) ended(turn agent.TurnID, before bool, now time.Time) {
+func (p *followedPrompt) ended(turn agent.TurnID, said string, before bool, now time.Time) {
 	switch {
 	case turn == p.turn:
 		p.over = true
-	case p.turn != agent.TurnID{} || turn != p.during:
+	case p.turn != agent.TurnID{}:
+		if turn.Execution != p.turn.Execution || turn.Number < p.turn.Number {
+			return
+		}
+	case turn != p.during:
+		return
 	case before:
 		p.during = agent.TurnID{} // the prompt was typed after it
+		return
 	case p.held.IsZero():
 		p.held = now.Add(heldGrace)
+	}
+	if said != "" {
+		p.said = domain.CleanAnswer(said)
 	}
 }
 
@@ -126,6 +139,9 @@ func (s *promptTurnService) refresh() {
 		if next.Started != p.told.Started || next.Over {
 			p.told = next
 			next.Agent = w.Agent
+			if next.Over {
+				next.Said = p.said
+			}
 			s.clients.send(p.client, next)
 		}
 		if !next.Over {

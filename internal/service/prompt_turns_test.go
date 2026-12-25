@@ -216,3 +216,93 @@ func TestAPromptIsNotFollowedWithoutWordOfTurns(t *testing.T) {
 		t.Errorf("one that reports its states: %+v", r)
 	}
 }
+
+func TestWhoeverPromptsIsToldTheAnswer(t *testing.T) {
+	const s = time.Second
+	says := func(text string) lifecycle.Claim { return lifecycle.TurnEnded{How: agent.Completed, Said: text} }
+	for name, tc := range map[string]struct {
+		run  func(*prompted)
+		want string
+	}{
+		"of its turn": {func(p *prompted) {
+			p.prompt()
+			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(2*s, says("Two.\n\x1b[31mOr three.\n"))
+		}, "Two.\n[31mOr three."},
+		"not of the turn before": {func(p *prompted) {
+			p.says(lifecycle.PromptTaken{})
+			p.prompt()
+			p.hears(1*s, says("Done with the other thing."))
+			p.h.clock.advance(heldGrace - time.Millisecond)
+			p.hears(2*s, lifecycle.PromptTaken{})
+			p.h.clock.advance(time.Minute)
+			p.hears(3*s, says("Two."))
+		}, "Two."},
+		"not that of the turn before either if there is none": {func(p *prompted) {
+			p.says(lifecycle.PromptTaken{})
+			p.prompt()
+			p.hears(1*s, says("Done with the other thing."))
+			p.h.clock.advance(heldGrace - time.Millisecond)
+			p.hears(2*s, lifecycle.PromptTaken{})
+			p.h.clock.advance(time.Minute)
+			p.hears(3*s, completes)
+		}, ""},
+		"of the turn that took it in": {func(p *prompted) {
+			p.says(lifecycle.PromptTaken{})
+			p.prompt()
+			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(2*s, says("Two."))
+			p.wantStarted("while it may yet start its own", true)
+			p.h.clock.advance(heldGrace)
+		}, "Two."},
+		"once its subagents have found it": {func(p *prompted) {
+			p.prompt()
+			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, lifecycle.ChildDescribed{Child: "a", Details: lifecycle.Details{Background: true}})
+			p.h.clock.advance(2 * s)
+			p.child("a").says(lifecycle.Began{})
+			p.hears(3*s, says("I sent someone to look."))
+			p.child("a").says(lifecycle.Ended{Reason: agent.Finished})
+			p.hears(4*s, lifecycle.PromptTaken{})
+			p.hears(5*s, says("Two."))
+		}, "Two."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := promptable(t)
+			tc.run(p)
+			p.wantOver("at its end", false)
+			if p.told.Said != tc.want {
+				t.Errorf("told %q, want %q", p.told.Said, tc.want)
+			}
+		})
+	}
+}
+
+func TestAnAgentThatAnswersCannotAsk(t *testing.T) {
+	h := start(t, newFakeHost())
+	twoWindows(h)
+	h.host.setBusy(1, true)
+	h.host.setBusy(2, true)
+	h.agentIn(1, "c1").says(lifecycle.Began{})
+	h.agentIn(2, "c2").says(lifecycle.Began{})
+	ask := func(c *testClient, from, to domain.PaneID) error {
+		return result(t, c.c.Request(domain.PromptAgent{Pane: to, Text: "how many?", Ask: true, Asker: from})).Err
+	}
+	first, second := h.connect(), h.connect()
+	if err := ask(first, 1, 1); err == nil || err.Error() != errAsksItself.Error() {
+		t.Errorf("one that asks itself: %v", err)
+	}
+	if err := ask(first, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(second, 2, 1); err == nil || err.Error() != errAsksWhileAsked.Error() {
+		t.Errorf("one that was asked: %v", err)
+	}
+	if err := ask(second, 0, 1); err != nil {
+		t.Errorf("someone outside floe: %v", err)
+	}
+	first.c.Close()
+	if err := ask(h.connect(), 2, 1); err != nil {
+		t.Errorf("once it has answered: %v", err)
+	}
+}

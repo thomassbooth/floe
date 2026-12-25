@@ -183,10 +183,11 @@ type AntigravityInput struct {
 	Conversation string `json:"conversationId"`
 	// Root is the conversation in the window, which differs for a subagent. It
 	// is empty before 1.5.22.
-	Root      string `json:"rootConversationId"`
-	Dir       string `json:"cwd"`
-	LastInput string `json:"lastUserInput"`
-	Call      struct {
+	Root       string `json:"rootConversationId"`
+	Dir        string `json:"cwd"`
+	Transcript string `json:"transcriptPath"`
+	LastInput  string `json:"lastUserInput"`
+	Call       struct {
 		ID   string          `json:"id"`
 		Name string          `json:"name"`
 		Args json.RawMessage `json:"args"`

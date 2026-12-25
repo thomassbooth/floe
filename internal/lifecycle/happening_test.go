@@ -59,6 +59,38 @@ func TestATurnWhoseEndCameFirstHappenedInOrder(t *testing.T) {
 	}
 }
 
+func TestTheEndOfATurnSaysWhatTheAgentSaid(t *testing.T) {
+	says := TurnEnded{How: agent.Completed, Said: "Two."}
+	for name, run := range map[string]func(*fixture, Origin) []Happening{
+		"as it ends": func(f *fixture, r Origin) []Happening {
+			f.see(r, 2, "t1", PromptTaken{})
+			f.see(r, 3, "t1", ToolBegan{Call: "x", Tool: "Dig"})
+			return f.happens(Observation{Who: r, At: at(4), Turn: "t1", What: says})
+		},
+		"when its end is heard of first": func(f *fixture, r Origin) []Happening {
+			_, _ = f.l.Observe(Observation{Who: r, At: at(4), Turn: "t1", What: says})
+			return f.happens(Observation{Who: r, At: at(2), Turn: "t1", What: PromptTaken{}})
+		},
+		"when someone saw that it was over": func(f *fixture, r Origin) []Happening {
+			f.see(r, 2, "t1", PromptTaken{})
+			f.see(r, 3, "", TurnEnded{How: agent.EndUnknown})
+			return f.happens(Observation{Who: r, At: at(4), Turn: "t1", What: says})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := start(t)
+			r := robot(1, "c1")
+			f.see(r, 1, "", Began{})
+			got := run(f, r)
+			for i, h := range got {
+				if last := i == len(got)-1; last != (h.Said == "Two.") {
+					t.Errorf("%T says %q", h.Event, h.Said)
+				}
+			}
+		})
+	}
+}
+
 func TestAChildThatMovesKeepsItsTurn(t *testing.T) {
 	f, r := lineage(t)
 	b := r.childOf("b")

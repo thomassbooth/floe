@@ -31,6 +31,7 @@ func TestWhatEachEventClaims(t *testing.T) {
 		`{"event":"turn_ended"}`:                                            {seen(c1, "", lifecycle.TurnEnded{How: agent.EndUnknown})},
 		`{"event":"turn_ended","turn":"t1","how":"completed"}`:              {seen(c1, "t1", lifecycle.TurnEnded{How: agent.Completed})},
 		`{"event":"turn_ended","how":"failed","why":"over\nloaded\u001b["}`: {seen(c1, "", lifecycle.TurnEnded{How: agent.Failed, Why: "over loaded ["})},
+		`{"event":"turn_ended","how":"completed","said":"Two.\nLines."}`:    {seen(c1, "", lifecycle.TurnEnded{How: agent.Completed, Said: "Two.\nLines."})},
 		`{"event":"turn_ended","how":"interrupted"}`:                        {seen(c1, "", lifecycle.TurnEnded{How: agent.Interrupted})},
 
 		`{"event":"tool_started","call":"x1","tool":"bash"}`: {runs, seen(c1, "", lifecycle.ToolBegan{Call: "x1", Tool: "bash"})},

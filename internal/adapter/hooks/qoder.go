@@ -116,7 +116,7 @@ func readQoder(data []byte) (Report, error) {
 			say(lifecycle.TurnEnded{How: agent.EndUnknown})
 		}
 	case "Stop":
-		say(lifecycle.TurnEnded{How: agent.Completed})
+		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 	case "StopFailure":
 		say(lifecycle.TurnEnded{How: agent.Failed, Why: cmp.Or(in.ErrorDetails, in.Error)})
 	case "QueryEnd":

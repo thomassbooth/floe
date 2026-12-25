@@ -108,7 +108,7 @@ func (in GrokInput) stopped(t *told) {
 		}
 	}
 	t.say(lifecycle.ChildrenLeft{Running: running})
-	t.say(lifecycle.TurnEnded{How: agent.Completed})
+	t.say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 }
 
 func (in GrokInput) question() string {

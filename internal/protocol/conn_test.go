@@ -88,7 +88,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
-		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true},
+		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true, Ask: true, Asker: 3},
 		domain.FollowSteps{},
 		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},
 		domain.AnswerPassed{ID: "a1", How: domain.AnswerLate, Why: "not today"},
@@ -149,7 +149,7 @@ func TestEveryEventCrosses(t *testing.T) {
 			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Task: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
 			Asks: "permission", How: "unknown", Text: "May I?",
 		},
-		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent},
+		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: "Two\nlines."},
 		domain.CameBack{},
 		domain.PassAnswer{ID: "a1", Conversation: "c1", Child: "k1", Request: "r1", Answers: []domain.Answer{{Picks: []int{2}}, {Text: "other"}}},
 	}

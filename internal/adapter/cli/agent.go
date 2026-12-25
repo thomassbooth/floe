@@ -49,6 +49,12 @@ Commands:
         Claude Code's or Codex's hooks, or "observe", it follows the very
         turn that TEXT starts, or the one that takes it in. It ends once
         the agent's subagents rest too
+  ask TARGET QUESTION [--timeout D] [--start-timeout D]
+        ask the agent something, wait as prompt --wait does, and print its
+        answer: the last thing it said. It is told which agent asks, and
+        cannot ask one itself until it is done. Where an agent does not
+        hand over its answer, this prints the text on its screen and says
+        so on stderr
   answer TARGET --id ID ANSWER...
         answer the question a blocked agent asks, as list --json gives it
         under "question", with its id. One ANSWER for each of its items,
@@ -187,6 +193,7 @@ func (a *App) runAgent(args []string) error {
 		"list":      a.listAgents,
 		"start":     a.startAgent,
 		"prompt":    a.promptAgent,
+		"ask":       a.askAgent,
 		"answer":    a.answerAgent,
 		"wait":      a.waitAgent,
 		"read":      a.readAgent,

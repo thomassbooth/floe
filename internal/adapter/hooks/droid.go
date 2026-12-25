@@ -44,6 +44,7 @@ type droidInput struct {
 	Event        string `json:"hook_event_name"`
 	SessionID    string `json:"session_id"`
 	Dir          string `json:"cwd"`
+	Transcript   string `json:"transcript_path"`
 	Source       string `json:"source"`
 	Reason       string `json:"reason"`
 	Message      string `json:"message"`
@@ -100,7 +101,7 @@ func readDroid(data []byte) (Report, error) {
 		who, dir = lifecycle.Origin{Harness: harness.Droid}, ""
 		what = lifecycle.Settled{}
 	case "Stop":
-		what = lifecycle.TurnEnded{How: agent.Completed}
+		what = lifecycle.TurnEnded{How: agent.Completed, Said: lastSaid(in.Transcript, roleEntry)}
 	case "SessionEnd":
 		// After any other reason than /clear or /new its process ends, or it is a
 		// subagent's session.

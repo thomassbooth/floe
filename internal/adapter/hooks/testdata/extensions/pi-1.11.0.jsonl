@@ -8,7 +8,7 @@
 {"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_1","toolName":"bash","result":{"content":[]},"isError":false}}
 {"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}]}}
 {"on":"agent_start","event":{"type":"agent_start"}}
-{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"user","content":"go on"},{"role":"assistant","content":[],"stopReason":"stop"}]}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"user","content":"go on"},{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"It is"},{"type":"text","text":"two."}],"stopReason":"stop"}]}}
 {"on":"agent_settled","event":{"type":"agent_settled","aborted":false}}
 {"in":"another","id":"s9","on":"session_start","event":{"type":"session_start","reason":"startup"}}
 {"in":"another","id":"s9","on":"agent_start","event":{"type":"agent_start"}}

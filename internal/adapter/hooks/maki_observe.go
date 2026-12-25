@@ -95,7 +95,7 @@ func MakiObservations(in MakiInput) []lifecycle.Observation {
 		if in.Reason == "cancelled" {
 			how = agent.Interrupted
 		}
-		say(lifecycle.TurnEnded{How: how})
+		say(lifecycle.TurnEnded{How: how, Said: in.Text})
 	case "TurnError":
 		say(lifecycle.TurnEnded{How: agent.Failed, Why: in.Text})
 	case "ToolStart":

@@ -103,6 +103,9 @@ type PromptTaken struct {
 type TurnEnded struct {
 	How agent.TurnState
 	Why string
+	// Said is the last thing the agent said in it, which is its answer to whoever
+	// prompted it, or "" if the harness does not tell.
+	Said string
 }
 
 // ToolBegan says a tool call began. An ID can be used again once its call has

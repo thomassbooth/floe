@@ -16,6 +16,8 @@ const MOST_UNREAD = 1 << 20
 // hundreds of characters.
 const LONGEST_ID = 200
 const LONGEST_TEXT = 1000
+// Any character can take six bytes in a line, which holds 256 KiB.
+const LONGEST_SAID = 1 << 15
 // floe takes less than this for an answer. More could make a line that it refuses.
 const LONGEST_ITEMS = 1 << 16
 const short = (id) => (id?.length > LONGEST_ID ? createHash("sha256").update(id).digest("hex") : id)
@@ -187,12 +189,21 @@ export function createAgent(kind, { answers = false } = {}) {
     session(id).running = true
     update()
   }
+  // say keeps the text of the last message of a session's agent, by its parts.
+  const say = (id, message, part, text) => {
+    const s = session(id)
+    if (s.said?.message !== message) s.said = { message, parts: new Map() }
+    if (part !== undefined && text) s.said.parts.set(part, text)
+  }
   const rest = (id, how, why) => {
     const s = session(id)
     s.running = false
     s.tools.clear()
     s.asks.clear()
-    if (told.delete(id)) write(id, id === shown ? "turn_ended" : "child_ended", { how, why: cut(why) })
+    const said = how === "completed" ? [...(s.said?.parts.values() ?? [])].join("\n").slice(0, LONGEST_SAID) : ""
+    s.said = undefined
+    if (told.delete(id))
+      write(id, id === shown ? "turn_ended" : "child_ended", { how, why: cut(why), said: said || undefined })
     // floe takes what a subagent started to be stopped along with it.
     if (id !== shown && how !== "completed" && how !== "failed")
       for (const other of [...told]) if (above(other, id)) told.delete(other)
@@ -208,6 +219,7 @@ export function createAgent(kind, { answers = false } = {}) {
     root,
     family,
     work,
+    say,
     rest,
     get shown() {
       return shown

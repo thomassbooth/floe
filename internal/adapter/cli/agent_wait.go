@@ -264,33 +264,36 @@ func (a *App) promptAgent(args []string) error {
 	if err != nil {
 		return err
 	}
-	return conn.prompt(win, windows, rest[1], *wait, *startTimeout, *timeout)
+	_, err = conn.prompt(win, windows, domain.PromptAgent{Text: rest[1], Follow: *wait}, *startTimeout, *timeout)
+	return err
 }
 
-// prompt types text into an agent's window and presses enter. With wait it
-// waits for the agent to start within startTimeout, then to stop within
-// timeout of the prompt. win is the agent as it was just before.
+// prompt has p typed into an agent's window. To follow it is to wait for the agent
+// to start within startTimeout, then to stop within timeout of the prompt, and
+// returns the last thing it said, if that is known. win is the agent as it was
+// just before.
 //
 // The server follows the turn that the prompt started, for an agent that reports
 // its turns. Of any other only the state is known. A quick one may finish before
 // floe hears it working, so any change of state after the prompt counts as
 // starting.
-func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, text string, wait bool, startTimeout, timeout time.Duration) error {
-	if strings.TrimSpace(text) == "" {
-		return usageErr(errors.New("agent prompt: the prompt is empty"))
+func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, p domain.PromptAgent, startTimeout, timeout time.Duration) (said string, err error) {
+	if strings.TrimSpace(p.Text) == "" {
+		return "", usageErr(errors.New("agent prompt: the prompt is empty"))
 	}
-	typed := requestWithin(c.client, domain.PromptAgent{Pane: win.Pane, Text: text, Follow: wait}, promptTimeout)
+	p.Pane = win.Pane
+	typed := requestWithin(c.client, p, promptTimeout)
 	if err := typed.Err; err != nil {
 		switch err.Error() {
 		case domain.ErrAgentBlocked.Error():
-			return describe(blockedError(win.Agent), win, "")
+			return "", describe(blockedError(win.Agent), win, "")
 		case domain.ErrAgentQuiet.Error():
-			return describe(&exitError{code: exitQuiet, err: errors.New(err.Error() + ", so nothing was typed; floe agent read shows its screen, and floe send-keys types anyway")}, win, "")
+			return "", describe(&exitError{code: exitQuiet, err: errors.New(err.Error() + ", so nothing was typed; floe agent read shows its screen, and floe send-keys types anyway")}, win, "")
 		}
-		return err
+		return "", err
 	}
-	if !wait {
-		return nil
+	if !p.Follow {
+		return "", nil
 	}
 	before := win.Agent
 	kind := before.Kind
@@ -301,7 +304,7 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 		}
 		return &exitError{code: exitTimeout, err: errors.New("the agent did not start working on the prompt; " + reportHint(kind))}
 	}}
-	err := c.follow(win, windows, func(s sighting) (bool, error) {
+	err = c.follow(win, windows, func(s sighting) (bool, error) {
 		a := s.agent
 		kind = cmp.Or(a.Kind, kind)
 		if typed.PromptFollowed {
@@ -309,7 +312,7 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 			if !s.gone && !s.prompt.Over {
 				return false, nil
 			}
-			a = s.prompt.Agent
+			a, said = s.prompt.Agent, s.prompt.Said
 		}
 		if !started {
 			started = a.State == domain.AgentWorking ||
@@ -331,5 +334,5 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 		}
 		return a.State == domain.AgentIdle, nil
 	}, toStart, timeLimit(timeout))
-	return describe(err, win, "to finish with the prompt")
+	return said, describe(err, win, "to finish with the prompt")
 }

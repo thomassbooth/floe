@@ -318,6 +318,12 @@ type PromptAgent struct {
 	Text string
 	// Follow asks for PromptFollowed events, for an agent that reports its turns.
 	Follow bool
+	// Ask says that Text is a question, which the pane's agent is answering for as
+	// long as the client stays connected. Until then it cannot ask one itself, or
+	// agents could wait for each other or go round in circles.
+	Ask bool
+	// Asker is the pane that asks, or 0 for one that is not in a window.
+	Asker PaneID
 }
 
 // FollowSteps has the client sent an AgentStep for everything that happens to

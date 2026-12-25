@@ -1,0 +1,8 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed","said":"It is\ntwo.\nOr three."}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a","how":"interrupted"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}
