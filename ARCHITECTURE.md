@@ -923,6 +923,25 @@ turn's end can go unsaid, so floe also takes its screen's word that it rests. It
 the call, so floe must never install that. A subagent is a process of its own, in
 which the mod does nothing.
 
+Maki (0.8.2) runs Lua plugins in its own process. Floe's (`adapter/hooks/maki`) is a
+package in the directory for those that a user puts in place by hand, so the user's
+`init.lua` stays as it is. `MakiObservations` (`adapter/hooks/maki_observe.go`) reads
+what it says:
+
+- A job of Maki's has no stdin, so each event goes through the environment to a
+  `floe agent report --hook` of its own, one after the other.
+- The plugin puts a layer around the slot `permission.prompt`, the only place that has the
+  whole call. The layer returns what the one below it does. Maki skips a layer, with
+  a warning, if its plugin lacks a permission that the tool has, so the manifest asks for
+  all that tools can have.
+- Nothing says that a prompt was answered, only that the session no longer waits
+  (`SessionStatusChanged`), and it stops for an instant between two prompts. So if it
+  waits again with nothing new asked, the plugin repeats what is not done yet.
+- A turn that the user stops may have no `TurnEnd`. That the session is idle ends it.
+- The calls of a `batch` or a script have no ID, so the plugin makes one up.
+- Edits are not told in full: Maki's `edit` also takes an old text that is not
+  quite what the file has, so what it replaces is not known beforehand.
+
 Some have nothing that floe could install without being wrong at times:
 
 - Devin CLI runs hooks for prompts, tools, permission and `Stop`, but its
@@ -1276,6 +1295,14 @@ against:
   the command, but options can be missing without a sign, so the last has to be a
   "No". And a wrapped option drops the space it was wrapped at, or had none, as
   after a `/`, so what "commands that start with" allows is told by the command.
+- Maki's prompts for permission and its questions, for answering them: screens and keys
+  of 0.8.2 running in a floe window with a stand-in for its model. What the version after
+  it adds, such as `Alt+Q hide`, is from its source. A prompt too tall for the
+  window loses its keys at the bottom without a sign. Its reader
+  (`adapter/terminal/dialog_maki.go`) returns such a one as `Clipped`, so that the
+  agent shows as blocked but has no question. A prompt has only the parts of a
+  command that are not allowed yet, so those are compared (`Parts`), and what floe
+  shows is the call. If two open calls of the agent fit it, there is no question.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`. Its questions and forms: `request_user_input` and

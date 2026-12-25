@@ -91,6 +91,18 @@ func TestMakiScreen(t *testing.T) {
 ╰──────────────────────────────────────── Enter submit Tab next Esc dismiss ╯
  ⠹ [BUILD]                      ~/project:main  claude-opus  12k/200k (6%) $0.100
 `},
+		// After the source of the version that follows 0.8.2.
+		{name: "maki asks a question that can be hidden", want: domain.AgentBlocked, screen: `
+╭ Question ──────────────────────────────────────────────────────────────────╮
+│ Which database should the service use?                                     │
+│  (single answer)                                                           │
+│                                                                            │
+│▸ ○ Postgres - what the rest of the stack uses                              │
+│  ○ Type your own answer                                                    │
+│                                                                            │
+╰───────────────────────────── Enter submit Tab next Esc dismiss Alt+Q hide ╯
+ ⠹ [BUILD]                      ~/project:main  claude-opus  12k/200k (6%) $0.100
+`},
 		{name: "maki has a plan", want: domain.AgentBlocked, screen: `
 ╭ Plan complete ─────────────────────────────────────────────────────────────╮
 │▸ Refine plan  Dismiss and keep editing the plan                            │

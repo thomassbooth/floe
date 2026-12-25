@@ -18,6 +18,7 @@ import (
 var dialogReaders = map[string]func(rows []string) *domain.Dialog{
 	harness.Claude: claudeDialog,
 	harness.Codex:  codexDialog,
+	harness.Maki:   makiDialog,
 }
 
 // The columns are part of the patterns, as they tell an answer from its

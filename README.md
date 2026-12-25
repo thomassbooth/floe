@@ -560,7 +560,7 @@ what `sudo` runs:
 | Kimi Code CLI | `kimi` | yes | - | yes | - |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
-| Maki | `maki` | yes | - | - | - |
+| Maki | `maki` | yes | - | yes | yes |
 | MastraCode | `mastracode` | yes | - | yes | - |
 | Muse Code | `muse` | yes | - | - | - |
 | Qoder CLI | `qoder` | common signs | - | yes | - |
@@ -577,7 +577,8 @@ what `sudo` runs:
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
   questions, with its hooks installed. For OpenCode that takes version 2. For Codex
   it is permission to run a command, once floe knows which conversation its window
-  shows, see below.
+  shows, see below. For Maki it is to run a command or write a file, and its
+  questions.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
