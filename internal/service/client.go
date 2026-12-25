@@ -15,6 +15,13 @@ type Client struct {
 	queue   *queue.Coalescing[domain.Event, domain.SessionID]
 	events  chan domain.Event
 	changed chan struct{}
+	// closed is closed by Close, after which no one reads events.
+	closed chan struct{}
+	once   sync.Once
+
+	// watching is the actor's: whether the client asked to be told of
+	// sessions and agents as they change.
+	watching bool
 
 	mu sync.Mutex
 	// held has the panes whose screen the client fetched and that have not
@@ -30,6 +37,7 @@ func newClient(id domain.ClientID, svc *Service) *Client {
 		queue:   queue.NewCoalescing(domain.Supersedes).Limit(domain.MaxStepsQueued, domain.IsStep, domain.AgentStep{What: domain.StepsLost}),
 		events:  make(chan domain.Event),
 		changed: make(chan struct{}, 1),
+		closed:  make(chan struct{}),
 		held:    make(map[domain.PaneID]bool),
 	}
 	go c.pump()
@@ -56,7 +64,7 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 }
 
 // Events receives everything the server tells this client. It is closed
-// after Detached.
+// after Detached, or once the client is closed, whichever is first.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
 // Changed receives a coalesced signal when a screen the client fetched with
@@ -100,8 +108,10 @@ func (c *Client) SetSilent(silent bool) {
 	c.svc.inbox.Push(request{kind: requestSilence, client: c.id, silent: silent})
 }
 
-// Close disconnects the client. Its sessions keep running.
+// Close disconnects the client. Its sessions keep running. Events it has not
+// read by then are dropped.
 func (c *Client) Close() {
+	c.once.Do(func() { close(c.closed) })
 	c.svc.inbox.Push(request{kind: requestDisconnect, client: c.id})
 }
 
@@ -134,7 +144,16 @@ func (c *Client) pump() {
 		// Taking one event at a time leaves the rest queued, where newer
 		// layouts can still replace them while this one waits to be read.
 		for ev, ok := c.queue.Pop(); ok; ev, ok = c.queue.Pop() {
-			c.events <- ev
+			select {
+			case <-c.closed:
+				return
+			default:
+			}
+			select {
+			case c.events <- ev:
+			case <-c.closed:
+				return
+			}
 			if _, ok := ev.(domain.Detached); ok {
 				return
 			}

@@ -79,7 +79,7 @@ func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, 
 			}
 		case <-interrupted:
 			return errInterrupted
-		case ev, ok := <-c.client.Events():
+		case ev, ok := <-c.events():
 			if !ok {
 				return errLostServer
 			}

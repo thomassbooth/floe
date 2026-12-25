@@ -1,6 +1,8 @@
 package service
 
 import (
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,8 +32,7 @@ func TestServiceSizesSessionForMostRecentlyActiveClient(t *testing.T) {
 	}
 
 	// When it leaves, the big client's size takes over again.
-	small.c.Close()
-	small.detached()
+	small.close()
 	big.layoutUntil(func(s domain.Snapshot) bool { return s.Area.W == 120 })
 	if got := h.host.size(1); got != (domain.Size{W: 118, H: 38}) {
 		t.Fatalf("pane at %+v", got)
@@ -41,8 +42,7 @@ func TestServiceSizesSessionForMostRecentlyActiveClient(t *testing.T) {
 func TestServiceClosingClientKeepsSessionsRunning(t *testing.T) {
 	h := start(t, newFakeHost())
 	c := h.open()
-	c.c.Close()
-	c.detached()
+	c.close()
 
 	again := h.connect()
 	again.apply(domain.AttachSession{})
@@ -156,5 +156,83 @@ func TestServiceGivesASlowClientTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 		case domain.CommandFailed, domain.Detached:
 			t.Fatalf("unexpected %#v", ev)
 		}
+	}
+}
+
+// pumps counts the goroutines that hand clients their events.
+func pumps() int {
+	buf := make([]byte, 1<<20)
+	for {
+		if n := runtime.Stack(buf, true); n < len(buf) {
+			return strings.Count(string(buf[:n]), "service.(*Client).pump")
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+}
+
+// A script hangs up as soon as it has its answer, with events it never read.
+func TestAClientThatLeavesEventsUnreadIsGoneOnceClosed(t *testing.T) {
+	h := start(t, newFakeHost())
+	before := pumps()
+	for range 20 {
+		c := h.connect()
+		if r := <-c.c.Request(domain.CreateSession{Detached: true}); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+		c.c.Close()
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for pumps() > before {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d clients still wait to hand over events no one will read", pumps()-before)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestOnlyAClientThatWatchesHearsOfSessionsAndAgents(t *testing.T) {
+	h := start(t, newFakeHost())
+	script := h.ask()
+	watcher := h.connect()
+	watcher.next() // the sessions there are
+	watcher.next() // and the agents
+
+	if r := <-script.c.Request(domain.CreateSession{Name: "work", Detached: true}); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	for {
+		if sc, ok := watcher.next().(domain.SessionsChanged); ok && len(sc.Sessions) == 1 {
+			break
+		}
+	}
+	select {
+	case ev := <-script.c.Events():
+		t.Fatalf("a client that never asked to watch was sent %#v", ev)
+	default:
+	}
+}
+
+// What it starts with is as of when it asked, so a client that looked first
+// and watches after misses nothing in between.
+func TestWatchingBeginsWithTheSessionsAndAgentsThereAre(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.ask()
+	if r := <-c.c.Request(domain.CreateSession{Name: "work", Detached: true}); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	c.apply(domain.Watch{})
+	sessions, ok := c.next().(domain.SessionsChanged)
+	if !ok || len(sessions.Sessions) != 1 || sessions.Sessions[0].Name != "work" {
+		t.Fatalf("first event = %#v, want the session there is", sessions)
+	}
+	if ev, ok := c.next().(domain.AgentsChanged); !ok {
+		t.Fatalf("second event = %#v, want the agents there are", ev)
+	}
+
+	// Asking twice changes nothing.
+	c.apply(domain.Watch{})
+	c.apply(domain.CreateSession{Name: "play", Detached: true})
+	if sc, ok := c.next().(domain.SessionsChanged); !ok || len(sc.Sessions) != 2 {
+		t.Fatalf("next event = %#v, want both sessions, once", sc)
 	}
 }

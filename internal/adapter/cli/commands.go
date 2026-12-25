@@ -322,7 +322,20 @@ func requestWithin(client Server, cmd domain.Command, d time.Duration) domain.Re
 type serverConn struct {
 	client Server
 	// here is zero outside floe.
-	here domain.PaneID
+	here     domain.PaneID
+	watching bool
+}
+
+// events asks the server, the first time, to tell of sessions and agents as
+// they change. It begins with those there are, so nothing that changed since
+// they were last asked for is missed.
+func (c *serverConn) events() <-chan domain.Event {
+	if !c.watching {
+		c.watching = true
+		// If it fails the server is lost, which the events say too.
+		requestWithin(c.client, domain.Watch{}, msgTimeout)
+	}
+	return c.client.Events()
 }
 
 // connectServer never starts a server.

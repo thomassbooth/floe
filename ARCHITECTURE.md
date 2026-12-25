@@ -582,10 +582,13 @@ all of that question was on the screen for a moment (`answerPause`) before.
 what the agent says it is doing, and the mark on an agent that finished or
 failed while no one was looking. No one is looking when no client shows the
 window, or when every terminal showing it is in the background: the UI turns the
-terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and every client,
-attached or not, is sent the whole list as `AgentsChanged` when it
-connects and whenever it changes. That is what the UI counts and alerts
+terminal's focus reports into `TerminalFocus`. Clients see agents in their layouts, and a client
+that asks with `Watch`, attached or not, is sent the whole list as
+`AgentsChanged` at once and whenever it changes, and the sessions as
+`SessionsChanged` likewise. That is what the UI counts and alerts
 from, and what `floe agent wait` and `events` follow without attaching.
+A client that only asks something and leaves, as a hook or most commands do,
+never watches, so that the many of them cost the server nothing to keep told.
 What happens in between, such as each tool call, only those who ask are sent
 (see [below](#from-the-model-to-clients)).
 What agents did of late is kept by `pastService` (`service/past.go`), in memory

@@ -192,7 +192,7 @@ func (m *Model) machinesChanged() tea.Cmd {
 			v.machine, v.clockAhead = s.Machine, s.ClockAhead
 			// What changed while it was away is no news.
 			v.agentsKnown = false
-			cmds = append(cmds, waitEvent(v.link))
+			cmds = append(cmds, watch(v.link))
 			if v != m.view {
 				m.tellAside(v.link)
 			}
@@ -494,6 +494,13 @@ func newMachinePrompt(label, initial, example string, act func(*Model, string) e
 	p.act, p.example = act, example
 	p.back = func(m *Model) { m.openOverlay(&machineList{selected: back}) }
 	return p
+}
+
+// watch asks a connection for its sessions and agents as they change, which
+// it sends only to those that ask, and waits for the first event.
+func watch(from Backend) tea.Cmd {
+	from.Apply(domain.Watch{})
+	return waitEvent(from)
 }
 
 // eventMsg and changedMsg say which connection they are from.

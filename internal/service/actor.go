@@ -103,9 +103,6 @@ func (s *Service) handle(req request) {
 	switch req.kind {
 	case requestConnect:
 		s.clients.connect(req.handle)
-		// Always, even with none, so the client knows which list is its
-		// first and does not take it for agents that just changed.
-		s.clients.send(req.client, domain.AgentsChanged{Agents: s.agents.list()})
 	case requestDisconnect:
 		s.steps.unfollow(req.client)
 		s.promptTurns.unfollow(req.client)
@@ -267,6 +264,15 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			id = sess.ID()
 		}
 		return s.killSession(id)
+	case domain.Watch:
+		if s.clients.watch(client) {
+			// Always, even with none, so the client knows which list is its
+			// first and does not take it for agents that just changed. Both
+			// are as of now, so nothing since what it last asked is missed.
+			s.clients.tellSessions(client)
+			s.clients.send(client, domain.AgentsChanged{Agents: s.agents.list()})
+		}
+		return nil
 	case domain.FollowSteps:
 		s.steps.follow(client)
 		return nil

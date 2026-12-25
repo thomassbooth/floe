@@ -236,7 +236,7 @@ func (a *App) agentEvents(args []string) error {
 		select {
 		case <-interrupted:
 			return nil
-		case ev, ok := <-conn.client.Events():
+		case ev, ok := <-conn.events():
 			if !ok {
 				return errLostServer
 			}

@@ -270,7 +270,7 @@ func (o *observer) send(said domain.Command) error {
 		}
 		o.server, o.lost = server, make(chan struct{})
 		go func(lost chan struct{}) {
-			// The server tells every client of every agent.
+			// Read, so that those it does not want never wait in the way.
 			for ev := range server.Events() {
 				if p, ok := ev.(domain.PassAnswer); ok {
 					o.answers.write(p)

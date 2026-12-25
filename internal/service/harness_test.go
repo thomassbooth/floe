@@ -361,7 +361,15 @@ type testClient struct {
 	sessions domain.SessionsChanged
 }
 
+// connect is as a terminal does, which watches.
 func (h *harness) connect() *testClient {
+	c := h.ask()
+	c.apply(domain.Watch{})
+	return c
+}
+
+// ask connects as a script does, to ask and leave.
+func (h *harness) ask() *testClient {
 	return &testClient{t: h.t, c: h.svc.Connect()}
 }
 
@@ -459,6 +467,23 @@ func (c *testClient) detached() domain.Detached {
 				c.t.Fatal("events should be closed after Detached")
 			}
 			return ev
+		}
+	}
+}
+
+// close closes the client and waits for its events to end, read or not.
+func (c *testClient) close() {
+	c.t.Helper()
+	c.c.Close()
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case _, open := <-c.c.Events():
+			if !open {
+				return
+			}
+		case <-timeout:
+			c.t.Fatal("events still open after Close")
 		}
 	}
 }

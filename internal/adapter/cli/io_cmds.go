@@ -169,7 +169,7 @@ func (c *serverConn) waitReady(win domain.WindowInfo) error {
 			select {
 			case <-c.client.Changed():
 				changed = true
-			case ev, ok := <-c.client.Events():
+			case ev, ok := <-c.events():
 				// Other sessions' news is no change to this window.
 				if _, detached := ev.(domain.Detached); !ok || detached {
 					return errLostServer
@@ -301,9 +301,9 @@ func (c *serverConn) waitFor(win domain.WindowInfo, matches func(string) bool, w
 		}
 		select {
 		case <-c.client.Changed():
-		case ev, ok := <-c.client.Events():
-			// A window closing changes the session list, which every
-			// client hears of: look again to see whether it was this one.
+		case ev, ok := <-c.events():
+			// A window closing changes the session list, which those who
+			// watch hear of: look again to see whether it was this one.
 			if _, detached := ev.(domain.Detached); !ok || detached {
 				return "", errLostServer
 			}

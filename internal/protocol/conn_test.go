@@ -90,6 +90,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.RunCommand{Window: 3, Line: "make test"},
 		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true, Ask: true, Asker: 3},
 		domain.FollowSteps{},
+		domain.Watch{},
 		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},
 		domain.AnswerPassed{ID: "a1", How: domain.AnswerLate, Why: "not today"},
 		domain.FocusAgent{},
