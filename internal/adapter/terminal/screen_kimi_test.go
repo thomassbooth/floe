@@ -192,6 +192,40 @@ func TestKimiScreen(t *testing.T) {
  kimi-k3  ~/project
                                     context: 0% (0/262.1k)
 `},
+		// Captured from 2.11.0 in a floe window.
+		{name: "kimi just started for the first time", want: domain.AgentIdle, screen: `
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │                                                                            │
+ │  ▐█▛█▛█▌  Welcome to Kimi Code!                                            │
+ │  ▐█████▌  Send /help for help information.                                 │
+ │                                                                            │
+ │  Directory: ~/project                                                      │
+ │  Session:                                                                  │
+ │  Model:     stand-in                                                       │
+ │  Version:   2.11.0                                                         │
+ │                                                                            │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+
+   No session yet — one will be created on your first message.
+
+   Kimi Code now starts in fullscreen by default.
+   To keep the conversation in your terminal's scrollback, choose Regular in
+ /settings → TUI mode.
+
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │ >                                                                          │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+ stand-in  ~/project  main
+                                                                    context: 0%
+`},
+		{name: "kimi shows all of a file it asks to write", want: domain.AgentBlocked, screen: `
+ Preview /srv/repo/hello.go
+┌──────────────────────────────────────────────────────────────────────────────┐
+│    1  package main                                                           │
+│    2                                                                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+ ↑↓ line  PgUp/PgDn page  g/G top/bot  Q/Esc/Ctrl+E cancel        1-2 / 2 (100%)
+`},
 		{name: "kimi not signed in", want: domain.AgentNone, screen: `
 │  Model:     not set, run /login or /provider             │
 │  Version:   2.11.0                                       │

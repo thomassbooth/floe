@@ -554,14 +554,14 @@ what `sudo` runs:
 | Cline | `cline` | yes | - | - | - |
 | Devin CLI | `devin` | yes | - | - | - |
 | Droid | `droid` | yes | - | yes | - |
-| Grok CLI | `grok` | yes | - | yes | - |
+| Grok CLI | `grok` | yes | - | yes | yes |
 | Hermes Agent | `hermes` | yes | - | - | - |
 | Kilo Code CLI | `kilo` | yes | - | yes | yes |
-| Kimi Code CLI | `kimi` | yes | - | yes | - |
+| Kimi Code CLI | `kimi` | yes | - | yes | yes |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
-| Maki | `maki` | yes | - | - | - |
-| MastraCode | `mastracode` | yes | - | yes | - |
+| Maki | `maki` | yes | - | yes | yes |
+| MastraCode | `mastracode` | yes | - | yes | yes |
 | Muse Code | `muse` | yes | - | - | - |
 | Qoder CLI | `qoder` | common signs | - | yes | - |
 
@@ -575,10 +575,15 @@ what `sudo` runs:
   which conversation it shows.
 - **Hooks.** The agent can tell floe exactly what it is doing, see below.
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
-  questions, with its hooks installed. For OpenCode that takes version 2. For Kilo
-  Code it takes the plugin of this floe, see below. For Codex
-  it is permission to run a command, once floe knows which conversation its window
-  shows, see below.
+  questions, with its hooks installed. For some that is not all of them:
+  - Codex: permission to run a command, once floe knows which conversation its
+    window shows, see below.
+  - Grok: xAI's Grok Build only, its commands and its questions with one answer to
+    pick.
+  - Kilo Code: with the plugin of this floe, see below.
+  - Kimi Code: version 2.11, not the older Python program of that name.
+  - Maki: permission to run a command or write a file, and its questions.
+  - OpenCode: version 2 only.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -653,9 +658,9 @@ terminals show it. `codex --no-daemon` has no such server, so floe knows from th
 start there too.
 
 What each of the other agents tells floe, where its hooks or plugin go and which
-version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2,
-they were written from the agents' documentation and source, and not yet tested
-with the agents themselves.
+version it takes is in [docs/agents.md](docs/agents.md). Some of them
+were tested by running the agents, and the others only written from their
+documentation and source, as it says there.
 
 Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins
@@ -845,6 +850,21 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   anything but running a command and, in Claude Code, writing or editing a file.
   An option with `in_window` can only be picked in the window. `dir` says where a
   command would run if the agent's own dialog does not, as in Codex.
+- Kimi Code is answered in the same way: its questions, and permission to run a
+  command or to write or edit a file, if its window shows all of it. In fullscreen
+  mode it shows only the first six rows, so a longer command or file has to be
+  answered there. `header` adds what its dialog leaves out, such as that a command
+  runs in the background or that text goes at the end of a file. "Approve for this
+  session" and "Reject with feedback" can only be picked in the window.
+- MastraCode is answered by typing in its window too, under the same checks: its
+  questions, whether it may use a tool, and whether it may use a directory. Its plans
+  are left to its window, and so is a list too long to show at once. floe never turns
+  on its YOLO mode, and does not offer that. Without that mode MastraCode asks whether
+  it may ask a question before it does, so there are two to answer.
+- Grok is answered by typing too, with the same checks. Allowing a command always, or
+  everything from then on, can only be done in its window, and so can its edits, as it
+  shows no more of them than the file. In a small window it leaves out rows without
+  saying so, and then floe leaves out `question`.
 - OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
