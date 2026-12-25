@@ -142,7 +142,7 @@ func (o *agentList) layout(m Model) agentListView {
 	} else {
 		widest := 0
 		for _, a := range items {
-			widest = max(widest, lipgloss.Width(agentListName(a))+8, lipgloss.Width(m.agentWhere(a))+4, lipgloss.Width(a.Agent.Message)+4)
+			widest = max(widest, lipgloss.Width(agentListName(a))+8, lipgloss.Width(m.agentWhere(a))+4, lipgloss.Width(cmp.Or(a.Agent.Message, agentDoing(a.Agent)))+4)
 		}
 		box.narrow(min(max(widest, minAgentList), maxAgentList), agentListHelp(v.preview))
 		listW = box.inner
@@ -272,7 +272,8 @@ func (m Model) machinesAway() []string {
 }
 
 // agentListEntry has the name on one line and where that is on the next. Where
-// there is no preview, a third says what a blocked one asks, or why one failed.
+// there is no preview, a third says what a blocked one asks, why one failed, or
+// what the others say they do.
 func (m Model) agentListEntry(a agentAt, selected bool, width int, message bool) []listRow {
 	t := m.theme
 	look, _ := lookOf(a.Agent, t)
@@ -290,8 +291,13 @@ func (m Model) agentListEntry(a agentAt, selected bool, width int, message bool)
 		{text: text, selected: selected},
 		{text: below.Render("   " + ansi.Truncate(m.agentWhere(a), width-4, "…")), selected: selected},
 	}
-	if message && a.Agent.Message != "" {
+	if !message {
+		return rows
+	}
+	if doing := agentDoing(a.Agent); a.Agent.Message != "" {
 		rows = append(rows, listRow{text: base.Foreground(look.color).Render("   " + ansi.Truncate(a.Agent.Message, width-4, "…")), selected: selected})
+	} else if doing != "" {
+		rows = append(rows, listRow{text: below.Render("   " + ansi.Truncate(doing, width-4, "…")), selected: selected})
 	}
 	return rows
 }

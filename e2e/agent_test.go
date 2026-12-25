@@ -749,6 +749,14 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 		t.Fatalf("outside the repository: %s", got)
 	}
 	if strings.Contains(tm.screen(), "Rewriting the parser") {
-		t.Fatalf("the description is for agents alone:\n%s", tm.screen())
+		t.Fatalf("the description shows without zooming out:\n%s", tm.screen())
 	}
+	tm.prefix("o")
+	tm.waitFor("Rewriting the parser")
+	t.Logf("zoomed out:\n%s", tm.screen())
+	tm.send("\x1b")
+	tm.waitUntil("the way back", func(s string) bool { return !strings.Contains(s, "Rewriting the parser") })
+	tm.prefix("w")
+	tm.waitFor("Rewriting the parser")
+	t.Logf("the list:\n%s", tm.screen())
 }

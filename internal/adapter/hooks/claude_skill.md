@@ -18,7 +18,7 @@ terminal.
 Name it after your task in one to three short words, like a branch name,
 and rename it when the task changes: `floe rename-window "fix login"`.
 Then say in one sentence what you are doing, naming the files or area you
-are changing. The user does not see it; other agents do:
+are changing. The user sees it in the list of agents, and other agents see it too:
 `floe agent describe "Fixing the login redirect in auth.go"`.
 
 ## Agents in the same repository

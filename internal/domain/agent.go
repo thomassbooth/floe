@@ -86,8 +86,8 @@ type Agent struct {
 	// Path is that directory's absolute path, with or without a Branch, or
 	// "" if unknown.
 	Path string
-	// About is the agent's own sentence on what it is doing. It is for other
-	// agents, which a window's short name tells too little.
+	// About is the agent's own sentence on what it is doing, for the user and
+	// for other agents, whom a window's short name tells too little.
 	About string
 	// Tasks are its subagents, oldest first: those running and those
 	// that finished a short while ago.

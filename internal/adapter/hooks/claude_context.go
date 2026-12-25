@@ -46,7 +46,7 @@ func ClaudeAddsContext(in ClaudeInput) bool {
 func ClaudeContext(w domain.WindowInfo, others []Neighbour) []byte {
 	const (
 		name     = `in one to three short words, like a branch name: floe rename-window "fix login"`
-		describe = `in one sentence, which only other agents see: floe agent describe "Fixing the login redirect in auth.go"`
+		describe = `in one sentence, which the user and other agents see: floe agent describe "Fixing the login redirect in auth.go"`
 	)
 	var b strings.Builder
 	if w.Named {
