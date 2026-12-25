@@ -86,6 +86,7 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 		h.notices.Push(domain.PaneNotice{Pane: id, Kind: kind, Text: text})
 	}
 	p := newPane(size, prog.Title(h.shellName), dir, prog, notify, h.watcher.wake)
+	p.failed = func() { h.forget(id) }
 	h.mu.Lock()
 	h.panes[id] = p
 	h.mu.Unlock()
@@ -95,14 +96,20 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 }
 
 func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
-	if dir == "" && like != 0 {
-		dir, _ = h.WorkingDir(like)
-	}
-	err := p.run(h.command(id, p.token, dir, prog), func() { h.markChanged(id) })
-	h.mu.Lock()
-	delete(h.panes, id)
-	h.mu.Unlock()
+	err := p.run(func() *exec.Cmd {
+		if dir == "" && like != 0 {
+			dir, _ = h.WorkingDir(like)
+		}
+		return h.command(id, p.token, dir, prog)
+	}, func() { h.markChanged(id) })
+	h.forget(id)
 	h.exited <- domain.PaneExit{Pane: id, Err: err}
+}
+
+func (h *Host) forget(id domain.PaneID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.panes, id)
 }
 
 func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program) *exec.Cmd {

@@ -103,6 +103,8 @@ type paneLook struct {
 	// shown and sent are the title and sighting last told.
 	shown string
 	sent  sighting
+	// panicked is set once a look at the pane has, so only the first is logged.
+	panicked bool
 }
 
 // newPaneLook starts from the pane's name, the title it opens with.
@@ -153,7 +155,7 @@ func (w *watcher) refresh() {
 			l.named = named
 			clear(l.procs)
 		}
-		title, s, ok := l.look(p)
+		title, s, ok := l.tryLook(p)
 		if l.shown != title {
 			l.shown = title
 			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title})
@@ -183,6 +185,22 @@ func (w *watcher) refresh() {
 		}
 	}
 	w.publish(notices)
+}
+
+// tryLook is look, but for a panic in it, as from a bug in a rule for some
+// agent's screen. The pane and its program are sound then, so it only stays
+// as it was last told, and the watcher goes on to the others.
+func (l *paneLook) tryLook(p *pane) (title string, s sighting, ok bool) {
+	defer func() {
+		if v := recover(); v != nil {
+			if !l.panicked {
+				l.panicked = true
+				logPanic("looking at "+p.name, v)
+			}
+			title, s, ok = l.shown, sighting{}, false
+		}
+	}()
+	return l.look(p)
 }
 
 // look works out a pane's title and agent. The title is what an agent says it
@@ -327,13 +345,19 @@ func (l *paneLook) lookUpDir(pid int) {
 	found, last, find, wake := make(chan string, 1), l.procDir, l.findDir, l.wake
 	l.finding = found
 	go func() {
-		dir, ok := find(pid)
-		if !ok {
-			dir = last
-		}
-		found <- dir
-		if dir != last {
-			wake()
+		dir := last
+		defer func() {
+			if v := recover(); v != nil {
+				logPanic("finding the directory of an agent", v)
+				dir = last
+			}
+			found <- dir
+			if dir != last {
+				wake()
+			}
+		}()
+		if d, ok := find(pid); ok {
+			dir = d
 		}
 	}()
 }
