@@ -63,6 +63,11 @@ type hookFile struct {
 	// looping are events whose hooks Cursor skips once a hook of the user's has had
 	// it go on a few times, unless told not to.
 	looping []string
+	// timeout is for an agent that does not count it in seconds.
+	timeout int
+	// name is for an agent that shows the hooks it runs, by their command if they
+	// have none.
+	name string
 	// version is what the agent wants under "version", if anything.
 	version string
 }
@@ -141,10 +146,16 @@ func (f hookFile) add(data, before []byte) ([]byte, error) {
 
 func (f hookFile) entry(event string) *node {
 	group := commandGroup(f.command)
+	entry := mustGet(group, "hooks").items[0]
+	if f.timeout != 0 {
+		entry.set("timeout", &node{scalar: json.Number(fmt.Sprint(f.timeout))})
+	}
+	if f.name != "" {
+		entry.set("name", &node{scalar: f.name})
+	}
 	if !f.flat {
 		return group
 	}
-	entry := mustGet(group, "hooks").items[0]
 	entry.remove("type")
 	if slices.Contains(f.looping, event) {
 		entry.set("loop_limit", &node{})

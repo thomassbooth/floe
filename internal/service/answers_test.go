@@ -194,3 +194,63 @@ func TestAnAgentThatAsksIsBlockedWhateverItsHooksSay(t *testing.T) {
 		return ag.State == domain.AgentBlocked && ag.Question != nil && ag.Question.ID != q.ID
 	})
 }
+
+func geminiDialog() *domain.Dialog {
+	return &domain.Dialog{Action: domain.CallRun, Title: "Shell", Text: "touch a\n\nAllow?", New: "touch a", Cursor: 1, Rows: []domain.DialogRow{
+		{Number: 1, Text: "Allow once"}, {Number: 2, Text: "No, suggest changes (esc)"},
+	}}
+}
+
+// asksAsGemini starts a service whose pane 1 runs an agent whose dialog does not
+// say where a command runs, and asks about one of the calls.
+func asksAsGemini(t *testing.T, calls ...*domain.ToolCall) (*asker, *domain.Question) {
+	h := start(t, newFakeHost())
+	a := &asker{harness: h, viewer: twoWindows(h), script: h.connect(), agent: h.agentIn(1, "c")}
+	a.agent.who.Harness = "gemini"
+	h.host.setBusy(1, true)
+	a.agent.says(lifecycle.PromptTaken{})
+	for _, c := range calls {
+		a.agent.calls(c)
+	}
+	d := geminiDialog()
+	h.host.show(1, d)
+	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "gemini", Agent: domain.AgentBlocked, Sure: true, Dialog: d})
+	return a, agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked }).Question
+}
+
+func TestCallsThatADialogCannotTellApartAreNotAnswered(t *testing.T) {
+	elsewhere := touchCall("c2")
+	elsewhere.Dir = "/srv"
+	if a, q := asksAsGemini(t, touchCall("c1"), elsewhere); q != nil {
+		t.Errorf("with both open it asks %+v", q)
+	} else {
+		a.agent.says(lifecycle.ToolEnded{Call: "c1"})
+		if q := agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question != nil }).Question; q.Items[0].Dir != "/srv" {
+			t.Errorf("once the first is over it asks %+v", q)
+		}
+	}
+	if _, q := asksAsGemini(t, touchCall("c1"), touchCall("c2")); q == nil {
+		t.Error("two that are the same are not asked about")
+	}
+}
+
+// A dialog can make way for another that looks the same while an answer waits for
+// it to settle.
+func TestAnAnswerIsDroppedOnceItsDialogCouldBeAnothers(t *testing.T) {
+	a, q := asksAsGemini(t, touchCall("c1"))
+	if q == nil {
+		t.Fatal("no question")
+	}
+	reply := a.answer(q.ID, 1)
+	a.sync()
+	elsewhere := touchCall("c2")
+	elsewhere.Dir = "/srv"
+	a.agent.calls(elsewhere)
+	a.clock.advance(answerSettle)
+	a.sync()
+	a.clock.advance(answerStart)
+	a.refused(reply, "does not show")
+	if got := a.host.typed(1); got != "" {
+		t.Fatalf("typed %q", got)
+	}
+}

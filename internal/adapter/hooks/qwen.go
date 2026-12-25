@@ -50,7 +50,7 @@ func qwenSupervisor(args []string) bool {
 }
 
 // qwenDialog names whatever Qwen Code has an agent wait for. It says no more of it
-// than the tool, but runs no tool until each one it asked about is answered.
+// than the tool, and of several at once shows one after the other without a word.
 const qwenDialog = "dialog"
 
 type qwenInput struct {
@@ -66,7 +66,7 @@ func readQwen(data []byte) (Report, error) {
 		return Report{}, err
 	}
 	who := lifecycle.Origin{Harness: harness.Qwen, Conversation: in.SessionID, Child: in.AgentID}
-	r := Report{Who: who}
+	r := Report{Who: who, Call: qwenCall(in)}
 	if in.AgentID == "" {
 		r.Dir = in.Dir
 	}
@@ -101,7 +101,8 @@ func readQwen(data []byte) (Report, error) {
 			if strings.HasSuffix(in.Message, " ask_user_question") {
 				say(lifecycle.Asked{Request: qwenDialog, Kind: agent.Input})
 			} else {
-				say(lifecycle.Asked{Request: qwenDialog, Kind: agent.Permission, Text: in.Message})
+				// The tool it names need not be the one on the screen.
+				say(lifecycle.Asked{Request: qwenDialog, Kind: agent.Permission, Text: "Qwen Code needs your permission"})
 			}
 		case "idle_prompt":
 			// It comes as soon as Qwen Code is at rest, and is all there is of an

@@ -185,6 +185,11 @@ func (s *answerService) advance(pane domain.PaneID) {
 		s.expire(pane, a, agentdialog.ErrOtherScreen)
 		return
 	}
+	if _, call := s.agents.question(pane); !a.typed && call != a.call {
+		// A call has come since whose dialog can look the same.
+		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		return
+	}
 	if !s.host.TypeAt(pane, version, step.Key, step.Text) {
 		// The screen has changed since, which brings advance back.
 		s.expire(pane, a, agentdialog.ErrOtherScreen)

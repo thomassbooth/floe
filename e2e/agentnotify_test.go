@@ -32,12 +32,13 @@ func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
 	a := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	a.waitFor(" 1 sh ")
 	a.waitPrompts(1)
+	a.hold()
 	a.prefix("|")
 	a.waitFor(" 2 sh ")
-	a.waitPrompts(2)
+	a.waitPrompts(1)
 	b := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	b.waitFor(" 2 sh ")
-	b.waitPrompts(2)
+	b.waitPrompts(1)
 
 	// The user turns to terminal B and types there, in window 2.
 	b.send("\x1b[I")
@@ -57,10 +58,10 @@ func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
 
 	// Now A is the one in use: the agent finishing is A's to tell.
 	a.reportFrom(1, "working", "claude", "")
-	b.waitTab("1 sh •")
+	b.waitTab("1 sleep •")
 	a.reportFrom(1, "idle", "claude", "")
 	a.waitNotification("floe: claude in 1:1 is done")
-	b.waitTab("1 sh ✓")
+	b.waitTab("1 sleep ✓")
 	// B has had the alert by the time it shows what it is typed next.
 	b.typeLine("echo b-$((2+2))")
 	b.waitFor("b-4")

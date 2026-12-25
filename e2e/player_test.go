@@ -36,7 +36,8 @@ import (
 //	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
-//	permit CMD ask to run a command as Codex, Grok or Kimi Code does, and show which key answers
+//	permit CMD ask to run a command as Codex, Gemini CLI, Grok, Kimi Code or Qwen Code
+//	           does, and show which key answers
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
 //	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
@@ -65,7 +66,7 @@ const (
 )
 
 // playerNames are the names it runs under. floe does not know the teller, and
-// of gemini and aider only their screens.
+// of aider only its screen.
 var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "kilo", "teller", "agy", "grok", "letta", "pi", "omp", "kimi", "mastracode", "copilot", "cursor-agent", "droid", "qwen", "qodercli", outsidePlayer}
 
 // playerRequest has a player run a hook of Kind, or the shell command Hook as
@@ -289,14 +290,7 @@ func (p *player) do(line string) {
 	case "permit":
 		stty("-icanon", "-echo")
 		p.permits.Store(true)
-		card := codexPermission
-		switch p.kind {
-		case "grok":
-			card = grokPermission
-		case "kimi":
-			card = kimiPermission
-		}
-		fmt.Print("\x1b[2J\x1b[H" + strings.ReplaceAll(card, "%s", rest))
+		p.askFor(rest)
 	case "title":
 		fmt.Print("\x1b]0;" + rest + "\a")
 	case "shows":
@@ -314,6 +308,51 @@ func (p *player) do(line string) {
 		os.Exit(0)
 	}
 }
+
+func (p *player) askFor(command string) {
+	card := codexPermission
+	switch p.kind {
+	case "gemini":
+		card = geminiPermission
+	case "grok":
+		card = grokPermission
+	case "kimi":
+		card = kimiPermission
+	case "qwen":
+		card = qwenPermission
+	}
+	fmt.Print("\x1b[2J\x1b[H" + strings.ReplaceAll(card, "%s", command))
+}
+
+// geminiPermission is the dialog of Gemini CLI 0.74.1 and qwenPermission that of
+// Qwen Code 0.31.1, both captured, for commands of 13 characters.
+const (
+	geminiPermission = "\x1b]0;✋  Action Required (project)\a" +
+		"╭────────────────────────────────────────────────╮\r\n" +
+		"│ ? Shell  %s                1 of 2 │\r\n" +
+		"│ ╭────────────────────────────────────────────╮ │\r\n" +
+		"│ │ %s                              │ │\r\n" +
+		"│ ╰────────────────────────────────────────────╯ │\r\n" +
+		"│ Allow execution of [Shell]?                    │\r\n" +
+		"│                                                │\r\n" +
+		"│ ● 1. Allow once                                │\r\n" +
+		"│   2. Allow for this session                    │\r\n" +
+		"│   3. No, suggest changes (esc)                 │\r\n" +
+		"╰────────────────────────────────────────────────╯\r\n"
+	qwenPermission = "\x1b]0;✳ Qwen - project\a" +
+		"  ? Shell %s ←                           █\r\n" +
+		"                                                    █\r\n" +
+		"     %s                                  █\r\n" +
+		"                                                    █\r\n" +
+		"   Allow execution of: 'touch'?                     █\r\n" +
+		"                                                    █\r\n" +
+		"   › 1. Yes, allow once                             █\r\n" +
+		"     2. Always allow run 'touch *' commands         █\r\n" +
+		"     3. No, suggest changes (esc)                   █\r\n" +
+		"                                                    █\r\n" +
+		"  ? Shell touch two.txt                             █\r\n\r\n" +
+		"  ⠏ Waiting for user confirmation...\r\n"
+)
 
 // codexPermission is the prompt of Codex 0.180.0, captured in a floe
 // window of 42 columns.
@@ -370,12 +409,19 @@ func (p *player) draw(look string) {
 			"work": " ◉ Counting esc interrupt\r\n" + prompt,
 			"ask":  "Do you want to run this command?\r\n❯ 1. Yes\r\n  2. No\r\n↑/↓ navigate · enter select · esc cancel\r\n",
 		}
+	case "gemini":
+		const prompt = line + " >   Type your message or @path/to/file\r\n" + line
+		screen = map[string]string{
+			"rest": "\x1b]0;◇  Ready (project)\a" + prompt,
+			"work": "\x1b]0;✦  Working… (project)\a⠏ Thinking... (esc to cancel, 5s)\r\n" + prompt,
+		}
 	case "mastracode":
 		screen = map[string]string{"rest": mastraRests, "full": mastraFull}
 	case "qwen":
 		// Claude Code's title at rest is Qwen Code's when it asks.
 		screen = map[string]string{
 			"rest": "\x1b]0;Qwen - project\a" + line + ">   Type your message or @path/to/file\r\n" + line + "  ? for shortcuts\r\n",
+			"work": "\x1b]0;◐ Qwen - project\a⠏ Counting (5s · esc to cancel)\r\n",
 		}
 	case "droid":
 		const box = " Auto (Low)\r\n╭────────────────╮\r\n│ > %-14s│\r\n╰────────────────╯\r\n"

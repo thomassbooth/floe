@@ -129,6 +129,7 @@ Outside floe the hooks do nothing.
 	copilot,
 	cursor,
 	droid,
+	gemini,
 	qwen,
 	qoder,
 }

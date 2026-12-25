@@ -963,7 +963,6 @@ Some have nothing that floe could install without being wrong at times:
 - Hermes Agent (1.0) runs the plugins of all windows in one gateway, which does
   not know the window. Its windows do report the conversation as Codex's do (OSC
   7577), so a plugin could work once `titleReader` reads that.
-- Gemini CLI has no hook for a turn that is interrupted or fails either.
 
 `KimiObservations` (`adapter/hooks/kimi_observe.go`) is for Kimi Code (2.11.0):
 
@@ -1043,10 +1042,10 @@ Their tests play scripts of events (`testdata/extensions`) to the extensions wit
 or bun, or with the runtime that `FLOE_TEST_JS` names, and are skipped without. What the
 extensions write is kept beside the scripts and goes through a lifecycle in any case.
 
-Copilot, Cursor, Droid, Qwen Code and Qoder have hooks that run a command as
+Copilot, Cursor, Droid, Gemini CLI, Qwen Code and Qoder have hooks that run a command as
 well, each read in a file named after its agent. What a few of them need is in
 `adapter/hooks/shared.go`. Their tests are shaped after documents and sources,
-not captured. `quietHook` prints nothing and never fails, as some agents refuse
+not captured, but for Gemini CLI's and the tool calls of Qwen Code. `quietHook` prints nothing and never fails, as some agents refuse
 a tool call over either.
 
 Copilot CLI's (`copilot.go`, 1.0.129):
@@ -1091,13 +1090,27 @@ Droid's (`droid.go`, 1.40.0):
   stops, which is since 1.29, but not as it ends. So `SessionEnd` counts only for
   `/clear`, which no subagent has.
 
+Gemini CLI's (`gemini.go`, 0.74.1), all from running it:
+
+- No hook tells of a refused call, an interrupt or a failure (`EndUnsaid`), but the
+  screen shows that the turn is over, as it is after a refusal.
+- A tool call has no ID, so floe makes one up from the tool and its input
+  (`callID`). `BeforeTool` runs for every call of a step at once, before any dialog,
+  and `Notification` says that a dialog comes, not for which call.
+- Its dialog for a command shows nothing but the command. Where it runs, and
+  whatever parameter floe does not know, comes from `BeforeTool` (`ToolCall.Note`).
+  Two open calls can then look the same and differ, and floe answers neither.
+  So every command has to be reported, whatever is in it.
+- A subagent's calls look like the main agent's, and count as that.
+- `timeout` is in milliseconds. A hook without a `name` shows as its whole command.
+
 Qwen Code's (`qwen.go`, 0.31.0) and Qoder CLI's (`qoder.go`, 1.2.4) have Claude
 Code's field names, but:
 
 - `PermissionRequest` of either also runs where no one is asked, so floe goes by
   the notification, which comes with the dialog. Qoder's names the tool call. Qwen
-  Code's does not, but no tool of an agent's begins until all its dialogs are
-  answered.
+  Code's does not. It runs `PreToolUse` for every call of a step before the first
+  dialog, and then shows one dialog after the other.
 - Qwen Code has no event for an interrupt, but its usual interface says when it
   comes to rest. The other one does not, so `EndUnsaid` stays.
 - Qwen Code runs `StopFailure` below a process of its own that can outlive it, so
@@ -1324,6 +1337,12 @@ against:
   the command, but options can be missing without a sign, so the last has to be a
   "No". And a wrapped option drops the space it was wrapped at, or had none, as
   after a `/`, so what "commands that start with" allows is told by the command.
+- Gemini CLI's and Qwen Code's dialogs, for answering them: screens, keys and hooks
+  of 0.74.1 and 0.31.1 with a stand-in for their models, also in floe windows. Both
+  hide rows, mostly with a sign, so the reader wants the header of the call and all
+  that it shows has to be the same as in the call. Gemini CLI can also show an
+  empty box. Qwen Code lets the top scroll out of sight without a sign, can lose
+  a character where it wraps a row, and draws a scroll bar over the last column.
 - Maki's prompts for permission and its questions, for answering them: screens and keys
   of 0.8.2 running in a floe window with a stand-in for its model. What the version after
   it adds, such as `Alt+Q hide`, is from its source. A prompt too tall for the

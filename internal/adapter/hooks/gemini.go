@@ -1,0 +1,173 @@
+package hooks
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
+	"github.com/thomassbooth/floe/internal/lifecycle"
+)
+
+var gemini = Harness{
+	Name: harness.Gemini,
+	SettingsPath: func(getenv func(string) string) (string, error) {
+		// It names the directory that has .gemini, not that itself.
+		return homePath(getenv("GEMINI_CLI_HOME"), "", ".gemini", "settings.json")
+	},
+	Install:   geminiHooks.install,
+	Uninstall: geminiHooks.uninstall,
+	Status:    geminiHooks.status,
+	Installed: `Gemini CLI in a floe window now tells floe what it does, from its next start and
+in folders that you trust. Outside floe the hooks do nothing.
+`,
+	Read: readGemini,
+}
+
+var geminiHooks = hookFile{
+	events: []string{
+		"SessionStart",
+		"BeforeAgent",
+		"BeforeTool",
+		"AfterTool",
+		"Notification",
+		"AfterAgent",
+		"SessionEnd",
+	},
+	command: quietHook(harness.Gemini),
+	timeout: hookTimeout * 1000,
+	name:    "floe",
+}
+
+// geminiDialogs names whatever Gemini CLI waits for, as nothing tells which call
+// it is about.
+const geminiDialogs = "dialog"
+
+type geminiInput struct {
+	Event        string          `json:"hook_event_name"`
+	SessionID    string          `json:"session_id"`
+	Dir          string          `json:"cwd"`
+	ToolName     string          `json:"tool_name"`
+	ToolInput    json.RawMessage `json:"tool_input"`
+	Notification string          `json:"notification_type"`
+	Details      struct {
+		Type string `json:"type"`
+	} `json:"details"`
+}
+
+func readGemini(data []byte) (Report, error) {
+	in, err := readInput[geminiInput](data)
+	if err != nil {
+		return Report{}, err
+	}
+	who := lifecycle.Origin{Harness: harness.Gemini, Conversation: in.SessionID}
+	r := Report{Who: who, Dir: in.Dir, Call: geminiCall(in)}
+	say := func(what lifecycle.Claim) {
+		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	}
+	switch in.Event {
+	case "SessionStart":
+		say(lifecycle.Began{})
+	case "BeforeAgent":
+		// Nothing tells that a turn was interrupted, or a call refused. It takes no
+		// prompt before the last turn is over.
+		say(lifecycle.TurnEnded{How: agent.EndUnknown})
+		say(lifecycle.PromptTaken{EndUnsaid: true})
+	case "BeforeTool":
+		say(lifecycle.Settled{Request: geminiDialogs})
+		say(lifecycle.ToolBegan{Call: in.call(), Tool: in.ToolName})
+	case "AfterTool":
+		// No call runs while another of its step still waits.
+		say(lifecycle.Settled{Request: geminiDialogs})
+		say(lifecycle.ToolEnded{Call: in.call()})
+	case "Notification":
+		if in.Notification != "ToolPermission" {
+			break
+		}
+		if in.Details.Type == "ask_user" {
+			say(lifecycle.Asked{Request: geminiDialogs, Kind: agent.Input})
+		} else {
+			say(lifecycle.Asked{Request: geminiDialogs, Kind: agent.Permission, Text: "Gemini CLI needs your permission"})
+		}
+	case "AfterAgent":
+		say(lifecycle.TurnEnded{How: agent.Completed})
+	case "SessionEnd":
+		// It goes on after /clear, and otherwise its process tells.
+		say(lifecycle.TurnEnded{How: agent.Interrupted})
+	}
+	return r, nil
+}
+
+// call makes up the ID that Gemini CLI does not tell. Two calls that share one
+// are the same to the last letter.
+func (in geminiInput) call() agent.ToolCallID { return callID("", in.ToolName, in.ToolInput) }
+
+// geminiCall is ClaudeCall for Gemini CLI. Its dialog for a command shows only
+// that, so whatever else there is to a call goes into the note.
+func geminiCall(in geminiInput) *domain.ToolCall {
+	if in.Event != "BeforeTool" || in.Dir == "" {
+		return nil
+	}
+	c := &domain.ToolCall{ID: string(in.call()), Dir: in.Dir}
+	var t struct {
+		Command string `json:"command"`
+		Dir     string `json:"dir_path"`
+		Path    string `json:"file_path"`
+		Content string `json:"content"`
+		Old     string `json:"old_string"`
+		New     string `json:"new_string"`
+
+		All json.RawMessage `json:"allow_multiple"`
+	}
+	if json.Unmarshal(in.ToolInput, &t) != nil {
+		return nil
+	}
+	switch in.ToolName {
+	case "run_shell_command":
+		c.Action, c.New = domain.CallRun, t.Command
+		if t.Dir != "" {
+			c.Dir = t.Dir
+			if !filepath.IsAbs(t.Dir) {
+				c.Dir = filepath.Join(in.Dir, t.Dir)
+			}
+		}
+		c.Note = geminiNote(in.ToolInput)
+	case "write_file":
+		c.Action, c.Path, c.New = domain.CallCreate, t.Path, t.Content
+	case "replace":
+		c.Action, c.Path, c.Old, c.New = domain.CallEdit, t.Path, t.Old, t.New
+		c.Note = noteOf("allow_multiple", t.All)
+		if t.Old == "" {
+			c.Action = domain.CallCreate
+		}
+	default:
+		return nil
+	}
+	// The rest is kept however long it is: a dialog may show too little of it to
+	// tell it from another call, and floe has to know of both.
+	if c.Action != domain.CallEdit && len(c.New) > maxCallText {
+		return nil
+	}
+	return c
+}
+
+// geminiNote lists the parameters of a command that floe does not show anyway and
+// that can change what it does, or that floe does not know.
+func geminiNote(input json.RawMessage) string {
+	var all map[string]json.RawMessage
+	_ = json.Unmarshal(input, &all)
+	var notes []string
+	for name, value := range all {
+		if name == "command" || name == "dir_path" || name == "description" {
+			continue
+		}
+		if note := noteOf(name, value); note != "" {
+			notes = append(notes, note)
+		}
+	}
+	slices.Sort(notes)
+	return strings.Join(notes, ", ")
+}

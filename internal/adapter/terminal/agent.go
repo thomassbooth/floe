@@ -139,8 +139,8 @@ func barredLines(rows []string) []string {
 	return screenLines(rows[start:end])
 }
 
-// rowEdges are spaces, box borders and menu selection marks.
-const rowEdges = " \t│┃║|❯›→▶►●○◉◯"
+// rowEdges are spaces, box borders, scroll bars and menu selection marks.
+const rowEdges = " \t│┃║|█❯›→▶►●○◉◯"
 
 // screenLines returns the last screenRows non-empty rows, trimmed of
 // rowEdges and in lower case.

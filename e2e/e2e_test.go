@@ -384,10 +384,13 @@ func (tm *term) waitFor(text string) {
 }
 
 // waitPrompts waits until n shells have drawn their prompt, so typing does
-// not race the shell starting up.
+// not race the shell starting up. The list of keys, which can still be open after
+// the prefix, has a "$" that is no prompt.
 func (tm *term) waitPrompts(n int) {
 	tm.t.Helper()
-	tm.waitUntil(fmt.Sprintf("%d prompts", n), func(s string) bool { return strings.Count(s, "$ ") >= n })
+	tm.waitUntil(fmt.Sprintf("%d prompts", n), func(s string) bool {
+		return strings.Count(s, "$ ")-strings.Count(s, "$  name session") >= n
+	})
 }
 
 func (tm *term) waitExit() {

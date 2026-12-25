@@ -541,8 +541,8 @@ what `sudo` runs:
 |---|---|---|---|---|---|
 | Claude Code | `claude` | yes | task | yes | yes |
 | Codex | `codex` | yes | task, conversation | yes | yes |
-| Gemini CLI | `gemini` | yes | - | - | - |
-| Qwen Code | `qwen` | yes | - | yes | - |
+| Gemini CLI | `gemini` | yes | - | yes | yes |
+| Qwen Code | `qwen` | yes | - | yes | yes |
 | OpenCode | `opencode` | yes | task | yes | yes |
 | Amp | `amp` | yes | - | - | - |
 | Cursor CLI | `cursor` | yes | - | yes | - |
@@ -844,13 +844,16 @@ and `options`. `floe agent answer` answers it, with one answer for each item:
 WORDS` gives an answer of your own where `free_text` is. An `id` that the agent no
 longer asks, as when someone was faster in its window, exits 1 and answers nothing.
 
-- Claude Code and Codex are answered by typing in their window. floe checks before
+- Claude Code, Codex, Gemini CLI and Qwen Code are answered by typing in their window. floe checks before
   each key that the window still shows that very question, and otherwise types
   nothing more and exits 1. It leaves out `question` whenever it is not sure: for a
   subagent's question, a dialog too tall for its window, and permission for
-  anything but running a command and, in Claude Code, writing or editing a file.
+  anything but running a command and, but for Codex, writing or editing a file.
   An option with `in_window` can only be picked in the window. `dir` says where a
-  command would run if the agent's own dialog does not, as in Codex.
+  command would run if the agent's own dialog does not, as in Codex. Whatever else
+  the dialog leaves out of a call is in `text`, after "Not in the window:" (Kimi
+  Code and Grok have it elsewhere, see below). While two calls of an agent are open that
+  look the same in its window and are not, floe leaves out `question`.
 - Kimi Code is answered in the same way: its questions, and permission to run a
   command or to write or edit a file, if its window shows all of it. In fullscreen
   mode it shows only the first six rows, so a longer command or file has to be
