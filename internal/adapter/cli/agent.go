@@ -57,8 +57,8 @@ Commands:
         floe types only while the window shows that very question, and
         exits 0 once the answer is in. It exits 1 if the question has
         changed or gone, or the window shows something else, and 2 if an
-        ANSWER does not fit. Only Claude Code's questions, and its
-        requests to run a command or write or edit a file, can be answered
+        ANSWER does not fit. floe's README says which agents can be
+        answered, and what of theirs is left to the window
   wait TARGET [--until STATE] [--timeout D]
         wait until the agent is idle, working, blocked or quiet; done,
         which is not working (the default); or exit, which is its window

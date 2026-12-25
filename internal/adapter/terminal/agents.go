@@ -31,6 +31,9 @@ const (
 	// line at a time and leave old questions on screen.
 	regionLastRow
 	regionTitle
+	// regionBarred is the block that ends the screen with a bar along its left,
+	// "┃", and has nothing below it.
+	regionBarred
 )
 
 // screenRule matches when its region holds every string in all and one in

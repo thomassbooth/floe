@@ -46,7 +46,7 @@ export function permission(ctx, p) {
 
 // narrow reports whether to allow it always is no more than what is shown. What
 // OpenCode saves for a file is every file, and for many tools all they can do.
-const narrow = (p) =>
+export const narrow = (p) =>
   p.save?.length > 0 && !["edit", "read"].includes(p.action) && p.save.every((pattern) => /[^*?\s]/.test(pattern))
 
 // whole returns all there is to know of what is to be allowed, or nothing.
@@ -87,7 +87,7 @@ function whole(ctx, p) {
 const DOES = { added: "Create", deleted: "Delete" }
 
 // hunks leaves out the lines of a patch that only name the file.
-const hunks = (patch) => patch.slice(patch.search(/^@@ /m) >>> 0).trimEnd()
+export const hunks = (patch) => patch.slice(patch.search(/^@@ /m) >>> 0).trimEnd()
 
 // callOf returns the tool call that asks, once its input is complete.
 function callOf(ctx, p) {
@@ -104,7 +104,7 @@ function callOf(ctx, p) {
 }
 
 // listed has a value's further lines indented, so that none passes for another.
-const listed = (input) =>
+export const listed = (input) =>
   Object.entries(input)
     .map(([name, value]) => `${name}: ${typeof value === "string" ? value : JSON.stringify(value, null, 2)}`)
     .map((entry) => entry.replaceAll("\n", "\n  "))
