@@ -653,16 +653,25 @@ start anew. What else there is depends on who knows that session:
   gets no `items`: an edit that moves a file, a form with a field that has rules
   floe would not show, a tool that a program calls. "Always allow" is left
   out where OpenCode would save more than what is shown, as for every edit.
-- OpenCode 1 and Kilo Code have a server in the window's process, where `v1.js`
-  runs. It takes the session last prompted for the one shown, and does nothing in
-  a server on its own.
+- OpenCode 1 and Kilo Code have a server in the window's process, where `server.js`
+  runs, which `v1.js` and `kilo.js` make a plugin of. It takes the session last
+  prompted for the one shown, and does nothing in a server on its own.
+  For Kilo Code alone it also answers, with `kilo-asks.js`. The input of a call is what
+  the hook before each call was given, as the request leaves out such as its
+  directory. It replies with the client of the instance that heard the request, as no
+  other knows it, and takes only `true` for accepted: Kilo Code says `false` where it
+  wants a person. It could be told that one answered, but a script can answer
+  through floe too, so such requests get no `items`. Kilo Code's client has no method
+  for questions, only a private one that takes any route. Without that they get no
+  `items` either.
 
 `testdata/opencode-2.5.1` has what the plugin heard in a real OpenCode and what
 it said. One test plays that to the plugin, where there is a JavaScript to run it
-with, and another gives what it said to a lifecycle. For OpenCode 1 and Kilo Code
-the events are written after their source, not recorded. After a change to a
-plugin, `go test ./internal/adapter/hooks -run SayWhatTheyHear -record` writes
-what it says now.
+with, and another gives what it said to a lifecycle. `testdata/kilo-7.11.3` is the same
+for Kilo Code, which asked for the calls of a stand-in model. For OpenCode 1
+the events are written after its source, not recorded. After a change to a
+plugin, `go test ./internal/adapter/hooks -run 'SayWhatTheyHear|SaysWhatItHears' -record`
+writes what it says now.
 
 A skill is only advice, which an agent can forget. Hooks always run, and
 Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
@@ -1396,7 +1405,7 @@ against:
 
 Only the rules for Claude Code were checked against the program as it ran, so
 they alone are marked `seen`. OpenCode 2.5.1 was run too, but for its plugin and
-not its screens. To mark another, capture its screens at rest, at work and asking,
+not its screens, and Kilo Code 7.11.3 mostly for how it asks. To mark another, capture its screens at rest, at work and asking,
 and add them to `seenScreens`. Where a rule fails to match, the agent shows as
 `quiet` or by whether its screen changes.
 

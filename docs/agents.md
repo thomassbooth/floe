@@ -55,6 +55,14 @@ permission and subagents. What is different:
 - **OpenCode** 1 and **Kilo Code** do not say which session a window shows, so
   floe takes it to be the one you last prompted there. One that shows the
   sessions of a server elsewhere, as with `opencode attach`, says nothing.
+
+  floe can answer what Kilo Code asks, also for its subagents, but not OpenCode 1.
+  If you installed the plugin with an older floe, run `floe agent install kilo` again and
+  restart Kilo Code. "Allow always" counts in every project, as in Kilo Code's own
+  dialog, and "Reject" turns down everything else that the session is asking for. Left
+  to the window is what Kilo Code lets only a person approve (commands of a skill,
+  leaving the sandbox, what an organization manages), edits too large for it to
+  show, and "Allow always" where that is more than what is shown, as for edits.
 - **Pi** asks for no permission and has no subagents. The dialogs that your other
   extensions open during a turn count as questions, from Pi 0.84.4 on. Type
   `/reload` in one that already runs.
@@ -98,9 +106,9 @@ permission and subagents. What is different:
 ## How sure this is
 
 These were tested by running them: OpenCode 2.5.1, Grok 1.0.45 and 1.0.116, Kimi
-Code 2.11.0, MastraCode 0.52.3 and Maki 0.8.2. The others were written from their
-documentation and source, and tested with input shaped after those. If floe shows
-one of them wrong, please [open an
+Code 2.11.0, MastraCode 0.52.3, Maki 0.8.2 and Kilo Code 7.11.3. The others were
+written from their documentation and source, and tested with input shaped after
+those. If floe shows one of them wrong, please [open an
 issue](https://github.com/thomassbooth/floe/issues) with its version.
 
 ## Agents that are not here
