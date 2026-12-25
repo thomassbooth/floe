@@ -30,7 +30,7 @@ var (
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
 		domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{},
-		domain.PromptAgent{}, domain.FollowSteps{}, domain.AnswerAgent{}, domain.AnswerPassed{}, domain.FocusAgent{}, domain.ShowWindow{},
+		domain.PromptAgent{}, domain.FollowSteps{}, domain.Watch{}, domain.AnswerAgent{}, domain.AnswerPassed{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{}, domain.PastAgents{},
 	}
 	events = []domain.Event{

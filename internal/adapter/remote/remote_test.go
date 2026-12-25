@@ -314,10 +314,7 @@ func TestCloseSendsWhatIsQueuedThenDisconnects(t *testing.T) {
 	}
 	closedSoon(t, f.closed)
 
-	ev := next(t, c.Events())
-	if d, ok := ev.(domain.Detached); !ok || d.Err != nil {
-		t.Fatalf("last event = %#v, want a clean Detached", ev)
-	}
+	// Closed by its owner, it need not say so: the events just end.
 	closedSoon(t, c.Events())
 	if _, ok := c.Grid(1, 0); ok {
 		t.Fatal("a closed client should not get grids")

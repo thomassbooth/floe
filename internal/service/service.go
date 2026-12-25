@@ -109,7 +109,8 @@ func New(host PaneHost, opts Options) *Service {
 }
 
 // Connect registers a new client. It starts unattached: send AttachSession or
-// CreateSession to show a session, and SetArea to give its screen size.
+// CreateSession to show a session, SetArea to give its screen size, and Watch
+// to be told of sessions and agents as they change.
 func (s *Service) Connect() *Client {
 	c := newClient(domain.ClientID(s.lastClient.Add(1)), s)
 	if !s.inbox.Push(request{kind: requestConnect, client: c.id, handle: c}) {

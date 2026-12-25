@@ -74,18 +74,38 @@ func (c *clientService) send(id domain.ClientID, ev domain.Event) {
 	}
 }
 
+// watch reports whether the client was not watching before.
+func (c *clientService) watch(id domain.ClientID) bool {
+	h, ok := c.handles[id]
+	if !ok || h.watching {
+		return false
+	}
+	h.watching = true
+	return true
+}
+
+func (c *clientService) tellSessions(id domain.ClientID) {
+	client, _ := c.server.Client(id)
+	c.send(id, domain.SessionsChanged{Sessions: c.server.Infos(), Current: client.Session})
+}
+
 func (c *clientService) broadcastSessions() {
 	infos := c.server.Infos()
 	for id, h := range c.handles {
+		if !h.watching {
+			continue
+		}
 		client, _ := c.server.Client(id)
 		h.deliver(domain.SessionsChanged{Sessions: infos, Current: client.Session})
 	}
 }
 
-// broadcast reaches every client, attached or not.
+// broadcast reaches every client that watches, attached or not.
 func (c *clientService) broadcast(ev domain.Event) {
 	for _, h := range c.handles {
-		h.deliver(ev)
+		if h.watching {
+			h.deliver(ev)
+		}
 	}
 }
 

@@ -258,7 +258,8 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 	return result
 }
 
-// Events is closed after Detached, which also comes if the connection breaks.
+// Events is closed after Detached, which also comes if the connection breaks,
+// or once the client is closed, with what was not read dropped.
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
 // Changed signals, coalesced, when Grid returns something newer than before,
@@ -527,13 +528,23 @@ func (c *Client) flush() bool {
 	return true
 }
 
-// pump moves queued events onto the Events channel, ending after Detached.
+// pump moves queued events onto the Events channel, ending after Detached
+// or once the client is closed, when no one reads them.
 func (c *Client) pump() {
 	defer close(c.events)
 	for range c.in.Ready() {
 		// One at a time, so newer layouts can still replace the queued rest.
 		for ev, ok := c.in.Pop(); ok; ev, ok = c.in.Pop() {
-			c.events <- ev
+			select {
+			case <-c.quit:
+				return
+			default:
+			}
+			select {
+			case c.events <- ev:
+			case <-c.quit:
+				return
+			}
 			if _, ok := ev.(domain.Detached); ok {
 				return
 			}

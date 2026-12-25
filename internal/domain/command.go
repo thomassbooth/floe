@@ -326,6 +326,11 @@ type PromptAgent struct {
 	Asker PaneID
 }
 
+// Watch has the client told of the sessions and the agents as they change,
+// starting with those there are, until it disconnects. A client that only
+// asks and leaves is spared them.
+type Watch struct{}
+
 // FollowSteps has the client sent an AgentStep for everything that happens to
 // agents from now on, tool calls included, until it disconnects.
 type FollowSteps struct{}
@@ -398,6 +403,7 @@ func (RunCommand) command()       {}
 func (ListSessions) command()     {}
 func (PromptAgent) command()      {}
 func (FollowSteps) command()      {}
+func (Watch) command()            {}
 func (AnswerAgent) command()      {}
 func (AnswerPassed) command()     {}
 func (FocusAgent) command()       {}

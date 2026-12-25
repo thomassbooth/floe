@@ -183,8 +183,9 @@ func (f *fleet) typed(s string) {
 func TestNothingIsAskedOfAMachineThatIsNotOpened(t *testing.T) {
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
-	// It only hears that the user is at this terminal, but looks elsewhere.
-	want := []domain.Command{domain.TerminalFocus{Focused: true, Aside: true}}
+	// It is asked for its agents, for the list of them all, and hears that the
+	// user is at this terminal but looks elsewhere.
+	want := []domain.Command{domain.Watch{}, domain.TerminalFocus{Focused: true, Aside: true}}
 	if !reflect.DeepEqual(b.applied, want) || b.grids != 0 {
 		t.Errorf("sent %v and fetched %d screens", b.applied, b.grids)
 	}

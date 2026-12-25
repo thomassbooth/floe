@@ -163,7 +163,7 @@ func New(backend Backend, o Options) Model {
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{waitEvent(m.backend), waitChanged(m.backend), tea.RequestBackgroundColor}
+	cmds := []tea.Cmd{watch(m.backend), waitChanged(m.backend), tea.RequestBackgroundColor}
 	if m.source != nil {
 		cmds = append(cmds, m.waitConfig)
 	}
