@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -54,6 +55,27 @@ func (m *farMachine) owns(floe string) {
 	}
 }
 
+// gets waits for floe to have put itself there. macOS scans the new file when it
+// first runs, which on a busy machine takes longer than anything on screen may.
+func (m *farMachine) gets(floe string) {
+	m.t.Helper()
+	want, err := os.ReadFile(floe)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
+		if got, _ := os.ReadFile(m.ownFloe()); bytes.Equal(got, want) {
+			break
+		}
+		if time.Now().After(deadline) {
+			m.t.Fatalf("%s was not put there", filepath.Base(floe))
+		}
+	}
+	if out, err := exec.Command(m.ownFloe(), "version").CombinedOutput(); err != nil {
+		m.t.Fatalf("run it: %v: %s", err, out)
+	}
+}
+
 // asks selects a machine in the list, which is open, and waits for a question.
 func (tm *term) asks(name, question string) {
 	tm.t.Helper()
@@ -89,6 +111,7 @@ func TestFloeIsInstalledFromTheListAndOpened(t *testing.T) {
 
 	tm.asks("workbox", "Install floe v1.1.0 on workbox?")
 	tm.send("y")
+	m.gets(floe)
 	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	tm.says("there")
@@ -127,6 +150,7 @@ func TestFloeIsUpdatedWithTheProgramsStopped(t *testing.T) {
 
 	tm.asks("workbox", "Update floe on workbox")
 	tm.send("y")
+	m.gets(floe)
 	tm.waitBar("  workbox  1 ")
 	tm.waitFor(" 1 sh ")
 	tm.waitFor(" 2 sh ")
@@ -291,6 +315,7 @@ func TestFloeForAnotherPlatformIsDownloaded(t *testing.T) {
 
 	tm.asks("workbox", "Install floe v1.1.0 on workbox?")
 	tm.send("y")
+	m.gets(floe)
 	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns(floe)
@@ -347,6 +372,7 @@ func TestInstallingAsksForAPasswordLikeALogin(t *testing.T) {
 	tm.send("y")
 	tm.waitFor("password: ")
 	tm.typeLine("secret")
+	m.gets(binary)
 	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns(binary)
@@ -366,6 +392,7 @@ func TestRemoteOffersToInstallAndUpdate(t *testing.T) {
 	tm = m.open(options{binary: older})
 	tm.waitFor("Go ahead? [y/N]")
 	tm.typeLine("y")
+	m.gets(older)
 	tm.waitPrompts(1)
 	m.owns(older)
 	tm.typeLine("sleep 1000")
@@ -379,6 +406,7 @@ func TestRemoteOffersToInstallAndUpdate(t *testing.T) {
 	tm.waitFor("Go ahead? [y/N]")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.typeLine("y")
+	m.gets(floe)
 	tm.waitFor(" 1 sh ")
 	m.owns(floe)
 	noServerHere(t, tm)
@@ -417,6 +445,7 @@ exit 1
 	tm.waitFor("Any programs running in floe there stop.")
 	t.Logf("asking:\n%s", tm.screen())
 	tm.send("y")
+	m.gets(floe)
 	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	m.owns(floe)
