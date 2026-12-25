@@ -18,6 +18,7 @@ import (
 var dialogReaders = map[string]func(rows []string) *domain.Dialog{
 	harness.Claude:     claudeDialog,
 	harness.Codex:      codexDialog,
+	harness.Kimi:       kimiDialog,
 	harness.MastraCode: mastraCodeDialog,
 	harness.Grok:       grokDialog,
 }

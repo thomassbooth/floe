@@ -36,7 +36,7 @@ import (
 //	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
-//	permit CMD ask to run a command as Codex or Grok does, and show which key answers
+//	permit CMD ask to run a command as Codex, Grok or Kimi Code does, and show which key answers
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
 //	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
@@ -288,8 +288,11 @@ func (p *player) do(line string) {
 		stty("-icanon", "-echo")
 		p.permits.Store(true)
 		card := codexPermission
-		if p.kind == "grok" {
+		switch p.kind {
+		case "grok":
 			card = grokPermission
+		case "kimi":
+			card = kimiPermission
 		}
 		fmt.Print("\x1b[2J\x1b[H" + strings.ReplaceAll(card, "%s", rest))
 	case "title":

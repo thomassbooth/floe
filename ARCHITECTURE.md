@@ -952,6 +952,12 @@ Some have nothing that floe could install without being wrong at times:
 - `TurnStarted` and `Stop` come for a subagent as for the main agent, with `agent_id`,
   so those are the start and end of it. `SubagentStart` and `SubagentStop` name no ID,
   and the latter does not come for one that failed.
+- `PermissionRequest` has the input that the call will run with and, in `display`,
+  its whole path or directory. `KimiCall` (`kimi_call.go`) reads those for
+  answering, and refuses a call with a field it does not know, as the dialog may not
+  show that. What it knows the dialog to leave out goes in `ToolCall.Note`, which
+  the question shows. Two open calls that look the same in the dialog but differ in
+  that give no question, as Kimi Code asks about calls made at once in any order.
 - `UserPromptSubmit` comes before another hook can refuse the prompt, and then no end
   follows, so only `TurnStarted` counts.
 - Only what the `Agent` tool returns says which subagent a call started. Until then they
@@ -1284,6 +1290,15 @@ against:
   the command, but options can be missing without a sign, so the last has to be a
   "No". And a wrapped option drops the space it was wrapped at, or had none, as
   after a `/`, so what "commands that start with" allows is told by the command.
+- Kimi Code's dialogs, for answering them: screens, keys and hooks of 2.11.0
+  running in a floe window with a stand-in for its model. Its reader is
+  `adapter/terminal/dialog_kimi.go` and its driver `agentdialog/kimi.go`. A digit
+  answers at once and the next request takes its place, so each dialog gets one
+  key. Even a single question ends with a page that sums up the answers, which is
+  submitted only if it has the ones meant. "Approve for this session" allows every
+  later edit of the file, so it is left to the window. A subagent's
+  dialog looks like the agent's own, and only the hook tells them apart. The older
+  kimi-cli draws boxes, which are not read, and runs none of floe's hooks.
 - MastraCode's approvals and questions, for answering them: screens, keys and hooks of
   0.52.3 with a stand-in for its model. What it asks is a card in the chat and the
   answers are in the panel at the bottom, so its reader
