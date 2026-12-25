@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -62,12 +63,29 @@ func (c *Conn) Close() error {
 	return c.rwc.Close()
 }
 
-// Error is an error that crossed the connection: only its text survives.
+// Error is an error that crossed the connection. Its text survives, and
+// which of the domain's named errors it was.
 type Error struct {
 	Text string
+	// Named has the words of each of domain.NamedErrors that the error was.
+	Named []string
 }
 
 func (e Error) Error() string { return e.Text }
+
+// Is makes errors.Is find the named errors it was, as on the side it is from.
+func (e Error) Is(target error) bool {
+	if len(e.Named) == 0 {
+		return false
+	}
+	// Only for one of them, not for whatever reads the same.
+	for _, named := range domain.NamedErrors() {
+		if named == target {
+			return slices.Contains(e.Named, named.Error())
+		}
+	}
+	return false
+}
 
 // portable replaces errors inside events and results with Error, since an
 // error's own type usually cannot be encoded.
@@ -95,5 +113,11 @@ func portableErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	return Error{Text: err.Error()}
+	e := Error{Text: err.Error()}
+	for _, named := range domain.NamedErrors() {
+		if errors.Is(err, named) {
+			e.Named = append(e.Named, named.Error())
+		}
+	}
+	return e
 }

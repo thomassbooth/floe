@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -178,6 +179,34 @@ func TestErrorsCrossAsText(t *testing.T) {
 	got = roundTrip(t, Event{Event: domain.Detached{Err: errors.New("shell would not start")}})
 	if err := got.(Event).Event.(domain.Detached).Err; err == nil || err.Error() != "shell would not start" {
 		t.Fatalf("detached error = %v", err)
+	}
+}
+
+// The far side tells what went wrong by errors.Is, as the near side does,
+// however the error was wrapped on its way and whatever its words become.
+func TestAnErrorTheDomainNamesIsStillItAcrossTheConnection(t *testing.T) {
+	sent := fmt.Errorf("work:2: %w, so nothing was typed", domain.ErrAgentBlocked)
+	got := roundTrip(t, CommandReply{ID: 1, Result: domain.Result{Err: sent}}).(CommandReply).Result.Err
+	if got == nil || got.Error() != sent.Error() {
+		t.Fatalf("error = %v, want %v", got, sent)
+	}
+	if !errors.Is(got, domain.ErrAgentBlocked) {
+		t.Errorf("%q is no longer ErrAgentBlocked on the other side", got)
+	}
+	if errors.Is(got, domain.ErrAgentQuiet) {
+		t.Errorf("%q was taken for ErrAgentQuiet", got)
+	}
+
+	// Sent on again, as from one machine by way of another, it still is.
+	again := roundTrip(t, Event{Event: domain.CommandFailed{Err: got}}).(Event).Event.(domain.CommandFailed).Err
+	if !errors.Is(again, domain.ErrAgentBlocked) {
+		t.Errorf("%q is no longer ErrAgentBlocked after a second connection", again)
+	}
+
+	// One that only reads the same is not it.
+	other := roundTrip(t, Event{Event: domain.Detached{Err: errors.New(domain.ErrAgentBlocked.Error())}}).(Event).Event.(domain.Detached).Err
+	if errors.Is(other, domain.ErrAgentBlocked) {
+		t.Errorf("an error with the same words was taken for ErrAgentBlocked")
 	}
 }
 
