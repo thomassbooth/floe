@@ -11,6 +11,7 @@ import (
 // The log of a server that crashed is first wanted once floe has been started
 // again, to get back to work.
 func TestWhatACrashedServerLoggedIsThereAfterTheNextStarts(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitFor(" 1 sh ")
