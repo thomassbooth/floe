@@ -17,7 +17,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func TestParseArgsTakesFlagsAnywhere(t *testing.T) {
@@ -276,41 +276,41 @@ func TestGridLines(t *testing.T) {
 }
 
 func TestAHookIsFromTheProcessThatRanIt(t *testing.T) {
-	in := func() []lifecycle.Observation {
+	in := func() []observed.Observation {
 		return hooks.ClaudeObservations(hooks.ClaudeInput{Event: "SessionStart", SessionID: "c1"})
 	}
 	at := time.Unix(5, 0)
-	agent, outer := lifecycle.Process{PID: 3, Started: 30}, lifecycle.Process{PID: 2, Started: 20}
-	got := seenFrom(in(), 7, at, []lifecycle.Process{agent, outer})
-	want := []lifecycle.Observation{{
-		Who:  lifecycle.Origin{Harness: "claude", Conversation: "c1", Window: "7", Process: agent, Outer: []lifecycle.Process{outer}},
+	agent, outer := observed.Process{PID: 3, Started: 30}, observed.Process{PID: 2, Started: 20}
+	got := seenFrom(in(), 7, at, []observed.Process{agent, outer})
+	want := []observed.Observation{{
+		Who:  observed.Origin{Harness: "claude", Conversation: "c1", Window: "7", Process: agent, Outer: []observed.Process{outer}},
 		At:   at,
-		What: lifecycle.Began{},
+		What: observed.Began{},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	want[0].Who.Outer = []lifecycle.Process{}
-	if got := seenFrom(in(), 7, at, []lifecycle.Process{agent}); !reflect.DeepEqual(got, want) {
+	want[0].Who.Outer = []observed.Process{}
+	if got := seenFrom(in(), 7, at, []observed.Process{agent}); !reflect.DeepEqual(got, want) {
 		t.Errorf("with nothing above it: got %+v, want %+v", got, want)
 	}
 	// Whoever ran it has gone, so there is no telling who it was.
-	if got := seenFrom(in(), 7, at, nil); len(got) != 1 || got[0].Who.Process != (lifecycle.Process{}) {
+	if got := seenFrom(in(), 7, at, nil); len(got) != 1 || got[0].Who.Process != (observed.Process{}) {
 		t.Errorf("got %+v, want no process", got)
 	}
 }
 
 func TestAReportedStateSaysWhichProcessesMayBeTheAgent(t *testing.T) {
 	at := time.Unix(5, 0)
-	above := []lifecycle.Process{{PID: 4, Started: 40}, {PID: 3, Started: 30}}
-	who := lifecycle.Origin{Harness: "fake", Window: "7", Outer: above}
-	for state, want := range map[domain.AgentState]lifecycle.Claim{
-		domain.AgentIdle:    lifecycle.NowIs{Status: agent.StatusIdle},
-		domain.AgentWorking: lifecycle.NowIs{Status: agent.StatusWorking},
-		domain.AgentBlocked: lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"},
-		domain.AgentNone:    lifecycle.Ended{Reason: agent.Finished},
+	above := []observed.Process{{PID: 4, Started: 40}, {PID: 3, Started: 30}}
+	who := observed.Origin{Harness: "fake", Window: "7", Outer: above}
+	for state, want := range map[domain.AgentState]observed.Claim{
+		domain.AgentIdle:    observed.NowIs{Status: agent.StatusIdle},
+		domain.AgentWorking: observed.NowIs{Status: agent.StatusWorking},
+		domain.AgentBlocked: observed.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"},
+		domain.AgentNone:    observed.Ended{Reason: agent.Finished},
 	} {
-		if got := saidOf(stateClaim(state, "Allow it?"), "fake", 7, at, above); !reflect.DeepEqual(got, lifecycle.Observation{Who: who, At: at, What: want}) {
+		if got := saidOf(stateClaim(state, "Allow it?"), "fake", 7, at, above); !reflect.DeepEqual(got, observed.Observation{Who: who, At: at, What: want}) {
 			t.Errorf("%v: got %+v, want %+v of %+v", state, got, want, who)
 		}
 	}
@@ -321,12 +321,12 @@ func TestAHookThatNamesTheStateIsHeardByTheLifecycle(t *testing.T) {
 	const silent = `{"hook_event_name":"Notification","session_id":"c1","message":"Allow?"}`
 	for _, tc := range []struct {
 		name, harness, input, state string
-		want                        lifecycle.Claim
+		want                        observed.Claim
 	}{
-		{"the event says it", "claude", prompt, "blocked", lifecycle.PromptTaken{}},
-		{"the event says nothing", "claude", silent, "blocked", lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow?"}},
+		{"the event says it", "claude", prompt, "blocked", observed.PromptTaken{}},
+		{"the event says nothing", "claude", silent, "blocked", observed.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow?"}},
 		{"nothing says anything", "claude", silent, "asleep", nil},
-		{"another harness", "codex", `{"hook_event_name":"New","session_id":"c1"}`, "working", lifecycle.NowIs{Status: agent.StatusWorking}},
+		{"another harness", "codex", `{"hook_event_name":"New","session_id":"c1"}`, "working", observed.NowIs{Status: agent.StatusWorking}},
 	} {
 		h, _ := hooks.HarnessNamed(tc.harness)
 		in, err := h.Read([]byte(tc.input))
@@ -366,18 +366,18 @@ func hookInput(t *testing.T, input string) {
 
 func TestAnUnknownKindsHookIsNeverReadAsAnothers(t *testing.T) {
 	const start = `{"hook_event_name":"SessionStart","session_id":"s","message":"Allow it?","cwd":"/src"}`
-	needs := lifecycle.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"}
+	needs := observed.NowIs{Status: agent.StatusNeedsSomeone, Text: "Allow it?"}
 	for _, tc := range []struct {
 		name, kind, input string
 		args              []string
 		harness           string
-		want              lifecycle.Claim
+		want              observed.Claim
 	}{
 		{"no state", "amp", start, nil, "", nil},
 		{"no such state", "amp", start, []string{"asleep"}, "", nil},
 		{"a state", "amp", start, []string{"blocked"}, "amp", needs},
-		{"a state, and input of its own", "amp", `EVENT start`, []string{"working"}, "amp", lifecycle.NowIs{Status: agent.StatusWorking}},
-		{"no kind, as older floes installed", "", start, nil, "claude", lifecycle.Began{}},
+		{"a state, and input of its own", "amp", `EVENT start`, []string{"working"}, "amp", observed.NowIs{Status: agent.StatusWorking}},
+		{"no kind, as older floes installed", "", start, nil, "claude", observed.Began{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(PaneEnv, "7")
@@ -448,7 +448,7 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 			_ = in.Close()
 			_ = cmd.Wait()
 		}()
-		from := []lifecycle.Process{{PID: cmd.Process.Pid}}
+		from := []observed.Process{{PID: cmd.Process.Pid}}
 		err = a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), nil, pane, time.Now(), from)
 		return server.heard, err
 	}
@@ -461,7 +461,7 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 	}
 	for _, pane := range []domain.PaneID{0, 1} {
 		got, err := report(pane, "codex", "app-server", "--listen", "unix://")
-		want := lifecycle.Origin{Harness: "codex", Conversation: "c1"}
+		want := observed.Origin{Harness: "codex", Conversation: "c1"}
 		if err != nil || got.Pane != 0 || len(got.Observations) != 1 || !reflect.DeepEqual(got.Observations[0].Who, want) {
 			t.Errorf("the shared server, started in pane %d: got %+v, %v", pane, got, err)
 		}

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func gridText(g domain.Grid) string {
@@ -323,7 +323,7 @@ func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 				if n.Kind == domain.NoticeAgent && (n.Agent != domain.AgentNone) != (n.Process.PID != 0) {
 					t.Errorf("process %d of %+v", n.Process.PID, n)
 				}
-				n.Process = lifecycle.Process{}
+				n.Process = observed.Process{}
 				if i := slices.Index(want, n); i >= 0 {
 					want = slices.Delete(want, i, i+1)
 				}

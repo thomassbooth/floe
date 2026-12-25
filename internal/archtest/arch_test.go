@@ -25,23 +25,24 @@ var rules = map[string]struct {
 	project    []string
 	thirdParty bool
 }{
-	"internal/domain":           {project: []string{"internal/lifecycle"}},
+	"internal/domain":           {project: []string{"internal/observed"}},
 	"internal/agent":            {},
 	"internal/harness":          {},
-	"internal/lifecycle":        {project: []string{"internal/agent"}},
-	"internal/observe":          {project: []string{"internal/agent", "internal/domain", "internal/lifecycle"}},
+	"internal/lifecycle":        {project: []string{"internal/agent", "internal/observed"}},
+	"internal/observed":         {project: []string{"internal/agent"}},
+	"internal/observe":          {project: []string{"internal/agent", "internal/domain", "internal/observed"}},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/stage":            {},
 	"internal/atomicfile":       {},
 	"internal/input":            {project: []string{"internal/domain"}},
-	"internal/protocol":         {project: []string{"internal/domain", "internal/lifecycle", "internal/stage"}},
+	"internal/protocol":         {project: []string{"internal/domain", "internal/observed", "internal/stage"}},
 	"internal/script":           {project: []string{"internal/domain", "internal/input"}},
 	"internal/agentscreen":      {project: []string{"internal/domain", "internal/harness"}},
-	"internal/service":          {project: []string{"internal/agent", "internal/agentscreen", "internal/domain", "internal/lifecycle", "internal/queue", "internal/stage"}},
+	"internal/service":          {project: []string{"internal/agent", "internal/agentscreen", "internal/domain", "internal/lifecycle", "internal/observed", "internal/queue", "internal/stage"}},
 	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/stage", "internal/theme"}, thirdParty: true},
 	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue", "internal/stage"}},
-	"internal/adapter/terminal": {project: []string{"internal/adapter/process", "internal/agentscreen", "internal/domain", "internal/harness", "internal/lifecycle", "internal/queue", "internal/stage"}, thirdParty: true},
+	"internal/adapter/terminal": {project: []string{"internal/adapter/process", "internal/agentscreen", "internal/domain", "internal/harness", "internal/observed", "internal/queue", "internal/stage"}, thirdParty: true},
 	"internal/adapter/store":    {project: []string{"internal/domain", "internal/atomicfile"}},
 	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {},
@@ -49,9 +50,9 @@ var rules = map[string]struct {
 	"internal/adapter/ssh":      {},
 	"internal/adapter/release":  {},
 	"internal/adapter/machines": {project: []string{"internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/ssh", "internal/atomicfile", "internal/domain"}},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/lifecycle", "internal/observe", "internal/script", "internal/stage"}},
-	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/lifecycle"}},
-	"internal/adapter/process":  {project: []string{"internal/lifecycle", "internal/queue"}, thirdParty: true},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/observed", "internal/observe", "internal/script", "internal/stage"}},
+	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/observed"}},
+	"internal/adapter/process":  {project: []string{"internal/observed", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
 	"internal/adapter/profile":  {project: []string{"internal/stage"}},
 	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
@@ -118,7 +119,7 @@ func TestLayering(t *testing.T) {
 // Floe's model of agents has to fit any of them, so it may not know one.
 func TestTheAgentModelNamesNoHarness(t *testing.T) {
 	var files []string
-	for _, dir := range []string{"agent", "lifecycle", "observe"} {
+	for _, dir := range []string{"agent", "lifecycle", "observe", "observed"} {
 		found, err := filepath.Glob("../" + dir + "/*.go")
 		if err != nil || len(found) == 0 {
 			t.Fatalf("found %d files in %s: %v", len(found), dir, err)

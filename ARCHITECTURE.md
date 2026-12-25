@@ -90,6 +90,7 @@ flowchart TB
         domain["<b>domain</b><br/>sessions, windows,<br/>commands, events"]
         agent["<b>agent</b><br/>what agents are"]
         lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
+        observed["<b>observed</b><br/>the words for what is seen"]
     end
 
     subgraph helpers["Pure helpers"]
@@ -105,30 +106,31 @@ flowchart TB
 
     cmd --> ui & cli & remote & service & domain & queue & stage
     cmd --> terminal & store & settings & socket & machines & ssh & release & opener & process & profile
-    cli --> hooks & worktree & process & script & observe & input & domain & harness & lifecycle & agent & stage
+    cli --> hooks & worktree & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
     machines --> remote & ssh & release & settings & atomicfile & domain
-    terminal --> agentscreen & domain & harness & lifecycle & process & queue & stage
+    terminal --> agentscreen & domain & harness & observed & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
-    hooks --> domain & harness & atomicfile & lifecycle & agent
+    hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
-    process --> lifecycle & queue
-    service --> agentscreen & domain & lifecycle & agent & queue & stage
-    domain --> lifecycle
+    process --> observed & queue
+    service --> agentscreen & domain & lifecycle & observed & agent & queue & stage
+    domain --> observed
     agentscreen --> domain & harness
-    lifecycle --> agent
-    protocol --> domain & lifecycle & stage
+    lifecycle --> agent & observed
+    observed --> agent
+    protocol --> domain & observed & stage
     input --> domain
     script --> input & domain
-    observe --> domain & lifecycle & agent
+    observe --> domain & observed & agent
 
     classDef coreStyle fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentscreen,harness,domain,agent,lifecycle coreStyle
+    class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
@@ -138,6 +140,7 @@ flowchart TB
 |---|---|---|
 | Domain | `domain` | What sessions and windows are, and the rules for them |
 | Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
+| Observed | `observed` | The words for what is seen of an agent or said by it, which is all that those who tell of one, or carry what is told, know of the model |
 | Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
@@ -725,7 +728,7 @@ conversation clears. It is quoted, and introduced as information rather
 than instructions, since one agent's words end up in another's context.
 
 Only Claude Code is told to describe itself. Of any agent whose hooks pass on what the
-user typed, `lifecycle.Prompted` keeps the last of that for its conversation, and
+user typed, `observed.Prompted` keeps the last of that for its conversation, and
 `Agent.Prompt` shows it where there is no `About`. It stays out of what other agents
 and scripts are told, as nobody wrote it for them. It starts no turn and
 does not count as a sign that an agent tells of its turns: MastraCode says it before
@@ -1354,7 +1357,7 @@ corrects from then on:
   again after two seconds if it is still due, however little it had to wait at
   first, so no timer is ever set for the present moment.
 - `server.log` tells of each correction: `agent in pane 7: its screen says working, so took
-  in a lifecycle.NobodyWaits that no one reported`.
+  in a observed.NobodyWaits that no one reported`.
 
 News is judged by when it happened, and what hooks say comes with the time on the
 wall, which can be put back. So the service keeps its own time for agents
@@ -1503,8 +1506,8 @@ either of them.
 | An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the tables in `docs/coding-agents.md` and `README.md`, which a failing test prints |
 | How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `agentscreen`, which its entry in `agents` in `agents.go` names, with test screens beside it |
 | What an agent says in its title | A reader in `agentscreen/agent_title.go`, as `title` in its entry in `agents` |
-| An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
-| Something else that any agent can tell floe | A claim in `lifecycle/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
+| An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `observed` |
+| Something else that any agent can tell floe | A claim in `observed/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
 | An agent whose questions floe can answer by request | Its plugin says `answerable` and takes answers, as in `docs/observe.md`, and `Answers` in its `hooks.Harness` |
 | An agent whose questions floe can answer by typing | A `Driver` in `agentscreen`, as `dialogs` in its entry in `agents`: its reader in a `dialog_*.go` and what answers in an `answer_*.go`. Then hooks that report its tool calls, with an example in `harness_test.go` there |
 | An agent whose conversations come back after a restart | `resume` in its entry in `agents` in `agentscreen/agents.go`, if its hooks tell the conversation's ID |

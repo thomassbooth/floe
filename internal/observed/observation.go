@@ -1,10 +1,9 @@
-// Package lifecycle turns what is observed of agents, which can be late, out
-// of order, repeated or missing, into the events of package agent.
-//
-// Whatever observes an agent puts it in the words of an Observation and does
-// not say what it means. A correlator works out whose it is, and a turn
-// tracker which turn it is about and whether it still counts.
-package lifecycle
+// Package observed is the words for what is seen of an agent, or said by it:
+// whose it is and what happened. Whatever observes an agent puts it in these
+// words and does not say what it means; package lifecycle makes the events of
+// package agent of them. It is all that those who only tell, or carry what is
+// told, need to know of either.
+package observed
 
 import (
 	"time"
@@ -60,15 +59,18 @@ type Process struct {
 	Started int64
 }
 
-func (p Process) known() bool { return p.PID != 0 }
+// Known reports whether it is a process at all.
+func (p Process) Known() bool { return p.PID != 0 }
 
 // Claim is what an observation says happened. All but NowIs are for whoever
 // follows an agent through its life, so that silence means nothing happened. One
 // that hears only of some of it, such as the end of each turn, says NowIs.
 type Claim interface {
-	// begins reports whether it is a beginning. Only those can open anything:
+	// Begins reports whether it is a beginning. Only those can open anything:
 	// news of an end can come long after.
-	begins() bool
+	Begins() bool
+	// claim keeps the claims to those here, which Valid knows.
+	claim()
 }
 
 // Began says an agent was seen or said to run.
@@ -123,16 +125,6 @@ type ToolBegan struct {
 	// Mark is for a harness whose requests do not name the call they are about:
 	// anything that is the same in both, such as what the tool was given.
 	Mark string
-}
-
-// nameless reports whether nothing tells the call from others of its tool.
-func (b ToolBegan) nameless() bool { return b.Tool != "" && string(b.Call) == b.Tool }
-
-func (b ToolBegan) marks() []string {
-	if b.Mark == "" {
-		return nil
-	}
-	return []string{b.Mark}
 }
 
 type ToolEnded struct{ Call agent.ToolCallID }
@@ -197,26 +189,42 @@ type Details struct {
 	Background bool
 }
 
-func (Began) begins() bool          { return true }
-func (NowIs) begins() bool          { return true }
-func (PromptTaken) begins() bool    { return true }
-func (ToolBegan) begins() bool      { return true }
-func (Asked) begins() bool          { return true }
-func (ChildAnnounced) begins() bool { return true }
-func (Ended) begins() bool          { return false }
-func (Prompted) begins() bool       { return false }
-func (TurnEnded) begins() bool      { return false }
-func (ToolEnded) begins() bool      { return false }
-func (Settled) begins() bool        { return false }
-func (StillWaits) begins() bool     { return false }
-func (NobodyWaits) begins() bool    { return false }
-func (ChildDescribed) begins() bool { return false }
-func (ChildrenLeft) begins() bool   { return false }
+func (Began) Begins() bool          { return true }
+func (NowIs) Begins() bool          { return true }
+func (PromptTaken) Begins() bool    { return true }
+func (ToolBegan) Begins() bool      { return true }
+func (Asked) Begins() bool          { return true }
+func (ChildAnnounced) Begins() bool { return true }
+func (Ended) Begins() bool          { return false }
+func (Prompted) Begins() bool       { return false }
+func (TurnEnded) Begins() bool      { return false }
+func (ToolEnded) Begins() bool      { return false }
+func (Settled) Begins() bool        { return false }
+func (StillWaits) Begins() bool     { return false }
+func (NobodyWaits) Begins() bool    { return false }
+func (ChildDescribed) Begins() bool { return false }
+func (ChildrenLeft) Begins() bool   { return false }
 
-// valid reports whether a claim says something that can have happened. One that
+func (Began) claim()          {}
+func (NowIs) claim()          {}
+func (PromptTaken) claim()    {}
+func (ToolBegan) claim()      {}
+func (Asked) claim()          {}
+func (ChildAnnounced) claim() {}
+func (Ended) claim()          {}
+func (Prompted) claim()       {}
+func (TurnEnded) claim()      {}
+func (ToolEnded) claim()      {}
+func (Settled) claim()        {}
+func (StillWaits) claim()     {}
+func (NobodyWaits) claim()    {}
+func (ChildDescribed) claim() {}
+func (ChildrenLeft) claim()   {}
+
+// Valid reports whether a claim says something that can have happened. One that
 // is missing does not, nor does the zero value of one that tells how something
 // ended or what an agent does, and the wire can carry either.
-func valid(what Claim) bool {
+func Valid(what Claim) bool {
 	switch what := what.(type) {
 	case Ended:
 		return what.Reason > agent.Running && what.Reason <= agent.ExitUnknown

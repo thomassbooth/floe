@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // happened is one run of a hook, and what floe then shows if that changes.
@@ -29,7 +30,7 @@ func follow(t *testing.T, read func([]byte) (Report, error), life []happened) {
 		}
 		for _, o := range r.Observations {
 			o.At = at
-			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.Who.Process, o.Who.Window = observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 				t.Fatalf("%d: %#v: %v", i, o, err)
 			}
@@ -123,7 +124,7 @@ func TestAHookRunByAnotherHarnessIsKnown(t *testing.T) {
 }
 
 func TestAHookIsRunByTheAgentAboveItsShell(t *testing.T) {
-	shell, helper, qwenItself, outer := lifecycle.Process{PID: 5}, lifecycle.Process{PID: 4}, lifecycle.Process{PID: 3}, lifecycle.Process{PID: 2}
+	shell, helper, qwenItself, outer := observed.Process{PID: 5}, observed.Process{PID: 4}, observed.Process{PID: 3}, observed.Process{PID: 2}
 	args := func(pid int) []string {
 		if pid == helper.PID {
 			// Qwen Code has a process of its own see a StopFailure hook to its end.
@@ -134,15 +135,15 @@ func TestAHookIsRunByTheAgentAboveItsShell(t *testing.T) {
 	claude, _ := HarnessNamed("claude")
 	for _, tt := range []struct {
 		h           Harness
-		above, want []lifecycle.Process
+		above, want []observed.Process
 	}{
 		{claude, nil, nil},
-		{claude, []lifecycle.Process{shell}, nil},
-		{claude, []lifecycle.Process{shell, qwenItself, outer}, []lifecycle.Process{qwenItself, outer}},
-		{claude, []lifecycle.Process{shell, helper, qwenItself}, []lifecycle.Process{helper, qwenItself}},
-		{qwen, []lifecycle.Process{shell, qwenItself, outer}, []lifecycle.Process{qwenItself, outer}},
-		{qwen, []lifecycle.Process{shell, helper, qwenItself, outer}, []lifecycle.Process{qwenItself, outer}},
-		{Harness{}, []lifecycle.Process{shell, outer}, []lifecycle.Process{outer}},
+		{claude, []observed.Process{shell}, nil},
+		{claude, []observed.Process{shell, qwenItself, outer}, []observed.Process{qwenItself, outer}},
+		{claude, []observed.Process{shell, helper, qwenItself}, []observed.Process{helper, qwenItself}},
+		{qwen, []observed.Process{shell, qwenItself, outer}, []observed.Process{qwenItself, outer}},
+		{qwen, []observed.Process{shell, helper, qwenItself, outer}, []observed.Process{qwenItself, outer}},
+		{Harness{}, []observed.Process{shell, outer}, []observed.Process{outer}},
 	} {
 		if got := tt.h.AgentOf(tt.above, args); !slices.Equal(got, tt.want) {
 			t.Errorf("%s below %v: %v, want %v", tt.h.Name, tt.above, got, tt.want)

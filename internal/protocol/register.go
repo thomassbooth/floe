@@ -4,7 +4,7 @@ import (
 	"encoding/gob"
 
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Every concrete type that travels inside an interface must be registered
@@ -39,11 +39,11 @@ var (
 		domain.AgentNeedsYou{}, domain.AgentStep{}, domain.PromptFollowed{},
 		domain.CameBack{}, domain.PassAnswer{},
 	}
-	claims = []lifecycle.Claim{
-		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.Prompted{}, lifecycle.TurnEnded{},
-		lifecycle.ToolBegan{}, lifecycle.ToolEnded{}, lifecycle.Asked{}, lifecycle.StillWaits{},
-		lifecycle.Settled{}, lifecycle.ChildAnnounced{}, lifecycle.ChildDescribed{}, lifecycle.ChildrenLeft{},
-		lifecycle.NobodyWaits{}, lifecycle.NowIs{},
+	claims = []observed.Claim{
+		observed.Began{}, observed.Ended{}, observed.PromptTaken{}, observed.Prompted{}, observed.TurnEnded{},
+		observed.ToolBegan{}, observed.ToolEnded{}, observed.Asked{}, observed.StillWaits{},
+		observed.Settled{}, observed.ChildAnnounced{}, observed.ChildDescribed{}, observed.ChildrenLeft{},
+		observed.NobodyWaits{}, observed.NowIs{},
 	}
 )
 

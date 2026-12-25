@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // follows feeds hooks to a lifecycle a second apart, as if one process ran them,
@@ -32,7 +33,7 @@ func follows(t *testing.T, h Harness, hooks ...string) []string {
 				t.Errorf("%s: it is of %q", in, o.Who.Harness)
 			}
 			o.At = at.Add(time.Duration(i))
-			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.Who.Process, o.Who.Window = observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 				t.Errorf("%s: %#v: %v", in, o, err)
 			}

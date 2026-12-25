@@ -7,12 +7,12 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 var (
-	completes = lifecycle.TurnEnded{How: agent.Completed}
-	fails     = lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"}
+	completes = observed.TurnEnded{How: agent.Completed}
+	fails     = observed.TurnEnded{How: agent.Failed, Why: "overloaded"}
 )
 
 // prompted is an agent in window 1 that reports its turns, and a script that
@@ -32,7 +32,7 @@ func promptable(t *testing.T) *prompted {
 	twoWindows(h)
 	h.host.setBusy(1, true)
 	p := &prompted{paneAgent: h.agentIn(1, "c1"), script: h.connect()}
-	p.says(lifecycle.Began{})
+	p.says(observed.Began{})
 	h.clock.advance(time.Minute)
 	return p
 }
@@ -47,10 +47,10 @@ func (p *prompted) prompt() {
 
 // hears has what the agent said some time after the prompt, or before it, come
 // in now.
-func (p *prompted) hears(after time.Duration, what lifecycle.Claim) {
+func (p *prompted) hears(after time.Duration, what observed.Claim) {
 	p.h.t.Helper()
-	o := lifecycle.Observation{Who: p.who, At: p.typed.Add(after), What: what}
-	if r := result(p.h.t, p.c.c.Request(domain.ObserveAgent{Pane: p.pane, Observations: []lifecycle.Observation{o}})); r.Err != nil {
+	o := observed.Observation{Who: p.who, At: p.typed.Add(after), What: what}
+	if r := result(p.h.t, p.c.c.Request(domain.ObserveAgent{Pane: p.pane, Observations: []observed.Observation{o}})); r.Err != nil {
 		p.h.t.Fatal(r.Err)
 	}
 }
@@ -98,13 +98,13 @@ func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
 	for name, run := range map[string]func(*prompted){
 		"a quick turn": func(p *prompted) {
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.hears(2*s, completes)
 			p.wantOver("at its end", false)
 		},
 		"a turn that fails": func(p *prompted) {
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.wantStarted("in its turn", true)
 			p.hears(2*s, fails)
 			p.wantOver("at its end", true)
@@ -114,48 +114,48 @@ func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
 			p.h.clock.advance(2 * s)
 			p.hears(2*s, fails)
 			p.wantStarted("before its start is known", false)
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.wantOver("once it is", true)
 		},
 		"typed as the last turn ended": func(p *prompted) {
-			p.says(lifecycle.PromptTaken{})
+			p.says(observed.PromptTaken{})
 			p.h.clock.advance(time.Minute)
 			p.prompt()
 			p.hears(-s, fails) // its hook took a while
 			p.wantStarted("after the end of the last turn", false)
 			p.h.clock.advance(time.Minute)
 			p.wantStarted("a while later", false)
-			p.hears(30*s, lifecycle.PromptTaken{})
+			p.hears(30*s, observed.PromptTaken{})
 			p.wantStarted("in its turn", true)
 			p.hears(31*s, completes)
 			p.wantOver("at its end", false)
 		},
 		"typed in a turn not heard of yet": func(p *prompted) {
 			p.prompt()
-			p.hears(-2*s, lifecycle.PromptTaken{})
+			p.hears(-2*s, observed.PromptTaken{})
 			p.wantStarted("in a turn that may take it in", true)
 			p.hears(-s, completes)
 			p.wantStarted("after a turn that was over before", false)
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.hears(2*s, completes)
 			p.wantOver("at the end of its own", false)
 		},
 		"held until the running turn is over": func(p *prompted) {
-			p.says(lifecycle.PromptTaken{})
+			p.says(observed.PromptTaken{})
 			p.prompt()
 			p.hears(1*s, fails)
 			p.h.clock.advance(heldGrace - time.Millisecond)
 			p.wantStarted("before it starts", true)
-			p.hears(3*s, lifecycle.PromptTaken{})
+			p.hears(3*s, observed.PromptTaken{})
 			p.h.clock.advance(time.Minute)
 			p.wantStarted("in its own turn", true)
 			p.hears(4*s, completes)
 			p.wantOver("at its end", false)
 		},
 		"taken in by the running turn": func(p *prompted) {
-			p.says(lifecycle.PromptTaken{})
+			p.says(observed.PromptTaken{})
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.hears(2*s, completes)
 			p.wantStarted("while it may yet start its own", true)
 			p.h.clock.advance(heldGrace)
@@ -163,13 +163,13 @@ func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
 		},
 		"a subagent goes on": func(p *prompted) {
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
-			p.hears(1*s, lifecycle.ChildDescribed{Child: "a", Details: lifecycle.Details{Background: true}})
+			p.hears(1*s, observed.PromptTaken{})
+			p.hears(1*s, observed.ChildDescribed{Child: "a", Details: observed.Details{Background: true}})
 			p.h.clock.advance(2 * s)
-			p.child("a").says(lifecycle.Began{})
+			p.child("a").says(observed.Began{})
 			p.hears(3*s, completes)
 			p.wantStarted("while it does", true)
-			p.child("a").says(lifecycle.Ended{Reason: agent.Finished})
+			p.child("a").says(observed.Ended{Reason: agent.Finished})
 			p.wantStarted("while the agent may wake", true)
 			p.h.clock.advance(wakeGrace)
 			p.wantOver("once it did not", false)
@@ -181,16 +181,16 @@ func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
 
 func TestAPromptIsFollowedNoFurtherThanAQuestionOrTheAgentsEnd(t *testing.T) {
 	for name, tc := range map[string]struct {
-		what lifecycle.Claim
+		what observed.Claim
 		want domain.AgentState
 	}{
-		"asks": {lifecycle.Asked{Kind: agent.Permission, Text: "Allow it?"}, domain.AgentBlocked},
-		"ends": {lifecycle.Ended{Reason: agent.Finished}, domain.AgentNone},
+		"asks": {observed.Asked{Kind: agent.Permission, Text: "Allow it?"}, domain.AgentBlocked},
+		"ends": {observed.Ended{Reason: agent.Finished}, domain.AgentNone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := promptable(t)
 			p.prompt()
-			p.hears(time.Second, lifecycle.PromptTaken{})
+			p.hears(time.Second, observed.PromptTaken{})
 			p.hears(2*time.Second, tc.what)
 			if got := p.followed(); !got.Over || got.Agent.State != tc.want {
 				t.Fatalf("got %+v", got)
@@ -210,8 +210,8 @@ func TestAPromptIsNotFollowedWithoutWordOfTurns(t *testing.T) {
 		t.Errorf("one known from its screen: %+v", r)
 	}
 	a := h.agentIn(1, "")
-	a.who.Process = lifecycle.Process{}
-	a.says(lifecycle.NowIs{Status: agent.StatusIdle})
+	a.who.Process = observed.Process{}
+	a.says(observed.NowIs{Status: agent.StatusIdle})
 	if r := result(t, viewer.c.Request(prompt)); r.Err != nil || r.PromptFollowed {
 		t.Errorf("one that reports its states: %+v", r)
 	}
@@ -219,51 +219,51 @@ func TestAPromptIsNotFollowedWithoutWordOfTurns(t *testing.T) {
 
 func TestWhoeverPromptsIsToldTheAnswer(t *testing.T) {
 	const s = time.Second
-	says := func(text string) lifecycle.Claim { return lifecycle.TurnEnded{How: agent.Completed, Said: text} }
+	says := func(text string) observed.Claim { return observed.TurnEnded{How: agent.Completed, Said: text} }
 	for name, tc := range map[string]struct {
 		run  func(*prompted)
 		want string
 	}{
 		"of its turn": {func(p *prompted) {
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.hears(2*s, says("Two.\n\x1b[31mOr three.\n"))
 		}, "Two.\n[31mOr three."},
 		"not of the turn before": {func(p *prompted) {
-			p.says(lifecycle.PromptTaken{})
+			p.says(observed.PromptTaken{})
 			p.prompt()
 			p.hears(1*s, says("Done with the other thing."))
 			p.h.clock.advance(heldGrace - time.Millisecond)
-			p.hears(2*s, lifecycle.PromptTaken{})
+			p.hears(2*s, observed.PromptTaken{})
 			p.h.clock.advance(time.Minute)
 			p.hears(3*s, says("Two."))
 		}, "Two."},
 		"not that of the turn before either if there is none": {func(p *prompted) {
-			p.says(lifecycle.PromptTaken{})
+			p.says(observed.PromptTaken{})
 			p.prompt()
 			p.hears(1*s, says("Done with the other thing."))
 			p.h.clock.advance(heldGrace - time.Millisecond)
-			p.hears(2*s, lifecycle.PromptTaken{})
+			p.hears(2*s, observed.PromptTaken{})
 			p.h.clock.advance(time.Minute)
 			p.hears(3*s, completes)
 		}, ""},
 		"of the turn that took it in": {func(p *prompted) {
-			p.says(lifecycle.PromptTaken{})
+			p.says(observed.PromptTaken{})
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
+			p.hears(1*s, observed.PromptTaken{})
 			p.hears(2*s, says("Two."))
 			p.wantStarted("while it may yet start its own", true)
 			p.h.clock.advance(heldGrace)
 		}, "Two."},
 		"once its subagents have found it": {func(p *prompted) {
 			p.prompt()
-			p.hears(1*s, lifecycle.PromptTaken{})
-			p.hears(1*s, lifecycle.ChildDescribed{Child: "a", Details: lifecycle.Details{Background: true}})
+			p.hears(1*s, observed.PromptTaken{})
+			p.hears(1*s, observed.ChildDescribed{Child: "a", Details: observed.Details{Background: true}})
 			p.h.clock.advance(2 * s)
-			p.child("a").says(lifecycle.Began{})
+			p.child("a").says(observed.Began{})
 			p.hears(3*s, says("I sent someone to look."))
-			p.child("a").says(lifecycle.Ended{Reason: agent.Finished})
-			p.hears(4*s, lifecycle.PromptTaken{})
+			p.child("a").says(observed.Ended{Reason: agent.Finished})
+			p.hears(4*s, observed.PromptTaken{})
 			p.hears(5*s, says("Two."))
 		}, "Two."},
 	} {
@@ -283,8 +283,8 @@ func TestAnAgentThatAnswersCannotAsk(t *testing.T) {
 	twoWindows(h)
 	h.host.setBusy(1, true)
 	h.host.setBusy(2, true)
-	h.agentIn(1, "c1").says(lifecycle.Began{})
-	h.agentIn(2, "c2").says(lifecycle.Began{})
+	h.agentIn(1, "c1").says(observed.Began{})
+	h.agentIn(2, "c2").says(observed.Began{})
 	ask := func(c *testClient, from, to domain.PaneID) error {
 		return result(t, c.c.Request(domain.PromptAgent{Pane: to, Text: "how many?", Ask: true, Asker: from})).Err
 	}

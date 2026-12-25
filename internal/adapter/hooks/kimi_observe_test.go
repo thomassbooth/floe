@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func TestWhatKimiSaysShowsWhatItDoes(t *testing.T) {
@@ -51,7 +52,7 @@ func TestWhatKimiSaysShowsWhatItDoes(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := replayFrom(t, "kimi-2.11.0", name, func(data []byte) (string, []lifecycle.Observation, error) {
+			got := replayFrom(t, "kimi-2.11.0", name, func(data []byte) (string, []observed.Observation, error) {
 				in, err := ParseKimiInput(data)
 				return in.Event, KimiObservations(in), err
 			})
@@ -81,7 +82,7 @@ func TestATurnOfKimiCanBeHeardOfAfterItsFirstCall(t *testing.T) {
 		}
 		for _, o := range r.Observations {
 			o.At = start.Add(in.after * time.Second)
-			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.Who.Process, o.Who.Window = observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
 				t.Fatal(err)
 			}

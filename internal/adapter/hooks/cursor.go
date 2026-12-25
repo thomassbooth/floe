@@ -5,7 +5,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 var cursor = Harness{
@@ -59,7 +59,7 @@ func readCursor(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	r := Report{Who: lifecycle.Origin{Harness: harness.Cursor, Conversation: in.Conversation}}
+	r := Report{Who: observed.Origin{Harness: harness.Cursor, Conversation: in.Conversation}}
 	// The CLI's version is a date, and that of the editor, which may have been
 	// started in the window too, is a number such as 3.2.
 	if !strings.HasPrefix(in.Version, "20") {
@@ -69,14 +69,14 @@ func readCursor(data []byte) (Report, error) {
 		r.Dir = in.Roots[0]
 	}
 	who := r.Who
-	say := func(what lifecycle.Claim) {
-		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	say := func(what observed.Claim) {
+		r.Observations = append(r.Observations, observed.Observation{Who: who, What: what})
 	}
 	switch in.Event {
 	case "sessionStart":
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	case "beforeSubmitPrompt":
-		say(lifecycle.PromptTaken{EndUnsaid: true})
+		say(observed.PromptTaken{EndUnsaid: true})
 		sayPrompt(say, in.Prompt)
 	case "subagentStart", "subagentStop":
 		if in.SubagentID == "" {
@@ -85,14 +85,14 @@ func readCursor(data []byte) (Report, error) {
 		// Under a subagent it is that one's conversation, which is not the window's.
 		who.Conversation, who.Child = "", in.SubagentID
 		if in.Event == "subagentStop" {
-			say(lifecycle.Ended{Reason: agent.Finished})
+			say(observed.Ended{Reason: agent.Finished})
 			return r, nil
 		}
 		// One in the background never says when it stops, so none is taken for
 		// that, and each ends with the turn at the latest.
-		say(lifecycle.Began{Kind: in.SubagentType})
+		say(observed.Began{Kind: in.SubagentType})
 		who.Child = ""
-		say(lifecycle.ChildDescribed{Child: in.SubagentID, Details: lifecycle.Details{Kind: in.SubagentType, About: in.Task}})
+		say(observed.ChildDescribed{Child: in.SubagentID, Details: observed.Details{Kind: in.SubagentType, About: in.Task}})
 	case "stop":
 		how := agent.EndUnknown
 		switch in.Status {
@@ -103,13 +103,13 @@ func readCursor(data []byte) (Report, error) {
 		case "error":
 			how = agent.Failed
 		}
-		end := lifecycle.TurnEnded{How: how}
+		end := observed.TurnEnded{How: how}
 		if how == agent.Completed {
 			end.Said = lastSaid(in.Transcript, roleEntry)
 		}
 		say(end)
 	case "sessionEnd":
-		say(lifecycle.Ended{Reason: agent.Finished})
+		say(observed.Ended{Reason: agent.Finished})
 	}
 	return r, nil
 }

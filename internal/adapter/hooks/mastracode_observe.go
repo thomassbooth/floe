@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // MastraInput is the part of a MastraCode hook's stdin that floe reads.
@@ -60,17 +60,17 @@ func readMastra(data []byte) (Report, error) {
 }
 
 // MastraObservations is ClaudeObservations for MastraCode.
-func MastraObservations(in MastraInput) []lifecycle.Observation {
+func MastraObservations(in MastraInput) []observed.Observation {
 	who := in.who()
-	var out []lifecycle.Observation
-	say := func(what lifecycle.Claim) {
-		out = append(out, lifecycle.Observation{Who: who, What: what})
+	var out []observed.Observation
+	say := func(what observed.Claim) {
+		out = append(out, observed.Observation{Who: who, What: what})
 	}
 	if in.Event == "SessionStart" {
 		if in.Source == "thread_change" {
 			// What the last conversation still does no hook tells.
-			say(lifecycle.TurnEnded{How: agent.EndUnknown})
-			say(lifecycle.Began{})
+			say(observed.TurnEnded{How: agent.EndUnknown})
+			say(observed.Began{})
 		}
 		return out
 	}
@@ -84,44 +84,44 @@ func MastraObservations(in MastraInput) []lifecycle.Observation {
 
 	switch in.Event {
 	case "AgentStart":
-		say(lifecycle.PromptTaken{})
+		say(observed.PromptTaken{})
 	case "PreToolUse":
-		say(lifecycle.ToolBegan{Call: agent.ToolCallID(in.ToolName), Tool: in.ToolName})
+		say(observed.ToolBegan{Call: agent.ToolCallID(in.ToolName), Tool: in.ToolName})
 	case "PostToolUse":
-		say(lifecycle.ToolEnded{Call: agent.ToolCallID(in.ToolName)})
+		say(observed.ToolEnded{Call: agent.ToolCallID(in.ToolName)})
 	case "PermissionRequest":
 		kind, text := in.asks()
-		say(lifecycle.Asked{Request: in.request(), Kind: kind, Text: text, Call: in.callID()})
+		say(observed.Asked{Request: in.request(), Kind: kind, Text: text, Call: in.callID()})
 	case "PermissionResult":
-		say(lifecycle.Settled{Request: in.request()})
+		say(observed.Settled{Request: in.request()})
 		if in.Decision == "dismissed" && in.Ask != mastraApproval {
 			// If the user stopped the turn at its question nothing more may come,
 			// and if it goes on it starts another run.
-			say(lifecycle.TurnEnded{How: agent.EndUnknown})
+			say(observed.TurnEnded{How: agent.EndUnknown})
 		}
 	case "SubagentStart":
 		about, _, _ := strings.Cut(strings.TrimSpace(in.Task), "\n")
-		say(lifecycle.ChildDescribed{Child: in.ToolCallID, Details: lifecycle.Details{Kind: in.AgentType, About: about}})
+		say(observed.ChildDescribed{Child: in.ToolCallID, Details: observed.Details{Kind: in.AgentType, About: about}})
 		who.Child = in.ToolCallID
-		say(lifecycle.Began{Kind: in.AgentType})
+		say(observed.Began{Kind: in.AgentType})
 	case "SubagentEnd":
 		who.Child = in.ToolCallID
 		how := agent.Finished
 		if in.IsError {
 			how = agent.Crashed
 		}
-		say(lifecycle.Ended{Reason: how})
+		say(observed.Ended{Reason: how})
 	case "Interrupt":
 		// A run that waits for an answer does not end as aborted.
-		say(lifecycle.TurnEnded{How: agent.Interrupted})
+		say(observed.TurnEnded{How: agent.Interrupted})
 	case "AgentEnd":
 		switch in.StopReason {
 		case "complete":
-			say(lifecycle.TurnEnded{How: agent.Completed})
+			say(observed.TurnEnded{How: agent.Completed})
 		case "aborted":
-			say(lifecycle.TurnEnded{How: agent.Interrupted})
+			say(observed.TurnEnded{How: agent.Interrupted})
 		case "error":
-			say(lifecycle.TurnEnded{How: agent.Failed})
+			say(observed.TurnEnded{How: agent.Failed})
 		case "suspended":
 			// The turn waits for an answer, and goes on with it.
 		}
@@ -129,8 +129,8 @@ func MastraObservations(in MastraInput) []lifecycle.Observation {
 	return out
 }
 
-func (in MastraInput) who() lifecycle.Origin {
-	who := lifecycle.Origin{Harness: harness.MastraCode}
+func (in MastraInput) who() observed.Origin {
+	who := observed.Origin{Harness: harness.MastraCode}
 	if in.SessionID != mastraNoThread {
 		who.Conversation = in.SessionID
 	}

@@ -17,7 +17,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Limits on what one event holds.
@@ -31,7 +31,7 @@ const (
 type Event struct {
 	// Observations have no process, window, harness or time, which are for the
 	// caller to add.
-	Observations []lifecycle.Observation
+	Observations []observed.Observation
 	// At is when it happened, or zero if the line does not say.
 	At time.Time
 	// Pane is the window's, or 0 if the line does not say.
@@ -70,7 +70,7 @@ type line struct {
 	Items        []item   `json:"items"`
 	Answer       string   `json:"answer"`
 
-	claims   []lifecycle.Observation
+	claims   []observed.Observation
 	question *domain.Question
 	passed   *domain.AnswerPassed
 }
@@ -192,25 +192,25 @@ func clean(s string) string {
 }
 
 // who is the agent that the event is about.
-func (l *line) who() lifecycle.Origin {
-	return lifecycle.Origin{Conversation: l.Conversation, Child: l.Child, Parent: l.Parent}
+func (l *line) who() observed.Origin {
+	return observed.Origin{Conversation: l.Conversation, Child: l.Child, Parent: l.Parent}
 }
 
-func (l *line) add(who lifecycle.Origin, turn string, what lifecycle.Claim) {
-	l.claims = append(l.claims, lifecycle.Observation{Who: who, Turn: turn, What: what})
+func (l *line) add(who observed.Origin, turn string, what observed.Claim) {
+	l.claims = append(l.claims, observed.Observation{Who: who, Turn: turn, What: what})
 }
 
-func (l *line) say(what lifecycle.Claim) { l.add(l.who(), l.Turn, what) }
+func (l *line) say(what observed.Claim) { l.add(l.who(), l.Turn, what) }
 
 // runs says that the agent itself runs, as only its own beginning brings in one
 // that is known by its window or its conversation.
 func (l *line) runs() {
-	l.add(lifecycle.Origin{Conversation: l.Conversation}, "", lifecycle.Began{})
+	l.add(observed.Origin{Conversation: l.Conversation}, "", observed.Began{})
 }
 
 // sayAsParent has the parent say it. Its turn is not known.
-func (l *line) sayAsParent(what lifecycle.Claim) {
-	who := lifecycle.Origin{Conversation: l.Conversation}
+func (l *line) sayAsParent(what observed.Claim) {
+	who := observed.Origin{Conversation: l.Conversation}
 	if l.Parent != l.Conversation {
 		who.Child = l.Parent
 	}
@@ -221,7 +221,7 @@ func (l *line) started() error {
 	if l.Child != "" {
 		return errors.New(`a "child" has child_started`)
 	}
-	l.say(lifecycle.Began{})
+	l.say(observed.Began{})
 	return nil
 }
 
@@ -229,7 +229,7 @@ func (l *line) ended() error {
 	if l.Child != "" {
 		return errors.New(`a "child" has child_ended`)
 	}
-	l.say(lifecycle.Ended{Reason: agent.Finished})
+	l.say(observed.Ended{Reason: agent.Finished})
 	return nil
 }
 
@@ -238,13 +238,13 @@ func (l *line) prompted() error {
 		return errors.New(`a "child" is given its task in "about"`)
 	}
 	l.runs()
-	l.say(lifecycle.Prompted{Text: l.Text})
+	l.say(observed.Prompted{Text: l.Text})
 	return nil
 }
 
 func (l *line) turnStarted() error {
 	l.runs()
-	l.say(lifecycle.PromptTaken{EndUnsaid: l.EndUnsaid})
+	l.say(observed.PromptTaken{EndUnsaid: l.EndUnsaid})
 	return nil
 }
 
@@ -254,11 +254,11 @@ func (l *line) turnEnded() error {
 	return err
 }
 
-func (l *line) end() (lifecycle.TurnEnded, error) {
+func (l *line) end() (observed.TurnEnded, error) {
 	how, err := oneOf("how", l.How, map[string]agent.TurnState{
 		"": agent.EndUnknown, "completed": agent.Completed, "failed": agent.Failed, "interrupted": agent.Interrupted,
 	})
-	return lifecycle.TurnEnded{How: how, Why: l.Why, Said: l.Said}, err
+	return observed.TurnEnded{How: how, Why: l.Why, Said: l.Said}, err
 }
 
 // call is the tool's name for a harness without IDs for its calls.
@@ -271,7 +271,7 @@ func (l *line) toolStarted() error {
 		return errNoCall
 	}
 	l.runs()
-	l.say(lifecycle.ToolBegan{Call: l.call(), Tool: l.Tool})
+	l.say(observed.ToolBegan{Call: l.call(), Tool: l.Tool})
 	return nil
 }
 
@@ -279,7 +279,7 @@ func (l *line) toolEnded() error {
 	if l.call() == "" {
 		return errNoCall
 	}
-	l.say(lifecycle.ToolEnded{Call: l.call()})
+	l.say(observed.ToolEnded{Call: l.call()})
 	return nil
 }
 
@@ -288,7 +288,7 @@ func (l *line) asked() error {
 		"": agent.KindUnknown, "input": agent.Input, "permission": agent.Permission,
 	})
 	l.runs()
-	l.say(lifecycle.Asked{Request: agent.RequestID(l.Request), Kind: kind, Text: l.Text, Call: l.call()})
+	l.say(observed.Asked{Request: agent.RequestID(l.Request), Kind: kind, Text: l.Text, Call: l.call()})
 	if err == nil && l.Answerable {
 		l.question, err = l.whole(kind)
 	}
@@ -297,7 +297,7 @@ func (l *line) asked() error {
 
 func (l *line) settled() error {
 	withdrawn, err := oneOf("how", l.How, map[string]bool{"": false, "answered": false, "withdrawn": true})
-	l.say(lifecycle.Settled{Request: agent.RequestID(l.Request), Call: l.settles(), Withdrawn: withdrawn})
+	l.say(observed.Settled{Request: agent.RequestID(l.Request), Call: l.settles(), Withdrawn: withdrawn})
 	return err
 }
 
@@ -309,8 +309,8 @@ func (l *line) settles() agent.ToolCallID {
 	return l.call()
 }
 
-func (l *line) details() lifecycle.Details {
-	return lifecycle.Details{Call: agent.ToolCallID(l.Call), Kind: clean(l.Kind), About: l.About, Background: l.Background}
+func (l *line) details() observed.Details {
+	return observed.Details{Call: agent.ToolCallID(l.Call), Kind: clean(l.Kind), About: l.About, Background: l.Background}
 }
 
 func (l *line) childAnnounced() error {
@@ -318,7 +318,7 @@ func (l *line) childAnnounced() error {
 		return errors.New(`a "child" that has its ID already has child_started`)
 	}
 	l.runs()
-	l.sayAsParent(lifecycle.ChildAnnounced{Details: l.details()})
+	l.sayAsParent(observed.ChildAnnounced{Details: l.details()})
 	return nil
 }
 
@@ -331,9 +331,9 @@ func (l *line) childStarted() error {
 	l.runs()
 	d := l.details()
 	if d.About != "" || d.Background {
-		l.sayAsParent(lifecycle.ChildDescribed{Child: l.Child, Details: d})
+		l.sayAsParent(observed.ChildDescribed{Child: l.Child, Details: d})
 	}
-	l.add(l.who(), "", lifecycle.Began{Kind: d.Kind, Call: d.Call})
+	l.add(l.who(), "", observed.Began{Kind: d.Kind, Call: d.Call})
 	return nil
 }
 
@@ -341,7 +341,7 @@ func (l *line) childDescribed() error {
 	if l.Child == "" {
 		return errNoChild
 	}
-	l.sayAsParent(lifecycle.ChildDescribed{Child: l.Child, Details: l.details()})
+	l.sayAsParent(observed.ChildDescribed{Child: l.Child, Details: l.details()})
 	return nil
 }
 
@@ -360,7 +360,7 @@ func (l *line) childEnded() error {
 	if turn.How != agent.EndUnknown {
 		l.say(turn)
 	}
-	l.say(lifecycle.Ended{Reason: reason})
+	l.say(observed.Ended{Reason: reason})
 	return err
 }
 
@@ -368,7 +368,7 @@ func (l *line) childrenLeft() error {
 	if l.Running == nil {
 		return errors.New(`needs "running", a list of children that may be empty`)
 	}
-	l.say(lifecycle.ChildrenLeft{Running: l.Running})
+	l.say(observed.ChildrenLeft{Running: l.Running})
 	return nil
 }
 
@@ -385,7 +385,7 @@ func (l *line) state() error {
 		})
 	}
 	l.runs()
-	l.say(lifecycle.NowIs{Status: status, Text: l.Text})
+	l.say(observed.NowIs{Status: status, Text: l.Text})
 	return err
 }
 

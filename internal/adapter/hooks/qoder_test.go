@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Shaped as docs.qoder.com/cli/hooks and the code of qodercli 1.2.4 have them.
@@ -87,7 +87,7 @@ func TestQoderSaysNoMoreThanIsSo(t *testing.T) {
 		qoderSubTool,
 	)
 	r, err := readQoder([]byte(qoderQuestion))
-	if err != nil || r.Dir != "/src" || r.Observations[0].What.(lifecycle.Asked).Text != "Which tests?" {
+	if err != nil || r.Dir != "/src" || r.Observations[0].What.(observed.Asked).Text != "Which tests?" {
 		t.Errorf("%+v, %v", r, err)
 	}
 }

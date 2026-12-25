@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // toolCalls returns what takes in one tool call of an agent and works out what
@@ -18,22 +18,22 @@ func toolCalls(past int) func() {
 	loop := newReconcileService(life, newPlaceService().lost, clk.Now, clk.After)
 	show := newAgentShow(1, life.life, loop)
 	who := robot(10)
-	say := func(who lifecycle.Origin, what lifecycle.Claim) {
+	say := func(who observed.Origin, what observed.Claim) {
 		clk.advance(time.Millisecond)
-		life.take(lifecycle.Observation{Who: who, At: clk.Now(), What: what})
+		life.take(observed.Observation{Who: who, At: clk.Now(), What: what})
 		life.takeHappened()
 	}
-	say(who, lifecycle.PromptTaken{})
+	say(who, observed.PromptTaken{})
 	for i := range past {
 		child := who
 		child.Child = fmt.Sprint("k", i)
-		say(child, lifecycle.Began{})
-		say(child, lifecycle.Ended{Reason: agent.Finished})
+		say(child, observed.Began{})
+		say(child, observed.Ended{Reason: agent.Finished})
 	}
 	loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentWorking, Sure: true})
 	return func() {
-		say(who, lifecycle.ToolBegan{Call: "c", Tool: "Bash"})
-		say(who, lifecycle.ToolEnded{Call: "c"})
+		say(who, observed.ToolBegan{Call: "c", Tool: "Bash"})
+		say(who, observed.ToolEnded{Call: "c"})
 		loop.check()
 		show.agent(clk.Now())
 	}

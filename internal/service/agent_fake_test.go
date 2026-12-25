@@ -8,25 +8,25 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
 type fakeProcesses struct {
 	mu      sync.Mutex
-	watched []lifecycle.Process
-	over    *queue.Unbounded[lifecycle.Process]
+	watched []observed.Process
+	over    *queue.Unbounded[observed.Process]
 }
 
-func (f *fakeProcesses) Watch(p lifecycle.Process) {
+func (f *fakeProcesses) Watch(p observed.Process) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.watched = append(f.watched, p)
 }
-func (f *fakeProcesses) Ended() <-chan struct{}         { return f.over.Ready() }
-func (f *fakeProcesses) TakeEnded() []lifecycle.Process { return f.over.Drain() }
+func (f *fakeProcesses) Ended() <-chan struct{}        { return f.over.Ready() }
+func (f *fakeProcesses) TakeEnded() []observed.Process { return f.over.Drain() }
 
-func (f *fakeProcesses) watches() []lifecycle.Process {
+func (f *fakeProcesses) watches() []observed.Process {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.watched)
@@ -38,15 +38,15 @@ type paneAgent struct {
 	h    *harness
 	c    *testClient
 	pane domain.PaneID
-	who  lifecycle.Origin
+	who  observed.Origin
 }
 
 // agentIn returns a new agent, which has said nothing yet.
 func (h *harness) agentIn(pane domain.PaneID, conversation string) *paneAgent {
 	h.pids++
-	return &paneAgent{h: h, c: h.connect(), pane: pane, who: lifecycle.Origin{
+	return &paneAgent{h: h, c: h.connect(), pane: pane, who: observed.Origin{
 		Harness: "claude", Window: paneWindow(pane), Conversation: conversation,
-		Process: lifecycle.Process{PID: h.pids, Started: 1},
+		Process: observed.Process{PID: h.pids, Started: 1},
 	}}
 }
 
@@ -60,23 +60,23 @@ func (a *paneAgent) child(id string) *paneAgent {
 // runs returns another agent that this one runs, in a process of its own.
 func (a *paneAgent) runs(conversation string) *paneAgent {
 	inner := a.h.agentIn(a.pane, conversation)
-	inner.who.Outer = []lifecycle.Process{a.who.Process}
+	inner.who.Outer = []observed.Process{a.who.Process}
 	return inner
 }
 
 // send passes claims on as one hook does, each a moment after the last, along
 // with what else c has.
-func (a *paneAgent) send(c domain.ObserveAgent, what ...lifecycle.Claim) domain.Result {
+func (a *paneAgent) send(c domain.ObserveAgent, what ...observed.Claim) domain.Result {
 	a.h.t.Helper()
 	c.Pane = a.pane
 	for _, w := range what {
 		a.h.clock.advance(time.Millisecond)
-		c.Observations = append(c.Observations, lifecycle.Observation{Who: a.who, At: a.h.clock.Now(), What: w})
+		c.Observations = append(c.Observations, observed.Observation{Who: a.who, At: a.h.clock.Now(), What: w})
 	}
 	return result(a.h.t, a.c.c.Request(c))
 }
 
-func (a *paneAgent) says(what ...lifecycle.Claim) {
+func (a *paneAgent) says(what ...observed.Claim) {
 	a.h.t.Helper()
 	if r := a.send(domain.ObserveAgent{}, what...); r.Err != nil {
 		a.h.t.Fatal(r.Err)
@@ -86,7 +86,7 @@ func (a *paneAgent) says(what ...lifecycle.Claim) {
 // calls begins a tool call that floe may be able to answer for.
 func (a *paneAgent) calls(c *domain.ToolCall) {
 	a.h.t.Helper()
-	if r := a.send(domain.ObserveAgent{Call: c}, lifecycle.ToolBegan{Call: agent.ToolCallID(c.ID), Tool: "Bash"}); r.Err != nil {
+	if r := a.send(domain.ObserveAgent{Call: c}, observed.ToolBegan{Call: agent.ToolCallID(c.ID), Tool: "Bash"}); r.Err != nil {
 		a.h.t.Fatal(r.Err)
 	}
 }
@@ -96,13 +96,13 @@ func (a *paneAgent) is(st domain.AgentState, asks string) {
 	a.h.t.Helper()
 	switch st {
 	case domain.AgentNone:
-		a.says(lifecycle.Ended{Reason: agent.Finished})
+		a.says(observed.Ended{Reason: agent.Finished})
 	case domain.AgentIdle:
-		a.says(lifecycle.Began{}, lifecycle.TurnEnded{How: agent.Completed})
+		a.says(observed.Began{}, observed.TurnEnded{How: agent.Completed})
 	case domain.AgentWorking:
-		a.says(lifecycle.PromptTaken{}, lifecycle.NobodyWaits{})
+		a.says(observed.PromptTaken{}, observed.NobodyWaits{})
 	case domain.AgentBlocked:
-		a.says(lifecycle.PromptTaken{}, lifecycle.Asked{Kind: agent.Permission, Text: asks})
+		a.says(observed.PromptTaken{}, observed.Asked{Kind: agent.Permission, Text: asks})
 	}
 }
 

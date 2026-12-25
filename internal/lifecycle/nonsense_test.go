@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"errors"
 	"fmt"
+	"github.com/thomassbooth/floe/internal/observed"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -13,14 +14,14 @@ import (
 
 // nonsense is an observation that need not agree with any other, as an adapter
 // that is wrong could make it.
-func nonsense(rng *rand.Rand, now float64) Observation {
+func nonsense(rng *rand.Rand, now float64) observed.Observation {
 	pick := func(of ...string) string { return of[rng.IntN(len(of))] }
 	maybe := func() bool { return rng.IntN(2) == 0 }
-	who := Origin{Harness: pick("robot", "robot", "", "android"), Window: pick("w1", "w1", "w2", ""), Conversation: pick("", "c1", "c2", "c3")}
+	who := observed.Origin{Harness: pick("robot", "robot", "", "android"), Window: pick("w1", "w1", "w2", ""), Conversation: pick("", "c1", "c2", "c3")}
 	if rng.IntN(3) > 0 {
 		who.Process = pid(1 + rng.IntN(3))
 	} else if maybe() {
-		who.Outer = []Process{pid(1 + rng.IntN(3)), pid(1 + rng.IntN(3))}
+		who.Outer = []observed.Process{pid(1 + rng.IntN(3)), pid(1 + rng.IntN(3))}
 	}
 	who.Shared = rng.IntN(6) == 0
 	if who.Child = pick("", "", "k1", "k2", "k3"); who.Child != "" {
@@ -28,18 +29,18 @@ func nonsense(rng *rand.Rand, now float64) Observation {
 	}
 	tool := pick("shell", "read")
 	call := agent.ToolCallID(pick("x", "y", tool))
-	details := Details{Call: call, Kind: pick("", "explorer"), Background: maybe()}
-	claims := []Claim{
-		Began{}, Began{Kind: "explorer", Call: call}, Ended{agent.ExitReason(1 + rng.IntN(4))},
-		Prompted{Text: "Fix it"}, PromptTaken{EndUnsaid: maybe()}, TurnEnded{How: agent.TurnState(2 + rng.IntN(4))},
-		ToolBegan{Call: call, Tool: tool, Mark: pick("", "m")}, ToolEnded{call},
-		Asked{Request: agent.RequestID(pick("", "q")), Kind: agent.RequestKind(1 + rng.IntN(3)), Call: agent.ToolCallID(pick("", "x", "shell")), Mark: pick("", "m")},
-		StillWaits{Kind: agent.Permission}, NobodyWaits{},
-		Settled{Request: agent.RequestID(pick("", "q")), Call: agent.ToolCallID(pick("", "x")), Withdrawn: maybe()},
-		ChildAnnounced{details}, ChildDescribed{Child: pick("k1", "k2", "k3"), Details: details},
-		ChildrenLeft{Running: []string{pick("k1", "k2")}}, NowIs{Status: agent.Status(1 + rng.IntN(6))},
+	details := observed.Details{Call: call, Kind: pick("", "explorer"), Background: maybe()}
+	claims := []observed.Claim{
+		observed.Began{}, observed.Began{Kind: "explorer", Call: call}, observed.Ended{Reason: agent.ExitReason(1 + rng.IntN(4))},
+		observed.Prompted{Text: "Fix it"}, observed.PromptTaken{EndUnsaid: maybe()}, observed.TurnEnded{How: agent.TurnState(2 + rng.IntN(4))},
+		observed.ToolBegan{Call: call, Tool: tool, Mark: pick("", "m")}, observed.ToolEnded{Call: call},
+		observed.Asked{Request: agent.RequestID(pick("", "q")), Kind: agent.RequestKind(1 + rng.IntN(3)), Call: agent.ToolCallID(pick("", "x", "shell")), Mark: pick("", "m")},
+		observed.StillWaits{Kind: agent.Permission}, observed.NobodyWaits{},
+		observed.Settled{Request: agent.RequestID(pick("", "q")), Call: agent.ToolCallID(pick("", "x")), Withdrawn: maybe()},
+		observed.ChildAnnounced{Details: details}, observed.ChildDescribed{Child: pick("k1", "k2", "k3"), Details: details},
+		observed.ChildrenLeft{Running: []string{pick("k1", "k2")}}, observed.NowIs{Status: agent.Status(1 + rng.IntN(6))},
 	}
-	return Observation{Who: who, At: at(now + float64(rng.IntN(9)-6)), Turn: pick("", "", "t1", "t2", "t3"), What: claims[rng.IntN(len(claims))]}
+	return observed.Observation{Who: who, At: at(now + float64(rng.IntN(9)-6)), Turn: pick("", "", "t1", "t2", "t3"), What: claims[rng.IntN(len(claims))]}
 }
 
 // TestNoNonsenseHangsOrStaysForGood has all kinds of claims contradict each
@@ -113,10 +114,10 @@ func bearNonsense(seed uint64, steps int) (rested int, wrong string) {
 		}
 		who := l.Origin(a.ID)
 		who.Harness = r.harness
-		if _, err := l.Observe(Observation{Who: who, At: at(later), What: PromptTaken{}}); err != nil || !l.turns[a.ID].lively.Equal(at(later)) {
+		if _, err := l.Observe(observed.Observation{Who: who, At: at(later), What: observed.PromptTaken{}}); err != nil || !l.turns[a.ID].lively.Equal(at(later)) {
 			continue // it cannot be told from another in its window or conversation
 		}
-		if _, err := l.Observe(Observation{Who: who, At: at(later + 1), What: TurnEnded{How: agent.Interrupted}}); err != nil {
+		if _, err := l.Observe(observed.Observation{Who: who, At: at(later + 1), What: observed.TurnEnded{How: agent.Interrupted}}); err != nil {
 			return fail("the turn of %s does not end: %v", a.ID, err)
 		}
 		rested++

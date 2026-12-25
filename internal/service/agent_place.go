@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // placeService finds the window of what is said of an agent by something that
@@ -24,14 +24,14 @@ type talk struct{ harness, conversation string }
 // heldTalk is what was said of a conversation, the oldest first, with the calls
 // that came with it, as in domain.ObserveAgent.
 type heldTalk struct {
-	observations []lifecycle.Observation
+	observations []observed.Observation
 	calls        []domain.ToolCall
 }
 
 // seatedAgent is the agent in front in a pane.
 type seatedAgent struct {
 	harness string
-	process lifecycle.Process
+	process observed.Process
 	// shows is the conversation on its screen, or enough of the ID's beginning
 	// to tell it, or "" while the window does not say.
 	shows string
@@ -55,9 +55,9 @@ func newPlaceService() *placeService {
 
 // find returns the pane that observations are about, and those of them that can
 // be told now. It holds call with the rest if there are none.
-func (p *placeService) find(observations []lifecycle.Observation, call *domain.ToolCall) (domain.PaneID, []lifecycle.Observation) {
+func (p *placeService) find(observations []observed.Observation, call *domain.ToolCall) (domain.PaneID, []observed.Observation) {
 	var pane domain.PaneID
-	var out []lifecycle.Observation
+	var out []observed.Observation
 	for _, o := range observations {
 		t := talk{o.Who.Harness, o.Who.Conversation}
 		if t.conversation == "" {
@@ -100,13 +100,13 @@ func (a *seatedAgent) showing(t talk) bool {
 	return a.shows != "" && a.harness == t.harness && strings.HasPrefix(t.conversation, a.shows)
 }
 
-func (a *seatedAgent) placed(pane domain.PaneID, o lifecycle.Observation) lifecycle.Observation {
+func (a *seatedAgent) placed(pane domain.PaneID, o observed.Observation) observed.Observation {
 	a.had[o.Who.Conversation] = true
 	o.Who.Window, o.Who.Process, o.Who.Shared, o.Who.Outer = paneWindow(pane), a.process, false, nil
 	return o
 }
 
-func (p *placeService) hold(t talk, o lifecycle.Observation) {
+func (p *placeService) hold(t talk, o observed.Observation) {
 	p.heldOrder = append(slices.DeleteFunc(p.heldOrder, func(h talk) bool { return h == t }), t)
 	if p.held[t] == nil {
 		p.held[t] = &heldTalk{}
@@ -126,7 +126,7 @@ func (p *placeService) drop(t talk) {
 
 // sighted returns what was held of the conversation that the pane now shows.
 func (p *placeService) sighted(n domain.PaneNotice) (out heldTalk) {
-	if n.Agent == domain.AgentNone || n.Process == (lifecycle.Process{}) {
+	if n.Agent == domain.AgentNone || n.Process == (observed.Process{}) {
 		p.forget(n.Pane)
 		return out
 	}

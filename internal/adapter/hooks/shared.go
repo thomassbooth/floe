@@ -14,7 +14,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // What the agents whose hooks run a command have in common.
@@ -293,24 +293,24 @@ func homePath(base, dir string, below ...string) (string, error) {
 
 // told collects what a hook says, all of it in one turn of one agent.
 type told struct {
-	who  lifecycle.Origin
+	who  observed.Origin
 	turn string
-	out  []lifecycle.Observation
+	out  []observed.Observation
 }
 
-func (t *told) say(what lifecycle.Claim) {
-	t.out = append(t.out, lifecycle.Observation{Who: t.who, Turn: t.turn, What: what})
+func (t *told) say(what observed.Claim) {
+	t.out = append(t.out, observed.Observation{Who: t.who, Turn: t.turn, What: what})
 }
 
 // sayAs is about another agent, whose turn is not known.
-func (t *told) sayAs(who lifecycle.Origin, what lifecycle.Claim) {
-	t.out = append(t.out, lifecycle.Observation{Who: who, What: what})
+func (t *told) sayAs(who observed.Origin, what observed.Claim) {
+	t.out = append(t.out, observed.Observation{Who: who, What: what})
 }
 
 // childOver ends the agent if it is a subagent, whose work is over.
 func (t *told) childOver(why agent.ExitReason) {
 	if t.who.Child != "" {
-		t.say(lifecycle.Ended{Reason: why})
+		t.say(observed.Ended{Reason: why})
 	}
 }
 
@@ -322,14 +322,14 @@ const longestPrompt = 1000
 var machinePrompt = regexp.MustCompile(`^\s*<[a-z]+[-_][a-z_-]+>`)
 
 // sayPrompt says what a person asked for, if a hook has that.
-func sayPrompt(say func(lifecycle.Claim), text string) {
+func sayPrompt(say func(observed.Claim), text string) {
 	if text = strings.TrimSpace(text); text == "" || machinePrompt.MatchString(text) {
 		return
 	}
 	if r := []rune(text); len(r) > longestPrompt {
 		text = string(r[:longestPrompt])
 	}
-	say(lifecycle.Prompted{Text: text})
+	say(observed.Prompted{Text: text})
 }
 
 func firstLine(text string) string {

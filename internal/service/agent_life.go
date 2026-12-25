@@ -10,6 +10,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // lifeService keeps floe's own model of the agents, from what their hooks say
@@ -20,7 +21,7 @@ type lifeService struct {
 	processes ProcessWatcher
 	now       func() time.Time
 	// watched has what was said of the processes that are watched.
-	watched map[lifecycle.Process]lifecycle.Origin
+	watched map[observed.Process]observed.Origin
 	// swept is when what is long over was last forgotten.
 	swept time.Time
 	// news counts what was taken in, for those who follow it.
@@ -40,12 +41,12 @@ const sweepEvery = time.Minute
 func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService {
 	return &lifeService{
 		life: lifecycle.New(), processes: processes, now: now,
-		watched: make(map[lifecycle.Process]lifecycle.Origin),
+		watched: make(map[observed.Process]observed.Origin),
 	}
 }
 
 // observe reports whether anything came of the observations.
-func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) {
+func (l *lifeService) observe(observations []observed.Observation) (news bool) {
 	for _, o := range observations {
 		came, err := l.observeOne(o)
 		news = news || came
@@ -62,12 +63,12 @@ func (l *lifeService) observe(observations []lifecycle.Observation) (news bool) 
 }
 
 // take reports whether anything came of o.
-func (l *lifeService) take(o lifecycle.Observation) bool {
+func (l *lifeService) take(o observed.Observation) bool {
 	news, _ := l.observeOne(o)
 	return news
 }
 
-func (l *lifeService) observeOne(o lifecycle.Observation) (news bool, err error) {
+func (l *lifeService) observeOne(o observed.Observation) (news bool, err error) {
 	l.news++
 	if now := l.now(); now.Sub(l.swept) >= sweepEvery {
 		l.swept = now
@@ -82,7 +83,7 @@ func (l *lifeService) observeOne(o lifecycle.Observation) (news bool, err error)
 }
 
 // runsWithin reports whether an agent's process is known, and is one or below it.
-func (l *lifeService) runsWithin(id agent.ID, one lifecycle.Process) bool {
+func (l *lifeService) runsWithin(id agent.ID, one observed.Process) bool {
 	p := l.life.Origin(id).Process
 	return p.PID != 0 && one.PID != 0 && (p == one || slices.Contains(l.watched[p].Outer, one))
 }
@@ -103,10 +104,10 @@ func (l *lifeService) ended() <-chan struct{} {
 func (l *lifeService) takeEnded() {
 	for _, p := range l.processes.TakeEnded() {
 		// Late if the agent said so itself, or never said more.
-		l.take(lifecycle.Observation{
-			Who:  lifecycle.Origin{Harness: l.watched[p].Harness, Process: p},
+		l.take(observed.Observation{
+			Who:  observed.Origin{Harness: l.watched[p].Harness, Process: p},
 			At:   l.now(),
-			What: lifecycle.Ended{Reason: agent.ExitUnknown},
+			What: observed.Ended{Reason: agent.ExitUnknown},
 		})
 		delete(l.watched, p)
 	}
@@ -115,13 +116,13 @@ func (l *lifeService) takeEnded() {
 // answered takes in that floe itself answered what an agent asked about a call,
 // which no harness may say before the call is over.
 func (l *lifeService) answered(id agent.ID, call string) {
-	l.take(lifecycle.Observation{Who: l.life.Origin(id), At: l.now(), What: lifecycle.Settled{Call: agent.ToolCallID(call)}})
+	l.take(observed.Observation{Who: l.life.Origin(id), At: l.now(), What: observed.Settled{Call: agent.ToolCallID(call)}})
 }
 
 // runByAnother reports whether the observations are of an agent that another
 // one runs, which has the window only on loan.
-func (l *lifeService) runByAnother(observations []lifecycle.Observation) bool {
-	return slices.ContainsFunc(observations, func(o lifecycle.Observation) bool { return l.life.RunByAnother(o.Who) })
+func (l *lifeService) runByAnother(observations []observed.Observation) bool {
+	return slices.ContainsFunc(observations, func(o observed.Observation) bool { return l.life.RunByAnother(o.Who) })
 }
 
 var shownAs = map[agent.TeamState]domain.AgentState{

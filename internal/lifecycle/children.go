@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/thomassbooth/floe/internal/observed"
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -18,7 +19,7 @@ func (c *correlator) under(r *run, top agent.ID) bool {
 }
 
 // named returns the parent that the harness says a child has, or nil.
-func (c *correlator) named(lead *run, who Origin) *run {
+func (c *correlator) named(lead *run, who observed.Origin) *run {
 	if who.Parent == "" {
 		return nil
 	}
@@ -45,7 +46,7 @@ func (c *correlator) answersFor(child *run) *run {
 // works from its beginning to its end. It is taken to be waited for unless said
 // to be in the background: if that is wrong, it ends too early and its next sign
 // of life brings it back, where the opposite would leave it busy for good.
-func (s *step) startChild(lead *run, known agent.ID, o Observation) (*run, error) {
+func (s *step) startChild(lead *run, known agent.ID, o observed.Observation) (*run, error) {
 	named, d := s.whose.named(lead, o.Who), s.details[known]
 	parent, before := named, s.whose.runs[known]
 	if before == nil {
@@ -115,17 +116,17 @@ func (s *step) placeUnder(parent, lead *run, background bool) agent.Place {
 // startedBy returns the parent of a new child and what that said of it. Without
 // a named one, it is the only agent that announced such a child. If there is
 // more than one or none, it is the lead.
-func (s *step) startedBy(lead, named *run, o Observation) (*run, Details, error) {
-	as, _ := o.What.(Began)
+func (s *step) startedBy(lead, named *run, o observed.Observation) (*run, observed.Details, error) {
+	as, _ := o.What.(observed.Began)
 	var from []*run
 	switch {
 	case named != nil:
 		from = []*run{named}
 	case o.Who.Parent != "":
 		if !o.At.After(s.whose.lost[childKey{lead: lead.id.Agent, child: o.Who.Parent}]) {
-			return nil, Details{}, ErrLate
+			return nil, observed.Details{}, ErrLate
 		}
-		return lead, Details{Kind: as.Kind}, nil
+		return lead, observed.Details{Kind: as.Kind}, nil
 	default:
 		from = []*run{lead}
 		for _, r := range s.whose.runs {
@@ -135,12 +136,12 @@ func (s *step) startedBy(lead, named *run, o Observation) (*run, Details, error)
 		}
 	}
 	parent, i := s.announcer(from, o.Who.Child, as)
-	var d Details
+	var d observed.Details
 	if i >= 0 {
 		d = (*s.announced[parent.id.Agent])[i].Details
 	}
 	if parent.over && !d.Background && !o.At.After(parent.ended) {
-		return nil, Details{}, ErrLate // it ended with its parent
+		return nil, observed.Details{}, ErrLate // it ended with its parent
 	}
 	if i >= 0 {
 		s.announced[parent.id.Agent].remove(i)
@@ -153,7 +154,7 @@ func (s *step) startedBy(lead, named *run, o Observation) (*run, Details, error)
 
 // announcer returns which of some agents announced a child, and the index of
 // the announcement or -1. The first of them stands in where that is in doubt.
-func (s *step) announcer(from []*run, child string, as Began) (*run, int) {
+func (s *step) announcer(from []*run, child string, as observed.Began) (*run, int) {
 	var found []fit
 	for _, r := range from {
 		f := s.announced[r.id.Agent].find(child, as)
@@ -184,7 +185,7 @@ func (s *step) announcer(from []*run, child string, as Began) (*run, int) {
 
 // placed takes in what who says of the parent of a child that runs. It returns
 // the child's execution, which is another if it has to move.
-func (s *step) placed(lead, child *run, who Origin) (*run, error) {
+func (s *step) placed(lead, child *run, who observed.Origin) (*run, error) {
 	if who.Parent == "" {
 		return child, nil
 	}
@@ -263,7 +264,7 @@ func (s *step) unpack(p packed, in agent.Place) error {
 	t.over, t.made, t.tools = over, p.turns.made, p.turns.tools
 	t.answered, t.said = p.turns.answered, p.turns.said
 	if t.active {
-		t.live(Observation{Who: Origin{Conversation: p.turns.conversation}, Turn: p.turns.name, At: p.turns.lively})
+		t.live(observed.Observation{Who: observed.Origin{Conversation: p.turns.conversation}, Turn: p.turns.name, At: p.turns.lively})
 	}
 	for _, c := range p.was.Turn.Tools {
 		if err := s.apply(agent.ToolStarted{Turn: s.turn(r), Call: c}); err != nil {
@@ -349,20 +350,20 @@ func (s *step) holds(child *run, some []string) bool {
 			func(id agent.ID) bool { return s.holds(s.whose.runs[id], some) })
 }
 
-func (s *step) childrenLeft(parent *run, o Observation, what ChildrenLeft) error {
+func (s *step) childrenLeft(parent *run, o observed.Observation, what observed.ChildrenLeft) error {
 	for _, id := range s.Children(parent.id.Agent) {
 		r := s.whose.runs[id]
 		if r.over || s.whose.answersFor(r) != parent || s.turns[id].lively.After(o.At) || s.holds(r, what.Running) {
 			continue
 		}
-		if err := s.ended(r, Ended{Reason: agent.ExitUnknown}, what.Running...); err != nil {
+		if err := s.ended(r, observed.Ended{Reason: agent.ExitUnknown}, what.Running...); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *step) described(parent *run, what ChildDescribed) error {
+func (s *step) described(parent *run, what observed.ChildDescribed) error {
 	key := childKey{lead: parent.id.Agent, child: what.Child}
 	if parent.isChild() {
 		key.lead = parent.child.lead
@@ -387,7 +388,7 @@ const maxAnnounced = 32
 type announcements []announcement
 
 type announcement struct {
-	Details
+	observed.Details
 	child string
 	// doubtful is set once a child may have been this one or another's, so that
 	// it no longer tells whose the next one is.
@@ -425,7 +426,7 @@ func (a *announcements) drop(call agent.ToolCallID) {
 // find looks for what was said of a child: by its ID or its call, else the
 // oldest of its kind, as children start in the order they were announced, else
 // the only one that may be of its kind. The index is -1 if there are several.
-func (a *announcements) find(child string, as Began) fit {
+func (a *announcements) find(child string, as observed.Began) fit {
 	if i := slices.IndexFunc(*a, func(n announcement) bool { return n.child == child }); i >= 0 {
 		return fit{how: fitsID, index: i}
 	}
@@ -450,11 +451,11 @@ func (a *announcements) find(child string, as Began) fit {
 	return f
 }
 
-func (n announcement) mayBe(as Began) bool {
+func (n announcement) mayBe(as observed.Began) bool {
 	return n.child == "" && (as.Call == "" || n.Call == "") && (as.Kind == "" || n.Kind == "" || n.Kind == as.Kind)
 }
 
-func (a *announcements) doubt(as Began) {
+func (a *announcements) doubt(as observed.Began) {
 	for i, n := range *a {
 		(*a)[i].doubtful = n.doubtful || n.mayBe(as)
 	}

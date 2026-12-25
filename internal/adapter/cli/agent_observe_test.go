@@ -15,8 +15,8 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
 	"github.com/thomassbooth/floe/internal/observe"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // streamServer keeps all that it is told, until its connection breaks.
@@ -80,7 +80,7 @@ func TestWhoseAnObservedEventIs(t *testing.T) {
 
 	got := told(t, nil, c1)[0]
 	who := got.Observations[0].Who
-	if got.Pane != 7 || who.Window != "7" || who.Harness != "robot" || who.Process != (lifecycle.Process{}) || len(who.Outer) == 0 {
+	if got.Pane != 7 || who.Window != "7" || who.Harness != "robot" || who.Process != (observed.Process{}) || len(who.Outer) == 0 {
 		t.Errorf("without a process any of those above may be it: %+v", got)
 	}
 
@@ -89,7 +89,7 @@ func TestWhoseAnObservedEventIs(t *testing.T) {
 		t.Errorf("with its process: %+v", who)
 	}
 	// Else the process would count as gone, and nothing more be heard of it.
-	if who := seen[1].Observations[0].Who; who.Process != (lifecycle.Process{}) || who.Outer[0].PID != os.Getpid() {
+	if who := seen[1].Observations[0].Who; who.Process != (observed.Process{}) || who.Outer[0].PID != os.Getpid() {
 		t.Errorf("its end is not that of its process: %+v", who)
 	}
 
@@ -224,7 +224,7 @@ func TestAStreamOutlivesItsServer(t *testing.T) {
 	done := make(chan error)
 	go func() { done <- o.follow(in) }()
 	say := func(event string) { fmt.Fprintf(out, "{\"event\":%q}\n", event) }
-	hears := func(s *streamServer, want lifecycle.Claim) {
+	hears := func(s *streamServer, want observed.Claim) {
 		t.Helper()
 		select {
 		case c := <-s.heard:
@@ -236,9 +236,9 @@ func TestAStreamOutlivesItsServer(t *testing.T) {
 		}
 	}
 	say("started")
-	hears(first, lifecycle.Began{})
+	hears(first, observed.Began{})
 	say("turn_started")
-	hears(first, lifecycle.PromptTaken{})
+	hears(first, observed.PromptTaken{})
 	if len(dials) != 1 {
 		t.Errorf("dialled %d times", len(dials))
 	}
@@ -246,7 +246,7 @@ func TestAStreamOutlivesItsServer(t *testing.T) {
 	<-o.lost
 	say("turn_ended")
 	say("started")
-	hears(second, lifecycle.Began{})
+	hears(second, observed.Began{})
 	_ = out.Close()
 	if err := <-done; ExitCode(err) != 1 || !strings.Contains(err.Error(), "1 of 4 lines did not reach floe") {
 		t.Errorf("got %v", err)

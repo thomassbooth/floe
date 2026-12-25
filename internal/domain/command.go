@@ -4,7 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Command is a request from a client, applied by the service. Window
@@ -256,7 +256,7 @@ type Paste struct {
 // says it does not know the window, and then their conversation has to tell.
 type ObserveAgent struct {
 	Pane         PaneID
-	Observations []lifecycle.Observation
+	Observations []observed.Observation
 	// Dir is the directory the agent now works in, or "" if it did not say.
 	Dir string
 	// Call is what a call that begins with these is about, if floe may be able

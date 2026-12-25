@@ -6,7 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Someone sets the clock an hour back, or the network does.
@@ -16,14 +16,14 @@ func TestAnAgentIsFollowedOnAfterTheClockWentBack(t *testing.T) {
 	follower := h.connect()
 	follower.apply(domain.FollowSteps{})
 	hooked, seen := h.agentIn(1, "c1"), func(st domain.AgentState) { h.seeAgent(2, st, true) }
-	hooked.says(lifecycle.PromptTaken{})
+	hooked.says(observed.PromptTaken{})
 	seen(domain.AgentIdle)
 	viewer.layoutUntil(agentState(2, domain.AgentIdle))
 
 	h.clock.advance(-time.Hour)
-	hooked.says(lifecycle.TurnEnded{How: agent.Completed})
+	hooked.says(observed.TurnEnded{How: agent.Completed})
 	viewer.layoutUntil(agentState(1, domain.AgentIdle))
-	hooked.says(lifecycle.PromptTaken{})
+	hooked.says(observed.PromptTaken{})
 	viewer.layoutUntil(agentState(1, domain.AgentWorking))
 	seen(domain.AgentBlocked)
 	viewer.layoutUntil(agentState(2, domain.AgentBlocked))

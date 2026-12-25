@@ -8,7 +8,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -46,11 +46,11 @@ func TestClientsThatAskHearWhatAgentsDo(t *testing.T) {
 	follower.followSteps()
 
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
-	a.says(lifecycle.ToolBegan{Call: "t1", Tool: "Agent"}, lifecycle.ChildAnnounced{Details: lifecycle.Details{Kind: "Explore", About: "Survey"}})
-	a.child("s1").says(lifecycle.Began{Kind: "Explore"}, lifecycle.Asked{Request: "q1", Kind: agent.Permission, Text: "Run\nit?"})
-	a.child("s1").says(lifecycle.Settled{Request: "q1"}, lifecycle.Ended{Reason: agent.Finished})
-	a.says(lifecycle.ToolEnded{Call: "t1"}, fails)
+	a.says(observed.PromptTaken{})
+	a.says(observed.ToolBegan{Call: "t1", Tool: "Agent"}, observed.ChildAnnounced{Details: observed.Details{Kind: "Explore", About: "Survey"}})
+	a.child("s1").says(observed.Began{Kind: "Explore"}, observed.Asked{Request: "q1", Kind: agent.Permission, Text: "Run\nit?"})
+	a.child("s1").says(observed.Settled{Request: "q1"}, observed.Ended{Reason: agent.Finished})
+	a.says(observed.ToolEnded{Call: "t1"}, fails)
 
 	want := []string{
 		"agent-1 agent_started", "agent-1 turn_started 1.1", "agent-1 tool_started 1.1 t1 Agent",
@@ -85,14 +85,14 @@ func (c *testClient) nextUnless(t *testing.T) (domain.Event, bool) {
 }
 
 func TestAStepSaysWhereAndWhenItWas(t *testing.T) {
-	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	h := startWatched(t, p)
 	viewer := twoWindows(h)
 	follower := h.connect()
 	follower.followSteps()
 	a := h.agentIn(1, "c1")
 	at := h.clock.Now().Add(-3 * time.Second)
-	a.send(domain.ObserveAgent{Observations: []lifecycle.Observation{{Who: a.child("s1").who, At: at, What: lifecycle.PromptTaken{}}}})
+	a.send(domain.ObserveAgent{Observations: []observed.Observation{{Who: a.child("s1").who, At: at, What: observed.PromptTaken{}}}})
 	var step domain.AgentStep
 	for step.What != domain.StepChildStarted {
 		step, _ = follower.next().(domain.AgentStep)
@@ -125,10 +125,10 @@ func TestAClientThatDoesNotReadLosesStepsAndIsTold(t *testing.T) {
 	slow := h.connect()
 	slow.followSteps()
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	for i := range domain.MaxStepsQueued {
 		call := agent.ToolCallID(fmt.Sprint("t", i))
-		a.says(lifecycle.ToolBegan{Call: call, Tool: "Read"}, lifecycle.ToolEnded{Call: call})
+		a.says(observed.ToolBegan{Call: call, Tool: "Read"}, observed.ToolEnded{Call: call})
 	}
 	a.says(completes)
 
@@ -149,7 +149,7 @@ func TestAClientThatDoesNotReadLosesStepsAndIsTold(t *testing.T) {
 	if steps > domain.MaxStepsQueued+2 || lost != 1 {
 		t.Errorf("it got %d steps and was told %d times that some are lost", steps, lost)
 	}
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	if got := slow.steps(1); got[0] != "agent-1 turn_started 1.2" {
 		t.Errorf("after it caught up: %q", got)
 	}

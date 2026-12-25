@@ -7,7 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -39,10 +39,10 @@ func (r *reconciled) pass(d time.Duration) {
 	}
 }
 
-func (r *reconciled) hear(who lifecycle.Origin, turn string, what ...lifecycle.Claim) {
+func (r *reconciled) hear(who observed.Origin, turn string, what ...observed.Claim) {
 	for _, w := range what {
 		r.clock.advance(time.Millisecond)
-		r.life.observe([]lifecycle.Observation{{Who: who, Turn: turn, At: r.clock.Now(), What: w}})
+		r.life.observe([]observed.Observation{{Who: who, Turn: turn, At: r.clock.Now(), What: w}})
 		r.loop.check()
 	}
 }
@@ -58,8 +58,8 @@ type agentView struct {
 	subagents int
 }
 
-func robot(pid int) lifecycle.Origin {
-	return lifecycle.Origin{Harness: "claude", Window: "1", Process: lifecycle.Process{PID: pid, Started: 1}}
+func robot(pid int) observed.Origin {
+	return observed.Origin{Harness: "claude", Window: "1", Process: observed.Process{PID: pid, Started: 1}}
 }
 
 func (r *reconciled) view() agentView {
@@ -83,7 +83,7 @@ const long = 2*screenGrace + time.Second
 func TestAnAnswerNoOneReportsShowsOnTheScreen(t *testing.T) {
 	r := startReconciled(t)
 	a := robot(10)
-	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{}, lifecycle.ToolBegan{Call: "build"}, lifecycle.Asked{Kind: agent.Permission, Call: "build"})
+	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{}, observed.ToolBegan{Call: "build"}, observed.Asked{Kind: agent.Permission, Call: "build"})
 	r.see(domain.AgentBlocked, true)
 	r.pass(time.Minute)
 	r.want("while it asks", domain.AgentBlocked, 0)
@@ -96,10 +96,10 @@ func TestAnAnswerNoOneReportsShowsOnTheScreen(t *testing.T) {
 func TestNewsThatComesAfterTheScreenMovedOnIsPutRight(t *testing.T) {
 	r := startReconciled(t)
 	a := robot(10)
-	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
 	r.see(domain.AgentBlocked, true)
 	r.see(domain.AgentWorking, true)
-	r.hear(a, "t1", lifecycle.Asked{Kind: agent.Permission})
+	r.hear(a, "t1", observed.Asked{Kind: agent.Permission})
 	r.want("at first", domain.AgentBlocked, 0)
 	r.pass(long)
 	r.want("in the end", domain.AgentWorking, 0)
@@ -109,22 +109,22 @@ func TestATurnCutShortWithoutAWordEndsEvenIfItAsked(t *testing.T) {
 	for _, asked := range []bool{false, true} {
 		r := startReconciled(t)
 		a := robot(10)
-		r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
-		waited, background := a, lifecycle.Details{Background: true}
+		r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
+		waited, background := a, observed.Details{Background: true}
 		waited.Child = "waited for"
-		r.hear(waited, "", lifecycle.Began{})
-		r.hear(a, "t1", lifecycle.ChildDescribed{Child: "background", Details: background})
+		r.hear(waited, "", observed.Began{})
+		r.hear(a, "t1", observed.ChildDescribed{Child: "background", Details: background})
 		goesOn := a
 		goesOn.Child = "background"
-		r.hear(goesOn, "", lifecycle.Began{})
+		r.hear(goesOn, "", observed.Began{})
 		if asked {
-			r.hear(a, "t1", lifecycle.Asked{Kind: agent.Permission})
+			r.hear(a, "t1", observed.Asked{Kind: agent.Permission})
 		}
 		r.see(domain.AgentIdle, true)
 		r.pass(long)
 		// Only the child in the background goes on.
 		r.want("after escape", domain.AgentWorking, 1)
-		r.hear(goesOn, "", lifecycle.Ended{Reason: agent.Finished})
+		r.hear(goesOn, "", observed.Ended{Reason: agent.Finished})
 		r.want("once that is done", domain.AgentIdle, 0)
 	}
 }
@@ -132,21 +132,21 @@ func TestATurnCutShortWithoutAWordEndsEvenIfItAsked(t *testing.T) {
 func TestWhatOnlyTheScreenShowsIsTakenIn(t *testing.T) {
 	r := startReconciled(t)
 	a := robot(10)
-	r.hear(a, "", lifecycle.Began{})
+	r.hear(a, "", observed.Began{})
 	r.see(domain.AgentBlocked, true)
 	r.pass(long)
 	r.want("a dialog between turns", domain.AgentBlocked, 0)
 	r.see(domain.AgentWorking, true)
 	r.pass(long)
 	r.want("work without a prompt", domain.AgentWorking, 0)
-	r.hear(a, "t1", lifecycle.ToolBegan{Call: "x"}, lifecycle.TurnEnded{How: agent.Completed})
+	r.hear(a, "t1", observed.ToolBegan{Call: "x"}, observed.TurnEnded{How: agent.Completed})
 	r.want("its end is reported", domain.AgentIdle, 0)
 }
 
 func TestTheScreenMustBeSureAndHaveHadTime(t *testing.T) {
 	r := startReconciled(t)
 	a := robot(10)
-	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
 	r.see(domain.AgentIdle, false)
 	r.pass(time.Minute)
 	r.want("a guess", domain.AgentWorking, 0)
@@ -161,7 +161,7 @@ func TestTheScreenMustBeSureAndHaveHadTime(t *testing.T) {
 	// It keeps reporting that it works, so an idle look is wrong.
 	r.see(domain.AgentIdle, true)
 	for range 20 {
-		r.hear(a, "t1", lifecycle.ToolBegan{Call: "x"}, lifecycle.ToolEnded{Call: "x"})
+		r.hear(a, "t1", observed.ToolBegan{Call: "x"}, observed.ToolEnded{Call: "x"})
 		r.pass(screenGrace / 2)
 		r.want("busy by its own word", domain.AgentWorking, 0)
 	}
@@ -171,10 +171,10 @@ func TestTheScreenMustBeSureAndHaveHadTime(t *testing.T) {
 func TestAQuestionJustAskedIsNotTakenForAnswered(t *testing.T) {
 	r := startReconciled(t)
 	a := robot(10)
-	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{}, lifecycle.Asked{Kind: agent.Permission, Text: "one"})
+	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{}, observed.Asked{Kind: agent.Permission, Text: "one"})
 	r.see(domain.AgentWorking, true)
 	r.pass(screenGrace - 200*time.Millisecond)
-	r.hear(a, "t1", lifecycle.Asked{Kind: agent.Permission, Text: "two"})
+	r.hear(a, "t1", observed.Asked{Kind: agent.Permission, Text: "two"})
 	r.pass(500 * time.Millisecond)
 	r.want("the second is new", domain.AgentBlocked, 0)
 	r.see(domain.AgentBlocked, true)
@@ -190,14 +190,14 @@ func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
 		rng := rand.New(rand.NewPCG(seed, 1))
 		r := startReconciled(t)
 		a := robot(10)
-		r.hear(a, "", lifecycle.Began{})
+		r.hear(a, "", observed.Began{})
 		for range 30 {
 			turn := []string{"", "t1", "t2"}[rng.IntN(3)]
-			claims := []lifecycle.Claim{
-				lifecycle.PromptTaken{}, lifecycle.TurnEnded{How: agent.Completed}, lifecycle.ToolBegan{Call: "x", Mark: "m"},
-				lifecycle.ToolEnded{Call: "x"}, lifecycle.Asked{Kind: agent.Permission, Mark: "m"}, lifecycle.StillWaits{Kind: agent.Input},
-				lifecycle.Settled{}, lifecycle.NobodyWaits{}, lifecycle.NowIs{Status: agent.StatusIdle},
-				lifecycle.NowIs{Status: agent.StatusWorking}, lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Which?"},
+			claims := []observed.Claim{
+				observed.PromptTaken{}, observed.TurnEnded{How: agent.Completed}, observed.ToolBegan{Call: "x", Mark: "m"},
+				observed.ToolEnded{Call: "x"}, observed.Asked{Kind: agent.Permission, Mark: "m"}, observed.StillWaits{Kind: agent.Input},
+				observed.Settled{}, observed.NobodyWaits{}, observed.NowIs{Status: agent.StatusIdle},
+				observed.NowIs{Status: agent.StatusWorking}, observed.NowIs{Status: agent.StatusNeedsInput, Text: "Which?"},
 			}
 			r.hear(a, turn, claims[rng.IntN(len(claims))])
 			r.see(states[rng.IntN(3)], rng.IntN(4) > 0)
@@ -265,7 +265,7 @@ func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {
 	r := startReconciled(t)
 	r.see(domain.AgentWorking, true)
 	r.want("seen", domain.AgentWorking, 0)
-	r.hear(robot(10), "t1", lifecycle.PromptTaken{}, lifecycle.ToolBegan{Call: "x"})
+	r.hear(robot(10), "t1", observed.PromptTaken{}, observed.ToolBegan{Call: "x"})
 	if n := len(r.life.life.Agents()); n != 1 {
 		t.Fatalf("%d agents, want the one", n)
 	}
@@ -280,7 +280,7 @@ func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {
 func TestAnAgentThatSaidGoodbyeIsNotTakenForAnother(t *testing.T) {
 	r := startReconciled(t)
 	r.see(domain.AgentIdle, true)
-	r.hear(robot(10), "", lifecycle.Began{}, lifecycle.Ended{Reason: agent.Finished})
+	r.hear(robot(10), "", observed.Began{}, observed.Ended{Reason: agent.Finished})
 	r.pass(screenGrace / 2)
 	r.see(domain.AgentNone, false)
 	r.pass(long)
@@ -296,7 +296,7 @@ func TestAnAgentThatSaidGoodbyeIsNotTakenForAnother(t *testing.T) {
 // One agent is in the background, so the screen is another's.
 func TestAScreenSaysNothingOfAnAgentOnAnotherHarness(t *testing.T) {
 	r := startReconciled(t)
-	r.hear(robot(10), "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.hear(robot(10), "t1", observed.Began{}, observed.PromptTaken{})
 	r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentIdle, Sure: true})
 	r.loop.check()
 	r.pass(long)
@@ -316,8 +316,8 @@ func TestAnAgentOnlySeenGoesWithItsWindow(t *testing.T) {
 func TestTheScreenCorrectsAnAgentThatReportsStatesAlone(t *testing.T) {
 	for _, harness := range []string{"claude", ""} {
 		r := startReconciled(t)
-		a := lifecycle.Origin{Window: "1", Harness: harness}
-		says := func(st agent.Status) { r.hear(a, "", lifecycle.NowIs{Status: st, Text: "Allow it?"}) }
+		a := observed.Origin{Window: "1", Harness: harness}
+		says := func(st agent.Status) { r.hear(a, "", observed.NowIs{Status: st, Text: "Allow it?"}) }
 		says(agent.StatusWorking)
 		r.see(domain.AgentIdle, false)
 		r.pass(time.Minute)
@@ -375,7 +375,7 @@ func TestAGuessCountsForWhatAnAgentNeverReports(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := startReconciled(t)
 			for _, st := range c.told {
-				r.hear(lifecycle.Origin{Window: "1", Harness: "claude"}, "", lifecycle.NowIs{Status: status[st]})
+				r.hear(observed.Origin{Window: "1", Harness: "claude"}, "", observed.NowIs{Status: status[st]})
 			}
 			r.guessed(c.sure, c.guess)
 			r.pass(time.Minute)
@@ -394,7 +394,7 @@ func TestAGuessCountsForWhatAnAgentNeverReports(t *testing.T) {
 func TestAGuessSettlesNoRequestNewerThanTheDialogThatWent(t *testing.T) {
 	r := startReconciled(t)
 	asks := func() {
-		r.hear(lifecycle.Origin{Window: "1", Harness: "claude"}, "", lifecycle.NowIs{Status: agent.StatusNeedsSomeone})
+		r.hear(observed.Origin{Window: "1", Harness: "claude"}, "", observed.NowIs{Status: agent.StatusNeedsSomeone})
 	}
 	asks()
 	r.guessed(domain.AgentBlocked, domain.AgentWorking)
@@ -409,7 +409,7 @@ func TestAGuessSettlesNoRequestNewerThanTheDialogThatWent(t *testing.T) {
 func TestAGuessWaitsForAReport(t *testing.T) {
 	r := startReconciled(t)
 	says := func(st agent.Status) {
-		r.hear(lifecycle.Origin{Window: "1", Harness: "claude"}, "", lifecycle.NowIs{Status: st})
+		r.hear(observed.Origin{Window: "1", Harness: "claude"}, "", observed.NowIs{Status: st})
 	}
 	says(agent.StatusWorking)
 	r.guessed(domain.AgentWorking, domain.AgentIdle)
@@ -426,15 +426,15 @@ func TestAGuessWaitsForAReport(t *testing.T) {
 func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
 	a := robot(10)
 	r := startReconciled(t)
-	r.hear(a, "", lifecycle.Began{})
+	r.hear(a, "", observed.Began{})
 	r.guessed(domain.AgentIdle, domain.AgentWorking)
 	r.pass(time.Minute)
 	r.want("it only began", domain.AgentIdle, 0)
-	r.hear(a, "t1", lifecycle.PromptTaken{})
+	r.hear(a, "t1", observed.PromptTaken{})
 	r.guessed(domain.AgentWorking, domain.AgentIdle)
 	r.pass(time.Minute)
 	r.want("it only took a prompt", domain.AgentWorking, 0)
-	r.hear(a, "t1", lifecycle.Asked{Kind: agent.Permission})
+	r.hear(a, "t1", observed.Asked{Kind: agent.Permission})
 	r.guessed(domain.AgentBlocked, domain.AgentWorking)
 	r.pass(time.Minute)
 	r.want("it only asked", domain.AgentBlocked, 0)
@@ -442,16 +442,16 @@ func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
 
 func TestAGuessEndsATurnWhoseEndCanGoUnsaid(t *testing.T) {
 	const idle, working, blocked = domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked
-	prompt := lifecycle.PromptTaken{EndUnsaid: true}
-	asked := lifecycle.Asked{Kind: agent.Permission, Text: "Run make?"}
+	prompt := observed.PromptTaken{EndUnsaid: true}
+	asked := observed.Asked{Kind: agent.Permission, Text: "Run make?"}
 	for name, c := range map[string]struct {
-		told              []lifecycle.Claim
+		told              []observed.Claim
 		sure, guess, want domain.AgentState
 	}{
-		"interrupted":                          {[]lifecycle.Claim{prompt}, working, idle, idle},
-		"interrupted while it asked":           {[]lifecycle.Claim{prompt, asked}, blocked, idle, idle},
-		"asks what no rule reads":              {[]lifecycle.Claim{prompt, asked}, working, idle, blocked},
-		"a guess at work is no news of a turn": {[]lifecycle.Claim{prompt, lifecycle.TurnEnded{How: agent.Completed}}, idle, working, idle},
+		"interrupted":                          {[]observed.Claim{prompt}, working, idle, idle},
+		"interrupted while it asked":           {[]observed.Claim{prompt, asked}, blocked, idle, idle},
+		"asks what no rule reads":              {[]observed.Claim{prompt, asked}, working, idle, blocked},
+		"a guess at work is no news of a turn": {[]observed.Claim{prompt, observed.TurnEnded{How: agent.Completed}}, idle, working, idle},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := startReconciled(t)
@@ -484,15 +484,15 @@ func TestAQuestionOnlySeenGoesWithItsDialog(t *testing.T) {
 	r.see(domain.AgentIdle, false)
 	r.see(domain.AgentBlocked, true)
 	r.want("before any report", domain.AgentBlocked, 0)
-	r.hear(a, "", lifecycle.Began{}, lifecycle.PromptTaken{}, lifecycle.Asked{Request: "r1", Kind: agent.Permission})
-	r.hear(a, "", lifecycle.Settled{Request: "r1"}, lifecycle.TurnEnded{How: agent.Completed})
+	r.hear(a, "", observed.Began{}, observed.PromptTaken{}, observed.Asked{Request: "r1", Kind: agent.Permission})
+	r.hear(a, "", observed.Settled{Request: "r1"}, observed.TurnEnded{How: agent.Completed})
 	r.see(domain.AgentIdle, false)
 	r.pass(long)
 	r.want("once it is answered", domain.AgentIdle, 0)
 
 	r.see(domain.AgentBlocked, true)
 	r.pass(long)
-	r.hear(a, "", lifecycle.PromptTaken{}, lifecycle.Asked{Request: "r2", Kind: agent.Permission})
+	r.hear(a, "", observed.PromptTaken{}, observed.Asked{Request: "r2", Kind: agent.Permission})
 	r.see(domain.AgentIdle, false)
 	r.pass(long)
 	r.want("while one that it told of is open", domain.AgentBlocked, 0)
@@ -519,21 +519,21 @@ func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
 		r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 		r.loop.check()
 	}
-	a := lifecycle.Origin{Window: "1", Harness: "fake"}
-	r.hear(a, "", lifecycle.NowIs{Status: agent.StatusWorking})
+	a := observed.Origin{Window: "1", Harness: "fake"}
+	r.hear(a, "", observed.NowIs{Status: agent.StatusWorking})
 	r.see(domain.AgentNone, false)
 	r.pass(time.Minute)
 	r.want("a program floe does not know is in front", domain.AgentWorking, 0)
 	prompt()
 	r.want("it exits without a word", domain.AgentNone, 0)
 	// As from the prompt itself, or from the background.
-	r.hear(a, "", lifecycle.NowIs{Status: agent.StatusWorking})
+	r.hear(a, "", observed.NowIs{Status: agent.StatusWorking})
 	r.pass(time.Minute)
 	r.want("reported since", domain.AgentWorking, 0)
 	r.loop.forget(1)
 	r.want("its window closes", domain.AgentNone, 0)
 
-	r.hear(robot(10), "t1", lifecycle.PromptTaken{})
+	r.hear(robot(10), "t1", observed.PromptTaken{})
 	prompt()
 	r.pass(long)
 	r.want("suspended", domain.AgentWorking, 0)
@@ -542,11 +542,11 @@ func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
 func TestAFailureHeardOfAfterTheScreenCameToRestCounts(t *testing.T) {
 	r := startReconciled(t)
 	a := robot(10)
-	r.hear(a, "t1", lifecycle.Began{}, lifecycle.PromptTaken{})
+	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
 	r.see(domain.AgentIdle, true)
 	r.pass(long)
 	r.want("once its screen is at rest", domain.AgentIdle, 0)
-	r.hear(a, "t1", lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"})
+	r.hear(a, "t1", observed.TurnEnded{How: agent.Failed, Why: "overloaded"})
 	if why, failed := r.life.life.Failure(r.life.life.In("1")[0]); !failed || why != "overloaded" {
 		t.Fatalf("failed = %v for %q, want it to be known", failed, why)
 	}
@@ -570,11 +570,11 @@ func (r *reconciled) drained() int {
 // shows is refused as older.
 func TestARefusedCorrectionWaitsForTimeToPass(t *testing.T) {
 	r := startReconciled(t)
-	who, ahead := lifecycle.Origin{Harness: "claude", Window: "1"}, r.clock.Now().Add(time.Minute)
-	r.life.observe([]lifecycle.Observation{
-		{Who: who, At: r.clock.Now(), What: lifecycle.Began{}},
-		{Who: who, At: r.clock.Now().Add(time.Millisecond), What: lifecycle.PromptTaken{}},
-		{Who: who, At: ahead, What: lifecycle.TurnEnded{How: agent.Completed}},
+	who, ahead := observed.Origin{Harness: "claude", Window: "1"}, r.clock.Now().Add(time.Minute)
+	r.life.observe([]observed.Observation{
+		{Who: who, At: r.clock.Now(), What: observed.Began{}},
+		{Who: who, At: r.clock.Now().Add(time.Millisecond), What: observed.PromptTaken{}},
+		{Who: who, At: ahead, What: observed.TurnEnded{How: agent.Completed}},
 	})
 	r.loop.check()
 	r.see(domain.AgentWorking, true)
@@ -589,20 +589,20 @@ func TestARefusedCorrectionWaitsForTimeToPass(t *testing.T) {
 
 // An agent's own report may call it something that its program does not.
 func TestAnAgentReportedUnderAnotherNameIsStillTheOneOnTheScreen(t *testing.T) {
-	front := lifecycle.Process{PID: 10, Started: 1}
-	by := func(who lifecycle.Origin) lifecycle.Origin {
+	front := observed.Process{PID: 10, Started: 1}
+	by := func(who observed.Origin) observed.Origin {
 		who.Harness, who.Window = "wrapper", "1"
 		return who
 	}
-	for name, who := range map[string]lifecycle.Origin{
-		"a state by a command":    by(lifecycle.Origin{Outer: []lifecycle.Process{front}}),
-		"events of a process":     by(lifecycle.Origin{Process: front, Conversation: "c"}),
-		"events of one within it": by(lifecycle.Origin{Process: lifecycle.Process{PID: 11, Started: 1}, Outer: []lifecycle.Process{front}, Conversation: "c"}),
+	for name, who := range map[string]observed.Origin{
+		"a state by a command":    by(observed.Origin{Outer: []observed.Process{front}}),
+		"events of a process":     by(observed.Origin{Process: front, Conversation: "c"}),
+		"events of one within it": by(observed.Origin{Process: observed.Process{PID: 11, Started: 1}, Outer: []observed.Process{front}, Conversation: "c"}),
 	} {
 		for _, seenFirst := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
 				r := startReconciled(t)
-				r.life.processes = &fakeProcesses{over: queue.New[lifecycle.Process]()}
+				r.life.processes = &fakeProcesses{over: queue.New[observed.Process]()}
 				see := func(st domain.AgentState) {
 					r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: true, Process: front})
 					r.loop.check()
@@ -610,7 +610,7 @@ func TestAnAgentReportedUnderAnotherNameIsStillTheOneOnTheScreen(t *testing.T) {
 				if seenFirst {
 					see(domain.AgentIdle)
 				}
-				r.hear(who, "", lifecycle.Began{}, lifecycle.NowIs{Status: agent.StatusIdle})
+				r.hear(who, "", observed.Began{}, observed.NowIs{Status: agent.StatusIdle})
 				see(domain.AgentIdle)
 				r.pass(long)
 				see(domain.AgentBlocked)
@@ -640,7 +640,7 @@ func TestAnAnswerSettlesOnlyWhatItsDialogAsked(t *testing.T) {
 	second := &domain.Dialog{Action: domain.CallRun, Title: "Bash command", New: "make test", Cursor: 1}
 	start := func() (*reconciled, func(domain.AgentState, *domain.Dialog)) {
 		r := startReconciled(t)
-		r.hear(robot(10), "t1", lifecycle.PromptTaken{}, lifecycle.Asked{Request: "one", Kind: agent.Permission})
+		r.hear(robot(10), "t1", observed.PromptTaken{}, observed.Asked{Request: "one", Kind: agent.Permission})
 		return r, func(st domain.AgentState, d *domain.Dialog) {
 			r.clock.advance(500 * time.Millisecond)
 			r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: st, Sure: true, Dialog: d})
@@ -650,7 +650,7 @@ func TestAnAnswerSettlesOnlyWhatItsDialogAsked(t *testing.T) {
 
 	r, see := start()
 	see(domain.AgentBlocked, first)
-	r.hear(robot(10), "t1", lifecycle.Asked{Request: "two", Kind: agent.Permission})
+	r.hear(robot(10), "t1", observed.Asked{Request: "two", Kind: agent.Permission})
 	see(domain.AgentBlocked, &moved)
 	see(domain.AgentWorking, nil)
 	r.want("only the first was answered", domain.AgentBlocked, 0)
@@ -664,7 +664,7 @@ func TestAnAnswerSettlesOnlyWhatItsDialogAsked(t *testing.T) {
 
 	r, see = start()
 	see(domain.AgentBlocked, first)
-	r.hear(robot(10), "t1", lifecycle.Asked{Request: "two", Kind: agent.Permission})
+	r.hear(robot(10), "t1", observed.Asked{Request: "two", Kind: agent.Permission})
 	see(domain.AgentBlocked, second)
 	see(domain.AgentWorking, nil)
 	r.want("the second took the place of the first", domain.AgentWorking, 0)

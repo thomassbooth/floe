@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"fmt"
+	"github.com/thomassbooth/floe/internal/observed"
 	"slices"
 	"time"
 
@@ -58,14 +59,24 @@ type toolCall struct {
 // that has none, or was used before.
 type ask struct {
 	id   agent.RequestID
-	what Asked
+	what observed.Asked
 	at   time.Time
 	// seen is set for one that nobody but someone who looks at the window told of.
 	seen bool
 }
 
-// nameless is a request that only news of how things are now can settle.
-func (a Asked) nameless() bool { return a.Request == "" && a.Call == "" && a.Mark == "" }
+// namelessAsk is a request that only news of how things are now can settle.
+func namelessAsk(a observed.Asked) bool { return a.Request == "" && a.Call == "" && a.Mark == "" }
+
+// namelessCall reports whether nothing tells the call from others of its tool.
+func namelessCall(b observed.ToolBegan) bool { return b.Tool != "" && string(b.Call) == b.Tool }
+
+func marksOf(b observed.ToolBegan) []string {
+	if b.Mark == "" {
+		return nil
+	}
+	return []string{b.Mark}
+}
 
 // namedTurn is what is known of a turn the harness has an ID for. If it goes on
 // after its end, it has several numbers, one after the other.
@@ -74,7 +85,7 @@ type namedTurn struct {
 	number int
 	// ended is the latest time it was said to be over, and how the way it was.
 	ended time.Time
-	how   TurnEnded
+	how   observed.TurnEnded
 }
 
 func newTurnTracker() *turnTracker {
@@ -109,7 +120,7 @@ func (t *turnTracker) late(at time.Time) bool {
 
 // begin finds the turn that something beginning is in. needsPrompt is set for
 // what does not by itself show that a turn without an ID goes on.
-func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
+func (t *turnTracker) begin(o observed.Observation, needsPrompt bool) (place, error) {
 	if o.Turn == "" {
 		switch {
 		case t.late(o.At):
@@ -145,7 +156,7 @@ func (t *turnTracker) begin(o Observation, needsPrompt bool) (place, error) {
 }
 
 // end reports whether news of the end of a turn ends the active one.
-func (t *turnTracker) end(o Observation, how TurnEnded) bool {
+func (t *turnTracker) end(o observed.Observation, how observed.TurnEnded) bool {
 	if o.Turn != "" {
 		known := t.remember(o.Turn)
 		if o.At.After(known.ended) {
@@ -167,7 +178,7 @@ func (t *turnTracker) end(o Observation, how TurnEnded) bool {
 // endedLast reports whether news of the end of a turn is about the latest one,
 // which is over already. Without its ID, news from before that end could be about
 // an earlier one, whose next prompt is yet to come.
-func (t *turnTracker) endedLast(o Observation) bool {
+func (t *turnTracker) endedLast(o observed.Observation) bool {
 	switch known := t.named[o.Turn]; {
 	case t.active:
 		return false
@@ -195,12 +206,12 @@ func (t *turnTracker) remember(name string) *namedTurn {
 }
 
 // current reports whether what ends within a turn is in the active one.
-func (t *turnTracker) current(o Observation) bool {
+func (t *turnTracker) current(o observed.Observation) bool {
 	return t.active && (o.Turn == "" || t.name == "" || o.Turn == t.name)
 }
 
 // live notes that something began in the active turn.
-func (t *turnTracker) live(o Observation) {
+func (t *turnTracker) live(o observed.Observation) {
 	if o.At.After(t.lively) {
 		t.lively = o.At
 	}
@@ -269,7 +280,7 @@ func (t *turnTracker) askOver(id agent.RequestID, at time.Time) {
 }
 
 // asked finds the open request that what asks again, if it does.
-func (t *turnTracker) asked(what Asked) *ask {
+func (t *turnTracker) asked(what observed.Asked) *ask {
 	for _, a := range t.asks {
 		if what.Request != "" && a.what.Request == what.Request ||
 			what.Request == "" && a.what.Kind == what.Kind && a.what.Text == what.Text {

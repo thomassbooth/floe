@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/thomassbooth/floe/internal/observed"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -22,15 +23,15 @@ type Reports struct {
 func (r Reports) states() bool { return r.Work || r.Rest || r.Requests }
 
 // note takes in what an observation shows of the agent that leads it.
-func (r *Reports) note(o Observation) {
-	if _, ok := o.What.(Prompted); ok {
+func (r *Reports) note(o observed.Observation) {
+	if _, ok := o.What.(observed.Prompted); ok {
 		return // which says nothing of what else it tells
 	}
-	what, says := o.What.(NowIs)
+	what, says := o.What.(observed.NowIs)
 	switch {
 	case !says:
-		r.Events = r.Events || !o.Who.fromWindow()
-		prompt, _ := o.What.(PromptTaken)
+		r.Events = r.Events || !fromWindow(o.Who)
+		prompt, _ := o.What.(observed.PromptTaken)
 		r.EndsUnsaid = r.EndsUnsaid || prompt.EndUnsaid
 	case o.Who.Child != "":
 	case what.Status == agent.StatusWorking:
@@ -44,7 +45,7 @@ func (r *Reports) note(o Observation) {
 
 // fromWindow reports whether only the window tells whose news it is, so that it
 // can be from someone who looks at that.
-func (o Origin) fromWindow() bool { return !o.Process.known() && o.Conversation == "" }
+func fromWindow(o observed.Origin) bool { return !o.Process.Known() && o.Conversation == "" }
 
 // Reports returns what an agent has been known to tell of itself.
 func (l *Lifecycle) Reports(id agent.ID) Reports {

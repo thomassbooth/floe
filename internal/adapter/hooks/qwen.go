@@ -8,7 +8,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 var qwen = Harness{
@@ -65,13 +65,13 @@ func readQwen(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	who := lifecycle.Origin{Harness: harness.Qwen, Conversation: in.SessionID, Child: in.AgentID}
+	who := observed.Origin{Harness: harness.Qwen, Conversation: in.SessionID, Child: in.AgentID}
 	r := Report{Who: who, Call: qwenCall(in)}
 	if in.AgentID == "" {
 		r.Dir = in.Dir
 	}
-	say := func(what lifecycle.Claim) {
-		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	say := func(what observed.Claim) {
+		r.Observations = append(r.Observations, observed.Observation{Who: who, What: what})
 	}
 	call := agent.ToolCallID(cmp.Or(in.CallID, in.ToolUseID))
 
@@ -79,36 +79,36 @@ func readQwen(data []byte) (Report, error) {
 	case "SubagentStart":
 		if in.AgentID != "" {
 			started, _ := strings.CutPrefix(in.AgentID, in.AgentType+"-")
-			say(lifecycle.Began{Kind: in.AgentType, Call: agent.ToolCallID(started)})
+			say(observed.Began{Kind: in.AgentType, Call: agent.ToolCallID(started)})
 		}
 	case "SubagentStop":
 		if in.AgentID != "" {
-			say(lifecycle.Ended{Reason: agent.Finished})
+			say(observed.Ended{Reason: agent.Finished})
 		}
 	case "PreToolUse":
-		say(lifecycle.Settled{Request: qwenDialog})
-		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
+		say(observed.Settled{Request: qwenDialog})
+		say(observed.ToolBegan{Call: call, Tool: in.ToolName})
 		if in.ToolName == "agent" {
-			say(lifecycle.ChildAnnounced{Details: in.childDetails(call)})
+			say(observed.ChildAnnounced{Details: in.childDetails(call)})
 		}
 	case "PostToolUse", "PostToolUseFailure":
-		say(lifecycle.ToolEnded{Call: call})
+		say(observed.ToolEnded{Call: call})
 	case "Notification":
 		switch in.NotificationType {
 		case "permission_prompt":
 			// PermissionRequest also runs where no one is asked, as for a subagent in
 			// the background.
 			if strings.HasSuffix(in.Message, " ask_user_question") {
-				say(lifecycle.Asked{Request: qwenDialog, Kind: agent.Input})
+				say(observed.Asked{Request: qwenDialog, Kind: agent.Input})
 			} else {
 				// The tool it names need not be the one on the screen.
-				say(lifecycle.Asked{Request: qwenDialog, Kind: agent.Permission, Text: "Qwen Code needs your permission"})
+				say(observed.Asked{Request: qwenDialog, Kind: agent.Permission, Text: "Qwen Code needs your permission"})
 			}
 		case "idle_prompt":
 			// It comes as soon as Qwen Code is at rest, and is all there is of an
 			// interrupt.
 			if in.AgentID == "" {
-				say(lifecycle.TurnEnded{How: agent.EndUnknown})
+				say(observed.TurnEnded{How: agent.EndUnknown})
 			}
 		}
 	}
@@ -117,35 +117,35 @@ func readQwen(data []byte) (Report, error) {
 	}
 	switch in.Event {
 	case "SessionStart":
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	case "UserPromptSubmit":
 		// Only its usual interface tells when it comes to rest.
-		say(lifecycle.PromptTaken{EndUnsaid: true})
+		say(observed.PromptTaken{EndUnsaid: true})
 		sayPrompt(say, in.Prompt)
 	case "Stop":
-		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
+		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 		if running, ok := in.running(); ok {
-			say(lifecycle.ChildrenLeft{Running: running})
+			say(observed.ChildrenLeft{Running: running})
 		}
 	case "StopFailure":
-		say(lifecycle.TurnEnded{How: agent.Failed, Why: cmp.Or(in.Details, in.Error)})
+		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.Details, in.Error)})
 	case "SessionEnd":
 		// It goes on after /clear, and otherwise its process tells.
-		say(lifecycle.TurnEnded{How: agent.Interrupted})
+		say(observed.TurnEnded{How: agent.Interrupted})
 	}
 	return r, nil
 }
 
 // childDetails says what the call that starts a subagent tells of it. A subagent
 // of the main agent's runs in the background unless told not to.
-func (in qwenInput) childDetails(call agent.ToolCallID) lifecycle.Details {
+func (in qwenInput) childDetails(call agent.ToolCallID) observed.Details {
 	var t struct {
 		Kind       string `json:"subagent_type"`
 		About      string `json:"description"`
 		Background *bool  `json:"run_in_background"`
 	}
 	_ = json.Unmarshal(in.ToolInput, &t)
-	return lifecycle.Details{
+	return observed.Details{
 		Call: call, Kind: t.Kind, About: t.About,
 		Background: in.AgentID == "" && (t.Background == nil || *t.Background),
 	}

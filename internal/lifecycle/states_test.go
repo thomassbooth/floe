@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"errors"
+	"github.com/thomassbooth/floe/internal/observed"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -10,17 +11,19 @@ import (
 )
 
 var (
-	idle    = NowIs{Status: agent.StatusIdle}
-	working = NowIs{Status: agent.StatusWorking}
-	gone    = Ended{agent.Finished}
+	idle    = observed.NowIs{Status: agent.StatusIdle}
+	working = observed.NowIs{Status: agent.StatusWorking}
+	gone    = observed.Ended{Reason: agent.Finished}
 )
 
-func asks(text string) NowIs { return NowIs{Status: agent.StatusNeedsInput, Text: text} }
+func asks(text string) observed.NowIs {
+	return observed.NowIs{Status: agent.StatusNeedsInput, Text: text}
+}
 
 // teller is an agent that only says what state it is in, by a command it runs
 // below the processes above, nearest first.
-func teller(harness string, above ...int) Origin {
-	who := Origin{Window: "w1", Harness: harness}
+func teller(harness string, above ...int) observed.Origin {
+	who := observed.Origin{Window: "w1", Harness: harness}
 	for _, p := range above {
 		who.Outer = append(who.Outer, pid(p))
 	}
@@ -55,7 +58,7 @@ func TestAStateBecomesWhatMustHaveHappened(t *testing.T) {
 	f.see(a, 6, "", asks(""))
 	f.see(a, 7, "", idle)
 	f.want("agent-1#1 idle")
-	f.see(a, 8, "", NowIs{Status: agent.StatusNeedsPermission})
+	f.see(a, 8, "", observed.NowIs{Status: agent.StatusNeedsPermission})
 	f.want("agent-1#1 permission")
 	f.see(a, 9, "", idle)
 	f.want("agent-1#1 idle")
@@ -76,7 +79,7 @@ func TestAStateClaimsNoMoreThanItKnows(t *testing.T) {
 	ex := agent.ExecutionID{Agent: "agent-1", Number: 1}
 	says := func(sec float64, st agent.Status, text string, want ...agent.Event) {
 		t.Helper()
-		if got := f.see(a, sec, "", NowIs{Status: st, Text: text}); !slices.Equal(got, want) {
+		if got := f.see(a, sec, "", observed.NowIs{Status: st, Text: text}); !slices.Equal(got, want) {
 			t.Fatalf("at %v: got %#v, want %#v", sec, got, want)
 		}
 	}
@@ -94,7 +97,7 @@ func TestAStateClaimsNoMoreThanItKnows(t *testing.T) {
 
 func TestAnAgentIsKnownByWhatItTells(t *testing.T) {
 	r, by := robot(5, "c1"), teller("robot", 9, 5)
-	seen := Origin{Window: "w1", Harness: "robot"}
+	seen := observed.Origin{Window: "w1", Harness: "robot"}
 	f := start(t)
 	want := func(want Reports) {
 		t.Helper()
@@ -102,15 +105,15 @@ func TestAnAgentIsKnownByWhatItTells(t *testing.T) {
 			t.Fatalf("reports %+v, want %+v", got, want)
 		}
 	}
-	f.see(seen, 1, "", Began{})
-	f.see(seen, 2, "", PromptTaken{}) // which someone saw, and it did not say
+	f.see(seen, 1, "", observed.Began{})
+	f.see(seen, 2, "", observed.PromptTaken{}) // which someone saw, and it did not say
 	want(Reports{})
 	f.see(by, 3, "", idle)
 	want(Reports{Rest: true})
 	f.see(by, 4, "", asks("Which?"))
 	f.see(by, 5, "", working)
 	want(Reports{Work: true, Rest: true, Requests: true})
-	f.see(r, 6, "", Began{})
+	f.see(r, 6, "", observed.Began{})
 	want(Reports{Events: true, Work: true, Rest: true, Requests: true})
 	// Back after it was said to be gone, it is followed as before.
 	f.see(by, 7, "", gone)
@@ -121,14 +124,14 @@ func TestAnAgentIsKnownByWhatItTells(t *testing.T) {
 func TestTheSameStateAgainChangesNothing(t *testing.T) {
 	f := start(t)
 	a := teller("fake")
-	for i, now := range []Claim{idle, working, asks("Allow it?")} {
+	for i, now := range []observed.Claim{idle, working, asks("Allow it?")} {
 		f.see(a, float64(10*i+1), "", now)
 		if happened := f.see(a, float64(10*i+2), "", now); len(happened) > 0 {
 			t.Errorf("%#v again: %v", now, happened)
 		}
 	}
 	// Asked again since, so an older look at the screen does not settle it.
-	f.see(Origin{Window: "w1", Harness: "fake"}, 21.5, "", NobodyWaits{})
+	f.see(observed.Origin{Window: "w1", Harness: "fake"}, 21.5, "", observed.NobodyWaits{})
 	f.want("agent-1#1 input")
 	f.see(a, 23, "", asks(""))
 	f.wantAsked("agent-1", "Allow it?")
@@ -140,7 +143,7 @@ func TestAnOlderStateIsLate(t *testing.T) {
 	f := start(t)
 	a := teller("fake")
 	f.see(a, 5, "", working)
-	for _, now := range []Claim{idle, asks("Allow it?"), working, gone} {
+	for _, now := range []observed.Claim{idle, asks("Allow it?"), working, gone} {
 		f.refuse(ErrLate, a, 4, "", now)
 	}
 	f.see(a, 6, "", gone)
@@ -157,21 +160,21 @@ func TestAnOlderStateIsLate(t *testing.T) {
 
 func TestAnAgentIsOneHoweverItIsHeardOf(t *testing.T) {
 	r := robot(5, "c1")
-	seen := Origin{Window: "w1", Harness: "robot"}
+	seen := observed.Origin{Window: "w1", Harness: "robot"}
 	for name, c := range map[string]struct {
-		first  Origin
-		claim  Claim
-		second Origin
-		then   Claim
+		first  observed.Origin
+		claim  observed.Claim
+		second observed.Origin
+		then   observed.Claim
 	}{
-		"hooks, then a state":              {r, Began{}, teller("robot", 9, 5), working},
-		"hooks, then a state with no name": {r, Began{}, teller("", 9, 5), working},
-		"hooks, then a state from nowhere": {r, Began{}, teller(""), working},
-		"a state, then hooks":              {teller("robot", 9, 5), idle, r, PromptTaken{}},
-		"a state with no name, then hooks": {teller("", 9, 5), idle, r, PromptTaken{}},
-		"seen, then a state":               {seen, Began{}, teller("robot", 9, 5), working},
-		"seen, then by another name":       {seen, Began{}, teller("mine", 9, 5), working},
-		"a state with no name, then seen":  {teller("", 9, 5), idle, seen, PromptTaken{}},
+		"hooks, then a state":              {r, observed.Began{}, teller("robot", 9, 5), working},
+		"hooks, then a state with no name": {r, observed.Began{}, teller("", 9, 5), working},
+		"hooks, then a state from nowhere": {r, observed.Began{}, teller(""), working},
+		"a state, then hooks":              {teller("robot", 9, 5), idle, r, observed.PromptTaken{}},
+		"a state with no name, then hooks": {teller("", 9, 5), idle, r, observed.PromptTaken{}},
+		"seen, then a state":               {seen, observed.Began{}, teller("robot", 9, 5), working},
+		"seen, then by another name":       {seen, observed.Began{}, teller("mine", 9, 5), working},
+		"a state with no name, then seen":  {teller("", 9, 5), idle, seen, observed.PromptTaken{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
@@ -191,21 +194,21 @@ func TestAnAgentIsOneHoweverItIsHeardOf(t *testing.T) {
 func TestAnAgentSaidToBeGoneComesBackWithItsNextSignOfLife(t *testing.T) {
 	r, by := robot(5, "c1"), teller("robot", 9, 5)
 	for name, back := range map[string]struct {
-		who  Origin
-		what Claim
-	}{"a hook": {r, PromptTaken{}}, "a state": {by, working}} {
+		who  observed.Origin
+		what observed.Claim
+	}{"a hook": {r, observed.PromptTaken{}}, "a state": {by, working}} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
-			f.see(r, 1, "", Began{})
+			f.see(r, 1, "", observed.Began{})
 			f.see(by, 2, "", gone)
 			f.want("agent-1#1 exited")
 			f.refuse(ErrLate, by, 3, "", gone)
 			f.see(back.who, 4, "", back.what)
 			f.want("agent-1#2 working")
-			f.see(r, 5, "", TurnEnded{How: agent.Completed})
+			f.see(r, 5, "", observed.TurnEnded{How: agent.Completed})
 			f.see(by, 6, "", working)
 			f.want("agent-1#2 working")
-			f.see(Origin{Process: pid(5)}, 7, "", Ended{agent.ExitUnknown})
+			f.see(observed.Origin{Process: pid(5)}, 7, "", observed.Ended{Reason: agent.ExitUnknown})
 			f.refuse(ErrLate, by, 8, "", idle)
 			f.want("agent-1#2 exited")
 		})
@@ -215,9 +218,9 @@ func TestAnAgentSaidToBeGoneComesBackWithItsNextSignOfLife(t *testing.T) {
 func TestAStateIsOfTheNearestAgentAbove(t *testing.T) {
 	f := start(t)
 	inner := robot(7, "c2")
-	inner.Outer = []Process{pid(6), pid(5)}
-	f.see(robot(5, "c1"), 1, "t1", PromptTaken{})
-	f.see(inner, 2, "", Began{})
+	inner.Outer = []observed.Process{pid(6), pid(5)}
+	f.see(robot(5, "c1"), 1, "t1", observed.PromptTaken{})
+	f.see(inner, 2, "", observed.Began{})
 	f.see(teller("robot", 8, 7, 6, 5), 3, "", asks("Allow it?"))
 	f.want("agent-1#1 working", "agent-2#1 input")
 	// One on another harness is found again without a process to tell it.
@@ -229,19 +232,19 @@ func TestAStateIsOfTheNearestAgentAbove(t *testing.T) {
 func TestAStateLeavesWhatHooksTellBetter(t *testing.T) {
 	f := start(t)
 	r, by := robot(5, "c1"), teller("robot", 9, 5)
-	child := r.childOf("k")
-	f.see(r, 1, "t1", PromptTaken{})
-	f.see(r, 2, "t1", ChildDescribed{Child: "k", Details: Details{Background: true}})
-	f.see(child, 3, "", Began{})
-	f.see(child, 4, "", Asked{Request: "q", Kind: agent.Permission, Text: "Run make?"})
+	child := childOf(r, "k")
+	f.see(r, 1, "t1", observed.PromptTaken{})
+	f.see(r, 2, "t1", observed.ChildDescribed{Child: "k", Details: observed.Details{Background: true}})
+	f.see(child, 3, "", observed.Began{})
+	f.see(child, 4, "", observed.Asked{Request: "q", Kind: agent.Permission, Text: "Run make?"})
 	f.see(by, 5, "", asks("It needs you"))
 	f.wantAsked("agent-1", "Run make?")
 	f.see(by, 6, "", idle)
 	f.want("agent-1#1 idle", "agent-2#1 permission")
 	// The turn goes on, whatever was said of it.
-	f.see(r, 7, "t1", ToolBegan{Call: "x"})
+	f.see(r, 7, "t1", observed.ToolBegan{Call: "x"})
 	f.want("agent-1#1 working", "agent-2#1 permission")
-	f.see(r, 8, "t1", Asked{Request: "p", Kind: agent.Permission, Text: "Push?"})
+	f.see(r, 8, "t1", observed.Asked{Request: "p", Kind: agent.Permission, Text: "Push?"})
 	f.see(by, 9, "", asks("It needs you"))
 	f.wantAsked("agent-1", "Push?", "Run make?")
 }
@@ -253,14 +256,14 @@ func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
 	for seed := range uint64(4000) {
 		rng := rand.New(rand.NewPCG(seed, 3))
 		events := New()
-		var states []Observation
+		var states []observed.Observation
 		var want agent.Status
 		for _, o := range live(rng, robot(5, "c1"), false) {
 			if _, err := events.Observe(o); err != nil && !errors.Is(err, ErrLate) {
 				t.Fatalf("seed %d: %v", seed, err)
 			}
 			want = events.Status("agent-1")
-			said := Observation{Who: teller("robot", 100+rng.IntN(50), 5), At: o.At, What: NowIs{Status: want}}
+			said := observed.Observation{Who: teller("robot", 100+rng.IntN(50), 5), At: o.At, What: observed.NowIs{Status: want}}
 			switch want {
 			case agent.StatusExited:
 				said.What = gone
@@ -271,7 +274,7 @@ func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
 			states = append(states, said)
 		}
 		seen[want]++
-		for how, all := range map[string][]Observation{"in order": states, "mixed up": mixUp(rng, states)} {
+		for how, all := range map[string][]observed.Observation{"in order": states, "mixed up": mixUp(rng, states)} {
 			l := deliver(t, seed, all)
 			got, live := agent.StatusExited, 0
 			for _, a := range l.Agents() {
@@ -293,7 +296,7 @@ func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
 func TestAnAgentThatNeedsSomethingElseAsksAnew(t *testing.T) {
 	f := start(t)
 	by := teller("robot", 9, 5)
-	needs := func(s agent.Status, text string) NowIs { return NowIs{Status: s, Text: text} }
+	needs := func(s agent.Status, text string) observed.NowIs { return observed.NowIs{Status: s, Text: text} }
 	f.see(by, 1, "", needs(agent.StatusNeedsInput, "Which?"))
 	f.see(by, 3, "", needs(agent.StatusNeedsPermission, ""))
 	f.want("agent-1#1 permission")

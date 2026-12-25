@@ -17,7 +17,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func pipe(t testing.TB) (*Conn, *Conn) {
@@ -80,7 +80,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.RenameWindow{ID: 3, Name: "build"},
 		domain.Scripted{Pane: 7, Session: 2, Command: domain.RenameWindow{Name: "logs"}},
 		domain.ObserveAgent{
-			Pane: 7, Observations: []lifecycle.Observation{{Turn: "p1", What: lifecycle.PromptTaken{}}}, Dir: "/src",
+			Pane: 7, Observations: []observed.Observation{{Turn: "p1", What: observed.PromptTaken{}}}, Dir: "/src",
 			Call: &domain.ToolCall{ID: "t1", Action: domain.CallRun, New: "make"},
 		},
 		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
@@ -211,32 +211,32 @@ func TestAnErrorTheDomainNamesIsStillItAcrossTheConnection(t *testing.T) {
 }
 
 func TestEveryObservationCrosses(t *testing.T) {
-	d := lifecycle.Details{Call: "t1", Kind: "Explore", About: "Look", Background: true}
-	samples := []lifecycle.Claim{
-		lifecycle.Began{Kind: "Explore", Call: "t1"},
-		lifecycle.Ended{Reason: agent.Crashed},
-		lifecycle.PromptTaken{},
-		lifecycle.Prompted{Text: "Fix the login"},
-		lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"},
-		lifecycle.ToolBegan{Call: "t1", Tool: "Bash", Mark: "m"},
-		lifecycle.ToolEnded{Call: "t1"},
-		lifecycle.Asked{Request: "r1", Kind: agent.Permission, Text: "May I?", Call: "t1", Mark: "m"},
-		lifecycle.StillWaits{Kind: agent.Input, Text: "Which?"},
-		lifecycle.Settled{Request: "r1", Withdrawn: true},
-		lifecycle.ChildAnnounced{Details: d},
-		lifecycle.ChildDescribed{Child: "c1", Details: d},
-		lifecycle.ChildrenLeft{Running: []string{"c1"}},
-		lifecycle.NobodyWaits{},
-		lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Which one?"},
+	d := observed.Details{Call: "t1", Kind: "Explore", About: "Look", Background: true}
+	samples := []observed.Claim{
+		observed.Began{Kind: "Explore", Call: "t1"},
+		observed.Ended{Reason: agent.Crashed},
+		observed.PromptTaken{},
+		observed.Prompted{Text: "Fix the login"},
+		observed.TurnEnded{How: agent.Failed, Why: "overloaded"},
+		observed.ToolBegan{Call: "t1", Tool: "Bash", Mark: "m"},
+		observed.ToolEnded{Call: "t1"},
+		observed.Asked{Request: "r1", Kind: agent.Permission, Text: "May I?", Call: "t1", Mark: "m"},
+		observed.StillWaits{Kind: agent.Input, Text: "Which?"},
+		observed.Settled{Request: "r1", Withdrawn: true},
+		observed.ChildAnnounced{Details: d},
+		observed.ChildDescribed{Child: "c1", Details: d},
+		observed.ChildrenLeft{Running: []string{"c1"}},
+		observed.NobodyWaits{},
+		observed.NowIs{Status: agent.StatusNeedsInput, Text: "Which one?"},
 	}
 	if len(samples) != len(claims) {
 		t.Fatalf("%d samples for %d registered claims", len(samples), len(claims))
 	}
-	var all []lifecycle.Observation
+	var all []observed.Observation
 	for _, c := range samples {
-		all = append(all, lifecycle.Observation{
-			Who: lifecycle.Origin{
-				Process: lifecycle.Process{PID: 10, Started: 7}, Shared: true, Outer: []lifecycle.Process{{PID: 1, Started: 2}},
+		all = append(all, observed.Observation{
+			Who: observed.Origin{
+				Process: observed.Process{PID: 10, Started: 7}, Shared: true, Outer: []observed.Process{{PID: 1, Started: 2}},
 				Conversation: "c1", Child: "a1", Window: "7", Harness: "claude",
 			},
 			At: time.Unix(0, 1700000000123456789), Turn: "p1", What: c,
@@ -375,7 +375,7 @@ func TestEveryCommandThatNamesAWindowNamesItsSession(t *testing.T) {
 func TestEveryDomainTypeIsRegistered(t *testing.T) {
 	implementers := map[string][]string{}
 	pkgs := map[string]*ast.Package{}
-	for _, dir := range []string{"../domain", "../lifecycle"} {
+	for _, dir := range []string{"../domain", "../observed"} {
 		found, err := parser.ParseDir(token.NewFileSet(), dir, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -405,7 +405,7 @@ func TestEveryDomainTypeIsRegistered(t *testing.T) {
 	}
 	check("command", typeNames(commands))
 	check("event", typeNames(events))
-	check("begins", typeNames(claims))
+	check("Begins", typeNames(claims))
 }
 
 func typeNames[T any](values []T) []string {

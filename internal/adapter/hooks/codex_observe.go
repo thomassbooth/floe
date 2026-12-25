@@ -11,7 +11,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // CodexInput is the part of a Codex hook's stdin that floe reads.
@@ -73,58 +73,58 @@ func CodexCall(in CodexInput) *domain.ToolCall {
 }
 
 // CodexObservations is ClaudeObservations for Codex.
-func CodexObservations(in CodexInput) []lifecycle.Observation {
+func CodexObservations(in CodexInput) []observed.Observation {
 	who := in.who()
-	var out []lifecycle.Observation
-	say := func(what lifecycle.Claim) {
-		out = append(out, lifecycle.Observation{Who: who, Turn: in.TurnID, What: what})
+	var out []observed.Observation
+	say := func(what observed.Claim) {
+		out = append(out, observed.Observation{Who: who, Turn: in.TurnID, What: what})
 	}
 
 	switch in.Event {
 	case "SessionStart":
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	case "SubagentStart":
-		say(lifecycle.Began{Kind: in.AgentType})
+		say(observed.Began{Kind: in.AgentType})
 	case "UserPromptSubmit":
-		say(lifecycle.PromptTaken{})
+		say(observed.PromptTaken{})
 		if in.AgentID == "" {
 			sayPrompt(say, in.Prompt)
 		}
 	case "PreToolUse":
-		say(lifecycle.ToolBegan{Call: in.callID(), Tool: in.ToolName, Mark: in.callMark()})
+		say(observed.ToolBegan{Call: in.callID(), Tool: in.ToolName, Mark: in.callMark()})
 		if in.calls("spawn_agent") {
-			say(lifecycle.ChildAnnounced{Details: in.childDetails()})
+			say(observed.ChildAnnounced{Details: in.childDetails()})
 		}
 	case "PermissionRequest":
-		say(lifecycle.Asked{Kind: agent.Permission, Text: "Codex needs your permission to use " + in.ToolName, Mark: in.callMark()})
+		say(observed.Asked{Kind: agent.Permission, Text: "Codex needs your permission to use " + in.ToolName, Mark: in.callMark()})
 	case "PostToolUse":
 		if id := in.spawned(); id != "" {
-			say(lifecycle.ChildDescribed{Child: id, Details: in.childDetails()})
+			say(observed.ChildDescribed{Child: id, Details: in.childDetails()})
 		}
 		if id := in.toolInput().Target; id != "" && in.calls("close_agent") {
 			// No SubagentStop comes of it.
 			child := who
 			child.Child = id
-			out = append(out, lifecycle.Observation{Who: child, What: lifecycle.Ended{Reason: agent.Stopped}})
+			out = append(out, observed.Observation{Who: child, What: observed.Ended{Reason: agent.Stopped}})
 		}
-		say(lifecycle.ToolEnded{Call: in.callID()})
+		say(observed.ToolEnded{Call: in.callID()})
 	case "SubagentStop":
 		// It can be given more to do, which brings it back.
-		say(lifecycle.Ended{Reason: agent.Finished})
+		say(observed.Ended{Reason: agent.Finished})
 	case "Stop":
-		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
+		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 	case "Interrupt":
-		say(lifecycle.TurnEnded{How: agent.Interrupted})
+		say(observed.TurnEnded{How: agent.Interrupted})
 	case "SessionEnd":
 		// One comes for each conversation there was, and may not be of the
 		// last. When Codex itself ends is for its process to say.
-		say(lifecycle.TurnEnded{How: agent.Interrupted})
+		say(observed.TurnEnded{How: agent.Interrupted})
 	}
 	return out
 }
 
-func (in CodexInput) who() lifecycle.Origin {
-	return lifecycle.Origin{Harness: harness.Codex, Conversation: in.SessionID, Child: in.AgentID}
+func (in CodexInput) who() observed.Origin {
+	return observed.Origin{Harness: harness.Codex, Conversation: in.SessionID, Child: in.AgentID}
 }
 
 // calls allows for the namespace that some tool names have in front.
@@ -166,7 +166,7 @@ func (in CodexInput) spawned() string {
 
 // childDetails are of a subagent, which always goes on when the turn that
 // started it ends.
-func (in CodexInput) childDetails() lifecycle.Details {
+func (in CodexInput) childDetails() observed.Details {
 	about, _, _ := strings.Cut(strings.TrimSpace(in.toolInput().Message), "\n")
-	return lifecycle.Details{Call: in.callID(), About: about, Background: true}
+	return observed.Details{Call: in.callID(), About: about, Background: true}
 }

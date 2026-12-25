@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // answerOf is what a hook says the agent said at the end of its turn.
@@ -18,7 +18,7 @@ func answerOf(t *testing.T, h Harness, input string) string {
 		t.Fatal(err)
 	}
 	for _, o := range r.Observations {
-		if end, ok := o.What.(lifecycle.TurnEnded); ok {
+		if end, ok := o.What.(observed.TurnEnded); ok {
 			return end.Said
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func TestWhatMastraCodeSaysShowsWhatItDoes(t *testing.T) {
@@ -51,7 +52,7 @@ func TestWhatMastraCodeSaysShowsWhatItDoes(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := replayFrom(t, "mastracode-0.52.3", name, func(data []byte) (string, []lifecycle.Observation, error) {
+			got := replayFrom(t, "mastracode-0.52.3", name, func(data []byte) (string, []observed.Observation, error) {
 				in, err := ParseMastraInput(data)
 				return in.Event, MastraObservations(in), err
 			})
@@ -80,7 +81,7 @@ func TestAMastraCodeCallThatEndsLeavesWhatAnotherAsks(t *testing.T) {
 		}
 		for _, o := range MastraObservations(in) {
 			o.At = time.Unix(int64(i), 0)
-			o.Who.Process, o.Who.Window = lifecycle.Process{PID: 1, Started: 1}, "w1"
+			o.Who.Process, o.Who.Window = observed.Process{PID: 1, Started: 1}, "w1"
 			if _, err := l.Observe(o); err != nil {
 				t.Fatalf("%s: %v", step.hook, err)
 			}

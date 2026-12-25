@@ -15,8 +15,8 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
 	"github.com/thomassbooth/floe/internal/observe"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // maxObservedKind is what a window shows of a kind.
@@ -66,7 +66,7 @@ type observer struct {
 
 	// who is all that the lines do not say of the agent, and own whether its
 	// process is known and runs no other.
-	who          lifecycle.Origin
+	who          observed.Origin
 	own          bool
 	conversation string
 	// pane is the window's unless a line names another, or 0.
@@ -115,7 +115,7 @@ func (a *App) newObserver(args []string, stdout, stderr io.Writer) (*observer, e
 	}
 	o := &observer{
 		dial: a.opts.Dial, answers: newAnswerWriter(stdout), stderr: stderr, now: time.Now,
-		who: lifecycle.Origin{Harness: *kind, Shared: *shared}, conversation: *conversation,
+		who: observed.Origin{Harness: *kind, Shared: *shared}, conversation: *conversation,
 		pane: pane, inside: pane != 0 || *shared,
 	}
 	if *shared {
@@ -224,15 +224,15 @@ func (o *observer) read(data []byte, long bool) (domain.Command, error) {
 	return out, nil
 }
 
-func (o *observer) origin(said lifecycle.Origin, what lifecycle.Claim, pane domain.PaneID) lifecycle.Origin {
+func (o *observer) origin(said observed.Origin, what observed.Claim, pane domain.PaneID) observed.Origin {
 	who := o.who
 	who.Window = strconv.Itoa(int(pane))
 	who.Conversation, who.Child, who.Parent = said.Conversation, said.Child, said.Parent
-	if _, ends := what.(lifecycle.Ended); ends && said.Child == "" && o.own {
+	if _, ends := what.(observed.Ended); ends && said.Child == "" && o.own {
 		// Its process still runs, and can go on to another conversation. floe
 		// sees for itself when that ends.
-		who.Outer = append([]lifecycle.Process{who.Process}, who.Outer...)
-		who.Process = lifecycle.Process{}
+		who.Outer = append([]observed.Process{who.Process}, who.Outer...)
+		who.Process = observed.Process{}
 	}
 	return who
 }

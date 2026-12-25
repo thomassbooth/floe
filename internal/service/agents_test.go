@@ -9,7 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -56,19 +56,19 @@ func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
 // A claim can be missing from what a client sends, or say nothing that can be.
 // The server and every window's program outlive that, and the agent is as it was.
 func TestAnObservationWithoutAValidClaimChangesNothing(t *testing.T) {
-	for name, what := range map[string]lifecycle.Claim{"none": nil, "an end without a reason": lifecycle.Ended{}} {
+	for name, what := range map[string]observed.Claim{"none": nil, "an end without a reason": observed.Ended{}} {
 		t.Run(name, func(t *testing.T) {
-			processes := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+			processes := &fakeProcesses{over: queue.New[observed.Process]()}
 			h := startWatched(t, processes)
 			viewer := twoWindows(h)
 			a := h.agentIn(1, "c1")
-			a.says(lifecycle.PromptTaken{})
-			stray := lifecycle.Process{PID: 4242, Started: 1}
-			for _, who := range []lifecycle.Origin{
+			a.says(observed.PromptTaken{})
+			stray := observed.Process{PID: 4242, Started: 1}
+			for _, who := range []observed.Origin{
 				a.who, a.child("s1").who, {Harness: "claude", Conversation: "c1"}, {Harness: "claude", Process: stray},
 			} {
-				o := lifecycle.Observation{Who: who, At: h.clock.Now(), What: what}
-				if r := a.send(domain.ObserveAgent{Observations: []lifecycle.Observation{o}}); r.Err != nil {
+				o := observed.Observation{Who: who, At: h.clock.Now(), What: what}
+				if r := a.send(domain.ObserveAgent{Observations: []observed.Observation{o}}); r.Err != nil {
 					t.Fatal(r.Err)
 				}
 			}
@@ -78,7 +78,7 @@ func TestAnObservationWithoutAValidClaimChangesNothing(t *testing.T) {
 			if slices.Contains(processes.watches(), stray) {
 				t.Fatal("a process is watched that nothing valid was said of")
 			}
-			a.says(lifecycle.Ended{Reason: agent.Finished})
+			a.says(observed.Ended{Reason: agent.Finished})
 			if got := viewer.stateAfter(h, 1, "over"); got != domain.AgentNone {
 				t.Fatalf("state = %v, want none: the agent ended", got)
 			}
@@ -91,9 +91,9 @@ func TestNewsThatComesLateChangesNothing(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{}, lifecycle.TurnEnded{How: agent.Completed}, lifecycle.PromptTaken{})
-	late := lifecycle.Observation{Who: a.who, At: h.clock.Now().Add(-time.Millisecond), What: lifecycle.TurnEnded{How: agent.Completed}}
-	if r := a.send(domain.ObserveAgent{Observations: []lifecycle.Observation{late}}); r.Err != nil {
+	a.says(observed.PromptTaken{}, observed.TurnEnded{How: agent.Completed}, observed.PromptTaken{})
+	late := observed.Observation{Who: a.who, At: h.clock.Now().Add(-time.Millisecond), What: observed.TurnEnded{How: agent.Completed}}
+	if r := a.send(domain.ObserveAgent{Observations: []observed.Observation{late}}); r.Err != nil {
 		t.Fatal(r.Err)
 	}
 	if got := viewer.stateAfter(h, 1, "marker"); got != domain.AgentWorking {
@@ -143,7 +143,7 @@ func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	h.seeAgent(1, domain.AgentWorking, true)
 	h.seeAgent(1, domain.AgentIdle, true)
 	if got := viewer.stateAfter(h, 1, "a look"); got != domain.AgentWorking {
@@ -152,7 +152,7 @@ func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
 	h.clock.advance(screenGrace)
 	viewer.layoutUntil(agentState(1, domain.AgentIdle))
 
-	a.says(lifecycle.PromptTaken{}, lifecycle.Asked{Kind: agent.Permission, Text: "Allow rm?"})
+	a.says(observed.PromptTaken{}, observed.Asked{Kind: agent.Permission, Text: "Allow rm?"})
 	viewer.layoutUntil(agentState(1, domain.AgentBlocked))
 	h.seeAgent(1, domain.AgentBlocked, true)
 	h.clock.advance(time.Millisecond)
@@ -166,7 +166,7 @@ func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
 func TestReportFromAClosedWindowIsRefused(t *testing.T) {
 	h := start(t, newFakeHost())
 	twoWindows(h)
-	r := h.agentIn(99, "c1").send(domain.ObserveAgent{}, lifecycle.Began{})
+	r := h.agentIn(99, "c1").send(domain.ObserveAgent{}, observed.Began{})
 	if !errors.Is(r.Err, errWindowGone) {
 		t.Fatalf("got %v", r.Err)
 	}
@@ -494,24 +494,24 @@ func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 	}
 
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	if err := describe(1, "Fixing\nthe  login"); err != nil {
 		t.Fatal(err)
 	}
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.About == "Fixing the login" })
-	a.says(lifecycle.TurnEnded{How: agent.Completed})
+	a.says(observed.TurnEnded{How: agent.Completed})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool {
 		return a.State == domain.AgentIdle && a.About == "Fixing the login"
 	})
 	a.who.Conversation = "c2"
-	a.says(lifecycle.Began{})
+	a.says(observed.Began{})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.About == "" })
 
 	// Another agent can take the window before the watcher sees none there.
 	if err := describe(1, "Old work"); err != nil {
 		t.Fatal(err)
 	}
-	a.says(lifecycle.Ended{Reason: agent.Finished})
+	a.says(observed.Ended{Reason: agent.Finished})
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentWorking})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Kind == "codex" && a.About == "" })
 }
@@ -520,10 +520,10 @@ func TestTheHostHearsWhereAnAgentWorks(t *testing.T) {
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	outer := h.agentIn(1, "c1")
-	outer.send(domain.ObserveAgent{Dir: "/src/side"}, lifecycle.PromptTaken{})
-	outer.says(lifecycle.ToolBegan{Call: "t"})
+	outer.send(domain.ObserveAgent{Dir: "/src/side"}, observed.PromptTaken{})
+	outer.says(observed.ToolBegan{Call: "t"})
 	// One it runs has no say in where the window's agent works.
-	if r := outer.runs("c2").send(domain.ObserveAgent{Dir: "/tmp"}, lifecycle.Began{}); !r.RunByAnother {
+	if r := outer.runs("c2").send(domain.ObserveAgent{Dir: "/tmp"}, observed.Began{}); !r.RunByAnother {
 		t.Error("the inner agent should hear that the window is another's")
 	}
 	h.host.mu.Lock()
@@ -538,9 +538,9 @@ func TestAnAgentPutInTheBackgroundShowsAgainOnceItIsBack(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
+	a.says(observed.PromptTaken{})
 	h.seeAgent(1, domain.AgentWorking, true)
-	a.child("k").says(lifecycle.Began{})
+	a.child("k").says(observed.Began{})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
@@ -553,27 +553,27 @@ func TestTheMostPressingOfTheAgentsInAWindowShows(t *testing.T) {
 	viewer := twoWindows(h)
 	first, second := h.agentIn(1, "c1"), h.agentIn(1, "c2")
 	second.who.Harness = "codex"
-	first.says(lifecycle.PromptTaken{})
-	second.says(lifecycle.Began{})
+	first.says(observed.PromptTaken{})
+	second.says(observed.Began{})
 	if got := viewer.stateAfter(h, 1, "one works"); got != domain.AgentWorking {
 		t.Fatalf("state = %v, want working", got)
 	}
-	second.says(lifecycle.PromptTaken{}, lifecycle.Asked{Kind: agent.Permission, Text: "Allow?"})
+	second.says(observed.PromptTaken{}, observed.Asked{Kind: agent.Permission, Text: "Allow?"})
 	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
 	if a.Kind != "codex" || a.Message != "Allow?" {
 		t.Fatalf("agent = %+v", a)
 	}
-	second.says(lifecycle.Ended{Reason: agent.Finished})
+	second.says(observed.Ended{Reason: agent.Finished})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && a.Kind == "claude" })
 }
 
 func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
-	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	h := startWatched(t, p)
 	viewer := h.open()
 	a := h.agentIn(1, "c1")
-	a.says(lifecycle.PromptTaken{})
-	a.says(lifecycle.ToolBegan{Call: "t"})
+	a.says(observed.PromptTaken{})
+	a.says(observed.ToolBegan{Call: "t"})
 	if got := p.watches(); len(got) != 1 || got[0] != a.who.Process {
 		t.Fatalf("watches %v, want its process once", got)
 	}
@@ -583,20 +583,20 @@ func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
 }
 
 func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
-	p := &fakeProcesses{over: queue.New[lifecycle.Process]()}
+	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	h := startWatched(t, p)
 	viewer := h.open()
 	a := h.agentIn(1, "")
-	a.who = lifecycle.Origin{Harness: "robot", Window: "1"}
+	a.who = observed.Origin{Harness: "robot", Window: "1"}
 	for _, says := range []struct {
-		claim lifecycle.Claim
+		claim observed.Claim
 		want  domain.AgentState
 	}{
-		{lifecycle.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
-		{lifecycle.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"}, domain.AgentBlocked},
-		{lifecycle.NowIs{Status: agent.StatusIdle}, domain.AgentIdle},
-		{lifecycle.Ended{Reason: agent.Finished}, domain.AgentNone},
-		{lifecycle.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
+		{observed.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
+		{observed.NowIs{Status: agent.StatusNeedsInput, Text: "Allow it?"}, domain.AgentBlocked},
+		{observed.NowIs{Status: agent.StatusIdle}, domain.AgentIdle},
+		{observed.Ended{Reason: agent.Finished}, domain.AgentNone},
+		{observed.NowIs{Status: agent.StatusWorking}, domain.AgentWorking},
 	} {
 		a.says(says.claim)
 		got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == says.want })
@@ -620,8 +620,8 @@ func TestAnObservationCountsForTheWindowItWasSentFor(t *testing.T) {
 	viewer.layoutUntil(agentState(1, domain.AgentIdle))
 
 	astray := h.agentIn(2, "")
-	astray.who = lifecycle.Origin{Harness: "claude", Window: paneWindow(1)}
-	astray.says(lifecycle.NowIs{Status: agent.StatusWorking})
+	astray.who = observed.Origin{Harness: "claude", Window: paneWindow(1)}
+	astray.says(observed.NowIs{Status: agent.StatusWorking})
 	snap := viewer.layoutUntil(agentState(2, domain.AgentWorking))
 	if got := view(t, snap, 1).Agent.State; got != domain.AgentIdle {
 		t.Fatalf("the agent in the other window is %v", got)

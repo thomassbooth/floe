@@ -12,7 +12,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
-	"github.com/thomassbooth/floe/internal/lifecycle"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // MakiInput is what floe's plugin in Maki says. Most events are named and shaped
@@ -71,68 +71,68 @@ func readMaki(data []byte) (Report, error) {
 	return Report{Who: in.who(), Observations: MakiObservations(in), Dir: in.Dir, Call: MakiCall(in)}, nil
 }
 
-func (in MakiInput) who() lifecycle.Origin {
-	return lifecycle.Origin{Harness: harness.Maki, Conversation: in.SessionID, Child: in.TaskID}
+func (in MakiInput) who() observed.Origin {
+	return observed.Origin{Harness: harness.Maki, Conversation: in.SessionID, Child: in.TaskID}
 }
 
 // MakiObservations is ClaudeObservations for Maki.
-func MakiObservations(in MakiInput) []lifecycle.Observation {
+func MakiObservations(in MakiInput) []observed.Observation {
 	who := in.who()
 	call := agent.ToolCallID(in.ToolID)
-	var out []lifecycle.Observation
-	say := func(what lifecycle.Claim) {
-		out = append(out, lifecycle.Observation{Who: who, What: what})
+	var out []observed.Observation
+	say := func(what observed.Claim) {
+		out = append(out, observed.Observation{Who: who, What: what})
 	}
 	switch in.Event {
 	case "SessionFocusChanged":
 		// The one that showed before may go on, but nothing more is said of it.
-		say(lifecycle.TurnEnded{How: agent.EndUnknown})
-		say(lifecycle.Began{})
+		say(observed.TurnEnded{How: agent.EndUnknown})
+		say(observed.Began{})
 	case "TurnStart":
-		say(lifecycle.PromptTaken{})
+		say(observed.PromptTaken{})
 		sayPrompt(say, in.Text)
 	case "TurnEnd":
 		how := agent.Completed
 		if in.Reason == "cancelled" {
 			how = agent.Interrupted
 		}
-		say(lifecycle.TurnEnded{How: how, Said: in.Text})
+		say(observed.TurnEnded{How: how, Said: in.Text})
 	case "TurnError":
-		say(lifecycle.TurnEnded{How: agent.Failed, Why: in.Text})
+		say(observed.TurnEnded{How: agent.Failed, Why: in.Text})
 	case "ToolStart":
-		say(lifecycle.ToolBegan{Call: call, Tool: in.Tool})
+		say(observed.ToolBegan{Call: call, Tool: in.Tool})
 		if in.Tool == makiQuestion {
 			text := ""
 			if q := in.questions(); len(q.Questions) > 0 {
 				text = q.Questions[0].Question
 			}
-			say(lifecycle.Asked{Kind: agent.Input, Text: text, Call: call})
+			say(observed.Asked{Kind: agent.Input, Text: text, Call: call})
 		}
 	case makiPermission:
 		// It can come before the ToolStart, which a subagent's call has none of.
-		say(lifecycle.ToolBegan{Call: call, Tool: in.Tool})
-		say(lifecycle.Asked{Kind: agent.Permission, Text: "Maki needs your permission to use " + in.Tool, Call: call})
+		say(observed.ToolBegan{Call: call, Tool: in.Tool})
+		say(observed.Asked{Kind: agent.Permission, Text: "Maki needs your permission to use " + in.Tool, Call: call})
 	case "Answered":
-		say(lifecycle.Settled{Call: call})
+		say(observed.Settled{Call: call})
 	case "ToolDone":
-		say(lifecycle.ToolEnded{Call: call})
+		say(observed.ToolEnded{Call: call})
 	case "TaskStatusChanged":
 		in.taskChanged(&who, say)
 	}
 	return out
 }
 
-func (in MakiInput) taskChanged(who *lifecycle.Origin, say func(lifecycle.Claim)) {
+func (in MakiInput) taskChanged(who *observed.Origin, say func(observed.Claim)) {
 	reason, over := map[string]agent.ExitReason{"done": agent.Finished, "error": agent.Crashed, "cancelled": agent.Stopped}[in.Status]
 	switch {
 	case over:
-		say(lifecycle.Ended{Reason: reason})
+		say(observed.Ended{Reason: reason})
 	case in.Status == "working":
 		who.Child = ""
 		// Its end is always told, whether or not the turn waits for it.
-		say(lifecycle.ChildDescribed{Child: in.TaskID, Details: lifecycle.Details{Call: agent.ToolCallID(in.TaskID), About: in.Name, Background: true}})
+		say(observed.ChildDescribed{Child: in.TaskID, Details: observed.Details{Call: agent.ToolCallID(in.TaskID), About: in.Name, Background: true}})
 		who.Child = in.TaskID
-		say(lifecycle.Began{})
+		say(observed.Began{})
 	}
 }
 

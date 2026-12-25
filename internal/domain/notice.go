@@ -1,6 +1,6 @@
 package domain
 
-import "github.com/thomassbooth/floe/internal/lifecycle"
+import "github.com/thomassbooth/floe/internal/observed"
 
 // NoticeKind says what a pane's program did.
 type NoticeKind int
@@ -43,5 +43,5 @@ type PaneNotice struct {
 	// enough of its beginning to tell it, or "" if the window does not say.
 	Conversation string
 	// Process is the agent's, or zero if the system does not say.
-	Process lifecycle.Process
+	Process observed.Process
 }
