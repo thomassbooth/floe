@@ -43,9 +43,11 @@ unit: ## Run the unit tests with the race detector
 	go test -race ./internal/... ./cmd/...
 
 # The end-to-end tests build floe themselves, so Go cannot tell when a cached
-# result is out of date: -count=1 always runs them.
+# result is out of date: -count=1 always runs them. They take most of go
+# test's ten minutes on a machine that does nothing else, and longer when it
+# is busy, so they get longer: a slow machine is no failure.
 e2e: ## Run the end-to-end tests
-	go test -count=1 ./e2e/...
+	go test -count=1 -timeout 30m ./e2e/...
 
 # BASE is what to compare with.
 BASE ?= origin/main
