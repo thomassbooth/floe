@@ -116,6 +116,16 @@ func (m Model) saying(a domain.Agent, ground lipgloss.Style, width int) said {
 		add(quiet, "It has to be answered in its window.")
 	}
 	if len(s.body) == 0 {
+		doing := agentDoing(a)
+		switch {
+		case doing != "":
+			add(ground, doing)
+			if len(a.Tasks) > 0 {
+				s.body = append(s.body, saidLine{})
+			}
+		case len(a.Tasks) == 0 && !a.Failed:
+			add(quiet, "It has not said what it is working on.")
+		}
 		for _, task := range a.Tasks {
 			look := taskLook(task, m)
 			mark := ground.Foreground(look.color).Render(look.marker)

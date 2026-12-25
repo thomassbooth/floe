@@ -25,7 +25,7 @@ func zoomFleet(t *testing.T, w, h int) (*fleet, *fakeBackend) {
 	t.Helper()
 	f := sized(t, w, h, "workbox", "buildbox")
 	fix := ago(working, 8*time.Minute)
-	fix.Branch = "fix/scroll"
+	fix.Branch, fix.About = "fix/scroll", "Keeping the scroll position when a window is resized"
 	fix.Tasks = []domain.Task{
 		{ID: "a", Description: "find the reset", State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)},
 		{ID: "b", Description: "check other panes", State: domain.AgentBlocked, Message: "Allow go test ./...?", Since: sidebarNow.Add(-time.Minute)},
@@ -33,13 +33,13 @@ func zoomFleet(t *testing.T, w, h int) (*fleet, *fakeBackend) {
 		{ID: "d", Description: "list the callers", State: domain.AgentIdle, Since: sidebarNow.Add(-10 * time.Second)},
 	}
 	asks := ago(blocked, 22*time.Minute)
-	asks.Branch = "ui/sidebar-ages"
+	asks.Branch, asks.About = "ui/sidebar-ages", "Hidden behind the question"
 	asks.Question = &domain.Question{ID: "q", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{
 		Header: "Bash command", Text: "make bench BASE=origin/main\nCompare the speed with main",
 		Options: []domain.QuestionOption{{Label: "Yes"}, {Label: "No"}},
 	}}}
 	rest := ago(idle, 3*time.Hour)
-	rest.Dir = "notes"
+	rest.Dir, rest.About = "notes", "Sorting the notes"
 
 	s := session("floe", "claude")
 	s.Windows[0].Name, s.Windows[0].Agent = "fix scroll", fix
@@ -83,6 +83,9 @@ func zoomCrowd(t *testing.T, w, h, n int) *client {
 			a = ago(blocked, time.Duration(i)*time.Minute)
 		}
 		a.Branch = fmt.Sprintf("feature/%d", i)
+		if i%2 == 0 {
+			a.About = "Working through a list of things that is far too long to say on one line of a narrow terminal"
+		}
 		if i%5 == 0 {
 			a.Tasks = []domain.Task{{Description: "look around", State: domain.AgentWorking, Since: sidebarNow}, {Description: "write it down", State: domain.AgentIdle}}
 		}
@@ -109,7 +112,7 @@ func TestZoomedOutShowsEveryAgentAndItsSubagents(t *testing.T) {
 	f.zoomOut()
 	want := `
   floe
-▌ • fix scroll                8m                                                                              ⎇ fix/scroll
+▌ • fix scroll                8m    Keeping the scroll position when a window is resized                      ⎇ fix/scroll
   ├ • find the reset          2m
   ├ ? check other panes       1m    Allow go test ./...?
   ├ ✗ read the docs                 Out of tokens
@@ -119,7 +122,7 @@ func TestZoomedOutShowsEveryAgentAndItsSubagents(t *testing.T) {
                                     make bench BASE=origin/main …
 
   home
-  ○ notes                     3h                                                                              notes/
+  ○ notes                     3h    Sorting the notes                                                         notes/
 
   api                 on workbox
   ? rate limits …of their own 3m    Which limit should come first when a caller is over both of them, the     ⎇ api/rate-limits-for-c…thout-a-key-of-their-own
@@ -144,6 +147,7 @@ func TestZoomedOutFitsNarrowScreens(t *testing.T) {
 	want := `
   floe
 ▌ • fix scroll                       8m
+▌   Keeping the scroll position when a…
 ▌   ⎇ fix/scroll
   ├ • find the reset                 2m
   ├ ? check other panes              1m
@@ -155,7 +159,6 @@ func TestZoomedOutFitsNarrowScreens(t *testing.T) {
     Bash command
     make bench BASE=origin/main …
     ⎇ ui/sidebar-ages
-
   ↓ 4 more  2 need you
 
   buildbox is not connected
@@ -183,7 +186,9 @@ func TestZoomedOutColors(t *testing.T) {
 		{5, "Out of tokens", th.Error},
 		{6, "list the callers", th.BarDim},
 		{8, "sidebar ages", th.Warn},
+		{2, "Keeping the scroll", th.BarFg},
 		{12, "notes", th.BarDim},
+		{12, "Sorting", th.BarDim},
 		{18, "API error", th.Error},
 	} {
 		if got := fgAt(scr, cellOf(t, scr, tt.y, tt.text), tt.y); got != tt.want {

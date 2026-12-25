@@ -397,6 +397,16 @@ func (m Model) zoomEntry(a zoomAgent, selected bool) zoomEntry {
 	first := gutter + zoomName(a.Label, look, name, age, base, cols.left-barMargin, agentAge(a.since(), now))
 
 	asks := m.zoomAsks(a.Agent, base, zoomSaysWidth(m.width, cols))
+	if doing := agentDoing(a.Agent); len(asks) == 0 && doing != "" {
+		style, lines := base, 1
+		if agentRank(a.Agent) == rankIdle {
+			style = dim
+		}
+		if cols.says > 0 {
+			lines = zoomAsks
+		}
+		asks = zoomWrap(doing, style, zoomSaysWidth(m.width, cols), lines)
+	}
 	place := agentPlace(a.Agent)
 	var e zoomEntry
 	switch {
@@ -499,7 +509,7 @@ func zoomSaysWidth(width int, cols zoomColumns) int {
 }
 
 // zoomAsks is what a blocked agent asks, why one failed, or what floe makes of a
-// quiet one. About the others floe knows no more than their markers say.
+// quiet one. The others have only their own words on what they do.
 func (m Model) zoomAsks(a domain.Agent, base lipgloss.Style, width int) []string {
 	warn := base.Foreground(m.theme.Warn)
 	switch {

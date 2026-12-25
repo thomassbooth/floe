@@ -242,3 +242,28 @@ func TestAPermissionShowsWhatItIsFor(t *testing.T) {
 		t.Errorf("sent %+v", got)
 	}
 }
+
+func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
+	const about = "Moving the parser to its own package"
+	busy := domain.Agent{Kind: "claude", State: domain.AgentWorking, About: about, Tasks: []domain.Task{{Description: "find the callers", State: domain.AgentWorking}}}
+	for _, w := range []int{120, 70} { // with room for a preview, and without
+		c, _ := asking(t, w, 30, busy)
+		if text := c.text(); !strings.Contains(text, about) {
+			t.Errorf("%d columns:\n%s", w, text)
+		}
+	}
+	c, _ := asking(t, 120, 30, busy)
+	if text := c.text(); !strings.Contains(text, "• find the callers") {
+		t.Errorf("without its subagent:\n%s", text)
+	}
+	c, _ = asking(t, 120, 30, domain.Agent{Kind: "claude"})
+	if text := c.text(); !strings.Contains(text, "It has not said what it is working on.") {
+		t.Errorf("one that said nothing:\n%s", text)
+	}
+	asks := choice("q", "Which first?", "The test")
+	asks.About = about
+	c, _ = asking(t, 120, 30, asks)
+	if text := c.text(); strings.Contains(text, about) {
+		t.Errorf("it hides what it asks:\n%s", text)
+	}
+}

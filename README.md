@@ -632,7 +632,7 @@ Each prompt also tells Claude Code which other agents work in the same git
 repository, its worktrees included: their window, status, branch, running
 subagents, whether they share its checkout, and a sentence each agent
 wrote about its own work with `floe agent describe`. You see that sentence
-only in the JSON of `floe agent list` and `floe agent events`.
+in the list of agents (`ctrl+b w`), zoomed out (`ctrl+b o`), and in the JSON of `floe agent list` and `floe agent events`.
 
 Run the install again after upgrading floe to bring the hooks and the skill
 up to date; a skill by that name that floe did not write is left alone.
@@ -711,7 +711,8 @@ What you see:
   the window and `esc` leaves the rest for later. Where there is room, the status
   bar shows who is first and what it asks.
 - `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
-  asks is beside the list, and `1` to `9` answer it there too.
+  asks is beside the list, and `1` to `9` answer it there too. One that asks nothing
+  has what it says it is doing there, and its subagents.
 - An answer counts only once all of the question has been on the screen, which for
   a long one takes `space` to scroll. For a permission that is the command, or the file and what
   changes in it. What floe cannot show in full, such as several questions at once
@@ -719,7 +720,7 @@ What you see:
   has an answer marked "only in its window", as floe cannot tell exactly what that allows.
 - `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
   under its session, in the order of the sidebar. Beside its name and for how long
-  it has been so are what it asks or why it failed, its branch or directory, and
+  it has been so are what it asks, why it failed or else what it says it is doing, its branch or directory, and
   under it each of its subagents, the finished ones dimmed. A narrow terminal has
   these below each other. With too little room for all, the first and last lines
   count the agents left out, and the machines that are not connected are named at
