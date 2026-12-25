@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -558,5 +559,76 @@ func TestAClientThatIsNotReadKeepsOnlySoManySteps(t *testing.T) {
 	// One was on its way already, and the gap comes on top.
 	if steps > domain.MaxStepsQueued+2 || last.What != domain.StepsLost {
 		t.Errorf("kept %d steps, the last %+v", steps, last)
+	}
+}
+
+// failsFirst is a listener whose first calls to Accept fail.
+type failsFirst struct {
+	net.Listener
+	errs chan error
+}
+
+func (l failsFirst) Accept() (net.Conn, error) {
+	select {
+	case err := <-l.errs:
+		return nil, err
+	default:
+		return l.Listener.Accept()
+	}
+}
+
+// Running out of file descriptors for a moment, as when many windows open at
+// once, is no reason to stop serving: the server would end and take every
+// program with it.
+func TestAServerOutOfDescriptorsForAMomentGoesOnServing(t *testing.T) {
+	dir, err := os.MkdirTemp("", "floe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 2)
+	errs <- &net.OpError{Op: "accept", Net: "unix", Err: os.NewSyscallError("accept", syscall.EMFILE)}
+	errs <- &net.OpError{Op: "accept", Net: "unix", Err: os.NewSyscallError("accept", syscall.ECONNABORTED)}
+	server := NewServer(func() LocalClient { return newFakeLocal() },
+		func() ([]string, bool) { return nil, true }, fakeRecord("server"), "build-1", "v9.9.9", "machine-1")
+	server.drainTimeout = 100 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(ctx, failsFirst{l, errs}) }()
+
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialed := make(chan error, 1)
+	go func() {
+		c, err := Dial(conn, "build-1")
+		if err == nil {
+			c.Close()
+		}
+		dialed <- err
+	}()
+	select {
+	case err := <-dialed:
+		if err != nil {
+			t.Fatalf("a client after the failures: %v", err)
+		}
+	case err := <-served:
+		_ = conn.Close()
+		t.Fatalf("the server stopped serving: %v", err)
+	}
+	cancel()
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatalf("serve: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not stop")
 	}
 }
