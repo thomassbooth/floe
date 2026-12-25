@@ -575,12 +575,13 @@ what `sudo` runs:
   which conversation it shows.
 - **Hooks.** The agent can tell floe exactly what it is doing, see below.
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
-  questions, with its hooks installed. For OpenCode that takes version 2. For Codex
-  it is permission to run a command, once floe knows which conversation its window
-  shows, see below.
-  For Kimi it takes Kimi Code 2.11, not the older Python program of that name.
-  shows, see below. For Grok it is xAI's Grok Build only: commands, and questions with
-  one answer to pick.
+  questions, with its hooks installed. For some that is not all of them:
+  - Codex: permission to run a command, once floe knows which conversation its
+    window shows, see below.
+  - Grok: xAI's Grok Build only, its commands and its questions with one answer to
+    pick.
+  - Kimi Code: version 2.11, not the older Python program of that name.
+  - OpenCode: version 2 only.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
