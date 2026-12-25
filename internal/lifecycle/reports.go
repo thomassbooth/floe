@@ -23,6 +23,9 @@ func (r Reports) states() bool { return r.Work || r.Rest || r.Requests }
 
 // note takes in what an observation shows of the agent that leads it.
 func (r *Reports) note(o Observation) {
+	if _, ok := o.What.(Prompted); ok {
+		return // which says nothing of what else it tells
+	}
 	what, says := o.What.(NowIs)
 	switch {
 	case !says:

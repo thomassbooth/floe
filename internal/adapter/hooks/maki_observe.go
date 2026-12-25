@@ -90,6 +90,7 @@ func MakiObservations(in MakiInput) []lifecycle.Observation {
 		say(lifecycle.Began{})
 	case "TurnStart":
 		say(lifecycle.PromptTaken{})
+		sayPrompt(say, in.Text)
 	case "TurnEnd":
 		how := agent.Completed
 		if in.Reason == "cancelled" {

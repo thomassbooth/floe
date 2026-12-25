@@ -22,6 +22,8 @@ type MastraInput struct {
 	// Source says why a session started, in versions that do.
 	Source     string `json:"source"`
 	StopReason string `json:"stop_reason"`
+	// Prompt is what the user typed. It comes before the run, so without its ID.
+	Prompt string `json:"user_message"`
 	// Ask is what kind of permission is wanted, and Decision what came of it.
 	Ask        string `json:"permission_kind"`
 	Decision   string `json:"decision"`
@@ -70,6 +72,10 @@ func MastraObservations(in MastraInput) []lifecycle.Observation {
 			say(lifecycle.TurnEnded{How: agent.EndUnknown})
 			say(lifecycle.Began{})
 		}
+		return out
+	}
+	if in.Event == "UserPromptSubmit" {
+		sayPrompt(say, in.Prompt)
 		return out
 	}
 	if in.RunID == "" {

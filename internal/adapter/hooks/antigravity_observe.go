@@ -48,6 +48,9 @@ func AntigravityObservations(in AntigravityInput) []lifecycle.Observation {
 			})
 		}
 		t.say(lifecycle.PromptTaken{})
+		if t.who.Child == "" {
+			sayPrompt(t.say, in.LastInput)
+		}
 	case "PreToolUse":
 		t.say(lifecycle.ToolBegan{Call: call, Tool: in.Call.Name})
 		if in.Call.Name == "ask_question" {

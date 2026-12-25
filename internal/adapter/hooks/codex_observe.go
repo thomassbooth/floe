@@ -27,6 +27,7 @@ type CodexInput struct {
 	// AgentID and AgentType are empty for the main agent.
 	AgentID   string `json:"agent_id"`
 	AgentType string `json:"agent_type"`
+	Prompt    string `json:"prompt"`
 	// Raw, so a tool's payload that does not fit never spoils the rest.
 	ToolName     string          `json:"tool_name"`
 	ToolUseID    string          `json:"tool_use_id"`
@@ -86,6 +87,9 @@ func CodexObservations(in CodexInput) []lifecycle.Observation {
 		say(lifecycle.Began{Kind: in.AgentType})
 	case "UserPromptSubmit":
 		say(lifecycle.PromptTaken{})
+		if in.AgentID == "" {
+			sayPrompt(say, in.Prompt)
+		}
 	case "PreToolUse":
 		say(lifecycle.ToolBegan{Call: in.callID(), Tool: in.ToolName, Mark: in.callMark()})
 		if in.calls("spawn_agent") {

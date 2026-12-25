@@ -58,6 +58,7 @@ export default function floe(omp) {
 	on("main", "session_switch", moved);
 	on("main", "session_branch", moved);
 
+	on("main", "before_agent_start", (event) => lead.prompted(event.prompt));
 	on("main", "agent_start", () => {
 		onlyAsks = false;
 		lead.work();

@@ -37,8 +37,8 @@ for are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 | Qwen Code | hooks, in `$QWEN_HOME/settings.json` or `~/.qwen/settings.json` | - |
 | Qoder CLI | hooks, in `$QODER_CONFIG_DIR/settings.json` or `~/.qoder/settings.json` | - |
 
-All of them tell of turns, and most of how each ended, of tool calls, questions,
-permission and subagents. What is different:
+All of them tell of turns and of what you last asked, and most of how each turn ended, of
+tool calls, questions, permission and subagents. What is different:
 
 - **OpenCode** 2 loads the plugin at once, also in the windows it already runs
   in. Its windows share a server that keeps sessions running when you leave

@@ -1,4 +1,5 @@
 {"event":"started"}
 {"event":"started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","dir":"/"}
+{"event":"prompted","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","text":"Fix the login"}
 {"event":"turn_started","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5"}
 {"event":"turn_ended","conversation":"ses_d5b8e1680ffevr7us5ATOdtVO5","how":"failed","why":"the model is broken"}

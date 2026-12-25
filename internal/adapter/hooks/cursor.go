@@ -48,6 +48,7 @@ type cursorInput struct {
 	Roots        []string `json:"workspace_roots"`
 	Status       string   `json:"status"`
 	Transcript   string   `json:"transcript_path"`
+	Prompt       string   `json:"prompt"`
 	SubagentID   string   `json:"subagent_id"`
 	SubagentType string   `json:"subagent_type"`
 	Task         string   `json:"task"`
@@ -76,6 +77,7 @@ func readCursor(data []byte) (Report, error) {
 		say(lifecycle.Began{})
 	case "beforeSubmitPrompt":
 		say(lifecycle.PromptTaken{EndUnsaid: true})
+		sayPrompt(say, in.Prompt)
 	case "subagentStart", "subagentStop":
 		if in.SubagentID == "" {
 			return r, nil

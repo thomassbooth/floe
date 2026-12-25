@@ -84,6 +84,7 @@ type event struct {
 var events = []event{
 	{"started", (*line).started},
 	{"ended", (*line).ended},
+	{"prompted", (*line).prompted},
 	{"turn_started", (*line).turnStarted},
 	{"turn_ended", (*line).turnEnded},
 	{"tool_started", (*line).toolStarted},
@@ -229,6 +230,15 @@ func (l *line) ended() error {
 		return errors.New(`a "child" has child_ended`)
 	}
 	l.say(lifecycle.Ended{Reason: agent.Finished})
+	return nil
+}
+
+func (l *line) prompted() error {
+	if l.Child != "" {
+		return errors.New(`a "child" is given its task in "about"`)
+	}
+	l.runs()
+	l.say(lifecycle.Prompted{Text: l.Text})
 	return nil
 }
 

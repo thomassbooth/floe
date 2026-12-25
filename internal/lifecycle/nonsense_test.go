@@ -31,7 +31,7 @@ func nonsense(rng *rand.Rand, now float64) Observation {
 	details := Details{Call: call, Kind: pick("", "explorer"), Background: maybe()}
 	claims := []Claim{
 		Began{}, Began{Kind: "explorer", Call: call}, Ended{agent.ExitReason(1 + rng.IntN(4))},
-		PromptTaken{EndUnsaid: maybe()}, TurnEnded{How: agent.TurnState(2 + rng.IntN(4))},
+		Prompted{Text: "Fix it"}, PromptTaken{EndUnsaid: maybe()}, TurnEnded{How: agent.TurnState(2 + rng.IntN(4))},
 		ToolBegan{Call: call, Tool: tool, Mark: pick("", "m")}, ToolEnded{call},
 		Asked{Request: agent.RequestID(pick("", "q")), Kind: agent.RequestKind(1 + rng.IntN(3)), Call: agent.ToolCallID(pick("", "x", "shell")), Mark: pick("", "m")},
 		StillWaits{Kind: agent.Permission}, NobodyWaits{},

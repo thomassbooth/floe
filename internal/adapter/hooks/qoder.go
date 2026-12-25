@@ -97,6 +97,7 @@ func readQoder(data []byte) (Report, error) {
 		// It is not known since when QueryEnd tells of an interrupt, and nothing
 		// says that permission was given.
 		say(lifecycle.PromptTaken{EndUnsaid: true})
+		sayPrompt(say, in.ClaudeInput.Prompt)
 	case "PreToolUse":
 		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})
 		if in.ToolName == "Agent" {

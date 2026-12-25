@@ -131,6 +131,7 @@ func ClaudeObservations(in ClaudeInput) []lifecycle.Observation {
 		say(lifecycle.Began{})
 	case "UserPromptSubmit":
 		say(lifecycle.PromptTaken{})
+		sayPrompt(say, in.Prompt)
 	case "Stop":
 		if running, known := in.runningSubagents(); known {
 			say(lifecycle.ChildrenLeft{Running: running})

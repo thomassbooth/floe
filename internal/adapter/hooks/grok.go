@@ -69,7 +69,9 @@ type GrokInput struct {
 	SubagentID   string `json:"subagentId"`
 	Description  string `json:"description"`
 	Prompt       string `json:"promptId"`
-	Dir          string `json:"cwd"`
+	// PromptText is what the user typed, for UserPromptSubmit.
+	PromptText string `json:"prompt"`
+	Dir        string `json:"cwd"`
 
 	ToolName   string          `json:"toolName"`
 	ToolUseID  string          `json:"toolUseId"`

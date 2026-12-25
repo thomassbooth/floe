@@ -1,6 +1,7 @@
 {"on":"session_start","event":{"type":"session_start","reason":"startup"}}
 {"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"custom"}}
 {"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"custom"}}
+{"on":"before_agent_start","event":{"type":"before_agent_start","messageType":"user","prompt":"Fix the login"}}
 {"on":"agent_start","event":{"type":"agent_start"}}
 {"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_1","toolName":"bash","args":{"command":"make"}}}
 {"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"confirm","title":"Allow make?"}}

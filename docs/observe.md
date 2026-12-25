@@ -84,6 +84,7 @@ A whole turn, with a question:
 
 ```json
 {"event":"started","conversation":"c1"}
+{"event":"prompted","conversation":"c1","text":"Build it"}
 {"event":"turn_started","conversation":"c1","turn":"t1"}
 {"event":"tool_started","conversation":"c1","turn":"t1","call":"x1","tool":"shell"}
 {"event":"asked","conversation":"c1","turn":"t1","request":"r1","kind":"permission","text":"Run make?","call":"x1"}
@@ -110,6 +111,7 @@ Leave out what you do not know. It is never guessed for you.
 |---|---|---|
 | `started` | the agent runs, or took up another conversation. Optional: whatever else begins shows that too | |
 | `ended` | the agent is gone. With `--pid`, floe also sees that for itself, and more news brings the agent back | |
+| `prompted` | a person asked this of it last. It starts no turn, so say `turn_started` too. It shows in lists of agents until the agent describes its work itself | `text` |
 | `turn_started` | it was given something to do. During a turn that joins it | `turn`, `end_unsaid`: whether the end of the turn can go without a word, as when nothing tells of an interrupt |
 | `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed, `said`: the last message of a completed turn, which `floe agent ask` prints |
 | `tool_started` | a tool call began. It belongs to a turn, so say that one started first | `call`, `tool`, `turn` |

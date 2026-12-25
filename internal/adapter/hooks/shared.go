@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -311,6 +312,24 @@ func (t *told) childOver(why agent.ExitReason) {
 	if t.who.Child != "" {
 		t.say(lifecycle.Ended{Reason: why})
 	}
+}
+
+// longestPrompt is far more than shows of one, which can be a whole file.
+const longestPrompt = 1000
+
+// machinePrompt is one that a harness gives itself, such as the news of a task in
+// the background: they put those in a tag, as in <task-notification>.
+var machinePrompt = regexp.MustCompile(`^\s*<[a-z]+[-_][a-z_-]+>`)
+
+// sayPrompt says what a person asked for, if a hook has that.
+func sayPrompt(say func(lifecycle.Claim), text string) {
+	if text = strings.TrimSpace(text); text == "" || machinePrompt.MatchString(text) {
+		return
+	}
+	if r := []rune(text); len(r) > longestPrompt {
+		text = string(r[:longestPrompt])
+	}
+	say(lifecycle.Prompted{Text: text})
 }
 
 func firstLine(text string) string {

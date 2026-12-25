@@ -51,6 +51,8 @@ type ClaudeInput struct {
 	SessionID        string `json:"session_id"`
 	// PromptID is one per turn. A subagent's hooks have its parent's.
 	PromptID string `json:"prompt_id"`
+	// Prompt is what the user typed, for UserPromptSubmit.
+	Prompt string `json:"prompt"`
 	// Error says why a turn failed. LastMessage does too, and is otherwise the last
 	// thing said in it.
 	Error       string `json:"error"`

@@ -169,7 +169,7 @@ func TestAMistakeInWhatIsObservedIsExplained(t *testing.T) {
 	}
 	const mixed = `{"event":"turn_started"}` + "\n" + `{"event":"turn_finished"}` + "\n" + `{"event":"asked","text":"Sure?"}`
 	r := observe(mixed)
-	if r.code != 2 || !strings.Contains(r.stderr, `line 2: unknown event "turn_finished" (want started, ended, turn_started`) || r.stdout != "" {
+	if r.code != 2 || !strings.Contains(r.stderr, `line 2: unknown event "turn_finished" (want started, ended, prompted, turn_started`) || r.stdout != "" {
 		t.Errorf("got %+v", r)
 	}
 	// The other lines count all the same.

@@ -30,6 +30,8 @@ export default function floe(pi) {
 			lead.in(ctx.sessionManager.getSessionId(), ctx.cwd);
 		}),
 	);
+	// One that another extension starts has no prompt.
+	on("before_agent_start", (event) => lead.prompted(event.prompt));
 	on("agent_start", () => {
 		end = undefined;
 		lead.work();

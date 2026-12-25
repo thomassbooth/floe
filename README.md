@@ -610,8 +610,8 @@ floe agent install opencode
 floe agent uninstall claude  # takes out what floe put there, and only that
 ```
 
-With these floe also knows the subagents that most of them start, with what each
-was asked to do. A window stays at work while a
+With these floe also knows what you last asked of each agent, which the lists of agents
+show, and the subagents that most of them start, with what each was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts.
@@ -712,7 +712,7 @@ What you see:
   bar shows who is first and what it asks.
 - `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
   asks is beside the list, and `1` to `9` answer it there too. One that asks nothing
-  has what it says it is doing there, and its subagents.
+  has what it says it is doing there, or else what you last asked of it after a `›`, and its subagents.
 - An answer counts only once all of the question has been on the screen, which for
   a long one takes `space` to scroll. For a permission that is the command, or the file and what
   changes in it. What floe cannot show in full, such as several questions at once
@@ -720,7 +720,7 @@ What you see:
   has an answer marked "only in its window", as floe cannot tell exactly what that allows.
 - `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
   under its session, in the order of the sidebar. Beside its name and for how long
-  it has been so are what it asks, why it failed or else what it says it is doing, its branch or directory, and
+  it has been so are what it asks, why it failed or else what it says it is doing or, after a `›`, what you last asked of it, its branch or directory, and
   under it each of its subagents, the finished ones dimmed. A narrow terminal has
   these below each other. With too little room for all, the first and last lines
   count the agents left out, and the machines that are not connected are named at

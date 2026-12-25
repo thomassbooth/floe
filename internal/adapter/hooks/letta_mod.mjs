@@ -2,6 +2,14 @@
 // "floe agent uninstall letta" takes it out again.
 import { spawn } from "node:child_process";
 
+// promptOf leaves out what Letta adds to a prompt, in parts of their own.
+function promptOf(input) {
+	const content = Array.isArray(input) ? input.findLast((m) => m?.role === "user")?.content : undefined;
+	const parts = Array.isArray(content) ? content.map((part) => part?.text) : [content];
+	const own = parts.filter((text) => typeof text === "string" && !/^\s*<[a-z]+[-_][a-z_-]+>/.test(text));
+	return own.join("\n").trim().slice(0, 1000);
+}
+
 // This runs inside Letta, so nothing here may throw, wait, print, keep Letta from
 // ending or change what it does.
 export default function activate(letta) {
@@ -42,13 +50,22 @@ export default function activate(letta) {
 
 	const stops = [];
 	const on = (able, name, tell) => {
-		if (able) stops.push(letta.events.on(name, (event) => void say(event, tell(event))));
+		if (!able) return;
+		stops.push(
+			letta.events.on(name, (event) => {
+				for (const told of [tell(event)].flat()) say(event, told);
+			}),
+		);
 	};
 	const events = letta.capabilities.events ?? {};
 	const call = (event) => ({ call: event.toolCallId ?? undefined, tool: event.toolName });
 	on(events.lifecycle, "conversation_open", () => ({ event: "started" }));
 	// Nothing tells of a turn that is interrupted or fails.
-	on(events.turns, "turn_start", () => ({ event: "turn_started", end_unsaid: true }));
+	on(events.turns, "turn_start", (event) => {
+		const started = { event: "turn_started", end_unsaid: true };
+		const text = promptOf(event.input);
+		return text ? [started, { event: "prompted", text }] : started;
+	});
 	on(events.tools, "tool_start", (event) => ({ event: "tool_started", ...call(event) }));
 	on(events.tools, "tool_end", (event) => ({ event: "tool_ended", ...call(event) }));
 	on(events.turns, "turn_end", (event) => ({

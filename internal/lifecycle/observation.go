@@ -99,6 +99,10 @@ type PromptTaken struct {
 	EndUnsaid bool
 }
 
+// Prompted says what a person last asked of an agent. It starts no turn, since a
+// harness can tell of it before there is one, or of a conversation from before.
+type Prompted struct{ Text string }
+
 // TurnEnded says how a turn ended: Completed, Failed, Interrupted or EndUnknown.
 type TurnEnded struct {
 	How agent.TurnState
@@ -200,6 +204,7 @@ func (ToolBegan) begins() bool      { return true }
 func (Asked) begins() bool          { return true }
 func (ChildAnnounced) begins() bool { return true }
 func (Ended) begins() bool          { return false }
+func (Prompted) begins() bool       { return false }
 func (TurnEnded) begins() bool      { return false }
 func (ToolEnded) begins() bool      { return false }
 func (Settled) begins() bool        { return false }

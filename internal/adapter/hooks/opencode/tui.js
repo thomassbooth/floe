@@ -50,6 +50,7 @@ function follow(ctx) {
     if (at.type === "session" && learn(at.sessionID)) {
       const root = agent.root(at.sessionID)
       const dir = data.session.get(root)?.location?.directory
+      agent.prompt(root, data.session.message.list?.(root)?.findLast((m) => m.type === "user")?.text)
       agent.show(root, dir && existsSync(dir) ? dir : undefined)
     }
   }

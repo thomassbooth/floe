@@ -40,7 +40,7 @@ var (
 		domain.CameBack{}, domain.PassAnswer{},
 	}
 	claims = []lifecycle.Claim{
-		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.TurnEnded{},
+		lifecycle.Began{}, lifecycle.Ended{}, lifecycle.PromptTaken{}, lifecycle.Prompted{}, lifecycle.TurnEnded{},
 		lifecycle.ToolBegan{}, lifecycle.ToolEnded{}, lifecycle.Asked{}, lifecycle.StillWaits{},
 		lifecycle.Settled{}, lifecycle.ChildAnnounced{}, lifecycle.ChildDescribed{}, lifecycle.ChildrenLeft{},
 		lifecycle.NobodyWaits{}, lifecycle.NowIs{},

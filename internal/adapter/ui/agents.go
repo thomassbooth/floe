@@ -178,11 +178,14 @@ func agentAge(since, now time.Time) string {
 	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
 }
 
-// agentDoing is what the agent says of its work, unless what it asks or why it
-// failed matters more.
+// agentDoing is what the agent says of its work, or else what it was asked to do,
+// marked as such. What it asks or why it failed matters more than either.
 func agentDoing(a domain.Agent) string {
 	if a.State == domain.AgentBlocked || a.Failed {
 		return ""
+	}
+	if a.About == "" && a.Prompt != "" {
+		return "› " + a.Prompt
 	}
 	return a.About
 }

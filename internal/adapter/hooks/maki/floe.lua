@@ -76,7 +76,7 @@ local function show(id)
   send({ event = "SessionFocusChanged", session_id = id, cwd = maki.uv.cwd() })
   local now = session(id)
   if now.works then
-    send({ event = "TurnStart", session_id = id })
+    send({ event = "TurnStart", session_id = id, text = now.text })
   end
   for _, event in pairs(now.asks) do
     if not event.answered then
@@ -110,7 +110,8 @@ local on = {
   end,
   TurnStart = function(data)
     session(data.session_id).works = true
-    say({ event = "TurnStart", session_id = data.session_id })
+    session(data.session_id).text = data.text
+    say({ event = "TurnStart", session_id = data.session_id, text = data.text })
   end,
   TurnEnd = function(data)
     local said = session(data.session_id).said

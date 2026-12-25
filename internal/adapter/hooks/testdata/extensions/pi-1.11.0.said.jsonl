@@ -1,4 +1,5 @@
 {"conversation":"s1","event":"started","dir":"/tmp"}
+{"conversation":"s1","event":"prompted","text":"Fix the login"}
 {"conversation":"s1","event":"turn_started","turn":"1"}
 {"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_1","tool":"bash"}
 {"conversation":"s1","event":"asked","turn":"1","request":"ask-1","kind":"input","text":"Allow make?"}
