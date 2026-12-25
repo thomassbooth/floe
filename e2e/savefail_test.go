@@ -10,7 +10,7 @@ import (
 
 func TestTheUserIsToldOnceWhenSessionsStopBeingSaved(t *testing.T) {
 	state := t.TempDir()
-	tm := launchWith(t, options{w: 160, h: 30, state: state})
+	tm := launchWith(t, options{w: 320, h: 30, state: state})
 	tm.waitPrompts(1)
 	waitSaved(t, state, 1)
 
