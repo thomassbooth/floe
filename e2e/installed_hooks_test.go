@@ -123,7 +123,7 @@ func TestLettaTellsWhatItDoes(t *testing.T) {
 	for i, line := range strings.Split(strings.TrimSpace(string(said)), "\n") {
 		tm.play("1", playerRequest{Tell: line})
 		// The second conversation comes in at rest.
-		tm.waitStatusOf("1:1", "letta  "+[]string{"idle", "working", "working", "working", "done", "done", "working"}[i])
+		tm.waitStatusOf("1:1", "letta  "+[]string{"idle", "working", "working", "working", "working", "done", "done", "working"}[i])
 	}
 }
 

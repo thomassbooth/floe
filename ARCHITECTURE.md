@@ -692,6 +692,13 @@ repository and checkout each agent's `Path` is in. What each is doing is
 conversation clears. It is quoted, and introduced as information rather
 than instructions, since one agent's words end up in another's context.
 
+Only Claude Code is told to describe itself. Of any agent whose hooks pass on what the
+user typed, `lifecycle.Prompted` keeps the last of that for its conversation, and
+`Agent.Prompt` shows it where there is no `About`. It stays out of what other agents
+and scripts are told, as nobody wrote it for them. It starts no turn and
+does not count as a sign that an agent tells of its turns: MastraCode says it before
+the run, and its older versions say nothing of that.
+
 ### From the model to clients
 
 What a window shows is a level, and the events of the model are edges. Each

@@ -33,6 +33,7 @@ var MastraCommand = quietHook(harness.MastraCode)
 // passes over ones it does not know, so they need no version.
 var mastraEvents = []string{
 	"SessionStart",
+	"UserPromptSubmit",
 	"AgentStart",
 	"PreToolUse",
 	"PostToolUse",

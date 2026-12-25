@@ -1,10 +1,13 @@
 {"event":"started"}
 {"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"prompted","conversation":"ses_a","text":"Fix the login"}
 {"event":"turn_started","conversation":"ses_a"}
 {"event":"turn_ended","conversation":"ses_a"}
 {"event":"started","conversation":"ses_b","dir":"/"}
+{"event":"prompted","conversation":"ses_b","text":"Map the code"}
 {"event":"turn_started","conversation":"ses_b"}
 {"event":"turn_ended","conversation":"ses_b","how":"completed"}
 {"event":"started","conversation":"ses_a","dir":"/"}
+{"event":"prompted","conversation":"ses_a","text":"Fix the login"}
 {"event":"turn_started","conversation":"ses_a"}
 {"event":"turn_ended","conversation":"ses_a","how":"completed"}

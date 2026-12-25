@@ -256,6 +256,17 @@ func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
 	if text := c.text(); !strings.Contains(text, "• find the callers") {
 		t.Errorf("without its subagent:\n%s", text)
 	}
+	// What it was asked stands in for a sentence of its own.
+	busy.Prompt = "tidy up the parser"
+	c, _ = asking(t, 120, 30, busy)
+	if text := c.text(); !strings.Contains(text, about) || strings.Contains(text, busy.Prompt) {
+		t.Errorf("with both:\n%s", text)
+	}
+	busy.About = ""
+	c, _ = asking(t, 120, 30, busy)
+	if text := c.text(); !strings.Contains(text, "› "+busy.Prompt) {
+		t.Errorf("with only a prompt:\n%s", text)
+	}
 	c, _ = asking(t, 120, 30, domain.Agent{Kind: "claude"})
 	if text := c.text(); !strings.Contains(text, "It has not said what it is working on.") {
 		t.Errorf("one that said nothing:\n%s", text)

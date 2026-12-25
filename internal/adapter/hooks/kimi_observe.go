@@ -22,6 +22,9 @@ type KimiInput struct {
 	AgentID string `json:"agent_id"`
 	// TurnID counts the turns of that agent. Tool calls and failures leave it out.
 	TurnID *int `json:"turn_id"`
+	// Prompt is what a turn started with, and PromptFrom is "user" for a person's.
+	Prompt     string `json:"prompt"`
+	PromptFrom string `json:"origin_kind"`
 	// Raw, so a tool's payload that does not fit never spoils the rest.
 	ToolName   string          `json:"tool_name"`
 	ToolCallID string          `json:"tool_call_id"`
@@ -114,6 +117,9 @@ func KimiObservations(in KimiInput) []lifecycle.Observation {
 			say(lifecycle.Began{})
 		} else {
 			say(lifecycle.PromptTaken{})
+			if in.PromptFrom == "user" {
+				sayPrompt(say, in.Prompt)
+			}
 		}
 	case "PreToolUse":
 		say(lifecycle.ToolBegan{Call: call, Tool: in.ToolName})

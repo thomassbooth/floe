@@ -1,5 +1,6 @@
 {"conversation":"agent-1/default","event":"started"}
 {"conversation":"agent-1/default","event":"turn_started","end_unsaid":true}
+{"conversation":"agent-1/default","event":"prompted","text":"build it"}
 {"conversation":"agent-1/default","event":"tool_started","call":"c1","tool":"Bash"}
 {"conversation":"agent-1/default","event":"tool_ended","call":"c1","tool":"Bash"}
 {"conversation":"agent-1/default","event":"turn_ended","how":"completed","said":"Built."}

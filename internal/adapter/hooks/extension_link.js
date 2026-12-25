@@ -161,6 +161,9 @@ function follow(link) {
 			conversation = id;
 			say({ event: "started", dir: absolute(dir) });
 		},
+		prompted(text) {
+			if (brief(text)) say({ event: "prompted", text: brief(text) });
+		},
 		work() {
 			if (turn !== undefined) return;
 			turn = `${turns}-${++count}`;

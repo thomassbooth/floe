@@ -51,6 +51,7 @@ type geminiInput struct {
 	Response     string          `json:"prompt_response"`
 	SessionID    string          `json:"session_id"`
 	Dir          string          `json:"cwd"`
+	Prompt       string          `json:"prompt"`
 	ToolName     string          `json:"tool_name"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	Notification string          `json:"notification_type"`
@@ -77,6 +78,7 @@ func readGemini(data []byte) (Report, error) {
 		// prompt before the last turn is over.
 		say(lifecycle.TurnEnded{How: agent.EndUnknown})
 		say(lifecycle.PromptTaken{EndUnsaid: true})
+		sayPrompt(say, in.Prompt)
 	case "BeforeTool":
 		say(lifecycle.Settled{Request: geminiDialogs})
 		say(lifecycle.ToolBegan{Call: in.call(), Tool: in.ToolName})

@@ -186,6 +186,7 @@ func TestEveryObservationCrosses(t *testing.T) {
 		lifecycle.Began{Kind: "Explore", Call: "t1"},
 		lifecycle.Ended{Reason: agent.Crashed},
 		lifecycle.PromptTaken{},
+		lifecycle.Prompted{Text: "Fix the login"},
 		lifecycle.TurnEnded{How: agent.Failed, Why: "overloaded"},
 		lifecycle.ToolBegan{Call: "t1", Tool: "Bash", Mark: "m"},
 		lifecycle.ToolEnded{Call: "t1"},

@@ -67,6 +67,7 @@ type copilotInput struct {
 	SessionID       string          `json:"session_id"`
 	SessionCamel    string          `json:"sessionId"`
 	Dir             string          `json:"cwd"`
+	Prompt          string          `json:"prompt"`
 	Transcript      string          `json:"transcript_path"`
 	TranscriptCamel string          `json:"transcriptPath"`
 	Reason          string          `json:"reason"`
@@ -148,6 +149,7 @@ func (in copilotInput) observations() []lifecycle.Observation {
 		who.Conversation = in.SessionID
 		// Nothing tells of a turn that is interrupted.
 		say(lifecycle.PromptTaken{EndUnsaid: true})
+		sayPrompt(say, in.Prompt)
 	case "PreToolUse":
 		var t copilotToolInput
 		_ = json.Unmarshal(in.ToolInput, &t)

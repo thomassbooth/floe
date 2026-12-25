@@ -1,8 +1,8 @@
 {"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/","title":"New session"}}}
-{"prompt":"ses_a"}
+{"prompt":"ses_a","text":"Fix the login"}
 {"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
 {"id":"evt_1","type":"session.created","properties":{"sessionID":"ses_b","info":{"id":"ses_b","directory":"/","title":"New session"}}}
-{"prompt":"ses_b"}
+{"prompt":"ses_b","text":"Map the code"}
 {"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_b","status":{"type":"busy"}}}
 {"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
 {"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
@@ -10,7 +10,7 @@
 {"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_b","info":{"id":"msg_1","sessionID":"ses_b","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
 {"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_b","status":{"type":"idle"}}}
 {"id":"evt_1","type":"session.idle","properties":{"sessionID":"ses_b"}}
-{"prompt":"ses_a","synthetic":true}
+{"prompt":"ses_a","text":"A task is over","synthetic":true}
 {"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
 {"id":"evt_1","type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
 {"id":"evt_1","type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}

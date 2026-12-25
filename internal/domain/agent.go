@@ -90,6 +90,9 @@ type Agent struct {
 	// About is the agent's own sentence on what it is doing, for the user and
 	// for other agents, whom a window's short name tells too little.
 	About string
+	// Prompt is what a person last asked of it, or "" if its harness does not
+	// tell. It is for the user alone: other agents are only told About.
+	Prompt string
 	// Tasks are its subagents, oldest first: those running and those
 	// that finished a short while ago.
 	Tasks []Task
@@ -102,7 +105,7 @@ type Agent struct {
 func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
-		a.About == b.About && a.Question.Same(b.Question) &&
+		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) &&
 		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal)
 }
 
@@ -175,6 +178,7 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	old := w.Agent
 	next.Since, next.Unseen, next.About = old.Since, old.Unseen, old.About
 	next.Kind = CleanAgentText(next.Kind, maxAgentKind)
+	next.Prompt = CleanAgentText(next.Prompt, maxAgentAbout)
 	// The path is kept as it is, since a shortened one leads nowhere.
 	next.Branch = CleanAgentText(next.Branch, maxAgentPlace)
 	next.Dir = CleanAgentText(next.Dir, maxAgentPlace)

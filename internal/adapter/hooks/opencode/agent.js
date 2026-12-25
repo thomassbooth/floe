@@ -144,7 +144,14 @@ export function createAgent(kind, { answers = false } = {}) {
     }
     floe.write(line)
   }
-  const begun = () => floe.write({ event: "started", conversation: shown, dir })
+  const begun = () => {
+    floe.write({ event: "started", conversation: shown, dir })
+    prompted()
+  }
+  const prompted = () => {
+    const text = sessions.get(shown)?.prompt
+    if (text) floe.write({ event: "prompted", conversation: shown, text })
+  }
 
   // update tells of all that floe does not know to be at work.
   const update = () => {
@@ -229,6 +236,14 @@ export function createAgent(kind, { answers = false } = {}) {
     know(id, { parent, kind, about }) {
       Object.assign(session(id), { known: true, parent, kind, about: cut(about) })
       update()
+    },
+    // prompt takes in what the user last asked for in a session.
+    prompt(id, text) {
+      text = cut(text)
+      const s = session(id)
+      if (!text || s.prompt === text) return
+      s.prompt = text
+      if (id === shown) prompted()
     },
     // show says which root session the window shows, if any, and where that works.
     show(id, where) {

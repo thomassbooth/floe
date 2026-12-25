@@ -45,6 +45,7 @@ type droidInput struct {
 	SessionID    string `json:"session_id"`
 	Dir          string `json:"cwd"`
 	Transcript   string `json:"transcript_path"`
+	Prompt       string `json:"prompt"`
 	Source       string `json:"source"`
 	Reason       string `json:"reason"`
 	Message      string `json:"message"`
@@ -113,6 +114,12 @@ func readDroid(data []byte) (Report, error) {
 		return r, nil
 	}
 	r.Dir = dir
-	r.Observations = []lifecycle.Observation{{Who: who, What: what}}
+	say := func(what lifecycle.Claim) {
+		r.Observations = append(r.Observations, lifecycle.Observation{Who: who, What: what})
+	}
+	say(what)
+	if in.Event == "UserPromptSubmit" {
+		sayPrompt(say, in.Prompt)
+	}
 	return r, nil
 }

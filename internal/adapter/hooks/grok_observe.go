@@ -44,6 +44,9 @@ func GrokObservations(in GrokInput) []lifecycle.Observation {
 	switch in.Event {
 	case "UserPromptSubmit":
 		t.say(lifecycle.PromptTaken{})
+		if t.who.Child == "" {
+			sayPrompt(t.say, in.PromptText)
+		}
 	case "PreToolUse":
 		// It gets calls ready one by one, each of which may wait for permission. So
 		// that for the last one was given, which no hook tells.

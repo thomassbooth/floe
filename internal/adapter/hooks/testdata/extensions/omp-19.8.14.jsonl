@@ -1,4 +1,5 @@
 {"on":"session_start","answers":true,"agent":{"kind":"main"},"event":{"type":"session_start"}}
+{"on":"before_agent_start","event":{"type":"before_agent_start","reason":"prompt","prompt":"Say hi"}}
 {"on":"agent_start","event":{"type":"agent_start"}}
 {"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"call-1","toolName":"bash","args":{"command":"echo hi"},"intent":"run it"}}
 {"on":"tool_approval_requested","event":{"type":"tool_approval_requested","sessionId":"s1","approvalId":"approval-2","toolName":"bash","toolCallId":"call-1","approvalMode":"always-ask","safetyChecks":false,"prompt":{"full":"Allow tool: bash\nCommand: echo hi","compact":"Allow tool: bash\nCommand: echo hi","shellCommand":"echo hi","session":"Approve bash for this session"},"answerable":true}}

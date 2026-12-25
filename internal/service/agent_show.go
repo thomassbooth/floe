@@ -114,7 +114,7 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 	return domain.Agent{
 		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state, Failed: failed, Message: message,
 		Branch: s.seen.branch, Dir: s.seen.dir, Path: s.seen.path,
-		Tasks: s.listed(now), Question: question,
+		Prompt: s.life.Prompt(lead), Tasks: s.listed(now), Question: question,
 	}, afresh
 }
 

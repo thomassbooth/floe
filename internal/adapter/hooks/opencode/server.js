@@ -171,7 +171,10 @@ export const createPlugin = (kind, asks) => ({
       // What a plugin or a subagent's result puts in is not from the user.
       "chat.message": async ({ sessionID }, { parts }) =>
         quietly(() => {
-          if (!parts.every((part) => part.synthetic) && !agent.get(sessionID)?.parent) show(sessionID)
+          const own = parts.filter((part) => !part.synthetic)
+          if (!own.length || agent.get(sessionID)?.parent) return
+          agent.prompt(sessionID, own.map((part) => part.text).filter(Boolean).join("\n"))
+          show(sessionID)
         }),
       // A call runs only after this, so it is known before it asks for anything.
       // Another plugin can still change the input, but only in place.

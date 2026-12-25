@@ -33,6 +33,7 @@ const sides = {
     const of = (requests) => ({ list: (id) => [...requests.values()].filter((r) => r.sessionID === id) })
     const root = (id) => (sessions.get(id)?.parentID ? root(sessions.get(id).parentID) : id)
     const messages = new Map()
+    const prompts = new Map()
     const reply = (requests, id, input, event) => {
       if (process.env.REPLIES) appendFileSync(process.env.REPLIES, JSON.stringify(input) + "\n")
       if (!requests.has(id)) return Promise.reject({ _tag: "PermissionNotFoundError", message: "not found" })
@@ -74,7 +75,7 @@ const sides = {
           sync: async () => {},
           status: (id) => (running.has(id) ? "running" : "idle"),
           family: (id) => [...sessions.keys()].filter((other) => root(other) === id),
-          message: { get: (session, id) => messages.get(session + id), sync: async () => {} },
+          message: { list: (id) => prompts.get(id) ?? [], get: (session, id) => messages.get(session + id), sync: async () => {} },
           permission: of(asked.permission),
           form: of(asked.form),
         },
@@ -83,6 +84,7 @@ const sides = {
     return async (line) => {
       if (line.results) return results(line.results)
       if (line.route) route = line.route
+      else if (line.user) prompts.set(line.user, [...(prompts.get(line.user) ?? []), { type: "user", text: line.text }, { type: "assistant" }])
       else if (line.message) messages.set(line.session + line.message.id, line.message)
       else take(line)
       if (line.type && !line.lost) listener({ details: line })
@@ -116,7 +118,7 @@ const sides = {
       if (line.hook) return hooks[line.hook](line.input, line.output)
       if (line.type?.endsWith(".asked") && !line.unknown) asked.add(line.properties.id)
       return line.prompt
-        ? hooks["chat.message"]?.({ sessionID: line.prompt }, { parts: [{ type: "text", synthetic: line.synthetic }] })
+        ? hooks["chat.message"]?.({ sessionID: line.prompt }, { parts: [{ type: "text", text: line.text, synthetic: line.synthetic }] })
         : hooks.event?.({ event: line })
     }
   },

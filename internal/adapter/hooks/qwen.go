@@ -121,6 +121,7 @@ func readQwen(data []byte) (Report, error) {
 	case "UserPromptSubmit":
 		// Only its usual interface tells when it comes to rest.
 		say(lifecycle.PromptTaken{EndUnsaid: true})
+		sayPrompt(say, in.Prompt)
 	case "Stop":
 		say(lifecycle.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 		if running, ok := in.running(); ok {

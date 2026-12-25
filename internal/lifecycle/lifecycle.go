@@ -26,6 +26,7 @@ type Lifecycle struct {
 	turns     map[agent.ID]*turnTracker
 	announced map[agent.ID]*announcements
 	details   map[agent.ID]Details
+	prompts   map[agent.ID]prompt
 	// horizon is the time before which nothing is remembered to judge news by.
 	horizon time.Time
 }
@@ -38,6 +39,7 @@ func New() *Lifecycle {
 		turns:     make(map[agent.ID]*turnTracker),
 		announced: make(map[agent.ID]*announcements),
 		details:   make(map[agent.ID]Details),
+		prompts:   make(map[agent.ID]prompt),
 	}
 }
 
@@ -135,6 +137,7 @@ func (l *Lifecycle) forget(gone map[agent.ID]bool) {
 		delete(l.turns, id)
 		delete(l.announced, id)
 		delete(l.details, id)
+		delete(l.prompts, id)
 	}
 }
 
@@ -328,6 +331,8 @@ func (s *step) take(r *run, o Observation) error {
 		return s.nowIs(r, o, what)
 	case PromptTaken:
 		return s.begin(r, o, false)
+	case Prompted:
+		return s.prompted(r, o, what)
 	case TurnEnded:
 		if t.end(o, what) {
 			return s.endTurn(r, what)
