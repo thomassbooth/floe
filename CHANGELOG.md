@@ -3,6 +3,21 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.19.0](https://github.com/thomassbooth/floe/releases/tag/v0.19.0) - 2026-12-25
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.19.0 -->
+
+### Changes
+* Answer OpenCode's permissions and questions by @thomassbooth in https://github.com/thomassbooth/floe/pull/114
+* Answer Codex when it asks to run a command by @thomassbooth in https://github.com/thomassbooth/floe/pull/115
+* Answer Grok's commands and questions by @thomassbooth in https://github.com/thomassbooth/floe/pull/116
+* Answer MastraCode's approvals and questions by @thomassbooth in https://github.com/thomassbooth/floe/pull/117
+* Answer Kimi Code's commands, edits and questions by @thomassbooth in https://github.com/thomassbooth/floe/pull/118
+* Follow Maki, and answer its prompts and questions by @thomassbooth in https://github.com/thomassbooth/floe/pull/119
+* Answer Kilo Code's permissions and questions by @thomassbooth in https://github.com/thomassbooth/floe/pull/120
+* Answer OMP's approvals and plans by @thomassbooth in https://github.com/thomassbooth/floe/pull/121
+* Answer Qwen Code and Gemini CLI by @thomassbooth in https://github.com/thomassbooth/floe/pull/122
+
 ## [v0.18.0](https://github.com/thomassbooth/floe/releases/tag/v0.18.0) - 2026-12-24
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.18.0 -->
