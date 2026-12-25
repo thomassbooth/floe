@@ -63,7 +63,7 @@ func cellUnder(mouse tea.Mouse) domain.Point {
 // capture sends a press, its drag and its release to one window's program,
 // even if the mouse leaves the window on the way.
 type capture struct {
-	window  domain.WindowID
+	of      windowRef
 	content domain.Rect
 	button  domain.MouseButton
 }
@@ -78,3 +78,5 @@ func (c *capture) release(m *Model, mouse tea.Mouse) tea.Cmd {
 }
 
 func (c *capture) cancel() bool { return false }
+
+func (c *capture) window() (windowRef, bool) { return c.of, true }

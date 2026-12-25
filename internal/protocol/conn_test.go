@@ -70,9 +70,9 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.ToggleMaximize{ID: 1},
 		domain.SnapWindow{ID: 1, Zone: domain.ZoneRight},
 		domain.Tidy{},
-		domain.CloseWindow{ID: 5},
+		domain.CloseWindow{Session: 2, ID: 5},
 		domain.SendKey{Key: domain.Key{Code: 'é', Text: "é", Mod: domain.ModAlt}, Window: 2},
-		domain.SendMouse{Window: 1, Event: domain.MouseEvent{Action: domain.MouseWheel, Button: domain.WheelUp, X: 3, Y: 4, Mod: domain.ModShift}},
+		domain.SendMouse{Session: 2, Window: 1, Event: domain.MouseEvent{Action: domain.MouseWheel, Button: domain.WheelUp, X: 3, Y: 4, Mod: domain.ModShift}},
 		domain.Paste{Text: "pasted\ntext"},
 		domain.MinimizeWindow{ID: 3},
 		domain.RestoreMinimized{},
@@ -337,6 +337,37 @@ func TestReceiveReportsEOFWhenClosed(t *testing.T) {
 	_ = a.Close()
 	if _, err := b.Receive(); !errors.Is(err, io.EOF) {
 		t.Fatalf("err = %v, want EOF", err)
+	}
+}
+
+// A window's number alone would mean another window once the client is shown
+// another session.
+func TestEveryCommandThatNamesAWindowNamesItsSession(t *testing.T) {
+	// A script's are inside a Scripted, which names the session, and
+	// ShowWindow goes to the one it names.
+	elsewhere := []string{"CreateWindow", "SendKeys", "RunCommand", "ShowWindow"}
+	for _, cmd := range commands {
+		v := reflect.New(reflect.TypeOf(cmd)).Elem()
+		names := false
+		for i := range v.NumField() {
+			if f := v.Field(i); f.Type() == reflect.TypeFor[domain.WindowID]() {
+				f.SetInt(3)
+				names = true
+			}
+		}
+		name := v.Type().Name()
+		if !names || slices.Contains(elsewhere, name) {
+			continue
+		}
+		session := v.FieldByName("Session")
+		if !session.IsValid() {
+			t.Errorf("%s has no Session", name)
+			continue
+		}
+		session.SetInt(7)
+		if in, id, ok := domain.WindowOf(v.Interface().(domain.Command)); !ok || in != 7 || id != 3 {
+			t.Errorf("WindowOf(%s) = session %d, window %d, %v", name, in, id, ok)
+		}
 	}
 }
 

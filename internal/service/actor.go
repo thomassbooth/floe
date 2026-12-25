@@ -325,8 +325,12 @@ func (s *Service) killSession(id domain.SessionID) error {
 }
 
 // applyTo handles commands that start or stop programs or reach beyond the
-// session; the rest only rearrange windows and go to the domain.
+// session; the rest only rearrange windows and go to the domain. None of
+// them reaches a window of sess that was named as another session's.
 func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
+	if in, _, ok := domain.WindowOf(cmd); ok && in != 0 && in != sess.ID() {
+		return domain.ErrOtherSession
+	}
 	var err error
 	switch c := cmd.(type) {
 	case domain.RenameSession:

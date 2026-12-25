@@ -48,7 +48,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	}
 	if t.part == partContent && m.wantsMouse(t.window) {
 		m.focus(id)
-		c := &capture{window: id, content: t.window.Content, button: mouseButtons[mouse.Button]}
+		c := &capture{of: m.refTo(t.window), content: t.window.Content, button: mouseButtons[mouse.Button]}
 		m.begin(c)
 		m.forward(c, domain.MousePress, mouse)
 		return nil
@@ -73,11 +73,11 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 			m.begin(s)
 		}
 	case partClose:
-		m.backend.Apply(domain.CloseWindow{ID: id})
+		m.backend.Apply(domain.CloseWindow{Session: m.snap.Session, ID: id})
 	case partMaximize:
-		m.backend.Apply(domain.ToggleMaximize{ID: id})
+		m.backend.Apply(domain.ToggleMaximize{Session: m.snap.Session, ID: id})
 	case partMinimize:
-		m.backend.Apply(domain.MinimizeWindow{ID: id})
+		m.backend.Apply(domain.MinimizeWindow{Session: m.snap.Session, ID: id})
 	case partTitle:
 		switch {
 		case arranging:
@@ -87,7 +87,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 		}
 	case partEdge:
 		if arranging {
-			m.begin(resizeDrag(t.window, t.edges, p))
+			m.begin(m.resizeDrag(t.window, t.edges, p))
 		}
 	}
 	return nil
@@ -96,7 +96,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 // focus also abandons a half-typed key sequence, such as a pressed prefix.
 func (m *Model) focus(id domain.WindowID) {
 	m.keys.Reset()
-	m.backend.Apply(domain.FocusWindow{ID: id})
+	m.backend.Apply(domain.FocusWindow{Session: m.snap.Session, ID: id})
 }
 
 func (m Model) arranging() bool {
@@ -142,7 +142,7 @@ func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseB
 				m.promptWindowName(tab.window)
 			}
 		case tea.MouseMiddle:
-			m.backend.Apply(domain.CloseWindow{ID: tab.window.ID})
+			m.backend.Apply(domain.CloseWindow{Session: m.snap.Session, ID: tab.window.ID})
 		}
 		return nil
 	}
@@ -160,7 +160,7 @@ func (m Model) wantsMouse(w domain.WindowView) bool {
 // forward clamps the position to the window's content.
 func (m *Model) forward(c *capture, action domain.MouseAction, mouse tea.Mouse) {
 	r := c.content
-	m.backend.Apply(domain.SendMouse{Window: c.window, Event: domain.MouseEvent{
+	m.backend.Apply(domain.SendMouse{Session: c.of.session, Window: c.of.id, Event: domain.MouseEvent{
 		Action: action,
 		Button: c.button,
 		X:      min(max(mouse.X-r.X, 0), max(r.W-1, 0)),

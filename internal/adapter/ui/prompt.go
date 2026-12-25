@@ -31,6 +31,15 @@ type prompt struct {
 	err string
 	// suggested is nil in a prompt that has nothing to choose from.
 	suggested *suggestions
+	// of is nil in a prompt that is not about a window.
+	of *windowRef
+}
+
+func (p *prompt) window() (windowRef, bool) {
+	if p.of == nil {
+		return windowRef{}, false
+	}
+	return *p.of, true
 }
 
 func newPrompt(label, initial string, submit func(string) domain.Command) *prompt {

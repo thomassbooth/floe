@@ -128,7 +128,7 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	b := roundedBorder
 	d, dragging := m.windowDrag()
 	switch {
-	case dragging && d.window == w.ID:
+	case dragging && d.of.id == w.ID:
 		b = heavyBorder
 	case m.arranging():
 		b = dashedBorder
