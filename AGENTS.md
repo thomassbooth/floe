@@ -88,6 +88,9 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
   never touch your real settings, sessions or server. Use `launch` or
   `launchWith` in `e2e/e2e_test.go` rather than starting floe another way.
   They stop the test's server afterwards, and fail the test if it will not.
+- Start each end-to-end test with `t.Parallel()`, or the suite takes minutes
+  longer. Leave it out only of one that measures a delay or watches an
+  animation: Go runs those by themselves, before the rest.
 - Write the scripts that end-to-end tests run with `writeProgram`. macOS scans
   each new executable when it first runs, which can take many seconds.
 - Service tests use the fake host in `internal/service/harness_test.go`.

@@ -65,6 +65,17 @@ func (tm *term) mustFloe(args ...string) string {
 	return r.stdout
 }
 
+// report has the agent in pane say its state from outside its window, whose
+// program goes on. Only after hold does the agent last.
+func (tm *term) report(pane int, args ...string) {
+	tm.t.Helper()
+	cmd := exec.Command(binary, append([]string{"agent", "report"}, args...)...)
+	cmd.Env = append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		tm.t.Fatalf("report %v: %v: %s", args, err, out)
+	}
+}
+
 func (tm *term) expectExit(code int, says string, args ...string) {
 	tm.t.Helper()
 	r := tm.floe("", args...)
@@ -104,8 +115,8 @@ func TestAgentListShowsWhatAgentsReport(t *testing.T) {
 	if out := tm.mustFloe("agent", "list"); strings.Count(out, "\n") != 1 {
 		t.Fatalf("with no agents the list should be just its header:\n%s", out)
 	}
-	tm.typeLine(binary + " agent report blocked --kind claude --message 'Allow rm?'; echo code=$?")
-	tm.waitFor("code=0")
+	tm.hold()
+	tm.report(1, "blocked", "--kind", "claude", "--message", "Allow rm?")
 
 	out := tm.mustFloe("agent", "list")
 	if !strings.Contains(out, "1:1") || !strings.Contains(out, "claude  blocked") || !strings.Contains(out, "Allow rm?") {
@@ -122,8 +133,7 @@ func TestAgentListShowsWhatAgentsReport(t *testing.T) {
 	}
 
 	// Once it says it has exited, it is no longer listed.
-	tm.typeLine(binary + " agent report none; echo code2=$?")
-	tm.waitFor("code2=0")
+	tm.report(1, "none")
 	if out := tm.mustFloe("agent", "list"); strings.Contains(out, "1:1") {
 		t.Fatalf("the agent should be gone:\n%s", out)
 	}
@@ -208,15 +218,14 @@ func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
-	tm.waitFor("code=0")
+	tm.hold()
+	tm.report(1, "idle", "--kind", "claude")
 
 	tm.expectExit(124, "timed out waiting for 1:1 to be working", "agent", "wait", "1:1", "--until", "working", "--timeout", "200ms")
 
 	done := make(chan ran, 1)
 	go func() { done <- tm.floe("", "agent", "wait", "1", "--until", "working", "--timeout", "10s") }()
-	tm.typeLine(binary + " agent report working --kind claude; echo code2=$?")
-	tm.waitFor("code2=0")
+	tm.report(1, "working", "--kind", "claude")
 	select {
 	case r := <-done:
 		if r.code != 0 {
@@ -273,8 +282,8 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
-	tm.waitFor("code=0")
+	tm.hold()
+	tm.report(1, "idle", "--kind", "claude")
 
 	next := tm.agentEvents()
 
@@ -282,11 +291,11 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 	if ev := next(); ev["target"] != "1:1" || ev["state"] != "idle" {
 		t.Fatalf("first event: %v", ev)
 	}
-	tm.typeLine(binary + " agent report blocked --kind claude --message 'May I?'")
+	tm.report(1, "blocked", "--kind", "claude", "--message", "May I?")
 	if ev := next(); ev["state"] != "blocked" || ev["message"] != "May I?" {
 		t.Fatalf("second event: %v", ev)
 	}
-	tm.typeLine(binary + " agent report none")
+	tm.report(1, "none")
 	if ev := next(); ev["state"] != "none" {
 		t.Fatalf("third event: %v", ev)
 	}
