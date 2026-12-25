@@ -569,7 +569,9 @@ in `agentdialog` for the kind of agent the dialog was read from; without one,
 nothing the agent asks can be answered from outside. A dialog that fits a
 subagent's call gives none, as does one that names a subagent, but the window is
 blocked all the same. An option whose reach the dialog does not tell for certain is
-in the question as `InWindow`: it keeps its number, but floe does not pick it. Once floe has typed an answer it takes the request for
+in the question as `InWindow`: it keeps its number, but floe does not pick it. Where the row to type in
+shows words of the agent's own while it is empty, the driver puts them in the
+question as `EmptyText`, and no typed answer may start with them. Once floe has typed an answer it takes the request for
 settled, as no hook says so before the call is over.
 
 `AnswerAgent` answers it (`service/answers.go`). The driver's `Plan` works
@@ -793,7 +795,9 @@ Agent         a logical worker, and who spawned it
 `internal/lifecycle` feeds that model. An adapter puts what it hears or sees
 in the words of an `Observation` (who, when, which turn, and a claim such as
 `TurnEnded`), leaving out its harness's quirks but not judging what it means.
-Then:
+One without a claim, or whose claim says nothing that can have happened, such as
+an end without a reason, is refused as `ErrInvalid` before anything is changed:
+clients send these, and a mistake in one must not reach the model. Then:
 
 - The correlator says whose it is. A process, by its PID and start time, is one
   execution, unless the adapter says that several agents share it, as in a

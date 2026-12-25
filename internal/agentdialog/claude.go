@@ -10,6 +10,9 @@ import (
 // claude knows the dialogs of Claude Code.
 type claude struct{}
 
+// claudeEmpty starts the row to type in while nothing is typed there.
+const claudeEmpty = "Type something"
+
 // claudePlan goes by how the dialogs take keys: a digit picks an option and
 // moves on to the next question or, where several can be picked, ticks or
 // unticks it; there, a last row below the options moves on. Several questions
@@ -35,7 +38,7 @@ func (claude) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question, bo
 	if d.Action != domain.CallAsk || !distinct(c.Items) {
 		return nil, false
 	}
-	q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: c.Items}
+	q := &domain.Question{ID: questionID(c.ID), Kind: domain.QuestionChoice, Items: typedOver(claudeEmpty, c.Items)}
 	return q, shownIn(q, d)
 }
 
@@ -186,7 +189,7 @@ func typedIn(it domain.QuestionItem, a domain.Answer, d domain.Dialog) bool {
 // begunIn reports whether that row holds anything else.
 func begunIn(it domain.QuestionItem, a domain.Answer, d domain.Dialog) bool {
 	r, ok := rowOf(d, len(it.Options)+1)
-	if !ok || !it.FreeText || strings.HasPrefix(r.Text, domain.EmptyAnswer) && !r.Checked {
+	if !ok || !it.FreeText || strings.HasPrefix(r.Text, claudeEmpty) && !r.Checked {
 		return false
 	}
 	return a.Text == "" || squash(r.Text) != squash(a.Text)

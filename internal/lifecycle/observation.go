@@ -212,3 +212,26 @@ func (StillWaits) begins() bool     { return false }
 func (NobodyWaits) begins() bool    { return false }
 func (ChildDescribed) begins() bool { return false }
 func (ChildrenLeft) begins() bool   { return false }
+
+// valid reports whether a claim says something that can have happened. One that
+// is missing does not, nor does the zero value of one that tells how something
+// ended or what an agent does, and the wire can carry either.
+func valid(what Claim) bool {
+	switch what := what.(type) {
+	case Ended:
+		return what.Reason > agent.Running && what.Reason <= agent.ExitUnknown
+	case TurnEnded:
+		return what.How >= agent.Completed && what.How <= agent.EndUnknown
+	case NowIs:
+		switch what.Status {
+		case agent.StatusIdle, agent.StatusWorking, agent.StatusNeedsInput, agent.StatusNeedsPermission, agent.StatusNeedsSomeone:
+			return true
+		}
+		return false
+	case Began, PromptTaken, Prompted, ToolBegan, ToolEnded, Asked, StillWaits, Settled, NobodyWaits,
+		ChildAnnounced, ChildDescribed, ChildrenLeft:
+		return true
+	}
+	// A pointer to a claim is one as well, by its methods, and nothing takes it.
+	return false
+}

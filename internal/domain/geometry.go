@@ -1,5 +1,6 @@
 // Package domain holds floe's core model: sessions, windows, layout,
-// commands and events. It does no IO and imports nothing.
+// commands and events. It does no IO. Of floe's other packages it imports only
+// lifecycle, for what is observed of agents.
 package domain
 
 // Point is a cell position, with X growing right and Y growing down.

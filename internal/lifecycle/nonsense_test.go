@@ -94,7 +94,7 @@ func bearNonsense(seed uint64, steps int) (rested int, wrong string) {
 	for i := range steps {
 		o := nonsense(rng, float64(i))
 		fmt.Fprintf(&log, "%v %+v %q %#v\n", o.At.Sub(epoch).Seconds(), o.Who, o.Turn, o.What)
-		if _, err := l.Observe(o); err != nil && !errors.Is(err, ErrLate) && !errors.Is(err, ErrUnknown) &&
+		if _, err := l.Observe(o); err != nil && !errors.Is(err, ErrLate) && !errors.Is(err, ErrUnknown) && !errors.Is(err, ErrInvalid) &&
 			!errors.Is(err, agent.ErrDiffers) { // one call with two tools
 			return fail("%v", err)
 		}
