@@ -83,6 +83,8 @@ type ToolCall struct {
 	// New is the command, the new file's content or, for CallEdit, the text
 	// that replaces Old. For CallUse it is what the agent asks and shows.
 	Old, New string
+	// Note says what else a CallRun does, if the agent's own dialog leaves it out.
+	Note string
 }
 
 // Dialog is a question an agent's window shows, as read from its screen.
@@ -116,9 +118,9 @@ const DialogSubmit = -1
 // its description, which cannot be told apart once wrapped. It has a line break
 // where a wrapped row may or may not have had a space.
 type DialogRow struct {
-	// Number is 0 where the dialog gives none.
+	// Number is zero for a row without one.
 	Number int
-	// Key is the one that the dialog says picks the row, if that is not its number.
+	// Key is what the dialog says picks the row, when that is not its number.
 	Key     string
 	Text    string
 	Checked bool

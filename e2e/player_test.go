@@ -36,7 +36,7 @@ import (
 //	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
-//	permit CMD ask to run a command as Codex does, and show which key answers
+//	permit CMD ask to run a command as Codex or Grok does, and show which key answers
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
 //	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
@@ -287,7 +287,11 @@ func (p *player) do(line string) {
 	case "permit":
 		stty("-icanon", "-echo")
 		p.permits.Store(true)
-		fmt.Printf("\x1b[2J\x1b[H"+codexPermission, rest, rest)
+		card := codexPermission
+		if p.kind == "grok" {
+			card = grokPermission
+		}
+		fmt.Print("\x1b[2J\x1b[H" + strings.ReplaceAll(card, "%s", rest))
 	case "title":
 		fmt.Print("\x1b]0;" + rest + "\a")
 	case "shows":
@@ -311,6 +315,12 @@ func (p *player) do(line string) {
 const codexPermission = "  Would you like to run the following\r\n  command?\r\n\r\n  Environment: local\r\n\r\n  Reason: May I?\r\n\r\n  $ %s\r\n\r\n\r\n" +
 	"› 1. Yes, proceed (y)\r\n  2. Yes, and don't ask again for commands\r\n     that start with `%s` (p)\r\n" +
 	"  3. No, and tell Codex what to do\r\n     differently (esc)\r\n\r\n  Press enter to confirm or esc to cancel"
+
+// grokPermission is the card of Grok Build 1.0.116, captured in a floe window of
+// 70 columns.
+const grokPermission = "    ◆ Make an empty file…  0.6s ⇣11 [↓][stop]\r\n\r\n  ┃\r\n  ┃  ›  Make an empty file\r\n  ┃  │ %s\r\n  ┃  ← widen scope · e edit pattern\r\n" +
+	"  ┃  1 (○) Always allow: %s\r\n  ┃  3 (●) Yes, proceed\r\n  ┃  4 (○) No, reject (type to add feedback)\r\n  ┃  5 (○) Never allow: %s\r\n" +
+	"  ┃    (○) Yes, and don't ask again for anything (always-approve\r\n  ┃        mode)\r\n\r\n  1/5:select  │  Tab:next option  │  ←:scope"
 
 func stty(args ...string) {
 	cmd := exec.Command("stty", args...)

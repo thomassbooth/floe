@@ -52,6 +52,7 @@ var drivers = map[string]Driver{
 	harness.Claude:     claude{},
 	harness.Codex:      codex{},
 	harness.MastraCode: mastraCode{},
+	harness.Grok:       grok{},
 }
 
 // For returns the driver for a kind of agent, if floe can answer its questions.
