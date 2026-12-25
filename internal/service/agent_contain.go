@@ -4,12 +4,14 @@ import (
 	"errors"
 	"log"
 	"runtime/debug"
+
+	"github.com/thomassbooth/floe/internal/domain"
 )
 
 var errAgentsFailed = errors.New("floe failed to take that in: a bug, which its log has more of")
 
-// agentWork does work that only follows what agents do, and reports whether
-// it failed. A bug there must not end the actor, which would end the server
+// agentWork does work that only follows what agents do or types to them, and
+// reports whether it failed. A bug there must not end the actor, which would end the server
 // and every program in every window for the sake of what a sidebar shows.
 // What floe knows of the agents may be wrong afterwards, and it carries on
 // from what it is next told. The layout and what is saved are not touched by
@@ -31,4 +33,20 @@ func (s *Service) agentWork(doing string, work func()) (failed bool) {
 	}()
 	work()
 	return false
+}
+
+// agentRequest is agentWork for work that answers a request, now or later,
+// with reply. Whoever asked is told if it fails first, and is answered once
+// only, as what failed may have kept reply and call it yet.
+func (s *Service) agentRequest(doing string, req request, work func(reply func(domain.Result))) {
+	answered := false
+	reply := func(r domain.Result) {
+		if !answered {
+			answered = true
+			req.answer(r)
+		}
+	}
+	if s.agentWork(doing, func() { work(reply) }) {
+		reply(domain.Result{Err: errAgentsFailed})
+	}
 }

@@ -34,8 +34,10 @@ type fakeHost struct {
 	// unknown holds the panes AtPrompt cannot tell about.
 	unknown map[domain.PaneID]bool
 	// deaf holds the panes whose agents do not read keys yet.
-	deaf    map[domain.PaneID]bool
-	notices *queue.Unbounded[domain.PaneNotice]
+	deaf map[domain.PaneID]bool
+	// promptBug stands for a bug anywhere in typing a prompt to an agent.
+	promptBug bool
+	notices   *queue.Unbounded[domain.PaneNotice]
 	// dialogs are what panes ask, with a version that counts their changes.
 	dialogs map[domain.PaneID]domain.Dialog
 	version uint64
@@ -161,6 +163,9 @@ func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 func (h *fakeHost) Prompt(id domain.PaneID, _, text string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.promptBug {
+		panic("a bug in prompting an agent")
+	}
 	if _, asks := h.dialogs[id]; asks {
 		return false
 	}

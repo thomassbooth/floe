@@ -73,11 +73,11 @@ func (s *Service) Run(ctx context.Context) error {
 		case <-s.agents.due():
 			s.agentWork("as time passed", s.agents.tick)
 		case <-s.answers.due():
-			s.answers.tick()
+			s.agentWork("typing an answer", s.answers.tick)
 		case <-s.replies.due():
-			s.replies.tick()
+			s.agentWork("passing an answer on", s.replies.tick)
 		case <-s.prompts.due():
-			s.prompts.tick()
+			s.agentWork("typing a prompt", s.prompts.tick)
 		case <-s.promptTurns.due():
 			s.agentWork("waiting on a prompt", s.promptTurns.tick)
 		case <-s.host.Notices():
@@ -134,17 +134,21 @@ func (s *Service) handle(req request) {
 			s.seen(req.client)
 		case domain.AnswerAgent:
 			// Its result comes later, once the answer is in.
-			s.answers.start(c, req.answer)
+			s.agentRequest("answering one", req, func(reply func(domain.Result)) {
+				s.answers.start(c, reply)
+			})
 			return
 		case domain.PromptAgent:
-			if c.Ask {
-				if err := s.asks.open(req.client, c); err != nil {
-					req.answer(domain.Result{Err: err})
-					return
+			s.agentRequest("prompting one", req, func(reply func(domain.Result)) {
+				if c.Ask {
+					if err := s.asks.open(req.client, c); err != nil {
+						reply(domain.Result{Err: err})
+						return
+					}
 				}
-			}
-			// Its result may come later, once the agent is ready.
-			s.prompts.start(req.client, c, req.answer)
+				// Its result may come later, once the agent is ready.
+				s.prompts.start(req.client, c, reply)
+			})
 			return
 		}
 		res := s.run(req.client, req.cmd)
@@ -203,7 +207,11 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 		}
 		return res
 	case domain.AnswerPassed:
-		return domain.Result{Err: s.replies.passed(client, c)}
+		var err error
+		if s.agentWork("hearing what came of an answer", func() { err = s.replies.passed(client, c) }) {
+			err = errAgentsFailed
+		}
+		return domain.Result{Err: err}
 	case domain.PastAgents:
 		past := s.past.tell()
 		// Whoever asks is back, and needs no telling.
@@ -541,8 +549,10 @@ func (s *Service) paneOutput() {
 		if !ok {
 			continue
 		}
-		s.answers.advance(p)
-		s.prompts.advance(p)
+		s.agentWork("typing to one", func() {
+			s.answers.advance(p)
+			s.prompts.advance(p)
+		})
 		if s.activity.printed(sess, p) {
 			s.markDirty(sess.ID())
 		}
