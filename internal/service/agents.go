@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
-	"github.com/thomassbooth/floe/internal/agentdialog"
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -104,9 +104,9 @@ func (a *agentService) lead(pane domain.PaneID) agent.ID {
 func (a *agentService) forget(pane domain.PaneID) { delete(a.shows, pane) }
 
 // driver goes by the kind seen on the screen, as the dialog was read for that.
-func (a *agentService) driver(pane domain.PaneID) (agentdialog.Driver, bool) {
+func (a *agentService) driver(pane domain.PaneID) (agentscreen.Driver, bool) {
 	if s := a.shows[pane]; s != nil {
-		return agentdialog.For(s.seen.kind)
+		return agentscreen.DriverFor(s.seen.kind)
 	}
 	return nil, false
 }

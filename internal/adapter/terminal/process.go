@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/thomassbooth/floe/internal/agentscreen"
 )
 
 // foreground returns the foreground process group of a pane's terminal. It
@@ -31,9 +33,9 @@ func foreground(pty *os.File) (int, bool) {
 // program's path, NUL padding, the arguments, then the environment, each
 // NUL-terminated. It is here, not in the macOS file, so every platform
 // tests it.
-func parseProcArgs(raw []byte) (procArgs, bool) {
+func parseProcArgs(raw []byte) (agentscreen.Program, bool) {
 	if len(raw) < 4 {
-		return procArgs{}, false
+		return agentscreen.Program{}, false
 	}
 	argc := int(binary.NativeEndian.Uint32(raw))
 	rest := raw[4:]
@@ -48,16 +50,16 @@ func parseProcArgs(raw []byte) (procArgs, bool) {
 	}
 	exe, ok := next()
 	if !ok {
-		return procArgs{}, false
+		return agentscreen.Program{}, false
 	}
 	rest = bytes.TrimLeft(rest, "\x00")
-	p := procArgs{exe: exe}
+	p := agentscreen.Program{Exe: exe}
 	for range argc {
 		arg, ok := next()
 		if !ok {
-			return procArgs{}, false
+			return agentscreen.Program{}, false
 		}
-		p.args = append(p.args, arg)
+		p.Args = append(p.Args, arg)
 	}
 	var env []string
 	for {
@@ -67,7 +69,7 @@ func parseProcArgs(raw []byte) (procArgs, bool) {
 		}
 		env = append(env, kv)
 	}
-	p.agent = envValue(env, agentEnv)
+	p.Agent = envValue(env, agentscreen.Env)
 	return p, true
 }
 

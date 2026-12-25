@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/agentdialog"
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -49,7 +49,7 @@ type answerService struct {
 type answering struct {
 	// call is the tool call that asks.
 	call  string
-	plan  agentdialog.Plan
+	plan  agentscreen.Plan
 	reply func(domain.Result)
 	begun time.Time
 	// deadline ends it, with a reason that depends on how far it got.
@@ -158,7 +158,7 @@ func (s *answerService) advance(pane domain.PaneID) {
 	}
 	if !shown {
 		a.steady = nil
-		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentscreen.ErrOtherScreen)
 		return
 	}
 	if !d.Equal(a.steady) {
@@ -173,7 +173,7 @@ func (s *answerService) advance(pane domain.PaneID) {
 	}
 	step, err := a.plan.Next(d)
 	switch {
-	case errors.Is(err, agentdialog.ErrOtherScreen):
+	case errors.Is(err, agentscreen.ErrOtherScreen):
 		s.expire(pane, a, err)
 		return
 	case err != nil:
@@ -182,17 +182,17 @@ func (s *answerService) advance(pane domain.PaneID) {
 	}
 	if settled := a.steadyAt.Add(answerSettle); s.now().Before(settled) {
 		s.wake(settled)
-		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentscreen.ErrOtherScreen)
 		return
 	}
 	if _, call := s.agents.question(pane); !a.typed && call != a.call {
 		// A call has come since whose dialog can look the same.
-		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentscreen.ErrOtherScreen)
 		return
 	}
 	if !s.host.TypeAt(pane, version, step.Key, step.Text) {
 		// The screen has changed since, which brings advance back.
-		s.expire(pane, a, agentdialog.ErrOtherScreen)
+		s.expire(pane, a, agentscreen.ErrOtherScreen)
 		return
 	}
 	s.activity.typed(pane)

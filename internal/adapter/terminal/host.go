@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/adapter/process"
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/queue"
@@ -65,7 +66,7 @@ func NewHost(opts Options) *Host {
 // besides those floe knows, and none of those in others, in place of any named
 // before.
 func (h *Host) NameAgents(agents, others []string) {
-	h.watcher.named.Store(&naming{agents: slices.Clone(agents), others: slices.Clone(others)})
+	h.watcher.named.Store(&agentscreen.Naming{Agents: slices.Clone(agents), Others: slices.Clone(others)})
 	h.watcher.wake()
 }
 
@@ -183,12 +184,12 @@ func (h *Host) Dialog(id domain.PaneID) (d domain.Dialog, version uint64, ok boo
 	if !alive {
 		return domain.Dialog{}, 0, false
 	}
-	read, known := dialogReaders[p.agentKind()]
+	driver, known := agentscreen.DriverFor(p.agentKind())
 	if !known {
 		return domain.Dialog{}, 0, false
 	}
 	rows, version := p.screen()
-	if found := read(rows); found != nil {
+	if found := driver.Read(rows); found != nil {
 		return *found, version, true
 	}
 	return domain.Dialog{}, version, false

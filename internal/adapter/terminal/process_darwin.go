@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/thomassbooth/floe/internal/agentscreen"
 )
 
 func processName(pid int) (string, bool) {
@@ -53,10 +55,10 @@ func workingDir(pid int) (string, bool) {
 // processArgs works only for the same user's processes. macOS leaves out
 // the environment of Apple's own programs, such as /bin/sh, so FLOE_AGENT on
 // a shell script is seen only once the script execs the agent.
-func processArgs(pid int) (procArgs, bool) {
+func processArgs(pid int) (agentscreen.Program, bool) {
 	raw, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil {
-		return procArgs{}, false
+		return agentscreen.Program{}, false
 	}
 	return parseProcArgs(raw)
 }

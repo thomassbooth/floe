@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
-	"github.com/thomassbooth/floe/internal/agentdialog"
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -287,7 +287,7 @@ func (s *agentShow) openCalls() []openCall {
 // but someone asks all the same. The same goes for two calls that look alike in
 // the dialog and are not, such as where only one runs in the background.
 func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
-	driver, ok := agentdialog.For(s.seen.kind)
+	driver, ok := agentscreen.DriverFor(s.seen.kind)
 	if s.seen.dialog == nil || !ok {
 		return nil, "", false
 	}

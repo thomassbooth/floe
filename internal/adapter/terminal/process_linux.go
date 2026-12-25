@@ -4,6 +4,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/thomassbooth/floe/internal/agentscreen"
 )
 
 func processName(pid int) (string, bool) {
@@ -21,16 +23,16 @@ func workingDir(pid int) (string, bool) {
 }
 
 // processArgs can read the environment only of the same user's processes.
-func processArgs(pid int) (procArgs, bool) {
+func processArgs(pid int) (agentscreen.Program, bool) {
 	dir := "/proc/" + strconv.Itoa(pid)
 	cmdline, err := os.ReadFile(dir + "/cmdline")
 	if err != nil || len(cmdline) == 0 {
-		return procArgs{}, false
+		return agentscreen.Program{}, false
 	}
-	p := procArgs{args: strings.Split(strings.TrimSuffix(string(cmdline), "\x00"), "\x00")}
-	p.exe, _ = os.Readlink(dir + "/exe")
+	p := agentscreen.Program{Args: strings.Split(strings.TrimSuffix(string(cmdline), "\x00"), "\x00")}
+	p.Exe, _ = os.Readlink(dir + "/exe")
 	if environ, err := os.ReadFile(dir + "/environ"); err == nil {
-		p.agent = envValue(strings.Split(string(environ), "\x00"), agentEnv)
+		p.Agent = envValue(strings.Split(string(environ), "\x00"), agentscreen.Env)
 	}
 	return p, true
 }

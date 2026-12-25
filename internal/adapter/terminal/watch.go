@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/process"
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
@@ -26,7 +27,7 @@ type watcher struct {
 	// looks is touched only by the watcher's goroutine.
 	looks map[domain.PaneID]*paneLook
 	// named is what the user says of programs, or nil before anything is read.
-	named atomic.Pointer[naming]
+	named atomic.Pointer[agentscreen.Naming]
 	// poke wakes the watcher early, when there is something new to see that it
 	// need not wait for: a title, a report of how to resume, other names for
 	// agents, or a directory that was looked up.
@@ -73,7 +74,7 @@ type paneLook struct {
 	// wake has the watcher look again.
 	wake func()
 	// named is what the kinds in procs were worked out with.
-	named *naming
+	named *agentscreen.Naming
 	// procs is keyed by pid. A process is looked up again when its name
 	// changes, as it does on exec.
 	procs map[int]proc
@@ -237,7 +238,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		self, known := l.program(own, looked)
 		kind, agent = self.kind, own
 		if !known {
-			kind = l.kindOf(procArgs{args: p.args})
+			kind = l.kindOf(agentscreen.Program{Args: p.args})
 		}
 	}
 	l.procs = looked
@@ -260,26 +261,19 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	agentTitle := ""
 	if now.titledBy == agent {
 		agentTitle = osc
-		title = cmp.Or(agentTask(kind, osc), kind)
+		title = cmp.Or(agentscreen.Task(kind, osc), kind)
 	}
 	if kind != l.kind || now.seq != l.seq || osc != l.title {
 		rows, read := p.screen()
 		l.kind, l.seq, l.title = kind, read, osc
-		l.state, l.sure = agentState(kind, rows, osc)
-		var dialog *domain.Dialog
-		if read, ok := dialogReaders[kind]; ok {
-			dialog = read(rows)
-		}
-		if dialog != nil {
-			// Also in a window too small for the signs the rules go by.
-			l.state, l.sure = domain.AgentBlocked, rulesOf(kind).seen
-		}
-		if !dialog.Equal(l.dialog) {
-			l.dialog = dialog
+		sight := agentscreen.Look(kind, rows, osc)
+		l.state, l.sure = sight.State, sight.Sure
+		if !sight.Dialog.Equal(l.dialog) {
+			l.dialog = sight.Dialog
 		}
 	}
 	s = sighting{kind: kind, state: l.state, sure: l.sure, dialog: l.dialog}
-	if rulesOf(kind).otherwise != domain.AgentNone {
+	if agentscreen.AlwaysTells(kind) {
 		p.works(0) // the rules always say something
 	} else if works := p.works(agent); s.state == domain.AgentNone {
 		// Asked each time, so that how it moved is known once no rule matches.
@@ -297,7 +291,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	if len(now.resume.argv) > 0 && inGroup(now.resume.pid, agent) {
 		resume = now.resume.argv
 	}
-	s.process, s.conversation = l.process, agentConversation(kind, resume, agentTitle)
+	s.process, s.conversation = l.process, agentscreen.Conversation(kind, resume, agentTitle)
 	return title, s, true
 }
 
@@ -390,11 +384,11 @@ func dirName(dir string) string {
 	return filepath.Base(dir)
 }
 
-func (l *paneLook) kindOf(p procArgs) string {
+func (l *paneLook) kindOf(p agentscreen.Program) string {
 	if l.named == nil {
-		return agentKind(p, naming{})
+		return agentscreen.Kind(p, agentscreen.Naming{})
 	}
-	return agentKind(p, *l.named)
+	return agentscreen.Kind(p, *l.named)
 }
 
 // program looks up a process, reusing last time's answer if its name is
