@@ -75,6 +75,8 @@ type GrokInput struct {
 	ToolUseID  string          `json:"toolUseId"`
 	ToolInput  json.RawMessage `json:"toolInput"`
 	ToolResult json.RawMessage `json:"toolResult"`
+	// InputCut means that ToolInput is not all of it.
+	InputCut bool `json:"toolInputTruncated"`
 
 	Notification string `json:"notificationType"`
 	Message      string `json:"message"`

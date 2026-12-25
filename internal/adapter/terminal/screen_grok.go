@@ -11,9 +11,9 @@ var grokScreen = screenRules{
 		// "⚠ Action Required - Fix the test - grok". It blinks while the
 		// window has no focus, so the screen has to do as well.
 		{in: regionTitle, re: regexp.MustCompile(`(?:^| - )⚠ action required(?: - |$)`)},
-		// A permission: "1/4:select │ Tab:next option │ ...". The menu
-		// that cancels a turn has choices instead.
-		{in: regionLastRow, re: regexp.MustCompile(`^1/[1-9]:select  │  (?:tab:next option|←/→:scope|e:edit pattern|ctrl\+)`)},
+		// A permission: "1/4:select │ Tab:next option │ ...", or from 2. The
+		// menu that cancels a turn has choices instead.
+		{in: regionLastRow, re: regexp.MustCompile(`^[1-9]/[1-9]:select  │  (?:tab:next option|←/→:scope|e:edit pattern|ctrl\+)`)},
 		{re: regexp.MustCompile(`(?m)^[1-9] \([●○]\) no, reject \(type to add feedback\)$`)},
 		{in: regionLastRow, re: regexp.MustCompile(`^enter:send  │  (?:ctrl\+f:\w+  │  )?esc:back$`)},
 		// A question, with the keyboard in its choices or its answer.
@@ -22,7 +22,7 @@ var grokScreen = screenRules{
 		// A form of an MCP server.
 		{in: regionLastRow, re: regexp.MustCompile(`^enter:accept / toggle(?:  │  |$)`)},
 		// Any of them while the keyboard is in the conversation.
-		{in: regionLastRow, re: regexp.MustCompile(`(?:^|  │  )tab/space:(?:permission|question|elicitation)(?:  │  |$)`)},
+		{in: regionLastRow, re: regexp.MustCompile(`(?:^|  │  )tab(?:/space)?:(?:permission|question|elicitation)(?:  │  |$)`)},
 		// A plan.
 		{re: regexp.MustCompile(`(?m)^◆ (?:waiting on plan approval|no plan written: approve or request changes)$`)},
 		{in: regionLastRow, re: regexp.MustCompile(`^(?:a:approve|enter:request changes)  │  tab:plan(?:  │  |$)`)},

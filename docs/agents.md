@@ -65,7 +65,8 @@ permission and subagents. What is different:
   that. That you allowed something shows once the call is over, with the next one or
   on the screen. Its general-purpose subagents have no hooks.
 - **Grok** does not say that you allowed something: that shows with its next tool
-  call or on its screen.
+  call or on its screen. `floe agent answer` works with xAI's Grok Build. The other
+  program called `grok`, grok-dev, is known from its screen alone.
 - **Antigravity** has no hook for permission, which floe sees on its screen. When
   windows share its server (`agy --server`) floe goes by the screen alone.
 - **Cursor** tells of turns and of subagents in the foreground. Tool calls,
