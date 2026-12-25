@@ -153,8 +153,11 @@ func TestAnAgentsWindowIsNamedAfterItsTask(t *testing.T) {
 		t.Run(tc.kind, func(t *testing.T) {
 			tm := launch(t, 160, 30)
 			tm.waitPrompts(1)
-			// Shells can set a title of their own, which is no task.
-			tm.typeLine(`printf '\033]0;✳ me | home\007'; ` + playerProgram(t, tc.kind) + " " + plainPlayer)
+			// Shells can set a title of their own, which is no task. Floe goes by
+			// what runs when it reads the title, so the agent starts after that.
+			tm.typeLine(`printf '\033]0;✳ me | home\007'; echo titled-$((1+1))`)
+			tm.waitFor("titled-2")
+			tm.typeLine(playerProgram(t, tc.kind) + " " + plainPlayer)
 			tm.waitFor("ready")
 			tm.waitFor(" 1 " + tc.kind + " ")
 			tm.does(1, "title "+tc.unnamed)

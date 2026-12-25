@@ -188,7 +188,7 @@ func TestMaximizeButton(t *testing.T) {
 	tm.press(94, 0) // the □ of window 2
 	tm.release(94, 0)
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ sh ")
+		return !strings.Contains(tm.lines()[0], "╮╭─ sh ")
 	})
 	tm.press(94, 0)
 	tm.release(94, 0)

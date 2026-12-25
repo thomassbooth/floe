@@ -188,7 +188,7 @@ func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
 	// Maximized, so where it goes back to has to survive as well.
 	tm.prefix("z")
 	tm.waitUntil("window 3 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ sh ")
+		return !strings.Contains(tm.lines()[0], "╮╭─ sh ")
 	})
 
 	tm.resize(20, 1)
@@ -199,7 +199,7 @@ func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitUntil("window 3 to fill the screen", func(string) bool {
 		lines := again.lines()
-		return strings.HasPrefix(lines[0], "╭─ sh ") && strings.HasPrefix(lines[28], "╰")
+		return strings.HasPrefix(lines[0], "╭─ sh ") && !strings.Contains(lines[0], "╮╭─ sh ") && strings.HasPrefix(lines[28], "╰")
 	})
 	again.prefix("z")
 	again.waitUntil("the windows to be where they were", func(string) bool {

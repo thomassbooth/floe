@@ -750,7 +750,8 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 
 	tm.floePane("agent", "describe", "Rewriting the parser")
 
-	tm.mustFloe("new-window", "--no-focus")
+	// A shell at its prompt would have floe take the agent there as gone.
+	tm.mustFloe("new-window", "--no-focus", "--", "sleep", "600")
 	prompt := func(dir string) string {
 		t.Helper()
 		return tm.play("2", playerRequest{Kind: "claude", Input: `{"hook_event_name":"UserPromptSubmit","prompt":"go"}`, Dir: dir})
@@ -783,6 +784,8 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.send("\x1b")
 	tm.waitUntil("the way back", func(s string) bool { return !strings.Contains(s, "Rewriting the parser") })
 	tm.prefix("w")
+	tm.waitFor("Agents  2")
+	tm.send("j") // past the other, which has worked for longer
 	tm.waitFor("Rewriting the parser")
 	t.Logf("the list:\n%s", tm.screen())
 }
