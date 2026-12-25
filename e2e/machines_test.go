@@ -41,7 +41,7 @@ func (m *farMachine) openHere(o options, saved ...string) *term {
 func (m *farMachine) machine(config string, args ...string) string {
 	m.t.Helper()
 	cmd := exec.Command(binary, append([]string{"machine"}, args...)...)
-	cmd.Env = append(append([]string{}, m.near...), "HOME="+m.t.TempDir(), "XDG_CONFIG_HOME="+config, "XDG_STATE_HOME="+m.t.TempDir(), "XDG_RUNTIME_DIR="+m.t.TempDir())
+	cmd.Env = append(append([]string{}, m.near...), "HOME="+m.t.TempDir(), "XDG_CONFIG_HOME="+config, "XDG_STATE_HOME="+m.t.TempDir(), "FLOE_RUNTIME_DIR="+m.t.TempDir())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		m.t.Fatalf("floe machine %v: %v: %s", args, err, out)

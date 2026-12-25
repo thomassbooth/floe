@@ -83,7 +83,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 - Bug fixes start with a test that reproduces the bug the way a user would
   see it, usually an end-to-end test in `e2e/`. Then fix it.
 - End-to-end tests build the binary once in `TestMain` and give each test
-  its own `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR`, so they
+  its own `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `FLOE_RUNTIME_DIR`, so they
   never touch your real settings, sessions or server. Use `launch` or
   `launchWith` in `e2e/e2e_test.go` rather than starting floe another way.
   They stop the test's server afterwards, and fail the test if it will not.

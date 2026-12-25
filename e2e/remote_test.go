@@ -19,7 +19,7 @@ type farMachine struct {
 	*term // to run commands for scripts there; it has no screen
 	t     *testing.T
 	root  string
-	run   string // its XDG_RUNTIME_DIR
+	run   string // its FLOE_RUNTIME_DIR
 	// near is what launching floe here takes to find the fake ssh.
 	near []string
 	// fleet is where that ssh and the machines it knows are.
@@ -72,7 +72,7 @@ command=$(printf %s "$2" | sed -e "s# /usr/local/# $FAR/usr/local/#g" -e "s# /op
 ) </dev/null >/dev/null &
 cd "$FAR/home/me"
 exec env -i HOME="$FAR/home/me" SHELL=/bin/sh ENV="$FAR/profile.sh" PATH="$(cat "$FAR/path"):/usr/bin:/bin" \
-	XDG_CONFIG_HOME="$FAR/config" XDG_STATE_HOME="$FAR/state" XDG_RUNTIME_DIR="$FAR_RUN" SSH_CONNECTION="here there" \
+	XDG_CONFIG_HOME="$FAR/config" XDG_STATE_HOME="$FAR/state" FLOE_RUNTIME_DIR="$FAR_RUN" SSH_CONNECTION="here there" \
 	/bin/sh -c "$command"
 `
 
@@ -129,7 +129,7 @@ func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 	serverStates[m.run] = append(serverStates[m.run], state)
 	m.term = &term{t: t, env: []string{
 		"HOME=" + filepath.Join(root, "home", "me"), "PATH=/usr/bin:/bin", "SHELL=/bin/sh",
-		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "XDG_STATE_HOME=" + state, "XDG_RUNTIME_DIR=" + m.run,
+		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "XDG_STATE_HOME=" + state, "FLOE_RUNTIME_DIR=" + m.run,
 	}}
 	t.Cleanup(func() {
 		m.noSSHLeft()

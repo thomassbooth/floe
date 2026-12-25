@@ -126,6 +126,9 @@ Colors are written `#RRGGBB` or `#RGB`.
 | `~/.local/state/floe/sessions.json.backup-*` | Saved sessions floe could not restore, such as from a newer version, kept as they were |
 | `~/.local/state/floe/server.log` | What the server has to say |
 | `~/.local/state/floe/machine` | A random value, by which floe tells this machine from another |
-| `$TMPDIR/floe-<uid>/` | The server's socket, private to you |
+| `$TMPDIR/floe-<uid>/`, on Linux `/tmp/floe-<uid>/` | The server's socket, private to you |
 
-`XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` are honored.
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honored. The socket goes in
+`$FLOE_RUNTIME_DIR/floe/` if that is set. It is not put in `XDG_RUNTIME_DIR`,
+which Linux removes when you log out, while the server and your programs run
+on.

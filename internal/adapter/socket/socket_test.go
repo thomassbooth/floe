@@ -95,22 +95,29 @@ func TestRefusesADirectoryOthersCanEnter(t *testing.T) {
 	}
 }
 
-func TestDefaultPathFollowsXDGRuntimeDir(t *testing.T) {
+// systemd removes XDG_RUNTIME_DIR when the user's last login ends, while the
+// server and its programs run on. A socket there would be gone at the next
+// login, and the windows with it.
+func TestTheSocketIsNotWhereLoggingOutRemovesIt(t *testing.T) {
+	t.Setenv("FLOE_RUNTIME_DIR", "")
 	t.Setenv("XDG_RUNTIME_DIR", "/run/user/7")
-	if got := DefaultPath(); got != "/run/user/7/floe/default.sock" {
-		t.Fatalf("path = %s", got)
-	}
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	want := filepath.Join(os.TempDir(), fmt.Sprintf("floe-%d", os.Getuid()), "default.sock")
+	want := filepath.Join(tempDir(), fmt.Sprintf("floe-%d", os.Getuid()), "default.sock")
 	if got := DefaultPath(); got != want {
 		t.Fatalf("path = %s, want %s", got, want)
+	}
+}
+
+func TestTheSocketGoesWhereFloeIsTold(t *testing.T) {
+	t.Setenv("FLOE_RUNTIME_DIR", "/somewhere")
+	if got := DefaultPath(); got != "/somewhere/floe/default.sock" {
+		t.Fatalf("path = %s", got)
 	}
 }
 
 func TestRefusesAPathTooLongForASocket(t *testing.T) {
 	path := filepath.Join(socketPath(t), strings.Repeat("d", maxPath), "default.sock")
 	_, err := Acquire(path)
-	if err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
+	if err == nil || !strings.Contains(err.Error(), "FLOE_RUNTIME_DIR") {
 		t.Fatalf("err = %v, want advice to shorten the path", err)
 	}
 }
