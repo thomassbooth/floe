@@ -280,6 +280,8 @@ func (p *player) do(line string) {
 		says(fmt.Sprintf(`{"hook_event_name":"StopFailure","error":"overloaded","last_assistant_message":%q}`, rest))
 	case "draw":
 		p.draw(rest)
+	case "print":
+		fmt.Print(rest)
 	case "permit":
 		stty("-icanon", "-echo")
 		p.permits.Store(true)

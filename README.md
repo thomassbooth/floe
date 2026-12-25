@@ -556,7 +556,7 @@ what `sudo` runs:
 | Droid | `droid` | yes | - | yes | - |
 | Grok CLI | `grok` | yes | - | yes | - |
 | Hermes Agent | `hermes` | yes | - | - | - |
-| Kilo Code CLI | `kilo` | yes | - | yes | - |
+| Kilo Code CLI | `kilo` | yes | - | yes | yes |
 | Kimi Code CLI | `kimi` | yes | - | yes | - |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
@@ -575,7 +575,8 @@ what `sudo` runs:
   which conversation it shows.
 - **Hooks.** The agent can tell floe exactly what it is doing, see below.
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
-  questions, with its hooks installed. For OpenCode that takes version 2. For Codex
+  questions, with its hooks installed. For OpenCode that takes version 2. For Kilo
+  Code it takes the plugin of this floe, see below. For Codex
   it is permission to run a command, once floe knows which conversation its window
   shows, see below.
 
@@ -609,7 +610,7 @@ subagent it started still runs, and a subagent that asks for permission makes
 its window ask. If you installed the hooks with an older floe, run the
 install again to add those for subagents, permission and interrupts. For
 OpenCode, `floe agent install opencode` has to be run again before floe can answer
-it.
+it. For Kilo Code that is `floe agent install kilo`, and then a restart of Kilo Code.
 
 The install also adds floe's skill for Claude Code, in
 `skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
@@ -848,6 +849,9 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
   allow more than is shown, such as every edit.
+- Kilo Code is answered in the same way. Commands of a skill, leaving the sandbox and
+  what an organization manages have no `question`: Kilo Code wants a person to
+  approve those, in its window. To reject turns down all that the session asks for.
 
 ## Files
 

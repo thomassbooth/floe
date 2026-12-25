@@ -454,7 +454,4 @@ func TestInstallingInOpenCodeLeavesTheUsersPluginsAlone(t *testing.T) {
 			t.Errorf("%s: left %v", h.Name, left)
 		}
 	}
-	if !bytes.Contains(kiloPlugins[1].text, []byte(`KIND = "kilo"`)) {
-		t.Error("Kilo Code's plugin says that it is another agent")
-	}
 }

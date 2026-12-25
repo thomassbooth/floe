@@ -12,6 +12,11 @@ var kiloScreen = screenRules{
 		// Its title has these icons only if the user turned them on. It also
 		// warns of a lost network, which needs nobody.
 		{in: regionTitle, re: regexp.MustCompile(`^(?:⚠|🔶) kilo cli`), none: kiloOffline},
+		// A narrow window breaks the footer of a question into rows.
+		{re: regexp.MustCompile(`enter\s+(?:submit|toggle|confirm)\s+esc\s+dismiss`)},
+		// A question that is too tall for the window has its end, footer and all,
+		// cut off. No other time does a list end the screen in place of the prompt.
+		{in: regionBarred, re: regexp.MustCompile(`(?m)^\d+\. `), none: kiloOffline},
 	}),
 	working: slices.Concat(openCodeWorks, []screenRule{
 		{in: regionTitle, re: regexp.MustCompile(`^(?:◔|💭) kilo cli`)},

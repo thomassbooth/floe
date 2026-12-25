@@ -1,7 +1,6 @@
 package hooks
 
 import (
-	"bytes"
 	"embed"
 	"fmt"
 	"os"
@@ -30,6 +29,7 @@ var opencodePlugins = ownFiles{
 	{"floe/tui.js", opencodeFile("tui.js")},
 	{"floe/asks.js", opencodeFile("asks.js")},
 	{"floe/package.json", opencodeFile("package.json")},
+	{"floe/server.js", opencodeFile("server.js")},
 	{"floe.js", opencodeFile("v1.js")},
 }
 
@@ -50,7 +50,10 @@ also where it already runs. Restart OpenCode 1.
 // Kilo Code is a fork of OpenCode 1.
 var kiloPlugins = ownFiles{
 	{"floe/agent.js", opencodeFile("agent.js")},
-	{"floe.js", bytes.Replace(opencodeFile("v1.js"), []byte(`KIND = "opencode"`), []byte(`KIND = "kilo"`), 1)},
+	{"floe/asks.js", opencodeFile("asks.js")},
+	{"floe/kilo-asks.js", opencodeFile("kilo-asks.js")},
+	{"floe/server.js", opencodeFile("server.js")},
+	{"floe.js", opencodeFile("kilo.js")},
 }
 
 var kiloHarness = Harness{
@@ -60,6 +63,7 @@ var kiloHarness = Harness{
 	Install:      kiloPlugins.install,
 	Uninstall:    kiloPlugins.uninstall,
 	Status:       kiloPlugins.status,
+	Answers:      true,
 	Installed: `Kilo Code in a floe window now tells floe what it does, from its next start on;
 outside floe the plugin does nothing.
 `,
