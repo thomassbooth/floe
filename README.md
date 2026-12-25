@@ -35,11 +35,22 @@ others](docs/coding-agents.md) are working, done or waiting for you. Press
 
 ![A question from an agent in another session, answered with a number key](docs/images/answer.png)
 
-For the full picture, install floe's hooks for each agent you use:
+### Set up your agents
+
+floe can tell a lot from an agent's screen. Install its hooks and the agent
+tells floe exactly what it is doing, which also lets you answer it from anywhere
+and see its subagents. Run this once for each agent you use:
 
 ```sh
-floe agent install claude
+floe agent install claude     # also teaches Claude Code to use floe's windows
+floe agent install codex      # then choose "Trust all" when Codex next starts
+floe agent install opencode
+floe agent status             # what is installed, and what is out of date
+floe agent uninstall claude   # takes out only what floe added
 ```
+
+Run the install again after upgrading floe. [Coding agents](docs/coding-agents.md)
+lists every agent, its name here and what floe can do with it.
 
 ## Every agent, on every machine
 
@@ -56,16 +67,36 @@ Every key can be [changed](docs/configuration.md#custom-keys).
 
 ![The theme picker](docs/images/themes.png)
 
-## Script it
+## Commands
 
-Scripts and agents can open windows, run commands and read the output, without
-taking your focus:
+```sh
+floe                 # open floe, or come back to it
+floe new -s work     # make a session called work
+floe attach work     # go back to it
+floe ls              # list the sessions
+floe --remote box    # show the floe on another machine
+floe kill-server     # stop everything; layouts are kept
+floe help            # every command; floe COMMAND --help for one
+```
+
+Start agents and work with them from a script, or from another agent:
+
+```sh
+floe agent list
+floe agent start --worktree fix-login --prompt "fix the login bug" -- claude
+floe agent prompt main:3 "now add a test" --wait
+floe agent ask main:3 "which port does it use?"
+```
+
+Or open windows, run commands and read the output, without taking your focus:
 
 ```sh
 t=$(floe split-right --no-focus --name tests)
 floe run -t "$t" 'make test; echo "tests done: $?"'
 floe wait-output -t "$t" --regex 'tests done: [0-9]+' --timeout 10m
 ```
+
+There is more in [Scripting](docs/scripting.md).
 
 ## Keys
 
