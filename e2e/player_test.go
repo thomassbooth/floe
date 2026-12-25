@@ -121,6 +121,10 @@ func runPlayer() bool {
 		p.hook(playerRequest{Kind: kind, Input: `{"hook_event_name":"SessionStart","source":"startup"}`})
 		p.draw("rest")
 	}
+	if len(os.Args) > 1 && os.Args[1] == mastraPlayer {
+		p.asksAsMastra()
+		return true
+	}
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Split(func(data []byte, atEOF bool) (int, []byte, error) {
 		if p.permits.Load() && len(data) > 0 {
@@ -351,6 +355,8 @@ func (p *player) draw(look string) {
 			"work": " ◉ Counting esc interrupt\r\n" + prompt,
 			"ask":  "Do you want to run this command?\r\n❯ 1. Yes\r\n  2. No\r\n↑/↓ navigate · enter select · esc cancel\r\n",
 		}
+	case "mastracode":
+		screen = map[string]string{"rest": mastraRests, "full": mastraFull}
 	case "qwen":
 		// Claude Code's title at rest is Qwen Code's when it asks.
 		screen = map[string]string{

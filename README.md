@@ -561,7 +561,7 @@ what `sudo` runs:
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
 | Maki | `maki` | yes | - | - | - |
-| MastraCode | `mastracode` | yes | - | yes | - |
+| MastraCode | `mastracode` | yes | - | yes | yes |
 | Muse Code | `muse` | yes | - | - | - |
 | Qoder CLI | `qoder` | common signs | - | yes | - |
 
@@ -844,6 +844,11 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   anything but running a command and, in Claude Code, writing or editing a file.
   An option with `in_window` can only be picked in the window. `dir` says where a
   command would run if the agent's own dialog does not, as in Codex.
+- MastraCode is answered by typing in its window too, under the same checks: its
+  questions, whether it may use a tool, and whether it may use a directory. Its plans
+  are left to its window, and so is a list too long to show at once. floe never turns
+  on its YOLO mode, and does not offer that. Without that mode MastraCode asks whether
+  it may ask a question before it does, so there are two to answer.
 - OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would

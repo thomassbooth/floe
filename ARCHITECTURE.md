@@ -963,7 +963,11 @@ Some have nothing that floe could install without being wrong at times:
   `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
   user only skipped the question, the next `AgentStart` begins another.
 - `PreToolUse` and `PostToolUse` have no ID for the call, and its name stands in.
-  Requests do have one, and say when they are settled, so they name no call.
+  Requests do have one, and say when they are settled. But one ID can stand for several:
+  whether it may ask a question, that question, and all that a program of the agent's
+  asks to do. So a request is named by the ID and `permission_kind`, and the call that
+  it is about, whose text answers are checked against (`mastracode_call.go`), by a hash of
+  its input as well.
 - Nothing without a `run_id` counts. Versions before 0.28.0 send none and do not say
   that a turn starts, and one that runs without its screen sends none either.
 - A subagent is known by the call that started it. Its own calls look like
@@ -1276,6 +1280,16 @@ against:
   the command, but options can be missing without a sign, so the last has to be a
   "No". And a wrapped option drops the space it was wrapped at, or had none, as
   after a `/`, so what "commands that start with" allows is told by the command.
+- MastraCode's approvals and questions, for answering them: screens, keys and hooks of
+  0.52.3 with a stand-in for its model. What it asks is a card in the chat and the
+  answers are in the panel at the bottom, so its reader
+  (`adapter/terminal/dialog_mastracode.go`) needs both. An approval takes a letter with no
+  confirmation, and a capital `Y` turns off all approvals for good, so the reader leaves that
+  out and the driver (`agentdialog/mastracode.go`) types only `y` or `n`. A list has no
+  numbers, and an answer that wraps looks like another, so the driver matches the rows
+  with what the hook said, and sees the arrow arrive before each next key. In
+  a short window a long list pushes out its question and its hint. That still counts as
+  asking, but cannot be answered from floe.
 - Codex: `codex-rs/tui/src/bottom_pane/approval_overlay.rs` and the TUI's
   snapshot tests in [openai/codex](https://github.com/openai/codex), and
   herdr's `codex.toml`. Its questions and forms: `request_user_input` and

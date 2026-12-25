@@ -49,8 +49,9 @@ var (
 // drivers has the agents whose questions floe can answer, by their name
 // in internal/harness. Each needs a dialog reader in adapter/terminal too.
 var drivers = map[string]Driver{
-	harness.Claude: claude{},
-	harness.Codex:  codex{},
+	harness.Claude:     claude{},
+	harness.Codex:      codex{},
+	harness.MastraCode: mastraCode{},
 }
 
 // For returns the driver for a kind of agent, if floe can answer its questions.
