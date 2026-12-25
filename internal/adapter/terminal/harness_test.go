@@ -17,9 +17,10 @@ import (
 // callHooks has, for each harness whose questions floe answers, what its hook
 // gets on stdin when it is about to ask one.
 var callHooks = map[string]string{
-	harness.Claude: `{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
-	harness.Codex:  `{"hook_event_name":"PreToolUse","session_id":"s","turn_id":"t","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
-	harness.Grok:   `{"hook_event_name":"PreToolUse","sessionId":"s","toolName":"run_terminal_command","toolUseId":"c","toolInput":{"command":"ls","description":"List"},"cwd":"/w"}`,
+	harness.Claude:     `{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
+	harness.Codex:      `{"hook_event_name":"PreToolUse","session_id":"s","turn_id":"t","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
+	harness.MastraCode: `{"hook_event_name":"PermissionRequest","session_id":"s","run_id":"r","cwd":"/tmp","permission_kind":"tool_approval","tool_call_id":"c","tool_name":"execute_command","tool_input":{"command":"ls"}}`,
+	harness.Grok:       `{"hook_event_name":"PreToolUse","sessionId":"s","toolName":"run_terminal_command","toolUseId":"c","toolInput":{"command":"ls","description":"List"},"cwd":"/w"}`,
 }
 
 func TestTheTablesAreOfKnownHarnesses(t *testing.T) {
