@@ -80,6 +80,7 @@ func unreadableSessions(t *testing.T, state string) {
 }
 
 func TestAStuckLogHoldsUpNeitherWindowsNorStopping(t *testing.T) {
+	t.Parallel()
 	state := t.TempDir()
 	newStuckLog(t, state)
 	unreadableSessions(t, state)
@@ -96,6 +97,7 @@ func TestAStuckLogHoldsUpNeitherWindowsNorStopping(t *testing.T) {
 }
 
 func TestTheLogCatchesUpOnceItIsNoLongerStuck(t *testing.T) {
+	t.Parallel()
 	state := t.TempDir()
 	stuck := newStuckLog(t, state)
 	unreadableSessions(t, state)
@@ -116,6 +118,7 @@ func TestTheLogCatchesUpOnceItIsNoLongerStuck(t *testing.T) {
 }
 
 func TestAServerThatCannotStartEndsThoughItsLogIsStuck(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}
@@ -147,6 +150,7 @@ func TestAServerThatCannotStartEndsThoughItsLogIsStuck(t *testing.T) {
 }
 
 func TestTheLogSaysOnceWhyTheServerCouldNotStart(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}

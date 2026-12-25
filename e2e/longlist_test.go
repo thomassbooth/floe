@@ -22,6 +22,7 @@ func (tm *term) waitWholeBox(title, row, help string) {
 }
 
 func TestALongSessionListScrolls(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 14)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -51,6 +52,7 @@ func TestALongSessionListScrolls(t *testing.T) {
 }
 
 func TestALongThemeListScrolls(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 12)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

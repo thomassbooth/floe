@@ -14,6 +14,7 @@ func (tm *term) waitCopied(want string) {
 }
 
 func TestProgramsCanCopyToTheClipboard(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -23,6 +24,7 @@ func TestProgramsCanCopyToTheClipboard(t *testing.T) {
 }
 
 func TestDragSelectsAndCopiesText(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -44,6 +46,7 @@ func TestDragSelectsAndCopiesText(t *testing.T) {
 }
 
 func TestDoubleAndTripleClickSelectWordAndLine(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

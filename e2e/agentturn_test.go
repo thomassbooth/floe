@@ -35,6 +35,7 @@ func (tm *term) waitEnds(done <-chan ran, code int, when string) {
 // Claude Code holds a prompt typed while it writes its last words until that
 // turn is over.
 func TestAPromptIsWaitedForPastTheTurnItWasTypedIn(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		before, after string
 		code          int
@@ -59,6 +60,7 @@ func TestAPromptIsWaitedForPastTheTurnItWasTypedIn(t *testing.T) {
 
 // As in the recording prompt-during-a-turn.jsonl of Claude Code 2.1.355.
 func TestAPromptThatARunningTurnTakesInIsWaitedFor(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1"}`)
 	tm.does(1, "draw work")
@@ -73,6 +75,7 @@ func TestAPromptThatARunningTurnTakesInIsWaitedFor(t *testing.T) {
 // A wait ends once the whole team rests, as what a subagent finds is part of the
 // work, and wakes the agent.
 func TestAPromptIsWaitedForUntilItsSubagentsAreDone(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	done := tm.promptWaits("survey the tests")
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
@@ -89,6 +92,7 @@ func TestAPromptIsWaitedForUntilItsSubagentsAreDone(t *testing.T) {
 }
 
 func TestAgentEventsTellsWhatAgentsDoIfAsked(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	plain, all := tm.agentEvents(), tm.agentEvents("--steps")
 	plain()

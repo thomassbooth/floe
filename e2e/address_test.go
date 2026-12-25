@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheListOfKeysShowsTheIPAddressToCopy(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")

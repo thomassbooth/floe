@@ -62,6 +62,7 @@ func (a *typed) answers(q *questionSeen, with string) {
 
 // All calls of a step are told of before the first of them is asked about.
 func TestAnswerQwensQueuedCallsOneByOne(t *testing.T) {
+	t.Parallel()
 	a := startTyped(t, "qwen")
 	a.hook(`{"hook_event_name":"UserPromptSubmit","prompt":"Touch"}`)
 	a.hook(`{"hook_event_name":"PreToolUse","cwd":"/srv","tool_name":"run_shell_command","tool_use_id":"t1","tool_call_id":"c1","tool_input":{"command":"touch one.txt"}}`)
@@ -83,6 +84,7 @@ func TestAnswerQwensQueuedCallsOneByOne(t *testing.T) {
 }
 
 func TestAnswerGeminiWithWhatItsDialogLeavesOut(t *testing.T) {
+	t.Parallel()
 	a := startTyped(t, "gemini")
 	calls := func(input string) {
 		t.Helper()

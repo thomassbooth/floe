@@ -6,6 +6,7 @@ import (
 )
 
 func TestThePageOfWhatAgentsDidOpensAndCloses(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 120, 35)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

@@ -23,6 +23,7 @@ func (tm *term) waitMessageGone() {
 }
 
 func TestMiddleClickingAMessageClosesNoWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 60, 20)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -54,6 +55,7 @@ func TestMiddleClickingAMessageClosesNoWindow(t *testing.T) {
 }
 
 func TestClickingAMessageDoesNotPressTheButtonUnderIt(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

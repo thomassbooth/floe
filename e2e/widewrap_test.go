@@ -45,6 +45,7 @@ func (tm *term) waitRows(want []string) {
 }
 
 func TestWideTextWrapsWithoutLosingCharacters(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		w, h       int
@@ -78,6 +79,7 @@ func TestWideTextWrapsWithoutLosingCharacters(t *testing.T) {
 }
 
 func TestWideTextWrapsAsItIsTyped(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{40, 41} {
 		tm := launch(t, w, 12)
 		tm.waitPrompts(1)

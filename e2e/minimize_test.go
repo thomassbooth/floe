@@ -6,6 +6,7 @@ import (
 )
 
 func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.typeLine("sleep 1; echo still-running")
 
@@ -36,6 +37,7 @@ func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
 }
 
 func TestMinimizeEveryWindowAndRestoreFromTheKeyboard(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

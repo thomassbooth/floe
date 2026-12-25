@@ -32,6 +32,7 @@ func (tm *term) waitOutput(want string) {
 }
 
 func TestClicksAndWheelReachMouseApps(t *testing.T) {
+	t.Parallel()
 	tm := mouseApp(t)
 	// Window 1's content starts at (1, 1), so (6, 4) is (5, 3) inside it,
 	// which SGR reports one-based as 6;4.
@@ -51,6 +52,7 @@ func TestClicksAndWheelReachMouseApps(t *testing.T) {
 }
 
 func TestArrangeModeKeepsTheMouseFromApps(t *testing.T) {
+	t.Parallel()
 	tm := mouseApp(t)
 	tm.arrange()
 	tm.click(8, 6)

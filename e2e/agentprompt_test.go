@@ -10,6 +10,7 @@ import (
 
 // A prompt is prose for an agent, so a shell must never get to run it.
 func TestAgentPromptIsNotRunByAShell(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -57,6 +58,7 @@ func TestAgentPromptIsNotRunByAShell(t *testing.T) {
 // Claude Code's first hook runs before it reads keys. Typed that early, the
 // prompt and its enter reach it as one paste, which it does not submit.
 func TestAFirstPromptWaitsForClaudeToReadKeys(t *testing.T) {
+	t.Parallel()
 	dir := fakeClaudeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, env: []string{fakeClaudeEnv + "=" + dir}})
 	tm.waitFor(" 1 sh ")
@@ -76,6 +78,7 @@ func TestAFirstPromptWaitsForClaudeToReadKeys(t *testing.T) {
 // What an agent last reported can lag behind its window, and enter approves
 // what a dialog asks.
 func TestAgentPromptNeverAnswersADialog(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, fakeCall{ID: "c1", Tool: "WebFetch", Input: json.RawMessage(runRemove)})
 	if out := a.mustFloe("agent", "list"); !strings.Contains(out, "working") {
 		t.Fatalf("the agent should have said only that it works:\n%s", out)

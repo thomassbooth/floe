@@ -28,6 +28,7 @@ func (tm *term) countNotifications(text string) int {
 }
 
 func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	a := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	a.waitFor(" 1 sh ")
@@ -74,6 +75,7 @@ func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
 }
 
 func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -103,6 +105,7 @@ func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T
 }
 
 func TestAnAgentThatFinishesOnScreenIsNotDone(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

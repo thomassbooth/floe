@@ -26,6 +26,7 @@ func (tm *term) waitOrder(first, second string) {
 }
 
 func TestDraggingASessionInTheSidebarReordersIt(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true, state: state, runtime: runtime})
 	tm.waitFor(" 1 sh ")

@@ -11,6 +11,7 @@ import (
 
 // floe's plugins for these say the same, as recorded from OpenCode itself.
 func TestTheAgentsWithAPluginAreFollowed(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"opencode", "kilo"} {
 		t.Run(kind, func(t *testing.T) {
 			tm := startPlayer(t, kind, "HOOKING "+plainPlayer, "ready")
@@ -90,6 +91,7 @@ func answerIn(t *testing.T, line, request string, pick int) string {
 // OpenCode is answered by the ID of its request, so nothing of it need show. The
 // lines are what floe's plugin said of what OpenCode asked.
 func TestAnswerOpenCodeByRequest(t *testing.T) {
+	t.Parallel()
 	a := &asking{term: startPlayer(t, "opencode", "HOOKING "+plainPlayer, "ready")}
 	a.leaveWindow()
 	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "opencode-2.5.1", "asks-in-full.said"))
@@ -171,6 +173,7 @@ func TestAnswerOpenCodeByRequest(t *testing.T) {
 }
 
 func TestAgentInstallPutsAPluginInItsPlace(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	for kind, env := range map[string]string{"opencode": "OPENCODE_CONFIG_DIR", "kilo": "KILO_CONFIG_DIR"} {

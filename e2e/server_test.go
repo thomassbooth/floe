@@ -13,6 +13,7 @@ import (
 )
 
 func TestADifferentBuildIsToldToReplaceTheServer(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	tm.waitPrompts(1)
@@ -38,6 +39,7 @@ func TestADifferentBuildIsToldToReplaceTheServer(t *testing.T) {
 }
 
 func TestMuxRefusesToRunInsideItself(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 	tm.typeLine(binary + "; echo exit=$?")
@@ -46,6 +48,7 @@ func TestMuxRefusesToRunInsideItself(t *testing.T) {
 }
 
 func TestACrashedServerIsReplaced(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitFor(" 1 sh ")
@@ -70,6 +73,7 @@ func TestACrashedServerIsReplaced(t *testing.T) {
 
 // Agents' hooks and scripts connect at any moment, this one included.
 func TestTheServerStopsWhileCommandsKeepConnecting(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 

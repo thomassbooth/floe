@@ -98,6 +98,7 @@ func (h hooked) runs(event, input string) {
 }
 
 func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
+	t.Parallel()
 	h := startHooked(t, "copilot", "copilot", ".copilot/hooks/floe.json", "COPILOT_HOME")
 	prompt := func() {
 		h.runs("UserPromptSubmit", `{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"Survey"}`)
@@ -133,6 +134,7 @@ func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
 
 // No rule reads the screen here, so only the hooks tell that permission was given.
 func TestPermissionThatWasGivenShowsByTheNextHook(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ kind, program, file, permission string }{
 		{"copilot", "copilot", ".copilot/hooks/floe.json", `"sessionId":"s1"`},
 		{"droid", "droid", ".factory/settings.local.json", `"session_id":"s1"`},
@@ -173,6 +175,7 @@ func TestPermissionThatWasGivenShowsByTheNextHook(t *testing.T) {
 }
 
 func TestCursorsHooksSayWhatItDoes(t *testing.T) {
+	t.Parallel()
 	h := startHooked(t, "cursor", "cursor-agent", ".cursor/hooks.json")
 	runs := func(event, more string) {
 		t.Helper()
@@ -193,6 +196,7 @@ func TestCursorsHooksSayWhatItDoes(t *testing.T) {
 }
 
 func TestDroidsHooksSayWhatItDoes(t *testing.T) {
+	t.Parallel()
 	h := startHooked(t, "droid", "droid", ".factory/settings.local.json")
 	runs := func(event, session, more string) {
 		t.Helper()
@@ -226,6 +230,7 @@ func TestDroidsHooksSayWhatItDoes(t *testing.T) {
 }
 
 func TestQwensHooksSayWhatItDoes(t *testing.T) {
+	t.Parallel()
 	h := startHooked(t, "qwen", "qwen", ".qwen/settings.json", "QWEN_HOME")
 	runs := func(event, more string) {
 		t.Helper()
@@ -261,6 +266,7 @@ func TestQwensHooksSayWhatItDoes(t *testing.T) {
 }
 
 func TestQodersHooksSayWhatItDoes(t *testing.T) {
+	t.Parallel()
 	h := startHooked(t, "qoder", "qodercli", ".qoder/settings.json", "QODER_CONFIG_DIR")
 	runs := func(event, more string) {
 		t.Helper()

@@ -100,6 +100,7 @@ func run(id, input string) fakeCall {
 }
 
 func TestAnswerPicksAnOption(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, ask("c1", askColor))
 	q := a.waitQuestion(asked)
 	it := q.Items[0]
@@ -121,6 +122,7 @@ func TestAnswerPicksAnOption(t *testing.T) {
 }
 
 func TestAnswerTypesText(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ arg, want string }{
 		{"text:--help", "--help"},
 		{"text:  -rf 1, 2 and  3 ", "-rf 1, 2 and  3"},
@@ -136,6 +138,7 @@ func TestAnswerTypesText(t *testing.T) {
 }
 
 func TestAnswerSeveralQuestionsAndOptions(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, ask("c1", askThree))
 	q := a.waitQuestion(asked)
 	if len(q.Items) != 3 || !q.Items[1].Multi {
@@ -153,6 +156,7 @@ func TestAnswerSeveralQuestionsAndOptions(t *testing.T) {
 }
 
 func TestAnswerTypesTextAmongSeveralOptions(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, ask("c1", askThree))
 	if r := a.answer(a.waitQuestion(asked).ID, "1", "text:something new", "2"); r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -161,6 +165,7 @@ func TestAnswerTypesTextAmongSeveralOptions(t *testing.T) {
 }
 
 func TestAnswerAPermission(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, run("c1", runTouch), run("c2", runTouch))
 	first := a.waitQuestion(asked)
 	it := first.Items[0]
@@ -184,6 +189,7 @@ func TestAnswerAPermission(t *testing.T) {
 }
 
 func TestAnswerRefusesWhatDoesNotFit(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, ask("c1", askColor))
 	id := a.waitQuestion(asked).ID
 	for _, answers := range [][]string{
@@ -205,6 +211,7 @@ func TestAnswerRefusesWhatDoesNotFit(t *testing.T) {
 // The dialog on screen is another than the hooks announced, and floe may not
 // have noticed yet.
 func TestAnswerNeverLandsOnAnotherDialog(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, run("c1", runTouch), run("c2", runRemove))
 	id := a.waitQuestion(asked).ID
 	a.touch("swap")
@@ -217,6 +224,7 @@ func TestAnswerNeverLandsOnAnotherDialog(t *testing.T) {
 }
 
 func TestAnswerStopsWhenTheDialogChangesHalfway(t *testing.T) {
+	t.Parallel()
 	three := ask("c1", askThree)
 	three.SwapAfter = 2
 	a := askWith(t, three, run("c2", runRemove))
@@ -230,6 +238,7 @@ func TestAnswerStopsWhenTheDialogChangesHalfway(t *testing.T) {
 // The agent is gone but its dialog is still on the screen, above the shell's
 // prompt.
 func TestAnswerIsNotTypedIntoAShell(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, run("c1", runTouch))
 	id := a.waitQuestion(asked).ID
 	a.touch("die")
@@ -246,6 +255,7 @@ func TestAnswerIsNotTypedIntoAShell(t *testing.T) {
 }
 
 func TestASubagentsQuestionIsNotItsParents(t *testing.T) {
+	t.Parallel()
 	labelled, plain := run("c2", runTouch), run("c3", runTouch)
 	labelled.Agent, plain.Agent, plain.Plain = "sub1", "sub1", true
 	// The parent wants to run the same command, but its dialog has yet to come.
@@ -261,6 +271,7 @@ func TestASubagentsQuestionIsNotItsParents(t *testing.T) {
 }
 
 func TestAnswerGivesWayToSomeoneTyping(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, ask("c1", askColor))
 	id := a.waitQuestion(asked).ID
 	a.send("\x1b[B")
@@ -277,6 +288,7 @@ func TestAnswerGivesWayToSomeoneTyping(t *testing.T) {
 }
 
 func TestAgentEventsTellAboutQuestions(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, run("c1", runTouch), run("c2", runRemove))
 	first := a.waitQuestion(asked)
 
@@ -331,6 +343,7 @@ func TestAgentEventsTellAboutQuestions(t *testing.T) {
 // Two agents ask in windows side by side, wide enough for the whole dialog, and
 // are answered one after the other.
 func TestAnswerSheetGoesThroughWhoAsks(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 190, h: 45, shell: "/bin/sh", sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -375,6 +388,7 @@ func TestAnswerSheetGoesThroughWhoAsks(t *testing.T) {
 }
 
 func TestAnswerFromTheAgentList(t *testing.T) {
+	t.Parallel()
 	a := askWith(t, run("c1", runTouch), run("c2", runRemove), ask("c3", askColor))
 	a.waitQuestion(asked)
 	a.prefix("w")

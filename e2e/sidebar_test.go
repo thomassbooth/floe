@@ -84,6 +84,7 @@ func (tm *term) noSidebar() {
 }
 
 func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
+	t.Parallel()
 	tm := agentlessWindows(t, 120, 30)
 	// The windows split the whole width between them.
 	tm.waitCell(0, 0, "╭")
@@ -100,6 +101,7 @@ func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
 }
 
 func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
+	t.Parallel()
 	for _, size := range []struct{ w, h int }{{120, 30}, {100, 16}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			tm := agentlessWindows(t, size.w, size.h)
@@ -154,6 +156,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 }
 
 func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
+	t.Parallel()
 	tm := sidebarWindows(t)
 	// The heading names the session, and only the window with an agent has an
 	// entry.
@@ -177,6 +180,7 @@ func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
 }
 
 func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
+	t.Parallel()
 	tm := sidebarWindows(t)
 	tm.waitCell(sidebarSpace, 0, "╭")
 
@@ -196,6 +200,7 @@ func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
 }
 
 func TestTheSidebarSettingTurnsItOff(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeConfigAsIs(t, config, "animations off\nsidebar off\n")
 	tm := launchWith(t, options{w: 120, h: 30, config: config, animate: true})
@@ -223,6 +228,7 @@ func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 }
 
 func TestANarrowTerminalHasNoSidebar(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 90, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -234,6 +240,7 @@ func TestANarrowTerminalHasNoSidebar(t *testing.T) {
 }
 
 func TestAClickInTheSidebarFocusesThatWindow(t *testing.T) {
+	t.Parallel()
 	tm := sidebarWindows(t)
 	tm.click(10, tm.sidebarRow("  • "))
 	tm.waitSidebar(" ▌• ")
@@ -267,6 +274,7 @@ func (tm *term) waitBranch(branch string) {
 }
 
 func TestAnAgentsBranchIsFollowed(t *testing.T) {
+	t.Parallel()
 	repo, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -296,6 +304,7 @@ func TestAnAgentsBranchIsFollowed(t *testing.T) {
 }
 
 func TestAnAgentInNoRepositoryHasNoBranchUntilThereIsOne(t *testing.T) {
+	t.Parallel()
 	root, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -325,6 +334,7 @@ func TestAnAgentInNoRepositoryHasNoBranchUntilThereIsOne(t *testing.T) {
 }
 
 func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -390,6 +400,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 }
 
 func TestTheSidebarKeepsSessionsInOrder(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -427,6 +438,7 @@ func TestTheSidebarKeepsSessionsInOrder(t *testing.T) {
 }
 
 func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
+	t.Parallel()
 	repo, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -477,6 +489,7 @@ func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
 }
 
 func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -513,6 +526,7 @@ func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
 // that last tool call, so Claude Code says it stopped before it says that the
 // call is done. The agent itself works on for as long as it likes.
 func TestASubagentThatHandsBackAReportIsFinished(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -545,6 +559,7 @@ func TestASubagentThatHandsBackAReportIsFinished(t *testing.T) {
 // Claude Code runs no SubagentStop for a subagent that it stops, only the hook
 // of the tool that did it.
 func TestASubagentThatIsStoppedIsFinishedAtOnce(t *testing.T) {
+	t.Parallel()
 	tm := sidebarWindows(t)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"alpha","subagent_type":"general-purpose"}}`)
 	tm.hook(1, `{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"alpha","subagent_type":"general-purpose"},"tool_response":{"status":"async_launched","agentId":"a1"}}`)
@@ -559,6 +574,7 @@ func TestASubagentThatIsStoppedIsFinishedAtOnce(t *testing.T) {
 }
 
 func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -588,6 +604,7 @@ func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
 }
 
 func TestAnAgentAtWorkSpinsInTheSidebar(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeConfigAsIs(t, config, "animations on\n")
 	tm := launchWith(t, options{w: 120, h: 30, config: config, animate: true, sidebar: true})

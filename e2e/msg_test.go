@@ -8,6 +8,7 @@ import (
 )
 
 func TestMsgActsOnTheWindowItRunsInNotTheFocusedOne(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -35,6 +36,7 @@ func TestMsgActsOnTheWindowItRunsInNotTheFocusedOne(t *testing.T) {
 }
 
 func TestMsgSplitsTheWindowItRunsIn(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -48,6 +50,7 @@ func TestMsgSplitsTheWindowItRunsIn(t *testing.T) {
 }
 
 func TestMsgOpensANewWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -58,6 +61,7 @@ func TestMsgOpensANewWindow(t *testing.T) {
 }
 
 func TestMsgCannotSwitchSessions(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -68,6 +72,7 @@ func TestMsgCannotSwitchSessions(t *testing.T) {
 }
 
 func TestMsgReportsMistakesWithAnExitCode(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -78,6 +83,7 @@ func TestMsgReportsMistakesWithAnExitCode(t *testing.T) {
 }
 
 func TestMsgFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -93,6 +99,7 @@ func TestMsgFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {
 }
 
 func TestMsgWithoutAServerSaysSoAndStartsNone(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	env := []string{"FLOE_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
 

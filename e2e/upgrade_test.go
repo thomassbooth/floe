@@ -70,6 +70,7 @@ func beforeUpgrade(t *testing.T, use func(*term)) upgraded {
 func (u upgraded) pid() int { return serverPID(u.t, u.options.runtime) }
 
 func TestANewReleaseReplacesAnIdleServer(t *testing.T) {
+	t.Parallel()
 	u := beforeUpgrade(t, func(tm *term) {
 		tm.prefix("|")
 		tm.waitPrompts(2)
@@ -84,6 +85,7 @@ func TestANewReleaseReplacesAnIdleServer(t *testing.T) {
 }
 
 func TestANewReleaseAsksBeforeItStopsPrograms(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct{ command, shows string }{
 		"in front":          {"sleep 1000", "1:1  sleep"},
 		"in the background": {"sleep 1000 & echo started", "1:1  sleep in the background"},
@@ -123,6 +125,7 @@ func TestANewReleaseAsksBeforeItStopsPrograms(t *testing.T) {
 }
 
 func TestANewReleaseAsksWhileAnotherTerminalShowsASession(t *testing.T) {
+	t.Parallel()
 	o := options{w: 100, h: 30, runtime: runtimeDir(t), binary: buildRelease(t, "v1.0.0")}
 	old := launchWith(t, o)
 	old.waitPrompts(1)
@@ -136,6 +139,7 @@ func TestANewReleaseAsksWhileAnotherTerminalShowsASession(t *testing.T) {
 }
 
 func TestOnlySomeoneWithANewerReleaseReplacesTheServer(t *testing.T) {
+	t.Parallel()
 	u := beforeUpgrade(t, func(*term) {})
 	before := u.pid()
 	refused := func(binary string, args ...string) {

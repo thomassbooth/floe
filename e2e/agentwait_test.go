@@ -7,6 +7,7 @@ import (
 )
 
 func TestAgentWaitEndsWhenTheAgentLeavesItsWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -29,6 +30,7 @@ func TestAgentWaitEndsWhenTheAgentLeavesItsWindow(t *testing.T) {
 
 // A script may start to wait only after a quick agent's window has closed.
 func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--no-focus", "--", "/bin/sh", "-c", "exit 0"))
@@ -43,6 +45,7 @@ func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
 }
 
 func TestAPromptThatStartsNothingSaysHowTheAgentCanReport(t *testing.T) {
+	t.Parallel()
 	for kind, hint := range map[string]string{
 		"codex": "(floe agent install codex)",
 		"aider": "(floe agent help says how, under report)",

@@ -48,6 +48,7 @@ func (m *farMachine) searches() []int {
 }
 
 func TestAddingAMachineSuggestsThoseAround(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.sshConfig("Host workbox buildbox\n  User me\nHost *.example.com\n  Port 2222\n")
 	m.announce("den-mac.local", 22)
@@ -100,6 +101,7 @@ func TestAddingAMachineSuggestsThoseAround(t *testing.T) {
 }
 
 func TestASearchEndsWithFloe(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{w: 100, h: 30})
 	tm.openList()

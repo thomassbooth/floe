@@ -6,6 +6,7 @@ import (
 )
 
 func TestARenamePromptNeverNamesAnotherSessionsWindow(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -42,6 +43,7 @@ func TestARenamePromptNeverNamesAnotherSessionsWindow(t *testing.T) {
 }
 
 func TestAScriptNamingAWindowOfAnotherSessionReachesOnlyThat(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

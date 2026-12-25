@@ -10,6 +10,7 @@ import (
 )
 
 func TestNewWindowsOpenInTheFocusedWindowsDirectory(t *testing.T) {
+	t.Parallel()
 	// A short path, so pwd's output fits on one line of a half-width window.
 	dir, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
@@ -42,6 +43,7 @@ func TestNewWindowsOpenInTheFocusedWindowsDirectory(t *testing.T) {
 // Many shells report their directory as they draw the prompt, as fish and
 // macOS's zsh do.
 func TestNewWindowsOpenInTheDirectoryAShellReports(t *testing.T) {
+	t.Parallel()
 	host, err := os.Hostname()
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +84,7 @@ func TestNewWindowsOpenInTheDirectoryAShellReports(t *testing.T) {
 }
 
 func TestTitleShowsTheRunningProgram(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -99,6 +102,7 @@ func TestTitleShowsTheRunningProgram(t *testing.T) {
 // A title holding characters whose UTF-8 bytes include 0x9C, such as the
 // "✳" Claude Code sets, arrives whole rather than cut at that byte.
 func TestTitleKeepsCharactersBeyondASCII(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -108,6 +112,7 @@ func TestTitleKeepsCharactersBeyondASCII(t *testing.T) {
 }
 
 func TestTabsShowBusyPanesAndBells(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -140,6 +145,7 @@ func TestTabsShowBusyPanesAndBells(t *testing.T) {
 }
 
 func TestAnAgentsWindowIsNamedAfterItsTask(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ kind, unnamed, title, want string }{
 		{"claude", "✳ Claude Code", "✳ Fix the login", "Fix the login"},
 		{"codex", "project", "⠹ Fix the login | project", "Fix the login"},
@@ -165,6 +171,7 @@ func TestAnAgentsWindowIsNamedAfterItsTask(t *testing.T) {
 }
 
 func TestAnAgentStartedInAWindowOfItsOwnNamesItToo(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 160, 30)
 	tm.waitPrompts(1)
 	tm.mustFloe("agent", "start", "--session", "1", "--", playerProgram(t, "codex"), plainPlayer)

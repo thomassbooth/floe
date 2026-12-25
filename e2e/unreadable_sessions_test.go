@@ -10,6 +10,7 @@ import (
 
 // A file from a newer floe, as after a downgrade, and one cut short.
 func TestSavedSessionsThatCannotBeReadAreKept(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(string) string{
 		"newer version": func(s string) string { return strings.Replace(s, `"version": 1`, `"version": 99`, 1) },
 		"cut short":     func(s string) string { return s[:len(s)-10] },
@@ -37,6 +38,7 @@ func TestSavedSessionsThatCannotBeReadAreKept(t *testing.T) {
 // The first to connect may be a script or an agent's hook, which shows no
 // notices, so the message has to wait for someone who can see it.
 func TestAScriptDoesNotSwallowTheNoticeAboutSavedSessions(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	saved, damaged, env := damagedSessions(t, state, runtime, func(string) string { return "{not json" })
 

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAgentInstallKimiHooks(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	home := t.TempDir()
@@ -53,6 +54,7 @@ func TestAgentInstallKimiHooks(t *testing.T) {
 }
 
 func TestKimiIsFollowedByItsHooks(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "kimi", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	hook := func(input string) {
@@ -92,6 +94,7 @@ const kimiRule = " ────────────────────�
 // Kimi Code reads one key for each dialog and shows the next at once, so what is
 // typed too much would answer that one.
 func TestAnswerKimiOneRequestAtATime(t *testing.T) {
+	t.Parallel()
 	a := &asking{term: startPlayer(t, "kimi", "HOOKING "+plainPlayer, "ready")}
 	a.leaveWindow()
 	hook := func(event, call, rest string) {

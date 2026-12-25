@@ -20,6 +20,7 @@ func writeKeybinds(t *testing.T, config, text string) {
 }
 
 func TestCustomPrefixAndBinding(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeKeybinds(t, config, `
 # Like screen.
@@ -59,6 +60,7 @@ unbind |
 }
 
 func TestCustomArrangeBinding(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeKeybinds(t, config, "bind --arrange w done\n")
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
@@ -70,6 +72,7 @@ func TestCustomArrangeBinding(t *testing.T) {
 }
 
 func TestBrokenKeybindsFallBackToDefaults(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeKeybinds(t, config, "prefix ctrl+a\nbind v splt-right\n")
 	tm := launchWith(t, options{w: 120, h: 30, config: config})
@@ -83,6 +86,7 @@ func TestBrokenKeybindsFallBackToDefaults(t *testing.T) {
 }
 
 func TestKeysCommandListsBindings(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}

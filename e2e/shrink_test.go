@@ -9,6 +9,7 @@ import (
 // what leaves the screen is the oldest rows, at the top, and never the row
 // the cursor is on.
 func TestAWindowMadeLowerKeepsItsNewestRows(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 30)
 	tm.typeLine(`for i in $(seq 1 40); do echo "row-$i-end"; done; echo all-printed`)
 	tm.waitFor("│all-printed")

@@ -17,6 +17,7 @@ import (
 )
 
 func TestAnAgentReportShowsOnItsWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -95,6 +96,7 @@ done
 }
 
 func TestAgentListShowsWhatAgentsReport(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -131,6 +133,7 @@ func TestAgentListShowsWhatAgentsReport(t *testing.T) {
 }
 
 func TestAgentStartPromptReadAndWait(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -166,6 +169,7 @@ func TestAgentStartPromptReadAndWait(t *testing.T) {
 }
 
 func TestAgentStartWithAPromptWaitsForTheAgentToBeReady(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -178,6 +182,7 @@ func TestAgentStartWithAPromptWaitsForTheAgentToBeReady(t *testing.T) {
 }
 
 func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -199,6 +204,7 @@ func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
 }
 
 func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -263,6 +269,7 @@ func (tm *term) agentEvents(flags ...string) func() map[string]any {
 }
 
 func TestAgentEventsStreamsChanges(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -286,6 +293,7 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 }
 
 func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
+	t.Parallel()
 	repo, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -364,6 +372,7 @@ func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
 }
 
 func TestAgentHookReportsQuietly(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -393,6 +402,7 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 }
 
 func TestAgentErrorsForUnknownTargets(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -406,6 +416,7 @@ func TestAgentErrorsForUnknownTargets(t *testing.T) {
 }
 
 func TestAgentStartInAWorktree(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -469,6 +480,7 @@ func (tm *term) hookStatus() string {
 }
 
 func TestAgentInstallClaudeHooks(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	dir := t.TempDir()
@@ -519,6 +531,7 @@ func putClaude(dir, version string) error {
 }
 
 func TestAgentInstallGoesByTheVersionOfClaudeCode(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	config, bin := t.TempDir(), t.TempDir()
@@ -591,6 +604,7 @@ func floesEvents(t *testing.T, settings string, events []string) []string {
 }
 
 func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	dir := t.TempDir()
@@ -651,6 +665,7 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 }
 
 func TestAgentReadIncludesTheHistory(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -674,6 +689,7 @@ func TestAgentReadIncludesTheHistory(t *testing.T) {
 // Claude Code adds what the prompt hook prints to its context, so floe
 // reminds it of its window's name each time it is given a prompt.
 func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 160, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -699,6 +715,7 @@ func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
 // An agent does not think to look for others, so each prompt tells it who
 // else works in its repository.
 func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
+	t.Parallel()
 	base, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)

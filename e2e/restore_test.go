@@ -10,6 +10,7 @@ import (
 )
 
 func TestClosingTheTerminalKeepsProgramsRunning(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitPrompts(1)
@@ -29,6 +30,7 @@ func TestClosingTheTerminalKeepsProgramsRunning(t *testing.T) {
 }
 
 func TestDetachKeyLeavesProgramsRunning(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	tm.prefix("$")
@@ -49,6 +51,7 @@ func TestDetachKeyLeavesProgramsRunning(t *testing.T) {
 }
 
 func TestTwoTerminalsShowTheSameSession(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	a := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	a.waitPrompts(1)
@@ -59,6 +62,7 @@ func TestTwoTerminalsShowTheSameSession(t *testing.T) {
 }
 
 func TestKillServerSavesLayoutsForTheNextServer(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +107,7 @@ func TestKillServerSavesLayoutsForTheNextServer(t *testing.T) {
 }
 
 func TestAWindowWhoseDirectoryIsGoneStillComesBack(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	dir := namedDir(t, "short-lived")
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime, args: []string{"new", "-s", "work", "-c", dir}})
@@ -121,6 +126,7 @@ func TestAWindowWhoseDirectoryIsGoneStillComesBack(t *testing.T) {
 }
 
 func TestKillingTheLastSessionStopsTheServer(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitFor(" 1 sh ")
@@ -138,6 +144,7 @@ func TestKillingTheLastSessionStopsTheServer(t *testing.T) {
 }
 
 func TestRestoredWindowsDoNotKeepOldProgramTitles(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitFor(" 1 sh ")
@@ -170,6 +177,7 @@ func waitServerGone(t *testing.T, runtime string) {
 }
 
 func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitFor(" 1 sh ")

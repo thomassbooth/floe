@@ -99,6 +99,7 @@ func twoWindows(t *testing.T) *term {
 }
 
 func TestShrinkingTheTerminalAndBackLeavesWindowsWhereTheyWere(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.prefix("c")
@@ -119,6 +120,7 @@ func TestShrinkingTheTerminalAndBackLeavesWindowsWhereTheyWere(t *testing.T) {
 }
 
 func TestDragTitleMovesWindow(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.arrange()
 	// Window 2 is full height, so shorten it first to give it room to move
@@ -141,6 +143,7 @@ func TestDragTitleMovesWindow(t *testing.T) {
 }
 
 func TestDragWindowStaysOnScreen(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.arrange()
 	tm.drag(60, 0, 99, 29)
@@ -153,6 +156,7 @@ func TestDragWindowStaysOnScreen(t *testing.T) {
 }
 
 func TestDragCornerResizesWindow(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.arrange()
 	// Move window 2 left by 20; at full height it stays on row 0.
@@ -168,6 +172,7 @@ func TestDragCornerResizesWindow(t *testing.T) {
 }
 
 func TestCloseButton(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	// " □ × ─╮": the × of window 2 is 3 cells left of its corner at 99.
 	tm.press(96, 0)
@@ -178,6 +183,7 @@ func TestCloseButton(t *testing.T) {
 }
 
 func TestMaximizeButton(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.press(94, 0) // the □ of window 2
 	tm.release(94, 0)
@@ -190,6 +196,7 @@ func TestMaximizeButton(t *testing.T) {
 }
 
 func TestClickBringsWindowToFront(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.arrange()
 	// Drag window 2 so it overlaps window 1, then click the part of window
@@ -208,6 +215,7 @@ func TestClickBringsWindowToFront(t *testing.T) {
 }
 
 func TestNewWindowOpensCenteredAtHalfTheWindowArea(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -234,6 +242,7 @@ func TestNewWindowOpensCenteredAtHalfTheWindowArea(t *testing.T) {
 }
 
 func TestClickingStatusBarTabFocusesWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -277,6 +286,7 @@ func (tm *term) middleClick(x, y int) {
 }
 
 func TestMiddleClickingTabClosesWindow(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.middleClick(column(tm.lines()[29], "1 sh"), 29)
 	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, " 1 sh ") })
@@ -290,6 +300,7 @@ func TestMiddleClickingTabClosesWindow(t *testing.T) {
 }
 
 func TestClickingSessionBadgeOpensSwitcher(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.prefix("C")
@@ -328,6 +339,7 @@ func TestResizeKeepsUpWithTheMouseOnALargeScreen(t *testing.T) {
 // One goroutine runs every session, so input for a program that stops
 // reading must back up for its window alone, not freeze every window.
 func TestAWindowThatStopsReadingDoesNotFreezeTheOthers(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

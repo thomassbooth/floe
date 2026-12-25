@@ -6,6 +6,7 @@ import (
 )
 
 func TestDraggingDoesNothingOutsideArrangeMode(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindowNormal(t)
 	tm.drag(40, 7, 60, 12)
 	tm.typeLine("echo still-here")
@@ -16,6 +17,7 @@ func TestDraggingDoesNothingOutsideArrangeMode(t *testing.T) {
 }
 
 func TestCtrlDragMovesAndResizesOutsideArrangeMode(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
 
 	tm.ctrlDrag(40, 7, 50, 9) // by the title, ten right and two down
@@ -31,6 +33,7 @@ func TestCtrlDragMovesAndResizesOutsideArrangeMode(t *testing.T) {
 }
 
 func TestStatusBarButtonTogglesArrangeMode(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	// The window's title can show before the status bar does.
 	tm.waitFor("arrange   ctrl+b keys")
@@ -51,6 +54,7 @@ func TestStatusBarButtonTogglesArrangeMode(t *testing.T) {
 }
 
 func TestArrangeModeKeyboard(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
 	tm.arrange()
 
@@ -75,6 +79,7 @@ func TestArrangeModeKeyboard(t *testing.T) {
 }
 
 func TestNudgingAMaximizedWindowKeepsItsOldSize(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
 	tm.prefix("z")
 	tm.waitCell(0, 0, "╭")
@@ -89,6 +94,7 @@ func TestNudgingAMaximizedWindowKeepsItsOldSize(t *testing.T) {
 }
 
 func TestPrefixListShowsArrange(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")

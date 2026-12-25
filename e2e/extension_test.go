@@ -10,6 +10,7 @@ import (
 )
 
 func TestAgentInstallExtensions(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	home := t.TempDir()
@@ -80,6 +81,7 @@ func (tm *term) tellUntil(lines []string, text string) []string {
 }
 
 func TestPiIsFollowedByItsExtension(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "pi", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	said := tm.tellUntil(saidBy(t, "pi-1.11.0"), `"asked"`)
@@ -97,6 +99,7 @@ func TestPiIsFollowedByItsExtension(t *testing.T) {
 }
 
 func TestOMPIsFollowedByItsExtension(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "omp", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	said := tm.tellUntil(saidBy(t, "omp-19.8.12"), `"asked"`)
@@ -117,6 +120,7 @@ func TestOMPIsFollowedByItsExtension(t *testing.T) {
 }
 
 func TestAnswerOMPByRequest(t *testing.T) {
+	t.Parallel()
 	a := &asking{term: startPlayer(t, "omp", "HOOKING "+plainPlayer, "ready")}
 	a.leaveWindow()
 	said := saidBy(t, "omp-19.8.14")

@@ -72,6 +72,7 @@ func (tm *term) waitNoSidebar(prefix string) {
 }
 
 func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	b := m.another("buildbox", binary)
 	m.workAndSecond()
@@ -141,6 +142,7 @@ func TestAgentsOfEveryMachineShowInTheSidebar(t *testing.T) {
 }
 
 func TestTheNextAgentAndTheListOfAgentsCoverEveryMachine(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.workAndSecond()
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
@@ -191,6 +193,7 @@ func TestTheNextAgentAndTheListOfAgentsCoverEveryMachine(t *testing.T) {
 }
 
 func TestTheSidebarSaysHowEachMachineIsDoing(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.workAndSecond()
 	b := m.another("buildbox", binary)
@@ -229,6 +232,7 @@ func TestTheSidebarSaysHowEachMachineIsDoing(t *testing.T) {
 }
 
 func TestAClickOnAMachineGoesToIt(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.workAndSecond()
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
@@ -251,6 +255,7 @@ func TestAClickOnAMachineGoesToIt(t *testing.T) {
 }
 
 func TestEveryMachineNotifiesOnce(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.workAndSecond()
 	config := t.TempDir()
@@ -317,6 +322,7 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 }
 
 func TestWithoutSavedMachinesTheSidebarNamesNone(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{w: 120, sidebar: true})
 	tm.hosts("1:1", 1, "local", "working", "")

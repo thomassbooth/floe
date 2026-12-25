@@ -52,6 +52,7 @@ func launchDimming(t *testing.T) *term {
 }
 
 func TestUnfocusedWindowsAreDimmed(t *testing.T) {
+	t.Parallel()
 	tm := launchDimming(t)
 	tm.waitPrompts(1)
 	tm.typeLine("echo left-$((1+1))")
@@ -75,6 +76,7 @@ func TestUnfocusedWindowsAreDimmed(t *testing.T) {
 }
 
 func TestDimmingKeepsAProgramsColorsAndOverridesBold(t *testing.T) {
+	t.Parallel()
 	tm := launchDimming(t)
 	tm.waitPrompts(1)
 	tm.typeLine(`printf '\033[1;38;2;10;200;30mgreen-%s\033[0m\n' bold`)
@@ -99,6 +101,7 @@ func TestDimmingKeepsAProgramsColorsAndOverridesBold(t *testing.T) {
 }
 
 func TestWindowsAreNotDimmedUnlessAskedFor(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 	tm.typeLine("echo left-$((1+1))")

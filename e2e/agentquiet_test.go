@@ -33,6 +33,7 @@ func (tm *term) waitMystery(want string) {
 }
 
 func TestAnAgentNamedInTheConfigIsFollowedByItsMovement(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")
@@ -63,6 +64,7 @@ func TestAnAgentNamedInTheConfigIsFollowedByItsMovement(t *testing.T) {
 }
 
 func TestAnAgentThatGoesQuietOutOfSightNotifies(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")

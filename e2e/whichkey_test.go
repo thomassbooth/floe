@@ -6,6 +6,7 @@ import (
 )
 
 func TestPrefixShowsCommandList(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 
@@ -33,6 +34,7 @@ func TestPrefixShowsCommandList(t *testing.T) {
 }
 
 func TestCommandListClosesAfterACommand(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")
@@ -43,6 +45,7 @@ func TestCommandListClosesAfterACommand(t *testing.T) {
 }
 
 func TestCommandListStacksWhenNarrow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 40, 40)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")
@@ -56,6 +59,7 @@ func TestCommandListStacksWhenNarrow(t *testing.T) {
 }
 
 func TestCommandListStacksOnlyWhatDoesNotFitSideBySide(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 64, 24)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")

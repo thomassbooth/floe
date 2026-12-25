@@ -35,6 +35,7 @@ func zoomed(t *testing.T, o options) *term {
 }
 
 func TestZoomingOutShowsEveryAgentAndGoesToOne(t *testing.T) {
+	t.Parallel()
 	tm := zoomed(t, options{w: 120})
 	tm.typeLine("left-here")
 	tm.waitUntil("cat to repeat it", func(s string) bool { return strings.Count(s, "left-here") == 2 })
@@ -75,6 +76,7 @@ func TestZoomingOutShowsEveryAgentAndGoesToOne(t *testing.T) {
 }
 
 func TestZoomingOutFitsEveryTerminal(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -69,7 +71,19 @@ func checkNoServers(dir string) error {
 
 // serverStates are the state directories that a server may log in, by its
 // runtime directory: its log is where the client that started it said.
-var serverStates = make(map[string][]string)
+var serverStates struct {
+	sync.Mutex
+	dirs map[string][]string
+}
+
+func addServerState(runtime, state string) {
+	serverStates.Lock()
+	defer serverStates.Unlock()
+	if serverStates.dirs == nil {
+		serverStates.dirs = make(map[string][]string)
+	}
+	serverStates.dirs[runtime] = append(serverStates.dirs[runtime], state)
+}
 
 // serverRunning says which process is the server in a runtime directory.
 func serverRunning(t *testing.T, runtime string) (pid int, running bool) {
@@ -137,7 +151,10 @@ func waitEnded(pid int, limit time.Duration) bool {
 
 // serverLog finds the log of a server by the process ID on its lines.
 func serverLog(runtime string, pid int) string {
-	for _, state := range serverStates[runtime] {
+	serverStates.Lock()
+	states := slices.Clone(serverStates.dirs[runtime])
+	serverStates.Unlock()
+	for _, state := range states {
 		path := filepath.Join(state, "floe", "server.log")
 		// Some tests put a pipe there, which could be read forever.
 		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {

@@ -12,6 +12,7 @@ import (
 // These tests drive floe from outside, as a script in another terminal would.
 
 func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -48,6 +49,7 @@ func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
 }
 
 func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -85,6 +87,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 }
 
 func TestRunWaitOutputAndRead(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -142,6 +145,7 @@ func TestRunWaitOutputAndRead(t *testing.T) {
 }
 
 func TestSendKeysTypesKeysAndText(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -164,6 +168,7 @@ func TestSendKeysTypesKeysAndText(t *testing.T) {
 }
 
 func TestRenameAndKillWindowsFromTheCommandLine(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -180,6 +185,7 @@ func TestRenameAndKillWindowsFromTheCommandLine(t *testing.T) {
 }
 
 func TestCommandsActOnTheWindowTheyRunIn(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -199,6 +205,7 @@ func TestCommandsActOnTheWindowTheyRunIn(t *testing.T) {
 }
 
 func TestSessionsFromTheCommandLine(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	tm.waitFor(" 1 sh ")
@@ -251,6 +258,7 @@ func TestSessionsFromTheCommandLine(t *testing.T) {
 }
 
 func TestAttachAndNewSayWhatIsWrongBeforeTakingTheTerminal(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -269,6 +277,7 @@ func TestAttachAndNewSayWhatIsWrongBeforeTakingTheTerminal(t *testing.T) {
 }
 
 func TestNewMakesASessionAndShowsIt(t *testing.T) {
+	t.Parallel()
 	dir := namedDir(t, "fresh-dir")
 	tm := launchWith(t, options{w: 100, h: 30, args: []string{"new", "-s", "fresh", "-c", dir}})
 	tm.waitBadge("fresh")
@@ -289,6 +298,7 @@ func namedDir(t *testing.T, name string) string {
 }
 
 func TestCommandsRefuseADirectoryThatIsNotThere(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	gone := filepath.Join(t.TempDir(), "gone")
@@ -308,6 +318,7 @@ func TestCommandsRefuseADirectoryThatIsNotThere(t *testing.T) {
 }
 
 func TestCommandsExplainMistakes(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -337,6 +348,7 @@ func TestCommandsExplainMistakes(t *testing.T) {
 }
 
 func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	// No FLOE variables, which would point at the floe these tests may run in.
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
@@ -350,6 +362,7 @@ func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
 
 // floe run must wait for a slow shell to draw its prompt before typing.
 func TestRunWaitsForANewShellToBeReady(t *testing.T) {
+	t.Parallel()
 	slow := filepath.Join(t.TempDir(), "slow-profile.sh")
 	if err := os.WriteFile(slow, []byte("sleep 1\nPS1='$ '\n"), 0o644); err != nil {
 		t.Fatal(err)

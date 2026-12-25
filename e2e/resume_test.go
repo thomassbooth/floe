@@ -9,6 +9,7 @@ import (
 )
 
 func TestClaudeGoesBackToItsConversationAfterARestart(t *testing.T) {
+	t.Parallel()
 	dir := fakeClaudeDir(t, fakeCall{ID: "c1", Tool: "Bash", Input: json.RawMessage(runRemove)})
 	// Login shells can set PATH anew, which would find the machine's own Claude
 	// Code, so it is set after that.
