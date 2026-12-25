@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -77,20 +79,50 @@ func NewServer(connect func() LocalClient, survey func() (running []string, know
 	}
 }
 
-// Serve accepts connections on l until ctx is done or l fails, then waits for
+// acceptRetry is how long Serve first waits after a failure that passes.
+const acceptRetry = 5 * time.Millisecond
+
+// passes reports whether a failure to accept a connection says nothing of
+// the listener: the process or the system is out of something for now, or
+// the client gave up first. Ending the server for one would end every
+// program it runs.
+func passes(err error) bool {
+	for _, errno := range []syscall.Errno{syscall.EMFILE, syscall.ENFILE, syscall.ENOBUFS, syscall.ENOMEM, syscall.ECONNABORTED, syscall.EINTR} {
+		if errors.Is(err, errno) {
+			return true
+		}
+	}
+	return false
+}
+
+// Serve accepts connections on l until ctx is done or l fails for good, then waits for
 // the service to detach their clients, cutting stragglers after drainTimeout.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
 	defer s.shutdown()
+	var wait time.Duration
 	for {
 		c, err := l.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("accept: %w", err)
+			if !passes(err) {
+				return fmt.Errorf("accept: %w", err)
+			}
+			if wait == 0 {
+				log.Printf("accepting connections: %v; trying again", err)
+			}
+			wait = min(max(2*wait, acceptRetry), time.Second)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(wait):
+			}
+			continue
 		}
+		wait = 0
 		p := &pulse{every: s.pingEvery, pings: serverPings}
 		conn := protocol.NewConn(hearing{c, p})
 		if !s.track(conn) {
