@@ -25,6 +25,7 @@ for are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 | Pi | an extension, in `$PI_CODING_AGENT_DIR/extensions` or `~/.pi/agent/extensions` | 0.80.5 |
 | OMP | an extension, in `$PI_CODING_AGENT_DIR/extensions` or `~/.omp/agent/extensions` | - |
 | Letta Code | a mod, in `$LETTA_MODS_DIR` or `~/.letta/mods` | - |
+| Maki | a plugin, in `$XDG_DATA_HOME/maki/site/pack/floe/start` or `~/.local/share/maki/site/pack/floe/start` | 0.8.2 |
 | GitHub Copilot CLI | a file of hooks, in `$COPILOT_HOME/hooks` or `~/.copilot/hooks` | - |
 | Grok CLI | a file of hooks, in `$GROK_HOME/hooks` or `~/.grok/hooks` | 1.0.4 |
 | Antigravity CLI | hooks named `floe`, in `~/.gemini/config/hooks.json` | 1.5.22 |
@@ -61,6 +62,17 @@ permission and subagents. What is different:
   profile (`OMP_PROFILE`) has extensions of its own, so install it for each.
 - **Letta Code** tells of turns that finish and of tool calls. Approvals floe sees
   on its screen, and that a turn you interrupt or that fails is over.
+- **Maki** runs several sessions in a window, and floe hears of the one it shows. Type
+  `/reload` in one that already runs. The plugin asks for every permission that a
+  Maki tool can need, as Maki leaves it out of a tool's prompt otherwise. It never
+  answers a prompt itself.
+
+  floe can answer its questions, and its prompts to run a command or write a file. Maki's
+  prompt lists only the parts of a command that you have not allowed yet, so
+  floe shows the whole command and where it runs. "Allow" and "Deny" are for that one call:
+  the options that last longer are left to the window. So are edits, as Maki also makes
+  one that only nearly fits the file, commands in the background, what a subagent asks,
+  and whatever does not fit in the window.
 - **Copilot** runs no hook when you interrupt it, so floe goes by the screen for
   that. That you allowed something shows once the call is over, with the next one or
   on the screen. Its general-purpose subagents have no hooks.
@@ -85,10 +97,11 @@ permission and subagents. What is different:
 
 ## How sure this is
 
-OpenCode 2.5.1 was tested by running it. The others were written from their
+These were tested by running them: OpenCode 2.5.1, Grok 1.0.45 and 1.0.116, Kimi
+Code 2.11.0, MastraCode 0.52.3 and Maki 0.8.2. The others were written from their
 documentation and source, and tested with input shaped after those. If floe shows
-one of them wrong, please
-[open an issue](https://github.com/thomassbooth/floe/issues) with its version.
+one of them wrong, please [open an
+issue](https://github.com/thomassbooth/floe/issues) with its version.
 
 ## Agents that are not here
 

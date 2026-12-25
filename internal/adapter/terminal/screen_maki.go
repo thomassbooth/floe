@@ -14,7 +14,7 @@ var makiScreen = screenRules{
 		{all: []string{"y allow a ", "n deny d deny"}, re: regexp.MustCompile(`(?m)^y allow +a `)},
 		// Its question tool, with its keys in the bottom border:
 		// "╰─── Enter submit Tab next Esc dismiss ╯".
-		{re: regexp.MustCompile(`(?m)^╰─* enter (?:submit|toggle)\b.* esc (?:dismiss|cancel) ╯$`)},
+		{re: regexp.MustCompile(`(?m)^╰─* enter (?:submit|toggle)\b.* esc (?:dismiss|cancel)(?: alt\+q hide)? ╯$`)},
 		// "╭ Plan complete ───╮" above "Implement plan" and the like.
 		{re: regexp.MustCompile(`(?m)^╭ plan complete ─`), any: []string{"space toggle parallel", "implement plan"}},
 		// Trusting a folder, before the rest is drawn.

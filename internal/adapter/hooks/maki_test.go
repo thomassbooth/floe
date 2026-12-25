@@ -1,0 +1,104 @@
+package hooks
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// What Maki 0.8.2 said of a stand-in for its model, but for the text.
+func TestWhatMakiSaysShowsWhatItDoes(t *testing.T) {
+	follow(t, readMaki, []happened{
+		{`{"event":"SessionFocusChanged","session_id":"s","cwd":"/srv"}`, "idle turn 0"},
+		{`{"event":"TurnStart","session_id":"s"}`, "working turn 1"},
+		{`{"event":"ToolStart","session_id":"s","cwd":"/srv","tool_id":"c0","tool":"bash"}`, ""},
+		{`{"event":"PermissionPrompt","session_id":"s","cwd":"/srv","tool_id":"c0","tool":"bash","input":{"command":"ls"},"scopes":["ls"]}`, "permission turn 1"},
+		{`{"event":"Answered","session_id":"s","tool_id":"c0"}`, "working turn 1"},
+		// Maybe another one's prompt was answered.
+		{`{"event":"PermissionPrompt","session_id":"s","cwd":"/srv","tool_id":"c0","tool":"bash","input":{"command":"ls"},"scopes":["ls"]}`, "permission turn 1"},
+		{`{"event":"ToolDone","session_id":"s","tool_id":"c0","tool":"bash"}`, "working turn 1"},
+		// The prompt can come before the call.
+		{`{"event":"PermissionPrompt","session_id":"s","cwd":"/srv","tool_id":"c1","tool":"webfetch","input":{"url":"https://example.com/"},"scopes":["https://example.com/"]}`, "permission turn 1"},
+		{`{"event":"ToolStart","session_id":"s","cwd":"/srv","tool_id":"c1","tool":"webfetch"}`, ""},
+		{`{"event":"ToolDone","session_id":"s","tool_id":"c1","tool":"webfetch"}`, "working turn 1"},
+		{`{"event":"TurnEnd","session_id":"s","reason":"finished"}`, "idle turn 1"},
+		{`{"event":"TurnStart","session_id":"s"}`, "working turn 2"},
+		{`{"event":"ToolStart","session_id":"s","cwd":"/srv","tool_id":"c2","tool":"question","input":{"questions":[{"question":"Which?","header":"One","options":[{"label":"A"},{"label":"B"}]}]}}`, "input turn 2"},
+		{`{"event":"ToolDone","session_id":"s","tool_id":"c2","tool":"question"}`, "working turn 2"},
+		{`{"event":"TurnEnd","session_id":"s","reason":"cancelled"}`, "idle turn 2"},
+		{`{"event":"TurnStart","session_id":"s"}`, "working turn 3"},
+		{`{"event":"TurnError","session_id":"s","text":"no such model"}`, "failed turn 3"},
+	})
+}
+
+func TestMakiSubagentsAreShown(t *testing.T) {
+	follow(t, readMaki, []happened{
+		{`{"event":"SessionFocusChanged","session_id":"s","cwd":"/srv"}`, "idle turn 0"},
+		{`{"event":"TurnStart","session_id":"s"}`, "working turn 1"},
+		{`{"event":"ToolStart","session_id":"s","cwd":"/srv","tool_id":"t1","tool":"task"}`, ""},
+		{`{"event":"TaskStatusChanged","session_id":"s","task_id":"t1","name":"Look around","status":"working"}`, "working turn 1, Look around working turn 1"},
+		{`{"event":"PermissionPrompt","session_id":"s","task_id":"t1","cwd":"/srv","tool_id":"k1","tool":"bash","input":{"command":"ls"},"scopes":["ls"]}`, "working turn 1, Look around permission turn 1"},
+		{`{"event":"Answered","session_id":"s","task_id":"t1","tool_id":"k1"}`, "working turn 1, Look around working turn 1"},
+		{`{"event":"TaskStatusChanged","session_id":"s","task_id":"t1","name":"Look around","status":"done"}`, "working turn 1, Look around exited turn 1"},
+		{`{"event":"ToolDone","session_id":"s","tool_id":"t1","tool":"task"}`, ""},
+		{`{"event":"TurnEnd","session_id":"s","reason":"finished"}`, "idle turn 1, Look around exited turn 1"},
+	})
+}
+
+func TestMakisCallIsToldInFullOrNotAtAll(t *testing.T) {
+	const cwd = "/srv"
+	call := func(tool, input string, scopes ...string) *domain.ToolCall {
+		return MakiCall(MakiInput{Event: makiPermission, Dir: cwd, ToolID: "c", Tool: tool, Input: []byte(input), Scopes: scopes})
+	}
+	for input, dir := range map[string]string{
+		`{"command":"ls && rm a"}`:                                         cwd,
+		`{"command":"ls && rm a","workdir":"sub","timeout":5}`:             "/srv/sub",
+		`{"command":"ls && rm a","workdir":"/tmp","description":"Remove"}`: "/tmp",
+		`{"command":"ls && rm a","background":false}`:                      cwd,
+	} {
+		c := call("bash", input, "rm a")
+		if c == nil || c.Action != domain.CallRun || c.New != "ls && rm a" || c.Dir != dir || strings.Join(c.Parts, "|") != "rm a" {
+			t.Errorf("%s: %+v", input, c)
+		}
+	}
+	if c := call("write", `{"path":"a.txt","content":"one\n"}`, "/srv/a.txt"); c == nil || c.Action != domain.CallCreate || c.Path != "/srv/a.txt" || c.New != "one\n" {
+		t.Errorf("a write: %+v", c)
+	}
+	for name, c := range map[string]*domain.ToolCall{
+		"in the background":  call("bash", `{"command":"ls","background":true}`, "ls"),
+		"an unknown field":   call("bash", `{"command":"ls","sudo":true}`, "ls"),
+		"a hidden character": call("bash", `{"command":"ls \u202e a"}`, "ls"),
+		"an escape":          call("bash", `{"command":"ls \u001b[8m a"}`, "ls"),
+		"no command":         call("bash", `{}`, "ls"),
+		"nothing said of it": call("bash", ``, "ls"),
+		"no parts":           call("bash", `{"command":"ls"}`),
+		"too long":           call("bash", `{"command":"`+strings.Repeat("a", maxCallText)+`"}`, "ls"),
+		"an append":          call("write", `{"path":"/a","content":"b","append":true}`, "/a"),
+		"an edit":            call("edit", `{"path":"/a","old_string":"b","new_string":"c"}`, "/a"),
+		"no directory":       MakiCall(MakiInput{Event: makiPermission, ToolID: "c", Tool: "bash", Input: []byte(`{"command":"ls"}`), Scopes: []string{"ls"}}),
+		"a call that starts": MakiCall(MakiInput{Event: "ToolStart", Dir: cwd, ToolID: "c", Tool: "bash", Input: []byte(`{"command":"ls"}`), Scopes: []string{"ls"}}),
+	} {
+		if c != nil {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+}
+
+func TestMakisPluginComesAndGoes(t *testing.T) {
+	data := t.TempDir()
+	dir, err := MakiPackagesPath(func(string) string { return data })
+	if err != nil || dir != filepath.Join(data, "maki", "site", "pack", "floe", "start") {
+		t.Fatalf("%q, %v", dir, err)
+	}
+	if ch, err := makiHarness.Install(dir); err != nil || !ch.Changed {
+		t.Fatalf("%+v, %v", ch, err)
+	}
+	if st, err := makiHarness.Status(dir); err != nil || !st.Current() {
+		t.Errorf("%+v, %v", st, err)
+	}
+	if ch, err := makiHarness.Uninstall(dir); err != nil || ch.Removed != 2 {
+		t.Errorf("%+v, %v", ch, err)
+	}
+}

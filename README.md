@@ -560,7 +560,7 @@ what `sudo` runs:
 | Kimi Code CLI | `kimi` | yes | - | yes | yes |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
-| Maki | `maki` | yes | - | - | - |
+| Maki | `maki` | yes | - | yes | yes |
 | MastraCode | `mastracode` | yes | - | yes | yes |
 | Muse Code | `muse` | yes | - | - | - |
 | Qoder CLI | `qoder` | common signs | - | yes | - |
@@ -581,6 +581,7 @@ what `sudo` runs:
   - Grok: xAI's Grok Build only, its commands and its questions with one answer to
     pick.
   - Kimi Code: version 2.11, not the older Python program of that name.
+  - Maki: permission to run a command or write a file, and its questions.
   - OpenCode: version 2 only.
 
 For an agent floe does not know, add its program to `agents` in
@@ -656,9 +657,9 @@ terminals show it. `codex --no-daemon` has no such server, so floe knows from th
 start there too.
 
 What each of the other agents tells floe, where its hooks or plugin go and which
-version it takes is in [docs/agents.md](docs/agents.md). Except for OpenCode 2,
-they were written from the agents' documentation and source, and not yet tested
-with the agents themselves.
+version it takes is in [docs/agents.md](docs/agents.md). Some of them
+were tested by running the agents, and the others only written from their
+documentation and source, as it says there.
 
 Any other agent can do the same from its own hooks with
 `floe agent report idle|working|blocked|none`. What an agent reports wins

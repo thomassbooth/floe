@@ -51,6 +51,7 @@ var (
 var drivers = map[string]Driver{
 	harness.Claude:     claude{},
 	harness.Codex:      codex{},
+	harness.Maki:       maki{},
 	harness.Kimi:       kimi{},
 	harness.MastraCode: mastraCode{},
 	harness.Grok:       grok{},

@@ -1,0 +1,17 @@
+# Installed by floe: "floe agent install maki" writes this file again, and "floe
+# agent uninstall maki" takes it out.
+
+min_maki_version = "0.8.2"
+
+# Maki calls a layer around its permission prompt only if the plugin has whatever
+# the tool that asks has. floe's needs env and run for itself, and leaves every
+# answer to the prompt.
+[permissions]
+env = true
+run = true
+fs_read = true
+fs_write = true
+net = true
+session_read = true
+session_write = true
+session_settings = true
