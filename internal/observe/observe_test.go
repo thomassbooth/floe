@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -92,6 +93,42 @@ func TestWhatALineSaysBesides(t *testing.T) {
 	}
 }
 
+func TestAnAnswerableRequestSaysAllThatIsAsked(t *testing.T) {
+	const asked = `{"event":"asked","conversation":"c1","request":"r1","kind":"permission",`
+	const items = `"items":[{"header":"Shell","text":"make\n  all","options":[{"label":"Yes","description":"Once"},{"label":"No"}]},{"text":"Why?","multi":true,"free_text":true}]}`
+	got, err := Read([]byte(asked+`"answerable":true,`+items), "")
+	want := &domain.Question{Kind: domain.QuestionPermission, Items: []domain.QuestionItem{
+		{Header: "Shell", Text: "make\n  all", Options: []domain.QuestionOption{{Label: "Yes", Description: "Once"}, {Label: "No"}}},
+		{Text: "Why?", Multi: true, FreeText: true},
+	}}
+	if err != nil || !reflect.DeepEqual(got.Question, want) {
+		t.Errorf("got %+v, %v", got.Question, err)
+	}
+	// Nothing of it is ever shown in part.
+	long := asked + `"answerable":true,"items":[{"text":"` + strings.Repeat("x", maxAsked+1) + `","free_text":true}]}`
+	for name, in := range map[string]string{"not said to be": asked + items, "too much to show": long} {
+		if got, err := Read([]byte(in), ""); err != nil || got.Question != nil || len(got.Observations) != 2 {
+			t.Errorf("%s: got %+v, %v", name, got, err)
+		}
+	}
+}
+
+func TestAnswersInFloesWords(t *testing.T) {
+	line := string(AnswerLine(domain.PassAnswer{ID: "a1", Conversation: "c1", Child: "k1", Request: "r1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "a\nb"}}}))
+	if want := `{"event":"answer","answer":"a1","conversation":"c1","child":"k1","request":"r1","answers":[{"picks":[1,3]},{"text":"a\nb"}]}` + "\n"; line != want {
+		t.Errorf("got %s", line)
+	}
+	for in, want := range map[string]domain.AnswerPassed{
+		`{"event":"answer_result","answer":"a1","how":"accepted"}`:                  {ID: "a1", How: domain.AnswerAccepted},
+		`{"event":"answer_result","answer":"a1","how":"gone"}`:                      {ID: "a1", How: domain.AnswerLate},
+		`{"event":"answer_result","answer":"a1","how":"refused","why":"not today"}`: {ID: "a1", How: domain.AnswerRefused, Why: "not today"},
+	} {
+		if got, err := Read([]byte(in), ""); err != nil || got.Passed == nil || *got.Passed != want || got.Observations != nil {
+			t.Errorf("%s: got %+v, %v", in, got, err)
+		}
+	}
+}
+
 func TestABadLineSaysWhatIsWrong(t *testing.T) {
 	long := strings.Repeat("x", maxID+1)
 	for in, want := range map[string]string{
@@ -124,7 +161,17 @@ func TestABadLineSaysWhatIsWrong(t *testing.T) {
 		`{"event":"children_left","running":["` + long + `"]}`:   `"running" is longer than 256 bytes`,
 		`{"event":"started","conversation":"` + long + `"}`:      `"conversation" is longer than 256 bytes`,
 		`{"event":"state"}`:                                      `needs a "state"`,
-		`{"event":"state","state":"none"}`:                       `(want blocked, idle, working)`,
+		`{"event":"asked","kind":"input","answerable":true,"items":[{"text":"Which?","free_text":true}]}`:             `needs a "request"`,
+		`{"event":"asked","request":"r","answerable":true,"items":[{"text":"Which?","free_text":true}]}`:              `needs a "kind"`,
+		`{"event":"asked","request":"r","kind":"input","answerable":true}`:                                            `needs "items"`,
+		`{"event":"asked","request":"r","kind":"input","answerable":true,"items":[{"free_text":true}]}`:               `item 1 has no "text"`,
+		`{"event":"asked","request":"r","kind":"input","answerable":true,"items":[{"text":"Which?"}]}`:                `neither "options" nor "free_text"`,
+		`{"event":"asked","request":"r","kind":"input","answerable":true,"items":[{"text":"Which?","options":[{}]}]}`: `option 1 of item 1 has no "label"`,
+		`{"event":"asked","request":"r","kind":"input","answerable":true,"items":["Which?"]}`:                         `must be an object, not string`,
+		`{"event":"answer_result","how":"accepted"}`:                                                                  `needs an "answer"`,
+		`{"event":"answer_result","answer":"a"}`:                                                                      `(want accepted, gone, refused)`,
+		`{"event":"answer_result","answer":"a","how":"perhaps"}`:                                                      `(want accepted, gone, refused)`,
+		`{"event":"state","state":"none"}`:                                                                            `(want blocked, idle, working)`,
 	} {
 		if got, err := Read([]byte(in), ""); err == nil || !strings.Contains(err.Error(), want) || got.Observations != nil {
 			t.Errorf("%.60s: got %+v, %v; want %q", in, got, err, want)
@@ -211,7 +258,14 @@ func TestTheDocumentationIsRight(t *testing.T) {
 		t.Fatal(err)
 	}
 	var examples []string
+	answer := string(AnswerLine(domain.PassAnswer{ID: "a1", Conversation: "c1", Request: "r1", Answers: []domain.Answer{{Picks: []int{2}}}}))
+	if !strings.Contains(string(doc), "\n"+answer) {
+		t.Errorf("it does not have the answer %s", answer)
+	}
 	for l := range strings.Lines(string(doc)) {
+		if l == answer {
+			continue // floe writes it
+		}
 		if strings.HasPrefix(l, `{"event"`) {
 			examples = append(examples, l)
 		}

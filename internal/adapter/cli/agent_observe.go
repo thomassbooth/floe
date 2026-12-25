@@ -28,7 +28,7 @@ func (a *App) observeAgent(args []string) error {
 	if quiet {
 		stderr = io.Discard
 	}
-	o, err := a.newObserver(args, stderr)
+	o, err := a.newObserver(args, os.Stdout, stderr)
 	if err == nil {
 		defer o.hangUp()
 		err = o.follow(os.Stdin)
@@ -60,7 +60,9 @@ func saysQuiet(args []string) bool {
 type observer struct {
 	dial   func() (Server, error)
 	stderr io.Writer
-	now    func() time.Time
+	// answers are for whoever writes the lines, on stdout.
+	answers *answerWriter
+	now     func() time.Time
 
 	// who is all that the lines do not say of the agent, and own whether its
 	// process is known and runs no other.
@@ -80,7 +82,7 @@ type observer struct {
 	failing string
 }
 
-func (a *App) newObserver(args []string, stderr io.Writer) (*observer, error) {
+func (a *App) newObserver(args []string, stdout, stderr io.Writer) (*observer, error) {
 	flags := newFlags("agent observe")
 	kind := flags.String("kind", "", "the agent's name, such as opencode")
 	conversation := flags.String("conversation", "", "the conversation that events are about unless they name one")
@@ -112,7 +114,7 @@ func (a *App) newObserver(args []string, stderr io.Writer) (*observer, error) {
 		return nil, usageErr(err)
 	}
 	o := &observer{
-		dial: a.opts.Dial, stderr: stderr, now: time.Now,
+		dial: a.opts.Dial, answers: newAnswerWriter(stdout), stderr: stderr, now: time.Now,
 		who: lifecycle.Origin{Harness: *kind, Shared: *shared}, conversation: *conversation,
 		pane: pane, inside: pane != 0 || *shared,
 	}
@@ -191,29 +193,32 @@ func nextLine(in *bufio.Reader) (data []byte, long bool, err error) {
 	return data, true, err
 }
 
-func (o *observer) read(data []byte, long bool) (domain.ObserveAgent, error) {
+func (o *observer) read(data []byte, long bool) (domain.Command, error) {
 	at := o.now()
 	if long {
-		return domain.ObserveAgent{}, fmt.Errorf("longer than %d KiB", observe.MaxLine>>10)
+		return nil, fmt.Errorf("longer than %d KiB", observe.MaxLine>>10)
 	}
 	ev, err := observe.Read(data, o.conversation)
 	if err != nil {
-		return domain.ObserveAgent{}, err
+		return nil, err
+	}
+	if ev.Passed != nil {
+		return *ev.Passed, nil
 	}
 	pane := o.pane
 	if ev.Pane != 0 {
 		pane = domain.PaneID(ev.Pane)
 	}
 	if pane == 0 && o.inside {
-		return domain.ObserveAgent{}, errors.New(`with --shared it takes a "pane", the FLOE_PANE of the agent's window`)
+		return nil, errors.New(`with --shared it takes a "pane", the FLOE_PANE of the agent's window`)
 	}
 	at = o.when(ev.At, at)
-	out := domain.ObserveAgent{Pane: pane, Observations: ev.Observations, Dir: ev.Dir}
+	out := domain.ObserveAgent{Pane: pane, Observations: ev.Observations, Dir: ev.Dir, Question: ev.Question}
 	for i := range out.Observations {
 		said := &out.Observations[i]
 		said.At, said.Who = at, o.origin(said.Who, said.What, pane)
 		if said.Who.Conversation == "" && !o.own {
-			return domain.ObserveAgent{}, errors.New(`there is no telling whose it is without a "conversation", or --pid for an agent with a process of its own`)
+			return nil, errors.New(`there is no telling whose it is without a "conversation", or --pid for an agent with a process of its own`)
 		}
 	}
 	return out, nil
@@ -247,7 +252,7 @@ func (o *observer) when(said, read time.Time) time.Time {
 	return at
 }
 
-func (o *observer) send(seen domain.ObserveAgent) error {
+func (o *observer) send(said domain.Command) error {
 	if !o.inside {
 		return nil
 	}
@@ -266,17 +271,45 @@ func (o *observer) send(seen domain.ObserveAgent) error {
 		o.server, o.lost = server, make(chan struct{})
 		go func(lost chan struct{}) {
 			// The server tells every client of every agent.
-			for range server.Events() {
+			for ev := range server.Events() {
+				if p, ok := ev.(domain.PassAnswer); ok {
+					o.answers.write(p)
+				}
 			}
 			close(lost)
 		}(o.lost)
 	}
-	return requestWithin(o.server, seen, hookTimeout).Err
+	return requestWithin(o.server, said, hookTimeout).Err
 }
 
 func (o *observer) hangUp() {
 	if o.server != nil {
 		o.server.Close()
 		o.server = nil
+	}
+}
+
+// answerWriter writes answers without ever holding up what the server says, as a
+// plugin may not read them. The server gives up on those that come to nothing.
+type answerWriter struct{ lines chan []byte }
+
+// maxUnreadAnswers is more than the requests anyone answers at once.
+const maxUnreadAnswers = 16
+
+func newAnswerWriter(to io.Writer) *answerWriter {
+	w := &answerWriter{lines: make(chan []byte, maxUnreadAnswers)}
+	go func() {
+		// It runs for as long as this process does.
+		for line := range w.lines {
+			_, _ = to.Write(line)
+		}
+	}()
+	return w
+}
+
+func (w *answerWriter) write(p domain.PassAnswer) {
+	select {
+	case w.lines <- observe.AnswerLine(p):
+	default:
 	}
 }

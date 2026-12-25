@@ -35,6 +35,8 @@ type agentShow struct {
 	// calls are what the open calls that floe may be able to answer for are
 	// about, by the harness's ID.
 	calls map[string]domain.ToolCall
+	// requests are the open ones that can be answered by their ID.
+	requests map[requestKey]*heldRequest
 
 	// lead is the agent shown, and conversation the one it is in.
 	lead         agent.ID
@@ -58,7 +60,7 @@ type shownSubagent struct {
 }
 
 func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
-	return &agentShow{pane: pane, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall)}
+	return &agentShow{pane: pane, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), requests: make(map[requestKey]*heldRequest)}
 }
 
 func (s *agentShow) sighted(n domain.PaneNotice) {
@@ -98,6 +100,9 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 		message, failed = s.life.Failure(lead)
 	}
 	question, _, asks := s.question()
+	if r := s.request(); r != nil {
+		question, asks = r.question, true
+	}
 	if asks && state != domain.AgentBlocked {
 		// The hooks can miss that it asks.
 		state, message, failed = domain.AgentBlocked, "", false

@@ -39,6 +39,7 @@ type request struct {
 func (s *Service) Run(ctx context.Context) error {
 	defer s.refuseWaiting()
 	defer s.answers.stop()
+	defer s.replies.stop()
 	defer s.prompts.stop()
 	s.persist.restore()
 	for !s.lifecycle.done() {
@@ -73,6 +74,8 @@ func (s *Service) Run(ctx context.Context) error {
 			s.agents.tick()
 		case <-s.answers.due():
 			s.answers.tick()
+		case <-s.replies.due():
+			s.replies.tick()
 		case <-s.prompts.due():
 			s.prompts.tick()
 		case <-s.promptTurns.due():
@@ -106,6 +109,8 @@ func (s *Service) handle(req request) {
 	case requestDisconnect:
 		s.steps.unfollow(req.client)
 		s.promptTurns.unfollow(req.client)
+		s.agents.unreachable(req.client)
+		s.replies.unreachable(req.client)
 		if old := s.clients.detach(req.client, nil); old != 0 {
 			s.listChanged = true
 			s.refreshArea(old)
@@ -188,7 +193,9 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 	case domain.Scripted:
 		return s.scripted(c)
 	case domain.ObserveAgent:
-		return s.observeAgent(c)
+		return s.observeAgent(client, c)
+	case domain.AnswerPassed:
+		return domain.Result{Err: s.replies.passed(client, c)}
 	case domain.PastAgents:
 		past := s.past.tell()
 		// Whoever asks is back, and needs no telling.
@@ -425,6 +432,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.reconcile.forget(exit.Pane)
 	s.place.forget(exit.Pane)
 	s.answers.forget(exit.Pane)
+	s.replies.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
 	s.clients.outdate(exit.Pane)
 	s.steps.closing(exit.Pane)
@@ -490,7 +498,7 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			s.reconcile.sighted(n)
 			s.agents.sighted(n)
 			if len(held) > 0 {
-				s.agents.observed(domain.ObserveAgent{Pane: n.Pane}, s.life.observe(held))
+				s.agents.observed(domain.ObserveAgent{Pane: n.Pane}, s.life.observe(held), 0)
 			}
 			// Each counts, even if the next one is here already.
 			s.followAgents()

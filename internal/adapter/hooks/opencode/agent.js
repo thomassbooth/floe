@@ -16,14 +16,17 @@ const MOST_UNREAD = 1 << 20
 // hundreds of characters.
 const LONGEST_ID = 200
 const LONGEST_TEXT = 1000
+// floe takes less than this for an answer. More could make a line that it refuses.
+const LONGEST_ITEMS = 1 << 16
 const short = (id) => (id?.length > LONGEST_ID ? createHash("sha256").update(id).digest("hex") : id)
 const cut = (text) => (typeof text === "string" ? text.slice(0, LONGEST_TEXT) : undefined)
 
 export const inFloe = () => Boolean(process.env.FLOE_PANE)
 
 // pipe keeps one floe running to write lines to. If that fails or ends, it tries
-// again, ever less often, when something is to be said.
-function pipe(kind) {
+// again, ever less often, when something is to be said. With hear, it is given
+// the lines that floe writes back.
+function pipe(kind, hear) {
   let floe
   let tried = 0
   let wait = 0
@@ -40,7 +43,7 @@ function pipe(kind) {
       wait = Math.min(wait ? wait * 2 : FIRST_RETRY, LAST_RETRY)
       try {
         const args = ["agent", "observe", "--quiet", "--kind", kind, "--pid", String(process.pid)]
-        const p = spawn(process.env.FLOE_BIN || "floe", args, { stdio: ["pipe", "ignore", "ignore"] })
+        const p = spawn(process.env.FLOE_BIN || "floe", args, { stdio: ["pipe", hear ? "pipe" : "ignore", "ignore"] })
         floe = p
         p.on("error", () => drop(p))
         p.on("exit", () => drop(p))
@@ -48,6 +51,7 @@ function pipe(kind) {
         // It ends with its input, so neither holds the agent up.
         p.unref()
         p.stdin.unref?.()
+        if (hear) listen(p.stdout, hear)
       } catch {
         floe = undefined
       }
@@ -78,14 +82,33 @@ function pipe(kind) {
   }
 }
 
+function listen(stdout, hear) {
+  let rest = ""
+  stdout.unref?.()
+  stdout.setEncoding("utf8")
+  stdout.on("error", () => {})
+  stdout.on("data", (text) => {
+    const lines = (rest + text).split("\n")
+    rest = lines.pop()
+    for (const line of lines) {
+      try {
+        hear(JSON.parse(line))
+      } catch {}
+    }
+  })
+}
+
 // createAgent follows all sessions it is told of, and tells floe of the one shown.
-export function createAgent(kind) {
-  const floe = pipe(kind)
+// It passes floe's answers on if there are requests that have a reply.
+export function createAgent(kind, { answers = false } = {}) {
+  const floe = pipe(kind, answers && ((line) => line.event === "answer" && pass(line)))
   const sessions = new Map()
   let shown
   let dir
   // told has the sessions that floe takes to be at work.
   let told = new Set()
+  // before is set once there was a floe to tell.
+  let before = false
 
   const session = (id) => {
     let s = sessions.get(id)
@@ -124,6 +147,12 @@ export function createAgent(kind) {
   // update tells of all that floe does not know to be at work.
   const update = () => {
     if (floe.open()) {
+      // What ended since the last floe did would seem to go on for good.
+      if (before && shown) {
+        write(shown, "turn_ended")
+        write(shown, "children_left", { running: [] })
+      }
+      before = true
       told = new Set()
       begun()
     }
@@ -137,6 +166,21 @@ export function createAgent(kind) {
       for (const [call, tool] of s.tools) write(id, "tool_started", { call, tool })
       for (const [request, ask] of s.asks) write(id, "asked", { request, ...ask })
     }
+  }
+
+  // pass answers the very request that floe names, or none.
+  const pass = async ({ answer, conversation, child, request, answers }) => {
+    const id = child ?? conversation
+    const ask = conversation === shown && root(id) === shown ? sessions.get(id)?.asks.get(request) : undefined
+    let result = { how: "gone" }
+    if (ask?.reply) {
+      try {
+        result = await ask.reply(answers)
+      } catch (error) {
+        result = { how: "refused", why: cut(String(error?.message || error)) }
+      }
+    }
+    floe.write({ event: "answer_result", answer, ...result })
   }
 
   const work = (id) => {
@@ -208,10 +252,15 @@ export function createAgent(kind) {
       for (const [request, ask] of s.asks) if (ask.call === call) s.asks.delete(request)
       if (told.has(id)) write(id, "tool_ended", { call, tool })
     },
-    ask(id, request, { kind, text, call }) {
+    // ask takes items, which is all that is asked, and a reply that passes answers
+    // to them on. If they come later, it can be said again with them.
+    ask(id, request, { kind, text, call, items, reply }) {
       const ask = { kind, text: cut(text), call: short(call) }
+      if (answers && items && JSON.stringify(items).length <= LONGEST_ITEMS)
+        Object.assign(ask, { answerable: true, items, reply })
       if (!session(id).running) work(id)
-      if (session(id).asks.has(request)) return
+      const had = session(id).asks.get(request)
+      if (had && (had.answerable || !ask.answerable)) return
       session(id).asks.set(request, ask)
       if (told.has(id)) write(id, "asked", { request, ...ask })
     },

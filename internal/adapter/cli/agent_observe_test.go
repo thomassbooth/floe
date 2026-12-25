@@ -23,15 +23,20 @@ import (
 type streamServer struct {
 	Server
 	heard  chan domain.ObserveAgent
+	passed chan domain.AnswerPassed
 	events chan domain.Event
 }
 
 func newStreamServer() *streamServer {
-	return &streamServer{heard: make(chan domain.ObserveAgent, 100), events: make(chan domain.Event)}
+	return &streamServer{heard: make(chan domain.ObserveAgent, 100), passed: make(chan domain.AnswerPassed, 1), events: make(chan domain.Event)}
 }
 
 func (s *streamServer) Request(c domain.Command) <-chan domain.Result {
-	s.heard <- c.(domain.ObserveAgent)
+	if passed, ok := c.(domain.AnswerPassed); ok {
+		s.passed <- passed
+	} else {
+		s.heard <- c.(domain.ObserveAgent)
+	}
 	r := make(chan domain.Result, 1)
 	r <- domain.Result{}
 	return r
@@ -45,7 +50,7 @@ func observing(t *testing.T, dial func() (Server, error), args ...string) (*obse
 	t.Helper()
 	t.Setenv(PaneEnv, "7")
 	var stderr bytes.Buffer
-	o, err := (&App{opts: Options{Dial: dial}}).newObserver(append([]string{"--kind", "robot"}, args...), &stderr)
+	o, err := (&App{opts: Options{Dial: dial}}).newObserver(append([]string{"--kind", "robot"}, args...), io.Discard, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +120,7 @@ func TestEventsWithoutAnAgentAreRefused(t *testing.T) {
 		{}, {"--kind", "claude"}, {"--kind", "codex"}, {"--kind", "two words"}, {"--kind", strings.Repeat("x", 33)},
 		{"--kind", "robot", "--shared"}, {"--kind", "robot", "--pid", "-1"}, {"--kind", "robot", "started"},
 	} {
-		if _, err := (&App{}).newObserver(args, io.Discard); err == nil || ExitCode(err) != exitUsage {
+		if _, err := (&App{}).newObserver(args, io.Discard, io.Discard); err == nil || ExitCode(err) != exitUsage {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
@@ -137,7 +142,7 @@ func TestTheDocumentationListsTheKindsThatAreRefused(t *testing.T) {
 	t.Setenv(PaneEnv, "7")
 	var refused []string
 	for _, h := range harness.All() {
-		if _, err := (&App{}).newObserver([]string{"--kind", h.Name}, io.Discard); err != nil {
+		if _, err := (&App{}).newObserver([]string{"--kind", h.Name}, io.Discard, io.Discard); err != nil {
 			refused = append(refused, h.Name)
 		}
 	}
@@ -248,6 +253,41 @@ func TestAStreamOutlivesItsServer(t *testing.T) {
 	}
 	if got := stderr.String(); got != "floe: agent observe: line 3: no floe server is running\n" {
 		t.Errorf("said %q", got)
+	}
+}
+
+func TestAnswersGoToWhoeverWritesTheLines(t *testing.T) {
+	server := newStreamServer()
+	o, stderr := observing(t, func() (Server, error) { return server, nil }, "--conversation", "c1")
+	answers, stdout := io.Pipe()
+	o.answers = newAnswerWriter(stdout)
+	in, out := io.Pipe()
+	done := make(chan error)
+	go func() { done <- o.follow(in) }()
+
+	fmt.Fprintln(out, `{"event":"asked","request":"r1","kind":"input","answerable":true,"items":[{"text":"Which?","free_text":true}]}`)
+	if got := <-server.heard; got.Question == nil || got.Question.Items[0].Text != "Which?" {
+		t.Fatalf("the server heard %+v", got)
+	}
+	// One who does not read keeps nothing else waiting.
+	for i := range 3 * maxUnreadAnswers {
+		select {
+		case server.events <- domain.PassAnswer{ID: fmt.Sprint(i), Request: "r1", Answers: []domain.Answer{{Text: "this"}}}:
+		case <-time.After(5 * time.Second):
+			t.Fatal("an answer that nobody reads holds up the server's events")
+		}
+	}
+	line, err := bufio.NewReader(answers).ReadString('\n')
+	if want := `{"event":"answer","answer":"0","request":"r1","answers":[{"text":"this"}]}` + "\n"; err != nil || line != want {
+		t.Errorf("wrote %q, %v", line, err)
+	}
+	fmt.Fprintln(out, `{"event":"answer_result","answer":"0","how":"gone"}`)
+	if got := <-server.passed; got != (domain.AnswerPassed{ID: "0", How: domain.AnswerLate}) {
+		t.Errorf("the server heard %+v", got)
+	}
+	_ = out.Close()
+	if err := <-done; err != nil || stderr.Len() > 0 {
+		t.Errorf("%v: %s", err, stderr)
 	}
 }
 

@@ -45,6 +45,8 @@ type player struct {
 	mu            sync.Mutex
 	// told is the input of the floe agent observe that it keeps running, if any.
 	told io.Writer
+	// answers are the lines that it writes back.
+	answers *bufio.Reader
 }
 
 const (
@@ -74,6 +76,8 @@ type playerRequest struct {
 	Do, Run string
 
 	Hook, Tell string
+	// Hear waits for the next answer that floe has the agent take.
+	Hear bool
 }
 
 type playerReply struct {
@@ -145,6 +149,8 @@ func (p *player) answer(r playerRequest) playerReply {
 		return p.hook(r)
 	case r.Tell != "":
 		return p.tell(r.Tell)
+	case r.Hear:
+		return p.hear()
 	case r.Hook != "":
 		cmd := exec.Command("sh", "-c", r.Hook)
 		cmd.Stdin = strings.NewReader(r.Input)
@@ -164,18 +170,30 @@ func (p *player) tell(line string) playerReply {
 	if p.told == nil {
 		cmd := exec.Command(os.Getenv("FLOE_BIN"), "agent", "observe", "--kind", p.kind, "--pid", strconv.Itoa(os.Getpid()))
 		in, err := cmd.StdinPipe()
-		if err == nil {
+		out, outErr := cmd.StdoutPipe()
+		if err = errors.Join(err, outErr); err == nil {
 			err = cmd.Start()
 		}
 		if err != nil {
 			return playerReply{Err: err.Error(), Failed: true}
 		}
-		p.told = in
+		p.told, p.answers = in, bufio.NewReader(out)
 	}
 	if _, err := fmt.Fprintln(p.told, line); err != nil {
 		return playerReply{Err: err.Error(), Failed: true}
 	}
 	return playerReply{}
+}
+
+func (p *player) hear() playerReply {
+	if p.answers == nil {
+		return playerReply{Err: "it has told floe nothing", Failed: true}
+	}
+	line, err := p.answers.ReadString('\n')
+	if err != nil {
+		return playerReply{Err: err.Error(), Failed: true}
+	}
+	return playerReply{Out: line}
 }
 
 func outcome(cmd *exec.Cmd) playerReply {

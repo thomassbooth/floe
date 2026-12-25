@@ -80,8 +80,9 @@ func TestRulesMarkedSeenHaveAScreenForEachState(t *testing.T) {
 	}
 }
 
-// An answer takes a reader of the dialog, a driver to type it, and hooks that
-// tell which call the dialog is about. One without the rest does nothing.
+// An answer that is typed takes a reader of the dialog, a driver, and hooks that
+// tell which call the dialog is about. One without the rest does nothing. One by
+// the ID of the request takes only a plugin that speaks floe's own words.
 func TestQuestionsCanBeAnsweredOrNot(t *testing.T) {
 	for _, h := range harness.All() {
 		_, reads := dialogReaders[h.Name]
@@ -89,10 +90,13 @@ func TestQuestionsCanBeAnsweredOrNot(t *testing.T) {
 		if reads != drives {
 			t.Errorf("%s: has a dialog reader: %v, a driver: %v", h.Name, reads, drives)
 		}
+		hooked, ok := hooks.HarnessNamed(h.Name)
+		if hooked.Answers && hooked.Read != nil {
+			t.Errorf("%s: only what speaks floe's own words is answered by request", h.Name)
+		}
 		if !reads {
 			continue
 		}
-		hooked, ok := hooks.HarnessNamed(h.Name)
 		if !ok {
 			t.Errorf("%s: floe reads its dialogs but no hooks", h.Name)
 			continue
@@ -129,10 +133,10 @@ func TestTheReadmeSaysWhatFloeCanDoWithEachHarness(t *testing.T) {
 		if title == nil {
 			title = []string{"-"}
 		}
-		_, hooked := hooks.HarnessNamed(h.Name)
-		_, answers := agentdialog.For(h.Name)
+		hook, hooked := hooks.HarnessNamed(h.Name)
+		_, typed := agentdialog.For(h.Name)
 		fmt.Fprintf(&want, "| %s | `%s` | %s | %s | %s | %s |\n",
-			h.Product, h.Name, screen, strings.Join(title, ", "), yes(hooked), yes(answers))
+			h.Product, h.Name, screen, strings.Join(title, ", "), yes(hooked), yes(typed || hook.Answers))
 	}
 	readme, err := os.ReadFile("../../../README.md")
 	if err != nil {

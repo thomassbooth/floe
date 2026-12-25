@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,11 @@ var opencodeRecordings = []struct {
 	shows map[string][]string
 }{
 	{"opencode-2.5.1", "tui", map[string][]string{
+		"asks-in-full": {
+			"idle turn 0", "working turn 1", "permission turn 1", "working turn 1", "permission turn 1", "working turn 1", "idle turn 1",
+			"working turn 2", "permission turn 2", "working turn 2", "idle turn 2",
+			"working turn 3", "permission turn 3", "working turn 3", "idle turn 3",
+		},
 		"interrupt-with-a-subagent": {
 			"idle turn 0",
 			"working turn 1",
@@ -159,6 +165,8 @@ type hosted struct {
 	args []string
 	// silent is for one that may not run floe.
 	silent bool
+	// answers are the lines that floe writes as the plugin asks for each request.
+	answers map[string]string
 }
 
 // run returns what the plugin told floe.
@@ -174,7 +182,12 @@ func (h hosted) run(t *testing.T) []byte {
 	if floe == "" {
 		floe = filepath.Join(dir, "floe")
 		// The last word is only there once all others are.
-		script := "#!/bin/sh\ncat > '" + out + "'\necho \"$*\" > '" + out + ".all'\n"
+		var answers strings.Builder
+		for request, line := range h.answers {
+			fmt.Fprintf(&answers, "*'\"event\":\"asked\"'*'\"request\":\"%s\"'*) printf '%%s\\n' '%s';;\n", request, line)
+		}
+		script := "#!/bin/sh\n: > '" + out + "'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '" + out +
+			"'\ncase \"$line\" in\n" + answers.String() + "esac\ndone\necho \"$*\" > '" + out + ".all'\n"
 		if err := os.WriteFile(floe, []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +204,7 @@ func (h hosted) run(t *testing.T) []byte {
 	defer cancel()
 	args := append(js[1:], driver, filepath.Join(dir, "plugins"), h.side, recording)
 	cmd := exec.CommandContext(ctx, js[0], append(args, h.args...)...)
-	cmd.Env = append(os.Environ(), "HOME="+dir, "FLOE_PANE=1", "FLOE_BIN="+floe)
+	cmd.Env = append(os.Environ(), "HOME="+dir, "FLOE_PANE=1", "FLOE_BIN="+floe, "SAID="+out)
 	cmd.Env = append(cmd.Env, h.env...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -272,6 +285,118 @@ func TestOpenCodesPluginsDoWithoutFloe(t *testing.T) {
 		// One that ends at once breaks the pipe.
 		h.floe = "/usr/bin/true"
 		h.run(t)
+	}
+}
+
+func TestOpenCodeIsAnsweredByRequest(t *testing.T) {
+	const s = `"sessionID":"a"`
+	recording, replies := filepath.Join(t.TempDir(), "asks.jsonl"), filepath.Join(t.TempDir(), "replies")
+	shell := func(id string) string {
+		return `{"session":"a","message":{"id":"m` + id + `","content":[{"type":"tool","id":"c` + id + `","name":"shell","state":{"status":"running","input":{"command":"make ` + id + `"}}}]}}
+{"type":"permission.asked","data":{"id":"` + id + `",` + s + `,"action":"shell","resources":["make ` + id + `"],"save":["make *"],"source":{"messageID":"m` + id + `","id":"c` + id + `"}}}
+`
+	}
+	form := `{"type":"form.created","data":{"form":{"id":"f1",` + s + `,"metadata":{"kind":"question"},"fields":[
+{"key":"q0","type":"string","title":"One","description":"Which?","custom":true,"options":[{"label":"A","value":"va"},{"label":"B","value":"vb"}]},
+{"key":"q1","type":"multiselect","title":"Many","description":"Which ones?","options":[{"label":"C","value":"vc"},{"label":"D","value":"vd"},{"label":"E","value":"ve"}]},
+{"key":"q2","type":"multiselect","title":"More","description":"What else?","custom":true,"options":[{"label":"F","value":"vf"}]},
+{"key":"q3","type":"string","title":"Name","description":"What name?"}]}}}`
+	if err := os.WriteFile(recording, []byte(`{"type":"session.created","data":{`+s+`}}
+{"route":{"type":"session",`+s+`}}
+{"type":"session.execution.started","data":{`+s+`}}
+`+shell("p1")+`{"results":1}
+`+shell("p2")+`{"results":2}
+`+strings.ReplaceAll(form, "\n", "")+`
+{"results":3}
+`+shell("p3")+`{"results":4}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answer := func(id, request, answers string) string {
+		return `{"event":"answer","answer":"` + id + `","conversation":"a","request":"` + request + `","answers":[` + answers + `]}`
+	}
+	got := hosted{
+		harness: opencodeHarness, side: "tui", recording: recording, env: []string{"REPLIES=" + replies},
+		answers: map[string]string{
+			"p1": answer("a1", "p1", `{"picks":[2]}`),
+			"p2": answer("a2", "p2", `{"picks":[3]}`),
+			"f1": answer("a3", "f1", `{"picks":[2]},{"picks":[1,3]},{"text":"mine"},{"text":"floe"}`),
+			// It was settled before.
+			"p3": answer("a4", "p1", `{"picks":[1]}`),
+		},
+	}.run(t)
+	var results []string
+	for line := range strings.Lines(string(got)) {
+		if strings.Contains(line, "answer_result") {
+			results = append(results, strings.TrimSpace(line))
+		}
+	}
+	if want := []string{
+		`{"event":"answer_result","answer":"a1","how":"accepted"}`,
+		`{"event":"answer_result","answer":"a2","how":"refused","why":"not today"}`,
+		`{"event":"answer_result","answer":"a3","how":"accepted"}`,
+		`{"event":"answer_result","answer":"a4","how":"gone"}`,
+	}; !slices.Equal(results, want) {
+		t.Errorf("it told floe\n%s", strings.Join(results, "\n"))
+	}
+	given, err := os.ReadFile(replies)
+	if want := `{"sessionID":"a","requestID":"p1","decision":"always"}
+{"sessionID":"a","requestID":"p2","decision":"reject"}
+{"sessionID":"a","formID":"f1","answer":{"q0":"vb","q1":["vc","ve"],"q2":["mine"],"q3":"floe"}}
+`; err != nil || string(given) != want {
+		t.Errorf("OpenCode was told\n%s%v\nwant\n%s", given, err, want)
+	}
+}
+
+// What OpenCode asks that floe cannot tell in full is left to the window.
+func TestOnlyWhatIsToldInFullIsAnswerable(t *testing.T) {
+	const asked = `"id":"r","sessionID":"a"`
+	const source = `,"source":{"messageID":"m","id":"c"}`
+	const patch = `"patch":"@@ -1 +1 @@\n-a\n+b"`
+	call := func(name, input string) string {
+		return `{"session":"a","message":{"id":"m","content":[{"type":"tool","id":"c","name":"` + name + `","state":{"status":"running","input":` + input + `}}]}}
+`
+	}
+	permission := func(rest string) string {
+		return `{"type":"permission.asked","data":{` + asked + `,` + rest + `}}`
+	}
+	form := func(kind, field string) string {
+		return `{"type":"form.created","data":{"form":{` + asked + `,"metadata":{"kind":"` + kind + `"},"fields":[{"key":"q","title":"T",` + field + `}]}}}`
+	}
+	for name, tc := range map[string]struct {
+		line string
+		// says is in what floe is told, or "" if it is not answerable.
+		says, not string
+	}{
+		"a command":                      {call("shell", `{"command":"make"}`) + permission(`"action":"shell","resources":["make"],"save":["make *"]`+source), `"text":"$ make"`, ""},
+		"a command that is not known":    {permission(`"action":"shell","resources":["make"],"save":["make *"]` + source), "", ""},
+		"any command from now on":        {call("shell", `{"command":"make"}`) + permission(`"action":"shell","resources":["make"],"save":["*"]`+source), "Allow once", "Always allow"},
+		"a tool that a program calls":    {call("execute", `{"code":"x"}`) + permission(`"action":"fetch","resources":["*"]`+source), "", ""},
+		"an edit":                        {permission(`"action":"edit","resources":["a"],"save":["*"],"metadata":{"files":[{"file":"a","status":"modified",` + patch + `}]}`), `Edit a\n@@ -1 +1 @@\n-a\n+b`, "Always allow"},
+		"an edit without a patch":        {permission(`"action":"edit","resources":["a"],"metadata":{"files":[{"file":"a"}]}`), "", ""},
+		"an edit of a file that is cut":  {permission(`"action":"edit","resources":["a"],"metadata":{"files":[{"file":"a","more":true,` + patch + `}]}`), "", ""},
+		"a move":                         {permission(`"action":"edit","resources":["a","b"],"metadata":{"files":[{"file":"a",` + patch + `}]}`), "", ""},
+		"a question":                     {form("question", `"type":"string"`), `"free_text":true`, ""},
+		"another form":                   {form("login", `"type":"string"`), "", ""},
+		"a question of another kind":     {form("question", `"type":"number"`), "", ""},
+		"a question with a further rule": {form("question", `"type":"string","pattern":"^a"`), "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			recording := filepath.Join(t.TempDir(), "asks.jsonl")
+			if err := os.WriteFile(recording, []byte(`{"type":"session.created","data":{"sessionID":"a"}}
+{"route":{"type":"session","sessionID":"a"}}
+{"type":"session.execution.started","data":{"sessionID":"a"}}
+`+tc.line+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got := string(hosted{harness: opencodeHarness, side: "tui", recording: recording}.run(t))
+			if !strings.Contains(got, `"event":"asked"`) {
+				t.Fatalf("it did not say that it asks:\n%s", got)
+			}
+			if strings.Contains(got, `"answerable":true`) != (tc.says != "") || !strings.Contains(got, tc.says) || (tc.not != "" && strings.Contains(got, tc.not)) {
+				t.Errorf("it told floe\n%s", got)
+			}
+		})
 	}
 }
 

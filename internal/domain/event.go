@@ -74,6 +74,17 @@ type PromptFollowed struct {
 	Agent Agent
 }
 
+// PassAnswer asks the client that told of a request to pass the answer on to the
+// agent, and to say with an AnswerPassed what came of it.
+type PassAnswer struct {
+	// ID is that of the answer, for the AnswerPassed.
+	ID string
+	// Conversation, Child and Request are as the client told them.
+	Conversation, Child, Request string
+	// Answers has one for each item of the question.
+	Answers []Answer
+}
+
 func (LayoutChanged) event()   {}
 func (SessionsChanged) event() {}
 func (ClipboardSet) event()    {}
@@ -83,3 +94,4 @@ func (AgentsChanged) event()   {}
 func (AgentNeedsYou) event()   {}
 func (AgentStep) event()       {}
 func (PromptFollowed) event()  {}
+func (PassAnswer) event()      {}

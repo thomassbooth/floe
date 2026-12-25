@@ -104,3 +104,34 @@ func TestAFailureIsOverWithTheNextTurnOrConversation(t *testing.T) {
 	f.see(robot(1, "c2"), 8, "t3", TurnEnded{How: agent.Failed, Why: "again"})
 	want("again", true)
 }
+
+func TestARequestIsFoundByItsHarnesssName(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", ToolBegan{Call: "x"})
+	f.see(r, 2, "t1", Asked{Request: "1", Kind: agent.Permission, Call: "x", Text: "one"})
+	f.see(r, 3, "t1", Asked{Request: "2", Kind: agent.Permission, Call: "x", Text: "two"})
+	f.see(r.childOf("k"), 4, "", Began{})
+	f.see(r.childOf("k"), 5, "", Asked{Request: "1", Kind: agent.Input, Text: "of the subagent"})
+	about := func(who Origin, name agent.RequestID) string {
+		need, ok := f.l.Asking(who, name)
+		if !ok {
+			return ""
+		}
+		return string(need.Agent) + " " + need.Request.Text
+	}
+	lead := string(f.l.In("w1")[0])
+	if got := []string{about(r, "1"), about(r, "2"), about(r.childOf("k"), "1")}; got[0] != lead+" one" || got[1] != lead+" two" ||
+		got[2] == lead+" of the subagent" || got[2] == "" {
+		t.Errorf("found %q", got)
+	}
+	f.see(r, 6, "", Settled{Request: "1"})
+	for name, got := range map[string]string{
+		"settled": about(r, "1"), "unknown": about(r, "3"), "no name": about(r, ""),
+		"of an unknown subagent": about(r.childOf("z"), "1"), "of another process": about(robot(2, "c1"), "2"),
+	} {
+		if got != "" {
+			t.Errorf("%s: found %q", name, got)
+		}
+	}
+}
