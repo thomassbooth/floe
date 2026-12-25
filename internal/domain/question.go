@@ -81,6 +81,12 @@ type ToolCall struct {
 	// New is the command, the new file's content or, for CallEdit, the text
 	// that replaces Old.
 	Old, New string
+	// About is what the agent says a CallRun is for, if its dialog shows that
+	// below the command.
+	About string
+	// Note is what the call does that the agent's own dialog leaves out, such as
+	// to run in the background, as a sentence to show with the question.
+	Note string
 }
 
 // Dialog is a question an agent's window shows, as read from its screen.
@@ -104,6 +110,9 @@ type Dialog struct {
 	// Cursor is the number of the selected row, DialogSubmit for the row that
 	// ends a Multi dialog, or zero if none is.
 	Cursor int
+	// Typing means keys go into the row to type in, where a digit is text, for a
+	// dialog where the cursor alone does not tell.
+	Typing bool
 }
 
 // DialogSubmit is the Cursor on the unnumbered last row of a Multi dialog.
@@ -130,5 +139,5 @@ func (d *Dialog) Equal(o *Dialog) bool {
 		return d == o
 	}
 	return d.Action == o.Action && d.Review == o.Review && d.Title == o.Title && d.Text == o.Text && d.Clipped == o.Clipped && d.Path == o.Path && d.Old == o.Old && d.New == o.New &&
-		d.Multi == o.Multi && d.Hidden == o.Hidden && d.Cursor == o.Cursor && slices.Equal(d.Rows, o.Rows)
+		d.Multi == o.Multi && d.Hidden == o.Hidden && d.Cursor == o.Cursor && d.Typing == o.Typing && slices.Equal(d.Rows, o.Rows)
 }

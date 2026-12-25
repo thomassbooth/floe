@@ -36,7 +36,7 @@ import (
 //	fail WHY   take a prompt, whose turn fails
 //	draw LOOK  only change what its screen shows
 //	title TEXT set its terminal's title
-//	permit CMD ask to run a command as Codex does, and show which key answers
+//	permit CMD ask to run a command as Codex or Kimi Code does, and show which key answers
 //	shows ID   say that it can be resumed with the conversation ID, as Codex does
 //	unsaid     take that back
 //	start      show what Codex does as it starts: its title works for an instant
@@ -283,6 +283,10 @@ func (p *player) do(line string) {
 	case "permit":
 		stty("-icanon", "-echo")
 		p.permits.Store(true)
+		if p.kind == "kimi" {
+			fmt.Printf("\x1b[2J\x1b[H"+kimiPermission, rest)
+			return
+		}
 		fmt.Printf("\x1b[2J\x1b[H"+codexPermission, rest, rest)
 	case "title":
 		fmt.Print("\x1b]0;" + rest + "\a")

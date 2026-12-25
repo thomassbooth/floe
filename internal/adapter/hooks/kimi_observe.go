@@ -15,6 +15,7 @@ type KimiInput struct {
 	Event     string `json:"hook_event_name"`
 	SessionID string `json:"session_id"`
 	Dir       string `json:"cwd"`
+	Client    string `json:"client_type"`
 	// AgentID is "main" or that of a subagent, and "" for what is about the
 	// whole session.
 	AgentID string `json:"agent_id"`
@@ -25,6 +26,8 @@ type KimiInput struct {
 	ToolCallID string          `json:"tool_call_id"`
 	ToolInput  json.RawMessage `json:"tool_input"`
 	ToolOutput json.RawMessage `json:"tool_output"`
+	// Display is what a request for permission shows of the call.
+	Display json.RawMessage `json:"display"`
 	// Error is why a tool call failed, and ErrorMessage why a turn did.
 	Error        json.RawMessage `json:"error"`
 	ErrorMessage string          `json:"error_message"`
@@ -63,7 +66,7 @@ func readKimi(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	r := Report{Who: in.who(), Observations: KimiObservations(in)}
+	r := Report{Who: in.who(), Observations: KimiObservations(in), Call: KimiCall(in)}
 	if in.AgentID == kimiMain {
 		r.Dir = in.Dir
 	}

@@ -19,6 +19,7 @@ import (
 var callHooks = map[string]string{
 	harness.Claude: `{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
 	harness.Codex:  `{"hook_event_name":"PreToolUse","session_id":"s","turn_id":"t","tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"ls"}}`,
+	harness.Kimi:   `{"hook_event_name":"PermissionRequest","session_id":"s","client_type":"kimi_code_cli","agent_id":"main","tool_name":"Bash","tool_call_id":"c","display":{"cwd":"/tmp"},"tool_input":{"command":"ls"}}`,
 }
 
 func TestTheTablesAreOfKnownHarnesses(t *testing.T) {

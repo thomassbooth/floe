@@ -557,7 +557,7 @@ what `sudo` runs:
 | Grok CLI | `grok` | yes | - | yes | - |
 | Hermes Agent | `hermes` | yes | - | - | - |
 | Kilo Code CLI | `kilo` | yes | - | yes | - |
-| Kimi Code CLI | `kimi` | yes | - | yes | - |
+| Kimi Code CLI | `kimi` | yes | - | yes | yes |
 | Kiro CLI | `kiro` | yes | - | - | - |
 | Letta Code | `letta` | yes | - | yes | - |
 | Maki | `maki` | yes | - | - | - |
@@ -578,6 +578,7 @@ what `sudo` runs:
   questions, with its hooks installed. For OpenCode that takes version 2. For Codex
   it is permission to run a command, once floe knows which conversation its window
   shows, see below.
+  For Kimi it takes Kimi Code 2.11, not the older Python program of that name.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](#settings). For one started by a wrapper, set
@@ -844,6 +845,12 @@ longer asks, as when someone was faster in its window, exits 1 and answers nothi
   anything but running a command and, in Claude Code, writing or editing a file.
   An option with `in_window` can only be picked in the window. `dir` says where a
   command would run if the agent's own dialog does not, as in Codex.
+- Kimi Code is answered in the same way: its questions, and permission to run a
+  command or to write or edit a file, if its window shows all of it. In fullscreen
+  mode it shows only the first six rows, so a longer command or file has to be
+  answered there. `header` adds what its dialog leaves out, such as that a command
+  runs in the background or that text goes at the end of a file. "Approve for this
+  session" and "Reject with feedback" can only be picked in the window.
 - OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
   are its subagents. floe leaves out `question` where the plugin cannot tell all of
   what is asked, and the option to always allow something where that would
