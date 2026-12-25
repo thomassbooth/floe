@@ -85,7 +85,7 @@ flowchart TB
 
     subgraph core["Core"]
         service["<b>service</b>"]
-        agentdialog["<b>agentdialog</b><br/>answering each<br/>agent's dialogs"]
+        agentscreen["<b>agentscreen</b><br/>reading each agent's<br/>window, and answering it"]
         harness["<b>harness</b><br/>which agents<br/>floe knows"]
         domain["<b>domain</b><br/>sessions, windows,<br/>commands, events"]
         agent["<b>agent</b><br/>what agents are"]
@@ -109,15 +109,15 @@ flowchart TB
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
     machines --> remote & ssh & release & settings & atomicfile & domain
-    terminal --> domain & harness & lifecycle & process & queue & stage
+    terminal --> agentscreen & domain & harness & lifecycle & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
     hooks --> domain & harness & atomicfile & lifecycle & agent
     settings --> atomicfile & input & theme
     process --> lifecycle & queue
-    service --> agentdialog & domain & lifecycle & agent & queue & stage
+    service --> agentscreen & domain & lifecycle & agent & queue & stage
     domain --> lifecycle
-    agentdialog --> domain & harness
+    agentscreen --> domain & harness
     lifecycle --> agent
     protocol --> domain & lifecycle & stage
     input --> domain
@@ -128,7 +128,7 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentdialog,harness,domain,agent,lifecycle coreStyle
+    class service,agentscreen,harness,domain,agent,lifecycle coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
@@ -141,7 +141,7 @@ flowchart TB
 | Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
-| Agent dialogs | `agentdialog` | What each kind of agent's dialogs ask, and the keys that answer them |
+| Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
@@ -427,13 +427,15 @@ window, so scripts can work in it at once.
 ## An agent's state
 
 Two sources say what a coding agent in a window is doing. `terminal`
-watches each pane every half second: it finds the program in the
-foreground, by its path and arguments (`internal/harness`), seeing through what
-starts it, such as `npx` or `sudo` (`launchers` in `adapter/terminal/command.go`),
+watches each pane every half second, and `agentscreen` makes sense of what it
+finds. That is rules over text and nothing else, so it knows no pane: the
+watcher hands it the program in the foreground, the rows of the screen and the
+title. It tells the agent by the program's path and arguments
+(`internal/harness`), seeing through what
+starts it, such as `npx` or `sudo` (`launchers` in `agentscreen/command.go`),
 or by `FLOE_AGENT`,
 and for an agent it knows classifies the bottom of the live screen and its
-title with that agent's rules, which are data in
-`adapter/terminal/agents.go`. It tells the
+title with that agent's rules, which are data in its `screen_*.go`. The watcher tells the
 service with a `NoticeAgent` when what it sees changes, including when a
 shell is back at its prompt. The agent can also say for itself: a hook of
 its own, put in place by `floe agent install`,
@@ -470,15 +472,16 @@ those names. A harness is only in those that have something for it:
 
 | Table | What it is for |
 |---|---|
-| `agentScreens` in `adapter/terminal/agents.go` | Telling its state from its screen, by the rules in its `screen_*.go`. Others go by `genericScreen` |
-| `agentTitles` in `adapter/terminal/agent_title.go` | Its task and conversation, from its title |
+| `agents` in `agentscreen/agents.go` | All that its window tells and takes, one entry for each harness: |
+| - `screen` | Telling its state from its screen, by the rules in its `screen_*.go`. Others go by `genericScreen` |
+| - `title` | Its task and conversation, from its title (`agent_title.go`) |
+| - `dialogs` | Its `Driver`, which reads its questions (`dialog_*.go`) and answers them by typing (`answer_*.go`). That also takes hooks that report tool calls |
+| - `resume` | The command that brings back a conversation |
 | `harnesses` in `adapter/hooks/harness.go` | Its hooks |
-| `dialogReaders` in `adapter/terminal/dialog.go` | Reading its questions |
-| `drivers` in `agentdialog/agentdialog.go` | Answering them by typing, which also takes a reader and hooks that report tool calls |
-| `Answers` in the harness's `hooks.Harness` | Answering them through its plugin, which takes none of those |
+| `Answers` in the harness's `hooks.Harness` | Answering its questions through its plugin, which takes no driver |
 
-`adapter/terminal/harness_test.go` looks at them together. It fails for a
-question that is read but cannot be answered, and keeps the README's table of
+`agentscreen/harness_test.go` looks at them together. It fails for a
+question that is read but that no hook tells the call of, and keeps the README's table of
 what floe can do with each agent in step. A name in any table that
 `internal/harness` does not have fails a test too. An agent of any other name,
 as from `FLOE_AGENT` or `--kind`, is in no table and goes by that name
@@ -527,7 +530,7 @@ instead, for the sidebar. `Path` always carries the directory's absolute
 path, for scripts.
 
 Where no rule matches, the watcher goes by whether the screen keeps changing
-(`adapter/terminal/motion.go`). The pane looks at its screen as output comes, as
+(`agentscreen/motion.go`). The pane looks at its screen as output comes, as
 looking every half second could meet a spinner at the same frame each time.
 Changes that follow a key, a paste, a mouse event or a resize do not count, nor
 does a screen that goes round between no more than three states, as with a
@@ -553,19 +556,19 @@ A state on the notice is `Sure` if a rule matched that was seen to fit the real
 program, which `seen` in the harness's `screenRules` says. That corrects what
 hooks say. Any other rule comes from a program's source or documentation, or is
 one of the generic ones, and what it finds is a guess, as is what the screen's
-movement tells. `seenScreens` in `harness_test.go` has a screen for each state
+movement tells. `seenScreens` in `agentscreen/harness_test.go` has a screen for each state
 that rules marked `seen` can tell. Idle rules have to be as strict as blocked ones
 all the same, since a guess corrects some agents too. Claude Code
 titles itself idle while it asks, so its idle rule also checks that no dialog is
 open.
 
 What a blocked agent asks takes both sources too. The hook that announces a
-tool call carries it as a `ToolCall`, and the watcher reads the dialog on
-the screen (`adapter/terminal/dialog.go`) into a `Dialog`. Only where one of
+tool call carries it as a `ToolCall`, and the watcher has the dialog on
+the screen read into a `Dialog` (`Driver.Read` in `agentscreen`). Only where one of
 the calls that the model has open for the agent fits everything the dialog shows is there a
 `Question` (`domain/question.go`), so neither a half-drawn screen nor a call
 queued behind another passes for one. Whether a call fits is up to the driver
-in `agentdialog` for the kind of agent the dialog was read from; without one,
+for the kind of agent, the same one that read the dialog; without one,
 nothing the agent asks can be answered from outside. A dialog that fits a
 subagent's call gives none, as does one that names a subagent, but the window is
 blocked all the same. An option whose reach the dialog does not tell for certain is
@@ -638,7 +641,8 @@ the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
 itself, under the lock that its output needs, and types only if it shows no
 question.
 
-How to read a window is for the terminal adapter to know. `ReadsPrompts`, `Prompt`
+Which agent a window shows is for the terminal adapter to know, and how to read
+that agent's window for `agentscreen`. `ReadsPrompts`, `Prompt`
 and `Dialog` go by the program that the watcher last saw in front of the pane. The
 name that the agent goes by in the service, which its own report may have made
 up, only stands in where the watcher does not know the program.
@@ -703,7 +707,7 @@ with each prompt the hook looks up the agent's window and prints its name,
 or that it has none, with how to rename it (`adapter/hooks/claude_context.go`).
 `WindowInfo.Named` tells a name someone gave from a title the program set.
 An agent's own title can do so as well: how to read the task from it is part of
-`agentTitles` in `adapter/terminal/agent_title.go`. A title the shell set before the agent
+its entry in `agents` (`agentscreen/agent_title.go`). A title the shell set before the agent
 started does not count (`pane.titledBy`).
 
 The same hook lists the other agents in the repository, since an agent
@@ -1194,8 +1198,8 @@ them asks can be answered from then on, and not before: two windows can ask for
 the same command. A subagent stays with the window whose agent started it,
 even after that went on to another conversation.
 
-The terminal adapter reads the conversation from what the agent's window prints
-(`titleReader.conversation`), which no other window can print for it:
+The terminal adapter takes the conversation from what the agent's window prints
+(`agentscreen.Conversation`), which no other window can print for it:
 
 - OSC 7577 is for terminals that bring programs back: a program that finds
   `OSC7577_TOKEN` in its environment reports the command that resumes it, signed
@@ -1354,7 +1358,7 @@ time on the wall again.
 
 ### Where the screen rules come from
 
-The strings in `adapter/terminal/screen_*.go` were checked in December 2026
+The strings in `agentscreen/screen_*.go` were checked in December 2026
 against:
 
 - Claude Code: its 2.1.332 binary (`strings`) and screens captured in a
@@ -1366,7 +1370,7 @@ against:
   of 0.180.0 running in a floe window with a stand-in for its model, and
   `approval_overlay.rs` and `list_selection_view.rs` in
   `codex-rs/tui/src/bottom_pane`. Three things there shape its reader
-  (`adapter/terminal/dialog_codex.go`) and driver (`agentdialog/codex.go`). The
+  (`agentscreen/dialog_codex.go`) and driver (`agentscreen/answer_codex.go`). The
   command and the reason, which the model wrote, are indented as the options are, so
   either can imitate a dialog. In a short window, "[… 43 lines]" stands for a part of
   the command, but options can be missing without a sign, so the last has to be a
@@ -1382,13 +1386,13 @@ against:
   of 0.8.2 running in a floe window with a stand-in for its model. What the version after
   it adds, such as `Alt+Q hide`, is from its source. A prompt too tall for the
   window loses its keys at the bottom without a sign. Its reader
-  (`adapter/terminal/dialog_maki.go`) returns such a one as `Clipped`, so that the
+  (`agentscreen/dialog_maki.go`) returns such a one as `Clipped`, so that the
   agent shows as blocked but has no question. A prompt has only the parts of a
   command that are not allowed yet, so those are compared (`Parts`), and what floe
   shows is the call. If two open calls of the agent fit it, there is no question.
 - Kimi Code's dialogs, for answering them: screens, keys and hooks of 2.11.0
   running in a floe window with a stand-in for its model. Its reader is
-  `adapter/terminal/dialog_kimi.go` and its driver `agentdialog/kimi.go`. A digit
+  `agentscreen/dialog_kimi.go` and its driver `agentscreen/answer_kimi.go`. A digit
   answers at once and the next request takes its place, so each dialog gets one
   key. Even a single question ends with a page that sums up the answers, which is
   submitted only if it has the ones meant. "Approve for this session" allows every
@@ -1398,17 +1402,17 @@ against:
 - MastraCode's approvals and questions, for answering them: screens, keys and hooks of
   0.52.3 with a stand-in for its model. What it asks is a card in the chat and the
   answers are in the panel at the bottom, so its reader
-  (`adapter/terminal/dialog_mastracode.go`) needs both. An approval takes a letter with no
+  (`agentscreen/dialog_mastracode.go`) needs both. An approval takes a letter with no
   confirmation, and a capital `Y` turns off all approvals for good, so the reader leaves that
-  out and the driver (`agentdialog/mastracode.go`) types only `y` or `n`. A list has no
+  out and the driver (`agentscreen/answer_mastracode.go`) types only `y` or `n`. A list has no
   numbers, and an answer that wraps looks like another, so the driver matches the rows
   with what the hook said, and sees the arrow arrive before each next key. In
   a short window a long list pushes out its question and its hint. That still counts as
   asking, but cannot be answered from floe.
 - Grok Build's commands and questions, for answering them: screens, keys and hooks of
   1.0.116 and 1.0.45 running in floe's terminal with a stand-in for its model. What
-  shapes its reader (`adapter/terminal/dialog_grok.go`) and driver
-  (`agentdialog/grok.go`):
+  shapes its reader (`agentscreen/dialog_grok.go`) and driver
+  (`agentscreen/answer_grok.go`):
   - What a number does differs between versions and between commands. 1 approves
     everything from then on in 1.0.45, and in 1.0.116 that option is last and has no
     number, which the others skip. So the driver goes by labels alone.
@@ -1491,11 +1495,11 @@ either of them.
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
 | An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the README's table, which a failing test prints |
-| How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `adapter/terminal`, which `agentScreens` in `agents.go` lists, with test screens beside it |
-| What an agent says in its title | `agentTitles` in `adapter/terminal/agent_title.go` |
+| How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `agentscreen`, which its entry in `agents` in `agents.go` names, with test screens beside it |
+| What an agent says in its title | A reader in `agentscreen/agent_title.go`, as `title` in its entry in `agents` |
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |
 | Something else that any agent can tell floe | A claim in `lifecycle/observation.go`, if the model lacks it, then an event in `observe/observe.go` and `docs/observe.md` |
 | An agent whose questions floe can answer by request | Its plugin says `answerable` and takes answers, as in `docs/observe.md`, and `Answers` in its `hooks.Harness` |
-| An agent whose questions floe can answer by typing | A reader for its dialogs in `adapter/terminal/dialog.go`, a driver in `agentdialog`, and hooks that report its tool calls, with an example in `harness_test.go` there |
-| An agent whose conversations come back after a restart | `resumeCommands` in `adapter/terminal/resume_agent.go`, if its hooks tell the conversation's ID |
+| An agent whose questions floe can answer by typing | A `Driver` in `agentscreen`, as `dialogs` in its entry in `agents`: its reader in a `dialog_*.go` and what answers in an `answer_*.go`. Then hooks that report its tool calls, with an example in `harness_test.go` there |
+| An agent whose conversations come back after a restart | `resume` in its entry in `agents` in `agentscreen/agents.go`, if its hooks tell the conversation's ID |
 | A field saved with a window | `domain.SavedWindow` and the file format in `adapter/store`. The round-trip tests in both fail until they give the new field a value |

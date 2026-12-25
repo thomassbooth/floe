@@ -1,22 +1,11 @@
 package terminal
 
 import (
-	"regexp"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
-	"github.com/thomassbooth/floe/internal/harness"
 )
-
-// resumeCommands are what brings back a conversation of each kind of agent,
-// with its ID to follow.
-var resumeCommands = map[string]string{
-	harness.Claude: "claude --resume ",
-}
-
-// conversationID leaves out all that a shell gives a meaning, and what an agent
-// would take for an option.
-var conversationID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 // readsLinesWait is for shells that never say they read a line, such as sh.
 const readsLinesWait = 2 * time.Second
@@ -25,10 +14,10 @@ const readsLinesWait = 2 * time.Second
 // knows how to for its kind. Typed into the shell, it finds the agent as the user
 // does, aliases included, and leaves the shell when the agent exits.
 func (h *Host) Resume(id domain.PaneID, c domain.Conversation) {
-	command, known := resumeCommands[c.Kind]
+	line, known := agentscreen.ResumeCommand(c)
 	p, alive := h.pane(id)
-	if known && alive && conversationID.MatchString(c.ID) {
-		go p.typeFirst(command + c.ID)
+	if known && alive {
+		go p.typeFirst(line)
 	}
 }
 

@@ -30,13 +30,13 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. `service` keeps one and shows what comes of it |
 | `internal/harness` | The coding agents floe knows by name, which key the tables of what it can do with each |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
-| `internal/agentdialog` | Per kind of agent: which tool call a dialog is about, and the keys that answer it. Pure |
+| `internal/agentscreen` | Per kind of agent, from text alone: which one a program is, what its screen and title say it is doing, the dialog it shows, which tool call that is about and the keys that answer it. Pure: it gets rows, titles and arguments, and knows no PTY |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/cli` | Floe's commands for scripts and agents: their flags, waiting, output and exit codes |
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
 | `internal/adapter/machines` | The other machines the user saved, the connections to them, made again when lost, those that could be added, and what it takes to have floe there |
 | `internal/adapter/release` | Floe's own releases: which is later, and the binary of one for a platform, downloaded and checked. Knows nothing of ssh |
-| `internal/adapter/*` | The rest are adapters to the OS: PTYs and agent detection, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, when processes end, recording profiles |
+| `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, when processes end, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |
 | `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
 | `internal/stage` | The steps from output to screen that `floe profile` times |
