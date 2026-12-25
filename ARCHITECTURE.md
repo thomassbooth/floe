@@ -382,6 +382,16 @@ since the runtime writes the trace straight to stderr. After one in any other
 goroutine, or a fatal error of the runtime, the last lines logged can be
 missing.
 
+A panic in one of a pane's own goroutines ends that pane and nothing else, as
+the server holds the programs of every window and reads whatever they print
+(`adapter/terminal/contain.go`). The trace is logged, the program is killed as
+when its window is closed, and the pane's exit carries an error that says floe
+failed, which the service shows like that of a program that could not start.
+The watcher's look at one pane is contained too, but ends nothing: the pane is
+sound, so it only keeps the title and state it last had. A panic in the actor,
+or in what a caller does with a pane on its own goroutine, such as copying its
+screen, still ends the server.
+
 ## A script's command
 
 Each of floe's commands for scripts, such as `floe split-right` or

@@ -89,6 +89,11 @@ type pane struct {
 	readsOnce  sync.Once
 	typedInto  bool
 
+	// failure is the first panic that contain caught, which ends the pane.
+	// failed is called at once then, as the screen may be left half written.
+	failure error
+	failed  func()
+
 	input    *queue.Unbounded[[]byte]
 	done     chan struct{}
 	stopOnce sync.Once
@@ -168,15 +173,25 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	return p
 }
 
-// run starts cmd and returns once it has exited, or could not start.
-func (p *pane) run(cmd *exec.Cmd, changed func()) error {
+// run starts what command returns and returns once it has exited, or could
+// not start, or the pane has failed.
+func (p *pane) run(command func() *exec.Cmd, changed func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			p.fail("starting the program", v)
+		}
+		p.shutdown()
+		if failure := p.failedWith(); failure != nil {
+			err = failure
+		}
+	}()
+	cmd := command()
 	started, err := p.start(cmd)
 	if started {
 		go p.readOutput(changed)
 		go p.writeInput()
 		_ = cmd.Wait()
 	}
-	p.shutdown()
 	return err
 }
 
@@ -385,6 +400,7 @@ func isMouseMode(d ansi.DECMode) bool {
 }
 
 func (p *pane) readOutput(changed func()) {
+	defer p.contain("showing the output")
 	buf := make([]byte, 32*1024)
 	var burst burst
 	for {
@@ -421,6 +437,7 @@ func (p *pane) show(output []byte) []byte {
 }
 
 func (p *pane) forwardInput() {
+	defer p.contain("reading the input")
 	buf := make([]byte, 4096)
 	for {
 		n, err := p.emu.Read(buf)
@@ -434,6 +451,7 @@ func (p *pane) forwardInput() {
 }
 
 func (p *pane) writeInput() {
+	defer p.contain("passing on the input")
 	for {
 		select {
 		case <-p.done:
