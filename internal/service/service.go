@@ -55,6 +55,8 @@ type Service struct {
 	past        *pastService
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
+	// agentFailures counts the bugs agentWork has kept in.
+	agentFailures int
 	// listChanged is set when every client needs a new session list.
 	listChanged bool
 }

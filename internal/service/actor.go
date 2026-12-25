@@ -71,7 +71,7 @@ func (s *Service) Run(ctx context.Context) error {
 				s.markDirty(sess.ID())
 			}
 		case <-s.agents.due():
-			s.agents.tick()
+			s.agentWork("as time passed", s.agents.tick)
 		case <-s.answers.due():
 			s.answers.tick()
 		case <-s.replies.due():
@@ -79,16 +79,16 @@ func (s *Service) Run(ctx context.Context) error {
 		case <-s.prompts.due():
 			s.prompts.tick()
 		case <-s.promptTurns.due():
-			s.promptTurns.tick()
+			s.agentWork("waiting on a prompt", s.promptTurns.tick)
 		case <-s.host.Notices():
 			s.notices(s.host.TakeNotices())
 		case <-s.life.ended():
-			s.life.takeEnded()
+			s.agentWork("as a process ended", s.life.takeEnded)
 		case <-s.reconcile.due():
-			s.reconcile.tick()
+			s.agentWork("reading the screens", s.reconcile.tick)
 		}
 		publishing := stage.Publish.Begin()
-		s.followAgents()
+		s.agentWork("showing them", s.followAgents)
 		s.publish()
 		publishing.End()
 	}
@@ -197,7 +197,11 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 	case domain.Scripted:
 		return s.scripted(c)
 	case domain.ObserveAgent:
-		return s.observeAgent(client, c)
+		var res domain.Result
+		if s.agentWork("taking in what one said", func() { res = s.observeAgent(client, c) }) {
+			return domain.Result{Err: errAgentsFailed}
+		}
+		return res
 	case domain.AnswerPassed:
 		return domain.Result{Err: s.replies.passed(client, c)}
 	case domain.PastAgents:
