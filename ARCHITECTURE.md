@@ -1494,7 +1494,7 @@ either of them.
 | Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
-| An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the table in `docs/coding-agents.md`, which a failing test prints |
+| An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the tables in `docs/coding-agents.md` and `README.md`, which a failing test prints |
 | How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `agentscreen`, which its entry in `agents` in `agents.go` names, with test screens beside it |
 | What an agent says in its title | A reader in `agentscreen/agent_title.go`, as `title` in its entry in `agents` |
 | An agent whose hooks floe reads | `adapter/hooks/harness.go`: an entry in `harnesses`, with a function that puts its events in the words of `lifecycle` |

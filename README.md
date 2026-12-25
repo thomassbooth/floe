@@ -30,7 +30,7 @@ and everything is where you left it, and layouts even survive a reboot.
 ## Answer your agents without leaving your work
 
 floe knows when Claude Code, Codex, Gemini CLI and [over twenty
-others](docs/coding-agents.md) are working, done or waiting for you. Press
+others](#supported-agents) are working, done or waiting for you. Press
 `ctrl+b a` and their questions come to you, one after the other.
 
 ![A question from an agent in another session, answered with a number key](docs/images/answer.png)
@@ -49,8 +49,19 @@ floe agent status             # what is installed, and what is out of date
 floe agent uninstall claude   # takes out only what floe added
 ```
 
-Run the install again after upgrading floe. [Coding agents](docs/coding-agents.md)
-lists every agent, its name here and what floe can do with it.
+Run the install again after upgrading floe.
+
+### Supported agents
+
+| floe can | Agents |
+|---|---|
+| Follow them exactly and answer them | Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, OMP, Grok CLI, Kilo Code CLI, Kimi Code CLI, Maki, MastraCode |
+| Follow them exactly | Cursor CLI, GitHub Copilot CLI, Pi, Antigravity CLI, Droid, Letta Code, Qoder CLI |
+| Tell from the screen how they are doing | Amp, Aider, Cline, Devin CLI, Hermes Agent, Kiro CLI, Muse Code |
+
+The first two rows take floe's hooks. [Coding agents](docs/coding-agents.md) has
+the name to install each by and the limits of each, and how to add one that is
+not here.
 
 ## Every agent, on every machine
 
