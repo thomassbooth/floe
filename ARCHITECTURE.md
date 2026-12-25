@@ -203,6 +203,13 @@ without pause costs a slow client or link no more than it can use, and a window 
 one looks at soon costs nothing. Shown again, such a window catches up in one
 update.
 
+Events are kept for a client that is slow to read them in the same spirit. One
+that carries a whole state, which is a session's layout (`LayoutChanged`), the
+sessions (`SessionsChanged`) or the agents (`AgentsChanged`), replaces the older
+one still waiting (`domain.Supersedes`), so a terminal behind a closed lid is
+kept its newest of each and not every one it missed. The rest each say
+something of their own and wait in order.
+
 ## Which client and server may talk
 
 Domain types cross the wire as they are and change without a new

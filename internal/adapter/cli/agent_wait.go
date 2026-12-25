@@ -50,8 +50,8 @@ func timeLimit(d time.Duration) limit {
 
 // follow calls seen with a window's agent, and again whenever the server
 // says something that may have changed it, until seen is done or fails or a
-// limit ends it. It needs no polling, as the server broadcasts every change.
-func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, seen func(sighting) (bool, error), limits ...limit) error {
+// limit ends it. It needs no polling, as the server tells of every change.
+func (c *serverConn) follow(win domain.WindowInfo, seen func(sighting) (bool, error), limits ...limit) error {
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
@@ -63,7 +63,6 @@ func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, 
 	}
 
 	now := sighting{agent: win.Agent}
-	count := countIn(windows, win.Session)
 	for {
 		if done, err := seen(now); done || err != nil {
 			return err
@@ -94,18 +93,9 @@ func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, 
 			case domain.PromptFollowed:
 				now.prompt = ev
 			case domain.SessionsChanged:
-				// A window closing changes its session's count of
-				// windows; only then is the list worth asking for.
-				n := -1
-				for _, s := range ev.Sessions {
-					if s.ID == win.Session {
-						n = s.Windows
-					}
-				}
-				if n == count {
-					continue
-				}
-				count = n
+				// It does not say which windows there are, and a list that
+				// a newer one replaced is never sent, so a count that is the
+				// same may hide one that closed as another opened.
 				all, _, err := c.windows()
 				if err != nil {
 					return err
@@ -116,16 +106,6 @@ func (c *serverConn) follow(win domain.WindowInfo, windows []domain.WindowInfo, 
 			}
 		}
 	}
-}
-
-func countIn(windows []domain.WindowInfo, session domain.SessionID) int {
-	n := 0
-	for _, w := range windows {
-		if w.Session == session {
-			n++
-		}
-	}
-	return n
 }
 
 // after returns nil, which never receives, for no limit.
@@ -203,7 +183,7 @@ func (a *App) waitAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	win, windows, err := conn.resolve(first(rest))
+	win, _, err := conn.resolve(first(rest))
 	if *want == "exit" && errors.Is(err, script.ErrNoTarget) && byNumber(first(rest)) {
 		return nil // closed before the wait began
 	}
@@ -211,7 +191,7 @@ func (a *App) waitAgent(args []string) error {
 		return err
 	}
 	seenAgent := false
-	err = conn.follow(win, windows, func(s sighting) (bool, error) {
+	err = conn.follow(win, func(s sighting) (bool, error) {
 		seenAgent = seenAgent || s.agent.Active()
 		return until(*want, s, seenAgent)
 	}, timeLimit(*timeout))
@@ -260,11 +240,11 @@ func (a *App) promptAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	win, windows, err := conn.resolve(rest[0])
+	win, _, err := conn.resolve(rest[0])
 	if err != nil {
 		return err
 	}
-	_, err = conn.prompt(win, windows, domain.PromptAgent{Text: rest[1], Follow: *wait}, *startTimeout, *timeout)
+	_, err = conn.prompt(win, domain.PromptAgent{Text: rest[1], Follow: *wait}, *startTimeout, *timeout)
 	return err
 }
 
@@ -277,7 +257,7 @@ func (a *App) promptAgent(args []string) error {
 // its turns. Of any other only the state is known. A quick one may finish before
 // floe hears it working, so any change of state after the prompt counts as
 // starting.
-func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, p domain.PromptAgent, startTimeout, timeout time.Duration) (said string, err error) {
+func (c *serverConn) prompt(win domain.WindowInfo, p domain.PromptAgent, startTimeout, timeout time.Duration) (said string, err error) {
 	if strings.TrimSpace(p.Text) == "" {
 		return "", usageErr(errors.New("agent prompt: the prompt is empty"))
 	}
@@ -304,7 +284,7 @@ func (c *serverConn) prompt(win domain.WindowInfo, windows []domain.WindowInfo, 
 		}
 		return &exitError{code: exitTimeout, err: errors.New("the agent did not start working on the prompt; " + reportHint(kind))}
 	}}
-	err = c.follow(win, windows, func(s sighting) (bool, error) {
+	err = c.follow(win, func(s sighting) (bool, error) {
 		a := s.agent
 		kind = cmp.Or(a.Kind, kind)
 		if typed.PromptFollowed {

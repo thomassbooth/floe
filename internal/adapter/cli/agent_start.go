@@ -79,11 +79,7 @@ func (a *App) startAgent(args []string) error {
 		return nil
 	}
 
-	windows, _, err := conn.windows()
-	if err != nil {
-		return err
-	}
-	err = conn.follow(win, windows, func(s sighting) (bool, error) {
+	err = conn.follow(win, func(s sighting) (bool, error) {
 		win.Agent = s.agent
 		switch {
 		case s.gone:
@@ -96,7 +92,7 @@ func (a *App) startAgent(args []string) error {
 	if err := describe(err, win, "to be ready for a prompt; "+notReadyHint(win.Agent)); err != nil {
 		return err
 	}
-	_, err = conn.prompt(win, windows, domain.PromptAgent{Text: *prompt, Follow: *wait}, defaultStartTimeout, 0)
+	_, err = conn.prompt(win, domain.PromptAgent{Text: *prompt, Follow: *wait}, defaultStartTimeout, 0)
 	return err
 }
 
