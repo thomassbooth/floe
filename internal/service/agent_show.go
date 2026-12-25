@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"reflect"
 	"slices"
 	"time"
 
@@ -283,8 +284,8 @@ func (s *agentShow) openCalls() []openCall {
 // question returns what the agent shown asks, if its window shows a dialog that
 // fits a call of its own, and the ID of that call. One that fits another agent's
 // as well, such as a subagent's, could be either's, so it counts as neither,
-// but someone asks all the same. So does one that fits two calls of its own that
-// floe would not show alike, as a dialog can leave out part of a call.
+// but someone asks all the same. The same goes for two calls that look alike in
+// the dialog and are not, such as where only one runs in the background.
 func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
 	driver, ok := agentdialog.For(s.seen.kind)
 	if s.seen.dialog == nil || !ok {
@@ -298,15 +299,9 @@ func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
 			return nil, "", true
 		case q == nil:
 			q, call, asks = asked, c.ID, true
-		case !sameItems(q, asked):
+		case !reflect.DeepEqual(asked.Items, q.Items):
 			return nil, "", true
 		}
 	}
 	return q, call, asks
-}
-
-func sameItems(a, b *domain.Question) bool {
-	return slices.EqualFunc(a.Items, b.Items, func(a, b domain.QuestionItem) bool {
-		return a.Text == b.Text && a.Dir == b.Dir && slices.Equal(a.Options, b.Options)
-	})
 }

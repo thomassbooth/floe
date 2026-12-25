@@ -230,14 +230,4 @@ func makiOptions(d *domain.Dialog, rows []string) *domain.Dialog {
 
 func makiRule(row string) bool { return row != "" && strings.Trim(row, "─") == "" }
 
-func trimBlank(rows []string) []string {
-	for len(rows) > 0 && rows[0] == "" {
-		rows = rows[1:]
-	}
-	for len(rows) > 0 && rows[len(rows)-1] == "" {
-		rows = rows[:len(rows)-1]
-	}
-	return rows
-}
-
 func squashed(rows []string) string { return strings.Join(strings.Fields(strings.Join(rows, " ")), "") }

@@ -68,6 +68,8 @@ const (
 	CallCreate
 	// CallEdit changes part of a file.
 	CallEdit
+	// CallUse uses any tool, told by all that the agent shows of the call.
+	CallUse
 )
 
 // ToolCall is something an agent is about to do, as its hooks tell. It may or
@@ -82,11 +84,17 @@ type ToolCall struct {
 	// Path is the file for CallCreate and CallEdit.
 	Path string
 	// New is the command, the new file's content or, for CallEdit, the text
-	// that replaces Old.
+	// that replaces Old. For CallUse it is what the agent asks and shows.
 	Old, New string
 	// Parts are what the agent's dialog shows of the call, for an agent whose
 	// dialog can leave out some of it.
 	Parts []string
+	// About is what the agent says a CallRun is for, if its dialog shows that
+	// below the command.
+	About string
+	// Note is what the call does that the agent's own dialog leaves out, such as
+	// to run in the background, as a sentence to show with the question.
+	Note string
 }
 
 // Dialog is a question an agent's window shows, as read from its screen.
@@ -108,27 +116,28 @@ type Dialog struct {
 	// ToolCall.
 	Parts []string
 	Multi bool
-	// Typing means the last row, where the cursor is, takes text.
-	Typing bool
-	Rows   []DialogRow
+	Rows  []DialogRow
 	// Hidden is how many more rows the dialog says there are.
 	Hidden int
-	// Cursor is the number of the selected row, or its place from 1 where rows
-	// have none, DialogSubmit for the row that ends a Multi dialog, or zero if
-	// none is.
+	// Cursor is the number of the selected row, or its place from 1 in Rows if they
+	// have none, DialogSubmit for the row that ends a Multi dialog, or zero if none is.
 	Cursor int
+	// Typing means keys go into the row to type in, where a digit is text, for a
+	// dialog where the cursor alone does not tell.
+	Typing bool
 }
 
 // DialogSubmit is the Cursor on the unnumbered last row of a Multi dialog.
 const DialogSubmit = -1
 
-// DialogRow is one numbered answer in a dialog. Text holds its label and then
+// DialogRow is one answer in a dialog, or one line of the answers where nothing
+// shows which of them it belongs to. Text holds its label and then
 // its description, which cannot be told apart once wrapped. It has a line break
 // where a wrapped row may or may not have had a space.
 type DialogRow struct {
-	// Number is 0 for a row without one.
+	// Number is zero for a row without one.
 	Number int
-	// Key is what the dialog says picks the row, if not its number.
+	// Key is what the dialog says picks the row, when that is not its number.
 	Key     string
 	Text    string
 	Checked bool
@@ -146,5 +155,5 @@ func (d *Dialog) Equal(o *Dialog) bool {
 		return d == o
 	}
 	return d.Action == o.Action && d.Review == o.Review && d.Title == o.Title && d.Text == o.Text && d.Clipped == o.Clipped && d.Path == o.Path && d.Old == o.Old && d.New == o.New &&
-		slices.Equal(d.Parts, o.Parts) && d.Typing == o.Typing && d.Multi == o.Multi && d.Hidden == o.Hidden && d.Cursor == o.Cursor && slices.Equal(d.Rows, o.Rows)
+		slices.Equal(d.Parts, o.Parts) && d.Multi == o.Multi && d.Hidden == o.Hidden && d.Cursor == o.Cursor && d.Typing == o.Typing && slices.Equal(d.Rows, o.Rows)
 }

@@ -77,7 +77,8 @@ permission and subagents. What is different:
   that. That you allowed something shows once the call is over, with the next one or
   on the screen. Its general-purpose subagents have no hooks.
 - **Grok** does not say that you allowed something: that shows with its next tool
-  call or on its screen.
+  call or on its screen. `floe agent answer` works with xAI's Grok Build. The other
+  program called `grok`, grok-dev, is known from its screen alone.
 - **Antigravity** has no hook for permission, which floe sees on its screen. When
   windows share its server (`agy --server`) floe goes by the screen alone.
 - **Cursor** tells of turns and of subagents in the foreground. Tool calls,
@@ -96,10 +97,11 @@ permission and subagents. What is different:
 
 ## How sure this is
 
-OpenCode 2.5.1 and Maki 0.8.2 were tested by running them. The others were written from their
+These were tested by running them: OpenCode 2.5.1, Grok 1.0.45 and 1.0.116, Kimi
+Code 2.11.0, MastraCode 0.52.3 and Maki 0.8.2. The others were written from their
 documentation and source, and tested with input shaped after those. If floe shows
-one of them wrong, please
-[open an issue](https://github.com/thomassbooth/floe/issues) with its version.
+one of them wrong, please [open an
+issue](https://github.com/thomassbooth/floe/issues) with its version.
 
 ## Agents that are not here
 
