@@ -106,7 +106,7 @@ func runPlayer() bool {
 	if name == "" {
 		name = os.Getenv("FLOE_PANE")
 	}
-	path := playerSocket(os.Getenv("XDG_RUNTIME_DIR"), name)
+	path := playerSocket(os.Getenv("FLOE_RUNTIME_DIR"), name)
 	_ = os.Remove(path) // of one that was killed
 	l, err := net.Listen("unix", path)
 	if err != nil {
@@ -469,7 +469,7 @@ func fakeClaude(t *testing.T) string { return playerProgram(t, "claude") }
 func (tm *term) runtime() string {
 	dir := ""
 	for _, v := range tm.env {
-		if d, ok := strings.CutPrefix(v, "XDG_RUNTIME_DIR="); ok {
+		if d, ok := strings.CutPrefix(v, "FLOE_RUNTIME_DIR="); ok {
 			dir = d
 		}
 	}

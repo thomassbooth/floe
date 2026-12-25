@@ -340,7 +340,7 @@ func TestCommandsWithoutAServerSaySoAndStartNone(t *testing.T) {
 	runtime := runtimeDir(t)
 	// No FLOE variables, which would point at the floe these tests may run in.
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
-		"XDG_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
+		"FLOE_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
 	tm := &term{t: t, env: env}
 	for _, args := range [][]string{{"ls"}, {"new-window"}, {"run", "-t", "1:1", "ls"}, {"kill-session"}} {
 		tm.expectExit(1, "no floe server is running", args...)

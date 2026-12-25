@@ -94,7 +94,7 @@ func TestMsgFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {
 
 func TestMsgWithoutAServerSaysSoAndStartsNone(t *testing.T) {
 	runtime := runtimeDir(t)
-	env := []string{"XDG_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
+	env := []string{"FLOE_RUNTIME_DIR=" + runtime, "XDG_STATE_HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
 
 	msg := exec.Command(binary, "msg", "tidy")
 	msg.Env = env

@@ -118,7 +118,7 @@ type options struct {
 	w, h  int
 	shell string
 	// config, state and runtime are XDG_CONFIG_HOME, XDG_STATE_HOME and
-	// XDG_RUNTIME_DIR. Reusing one carries settings, sessions or the server
+	// FLOE_RUNTIME_DIR. Reusing one carries settings, sessions or the server
 	// across launches.
 	config, state string
 	runtime       string
@@ -190,7 +190,7 @@ func launchWith(t *testing.T, o options) *term {
 		"COLORTERM=truecolor",
 		"XDG_CONFIG_HOME="+o.config,
 		"XDG_STATE_HOME="+o.state,
-		"XDG_RUNTIME_DIR="+o.runtime,
+		"FLOE_RUNTIME_DIR="+o.runtime,
 	)
 	env = append(env, o.env...)
 	if o.binary == "" {

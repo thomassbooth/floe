@@ -154,7 +154,7 @@ func TestTheLogSaysOnceWhyTheServerCouldNotStart(t *testing.T) {
 	if err == nil {
 		t.Fatal("the server started")
 	}
-	if n := strings.Count(string(out), "set XDG_RUNTIME_DIR to a shorter directory"); n != 1 {
+	if n := strings.Count(string(out), "set FLOE_RUNTIME_DIR to a shorter directory"); n != 1 {
 		t.Fatalf("said %d times why:\n%s", n, out)
 	}
 }
@@ -166,7 +166,7 @@ func failingServer(t *testing.T, state string) *exec.Cmd {
 	cmd.Env = append(os.Environ(),
 		"XDG_STATE_HOME="+state,
 		"XDG_CONFIG_HOME="+t.TempDir(),
-		"XDG_RUNTIME_DIR="+filepath.Join(t.TempDir(), strings.Repeat("d", 120)),
+		"FLOE_RUNTIME_DIR="+filepath.Join(t.TempDir(), strings.Repeat("d", 120)),
 	)
 	return cmd
 }

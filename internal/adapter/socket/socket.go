@@ -23,12 +23,16 @@ var ErrNotRunning = errors.New("no floe server is running")
 // listens in it may be someone else's.
 var ErrUnsafe = errors.New("the socket directory is not safe to use")
 
-// DefaultPath returns the server's socket path.
+// DefaultPath returns the server's socket path: in FLOE_RUNTIME_DIR if that
+// is set, and otherwise in a directory of the user's among the temporary
+// files. It is not in XDG_RUNTIME_DIR, which systemd removes when the user's
+// last login ends, while the server and its programs run on with no way left
+// to reach them.
 func DefaultPath() string {
-	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+	if dir := os.Getenv("FLOE_RUNTIME_DIR"); dir != "" {
 		return filepath.Join(dir, "floe", "default.sock")
 	}
-	return filepath.Join(os.TempDir(), fmt.Sprintf("floe-%d", os.Getuid()), "default.sock")
+	return filepath.Join(tempDir(), fmt.Sprintf("floe-%d", os.Getuid()), "default.sock")
 }
 
 func lockPath(path string) string {
@@ -39,7 +43,7 @@ func lockPath(path string) string {
 // else in, or anyone could talk to their shells.
 func prepareDir(path string) error {
 	if len(path) > maxPath {
-		return fmt.Errorf("socket path %s is %d bytes, more than the %d the system allows; set XDG_RUNTIME_DIR to a shorter directory", path, len(path), maxPath)
+		return fmt.Errorf("socket path %s is %d bytes, more than the %d the system allows; set FLOE_RUNTIME_DIR to a shorter directory", path, len(path), maxPath)
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
