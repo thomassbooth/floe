@@ -385,6 +385,7 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
+	tm.hold()
 
 	tm.hook(1, `{"session_id":"c1","hook_event_name":"UserPromptSubmit"}`)
 	notification := `{"session_id":"c1","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`
@@ -404,6 +405,8 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 	if r := tm.floe(notification, "agent", "report", "--hook", "--kind", "claude"); r.code != 0 || r.stdout+r.stderr != "" {
 		t.Fatalf("outside floe: %+v", r)
 	}
+	tm.send("\x03")
+	tm.waitPrompts(1)
 	tm.typeLine("FLOE=/nonexistent " + binary + " agent report --hook < " + input + "; echo gone=$?")
 	tm.waitFor("gone=0")
 	tm.typeLine(binary + " agent report --hook --bogus < " + input + "; echo bad=$?")
