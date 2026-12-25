@@ -124,7 +124,8 @@ Colors are written `#RRGGBB` or `#RGB`.
 | `~/.config/floe/themes/*.conf` | Your own themes, if you make any |
 | `~/.local/state/floe/sessions.json` | Saved sessions, for after a restart |
 | `~/.local/state/floe/sessions.json.backup-*` | Saved sessions floe could not restore, such as from a newer version, kept as they were |
-| `~/.local/state/floe/server.log` | What the server has to say |
+| `~/.local/state/floe/server.log` | What the server has to say, and what the ones before it did |
+| `~/.local/state/floe/server.log.old` | The log before this one, put aside when it grew past 1 MiB |
 | `~/.local/state/floe/machine` | A random value, by which floe tells this machine from another |
 | `$TMPDIR/floe-<uid>/`, on Linux `/tmp/floe-<uid>/` | The server's socket, private to you |
 

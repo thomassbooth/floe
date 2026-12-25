@@ -217,13 +217,24 @@ func serverLogPath() (string, error) {
 	return filepath.Join(filepath.Dir(path), "server.log"), nil
 }
 
+// maxServerLog is the size past which a server that starts puts the log aside
+// and begins a new one.
+const maxServerLog = 1 << 20
+
+// openServerLog adds to the log there is, which says how the last server
+// ended: after a crash that is first read once floe runs again. A log grown
+// large is kept beside it as server.log.old, in place of the one before.
 func openServerLog(path string) (*os.File, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("open the server log: %w", err)
 	}
-	// Appending keeps lines whole when two clients start a server at once: both
-	// servers then write here, until the one that came second ends.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|os.O_APPEND, 0o600)
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > maxServerLog {
+		// If it cannot be moved it only grows on.
+		_ = os.Rename(path, path+".old")
+	}
+	// Appending also keeps lines whole when two clients start a server at once:
+	// both servers then write here, until the one that came second ends.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open the server log: %w", err)
 	}
