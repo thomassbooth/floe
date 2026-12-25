@@ -3,7 +3,7 @@
 `floe agent install NAME` has an agent tell floe what it does, instead of floe
 going by its screen alone. This is what it adds for each, and what floe then
 still has to see on the screen. Claude Code and Codex are in the
-[README](../README.md#coding-agents).
+[Coding agents](coding-agents.md).
 
 Outside floe none of it does anything. `floe agent uninstall NAME` takes it out
 again, and `floe agent status` says what is installed where. Unless it says

@@ -109,8 +109,8 @@ func TestQuestionsCanBeAnsweredOrNot(t *testing.T) {
 	}
 }
 
-// The README says what floe can do with each harness, as the tables have it.
-func TestTheReadmeSaysWhatFloeCanDoWithEachHarness(t *testing.T) {
+// The docs say what floe can do with each harness, as the tables have it.
+func TestTheDocsSayWhatFloeCanDoWithEachHarness(t *testing.T) {
 	yes := func(can bool) string {
 		if can {
 			return "yes"
@@ -139,11 +139,11 @@ func TestTheReadmeSaysWhatFloeCanDoWithEachHarness(t *testing.T) {
 		fmt.Fprintf(&want, "| %s | `%s` | %s | %s | %s | %s |\n",
 			h.Product, h.Name, screen, strings.Join(title, ", "), yes(hooked), yes(typed || hook.Answers))
 	}
-	readme, err := os.ReadFile("../../README.md")
+	doc, err := os.ReadFile("../../docs/coding-agents.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), "\n\n"+want.String()+"\n") {
-		t.Errorf("the table under \"Coding agents\" in README.md should be:\n\n%s", want.String())
+	if !strings.Contains(string(doc), "\n\n"+want.String()+"\n") {
+		t.Errorf("the table in docs/coding-agents.md should be:\n\n%s", want.String())
 	}
 }

@@ -1,0 +1,189 @@
+# Scripting
+
+Scripts, and coding agents, drive floe with commands named as in tmux.
+Each sends one request to the server and exits when it is done:
+
+```sh
+t=$(floe split-right --no-focus --name tests)  # prints the new window: 1:2
+floe run -t "$t" 'make test; echo "tests done: $?"'
+floe wait-output -t "$t" --regex 'tests done: [0-9]+' --timeout 10m
+floe read -t "$t" --lines 20
+floe kill-window -t "$t"
+```
+
+| Command | Does |
+|---|---|
+| `ls [--json]` | List the sessions: names, windows and attached terminals |
+| `attach [-t] [NAME]` | Show a session in this terminal |
+| `new [-s NAME] [-c DIR] [-d] [--json]` | Make a session and attach to it, or with `-d` leave it running and print its name |
+| `rename-session [-t SESSION] NAME` | Rename a session |
+| `kill-session [-t] [NAME]` | End a session and every program in it |
+| `new-window [-t SESSION] [OPTIONS] [COMMAND...]` | Open a window floating on top of the others and print its target |
+| `split-right`, `split-down` `[-t TARGET] [OPTIONS] [COMMAND...]` | Split a window, open one beside or below it and print its target |
+| `rename-window [-t TARGET] NAME` | Name a window |
+| `focus-window [-t TARGET] [--switch] [--json]` | Focus a window, bringing it to the front; with `--switch`, if no terminal shows its session, the one used last switches to it; with `--json`, print the process ID of the floe client that shows it |
+| `kill-window [-t TARGET]` | Close a window and end its program |
+| `send-keys [-t TARGET] [-l] KEYS...` | Type into a window: key names such as `enter`, `esc` or `ctrl+c` as keys, anything else as text, everything as text with `-l` |
+| `run [-t TARGET] COMMAND...` | Type a command into a window's shell and press enter, only while the shell is at its prompt |
+| `read [-t TARGET] [--lines N] [--scrollback]` | Print the text on a window's screen, and its history with `--scrollback` |
+| `wait-output [-t TARGET] (--match TEXT \| --regex RE) [--timeout D] [--scrollback]` | Wait until a window shows a line that matches, and print it |
+
+The commands that open a window take `-c DIR` to start in, else the
+current directory; `--name NAME`; `--no-focus`, which opens the window
+behind the focused one so whoever is typing there carries on; and `--json`
+to describe the window as JSON instead of printing its target. They run
+COMMAND instead of a shell if given, and the window closes when it exits.
+
+Every action a key can do from a script is a command too, named as its
+[key binding](configuration.md#custom-keys) is: `focus-left`, `focus-next`,
+`resize-right [CELLS]`, `move-left [CELLS]`, `tidy`, `maximize`,
+`minimize`, `restore`, `pin` and the rest. Those that open something on
+screen, such as `theme`, or change which session a screen shows, such as
+`next-session`, only work from the keyboard; `focus-window --switch` is
+how a script takes a terminal to another session. `floe help` lists every
+command and `floe COMMAND --help` says what one takes.
+
+A target names a window as `SESSION:WINDOW`, such as `main:3` or
+`main:logs`, or just by its number or name in the current session. Run
+inside floe, a command acts on the window, or the session, it runs in,
+even when another window has focus, so a script in a background window
+never disturbs the one you are typing in. floe tells each program its
+window through `FLOE_PANE`. Run outside floe, a command acts on the
+focused window of the most recently used session, except that `send-keys`,
+`run`, `read` and `wait-output` need a target. Only `attach` and `new`
+start a server.
+
+A command that fails says why on stderr and exits with a status that says
+how: 1 when something went wrong, such as no server or no such window; 2
+for a mistake in the command itself; 3 when the window it waited on
+closed; 4 when an agent it waited on is blocked, waiting for an answer;
+5 when that agent's turn failed; 6 when it went quiet, so is done or waiting
+for an answer; 124 when it timed out. `floe msg COMMAND`,
+from before these were commands, still works.
+
+## Driving agents
+
+Scripts and other agents can drive agents too:
+
+```sh
+floe agent list                    # every agent, its window and status
+floe agent start --no-focus --worktree fix-login --prompt "fix the login bug" -- claude
+floe agent prompt main:3 "now add a test" --wait
+floe agent ask main:3 "which port does it use?"  # wait, and print only its answer
+floe agent wait main:3 --until blocked
+floe agent answer main:3 --id ID 2 # pick the second option of its question
+floe agent read main:3 --lines 20  # the text on its screen
+floe agent events --json           # every change, as it happens
+floe agent events --steps          # and every turn, tool call and question
+floe agent help                    # everything, with exit codes
+```
+
+A window is named `session:window`, such as `main:3` or `main:logs`, or
+just by its number or name in the current session. `--worktree BRANCH`
+runs the agent in a git worktree of that branch, made if needed beside the
+repository in `<repo>-worktrees/<branch>`, and `--no-focus` opens its
+window behind the focused one. `prompt` is refused while the agent is
+blocked, so it never answers a question by mistake, or `quiet`, as it may be
+asking one, and when the window's
+shell is at its prompt, so the shell never runs it as a command.
+
+With `--json`, `list` and `events` also say where each agent works and what
+it has started: `dir`, its directory's absolute path, `branch`, its git
+branch, `description`, what it says it is doing, and `subagents`, oldest
+first, those running and those that finished in the last minute. Each has a
+`state` and `since`, and where known an `id`, `kind`, `description` and the
+`message` it is blocked on. An agent whose last turn failed has the `status`
+`failed` and the reason as its `message`. Its `state` is `idle`, as it can take
+another prompt, with `failed` set to true, which a subagent can have too. `wait`
+for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
+unknown or empty is left out. `events --json` prints a line when any of these
+change; without `--json` it prints only changes of status.
+
+`prompt --wait` ends once the agent and its subagents rest. With the
+agent's hooks installed, or for an agent that uses `floe agent observe`, floe
+follows the very turn that the prompt starts, or the one that takes it in, so one
+typed while the agent still works is waited for as well. If that turn ends and no
+other starts within two seconds, it took the prompt in. Any other agent is judged
+by the changes of its state.
+
+`ask` prompts the agent, waits as `prompt --wait` does and prints the last thing it
+says, so one agent can ask another what it knows. An agent that is asked by
+another is told who asks, that it is not you, and to change nothing for it. It cannot
+ask others until it has answered, so agents never wait for each other in a circle.
+Claude Code's skill has it ask questions on its own when another agent would know, but give
+others work only if you say so. An agent whose hooks do not hand over what it said
+has the text on its screen printed instead, and a line on stderr says so.
+[Which do](agents.md#asking-an-agent) is listed for each.
+
+`events --steps` also prints what each agent and subagent does, for scripts that
+need more than its state:
+
+```
+15:04:05 main:3 claude turn_started
+15:04:07 main:3 claude tool_started Bash
+15:04:07 main:3 claude asked permission Claude needs your permission to use Bash
+15:04:12 main:3 claude turn_ended failed API overloaded
+```
+
+With `--json` such a line has an `event`, which the others do not, and the `time`
+it happened, which can be before that of a line already printed:
+
+| `event` | With |
+|---|---|
+| `agent_started`, `agent_ended` | `how`: `finished`, `crashed` or `stopped` |
+| `child_started`, `child_ended` | the same, of an agent that another one runs, such as a subagent, and its `description` |
+| `turn_started`, `turn_ended` | `turn`, `how`: `completed`, `failed` or `interrupted`, and `why` it failed |
+| `tool_started`, `tool_ended` | `turn`, `call` and `tool` |
+| `asked` | `request`, `kind`: `input` or `permission`, and the `message` |
+| `settled` | `request`, `how`: `answered` or `withdrawn` |
+| `steps_lost` | nothing: some are missing here, as whatever reads this was too slow |
+
+`how` and `kind` are `unknown` where floe cannot tell, and a second `turn_ended`
+for the same `turn` can still say how it ended. `agent` has the agent's `id`,
+which stays the same while the server runs, its `kind`, the `parent` that runs it
+and, as `subagent`, the `id` that `list --json` gives it. `turn` is unique to the
+agent. Without hooks or `observe`, floe sees little more than turns.
+
+With the hooks of an agent installed that has "yes" under Answers, `floe agent
+list --json` and `events --json` give what it asks while blocked under `question`:
+its `id`, its `kind` (`choice` or `permission`) and its `items`, each with its `text`
+and `options`. `floe agent answer` answers it, with one answer for each item:
+`2` picks an option, `1,3` several where `multi` is true, and `text:SOME
+WORDS` gives an answer of your own where `free_text` is. An `id` that the agent no
+longer asks, as when someone was faster in its window, exits 1 and answers nothing.
+
+- Claude Code, Codex, Gemini CLI and Qwen Code are answered by typing in their window. floe checks before
+  each key that the window still shows that very question, and otherwise types
+  nothing more and exits 1. It leaves out `question` whenever it is not sure: for a
+  subagent's question, a dialog too tall for its window, and permission for
+  anything but running a command and, but for Codex, writing or editing a file.
+  An option with `in_window` can only be picked in the window. `dir` says where a
+  command would run if the agent's own dialog does not, as in Codex. Whatever else
+  the dialog leaves out of a call is in `text`, after "Not in the window:" (Kimi
+  Code and Grok have it elsewhere, see below). While two calls of an agent are open that
+  look the same in its window and are not, floe leaves out `question`.
+- Kimi Code is answered in the same way: its questions, and permission to run a
+  command or to write or edit a file, if its window shows all of it. In fullscreen
+  mode it shows only the first six rows, so a longer command or file has to be
+  answered there. `header` adds what its dialog leaves out, such as that a command
+  runs in the background or that text goes at the end of a file. "Approve for this
+  session" and "Reject with feedback" can only be picked in the window.
+- MastraCode is answered by typing in its window too, under the same checks: its
+  questions, whether it may use a tool, and whether it may use a directory. Its plans
+  are left to its window, and so is a list too long to show at once. floe never turns
+  on its YOLO mode, and does not offer that. Without that mode MastraCode asks whether
+  it may ask a question before it does, so there are two to answer.
+- Grok is answered by typing too, with the same checks. Allowing a command always, or
+  everything from then on, can only be done in its window, and so can its edits, as it
+  shows no more of them than the file. In a small window it leaves out rows without
+  saying so, and then floe leaves out `question`.
+- OpenCode 2 is answered through floe's plugin, whatever its window shows, and so
+  are its subagents. floe leaves out `question` where the plugin cannot tell all of
+  what is asked, and the option to always allow something where that would
+  allow more than is shown, such as every edit.
+- OMP is answered through floe's extension, whatever its window shows. floe leaves out
+  `question` for the forms that OMP asks its own questions with, and wherever it cannot
+  tell all that an approval allows. To approve for the session takes the window.
+- Kilo Code is answered in the same way. Commands of a skill, leaving the sandbox and
+  what an organization manages have no `question`: Kilo Code wants a person to
+  approve those, in its window. To reject turns down all that the session asks for.
