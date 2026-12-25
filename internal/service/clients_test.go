@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -131,12 +132,12 @@ func TestServiceGivesASlowClientTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 		fast.layoutUntil(windows(n))
 	}
 
-	layouts := 0
-	listed := map[int]bool{}
+	layouts, lists, listed := 0, 0, 0
 	for {
 		switch ev := slow.next().(type) {
 		case domain.SessionsChanged:
-			listed[ev.Sessions[0].Windows] = true
+			lists++
+			listed = ev.Sessions[0].Windows
 		case domain.LayoutChanged:
 			layouts++
 			if len(ev.Snapshot.Windows) != opened+1 {
@@ -147,10 +148,9 @@ func TestServiceGivesASlowClientTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 			if layouts > 2 {
 				t.Fatalf("the slow client got %d layouts, want the newest without the backlog", layouts)
 			}
-			for n := 2; n <= opened+1; n++ {
-				if !listed[n] {
-					t.Fatalf("the session list with %d windows was dropped; lists seen: %v", n, listed)
-				}
+			// The list goes ahead of the layout it is drawn next to.
+			if listed != opened+1 || lists > 2 {
+				t.Fatalf("the slow client got %d session lists, the last with %d windows, want the newest ahead of its layout", lists, listed)
 			}
 			return
 		case domain.CommandFailed, domain.Detached:
@@ -234,5 +234,34 @@ func TestWatchingBeginsWithTheSessionsAndAgentsThereAre(t *testing.T) {
 	c.apply(domain.CreateSession{Name: "play", Detached: true})
 	if sc, ok := c.next().(domain.SessionsChanged); !ok || len(sc.Sessions) != 2 {
 		t.Fatalf("next event = %#v, want both sessions, once", sc)
+	}
+}
+
+// A terminal that stops reading for a while, as one does behind a closed lid,
+// must not have every list it missed kept for it: each says all there is.
+func TestAClientThatFallsBehindIsSentOnlyTheNewestLists(t *testing.T) {
+	h := start(t, newFakeHost())
+	behind := h.connect()
+	script := h.ask()
+	const sessions = 50
+	for i := range sessions {
+		if r := <-script.c.Request(domain.CreateSession{Name: fmt.Sprint("s", i), Detached: true}); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	lists := 0
+	for {
+		sc, ok := behind.next().(domain.SessionsChanged)
+		if !ok {
+			continue
+		}
+		lists++
+		if len(sc.Sessions) == sessions {
+			break
+		}
+	}
+	// One may be in hand already when the next comes, and so cannot be replaced.
+	if lists > 3 {
+		t.Fatalf("it was sent %d session lists, each already out of date but the last", lists)
 	}
 }

@@ -521,19 +521,10 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 		t.Fatal("the client never read the whole burst")
 	}
 
-	// The first event was already on its way to the UI; after it come every
-	// session list and only the newest layout of each session, in order.
-	want := []domain.Event{sessions(0)}
-	for n := 1; n <= 50; n++ {
-		if n == 50 {
-			want = append(want, layout(1, n))
-		}
-		want = append(want, sessions(n))
-		if n == 25 {
-			want = append(want, layout(2, n), copied)
-		}
-	}
-	want = append(want, domain.Detached{})
+	// The first event was already on its way to the UI; after it come only
+	// the newest layout of each session and the newest session list, and
+	// what says something on its own, each where it was sent.
+	want := []domain.Event{sessions(0), layout(2, 25), copied, layout(1, 50), sessions(50), domain.Detached{}}
 
 	var got []domain.Event
 	for ev := range c.Events() {

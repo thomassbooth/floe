@@ -38,7 +38,7 @@ type Client struct {
 	// out holds messages waiting to be written, so Apply never blocks.
 	out *queue.Unbounded[protocol.Message]
 	// in keeps only the newest layout of each session, and so many steps of agents.
-	in      *queue.Coalescing[domain.Event, domain.SessionID]
+	in      *queue.Coalescing[domain.Event, domain.Whole]
 	events  chan domain.Event
 	changed chan struct{}
 

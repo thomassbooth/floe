@@ -12,7 +12,7 @@ import (
 type Client struct {
 	id      domain.ClientID
 	svc     *Service
-	queue   *queue.Coalescing[domain.Event, domain.SessionID]
+	queue   *queue.Coalescing[domain.Event, domain.Whole]
 	events  chan domain.Event
 	changed chan struct{}
 	// closed is closed by Close, after which no one reads events.
@@ -116,7 +116,8 @@ func (c *Client) Close() {
 }
 
 // deliver never blocks the actor. A queued layout is replaced by a newer one
-// for the same session, so a slow client catches up instead of lagging.
+// for the same session, and a list of sessions or agents by a newer list, so
+// a slow client catches up instead of lagging.
 func (c *Client) deliver(ev domain.Event) {
 	c.queue.Push(ev)
 }

@@ -10,14 +10,35 @@ type LayoutChanged struct {
 	Snapshot Snapshot
 }
 
-// Supersedes reports the session whose whole state ev carries, if any, so a
-// lagging client can skip it when a newer one follows. Only layouts qualify;
-// every other event matters on its own or in order.
-func Supersedes(ev Event) (SessionID, bool) {
-	if l, ok := ev.(LayoutChanged); ok {
-		return l.Snapshot.Session, true
+// Whole names what an event carries the whole state of: a session's layout,
+// the list of sessions or the list of agents.
+type Whole struct {
+	of      wholeOf
+	session SessionID
+}
+
+type wholeOf int
+
+const (
+	wholeLayout wholeOf = iota + 1
+	wholeSessions
+	wholeAgents
+)
+
+// Supersedes reports what ev carries the whole state of, if anything, so a
+// lagging client can skip it when a newer one follows, and what is kept for
+// one that reads nothing stays small. Every other event matters on its own or
+// in order.
+func Supersedes(ev Event) (Whole, bool) {
+	switch ev := ev.(type) {
+	case LayoutChanged:
+		return Whole{of: wholeLayout, session: ev.Snapshot.Session}, true
+	case SessionsChanged:
+		return Whole{of: wholeSessions}, true
+	case AgentsChanged:
+		return Whole{of: wholeAgents}, true
 	}
-	return 0, false
+	return Whole{}, false
 }
 
 // SessionsChanged lists every session after any of them changed.
@@ -47,7 +68,7 @@ type Detached struct {
 }
 
 // AgentsChanged lists every window with a coding agent, in every session.
-// Every client gets it on connecting and after any change, attached or not.
+// A client that watches gets it at once and after any change, attached or not.
 type AgentsChanged struct {
 	Agents []WindowInfo
 }
