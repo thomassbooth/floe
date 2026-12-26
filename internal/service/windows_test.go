@@ -272,7 +272,7 @@ func TestServiceSplitsAGivenWindowInItsDirectory(t *testing.T) {
 	for _, w := range snap.Windows {
 		frames[w.ID] = w.Frame
 	}
-	if f1, f3 := frames[1], frames[3]; f3.X != f1.X || f3.W != f1.W || f3.Y != f1.Bottom() {
+	if f1, f3 := frames[1], frames[3]; f3.X != f1.X || f3.W != f1.W || f3.Y != f1.Bottom()-1 {
 		t.Fatalf("window 3 %+v should sit below window 1 %+v", f3, f1)
 	}
 	if snap.Focused != 3 {

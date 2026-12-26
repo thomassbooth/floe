@@ -51,15 +51,16 @@ func ZoneAt(p Point, area Rect) Zone {
 	}
 }
 
-// Rect returns the part of area the zone covers. Odd sizes give the extra
-// cell to the left and top parts, matching how splits divide a window.
+// Rect returns the part of area the zone covers. Zones side by side share the
+// border between them. Odd sizes give the extra cell to the left and top
+// parts, matching how splits divide a window.
 func (z Zone) Rect(area Rect) Rect {
-	w := (area.W + 1) / 2
-	h := (area.H + 1) / 2
+	w := (area.W + 2) / 2
+	h := (area.H + 2) / 2
 	left := Rect{X: area.X, Y: area.Y, W: w, H: area.H}
-	right := Rect{X: area.X + w, Y: area.Y, W: area.W - w, H: area.H}
+	right := Rect{X: area.X + w - 1, Y: area.Y, W: area.W - w + 1, H: area.H}
 	top := func(r Rect) Rect { return Rect{X: r.X, Y: r.Y, W: r.W, H: h} }
-	bottom := func(r Rect) Rect { return Rect{X: r.X, Y: r.Y + h, W: r.W, H: r.H - h} }
+	bottom := func(r Rect) Rect { return Rect{X: r.X, Y: r.Y + h - 1, W: r.W, H: r.H - h + 1} }
 	switch z {
 	case ZoneLeft:
 		return left
@@ -77,9 +78,9 @@ func (z Zone) Rect(area Rect) Rect {
 	return Rect{}
 }
 
-// Tile returns n rectangles that exactly cover area: halves for two, a half
-// and two quarters for three, else a near-square grid whose last row
-// stretches to stay full.
+// Tile returns n rectangles that cover area and share the borders between
+// them: halves for two, a half and two quarters for three, else a near-square
+// grid whose last row stretches to stay full.
 func Tile(n int, area Rect) []Rect {
 	switch {
 	case n <= 0:
@@ -100,14 +101,14 @@ func Tile(n int, area Rect) []Rect {
 		y0, y1 := edge(area.Y, area.H, r, rows), edge(area.Y, area.H, r+1, rows)
 		for c := range inRow {
 			x0, x1 := edge(area.X, area.W, c, inRow), edge(area.X, area.W, c+1, inRow)
-			out = append(out, Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0})
+			out = append(out, Rect{X: x0, Y: y0, W: x1 - x0 + 1, H: y1 - y0 + 1})
 		}
 	}
 	return out
 }
 
-// edge returns where the i-th of k equal parts of a span starts, rounding
-// so the parts add up to the whole.
+// edge returns the border that the i-th of k equal parts of a span starts at,
+// which the part before it ends at. The last one ends at the span's last cell.
 func edge(start, length, i, k int) int {
-	return start + int(math.Round(float64(i*length)/float64(k)))
+	return start + int(math.Round(float64(i*max(length-1, 0))/float64(k)))
 }

@@ -129,7 +129,7 @@ and `?` up.
 | Drag a title bar, in arrange mode or with ctrl held | Move the window |
 | Drag an edge or corner, in arrange mode or with ctrl held | Resize the window |
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
-| Click _ / □ / × in the focused window's title bar | Minimize / maximize / close the window |
+| Click − / □ / × in the focused window's title bar | Minimize / maximize / close the window |
 | Click a tab in the status bar | Focus that window, bringing it back if minimized |
 | Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session and on whichever machine it is |
 | Click a session's name in the sidebar | Switch to that session |
@@ -156,6 +156,9 @@ and `?` up.
 - On a tab, `•` marks a program that is busy printing and `!` one that rang the
   bell while you were not looking. The tab of a minimized window is in italics.
 - A pinned window stays put when you tidy, and floats over a maximized one.
+- Windows that were split, snapped or tidied share the border between them. On
+  a border that one window shares with the one below, the title is the lower
+  window's to click and drag, and the line beside it resizes the one above.
 - Programs can copy to your system clipboard (OSC 52), even over SSH.
 
 ## Commands

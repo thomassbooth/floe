@@ -1,7 +1,10 @@
 package domain
 
-// Neighbor finds the window next to from in direction dir: entirely past
-// from's edge and overlapping it on the other axis. Ties go to the closest,
+import "slices"
+
+// Neighbor finds the window next to from in direction dir: past from's edge,
+// or sharing that border, and beside it for more than a corner on the other
+// axis. Ties go to the closest,
 // then the longest shared edge, then the lowest rank.
 func Neighbor(placements []Placement, from WindowID, dir Direction, rank func(WindowID) int) (WindowID, bool) {
 	var cur Rect
@@ -16,9 +19,11 @@ func Neighbor(placements []Placement, from WindowID, dir Direction, rank func(Wi
 		return 0, false
 	}
 
-	var best Placement
-	bestDist, bestOverlap, bestRank := 0, 0, 0
-	ok := false
+	type candidate struct {
+		window              WindowID
+		dist, overlap, rank int
+	}
+	var beside []candidate
 	for _, p := range placements {
 		if p.Window == from {
 			continue
@@ -35,19 +40,20 @@ func Neighbor(placements []Placement, from WindowID, dir Direction, rank func(Wi
 		case Down:
 			dist, overlap = r.Y-cur.Bottom(), span(cur.X, cur.Right(), r.X, r.Right())
 		}
-		if dist < 0 || overlap <= 0 {
+		if dist < -1 || overlap <= 1 {
 			continue
 		}
-		rk := rank(p.Window)
-		better := !ok ||
-			dist < bestDist ||
-			(dist == bestDist && overlap > bestOverlap) ||
-			(dist == bestDist && overlap == bestOverlap && rk < bestRank)
-		if better {
-			best, bestDist, bestOverlap, bestRank, ok = p, dist, overlap, rk, true
-		}
+		beside = append(beside, candidate{p.Window, max(dist, 0), overlap, rank(p.Window)})
 	}
-	return best.Window, ok
+	if len(beside) == 0 {
+		return 0, false
+	}
+	closest := slices.MinFunc(beside, func(a, b candidate) int { return a.dist - b.dist }).dist
+	beside = slices.DeleteFunc(beside, func(c candidate) bool { return c.dist != closest })
+	longest := slices.MaxFunc(beside, func(a, b candidate) int { return a.overlap - b.overlap }).overlap
+	// The halves of a split differ by a cell, and count as equal.
+	beside = slices.DeleteFunc(beside, func(c candidate) bool { return c.overlap < longest-1 })
+	return slices.MinFunc(beside, func(a, b candidate) int { return a.rank - b.rank }).window, true
 }
 
 // span returns how long the ranges [a0, a1) and [b0, b1) overlap.

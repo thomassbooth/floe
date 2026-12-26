@@ -44,7 +44,7 @@ func TestMsgSplitsTheWindowItRunsIn(t *testing.T) {
 	tm.typeLine(binary + " msg split-right")
 	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ ") || !strings.Contains(l, "╮╭─ sh ") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ ") || !strings.Contains(l, "┬─ sh ") {
 		t.Fatalf("expected windows 1 and 2 side by side: %q", l)
 	}
 }

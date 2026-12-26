@@ -161,7 +161,7 @@ func TestTidyLeavesAPinnedWindowWhereItIs(t *testing.T) {
 		t.Fatalf("the pinned window should not move:\n%s", tm.screen())
 	}
 	// The other two keep sharing the whole screen, underneath it.
-	tm.waitCell(50, 0, "╭")
+	tm.waitCell(50, 0, "┬")
 	tm.waitCell(99, 0, "╮")
 }
 

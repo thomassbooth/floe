@@ -459,11 +459,11 @@ func TestSplitFocusAndClose(t *testing.T) {
 	t.Logf("after splits:\n%s", tm.screen())
 
 	lines := tm.lines()
-	if !strings.HasPrefix(lines[0], "╭─ sh ") || !strings.Contains(lines[0], "╮╭─ sh ") {
+	if !strings.HasPrefix(lines[0], "╭─ sh ") || !strings.Contains(lines[0], "┬─ sh ") {
 		t.Errorf("expected windows 1 and 2 side by side: %q", lines[0])
 	}
-	// 29 rows of windows split 15/14.
-	if !strings.Contains(lines[15], "╭─ sh ") {
+	// Of 29 rows, the windows share row 14.
+	if !strings.Contains(lines[14], "├─ sh ") {
 		t.Errorf("expected window 3 below window 2: %q", lines[14])
 	}
 
@@ -492,12 +492,13 @@ func TestKeyboardResizeGrowsFocusedWindow(t *testing.T) {
 	tm.waitFor(" 2 sh ")
 	tm.prefix("h")
 
-	// Window 1 is focused and on top; its top-right corner marks its width.
-	before := column(tm.lines()[0], "╮")
+	// Window 1 is focused and on top; its right border branches off the top
+	// one, which marks its width.
+	before := column(tm.lines()[0], "┬")
 	tm.prefix("L")
 	tm.send("LL") // repeat without the prefix
 	tm.waitUntil("window 1 to grow by 6", func(string) bool {
-		return column(tm.lines()[0], "╮") == before+6
+		return column(tm.lines()[0], "┬") == before+6
 	})
 	tm.waitFor("REPEAT")
 	tm.send("\x1b")
@@ -541,14 +542,15 @@ func TestClickFocusesWindow(t *testing.T) {
 	tm.waitPrompts(2)
 
 	// Window 2 is focused: its frame uses the accent color, window 1's not.
-	accent, muted := tm.fg(50, 0), tm.fg(0, 0)
+	// The border between them is of both.
+	accent, muted := tm.fg(99, 0), tm.fg(0, 0)
 	if accent == nil || muted == nil || accent == muted {
 		t.Fatalf("focused and unfocused frames should differ: %v vs %v", accent, muted)
 	}
 
 	tm.click(10, 10)
 	tm.waitUntil("window 1 frame to take the accent", func(string) bool { return tm.fg(0, 0) == accent })
-	if tm.fg(50, 0) != muted {
+	if tm.fg(99, 0) != muted {
 		t.Fatal("window 2 frame should lose the accent")
 	}
 	tm.typeLine("echo clicked-left")

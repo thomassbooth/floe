@@ -35,11 +35,11 @@ func TestZoneRect(t *testing.T) {
 	area := Rect{X: 1, Y: 2, W: 81, H: 25}
 	tests := map[Zone]Rect{
 		ZoneLeft:        {X: 1, Y: 2, W: 41, H: 25},
-		ZoneRight:       {X: 42, Y: 2, W: 40, H: 25},
+		ZoneRight:       {X: 41, Y: 2, W: 41, H: 25},
 		ZoneTopLeft:     {X: 1, Y: 2, W: 41, H: 13},
-		ZoneTopRight:    {X: 42, Y: 2, W: 40, H: 13},
-		ZoneBottomLeft:  {X: 1, Y: 15, W: 41, H: 12},
-		ZoneBottomRight: {X: 42, Y: 15, W: 40, H: 12},
+		ZoneTopRight:    {X: 41, Y: 2, W: 41, H: 13},
+		ZoneBottomLeft:  {X: 1, Y: 14, W: 41, H: 13},
+		ZoneBottomRight: {X: 41, Y: 14, W: 41, H: 13},
 		ZoneNone:        {},
 	}
 	for z, want := range tests {
@@ -49,27 +49,33 @@ func TestZoneRect(t *testing.T) {
 	}
 }
 
-func TestTileCoversTheAreaExactly(t *testing.T) {
+// Every cell is in a window, and only borders are in more than one.
+func TestTileCoversTheAreaSharingOnlyBorders(t *testing.T) {
 	for _, area := range []Rect{{W: 80, H: 24}, {X: 3, Y: 1, W: 101, H: 37}, {W: 13, H: 7}} {
 		for n := 1; n <= 12; n++ {
 			rects := Tile(n, area)
 			if len(rects) != n {
 				t.Fatalf("n=%d: got %d rects", n, len(rects))
 			}
-			covered := make([]int, area.W*area.H)
+			covered, inside := make([]int, area.W*area.H), make([]int, area.W*area.H)
 			for _, r := range rects {
 				if r.Empty() {
 					t.Fatalf("n=%d area %v: empty rect %+v", n, area, r)
 				}
+				content := r.Inset(FrameInset)
 				for y := r.Y; y < r.Bottom(); y++ {
 					for x := r.X; x < r.Right(); x++ {
-						covered[(y-area.Y)*area.W+(x-area.X)]++
+						i := (y-area.Y)*area.W + (x - area.X)
+						covered[i]++
+						if content.Contains(x, y) {
+							inside[i]++
+						}
 					}
 				}
 			}
 			for i, c := range covered {
-				if c != 1 {
-					t.Fatalf("n=%d area %v: cell %d covered %d times", n, area, i, c)
+				if c == 0 || c > 1 && inside[i] > 0 {
+					t.Fatalf("n=%d area %v: cell %d is in %d windows, inside %d of them", n, area, i, c, inside[i])
 				}
 			}
 		}
@@ -79,11 +85,11 @@ func TestTileCoversTheAreaExactly(t *testing.T) {
 func TestTileShapes(t *testing.T) {
 	area := Rect{W: 80, H: 24}
 	three := Tile(3, area)
-	if three[0] != (Rect{W: 40, H: 24}) || three[1] != (Rect{X: 40, W: 40, H: 12}) || three[2] != (Rect{X: 40, Y: 12, W: 40, H: 12}) {
+	if three[0] != (Rect{W: 41, H: 24}) || three[1] != (Rect{X: 40, W: 40, H: 13}) || three[2] != (Rect{X: 40, Y: 12, W: 40, H: 12}) {
 		t.Fatalf("three = %+v", three)
 	}
 	five := Tile(5, area) // 3 on top, 2 stretched below
-	if five[0].W != 27 || five[3] != (Rect{Y: 12, W: 40, H: 12}) || five[4] != (Rect{X: 40, Y: 12, W: 40, H: 12}) {
+	if five[0].W != 27 || five[3] != (Rect{Y: 12, W: 41, H: 12}) || five[4] != (Rect{X: 40, Y: 12, W: 40, H: 12}) {
 		t.Fatalf("five = %+v", five)
 	}
 }
@@ -97,7 +103,7 @@ func TestSessionSnapRemembersFreeFrame(t *testing.T) {
 		t.Fatal("expected a change")
 	}
 	w := s.Snapshot().Windows[0]
-	if w.Frame != (Rect{W: 40, H: 24}) || w.Restore != free || w.Maximized {
+	if w.Frame != (Rect{W: 41, H: 24}) || w.Restore != free || w.Maximized {
 		t.Fatalf("snapped window = %+v", w)
 	}
 
@@ -138,7 +144,7 @@ func TestSessionTidyFillsTheScreenKeepingPositions(t *testing.T) {
 		t.Fatal("expected a change")
 	}
 	got := frames(s)
-	if got[1] != (Rect{W: 40, H: 24}) || got[2] != (Rect{X: 40, W: 40, H: 12}) || got[3] != (Rect{X: 40, Y: 12, W: 40, H: 12}) {
+	if got[1] != (Rect{W: 41, H: 24}) || got[2] != (Rect{X: 40, W: 40, H: 13}) || got[3] != (Rect{X: 40, Y: 12, W: 40, H: 12}) {
 		t.Fatalf("tidied = %v", got)
 	}
 	if s.Tidy() {

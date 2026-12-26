@@ -94,7 +94,7 @@ func twoWindows(t *testing.T) *term {
 	tm.prefix("|")
 	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
-	tm.waitCell(50, 0, "╭")
+	tm.waitCell(50, 0, "┬")
 	return tm
 }
 
@@ -126,7 +126,7 @@ func TestDragTitleMovesWindow(t *testing.T) {
 	// Window 2 is full height, so shorten it first to give it room to move
 	// down: drag its bottom edge from row 28 up to row 18.
 	tm.drag(75, 28, 75, 18)
-	tm.waitCell(50, 18, "╰")
+	tm.waitCell(50, 18, "├") // on the border it shares with window 1
 
 	// Grab window 2's title 10 cells in and drop it at (30, 5).
 	tm.press(60, 0)
@@ -148,7 +148,7 @@ func TestDragWindowStaysOnScreen(t *testing.T) {
 	tm.arrange()
 	tm.drag(60, 0, 99, 29)
 	// Window 2 is 50x29, so it cannot move at all down or right.
-	tm.waitCell(50, 0, "╭")
+	tm.waitCell(50, 0, "┬")
 	tm.drag(60, 0, 0, 0)
 	tm.waitUntil("window 2 at the left edge", func(string) bool {
 		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
@@ -161,7 +161,7 @@ func TestDragCornerResizesWindow(t *testing.T) {
 	tm.arrange()
 	// Move window 2 left by 20; at full height it stays on row 0.
 	tm.drag(60, 0, 40, 2)
-	tm.waitCell(30, 0, "╭")
+	tm.waitCell(30, 0, "┬") // on the top border of window 1
 	// Drag its bottom-right corner (79, 28) in by 10 and up by 10.
 	tm.drag(79, 28, 69, 18)
 	tm.waitCell(69, 18, "╯")
@@ -188,11 +188,11 @@ func TestMaximizeButton(t *testing.T) {
 	tm.press(94, 0) // the □ of window 2
 	tm.release(94, 0)
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return !strings.Contains(tm.lines()[0], "╮╭─ sh ")
+		return !strings.Contains(tm.lines()[0], "┬─ sh ")
 	})
 	tm.press(94, 0)
 	tm.release(94, 0)
-	tm.waitCell(50, 0, "╭")
+	tm.waitCell(50, 0, "┬")
 }
 
 func TestClickBringsWindowToFront(t *testing.T) {
@@ -202,14 +202,14 @@ func TestClickBringsWindowToFront(t *testing.T) {
 	// Drag window 2 so it overlaps window 1, then click the part of window
 	// 1 still showing.
 	tm.drag(60, 0, 40, 0) // window 2 now starts at column 30
-	tm.waitCell(30, 0, "╭")
+	tm.waitCell(30, 0, "┬")
 
 	tm.press(5, 5)
 	tm.release(5, 5)
-	// Window 1 is on top: its right border at column 49 is drawn over
-	// window 2.
-	tm.waitCell(49, 5, "┆")
-	if got := tm.cell(49, 0); got != "╮" {
+	// Window 1 is on top: its right border at column 50 is drawn over
+	// window 2, and branches off the top border that the two share.
+	tm.waitCell(50, 5, "┆")
+	if got := tm.cell(50, 0); got != "┬" {
 		t.Fatalf("window 1's corner should be on top, got %q", got)
 	}
 }

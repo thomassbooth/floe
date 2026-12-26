@@ -23,24 +23,25 @@ func TestDraggingToTheEdgeSnapsAndDraggingAwayKeepsTheSize(t *testing.T) {
 	// The left half is outlined while hovering there.
 	tm.waitCell(0, 0, "╔")
 	tm.waitCell(0, 28, "╚")
-	tm.waitCell(49, 28, "╝")
+	tm.waitCell(50, 28, "╝")
 	t.Logf("preview:\n%s", tm.screen())
 	tm.release(0, 14)
 
 	tm.waitUntil("window 2 to fill the left half", func(string) bool {
 		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
 	})
-	tm.waitCell(49, 0, "╮")
+	// Its borders branch off those of window 1, which fills the screen under it.
+	tm.waitCell(50, 0, "┬")
 	tm.waitCell(0, 28, "╰")
 
-	// Dragging it away keeps its 50x29 snapped size. At full height it can
+	// Dragging it away keeps its 51x29 snapped size. At full height it can
 	// only slide sideways: grabbed 10 cells in, dropped at column 40.
 	tm.press(10, 0)
 	tm.moveTo(30, 5)
 	tm.moveTo(40, 8)
 	tm.release(40, 8)
-	tm.waitCell(30, 0, "╭")
-	tm.waitCell(79, 28, "╯")
+	tm.waitCell(30, 0, "┬")
+	tm.waitCell(80, 28, "┴")
 }
 
 func TestDraggingAMaximizedWindowRestoresItsSize(t *testing.T) {
@@ -81,8 +82,8 @@ func TestSnapToCorner(t *testing.T) {
 	t.Parallel()
 	tm := centeredWindow(t)
 	tm.drag(40, 7, 99, 2) // top of the right edge
-	tm.waitCell(50, 0, "╭")
-	tm.waitCell(99, 14, "╯")
+	tm.waitCell(50, 0, "┬")
+	tm.waitCell(99, 14, "┤")
 }
 
 func TestPlainClickOnTitleDoesNotSnapOrMove(t *testing.T) {
@@ -107,11 +108,12 @@ func TestTidyFillsTheScreen(t *testing.T) {
 	tm.waitFor(" 3 sh ")
 
 	tm.send("=")
-	// Three windows: a left half and two right quarters, with no gaps.
-	tm.waitCell(49, 0, "╮")
-	tm.waitCell(50, 0, "╭")
-	tm.waitCell(50, 15, "╭")
-	tm.waitCell(99, 14, "╯")
+	// Three windows: a left half and two right quarters, sharing the borders
+	// between them.
+	tm.waitCell(50, 0, "┬")
+	tm.waitCell(50, 14, "├")
+	tm.waitCell(99, 14, "┤")
+	tm.waitCell(50, 28, "┴")
 	tm.waitCell(99, 28, "╯")
 	tm.waitCell(0, 28, "╰")
 	t.Logf("tidied:\n%s", tm.screen())
@@ -130,13 +132,13 @@ func TestClickingASnappedWindowLeavesItSnapped(t *testing.T) {
 	t.Parallel()
 	tm := centeredWindow(t)
 	tm.drag(40, 7, 0, 14)
-	tm.waitCell(49, 28, "╯") // window 2 fills the left half
+	tm.waitCell(50, 28, "┴") // window 2 fills the left half
 
 	tm.jitterClick(10, 0)
 	tm.leaveArrange()
 	tm.typeLine("echo after-click")
 	tm.waitFor("after-click")
-	if tm.cell(49, 28) != "╯" || !strings.HasPrefix(tm.lines()[0], "╭─ sh ") {
+	if tm.cell(50, 28) != "┴" || !strings.HasPrefix(tm.lines()[0], "╭─ sh ") {
 		t.Fatalf("a click undid the snap:\n%s", tm.screen())
 	}
 }

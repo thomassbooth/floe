@@ -58,9 +58,9 @@ func TestFitKeepsWindowsOnScreen(t *testing.T) {
 func TestScaleKeepsTouchingWindowsTouching(t *testing.T) {
 	from := Rect{W: 80, H: 24}
 	to := Rect{W: 123, H: 37}
-	left := spotAt(Rect{W: 40, H: 24}, from).in(to)
+	left := spotAt(Rect{W: 41, H: 24}, from).in(to)
 	right := spotAt(Rect{X: 40, W: 40, H: 24}, from).in(to)
-	if left.Right() != right.X || right.Right() != to.W || left.H != to.H {
+	if left.Right()-1 != right.X || right.Right() != to.W || left.H != to.H {
 		t.Fatalf("left %+v, right %+v", left, right)
 	}
 }

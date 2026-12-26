@@ -69,7 +69,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 	if win.Target != "1:2" || win.Session != "1" || win.Window != 2 || win.Name != "where" {
 		t.Fatalf("split-right --json: %+v", win)
 	}
-	tm.waitFor("╮╭─ where ")
+	tm.waitFor("┬─ where ")
 	tm.waitFor(filepath.Base(dir))
 
 	// Splitting a window named by its name.
@@ -78,7 +78,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 	}
 	tm.waitUntil("window 3 below window 2", func(string) bool {
 		for _, l := range tm.lines() {
-			if column(l, "╭─ sh ") == 50 {
+			if column(l, "├─ sh ") == 50 {
 				return true
 			}
 		}

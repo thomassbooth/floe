@@ -88,7 +88,7 @@ func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
 	tm := agentlessWindows(t, 120, 30)
 	// The windows split the whole width between them.
 	tm.waitCell(0, 0, "╭")
-	tm.waitCell(59, 0, "╮")
+	tm.waitCell(60, 0, "┬")
 	tm.waitCell(119, 0, "╮")
 	tm.noSidebar()
 
@@ -147,7 +147,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			// The agent exits: the sidebar goes and the windows widen.
 			tm.send("\x03")
 			tm.waitCell(0, 0, "╭")
-			tm.waitCell(size.w/2-1, 0, "╮")
+			tm.waitCell(size.w/2, 0, "┬")
 			tm.waitCell(size.w-1, 0, "╮")
 			tm.noSidebar()
 			t.Logf("after the agent:\n%s", tm.screen())
@@ -191,7 +191,7 @@ func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
 		t.Fatalf("the sidebar should be gone:\n%s", tm.screen())
 	}
 	// The windows split the whole width between them now.
-	tm.waitCell(59, 0, "╮")
+	tm.waitCell(60, 0, "┬")
 
 	tm.prefix("b")
 	tm.waitSidebar("  • ")
@@ -255,9 +255,9 @@ func TestAClickInTheSidebarFocusesThatWindow(t *testing.T) {
 
 	// A minimized window comes back when its entry is clicked.
 	tm.prefix("m")
-	tm.waitUntil("window 1 to hide", func(s string) bool { return strings.Count(s, "╭─ ") == 1 })
+	tm.waitUntil("window 1 to hide", func(s string) bool { return !strings.Contains(s, "┬─ ") })
 	tm.click(10, tm.sidebarRow("  • "))
-	tm.waitUntil("window 1 to be back", func(s string) bool { return strings.Count(s, "╭─ ") == 2 })
+	tm.waitUntil("window 1 to be back", func(s string) bool { return strings.Contains(s, "┬─ ") })
 	tm.waitSidebar(" ▌• ")
 }
 

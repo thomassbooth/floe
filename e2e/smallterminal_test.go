@@ -105,7 +105,7 @@ func TestAListWithNoRoomAtAllDoesNotTakeTheKeys(t *testing.T) {
 			tm.waitFor("│d") // the last letter, wrapped
 			tm.resize(80, 24)
 			// Run any sooner, its output would break where the window was narrow.
-			tm.waitFor("_ □ ×")
+			tm.waitFor("− □ ×")
 			tm.send("\r")
 			tm.waitFor("told")
 			if s := tm.screen(); strings.Contains(s, "Sessions") {

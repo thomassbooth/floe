@@ -90,6 +90,8 @@ type Model struct {
 	clipboard copying
 	// canvas is painted on again for each frame, as a new one costs a lot.
 	canvas *lipgloss.Canvas
+	// joints is of that canvas, and as short-lived.
+	joints *joints
 	frame  string
 	cursor *tea.Cursor
 	pacing
@@ -168,6 +170,7 @@ func New(backend Backend, o Options) Model {
 		theme:        theme.MustLookup(theme.Default),
 		now:          time.Now,
 		canvas:       lipgloss.NewCanvas(0, 0),
+		joints:       &joints{},
 		pacing:       newPacing(),
 	}
 	m.useConfig(o.Config)

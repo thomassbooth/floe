@@ -200,7 +200,9 @@ func benchRound(t *testing.T, floe, programs string) map[string]float64 {
 	}
 	// Window 1 fills the left half and is typed in. The others are loaded.
 	const left, right = 20, 180
-	rows := [][2]int{{2, 28}, {32, 43}, {47, 57}}
+	// These rows are inside the windows both with and without a shared border,
+	// as the build compared with may be from before borders were shared.
+	rows := [][2]int{{2, 28}, {31, 43}, {46, 57}}
 	inEach := func(do func(i int)) {
 		for i, r := range rows {
 			tm.click(right, r[0]+4)
