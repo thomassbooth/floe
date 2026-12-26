@@ -118,9 +118,13 @@ tool calls, questions, permission and subagents. What is different:
 - **Cursor** tells of turns and of subagents in the foreground. Tool calls,
   questions and permission floe sees on its screen. Cursor's editor reads the
   same file, but the hooks say nothing there.
-- **Droid** tells of turns, permission and subagents. That you allowed something shows
-  once the call is over, with the next one or on its screen. It runs no hook when
-  you interrupt it, so floe goes by the screen for that.
+- **Droid** tells of turns, permission and subagents, each named after its task, but
+  not of other tool calls. A subagent goes on when the turn that started it is over.
+  When its report then has Droid start a turn by itself, no hook says so, and floe
+  goes by the screen. One that picks up an earlier subagent's session does not show.
+  That you allowed something shows once the call is over, with Droid's next one or
+  on its screen. It runs no hook when you interrupt it, so floe goes by the screen
+  for that.
 - **Gemini CLI** runs hooks only in folders that you trust. It has none for a call
   that you refuse or a turn that is interrupted, so floe goes by the screen for those.
   A subagent shows from the call that starts it until that is over, and what it
