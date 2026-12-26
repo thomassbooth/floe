@@ -59,6 +59,10 @@ func TestWhatDroidSaysShowsWhatItDoes(t *testing.T) {
 			[]string{droidPrompt, droidTask, droidSubStart, droidPre, droidNotify, strings.Replace(droidPre, `"s1"`, `"k1"`, 1), strings.Replace(droidPost, `"s1"`, `"k1"`, 1)},
 			[]string{working, working + ", Survey the tests " + working, "permission turn 1, Survey the tests " + working},
 		},
+		"its own session that ends says nothing of it or of a task": {
+			[]string{droidPrompt, droidTask, droidSubStart, strings.Replace(droidSubEnd, `"k1"`, `"s1"`, 1)},
+			[]string{working, working + ", Survey the tests " + working},
+		},
 		"a session that is cleared, and the next": {
 			[]string{droidPrompt, droidEnd, strings.Replace(droidStart, `"s1"`, `"s2"`, 1), strings.Replace(droidPrompt, `"s1"`, `"s2"`, 1)},
 			[]string{working, idle, "working turn 2"},
