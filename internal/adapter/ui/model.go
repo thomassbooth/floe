@@ -38,6 +38,10 @@ type Backend interface {
 	Grid(id domain.PaneID, top int) (domain.Grid, bool)
 	// State is as of the screen that Grid returns.
 	State(id domain.PaneID) (domain.PaneState, bool)
+	// Text returns a channel for a pane's text from one place to another, both
+	// included, or with lines all of the rows they are on. The rows end where
+	// their text does. Lines no longer kept are left out.
+	Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History
 }
 
 type (

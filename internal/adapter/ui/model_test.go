@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -25,6 +26,9 @@ type fakeBackend struct {
 	// screen is on every pane's screen, and onGrid runs as one is fetched.
 	screen string
 	onGrid func()
+	// asked has what was asked of the history, to answer on histories.
+	asked     []string
+	histories []chan domain.History
 	// away is set while the server's machine does not answer.
 	away bool
 }
@@ -56,6 +60,13 @@ func (b *fakeBackend) Grid(domain.PaneID, int) (domain.Grid, bool) {
 		return domain.Grid{}, false
 	}
 	return domain.Grid{Size: domain.Size{W: 1, H: 1}, Cells: []domain.Cell{{Content: b.screen, Width: 1}}}, true
+}
+
+func (b *fakeBackend) Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History {
+	b.asked = append(b.asked, fmt.Sprint("text ", id, from, to, lines))
+	reply := make(chan domain.History, 1)
+	b.histories = append(b.histories, reply)
+	return reply
 }
 
 func (b *fakeBackend) State(id domain.PaneID) (domain.PaneState, bool) {

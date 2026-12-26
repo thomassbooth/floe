@@ -128,6 +128,21 @@ type StateReply struct {
 	OK    bool
 }
 
+// TextRequest asks for a pane's text from one place to another, both included,
+// or with Lines all of the rows they are on.
+type TextRequest struct {
+	ID       uint64
+	Pane     domain.PaneID
+	From, To domain.Place
+	Lines    bool
+}
+
+// HistoryReply answers a TextRequest.
+type HistoryReply struct {
+	ID      uint64
+	History domain.History
+}
+
 // CanRecord offers to profile the client's process when the server says Record.
 type CanRecord struct {
 	Process string
@@ -174,6 +189,8 @@ func (GridRequest) message()    {}
 func (GridReply) message()      {}
 func (StateRequest) message()   {}
 func (StateReply) message()     {}
+func (TextRequest) message()    {}
+func (HistoryReply) message()   {}
 func (CanRecord) message()      {}
 func (RecordRequest) message()  {}
 func (RecordReply) message()    {}

@@ -51,6 +51,10 @@ type PaneHost interface {
 	// as there is, which for domain.Live is the screen itself. The state is as
 	// of the same moment.
 	View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool)
+	// Text copies a pane's text from one place to another, both included, or with
+	// lines all of the rows they are on. It can be long, so the actor never calls
+	// it.
+	Text(id domain.PaneID, from, to domain.Place, lines bool) (string, bool)
 	// State describes a pane's history and input modes.
 	State(id domain.PaneID) (domain.PaneState, bool)
 	// Exited receives every pane whose process ended or could not start.

@@ -79,6 +79,9 @@ func (nowhere) Request(domain.Command) <-chan domain.Result {
 	return make(chan domain.Result)
 }
 func (nowhere) Grid(domain.PaneID, int) (domain.Grid, bool) { return domain.Grid{}, false }
+func (nowhere) Text(domain.PaneID, domain.Place, domain.Place, bool) <-chan domain.History {
+	return make(chan domain.History)
+}
 func (nowhere) State(domain.PaneID) (domain.PaneState, bool) {
 	return domain.PaneState{}, false
 }

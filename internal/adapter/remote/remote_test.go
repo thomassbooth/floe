@@ -35,6 +35,10 @@ type fakeLocal struct {
 	// silent has what SetSilent was told.
 	silent chan bool
 
+	// asked has what was asked of the history, to answer on histories.
+	asked     chan string
+	histories chan chan<- domain.History
+
 	detachOnce, closeOnce sync.Once
 }
 
@@ -48,6 +52,9 @@ func newFakeLocal() *fakeLocal {
 
 		outdated: make(chan domain.PaneID, 1),
 		silent:   make(chan bool, 64),
+
+		asked:     make(chan string, 64),
+		histories: make(chan chan<- domain.History, 64),
 	}
 }
 
@@ -115,6 +122,14 @@ func (f *fakeLocal) View(id domain.PaneID, top int) (domain.Grid, domain.PaneSta
 		Size:  domain.Size{W: 1, H: 1},
 		Cells: []domain.Cell{{Content: text, Width: 1}},
 	}, state, true
+}
+
+// Text leaves the test to answer through f.histories.
+func (f *fakeLocal) Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History {
+	reply := make(chan domain.History, 1)
+	f.asked <- fmt.Sprint("text ", id, from, to, lines)
+	f.histories <- reply
+	return reply
 }
 
 type rig struct {
@@ -285,6 +300,35 @@ func TestRequestsGetAnAnswerWhenTheServerIsLost(t *testing.T) {
 	}
 	if got := next(t, c.Request(domain.Tidy{})); !errors.Is(got.Err, ErrLostServer) {
 		t.Fatalf("a request after the loss = %#v, want ErrLostServer", got)
+	}
+}
+
+func TestTextComesOnceTheServiceHasIt(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	from, to := domain.Place{Line: 3, X: 1}, domain.Place{Line: 9, X: 2}
+	first, second := c.Text(1, from, to, true), c.Text(2, from, to, false)
+	if got := next(t, f.asked); got != "text 1 {3 1} {9 2} true" {
+		t.Fatalf("asked for %s", got)
+	}
+	slow := next(t, f.histories)
+	next(t, f.histories) <- domain.History{Err: domain.ErrPaneGone}
+	if got := next(t, second); !errors.Is(got.Err, domain.ErrPaneGone) {
+		t.Errorf("got %+v, want ErrPaneGone", got)
+	}
+	slow <- domain.History{Text: "宽 text"}
+	if got := next(t, first); got.Text != "宽 text" || got.Err != nil {
+		t.Errorf("got %+v", got)
+	}
+
+	lost := c.Text(1, from, to, false)
+	next(t, f.histories) // the service has it, but never answers
+	r.stop()
+	if got := next(t, lost); !errors.Is(got.Err, ErrLostServer) {
+		t.Errorf("got %+v, want ErrLostServer", got)
+	}
+	if got := next(t, c.Text(1, from, to, false)); !errors.Is(got.Err, ErrLostServer) {
+		t.Errorf("after the loss got %+v, want ErrLostServer", got)
 	}
 }
 

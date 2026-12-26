@@ -97,6 +97,21 @@ func (c *Client) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState,
 	return g, state, ok
 }
 
+// Text returns a channel for a pane's text from one place to another, both
+// included, or with lines all of the rows they are on. It never blocks.
+func (c *Client) Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History {
+	reply := make(chan domain.History, 1)
+	go func() {
+		text, ok := c.svc.host.Text(id, from, to, lines)
+		if !ok {
+			reply <- domain.History{Err: domain.ErrPaneGone}
+			return
+		}
+		reply <- domain.History{Text: text}
+	}()
+	return reply
+}
+
 // State describes a pane's history and input modes.
 func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
 	return c.svc.host.State(id)
