@@ -80,18 +80,18 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemJobs(t *testing.T) {
 		"  shop",
 		" ▌• csv export          1 of 3",
 		"  │   read old exports",
-		"  ├ ✓ server    api         1m",
-		"  ├ • web       button      1m",
+		"  ├ ✓ api                   1m",
+		"  ├ • button                1m",
 		"  │     find the toolbar",
 		"  │     find the icons",
-		"  └ ○ reviewer  after button",
+		"  └ ○ review          ← button",
 		"",
 		"  • fix login               8m",
 	)
 
 	jobs[1].State, jobs[1].Report, jobs[1].Since = domain.JobStuck, "Which toolbar?", sidebarNow.Add(-4*time.Minute)
 	c.event(domain.JobsChanged{Jobs: jobs})
-	if y := c.lineWith("web "); !strings.Contains(y, "├ ! web       button      4m") {
+	if y := c.lineWith("button "); !strings.Contains(y, "├ ! button                4m") {
 		t.Errorf("a stuck helper shows as %q", y)
 	}
 	if bar := c.bar(); !strings.Contains(bar, "1 stuck") {
@@ -108,11 +108,11 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemJobs(t *testing.T) {
 		"  shop",
 		" ▌• csv export          3 of 3",
 		"  │   read old exports",
-		"  ├ ✓ server    api         2m",
-		"  ├ • web       button      1m",
+		"  ├ ✓ api                   2m",
+		"  ├ • web                   1m",
 		"  │     find the toolbar",
 		"  │     find the icons",
-		"  └ ✓ reviewer  review      2m",
+		"  └ ✓ review                2m",
 		"",
 		"  • fix login               8m",
 	)
@@ -168,9 +168,9 @@ func TestATreeOfJobsFitsALowTerminal(t *testing.T) {
 		"  shop",
 		" ▌• csv export          1 of 3",
 		"  │   read old exports",
-		"  ├ ✓ server    api         1m",
-		"  ├ • web +2    button      1m",
-		"  └ ○ reviewer  after button",
+		"  ├ ✓ api                   1m",
+		"  ├ • button +2             1m",
+		"  └ ○ review          ← button",
 		"  • fix login               8m",
 	)
 }
@@ -192,21 +192,18 @@ func TestATreeKeepsTheNameOfALeadThatIsGone(t *testing.T) {
 	}
 	c.event(domain.JobsChanged{Jobs: jobs})
 	text := strings.Join(c.sidebarText(), "\n")
-	if !strings.Contains(text, "    old lead            1 of 3\n  ├ ✓ server") {
+	if !strings.Contains(text, "    old lead            1 of 3\n  ├ ✓ api") {
 		t.Fatalf("the jobs should stay under who gave them:\n%s", text)
 	}
 }
 
 func TestLongNamesInATreeOfJobs(t *testing.T) {
 	c, jobs := crewDay(t, 160, 30)
-	c.change(func(s *domain.Snapshot) {
-		s.Windows[1].Name = "refund emails for customers"
-		s.Windows[2].Name = "checkout page"
-	})
+	jobs[0].Name = "refund emails for every customer"
 	jobs[1].Name = "a very long job name"
 	c.event(domain.JobsChanged{Jobs: jobs})
 	text := strings.Join(c.sidebarText(), "\n")
-	for _, want := range []string{"├ ✓ refund ema… customers 1m", "├ • checkout page a very… 1m", "└ ○ reviewer after a very l…"} {
+	for _, want := range []string{"├ ✓ refund ema…y customer 1m", "├ • a very long job name  1m", "└ ○ review ← a very long jo…"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q:\n%s", want, text)
 		}
@@ -254,7 +251,7 @@ func TestTheJobsTab(t *testing.T) {
 	}
 }
 
-func TestAJobNamedAsItsAgentIsNamedOnce(t *testing.T) {
+func TestAHelperIsNamedAfterItsJob(t *testing.T) {
 	c, jobs := crewDay(t, 160, 40)
 	jobs[0].Name, jobs[1].Name, jobs[2].Name = "server", "Web", "reviewer"
 	c.event(domain.JobsChanged{Jobs: jobs})
@@ -264,10 +261,10 @@ func TestAJobNamedAsItsAgentIsNamedOnce(t *testing.T) {
 		" ▌• csv export          1 of 3",
 		"  │   read old exports",
 		"  ├ ✓ server                1m",
-		"  ├ • web                   1m",
+		"  ├ • Web                   1m",
 		"  │     find the toolbar",
 		"  │     find the icons",
-		"  └ ○ reviewer  after Web",
+		"  └ ○ reviewer           ← Web",
 		"",
 		"  • fix login               8m",
 	)
@@ -300,7 +297,7 @@ func TestAJobsQuestionIsAnsweredFromTheJobsTab(t *testing.T) {
 		Question: &domain.Question{ID: "q1", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{Text: "npm install", Options: []domain.QuestionOption{{Label: "Yes"}, {Label: "No"}}}}}}
 	c.event(domain.AgentsChanged{Agents: list})
 	c.change(func(s *domain.Snapshot) { s.Windows[2].Agent = list[2].Agent })
-	if y := c.lineWith("├ ? web "); !strings.Contains(y, "button     15m") {
+	if y := c.lineWith("├ ? button "); !strings.Contains(y, "15m") {
 		t.Errorf("a helper that asks shows as %q", y)
 	}
 	c.prefix('w')
@@ -339,8 +336,8 @@ func TestTheColorsOfATreeOfJobs(t *testing.T) {
 		char string
 		fg   any
 	}{
-		{2, 5, "├", th.BarDim}, {4, 5, "!", th.Error}, {6, 5, "w", th.Error}, {16, 5, "b", th.BarDim},
-		{6, 4, "s", th.SidebarFg}, {4, 8, "○", th.BarDim}, {6, 8, "r", th.BarDim},
+		{2, 5, "├", th.BarDim}, {4, 5, "!", th.Error}, {6, 5, "b", th.Error},
+		{6, 4, "a", th.SidebarFg}, {4, 8, "○", th.BarDim}, {6, 8, "r", th.BarDim},
 	} {
 		if cell := canvas.CellAt(want.x, want.y); cell.Content != want.char || any(cell.Style.Fg) != want.fg {
 			t.Errorf("%d, %d is %q in %v, want %q in %v", want.x, want.y, cell.Content, cell.Style.Fg, want.char, want.fg)

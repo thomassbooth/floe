@@ -31,8 +31,6 @@ type jobPlace struct {
 	// job is the one the agent has, and after the name of the one it waits for.
 	job   *domain.Job
 	after string
-	// names is how wide the names are that the jobs beside them line up with.
-	names int
 }
 
 func (p jobPlace) inTree() bool { return p.tree != "" || p.leads }
@@ -59,9 +57,6 @@ type placedAgent struct {
 type placedJobs struct {
 	sessions map[domain.SessionID][]placedAgent
 }
-
-// maxNameColumn is how long a name can be for the jobs to line up after it.
-const maxNameColumn = 10
 
 // placeJobs puts each agent under the one that gave it its last job, or else that
 // opened it, for as long as both have a window.
@@ -168,20 +163,13 @@ func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.Win
 			}
 		}
 		list := []placedAgent{root}
-		width := 0
 		for i, h := range below {
 			p := place(h)
 			p.at.tree, p.at.over = treeBranch+" ", root.at.over
 			if i == len(below)-1 {
 				p.at.tree = treeLast + " "
 			}
-			if w := lipgloss.Width(windowName(p.window)); w <= maxNameColumn {
-				width = max(width, w)
-			}
 			list = append(list, p)
-		}
-		for i := range list[1:] {
-			list[i+1].at.names = width
 		}
 		out.sessions[root.session] = append(out.sessions[root.session], list...)
 	}
@@ -279,43 +267,35 @@ func (m Model) jobSince(j domain.Job, a domain.Agent) time.Time {
 	return j.Since
 }
 
-// minJobRoom is the least of a job's name that is worth showing.
-const minJobRoom = 5
+// maxNameColumn is how long a name can be for the jobs to line up after it.
+const maxNameColumn = 10
 
 // sameName reports whether a job is called what its agent is, as one opened for a
 // single job often is. Showing both would look like a mistake.
 func sameName(job, agent string) bool { return strings.EqualFold(job, agent) }
 
-// helperLine has an agent's name and its job. The job's name is cut short, and
-// then left out, before the agent's is.
+// waitsFor is before the name of the job that one waits for.
+const waitsFor = "← "
+
+// helperName is how much of its name an agent keeps beside the job it waits for.
+const helperName = 10
+
+// helperLine has the name of an agent with a job and how long it has been at it,
+// or the job that it waits for.
 func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobPlace, since, now time.Time, age, bg lipgloss.Style) string {
-	job, right := visible(at.job.Name), agentAge(since, now)
-	if sameName(job, name) {
-		job = ""
-	}
+	right := agentAge(since, now)
+	room := sidebarWidth - lipgloss.Width(left) - 1
 	if at.job.State == domain.JobWaiting && age.GetForeground() == bg.Foreground(m.theme.BarDim).GetForeground() {
-		job, right = "waiting", ""
+		right = "waiting"
 		if at.after != "" {
-			job = "after " + visible(at.after)
+			right = ansi.Truncate(waitsFor+visible(at.after), room-min(lipgloss.Width(name+more), helperName)-1, "…")
 		}
 	}
-	room := sidebarWidth - lipgloss.Width(left) - 1
 	if right != "" {
 		room -= lipgloss.Width(right) + 1
 	}
 	name = shorten(name, room-lipgloss.Width(more)) + more
-	has, needs := lipgloss.Width(name), min(lipgloss.Width(job), minJobRoom)
-	column := 0
-	for _, c := range []int{max(at.names, has) + 2, max(at.names, has) + 1, has + 1} {
-		if column = c; room-c >= lipgloss.Width(job) {
-			break
-		}
-	}
-	text := label.Render(name)
-	if room-column >= needs {
-		text += bg.Render(strings.Repeat(" ", column-has)) + bg.Foreground(m.theme.BarDim).Render(ansi.Truncate(job, room-column, "…"))
-	}
-	return fill(left+text, age.Render(right)+bg.Render(" "), bg)
+	return fill(left+label.Render(name), age.Render(right)+bg.Render(" "), bg)
 }
 
 // crewAt is a crew on a machine.

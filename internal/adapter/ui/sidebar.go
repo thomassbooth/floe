@@ -272,7 +272,13 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	nameLine := func(more string) string {
 		switch {
 		case at.job != nil:
-			return m.helperLine(name, windowName(w), more, label, at, since, now, age, bg)
+			// Under the agent that gave it, a job's name says more than that of
+			// the window it is done in.
+			title := windowName(w)
+			if job := visible(at.job.Name); job != "" && at.tree != "" && !onItsOwn {
+				title = job
+			}
+			return m.helperLine(name, title, more, label, at, since, now, age, bg)
 		case at.count != "":
 			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
 			return line(name, shorten(windowName(w), room)+more, label, at.count, age)
