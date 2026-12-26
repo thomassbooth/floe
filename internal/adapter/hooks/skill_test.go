@@ -20,6 +20,21 @@ func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
 	}
 }
 
+// Some agents show only the start of a description, Kimi Code the least with
+// 250 characters, and choose by it whether to read the skill.
+func TestTheSkillSaysEarlyWhenToUseIt(t *testing.T) {
+	_, rest, _ := strings.Cut(string(claudeSkillText), "\ndescription: ")
+	description, _, _ := strings.Cut(rest, "\n")
+	if n := len(description); n > 1024 {
+		t.Errorf("the description has %d bytes, more than the 1024 that agents take", n)
+	}
+	for _, want := range []string{"FLOE_PANE", "dev server", "share this between two agents"} {
+		if i := strings.Index(description, want); i < 0 || i+len(want) > 250 {
+			t.Errorf("%q should be within the first 250 characters:\n%s", want, description)
+		}
+	}
+}
+
 func TestClaudeSkillPathIsBesideTheSettings(t *testing.T) {
 	if got := claudeSkill.Path("/home/me/.claude/settings.json"); got != "/home/me/.claude/skills/floe/SKILL.md" {
 		t.Fatalf("got %s", got)
