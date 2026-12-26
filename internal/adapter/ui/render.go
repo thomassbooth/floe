@@ -58,7 +58,9 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 			cursor = gridCursor(w.Content, grid)
 		}
 		if m.copiesIn(w) {
+			m.drawMatches(canvas, w.Content, grid, false)
 			m.drawCopySelection(canvas, w.Content, grid)
+			m.drawMatches(canvas, w.Content, grid, true)
 			cursor = m.copyCursor(w.Content, grid)
 		}
 	}

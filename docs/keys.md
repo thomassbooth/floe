@@ -23,6 +23,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | `x` | Close the focused window |
 | `A` | Enter arrange mode |
 | `[` | Enter copy mode |
+| `/` | [Search](#search) the window's history |
 
 ## Sessions
 
@@ -85,6 +86,8 @@ the window stays on the text you are reading. The keys are those of vim:
 | `v` | Select from here; again to stop selecting |
 | `V` | Select whole lines |
 | `y` or `enter` | Copy what is selected and leave |
+| `/` / `?` | [Search](#search) down, up from the cursor |
+| `n` / `N` | The next match, the previous one |
 | `esc` or `q` | Leave without copying |
 
 - Leaving goes back to the newest output. If you turn to another window instead,
@@ -99,6 +102,25 @@ the window stays on the text you are reading. The keys are those of vim:
   one adds a line break there, as it does with the mouse.
 - A full-screen program, such as an editor, has no history, so copy mode covers
   what is on its screen. It ends when such a program starts or stops.
+
+### Search
+
+`ctrl+b /` searches the focused window's history, from the newest output up. It
+opens copy mode with the search already started; in copy mode, `/` searches down
+and `?` up.
+
+- Matches show as you type, with the current one brighter, and the status bar
+  counts them, such as `3 of 12`. `enter` keeps the match and stays in copy mode;
+  `esc` goes back to where you were.
+- `n` goes on in the direction of the search and `N` the other way. Past the last
+  match they go on from the other end.
+- With `v` or `V` before a search, the selection extends to the match.
+- The text is searched for as you type it, not as a pattern. Upper and lower case
+  are the same unless you type a capital.
+- Of more than 10,000 matches, the newest 10,000 are kept, and the count says
+  `10000+`.
+- A match is within one row of the window: text that wraps onto the next row is
+  not found across the two. Of a full-screen program, only the screen is searched.
 
 ## Mouse
 

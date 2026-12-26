@@ -118,7 +118,7 @@ func (c *Client) Text(id domain.PaneID, from, to domain.Place, lines bool) <-cha
 }
 
 // Search returns a channel for where query is on a pane's lines. Only the
-// client's last search goes on, as one can come with each key typed: those
+// client's last search goes on, as the query can change before it is done: those
 // before it end with domain.ErrSearchReplaced. It never blocks.
 func (c *Client) Search(id domain.PaneID, query string) <-chan domain.History {
 	ctx, stop := context.WithCancel(context.Background())

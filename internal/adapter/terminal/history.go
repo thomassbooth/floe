@@ -1,14 +1,11 @@
 package terminal
 
 import (
-	"bytes"
 	"context"
 	"math"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -81,24 +78,25 @@ func cellWidth(c *uv.Cell) int {
 // program on its screen, until ctx ends. Case is ignored unless query has a
 // capital.
 func (p *pane) search(ctx context.Context, query string) (matches []domain.Match, more bool) {
-	fold := !strings.ContainsFunc(query, unicode.IsUpper)
-	if fold {
-		query = strings.Map(unicode.ToLower, query)
-	}
 	if query == "" {
 		return nil, false
 	}
+	finder := domain.NewFinder(query)
 	oldest := 0
 	if state := p.state(); state.AltScreen {
 		oldest = state.LiveTop()
 	}
-	var row searchRow
 	// Newest first, as those are the ones to keep of too many.
 	p.readLines(math.MaxInt, oldest, func(line, width int, at func(x int) *uv.Cell) bool {
-		row.fill(width, at, fold)
-		found := row.find(line, query)
-		slices.Reverse(found)
-		matches = append(matches, found...)
+		found := finder.In(width, func(x int) (string, int) {
+			if c := at(x); c != nil {
+				return c.Content, c.Width
+			}
+			return " ", 1
+		})
+		for _, cells := range slices.Backward(found) {
+			matches = append(matches, domain.Match{Line: line, From: cells[0], To: cells[1]})
+		}
 		more = len(matches) > domain.MaxMatches
 		return !more && ctx.Err() == nil
 	})
@@ -107,54 +105,6 @@ func (p *pane) search(ctx context.Context, query string) (matches []domain.Match
 	}
 	slices.Reverse(matches)
 	return matches, more
-}
-
-// searchRow is the text of a row, and for each byte of it the first and last
-// cell of the character it is from.
-type searchRow struct {
-	text  []byte
-	cells [][2]int
-	found []domain.Match
-}
-
-func (r *searchRow) fill(width int, at func(x int) *uv.Cell, fold bool) {
-	r.text, r.cells = r.text[:0], r.cells[:0]
-	end := 0
-	for x := range width {
-		c := at(x)
-		switch {
-		case c != nil && c.Width == 0:
-			continue
-		case c == nil || c.Content == "" || c.Content == " ":
-			r.text = append(r.text, ' ')
-		case fold:
-			for _, char := range c.Content {
-				r.text = utf8.AppendRune(r.text, unicode.ToLower(char))
-			}
-			end = len(r.text)
-		default:
-			r.text = append(r.text, c.Content...)
-			end = len(r.text)
-		}
-		for len(r.cells) < len(r.text) {
-			r.cells = append(r.cells, [2]int{x, x + cellWidth(c) - 1})
-		}
-	}
-	r.text = r.text[:end]
-}
-
-// find returns matches that are only good until the next find.
-func (r *searchRow) find(line int, query string) []domain.Match {
-	r.found = r.found[:0]
-	for from := 0; ; {
-		i := bytes.Index(r.text[from:], []byte(query))
-		if i < 0 {
-			return r.found
-		}
-		first, last := from+i, from+i+len(query)-1
-		r.found = append(r.found, domain.Match{Line: line, From: r.cells[first][0], To: r.cells[last][1]})
-		from = last + 1
-	}
 }
 
 // readLines calls read for each line from one to another that is kept, or

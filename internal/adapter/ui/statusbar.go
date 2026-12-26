@@ -65,6 +65,8 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	// Plain is the bar outside any mode, whose toggle and prefix hint may
 	// go to make room for the count.
 	message, plain := true, false
+	// badge is what of the right has to stay on a narrow bar.
+	badge := 0
 	switch {
 	case m.notice != "":
 		right = bar.Foreground(t.Error).Render("✗ " + m.notice + " ")
@@ -94,7 +96,12 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Arrange, bar, dim, false)
 	case m.keys.Mode() == input.Copy:
 		toggle = mode.Render("COPY")
-		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Copy, bar, dim, false)
+		right = toggle + bar.Render(" ")
+		if count := m.copyMode.matchCount(m); count != "" {
+			right += bar.Bold(true).Render(count) + bar.Render(helpGap)
+			badge = lipgloss.Width(right)
+		}
+		right += hints(m.keys.Keymap().Copy, bar, dim, false)
 	default:
 		plain = true
 		toggle = dim.Render(" arrange ")
@@ -114,7 +121,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	case message:
 		need = min(lipgloss.Width(right), width/2) + 1
 	case !plain:
-		need = lipgloss.Width(lead) + min(lipgloss.Width(right), width/2) + 1
+		need = lipgloss.Width(lead) + max(min(lipgloss.Width(right), width/2), badge) + 1
 	case agents != "":
 		need = lipgloss.Width(agents) + 2
 	}

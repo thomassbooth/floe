@@ -110,7 +110,7 @@ status bar.
 | `panel-bg` | The background of popups and lists; between `bar-bg` and `active-tab-bg` if left out |
 | `badge-fg` | Text on the accent color |
 | `active-tab-bg` | The selected row of a list |
-| `error`, `warn`, `success` | Problems and agents that failed; agents that need you; agents that are done |
+| `error`, `warn`, `success` | Problems and agents that failed; agents that need you and what a search finds; agents that are done |
 | `sidebar-bg`, `sidebar-fg` | The sidebar's background, none if left out, and text, `bar-fg` if left out |
 | `sidebar-active-bg` | The background of the focused window's entry in the sidebar; none if left out |
 | `sidebar-session` | The names of sessions in the sidebar |

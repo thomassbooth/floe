@@ -27,6 +27,8 @@ type prompt struct {
 	back func(*Model)
 	// example shows until something is typed.
 	example string
+	// hints show at the end of the line, the longest that there is room for.
+	hints []string
 	// err is why the last submit failed, until the text changes.
 	err string
 	// suggested is nil in a prompt that has nothing to choose from.
@@ -43,7 +45,7 @@ func (p *prompt) window() (windowRef, bool) {
 }
 
 func newPrompt(label, initial string, submit func(string) domain.Command) *prompt {
-	p := &prompt{label: label, submit: submit}
+	p := &prompt{label: label, submit: submit, hints: []string{"enter save · esc cancel "}}
 	p.set(initial)
 	return p
 }
@@ -175,15 +177,16 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 
 	text := string(p.text)
 	textW := lipgloss.Width(text) + 1 // with the cursor
-	hint, hintStyle := "enter save · esc cancel ", bar.Foreground(t.BarDim)
+	options, hintStyle := p.hints, bar.Foreground(t.BarDim)
 	if p.suggested != nil {
 		if _, _, _, ok := p.suggested.box(m); ok {
-			hint = "↑↓ pick · " + hint
+			options = []string{"↑↓ pick · " + options[0]}
 		}
 	}
 	if p.err != "" {
-		hint, hintStyle = "✗ "+p.err+" ", bar.Foreground(t.Error)
+		options, hintStyle = []string{"✗ " + p.err + " "}, bar.Foreground(t.Error)
 	}
+	hint := options[0]
 	hintW := lipgloss.Width(hint)
 
 	name := ansi.Truncate(p.label, max(m.width-minPromptText-aroundLabel, 0), "…")
@@ -204,6 +207,12 @@ func (p *prompt) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 		textRoom = max(room-hintW, room/3)
 	case textW+hintW > room:
 		hint = ""
+		for _, h := range options[1:] {
+			if textW+lipgloss.Width(h) <= room {
+				hint = h
+				break
+			}
+		}
 	}
 	column := lipgloss.Width(string(p.text[:p.at]))
 	if over := textW - textRoom; over > 0 {

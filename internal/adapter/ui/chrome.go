@@ -65,7 +65,7 @@ func (m Model) dimmed() bool {
 	switch m.overlay.(type) {
 	case nil:
 		return m.keys.Mode() == input.Prefix
-	case *prompt, *themePicker, *answerSheet, *pastPage:
+	case *prompt, *searchPrompt, *themePicker, *answerSheet, *pastPage:
 		return false
 	}
 	return true
