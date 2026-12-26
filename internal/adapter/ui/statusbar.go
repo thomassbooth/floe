@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -52,6 +53,12 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	var agents string
 	if n := countAgents(infos(m.allAgents()), 0).needYou(); n > 0 {
 		agents = bar.Foreground(t.Warn).Bold(true).Render(needYou(n))
+	}
+	if n := m.stuckJobs(); n > 0 {
+		if agents != "" {
+			agents += bar.Render("  ")
+		}
+		agents += bar.Foreground(t.Error).Bold(true).Render(fmt.Sprintf("%d stuck", n))
 	}
 	var lead, answer string
 	if agents != "" {

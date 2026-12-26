@@ -217,3 +217,42 @@ func TestLongReportsAreCutShort(t *testing.T) {
 		t.Fatalf("got %d of it", strings.Count(q, "é"))
 	}
 }
+
+func TestWhichJobsBelongTogether(t *testing.T) {
+	js := newJobsAt(t)
+	js.Begin(js.give("old", server, "").ID, js.tick())
+	js.end(server.Pane, JobDone, "ok")
+	// All it gave before is done, so this is something new.
+	js.Begin(js.give("api", server, "").ID, js.tick())
+	js.give("button", css, "api")
+	js.end(server.Pane, JobDone, "ok")
+	js.give("docs", server, "")
+	if _, err := js.Give(Job{Name: "mine", Task: "x", Agent: css}, "", js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range Crews(js.List()) {
+		s := c.Lead.Name + ":"
+		for _, j := range c.Jobs {
+			s += " " + j.Name
+		}
+		got = append(got, s)
+	}
+	if want := "export: old|export: api button docs|: mine"; strings.Join(got, "|") != want {
+		t.Fatalf("got %q, want %q", strings.Join(got, "|"), want)
+	}
+	if c := Crews(js.List())[1]; c.Done() != 1 || c.Settled() {
+		t.Fatalf("%d done, settled %v", c.Done(), c.Settled())
+	}
+	js.Closed(server.Pane, js.tick())
+	js.Closed(css.Pane, js.tick())
+	if c := Crews(js.List())[1]; c.Settled() {
+		t.Fatal("whoever gave the jobs has yet to hear that they stopped")
+	}
+	js.Closed(lead.Pane, js.tick())
+	for _, c := range Crews(js.List()) {
+		if !c.Settled() {
+			t.Fatalf("nobody is left to settle the jobs of %q", c.Lead.Name)
+		}
+	}
+}

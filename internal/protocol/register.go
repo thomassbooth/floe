@@ -37,7 +37,7 @@ var (
 	}
 	events = []domain.Event{
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},
-		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{},
+		domain.CommandFailed{}, domain.Detached{}, domain.AgentsChanged{}, domain.JobsChanged{},
 		domain.AgentNeedsYou{}, domain.AgentStep{}, domain.PromptFollowed{},
 		domain.CameBack{}, domain.PassAnswer{},
 	}

@@ -301,6 +301,9 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 			// are as of now, so nothing since what it last asked is missed.
 			s.clients.tellSessions(client)
 			s.clients.send(client, domain.AgentsChanged{Agents: s.agents.list()})
+			if len(s.jobs.sent) > 0 {
+				s.clients.send(client, domain.JobsChanged{Jobs: s.jobs.sent})
+			}
 		}
 		return nil
 	case domain.FollowSteps:
@@ -578,6 +581,12 @@ func (s *Service) paneOutput() {
 	}
 }
 
+func (s *Service) tellJobs() {
+	if jobs, changed := s.jobs.news(); changed {
+		s.clients.broadcast(domain.JobsChanged{Jobs: jobs})
+	}
+}
+
 func (s *Service) markDirty(id domain.SessionID) {
 	s.dirty[id] = true
 }
@@ -585,6 +594,7 @@ func (s *Service) markDirty(id domain.SessionID) {
 func (s *Service) publish() {
 	if s.jobs.takeChanged() {
 		s.persist.changed()
+		s.agentWork("telling of their jobs", s.tellJobs)
 	}
 	if len(s.dirty) == 0 && !s.listChanged {
 		return
@@ -605,6 +615,8 @@ func (s *Service) publish() {
 	}
 	clear(s.dirty)
 	s.listChanged = false
+	// A window may have a new name.
+	s.agentWork("telling of their jobs", s.tellJobs)
 	if agents, needy, changed := s.agents.changes(); changed {
 		s.past.changed(agents)
 		s.clients.broadcast(domain.AgentsChanged{Agents: agents})

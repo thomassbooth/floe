@@ -41,15 +41,21 @@ func (o *agentList) preview(m Model, a agentAt, width, height int) agentPreview 
 	for _, l := range said {
 		lines = append(lines, l.text)
 	}
+	p.lines = previewBox(ground, lines, inner, height)
+	return p
+}
+
+func previewBox(ground lipgloss.Style, lines []string, inner, height int) []string {
+	var out []string
 	side := ground.Render(strings.Repeat(" ", previewMargin))
 	for i := range height {
 		var l string
 		if i < len(lines) {
 			l = ansi.Truncate(lines[i], inner, "…")
 		}
-		p.lines = append(p.lines, side+l+ground.Render(strings.Repeat(" ", inner-lipgloss.Width(l)))+side)
+		out = append(out, side+l+ground.Render(strings.Repeat(" ", inner-lipgloss.Width(l)))+side)
 	}
-	return p
+	return out
 }
 
 // agentStatus is the heading of the preview.

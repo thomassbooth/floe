@@ -192,6 +192,7 @@ func (m *Model) machinesChanged() tea.Cmd {
 			v.machine, v.clockAhead = s.Machine, s.ClockAhead
 			// What changed while it was away is no news.
 			v.agentsKnown = false
+			v.crews = nil // it tells of them again if there are any
 			cmds = append(cmds, watch(v.link))
 			if v != m.view {
 				m.tellAside(v.link)

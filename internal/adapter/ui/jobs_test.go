@@ -1,0 +1,258 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// crewDay is the mockups' day: csv export has given three jobs, one of them to
+// an agent in another session, beside agents that have none.
+func crewDay(t *testing.T, w, h int) (*client, []domain.Job) {
+	t.Helper()
+	agent := func(session int, name string, window int, label string, state domain.AgentState, d time.Duration) domain.WindowInfo {
+		w := agentIn(domain.SessionID(session), name, domain.WindowID(window), domain.PaneID(session*10+window),
+			ago(domain.Agent{Kind: "claude", State: state}, d))
+		w.Label = label
+		return w
+	}
+	list := []domain.WindowInfo{
+		agent(1, "shop", 1, "csv export", domain.AgentWorking, 30*time.Minute),
+		agent(1, "shop", 2, "server", domain.AgentIdle, time.Minute),
+		agent(1, "shop", 3, "web", domain.AgentWorking, time.Minute),
+		agent(1, "shop", 4, "fix login", domain.AgentWorking, 8*time.Minute),
+		agent(2, "review", 1, "reviewer", domain.AgentIdle, 40*time.Minute),
+	}
+	list[0].Agent.Tasks = []domain.Task{{ID: "a", Description: "read old exports", State: domain.AgentWorking}}
+	list[2].Agent.Tasks = []domain.Task{
+		{ID: "b", Description: "find the toolbar", State: domain.AgentWorking},
+		{ID: "c", Description: "find the icons", State: domain.AgentWorking},
+	}
+	c := sidebarlessClient(t, w, h)
+	c.m.sessions = domain.SessionsChanged{Current: 1, Sessions: []domain.SessionInfo{{ID: 1, Name: "shop"}, {ID: 2, Name: "review"}}}
+	s := session("shop", "claude")
+	first := s.Windows[0]
+	s.Windows = nil
+	for i, w := range list[:4] {
+		v := first
+		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label, w.Agent, i == 0
+		s.Windows = append(s.Windows, v)
+	}
+	c.show(s)
+	c.event(domain.AgentsChanged{Agents: list})
+	c.send(placeTimeoutMsg{n: c.m.placings})
+	party := func(i int) domain.Party {
+		return domain.Party{Pane: list[i].Pane, Name: list[i].Label, Session: list[i].SessionName, Window: list[i].Window}
+	}
+	at := func(d time.Duration) time.Time { return sidebarNow.Add(-d) }
+	jobs := []domain.Job{
+		{ID: 1, Name: "api", Task: "Add the export endpoint.", Giver: party(0), Agent: party(1), State: domain.JobDone, Given: at(25 * time.Minute), Begun: at(21 * time.Minute), Since: at(time.Minute), Report: "GET /export streams CSV.", Heard: true},
+		{ID: 2, Name: "button", Task: "Add the export button.", Giver: party(0), Agent: party(2), After: 1, State: domain.JobWorking, Given: at(25 * time.Minute), Begun: at(time.Minute), Since: at(time.Minute)},
+		{ID: 3, Name: "review", Task: "Review both.", Giver: party(0), Agent: party(4), After: 2, State: domain.JobWaiting, Given: at(25 * time.Minute), Since: at(25 * time.Minute)},
+	}
+	c.event(domain.JobsChanged{Jobs: jobs})
+	return c, jobs
+}
+
+func (c *client) event(ev domain.Event) {
+	c.t.Helper()
+	c.send(eventMsg{from: c.backend, event: ev})
+}
+
+func (c *client) sidebarIs(lines ...string) {
+	c.t.Helper()
+	got := strings.TrimRight(strings.Join(c.sidebarText(), "\n"), "\n")
+	if want := strings.Join(lines, "\n"); got != want {
+		c.t.Errorf("sidebar:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestTheSidebarPutsHelpersUnderWhoGaveThemJobs(t *testing.T) {
+	c, jobs := crewDay(t, 160, 30)
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export          1 of 3",
+		"  ├ • read old exports",
+		"  ├ ✓ server    api         1m",
+		"  ├ • web       button      1m",
+		"  │ ├ • find the toolbar",
+		"  │ └ • find the icons",
+		"  └ ○ reviewer  after button",
+		"",
+		"  • fix login               8m",
+	)
+
+	jobs[1].State, jobs[1].Report, jobs[1].Since = domain.JobStuck, "Which toolbar?", sidebarNow.Add(-4*time.Minute)
+	c.event(domain.JobsChanged{Jobs: jobs})
+	if y := c.lineWith("web "); !strings.Contains(y, "├ ! web       button      4m") {
+		t.Errorf("a stuck helper shows as %q", y)
+	}
+	if bar := c.bar(); !strings.Contains(bar, "1 stuck") {
+		t.Errorf("the bar should count the stuck: %q", bar)
+	}
+
+	// Once all of it is done and told, the tree goes.
+	for i := range jobs {
+		jobs[i].State, jobs[i].Heard = domain.JobDone, true
+	}
+	c.event(domain.JobsChanged{Jobs: jobs})
+	if text := strings.Join(c.sidebarText(), "\n"); strings.Contains(text, "api") || !strings.Contains(text, "  review\n") {
+		t.Errorf("the tree should be gone:\n%s", text)
+	}
+}
+
+func TestATreeOfJobsFitsALowTerminal(t *testing.T) {
+	c, _ := crewDay(t, 120, 9)
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export          1 of 3",
+		"  ├ • read old exports",
+		"  ├ ✓ server    api         1m",
+		"  ├ • web +2    button      1m",
+		"  └ ○ reviewer  after button",
+		"  • fix login               8m",
+	)
+}
+
+func TestAClickOnAHelperGoesToItsSession(t *testing.T) {
+	c, _ := crewDay(t, 160, 30)
+	c.clickRow(8)
+	want := domain.ShowWindow{Session: 2, Window: 1}
+	if got := sent[domain.ShowWindow](c.backend); len(got) != 1 || got[0] != want {
+		t.Fatalf("sent %v, want %v", got, want)
+	}
+}
+
+func TestATreeKeepsTheNameOfALeadThatIsGone(t *testing.T) {
+	c, jobs := crewDay(t, 160, 30)
+	for i := range jobs {
+		jobs[i].Giver.Pane = 0
+		jobs[i].Giver.Name = "old lead"
+	}
+	c.event(domain.JobsChanged{Jobs: jobs})
+	text := strings.Join(c.sidebarText(), "\n")
+	if !strings.Contains(text, "    old lead            1 of 3\n  ├ ✓ server") {
+		t.Fatalf("the jobs should stay under who gave them:\n%s", text)
+	}
+}
+
+func TestLongNamesInATreeOfJobs(t *testing.T) {
+	c, jobs := crewDay(t, 160, 30)
+	c.change(func(s *domain.Snapshot) {
+		s.Windows[1].Name = "refund emails for customers"
+		s.Windows[2].Name = "checkout page"
+	})
+	jobs[1].Name = "a very long job name"
+	c.event(domain.JobsChanged{Jobs: jobs})
+	text := strings.Join(c.sidebarText(), "\n")
+	for _, want := range []string{"├ ✓ refund ema… customers 1m", "├ • checkout page a very… 1m", "└ ○ reviewer after a very l…"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestTheJobsTab(t *testing.T) {
+	for _, size := range [][2]int{{160, 40}, {120, 24}, {80, 24}, {50, 14}, {30, 8}, {12, 4}, {8, 1}} {
+		c, jobs := crewDay(t, size[0], size[1])
+		jobs[1].State, jobs[1].Report, jobs[1].Since = domain.JobStuck, "Which toolbar does the button go in?", sidebarNow.Add(-4*time.Minute)
+		c.event(domain.JobsChanged{Jobs: jobs})
+		c.prefix('w')
+		c.key(tea.Key{Code: tea.KeyTab})
+		o, ok := c.m.overlay.(*jobList)
+		if !ok {
+			t.Fatalf("tab should show the jobs, not %T", c.m.overlay)
+		}
+		v := o.layout(c.m)
+		if v.box.W > size[0] || v.box.H > size[1] || v.box.X < 0 || v.box.Y < 0 {
+			t.Errorf("%v: the list is at %v", size, v.box)
+		}
+		if o.selected.id != 2 {
+			t.Errorf("the stuck job should be selected, not %d", o.selected.id)
+		}
+		text := c.text()
+		if !strings.Contains(text, "!") {
+			t.Errorf("%v: the stuck job should show:\n%s", size, text)
+		}
+		if size[0] >= 50 && (!strings.Contains(text, "stuck, 4m") || !strings.Contains(text, "esc close")) {
+			t.Errorf("%v:\n%s", size, text)
+		}
+		if size[0] >= 120 {
+			for _, want := range []string{"Agents   Jobs", "1 of 3 done", "took 20m", "after button", "web is stuck",
+				"Which toolbar does the button go in?", "Its job: Add the export button.", "review waits until this is done.",
+				"csv export gave this job.", "enter reply to web"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("%v: no %q:\n%s", size, want, text)
+				}
+			}
+		}
+		c.key(tea.Key{Code: tea.KeyTab})
+		if _, ok := c.m.overlay.(*agentList); !ok {
+			t.Fatal("tab should go back to the agents")
+		}
+	}
+}
+
+func TestAJobsQuestionIsAnsweredFromTheJobsTab(t *testing.T) {
+	c, _ := crewDay(t, 160, 40)
+	now := sidebarNow
+	c.m.now = func() time.Time { return now }
+	list := slices.Clone(c.m.agents)
+	list[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Since: now.Add(-15 * time.Minute), Message: "Run npm install?",
+		Question: &domain.Question{ID: "q1", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{Text: "npm install", Options: []domain.QuestionOption{{Label: "Yes"}, {Label: "No"}}}}}}
+	c.event(domain.AgentsChanged{Agents: list})
+	c.change(func(s *domain.Snapshot) { s.Windows[2].Agent = list[2].Agent })
+	if y := c.lineWith("├ ? web "); !strings.Contains(y, "button     15m") {
+		t.Errorf("a helper that asks shows as %q", y)
+	}
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	text := c.text()
+	for _, want := range []string{"needs you, 15m", "web is waiting for you", "npm install", "Its job: Add the export button.", "1-2 answer"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q:\n%s", want, text)
+		}
+	}
+	now = now.Add(time.Second)
+	c.key(tea.Key{Code: '1', Text: "1"})
+	if got := c.answers(); len(got) != 1 || got[0].Pane != 13 || got[0].Question != "q1" {
+		t.Fatalf("answered %v", got)
+	}
+}
+
+func TestWithoutJobsThereIsNoJobsTab(t *testing.T) {
+	c := newClient(t)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 1, 1, working)}
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	if _, ok := c.m.overlay.(*agentList); !ok || strings.Contains(c.text(), "Jobs") {
+		t.Fatalf("there are no jobs to show:\n%s", c.text())
+	}
+}
+
+func TestTheColorsOfATreeOfJobs(t *testing.T) {
+	c, jobs := crewDay(t, 160, 30)
+	jobs[1].State = domain.JobStuck
+	c.event(domain.JobsChanged{Jobs: jobs})
+	th := c.m.theme
+	canvas := c.screen()
+	for _, want := range []struct {
+		x, y int
+		char string
+		fg   any
+	}{
+		{2, 5, "├", th.BarDim}, {4, 5, "!", th.Error}, {6, 5, "w", th.Error}, {16, 5, "b", th.BarDim},
+		{6, 4, "s", th.SidebarFg}, {4, 8, "○", th.BarDim}, {6, 8, "r", th.BarDim},
+	} {
+		if cell := canvas.CellAt(want.x, want.y); cell.Content != want.char || any(cell.Style.Fg) != want.fg {
+			t.Errorf("%d, %d is %q in %v, want %q in %v", want.x, want.y, cell.Content, cell.Style.Fg, want.char, want.fg)
+		}
+	}
+}

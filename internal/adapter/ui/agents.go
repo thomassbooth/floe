@@ -365,7 +365,7 @@ func (m Model) agentListTicked() tea.Cmd {
 // there are.
 func (m Model) agentsOpen() bool {
 	switch m.overlay.(type) {
-	case *agentList, *answerSheet, *zoomedOut:
+	case *agentList, *jobList, *answerSheet, *zoomedOut:
 		return true
 	}
 	return false

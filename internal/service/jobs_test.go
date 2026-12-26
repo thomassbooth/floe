@@ -281,3 +281,34 @@ func TestAJobShowsThatItsAgentWentQuiet(t *testing.T) {
 	}
 	h.types(1, 1, "build it")
 }
+
+func TestWatchingClientsAreToldOfJobs(t *testing.T) {
+	h, c := crew(t)
+	next := func(w *testClient, state domain.JobState) domain.Job {
+		t.Helper()
+		for {
+			if ev, ok := w.next().(domain.JobsChanged); ok && len(ev.Jobs) == 1 && ev.Jobs[0].State == state {
+				return ev.Jobs[0]
+			}
+		}
+	}
+	first := h.ask()
+	first.apply(domain.Watch{})
+	h.works(1)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: strings.Repeat("é", 3*maxJobText), From: 1})
+	h.works(2)
+	if j := next(first, domain.JobWorking); len([]rune(j.Task)) != maxJobText {
+		t.Errorf("a long task is sent as %d runes", len([]rune(j.Task)))
+	}
+	c.must(domain.EndJob{From: 2, State: domain.JobStuck, Report: "which port?"})
+	if j := next(first, domain.JobStuck); j.Report != "which port?" {
+		t.Errorf("the report is %q", j.Report)
+	}
+	// One that comes later has them too.
+	late := h.ask()
+	late.apply(domain.Watch{})
+	next(late, domain.JobStuck)
+	if j := c.job("api"); len([]rune(j.Task)) != 3*maxJobText {
+		t.Errorf("floe job show has %d runes of the task", len([]rune(j.Task)))
+	}
+}

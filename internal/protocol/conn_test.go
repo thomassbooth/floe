@@ -149,6 +149,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.ClipboardSet{Text: "copied"},
 		domain.CommandFailed{Command: domain.FocusWindow{ID: 9}},
 		domain.Detached{},
+		domain.JobsChanged{Jobs: []domain.Job{{ID: 3, Name: "api", Agent: domain.Party{Pane: 7, Name: "server"}, State: domain.JobStuck, Report: "which port?"}}},
 		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}}},
 		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
 		domain.AgentStep{

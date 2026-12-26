@@ -796,6 +796,11 @@ holds for any harness.
 - Coming to rest says nothing about a job being done, so only the agent's word
   makes it that. The waits before floe acts on a rest are `jobGrace` and, after
   someone interrupted the agent, `interruptedGrace`.
+- Clients that watch get every job in `JobsChanged`, with long texts cut short. The
+  client puts them with their agents itself: `domain.Crews` says which belong
+  together, `ui/jobs.go` places those agents in the sidebar and `ui/joblist.go` is the
+  tab of `ctrl+b w`. A crew is over, and its tree gone, once each of its jobs is done
+  or has stopped and its giver knows.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
   whose conversation is brought back can still end its job. Nothing is typed for
