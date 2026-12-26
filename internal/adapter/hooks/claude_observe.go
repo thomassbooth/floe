@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -136,7 +137,7 @@ func ClaudeObservations(in ClaudeInput) []observed.Observation {
 		if running, known := in.runningSubagents(); known {
 			say(observed.ChildrenLeft{Running: running})
 		}
-		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage})
+		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage, Waits: in.leftRunning()})
 	case "StopFailure":
 		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error)})
 	case "Interrupt":
@@ -224,6 +225,17 @@ func (in ClaudeInput) runningSubagents() (ids []string, known bool) {
 		}
 	}
 	return ids, true
+}
+
+// leftRunning reports whether something that is no subagent runs in the
+// background, such as a command or a monitor. Claude Code starts a turn by
+// itself when one ends.
+func (in ClaudeInput) leftRunning() bool {
+	var tasks []claudeBackgroundTask
+	_ = json.Unmarshal(in.BackgroundTasks, &tasks)
+	return slices.ContainsFunc(tasks, func(t claudeBackgroundTask) bool {
+		return t.Type != "subagent" && t.Status == "running"
+	})
 }
 
 func (in ClaudeInput) toolInput() claudeTool {

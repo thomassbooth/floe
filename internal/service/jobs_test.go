@@ -121,6 +121,35 @@ func TestAnAgentThatRestsIsRemindedOnceThenItsJobStops(t *testing.T) {
 	h.types(2, 2, "still open")
 }
 
+func TestAJobGoesOnWhileItsAgentWaitsForWhatItLeftRunning(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+	h.types(2, 1, "build it")
+	leaves := func(running bool) {
+		h.works(2)
+		h.clock.advance(time.Millisecond)
+		h.agents[2].says(observed.TurnEnded{How: agent.Completed, Waits: running})
+	}
+	leaves(true)
+	h.pass(c, jobGrace)
+	h.types(2, 2, "still open")
+	leaves(true)
+	h.pass(c, time.Hour)
+	if j := c.job("api"); j.State != domain.JobWorking {
+		t.Fatalf("the job is %s while its agent waits for its tests: %q", j.State, j.Report)
+	}
+	if p, _ := h.pasted(1); len(p) != 0 {
+		t.Fatalf("its giver was told %q", p)
+	}
+	// What it waited for wakes it, and it rests with nothing left to wait for.
+	leaves(false)
+	h.pass(c, jobGrace)
+	if j := c.job("api"); j.State != domain.JobStopped {
+		t.Fatalf("the job is %s", j.State)
+	}
+	h.types(2, 2, "still open")
+}
+
 func TestFloeTypesNothingIntoAnAgentThatNeedsSomeone(t *testing.T) {
 	h, c := crew(t)
 	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it"})

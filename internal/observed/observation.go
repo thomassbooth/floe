@@ -112,6 +112,9 @@ type TurnEnded struct {
 	// Said is the last thing the agent said in it, which is its answer to whoever
 	// prompted it, or "" if the harness does not tell.
 	Said string
+	// Waits says the agent left something running that is no agent, such as a
+	// command in the background, and is to go on once that ends.
+	Waits bool
 }
 
 // ToolBegan says a tool call began. An ID can be used again once its call has

@@ -329,6 +329,8 @@ func (s *jobService) mind(j domain.Job) {
 	switch {
 	case interrupted:
 		s.end(j, "it was interrupted")
+	case j.Reminded && s.agents.waits(pane):
+		// It knows that the job is open, and its next turn shows when it is back.
 	case j.Reminded:
 		s.end(j, "its agent came to rest without saying that it is done")
 	case s.free(w):
@@ -450,6 +452,13 @@ func (s *jobService) send(pane domain.PaneID, text string, typed func(), failed 
 			failed(r.Err)
 		}
 	})
+}
+
+// waits reports whether the agent shown in a pane rests only until something
+// that it left running ends.
+func (a *agentService) waits(pane domain.PaneID) bool {
+	lead := a.lead(pane)
+	return lead != "" && a.life.life.Waits(lead)
 }
 
 // interrupted reports whether the last turn of the agent shown in a pane was

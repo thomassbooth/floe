@@ -786,13 +786,18 @@ date:
 `domain.Jobs` (`domain/job.go`) has the jobs given to agents and every rule for
 them: which comes next, who may give or drop one, and what is typed. It knows
 agents only by their panes. `jobService` (`service/jobs.go`) is what knows how they
-get on. It goes only by the state that a window shows and by `floe job`, so it
-holds for any harness.
+get on. It goes only by the state that a window shows, by `floe job` and by what
+the end of a turn said, so it holds for any harness.
 
 - After every round of the actor it looks at the jobs that are open. It hands
   over what is ready, reminds, stops and tells, always through `promptService`,
   and only into an agent that rests (`free`). A bug there is contained like any
   other work on agents.
+- An agent that rests may only wait for something that it left running and that
+  is no agent, such as its tests in the background. `observed.TurnEnded.Waits`
+  says so, and `Lifecycle.Waits` keeps it until the next turn. Its job then stays
+  open after the reminder. The agent itself still shows as at rest, as what runs
+  may as well be a server that never ends.
 - `Jobs.handed` is the job each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a job being done, so only the agent's word
