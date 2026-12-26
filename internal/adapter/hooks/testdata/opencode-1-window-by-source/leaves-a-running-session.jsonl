@@ -1,0 +1,18 @@
+{"type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/project","title":"New session"}}}
+{"route":{"name":"session","params":{"sessionID":"ses_a"}}}
+{"prompt":"ses_a","text":"Fix the login"}
+{"type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"route":{"name":"home"}}
+{"type":"permission.asked","properties":{"id":"per_1","sessionID":"ses_a","permission":"bash","patterns":["make"],"always":["make *"],"tool":{"messageID":"msg_1","callID":"call_1"}}}
+{"type":"session.created","properties":{"sessionID":"ses_b","info":{"id":"ses_b","directory":"/project","title":"New session"}}}
+{"route":{"name":"session","params":{"sessionID":"ses_b"}}}
+{"prompt":"ses_b","text":"Map the code"}
+{"type":"session.status","properties":{"sessionID":"ses_b","status":{"type":"busy"}}}
+{"type":"message.updated","properties":{"sessionID":"ses_b","info":{"id":"msg_2","sessionID":"ses_b","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"type":"session.status","properties":{"sessionID":"ses_b","status":{"type":"idle"}}}
+{"type":"session.idle","properties":{"sessionID":"ses_b"}}
+{"route":{"name":"session","params":{"sessionID":"ses_a"}}}
+{"type":"permission.replied","properties":{"sessionID":"ses_a","requestID":"per_1","reply":"once"}}
+{"type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"type":"session.idle","properties":{"sessionID":"ses_a"}}

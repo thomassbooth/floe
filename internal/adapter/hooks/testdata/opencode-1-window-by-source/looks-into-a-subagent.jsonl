@@ -1,0 +1,14 @@
+{"type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/project","title":"New session"}}}
+{"route":{"name":"session","params":{"sessionID":"ses_a"}}}
+{"prompt":"ses_a","text":"Fix the login"}
+{"type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"type":"session.created","properties":{"sessionID":"ses_c","info":{"id":"ses_c","parentID":"ses_a","directory":"/project","title":"Survey the tests (@explore subagent)"}}}
+{"type":"session.status","properties":{"sessionID":"ses_c","status":{"type":"busy"}}}
+{"route":{"name":"session","params":{"sessionID":"ses_c"}}}
+{"type":"message.updated","properties":{"sessionID":"ses_c","info":{"id":"msg_2","sessionID":"ses_c","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"type":"session.status","properties":{"sessionID":"ses_c","status":{"type":"idle"}}}
+{"type":"session.idle","properties":{"sessionID":"ses_c"}}
+{"route":{"name":"session","params":{"sessionID":"ses_a"}}}
+{"type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"type":"session.idle","properties":{"sessionID":"ses_a"}}

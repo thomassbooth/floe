@@ -1,14 +1,17 @@
 // Runs a plugin of floe's as OpenCode does, on what a recording has it hear:
-//   opencode.js PLUGINS tui|server RECORDING
+//   opencode.js PLUGINS tui|server|window RECORDING
 // A tui knows by itself which session it shows and what the sessions do. Its
 // client keeps the replies it is given in the file REPLIES. A line with results
 // waits until the plugin has said as often to floe, in the file SAID, what came
 // of an answer. A server gives the plugin a client only if there is such a file, and
 // one without its inner client if BARE is set. That does not know a request whose
-// line says unknown.
+// line says unknown. A window is a server with the terminal interface of OpenCode 1
+// in the same process, which loads the plugins that tui.json names. Its lines
+// with a route say where the user goes, and those with known what the interface
+// has of a session that no event told of.
 
-import { appendFileSync, existsSync, readFileSync, writeSync } from "node:fs"
-import { join } from "node:path"
+import { appendFileSync, existsSync, readFileSync, statSync, writeSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
 
 const [plugins, side, recording] = process.argv.slice(2)
 const heard = readFileSync(recording, "utf8").trim().split("\n").map((line) => JSON.parse(line))
@@ -16,6 +19,44 @@ const heard = readFileSync(recording, "utf8").trim().split("\n").map((line) => J
 // The plugin looks after each line, not by the clock.
 const looks = []
 globalThis.setInterval = (look) => (looks.push(look), {})
+
+// Threads of one process hear each other at once here, not some time later.
+const channels = new Map()
+globalThis.BroadcastChannel = class {
+  constructor(name) {
+    this.name = name
+    channels.set(name, [...(channels.get(name) ?? []), this])
+  }
+  postMessage(data) {
+    for (const other of channels.get(this.name)) if (other !== this) other.onmessage?.({ data: structuredClone(data) })
+  }
+  close() {
+    channels.set(this.name, channels.get(this.name).filter((other) => other !== this))
+  }
+  unref() {}
+}
+
+// interfacePlugins are found as OpenCode 1.19.6 and Kilo Code 7.11.3 find them: by
+// the paths in tui.json, where one to a package means what that exports for it.
+async function interfacePlugins() {
+  const config = dirname(plugins)
+  const file = ["tui.json", "tui.jsonc"].map((name) => join(config, name)).find(existsSync)
+  if (!file) return []
+  const specs = JSON.parse(readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, "")).plugin ?? []
+  return Promise.all(
+    specs.map(async (spec) => {
+      let target = resolve(config, spec)
+      const dir = statSync(target).isDirectory() ? target : dirname(target)
+      const pkg = join(dir, "package.json")
+      const entry = existsSync(pkg) && JSON.parse(readFileSync(pkg, "utf8")).exports?.["./tui"]
+      if (entry) target = resolve(dir, entry)
+      const { default: plugin } = await import(target)
+      if (typeof plugin?.id !== "string" || typeof plugin.tui !== "function" || plugin.server)
+        throw new TypeError(`Plugin ${spec} must default export an object with an id and tui(), and no server()`)
+      return plugin
+    }),
+  )
+}
 
 const results = async (n) => {
   while (!existsSync(process.env.SAID) || readFileSync(process.env.SAID, "utf8").split('"answer_result"').length <= n)
@@ -120,6 +161,43 @@ const sides = {
       return line.prompt
         ? hooks["chat.message"]?.({ sessionID: line.prompt }, { parts: [{ type: "text", text: line.text, synthetic: line.synthetic }] })
         : hooks.event?.({ event: line })
+    }
+  },
+  async window() {
+    let route = { name: "home" }
+    const sessions = new Map()
+    const messages = new Map()
+    const parts = new Map()
+    const say = (session, role, part) => {
+      const id = `msg_${parts.size}`
+      messages.set(session, [...(messages.get(session) ?? []), { id, sessionID: session, role }])
+      parts.set(id, [{ id: `prt_${parts.size}`, messageID: id, ...part }])
+    }
+    const hear = await sides.server()
+    const loaded = await interfacePlugins()
+    if (!loaded.length) throw new Error("tui.json names no plugin")
+    for (const plugin of loaded)
+      await plugin.tui({
+        route: { get current() { return route } },
+        state: {
+          session: { get: (id) => sessions.get(id), messages: (id) => messages.get(id) ?? [] },
+          part: (id) => parts.get(id) ?? [],
+        },
+        lifecycle: { onDispose: () => () => {} },
+      })
+    return async (line) => {
+      if (line.route) route = line.route
+      else if (line.known) {
+        sessions.set(line.known.id, line.known)
+        if (line.user) say(line.known.id, "user", { type: "text", text: line.user })
+      } else {
+        const info = line.properties?.info
+        if (line.type === "session.created" || line.type === "session.updated") sessions.set(info.id, info)
+        if (line.prompt) say(line.prompt, "user", { type: "text", text: line.text, synthetic: line.synthetic })
+        if (line.type === "message.updated" && info.role === "assistant") say(info.sessionID, "assistant", { type: "text", text: "" })
+        await hear(line)
+      }
+      looks.forEach((look) => look())
     }
   },
 }

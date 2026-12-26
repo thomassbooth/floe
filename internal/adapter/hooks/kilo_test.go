@@ -75,6 +75,51 @@ func TestWhatKiloCodesPluginSaysShowsWhatItDoes(t *testing.T) {
 	}
 }
 
+// kiloWindows has what Kilo Code 7.11.3 told its plugins in a window, recorded: the
+// events of its server, the prompts, and where its interface was.
+const kiloWindows = "kilo-7.11.3-window"
+
+func TestKiloCodesPluginsSayWhatTheyHearInItsWindow(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		shows []string
+		says  string
+	}{
+		// It says that it is busy once more after its last message.
+		"completes-then-leaves-and-returns": {
+			[]string{"idle turn 0", "working turn 1", "idle turn 1"},
+			`{"event":"turn_ended","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","how":"completed","said":"Hello"}`,
+		},
+		// Started anew, so that no event told of the session opened from the list.
+		"opens-an-older-session": {
+			[]string{"idle turn 0"},
+			`{"event":"started","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","dir":"/project"}
+{"event":"prompted","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","text":"Say hi in one word"}`,
+		},
+	} {
+		file := filepath.Join("testdata", kiloWindows, name+".jsonl")
+		got := hosted{harness: kiloHarness, side: "window", recording: file}.run(t)
+		if *record {
+			if err := os.WriteFile(said(file), got, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(said(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: the plugin said\n%s\nwant\n%s", name, got, want)
+		}
+		if !strings.Contains(string(got), c.says) {
+			t.Errorf("%s: the plugin said\n%s\nwithout\n%s", name, got, c.says)
+		}
+		if shows := showsOf(t, got); !slices.Equal(shows, c.shows) {
+			t.Errorf("%s: got\n%q,\nwant\n%q", name, shows, c.shows)
+		}
+	}
+}
+
 const kiloAtWork = `{"type":"session.created","properties":{"sessionID":"a","info":{"id":"a","directory":"/project"}}}
 {"prompt":"a"}
 {"type":"session.status","properties":{"sessionID":"a","status":{"type":"busy"}}}

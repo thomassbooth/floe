@@ -691,7 +691,7 @@ while a file of someone else's by that name is left alone
 OpenCode and its fork Kilo Code run plugins in JavaScript, which floe has built
 in (`adapter/hooks/opencode`). They are files of floe's alone (`ownFiles` in
 `adapter/hooks/files.go`), marked as the skill is, in a directory that the agent
-reads, so none of the user's settings change. A plugin keeps one `floe agent
+reads. Of the user's settings only `tui.json` changes, by one line, see below. A plugin keeps one `floe agent
 observe` running and writes lines to it. `agent.js` is what they share: it
 follows every session it hears of, but tells floe only of the one the window
 shows and its subagents, and tells all over again to a floe that it had to
@@ -709,22 +709,42 @@ start anew. What else there is depends on who knows that session:
   floe would not show, a tool that a program calls. "Always allow" is left
   out where OpenCode would save more than what is shown, as for every edit.
 - OpenCode 1 and Kilo Code have a server in the window's process, where `server.js`
-  runs, which `v1.js` and `kilo.js` make a plugin of. It takes the session last
-  prompted for the one shown, and does nothing in a server on its own.
-  For Kilo Code alone it also answers, with `kilo-asks.js`. The input of a call is what
+  runs, which `v1.js` and `kilo.js` make a plugin of. It does nothing in a server
+  on its own. Only the terminal interface knows the session on screen, and it is
+  another thread of the process, with plugins of its own that it loads only from
+  the `plugin` list of the user's `tui.json`. So the install names `shown.js`
+  there (`windowPlugins` in `adapter/hooks/opencode.go`), which tells `server.js`
+  over a `BroadcastChannel` where the interface is, with what it has of that
+  session: one opened from the list had no event. For OpenCode the line names the
+  directory, whose `package.json` leads OpenCode 1 to `tui.js`, the file that
+  OpenCode 2 loads, which has both. OpenCode 2 copies the line to its own settings
+  when it first starts, and finds the same directory by it. Until the interface
+  speaks, as when only a prompt is run, `server.js` takes the session last prompted
+  for the one shown.
+  Kilo Code says once more that it is busy after its last message, which is no new
+  step, so a turn's end stays known through that.
+  It also answers, with `v1-asks.js`, and `kilo-asks.js` for what Kilo Code does
+  otherwise: what only a person may approve, its background processes, and an
+  edit's patch with its lines as they are, where OpenCode 1 gives only one without
+  the indentation that all lines share. What OpenCode 1 always allows it forgets
+  when it ends. The input of a call is what
   the hook before each call was given, as the request leaves out such as its
   directory. It replies with the client of the instance that heard the request, as no
   other knows it, and takes only `true` for accepted: Kilo Code says `false` where it
   wants a person. It could be told that one answered, but a script can answer
-  through floe too, so such requests get no `items`. Kilo Code's client has no method
+  through floe too, so such requests get no `items`. Their client has no method
   for questions, only a private one that takes any route. Without that they get no
   `items` either.
 
 `testdata/opencode-2.5.1` has what the plugin heard in a real OpenCode and what
 it said. One test plays that to the plugin, where there is a JavaScript to run it
 with, and another gives what it said to a lifecycle. `testdata/kilo-7.11.3` is the same
-for Kilo Code, which asked for the calls of a stand-in model. For OpenCode 1
-the events are written after its source, not recorded. After a change to a
+for Kilo Code, which asked for the calls of a stand-in model, and
+`testdata/kilo-7.11.3-window` has it with where its interface was, as a user
+moved between sessions. For OpenCode 1 (1.19.6)
+the events are written after its source, not recorded, in
+`testdata/opencode-1-by-source` without its interface and in
+`testdata/opencode-1-window-by-source` with it. After a change to a
 plugin, `go test ./internal/adapter/hooks -run 'SayWhatTheyHear|SaysWhatItHears' -record`
 writes what it says now.
 
@@ -1166,7 +1186,9 @@ Some have nothing that floe could install without being wrong at times:
 - `run_id` is not a turn's: a question, plan or request for a directory ends a run as `suspended`,
   and the answer starts another. That is one turn here, so the run's ID is not used
   as its name. Its `Stop` says `complete` for a suspended run, so only `AgentEnd`
-  counts.
+  counts. `Stop` has a field `assistant_message` for what the agent said, but
+  MastraCode never fills it (0.52.3, and 0.53.0-alpha.19), so `floe agent ask`
+  reads the answer off the screen.
 - If the user stops a turn that is suspended, there may be neither an `Interrupt` nor an
   `AgentEnd`, only a question that was `dismissed`. So that ends the turn, and if the
   user only skipped the question, the next `AgentStart` begins another.

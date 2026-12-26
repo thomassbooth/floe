@@ -1,0 +1,11 @@
+{"type":"session.created","properties":{"sessionID":"ses_a","info":{"id":"ses_a","directory":"/project","title":"New session"}}}
+{"route":{"name":"session","params":{"sessionID":"ses_a"}}}
+{"prompt":"ses_a","text":"Fix the login"}
+{"type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"busy"}}}
+{"type":"message.updated","properties":{"sessionID":"ses_a","info":{"id":"msg_1","sessionID":"ses_a","role":"assistant","finish":"stop","time":{"created":1,"completed":2}}}}
+{"type":"session.status","properties":{"sessionID":"ses_a","status":{"type":"idle"}}}
+{"type":"session.idle","properties":{"sessionID":"ses_a"}}
+{"known":{"id":"ses_old","directory":"/elsewhere","title":"Map the code"},"user":"Map the code for me"}
+{"route":{"name":"session","params":{"sessionID":"ses_old"}}}
+{"route":{"name":"home"}}
+{"route":{"name":"session","params":{"sessionID":"ses_a"}}}

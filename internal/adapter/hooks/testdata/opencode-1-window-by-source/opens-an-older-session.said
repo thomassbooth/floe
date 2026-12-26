@@ -1,0 +1,9 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/project"}
+{"event":"prompted","conversation":"ses_a","text":"Fix the login"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}
+{"event":"started","conversation":"ses_old","dir":"/elsewhere"}
+{"event":"prompted","conversation":"ses_old","text":"Map the code for me"}
+{"event":"started","conversation":"ses_a","dir":"/project"}
+{"event":"prompted","conversation":"ses_a","text":"Fix the login"}
