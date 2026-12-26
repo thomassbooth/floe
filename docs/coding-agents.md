@@ -94,8 +94,9 @@ taking your focus. It also knows how to read those windows, and how to
 start and coordinate other agents. Ask it to "share this between two agents"
 or to "have codex review it", without a word about floe, and it opens each in
 a window of its own, and shares work out as [jobs](scripting.md#jobs). Say
-"subagents" to have it use its own instead. It never answers another
-agent's question for you. So that it does not forget, the hooks remind
+"subagents" to have it use its own instead. It passes on
+your answer to another agent's question only when you give it one, and never
+answers for permission. So that it does not forget, the hooks remind
 it of its window's name with each prompt you send.
 
 Each prompt also tells Claude Code which other agents work in the same git
