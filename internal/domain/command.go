@@ -313,10 +313,13 @@ type CreateWindow struct {
 	Background bool
 }
 
-// SendKeys types Keys into a window's pane.
+// SendKeys types Keys into a window's pane. It is refused from an agent while
+// the window's own agent is blocked, as the keys could answer it.
 type SendKeys struct {
 	Window WindowID
 	Keys   []Key
+	// From is the pane that sends them, or 0 for one that is not in a window.
+	From PaneID
 }
 
 // RunCommand types Line and enter into a window's shell. It is refused unless the shell is at its prompt, so a running
@@ -375,10 +378,14 @@ type FollowSteps struct{}
 // AnswerAgent answers the question with the given ID that Pane's agent asks.
 // The result comes once the answer is in. It is refused as soon as the agent asks
 // anything but that question; what floe would type to answer it goes no further.
+// It is also refused from an agent if the question asks for permission.
 type AnswerAgent struct {
 	Pane     PaneID
 	Question string
 	Answers  []Answer
+	// From is the pane that answers, or 0 for the user in floe's own screen and
+	// for one that is not in a window.
+	From PaneID
 }
 
 // FocusAgent shows the agent Server.NextAgent picks, which may switch the

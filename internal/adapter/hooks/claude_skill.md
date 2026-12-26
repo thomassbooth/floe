@@ -137,7 +137,8 @@ floe agent list
   it the agent shares your directory.
 - Exit code 4, or the status `blocked`, means the agent is waiting for an
   answer. Tell the user what it asks and let them decide: never answer it
-  or send it keys yourself unless they say so.
+  or send it keys yourself unless they say so. Permission only they can give,
+  in its window or with `ctrl+b a`: floe refuses it from you.
 - Exit code 5, or the status `failed`, means the agent's turn failed, as
   when its API is overloaded. The message says why; its work is not done.
 - Exit code 6, or the status `quiet`, means floe cannot read the agent's

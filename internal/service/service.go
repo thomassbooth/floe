@@ -91,7 +91,7 @@ func New(host PaneHost, opts Options) *Service {
 		persist:     newPersistenceService(opts.Store, host, server, sessions, layout, agents.conversation, opts.Title, opts.Now),
 		windows:     windows,
 		layout:      layout,
-		input:       newInputService(host, activity),
+		input:       newInputService(server, host, activity),
 		activity:    activity,
 		agentClock:  clock,
 		agents:      agents,

@@ -13,6 +13,7 @@ func NamedErrors() []error {
 		ErrSessionEnding,
 		ErrAgentBlocked,
 		ErrAgentQuiet,
+		ErrOnlyUser,
 		ErrQuestionGone,
 		ErrOtherSession,
 		ErrPaneGone,

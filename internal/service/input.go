@@ -7,12 +7,13 @@ import (
 )
 
 type inputService struct {
+	server   *domain.Server
 	host     PaneHost
 	activity *activityService
 }
 
-func newInputService(host PaneHost, activity *activityService) *inputService {
-	return &inputService{host: host, activity: activity}
+func newInputService(server *domain.Server, host PaneHost, activity *activityService) *inputService {
+	return &inputService{server: server, host: host, activity: activity}
 }
 
 // sendKey types into the focused window's pane when id is zero.
@@ -54,13 +55,16 @@ func (i *inputService) paste(sess *domain.Session, text string) {
 
 // sendKeys types into the focused window's pane when id is zero, minimized
 // or not.
-func (i *inputService) sendKeys(sess *domain.Session, id domain.WindowID, keys []domain.Key) error {
-	w, ok, err := sess.Target(id)
+func (i *inputService) sendKeys(sess *domain.Session, c domain.SendKeys) error {
+	w, ok, err := sess.Target(c.Window)
 	if !ok {
 		return orNoWindow(err)
 	}
+	if w.Agent.State == domain.AgentBlocked && runsAgent(i.server, c.From) {
+		return domain.ErrOnlyUser
+	}
 	i.activity.typedKeys(w.Pane)
-	for _, k := range keys {
+	for _, k := range c.Keys {
 		i.host.SendKey(w.Pane, k)
 	}
 	return nil

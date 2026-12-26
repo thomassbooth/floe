@@ -414,3 +414,22 @@ func TestAnswerFromTheAgentList(t *testing.T) {
 	a.send("\x1b")
 	a.wantResult("c1: option 1\nc2: option 3\nc3: Blue")
 }
+
+// An agent runs floe as its user does, so only its window tells the two apart.
+func TestAnAgentCannotApproveWhatAnotherAsks(t *testing.T) {
+	t.Parallel()
+	a := askWith(t, run("c1", runTouch))
+	q := a.waitQuestion(asked)
+	a.mustFloe("new-window", "--no-focus", "--", "/bin/sleep", "600")
+	if r := a.floeIn(2, "agent", "report", "working", "--kind", "helper"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	a.refused(a.floeIn(2, "agent", "answer", "--id", q.ID, "1:1", "1"), "only the user can")
+	a.refused(a.floeIn(2, "send-keys", "-t", "1:1", "1"), "only the user can")
+	if got := a.read("keys"); got != "" {
+		t.Fatalf("typed %s", got)
+	}
+	if r := a.answer(q.ID, "1"); r.code != 0 {
+		t.Fatalf("the user's own answer: %+v", r)
+	}
+}

@@ -90,6 +90,10 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		fail(domain.ErrQuestionGone)
 		return
 	}
+	if q.Kind == domain.QuestionPermission && runsAgent(s.server, c.From) {
+		fail(domain.ErrOnlyUser)
+		return
+	}
 	if err := q.Check(c.Answers); err != nil {
 		fail(err)
 		return
@@ -119,6 +123,17 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		begun: now, deadline: now.Add(answerStart),
 	}
 	s.advance(c.Pane)
+}
+
+// runsAgent reports whether an agent runs in the pane, so that what comes from
+// there is the agent's doing and not the user's.
+func runsAgent(server *domain.Server, pane domain.PaneID) bool {
+	sess, ok := server.SessionForPane(pane)
+	if !ok {
+		return false
+	}
+	w, _ := sess.WindowForPane(pane)
+	return w.Agent.State != domain.AgentNone
 }
 
 // typing reports whether anyone typed in the pane since shortly before a time.
