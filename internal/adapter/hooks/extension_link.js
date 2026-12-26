@@ -188,6 +188,13 @@ function follow(link) {
 			say({ event: "asked", turn, request, kind, text: brief(text), call: call && idOf(call), ...all });
 			return (how) => say({ event: "settled", request, how });
 		},
+		// child and childEnded tell of an agent that this one started.
+		child(id, details) {
+			say({ event: "child_started", child: idOf(id), ...details });
+		},
+		childEnded(id, how) {
+			say({ event: "child_ended", child: idOf(id), how });
+		},
 	};
 	return lead;
 }

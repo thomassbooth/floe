@@ -76,13 +76,14 @@ func saidAt(line string) string {
 // The .said.jsonl files have what the extensions write for the .jsonl scripts,
 // which are shaped as Pi's docs/extensions.md and types.d.ts and as OMP's
 // extensibility/extensions/types.ts and task/session-observer-registry.ts say.
-// OMP 19.8.14 was seen to say what is in its script, and can be answered.
+// OMP 19.8.14 was seen to say what is in its script, and can be answered, and so
+// was Pi 1.11.0 with the package pi-subagents 0.91.0, whose runs Pi has no word for.
 func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		h      Harness
 		script string
-	}{{piHarness, "pi-1.11.0"}, {ompHarness, "omp-19.8.12"}, {ompHarness, "omp-19.8.14"}} {
+	}{{piHarness, "pi-1.11.0"}, {piHarness, "pi-subagents-0.91.0"}, {ompHarness, "omp-19.8.12"}, {ompHarness, "omp-19.8.14"}} {
 		t.Run(tt.script, func(t *testing.T) {
 			dir := t.TempDir()
 			floe, said := filepath.Join(dir, "floe"), filepath.Join(dir, "said")
@@ -138,6 +139,16 @@ func TestExtensionsLeaveTheAgentAloneWithoutFloe(t *testing.T) {
 		} {
 			t.Run(h.Name+" when "+name, func(t *testing.T) { runExtension(t, h, script, env...) })
 		}
+	}
+}
+
+// The package pi-subagents runs its background agents in a Pi of their own, which
+// loads Pi's extensions in the window of the Pi that started them.
+func TestPiSaysNothingOfItselfAsASubagent(t *testing.T) {
+	notes := filepath.Join(t.TempDir(), "notes")
+	runExtension(t, piHarness, "pi-1.11.0.jsonl", "FLOE_PANE=1", "FLOE_BIN=/usr/bin/true", "PI_SUBAGENT_CHILD=1", "NOTES="+notes)
+	if got, err := os.ReadFile(notes); err == nil {
+		t.Errorf("it took the session for the window's:\n%s", got)
 	}
 }
 
@@ -241,6 +252,23 @@ func TestWhatExtensionsSayShowsWhatTheAgentDoes(t *testing.T) {
 			"turn_started: working turn 4",
 			"turn_ended: idle turn 4",
 			"turn_started: working turn 5",
+		},
+		"pi-subagents-0.91.0": {
+			"started: idle turn 0",
+			"turn_started: working turn 1",
+			"child_started: working turn 1, Count the domain working turn 1",
+			"child_ended: working turn 1, Count the domain exited turn 1",
+			"child_started: working turn 1, Count the domain exited turn 1, Count the domain working turn 1",
+			"child_started: working turn 1, Count the domain exited turn 1, Count the domain working turn 1, Count the agent working turn 1",
+			"turn_ended: idle turn 1, Count the domain exited turn 1, Count the domain working turn 1, Count the agent working turn 1",
+			"child_ended: idle turn 1, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent working turn 1",
+			"child_ended: idle turn 1, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1",
+			"turn_started: working turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1",
+			"child_started: working turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs working turn 1",
+			"child_started: working turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs working turn 1, Read the tests working turn 1",
+			"child_ended: working turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs working turn 1, Read the tests exited turn 1",
+			"child_ended: working turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1",
+			"turn_ended: idle turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1",
 		},
 		"omp-19.8.12": {
 			"started: idle turn 0",

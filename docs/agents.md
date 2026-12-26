@@ -64,9 +64,11 @@ tool calls, questions, permission and subagents. What is different:
   to the window is what Kilo Code lets only a person approve (commands of a skill,
   leaving the sandbox, what an organization manages), edits too large for it to
   show, and "Allow always" where that is more than what is shown, as for edits.
-- **Pi** asks for no permission and has no subagents. The dialogs that your other
-  extensions open during a turn count as questions, from Pi 0.84.4 on. Type
-  `/reload` in one that already runs.
+- **Pi** asks for no permission and has no subagents of its own. Those that the
+  package [pi-subagents](https://github.com/nicobailon/pi-subagents) runs show
+  under its window, with what each was asked, or else what kind of agent it is. The
+  dialogs that your other extensions open during a turn count as questions, from
+  Pi 0.84.4 on. Type `/reload` in one that already runs.
 - **OMP** also tells of plans to review, but not of other extensions' dialogs. A
   profile (`OMP_PROFILE`) has extensions of its own, so install it for each.
 
