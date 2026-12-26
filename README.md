@@ -97,6 +97,7 @@ floe agent list
 floe agent start --worktree fix-login --prompt "fix the login bug" -- claude
 floe agent prompt main:3 "now add a test" --wait
 floe agent ask main:3 "which port does it use?"
+floe job give main:4 "add a button for it" --name button --after api
 ```
 
 Or open windows, run commands and read the output, without taking your focus:

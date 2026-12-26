@@ -1,0 +1,118 @@
+package e2e
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// jobAgent writes a script that plays an agent which does each job it is
+// given, and says in its report what it was told of the job before.
+func jobAgent(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "job-agent")
+	writeProgram(t, path, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+report idle
+echo "job agent ready"
+while IFS= read -r line; do
+	case "$line" in
+	"[floe] Your job"*) report working; before="" ;;
+	"> "*) before="$line" ;;
+	"When it is finished"*) "$FLOE_BIN" job done "done after ($before)" ;;
+	"If you cannot"*) report idle ;;
+	esac
+done
+`)
+	return path
+}
+
+func startAgent(tm *term, name, program string) string {
+	tm.t.Helper()
+	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--no-focus", "--name", name, "--", program))
+	tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+	return target
+}
+
+func TestJobsFollowOnFromEachOther(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("rename-window", "-t", "1:1", "export")
+	server, css := startAgent(tm, "server", fakeAgent(t)), startAgent(tm, "css", jobAgent(t))
+
+	for _, args := range [][]string{
+		{"job", "give", server, "Add the endpoint", "--name", "api"},
+		{"job", "give", css, "Add the button", "--name", "button", "--after", "api"},
+	} {
+		if r := tm.floeIn(1, args...); r.code != 0 {
+			t.Fatalf("%q: %+v", args, r)
+		}
+	}
+	tm.mustFloe("wait-output", "-t", server, "--match", "got: Add the endpoint", "--timeout", "10s")
+	if out := tm.mustFloe("job", "list"); !strings.Contains(out, "button  css     1:3     waiting") || !strings.Contains(out, "api") {
+		t.Fatalf("list:\n%s", out)
+	}
+	if r := tm.floeIn(2, "job", "give", css, "more", "--name", "more"); r.code != 1 || !strings.Contains(r.stderr, "while it works on one") {
+		t.Errorf("an agent with a job gave one: %+v", r)
+	}
+	if r := tm.floeIn(2, "job", "done", "GET /export"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+
+	if out := tm.mustFloe("job", "wait", "button", "--timeout", "30s"); out != "done after (> GET /export)\n" {
+		t.Fatalf("the report: %q", out)
+	}
+	// Whoever gave them is told, in its own window.
+	tm.waitFor(`The job "button" you gave css is done.`)
+	tm.waitFor("2 of the 2 jobs you gave are done.")
+	if out := tm.mustFloe("job", "show", "button"); !strings.Contains(out, "Given by: export\nAfter: api\n") {
+		t.Errorf("show:\n%s", out)
+	}
+}
+
+func TestAStuckOrDroppedJobEndsTheWaitForIt(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitPrompts(1)
+	tm.expectExit(1, "no agent is running", "job", "give", "1:1", "x", "--name", "x")
+	tm.expectExit(2, "--name", "job", "give", "1:1", "x")
+	tm.expectExit(1, `no job "x"`, "job", "wait", "x")
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("job", "give", "1:1", "Add the endpoint", "--name", "api")
+	tm.waitFor("got: Add the endpoint")
+	tm.expectExit(124, "timed out", "job", "wait", "api", "--timeout", "100ms")
+	if r := tm.floeIn(1, "job", "stuck", "which port?"); r.code != 0 {
+		t.Fatalf("stuck: %+v", r)
+	}
+	tm.expectExit(4, "which port?", "job", "wait", "api")
+	tm.mustFloe("job", "drop", "api")
+	if out := tm.mustFloe("job", "list"); strings.Contains(out, "api") {
+		t.Errorf("still listed:\n%s", out)
+	}
+}
+
+func TestJobsAreKeptWhenFloeRestarts(t *testing.T) {
+	t.Parallel()
+	state, runtime := t.TempDir(), runtimeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("job", "give", "1:1", "Add the endpoint", "--name", "api")
+	tm.waitFor("got: Add the endpoint")
+	tm.killServer()
+	tm.waitExit()
+
+	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	again.waitPrompts(1)
+	again.expectExit(5, "floe was restarted", "job", "wait", "api")
+	if r := again.floeIn(1, "job", "done", "it was finished"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+	if out := again.mustFloe("job", "wait", "api"); out != "it was finished\n" {
+		t.Errorf("the report: %q", out)
+	}
+}

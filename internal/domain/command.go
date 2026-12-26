@@ -58,6 +58,8 @@ type Result struct {
 	PromptFollowed bool
 	// Past answers PastAgents.
 	Past *AgentPast
+	// Jobs answers ListJobs, and any command about one job with that.
+	Jobs []Job
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -388,6 +390,44 @@ type AnswerAgent struct {
 	From PaneID
 }
 
+// GiveJob has Pane's agent do Task once it is free, and once the job called
+// After is done if that is not "". From in this and the other commands about jobs
+// is the pane it came from: with an agent in it that is who gives the job, else
+// the user does.
+type GiveJob struct {
+	Pane  PaneID
+	Name  string
+	Task  string
+	After string
+	From  PaneID
+}
+
+// EndJob says that the agent in pane From is done with its job or, with State
+// JobStuck, that it cannot go on.
+type EndJob struct {
+	From   PaneID
+	State  JobState
+	Report string
+}
+
+// ListJobs asks for every job there is.
+type ListJobs struct{}
+
+// ShowJob asks for the job of that name, which Wait holds back until the job is
+// done, stuck or stopped. An agent that asks for one it gave is not told of
+// what came of it again.
+type ShowJob struct {
+	Name string
+	Wait bool
+	From PaneID
+}
+
+// DropJob forgets a job. Its agent is not told.
+type DropJob struct {
+	Name string
+	From PaneID
+}
+
 // FocusAgent shows the agent Server.NextAgent picks, which may switch the
 // client's session.
 type FocusAgent struct{}
@@ -450,6 +490,11 @@ func (FollowSteps) command()      {}
 func (Watch) command()            {}
 func (AnswerAgent) command()      {}
 func (AnswerPassed) command()     {}
+func (GiveJob) command()          {}
+func (EndJob) command()           {}
+func (ListJobs) command()         {}
+func (ShowJob) command()          {}
+func (DropJob) command()          {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}
 func (TerminalFocus) command()    {}

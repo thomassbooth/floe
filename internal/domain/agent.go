@@ -294,23 +294,35 @@ func (s *Server) Windows() []WindowInfo {
 		}
 		slices.Sort(ids)
 		for _, id := range ids {
-			w := sess.windows[id]
-			label := w.Name
-			if label == "" {
-				label = w.Title
-			}
-			out = append(out, WindowInfo{
-				Session:     sess.ID(),
-				SessionName: sess.Name(),
-				Window:      w.ID,
-				Pane:        w.Pane,
-				Label:       label,
-				Named:       w.Name != "",
-				Agent:       w.Agent,
-			})
+			out = append(out, sess.info(sess.windows[id]))
 		}
 	}
 	return out
+}
+
+func (s *Session) info(w *Window) WindowInfo {
+	label := w.Name
+	if label == "" {
+		label = w.Title
+	}
+	return WindowInfo{
+		Session:     s.ID(),
+		SessionName: s.Name(),
+		Window:      w.ID,
+		Pane:        w.Pane,
+		Label:       label,
+		Named:       w.Name != "",
+		Agent:       w.Agent,
+	}
+}
+
+// WindowOfPane describes the window with a pane.
+func (s *Server) WindowOfPane(pane PaneID) (WindowInfo, bool) {
+	sess, ok := s.SessionForPane(pane)
+	if !ok {
+		return WindowInfo{}, false
+	}
+	return sess.info(sess.windows[sess.panes[pane]]), true
 }
 
 // Agents is Windows limited to those with an agent.

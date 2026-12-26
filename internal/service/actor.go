@@ -41,7 +41,9 @@ func (s *Service) Run(ctx context.Context) error {
 	defer s.answers.stop()
 	defer s.replies.stop()
 	defer s.prompts.stop()
+	defer s.jobs.stop()
 	s.persist.restore()
+	s.jobs.restore(s.persist.loadJobs())
 	for !s.lifecycle.done() {
 		select {
 		case <-ctx.Done():
@@ -86,9 +88,12 @@ func (s *Service) Run(ctx context.Context) error {
 			s.agentWork("as a process ended", s.life.takeEnded)
 		case <-s.reconcile.due():
 			s.agentWork("reading the screens", s.reconcile.tick)
+		case <-s.jobs.due():
+			s.agentWork("minding their jobs", s.jobs.tick)
 		}
 		publishing := stage.Publish.Begin()
 		s.agentWork("showing them", s.followAgents)
+		s.agentWork("minding their jobs", s.jobs.refresh)
 		s.publish()
 		publishing.End()
 	}
@@ -107,6 +112,7 @@ func (s *Service) handle(req request) {
 		s.steps.unfollow(req.client)
 		s.promptTurns.unfollow(req.client)
 		s.asks.close(req.client)
+		s.jobs.unfollow(req.client)
 		s.agents.unreachable(req.client)
 		s.replies.unreachable(req.client)
 		if old := s.clients.detach(req.client, nil); old != 0 {
@@ -148,6 +154,12 @@ func (s *Service) handle(req request) {
 				}
 				// Its result may come later, once the agent is ready.
 				s.prompts.start(req.client, c, reply)
+			})
+			return
+		case domain.ShowJob:
+			// It can wait until the job is over.
+			s.agentRequest("showing a job", req, func(reply func(domain.Result)) {
+				s.jobs.show(req.client, c, reply)
 			})
 			return
 		}
@@ -212,6 +224,12 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			err = errAgentsFailed
 		}
 		return domain.Result{Err: err}
+	case domain.GiveJob, domain.EndJob, domain.DropJob, domain.ListJobs:
+		var res domain.Result
+		if s.agentWork("changing a job", func() { res = s.jobs.run(cmd) }) {
+			return domain.Result{Err: errAgentsFailed}
+		}
+		return res
 	case domain.PastAgents:
 		past := s.past.tell()
 		// Whoever asks is back, and needs no telling.
@@ -463,6 +481,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.answers.forget(exit.Pane)
 	s.replies.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
+	s.jobs.forget(exit.Pane)
 	s.clients.outdate(exit.Pane)
 	s.steps.closing(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
@@ -564,6 +583,9 @@ func (s *Service) markDirty(id domain.SessionID) {
 }
 
 func (s *Service) publish() {
+	if s.jobs.takeChanged() {
+		s.persist.changed()
+	}
 	if len(s.dirty) == 0 && !s.listChanged {
 		return
 	}

@@ -98,6 +98,11 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.ShowWindow{Session: 2, Window: 3},
 		domain.TerminalFocus{Focused: true},
 		domain.PastAgents{},
+		domain.GiveJob{Pane: 7, Name: "button", Task: "add it", After: "api", From: 3},
+		domain.EndJob{From: 7, State: domain.JobStuck, Report: "which port?"},
+		domain.ListJobs{},
+		domain.ShowJob{Name: "api", Wait: true, From: 3},
+		domain.DropJob{Name: "api", From: 3},
 	}
 	if len(samples) != len(commands) {
 		t.Fatalf("%d samples for %d registered commands", len(samples), len(commands))
