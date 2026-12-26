@@ -142,6 +142,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 
 - An agent does its jobs one at a time, in the order they were given. While it
   works on one it cannot give any.
+- `done` and `stuck` are about the job that the agent was last given. To end an
+  older one that was stuck or stopped, name it: `floe job done --job api "On 8080"`.
 - One that comes to rest with its job open is reminded of it once. If it rests
   again, or its turn fails, it exits or its window closes, the job has
   `stopped`: floe cannot tell whether it is done.
@@ -149,7 +151,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   agent, which can still say that it is done, or give a job of the same name again,
   which takes its place.
 - While its agent waits for an answer a job `needs you`. floe types nothing into
-  the agent then, nor while it is `quiet`, nor for two minutes after someone typed there without sending it.
+  the agent then, nor while it is `quiet`, nor for two minutes after someone typed there without sending it. If you began to
+  type while the agent worked, the two minutes start when it comes to rest.
 - Jobs and reports are kept when floe restarts, the last 200 or so. Those not done
   by then have stopped, and floe does not start them again by itself.
 

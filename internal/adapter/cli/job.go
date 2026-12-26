@@ -31,10 +31,11 @@ Commands:
         done. An agent does its jobs one at a time, in the order they were
         given, and cannot give any while it works on one. A job takes the
         place of one with the same NAME that is stuck or stopped
-  done REPORT
+  done REPORT [--job JOB]
         say that this window's agent has done its job, and what whoever
-        goes on from it needs to know
-  stuck WHY
+        goes on from it needs to know. That is the job it was last given:
+        --job names an older one that was stuck or stopped
+  stuck WHY [--job JOB]
         say that this window's agent cannot go on with its job, and why
   list [--json]
         list the jobs: who does each, how far it is and for how long, the
@@ -136,6 +137,7 @@ func oneJob(r domain.Result) (domain.Job, error) {
 
 func (a *App) endJob(name string, state domain.JobState, what string, args []string) error {
 	flags := newFlags("job " + name)
+	job := flags.String("job", "", "the job, if not the one last given")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -147,7 +149,7 @@ func (a *App) endJob(name string, state domain.JobState, what string, args []str
 		if conn.here == 0 {
 			return fmt.Errorf("job %s only works inside a floe window (%s is not set)", name, PaneEnv)
 		}
-		j, err := conn.job(domain.EndJob{From: conn.here, State: state, Report: rest[0]})
+		j, err := conn.job(domain.EndJob{From: conn.here, Name: *job, State: state, Report: rest[0]})
 		if err != nil {
 			return err
 		}

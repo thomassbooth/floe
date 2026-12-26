@@ -88,7 +88,7 @@ func (s *promptService) enter(pane domain.PaneID) {
 			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
 			continue
 		}
-		s.activity.typedKeys(pane)
+		s.activity.sent(pane)
 		p.reply(domain.Result{PromptFollowed: p.follow && s.follow(p.client, pane, typed)})
 	}
 }

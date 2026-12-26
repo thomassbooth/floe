@@ -793,6 +793,8 @@ holds for any harness.
   over what is ready, reminds, stops and tells, always through `promptService`,
   and only into an agent that rests (`free`). A bug there is contained like any
   other work on agents.
+- `Jobs.handed` is the job each agent was last given. Its word, and its going on
+  after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a job being done, so only the agent's word
   makes it that. The waits before floe acts on a rest are `jobGrace` and, after
   someone interrupted the agent, `interruptedGrace`.
@@ -804,9 +806,13 @@ holds for any harness.
   that opener, for as long as both have a window.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
-  whose conversation is brought back can still end its job. Nothing is typed for
+  whose conversation is brought back can still end its job. All that
+  were not done have stopped, also those that were stuck, so nothing is typed for
   jobs from before a restart.
-- `ShowJob` with `Wait` is answered once the job is over. If the agent that gave
+- floe's own text would send what someone has written in the agent's window along
+  with it. `activityService` notes text that was typed and not sent, and `free` keeps
+  away from it for `draftGrace`.
+- `ShowJob` with `Wait` is answered once the job is over or stuck. If the agent that gave
   the job waited, it is not told again.
 
 ### The model of agents

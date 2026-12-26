@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // jobAgent writes a script that plays an agent which does each job it is
@@ -180,4 +181,115 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("└ ✓ css")
 	tm.mustFloe("kill-window", "-t", css)
 	tm.waitFor("└ ✓ server")
+}
+
+// giveTo gives the agent in a window a job and waits until it has read all of it.
+func (tm *term) giveTo(target, name, task string, nth int) {
+	tm.t.Helper()
+	tm.mustFloe("job", "give", target, task, "--name", name)
+	tm.waitUntil("the whole job "+name, func(string) bool {
+		return strings.Count(tm.mustFloe("read", "-t", target, "--scrollback"), "got: If you cannot") == nth
+	})
+}
+
+func TestAnAgentEndsTheJobItWasLastGiven(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 40)
+	tm.waitPrompts(1)
+	helper := startAgent(tm, "server", fakeAgent(t))
+	status := func(job string) string { return strings.SplitN(tm.mustFloe("job", "show", job), " for ", 2)[0] }
+
+	tm.giveTo(helper, "api", "Add the endpoint", 1)
+	if r := tm.floeIn(2, "job", "stuck", "which port?"); r.code != 0 {
+		t.Fatalf("stuck: %+v", r)
+	}
+	tm.giveTo(helper, "docs", "Write the docs", 2)
+	if got := status("api"); got != "api: stuck" {
+		t.Errorf("after its agent was given another job: %q", got)
+	}
+	if r := tm.floeIn(2, "job", "done", "Wrote them"); r.code != 0 || r.stdout != "The job \"docs\" is done.\n" {
+		t.Errorf("done: %+v", r)
+	}
+	// It says so again, which is not about the older one.
+	if r := tm.floeIn(2, "job", "done", "Wrote them"); r.code != 1 || !strings.Contains(r.stderr, "--job api") {
+		t.Errorf("done again: %+v", r)
+	}
+	if got := status("api"); got != "api: stuck" {
+		t.Errorf("after the other was done: %q", got)
+	}
+	if r := tm.floeIn(2, "job", "done", "--job", "api", "On 8080"); r.code != 0 || r.stdout != "The job \"api\" is done.\n" {
+		t.Errorf("done by name: %+v", r)
+	}
+}
+
+func TestAStuckJobStopsWhenFloeRestarts(t *testing.T) {
+	t.Parallel()
+	state, runtime := t.TempDir(), runtimeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.giveTo("1:1", "api", "Add the endpoint", 1)
+	if r := tm.floeIn(1, "job", "stuck", "which port?"); r.code != 0 {
+		t.Fatalf("stuck: %+v", r)
+	}
+	tm.killServer()
+	tm.waitExit()
+
+	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
+	again.waitPrompts(1)
+	again.typeLine(fakeAgent(t))
+	again.waitFor("fake agent ready")
+	again.mustFloe("agent", "prompt", "1:1", "something else", "--wait")
+	again.expectExit(5, "which port?", "job", "wait", "api", "--timeout", "1s")
+}
+
+func TestFloeLeavesADraftAloneThatWasBegunWhileItsAgentWorked(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	helper := startAgent(tm, "server", fakeAgent(t))
+	if r := tm.floeIn(1, "agent", "report", "working", "--kind", "fake"); r.code != 0 {
+		t.Fatalf("report: %+v", r)
+	}
+	if r := tm.floeIn(1, "job", "give", helper, "Add the endpoint", "--name", "api"); r.code != 0 {
+		t.Fatalf("give: %+v", r)
+	}
+	tm.mustFloe("wait-output", "-t", helper, "--match", "got: If you cannot", "--timeout", "10s")
+	tm.send("and then ")
+	tm.waitFor("and then")
+	if r := tm.floeIn(2, "job", "done", "Added"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+	if r := tm.floeIn(1, "agent", "report", "idle", "--kind", "fake"); r.code != 0 {
+		t.Fatalf("report: %+v", r)
+	}
+	tm.staysFor(time.Second, "the draft to be left alone", func() bool { return !strings.Contains(tm.screen(), "[floe]") })
+	// It tells the news once the draft is sent.
+	tm.send("stop\r")
+	tm.waitFor("got: and then stop")
+	tm.waitFor(`The job "api" you gave server is done.`)
+}
+
+func TestAJobThatStopsWithItsLeadGoneLeavesTheSidebar(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	lead, helper := startAgent(tm, "export", fakeAgent(t)), startAgent(tm, "server", fakeAgent(t))
+	if r := tm.floeIn(2, "job", "give", helper, "Add the endpoint", "--name", "api"); r.code != 0 {
+		t.Fatalf("give: %+v", r)
+	}
+	tm.mustFloe("wait-output", "-t", helper, "--match", "got: If you cannot", "--timeout", "10s")
+	tm.waitFor("0 of 1")
+	tm.mustFloe("kill-window", "-t", lead)
+	tm.waitUntil("the lead to be kept while there is a job", func(s string) bool {
+		return strings.Contains(s, "0 of 1") && !strings.Contains(s, "2 export")
+	})
+	// It rests, is reminded, and rests again.
+	tm.expectExit(124, "timed out", "job", "wait", "api", "--timeout", "15s")
+	tm.expectExit(5, "came to rest", "job", "wait", "api", "--timeout", "15s")
+	tm.waitUntil("the lead to be gone", func(s string) bool { return !strings.Contains(s, "0 of 1") })
+	tm.waitFor("server")
 }

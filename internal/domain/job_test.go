@@ -53,7 +53,7 @@ func (js *jobsAt) next(pane PaneID, want string) Job {
 
 func (js *jobsAt) end(pane PaneID, state JobState, report string) {
 	js.t.Helper()
-	if _, err := js.Finish(pane, state, report, js.tick()); err != nil {
+	if _, err := js.Finish(pane, "", state, report, js.tick()); err != nil {
 		js.t.Fatal(err)
 	}
 }
@@ -179,16 +179,20 @@ func TestARestartStopsWhatWasNotOver(t *testing.T) {
 		{ID: 3, Name: "a", State: JobDone, Report: "ok", Giver: lead, Agent: server},
 		{ID: 5, Name: "b", State: JobWorking, Begun: jobT0, Giver: lead, Agent: css},
 		{ID: 6, Name: "c", State: JobWaiting, After: 5, Giver: lead, Agent: server},
+		{ID: 7, Name: "s", State: JobStuck, Report: "which port?", Begun: jobT0, Giver: lead, Agent: Party{Pane: 4, Name: "docs"}},
 	}, js.tick())
 	got := js.List()
-	if got[0].State != JobDone || got[1].State != JobStopped || got[2].State != JobStopped {
+	if got[0].State != JobDone || got[1].State != JobStopped || got[2].State != JobStopped || got[3].State != JobStopped {
 		t.Fatalf("got %+v", got)
+	}
+	if why := got[3].Report; !strings.Contains(why, "restarted") || !strings.Contains(why, "which port?") {
+		t.Errorf("a stuck job stopped as %q", why)
 	}
 	if js.Open() || len(js.News(lead.Pane)) != 0 {
 		t.Fatal("something is still to come of jobs from before the restart")
 	}
 	js.end(css.Pane, JobDone, "finished after all")
-	if j := js.give("d", server, ""); j.ID != 7 {
+	if j := js.give("d", server, ""); j.ID != 8 {
 		t.Fatalf("ID %d is not new", j.ID)
 	}
 }
@@ -254,5 +258,62 @@ func TestWhichJobsBelongTogether(t *testing.T) {
 		if !c.Settled() {
 			t.Fatalf("nobody is left to settle the jobs of %q", c.Lead.Name)
 		}
+	}
+}
+
+func TestAnAgentsWordIsAboutTheJobItWasLastHanded(t *testing.T) {
+	js := newJobsAt(t)
+	finish := func(name, want string) {
+		t.Helper()
+		j, err := js.Finish(server.Pane, name, JobDone, "ok", js.tick())
+		switch {
+		case err == nil && j.Name != want:
+			t.Fatalf("it ended %q, want %q", j.Name, want)
+		case err != nil && !strings.Contains(err.Error(), want):
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	}
+	finish("", "no job")
+	api := js.give("api", server, "")
+	js.Begin(api.ID, js.tick())
+	js.end(server.Pane, JobStuck, "which port?")
+	docs := js.give("docs", server, "")
+	js.Begin(docs.ID, js.tick())
+	if js.Resume(api.ID, js.tick()) {
+		t.Fatal("an agent works on two jobs")
+	}
+	finish("", "docs")
+	finish("", "floe job done --job api")
+	if j, _ := js.Job(api.ID); j.State != JobStuck {
+		t.Fatalf("the older job is %s", j.State)
+	}
+	waits := js.give("waits", server, "api")
+	finish("waits", "has not begun")
+	finish("nothing", "no job \"nothing\"")
+	finish("api", "api")
+
+	// What comes after a job that was dropped is not about an older one either.
+	js.Begin(waits.ID, js.tick())
+	js.end(server.Pane, JobStuck, "how?")
+	more := js.give("more", server, "")
+	js.Begin(more.ID, js.tick())
+	if _, err := js.Drop("more", lead); err != nil {
+		t.Fatal(err)
+	}
+	finish("", "floe job done --job waits")
+}
+
+func TestAStoppedJobIsSettledOnceWhoeverGaveItIsGone(t *testing.T) {
+	js := newJobsAt(t)
+	js.Begin(js.give("api", server, "").ID, js.tick())
+	js.Closed(lead.Pane, js.tick())
+	js.Stop(1, "it rests", js.tick())
+	if !js.List()[0].Settled() {
+		t.Error("nobody is left to hear of it")
+	}
+	js.Give(Job{Name: "mine", Task: "x", Agent: css}, "", js.tick())
+	js.Stop(2, "it rests", js.tick())
+	if js.List()[1].Settled() {
+		t.Error("the user has yet to see to it")
 	}
 }

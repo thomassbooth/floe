@@ -20,14 +20,14 @@ func newInputService(server *domain.Server, host PaneHost, activity *activitySer
 func (i *inputService) sendKey(sess *domain.Session, id domain.WindowID, key domain.Key) error {
 	if id == 0 {
 		if w, ok := sess.Focused(); ok {
-			i.activity.typedKeys(w.Pane)
+			i.activity.drafts(w.Pane, w.Agent.State, key)
 			i.host.SendKey(w.Pane, key)
 		}
 		return nil
 	}
 	for _, w := range sess.Snapshot().Windows {
 		if w.ID == id {
-			i.activity.typedKeys(w.Pane)
+			i.activity.drafts(w.Pane, w.Agent.State, key)
 			i.host.SendKey(w.Pane, key)
 			return nil
 		}
@@ -48,7 +48,7 @@ func (i *inputService) sendMouse(sess *domain.Session, id domain.WindowID, ev do
 
 func (i *inputService) paste(sess *domain.Session, text string) {
 	if w, ok := sess.Focused(); ok {
-		i.activity.typedKeys(w.Pane)
+		i.activity.drafts(w.Pane, w.Agent.State, domain.Key{Text: text})
 		i.host.Paste(w.Pane, text)
 	}
 }
@@ -63,7 +63,7 @@ func (i *inputService) sendKeys(sess *domain.Session, c domain.SendKeys) error {
 	if w.Agent.State == domain.AgentBlocked && runsAgent(i.server, c.From) {
 		return domain.ErrOnlyUser
 	}
-	i.activity.typedKeys(w.Pane)
+	i.activity.drafts(w.Pane, w.Agent.State, c.Keys...)
 	for _, k := range c.Keys {
 		i.host.SendKey(w.Pane, k)
 	}
@@ -85,7 +85,7 @@ func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string
 	case !atPrompt:
 		return fmt.Errorf("%w, as a program is running in it; floe send-keys types into it anyway", errNotAtPrompt)
 	}
-	i.activity.typedKeys(w.Pane)
+	i.activity.sent(w.Pane)
 	i.host.Paste(w.Pane, line)
 	i.host.SendKey(w.Pane, domain.Key{Code: domain.KeyEnter})
 	return nil

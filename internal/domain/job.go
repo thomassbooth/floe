@@ -109,9 +109,16 @@ type Job struct {
 func (j Job) Over() bool { return j.State == JobDone || j.State == JobStopped }
 
 // Settled reports whether there is nothing left for anyone to do or decide: the
-// job is done, or it stopped and whoever gave it knows or has no window either.
+// job is done, or it stopped and whoever gave it knows or is gone. The user never
+// is, but has nothing to decide once the job's window has closed as well.
 func (j Job) Settled() bool {
-	return j.State == JobDone || j.State == JobStopped && (j.Heard || j.Agent.Pane == 0 && j.Giver.Pane == 0)
+	switch {
+	case j.State != JobStopped:
+		return j.State == JobDone
+	case j.Giver.IsUser():
+		return j.Heard || j.Agent.Pane == 0
+	}
+	return j.Heard || j.Giver.Pane == 0
 }
 
 // Status is State for people, or "needs you" or "quiet".
@@ -133,6 +140,10 @@ var ErrJobDropped = errors.New("the job was dropped")
 type Jobs struct {
 	jobs []Job // oldest first
 	last JobID
+	// handed is the job that each agent was last given to work on. Only that one
+	// can be meant by what the agent does, or says without naming a job. It stays
+	// when the job is dropped, as the agent still works on that and not on an older one.
+	handed map[PaneID]JobID
 }
 
 // List returns all jobs, oldest first.
@@ -147,11 +158,19 @@ func (js *Jobs) Open() bool {
 // then has stopped, as nobody knows how far it got, and nobody is told of it.
 func (js *Jobs) Restore(saved []Job, now time.Time) {
 	js.jobs = slices.Clone(saved)
+	js.handed = make(map[PaneID]JobID)
+	begun := make(map[PaneID]time.Time)
 	for i := range js.jobs {
 		j := &js.jobs[i]
 		js.last = max(js.last, j.ID)
-		if j.State == JobWaiting || j.State == JobWorking {
+		if pane := j.Agent.Pane; pane != 0 && !j.Begun.IsZero() && !j.Begun.Before(begun[pane]) {
+			js.handed[pane], begun[pane] = j.ID, j.Begun
+		}
+		switch j.State {
+		case JobWaiting, JobWorking:
 			j.to(JobStopped, "floe was restarted", now)
+		case JobStuck:
+			j.to(JobStopped, "floe was restarted while it was stuck: "+j.Report, now)
 		}
 		j.Heard = true
 	}
@@ -324,14 +343,22 @@ func (js *Jobs) Begin(id JobID, now time.Time) {
 	if j := js.at(id); j != nil && j.State == JobWaiting {
 		j.to(JobWorking, "", now)
 		j.Begun = now
+		if js.handed == nil {
+			js.handed = make(map[PaneID]JobID)
+		}
+		js.handed[j.Agent.Pane] = id
 	}
 }
 
-// Resume says that the agent of a stuck job works again, as someone helped it.
-func (js *Jobs) Resume(id JobID, now time.Time) {
-	if j := js.at(id); j != nil && j.State == JobStuck {
-		j.to(JobWorking, "", now)
+// Resume says that the agent of a stuck job works again, as someone helped it. It
+// reports false if the agent was handed another job since, and works on that.
+func (js *Jobs) Resume(id JobID, now time.Time) bool {
+	j := js.at(id)
+	if j == nil || j.State != JobStuck || js.handed[j.Agent.Pane] != id {
+		return false
 	}
+	j.to(JobWorking, "", now)
+	return true
 }
 
 // Remind says the agent was told that the job is still open.
@@ -349,8 +376,9 @@ func (js *Jobs) Stop(id JobID, why string, now time.Time) {
 }
 
 // Finish takes the word of the agent in pane that its job is done or that it is
-// stuck. One that stopped, or was stuck, can still be done.
-func (js *Jobs) Finish(pane PaneID, state JobState, report string, now time.Time) (Job, error) {
+// stuck. One that stopped, or was stuck, can still be done. Without a name it is
+// the job that the agent was last handed.
+func (js *Jobs) Finish(pane PaneID, name string, state JobState, report string, now time.Time) (Job, error) {
 	report = CleanAnswer(report)
 	switch {
 	case state != JobDone && state != JobStuck:
@@ -360,21 +388,40 @@ func (js *Jobs) Finish(pane PaneID, state JobState, report string, now time.Time
 	case report == "":
 		return Job{}, errors.New("say why you are stuck")
 	}
-	own, ok := js.working(pane)
-	if !ok {
-		for _, j := range slices.Backward(js.jobs) {
-			if pane != 0 && j.Agent.Pane == pane && !j.Begun.IsZero() && j.State != JobDone {
-				own, ok = j, true
-				break
-			}
-		}
-	}
-	if !ok {
-		return Job{}, errors.New("this window's agent has no job that is not done")
+	own, err := js.meant(pane, name)
+	if err != nil {
+		return Job{}, err
 	}
 	j := js.at(own.ID)
 	j.to(state, report, now)
 	return *j, nil
+}
+
+// meant finds the job that the agent in pane says something of.
+func (js *Jobs) meant(pane PaneID, name string) (Job, error) {
+	var open []Job // begun and not done, the newest first
+	for _, j := range slices.Backward(js.jobs) {
+		if pane == 0 || j.Agent.Pane != pane || j.State == JobDone {
+			continue
+		}
+		switch {
+		case !j.Begun.IsZero():
+			if name != "" && j.Name == name || name == "" && js.handed[pane] == j.ID {
+				return j, nil
+			}
+			open = append(open, j)
+		case name != "" && j.Name == name:
+			return Job{}, fmt.Errorf("the job %q has not begun", name)
+		}
+	}
+	switch {
+	case name != "":
+		return Job{}, fmt.Errorf("this window's agent has no job %q that is not done", name)
+	case len(open) == 0:
+		return Job{}, errors.New("this window's agent has no job that is not done")
+	}
+	return Job{}, fmt.Errorf("the job this window's agent was last given is done or was dropped. If you mean the one before, which is %s, name it: floe job done --job %s \"REPORT\"",
+		open[0].State, shellQuote(open[0].Name))
 }
 
 // Drop forgets a job. The agent in pane from can drop only those it gave.
@@ -480,6 +527,7 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 
 // Closed says that the window with pane has closed.
 func (js *Jobs) Closed(pane PaneID, now time.Time) {
+	delete(js.handed, pane)
 	for i := range js.jobs {
 		j := &js.jobs[i]
 		if j.Agent.Pane == pane {
