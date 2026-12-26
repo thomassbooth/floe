@@ -828,7 +828,8 @@ the end of a turn said, so it holds for any harness.
   together, `ui/jobs.go` places those agents in the sidebar and `ui/joblist.go` is the
   tab of `ctrl+b w`. A window remembers which agent opened it (`Window.OpenedBy`), also over a
   restart. An agent is placed under the one that gave it its last job, or else under
-  that opener, for as long as both have a window.
+  that opener, for as long as both have a window. The opener does not count for an agent
+  that leads others itself: whoever asks for an orchestrator is not whom it works for.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
   whose conversation is brought back can still end its job. All that

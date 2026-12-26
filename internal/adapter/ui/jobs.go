@@ -59,7 +59,8 @@ type placedJobs struct {
 }
 
 // placeJobs puts each agent under the one that gave it its last job, or else that
-// opened it, for as long as both have a window.
+// opened it, for as long as both have a window. One that leads others itself is not
+// under its opener: whoever asks for an orchestrator is not whom it works for.
 func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.WindowInfo) placedJobs {
 	agents := make(map[domain.PaneID]placedAgent)
 	var order []domain.PaneID
@@ -71,9 +72,18 @@ func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.Win
 	}
 	slices.Sort(order)
 	leads := make(map[domain.PaneID]domain.PaneID)
+	leading := make(map[domain.PaneID]bool)
+	for _, c := range crews {
+		leading[c.Lead.Pane] = true
+	}
+	for _, w := range agentsOf {
+		if _, here := agents[w.Pane]; here {
+			leading[w.OpenedBy] = true
+		}
+	}
 	for _, w := range agentsOf {
 		_, here := agents[w.Pane]
-		if _, ok := agents[w.OpenedBy]; ok && here {
+		if _, ok := agents[w.OpenedBy]; ok && here && !leading[w.Pane] {
 			follow(leads, w.Pane, w.OpenedBy)
 		}
 	}

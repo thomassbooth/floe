@@ -129,7 +129,7 @@ func TestAnAgentIsUnderTheOneThatOpenedIt(t *testing.T) {
 	c, jobs := crewDay(t, 160, 30)
 	c.event(domain.JobsChanged{})
 	list := slices.Clone(c.m.agents)
-	list[1].OpenedBy, list[2].OpenedBy, list[4].OpenedBy = 11, 11, 13
+	list[1].OpenedBy, list[2].OpenedBy, list[4].OpenedBy = 11, 11, 11
 	c.event(domain.AgentsChanged{Agents: list})
 	want := []string{
 		"",
@@ -159,6 +159,28 @@ func TestAnAgentIsUnderTheOneThatOpenedIt(t *testing.T) {
 			t.Errorf("%s is listed %d times:\n%s", name, n, strings.Join(c.sidebarText(), "\n"))
 		}
 	}
+}
+
+func TestAnOpenedAgentThatLeadsOthersIsOnItsOwn(t *testing.T) {
+	c, _ := crewDay(t, 160, 30)
+	c.event(domain.JobsChanged{})
+	list := slices.Clone(c.m.agents)
+	list[1].OpenedBy, list[2].OpenedBy, list[4].OpenedBy = 11, 11, 13
+	c.event(domain.AgentsChanged{Agents: list})
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export             30m",
+		"  │   read old exports",
+		"  └ ○ server                1m",
+		"",
+		"  • web                     1m",
+		"  │   find the toolbar",
+		"  │   find the icons",
+		"  └ ○ reviewer             40m",
+		"",
+		"  • fix login               8m",
+	)
 }
 
 func TestATreeOfJobsFitsALowTerminal(t *testing.T) {

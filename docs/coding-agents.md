@@ -254,7 +254,8 @@ What you see:
   done, such as `1 of 3`. They stay together once all is done, until
   their windows close. One that it only gave a job, without opening it, also leaves
   when it is given new jobs without that one. An agent that you gave a job yourself
-  stays where it was.
+  stays where it was. One that was opened by another but has no job from it, and opens agents or
+  gives jobs of its own, is a lead in its own right and not below the one that opened it.
 - Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
   back from: each job with its agent, how far it is, what came of it or
   what its agent asks, and what waits for it. Questions can be answered there too, and

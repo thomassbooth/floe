@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +184,52 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("└ ✓ button")
 	tm.mustFloe("kill-window", "-t", css)
 	tm.waitFor("└ ✓ api")
+}
+
+func TestAnOrchestratorThatAnAgentOpenedIsOnItsOwn(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("rename-window", "-t", "1:1", "export")
+	open := func(from int, name string) string {
+		r := tm.floeIn(from, "agent", "start", "--no-focus", "--name", name, "--", fakeAgent(t))
+		if r.code != 0 {
+			t.Fatalf("start %s: %+v", name, r)
+		}
+		target := strings.TrimSpace(r.stdout)
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		return target
+	}
+	open(1, "server")
+	open(1, "orchestrate")
+	tm.waitFor("└ ○ orchestrate")
+
+	css := open(3, "css")
+	nested := regexp.MustCompile(`[├└] \S orchestrate`)
+	alone := func(s string) bool {
+		return strings.Contains(s, "└ ○ server") && strings.Contains(s, " orchestrate ") && !nested.MatchString(s)
+	}
+	tm.waitUntil("the orchestrator on its own, with its helper", func(s string) bool {
+		return alone(s) && strings.Contains(s, "└ ○ css")
+	})
+	if r := tm.floeIn(3, "job", "give", css, "Add the button", "--name", "button"); r.code != 0 {
+		t.Fatalf("give: %+v", r)
+	}
+	tm.waitUntil("the count beside the orchestrator", func(s string) bool {
+		return alone(s) && strings.Contains(s, "0 of 1") && strings.Contains(s, " button ")
+	})
+	// It does not go back once its helper is gone.
+	tm.mustFloe("wait-output", "-t", css, "--match", "got: If you cannot", "--timeout", "10s")
+	if r := tm.floeIn(4, "job", "done", "Added"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+	tm.waitFor("└ ✓ button")
+	tm.mustFloe("kill-window", "-t", css)
+	tm.waitUntil("the orchestrator still on its own", func(s string) bool {
+		return alone(s) && !strings.Contains(s, " button ")
+	})
 }
 
 // giveTo gives the agent in a window a job and waits until it has read all of it.
