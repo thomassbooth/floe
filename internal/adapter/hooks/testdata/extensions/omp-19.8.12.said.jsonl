@@ -12,18 +12,22 @@
 {"child":"0-Explore","event":"tool_started","call":"u1","tool":"task"}
 {"event":"child_started","child":"0-Explore.0-Task","parent":"0-Explore","call":"u1","kind":"task","about":"Read the docs","background":false}
 {"conversation":"s1","event":"tool_ended","turn":"1","call":"t3","tool":"task"}
-{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed"}
 {"event":"child_ended","child":"0-Explore.0-Task","parent":"0-Explore","how":"interrupted"}
 {"child":"0-Explore","event":"tool_ended","call":"u1","tool":"task"}
 {"event":"child_ended","child":"0-Explore","how":"completed"}
+{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed","said":"The tests are surveyed."}
 {"conversation":"s1","event":"turn_started","turn":"2"}
-{"conversation":"s1","event":"turn_ended","turn":"2","how":"failed","why":"529 overloaded"}
+{"conversation":"s1","event":"tool_started","turn":"2","call":"t4","tool":"bash"}
+{"conversation":"s1","event":"tool_ended","turn":"2","call":"t4","tool":"bash"}
+{"conversation":"s1","event":"turn_ended","turn":"2","how":"completed","said":"I wait for the build."}
 {"conversation":"s1","event":"turn_started","turn":"3"}
-{"conversation":"s1","event":"asked","turn":"3","request":"p1","kind":"input","text":"Review the plan: Move the store"}
-{"conversation":"s1","event":"settled","request":"p1"}
-{"conversation":"s1","event":"turn_ended","turn":"3","how":"completed"}
+{"conversation":"s1","event":"turn_ended","turn":"3","how":"failed","why":"529 overloaded"}
 {"conversation":"s1","event":"turn_started","turn":"4"}
-{"conversation":"s1","event":"turn_ended","turn":"4","how":"interrupted"}
+{"conversation":"s1","event":"asked","turn":"4","request":"p1","kind":"input","text":"Review the plan: Move the store"}
+{"conversation":"s1","event":"settled","request":"p1"}
+{"conversation":"s1","event":"turn_ended","turn":"4","how":"completed"}
+{"conversation":"s1","event":"turn_started","turn":"5"}
+{"conversation":"s1","event":"turn_ended","turn":"5","how":"interrupted"}
 {"conversation":"s2","event":"started","dir":"/tmp"}
-{"conversation":"s2","event":"turn_started","turn":"5"}
-{"conversation":"s2","event":"turn_ended","turn":"5","how":"interrupted"}
+{"conversation":"s2","event":"turn_started","turn":"6"}
+{"conversation":"s2","event":"turn_ended","turn":"6","how":"interrupted"}

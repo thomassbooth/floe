@@ -64,8 +64,9 @@ export default function floe(omp) {
 		lead.work();
 	});
 	on("main", "agent_end", (event) => {
-		// While it only waits for work in the background, it rests.
-		if (!event.willContinue || event.awaitingAsyncWork) lead.rest(endOf(event.messages));
+		// A run that waits for work in the background goes on by itself once that
+		// is done, and ends as any other if the user will not wait.
+		if (!event.willContinue) lead.rest(endOf(event.messages));
 	});
 
 	on("any", "tool_execution_start", (event) => {

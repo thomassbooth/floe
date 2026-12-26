@@ -1128,7 +1128,18 @@ are no longer the same:
 
 - Pi's (1.11.0) `agent_end` can be followed by a retry, so its `agent_settled` ends a
   turn. Versions without that get no events at all, as their turns would never end.
-  Dialogs of extensions (`ui_prompt_start`) are the only thing Pi waits for.
+  Dialogs of extensions (`ui_prompt_start`) are the only thing Pi waits for. One
+  that confirms is a request for permission, as Pi has it too, about the call that
+  runs if there is only one. A screen that an extension draws itself (`custom`) is
+  left to the screen rules: Pi says the same for a viewer or a loader as for one
+  that asks.
+- Pi's `before_agent_start` has the prompt of a run, also one that an extension
+  sent (`pi.sendUserMessage`), and nothing comes for what is typed while it works.
+  Its `input` has both and says whose it is, so that tells the two apart and gives
+  a steer or a queued message as the last prompt.
+- The note at the start of a session is a message in Pi's session, and every
+  resume, reload or fork gets an extension anew. So it is given only when
+  `buildContextEntries` of the session, which is what the model gets, has none.
 - Pi has no subagents, but the package pi-subagents (0.91.0) does, and tells of them
   on Pi's event bus, as its `docs/observability.md` says. A run in the foreground
   has `task:subagent:lifecycle` for its start and end. One in the background has
@@ -1139,8 +1150,22 @@ are no longer the same:
   the agent's own description stands in otherwise. The background ones are Pi
   processes that load every extension again with `PI_SUBAGENT_CHILD=1`, in the
   window of the Pi that started them, so there floe's stays silent.
-- OMP's (19.8.12) `agent_end` says itself whether the run goes on. If it only waits for
-  background work it rests, as far as floe is concerned.
+- The package @tintinweb/pi-subagents (0.27.0) runs its agents as sessions in Pi's
+  own process, where floe's extension says nothing, as for any session but the
+  first. It tells of every one on the bus, as its README's "Events" says:
+  `subagents:started`, `subagents:completed` and `subagents:failed`, with the agent
+  that started a nested one. Nothing there says which call started an agent or
+  whether that waits for it, and the package's settings decide that too. So an
+  agent is taken to be waited for by the one `Agent` call that runs with its
+  description, until `subagents:created` says that it runs in the background, which
+  comes after the start, or before it for one that is queued. Those of a workflow
+  and those that no call fits are in the background. The end of Pi's session stops
+  them all.
+- OMP's (19.8.12) `agent_end` says itself whether the run goes on (`willContinue`),
+  also when all it waits for is work in the background (`awaitingAsyncWork`): a
+  job's result or a subagent then starts the next loop of the same run, and Esc
+  ends the run with an `agent_end` of its own. So only one without `willContinue`
+  ends the turn.
 - OMP runs a copy of the extension for each subagent, perhaps in a thread of its own,
   and `ctx.agent` says which. The start and the end of a subagent are on the event bus
   of the session that started it. A subagent is never asked for permission.

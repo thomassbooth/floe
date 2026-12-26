@@ -1,18 +1,27 @@
 {"on":"session_start","event":{"type":"session_start","reason":"startup"}}
 {"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"custom"}}
 {"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"custom"}}
+{"on":"input","event":{"type":"input","text":"Fix the login","source":"interactive"}}
 {"on":"before_agent_start","event":{"type":"before_agent_start","messageType":"user","prompt":"Fix the login"}}
 {"on":"agent_start","event":{"type":"agent_start"}}
 {"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_1","toolName":"bash","args":{"command":"make"}}}
 {"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"confirm","title":"Allow make?"}}
 {"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"confirm","title":"Allow make?"}}
 {"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_1","toolName":"bash","result":{"content":[]},"isError":false}}
+{"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"custom"}}
+{"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"custom"}}
+{"on":"ui_prompt_start","event":{"type":"ui_prompt_start","reason":"ui_prompt","kind":"select","title":"Which store?"}}
+{"on":"ui_prompt_end","event":{"type":"ui_prompt_end","reason":"ui_prompt","kind":"select","title":"Which store?"}}
+{"on":"input","event":{"type":"input","text":"Use the new store","source":"interactive","streamingBehavior":"steer"}}
+{"on":"input","event":{"type":"input","text":"Run the checks","source":"extension","streamingBehavior":"followUp"}}
 {"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}]}}
 {"on":"agent_start","event":{"type":"agent_start"}}
 {"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"user","content":"go on"},{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"It is"},{"type":"text","text":"two."}],"stopReason":"stop"}]}}
 {"on":"agent_settled","event":{"type":"agent_settled","aborted":false}}
 {"in":"another","id":"s9","on":"session_start","event":{"type":"session_start","reason":"startup"}}
 {"in":"another","id":"s9","on":"agent_start","event":{"type":"agent_start"}}
+{"on":"input","event":{"type":"input","text":"Check the mail","source":"extension"}}
+{"on":"before_agent_start","event":{"type":"before_agent_start","messageType":"user","prompt":"Check the mail"}}
 {"on":"agent_start","event":{"type":"agent_start"}}
 {"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"529 overloaded"}]}}
 {"on":"agent_settled","event":{"type":"agent_settled","aborted":false}}

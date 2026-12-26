@@ -78,12 +78,14 @@ func saidAt(line string) string {
 // extensibility/extensions/types.ts and task/session-observer-registry.ts say.
 // OMP 19.8.14 was seen to say what is in its script, and can be answered, and so
 // was Pi 1.11.0 with the package pi-subagents 0.91.0, whose runs Pi has no word for.
+// The script of the package @tintinweb/pi-subagents is shaped as its README's
+// "Events" and src/subagent-info.ts say.
 func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		h      Harness
 		script string
-	}{{piHarness, "pi-1.11.0"}, {piHarness, "pi-subagents-0.91.0"}, {ompHarness, "omp-19.8.12"}, {ompHarness, "omp-19.8.14"}} {
+	}{{piHarness, "pi-1.11.0"}, {piHarness, "pi-subagents-0.91.0"}, {piHarness, "pi-subagents-tintinweb-0.27.0"}, {ompHarness, "omp-19.8.12"}, {ompHarness, "omp-19.8.14"}} {
 		t.Run(tt.script, func(t *testing.T) {
 			dir := t.TempDir()
 			floe, said := filepath.Join(dir, "floe"), filepath.Join(dir, "said")
@@ -154,21 +156,30 @@ func TestPiSaysNothingOfItselfAsASubagent(t *testing.T) {
 
 func TestPiIsToldOfFloeOnceASession(t *testing.T) {
 	dir := t.TempDir()
-	const start, prompt, compact = `{"in":"%s","on":"session_start","event":{}}`, `{"in":"%[1]s","on":"before_agent_start","event":{"messageType":"user","prompt":"Go"}}`, `{"in":"%[1]s","on":"session_compact","event":{}}`
+	on := func(in, event, more string) string {
+		return fmt.Sprintf(`{"in":"%s",%s"on":"%s","event":{"messageType":"user","prompt":"Go"}}`, in, more, event)
+	}
+	start, prompt, end := on("a", "session_start", ""), on("a", "before_agent_start", ""), on("a", "session_shutdown", "")
+	const old, note = `"old":true,`, `{"type":"custom_message","customType":"floe","content":"You are in a window of floe","display":false}`
 	for name, tt := range map[string]struct {
 		lines []string
 		want  int
 	}{
-		"several prompts":   {[]string{start, prompt, prompt, prompt}, 1},
-		"after compaction":  {[]string{start, prompt, compact, prompt, prompt}, 2},
-		"no session of its": {[]string{prompt}, 0},
+		"several prompts":           {[]string{start, prompt, prompt, prompt}, 1},
+		"after compaction":          {[]string{start, prompt, on("a", "session_compact", `"entries":[],`), prompt, prompt}, 2},
+		"compaction that keeps it":  {[]string{start, prompt, on("a", "session_compact", ""), prompt}, 1},
+		"no session of its":         {[]string{prompt}, 0},
+		"resumed or reloaded":       {[]string{start, prompt, end, on("b", "session_start", ""), on("b", "before_agent_start", "")}, 1},
+		"resumed after compaction":  {[]string{start, prompt, end, on("b", "session_start", `"entries":[],`), on("b", "before_agent_start", "")}, 2},
+		"forked":                    {[]string{on("a", "session_start", `"id":"s2","entries":[`+note+`],`), on("a", "before_agent_start", `"id":"s2",`)}, 0},
+		"back to before it":         {[]string{start, prompt, on("a", "session_tree", `"entries":[],`), prompt}, 2},
+		"a Pi that keeps it unseen": {[]string{on("a", "session_start", old), on("a", "before_agent_start", old), on("a", "before_agent_start", old), on("a", "session_compact", old), on("a", "before_agent_start", old)}, 2},
 		// Another agent runs it so, in a window that is not its own.
 		"without a screen": {[]string{start, `{"in":"a","mode":"print","on":"before_agent_start","event":{"prompt":"Go"}}`}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			script, notes := filepath.Join(dir, "script"), filepath.Join(t.TempDir(), "notes")
-			text := strings.ReplaceAll(strings.ReplaceAll(strings.Join(tt.lines, "\n"), "%[1]s", "a"), "%s", "a")
-			if err := os.WriteFile(script, []byte(text), 0o644); err != nil {
+			script, notes := filepath.Join(t.TempDir(), "script"), filepath.Join(t.TempDir(), "notes")
+			if err := os.WriteFile(script, []byte(strings.Join(tt.lines, "\n")), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			runExtension(t, piHarness, script, "FLOE_PANE=1", "FLOE_BIN=/usr/bin/true", "NOTES="+notes)
@@ -242,6 +253,8 @@ func TestWhatExtensionsSayShowsWhatTheAgentDoes(t *testing.T) {
 		"pi-1.11.0": {
 			"started: idle turn 0",
 			"turn_started: working turn 1",
+			"asked: permission turn 1",
+			"settled: working turn 1",
 			"asked: input turn 1",
 			"settled: working turn 1",
 			"turn_ended: idle turn 1",
@@ -270,6 +283,29 @@ func TestWhatExtensionsSayShowsWhatTheAgentDoes(t *testing.T) {
 			"child_ended: working turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1",
 			"turn_ended: idle turn 2, Count the domain exited turn 1, Count the domain exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1",
 		},
+		"pi-subagents-tintinweb-0.27.0": {
+			"started: idle turn 0",
+			"turn_started: working turn 1",
+			"child_started: working turn 1, Count the domain working turn 1",
+			"child_started: working turn 1, Count the domain working turn 1, Count its tests working turn 1",
+			"child_ended: working turn 1, Count the domain working turn 1, Count its tests exited turn 1",
+			"child_ended: working turn 1, Count the domain exited turn 1, Count its tests exited turn 1",
+			"child_started: working turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent working turn 1",
+			"child_started: working turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent working turn 1, Read the docs working turn 1",
+			"turn_ended: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent working turn 1, Read the docs working turn 1",
+			"child_started: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent working turn 1, Read the docs working turn 1, Read the tests working turn 1",
+			"child_started: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent working turn 1, Read the docs working turn 1, Read the tests working turn 1, Survey the hooks working turn 1",
+			"child_ended: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent working turn 1, Read the docs working turn 1, Read the tests working turn 1, Survey the hooks exited turn 1",
+			"child_ended: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs working turn 1, Read the tests working turn 1, Survey the hooks exited turn 1",
+			"child_ended: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests working turn 1, Survey the hooks exited turn 1",
+			"child_ended: idle turn 1, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1, Survey the hooks exited turn 1",
+			"turn_started: working turn 2, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1, Survey the hooks exited turn 1",
+			"child_started: working turn 2, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests working turn 1, Survey the hooks exited turn 1",
+			"child_ended: working turn 2, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1, Survey the hooks exited turn 1",
+			"child_started: working turn 2, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1, Survey the hooks exited turn 1, Read the changelog working turn 1",
+			"child_ended: working turn 2, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1, Survey the hooks exited turn 1, Read the changelog exited turn 1",
+			"turn_ended: idle turn 2, Count the domain exited turn 1, Count its tests exited turn 1, Count the agent exited turn 1, Read the docs exited turn 1, Read the tests exited turn 1, Survey the hooks exited turn 1, Read the changelog exited turn 1",
+		},
 		"omp-19.8.12": {
 			"started: idle turn 0",
 			"turn_started: working turn 1",
@@ -279,19 +315,21 @@ func TestWhatExtensionsSayShowsWhatTheAgentDoes(t *testing.T) {
 			"tool_ended: working turn 1",
 			"child_started: working turn 1, Survey the tests working turn 1",
 			"child_started: working turn 1, Survey the tests working turn 1, Read the docs working turn 1",
-			"turn_ended: idle turn 1, Survey the tests working turn 1, Read the docs working turn 1",
-			"child_ended: idle turn 1, Survey the tests working turn 1, Read the docs exited turn 1",
-			"child_ended: idle turn 1, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"child_ended: working turn 1, Survey the tests working turn 1, Read the docs exited turn 1",
+			"child_ended: working turn 1, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"turn_ended: idle turn 1, Survey the tests exited turn 1, Read the docs exited turn 1",
 			"turn_started: working turn 2, Survey the tests exited turn 1, Read the docs exited turn 1",
-			"turn_ended: failed turn 2, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"turn_ended: idle turn 2, Survey the tests exited turn 1, Read the docs exited turn 1",
 			"turn_started: working turn 3, Survey the tests exited turn 1, Read the docs exited turn 1",
-			"asked: input turn 3, Survey the tests exited turn 1, Read the docs exited turn 1",
-			"settled: working turn 3, Survey the tests exited turn 1, Read the docs exited turn 1",
-			"turn_ended: idle turn 3, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"turn_ended: failed turn 3, Survey the tests exited turn 1, Read the docs exited turn 1",
 			"turn_started: working turn 4, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"asked: input turn 4, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"settled: working turn 4, Survey the tests exited turn 1, Read the docs exited turn 1",
 			"turn_ended: idle turn 4, Survey the tests exited turn 1, Read the docs exited turn 1",
 			"turn_started: working turn 5, Survey the tests exited turn 1, Read the docs exited turn 1",
 			"turn_ended: idle turn 5, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"turn_started: working turn 6, Survey the tests exited turn 1, Read the docs exited turn 1",
+			"turn_ended: idle turn 6, Survey the tests exited turn 1, Read the docs exited turn 1",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

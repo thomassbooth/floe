@@ -7,7 +7,9 @@
 // what came of an answer. One with "file" writes "text" to that, in the directory
 // ARTIFACTS, which the session has for its own. One with "until" is said again and
 // again until SAID has that so many "times". The answers are kept in REPLIES, and the messages
-// that go with a prompt in NOTES.
+// that go with a prompt in NOTES. The session by an "id" keeps those too, as Pi
+// does for whichever extension is given it next, until a line has the "entries"
+// that are left of it.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -19,6 +21,7 @@ const sessions = new Map();
 const { ARTIFACTS, NOTES, REPLIES, SAID } = process.env;
 let answers = false;
 const pending = new Map();
+const entries = new Map();
 
 // answer takes one as OMP does: the first for a request that is open, if it offers that.
 function answer(id, given, ok) {
@@ -64,15 +67,22 @@ for (const line of readFileSync(script, "utf8").trim().split("\n")) {
 	const { type, approvalId, reviewId } = said.event ?? {};
 	if (type?.endsWith("_requested")) pending.set(approvalId ?? reviewId, said.event);
 	if (type?.endsWith("_resolved")) pending.delete(approvalId ?? reviewId);
+	const id = said.id ?? "s1";
+	if (said.entries) entries.set(id, said.entries);
 	const key = said.in ?? "main";
 	if (!sessions.has(key)) sessions.set(key, open());
-	const sessionManager = { getSessionId: () => said.id ?? "s1", getArtifactsDir: () => ARTIFACTS ?? null };
+	const sessionManager = {
+		getSessionId: () => id,
+		getArtifactsDir: () => ARTIFACTS ?? null,
+		...(said.old ? {} : { buildContextEntries: () => [...(entries.get(id) ?? [])] }),
+	};
 	const ctx = { cwd: "/tmp", mode: said.mode ?? "tui", sessionManager, agent: said.agent, ...(answers && api) };
 	do {
 		for (const handler of sessions.get(key).get(said.on ?? `bus ${said.bus}`) ?? []) {
 			const got = handler(said.event ?? {}, ctx);
 			if (got?.message && said.on === "before_agent_start") {
 				if (NOTES) appendFileSync(NOTES, `${JSON.stringify(got.message)}\n`);
+				entries.set(id, [...(entries.get(id) ?? []), { type: "custom_message", ...got.message }]);
 				continue;
 			}
 			if (got !== undefined) throw new Error(`${said.on} got an answer: ${got}`);

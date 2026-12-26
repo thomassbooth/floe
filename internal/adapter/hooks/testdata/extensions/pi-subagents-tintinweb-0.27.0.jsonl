@@ -1,0 +1,47 @@
+{"on":"session_start","event":{"type":"session_start","reason":"startup"}}
+{"bus":"subagents:ready","event":{}}
+{"on":"before_agent_start","event":{"type":"before_agent_start","messageType":"user","prompt":"Count the files"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_1","toolName":"Agent","args":{"prompt":"Count the files of the domain","description":"Count the domain","subagent_type":"Explore","run_in_background":false}}}
+{"bus":"subagents:started","event":{"id":"a1","type":"Explore","description":"Count the domain","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:created","event":{"id":"a2","type":"general-purpose","description":"Count its tests","status":"running","depth":2,"parentAgentId":"a1","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:started","event":{"id":"a2","type":"general-purpose","description":"Count its tests","status":"running","depth":2,"parentAgentId":"a1","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:usage","event":{"id":"a2","type":"general-purpose","description":"Count its tests","depth":2,"parentAgentId":"a1","usage":{"input":10,"output":2}}}
+{"bus":"subagents:completed","event":{"id":"a2","type":"general-purpose","description":"Count its tests","status":"completed","depth":2,"completedAt":1798329601000,"result":"12","parentAgentId":"a1","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:completed","event":{"id":"a1","type":"Explore","description":"Count the domain","status":"completed","depth":1,"completedAt":1798329602000,"result":"40","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_1","toolName":"Agent"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_2","toolName":"Agent","args":{"prompt":"Count the files of the agent","description":"Count the agent","subagent_type":"Explore"}}}
+{"bus":"subagents:started","event":{"id":"a3","type":"Explore","description":"Count the agent","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:created","event":{"id":"a3","type":"Explore","description":"Count the agent","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0,"isBackground":true}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_2","toolName":"Agent"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_3","toolName":"Agent","args":{"prompt":"Read the docs","description":"Read the docs","subagent_type":"general-purpose","run_in_background":false}}}
+{"bus":"subagents:started","event":{"id":"a4","type":"general-purpose","description":"Read the docs","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:created","event":{"id":"a4","type":"general-purpose","description":"Read the docs","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0,"isBackground":true}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_3","toolName":"Agent"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_4","toolName":"Agent","args":{"prompt":"Read the tests","description":"Read the tests","subagent_type":"general-purpose"}}}
+{"bus":"subagents:created","event":{"id":"a5","type":"general-purpose","description":"Read the tests","status":"queued","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0,"isBackground":true}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_4","toolName":"Agent"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"Three are at it."}]}]}}
+{"on":"agent_settled","event":{"type":"agent_settled"}}
+{"bus":"subagents:started","event":{"id":"a5","type":"general-purpose","description":"Read the tests","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:workflow_started","event":{"id":"wf_1","name":"survey","status":"running","startedAt":1798329600000,"durationMs":0,"agentCount":0,"doneCount":0,"failedCount":0,"totalTokens":0,"totalToolCalls":0,"phaseLabel":"","toolCallId":"toolu_9"}}
+{"bus":"subagents:created","event":{"id":"a6","type":"Explore","description":"Survey the hooks","status":"running","depth":1,"workflowId":"wf_1","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:started","event":{"id":"a6","type":"Explore","description":"Survey the hooks","status":"running","depth":1,"workflowId":"wf_1","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:completed","event":{"id":"a6","type":"Explore","description":"Survey the hooks","status":"completed","depth":1,"completedAt":1798329603000,"workflowId":"wf_1","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:workflow_settled","event":{"id":"wf_1","name":"survey","status":"completed","startedAt":1798329600000,"completedAt":1798329603000,"durationMs":3000,"agentCount":1,"doneCount":1,"failedCount":0,"totalTokens":0,"totalToolCalls":0,"phaseLabel":""}}
+{"bus":"subagents:failed","event":{"id":"a3","type":"Explore","description":"Count the agent","status":"error","depth":1,"completedAt":1798329604000,"error":"529 overloaded","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:failed","event":{"id":"a4","type":"general-purpose","description":"Read the docs","status":"stopped","depth":1,"completedAt":1798329604000,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:completed","event":{"id":"a5","type":"general-purpose","description":"Read the tests","status":"completed","depth":1,"completedAt":1798329605000,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:completed","event":{"id":"a9","type":"Explore","description":"Never began","status":"completed","depth":1,"completedAt":1798329605000,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_5","toolName":"Agent","args":{"prompt":"And the benchmarks","description":"Count more","subagent_type":"Explore","resume":"a5","run_in_background":false}}}
+{"bus":"subagents:started","event":{"id":"a5","type":"general-purpose","description":"Read the tests","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:completed","event":{"id":"a5","type":"general-purpose","description":"Read the tests","status":"completed","depth":1,"completedAt":1798329606000,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_5","toolName":"Agent"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_6","toolName":"Agent","args":{"prompt":"Read the changelog","description":"Read the changelog","subagent_type":"Explore"}}}
+{"bus":"subagents:started","event":{"id":"a7","type":"Explore","description":"Read the changelog","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:created","event":{"id":"a7","type":"Explore","description":"Read the changelog","status":"running","depth":1,"startedAt":1798329600000,"durationMs":0,"toolUses":0,"isBackground":true}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_6","toolName":"Agent"}}
+{"on":"session_shutdown","event":{"type":"session_shutdown","reason":"new"}}
+{"bus":"subagents:failed","event":{"id":"a7","type":"Explore","description":"Read the changelog","status":"stopped","depth":1,"completedAt":1798329607000,"stopReason":"session_end","startedAt":1798329600000,"durationMs":0,"toolUses":0}}
+{"bus":"subagents:disposed","event":{}}
