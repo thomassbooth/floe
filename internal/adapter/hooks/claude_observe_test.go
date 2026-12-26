@@ -456,3 +456,104 @@ func TestASubagentsOwnSubagentIsKnownToBeIts(t *testing.T) {
 		})
 	}
 }
+
+// Hooks of an agent team, shaped after Claude Code's hooks reference and what
+// its changelog says of 2.1.290. None was recorded, as a team needs a login.
+const (
+	teamPrompt      = `{"session_id":"c","prompt_id":"p1","hook_event_name":"UserPromptSubmit","prompt":"Start a team"}`
+	teammatePre     = `{"session_id":"c","prompt_id":"p1","hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"tm","tool_input":{"name":"researcher","description":"Study the cache","prompt":"Look","subagent_type":"general-purpose"}}`
+	teammateStart   = `{"session_id":"c","prompt_id":"p1","hook_event_name":"SubagentStart","agent_id":"a1f","agent_type":"general-purpose"}`
+	teammateSpawned = `{"session_id":"c","prompt_id":"p1","hook_event_name":"PostToolUse","tool_name":"Agent","tool_use_id":"tm","tool_input":{"name":"researcher","description":"Study the cache","prompt":"Look","subagent_type":"general-purpose"},"tool_response":{"status":"teammate_spawned","agent_id":"a1f","teammate_id":"researcher@session-a1b2","name":"researcher"}}`
+	teamStop        = `{"session_id":"c","prompt_id":"p1","hook_event_name":"Stop","last_assistant_message":"The team is at work.","background_tasks":[{"id":"t9k","type":"teammate","status":"running","description":"researcher"}],"session_crons":[]}`
+	teammateIdle    = `{"session_id":"c","prompt_id":"p1","hook_event_name":"TeammateIdle","agent_id":"a1f","teammate_name":"researcher","team_name":"session-a1b2"}`
+	teamGone        = `{"session_id":"c","prompt_id":"p2","hook_event_name":"Stop","last_assistant_message":"Done.","background_tasks":[],"session_crons":[]}`
+)
+
+// The list of what runs behind a lead that rests names a teammate by its task,
+// which may not be the ID its hooks have, so it must not end the teammate.
+func TestATeammateWorksOnWhenItsLeadRests(t *testing.T) {
+	claude, _ := HarnessNamed("claude")
+	for name, hooks := range map[string][]string{
+		"started before its call ends": {teamPrompt, teammatePre, teammateStart, teammateSpawned, teamStop},
+		"started after its call ends":  {teamPrompt, teammatePre, teammateSpawned, teammateStart, teamStop},
+	} {
+		got := follows(t, claude, hooks...)
+		if want := "idle turn 1, Study the cache working turn 1"; got[len(got)-1] != want {
+			t.Errorf("%s: got\n%q\nwant at the end\n%q", name, got, want)
+		}
+	}
+}
+
+// A teammate takes one message after another. Each is a turn of work that ends
+// when it goes idle, and a team that is gone leaves none at work.
+func TestATeammateRestsBetweenMessages(t *testing.T) {
+	claude, _ := HarnessNamed("claude")
+	wantFollows(t, claude, []string{teamPrompt, teammatePre, teammateStart, teammateSpawned, teamStop, teammateIdle, teammateStart},
+		"working turn 1", "working turn 1, Study the cache working turn 1", "idle turn 1, Study the cache working turn 1",
+		"idle turn 1, Study the cache exited turn 1", "idle turn 1, Study the cache working turn 1")
+	got := follows(t, claude, teamPrompt, teammatePre, teammateStart, teammateSpawned, teamStop, teamGone)
+	if want := "idle turn 1, Study the cache exited turn 1"; got[len(got)-1] != want {
+		t.Errorf("a teammate outlives its team: got\n%q\nwant at the end\n%q", got, want)
+	}
+}
+
+// Hooks of an MCP server's form, shaped after Claude Code's hooks reference.
+const (
+	formBase   = `{"session_id":"c1","prompt_id":"p1","tool_name":"mcp__crm__find","tool_use_id":"x","hook_event_name":`
+	formAsked  = `{"session_id":"c1","prompt_id":"p1","hook_event_name":"Elicitation","mcp_server_name":"crm","message":"Which account?","mode":"form","requested_schema":{"type":"object","properties":{"account":{"type":"string"}}}}`
+	formGiven  = `{"session_id":"c1","prompt_id":"p1","hook_event_name":"ElicitationResult","mcp_server_name":"crm","action":"accept","content":{"account":"acme"},"mode":"form"}`
+	formRemind = formBase + `"Notification","notification_type":"elicitation_dialog","message":"Which account?"}`
+	linkAsked  = `{"session_id":"c1","prompt_id":"p1","hook_event_name":"Elicitation","mcp_server_name":"crm","message":"Please authenticate","mode":"url","url":"https://auth.example.com/login","elicitation_id":"e1"}`
+	linkGiven  = `{"session_id":"c1","prompt_id":"p1","hook_event_name":"ElicitationResult","mcp_server_name":"crm","action":"accept","mode":"url","elicitation_id":"e1"}`
+)
+
+// The form's own hooks come as it opens and as it is answered. The reminder is
+// seconds late, and the call goes on long after the answer.
+func TestAServersFormShowsFromWhenItOpensUntilItIsAnswered(t *testing.T) {
+	claude, _ := HarnessNamed("claude")
+	for name, hooks := range map[string][]string{
+		"a form":                  {formBase + `"UserPromptSubmit"}`, formBase + `"PreToolUse"}`, formAsked, formRemind, formGiven, formBase + `"PostToolUse"}`},
+		"a form declined":         {formBase + `"UserPromptSubmit"}`, formBase + `"PreToolUse"}`, formAsked, strings.Replace(formGiven, "accept", "decline", 1)},
+		"a link to open":          {formBase + `"UserPromptSubmit"}`, formBase + `"PreToolUse"}`, linkAsked, linkGiven, formBase + `"PostToolUse"}`},
+		"answered by a hook":      {formBase + `"UserPromptSubmit"}`, formBase + `"PreToolUse"}`, formAsked, formBase + `"Notification","notification_type":"elicitation_response","message":"sent"}`},
+		"a second form in a call": {formBase + `"UserPromptSubmit"}`, formBase + `"PreToolUse"}`, formAsked, formGiven, formAsked, formGiven},
+	} {
+		want := []string{"working turn 1", "input turn 1", "working turn 1"}
+		if name == "a second form in a call" {
+			want = append(want, "input turn 1", "working turn 1")
+		}
+		if got := follows(t, claude, hooks...); !slices.Equal(got, want) {
+			t.Errorf("%s: got\n%q\nwant\n%q", name, got, want)
+		}
+	}
+}
+
+func TestAServersFormShowsWhatItAsks(t *testing.T) {
+	in, err := ParseClaudeInput([]byte(formAsked))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ClaudeObservations(in)
+	if len(got) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	if ask, ok := got[0].What.(observed.Asked); !ok || ask.Kind != agent.Input || ask.Text != "Which account?" {
+		t.Errorf("got %+v", got[0].What)
+	}
+}
+
+// Before 2.1.290 the result gave a teammate's address in its team, which no hook
+// carries, and TeammateIdle did not say which teammate it was.
+func TestAnOlderTeamSaysNothingThatCannotBePlaced(t *testing.T) {
+	claude, _ := HarnessNamed("claude")
+	saysNothing(t, claude, `{"session_id":"c","hook_event_name":"TeammateIdle","teammate_name":"researcher","team_name":"session-a1b2"}`)
+	in, err := ParseClaudeInput([]byte(strings.Replace(teammateSpawned, `"agent_id":"a1f"`, `"agent_id":"researcher@session-a1b2"`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range ClaudeObservations(in) {
+		if _, ok := o.What.(observed.ChildDescribed); ok {
+			t.Errorf("it describes a child that no hook will name: %+v", o.What)
+		}
+	}
+}

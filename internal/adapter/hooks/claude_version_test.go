@@ -134,10 +134,12 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 		{"2.1.334", []string{"Interrupt"}},
 		{"2.1.99", []string{"Interrupt"}},
 		{"2.1.335-beta.1", []string{"Interrupt"}},
-		{"2.0.45", []string{"Interrupt"}},
-		{"2.0.44", []string{"PermissionRequest", "Interrupt"}},
-		{"2.0.42", []string{"PermissionRequest", "Interrupt", "SubagentStart"}},
-		{"", []string{"PermissionRequest", "Interrupt", "SubagentStart"}},
+		{"2.1.75", []string{"Interrupt", "Elicitation", "ElicitationResult"}},
+		{"2.1.32", []string{"Interrupt", "TeammateIdle", "Elicitation", "ElicitationResult"}},
+		{"2.0.45", []string{"Interrupt", "TeammateIdle", "Elicitation", "ElicitationResult"}},
+		{"2.0.44", []string{"PermissionRequest", "Interrupt", "TeammateIdle", "Elicitation", "ElicitationResult"}},
+		{"2.0.42", []string{"PermissionRequest", "Interrupt", "SubagentStart", "TeammateIdle", "Elicitation", "ElicitationResult"}},
+		{"", []string{"PermissionRequest", "Interrupt", "SubagentStart", "TeammateIdle", "Elicitation", "ElicitationResult"}},
 	} {
 		v := ParseClaudeVersion(tc.version + " (Claude Code)")
 		got, err := AddClaude(nil, v)
@@ -177,7 +179,7 @@ func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
 	installed, _ := AddClaude([]byte(mine), newest)
 	older := ParseClaudeVersion("2.0.44 (Claude Code)")
 	st, _ := ClaudeStatus(installed, older)
-	if st.Current() || !slices.Equal(st.Unsupported, []string{"PermissionRequest", "Interrupt"}) {
+	if st.Current() || !slices.Equal(st.Unsupported, []string{"PermissionRequest", "Interrupt", "TeammateIdle", "Elicitation", "ElicitationResult"}) {
 		t.Fatalf("status = %+v", st)
 	}
 	got, err := AddClaude(installed, older)

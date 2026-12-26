@@ -19,12 +19,16 @@ type claudeTool struct {
 	Background   bool   `json:"run_in_background"`
 }
 
-// claudeAgentResult is a finished foreground or launched background subagent.
+// claudeAgentResult is a finished foreground or launched background subagent,
+// or a teammate of an agent team that was started.
 type claudeAgentResult struct {
-	Status      string `json:"status"`
-	AgentID     string `json:"agentId"`
-	AgentType   string `json:"agentType"`
-	Description string `json:"description"`
+	Status  string `json:"status"`
+	AgentID string `json:"agentId"`
+	// TeammateAgentID is where a teammate has the ID that its hooks carry, since
+	// 2.1.290. Before that it held its address in the team, name@team.
+	TeammateAgentID string `json:"agent_id"`
+	AgentType       string `json:"agentType"`
+	Description     string `json:"description"`
 }
 
 type claudeBackgroundTask struct {
@@ -77,6 +81,10 @@ func ClaudeObservations(in ClaudeInput) []observed.Observation {
 				d.Background = true
 				say(observed.ChildDescribed{Child: res.AgentID, Details: d})
 				sayOfChild(res.AgentID, observed.Began{Kind: d.Kind, Call: d.Call})
+			case "teammate_spawned":
+				// It begins anew with each message it takes, which its own hooks say.
+				d.Background = true
+				say(observed.ChildDescribed{Child: res.AgentID, Details: d})
 			case "completed":
 				sayOfChild(res.AgentID, observed.Ended{Reason: agent.Finished})
 				say(observed.ChildDescribed{Child: res.AgentID, Details: d})
@@ -109,6 +117,9 @@ func ClaudeObservations(in ClaudeInput) []observed.Observation {
 			say(observed.StillWaits{Kind: agent.Permission, Text: in.Message})
 		case "elicitation_dialog", "elicitation_url_dialog":
 			say(observed.StillWaits{Kind: agent.Input, Text: in.Message})
+		case "elicitation_response", "elicitation_complete":
+			// Another hook may have answered, and then ElicitationResult does not run.
+			say(observed.Settled{Request: claudeForm})
 		case "":
 			// Older versions have only the message.
 			if strings.Contains(in.Message, "permission") {
@@ -116,13 +127,19 @@ func ClaudeObservations(in ClaudeInput) []observed.Observation {
 			}
 		}
 		return out
+	case "Elicitation":
+		say(observed.Asked{Request: claudeForm, Kind: agent.Input, Text: in.Message})
+		return out
+	case "ElicitationResult":
+		say(observed.Settled{Request: claudeForm})
+		return out
 	}
 
 	if in.AgentID != "" {
 		switch in.Event {
 		case "SubagentStart":
 			say(observed.Began{Kind: in.AgentType})
-		case "SubagentStop":
+		case "SubagentStop", "TeammateIdle":
 			say(observed.Ended{Reason: agent.Finished})
 		}
 		return out
@@ -161,6 +178,10 @@ func (in ClaudeInput) who() observed.Origin {
 // claudeAsks is the tool that asks the user a question.
 const claudeAsks = "AskUserQuestion"
 
+// claudeForm names what an MCP server asks the user to fill in or open. Claude
+// Code shows one at a time, and gives only some of them an ID.
+const claudeForm = "elicitation"
+
 // callID is the tool's name for versions that send no ID.
 func (in ClaudeInput) callID() agent.ToolCallID {
 	return agent.ToolCallID(cmp.Or(in.ToolUseID, in.ToolName))
@@ -188,6 +209,9 @@ func (in ClaudeInput) agentResult() (claudeAgentResult, bool) {
 	if !isClaudeAgentTool(in.ToolName) || json.Unmarshal(in.ToolResponse, &res) != nil {
 		return claudeAgentResult{}, false
 	}
+	if res.AgentID == "" && !strings.Contains(res.TeammateAgentID, "@") {
+		res.AgentID = res.TeammateAgentID
+	}
 	return res, res.AgentID != ""
 }
 
@@ -213,15 +237,25 @@ func (in ClaudeInput) stoppedAgent() (string, bool) {
 }
 
 // runningSubagents returns the IDs of those in the background. It reports false
-// when an older Claude Code does not say.
+// when an older Claude Code does not say, and while a teammate of an agent team
+// runs: that is listed by the ID of its task, which is not known to be the one
+// its hooks carry, so the list cannot be trusted to tell that it is gone.
 func (in ClaudeInput) runningSubagents() (ids []string, known bool) {
 	var tasks []claudeBackgroundTask
 	if in.BackgroundTasks == nil || json.Unmarshal(in.BackgroundTasks, &tasks) != nil {
 		return nil, false
 	}
 	for _, t := range tasks {
-		if t.Type == "subagent" && t.Status == "running" && t.ID != "" {
-			ids = append(ids, t.ID)
+		if t.Status != "running" {
+			continue
+		}
+		switch t.Type {
+		case "teammate":
+			return nil, false
+		case "subagent":
+			if t.ID != "" {
+				ids = append(ids, t.ID)
+			}
 		}
 	}
 	return ids, true

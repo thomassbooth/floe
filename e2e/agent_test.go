@@ -573,13 +573,13 @@ func TestAgentInstallGoesByTheVersionOfClaudeCode(t *testing.T) {
 		leftOut string
 		has     []string
 	}{
-		{"", `until "floe agent install NAME": claude`, "Added floe's hooks", "(PermissionRequest, Interrupt, SubagentStart), as floe could not tell the version", nil},
+		{"", `until "floe agent install NAME": claude`, "Added floe's hooks", "(PermissionRequest, Interrupt, SubagentStart, TeammateIdle, Elicitation, ElicitationResult), as floe could not tell the version", nil},
 		{"2.1.99", "claude hooks: out of date", "Added floe's hooks", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
 		{"2.1.99", "claude hooks: installed in", "already in", "(Interrupt), which Claude Code 2.1.99 does not know", events[:2]},
 		{"2.1.355", "claude hooks: out of date", "Added floe's hooks", "", events},
 		{"2.1.355", "claude hooks: installed in", "already in", "", events},
 		{"", "claude hooks: installed in", "already in", "", events},
-		{"2.0.44", "claude hooks: out of date", "Added floe's hooks", "(PermissionRequest, Interrupt), which Claude Code 2.0.44 does not know", events[:1]},
+		{"2.0.44", "claude hooks: out of date", "Added floe's hooks", "(PermissionRequest, Interrupt, TeammateIdle, Elicitation, ElicitationResult), which Claude Code 2.0.44 does not know", events[:1]},
 	} {
 		if err := putClaude(bin, step.version); err != nil {
 			t.Fatal(err)

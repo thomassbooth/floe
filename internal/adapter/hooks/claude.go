@@ -38,6 +38,9 @@ var claudeEvents = []claudeEvent{
 	{name: "Interrupt", since: release(2, 1, 335)},
 	{name: "SubagentStart", since: release(2, 0, 43)},
 	{name: "SubagentStop"},
+	{name: "TeammateIdle", since: release(2, 1, 33)},
+	{name: "Elicitation", since: release(2, 1, 76)},
+	{name: "ElicitationResult", since: release(2, 1, 76)},
 	{name: "SessionEnd"},
 }
 
