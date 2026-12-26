@@ -183,8 +183,12 @@ func (a *App) waitAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	win, _, err := conn.resolve(first(rest))
-	if *want == "exit" && errors.Is(err, script.ErrNoTarget) && byNumber(first(rest)) {
+	target := "."
+	if len(rest) == 1 {
+		target = rest[0]
+	}
+	win, _, err := conn.resolve(target)
+	if *want == "exit" && errors.Is(err, script.ErrNoTarget) && byNumber(target) {
 		return nil // closed before the wait began
 	}
 	if err != nil {
@@ -214,13 +218,6 @@ func describe(err error, win domain.WindowInfo, what string) error {
 		return &exitError{code: exitTimeout, err: fmt.Errorf("timed out waiting for %s %s", win.Target(), what)}
 	}
 	return &exitError{code: e.code, err: fmt.Errorf("%s: %w", win.Target(), e.err)}
-}
-
-func first(args []string) string {
-	if len(args) == 0 {
-		return ""
-	}
-	return args[0]
 }
 
 func (a *App) promptAgent(args []string) error {

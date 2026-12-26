@@ -276,6 +276,16 @@ func parseFlags(flags *flag.FlagSet, args []string) ([]string, error) {
 		}
 		return nil, usageErr(fmt.Errorf("%s: %w (%s)", flags.Name(), err, helpHint(flags)))
 	}
+	// Only here can "-t ''" be told from no -t at all, which means this window.
+	var err error
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "t" && f.Value.String() == "" {
+			err = usageErr(fmt.Errorf("%s: %w", flags.Name(), script.ErrEmptyTarget))
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
 	return flags.Args(), nil
 }
 
@@ -368,6 +378,9 @@ func (c *serverConn) resolve(target string) (domain.WindowInfo, []domain.WindowI
 		return domain.WindowInfo{}, nil, err
 	}
 	w, err := script.ResolveTarget(target, windows, script.Place{Pane: c.here, Recent: recent})
+	if errors.Is(err, script.ErrEmptyTarget) {
+		err = usageErr(err)
+	}
 	return w, windows, err
 }
 

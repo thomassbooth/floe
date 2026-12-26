@@ -126,6 +126,8 @@ func sessionName(flags interface{ Name() string }, flagged string, rest []string
 	switch {
 	case len(rest) > 1 || (len(rest) == 1 && flagged != ""):
 		return "", usageErr(fmt.Errorf("%s takes one session NAME, with -t or without", flags.Name()))
+	case len(rest) == 1 && rest[0] == "":
+		return "", usageErr(fmt.Errorf("%s: the session's name is empty", flags.Name()))
 	case len(rest) == 1:
 		return rest[0], nil
 	}

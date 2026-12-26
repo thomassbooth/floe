@@ -50,8 +50,9 @@ even when another window has focus, so a script in a background window
 never disturbs the one you are typing in. floe tells each program its
 window through `FLOE_PANE`. Run outside floe, a command acts on the
 focused window of the most recently used session, except that `send-keys`,
-`run`, `read` and `wait-output` need a target. Only `attach` and `new`
-start a server.
+`run`, `read` and `wait-output` need a target. An empty target, as from a
+shell variable that is not set, is refused rather than taken as this window.
+Only `attach` and `new` start a server.
 
 A command that fails says why on stderr and exits with a status that says
 how: 1 when something went wrong, such as no server or no such window; 2
