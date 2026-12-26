@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -73,12 +74,20 @@ func TestMain(m *testing.M) {
 func putProgram(path, body string) error {
 	const firstRun = "FLOE_TEST_FIRST_RUN"
 	script := "#!/bin/sh\n[ -z \"$" + firstRun + "\" ] || exit 0\n" + body
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+	if err := writeExecutable(path, []byte(script)); err != nil {
 		return err
 	}
 	cmd := exec.Command(path)
 	cmd.Env = append(os.Environ(), firstRun+"=1")
 	return cmd.Run()
+}
+
+// writeExecutable has no other test start a process meanwhile. That would hold
+// the file open for a moment, and Linux refuses to run one open for writing.
+func writeExecutable(path string, data []byte) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(path, data, 0o755)
 }
 
 func writeProgram(t *testing.T, path, body string) {
