@@ -3,6 +3,20 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.21.0](https://github.com/thomassbooth/floe/releases/tag/v0.21.0) - 2026-12-26
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.21.0 -->
+
+### Fixes
+* Keep the windows running when floe fails to prompt or answer an agent by @thomassbooth in https://github.com/thomassbooth/floe/pull/146
+* Keep what a crashed server logged when the next one starts by @thomassbooth in https://github.com/thomassbooth/floe/pull/147
+* Have saved files reach the disk before they replace the old ones by @thomassbooth in https://github.com/thomassbooth/floe/pull/148
+* Leave the last of several quick copies on the clipboard by @thomassbooth in https://github.com/thomassbooth/floe/pull/149
+* Recognize an agent that is a shell script however early floe looks by @thomassbooth in https://github.com/thomassbooth/floe/pull/150
+* Build floe with a Go free of known vulnerabilities by @thomassbooth in https://github.com/thomassbooth/floe/pull/152
+### Changes
+* Say how to contribute and how to report a security problem by @thomassbooth in https://github.com/thomassbooth/floe/pull/153
+
 ## [v0.20.0](https://github.com/thomassbooth/floe/releases/tag/v0.20.0) - 2026-12-25
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.20.0 -->
