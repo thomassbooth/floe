@@ -1,6 +1,6 @@
 ---
 name: floe
-description: Run dev servers, watchers, long builds and other coding agents in windows of the floe terminal multiplexer, where the user can see them. Use when FLOE_PANE is set, before you start any server (npm run dev, vite, python -m http.server), watcher or long build, even one only you need, and to name your window, read other windows or coordinate agents. Not for use outside floe.
+description: Run dev servers, watchers, long builds and other coding agents in windows of the floe terminal multiplexer, where the user can see them. Use when FLOE_PANE is set, before you start any server (npm run dev, vite, python -m http.server), watcher or long build, even one only you need, and to name your window, read other windows or coordinate agents. Use it too whenever the user wants other agents on the work, such as "share this between two agents", "split this up for a few agents" or "have codex review it", even if they do not mention floe. Not for use outside floe.
 ---
 
 <!-- Installed by floe: "floe agent install claude" keeps it up to date and "floe agent uninstall claude" removes it, so edits here are lost. -->
@@ -55,7 +55,11 @@ in the question. One that is busy answers when it gets to it.
 - **A window of its own** for what keeps running or the user would want to
   watch or use: a dev server, log or watcher, a long build or test run, or
   a program they must type into. Do this without being asked.
-- **An agent window** for another coding agent: see "Other agents".
+- **An agent window** for each agent the user asks for, also when they do not
+  mention floe: "share this between two agents" or "have codex review it" means
+  agents they can watch and talk to, not your own subagents. See "Other agents",
+  and "Jobs" when they share work. Use your own subagents when the user says
+  subagents, or for help nobody asked for.
 - **Your own tools** for the rest, such as quick commands and searches.
 
 Never start a server or watcher in the background of your own shell, with
@@ -153,9 +157,10 @@ floe agent list
 
 ## Jobs
 
-When the user asks for work to be shared between agents, give each a job rather
-than a prompt. floe hands a job over once its agent is free and the job before it
-is done, with that one's report, and tells you how each ends:
+When the user asks for work to be shared between agents, open an agent for each
+part and give it a job rather than a prompt. Start the kind of agent you are,
+unless the user names another. floe hands a job over once its agent is free and
+the job before it is done, with that one's report, and tells you how each ends:
 
 ```sh
 api=$(floe agent start --no-focus --name server -- claude)
@@ -171,6 +176,9 @@ floe job list
 - After giving jobs, do your own part or end your turn. You are told when a job is
   done, stuck or stopped, so do not poll. `floe job wait NAME` is for when you
   have to have a report before you can go on.
+- Once all are done, check the work as a whole and tell the user what came of it.
+  Leave the agents' windows open for the user to look into, until they say
+  otherwise.
 - If a job is stuck, help its agent with `floe agent prompt`, or ask the user.
   Stopped means it may not be done: look before you give it again under the same
   name.
@@ -187,5 +195,6 @@ floe job list
 - Without `-t` a command acts on your own window. For any other, pass the
   target a command printed, such as `work:3`; never guess it.
 - Close windows you opened when done, with `floe kill-window -t "$t"`, and
-  no others. A dev server the user may be using is not done. Never run `floe kill-server` or `floe kill-session` unless
-  the user asks.
+  no others. A dev server the user may be using is not done, nor is an agent you
+  gave a job. Never run `floe kill-server` or `floe kill-session` unless the
+  user asks.
