@@ -4,10 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"slices"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 )
 
 const defaultReadyTimeout = time.Minute
@@ -34,13 +38,28 @@ func (a *App) startAgent(args []string) error {
 	if *wait && *prompt == "" {
 		return usageErr(errors.New("agent start: --wait waits for the agent to finish with --prompt, so it needs one"))
 	}
-	program, err := programFor(command)
-	if err != nil {
+	if _, err := exec.LookPath(command[0]); err != nil {
 		return fmt.Errorf("agent start: %w", err)
 	}
 	where, err := absDir(*dir)
 	if err != nil {
 		return err
+	}
+	conn, err := a.connectServer()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	by, err := conn.own()
+	if err != nil {
+		return err
+	}
+	if command, err = conn.forHelper(command, by); err != nil {
+		return err
+	}
+	program, err := programFor(command)
+	if err != nil {
+		return fmt.Errorf("agent start: %w", err)
 	}
 	if *branch != "" {
 		tree, err := worktree.Ensure(where, *branch)
@@ -60,12 +79,7 @@ func (a *App) startAgent(args []string) error {
 		}
 	}
 
-	conn, err := a.connectServer()
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, By: conn.here}
+	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, By: by}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
 		return r.Err
@@ -94,6 +108,25 @@ func (a *App) startAgent(args []string) error {
 	}
 	_, err = conn.prompt(win, domain.PromptAgent{Text: *prompt, Follow: *wait}, defaultStartTimeout, 0)
 	return err
+}
+
+// forHelper changes the command of an agent that another one, in the pane by,
+// starts to help it. Commands of an agent whose windows share a server are only
+// told apart once its first turn is over, and a helper's job is often done by then.
+func (c *serverConn) forHelper(command []string, by domain.PaneID) ([]string, error) {
+	kind, _ := harness.OfProgram(command[0])
+	h, known := hooks.HarnessNamed(kind.Name)
+	if by == 0 || !known || h.Alone == nil {
+		return command, nil
+	}
+	windows, _, err := c.windows()
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(windows, func(w domain.WindowInfo) bool { return w.Pane == by && w.Agent.Active() }) {
+		return h.Alone(command), nil
+	}
+	return command, nil
 }
 
 func notReadyHint(a domain.Agent) string {

@@ -18,6 +18,22 @@ var targetWindows = []domain.WindowInfo{
 	{Session: 2, SessionName: "a:b", Window: 7, Pane: 5, Label: "2"},
 }
 
+func TestATargetWithoutItsSessionIsNotGuessedAt(t *testing.T) {
+	lost := errors.New("nobody knows")
+	at := Place{Unknown: lost, Recent: 2}
+	for _, target := range []string{".", "1", ":1"} {
+		if w, err := ResolveTarget(target, targetWindows, at); !errors.Is(err, lost) {
+			t.Errorf("%q is %+v, %v", target, w, err)
+		}
+	}
+	if _, err := ResolveTarget("main:1", targetWindows, at); err != nil {
+		t.Error(err)
+	}
+	if _, err := ResolveTarget("main:99", targetWindows, at); !errors.Is(err, ErrNoTarget) {
+		t.Error(err)
+	}
+}
+
 func TestResolveTarget(t *testing.T) {
 	inMain := Place{Pane: 2, Recent: 2}
 	outside := Place{Recent: 2}

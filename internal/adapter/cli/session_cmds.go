@@ -235,7 +235,11 @@ func (a *App) killSession(args []string) error {
 // the most recently used.
 func (c *serverConn) onSession(name string, cmd domain.Command) domain.Result {
 	if name == "" {
-		return Request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
+		here, err := c.own()
+		if err != nil {
+			return domain.Result{Err: err}
+		}
+		return Request(c.client, domain.Scripted{Pane: here, Command: cmd})
 	}
 	s, err := c.session(name)
 	if err != nil {

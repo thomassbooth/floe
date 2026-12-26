@@ -120,7 +120,11 @@ func (a *App) sendKeys(args []string) error {
 		if err != nil {
 			return err
 		}
-		return Request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.SendKeys{Keys: keys, From: c.here}}).Err
+		from, err := c.own()
+		if err != nil {
+			return err
+		}
+		return Request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.SendKeys{Keys: keys, From: from}}).Err
 	})
 }
 

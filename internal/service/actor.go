@@ -204,6 +204,8 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			res.Session = recent.ID()
 		}
 		return res
+	case domain.FindConversation:
+		return s.findConversation(c.Conversation)
 	case domain.ListSessions:
 		return domain.Result{Sessions: s.server.Infos()}
 	case domain.CreateSession:

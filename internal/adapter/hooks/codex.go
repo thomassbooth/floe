@@ -1,10 +1,15 @@
 package hooks
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 )
 
 // CodexCommand is ClaudeCommand for Codex. It asks for no window, as Codex's
@@ -129,3 +134,25 @@ func ReadCodexStatus(path string) (Status, error) { return readStatus(path, Code
 // all with the environment of the one that happened to start it, so only their
 // conversation tells whose they are.
 func CodexShared(args []string) bool { return slices.Contains(args, "app-server") }
+
+const codexNoDaemon = "--no-daemon"
+
+// codexAlone leaves a Codex alone that does not know the option, as it would not
+// start with it.
+func codexAlone(command []string) []string {
+	for _, arg := range command[1:] {
+		if name, _, _ := strings.Cut(arg, "="); name == codexNoDaemon || name == "--remote" {
+			return command
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), codexHelpTimeout)
+	defer cancel()
+	help, err := exec.CommandContext(ctx, command[0], "--help").Output()
+	if err != nil || !bytes.Contains(help, []byte(codexNoDaemon)) {
+		return command
+	}
+	return slices.Insert(slices.Clone(command), 1, codexNoDaemon)
+}
+
+// codexHelpTimeout allows for macOS scanning a program that is new to it.
+const codexHelpTimeout = 10 * time.Second

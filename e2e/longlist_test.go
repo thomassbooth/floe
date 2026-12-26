@@ -2,23 +2,25 @@ package e2e
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 )
 
-// waitWholeBox waits for the overlay with title to show row, and checks that
-// its keys are not cut off.
+// waitWholeBox waits for the overlay with title to show row, and its keys whole. The
+// row can come first, as the screen is drawn from the top.
 func (tm *term) waitWholeBox(title, row, help string) {
 	tm.t.Helper()
-	tm.waitFor(title)
-	tm.waitFor(row)
-	lines := tm.lines()
-	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, title) })
-	end := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, help) })
-	if at < 0 || end < 0 || !strings.Contains(lines[end], "esc ") {
-		tm.t.Fatalf("the list is cut off:\n%s", tm.screen())
-	}
+	tm.waitUntil("a whole list "+title+" with "+row, func(s string) bool {
+		if !strings.Contains(s, title) || !strings.Contains(s, row) {
+			return false
+		}
+		for l := range strings.Lines(s) {
+			if strings.Contains(l, help) {
+				return strings.Contains(l, "esc ")
+			}
+		}
+		return false
+	})
 }
 
 func TestALongSessionListScrolls(t *testing.T) {

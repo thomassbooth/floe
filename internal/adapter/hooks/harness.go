@@ -30,6 +30,15 @@ type Harness struct {
 	// Shared reports whether a process with these arguments runs the hooks of
 	// several windows, so that its environment does not tell whose one is.
 	Shared func(args []string) bool
+	// ConversationEnv is the variable that tells a command which conversation of
+	// the agent ran it, for one with Shared.
+	ConversationEnv string
+	// Unplaced says when floe knows the window of such a conversation, and what
+	// the user can do about it.
+	Unplaced string
+	// Alone returns the arguments that start the agent without what Shared is
+	// about, given those to start it with.
+	Alone func(command []string) []string
 	// Between reports whether a process with these arguments stands between the
 	// agent and the shell of a hook that it runs.
 	Between func(args []string) bool
@@ -117,8 +126,12 @@ them first. If you skip that, type /hooks in Codex to do it later. It asks
 again only if the hooks change, which updating floe does not do by itself.
 Outside floe the hooks do nothing.
 `,
-		Read:   readCodex,
-		Shared: CodexShared,
+		Read:            readCodex,
+		Shared:          CodexShared,
+		ConversationEnv: "CODEX_THREAD_ID",
+		Unplaced: "Codex says so once its first turn is over, and never if it has full access to the disk or was started with options such as --sandbox. " +
+			"To have it known from the start, the user can type /title in Codex and add \"Thread ID\"",
+		Alone: codexAlone,
 	},
 	opencodeHarness,
 	kiloHarness,

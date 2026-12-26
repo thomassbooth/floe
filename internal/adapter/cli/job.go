@@ -111,7 +111,11 @@ func (a *App) giveJob(args []string) error {
 		if err != nil {
 			return err
 		}
-		j, err := conn.job(domain.GiveJob{Pane: win.Pane, Name: *name, Task: rest[1], After: *before, From: conn.here})
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
+		j, err := conn.job(domain.GiveJob{Pane: win.Pane, Name: *name, Task: rest[1], After: *before, From: from})
 		if err != nil {
 			return err
 		}
@@ -146,10 +150,14 @@ func (a *App) endJob(name string, state domain.JobState, what string, args []str
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
-		if conn.here == 0 {
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
+		if from == 0 {
 			return fmt.Errorf("job %s only works inside a floe window (%s is not set)", name, PaneEnv)
 		}
-		j, err := conn.job(domain.EndJob{From: conn.here, Name: *job, State: state, Report: rest[0]})
+		j, err := conn.job(domain.EndJob{From: from, Name: *job, State: state, Report: rest[0]})
 		if err != nil {
 			return err
 		}
@@ -252,7 +260,11 @@ func (a *App) showJob(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
-		j, err := conn.job(domain.ShowJob{Name: rest[0], From: conn.here})
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
+		j, err := conn.job(domain.ShowJob{Name: rest[0], From: from})
 		if err != nil {
 			return err
 		}
@@ -305,12 +317,16 @@ func (a *App) waitJob(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
 		interrupted := make(chan os.Signal, 1)
 		signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		defer signal.Stop(interrupted)
 		var r domain.Result
 		select {
-		case r = <-conn.client.Request(domain.ShowJob{Name: rest[0], Wait: true, From: conn.here}):
+		case r = <-conn.client.Request(domain.ShowJob{Name: rest[0], Wait: true, From: from}):
 		case <-after(*timeout):
 			return &exitError{code: exitTimeout, err: fmt.Errorf("timed out waiting for the job %q to be done", rest[0])}
 		case <-interrupted:
@@ -342,7 +358,11 @@ func (a *App) dropJob(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
-		j, err := conn.job(domain.DropJob{Name: rest[0], From: conn.here})
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
+		j, err := conn.job(domain.DropJob{Name: rest[0], From: from})
 		if err != nil {
 			return err
 		}
