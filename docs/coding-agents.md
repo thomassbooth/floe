@@ -240,9 +240,11 @@ What you see:
   in a terminal under 100 columns wide, so the windows keep room enough.
 - An agent that opened others with `floe agent start`, or gave them
   [jobs](scripting.md), has them below it in the sidebar as a
-  tree, whichever session they are in, each with the name of its job if it has one
-  and that is not the same as its own: `✓` done, `•` at work, `○` waiting for its
-  turn, such as `after api`, and `!` in red for one that is stuck. In place of how long it has worked, the one that gave them has how many are
+  tree, whichever session they are in, each named after its job if it has one:
+  `✓` done, `•` at work, `○` waiting for its turn, with the job it waits for in
+  place of its age, such as `← api`, and `!` in red for one that is stuck. One
+  that goes on by itself once its job is done has its own name again. In place of
+  how long it has worked, the one that gave them has how many are
   done, such as `1 of 3`. They stay together once all is done, until
   their windows close. One that it only gave a job, without opening it, also leaves
   when it is given new jobs without that one. An agent that you gave a job yourself

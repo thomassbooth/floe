@@ -147,8 +147,10 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 		}
 	}
 	tm.waitFor("0 of 2")
-	tm.waitFor("server  api")
-	tm.waitFor("└ ○ css     after api")
+	// Each is named after its job now, and the second says which it waits for.
+	tm.waitUntil("the jobs in the sidebar", func(s string) bool {
+		return strings.Contains(s, " api ") && strings.Contains(s, "└ ○ button") && strings.Contains(s, "← api")
+	})
 
 	// The fake agent rests after every line, and one that works on after it is
 	// stuck was helped, so it has to have read all of its job.
@@ -156,7 +158,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	if r := tm.floeIn(2, "job", "stuck", "Which port?"); r.code != 0 {
 		t.Fatalf("stuck: %+v", r)
 	}
-	tm.waitFor("├ ! server")
+	tm.waitFor("├ ! api")
 	tm.waitFor("1 stuck")
 	tm.send("\x02w")
 	tm.waitFor("Agents   Jobs")
@@ -168,7 +170,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	if r := tm.floeIn(2, "job", "done", "On 8080"); r.code != 0 {
 		t.Fatalf("done: %+v", r)
 	}
-	tm.waitFor("├ ✓ server")
+	tm.waitFor("├ ✓ api")
 	tm.waitFor("1 of 2")
 	tm.waitUntil("nothing to be stuck", func(s string) bool { return !strings.Contains(s, "1 stuck") })
 	tm.mustFloe("wait-output", "-t", css, "--match", "got: If you cannot", "--timeout", "10s")
@@ -178,9 +180,9 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	// They stay together until a window closes.
 	tm.waitFor("2 of the 2 jobs you gave are done.")
 	tm.waitFor("2 of 2")
-	tm.waitFor("└ ✓ css")
+	tm.waitFor("└ ✓ button")
 	tm.mustFloe("kill-window", "-t", css)
-	tm.waitFor("└ ✓ server")
+	tm.waitFor("└ ✓ api")
 }
 
 // giveTo gives the agent in a window a job and waits until it has read all of it.
