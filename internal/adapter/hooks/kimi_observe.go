@@ -144,7 +144,7 @@ func KimiObservations(in KimiInput) []observed.Observation {
 		switch {
 		case in.TaskKind == "question":
 			// Nothing tells of the answer. The screen does, once the dialog is gone.
-			say(observed.Asked{Request: agent.RequestID(in.TaskID), Kind: agent.Input, Text: in.Description})
+			say(observed.Asked{Request: agent.RequestID(in.TaskID), Kind: agent.Input, Text: in.Description, AnswerUnsaid: true})
 		case in.TaskKind == "agent" && !in.Detached:
 			// Only the task of a swarm's subagent has the ID of the subagent.
 			say(observed.ChildDescribed{Child: in.TaskID, Details: swarmDetails(in.Description)})
