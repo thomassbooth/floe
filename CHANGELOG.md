@@ -3,6 +3,13 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.22.1](https://github.com/thomassbooth/floe/releases/tag/v0.22.1) - 2026-12-26
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.22.1 -->
+
+### Changes
+* Show only the keys of use at the moment in copy mode by @thomassbooth in https://github.com/thomassbooth/floe/pull/159
+
 ## [v0.22.0](https://github.com/thomassbooth/floe/releases/tag/v0.22.0) - 2026-12-26
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.22.0 -->
