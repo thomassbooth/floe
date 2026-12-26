@@ -67,7 +67,7 @@ not-agents copilot
 | Setting | Values | Default |
 |---|---|---|
 | `agents` | names of programs, without their directory, to take for coding agents besides those floe knows, see [below](coding-agents.md) | none |
-| `animations` | `on` or `off`: windows glide into place, and agents at work spin in the sidebar | `on`, or `off` over SSH where frames can arrive late |
+| `animations` | `on` or `off`: windows glide into place | `on`, or `off` over SSH where frames can arrive late |
 | `dim-unfocused` | `on` or `off`: draw windows without focus dimmer | `off` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |

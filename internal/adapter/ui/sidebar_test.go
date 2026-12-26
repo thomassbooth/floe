@@ -120,9 +120,9 @@ func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
 		"",
 		"  work",
 		" ▌• refactor parser         3m",
-		"  ├ ✓ find callers of Lex",
-		"  ├ ? read the grammar tests",
-		"  └ • general-purpose",
+		"    ✓ find callers of Lex",
+		"    ? read the grammar tests",
+		"      general-purpose",
 		"  ? claude                 40s",
 		"  ✓ codex                   2h",
 		"", "", "", "", "", "", "", "", "", "", "",
@@ -196,7 +196,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	}
 	c.show(snap)
 	got := c.sidebarText()
-	if got[2] != "  • a window wi…the sidebar 5s" || got[3] != "  └ • look at eve…e repository" {
+	if got[2] != "  • a window wi…the sidebar 5s" || got[3] != "      look at every single fi…" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 	for y, line := range got {
@@ -228,16 +228,18 @@ func TestOnlyOneThatFailedHasALineToSayWhy(t *testing.T) {
 	}
 }
 
-func TestTheFocusedEntryDrawsWorkingMarkersAlike(t *testing.T) {
+func TestASubagentAtWorkIsQuieterThanAgents(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
-	scr := c.screen()
+	scr, th := c.screen(), c.m.theme
 	// Row 2 is the focused agent at work, and row 5 its working subagent.
-	agent, task := scr.CellAt(2, 2), scr.CellAt(4, 5)
-	if agent.Content != "•" || task.Content != "•" {
-		t.Fatalf("markers %q and %q:\n%s", agent.Content, task.Content, strings.Join(c.sidebarText(), "\n"))
+	if marker := scr.CellAt(2, 2); marker.Content != workingMarker || marker.Style.Fg != th.Accent {
+		t.Errorf("the agent's marker is %q in %v", marker.Content, marker.Style.Fg)
 	}
-	if task.Style.Fg != agent.Style.Fg {
-		t.Fatalf("the subagent's marker is %v, want %v like its agent's", task.Style.Fg, agent.Style.Fg)
+	if got := scr.CellAt(4, 5).Content; got != " " {
+		t.Errorf("the subagent has the marker %q", got)
+	}
+	if got := fgAt(scr, 6, 5); got != th.BarDim {
+		t.Errorf("the subagent is %v, want it dim", got)
 	}
 }
 
@@ -287,7 +289,7 @@ func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
 	}
 	c.show(snap)
 	got := c.sidebarText()
-	if got[3] != "  ├ ✗ find tests" || got[4] != "  └ ✓ run them" {
+	if got[3] != "    ✗ find tests" || got[4] != "    ✓ run them" {
 		t.Fatalf("subagents %q", got[3:5])
 	}
 	if cell := c.screen().CellAt(4, 3); cell.Style.Fg != c.m.theme.Error {
@@ -306,7 +308,7 @@ func TestASubagentsKindShowsOnlyWithoutADescription(t *testing.T) {
 		Tasks: []domain.Task{{Kind: "Explore", Description: "find tests", State: domain.AgentWorking}},
 	}
 	c.show(snap)
-	if got := c.sidebarText()[3]; got != "  └ • find tests" {
+	if got := c.sidebarText()[3]; got != "      find tests" {
 		t.Fatalf("subagent line %q", got)
 	}
 }
@@ -469,16 +471,16 @@ func TestSidebarAgesTickOnlyWhenTheyChange(t *testing.T) {
 	}
 }
 
-func TestTheAgesOfSubagentsTick(t *testing.T) {
+func TestTheAgeOfASubagentThatAsksTicks(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	for i := range snap.Windows {
 		snap.Windows[i].Agent = domain.Agent{}
 	}
 	snap.Windows[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-time.Hour),
-		Tasks: []domain.Task{{Description: "find tests", State: domain.AgentWorking, Since: sidebarNow.Add(-90 * time.Second)}}}
+		Tasks: []domain.Task{{Description: "find tests", State: domain.AgentBlocked, Since: sidebarNow.Add(-90 * time.Second)}}}
 	c.show(snap)
-	if got := c.sidebarText()[3]; got != "  └ • find tests            1m" {
+	if got := c.sidebarText()[3]; got != "    ? find tests            1m" {
 		t.Errorf("subagent %q", got)
 	}
 	c.m.sidebarDue = time.Time{}
@@ -488,48 +490,20 @@ func TestTheAgesOfSubagentsTick(t *testing.T) {
 	}
 }
 
-func TestOnlyAgentsAtWorkSpin(t *testing.T) {
+func TestAgentsAtWorkStandStill(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	c.m.animate = true
-	now := sidebarNow
-	c.m.now = func() time.Time { return now }
-	const agent, task = 2, 5 // the rows of those at work
-	var seen []string
-	// An age that goes on in between takes a tick of its own.
-	for now.Sub(sidebarNow) < spinnerStep*time.Duration(len(spinnerFrames)) {
-		scr := c.screen()
-		seen = append(seen, scr.CellAt(2, agent).Content)
-		if got := scr.CellAt(4, task).Content; got != seen[len(seen)-1] {
-			t.Errorf("the subagent shows %q beside its agent's %q", got, seen[len(seen)-1])
-		}
-		if asks, done := scr.CellAt(2, 6).Content, scr.CellAt(2, 7).Content; asks != blockedMarker || done != doneMarker {
-			t.Errorf("those not at work show %q and %q", asks, done)
-		}
-		c.m.sidebarDue = time.Time{}
-		c.m.tickSidebar()
-		if wait := c.m.sidebarDue.Sub(now); wait <= 0 || wait > spinnerStep {
-			t.Fatalf("the next frame is due in %v", wait)
-		}
-		now = c.m.sidebarDue
-	}
-	slices.Sort(seen)
-	if got := slices.Compact(seen); len(got) != len(spinnerFrames) {
-		t.Errorf("one turn showed only %q", got)
-	}
-
-	// Once none works, only ages tick.
-	now = sidebarNow
 	c.change(func(s *domain.Snapshot) {
-		for i := range s.Windows {
-			if s.Windows[i].ID == 2 {
-				s.Windows[i].Agent.State, s.Windows[i].Agent.Tasks = domain.AgentIdle, nil
-			}
-		}
+		// Without one that has asked for seconds, only minutes go on.
+		s.Windows = slices.DeleteFunc(s.Windows, func(w domain.WindowView) bool { return w.ID == 3 })
 	})
 	c.m.sidebarDue = time.Time{}
 	c.m.tickSidebar()
-	if want := sidebarNow.Add(time.Second); !c.m.sidebarDue.Equal(want) {
-		t.Errorf("due %v with none at work, want %v", c.m.sidebarDue, want)
+	if want := sidebarNow.Add(time.Minute); !c.m.sidebarDue.Equal(want) {
+		t.Errorf("due %v, want %v", c.m.sidebarDue, want)
+	}
+	if got := c.screen().CellAt(2, 2).Content; got != workingMarker {
+		t.Errorf("one at work shows %q", got)
 	}
 }
 
@@ -685,7 +659,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 		"",
 		"  play",
 		"  • claude                  5m",
-		"  └ • map the auth flow",
+		"      map the auth flow",
 		"  ○ claude                  1h",
 		"",
 		"  ops",

@@ -69,10 +69,10 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 			"",
 			"  floe",
 			" ▌• fix scroll              8m",
-			"  ├ • Explore how…ps its place",
-			"  ├ • Explore how…ts on redraw",
-			"  ├ ✓ find callers",
-			"  └ ✓ read the tests",
+			"      Explore how scrolling k…",
+			"      Explore how scrolling r…",
+			"    ✓ find callers",
+			"    ✓ read the tests",
 			"  ? sidebar ages            3m",
 			"  ○ pane sizes             40m",
 			"  ○ claude                  1d",
@@ -94,10 +94,10 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 		"",
 		"  floe",
 		" ▌• fix scroll              8m",
-		"  ├ • Explore how…ps its place",
-		"  ├ • Explore how…ts on redraw",
-		"  ├ ✓ find callers",
-		"  └ ✓ read the tests",
+		"      Explore how scrolling k…",
+		"      Explore how scrolling r…",
+		"    ✓ find callers",
+		"    ✓ read the tests",
 		"  ? sidebar ages            3m",
 		"  ○ 2 idle",
 		"",
@@ -117,7 +117,7 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 		"",
 		"  floe",
 		" ▌• fix scroll              8m",
-		"  └ • 2 working · 2 done",
+		"      2 working · 2 done",
 		"  ? sidebar ages            3m",
 		"  ○ 2 idle",
 		"  website",
@@ -156,7 +156,7 @@ func TestManyFinishedSubagentsAreCounted(t *testing.T) {
 			w.Agent.Tasks = append(w.Agent.Tasks, domain.Task{Description: fmt.Sprint("part ", i), State: domain.AgentIdle})
 		}
 	})
-	if got, want := c.sidebarText()[3:5], []string{"  ├ • still at it           2m", "  └ ✓ 4 done"}; !slices.Equal(got, want) {
+	if got, want := c.sidebarText()[3:5], []string{"      still at it", "    ✓ 4 done"}; !slices.Equal(got, want) {
 		t.Errorf("subagents %q, want %q", got, want)
 	}
 }
@@ -255,7 +255,7 @@ func TestAnAgentAtRestThatIsFocusedKeepsItsLine(t *testing.T) {
 
 func TestSubagentsThatNeedSomeoneAreCountedFirst(t *testing.T) {
 	c := sidebarClient(t, 120, 7)
-	if got := c.sidebarText(); !slices.Contains(got, "  └ ? 1 asking · 1 working · …") {
+	if got := c.sidebarText(); !slices.Contains(got, "    ? 1 asking · 1 working · …") {
 		t.Errorf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }

@@ -44,7 +44,7 @@ func TestZoomingOutShowsEveryAgentAndGoesToOne(t *testing.T) {
 	tm.zoomOut()
 	tm.waitFor("back to local")
 	t.Logf("zoomed out:\n%s", tm.screen())
-	for _, want := range []string{"▌ • local", "├ • map the code", "└ ✓ read the tests", "work ", "on workbox", "? api", "Allow rm?", "• refactor", "buildbox is not connected "} {
+	for _, want := range []string{"▌ • local", "      map the code", "    ✓ read the tests", "work ", "on workbox", "? api", "Allow rm?", "• refactor", "buildbox is not connected "} {
 		tm.find(want)
 	}
 	if s := tm.screen(); strings.Contains(s, "left-here") || strings.Contains(s, "╭") {
