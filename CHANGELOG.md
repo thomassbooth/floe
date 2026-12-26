@@ -3,6 +3,34 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.23.1](https://github.com/thomassbooth/floe/releases/tag/v0.23.1) - 2026-12-26
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.23.1 -->
+
+### Fixes
+* Refuse an empty window target instead of using this window by @thomassbooth in https://github.com/thomassbooth/floe/pull/168
+* Say when a sandbox keeps floe from its server by @thomassbooth in https://github.com/thomassbooth/floe/pull/171
+* Have floe commands from Codex act on its own window by @thomassbooth in https://github.com/thomassbooth/floe/pull/173
+### Changes
+* Name a job once when its agent is called the same by @thomassbooth in https://github.com/thomassbooth/floe/pull/166
+* Tell subagents from agents in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/167
+* Teach agents to give jobs and end their turn, in a guide any agent can follow by @thomassbooth in https://github.com/thomassbooth/floe/pull/169
+* Teach every agent to use floe when its hooks are installed by @thomassbooth in https://github.com/thomassbooth/floe/pull/170
+* Tell agents about floe once a session, not with each prompt by @thomassbooth in https://github.com/thomassbooth/floe/pull/172
+
+## [v0.23.0](https://github.com/thomassbooth/floe/releases/tag/v0.23.0) - 2026-12-26
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.23.0 -->
+
+### Changes
+* Keep agents from giving each other permission by @thomassbooth in https://github.com/thomassbooth/floe/pull/160
+* Give agents jobs that follow on from each other by @thomassbooth in https://github.com/thomassbooth/floe/pull/161
+* Show which agents work for which, and how far their jobs are by @thomassbooth in https://github.com/thomassbooth/floe/pull/162
+* Keep agents under the one that opened them until their windows close by @thomassbooth in https://github.com/thomassbooth/floe/pull/163
+* Share work between agents in floe windows without being told to use floe by @thomassbooth in https://github.com/thomassbooth/floe/pull/164
+### Fixes
+* Keep agents' jobs from being mixed up by @thomassbooth in https://github.com/thomassbooth/floe/pull/165
+
 ## [v0.22.1](https://github.com/thomassbooth/floe/releases/tag/v0.22.1) - 2026-12-26
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.22.1 -->
