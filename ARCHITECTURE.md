@@ -203,9 +203,12 @@ the screen itself, so a scrolled view stays on its text whatever the program
 prints, also once the history is full: the emulator says only how long that is,
 so `internal/adapter/terminal/history.go` counts the lines.
 
-`Text(pane, from, to)` copies text out of the history, which can be long. So it
-answers on a channel, the UI goes on meanwhile, and the server reads it off the
-actor and lets go of the pane every millisecond, as typing waits for that.
+`Text(pane, from, to)` copies text out of the history and `Search(pane, query)`
+finds some in it, which can take a while. So both answer on a channel, the UI goes
+on meanwhile, and the server reads the lines off the actor and lets go of the pane
+every millisecond, as typing waits for that. A client's next search ends the one
+before it, since one can come with each key typed, and of more than
+`domain.MaxMatches` only the newest are sent.
 
 An update is a `protocol.Patch`: how far the screen moved up, then the cells that
 differ, along with the pane's `PaneState`. It is made from the pane as it is when

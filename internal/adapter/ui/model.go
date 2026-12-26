@@ -42,6 +42,11 @@ type Backend interface {
 	// included, or with lines all of the rows they are on. The rows end where
 	// their text does. Lines no longer kept are left out.
 	Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History
+	// Search returns a channel for where query is on a pane's lines, or of a
+	// full-screen program on its screen, oldest first. Case is ignored unless
+	// query has a capital. A search still under way when the next one starts ends
+	// with domain.ErrSearchReplaced.
+	Search(id domain.PaneID, query string) <-chan domain.History
 }
 
 type (

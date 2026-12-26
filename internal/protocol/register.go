@@ -15,7 +15,7 @@ var (
 		Hello{}, Welcome{}, Ping{}, Pong{}, Apply{}, CommandRequest{}, CommandReply{},
 		Event{}, ScreenUpdate{}, Seen{},
 		GridRequest{}, GridReply{}, StateRequest{}, StateReply{},
-		TextRequest{}, HistoryReply{},
+		TextRequest{}, SearchRequest{}, HistoryReply{},
 		CanRecord{}, RecordRequest{}, RecordReply{}, Record{}, Recorded{},
 	}
 	commands = []domain.Command{

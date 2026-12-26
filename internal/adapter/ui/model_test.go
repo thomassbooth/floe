@@ -69,6 +69,13 @@ func (b *fakeBackend) Text(id domain.PaneID, from, to domain.Place, lines bool) 
 	return reply
 }
 
+func (b *fakeBackend) Search(id domain.PaneID, query string) <-chan domain.History {
+	b.asked = append(b.asked, fmt.Sprint("search ", id, " ", query))
+	reply := make(chan domain.History, 1)
+	b.histories = append(b.histories, reply)
+	return reply
+}
+
 func (b *fakeBackend) State(id domain.PaneID) (domain.PaneState, bool) {
 	st, ok := b.states[id]
 	return st, ok

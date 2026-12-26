@@ -137,7 +137,15 @@ type TextRequest struct {
 	Lines    bool
 }
 
-// HistoryReply answers a TextRequest.
+// SearchRequest asks where Query is on a pane's lines. It ends the search
+// before it.
+type SearchRequest struct {
+	ID    uint64
+	Pane  domain.PaneID
+	Query string
+}
+
+// HistoryReply answers a TextRequest or a SearchRequest.
 type HistoryReply struct {
 	ID      uint64
 	History domain.History
@@ -190,6 +198,7 @@ func (GridReply) message()      {}
 func (StateRequest) message()   {}
 func (StateReply) message()     {}
 func (TextRequest) message()    {}
+func (SearchRequest) message()  {}
 func (HistoryReply) message()   {}
 func (CanRecord) message()      {}
 func (RecordRequest) message()  {}

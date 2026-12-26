@@ -132,6 +132,14 @@ func (f *fakeLocal) Text(id domain.PaneID, from, to domain.Place, lines bool) <-
 	return reply
 }
 
+// Search answers as Text does.
+func (f *fakeLocal) Search(id domain.PaneID, query string) <-chan domain.History {
+	reply := make(chan domain.History, 1)
+	f.asked <- fmt.Sprint("search ", id, " ", query)
+	f.histories <- reply
+	return reply
+}
+
 type rig struct {
 	t      *testing.T
 	path   string
@@ -329,6 +337,34 @@ func TestTextComesOnceTheServiceHasIt(t *testing.T) {
 	}
 	if got := next(t, c.Text(1, from, to, false)); !errors.Is(got.Err, ErrLostServer) {
 		t.Errorf("after the loss got %+v, want ErrLostServer", got)
+	}
+}
+
+func TestSearchesReachTheServiceInOrder(t *testing.T) {
+	r := newRig(t, "build-1")
+	c, f := r.attach()
+	var replies []<-chan domain.History
+	for _, query := range []string{"e", "er", "err"} {
+		replies = append(replies, c.Search(1, query))
+	}
+	want := domain.History{Matches: []domain.Match{{Line: 7, From: 1, To: 3}, {Line: 900, From: 0, To: 2}}, More: true}
+	for i, asked := range []string{"search 1 e", "search 1 er", "search 1 err"} {
+		if got := next(t, f.asked); got != asked {
+			t.Fatalf("asked for %q, want %q", got, asked)
+		}
+		if i < 2 {
+			next(t, f.histories) <- domain.History{Err: domain.ErrSearchReplaced}
+		} else {
+			next(t, f.histories) <- want
+		}
+	}
+	for _, reply := range replies[:2] {
+		if got := next(t, reply); !errors.Is(got.Err, domain.ErrSearchReplaced) {
+			t.Errorf("got %+v, want ErrSearchReplaced", got)
+		}
+	}
+	if got := next(t, replies[2]); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

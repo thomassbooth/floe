@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/observed"
 )
@@ -55,6 +57,11 @@ type PaneHost interface {
 	// lines all of the rows they are on. It can be long, so the actor never calls
 	// it.
 	Text(id domain.PaneID, from, to domain.Place, lines bool) (string, bool)
+	// Search finds query on a pane's lines, or of a full-screen program on its
+	// screen, oldest first and up to domain.MaxMatches, the newest. more is set
+	// if there are others. Case is ignored unless query has a capital. It takes a
+	// while, so the actor never calls it, and stops early once ctx ends.
+	Search(ctx context.Context, id domain.PaneID, query string) (matches []domain.Match, more, ok bool)
 	// State describes a pane's history and input modes.
 	State(id domain.PaneID) (domain.PaneState, bool)
 	// Exited receives every pane whose process ended or could not start.

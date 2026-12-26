@@ -82,6 +82,9 @@ func (nowhere) Grid(domain.PaneID, int) (domain.Grid, bool) { return domain.Grid
 func (nowhere) Text(domain.PaneID, domain.Place, domain.Place, bool) <-chan domain.History {
 	return make(chan domain.History)
 }
+func (nowhere) Search(domain.PaneID, string) <-chan domain.History {
+	return make(chan domain.History)
+}
 func (nowhere) State(domain.PaneID) (domain.PaneState, bool) {
 	return domain.PaneState{}, false
 }
