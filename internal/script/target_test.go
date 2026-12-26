@@ -34,7 +34,7 @@ func TestResolveTarget(t *testing.T) {
 		{target: "3", at: inMain, pane: 3},
 		{target: ":3", at: inMain, pane: 3},
 		{target: ".", at: inMain, pane: 2},
-		{target: "", at: inMain, pane: 2},
+		{target: "", at: inMain, err: "is empty"},
 		// Outside floe a bare window is one of the most recent session.
 		{target: "1", at: outside, pane: 4},
 		{target: "x:y", at: outside, pane: 4},

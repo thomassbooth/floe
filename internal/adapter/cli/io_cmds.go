@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -186,7 +187,7 @@ func (c *serverConn) waitReady(win domain.WindowInfo) error {
 // target is the window -t names, else this one. Outside floe it must be
 // named, since whichever window has focus would be a guess.
 func (c *serverConn) target(target string) (domain.WindowInfo, error) {
-	w, _, err := c.resolve(target)
+	w, _, err := c.resolve(cmp.Or(target, "."))
 	return w, err
 }
 
@@ -209,6 +210,9 @@ func (a *App) readWindow(name string, args []string, positional bool) error {
 		return err
 	}
 	if len(rest) == 1 {
+		if rest[0] == "" {
+			return usageErr(fmt.Errorf("%s: %w", name, script.ErrEmptyTarget))
+		}
 		*target = rest[0]
 	}
 	if *lines < 0 {

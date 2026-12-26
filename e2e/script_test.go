@@ -184,6 +184,46 @@ func TestRenameAndKillWindowsFromTheCommandLine(t *testing.T) {
 	tm.waitExit()
 }
 
+// A script that lost the variable holding a target passes an empty one, which
+// must not close or type into the window the script itself is in.
+func TestAnEmptyTargetIsNotTheWindowTheCommandRunsIn(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+
+	for _, args := range [][]string{
+		{"send-keys", "-t", "", "echo oops", "enter"},
+		{"run", "-t", "", "echo oops"},
+		{"read", "-t", ""},
+		{"wait-output", "-t=", "--match", "x", "--timeout", "5s"},
+		{"rename-window", "-t", "", "oops"},
+		{"split-right", "-t", ""},
+		{"new-window", "-t", ""},
+		{"agent", "read", ""},
+		{"agent", "wait", "", "--timeout", "5s"},
+		{"agent", "prompt", "", "oops"},
+		{"job", "give", "", "oops", "--name", "oops"},
+		{"kill-session", "-t", ""},
+		{"kill-session", ""},
+		{"kill-window", "-t", ""},
+	} {
+		r := tm.floeIn(1, args...)
+		if r.code != 2 || !strings.Contains(r.stderr, "is empty") {
+			t.Errorf("floe %q: exit %d, %q; want exit 2 saying the target is empty", args, r.code, r.stderr)
+		}
+	}
+	tm.typeLine("echo still-$((1+1))")
+	tm.waitFor("still-2")
+	if s := tm.screen(); strings.Contains(s, "oops") {
+		t.Fatalf("nothing should reach the window:\n%s", s)
+	}
+	// Left out, the target is still the window the command runs in.
+	if r := tm.floeIn(1, "agent", "read"); r.code != 0 || !strings.Contains(r.stdout, "still-2") {
+		t.Fatalf("agent read without a target: exit %d, %q, %q", r.code, r.stdout, r.stderr)
+	}
+}
+
 func TestCommandsActOnTheWindowTheyRunIn(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)

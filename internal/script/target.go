@@ -12,6 +12,10 @@ import (
 // ErrNoTarget is wrapped by every error for a target that names no window.
 var ErrNoTarget = errors.New("no such window")
 
+// ErrEmptyTarget is for a target given as "". A script whose variable is unset
+// passes one, so it is not taken to mean the script's own window.
+var ErrEmptyTarget = errors.New("the target is empty, as when a shell variable is not set")
+
 // Place is where a script runs, for targets without a session.
 type Place struct {
 	// Pane is zero outside floe.
@@ -25,13 +29,16 @@ const TargetHelp = `A TARGET names a window:
   SESSION:WINDOW   a window of a session, such as main:2 or main:logs
   WINDOW           a window of this session (inside floe) or else of the
                    most recently used one, by number or name
-  . or nothing     this window, inside floe
+  . or left out    this window, inside floe; an empty TARGET is refused
 A window's name is the one it was given, or else its title.`
 
 // ResolveTarget finds the window a target names, by number first and then
 // by label; a label must name only one window of its session.
 func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain.WindowInfo, error) {
-	if target == "" || target == "." {
+	if target == "" {
+		return domain.WindowInfo{}, ErrEmptyTarget
+	}
+	if target == "." {
 		if at.Pane == 0 {
 			return domain.WindowInfo{}, errors.New("not inside floe, so there is no window to act on; name one as SESSION:WINDOW")
 		}
