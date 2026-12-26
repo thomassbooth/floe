@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -33,6 +34,12 @@ type CodexInput struct {
 	ToolUseID    string          `json:"tool_use_id"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
+	// PermissionMode is "bypassPermissions" where Codex may ask nobody.
+	PermissionMode string `json:"permission_mode"`
+	// Request and Status come with PostModelRequest: which kind of request to
+	// the model it was, and "completed", "failed" or "cancelled".
+	Request string `json:"kind"`
+	Status  string `json:"status"`
 }
 
 type codexToolInput struct {
@@ -40,6 +47,12 @@ type codexToolInput struct {
 	// Message is what a subagent is to do, and Target the one to close.
 	Message string `json:"message"`
 	Target  string `json:"target"`
+	// TaskName and AgentType are the short name and the role of a subagent.
+	// Only the second version of the tools for subagents has a name.
+	TaskName  string `json:"task_name"`
+	AgentType string `json:"agent_type"`
+	// Targets are the subagents to wait for.
+	Targets []string `json:"targets"`
 }
 
 // ParseCodexInput reads a hook's input.
@@ -96,18 +109,36 @@ func CodexObservations(in CodexInput) []observed.Observation {
 			say(observed.ChildAnnounced{Details: in.childDetails()})
 		}
 	case "PermissionRequest":
+		// It runs before Codex's own reviewer decides, which nothing here tells
+		// from a person. Only where no person may be asked is it known to be
+		// the reviewer, and a dialog that shows after all is seen on the screen.
+		if in.PermissionMode == "bypassPermissions" {
+			break
+		}
 		say(observed.Asked{Kind: agent.Permission, Text: "Codex needs your permission to use " + in.ToolName, Mark: in.callMark(), AnswerUnsaid: true})
 	case "PostToolUse":
 		if id := in.spawned(); id != "" {
 			say(observed.ChildDescribed{Child: id, Details: in.childDetails()})
 		}
-		if id := in.toolInput().Target; id != "" && in.calls("close_agent") {
-			// No SubagentStop comes of it.
+		// No SubagentStop comes of these.
+		ended := func(id string, how agent.ExitReason) {
 			child := who
 			child.Child = id
-			out = append(out, observed.Observation{Who: child, What: observed.Ended{Reason: agent.Stopped}})
+			out = append(out, observed.Observation{Who: child, What: observed.Ended{Reason: how}})
+		}
+		if id := in.toolInput().Target; id != "" && in.calls("close_agent") {
+			ended(id, agent.Stopped)
+		}
+		for _, w := range in.waited() {
+			ended(w.id, w.how)
 		}
 		say(observed.ToolEnded{Call: in.callID()})
+	case "PostModelRequest":
+		// No hook runs when a turn fails, and a request that failed may be made
+		// again, so from here on only the screen tells whether the turn goes on.
+		if in.Status == "failed" && in.AgentID == "" && in.Request != "background_compaction" {
+			say(observed.PromptTaken{EndUnsaid: true})
+		}
 	case "SubagentStop":
 		// It can be given more to do, which brings it back.
 		say(observed.Ended{Reason: agent.Finished})
@@ -165,8 +196,70 @@ func (in CodexInput) spawned() string {
 }
 
 // childDetails are of a subagent, which always goes on when the turn that
-// started it ends.
+// started it ends. Its kind is the role it was asked to have, which its own
+// hooks name too.
 func (in CodexInput) childDetails() observed.Details {
-	about, _, _ := strings.Cut(strings.TrimSpace(in.toolInput().Message), "\n")
-	return observed.Details{Call: in.callID(), About: about, Background: true}
+	t := in.toolInput()
+	about, _, _ := strings.Cut(strings.TrimSpace(t.Message), "\n")
+	return observed.Details{Call: in.callID(), Kind: strings.TrimSpace(t.AgentType), About: cmp.Or(about, t.TaskName), Background: true}
+}
+
+type codexWaited struct {
+	id  string
+	how agent.ExitReason
+}
+
+// waited returns the subagents that a call to wait for some found to be gone
+// for good, in the order they were asked for. One that completed says so
+// itself, and one that was interrupted is not in the answer. The second version
+// of the tool names none.
+func (in CodexInput) waited() []codexWaited {
+	var text string
+	var res struct {
+		Status map[string]json.RawMessage `json:"status"`
+	}
+	if !in.calls("wait_agent") || json.Unmarshal(in.ToolResponse, &text) != nil || json.Unmarshal([]byte(text), &res) != nil {
+		return nil
+	}
+	targets := in.toolInput().Targets
+	var out []codexWaited
+	for name, status := range res.Status {
+		// An agent can be listed by a path instead of its ID, which says whose
+		// the status is only if no other was waited for.
+		id := name
+		if !slices.Contains(targets, name) {
+			if len(targets) != 1 || len(res.Status) != 1 {
+				continue
+			}
+			id = targets[0]
+		}
+		if how, gone := codexGone(status); gone {
+			out = append(out, codexWaited{id, how})
+		}
+	}
+	slices.SortFunc(out, func(a, b codexWaited) int {
+		return cmp.Compare(slices.Index(targets, a.id), slices.Index(targets, b.id))
+	})
+	return out
+}
+
+// codexGone reads the status of a subagent: a word, or for one that failed
+// {"errored": why}.
+func codexGone(status json.RawMessage) (agent.ExitReason, bool) {
+	var word string
+	var with map[string]json.RawMessage
+	switch {
+	case json.Unmarshal(status, &word) == nil:
+		switch word {
+		case "shutdown":
+			return agent.Stopped, true
+		case "not_found":
+			return agent.ExitUnknown, true
+		}
+	case json.Unmarshal(status, &with) == nil:
+		if _, failed := with["errored"]; failed {
+			return agent.Crashed, true
+		}
+	}
+	return 0, false
 }

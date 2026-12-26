@@ -99,6 +99,14 @@ tool calls, questions, permission and subagents. What is different:
   the options that last longer are left to the window. So are edits, as Maki also makes
   one that only nearly fits the file, commands in the background, what a subagent asks,
   and whatever does not fit in the window.
+- **Codex** runs no hook at the end of a turn that fails, such as on a usage limit or
+  a lost connection. Once a request to its model has failed, floe goes by the screen
+  for when the turn is over, and shows it as done, not as failed. A subagent that
+  fails ends once the main agent waits for it. One that you interrupt stays listed
+  until Codex exits. So does one that the main agent stops with the newer tools for
+  subagents (`multi_agent_v2`). When Codex has its own reviewer decide on approvals,
+  the window still says it needs you until the command is over, unless Codex may ask
+  nobody at all.
 - **Copilot** runs no hook when you interrupt it, so floe goes by the screen for
   that. That you allowed something shows once the call is over, with the next one or
   on the screen. Its general-purpose subagents have no hooks.

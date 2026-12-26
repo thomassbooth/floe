@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -243,6 +244,84 @@ func TestCodexAnsweredOnItsScreenNoLongerAsks(t *testing.T) {
 	tm.does(1, "draw work")
 	tm.waitSidebar("  • codex")
 	t.Logf("answered:\n%s", tm.screen())
+}
+
+// Codex runs no hook at the end of a turn that fails, only one after each
+// request to its model, and a request that failed may be made again.
+func TestCodexWhoseTurnFailsIsNoLongerAtWork(t *testing.T) {
+	t.Parallel()
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.does(1, "draw rest")
+	tm.waitSidebar(" ▌○ codex")
+	tm.leaveWindow()
+	failed := func(attempt int) {
+		t.Helper()
+		tm.codexHook(1, fmt.Sprintf(`{"hook_event_name":"PostModelRequest","kind":"sampling","request_id":"r1","attempt_number":%d,"turn_id":"t1","model":"gpt-5","status":"failed","error":"stream disconnected before completion: reset","token_usage":null,"response_id":null}`, attempt))
+	}
+	tm.codexHook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+	tm.does(1, "draw work")
+	tm.waitSidebar("  • codex")
+	failed(1)
+	tm.staysFor(3*time.Second, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "codex  working") })
+	failed(2)
+	tm.does(1, "draw rest")
+	tm.waitSidebar("  ✓ codex")
+	t.Logf("failed:\n%s", tm.screen())
+
+	// The next turn ends by its hook, as ever.
+	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t2"}`)
+	tm.waitSidebar("  • codex")
+	tm.does(1, "draw work")
+	tm.codexHook(1, `{"hook_event_name":"Stop","turn_id":"t2"}`)
+	tm.does(1, "draw rest")
+	tm.waitSidebar("  ✓ codex")
+}
+
+// Codex runs no hook for a subagent whose turn fails, but tells the agent that
+// waits for it how it ended.
+func TestCodexsSubagentThatFailsIsOver(t *testing.T) {
+	t.Parallel()
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.does(1, "draw rest")
+	tm.waitSidebar(" ▌○ codex")
+	tm.leaveWindow()
+	tm.codexHook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+	tm.does(1, "draw work")
+	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c1","tool_input":{"message":"Survey the tests"}}`)
+	tm.codexHook(1, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c1","tool_input":{"message":"Survey the tests"},"tool_response":"{\"agent_id\":\"k1\",\"nickname\":\"Archimedes\"}"}`)
+	tm.codexHook(1, `{"hook_event_name":"SubagentStart","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
+	tm.waitSidebar("      Survey the tests")
+	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"multi_agent_v1wait_agent","tool_use_id":"c2","tool_input":{"targets":["k1"]}}`)
+	tm.codexHook(1, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"multi_agent_v1wait_agent","tool_use_id":"c2","tool_input":{"targets":["k1"]},"tool_response":"{\"status\":{\"k1\":{\"errored\":\"stream disconnected before completion\"}},\"timed_out\":false}"}`)
+	tm.codexHook(1, `{"hook_event_name":"Stop","turn_id":"t1"}`)
+	tm.does(1, "draw rest")
+	tm.waitSidebar("  ✓ codex")
+	tm.waitSidebar("    ✗ Survey the tests")
+	t.Logf("its subagent failed:\n%s", tm.screen())
+}
+
+// Codex runs its hook for a request before its own reviewer decides, and where
+// it may ask nobody, that is the only one who will.
+func TestCodexThatMayAskNobodyDoesNotNeedSomeone(t *testing.T) {
+	t.Parallel()
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.does(1, "draw rest")
+	tm.waitSidebar(" ▌○ codex")
+	tm.leaveWindow()
+	tm.codexHook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+	tm.does(1, "draw work")
+	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","permission_mode":"bypassPermissions","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"make"}}`)
+	tm.codexHook(1, `{"hook_event_name":"PermissionRequest","turn_id":"t1","permission_mode":"bypassPermissions","tool_name":"Bash","tool_input":{"command":"make","description":"Build"}}`)
+	tm.staysFor(3*time.Second, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "codex  working") })
+	if got := tm.shownNotifications(); len(got) > 0 {
+		t.Errorf("notified: %q", got)
+	}
+	// A dialog still counts, as someone is asked after all.
+	tm.does(1, "draw ask")
+	tm.waitSidebar("  ? codex")
 }
 
 // An agent that floe does not know reports no more than what state it is in.

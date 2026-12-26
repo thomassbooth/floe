@@ -117,7 +117,9 @@ Codex's hooks go in `$CODEX_HOME/hooks.json`, or else `~/.codex/hooks.json`.
 Codex runs them only once you trust them: at its next start it says "Hooks
 need review", where you pick "Trust all and continue", or look at them first.
 Type `/hooks` in Codex to do that later. Updating floe leaves them as they
-are, so it does not ask again.
+are, so it does not ask again. When a newer floe has one more hook,
+`floe agent status` says so, and after `floe agent install codex` Codex asks
+you to trust the new one.
 
 Codex shares one background server between its windows, whose hooks say which
 conversation they are about but not which window. From 0.176, Codex tells the

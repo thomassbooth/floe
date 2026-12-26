@@ -63,7 +63,8 @@ func parse(t *testing.T, data string) *node {
 
 func TestCodexGetsAHookForEachEventThatSaysSomething(t *testing.T) {
 	for _, event := range codexEvents {
-		if len(CodexObservations(CodexInput{Event: event, SessionID: "c1"})) == 0 {
+		// The one after a request to the model says something only of a failure.
+		if len(CodexObservations(CodexInput{Event: event, SessionID: "c1", Status: "failed"})) == 0 {
 			t.Errorf("%s says nothing", event)
 		}
 	}
