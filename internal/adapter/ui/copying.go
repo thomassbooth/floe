@@ -9,11 +9,24 @@ type copying struct {
 	busy bool
 	// next is what was copied since, of which only the last counts.
 	next *string
+	// turn counts what was copied, so that text which was asked for earlier but
+	// comes later does not take its place.
+	turn int
 }
 
 type copiedMsg struct{}
 
+func (c *copying) takeTurn() int {
+	c.turn++
+	return c.turn
+}
+
 func (c *copying) copy(text string) tea.Cmd {
+	c.takeTurn()
+	return c.send(text)
+}
+
+func (c *copying) send(text string) tea.Cmd {
 	if c.busy {
 		c.next = &text
 		return nil
@@ -29,5 +42,5 @@ func (c *copying) copied() tea.Cmd {
 	}
 	text := *c.next
 	c.next = nil
-	return c.copy(text)
+	return c.send(text)
 }

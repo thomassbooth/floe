@@ -1,10 +1,8 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -98,14 +96,37 @@ func selectedText(g domain.Grid, s selection) string {
 	return strings.Join(lines, "\n")
 }
 
-func wordAt(g domain.Grid, x, y int) (from, to int) {
-	isWord := func(x int) bool {
-		for x > 0 && g.At(x, y).Width == 0 {
-			x-- // the right half of a wide character
-		}
-		c := g.At(x, y).Content
-		return c != "" && !strings.ContainsAny(c, " \t\"'`()[]{}<>|,;")
+// charStart is x, or the left half of the wide character there.
+func charStart(g domain.Grid, x, y int) int {
+	x = max(x, 0)
+	for x > 0 && g.At(x, y).Width == 0 {
+		x--
 	}
+	return x
+}
+
+type cellKind int
+
+const (
+	blankCell cellKind = iota
+	// markCell is punctuation that words end at.
+	markCell
+	wordCell
+)
+
+func kindOf(g domain.Grid, x, y int) cellKind {
+	c := g.At(charStart(g, x, y), y).Content
+	switch {
+	case strings.TrimSpace(c) == "":
+		return blankCell
+	case strings.ContainsAny(c, "\"'`()[]{}<>|,;"):
+		return markCell
+	}
+	return wordCell
+}
+
+func wordAt(g domain.Grid, x, y int) (from, to int) {
+	isWord := func(x int) bool { return kindOf(g, x, y) == wordCell }
 	if !isWord(x) {
 		return x, x
 	}
@@ -133,17 +154,22 @@ func (m Model) drawSelection(scr uv.Screen, w domain.WindowView, shown domain.Gr
 	if s == nil || s.window != w.ID || s.empty() {
 		return
 	}
-	area := w.Content
-	// A slow machine can still have another part of the history on the screen.
-	late := 0
+	at := *s
 	if s.top != domain.Live {
-		late = shown.Top - s.top
+		// A slow machine can still have another part of the history on the screen.
+		late := shown.Top - s.top
+		at.anchor.Y -= late
+		at.head.Y -= late
 	}
+	m.highlight(scr, w.Content, at)
+}
+
+func (m Model) highlight(scr uv.Screen, area domain.Rect, s selection) {
 	for y := range area.H {
 		for x := range area.W {
 			cell := scr.CellAt(area.X+x, area.Y+y)
 			// Writing to the right half of a wide character would erase it.
-			if cell == nil || cell.Width == 0 || !s.covers(x, y+late, cell.Width) {
+			if cell == nil || cell.Width == 0 || !s.covers(x, y, cell.Width) {
 				continue
 			}
 			c := cell.Clone()
@@ -264,7 +290,7 @@ func (s *selecting) release(m *Model, _ tea.Mouse) tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	m.info = fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text))
+	m.info = copiedInfo(text)
 	return m.clipboard.copy(text)
 }
 

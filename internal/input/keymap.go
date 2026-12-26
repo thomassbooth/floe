@@ -57,8 +57,10 @@ func DefaultKeymap() Keymap {
 			{Name: "sidebar", Keys: []domain.Key{char('b')}, Action: ActionSidebar, Group: "Floe", Help: "sidebar"},
 			{Name: "theme", Keys: []domain.Key{char('t')}, Action: ActionThemePicker, Group: "Floe", Help: "theme"},
 			{Name: "copy-ip", Keys: []domain.Key{char('i')}, Action: ActionCopyAddress, Group: "Floe", Help: "copy IP"},
+			{Name: "copy-mode", Keys: []domain.Key{char('[')}, Action: ActionCopyMode, Group: "Floe", Help: "copy mode"},
 		},
 		Arrange: arrangeBindings(),
+		Copy:    copyBindings(),
 	}
 }
 
@@ -96,6 +98,35 @@ func arrangeBindings() []Binding {
 		{Name: "split-right", Keys: []domain.Key{char('|')}, Command: domain.SplitWindow{Dir: domain.Right}, Help: "split right"},
 		{Name: "split-down", Keys: []domain.Key{char('-')}, Command: domain.SplitWindow{Dir: domain.Down}, Help: "split down"},
 		{Name: "close", Keys: []domain.Key{char('x')}, Command: domain.CloseWindow{}, Help: "close"},
+	}
+}
+
+// copyBindings are as in vim and tmux. The status bar lists them in this order
+// and is seldom wide enough for all, so those needed most come first.
+func copyBindings() []Binding {
+	ctrl := func(r rune) domain.Key { return special(r, domain.ModCtrl) }
+	return []Binding{
+		{Name: "cursor-left", Keys: []domain.Key{char('h'), special(domain.KeyLeft, 0)}, Action: ActionCursorLeft, Help: "move"},
+		{Name: "cursor-down", Keys: []domain.Key{char('j'), special(domain.KeyDown, 0)}, Action: ActionCursorDown, Help: "move"},
+		{Name: "cursor-up", Keys: []domain.Key{char('k'), special(domain.KeyUp, 0)}, Action: ActionCursorUp, Help: "move"},
+		{Name: "cursor-right", Keys: []domain.Key{char('l'), special(domain.KeyRight, 0)}, Action: ActionCursorRight, Help: "move"},
+
+		{Name: "select", Keys: []domain.Key{char('v')}, Action: ActionSelect, Help: "select"},
+		{Name: "copy", Keys: []domain.Key{char('y'), special(domain.KeyEnter, 0)}, Action: ActionCopy, Help: "copy"},
+		{Name: "leave", Keys: []domain.Key{special(domain.KeyEscape, 0), char('q')}, Action: ActionLeaveCopy, Help: "leave"},
+		{Name: "select-lines", Keys: []domain.Key{char('V')}, Action: ActionSelectLines, Help: "select lines"},
+
+		{Name: "next-word", Keys: []domain.Key{char('w')}, Action: ActionNextWord, Help: "word"},
+		{Name: "prev-word", Keys: []domain.Key{char('b')}, Action: ActionPrevWord, Help: "word"},
+		{Name: "word-end", Keys: []domain.Key{char('e')}, Action: ActionWordEnd, Help: "word"},
+		{Name: "line-start", Keys: []domain.Key{char('0'), special(domain.KeyHome, 0)}, Action: ActionLineStart, Help: "line start, end"},
+		{Name: "line-end", Keys: []domain.Key{char('$'), special(domain.KeyEnd, 0)}, Action: ActionLineEnd, Help: "line start, end"},
+		{Name: "top", Keys: []domain.Key{char('g')}, Action: ActionTop, Help: "top, bottom"},
+		{Name: "bottom", Keys: []domain.Key{char('G')}, Action: ActionBottom, Help: "top, bottom"},
+		{Name: "half-page-up", Keys: []domain.Key{ctrl('u')}, Action: ActionHalfPageUp, Help: "half a page"},
+		{Name: "half-page-down", Keys: []domain.Key{ctrl('d')}, Action: ActionHalfPageDown, Help: "half a page"},
+		{Name: "page-up", Keys: []domain.Key{special(domain.KeyPgUp, 0)}, Action: ActionPageUp, Help: "page"},
+		{Name: "page-down", Keys: []domain.Key{special(domain.KeyPgDown, 0)}, Action: ActionPageDown, Help: "page"},
 	}
 }
 

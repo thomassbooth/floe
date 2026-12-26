@@ -57,6 +57,10 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 		if w.Focused {
 			cursor = gridCursor(w.Content, grid)
 		}
+		if m.copiesIn(w) {
+			m.drawCopySelection(canvas, w.Content, grid)
+			cursor = m.copyCursor(w.Content, grid)
+		}
 	}
 	if m.anim != nil {
 		cursor = nil // it would jump around with the window

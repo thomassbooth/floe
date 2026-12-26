@@ -16,7 +16,23 @@ type ConfigError struct {
 
 func (e ConfigError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, e.Msg) }
 
-const arrangeFlag = "--arrange"
+// table is one of a keymap's sets of bindings.
+type table struct {
+	// flag chooses it after bind and unbind, and mode is where its keys work.
+	// The keys after the prefix have neither.
+	flag, mode string
+	of         func(*Keymap) *[]Binding
+	// bound is the line that bound each key, for those the file bound itself.
+	bound map[physical]int
+}
+
+func tables() []table {
+	return []table{
+		{of: func(km *Keymap) *[]Binding { return &km.Bindings }, bound: map[physical]int{}},
+		{flag: "--arrange", mode: "arrange mode", of: func(km *Keymap) *[]Binding { return &km.Arrange }, bound: map[physical]int{}},
+		{flag: "--copy", mode: "copy mode", of: func(km *Keymap) *[]Binding { return &km.Copy }, bound: map[physical]int{}},
+	}
+}
 
 // physical is a key without its text, to compare key presses by.
 type physical struct {
@@ -34,6 +50,7 @@ func physicalOf(k domain.Key) physical { return physical{k.Code, k.Mod} }
 //	unbind %
 //	unbind all
 //	bind --arrange w move-up
+//	bind --copy space page-down
 //
 // bind takes the key from any other binding in its table, so later lines
 // win. If any line is wrong, km comes back unchanged with every problem.
@@ -42,10 +59,10 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 		Prefix:   km.Prefix,
 		Bindings: cloneBindings(km.Bindings),
 		Arrange:  cloneBindings(km.Arrange),
+		Copy:     cloneBindings(km.Copy),
 	}
 	var errs []ConfigError
-	// bound is the line that bound each key, for keys the file bound itself.
-	bound := map[physical]int{}
+	all := tables()
 
 	for i, line := range strings.Split(src, "\n") {
 		n := i + 1
@@ -57,10 +74,13 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 			continue
 		}
 		cmd, args := fields[0], fields[1:]
-		table, arrange := &out.Bindings, false
-		if (cmd == "bind" || cmd == "unbind") && len(args) > 0 && args[0] == arrangeFlag {
-			table, arrange, args = &out.Arrange, true, args[1:]
+		in := all[0]
+		if (cmd == "bind" || cmd == "unbind") && len(args) > 0 {
+			if i := slices.IndexFunc(all[1:], func(t table) bool { return t.flag == args[0] }); i >= 0 {
+				in, args = all[1+i], args[1:]
+			}
 		}
+		bindings := *in.of(&out)
 
 		switch cmd {
 		case "prefix":
@@ -85,17 +105,15 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 				fail("%v", err)
 				continue
 			}
-			i := slices.IndexFunc(*table, func(b Binding) bool { return b.Name == args[1] })
+			i := slices.IndexFunc(bindings, func(b Binding) bool { return b.Name == args[1] })
 			if i < 0 {
-				fail("%s", unknownAction(args[1], arrange, out))
+				fail("%s", unknownAction(args[1], in, all, out))
 				continue
 			}
-			unbindKey(*table, k)
-			b := &(*table)[i]
+			unbindKey(bindings, k)
+			b := &bindings[i]
 			b.Keys = append([]domain.Key{k}, b.Keys...)
-			if !arrange {
-				bound[physicalOf(k)] = n
-			}
+			in.bound[physicalOf(k)] = n
 
 		case "unbind":
 			if len(args) != 1 {
@@ -103,12 +121,10 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 				continue
 			}
 			if args[0] == "all" {
-				for i := range *table {
-					(*table)[i].Keys = nil
+				for i := range bindings {
+					bindings[i].Keys = nil
 				}
-				if !arrange {
-					clear(bound)
-				}
+				clear(in.bound)
 				continue
 			}
 			k, err := domain.ParseKey(args[0])
@@ -116,10 +132,8 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 				fail("%v", err)
 				continue
 			}
-			unbindKey(*table, k)
-			if !arrange {
-				delete(bound, physicalOf(k))
-			}
+			unbindKey(bindings, k)
+			delete(in.bound, physicalOf(k))
 
 		default:
 			fail("unknown command %q; use prefix, bind or unbind", cmd)
@@ -127,19 +141,22 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 	}
 
 	// After the prefix, the prefix itself and esc send the prefix and
-	// cancel. A default binding quietly loses them, but binding them on
-	// purpose is an error.
+	// cancel, and the prefix works in copy mode too. A default binding quietly
+	// loses them, but binding them on purpose is an error.
+	after, copying := all[0], all[2]
 	for _, taken := range []struct {
+		in  table
 		key domain.Key
 		why string
 	}{
-		{out.Prefix, "is the prefix"},
-		{domain.Key{Code: domain.KeyEscape}, "cancels the prefix"},
+		{after, out.Prefix, "is the prefix, so it cannot be bound after it"},
+		{after, domain.Key{Code: domain.KeyEscape}, "cancels the prefix, so it cannot be bound after it"},
+		{copying, out.Prefix, "is the prefix, which works in copy mode too"},
 	} {
-		if n, ok := bound[physicalOf(taken.key)]; ok {
-			errs = append(errs, ConfigError{Line: n, Msg: fmt.Sprintf("%s %s, so it cannot be bound after it", taken.key, taken.why)})
+		if n, ok := taken.in.bound[physicalOf(taken.key)]; ok {
+			errs = append(errs, ConfigError{Line: n, Msg: fmt.Sprintf("%s %s", taken.key, taken.why)})
 		}
-		unbindKey(out.Bindings, taken.key)
+		unbindKey(*taken.in.of(&out), taken.key)
 	}
 
 	if len(errs) > 0 {
@@ -149,14 +166,16 @@ func ParseConfig(src string, km Keymap) (Keymap, []ConfigError) {
 	return out, nil
 }
 
-// unknownAction points to the other table when the name is there.
-func unknownAction(name string, arrange bool, km Keymap) string {
-	other, hint := km.Arrange, "it is only in arrange mode; use bind --arrange"
-	if arrange {
-		other, hint = km.Bindings, "it is not in arrange mode; leave out --arrange"
-	}
-	if slices.ContainsFunc(other, func(b Binding) bool { return b.Name == name }) {
-		return fmt.Sprintf("unknown action %q: %s", name, hint)
+// unknownAction points to another table when the name is there.
+func unknownAction(name string, in table, all []table, km Keymap) string {
+	for _, t := range all {
+		if t.flag == in.flag || !slices.ContainsFunc(*t.of(&km), func(b Binding) bool { return b.Name == name }) {
+			continue
+		}
+		if t.flag == "" {
+			return fmt.Sprintf("unknown action %q: it is not in %s; leave out %s", name, in.mode, in.flag)
+		}
+		return fmt.Sprintf("unknown action %q: it is only in %s; use bind %s", name, t.mode, t.flag)
 	}
 	return fmt.Sprintf("unknown action %q (floe keys lists them)", name)
 }

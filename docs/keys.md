@@ -22,6 +22,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | `,` | Name the focused window; an empty name goes back to the program's title |
 | `x` | Close the focused window |
 | `A` | Enter arrange mode |
+| `[` | Enter copy mode |
 
 ## Sessions
 
@@ -66,6 +67,38 @@ windows without pressing the prefix each time.
 | `=` `z` `m` `M` `p` | Tidy, maximize, minimize, restore, pin |
 | `c` `\|` `-` `x` | New window, split, close |
 | `esc`, `enter`, `A`, `a` or `q` | Done |
+
+## Copy mode
+
+`ctrl+b [` puts a cursor on the focused window's text, to select and copy from
+the keyboard, also from the history above the screen. The program runs on, while
+the window stays on the text you are reading. The keys are those of vim:
+
+| Keys | Action |
+|---|---|
+| `h` `j` `k` `l` or arrows | Move the cursor |
+| `w` / `b` / `e` | Next word, previous word, end of the word; a blank line counts as a word |
+| `0` / `$`, or home / end | Start, end of the line |
+| `g` / `G` | Top of the history, bottom of the screen |
+| `ctrl+u` / `ctrl+d` | Half a page up, down |
+| page up / page down | A page up, down |
+| `v` | Select from here; again to stop selecting |
+| `V` | Select whole lines |
+| `y` or `enter` | Copy what is selected and leave |
+| `esc` or `q` | Leave without copying |
+
+- Leaving goes back to the newest output. If you turn to another window instead,
+  copy mode ends and the window stays scrolled to where you were.
+- After `ctrl+b`, the usual keys work in copy mode too, so `ctrl+b z` gives the
+  text the whole screen.
+- A click moves the cursor, the wheel scrolls, and dragging copies as it does
+  outside copy mode, even if the program uses the mouse. Pasting does nothing.
+- What you copy goes to the clipboard of the terminal you are at, also over SSH
+  and from [other machines](machines.md).
+- floe does not know where a long line was wrapped to fit the window, so copying
+  one adds a line break there, as it does with the mouse.
+- A full-screen program, such as an editor, has no history, so copy mode covers
+  what is on its screen. It ends when such a program starts or stops.
 
 ## Mouse
 

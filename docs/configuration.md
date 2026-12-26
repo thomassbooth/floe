@@ -19,6 +19,9 @@ unbind %
 
 # Keys in arrange mode take --arrange.
 bind --arrange w move-up
+
+# And those in copy mode --copy.
+bind --copy space page-down
 ```
 
 | Command | Does |
@@ -28,6 +31,7 @@ bind --arrange w move-up
 | `unbind <key>` | Make a key do nothing after the prefix |
 | `unbind all` | Remove every binding, to start from nothing |
 | `bind --arrange ...`, `unbind --arrange ...` | The same, for arrange mode |
+| `bind --copy ...`, `unbind --copy ...` | The same, for [copy mode](keys.md#copy-mode), where the prefix key keeps working and cannot be bound |
 
 Keys are written as `ctrl+a`, `alt+x`, `shift+left`, `H`, `|`, `space`, `tab`,
 `enter`, `esc` or `f1` to `f12`. Run `floe keys` to see every action's

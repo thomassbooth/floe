@@ -77,6 +77,10 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		message = false
 	}
 	switch {
+	case message && m.keys.Mode() == input.Copy:
+		// A message must not hide where the next key goes.
+		toggle = mode.Render("COPY")
+		right = toggle + bar.Render("  ") + right
 	case message:
 	case m.keys.Mode() == input.Prefix:
 		// The full list is in the which-key popup.
@@ -88,6 +92,9 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		// The badge doubles as the button that leaves arrange mode.
 		toggle = mode.Render("ARRANGE")
 		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Arrange, bar, dim, false)
+	case m.keys.Mode() == input.Copy:
+		toggle = mode.Render("COPY")
+		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Copy, bar, dim, false)
 	default:
 		plain = true
 		toggle = dim.Render(" arrange ")

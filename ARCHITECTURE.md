@@ -14,7 +14,7 @@ flowchart LR
     subgraph client["floe - client process, one per terminal"]
         direction TB
         ui["<b>ui</b><br/>Bubble Tea: draws windows,<br/>status bar, overlays"]
-        input["<b>input</b><br/>prefix key, arrange mode,<br/>your own keys"]
+        input["<b>input</b><br/>prefix key, arrange and<br/>copy mode,<br/>your own keys"]
         theme["<b>theme</b><br/>colors"]
         settings[("<b>settings</b><br/>settings.json,<br/>floe.conf, keybinds.conf")]
         opener["<b>opener</b><br/>opens links<br/>on the desktop"]
@@ -1509,9 +1509,10 @@ either of them.
 
 | To add | Start in |
 |---|---|
-| A panel that takes the keyboard, such as a picker, a prompt or copy mode | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` with `openOverlay`, which refuses when the terminal is too small to show it. A list draws itself in a `listBox`, which gives up its frame before its rows |
+| A panel that takes the keyboard, such as a picker or a prompt | `adapter/ui/overlay.go`: implement `overlay` and open it from `runAction` with `openOverlay`, which refuses when the terminal is too small to show it. A list draws itself in a `listBox`, which gives up its frame before its rows |
 | Something drawn beside the windows, like the sidebar (`adapter/ui/sidebar.go`) | `placement` in `adapter/ui/placement.go`: the UI tells the server its area is narrower and keeps the server's snapshot as `layout` and a copy moved right by `sessionX` as `snap`. It moves `sessionX` only once the server's snapshot for the new area arrives, so windows never show cut off for a moment. Everything else works in screen cells on `snap`; only commands that carry a position back to the server, `PlaceWindow` and `ResizeWindowEdge`, take the offset off, with `toServer` |
 | Something the mouse does | `adapter/ui/mouse.go`, which routes presses to `hittest.go` and `scroll.go`. What follows the mouse until the button is let go is a `gesture` (`gesture.go`), as in `drag.go`, `selection.go` and `sessiondrag.go`; a press starts one with `begin`. One that is about a window keeps a `windowRef` to it and is a `forWindow` (`windowref.go`), as is an overlay about one, so that `dropStale` ends it when a layout comes without that window: it closed, or the server shows another session |
+| Something copy mode does | `adapter/ui/copymode.go`, with its key in `copyBindings` in `input/keymap.go`. The cursor and the selection are a `domain.Place`, a line by its number for good, so they stay on their text while the program prints. `fitCopyMode` runs after every move and before a draw, and puts them back on lines that still exist. The mouse selection in `selection.go` is in cells of what a window shows, as it lasts no longer than that |
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |
 | A command for scripts | `adapter/cli/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. One that names a window also gets a `Session` and a `window()` method: each session numbers its windows from one, so the UI says which session it pointed at, and `applyTo` refuses the command with `ErrOtherSession` if the client is shown another by then. A test in `protocol` fails if one names a window without it. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
