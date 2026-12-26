@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
@@ -54,10 +55,33 @@ func installAgent(args []string) error {
 		fmt.Print(h.Installed)
 	}
 	fmt.Print(ch.Note)
-	if h.Skill == nil {
-		return nil
+	skill, err := h.Skill(path, os.Getenv)
+	if err == nil {
+		err = installSkill(skill)
 	}
-	return installSkill(h.Skill, h.Skill.Path(path))
+	updateOtherSkills(skill)
+	if err != nil {
+		return fmt.Errorf("floe's %s in place, but its skill is not: %w", isOrAre(h), err)
+	}
+	return nil
+}
+
+// updateOtherSkills keeps floe's skills for other agents the same as the one
+// just installed, since some agents find more than one of them.
+func updateOtherSkills(installed hooks.Skill) {
+	for _, skill := range hooks.Skills(os.Getenv) {
+		if skill == installed {
+			continue
+		}
+		if st, err := skill.State(); err != nil || st != hooks.SkillStale {
+			continue
+		}
+		if _, err := skill.Install(); err != nil {
+			fmt.Fprintf(os.Stderr, "floe: an older skill of floe's stays in %s: %v\n", skill.Path, err)
+			continue
+		}
+		fmt.Printf("Updated floe's skill in %s.\n", skill.Path)
+	}
 }
 
 func uninstallAgent(args []string) error {
@@ -65,10 +89,14 @@ func uninstallAgent(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := uninstallHooks(h, path); err != nil || h.Skill == nil {
+	if err := uninstallHooks(h, path); err != nil {
 		return err
 	}
-	return uninstallSkill(h.Skill, h.Skill.Path(path))
+	skill, err := h.Skill(path, os.Getenv)
+	if err != nil {
+		return err
+	}
+	return uninstallSkill(skill)
 }
 
 // printInstalled reports whether what floe adds was not there yet.
@@ -92,8 +120,9 @@ func isOrAre(h hooks.Harness) string {
 	return h.Adds() + " is"
 }
 
-func installSkill(skill *hooks.Skill, path string) error {
-	sk, err := skill.Install(path)
+func installSkill(skill hooks.Skill) error {
+	path := skill.Path
+	sk, err := skill.Install()
 	if err != nil {
 		return err
 	}
@@ -105,7 +134,7 @@ func installSkill(skill *hooks.Skill, path string) error {
 	case hooks.SkillForeign:
 		fmt.Fprintf(os.Stderr, "floe: left %s alone: it is not floe's skill\n", path)
 	default:
-		fmt.Printf("Added floe's skill in %s.\n%s", path, skill.Installed)
+		fmt.Printf("Added floe's skill in %s.\n%s", path, hooks.SkillInstalled)
 	}
 	return nil
 }
@@ -127,8 +156,15 @@ func uninstallHooks(h hooks.Harness, path string) error {
 	return nil
 }
 
-func uninstallSkill(skill *hooks.Skill, path string) error {
-	sk, err := skill.Uninstall(path)
+func uninstallSkill(skill hooks.Skill) error {
+	path := skill.Path
+	if users := skill.Users(os.Getenv); len(users) > 0 {
+		if st, err := skill.State(); err == nil && (st == hooks.SkillCurrent || st == hooks.SkillStale) {
+			fmt.Printf("Kept floe's skill in %s, for %s.\n", path, strings.Join(users, ", "))
+		}
+		return nil
+	}
+	sk, err := skill.Uninstall()
 	switch {
 	case err != nil:
 		return err
@@ -183,6 +219,7 @@ func (a *App) agentStatus(args []string) error {
 	}
 
 	var missing []string
+	var skills []hooks.Skill
 	for _, h := range hooks.Harnesses() {
 		path := *settings
 		if path == "" || h.Name != hooks.DefaultHarness {
@@ -197,9 +234,12 @@ func (a *App) agentStatus(args []string) error {
 		} else {
 			printHookStatus(h, path, st, err)
 		}
-		if h.Skill != nil {
-			printSkillStatus(h.Name, h.Skill, h.Skill.Path(path))
+		if skill, err := h.Skill(path, os.Getenv); err == nil && !slices.Contains(skills, skill) {
+			skills = append(skills, skill)
 		}
+	}
+	for _, skill := range skills {
+		printSkillStatus(skill)
 	}
 	if len(missing) > 0 {
 		fmt.Printf("\nfloe goes by the screen of these, until \"floe agent install NAME\":\n        %s\n", wrapped(missing))
@@ -230,24 +270,34 @@ func printHookStatus(h hooks.Harness, path string, st hooks.Status, err error) {
 	statusLine(h.Name+" "+h.Adds(), how)
 }
 
-// printSkillStatus says nothing of a skill that is not there: it comes with the
-// hooks.
-func printSkillStatus(agent string, skill *hooks.Skill, path string) {
-	st, err := skill.State(path)
+// printSkillStatus says nothing of a skill that is not there, unless an agent
+// has floe's hooks: the skill comes with them.
+func printSkillStatus(skill hooks.Skill) {
+	users := skill.Users(os.Getenv)
+	install := "floe agent install"
+	if len(users) > 0 {
+		install += " " + users[0]
+	}
+	st, err := skill.State()
 	var how string
 	switch {
 	case err != nil:
 		how = err.Error()
 	case st == hooks.SkillCurrent:
-		how = "installed in " + path
+		how = "installed in " + skill.Path
 	case st == hooks.SkillStale:
-		how = fmt.Sprintf("out of date in %s; floe agent install %s updates it", path, agent)
+		how = fmt.Sprintf("out of date in %s; %s updates it", skill.Path, install)
 	case st == hooks.SkillForeign:
-		how = path + " is not floe's"
-	default:
+		how = skill.Path + " is not floe's"
+	case len(users) == 0:
 		return
+	default:
+		how = fmt.Sprintf("not installed; %s adds it", install)
 	}
-	statusLine(agent+" skill", how)
+	if len(users) > 0 {
+		how += " (" + strings.Join(users, ", ") + ")"
+	}
+	statusLine("skill", how)
 }
 
 // reportHint is for when an agent, perhaps of no known kind, leaves floe

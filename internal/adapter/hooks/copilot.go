@@ -3,6 +3,7 @@ package hooks
 import (
 	"cmp"
 	"encoding/json"
+	"path/filepath"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
@@ -38,6 +39,13 @@ var copilot = Harness{
 Outside floe the hooks do nothing.
 `,
 	Read: readCopilot,
+	// Copilot reads the shared skills only from its usual home.
+	skillDir: func(settings string, getenv func(string) string) (string, error) {
+		if home := getenv("COPILOT_HOME"); home != "" {
+			return filepath.Join(home, "skills"), nil
+		}
+		return sharedSkills(settings, getenv)
+	},
 }
 
 // Copilot reads every file in its directory of hooks, so floe has one of its own.

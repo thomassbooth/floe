@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"cmp"
+	"path/filepath"
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -32,7 +33,9 @@ type Harness struct {
 	// Between reports whether a process with these arguments stands between the
 	// agent and the shell of a hook that it runs.
 	Between func(args []string) bool
-	Skill   *Skill
+	// skillDir is where the agent looks for skills, given where its hooks are.
+	// It is nil for one that reads the directory most agents share.
+	skillDir func(settings string, getenv func(string) string) (string, error)
 	// Answers is whether its plugin passes answers on by the ID of a request, as
 	// docs/observe.md describes, so that no dialog has to be read for them.
 	Answers bool
@@ -93,8 +96,10 @@ var harnesses = []Harness{
 waiting for you, sessions already running included; outside floe the hooks
 do nothing.
 `,
-		Read:  readClaude,
-		Skill: claudeSkill,
+		Read: readClaude,
+		skillDir: func(settings string, _ func(string) string) (string, error) {
+			return filepath.Join(filepath.Dir(settings), "skills"), nil
+		},
 	},
 	{
 		Name:         harness.Codex,

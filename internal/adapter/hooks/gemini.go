@@ -25,6 +25,9 @@ var gemini = Harness{
 in folders that you trust. Outside floe the hooks do nothing.
 `,
 	Read: readGemini,
+	skillDir: func(_ string, getenv func(string) string) (string, error) {
+		return homePath(getenv("GEMINI_CLI_HOME"), "", ".agents", "skills")
+	},
 }
 
 var geminiHooks = hookFile{

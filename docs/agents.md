@@ -123,6 +123,32 @@ tool calls, questions, permission and subagents. What is different:
 - **Qoder** does not say when a subagent in the background is stopped, so one no
   longer shows once the turn that started it is over.
 
+## Floe's skill
+
+`floe agent install NAME` also puts floe's skill where that agent looks for one. It
+teaches the agent to name its window, run servers and long builds in windows of their
+own, and share work with other agents.
+
+| Agent | Where |
+|---|---|
+| Claude Code | `$CLAUDE_CONFIG_DIR/skills/floe` or `~/.claude/skills/floe` |
+| Letta Code | `skills/floe` in `$LETTA_CONFIG_DIR`, `$LETTA_HOME` or `~/.letta` |
+| GitHub Copilot CLI | `$COPILOT_HOME/skills/floe` if that is set, or else the shared one |
+| Gemini CLI | `$GEMINI_CLI_HOME/.agents/skills/floe` if that is set, or else the shared one |
+| All others | `~/.agents/skills/floe`, the shared one |
+
+The text is the same everywhere, and an install brings floe's older ones up to date for
+the other agents too. Uninstalling leaves the shared one in place while another agent with floe's
+hooks reads it. A skill named `floe` that floe did not write is left alone.
+
+- **Codex** shows its model only the name of a skill since 0.176, so it seldom reads it
+  by itself. Ask it to use the floe skill.
+- **Gemini CLI** asks you before it reads a skill.
+- **Qoder CLI** reads the shared directory since 1.1.11, unless you turn that off in its
+  settings.
+- **MastraCode** and **Cursor CLI** also read Claude Code's skills, so they find two if
+  you installed both. MastraCode then fails to load the skill by its name.
+
 ## Asking an agent
 
 `floe agent ask` prints the last message of the turn that answers. How floe gets it:

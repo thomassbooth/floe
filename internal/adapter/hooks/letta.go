@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"cmp"
 	_ "embed"
 	"fmt"
 	"os"
@@ -27,6 +28,11 @@ done, from the next time you start it, or type /reload in it. It does not tell
 of approvals, or of turns that you interrupt or that fail: floe sees those on
 its screen. Outside floe the mod does nothing.
 `,
+	// Letta Code reads the shared skills of a project, but not the user's.
+	skillDir: func(_ string, getenv func(string) string) (string, error) {
+		home := cmp.Or(strings.TrimSpace(getenv("LETTA_CONFIG_DIR")), strings.TrimSpace(getenv("LETTA_HOME")))
+		return homePath(home, ".letta", "skills")
+	},
 }
 
 // LettaModsDir is where Letta Code looks for the user's mods.

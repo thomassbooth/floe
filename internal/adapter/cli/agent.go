@@ -130,7 +130,7 @@ Commands:
         make Claude Code report to floe, with hooks in its settings:
         $CLAUDE_CONFIG_DIR/settings.json, or else ~/.claude/settings.json.
         It also puts floe's skill beside them, in skills/floe/SKILL.md,
-        which teaches Claude Code in a floe window to drive floe. It asks
+        which teaches an agent in a floe window to drive floe. It asks
         claude --version which hooks that version knows, and leaves out
         the others. Run it again after upgrading floe or Claude Code to
         bring both up to date
@@ -141,13 +141,14 @@ Commands:
         install says how to have them from the start
   install NAME [--settings PATH]
         the same for another agent, with hooks or a plugin of floe's in the
-        file or directory where that one looks for them. The names are
+        file or directory where that one looks for them, and floe's skill in
+        ~/.agents/skills/floe, which most of them share. The names are
         ` + wrapped(harnessNames()) + `.
         What each of them tells, and which version it takes, is in
         https://github.com/thomassbooth/floe/blob/main/docs/agents.md
   uninstall NAME [--settings PATH]
         take what floe installed for one of these agents out again, and
-        floe's skill for Claude Code with its hooks, leaving all else alone
+        floe's skill unless another of them uses it, leaving all else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
         for which agents floe's hooks, plugins and skill are installed and

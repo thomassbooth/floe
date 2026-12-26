@@ -641,7 +641,7 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(got), "---\nname: floe\n") || !strings.Contains(string(got), "floe rename-window") {
 		t.Fatalf("the skill: %v\n%s", err, got)
 	}
-	if out := tm.hookStatus(); !strings.Contains(out, "claude skill: installed in "+skill) {
+	if out := tm.hookStatus(); !strings.Contains(out, "skill: installed in "+skill+" (claude)") {
 		t.Fatalf("status:\n%s", out)
 	}
 	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "floe's skill is already in") {
@@ -652,7 +652,7 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 	if err := os.WriteFile(skill, []byte("---\nname: floe\n---\n<!-- Installed by floe: old -->\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := tm.hookStatus(); !strings.Contains(out, "claude skill: out of date") {
+	if out := tm.hookStatus(); !strings.Contains(out, "skill: out of date") {
 		t.Fatalf("status:\n%s", out)
 	}
 	if out := tm.mustFloe("agent", "install", "claude"); !strings.Contains(out, "Updated floe's skill in "+skill) {
@@ -685,6 +685,91 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 	if now, _ := os.ReadFile(skill); string(now) != mine {
 		t.Fatalf("someone else's skill changed: %q", now)
 	}
+}
+
+// Most agents look for skills in one directory, which they so share, while
+// Claude Code, and others that are moved elsewhere, have their own.
+func TestAgentInstallSharesOneSkillBetweenAgents(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	home := t.TempDir()
+	tm.env = append(tm.env, "HOME="+home, "CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "QWEN_HOME=", "COPILOT_HOME="+filepath.Join(home, "copilot"),
+		"LETTA_CONFIG_DIR=", "LETTA_HOME=", "LETTA_MODS_DIR=", "LETTA_EXTENSIONS_DIR=")
+	at := func(dir ...string) string {
+		return filepath.Join(append(append([]string{home}, dir...), "skills", "floe", "SKILL.md")...)
+	}
+	shared, claudes := at(".agents"), at(".claude")
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	says := func(want string, args ...string) {
+		t.Helper()
+		if out := tm.mustFloe(args...); !strings.Contains(out, want) {
+			t.Fatalf("floe %v should say %q:\n%s", args, want, out)
+		}
+	}
+
+	says("Added floe's skill in "+shared, "agent", "install", "codex")
+	says("floe's skill is already in "+shared, "agent", "install", "qwen")
+	says("Added floe's skill in "+claudes, "agent", "install", "claude")
+	says("Added floe's skill in "+at("copilot"), "agent", "install", "copilot")
+	says("Added floe's skill in "+at(".letta"), "agent", "install", "letta")
+	for _, path := range []string{claudes, at("copilot"), at(".letta")} {
+		if read(path) != read(shared) {
+			t.Errorf("%s should have the text of the others", path)
+		}
+		if info, err := os.Lstat(filepath.Dir(path)); err != nil || !info.IsDir() {
+			t.Errorf("%s should be a directory, not a link: %v", filepath.Dir(path), err)
+		}
+	}
+	if out := tm.hookStatus(); !strings.Contains(out, "skill: installed in "+shared+" (codex, qwen)") {
+		t.Fatalf("status:\n%s", out)
+	}
+
+	// Installing for one agent brings the skills of the others up to date.
+	const old = "---\nname: floe\n---\n<!-- Installed by floe: old -->\n"
+	if err := os.WriteFile(shared, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	says("Updated floe's skill in "+shared, "agent", "install", "claude")
+	if read(shared) != read(claudes) {
+		t.Fatal("both skills should be the current one")
+	}
+
+	// It stays for as long as an agent needs it.
+	says("Kept floe's skill in "+shared+", for qwen", "agent", "uninstall", "codex")
+	read(shared)
+	says("Removed floe's skill from "+shared, "agent", "uninstall", "qwen")
+	if _, err := os.Stat(filepath.Dir(shared)); !os.IsNotExist(err) {
+		t.Fatalf("the shared skill should be gone: %v", err)
+	}
+	read(claudes)
+
+	// An agent whose hooks an older floe installed has no skill yet.
+	tm.mustFloe("agent", "install", "codex")
+	if err := os.Remove(shared); err != nil {
+		t.Fatal(err)
+	}
+	if out := tm.hookStatus(); !strings.Contains(out, "skill: not installed; floe agent install codex adds it (codex)") {
+		t.Fatalf("status:\n%s", out)
+	}
+
+	// Where floe may not write, it says what is missing.
+	if err := os.Remove(filepath.Dir(shared)); err != nil {
+		t.Fatal(err)
+	}
+	skills := filepath.Dir(filepath.Dir(shared))
+	if err := os.Chmod(skills, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(skills, 0o755)
+	tm.expectExit(1, "floe's hooks are in place, but its skill is not: ", "agent", "install", "codex")
 }
 
 func TestAgentReadIncludesTheHistory(t *testing.T) {
