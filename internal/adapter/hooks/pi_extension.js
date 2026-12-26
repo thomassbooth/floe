@@ -11,13 +11,17 @@ export default function floe(pi) {
 
 	const owner = {};
 	const lead = follow(link);
-	// What the subagent tool was asked, for as long as its call runs.
+	// The calls that run, and what those that start subagents were asked.
+	const calls = new Set();
 	const asked = new Map();
+	const inProcess = agents(lead, asked);
 	let ours = false;
 	let end;
 	let answered;
-	// Pi has the note in the session, so it is given again only once it is lost.
+	// For a Pi that cannot say what its session holds.
 	let noted = false;
+	// Whether it is an extension that asks for the run that starts next.
+	let byExtension = false;
 
 	const on = (name, handler) =>
 		pi.on(
@@ -37,14 +41,23 @@ export default function floe(pi) {
 			lead.in(ctx.sessionManager.getSessionId(), ctx.cwd);
 		}),
 	);
-	// One that another extension starts has no prompt.
-	on("before_agent_start", (event) => lead.prompted(event.prompt));
+	// What is typed while Pi works starts no run of its own.
+	on("input", (event) => {
+		const byUser = event.source !== "extension";
+		if (!event.streamingBehavior) byExtension = !byUser;
+		else if (byUser) lead.prompted(event.text);
+	});
+	// One that another extension starts with a message of its own has no prompt.
+	on("before_agent_start", (event) => {
+		if (!byExtension) lead.prompted(event.prompt);
+		byExtension = false;
+	});
 	pi.on("before_agent_start", (_event, ctx) => {
 		// Without a screen it is mostly another agent that runs it, whose window
 		// it would rename.
-		if (!ours || noted || ctx.mode !== "tui") return;
+		if (!ours || ctx.mode !== "tui" || hasNote(ctx, noted)) return;
 		noted = true;
-		return { message: { customType: "floe", content: startNote, display: false } };
+		return { message: { customType: noteType, content: startNote, display: false } };
 	});
 	on("session_compact", () => {
 		noted = false;
@@ -57,17 +70,20 @@ export default function floe(pi) {
 		end = endOf(event.messages);
 	});
 	on("agent_settled", (event) => {
+		calls.clear();
 		lead.rest(event.aborted ? { how: "interrupted" } : (end ?? endOf()));
 	});
 	on("tool_execution_start", (event) => {
-		if (event.toolName === "subagent") asked.set(event.toolCallId, event.args);
+		calls.add(event.toolCallId);
+		if (["subagent", "Agent"].includes(event.toolName)) asked.set(event.toolCallId, event.args);
 		lead.toolBegan(event.toolCallId, event.toolName);
 	});
 	on("tool_execution_end", (event) => {
+		calls.delete(event.toolCallId);
 		asked.delete(event.toolCallId);
 		lead.toolEnded(event.toolCallId, event.toolName);
 	});
-	const unsubscribe = Object.entries(subagents(lead, asked)).map(([channel, handler]) =>
+	const unsubscribe = Object.entries({ ...subagents(lead, asked), ...inProcess.hears }).map(([channel, handler]) =>
 		pi.events?.on(
 			channel,
 			safely((run) => {
@@ -77,8 +93,14 @@ export default function floe(pi) {
 	);
 	on("ui_prompt_start", (event) => {
 		// Someone who opens an extension's screen while Pi rests is not asked
-		// anything by it.
-		if (lead.busy) answered = lead.ask("input", event.title);
+		// anything by it, and a screen of the extension's own making can be a
+		// viewer or a loader, which Pi cannot tell from one that asks.
+		if (!lead.busy || event.kind === "custom") return;
+		// Pi takes a confirmation for a request for permission too. It is about
+		// the call that runs, if that is the only one.
+		const permission = event.kind === "confirm";
+		const call = permission && calls.size === 1 ? [...calls][0] : undefined;
+		answered = lead.ask(permission ? "permission" : "input", event.title, call);
 	});
 	on("ui_prompt_end", () => {
 		answered?.();
@@ -86,12 +108,29 @@ export default function floe(pi) {
 	});
 	on("session_shutdown", () => {
 		// The next session gets an extension of its own.
+		inProcess.stop();
 		lead.rest({ how: "interrupted" });
 		for (const off of unsubscribe) if (typeof off === "function") off();
 		link.leave(owner);
 		release(owner);
 		ours = false;
 	});
+}
+
+const noteType = "floe";
+
+// hasNote reports whether the session still holds the note for the model, as one
+// that is resumed, reloaded or forked does and one that was compacted may not.
+function hasNote(ctx, otherwise) {
+	const entries = ctx.sessionManager?.buildContextEntries?.();
+	if (!Array.isArray(entries)) return otherwise;
+	return entries.some((entry) => entry?.type === "custom_message" && entry.customType === noteType);
+}
+
+// only is the call that asked for a run, if it is the one that could have.
+function only(asked, fits) {
+	const calls = [...asked].filter(([, args]) => fits(args ?? {}));
+	return calls.length === 1 ? calls[0] : [];
 }
 
 // subagents returns what to hear on Pi's event bus to follow the agents that the
@@ -101,11 +140,6 @@ function subagents(lead, asked) {
 	const running = new Set();
 	const workflows = new Map();
 	const tasks = new Map();
-	// only is the call that asked for a run, if it is the one that could have.
-	const only = (fits) => {
-		const calls = [...asked].filter(([, args]) => fits(args ?? {}));
-		return calls.length === 1 ? calls[0] : [];
-	};
 	const began = (run, call, task, background) => {
 		running.add(run.id);
 		const about = brief(typeof task === "string" ? task.trim().split("\n")[0] : run.description);
@@ -121,7 +155,7 @@ function subagents(lead, asked) {
 		"task:subagent:lifecycle": (run) => {
 			if (typeof run?.id !== "string") return;
 			if (run.status === "started") {
-				const [call, args] = only((a) => a.agent === run.agent && typeof a.task === "string");
+				const [call, args] = only(asked, (a) => a.agent === run.agent && typeof a.task === "string");
 				began(run, call, args?.task, false);
 			} else if (Object.hasOwn(ends, run.status)) {
 				ended(run.id, ends[run.status]);
@@ -130,7 +164,7 @@ function subagents(lead, asked) {
 		"subagent:async-started": (run) => {
 			if (typeof run?.id !== "string") return;
 			if (run.mode === "workflow") {
-				const [, args] = only((a) => Array.isArray(a.tasks));
+				const [, args] = only(asked, (a) => Array.isArray(a.tasks));
 				workflows.set(run.id, args?.tasks ?? []);
 				return;
 			}
@@ -147,6 +181,56 @@ function subagents(lead, asked) {
 			const id = run?.id ?? run?.runId;
 			if (workflows.delete(id)) return;
 			ended(id, run.success ? "completed" : pauses.includes(run.state) ? "interrupted" : "failed");
+		},
+	};
+}
+
+// agents returns what to hear on Pi's event bus to follow the agents that the
+// package @tintinweb/pi-subagents runs, as sessions in Pi's own process, and what
+// stops them all, as the end of Pi's session does.
+function agents(lead, asked) {
+	// Each that runs, with the call that waits for it if one does.
+	const running = new Map();
+	// Those that the package said go on without a call that waits for them.
+	const detached = new Set();
+	const details = (run, call) => ({
+		parent: run.parentAgentId && idOf(run.parentAgentId),
+		call: call && idOf(call),
+		kind: run.type,
+		about: brief(run.description),
+		// One that an agent starts ends with it at the latest.
+		background: !call && !run.parentAgentId,
+	});
+	const ended = (run, how, why) => {
+		detached.delete(run?.id);
+		if (running.delete(run?.id)) lead.childEnded(run.id, how, why);
+	};
+
+	return {
+		hears: {
+			"subagents:started": (run) => {
+				if (typeof run?.id !== "string") return;
+				// Nothing says which call started it, nor whether that waits: the
+				// package's settings decide that too.
+				const own = !detached.has(run.id) && !run.parentAgentId && !run.workflowId;
+				const [call] = own ? only(asked, (a) => a.resume === run.id || (!a.resume && a.description === run.description)) : [];
+				running.set(run.id, call);
+				lead.child(run.id, details(run, call));
+			},
+			// It comes after the start, or before it for one that has to wait its turn,
+			// and for one that an agent or a workflow starts without a word of this.
+			"subagents:created": (run) => {
+				if (typeof run?.id !== "string" || !run.isBackground) return;
+				detached.add(run.id);
+				if (!running.get(run.id)) return;
+				running.set(run.id, undefined);
+				lead.childDescribed(run.id, details(run));
+			},
+			"subagents:completed": (run) => ended(run, "completed"),
+			"subagents:failed": (run) => ended(run, run?.status === "error" ? "failed" : "interrupted", run?.error),
+		},
+		stop() {
+			for (const id of [...running.keys()]) ended({ id }, "interrupted");
 		},
 	};
 }

@@ -1,0 +1,37 @@
+{"conversation":"s1","event":"started","dir":"/tmp"}
+{"conversation":"s1","event":"prompted","text":"Count the files"}
+{"conversation":"s1","event":"turn_started","turn":"1"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_1","tool":"Agent"}
+{"conversation":"s1","event":"child_started","child":"a1","call":"toolu_1","kind":"Explore","about":"Count the domain","background":false}
+{"conversation":"s1","event":"child_started","child":"a2","parent":"a1","kind":"general-purpose","about":"Count its tests","background":false}
+{"conversation":"s1","event":"child_ended","child":"a2","how":"completed"}
+{"conversation":"s1","event":"child_ended","child":"a1","how":"completed"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_1","tool":"Agent"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_2","tool":"Agent"}
+{"conversation":"s1","event":"child_started","child":"a3","call":"toolu_2","kind":"Explore","about":"Count the agent","background":false}
+{"conversation":"s1","event":"child_described","child":"a3","kind":"Explore","about":"Count the agent","background":true}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_2","tool":"Agent"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_3","tool":"Agent"}
+{"conversation":"s1","event":"child_started","child":"a4","call":"toolu_3","kind":"general-purpose","about":"Read the docs","background":false}
+{"conversation":"s1","event":"child_described","child":"a4","kind":"general-purpose","about":"Read the docs","background":true}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_3","tool":"Agent"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_4","tool":"Agent"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_4","tool":"Agent"}
+{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed","said":"Three are at it."}
+{"conversation":"s1","event":"child_started","child":"a5","kind":"general-purpose","about":"Read the tests","background":true}
+{"conversation":"s1","event":"child_started","child":"a6","kind":"Explore","about":"Survey the hooks","background":true}
+{"conversation":"s1","event":"child_ended","child":"a6","how":"completed"}
+{"conversation":"s1","event":"child_ended","child":"a3","how":"failed","why":"529 overloaded"}
+{"conversation":"s1","event":"child_ended","child":"a4","how":"interrupted"}
+{"conversation":"s1","event":"child_ended","child":"a5","how":"completed"}
+{"conversation":"s1","event":"turn_started","turn":"2"}
+{"conversation":"s1","event":"tool_started","turn":"2","call":"toolu_5","tool":"Agent"}
+{"conversation":"s1","event":"child_started","child":"a5","call":"toolu_5","kind":"general-purpose","about":"Read the tests","background":false}
+{"conversation":"s1","event":"child_ended","child":"a5","how":"completed"}
+{"conversation":"s1","event":"tool_ended","turn":"2","call":"toolu_5","tool":"Agent"}
+{"conversation":"s1","event":"tool_started","turn":"2","call":"toolu_6","tool":"Agent"}
+{"conversation":"s1","event":"child_started","child":"a7","call":"toolu_6","kind":"Explore","about":"Read the changelog","background":false}
+{"conversation":"s1","event":"child_described","child":"a7","kind":"Explore","about":"Read the changelog","background":true}
+{"conversation":"s1","event":"tool_ended","turn":"2","call":"toolu_6","tool":"Agent"}
+{"conversation":"s1","event":"child_ended","child":"a7","how":"interrupted"}
+{"conversation":"s1","event":"turn_ended","turn":"2","how":"interrupted"}

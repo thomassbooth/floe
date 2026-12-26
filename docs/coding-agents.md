@@ -101,7 +101,7 @@ answers for permission.
 An agent only reads a skill when a task calls for it. So Claude Code and Pi are told
 in a few sentences, once when a session starts in a floe window, to name the window, when to
 read the skill, and to look which other agents work there before a wide change. They are told
-again only after what loses it, such as compaction. floe adds nothing to your
+again only after what loses it, such as compaction, and not when a session is resumed. floe adds nothing to your
 prompts. Other agents are not told yet, so they may forget to name their windows.
 
 An agent can say in a sentence what it is doing with `floe agent describe`. You and
