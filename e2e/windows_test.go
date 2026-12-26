@@ -146,12 +146,15 @@ func TestDragWindowStaysOnScreen(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
 	tm.arrange()
-	tm.drag(60, 0, 99, 29)
-	// Window 2 is 50x29, so it cannot move at all down or right.
-	tm.waitCell(50, 0, "┬")
-	tm.drag(60, 0, 0, 0)
+	// Window 2 is 50x29, so it cannot move at all down or right. Neither drag ends
+	// at an edge of the screen, which would snap it.
+	tm.drag(60, 0, 95, 20)
+	// So its title is still where it was, to be dragged too far to the left.
+	tm.drag(60, 0, 5, 10)
 	tm.waitUntil("window 2 at the left edge", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭┄ sh ")
+		top := tm.lines()[0]
+		// Its × is 3 cells left of its corner, now at 49.
+		return strings.HasPrefix(top, "╭┄ sh ") && column(top, "×") == 46
 	})
 }
 

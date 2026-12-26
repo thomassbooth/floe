@@ -168,3 +168,38 @@ func TestWhatNoWindowEverShowsIsNotKeptForGood(t *testing.T) {
 		}
 	}
 }
+
+func TestAHooksOwnWindowCountsUntilTheConversationGoesOnElsewhere(t *testing.T) {
+	h := start(t, newFakeHost())
+	twoWindows(h)
+	s := shared{h, h.connect()}
+	window := func() domain.PaneID {
+		t.Helper()
+		r := result(t, s.c.c.Request(domain.FindConversation{Conversation: domain.Conversation{Kind: "mill", ID: "talk"}}))
+		if len(r.Windows) == 0 {
+			return 0
+		}
+		return r.Windows[0].Pane
+	}
+	says := func(pane domain.PaneID, pid int) {
+		t.Helper()
+		who := observed.Origin{Harness: "mill", Conversation: "talk", Process: observed.Process{PID: pid, Started: 1}}
+		c := domain.ObserveAgent{Pane: pane, Observations: []observed.Observation{{Who: who, At: h.clock.Now(), What: observed.PromptTaken{}}}}
+		if r := result(t, s.c.c.Request(c)); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	if got := window(); got != 0 {
+		t.Fatalf("in pane %d before anything is said", got)
+	}
+	for _, pane := range []domain.PaneID{1, 2} {
+		says(pane, 10*int(pane))
+		if got := window(); got != pane {
+			t.Fatalf("in pane %d, want %d, where it was last", got, pane)
+		}
+	}
+	s.says("talk", "", "t1", observed.PromptTaken{})
+	if got := window(); got != 0 {
+		t.Fatalf("in pane %d once a shared server has it", got)
+	}
+}

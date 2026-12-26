@@ -367,7 +367,7 @@ func (a *App) connectServer() (*serverConn, error) {
 		return nil, err
 	}
 	conn := &serverConn{client: client, here: here}
-	h, in, shared := sharedAgent()
+	h, in, shared := a.sharedAgent()
 	if !shared {
 		return conn, nil
 	}
@@ -388,7 +388,7 @@ func (a *App) connectServer() (*serverConn, error) {
 // process that several windows share. PaneEnv is then that of the window which
 // started it. Both have to say so: a window opened by such a command inherits the
 // variable, but not the process above.
-func sharedAgent() (hooks.Harness, domain.Conversation, bool) {
+func (a *App) sharedAgent() (hooks.Harness, domain.Conversation, bool) {
 	for _, h := range hooks.Harnesses() {
 		if h.Shared == nil || h.ConversationEnv == "" {
 			continue
@@ -397,7 +397,10 @@ func sharedAgent() (hooks.Harness, domain.Conversation, bool) {
 		if id == "" {
 			continue
 		}
-		if slices.ContainsFunc(process.Ancestors(os.Getpid()), func(p observed.Process) bool { return h.Shared(process.Args(p.PID)) }) {
+		above := process.Ancestors(os.Getpid())
+		// Where a sandbox hides them, the conversation is the better guess: a window
+		// may be another's, while a conversation that none shows is only refused.
+		if slices.ContainsFunc(above, func(p observed.Process) bool { return h.Shared(process.Args(p.PID)) }) || a.opts.Apart != nil && a.opts.Apart() {
 			return h, domain.Conversation{Kind: h.Name, ID: id}, true
 		}
 	}

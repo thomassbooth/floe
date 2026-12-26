@@ -1284,7 +1284,12 @@ The commands that a shared server's agents run have the wrong `FLOE_PANE` too. S
 for its window with `FindConversation`. A subagent's ID is that of its own
 conversation, so its parent's window is found by `hasChild`. A window that went on to
 another conversation no longer counts for the last one, which may be resumed in a window
-that does not say so yet. If no window is known,
+that does not say so yet. Codex's sandbox on Linux gives a command process IDs of its own,
+which hides the server above it. So the conversation also counts where floe's own server
+has no PID (`socket.Apart`). That goes for a Codex without a shared server too, as
+nothing there tells the two apart. Its hooks run outside the sandbox and do know their
+window, so the conversation is found by them from the first prompt on
+(`placeService.told`), until the shared server speaks of it. If no window is known,
 `serverConn.own` fails, and so does whatever needs the window. An agent that starts
 another gets it without the server (`Harness.Alone`), as a job can end in the first turn.
 

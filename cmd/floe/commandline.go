@@ -13,6 +13,7 @@ func commandLine() *cli.App {
 	return cli.New(cli.Options{
 		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
 		NotRunning:  socket.ErrNotRunning,
+		Apart:       func() bool { return socket.Apart(serverPath()) },
 		DialOrStart: func() (cli.Server, error) { return dialCommands(startOne) },
 		Attach:      runClient,
 		KillServer:  killServer,
