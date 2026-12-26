@@ -73,7 +73,7 @@ command=$(printf %s "$2" | sed -e "s# /usr/local/# $FAR/usr/local/#g" -e "s# /op
 cd "$FAR/home/me"
 exec env -i HOME="$FAR/home/me" SHELL=/bin/sh ENV="$FAR/profile.sh" PATH="$(cat "$FAR/path"):/usr/bin:/bin" \
 	XDG_CONFIG_HOME="$FAR/config" XDG_STATE_HOME="$FAR/state" FLOE_RUNTIME_DIR="$FAR_RUN" SSH_CONNECTION="here there" \
-	/bin/sh -c "$command"
+	/bin/sh -c "exec $command" # without exec, dash stays in between, and only it is frozen or killed
 `
 
 // fakeFinder says what $FLEET/network has, and what is added to it, as long as

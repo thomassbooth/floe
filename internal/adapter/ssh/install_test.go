@@ -35,7 +35,7 @@ func far(t *testing.T, shell, before string) (home string) {
 	t.Setenv("FAR_HOME", home)
 	t.Setenv("FAR_SHELL", shell)
 	fakeSSH(t, `for c in "$@"; do :; done; cd "$FAR_HOME"; `+before+`
-exec env -i HOME="$FAR_HOME" ZDOTDIR="$FAR_HOME" PATH=/usr/bin:/bin "$FAR_SHELL" -c "$c"`)
+exec env -i HOME="$FAR_HOME" ZDOTDIR="$FAR_HOME" PATH=/usr/bin:/bin "$FAR_SHELL" -c "exec $c"`) // without exec, dash stays in between, and only it is killed
 	return home
 }
 

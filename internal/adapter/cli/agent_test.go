@@ -436,12 +436,20 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 	report := func(pane domain.PaneID, args ...string) (domain.ObserveAgent, error) {
 		server := &heardServer{}
 		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
-		cmd := exec.Command("sh", append([]string{"-c", "read x"}, args...)...)
+		cmd := exec.Command("sh", append([]string{"-c", "echo; read x"}, args...)...)
 		in, err := cmd.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
 		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		// Linux may not tell its arguments until it runs.
+		if _, err := out.Read(make([]byte, 1)); err != nil {
 			t.Fatal(err)
 		}
 		defer func() {
