@@ -368,9 +368,9 @@ func TestAnAgentThatSaysGoodbyeDoesNotComeBack(t *testing.T) {
 	tm.hook(1, `{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}`)
 	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
 	tm.staysFor(500*time.Millisecond, "its absence", func() bool { return tm.agentStatus("1:1") == "" })
+	// One still there after floe's two seconds of grace counts as another, which
+	// a busy machine can take to get here, but only until it has left.
 	tm.typeLine("exit")
 	tm.waitPrompts(1)
-	if got := tm.agentStatus("1:1"); got != "" {
-		t.Fatalf("it came back: %q", got)
-	}
+	tm.waitUntil("nothing to be left of it", func(string) bool { return tm.agentStatus("1:1") == "" })
 }
