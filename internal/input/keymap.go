@@ -102,8 +102,7 @@ func arrangeBindings() []Binding {
 	}
 }
 
-// copyBindings are as in vim and tmux. The status bar lists them in this order
-// and is seldom wide enough for all, so those needed most come first.
+// copyBindings are as in vim and tmux.
 func copyBindings() []Binding {
 	ctrl := func(r rune) domain.Key { return special(r, domain.ModCtrl) }
 	return []Binding{

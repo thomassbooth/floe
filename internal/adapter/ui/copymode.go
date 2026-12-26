@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -201,6 +202,46 @@ func lastText(g domain.Grid) int {
 
 func isBlankRow(g domain.Grid, y int) bool {
 	return lineEnd(g, y) == 0 && kindOf(g, 0, y) == blankCell
+}
+
+// copyHints are the keys of most use at the moment. There are far too many to
+// list them all.
+func (m Model) copyHints() []hint {
+	bindings := m.keys.Keymap().Copy
+	var list []hint
+	add := func(help string, names ...string) {
+		var keys []domain.Key
+		for _, b := range bindings {
+			if len(b.Keys) > 0 && slices.Contains(names, b.Name) {
+				keys = append(keys, b.Keys[0])
+			}
+		}
+		if len(keys) > 0 {
+			list = append(list, hint{keys: keys, help: help})
+		}
+	}
+	c := m.copyMode
+	selected, found := c.anchor != nil, len(c.kept(m)) > 0
+	if selected {
+		add("copy", "copy")
+	}
+	switch {
+	case found:
+		add("next", "next-match")
+		add("previous", "prev-match")
+	case selected:
+		add("extend", "cursor-left", "cursor-down", "cursor-up", "cursor-right")
+	default:
+		add("move", "cursor-left", "cursor-down", "cursor-up", "cursor-right")
+	}
+	if !selected {
+		add("select", "select")
+		if !found {
+			add("search", "search")
+		}
+	}
+	add("leave", "leave")
+	return list
 }
 
 // copyKey does what a key of copy mode asks for.

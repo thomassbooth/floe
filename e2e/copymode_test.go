@@ -585,8 +585,9 @@ func TestCustomCopyModeBinding(t *testing.T) {
 	textIn(t, tm, "some text")
 	tm.send("\x15u")
 	tm.waitFor("COPY")
-	tm.waitFor("space select lines")
-	tm.send("kq c") // q does nothing now
+	tm.send("kq ") // q does nothing now
+	tm.waitFor("c copy ·")
+	tm.send("c")
 	tm.waitCopied("some text")
 }
 
@@ -676,4 +677,32 @@ func TestCopyModeOverASlowConnection(t *testing.T) {
 	far.typeLine("echo typed-$((1+1))") // at once, before the text is here
 	far.waitCopied("71\nl17")
 	far.waitFor("typed-2")
+}
+
+// The status bar names only the keys of use at the moment, and none cut off.
+func TestCopyModeHintsFollowWhatTheUserDoes(t *testing.T) {
+	t.Parallel()
+	tm := copyTerm(t, 100, 24, "alpha", "beta", "alpha")
+	ends := func(want string) {
+		t.Helper()
+		tm.waitUntil("the hints "+want, func(string) bool { return strings.HasSuffix(strings.TrimRight(tm.statusLine(), " "), want) })
+		t.Logf("%s", tm.statusLine())
+	}
+	tm.copyMode()
+	ends("COPY  hjkl move · v select · / search · esc leave")
+	tm.send("v")
+	ends("COPY  y copy · hjkl extend · esc leave")
+	tm.send("v?alpha\r")
+	ends("COPY  2 of 2   n next · N previous · v select · esc leave")
+	tm.send("v")
+	ends("COPY  2 of 2   y copy · n next · N previous · esc leave")
+	tm.send("v")
+	tm.resize(62, 24)
+	ends("COPY  2 of 2   n next · N previous · esc leave")
+	tm.resize(40, 24)
+	ends("COPY  2 of 2   esc leave")
+	tm.send("?nothere\r")
+	ends("COPY  no matches")
+	tm.resize(100, 24)
+	ends("COPY  no matches   hjkl move · v select · / search · esc leave")
 }

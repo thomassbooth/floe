@@ -67,6 +67,9 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	message, plain := true, false
 	// badge is what of the right has to stay on a narrow bar.
 	badge := 0
+	// copying is what copyHints, of which only those that fit show, come after.
+	var copying string
+	var copyHints []hint
 	switch {
 	case m.notice != "":
 		right = bar.Foreground(t.Error).Render("✗ " + m.notice + " ")
@@ -96,12 +99,13 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Arrange, bar, dim, false)
 	case m.keys.Mode() == input.Copy:
 		toggle = mode.Render("COPY")
-		right = toggle + bar.Render(" ")
+		copying = toggle + bar.Render(" ")
 		if count := m.copyMode.matchCount(m); count != "" {
-			right += bar.Bold(true).Render(count) + bar.Render(helpGap)
-			badge = lipgloss.Width(right)
+			copying += bar.Bold(true).Render(count) + bar.Render(helpGap)
+			badge = lipgloss.Width(copying)
 		}
-		right += hints(m.keys.Keymap().Copy, bar, dim, false)
+		copyHints = m.copyHints()
+		right = copying + renderHints(copyHints, bar, dim)
 	default:
 		plain = true
 		toggle = dim.Render(" arrange ")
@@ -143,6 +147,12 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		}
 	}
 	room := width - lipgloss.Width(l) - 1
+	for len(copyHints) > 0 && lipgloss.Width(lead+right) > room {
+		// The last one, which is the way out, goes last.
+		at := max(len(copyHints)-2, 0)
+		copyHints = slices.Delete(copyHints, at, at+1)
+		right = copying + renderHints(copyHints, bar, dim)
+	}
 	if !plain || lipgloss.Width(lead+answer+helpGap+right) > room {
 		answer = ""
 	}
@@ -336,7 +346,13 @@ func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 }
 
 func hints(bindings []input.Binding, key, dim lipgloss.Style, repeatOnly bool) string {
-	list := hintList(bindings, repeatOnly)
+	return renderHints(hintList(bindings, repeatOnly), key, dim)
+}
+
+func renderHints(list []hint, key, dim lipgloss.Style) string {
+	if len(list) == 0 {
+		return ""
+	}
 	parts := make([]string, len(list))
 	for i, h := range list {
 		parts[i] = key.Bold(true).Render(joinKeys(h.keys)) + dim.Render(" "+h.help)
