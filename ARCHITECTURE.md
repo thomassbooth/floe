@@ -1278,7 +1278,9 @@ another conversation no longer counts for the last one, which may be resumed in 
 that does not say so yet. Codex's sandbox on Linux gives a command process IDs of its own,
 which hides the server above it. So the conversation also counts where floe's own server
 has no PID (`socket.Apart`). That goes for a Codex without a shared server too, as
-nothing there tells the two apart. If no window is known,
+nothing there tells the two apart. Its hooks run outside the sandbox and do know their
+window, so the conversation is found by them from the first prompt on
+(`placeService.told`), until the shared server speaks of it. If no window is known,
 `serverConn.own` fails, and so does whatever needs the window. An agent that starts
 another gets it without the server (`Harness.Alone`), as a job can end in the first turn.
 

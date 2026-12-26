@@ -32,4 +32,22 @@ func TestTheSandboxedCommandsOfCodexActOnTheirOwnWindow(t *testing.T) {
 	tm.does(2, "shows "+two)
 	tm.waitUntil("the second window to be known", func(string) bool { return !floe("rename-window", "second").Failed })
 	tm.waitFor(" 2 second ")
+
+	// A Codex by itself looks the same in there, but its hooks tell its window from
+	// the first prompt on.
+	const alone = "01a2a3c4-4544-7f41-a9cb-909d50b597ff"
+	const prompted = `{"session_id":"` + alone + `","hook_event_name":"UserPromptSubmit","turn_id":"t1"}`
+	tm.waitStatusOf("1:1", "codex")
+	rename := playerRequest{Args: []string{"rename-window", "first"}, Thread: alone, Apart: true}
+	if r := tm.tryPlay("1", rename); !r.Failed {
+		t.Fatalf("before its hooks say anything: %+v", r)
+	}
+	tm.codexHook(1, prompted)
+	tm.play("1", rename)
+	tm.waitFor(" 1 first ")
+	// Once the shared server goes on with the conversation, that no longer counts.
+	tm.play(serverPlayer, playerRequest{Kind: "codex", Input: prompted})
+	if r := tm.tryPlay(serverPlayer, rename); !r.Failed {
+		t.Fatalf("resumed in a window that is not known: %+v", r)
+	}
 }

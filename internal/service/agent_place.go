@@ -1,6 +1,7 @@
 package service
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -14,7 +15,10 @@ import (
 // is said of one that no window shows is held until one does.
 type placeService struct {
 	panes map[domain.PaneID]*seatedAgent
-	held  map[talk]*heldTalk
+	// told has the window of a conversation whose own hook knew it, unless
+	// something that does not know has spoken of the conversation since.
+	told map[talk]domain.PaneID
+	held map[talk]*heldTalk
 	// heldOrder has the conversations of held, the least recently heard first.
 	heldOrder []talk
 }
@@ -50,7 +54,7 @@ const (
 )
 
 func newPlaceService() *placeService {
-	return &placeService{panes: make(map[domain.PaneID]*seatedAgent), held: make(map[talk]*heldTalk)}
+	return &placeService{panes: make(map[domain.PaneID]*seatedAgent), told: make(map[talk]domain.PaneID), held: make(map[talk]*heldTalk)}
 }
 
 // find returns the pane that observations are about, and those of them that can
@@ -63,6 +67,7 @@ func (p *placeService) find(observations []observed.Observation, call *domain.To
 		if t.conversation == "" {
 			continue
 		}
+		delete(p.told, t)
 		at := p.pane(func(a *seatedAgent) bool { return a.showing(t) })
 		if at == 0 && o.Who.Child != "" {
 			// What an agent started is still its own once it goes on to
@@ -85,10 +90,20 @@ func (p *placeService) find(observations []observed.Observation, call *domain.To
 	return pane, out
 }
 
-// of returns the pane that shows a conversation, or 0. One that had it before does
+// tell keeps the pane that a hook of a conversation knows to be its own.
+func (p *placeService) tell(pane domain.PaneID, who observed.Origin) {
+	if who.Conversation != "" {
+		p.told[talk{who.Harness, who.Conversation}] = pane
+	}
+}
+
+// of returns the pane that shows a conversation, or whose hooks say so, or 0. One that had it before does
 // not count: another window may go on with it, and not say so yet.
 func (p *placeService) of(t talk) domain.PaneID {
-	return p.pane(func(a *seatedAgent) bool { return a.showing(t) })
+	if at := p.pane(func(a *seatedAgent) bool { return a.showing(t) }); at != 0 {
+		return at
+	}
+	return p.told[t]
 }
 
 // pane is the first of several, so that it is always the same one.
@@ -162,4 +177,7 @@ func (p *placeService) lost(pane domain.PaneID) bool {
 	return a != nil && a.shows == "" && len(a.had) > 0
 }
 
-func (p *placeService) forget(pane domain.PaneID) { delete(p.panes, pane) }
+func (p *placeService) forget(pane domain.PaneID) {
+	delete(p.panes, pane)
+	maps.DeleteFunc(p.told, func(_ talk, at domain.PaneID) bool { return at == pane })
+}

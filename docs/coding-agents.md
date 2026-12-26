@@ -136,7 +136,8 @@ window by their conversation, so `floe rename-window` or `floe job done` acts on
 of the Codex that ran it. Until the window is known, such a command is refused rather
 than act on another one; those that name a window in full, such as `floe read -t main:2`, or
 need none still work. On Linux, a sandbox that allows the network hides how Codex was
-started, so there this goes for `codex --no-daemon` too. So that a helper can end its job in its first turn, `floe agent start`
+started, so there `codex --no-daemon` needs floe's hooks to have its window known from the
+start. So that a helper can end its job in its first turn, `floe agent start`
 adds `--no-daemon` to a Codex that another agent starts. That one cannot be followed by
 Codex's remote control. A Codex you start yourself is left as it is.
 

@@ -26,13 +26,19 @@ func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) do
 			o.Who.Window = paneWindow(c.Pane)
 		}
 	}
-	if c.Pane == 0 {
+	knows := c.Pane != 0
+	if !knows {
 		if c.Pane, c.Observations = s.place.find(c.Observations, c.Call); c.Pane == 0 {
 			return domain.Result{}
 		}
 	}
 	if _, ok := s.server.SessionForPane(c.Pane); !ok {
 		return domain.Result{Err: errWindowGone}
+	}
+	if knows {
+		for _, o := range c.Observations {
+			s.place.tell(c.Pane, o.Who)
+		}
 	}
 	news := s.life.observe(c.Observations)
 	s.agents.observed(c, news, client)
