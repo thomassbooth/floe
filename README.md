@@ -123,6 +123,7 @@ Press `ctrl+b`, let go, then one of these. All the keys show until you do.
 | `s` | Switch session |
 | `a` | Answer agents |
 | `o` | See every agent |
+| `[` | Move over a window's text and history, to select and copy |
 | `d` | Detach |
 
 With the mouse, hold ctrl to drag a window by its title or resize it by an edge.

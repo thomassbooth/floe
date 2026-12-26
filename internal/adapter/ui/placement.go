@@ -116,6 +116,7 @@ func (m *Model) placed() {
 	// sidebar.
 	m.anim = nil
 	m.dropStaleSelection()
+	m.dropStaleCopyMode()
 }
 
 func (m *Model) placeTimedOut(msg placeTimeoutMsg) {

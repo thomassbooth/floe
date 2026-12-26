@@ -122,6 +122,10 @@ func TestBrokenConfigReportsEveryLineAndChangesNothing(t *testing.T) {
 		"bind ctrl+a tidy",        // 9: the prefix
 		"bind esc tidy",           // 10
 		"unbind",                  // 11
+		"bind w next-word",        // 12: copy mode only
+		"bind --copy w done",      // 13: arrange only
+		"bind --copy w detach",    // 14: not in copy mode
+		"bind --copy ctrl+a top",  // 15: the prefix
 	}, "\n")
 	km, errs := ParseConfig(src, DefaultKeymap())
 	if km.Prefix != DefaultKeymap().Prefix {
@@ -131,15 +135,19 @@ func TestBrokenConfigReportsEveryLineAndChangesNothing(t *testing.T) {
 	for _, e := range errs {
 		lines = append(lines, e.Line)
 	}
-	if want := []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11}; !slices.Equal(lines, want) {
+	if want := []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}; !slices.Equal(lines, want) {
 		t.Fatalf("errors on lines %v, want %v: %v", lines, want, errs)
 	}
 	for i, want := range map[int]string{
-		0: `line 2: unknown action "splt-right" (floe keys lists them)`,
-		5: `unknown action "done": it is only in arrange mode; use bind --arrange`,
-		6: `unknown action "detach": it is not in arrange mode`,
-		7: "ctrl+a is the prefix",
-		8: "esc cancels the prefix",
+		0:  `line 2: unknown action "splt-right" (floe keys lists them)`,
+		5:  `unknown action "done": it is only in arrange mode; use bind --arrange`,
+		6:  `unknown action "detach": it is not in arrange mode`,
+		7:  "ctrl+a is the prefix",
+		8:  "esc cancels the prefix",
+		10: `unknown action "next-word": it is only in copy mode; use bind --copy`,
+		11: `unknown action "done": it is only in arrange mode; use bind --arrange`,
+		12: `unknown action "detach": it is not in copy mode; leave out --copy`,
+		13: "ctrl+a is the prefix, which works in copy mode too",
 	} {
 		if !strings.Contains(errs[i].Error(), want) {
 			t.Errorf("error %d = %q, want it to mention %q", i, errs[i], want)
@@ -149,7 +157,7 @@ func TestBrokenConfigReportsEveryLineAndChangesNothing(t *testing.T) {
 
 func TestEveryBindingHasAUniqueName(t *testing.T) {
 	km := DefaultKeymap()
-	for _, table := range [][]Binding{km.Bindings, km.Arrange} {
+	for _, table := range [][]Binding{km.Bindings, km.Arrange, km.Copy} {
 		seen := map[string]bool{}
 		for _, b := range table {
 			if b.Name == "" || seen[b.Name] {
@@ -157,5 +165,21 @@ func TestEveryBindingHasAUniqueName(t *testing.T) {
 			}
 			seen[b.Name] = true
 		}
+	}
+}
+
+func TestCopyModeHasBindingsOfItsOwn(t *testing.T) {
+	km := mustParse(t, "prefix ctrl+u\nbind --copy space page-down\nunbind --copy q\n")
+	for name, want := range map[string]string{
+		"page-down":    "space pgdown",
+		"leave":        "esc",
+		"half-page-up": "", // the prefix takes it
+	} {
+		if got := keysOf(t, km.Copy, name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if got := keysOf(t, km.Bindings, "kill-session"); got != "q" {
+		t.Errorf("kill-session = %q", got)
 	}
 }

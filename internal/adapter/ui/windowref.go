@@ -37,6 +37,7 @@ type forWindow interface {
 // window, or on none.
 func (m *Model) dropStale() {
 	m.dropStaleSelection()
+	m.dropStaleCopyMode()
 	if !m.showsWindowOf(m.gesture) {
 		m.gesture = nil
 	}

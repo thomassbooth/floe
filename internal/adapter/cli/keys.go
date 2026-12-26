@@ -29,6 +29,9 @@ func (a *App) listKeys(w io.Writer) error {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "# In arrange mode: bind --arrange <key> <action>")
 	writeBindings(w, kb.Keymap.Arrange)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "# In copy mode: bind --copy <key> <action>")
+	writeBindings(w, kb.Keymap.Copy)
 	return nil
 }
 

@@ -103,6 +103,11 @@ type Model struct {
 	// follows it.
 	gesture   gesture
 	selection *selection
+	// copyMode is nil unless the keyboard moves over a window's text.
+	copyMode *copyMode
+	// turnedFrom is the pane that no longer has the keys, though the layout
+	// that says so is yet to come, or 0.
+	turnedFrom domain.PaneID
 	// lastClick spots double and triple clicks.
 	lastClick click
 	info      string
@@ -211,6 +216,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.dropUnseenOverlay()
+		m.dropStaleCopyMode()
 		moved, wait := m.placeSession()
 		if !moved {
 			m.sendArea()
@@ -307,6 +313,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.trip.held = append(m.trip.held, msg)
 		case m.overlay != nil:
 			m.overlay.paste(msg.Content)
+		case m.copyMode != nil:
+			m.notice = "nothing pasted, as the window is in copy mode"
 		default:
 			m.apply(domain.Paste{Text: msg.Content})
 		}
@@ -348,6 +356,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case configLoadedMsg:
 		return m, m.configLoaded(msg)
 
+	case copyTextMsg:
+		return m, m.copyTextCame(msg)
+
 	case copiedMsg:
 		return m, m.clipboard.copied()
 	}
@@ -358,6 +369,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 func (m *Model) event(ev domain.Event) tea.Cmd {
 	switch ev := ev.(type) {
 	case domain.LayoutChanged:
+		m.turnedFrom = 0
 		anim := m.setLayout(ev.Snapshot)
 		m.dropStale()
 		return anim
@@ -377,6 +389,7 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 	case domain.ClipboardSet:
 		return m.clipboard.copy(ev.Text)
 	case domain.CommandFailed:
+		m.turnedFrom = 0
 		if !m.staleWindow(ev.Command) {
 			m.notice = ev.Err.Error()
 		}
@@ -394,8 +407,11 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 		return m.keyToOverlay(k)
 	}
 	res, ok := m.keys.Handle(k)
-	if m.keys.Mode() == input.Prefix {
+	switch m.keys.Mode() {
+	case input.Prefix:
 		m.lookUpAddress()
+	case input.Arrange:
+		m.leaveCopyMode(false)
 	}
 	if !ok {
 		return nil
@@ -415,6 +431,9 @@ func (m *Model) apply(cmd domain.Command) {
 	// Unsent keys must not scroll a window back down either.
 	if cmd == nil || !m.backend.Connected() {
 		return
+	}
+	if w, ok := m.snap.FocusedWindow(); ok && m.takesFocusFrom(w, cmd) {
+		m.turnFrom(w)
 	}
 	m.backend.Apply(cmd)
 	m.unscrollOnInput(cmd)
@@ -453,6 +472,12 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		return m.toggleSidebar()
 	case input.ActionCopyAddress:
 		return m.copyAddress()
+	case input.ActionCopyMode:
+		m.enterCopyMode()
+	default:
+		if m.copyMode != nil {
+			return m.copyKey(a)
+		}
 	}
 	return nil
 }

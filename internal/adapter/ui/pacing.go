@@ -119,6 +119,7 @@ func (m *Model) draw() tea.Cmd {
 	var listen tea.Cmd
 	if !m.listening {
 		m.clampTops()
+		m.fitCopyMode()
 		m.listening = true
 		listen = waitChanged(m.backend)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/input"
 	"github.com/thomassbooth/floe/internal/theme"
 )
 
@@ -324,9 +325,16 @@ func desktopNotification(text string) string {
 // bindingKey is such as "ctrl+b g", or "" when no key runs the binding.
 func (m Model) bindingKey(name string) string {
 	km := m.keys.Keymap()
-	for _, b := range km.Bindings {
+	if key := keyOf(km.Bindings, name); key != "" {
+		return km.Prefix.String() + " " + key
+	}
+	return ""
+}
+
+func keyOf(bindings []input.Binding, name string) string {
+	for _, b := range bindings {
 		if b.Name == name && len(b.Keys) > 0 {
-			return km.Prefix.String() + " " + b.Keys[0].String()
+			return b.Keys[0].String()
 		}
 	}
 	return ""

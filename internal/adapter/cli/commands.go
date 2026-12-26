@@ -183,8 +183,7 @@ func (a *App) runRemote(host string, args []string) error {
 // unknownCommand also explains a key binding that only makes sense at a
 // screen.
 func unknownCommand(name, hint string) error {
-	km := input.DefaultKeymap()
-	if slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange), func(b input.Binding) bool { return b.Name == name }) {
+	if input.DefaultKeymap().Has(name) {
 		return usageErr(fmt.Errorf("%s only works from the keyboard", name))
 	}
 	return usageErr(fmt.Errorf("unknown command %q; %s", name, hint))
