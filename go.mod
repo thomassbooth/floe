@@ -2,6 +2,8 @@ module github.com/thomassbooth/floe
 
 go 1.26.8
 
+toolchain go1.26.12
+
 // Early releases, since replaced; use v0.3.0 or later.
 retract [v0.1.0, v0.2.0]
 
