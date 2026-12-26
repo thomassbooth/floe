@@ -48,12 +48,65 @@ export default function activate(letta) {
 		} catch {}
 	};
 
+	// No event tells of a subagent. What a handler gets has a list of them all, as
+	// they are now, so that is read with each event and, while any may run, between.
+	const lookEvery = 500;
+	const children = new Set();
+	let lead;
+	let subagents;
+	let working = false;
+	let looking;
+	const look = () => {
+		let list;
+		try {
+			list = subagents?.list?.();
+		} catch {}
+		if (lead && Array.isArray(list)) {
+			const running = new Set();
+			for (const child of list) {
+				if (typeof child?.id !== "string") continue;
+				if (child.status === "pending" || child.status === "running") {
+					running.add(child.id);
+					if (children.has(child.id)) continue;
+					children.add(child.id);
+					const about = typeof child.description === "string" && child.description ? child.description : undefined;
+					const kind = typeof child.type === "string" && child.type ? child.type : undefined;
+					say(lead, { event: "child_started", child: child.id, kind, about, background: child.isBackground === true });
+				} else if (children.delete(child.id)) {
+					say(lead, { event: "child_ended", child: child.id, how: child.status === "error" ? "failed" : "completed" });
+				}
+			}
+			// Letta forgets one that is over after a while.
+			for (const id of children) {
+				if (!running.has(id) && children.delete(id)) say(lead, { event: "child_ended", child: id });
+			}
+		}
+		if (working || children.size > 0) {
+			looking ??= setInterval(look, lookEvery);
+			looking.unref?.();
+		} else {
+			clearInterval(looking);
+			looking = undefined;
+		}
+	};
+
 	const stops = [];
 	const on = (able, name, tell) => {
 		if (!able) return;
 		stops.push(
-			letta.events.on(name, (event) => {
+			letta.events.on(name, (event, ctx) => {
+				try {
+					lead = { agentId: event.agentId, conversationId: event.conversationId };
+					subagents = ctx?.subagents ?? subagents;
+					if (name === "turn_start") working = true;
+					// Those that a turn waited for are over before it is.
+					if (name === "turn_end") {
+						working = false;
+						look();
+					}
+				} catch {}
 				for (const told of [tell(event)].flat()) say(event, told);
+				if (name !== "turn_end") look();
 			}),
 		);
 	};
@@ -76,6 +129,7 @@ export default function activate(letta) {
 	}));
 
 	return () => {
+		clearInterval(looking);
 		for (const stop of stops) stop?.();
 		floe?.stdin.end();
 		gone();

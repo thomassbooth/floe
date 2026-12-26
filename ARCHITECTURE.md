@@ -1022,7 +1022,9 @@ to hooks. As its documentation has it (1.6.3):
 - `PreInvocation` comes before every call of the model, not only the first of a
   turn. So it is taken as a prompt each time, which adds nothing to a turn that
   goes on.
-- `Stop` says how a turn ended, a cancelled one included.
+- `Stop` says how a turn ended, a cancelled one included. One that ends at a limit
+  of model calls or tokens counts as failed, so that what it said last is not
+  taken for its answer.
 - No hook tells of a permission prompt, so only the screen shows it.
 - A subagent is a conversation of its own that names its root. Versions before
   1.5.22 do not name it, and floe then says nothing rather than take a subagent
@@ -1044,6 +1046,12 @@ to hooks. As its documentation has it (1.6.3):
   a minute later.
 - What a subagent does has the subagent's session ID, and `subagentType` to tell it
   from the lead's. A permission prompt has neither, so whose it is stays open.
+- `SubagentStart` has the description of every subagent, also of one that a loop
+  starts by no call. It does not say whether the lead waits for it, so each counts
+  as in the background until the result of a `spawn_subagent` call says otherwise.
+- A `Stop` hook of the user's can keep the turn going, and `stopHookActive` is no
+  help: it is false at the first `Stop`, which may be the one that is refused. So
+  floe takes each `Stop` as the end, and the next tool call brings the turn back.
 - That permission was given is not said. Calls are got ready one by one, so the next
   one tells that whatever was asked is settled.
 - With a leader (`grok agent leader`), one process runs the hooks of several
@@ -1061,7 +1069,11 @@ event. Approvals show from its screen. The mod says with each prompt that the
 turn's end can go unsaid, so floe also takes its screen's word that it rests. Its hooks in
 `settings.json` tell no more, and one for `PermissionRequest` that succeeds allows
 the call, so floe must never install that. A subagent is a process of its own, in
-which the mod does nothing.
+which the mod does nothing. No event tells of one, but what every handler gets has a
+list of them all as they are now (`ctx.subagents.list()`, in 0.34.124, of which
+ones that are over drop out after half a minute). So the lead's mod reads that with
+each event and, during a turn or while one runs, twice a second, and says who is new
+and who is done.
 
 Maki (0.8.2) runs Lua plugins in its own process. Floe's (`adapter/hooks/maki`) is a
 package in the directory for those that a user puts in place by hand, so the user's
@@ -1078,6 +1090,11 @@ what it says:
   (`SessionStatusChanged`), and it stops for an instant between two prompts. So if it
   waits again with nothing new asked, the plugin repeats what is not done yet.
 - A turn that the user stops may have no `TurnEnd`. That the session is idle ends it.
+- Of a subagent only a change is told, and floe hears of the session on screen alone.
+  So when another comes to show, the plugin lists those at work in it
+  (`maki.task.list()`, `TasksShown`), and the others count as gone.
+- A subagent's `TurnComplete` names its task. It is left out, or what a subagent
+  said last could pass for the answer of the turn.
 - The calls of a `batch` or a script have no ID, so the plugin makes one up.
 - Edits are not told in full: Maki's `edit` also takes an old text that is not
   quite what the file has, so what it replaces is not known beforehand.

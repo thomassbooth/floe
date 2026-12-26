@@ -1,0 +1,12 @@
+{"conversation":"agent-1/default","event":"started"}
+{"conversation":"agent-1/default","event":"turn_started","end_unsaid":true}
+{"conversation":"agent-1/default","event":"prompted","text":"look into it"}
+{"conversation":"agent-1/default","event":"tool_started","call":"c1","tool":"Agent"}
+{"conversation":"agent-1/default","event":"child_started","child":"sub-1","kind":"explore","about":"Survey the tests","background":false}
+{"conversation":"agent-1/default","event":"child_started","child":"sub-2","kind":"general-purpose","about":"Watch the build","background":true}
+{"conversation":"agent-1/default","event":"child_started","child":"sub-3","kind":"general-purpose","background":true}
+{"conversation":"agent-1/default","event":"tool_ended","call":"c1","tool":"Agent"}
+{"conversation":"agent-1/default","event":"child_ended","child":"sub-1","how":"completed"}
+{"conversation":"agent-1/default","event":"turn_ended","how":"completed","said":"It is the cache."}
+{"conversation":"agent-1/default","event":"child_ended","child":"sub-2","how":"failed"}
+{"conversation":"agent-1/default","event":"child_ended","child":"sub-3"}

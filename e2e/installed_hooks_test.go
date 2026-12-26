@@ -117,7 +117,7 @@ func TestGrokTellsWhatItDoes(t *testing.T) {
 // The lines are those that the tests of package hooks have the mod write.
 func TestLettaTellsWhatItDoes(t *testing.T) {
 	t.Parallel()
-	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "letta", "said.jsonl"))
+	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "letta", "events.said.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +127,26 @@ func TestLettaTellsWhatItDoes(t *testing.T) {
 		tm.play("1", playerRequest{Tell: line})
 		// The second conversation comes in at rest.
 		tm.waitStatusOf("1:1", "letta  "+[]string{"idle", "working", "working", "working", "working", "done", "done", "working"}[i])
+	}
+}
+
+func TestLettasSubagentsShowInTheSidebar(t *testing.T) {
+	t.Parallel()
+	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "letta", "subagents.said.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm := startPlayer(t, "letta", "HOOKING "+plainPlayer, "ready")
+	for _, line := range strings.Split(strings.TrimSpace(string(said)), "\n") {
+		tm.play("1", playerRequest{Tell: line})
+		switch {
+		case strings.Contains(line, `"child_started","child":"sub-2"`):
+			tm.waitSidebar("      Survey the tests")
+			tm.waitSidebar("      Watch the build")
+		case strings.Contains(line, `"child_ended","child":"sub-1"`):
+			tm.waitSidebar("    ✓ Survey the tests")
+			tm.waitSidebar("      Watch the build")
+		}
 	}
 }
 

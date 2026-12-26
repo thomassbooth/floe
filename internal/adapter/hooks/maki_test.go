@@ -1,6 +1,8 @@
 package hooks
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,5 +102,50 @@ func TestMakisPluginComesAndGoes(t *testing.T) {
 	}
 	if ch, err := makiHarness.Uninstall(dir); err != nil || ch.Removed != 2 {
 		t.Errorf("%+v, %v", ch, err)
+	}
+}
+
+// playMaki plays a script of testdata/maki to the plugin, as testdata/maki/run.lua
+// stands in for Maki, and returns what the plugin had floe told, a line each.
+func playMaki(t *testing.T, script string) []string {
+	t.Helper()
+	var run []string
+	for _, name := range []string{os.Getenv("FLOE_TEST_LUA"), "luajit", "lua"} {
+		if path, err := exec.LookPath(name); name != "" && err == nil {
+			run = []string{path}
+			break
+		}
+	}
+	if path, err := exec.LookPath("nvim"); run == nil && err == nil {
+		run = []string{path, "-l"}
+	}
+	if run == nil {
+		t.Skip("there is no Lua to run the plugin with")
+	}
+	cmd := exec.Command(run[0], append(run[1:], "testdata/maki/run.lua", "maki/floe.lua", "testdata/maki/"+script)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return strings.Split(strings.TrimSpace(string(out)), "\n")
+}
+
+// The rows are shaped as maki.task.list() of https://maki.sh/docs/lua-api/ has them.
+func TestMakisSubagentsShowInASessionSwitchedTo(t *testing.T) {
+	t.Parallel()
+	shown := follows(t, makiHarness, playMaki(t, "switch.lua")...)
+	// The other session has none, and this one's go on unseen meanwhile.
+	const other, back = "idle turn 1, Look around exited turn 1", "working turn 2, Look around working turn 1, Read the docs working turn 1"
+	if n := len(shown); n < 3 || shown[n-3] != other || shown[n-1] != back {
+		t.Errorf("it shows\n%s\nwant %q and at last %q", strings.Join(shown, "\n"), other, back)
+	}
+}
+
+func TestWhatAMakiSubagentSaysIsNotTheAnswer(t *testing.T) {
+	t.Parallel()
+	said := playMaki(t, "answer.lua")
+	in, err := ParseMakiInput([]byte(said[len(said)-1]))
+	if err != nil || in.Event != "TurnEnd" || in.Text != "It is the cache." {
+		t.Errorf("the turn ended with %+v, %v", in, err)
 	}
 }
