@@ -1120,6 +1120,16 @@ are no longer the same:
 - Pi's (1.11.0) `agent_end` can be followed by a retry, so its `agent_settled` ends a
   turn. Versions without that get no events at all, as their turns would never end.
   Dialogs of extensions (`ui_prompt_start`) are the only thing Pi waits for.
+- Pi has no subagents, but the package pi-subagents (0.91.0) does, and tells of them
+  on Pi's event bus, as its `docs/observability.md` says. A run in the foreground
+  has `task:subagent:lifecycle` for its start and end. One in the background has
+  `subagent:async-started` and `subagent:async-complete`, and several of those come
+  as a workflow: a run that only holds the others, with `subagent:child-status` to
+  say which of its tasks each is. None of these has the task, so that is taken from
+  the arguments of the `subagent` tool call where it is plain which one it was, and
+  the agent's own description stands in otherwise. The background ones are Pi
+  processes that load every extension again with `PI_SUBAGENT_CHILD=1`, in the
+  window of the Pi that started them, so there floe's stays silent.
 - OMP's (19.8.12) `agent_end` says itself whether the run goes on. If it only waits for
   background work it rests, as far as floe is concerned.
 - OMP runs a copy of the extension for each subagent, perhaps in a thread of its own,

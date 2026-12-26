@@ -1,0 +1,33 @@
+{"on":"session_start","event":{"type":"session_start","reason":"startup"}}
+{"on":"before_agent_start","event":{"type":"before_agent_start","messageType":"user","prompt":"Count the files"}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_1","toolName":"subagent","args":{"agent":"scout","async":false,"task":"Count the domain"}}}
+{"bus":"task:subagent:lifecycle","event":{"id":"run-1","status":"started","agent":"scout","description":"Fast codebase recon that returns compressed context for handoff","mode":"foreground"}}
+{"bus":"task:subagent:lifecycle","event":{"id":"run-1","status":"completed","agent":"scout","description":"Fast codebase recon that returns compressed context for handoff","mode":"foreground","success":true}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_1","toolName":"subagent"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_2","toolName":"subagent","args":{"async":true,"tasks":[{"agent":"scout","task":"Count the domain"},{"agent":"worker","task":"Count the agent\nReport the number"}]}}}
+{"bus":"subagent:async-started","event":{"lifecycleArtifactVersion":3,"id":"flow-1","pid":100,"mode":"workflow","agent":"workflow","goal":"[prompt redacted]"}}
+{"bus":"subagent:jobs-changed","event":{"version":1}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_2","toolName":"subagent"}}
+{"bus":"subagent:child-status","event":{"type":"subagent.child-status","version":1,"runId":"flow-1","childId":"task-1","status":"started","source":"async","stepIndex":0,"agent":"scout","childRunId":"run-2","workflowKey":"task-1","label":"task-1"}}
+{"bus":"subagent:async-started","event":{"lifecycleArtifactVersion":3,"id":"run-2","pid":101,"mode":"single","toolCallId":"00000000-0","agent":"scout","description":"Fast codebase recon that returns compressed context for handoff","task":"[prompt redacted]","goal":"[prompt redacted]"}}
+{"bus":"subagent:child-status","event":{"type":"subagent.child-status","version":1,"runId":"flow-1","childId":"task-2","status":"started","source":"async","stepIndex":1,"agent":"worker","childRunId":"run-3","workflowKey":"task-2","label":"task-2"}}
+{"bus":"subagent:async-started","event":{"lifecycleArtifactVersion":3,"id":"run-3","pid":102,"mode":"single","toolCallId":"00000000-1","agent":"worker","description":"Fast codebase recon that returns compressed context for handoff","task":"[prompt redacted]","goal":"[prompt redacted]"}}
+{"on":"agent_end","event":{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"Two scouts are counting."}]}]}}
+{"on":"agent_settled","event":{"type":"agent_settled"}}
+{"bus":"subagent:child-status","event":{"type":"subagent.child-status","version":1,"runId":"flow-1","childId":"task-1","status":"started","source":"async","stepIndex":0,"agent":"scout","childRunId":"run-2","workflowKey":"task-1","label":"task-1"}}
+{"bus":"subagent:async-complete","event":{"id":"run-2","runId":"run-2","agent":"scout","mode":"single","state":"complete","success":true,"triggerTurn":false,"awaitedByWorkflow":true,"parentWorkflowRunId":"flow-1"}}
+{"bus":"subagent:async-complete","event":{"id":"run-3","runId":"run-3","agent":"worker","mode":"single","state":"failed","success":false,"triggerTurn":false,"awaitedByWorkflow":true,"parentWorkflowRunId":"flow-1"}}
+{"bus":"subagent:async-complete","event":{"id":"flow-1","runId":"flow-1","toolCallId":"toolu_2","agent":"workflow","mode":"workflow","success":false,"state":"failed","summary":"Workflow completed with 2 child run(s)."}}
+{"on":"agent_start","event":{"type":"agent_start"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_3","toolName":"subagent","args":{"agent":"scout","async":true,"task":"Read the docs"}}}
+{"bus":"subagent:async-started","event":{"lifecycleArtifactVersion":3,"id":"run-4","pid":103,"mode":"single","toolCallId":"toolu_3","agent":"scout","description":"Fast codebase recon that returns compressed context for handoff","task":"[prompt redacted]"}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_3","toolName":"subagent"}}
+{"on":"tool_execution_start","event":{"type":"tool_execution_start","toolCallId":"toolu_4","toolName":"subagent","args":{"agent":"scout","task":"Read the tests"}}}
+{"bus":"task:subagent:lifecycle","event":{"id":"run-5","status":"started","agent":"scout","description":"Fast codebase recon that returns compressed context for handoff","mode":"foreground"}}
+{"bus":"task:subagent:lifecycle","event":{"id":"run-5","status":"aborted","agent":"scout","description":"Fast codebase recon that returns compressed context for handoff","mode":"foreground","success":false}}
+{"on":"tool_execution_end","event":{"type":"tool_execution_end","toolCallId":"toolu_4","toolName":"subagent"}}
+{"bus":"subagent:async-complete","event":{"id":"run-4","runId":"run-4","agent":"scout","mode":"single","state":"paused","success":false}}
+{"bus":"subagent:async-complete","event":{"id":"run-9","runId":"run-9","agent":"scout","mode":"single","state":"complete","success":true}}
+{"on":"agent_settled","event":{"type":"agent_settled"}}
+{"on":"session_shutdown","event":{"type":"session_shutdown"}}

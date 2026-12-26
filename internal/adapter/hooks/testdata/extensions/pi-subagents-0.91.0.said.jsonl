@@ -1,0 +1,24 @@
+{"conversation":"s1","event":"started","dir":"/tmp"}
+{"conversation":"s1","event":"prompted","text":"Count the files"}
+{"conversation":"s1","event":"turn_started","turn":"1"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_1","tool":"subagent"}
+{"conversation":"s1","event":"child_started","child":"run-1","call":"toolu_1","kind":"scout","about":"Count the domain","background":false}
+{"conversation":"s1","event":"child_ended","child":"run-1","how":"completed"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_1","tool":"subagent"}
+{"conversation":"s1","event":"tool_started","turn":"1","call":"toolu_2","tool":"subagent"}
+{"conversation":"s1","event":"tool_ended","turn":"1","call":"toolu_2","tool":"subagent"}
+{"conversation":"s1","event":"child_started","child":"run-2","kind":"scout","about":"Count the domain","background":true}
+{"conversation":"s1","event":"child_started","child":"run-3","kind":"worker","about":"Count the agent","background":true}
+{"conversation":"s1","event":"turn_ended","turn":"1","how":"completed","said":"Two scouts are counting."}
+{"conversation":"s1","event":"child_ended","child":"run-2","how":"completed"}
+{"conversation":"s1","event":"child_ended","child":"run-3","how":"failed"}
+{"conversation":"s1","event":"turn_started","turn":"2"}
+{"conversation":"s1","event":"tool_started","turn":"2","call":"toolu_3","tool":"subagent"}
+{"conversation":"s1","event":"child_started","child":"run-4","kind":"scout","about":"Read the docs","background":true}
+{"conversation":"s1","event":"tool_ended","turn":"2","call":"toolu_3","tool":"subagent"}
+{"conversation":"s1","event":"tool_started","turn":"2","call":"toolu_4","tool":"subagent"}
+{"conversation":"s1","event":"child_started","child":"run-5","call":"toolu_4","kind":"scout","about":"Read the tests","background":false}
+{"conversation":"s1","event":"child_ended","child":"run-5","how":"interrupted"}
+{"conversation":"s1","event":"tool_ended","turn":"2","call":"toolu_4","tool":"subagent"}
+{"conversation":"s1","event":"child_ended","child":"run-4","how":"interrupted"}
+{"conversation":"s1","event":"turn_ended","turn":"2","how":"completed"}
