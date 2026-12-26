@@ -135,8 +135,9 @@ With the mouse, hold ctrl to drag a window by its title or resize it by an edge.
 - [Other machines](docs/machines.md)
 - [Scripting](docs/scripting.md)
 - [Installing and upgrading](docs/install.md)
-- [Architecture](ARCHITECTURE.md), for working on floe itself; run `make check`
-  before a pull request
+- [Architecture](ARCHITECTURE.md), for working on floe itself
+
+Found a bug, or want to help? See [Contributing](CONTRIBUTING.md).
 
 ## License
 
