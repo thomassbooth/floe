@@ -1263,7 +1263,12 @@ Gemini CLI's (`gemini.go`, 0.74.1), all from running it:
   whatever parameter floe does not know, comes from `BeforeTool` (`ToolCall.Note`).
   Two open calls can then look the same and differ, and floe answers neither.
   So every command has to be reported, whatever is in it.
-- A subagent's calls look like the main agent's, and count as that.
+- No hook names a subagent. The main agent starts one with the tool
+  `invoke_agent` and waits for it, so that call stands for it from `BeforeTool`
+  to `AfterTool`, with its name and the first line of what it is asked. Its own
+  calls and dialogs look like the main agent's, and count as that. It runs no
+  `BeforeAgent` or `AfterAgent`, and cannot start another. This is from the code
+  of 0.74.1, not from running it.
 - `timeout` is in milliseconds. A hook without a `name` shows as its whole command.
 
 Qwen Code's (`qwen.go`, 0.31.0) and Qoder CLI's (`qoder.go`, 1.2.4) have Claude
@@ -1279,7 +1284,29 @@ Code's field names, but:
   the agent is one further up (`Harness.Between`, which `Harness.AgentOf` goes by).
 - Qwen Code names a subagent after its kind and the call that starts it, and has
   it run in the background unless told not to. `Stop` lists those that still run.
-- Qoder's `QueryEnd` comes at the end of every turn, however that ends.
+  `SubagentStop` has the same list, but only what it says is over counts there:
+  that it has those in the foreground too, which run on beside the one that
+  stops, is only known of 0.32.0. It is the one word of a subagent that the user
+  stopped while the main agent rests.
+- Qwen Code in automatic mode can refuse a call by itself, after `PreToolUse` and
+  with no `PostToolUse`. `PermissionDenied` ends it, with the model's ID for the
+  call under both names.
+- Qwen Code runs `UserPromptSubmit` only for what a person sent. A turn for the
+  news of a subagent, a cron job, a goal or a teammate has no hook at its start,
+  and as hooks tell of its turns the screen's guess does not count for one.
+  `MessageDisplay` would tell, but runs about five times a second for as long
+  as it answers, so floe does not install it.
+- `qwen serve`, a channel and an editor each run Qwen Code with `--acp` for the
+  sessions of their clients, whose hooks inherit the window of whoever started
+  it. Such a process is `Shared` (`qwenShared`), so what it says is held for a
+  window that shows the conversation, and none does.
+- Qoder's `QueryEnd` comes at the end of every turn, however that ends. Its
+  reason `max_turns` is an end like any other, and `repeated_tool_call_denied`,
+  for a call that the user refused and the model made again, counts as an
+  interrupt, as Qoder CLI has it itself (1.2.6).
+- Qoder tells of a form of an MCP server's with `elicitation_dialog`, of the
+  answer with `elicitation_response`, and with `elicitation_complete` of one
+  that was filled in elsewhere, as in a browser. Either of the last two settles it.
 - Neither says that a subagent is stopped, and Qoder never lists them. So none of
   Qoder's is said to be in the background, nor do its tool calls count: one would
   bring it back after its parent's turn, for good. What it asks counts as the

@@ -122,15 +122,20 @@ tool calls, questions, permission and subagents. What is different:
   once the call is over, with the next one or on its screen. It runs no hook when
   you interrupt it, so floe goes by the screen for that.
 - **Gemini CLI** runs hooks only in folders that you trust. It has none for a call
-  that you refuse or a turn that is interrupted, so floe goes by the screen for those,
-  and does not tell of subagents. While hooks run, it says "Executing Hook: floe".
+  that you refuse or a turn that is interrupted, so floe goes by the screen for those.
+  A subagent shows from the call that starts it until that is over, and what it
+  does or asks in between shows as the main agent's. While hooks run, it says
+  "Executing Hook: floe".
 
   floe can answer its permission to run a command and to write or edit a file, if all
   of that shows in the window. Its other questions are left to the window.
 - **Qwen Code** has floe answer permission to run a command or to write or edit a
   file, and its questions, if all of it shows in the window. A change to a file that
   hides lines ("ctrl-s to show more lines") is left to the window, and so is writing
-  over a file that is there.
+  over a file that is there. A turn that it starts by itself, as on the news of a
+  subagent or for a goal, shows only once it calls a tool or is over. The sessions
+  of one that `qwen serve`, a channel or an editor runs (`--acp`) are those of its
+  clients and show in no window.
 - **Kimi Code** does not tell of a question that it asks in the background, while it
   goes on working. One that already runs takes up the hooks by itself.
 - **MastraCode** does not say why a turn failed. A subagent that goes on in the

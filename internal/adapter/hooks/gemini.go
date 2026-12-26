@@ -85,9 +85,16 @@ func readGemini(data []byte) (Report, error) {
 	case "BeforeTool":
 		say(observed.Settled{Request: geminiDialogs})
 		say(observed.ToolBegan{Call: in.call(), Tool: in.ToolName})
+		if child, details, ok := in.delegates(); ok {
+			say(observed.ChildAnnounced{Details: details})
+			r.Observations = append(r.Observations, observed.Observation{Who: child, What: observed.Began{Kind: details.Kind, Call: details.Call}})
+		}
 	case "AfterTool":
 		// No call runs while another of its step still waits.
 		say(observed.Settled{Request: geminiDialogs})
+		if child, _, ok := in.delegates(); ok {
+			r.Observations = append(r.Observations, observed.Observation{Who: child, What: observed.Ended{Reason: agent.Finished}})
+		}
 		say(observed.ToolEnded{Call: in.call()})
 	case "Notification":
 		if in.Notification != "ToolPermission" {
@@ -105,6 +112,27 @@ func readGemini(data []byte) (Report, error) {
 		say(observed.TurnEnded{How: agent.Interrupted})
 	}
 	return r, nil
+}
+
+// geminiAgentTool is the tool that starts a subagent and waits for it. No hook
+// names the subagent, so the call stands for it from its start to its end, and
+// what it does in between is told as its parent's.
+const geminiAgentTool = "invoke_agent"
+
+// delegates returns the subagent that a call is for, and what the call says of
+// it, if it is for one.
+func (in geminiInput) delegates() (observed.Origin, observed.Details, bool) {
+	if in.ToolName != geminiAgentTool {
+		return observed.Origin{}, observed.Details{}, false
+	}
+	var t struct {
+		Kind   string `json:"agent_name"`
+		Prompt string `json:"prompt"`
+	}
+	_ = json.Unmarshal(in.ToolInput, &t)
+	call := in.call()
+	child := observed.Origin{Harness: harness.Gemini, Conversation: in.SessionID, Child: string(call)}
+	return child, observed.Details{Call: call, Kind: t.Kind, About: firstLine(t.Prompt)}, true
 }
 
 // call makes up the ID that Gemini CLI does not tell. Two calls that share one

@@ -23,8 +23,17 @@ const (
 	geminiEnd     = `{` + geminiBase + `,"hook_event_name":"SessionEnd","reason":"clear"}`
 )
 
+// Shaped as packages/core/src/agents/agent-tool.ts of 0.74.1 has the call that
+// starts a subagent. None was captured.
+const (
+	geminiDelegate  = `"tool_name":"invoke_agent","tool_input":{"agent_name":"codebase_investigator","prompt":"Survey the tests\nAll of them, and say which are slow."}`
+	geminiDelegates = `{` + geminiBase + `,"hook_event_name":"BeforeTool",` + geminiDelegate + `}`
+	geminiDelegated = `{` + geminiBase + `,"hook_event_name":"AfterTool",` + geminiDelegate + `,"tool_response":{"llmContent":"Two are slow."}}`
+)
+
 func TestWhatGeminiSaysShowsWhatItDoes(t *testing.T) {
 	const idle, working, asks = "idle turn 1", "working turn 1", "permission turn 1"
+	const child = ", Survey the tests "
 	for name, c := range map[string]struct{ hooks, want []string }{
 		"a command that needs permission": {
 			[]string{geminiStart, geminiPrompt, geminiRuns, geminiAsks, geminiRan, geminiDone},
@@ -37,6 +46,14 @@ func TestWhatGeminiSaysShowsWhatItDoes(t *testing.T) {
 		"a call refused, which nothing tells, and the next prompt": {
 			[]string{geminiPrompt, geminiRuns, geminiAsks, geminiPrompt},
 			[]string{working, asks, "working turn 2"},
+		},
+		"a subagent, whose calls are told as its parent's": {
+			[]string{geminiPrompt, geminiDelegates, geminiRuns, geminiAsks, geminiRan, geminiDelegated, geminiDone},
+			[]string{working, working + child + working, asks + child + working, working + child + working, working + child + "exited turn 1", idle + child + "exited turn 1"},
+		},
+		"a subagent that is interrupted, which nothing tells": {
+			[]string{geminiPrompt, geminiDelegates, geminiPrompt},
+			[]string{working, working + child + working, "working turn 2" + child + "exited turn 1"},
 		},
 		"a session that is cleared": {
 			[]string{geminiPrompt, geminiEnd, strings.Replace(geminiPrompt, `"s1"`, `"s2"`, 1)},
