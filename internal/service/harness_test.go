@@ -245,6 +245,9 @@ func (h *fakeHost) setUnknown(id domain.PaneID) {
 func (h *fakeHost) View(domain.PaneID, int) (domain.Grid, domain.PaneState, bool) {
 	return domain.Grid{}, domain.PaneState{}, true
 }
+func (h *fakeHost) Text(id domain.PaneID, from, to domain.Place, lines bool) (string, bool) {
+	return fmt.Sprint(from, to, lines), id == 1
+}
 func (h *fakeHost) State(domain.PaneID) (domain.PaneState, bool) { return domain.PaneState{}, false }
 func (h *fakeHost) Exited() <-chan domain.PaneExit               { return h.exited }
 func (h *fakeHost) Changed() <-chan struct{}                     { return h.changed }

@@ -73,6 +73,8 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 	tm.reportAgent(1, "blocked", "claude", "Allow rm -rf build?")
 	tm.waitStatus("claude in 1:1 needs you · ctrl+b g")
 	tm.waitNotification("floe: claude in 1:1 needs you: Allow rm -rf build?")
+	// Window 2 is named after the command that reported it until that is done.
+	tm.waitStatus(" 1 sleep ?  2 sh ")
 	t.Logf("blocked:\n%s", tm.screen())
 	lines := tm.lines()
 	if !strings.HasPrefix(lines[0], "╭─ ? sleep claude ─") {
@@ -81,8 +83,8 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 	if !strings.HasPrefix(lines[28], "╰─ waiting ") {
 		t.Errorf("how long it has waited should be on the bottom border: %q", lines[28])
 	}
-	if !strings.Contains(tm.statusLine(), " 1 sleep ?  2 sh ") || !strings.Contains(tm.statusLine(), "1 needs you") {
-		t.Errorf("the tab and the bar should show it: %q", tm.statusLine())
+	if !strings.Contains(tm.statusLine(), "1 needs you") {
+		t.Errorf("the bar should show it: %q", tm.statusLine())
 	}
 	if got := tm.fg(0, 10); sameColor(got, violetWarn) {
 		t.Error("only the title and what is on the border should have the warning color")

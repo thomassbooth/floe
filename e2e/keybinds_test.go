@@ -99,7 +99,7 @@ func TestKeysCommandListsBindings(t *testing.T) {
 		t.Fatalf("floe keys: %v: %s", err, out)
 	}
 	t.Logf("floe keys:\n%s", out)
-	for _, want := range []string{"prefix ctrl+a", "split-right", "v |", "focus-next", "--arrange", "done"} {
+	for _, want := range []string{"prefix ctrl+a", "split-right", "v |", "focus-next", "--arrange", "done", "copy-mode", "--copy", "half-page-up"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("floe keys is missing %q", want)
 		}

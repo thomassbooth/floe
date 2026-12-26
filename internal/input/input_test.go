@@ -159,3 +159,60 @@ func TestSidebarBinding(t *testing.T) {
 		{char('b'), ActionSidebar, Normal},
 	})
 }
+
+func TestCopyModeCapturesKeysAndThePrefixComesBackToIt(t *testing.T) {
+	m := NewMachine(DefaultKeymap())
+	m.Handle(prefix)
+	if res, ok := m.Handle(char('[')); !ok || res.Action != ActionCopyMode || m.Mode() != Normal {
+		t.Fatalf("[ should ask the client for copy mode: %+v", res)
+	}
+	m.SetCopy(true)
+	grow := domain.ResizeWindow{Dir: domain.Right, Amount: resizeStep}
+	for i, s := range []struct {
+		key  domain.Key
+		want Result
+		mode Mode
+	}{
+		{char('l'), Result{Action: ActionCursorRight}, Copy},
+		{char('x'), Result{}, Copy}, // swallowed, not typed into the pane
+		{prefix, Result{}, Prefix},
+		{char('z'), Result{Command: domain.ToggleMaximize{}}, Copy},
+		{prefix, Result{}, Prefix},
+		{prefix, Result{}, Copy},
+		{prefix, Result{}, Prefix},
+		{special(domain.KeyEscape, 0), Result{}, Copy},
+		{prefix, Result{}, Prefix},
+		{char('L'), Result{Command: grow}, Repeat},
+		{char('L'), Result{Command: grow}, Repeat},
+		{char('l'), Result{Action: ActionCursorRight}, Copy},
+		{special(domain.KeyEscape, 0), Result{Action: ActionLeaveCopy}, Copy},
+	} {
+		if got, ok := m.Handle(s.key); got != s.want || ok != (s.want != Result{}) || m.Mode() != s.mode {
+			t.Fatalf("step %d (%s): got %+v in mode %v, want %+v in %v", i, s.key, got, m.Mode(), s.want, s.mode)
+		}
+	}
+	m.Handle(prefix)
+	m.Reset()
+	if m.Mode() != Copy {
+		t.Fatal("reset must not leave copy mode")
+	}
+	m.SetCopy(false)
+	if m.Mode() != Normal {
+		t.Fatal("copy mode should end")
+	}
+}
+
+func TestArrangingEndsCopyMode(t *testing.T) {
+	m := NewMachine(DefaultKeymap())
+	m.SetCopy(true)
+	m.Handle(prefix)
+	m.Handle(char('A'))
+	m.SetCopy(false)
+	if m.Mode() != Arrange {
+		t.Fatal("expected arrange mode")
+	}
+	m.Handle(special(domain.KeyEscape, 0))
+	if m.Mode() != Normal {
+		t.Fatal("copy mode must not come back after arranging")
+	}
+}

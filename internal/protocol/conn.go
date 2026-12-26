@@ -94,6 +94,10 @@ func portable(m Message) Message {
 		r.Result.Err = portableErr(r.Result.Err)
 		return r
 	}
+	if r, ok := m.(HistoryReply); ok {
+		r.History.Err = portableErr(r.History.Err)
+		return r
+	}
 	ev, ok := m.(Event)
 	if !ok {
 		return m

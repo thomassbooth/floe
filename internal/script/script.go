@@ -54,8 +54,7 @@ func Parse(args []string) (domain.Command, error) {
 	all := Messages()
 	i := slices.IndexFunc(all, func(m Message) bool { return m.Name == name })
 	if i < 0 {
-		km := input.DefaultKeymap()
-		if slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange), func(b input.Binding) bool { return b.Name == name }) {
+		if input.DefaultKeymap().Has(name) {
 			return nil, fmt.Errorf("%s only works from the keyboard", name)
 		}
 		return nil, fmt.Errorf("unknown message %q (floe help lists them)", name)

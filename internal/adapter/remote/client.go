@@ -236,24 +236,46 @@ func describesClient(cmd domain.Command) bool {
 // Request queues a command like Apply and returns a channel for its result.
 // A failure goes only to the channel, not to the events.
 func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
-	result := make(chan domain.Result, 1)
+	return request(c, func(req uint64) protocol.Message { return protocol.CommandRequest{ID: req, Command: cmd} },
+		func(m protocol.Message) domain.Result { return m.(protocol.CommandReply).Result },
+		func(err error) domain.Result { return domain.Result{Err: err} })
+}
+
+// Text returns a channel for a pane's text from one place to another, both
+// included, or with lines all of the rows they are on. It never blocks.
+func (c *Client) Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History {
+	return c.history(func(req uint64) protocol.Message {
+		return protocol.TextRequest{ID: req, Pane: id, From: from, To: to, Lines: lines}
+	})
+}
+
+func (c *Client) history(build func(req uint64) protocol.Message) <-chan domain.History {
+	return request(c, build,
+		func(m protocol.Message) domain.History { return m.(protocol.HistoryReply).History },
+		func(err error) domain.History { return domain.History{Err: err} })
+}
+
+// request sends what build returns and reads the reply to it aside. The channel
+// always gets an answer, which failed gives if the server cannot.
+func request[T any](c *Client, build func(req uint64) protocol.Message, read func(protocol.Message) T, failed func(error) T) <-chan T {
+	result := make(chan T, 1)
 	switch {
 	case c.isGone():
-		result <- domain.Result{Err: ErrLostServer}
+		result <- failed(ErrLostServer)
 		return result
 	case !c.Connected():
-		result <- domain.Result{Err: ErrDisconnected}
+		result <- failed(ErrDisconnected)
 		return result
 	}
 	req, reply := c.expect()
-	c.out.Push(protocol.CommandRequest{ID: req, Command: cmd})
+	c.out.Push(build(req))
 	go func() {
 		defer c.forget(req)
 		select {
 		case m := <-reply:
-			result <- m.(protocol.CommandReply).Result
+			result <- read(m)
 		case <-c.done:
-			result <- domain.Result{Err: ErrLostServer}
+			result <- failed(ErrLostServer)
 		}
 	}()
 	return result
@@ -492,6 +514,8 @@ func (c *Client) read() {
 		case protocol.StateReply:
 			c.answer(m.ID, m)
 		case protocol.CommandReply:
+			c.answer(m.ID, m)
+		case protocol.HistoryReply:
 			c.answer(m.ID, m)
 		case protocol.RecordReply:
 			c.answer(m.ID, m)

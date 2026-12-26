@@ -86,3 +86,61 @@ func TestAViewOfTheLiveScreensFirstLineStaysThere(t *testing.T) {
 		t.Errorf("the live screen starts with %q", row)
 	}
 }
+
+func TestTextRunsFromPlaceToPlace(t *testing.T) {
+	p := quietPane(domain.Size{W: 12, H: 2})
+	p.print("one two  \r\n\r\n  a宽b\r\nlast row")
+	place := func(line, x int) domain.Place { return domain.Place{Line: line, X: x} }
+	for _, tc := range []struct {
+		name     string
+		from, to domain.Place
+		lines    bool
+		want     string
+	}{
+		{"a word", place(0, 4), place(0, 6), false, "two"},
+		{"to the end of a row", place(0, 4), place(0, 11), false, "two"},
+		{"blanks before text", place(2, 0), place(2, 2), false, "  a"},
+		{"over an empty row and into the screen", place(0, 4), place(3, 3), false, "two\n\n  a宽b\nlast"},
+		{"backwards", place(3, 3), place(0, 4), false, "two\n\n  a宽b\nlast"},
+		{"the left half of a wide character", place(2, 0), place(2, 3), false, "  a宽"},
+		{"the right half of a wide character", place(2, 4), place(2, 5), false, "宽b"},
+		{"whole rows", place(2, 4), place(3, 0), true, "  a宽b\nlast row"},
+		{"past both ends", place(-5, 3), place(99, 0), false, "one two\n\n  a宽b\nlast row"},
+		{"past the last column", place(3, 5), place(3, 99), false, "row"},
+		{"only lines that are not there", place(50, 0), place(60, 0), false, ""},
+	} {
+		if got := p.text(tc.from, tc.to, tc.lines); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The numbers in the text show whether a line was lost or came twice while the
+// program went on printing.
+func TestTextOfAPaneThatKeepsPrinting(t *testing.T) {
+	p := quietPane(domain.Size{W: 20, H: 5})
+	lines := func(from, to int) string {
+		var b strings.Builder
+		for i := from; i < to; i++ {
+			fmt.Fprintf(&b, "%d\r\n", i)
+		}
+		return b.String()
+	}
+	const printed = scrollbackLines / 2
+	p.print(lines(0, printed))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		p.print(lines(printed, scrollbackLines))
+	}()
+	got := strings.Split(p.text(domain.Place{}, domain.Place{Line: printed - 1}, true), "\n")
+	<-done
+	if len(got) != printed {
+		t.Fatalf("got %d lines, want %d", len(got), printed)
+	}
+	for i, line := range got {
+		if line != fmt.Sprint(i) {
+			t.Fatalf("line %d is %q", i, line)
+		}
+	}
+}

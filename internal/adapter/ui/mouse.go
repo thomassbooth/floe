@@ -67,7 +67,9 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 			s := m.startSelection(t.window, p)
 			// The click that brings a window forward does only that, since
 			// you may not have read what is under it.
-			if link, ok := m.linkAt(t.window, p); ok && t.window.Focused {
+			if m.copiesIn(t.window) {
+				m.clickInCopyMode(t.window, p)
+			} else if link, ok := m.linkAt(t.window, p); ok && t.window.Focused {
 				s.link = &link
 			}
 			m.begin(s)
@@ -95,6 +97,9 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 
 // focus also abandons a half-typed key sequence, such as a pressed prefix.
 func (m *Model) focus(id domain.WindowID) {
+	if w, ok := m.snap.FocusedWindow(); ok && w.ID != id {
+		m.turnFrom(w)
+	}
 	m.keys.Reset()
 	m.backend.Apply(domain.FocusWindow{Session: m.snap.Session, ID: id})
 }
@@ -106,6 +111,10 @@ func (m Model) arranging() bool {
 func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseButton) tea.Cmd {
 	x := p.X
 	if button == tea.MouseLeft && spots.toggle.has(x) {
+		if m.copyMode != nil {
+			m.leaveCopyMode(false)
+			return nil
+		}
 		m.keys.ToggleArrange()
 		return nil
 	}
@@ -150,7 +159,7 @@ func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseB
 }
 
 func (m Model) wantsMouse(w domain.WindowView) bool {
-	if m.arranging() {
+	if m.arranging() || m.copiesIn(w) {
 		return false
 	}
 	st, ok := m.backend.State(w.Pane)

@@ -43,6 +43,15 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 		return
 	}
 
+	if m.copiesIn(w) {
+		if up {
+			m.wheelCopyMode(-wheelLines)
+		} else {
+			m.wheelCopyMode(wheelLines)
+		}
+		return
+	}
+
 	if st.AltScreen {
 		key := domain.Key{Code: domain.KeyDown}
 		if up {
@@ -129,8 +138,13 @@ func (m *Model) unscrollOnInput(cmd domain.Command) {
 		return
 	}
 	for _, w := range m.snap.Windows {
-		if (target == 0 && w.Focused) || w.ID == target {
+		if (target == 0 && w.Focused && w.Pane != m.turnedFrom) || w.ID == target {
 			m.setTop(w.Pane, domain.Live)
 		}
 	}
+}
+
+// shownGrid is what a window shows of a pane.
+func (m Model) shownGrid(pane domain.PaneID) (domain.Grid, bool) {
+	return m.backend.Grid(pane, m.topOf(pane))
 }

@@ -79,6 +79,9 @@ func (nowhere) Request(domain.Command) <-chan domain.Result {
 	return make(chan domain.Result)
 }
 func (nowhere) Grid(domain.PaneID, int) (domain.Grid, bool) { return domain.Grid{}, false }
+func (nowhere) Text(domain.PaneID, domain.Place, domain.Place, bool) <-chan domain.History {
+	return make(chan domain.History)
+}
 func (nowhere) State(domain.PaneID) (domain.PaneState, bool) {
 	return domain.PaneState{}, false
 }
@@ -102,6 +105,8 @@ func (m *Model) show(v *view) tea.Cmd {
 		return nil
 	}
 	m.dropSelection()
+	m.leaveCopyMode(true)
+	m.turnedFrom = 0
 	m.gesture, m.anim, m.alert = nil, nil, nil
 	m.lastClick, m.sidebarDue, m.typed = click{}, time.Time{}, false
 	m.keys.Reset()
@@ -234,6 +239,7 @@ func (m *Model) ready(msg readyMsg) tea.Cmd {
 		// What an overlay or a drag was about may be gone from there.
 		m.dropSelection()
 		m.gesture, m.anim = nil, nil
+		m.dropStaleCopyMode()
 		if !m.onMachines() || m.opening == v.id {
 			m.cancelOverlay()
 		}

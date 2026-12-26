@@ -25,6 +25,7 @@ type LocalClient interface {
 	TakeChanged() []domain.PaneID
 	View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool)
 	State(id domain.PaneID) (domain.PaneState, bool)
+	Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History
 	// SetSilent says whether the client's machine has stopped answering.
 	SetSilent(silent bool)
 	Close()
@@ -245,6 +246,9 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn, p *pulse) {
 				case <-done:
 				}
 			})
+		case protocol.TextRequest:
+			reply := client.Text(m.Pane, m.From, m.To, m.Lines)
+			wg.Go(func() { sendHistory(conn, m.ID, reply, done) })
 		case protocol.GridRequest, protocol.Seen:
 			screens.asked.Push(m)
 		case protocol.StateRequest:
@@ -262,6 +266,14 @@ func (s *Server) serve(conn *protocol.Conn, c net.Conn, p *pulse) {
 		if err != nil {
 			return
 		}
+	}
+}
+
+func sendHistory(conn *protocol.Conn, id uint64, reply <-chan domain.History, done <-chan struct{}) {
+	select {
+	case h := <-reply:
+		_ = conn.Send(protocol.HistoryReply{ID: id, History: h})
+	case <-done:
 	}
 }
 

@@ -2,7 +2,11 @@
 // driven by a keymap.
 package input
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	"slices"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
 
 // Mode is the state of the input Machine.
 type Mode int
@@ -18,6 +22,9 @@ const (
 	// Arrange runs the arrange bindings instead of sending keys to the
 	// pane, until the mode is left.
 	Arrange
+	// Copy runs the copy bindings instead of sending keys to the pane, until
+	// the client ends it. The prefix still works, and comes back to it.
+	Copy
 )
 
 // Action is something a binding asks the client itself to do, rather than
@@ -45,6 +52,29 @@ const (
 	ActionSidebar
 	// ActionCopyAddress copies the IP address of the machine the client is on.
 	ActionCopyAddress
+	// ActionCopyMode moves a cursor over the focused window's text and its
+	// history. The actions after it are what the keys do there.
+	ActionCopyMode
+	ActionCursorLeft
+	ActionCursorDown
+	ActionCursorUp
+	ActionCursorRight
+	ActionNextWord
+	ActionPrevWord
+	ActionWordEnd
+	ActionLineStart
+	ActionLineEnd
+	ActionTop
+	ActionBottom
+	ActionHalfPageUp
+	ActionHalfPageDown
+	ActionPageUp
+	ActionPageDown
+	ActionSelect
+	ActionSelectLines
+	// ActionCopy copies what is selected and leaves copy mode.
+	ActionCopy
+	ActionLeaveCopy
 )
 
 // Result is a command for the server, an action for the client, or neither.
@@ -75,12 +105,21 @@ type Keymap struct {
 	Bindings []Binding
 	// Arrange bindings run directly while in arrange mode.
 	Arrange []Binding
+	// Copy bindings run directly while in copy mode.
+	Copy []Binding
+}
+
+// Has reports whether any binding, in whichever mode, has that name.
+func (km Keymap) Has(name string) bool {
+	return slices.ContainsFunc(slices.Concat(km.Bindings, km.Arrange, km.Copy), func(b Binding) bool { return b.Name == name })
 }
 
 // Machine tracks the current mode and maps keys to commands.
 type Machine struct {
 	keymap Keymap
 	mode   Mode
+	// copying has the prefix and repeat come back to Copy rather than Normal.
+	copying bool
 }
 
 // NewMachine returns a machine in Normal mode.
@@ -95,16 +134,19 @@ func (m *Machine) Mode() Mode { return m.mode }
 func (m *Machine) Keymap() Keymap { return m.keymap }
 
 // SetKeymap keeps the current mode so a reload never drops someone out of
-// arrange mode.
+// arrange or copy mode.
 func (m *Machine) SetKeymap(km Keymap) { m.keymap = km }
 
 // Handle processes a key and returns what it produces, if anything.
 func (m *Machine) Handle(k domain.Key) (Result, bool) {
 	switch m.mode {
 	case Prefix:
-		m.mode = Normal
+		m.mode = m.resting()
 		switch {
 		case k.Matches(m.keymap.Prefix):
+			if m.copying {
+				return Result{}, false
+			}
 			return Result{Command: domain.SendKey{Key: k}}, true
 		case k.Code == domain.KeyEscape && k.Mod == 0:
 			return Result{}, false
@@ -115,7 +157,7 @@ func (m *Machine) Handle(k domain.Key) (Result, bool) {
 		}
 		switch {
 		case b.Action == ActionArrange:
-			m.mode = Arrange
+			m.mode, m.copying = Arrange, false
 		case b.Repeat:
 			m.mode = Repeat
 		}
@@ -125,7 +167,7 @@ func (m *Machine) Handle(k domain.Key) (Result, bool) {
 		if b, ok := lookup(m.keymap.Bindings, k); ok && b.Repeat {
 			return b.result(), true
 		}
-		m.mode = Normal
+		m.mode = m.resting()
 		return m.Handle(k)
 
 	case Arrange:
@@ -143,6 +185,10 @@ func (m *Machine) Handle(k domain.Key) (Result, bool) {
 		m.mode = Prefix
 		return Result{}, false
 	}
+	if m.mode == Copy {
+		b, ok := lookup(m.keymap.Copy, k)
+		return b.result(), ok
+	}
 	return Result{Command: domain.SendKey{Key: k}}, true
 }
 
@@ -150,16 +196,34 @@ func (b Binding) result() Result {
 	return Result{Command: b.Command, Action: b.Action}
 }
 
-// Reset cancels a pending prefix or repeat. Arrange mode stays on until it
-// is left on purpose.
+// resting is the mode that a prefix or repeat ends in.
+func (m *Machine) resting() Mode {
+	if m.copying {
+		return Copy
+	}
+	return Normal
+}
+
+// Reset cancels a pending prefix or repeat. Arrange and copy mode stay on
+// until they are left on purpose.
 func (m *Machine) Reset() {
 	if m.mode != Arrange {
-		m.mode = Normal
+		m.mode = m.resting()
+	}
+}
+
+// SetCopy turns copy mode on or off. The client does so, rather than the key
+// that asks for it, as only the client knows whether there is text to move over.
+func (m *Machine) SetCopy(on bool) {
+	m.copying = on
+	if on || m.mode != Arrange {
+		m.mode = m.resting()
 	}
 }
 
 // ToggleArrange enters arrange mode, or leaves it.
 func (m *Machine) ToggleArrange() {
+	m.copying = false
 	if m.mode == Arrange {
 		m.mode = Normal
 	} else {

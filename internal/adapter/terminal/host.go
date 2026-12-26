@@ -263,6 +263,15 @@ func (h *Host) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, b
 	return g, state, true
 }
 
+// Text implements service.PaneHost.
+func (h *Host) Text(id domain.PaneID, from, to domain.Place, lines bool) (string, bool) {
+	p, ok := h.pane(id)
+	if !ok {
+		return "", false
+	}
+	return p.text(from, to, lines), true
+}
+
 // State describes a pane's history and screen mode.
 func (h *Host) State(id domain.PaneID) (domain.PaneState, bool) {
 	p, ok := h.pane(id)
