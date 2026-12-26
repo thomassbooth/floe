@@ -475,6 +475,23 @@ func TestAGuessEndsATurnWhoseEndCanGoUnsaid(t *testing.T) {
 	r.want("it was at work after all", working, 0)
 }
 
+func TestAGuessSettlesAnAnswerThatCanGoUnsaid(t *testing.T) {
+	const working, blocked = domain.AgentWorking, domain.AgentBlocked
+	asked := observed.Asked{Kind: agent.Permission, AnswerUnsaid: true}
+	r := startReconciled(t)
+	r.hear(robot(10), "t1", observed.Began{}, observed.PromptTaken{}, asked)
+	r.see(working, false)
+	r.pass(time.Minute)
+	r.want("no dialog was read", blocked, 0)
+	r.guessed(blocked, working)
+	r.want("its dialog went", working, 0)
+
+	r.guessed(blocked, working)
+	r.hear(robot(10), "t1", asked)
+	r.pass(time.Minute)
+	r.want("it asked again since", blocked, 0)
+}
+
 // The screen does not show how a turn ended, or what a person is needed for.
 // A plugin that has yet to start says nothing of a question at first, and then
 // all of it, but knows nothing of the one that the screen showed meanwhile.

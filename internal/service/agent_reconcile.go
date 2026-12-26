@@ -242,6 +242,8 @@ func (r *reconcileService) amiss(pane domain.PaneID) finding {
 func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim observed.Claim) bool {
 	life := r.life.life
 	says := life.Reports(lead)
+	// The dialog that the screen showed went, and nothing was asked since.
+	answered := screen.was == domain.AgentBlocked && !life.LastAsked(lead).After(screen.since)
 	switch {
 	case !life.Reported(lead):
 		return true
@@ -253,6 +255,8 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 		// it counts, unless the agent says itself when it asks. While a request of
 		// its own is open, there is no such claim.
 		return !says.Requests
+	case claim == (observed.NobodyWaits{}) && says.AnswersUnsaid:
+		return answered
 	case says.Events && !says.EndsUnsaid:
 		return false
 	case screen.was == domain.AgentNone:
@@ -267,7 +271,7 @@ func (r *reconcileService) guessCounts(lead agent.ID, screen screenSight, claim 
 		return !says.Rest
 	case observed.NobodyWaits:
 		// What it asked may be more than the rules can read, unless they did.
-		return !says.Requests && !says.Events || screen.was == domain.AgentBlocked && !life.LastAsked(lead).After(screen.since)
+		return !says.Requests && !says.Events || answered
 	}
 	return false
 }

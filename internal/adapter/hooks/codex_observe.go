@@ -96,7 +96,7 @@ func CodexObservations(in CodexInput) []observed.Observation {
 			say(observed.ChildAnnounced{Details: in.childDetails()})
 		}
 	case "PermissionRequest":
-		say(observed.Asked{Kind: agent.Permission, Text: "Codex needs your permission to use " + in.ToolName, Mark: in.callMark()})
+		say(observed.Asked{Kind: agent.Permission, Text: "Codex needs your permission to use " + in.ToolName, Mark: in.callMark(), AnswerUnsaid: true})
 	case "PostToolUse":
 		if id := in.spawned(); id != "" {
 			say(observed.ChildDescribed{Child: id, Details: in.childDetails()})

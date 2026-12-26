@@ -289,7 +289,7 @@ func (s *step) startLead(m match, o observed.Observation) (*run, error) {
 	r := &run{id: s.whose.name(m.agent), window: who.Window, harness: who.Harness}
 	if before := s.whose.runs[m.agent]; before != nil {
 		// Its hooks are still there, though the first word of it may be a state.
-		r.reports.Events, r.reports.EndsUnsaid = before.reports.Events, before.reports.EndsUnsaid
+		r.reports.Events, r.reports.EndsUnsaid, r.reports.AnswersUnsaid = before.reports.Events, before.reports.EndsUnsaid, before.reports.AnswersUnsaid
 		if o.At.After(before.ended) { // or its new process was heard before the old one was seen to end
 			r.since = before.ended
 		}
