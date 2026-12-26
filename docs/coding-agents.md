@@ -80,8 +80,10 @@ floe agent uninstall claude  # takes out what floe put there, and only that
 With these floe also knows what you last asked of each agent, which the lists of agents
 show, and the subagents that most of them start, with what each was asked to do. A window stays at work while a
 subagent it started still runs, and a subagent that asks for permission makes
-its window ask. If you installed the hooks with an older floe, run the
-install again to add those for subagents, permission and interrupts.
+its window ask. The teammates of a Claude Code agent team (2.1.290 on) count as
+subagents, each at work while it handles a message. If you installed the hooks with an older floe, run the
+install again to add those for subagents, permission, interrupts, and what MCP
+servers ask.
 Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
 each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
 

@@ -951,8 +951,22 @@ replay real sessions (`testdata`). What it absorbs of Claude Code's:
 - A subagent that is stopped has no `SubagentStop`: the result of `TaskStop`
   names it. `Stop` lists what still runs in the background, so the end of any
   other that went unheard is known by then (`ChildrenLeft`).
-- A form of an MCP server's and a sandboxed command that wants the network only have
-  their notification, which names no call. The next result of a call settles them.
+- A teammate of an agent team (experimental, 2.1.290 on) is a subagent that takes
+  one message after another: `SubagentStart` begins each, `TeammateIdle` ends it,
+  and the Agent tool's result, `teammate_spawned`, says that it goes on behind its
+  lead. `Stop` lists it by the ID of its task, which may not be the one its hooks
+  have, so while one runs that list says nothing of who is gone. The teammates of an older
+  version, whose result names them otherwise, are as they were: subagents that
+  end with their lead's turn.
+- A form or a link of an MCP server's has hooks of its own (since 2.1.76):
+  `Elicitation` as it opens and `ElicitationResult` once it is answered, long
+  before its call ends. Neither names the call, and only some have an ID, so
+  the request goes by one name, as Claude Code shows one at a time. Where another
+  hook answers, `ElicitationResult` does not run, and the notification that the
+  answer was sent settles it.
+- Without those hooks a form, like a sandboxed command that wants the network, only
+  has its notification, six seconds late, which names no call. The next result of
+  a call settles them.
 
 Where the installed Claude Code lacks some of these, floe leaves their hooks out,
 and less is known: a permission asked for only shows with its notification.
