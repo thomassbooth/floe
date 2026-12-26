@@ -136,8 +136,11 @@ tool calls, questions, permission and subagents. What is different:
   subagent or for a goal, shows only once it calls a tool or is over. The sessions
   of one that `qwen serve`, a channel or an editor runs (`--acp`) are those of its
   clients and show in no window.
-- **Kimi Code** does not tell of a question that it asks in the background, while it
-  goes on working. One that already runs takes up the hooks by itself.
+- **Kimi Code** does not tell when a question that it asks in the background, while it
+  goes on working, is answered. floe shows it until the dialog is gone from the window
+  or the turn ends, and it is answered there. `kimi web` and `kimi acp` in a floe window show the sessions
+  of every browser tab or editor as that window's agent: run them outside floe. One that
+  already runs takes up the hooks by itself.
 - **MastraCode** does not say why a turn failed. A subagent that goes on in the
   background shows as ended with the turn. Type `/hooks reload` in one that
   already runs.

@@ -61,6 +61,7 @@ var kimiEvents = []string{
 	"PermissionResult",
 	"PostToolUse",
 	"PostToolUseFailure",
+	"TaskStarted",
 	"Stop",
 	"StopFailure",
 	"Interrupt",

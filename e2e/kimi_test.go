@@ -83,6 +83,39 @@ func TestKimiIsFollowedByItsHooks(t *testing.T) {
 	tm.waitFor("─ 529 overloaded ─")
 }
 
+// Kimi Code tells of what goes on in the background, and of each subagent of a
+// swarm, by TaskStarted alone.
+func TestKimisSwarmAndBackgroundQuestionShow(t *testing.T) {
+	t.Parallel()
+	tm := startPlayer(t, "kimi", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	hook := func(input string) {
+		t.Helper()
+		tm.play("1", playerRequest{Kind: "kimi", Input: input})
+	}
+	hook(`{"hook_event_name":"TurnStarted","agent_id":"main","turn_id":0,"origin_kind":"user"}`)
+	tm.waitStatusOf("1:1", "working")
+	hook(`{"hook_event_name":"PreToolUse","agent_id":"main","tool_name":"AgentSwarm","tool_call_id":"c1","tool_input":{"description":"Review the packages","prompt_template":"Review {{item}}","items":["a","b"]}}`)
+	hook(`{"hook_event_name":"TurnStarted","agent_id":"agent-0","turn_id":0,"origin_kind":"system_trigger"}`)
+	hook(`{"hook_event_name":"TaskStarted","agent_id":"main","task_id":"agent-0","kind":"agent","description":"Review the packages #1 (coder)","status":"running","detached":false}`)
+	hook(`{"hook_event_name":"TaskStarted","agent_id":"main","task_id":"agent-1","kind":"agent","description":"Review the packages #2 (coder)","status":"running","detached":false}`)
+	hook(`{"hook_event_name":"TurnStarted","agent_id":"agent-1","turn_id":0,"origin_kind":"system_trigger"}`)
+	tm.waitSidebar("      Review the packages #1")
+	tm.waitSidebar("      Review the packages #2")
+	hook(`{"hook_event_name":"Stop","agent_id":"agent-0","turn_id":0}`)
+	hook(`{"hook_event_name":"Interrupt","agent_id":"agent-1","turn_id":0,"reason":"cancelled"}`)
+	hook(`{"hook_event_name":"PostToolUse","agent_id":"main","tool_name":"AgentSwarm","tool_call_id":"c1","tool_output":"<agent_swarm_result>"}`)
+
+	hook(`{"hook_event_name":"PreToolUse","agent_id":"main","tool_name":"AskUserQuestion","tool_call_id":"c2","tool_input":{"background":true,"questions":[{"question":"Which database?"}]}}`)
+	hook(`{"hook_event_name":"PostToolUse","agent_id":"main","tool_name":"AskUserQuestion","tool_call_id":"c2","tool_output":"task_id: task-7\nstatus: running"}`)
+	hook(`{"hook_event_name":"TaskStarted","agent_id":"main","task_id":"task-7","kind":"question","description":"Which database?","status":"running","detached":true}`)
+	tm.waitStatusOf("1:1", "blocked")
+	tm.waitAsks("Which database?")
+	hook(`{"hook_event_name":"Stop","agent_id":"main","turn_id":0}`)
+	// The end of the turn takes back what was asked in it.
+	tm.waitStatusOf("1:1", "idle")
+}
+
 // kimiPermission is the prompt of Kimi Code 2.11.0, captured in a floe window.
 const kimiPermission = kimiRule +
 	"   ▶ Run this command?\r\n\r\n   cwd: /srv/repo\r\n   $ %s\r\n\r\n" +
