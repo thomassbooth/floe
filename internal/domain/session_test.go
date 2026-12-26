@@ -59,10 +59,10 @@ func TestSessionSplitHalvesTheFocusedWindow(t *testing.T) {
 		dir      Direction
 		old, new Rect
 	}{
-		{Right, Rect{W: 40, H: 24}, Rect{X: 40, W: 40, H: 24}},
-		{Left, Rect{X: 40, W: 40, H: 24}, Rect{W: 40, H: 24}},
-		{Down, Rect{W: 80, H: 12}, Rect{Y: 12, W: 80, H: 12}},
-		{Up, Rect{Y: 12, W: 80, H: 12}, Rect{W: 80, H: 12}},
+		{Right, Rect{W: 41, H: 24}, Rect{X: 40, W: 40, H: 24}},
+		{Left, Rect{X: 40, W: 40, H: 24}, Rect{W: 41, H: 24}},
+		{Down, Rect{W: 80, H: 13}, Rect{Y: 12, W: 80, H: 12}},
+		{Up, Rect{Y: 12, W: 80, H: 12}, Rect{W: 80, H: 13}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.dir.String(), func(t *testing.T) {
@@ -111,8 +111,20 @@ func TestSessionCloseGivesSpaceToAGroupThatCoversTheSide(t *testing.T) {
 	s := newSession(t, Right, Down)
 	s.CloseWindow(1)
 	got := frames(s)
-	if got[2] != (Rect{W: 80, H: 12}) || got[3] != (Rect{Y: 12, W: 80, H: 12}) {
+	if got[2] != (Rect{W: 80, H: 13}) || got[3] != (Rect{Y: 12, W: 80, H: 12}) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestSessionCloseIgnoresANeighborThatStartsACellBefore(t *testing.T) {
+	// 1 | 2, with 2 two rows down and 1 one row down, ending where 2 does. Window
+	// 1 starts a row before window 2, so it does not take the space.
+	s := newSession(t, Right)
+	s.Place(2, Rect{X: 40, Y: 2, W: 40, H: 20})
+	s.Place(1, Rect{Y: 1, W: 41, H: 21})
+	s.CloseWindow(2)
+	if got := frames(s)[1]; got != (Rect{Y: 1, W: 41, H: 21}) {
+		t.Fatalf("window 1 should be untouched, got %+v", got)
 	}
 }
 
@@ -124,7 +136,7 @@ func TestSessionCloseIgnoresNeighborsThatStickOut(t *testing.T) {
 	s.OpenWindow("sh", 0, Down, 3)
 	s.CloseWindow(1)
 	got := frames(s)
-	if got[3] != (Rect{W: 40, H: 24}) {
+	if got[3] != (Rect{W: 41, H: 24}) {
 		t.Fatalf("window 3 should grow up, got %+v", got[3])
 	}
 	if got[2] != (Rect{X: 40, W: 40, H: 24}) {
@@ -401,11 +413,11 @@ func TestSessionScalesWindowsWithTheArea(t *testing.T) {
 	if got[1] != (Rect{W: 160, H: 48}) {
 		t.Fatalf("maximized window should fill the new area: %+v", got[1])
 	}
-	if got[2] != (Rect{X: 80, W: 80, H: 48}) {
+	if got[2] != (Rect{X: 81, W: 79, H: 48}) {
 		t.Fatalf("window 2 should keep its half: %+v", got[2])
 	}
 	s.ToggleMaximize(1)
-	if got := frames(s)[1]; got != (Rect{W: 80, H: 48}) {
+	if got := frames(s)[1]; got != (Rect{W: 82, H: 48}) {
 		t.Fatalf("restore frame should scale too: %+v", got)
 	}
 }
@@ -549,7 +561,7 @@ func TestSessionClosingAMinimizedWindowLeavesTheLayout(t *testing.T) {
 	if err := s.CloseWindow(2); err != nil {
 		t.Fatal(err)
 	}
-	if w := s.Snapshot().Windows[0]; w.Frame.W != screen.W/2 {
+	if w := s.Snapshot().Windows[0]; w.Frame.W != screen.W/2+1 {
 		t.Fatalf("window 1 should keep its half, not take hidden space: %+v", w)
 	}
 	if s.RestoreMinimized() {
@@ -653,7 +665,7 @@ func TestSessionTidyPassesPinnedWindowsBy(t *testing.T) {
 	if got[3] != (Rect{X: 5, Y: 5, W: 20, H: 10}) {
 		t.Fatalf("the pinned window moved to %+v", got[3])
 	}
-	if got[1].W+got[2].W != screen.W || got[1].H != screen.H {
+	if got[1].W+got[2].W != screen.W+1 || got[1].H != screen.H {
 		t.Fatalf("the others should fill the screen: %+v", got)
 	}
 }
@@ -780,7 +792,7 @@ func TestSessionKeepsWhatWasDoneWhileTheAreaWasSmall(t *testing.T) {
 		s.SetArea(small)
 		s.OpenWindow("sh", 2, Right, 3)
 		s.SetArea(screen)
-		if got := frames(s); got[2].Right() != got[3].X || got[3].Right() != screen.W || got[1].Right() != got[2].X {
+		if got := frames(s); got[2].Right()-1 != got[3].X || got[3].Right() != screen.W || got[1].Right()-1 != got[2].X {
 			t.Fatalf("the windows should still line up: %v", got)
 		}
 		s.SetArea(small)

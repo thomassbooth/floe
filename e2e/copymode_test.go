@@ -475,7 +475,7 @@ func TestCopyModeEndsInATerminalTooSmallForIt(t *testing.T) {
 	tm.resize(5, 24)
 	tm.waitUntil("copy mode to end", func(string) bool { return strings.Contains(tm.lines()[23], "✗") })
 	tm.resize(80, 24)
-	tm.waitFor("_ □ ×")
+	tm.waitFor("− □ ×")
 	if strings.Contains(tm.screen(), "COPY") {
 		t.Fatalf("copy mode is still on:\n%s", tm.screen())
 	}

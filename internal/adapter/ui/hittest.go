@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	"charm.land/lipgloss/v2"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
 
 type part int
 
@@ -23,7 +27,7 @@ type target struct {
 const minButtonsWidth = 16
 
 // titleButtons sit at the right of the focused window's top border as
-// " _ □ × ─╮". The others have none, to be clicked by accident or otherwise.
+// " − □ × ─╮". The others have none, to be clicked by accident or otherwise.
 type titleButtons struct {
 	minimize, maximize, close int
 }
@@ -47,6 +51,12 @@ func (m Model) targetAt(x, y int) (target, bool) {
 	f := w.Frame
 	left, right := x == f.X, x == f.Right()-1
 	top, bottom := y == f.Y, y == f.Bottom()-1
+
+	if bottom && !top && !left && !right {
+		if below, ok := m.titleBelow(w, x, y); ok {
+			return target{window: below, part: partTitle}, true
+		}
+	}
 
 	if top {
 		if b, ok := buttons(w); ok {
@@ -81,4 +91,23 @@ func (m Model) targetAt(x, y int) (target, bool) {
 		return target{window: w, part: partTitle}, true
 	}
 	return target{window: w, part: partContent}, true
+}
+
+// titleBelow returns the window whose title shows at a cell of the bottom
+// border of above, which the two share. The title is that window's to be
+// clicked and dragged by; the line beside it still resizes the one above.
+func (m Model) titleBelow(above domain.WindowView, x, y int) (domain.WindowView, bool) {
+	for i := len(m.snap.Windows) - 1; i >= 0; i-- {
+		w := m.snap.Windows[i]
+		if w.Minimized || w.ID == above.ID || !w.Frame.Contains(x, y) {
+			continue
+		}
+		if w.Frame.Y != y {
+			return domain.WindowView{}, false
+		}
+		room, _, _ := titleRoom(w)
+		start := w.Frame.X + titleInset
+		return w, x >= start && x < start+lipgloss.Width(m.windowTitle(w, room))
+	}
+	return domain.WindowView{}, false
 }

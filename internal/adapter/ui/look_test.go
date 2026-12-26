@@ -17,7 +17,7 @@ func TestOnlyTheFocusedWindowHasButtons(t *testing.T) {
 	withOtherWindow(c, domain.Agent{})
 	scr := c.screen()
 	line := row(scr, otherWindow.Y)
-	if got := strings.Count(line, "_ □ ×"); got != 1 {
+	if got := strings.Count(line, "− □ ×"); got != 1 {
 		t.Errorf("%d windows have buttons: %q", got, line)
 	}
 	// Where they would be, a click only focuses the window.
@@ -47,6 +47,18 @@ func TestOnlyTheNextAgentSaysWhichKeyAnswersIt(t *testing.T) {
 	}
 }
 
+func TestAnAgentThatJustAskedIsWaitingForYou(t *testing.T) {
+	c := newClient(t)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	c.m.now = func() time.Time { return now }
+	waits := blocked
+	waits.Since = now.Add(-10 * time.Second)
+	withOtherWindow(c, waits)
+	if got := row(c.screen(), otherWindow.Bottom()-1); !strings.Contains(got, " waiting for you ") || strings.Contains(got, "now") {
+		t.Errorf("in its first minute the border says %q", got)
+	}
+}
+
 func TestAWaitingWindowsAgeTicksWithoutTheSidebar(t *testing.T) {
 	c := newClient(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -60,7 +72,7 @@ func TestAWaitingWindowsAgeTicksWithoutTheSidebar(t *testing.T) {
 		t.Error("no age shows, so nothing has to tick")
 	}
 	c.change(func(s *domain.Snapshot) { s.Windows[1].Agent = waits })
-	if c.m.tickSidebar(); !c.m.sidebarDue.Equal(now.Add(time.Second)) {
+	if c.m.tickSidebar(); !c.m.sidebarDue.Equal(now.Add(time.Minute)) {
 		t.Errorf("the age on the border goes on at %v", c.m.sidebarDue)
 	}
 }

@@ -168,6 +168,19 @@ func agentAge(since, now time.Time) string {
 		return ""
 	}
 	d := max(now.Sub(since), 0)
+	if d < time.Minute {
+		return justNow
+	}
+	return took(d)
+}
+
+// justNow is the age of what began under a minute ago. Seconds would have every
+// list redraw each second, which draws the eye to what matters least.
+const justNow = "now"
+
+// took is how long something took, to the second.
+func took(d time.Duration) string {
+	d = max(d, 0)
 	switch {
 	case d < time.Minute:
 		return fmt.Sprintf("%ds", int(d/time.Second))

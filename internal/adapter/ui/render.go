@@ -31,6 +31,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	canvas := m.canvas
 	canvas.Resize(m.width, m.height)
 	canvas.Clear()
+	m.joints.reset(m.width, m.height)
 
 	var cursor *tea.Cursor
 	for _, w := range m.snap.Windows {
@@ -99,93 +100,134 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 	return canvas, cursor
 }
 
-type border struct {
-	topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical string
-}
-
-var (
-	roundedBorder = border{"╭", "╮", "╰", "╯", "─", "│"}
-	// dashedBorder is for arrange mode.
-	dashedBorder = border{"╭", "╮", "╰", "╯", "┄", "┆"}
-	// heavyBorder is for the window being dragged.
-	heavyBorder = border{"┏", "┓", "┗", "┛", "━", "┃"}
-	// snapBorder outlines the zone a dragged window will snap to.
-	snapBorder = border{"╔", "╗", "╚", "╝", "═", "║"}
-)
-
 func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	f := w.Frame
 	if f.W < 2 || f.H < 2 {
 		return
 	}
 	blank := uv.EmptyCell
-	for y := f.Y; y < f.Bottom(); y++ {
-		for x := f.X; x < f.Right(); x++ {
+	inside := f.Inset(domain.FrameInset)
+	for y := inside.Y; y < inside.Bottom(); y++ {
+		for x := inside.X; x < inside.Right(); x++ {
 			scr.SetCell(x, y, &blank)
 		}
 	}
+	m.joints.cover(inside)
 
-	// Only focus colors the frame. An agent that wants someone says so in the
-	// title and at the bottom.
-	style := uv.Style{Fg: m.theme.Border}
-	if w.Focused {
-		style.Fg = m.theme.Accent
-	}
-	b := roundedBorder
+	b, line := roundedBorder, lineRounded
 	d, dragging := m.windowDrag()
 	switch {
 	case dragging && d.of.id == w.ID:
-		b = heavyBorder
+		b, line = heavyBorder, lineHeavy
 	case m.arranging():
-		b = dashedBorder
+		b, line = dashedBorder, lineDashed
 	}
-	set := func(x, y int, s string) {
-		c := uv.Cell{Content: s, Width: 1, Style: style}
+	// Only focus colors the frame. An agent that wants someone says so in the
+	// title and at the bottom. A border that two windows share is one line, in
+	// the color of focus if either has it.
+	edge := func(x, y int, arms, sides uint8) {
+		j := m.joints.at(x, y)
+		if j == nil {
+			return
+		}
+		accent := w.Focused
+		if j.meets(line, sides) {
+			if j.keeps(sides) {
+				return
+			}
+			arms, sides, accent = arms|j.arms&^inward(sides), sides|j.sides, accent || j.accent
+		}
+		*j = joint{arms: arms, sides: sides, line: line, accent: accent}
+		c := uv.Cell{Content: b.glyph(arms), Width: 1, Style: uv.Style{Fg: m.theme.Border}}
+		if accent {
+			c.Style.Fg = m.theme.Accent
+		}
 		scr.SetCell(x, y, &c)
 	}
 
 	right, bottom := f.Right()-1, f.Bottom()-1
 	for x := f.X + 1; x < right; x++ {
-		set(x, f.Y, b.horizontal)
-		set(x, bottom, b.horizontal)
+		edge(x, f.Y, armLeft|armRight, sideTop)
+		edge(x, bottom, armLeft|armRight, sideBottom)
 	}
 	for y := f.Y + 1; y < bottom; y++ {
-		set(f.X, y, b.vertical)
-		set(right, y, b.vertical)
+		edge(f.X, y, armUp|armDown, sideLeft)
+		edge(right, y, armUp|armDown, sideRight)
 	}
-	set(f.X, f.Y, b.topLeft)
-	set(right, f.Y, b.topRight)
-	set(f.X, bottom, b.bottomLeft)
-	set(right, bottom, b.bottomRight)
+	edge(f.X, f.Y, armDown|armRight, sideTop|sideLeft)
+	edge(right, f.Y, armDown|armLeft, sideTop|sideRight)
+	edge(f.X, bottom, armUp|armRight, sideBottom|sideLeft)
+	edge(right, bottom, armUp|armLeft, sideBottom|sideRight)
 
-	titleEnd := right - 1
-	if b, ok := buttons(w); ok {
-		style.Fg = m.theme.Title
-		set(b.minimize-1, f.Y, " ")
-		set(b.minimize, f.Y, "_")
-		set(b.maximize-1, f.Y, " ")
-		set(b.maximize, f.Y, "□")
-		set(b.close-1, f.Y, " ")
-		set(b.close, f.Y, "×")
-		set(b.close+1, f.Y, " ")
-		titleEnd = b.minimize - 2
+	// write puts text over the top border, where a border drawn along it later
+	// leaves it.
+	write := func(x int, text string) {
+		width := lipgloss.Width(text)
+		uv.NewStyledString(text).Draw(scr, uv.Rect(x, f.Y, width, 1))
+		m.joints.label(x, f.Y, width)
 	}
+	if b, ok := buttons(w); ok {
+		write(b.minimize-1, lipgloss.NewStyle().Foreground(m.theme.Title).Render(" "+minimizeButton+" □ × "))
+	}
+	// The border below a window that shares it has the title of the one under
+	// it, so what such a window would say there shows in its title alone.
 	switch {
+	case m.sharesBottom(w):
 	case w.Agent.State == domain.AgentBlocked:
 		m.drawWaiting(scr, w)
 	case w.Agent.Failed:
 		note := lipgloss.NewStyle().Foreground(m.theme.Error)
 		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message, "failed")+" ", m.bottomRoom(w), "… ")))
 	}
-	if w.Pinned && titleEnd-(f.X+2) >= lipgloss.Width(pinnedLabel)+minTitle {
-		titleEnd -= lipgloss.Width(pinnedLabel)
-		label := lipgloss.NewStyle().Foreground(m.theme.Title).Render(pinnedLabel)
-		uv.NewStyledString(label).Draw(scr, uv.Rect(titleEnd, f.Y, lipgloss.Width(pinnedLabel), 1))
-		titleEnd--
+	room, pinnedAt, pinned := titleRoom(w)
+	if pinned {
+		write(pinnedAt, lipgloss.NewStyle().Foreground(m.theme.Title).Render(pinnedLabel))
 	}
-	if title := m.windowTitle(w, titleEnd-(f.X+2)); title != "" {
-		uv.NewStyledString(title).Draw(scr, uv.Rect(f.X+2, f.Y, lipgloss.Width(title), 1))
+	if title := m.windowTitle(w, room); title != "" {
+		write(f.X+titleInset, title)
 	}
+}
+
+// titleInset is how far from its window's left a title starts.
+const titleInset = 2
+
+// titleRoom is how wide a window's title may be, and where it says that it is
+// pinned, which it does when that leaves the title enough.
+func titleRoom(w domain.WindowView) (room, pinnedAt int, pinned bool) {
+	start, end := w.Frame.X+titleInset, w.Frame.Right()-2
+	if b, ok := buttons(w); ok {
+		end = b.minimize - 2
+	}
+	if w.Pinned && end-start >= lipgloss.Width(pinnedLabel)+minTitle {
+		end -= lipgloss.Width(pinnedLabel)
+		return end - 1 - start, end, true
+	}
+	return end - start, 0, false
+}
+
+// The lines that a frame is drawn with. Only borders of the same line join.
+const (
+	lineRounded uint8 = iota + 1
+	lineDashed
+	lineHeavy
+)
+
+// minimizeButton is at the height of the other two, which a low line is not.
+const minimizeButton = "−"
+
+// sharesBottom reports whether another window has its top border on the bottom
+// border of w.
+func (m Model) sharesBottom(w domain.WindowView) bool {
+	for _, v := range m.snap.Windows {
+		if v.Minimized || v.ID == w.ID {
+			continue
+		}
+		f := m.drawnView(v).Frame
+		if f.Y == w.Frame.Bottom()-1 && min(f.Right(), w.Frame.Right())-max(f.X, w.Frame.X) > 2 {
+			return true
+		}
+	}
+	return false
 }
 
 const (
@@ -243,7 +285,7 @@ func (m Model) drawOnBottom(scr uv.Screen, w domain.WindowView, label string) {
 func (m Model) drawWaiting(scr uv.Screen, w domain.WindowView) {
 	room := m.bottomRoom(w)
 	text := " waiting for you "
-	if age := agentAge(w.Agent.Since, m.now().Add(m.clockAhead)); age != "" {
+	if age := agentAge(w.Agent.Since, m.now().Add(m.clockAhead)); age != "" && age != justNow {
 		text = " waiting " + age + " "
 	}
 	text = ansi.Truncate(text, room, "… ")
@@ -328,6 +370,7 @@ func (m Model) drawScrollMarker(scr uv.Screen, w domain.WindowView) {
 	style := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true)
 	area := uv.Rect(w.Frame.Right()-2-width, w.Frame.Bottom()-1, width, 1)
 	uv.NewStyledString(style.Render(label)).Draw(scr, area)
+	m.joints.label(area.Min.X, area.Min.Y, width)
 }
 
 func (m Model) drawZone(scr uv.Screen, r domain.Rect) {

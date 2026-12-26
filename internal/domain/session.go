@@ -251,13 +251,13 @@ func (s *Session) coveringSide(gone Rect, side Direction) ([]WindowID, bool) {
 		var sp span
 		switch side {
 		case Left:
-			touches, sp = f.Right() == gone.X, span{id, f.Y, f.Bottom()}
+			touches, sp = meets(f.Right(), gone.X), span{id, f.Y, f.Bottom()}
 		case Right:
-			touches, sp = f.X == gone.Right(), span{id, f.Y, f.Bottom()}
+			touches, sp = meets(gone.Right(), f.X), span{id, f.Y, f.Bottom()}
 		case Up:
-			touches, sp = f.Bottom() == gone.Y, span{id, f.X, f.Right()}
+			touches, sp = meets(f.Bottom(), gone.Y), span{id, f.X, f.Right()}
 		case Down:
-			touches, sp = f.Y == gone.Bottom(), span{id, f.X, f.Right()}
+			touches, sp = meets(gone.Bottom(), f.Y), span{id, f.X, f.Right()}
 		}
 		if touches {
 			spans = append(spans, sp)
@@ -271,10 +271,13 @@ func (s *Session) coveringSide(gone Rect, side Direction) ([]WindowID, bool) {
 	var ids []WindowID
 	at := lo
 	for _, sp := range spans {
-		if sp.end <= lo || sp.start >= hi {
+		if sp.end <= lo+1 || sp.start >= hi-1 {
 			continue // touches the line but beside the closed window
 		}
-		if sp.start != at || sp.end > hi {
+		// The first starts where the closed window did, and each next one at
+		// the border the one before it ends at, or after it.
+		first := len(ids) == 0
+		if first && sp.start != lo || !first && !meets(at, sp.start) || sp.end > hi {
 			return nil, false
 		}
 		ids = append(ids, sp.id)

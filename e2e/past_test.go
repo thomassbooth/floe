@@ -31,5 +31,5 @@ func TestThePageOfWhatAgentsDidOpensAndCloses(t *testing.T) {
 	tm.prefix("e")
 	tm.waitFor("Allow rm -rf build?")
 	tm.send("\r")
-	tm.waitUntil("window 1 to have focus", func(string) bool { return tm.cell(60-3, 0) == "×" || strings.Contains(tm.lines()[0], "× ─╮╭") })
+	tm.waitUntil("window 1 to have focus", func(string) bool { return tm.cell(60-3, 0) == "×" || strings.Contains(tm.lines()[0], "× ─┬") })
 }

@@ -307,7 +307,7 @@ func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 		t.Fatalf("order %q, want blocked, failed, done, working, failed but seen, idle", got)
 	}
 	text := ansi.Strip(strings.Join(v.lines, "\n"))
-	for _, want := range []string{"Agents  6", "? claude ", "play:2", "Allow rm -rf build?", "✗ claude ", "API overloaded", "✓ codex ", "3m", "40s", "○ claude ", "1h", "2h"} {
+	for _, want := range []string{"Agents  6", "? claude ", "play:2", "Allow rm -rf build?", "✗ claude ", "API overloaded", "✓ codex ", "3m", "now", "○ claude ", "1h", "2h"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the list should show %q:\n%s", want, text)
 		}
@@ -572,8 +572,8 @@ func TestAgentAge(t *testing.T) {
 		ago  time.Duration
 		want string
 	}{
-		{0, "0s"}, {59 * time.Second, "59s"}, {time.Minute, "1m"}, {59 * time.Minute, "59m"},
-		{2 * time.Hour, "2h"}, {49 * time.Hour, "2d"}, {-time.Second, "0s"},
+		{0, "now"}, {59 * time.Second, "now"}, {time.Minute, "1m"}, {59 * time.Minute, "59m"},
+		{2 * time.Hour, "2h"}, {49 * time.Hour, "2d"}, {-time.Second, "now"},
 	} {
 		if got := agentAge(now.Add(-tt.ago), now); got != tt.want {
 			t.Errorf("%v ago: %q, want %q", tt.ago, got, tt.want)

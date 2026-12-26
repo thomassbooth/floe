@@ -46,7 +46,7 @@ func TestScriptActsOnTheWindowItRunsIn(t *testing.T) {
 		t.Fatal(r.Err)
 	}
 	snap = viewer.layoutUntil(windows(3))
-	if f1, f3 := view(t, snap, 1).Frame, view(t, snap, 3).Frame; f3.X != f1.X || f3.Y != f1.Bottom() {
+	if f1, f3 := view(t, snap, 1).Frame, view(t, snap, 3).Frame; f3.X != f1.X || f3.Y != f1.Bottom()-1 {
 		t.Fatalf("window 3 %+v should sit below window 1 %+v", f3, f1)
 	}
 }

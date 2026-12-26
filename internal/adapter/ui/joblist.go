@@ -395,7 +395,7 @@ func (m Model) jobProgress(j jobAt) string {
 	case j.State == domain.JobWaiting:
 		return "waiting"
 	case j.State == domain.JobDone:
-		return "took " + agentAge(j.Begun, j.Since)
+		return "took " + took(j.Since.Sub(j.Begun))
 	case j.State == domain.JobWorking:
 		return since
 	}

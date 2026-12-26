@@ -91,7 +91,7 @@ func TestKillServerSavesLayoutsForTheNextServer(t *testing.T) {
 	again.waitBadge("work")
 	again.waitFor(" 1 sh ")
 	again.waitFor(" 2 sh ")
-	if l := again.lines()[0]; column(l, "╮╭─ sh") != 49 {
+	if l := again.lines()[0]; column(l, "┬─ sh") != 50 {
 		t.Fatalf("window 2 should be back on the right half: %q", l)
 	}
 	again.waitPrompts(2)
@@ -188,7 +188,7 @@ func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
 	// Maximized, so where it goes back to has to survive as well.
 	tm.prefix("z")
 	tm.waitUntil("window 3 to fill the screen", func(string) bool {
-		return !strings.Contains(tm.lines()[0], "╮╭─ sh ")
+		return !strings.Contains(tm.lines()[0], "┬─ sh ")
 	})
 
 	tm.resize(20, 1)
@@ -199,12 +199,12 @@ func TestWindowsSquashedWhenTheServerStoppedGrowBack(t *testing.T) {
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	again.waitUntil("window 3 to fill the screen", func(string) bool {
 		lines := again.lines()
-		return strings.HasPrefix(lines[0], "╭─ sh ") && !strings.Contains(lines[0], "╮╭─ sh ") && strings.HasPrefix(lines[28], "╰")
+		return strings.HasPrefix(lines[0], "╭─ sh ") && !strings.Contains(lines[0], "┬─ sh ") && strings.HasPrefix(lines[28], "╰")
 	})
 	again.prefix("z")
 	again.waitUntil("the windows to be where they were", func(string) bool {
 		lines := again.lines()
-		return strings.HasPrefix(lines[0], "╭─ sh ") && column(lines[0], "╮╭─ sh ") == 49 &&
-			column(lines[15], "╭─ sh ") == 50 && strings.HasPrefix(lines[28], "╰")
+		return strings.HasPrefix(lines[0], "╭─ sh ") && column(lines[0], "┬─ sh ") == 50 &&
+			column(lines[14], "├─ sh ") == 50 && strings.HasPrefix(lines[28], "╰")
 	})
 }

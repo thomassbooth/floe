@@ -519,14 +519,12 @@ func (m *Model) sidebarTicked(msg sidebarTickMsg) {
 // ageChange returns when agentAge of since will next read differently.
 func ageChange(since, now time.Time) time.Time {
 	d := max(now.Sub(since), 0)
-	unit := time.Second
+	unit := time.Minute
 	switch {
 	case d >= 24*time.Hour:
 		unit = 24 * time.Hour
 	case d >= time.Hour:
 		unit = time.Hour
-	case d >= time.Minute:
-		unit = time.Minute
 	}
 	return since.Add((d/unit + 1) * unit)
 }

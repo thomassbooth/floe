@@ -216,7 +216,7 @@ func TestSearchInSmallTerminals(t *testing.T) {
 	tm.resize(5, 24)
 	tm.waitUntil("copy mode to end", func(string) bool { return strings.Contains(tm.lines()[23], "✗") })
 	tm.resize(80, 24)
-	tm.waitFor("_ □ ×")
+	tm.waitFor("− □ ×")
 	tm.typeLine("echo typed-$((1+1))")
 	tm.waitFor("typed-2")
 }

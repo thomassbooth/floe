@@ -86,7 +86,7 @@ func TestDoubleClickingATitleBarRenamesThatWindow(t *testing.T) {
 	tm.waitFor("rename window")
 	tm.typeLine("left")
 	tm.waitFor(" 1 left ")
-	if !strings.Contains(tm.screen(), "╭─ sh ") {
+	if !strings.Contains(tm.screen(), "┬─ sh ") {
 		t.Fatalf("window 2 should keep its title:\n%s", tm.screen())
 	}
 }

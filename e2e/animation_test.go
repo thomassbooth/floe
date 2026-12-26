@@ -54,7 +54,7 @@ func topRightCorner(screen string) int {
 
 func splitLayoutDone(screen string) bool {
 	first, _, _ := strings.Cut(screen, "\n")
-	return strings.HasPrefix(first, "╭─ sh ") && strings.Contains(first, "╮╭─ sh ")
+	return strings.HasPrefix(first, "╭─ sh ") && column(first, "┬─ sh ") == 50
 }
 
 func TestSplitAnimatesWindowsIntoPlace(t *testing.T) {
@@ -69,7 +69,9 @@ func TestSplitAnimatesWindowsIntoPlace(t *testing.T) {
 	// Keys typed while windows move go to the new window right away.
 	tm.typeLine("echo typed-while-moving")
 	seen := tm.frames("the split to settle", splitLayoutDone)
-	end := topRightCorner(seen[len(seen)-1])
+	// Settled, its right border is the one it shares with window 2.
+	last, _, _ := strings.Cut(seen[len(seen)-1], "\n")
+	end := column(last, "┬")
 
 	var between []int
 	for _, s := range seen {
@@ -132,7 +134,7 @@ func TestFPSComesFromTheConfig(t *testing.T) {
 // titleRow finds the focused window by its buttons, as dragging to the left
 // takes its name off the screen.
 func titleRow(screen string) int {
-	return slices.IndexFunc(strings.Split(screen, "\n"), func(l string) bool { return strings.Contains(l, "_ □ ×") })
+	return slices.IndexFunc(strings.Split(screen, "\n"), func(l string) bool { return strings.Contains(l, "− □ ×") })
 }
 
 func TestDroppedWindowGlidesIntoItsSnapZone(t *testing.T) {
@@ -157,7 +159,7 @@ func TestDroppedWindowGlidesIntoItsSnapZone(t *testing.T) {
 
 	seen := tm.frames("window 2 to fill the left half", func(s string) bool {
 		first, _, _ := strings.Cut(s, "\n")
-		return strings.HasPrefix(first, "╭┄ sh ") && column(first, "╮") == 49
+		return strings.HasPrefix(first, "╭┄ sh ") && column(first, "┬") == 50
 	})
 	var between []int
 	for _, s := range seen {

@@ -15,7 +15,7 @@ func TestServiceSplitResizesExistingPanes(t *testing.T) {
 	if snap.Focused != 2 {
 		t.Fatalf("unexpected snapshot %+v", snap)
 	}
-	if got := h.host.size(1); got != (domain.Size{W: 38, H: 22}) {
+	if got := h.host.size(1); got != (domain.Size{W: 39, H: 22}) {
 		t.Fatalf("pane 1 resized to %+v", got)
 	}
 	if got := h.host.size(2); got != (domain.Size{W: 38, H: 22}) {
@@ -104,10 +104,10 @@ func TestServiceSnapsAndTidies(t *testing.T) {
 
 	c.apply(domain.Tidy{})
 	snap = c.layout()
-	if snap.Windows[0].Frame != (domain.Rect{W: 40, H: 24}) {
+	if snap.Windows[0].Frame != (domain.Rect{W: 41, H: 24}) {
 		t.Fatalf("window 1 should take the left half, got %+v", snap.Windows[0].Frame)
 	}
-	if got := h.host.size(1); got != (domain.Size{W: 38, H: 22}) {
+	if got := h.host.size(1); got != (domain.Size{W: 39, H: 22}) {
 		t.Fatalf("pane 1 resized to %+v", got)
 	}
 }

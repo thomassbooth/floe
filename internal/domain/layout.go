@@ -33,12 +33,13 @@ func fit(r, area Rect) Rect {
 }
 
 // split halves r along dir's axis into keep, opposite dir, and open, on the
-// dir side. It fails when a part would be smaller than MinWindow.
+// dir side. The halves share the border between them. It fails when a part
+// would be smaller than MinWindow.
 func split(r Rect, dir Direction) (keep, open Rect, ok bool) {
 	if dir.Axis() == AxisX {
-		first := (r.W + 1) / 2
+		first := (r.W + 2) / 2
 		a := Rect{X: r.X, Y: r.Y, W: first, H: r.H}
-		b := Rect{X: r.X + first, Y: r.Y, W: r.W - first, H: r.H}
+		b := Rect{X: r.X + first - 1, Y: r.Y, W: r.W - first + 1, H: r.H}
 		if b.W < MinWindow.W {
 			return Rect{}, Rect{}, false
 		}
@@ -47,9 +48,9 @@ func split(r Rect, dir Direction) (keep, open Rect, ok bool) {
 		}
 		return a, b, true
 	}
-	first := (r.H + 1) / 2
+	first := (r.H + 2) / 2
 	a := Rect{X: r.X, Y: r.Y, W: r.W, H: first}
-	b := Rect{X: r.X, Y: r.Y + first, W: r.W, H: r.H - first}
+	b := Rect{X: r.X, Y: r.Y + first - 1, W: r.W, H: r.H - first + 1}
 	if b.H < MinWindow.H {
 		return Rect{}, Rect{}, false
 	}
@@ -62,16 +63,21 @@ func split(r Rect, dir Direction) (keep, open Rect, ok bool) {
 // grow extends r across gone, which shares one of r's edges.
 func grow(r, gone Rect) Rect {
 	switch {
-	case gone.Right() == r.X:
-		return Rect{X: gone.X, Y: r.Y, W: r.W + gone.W, H: r.H}
-	case gone.X == r.Right():
-		return Rect{X: r.X, Y: r.Y, W: r.W + gone.W, H: r.H}
-	case gone.Bottom() == r.Y:
-		return Rect{X: r.X, Y: gone.Y, W: r.W, H: r.H + gone.H}
+	case meets(gone.Right(), r.X):
+		return Rect{X: gone.X, Y: r.Y, W: r.Right() - gone.X, H: r.H}
+	case meets(r.Right(), gone.X):
+		return Rect{X: r.X, Y: r.Y, W: gone.Right() - r.X, H: r.H}
+	case meets(gone.Bottom(), r.Y):
+		return Rect{X: r.X, Y: gone.Y, W: r.W, H: r.Bottom() - gone.Y}
 	default:
-		return Rect{X: r.X, Y: r.Y, W: r.W, H: r.H + gone.H}
+		return Rect{X: r.X, Y: r.Y, W: r.W, H: gone.Bottom() - r.Y}
 	}
 }
+
+// meets reports whether a frame that ends before end and one that starts at
+// start share the border between them. Frames laid out before borders were
+// shared lie side by side instead, and count as well.
+func meets(end, start int) bool { return end-start == 1 || end == start }
 
 // centerDistance is in doubled cells so no rounding is needed.
 func centerDistance(a, b Rect) int {

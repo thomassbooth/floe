@@ -123,7 +123,7 @@ func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
 		"    ✓ find callers of Lex",
 		"    ? read the grammar tests",
 		"      general-purpose",
-		"  ? claude                 40s",
+		"  ? claude                 now",
 		"  ✓ codex                   2h",
 		"", "", "", "", "", "", "", "", "", "", "",
 	}
@@ -196,7 +196,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	}
 	c.show(snap)
 	got := c.sidebarText()
-	if got[2] != "  • a window wi…the sidebar 5s" || got[3] != "      look at every single fi…" {
+	if got[2] != "  • a window w…the sidebar now" || got[3] != "      look at every single fi…" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 	for y, line := range got {
@@ -450,10 +450,10 @@ func TestSidebarAgesTickOnlyWhenTheyChange(t *testing.T) {
 	c := sidebarClient(t, 120, 30)
 	c.m.sidebarDue = time.Time{}
 	if cmd := c.m.tickSidebar(); cmd == nil {
-		t.Fatal("ages in seconds need a tick")
+		t.Fatal("ages need a tick")
 	}
-	// Window 3 has been blocked for 40s, so its age changes in a second.
-	if want := sidebarNow.Add(time.Second); !c.m.sidebarDue.Equal(want) {
+	// Window 3 has been blocked for 40s, so its age changes in 20s.
+	if want := sidebarNow.Add(20 * time.Second); !c.m.sidebarDue.Equal(want) {
 		t.Fatalf("due %v, want %v", c.m.sidebarDue, want)
 	}
 	if cmd := c.m.tickSidebar(); cmd != nil {
@@ -509,7 +509,7 @@ func TestAgentsAtWorkStandStill(t *testing.T) {
 
 func TestAgeChange(t *testing.T) {
 	for _, tt := range []struct{ ago, next time.Duration }{
-		{0, time.Second}, {1500 * time.Millisecond, 500 * time.Millisecond},
+		{0, time.Minute}, {1500 * time.Millisecond, 58500 * time.Millisecond},
 		{90 * time.Second, 30 * time.Second}, {2 * time.Hour, time.Hour}, {50 * time.Hour, 22 * time.Hour},
 	} {
 		since := sidebarNow.Add(-tt.ago)
@@ -663,7 +663,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 		"  ○ claude                  1h",
 		"",
 		"  ops",
-		"  ? claude                 20s",
+		"  ? claude                 now",
 	}
 	at := slices.Index(got, "  play") - 1
 	if at < 0 || !slices.Equal(got[at:at+len(want)], want) {
@@ -691,7 +691,7 @@ func TestSessionsWhereNoOneAsksGiveWayWhenTheSidebarIsFull(t *testing.T) {
 	got := c.sidebarText()
 	// Session 3 has an agent that asks. Session 2's heading would fit, but not
 	// with an agent under it.
-	if !slices.Contains(got, "  ? claude                 20s") || slices.Contains(got, "  play") || got[len(got)-1] != "  +2 more" {
+	if !slices.Contains(got, "  ? claude                 now") || slices.Contains(got, "  play") || got[len(got)-1] != "  +2 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -712,7 +712,7 @@ func TestAgentsInOtherSessionsBringTheSidebar(t *testing.T) {
 	// Their ages tick too: session 3's agent has asked for 20s.
 	c.m.sidebarDue = time.Time{}
 	c.m.tickSidebar()
-	if want := sidebarNow.Add(time.Second); !c.m.sidebarDue.Equal(want) {
+	if want := sidebarNow.Add(40 * time.Second); !c.m.sidebarDue.Equal(want) {
 		t.Fatalf("due %v, want %v", c.m.sidebarDue, want)
 	}
 
@@ -808,7 +808,7 @@ func TestTheSidebarKeepsTheFocusedWindowInViewUnderItsHeading(t *testing.T) {
 	// Session 1 and the entry at the top of session 2 make way, but the
 	// heading of window 4's session stays.
 	got := c.sidebarText()
-	if got[1] != "  work" || got[2] != "  ? claude                 40s" || got[3] != " ▌✓ codex                   2h" || got[len(got)-1] != "  +2 more" {
+	if got[1] != "  work" || got[2] != "  ? claude                 now" || got[3] != " ▌✓ codex                   2h" || got[len(got)-1] != "  +2 more" {
 		t.Fatalf("sidebar:\n%s", strings.Join(got, "\n"))
 	}
 }

@@ -171,7 +171,9 @@ What you see:
 
 - A window whose agent is waiting for an answer gets a `?` before its title, and
   how long it has waited on its bottom border. The one that `ctrl+b a` or
-  `ctrl+b g` goes to next says so there.
+  `ctrl+b g` goes to next says so there. A window that shares its bottom border
+  with the one below says it in its title alone, as that border has the other's
+  title.
 - `✓` marks an agent that finished while you were not looking, until you
   look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
   windows when there is no sidebar.
@@ -179,7 +181,8 @@ What you see:
   looking, until you look. It is done or waiting for an answer: floe cannot
   tell which, so it never says "done" of it and types no prompt into it.
 - `✗` marks an agent whose turn failed, as when its API is overloaded, with
-  the reason on its window's bottom border, until its next turn. floe cannot
+  the reason on its window's bottom border, if it has one of its own, and in
+  the sidebar, until its next turn. floe cannot
   tell that from the screen: the agent's hooks or plugin have to say it, or its
   own with `floe agent observe`, and not every agent does. While a subagent
   still works or asks, that shows instead.
