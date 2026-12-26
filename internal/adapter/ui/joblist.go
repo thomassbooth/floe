@@ -327,7 +327,7 @@ func crewHeading(m Model, c crewAt, width int) string {
 	return base.Render(" ") + base.Bold(true).Render(pad(shorten(name, room), room)) + base.Render(" "+done+" ")
 }
 
-// jobEntry has a job and its agent on one line, and how far it is on the next.
+// jobEntry has a job and its agent on one line, unless they share a name, and how far it is on the next.
 // Where there is no preview, a third says what the agent says of it.
 func (m Model) jobEntry(j jobAt, selected bool, width int, more bool) []listRow {
 	t := m.theme
@@ -347,7 +347,11 @@ func (m Model) jobEntry(j jobAt, selected bool, width int, more bool) []listRow 
 		name = below
 	}
 	room := width - 4
-	agent := shorten(visible(j.agentName()), room/2)
+	agent := visible(j.agentName())
+	if sameName(visible(j.Name), agent) {
+		agent = ""
+	}
+	agent = shorten(agent, room/2)
 	job := shorten(visible(j.Name), room-lipgloss.Width(agent)-1)
 	gap := max(room-lipgloss.Width(job)-lipgloss.Width(agent), 0)
 	rows := []listRow{

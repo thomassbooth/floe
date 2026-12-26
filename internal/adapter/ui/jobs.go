@@ -282,10 +282,17 @@ func (m Model) jobSince(j domain.Job, a domain.Agent) time.Time {
 // minJobRoom is the least of a job's name that is worth showing.
 const minJobRoom = 5
 
+// sameName reports whether a job is called what its agent is, as one opened for a
+// single job often is. Showing both would look like a mistake.
+func sameName(job, agent string) bool { return strings.EqualFold(job, agent) }
+
 // helperLine has an agent's name and its job. The job's name is cut short, and
 // then left out, before the agent's is.
 func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobPlace, since, now time.Time, age, bg lipgloss.Style) string {
 	job, right := visible(at.job.Name), agentAge(since, now)
+	if sameName(job, name) {
+		job = ""
+	}
 	if at.job.State == domain.JobWaiting && age.GetForeground() == bg.Foreground(m.theme.BarDim).GetForeground() {
 		job, right = "waiting", ""
 		if at.after != "" {
