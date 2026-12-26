@@ -47,11 +47,10 @@ what `sudo` runs:
     window shows, see below.
   - Grok: xAI's Grok Build only, its commands and its questions with one answer to
     pick.
-  - Kilo Code: with the plugin of this floe, see below.
+  - Kilo Code and OpenCode 1: with the plugin of this floe, see below.
   - Kimi Code: version 2.11, not the older Python program of that name.
   - Maki: permission to run a command or write a file, and its questions.
   - OMP: approvals and plans to review, from version 19.5 on.
-  - OpenCode: version 2 only.
 
 For an agent floe does not know, add its program to `agents` in
 [`floe.conf`](configuration.md#settings). For one started by a wrapper, set
@@ -85,7 +84,8 @@ subagents, each at work while it handles a message. If you installed the hooks w
 install again to add those for subagents, permission, interrupts, and what MCP
 servers ask.
 Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
-each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
+each, as in `floe agent install opencode`. Restart OpenCode 1, Kilo Code and OMP
+after it.
 
 The install also adds floe's skill, a guide that teaches an agent to use floe. For
 Claude Code it is in `skills/floe/SKILL.md` beside its settings, and for most others

@@ -1,0 +1,7 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_a","dir":"/project"}
+{"event":"prompted","conversation":"ses_a","text":"Fix the login"}
+{"event":"turn_started","conversation":"ses_a"}
+{"event":"child_started","conversation":"ses_a","kind":"explore","about":"Survey the tests","background":true,"child":"ses_c"}
+{"event":"child_ended","conversation":"ses_a","how":"completed","child":"ses_c"}
+{"event":"turn_ended","conversation":"ses_a","how":"completed"}

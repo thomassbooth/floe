@@ -3,11 +3,13 @@
 //
 // OpenCode 2 has one server for all its windows, so only a plugin of the terminal
 // interface knows which session its window shows. It hears of all of them, and
-// can answer what they ask by the ID of the request.
+// can answer what they ask by the ID of the request. OpenCode 1 finds this file
+// as the interface's plugin of the directory too, and runs tui.
 
 import { existsSync } from "node:fs"
 import { createAgent, inFloe } from "./agent.js"
 import { permission, question } from "./asks.js"
+import { tui } from "./shown.js"
 
 const LOOK = 250
 // PATIENCE is for how many looks OpenCode's own list may contradict an event,
@@ -196,4 +198,5 @@ export default {
   setup(ctx) {
     if (inFloe()) return quietly(() => follow(ctx))
   },
+  tui,
 }

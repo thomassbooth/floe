@@ -1,0 +1,3 @@
+{"route":{"name":"home"}}
+{"known":{"id":"ses_d4b6df6f6ffeJJlfajqKYemKPw","slug":"nimble-lagoon","projectID":"global","directory":"/project","path":"project","summary":{"additions":0,"deletions":0,"files":0},"cost":0,"tokens":{"input":15603,"output":2,"reasoning":1,"cache":{"read":2048,"write":0}},"title":"New session - 2026-12-26T22:56:39.177Z","agent":"code","model":{"id":"kilo-auto/free","providerID":"kilo"},"version":"7.11.3","time":{"created":1798325799177,"updated":1798325800925}},"user":"Say hi in one word"}
+{"route":{"name":"session","params":{"sessionID":"ses_d4b6df6f6ffeJJlfajqKYemKPw"}}}

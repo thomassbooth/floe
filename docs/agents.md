@@ -20,8 +20,8 @@ for are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 | Agent | What floe adds | Needs |
 |---|---|---|
-| OpenCode | a plugin, in `$OPENCODE_CONFIG_DIR/plugins` or `~/.config/opencode/plugins` | - |
-| Kilo Code CLI | a plugin, in `$KILO_CONFIG_DIR/plugins` or `~/.config/kilo/plugins` | - |
+| OpenCode | a plugin, in `$OPENCODE_CONFIG_DIR/plugins` or `~/.config/opencode/plugins`, and its path in the `tui.json` beside that | - |
+| Kilo Code CLI | a plugin, in `$KILO_CONFIG_DIR/plugins` or `~/.config/kilo/plugins`, and its path in the `tui.json` beside that | - |
 | Pi | an extension, in `$PI_CODING_AGENT_DIR/extensions` or `~/.pi/agent/extensions` | 0.80.5 |
 | OMP | an extension, in `$PI_CODING_AGENT_DIR/extensions` or `~/.omp/agent/extensions` | - |
 | Letta Code | a mod, in `$LETTA_MODS_DIR` or `~/.letta/mods` | - |
@@ -53,17 +53,25 @@ tool calls, questions, permission and subagents. What is different:
   tools that a program of the agent's calls. So is "Always allow" for edits and for
   whatever else OpenCode would allow beyond what it shows. "Reject" also turns down what
   else the same step asks for, as it does in OpenCode.
-- **OpenCode** 1 and **Kilo Code** do not say which session a window shows, so
-  floe takes it to be the one you last prompted there. One that shows the
-  sessions of a server elsewhere, as with `opencode attach`, says nothing.
+- **OpenCode** 1 and **Kilo Code** have two plugins of floe's: one in their server,
+  which tells floe what the sessions do, and one in their terminal interface, which
+  knows the session on screen. So a window follows you to a session that you open
+  from the list, and is at rest on the home screen. The interface loads only the
+  plugins that `tui.json` lists under `plugin`, so the install adds floe's there and
+  keeps what you had as `tui.json.floe-backup`. Without that line, as after an
+  install by an older floe, and in `opencode run` or `kilo run`, floe takes the
+  session to be the one you last prompted. One that shows the sessions of a server
+  elsewhere, as with `opencode attach`, says nothing.
 
-  floe can answer what Kilo Code asks, also for its subagents, but not OpenCode 1.
-  If you installed the plugin with an older floe, run `floe agent install kilo` again and
-  restart Kilo Code. "Allow always" counts in every project, as in Kilo Code's own
-  dialog, and "Reject" turns down everything else that the session is asking for. Left
-  to the window is what Kilo Code lets only a person approve (commands of a skill,
-  leaving the sandbox, what an organization manages), edits too large for it to
-  show, and "Allow always" where that is more than what is shown, as for edits.
+  floe can answer what both ask, also for their subagents. If you installed the
+  plugin with an older floe, run `floe agent install opencode` or `floe agent install
+  kilo` again and restart the agent. "Allow always" counts in every project for Kilo
+  Code and until it is restarted for OpenCode 1, as in their own dialogs, and
+  "Reject" turns down everything else that the session is asking for. Left to the
+  window is what Kilo Code lets only a person approve (commands of a skill, leaving
+  the sandbox, what an organization manages), edits too large to show, tools that a
+  program of the agent's calls in OpenCode 1, and "Allow always" where that is more
+  than what is shown, as for edits.
 - **Pi** has no permission requests and no subagents of its own. Those that the
   packages [pi-subagents](https://github.com/nicobailon/pi-subagents) and
   [@tintinweb/pi-subagents](https://github.com/tintinweb/pi-subagents) run show

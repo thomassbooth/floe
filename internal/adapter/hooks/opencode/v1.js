@@ -2,5 +2,6 @@
 // floe agent install replaces this file, and floe agent uninstall removes it.
 
 import { createPlugin } from "./floe/server.js"
+import { createAsks } from "./floe/v1-asks.js"
 
-export default createPlugin("opencode")
+export default createPlugin("opencode", createAsks())

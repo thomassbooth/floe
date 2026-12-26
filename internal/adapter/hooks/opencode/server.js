@@ -8,6 +8,7 @@
 
 import { isMainThread } from "node:worker_threads"
 import { createAgent, inFloe } from "./agent.js"
+import { SHOWN } from "./shown.js"
 
 const HANDOVER = 3_000
 const SERVERS = ["serve", "web", "acp", "daemon", "console"]
@@ -30,18 +31,57 @@ const dirs = new Map()
 const calls = new Map()
 // wanted is a session to show once it is known.
 let wanted
+// seen is set while the interface says which session it shows.
+let seen = false
 
 const show = (id) => {
   const root = agent.root(id)
   wanted = root ? undefined : id
   if (root) agent.show(root, dirs.get(root))
+  // Better none than another than the one on screen.
+  else if (seen) agent.show(undefined)
 }
 
-// follow is for work that starts. Nothing says which session a window shows, so
-// that is the one last prompted, or else the only one at work.
+// guess is for a prompt and for work that starts where nothing says which session
+// the window shows, as in one that only runs a prompt: that is the one last
+// prompted, or else the only one at work.
+const guess = (id) => seen || show(id)
 const follow = (id) => {
   const others = agent.family(agent.shown).some((other) => agent.get(other).running)
-  if (!others && agent.root(id) !== agent.shown) show(id)
+  if (!others && agent.root(id) !== agent.shown) guess(id)
+}
+
+const know = (id, { parentID: parent, title = "", agent: name, directory }) => {
+  const [, about, by] = /^(.*) \(@(.*) subagent\)$/s.exec(title) ?? [undefined, title]
+  dirs.set(id, directory)
+  agent.know(id, { parent, kind: name ?? by, about })
+}
+
+// see takes what the interface says it shows, with what it has of the sessions
+// from that one up. One opened from the list had no event here.
+const see = ({ gone, shown, sessions = [], prompt }) => {
+  if (shown === undefined) {
+    if (gone) seen = false
+    return
+  }
+  seen = true
+  for (const s of sessions) if (!agent.get(s.id)?.known) know(s.id, s)
+  if (!shown) {
+    wanted = undefined
+    return agent.show(undefined)
+  }
+  const root = agent.root(shown)
+  if (root && !agent.get(root).prompt) agent.prompt(root, prompt)
+  show(shown)
+}
+
+let channel
+const watch = () => {
+  if (channel) return
+  channel = new BroadcastChannel(SHOWN)
+  channel.onmessage = ({ data }) => quietly(() => see(data ?? {}))
+  channel.unref?.()
+  channel.postMessage({ ask: true })
 }
 
 const endOf = (error) =>
@@ -76,10 +116,7 @@ function hear({ type, properties: d }, client, asks) {
   switch (type) {
     case "session.created":
     case "session.updated": {
-      const { parentID: parent, title = "", agent: name, directory } = d.info
-      const [, about, by] = /^(.*) \(@(.*) subagent\)$/s.exec(title) ?? [undefined, title]
-      dirs.set(id, directory)
-      agent.know(id, { parent, kind: name ?? by, about })
+      know(id, d.info)
       if (wanted) show(wanted)
       break
     }
@@ -90,7 +127,8 @@ function hear({ type, properties: d }, client, asks) {
     case "session.status":
       if (d.status.type !== "busy" && d.status.type !== "retry") return rest(id)
       // Each step of a turn says so again, also after an error it recovers from.
-      ends.delete(id)
+      // Kilo Code does once more after the last message, which is no new step.
+      if (!busy.has(id) || ends.get(id)?.how !== "completed") ends.delete(id)
       busy.add(id)
       follow(id)
       agent.work(id)
@@ -106,7 +144,9 @@ function hear({ type, properties: d }, client, asks) {
       if (agent.get(id)?.running) agent.say(id, d.info.id)
       if (d.info.error) ends.set(id, endOf(d.info.error))
       else if (d.info.time?.completed && d.info.finish && !["tool-calls", "unknown"].includes(d.info.finish))
-        ends.set(id, { how: "completed" })
+        ends.set(id, { how: "completed", message: d.info.id })
+      // A turn that takes in another prompt goes on after a last message.
+      else if (ends.get(id)?.message && ends.get(id).message !== d.info.id) ends.delete(id)
       break
     case "message.part.updated": {
       const { type, callID, tool, state } = d.part
@@ -165,6 +205,7 @@ export const createPlugin = (kind, asks) => ({
     quietly(() => {
       agent ??= createAgent(kind, { answers: Boolean(asks) })
       agent.update()
+      watch()
     })
     return {
       event: async ({ event }) => quietly(() => hear(event, client, asks)),
@@ -174,7 +215,7 @@ export const createPlugin = (kind, asks) => ({
           const own = parts.filter((part) => !part.synthetic)
           if (!own.length || agent.get(sessionID)?.parent) return
           agent.prompt(sessionID, own.map((part) => part.text).filter(Boolean).join("\n"))
-          show(sessionID)
+          guess(sessionID)
         }),
       // A call runs only after this, so it is known before it asks for anything.
       // Another plugin can still change the input, but only in place.

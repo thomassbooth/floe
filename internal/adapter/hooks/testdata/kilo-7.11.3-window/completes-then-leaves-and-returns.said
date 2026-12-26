@@ -1,0 +1,7 @@
+{"event":"started"}
+{"event":"started","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","dir":"/project"}
+{"event":"prompted","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","text":"Say hi in one word"}
+{"event":"turn_started","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw"}
+{"event":"turn_ended","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","how":"completed","said":"Hello"}
+{"event":"started","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","dir":"/project"}
+{"event":"prompted","conversation":"ses_d4b6df6f6ffeJJlfajqKYemKPw","text":"Say hi in one word"}
