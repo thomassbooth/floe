@@ -124,9 +124,11 @@ func serve(ready func(string), logs *serverLog) error {
 	defer followConfig(host)()
 	processes := process.NewWatcher()
 	defer processes.Close()
+	sessions, jobs := openStores()
 	svc := service.New(host, service.Options{
 		Title:     filepath.Base(shell),
-		Store:     openStore(),
+		Store:     sessions,
+		Jobs:      jobs,
 		Processes: processes,
 	})
 
@@ -198,15 +200,15 @@ func followConfig(host *terminal.Host) (stop func()) {
 	}
 }
 
-// openStore returns nil without a sessions file: sessions are then not
-// kept between runs.
-func openStore() service.SessionStore {
+// openStores returns nil without a place for the files: sessions and jobs are
+// then not kept between runs.
+func openStores() (service.SessionStore, service.JobStore) {
 	path, err := store.DefaultPath()
 	if err != nil {
 		log.Print("sessions will not be saved: ", err)
-		return nil
+		return nil, nil
 	}
-	return store.New(path)
+	return store.New(path), store.NewJobs(path)
 }
 
 func serverLogPath() (string, error) {

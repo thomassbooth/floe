@@ -27,6 +27,12 @@ func (a *App) otherCommands() []command {
 			run:     a.runAgent,
 		},
 		{
+			name: "job", group: groupAgents,
+			args:    "COMMAND [ARGUMENTS]",
+			summary: "give agents jobs that follow on from each other",
+			run:     a.runJob,
+		},
+		{
 			name: "keys", group: groupOther,
 			summary: "list every key binding, as set in keybinds.conf",
 			run:     func([]string) error { return a.listKeys(os.Stdout) },

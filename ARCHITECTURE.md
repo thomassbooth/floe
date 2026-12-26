@@ -32,7 +32,7 @@ flowchart LR
         service["<b>service</b><br/>actor: applies commands,<br/>publishes events"]
         domain["<b>domain</b><br/>sessions, windows, layout rules"]
         terminal["<b>terminal</b><br/>shells, programs, PTYs,<br/>screens, agents"]
-        store[("<b>store</b><br/>sessions.json")]
+        store[("<b>store</b><br/>sessions.json, jobs.json")]
         process["<b>process</b><br/>when agents' processes end"]
         rserver --> service
         service --> domain
@@ -780,6 +780,28 @@ date:
   with the turn: what subagents find is part of the work, and wakes the agent to
   take it in. For an agent that does not report its turns (`Reports.Events`), or
   whose reports do not reach its window, the client goes by changes of state.
+
+### Jobs
+
+`domain.Jobs` (`domain/job.go`) has the jobs given to agents and every rule for
+them: which comes next, who may give or drop one, and what is typed. It knows
+agents only by their panes. `jobService` (`service/jobs.go`) is what knows how they
+get on. It goes only by the state that a window shows and by `floe job`, so it
+holds for any harness.
+
+- After every round of the actor it looks at the jobs that are open. It hands
+  over what is ready, reminds, stops and tells, always through `promptService`,
+  and only into an agent that rests (`free`). A bug there is contained like any
+  other work on agents.
+- Coming to rest says nothing about a job being done, so only the agent's word
+  makes it that. The waits before floe acts on a rest are `jobGrace` and, after
+  someone interrupted the agent, `interruptedGrace`.
+- `jobs.json` is saved with the sessions, by the same goroutine. A window is found
+  again after a restart by its session and number, as those are kept, so an agent
+  whose conversation is brought back can still end its job. Nothing is typed for
+  jobs from before a restart.
+- `ShowJob` with `Wait` is answered once the job is over. If the agent that gave
+  the job waited, it is not told again.
 
 ### The model of agents
 

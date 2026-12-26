@@ -99,3 +99,10 @@ type SessionStore interface {
 	Backup() (string, error)
 	Save([]domain.SavedSession) error
 }
+
+// JobStore keeps the jobs given to agents between runs; adapter/store
+// implements it. Load is as SessionStore's.
+type JobStore interface {
+	Load() ([]domain.Job, error)
+	Save([]domain.Job) error
+}

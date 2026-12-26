@@ -1,0 +1,283 @@
+package service
+
+import (
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/observed"
+)
+
+// crew is a lead in pane 1 and a helper in pane 2, both at rest.
+func crew(t *testing.T) (*harness, *testClient) {
+	t.Helper()
+	h := start(t, newFakeHost())
+	twoWindows(h)
+	script := h.connect()
+	for _, pane := range []domain.PaneID{1, 2} {
+		h.host.setBusy(pane, true)
+		h.agentIs(pane, domain.AgentIdle, "")
+	}
+	return h, script
+}
+
+func (c *testClient) must(cmd domain.Command) domain.Result {
+	c.t.Helper()
+	r := result(c.t, c.c.Request(cmd))
+	if r.Err != nil {
+		c.t.Fatal(r.Err)
+	}
+	return r
+}
+
+func (c *testClient) job(name string) domain.Job {
+	c.t.Helper()
+	return c.must(domain.ShowJob{Name: name}).Jobs[0]
+}
+
+// types waits for the nth thing pasted in a pane.
+func (h *harness) types(pane domain.PaneID, n int, want string) {
+	h.t.Helper()
+	eventually(h.t, func() bool { p, _ := h.pasted(pane); return len(p) >= n })
+	if p, _ := h.pasted(pane); len(p) != n || !strings.Contains(p[n-1], want) {
+		h.t.Fatalf("typed %q into %d, want %d things and the last with %q", p, pane, n, want)
+	}
+}
+
+// pass lets time go by once the service has set its timers.
+func (h *harness) pass(c *testClient, d time.Duration) {
+	c.must(domain.ListJobs{})
+	h.clock.advance(d)
+	time.Sleep(10 * time.Millisecond)
+	c.must(domain.ListJobs{})
+}
+
+func (h *harness) works(pane domain.PaneID) {
+	h.t.Helper()
+	h.clock.advance(time.Millisecond)
+	h.agentIs(pane, domain.AgentWorking, "")
+}
+
+func (h *harness) rests(pane domain.PaneID) {
+	h.t.Helper()
+	h.clock.advance(time.Millisecond)
+	h.agentIs(pane, domain.AgentIdle, "")
+}
+
+func TestAJobIsHandedOverAndItsGiverTold(t *testing.T) {
+	h, c := crew(t)
+	h.works(1)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(2)
+	c.must(domain.EndJob{From: 2, State: domain.JobDone, Report: "GET /x"})
+	h.rests(2)
+	h.pass(c, time.Second)
+	if p, _ := h.pasted(1); len(p) != 0 {
+		t.Fatalf("the lead was told while it works: %q", p)
+	}
+	h.rests(1)
+	h.types(1, 1, "> GET /x")
+	h.pass(c, time.Hour)
+	h.types(1, 1, "> GET /x")
+}
+
+func TestAWaitingGiverIsNotToldTwice(t *testing.T) {
+	h, c := crew(t)
+	h.works(1)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(2)
+	waited := c.c.Request(domain.ShowJob{Name: "api", Wait: true, From: 1})
+	c.must(domain.EndJob{From: 2, State: domain.JobDone, Report: "GET /x"})
+	if r := result(t, waited); r.Err != nil || r.Jobs[0].Report != "GET /x" {
+		t.Fatalf("got %+v", r)
+	}
+	h.rests(1)
+	h.pass(c, time.Minute)
+	if p, _ := h.pasted(1); len(p) != 0 {
+		t.Fatalf("told again: %q", p)
+	}
+}
+
+func TestAnAgentThatRestsIsRemindedOnceThenItsJobStops(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it"})
+	h.types(2, 1, "build it")
+	h.works(2)
+	h.rests(2)
+	h.pass(c, jobGrace)
+	h.types(2, 2, "still open")
+	h.works(2)
+	h.rests(2)
+	h.pass(c, jobGrace)
+	if j := c.job("api"); j.State != domain.JobStopped {
+		t.Fatalf("the job is %s", j.State)
+	}
+	h.types(2, 2, "still open")
+}
+
+func TestFloeTypesNothingIntoAnAgentThatNeedsSomeone(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it"})
+	h.types(2, 1, "build it")
+	h.clock.advance(time.Millisecond)
+	h.agentIs(2, domain.AgentBlocked, "Allow it?")
+	h.pass(c, time.Hour)
+	if j := c.job("api"); !j.NeedsYou || j.State != domain.JobWorking {
+		t.Fatalf("got %+v", j)
+	}
+	h.types(2, 1, "build it")
+}
+
+func TestAJobWaitsForWhatSomeoneIsTyping(t *testing.T) {
+	h, c := crew(t)
+	h.clock.advance(time.Second)
+	c.must(domain.Scripted{Pane: 2, Command: domain.SendKeys{Keys: []domain.Key{{Code: 'h', Text: "h"}}}})
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it"})
+	h.pass(c, time.Minute)
+	if p, _ := h.pasted(2); len(p) != 0 {
+		t.Fatalf("typed %q into a draft", p)
+	}
+	h.pass(c, draftGrace)
+	h.types(2, 1, "build it")
+}
+
+func TestHowJobsStop(t *testing.T) {
+	for name, tc := range map[string]struct {
+		does func(*harness)
+		wait time.Duration
+		want string
+	}{
+		"failed": {func(h *harness) {
+			h.agents[2].says(observed.TurnEnded{How: agent.Failed, Why: "overloaded"})
+		}, 0, "its turn failed"},
+		"interrupted": {func(h *harness) {
+			h.agents[2].says(observed.TurnEnded{How: agent.Interrupted})
+		}, interruptedGrace, "interrupted"},
+		"exited": {func(h *harness) { h.agentIs(2, domain.AgentNone, "") }, jobGrace, "exited"},
+		"closed": {func(h *harness) { h.host.Kill(2) }, 0, "closed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, c := crew(t)
+			c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+			h.types(2, 1, "build it")
+			h.works(2)
+			h.clock.advance(time.Millisecond)
+			tc.does(h)
+			eventually(t, func() bool {
+				h.pass(c, tc.wait/4)
+				return c.job("api").State == domain.JobStopped
+			})
+			if j := c.job("api"); !strings.Contains(j.Report, tc.want) {
+				t.Fatalf("it stopped as %q", j.Report)
+			}
+			h.types(1, 1, "stopped")
+			if p, _ := h.pasted(2); len(p) != 1 {
+				t.Fatalf("typed %q", p)
+			}
+		})
+	}
+}
+
+func TestAStuckJobGoesOnOnceItsAgentIsHelped(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(2)
+	c.must(domain.EndJob{From: 2, State: domain.JobStuck, Report: "which port?"})
+	h.types(1, 1, "> which port?")
+	if j := c.job("api"); j.State != domain.JobStuck {
+		t.Fatalf("the job is %s while its agent ends its turn", j.State)
+	}
+	h.rests(2)
+	c.must(domain.PromptAgent{Pane: 2, Text: "8080"})
+	h.works(2)
+	if j := c.job("api"); j.State != domain.JobWorking {
+		t.Fatalf("the job is %s", j.State)
+	}
+}
+
+func TestJobsAreRefused(t *testing.T) {
+	h, c := crew(t)
+	h.host.setBusy(1, false)
+	h.agentIs(1, domain.AgentNone, "")
+	if r := result(t, c.c.Request(domain.GiveJob{Pane: 1, Name: "a", Task: "b"})); !errors.Is(r.Err, errNoAgentRunning) {
+		t.Fatalf("got %v", r.Err)
+	}
+	if r := result(t, c.c.Request(domain.GiveJob{Pane: 99, Name: "a", Task: "b"})); !errors.Is(r.Err, errWindowGone) {
+		t.Fatalf("got %v", r.Err)
+	}
+	if r := result(t, c.c.Request(domain.EndJob{From: 2, State: domain.JobDone, Report: "x"})); r.Err == nil {
+		t.Fatal("ended a job there is not")
+	}
+	c.must(domain.GiveJob{Pane: 2, Name: "a", Task: "b"})
+	waited := c.c.Request(domain.ShowJob{Name: "a", Wait: true})
+	c.must(domain.DropJob{Name: "a"})
+	if r := result(t, waited); !errors.Is(r.Err, domain.ErrJobDropped) {
+		t.Fatalf("got %v", r.Err)
+	}
+}
+
+type fakeJobs struct {
+	mu     sync.Mutex
+	loaded []domain.Job
+	saved  []domain.Job
+}
+
+func (s *fakeJobs) Load() ([]domain.Job, error) { return s.loaded, nil }
+func (s *fakeJobs) Save(jobs []domain.Job) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saved = jobs
+	return nil
+}
+
+func TestJobsComeBackWithTheirWindows(t *testing.T) {
+	jobs := &fakeJobs{loaded: []domain.Job{{
+		ID: 4, Name: "api", Task: "build it", State: domain.JobWorking, Begun: time.Unix(1, 0),
+		Agent: domain.Party{Name: "server", Session: "work", Window: 2},
+	}}}
+	h := startWith(t, newFakeHost(), Options{Jobs: jobs, Store: &fakeStore{loaded: []domain.SavedSession{{
+		Name: "work", Area: domain.Rect{W: 80, H: 24},
+		Windows: []domain.SavedWindow{{ID: 2, Name: "server", Frame: domain.Rect{W: 80, H: 24}}},
+	}}}})
+	c := h.connect()
+	if j := c.job("api"); j.State != domain.JobStopped || j.Agent.Pane != 1 {
+		t.Fatalf("got %+v", j)
+	}
+	c.must(domain.EndJob{From: 1, State: domain.JobDone, Report: "done after all"})
+	eventually(t, func() bool {
+		jobs.mu.Lock()
+		defer jobs.mu.Unlock()
+		return len(jobs.saved) == 1 && jobs.saved[0].Report == "done after all"
+	})
+}
+
+func TestAJobShowsThatItsAgentWentQuiet(t *testing.T) {
+	h := start(t, newFakeHost())
+	c := h.open()
+	h.host.setBusy(1, true)
+	h.looks(domain.AgentIdle, true)
+	agentOf(t, c, 1, inState(domain.AgentIdle))
+	script := h.connect()
+	script.must(domain.GiveJob{Pane: 1, Name: "api", Task: "build it"})
+	h.types(1, 1, "build it")
+	h.looks(domain.AgentWorking, false)
+	eventually(t, func() bool {
+		h.pass(script, blinkGrace)
+		return script.must(domain.ListWindows{}).Windows[0].Agent.State == domain.AgentWorking
+	})
+	h.clock.advance(time.Minute)
+	h.looks(domain.AgentQuiet, false)
+	agentOf(t, c, 1, inState(domain.AgentQuiet))
+	h.pass(script, time.Hour)
+	if j := script.job("api"); j.Status() != "quiet" || j.State != domain.JobWorking {
+		t.Fatalf("got %+v", j)
+	}
+	h.types(1, 1, "build it")
+}

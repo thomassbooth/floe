@@ -21,6 +21,8 @@ type Options struct {
 	After func(time.Duration) <-chan time.Time
 	// Store keeps sessions between runs; nil keeps nothing.
 	Store SessionStore
+	// Jobs keeps the jobs given to agents, along with Store.
+	Jobs JobStore
 	// Processes tells of agents' ends; nil leaves it to their hooks.
 	Processes ProcessWatcher
 }
@@ -53,6 +55,7 @@ type Service struct {
 	promptTurns *promptTurnService
 	asks        *askService
 	past        *pastService
+	jobs        *jobService
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
 	// agentFailures counts the bugs agentWork has kept in.
@@ -81,6 +84,7 @@ func New(host PaneHost, opts Options) *Service {
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
+	jobs := newJobService(server, host, agents, activity, opts.Now, opts.After)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),
@@ -88,7 +92,7 @@ func New(host PaneHost, opts Options) *Service {
 		clients:     clients,
 		sessions:    sessions,
 		lifecycle:   newLifecycleService(server, sessions),
-		persist:     newPersistenceService(opts.Store, host, server, sessions, layout, agents.conversation, opts.Title, opts.Now),
+		persist:     newPersistenceService(opts.Store, opts.Jobs, host, server, sessions, layout, agents.conversation, jobs.list, opts.Title, opts.Now),
 		windows:     windows,
 		layout:      layout,
 		input:       newInputService(server, host, activity),
@@ -104,9 +108,11 @@ func New(host PaneHost, opts Options) *Service {
 		asks:        newAskService(),
 		promptTurns: newPromptTurnService(server, clients, life.life, clock.Now, opts.After),
 		past:        newPastService(opts.Now),
+		jobs:        jobs,
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
+	jobs.prompt = s.prompts.start
 	return s
 }
 

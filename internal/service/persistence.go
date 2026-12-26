@@ -2,8 +2,10 @@ package service
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,6 +21,7 @@ const saveDelay = time.Second
 // runs on its own goroutine and never holds up the actor.
 type persistenceService struct {
 	store    SessionStore
+	jobStore JobStore
 	host     PaneHost
 	server   *domain.Server
 	sessions *sessionService
@@ -29,13 +32,17 @@ type persistenceService struct {
 	now   func() time.Time
 	// conversation is agentService's.
 	conversation func(domain.PaneID) (c domain.Conversation, spoken bool)
+	// jobs is jobService's.
+	jobs func() []domain.Job
+	// wrote are the jobs as last saved. Only whoever writes touches it.
+	wrote []domain.Job
 	// resumed are the conversations brought back in restored panes.
 	resumed map[domain.PaneID]resumed
 
 	timer *time.Timer
 	// pending hands the latest snapshot to the saver; an unsaved older one
 	// is simply replaced.
-	pending chan []domain.SavedSession
+	pending chan snapshot
 	saved   chan struct{} // closed when the saver has stopped
 
 	// err is the first startup problem no one has seen yet: a later one must
@@ -48,6 +55,11 @@ type persistenceService struct {
 	unsaved error
 	// failing signals that saving has begun to fail.
 	failing chan struct{}
+}
+
+type snapshot struct {
+	sessions []domain.SavedSession
+	jobs     []domain.Job
 }
 
 // resumeGrace is how long an agent that is brought back has to say so, before
@@ -78,16 +90,18 @@ func (p *persistenceService) saveErr() error {
 	return p.unsaved
 }
 
-func newPersistenceService(store SessionStore, host PaneHost, server *domain.Server, sessions *sessionService, layout *layoutService, conversation func(domain.PaneID) (domain.Conversation, bool), title string, now func() time.Time) *persistenceService {
+func newPersistenceService(store SessionStore, jobStore JobStore, host PaneHost, server *domain.Server, sessions *sessionService, layout *layoutService, conversation func(domain.PaneID) (domain.Conversation, bool), jobs func() []domain.Job, title string, now func() time.Time) *persistenceService {
 	p := &persistenceService{
 		store:    store,
+		jobStore: jobStore,
+		jobs:     jobs,
 		host:     host,
 		server:   server,
 		sessions: sessions,
 		layout:   layout,
 		title:    title,
 		now:      now,
-		pending:  make(chan []domain.SavedSession, 1),
+		pending:  make(chan snapshot, 1),
 		saved:    make(chan struct{}),
 		failing:  make(chan struct{}, 1),
 
@@ -156,6 +170,18 @@ func (p *persistenceService) failRestore(err error) {
 	p.fail(err)
 }
 
+// loadJobs comes after restore, which it leaves the first problem to.
+func (p *persistenceService) loadJobs() []domain.Job {
+	if p.store == nil || p.jobStore == nil {
+		return nil
+	}
+	jobs, err := p.jobStore.Load()
+	if err != nil {
+		p.failRestore(err)
+	}
+	return jobs
+}
+
 func (p *persistenceService) changed() {
 	if p.store == nil || p.timer != nil {
 		return
@@ -180,7 +206,7 @@ func (p *persistenceService) save() {
 }
 
 // snapshot is of all but the windows' directories, which are slow to look up.
-func (p *persistenceService) snapshot() []domain.SavedSession {
+func (p *persistenceService) snapshot() snapshot {
 	sessions := p.server.Save()
 	for _, sess := range sessions {
 		for i := range sess.Windows {
@@ -188,7 +214,7 @@ func (p *persistenceService) snapshot() []domain.SavedSession {
 			w.Conversation = p.resumable(w.Pane)
 		}
 	}
-	return sessions
+	return snapshot{sessions: sessions, jobs: p.jobs()}
 }
 
 // resumable is the conversation to bring back in a pane after a restart. One
@@ -228,14 +254,14 @@ func (p *persistenceService) saver() {
 }
 
 // write keeps an error for clients to be told of; it never stops the service.
-func (p *persistenceService) write(snapshot []domain.SavedSession) {
-	for i := range snapshot {
-		for j := range snapshot[i].Windows {
-			w := &snapshot[i].Windows[j]
+func (p *persistenceService) write(now snapshot) {
+	for i := range now.sessions {
+		for j := range now.sessions[i].Windows {
+			w := &now.sessions[i].Windows[j]
 			w.Dir, _ = p.host.WorkingDir(w.Pane)
 		}
 	}
-	err := p.store.Save(snapshot)
+	err := errors.Join(p.store.Save(now.sessions), p.writeJobs(now.jobs))
 	p.mu.Lock()
 	begun := err != nil && p.unsaved == nil
 	p.unsaved = err
@@ -248,4 +274,15 @@ func (p *persistenceService) write(snapshot []domain.SavedSession) {
 	case p.failing <- struct{}{}:
 	default:
 	}
+}
+
+func (p *persistenceService) writeJobs(jobs []domain.Job) error {
+	if p.jobStore == nil || slices.Equal(jobs, p.wrote) {
+		return nil
+	}
+	if err := p.jobStore.Save(jobs); err != nil {
+		return err
+	}
+	p.wrote = jobs
+	return nil
 }

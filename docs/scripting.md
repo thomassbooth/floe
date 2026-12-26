@@ -115,6 +115,50 @@ others work only if you say so. An agent whose hooks do not hand over what it sa
 has the text on its screen printed instead, and a line on stderr says so.
 [Which do](agents.md#asking-an-agent) is listed for each.
 
+### Jobs
+
+A job is a piece of work that an agent says itself is done, and that others can
+follow on from:
+
+```sh
+floe job give work:2 "Add GET /export to the API" --name api
+floe job give work:3 "Add an export button that calls it" --name button --after api
+floe job list                      # who does what, and how far it is
+floe job wait button               # until it is done, and print its report
+floe job show api                  # its task and its report
+floe job drop button               # forget it
+```
+
+floe types a job into its agent once that rests, and once the job it comes
+`--after` is done, along with that job's report. The agent ends it with one of:
+
+```sh
+floe job done "GET /export takes from and to, and returns CSV"
+floe job stuck "There is no test database"
+```
+
+An agent that gave a job is told, once it rests, that it is done, stuck or
+stopped. So one agent can hand out work, and go on or end its turn meanwhile.
+
+- An agent does its jobs one at a time, in the order they were given. While it
+  works on one it cannot give any.
+- One that comes to rest with its job open is reminded of it once. If it rests
+  again, or its turn fails, it exits or its window closes, the job has
+  `stopped`: floe cannot tell whether it is done.
+- What comes after a job that is stuck or stopped waits until you decide. Help its
+  agent, which can still say that it is done, or give a job of the same name again,
+  which takes its place.
+- While its agent waits for an answer a job `needs you`. floe types nothing into
+  the agent then, nor while it is `quiet`, nor for two minutes after someone typed there without sending it.
+- Jobs and reports are kept when floe restarts, the last 200 or so. Those not done
+  by then have stopped, and floe does not start them again by itself.
+
+This works with any agent that can run a command and that floe sees come to
+rest. `list` and `show` take `--json`. `wait` exits with 4 if the job is stuck, 5
+if it stopped and 3 if it was dropped.
+
+### What agents do
+
 `events --steps` also prints what each agent and subagent does, for scripts that
 need more than its state:
 
