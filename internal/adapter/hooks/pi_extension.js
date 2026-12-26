@@ -34,8 +34,10 @@ export default function floe(pi) {
 	);
 	// One that another extension starts has no prompt.
 	on("before_agent_start", (event) => lead.prompted(event.prompt));
-	pi.on("before_agent_start", () => {
-		if (!ours || noted) return;
+	pi.on("before_agent_start", (_event, ctx) => {
+		// Without a screen it is mostly another agent that runs it, whose window
+		// it would rename.
+		if (!ours || noted || ctx.mode !== "tui") return;
 		noted = true;
 		return { message: { customType: "floe", content: startNote, display: false } };
 	});

@@ -67,7 +67,7 @@ for (const line of readFileSync(script, "utf8").trim().split("\n")) {
 	const key = said.in ?? "main";
 	if (!sessions.has(key)) sessions.set(key, open());
 	const sessionManager = { getSessionId: () => said.id ?? "s1", getArtifactsDir: () => ARTIFACTS ?? null };
-	const ctx = { cwd: "/tmp", sessionManager, agent: said.agent, ...(answers && api) };
+	const ctx = { cwd: "/tmp", mode: said.mode ?? "tui", sessionManager, agent: said.agent, ...(answers && api) };
 	do {
 		for (const handler of sessions.get(key).get(said.on ?? `bus ${said.bus}`) ?? []) {
 			const got = handler(said.event ?? {}, ctx);

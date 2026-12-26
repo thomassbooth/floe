@@ -151,6 +151,8 @@ func TestPiIsToldOfFloeOnceASession(t *testing.T) {
 		"several prompts":   {[]string{start, prompt, prompt, prompt}, 1},
 		"after compaction":  {[]string{start, prompt, compact, prompt, prompt}, 2},
 		"no session of its": {[]string{prompt}, 0},
+		// Another agent runs it so, in a window that is not its own.
+		"without a screen": {[]string{start, `{"in":"a","mode":"print","on":"before_agent_start","event":{"prompt":"Go"}}`}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			script, notes := filepath.Join(dir, "script"), filepath.Join(t.TempDir(), "notes")

@@ -772,6 +772,40 @@ func TestAgentInstallSharesOneSkillBetweenAgents(t *testing.T) {
 	tm.expectExit(1, "floe's hooks are in place, but its skill is not: ", "agent", "install", "codex")
 }
 
+// Some keep the skills of all their agents in one place by a link.
+func TestAgentUninstallKeepsASkillThatAnotherAgentReadsByALink(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	home := t.TempDir()
+	tm.env = append(tm.env, "HOME="+home, "CLAUDE_CONFIG_DIR=", "CODEX_HOME=")
+	shared := filepath.Join(home, ".agents", "skills")
+	for _, dir := range []string{shared, filepath.Join(home, ".claude")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(shared, filepath.Join(home, ".claude", "skills")); err != nil {
+		t.Fatal(err)
+	}
+	skill := filepath.Join(shared, "floe", "SKILL.md")
+	tm.mustFloe("agent", "install", "codex")
+	tm.mustFloe("agent", "install", "claude")
+	if out := tm.hookStatus(); strings.Count(out, "skill:") != 1 || !strings.Contains(out, "(claude, codex)") {
+		t.Errorf("status should have the one skill of both:\n%s", out)
+	}
+
+	if out := tm.mustFloe("agent", "uninstall", "claude"); !strings.Contains(out, "Kept floe's skill in ") || !strings.Contains(out, ", for codex") {
+		t.Errorf("uninstall claude:\n%s", out)
+	}
+	if _, err := os.Stat(skill); err != nil {
+		t.Fatalf("codex lost its skill: %v", err)
+	}
+	if out := tm.mustFloe("agent", "uninstall", "codex"); !strings.Contains(out, "Removed floe's skill from "+skill) {
+		t.Errorf("uninstall codex:\n%s", out)
+	}
+}
+
 func TestAgentReadIncludesTheHistory(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)
