@@ -728,24 +728,21 @@ the events are written after its source, not recorded. After a change to a
 plugin, `go test ./internal/adapter/hooks -run 'SayWhatTheyHear|SaysWhatItHears' -record`
 writes what it says now.
 
-A skill is only advice, which an agent can forget. Hooks always run, and
-Claude Code adds what a `UserPromptSubmit` hook prints to its context, so
-with each prompt the hook looks up the agent's window and prints its name,
-or that it has none, with how to rename it (`adapter/hooks/claude_context.go`).
-`WindowInfo.Named` tells a name someone gave from a title the program set.
-An agent's own title can do so as well: how to read the task from it is part of
+A skill is only read when a task calls for it, so an agent would not know to name its
+window. `startNote` (`adapter/hooks/note.go`) tells it that, when to read the skill and
+to look for other agents before a wide change. An agent gets it once, not with each prompt:
+floe adds nothing to what the user sends. It is the same text everywhere, so
+no hook has to ask the server for it. Claude Code adds what a `SessionStart` hook prints
+to its context, and runs that again after `/clear`, a resume and compaction,
+which are when the note may be lost. Pi's extension returns it as a message that does not show
+with the first prompt, and again after compaction.
+
+An agent's own title can tell what it is doing: how to read the task from it is part of
 its entry in `agents` (`agentscreen/agent_title.go`). A title the shell set before the agent
-started does not count (`pane.titledBy`).
+started does not count (`pane.titledBy`). `Agent.About` is what the agent writes with
+`DescribeAgent`, and a new conversation clears it.
 
-The same hook lists the other agents in the repository, since an agent
-would not think to look for them. The hook process works out which those
-are, not the server: `worktree.Find` reads git's files to tell which
-repository and checkout each agent's `Path` is in. What each is doing is
-`Agent.About`, which the agent writes with `DescribeAgent` and a new
-conversation clears. It is quoted, and introduced as information rather
-than instructions, since one agent's words end up in another's context.
-
-Only Claude Code is told to describe itself. Of any agent whose hooks pass on what the
+Of any agent whose hooks pass on what the
 user typed, `observed.Prompted` keeps the last of that for its conversation, and
 `Agent.Prompt` shows it where there is no `About`. It stays out of what other agents
 and scripts are told, as nobody wrote it for them. It starts no turn and

@@ -21,7 +21,7 @@ var extensionLink []byte
 //go:embed pi_extension.js
 var piExtension []byte
 
-var piHarness = extensionHarness(harness.Pi, "floe-pi.js", piExtension, PiExtensionsPath, `Pi in a floe window now tells floe what it does: its turns, its tool calls and
+var piHarness = extensionHarness(harness.Pi, "floe-pi.js", slices.Concat(jsNote(), piExtension), PiExtensionsPath, `Pi in a floe window now tells floe what it does: its turns, its tool calls and
 what its extensions ask you. A Pi that already runs does so after /reload.
 It takes Pi 0.80.5 or later, and outside floe the extension does nothing.
 `)

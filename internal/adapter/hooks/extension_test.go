@@ -141,6 +141,37 @@ func TestExtensionsLeaveTheAgentAloneWithoutFloe(t *testing.T) {
 	}
 }
 
+func TestPiIsToldOfFloeOnceASession(t *testing.T) {
+	dir := t.TempDir()
+	const start, prompt, compact = `{"in":"%s","on":"session_start","event":{}}`, `{"in":"%[1]s","on":"before_agent_start","event":{"messageType":"user","prompt":"Go"}}`, `{"in":"%[1]s","on":"session_compact","event":{}}`
+	for name, tt := range map[string]struct {
+		lines []string
+		want  int
+	}{
+		"several prompts":   {[]string{start, prompt, prompt, prompt}, 1},
+		"after compaction":  {[]string{start, prompt, compact, prompt, prompt}, 2},
+		"no session of its": {[]string{prompt}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			script, notes := filepath.Join(dir, "script"), filepath.Join(t.TempDir(), "notes")
+			text := strings.ReplaceAll(strings.ReplaceAll(strings.Join(tt.lines, "\n"), "%[1]s", "a"), "%s", "a")
+			if err := os.WriteFile(script, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			runExtension(t, piHarness, script, "FLOE_PANE=1", "FLOE_BIN=/usr/bin/true", "NOTES="+notes)
+			got, _ := os.ReadFile(notes)
+			if n := strings.Count(string(got), `"content":"You are in a window of floe`); n != tt.want || strings.Count(string(got), `"display":false`) != n {
+				t.Errorf("told %d times, want %d:\n%s", n, tt.want, got)
+			}
+		})
+	}
+	outside := filepath.Join(dir, "outside")
+	runExtension(t, piHarness, "pi-1.11.0.jsonl", "FLOE_PANE=", "NOTES="+outside)
+	if _, err := os.Stat(outside); err == nil {
+		t.Error("Pi was told of floe outside it")
+	}
+}
+
 // Both can be in one directory, as PI_CODING_AGENT_DIR is for either agent.
 func TestExtensionsKeepOutOfTheOtherAgent(t *testing.T) {
 	for _, tt := range []struct {

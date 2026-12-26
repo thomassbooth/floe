@@ -6,7 +6,8 @@
 // "results" waits until the extension has said as often to floe, in the file SAID,
 // what came of an answer. One with "file" writes "text" to that, in the directory
 // ARTIFACTS, which the session has for its own. One with "until" is said again and
-// again until SAID has that so many "times". The answers are kept in REPLIES.
+// again until SAID has that so many "times". The answers are kept in REPLIES, and the messages
+// that go with a prompt in NOTES.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -15,7 +16,7 @@ import { pathToFileURL } from "node:url";
 const [extension, script] = process.argv.slice(2);
 const { default: factory } = await import(pathToFileURL(extension).href);
 const sessions = new Map();
-const { ARTIFACTS, REPLIES, SAID } = process.env;
+const { ARTIFACTS, NOTES, REPLIES, SAID } = process.env;
 let answers = false;
 const pending = new Map();
 
@@ -70,6 +71,10 @@ for (const line of readFileSync(script, "utf8").trim().split("\n")) {
 	do {
 		for (const handler of sessions.get(key).get(said.on ?? `bus ${said.bus}`) ?? []) {
 			const got = handler(said.event ?? {}, ctx);
+			if (got?.message && said.on === "before_agent_start") {
+				if (NOTES) appendFileSync(NOTES, `${JSON.stringify(got.message)}\n`);
+				continue;
+			}
 			if (got !== undefined) throw new Error(`${said.on} got an answer: ${got}`);
 		}
 		await sleep(2);

@@ -91,8 +91,8 @@ func readClaude(data []byte) (Report, error) {
 	if in.AgentID == "" {
 		r.Dir = in.Dir
 	}
-	if ClaudeAddsContext(in) {
-		r.Context = ClaudeContext
+	if in.Event == "SessionStart" && in.AgentID == "" {
+		r.Context = claudeNote()
 	}
 	return r, nil
 }
