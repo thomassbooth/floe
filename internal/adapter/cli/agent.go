@@ -97,8 +97,8 @@ Commands:
         this: a screen shows little more than turns
   describe TEXT
         say in a sentence what the agent in this window is doing. It
-        shows in the list of agents, zoomed out and in list --json, and
-        floe tells Claude Code about those in the same repository. "" clears it
+        shows in the list of agents, zoomed out and in list --json, where
+        other agents see it. "" clears it
   report STATE [--kind NAME] [--message TEXT]
         say what the agent in this window is doing: idle, working,
         blocked, or none once it has exited. An agent's word wins over

@@ -71,9 +71,8 @@ type Report struct {
 	Dir string
 	// Call is the tool call that the hook announces, if floe can answer for it.
 	Call *domain.ToolCall
-	// Context is what the hook prints for the agent in window w to read, or nil
-	// when it adds nothing.
-	Context func(w domain.WindowInfo, others []Neighbour) []byte
+	// Context is what the hook prints for the agent to read, or nil.
+	Context []byte
 }
 
 // DefaultHarness is the one meant where none is named, as by the hooks that

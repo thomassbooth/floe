@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strconv"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/adapter/process"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/observed"
@@ -166,8 +164,12 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 		return errNotInside
 	}
 	seen := domain.ObserveAgent{Pane: pane, Observations: seenFrom(out, pane, at, from), Dir: in.Dir, Call: in.Call}
-	return a.observe(seen, func(client Server) error {
-		return addContext(os.Stdout, client, in, pane)
+	return a.observe(seen, func() error {
+		if in.Context == nil {
+			return nil
+		}
+		_, err := fmt.Printf("%s\n", in.Context)
+		return err
 	})
 }
 
@@ -209,7 +211,7 @@ func namedState(args []string, message string) (observed.Claim, bool) {
 
 // observe sends what a hook says happened, if anything, and then does what is
 // only for the agent that the window belongs to.
-func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
+func (a *App) observe(seen domain.ObserveAgent, then func() error) error {
 	if len(seen.Observations) == 0 {
 		return nil
 	}
@@ -222,7 +224,7 @@ func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
 	if r.Err != nil || r.RunByAnother || then == nil {
 		return r.Err
 	}
-	return then(client)
+	return then()
 }
 
 // seenFrom adds where and when to what a hook says happened that was run by the
@@ -236,45 +238,6 @@ func seenFrom(out []observed.Observation, pane domain.PaneID, at time.Time, from
 		}
 		if len(from) > 0 {
 			out[i].Who.Process, out[i].Who.Outer = from[0], from[1:]
-		}
-	}
-	return out
-}
-
-// addContext prints what the hook adds to the agent's context, if anything.
-func addContext(stdout io.Writer, client Server, in hooks.Report, pane domain.PaneID) error {
-	if in.Context == nil {
-		return nil
-	}
-	r := requestWithin(client, domain.ListWindows{}, hookTimeout)
-	if r.Err != nil {
-		return r.Err
-	}
-	i := slices.IndexFunc(r.Windows, func(w domain.WindowInfo) bool { return w.Pane == pane })
-	if i < 0 {
-		return fmt.Errorf("no window has pane %d", pane)
-	}
-	_, err := fmt.Fprintf(stdout, "%s\n", in.Context(r.Windows[i], neighbours(r.Windows, pane, in.Dir)))
-	return err
-}
-
-// neighbours are the other agents at work in the repository holding dir, or
-// the hook's own directory if dir is empty.
-func neighbours(windows []domain.WindowInfo, pane domain.PaneID, dir string) []hooks.Neighbour {
-	if dir == "" {
-		dir, _ = os.Getwd()
-	}
-	here, ok := worktree.Find(dir)
-	if !ok {
-		return nil
-	}
-	var out []hooks.Neighbour
-	for _, w := range activeOnly(windows) {
-		if w.Pane == pane {
-			continue
-		}
-		if there, ok := worktree.Find(w.Agent.Path); ok && there.SameRepo(here) {
-			out = append(out, hooks.Neighbour{Window: w, SameCheckout: there.SameRoot(here)})
 		}
 	}
 	return out

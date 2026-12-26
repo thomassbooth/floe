@@ -794,35 +794,29 @@ func TestAgentReadIncludesTheHistory(t *testing.T) {
 	}
 }
 
-// Claude Code adds what the prompt hook prints to its context, so floe
-// reminds it of its window's name each time it is given a prompt.
-func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
+// Claude Code adds what the hook for a session's start prints to its context, so
+// floe tells it once where it is and leaves its prompts alone.
+func TestClaudeIsToldOfFloeAtTheStartAndNotWithPrompts(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 160, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	prompt := `printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"fix the login"}' | ` +
-		`"$FLOE_BIN" agent report --hook --kind claude | sed -e 's/.*Context":"/said: /' -e 's/\\"/"/g'`
-
-	tm.typeLine(prompt)
-	tm.waitFor("said: You are in floe window ")
-	tm.waitFor("which has no name yet")
-	t.Logf("unnamed:\n%s", tm.screen())
-
-	tm.typeLine(`clear; "$FLOE_BIN" rename-window "fix login"`)
-	tm.waitFor(" 1 fix login ")
-	tm.typeLine(prompt)
-	tm.waitFor(`named "fix login".`)
-	tm.waitFor("If this prompt starts a different task")
-	if strings.Contains(tm.screen(), "no name yet") {
-		t.Fatalf("a named window should not be called unnamed:\n%s", tm.screen())
+	hook := func(input string) string {
+		return `printf '%s' '` + input + `' | "$FLOE_BIN" agent report --hook --kind claude | sed -e 's/.*Context":"/said: /'; echo over-$((1+1))`
 	}
-	t.Logf("named:\n%s", tm.screen())
+	tm.typeLine(hook(`{"hook_event_name":"SessionStart","source":"startup"}`))
+	tm.waitFor("said: You are in a window of floe")
+	tm.waitFor("over-2")
+	tm.typeLine("clear; " + hook(`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login"}`))
+	tm.waitUntil("the prompt's hook to end", func(s string) bool {
+		return strings.Contains(s, "over-2") && !strings.Contains(s, "You are in")
+	})
+	if s := tm.screen(); strings.Contains(s, "said: ") {
+		t.Fatalf("a prompt has something added to it:\n%s", s)
+	}
 }
 
-// An agent does not think to look for others, so each prompt tells it who
-// else works in its repository.
-func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
+func TestAnAgentsDescriptionAndWorktreeShow(t *testing.T) {
 	t.Parallel()
 	base, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
@@ -849,18 +843,6 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 
 	tm.floePane("agent", "describe", "Rewriting the parser")
 
-	// A shell at its prompt would have floe take the agent there as gone.
-	tm.mustFloe("new-window", "--no-focus", "--", "sleep", "600")
-	prompt := func(dir string) string {
-		t.Helper()
-		return tm.play("2", playerRequest{Kind: "claude", Input: `{"hook_event_name":"UserPromptSubmit","prompt":"go"}`, Dir: dir})
-	}
-	if got := prompt(repo); !strings.Contains(got, `- 1:1, idle, on main, in the same checkout as you: \"Rewriting the parser\"`) {
-		t.Fatalf("in the same checkout: %s", got)
-	}
-	if got := prompt(filepath.Join(base, "side")); !strings.Contains(got, `- 1:1, idle, on main, in /`) {
-		t.Fatalf("in another worktree: %s", got)
-	}
 	// Claude can move into a worktree without its process moving.
 	side := filepath.Join(base, "side")
 	// Its screen has to show work too, or floe seeing it at rest is news.
@@ -868,12 +850,6 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.waitFor("esc to interrupt")
 	tm.hook(1, fmt.Sprintf(`{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":%q}`, side))
 	tm.waitUntil("the first to be on side", func(string) bool { return strings.Contains(tm.mustFloe("agent", "list", "--json"), `"branch": "side"`) })
-	if got := prompt(side); !strings.Contains(got, `- 1:1, working, on side, in the same checkout as you`) {
-		t.Fatalf("once the other has moved into the worktree: %s", got)
-	}
-	if got := prompt(base); !strings.Contains(got, "You are in floe window") || strings.Contains(got, "Other agents") {
-		t.Fatalf("outside the repository: %s", got)
-	}
 	if strings.Contains(tm.screen(), "Rewriting the parser") {
 		t.Fatalf("the description shows without zooming out:\n%s", tm.screen())
 	}
@@ -883,8 +859,7 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.send("\x1b")
 	tm.waitUntil("the way back", func(s string) bool { return !strings.Contains(s, "Rewriting the parser") })
 	tm.prefix("w")
-	tm.waitFor("Agents  2")
-	tm.send("j") // past the other, which has worked for longer
+	tm.waitFor("Agents  1")
 	tm.waitFor("Rewriting the parser")
 	t.Logf("the list:\n%s", tm.screen())
 }

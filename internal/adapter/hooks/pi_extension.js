@@ -11,6 +11,8 @@ export default function floe(pi) {
 	let ours = false;
 	let end;
 	let answered;
+	// Pi has the note in the session, so it is given again only once it is lost.
+	let noted = false;
 
 	const on = (name, handler) =>
 		pi.on(
@@ -32,6 +34,14 @@ export default function floe(pi) {
 	);
 	// One that another extension starts has no prompt.
 	on("before_agent_start", (event) => lead.prompted(event.prompt));
+	pi.on("before_agent_start", () => {
+		if (!ours || noted) return;
+		noted = true;
+		return { message: { customType: "floe", content: startNote, display: false } };
+	});
+	on("session_compact", () => {
+		noted = false;
+	});
 	on("agent_start", () => {
 		end = undefined;
 		lead.work();

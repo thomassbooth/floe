@@ -15,7 +15,7 @@ import (
 )
 
 func named(name string, w domain.WindowInfo) domain.WindowInfo {
-	w.Label, w.Named = name, true
+	w.Label = name
 	return w
 }
 

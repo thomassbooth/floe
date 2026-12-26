@@ -97,15 +97,15 @@ or to "have codex review it", without a word about floe, and it opens each in
 a window of its own, and shares work out as [jobs](scripting.md#jobs). Say
 "subagents" to have it use its own instead. It passes on
 your answer to another agent's question only when you give it one, and never
-answers for permission. So that it does not forget, the hooks remind
-Claude Code of its window's name with each prompt you send. Other agents get no such
-reminder yet, so they may forget to name theirs.
+answers for permission. 
+An agent only reads a skill when a task calls for it. So Claude Code and Pi are told
+in a few sentences, once when a session starts in a floe window, to name the window, when to
+read the skill, and to look which other agents work there before a wide change. They are told
+again only after what loses it, such as compaction. floe adds nothing to your
+prompts. Other agents are not told yet, so they may forget to name their windows.
 
-Each prompt also tells Claude Code which other agents work in the same git
-repository, its worktrees included: their window, status, branch, running
-subagents, whether they share its checkout, and a sentence each agent
-wrote about its own work with `floe agent describe`. You see that sentence
-in the list of agents (`ctrl+b w`), zoomed out (`ctrl+b o`), and in the JSON of `floe agent list` and `floe agent events`.
+An agent can say in a sentence what it is doing with `floe agent describe`. You and
+other agents see that in the list of agents (`ctrl+b w`), zoomed out (`ctrl+b o`), and in the JSON of `floe agent list` and `floe agent events`.
 
 Run the install again after upgrading floe to bring the hooks and the skill
 up to date; a skill by that name that floe did not write is left alone.
