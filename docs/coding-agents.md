@@ -91,7 +91,10 @@ window names its window after its task, in a word or two you see in the
 title, the tab and the sidebar, and runs dev servers, watchers and long
 builds in windows of their own, where you can see and stop them, without
 taking your focus. It also knows how to read those windows, and how to
-start and coordinate other agents. It never answers another
+start and coordinate other agents. Ask it to "share this between two agents"
+or to "have codex review it", without a word about floe, and it opens each in
+a window of its own, and shares work out as [jobs](scripting.md#jobs). Say
+"subagents" to have it use its own instead. It never answers another
 agent's question for you. So that it does not forget, the hooks remind
 it of its window's name with each prompt you send.
 
