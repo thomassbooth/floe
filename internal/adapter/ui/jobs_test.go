@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -250,6 +251,43 @@ func TestTheJobsTab(t *testing.T) {
 		if _, ok := c.m.overlay.(*agentList); !ok {
 			t.Fatal("tab should go back to the agents")
 		}
+	}
+}
+
+func TestAJobNamedAsItsAgentIsNamedOnce(t *testing.T) {
+	c, jobs := crewDay(t, 160, 40)
+	jobs[0].Name, jobs[1].Name, jobs[2].Name = "server", "Web", "reviewer"
+	c.event(domain.JobsChanged{Jobs: jobs})
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export          1 of 3",
+		"  ├ • read old exports",
+		"  ├ ✓ server                1m",
+		"  ├ • web                   1m",
+		"  │ ├ • find the toolbar",
+		"  │ └ • find the icons",
+		"  └ ○ reviewer  after Web",
+		"",
+		"  • fix login               8m",
+	)
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	o := c.m.overlay.(*jobList)
+	entries := func() []string {
+		var out []string
+		for i, j := range c.m.allJobs() {
+			out = append(out, strings.Join(strings.Fields(ansi.Strip(c.m.jobEntry(j, i == o.index(c.m.allJobs()), 40, false)[0].text)), " "))
+		}
+		return out
+	}
+	if got, want := entries(), []string{"✓ server", "• Web", "○ reviewer"}; !slices.Equal(got, want) {
+		t.Errorf("the jobs tab has %q, want %q", got, want)
+	}
+	jobs[0].Name = "api"
+	c.event(domain.JobsChanged{Jobs: jobs})
+	if got := entries()[0]; got != "✓ api server" {
+		t.Errorf("a job with a name of its own shows as %q", got)
 	}
 }
 
