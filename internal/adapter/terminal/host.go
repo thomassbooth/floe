@@ -5,6 +5,7 @@ package terminal
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -270,6 +271,16 @@ func (h *Host) Text(id domain.PaneID, from, to domain.Place, lines bool) (string
 		return "", false
 	}
 	return p.text(from, to, lines), true
+}
+
+// Search implements service.PaneHost.
+func (h *Host) Search(ctx context.Context, id domain.PaneID, query string) (matches []domain.Match, more, ok bool) {
+	p, ok := h.pane(id)
+	if !ok {
+		return nil, false, false
+	}
+	matches, more = p.search(ctx, query)
+	return matches, more, true
 }
 
 // State describes a pane's history and screen mode.

@@ -16,5 +16,6 @@ func NamedErrors() []error {
 		ErrQuestionGone,
 		ErrOtherSession,
 		ErrPaneGone,
+		ErrSearchReplaced,
 	}
 }

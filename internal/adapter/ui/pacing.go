@@ -124,5 +124,5 @@ func (m *Model) draw() tea.Cmd {
 		listen = waitChanged(m.backend)
 	}
 	m.frame, m.cursor = m.render()
-	return listen
+	return tea.Batch(listen, m.refreshSearch())
 }

@@ -38,6 +38,8 @@ func TestCatalogIsReadable(t *testing.T) {
 			min    float64
 		}{
 			{"status bar text", th.BarFg, th.BarBg, 4.5},
+			{"a match", th.BarFg, th.MatchBg, 4.5},
+			{"the current match", th.BarBg, th.Warn, 4.5},
 			{"popup text", th.BarFg, th.PanelBg, 4.5},
 			{"selected text", th.BarFg, th.ActiveTabBg, 4.5},
 			{"hints", th.BarDim, th.BarBg, 3},

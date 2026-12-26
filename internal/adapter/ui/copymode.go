@@ -28,6 +28,8 @@ type copyMode struct {
 	lines  bool
 	// altScreen is the screen it began on. The other has other text.
 	altScreen bool
+	// search is nil until something is searched for.
+	search *textSearch
 }
 
 // endOfLine is a column that keeps to the end of every line.
@@ -78,6 +80,9 @@ func (m *Model) leaveCopyMode(stay bool) {
 		return
 	}
 	m.copyMode = nil
+	if _, open := m.overlay.(*searchPrompt); open {
+		m.overlay = nil
+	}
 	m.keys.SetCopy(false)
 	if stay {
 		if st, ok := m.backend.State(c.of.pane); ok && m.topOf(c.of.pane) < st.LiveTop() {
@@ -216,6 +221,12 @@ func (m *Model) copyKey(a input.Action) tea.Cmd {
 		return nil
 	case input.ActionSelectLines:
 		c.selectFrom(true)
+		return nil
+	case input.ActionNextMatch:
+		m.stepMatch(1)
+		return nil
+	case input.ActionPrevMatch:
+		m.stepMatch(-1)
 		return nil
 	}
 	if !ok {

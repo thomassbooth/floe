@@ -42,6 +42,11 @@ type Backend interface {
 	// included, or with lines all of the rows they are on. The rows end where
 	// their text does. Lines no longer kept are left out.
 	Text(id domain.PaneID, from, to domain.Place, lines bool) <-chan domain.History
+	// Search returns a channel for where query is on a pane's lines, or of a
+	// full-screen program on its screen, oldest first. Case is ignored unless
+	// query has a capital. A search still under way when the next one starts ends
+	// with domain.ErrSearchReplaced.
+	Search(id domain.PaneID, query string) <-chan domain.History
 }
 
 type (
@@ -260,12 +265,15 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.trip.held = append(m.trip.held, msg)
 			return m, nil
 		}
+		if m.awaitsMatch(msg) {
+			return m, nil
+		}
 		m.goOn()
 		m.notice, m.info, m.alert = "", "", nil
 		m.dropSelection()
 		var cmd tea.Cmd
 		if k, ok := toDomainKey(tea.Key(msg)); ok {
-			cmd = m.handleKey(k)
+			cmd = tea.Batch(m.handleKey(k), m.followSearch())
 		}
 		if m.DetachedFrom != "" {
 			return m, tea.Quit
@@ -313,6 +321,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			m.trip.held = append(m.trip.held, msg)
 		case m.overlay != nil:
 			m.overlay.paste(msg.Content)
+			return m, m.followSearch()
+		case m.awaitsMatch(msg):
 		case m.copyMode != nil:
 			m.notice = "nothing pasted, as the window is in copy mode"
 		default:
@@ -348,6 +358,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case changedMsg:
 		if v := m.viewOf(msg.from); v != nil && v.backend == msg.from {
 			v.listening = false
+			if v == m.view {
+				m.searchStale()
+			}
 		}
 
 	case animTickMsg:
@@ -355,6 +368,22 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case configLoadedMsg:
 		return m, m.configLoaded(msg)
+
+	case searchPauseMsg:
+		cmd := m.searchPaused(msg)
+		return m, cmd
+
+	case searchCameMsg:
+		cmd := m.searchCame(msg)
+		return m, cmd
+
+	case searchLateMsg:
+		cmd := m.searchLate(msg)
+		return m, cmd
+
+	case searchAgainMsg:
+		cmd := m.searchAgain(msg)
+		return m, cmd
 
 	case copyTextMsg:
 		return m, m.copyTextCame(msg)
@@ -474,6 +503,8 @@ func (m *Model) runAction(a input.Action) tea.Cmd {
 		return m.copyAddress()
 	case input.ActionCopyMode:
 		m.enterCopyMode()
+	case input.ActionSearch, input.ActionSearchBack:
+		m.openSearch(a == input.ActionSearchBack || m.copyMode == nil)
 	default:
 		if m.copyMode != nil {
 			return m.copyKey(a)

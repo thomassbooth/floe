@@ -1,7 +1,10 @@
 package terminal
 
 import (
+	"cmp"
+	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,5 +145,65 @@ func TestTextOfAPaneThatKeepsPrinting(t *testing.T) {
 		if line != fmt.Sprint(i) {
 			t.Fatalf("line %d is %q", i, line)
 		}
+	}
+}
+
+func TestSearch(t *testing.T) {
+	p := quietPane(domain.Size{W: 12, H: 2})
+	p.print("Error error\r\n\r\n  a宽Éb\r\n\x1b[31mer\x1b[0mror \x1b[Kaaa")
+	m := func(line, from, to int) domain.Match { return domain.Match{Line: line, From: from, To: to} }
+	check := func(query string, want ...domain.Match) {
+		t.Helper()
+		got, more := p.search(context.Background(), query)
+		if !slices.Equal(got, want) || more {
+			t.Errorf("%q is at %v, %v, want %v", query, got, more, want)
+		}
+	}
+	check("error", m(0, 0, 4), m(0, 6, 10), m(3, 0, 4))
+	check("Error", m(0, 0, 4))
+	check("宽", m(2, 3, 4))
+	check("a宽é", m(2, 2, 5))
+	check("É", m(2, 5, 5))
+	check("aa", m(3, 6, 7))
+	check("  a", m(2, 0, 2))
+	check("r a", m(3, 4, 6))
+	check("error ", m(0, 0, 5), m(3, 0, 5)) // not in the blanks after a row
+	check("error\n")
+	check("")
+	check("nowhere")
+
+	p.print("\x1b[?1049h\x1b[Hfull error")
+	first := p.state().LiveTop()
+	check("error", m(first, 5, 9))
+}
+
+func TestSearchKeepsTheNewestOfVeryManyMatches(t *testing.T) {
+	p := quietPane(domain.Size{W: 80, H: 5})
+	p.print(strings.Repeat(strings.Repeat("e", 79)+"\r\n", 300))
+	got, more := p.search(context.Background(), "e")
+	if len(got) != domain.MaxMatches || !more {
+		t.Fatalf("%d matches, more %v", len(got), more)
+	}
+	if last := got[len(got)-1]; last != (domain.Match{Line: 299, From: 78, To: 78}) {
+		t.Errorf("the last is %v", last)
+	}
+	if !slices.IsSortedFunc(got, func(a, b domain.Match) int {
+		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.From, b.From))
+	}) {
+		t.Error("they are not in order")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got, _ := p.search(ctx, "e"); len(got) > 79 {
+		t.Errorf("a search that was stopped went on to find %d", len(got))
+	}
+}
+
+func BenchmarkSearch(b *testing.B) {
+	p := quietPane(domain.Size{W: 200, H: 50})
+	p.print(strings.Repeat(strings.Repeat("some words ", 18)+"\r\n", scrollbackLines+50))
+	for b.Loop() {
+		p.search(context.Background(), "nowhere")
 	}
 }

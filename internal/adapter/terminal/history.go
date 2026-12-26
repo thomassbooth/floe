@@ -1,6 +1,9 @@
 package terminal
 
 import (
+	"context"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,7 +36,7 @@ func (p *pane) text(from, to domain.Place, lines bool) string {
 	}
 	var b strings.Builder
 	first := true
-	p.readLines(from.Line, to.Line, func(line, width int, at func(x int) *uv.Cell) {
+	p.readLines(from.Line, to.Line, func(line, width int, at func(x int) *uv.Cell) bool {
 		if !first {
 			b.WriteByte('\n')
 		}
@@ -59,6 +62,7 @@ func (p *pane) text(from, to domain.Place, lines bool) string {
 				b.WriteString(c.Content)
 			}
 		}
+		return true
 	})
 	return b.String()
 }
@@ -70,30 +74,78 @@ func cellWidth(c *uv.Cell) int {
 	return c.Width
 }
 
-// readLines calls read for each line from one to another that is kept, with
-// its cells up to the width of the screen, of which those past the end of a
-// line can be nil. It lets go of the pane every maxHold, so lines can go
-// meanwhile. read is called with p.mu held.
-func (p *pane) readLines(from, to int, read func(line, width int, at func(x int) *uv.Cell)) {
-	for from <= to {
-		from, to = p.readSomeLines(from, to, read)
+// search returns where query is on the lines that are kept, or of a full-screen
+// program on its screen, until ctx ends. Case is ignored unless query has a
+// capital.
+func (p *pane) search(ctx context.Context, query string) (matches []domain.Match, more bool) {
+	if query == "" {
+		return nil, false
+	}
+	finder := domain.NewFinder(query)
+	oldest := 0
+	if state := p.state(); state.AltScreen {
+		oldest = state.LiveTop()
+	}
+	// Newest first, as those are the ones to keep of too many.
+	p.readLines(math.MaxInt, oldest, func(line, width int, at func(x int) *uv.Cell) bool {
+		found := finder.In(width, func(x int) (string, int) {
+			if c := at(x); c != nil {
+				return c.Content, c.Width
+			}
+			return " ", 1
+		})
+		for _, cells := range slices.Backward(found) {
+			matches = append(matches, domain.Match{Line: line, From: cells[0], To: cells[1]})
+		}
+		more = len(matches) > domain.MaxMatches
+		return !more && ctx.Err() == nil
+	})
+	if more {
+		matches = matches[:domain.MaxMatches]
+	}
+	slices.Reverse(matches)
+	return matches, more
+}
+
+// readLines calls read for each line from one to another that is kept, or
+// backwards if the first is the later one, until it returns false. read gets
+// the line's cells up to the width of the screen, of which those past the end
+// of a line can be nil. It is called with p.mu held, which readLines lets go of
+// every maxHold, so lines can go meanwhile.
+func (p *pane) readLines(from, to int, read func(line, width int, at func(x int) *uv.Cell) bool) {
+	step := 1
+	if to < from {
+		step = -1
+	}
+	for left := true; left; {
+		from, left = p.readSomeLines(from, to, step, read)
 	}
 }
 
-// readSomeLines returns the lines that are left to read.
-func (p *pane) readSomeLines(from, to int, read func(line, width int, at func(x int) *uv.Cell)) (int, int) {
+// readSomeLines returns the line to go on from, and whether there is one.
+func (p *pane) readSomeLines(from, to, step int, read func(line, width int, at func(x int) *uv.Cell) bool) (next int, left bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	state := p.stateNow()
-	width := p.emu.Width()
-	from, to = max(from, state.Dropped), min(to, state.LiveTop()+p.emu.Height()-1)
-	for start := time.Now(); from <= to && time.Since(start) < maxHold; from++ {
-		row := from - state.Dropped
+	state, width := p.stateNow(), p.emu.Width()
+	oldest, newest := state.Dropped, state.LiveTop()+p.emu.Height()-1
+	if step > 0 {
+		from, to = max(from, oldest), min(to, newest)
+	} else {
+		from, to = min(from, newest), max(to, oldest)
+	}
+	start := time.Now()
+	for line := from; (to-line)*step >= 0; line += step {
+		if time.Since(start) >= maxHold {
+			return line, true
+		}
+		row := line - state.Dropped
 		at := func(x int) *uv.Cell { return p.emu.ScrollbackCellAt(x, row) }
 		if row >= state.Scrollback {
 			at = func(x int) *uv.Cell { return p.emu.CellAt(x, row-state.Scrollback) }
 		}
-		read(from, width, at)
+		if !read(line, width, at) {
+			break
+		}
 	}
-	return from, to
+	return 0, false
 }

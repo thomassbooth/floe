@@ -75,6 +75,15 @@ const (
 	// ActionCopy copies what is selected and leaves copy mode.
 	ActionCopy
 	ActionLeaveCopy
+	// ActionSearch asks for text to search for down from the cursor, and
+	// ActionSearchBack up from it. From outside copy mode ActionSearch enters it
+	// and searches up.
+	ActionSearch
+	ActionSearchBack
+	// ActionNextMatch goes on in the direction of the search, and
+	// ActionPrevMatch in the other.
+	ActionNextMatch
+	ActionPrevMatch
 )
 
 // Result is a command for the server, an action for the client, or neither.
@@ -229,6 +238,15 @@ func (m *Machine) ToggleArrange() {
 	} else {
 		m.mode = Arrange
 	}
+}
+
+// Runs reports whether a key would do that in copy mode now.
+func (m *Machine) Runs(k domain.Key, a Action) bool {
+	if m.mode != Copy {
+		return false
+	}
+	b, ok := lookup(m.keymap.Copy, k)
+	return ok && b.Action == a
 }
 
 func lookup(bindings []Binding, k domain.Key) (Binding, bool) {

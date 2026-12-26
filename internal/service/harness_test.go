@@ -248,6 +248,14 @@ func (h *fakeHost) View(domain.PaneID, int) (domain.Grid, domain.PaneState, bool
 func (h *fakeHost) Text(id domain.PaneID, from, to domain.Place, lines bool) (string, bool) {
 	return fmt.Sprint(from, to, lines), id == 1
 }
+
+// Search of "endless" goes on until it is stopped.
+func (h *fakeHost) Search(ctx context.Context, id domain.PaneID, query string) ([]domain.Match, bool, bool) {
+	if query == "endless" {
+		<-ctx.Done()
+	}
+	return []domain.Match{{To: len(query)}}, true, id == 1
+}
 func (h *fakeHost) State(domain.PaneID) (domain.PaneState, bool) { return domain.PaneState{}, false }
 func (h *fakeHost) Exited() <-chan domain.PaneExit               { return h.exited }
 func (h *fakeHost) Changed() <-chan struct{}                     { return h.changed }

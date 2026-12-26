@@ -249,6 +249,15 @@ func (c *Client) Text(id domain.PaneID, from, to domain.Place, lines bool) <-cha
 	})
 }
 
+// Search returns a channel for where query is on a pane's lines. The search
+// before it, if still under way, ends with domain.ErrSearchReplaced. It never
+// blocks.
+func (c *Client) Search(id domain.PaneID, query string) <-chan domain.History {
+	return c.history(func(req uint64) protocol.Message {
+		return protocol.SearchRequest{ID: req, Pane: id, Query: query}
+	})
+}
+
 func (c *Client) history(build func(req uint64) protocol.Message) <-chan domain.History {
 	return request(c, build,
 		func(m protocol.Message) domain.History { return m.(protocol.HistoryReply).History },

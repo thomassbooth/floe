@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
@@ -165,15 +166,26 @@ func (m Model) drawSelection(scr uv.Screen, w domain.WindowView, shown domain.Gr
 }
 
 func (m Model) highlight(scr uv.Screen, area domain.Rect, s selection) {
-	for y := range area.H {
-		for x := range area.W {
+	paintOver(scr, area, s, m.theme.BadgeFg, m.theme.Accent)
+}
+
+// paintOver gives the cells that s covers other colors.
+func paintOver(scr uv.Screen, area domain.Rect, s selection, fg, bg color.Color) {
+	start, end := s.ordered()
+	left, right := 0, area.W-1
+	if start.Y == end.Y {
+		// A wide character that starts one cell before is covered too.
+		left, right = max(start.X-1, 0), min(end.X, right)
+	}
+	for y := max(start.Y, 0); y <= min(end.Y, area.H-1); y++ {
+		for x := left; x <= right; x++ {
 			cell := scr.CellAt(area.X+x, area.Y+y)
 			// Writing to the right half of a wide character would erase it.
 			if cell == nil || cell.Width == 0 || !s.covers(x, y, cell.Width) {
 				continue
 			}
 			c := cell.Clone()
-			c.Style.Bg, c.Style.Fg = m.theme.Accent, m.theme.BadgeFg
+			c.Style.Bg, c.Style.Fg = bg, fg
 			c.Style.Attrs &^= uv.AttrReverse
 			scr.SetCell(area.X+x, area.Y+y, c)
 		}

@@ -36,6 +36,9 @@ type Theme struct {
 	// PanelBg is behind popups. Left out, it is between BarBg and ActiveTabBg.
 	PanelBg color.Color
 
+	// MatchBg is behind BarFg text that a search found: Warn, toned down.
+	MatchBg color.Color
+
 	// SidebarFg follows BarFg if left out. Without the others, the sidebar has
 	// no background of its own.
 	SidebarBg       color.Color
@@ -49,6 +52,9 @@ type Theme struct {
 func (t Theme) complete() Theme {
 	if t.PanelBg == nil && t.BarBg != nil && t.ActiveTabBg != nil {
 		t.PanelBg = mix(t.BarBg, t.ActiveTabBg, 0.35)
+	}
+	if t.BarBg != nil && t.Warn != nil {
+		t.MatchBg = mix(t.BarBg, t.Warn, 0.2)
 	}
 	if t.SidebarFg == nil {
 		t.SidebarFg = t.BarFg

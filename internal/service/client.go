@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -28,6 +29,8 @@ type Client struct {
 	// changed since, and outdated those that then did.
 	held     map[domain.PaneID]bool
 	outdated []domain.PaneID
+	// stopSearch ends the last search.
+	stopSearch context.CancelFunc
 }
 
 func newClient(id domain.ClientID, svc *Service) *Client {
@@ -39,6 +42,8 @@ func newClient(id domain.ClientID, svc *Service) *Client {
 		changed: make(chan struct{}, 1),
 		closed:  make(chan struct{}),
 		held:    make(map[domain.PaneID]bool),
+
+		stopSearch: func() {},
 	}
 	go c.pump()
 	return c
@@ -112,6 +117,31 @@ func (c *Client) Text(id domain.PaneID, from, to domain.Place, lines bool) <-cha
 	return reply
 }
 
+// Search returns a channel for where query is on a pane's lines. Only the
+// client's last search goes on, as the query can change before it is done: those
+// before it end with domain.ErrSearchReplaced. It never blocks.
+func (c *Client) Search(id domain.PaneID, query string) <-chan domain.History {
+	ctx, stop := context.WithCancel(context.Background())
+	c.mu.Lock()
+	c.stopSearch()
+	c.stopSearch = stop
+	c.mu.Unlock()
+	reply := make(chan domain.History, 1)
+	go func() {
+		defer stop()
+		matches, more, ok := c.svc.host.Search(ctx, id, query)
+		switch {
+		case !ok:
+			reply <- domain.History{Err: domain.ErrPaneGone}
+		case ctx.Err() != nil:
+			reply <- domain.History{Err: domain.ErrSearchReplaced}
+		default:
+			reply <- domain.History{Matches: matches, More: more}
+		}
+	}()
+	return reply
+}
+
 // State describes a pane's history and input modes.
 func (c *Client) State(id domain.PaneID) (domain.PaneState, bool) {
 	return c.svc.host.State(id)
@@ -127,6 +157,9 @@ func (c *Client) SetSilent(silent bool) {
 // read by then are dropped.
 func (c *Client) Close() {
 	c.once.Do(func() { close(c.closed) })
+	c.mu.Lock()
+	c.stopSearch()
+	c.mu.Unlock()
 	c.svc.inbox.Push(request{kind: requestDisconnect, client: c.id})
 }
 
