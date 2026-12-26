@@ -19,11 +19,11 @@ func TestRowsThatLeaveALowerScreenGoToItsHistory(t *testing.T) {
 
 	h.Resize(1, domain.Size{W: 40, H: 4})
 
-	g, _ := h.Grid(1, 0)
+	g, _, _ := h.View(1, domain.Live)
 	if now := rows(g); !strings.Contains(now, "row-7-宽-end\nall-printed\n") {
 		t.Fatalf("the newest rows left the screen:\n%s", now)
 	}
-	back, _ := h.Grid(1, history(h))
+	back, _, _ := h.View(1, 0)
 	if top := rows(back); !strings.HasPrefix(top, "row-1-宽-end\nrow-2-宽-end\nrow-3-宽-end") {
 		t.Fatalf("history after %d rows left = \n%s", history(h), top)
 	}
@@ -39,7 +39,7 @@ func TestALowerScreenThatStillHoldsTheCursorKeepsItsRows(t *testing.T) {
 
 	h.Resize(1, domain.Size{W: 40, H: 6})
 
-	g, _ := h.Grid(1, 0)
+	g, _, _ := h.View(1, domain.Live)
 	if history(h) != before || !strings.HasPrefix(rows(g), "only-row\n") {
 		t.Fatalf("history went from %d to %d rows, screen:\n%s", before, history(h), gridText(g))
 	}
@@ -82,7 +82,7 @@ func waitForRow(t *testing.T, h *Host, want string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		g, _ := h.Grid(1, 0)
+		g, _, _ := h.View(1, domain.Live)
 		if strings.Contains("\n"+rows(g), "\n"+want+"\n") {
 			return
 		}

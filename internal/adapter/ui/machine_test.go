@@ -141,13 +141,13 @@ func TestNothingScrollsWhileDisconnected(t *testing.T) {
 	c.backend.states[1] = domain.PaneState{Scrollback: 100}
 	at := tea.Mouse{X: testWindow.X + 2, Y: testWindow.Y + 2, Button: tea.MouseWheelUp}
 	c.send(tea.MouseWheelMsg(at))
-	if got := c.m.scroll[1]; got != wheelLines {
+	if got := c.m.scrolled(1); got != wheelLines {
 		t.Fatalf("scrolled to %d", got)
 	}
 	c.backend.away = true
 	c.send(tea.MouseWheelMsg(at))
 	c.send(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	if got := c.m.scroll[1]; got != wheelLines {
+	if got := c.m.scrolled(1); got != wheelLines {
 		t.Errorf("disconnected, the view went to %d", got)
 	}
 	if keys := sent[domain.SendKey](c.backend); len(keys) != 0 {

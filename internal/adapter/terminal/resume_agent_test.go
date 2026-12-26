@@ -25,7 +25,7 @@ func TestResumeTypesOnlyWhatIsSafe(t *testing.T) {
 	waitForText(t, h, 1, "claude --resume 3f2a-11")
 	time.Sleep(200 * time.Millisecond) // for the others, which waited as long
 	for id := domain.PaneID(2); id <= 5; id++ {
-		if g, _ := h.Grid(id, 0); strings.Contains(gridText(g), "claude") {
+		if g, _, _ := h.View(id, domain.Live); strings.Contains(gridText(g), "claude") {
 			t.Errorf("pane %d was typed into:\n%s", id, gridText(g))
 		}
 	}

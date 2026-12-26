@@ -60,6 +60,9 @@ type pane struct {
 	emu *cvt.Emulator
 	// repeater is how output gets to emu.
 	repeater *repeater
+	// printed counts the lines that ever left the screen for the history, so
+	// it is also the number of the screen's first line.
+	printed int
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
 	// motion follows how the screen changes while an agent is in front.
@@ -118,6 +121,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	}
 	p.repeater = newRepeater(p.emu)
 	p.emu.SetScrollbackSize(scrollbackLines)
+	p.countLines()
 	// Callbacks run inside emu.Write with p.mu held, so notify and retitled
 	// must never take the host lock.
 	p.emu.SetCallbacks(cvt.Callbacks{
@@ -380,8 +384,15 @@ func (p *pane) wantsPaste() bool {
 func (p *pane) state() domain.PaneState {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.stateNow()
+}
+
+// stateNow must be called with p.mu held.
+func (p *pane) stateNow() domain.PaneState {
+	history := p.emu.ScrollbackLen()
 	return domain.PaneState{
-		Scrollback: p.emu.ScrollbackLen(),
+		Scrollback: history,
+		Dropped:    p.printed - history,
 		AltScreen:  p.emu.IsAltScreen(),
 		Mouse:      p.mouseReport(),
 	}
@@ -488,27 +499,29 @@ func (p *pane) resize(size domain.Size) {
 	}
 }
 
-// grid copies the screen as seen scroll lines up into the history.
-func (p *pane) grid(scroll int) domain.Grid {
+// view copies a screenful from line top on, or from as near to it as there is,
+// and the state the pane was in then.
+func (p *pane) view(top int) (domain.Grid, domain.PaneState) {
 	defer stage.Copy.Begin().End()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	w, h := p.emu.Width(), p.emu.Height()
-	history := p.emu.ScrollbackLen()
-	scroll = min(max(scroll, 0), history)
+	state := p.stateNow()
+	history := state.Scrollback
+	top = min(max(top, state.Dropped), state.LiveTop())
 	g := domain.Grid{
+		Top:           top,
 		Size:          domain.Size{W: w, H: h},
 		Cells:         make([]domain.Cell, w*h),
-		CursorVisible: !p.emu.CursorHidden() && scroll == 0,
+		CursorVisible: !p.emu.CursorHidden() && top == state.LiveTop(),
 	}
 	cur := p.emu.CursorPosition()
 	g.Cursor = domain.Point{X: cur.X, Y: cur.Y}
 
-	top := history - scroll // first row, counting history then screen
 	numbers := make(map[uv.Link]int)
 	for y := range h {
-		line := top + y
+		line := top - state.Dropped + y // counting history then screen
 		for x := range w {
 			var c *uv.Cell
 			if line < history {
@@ -523,7 +536,7 @@ func (p *pane) grid(scroll int) domain.Grid {
 			g.Cells[y*w+x] = cell
 		}
 	}
-	return g
+	return g, state
 }
 
 // linkNumber returns a cell's link number in g, adding the link on first

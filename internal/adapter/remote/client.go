@@ -64,18 +64,19 @@ type Client struct {
 }
 
 type asked struct {
-	req    uint64
-	scroll int
+	req uint64
+	top int
 	// late is set once Grid has stopped waiting, so that the screen is told
 	// of when it comes.
 	late bool
 }
 
 type screen struct {
-	scroll int
-	grid   domain.Grid
-	state  domain.PaneState
-	seq    uint64
+	// top is the line asked for, and grid.Top the one there was.
+	top   int
+	grid  domain.Grid
+	state domain.PaneState
+	seq   uint64
 	// unseen is set from an update until Grid returns it.
 	unseen bool
 }
@@ -266,21 +267,28 @@ func (c *Client) Events() <-chan domain.Event { return c.events }
 // or Connected changes.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
-// Grid returns a pane's screen, scrolled scroll lines up. It waits for the
-// server only the first time, and when scroll is not what it last was. With
+// isFrom reports whether the screen is what asking for line top gives, now and
+// after any update: all lines that are no longer kept give the oldest one.
+func (s screen) isFrom(top int) bool {
+	return s.top == top || max(s.top, top) <= s.state.Dropped
+}
+
+// Grid returns a screenful of a pane from line top on, or from as near to it as
+// there is, which for domain.Live is the screen itself. It waits for the
+// server only the first time, and when top is not what it last was. With
 // KeepAlive on it soon returns the last screen instead, and Changed signals when
 // the right one is there. The caller must not change the screen.
-func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
+func (c *Client) Grid(id domain.PaneID, top int) (domain.Grid, bool) {
 	c.mu.Lock()
 	kept, ok := c.screens[id]
 	before := c.asked[id]
 	c.mu.Unlock()
 	switch {
-	case ok && kept.scroll == scroll:
+	case ok && kept.isFrom(top):
 	case !c.Connected():
-	case before.late && before.scroll == scroll:
+	case before.late && before.top == top:
 	default:
-		if !c.fetch(id, scroll, before.late) {
+		if !c.fetch(id, top, before.late) {
 			return domain.Grid{}, false
 		}
 	}
@@ -305,14 +313,14 @@ func (c *Client) last(id domain.PaneID) (domain.Grid, bool) {
 
 // fetch asks for a pane's screen and waits for it, unless the one before is
 // late already. It reports false if that never comes; a late one does.
-func (c *Client) fetch(id domain.PaneID, scroll int, late bool) bool {
+func (c *Client) fetch(id domain.PaneID, top int, late bool) bool {
 	defer stage.Fetch.Begin().End()
 	req, reply := c.expect()
 	defer c.forget(req)
 	c.mu.Lock()
-	c.asked[id] = asked{req: req, scroll: scroll, late: late}
+	c.asked[id] = asked{req: req, top: top, late: late}
 	c.mu.Unlock()
-	c.out.Push(protocol.GridRequest{ID: req, Pane: id, Scroll: scroll})
+	c.out.Push(protocol.GridRequest{ID: req, Pane: id, Top: top})
 	if late || c.await(reply) != nil {
 		return true
 	}
@@ -342,7 +350,7 @@ func (c *Client) keep(r protocol.GridReply) {
 		delete(c.screens, r.Pane)
 		return
 	}
-	c.screens[r.Pane] = screen{scroll: r.Scroll, grid: r.Grid, state: r.State, seq: r.Seq}
+	c.screens[r.Pane] = screen{top: r.Top, grid: r.Grid, state: r.State, seq: r.Seq}
 }
 
 func (c *Client) update(u protocol.ScreenUpdate) error {

@@ -253,13 +253,14 @@ func (h *Host) Kill(id domain.PaneID) {
 	}
 }
 
-// Grid copies a pane's screen, scrolled scroll lines up into its history.
-func (h *Host) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
+// View implements service.PaneHost.
+func (h *Host) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool) {
 	p, ok := h.pane(id)
 	if !ok {
-		return domain.Grid{}, false
+		return domain.Grid{}, domain.PaneState{}, false
 	}
-	return p.grid(scroll), true
+	g, state := p.view(top)
+	return g, state, true
 }
 
 // State describes a pane's history and screen mode.

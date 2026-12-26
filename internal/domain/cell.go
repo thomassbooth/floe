@@ -1,5 +1,7 @@
 package domain
 
+import "math"
+
 // Attr is a set of text attributes.
 type Attr uint8
 
@@ -48,17 +50,28 @@ type Cell struct {
 // PaneState is what a client needs to know about a pane to scroll it and
 // route input to it.
 type PaneState struct {
-	// Scrollback is how many lines of history sit above the screen.
-	Scrollback int
+	// Scrollback is how many lines of history sit above the screen, and
+	// Dropped how many older ones are no longer kept. A pane's lines are
+	// numbered for good, from 0 for the first that left its screen, so the
+	// oldest one kept is line Dropped.
+	Scrollback, Dropped int
 	// AltScreen is set while a full-screen program uses the alternate
 	// screen, which has no history.
 	AltScreen bool
 	Mouse     MouseReport
 }
 
-// Grid is a copy of a pane's visible screen.
+// LiveTop is the line that the first row of the screen is.
+func (s PaneState) LiveTop() int { return s.Dropped + s.Scrollback }
+
+// Live asks for a pane's screen as it is now, rather than from a line on.
+const Live = math.MaxInt
+
+// Grid is a copy of as many of a pane's lines as fit its screen.
 type Grid struct {
-	Size          Size
+	Size Size
+	// Top is the line that the first row is.
+	Top           int
 	Cells         []Cell // row-major, len == Size.W * Size.H
 	Cursor        Point
 	CursorVisible bool

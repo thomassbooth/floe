@@ -33,7 +33,7 @@ func uvLinks(links []domain.Link, from Machine) []uv.Link {
 }
 
 func (m Model) linkAt(w domain.WindowView, p domain.Point) (domain.Link, bool) {
-	g, ok := m.backend.Grid(w.Pane, m.scroll[w.Pane])
+	g, ok := m.backend.Grid(w.Pane, m.topOf(w.Pane))
 	if !ok {
 		return domain.Link{}, false
 	}

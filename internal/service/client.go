@@ -68,11 +68,11 @@ func (c *Client) Request(cmd domain.Command) <-chan domain.Result {
 func (c *Client) Events() <-chan domain.Event { return c.events }
 
 // Changed receives a coalesced signal when a screen the client fetched with
-// Grid is out of date; TakeChanged says which.
+// View is out of date; TakeChanged says which.
 func (c *Client) Changed() <-chan struct{} { return c.changed }
 
 // TakeChanged returns the panes whose screens went out of date since it was
-// last called. Each comes once, and again only after another Grid, so a program
+// last called. Each comes once, and again only after another View, so a program
 // that prints without pause costs a client no more than it asks for.
 func (c *Client) TakeChanged() []domain.PaneID {
 	c.mu.Lock()
@@ -82,19 +82,19 @@ func (c *Client) TakeChanged() []domain.PaneID {
 	return out
 }
 
-// Grid copies a pane's screen, scrolled scroll lines up into its history.
-func (c *Client) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
+// View copies a screenful of a pane from line top on, as PaneHost does.
+func (c *Client) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool) {
 	// Before the copy, so that no change after it is missed.
 	c.mu.Lock()
 	c.held[id] = true
 	c.mu.Unlock()
-	g, ok := c.svc.host.Grid(id, scroll)
+	g, state, ok := c.svc.host.View(id, top)
 	if !ok {
 		c.mu.Lock()
 		delete(c.held, id)
 		c.mu.Unlock()
 	}
-	return g, ok
+	return g, state, ok
 }
 
 // State describes a pane's history and input modes.

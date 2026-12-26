@@ -41,7 +41,7 @@ func waitForMode(t *testing.T, h *Host) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		g, _ := h.Grid(1, 0)
+		g, _, _ := h.View(1, domain.Live)
 		if strings.HasPrefix(gridText(g), "mode-on ") {
 			return
 		}

@@ -68,7 +68,7 @@ func TestPatchesMakeAnyScreenOfAnyOther(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(1, 2))
 	links := [][]domain.Link{nil, {{URL: "https://a.example"}}, {{URL: "https://b.example"}, {URL: "https://a.example", ID: "x"}}}
 	random := func(size domain.Size) domain.Grid {
-		g := domain.Grid{Size: size, Cursor: domain.Point{X: rnd.IntN(5), Y: rnd.IntN(5)}, CursorVisible: rnd.IntN(2) == 0, Links: links[rnd.IntN(len(links))]}
+		g := domain.Grid{Size: size, Top: rnd.IntN(9), Cursor: domain.Point{X: rnd.IntN(5), Y: rnd.IntN(5)}, CursorVisible: rnd.IntN(2) == 0, Links: links[rnd.IntN(len(links))]}
 		for range size.W * size.H {
 			c := domain.Cell{Content: string(rune('a' + rnd.IntN(2))), Width: 1, Link: rnd.IntN(len(g.Links) + 1)}
 			if rnd.IntN(4) == 0 {

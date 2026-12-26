@@ -44,7 +44,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 		if cursor != nil && w.Frame.Contains(cursor.Position.X, cursor.Position.Y) {
 			cursor = nil
 		}
-		grid, ok := m.backend.Grid(w.Pane, m.scroll[w.Pane])
+		grid, ok := m.backend.Grid(w.Pane, m.topOf(w.Pane))
 		if w.Focused {
 			*m.typedInto = grid
 		}
@@ -52,7 +52,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 			continue
 		}
 		drawGrid(canvas, w.Content, grid, uvLinks(grid.Links, m.machine), m.dim && !w.Focused)
-		m.drawSelection(canvas, w)
+		m.drawSelection(canvas, w, grid)
 		m.drawScrollMarker(canvas, w)
 		if w.Focused {
 			cursor = gridCursor(w.Content, grid)
@@ -220,8 +220,8 @@ func (m Model) windowTitle(w domain.WindowView, room int) string {
 // bottomRoom keeps clear of the corners and the scroll marker.
 func (m Model) bottomRoom(w domain.WindowView) int {
 	room := w.Frame.W - 4
-	if m.scroll[w.Pane] > 0 {
-		room -= lipgloss.Width(fmt.Sprintf(" ↑ %d ", m.scroll[w.Pane])) + 1
+	if lines := m.scrolled(w.Pane); lines > 0 {
+		room -= lipgloss.Width(fmt.Sprintf(" ↑ %d ", lines)) + 1
 	}
 	return room
 }
@@ -244,7 +244,7 @@ func (m Model) drawWaiting(scr uv.Screen, w domain.WindowView) {
 	m.drawOnBottom(scr, w, lipgloss.NewStyle().Foreground(m.theme.Warn).Render(text))
 
 	key := cmp.Or(m.answerKey(m.view, w.Pane), m.bindingKey("next-agent"))
-	if w.Focused || key == "" || m.scroll[w.Pane] > 0 {
+	if w.Focused || key == "" || m.scrolled(w.Pane) > 0 {
 		return
 	}
 	hint := lipgloss.NewStyle().Foreground(m.ink()).Bold(true).Render(" "+key) + lipgloss.NewStyle().Foreground(m.theme.Title).Render(" answer ")
@@ -310,7 +310,7 @@ func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
 }
 
 func (m Model) drawScrollMarker(scr uv.Screen, w domain.WindowView) {
-	lines := m.scroll[w.Pane]
+	lines := m.scrolled(w.Pane)
 	if lines == 0 || w.Frame.H < 2 {
 		return
 	}

@@ -12,6 +12,7 @@ import (
 // Patch turns one screen into the next.
 type Patch struct {
 	Size          domain.Size
+	Top           int
 	Cursor        domain.Point
 	CursorVisible bool
 	// Whole is set if Spans has every cell, whatever the screen was before.
@@ -31,7 +32,7 @@ type Span struct {
 
 // Diff returns the patch from old to next.
 func Diff(old, next domain.Grid) Patch {
-	p := Patch{Size: next.Size, Cursor: next.Cursor, CursorVisible: next.CursorVisible}
+	p := Patch{Size: next.Size, Top: next.Top, Cursor: next.Cursor, CursorVisible: next.CursorVisible}
 	if old.Size != next.Size || len(old.Cells) != len(next.Cells) || !slices.Equal(old.Links, next.Links) {
 		p.Whole, p.Links = true, next.Links
 		p.Spans = []Span{{Cells: next.Cells}}
@@ -94,7 +95,7 @@ func rowAfter(g domain.Grid, y, up int) func(x int) domain.Cell {
 // Apply returns the screen that p makes of old, which it leaves as it was.
 func (p Patch) Apply(old domain.Grid) (domain.Grid, error) {
 	n := p.Size.W * p.Size.H
-	g := domain.Grid{Size: p.Size, Cursor: p.Cursor, CursorVisible: p.CursorVisible, Links: old.Links}
+	g := domain.Grid{Size: p.Size, Top: p.Top, Cursor: p.Cursor, CursorVisible: p.CursorVisible, Links: old.Links}
 	if n > 0 {
 		g.Cells = make([]domain.Cell, n)
 	}
@@ -126,7 +127,7 @@ func (p Patch) Apply(old domain.Grid) (domain.Grid, error) {
 // GobEncode writes the patch in the compact form of a GridReply.
 func (p Patch) GobEncode() ([]byte, error) {
 	var b []byte
-	for _, n := range []int{p.Size.W, p.Size.H, p.Cursor.X, p.Cursor.Y, p.Up} {
+	for _, n := range []int{p.Size.W, p.Size.H, p.Top, p.Cursor.X, p.Cursor.Y, p.Up} {
 		b = binary.AppendVarint(b, int64(n))
 	}
 	b = appendBool(b, p.CursorVisible)
@@ -145,7 +146,7 @@ func (p Patch) GobEncode() ([]byte, error) {
 func (p *Patch) GobDecode(data []byte) error {
 	d := decoder{b: data}
 	*p = Patch{}
-	for _, n := range []*int{&p.Size.W, &p.Size.H, &p.Cursor.X, &p.Cursor.Y, &p.Up} {
+	for _, n := range []*int{&p.Size.W, &p.Size.H, &p.Top, &p.Cursor.X, &p.Cursor.Y, &p.Up} {
 		*n = d.int()
 	}
 	p.CursorVisible, p.Whole = d.bool(), d.bool()

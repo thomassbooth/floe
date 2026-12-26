@@ -108,7 +108,7 @@ func (m *Model) echoed() bool {
 	if !ok || w.Minimized {
 		return false
 	}
-	g, ok := m.backend.Grid(w.Pane, m.scroll[w.Pane])
+	g, ok := m.backend.Grid(w.Pane, m.topOf(w.Pane))
 	last := m.typedInto
 	return ok && (g.Cursor != last.Cursor || g.CursorVisible != last.CursorVisible || !slices.Equal(g.Cells, last.Cells))
 }
@@ -118,7 +118,7 @@ func (m *Model) draw() tea.Cmd {
 	m.stale = false
 	var listen tea.Cmd
 	if !m.listening {
-		m.holdScrolledViews()
+		m.clampTops()
 		m.listening = true
 		listen = waitChanged(m.backend)
 	}

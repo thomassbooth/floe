@@ -182,7 +182,7 @@ sequenceDiagram
     S->>T: SendKey
     T-->>S: screen changed
     S-->>RS: Changed signal
-    RS->>S: Grid(pane)
+    RS->>S: View(pane)
     RS-->>RC: protocol.ScreenUpdate, only the cells that changed
     RC-->>UI: Changed()
     UI->>RC: Grid(pane)
@@ -196,6 +196,12 @@ The first time the UI needs a pane's screen, `remote.Client` asks for it with a
 unasked (`internal/adapter/remote/screens.go`), so drawing never waits for the
 connection, however far away the server is. Only scrolling does, as the history
 stays with the server.
+
+A pane's lines are numbered for good, from 0 for the first that left its screen.
+`Grid(pane, top)` asks for a screenful from a line on, or with `domain.Live` for
+the screen itself, so a scrolled view stays on its text whatever the program
+prints, also once the history is full: the emulator says only how long that is,
+so `internal/adapter/terminal/history.go` counts the lines.
 
 An update is a `protocol.Patch`: how far the screen moved up, then the cells that
 differ, along with the pane's `PaneState`. It is made from the pane as it is when

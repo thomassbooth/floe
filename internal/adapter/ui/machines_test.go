@@ -238,11 +238,12 @@ func TestLeavingTheListStopsWaitingForAMachine(t *testing.T) {
 // Both machines have a session 1 with a window 1 and a pane 1.
 func TestMachinesWithTheSameNumbersDoNotMix(t *testing.T) {
 	f := newFleet(t, "workbox")
-	f.m.scroll[1], f.m.seen[1] = 7, 40
+	f.backend.states[1] = domain.PaneState{Scrollback: 40}
+	f.m.top[1] = 7
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
-	if f.m.scroll[1] != 0 {
-		t.Errorf("scrolled by %d, as on the other machine", f.m.scroll[1])
+	if f.m.topOf(1) != domain.Live {
+		t.Errorf("at line %d, as on the other machine", f.m.top[1])
 	}
 
 	// What this machine says now stays with it.
@@ -262,14 +263,14 @@ func TestMachinesWithTheSameNumbersDoNotMix(t *testing.T) {
 		t.Errorf("a key went to %v and %v", home.applied, b.applied)
 	}
 
-	f.m.scroll[1] = 3 // after typing, which goes back to the bottom
+	f.m.top[1] = 3 // after typing, which goes back to the bottom
 	f.pick("")
-	if f.m.backend != home || f.m.snap.Name != "renamed" || f.m.scroll[1] != 7 || len(f.m.agents) != 1 || len(f.m.sessions.Sessions) != 1 {
-		t.Errorf("back at %q, scrolled %d, %v, %v", f.m.snap.Name, f.m.scroll[1], f.m.agents, f.m.sessions)
+	if f.m.backend != home || f.m.snap.Name != "renamed" || f.m.top[1] != 7 || len(f.m.agents) != 1 || len(f.m.sessions.Sessions) != 1 {
+		t.Errorf("back at %q, at line %d, %v, %v", f.m.snap.Name, f.m.top[1], f.m.agents, f.m.sessions)
 	}
 	f.pick("workbox")
-	if f.m.backend != b || f.m.scroll[1] != 3 {
-		t.Errorf("scrolled by %d", f.m.scroll[1])
+	if f.m.backend != b || f.m.top[1] != 3 {
+		t.Errorf("at line %d", f.m.top[1])
 	}
 }
 
@@ -310,7 +311,7 @@ func TestTheOpenMachineCarriesOnWhenItIsBack(t *testing.T) {
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
-	f.m.scroll[1] = 5
+	f.m.top[1] = 5
 	b.away = true
 	f.from(b, domain.Detached{Err: errors.New("lost")})
 	f.set("workbox", MachineAway, nil)
@@ -331,8 +332,8 @@ func TestTheOpenMachineCarriesOnWhenItIsBack(t *testing.T) {
 	}
 	f.from(again, domain.LayoutChanged{Snapshot: session("far", "far-window")})
 	f.send(readyMsg{link: again, of: session("far", "far-window")})
-	if f.m.backend != again || f.m.scroll[1] != 5 || f.m.notice != "" {
-		t.Errorf("scrolled %d, notice %q", f.m.scroll[1], f.m.notice)
+	if f.m.backend != again || f.m.top[1] != 5 || f.m.notice != "" {
+		t.Errorf("at line %d, notice %q", f.m.top[1], f.m.notice)
 	}
 	// The end of the old one says nothing about the new one.
 	f.from(b, domain.Detached{Err: errors.New("lost")})
@@ -345,7 +346,7 @@ func TestASessionThatIsGoneIsReplacedWithANotice(t *testing.T) {
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
-	f.m.scroll[1] = 5
+	f.m.top[1] = 5
 	f.from(b, domain.Detached{Err: errors.New("lost")})
 	f.set("workbox", MachineAway, nil)
 	again := f.connect("workbox")
@@ -355,8 +356,8 @@ func TestASessionThatIsGoneIsReplacedWithANotice(t *testing.T) {
 	}
 	f.from(again, domain.LayoutChanged{Snapshot: session("other", "x")})
 	f.send(readyMsg{link: again, of: session("far", "far-window")})
-	if f.m.notice != "session far is gone from workbox; this is other" || f.m.scroll[1] != 0 {
-		t.Errorf("notice %q, scrolled %d", f.m.notice, f.m.scroll[1])
+	if f.m.notice != "session far is gone from workbox; this is other" || f.m.topOf(1) != domain.Live {
+		t.Errorf("notice %q, at line %d", f.m.notice, f.m.top[1])
 	}
 }
 

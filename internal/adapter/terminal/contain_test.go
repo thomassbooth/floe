@@ -78,7 +78,7 @@ func TestAPanicInOnePanesOutputEndsOnlyThatPane(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the pane did not end")
 	}
-	if _, ok := h.Grid(1, 0); ok {
+	if _, _, ok := h.View(1, domain.Live); ok {
 		t.Error("the failed pane should be forgotten")
 	}
 

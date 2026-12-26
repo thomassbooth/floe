@@ -10,7 +10,7 @@ import (
 )
 
 // Version must match for a client and server to talk.
-const Version = 10
+const Version = 11
 
 // Message is anything sent over a connection.
 type Message interface {
@@ -95,23 +95,24 @@ type Seen struct {
 	Seq  uint64
 }
 
-// GridRequest asks for a pane's screen, scrolled Scroll lines into its
-// history, and for a ScreenUpdate whenever that changes.
+// GridRequest asks for a screenful of a pane from line Top on, or with
+// domain.Live for its screen, and for a ScreenUpdate whenever that changes.
 type GridRequest struct {
-	ID     uint64
-	Pane   domain.PaneID
-	Scroll int
+	ID   uint64
+	Pane domain.PaneID
+	Top  int
 }
 
 // GridReply answers a GridRequest. OK is false when the pane is gone.
 type GridReply struct {
-	ID     uint64
-	Pane   domain.PaneID
-	Scroll int
-	Seq    uint64
-	Grid   domain.Grid
-	State  domain.PaneState
-	OK     bool
+	ID   uint64
+	Pane domain.PaneID
+	// Top is what was asked for. Grid has the nearest there was.
+	Top   int
+	Seq   uint64
+	Grid  domain.Grid
+	State domain.PaneState
+	OK    bool
 }
 
 // StateRequest asks for a pane's state.

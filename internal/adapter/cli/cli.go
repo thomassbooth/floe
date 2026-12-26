@@ -23,8 +23,10 @@ type Server interface {
 	Events() <-chan domain.Event
 	// Changed signals, coalesced, when a screen read with Grid changes.
 	Changed() <-chan struct{}
-	// Grid returns a pane's screen, scrolled scroll lines up into its history.
-	Grid(pane domain.PaneID, scroll int) (domain.Grid, bool)
+	// Grid returns a screenful of a pane from line top on, or from as near to it
+	// as there is, which for domain.Live is the screen itself.
+	Grid(pane domain.PaneID, top int) (domain.Grid, bool)
+	// State is as of the screen that Grid returned last.
 	State(pane domain.PaneID) (domain.PaneState, bool)
 	Close()
 }
