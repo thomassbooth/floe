@@ -312,3 +312,74 @@ func TestWatchingClientsAreToldOfJobs(t *testing.T) {
 		t.Errorf("floe job show has %d runes of the task", len([]rune(j.Task)))
 	}
 }
+
+func TestAJobTakenUpAfterAStuckOneLeavesThatStuck(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(2)
+	c.must(domain.EndJob{From: 2, State: domain.JobStuck, Report: "which port?"})
+	h.rests(2)
+	c.must(domain.GiveJob{Pane: 2, Name: "docs", Task: "write them", From: 1})
+	h.types(2, 2, "write them")
+	h.works(2)
+	if j := c.job("api"); j.State != domain.JobStuck {
+		t.Fatalf("the first job is %s", j.State)
+	}
+	c.must(domain.EndJob{From: 2, State: domain.JobDone, Report: "wrote them"})
+	if api, docs := c.job("api"), c.job("docs"); api.State != domain.JobStuck || docs.Report != "wrote them" {
+		t.Fatalf("got %+v and %+v", api, docs)
+	}
+}
+
+func TestFloeWaitsForADraftBegunWhileTheAgentWorked(t *testing.T) {
+	key := func(code rune, text string) domain.Command {
+		return domain.Scripted{Pane: 1, Command: domain.SendKeys{Keys: []domain.Key{{Code: code, Text: text}}}}
+	}
+	for name, tc := range map[string]struct {
+		does  []domain.Command
+		waits bool
+	}{
+		"draft":          {[]domain.Command{key('h', "h")}, true},
+		"sent":           {[]domain.Command{key('h', "h"), key(domain.KeyEnter, "")}, false},
+		"no text":        {[]domain.Command{key(domain.KeyUp, "")}, false},
+		"sent by script": {[]domain.Command{key('h', "h"), domain.PromptAgent{Pane: 1, Text: "go on"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, c := crew(t)
+			c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+			h.types(2, 1, "build it")
+			h.works(1)
+			for _, cmd := range tc.does {
+				c.must(cmd)
+			}
+			before, _ := h.pasted(1)
+			c.must(domain.EndJob{From: 2, State: domain.JobDone, Report: "ok"})
+			// A draft is as old as the turn is long.
+			h.pass(c, time.Hour)
+			h.rests(1)
+			h.pass(c, time.Second)
+			if tc.waits {
+				if p, _ := h.pasted(1); len(p) != 0 {
+					t.Fatalf("typed %q into a draft", p)
+				}
+				h.pass(c, draftGrace)
+			}
+			h.types(1, len(before)+1, "is done")
+		})
+	}
+}
+
+func TestADraftIsNotWhatAnswersAnAgent(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(1)
+	h.clock.advance(time.Millisecond)
+	h.agentIs(1, domain.AgentBlocked, "Allow it?")
+	c.must(domain.Scripted{Pane: 1, Command: domain.SendKeys{Keys: []domain.Key{{Code: '1', Text: "1"}}}})
+	h.works(1)
+	c.must(domain.EndJob{From: 2, State: domain.JobDone, Report: "ok"})
+	h.rests(1)
+	h.types(1, 1, "is done")
+}

@@ -42,8 +42,8 @@ type jobService struct {
 	typed  map[domain.PaneID]time.Time
 	// gone is since when a pane with a job shows no agent.
 	gone map[domain.PaneID]time.Time
-	// rested has the stuck jobs whose agents have come to rest since.
-	rested  map[domain.JobID]bool
+	// rested is the stuck job that the agent in each pane has come to rest since.
+	rested  map[domain.PaneID]domain.JobID
 	waiting []jobWait
 	changed bool
 	// sent is what clients were last told.
@@ -63,7 +63,7 @@ func newJobService(server *domain.Server, host PaneHost, agents *agentService, a
 	return &jobService{
 		server: server, host: host, agents: agents, activity: activity, now: now, after: after,
 		typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
-		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.JobID]bool),
+		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.JobID),
 	}
 }
 
@@ -134,9 +134,8 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 	case domain.GiveJob:
 		return one(s.give(c))
 	case domain.EndJob:
-		j, err := s.jobs.Finish(c.From, c.State, c.Report, s.now())
-		delete(s.rested, j.ID)
-		return one(j, err)
+		delete(s.rested, c.From)
+		return one(s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now()))
 	case domain.DropJob:
 		return one(s.jobs.Drop(c.Name, s.giver(c.From)))
 	}
@@ -198,6 +197,7 @@ func (s *jobService) forget(pane domain.PaneID) {
 	delete(s.typing, pane)
 	delete(s.typed, pane)
 	delete(s.gone, pane)
+	delete(s.rested, pane)
 	s.changed = true
 }
 
@@ -345,15 +345,18 @@ func (s *jobService) end(j domain.Job, why string) {
 // watchHelp takes a stuck job up again once its agent, having come to rest,
 // works again.
 func (s *jobService) watchHelp(j domain.Job) {
-	w, ok := s.server.WindowOfPane(j.Agent.Pane)
+	pane := j.Agent.Pane
+	w, ok := s.server.WindowOfPane(pane)
 	switch {
 	case !ok:
 	case w.Agent.State == domain.AgentIdle:
-		s.rested[j.ID] = true
-	case w.Agent.State == domain.AgentWorking && s.rested[j.ID]:
-		delete(s.rested, j.ID)
-		s.jobs.Resume(j.ID, s.now())
-		s.changed = true
+		s.rested[pane] = j.ID
+	// While floe is about to type, that can be the next job.
+	case w.Agent.State == domain.AgentWorking && s.rested[pane] == j.ID && !s.typing[pane]:
+		delete(s.rested, pane)
+		if s.jobs.Resume(j.ID, s.now()) {
+			s.changed = true
+		}
 	}
 }
 
@@ -371,6 +374,12 @@ func (s *jobService) free(w domain.WindowInfo) bool {
 	}
 	if keyed := s.activity.keyed[w.Pane]; keyed.After(w.Agent.Since) && keyed.After(s.typed[w.Pane]) {
 		if at := keyed.Add(draftGrace); at.After(from) {
+			from = at
+		}
+	}
+	// A draft from while the agent worked is as fresh to its writer as the rest.
+	if drafted := s.activity.drafted[w.Pane]; drafted.After(s.typed[w.Pane]) && w.Agent.Since.After(drafted) {
+		if at := w.Agent.Since.Add(draftGrace); at.After(from) {
 			from = at
 		}
 	}

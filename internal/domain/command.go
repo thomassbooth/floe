@@ -407,7 +407,9 @@ type GiveJob struct {
 // EndJob says that the agent in pane From is done with its job or, with State
 // JobStuck, that it cannot go on.
 type EndJob struct {
-	From   PaneID
+	From PaneID
+	// Name is the job, or "" for the one that the agent was last handed.
+	Name   string
 	State  JobState
 	Report string
 }
