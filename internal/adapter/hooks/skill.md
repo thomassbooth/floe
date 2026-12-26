@@ -36,8 +36,8 @@ guide. Check syntax with `floe COMMAND --help` rather than guessing.
   window, also one you opened, or a server the user may be using, and never run
   `floe kill-server` or `floe kill-session`, unless the user asks.
 
-If floe says no server is running although `$FLOE_PANE` is set, your sandbox
-probably blocks it: ask to run floe outside the sandbox.
+If floe says that it is not allowed to reach the server, your sandbox blocks it: ask
+to run floe outside the sandbox.
 
 ## Where a command runs
 

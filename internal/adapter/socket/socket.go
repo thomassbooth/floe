@@ -19,6 +19,9 @@ var ErrRunning = errors.New("a floe server is already running")
 // ErrNotRunning means no server holds the lock.
 var ErrNotRunning = errors.New("no floe server is running")
 
+// ErrBlocked means the system lets this process reach no server.
+var ErrBlocked = errors.New("not allowed to reach the floe server, as in the sandbox of a coding agent; run this command outside the sandbox")
+
 // ErrUnsafe means the socket's directory is not the user's alone, so whatever
 // listens in it may be someone else's.
 var ErrUnsafe = errors.New("the socket directory is not safe to use")
@@ -130,7 +133,12 @@ func Dial(path string) (net.Conn, error) {
 	if err := checkDir(filepath.Dir(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	return net.Dial("unix", path)
+	conn, err := net.Dial("unix", path)
+	// The directory is the user's own, so only a sandbox can be in the way.
+	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+		return nil, ErrBlocked
+	}
+	return conn, err
 }
 
 // ServerPID returns the PID of the server holding the lock, or ErrNotRunning.

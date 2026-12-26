@@ -154,3 +154,31 @@ func TestNoDirectoryIsNoServerAndNotUnsafe(t *testing.T) {
 		t.Fatalf("err = %v, want only that nothing is there", err)
 	}
 }
+
+// A sandbox lets a program see the socket but not connect to it, which is not the
+// same as no server.
+func TestDialTellsASandboxFromNoServer(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may connect to anything")
+	}
+	dir, err := os.MkdirTemp("/tmp", "floe-sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "default.sock")
+	if _, err := Dial(path); err == nil || errors.Is(err, ErrBlocked) {
+		t.Fatalf("without a server: %v", err)
+	}
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Dial(path); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("when it may not connect: %v", err)
+	}
+}
