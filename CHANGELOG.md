@@ -3,6 +3,16 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.22.0](https://github.com/thomassbooth/floe/releases/tag/v0.22.0) - 2026-12-26
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.22.0 -->
+
+### Fixes
+* Keep a scrolled window on its text once its history is full by @thomassbooth in https://github.com/thomassbooth/floe/pull/155
+### Changes
+* Copy text with the keyboard with ctrl+b [ by @thomassbooth in https://github.com/thomassbooth/floe/pull/156
+* Search a window's history with ctrl+b / by @thomassbooth in https://github.com/thomassbooth/floe/pull/157
+
 ## [v0.21.0](https://github.com/thomassbooth/floe/releases/tag/v0.21.0) - 2026-12-26
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.21.0 -->
