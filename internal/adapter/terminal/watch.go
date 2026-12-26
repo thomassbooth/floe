@@ -232,6 +232,11 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 			title = fg.name
 		}
 		kind, agent = fg.kind, pgid
+		if shell, ok := processName(own); ok && kind == "" && fg.name == shell {
+			// The shell may be about to become a script, which its name would not
+			// tell, so it is asked again next time.
+			delete(looked, pgid)
+		}
 	}
 	if !p.shell && kind == "" {
 		// A program pane's own process is the agent.
