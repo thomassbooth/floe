@@ -985,7 +985,27 @@ rests. Codex's (0.180.0):
   its screen showed is gone and nothing was asked since, though no rule for
   Codex's screen is sure.
 - A subagent that is closed has no `SubagentStop`: the call to `close_agent`
-  names it.
+  names it. Nor has one whose turn fails: the result of `wait_agent` says which
+  of those waited for failed, were shut down or are gone. It leaves out one
+  that was interrupted, which stays as running until Codex ends.
+- With the second version of its tools for subagents (`multi_agent_v2`, off by
+  default, read from its source and not run), a subagent has a `task_name`,
+  which stands for what it does when it has no message, and the role it is
+  asked to have is the kind its own hooks name, which tells two started side
+  by side apart. These tools name an agent by its task and the hooks by an ID
+  that no tool gives, so one that `stop_agent` or `interrupt_agent` ends still
+  shows as running.
+- No hook runs at the end of a turn that fails. `PostModelRequest` comes after
+  each request to the model, and says when one failed, but not whether Codex
+  makes it again, nor does the error's text. So a failed request only marks the
+  prompt `EndUnsaid`: for the rest of that turn a screen at rest ends it, as for
+  an agent that does not say when it stops. That end is not known to be a
+  failure. The next prompt says it anew, so a later turn is not ended this way.
+- `PermissionRequest` runs before Codex's own reviewer of approvals decides, and
+  does not say whether that or a person will. Only a `permission_mode` of
+  `bypassPermissions` shows that no person may be asked, so then nothing is
+  said, and a dialog that comes after all is seen on the screen. With a
+  reviewer and any other mode, the window needs someone until the call is over.
 - `PreToolUse` comes before what asks about the call, with the very command that
   this shows. So that is all it takes to answer it. What asks about a patch names
   its files but not the changes, so floe does not answer that.

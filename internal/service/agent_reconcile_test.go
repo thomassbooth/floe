@@ -475,6 +475,21 @@ func TestAGuessEndsATurnWhoseEndCanGoUnsaid(t *testing.T) {
 	r.want("it was at work after all", working, 0)
 }
 
+// A harness may learn only part of the way through a turn that its end can go
+// unsaid, as when a request fails. That says nothing of its next turn.
+func TestAnEndThatCanGoUnsaidIsSaidOfOneTurn(t *testing.T) {
+	const idle, working = domain.AgentIdle, domain.AgentWorking
+	r := startReconciled(t)
+	r.hear(robot(10), "t1", observed.Began{}, observed.PromptTaken{}, observed.PromptTaken{EndUnsaid: true})
+	r.guessed(working, idle)
+	r.pass(time.Minute)
+	r.want("the turn that failed", idle, 0)
+	r.hear(robot(10), "t2", observed.PromptTaken{})
+	r.guessed(working, idle)
+	r.pass(time.Minute)
+	r.want("the next turn", working, 0)
+}
+
 func TestAGuessSettlesAnAnswerThatCanGoUnsaid(t *testing.T) {
 	const working, blocked = domain.AgentWorking, domain.AgentBlocked
 	asked := observed.Asked{Kind: agent.Permission, AnswerUnsaid: true}

@@ -13,7 +13,8 @@ type Reports struct {
 	// Events is set for one that is followed by its events, whichever came so
 	// far: whoever turns those into claims knows all that it tells.
 	Events bool
-	// EndsUnsaid is set for one of those that may not tell of the end of a turn.
+	// EndsUnsaid is set for one of those that may not tell of the end of the
+	// turn it is in.
 	EndsUnsaid bool
 	// AnswersUnsaid is set for one that may not tell when what it asked is
 	// answered.
@@ -34,8 +35,10 @@ func (r *Reports) note(o observed.Observation) {
 	switch {
 	case !says:
 		r.Events = r.Events || !fromWindow(o.Who)
-		prompt, _ := o.What.(observed.PromptTaken)
-		r.EndsUnsaid = r.EndsUnsaid || prompt.EndUnsaid
+		// Each turn says so anew, as a harness may only learn it part of the way.
+		if prompt, taken := o.What.(observed.PromptTaken); taken && !fromWindow(o.Who) {
+			r.EndsUnsaid = prompt.EndUnsaid
+		}
 		asked, _ := o.What.(observed.Asked)
 		r.AnswersUnsaid = r.AnswersUnsaid || asked.AnswerUnsaid
 	case o.Who.Child != "":

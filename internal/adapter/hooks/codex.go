@@ -30,6 +30,7 @@ var codexEvents = []string{
 	"Stop",
 	"Interrupt",
 	"SessionEnd",
+	"PostModelRequest",
 }
 
 // CodexHooksPath is Codex's user hooks file.
