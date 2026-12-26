@@ -11,6 +11,7 @@ import (
 // The process may be named something else, as a script run by sh or Claude
 // Code's native build named after its version are.
 func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
+	t.Parallel()
 	// A short path, so the command fits on one line.
 	dir, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
@@ -33,6 +34,7 @@ func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
 
 // Another well-known program can have an agent's name.
 func TestAProgramThatOnlySharesAnAgentsNameIsNone(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	config := t.TempDir()
 	writeProgram(t, filepath.Join(dir, "copilot"), "echo \"copilot runs $*\"\nsleep 30\n")

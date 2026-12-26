@@ -6,6 +6,7 @@ import (
 )
 
 func TestEditedKeybindsApplyWithoutDetaching(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")
@@ -22,6 +23,7 @@ func TestEditedKeybindsApplyWithoutDetaching(t *testing.T) {
 }
 
 func TestABrokenEditKeepsTheLastGoodKeys(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeKeybinds(t, config, "bind v split-right\n")
 	tm := launchWith(t, options{w: 140, h: 30, config: config})
@@ -44,6 +46,7 @@ func TestABrokenEditKeepsTheLastGoodKeys(t *testing.T) {
 }
 
 func TestAThemePickedInOneClientShowsInAnother(t *testing.T) {
+	t.Parallel()
 	config, runtime := t.TempDir(), runtimeDir(t)
 	a := launchWith(t, options{w: 100, h: 30, config: config, runtime: runtime})
 	a.waitFor(" 1 sh ")

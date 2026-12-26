@@ -18,6 +18,7 @@ func (tm *term) wheel(x, y int, up bool) {
 }
 
 func TestWheelScrollsHistoryAndTypingReturns(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -44,6 +45,7 @@ func TestWheelScrollsHistoryAndTypingReturns(t *testing.T) {
 }
 
 func TestScrolledViewHoldsStillDuringOutput(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -76,6 +78,7 @@ func TestScrolledViewHoldsStillDuringOutput(t *testing.T) {
 }
 
 func TestWheelInAFullScreenProgramSendsArrows(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

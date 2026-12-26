@@ -51,6 +51,7 @@ func (tm *term) accentIs(desc string, c color.Color) {
 }
 
 func TestThemePickerPreviewsKeepsAndRemembers(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")
@@ -96,6 +97,7 @@ func TestThemePickerPreviewsKeepsAndRemembers(t *testing.T) {
 }
 
 func TestThemePickerCancelGoesBack(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")
@@ -111,12 +113,14 @@ func TestThemePickerCancelGoesBack(t *testing.T) {
 }
 
 func TestLightTerminalStartsWithLightTheme(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 100, h: 30, config: t.TempDir(), background: color.White})
 	tm.waitFor(" 1 sh ")
 	tm.accentIs("the light theme", latte)
 }
 
 func TestSavedThemeWinsOverTerminalBackground(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	os.MkdirAll(filepath.Join(config, "floe"), 0o755)
 	os.WriteFile(filepath.Join(config, "floe", "settings.json"), []byte(`{"theme":"tokyo-night"}`), 0o644)
@@ -126,6 +130,7 @@ func TestSavedThemeWinsOverTerminalBackground(t *testing.T) {
 }
 
 func TestACustomThemeCanBePickedAndEditedLive(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	tm := launchWith(t, options{w: 100, h: 30, config: config})
 	tm.waitFor(" 1 sh ")

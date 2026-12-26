@@ -11,6 +11,7 @@ import (
 // Kilo Code is answered by the ID of its request. The lines are what floe's plugin
 // said of what a real one asked.
 func TestAnswerKiloCodeByRequest(t *testing.T) {
+	t.Parallel()
 	a := &asking{term: startPlayer(t, "kilo", "HOOKING "+plainPlayer, "ready")}
 	a.leaveWindow()
 	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "kilo-7.11.3", "asks-in-full.said"))
@@ -85,6 +86,7 @@ func TestAnswerKiloCodeByRequest(t *testing.T) {
 // The end of a question that does not fit is cut off, footer and all, as Kilo
 // Code 7.11.3 draws it. Without its plugin, floe has only that to go by.
 func TestAKiloCodeQuestionTooTallForItsWindowIsSeen(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "kilo", "HOOKING "+plainPlayer, "ready")
 	rows := []string{"\x1b[2J\x1b[H", "  ┃", "  ┃  Which of these layouts reads best to you?", "  ┃"}
 	for i := 1; i <= 11; i++ {

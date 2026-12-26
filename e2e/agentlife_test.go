@@ -57,6 +57,7 @@ const (
 // Claude Code runs no hook when it is given permission, only once the call it
 // was for is over, which can take long.
 func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.does(1, "draw work")
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1"}`)
@@ -72,6 +73,7 @@ func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
 // Its title says that it rests as soon as it is about to ask, before there is
 // any dialog, and its hook can take a moment to say so.
 func TestAnAgentAboutToAskIsNotDone(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.does(1, "work")
@@ -89,6 +91,7 @@ func TestAnAgentAboutToAskIsNotDone(t *testing.T) {
 }
 
 func TestAnAgentNeedsSomeoneOnceItsSubagentDoes(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
@@ -111,6 +114,7 @@ func TestAnAgentNeedsSomeoneOnceItsSubagentDoes(t *testing.T) {
 
 // Its end wakes Claude Code a moment later.
 func TestAnAgentIsDoneOnceForItsLastSubagent(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
@@ -130,6 +134,7 @@ func TestAnAgentIsDoneOnceForItsLastSubagent(t *testing.T) {
 
 // What it waited for goes with its turn, and no hook tells of each.
 func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t2","tool_input":{"description":"Map it","subagent_type":"Plan"}}`)
@@ -142,6 +147,7 @@ func TestSubagentsThatAnInterruptStopsAreNotLeftRunning(t *testing.T) {
 
 // Claude Code says nothing of what became of the inner one.
 func TestASubagentThatIsStoppedTakesItsOwnSubagentWithIt(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
 	tm.hook(1, surveyLaunched)
@@ -158,6 +164,7 @@ func TestASubagentThatIsStoppedTakesItsOwnSubagentWithIt(t *testing.T) {
 // Codex runs floe's hooks only once they are installed and trusted, so until
 // then its screen has to do.
 func TestCodexGoesByItsScreenAlone(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	for _, look := range []struct{ draw, shows string }{{"rest", "○"}, {"work", "•"}, {"ask", "?"}, {"work", "•"}, {"rest", "✓"}} {
@@ -173,6 +180,7 @@ func TestCodexGoesByItsScreenAlone(t *testing.T) {
 }
 
 func TestCodexThatOnlyStartsIsNotDone(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	tm.does(1, "draw rest")
@@ -185,6 +193,7 @@ func TestCodexThatOnlyStartsIsNotDone(t *testing.T) {
 }
 
 func TestCodexsHooksShowOnItsWindow(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.does(1, "draw rest")
 	tm.waitSidebar(" ▌○ codex")
@@ -218,6 +227,7 @@ func TestCodexsHooksShowOnItsWindow(t *testing.T) {
 
 // An agent that floe does not know reports no more than what state it is in.
 func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "teller", "HOOKING "+plainPlayer, "ready")
 	says := func(shell bool, state, message, want string) {
 		t.Helper()
@@ -247,6 +257,7 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 // The events of an agent whose hooks floe does not know are not Claude Code's,
 // whatever they are called.
 func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "aider", "HOOKING "+plainPlayer, "ready")
 	tm.does(1, "draw rest")
 	tm.waitStatusOf("1:1", "aider  idle")
@@ -276,6 +287,7 @@ func TestTheHooksOfAnUnknownAgentAreNotReadAsClaudes(t *testing.T) {
 // Aider can run a command each time it is done and at no other time, and its
 // screen has no sure sign of work.
 func TestAnAgentThatOnlyReportsItsRestIsSeenToWork(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "aider", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	tm.does(1, "draw rest")
@@ -295,6 +307,7 @@ func TestAnAgentThatOnlyReportsItsRestIsSeenToWork(t *testing.T) {
 
 // OpenCode's screen has no sure sign of rest.
 func TestAnAgentThatOnlyReportsItsWorkIsSeenToRest(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "opencode", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	tm.does(1, "draw rest")
@@ -311,6 +324,7 @@ func TestAnAgentThatOnlyReportsItsWorkIsSeenToRest(t *testing.T) {
 
 // An agent with hooks of floe's can have others of its user's.
 func TestAnAgentWithHooksThatAlsoReportsItsStateIsOne(t *testing.T) {
+	t.Parallel()
 	// In a subshell, floe does not see that it is an agent.
 	tm := startPlayer(t, "claude", "(HOOKING "+plainPlayer+"; cat)", "ready")
 	tm.hook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
@@ -330,6 +344,7 @@ func TestAnAgentWithHooksThatAlsoReportsItsStateIsOne(t *testing.T) {
 // No hook tells that it was killed. The program that takes its place keeps the
 // shell's prompt away, so the screen does not either.
 func TestAnAgentThatIsKilledIsGone(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "claude", "(HOOKING "+plainPlayer+"; cat)", "ready")
 	started := regexp.MustCompile(`agent (\d+) ready`).FindStringSubmatch(tm.screen())
 	tm.hook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
@@ -348,13 +363,14 @@ func TestAnAgentThatIsKilledIsGone(t *testing.T) {
 
 // An agent that says it is done for good may show on the screen for a moment.
 func TestAnAgentThatSaysGoodbyeDoesNotComeBack(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.hook(1, `{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}`)
 	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
 	tm.staysFor(500*time.Millisecond, "its absence", func() bool { return tm.agentStatus("1:1") == "" })
+	// One still there after floe's two seconds of grace counts as another, which
+	// a busy machine can take to get here, but only until it has left.
 	tm.typeLine("exit")
 	tm.waitPrompts(1)
-	if got := tm.agentStatus("1:1"); got != "" {
-		t.Fatalf("it came back: %q", got)
-	}
+	tm.waitUntil("nothing to be left of it", func(string) bool { return tm.agentStatus("1:1") == "" })
 }

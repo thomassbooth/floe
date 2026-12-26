@@ -86,6 +86,7 @@ func (tm *term) asks(name, question string) {
 }
 
 func TestFloeIsInstalledFromTheListAndOpened(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	m.write("before", "Welcome to workbox!\nno newline")
 	floe := buildRelease(t, "v1.1.0")
@@ -121,6 +122,7 @@ func TestFloeIsInstalledFromTheListAndOpened(t *testing.T) {
 }
 
 func TestFloeIsUpdatedWithTheProgramsStopped(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	older, floe := buildRelease(t, "v1.0.0"), buildRelease(t, "v1.1.0")
 	m.hasOwn(older)
@@ -162,6 +164,7 @@ func TestFloeIsUpdatedWithTheProgramsStopped(t *testing.T) {
 
 // One that was updated while its server ran needs no other file.
 func TestAnUpdatedFloeWithAnOldServerIsRestarted(t *testing.T) {
+	t.Parallel()
 	older, floe := buildRelease(t, "v1.0.0"), buildRelease(t, "v1.1.0")
 	m := newFarMachine(t, older)
 	old := m.open(options{binary: older})
@@ -187,6 +190,7 @@ func TestAnUpdatedFloeWithAnOldServerIsRestarted(t *testing.T) {
 }
 
 func TestAFloeThatIsNotOursIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	older, newest := buildRelease(t, "v1.0.0"), buildRelease(t, "v1.2.0")
 	m := newFarMachine(t, "")
 	m.hasOwn(newest)
@@ -256,6 +260,7 @@ func archiveOf(t *testing.T, floe string) []byte {
 const linuxArchive = "floe_1.1.0_linux_amd64.tar.gz"
 
 func TestFloeForAnotherPlatformIsDownloaded(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	m.otherPlatform()
 	var archive atomic.Pointer[[]byte]
@@ -322,6 +327,7 @@ func TestFloeForAnotherPlatformIsDownloaded(t *testing.T) {
 }
 
 func TestConnectionsInTheBackgroundInstallNothing(t *testing.T) {
+	t.Parallel()
 	older := buildRelease(t, "v1.0.0")
 	m := newFarMachine(t, "")
 	oldbox := m.another("oldbox", "")
@@ -349,6 +355,7 @@ func TestConnectionsInTheBackgroundInstallNothing(t *testing.T) {
 }
 
 func TestInstallingAsksForAPasswordLikeALogin(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	m.write("ask", "")
 	tm := m.openHere(options{w: 80, h: 24}, "workbox")
@@ -379,6 +386,7 @@ func TestInstallingAsksForAPasswordLikeALogin(t *testing.T) {
 }
 
 func TestRemoteOffersToInstallAndUpdate(t *testing.T) {
+	t.Parallel()
 	older, floe := buildRelease(t, "v1.0.0"), buildRelease(t, "v1.1.0")
 	m := newFarMachine(t, "")
 	tm := m.open(options{binary: older})
@@ -413,6 +421,7 @@ func TestRemoteOffersToInstallAndUpdate(t *testing.T) {
 }
 
 func TestRemoteWithoutATerminalOnlySaysHowToInstall(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	tm := launchWith(t, options{w: 200, h: 30, env: append(m.near, "FLOE_TESTED="+buildRelease(t, "v1.1.0")), binary: "/bin/sh",
 		args: []string{"-c", `"$FLOE_TESTED" --remote workbox </dev/null`}})
@@ -428,6 +437,7 @@ func TestRemoteWithoutATerminalOnlySaysHowToInstall(t *testing.T) {
 
 // A floe from before other machines could reach it says only its version.
 func TestAFloeTooOldToBeReachedIsUpdated(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	if err := os.MkdirAll(filepath.Dir(m.ownFloe()), 0o755); err != nil {
 		t.Fatal(err)

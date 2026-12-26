@@ -45,6 +45,7 @@ func (tm *term) pinnedAt() (x, y int) {
 }
 
 func TestPinnedWindowStaysOnTopOfTheFocusedOne(t *testing.T) {
+	t.Parallel()
 	tm, x, y := pinnedOverOne(t)
 
 	// Focusing window 1 would normally bring it over window 2.
@@ -68,6 +69,7 @@ func TestPinnedWindowStaysOnTopOfTheFocusedOne(t *testing.T) {
 }
 
 func TestPinnedWindowFloatsOverAMaximizedOne(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.prefix("c")
 	tm.waitFor(" 3 sh ")
@@ -86,6 +88,7 @@ func TestPinnedWindowFloatsOverAMaximizedOne(t *testing.T) {
 }
 
 func TestMaximizedPinnedWindowLetsOthersBeSeen(t *testing.T) {
+	t.Parallel()
 	tm, _, _ := pinnedOverOne(t)
 	tm.prefix("z")
 	tm.waitCell(0, 0, "╭")
@@ -97,6 +100,7 @@ func TestMaximizedPinnedWindowLetsOthersBeSeen(t *testing.T) {
 }
 
 func TestUnpinningPutsAWindowBackInTheStack(t *testing.T) {
+	t.Parallel()
 	tm, _, _ := pinnedOverOne(t)
 
 	tm.prefix("p")
@@ -107,6 +111,7 @@ func TestUnpinningPutsAWindowBackInTheStack(t *testing.T) {
 }
 
 func TestTheTabOfAPinnedWindowGoesToIt(t *testing.T) {
+	t.Parallel()
 	tm, _, _ := pinnedOverOne(t)
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
 	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 sh") })
@@ -117,6 +122,7 @@ func TestTheTabOfAPinnedWindowGoesToIt(t *testing.T) {
 }
 
 func TestCursorHidesBehindAPinnedWindow(t *testing.T) {
+	t.Parallel()
 	tm, _, y := pinnedOverOne(t)
 	tm.click(column(tm.lines()[29], "1 sh"), 29)
 
@@ -139,6 +145,7 @@ func TestCursorHidesBehindAPinnedWindow(t *testing.T) {
 }
 
 func TestTidyLeavesAPinnedWindowWhereItIs(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	tm.prefix("c")
 	tm.waitFor(" 3 sh ")
@@ -159,6 +166,7 @@ func TestTidyLeavesAPinnedWindowWhereItIs(t *testing.T) {
 }
 
 func TestPinnedWindowMovesInArrangeMode(t *testing.T) {
+	t.Parallel()
 	tm, x, y := pinnedOverOne(t)
 
 	tm.prefix("A")
@@ -181,6 +189,7 @@ func TestPinnedWindowMovesInArrangeMode(t *testing.T) {
 }
 
 func TestPinIsRememberedAfterARestart(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitPrompts(1)

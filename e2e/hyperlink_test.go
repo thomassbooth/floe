@@ -26,6 +26,7 @@ func (tm *term) printLink(url, params string) {
 }
 
 func TestLinkReachesTheOuterTerminal(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 120, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -44,6 +45,7 @@ func TestLinkReachesTheOuterTerminal(t *testing.T) {
 }
 
 func TestLinkKeepsItsID(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 120, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -56,6 +58,7 @@ func TestLinkKeepsItsID(t *testing.T) {
 }
 
 func TestLinkWithAnUnsafeSchemeIsDropped(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 120, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -69,6 +72,7 @@ func TestLinkWithAnUnsafeSchemeIsDropped(t *testing.T) {
 }
 
 func TestLinkIsClippedByTheWindowOverIt(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 120, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -103,6 +107,7 @@ func TestLinkIsClippedByTheWindowOverIt(t *testing.T) {
 }
 
 func TestLinkSurvivesScrollingBack(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 120, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -140,6 +145,7 @@ func (tm *term) ctrlClick(x, y int) {
 }
 
 func TestCtrlClickOpensALink(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -164,6 +170,7 @@ func (tm *term) waitOpened(opened, url string) {
 }
 
 func TestClickOpensALink(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -177,6 +184,7 @@ func TestClickOpensALink(t *testing.T) {
 }
 
 func TestClickCopiesAFileLinkRatherThanRunningIt(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -193,6 +201,7 @@ func TestClickCopiesAFileLinkRatherThanRunningIt(t *testing.T) {
 }
 
 func TestDraggingOverALinkSelectsItWithoutOpeningIt(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -208,6 +217,7 @@ func TestDraggingOverALinkSelectsItWithoutOpeningIt(t *testing.T) {
 }
 
 func TestDraggingAwayFromALinkAndBackDoesNotOpenIt(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -227,6 +237,7 @@ func TestDraggingAwayFromALinkAndBackDoesNotOpenIt(t *testing.T) {
 }
 
 func TestDoubleClickOnALinkOpensItOnceAndSelectsTheWord(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -241,6 +252,7 @@ func TestDoubleClickOnALinkOpensItOnceAndSelectsTheWord(t *testing.T) {
 }
 
 func TestClickOnAWindowWithoutFocusOnlyFocusesIt(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -268,6 +280,7 @@ func TestClickOnAWindowWithoutFocusOnlyFocusesIt(t *testing.T) {
 }
 
 func TestMouseProgramsKeepPlainClicksButNotCtrlClicks(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 80, h: 24, env: env})
 	tm.waitFor(" 1 sh ")
@@ -287,6 +300,7 @@ func TestMouseProgramsKeepPlainClicksButNotCtrlClicks(t *testing.T) {
 }
 
 func TestCtrlClickCopiesAFileLinkRatherThanRunningIt(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -303,6 +317,7 @@ func TestCtrlClickCopiesAFileLinkRatherThanRunningIt(t *testing.T) {
 }
 
 func TestCtrlClickOverSSHCopiesTheLink(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	env = append(env, "SSH_CONNECTION=1.2.3.4 1 5.6.7.8 22")
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
@@ -321,6 +336,7 @@ func TestCtrlClickOverSSHCopiesTheLink(t *testing.T) {
 }
 
 func TestCtrlClickWhereThereIsNoLinkOpensNothing(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -338,6 +354,7 @@ func TestCtrlClickWhereThereIsNoLinkOpensNothing(t *testing.T) {
 
 // Dev servers such as Vite print their address as plain text, in color.
 func TestClickOpensAPlainURL(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")
@@ -352,6 +369,7 @@ func TestClickOpensAPlainURL(t *testing.T) {
 }
 
 func TestClickOpensAPlainURLWrappedOverTwoLines(t *testing.T) {
+	t.Parallel()
 	env, opened := fakeOpener(t)
 	tm := launchWith(t, options{w: 120, h: 30, env: env})
 	tm.waitFor(" 1 sh ")

@@ -100,6 +100,7 @@ func (tm *term) says(word string) {
 }
 
 func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	config := t.TempDir()
 	tm := m.openHere(options{w: 120, config: config})
@@ -159,6 +160,7 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 }
 
 func TestAMachineIsAddedByItsPortAndUser(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	// The same machine, by its other port.
 	if err := os.Symlink(filepath.Join(m.fleet, "workbox"), filepath.Join(m.fleet, "10.0.0.7:2222")); err != nil {
@@ -183,6 +185,7 @@ func TestAMachineIsAddedByItsPortAndUser(t *testing.T) {
 }
 
 func TestAWrongAddressCanBeCorrected(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{w: 120})
 	tm.openList()
@@ -206,6 +209,7 @@ func TestAWrongAddressCanBeCorrected(t *testing.T) {
 }
 
 func TestAMachineWithoutTheSameFloeSaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	m.another("oldbox", buildRelease(t, "v1.0.0"))
 	tm := m.openHere(options{w: 120, binary: buildRelease(t, "v1.1.0")}, "workbox", "oldbox")
@@ -237,6 +241,7 @@ func TestAMachineWithoutTheSameFloeSaysWhatToDo(t *testing.T) {
 }
 
 func TestSSHAsksOnlyWhenTheUserSelectsTheMachine(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("ask", "")
 	tm := m.openHere(options{w: 120}, "workbox")
@@ -308,6 +313,7 @@ func TestSSHAsksOnlyWhenTheUserSelectsTheMachine(t *testing.T) {
 
 // A login that took the user's time must not end with someone else's ctrl+c.
 func TestGivingUpALoginLeavesOtherConnectionsAlone(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("ask", "")
 	second, third := m.another("second", binary), m.another("third", binary)
@@ -333,6 +339,7 @@ func TestGivingUpALoginLeavesOtherConnectionsAlone(t *testing.T) {
 }
 
 func TestEachMachineKeepsItsOwnPlace(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.another("buildbox", binary)
 	tm := m.openHere(options{w: 120}, "workbox", "buildbox")
@@ -395,6 +402,7 @@ func TestEachMachineKeepsItsOwnPlace(t *testing.T) {
 }
 
 func TestALostMachineComesBackToTheSameSession(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.mustFloe("new", "-d", "-s", "work")
 	tm := m.openHere(options{w: 120, sidebar: true}, "workbox")
@@ -461,6 +469,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 }
 
 func TestAMachineWhoseServerEndsLeavesTheUserHere(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{w: 120}, "workbox")
 	tm.says("here")
@@ -490,6 +499,7 @@ func TestAMachineWhoseServerEndsLeavesTheUserHere(t *testing.T) {
 }
 
 func TestMachinesAreRenamedAndRemoved(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	config := t.TempDir()
 	tm := m.openHere(options{w: 120, config: config}, "workbox")
@@ -535,6 +545,7 @@ func TestMachinesAreRenamedAndRemoved(t *testing.T) {
 }
 
 func TestSavedMachinesConnectWithoutHoldingUpTheStart(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	config := t.TempDir()
 	first := m.openHere(options{w: 120, config: config}, "workbox", "me@nowhere")
@@ -563,6 +574,7 @@ func TestSavedMachinesConnectWithoutHoldingUpTheStart(t *testing.T) {
 }
 
 func TestAMachinesFileFloeCannotReadIsToldOfAndKept(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	config := t.TempDir()
 	m.machine(config, "add", "workbox")
@@ -597,6 +609,7 @@ func TestAMachinesFileFloeCannotReadIsToldOfAndKept(t *testing.T) {
 }
 
 func TestWithoutSavedMachinesNothingIsConnected(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{})
 	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1 sh") {
@@ -610,6 +623,7 @@ func TestWithoutSavedMachinesNothingIsConnected(t *testing.T) {
 }
 
 func TestTheListOfMachinesFitsSmallTerminals(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("ask", "")
 	m.another("buildbox", binary)
@@ -640,6 +654,7 @@ func TestTheListOfMachinesFitsSmallTerminals(t *testing.T) {
 }
 
 func TestAMachineIsNotOpenedAfterLookingElsewhere(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("ask", "")
 	tm := m.openHere(options{w: 120}, "workbox")
@@ -660,6 +675,7 @@ func TestAMachineIsNotOpenedAfterLookingElsewhere(t *testing.T) {
 }
 
 func TestClosingTheTerminalWhileSSHAsksEndsFloe(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("ask", "")
 	b := m.another("buildbox", binary)

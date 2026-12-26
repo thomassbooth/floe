@@ -9,6 +9,7 @@ import (
 // Programs such as Claude Code draw long lines with CSI b, which repeats the
 // character before it.
 func TestRepeatedCharacterIsTheOneBefore(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, printf, want string
 	}{

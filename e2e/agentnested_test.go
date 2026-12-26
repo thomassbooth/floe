@@ -16,6 +16,7 @@ func (tm *term) session(name, id, event, rest string) string {
 // An agent that another one runs, as claude -p from a script, inherits its
 // window's environment, and so runs floe's hooks for the same window.
 func TestAnAgentRunByAnotherLeavesItsWindowAlone(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

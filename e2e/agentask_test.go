@@ -28,6 +28,7 @@ func (tm *term) askOther(question string) <-chan string {
 }
 
 func TestAnAgentAsksAnotherAndGetsItsAnswer(t *testing.T) {
+	t.Parallel()
 	tm := twoClaudes(t)
 	done := tm.askOther("how many tests fail?")
 	// Without its spaces, as the window breaks the line where it will.
@@ -47,6 +48,7 @@ func TestAnAgentAsksAnotherAndGetsItsAnswer(t *testing.T) {
 }
 
 func TestAnAnswerThatIsNotHandedOverIsReadFromTheScreen(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -59,6 +61,7 @@ func TestAnAnswerThatIsNotHandedOverIsReadFromTheScreen(t *testing.T) {
 }
 
 func TestAQuestionIsRefusedLikeAPrompt(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

@@ -20,6 +20,7 @@ func (tm *term) shrink(name string, w, h int) {
 }
 
 func TestASessionListShowsInASmallTerminal(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{80, 7}, {80, 5}, {80, 3}, {80, 2}, {80, 1}, {13, 24}, {13, 1}, {8, 4}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			tm := launchWith(t, options{w: 80, h: 24, args: []string{"new", "-s", "aa"}})
@@ -43,6 +44,7 @@ func TestASessionListShowsInASmallTerminal(t *testing.T) {
 }
 
 func TestEveryListAndPromptShowsInASmallTerminal(t *testing.T) {
+	t.Parallel()
 	for name, open := range map[string]struct{ key, shows string }{
 		"themes":         {"t", "● "},
 		"agents":         {"w", "No codi"},
@@ -70,6 +72,7 @@ func TestEveryListAndPromptShowsInASmallTerminal(t *testing.T) {
 }
 
 func TestAnOpenListFollowsTheTerminalAsItShrinksAndGrows(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -83,6 +86,7 @@ func TestAnOpenListFollowsTheTerminalAsItShrinksAndGrows(t *testing.T) {
 
 // With no room for even a name, the keys must go on reaching the shell.
 func TestAListWithNoRoomAtAllDoesNotTakeTheKeys(t *testing.T) {
+	t.Parallel()
 	for name, openFirst := range map[string]bool{"opened when small": false, "open while shrinking": true} {
 		t.Run(name, func(t *testing.T) {
 			tm := launch(t, 80, 24)

@@ -104,6 +104,7 @@ func TestAnimationsOffMovesWindowsAtOnce(t *testing.T) {
 }
 
 func TestBrokenConfigSaysWhichLine(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeConfig(t, config, "animations on\nanimation off\n")
 	tm := launchWith(t, options{w: 120, h: 30, config: config, animate: true})

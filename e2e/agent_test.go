@@ -17,6 +17,7 @@ import (
 )
 
 func TestAnAgentReportShowsOnItsWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -64,6 +65,17 @@ func (tm *term) mustFloe(args ...string) string {
 	return r.stdout
 }
 
+// report has the agent in pane say its state from outside its window, whose
+// program goes on. Only after hold does the agent last.
+func (tm *term) report(pane int, args ...string) {
+	tm.t.Helper()
+	cmd := exec.Command(binary, append([]string{"agent", "report"}, args...)...)
+	cmd.Env = append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		tm.t.Fatalf("report %v: %v: %s", args, err, out)
+	}
+}
+
 func (tm *term) expectExit(code int, says string, args ...string) {
 	tm.t.Helper()
 	r := tm.floe("", args...)
@@ -95,6 +107,7 @@ done
 }
 
 func TestAgentListShowsWhatAgentsReport(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -102,8 +115,8 @@ func TestAgentListShowsWhatAgentsReport(t *testing.T) {
 	if out := tm.mustFloe("agent", "list"); strings.Count(out, "\n") != 1 {
 		t.Fatalf("with no agents the list should be just its header:\n%s", out)
 	}
-	tm.typeLine(binary + " agent report blocked --kind claude --message 'Allow rm?'; echo code=$?")
-	tm.waitFor("code=0")
+	tm.hold()
+	tm.report(1, "blocked", "--kind", "claude", "--message", "Allow rm?")
 
 	out := tm.mustFloe("agent", "list")
 	if !strings.Contains(out, "1:1") || !strings.Contains(out, "claude  blocked") || !strings.Contains(out, "Allow rm?") {
@@ -120,8 +133,7 @@ func TestAgentListShowsWhatAgentsReport(t *testing.T) {
 	}
 
 	// Once it says it has exited, it is no longer listed.
-	tm.typeLine(binary + " agent report none; echo code2=$?")
-	tm.waitFor("code2=0")
+	tm.report(1, "none")
 	if out := tm.mustFloe("agent", "list"); strings.Contains(out, "1:1") {
 		t.Fatalf("the agent should be gone:\n%s", out)
 	}
@@ -131,6 +143,7 @@ func TestAgentListShowsWhatAgentsReport(t *testing.T) {
 }
 
 func TestAgentStartPromptReadAndWait(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -166,6 +179,7 @@ func TestAgentStartPromptReadAndWait(t *testing.T) {
 }
 
 func TestAgentStartWithAPromptWaitsForTheAgentToBeReady(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -178,6 +192,7 @@ func TestAgentStartWithAPromptWaitsForTheAgentToBeReady(t *testing.T) {
 }
 
 func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -199,18 +214,18 @@ func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
 }
 
 func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
-	tm.waitFor("code=0")
+	tm.hold()
+	tm.report(1, "idle", "--kind", "claude")
 
 	tm.expectExit(124, "timed out waiting for 1:1 to be working", "agent", "wait", "1:1", "--until", "working", "--timeout", "200ms")
 
 	done := make(chan ran, 1)
 	go func() { done <- tm.floe("", "agent", "wait", "1", "--until", "working", "--timeout", "10s") }()
-	tm.typeLine(binary + " agent report working --kind claude; echo code2=$?")
-	tm.waitFor("code2=0")
+	tm.report(1, "working", "--kind", "claude")
 	select {
 	case r := <-done:
 		if r.code != 0 {
@@ -263,11 +278,12 @@ func (tm *term) agentEvents(flags ...string) func() map[string]any {
 }
 
 func TestAgentEventsStreamsChanges(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report idle --kind claude; echo code=$?")
-	tm.waitFor("code=0")
+	tm.hold()
+	tm.report(1, "idle", "--kind", "claude")
 
 	next := tm.agentEvents()
 
@@ -275,17 +291,18 @@ func TestAgentEventsStreamsChanges(t *testing.T) {
 	if ev := next(); ev["target"] != "1:1" || ev["state"] != "idle" {
 		t.Fatalf("first event: %v", ev)
 	}
-	tm.typeLine(binary + " agent report blocked --kind claude --message 'May I?'")
+	tm.report(1, "blocked", "--kind", "claude", "--message", "May I?")
 	if ev := next(); ev["state"] != "blocked" || ev["message"] != "May I?" {
 		t.Fatalf("second event: %v", ev)
 	}
-	tm.typeLine(binary + " agent report none")
+	tm.report(1, "none")
 	if ev := next(); ev["state"] != "none" {
 		t.Fatalf("third event: %v", ev)
 	}
 }
 
 func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
+	t.Parallel()
 	repo, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -364,9 +381,11 @@ func TestAgentJSONSaysWhereAnAgentWorksAndWhatItStarted(t *testing.T) {
 }
 
 func TestAgentHookReportsQuietly(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
+	tm.hold()
 
 	tm.hook(1, `{"session_id":"c1","hook_event_name":"UserPromptSubmit"}`)
 	notification := `{"session_id":"c1","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`
@@ -386,6 +405,8 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 	if r := tm.floe(notification, "agent", "report", "--hook", "--kind", "claude"); r.code != 0 || r.stdout+r.stderr != "" {
 		t.Fatalf("outside floe: %+v", r)
 	}
+	tm.send("\x03")
+	tm.waitPrompts(1)
 	tm.typeLine("FLOE=/nonexistent " + binary + " agent report --hook < " + input + "; echo gone=$?")
 	tm.waitFor("gone=0")
 	tm.typeLine(binary + " agent report --hook --bogus < " + input + "; echo bad=$?")
@@ -393,6 +414,7 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 }
 
 func TestAgentErrorsForUnknownTargets(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -406,6 +428,7 @@ func TestAgentErrorsForUnknownTargets(t *testing.T) {
 }
 
 func TestAgentStartInAWorktree(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -469,6 +492,7 @@ func (tm *term) hookStatus() string {
 }
 
 func TestAgentInstallClaudeHooks(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	dir := t.TempDir()
@@ -519,6 +543,7 @@ func putClaude(dir, version string) error {
 }
 
 func TestAgentInstallGoesByTheVersionOfClaudeCode(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	config, bin := t.TempDir(), t.TempDir()
@@ -591,6 +616,7 @@ func floesEvents(t *testing.T, settings string, events []string) []string {
 }
 
 func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	dir := t.TempDir()
@@ -651,6 +677,7 @@ func TestAgentInstallClaudeAddsUpdatesAndRemovesTheSkill(t *testing.T) {
 }
 
 func TestAgentReadIncludesTheHistory(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -674,6 +701,7 @@ func TestAgentReadIncludesTheHistory(t *testing.T) {
 // Claude Code adds what the prompt hook prints to its context, so floe
 // reminds it of its window's name each time it is given a prompt.
 func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 160, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -699,6 +727,7 @@ func TestThePromptHookRemindsClaudeToNameItsWindow(t *testing.T) {
 // An agent does not think to look for others, so each prompt tells it who
 // else works in its repository.
 func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
+	t.Parallel()
 	base, err := os.MkdirTemp("/tmp", "mx")
 	if err != nil {
 		t.Fatal(err)
@@ -724,7 +753,8 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 
 	tm.floePane("agent", "describe", "Rewriting the parser")
 
-	tm.mustFloe("new-window", "--no-focus")
+	// A shell at its prompt would have floe take the agent there as gone.
+	tm.mustFloe("new-window", "--no-focus", "--", "sleep", "600")
 	prompt := func(dir string) string {
 		t.Helper()
 		return tm.play("2", playerRequest{Kind: "claude", Input: `{"hook_event_name":"UserPromptSubmit","prompt":"go"}`, Dir: dir})
@@ -757,6 +787,8 @@ func TestThePromptHookTellsClaudeOfAgentsInItsRepository(t *testing.T) {
 	tm.send("\x1b")
 	tm.waitUntil("the way back", func(s string) bool { return !strings.Contains(s, "Rewriting the parser") })
 	tm.prefix("w")
+	tm.waitFor("Agents  2")
+	tm.send("j") // past the other, which has worked for longer
 	tm.waitFor("Rewriting the parser")
 	t.Logf("the list:\n%s", tm.screen())
 }

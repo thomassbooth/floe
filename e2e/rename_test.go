@@ -18,6 +18,7 @@ func renamed(t *testing.T) *term {
 }
 
 func TestWindowNameWinsOverTheProgramsTitle(t *testing.T) {
+	t.Parallel()
 	tm := renamed(t)
 	if bar := tm.lines()[29]; !strings.Contains(bar, "1 build") {
 		t.Fatalf("the tab should show the name: %q", bar)
@@ -33,6 +34,7 @@ func TestWindowNameWinsOverTheProgramsTitle(t *testing.T) {
 }
 
 func TestClearingAWindowsNameBringsBackTheTitle(t *testing.T) {
+	t.Parallel()
 	tm := renamed(t)
 
 	// The prompt starts with the current name, so ctrl+u empties it.
@@ -48,6 +50,7 @@ func TestClearingAWindowsNameBringsBackTheTitle(t *testing.T) {
 }
 
 func TestCancellingTheRenamePromptKeepsTheName(t *testing.T) {
+	t.Parallel()
 	tm := renamed(t)
 	tm.prefix(",")
 	tm.waitFor("rename window")
@@ -59,6 +62,7 @@ func TestCancellingTheRenamePromptKeepsTheName(t *testing.T) {
 }
 
 func TestUnnamedWindowsPromptStartsEmpty(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -74,6 +78,7 @@ func TestUnnamedWindowsPromptStartsEmpty(t *testing.T) {
 }
 
 func TestDoubleClickingATitleBarRenamesThatWindow(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	x, y := tm.find("╭─ sh ")
 	tm.click(x+4, y)
@@ -87,6 +92,7 @@ func TestDoubleClickingATitleBarRenamesThatWindow(t *testing.T) {
 }
 
 func TestDoubleClickingATabRenamesThatWindow(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	x := column(tm.lines()[29], "1 sh")
 	tm.click(x, 29)
@@ -98,6 +104,7 @@ func TestDoubleClickingATabRenamesThatWindow(t *testing.T) {
 }
 
 func TestOneClickOnATitleBarDoesNotRename(t *testing.T) {
+	t.Parallel()
 	tm := twoWindows(t)
 	x, y := tm.find("╭─ sh ")
 	tm.click(x+4, y)
@@ -108,6 +115,7 @@ func TestOneClickOnATitleBarDoesNotRename(t *testing.T) {
 }
 
 func TestLongWindowNameLeavesRoomInTheStatusBar(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -138,6 +146,7 @@ func TestLongWindowNameLeavesRoomInTheStatusBar(t *testing.T) {
 }
 
 func TestWhichKeyListsBothRenames(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -151,6 +160,7 @@ func TestWhichKeyListsBothRenames(t *testing.T) {
 }
 
 func TestRenamedTabStillShowsBells(t *testing.T) {
+	t.Parallel()
 	tm := renamed(t)
 	tm.typeLine(`sleep 1.5; printf '\a'`)
 	tm.prefix("|")
@@ -159,6 +169,7 @@ func TestRenamedTabStillShowsBells(t *testing.T) {
 }
 
 func TestWindowNameIsRememberedAfterARestart(t *testing.T) {
+	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
 	tm.waitPrompts(1)
@@ -175,6 +186,7 @@ func TestWindowNameIsRememberedAfterARestart(t *testing.T) {
 }
 
 func TestDoubleClickingASessionInTheSidebarRenamesIt(t *testing.T) {
+	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

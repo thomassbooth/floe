@@ -51,6 +51,7 @@ done
 `
 
 func TestAnswerMakiWithTheWholeCommandInView(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 	script := filepath.Join(t.TempDir(), "maki")

@@ -4,6 +4,7 @@ import "testing"
 
 // In an agent's prompt, enter sends what is typed so far.
 func TestShiftEnterDoesNotSubmit(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"shift+enter", "ctrl+enter"} {
 		t.Run(key, func(t *testing.T) {
 			tm := launch(t, 80, 12)

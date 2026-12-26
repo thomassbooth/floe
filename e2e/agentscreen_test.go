@@ -28,6 +28,7 @@ func (tm *term) waitAsks(text string) {
 // Escape interrupts Claude Code without running a hook, so the screen has
 // to tell floe that the turn is over.
 func TestAnInterruptedAgentIsNotLeftWorking(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -47,6 +48,7 @@ func TestAnInterruptedAgentIsNotLeftWorking(t *testing.T) {
 
 // Saying no to a question with escape runs no hook either.
 func TestAnAgentToldNoStopsAsking(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -79,6 +81,7 @@ func (tm *term) waitAgent(want string) {
 // Nor does any hook say that the subagents it waited for are interrupted too,
 // while those in the background go on.
 func TestInterruptingAnAgentInterruptsItsSubagents(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -107,6 +110,7 @@ func TestInterruptingAnAgentInterruptsItsSubagents(t *testing.T) {
 // The hook that says a subagent's call is over runs only once the command it
 // was allowed has finished, which can take long.
 func TestAnAnsweredSubagentStopsAsking(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

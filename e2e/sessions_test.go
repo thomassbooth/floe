@@ -22,6 +22,7 @@ func (tm *term) waitBadge(name string) {
 }
 
 func TestCreateAndCycleSessions(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -48,6 +49,7 @@ func TestCreateAndCycleSessions(t *testing.T) {
 }
 
 func TestSessionSwitcher(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.prefix("C")
@@ -80,6 +82,7 @@ func TestSessionSwitcher(t *testing.T) {
 }
 
 func TestRenameSession(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 
@@ -102,6 +105,7 @@ func TestRenameSession(t *testing.T) {
 }
 
 func TestRenameToATakenNameKeepsThePromptOpen(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.prefix("C")
@@ -125,6 +129,7 @@ func TestRenameToATakenNameKeepsThePromptOpen(t *testing.T) {
 }
 
 func TestKillingCurrentSessionMovesToAnother(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.prefix("C")
@@ -139,6 +144,7 @@ func TestKillingCurrentSessionMovesToAnother(t *testing.T) {
 // A click in a desktop widget goes to an agent in a session no terminal
 // shows: the terminal in use should show it, rather than need a second one.
 func TestFocusWindowCanSwitchTheTerminalToItsSession(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -166,6 +172,7 @@ func TestFocusWindowCanSwitchTheTerminalToItsSession(t *testing.T) {
 // A widget raises the terminal that shows the window, so floe has to say
 // which that is, out of several.
 func TestFocusWindowSaysWhichClientShowsTheWindow(t *testing.T) {
+	t.Parallel()
 	o := options{w: 100, h: 30, config: t.TempDir(), state: t.TempDir(), runtime: runtimeDir(t)}
 	first := launchWith(t, o)
 	first.waitFor(" 1 sh ")

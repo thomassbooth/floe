@@ -10,6 +10,7 @@ import (
 // sets must not carry a sequence the user's terminal would act on: this one
 // would put text of the script's choosing on their clipboard.
 func TestAWindowNameCannotCommandTheUsersTerminal(t *testing.T) {
+	t.Parallel()
 	const copies = "\x1b]52;c;cHduZWQ=\x07"
 	tm := launch(t, 80, 24)
 	tm.waitPrompts(1)

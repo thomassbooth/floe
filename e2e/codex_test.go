@@ -11,6 +11,7 @@ import (
 
 // These come before Codex's first prompt, so without them it seems at rest.
 func TestCodexWaitingToStartNeedsSomeone(t *testing.T) {
+	t.Parallel()
 	for name, screen := range map[string]string{
 		"sign in": "Choose how you want to use Codex.\n\n> 1. Sign in with ChatGPT\n  2. Sign in another way\n  Press enter to continue",
 		"trust":   "Trust this folder? Codex can read, edit, and run files here.\nYour trust decision will be saved.",
@@ -30,6 +31,7 @@ func TestCodexWaitingToStartNeedsSomeone(t *testing.T) {
 }
 
 func TestAgentInstallCodexHooks(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	home := t.TempDir()
@@ -97,6 +99,7 @@ func TestAgentInstallCodexHooks(t *testing.T) {
 // Codex's windows share a server that runs all their hooks, with the
 // environment of the window that started it.
 func TestTheHooksOfCodexsServerReachTheRightWindow(t *testing.T) {
+	t.Parallel()
 	const one, two, three = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca", "01a2a3c4-4544-7f41-a9cb-909d50b597ff"
 	for _, startedIn := range []string{"1", ""} {
 		t.Run("started in "+startedIn, func(t *testing.T) {
@@ -158,6 +161,7 @@ func TestTheHooksOfCodexsServerReachTheRightWindow(t *testing.T) {
 // The hooks of a shared server name no window, so only one that says which
 // conversation it shows can have its question answered.
 func TestAnswerCodexOnlyWhereItsWindowIsKnown(t *testing.T) {
+	t.Parallel()
 	const one, two = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca"
 	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()

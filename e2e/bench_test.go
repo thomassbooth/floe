@@ -120,6 +120,7 @@ func compare(m metric, before, after []float64) string {
 }
 
 func TestCompareIgnoresNoise(t *testing.T) {
+	t.Parallel()
 	cpu, rate := metric{floor: 2}, metric{floor: 3, moreIsGood: true}
 	for _, c := range []struct {
 		name          string

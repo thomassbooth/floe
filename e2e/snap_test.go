@@ -14,6 +14,7 @@ func centeredWindow(t *testing.T) *term {
 }
 
 func TestDraggingToTheEdgeSnapsAndDraggingAwayKeepsTheSize(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindow(t)
 
 	tm.press(40, 7)
@@ -43,6 +44,7 @@ func TestDraggingToTheEdgeSnapsAndDraggingAwayKeepsTheSize(t *testing.T) {
 }
 
 func TestDraggingAMaximizedWindowRestoresItsSize(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindow(t)
 	tm.send("z") // in arrange mode, z maximizes directly
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
@@ -61,6 +63,7 @@ func TestDraggingAMaximizedWindowRestoresItsSize(t *testing.T) {
 }
 
 func TestDraggingAFullScreenWindowPopsItOut(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.arrange()
@@ -75,6 +78,7 @@ func TestDraggingAFullScreenWindowPopsItOut(t *testing.T) {
 }
 
 func TestSnapToCorner(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindow(t)
 	tm.drag(40, 7, 99, 2) // top of the right edge
 	tm.waitCell(50, 0, "╭")
@@ -82,6 +86,7 @@ func TestSnapToCorner(t *testing.T) {
 }
 
 func TestPlainClickOnTitleDoesNotSnapOrMove(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.arrange()
@@ -96,6 +101,7 @@ func TestPlainClickOnTitleDoesNotSnapOrMove(t *testing.T) {
 }
 
 func TestTidyFillsTheScreen(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindow(t)
 	tm.send("c") // arrange mode keys work without the prefix
 	tm.waitFor(" 3 sh ")
@@ -121,6 +127,7 @@ func (tm *term) jitterClick(x, y int) {
 }
 
 func TestClickingASnappedWindowLeavesItSnapped(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindow(t)
 	tm.drag(40, 7, 0, 14)
 	tm.waitCell(49, 28, "╯") // window 2 fills the left half
@@ -135,6 +142,7 @@ func TestClickingASnappedWindowLeavesItSnapped(t *testing.T) {
 }
 
 func TestClickingAMaximizedWindowLeavesItMaximized(t *testing.T) {
+	t.Parallel()
 	tm := centeredWindow(t)
 	tm.send("z")
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {

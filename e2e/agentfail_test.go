@@ -9,6 +9,7 @@ import (
 const overloaded = "API overloaded"
 
 func TestATurnThatFailsShowsAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.does(1, "fail "+overloaded)
@@ -48,6 +49,7 @@ func TestATurnThatFailsShowsAndSaysWhy(t *testing.T) {
 }
 
 func TestScriptsHearThatATurnFailed(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	next := tm.agentEvents()
 	next()
@@ -83,6 +85,7 @@ func TestScriptsHearThatATurnFailed(t *testing.T) {
 }
 
 func TestAFailureStaysBehindWithItsConversation(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.does(1, "fail "+overloaded)

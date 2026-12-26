@@ -53,6 +53,7 @@ func (tm *term) installedHooks(name, file string) map[string]string {
 
 // The hooks run as Antigravity CLI 1.6.3 documents it.
 func TestAntigravityTellsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "agy", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	commands := tm.installedHooks("antigravity", ".gemini/config/hooks.json")
@@ -84,6 +85,7 @@ func TestAntigravityTellsWhatItDoes(t *testing.T) {
 
 // The hooks run as Grok CLI 1.0.45 does it. It also runs those of Claude Code.
 func TestGrokTellsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "grok", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	commands := tm.installedHooks("grok", ".grok/hooks/floe.json")
@@ -114,6 +116,7 @@ func TestGrokTellsWhatItDoes(t *testing.T) {
 
 // The lines are those that the tests of package hooks have the mod write.
 func TestLettaTellsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	said, err := os.ReadFile(filepath.Join("..", "internal", "adapter", "hooks", "testdata", "letta", "said.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +131,7 @@ func TestLettaTellsWhatItDoes(t *testing.T) {
 }
 
 func TestAgentInstallLetta(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	home := t.TempDir()

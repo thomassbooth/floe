@@ -28,6 +28,7 @@ func (tm *term) countNotifications(text string) int {
 }
 
 func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
+	t.Parallel()
 	runtime := runtimeDir(t)
 	a := launchWith(t, options{w: 100, h: 30, runtime: runtime})
 	a.waitFor(" 1 sh ")
@@ -74,6 +75,7 @@ func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
 }
 
 func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -85,6 +87,7 @@ func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T
 	tm.typeLine("echo away-$((1+1))")
 	tm.waitFor("away-2")
 
+	tm.hold()
 	tm.reportFrom(1, "working", "claude", "")
 	tm.reportFrom(1, "idle", "claude", "")
 	if got := tm.agentStatus("1:1"); !strings.Contains(got, "claude  done") {
@@ -103,9 +106,11 @@ func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T
 }
 
 func TestAnAgentThatFinishesOnScreenIsNotDone(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
+	tm.hold()
 
 	tm.reportFrom(1, "working", "claude", "")
 	tm.reportFrom(1, "idle", "claude", "")
@@ -113,8 +118,8 @@ func TestAnAgentThatFinishesOnScreenIsNotDone(t *testing.T) {
 		t.Errorf("the user watched it finish, yet the list says %q", got)
 	}
 	// Output after the agent finished comes after its notification too.
-	tm.typeLine("echo after-$((1+1))")
-	tm.waitFor("after-2")
+	tm.typeLine("typed-after")
+	tm.waitFor("typed-after")
 	if got := tm.shownNotifications(); len(got) > 0 {
 		t.Errorf("the user watched it finish, yet the desktop got %q", got)
 	}

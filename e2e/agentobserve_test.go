@@ -28,6 +28,7 @@ func startTeller(t *testing.T) *term {
 }
 
 func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tm.observes(`{"event":"started"}`)
 	tm.waitStatusOf("1:1", "teller  idle")
@@ -65,6 +66,7 @@ func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
 }
 
 func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tm.observes(
 		`{"event":"turn_started"}`,
@@ -90,6 +92,7 @@ func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
 // The hooks of an agent may contradict each other, or start in the middle of a
 // turn. The server has to go on, and show nothing at work that is not.
 func TestAnUnknownAgentsNonsenseLeavesNothingStuck(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tm.observes(
 		`{"event":"started"}`,
@@ -105,6 +108,7 @@ func TestAnUnknownAgentsNonsenseLeavesNothingStuck(t *testing.T) {
 }
 
 func TestAnUnknownAgentsCallsAtOnceDoNotAnswerEachOther(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tm.observes(
 		`{"event":"turn_started"}`,
@@ -121,6 +125,7 @@ func TestAnUnknownAgentsCallsAtOnceDoNotAnswerEachOther(t *testing.T) {
 
 // A plugin keeps one floe running, and writes to it as things happen.
 func TestAPluginStreamsWhatHappens(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tell := func(line string) {
 		t.Helper()
@@ -141,6 +146,7 @@ func TestAPluginStreamsWhatHappens(t *testing.T) {
 
 // A server's plugin has the environment of whichever window started it, if any.
 func TestAgentsOfOneServerShowInTheirOwnWindows(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tm.typeLine(playerProgram(t, "teller") + " " + plainPlayer)
 	tm.waitUntil("a second teller", func(s string) bool { return strings.Count(s, "ready") == 2 })
@@ -161,6 +167,7 @@ func TestAgentsOfOneServerShowInTheirOwnWindows(t *testing.T) {
 }
 
 func TestAMistakeInWhatIsObservedIsExplained(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	observe := func(input string, args ...string) ran {
 		t.Helper()
@@ -191,6 +198,7 @@ func TestAMistakeInWhatIsObservedIsExplained(t *testing.T) {
 
 // Claude Code's own hooks and a plugin that calls it something else.
 func TestAnotherNameForAnAgentWithHooksChangesNothing(t *testing.T) {
+	t.Parallel()
 	tm := startClaude(t)
 	tm.does(1, "work")
 	tm.waitStatusOf("1:1", "claude  working")
@@ -203,6 +211,7 @@ func TestAnotherNameForAnAgentWithHooksChangesNothing(t *testing.T) {
 
 // What an agent says of itself reaches scripts as that of any other.
 func TestAPromptOfAnUnknownAgentIsFollowed(t *testing.T) {
+	t.Parallel()
 	tm := startTeller(t)
 	tm.observes(`{"event":"turn_started","turn":"t1"}`)
 	tm.waitStatusOf("1:1", "teller  working")
@@ -226,6 +235,7 @@ func TestAPromptOfAnUnknownAgentIsFollowed(t *testing.T) {
 
 // Whoever wraps an agent can report on it under a name of its own.
 func TestAnAgentUnderAnotherNameIsStillReadFromItsScreen(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "claude", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	tm.reportFrom(1, "idle", "wrapper", "")

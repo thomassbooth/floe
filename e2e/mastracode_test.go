@@ -11,6 +11,7 @@ import (
 )
 
 func TestAgentInstallMastraCodeHooks(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	home := t.TempDir()
@@ -33,6 +34,7 @@ func TestAgentInstallMastraCodeHooks(t *testing.T) {
 }
 
 func TestMastraCodeIsFollowedByItsHooks(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "mastracode", "HOOKING "+plainPlayer, "ready")
 	tm.leaveWindow()
 	hook := func(input string) {
@@ -154,6 +156,7 @@ func (p *player) asksAsMastra() {
 }
 
 func TestAnswerMastraCode(t *testing.T) {
+	t.Parallel()
 	a := &asking{term: startPlayer(t, "mastracode", "HOOKING "+mastraPlayer, "Allow?")}
 	next := func(text string, not ...string) *questionSeen {
 		t.Helper()
@@ -192,6 +195,7 @@ func TestAnswerMastraCode(t *testing.T) {
 
 // It has no room for the question there, nor for what would answer it.
 func TestAMastraCodeListThatFillsAShortWindowAsks(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "mastracode", "HOOKING "+plainPlayer, "ready")
 	tm.resize(120, 19)
 	tm.does(1, "draw full")

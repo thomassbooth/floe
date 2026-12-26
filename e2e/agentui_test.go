@@ -60,6 +60,7 @@ func (tm *term) waitNotification(text string) {
 var violetWarn = color.RGBA{R: 0xFB, G: 0xBF, B: 0x24, A: 0xFF}
 
 func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -114,6 +115,7 @@ func TestAgentStatesShowOnWindowsAndTabs(t *testing.T) {
 }
 
 func TestNextAgentJumpsAcrossSessions(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -142,15 +144,18 @@ func TestNextAgentJumpsAcrossSessions(t *testing.T) {
 }
 
 func TestAgentListSwitchesToTheAgentPicked(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	tm.reportAgent(0, "working", "codex", "")
-	tm.waitTab("1 sh •")
+	tm.hold()
+	tm.report(1, "working", "--kind", "codex")
+	tm.waitTab("1 sleep •")
 	tm.prefix("C")
 	tm.waitBadge("2")
 	tm.waitPrompts(1)
-	tm.reportAgent(0, "blocked", "claude", "Run the tests?")
+	tm.hold()
+	tm.report(2, "blocked", "--kind", "claude", "--message", "Run the tests?")
 	tm.waitStatus("  1 needs you")
 
 	tm.prefix("w")
@@ -178,6 +183,7 @@ func TestAgentListSwitchesToTheAgentPicked(t *testing.T) {
 }
 
 func TestSwitcherShowsEachSessionsAgents(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -201,6 +207,7 @@ func TestSwitcherShowsEachSessionsAgents(t *testing.T) {
 }
 
 func TestNotifyOffKeepsNotificationsOffTheDesktop(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	writeConfig(t, config, "animations off\nnotify off\n")
 	tm := launchWith(t, options{w: 100, h: 30, config: config, animate: true})

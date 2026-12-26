@@ -196,7 +196,7 @@ func launchWith(t *testing.T, o options) *term {
 	if o.binary == "" {
 		o.binary = binary
 	}
-	serverStates[o.runtime] = append(serverStates[o.runtime], o.state)
+	addServerState(o.runtime, o.state)
 	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
@@ -403,6 +403,7 @@ func (tm *term) waitExit() {
 }
 
 func TestStartsWithOneFramedShell(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -423,6 +424,7 @@ func TestStartsWithOneFramedShell(t *testing.T) {
 }
 
 func TestSplitFocusAndClose(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -465,6 +467,7 @@ func TestSplitFocusAndClose(t *testing.T) {
 }
 
 func TestKeyboardResizeGrowsFocusedWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.prefix("|")
@@ -484,6 +487,7 @@ func TestKeyboardResizeGrowsFocusedWindow(t *testing.T) {
 }
 
 func TestShellExitClosesWindowAndLastExitQuits(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -498,6 +502,7 @@ func TestShellExitClosesWindowAndLastExitQuits(t *testing.T) {
 }
 
 func TestQuitKillsEverything(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -509,6 +514,7 @@ func TestQuitKillsEverything(t *testing.T) {
 }
 
 func TestClickFocusesWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -537,6 +543,7 @@ func TestClickFocusesWindow(t *testing.T) {
 }
 
 func TestFullScreenAppRendersInsideWindow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

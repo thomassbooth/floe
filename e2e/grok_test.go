@@ -9,6 +9,7 @@ import (
 // Grok Build's numbers have gaps, and the option without one approves everything
 // from then on.
 func TestAnswerGrokByTheNumberItShows(t *testing.T) {
+	t.Parallel()
 	tm := startPlayer(t, "grok", "HOOKING "+plainPlayer, "ready")
 	question := func() *questionSeen {
 		t.Helper()

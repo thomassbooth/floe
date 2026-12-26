@@ -126,7 +126,7 @@ func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 	m.near = []string{"PATH=" + near + ":" + os.Getenv("PATH"), "FLEET=" + near, "HOME=" + filepath.Join(near, "home")}
 
 	state := filepath.Join(root, "state")
-	serverStates[m.run] = append(serverStates[m.run], state)
+	addServerState(m.run, state)
 	m.term = &term{t: t, env: []string{
 		"HOME=" + filepath.Join(root, "home", "me"), "PATH=/usr/bin:/bin", "SHELL=/bin/sh",
 		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "XDG_STATE_HOME=" + state, "FLOE_RUNTIME_DIR=" + m.run,
@@ -216,6 +216,7 @@ func noServerHere(t *testing.T, tm *term) {
 }
 
 func TestRemoteShowsWindowsThatRunThere(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.open(options{})
 	tm.waitPrompts(1)
@@ -248,6 +249,7 @@ func TestRemoteShowsWindowsThatRunThere(t *testing.T) {
 }
 
 func TestRemoteMakesSessionsInTheHomeDirectoryThere(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.open(options{}, "new", "-s", "work")
 	tm.waitFor(" workbox  work   1 sh ")
@@ -262,6 +264,7 @@ func TestRemoteMakesSessionsInTheHomeDirectoryThere(t *testing.T) {
 }
 
 func TestRemoteIgnoresWhatStartupFilesPrint(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("before", "Welcome to workbox!\nfloe-bridge is not a marker\n"+strings.Repeat("noise ", 2000)+"no newline")
 	tm := m.open(options{})
@@ -272,6 +275,7 @@ func TestRemoteIgnoresWhatStartupFilesPrint(t *testing.T) {
 }
 
 func TestRemoteFindsFloeOffThePath(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	bin := filepath.Join(m.root, "home/me/.local/bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
@@ -285,6 +289,7 @@ func TestRemoteFindsFloeOffThePath(t *testing.T) {
 }
 
 func TestRemoteWithoutFloeSaysSo(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, "")
 	tm := launchWith(t, options{w: 200, h: 30, env: append(m.near, "FLOE_TESTED="+binary), binary: "/bin/sh",
 		args: []string{"-c", `"$FLOE_TESTED" --remote workbox </dev/null`}})
@@ -294,6 +299,7 @@ func TestRemoteWithoutFloeSaysSo(t *testing.T) {
 }
 
 func TestRemoteThatCannotBeReachedSaysSo(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := launchWith(t, options{w: 200, h: 30, env: m.near, args: []string{"--remote", "nowhere"}})
 	tm.waitExit()
@@ -309,6 +315,7 @@ func TestRemoteThatCannotBeReachedSaysSo(t *testing.T) {
 }
 
 func TestSSHCanAskForAPassword(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	m.write("ask", "")
 	tm := m.open(options{})
@@ -333,6 +340,7 @@ func TestSSHCanAskForAPassword(t *testing.T) {
 }
 
 func TestRemoteLeavesAServerOfAnotherReleaseAlone(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, buildRelease(t, "v1.0.0"))
 	old := m.open(options{binary: buildRelease(t, "v1.0.0")})
 	old.waitPrompts(1)
@@ -365,6 +373,7 @@ func TestRemoteLeavesAServerOfAnotherReleaseAlone(t *testing.T) {
 }
 
 func TestLosingTheConnectionEndsOnlyTheClient(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.open(options{w: 120})
 	tm.waitPrompts(1)
@@ -390,6 +399,7 @@ func TestLosingTheConnectionEndsOnlyTheClient(t *testing.T) {
 }
 
 func TestSSHEndsHoweverFloeDoes(t *testing.T) {
+	t.Parallel()
 	for name, sig := range map[string]syscall.Signal{"killed": syscall.SIGKILL, "terminated": syscall.SIGTERM, "hung up": syscall.SIGHUP} {
 		t.Run(name, func(t *testing.T) {
 			m := newFarMachine(t, binary)
@@ -408,6 +418,7 @@ func TestSSHEndsHoweverFloeDoes(t *testing.T) {
 }
 
 func TestRemoteIsRefusedInsideFloe(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := launchWith(t, options{w: 120, h: 30, env: m.near})
 	tm.waitPrompts(1)
@@ -419,6 +430,7 @@ func TestRemoteIsRefusedInsideFloe(t *testing.T) {
 }
 
 func TestRemoteRefusesCommandsForScripts(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	for _, args := range [][]string{{"ls"}, {"kill-server"}, {"new", "-d"}} {
 		cmd := exec.Command(binary, append([]string{"--remote", "workbox"}, args...)...)
@@ -431,6 +443,7 @@ func TestRemoteRefusesCommandsForScripts(t *testing.T) {
 }
 
 func TestLinksToFilesThereStayOffTheTerminalHere(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.open(options{w: 120})
 	tm.waitPrompts(1)
@@ -455,6 +468,7 @@ func quickFloe(t *testing.T) string {
 }
 
 func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, quickFloe(t))
 	tm := m.open(options{w: 120, binary: quickFloe(t), sidebar: true})
 	tm.waitPrompts(1)
@@ -528,6 +542,7 @@ func (m *farMachine) unseen(tm *term) {
 }
 
 func TestADisconnectedMachineCanBeLeft(t *testing.T) {
+	t.Parallel()
 	m := newFarMachine(t, quickFloe(t))
 	tm := m.open(options{w: 60, h: 20, binary: quickFloe(t)})
 	tm.waitPrompts(1)

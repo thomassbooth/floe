@@ -6,11 +6,13 @@ import (
 )
 
 func TestPrefixShowsCommandList(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 
 	tm.send("\x02")
 	tm.waitFor("Name and close")
+	tm.waitFor("ctrl+b then a key") // the last line, so all of it is drawn
 	t.Logf("which-key:\n%s", tm.screen())
 	screen := tm.screen()
 	for _, want := range []string{"Go to", "split right", "hjkl", "window that way", "HJKL", "resize", "kill session"} {
@@ -33,6 +35,7 @@ func TestPrefixShowsCommandList(t *testing.T) {
 }
 
 func TestCommandListClosesAfterACommand(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")
@@ -43,6 +46,7 @@ func TestCommandListClosesAfterACommand(t *testing.T) {
 }
 
 func TestCommandListStacksWhenNarrow(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 40, 40)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")
@@ -56,6 +60,7 @@ func TestCommandListStacksWhenNarrow(t *testing.T) {
 }
 
 func TestCommandListStacksOnlyWhatDoesNotFitSideBySide(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 64, 24)
 	tm.waitFor(" 1 sh ")
 	tm.send("\x02")

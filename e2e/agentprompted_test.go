@@ -5,6 +5,7 @@ import "testing"
 // Whatever an agent is, zoomed out it says what it was last asked to do. Each has
 // its own words for that.
 func TestZoomingOutSaysWhatEveryKindOfAgentWorksOn(t *testing.T) {
+	t.Parallel()
 	const asked = "Fix the login redirect"
 	for _, tt := range []struct {
 		kind, program string

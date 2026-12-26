@@ -11,6 +11,7 @@ func (tm *term) paste(s string) {
 }
 
 func TestPastingIntoThePromptEditsTheName(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
@@ -33,6 +34,7 @@ func TestPastingIntoThePromptEditsTheName(t *testing.T) {
 }
 
 func TestAnOpenListKeepsPastesAndTheWheelFromTheWindow(t *testing.T) {
+	t.Parallel()
 	for name, open := range map[string]struct{ key, title string }{
 		"sessions": {"s", "Sessions"},
 		"themes":   {"t", "Themes"},
@@ -63,6 +65,7 @@ func TestAnOpenListKeepsPastesAndTheWheelFromTheWindow(t *testing.T) {
 }
 
 func TestPastingReturnsToTheBottomOfTheHistory(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)

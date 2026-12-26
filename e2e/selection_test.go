@@ -28,6 +28,7 @@ func printed(t *testing.T, line string) *term {
 func (tm *term) highlighted(x int) bool { return sameColor(tm.bgAt(x, 1), violet) }
 
 func TestSelectingWideCharactersKeepsThemOnTheScreen(t *testing.T) {
+	t.Parallel()
 	// The characters start at columns 1, 3, 5, then a at 7 and 語 at 8.
 	const line = "日本語a語 end"
 	for _, tt := range []struct {
@@ -62,6 +63,7 @@ func TestSelectingWideCharactersKeepsThemOnTheScreen(t *testing.T) {
 }
 
 func TestDoubleClickSelectsAWordOfWideCharacters(t *testing.T) {
+	t.Parallel()
 	for _, x := range []int{5, 6, 7, 8} { // both halves of 日 and 本
 		tm := printed(t, "one 日本語.txt two")
 		tm.click(x, 1)
@@ -71,6 +73,7 @@ func TestDoubleClickSelectsAWordOfWideCharacters(t *testing.T) {
 }
 
 func TestDraggingAfterADoubleClickSelectsWholeWords(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		to   int
@@ -93,6 +96,7 @@ func TestDraggingAfterADoubleClickSelectsWholeWords(t *testing.T) {
 }
 
 func TestSelectionInHistoryOutlivesNewOutput(t *testing.T) {
+	t.Parallel()
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
