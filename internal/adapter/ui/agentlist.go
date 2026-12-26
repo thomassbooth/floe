@@ -66,6 +66,9 @@ func (o *agentList) key(m *Model, k domain.Key) (domain.Command, bool) {
 		return nil, true
 	case k.Code == domain.KeyEscape || k.Code == 'q':
 		return nil, true
+	case k.Code == domain.KeyTab:
+		m.turnList()
+		return nil, false
 	}
 	if len(items) > 0 {
 		o.selected = items[min(max(i, 0), len(items)-1)].paneAt()
@@ -78,6 +81,10 @@ func (o *agentList) press(m *Model, p domain.Point) (bool, bool) {
 	v := o.layout(*m)
 	if !v.box.Contains(p.X, p.Y) {
 		return true, false
+	}
+	if p.Y == v.tabs {
+		m.turnList()
+		return false, false
 	}
 	if i, ok := v.rows[p.Y]; ok && p.X < v.listEnd {
 		a := v.items[i]
@@ -114,6 +121,8 @@ type agentListView struct {
 	lines []string
 	items []agentAt
 	rows  map[int]int
+	// tabs is the screen row with the tabs, or -1.
+	tabs int
 	// listEnd is the column where the list ends and a preview begins.
 	listEnd int
 	// preview is the zero value without room for one.
@@ -125,7 +134,7 @@ type agentListView struct {
 func (o *agentList) layout(m Model) agentListView {
 	t := m.theme
 	items := sortAgents(m.allAgents())
-	v := agentListView{items: items, rows: map[int]int{}}
+	v := agentListView{items: items, rows: map[int]int{}, tabs: -1}
 	sel := o.index(items)
 	if len(items) > 0 {
 		o.selected = items[sel].paneAt()
@@ -218,11 +227,15 @@ func (o *agentList) layout(m Model) agentListView {
 	if len(items) > 0 {
 		help = withHidden(len(items)-shown, agentListHelp(v.preview))
 	}
+	help = m.withTabs(&box, help, false)
 	lines, firstRow := box.lines("Agents", rows, help)
 	v.lines, v.panel, v.box = lines, box, box.place(lines)
 	v.listEnd = v.box.Right()
 	if beside {
 		v.listEnd = v.box.X + listMargin + listW
+	}
+	if box.tabs != "" && box.heading {
+		v.tabs = v.box.Y + btoi(box.margin)
 	}
 	for r, i := range agentOn {
 		v.rows[v.box.Y+firstRow+r] = i

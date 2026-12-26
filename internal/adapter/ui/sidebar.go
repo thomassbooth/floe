@@ -203,6 +203,9 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 // little room.
 type sidebarEntry struct {
 	name string
+	// folded is name with the number of its subagents, for an agent in a tree of
+	// jobs, or "".
+	folded string
 	// reason is why it failed.
 	reason string
 	// tasks are its subagents, counted has one line for those that finished, and
@@ -210,7 +213,7 @@ type sidebarEntry struct {
 	tasks, counted, count []string
 }
 
-func (m Model) sidebarEntry(w domain.WindowView, now time.Time) sidebarEntry {
+func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sidebarEntry {
 	t := m.theme
 	panel := m.sidebarStyle()
 	bg := panel
@@ -221,13 +224,25 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) sidebarEntry {
 	rank := agentRank(w.Agent)
 	asks := rank == rankBlocked || rank == rankQuiet
 	label, age := bg, dim
+	look, _ := lookOf(w.Agent, t)
+	if at.job != nil {
+		look = m.jobLook(*at.job, w.Agent)
+	}
+	gone := w.ID == 0
+	if look.marker == "" {
+		look.marker = " " // it has no state, and its name lines up all the same
+	}
 	switch {
+	case at.job != nil && look.marker == stuckMarker:
+		label = bg.Foreground(t.Error).Bold(true)
+		age = label
 	case asks:
 		label = bg.Foreground(t.Warn).Bold(true)
 		age = label
 	case w.Focused:
 		label = bg.Bold(true)
-	case w.Minimized, rank == rankIdle:
+	case at.job != nil && at.job.State != domain.JobWaiting, at.count != "" && !gone:
+	case w.Minimized, rank == rankIdle, at.job != nil:
 		label = dim
 	}
 	if w.Minimized {
@@ -238,13 +253,26 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) sidebarEntry {
 		bar = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	edge := panel.Render(" ")
-	indent := edge + bg.Render(" ")
+	indent := edge + bg.Render(" ") + dim.Render(at.beside())
 	line := func(left, name string, style lipgloss.Style, right string, rightStyle lipgloss.Style) string {
 		return sidebarLine(left, name, style, right, rightStyle, bg)
 	}
 
-	name := edge + bar + m.sidebarMarker(w.Agent, bg) + bg.Render(" ")
-	e := sidebarEntry{name: line(name, windowName(w), label, agentAge(w.Agent.Since, now), age)}
+	name := edge + bar + dim.Render(at.tree) + m.renderMarker(look, bg) + bg.Render(" ")
+	nameLine := func(more string) string {
+		switch {
+		case at.job != nil:
+			return m.helperLine(name, windowName(w), more, label, at, m.jobSince(*at.job, w.Agent), now, age, bg)
+		case at.count != "":
+			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
+			return line(name, shorten(windowName(w), room)+more, label, at.count, age)
+		}
+		return line(name, windowName(w), label, agentAge(w.Agent.Since, now), age)
+	}
+	e := sidebarEntry{name: nameLine("")}
+	if n := len(w.Agent.Tasks); n > 0 && at.inTree() {
+		e.folded = nameLine(fmt.Sprintf(" +%d", n))
+	}
 	if message := oneLine(w.Agent.Message); message != "" && w.Agent.Failed {
 		left := indent + bg.Render("  ")
 		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(left)-1, "…")
@@ -252,7 +280,7 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) sidebarEntry {
 	}
 
 	branch := func(last bool) string {
-		if last {
+		if last && !at.leads {
 			return indent + dim.Render(treeLast+" ")
 		}
 		return indent + dim.Render(treeBranch+" ")
@@ -288,7 +316,9 @@ func (m Model) sidebarEntry(w domain.WindowView, now time.Time) sidebarEntry {
 	if done > sidebarDone {
 		e.tasks = e.counted
 	}
-	if len(e.counted) > 1 {
+	if at.inTree() {
+		e.count = nil
+	} else if len(e.counted) > 1 {
 		first := slices.MinFunc(open, func(a, b domain.Task) int { return cmp.Compare(taskRank(a), taskRank(b)) })
 		style := dim
 		if taskRank(first) == rankBlocked {
@@ -309,11 +339,6 @@ func sidebarLine(left, name string, style lipgloss.Style, right string, rightSty
 		room -= lipgloss.Width(right) + 1
 	}
 	return fill(left+style.Render(shorten(name, room)), rightStyle.Render(right)+bg.Render(" "), bg)
-}
-
-func (m Model) sidebarMarker(a domain.Agent, bg lipgloss.Style) string {
-	look, _ := lookOf(a, m.theme)
-	return m.renderMarker(look, bg)
 }
 
 func (m Model) taskMarker(task domain.Task, bg lipgloss.Style) string {
@@ -440,6 +465,17 @@ func (m *Model) tickSidebar() tea.Cmd {
 					continue
 				}
 				if at := ageChange(since.Add(-v.clockAhead), now); next.IsZero() || at.Before(next) {
+					next = at
+				}
+			}
+		}
+		for _, c := range v.crews {
+			if m.sessionX == 0 || c.Settled() {
+				continue
+			}
+			for _, j := range c.Jobs {
+				since := m.jobSince(j, domain.Agent{}).Add(-v.clockAhead)
+				if at := ageChange(since, now); next.IsZero() || at.Before(next) {
 					next = at
 				}
 			}

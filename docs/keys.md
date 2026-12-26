@@ -42,7 +42,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 |---|---|
 | `a` | [Answer](coding-agents.md) the agents that ask something, one after the other, longest waiting first, on any of your [machines](machines.md) |
 | `g` | Go to the agent that most needs you: blocked first, then failed, then done, longest waiting first, on any of your [machines](machines.md). Press again for the next |
-| `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](coding-agents.md) with `1` to `9` |
+| `w` | List every agent in every session of every machine; enter or a click goes to one. In a wide enough terminal it shows more about the one selected, and [answers it](coding-agents.md) with `1` to `9`. `tab` goes to the jobs that agents gave each other, if there are any |
 | `e` | Show what your [agents](coding-agents.md) did while you were away, or in the last hour: when each worked, waited for you, finished or failed. `j` `k` or arrows choose, enter or a click goes to one, and `esc` goes back |
 | `o` | Zoom out: fill the screen with [every agent](coding-agents.md) on every machine and its subagents. `j` `k` or arrows choose, enter or a click goes there, and `esc` goes back to where you were |
 

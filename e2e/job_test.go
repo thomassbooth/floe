@@ -116,3 +116,53 @@ func TestJobsAreKeptWhenFloeRestarts(t *testing.T) {
 		t.Errorf("the report: %q", out)
 	}
 }
+
+func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("rename-window", "-t", "1:1", "export")
+	server, css := startAgent(tm, "server", fakeAgent(t)), startAgent(tm, "css", fakeAgent(t))
+	for _, args := range [][]string{
+		{"job", "give", server, "Add the endpoint", "--name", "api"},
+		{"job", "give", css, "Add the button", "--name", "button", "--after", "api"},
+	} {
+		if r := tm.floeIn(1, args...); r.code != 0 {
+			t.Fatalf("%q: %+v", args, r)
+		}
+	}
+	tm.waitFor("0 of 2")
+	tm.waitFor("server  api")
+	tm.waitFor("└ ○ css     after api")
+
+	// The fake agent rests after every line, and one that works on after it is
+	// stuck was helped, so it has to have read all of its job.
+	tm.mustFloe("wait-output", "-t", server, "--match", "got: If you cannot", "--timeout", "10s")
+	if r := tm.floeIn(2, "job", "stuck", "Which port?"); r.code != 0 {
+		t.Fatalf("stuck: %+v", r)
+	}
+	tm.waitFor("├ ! server")
+	tm.waitFor("1 stuck")
+	tm.send("\x02w")
+	tm.waitFor("Agents   Jobs")
+	tm.send("\t")
+	tm.waitFor("server is stuck")
+	tm.waitFor("button waits until this is done.")
+	tm.send("\x1b")
+
+	if r := tm.floeIn(2, "job", "done", "On 8080"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+	tm.waitFor("├ ✓ server")
+	tm.waitFor("1 of 2")
+	tm.waitUntil("nothing to be stuck", func(s string) bool { return !strings.Contains(s, "1 stuck") })
+	tm.mustFloe("wait-output", "-t", css, "--match", "got: If you cannot", "--timeout", "10s")
+	if r := tm.floeIn(3, "job", "done", "Added"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+	// Once the one that gave them knows, the tree is gone.
+	tm.waitFor("2 of the 2 jobs you gave are done.")
+	tm.waitUntil("the tree to go", func(s string) bool { return !strings.Contains(s, "└ ✓ css") })
+}

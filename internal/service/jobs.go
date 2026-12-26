@@ -46,6 +46,8 @@ type jobService struct {
 	rested  map[domain.JobID]bool
 	waiting []jobWait
 	changed bool
+	// sent is what clients were last told.
+	sent    []domain.Job
 	timer   <-chan time.Time
 	timerAt time.Time
 }
@@ -174,6 +176,7 @@ func ended(j domain.Job) bool { return j.Over() || j.State == domain.JobStuck }
 func (s *jobService) answer(w jobWait, j domain.Job) {
 	if ended(j) && !j.Heard && w.from != 0 && w.from == j.Giver.Pane {
 		s.jobs.Hear(j.ID, j.Since)
+		s.changed = true
 	}
 	w.reply(domain.Result{Jobs: s.shown(j)})
 }
@@ -202,6 +205,34 @@ func (s *jobService) takeChanged() bool {
 	changed := s.changed
 	s.changed = false
 	return changed
+}
+
+// maxJobText bounds what clients are sent of each task and report. floe job
+// show prints all of it.
+const maxJobText = 2000
+
+// news returns what clients are to be told of the jobs, if that changed.
+func (s *jobService) news() (jobs []domain.Job, changed bool) {
+	jobs = s.list()
+	for i := range jobs {
+		jobs[i].Task = cutShort(jobs[i].Task)
+		jobs[i].Report = cutShort(jobs[i].Report)
+	}
+	if slices.Equal(jobs, s.sent) {
+		return nil, false
+	}
+	s.sent = jobs
+	return jobs, true
+}
+
+func cutShort(s string) string {
+	if len(s) <= maxJobText {
+		return s
+	}
+	if r := []rune(s); len(r) > maxJobText {
+		return string(r[:maxJobText-1]) + "…"
+	}
+	return s
 }
 
 func (s *jobService) due() <-chan time.Time { return s.timer }

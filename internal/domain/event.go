@@ -11,7 +11,7 @@ type LayoutChanged struct {
 }
 
 // Whole names what an event carries the whole state of: a session's layout,
-// the list of sessions or the list of agents.
+// or the list of sessions, of agents or of jobs.
 type Whole struct {
 	of      wholeOf
 	session SessionID
@@ -23,6 +23,7 @@ const (
 	wholeLayout wholeOf = iota + 1
 	wholeSessions
 	wholeAgents
+	wholeJobs
 )
 
 // Supersedes reports what ev carries the whole state of, if anything, so a
@@ -37,6 +38,8 @@ func Supersedes(ev Event) (Whole, bool) {
 		return Whole{of: wholeSessions}, true
 	case AgentsChanged:
 		return Whole{of: wholeAgents}, true
+	case JobsChanged:
+		return Whole{of: wholeJobs}, true
 	}
 	return Whole{}, false
 }
@@ -71,6 +74,13 @@ type Detached struct {
 // A client that watches gets it at once and after any change, attached or not.
 type AgentsChanged struct {
 	Agents []WindowInfo
+}
+
+// JobsChanged lists every job that agents were given. A client that watches gets
+// it as it does AgentsChanged. Long tasks and reports are cut short, and NeedsYou
+// and Quiet are left to the client, which knows of the agents.
+type JobsChanged struct {
+	Jobs []Job
 }
 
 // AgentNeedsYou asks a client to notify the desktop of an agent that just
@@ -114,6 +124,7 @@ func (ClipboardSet) event()    {}
 func (CommandFailed) event()   {}
 func (Detached) event()        {}
 func (AgentsChanged) event()   {}
+func (JobsChanged) event()     {}
 func (AgentNeedsYou) event()   {}
 func (AgentStep) event()       {}
 func (PromptFollowed) event()  {}

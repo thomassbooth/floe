@@ -36,6 +36,7 @@ type (
 		Agent  fileParty  `json:"agent"`
 		After  int        `json:"after,omitempty"`
 		Since  time.Time  `json:"since"`
+		Given  time.Time  `json:"given,omitzero"`
 		Begun  time.Time  `json:"begun,omitzero"`
 		Report string     `json:"report,omitempty"`
 	}
@@ -78,7 +79,7 @@ func (f *Jobs) Load() ([]domain.Job, error) {
 			jobs[i] = domain.Job{
 				ID: domain.JobID(j.ID), Name: j.Name, Task: j.Task, State: state,
 				Agent: j.Agent.domain(), After: domain.JobID(j.After),
-				Since: j.Since, Begun: j.Begun, Report: j.Report,
+				Since: j.Since, Given: j.Given, Begun: j.Begun, Report: j.Report,
 			}
 			if j.Giver != nil {
 				jobs[i].Giver = j.Giver.domain()
@@ -97,7 +98,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Task: j.Task, State: j.State.String(),
 			Agent: toFileParty(j.Agent), After: int(j.After),
-			Since: j.Since, Begun: j.Begun, Report: j.Report,
+			Since: j.Since, Given: j.Given, Begun: j.Begun, Report: j.Report,
 		}
 		if !j.Giver.IsUser() {
 			giver := toFileParty(j.Giver)

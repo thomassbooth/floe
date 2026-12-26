@@ -18,7 +18,7 @@ func TestJobsRoundTrip(t *testing.T) {
 	}
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	want := []domain.Job{
-		{ID: 1, Name: "api", Task: "build\nit", State: domain.JobDone, Since: at, Begun: at, Report: "ok",
+		{ID: 1, Name: "api", Task: "build\nit", State: domain.JobDone, Since: at, Given: at, Begun: at, Report: "ok",
 			Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		{ID: 2, Name: "button", Task: "add it", State: domain.JobWaiting, After: 1, Since: at,
 			Giver: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1},

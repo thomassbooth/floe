@@ -34,6 +34,8 @@ type listBox struct {
 	margin, heading, help, blanks bool
 	// about is a dim note after the heading.
 	about string
+	// tabs takes the place of the heading if it is not "".
+	tabs string
 	// fill keeps the box as wide as the screen, where it covers the status bar
 	// and the rest of that would show beside it.
 	fill bool
@@ -115,7 +117,9 @@ func (b listBox) lines(heading string, rows []listRow, help keyHelp) (lines []st
 	if b.margin {
 		line("", panel)
 	}
-	if b.heading {
+	if b.heading && b.tabs != "" {
+		line(b.tabs, panel)
+	} else if b.heading {
 		line(panel.Bold(true).Render(" "+heading)+panel.Foreground(b.theme.BarDim).Render("  "+b.about), panel)
 	}
 	if b.blanks {

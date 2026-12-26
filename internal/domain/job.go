@@ -86,6 +86,8 @@ type Job struct {
 	State JobState
 	// Since is when the job came to its State.
 	Since time.Time
+	// Given is when the job was given.
+	Given time.Time
 	// Begun is when the agent was given the job, or zero.
 	Begun time.Time
 	// Report is what the agent said once it was done or stuck, or why the job
@@ -105,6 +107,12 @@ type Job struct {
 
 // Over reports whether the agent has nothing more to do for the job.
 func (j Job) Over() bool { return j.State == JobDone || j.State == JobStopped }
+
+// Settled reports whether there is nothing left for anyone to do or decide: the
+// job is done, or it stopped and whoever gave it knows or has no window either.
+func (j Job) Settled() bool {
+	return j.State == JobDone || j.State == JobStopped && (j.Heard || j.Agent.Pane == 0 && j.Giver.Pane == 0)
+}
 
 // Status is State for people, or "needs you" or "quiet".
 func (j Job) Status() string {
@@ -188,6 +196,7 @@ func (js *Jobs) Give(j Job, after string, now time.Time) (Job, error) {
 	}
 	js.last++
 	j.ID, j.State, j.Since, j.Begun = js.last, JobWaiting, now, time.Time{}
+	j.Given = now
 	if replaces {
 		js.remove(old.ID)
 		for i := range js.jobs {
@@ -410,17 +419,52 @@ func (js *Jobs) News(pane PaneID) []Job {
 	return out
 }
 
-// GivenBy returns how many jobs the agent in pane gave, and how many are done.
-func (js *Jobs) GivenBy(pane PaneID) (done, all int) {
-	for _, j := range js.jobs {
-		if j.Giver.Pane == pane {
-			all++
-			if j.State == JobDone {
-				done++
-			}
+// Crew is the jobs that one giver has given and that belong together, in the
+// order they were given.
+type Crew struct {
+	// Lead gave the jobs. It is the user if zero.
+	Lead Party
+	Jobs []Job
+}
+
+// Done counts the jobs that are done.
+func (c Crew) Done() int {
+	n := 0
+	for _, j := range c.Jobs {
+		if j.State == JobDone {
+			n++
 		}
 	}
-	return done, all
+	return n
+}
+
+// Settled reports whether every job is.
+func (c Crew) Settled() bool {
+	return !slices.ContainsFunc(c.Jobs, func(j Job) bool { return !j.Settled() })
+}
+
+// Crews puts jobs that belong together together, the oldest first. What a giver
+// gives once all it gave before is settled is the start of something new.
+func Crews(jobs []Job) []Crew {
+	var out []Crew
+	last := make(map[Party]int)
+	jobs = slices.Clone(jobs)
+	slices.SortFunc(jobs, func(a, b Job) int { return int(a.ID - b.ID) })
+	for _, j := range jobs {
+		// A window can be renamed, and has nothing but its name once it is closed.
+		who := j.Giver
+		if who.Pane != 0 {
+			who = Party{Pane: who.Pane}
+		}
+		i, ok := last[who]
+		if !ok || !slices.ContainsFunc(out[i].Jobs, func(o Job) bool { return !o.Settled() || o.Since.After(j.Given) }) {
+			i = len(out)
+			last[who] = i
+			out = append(out, Crew{Lead: j.Giver})
+		}
+		out[i].Jobs = append(out[i].Jobs, j)
+	}
+	return out
 }
 
 // Rename has the parties called what call says their windows are called now.
@@ -524,8 +568,12 @@ func (js *Jobs) Tidings(pane PaneID, news []Job) string {
 			}
 		}
 	}
-	done, all := js.GivenBy(pane)
-	fmt.Fprintf(&b, "\n%d of the %d jobs you gave are done.", done, all)
+	for _, c := range slices.Backward(Crews(js.jobs)) {
+		if c.Lead.Pane == pane {
+			fmt.Fprintf(&b, "\n%d of the %d jobs you gave are done.", c.Done(), len(c.Jobs))
+			break
+		}
+	}
 	return b.String()
 }
 

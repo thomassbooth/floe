@@ -25,6 +25,12 @@ type sidebarRow struct {
 	heading string
 	// session is the place of the heading it goes under, or its own.
 	session int
+	// lead is the place of the agent that gave this one its job, or 0.
+	lead int
+	// tree is set for one with a job from another, and that other.
+	tree bool
+	// stuck is set for one that cannot go on with its job.
+	stuck   bool
 	entry   sidebarEntry
 	agent   domain.Agent
 	focused bool
@@ -41,7 +47,7 @@ type sidebarRow struct {
 // resting is an agent that wants nothing and is not looked at. One that went quiet
 // is not known to be idle.
 func (r sidebarRow) resting() bool {
-	return r.kind == rowAgent && !r.focused && r.agent.State == domain.AgentIdle && agentRank(r.agent) == rankIdle && len(r.agent.Tasks) == 0
+	return r.kind == rowAgent && !r.tree && !r.focused && r.agent.State == domain.AgentIdle && agentRank(r.agent) == rankIdle && len(r.agent.Tasks) == 0
 }
 
 func (r sidebarRow) tasks() []string {
@@ -77,6 +83,9 @@ func (r sidebarRow) lines() []string {
 		return []string{r.heading}
 	}
 	out := []string{r.entry.name}
+	if r.allCounted && r.entry.folded != "" {
+		out[0] = r.entry.folded
+	}
 	if r.entry.reason != "" {
 		out = append(out, r.entry.reason)
 	}
@@ -126,6 +135,9 @@ func gapsBefore(rows []sidebarRow) []bool {
 			continue
 		}
 		heads := r.kind == rowSession || r.kind == rowMachine && last >= 0 && rows[last].kind != rowMachine
+		if r.kind != rowSession && r.lead == 0 && last >= 0 && rows[last].kind == rowAgent {
+			heads = heads || r.tree || rows[last].tree
+		}
 		gaps[i] = last >= 0 && heads && !r.close
 		last = i
 	}
@@ -177,10 +189,16 @@ func leaveOut(rows []sidebarRow, room int) bool {
 	// take shows n lines of a row, if there is room for them.
 	take := func(i, n int) {
 		head := rows[i].session
-		before, headBefore := rows[i].show, rows[head].show
+		lead := head
+		if rows[i].lead > 0 {
+			lead = rows[i].lead
+		}
+		before, headBefore, leadBefore := rows[i].show, rows[head].show, rows[lead].show
 		rows[head].show = 1
+		rows[lead].show = max(rows[lead].show, 1)
 		rows[i].show = max(rows[i].show, min(n, rows[i].high()))
 		if rowsHigh(rows) > room {
+			rows[lead].show = leadBefore
 			rows[i].show, rows[head].show = before, headBefore
 		}
 	}
@@ -193,7 +211,7 @@ func leaveOut(rows []sidebarRow, room int) bool {
 		case r.kind == rowSession || r.high() == 0:
 		case r.kind == rowIdle || r.resting():
 			idle = append(idle, i)
-		case r.agent.Attention() || r.focused:
+		case r.agent.Attention() || r.focused || r.stuck:
 			first = append(first, i)
 		default:
 			working = append(working, i)
@@ -202,7 +220,7 @@ func leaveOut(rows []sidebarRow, room int) bool {
 	slices.SortStableFunc(first, func(a, b int) int {
 		x, y := rows[a].agent, rows[b].agent
 		return cmp.Or(
-			cmp.Compare(btoi(y.Attention()), btoi(x.Attention())),
+			cmp.Compare(btoi(y.Attention() || rows[b].stuck), btoi(x.Attention() || rows[a].stuck)),
 			cmp.Compare(agentRank(x), agentRank(y)),
 			x.Since.Compare(y.Since),
 		)
@@ -228,11 +246,15 @@ func leaveOut(rows []sidebarRow, room int) bool {
 // sidebarRows has nothing of the agents of a machine that is not connected.
 func (m Model) sidebarRows() []sidebarRow {
 	groups := map[*view][]sessionGroup{}
+	placed := map[*view]placedJobs{}
 	for _, v := range m.around() {
 		if m.several() && m.troubleOf(v) != "" {
 			continue
 		}
 		groups[v] = m.sessionGroups(v)
+		placed[v] = placeJobs(v.crews, groups[v])
+		// One whose agents all work for another session's is not listed.
+		groups[v] = slices.DeleteFunc(groups[v], func(g sessionGroup) bool { return len(placed[v].sessions[g.id]) == 0 })
 	}
 
 	var rows []sidebarRow
@@ -249,9 +271,20 @@ func (m Model) sidebarRows() []sidebarRow {
 			session := len(rows)
 			to := sidebarTarget{on: v, session: g.id}
 			rows = append(rows, sidebarRow{kind: rowSession, to: to, heading: m.sessionHeading(v, g), session: session})
-			for _, w := range g.windows {
-				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, now), agent: w.Agent, focused: w.Focused}
-				r.to.window = w.ID
+			lead := 0
+			for _, p := range placed[v].sessions[g.id] {
+				w := p.window
+				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, p.at, now), agent: w.Agent, focused: w.Focused, tree: p.at.inTree()}
+				r.stuck = p.at.job != nil && p.at.job.State == domain.JobStuck
+				if p.at.leads {
+					lead = len(rows)
+				} else if p.at.tree != "" {
+					r.lead = lead
+				}
+				// Nowhere is where a closed window leads.
+				if r.to.window, r.to.idle = w.ID, w.ID == 0; w.ID != 0 {
+					r.to.session = p.session
+				}
 				// The time orders those that need someone, across machines.
 				r.agent.Since = agentAt{on: v, WindowInfo: domain.WindowInfo{Agent: w.Agent}}.since()
 				rows = append(rows, r)

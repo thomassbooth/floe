@@ -220,6 +220,17 @@ What you see:
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
+- An agent that gave others [jobs](scripting.md) has them below it in the sidebar as a
+  tree, whichever session they are in, each with the name of its job: `✓` done, `•` at work,
+  `○` waiting for its turn, such as `after api`, and `!` in red for one that is
+  stuck. In place of how long it has worked, the one that gave them has how many are
+  done, such as `1 of 3`. The tree goes once all of them are done. An agent that
+  you gave a job yourself stays where it was.
+- Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
+  back from: each job with its agent, how far it is, what came of it or
+  what its agent asks, and what waits for it. Questions can be answered there too, and
+  `enter` goes to the agent's window. The status bar counts those that are
+  stuck, such as `1 stuck`.
 - When an agent starts waiting, fails, or goes quiet after at least ten seconds
   of work, and you are not looking at it, the
   status bar says so and your terminal shows a desktop notification (OSC 9, which
