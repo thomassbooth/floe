@@ -295,3 +295,30 @@ func TestAJobThatStopsWithItsLeadGoneLeavesTheSidebar(t *testing.T) {
 	tm.waitUntil("the lead to be gone", func(s string) bool { return !strings.Contains(s, "0 of 1") })
 	tm.waitFor("server")
 }
+
+// Claude Code says at the end of a turn what it left running in the background.
+// One that waits for its tests is not done with its job, and has not given it up.
+func TestAJobGoesOnWhileItsAgentWaitsForACommandInTheBackground(t *testing.T) {
+	t.Parallel()
+	tm := startClaude(t)
+	tm.mustFloe("job", "give", "1:1", "Run the checks", "--name", "checks")
+	rests := func() {
+		tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
+		tm.does(1, "draw work")
+		tm.hook(1, `{"hook_event_name":"Stop","background_tasks":[{"id":"b1","type":"shell","status":"running","description":"make check"}]}`)
+		tm.does(1, "draw rest")
+	}
+	tm.waitUntil("the job to be handed over", func(string) bool { return strings.Contains(tm.mustFloe("job", "list"), "working") })
+	rests()
+	tm.waitUntil("the reminder", func(string) bool {
+		return strings.Contains(tm.mustFloe("read", "-t", "1:1", "--scrollback"), "is still open")
+	})
+	rests()
+	tm.expectExit(124, "timed out", "job", "wait", "checks", "--timeout", "15s")
+	if strings.Contains(strings.Join(tm.sidebar(), "\n"), "✗") {
+		t.Errorf("the sidebar marks it as stopped:\n%s", tm.screen())
+	}
+	if r := tm.floeIn(1, "job", "done", "They pass"); r.code != 0 {
+		t.Fatalf("done: %+v", r)
+	}
+}

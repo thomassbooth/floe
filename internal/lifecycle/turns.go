@@ -43,6 +43,8 @@ type turnTracker struct {
 	// said is when the agent last said what it does.
 	said time.Time
 	made int
+	// waits is what the end of the latest turn said of it.
+	waits bool
 }
 
 // toolCall is an open call.

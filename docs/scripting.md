@@ -147,7 +147,9 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   older one that was stuck or stopped, name it: `floe job done --job api "On 8080"`.
 - One that comes to rest with its job open is reminded of it once. If it rests
   again, or its turn fails, it exits or its window closes, the job has
-  `stopped`: floe cannot tell whether it is done.
+  `stopped`: floe cannot tell whether it is done. A job goes on while its agent
+  rests only until something that it left running ends, such as its tests in the
+  background, if the agent tells floe of that. Claude Code does.
 - What comes after a job that is stuck or stopped waits until you decide. Help its
   agent, which can still say that it is done, or give a job of the same name again,
   which takes its place.

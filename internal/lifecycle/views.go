@@ -45,6 +45,13 @@ func (l *Lifecycle) Failure(id agent.ID) (why string, failed bool) {
 	return a.Execution.Turn.Failure, true
 }
 
+// Waits reports whether an agent rests for what it left running, which is no
+// agent, to end: its last turn said so, and it has had none since.
+func (l *Lifecycle) Waits(id agent.ID) bool {
+	t := l.turns[id]
+	return t != nil && !t.active && t.waits
+}
+
 // ChildID is the harness's ID for a child, or "" for any other agent.
 func (l *Lifecycle) ChildID(id agent.ID) string {
 	if r := l.whose.runs[id]; r != nil {

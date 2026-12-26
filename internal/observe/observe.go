@@ -64,6 +64,7 @@ type line struct {
 	How          string   `json:"how"`
 	Why          string   `json:"why"`
 	Said         string   `json:"said"`
+	Waits        bool     `json:"waits"`
 	State        string   `json:"state"`
 	Running      []string `json:"running"`
 	Answerable   bool     `json:"answerable"`
@@ -258,7 +259,7 @@ func (l *line) end() (observed.TurnEnded, error) {
 	how, err := oneOf("how", l.How, map[string]agent.TurnState{
 		"": agent.EndUnknown, "completed": agent.Completed, "failed": agent.Failed, "interrupted": agent.Interrupted,
 	})
-	return observed.TurnEnded{How: how, Why: l.Why, Said: l.Said}, err
+	return observed.TurnEnded{How: how, Why: l.Why, Said: l.Said, Waits: l.Waits}, err
 }
 
 // call is the tool's name for a harness without IDs for its calls.
