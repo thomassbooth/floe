@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
@@ -87,6 +88,8 @@ type copilotInput struct {
 	ParentCamel     string          `json:"parentAgentId"`
 	AgentName       string          `json:"agent_name"`
 	AgentCamel      string          `json:"agentName"`
+	AgentType       string          `json:"agent_type"`
+	AgentTypeCamel  string          `json:"agentType"`
 	ToolName        string          `json:"tool_name"`
 	ToolUseID       string          `json:"tool_use_id"`
 	Recoverable     bool            `json:"recoverable"`
@@ -96,9 +99,10 @@ type copilotInput struct {
 }
 
 type copilotToolInput struct {
-	// AgentType, Description and Name are of a call that starts a subagent.
+	// AgentType, Description and Mode are of a call that starts a subagent.
 	AgentType   string `json:"agent_type"`
 	Description string `json:"description"`
+	Mode        string `json:"mode"`
 	Question    string `json:"question"`
 }
 
@@ -111,6 +115,7 @@ func readCopilot(data []byte) (Report, error) {
 	in.AgentID = cmp.Or(in.AgentID, in.AgentIDCamel)
 	in.Parent = cmp.Or(in.Parent, in.ParentCamel)
 	in.AgentName = cmp.Or(in.AgentName, in.AgentCamel)
+	in.AgentType = cmp.Or(in.AgentType, in.AgentTypeCamel)
 	if in.Event == "" && in.AgentName != "" {
 		in.Event = "subagentStart"
 	}
@@ -129,6 +134,7 @@ func (in copilotInput) observations() []observed.Observation {
 	say := func(what observed.Claim) {
 		out = append(out, observed.Observation{Who: who, What: what})
 	}
+	call := callID(in.ToolUseID, in.ToolName, in.ToolInput)
 
 	switch in.Event {
 	case "subagentStart", "SubagentStop":
@@ -144,11 +150,20 @@ func (in copilotInput) observations() []observed.Observation {
 		return out
 	}
 	if in.AgentID != "" {
-		// Some subagents have such hooks but none that tells of their end.
-		return nil
+		// The general-purpose subagent has no hooks but these, so its first call
+		// is the first that is heard of it.
+		who.Child, who.Parent = in.AgentID, in.Parent
+		switch in.Event {
+		case "PreToolUse":
+			say(observed.Began{Kind: in.AgentType})
+			say(observed.ToolBegan{Call: call, Tool: in.ToolName})
+			in.announce(say, call)
+		case "PostToolUse", "PostToolUseFailure":
+			say(observed.ToolEnded{Call: call})
+		}
+		return out
 	}
 
-	call := callID(in.ToolUseID, in.ToolName, in.ToolInput)
 	switch in.Event {
 	case "SessionStart":
 		who.Conversation = in.SessionID
@@ -168,9 +183,8 @@ func (in copilotInput) observations() []observed.Observation {
 		switch in.ToolName {
 		case "AskUserQuestion", "ask_user":
 			say(observed.Asked{Kind: agent.Input, Text: t.Question, Call: call})
-		case "Agent", "Task", "task":
-			say(observed.ChildAnnounced{Details: observed.Details{Call: call, Kind: t.AgentType, About: t.Description}})
 		}
+		in.announce(say, call)
 	case "PostToolUse", "PostToolUseFailure":
 		say(observed.Settled{Call: call})
 		say(observed.ToolEnded{Call: call})
@@ -181,6 +195,14 @@ func (in copilotInput) observations() []observed.Observation {
 			say(observed.StillWaits{Kind: agent.Permission, Text: in.Message})
 		case "elicitation_dialog":
 			say(observed.StillWaits{Kind: agent.Input, Text: in.Message})
+		case "agent_completed", "agent_idle":
+			// The hook does not name the agent, but what it is told does, as that
+			// is what the lead is to read its answer by. One that is idle can be
+			// written to, and its next call brings it back.
+			if m := copilotAgentID.FindStringSubmatch(in.Message); m != nil {
+				who.Child = m[1]
+				say(observed.Ended{Reason: agent.Finished})
+			}
 		}
 	case "ErrorOccurred":
 		if !in.Recoverable && in.ErrorContext != "tool_execution" {
@@ -199,6 +221,28 @@ func (in copilotInput) observations() []observed.Observation {
 	}
 	return out
 }
+
+// announce says that a call is about to start a subagent, if it is.
+func (in copilotInput) announce(say func(observed.Claim), call agent.ToolCallID) {
+	switch in.ToolName {
+	case "Agent", "Task", "task":
+	default:
+		return
+	}
+	var t copilotToolInput
+	_ = json.Unmarshal(in.ToolInput, &t)
+	d := observed.Details{Call: call, Kind: t.AgentType, About: t.Description}
+	if t.Mode == "background" {
+		// The call is over at once, perhaps before the subagent is heard of.
+		d.Call, d.Background = "", true
+	}
+	say(observed.ChildAnnounced{Details: d})
+}
+
+// copilotAgentID finds the agent in the message of a notification, such as
+// `Agent "survey" (explore) has completed successfully. Use read_agent with
+// agent_id "k1" to read the results.`
+var copilotAgentID = regexp.MustCompile(`agent_id "([^"]+)"`)
 
 // why reads an error, which GitHub's docs have as an object and its SDK as a
 // string.

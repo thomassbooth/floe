@@ -2,11 +2,17 @@ package hooks
 
 import (
 	"encoding/json"
+	"errors"
+	"maps"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/lifecycle"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -43,6 +49,50 @@ func TestWhatCursorSaysShowsWhatItDoes(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) { wantFollows(t, cursor, c.hooks, c.want...) })
+	}
+}
+
+// The CLI looks for a subagent's transcript by its subagent_id, as that of a
+// conversation, so the parent that a nested one names is a subagent's ID.
+func TestACursorSubagentIsUnderTheOneThatStartedIt(t *testing.T) {
+	nested := strings.NewReplacer(`"subagent_id":"k1"`, `"subagent_id":"k2"`, `"parent_conversation_id":"c1"`, `"parent_conversation_id":"k1"`,
+		"Survey the tests", "Count them").Replace(cursorSubagent)
+	l := lifecycle.New()
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	for _, in := range []string{cursorPrompt, cursorSubagent, nested} {
+		r, err := readCursor([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range r.Observations {
+			at = at.Add(time.Second)
+			o.At, o.Who.Process, o.Who.Window = at, observed.Process{PID: 1, Started: 1}, "w1"
+			if _, err := l.Observe(o); err != nil && !errors.Is(err, lifecycle.ErrLate) {
+				t.Fatalf("%#v: %v", o, err)
+			}
+		}
+	}
+	under := map[string][]string{}
+	for _, a := range l.Agents() {
+		if !a.Execution.Running() {
+			t.Errorf("%q does not run", l.Details(a.ID).About)
+		}
+		for _, id := range l.Children(a.ID) {
+			under[l.Details(a.ID).About] = append(under[l.Details(a.ID).About], l.Details(id).About)
+		}
+	}
+	want := map[string][]string{"": {"Survey the tests", "Count them"}, "Survey the tests": {"Count them"}}
+	if !maps.EqualFunc(under, want, slices.Equal) {
+		t.Errorf("under each: %q", under)
+	}
+}
+
+func TestACursorSubagentEndsAsItSays(t *testing.T) {
+	for status, want := range map[string]agent.ExitReason{"completed": agent.Finished, "aborted": agent.Stopped, "error": agent.Crashed} {
+		r, err := readCursor([]byte(strings.Replace(cursorSubEnd, "completed", status, 1)))
+		if err != nil || len(r.Observations) != 1 || r.Observations[0].What != (observed.Ended{Reason: want}) {
+			t.Errorf("%s: %+v, %v", status, r.Observations, err)
+		}
 	}
 }
 

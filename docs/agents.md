@@ -112,7 +112,9 @@ tool calls, questions, permission and subagents. What is different:
   nobody at all.
 - **Copilot** runs no hook when you interrupt it, so floe goes by the screen for
   that. That you allowed something shows once the call is over, with the next one or
-  on the screen. Its general-purpose subagents have no hooks.
+  on the screen. A subagent in the background stays in the sidebar when the turn
+  ends. A general-purpose subagent shows from its first tool call, and until the
+  turn ends, or in the background until Copilot says it is done.
 - **Grok** does not say that you allowed something: that shows with its next tool
   call or on its screen. `floe agent answer` works with xAI's Grok Build. The other
   program called `grok`, grok-dev, is known from its screen alone.
@@ -124,8 +126,9 @@ tool calls, questions, permission and subagents. What is different:
   Grok had said by then.
 - **Antigravity** has no hook for permission, which floe sees on its screen. When
   windows share its server (`agy --server`) floe goes by the screen alone.
-- **Cursor** tells of turns and of subagents in the foreground. Tool calls,
-  questions and permission floe sees on its screen. Cursor's editor reads the
+- **Cursor** tells of turns and of subagents in the foreground, also those
+  that a subagent starts. Tool calls, questions and permission floe sees on its
+  screen. Cursor's editor reads the
   same file, but the hooks say nothing there.
 - **Droid** tells of turns, permission and subagents, each named after its task, but
   not of other tool calls. A subagent goes on when the turn that started it is over.
