@@ -1252,8 +1252,19 @@ Copilot CLI's (`copilot.go`, 1.0.129):
   beginning of the next call. A subagent's calls do not, as there is no telling
   whose the request was: its parent's do, once it is done.
 - A subagent's tool hooks have a session of their own, and older versions do not
-  say whose they are. So a tool call names no conversation, and is left out if it
-  is a subagent's.
+  say whose they are. So a tool call names no conversation. Since 1.0.114 they
+  name the subagent, and the call is that one's. The general-purpose subagent
+  runs neither `subagentStart` nor `SubagentStop`, so its first call begins it,
+  and it ends with the turn that waits for it.
+- The `task` tool's `mode` is `sync` or `background`. A call in the background is
+  over at once, perhaps before its subagent is heard of, so what it announces is
+  not tied to the call.
+- The notifications `agent_completed` and `agent_idle` are of subagents in the
+  background. The hook has no field for the agent, but the message is what the
+  lead is told, which ends with `agent_id "..."` to read the answer by. That
+  ends the subagent: an idle one comes back with its next call. A message
+  without it says nothing. Only this ends a general-purpose one in the
+  background.
 - `/clear` runs `SessionEnd` though Copilot goes on, so that only ends the turn.
 
 Cursor CLI's (`cursor.go`, 2026.12.15):
@@ -1268,6 +1279,12 @@ Cursor CLI's (`cursor.go`, 2026.12.15):
   is interrupted the other never starts, so floe passes the names over.
 - A background subagent has no `subagentStop`, so none is said to be in the
   background, and each ends with the turn at the latest.
+- The CLI (2026.12.23) finds a subagent's transcript by its `subagent_id`, as a conversation's,
+  so the `parent_conversation_id` of one that a subagent started is that
+  subagent's ID. `subagentStart` first says it as the window's agent has it, with
+  its task, and then with its parent, which moves it there: what the window's
+  agent says of a child would else make it its own.
+- `subagentStop` has `status`: `completed`, `aborted` or `error`.
 
 Droid's (`droid.go`, 1.40.0):
 

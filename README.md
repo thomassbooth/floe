@@ -59,7 +59,8 @@ Run the install again after upgrading floe.
 | Follow them exactly | Cursor CLI, GitHub Copilot CLI, Pi, Antigravity CLI, Droid, Letta Code, Qoder CLI |
 | Tell from the screen how they are doing | Amp, Aider, Cline, Devin CLI, Hermes Agent, Kiro CLI, Muse Code |
 
-The first two rows take floe's hooks. [Coding agents](docs/coding-agents.md) has
+The first two rows take floe's hooks. Cursor CLI's tell only of turns and
+subagents, so floe reads the rest from its screen. [Coding agents](docs/coding-agents.md) has
 the name to install each by and the limits of each, and how to add one that is
 not here.
 

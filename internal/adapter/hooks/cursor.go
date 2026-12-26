@@ -51,6 +51,7 @@ type cursorInput struct {
 	Prompt       string   `json:"prompt"`
 	SubagentID   string   `json:"subagent_id"`
 	SubagentType string   `json:"subagent_type"`
+	Parent       string   `json:"parent_conversation_id"`
 	Task         string   `json:"task"`
 }
 
@@ -85,7 +86,14 @@ func readCursor(data []byte) (Report, error) {
 		// Under a subagent it is that one's conversation, which is not the window's.
 		who.Conversation, who.Child = "", in.SubagentID
 		if in.Event == "subagentStop" {
-			say(observed.Ended{Reason: agent.Finished})
+			why := agent.Finished
+			switch in.Status {
+			case "aborted":
+				why = agent.Stopped
+			case "error":
+				why = agent.Crashed
+			}
+			say(observed.Ended{Reason: why})
 			return r, nil
 		}
 		// One in the background never says when it stops, so none is taken for
@@ -93,6 +101,11 @@ func readCursor(data []byte) (Report, error) {
 		say(observed.Began{Kind: in.SubagentType})
 		who.Child = ""
 		say(observed.ChildDescribed{Child: in.SubagentID, Details: observed.Details{Kind: in.SubagentType, About: in.Task}})
+		// A subagent's conversation is named as it is, so the parent of one that
+		// another started is known. It comes last, as what the window's agent
+		// says of a child makes it its own.
+		who.Child, who.Parent = in.SubagentID, in.Parent
+		say(observed.Began{Kind: in.SubagentType})
 	case "stop":
 		how := agent.EndUnknown
 		switch in.Status {

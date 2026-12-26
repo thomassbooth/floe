@@ -96,8 +96,25 @@ func TestCopilotSaysNoMoreThanIsSo(t *testing.T) {
 		`{"hook_event_name":"Notification","sessionId":"s1","notification_type":"shell_completed","message":"Done"}`,
 		// Before 1.0.114 it did not say which subagent it is.
 		strings.Replace(copilotSubStart, `"agentId":"k1",`, "", 1),
-		copilotSubTool,
 	)
+}
+
+// A permission prompt names no one, so it is held for the lead, and a call of a
+// subagent's must not settle what may be the lead's.
+func TestACopilotSubagentsCallsAreItsOwn(t *testing.T) {
+	nested := strings.Replace(copilotGenTool, `"agent_id":"g1"`, `"agent_id":"g2","parent_agent_id":"g1"`, 1)
+	r, err := readCopilot([]byte(nested))
+	if err != nil || len(r.Observations) != 2 || r.Dir != "" {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	for _, o := range r.Observations {
+		if o.Who.Child != "g2" || o.Who.Parent != "g1" || o.Who.Conversation != "" {
+			t.Errorf("it is of %+v", o.Who)
+		}
+	}
+	wantFollows(t, copilot,
+		[]string{copilotPrompt, copilotPre, copilotNotify, copilotGenTool, copilotGenDone, copilotPost},
+		"working turn 1", "permission turn 1", "permission turn 1, working turn 1", "working turn 1, working turn 1")
 }
 
 // Older versions do not say that a hook is a subagent's, but name its session.
@@ -155,3 +172,44 @@ func TestCopilotsHooksComeAndGo(t *testing.T) {
 }
 
 const harnessCopilotArgs = "agent report --hook --kind copilot"
+
+// The task tool's mode and what a notification holds are as the runtime of
+// Copilot CLI 1.0.129 has them. None was captured.
+const (
+	copilotBackground = `{"hook_event_name":"PreToolUse","session_id":"s1","cwd":"/src","tool_name":"task","tool_use_id":"t1","tool_input":{"agent_type":"explore","name":"survey","description":"Survey the tests","prompt":"Look","mode":"background"}}`
+	copilotStarted    = `{"hook_event_name":"PostToolUse","session_id":"s1","cwd":"/src","tool_name":"task","tool_use_id":"t1","tool_input":{"agent_type":"explore","name":"survey","description":"Survey the tests","prompt":"Look","mode":"background"},"tool_result":{"result_type":"success","text_result_for_llm":"Agent started in background with agent_id: k1."}}`
+	copilotGeneral    = `{"hook_event_name":"PreToolUse","session_id":"s1","cwd":"/src","tool_name":"task","tool_use_id":"t2","tool_input":{"agent_type":"general-purpose","name":"fixer","description":"Fix the tests","prompt":"Fix","mode":"sync"}}`
+	copilotGenTool    = `{"hook_event_name":"PreToolUse","session_id":"g1","agent_id":"g1","agent_type":"general-purpose","cwd":"/src","tool_name":"bash","tool_use_id":"b1","tool_input":{"command":"make test"}}`
+	copilotDone       = `{"sessionId":"s1","timestamp":1796265742900,"cwd":"/src","hook_event_name":"Notification","title":"Agent completed","notification_type":"agent_completed","message":"Agent \"fixer\" (general-purpose) has completed successfully. Use read_agent with agent_id \"g1\" to read the results."}`
+	copilotGenDone    = `{"hook_event_name":"PostToolUse","session_id":"g1","agent_id":"g1","agent_type":"general-purpose","cwd":"/src","tool_name":"bash","tool_use_id":"b1","tool_input":{"command":"make test"},"tool_result":{"result_type":"success","text_result_for_llm":"ok"}}`
+)
+
+func TestACopilotSubagentInTheBackgroundOutlivesTheTurn(t *testing.T) {
+	const child = ", Survey the tests "
+	wantFollows(t, copilot,
+		[]string{copilotPrompt, copilotBackground, copilotStarted, copilotSubStart, copilotStop, copilotSubStop},
+		"working turn 1", "working turn 1"+child+"working turn 1", "idle turn 1"+child+"working turn 1", "idle turn 1"+child+"exited turn 1")
+}
+
+// The general-purpose subagent runs no SubagentStop, so only the notification
+// tells that one in the background is done.
+func TestACopilotNotificationEndsTheSubagentItNames(t *testing.T) {
+	const child = ", Fix the tests "
+	background := strings.Replace(copilotGeneral, `"sync"`, `"background"`, 1)
+	for name, kind := range map[string]string{"done": "agent_completed", "idle": "agent_idle"} {
+		t.Run(name, func(t *testing.T) {
+			done := strings.Replace(copilotDone, "agent_completed", kind, 1)
+			wantFollows(t, copilot,
+				[]string{copilotPrompt, background, copilotStop, copilotGenTool, copilotGenDone, done},
+				"working turn 1", "idle turn 1", "idle turn 1"+child+"working turn 1", "idle turn 1"+child+"exited turn 1")
+		})
+	}
+	saysNothing(t, copilot, strings.Replace(copilotDone, ` Use read_agent with agent_id \"g1\" to read the results.`, "", 1))
+}
+
+func TestACopilotSubagentWithoutHooksOfItsOwnShowsByItsCalls(t *testing.T) {
+	const child = ", Fix the tests "
+	wantFollows(t, copilot,
+		[]string{copilotPrompt, copilotGeneral, copilotGenTool, copilotGenDone, copilotStop},
+		"working turn 1", "working turn 1"+child+"working turn 1", "idle turn 1"+child+"exited turn 1")
+}
