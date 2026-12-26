@@ -1,6 +1,9 @@
 package e2e
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func (tm *term) copied() string {
 	tm.mu.Lock()
@@ -58,4 +61,44 @@ func TestDoubleAndTripleClickSelectWordAndLine(t *testing.T) {
 	tm.click(3, 1)
 	tm.click(3, 1)
 	tm.waitCopied("one ~/path/to/file three")
+}
+
+// Each click of a triple click copies more than the one before it, and the last
+// has to be what stays on the clipboard.
+func TestTheLastOfQuickCopiesStaysOnTheClipboard(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 80, 24)
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine("clear; printf 'one two %s\\n' three")
+	tm.waitFor("one two three")
+
+	copied := make(chan string, 100)
+	tm.mu.Lock()
+	tm.emu.RegisterOscHandler(52, func(data []byte) bool {
+		copied <- string(data)
+		return true
+	})
+	tm.mu.Unlock()
+	const line = "52;c;b25lIHR3byB0aHJlZQ=="    // "one two three"
+	words := []string{"52;c;b25l", "52;c;dHdv"} // "one" and "two"
+	for i := range 200 {
+		// On another word than the last round's, so its clicks do not count
+		// with these and a copy of its word shows as one that came late.
+		word := i % len(words)
+		x := 1 + 4*word
+		for range 3 {
+			tm.click(x, 1)
+		}
+		for got := ""; got != line; {
+			select {
+			case got = <-copied:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("round %d: the line was not copied", i)
+			}
+			if got != line && got != words[word] {
+				t.Fatalf("round %d: %q came after the line that was copied later", i, got)
+			}
+		}
+	}
 }

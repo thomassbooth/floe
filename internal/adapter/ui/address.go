@@ -25,7 +25,7 @@ func (m *Model) copyAddress() tea.Cmd {
 	if m.machine.Elsewhere {
 		m.info += ", the IP of the machine in front of you, not of " + m.machine.Name
 	}
-	return tea.SetClipboard(m.address)
+	return m.clipboard.copy(m.address)
 }
 
 // bindingHelp describes a binding in the list of keys.

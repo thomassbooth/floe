@@ -58,7 +58,7 @@ func (m *Model) followLink(l domain.Link) tea.Cmd {
 
 func (m *Model) copyLink(url string) tea.Cmd {
 	m.info = "copied link " + url
-	return tea.SetClipboard(url)
+	return m.clipboard.copy(url)
 }
 
 // linkOpened copies a link that could not be opened.

@@ -259,7 +259,7 @@ func (s *selecting) release(m *Model, _ tea.Mouse) tea.Cmd {
 		return nil
 	}
 	m.info = fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text))
-	return tea.SetClipboard(text)
+	return m.clipboard.copy(text)
 }
 
 func (s *selecting) cancel() bool { return true }

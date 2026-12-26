@@ -73,7 +73,8 @@ type Model struct {
 	source       ConfigSource
 	configNotice string
 
-	now func() time.Time
+	now       func() time.Time
+	clipboard copying
 	// canvas is painted on again for each frame, as a new one costs a lot.
 	canvas *lipgloss.Canvas
 	frame  string
@@ -338,6 +339,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case configLoadedMsg:
 		return m, m.configLoaded(msg)
+
+	case copiedMsg:
+		return m, m.clipboard.copied()
 	}
 	return m, nil
 }
@@ -363,7 +367,7 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 	case domain.CameBack:
 		return m.cameBack()
 	case domain.ClipboardSet:
-		return tea.SetClipboard(ev.Text)
+		return m.clipboard.copy(ev.Text)
 	case domain.CommandFailed:
 		if !m.staleWindow(ev.Command) {
 			m.notice = ev.Err.Error()
