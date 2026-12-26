@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in floe does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead? A screenshot helps if it is about what floe shows.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      placeholder: |
+        1. Run floe
+        2. Press ctrl+b |
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of floe
+      description: What `floe version` prints
+      placeholder: floe v0.21.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and terminal
+      placeholder: macOS 26 with Ghostty, or Ubuntu 26.04 with kitty over ssh
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Coding agent, if it is about one
+      description: Its name and version, and whether you installed floe's hooks for it
+      placeholder: Claude Code 2.1, with hooks
+  - type: textarea
+    id: log
+    attributes:
+      label: End of the server's log
+      description: From `~/.local/state/floe/server.log`. Read it first, as it can name your directories.
+      render: text
