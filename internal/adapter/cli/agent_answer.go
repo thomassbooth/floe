@@ -47,7 +47,7 @@ func (a *App) answerAgent(args []string) error {
 			return usageErr(fmt.Errorf("agent answer: %w", err))
 		}
 	}
-	cmd := domain.AnswerAgent{Pane: win.Pane, Question: *id, Answers: answers}
+	cmd := domain.AnswerAgent{Pane: win.Pane, Question: *id, Answers: answers, From: conn.here}
 	if err := requestWithin(conn.client, cmd, answerTimeout).Err; err != nil {
 		return fmt.Errorf("%s: %w", win.Target(), err)
 	}

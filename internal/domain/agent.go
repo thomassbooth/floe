@@ -50,6 +50,9 @@ func ParseAgentState(name string) (AgentState, error) {
 // answer: typing into its question could answer it by mistake.
 var ErrAgentBlocked = errors.New("the agent is waiting for an answer")
 
+// ErrOnlyUser refuses an agent that would approve what an agent asks.
+var ErrOnlyUser = errors.New("only the user can answer that, not an agent: tell them what it asks")
+
 // ErrAgentQuiet refuses a prompt to an agent that may be waiting for an answer.
 var ErrAgentQuiet = errors.New("the agent is quiet, and may be waiting for an answer")
 

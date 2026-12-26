@@ -38,10 +38,21 @@ type ran struct {
 // script in another terminal would.
 func (tm *term) floe(stdin string, args ...string) ran {
 	tm.t.Helper()
+	return tm.floeWith(tm.env, stdin, args...)
+}
+
+// floeIn runs floe as a program in the pane does.
+func (tm *term) floeIn(pane int, args ...string) ran {
+	tm.t.Helper()
+	return tm.floeWith(append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", pane)), "", args...)
+}
+
+func (tm *term) floeWith(env []string, stdin string, args ...string) ran {
+	tm.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Env = tm.env
+	cmd.Env = env
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

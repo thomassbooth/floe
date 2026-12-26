@@ -42,7 +42,7 @@ func (s *Service) scripted(c domain.Scripted) domain.Result {
 		}
 		return domain.Result{Windows: []domain.WindowInfo{w}}
 	case domain.SendKeys:
-		return domain.Result{Err: s.input.sendKeys(sess, c.Window, c.Keys)}
+		return domain.Result{Err: s.input.sendKeys(sess, c)}
 	case domain.RunCommand:
 		return domain.Result{Err: s.input.run(sess, c.Window, c.Line)}
 	case domain.FocusWindow:

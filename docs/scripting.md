@@ -152,6 +152,12 @@ and `options`. `floe agent answer` answers it, with one answer for each item:
 WORDS` gives an answer of your own where `free_text` is. An `id` that the agent no
 longer asks, as when someone was faster in its window, exits 1 and answers nothing.
 
+Permission is for you to give. From a window where an agent runs, `floe agent
+answer` refuses to answer a question of kind `permission`, and `floe send-keys` to type
+into any agent that is waiting for an answer. This keeps agents from approving
+each other's work by mistake; it is no protection from a program that hides which
+window it runs in. Your own scripts, run from a shell, are not held back.
+
 - Claude Code, Codex, Gemini CLI and Qwen Code are answered by typing in their window. floe checks before
   each key that the window still shows that very question, and otherwise types
   nothing more and exits 1. It leaves out `question` whenever it is not sure: for a
