@@ -225,8 +225,11 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	asks := rank == rankBlocked || rank == rankQuiet
 	label, age := bg, dim
 	look, _ := lookOf(w.Agent, t)
-	if at.job != nil {
-		look = m.jobLook(*at.job, w.Agent)
+	since := w.Agent.Since
+	// One that goes on after its job shows what it does now.
+	onItsOwn := at.job != nil && at.job.State == domain.JobDone && w.ID != 0 && (w.Agent.State != domain.AgentIdle || w.Agent.Failed)
+	if at.job != nil && !onItsOwn {
+		look, since = m.jobLook(*at.job, w.Agent), m.jobSince(*at.job, w.Agent)
 	}
 	gone := w.ID == 0
 	if look.marker == "" {
@@ -241,7 +244,7 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		age = label
 	case w.Focused:
 		label = bg.Bold(true)
-	case at.job != nil && at.job.State != domain.JobWaiting, at.count != "" && !gone:
+	case !at.over && (at.job != nil && at.job.State != domain.JobWaiting || at.count != "" && !gone):
 	case w.Minimized, rank == rankIdle, at.job != nil:
 		label = dim
 	}
@@ -262,7 +265,7 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	nameLine := func(more string) string {
 		switch {
 		case at.job != nil:
-			return m.helperLine(name, windowName(w), more, label, at, m.jobSince(*at.job, w.Agent), now, age, bg)
+			return m.helperLine(name, windowName(w), more, label, at, since, now, age, bg)
 		case at.count != "":
 			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
 			return line(name, shorten(windowName(w), room)+more, label, at.count, age)
@@ -470,10 +473,13 @@ func (m *Model) tickSidebar() tea.Cmd {
 			}
 		}
 		for _, c := range v.crews {
-			if m.sessionX == 0 || c.Settled() {
-				continue
+			if m.sessionX == 0 {
+				break
 			}
 			for _, j := range c.Jobs {
+				if j.Agent.Pane == 0 && c.Settled() {
+					continue
+				}
 				since := m.jobSince(j, domain.Agent{}).Add(-v.clockAhead)
 				if at := ageChange(since, now); next.IsZero() || at.Before(next) {
 					next = at

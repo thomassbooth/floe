@@ -799,8 +799,9 @@ holds for any harness.
 - Clients that watch get every job in `JobsChanged`, with long texts cut short. The
   client puts them with their agents itself: `domain.Crews` says which belong
   together, `ui/jobs.go` places those agents in the sidebar and `ui/joblist.go` is the
-  tab of `ctrl+b w`. A crew is over, and its tree gone, once each of its jobs is done
-  or has stopped and its giver knows.
+  tab of `ctrl+b w`. A window remembers which agent opened it (`Window.OpenedBy`), also over a
+  restart. An agent is placed under the one that gave it its last job, or else under
+  that opener, for as long as both have a window.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
   whose conversation is brought back can still end its job. Nothing is typed for

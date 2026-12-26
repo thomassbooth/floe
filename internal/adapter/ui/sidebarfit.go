@@ -25,12 +25,14 @@ type sidebarRow struct {
 	heading string
 	// session is the place of the heading it goes under, or its own.
 	session int
-	// lead is the place of the agent that gave this one its job, or 0.
+	// lead is the place of the agent that this one works for, or 0.
 	lead int
-	// tree is set for one with a job from another, and that other.
+	// tree is set for one that works for another, and that other.
 	tree bool
 	// stuck is set for one that cannot go on with its job.
-	stuck   bool
+	stuck bool
+	// over is set for one at rest in a tree whose jobs are all done.
+	over    bool
 	entry   sidebarEntry
 	agent   domain.Agent
 	focused bool
@@ -209,7 +211,7 @@ func leaveOut(rows []sidebarRow, room int) bool {
 		case r.kind == rowMachine:
 			machines = append(machines, i)
 		case r.kind == rowSession || r.high() == 0:
-		case r.kind == rowIdle || r.resting():
+		case r.kind == rowIdle || r.resting() || r.over && !r.focused:
 			idle = append(idle, i)
 		case r.agent.Attention() || r.focused || r.stuck:
 			first = append(first, i)
@@ -252,7 +254,7 @@ func (m Model) sidebarRows() []sidebarRow {
 			continue
 		}
 		groups[v] = m.sessionGroups(v)
-		placed[v] = placeJobs(v.crews, groups[v])
+		placed[v] = placeJobs(v.crews, groups[v], v.agents)
 		// One whose agents all work for another session's is not listed.
 		groups[v] = slices.DeleteFunc(groups[v], func(g sessionGroup) bool { return len(placed[v].sessions[g.id]) == 0 })
 	}
@@ -276,6 +278,7 @@ func (m Model) sidebarRows() []sidebarRow {
 				w := p.window
 				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, p.at, now), agent: w.Agent, focused: w.Focused, tree: p.at.inTree()}
 				r.stuck = p.at.job != nil && p.at.job.State == domain.JobStuck
+				r.over = p.at.over && p.at.inTree() && w.Agent.State == domain.AgentIdle
 				if p.at.leads {
 					lead = len(rows)
 				} else if p.at.tree != "" {

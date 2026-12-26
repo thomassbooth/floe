@@ -65,7 +65,7 @@ func (a *App) startAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus}
+	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, By: conn.here}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
 		return r.Err

@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -16,15 +17,17 @@ import (
 // stuckMarker is for an agent that says it cannot go on with its job.
 const stuckMarker = "!"
 
-// jobPlace is where an agent is in the sidebar on account of the jobs that agents
-// have. It is zero for one that has nothing to do with any.
+// jobPlace is where an agent is in the sidebar on account of who opened it and of
+// the jobs that agents have. It is zero for one that works with no other.
 type jobPlace struct {
-	// tree joins an agent to the one above that gave it its job, or is "".
+	// tree joins an agent to the one above that it works for, or is "".
 	tree string
 	// leads is set for an agent with others below it, and count is how many of the
 	// jobs it gave are done.
 	leads bool
 	count string
+	// over is set once every job in the tree is.
+	over bool
 	// job is the one the agent has, and after the name of the one it waits for.
 	job   *domain.Job
 	after string
@@ -60,80 +63,156 @@ type placedJobs struct {
 // maxNameColumn is how long a name can be for the jobs to line up after it.
 const maxNameColumn = 10
 
-func placeJobs(crews []domain.Crew, groups []sessionGroup) placedJobs {
-	out := placedJobs{sessions: make(map[domain.SessionID][]placedAgent)}
+// placeJobs puts each agent under the one that gave it its last job, or else that
+// opened it, for as long as both have a window.
+func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.WindowInfo) placedJobs {
 	agents := make(map[domain.PaneID]placedAgent)
+	var order []domain.PaneID
 	for _, g := range groups {
 		for _, w := range g.windows {
 			agents[w.Pane] = placedAgent{window: w, session: g.id}
+			order = append(order, w.Pane)
 		}
 	}
+	slices.Sort(order)
+	leads := make(map[domain.PaneID]domain.PaneID)
+	for _, w := range agentsOf {
+		_, here := agents[w.Pane]
+		if _, ok := agents[w.OpenedBy]; ok && here {
+			follow(leads, w.Pane, w.OpenedBy)
+		}
+	}
+
 	names := make(map[domain.JobID]string)
-	leads := make(map[domain.PaneID][]placedAgent)
-	own := make(map[domain.PaneID]jobPlace)
-	helps := make(map[domain.PaneID]bool)
-	// orphans are the crews whose lead has no agent any more, by session.
-	orphans := make(map[domain.SessionID][]placedAgent)
+	last := make(map[domain.PaneID]domain.Crew)
+	var led []domain.Job // by an agent, and Giver.Pane is the key of that
+	key := domain.PaneID(0)
 	for _, c := range crews {
 		for _, j := range c.Jobs {
 			names[j.ID] = j.Name
 		}
-		if c.Settled() {
-			continue
+		lead := c.Lead.Pane
+		if _, ok := agents[lead]; !ok && !c.Lead.IsUser() {
+			// The jobs stay together under a name until they are over.
+			i := slices.IndexFunc(c.Jobs, func(j domain.Job) bool { _, ok := agents[j.Agent.Pane]; return ok })
+			if c.Settled() || i < 0 {
+				continue
+			}
+			key--
+			lead = key
+			agents[lead] = placedAgent{window: domain.WindowView{Title: c.Lead.Name, Minimized: true}, session: agents[c.Jobs[i].Agent.Pane].session}
+			order = append(order, lead)
 		}
-		if c.Lead.IsUser() {
-			for _, j := range currentJobs(c.Jobs) {
-				if !j.Settled() && j.Agent.Pane != 0 {
-					own[j.Agent.Pane] = jobPlace{job: &j, after: names[j.After]}
+		last[lead] = c
+	}
+	jobs := make(map[domain.PaneID]domain.Job)
+	for lead, c := range last {
+		for _, j := range currentJobs(c.Jobs) {
+			_, here := agents[j.Agent.Pane]
+			switch {
+			case c.Lead.IsUser():
+				if here && !j.Settled() {
+					j.Giver.Pane = 0
+					led = append(led, j)
 				}
+			case here || !c.Settled():
+				j.Giver.Pane = lead
+				led = append(led, j)
 			}
+		}
+	}
+	slices.SortFunc(led, func(a, b domain.Job) int { return cmp.Compare(a.ID, b.ID) })
+	helpers := make(map[domain.PaneID][]domain.PaneID)
+	for _, j := range led {
+		pane := j.Agent.Pane
+		if _, here := agents[pane]; !here {
+			key--
+			pane = key
+			agents[pane] = placedAgent{window: domain.WindowView{Title: j.Agent.Name}}
+		}
+		jobs[pane] = j
+		if j.Giver.Pane != 0 {
+			follow(leads, pane, j.Giver.Pane)
+		}
+	}
+	// Those with a job come in the order of the jobs, then those without.
+	add := func(pane domain.PaneID) {
+		if lead, ok := leads[pane]; ok && !slices.Contains(helpers[lead], pane) {
+			helpers[lead] = append(helpers[lead], pane)
+		}
+	}
+	withJob := slices.SortedFunc(maps.Keys(jobs), func(a, b domain.PaneID) int { return cmp.Compare(jobs[a].ID, jobs[b].ID) })
+	for _, pane := range slices.Concat(withJob, order) {
+		add(pane)
+	}
+
+	out := placedJobs{sessions: make(map[domain.SessionID][]placedAgent)}
+	place := func(pane domain.PaneID) placedAgent {
+		p := agents[pane]
+		if j, ok := jobs[pane]; ok {
+			p.at.job, p.at.after = &j, names[j.After]
+		}
+		return p
+	}
+	for _, pane := range order {
+		if _, ok := leads[pane]; ok {
 			continue
 		}
-		var helpers []placedAgent
-		width := 0
-		jobs := currentJobs(c.Jobs)
-		for i, j := range jobs {
-			p, ok := agents[j.Agent.Pane]
-			if !ok {
-				p.window = domain.WindowView{Title: j.Agent.Name}
+		root := place(pane)
+		below := allBelow(helpers, pane)
+		if len(below) > 0 {
+			crew, gave := last[pane]
+			root.at.leads, root.at.over = true, crew.Settled()
+			if gave {
+				root.at.count = countDone(crew)
 			}
-			p.at = jobPlace{tree: treeBranch + " ", job: &j, after: names[j.After]}
-			if i == len(jobs)-1 {
+		}
+		list := []placedAgent{root}
+		width := 0
+		for i, h := range below {
+			p := place(h)
+			p.at.tree, p.at.over = treeBranch+" ", root.at.over
+			if i == len(below)-1 {
 				p.at.tree = treeLast + " "
 			}
 			if w := lipgloss.Width(windowName(p.window)); w <= maxNameColumn {
 				width = max(width, w)
 			}
-			helpers = append(helpers, p)
-			helps[j.Agent.Pane] = true
+			list = append(list, p)
 		}
-		for i := range helpers {
-			helpers[i].at.names = width
+		for i := range list[1:] {
+			list[i+1].at.names = width
 		}
-		at := jobPlace{leads: true, count: countDone(c)}
-		if lead, ok := agents[c.Lead.Pane]; ok && c.Lead.Pane != 0 {
-			lead.at = at
-			leads[c.Lead.Pane] = append([]placedAgent{lead}, helpers...)
-			continue
-		}
-		if i := slices.IndexFunc(helpers, func(p placedAgent) bool { return p.session != 0 }); i >= 0 {
-			gone := placedAgent{window: domain.WindowView{Title: c.Lead.Name, Minimized: true}, session: helpers[i].session, at: at}
-			orphans[gone.session] = append(append(orphans[gone.session], gone), helpers...)
-		}
+		out.sessions[root.session] = append(out.sessions[root.session], list...)
 	}
-	for _, g := range groups {
-		list := []placedAgent{}
-		for _, w := range g.windows {
-			switch tree, isLead := leads[w.Pane]; {
-			case isLead:
-				list = append(list, tree...)
-			case !helps[w.Pane]:
-				p := agents[w.Pane]
-				p.at = own[w.Pane]
-				list = append(list, p)
-			}
+	return out
+}
+
+// follow puts pane under lead. What it is newer than gives way, so that no agent
+// is under itself.
+func follow(leads map[domain.PaneID]domain.PaneID, pane, lead domain.PaneID) {
+	if pane == lead {
+		return
+	}
+	for at := lead; ; {
+		next, ok := leads[at]
+		if !ok {
+			break
 		}
-		out.sessions[g.id] = append(list, orphans[g.id]...)
+		if next == pane {
+			delete(leads, at)
+			break
+		}
+		at = next
+	}
+	leads[pane] = lead
+}
+
+// allBelow has the helpers of an agent, each followed by its own.
+func allBelow(helpers map[domain.PaneID][]domain.PaneID, lead domain.PaneID) []domain.PaneID {
+	var out []domain.PaneID
+	for _, h := range helpers[lead] {
+		out = append(append(out, h), allBelow(helpers, h)...)
 	}
 	return out
 }

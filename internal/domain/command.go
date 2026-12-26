@@ -313,6 +313,8 @@ type CreateWindow struct {
 	Program    Program
 	Name       string
 	Background bool
+	// By is the pane of the agent that starts another one with this, or 0.
+	By PaneID
 }
 
 // SendKeys types Keys into a window's pane. It is refused from an agent while

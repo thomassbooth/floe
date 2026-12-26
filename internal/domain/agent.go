@@ -271,12 +271,14 @@ type WindowInfo struct {
 	// program setting a title.
 	Named bool
 	Agent Agent
+	// OpenedBy is as in Window.
+	OpenedBy PaneID
 }
 
 // Equal reports whether w and o are the same.
 func (w WindowInfo) Equal(o WindowInfo) bool {
 	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
-		w.Pane == o.Pane && w.Label == o.Label && w.Named == o.Named && w.Agent.Equal(o.Agent)
+		w.Pane == o.Pane && w.Label == o.Label && w.Named == o.Named && w.OpenedBy == o.OpenedBy && w.Agent.Equal(o.Agent)
 }
 
 // Target names the window for the CLI: "session:window".
@@ -313,6 +315,7 @@ func (s *Session) info(w *Window) WindowInfo {
 		Label:       label,
 		Named:       w.Name != "",
 		Agent:       w.Agent,
+		OpenedBy:    w.OpenedBy,
 	}
 }
 

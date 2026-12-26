@@ -63,6 +63,11 @@ type (
 		Dir       string `json:"dir,omitempty"`
 
 		Conversation fileConversation `json:"conversation,omitzero"`
+		OpenedBy     filePlace        `json:"opened_by,omitzero"`
+	}
+	filePlace struct {
+		Session string `json:"session"`
+		Window  int    `json:"window"`
 	}
 	fileConversation struct {
 		Kind string `json:"kind"`
@@ -104,6 +109,7 @@ func (f *File) Load() ([]domain.SavedSession, error) {
 				Dir:         w.Dir,
 
 				Conversation: domain.Conversation(w.Conversation),
+				OpenedBy:     domain.SavedPlace{Session: w.OpenedBy.Session, Window: domain.WindowID(w.OpenedBy.Window)},
 			}
 			if w.Restore != nil {
 				sw.Restore = w.Restore.domain()
@@ -146,6 +152,7 @@ func (f *File) Save(sessions []domain.SavedSession) error {
 				Dir:         w.Dir,
 
 				Conversation: fileConversation(w.Conversation),
+				OpenedBy:     filePlace{Session: w.OpenedBy.Session, Window: int(w.OpenedBy.Window)},
 			}
 			if w.Restore != (domain.Rect{}) {
 				r := toFileRect(w.Restore)

@@ -153,6 +153,7 @@ func (p *persistenceService) restore() {
 		}
 		p.sessions.restored()
 	}
+	p.server.RestoreOpeners(saved)
 	if rejected == nil {
 		return
 	}
