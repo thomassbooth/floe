@@ -106,6 +106,10 @@ func (in AntigravityInput) stopped(t *told) {
 		end = observed.TurnEnded{How: agent.Failed, Why: in.Error}
 	case "USER_CANCELED":
 		end.How = agent.Interrupted
+	case "MAX_INVOCATIONS", "MAX_FORCED_INVOCATIONS":
+		end = observed.TurnEnded{How: agent.Failed, Why: "It reached its limit of model calls"}
+	case "MAX_TOKEN_BUDGET_EXCEEDED":
+		end = observed.TurnEnded{How: agent.Failed, Why: "It used up its token budget"}
 	case "":
 		end.How = agent.EndUnknown
 	default:

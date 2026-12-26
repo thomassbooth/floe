@@ -78,6 +78,14 @@ func GrokObservations(in GrokInput) []observed.Observation {
 		t.say(observed.TurnEnded{How: agent.Interrupted})
 		t.childOver(agent.Stopped)
 	case "SubagentStart":
+		if in.Description != "" {
+			// One that a loop starts is announced by no call. Each is taken to go on
+			// by itself, as most do: its end is told, and a call that waits for one
+			// says so again when it is over.
+			t.sayAs(observed.Origin{Harness: harness.Grok}, observed.ChildDescribed{
+				Child: in.SubagentID, Details: observed.Details{Kind: in.SubagentType, About: in.Description, Background: true},
+			})
+		}
 		t.say(observed.Began{Kind: in.SubagentType})
 	case "SubagentStop":
 		t.childOver(agent.Finished)

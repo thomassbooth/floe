@@ -86,9 +86,12 @@ tool calls, questions, permission and subagents. What is different:
   this session", which allows whatever else the tool is used for. An answer you type
   to a plan is what to change in it. An approved plan runs on the model picked in the
   window.
-- **Letta Code** tells of turns that finish and of tool calls. Approvals floe sees
-  on its screen, and that a turn you interrupt or that fails is over.
-- **Maki** runs several sessions in a window, and floe hears of the one it shows. Type
+- **Letta Code** tells of turns that finish, of tool calls and of its subagents, those
+  in the background included, where it lists them for a mod, as 0.34.124 does. One can
+  show half a second late, as Letta has to be asked for them. Approvals floe sees on
+  its screen, and that a turn you interrupt or that fails is over.
+- **Maki** runs several sessions in a window, and floe hears of the one it shows, with
+  the subagents at work in it. Those of its other sessions go on unseen. Type
   `/reload` in one that already runs. The plugin asks for every permission that a
   Maki tool can need, as Maki leaves it out of a tool's prompt otherwise. It never
   answers a prompt itself.
@@ -113,6 +116,12 @@ tool calls, questions, permission and subagents. What is different:
 - **Grok** does not say that you allowed something: that shows with its next tool
   call or on its screen. `floe agent answer` works with xAI's Grok Build. The other
   program called `grok`, grok-dev, is known from its screen alone.
+
+  When windows share its leader (`grok --leader`, or `use_leader` in its config) floe
+  goes by the screen alone, so it shows no subagents or tool calls and has nothing to
+  answer. If a `Stop` hook of your own keeps Grok at work, nothing tells floe so: it
+  shows the turn as over until Grok's next tool call, and `floe agent ask` prints what
+  Grok had said by then.
 - **Antigravity** has no hook for permission, which floe sees on its screen. When
   windows share its server (`agy --server`) floe goes by the screen alone.
 - **Cursor** tells of turns and of subagents in the foreground. Tool calls,

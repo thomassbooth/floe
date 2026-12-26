@@ -34,6 +34,11 @@ type MakiInput struct {
 	Status string   `json:"status"`
 	Name   string   `json:"name"`
 	Text   string   `json:"text"`
+	// Tasks are the subagents at work in a session that comes to show.
+	Tasks []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"tasks"`
 }
 
 const (
@@ -118,6 +123,17 @@ func MakiObservations(in MakiInput) []observed.Observation {
 		say(observed.ToolEnded{Call: call})
 	case "TaskStatusChanged":
 		in.taskChanged(&who, say)
+	case "TasksShown":
+		running := []string{}
+		for _, task := range in.Tasks {
+			running = append(running, task.ID)
+		}
+		// Those of the session that showed before go on unseen, and unheard.
+		say(observed.ChildrenLeft{Running: running})
+		for _, task := range in.Tasks {
+			in.TaskID, in.Name, in.Status = task.ID, task.Name, "working"
+			in.taskChanged(&who, say)
+		}
 	}
 	return out
 }

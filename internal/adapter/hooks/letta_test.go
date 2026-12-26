@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,20 +26,20 @@ func lettaRuntime(t *testing.T) string {
 	return ""
 }
 
-// playLetta plays testdata/letta/events.jsonl to the mod, and returns how it ran
+// playLetta plays a script of testdata/letta to the mod, and returns how it ran
 // floe and what it wrote to it, which is "" if it does not listen.
-func playLetta(t *testing.T, panels string, env ...string) (args, said string) {
+func playLetta(t *testing.T, script, panels string, env ...string) (args, said string) {
 	t.Helper()
 	runtime, dir := lettaRuntime(t), t.TempDir()
 	if _, err := lettaHarness.Install(dir); err != nil {
 		t.Fatal(err)
 	}
 	floe, out := filepath.Join(dir, "floe"), filepath.Join(dir, "out")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$@\" > '%s.args'\ncat > '%[1]s.part'\nmv '%[1]s.part' '%[1]s'\n", out)
-	if err := os.WriteFile(floe, []byte(script), 0o755); err != nil {
+	stub := fmt.Sprintf("#!/bin/sh\necho \"$@\" > '%s.args'\ncat > '%[1]s.part'\nmv '%[1]s.part' '%[1]s'\n", out)
+	if err := os.WriteFile(floe, []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(runtime, "testdata/letta/run.mjs", filepath.Join(dir, "floe.mjs"), "testdata/letta/events.jsonl", panels)
+	cmd := exec.Command(runtime, "testdata/letta/run.mjs", filepath.Join(dir, "floe.mjs"), "testdata/letta/"+script+".jsonl", panels)
 	cmd.Env = append(append(os.Environ(), "FLOE_BIN="+floe), env...)
 	printed, err := cmd.CombinedOutput()
 	if err != nil {
@@ -64,11 +65,17 @@ func playLetta(t *testing.T, panels string, env ...string) (args, said string) {
 // The events are shaped as src/mods/types.ts of letta-ai/letta-code 0.34.117.
 func TestLettasModSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
-	args, said := playLetta(t, "true", "FLOE_PANE=1")
+	args, said := playLetta(t, "events", "true", "FLOE_PANE=1")
 	if !strings.HasPrefix(args, "agent observe --quiet --kind letta --pid ") {
 		t.Errorf("it ran floe %s", args)
 	}
-	want, err := os.ReadFile("testdata/letta/said.jsonl")
+	saidAs(t, said, "events")
+}
+
+// saidAs checks what the mod said of a script against what it should have.
+func saidAs(t *testing.T, said, script string) {
+	t.Helper()
+	want, err := os.ReadFile("testdata/letta/" + script + ".said.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +89,29 @@ func TestLettasModSaysWhatItDoes(t *testing.T) {
 	}
 }
 
+// The list is shaped as SubagentLifecycleItem in src/agent/subagent-state.ts of
+// letta-ai/letta-code 0.34.124, which no event tells of a change in.
+func TestLettasSubagentsAreShown(t *testing.T) {
+	t.Parallel()
+	_, said := playLetta(t, "subagents", "true", "FLOE_PANE=1")
+	saidAs(t, said, "subagents")
+	want := []string{
+		"idle turn 0",
+		"working turn 1",
+		"working turn 1, Survey the tests working turn 1",
+		"working turn 1, Survey the tests working turn 1, Watch the build working turn 1",
+		"working turn 1, Survey the tests working turn 1, Watch the build working turn 1, working turn 1",
+		"working turn 1, Survey the tests exited turn 1, Watch the build working turn 1, working turn 1",
+		// The window's agent rests, and those in the background go on.
+		"idle turn 1, Survey the tests exited turn 1, Watch the build working turn 1, working turn 1",
+		"idle turn 1, Survey the tests exited turn 1, Watch the build exited turn 1, working turn 1",
+		"idle turn 1, Survey the tests exited turn 1, Watch the build exited turn 1, exited turn 1",
+	}
+	if got := showsOf(t, []byte(said)); !slices.Equal(got, want) {
+		t.Errorf("it shows\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestLettasModDoesNothingElsewhere(t *testing.T) {
 	for _, tt := range []struct {
 		panels string
@@ -91,7 +121,7 @@ func TestLettasModDoesNothingElsewhere(t *testing.T) {
 		{"false", []string{"FLOE_PANE=1"}},
 		{"true", []string{"FLOE_PANE=1", "LETTA_CODE_AGENT_ROLE=subagent"}},
 	} {
-		if args, _ := playLetta(t, tt.panels, tt.env...); args != "" {
+		if args, _ := playLetta(t, "events", tt.panels, tt.env...); args != "" {
 			t.Errorf("with %q and panels %s it ran floe %s", tt.env, tt.panels, args)
 		}
 	}

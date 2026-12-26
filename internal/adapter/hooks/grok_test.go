@@ -75,6 +75,19 @@ func TestGrokIsFollowedThroughItsTurns(t *testing.T) {
 	})
 }
 
+// A loop starts its subagents by no call, so only they say what they are for.
+func TestAGrokSubagentThatNoCallStartsSaysWhatItIsFor(t *testing.T) {
+	follow(t, readGrok, []happened{
+		{grokHook("UserPromptSubmit", "s1", `"promptId":"p1"`), "working turn 1"},
+		{grokHook("Stop", "s1", `"promptId":"p1","reason":"end_turn","backgroundTasks":[]`), "idle turn 1"},
+		{grokHook("SubagentStart", "s1", `"subagentId":"k1","subagentType":"general-purpose","description":"Check the build"`), "idle turn 1, Check the build working turn 1"},
+		// It goes on over the turns of the agent that it runs beside.
+		{grokHook("UserPromptSubmit", "s1", `"promptId":"p2"`), "working turn 2, Check the build working turn 1"},
+		{grokHook("StopCancelled", "s1", `"promptId":"p2","reason":"user_interrupt"`), "idle turn 2, Check the build working turn 1"},
+		{grokHook("SubagentStop", "k1", `"promptId":"q1","phase":"gate","subagentId":"k1","subagentType":"general-purpose"`), "idle turn 2, Check the build exited turn 1"},
+	})
+}
+
 func TestGrokHooksComeAndGo(t *testing.T) {
 	dir := t.TempDir()
 	mine := filepath.Join(dir, "mine.json")

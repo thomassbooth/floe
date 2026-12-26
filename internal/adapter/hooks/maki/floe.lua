@@ -78,6 +78,20 @@ local function show(id)
   if now.works then
     send({ event = "TurnStart", session_id = id, text = now.text })
   end
+  -- What its subagents did while it did not show was not told, nor that those of
+  -- the session before are no longer on screen.
+  local listed, tasks = pcall(function()
+    local tasks = {}
+    for _, task in ipairs(maki.session.current() == id and maki.task.list() or {}) do
+      if task.status == "working" and task.tool == "task" and not task.plugin and not task.wrapper then
+        tasks[#tasks + 1] = { id = task.id, name = task.name }
+      end
+    end
+    return tasks
+  end)
+  if listed then
+    send({ event = "TasksShown", session_id = id, tasks = #tasks > 0 and tasks or nil })
+  end
   for _, event in pairs(now.asks) do
     if not event.answered then
       send(event.said)
@@ -123,6 +137,10 @@ local on = {
     say({ event = "TurnError", session_id = data.session_id, text = data.message })
   end,
   TurnComplete = function(data)
+    -- A subagent's has its task here, and is no part of what the session answers.
+    if data.id then
+      return
+    end
     local texts = {}
     for _, part in ipairs(data.message and data.message.content or {}) do
       if part.type == "text" and type(part.text) == "string" then

@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // The shapes are those of https://antigravity.google/docs/hooks for CLI 1.6.3.
@@ -56,6 +59,26 @@ func TestAntigravityIsFollowedThroughItsTurns(t *testing.T) {
 		{agy(agyLead, "PreToolUse", kill), ""},
 		{agy(agyLead, "PostToolUse", kill), "working turn 5, Read more exited turn 1"},
 	})
+}
+
+// The reasons are those that the docs list for a Stop hook's terminationReason.
+func TestAnAntigravityTurnCutShortAtALimitIsNoAnswer(t *testing.T) {
+	for reason, why := range map[string]string{
+		"MAX_INVOCATIONS":           "It reached its limit of model calls",
+		"MAX_FORCED_INVOCATIONS":    "It reached its limit of model calls",
+		"MAX_TOKEN_BUDGET_EXCEEDED": "It used up its token budget",
+	} {
+		in := `{` + agyLead + `"hookEventName":"Stop","terminationReason":"` + reason + `","fullyIdle":true}`
+		wantFollows(t, antigravityHarness, []string{`{` + agyLead + `"hookEventName":"PreInvocation","invocationNum":0}`, in},
+			"working turn 1", "failed turn 1")
+		r, err := readAntigravity([]byte(in))
+		if err != nil || len(r.Observations) != 1 {
+			t.Fatalf("%s: %+v, %v", reason, r, err)
+		}
+		if end, _ := r.Observations[0].What.(observed.TurnEnded); end.How != agent.Failed || end.Why != why || end.Said != "" {
+			t.Errorf("%s: %+v", reason, end)
+		}
+	}
 }
 
 func TestAntigravityThatDoesNotTellSubagentsApartSaysNothing(t *testing.T) {

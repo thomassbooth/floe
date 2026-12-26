@@ -24,9 +24,9 @@ var lettaHarness = Harness{
 	Uninstall:    lettaFiles.uninstall,
 	Status:       lettaFiles.status,
 	Installed: `Letta Code in a floe window now tells floe when it works, uses tools and is
-done, from the next time you start it, or type /reload in it. It does not tell
-of approvals, or of turns that you interrupt or that fail: floe sees those on
-its screen. Outside floe the mod does nothing.
+done, and of its subagents, from the next time you start it, or type /reload in
+it. It does not tell of approvals, or of turns that you interrupt or that fail:
+floe sees those on its screen. Outside floe the mod does nothing.
 `,
 	// Letta Code reads the shared skills of a project, but not the user's.
 	skillDir: func(_ string, getenv func(string) string) (string, error) {

@@ -15,9 +15,18 @@ const dispose = activate({
 	},
 });
 if (handlers.size === 0) console.log("idle");
+// A line's third part is Letta's list of subagents from then on, and "wait" lets
+// time pass with no event.
+let subagents;
+const ctx = () => (subagents ? { subagents: { list: () => subagents } } : {});
 for (const line of readFileSync(script, "utf8").trim().split("\n")) {
-	const [name, event] = JSON.parse(line);
-	const got = handlers.get(name)?.(event, {});
+	const [name, event, list] = JSON.parse(line);
+	subagents = list ?? subagents;
+	if (name === "wait") {
+		await new Promise((done) => setTimeout(done, 1500));
+		continue;
+	}
+	const got = handlers.get(name)?.(event, ctx());
 	if (got !== undefined) throw new Error(`${name} got an answer`);
 }
 dispose?.();
