@@ -86,7 +86,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
 		domain.ListWindows{},
 		domain.ListSessions{},
-		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
+		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, By: 3, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
 		domain.PromptAgent{Pane: 7, Text: "fix it", Follow: true, Ask: true, Asker: 3},
@@ -150,7 +150,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.CommandFailed{Command: domain.FocusWindow{ID: 9}},
 		domain.Detached{},
 		domain.JobsChanged{Jobs: []domain.Job{{ID: 3, Name: "api", Agent: domain.Party{Pane: 7, Name: "server"}, State: domain.JobStuck, Report: "which port?"}}},
-		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}}},
+		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent, OpenedBy: 2}}},
 		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
 		domain.AgentStep{
 			What: domain.StepAsked, At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), SessionName: "main", Window: 1, Pane: 7,

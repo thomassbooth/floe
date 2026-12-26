@@ -124,7 +124,19 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.typeLine(fakeAgent(t))
 	tm.waitFor("fake agent ready")
 	tm.mustFloe("rename-window", "-t", "1:1", "export")
-	server, css := startAgent(tm, "server", fakeAgent(t)), startAgent(tm, "css", fakeAgent(t))
+	open := func(name string) string {
+		r := tm.floeIn(1, "agent", "start", "--no-focus", "--name", name, "--", fakeAgent(t))
+		if r.code != 0 {
+			t.Fatalf("start %s: %+v", name, r)
+		}
+		target := strings.TrimSpace(r.stdout)
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		return target
+	}
+	server, css := open("server"), open("css")
+	// They belong together before there is any job.
+	tm.waitFor("├ ○ server")
+	tm.waitFor("└ ○ css")
 	for _, args := range [][]string{
 		{"job", "give", server, "Add the endpoint", "--name", "api"},
 		{"job", "give", css, "Add the button", "--name", "button", "--after", "api"},
@@ -162,7 +174,10 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	if r := tm.floeIn(3, "job", "done", "Added"); r.code != 0 {
 		t.Fatalf("done: %+v", r)
 	}
-	// Once the one that gave them knows, the tree is gone.
+	// They stay together until a window closes.
 	tm.waitFor("2 of the 2 jobs you gave are done.")
-	tm.waitUntil("the tree to go", func(s string) bool { return !strings.Contains(s, "└ ✓ css") })
+	tm.waitFor("2 of 2")
+	tm.waitFor("└ ✓ css")
+	tm.mustFloe("kill-window", "-t", css)
+	tm.waitFor("└ ✓ server")
 }

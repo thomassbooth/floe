@@ -25,6 +25,9 @@ type Window struct {
 	// program.
 	Name  string
 	Agent Agent
+	// OpenedBy is the pane of the agent that started the one in this window, or
+	// 0. That pane may have closed since.
+	OpenedBy PaneID
 }
 
 // Session is a named set of overlapping windows and their focus. Methods
@@ -89,6 +92,13 @@ func (s *Session) End() { s.ending = true }
 
 // Ending reports whether the session is closing.
 func (s *Session) Ending() bool { return s.ending }
+
+// OpenedBy notes that the agent in the pane by started the one in a window.
+func (s *Session) OpenedBy(id WindowID, by PaneID) {
+	if w, ok := s.windows[id]; ok {
+		w.OpenedBy = by
+	}
+}
 
 // OpenWindow adds and focuses a window showing pane, taking the dir half of
 // window from, or offset from it if too small to split, or the whole area.

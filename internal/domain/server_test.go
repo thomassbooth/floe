@@ -169,7 +169,8 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	work.Focus(1)
 	other := mustCreate(t, s, "other")
 	other.SetArea(Rect{W: 100, H: 30})
-	other.OpenWindow("sh", 0, Right, s.NewPaneID())
+	by, _ := other.OpenWindow("sh", 0, Right, s.NewPaneID())
+	work.OpenedBy(2, by.Pane)
 
 	saved := s.Save()
 	if len(saved) != 2 || saved[0].Name != "work" || len(saved[0].Windows) != 3 {
@@ -184,12 +185,13 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	fresh.RestoreOpeners(saved)
 	got, ok := fresh.SessionByName("work")
 	if !ok {
 		t.Fatal("work was not restored")
 	}
 	// Saving again gives back what was saved, apart from the new panes.
-	resaved := got.save()
+	resaved := fresh.Save()[0]
 	for i := range resaved.Windows {
 		resaved.Windows[i].Pane = saved[0].Windows[i].Pane
 	}

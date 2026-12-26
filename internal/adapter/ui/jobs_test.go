@@ -97,13 +97,66 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemJobs(t *testing.T) {
 		t.Errorf("the bar should count the stuck: %q", bar)
 	}
 
-	// Once all of it is done and told, the tree goes.
+	// Once all of it is done they still belong together, until a window closes.
 	for i := range jobs {
-		jobs[i].State, jobs[i].Heard = domain.JobDone, true
+		jobs[i].State, jobs[i].Heard, jobs[i].Since = domain.JobDone, true, sidebarNow.Add(-2*time.Minute)
 	}
 	c.event(domain.JobsChanged{Jobs: jobs})
-	if text := strings.Join(c.sidebarText(), "\n"); strings.Contains(text, "api") || !strings.Contains(text, "  review\n") {
-		t.Errorf("the tree should be gone:\n%s", text)
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export          3 of 3",
+		"  ├ • read old exports",
+		"  ├ ✓ server    api         2m",
+		"  ├ • web       button      1m",
+		"  │ ├ • find the toolbar",
+		"  │ └ • find the icons",
+		"  └ ✓ reviewer  review      2m",
+		"",
+		"  • fix login               8m",
+	)
+	jobs[2].Agent.Pane = 0
+	list := slices.DeleteFunc(slices.Clone(c.m.agents), func(w domain.WindowInfo) bool { return w.Label == "reviewer" })
+	c.event(domain.JobsChanged{Jobs: jobs})
+	c.event(domain.AgentsChanged{Agents: list})
+	if y := c.lineWith("web "); !strings.Contains(y, "└ • web") {
+		t.Errorf("the one whose window closed should be gone, not leave %q last", y)
+	}
+}
+
+func TestAnAgentIsUnderTheOneThatOpenedIt(t *testing.T) {
+	c, jobs := crewDay(t, 160, 30)
+	c.event(domain.JobsChanged{})
+	list := slices.Clone(c.m.agents)
+	list[1].OpenedBy, list[2].OpenedBy, list[4].OpenedBy = 11, 11, 13
+	c.event(domain.AgentsChanged{Agents: list})
+	want := []string{
+		"",
+		"  shop",
+		" ▌• csv export             30m",
+		"  ├ • read old exports",
+		"  ├ ○ server                1m",
+		"  ├ • web                   1m",
+		"  │ ├ • find the toolbar",
+		"  │ └ • find the icons",
+		"  └ ○ reviewer             40m",
+		"",
+		"  • fix login               8m",
+	}
+	c.sidebarIs(want...)
+	// It stays there while the others are given jobs.
+	c.event(domain.JobsChanged{Jobs: jobs[:1]})
+	if y := c.lineWith("reviewer"); !strings.Contains(y, "└ ○ reviewer") {
+		t.Errorf("one without a job yet shows as %q", y)
+	}
+	// Two that work for each other are not lost.
+	list[0].OpenedBy = 12
+	c.event(domain.JobsChanged{})
+	c.event(domain.AgentsChanged{Agents: list})
+	for _, name := range []string{"csv export", "server", "web", "reviewer"} {
+		if n := strings.Count(strings.Join(c.sidebarText(), "\n"), name); n != 1 {
+			t.Errorf("%s is listed %d times:\n%s", name, n, strings.Join(c.sidebarText(), "\n"))
+		}
 	}
 }
 
