@@ -85,13 +85,10 @@ func (p *placeService) find(observations []observed.Observation, call *domain.To
 	return pane, out
 }
 
-// of returns the pane of a conversation, or 0. One that the agent went on from
-// is still its own, as what it started there may go on.
+// of returns the pane that shows a conversation, or 0. One that had it before does
+// not count: another window may go on with it, and not say so yet.
 func (p *placeService) of(t talk) domain.PaneID {
-	if at := p.pane(func(a *seatedAgent) bool { return a.showing(t) }); at != 0 {
-		return at
-	}
-	return p.pane(func(a *seatedAgent) bool { return a.harness == t.harness && a.had[t.conversation] })
+	return p.pane(func(a *seatedAgent) bool { return a.showing(t) })
 }
 
 // pane is the first of several, so that it is always the same one.

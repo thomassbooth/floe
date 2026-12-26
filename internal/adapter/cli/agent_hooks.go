@@ -236,7 +236,7 @@ func (a *App) agentStatus(args []string) error {
 		} else {
 			printHookStatus(h, path, st, err)
 		}
-		if skill, err := h.Skill(path, os.Getenv); err == nil && !slices.Contains(skills, skill) {
+		if skill, err := h.Skill(path, os.Getenv); err == nil && !slices.ContainsFunc(skills, skill.Same) {
 			skills = append(skills, skill)
 		}
 	}

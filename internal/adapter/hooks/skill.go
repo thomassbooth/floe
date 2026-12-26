@@ -43,6 +43,21 @@ func sharedSkills(_ string, _ func(string) string) (string, error) {
 	return homePath("", ".agents", "skills")
 }
 
+// Same reports whether both are one file, as when a link has several agents share
+// a directory of skills. The file need not be there.
+func (s Skill) Same(other Skill) bool { return resolved(s.Path) == resolved(other.Path) }
+
+func resolved(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	dir := filepath.Dir(path)
+	if dir == path {
+		return path
+	}
+	return filepath.Join(resolved(dir), filepath.Base(path))
+}
+
 // Users names the agents that have floe's hooks in their usual place and
 // read this skill. One whose hooks cannot be read is taken to be one of them.
 func (s Skill) Users(getenv func(string) string) []string {
@@ -52,7 +67,7 @@ func (s Skill) Users(getenv func(string) string) []string {
 		if err != nil {
 			continue
 		}
-		if at, err := h.Skill(settings, getenv); err != nil || at != s {
+		if at, err := h.Skill(settings, getenv); err != nil || !at.Same(s) {
 			continue
 		}
 		if st, err := h.Status(settings); err != nil || !st.None() {
@@ -70,7 +85,7 @@ func Skills(getenv func(string) string) []Skill {
 		if err != nil {
 			continue
 		}
-		if s, err := h.Skill(settings, getenv); err == nil && !slices.Contains(all, s) {
+		if s, err := h.Skill(settings, getenv); err == nil && !slices.ContainsFunc(all, s.Same) {
 			all = append(all, s)
 		}
 	}

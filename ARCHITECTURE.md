@@ -735,7 +735,8 @@ floe adds nothing to what the user sends. It is the same text everywhere, so
 no hook has to ask the server for it. Claude Code adds what a `SessionStart` hook prints
 to its context, and runs that again after `/clear`, a resume and compaction,
 which are when the note may be lost. Pi's extension returns it as a message that does not show
-with the first prompt, and again after compaction.
+with the first prompt, and again after compaction, but only with a screen (`ctx.mode`): a
+`pi -p` is mostly run by another agent, whose window it would rename.
 
 An agent's own title can tell what it is doing: how to read the task from it is part of
 its entry in `agents` (`agentscreen/agent_title.go`). A title the shell set before the agent
@@ -1272,7 +1273,9 @@ The commands that a shared server's agents run have the wrong `FLOE_PANE` too. S
 `connectServer` (`adapter/cli/commands.go`) goes by the conversation, which Codex puts in
 `CODEX_THREAD_ID` (`Harness.ConversationEnv`), once a process above is such a server, and asks
 for its window with `FindConversation`. A subagent's ID is that of its own
-conversation, so its parent's window is found by `hasChild`. If no window is known,
+conversation, so its parent's window is found by `hasChild`. A window that went on to
+another conversation no longer counts for the last one, which may be resumed in a window
+that does not say so yet. If no window is known,
 `serverConn.own` fails, and so does whatever needs the window. An agent that starts
 another gets it without the server (`Harness.Alone`), as a job can end in the first turn.
 

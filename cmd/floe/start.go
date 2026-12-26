@@ -28,7 +28,7 @@ const (
 
 func connect(path string) (net.Conn, error) {
 	conn, err := socket.Dial(path)
-	if err == nil || errors.Is(err, socket.ErrUnsafe) {
+	if err == nil || hopeless(err) {
 		return conn, err
 	}
 	if err := startServer(); err != nil {
@@ -39,7 +39,7 @@ func connect(path string) (net.Conn, error) {
 	deadline := time.Now().Add(startTimeout)
 	for {
 		conn, err := socket.Dial(path)
-		if err == nil || errors.Is(err, socket.ErrUnsafe) {
+		if err == nil || hopeless(err) {
 			return conn, err
 		}
 		if time.Now().After(deadline) {
@@ -47,6 +47,11 @@ func connect(path string) (net.Conn, error) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// hopeless reports whether a server of our own would be no easier to reach.
+func hopeless(err error) bool {
+	return errors.Is(err, socket.ErrUnsafe) || errors.Is(err, socket.ErrBlocked)
 }
 
 // startServer runs "floe server" in a session of its own, so closing this

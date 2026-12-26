@@ -50,11 +50,11 @@ func (a *App) startAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	by, err := conn.own()
-	if err != nil {
-		return err
+	by, lost := conn.own()
+	if lost != nil && *session == "" {
+		return lost
 	}
-	if command, err = conn.forHelper(command, by); err != nil {
+	if command, err = conn.forHelper(command); err != nil {
 		return err
 	}
 	program, err := programFor(command)
@@ -110,13 +110,20 @@ func (a *App) startAgent(args []string) error {
 	return err
 }
 
-// forHelper changes the command of an agent that another one, in the pane by,
-// starts to help it. Commands of an agent whose windows share a server are only
-// told apart once its first turn is over, and a helper's job is often done by then.
-func (c *serverConn) forHelper(command []string, by domain.PaneID) ([]string, error) {
+// forHelper changes the command of an agent that another one starts to help it.
+// Commands of an agent whose windows share a server are only told apart once its
+// first turn is over, and a helper's job is often done by then.
+func (c *serverConn) forHelper(command []string) ([]string, error) {
 	kind, _ := harness.OfProgram(command[0])
 	h, known := hooks.HarnessNamed(kind.Name)
-	if by == 0 || !known || h.Alone == nil {
+	if !known || h.Alone == nil {
+		return command, nil
+	}
+	by, lost := c.own()
+	if lost != nil {
+		return h.Alone(command), nil // only an agent's window is ever lost
+	}
+	if by == 0 {
 		return command, nil
 	}
 	windows, _, err := c.windows()

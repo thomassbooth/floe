@@ -278,6 +278,21 @@ func TestTheCommandsOfCodexsServerActOnTheirOwnWindow(t *testing.T) {
 			tm.serverHook(two, `{"hook_event_name":"SubagentStart","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
 			tm.waitUntil("the subagent to be known", func(string) bool { return !floe("k1", "rename-window", "by the kid").Failed })
 			tm.waitFor(" 2 by the kid ")
+
+			// Another window can go on with a conversation that this one left, but
+			// what it still runs in the background is its own.
+			tm.serverHook(two, `{"hook_event_name":"PostToolUse","turn_id":"t1","tool_name":"spawn_agent","tool_use_id":"c1","tool_input":{"message":"Survey the tests"},"tool_response":"{\"agent_id\":\"k2\"}"}`)
+			tm.serverHook(two, `{"hook_event_name":"SubagentStart","turn_id":"k-t2","agent_id":"k2","agent_type":"default"}`)
+			tm.serverHook(two, `{"hook_event_name":"Stop","turn_id":"t1"}`)
+			tm.waitSidebar("      Survey the tests")
+			tm.does(2, "unsaid")
+			tm.waitUntil("the conversation to have no window", func(string) bool { return floe(two, "read").Failed })
+			if r := floe(two, "rename-window", "lost"); !r.Failed || !strings.Contains(r.Err, "which window this Codex is in") {
+				t.Errorf("a conversation the window left: %+v", r)
+			}
+			if r := floe("k2", "rename-window", "still the kid"); r.Failed {
+				t.Errorf("a subagent of the conversation the window left: %+v", r)
+			}
 		})
 	}
 }
@@ -310,4 +325,16 @@ func TestACodexThatAnAgentStartsHasNoSharedServer(t *testing.T) {
 	starts("given:--remote unix://:", agent, recent, "--remote", "unix://")
 	starts("given:-m gpt:", agent, old, "-m", "gpt")
 	starts("given:-m gpt:", func(args ...string) string { return tm.mustFloe(args...) }, recent, "-m", "gpt")
+
+	// One whose window is not known can still say which session it means.
+	tm.startCodexServer("1")
+	starts("given:--no-daemon -m gpt:", func(args ...string) string {
+		t.Helper()
+		args = append([]string{"agent", "start", "--session", "1"}, args[2:]...)
+		r := tm.tryPlay(serverPlayer, playerRequest{Args: args, Thread: "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6"})
+		if r.Failed {
+			t.Fatalf("%v: %+v", args, r)
+		}
+		return r.Out
+	}, recent, "-m", "gpt")
 }
