@@ -1258,12 +1258,25 @@ Droid's (`droid.go`, 1.40.0):
   in `settings.json` out of use, so floe's hooks go in `settings.local.json`.
 - An interrupt runs no hook (`EndUnsaid`), but a notification says once it has
   been at rest for a minute.
-- A tool call has no ID, no end if it fails, and does not say if it is a
-  subagent's, so floe shows none. Its hooks for tools only tell that the permission
-  asked for before is settled, which nothing else does.
+- A tool call has no ID and no end if it fails, so floe shows none. Its hooks for
+  tools tell that the permission asked for before is settled, which nothing else
+  does. A subagent's calls have its own session, and the notification that asks has
+  the session that waits. So a request is named after its session, and only a call
+  of that session settles it.
 - A subagent is a session that names the one that called it as it starts and
-  stops, which is since 1.29, but not as it ends. So `SessionEnd` counts only for
-  `/clear`, which no subagent has.
+  stops, which is since 1.29, but not as it ends. It never says what it is for: the
+  `Task` call of whoever starts it does, which is announced. That has the type too,
+  but a child only matches an announcement by its kind, and one that nobody
+  announced needs a name, so each is a `subagent` named after its description.
+- A `Task` does not wait: the subagent runs in the background and its report comes
+  by itself, in a turn that Droid starts without `UserPromptSubmit` if it is at
+  rest. Nothing tells whose call a tool hook is without knowing the sessions, which
+  the reader does not, so only the screen shows that turn.
+- A subagent that is stopped runs no `SubagentStop`. `SessionEnd` with any reason
+  but that of `/clear` is said as the end of a subagent with that session, which
+  the window's own session is not.
+- A `Task` with `resume` goes on in an earlier subagent's session, whose
+  `SessionStart` looks like that session opened by hand. Neither shows.
 
 Gemini CLI's (`gemini.go`, 0.74.1), all from running it:
 

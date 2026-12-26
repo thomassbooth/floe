@@ -210,18 +210,30 @@ func TestDroidsHooksSayWhatItDoes(t *testing.T) {
 	}
 	runs("SessionStart", "s1", `,"source":"startup"`)
 	prompt()
+	runs("PreToolUse", "s1", `,"tool_name":"Task","tool_input":{"subagent_type":"explorer","description":"Survey the tests","prompt":"List them."}`)
 	runs("SessionStart", "k1", `,"source":"startup","calling_session_id":"s1"`)
-	h.waitSidebar("      subagent")
-	runs("SubagentStop", "k1", `,"calling_session_id":"s1"`)
-	h.waitSidebar("    ✓ subagent")
+	h.waitSidebar("      Survey the tests")
 	h.does(1, "draw ask")
 	runs("Notification", "s1", `,"notification_type":"permission_prompt","message":"May it run make?"`)
+	h.waitStatusOf("1:1", "blocked")
+	// What the subagent does meanwhile is no answer.
+	runs("PreToolUse", "k1", `,"tool_name":"Read","tool_input":{"file_path":"a_test.go"}`)
+	runs("PostToolUse", "k1", `,"tool_name":"Read","tool_input":{"file_path":"a_test.go"}`)
+	runs("PreToolUse", "s1", `,"tool_name":"Task","tool_input":{"subagent_type":"worker","description":"Fix the parser","prompt":"Fix it."}`)
+	runs("SessionStart", "k2", `,"source":"startup","calling_session_id":"s1"`)
+	h.waitSidebar("      Fix the parser")
 	h.waitStatusOf("1:1", "blocked")
 	time.Sleep(time.Second) // for floe to have seen it ask
 	h.does(1, "draw work")
 	h.waitStatusOf("1:1", "working")
+	// A task goes on when the turn that started it is over.
 	runs("Stop", "s1", "")
 	h.does(1, "draw rest")
+	runs("SubagentStop", "k1", `,"calling_session_id":"s1"`)
+	h.waitSidebar("    ✓ Survey the tests")
+	h.waitSidebar("      Fix the parser")
+	runs("SubagentStop", "k2", `,"calling_session_id":"s1"`)
+	h.waitSidebar("    ✓ Fix the parser")
 	h.waitStatusOf("1:1", "done")
 
 	prompt()

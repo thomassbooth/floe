@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Shaped as docs.factory.com has them for Droid 1.40.0. None was captured.
@@ -18,6 +20,7 @@ const (
 	droidEnd      = `{"session_id":"s1","transcript_path":"/x","cwd":"/src","permission_mode":"off","hook_event_name":"SessionEnd","reason":"clear","session_duration_ms":9000,"message_count":4}`
 	droidSubStart = `{"session_id":"k1","transcript_path":"/x","cwd":"/src","permission_mode":"off","hook_event_name":"SessionStart","source":"startup","calling_session_id":"s1"}`
 	droidSubStop  = `{"session_id":"k1","transcript_path":"/x","cwd":"/src","permission_mode":"off","hook_event_name":"SubagentStop","stop_hook_active":false,"calling_session_id":"s1"}`
+	droidTask     = `{"session_id":"s1","transcript_path":"/x","cwd":"/src","permission_mode":"off","hook_event_name":"PreToolUse","message_id":"m1","tool_name":"Task","tool_input":{"subagent_type":"explorer","description":"Survey the tests","prompt":"List every test of the parser.\nThen say which are slow."}}`
 	droidSubEnd   = `{"session_id":"k1","transcript_path":"/x","cwd":"/src","permission_mode":"off","hook_event_name":"SessionEnd","reason":"other"}`
 )
 
@@ -44,6 +47,18 @@ func TestWhatDroidSaysShowsWhatItDoes(t *testing.T) {
 			[]string{droidPrompt, droidSubStart, strings.Replace(droidNotify, `"s1"`, `"k1"`, 1), strings.Replace(droidPost, `"s1"`, `"k1"`, 1), droidSubStop, droidSubEnd, droidStop},
 			[]string{working, working + ", " + working, "permission turn 1, " + working, working + ", " + working, working + ", exited turn 1", idle + ", exited turn 1"},
 		},
+		"a task, which goes on in the background when the turn is over": {
+			[]string{droidPrompt, droidTask, droidSubStart, droidStop, droidSubStop},
+			[]string{working, working + ", Survey the tests " + working, idle + ", Survey the tests " + working, idle + ", Survey the tests exited turn 1"},
+		},
+		"a task that is stopped": {
+			[]string{droidPrompt, droidTask, droidSubStart, droidStop, droidSubEnd},
+			[]string{working, working + ", Survey the tests " + working, idle + ", Survey the tests " + working, idle + ", Survey the tests exited turn 1"},
+		},
+		"a task that calls tools while permission is asked for": {
+			[]string{droidPrompt, droidTask, droidSubStart, droidPre, droidNotify, strings.Replace(droidPre, `"s1"`, `"k1"`, 1), strings.Replace(droidPost, `"s1"`, `"k1"`, 1)},
+			[]string{working, working + ", Survey the tests " + working, "permission turn 1, Survey the tests " + working},
+		},
 		"a session that is cleared, and the next": {
 			[]string{droidPrompt, droidEnd, strings.Replace(droidStart, `"s1"`, `"s2"`, 1), strings.Replace(droidPrompt, `"s1"`, `"s2"`, 1)},
 			[]string{working, idle, "working turn 2"},
@@ -56,7 +71,6 @@ func TestWhatDroidSaysShowsWhatItDoes(t *testing.T) {
 func TestDroidSaysNoMoreThanIsSo(t *testing.T) {
 	saysNothing(t, droid,
 		"{}",
-		droidSubEnd,
 		strings.Replace(droidSubStart, "startup", "resume", 1),
 		strings.Replace(droidSubStop, `,"calling_session_id":"s1"`, `,"task_name":"survey"`, 1),
 		strings.Replace(droidNotify, "permission_prompt", "other", 1),
@@ -72,4 +86,33 @@ func TestDroidsHooksComeAndGo(t *testing.T) {
 	}
 	checkHookFile(t, droid, droidHooks, `{"model": "x", "hooks": {"hooksDisabled": false, "Stop": [{"hooks": [{"type": "command", "command": "mine"}]}], "PreToolUse": [{"matcher": "Execute", "hooks": []}]}}`, "Stop")
 	checkQuiet(t, droidHooks.command, "agent report --hook --kind droid")
+}
+
+func TestDroidNamesATaskAfterWhatItIsFor(t *testing.T) {
+	for in, want := range map[string]string{
+		droidTask: "Survey the tests",
+		strings.Replace(droidTask, `"description":"Survey the tests",`, "", 1):                                                                                    "List every test of the parser.",
+		strings.Replace(droidTask, `"description":"Survey the tests","prompt":"List every test of the parser.\nThen say which are slow."`, `"description":""`, 1): "explorer",
+	} {
+		r, err := droid.Read([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []observed.Details
+		for _, o := range r.Observations {
+			if said, ok := o.What.(observed.ChildAnnounced); ok {
+				got = append(got, said.Details)
+			}
+		}
+		if len(got) != 1 || got[0].About != want || got[0].Kind != "" || !got[0].Background || got[0].Call == "" {
+			t.Errorf("%s announces %+v, want one about %q in the background", in, got, want)
+		}
+	}
+	// One that takes up a session from before starts none that floe is told of.
+	r, _ := droid.Read([]byte(strings.Replace(droidTask, `"tool_input":{`, `"tool_input":{"resume":"k0",`, 1)))
+	for _, o := range r.Observations {
+		if _, ok := o.What.(observed.ChildAnnounced); ok {
+			t.Errorf("a task that resumes a session announces %+v", o.What)
+		}
+	}
 }
