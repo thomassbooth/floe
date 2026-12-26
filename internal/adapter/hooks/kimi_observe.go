@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -35,6 +36,13 @@ type KimiInput struct {
 	// Error is why a tool call failed, and ErrorMessage why a turn did.
 	Error        json.RawMessage `json:"error"`
 	ErrorMessage string          `json:"error_message"`
+	// TaskID is that of a task that started, of TaskKind "question", "agent" or
+	// "process", and Description what it is. All that goes on in the background
+	// is one, and so is each subagent of a swarm, which is not Detached.
+	TaskID      string `json:"task_id"`
+	TaskKind    string `json:"kind"`
+	Description string `json:"description"`
+	Detached    bool   `json:"detached"`
 }
 
 const (
@@ -132,6 +140,15 @@ func KimiObservations(in KimiInput) []observed.Observation {
 		case in.ToolName == kimiTask:
 			say(observed.ChildAnnounced{Details: in.childDetails()})
 		}
+	case "TaskStarted":
+		switch {
+		case in.TaskKind == "question":
+			// Nothing tells of the answer. The screen does, once the dialog is gone.
+			say(observed.Asked{Request: agent.RequestID(in.TaskID), Kind: agent.Input, Text: in.Description})
+		case in.TaskKind == "agent" && !in.Detached:
+			// Only the task of a swarm's subagent has the ID of the subagent.
+			say(observed.ChildDescribed{Child: in.TaskID, Details: swarmDetails(in.Description)})
+		}
 	case "PermissionRequest":
 		say(observed.Asked{Kind: agent.Permission, Text: "Kimi needs your permission to use " + in.ToolName, Call: call})
 	case "PermissionResult":
@@ -172,6 +189,21 @@ func (in KimiInput) childDetails() observed.Details {
 	return observed.Details{
 		Call: agent.ToolCallID(in.ToolCallID), Kind: t.SubagentType, About: t.Description, Background: t.InBackground,
 	}
+}
+
+// swarmMember is what a swarm calls its subagents: "Review the packages #2
+// (explore)", or with "resume" for one that it gives more to do.
+var swarmMember = regexp.MustCompile(`^(.* #\d+) \(([^()]+)\)$`)
+
+func swarmDetails(description string) observed.Details {
+	m := swarmMember.FindStringSubmatch(description)
+	switch {
+	case m == nil:
+		return observed.Details{About: description}
+	case m[2] == "resume":
+		return observed.Details{About: m[1]}
+	}
+	return observed.Details{Kind: m[2], About: m[1]}
 }
 
 // spawned returns the ID of the subagent that a call ran, or "", and whether it

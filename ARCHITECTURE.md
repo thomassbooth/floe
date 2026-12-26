@@ -1116,6 +1116,19 @@ Some have nothing that floe could install without being wrong at times:
   follows, so only `TurnStarted` counts.
 - Only what the `Agent` tool returns says which subagent a call started. Until then they
   are matched in the order of the calls.
+- `TaskStarted` comes for all that goes on in the background, and for each subagent of
+  `AgentSwarm`. A swarm's are the only tasks that are not `detached`, and theirs alone
+  have the ID of the subagent, so that names it: "Review the packages #2 (explore)". One
+  of kind `question` is a question asked in the background, whose call ended at once.
+  No hook tells of its answer, so it stays until the screen shows no dialog or the turn
+  ends.
+- `Notification` can be installed, but 2.11.0 never runs it. A subagent that times out
+  or is stopped has its turn cancelled, and `Interrupt` comes for that as for a person's
+  escape.
+- `kimi web`, `kimi server` and `kimi acp` run the hooks of all their sessions with the
+  `client_type` of the terminal program, and Kimi Code names its process `kimi-code`,
+  which wipes its arguments. So nothing tells such a server in a floe window from the
+  agent, and its sessions are taken for that window's.
 
 `MastraObservations` (`adapter/hooks/mastracode_observe.go`) is for MastraCode (0.52.3):
 
