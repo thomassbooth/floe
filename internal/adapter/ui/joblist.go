@@ -355,7 +355,7 @@ func (m Model) jobEntry(j jobAt, selected bool, width int, more bool) []listRow 
 	job := shorten(visible(j.Name), room-lipgloss.Width(agent)-1)
 	gap := max(room-lipgloss.Width(job)-lipgloss.Width(agent), 0)
 	rows := []listRow{
-		{text: base.Render(" ") + m.renderMarker(look, base) + base.Render(" ") + name.Render(job) +
+		{text: base.Render(" ") + renderMarker(look, base) + base.Render(" ") + name.Render(job) +
 			base.Render(strings.Repeat(" ", gap)) + below.Render(agent) + base.Render(" "), selected: selected},
 		{text: below.Render("   " + ansi.Truncate(m.jobProgress(j), room, "…")), selected: selected},
 	}

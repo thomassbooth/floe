@@ -256,12 +256,19 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		bar = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	edge := panel.Render(" ")
-	indent := edge + bg.Render(" ") + dim.Render(at.beside())
+	// under is what the lines below its name start with, up to their markers. The
+	// tree goes past those of one that leads, down to its helpers.
+	under := edge + bg.Render(" ") + dim.Render(at.beside())
+	if at.leads {
+		under += dim.Render("│ ")
+	} else {
+		under += bg.Render("  ")
+	}
 	line := func(left, name string, style lipgloss.Style, right string, rightStyle lipgloss.Style) string {
 		return sidebarLine(left, name, style, right, rightStyle, bg)
 	}
 
-	name := edge + bar + dim.Render(at.tree) + m.renderMarker(look, bg) + bg.Render(" ")
+	name := edge + bar + dim.Render(at.tree) + renderMarker(look, bg) + bg.Render(" ")
 	nameLine := func(more string) string {
 		switch {
 		case at.job != nil:
@@ -277,31 +284,29 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		e.folded = nameLine(fmt.Sprintf(" +%d", n))
 	}
 	if message := oneLine(w.Agent.Message); message != "" && w.Agent.Failed {
-		left := indent + bg.Render("  ")
-		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(left)-1, "…")
-		e.reason = line(left, message, bg.Foreground(t.Error), "", dim)
+		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(under)-1, "…")
+		e.reason = line(under, message, bg.Foreground(t.Error), "", dim)
 	}
 
-	branch := func(last bool) string {
-		if last && !at.leads {
-			return indent + dim.Render(treeLast+" ")
-		}
-		return indent + dim.Render(treeBranch+" ")
-	}
-	taskLine := func(task domain.Task, last bool) string {
-		style, since := bg, dim
+	taskLine := func(task domain.Task) string {
+		style, since := dim, ""
 		switch {
-		case task.Finished() && !task.Failed:
-			style = dim
-		case task.State == domain.AgentBlocked:
-			style = bg.Foreground(t.Warn).Bold(true)
-			since = style
+		case task.Failed:
+			style = bg
+		case task.State == domain.AgentBlocked && !task.Finished():
+			style, since = bg.Foreground(t.Warn).Bold(true), agentAge(task.Since, now)
 		}
-		return line(branch(last)+m.taskMarker(task, bg)+bg.Render(" "), taskName(task), style, agentAge(task.Since, now), since)
+		left := under + renderMarker(m.noteLook(task), bg) + bg.Render(" ")
+		room := sidebarWidth - lipgloss.Width(left) - 1
+		if since != "" {
+			room -= lipgloss.Width(since) + 1
+		}
+		// What sets subagents apart tends to come first, so the end goes.
+		return line(left, ansi.Truncate(visible(taskName(task)), room, "…"), style, since, style)
 	}
 	var open []domain.Task
-	for i, task := range w.Agent.Tasks {
-		e.tasks = append(e.tasks, taskLine(task, i == len(w.Agent.Tasks)-1))
+	for _, task := range w.Agent.Tasks {
+		e.tasks = append(e.tasks, taskLine(task))
 		if !task.Finished() || task.Failed {
 			open = append(open, task)
 		}
@@ -311,9 +316,9 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	if done > 1 {
 		e.counted = nil
 		for _, task := range open {
-			e.counted = append(e.counted, taskLine(task, false))
+			e.counted = append(e.counted, taskLine(task))
 		}
-		e.counted = append(e.counted, line(branch(true), fmt.Sprintf("%s %d done", doneMarker, done), dim, "", dim))
+		e.counted = append(e.counted, line(under, fmt.Sprintf("%s %d done", doneMarker, done), dim, "", dim))
 		e.count = e.counted
 	}
 	if done > sidebarDone {
@@ -327,7 +332,7 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		if taskRank(first) == rankBlocked {
 			style = bg.Foreground(t.Warn).Bold(true)
 		}
-		left := branch(true) + m.taskMarker(first, bg) + bg.Render(" ")
+		left := under + renderMarker(m.noteLook(first), bg) + bg.Render(" ")
 		text := ansi.Truncate(countTasks(open, done), sidebarWidth-lipgloss.Width(left)-1, "…")
 		e.count = []string{line(left, text, style, "", dim)}
 	}
@@ -344,18 +349,18 @@ func sidebarLine(left, name string, style lipgloss.Style, right string, rightSty
 	return fill(left+style.Render(shorten(name, room)), rightStyle.Render(right)+bg.Render(" "), bg)
 }
 
-func (m Model) taskMarker(task domain.Task, bg lipgloss.Style) string {
-	return m.renderMarker(taskLook(task, m), bg)
+// noteLook is the look of a subagent among agents. The marker of one at work is
+// for agents alone, which have a window to go to.
+func (m Model) noteLook(task domain.Task) agentLook {
+	look := taskLook(task, m)
+	if look.marker == workingMarker || look.marker == "" {
+		look.marker = " "
+	}
+	return look
 }
 
-// renderMarker spins the marker of one at work. Only that one moves, so motion
-// always means work is going on.
-func (m Model) renderMarker(look agentLook, bg lipgloss.Style) string {
-	marker := look.marker
-	if marker == workingMarker && m.animate {
-		marker = spinnerAt(m.now())
-	}
-	return bg.Foreground(look.color).Bold(look.bold).Render(marker)
+func renderMarker(look agentLook, bg lipgloss.Style) string {
+	return bg.Foreground(look.color).Bold(look.bold).Render(look.marker)
 }
 
 // oneLine has a message of several lines on one.
@@ -439,7 +444,7 @@ func (m Model) drawSidebar(scr uv.Screen) {
 
 type sidebarTickMsg struct{ due time.Time }
 
-// tickSidebar redraws when a spinner or an age in the sidebar, or the age on the
+// tickSidebar redraws when an age in the sidebar, or the age on the
 // frame of a waiting agent's window, next changes, and no sooner.
 func (m *Model) tickSidebar() tea.Cmd {
 	now := m.now()
@@ -452,15 +457,12 @@ func (m *Model) tickSidebar() tea.Cmd {
 			if !a.Active() || m.sessionX == 0 && a.State != domain.AgentBlocked {
 				return
 			}
-			if m.sessionX > 0 && m.animate && spins(a) {
-				if at := nextSpin(now); next.IsZero() || at.Before(next) {
-					next = at
-				}
-			}
 			ages := []time.Time{a.Since}
 			if m.sessionX > 0 {
 				for _, task := range a.Tasks {
-					ages = append(ages, task.Since)
+					if task.State == domain.AgentBlocked {
+						ages = append(ages, task.Since)
+					}
 				}
 			}
 			for _, since := range ages {

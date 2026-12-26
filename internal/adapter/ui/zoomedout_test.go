@@ -113,10 +113,10 @@ func TestZoomedOutShowsEveryAgentAndItsSubagents(t *testing.T) {
 	want := `
   floe
 ▌ • fix scroll                8m    Keeping the scroll position when a window is resized                      ⎇ fix/scroll
-  ├ • find the reset          2m
-  ├ ? check other panes       1m    Allow go test ./...?
-  ├ ✗ read the docs                 Out of tokens
-  └ ✓ list the callers
+      find the reset
+    ? check other panes       1m    Allow go test ./...?
+    ✗ read the docs                 Out of tokens
+    ✓ list the callers
 
   ? sidebar ages             22m    Bash command                                                              ⎇ ui/sidebar-ages
                                     make bench BASE=origin/main …
@@ -149,12 +149,12 @@ func TestZoomedOutFitsNarrowScreens(t *testing.T) {
 ▌ • fix scroll                       8m
 ▌   Keeping the scroll position when a…
 ▌   ⎇ fix/scroll
-  ├ • find the reset                 2m
-  ├ ? check other panes              1m
-  │   Allow go test ./...?
-  ├ ✗ read the docs
-  │   Out of tokens
-  └ ✓ list the callers
+      find the reset
+    ? check other panes              1m
+      Allow go test ./...?
+    ✗ read the docs
+      Out of tokens
+    ✓ list the callers
   ? sidebar ages                    22m
     Bash command
     make bench BASE=origin/main …
@@ -181,7 +181,7 @@ func TestZoomedOutColors(t *testing.T) {
 		want color.Color
 	}{
 		{2, "fix scroll", th.BarFg},
-		{3, "find the reset", th.BarFg},
+		{3, "find the reset", th.BarDim},
 		{4, "check other panes", th.Warn},
 		{5, "Out of tokens", th.Error},
 		{6, "list the callers", th.BarDim},
@@ -231,7 +231,7 @@ func TestZoomedOutAlwaysShowsTheChosenAgentAndCountsTheRest(t *testing.T) {
 					for _, l := range strings.Split(text, "\n") {
 						var some int
 						for _, arrow := range []string{"  ↑ ", "  ↓ ", "  "} {
-							if _, err := fmt.Sscanf(l, arrow+"%d more", &some); err == nil && !strings.Contains(l, treeLast) {
+							if _, err := fmt.Sscanf(l, arrow+"%d more", &some); err == nil && !strings.Contains(l, "subagents") {
 								counted += some
 								break
 							}
@@ -257,8 +257,8 @@ func TestZoomedOutCountsSubagentsWithoutRoom(t *testing.T) {
 	c.send(tea.WindowSizeMsg{Width: 60, Height: 10})
 	c.zoomOut()
 	// Room for the session, the agent and five more.
-	if text := c.text(); !strings.Contains(text, "├ • part 3") || strings.Contains(text, "part 4") ||
-		!strings.Contains(text, "└ 4 more") || !strings.Contains(text, "↓ 1 more") {
+	if text := c.text(); !strings.Contains(text, "      part 3") || strings.Contains(text, "part 4") ||
+		!strings.Contains(text, "      4 more subagents") || !strings.Contains(text, "↓ 1 more") {
 		t.Errorf("got:\n%s", text)
 	}
 }

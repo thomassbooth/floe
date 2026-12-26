@@ -436,37 +436,35 @@ func (m Model) zoomEntry(a zoomAgent, selected bool) zoomEntry {
 		}
 		e.own[i] = zoomPad(l, m.width, base)
 	}
-	for i, task := range a.Agent.Tasks {
-		e.tasks = append(e.tasks, m.zoomTask(a, task, i == len(a.Agent.Tasks)-1, cols, now))
+	for _, task := range a.Agent.Tasks {
+		e.tasks = append(e.tasks, m.zoomTask(a, task, cols, now))
 	}
 	e.more = func(n int) string {
-		return ground.Render(strings.Repeat(" ", barMargin)) + ground.Foreground(t.BarDim).Render(fmt.Sprintf("%s %d more", treeLast, n))
+		return ground.Render(strings.Repeat(" ", zoomText+2)) + ground.Foreground(t.BarDim).Render(fmt.Sprintf("%d more subagents", n))
 	}
 	return e
 }
 
-// zoomTask is a subagent, on a branch of the tree under its agent.
-func (m Model) zoomTask(a zoomAgent, task domain.Task, last bool, cols zoomColumns, now time.Time) []string {
+// zoomTask is a subagent, quieter than the agents as in the sidebar.
+func (m Model) zoomTask(a zoomAgent, task domain.Task, cols zoomColumns, now time.Time) []string {
 	base := m.barStyle()
-	dim := base.Foreground(m.theme.BarDim)
-	look := taskLook(task, m)
-	name, says, age := base, base.Foreground(look.color), ""
+	look := m.noteLook(task)
+	name, says, age := base.Foreground(m.theme.BarDim), base.Foreground(look.color), ""
 	switch {
 	case task.Failed:
-	case task.Finished():
-		name = dim
-	case task.State == domain.AgentBlocked:
+		name = base
+	case task.State == domain.AgentBlocked && !task.Finished():
 		name = says
-	}
-	if !task.Finished() {
 		age = agentAge(agentAt{on: a.on, WindowInfo: domain.WindowInfo{Agent: domain.Agent{Since: task.Since}}}.since(), now)
 	}
-	branch, trunk := treeBranch, "│"
-	if last {
-		branch, trunk = treeLast, " "
+	margin := base.Render(strings.Repeat(" ", zoomText))
+	left := cols.left - zoomText
+	room := left - 2
+	if age != "" {
+		room -= lipgloss.Width(age) + 1
 	}
-	margin := base.Render(strings.Repeat(" ", barMargin))
-	line := margin + dim.Render(branch+" ") + zoomName(visible(taskName(task)), look, name, dim, base, cols.left-zoomText, age)
+	text := ansi.Truncate(visible(taskName(task)), max(room, 0), "…")
+	line := margin + zoomName(text, look, name, says, base, left, age)
 
 	message := task.Message
 	if message == a.Agent.Message {
@@ -479,11 +477,11 @@ func (m Model) zoomTask(a zoomAgent, task domain.Task, last bool, cols zoomColum
 	if width == 0 {
 		width = max(m.width-zoomText-barMargin-1, 1)
 	}
-	text := says.Render(ansi.Truncate(zoomOneLine(message), width, "…"))
+	why := says.Render(ansi.Truncate(zoomOneLine(message), width, "…"))
 	if cols.says > 0 {
-		return zoomBeside(line, []string{text}, cols.left, cols.says, base)
+		return zoomBeside(line, []string{why}, cols.left, cols.says, base)
 	}
-	return []string{line, margin + dim.Render(trunk+"   ") + text}
+	return []string{line, margin + base.Render("  ") + why}
 }
 
 // zoomName is a marker and a name, with an age at the end of width.

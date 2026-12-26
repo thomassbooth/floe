@@ -162,7 +162,7 @@ What you see:
   how long it has waited on its bottom border. The one that `ctrl+b a` or
   `ctrl+b g` goes to next says so there.
 - `✓` marks an agent that finished while you were not looking, until you
-  look. `•` marks one at work, which in the sidebar spins. These marks are in the sidebar, or on the tabs of
+  look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
   windows when there is no sidebar.
 - `~` marks an agent that went quiet after some work while you were not
   looking, until you look. It is done or waiting for an answer: floe cannot
@@ -191,7 +191,7 @@ What you see:
 - `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
   under its session, in the order of the sidebar. Beside its name and for how long
   it has been so are what it asks, why it failed or else what it says it is doing or, after a `›`, what you last asked of it, its branch or directory, and
-  under it each of its subagents, the finished ones dimmed. A narrow terminal has
+  under it each of its subagents, dim as in the sidebar. A narrow terminal has
   these below each other. With too little room for all, the first and last lines
   count the agents left out, and the machines that are not connected are named at
   the bottom.
@@ -199,12 +199,13 @@ What you see:
   and the windows make room for it. Each session's agents are listed
   under its name, which has a color of its own and is bold for the session
   you are in, so an agent waiting elsewhere is in view too. Each has a line: its state as a colored marker,
-  its name and for how long it has been so. One at work has a spinner, or a plain
-  `•` with `animations off`, and one at rest is dim with a `○`. One that asks or went
+  its name and for how long it has been so. One at work has a
+  `•`, and one at rest is dim with a `○`. One that asks or went
   quiet is in bold and the color of a warning. A bar on
   the left marks the focused window. Under an agent that failed is the reason, and
-  under any agent are the subagents it started, as a small tree: `•` at
-  work, `?` asking, `✗` failed and `✓` finished. More than three finished ones are
+  under any agent are the subagents it started, dim and without a branch or a
+  time of their own, as they have no window to go to. `?` marks one that asks, in
+  the color of a warning, `✗` one that failed and `✓` one that finished. More than three finished ones are
   counted, such as `✓ 5 done`. With too little room for all that, the sidebar
   gives up the least useful lines first: agents at rest share one for each session, such
   as `4 idle`, then subagents are counted, then the blank lines between sessions
