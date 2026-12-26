@@ -10,8 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/adapter/hooks"
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/input"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
@@ -334,8 +338,9 @@ func requestWithin(client Server, cmd domain.Command, d time.Duration) domain.Re
 
 type serverConn struct {
 	client Server
-	// here is zero outside floe.
+	// here is zero outside floe, and where lost says why it is not known.
 	here     domain.PaneID
+	lost     error
 	watching bool
 }
 
@@ -361,8 +366,51 @@ func (a *App) connectServer() (*serverConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &serverConn{client: client, here: here}, nil
+	conn := &serverConn{client: client, here: here}
+	h, in, shared := sharedAgent()
+	if !shared {
+		return conn, nil
+	}
+	r := requestWithin(client, domain.FindConversation{Conversation: in}, msgTimeout)
+	switch {
+	case r.Err != nil:
+		client.Close()
+		return nil, r.Err
+	case len(r.Windows) == 1:
+		conn.here = r.Windows[0].Pane
+	default:
+		conn.here, conn.lost = 0, lostError(h)
+	}
+	return conn, nil
 }
+
+// sharedAgent returns the conversation that ran this command, if that was by a
+// process that several windows share. PaneEnv is then that of the window which
+// started it. Both have to say so: a window opened by such a command inherits the
+// variable, but not the process above.
+func sharedAgent() (hooks.Harness, domain.Conversation, bool) {
+	for _, h := range hooks.Harnesses() {
+		if h.Shared == nil || h.ConversationEnv == "" {
+			continue
+		}
+		id := os.Getenv(h.ConversationEnv)
+		if id == "" {
+			continue
+		}
+		if slices.ContainsFunc(process.Ancestors(os.Getpid()), func(p observed.Process) bool { return h.Shared(process.Args(p.PID)) }) {
+			return h, domain.Conversation{Kind: h.Name, ID: id}, true
+		}
+	}
+	return hooks.Harness{}, domain.Conversation{}, false
+}
+
+func lostError(h hooks.Harness) error {
+	return fmt.Errorf("floe does not know which window this %s is in, as its windows share one server. "+
+		"Name the window as SESSION:WINDOW where the command takes one. %s", harness.Product(h.Name), h.Unplaced)
+}
+
+// own is the window that the command runs in, or zero outside floe.
+func (c *serverConn) own() (domain.PaneID, error) { return c.here, c.lost }
 
 func (c *serverConn) Close() { c.client.Close() }
 
@@ -377,7 +425,7 @@ func (c *serverConn) resolve(target string) (domain.WindowInfo, []domain.WindowI
 	if err != nil {
 		return domain.WindowInfo{}, nil, err
 	}
-	w, err := script.ResolveTarget(target, windows, script.Place{Pane: c.here, Recent: recent})
+	w, err := script.ResolveTarget(target, windows, script.Place{Pane: c.here, Unknown: c.lost, Recent: recent})
 	if errors.Is(err, script.ErrEmptyTarget) {
 		err = usageErr(err)
 	}
@@ -405,7 +453,10 @@ func (c *serverConn) session(name string) (domain.SessionInfo, error) {
 // script aims cmd at the window target names, else this window, else
 // outside floe the focused window of the most recently used session.
 func (c *serverConn) script(target string, cmd domain.Command) domain.Result {
-	pane := c.here
+	pane, err := c.own()
+	if target == "" && err != nil {
+		return domain.Result{Err: err}
+	}
 	if target != "" {
 		w, _, err := c.resolve(target)
 		if err != nil {

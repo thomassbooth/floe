@@ -20,6 +20,9 @@ var ErrEmptyTarget = errors.New("the target is empty, as when a shell variable i
 type Place struct {
 	// Pane is zero outside floe.
 	Pane domain.PaneID
+	// Unknown is why it is not known where the script runs, if it is not. Only a
+	// target that names its session can be found then.
+	Unknown error
 	// Recent is the session a bare window belongs to outside floe.
 	Recent domain.SessionID
 }
@@ -39,6 +42,9 @@ func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain
 		return domain.WindowInfo{}, ErrEmptyTarget
 	}
 	if target == "." {
+		if at.Unknown != nil {
+			return domain.WindowInfo{}, at.Unknown
+		}
 		if at.Pane == 0 {
 			return domain.WindowInfo{}, errors.New("not inside floe, so there is no window to act on; name one as SESSION:WINDOW")
 		}
@@ -53,7 +59,7 @@ func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain
 	// A session or window name may itself hold a colon, so try every
 	// split and keep the ones that name a window.
 	var found []domain.WindowInfo
-	split := false
+	split, here := false, false
 	for i := range len(target) {
 		if target[i] != ':' {
 			continue
@@ -62,6 +68,7 @@ func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain
 		session, window := target[:i], target[i+1:]
 		if session == "" {
 			// ":2" is window 2 of this session, as tmux reads it.
+			here = true
 			found = append(found, inHere(window, windows, at)...)
 			continue
 		}
@@ -73,6 +80,9 @@ func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain
 	found = dedup(found)
 	switch len(found) {
 	case 0:
+		if at.Unknown != nil && (here || !split) {
+			return domain.WindowInfo{}, at.Unknown
+		}
 		return domain.WindowInfo{}, fmt.Errorf("%q: %w", target, ErrNoTarget)
 	case 1:
 		return found[0], nil
@@ -86,6 +96,9 @@ func ResolveTarget(target string, windows []domain.WindowInfo, at Place) (domain
 
 // inHere looks in the script's own session, or else the most recent one.
 func inHere(window string, windows []domain.WindowInfo, at Place) []domain.WindowInfo {
+	if at.Unknown != nil {
+		return nil
+	}
 	session := at.Recent
 	for _, w := range windows {
 		if at.Pane != 0 && w.Pane == at.Pane {

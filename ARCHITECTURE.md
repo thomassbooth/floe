@@ -1264,8 +1264,17 @@ The terminal adapter takes the conversation from what the agent's window prints
   with that token (`terminal/resume.go`). floe gives each pane a token of its own
   and runs none of these commands. Codex (0.176 on) reports `codex resume ID`, but
   only between turns, and only if that would bring back the same settings:
-  `tui/src/app/terminal_resume.rs` in openai/codex. It takes it back on `/new`.
+  `tui/src/app/terminal_resume.rs` in openai/codex. It never does with full access to the
+  disk or a `CODEX_HOME` other than `~/.codex`. It takes it back on `/new`.
 - Codex's title can hold the ID, cut to 29 characters, if the user asks for that.
+
+The commands that a shared server's agents run have the wrong `FLOE_PANE` too. So
+`connectServer` (`adapter/cli/commands.go`) goes by the conversation, which Codex puts in
+`CODEX_THREAD_ID` (`Harness.ConversationEnv`), once a process above is such a server, and asks
+for its window with `FindConversation`. A subagent's ID is that of its own
+conversation, so its parent's window is found by `hasChild`. If no window is known,
+`serverConn.own` fails, and so does whatever needs the window. An agent that starts
+another gets it without the server (`Harness.Alone`), as a job can end in the first turn.
 
 While the window of an agent says nothing, though it did before, its reports no
 longer reach it. Its screen then decides at once, as for an agent without hooks

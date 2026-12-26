@@ -29,7 +29,7 @@ var (
 		domain.CloseWindow{}, domain.SendKey{}, domain.SendMouse{},
 		domain.Paste{}, domain.MinimizeWindow{}, domain.RestoreMinimized{},
 		domain.TogglePin{}, domain.RenameWindow{}, domain.Scripted{},
-		domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.ListSessions{},
+		domain.ObserveAgent{}, domain.DescribeAgent{}, domain.ListWindows{}, domain.FindConversation{}, domain.ListSessions{},
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{},
 		domain.PromptAgent{}, domain.FollowSteps{}, domain.Watch{}, domain.AnswerAgent{}, domain.AnswerPassed{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{}, domain.PastAgents{},

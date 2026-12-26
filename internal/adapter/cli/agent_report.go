@@ -45,21 +45,25 @@ func (a *App) reportAgent(args []string) error {
 	if err != nil {
 		return usageErr(fmt.Errorf("agent report: %w", err))
 	}
-	pane, err := currentPane()
+	now := time.Now()
+	conn, err := a.connectServer()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	pane, err := conn.own()
 	if err != nil {
 		return err
 	}
 	if pane == 0 {
 		return fmt.Errorf("agent report only works inside a floe window (%s is not set)", PaneEnv)
 	}
-	now := time.Now()
-	client, err := a.opts.Dial()
-	if err != nil {
-		return err
+	above := process.Ancestors(os.Getpid())
+	if _, _, shared := sharedAgent(); shared {
+		above = nil // none of them is the window's own
 	}
-	defer client.Close()
-	said := []observed.Observation{saidOf(stateClaim(state, *message), *kind, pane, now, process.Ancestors(os.Getpid()))}
-	return requestWithin(client, domain.ObserveAgent{Pane: pane, Observations: said}, msgTimeout).Err
+	said := []observed.Observation{saidOf(stateClaim(state, *message), *kind, pane, now, above)}
+	return requestWithin(conn.client, domain.ObserveAgent{Pane: pane, Observations: said}, msgTimeout).Err
 }
 
 // saidOf puts a state that an agent reports in the words of its lifecycle. Any
@@ -99,10 +103,14 @@ func (a *App) describeAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	if conn.here == 0 {
+	from, err := conn.own()
+	if err != nil {
+		return err
+	}
+	if from == 0 {
 		return fmt.Errorf("agent describe only works inside a floe window (%s is not set)", PaneEnv)
 	}
-	return requestWithin(conn.client, domain.DescribeAgent{Pane: conn.here, Text: rest[0]}, msgTimeout).Err
+	return requestWithin(conn.client, domain.DescribeAgent{Pane: from, Text: rest[0]}, msgTimeout).Err
 }
 
 var (

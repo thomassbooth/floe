@@ -123,13 +123,21 @@ Codex shares one background server between its windows, whose hooks say which
 conversation they are about but not which window. From 0.176, Codex tells the
 terminal which conversation its window shows, so floe matches the two. It
 does so only once a conversation's first turn is over, and not at all if Codex was
-started with settings that `codex resume` would not bring back, such as `--yolo`, or
-over ssh. Until then floe goes by the screen, which does not show subagents, and
+started with settings that `codex resume` would not bring back, such as `--yolo`, has
+full access to the disk, uses a `CODEX_HOME` of your own, or runs over ssh. Until then floe goes by the screen, which does not show subagents, and
 what Codex asks has to be answered in its window: floe does not guess which of
 your windows a command is from. To have it know from the start, type `/title` in
 Codex and add "Thread ID". floe leaves the ID out of the window's name, but other
 terminals show it. `codex --no-daemon` has no such server, so floe knows from the
 start there too.
+
+The commands that Codex runs come from that server as well. floe finds their
+window by their conversation, so `floe rename-window` or `floe job done` acts on the window
+of the Codex that ran it. Until the window is known, such a command is refused rather
+than act on another one; those that name a window in full, such as `floe read -t main:2`, or
+need none still work. So that a helper can end its job in its first turn, `floe agent start`
+adds `--no-daemon` to a Codex that another agent starts. That one cannot be followed by
+Codex's remote control. A Codex you start yourself is left as it is.
 
 What each of the other agents tells floe, where its hooks or plugin go and which
 version it takes is in [docs/agents.md](agents.md). Some of them

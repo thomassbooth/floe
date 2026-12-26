@@ -225,3 +225,89 @@ func TestAnswerCodexOnlyWhereItsWindowIsKnown(t *testing.T) {
 		t.Fatalf("the first window shows\n%s", got)
 	}
 }
+
+// The commands that Codex runs have the environment of its shared server too, so
+// they went to the window that started it, whichever they came from.
+func TestTheCommandsOfCodexsServerActOnTheirOwnWindow(t *testing.T) {
+	t.Parallel()
+	const one, two = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca"
+	for _, startedIn := range []string{"1", ""} {
+		t.Run("started in "+startedIn, func(t *testing.T) {
+			tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+			tm.leaveWindow()
+			tm.waitPrompts(1)
+			tm.typeLine(playerProgram(t, "codex") + " " + plainPlayer)
+			tm.waitUntil("a second codex", func(s string) bool { return strings.Count(s, "ready") == 2 })
+			tm.startCodexServer(startedIn)
+			floe := func(thread string, args ...string) playerReply {
+				t.Helper()
+				return tm.tryPlay(serverPlayer, playerRequest{Args: args, Thread: thread})
+			}
+
+			// Until a window shows the conversation, no command guesses.
+			for _, args := range [][]string{
+				{"rename-window", "lost"}, {"agent", "describe", "Lost"}, {"agent", "report", "blocked"},
+				{"job", "done", "Lost"}, {"new-window", "--no-focus"}, {"read"}, {"read", "-t", "2"},
+				{"kill-window"}, {"agent", "start", "--", "sh"}, {"send-keys", "-t", "1:1", "x"},
+			} {
+				if r := floe(two, args...); !r.Failed || !strings.Contains(r.Err, "which window this Codex is in") {
+					t.Errorf("%v: %+v", args, r)
+				}
+			}
+			for _, args := range [][]string{{"read", "-t", "1:2"}, {"agent", "list", "--json"}, {"ls"}} {
+				if r := floe(two, args...); r.Failed {
+					t.Errorf("%v needs no window of its own: %+v", args, r)
+				}
+			}
+
+			tm.does(2, "shows "+two)
+			tm.waitUntil("the second window to be known", func(string) bool {
+				return !floe(two, "agent", "describe", "Fixing the second").Failed
+			})
+			if r := floe(two, "rename-window", "second"); r.Failed {
+				t.Fatalf("%+v", r)
+			}
+			tm.waitFor(" 2 second ")
+			tm.does(1, "shows "+one)
+			tm.waitUntil("the first window to be known", func(string) bool { return !floe(one, "rename-window", "first").Failed })
+			tm.waitFor(" 1 first ")
+			tm.waitFor(" 2 second ")
+
+			// A subagent has a conversation of its own.
+			tm.serverHook(two, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+			tm.serverHook(two, `{"hook_event_name":"SubagentStart","turn_id":"k-t1","agent_id":"k1","agent_type":"default"}`)
+			tm.waitUntil("the subagent to be known", func(string) bool { return !floe("k1", "rename-window", "by the kid").Failed })
+			tm.waitFor(" 2 by the kid ")
+		})
+	}
+}
+
+// A helper's job is often done in its first turn, before a shared server's
+// commands can be told apart, so it gets a Codex to itself.
+func TestACodexThatAnAgentStartsHasNoSharedServer(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	codex := func(name, help string) string {
+		path := filepath.Join(dir, name, "codex")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeProgram(t, path, "#!/bin/sh\n[ \"$1\" = --help ] && { echo '"+help+"'; exit; }\necho \"given:$*:\"\nsleep 600\n")
+		return path
+	}
+	recent, old := codex("recent", "  --no-daemon"), codex("old", "  --search")
+	tm := startPlayer(t, "claude", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	starts := func(want string, start func(args ...string) string, args ...string) {
+		t.Helper()
+		target := strings.TrimSpace(start(append([]string{"agent", "start", "--no-focus", "--"}, args...)...))
+		tm.waitUntil(want, func(string) bool { return strings.Contains(tm.mustFloe("read", "-t", target), want) })
+	}
+	agent := func(args ...string) string { return tm.play("1", playerRequest{Args: args}) }
+	tm.waitStatusOf("1:1", "claude")
+	starts("given:--no-daemon -m gpt:", agent, recent, "-m", "gpt")
+	starts("given:--no-daemon:", agent, recent, "--no-daemon")
+	starts("given:--remote unix://:", agent, recent, "--remote", "unix://")
+	starts("given:-m gpt:", agent, old, "-m", "gpt")
+	starts("given:-m gpt:", func(args ...string) string { return tm.mustFloe(args...) }, recent, "-m", "gpt")
+}

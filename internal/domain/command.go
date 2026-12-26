@@ -301,6 +301,11 @@ type DescribeAgent struct {
 // recently used session, in Result.Session.
 type ListWindows struct{}
 
+// FindConversation asks for the window of the agent in a conversation, in
+// Result.Windows, which is empty while no window is known to show it. A
+// subagent's is that of the agent it works for.
+type FindConversation struct{ Conversation Conversation }
+
 // CreateWindow opens a window for a script: with Split the Side half of
 // window ID, otherwise floating. It runs Program in Dir, defaulting to the
 // split or focused window's directory, and closes when Program exits.
@@ -485,6 +490,7 @@ func (Scripted) command()         {}
 func (ObserveAgent) command()     {}
 func (DescribeAgent) command()    {}
 func (ListWindows) command()      {}
+func (FindConversation) command() {}
 func (CreateWindow) command()     {}
 func (SendKeys) command()         {}
 func (RunCommand) command()       {}

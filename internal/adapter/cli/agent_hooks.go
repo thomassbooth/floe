@@ -204,7 +204,9 @@ func (a *App) agentStatus(args []string) error {
 			return err
 		}
 		statusLine("server", "running, "+count(len(activeOnly(windows)), "agent", "agents"))
-		if here != 0 {
+		if here = conn.here; conn.lost != nil {
+			statusLine("this window", conn.lost.Error())
+		} else if here != 0 {
 			if w, err := script.ResolveTarget(".", windows, script.Place{Pane: here, Recent: recent}); err == nil {
 				what := "no agent"
 				if w.Agent.Active() {
@@ -214,7 +216,7 @@ func (a *App) agentStatus(args []string) error {
 			}
 		}
 	}
-	if here == 0 {
+	if here == 0 && (conn == nil || conn.lost == nil) {
 		statusLine("this window", "none, not run inside floe")
 	}
 

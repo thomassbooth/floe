@@ -45,6 +45,12 @@ func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService
 	}
 }
 
+// hasChild reports whether an agent in the pane has a live child that its harness
+// calls id.
+func (l *lifeService) hasChild(pane domain.PaneID, id string) bool {
+	return id != "" && slices.ContainsFunc(l.life.AllIn(paneWindow(pane)), func(a agent.ID) bool { return l.life.ChildID(a) == id })
+}
+
 // observe reports whether anything came of the observations.
 func (l *lifeService) observe(observations []observed.Observation) (news bool) {
 	for _, o := range observations {

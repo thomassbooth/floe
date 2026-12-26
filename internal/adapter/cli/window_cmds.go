@@ -167,7 +167,11 @@ func (a *App) openWindow(name string, args []string, split bool, side domain.Dir
 // window it names; with no target, this session or the most recently used.
 func (c *serverConn) inSession(target string, cmd domain.Command) domain.Result {
 	if target == "" {
-		return Request(c.client, domain.Scripted{Pane: c.here, Command: cmd})
+		here, err := c.own()
+		if err != nil {
+			return domain.Result{Err: err}
+		}
+		return Request(c.client, domain.Scripted{Pane: here, Command: cmd})
 	}
 	if s, err := c.session(target); err == nil {
 		return Request(c.client, domain.Scripted{Session: s.ID, Command: cmd})

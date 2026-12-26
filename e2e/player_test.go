@@ -75,6 +75,8 @@ var playerNames = []string{"claude", "codex", "gemini", "aider", "opencode", "ki
 type playerRequest struct {
 	Kind, Input string
 	Args        []string
+	// Thread is the conversation that floe with Args is run in, as Codex says it.
+	Thread string
 	// Shell has a shell that is gone at once run floe.
 	Shell   bool
 	Dir     string
@@ -182,6 +184,9 @@ func (p *player) answer(r playerRequest) playerReply {
 		cmd = exec.Command("sh", append([]string{"-c", `"$FLOE_BIN" "$@"; exit $?`, "sh"}, r.Args...)...)
 	}
 	cmd.Dir = r.Dir
+	if r.Thread != "" {
+		cmd.Env = append(os.Environ(), "CODEX_THREAD_ID="+r.Thread)
+	}
 	return outcome(cmd)
 }
 

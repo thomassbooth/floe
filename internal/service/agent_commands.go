@@ -67,6 +67,19 @@ func (s *Service) followPrompt(client domain.ClientID, pane domain.PaneID, typed
 	return true
 }
 
+func (s *Service) findConversation(c domain.Conversation) (res domain.Result) {
+	pane := s.place.of(talk{c.Kind, c.ID})
+	for _, w := range s.server.Windows() {
+		if pane == 0 && w.Agent.Kind == c.Kind && s.life.hasChild(w.Pane, c.ID) {
+			pane = w.Pane
+		}
+		if pane != 0 && w.Pane == pane {
+			res.Windows = append(res.Windows, w)
+		}
+	}
+	return res
+}
+
 func (s *Service) describeAgent(c domain.DescribeAgent) error {
 	sess, ok := s.server.SessionForPane(c.Pane)
 	if !ok {
