@@ -43,6 +43,8 @@ type Options struct {
 	// Dial never starts a server. Without one it fails with NotRunning.
 	Dial       func() (Server, error)
 	NotRunning error
+	// Apart reports whether a sandbox hides what this process descends from.
+	Apart func() bool
 	// DialOrStart starts a server if there is none.
 	DialOrStart func() (Server, error)
 	// Attach shows a session in this terminal until it is detached. first

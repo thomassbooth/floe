@@ -78,7 +78,9 @@ type playerRequest struct {
 	// Thread is the conversation that floe with Args is run in, as Codex says it.
 	Thread string
 	// Shell has a shell that is gone at once run floe.
-	Shell   bool
+	Shell bool
+	// Apart runs it with process IDs of its own, as Codex's sandbox does on Linux.
+	Apart   bool
 	Dir     string
 	Do, Run string
 
@@ -182,6 +184,9 @@ func (p *player) answer(r playerRequest) playerReply {
 	cmd := exec.Command(os.Getenv("FLOE_BIN"), r.Args...)
 	if r.Shell {
 		cmd = exec.Command("sh", append([]string{"-c", `"$FLOE_BIN" "$@"; exit $?`, "sh"}, r.Args...)...)
+	}
+	if r.Apart {
+		cmd = exec.Command("unshare", append([]string{"--map-current-user", "--pid", "--fork", "--mount-proc", os.Getenv("FLOE_BIN")}, r.Args...)...)
 	}
 	cmd.Dir = r.Dir
 	if r.Thread != "" {

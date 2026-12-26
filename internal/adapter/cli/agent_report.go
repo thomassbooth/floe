@@ -59,7 +59,7 @@ func (a *App) reportAgent(args []string) error {
 		return fmt.Errorf("agent report only works inside a floe window (%s is not set)", PaneEnv)
 	}
 	above := process.Ancestors(os.Getpid())
-	if _, _, shared := sharedAgent(); shared {
+	if _, _, shared := a.sharedAgent(); shared {
 		above = nil // none of them is the window's own
 	}
 	said := []observed.Observation{saidOf(stateClaim(state, *message), *kind, pane, now, above)}
