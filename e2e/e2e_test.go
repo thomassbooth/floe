@@ -58,6 +58,10 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+	home = filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0o755); err != nil {
+		panic(err)
+	}
 	code := m.Run()
 	if err := checkNoServers(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -145,6 +149,10 @@ type options struct {
 	args    []string
 }
 
+// home is every test's home directory unless it has one of its own, so that
+// none can reach the settings of whoever runs the tests.
+var home string
+
 func launchWith(t *testing.T, o options) *term {
 	t.Helper()
 	w, h, shell := o.w, o.h, o.shell
@@ -194,6 +202,7 @@ func launchWith(t *testing.T, o options) *term {
 	}
 	env = append(env,
 		"ENV="+profile,
+		"HOME="+home,
 		"SHELL="+shell,
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",

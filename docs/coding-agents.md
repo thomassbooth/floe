@@ -85,8 +85,9 @@ install again to add those for subagents, permission and interrupts.
 Before floe can answer OpenCode, Kilo Code or OMP, that has to be run again for
 each, as in `floe agent install opencode`. Restart Kilo Code and OMP after it.
 
-The install also adds floe's skill for Claude Code, in
-`skills/floe/SKILL.md` beside its settings. With it, Claude Code in a floe
+The install also adds floe's skill, a guide that teaches an agent to use floe. For
+Claude Code it is in `skills/floe/SKILL.md` beside its settings, and for most others
+in `~/.agents/skills/floe`, [which they share](agents.md#floes-skill). With it, an agent in a floe
 window names its window after its task, in a word or two you see in the
 title, the tab and the sidebar, and runs dev servers, watchers and long
 builds in windows of their own, where you can see and stop them, without
@@ -97,7 +98,8 @@ a window of its own, and shares work out as [jobs](scripting.md#jobs). Say
 "subagents" to have it use its own instead. It passes on
 your answer to another agent's question only when you give it one, and never
 answers for permission. So that it does not forget, the hooks remind
-it of its window's name with each prompt you send.
+Claude Code of its window's name with each prompt you send. Other agents get no such
+reminder yet, so they may forget to name theirs.
 
 Each prompt also tells Claude Code which other agents work in the same git
 repository, its worktrees included: their window, status, branch, running

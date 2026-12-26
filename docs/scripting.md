@@ -111,7 +111,7 @@ by the changes of its state.
 says, so one agent can ask another what it knows. An agent that is asked by
 another is told who asks, that it is not you, and to change nothing for it. It cannot
 ask others until it has answered, so agents never wait for each other in a circle.
-Claude Code's skill has it ask questions on its own when another agent would know, but give
+Floe's skill has an agent ask questions on its own when another would know, but give
 others work only if you say so. An agent whose hooks do not hand over what it said
 has the text on its screen printed instead, and a line on stderr says so.
 [Which do](agents.md#asking-an-agent) is listed for each.

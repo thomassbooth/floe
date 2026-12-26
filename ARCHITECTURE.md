@@ -678,9 +678,12 @@ newer events the version that added them, and install and status run
 When that gives no answer, newer events are not added, but those already there
 stay and count as current. After a downgrade, install takes them out.
 
-`floe agent install claude` also writes floe's skill for Claude Code,
-`adapter/hooks/claude_skill.md`, which is built into the binary, to
-`skills/floe/SKILL.md` beside Claude Code's settings. A mark in the file
+`floe agent install` also writes floe's skill, `adapter/hooks/skill.md`, which is
+built into the binary. It goes to `~/.agents/skills/floe`, which most agents read,
+unless the agent's `skillDir` says otherwise, as Claude Code's does. These are plain
+files with the same text, not links to one: links are one more thing to go wrong in
+someone's dotfiles. The cost is that MastraCode, which reads both directories, refuses
+to load a skill by a name that it finds twice. A mark in the file
 says it is floe's, so a later install replaces it and uninstall removes it
 while a file of someone else's by that name is left alone
 (`adapter/hooks/skill.go`).
