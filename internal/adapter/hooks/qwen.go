@@ -23,6 +23,7 @@ var qwen = Harness{
 Outside floe the hooks do nothing.
 `,
 	Read:    readQwen,
+	Shared:  qwenShared,
 	Between: qwenSupervisor,
 }
 
@@ -33,6 +34,7 @@ var qwenHooks = hookFile{
 		"PreToolUse",
 		"PostToolUse",
 		"PostToolUseFailure",
+		"PermissionDenied",
 		"Notification",
 		"SubagentStart",
 		"SubagentStop",
@@ -41,6 +43,12 @@ var qwenHooks = hookFile{
 		"SessionEnd",
 	},
 	command: quietHook(harness.Qwen),
+}
+
+// qwenShared is for a Qwen Code that qwen serve, a channel or an editor runs to
+// hold the sessions of their clients, none of which is the window's own.
+func qwenShared(args []string) bool {
+	return slices.Contains(args, "--acp") || slices.Contains(args, "--experimental-acp")
 }
 
 // qwenSupervisor reports whether a process only sees to it that a hook is run to
@@ -84,6 +92,7 @@ func readQwen(data []byte) (Report, error) {
 	case "SubagentStop":
 		if in.AgentID != "" {
 			say(observed.Ended{Reason: agent.Finished})
+			in.sayOver(&r)
 		}
 	case "PreToolUse":
 		say(observed.Settled{Request: qwenDialog})
@@ -91,7 +100,8 @@ func readQwen(data []byte) (Report, error) {
 		if in.ToolName == "agent" {
 			say(observed.ChildAnnounced{Details: in.childDetails(call)})
 		}
-	case "PostToolUse", "PostToolUseFailure":
+	case "PostToolUse", "PostToolUseFailure", "PermissionDenied":
+		// The last is of a call that Qwen Code refused by itself, which never runs.
 		say(observed.ToolEnded{Call: call})
 	case "Notification":
 		switch in.NotificationType {
@@ -148,6 +158,26 @@ func (in qwenInput) childDetails(call agent.ToolCallID) observed.Details {
 	return observed.Details{
 		Call: call, Kind: t.Kind, About: t.About,
 		Background: in.AgentID == "" && (t.Background == nil || *t.Background),
+	}
+}
+
+// sayOver ends the subagents that a hook lists as over. One that is stopped runs
+// no hook of its own, and while the main agent rests no other tells. Those the
+// list leaves out may run on: it is not known always to have had the ones in
+// the foreground.
+func (in qwenInput) sayOver(r *Report) {
+	var tasks []struct{ ID, Status string }
+	_ = json.Unmarshal(in.BackgroundTasks, &tasks)
+	for _, t := range tasks {
+		why, over := map[string]agent.ExitReason{
+			"completed": agent.Finished, "failed": agent.Crashed, "cancelled": agent.Stopped,
+		}[t.Status]
+		if !over || t.ID == "" || t.ID == in.AgentID {
+			continue
+		}
+		who := r.Who
+		who.Child = t.ID
+		r.Observations = append(r.Observations, observed.Observation{Who: who, What: observed.Ended{Reason: why}})
 	}
 }
 

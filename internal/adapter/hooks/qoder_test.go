@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -50,6 +51,14 @@ func TestWhatQoderSaysShowsWhatItDoes(t *testing.T) {
 			[]string{qoderPrompt, form("dialog"), form("response")},
 			[]string{working, "input turn 1", working},
 		},
+		"a form that is filled in elsewhere, as its server then says": {
+			[]string{qoderPrompt, form("dialog"), form("complete")},
+			[]string{working, "input turn 1", working},
+		},
+		"a turn that ran out of steps, or was stopped for a call refused again": {
+			[]string{qoderPrompt, ends("max_turns"), qoderPrompt, qoderPre, qoderAsks, ends("repeated_tool_call_denied")},
+			[]string{working, idle, "working turn 2", "permission turn 2", "idle turn 2"},
+		},
 		"an interrupt": {
 			[]string{qoderPrompt, qoderPre, qoderAsks, ends("abort"), qoderPrompt},
 			[]string{working, "permission turn 1", idle, "working turn 2"},
@@ -83,9 +92,16 @@ func TestQoderSaysNoMoreThanIsSo(t *testing.T) {
 	saysNothing(t, qoder,
 		"{}",
 		`{`+qoderBase+`,"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{}}`,
-		strings.Replace(qoderAsks, "permission_prompt", "elicitation_complete", 1),
+		strings.Replace(qoderAsks, "permission_prompt", "auth_success", 1),
 		qoderSubTool,
 	)
+	// As qodercli 1.2.6 counts them itself.
+	for reason, want := range map[string]agent.TurnState{"max_turns": agent.Completed, "repeated_tool_call_denied": agent.Interrupted, "new": agent.EndUnknown} {
+		r, err := readQoder([]byte(strings.Replace(qoderEnds, "end_turn", reason, 1)))
+		if err != nil || len(r.Observations) != 1 || r.Observations[0].What != (observed.TurnEnded{How: want}) {
+			t.Errorf("%s: %+v, %v", reason, r.Observations, err)
+		}
+	}
 	r, err := readQoder([]byte(qoderQuestion))
 	if err != nil || r.Dir != "/src" || r.Observations[0].What.(observed.Asked).Text != "Which tests?" {
 		t.Errorf("%+v, %v", r, err)

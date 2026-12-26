@@ -2,8 +2,12 @@ package hooks
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/agent"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 // Shaped as the source of QwenLM/qwen-code at ea2b7be1 (0.31.0) sends them, in
@@ -28,6 +32,14 @@ const (
 func TestWhatQwenSaysShowsWhatItDoes(t *testing.T) {
 	const idle, working, child = "idle turn 1", "working turn 1", ", Survey the tests "
 	busy := strings.Replace(qwenStop, `"background_tasks":[]`, `"background_tasks":[{"id":"Explore-call_2","status":"running","agent_type":"Explore","started_at":"x"}]`, 1)
+	other := func(hook string) string { return strings.ReplaceAll(hook, "call_2", "call_3") }
+	// tasks has a hook list the two subagents as Qwen Code 0.32.0 does, in the
+	// foreground or not.
+	tasks := func(hook, first, second string) string {
+		return strings.Replace(hook, `"background_tasks":[]`, `"background_tasks":[`+
+			`{"id":"Explore-call_2","status":"`+first+`","agent_type":"Explore","started_at":"x","description":"Survey the tests"},`+
+			`{"id":"Explore-call_3","status":"`+second+`","agent_type":"Explore","started_at":"x","description":"Survey the tests"}]`, 1)
+	}
 	for name, c := range map[string]struct{ hooks, want []string }{
 		"a tool that needs permission": {
 			[]string{qwenStart, qwenRests, qwenPrompt, qwenAsks, qwenPre, qwenPost, qwenStop, qwenRests},
@@ -57,6 +69,16 @@ func TestWhatQwenSaysShowsWhatItDoes(t *testing.T) {
 			[]string{qwenPrompt, qwenAgent, qwenSubStart, qwenStop},
 			[]string{working, working + child + working, idle + child + "exited turn 1"},
 		},
+		"a subagent stopped while the main agent rests, which the end of another tells": {
+			[]string{qwenPrompt, qwenAgent, qwenSubStart, other(qwenAgent), other(qwenSubStart),
+				tasks(qwenStop, "running", "running"), tasks(other(qwenSubStop), "cancelled", "running")},
+			[]string{working, working + child + working, working + child + working + child + working,
+				idle + child + working + child + working, idle + child + "exited turn 1" + child + "exited turn 1"},
+		},
+		"a subagent that ends beside one in the foreground": {
+			[]string{qwenPrompt, qwenAgent, qwenSubStart, other(qwenAgent), other(qwenSubStart), tasks(other(qwenSubStop), "running", "completed")},
+			[]string{working, working + child + working, working + child + working + child + working, working + child + working + child + "exited turn 1"},
+		},
 		"a subagent in the foreground, cut short": {
 			[]string{qwenPrompt, strings.Replace(qwenAgent, `"prompt":"Look"`, `"run_in_background":false`, 1), qwenSubStart, qwenRests},
 			[]string{working, working + child + working, idle + child + "exited turn 1"},
@@ -77,6 +99,53 @@ func TestQwenSaysNoMoreThanIsSo(t *testing.T) {
 		strings.Replace(qwenAsks, "permission_prompt", "auth_success", 1),
 		strings.Replace(qwenStop, `"session_id"`, `"agent_id":"k","session_id"`, 1),
 	)
+}
+
+// In automatic mode a call can be refused for the user, after PreToolUse and with
+// no PostToolUse. It must not stay open: floe answers a dialog only if it can tell
+// which open call it is for.
+func TestACallThatQwenRefusesItselfIsOver(t *testing.T) {
+	// Both IDs are the model's here, as packages/core/src/core/coreToolScheduler.ts
+	// of 0.32.0 has it.
+	const denied = `{` + qwenBase + `,"hook_event_name":"PermissionDenied","tool_name":"run_shell_command","tool_input":{"command":"make"},"tool_use_id":"call_1","tool_call_id":"call_1","reason":"classifier_blocked"}`
+	began, err := readQwen([]byte(qwenPre))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := readQwen([]byte(denied))
+	if err != nil || len(r.Observations) != 1 || r.Call != nil {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	var call agent.ToolCallID
+	for _, o := range began.Observations {
+		if b, ok := o.What.(observed.ToolBegan); ok {
+			call = b.Call
+		}
+	}
+	if got := r.Observations[0].What; call == "" || got != (observed.ToolEnded{Call: call}) {
+		t.Errorf("%+v ends another call than %q", got, call)
+	}
+	if !slices.Contains(qwenHooks.events, "PermissionDenied") {
+		t.Error("no hook is installed for it")
+	}
+}
+
+func TestQwenServingOthersIsNoWindowsOwn(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"node", "/lib/qwen-code/cli-entry.js"}, false},
+		{[]string{"node", "/lib/qwen-code/cli-entry.js", "-p", "what is --acp"}, false},
+		// As qwen serve, a channel and an editor start it, in 0.32.0.
+		{[]string{"node", "--max-old-space-size=8192", "/lib/qwen-code/cli-entry.js", "--acp"}, true},
+		{[]string{"qwen", "--acp", "--model", "qwen3"}, true},
+		{[]string{"qwen", "--experimental-acp"}, true},
+	} {
+		if got := qwen.Shared(tc.args); got != tc.want {
+			t.Errorf("%q: %v", tc.args, got)
+		}
+	}
 }
 
 func TestQwensHooksComeAndGo(t *testing.T) {

@@ -124,9 +124,11 @@ func readQoder(data []byte) (Report, error) {
 		// It comes after the two above, and alone when a turn is interrupted.
 		how := agent.EndUnknown
 		switch in.Reason {
-		case "end_turn":
+		case "end_turn", "max_turns":
 			how = agent.Completed
-		case "abort":
+		case "abort", "repeated_tool_call_denied":
+			// The other is of a call that the user refused and it made again, which
+			// Qoder CLI counts as their stopping it.
 			how = agent.Interrupted
 		case "error":
 			how = agent.Failed
@@ -148,7 +150,8 @@ func (in qoderInput) dialog() observed.Claim {
 	switch {
 	case in.NotificationType == "elicitation_dialog":
 		return observed.Asked{Request: qoderForm, Kind: agent.Input, Text: in.Message}
-	case in.NotificationType == "elicitation_response":
+	case in.NotificationType == "elicitation_response", in.NotificationType == "elicitation_complete":
+		// The server tells of one that was filled in elsewhere, as in a browser.
 		return observed.Settled{Request: qoderForm}
 	case in.NotificationType != "permission_prompt":
 		return nil
