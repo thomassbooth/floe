@@ -998,8 +998,9 @@ rests. Codex's (0.180.0):
 - No hook runs at the end of a turn that fails. `PostModelRequest` comes after
   each request to the model, and says when one failed, but not whether Codex
   makes it again, nor does the error's text. So a failed request only marks the
-  prompt `EndUnsaid`: from then on a screen at rest ends the turn, as for an
-  agent that does not say when it stops. That end is not known to be a failure.
+  prompt `EndUnsaid`: for the rest of that turn a screen at rest ends it, as for
+  an agent that does not say when it stops. That end is not known to be a
+  failure. The next prompt says it anew, so a later turn is not ended this way.
 - `PermissionRequest` runs before Codex's own reviewer of approvals decides, and
   does not say whether that or a person will. Only a `permission_mode` of
   `bypassPermissions` shows that no person may be asked, so then nothing is
