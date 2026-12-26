@@ -12,6 +12,7 @@ func TestPrefixShowsCommandList(t *testing.T) {
 
 	tm.send("\x02")
 	tm.waitFor("Name and close")
+	tm.waitFor("ctrl+b then a key") // the last line, so all of it is drawn
 	t.Logf("which-key:\n%s", tm.screen())
 	screen := tm.screen()
 	for _, want := range []string{"Go to", "split right", "hjkl", "window that way", "HJKL", "resize", "kill session"} {
