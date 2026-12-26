@@ -16,13 +16,14 @@ const multiClickWindow = 400 * time.Millisecond
 
 // selection runs from where the mouse went down (anchor) to where it is now
 // (head), in cells of the window's content as shown, so it belongs to one
-// scroll position and size of the window. It stays highlighted after the
+// part of the history and size of the window. It stays highlighted after the
 // gesture that made it, selecting, until the next click or key.
 type selection struct {
-	window       domain.WindowID
-	pane         domain.PaneID
-	content      domain.Rect
-	scroll       int
+	window  domain.WindowID
+	pane    domain.PaneID
+	content domain.Rect
+	// top is the first line shown, or domain.Live.
+	top          int
 	anchor, head domain.Point
 	// whole is set for word and line selections, which are never empty.
 	whole bool
@@ -127,17 +128,22 @@ func lineEnd(g domain.Grid, y int) int {
 	return 0
 }
 
-func (m Model) drawSelection(scr uv.Screen, w domain.WindowView) {
+func (m Model) drawSelection(scr uv.Screen, w domain.WindowView, shown domain.Grid) {
 	s := m.selection
 	if s == nil || s.window != w.ID || s.empty() {
 		return
 	}
 	area := w.Content
+	// A slow machine can still have another part of the history on the screen.
+	late := 0
+	if s.top != domain.Live {
+		late = shown.Top - s.top
+	}
 	for y := range area.H {
 		for x := range area.W {
 			cell := scr.CellAt(area.X+x, area.Y+y)
 			// Writing to the right half of a wide character would erase it.
-			if cell == nil || cell.Width == 0 || !s.covers(x, y, cell.Width) {
+			if cell == nil || cell.Width == 0 || !s.covers(x, y+late, cell.Width) {
 				continue
 			}
 			c := cell.Clone()
@@ -188,14 +194,14 @@ func (m *Model) startSelection(w domain.WindowView, p domain.Point) *selecting {
 		window:  w.ID,
 		pane:    w.Pane,
 		content: w.Content,
-		scroll:  m.scroll[w.Pane],
+		top:     m.topOf(w.Pane),
 		anchor:  at,
 		head:    at,
 	}
 	m.selection = s
 	sel := &selecting{selection: s, clicks: count}
 	if count > 1 {
-		if g, ok := m.backend.Grid(w.Pane, s.scroll); ok {
+		if g, ok := m.backend.Grid(w.Pane, s.top); ok {
 			s.whole = true
 			s.anchor, s.head = sel.unitAt(g, at)
 			sel.first = [2]domain.Point{s.anchor, s.head}
@@ -221,7 +227,7 @@ func (s *selecting) motion(m *Model, mouse tea.Mouse) {
 		Y: min(max(mouse.Y-s.content.Y, 0), s.content.H-1),
 	}
 	if s.whole {
-		if g, ok := m.backend.Grid(s.pane, s.scroll); ok {
+		if g, ok := m.backend.Grid(s.pane, s.top); ok {
 			s.anchor, s.head = s.first[0], s.first[1]
 			from, to := s.unitAt(g, at)
 			if before(from, s.anchor) {
@@ -250,7 +256,7 @@ func (s *selecting) release(m *Model, _ tea.Mouse) tea.Cmd {
 		}
 		return nil
 	}
-	g, ok := m.backend.Grid(s.pane, s.scroll)
+	g, ok := m.backend.Grid(s.pane, s.top)
 	if !ok {
 		return nil
 	}
@@ -278,7 +284,7 @@ func (m *Model) dropStaleSelection() {
 		return
 	}
 	for _, w := range m.snap.Windows {
-		if w.ID == s.window && w.Pane == s.pane && w.Content == s.content && m.scroll[w.Pane] == s.scroll {
+		if w.ID == s.window && w.Pane == s.pane && w.Content == s.content && m.topOf(w.Pane) == s.top {
 			return
 		}
 	}

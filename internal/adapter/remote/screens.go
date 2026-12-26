@@ -29,8 +29,9 @@ type screens struct {
 
 // view is what the client has of a pane.
 type view struct {
-	scroll int
-	grid   domain.Grid
+	// top is the line asked for, and grid.Top the one there was.
+	top  int
+	grid domain.Grid
 	// changed is set while the pane has changed since.
 	changed    bool
 	sent, seen uint64
@@ -92,15 +93,14 @@ func (s *screens) show(m protocol.GridRequest) error {
 		v = &view{}
 		s.views[m.Pane] = v
 	}
-	g, ok := s.client.Grid(m.Pane, m.Scroll)
-	state, _ := s.client.State(m.Pane)
-	v.scroll, v.grid, v.changed = m.Scroll, g, false
+	g, state, ok := s.client.View(m.Pane, m.Top)
+	v.top, v.grid, v.changed = m.Top, g, false
 	v.sent++
 	v.seen = v.sent // someone waits for it
 	if !ok {
 		delete(s.views, m.Pane)
 	}
-	return s.conn.Send(protocol.GridReply{ID: m.ID, Pane: m.Pane, Scroll: m.Scroll, Seq: v.sent, Grid: g, State: state, OK: ok})
+	return s.conn.Send(protocol.GridReply{ID: m.ID, Pane: m.Pane, Top: m.Top, Seq: v.sent, Grid: g, State: state, OK: ok})
 }
 
 // update sends what is due, and returns how long until more is, or 0 if that
@@ -117,7 +117,7 @@ func (s *screens) update(now time.Time) (wait time.Duration, err error) {
 			}
 			continue
 		}
-		g, ok := s.client.Grid(id, v.scroll)
+		g, state, ok := s.client.View(id, v.top)
 		if !ok {
 			delete(s.views, id)
 			if err := s.conn.Send(protocol.ScreenUpdate{Pane: id, Gone: true}); err != nil {
@@ -125,7 +125,6 @@ func (s *screens) update(now time.Time) (wait time.Duration, err error) {
 			}
 			continue
 		}
-		state, _ := s.client.State(id)
 		comparing := stage.Compare.Begin()
 		patch := protocol.Diff(v.grid, g)
 		comparing.End()

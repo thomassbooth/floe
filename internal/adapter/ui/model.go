@@ -32,7 +32,11 @@ type Backend interface {
 	// Connected is false while the server's machine does not answer. The last
 	// screens then stay, and nothing the user does reaches it.
 	Connected() bool
-	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
+	// Grid returns a screenful of a pane from line top on, or from as near to it
+	// as there is, which for domain.Live is the screen itself. While the machine is
+	// slow it can be another part of the pane: Grid.Top says which.
+	Grid(id domain.PaneID, top int) (domain.Grid, bool)
+	// State is as of the screen that Grid returns.
 	State(id domain.PaneID) (domain.PaneState, bool)
 }
 

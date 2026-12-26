@@ -31,7 +31,7 @@ func waitForText(t *testing.T, h *Host, id domain.PaneID, want string) domain.Gr
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		g, ok := h.Grid(id, 0)
+		g, _, ok := h.View(id, domain.Live)
 		if ok && strings.Contains(gridText(g), want) {
 			return g
 		}
@@ -52,7 +52,7 @@ func waitExited(t *testing.T, h *Host, id domain.PaneID) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("pane did not exit")
 	}
-	if _, ok := h.Grid(id, 0); ok {
+	if _, _, ok := h.View(id, domain.Live); ok {
 		t.Fatal("exited pane should be forgotten")
 	}
 }
@@ -244,7 +244,7 @@ func TestHostScrollsIntoHistory(t *testing.T) {
 	if st.Scrollback < 25 || st.AltScreen {
 		t.Fatalf("state = %+v", st)
 	}
-	g, _ := h.Grid(1, 10)
+	g, _, _ := h.View(1, st.LiveTop()-10)
 	text := gridText(g)
 	if !strings.Contains(text, "line-20") || strings.Contains(text, "line-30") {
 		t.Fatalf("scrolled 10 lines up:\n%s", text)
@@ -253,7 +253,7 @@ func TestHostScrollsIntoHistory(t *testing.T) {
 		t.Fatal("the cursor is hidden while scrolled up")
 	}
 	// Scrolling past the top stops at the oldest line: the command itself.
-	g, _ = h.Grid(1, 99999)
+	g, _, _ = h.View(1, 0)
 	if first := strings.SplitN(gridText(g), "\n", 2)[0]; !strings.Contains(first, "for i in") {
 		t.Fatalf("the top row should be the first line printed, got %q", first)
 	}
@@ -304,7 +304,7 @@ func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
 	h.SendMouse(1, domain.MouseEvent{Action: domain.MouseMove, Button: domain.ButtonLeft, X: 9, Y: 9})
 	h.SendMouse(1, click)
 	waitForText(t, h, 1, "^[[<0;5;3M")
-	if g, _ := h.Grid(1, 0); strings.Contains(gridText(g), ";10;10") {
+	if g, _, _ := h.View(1, domain.Live); strings.Contains(gridText(g), ";10;10") {
 		t.Fatal("click-only programs must not get motion")
 	}
 }
@@ -334,7 +334,7 @@ func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 		case <-time.After(50 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			g, _ := h.Grid(want[0].Pane, 0)
+			g, _, _ := h.View(want[0].Pane, domain.Live)
 			t.Fatalf("never got notices %+v\ngot %+v\nscreen:\n%s", want, got, gridText(g))
 		}
 	}

@@ -13,7 +13,7 @@ func (a *App) readAgent(args []string) error {
 // screenText is a pane's screen, with scrollback its history too, without
 // trailing blanks. It reports false if the pane has gone.
 func screenText(client Server, pane domain.PaneID, scrollback bool) ([]string, bool) {
-	screen, ok := client.Grid(pane, 0)
+	screen, ok := client.Grid(pane, domain.Live)
 	if !ok {
 		return nil, false
 	}
@@ -24,19 +24,17 @@ func screenText(client Server, pane domain.PaneID, scrollback bool) ([]string, b
 	if !ok {
 		return nil, false
 	}
-	// The server hands out a screen's worth at a time, scrolled up into
-	// the history: read from the oldest down, a screen's height at a time.
-	history, height := state.Scrollback, max(screen.Size.H, 1)
+	// The server hands out a screen's worth at a time. What the program prints
+	// meanwhile can push out the oldest lines before they are read.
 	var out []string
-	for top := 0; top < history; {
-		scroll := history - top
-		g, ok := client.Grid(pane, scroll)
-		if !ok {
+	for next := state.Dropped; next < screen.Top; {
+		g, ok := client.Grid(pane, next)
+		if !ok || g.Size.H == 0 {
 			return nil, false
 		}
 		rows := gridLines(g)
-		out = append(out, rows[:min(len(rows), scroll, height)]...)
-		top += min(scroll, height)
+		out = append(out, rows[:min(len(rows), max(screen.Top-g.Top, 0))]...)
+		next = g.Top + len(rows)
 	}
 	return trimLines(append(out, gridLines(screen)...)), true
 }

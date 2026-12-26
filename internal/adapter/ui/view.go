@@ -41,10 +41,9 @@ type view struct {
 	// which it sends on connect even when there are none.
 	agents      []domain.WindowInfo
 	agentsKnown bool
-	// scroll is how far each pane is scrolled into its history, and seen
-	// how long that history was, so new output does not move the view.
-	scroll map[domain.PaneID]int
-	seen   map[domain.PaneID]int
+	// top is the first line shown of each pane that does not show its live
+	// screen, so new output does not move the view.
+	top map[domain.PaneID]int
 	// listening is off from hearing that a pane changed until the next draw,
 	// which shows whatever else changes before it. So a view that is not drawn
 	// hears no more than once.
@@ -65,7 +64,7 @@ type joining struct {
 func newView(id string, backend Backend, machine Machine) *view {
 	return &view{
 		id: id, backend: backend, machine: machine, listening: true,
-		scroll: make(map[domain.PaneID]int), seen: make(map[domain.PaneID]int),
+		top: make(map[domain.PaneID]int),
 	}
 }
 
@@ -175,12 +174,16 @@ func (v *view) arrived(s domain.Snapshot) tea.Cmd {
 		return nil
 	}
 	v.fetching = true
-	link, scroll := v.link, maps.Clone(v.scroll)
+	link, tops := v.link, maps.Clone(v.top)
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		for _, w := range s.Windows {
 			if !w.Minimized {
-				wg.Go(func() { link.Grid(w.Pane, scroll[w.Pane]) })
+				top, held := tops[w.Pane]
+				if !held {
+					top = domain.Live
+				}
+				wg.Go(func() { link.Grid(w.Pane, top) })
 			}
 		}
 		wg.Wait()
@@ -201,8 +204,7 @@ func (m *Model) adopt(v *view) {
 	next := *v.incoming
 	if v.backend != v.link {
 		if next.Session != v.layout.Session || next.Name != v.layout.Name {
-			clear(v.scroll)
-			clear(v.seen)
+			clear(v.top)
 		}
 		v.backend, v.listening = v.link, false
 	}

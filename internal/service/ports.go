@@ -47,8 +47,10 @@ type PaneHost interface {
 	SetAgentDir(id domain.PaneID, dir string)
 	// Kill ends a pane's process. Its exit is still reported on Exited.
 	Kill(id domain.PaneID)
-	// Grid copies a pane's screen, scrolled scroll lines up into its history.
-	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
+	// View copies a screenful of a pane from line top on, or from as near to it
+	// as there is, which for domain.Live is the screen itself. The state is as
+	// of the same moment.
+	View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool)
 	// State describes a pane's history and input modes.
 	State(id domain.PaneID) (domain.PaneState, bool)
 	// Exited receives every pane whose process ended or could not start.

@@ -242,7 +242,9 @@ func (h *fakeHost) setUnknown(id domain.PaneID) {
 	h.unknown[id] = true
 }
 
-func (h *fakeHost) Grid(domain.PaneID, int) (domain.Grid, bool)  { return domain.Grid{}, true }
+func (h *fakeHost) View(domain.PaneID, int) (domain.Grid, domain.PaneState, bool) {
+	return domain.Grid{}, domain.PaneState{}, true
+}
 func (h *fakeHost) State(domain.PaneID) (domain.PaneState, bool) { return domain.PaneState{}, false }
 func (h *fakeHost) Exited() <-chan domain.PaneExit               { return h.exited }
 func (h *fakeHost) Changed() <-chan struct{}                     { return h.changed }
@@ -390,7 +392,7 @@ func (h *harness) open() *testClient {
 }
 
 // look fetches a pane's screen, so the client is told when it changes.
-func (c *testClient) look(pane domain.PaneID) { c.c.Grid(pane, 0) }
+func (c *testClient) look(pane domain.PaneID) { c.c.View(pane, domain.Live) }
 
 // told waits to hear that the screen fetched of a pane is out of date.
 func (c *testClient) told(pane domain.PaneID) {

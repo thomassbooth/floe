@@ -38,15 +38,16 @@ func (r GridReply) GobEncode() ([]byte, error) {
 	b = binary.AppendUvarint(b, r.ID)
 	b = appendBool(b, r.OK)
 	b = appendBool(b, g.CursorVisible)
-	for _, n := range []int{g.Size.W, g.Size.H, g.Cursor.X, g.Cursor.Y} {
+	for _, n := range []int{g.Size.W, g.Size.H, g.Cursor.X, g.Cursor.Y, g.Top} {
 		b = binary.AppendVarint(b, int64(n))
 	}
 	b = appendLinks(b, g.Links)
 	b = appendCells(b, g.Cells)
 	b = binary.AppendVarint(b, int64(r.Pane))
-	b = binary.AppendVarint(b, int64(r.Scroll))
+	b = binary.AppendVarint(b, int64(r.Top))
 	b = binary.AppendUvarint(b, r.Seq)
 	b = binary.AppendVarint(b, int64(r.State.Scrollback))
+	b = binary.AppendVarint(b, int64(r.State.Dropped))
 	b = appendBool(b, r.State.AltScreen)
 	return binary.AppendVarint(b, int64(r.State.Mouse)), nil
 }
@@ -58,7 +59,7 @@ func (r *GridReply) GobDecode(data []byte) error {
 	r.OK = d.bool()
 	g := domain.Grid{CursorVisible: d.bool()}
 	g.Size.W, g.Size.H = d.int(), d.int()
-	g.Cursor.X, g.Cursor.Y = d.int(), d.int()
+	g.Cursor.X, g.Cursor.Y, g.Top = d.int(), d.int(), d.int()
 	if d.err != nil {
 		return d.err
 	}
@@ -67,8 +68,8 @@ func (r *GridReply) GobDecode(data []byte) error {
 	}
 	g.Links = d.links()
 	g.Cells = d.cells(g.Size.W*g.Size.H, len(g.Links))
-	r.Pane, r.Scroll, r.Seq = domain.PaneID(d.int()), d.int(), d.uvarint()
-	r.State = domain.PaneState{Scrollback: d.int(), AltScreen: d.bool(), Mouse: domain.MouseReport(d.int())}
+	r.Pane, r.Top, r.Seq = domain.PaneID(d.int()), d.int(), d.uvarint()
+	r.State = domain.PaneState{Scrollback: d.int(), Dropped: d.int(), AltScreen: d.bool(), Mouse: domain.MouseReport(d.int())}
 	if d.err != nil {
 		return d.err
 	}

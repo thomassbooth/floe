@@ -281,6 +281,7 @@ func TestGridsAndStatesCross(t *testing.T) {
 			{Content: "界", Width: 2, Style: domain.Style{Bg: domain.RGBColor(1, 2, 3), Underline: domain.UnderlineCurly, UnderlineColor: domain.IndexedColor(99)}},
 			{Width: 0},
 		},
+		Top:           7,
 		Cursor:        domain.Point{X: 2},
 		CursorVisible: true,
 		Links:         []domain.Link{{URL: "https://example.com/a", ID: "x"}},
@@ -290,13 +291,13 @@ func TestGridsAndStatesCross(t *testing.T) {
 	for _, m := range []Message{
 		Hello{Version: Version, Build: "abc"},
 		Welcome{Err: "different build", Release: "v1.2.3"},
-		ScreenUpdate{Pane: 2, Seq: 9, State: domain.PaneState{Scrollback: 3}, Patch: Diff(domain.Grid{}, grid)},
+		ScreenUpdate{Pane: 2, Seq: 9, State: domain.PaneState{Scrollback: 3, Dropped: 4}, Patch: Diff(domain.Grid{}, grid)},
 		ScreenUpdate{Pane: 2, Gone: true},
 		Seen{Pane: 2, Seq: 9},
-		GridRequest{ID: 1, Pane: 2, Scroll: 3},
-		GridReply{ID: 1, Pane: 2, Scroll: 3, Seq: 8, Grid: grid, State: domain.PaneState{Scrollback: 10, AltScreen: true, Mouse: domain.MouseReportDrags}, OK: true},
+		GridRequest{ID: 1, Pane: 2, Top: 3},
+		GridReply{ID: 1, Pane: 2, Top: 3, Seq: 8, Grid: grid, State: domain.PaneState{Scrollback: 10, Dropped: 4, AltScreen: true, Mouse: domain.MouseReportDrags}, OK: true},
 		StateRequest{ID: 2, Pane: 2},
-		StateReply{ID: 2, State: domain.PaneState{Scrollback: 10, AltScreen: true, Mouse: domain.MouseReportDrags}, OK: true},
+		StateReply{ID: 2, State: domain.PaneState{Scrollback: 10, Dropped: 4, AltScreen: true, Mouse: domain.MouseReportDrags}, OK: true},
 	} {
 		if got := roundTrip(t, m); !reflect.DeepEqual(got, m) {
 			t.Errorf("sent %#v, got %#v", m, got)

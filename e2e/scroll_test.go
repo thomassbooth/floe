@@ -46,13 +46,25 @@ func TestWheelScrollsHistoryAndTypingReturns(t *testing.T) {
 
 func TestScrolledViewHoldsStillDuringOutput(t *testing.T) {
 	t.Parallel()
+	for name, printed := range map[string]int{
+		"short history": 60,
+		"full history":  10_100, // more than floe keeps
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			testViewHoldsStill(t, printed)
+		})
+	}
+}
+
+func testViewHoldsStill(t *testing.T, printed int) {
 	tm := launch(t, 80, 24)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	// The ticks wait for the go file, so the view is scrolled to a known
 	// place before any of them arrive. Each one then raises the marker.
 	start := filepath.Join(t.TempDir(), "go")
-	tm.typeLine(fmt.Sprintf("seq 1 60; echo ready; ( (while [ ! -e %s ]; do sleep 0.02; done; for i in $(seq 1 40); do echo tick-$i; sleep 0.02; done) &)", start))
+	tm.typeLine(fmt.Sprintf("seq 1 %d; echo ready; ( (while [ ! -e %s ]; do sleep 0.02; done; for i in $(seq 1 40); do echo tick-$i; sleep 0.02; done) &)", printed, start))
 	tm.waitUntil("the prompt after ready", func(string) bool {
 		lines := tm.lines()
 		for i := range len(lines) - 1 {

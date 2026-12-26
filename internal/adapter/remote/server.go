@@ -23,7 +23,7 @@ type LocalClient interface {
 	Events() <-chan domain.Event
 	Changed() <-chan struct{}
 	TakeChanged() []domain.PaneID
-	Grid(id domain.PaneID, scroll int) (domain.Grid, bool)
+	View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool)
 	State(id domain.PaneID) (domain.PaneState, bool)
 	// SetSilent says whether the client's machine has stopped answering.
 	SetSilent(silent bool)

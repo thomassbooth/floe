@@ -98,22 +98,23 @@ func (f *fakeLocal) State(id domain.PaneID) (domain.PaneState, bool) {
 	return domain.PaneState{Scrollback: 42, Mouse: domain.MouseReportClicks}, true
 }
 
-func (f *fakeLocal) Grid(id domain.PaneID, scroll int) (domain.Grid, bool) {
+func (f *fakeLocal) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool) {
 	if id != 1 || f.gone.Load() {
-		return domain.Grid{}, false
+		return domain.Grid{}, domain.PaneState{}, false
 	}
 	f.grids.Add(1)
 	if f.onGrid != nil {
 		f.onGrid()
 	}
+	state, _ := f.State(id)
 	text, ok := f.text.Load().(string)
 	if !ok {
-		text = string(rune('0' + scroll))
+		text = string(rune('0' + top))
 	}
 	return domain.Grid{
 		Size:  domain.Size{W: 1, H: 1},
 		Cells: []domain.Cell{{Content: text, Width: 1}},
-	}, true
+	}, state, true
 }
 
 type rig struct {
@@ -407,9 +408,9 @@ func TestStoppingDoesNotWaitForeverForAClientTheServiceForgot(t *testing.T) {
 	r.stop()
 }
 
-func shows(t *testing.T, c *Client, scroll int, want string) {
+func shows(t *testing.T, c *Client, top int, want string) {
 	t.Helper()
-	if g, ok := c.Grid(1, scroll); !ok || g.At(0, 0).Content != want {
+	if g, ok := c.Grid(1, top); !ok || g.At(0, 0).Content != want {
 		t.Fatalf("grid = %#v, %v, want %q", g, ok, want)
 	}
 }
@@ -630,5 +631,14 @@ func TestAServerOutOfDescriptorsForAMomentGoesOnServing(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("server did not stop")
+	}
+}
+
+func TestLinesNoLongerKeptAreNotFetchedOneByOne(t *testing.T) {
+	kept := screen{top: 5, state: domain.PaneState{Dropped: 9, Scrollback: 100}}
+	for top, want := range map[int]bool{5: true, 7: true, 9: true, 10: false, 109: false, domain.Live: false} {
+		if got := kept.isFrom(top); got != want {
+			t.Errorf("line %d: %v, want %v", top, got, want)
+		}
 	}
 }

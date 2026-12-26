@@ -57,46 +57,64 @@ func (m *Model) mouseWheel(msg tea.MouseWheelMsg) {
 	if !m.backend.Connected() {
 		return // the history stays with the server
 	}
-	lines := m.scroll[w.Pane]
+	top := min(m.topOf(w.Pane), st.LiveTop())
 	if up {
-		lines = min(lines+wheelLines, st.Scrollback)
+		top = max(top-wheelLines, st.Dropped)
 	} else {
-		lines = max(lines-wheelLines, 0)
+		top += wheelLines
 	}
-	m.setScroll(w.Pane, lines, st.Scrollback)
+	if top >= st.LiveTop() {
+		top = domain.Live
+	}
+	m.setTop(w.Pane, top)
 }
 
-// setScroll drops a selection in that pane, since its cells no longer
-// line up.
-func (m *Model) setScroll(pane domain.PaneID, lines, history int) {
-	if s := m.selection; s != nil && s.pane == pane && s.scroll != lines {
+// topOf is the first line shown of a pane, or domain.Live.
+func (v *view) topOf(pane domain.PaneID) int {
+	if top, held := v.top[pane]; held {
+		return top
+	}
+	return domain.Live
+}
+
+// scrolled is how many lines up from its live screen a pane is shown.
+func (m Model) scrolled(pane domain.PaneID) int {
+	top, held := m.top[pane]
+	if !held {
+		return 0
+	}
+	st, _ := m.backend.State(pane)
+	return max(st.LiveTop()-max(top, st.Dropped), 0)
+}
+
+// setTop shows a pane from line top on whatever it prints, also if that is the
+// first of its live screen now, or with domain.Live follows what it prints. It
+// drops a selection in that pane, since its cells no longer line up.
+func (m *Model) setTop(pane domain.PaneID, top int) {
+	if s := m.selection; s != nil && s.pane == pane && s.top != top {
 		m.dropSelection()
 	}
-	if lines <= 0 {
-		delete(m.scroll, pane)
-		delete(m.seen, pane)
+	if top == domain.Live {
+		delete(m.top, pane)
 		return
 	}
-	m.scroll[pane] = lines
-	m.seen[pane] = history
+	m.top[pane] = top
 }
 
-// holdScrolledViews keeps scrolled windows on the same lines while new
-// output pushes more into their history.
-func (m *Model) holdScrolledViews() {
-	for pane, lines := range m.scroll {
+// clampTops moves the views of lines that are gone.
+func (m *Model) clampTops() {
+	for pane, top := range m.top {
 		st, ok := m.backend.State(pane)
-		if !ok || st.AltScreen {
-			m.setScroll(pane, 0, 0)
-			continue
+		switch {
+		// A line that is yet to come was one of a server before this one.
+		case !ok, st.AltScreen, top > st.LiveTop():
+			m.setTop(pane, domain.Live)
+		case top >= st.Dropped:
+		case st.Scrollback == 0: // cleared
+			m.setTop(pane, domain.Live)
+		default:
+			m.setTop(pane, st.Dropped)
 		}
-		if grown := st.Scrollback - m.seen[pane]; grown > 0 {
-			lines += grown
-			if s := m.selection; s != nil && s.pane == pane {
-				s.scroll = lines // still on the same text
-			}
-		}
-		m.setScroll(pane, min(lines, st.Scrollback), st.Scrollback)
 	}
 }
 
@@ -112,7 +130,7 @@ func (m *Model) unscrollOnInput(cmd domain.Command) {
 	}
 	for _, w := range m.snap.Windows {
 		if (target == 0 && w.Focused) || w.ID == target {
-			m.setScroll(w.Pane, 0, 0)
+			m.setTop(w.Pane, domain.Live)
 		}
 	}
 }
