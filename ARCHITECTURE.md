@@ -974,7 +974,11 @@ rests. Codex's (0.180.0):
   always run in the background, and can be given more to do after
   `SubagentStop`.
 - `PermissionRequest` has more in its tool input than the call does, so the mark
-  is made of the command alone. Nor does Codex say that permission was given.
+  is made of the command alone. Nor does Codex say that permission was given, and
+  a command that it stops waiting for goes on with no `PostToolUse`. So what it
+  asks is said with `AnswerUnsaid`, and counts as answered once the dialog that
+  its screen showed is gone and nothing was asked since, though no rule for
+  Codex's screen is sure.
 - A subagent that is closed has no `SubagentStop`: the call to `close_agent`
   names it.
 - `PreToolUse` comes before what asks about the call, with the very command that

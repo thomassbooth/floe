@@ -225,6 +225,26 @@ func TestCodexsHooksShowOnItsWindow(t *testing.T) {
 	}
 }
 
+// Codex says nothing when someone answers it, and a command that it stops
+// waiting for goes on without a word too.
+func TestCodexAnsweredOnItsScreenNoLongerAsks(t *testing.T) {
+	t.Parallel()
+	tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
+	tm.does(1, "draw rest")
+	tm.waitSidebar(" ▌○ codex")
+	tm.leaveWindow()
+	tm.codexHook(1, `{"hook_event_name":"SessionStart","source":"startup"}`)
+	tm.codexHook(1, `{"hook_event_name":"UserPromptSubmit","turn_id":"t1"}`)
+	tm.does(1, "draw work")
+	tm.codexHook(1, `{"hook_event_name":"PreToolUse","turn_id":"t1","tool_name":"Bash","tool_use_id":"c1","tool_input":{"command":"sleep 90"}}`)
+	tm.does(1, "draw ask")
+	tm.waitSidebar("  ? codex")
+	tm.codexHook(1, `{"hook_event_name":"PermissionRequest","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"sleep 90"}}`)
+	tm.does(1, "draw work")
+	tm.waitSidebar("  • codex")
+	t.Logf("answered:\n%s", tm.screen())
+}
+
 // An agent that floe does not know reports no more than what state it is in.
 func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 	t.Parallel()

@@ -140,6 +140,9 @@ type Asked struct {
 	Call agent.ToolCallID
 	// Mark is that of the call, where it is not named.
 	Mark string
+	// AnswerUnsaid is set where the answer can go without a word, as for a
+	// harness that tells of nothing until the call ends.
+	AnswerUnsaid bool
 }
 
 // StillWaits is a reminder that an agent, or a child of it, waits for a person.

@@ -15,6 +15,9 @@ type Reports struct {
 	Events bool
 	// EndsUnsaid is set for one of those that may not tell of the end of a turn.
 	EndsUnsaid bool
+	// AnswersUnsaid is set for one that may not tell when what it asked is
+	// answered.
+	AnswersUnsaid bool
 	// Work, Rest and Requests are set once it said by NowIs that it does so. One
 	// that says states chooses which, so each stands for itself alone.
 	Work, Rest, Requests bool
@@ -33,6 +36,8 @@ func (r *Reports) note(o observed.Observation) {
 		r.Events = r.Events || !fromWindow(o.Who)
 		prompt, _ := o.What.(observed.PromptTaken)
 		r.EndsUnsaid = r.EndsUnsaid || prompt.EndUnsaid
+		asked, _ := o.What.(observed.Asked)
+		r.AnswersUnsaid = r.AnswersUnsaid || asked.AnswerUnsaid
 	case o.Who.Child != "":
 	case what.Status == agent.StatusWorking:
 		r.Work = true
