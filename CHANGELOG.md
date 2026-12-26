@@ -3,6 +3,14 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.24.0](https://github.com/thomassbooth/floe/releases/tag/v0.24.0) - 2026-12-26
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.24.0 -->
+
+### Changes
+* Share one border between windows that are side by side by @thomassbooth in https://github.com/thomassbooth/floe/pull/174
+* Name a helper in the sidebar after its job by @thomassbooth in https://github.com/thomassbooth/floe/pull/175
+
 ## [v0.23.1](https://github.com/thomassbooth/floe/releases/tag/v0.23.1) - 2026-12-26
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.23.1 -->
