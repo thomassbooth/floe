@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"bytes"
 	_ "embed"
 	"fmt"
 	"os"
@@ -13,7 +14,10 @@ import (
 var makiManifest []byte
 
 //go:embed maki/floe.lua
-var makiPlugin []byte
+var makiSource []byte
+
+// makiPlugin has startNote where the source leaves room for it.
+var makiPlugin = bytes.Replace(makiSource, []byte("START_NOTE"), luaNote(), 1)
 
 // makiPackage is one that Maki loads because it is there, with what its manifest
 // asks for, so that the user's own init.lua and plugin.toml stay as they are.

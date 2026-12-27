@@ -92,8 +92,11 @@ func (h hooked) runs(event, input string) {
 	if command == "" {
 		h.t.Fatalf("there is no hook for %s", event)
 	}
-	if out := h.play("1", playerRequest{Hook: command, Input: input}); out != "" {
-		h.t.Errorf("the hook for %s printed %q", event, out)
+	// Only the window's agent is told of floe, and only as its session starts.
+	starts := strings.EqualFold(event, "SessionStart") && !strings.Contains(input, "calling_session_id") && !strings.Contains(input, `"source":"resume"`)
+	out := h.play("1", playerRequest{Hook: command, Input: input})
+	if told := strings.Contains(out, "You are in a window of floe"); told != starts || !told && out != "" {
+		h.t.Errorf("the hook for %s with %s printed %q", event, input, out)
 	}
 }
 

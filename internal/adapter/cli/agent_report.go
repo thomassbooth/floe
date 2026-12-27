@@ -166,19 +166,34 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 	}
 	out := hookObservations(in, args)
 	if h.Shared != nil && len(from) > 0 && h.Shared(argsOf(from)) {
-		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil), Call: in.Call}, nil)
+		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil), Call: in.Call}, func(client Server) error {
+			// Its windows need not all be of floe, and the commands that the note
+			// names act on the wrong one if the conversation does not lead to it.
+			if in.Context == nil || h.ConversationEnv == "" {
+				return nil
+			}
+			which := domain.Conversation{Kind: h.Name, ID: in.Who.Conversation}
+			r := requestWithin(client, domain.FindConversation{Conversation: which}, hookTimeout)
+			if r.Err != nil || len(r.Windows) != 1 {
+				return r.Err
+			}
+			return tellAgent(in)
+		})
 	}
 	if pane == 0 {
 		return errNotInside
 	}
 	seen := domain.ObserveAgent{Pane: pane, Observations: seenFrom(out, pane, at, from), Dir: in.Dir, Call: in.Call}
-	return a.observe(seen, func() error {
-		if in.Context == nil {
-			return nil
-		}
-		_, err := fmt.Printf("%s\n", in.Context)
-		return err
-	})
+	return a.observe(seen, func(Server) error { return tellAgent(in) })
+}
+
+// tellAgent prints what the hook has for the agent to read, if anything.
+func tellAgent(in hooks.Report) error {
+	if in.Context == nil {
+		return nil
+	}
+	_, err := fmt.Printf("%s\n", in.Context)
+	return err
 }
 
 // hookObservations goes by the event. Where a hook installed by an older floe
@@ -219,7 +234,7 @@ func namedState(args []string, message string) (observed.Claim, bool) {
 
 // observe sends what a hook says happened, if anything, and then does what is
 // only for the agent that the window belongs to.
-func (a *App) observe(seen domain.ObserveAgent, then func() error) error {
+func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
 	if len(seen.Observations) == 0 {
 		return nil
 	}
@@ -232,7 +247,7 @@ func (a *App) observe(seen domain.ObserveAgent, then func() error) error {
 	if r.Err != nil || r.RunByAnother || then == nil {
 		return r.Err
 	}
-	return then()
+	return then(client)
 }
 
 // seenFrom adds where and when to what a hook says happened that was run by the

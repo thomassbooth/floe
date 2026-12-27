@@ -29,7 +29,8 @@ end
 
 -- shown is the session on screen, and tasks what each session's list has.
 local shown, tasks = nil, {}
-local handlers, exits = {}, {}
+local handlers, exits, hints = {}, {}, {}
+local headless = false
 
 maki = {
   uv = {
@@ -54,8 +55,17 @@ maki = {
       handlers[event] = opts.callback
     end,
     set_slot = function() end,
+    register_prompt_hint = function(spec)
+      hints[#hints + 1] = spec
+    end,
   },
   session = {
+    live = function()
+      if headless then
+        return nil, "no interactive UI attached"
+      end
+      return {}
+    end,
     current = function()
       return shown
     end,
@@ -72,6 +82,13 @@ dofile(plugin)
 for _, step in ipairs(dofile(script)) do
   local event, data = step[1], step[2]
   tasks = step.tasks or tasks
+  if event == "hints" then
+    for _, hint in ipairs(hints) do
+      io.write(hint.slot, " ", hint.prompt, " ", hint.content(), "\n")
+      headless = true
+      io.write("without an interface: ", hint.content(), "\n")
+    end
+  end
   if event == "SessionFocusChanged" then
     shown = data.session_id
   end

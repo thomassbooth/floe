@@ -41,6 +41,7 @@ var geminiHooks = hookFile{
 		"SessionEnd",
 	},
 	command: quietHook(harness.Gemini),
+	start:   "SessionStart",
 	timeout: hookTimeout * 1000,
 	name:    "floe",
 }
@@ -76,6 +77,8 @@ func readGemini(data []byte) (Report, error) {
 	switch in.Event {
 	case "SessionStart":
 		say(observed.Began{})
+		// It takes the note out of a session that it resumes, so that needs another.
+		r.Context = claudeNote()
 	case "BeforeAgent":
 		// Nothing tells that a turn was interrupted, or a call refused. It takes no
 		// prompt before the last turn is over.

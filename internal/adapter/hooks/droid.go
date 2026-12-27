@@ -41,6 +41,7 @@ var droidHooks = hookFile{
 		"SessionEnd",
 	},
 	command: quietHook(harness.Droid),
+	start:   "SessionStart",
 }
 
 type droidInput struct {
@@ -91,6 +92,8 @@ func readDroid(data []byte) (Report, error) {
 			// It does not say which kind it is. One that no call announced is at
 			// least not without a name.
 			what = observed.Began{Kind: droidSubagent}
+		} else if startsWithoutNote(in.Source) {
+			r.Context = claudeNote()
 		}
 	case "SubagentStop":
 		if in.Caller == "" {

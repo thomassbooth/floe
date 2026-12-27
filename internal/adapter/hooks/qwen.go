@@ -43,6 +43,7 @@ var qwenHooks = hookFile{
 		"SessionEnd",
 	},
 	command: quietHook(harness.Qwen),
+	start:   "SessionStart",
 }
 
 // qwenShared is for a Qwen Code that qwen serve, a channel or an editor runs to
@@ -128,6 +129,8 @@ func readQwen(data []byte) (Report, error) {
 	switch in.Event {
 	case "SessionStart":
 		say(observed.Began{})
+		// It goes into the system prompt, in place of the last.
+		r.Context = claudeNote()
 	case "UserPromptSubmit":
 		// Only its usual interface tells when it comes to rest.
 		say(observed.PromptTaken{EndUnsaid: true})

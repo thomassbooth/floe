@@ -17,7 +17,9 @@ type KimiInput struct {
 	Response  string `json:"response_text"`
 	SessionID string `json:"session_id"`
 	Dir       string `json:"cwd"`
-	Client    string `json:"client_type"`
+	// Source is why a session starts: "startup" or "resume".
+	Source string `json:"source"`
+	Client string `json:"client_type"`
 	// AgentID is "main" or that of a subagent, and "" for what is about the
 	// whole session.
 	AgentID string `json:"agent_id"`
@@ -82,6 +84,9 @@ func readKimi(data []byte) (Report, error) {
 	if in.AgentID == kimiMain {
 		r.Dir = in.Dir
 	}
+	if in.Event == "SessionStart" && startsWithoutNote(in.Source) {
+		r.Context = claudeNote()
+	}
 	return r, nil
 }
 
@@ -102,7 +107,10 @@ func KimiObservations(in KimiInput) []observed.Observation {
 	if in.AgentID == "" {
 		// Older versions leave it out everywhere, and then there is no telling a
 		// subagent's end from that of the turn.
-		if in.Event == "SessionEnd" {
+		switch in.Event {
+		case "SessionStart":
+			say(observed.Began{})
+		case "SessionEnd":
 			// Another session can follow in the same process.
 			say(observed.TurnEnded{How: agent.Interrupted})
 		}

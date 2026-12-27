@@ -171,6 +171,33 @@ tool calls, questions, permission and subagents. What is different:
 - **Qoder** does not say when a subagent in the background is stopped, so one no
   longer shows once the turn that started it is over.
 
+## The note at the start
+
+Once its hooks or plugin are installed, an agent in a floe window is told so when a session
+starts: to name the window, when to read floe's skill, and to look for other agents before a
+wide change. The note is for the model and is not part of what you type. If you installed
+them with an older floe, run `floe agent install NAME` again. That is not needed for Claude
+Code, Pi or Codex.
+
+These get it: Claude Code, Codex, Pi, OpenCode 1, Kilo Code, Maki, Copilot, Antigravity,
+Cursor, Droid, Gemini CLI, Kimi Code, Qwen Code and Qoder. With some it is not always there:
+
+- **Codex** windows share a server by default, and floe learns only after a while which window
+  a session is in. Until then Codex is not told, so mostly it is once it compacts the
+  session. To have it told from the start, type `/title` in Codex and add "Thread ID", or
+  start it with `--no-daemon`.
+- **Gemini CLI** loses the note after `/clear` and when you resume a session in its window.
+- **Kimi Code** is not told again after it compacts a session.
+- **Kilo Code**, **OpenCode** 1 and **Maki** are not told where they only run a prompt, as with
+  `kilo run` or `maki -p`, since that is mostly for another agent, whose window it is.
+
+These do not get it:
+
+- **OpenCode** 2 has one server for all windows, and floe's commands that an agent runs there
+  act on the window that started it. The note would have it name the wrong one.
+- **Grok** and **MastraCode** ignore what a hook adds at the start of a session.
+- **OMP** and **Letta Code**: not tried yet.
+
 ## Floe's skill
 
 `floe agent install NAME` also puts floe's skill where that agent looks for one. It

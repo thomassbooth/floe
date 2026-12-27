@@ -55,6 +55,7 @@ var KimiCommand = quietHook(harness.Kimi)
 // kimiEvents are the events that KimiObservations takes in. A version that does
 // not know one refuses the whole file.
 var kimiEvents = []string{
+	"SessionStart",
 	"TurnStarted",
 	"PreToolUse",
 	"PermissionRequest",
@@ -66,6 +67,13 @@ var kimiEvents = []string{
 	"StopFailure",
 	"Interrupt",
 	"SessionEnd",
+}
+
+func kimiCommandFor(event string) string {
+	if event == "SessionStart" {
+		return heardHook(KimiCommand)
+	}
+	return KimiCommand
 }
 
 // KimiConfigPath is Kimi Code's settings file, the only one that it reads the
@@ -144,7 +152,7 @@ func AddKimi(data []byte) ([]byte, error) {
 		if i > 0 {
 			add.WriteString("\n")
 		}
-		fmt.Fprintf(&add, "[[hooks]]\nevent = %q\ncommand = '%s'\ntimeout = %d\n", event, KimiCommand, hookTimeout)
+		fmt.Fprintf(&add, "[[hooks]]\nevent = %q\ncommand = '%s'\ntimeout = %d\n", event, kimiCommandFor(event), hookTimeout)
 	}
 	text := add.String()
 	if bytes.Contains(data, []byte("\r\n")) {
@@ -200,7 +208,7 @@ func KimiStatus(data []byte) (Status, error) {
 			continue
 		}
 		event := t.texts["event"]
-		if command != KimiCommand || t.texts["matcher"] != "" || has[event] || !slices.Contains(kimiEvents, event) {
+		if command != kimiCommandFor(event) || t.texts["matcher"] != "" || has[event] || !slices.Contains(kimiEvents, event) {
 			st.Stale++
 		} else {
 			has[event] = true
