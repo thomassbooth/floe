@@ -26,7 +26,7 @@ func zoomFleet(t *testing.T, w, h int) (*fleet, *fakeBackend) {
 	f := sized(t, w, h, "workbox", "buildbox")
 	fix := ago(working, 8*time.Minute)
 	fix.Branch, fix.About = "fix/scroll", "Keeping the scroll position when a window is resized"
-	fix.Tasks = []domain.Task{
+	fix.Subagents = []domain.Subagent{
 		{ID: "a", Description: "find the reset", State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)},
 		{ID: "b", Description: "check other panes", State: domain.AgentBlocked, Message: "Allow go test ./...?", Since: sidebarNow.Add(-time.Minute)},
 		{ID: "c", Description: "read the docs", State: domain.AgentIdle, Failed: true, Message: "Out of tokens"},
@@ -87,7 +87,7 @@ func zoomCrowd(t *testing.T, w, h, n int) *client {
 			a.About = "Working through a list of things that is far too long to say on one line of a narrow terminal"
 		}
 		if i%5 == 0 {
-			a.Tasks = []domain.Task{{Description: "look around", State: domain.AgentWorking, Since: sidebarNow}, {Description: "write it down", State: domain.AgentIdle}}
+			a.Subagents = []domain.Subagent{{Description: "look around", State: domain.AgentWorking, Since: sidebarNow}, {Description: "write it down", State: domain.AgentIdle}}
 		}
 		s := i/10 + 2
 		c.m.agents = append(c.m.agents, named(fmt.Sprintf("agent-%02d", i), agentIn(domain.SessionID(s), fmt.Sprint("session-", s), domain.WindowID(i+1), domain.PaneID(i+10), a)))
@@ -251,7 +251,7 @@ func TestZoomedOutCountsSubagentsWithoutRoom(t *testing.T) {
 	c := newClient(t)
 	busy := working
 	for i := range 8 {
-		busy.Tasks = append(busy.Tasks, domain.Task{ID: fmt.Sprint(i), Description: fmt.Sprintf("part %d", i), State: domain.AgentWorking})
+		busy.Subagents = append(busy.Subagents, domain.Subagent{ID: fmt.Sprint(i), Description: fmt.Sprintf("part %d", i), State: domain.AgentWorking})
 	}
 	c.m.agents = []domain.WindowInfo{agentIn(2, "other", 2, 2, busy), agentIn(3, "third", 3, 3, idle)}
 	c.send(tea.WindowSizeMsg{Width: 60, Height: 10})

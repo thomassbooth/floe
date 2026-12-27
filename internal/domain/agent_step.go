@@ -38,8 +38,8 @@ type AgentStep struct {
 	// Agent is floe's own ID for it, and Parent that of the agent that runs it,
 	// if any. An ID is never used for another agent while the server runs.
 	Agent, Parent string
-	// Task is the ID of a subagent, as Task.ID.
-	Task string
+	// Subagent is the ID of a subagent, as Subagent.ID.
+	Subagent string
 	// Turn is unique to the agent, Call within the turn, and Request to the agent.
 	Turn, Call, Request string
 	Tool                string
@@ -56,7 +56,7 @@ const maxStepID = 128
 // Clean bounds what the agent put in the step, as it does for windows.
 func (s AgentStep) Clean() AgentStep {
 	s.Kind = CleanAgentText(s.Kind, maxAgentKind)
-	s.Task = CleanAgentText(s.Task, maxTaskID)
+	s.Subagent = CleanAgentText(s.Subagent, maxSubagentID)
 	s.Call = CleanAgentText(s.Call, maxStepID)
 	s.Request = CleanAgentText(s.Request, maxStepID)
 	s.Tool = CleanAgentText(s.Tool, maxStepID)

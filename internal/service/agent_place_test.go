@@ -55,7 +55,7 @@ func TestWhatIsSaidWithoutAWindowGoesByItsConversation(t *testing.T) {
 	}
 	s.shows(2, 20, domain.AgentIdle, "talk-b")
 	snap := viewer.layoutUntil(agentState(2, domain.AgentWorking))
-	if got := view(t, snap, 2).Agent.Tasks; len(got) != 1 {
+	if got := view(t, snap, 2).Agent.Subagents; len(got) != 1 {
 		t.Errorf("subagents = %+v, want the one that goes on", got)
 	}
 	if got := view(t, snap, 1).Agent.State; got != domain.AgentIdle {

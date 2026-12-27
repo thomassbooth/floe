@@ -86,7 +86,7 @@ func failedAgent() domain.Agent {
 
 func TestAFailureIsAddedToTheJSON(t *testing.T) {
 	a := failedAgent()
-	a.Tasks = []domain.Task{{ID: "a1", State: domain.AgentIdle, Failed: true, Message: "out of tokens"}}
+	a.Subagents = []domain.Subagent{{ID: "a1", State: domain.AgentIdle, Failed: true, Message: "out of tokens"}}
 	got := toJSON(domain.WindowInfo{Agent: a})
 	if got.State != "idle" || got.Status != "failed" || !got.Failed || got.Message != "API overloaded" {
 		t.Errorf("a failed agent is still one that can take a prompt: %+v", got)
@@ -206,13 +206,15 @@ func TestAgentTrackerReportsOnlyChanges(t *testing.T) {
 func TestAgentTrackerReportsDetailsOnlyWhenAsked(t *testing.T) {
 	a := claudeIn(domain.AgentWorking)
 	a.Path, a.Branch = "/src", "main"
-	a.Tasks = []domain.Task{{ID: "a1", Kind: "Explore", State: domain.AgentWorking}}
+	a.Subagents = []domain.Subagent{{ID: "a1", Kind: "Explore", State: domain.AgentWorking}}
 	for name, change := range map[string]func(*domain.Agent){
 		"directory": func(a *domain.Agent) { a.Path = "/src/api" },
 		"branch":    func(a *domain.Agent) { a.Branch = "fix" },
 		"about":     func(a *domain.Agent) { a.About = "Fixing the login" },
-		"subagent":  func(a *domain.Agent) { a.Tasks = []domain.Task{{ID: "a1", Kind: "Explore", State: domain.AgentIdle}} },
-		"subagents": func(a *domain.Agent) { a.Tasks = nil },
+		"subagent": func(a *domain.Agent) {
+			a.Subagents = []domain.Subagent{{ID: "a1", Kind: "Explore", State: domain.AgentIdle}}
+		},
+		"subagents": func(a *domain.Agent) { a.Subagents = nil },
 	} {
 		b := a
 		change(&b)
@@ -247,7 +249,7 @@ func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	a.Path, a.Branch, a.About = "/src", "main", "Fixing the login"
-	a.Tasks = []domain.Task{
+	a.Subagents = []domain.Subagent{
 		{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Since: at},
 		{Kind: "Plan", State: domain.AgentWorking, Since: at},
 	}

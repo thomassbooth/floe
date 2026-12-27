@@ -78,7 +78,7 @@ func (s *stepService) window(pane domain.PaneID) (domain.WindowInfo, bool) {
 // stepOf reports false for what is no step.
 func stepOf(h lifecycle.Happening) (domain.AgentStep, bool) {
 	s := domain.AgentStep{
-		At: h.At, Kind: h.Harness, Agent: string(h.Agent), Parent: string(h.Parent), Task: h.Child,
+		At: h.At, Kind: h.Harness, Agent: string(h.Agent), Parent: string(h.Parent), Subagent: h.Child,
 		Turn: h.Turn, Tool: h.Tool,
 	}
 	started, ended := domain.StepAgentStarted, domain.StepAgentEnded

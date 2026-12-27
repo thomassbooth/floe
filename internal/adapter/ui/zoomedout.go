@@ -436,8 +436,8 @@ func (m Model) zoomEntry(a zoomAgent, selected bool) zoomEntry {
 		}
 		e.own[i] = zoomPad(l, m.width, base)
 	}
-	for _, task := range a.Agent.Tasks {
-		e.tasks = append(e.tasks, m.zoomTask(a, task, cols, now))
+	for _, task := range a.Agent.Subagents {
+		e.tasks = append(e.tasks, m.zoomSubagent(a, task, cols, now))
 	}
 	e.more = func(n int) string {
 		return ground.Render(strings.Repeat(" ", zoomText+2)) + ground.Foreground(t.BarDim).Render(fmt.Sprintf("%d more subagents", n))
@@ -445,8 +445,8 @@ func (m Model) zoomEntry(a zoomAgent, selected bool) zoomEntry {
 	return e
 }
 
-// zoomTask is a subagent, quieter than the agents as in the sidebar.
-func (m Model) zoomTask(a zoomAgent, task domain.Task, cols zoomColumns, now time.Time) []string {
+// zoomSubagent is a subagent, quieter than the agents as in the sidebar.
+func (m Model) zoomSubagent(a zoomAgent, task domain.Subagent, cols zoomColumns, now time.Time) []string {
 	base := m.barStyle()
 	look := m.noteLook(task)
 	name, says, age := base.Foreground(m.theme.BarDim), base.Foreground(look.color), ""
@@ -463,7 +463,7 @@ func (m Model) zoomTask(a zoomAgent, task domain.Task, cols zoomColumns, now tim
 	if age != "" {
 		room -= lipgloss.Width(age) + 1
 	}
-	text := ansi.Truncate(visible(taskName(task)), max(room, 0), "…")
+	text := ansi.Truncate(visible(subagentName(task)), max(room, 0), "…")
 	line := margin + zoomName(text, look, name, says, base, left, age)
 
 	message := task.Message

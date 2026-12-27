@@ -13,7 +13,7 @@ func TestPrintStep(t *testing.T) {
 	now := at.Add(time.Minute)
 	lead := domain.AgentStep{At: at, SessionName: "main", Window: 3, Pane: 7, Kind: "claude", Agent: "agent-1", Turn: "1.2"}
 	child := lead
-	child.Agent, child.Parent, child.Task = "agent-2", "agent-1", "a1"
+	child.Agent, child.Parent, child.Subagent = "agent-2", "agent-1", "a1"
 	with := func(s domain.AgentStep, change func(*domain.AgentStep)) domain.AgentStep {
 		change(&s)
 		return s
@@ -41,7 +41,7 @@ func TestPrintStep(t *testing.T) {
 			`"event":"asked",` + childIs + `,"request":"r1","kind":"permission","message":"Run it?"`,
 		},
 		{
-			with(child, func(s *domain.AgentStep) { s.What, s.Task, s.Text = domain.StepChildStarted, "", "Survey" }),
+			with(child, func(s *domain.AgentStep) { s.What, s.Subagent, s.Text = domain.StepChildStarted, "", "Survey" }),
 			"03:04:05 main:3 claude/agent-2 child_started Survey",
 			`"event":"child_started",` + childRan + `,"description":"Survey"`,
 		},

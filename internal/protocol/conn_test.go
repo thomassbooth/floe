@@ -120,7 +120,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		Kind: "claude", State: domain.AgentIdle, Message: "",
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
 		Branch: "main", Dir: "notes", Path: "/src/notes", About: "Fixing the login",
-		Tasks: []domain.Task{{
+		Subagents: []domain.Subagent{{
 			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
 			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
 		}},
@@ -154,7 +154,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
 		domain.AgentStep{
 			What: domain.StepAsked, At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), SessionName: "main", Window: 1, Pane: 7,
-			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Task: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
+			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Subagent: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
 			Asks: "permission", How: "unknown", Text: "May I?",
 		},
 		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: "Two\nlines."},

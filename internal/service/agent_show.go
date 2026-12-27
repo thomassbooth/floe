@@ -57,7 +57,7 @@ type sighting struct {
 type shownSubagent struct {
 	id   agent.ID
 	over bool
-	domain.Task
+	domain.Subagent
 }
 
 func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
@@ -114,7 +114,7 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 	return domain.Agent{
 		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state, Failed: failed, Message: message,
 		Branch: s.seen.branch, Dir: s.seen.dir, Path: s.seen.path,
-		Prompt: s.life.Prompt(lead), Tasks: s.listed(now), Question: question,
+		Prompt: s.life.Prompt(lead), Subagents: s.listed(now), Question: question,
 	}, afresh
 }
 
@@ -225,11 +225,11 @@ func (t shownSubagent) gone(now time.Time) bool {
 }
 
 // listed never shares its result, as clients' snapshots keep it.
-func (s *agentShow) listed(now time.Time) []domain.Task {
-	var out []domain.Task
+func (s *agentShow) listed(now time.Time) []domain.Subagent {
+	var out []domain.Subagent
 	for _, t := range s.subagents {
 		if !t.gone(now) {
-			out = append(out, t.Task)
+			out = append(out, t.Subagent)
 		}
 	}
 	return out

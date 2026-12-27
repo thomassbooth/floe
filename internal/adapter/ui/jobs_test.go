@@ -32,8 +32,8 @@ func crewDay(t *testing.T, w, h int) (*client, []domain.Job) {
 	for _, i := range []int{1, 2, 4} {
 		list[i].Leader = list[0].Pane
 	}
-	list[0].Agent.Tasks = []domain.Task{{ID: "a", Description: "read old exports", State: domain.AgentWorking}}
-	list[2].Agent.Tasks = []domain.Task{
+	list[0].Agent.Subagents = []domain.Subagent{{ID: "a", Description: "read old exports", State: domain.AgentWorking}}
+	list[2].Agent.Subagents = []domain.Subagent{
 		{ID: "b", Description: "find the toolbar", State: domain.AgentWorking},
 		{ID: "c", Description: "find the icons", State: domain.AgentWorking},
 	}

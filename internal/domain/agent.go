@@ -96,9 +96,9 @@ type Agent struct {
 	// Prompt is what a person last asked of it, or "" if its harness does not
 	// tell. It is for the user alone: other agents are only told About.
 	Prompt string
-	// Tasks are its subagents, oldest first: those running and those
+	// Subagents are its subagents, oldest first: those running and those
 	// that finished a short while ago.
-	Tasks []Task
+	Subagents []Subagent
 	// Question is what a blocked agent asks, or nil unless floe is sure of
 	// it and can give the answer.
 	Question *Question
@@ -109,7 +109,7 @@ func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
 		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) &&
-		slices.EqualFunc(a.Tasks, b.Tasks, Task.Equal)
+		slices.EqualFunc(a.Subagents, b.Subagents, Subagent.Equal)
 }
 
 // Active reports whether there is an agent at all.
@@ -209,7 +209,7 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	if next.Question.Same(old.Question) {
 		next.Question = old.Question
 	}
-	next.Tasks = cleanTasks(next.Tasks)
+	next.Subagents = cleanSubagents(next.Subagents)
 	if next.State != old.State || next.Failed != old.Failed {
 		next.Since = now
 		switch {

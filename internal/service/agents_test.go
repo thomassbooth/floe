@@ -541,11 +541,11 @@ func TestAnAgentPutInTheBackgroundShowsAgainOnceItIsBack(t *testing.T) {
 	a.says(observed.PromptTaken{})
 	h.seeAgent(1, domain.AgentWorking, true)
 	a.child("k").says(observed.Began{})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 1 })
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
 	h.seeAgent(1, domain.AgentWorking, true)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && len(a.Tasks) == 1 })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && len(a.Subagents) == 1 })
 }
 
 func TestTheMostPressingOfTheAgentsInAWindowShows(t *testing.T) {

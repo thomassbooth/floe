@@ -49,7 +49,7 @@ type sidebarRow struct {
 // resting is an agent that wants nothing and is not looked at. One that went quiet
 // is not known to be idle.
 func (r sidebarRow) resting() bool {
-	return r.kind == rowAgent && !r.tree && !r.focused && r.agent.State == domain.AgentIdle && agentRank(r.agent) == rankIdle && len(r.agent.Tasks) == 0
+	return r.kind == rowAgent && !r.tree && !r.focused && r.agent.State == domain.AgentIdle && agentRank(r.agent) == rankIdle && len(r.agent.Subagents) == 0
 }
 
 func (r sidebarRow) tasks() []string {

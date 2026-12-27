@@ -76,7 +76,7 @@ func toJSON(w domain.WindowInfo) agentJSON {
 
 		Question: toQuestionJSON(w.Agent.Question),
 	}
-	for _, t := range w.Agent.Tasks {
+	for _, t := range w.Agent.Subagents {
 		out.Subagents = append(out.Subagents, subagentJSON{
 			ID:          t.ID,
 			Kind:        t.Kind,
@@ -318,5 +318,5 @@ func (t *agentTracker) differ(a, b domain.Agent) bool {
 		return true
 	}
 	return t.details && (a.Path != b.Path || a.Branch != b.Branch || a.About != b.About ||
-		!a.Question.Same(b.Question) || !slices.EqualFunc(a.Tasks, b.Tasks, domain.Task.Equal))
+		!a.Question.Same(b.Question) || !slices.EqualFunc(a.Subagents, b.Subagents, domain.Subagent.Equal))
 }
