@@ -269,7 +269,7 @@ What you see:
   back from: the tasks of each job, with the agent, how far it is, what came of it or
   what its agent asks, what waits for it, and the goal of the job if it has one. Questions can be answered there too, and
   `enter` goes to the agent's window. The status bar counts those that are
-  stuck, such as `1 stuck`.
+  stuck, such as `1 stuck`, and jobs without a leader whose [check](jobs.md#checks) failed.
 - When an agent starts waiting, fails, or goes quiet after at least ten seconds
   of work, and you are not looking at it, the
   status bar says so and your terminal shows a desktop notification (OSC 9, which

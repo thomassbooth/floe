@@ -37,8 +37,11 @@ type (
 		// Leader is missing for a job without one.
 		Leader *fileParty `json:"leader,omitempty"`
 		Check  string     `json:"check,omitempty"`
-		Dir    string     `json:"dir,omitempty"`
-		Tasks  []fileTask `json:"tasks"`
+		// CheckState is missing for a check that is still to run, or that no floe ran.
+		CheckState string       `json:"check_state,omitempty"`
+		Failure    *fileFailure `json:"check_failure,omitempty"`
+		Dir        string       `json:"dir,omitempty"`
+		Tasks      []fileTask   `json:"tasks"`
 	}
 	fileTask struct {
 		ID     int             `json:"id"`
@@ -52,12 +55,19 @@ type (
 		Begun  time.Time       `json:"begun,omitzero"`
 		Report string          `json:"report,omitempty"`
 		// The rest are of a task from a job file. Retry is missing if that left it out.
-		Filed    string   `json:"filed,omitempty"`
-		Command  []string `json:"command,omitempty"`
-		Worktree string   `json:"worktree,omitempty"`
-		Dir      string   `json:"dir,omitempty"`
-		Check    string   `json:"check,omitempty"`
-		Retry    *int     `json:"retry,omitempty"`
+		Filed    string       `json:"filed,omitempty"`
+		Command  []string     `json:"command,omitempty"`
+		Worktree string       `json:"worktree,omitempty"`
+		Dir      string       `json:"dir,omitempty"`
+		Check    string       `json:"check,omitempty"`
+		Retry    *int         `json:"retry,omitempty"`
+		Tries    int          `json:"tries,omitempty"`
+		Failure  *fileFailure `json:"check_failure,omitempty"`
+	}
+	// fileFailure is missing for a check that did not fail.
+	fileFailure struct {
+		How    string `json:"how"`
+		Output string `json:"output,omitempty"`
 	}
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
@@ -66,6 +76,36 @@ type (
 		Window  int    `json:"window,omitempty"`
 	}
 )
+
+var checkStates = map[domain.CheckState]string{
+	domain.CheckRunning: "running", domain.CheckFailed: "failed", domain.CheckOver: "over",
+}
+
+func parseCheckState(s string) (domain.CheckState, error) {
+	if s == "" {
+		return domain.CheckDue, nil
+	}
+	for state, name := range checkStates {
+		if name == s {
+			return state, nil
+		}
+	}
+	return 0, fmt.Errorf("unknown check state %q", s)
+}
+
+func toFileFailure(f domain.CheckFailure) *fileFailure {
+	if !f.Failed() {
+		return nil
+	}
+	return &fileFailure{How: f.How, Output: f.Output}
+}
+
+func (f *fileFailure) domain() domain.CheckFailure {
+	if f == nil {
+		return domain.CheckFailure{}
+	}
+	return domain.CheckFailure{How: f.How, Output: f.Output}
+}
 
 func toFileParty(p domain.Party) fileParty {
 	if p.Pane == 0 {
@@ -105,6 +145,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
+		Tries: t.Tries, Failure: t.Failure.domain(),
 	}, err
 }
 
@@ -139,7 +180,14 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 	}
 	jobs := make([]domain.Job, len(d.Jobs))
 	for i, j := range d.Jobs {
-		jobs[i] = domain.Job{ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Check: j.Check, Dir: j.Dir}
+		state, err := parseCheckState(j.CheckState)
+		if err != nil {
+			return nil, err
+		}
+		jobs[i] = domain.Job{
+			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
+			Check: j.Check, CheckState: state, Failure: j.Failure.domain(),
+		}
 		for _, t := range j.Tasks {
 			task, err := t.domain()
 			if err != nil {
@@ -156,13 +204,17 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 func (f *Jobs) Save(jobs []domain.Job) error {
 	d := jobsData{Version: jobsVersion, Jobs: make([]fileJob, len(jobs))}
 	for i, j := range jobs {
-		d.Jobs[i] = fileJob{ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Check: j.Check, Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks))}
+		d.Jobs[i] = fileJob{
+			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
+			Check: j.Check, CheckState: checkStates[j.CheckState], Failure: toFileFailure(j.Failure),
+		}
 		for k, t := range j.Tasks {
 			d.Jobs[i].Tasks[k] = fileTask{
 				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+				Tries: t.Tries, Failure: toFileFailure(t.Failure),
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

@@ -145,7 +145,7 @@ func TestOnceItsJobIsDoneAnAgentLeadsAnother(t *testing.T) {
 	more.Tasks = append(more.Tasks, TaskSpec{Name: "docs", Agent: []string{"pi"}, Prompt: "write them"})
 	js.wontApply(`still leads the job "docs"`, more, lead, false)
 	js.wontApply(`still leads the job "docs"`, more, Party{}, false)
-	js.applies(export(), lead, false) // which changes nothing
+	js.wontApply(`still leads the job "docs"`, export(), lead, false) // its check would run again
 
 	docs, _ := js.Find("docs-task", 0)
 	js.Begin(docs.ID, js.tick())

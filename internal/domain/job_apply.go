@@ -27,17 +27,23 @@ type JobPlan struct {
 	Left []string
 	// Reworded is set if the job's own goal or check changes.
 	Reworded bool
+	// Recheck is set if all tasks are done, and the job's check runs again.
+	Recheck bool
 }
 
-// Equal reports whether both come to the same.
-func (p JobPlan) Equal(o JobPlan) bool { return reflect.DeepEqual(p, o) }
+// Equal reports whether both come to the same. The last task can be done at any time,
+// which is no change of plan.
+func (p JobPlan) Equal(o JobPlan) bool {
+	p.Recheck = o.Recheck
+	return reflect.DeepEqual(p, o)
+}
 
 // Opens names the tasks that need an agent opened for them.
 func (p JobPlan) Opens() []string { return slices.Concat(p.Added, p.Moved) }
 
 // Changes reports whether there is anything to do.
 func (p JobPlan) Changes() bool {
-	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || len(p.Added)+len(p.Changed) > 0
+	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || p.Recheck || len(p.Added)+len(p.Changed) > 0
 }
 
 // Seat is an agent that was opened for a job, and the folder that it works in.
@@ -124,7 +130,8 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	if len(refused) > 0 {
 		return JobPlan{}, errors.Join(refused...)
 	}
-	if len(plan.Added)+len(plan.Changed) > 0 {
+	plan.Recheck = len(plan.Added) == 0 && job.AllDone() && cmp.Or(spec.Check, job.Check) != ""
+	if plan.Recheck || len(plan.Added)+len(plan.Changed) > 0 {
 		if err := js.mayReopen(job); err != nil {
 			return JobPlan{}, err
 		}
@@ -238,8 +245,8 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, now time
 	case plan.Lead:
 		job.Leader = from
 	}
-	if len(plan.Added) > 0 {
-		job.Told = false
+	if len(plan.Added) > 0 || job.Check != "" {
+		job.checkAnew()
 	}
 	for _, ts := range spec.Tasks {
 		if slices.Contains(plan.Added, ts.Name) {

@@ -180,7 +180,8 @@ func finished(t *testing.T) (*jobsAt, Job) {
 	for _, n := range js.News(lead.Pane) {
 		js.Hear(n.ID, n.Since)
 	}
-	js.Tell(j.ID)
+	j, _ = js.Job(j.ID)
+	js.Tell(j)
 	j, _ = js.Job(j.ID)
 	return js, j
 }
@@ -190,9 +191,12 @@ func TestAJobThatIsDoneIsAddedTo(t *testing.T) {
 	before := js.List()
 	js.applies(export(), lead, true)
 	js.applies(export(), Party{}, false)
-	if after := js.List(); !reflect.DeepEqual(before, after) {
+	// Only its check runs again.
+	after := js.List()
+	if !after[0].Checking() || !reflect.DeepEqual(before[0].Tasks, after[0].Tasks) {
 		t.Errorf("the same again changed\n%+v to\n%+v", before, after)
 	}
+	js.passes()
 	changed := export()
 	changed.Tasks[1].Prompt = "build another"
 	js.wontApply(`the task "api" is done, so its prompt cannot change`, changed, lead, false)
@@ -282,10 +286,10 @@ func TestALeaderIsToldOnceThatItsJobIsDone(t *testing.T) {
 		t.Error("there is something to tell yet")
 	}
 	told = js.Tidings(js.News(lead.Pane), js.Finished(lead.Pane))
-	if !strings.HasPrefix(told, `[floe] All tasks of the job "csv-export" are done, 2 of 2. Its goal is:`+"\nPeople can download any report\n") {
+	if !strings.HasPrefix(told, `[floe] All tasks of the job "csv-export" are done, 2 of 2, and its check passed. Its goal is:`+"\nPeople can download any report\n") {
 		t.Errorf("after the last:\n%s", told)
 	}
-	js.Tell(j.ID)
+	js.Tell(js.List()[0])
 	if len(js.Finished(lead.Pane)) != 0 || js.Open() {
 		t.Error("it would be told again")
 	}

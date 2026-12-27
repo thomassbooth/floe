@@ -52,11 +52,12 @@ var rules = map[string]struct {
 	"internal/adapter/machines": {project: []string{"internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/ssh", "internal/atomicfile", "internal/domain"}},
 	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/jobfile", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/observed", "internal/observe", "internal/script", "internal/stage"}},
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/observed"}},
+	"internal/adapter/check":    {project: []string{"internal/adapter/process", "internal/domain", "internal/queue"}},
 	"internal/adapter/process":  {project: []string{"internal/observed", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
 	"internal/adapter/jobfile":  {project: []string{"internal/domain"}, thirdParty: true},
 	"internal/adapter/profile":  {project: []string{"internal/stage"}},
-	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
+	"cmd/floe":                  {project: []string{"internal/adapter/check", "internal/adapter/cli", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
 	"internal/archtest":         {},
 }
 

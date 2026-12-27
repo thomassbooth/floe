@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/thomassbooth/floe/internal/adapter/check"
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
@@ -18,6 +19,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/adapter/terminal"
+	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/service"
 )
 
@@ -124,12 +126,19 @@ func serve(ready func(string), logs *serverLog) error {
 	defer followConfig(host)()
 	processes := process.NewWatcher()
 	defer processes.Close()
+	checks := check.NewRunner(check.Options{
+		// They are in no window, whose agent they could pass for.
+		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, cli.PaneEnv),
+		Limit: domain.MaxCheckTime,
+	})
+	defer checks.Close()
 	sessions, jobs := openStores()
 	svc := service.New(host, service.Options{
 		Title:     filepath.Base(shell),
 		Store:     sessions,
 		Jobs:      jobs,
 		Processes: processes,
+		Checks:    checks,
 	})
 
 	runCtx, stopRun := signal.NotifyContext(context.Background(), syscall.SIGTERM)

@@ -22,9 +22,10 @@ func TestJobsRoundTrip(t *testing.T) {
 			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok",
 				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		}},
-		{ID: 3, Name: "csv-export", Goal: "Export any report", Check: "make test", Dir: "/src", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
+		{ID: 3, Name: "csv-export", Goal: "Export any report", Check: "make test", CheckState: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}, Dir: "/src", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
 			{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
 				Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
+				Tries: 2, Failure: domain.CheckFailure{How: "with exit code 1"},
 				// Its window has closed, and its number may be another's by now.
 				Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 		}},
@@ -53,6 +54,24 @@ func TestJobsSavedWhenOneCouldOnlyWaitForOneOther(t *testing.T) {
 	got, err := NewJobs(filepath.Join(dir, "sessions.json")).Load()
 	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Tasks[0].After, []domain.TaskID{1}) {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestJobsFromBeforeFloeRanChecks(t *testing.T) {
+	dir := t.TempDir()
+	saved := `{"version":2,"jobs":[{"id":1,"name":"csv","goal":"x","check":"make test","tasks":[
+		{"id":1,"name":"api","prompt":"x","state":"done","check":"go test","retry":0,"agent":{"name":"api"},"since":"2026-01-01T00:00:00Z"}]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "jobs.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := NewJobs(filepath.Join(dir, "sessions.json")).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobs domain.Jobs
+	jobs.Restore(loaded, time.Now())
+	if checks, _ := jobs.ToCheck(); len(checks) != 0 || jobs.List()[0].Status() != "done" {
+		t.Errorf("what was done long ago is checked: %+v", checks)
 	}
 }
 

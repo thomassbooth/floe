@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,6 +33,7 @@ Commands:
         that are new are added, those that wait are changed, and those no
         longer in FILE stay. One that has begun cannot change, and what is
         done never runs again: to run it all again, drop the job first.
+        If all tasks are done, the job's check runs again.
         --lead also takes over a job whose leader's window has closed.
         Either all of it is done or, if anything is wrong, nothing.
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
@@ -39,14 +41,16 @@ Commands:
         that file is there and differs, nothing is applied
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
-        most needs someone in it, and its goal if it has one
+        most needs someone in it, and its goal if it has one. It is checking
+        while the job's check runs, and failed if that did not pass
   show JOB [--json]
         print a job: its goal, its leader and its tasks
   wait JOB [--timeout D]
-        wait until every task of a job is done and print their reports.
-        Exits as soon as a task is stuck, with 4, or has stopped, with 5,
-        with why on stderr, and with 3 if the job was dropped. Give such a
-        task again under the same name, or drop it, to wait for the rest
+        wait until every task of a job is done, and its check passed if it
+        has one, and print their reports. Exits as soon as a task is stuck,
+        with 4, or has stopped or the job's check failed, with 5, with why on
+        stderr, and with 3 if the job was dropped. Give such a task again
+        under the same name, or drop it, to wait for the rest
   drop JOB
         forget a job and its tasks. Their agents are not told, and go on
         with what they have begun
@@ -56,10 +60,13 @@ A job file is YAML:
 
   job: csv-export
   goal: People can download any report as CSV
+  check: make test                 # optional: has to pass once all are done
   tasks:
     api:
       agent: codex                 # the command that starts the agent
       prompt: Add GET /export to the API, with tests
+      check: go test ./api/...     # optional: has to pass for it to be done
+      retry: 3                     # optional: tries again if it does not
       worktree: csv-api            # optional: a branch, for a git worktree
     button:
       agent: claude --model opus
@@ -105,9 +112,11 @@ type jobJSON struct {
 	Name   string `json:"name"`
 	Goal   string `json:"goal,omitempty"`
 	Status string `json:"status"`
-	// Check and Dir are of a job from a file.
-	Check string `json:"check,omitempty"`
-	Dir   string `json:"dir,omitempty"`
+	// Check and Dir are of a job from a file, and CheckFailure is missing unless the
+	// check failed when it last ran.
+	Check        string        `json:"check,omitempty"`
+	CheckFailure *checkFailure `json:"check_failure,omitempty"`
+	Dir          string        `json:"dir,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
 	Leader       string     `json:"leader,omitempty"`
@@ -117,7 +126,7 @@ type jobJSON struct {
 
 func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 	out := jobJSON{
-		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Check: j.Check, Dir: j.Dir,
+		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Check: j.Check, CheckFailure: toCheckFailure(j.Failure), Dir: j.Dir,
 		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{},
 	}
 	for _, t := range j.Tasks {
@@ -197,9 +206,13 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
+	if j.Check != "" {
+		fmt.Fprintf(w, "Check: %s\n", j.Check)
+	}
 	if j.Goal != "" {
 		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)
 	}
+	fmt.Fprint(w, failureText(j.Failure))
 	if len(j.Tasks) == 0 {
 		return nil
 	}
@@ -209,7 +222,7 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 
 // jobOutcome prints the reports of a job's tasks, and returns why the first that is
 // stuck or stopped is not done. The rest of those it prints too, as whoever waited is
-// not told of them again.
+// not told of them again. If all are done, it is how the job's check failed.
 func jobOutcome(w io.Writer, j domain.Job) error {
 	var first error
 	for _, t := range j.Tasks {
@@ -220,6 +233,9 @@ func jobOutcome(w io.Writer, j domain.Job) error {
 		case t.Report != "":
 			fmt.Fprintf(w, "%s: %s\n%s\n\n", t.Name, t.State, t.Report)
 		}
+	}
+	if first == nil && j.FailedCheck() {
+		return &exitError{code: exitFailed, err: errors.New(strings.TrimRight(j.CheckReport(), "\n"))}
 	}
 	return first
 }

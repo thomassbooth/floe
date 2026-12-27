@@ -89,6 +89,20 @@ type ProcessWatcher interface {
 	TakeEnded() []observed.Process
 }
 
+// CheckRunner runs the checks that tasks and jobs have to pass; adapter/check implements it.
+type CheckRunner interface {
+	// Start runs a check in a shell without a terminal, with env or, if that is empty, the
+	// environment of floe. It never waits.
+	Start(c domain.Check, env []string)
+	// Stop ends a check and all that it started. It never waits: that the check is over
+	// is told like any other end.
+	Stop(domain.CheckID)
+	// Ended receives a coalesced signal; TakeEnded says what came of which checks.
+	Ended() <-chan struct{}
+	// TakeEnded returns the checks that ended since it was last called.
+	TakeEnded() []domain.CheckEnd
+}
+
 // SessionStore keeps sessions between runs; adapter/store implements it.
 type SessionStore interface {
 	// Load leaves nothing behind that Save would destroy: what it cannot

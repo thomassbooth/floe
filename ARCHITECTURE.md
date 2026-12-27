@@ -80,6 +80,7 @@ flowchart TB
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
         jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
+        check["<b>check</b><br/>the checks of<br/>tasks and jobs"]
         process["<b>process</b>"]
         profile["<b>profile</b>"]
     end
@@ -106,7 +107,7 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & process & profile
     cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
@@ -115,6 +116,7 @@ flowchart TB
     profile --> stage
     store --> domain & atomicfile
     jobfile --> domain
+    check --> domain & process & queue
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
@@ -134,7 +136,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -148,7 +150,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, job files, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, job files, the checks of tasks and jobs, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -873,7 +875,18 @@ the end of a turn said, so it holds for any harness.
 - The leader of a job with a name is told once that all of it is done (`Job.Told`), and again if tasks were added since, apart from
   the news of its last task, which it may have heard by waiting for it.
 - A task keeps what its file says of `check` and `retry`, and the command, branch and folder of its
-  agent. A job keeps its `check` and folder. Nothing acts on checks and retries yet.
+  agent. A job keeps its `check` and folder.
+- A task whose agent says it is done is `TaskChecking` until its check passes, and a job whose tasks are
+  all done waits for its own (`Job.CheckState`). `Jobs.ToCheck` (`domain/check.go`) says which checks have to be running
+  now, and `checkService` (`service/checks.go`) starts and stops them to match after every round, through the
+  `CheckRunner` port. So nothing has to remember to stop one when its task is dropped or given again. Each run has a
+  `CheckID` of its own, and `Jobs.Checked` ignores what comes of one that is not the current run.
+- `Task.Tries` counts what failed against `Retry`, in `Task.tryAgain`. After a failure the task is at work again with
+  `Untold` set, until floe has typed `Task.Setback` to its agent. Only checks count so far, not turns that fail.
+- `adapter/check` runs a check in a session of its own, so that it has no terminal, and ends it by the session and not
+  just the process group: tools such as `timeout` make a group of their own. It takes away the variables that say which
+  window a program is in. The environment is that of whoever applied the job last. As it can hold secrets, only `checkService`
+  has it, in memory, so after a restart a check gets the server's.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a task being done, so only the agent's word
@@ -897,7 +910,8 @@ the end of a turn said, so it holds for any harness.
   again after a restart by its session and number, as those are kept, so an agent
   whose conversation is brought back can still end its task. All that
   were not done have stopped, also those that were stuck, so nothing is typed for
-  tasks from before a restart. `store/jobs_v1.go` reads the file of floe up to 0.25, where
+  tasks from before a restart. The exception is a check that was cut off, which runs again. A job
+  that was done before floe ran checks is not checked (`CheckOver`). `store/jobs_v1.go` reads the file of floe up to 0.25, where
   a task was a job, and puts together what belonged together.
 - floe's own text would send what someone has written in the agent's window along
   with it. `activityService` notes text that was typed and not sent, and `free` keeps

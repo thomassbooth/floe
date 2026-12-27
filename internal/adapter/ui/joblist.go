@@ -322,9 +322,15 @@ func jobHeading(m Model, j jobAt, width int) string {
 	if m.several() {
 		name += " on " + m.nameOf(j.on)
 	}
-	done := fmt.Sprintf("%d of %d done", j.Done(), len(j.Tasks))
+	done, how := fmt.Sprintf("%d of %d done", j.Done(), len(j.Tasks)), base
+	switch {
+	case j.Checking():
+		done = "checking"
+	case j.FailedCheck():
+		done, how = "check failed", base.Foreground(m.theme.Error)
+	}
 	room := width - lipgloss.Width(done) - 3
-	return base.Render(" ") + base.Bold(true).Render(pad(shorten(name, room), room)) + base.Render(" "+done+" ")
+	return base.Render(" ") + base.Bold(true).Render(pad(shorten(name, room), room)) + how.Render(" "+done+" ")
 }
 
 // taskEntry has a task and its agent on one line, unless they share a name, and how far it is on the next.
@@ -401,6 +407,8 @@ func (m Model) taskProgress(t taskAt) string {
 		return "took " + took(t.Since.Sub(t.Begun))
 	case t.State == domain.TaskWorking:
 		return since
+	case t.State == domain.TaskChecking:
+		return "checking, " + agentAge(t.Since, now)
 	}
 	return t.State.String() + ", " + since
 }
@@ -438,6 +446,7 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	case t.State == domain.TaskStopped:
 		head = name + " stopped, and may not be done"
 		add(ground, t.Report)
+		add(ground, t.Failure.Output)
 	case t.State == domain.TaskDone:
 		head = name + " is done"
 		add(ground, t.Report)
@@ -450,12 +459,19 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 			}
 			head = "Waits until " + t.after() + is
 		}
+	case t.State == domain.TaskChecking:
+		head = name + " is done if its check passes"
+		add(ground, t.Report)
 	default:
 		head = name + " is at work"
 		if t.agent.Agent.State == domain.AgentQuiet {
 			head = name + " went quiet"
 		}
 		add(ground, agentDoing(t.agent.Agent))
+	}
+	if t.job.FailedCheck() {
+		add(ground.Foreground(th.Error), "The check of "+t.job.Title()+" failed, "+t.job.Failure.How+": "+oneLine(t.job.Check))
+		add(ground, t.job.Failure.Output)
 	}
 	add(ground, "Its task: "+t.Prompt)
 	var rest []string
@@ -474,7 +490,7 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 		if t.job.Name != "" {
 			says = lead + " leads this job"
 		}
-		if t.Heard && t.State != domain.TaskWorking && t.State != domain.TaskWaiting {
+		if t.Heard && (t.Over() || t.State == domain.TaskStuck) {
 			says += ", and has been told"
 		}
 		says += "."

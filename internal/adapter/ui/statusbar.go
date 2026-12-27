@@ -60,6 +60,16 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		}
 		agents += bar.Foreground(t.Error).Bold(true).Render(fmt.Sprintf("%d stuck", n))
 	}
+	if n := m.failedChecks(); n > 0 {
+		if agents != "" {
+			agents += bar.Render("  ")
+		}
+		failed := "1 check failed"
+		if n > 1 {
+			failed = fmt.Sprintf("%d checks failed", n)
+		}
+		agents += bar.Foreground(t.Error).Bold(true).Render(failed)
+	}
 	var lead, answer string
 	if agents != "" {
 		lead = agents + bar.Render("   ")

@@ -51,11 +51,16 @@ type Job struct {
 	// Leader is the agent that hears what comes of the tasks. It is zero for a job
 	// without one, of which the user hears. The job outlives the leader's window.
 	Leader Party
-	// Check is a shell command to run once all tasks are done, or "". Nothing runs it yet.
+	// Check is a shell command that has to pass once all tasks are done, or "".
 	Check string
+	// CheckState is how far that is, CheckID its last run and Failure how it failed.
+	CheckState CheckState
+	CheckID    CheckID
+	Failure    CheckFailure
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
-	// Told is set once the leader knows that all of a job with a name is done.
+	// Told is set once the leader knows that all tasks of a job with a name are done, and
+	// what came of its check.
 	Told bool
 	// Tasks are in the order they were given.
 	Tasks []Task
@@ -83,7 +88,8 @@ func (j Job) Done() int {
 	return n
 }
 
-// AllDone reports whether there are tasks and each is done.
+// AllDone reports whether there are tasks and each is done. The job's check may be to
+// come: see Finished.
 func (j Job) AllDone() bool { return len(j.Tasks) > 0 && j.Done() == len(j.Tasks) }
 
 // Orphaned reports whether the job has a name and its leader's window has closed. Its
@@ -98,8 +104,12 @@ func (j Job) Hearer() Party {
 	return j.Leader
 }
 
-// Settled reports whether every task is.
+// Settled reports whether every task is, and nothing is to be done about its check: it
+// passed, or its leader knows that it failed or is gone.
 func (j Job) Settled() bool {
+	if j.Checking() || j.FailedCheck() && !j.Orphaned() && (j.Leader.IsUser() || !j.Told) {
+		return false
+	}
 	return !slices.ContainsFunc(j.Tasks, func(t Task) bool { return !t.Settled(j.Hearer()) })
 }
 
@@ -108,21 +118,28 @@ func (j Job) Settled() bool {
 func (j Job) Open() bool { return len(j.Tasks) == 0 || !j.Settled() }
 
 // Ended reports whether whoever waits for the job should hear of it: all of it is
-// done, or a task is stuck or stopped, so that it does not get there by itself.
+// done, or its check failed or a task is stuck or stopped, so that it does not get there
+// by itself.
 func (j Job) Ended() bool {
-	return j.AllDone() ||
+	return j.Over() ||
 		slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.State == TaskStuck || t.State == TaskStopped })
 }
 
-// Status sums up the tasks in the word for the one that most needs someone.
+// Status sums up the tasks in the word for the one that most needs someone, or is
+// "checking" or "failed" for the job's own check.
 func (j Job) Status() string {
-	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", "working", "waiting"} {
+	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", "working", "checking", "waiting"} {
 		if slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Status() == status }) {
 			return status
 		}
 	}
-	if len(j.Tasks) == 0 {
+	switch {
+	case len(j.Tasks) == 0:
 		return "waiting"
+	case j.Checking():
+		return "checking"
+	case j.FailedCheck():
+		return "failed"
 	}
 	return "done"
 }
@@ -141,9 +158,10 @@ var ErrNoJob = errors.New("there is no job")
 type Jobs struct {
 	tasks []Task // oldest first
 	// jobs are oldest first, and without their Tasks, which whole adds.
-	jobs     []Job
-	lastTask TaskID
-	lastJob  JobID
+	jobs      []Job
+	lastTask  TaskID
+	lastJob   JobID
+	lastCheck CheckID
 	// handed is the task that each agent was last given to work on. Only that one
 	// can be meant by what the agent does, or says without naming a task. It stays
 	// when the task is dropped, as the agent still works on that and not on an older one.
@@ -181,6 +199,11 @@ func (js *Jobs) Job(id JobID) (Job, bool) {
 	return js.whole(js.jobs[i]), true
 }
 
+// Has reports whether there is a job with an ID.
+func (js *Jobs) Has(id JobID) bool {
+	return slices.ContainsFunc(js.jobs, func(j Job) bool { return j.ID == id })
+}
+
 // Leader returns who leads the job of a task.
 func (js *Jobs) Leader(t Task) Party {
 	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })
@@ -197,7 +220,8 @@ func (js *Jobs) Open() bool {
 }
 
 // Restore replaces all jobs with those of an earlier run. What was not over
-// then has stopped, as nobody knows how far it got, and nobody is told of it.
+// then has stopped, as nobody knows how far it got, and nobody is told of it. But a
+// check that was cut off runs again.
 func (js *Jobs) Restore(saved []Job, now time.Time) {
 	*js = Jobs{handed: make(map[PaneID]TaskID)}
 	for _, j := range saved {
@@ -206,7 +230,12 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 			t.Job = j.ID
 			js.tasks = append(js.tasks, t)
 		}
-		j.Told = j.AllDone()
+		if j.CheckState == CheckRunning {
+			j.CheckState = CheckDue
+		} else if j.AllDone() && j.CheckState == CheckDue {
+			j.CheckState = CheckOver
+		}
+		j.Told = j.Over()
 		j.Tasks = nil
 		js.jobs = append(js.jobs, j)
 	}
@@ -221,6 +250,8 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		switch t.State {
 		case TaskWaiting, TaskWorking:
 			t.to(TaskStopped, "floe was restarted", now)
+		case TaskChecking:
+			t.CheckID = js.newCheck()
 		case TaskStuck:
 			t.to(TaskStopped, "floe was restarted while it was stuck: "+t.Report, now)
 		}
@@ -229,7 +260,8 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 }
 
 func (t *Task) to(state TaskState, report string, now time.Time) {
-	t.State, t.Report, t.Since, t.Heard, t.Reminded = state, report, now, false, false
+	t.State, t.Report, t.Since = state, report, now
+	t.Heard, t.Reminded, t.Untold, t.CheckID = false, false, false, 0
 }
 
 // Give adds a task from giver that is still to be handed to its agent. after names the
@@ -279,6 +311,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	t.ID, t.State, t.Since, t.Begun = js.lastTask, TaskWaiting, now, time.Time{}
 	t.Given = now
 	js.tasks = append(js.tasks, t) // first, or its job could be forgotten with old
+	js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })].checkAnew()
 	if replaces {
 		js.remove(old.ID)
 		for i := range js.tasks {
@@ -308,19 +341,22 @@ func (t *Task) keepFrom(old Task) {
 
 // home is the job that a giver's next task is for. What a giver gives once all it
 // gave before is settled is the start of something new, unless it takes the place
-// of old in a job with a name, whose goal it still serves. The user's own tasks
+// of old in a job with a name, whose goal it still serves, or the check of the giver's
+// last job failed, as it is likely to put that right. The user's own tasks
 // do not join a job with a name, as nobody said that they belong to it.
 func (js *Jobs) home(giver Party, old Task) JobID {
 	if j, ok := js.Job(old.Job); ok && j.Name != "" {
 		return j.ID
 	}
+	last := true
 	for _, j := range slices.Backward(js.jobs) {
 		if !js.sameParty(j.Leader, giver) || giver.IsUser() && j.Name != "" {
 			continue
 		}
-		if j = js.whole(j); j.Open() {
+		if j = js.whole(j); j.Open() || last && j.FailedCheck() {
 			return j.ID
 		}
+		last = false
 	}
 	js.lastJob++
 	js.jobs = append(js.jobs, Job{ID: js.lastJob, Leader: giver})
@@ -401,15 +437,19 @@ func (js *Jobs) sameParty(a, b Party) bool {
 	return a.Pane != 0 && a.Pane == b.Pane
 }
 
+// working returns the task that the agent in pane is on. That is also one being checked,
+// as the agent goes on with it if the check fails.
 func (js *Jobs) working(pane PaneID) (Task, bool) {
-	i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.Agent.Pane == pane && t.State == TaskWorking })
+	i := slices.IndexFunc(js.tasks, func(t Task) bool {
+		return t.Agent.Pane == pane && (t.State == TaskWorking || t.State == TaskChecking)
+	})
 	if i < 0 {
 		return Task{}, false
 	}
 	return js.tasks[i], true
 }
 
-// Working reports whether the agent in pane has a task that it works on.
+// Working reports whether the agent in pane has a task that it works on or that is checked.
 func (js *Jobs) Working(pane PaneID) bool {
 	_, ok := js.working(pane)
 	return ok
@@ -525,13 +565,16 @@ func (js *Jobs) Remind(id TaskID) {
 // Stop ends a task without its agent having said that it is done.
 func (js *Jobs) Stop(id TaskID, why string, now time.Time) {
 	if t := js.at(id); t != nil && t.State != TaskDone && t.State != TaskStopped {
+		if t.Failure.Failed() {
+			why += ". Before that, " + t.checkFailed()
+		}
 		t.to(TaskStopped, CleanAnswer(why), now)
 	}
 }
 
-// Finish takes the word of the agent in pane that its task is done or that it is
-// stuck. One that stopped, or was stuck, can still be done. Without a name it is
-// the task that the agent was last handed.
+// Finish takes the word of the agent in pane that its task is done, which its check has
+// yet to bear out if it has one, or that it is stuck. One that stopped, or was stuck, can
+// still be done. Without a name it is the task that the agent was last handed.
 func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string, now time.Time) (Task, error) {
 	report = CleanAnswer(report)
 	switch {
@@ -548,6 +591,11 @@ func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string,
 	}
 	js.regroup(own)
 	t := js.at(own.ID)
+	if state == TaskDone && t.Check != "" {
+		t.to(TaskChecking, report, now)
+		t.CheckID = js.newCheck()
+		return *t, nil
+	}
 	t.to(state, report, now)
 	return *t, nil
 }
@@ -737,26 +785,26 @@ func (js *Jobs) News(pane PaneID) []Task {
 }
 
 // Finished returns the jobs with a name that the agent in pane leads and has yet to be
-// told are all done.
+// told are over: all tasks are done, and the check passed or failed.
 func (js *Jobs) Finished(pane PaneID) []Job {
 	var out []Job
 	for _, j := range js.jobs {
 		if j.Name == "" || j.Told || j.Leader.Pane != pane {
 			continue
 		}
-		if j = js.whole(j); j.AllDone() {
+		if j = js.whole(j); j.Over() {
 			out = append(out, j)
 		}
 	}
 	return out
 }
 
-// Tell says that the leader of a job knows that it is all done, if it still is.
-func (js *Jobs) Tell(id JobID) {
-	if j, ok := js.Job(id); !ok || !j.AllDone() {
+// Tell says that the leader of a job knows that it is over as told has it, if it still is.
+func (js *Jobs) Tell(told Job) {
+	if j, ok := js.Job(told.ID); !ok || !j.Over() || j.CheckID != told.CheckID {
 		return
 	}
-	js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == id })].Told = true
+	js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == told.ID })].Told = true
 }
 
 // Rename has the parties called what call says their windows are called now.
@@ -774,13 +822,16 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 	}
 }
 
-// Closed says that the window with pane has closed.
+// Closed says that the window with pane has closed. A task being checked can be done
+// all the same.
 func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	delete(js.handed, pane)
 	for i := range js.tasks {
 		t := &js.tasks[i]
 		if t.Agent.Pane == pane {
-			js.Stop(t.ID, "its agent's window was closed", now)
+			if t.State != TaskChecking {
+				js.Stop(t.ID, "its agent's window was closed", now)
+			}
 			t.Agent.Pane = 0
 		}
 	}
@@ -802,7 +853,7 @@ func (js *Jobs) prune() {
 		if job.Name != "" {
 			gone = job.Tasks
 		}
-		if slices.ContainsFunc(gone, func(t Task) bool { return !t.Over() || job.Name != "" && t.State != TaskDone || js.needed(t) }) {
+		if job.Name != "" && job.AllDone() && !job.Finished() || slices.ContainsFunc(gone, func(t Task) bool { return !t.Over() || job.Name != "" && t.State != TaskDone || js.needed(t) }) {
 			i++
 			continue
 		}

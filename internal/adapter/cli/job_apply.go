@@ -251,6 +251,8 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 	switch {
 	case plan.Job == 0:
 		return fmt.Sprintf("The job %q has begun.", name)
+	case plan.Recheck && !plan.Reworded && !plan.Leader && !plan.Lead:
+		return fmt.Sprintf("All tasks of the job %q are done already, and nothing in the file is new: floe runs the job's check again. To run all of it again from the start, drop it first: floe job drop %q", name, name)
 	case !plan.Changes() && j.AllDone():
 		return fmt.Sprintf("The job %q is done already, and nothing in the file is new. To run it again from the start, drop it first: floe job drop %q", name, name)
 	case !plan.Changes():
@@ -271,6 +273,9 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 	}
 	if plan.Lead {
 		did = append(did, "this window's agent leads it now")
+	}
+	if plan.Recheck {
+		did = append(did, "floe runs its check again")
 	}
 	return fmt.Sprintf("The job %q is updated: %s.", name, strings.Join(did, "; "))
 }
@@ -300,10 +305,7 @@ func remarks(w io.Writer, spec domain.JobSpec, plan domain.JobPlan, before []dom
 			}
 		}
 	}
-	if spec.Check != "" || slices.ContainsFunc(spec.Tasks, func(t domain.TaskSpec) bool { return t.Check != "" }) {
-		fmt.Fprintln(w, "floe: this floe keeps each check but does not run it yet: a task is done once its agent says so")
-	}
 	if slices.ContainsFunc(spec.Tasks, func(t domain.TaskSpec) bool { return t.Retry.Set }) {
-		fmt.Fprintln(w, "floe: this floe keeps retry but does not try a task again by itself yet")
+		fmt.Fprintln(w, "floe: this floe tries a task again if its check fails, up to retry, but not yet if its agent's turn fails")
 	}
 }
