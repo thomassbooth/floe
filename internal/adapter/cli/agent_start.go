@@ -102,18 +102,16 @@ func (a *App) startAgent(args []string) error {
 
 	err = conn.follow(win, func(s sighting) (bool, error) {
 		win.Agent = s.agent
-		switch {
-		case s.gone:
+		if s.gone {
 			return true, &exitError{code: exitGone, err: errors.New("the window closed")}
-		case s.agent.State == domain.AgentBlocked:
-			return true, blockedError(s.agent)
 		}
-		return s.agent.State == domain.AgentIdle, nil
+		// The server keeps the prompt for one that asks something first.
+		return s.agent.State == domain.AgentIdle || s.agent.State == domain.AgentBlocked, nil
 	}, timeLimit(*timeout))
 	if err := describe(err, win, "to be ready for a prompt; "+notReadyHint(win.Agent)); err != nil {
 		return err
 	}
-	_, err = conn.prompt(win, domain.PromptAgent{Text: *prompt, Follow: *wait}, defaultStartTimeout, 0)
+	_, err = conn.prompt(win, domain.PromptAgent{Text: *prompt, First: true, Follow: *wait}, defaultStartTimeout, 0)
 	return err
 }
 

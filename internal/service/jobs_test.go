@@ -412,3 +412,65 @@ func TestADraftIsNotWhatAnswersAnAgent(t *testing.T) {
 	h.rests(1)
 	h.types(1, 1, "is done")
 }
+
+func TestAFirstPromptIsKeptWhileTheAgentAsksSomething(t *testing.T) {
+	first := domain.PromptAgent{Pane: 2, Text: "lead them", First: true}
+	blocked := func(t *testing.T) (*harness, *testClient) {
+		h, c := crew(t)
+		h.clock.advance(time.Millisecond)
+		h.agentIs(2, domain.AgentBlocked, "Trust this folder?")
+		if r := c.must(first); !r.PromptKept {
+			t.Fatalf("got %+v", r)
+		}
+		h.pass(c, time.Hour)
+		if p, _ := h.pasted(2); len(p) != 0 {
+			t.Fatalf("typed %q into a question", p)
+		}
+		return h, c
+	}
+	t.Run("typed once, before a job", func(t *testing.T) {
+		h, c := blocked(t)
+		c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it"})
+		if j := c.job("api"); !j.NeedsYou || j.State != domain.JobWaiting {
+			t.Fatalf("got %+v", j)
+		}
+		h.rests(2)
+		h.types(2, 1, "lead them")
+		h.works(2)
+		h.rests(2)
+		h.types(2, 2, "build it")
+	})
+	t.Run("not into a draft", func(t *testing.T) {
+		h, c := blocked(t)
+		h.works(2)
+		c.must(domain.Scripted{Pane: 2, Command: domain.SendKeys{Keys: []domain.Key{{Code: 'h', Text: "h"}}}})
+		h.rests(2)
+		h.pass(c, time.Second)
+		if p, _ := h.pasted(2); len(p) != 0 {
+			t.Fatalf("typed %q into a draft", p)
+		}
+		h.pass(c, draftGrace)
+		h.types(2, 1, "lead them")
+	})
+	t.Run("only one that rests is typed to at once", func(t *testing.T) {
+		h, c := crew(t)
+		if r := c.must(first); r.PromptKept {
+			t.Fatalf("got %+v", r)
+		}
+		h.types(2, 1, "lead them")
+		h.pass(c, time.Hour)
+		h.types(2, 1, "lead them")
+	})
+}
+
+func TestAJobThatWaitsNeedsNobodyForWhatItsAgentAsksOfAnother(t *testing.T) {
+	h, c := crew(t)
+	c.must(domain.GiveJob{Pane: 2, Name: "api", Task: "build it"})
+	h.types(2, 1, "build it")
+	c.must(domain.GiveJob{Pane: 2, Name: "docs", Task: "write them"})
+	h.clock.advance(time.Millisecond)
+	h.agentIs(2, domain.AgentBlocked, "Allow it?")
+	if api, docs := c.job("api"), c.job("docs"); !api.NeedsYou || docs.NeedsYou {
+		t.Fatalf("got %+v and %+v", api, docs)
+	}
+}

@@ -665,6 +665,11 @@ the first answer of most dialogs. So `PaneHost.Prompt` looks at the screen
 itself, under the lock that its output needs, and types only if it shows no
 question.
 
+An agent can also ask something before its first prompt, such as whether to trust its
+folder. `floe agent start --prompt` marks its prompt `First`, and `jobService` keeps one
+that is refused for that (`promptFirst`) until the agent rests, so it goes in by the same
+rules as a job and before any. Any other prompt to a blocked agent is still refused.
+
 Which agent a window shows is for the terminal adapter to know, and how to read
 that agent's window for `agentscreen`. `ReadsPrompts`, `Prompt`
 and `Dialog` go by the program that the watcher last saw in front of the pane. The

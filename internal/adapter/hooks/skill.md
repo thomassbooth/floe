@@ -158,6 +158,8 @@ floe agent start --no-focus --name orchestrate --prompt "PROMPT" -- AGENT
 - It does not see your conversation. Put in PROMPT all that the user wants done, that
   it leads: it splits up the work, opens an agent for each part and gives them jobs,
   as the floe skill says, and which agent or model the user wants for those.
+- If floe says that it is blocked, it asks the user something first, such as whether to
+  trust its folder. Tell them. It gets PROMPT once they have answered: do not send it again.
 - Then tell the user which window it is in and end your turn. It reports to the user
   there, not to you.
 

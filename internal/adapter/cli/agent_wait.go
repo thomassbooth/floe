@@ -149,11 +149,15 @@ func until(want string, s sighting, seenAgent bool) (bool, error) {
 var errQuiet = &exitError{code: exitQuiet, err: errors.New("the agent has gone quiet: it is done, or waiting for an answer; floe agent read shows its screen")}
 
 func blockedError(a domain.Agent) error {
+	return &exitError{code: exitBlocked, err: errors.New(blockedText(a))}
+}
+
+func blockedText(a domain.Agent) string {
 	msg := "the agent is blocked, waiting for an answer"
 	if a.Message != "" {
 		msg += ": " + a.Message
 	}
-	return &exitError{code: exitBlocked, err: errors.New(msg)}
+	return msg
 }
 
 func failedError(a domain.Agent) error {
@@ -268,6 +272,13 @@ func (c *serverConn) prompt(win domain.WindowInfo, p domain.PromptAgent, startTi
 			return "", describe(&exitError{code: exitQuiet, err: errors.New(err.Error() + ", so nothing was typed; floe agent read shows its screen, and floe send-keys types anyway")}, win, "")
 		}
 		return "", err
+	}
+	if typed.PromptKept {
+		kept := blockedText(win.Agent) + "\nIt gets the prompt once that is answered in its window."
+		if p.Follow {
+			return "", describe(&exitError{code: exitBlocked, err: errors.New(kept)}, win, "")
+		}
+		fmt.Fprintf(os.Stderr, "floe: %s: %s\n", win.Target(), kept)
 	}
 	if !p.Follow {
 		return "", nil
