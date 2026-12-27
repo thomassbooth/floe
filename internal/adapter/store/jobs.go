@@ -40,8 +40,10 @@ type (
 		// CheckState is missing for a check that is still to run, or that no floe ran.
 		CheckState string       `json:"check_state,omitempty"`
 		Failure    *fileFailure `json:"check_failure,omitempty"`
-		Dir        string       `json:"dir,omitempty"`
-		Tasks      []fileTask   `json:"tasks"`
+		// Told is missing in files from before it was saved. A job that was over counts as told then.
+		Told  *bool      `json:"told,omitempty"`
+		Dir   string     `json:"dir,omitempty"`
+		Tasks []fileTask `json:"tasks"`
 	}
 	fileTask struct {
 		ID     int             `json:"id"`
@@ -186,7 +188,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 		}
 		jobs[i] = domain.Job{
 			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
-			Check: j.Check, CheckState: state, Failure: j.Failure.domain(),
+			Check: j.Check, CheckState: state, Failure: j.Failure.domain(), Told: j.Told == nil || *j.Told,
 		}
 		for _, t := range j.Tasks {
 			task, err := t.domain()
@@ -206,7 +208,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
-			Check: j.Check, CheckState: checkStates[j.CheckState], Failure: toFileFailure(j.Failure),
+			Check: j.Check, CheckState: checkStates[j.CheckState], Failure: toFileFailure(j.Failure), Told: &jobs[i].Told,
 		}
 		for k, t := range j.Tasks {
 			d.Jobs[i].Tasks[k] = fileTask{

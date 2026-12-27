@@ -28,7 +28,8 @@ func newCheckService(runner CheckRunner) *checkService {
 func (s *checkService) applied(job domain.JobID, env []string) { s.envs[job] = env }
 
 // keepTo starts and stops checks so that those in want run. One waits for any that is
-// still being ended in its folder, as the two could get in each other's way.
+// still being ended in its folder, as that can be an earlier run of the same check. Two that
+// are both wanted run at once, as the agents whose work they check do.
 func (s *checkService) keepTo(want []domain.Check, there func(domain.JobID) bool) {
 	maps.DeleteFunc(s.envs, func(id domain.JobID, _ []string) bool { return !there(id) })
 	if s.runner == nil || len(want)+len(s.running) == 0 {

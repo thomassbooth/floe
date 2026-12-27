@@ -221,7 +221,8 @@ func (js *Jobs) Open() bool {
 
 // Restore replaces all jobs with those of an earlier run. What was not over
 // then has stopped, as nobody knows how far it got, and nobody is told of it. But a
-// check that was cut off runs again.
+// check that was cut off runs again, and a leader who was not told that its job is over
+// still is.
 func (js *Jobs) Restore(saved []Job, now time.Time) {
 	*js = Jobs{handed: make(map[PaneID]TaskID)}
 	for _, j := range saved {
@@ -235,7 +236,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		} else if j.AllDone() && j.CheckState == CheckDue {
 			j.CheckState = CheckOver
 		}
-		j.Told = j.Over()
+		j.Told = j.Told && j.Over()
 		j.Tasks = nil
 		js.jobs = append(js.jobs, j)
 	}

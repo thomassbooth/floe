@@ -37,7 +37,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
 | `internal/adapter/machines` | The other machines the user saved, the connections to them, made again when lost, those that could be added, and what it takes to have floe there |
 | `internal/adapter/jobfile` | Reads the YAML file that describes a job, as `docs/jobs.md` says, into a `domain.JobSpec`, and says the line of each mistake. The only package that knows YAML |
-| `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, without a terminal, and ends all that they started. Knows nothing of jobs |
+| `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, without a terminal, and ends them with what they started, except what has detached itself as a daemon does. Knows nothing of jobs |
 | `internal/adapter/release` | Floe's own releases: which is later, and the binary of one for a platform, downloaded and checked. Knows nothing of ssh |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, when processes end, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |

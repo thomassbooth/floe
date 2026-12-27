@@ -872,7 +872,7 @@ the end of a turn said, so it holds for any harness.
   whether another is there before anything is opened, and writes only once the job was applied. The
   root is that of the checkout that holds the job's folder (`worktree.Root`), not of where an update is
   run, so that a job has one file. That it cannot be written is no reason to fail, as the agents are at work by then.
-- The leader of a job with a name is told once that all of it is done (`Job.Told`), and again if tasks were added since, apart from
+- The leader of a job with a name is told once that all of it is done (`Job.Told`, which is saved, so also after a restart), and again if tasks were added since, apart from
   the news of its last task, which it may have heard by waiting for it.
 - A task keeps what its file says of `check` and `retry`, and the command, branch and folder of its
   agent. A job keeps its `check` and folder.
@@ -884,7 +884,11 @@ the end of a turn said, so it holds for any harness.
 - `Task.Tries` counts what failed against `Retry`, in `Task.tryAgain`. After a failure the task is at work again with
   `Untold` set, until floe has typed `Task.Setback` to its agent. Only checks count so far, not turns that fail.
 - `adapter/check` runs a check in a session of its own, so that it has no terminal, and ends it by the session and not
-  just the process group: tools such as `timeout` make a group of their own. It takes away the variables that say which
+  just the process group: tools such as `timeout` make a group of their own. What left the session is followed by
+  parent (`process.Family`), looked up before the first signal, as a child of one that has ended is nobody's.
+  So what has detached itself wholly, as a daemon does, stays. Processes are told apart by when they started too, so
+  that none is signalled that got a used ID. If a check does not end within seconds of being killed, such as one that
+  runs as root, it counts as failed and is left behind, so that it holds up neither the next one nor floe's stop. It takes away the variables that say which
   window a program is in. The environment is that of whoever applied the job last. As it can hold secrets, only `checkService`
   has it, in memory, so after a restart a check gets the server's.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on

@@ -192,7 +192,8 @@ func TestACheckRunsAgainAfterARestart(t *testing.T) {
 
 func TestTheCheckOfAJobWithoutALeader(t *testing.T) {
 	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 40, sidebar: true})
+	opts := options{w: 140, h: 40, sidebar: true, state: t.TempDir(), runtime: runtimeDir(t)}
+	tm := launchWith(t, opts)
 	tm.waitPrompts(1)
 	file, dir := checkedJob(t, "echo not yet; test -e fixed", "", "")
 	tm.applyIn(dir, file)
@@ -200,6 +201,11 @@ func TestTheCheckOfAJobWithoutALeader(t *testing.T) {
 	if r.code != 5 || !strings.Contains(r.stdout, "api: done\n") || !strings.Contains(r.stderr, `the check of the job "export" failed, with exit code 1`) || !strings.Contains(r.stderr, "> not yet") {
 		t.Fatalf("wait: %+v", r)
 	}
+	tm.waitFor("1 check failed")
+	tm.killServer()
+	tm.waitExit()
+	tm = launchWith(t, opts)
+	tm.waitPrompts(1)
 	tm.waitFor("1 check failed")
 	tm.prefix("w")
 	tm.waitFor("Agents   Jobs")
@@ -249,4 +255,33 @@ func TestALeaderHearsThatTheCheckOfItsJobFailed(t *testing.T) {
 	}
 	lead()
 	hears("1 of 1, and its check passed")
+}
+
+func TestALeaderHearsOfAFailedCheckAfterARestart(t *testing.T) {
+	t.Parallel()
+	state, runtime := t.TempDir(), runtimeDir(t)
+	tm := launchWith(t, options{w: 140, h: 40, state: state, runtime: runtime})
+	tm.waitPrompts(1)
+	agent := fakeAgent(t)
+	tm.typeLine(agent)
+	tm.waitFor("fake agent ready")
+	// It is at work all the while, so that floe tells it nothing.
+	tm.report(1, "working", "--kind", "fake")
+	file, dir := checkedJob(t, "echo not yet; false", "", "")
+	if r := tm.floeAt(dir, append(append([]string{}, tm.env...), "FLOE_PANE=1"), "", "job", "apply", file, "--lead"); r.code != 0 {
+		t.Fatalf("apply: %+v", r)
+	}
+	if r := tm.floe("", "job", "wait", "export", "--timeout", "19s"); r.code != 5 {
+		t.Fatalf("wait: %+v", r)
+	}
+	if s := tm.mustFloe("read", "-t", "1:1", "--scrollback"); strings.Contains(s, "[floe]") {
+		t.Fatalf("it was told already:\n%s", s)
+	}
+	tm.killServer()
+	tm.waitExit()
+
+	tm = launchWith(t, options{w: 140, h: 40, state: state, runtime: runtime})
+	tm.waitPrompts(1)
+	tm.typeLine(agent)
+	tm.mustFloe("wait-output", "-t", "1:1", "--scrollback", "--match", `are done, but the check of the job "export" failed`, "--timeout", "19s")
 }

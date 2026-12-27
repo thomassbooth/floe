@@ -2,6 +2,7 @@ package check
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -11,6 +12,29 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
+
+// childEnv has the test binary start a program in a session of its own, write its
+// process to the file named there and wait for it.
+const childEnv = "CHECK_TEST_CHILD"
+
+func TestMain(m *testing.M) {
+	file := os.Getenv(childEnv)
+	if file == "" {
+		os.Exit(m.Run())
+	}
+	cmd := exec.Command("sleep", "600")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(file+".new", []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600); err != nil {
+		panic(err)
+	}
+	if err := os.Rename(file+".new", file); err != nil {
+		panic(err)
+	}
+	_ = cmd.Wait()
+}
 
 func runner(t *testing.T, limit time.Duration) *Runner {
 	t.Helper()
@@ -74,6 +98,11 @@ func hung(t *testing.T, r *Runner) []int {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "pids")
 	r.Start(domain.Check{ID: 1, Command: `trap '' TERM; echo begun; set -m; sleep 600 & echo $$ $! > ` + file + `.new; mv ` + file + `.new ` + file + `; wait; sleep 600`}, nil)
+	return pidsIn(t, file)
+}
+
+func pidsIn(t *testing.T, file string) []int {
+	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if text, err := os.ReadFile(file); err == nil {
 			var pids []int
@@ -128,4 +157,61 @@ func TestACheckThatTakesTooLongIsEnded(t *testing.T) {
 		t.Errorf("got %+v", end)
 	}
 	wantGone(t, pids)
+}
+
+func TestAChildWithASessionOfItsOwnIsEndedToo(t *testing.T) {
+	t.Parallel()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, limit := range map[string]time.Duration{"stopped": time.Minute, "too long": 2 * time.Second} {
+		file := filepath.Join(t.TempDir(), "pid")
+		r := runner(t, limit)
+		r.Start(domain.Check{ID: 1, Command: childEnv + "='" + file + "' '" + exe + "'; true"}, nil)
+		pids := pidsIn(t, file)
+		t.Cleanup(func() { _ = syscall.Kill(pids[0], syscall.SIGKILL) })
+		if name == "stopped" {
+			r.Stop(1)
+		}
+		r.wait(t)
+		if syscall.Kill(pids[0], 0) == nil {
+			t.Errorf("%s: process %d is still there", name, pids[0])
+		}
+	}
+}
+
+// As with sudo: what runs as another user cannot be signalled.
+func TestACheckThatFloeMayNotEndHoldsNothingUp(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(*Runner){
+		"too long": func(*Runner) {},
+		"stopped":  func(r *Runner) { r.Stop(1) },
+		"closed":   func(r *Runner) { r.Close() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			limit := time.Minute
+			if name == "too long" {
+				limit = time.Second
+			}
+			r := NewRunner(Options{Limit: limit})
+			r.kill = func(int, syscall.Signal) error { return syscall.EPERM }
+			file := filepath.Join(t.TempDir(), "pid")
+			r.Start(domain.Check{ID: 1, Command: "echo $$ > '" + file + "'; while :; do echo more; sleep 0.01; done"}, nil)
+			pids := pidsIn(t, file)
+			t.Cleanup(func() { _ = syscall.Kill(-pids[0], syscall.SIGKILL) })
+			ended := make(chan struct{})
+			go func() { end(r); <-r.Ended(); close(ended) }()
+			select {
+			case <-ended:
+			case <-time.After(9 * time.Second): // floe kill-server waits for ten
+				t.Fatal("it is still waited for")
+			}
+			got := r.TakeEnded()[0].Failure
+			if !strings.HasSuffix(got.How, "floe could not end it") || !strings.HasPrefix(got.Output, "more\n") {
+				t.Errorf("got %q and %.20q", got.How, got.Output)
+			}
+		})
+	}
 }

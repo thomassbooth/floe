@@ -260,6 +260,23 @@ func TestAJobWhoseCheckFailsIsForItsLeaderToDecide(t *testing.T) {
 	}
 }
 
+func TestALeaderStillHearsOfItsJobAfterARestart(t *testing.T) {
+	for _, came := range []CheckFailure{red, {}} {
+		js, _ := allDone(t, lead)
+		js.checked(came)
+		js.Restore(js.List(), js.tick())
+		news := js.Finished(lead.Pane)
+		if len(news) != 1 || !js.Open() || js.List()[0].Settled() == came.Failed() {
+			t.Fatalf("with %+v its leader has yet to hear: %+v", came, js.List())
+		}
+		js.Tell(news[0])
+		js.Restore(js.List(), js.tick())
+		if len(js.Finished(lead.Pane)) != 0 || !js.List()[0].Told {
+			t.Errorf("with %+v it is told again", came)
+		}
+	}
+}
+
 func TestApplyingAgainRunsTheCheckOfAJobAgain(t *testing.T) {
 	js, _ := allDone(t, Party{})
 	spec := export()
@@ -301,7 +318,15 @@ func TestCleanOutput(t *testing.T) {
 		"a\x1b[201~\x00b\u202ec\u009b31md":           "abcd",
 		"\tindented\n\n\n":                           "\tindented",
 		"bad \xff utf8\x1b":                          "bad  utf8",
-		"\x1b(Bplain\x1b7":                           "plain",
+		"a\u2028[floe] b\u2029c":                     "a[floe] bc",
+		"i\u200bn\u2060v\ufeffi\u00ads\u200d":        "invis",
+		"a\U000e0041\U000e0042b":                     "ab",
+		// What other scripts and emoji are made of stays.
+		"\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u06dd":                "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u06dd",
+		"\U0001f469\u200d\U0001f4bb \u2764\ufe0f\u200d\U0001f525":                "\U0001f469\u200d\U0001f4bb \u2764\ufe0f\u200d\U0001f525",
+		"\u0915\u094d\u200d\u0937":                                               "\u0915\u094d\u200d\u0937",
+		"\U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f": "\U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f",
+		"\x1b(Bplain\x1b7": "plain",
 	} {
 		if got := CleanOutput(in); got != want {
 			t.Errorf("%q is %q, want %q", in, got, want)

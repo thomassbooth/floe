@@ -22,7 +22,7 @@ func TestJobsRoundTrip(t *testing.T) {
 			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok",
 				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		}},
-		{ID: 3, Name: "csv-export", Goal: "Export any report", Check: "make test", CheckState: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}, Dir: "/src", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
+		{ID: 3, Name: "csv-export", Goal: "Export any report", Check: "make test", CheckState: domain.CheckFailed, Told: true, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}, Dir: "/src", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
 			{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
 				Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
 				Tries: 2, Failure: domain.CheckFailure{How: "with exit code 1"},
@@ -70,7 +70,7 @@ func TestJobsFromBeforeFloeRanChecks(t *testing.T) {
 	}
 	var jobs domain.Jobs
 	jobs.Restore(loaded, time.Now())
-	if checks, _ := jobs.ToCheck(); len(checks) != 0 || jobs.List()[0].Status() != "done" {
+	if checks, _ := jobs.ToCheck(); len(checks) != 0 || !jobs.List()[0].Told || jobs.List()[0].Status() != "done" {
 		t.Errorf("what was done long ago is checked: %+v", checks)
 	}
 }
@@ -146,5 +146,24 @@ func TestJobsOfAnOlderFloeAreKeptWithTheirReports(t *testing.T) {
 	}
 	if again, err := f.Load(); err != nil || !reflect.DeepEqual(again, want) {
 		t.Fatalf("saved again it is %+v, %v", again, err)
+	}
+}
+
+func TestJobsFromBeforeToldWasSavedCountAsTold(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	raw := `{"version":2,"jobs":[{"id":1,"name":"export","leader":{"name":"lead"},"check":"make","check_state":"STATE","tasks":[{"id":1,"name":"api","state":"done","agent":{"name":"w"}}]}]}`
+	for state, told := range map[string]bool{"failed": true, "running": false} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(path), "jobs.json"), []byte(strings.Replace(raw, "STATE", state, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := NewJobs(path).Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var jobs domain.Jobs
+		jobs.Restore(saved, time.Now())
+		if got := jobs.List()[0].Told; got != told {
+			t.Errorf("with its check %s, told is %v", state, got)
+		}
 	}
 }

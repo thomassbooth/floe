@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // MaxCheckTime is how long a check may run before floe ends it.
@@ -180,12 +182,7 @@ func CleanOutput(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
 		l = strings.TrimRight(l, "\r")
-		lines[i] = strings.TrimRight(strings.Map(func(r rune) rune {
-			if hidden(r) || directs(r) {
-				return -1
-			}
-			return r
-		}, l[strings.LastIndexByte(l, '\r')+1:]), " \t")
+		lines[i] = strings.TrimRight(visible(l[strings.LastIndexByte(l, '\r')+1:]), " \t")
 	}
 	s = strings.Trim(strings.Join(lines, "\n"), "\n")
 	r := []rune(s)
@@ -200,6 +197,40 @@ func CleanOutput(s string) string {
 	return "…\n" + string(r)
 }
 
-// directs reports whether r has text around it run the other way, which can make it read
-// as something else.
-func directs(r rune) bool { return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 }
+// flags are emoji such as that of Scotland, spelled out in invisible letters.
+var flags = regexp.MustCompile(`^\x{1f3f4}[\x{e0030}-\x{e0039}\x{e0061}-\x{e007a}]{3,6}\x{e007f}`)
+
+// visible is a line without what does not show, as that can make it read as something
+// else or carry what only an agent sees. What scripts and emoji need stays.
+func visible(line string) string {
+	var b strings.Builder
+	var last rune
+	for i := 0; i < len(line); {
+		r, size := utf8.DecodeRuneInString(line[i:])
+		if r == '\U0001f3f4' {
+			size = max(size, len(flags.FindString(line[i:])))
+			b.WriteString(line[i : i+size])
+			i, last = i+size, r
+			continue
+		}
+		i += size
+		switch {
+		case hidden(r), r == '\u2028', r == '\u2029':
+			continue
+		case unicode.Is(unicode.Prepended_Concatenation_Mark, r):
+			// These do show, as the sign around the number of a verse does.
+		case unicode.Is(unicode.Cf, r) && !(shapes(r) && shaped(last)):
+			continue
+		}
+		b.WriteRune(r)
+		last = r
+	}
+	return b.String()
+}
+
+// shapes reports whether r joins or parts what is around it, or says which way it runs.
+func shapes(r rune) bool { return r >= '\u200c' && r <= '\u200f' || r == '\u061c' }
+
+// shaped reports whether a rune is of a script or emoji for which that can matter, which
+// it does not for Latin letters.
+func shaped(r rune) bool { return r > '\u024f' && unicode.In(r, unicode.L, unicode.M, unicode.S) }

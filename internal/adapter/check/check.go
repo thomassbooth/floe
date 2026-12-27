@@ -15,6 +15,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -23,6 +24,9 @@ const (
 	killGrace = 2 * time.Second
 	// killPoll is how often to look whether it has.
 	killPoll = 20 * time.Millisecond
+	// exitGrace is how long after the last kill a check may take to exit. One that floe may
+	// not signal, as with sudo, or that hangs in the system would be waited for for good.
+	exitGrace = 2 * time.Second
 	// drainGrace is for the last of the output, which a program that left the check's
 	// session can hold open for good.
 	drainGrace = 500 * time.Millisecond
@@ -42,6 +46,8 @@ type Options struct {
 type Runner struct {
 	opts  Options
 	ended *queue.Unbounded[domain.CheckEnd]
+	// kill is syscall.Kill, but in tests of what floe may not end.
+	kill func(pid int, sig syscall.Signal) error
 
 	mu      sync.Mutex
 	stops   map[domain.CheckID]chan struct{}
@@ -51,7 +57,7 @@ type Runner struct {
 
 // NewRunner returns a runner; Close ends what it runs.
 func NewRunner(opts Options) *Runner {
-	return &Runner{opts: opts, ended: queue.New[domain.CheckEnd](), stops: make(map[domain.CheckID]chan struct{})}
+	return &Runner{opts: opts, kill: syscall.Kill, ended: queue.New[domain.CheckEnd](), stops: make(map[domain.CheckID]chan struct{})}
 }
 
 // Start implements service.CheckRunner.
@@ -125,6 +131,8 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) domain.
 		return cannot(err)
 	}
 
+	// It has its ID at least until it is waited for.
+	leader, _ := process.Of(cmd.Process.Pid)
 	var end tail
 	drained := make(chan struct{})
 	go func() {
@@ -141,19 +149,22 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) domain.
 	case err = <-exited:
 		how = failed(err)
 		// What it left running is part of it, and is not to go on unseen.
-		endSession(cmd.Process.Pid)
+		r.end(cmd, leader)
 	case <-stop:
 		how = "as floe ended it"
-		endSession(cmd.Process.Pid)
-		<-exited
+		if !r.end(cmd, leader) || !exits(exited) {
+			how = "as floe could not end it"
+		}
 	case <-limit.C:
 		how = fmt.Sprintf("as it still ran after %s, so floe ended it", spoken(r.opts.Limit))
-		endSession(cmd.Process.Pid)
-		<-exited
+		if !r.end(cmd, leader) || !exits(exited) {
+			how = fmt.Sprintf("as it still ran after %s, and floe could not end it", spoken(r.opts.Limit))
+		}
 	}
 	select {
 	case <-drained:
 	case <-time.After(drainGrace):
+		// This ends the copying, so that nothing writes to end while it is read.
 		out.Close()
 		<-drained
 	}
@@ -161,6 +172,16 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) domain.
 		return domain.CheckFailure{}
 	}
 	return domain.CheckFailure{How: how, Output: end.String()}
+}
+
+// exits reports whether a check that was ended exits in time.
+func exits(exited <-chan error) bool {
+	select {
+	case <-exited:
+		return true
+	case <-time.After(exitGrace):
+		return false
+	}
 }
 
 // environ is env, or the server's own if there is none, without what says that a
@@ -200,33 +221,51 @@ func spoken(d time.Duration) string {
 	return fmt.Sprintf("%d minutes", int(d.Minutes()))
 }
 
-// endSession ends every process in a session, which has the ID of the one that led it.
-func endSession(id int) {
-	if !signalSession(id, syscall.SIGTERM) {
-		return
+// end ends a check with all that belongs to it, and reports whether that worked. It
+// takes a few seconds at most.
+func (r *Runner) end(cmd *exec.Cmd, leader observed.Process) bool {
+	f := family{leader: leader, cmd: cmd, kill: r.kill}
+	if !f.signal(syscall.SIGTERM) {
+		return true
 	}
 	for deadline := time.Now().Add(killGrace); time.Now().Before(deadline); time.Sleep(killPoll) {
-		if !signalSession(id, 0) {
-			return
+		if !f.signal(0) {
+			return true
 		}
 	}
 	// More than once, as one can start another in between.
-	for deadline := time.Now().Add(killGrace); signalSession(id, syscall.SIGKILL) && time.Now().Before(deadline); {
-		time.Sleep(killPoll)
+	for deadline := time.Now().Add(killGrace); time.Now().Before(deadline); time.Sleep(killPoll) {
+		if !f.signal(syscall.SIGKILL) {
+			return true
+		}
 	}
+	return !f.signal(0)
 }
 
-// signalSession reports whether the session had any process left.
-func signalSession(id int, sig syscall.Signal) bool {
-	sessions, err := process.BySession()
+// family is a check's shell and what belongs to it. It remembers whom it has seen, as
+// one with a session of its own cannot be found any more once its parent has ended.
+type family struct {
+	leader observed.Process
+	cmd    *exec.Cmd
+	kill   func(int, syscall.Signal) error
+	seen   []observed.Process
+}
+
+// signal reports whether there was anyone left. With 0 it only looks.
+func (f *family) signal(sig syscall.Signal) bool {
+	seen, err := process.Family(f.leader, f.seen)
 	if err != nil {
-		// The group is most of it, or all.
-		return syscall.Kill(-id, sig) == nil
+		// The group is most of it, and still has its ID while the shell runs.
+		return f.cmd.Process.Signal(syscall.Signal(0)) == nil && f.kill(-f.leader.PID, sig) == nil
 	}
-	for _, pid := range sessions[id] {
-		_ = syscall.Kill(pid, sig)
+	f.seen = seen
+	for _, p := range seen {
+		// Its ID can have gone to another since, which is none of floe's business.
+		if now, ok := process.Of(p.PID); sig != 0 && ok && now == p {
+			_ = f.kill(p.PID, sig)
+		}
 	}
-	return len(sessions[id]) > 0
+	return len(seen) > 0
 }
 
 // tail keeps the end of what is written to it.

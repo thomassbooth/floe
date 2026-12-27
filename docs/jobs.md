@@ -156,9 +156,14 @@ and `floe job show` have the output.
 
 Checks run with `sh -c` and the environment of whoever last applied the job, but in no window: there is no
 terminal, nothing to read on standard input, and no `FLOE_PANE`. floe keeps that environment only in memory, so
-once it was restarted they get that of its server. A check is ended, with all that it started, after
+once it was restarted they get that of its server. A check is ended after
 30 minutes, when its task or job is dropped, and when floe stops. In that last case it runs again once floe is back.
-What a check leaves running is ended too.
+What it started is ended with it, and so is what it leaves running in the background. Only what has detached itself
+wholly stays, as a daemon does. So does what floe may not end, such as a command run with `sudo`: floe then
+says that it could not end it.
+
+Tasks in the same folder can have their checks run there at the same time, just as their agents work there at the
+same time. If those get in each other's way, put one task `after` the other or give each a `worktree`.
 
 A turn of the agent that fails, as when its API is overloaded, is not tried again yet: the
 task stops.
