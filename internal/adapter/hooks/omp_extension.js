@@ -13,6 +13,32 @@ function questionOf(args) {
 	return found?.[1].replace(/<[^>]*>/g, "").trim();
 }
 
+// ERRORS are the flags of an errorId that has IS_FLAGS, from error/flags.ts of
+// @oh-my-pi/pi-ai. Any other errorId is an HTTP status.
+const IS_FLAGS = 0x1000;
+const ERRORS = {
+	// Too long, refused, malformed or stopped: the same again fails again.
+	hopeless: 0x800000 | 0x80000000 | 0x8000 | 0x200000 | 0x10000 | 0x400000 | 0x2000 | 0x100000 | 0x10000000 | 0x20000000 | 0x800 | 0x8000000 | 0x4000000 | 0x2000000,
+	usageLimit: 0x80000,
+	account: 0x1000000 | 0x40000000 | 0x4000,
+	passing: 0x20000 | 0x40000,
+};
+
+function kindOf({ errorId, errorStatus, errorMessage, errorFromAgentLoop, errorInternal }) {
+	if (errorFromAgentLoop || errorInternal || typeof errorId !== "number" || !(errorId & IS_FLAGS)) return {};
+	const is = (flags) => (errorId & flags) !== 0;
+	if (is(ERRORS.hopeless)) return {};
+	if (is(ERRORS.usageLimit)) {
+		if (errorStatus === 402) return { failure: "needs_person" };
+		// The flag is there for money that ran out too, which has no such end.
+		const [, wait, at] = / retry-after(?:-ms=([\d.]+)|=(\S+))$/.exec(errorMessage ?? "") ?? [];
+		const resets = timeIn(wait ? Number(wait) : Date.parse(at) - Date.now());
+		return resets ? { failure: "limited", resets } : {};
+	}
+	if (is(ERRORS.account)) return { failure: "needs_person" };
+	return is(ERRORS.passing) ? { failure: "passing" } : {};
+}
+
 // OMP runs this once for each session, its subagents' included, which can be in
 // a thread of their own.
 export default function floe(omp) {

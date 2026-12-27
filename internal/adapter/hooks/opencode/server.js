@@ -7,7 +7,7 @@
 // has nothing to do here: its plugin is tui.js.
 
 import { isMainThread } from "node:worker_threads"
-import { createAgent, inFloe } from "./agent.js"
+import { createAgent, inFloe, timeOf } from "./agent.js"
 import { SHOWN } from "./shown.js"
 
 const HANDOVER = 3_000
@@ -92,14 +92,36 @@ const watch = () => {
 const endOf = (error) =>
   error.name === "MessageAbortedError"
     ? { how: "interrupted" }
-    : { how: "failed", why: error.data?.message || error.name }
+    : { how: "failed", why: error.data?.message || error.name, kind: kindOf(error) }
+
+// UNREACHED are the codes of a server that no answer came from.
+const UNREACHED =
+  /^(ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|ENETDOWN|UND_ERR_\w+|ERR_SOCKET_CONNECTION_TIMEOUT|ProviderHeaderTimeoutError)$/
+
+// kindOf goes by codes alone. isRetryable is no help: it is true for a plan that
+// is used up as well, and so is a status of 429.
+function kindOf({ name, data }) {
+  if (name === "ProviderAuthError") return { failure: "needs_person" }
+  if (name !== "APIError" || !data) return
+  const { statusCode: status, responseBody, metadata } = data
+  const body = typeof responseBody === "string" ? responseBody : ""
+  const says = (...codes) => codes.some((code) => body.includes(`"${code}"`))
+  if (says("FreeUsageLimitError", "GoUsageLimitError", "usage_limit_reached")) {
+    const at = /"resets_at"\s*:\s*(\d+)/.exec(body)?.[1]
+    return { failure: "limited", resets: at && timeOf(at * 1000) }
+  }
+  if (status === 401 || status === 402 || says("insufficient_quota", "usage_not_included", "PAID_MODEL_AUTH_REQUIRED"))
+    return { failure: "needs_person" }
+  if (status === 408 || status >= 500) return { failure: "passing" }
+  if (!status && (UNREACHED.test(metadata?.code) || says("server_is_overloaded", "server_error"))) return { failure: "passing" }
+}
 
 const rest = (id) => {
   busy.delete(id)
   calls.delete(id)
   if (!agent.get(id)?.running) return
   const end = ends.get(id)
-  agent.rest(id, end?.how, end?.why)
+  agent.rest(id, end?.how, end?.why, end?.kind)
 }
 
 const ask = (id, request, what) => {

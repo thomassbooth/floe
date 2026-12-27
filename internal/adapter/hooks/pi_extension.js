@@ -1,6 +1,28 @@
 
 const link = openLink("pi");
 
+// kindOf goes by the text, as Pi says nothing else of an error: the codes that a
+// provider's body has, the status it begins with and Pi's own sentences. Pi's word
+// for one that can be tried again is no help, as it takes most limits for that.
+function kindOf({ errorMessage }) {
+	const text = typeof errorMessage === "string" ? errorMessage : "";
+	const status = Number(/^(?:OpenAI API error \()?([45]\d\d)\b/.exec(text)?.[1]);
+	// Without the time, the same is said of any 429.
+	const wait = /You have hit your ChatGPT usage limit.*Try again in ~(\d+) min\./.exec(text)?.[1];
+	if (wait) return { failure: "limited", resets: timeIn(wait * 60_000) };
+	if (/\b(GoUsageLimitError|FreeUsageLimitError|usage_limit_reached|subscription_sharing_usage_limit_exceeded)\b/.test(text))
+		return { failure: "limited" };
+	if (
+		status === 401 ||
+		status === 402 ||
+		/\binsufficient_quota\b|Run \/login to sign in again\.|^No API key for provider:|^Provider is not configured:/.test(text)
+	)
+		return { failure: "needs_person" };
+	if (status === 408 || status >= 500 || /"type"\s*:\s*"overloaded_error"/.test(text)) return { failure: "passing" };
+	if (!status && /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)\b/.test(text)) return { failure: "passing" };
+	return {};
+}
+
 export default function floe(pi) {
 	// Versions before 0.80.5 have no agent_settled, so they cannot say when a run
 	// is over: agent_end also comes before a retry. This came with it.

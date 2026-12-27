@@ -141,7 +141,7 @@ func readQwen(data []byte) (Report, error) {
 			say(observed.ChildrenLeft{Running: running})
 		}
 	case "StopFailure":
-		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.Details, in.Error)})
+		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.Details, in.Error), Kind: in.failure()})
 	case "SessionEnd":
 		// It goes on after /clear, and otherwise its process tells.
 		say(observed.TurnEnded{How: agent.Interrupted})
@@ -197,4 +197,28 @@ func (in qwenInput) running() ([]string, bool) {
 		}
 	}
 	return out, true
+}
+
+// failure goes by the code, which Qwen Code works out from the status or words of
+// an error. Its "rate_limit" can be a quota that is used up for good.
+func (in qwenInput) failure() agent.FailureKind {
+	switch in.Error {
+	case "server_error":
+		// A proxy without a login to use says so with status 503.
+		if strings.Contains(in.Details, "auth_unavailable") || strings.Contains(strings.ToLower(in.Details), "no auth available") {
+			return agent.FailureUnknown
+		}
+		return agent.Passing
+	case "authentication_failed":
+		return agent.NeedsPerson
+	case "billing_error":
+		// Whatever speaks of a quota has this code too.
+		switch {
+		case strings.HasPrefix(in.Details, "Quota exhausted: "), strings.Contains(in.Details, "Your credits are expected to reset in "):
+			return agent.Limited
+		case !strings.Contains(strings.ToLower(in.Details), "quota"):
+			return agent.NeedsPerson
+		}
+	}
+	return agent.FailureUnknown
 }

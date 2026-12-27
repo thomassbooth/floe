@@ -3,6 +3,7 @@ package hooks
 import (
 	"cmp"
 	"encoding/json"
+	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
@@ -123,7 +124,7 @@ func readQoder(data []byte) (Report, error) {
 	case "Stop":
 		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage})
 	case "StopFailure":
-		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.ErrorDetails, in.Error)})
+		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.ErrorDetails, in.Error), Kind: in.failure()})
 	case "QueryEnd":
 		// It comes after the two above, and alone when a turn is interrupted.
 		how := agent.EndUnknown
@@ -167,4 +168,20 @@ func (in qoderInput) dialog() observed.Claim {
 		ask.Text = q[0].Question
 	}
 	return ask
+}
+
+// failure goes by the code. A "rate_limit" can be a plan that is used up, and so
+// can a refusal with status 403, which has the code of one who is not signed in.
+func (in qoderInput) failure() agent.FailureKind {
+	switch in.Error {
+	case "overloaded", "server_error":
+		return agent.Passing
+	case "oauth_org_not_allowed", "billing_error":
+		return agent.NeedsPerson
+	case "authentication_failed":
+		if !strings.Contains(in.ErrorDetails, "HTTP 403") {
+			return agent.NeedsPerson
+		}
+	}
+	return agent.FailureUnknown
 }

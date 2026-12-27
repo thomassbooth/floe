@@ -65,6 +65,43 @@ func runExtension(t *testing.T, h Harness, script string, env ...string) {
 	}
 }
 
+// extensionSays plays a script to the extension of an agent and returns what that
+// writes to floe.
+func extensionSays(t *testing.T, h Harness, script string) string {
+	t.Helper()
+	dir := t.TempDir()
+	floe, said := filepath.Join(dir, "floe"), filepath.Join(dir, "said")
+	// It appends "end" once the extension lets go of it.
+	program := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> '%s.args'\ncat >> '%[1]s'\necho end >> '%[1]s.ends'\n", said)
+	if err := os.WriteFile(floe, []byte(program), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	artifacts, err := filepath.Abs(filepath.Join("testdata", "extensions", strings.TrimSuffix(filepath.Base(script), ".jsonl")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runExtension(t, h, script, "FLOE_PANE=1", "FLOE_BIN="+floe, "ARTIFACTS="+artifacts)
+	var args []byte
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		args, _ = os.ReadFile(said + ".args")
+		ends, _ := os.ReadFile(said + ".ends")
+		if starts := bytes.Count(args, []byte("\n")); starts > 0 && starts == bytes.Count(ends, []byte("\n")) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a floe still runs after the agent: started %q, ended %q", args, ends)
+		}
+	}
+	if !regexp.MustCompile(`^agent observe --kind ` + h.Name + ` --pid \d+ --quiet\n`).Match(args) {
+		t.Errorf("it ran floe with %q", args)
+	}
+	data, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 // ownIDs are those the extension makes up, and when it said something.
 var ownIDs = regexp.MustCompile(`\d+-\d{10,}-|,"at":"[^"]*"`)
 
@@ -87,38 +124,9 @@ func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
 		script string
 	}{{piHarness, "pi-1.11.0"}, {piHarness, "pi-subagents-0.91.0"}, {piHarness, "pi-subagents-tintinweb-0.27.0"}, {ompHarness, "omp-19.8.12"}, {ompHarness, "omp-19.8.14"}} {
 		t.Run(tt.script, func(t *testing.T) {
-			dir := t.TempDir()
-			floe, said := filepath.Join(dir, "floe"), filepath.Join(dir, "said")
-			// It appends "end" once the extension lets go of it.
-			script := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> '%s.args'\ncat >> '%[1]s'\necho end >> '%[1]s.ends'\n", said)
-			if err := os.WriteFile(floe, []byte(script), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			artifacts, err := filepath.Abs(filepath.Join("testdata", "extensions", tt.script))
-			if err != nil {
-				t.Fatal(err)
-			}
-			runExtension(t, tt.h, tt.script+".jsonl", "FLOE_PANE=1", "FLOE_BIN="+floe, "ARTIFACTS="+artifacts)
-			var args []byte
-			for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-				args, _ = os.ReadFile(said + ".args")
-				ends, _ := os.ReadFile(said + ".ends")
-				if starts := bytes.Count(args, []byte("\n")); starts > 0 && starts == bytes.Count(ends, []byte("\n")) {
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatalf("a floe still runs after the agent: started %q, ended %q", args, ends)
-				}
-			}
-			if !regexp.MustCompile(`^agent observe --kind ` + tt.h.Name + ` --pid \d+ --quiet\n`).Match(args) {
-				t.Errorf("it ran floe with %q", args)
-			}
-			data, err := os.ReadFile(said)
-			if err != nil {
-				t.Fatal(err)
-			}
+			data := extensionSays(t, tt.h, tt.script+".jsonl")
 			// One floe may still write when the next, for another session, does.
-			lines := strings.SplitAfter(string(data), "\n")
+			lines := strings.SplitAfter(data, "\n")
 			slices.SortStableFunc(lines, func(a, b string) int { return cmp.Compare(saidAt(a), saidAt(b)) })
 			got := ownIDs.ReplaceAllString(strings.Join(lines, ""), "")
 			golden := filepath.Join("testdata", "extensions", tt.script+".said.jsonl")

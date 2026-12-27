@@ -102,6 +102,9 @@ function listen(stdout, hear) {
 
 // createAgent follows all sessions it is told of, and tells floe of the one shown.
 // It passes floe's answers on if there are requests that have a reply.
+// timeOf is a moment as floe takes it, or undefined for what is none.
+export const timeOf = (ms) => (Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString() : undefined)
+
 export function createAgent(kind, { answers = false } = {}) {
   const floe = pipe(kind, answers && ((line) => line.event === "answer" && pass(line)))
   const sessions = new Map()
@@ -202,7 +205,7 @@ export function createAgent(kind, { answers = false } = {}) {
     if (s.said?.message !== message) s.said = { message, parts: new Map() }
     if (part !== undefined && text) s.said.parts.set(part, text)
   }
-  const rest = (id, how, why) => {
+  const rest = (id, how, why, kind) => {
     const s = session(id)
     s.running = false
     s.tools.clear()
@@ -210,7 +213,7 @@ export function createAgent(kind, { answers = false } = {}) {
     const said = how === "completed" ? [...(s.said?.parts.values() ?? [])].join("\n").slice(0, LONGEST_SAID) : ""
     s.said = undefined
     if (told.delete(id))
-      write(id, id === shown ? "turn_ended" : "child_ended", { how, why: cut(why), said: said || undefined })
+      write(id, id === shown ? "turn_ended" : "child_ended", { how, why: cut(why), ...kind, said: said || undefined })
     // floe takes what a subagent started to be stopped along with it.
     if (id !== shown && how !== "completed" && how !== "failed")
       for (const other of [...told]) if (above(other, id)) told.delete(other)

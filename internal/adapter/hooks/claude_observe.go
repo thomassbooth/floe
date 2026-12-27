@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
@@ -156,7 +158,8 @@ func ClaudeObservations(in ClaudeInput) []observed.Observation {
 		}
 		say(observed.TurnEnded{How: agent.Completed, Said: in.LastMessage, Waits: in.leftRunning()})
 	case "StopFailure":
-		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error)})
+		kind, resets := in.failure(time.Now())
+		say(observed.TurnEnded{How: agent.Failed, Why: cmp.Or(in.LastMessage, in.Error), Kind: kind, Resets: resets})
 	case "Interrupt":
 		say(observed.TurnEnded{How: agent.Interrupted})
 	case "SessionEnd":
@@ -276,4 +279,65 @@ func (in ClaudeInput) toolInput() claudeTool {
 	var t claudeTool
 	_ = json.Unmarshal(in.ToolInput, &t)
 	return t
+}
+
+var (
+	claudeLimit  = regexp.MustCompile(`^You've hit your .+ limit · resets (.+)$`)
+	claudeResets = regexp.MustCompile(`^(?:([A-Z][a-z]{2} \d{1,2}), )?(\d{1,2})(:\d\d)?([ap]m) \((.+)\)$`)
+)
+
+// failure goes by the code, but a "rate_limit" is any refusal with status 429: a
+// plan that is used up, a spending limit or too many requests at once.
+func (in ClaudeInput) failure(now time.Time) (agent.FailureKind, time.Time) {
+	switch in.Error {
+	case "server_error":
+		return agent.Passing, time.Time{}
+	case "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "cloud_credential_error":
+		return agent.NeedsPerson, time.Time{}
+	case "rate_limit":
+		if strings.HasPrefix(in.LastMessage, "API Error: Server is temporarily limiting requests (not your usage limit)") {
+			return agent.Passing, time.Time{}
+		}
+		if m := claudeLimit.FindStringSubmatch(in.LastMessage); m != nil {
+			return agent.Limited, claudeResetsAt(m[1], now)
+		}
+	}
+	return agent.FailureUnknown, time.Time{}
+}
+
+// claudeResetsAt reads "12:40am (Asia/Dubai)", which is the next such time, or
+// "Jan 3, 9am (Asia/Dubai)". It returns zero for anything else.
+func claudeResetsAt(text string, now time.Time) time.Time {
+	m := claudeResets.FindStringSubmatch(text)
+	if m == nil {
+		return time.Time{}
+	}
+	zone, err := time.LoadLocation(m[5])
+	if err != nil {
+		return time.Time{}
+	}
+	clock, err := time.Parse("3:04pm", m[2]+cmp.Or(m[3], ":00")+m[4])
+	if err != nil {
+		return time.Time{}
+	}
+	now = now.In(zone)
+	on := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, clock.Hour(), clock.Minute(), 0, 0, zone)
+	}
+	if m[1] == "" {
+		at := on(now.Date())
+		if !at.After(now) {
+			at = on(now.Year(), now.Month(), now.Day()+1)
+		}
+		return at
+	}
+	day, err := time.Parse("Jan 2", m[1])
+	if err != nil {
+		return time.Time{}
+	}
+	at := on(now.Year(), day.Month(), day.Day())
+	if !at.After(now) {
+		at = on(now.Year()+1, day.Month(), day.Day())
+	}
+	return at
 }

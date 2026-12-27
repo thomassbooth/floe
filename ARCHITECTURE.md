@@ -542,6 +542,8 @@ adds only what is a matter of showing. The UI never sees the model:
   agent, which may then recover. It lasts until the next turn or conversation.
   Looking at the window only ends the call for attention. A subagent's failure
   shows on its own line alone, as it is for the agent that runs it to deal with.
+  [Which kind](#which-kind-of-failure-it-was) it was goes along as `Failure`, for
+  scripts and the service alone.
 
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, on a goroutine of its own since on
@@ -1447,6 +1449,43 @@ Uninstalling cannot tell from the file alone whether an empty `"hooks": {}` was 
 user's. So the backup of the last file without floe's hooks is not overwritten by
 one that has them (`beforeFloe` in `hookfile.go`): what was in that stays, and if the
 rest says the same, the file gets its old layout back too.
+
+#### Which kind of failure it was
+
+`TurnEnded.Kind` says what it takes for work that failed to go well: only time
+(`agent.Passing`), a usage limit that resets (`Limited`) or someone who sees to the
+account (`NeedsPerson`). It ends up as `Failure` and `Resets` of the pane's
+`domain.Agent`, which is where the service finds it, and shows nowhere on the screen. A
+`Passing` that is wrong would have work tried again that should not be, so each adapter
+goes by the codes of its agent, and by text only where that is a sentence of the
+agent's own or of its documentation. Anything else is `FailureUnknown`, which is also for a prompt
+that is too long, a model that does not exist and a refusal.
+
+Two things misled more than one agent's own code. A status of 429 is a plan that is used up
+as often as too many requests at once. And what an agent calls retryable includes
+that, so floe never goes by it.
+
+What each one tells, by its source unless it says otherwise. Of these, only the limits, broken connections
+and expired login of Claude Code were seen for real:
+
+| Agent | Passing | Limited | Needs a person | Left unknown, and why | Source |
+|---|---|---|---|---|---|
+| Claude Code | `server_error`; `rate_limit` that says "not your usage limit" | `rate_limit` with "You've hit your ... limit · resets", and the time in that | `authentication_failed`, `billing_error`, `oauth_org_not_allowed`, `account_on_hold`, `cloud_credential_error` | any other `rate_limit`; `unknown`, which has had network failures among others | transcripts of 2.1.308 to 2.1.355, its documentation of hooks, `cli.js` of 2.1.112 |
+| Qwen Code | `server_error`, but for `auth_unavailable` | `billing_error` with "Quota exhausted: " or credits that "are expected to reset" | `authentication_failed`, any other `billing_error` that names no quota | `rate_limit`, also for a quota; network failures have no code | `classify-api-error.ts`, 0.32.0 |
+| Qoder CLI | `overloaded`, `server_error` | | `billing_error`, `oauth_org_not_allowed`, `authentication_failed` but for a 403 | `rate_limit` and a 403, also for a plan; network failures have no code | bundle of 1.2.6 |
+| Grok CLI | `rate_limit` with status 503 or 529; `server_error` with 500, 502 or 504, of a model that stopped or is overloaded | `subscription:free-usage-exhausted` | `authentication_failed`, status 402, `:spending-limit]`, "Unauthorized (401)" | any other 429; the rest of `server_error`, also for faults of its own | `turn_end.rs` and `error.rs`, 1.0.45 |
+| Kimi Code | `APIProviderOverloadedError`, `APITimeoutError`, `APIConnectionError`, a bare 500, 502, 503 or 504, too many requests | the documented sentences for its 5-hour, weekly and monthly limits, which have no time | credit, key and login, by sentence | any other 429 | `agentExternalHooksService.ts` and `status.ts`, 2.11.0; its error reference |
+| Maki | its sentences for overloaded, a lost connection, a timeout and a 5xx | | its sentence for signing in, status 402 | "rate limited", which it says of a spending limit too; a 500, which it makes up for what it does not know | `maki-providers/src/error.rs` and `retry.rs`, 0.8.2 |
+| Pi | status 408 or 5xx, `overloaded_error`, no connection | codes of plans; ChatGPT's limit where it says when to try again | status 401 or 402, `insufficient_quota`, no key or login | any other 429. Pi gives no more than a text | `pi-ai`, 1.11.0 |
+| OMP | the flags `Transient` and `Timeout` of `errorId` | the flag `UsageLimit` with a time to try again | the flags for a login or the account, `UsageLimit` with status 402 | `UsageLimit` without a time, also for money; any flag of a request that is wrong | `error/flags.ts` of `pi-ai`, 19.8.12 |
+| OpenCode 1, Kilo Code | `APIError` with status 408 or 5xx, or the code of a lost connection | the codes of used-up plans, with `resets_at` | `ProviderAuthError`, status 401 or 402, codes of billing | any other 429 or 403, though `isRetryable` | `v1/session.ts` and `message-v2.ts`, 1.19.6; 7.11.3 |
+| OpenCode 2 | `provider.internal`, `.transport`, `.timeout` | `.chatgpt-limit`, `.go-limit`, `.free-limit`, `.budget-limit`; `.quota` with `retryAfterMs` | `.auth`, `.go-access`, `.go-active`, `.chatgpt-workspace-limit` | `.rate-limit`, which a provider can call a plan's limit; any other `.quota` | `to-session-error.ts`, 2.5.1 |
+| Antigravity | | | | all: `error` is a text that nobody has seen. Its limits of calls and tokens are of the run and not of a plan | documentation, binary of 1.6.4 |
+| Copilot CLI | | | | all: `ErrorOccurred` has a text without a code. 1.0.129 seems to say `recoverable` of every error, and then floe hears of no failure | binary of 1.0.129, not run |
+| Cursor CLI, MastraCode | | | | all: they say only `error` | bundles of 2026.12.23 and 0.52.3 |
+| Codex | | | | no hook ends a turn that fails. The `error` of `PostModelRequest` does tell a usage limit from the rest, so it could be used once floe takes that for the end | `protocol/src/error.rs`, 0.180.0 |
+| Gemini CLI | | | | no hook tells of a failure. By its source `AfterAgent` runs after most, so they may show as done | `core/client.ts`, 0.74.1, not run |
+| Droid, Letta Code | | | | no hook or event tells of a failure | documentation of 1.42.0; bundle of 0.34.124 |
 
 #### Whose hook it is
 

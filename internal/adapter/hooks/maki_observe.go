@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -103,7 +104,7 @@ func MakiObservations(in MakiInput) []observed.Observation {
 		}
 		say(observed.TurnEnded{How: how, Said: in.Text})
 	case "TurnError":
-		say(observed.TurnEnded{How: agent.Failed, Why: in.Text})
+		say(observed.TurnEnded{How: agent.Failed, Why: in.Text, Kind: makiFailure(in.Text)})
 	case "ToolStart":
 		say(observed.ToolBegan{Call: call, Tool: in.Tool})
 		if in.Tool == makiQuestion {
@@ -255,4 +256,23 @@ func strictly(data json.RawMessage, v any) bool {
 // allSeen reports whether a text has nothing that a screen would hide.
 func allSeen(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) && r != '\n' && r != '\t' })
+}
+
+var makiServerError = regexp.MustCompile(`^server error \((\d{3})\)$`)
+
+// makiFailure goes by Maki's own sentences, as it tells nothing else. The one for
+// too many requests is not among them: Maki says that of a spending limit too.
+func makiFailure(text string) agent.FailureKind {
+	switch text {
+	case "provider is overloaded, try again later", "connection error, check your network", "stream timed out, retrying":
+		return agent.Passing
+	}
+	// It makes up a status of 500 for what it does not know.
+	if m := makiServerError.FindStringSubmatch(text); m != nil && m[1] != "500" {
+		return agent.Passing
+	}
+	if strings.HasPrefix(text, "authentication failed, run `maki auth login`") || strings.HasPrefix(text, "API error (402): ") {
+		return agent.NeedsPerson
+	}
+	return agent.FailureUnknown
 }
