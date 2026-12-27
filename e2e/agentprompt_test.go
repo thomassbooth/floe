@@ -93,3 +93,72 @@ func TestAgentPromptNeverAnswersADialog(t *testing.T) {
 		t.Errorf("%+v; want exit 4 saying it is waiting for an answer", r)
 	}
 }
+
+// shyAgent writes a script that plays an agent which asks whether to trust its
+// folder before it takes prompts, as most do in a folder that is new to them.
+func shyAgent(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "shy-agent")
+	writeProgram(t, path, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+report blocked --message "Trust this folder?"
+echo "Trust this folder?"
+IFS= read -r line
+echo "answered: $line"
+report idle
+while IFS= read -r line; do
+	report working
+	echo "got: $line"
+	report idle
+done
+`)
+	return path
+}
+
+func TestAFirstPromptOutlastsWhatTheAgentAsksAsItStarts(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		flags []string
+		code  int
+	}{
+		"left to it": {nil, 0},
+		"waited for": {[]string{"--wait"}, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tm := launch(t, 100, 30)
+			tm.waitPrompts(1)
+			args := append([]string{"agent", "start", "--prompt", "first task"}, tc.flags...)
+			r := tm.floe("", append(args, "--", shyAgent(t))...)
+			if r.code != tc.code || strings.TrimSpace(r.stdout) != "1:2" {
+				t.Fatalf("start: %+v, want exit %d", r, tc.code)
+			}
+			for _, want := range []string{"Trust this folder?", "gets the prompt once"} {
+				if !strings.Contains(r.stderr, want) {
+					t.Errorf("start said %q, want %q in it", r.stderr, want)
+				}
+			}
+			tm.expectExit(4, "blocked", "agent", "prompt", "1:2", "another")
+
+			tm.typeLine("yes")
+			tm.mustFloe("wait-output", "-t", "1:2", "--match", "got: first task", "--timeout", "20s")
+			out := tm.mustFloe("read", "-t", "1:2")
+			if !strings.Contains(out, "answered: yes") || strings.Count(out, "got: ") != 1 {
+				t.Fatalf("the window shows:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestAJobSaysThatItsAgentNeedsSomeoneBeforeItStarts(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitPrompts(1)
+	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--name", "shy", "--", shyAgent(t)))
+	tm.mustFloe("agent", "wait", target, "--until", "blocked", "--timeout", "10s")
+	tm.mustFloe("job", "give", target, "Add the endpoint", "--name", "api")
+	if out := tm.mustFloe("job", "list"); !strings.Contains(out, "needs you") {
+		t.Fatalf("list:\n%s", out)
+	}
+	tm.typeLine("yes")
+	tm.mustFloe("wait-output", "-t", target, "--match", "Add the endpoint", "--timeout", "20s")
+}

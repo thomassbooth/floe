@@ -36,6 +36,9 @@ type jobService struct {
 	prompt func(domain.ClientID, domain.PromptAgent, func(domain.Result))
 
 	jobs domain.Jobs
+	// first has what agents were started for, while they ask something before they
+	// take it.
+	first map[domain.PaneID]string
 	// typing has the panes that a prompt of floe's own is held for, and typed when
 	// each was last sent one.
 	typing map[domain.PaneID]bool
@@ -62,7 +65,7 @@ type jobWait struct {
 func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *jobService {
 	return &jobService{
 		server: server, host: host, agents: agents, activity: activity, now: now, after: after,
-		typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
+		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.JobID),
 	}
 }
@@ -115,9 +118,12 @@ func (s *jobService) list() []domain.Job {
 func (s *jobService) shown(jobs ...domain.Job) []domain.Job {
 	for i := range jobs {
 		w, ok := s.server.WindowOfPane(jobs[i].Agent.Pane)
-		working := ok && jobs[i].State == domain.JobWorking
-		jobs[i].NeedsYou = working && w.Agent.State == domain.AgentBlocked
-		jobs[i].Quiet = working && w.Agent.State == domain.AgentQuiet
+		// One that waits cannot start either while its agent asks something, unless
+		// that is about the job it works on now.
+		stalls := ok && (jobs[i].State == domain.JobWorking ||
+			jobs[i].State == domain.JobWaiting && !s.jobs.Working(w.Pane))
+		jobs[i].NeedsYou = stalls && w.Agent.State == domain.AgentBlocked
+		jobs[i].Quiet = stalls && w.Agent.State == domain.AgentQuiet
 	}
 	return jobs
 }
@@ -199,6 +205,7 @@ func (s *jobService) stop() {
 func (s *jobService) forget(pane domain.PaneID) {
 	s.list() // the last chance to see what the window was called
 	s.jobs.Closed(pane, s.now())
+	delete(s.first, pane)
 	delete(s.typing, pane)
 	delete(s.typed, pane)
 	delete(s.gone, pane)
@@ -253,6 +260,10 @@ func (s *jobService) wake(at time.Time) {
 
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
+	// Whoever started an agent meant this to come before any job.
+	for pane := range s.first {
+		s.handFirst(pane)
+	}
 	if !s.jobs.Open() && len(s.waiting) == 0 {
 		return
 	}
@@ -395,6 +406,24 @@ func (s *jobService) free(w domain.WindowInfo) bool {
 		return false
 	}
 	return true
+}
+
+// promptFirst types what an agent was started for, or keeps it while the agent
+// asks something first. The client need not stay for that.
+func (s *jobService) promptFirst(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
+	s.prompt(client, c, func(r domain.Result) {
+		if errors.Is(r.Err, domain.ErrAgentBlocked) {
+			s.first[c.Pane] = c.Text
+			r = domain.Result{PromptKept: true}
+		}
+		reply(r)
+	})
+}
+
+func (s *jobService) handFirst(pane domain.PaneID) {
+	if w, ok := s.server.WindowOfPane(pane); ok && s.free(w) {
+		s.send(pane, s.first[pane], func() { delete(s.first, pane) }, nil)
+	}
 }
 
 func (s *jobService) hand(pane domain.PaneID) {

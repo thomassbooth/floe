@@ -274,6 +274,12 @@ func (js *Jobs) working(pane PaneID) (Job, bool) {
 	return js.jobs[i], true
 }
 
+// Working reports whether the agent in pane has a job that it works on.
+func (js *Jobs) Working(pane PaneID) bool {
+	_, ok := js.working(pane)
+	return ok
+}
+
 func (js *Jobs) waitsFor(j Job, id JobID) bool {
 	return slices.ContainsFunc(j.After, func(first JobID) bool {
 		next, ok := js.Job(first)

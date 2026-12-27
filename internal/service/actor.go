@@ -153,6 +153,10 @@ func (s *Service) handle(req request) {
 					}
 				}
 				// Its result may come later, once the agent is ready.
+				if c.First {
+					s.jobs.promptFirst(req.client, c, reply)
+					return
+				}
 				s.prompts.start(req.client, c, reply)
 			})
 			return

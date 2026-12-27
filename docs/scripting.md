@@ -79,6 +79,10 @@ floe agent events --steps          # and every turn, tool call and question
 floe agent help                    # everything, with exit codes
 ```
 
+An agent may ask something before it takes a prompt, such as whether to trust its
+folder. floe then keeps the `--prompt` it was started with, says so, and types it once
+you have answered in the agent's window.
+
 A window is named `session:window`, such as `main:3` or `main:logs`, or
 just by its number or name in the current session. `--worktree BRANCH`
 runs the agent in a git worktree of that branch, made if needed beside the
@@ -158,7 +162,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 - What comes after a job that is stuck or stopped waits until you decide. Help its
   agent, which can still say that it is done, or give a job of the same name again,
   which takes its place.
-- While its agent waits for an answer a job `needs you`. floe types nothing into
+- While its agent waits for an answer a job `needs you`, also one that it has yet to
+  start on. floe types nothing into
   the agent then, nor while it is `quiet`, nor for two minutes after someone typed there without sending it. If you began to
   type while the agent worked, the two minutes start when it comes to rest.
 - Jobs and reports are kept when floe restarts, the last 200 or so. Those not done

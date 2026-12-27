@@ -56,6 +56,9 @@ type Result struct {
 	// PromptFollowed answers PromptAgent: the agent reports its turns, so
 	// PromptFollowed events say what becomes of the prompt.
 	PromptFollowed bool
+	// PromptKept answers a PromptAgent that is the agent's First: it asks something,
+	// and gets the prompt once that is answered.
+	PromptKept bool
 	// Past answers PastAgents.
 	Past *AgentPast
 	// Jobs answers ListJobs, and any command about one job with that.
@@ -367,6 +370,10 @@ type PromptAgent struct {
 	Text string
 	// Follow asks for PromptFollowed events, for an agent that reports its turns.
 	Follow bool
+	// First says that Text is what the agent was started for. If it asks something
+	// before it takes a prompt, such as whether to trust its folder, Text is kept until
+	// it rests, rather than refused.
+	First bool
 	// Ask says that Text is a question, which the pane's agent is answering for as
 	// long as the client stays connected. Until then it cannot ask one itself, or
 	// agents could wait for each other or go round in circles.

@@ -41,7 +41,8 @@ Commands:
   list [--json]
         list the jobs: who does each, how far it is and for how long, the
         jobs it comes after and who gave it. One is waiting, working, stuck,
-        done, needs you while its agent waits for an answer, quiet while
+        done, needs you while its agent waits for an answer, also before
+        it can start on the job, quiet while
         floe cannot tell whether it does, or stopped if it ended without
         its agent saying it is done
   show JOB [--json]
