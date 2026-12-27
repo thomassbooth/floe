@@ -94,6 +94,13 @@ func TestAFailureIsAddedToTheJSON(t *testing.T) {
 	if s := got.Subagents[0]; s.State != "idle" || !s.Failed || s.Message != "out of tokens" {
 		t.Errorf("subagent: %+v", s)
 	}
+	if failed, err := json.Marshal(got); err != nil || strings.Contains(string(failed), `"failure"`) || strings.Contains(string(failed), `"resets"`) {
+		t.Errorf("nobody knows what kind of failure: %s, %v", failed, err)
+	}
+	a.Failure, a.Resets = domain.FailureLimited, time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)
+	if limited, err := json.Marshal(toJSON(domain.WindowInfo{Agent: a})); err != nil || !strings.Contains(string(limited), `"failure":"limited","resets":"2026-01-31T09:30:00Z"`) {
+		t.Errorf("a limit that resets: %s, %v", limited, err)
+	}
 	fine, err := json.Marshal(toJSON(domain.WindowInfo{Agent: claudeIn(domain.AgentIdle)}))
 	if err != nil || strings.Contains(string(fine), "failed") {
 		t.Errorf("one that did not fail: %s, %v", fine, err)

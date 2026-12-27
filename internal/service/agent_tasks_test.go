@@ -251,6 +251,27 @@ func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle && !a.Failed && !a.Unseen })
 }
 
+func TestAFailuresKindIsKnownUntilTheNextTurn(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	a := h.agentIn(1, "c1")
+	resets := time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)
+	for kind, want := range map[agent.FailureKind]domain.FailureKind{
+		agent.FailureUnknown: domain.FailureUnknown, agent.Passing: domain.FailurePassing,
+		agent.Limited: domain.FailureLimited, agent.NeedsPerson: domain.FailureNeedsPerson,
+	} {
+		a.says(observed.PromptTaken{}, observed.TurnEnded{How: agent.Failed, Kind: kind, Resets: resets})
+		got := agentOf(t, viewer, 1, hasFailed)
+		if got.Failure != want || got.Resets.Equal(resets) != (want == domain.FailureLimited) {
+			t.Errorf("%v shows as %v, resets %v", kind, got.Failure, got.Resets)
+		}
+		a.says(observed.PromptTaken{})
+		agentOf(t, viewer, 1, func(a domain.Agent) bool {
+			return a.State == domain.AgentWorking && a.Failure == domain.FailureUnknown && a.Resets.IsZero()
+		})
+	}
+}
+
 func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)

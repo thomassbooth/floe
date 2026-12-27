@@ -28,7 +28,11 @@ type agentJSON struct {
 	State  string `json:"state"`
 	Status string `json:"status"`
 	// Failed is there for an idle agent whose last turn failed.
-	Failed  bool       `json:"failed,omitempty"`
+	Failed bool `json:"failed,omitempty"`
+	// Failure is the kind of that failure and Resets when its limit is lifted,
+	// each left out when unknown.
+	Failure string     `json:"failure,omitempty"`
+	Resets  *time.Time `json:"resets,omitempty"`
 	Since   *time.Time `json:"since,omitempty"`
 	Message string     `json:"message"`
 	// Dir is an absolute path. Like Branch and Subagents, it is left out
@@ -86,6 +90,12 @@ func toJSON(w domain.WindowInfo) agentJSON {
 			Since:       t.Since,
 			Message:     t.Message,
 		})
+	}
+	if w.Agent.Failure != domain.FailureUnknown {
+		out.Failure = w.Agent.Failure.String()
+	}
+	if resets := w.Agent.Resets; !resets.IsZero() {
+		out.Resets = &resets
 	}
 	if w.Agent.Active() {
 		since := w.Agent.Since

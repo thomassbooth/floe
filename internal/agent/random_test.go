@@ -65,7 +65,7 @@ func randomEvent(rng *rand.Rand, r *Roster) Event {
 	case 8:
 		return TurnCompleted{tn()}
 	case 9:
-		return TurnFailed{Turn: tn(), Why: name()}
+		return TurnFailed{Turn: tn(), Failure: Failure{Why: name(), Kind: FailureKind(rng.IntN(4))}}
 	case 10:
 		return TurnInterrupted{tn()}
 	case 11:

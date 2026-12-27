@@ -138,13 +138,16 @@ func (r *Roster) apply(ev Event) ([]Event, error) {
 	case TurnStarted:
 		return r.turnStarted(ev)
 	case TurnCompleted:
-		return r.turnEnded(ev.Turn, Completed, "")
+		return r.turnEnded(ev.Turn, Completed, Failure{})
 	case TurnFailed:
-		return r.turnEnded(ev.Turn, Failed, ev.Why)
+		if !ev.Kind.Valid() {
+			return nil, ErrInvalid
+		}
+		return r.turnEnded(ev.Turn, Failed, ev.Failure)
 	case TurnInterrupted:
-		return r.turnEnded(ev.Turn, Interrupted, "")
+		return r.turnEnded(ev.Turn, Interrupted, Failure{})
 	case TurnOver:
-		return r.turnEnded(ev.Turn, EndUnknown, "")
+		return r.turnEnded(ev.Turn, EndUnknown, Failure{})
 	case ToolStarted:
 		return r.toolStarted(ev)
 	case ToolEnded:
@@ -271,12 +274,12 @@ func (r *Roster) turnStarted(ev TurnStarted) ([]Event, error) {
 	return []Event{ev}, nil
 }
 
-func (r *Roster) turnEnded(id TurnID, how TurnState, why string) ([]Event, error) {
+func (r *Roster) turnEnded(id TurnID, how TurnState, why Failure) ([]Event, error) {
 	rec, err := r.activeTurn(id)
 	if errors.Is(err, ErrTurnOver) && rec != nil {
 		t := &rec.agent.Execution.Turn
 		switch {
-		case t.State == how && t.Failure == why:
+		case t.State == how && t.Failure.Equal(why):
 			return nil, nil
 		case t.State == EndUnknown && rec.agent.Execution.Running():
 			// What was inside it has ended already.
@@ -393,7 +396,7 @@ func (r *Roster) exit(rec *record, reason ExitReason) []Event {
 		case Stopped:
 			how = Interrupted
 		}
-		happened = r.endTurn(rec, how, "", inner)
+		happened = r.endTurn(rec, how, Failure{}, inner)
 	}
 	for _, in := range r.inside(e.ID) {
 		happened = append(happened, r.exit(in, inner)...)
@@ -406,7 +409,7 @@ func (r *Roster) exit(rec *record, reason ExitReason) []Event {
 
 // endTurn ends the active turn and all inside it, executions for the reason
 // inner.
-func (r *Roster) endTurn(rec *record, how TurnState, why string, inner ExitReason) []Event {
+func (r *Roster) endTurn(rec *record, how TurnState, why Failure, inner ExitReason) []Event {
 	e := &rec.agent.Execution
 	id := TurnID{Execution: e.ID, Number: e.Turn.Number}
 	var happened []Event
@@ -423,12 +426,12 @@ func (r *Roster) endTurn(rec *record, how TurnState, why string, inner ExitReaso
 	return append(happened, turnOver(id, how, why))
 }
 
-func turnOver(id TurnID, how TurnState, why string) Event {
+func turnOver(id TurnID, how TurnState, why Failure) Event {
 	switch how {
 	case Completed:
 		return TurnCompleted{Turn: id}
 	case Failed:
-		return TurnFailed{Turn: id, Why: why}
+		return TurnFailed{Turn: id, Failure: why}
 	case Interrupted:
 		return TurnInterrupted{Turn: id}
 	}

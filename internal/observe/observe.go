@@ -63,6 +63,8 @@ type line struct {
 	Background   bool     `json:"background"`
 	How          string   `json:"how"`
 	Why          string   `json:"why"`
+	Failure      string   `json:"failure"`
+	Resets       string   `json:"resets"`
 	Said         string   `json:"said"`
 	Waits        bool     `json:"waits"`
 	State        string   `json:"state"`
@@ -174,13 +176,23 @@ func (l *line) common() (Event, error) {
 			return Event{}, fmt.Errorf(`"pane" must be the FLOE_PANE of a window, not %d`, out.Pane)
 		}
 	}
-	if l.At != "" {
-		var err error
-		if out.At, err = time.Parse(time.RFC3339, l.At); err != nil {
-			return Event{}, fmt.Errorf(`"at" must be a time like 2026-01-31T09:30:00.123Z, not %q`, l.At)
-		}
+	var err error
+	if out.At, err = timeIn("at", l.At); err != nil {
+		return Event{}, err
 	}
 	return out, nil
+}
+
+// timeIn is zero for a field that is not there.
+func timeIn(field, value string) (time.Time, error) {
+	if value == "" {
+		return time.Time{}, nil
+	}
+	at, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%q must be a time like 2026-01-31T09:30:00.123Z, not %q", field, value)
+	}
+	return at, nil
 }
 
 // clean leaves no control characters, which a terminal could act on.
@@ -259,7 +271,17 @@ func (l *line) end() (observed.TurnEnded, error) {
 	how, err := oneOf("how", l.How, map[string]agent.TurnState{
 		"": agent.EndUnknown, "completed": agent.Completed, "failed": agent.Failed, "interrupted": agent.Interrupted,
 	})
-	return observed.TurnEnded{How: how, Why: l.Why, Said: l.Said, Waits: l.Waits}, err
+	out := observed.TurnEnded{How: how, Why: l.Why, Said: l.Said, Waits: l.Waits}
+	if err != nil {
+		return out, err
+	}
+	if out.Kind, err = oneOf("failure", l.Failure, map[string]agent.FailureKind{
+		"": agent.FailureUnknown, "passing": agent.Passing, "limited": agent.Limited, "needs_person": agent.NeedsPerson,
+	}); err != nil {
+		return out, err
+	}
+	out.Resets, err = timeIn("resets", l.Resets)
+	return out, err
 }
 
 // call is the tool's name for a harness without IDs for its calls.

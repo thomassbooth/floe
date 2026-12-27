@@ -99,7 +99,11 @@ first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the
 `message` it is blocked on. An agent whose last turn failed has the `status`
 `failed` and the reason as its `message`. Its `state` is `idle`, as it can take
-another prompt, with `failed` set to true, which a subagent can have too. `wait`
+another prompt, with `failed` set to true, which a subagent can have too. Where the
+agent tells floe what kind of failure it was, `failure` is `passing` (it is
+overloaded, or the network is down), `limited` (a usage limit is used up, until the
+time in `resets` if that is known) or `needs_person` (to sign in, pay or be given
+access). `wait`
 for `idle` or `done` and `prompt --wait` end then, but exit with 5. Whatever is
 unknown or empty is left out. `events --json` prints a line when any of these
 change; without `--json` it prints only changes of status.

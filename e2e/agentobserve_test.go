@@ -65,6 +65,25 @@ func TestAnUnknownAgentIsFollowedThroughItsTurns(t *testing.T) {
 	tm.waitUntil("it to be gone", func(string) bool { return tm.agentStatus("1:1") == "" })
 }
 
+func TestScriptsHearWhatKindOfFailureItWas(t *testing.T) {
+	t.Parallel()
+	tm := startTeller(t)
+	list := func() string {
+		tm.waitStatusOf("1:1", "teller  failed")
+		return tm.mustFloe("agent", "list", "--json")
+	}
+	tm.observes(`{"event":"turn_started"}`, `{"event":"turn_ended","how":"failed","why":"Used up","failure":"limited","resets":"2036-01-31T09:30:00Z"}`)
+	if out := list(); !strings.Contains(out, `"failure": "limited"`) || !strings.Contains(out, `"resets": "2036-01-31T09:30:00Z"`) {
+		t.Errorf("a limit: %s", out)
+	}
+	tm.observes(`{"event":"turn_started"}`)
+	tm.waitStatusOf("1:1", "teller  working")
+	tm.observes(`{"event":"turn_ended","how":"failed","why":"Odd"}`)
+	if out := list(); strings.Contains(out, `"failure"`) || strings.Contains(out, `"resets"`) {
+		t.Errorf("nobody knows what kind that is: %s", out)
+	}
+}
+
 func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
 	t.Parallel()
 	tm := startTeller(t)
