@@ -119,7 +119,7 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 
 // OpenAt adds and focuses a window showing pane at frame, kept on screen;
 // empty means half the area, centered. It steps down and right past windows
-// at exactly that spot so none hides another.
+// at exactly that spot so none hides another, nor will once restored.
 func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) {
 	if err := s.canOpen(pane); err != nil {
 		return Window{}, err
@@ -168,8 +168,8 @@ func (s *Session) put(id WindowID, frame Rect, from ...Spot) bool {
 }
 
 func (s *Session) occupied(frame Rect) bool {
-	for _, p := range s.placements() {
-		if p.Frame == frame {
+	for id := range s.windows {
+		if f, _ := s.frame(id); f == frame {
 			return true
 		}
 	}

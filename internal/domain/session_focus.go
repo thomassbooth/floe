@@ -89,6 +89,21 @@ func (s *Session) Minimize(id WindowID) bool {
 	return true
 }
 
+// StartMinimized hides a window just opened, giving focus back to the one that
+// had it. Those the user minimized are restored before it.
+func (s *Session) StartMinimized(id WindowID) bool {
+	if _, ok := s.windows[id]; !ok || s.isMinimized(id) {
+		return false
+	}
+	s.history = slices.DeleteFunc(s.history, func(h WindowID) bool { return h == id })
+	s.history = append([]WindowID{id}, s.history...)
+	s.minimized = append([]WindowID{id}, s.minimized...)
+	if cur, ok := s.focused(); ok {
+		s.stack.Raise(cur)
+	}
+	return true
+}
+
 // RestoreMinimized shows and focuses the most recently minimized window.
 func (s *Session) RestoreMinimized() bool {
 	if len(s.minimized) == 0 {

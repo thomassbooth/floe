@@ -23,7 +23,7 @@ func (a *App) startAgent(args []string) error {
 	branch := flags.String("worktree", "", "run in a git worktree of this branch")
 	prompt := flags.String("prompt", "", "a first prompt for the agent")
 	wait := flags.Bool("wait", false, "wait for the agent to finish with the prompt")
-	helper := flags.Bool("helper", false, "it works for the agent in this window")
+	helper := flags.Bool("helper", false, "it works for the agent in this window, and starts minimized")
 	noFocus := flags.Bool("no-focus", false, "leave focus where it is")
 	timeout := flags.Duration("timeout", defaultReadyTimeout, "how long to wait for the agent to be ready for the prompt")
 	// The command starts at the first argument that is not a flag, so
@@ -82,7 +82,7 @@ func (a *App) startAgent(args []string) error {
 	if !*helper {
 		by = 0
 	}
-	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Leader: by}
+	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Minimized: *helper, Leader: by}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
 		// Without an answer the agent may be at work there.

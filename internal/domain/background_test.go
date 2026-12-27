@@ -64,3 +64,34 @@ func TestDetachedAreaFollowsTheLastTerminalUsed(t *testing.T) {
 		t.Fatalf("got %v, want the size of client 1, used last", got)
 	}
 }
+
+func TestSessionStartMinimizedLeavesTheScreenAsItWas(t *testing.T) {
+	s := newSession(t, Right) // 1 left, 2 right, focused
+	s.Minimize(1)
+	for pane := PaneID(3); pane <= 4; pane++ {
+		w, err := s.OpenAt("sh", pane, Rect{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.StartMinimized(w.ID) || s.StartMinimized(w.ID) {
+			t.Fatalf("window %d should be minimized once", w.ID)
+		}
+		if got := focusedID(t, s); got != 2 {
+			t.Fatalf("focus went to %d, want 2", got)
+		}
+	}
+	if s.StartMinimized(99) {
+		t.Fatal("there is no window 99")
+	}
+	a, _ := s.frame(3)
+	b, _ := s.frame(4)
+	if a == b {
+		t.Fatalf("both would come back at %v", a)
+	}
+	// What the user minimized comes back first.
+	for _, want := range []WindowID{1, 3, 4} {
+		if !s.RestoreMinimized() || focusedID(t, s) != want {
+			t.Fatalf("expected window %d back", want)
+		}
+	}
+}

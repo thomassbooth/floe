@@ -57,8 +57,9 @@ The file is only the plan. How far a job is, `floe job show` says.
 
 ## What apply does
 
-It opens a window for each task's agent, all at once and behind the one you are in, in the
-session it is run from or that `--session` names. Each is named after its task. floe
+It opens a window for each task's agent, all at once and minimized, in the
+session it is run from or that `--session` names. Each is named after its task: click it
+in the sidebar to see it. A leader's window opens behind the one you are in. floe
 types a task into its agent once the tasks it comes after are done, with the goal and their
 reports. The agent then [says itself](scripting.md#jobs-and-tasks) that it is done or
 stuck.

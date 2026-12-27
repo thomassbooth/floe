@@ -317,7 +317,8 @@ type FindConversation struct{ Conversation Conversation }
 // CreateWindow opens a window for a script: with Split the Side half of
 // window ID, otherwise floating. It runs Program in Dir, defaulting to the
 // split or focused window's directory, and closes when Program exits.
-// Background opens it behind the focused window so typing is not disturbed.
+// Background opens it behind the focused window so typing is not disturbed,
+// and Minimized opens it hidden, which leaves focus alone as well.
 type CreateWindow struct {
 	Split      bool
 	ID         WindowID
@@ -326,6 +327,7 @@ type CreateWindow struct {
 	Program    Program
 	Name       string
 	Background bool
+	Minimized  bool
 	// Leader is the pane of the agent that the one in the window is to work for, or 0.
 	Leader PaneID
 }

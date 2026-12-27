@@ -86,7 +86,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
 		domain.ListWindows{}, domain.FindConversation{Conversation: domain.Conversation{Kind: "codex", ID: "c1"}},
 		domain.ListSessions{},
-		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Leader: 3, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
+		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Minimized: true, Leader: 3, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
 		domain.PromptAgent{Pane: 7, Text: "fix it", First: true, Follow: true, Ask: true, Asker: 3},
