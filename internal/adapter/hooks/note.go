@@ -10,7 +10,7 @@ import (
 // or has lost it. A skill is only read when a task calls for it, so nothing else
 // has an agent name its window. It is the same for every agent and window, so none
 // has to wait for floe, and prompts have nothing added to them.
-const startNote = `You are in a window of floe, a terminal multiplexer. Name it after your task, in one to three short words, and again when the task changes: floe rename-window "fix login". Before you start a server, a watcher, a long build or other agents, read the skill called floe. Before a wide change, switching branches or committing, see who else works here: floe agent list --json.`
+const startNote = `You are in a window of floe, a terminal multiplexer. Name it after your task, in one to three short words, and again when the task changes: floe rename-window "fix login". Before you start a server, a watcher, a long build or other agents, or work with parts that could go on side by side, read the skill called floe. Before a wide change, switching branches or committing, see who else works here: floe agent list --json.`
 
 // claudeNote is startNote as a SessionStart hook of Claude Code prints it, which
 // most others have taken over.

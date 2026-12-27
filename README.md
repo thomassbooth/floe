@@ -66,10 +66,10 @@ limits of each, and how to add one that is not here.
 
 ## Agents that work together
 
-Ask an agent to share out its work, and it opens another agent for each part and gives
-it a task. Together the tasks are a job. A task can wait for others: here `button` started
-once `api` was done, and was told what `api` reported. The agent that gave the tasks leads
-the job, and hears when each is done or stuck.
+When parts of the work can go on side by side, your agent opens another agent for each and
+gives it a task. Together the tasks are a job. A task can wait for others: here `button` started
+once `api` was done, and was told what `api` reported. The agent that began the job leads
+it, and hears when each is done or stuck.
 
 ![An agent leading three others: one task is done, one is at work and one waits for its turn](docs/images/jobs.png)
 
@@ -77,11 +77,13 @@ Every agent has a window you can watch and type in, and the sidebar shows who wo
 whom. The Jobs tab of `ctrl+b w` has each task and what came of it.
 
 Agents learn this from the skill that comes with [floe's hooks](#set-up-your-agents).
-Then ask in your own words:
+Then just ask for what you want. Your agent decides whether that suits a job, or you
+say so:
 
 > Add CSV export to reports. Split it between agents, and have codex do the API.
 
-You can also write the job down yourself, and have floe open the agents:
+Each job is a file in `.floe/jobs` in your project, which git ignores. You can also write
+one yourself, and have floe open the agents:
 
 ```yaml
 job: csv-export

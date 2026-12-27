@@ -94,12 +94,14 @@ window names its window after its task, in a word or two you see in the
 title, the tab and the sidebar, and runs dev servers, watchers and long
 builds in windows of their own, where you can see and stop them, without
 taking your focus. It also knows how to read those windows, and how to
-start and coordinate other agents. Ask it to "share this between two agents"
-or to "have codex review it", without a word about floe, and it opens each in
-a window of its own, and shares work out as [tasks](scripting.md#jobs-and-tasks). Say
+start and coordinate other agents. When parts of the work can go on side by side it
+starts a [job](jobs.md) by itself, says so in a line, and opens an agent for each part in
+a window of its own. It also does if you ask it to "share this between two agents"
+or to "have codex review it", without a word about floe. Say
 "subagents" to have it use its own instead. Ask for "an orchestrator on fable, with its
 agents on opus", and it starts one that leads: that one opens the others, gives them
-tasks and reports to you in its own window. It passes on
+tasks and reports to you in its own window. An agent leads one open job at a time, so
+for an unrelated goal it starts such a leader too. It passes on
 your answer to another agent's question only when you give it one, and never
 answers for permission. 
 An agent only reads a skill when a task calls for it. So most agents are told
