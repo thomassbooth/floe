@@ -178,9 +178,16 @@ func (s *Service) refuseOpening() {
 }
 
 func (s *jobService) plan(c domain.ApplyJob) (domain.JobPlan, error) {
-	plan, err := s.jobs.Plan(c.Spec, s.giver(c.From), c.Lead)
+	from := s.giver(c.From)
+	plan, err := s.jobs.Plan(c.Spec, from, c.Lead)
 	if err != nil {
 		return domain.JobPlan{}, err
+	}
+	job, _ := s.jobs.Job(plan.Job)
+	if leads := c.Lead || job.Leader.Pane == from.Pane; !from.IsUser() && leads && plan.Changes() {
+		if err := s.server.MayLead(from.Pane); err != nil {
+			return domain.JobPlan{}, err
+		}
 	}
 	for _, t := range s.jobs.Tasks() {
 		if t.Job == plan.Job && t.State == domain.TaskWaiting && s.typing[t.Agent.Pane] && slices.Contains(plan.Changed, t.Name) {

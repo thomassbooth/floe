@@ -153,7 +153,13 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 - Agents that work together have a leader, and are below it in the sidebar. An agent
   gets one in two ways: another starts it with `floe agent start --helper`, or gives it
   a task. Who only started it does not matter, so an agent can start another that leads
-  agents of its own. One that leads others stays a leader, also when it is given a task.
+  agents of its own. One that leads others keeps them when it is given a task, and they
+  move below whoever gave it along with it.
+- An agent leads one job at a time: what it gives while that is open is part of it. For
+  another goal it has floe open a new leader, with `leader:` in a [job file](jobs.md#who-leads).
+- An agent with a task that is waiting, working or stuck cannot start a job, and one two levels
+  below the top cannot lead others at all. floe refuses that before it opens anything, and
+  says what to do instead. None of this holds for what you do yourself.
 - An agent does its tasks one at a time, in the order they were given. While it
   works on one it cannot give any.
 - `done` and `stuck` are about the task that the agent was last given. To end an

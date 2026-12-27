@@ -89,25 +89,6 @@ func (s *Server) RestoreLeaders(saved []SavedSession) {
 	}
 }
 
-// Assign has the agent in a pane work for the one in the pane lead. One that leads
-// others itself stays a lead, so that nobody else's agents move with it.
-func (s *Server) Assign(pane, lead PaneID) {
-	var agent *Window
-	for _, sess := range s.sessions {
-		for _, w := range sess.windows {
-			switch {
-			case w.Leader == pane:
-				return
-			case w.Pane == pane:
-				agent = w
-			}
-		}
-	}
-	if agent != nil && pane != lead {
-		agent.Leader = lead
-	}
-}
-
 func (s *Session) save() SavedSession {
 	focus, _ := s.focused()
 	saved := SavedSession{Name: s.name, Area: s.area}

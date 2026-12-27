@@ -253,7 +253,10 @@ What you see:
   place of its age, such as `← api`, or `← api +1` if there is another, and `!` in red for one that is stuck. One
   that goes on by itself once its task is done has its own name again. In place of
   how long it has worked, the one that gave them has how many are
-  done, such as `1 of 3`, of all its open jobs together. They stay together once all is done, until
+  done, such as `1/3`. One of those below can lead a job in turn: its agents are
+  one level further in, with a count of their own, and until they are done it shows as
+  at work, also when its own task is done. Subagents of agents in a tree start below the marker of
+  their agent, and with too little room are counted on its line, such as `+2`. All stay together once all is done, until
   their windows close. An agent that you gave a task yourself
   stays where it was. Nor is an agent below another only
   because that one started it.

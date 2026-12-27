@@ -17,15 +17,24 @@ import (
 // stuckMarker is for an agent that says it cannot go on with its task.
 const stuckMarker = "!"
 
+// deepestLevel is how far an agent is indented at most. Those further down, which only
+// jobs of old can have, are listed with the ones they work for.
+const deepestLevel = 2
+
 // jobPlace is where an agent is in the sidebar on account of who leads it and of
 // the tasks that agents have. It is zero for one that works with no other.
 type jobPlace struct {
-	// tree joins an agent to the one above that it works for, or is "".
-	tree string
+	// level is how many agents it has above it.
+	level int
+	// tree joins an agent to the one above that it works for, or is "", and beside is
+	// what the tree has there on the lines below its own.
+	tree, beside string
 	// leads is set for an agent with others below it, and count is how many of the
 	// tasks of its job are done.
 	leads bool
 	count string
+	// open is set while an agent below the top leads a job that is not over.
+	open bool
 	// over is set once every task in the tree is.
 	over bool
 	// task is the one the agent has, and after those it waits for.
@@ -35,15 +44,13 @@ type jobPlace struct {
 
 func (p jobPlace) inTree() bool { return p.tree != "" || p.leads }
 
-// beside is what the tree has beside the subagents of an agent in it.
-func (p jobPlace) beside() string {
-	switch p.tree {
-	case "":
-		return ""
-	case treeLast + " ":
-		return "  "
+// under is what the lines of an agent's subagents start with. The tree goes past those
+// of one that leads, down to its helpers.
+func (p jobPlace) under() string {
+	if p.leads {
+		return p.beside + "│ "
 	}
-	return "│ "
+	return p.beside
 }
 
 type placedAgent struct {
@@ -82,8 +89,12 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 	// jobOf has what each agent leads: all of its open jobs taken together, or else the
 	// one it led last.
 	jobOf := make(map[domain.PaneID]domain.Job)
+	open := make(map[domain.PaneID]bool)
 	key := domain.PaneID(0)
 	for _, j := range all {
+		if j.Open() {
+			open[j.Leader.Pane] = true
+		}
 		if len(j.Tasks) == 0 {
 			continue
 		}
@@ -162,29 +173,47 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 		}
 		return p
 	}
+	var over func(domain.PaneID) bool
+	over = func(pane domain.PaneID) bool {
+		return jobOf[pane].Settled() && !slices.ContainsFunc(helpers[pane], func(h domain.PaneID) bool { return !over(h) })
+	}
+	// list has an agent and, at the levels below it, those that work for it.
+	var list func(pane domain.PaneID, at jobPlace) []placedAgent
+	list = func(pane domain.PaneID, at jobPlace) []placedAgent {
+		p := place(pane)
+		at.task, at.after = p.at.task, p.at.after
+		at.open = at.level > 0 && open[pane]
+		below := helpers[pane]
+		switch at.level {
+		case deepestLevel:
+			below = nil
+		case deepestLevel - 1:
+			below = allBelow(helpers, pane)
+		}
+		if len(below) > 0 {
+			at.leads = true
+			if job := jobOf[pane]; len(job.Tasks) > 0 {
+				at.count = countDone(job)
+			}
+		}
+		p.at = at
+		out := []placedAgent{p}
+		for i, h := range below {
+			next := jobPlace{level: at.level + 1, over: at.over || over(pane), tree: at.beside + treeBranch + " ", beside: at.beside + "│ "}
+			if i == len(below)-1 {
+				next.tree, next.beside = at.beside+treeLast+" ", at.beside+"  "
+			}
+			out = append(out, list(h, next)...)
+		}
+		return out
+	}
 	for _, pane := range order {
 		if _, ok := leads[pane]; ok {
 			continue
 		}
-		root := place(pane)
-		below := allBelow(helpers, pane)
-		if len(below) > 0 {
-			job := jobOf[pane]
-			root.at.leads, root.at.over = true, job.Settled()
-			if len(job.Tasks) > 0 {
-				root.at.count = countDone(job)
-			}
-		}
-		list := []placedAgent{root}
-		for i, h := range below {
-			p := place(h)
-			p.at.tree, p.at.over = treeBranch+" ", root.at.over
-			if i == len(below)-1 {
-				p.at.tree = treeLast + " "
-			}
-			list = append(list, p)
-		}
-		out.sessions[root.session] = append(out.sessions[root.session], list...)
+		root := jobPlace{over: len(helpers[pane]) > 0 && over(pane)}
+		session := agents[pane].session
+		out.sessions[session] = append(out.sessions[session], list(pane, root)...)
 	}
 	return out
 }
@@ -219,7 +248,7 @@ func allBelow(helpers map[domain.PaneID][]domain.PaneID, lead domain.PaneID) []d
 }
 
 func countDone(j domain.Job) string {
-	return fmt.Sprintf("%d of %d", j.Done(), len(j.Tasks))
+	return fmt.Sprintf("%d/%d", j.Done(), len(j.Tasks))
 }
 
 // currentTasks has one task for each agent: the one it is on, or else the next, or

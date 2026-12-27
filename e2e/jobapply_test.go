@@ -19,6 +19,19 @@ func jobFile(t *testing.T, text string, programs ...string) string {
 	return path
 }
 
+// gitRepo makes a repository with one commit.
+func gitRepo(t *testing.T, repo string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	text, err := os.ReadFile(path)
@@ -202,14 +215,7 @@ func TestAJobFileThatCannotBeCarriedOutStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(base, "app")
-	for _, args := range [][]string{
-		{"init", "-q", "-b", "main", repo},
-		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
-	} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
+	gitRepo(t, repo)
 	// It passes for a program until it is started.
 	broken := filepath.Join(base, "broken")
 	if err := os.WriteFile(broken, []byte("#!/no/such/interpreter\n"), 0o755); err != nil {

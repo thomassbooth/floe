@@ -103,6 +103,10 @@ func (j Job) Settled() bool {
 	return !slices.ContainsFunc(j.Tasks, func(t Task) bool { return !t.Settled(j.Hearer()) })
 }
 
+// Open reports whether its leader still has something to do for it, if only to plan its
+// tasks. An agent leads one such job at a time.
+func (j Job) Open() bool { return len(j.Tasks) == 0 || !j.Settled() }
+
 // Ended reports whether whoever waits for the job should hear of it: all of it is
 // done, or a task is stuck or stopped, so that it does not get there by itself.
 func (j Job) Ended() bool {
@@ -252,6 +256,9 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	if replaces && old.State != TaskStuck && old.State != TaskStopped {
 		return Task{}, fmt.Errorf("there is a task %q already, which is %s: pick another name, or run floe task drop %q first", t.Name, old.State, t.Name)
 	}
+	if err := js.mayJoin(giver, old); err != nil {
+		return Task{}, err
+	}
 	t.After = nil
 	for _, name := range after {
 		first, err := js.Find(name, giver.Pane)
@@ -311,13 +318,70 @@ func (js *Jobs) home(giver Party, old Task) JobID {
 		if !js.sameParty(j.Leader, giver) || giver.IsUser() && j.Name != "" {
 			continue
 		}
-		if j = js.whole(j); len(j.Tasks) == 0 || !j.Settled() {
+		if j = js.whole(j); j.Open() {
 			return j.ID
 		}
 	}
 	js.lastJob++
 	js.jobs = append(js.jobs, Job{ID: js.lastJob, Leader: giver})
 	return js.lastJob
+}
+
+// mayJoin says why a task that takes the place of old cannot go where home puts it.
+func (js *Jobs) mayJoin(giver Party, old Task) error {
+	if giver.IsUser() {
+		return nil
+	}
+	if j, ok := js.Job(old.Job); ok && j.Name != "" {
+		return js.mayReopen(j)
+	}
+	if _, leads := js.led(giver.Pane); leads {
+		return nil
+	}
+	return js.mayStart(giver)
+}
+
+// mayStart says why an agent cannot begin to lead a job, if so.
+func (js *Jobs) mayStart(by Party) error {
+	if j, ok := js.led(by.Pane); ok {
+		return leadsAlready(j)
+	}
+	if i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.Agent.Pane == by.Pane && !t.Over() }); i >= 0 {
+		return fmt.Errorf("an agent cannot start a job before its own task is done, and %q is %s: do that first, or say what is missing with floe task stuck",
+			js.tasks[i].Name, js.tasks[i].State)
+	}
+	return nil
+}
+
+// mayReopen says why there cannot be more to do for a job, as its leader has gone on to
+// another since it was over.
+func (js *Jobs) mayReopen(j Job) error {
+	if other, ok := js.led(j.Leader.Pane); ok && !j.Open() {
+		return leadsAlready(other)
+	}
+	return nil
+}
+
+// led returns the newest open job that the agent in pane leads.
+func (js *Jobs) led(pane PaneID) (Job, bool) {
+	for _, j := range slices.Backward(js.jobs) {
+		if pane == 0 || j.Leader.Pane != pane {
+			continue
+		}
+		if j = js.whole(j); j.Open() {
+			return j, true
+		}
+	}
+	return Job{}, false
+}
+
+func leadsAlready(j Job) error {
+	which, add := fmt.Sprintf("the job %q", j.Name), "to its file, and apply that again"
+	if j.Name == "" {
+		which, add = fmt.Sprintf("the job that its task %q is part of", j.Tasks[len(j.Tasks)-1].Name), "to it with floe task give"
+	}
+	return fmt.Errorf("an agent leads one job at a time, and the one in %s still leads %s: add what serves the same goal %s. For another goal have floe open a new leader, with leader: COMMAND in the job file and without --lead, or wait until this job is done",
+		j.Leader.Name, which, add)
 }
 
 // open finds a giver's task of that name that is not done.
