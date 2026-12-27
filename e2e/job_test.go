@@ -3,6 +3,7 @@ package e2e
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,8 +230,15 @@ func TestAnAgentIsOnItsOwnUntilItIsAssignedALeader(t *testing.T) {
 	if out := tm.mustFloe("job", "show", "review"); !strings.Contains(out, "After: api, button") {
 		t.Errorf("job show:\n%s", out)
 	}
+	// In any order: a job done before the next was given is no part of its count.
+	below := regexp.MustCompile(` orchestrate .*\n +├ ✓ (\w+) .*\n +├ ✓ (\w+) .*\n +└ ✓ (\w+) `)
 	tm.waitUntil("its agents below it", func(s string) bool {
-		return !nested.MatchString(s) && strings.Contains(s, "└ ○ server") && strings.Contains(s, "└ ✓ review")
+		names := below.FindStringSubmatch(s)
+		if names == nil || nested.MatchString(s) || !strings.Contains(s, "└ ○ server") {
+			return false
+		}
+		slices.Sort(names[1:])
+		return slices.Equal(names[1:], []string{"api", "button", "review"})
 	})
 }
 
