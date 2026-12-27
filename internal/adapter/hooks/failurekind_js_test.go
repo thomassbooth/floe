@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,7 @@ func text(message string) string {
 
 func TestTheKindsOfFailureOfPiAndOMP(t *testing.T) {
 	t.Parallel()
+	tomorrow := time.Now().Add(24 * time.Hour).UTC()
 	for _, tt := range []struct {
 		h      Harness
 		start  string
@@ -97,8 +99,12 @@ func TestTheKindsOfFailureOfPiAndOMP(t *testing.T) {
 		{ompHarness, `{"on":"session_start","agent":{"kind":"main","id":"Main","name":"main","depth":0},"event":{}}`, "", []failing{
 			{name: "transient", error: `{"errorId":135168,"errorStatus":529}`, want: agent.Passing},
 			{name: "timeout", error: `{"errorId":266240}`, want: agent.Passing},
+			{name: "one not to be tried again", error: `{"errorId":136192,"errorStatus":503}`},
+			{name: "some 429", error: `{"errorId":135168,"errorStatus":429}`},
+			{name: "some 429 without a status", error: `{"errorId":135168,"errorMessage":"Too many requests"}`},
+			{name: "a time beyond all limits", error: `{"errorId":528384,"errorMessage":"Limit reached retry-after-ms=999999999999999"}`},
 			{name: "a plan", error: `{"errorId":528384,"errorStatus":429,"errorMessage":"Limit reached retry-after-ms=3600000"}`, want: agent.Limited, after: time.Hour},
-			{name: "a plan of Codex", error: `{"errorId":528384,"errorMessage":"Limit reached retry-after=2036-01-31T09:30:00.000Z"}`, want: agent.Limited, resets: time.Date(2036, 1, 31, 9, 30, 0, 0, time.UTC)},
+			{name: "a plan of Codex", error: `{"errorId":528384,"errorMessage":"Limit reached retry-after=` + tomorrow.Format(time.RFC3339) + `"}`, want: agent.Limited, after: 24 * time.Hour},
 			{name: "a plan that may be tried again", error: `{"errorId":659456,"errorStatus":429,"errorMessage":"Limit"}`},
 			{name: "credits", error: `{"errorId":528384,"errorStatus":402}`, want: agent.NeedsPerson},
 			{name: "signed out", error: `{"errorId":16781312,"errorStatus":401}`, want: agent.NeedsPerson},
@@ -138,11 +144,13 @@ func apiError(status int, body, more string) string {
 func TestTheKindsOfFailureOfOpenCode(t *testing.T) {
 	t.Parallel()
 	const s = `"sessionID":"ses_a"`
+	soon := time.Now().Add(3 * time.Hour).Truncate(time.Second)
 	one := []failing{
 		{name: "a server's error", error: apiError(503, "busy", ""), want: agent.Passing},
 		{name: "a lost connection", error: apiError(0, "", `,"metadata":{"code":"ECONNRESET"}`), want: agent.Passing},
 		{name: "overloaded in the stream", error: apiError(0, `{"error":{"code":"server_is_overloaded"}}`, ""), want: agent.Passing},
-		{name: "a plan", error: apiError(429, `{"error":{"type":"usage_limit_reached","resets_at":2085384600}}`, ""), want: agent.Limited, resets: time.Unix(2085384600, 0)},
+		{name: "a plan", error: apiError(429, `{"error":{"type":"usage_limit_reached","resets_at":`+strconv.FormatInt(soon.Unix(), 10)+`}}`, ""), want: agent.Limited, resets: soon},
+		{name: "a time in the wrong unit", error: apiError(429, `{"error":{"type":"usage_limit_reached","resets_at":2085384600000}}`, ""), want: agent.Limited},
 		{name: "a free plan", error: apiError(429, `{"error":{"type":"FreeUsageLimitError"}}`, ""), want: agent.Limited},
 		{name: "no money", error: apiError(429, `{"error":{"code":"insufficient_quota"}}`, ""), want: agent.NeedsPerson},
 		{name: "signed out", error: apiError(401, "", ""), want: agent.NeedsPerson},
@@ -168,6 +176,9 @@ func TestTheKindsOfFailureOfOpenCode(t *testing.T) {
 
 	two := []failing{
 		{name: "a server's error", error: `{"type":"provider.internal","status":503}`, want: agent.Passing},
+		{name: "overloaded in the stream", error: `{"type":"provider.internal","message":"Overloaded"}`, want: agent.Passing},
+		{name: "a quota in the stream", error: `{"type":"provider.internal","message":"RESOURCE_EXHAUSTED"}`},
+		{name: "a conflict", error: `{"type":"provider.internal","status":409}`},
 		{name: "no network", error: `{"type":"provider.transport"}`, want: agent.Passing},
 		{name: "a plan", error: `{"type":"provider.chatgpt-limit","retryAfterMs":3600000}`, want: agent.Limited, after: time.Hour},
 		{name: "a plan without a time", error: `{"type":"provider.free-limit"}`, want: agent.Limited},

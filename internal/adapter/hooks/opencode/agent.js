@@ -100,11 +100,12 @@ function listen(stdout, hear) {
   })
 }
 
+// timeOf is a moment as floe takes it, or undefined for what is none. No limit lasts
+// longer, and floe refuses a line with a year of five digits.
+export const timeOf = (ms) => (ms >= 0 && ms < Date.now() + 400 * 24 * 3600_000 ? new Date(ms).toISOString() : undefined)
+
 // createAgent follows all sessions it is told of, and tells floe of the one shown.
 // It passes floe's answers on if there are requests that have a reply.
-// timeOf is a moment as floe takes it, or undefined for what is none.
-export const timeOf = (ms) => (Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString() : undefined)
-
 export function createAgent(kind, { answers = false } = {}) {
   const floe = pipe(kind, answers && ((line) => line.event === "answer" && pass(line)))
   const sessions = new Map()

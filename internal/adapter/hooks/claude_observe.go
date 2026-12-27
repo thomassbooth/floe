@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -282,8 +283,8 @@ func (in ClaudeInput) toolInput() claudeTool {
 }
 
 var (
-	claudeLimit  = regexp.MustCompile(`^You've hit your .+ limit · resets (.+)$`)
-	claudeResets = regexp.MustCompile(`^(?:([A-Z][a-z]{2} \d{1,2}), )?(\d{1,2})(:\d\d)?([ap]m) \((.+)\)$`)
+	claudeLimit  = regexp.MustCompile(`^You've hit your (?:.+ )?limit · resets (.+)$`)
+	claudeResets = regexp.MustCompile(`^(?:([A-Z][a-z]{2} \d{1,2})(?:, (\d{4}))?, )?(\d{1,2})(:\d\d)?([ap]m) \((.+)\)$`)
 )
 
 // failure goes by the code, but a "rate_limit" is any refusal with status 429: a
@@ -305,18 +306,19 @@ func (in ClaudeInput) failure(now time.Time) (agent.FailureKind, time.Time) {
 	return agent.FailureUnknown, time.Time{}
 }
 
-// claudeResetsAt reads "12:40am (Asia/Dubai)", which is the next such time, or
-// "Jan 3, 9am (Asia/Dubai)". It returns zero for anything else.
+// claudeResetsAt reads "12:40am (Asia/Dubai)", which is the next such time, and
+// "Jan 3, 9am (Asia/Dubai)", with ", 2027" after the day if that is not this year.
+// It returns zero for anything else.
 func claudeResetsAt(text string, now time.Time) time.Time {
 	m := claudeResets.FindStringSubmatch(text)
 	if m == nil {
 		return time.Time{}
 	}
-	zone, err := time.LoadLocation(m[5])
+	zone, err := time.LoadLocation(m[6])
 	if err != nil {
 		return time.Time{}
 	}
-	clock, err := time.Parse("3:04pm", m[2]+cmp.Or(m[3], ":00")+m[4])
+	clock, err := time.Parse("3:04pm", m[3]+cmp.Or(m[4], ":00")+m[5])
 	if err != nil {
 		return time.Time{}
 	}
@@ -326,18 +328,15 @@ func claudeResetsAt(text string, now time.Time) time.Time {
 	}
 	if m[1] == "" {
 		at := on(now.Date())
-		if !at.After(now) {
+		// The seconds are cut off, so it can seem to have just been.
+		if now.Sub(at) > 5*time.Minute {
 			at = on(now.Year(), now.Month(), now.Day()+1)
 		}
 		return at
 	}
-	day, err := time.Parse("Jan 2", m[1])
+	day, err := time.Parse("Jan 2 2006", m[1]+" "+cmp.Or(m[2], strconv.Itoa(now.Year())))
 	if err != nil {
 		return time.Time{}
 	}
-	at := on(now.Year(), day.Month(), day.Day())
-	if !at.After(now) {
-		at = on(now.Year()+1, day.Month(), day.Day())
-	}
-	return at
+	return on(day.Date())
 }

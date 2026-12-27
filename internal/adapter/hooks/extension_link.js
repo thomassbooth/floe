@@ -122,8 +122,8 @@ const absolute = (dir) => (typeof dir === "string" && isAbsolute(dir) ? dir : un
 
 // timeIn is the moment some milliseconds from now, as floe takes it.
 function timeIn(ms) {
-	const at = new Date(Date.now() + ms);
-	return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+	// No limit lasts longer, and floe refuses a line with a year of five digits.
+	return ms >= 0 && ms < 400 * 24 * 3600_000 ? new Date(Date.now() + ms).toISOString() : undefined;
 }
 
 // endOf tells how a run ended by its last answer. The kindOf of a failure is the

@@ -41,6 +41,7 @@ func TestTheKindsOfFailureThatHooksTell(t *testing.T) {
 		{"claude", claude("authentication_failed", "Login expired · Please run /login"), agent.NeedsPerson},
 		{"claude", claude("rate_limit", "API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited"), agent.Passing},
 		{"claude", claude("rate_limit", "You've hit your monthly spend limit · raise it at claude.ai"), agent.FailureUnknown},
+		{"claude", claude("rate_limit", "You've hit your limit · resets 3pm (Asia/Dubai)"), agent.Limited},
 		{"claude", claude("rate_limit", "API Error: Request rejected (429)"), agent.FailureUnknown},
 		{"claude", claude("rate_limit", ""), agent.FailureUnknown},
 		{"claude", claude("billing_error", "Credit balance is too low"), agent.NeedsPerson},
@@ -121,17 +122,18 @@ func TestWhenClaudeCodesLimitResets(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 30, 21, 15, 0, 0, dubai)
 	for text, want := range map[string]time.Time{
-		"12:40am (Asia/Dubai)":       time.Date(2026, 12, 31, 0, 40, 0, 0, dubai),
-		"11pm (Asia/Dubai)":          time.Date(2026, 12, 30, 23, 0, 0, 0, dubai),
-		"5:30pm (UTC)":               time.Date(2026, 12, 30, 17, 30, 0, 0, time.UTC),
-		"9:15pm (Asia/Dubai)":        time.Date(2026, 12, 31, 21, 15, 0, 0, dubai),
-		"Dec 31, 9am (Asia/Dubai)":   time.Date(2026, 12, 31, 9, 0, 0, 0, dubai),
-		"Jan 3, 9:05am (Asia/Dubai)": time.Date(2027, 1, 3, 9, 5, 0, 0, dubai),
-		"Mon 12:00am":                {},
-		"12:40am":                    {},
-		"12:40am (Nowhere/Land)":     {},
-		"25am (Asia/Dubai)":          {},
-		"soon":                       {},
+		"12:40am (Asia/Dubai)":             time.Date(2026, 12, 31, 0, 40, 0, 0, dubai),
+		"11pm (Asia/Dubai)":                time.Date(2026, 12, 30, 23, 0, 0, 0, dubai),
+		"5:30pm (UTC)":                     time.Date(2026, 12, 30, 17, 30, 0, 0, time.UTC),
+		"9:12pm (Asia/Dubai)":              time.Date(2026, 12, 30, 21, 12, 0, 0, dubai),
+		"Dec 31, 9am (Asia/Dubai)":         time.Date(2026, 12, 31, 9, 0, 0, 0, dubai),
+		"Jan 3, 2027, 9:05am (Asia/Dubai)": time.Date(2027, 1, 3, 9, 5, 0, 0, dubai),
+		"9:05pm (Asia/Dubai)":              time.Date(2026, 12, 31, 21, 5, 0, 0, dubai),
+		"Mon 12:00am":                      {},
+		"12:40am":                          {},
+		"12:40am (Nowhere/Land)":           {},
+		"25am (Asia/Dubai)":                {},
+		"soon":                             {},
 	} {
 		if got := claudeResetsAt(text, now.UTC()); !got.Equal(want) {
 			t.Errorf("%q: %v, want %v", text, got, want)

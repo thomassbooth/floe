@@ -22,6 +22,8 @@ const ERRORS = {
 	usageLimit: 0x80000,
 	account: 0x1000000 | 0x40000000 | 0x4000,
 	passing: 0x20000 | 0x40000,
+	// The server said not to try again, or it was tried often enough.
+	spent: 0x400,
 };
 
 function kindOf({ errorId, errorStatus, errorMessage, errorFromAgentLoop, errorInternal }) {
@@ -36,7 +38,9 @@ function kindOf({ errorId, errorStatus, errorMessage, errorFromAgentLoop, errorI
 		return resets ? { failure: "limited", resets } : {};
 	}
 	if (is(ERRORS.account)) return { failure: "needs_person" };
-	return is(ERRORS.passing) ? { failure: "passing" } : {};
+	// A 429 without the flag above can still be a plan, in words that OMP does not know.
+	if (errorStatus === 429 || /\b429\b|rate.?limit|too many requests/i.test(errorMessage ?? "")) return {};
+	return is(ERRORS.passing) && !is(ERRORS.spent) ? { failure: "passing" } : {};
 }
 
 // OMP runs this once for each session, its subagents' included, which can be in

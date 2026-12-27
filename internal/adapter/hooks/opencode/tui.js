@@ -21,7 +21,6 @@ const latest = Symbol.for("floe.opencode")
 // FAILURES has the types of an error that leave no doubt. A rate limit does, as a
 // provider can call a plan's limit that.
 const FAILURES = {
-  "provider.internal": "passing",
   "provider.transport": "passing",
   "provider.timeout": "passing",
   "provider.chatgpt-limit": "limited",
@@ -36,8 +35,15 @@ const FAILURES = {
 
 function kindOf(error) {
   const wait = error?.retryAfterMs
+  let failure = FAILURES[error?.type]
   // A quota is a plan's or money, and only a plan's comes back by itself.
-  const failure = error?.type === "provider.quota" && wait > 0 ? "limited" : FAILURES[error?.type]
+  if (error?.type === "provider.quota" && wait > 0) failure = "limited"
+  // It has this type for a quota as well, if a provider says so without a status.
+  if (error?.type === "provider.internal") {
+    const { status, message, response } = error
+    const failed = status ? status === 408 || status >= 500 : !/exhausted/i.test(`${message} ${response?.body}`)
+    if (failed) failure = "passing"
+  }
   return { failure, resets: failure === "limited" && wait > 0 ? timeOf(Date.now() + wait) : undefined }
 }
 
