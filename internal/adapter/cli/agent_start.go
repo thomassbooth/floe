@@ -61,13 +61,17 @@ func (a *App) startAgent(args []string) error {
 	if err != nil {
 		return fmt.Errorf("agent start: %w", err)
 	}
+	if *helper && by == 0 {
+		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
+	}
+	trees := worktrees{from: where}
 	if *branch != "" {
 		tree, err := worktree.Ensure(where, *branch)
 		if err != nil {
 			return fmt.Errorf("agent start: %w", err)
 		}
 		if tree.Created {
-			madeWorktree(*branch, tree)
+			trees.made = append(trees.made, madeTree{*branch, tree})
 		}
 		where = tree.Path
 		if *name == "" {
@@ -75,17 +79,21 @@ func (a *App) startAgent(args []string) error {
 		}
 	}
 
-	if *helper && by == 0 {
-		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
-	}
 	if !*helper {
 		by = 0
 	}
 	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Leader: by}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
+		// Without an answer the agent may be at work there.
+		if jobs, lost := conn.jobs(); lost == nil {
+			trees.undo(jobs)
+		} else {
+			trees.tell()
+		}
 		return r.Err
 	}
+	trees.tell()
 	if len(r.Windows) != 1 {
 		return errors.New("the floe server did not say which window it opened")
 	}

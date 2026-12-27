@@ -80,6 +80,12 @@ the goal is met. There is one only if you say so:
 - `floe job apply FILE --lead`, run by an agent, makes that agent the leader. No other is
   opened then, whatever the file says.
 
+An agent leads one job at a time. While that is open it adds what serves the same goal to that
+job's file, and for another goal applies a file with a `leader:`, without `--lead`. That
+leader works for nobody: it is not below the agent that applied the file. Once all tasks of its job are
+done, or have stopped and it knows, an agent can lead another. One whose own task is
+not done cannot start a job, and one two levels below the top cannot lead any.
+
 Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
 
 ### Applying it again

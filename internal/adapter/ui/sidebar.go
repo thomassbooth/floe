@@ -227,8 +227,14 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	look, _ := lookOf(w.Agent, t)
 	since := w.Agent.Since
 	// One that goes on after its task shows what it does now.
-	onItsOwn := at.task != nil && at.task.State == domain.TaskDone && w.ID != 0 && (w.Agent.State != domain.AgentIdle || w.Agent.Failed)
-	if at.task != nil && !onItsOwn {
+	done := at.task != nil && at.task.State == domain.TaskDone
+	resting := w.Agent.State == domain.AgentIdle && !w.Agent.Failed
+	onItsOwn := done && w.ID != 0 && !resting && !at.open
+	switch {
+	// What it was to do is not finished before its own agents are.
+	case at.open && resting && (done || at.task == nil):
+		look = agentLook{marker: workingMarker, color: t.Accent}
+	case at.task != nil && !onItsOwn && !(done && at.open):
 		look, since = m.taskLook(*at.task, w.Agent), m.taskSince(*at.task, w.Agent)
 	}
 	gone := w.ID == 0
@@ -256,13 +262,16 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		bar = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	edge := panel.Render(" ")
-	// under is what the lines below its name start with, up to their markers. The
-	// tree goes past those of one that leads, down to its helpers.
-	under := edge + bg.Render(" ") + dim.Render(at.beside())
-	if at.leads {
-		under += dim.Render("│ ")
-	} else {
-		under += bg.Render("  ")
+	// Under its name is why it failed, and under its marker, in a tree, what its
+	// subagents do.
+	underMarker := edge + bg.Render(" ") + dim.Render(at.under())
+	underName := underMarker
+	if !at.leads {
+		underName += bg.Render("  ")
+	}
+	under := underName
+	if at.inTree() {
+		under = underMarker
 	}
 	line := func(left, name string, style lipgloss.Style, right string, rightStyle lipgloss.Style) string {
 		return sidebarLine(left, name, style, right, rightStyle, bg)
@@ -270,28 +279,28 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 
 	name := edge + bar + dim.Render(at.tree) + renderMarker(look, bg) + bg.Render(" ")
 	nameLine := func(more string) string {
-		switch {
-		case at.task != nil:
+		title := windowName(w)
+		if at.task != nil && at.tree != "" && !onItsOwn {
 			// Under the agent that gave it, a task's name says more than that of
 			// the window it is done in.
-			title := windowName(w)
-			if name := visible(at.task.Name); name != "" && at.tree != "" && !onItsOwn {
-				title = name
-			}
-			return m.helperLine(name, title, more, label, at, since, now, age, bg)
-		case at.count != "":
-			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
-			return line(name, shorten(windowName(w), room)+more, label, at.count, age)
+			title = cmp.Or(visible(at.task.Name), title)
 		}
-		return line(name, windowName(w), label, agentAge(w.Agent.Since, now), age)
+		switch {
+		case at.count != "" && (at.task == nil || at.tree != ""):
+			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
+			return line(name, shorten(title, room)+more, label, at.count, age)
+		case at.task != nil:
+			return m.helperLine(name, title, more, label, at, since, now, age, bg)
+		}
+		return line(name, title, label, agentAge(w.Agent.Since, now), age)
 	}
 	e := sidebarEntry{name: nameLine("")}
 	if n := len(w.Agent.Subagents); n > 0 && at.inTree() {
 		e.folded = nameLine(fmt.Sprintf(" +%d", n))
 	}
 	if message := oneLine(w.Agent.Message); message != "" && w.Agent.Failed {
-		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(under)-1, "…")
-		e.reason = line(under, message, bg.Foreground(t.Error), "", dim)
+		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(underName)-1, "…")
+		e.reason = line(underName, message, bg.Foreground(t.Error), "", dim)
 	}
 
 	subagentLine := func(task domain.Subagent) string {
@@ -302,7 +311,10 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		case task.State == domain.AgentBlocked && !task.Finished():
 			style, since = bg.Foreground(t.Warn).Bold(true), agentAge(task.Since, now)
 		}
-		left := under + renderMarker(m.noteLook(task), bg) + bg.Render(" ")
+		left := under
+		if look := m.noteLook(task); !at.inTree() || look.marker != " " {
+			left += renderMarker(look, bg) + bg.Render(" ")
+		}
 		room := sidebarWidth - lipgloss.Width(left) - 1
 		if since != "" {
 			room -= lipgloss.Width(since) + 1
@@ -318,16 +330,16 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		}
 	}
 	e.counted, e.count = e.tasks, e.tasks
-	done := len(w.Agent.Subagents) - len(open)
-	if done > 1 {
+	finished := len(w.Agent.Subagents) - len(open)
+	if finished > 1 {
 		e.counted = nil
 		for _, task := range open {
 			e.counted = append(e.counted, subagentLine(task))
 		}
-		e.counted = append(e.counted, line(under, fmt.Sprintf("%s %d done", doneMarker, done), dim, "", dim))
+		e.counted = append(e.counted, line(under, fmt.Sprintf("%s %d done", doneMarker, finished), dim, "", dim))
 		e.count = e.counted
 	}
-	if done > sidebarDone {
+	if finished > sidebarDone {
 		e.tasks = e.counted
 	}
 	if at.inTree() {
@@ -339,7 +351,7 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 			style = bg.Foreground(t.Warn).Bold(true)
 		}
 		left := under + renderMarker(m.noteLook(first), bg) + bg.Render(" ")
-		text := ansi.Truncate(countSubagents(open, done), sidebarWidth-lipgloss.Width(left)-1, "…")
+		text := ansi.Truncate(countSubagents(open, finished), sidebarWidth-lipgloss.Width(left)-1, "…")
 		e.count = []string{line(left, text, style, "", dim)}
 	}
 	return e

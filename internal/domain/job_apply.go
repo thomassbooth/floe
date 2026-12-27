@@ -73,6 +73,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	}
 	job, there := js.named(spec.Name)
 	if !there {
+		if lead {
+			if err := js.mayStart(from); err != nil {
+				return JobPlan{}, err
+			}
+		}
 		plan := JobPlan{Leader: !lead && len(spec.Leader) > 0}
 		for _, t := range spec.Tasks {
 			plan.Added = append(plan.Added, t.Name)
@@ -82,6 +87,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	takeOver := lead && job.Orphaned()
 	if !from.IsUser() && !js.sameParty(job.Leader, from) && !takeOver {
 		return JobPlan{}, fmt.Errorf("there is a job %q already, and only its leader or the user can change it: pick another name", spec.Name)
+	}
+	if takeOver {
+		if err := js.mayStart(from); err != nil {
+			return JobPlan{}, err
+		}
 	}
 	plan := JobPlan{
 		Job: job.ID, Dir: job.Dir,
@@ -113,6 +123,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	}
 	if len(refused) > 0 {
 		return JobPlan{}, errors.Join(refused...)
+	}
+	if len(plan.Added)+len(plan.Changed) > 0 {
+		if err := js.mayReopen(job); err != nil {
+			return JobPlan{}, err
+		}
 	}
 	for _, t := range job.Tasks {
 		if !slices.ContainsFunc(spec.Tasks, func(ts TaskSpec) bool { return ts.Name == t.Name }) {

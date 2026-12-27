@@ -190,18 +190,21 @@ func leaveOut(rows []sidebarRow, room int) bool {
 	}
 	// take shows n lines of a row, if there is room for them.
 	take := func(i, n int) {
-		head := rows[i].session
-		lead := head
-		if rows[i].lead > 0 {
-			lead = rows[i].lead
+		type shown struct{ row, lines int }
+		var before []shown
+		show := func(i, n int) {
+			before = append(before, shown{i, rows[i].show})
+			rows[i].show = max(rows[i].show, n)
 		}
-		before, headBefore, leadBefore := rows[i].show, rows[head].show, rows[lead].show
-		rows[head].show = 1
-		rows[lead].show = max(rows[lead].show, 1)
-		rows[i].show = max(rows[i].show, min(n, rows[i].high()))
+		show(rows[i].session, 1)
+		for lead := rows[i].lead; lead > 0; lead = rows[lead].lead {
+			show(lead, 1)
+		}
+		show(i, min(n, rows[i].high()))
 		if rowsHigh(rows) > room {
-			rows[lead].show = leadBefore
-			rows[i].show, rows[head].show = before, headBefore
+			for _, b := range slices.Backward(before) {
+				rows[b.row].show = b.lines
+			}
 		}
 	}
 
@@ -273,16 +276,15 @@ func (m Model) sidebarRows() []sidebarRow {
 			session := len(rows)
 			to := sidebarTarget{on: v, session: g.id}
 			rows = append(rows, sidebarRow{kind: rowSession, to: to, heading: m.sessionHeading(v, g), session: session})
-			lead := 0
+			var leads [deepestLevel + 1]int // the last agent at each level
 			for _, p := range placed[v].sessions[g.id] {
 				w := p.window
 				r := sidebarRow{kind: rowAgent, to: to, session: session, entry: m.sidebarEntry(w, p.at, now), agent: w.Agent, focused: w.Focused, tree: p.at.inTree()}
 				r.stuck = p.at.task != nil && p.at.task.State == domain.TaskStuck
 				r.over = p.at.over && p.at.inTree() && w.Agent.State == domain.AgentIdle
-				if p.at.leads {
-					lead = len(rows)
-				} else if p.at.tree != "" {
-					r.lead = lead
+				leads[p.at.level] = len(rows)
+				if p.at.level > 0 {
+					r.lead = leads[p.at.level-1]
 				}
 				// Nowhere is where a closed window leads.
 				if r.to.window, r.to.idle = w.ID, w.ID == 0; w.ID != 0 {

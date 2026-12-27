@@ -191,6 +191,11 @@ func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 		return domain.Task{}, errNoAgentRunning
 	}
 	giver := s.giver(c.From)
+	if !giver.IsUser() && giver.Pane != c.Pane {
+		if err := s.server.MayWorkFor(c.Pane, giver.Pane); err != nil {
+			return domain.Task{}, err
+		}
+	}
 	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w)}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)

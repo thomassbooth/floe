@@ -149,7 +149,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 			t.Fatalf("%q: %+v", args, r)
 		}
 	}
-	tm.waitFor("0 of 2")
+	tm.waitFor(" 0/2")
 	// Each is named after its task now, and the second says which it waits for.
 	tm.waitUntil("the tasks in the sidebar", func(s string) bool {
 		return strings.Contains(s, " api ") && strings.Contains(s, "└ ○ button") && strings.Contains(s, "← api")
@@ -174,7 +174,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 		t.Fatalf("done: %+v", r)
 	}
 	tm.waitFor("├ ✓ api")
-	tm.waitFor("1 of 2")
+	tm.waitFor(" 1/2")
 	tm.waitUntil("nothing to be stuck", func(s string) bool { return !strings.Contains(s, "1 stuck") })
 	tm.mustFloe("wait-output", "-t", css, "--match", "got: If you cannot", "--timeout", "10s")
 	if r := tm.floeIn(3, "task", "done", "Added"); r.code != 0 {
@@ -182,7 +182,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	}
 	// They stay together until a window closes.
 	tm.waitFor("2 of the 2 tasks you gave are done.")
-	tm.waitFor("2 of 2")
+	tm.waitFor(" 2/2")
 	tm.waitFor("└ ✓ button")
 	tm.mustFloe("kill-window", "-t", css)
 	tm.waitFor("└ ✓ api")
@@ -342,15 +342,15 @@ func TestATaskThatStopsWithItsLeadGoneLeavesTheSidebar(t *testing.T) {
 		t.Fatalf("give: %+v", r)
 	}
 	tm.mustFloe("wait-output", "-t", helper, "--match", "got: If you cannot", "--timeout", "10s")
-	tm.waitFor("0 of 1")
+	tm.waitFor(" 0/1")
 	tm.mustFloe("kill-window", "-t", lead)
 	tm.waitUntil("the lead to be kept while there is a task", func(s string) bool {
-		return strings.Contains(s, "0 of 1") && !strings.Contains(s, "2 export")
+		return strings.Contains(s, " 0/1") && !strings.Contains(s, "2 export")
 	})
 	// It rests, is reminded, and rests again.
 	tm.expectExit(124, "timed out", "task", "wait", "api", "--timeout", "15s")
 	tm.expectExit(5, "came to rest", "task", "wait", "api", "--timeout", "15s")
-	tm.waitUntil("the lead to be gone", func(s string) bool { return !strings.Contains(s, "0 of 1") })
+	tm.waitUntil("the lead to be gone", func(s string) bool { return !strings.Contains(s, " 0/1") })
 	tm.waitFor("server")
 }
 

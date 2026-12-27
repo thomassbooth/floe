@@ -166,6 +166,12 @@ func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (dom
 	if sess.Area().Empty() {
 		return domain.WindowInfo{}, fmt.Errorf("session %q has not been shown yet, so it has no room for a window", sess.Name())
 	}
+	lead, led := s.server.WindowOfPane(c.Leader)
+	if led = led && lead.Agent.Active(); led {
+		if err := s.server.MayLead(c.Leader); err != nil {
+			return domain.WindowInfo{}, err
+		}
+	}
 	prev, hadFocus := sess.Focused()
 	win, err := s.windows.create(sess, c)
 	if err != nil {
@@ -174,7 +180,7 @@ func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (dom
 	if c.Name != "" {
 		sess.RenameWindow(win.ID, c.Name)
 	}
-	if lead, ok := s.server.WindowOfPane(c.Leader); ok && lead.Agent.Active() {
+	if led {
 		s.server.Assign(win.Pane, c.Leader)
 	}
 	if c.Background && hadFocus {

@@ -19,6 +19,8 @@ that gives another a task with floe task give leads the job that the task is
 part of: the one it leads already, until all of that is over, or else a new
 one, which goes by the name of the agent's window. A job of tasks that you
 gave yourself has no leader, and is called "you".
+An agent leads one job at a time, and none while its own task is not done. One
+that works for an agent that works for another cannot lead at all.
 
 Commands:
   apply FILE [--lead] [--session S]

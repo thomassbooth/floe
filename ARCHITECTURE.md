@@ -879,6 +879,12 @@ the end of a turn said, so it holds for any harness.
 - Coming to rest says nothing about a task being done, so only the agent's word
   makes it that. The waits before floe acts on a rest are `taskGrace` and, after
   someone interrupted the agent, `interruptedGrace`.
+- An agent leads one open job at a time (`Job.Open`, `Jobs.mayStart` and `mayReopen`). `Jobs` checks
+  that, as it knows the jobs, and `Server.MayLead` and `MayWorkFor` (`domain/leading.go`) how deep the
+  tree of agents gets, as only the windows say who works for whom. `Assign` moves nobody against
+  those. An agent's word that it is stuck after all is never refused, so two jobs of one leader can still
+  be open, as they can in a `jobs.json` from before these rules. Both then go on, and the sidebar counts them
+  together. It lists those deeper than `deepestLevel` with the ones they work for.
 - Clients that watch get every job with its tasks in `JobsChanged`, with long texts cut
   short. The client puts them with their agents itself: `ui/jobs.go` places those agents
   in the sidebar and `ui/joblist.go` is the
