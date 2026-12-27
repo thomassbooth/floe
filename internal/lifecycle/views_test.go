@@ -103,8 +103,8 @@ func TestAFailureIsOverWithTheNextTurnOrConversation(t *testing.T) {
 	id := f.l.In("w1")[0]
 	want := func(why string, failed bool) {
 		t.Helper()
-		if gotWhy, got := f.l.Failure(id); got != failed || gotWhy != why {
-			t.Fatalf("failure %q, %v; want %q, %v", gotWhy, got, why, failed)
+		if gotWhy, got := f.l.Failure(id); got != failed || gotWhy.Why != why {
+			t.Fatalf("failure %+v, %v; want %q, %v", gotWhy, got, why, failed)
 		}
 	}
 	want("", false)
@@ -121,6 +121,24 @@ func TestAFailureIsOverWithTheNextTurnOrConversation(t *testing.T) {
 	f.see(robot(1, "c2"), 7, "t3", observed.PromptTaken{})
 	f.see(robot(1, "c2"), 8, "t3", observed.TurnEnded{How: agent.Failed, Why: "again"})
 	want("again", true)
+}
+
+func TestAFailuresKindIsKeptAsItWasSaid(t *testing.T) {
+	f := start(t)
+	r := robot(1, "c1")
+	f.see(r, 1, "t1", observed.PromptTaken{})
+	id := f.l.In("w1")[0]
+	end := observed.TurnEnded{How: agent.Failed, Why: "used up", Kind: agent.Limited, Resets: at(500)}
+	f.see(r, 2, "t1", end)
+	want := agent.Failure{Why: "used up", Kind: agent.Limited, Resets: at(500)}
+	if got, _ := f.l.Failure(id); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	f.see(r, 3, "t2", observed.PromptTaken{})
+	f.see(r, 4, "t2", observed.TurnEnded{How: agent.Failed})
+	if got, _ := f.l.Failure(id); got != (agent.Failure{}) {
+		t.Fatalf("the next failure says nothing of itself, but is %+v", got)
+	}
 }
 
 func TestARequestIsFoundByItsHarnesssName(t *testing.T) {

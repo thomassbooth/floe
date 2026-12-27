@@ -10,7 +10,7 @@
 {"conversation":"s1","event":"prompted","text":"Use the new store"}
 {"conversation":"s1","event":"turn_ended","turn":"1","how":"completed","said":"It is\ntwo."}
 {"conversation":"s1","event":"turn_started","turn":"2"}
-{"conversation":"s1","event":"turn_ended","turn":"2","how":"failed","why":"529 overloaded"}
+{"conversation":"s1","event":"turn_ended","turn":"2","how":"failed","why":"529 overloaded","failure":"passing"}
 {"conversation":"s1","event":"turn_started","turn":"3"}
 {"conversation":"s1","event":"turn_ended","turn":"3","how":"interrupted"}
 {"conversation":"s1","event":"turn_started","turn":"4"}

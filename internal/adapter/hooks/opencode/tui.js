@@ -7,7 +7,7 @@
 // as the interface's plugin of the directory too, and runs tui.
 
 import { existsSync } from "node:fs"
-import { createAgent, inFloe } from "./agent.js"
+import { createAgent, inFloe, timeOf } from "./agent.js"
 import { permission, question } from "./asks.js"
 import { tui } from "./shown.js"
 
@@ -17,6 +17,35 @@ const LOOK = 250
 const PATIENCE = 8
 const HANDOVER = 3_000
 const latest = Symbol.for("floe.opencode")
+
+// FAILURES has the types of an error that leave no doubt. A rate limit does, as a
+// provider can call a plan's limit that.
+const FAILURES = {
+  "provider.transport": "passing",
+  "provider.timeout": "passing",
+  "provider.chatgpt-limit": "limited",
+  "provider.go-limit": "limited",
+  "provider.free-limit": "limited",
+  "provider.budget-limit": "limited",
+  "provider.auth": "needs_person",
+  "provider.go-access": "needs_person",
+  "provider.go-active": "needs_person",
+  "provider.chatgpt-workspace-limit": "needs_person",
+}
+
+function kindOf(error) {
+  const wait = error?.retryAfterMs
+  let failure = FAILURES[error?.type]
+  // A quota is a plan's or money, and only a plan's comes back by itself.
+  if (error?.type === "provider.quota" && wait > 0) failure = "limited"
+  // It has this type for a quota as well, if a provider says so without a status.
+  if (error?.type === "provider.internal") {
+    const { status, message, response } = error
+    const failed = status ? status === 408 || status >= 500 : !/exhausted/i.test(`${message} ${response?.body}`)
+    if (failed) failure = "passing"
+  }
+  return { failure, resets: failure === "limited" && wait > 0 ? timeOf(Date.now() + wait) : undefined }
+}
 
 function follow(ctx) {
   const agent = createAgent("opencode", { answers: Boolean(ctx.client) })
@@ -122,7 +151,7 @@ function follow(ctx) {
         break
       case "session.execution.failed":
         heard.add(id)
-        agent.rest(id, "failed", d.error?.message)
+        agent.rest(id, "failed", d.error?.message, kindOf(d.error))
         break
       case "session.execution.interrupted":
         heard.add(id)

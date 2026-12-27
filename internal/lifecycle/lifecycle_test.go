@@ -286,7 +286,7 @@ func TestATurnThatGoesOnAfterItsEndIsANewOne(t *testing.T) {
 	f.refuse(ErrLate, r, 5, "t1", observed.TurnEnded{How: agent.Completed})
 	f.see(r, 8, "t1", observed.TurnEnded{How: agent.Failed, Why: "overloaded"})
 	f.want("agent-1#1 failed")
-	if got := f.l.Agents()[0].Execution.Turn; got.Number != 2 || got.Failure != "overloaded" {
+	if got := f.l.Agents()[0].Execution.Turn; got.Number != 2 || got.Failure.Why != "overloaded" {
 		t.Fatalf("turn = %+v", got)
 	}
 }

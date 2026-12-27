@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 )
 
 func exec(id ID, n int) ExecutionID       { return ExecutionID{Agent: id, Number: n} }
@@ -301,9 +302,22 @@ func TestACrashTakesDownAllInsideButNotAgentsOnTheirOwn(t *testing.T) {
 	}
 }
 
+func TestAFailureSaidAgainIsNoNews(t *testing.T) {
+	resets := time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)
+	limited := func(at time.Time) Event {
+		return TurnFailed{turn("a", 1, 1), Failure{Kind: Limited, Resets: at}}
+	}
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, limited(resets))
+	if got, err := r.Apply(limited(resets.In(time.FixedZone("", 3600)))); err != nil || got != nil {
+		t.Fatalf("the same moment in another zone: %v, %v", got, err)
+	}
+	refuses(t, r, limited(resets.Add(time.Hour)), ErrTurnOver)
+	refuses(t, r, TurnFailed{turn("a", 1, 1), Failure{Kind: NeedsPerson + 1}}, ErrInvalid)
+}
+
 func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
-	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, TurnFailed{turn("a", 1, 1), "overloaded"})
-	if got := get(t, r, "a"); got.Status() != StatusFailed || got.Execution.Turn.Failure != "overloaded" {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, TurnFailed{turn("a", 1, 1), Failure{Why: "overloaded"}})
+	if got := get(t, r, "a"); got.Status() != StatusFailed || got.Execution.Turn.Failure.Why != "overloaded" {
 		t.Fatalf("after a failure: %+v", got)
 	}
 	apply(t, r, TurnStarted{turn("a", 1, 2)})
@@ -339,7 +353,7 @@ func TestARepeatChangesNothing(t *testing.T) {
 		RequestWithdrawn{exec("a", 1), "r"},
 		AttentionRequested{Execution: exec("a", 1), Request: "s"},
 		RequestClosed{exec("a", 1), "s"},
-		TurnFailed{turn("a", 1, 1), "why"},
+		TurnFailed{turn("a", 1, 1), Failure{Why: "why"}},
 		TurnStarted{turn("a", 1, 2)},
 		TurnOver{turn("a", 1, 2)},
 		exit("a", 1, Finished),

@@ -149,6 +149,26 @@ func TestAFailureIsUnseenUntilFocusedAndLastsUntilTheNextTurn(t *testing.T) {
 	}
 }
 
+func TestOnlyAFailureHasAKindAndOnlyALimitATimeToReset(t *testing.T) {
+	s := NewServer()
+	sess := twoAgents(t, s, "work")
+	resets := t0.Add(time.Hour)
+	set := func(state AgentState, failed bool, kind FailureKind) (Agent, bool) {
+		changed := sess.SetAgent(1, Agent{Kind: "claude", State: state, Failed: failed, Failure: kind, Resets: resets}, t0, true)
+		w, _ := sess.WindowForPane(1)
+		return w.Agent, changed
+	}
+	if a, _ := set(AgentIdle, true, FailureLimited); a.Failure != FailureLimited || !a.Resets.Equal(resets) {
+		t.Errorf("a limit: %+v", a)
+	}
+	if a, changed := set(AgentIdle, true, FailurePassing); !changed || a.Failure != FailurePassing || !a.Resets.IsZero() {
+		t.Errorf("one that passes: %+v, changed %v", a, changed)
+	}
+	if a, _ := set(AgentIdle, false, FailureLimited); a.Failure != FailureUnknown || !a.Resets.IsZero() {
+		t.Errorf("none: %+v", a)
+	}
+}
+
 func TestAFailedAgentComesAfterBlockedAndBeforeDone(t *testing.T) {
 	s := NewServer()
 	work := twoAgents(t, s, "work")

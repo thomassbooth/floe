@@ -131,6 +131,12 @@ func (l *lifeService) runByAnother(observations []observed.Observation) bool {
 	return slices.ContainsFunc(observations, func(o observed.Observation) bool { return l.life.RunByAnother(o.Who) })
 }
 
+var failureKinds = map[agent.FailureKind]domain.FailureKind{
+	agent.Passing:     domain.FailurePassing,
+	agent.Limited:     domain.FailureLimited,
+	agent.NeedsPerson: domain.FailureNeedsPerson,
+}
+
 var shownAs = map[agent.TeamState]domain.AgentState{
 	agent.TeamExited:  domain.AgentNone,
 	agent.TeamAtRest:  domain.AgentIdle,

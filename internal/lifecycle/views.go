@@ -32,15 +32,15 @@ func (l *Lifecycle) Spoken(id agent.ID) bool {
 	return t != nil && t.last > 0 && in != "" && t.conversation == in
 }
 
-// Failure reports whether an agent's last turn failed, and why if known. It is
+// Failure reports whether an agent's last turn failed, and why as far as known. It is
 // over once another turn starts, or another conversation: nothing in that failed.
-func (l *Lifecycle) Failure(id agent.ID) (why string, failed bool) {
+func (l *Lifecycle) Failure(id agent.ID) (why agent.Failure, failed bool) {
 	a, ok := l.agents.Agent(id)
 	if !ok || a.Execution.Turn.State != agent.Failed {
-		return "", false
+		return agent.Failure{}, false
 	}
 	if in := l.turns[id].conversation; in != "" && in != l.Conversation(id) {
-		return "", false
+		return agent.Failure{}, false
 	}
 	return a.Execution.Turn.Failure, true
 }

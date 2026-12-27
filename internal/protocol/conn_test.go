@@ -227,7 +227,7 @@ func TestEveryObservationCrosses(t *testing.T) {
 		observed.Ended{Reason: agent.Crashed},
 		observed.PromptTaken{},
 		observed.Prompted{Text: "Fix the login"},
-		observed.TurnEnded{How: agent.Failed, Why: "overloaded"},
+		observed.TurnEnded{How: agent.Failed, Why: "overloaded", Kind: agent.Limited, Resets: time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)},
 		observed.ToolBegan{Call: "t1", Tool: "Bash", Mark: "m"},
 		observed.ToolEnded{Call: "t1"},
 		observed.Asked{Request: "r1", Kind: agent.Permission, Text: "May I?", Call: "t1", Mark: "m"},

@@ -46,6 +46,29 @@ func ParseAgentState(name string) (AgentState, error) {
 	return AgentNone, fmt.Errorf("unknown agent state %q (want idle, working or blocked)", name)
 }
 
+// FailureKind says what it takes for work that failed to go well.
+type FailureKind int
+
+const (
+	FailureUnknown FailureKind = iota
+	// FailurePassing takes only time, as when a model is overloaded.
+	FailurePassing
+	// FailureLimited is a usage limit, which resets.
+	FailureLimited
+	// FailureNeedsPerson is about the account: signing in, paying or access.
+	FailureNeedsPerson
+)
+
+var failureKindNames = []string{"unknown", "passing", "limited", "needs_person"}
+
+// String names the kind as the CLI and the docs do.
+func (k FailureKind) String() string {
+	if k >= 0 && int(k) < len(failureKindNames) {
+		return failureKindNames[k]
+	}
+	return fmt.Sprintf("FailureKind(%d)", int(k))
+}
+
 // ErrAgentBlocked refuses a prompt to an agent that is waiting for an
 // answer: typing into its question could answer it by mistake.
 var ErrAgentBlocked = errors.New("the agent is waiting for an answer")
@@ -75,6 +98,11 @@ type Agent struct {
 	// Failed is set while an idle agent's last turn is one that failed, until
 	// its next. It can take a prompt like any other, so this is no state.
 	Failed bool
+	// Failure is the kind of that failure.
+	Failure FailureKind
+	// Resets is when the limit of one that is FailureLimited is lifted, or zero
+	// if unknown.
+	Resets time.Time
 	// Message says what a blocked agent is asking, or why a failed one failed.
 	Message string
 	Since   time.Time
@@ -106,7 +134,8 @@ type Agent struct {
 
 // Equal reports whether a and b say the same about an agent.
 func (a Agent) Equal(b Agent) bool {
-	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Message == b.Message &&
+	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Failure == b.Failure &&
+		a.Resets.Equal(b.Resets) && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
 		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) &&
 		slices.EqualFunc(a.Subagents, b.Subagents, Subagent.Equal)
@@ -198,6 +227,12 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	next.Branch = CleanAgentText(next.Branch, maxAgentPlace)
 	next.Dir = CleanAgentText(next.Dir, maxAgentPlace)
 	next.Failed = next.Failed && next.State == AgentIdle
+	if !next.Failed {
+		next.Failure = FailureUnknown
+	}
+	if next.Failure != FailureLimited {
+		next.Resets = time.Time{}
+	}
 	if next.State != AgentBlocked {
 		next.Question = nil
 	}

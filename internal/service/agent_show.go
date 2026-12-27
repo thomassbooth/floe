@@ -96,9 +96,10 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 
 	s.followSubagents(now)
 	state, message := s.state(now)
-	failed := false
+	why, failed := agent.Failure{}, false
 	if state == domain.AgentIdle {
-		message, failed = s.life.Failure(lead)
+		why, failed = s.life.Failure(lead)
+		message = why.Why
 	}
 	question, _, asks := s.question()
 	if r := s.request(); r != nil {
@@ -112,7 +113,8 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 		state, message = domain.AgentQuiet, ""
 	}
 	return domain.Agent{
-		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state, Failed: failed, Message: message,
+		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state,
+		Failed: failed, Failure: failureKinds[why.Kind], Resets: why.Resets, Message: message,
 		Branch: s.seen.branch, Dir: s.seen.dir, Path: s.seen.path,
 		Prompt: s.life.Prompt(lead), Subagents: s.listed(now), Question: question,
 	}, afresh
@@ -195,7 +197,7 @@ func (s *agentShow) followSubagents(now time.Time) {
 		// Its parent deals with that, so it says nothing of the parent's state.
 		failed := state == domain.AgentIdle && a.Execution.Turn.State == agent.Failed
 		if failed {
-			message = a.Execution.Turn.Failure
+			message = a.Execution.Turn.Failure.Why
 		}
 		if state != t.State {
 			t.State, t.Since = state, now
