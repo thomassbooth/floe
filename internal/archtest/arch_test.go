@@ -1,6 +1,6 @@
 // Package archtest enforces the layering rules: the domain is pure, the
-// service depends only inward, and only the UI, terminal and process adapters
-// may import third-party libraries such as Bubble Tea.
+// service depends only inward, and only the UI, terminal, process and jobfile
+// adapters may import third-party libraries such as Bubble Tea.
 package archtest
 
 import (
@@ -54,6 +54,7 @@ var rules = map[string]struct {
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/observed"}},
 	"internal/adapter/process":  {project: []string{"internal/observed", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
+	"internal/adapter/jobfile":  {project: []string{"internal/domain"}, thirdParty: true},
 	"internal/adapter/profile":  {project: []string{"internal/stage"}},
 	"cmd/floe":                  {project: []string{"internal/adapter/cli", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
 	"internal/archtest":         {},
