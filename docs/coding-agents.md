@@ -97,7 +97,9 @@ taking your focus. It also knows how to read those windows, and how to
 start and coordinate other agents. Ask it to "share this between two agents"
 or to "have codex review it", without a word about floe, and it opens each in
 a window of its own, and shares work out as [jobs](scripting.md#jobs). Say
-"subagents" to have it use its own instead. It passes on
+"subagents" to have it use its own instead. Ask for "an orchestrator on fable, with its
+agents on opus", and it starts one that leads: that one opens the others, gives them
+jobs and reports to you in its own window. It passes on
 your answer to another agent's question only when you give it one, and never
 answers for permission. 
 An agent only reads a skill when a task calls for it. So Claude Code and Pi are told
@@ -244,17 +246,17 @@ What you see:
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
-- An agent that opened others with `floe agent start`, or gave them
-  [jobs](scripting.md), has them below it in the sidebar as a
+- An agent that leads others, as it started them with `floe agent start --helper` or gave
+  them [jobs](scripting.md), has them below it in the sidebar as a
   tree, whichever session they are in, each named after its job if it has one:
   `✓` done, `•` at work, `○` waiting for its turn, with the job it waits for in
-  place of its age, such as `← api`, and `!` in red for one that is stuck. One
+  place of its age, such as `← api`, or `← api +1` if there is another, and `!` in red for one that is stuck. One
   that goes on by itself once its job is done has its own name again. In place of
   how long it has worked, the one that gave them has how many are
   done, such as `1 of 3`. They stay together once all is done, until
-  their windows close. One that it only gave a job, without opening it, also leaves
-  when it is given new jobs without that one. An agent that you gave a job yourself
-  stays where it was.
+  their windows close. An agent that you gave a job yourself
+  stays where it was. Nor is an agent below another only
+  because that one started it.
 - Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
   back from: each job with its agent, how far it is, what came of it or
   what its agent asks, and what waits for it. Questions can be answered there too, and

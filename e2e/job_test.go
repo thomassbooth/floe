@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +128,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("fake agent ready")
 	tm.mustFloe("rename-window", "-t", "1:1", "export")
 	open := func(name string) string {
-		r := tm.floeIn(1, "agent", "start", "--no-focus", "--name", name, "--", fakeAgent(t))
+		r := tm.floeIn(1, "agent", "start", "--helper", "--no-focus", "--name", name, "--", fakeAgent(t))
 		if r.code != 0 {
 			t.Fatalf("start %s: %+v", name, r)
 		}
@@ -183,6 +185,61 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("└ ✓ button")
 	tm.mustFloe("kill-window", "-t", css)
 	tm.waitFor("└ ✓ api")
+}
+
+func TestAnAgentIsOnItsOwnUntilItIsAssignedALeader(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("rename-window", "-t", "1:1", "export")
+	from := func(window int, args ...string) string {
+		t.Helper()
+		r := tm.floeIn(window, args...)
+		if r.code != 0 {
+			t.Fatalf("%q: %+v", args, r)
+		}
+		return strings.TrimSpace(r.stdout)
+	}
+	from(1, "agent", "start", "--helper", "--no-focus", "--name", "server", "--", fakeAgent(t))
+	lead := from(1, "agent", "start", "--no-focus", "--name", "orchestrate", "--prompt", "lead the review", "--", fakeAgent(t))
+	tm.mustFloe("wait-output", "-t", lead, "--match", "got: lead the review", "--timeout", "10s")
+	tm.waitFor("└ ○ server")
+	nested := regexp.MustCompile(`[├└] \S orchestrate`)
+	tm.waitUntil("the orchestrator on its own", func(s string) bool {
+		return strings.Contains(s, " orchestrate ") && !nested.MatchString(s)
+	})
+
+	// Its agents are below it once they have jobs, and one waits for the other two.
+	worker := jobAgent(t)
+	var targets []string
+	for _, name := range []string{"api", "button", "review"} {
+		target := from(3, "agent", "start", "--no-focus", "--name", name, "--", worker)
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		targets = append(targets, target)
+	}
+	from(3, "job", "give", targets[2], "Hold on", "--name", "first")
+	from(3, "job", "wait", "first", "--timeout", "30s")
+	from(3, "job", "give", targets[0], "Add the endpoint", "--name", "api")
+	from(3, "job", "give", targets[1], "Add the button", "--name", "button")
+	from(3, "job", "give", targets[2], "Review both", "--name", "review", "--after", "api", "--after", "button")
+	if out := from(3, "job", "wait", "review", "--timeout", "60s"); !strings.HasPrefix(out, "done after") {
+		t.Errorf("the review reported %q", out)
+	}
+	if out := tm.mustFloe("job", "show", "review"); !strings.Contains(out, "After: api, button") {
+		t.Errorf("job show:\n%s", out)
+	}
+	// In any order: a job done before the next was given is no part of its count.
+	below := regexp.MustCompile(` orchestrate .*\n +├ ✓ (\w+) .*\n +├ ✓ (\w+) .*\n +└ ✓ (\w+) `)
+	tm.waitUntil("its agents below it", func(s string) bool {
+		names := below.FindStringSubmatch(s)
+		if names == nil || nested.MatchString(s) || !strings.Contains(s, "└ ○ server") {
+			return false
+		}
+		slices.Sort(names[1:])
+		return slices.Equal(names[1:], []string{"api", "button", "review"})
+	})
 }
 
 // giveTo gives the agent in a window a job and waits until it has read all of it.

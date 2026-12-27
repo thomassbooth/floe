@@ -374,13 +374,16 @@ func (j jobAt) agentName() string {
 	return j.Agent.Name
 }
 
+// after names the jobs that one waits for, such as "api, css and docs".
 func (j jobAt) after() string {
-	for _, o := range j.crew.Jobs {
-		if o.ID == j.After {
-			return visible(o.Name)
-		}
+	var names []string
+	for _, o := range j.WaitsFor(j.crew.Jobs) {
+		names = append(names, visible(o.Name))
 	}
-	return ""
+	if n := len(names) - 1; n > 0 {
+		return strings.Join(names[:n], ", ") + " and " + names[n]
+	}
+	return strings.Join(names, "")
 }
 
 // jobProgress is such as "took 20m", "after api" or "stuck, 4m".
@@ -441,7 +444,11 @@ func (o *jobList) detail(m Model, j jobAt, width, height int) agentPreview {
 	case j.State == domain.JobWaiting:
 		head = "Waits for its turn"
 		if j.after() != "" {
-			head = "Waits until " + j.after() + " is done"
+			is := " is done"
+			if len(j.WaitsFor(j.crew.Jobs)) > 1 {
+				is = " are done"
+			}
+			head = "Waits until " + j.after() + is
 		}
 	default:
 		head = name + " is at work"
@@ -454,7 +461,7 @@ func (o *jobList) detail(m Model, j jobAt, width, height int) agentPreview {
 	var rest []string
 	if j.State != domain.JobDone {
 		for _, w := range j.crew.Jobs {
-			if w.After == j.ID && w.State == domain.JobWaiting {
+			if slices.Contains(w.After, j.ID) && w.State == domain.JobWaiting {
 				rest = append(rest, w.Name+" waits until this is done.")
 			}
 		}

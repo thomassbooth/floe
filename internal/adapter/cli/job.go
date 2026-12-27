@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -21,14 +22,14 @@ const jobUsage = `usage: floe job <command> [arguments]
 
 Gives the coding agents in floe's windows jobs, which can follow on from
 each other. floe types a job into its agent once that is free, along with
-the report of the job before it, and tells the agent that gave it once it is
+the reports of the jobs before it, and tells the agent that gave it once it is
 done, stuck or stopped.
 
 Commands:
-  give TARGET TASK --name NAME [--after JOB]
+  give TARGET TASK --name NAME [--after JOB]...
         give the agent in TARGET a job, and print its NAME. It starts once
         the agent has nothing else to do and, with --after, once JOB is
-        done. An agent does its jobs one at a time, in the order they were
+        done, or each JOB if there are several --after. An agent does its jobs one at a time, in the order they were
         given, and cannot give any while it works on one. A job takes the
         place of one with the same NAME that is stuck or stopped
   done REPORT [--job JOB]
@@ -39,7 +40,7 @@ Commands:
         say that this window's agent cannot go on with its job, and why
   list [--json]
         list the jobs: who does each, how far it is and for how long, the
-        job it comes after and who gave it. One is waiting, working, stuck,
+        jobs it comes after and who gave it. One is waiting, working, stuck,
         done, needs you while its agent waits for an answer, quiet while
         floe cannot tell whether it does, or stopped if it ended without
         its agent saying it is done
@@ -92,7 +93,14 @@ func (a *App) runJob(args []string) error {
 func (a *App) giveJob(args []string) error {
 	flags := newFlags("job give")
 	name := flags.String("name", "", "what to call the job")
-	before := flags.String("after", "", "the job that has to be done first")
+	var before []string
+	flags.Func("after", "a job that has to be done first", func(name string) error {
+		if name == "" {
+			return errors.New("it is empty")
+		}
+		before = append(before, name)
+		return nil
+	})
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -115,7 +123,7 @@ func (a *App) giveJob(args []string) error {
 		if err != nil {
 			return err
 		}
-		j, err := conn.job(domain.GiveJob{Pane: win.Pane, Name: *name, Task: rest[1], After: *before, From: from})
+		j, err := conn.job(domain.GiveJob{Pane: win.Pane, Name: *name, Task: rest[1], After: before, From: from})
 		if err != nil {
 			return err
 		}
@@ -176,7 +184,7 @@ type jobJSON struct {
 	Target string `json:"target,omitempty"`
 	// By is missing for a job the user gave.
 	By     string    `json:"by,omitempty"`
-	After  string    `json:"after,omitempty"`
+	After  []string  `json:"after,omitempty"`
 	Since  time.Time `json:"since"`
 	Report string    `json:"report,omitempty"`
 }
@@ -185,17 +193,19 @@ func toJobJSON(j domain.Job, all []domain.Job) jobJSON {
 	return jobJSON{
 		ID: int(j.ID), Name: j.Name, Status: j.Status(), Task: j.Task,
 		Agent: j.Agent.Name, Target: j.Agent.Target(), By: j.Giver.Name,
-		After: jobName(j.After, all), Since: j.Since, Report: j.Report,
+		After: namesBefore(j, all), Since: j.Since, Report: j.Report,
 	}
 }
 
-func jobName(id domain.JobID, all []domain.Job) string {
-	for _, j := range all {
-		if id != 0 && j.ID == id {
-			return j.Name
+// namesBefore has the names of the jobs that one comes after.
+func namesBefore(j domain.Job, all []domain.Job) []string {
+	var out []string
+	for _, o := range all {
+		if slices.Contains(j.After, o.ID) {
+			out = append(out, o.Name)
 		}
 	}
-	return ""
+	return out
 }
 
 func (c *serverConn) jobs() ([]domain.Job, error) {
@@ -244,7 +254,7 @@ func printJobs(w io.Writer, jobs []domain.Job, now time.Time) error {
 			by = j.Giver.Name
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", j.Name, orDash(j.Agent.Name), orDash(j.Agent.Target()),
-			j.Status(), ago(now.Sub(j.Since)), orDash(jobName(j.After, jobs)), by)
+			j.Status(), ago(now.Sub(j.Since)), orDash(strings.Join(namesBefore(j, jobs), ", ")), by)
 	}
 	return tw.Flush()
 }
@@ -275,7 +285,7 @@ func (a *App) showJob(args []string) error {
 		if *asJSON {
 			return printJSON(toJobJSON(j, all))
 		}
-		fmt.Print(jobText(j, jobName(j.After, all), time.Now()))
+		fmt.Print(jobText(j, strings.Join(namesBefore(j, all), ", "), time.Now()))
 		return nil
 	})
 }

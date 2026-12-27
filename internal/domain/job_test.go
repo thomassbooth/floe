@@ -26,9 +26,16 @@ func (js *jobsAt) tick() time.Time {
 	return js.now
 }
 
+func afterJobs(name string) []string {
+	if name == "" {
+		return nil
+	}
+	return strings.Split(name, ",")
+}
+
 func (js *jobsAt) give(name string, to Party, after string) Job {
 	js.t.Helper()
-	j, err := js.Give(Job{Name: name, Task: "do " + name, Giver: lead, Agent: to}, after, js.tick())
+	j, err := js.Give(Job{Name: name, Task: "do " + name, Giver: lead, Agent: to}, afterJobs(after), js.tick())
 	if err != nil {
 		js.t.Fatal(err)
 	}
@@ -37,7 +44,7 @@ func (js *jobsAt) give(name string, to Party, after string) Job {
 
 func (js *jobsAt) refused(want string, j Job, after string) {
 	js.t.Helper()
-	if _, err := js.Give(j, after, js.tick()); err == nil || !strings.Contains(err.Error(), want) {
+	if _, err := js.Give(j, afterJobs(after), js.tick()); err == nil || !strings.Contains(err.Error(), want) {
 		js.t.Fatalf("giving %q: got %v, want %q", j.Name, err, want)
 	}
 }
@@ -106,7 +113,7 @@ func TestWhichJobsAreRefused(t *testing.T) {
 	js.refused("needs a name", Job{Name: " \n", Task: "x", Giver: lead, Agent: css}, "")
 	js.refused("empty", Job{Name: "x", Task: "\x1b", Giver: lead, Agent: css}, "")
 	// Another giver's names are its own.
-	if _, err := js.Give(Job{Name: "api", Task: "x", Agent: css}, "", js.tick()); err != nil {
+	if _, err := js.Give(Job{Name: "api", Task: "x", Agent: css}, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	if j, _ := js.Find("api", lead.Pane); j.ID != api.ID {
@@ -178,7 +185,7 @@ func TestARestartStopsWhatWasNotOver(t *testing.T) {
 	js.Restore([]Job{
 		{ID: 3, Name: "a", State: JobDone, Report: "ok", Giver: lead, Agent: server},
 		{ID: 5, Name: "b", State: JobWorking, Begun: jobT0, Giver: lead, Agent: css},
-		{ID: 6, Name: "c", State: JobWaiting, After: 5, Giver: lead, Agent: server},
+		{ID: 6, Name: "c", State: JobWaiting, After: []JobID{5}, Giver: lead, Agent: server},
 		{ID: 7, Name: "s", State: JobStuck, Report: "which port?", Begun: jobT0, Giver: lead, Agent: Party{Pane: 4, Name: "docs"}},
 	}, js.tick())
 	got := js.List()
@@ -231,7 +238,7 @@ func TestWhichJobsBelongTogether(t *testing.T) {
 	js.give("button", css, "api")
 	js.end(server.Pane, JobDone, "ok")
 	js.give("docs", server, "")
-	if _, err := js.Give(Job{Name: "mine", Task: "x", Agent: css}, "", js.tick()); err != nil {
+	if _, err := js.Give(Job{Name: "mine", Task: "x", Agent: css}, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -311,9 +318,47 @@ func TestAStoppedJobIsSettledOnceWhoeverGaveItIsGone(t *testing.T) {
 	if !js.List()[0].Settled() {
 		t.Error("nobody is left to hear of it")
 	}
-	js.Give(Job{Name: "mine", Task: "x", Agent: css}, "", js.tick())
+	js.Give(Job{Name: "mine", Task: "x", Agent: css}, nil, js.tick())
 	js.Stop(2, "it rests", js.tick())
 	if js.List()[1].Settled() {
 		t.Error("the user has yet to see to it")
+	}
+}
+
+func TestAJobWaitsForAllOfThoseBeforeIt(t *testing.T) {
+	js := newJobsAt(t)
+	api, button := js.give("api", server, ""), js.give("button", css, "")
+	other := Party{Pane: 4, Name: "other"}
+	review := js.give("review", other, "api,button,api")
+	if len(review.After) != 2 {
+		t.Fatalf("it comes after %v", review.After)
+	}
+	js.Begin(api.ID, js.tick())
+	js.end(server.Pane, JobDone, "GET /export")
+	js.next(other.Pane, "")
+	if left := review.WaitsFor(js.List()); len(left) != 1 || left[0].Name != "button" {
+		t.Fatalf("it waits for %v", left)
+	}
+	if _, err := js.Drop("button", lead); err == nil {
+		t.Error("something still waits for it")
+	}
+
+	// Another takes the place of one that got stuck, also for a copy made before.
+	js.Begin(button.ID, js.tick())
+	js.end(css.Pane, JobStuck, "which toolbar?")
+	before := js.List()
+	js.refused("which waits for it", Job{Name: "button", Task: "x", Giver: lead, Agent: css}, "api,review")
+	again := js.give("button", css, "")
+	if got := before[2].After; got[1] != button.ID {
+		t.Errorf("the copy changed to %v", got)
+	}
+	js.next(other.Pane, "")
+	js.Begin(again.ID, js.tick())
+	js.end(css.Pane, JobDone, "in the top bar")
+	brief := js.Brief(js.next(other.Pane, "review"))
+	for _, want := range []string{`"api" by server`, "> GET /export", `"button" by css`, "> in the top bar"} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("no %q in:\n%s", want, brief)
+		}
 	}
 }

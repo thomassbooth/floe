@@ -124,14 +124,15 @@ follow on from:
 ```sh
 floe job give work:2 "Add GET /export to the API" --name api
 floe job give work:3 "Add an export button that calls it" --name button --after api
+floe job give work:4 "Review both" --name review --after api --after button
 floe job list                      # who does what, and how far it is
 floe job wait button               # until it is done, and print its report
 floe job show api                  # its task and its report
 floe job drop button               # forget it
 ```
 
-floe types a job into its agent once that rests, and once the job it comes
-`--after` is done, along with that job's report. The agent ends it with one of:
+floe types a job into its agent once that rests, and once the jobs it comes
+`--after` are done, along with their reports. The agent ends it with one of:
 
 ```sh
 floe job done "GET /export takes from and to, and returns CSV"
@@ -141,6 +142,10 @@ floe job stuck "There is no test database"
 An agent that gave a job is told, once it rests, that it is done, stuck or
 stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 
+- Agents that work together have a leader, and are below it in the sidebar. An agent
+  gets one in two ways: another starts it with `floe agent start --helper`, or gives it
+  a job. Who only started it does not matter, so an agent can start another that leads
+  agents of its own. One that leads others stays a leader, also when it is given a job.
 - An agent does its jobs one at a time, in the order they were given. While it
   works on one it cannot give any.
 - `done` and `stuck` are about the job that the agent was last given. To end an

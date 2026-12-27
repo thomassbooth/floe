@@ -2,7 +2,7 @@ package domain
 
 import "testing"
 
-func TestWhoOpenedAnAgentIsKeptOverARestart(t *testing.T) {
+func TestWhoLeadsAnAgentIsKeptOverARestart(t *testing.T) {
 	server := NewServer()
 	open := func(session string) (*Session, Window) {
 		sess, err := server.CreateSession(session)
@@ -16,10 +16,11 @@ func TestWhoOpenedAnAgentIsKeptOverARestart(t *testing.T) {
 		}
 		return sess, w
 	}
-	// The first to be restored was opened by one that comes later.
-	first, helper := open("one")
+	// The first to be restored works for one that comes later.
+	_, helper := open("one")
 	_, lead := open("two")
-	first.OpenedBy(helper.ID, lead.Pane)
+	server.Assign(helper.Pane, lead.Pane)
+	server.Assign(lead.Pane, helper.Pane) // which leads, and so stays as it is
 
 	saved := server.Save()
 	again := NewServer()
@@ -29,9 +30,9 @@ func TestWhoOpenedAnAgentIsKeptOverARestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	again.RestoreOpeners(saved)
+	again.RestoreLeaders(saved)
 	windows := again.Windows()
-	if len(windows) != 2 || windows[0].OpenedBy != windows[1].Pane || windows[1].OpenedBy != 0 {
+	if len(windows) != 2 || windows[0].Leader != windows[1].Pane || windows[1].Leader != 0 {
 		t.Fatalf("restored %+v", windows)
 	}
 }

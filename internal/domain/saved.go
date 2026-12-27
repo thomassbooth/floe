@@ -36,8 +36,8 @@ type SavedWindow struct {
 	Dir string
 	// Conversation is that of the agent in the window, or zero.
 	Conversation Conversation
-	// OpenedBy is the window of the agent that started this one's, or zero.
-	OpenedBy SavedPlace
+	// Leader is the window of the agent that this one's works for, or zero.
+	Leader SavedPlace
 }
 
 // SavedPlace names a window for as long as its session keeps its name, also after a
@@ -62,17 +62,17 @@ func (s *Server) Save() []SavedSession {
 		out[i] = sess.save()
 		for j := range out[i].Windows {
 			w := &out[i].Windows[j]
-			if by, ok := s.WindowOfPane(sess.windows[w.ID].OpenedBy); ok {
-				w.OpenedBy = SavedPlace{Session: by.SessionName, Window: by.Window}
+			if lead, ok := s.WindowOfPane(sess.windows[w.ID].Leader); ok {
+				w.Leader = SavedPlace{Session: lead.SessionName, Window: lead.Window}
 			}
 		}
 	}
 	return out
 }
 
-// RestoreOpeners says which agents started which, once every session that could
+// RestoreLeaders says which agents work for which, once every session that could
 // be restored is back.
-func (s *Server) RestoreOpeners(saved []SavedSession) {
+func (s *Server) RestoreLeaders(saved []SavedSession) {
 	windows := make(map[SavedPlace]*Window)
 	for _, sess := range s.sessions {
 		for id, w := range sess.windows {
@@ -81,11 +81,30 @@ func (s *Server) RestoreOpeners(saved []SavedSession) {
 	}
 	for _, ss := range saved {
 		for _, sw := range ss.Windows {
-			w, by := windows[SavedPlace{Session: ss.Name, Window: sw.ID}], windows[sw.OpenedBy]
-			if w != nil && by != nil {
-				w.OpenedBy = by.Pane
+			w, lead := windows[SavedPlace{Session: ss.Name, Window: sw.ID}], windows[sw.Leader]
+			if w != nil && lead != nil {
+				w.Leader = lead.Pane
 			}
 		}
+	}
+}
+
+// Assign has the agent in a pane work for the one in the pane lead. One that leads
+// others itself stays a lead, so that nobody else's agents move with it.
+func (s *Server) Assign(pane, lead PaneID) {
+	var agent *Window
+	for _, sess := range s.sessions {
+		for _, w := range sess.windows {
+			switch {
+			case w.Leader == pane:
+				return
+			case w.Pane == pane:
+				agent = w
+			}
+		}
+	}
+	if agent != nil && pane != lead {
+		agent.Leader = lead
 	}
 }
 

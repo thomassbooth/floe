@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -81,8 +82,9 @@ type Job struct {
 	Task  string
 	Giver Party
 	Agent Party
-	// After is the job that has to be done first, or 0.
-	After JobID
+	// After has the jobs that have to be done first. It is never changed in place, as
+	// copies of a job share it.
+	After []JobID
 	State JobState
 	// Since is when the job came to its State.
 	Since time.Time
@@ -119,6 +121,21 @@ func (j Job) Settled() bool {
 		return j.Heard || j.Agent.Pane == 0
 	}
 	return j.Heard || j.Giver.Pane == 0
+}
+
+// Equal reports whether nothing about the job differs.
+func (j Job) Equal(o Job) bool { return reflect.DeepEqual(j, o) }
+
+// WaitsFor returns those of all that have to be done first and are not.
+func (j Job) WaitsFor(all []Job) []Job {
+	var out []Job
+	for _, id := range j.After {
+		i := slices.IndexFunc(all, func(o Job) bool { return o.ID == id })
+		if i >= 0 && all[i].State != JobDone {
+			out = append(out, all[i])
+		}
+	}
+	return out
 }
 
 // Status is State for people, or "needs you" or "quiet".
@@ -180,10 +197,10 @@ func (j *Job) to(state JobState, report string, now time.Time) {
 	j.State, j.Report, j.Since, j.Heard, j.Reminded = state, report, now, false, false
 }
 
-// Give adds a job that is still to be handed to its agent. after names the job
-// that has to be done first, or is "". A job takes the place of one of the same
+// Give adds a job that is still to be handed to its agent. after names the jobs
+// that have to be done first. A job takes the place of one of the same
 // name from the same giver that is stuck or stopped, also for those waiting for it.
-func (js *Jobs) Give(j Job, after string, now time.Time) (Job, error) {
+func (js *Jobs) Give(j Job, after []string, now time.Time) (Job, error) {
 	j.Name = CleanAgentText(j.Name, maxJobName)
 	j.Task = CleanAnswer(j.Task)
 	switch {
@@ -203,15 +220,17 @@ func (js *Jobs) Give(j Job, after string, now time.Time) (Job, error) {
 	if replaces && old.State != JobStuck && old.State != JobStopped {
 		return Job{}, fmt.Errorf("there is a job %q already, which is %s: pick another name, or run floe job drop %q first", j.Name, old.State, j.Name)
 	}
-	if after != "" {
-		first, err := js.Find(after, j.Giver.Pane)
+	j.After = nil
+	for _, name := range after {
+		first, err := js.Find(name, j.Giver.Pane)
 		switch {
 		case err != nil:
 			return Job{}, err
 		case replaces && (first.ID == old.ID || js.waitsFor(first, old.ID)):
-			return Job{}, fmt.Errorf("%q cannot wait for %q, which waits for it", j.Name, after)
+			return Job{}, fmt.Errorf("%q cannot wait for %q, which waits for it", j.Name, name)
+		case !slices.Contains(j.After, first.ID):
+			j.After = append(j.After, first.ID)
 		}
-		j.After = first.ID
 	}
 	js.last++
 	j.ID, j.State, j.Since, j.Begun = js.last, JobWaiting, now, time.Time{}
@@ -219,8 +238,9 @@ func (js *Jobs) Give(j Job, after string, now time.Time) (Job, error) {
 	if replaces {
 		js.remove(old.ID)
 		for i := range js.jobs {
-			if js.jobs[i].After == old.ID {
-				js.jobs[i].After = j.ID
+			if at := slices.Index(js.jobs[i].After, old.ID); at >= 0 {
+				js.jobs[i].After = slices.Clone(js.jobs[i].After)
+				js.jobs[i].After[at] = j.ID
 			}
 		}
 	}
@@ -255,17 +275,10 @@ func (js *Jobs) working(pane PaneID) (Job, bool) {
 }
 
 func (js *Jobs) waitsFor(j Job, id JobID) bool {
-	for j.After != 0 {
-		if j.After == id {
-			return true
-		}
-		next, ok := js.Job(j.After)
-		if !ok {
-			return false
-		}
-		j = next
-	}
-	return false
+	return slices.ContainsFunc(j.After, func(first JobID) bool {
+		next, ok := js.Job(first)
+		return first == id || ok && js.waitsFor(next, id)
+	})
 }
 
 // Job returns the job with an ID.
@@ -326,11 +339,11 @@ func (js *Jobs) Next(pane PaneID) (Job, bool) {
 	return Job{}, false
 }
 
-// held reports whether a waiting job has to go on waiting: until the one before
-// it is done, and while its agent left another unfinished since it was given.
+// held reports whether a waiting job has to go on waiting: until those before
+// it are done, and while its agent left another unfinished since it was given.
 // One given after that shows that someone has decided to go on.
 func (js *Jobs) held(j Job) bool {
-	if first, ok := js.Job(j.After); ok && first.State != JobDone {
+	if len(j.WaitsFor(js.jobs)) > 0 {
 		return true
 	}
 	return slices.ContainsFunc(js.jobs, func(o Job) bool {
@@ -435,7 +448,7 @@ func (js *Jobs) Drop(name string, from Party) (Job, error) {
 	}
 	if j.State != JobDone {
 		for _, o := range js.jobs {
-			if o.After == j.ID && o.State == JobWaiting {
+			if slices.Contains(o.After, j.ID) && o.State == JobWaiting {
 				return Job{}, fmt.Errorf("the job %q waits for %q: drop that first", o.Name, name)
 			}
 		}
@@ -540,14 +553,11 @@ func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	}
 }
 
-// Before returns the job that has to be done before j, if there is one.
-func (js *Jobs) Before(j Job) (Job, bool) { return js.Job(j.After) }
-
 // prune forgets the oldest jobs that are over and that nothing waits for.
 func (js *Jobs) prune() {
 	for i := 0; len(js.jobs) > maxJobs && i < len(js.jobs); {
 		j := js.jobs[i]
-		if !j.Over() || slices.ContainsFunc(js.jobs, func(o Job) bool { return o.After == j.ID && !o.Over() }) {
+		if !j.Over() || slices.ContainsFunc(js.jobs, func(o Job) bool { return slices.Contains(o.After, j.ID) && !o.Over() }) {
 			i++
 			continue
 		}
@@ -576,7 +586,11 @@ func (js *Jobs) Brief(j Job) string {
 		from = "the agent in " + j.Giver.Name + " and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] Your job %q, from %s:\n\n%s\n", j.Name, from, j.Task)
-	if first, ok := js.Before(j); ok {
+	for _, id := range j.After {
+		first, ok := js.Job(id)
+		if !ok {
+			continue
+		}
 		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.Name, quoted(first.Report, "floe job show "+shellQuote(first.Name)))
 	}
 	b.WriteString("\n" + endings)
@@ -611,7 +625,7 @@ func (js *Jobs) Tidings(pane PaneID, news []Job) string {
 			fmt.Fprintf(&b, "The job %q you gave %s stopped, and may not be done: %s.\n", j.Name, j.Agent.Name, strings.TrimSuffix(j.Report, "."))
 		}
 		for _, o := range js.jobs {
-			if j.State != JobDone && o.After == j.ID && o.State == JobWaiting {
+			if j.State != JobDone && slices.Contains(o.After, j.ID) && o.State == JobWaiting {
 				fmt.Fprintf(&b, "%q waits for it.\n", o.Name)
 			}
 		}
