@@ -111,12 +111,16 @@ floe agent ask main:3 "Is the new Session type in auth.go final?" --timeout 90s
 
 When the user wants other agents on the work, open one for each part and give it a
 job, also when it is only one. AGENT is the command that starts it, such as
-`claude`, `codex` or `pi`: your own kind, unless the user names another.
+`claude`, `codex` or `pi`: your own kind, unless the user names another. If they name
+a model, pass it there, as in `claude --model opus`.
 
 ```sh
-floe agent start --no-focus --name api -- AGENT
-floe agent start --no-focus --name button -- AGENT
+floe agent start --helper --no-focus --name api -- AGENT
+floe agent start --helper --no-focus --name button -- AGENT
 ```
+
+`--helper` makes you its leader, and so does giving it a job. The user sees your
+helpers below you. Leave it out for an agent that is not to work for you.
 
 Then, with the targets they printed:
 
@@ -125,8 +129,9 @@ floe job give main:4 "Add GET /export to the API, with tests" --name api
 floe job give main:5 "Add an export button that calls it" --name button --after api
 ```
 
-- An agent sees only its task and the report of the job before it, so put all it
+- An agent sees only its task and the reports of the jobs before it, so put all it
   needs in the task.
+- A job can wait for several: `--after api --after button`.
 - Give agents that change the same files one after the other with `--after`, or
   each a git worktree with `floe agent start --worktree BRANCH`.
 - Then do your own part or end your turn. floe tells you when a job is done, stuck
@@ -138,6 +143,25 @@ floe job give main:5 "Add an export button that calls it" --name button --after 
   before you give it again under the same name.
 - Once all are done, check the work as a whole and tell the user what came of it.
   Leave the agents' windows open.
+
+### When the user wants an orchestrator
+
+You lead your helpers. If the user asks for another agent to do that, such as
+an orchestrator, start that one and leave the rest to it:
+
+```sh
+floe agent start --no-focus --name orchestrate --prompt "PROMPT" -- AGENT
+```
+
+- No `--helper`, as it does not work for you, and no job: one with a job cannot give any.
+- Do not open its agents.
+- It does not see your conversation. Put in PROMPT all that the user wants done, that
+  it leads: it splits up the work, opens an agent for each part and gives them jobs,
+  as the floe skill says, and which agent or model the user wants for those.
+- Then tell the user which window it is in and end your turn. It reports to the user
+  there, not to you.
+
+### How an agent is doing
 
 If you look at an agent yourself, its status may be:
 

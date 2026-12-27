@@ -29,7 +29,7 @@ Commands:
         One is quiet when its screen has stopped changing and floe cannot
         tell from it whether it is done or waiting for an answer
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
-        [--no-focus] [--prompt TEXT [--wait]] [--timeout D]
+        [--no-focus] [--helper] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
         open a window running COMMAND, found on your PATH and run with
         your environment, and print its TARGET. It runs in D, or else in
@@ -37,7 +37,9 @@ Commands:
         --worktree runs it in a git worktree of BRANCH instead, made if
         needed beside the repository, in <repo>-worktrees/<branch>.
         --no-focus opens it behind the focused window, leaving focus
-        where it is. --prompt waits for the agent to be idle, up to
+        where it is. --helper has it work for the agent in this window, its
+        leader, below which the sidebar shows it. Without that it works
+        for no other until one gives it a job. --prompt waits for the agent to be idle, up to
         --timeout (1m), then prompts it as prompt does
   prompt TARGET TEXT [--wait] [--timeout D] [--start-timeout D]
         type TEXT into the agent and press enter. Refused while it is

@@ -174,8 +174,8 @@ func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (dom
 	if c.Name != "" {
 		sess.RenameWindow(win.ID, c.Name)
 	}
-	if by, ok := s.server.WindowOfPane(c.By); ok && by.Agent.Active() {
-		sess.OpenedBy(win.ID, c.By)
+	if lead, ok := s.server.WindowOfPane(c.Leader); ok && lead.Agent.Active() {
+		s.server.Assign(win.Pane, c.Leader)
 	}
 	if c.Background && hadFocus {
 		sess.Background(win.ID, prev.ID)

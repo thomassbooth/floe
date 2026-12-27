@@ -231,6 +231,11 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 		if s.agentWork("changing a job", func() { res = s.jobs.run(cmd) }) {
 			return domain.Result{Err: errAgentsFailed}
 		}
+		if give, ok := cmd.(domain.GiveJob); ok && res.Err == nil {
+			if w, ok := s.server.WindowOfPane(give.Pane); ok {
+				s.markDirty(w.Session) // it may have a leader now
+			}
+		}
 		return res
 	case domain.PastAgents:
 		past := s.past.tell()

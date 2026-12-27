@@ -20,7 +20,7 @@ func TestJobsRoundTrip(t *testing.T) {
 	want := []domain.Job{
 		{ID: 1, Name: "api", Task: "build\nit", State: domain.JobDone, Since: at, Given: at, Begun: at, Report: "ok",
 			Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
-		{ID: 2, Name: "button", Task: "add it", State: domain.JobWaiting, After: 1, Since: at,
+		{ID: 2, Name: "button", Task: "add it", State: domain.JobWaiting, After: []domain.JobID{1, 3}, Since: at,
 			Giver: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1},
 			// Its window has closed, and its number may be another's by now.
 			Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
@@ -36,6 +36,18 @@ func TestJobsRoundTrip(t *testing.T) {
 	want[1].Agent = domain.Party{Name: "css"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestJobsSavedWhenOneCouldOnlyWaitForOneOther(t *testing.T) {
+	dir := t.TempDir()
+	saved := `{"version":1,"jobs":[{"id":2,"name":"button","task":"x","state":"waiting","agent":{"name":"css"},"after":1,"since":"2026-01-01T00:00:00Z"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "jobs.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewJobs(filepath.Join(dir, "sessions.json")).Load()
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].After, []domain.JobID{1}) {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }
 

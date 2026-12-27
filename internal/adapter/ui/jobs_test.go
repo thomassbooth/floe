@@ -29,6 +29,9 @@ func crewDay(t *testing.T, w, h int) (*client, []domain.Job) {
 		agent(1, "shop", 4, "fix login", domain.AgentWorking, 8*time.Minute),
 		agent(2, "review", 1, "reviewer", domain.AgentIdle, 40*time.Minute),
 	}
+	for _, i := range []int{1, 2, 4} {
+		list[i].Leader = list[0].Pane
+	}
 	list[0].Agent.Tasks = []domain.Task{{ID: "a", Description: "read old exports", State: domain.AgentWorking}}
 	list[2].Agent.Tasks = []domain.Task{
 		{ID: "b", Description: "find the toolbar", State: domain.AgentWorking},
@@ -53,8 +56,8 @@ func crewDay(t *testing.T, w, h int) (*client, []domain.Job) {
 	at := func(d time.Duration) time.Time { return sidebarNow.Add(-d) }
 	jobs := []domain.Job{
 		{ID: 1, Name: "api", Task: "Add the export endpoint.", Giver: party(0), Agent: party(1), State: domain.JobDone, Given: at(25 * time.Minute), Begun: at(21 * time.Minute), Since: at(time.Minute), Report: "GET /export streams CSV.", Heard: true},
-		{ID: 2, Name: "button", Task: "Add the export button.", Giver: party(0), Agent: party(2), After: 1, State: domain.JobWorking, Given: at(25 * time.Minute), Begun: at(time.Minute), Since: at(time.Minute)},
-		{ID: 3, Name: "review", Task: "Review both.", Giver: party(0), Agent: party(4), After: 2, State: domain.JobWaiting, Given: at(25 * time.Minute), Since: at(25 * time.Minute)},
+		{ID: 2, Name: "button", Task: "Add the export button.", Giver: party(0), Agent: party(2), After: []domain.JobID{1}, State: domain.JobWorking, Given: at(25 * time.Minute), Begun: at(time.Minute), Since: at(time.Minute)},
+		{ID: 3, Name: "review", Task: "Review both.", Giver: party(0), Agent: party(4), After: []domain.JobID{2}, State: domain.JobWaiting, Given: at(25 * time.Minute), Since: at(25 * time.Minute)},
 	}
 	c.event(domain.JobsChanged{Jobs: jobs})
 	return c, jobs
@@ -125,12 +128,37 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemJobs(t *testing.T) {
 	}
 }
 
-func TestAnAgentIsUnderTheOneThatOpenedIt(t *testing.T) {
+func TestAJobThatWaitsForSeveral(t *testing.T) {
+	c, jobs := crewDay(t, 160, 40)
+	jobs[0].State = domain.JobWorking
+	jobs[2].After = []domain.JobID{1, 2}
+	c.event(domain.JobsChanged{Jobs: jobs})
+	if y := c.lineWith("review "); !strings.Contains(y, "└ ○ review          ← api +1") {
+		t.Errorf("the sidebar has %q", y)
+	}
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	if text := c.text(); !strings.Contains(text, "after api and button") {
+		t.Errorf("the list should name both:\n%s", text)
+	}
+	c.key(tea.Key{Code: tea.KeyEscape})
+	// Those that are done are nothing to wait for.
+	jobs[0].State = domain.JobDone
+	c.event(domain.JobsChanged{Jobs: jobs})
+	if y := c.lineWith("review "); !strings.Contains(y, "← button") || strings.Contains(y, "+1") {
+		t.Errorf("the sidebar has %q", y)
+	}
+	jobs[0].State, jobs[0].Name = domain.JobWorking, "a very long name of a job"
+	c.event(domain.JobsChanged{Jobs: jobs})
+	if y := c.lineWith("review "); !strings.Contains(y, "… +1") {
+		t.Errorf("a long name should leave room for the rest: %q", y)
+	}
+}
+
+func TestAnAgentIsUnderItsLeader(t *testing.T) {
 	c, jobs := crewDay(t, 160, 30)
 	c.event(domain.JobsChanged{})
 	list := slices.Clone(c.m.agents)
-	list[1].OpenedBy, list[2].OpenedBy, list[4].OpenedBy = 11, 11, 13
-	c.event(domain.AgentsChanged{Agents: list})
 	want := []string{
 		"",
 		"  shop",
@@ -151,7 +179,7 @@ func TestAnAgentIsUnderTheOneThatOpenedIt(t *testing.T) {
 		t.Errorf("one without a job yet shows as %q", y)
 	}
 	// Two that work for each other are not lost.
-	list[0].OpenedBy = 12
+	list[0].Leader = 12
 	c.event(domain.JobsChanged{})
 	c.event(domain.AgentsChanged{Agents: list})
 	for _, name := range []string{"csv export", "server", "web", "reviewer"} {
@@ -159,6 +187,28 @@ func TestAnAgentIsUnderTheOneThatOpenedIt(t *testing.T) {
 			t.Errorf("%s is listed %d times:\n%s", name, n, strings.Join(c.sidebarText(), "\n"))
 		}
 	}
+}
+
+func TestTwoLeadersEachHaveTheirOwnAgents(t *testing.T) {
+	c, _ := crewDay(t, 160, 30)
+	c.event(domain.JobsChanged{})
+	list := slices.Clone(c.m.agents)
+	list[2].Leader, list[4].Leader = 0, 13
+	c.event(domain.AgentsChanged{Agents: list})
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export             30m",
+		"  │   read old exports",
+		"  └ ○ server                1m",
+		"",
+		"  • web                     1m",
+		"  │   find the toolbar",
+		"  │   find the icons",
+		"  └ ○ reviewer             40m",
+		"",
+		"  • fix login               8m",
+	)
 }
 
 func TestATreeOfJobsFitsALowTerminal(t *testing.T) {

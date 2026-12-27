@@ -151,7 +151,12 @@ func (s *jobService) give(c domain.GiveJob) (domain.Job, error) {
 	if atPrompt, known := s.host.AtPrompt(c.Pane); !w.Agent.Active() && known && atPrompt {
 		return domain.Job{}, errNoAgentRunning
 	}
-	return s.jobs.Give(domain.Job{Name: c.Name, Task: c.Task, Giver: s.giver(c.From), Agent: partyOf(w)}, c.After, s.now())
+	giver := s.giver(c.From)
+	j, err := s.jobs.Give(domain.Job{Name: c.Name, Task: c.Task, Giver: giver, Agent: partyOf(w)}, c.After, s.now())
+	if err == nil && !giver.IsUser() {
+		s.server.Assign(c.Pane, giver.Pane)
+	}
+	return j, err
 }
 
 func (s *jobService) show(client domain.ClientID, c domain.ShowJob, reply func(domain.Result)) {
@@ -218,7 +223,7 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 		jobs[i].Task = cutShort(jobs[i].Task)
 		jobs[i].Report = cutShort(jobs[i].Report)
 	}
-	if slices.Equal(jobs, s.sent) {
+	if slices.EqualFunc(jobs, s.sent, domain.Job.Equal) {
 		return nil, false
 	}
 	s.sent = jobs

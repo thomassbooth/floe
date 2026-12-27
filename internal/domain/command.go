@@ -318,8 +318,8 @@ type CreateWindow struct {
 	Program    Program
 	Name       string
 	Background bool
-	// By is the pane of the agent that starts another one with this, or 0.
-	By PaneID
+	// Leader is the pane of the agent that the one in the window is to work for, or 0.
+	Leader PaneID
 }
 
 // SendKeys types Keys into a window's pane. It is refused from an agent while
@@ -397,15 +397,15 @@ type AnswerAgent struct {
 	From PaneID
 }
 
-// GiveJob has Pane's agent do Task once it is free, and once the job called
-// After is done if that is not "". From in this and the other commands about jobs
+// GiveJob has Pane's agent do Task once it is free, and once the jobs
+// called After are done. From in this and the other commands about jobs
 // is the pane it came from: with an agent in it that is who gives the job, else
 // the user does.
 type GiveJob struct {
 	Pane  PaneID
 	Name  string
 	Task  string
-	After string
+	After []string
 	From  PaneID
 }
 

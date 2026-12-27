@@ -34,12 +34,14 @@ type (
 		// Giver is missing for the user.
 		Giver  *fileParty `json:"giver,omitempty"`
 		Agent  fileParty  `json:"agent"`
-		After  int        `json:"after,omitempty"`
+		After  fileAfter  `json:"after,omitempty"`
 		Since  time.Time  `json:"since"`
 		Given  time.Time  `json:"given,omitzero"`
 		Begun  time.Time  `json:"begun,omitzero"`
 		Report string     `json:"report,omitempty"`
 	}
+	// fileAfter has the numbers of jobs. Floe up to 0.23 saved a single number.
+	fileAfter []domain.JobID
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
 		Name    string `json:"name"`
@@ -47,6 +49,15 @@ type (
 		Window  int    `json:"window,omitempty"`
 	}
 )
+
+func (a *fileAfter) UnmarshalJSON(raw []byte) error {
+	var one domain.JobID
+	if json.Unmarshal(raw, &one) == nil {
+		*a = fileAfter{one}
+		return nil
+	}
+	return json.Unmarshal(raw, (*[]domain.JobID)(a))
+}
 
 func toFileParty(p domain.Party) fileParty {
 	if p.Pane == 0 {
@@ -78,7 +89,7 @@ func (f *Jobs) Load() ([]domain.Job, error) {
 			}
 			jobs[i] = domain.Job{
 				ID: domain.JobID(j.ID), Name: j.Name, Task: j.Task, State: state,
-				Agent: j.Agent.domain(), After: domain.JobID(j.After),
+				Agent: j.Agent.domain(), After: j.After,
 				Since: j.Since, Given: j.Given, Begun: j.Begun, Report: j.Report,
 			}
 			if j.Giver != nil {
@@ -97,7 +108,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Task: j.Task, State: j.State.String(),
-			Agent: toFileParty(j.Agent), After: int(j.After),
+			Agent: toFileParty(j.Agent), After: j.After,
 			Since: j.Since, Given: j.Given, Begun: j.Begun, Report: j.Report,
 		}
 		if !j.Giver.IsUser() {

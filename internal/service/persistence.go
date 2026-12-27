@@ -153,7 +153,7 @@ func (p *persistenceService) restore() {
 		}
 		p.sessions.restored()
 	}
-	p.server.RestoreOpeners(saved)
+	p.server.RestoreLeaders(saved)
 	if rejected == nil {
 		return
 	}
@@ -278,7 +278,7 @@ func (p *persistenceService) write(now snapshot) {
 }
 
 func (p *persistenceService) writeJobs(jobs []domain.Job) error {
-	if p.jobStore == nil || slices.Equal(jobs, p.wrote) {
+	if p.jobStore == nil || slices.EqualFunc(jobs, p.wrote, domain.Job.Equal) {
 		return nil
 	}
 	if err := p.jobStore.Save(jobs); err != nil {

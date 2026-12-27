@@ -17,7 +17,7 @@ import (
 // stuckMarker is for an agent that says it cannot go on with its job.
 const stuckMarker = "!"
 
-// jobPlace is where an agent is in the sidebar on account of who opened it and of
+// jobPlace is where an agent is in the sidebar on account of who leads it and of
 // the jobs that agents have. It is zero for one that works with no other.
 type jobPlace struct {
 	// tree joins an agent to the one above that it works for, or is "".
@@ -28,9 +28,9 @@ type jobPlace struct {
 	count string
 	// over is set once every job in the tree is.
 	over bool
-	// job is the one the agent has, and after the name of the one it waits for.
+	// job is the one the agent has, and after those it waits for.
 	job   *domain.Job
-	after string
+	after []domain.Job
 }
 
 func (p jobPlace) inTree() bool { return p.tree != "" || p.leads }
@@ -58,8 +58,8 @@ type placedJobs struct {
 	sessions map[domain.SessionID][]placedAgent
 }
 
-// placeJobs puts each agent under the one that gave it its last job, or else that
-// opened it, for as long as both have a window.
+// placeJobs puts each agent under its leader, for as long as both have a window.
+// Only what has no window is placed by the jobs.
 func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.WindowInfo) placedJobs {
 	agents := make(map[domain.PaneID]placedAgent)
 	var order []domain.PaneID
@@ -73,19 +73,17 @@ func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.Win
 	leads := make(map[domain.PaneID]domain.PaneID)
 	for _, w := range agentsOf {
 		_, here := agents[w.Pane]
-		if _, ok := agents[w.OpenedBy]; ok && here {
-			follow(leads, w.Pane, w.OpenedBy)
+		if _, ok := agents[w.Leader]; ok && here {
+			follow(leads, w.Pane, w.Leader)
 		}
 	}
 
-	names := make(map[domain.JobID]string)
+	var all []domain.Job
 	last := make(map[domain.PaneID]domain.Crew)
 	var led []domain.Job // by an agent, and Giver.Pane is the key of that
 	key := domain.PaneID(0)
 	for _, c := range crews {
-		for _, j := range c.Jobs {
-			names[j.ID] = j.Name
-		}
+		all = append(all, c.Jobs...)
 		lead := c.Lead.Pane
 		if _, ok := agents[lead]; !ok && !c.Lead.IsUser() {
 			// The jobs stay together under a name until they are over.
@@ -126,7 +124,7 @@ func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.Win
 			agents[pane] = placedAgent{window: domain.WindowView{Title: j.Agent.Name}}
 		}
 		jobs[pane] = j
-		if j.Giver.Pane != 0 {
+		if pane < 0 || j.Giver.Pane < 0 {
 			follow(leads, pane, j.Giver.Pane)
 		}
 	}
@@ -145,7 +143,7 @@ func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.Win
 	place := func(pane domain.PaneID) placedAgent {
 		p := agents[pane]
 		if j, ok := jobs[pane]; ok {
-			p.at.job, p.at.after = &j, names[j.After]
+			p.at.job, p.at.after = &j, j.WaitsFor(all)
 		}
 		return p
 	}
@@ -281,14 +279,19 @@ const waitsFor = "← "
 const helperName = 10
 
 // helperLine has the name of an agent with a job and how long it has been at it,
-// or the job that it waits for.
+// or the first job that it waits for and how many more.
 func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobPlace, since, now time.Time, age, bg lipgloss.Style) string {
 	right := agentAge(since, now)
 	room := sidebarWidth - lipgloss.Width(left) - 1
 	if at.job.State == domain.JobWaiting && age.GetForeground() == bg.Foreground(m.theme.BarDim).GetForeground() {
 		right = "waiting"
-		if at.after != "" {
-			right = ansi.Truncate(waitsFor+visible(at.after), room-min(lipgloss.Width(name+more), helperName)-1, "…")
+		if len(at.after) > 0 {
+			others := ""
+			if n := len(at.after) - 1; n > 0 {
+				others = fmt.Sprintf(" +%d", n)
+			}
+			left := room - min(lipgloss.Width(name+more), helperName) - 1 - len(others)
+			right = ansi.Truncate(waitsFor+visible(at.after[0].Name), left, "…") + others
 		}
 	}
 	if right != "" {
