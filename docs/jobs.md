@@ -105,7 +105,7 @@ its leader can do that.
   forgets it. The job's `check` stays too if the file leaves it out.
 - `leader` counts only while the job has none. If its leader's window has closed, the news is
   yours, until an agent takes the job over with `--lead`.
-- The same file twice changes nothing, also when all is done.
+- The same file twice changes nothing, but that a job whose tasks are all done is [checked](#checks) again.
 
 A task that has stopped is not tried again this way. [Give it again](scripting.md#jobs-and-tasks),
 or drop it and apply the file. To run a whole job again from the start, drop it first:
@@ -124,7 +124,7 @@ The windows of its old agents stay open.
 | `job` | The job's name | Required |
 | `goal` | What is to be true in the end. Every agent of the job is told | Required |
 | `leader` | The [command](#commands) that starts an agent to lead the job: it decides on tasks, helps those that are stuck and judges whether the goal is met | No agent is started to lead, and news goes to you |
-| `check` | A shell command to run once all tasks are done. [Not run yet](#not-carried-out-yet) | Nothing is run |
+| `check` | A shell command that has to pass once all tasks are done, for the job to be done: see [checks](#checks) | The job is done once its tasks are |
 | `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
 
 ## A task
@@ -134,15 +134,39 @@ The windows of its old agents stay open.
 | `agent` | The [command](#commands) that starts the agent | Required |
 | `prompt` | What the agent is to do | Required |
 | `after` | A list of the tasks that have to be done first, such as `[api, button]` | The task waits for none |
-| `check` | A shell command that has to pass before the task counts as done. [Not run yet](#not-carried-out-yet) | The agent's word is enough |
-| `retry` | How often to try again if the task fails, or `0` for never. [Not done yet](#not-carried-out-yet) | `3` |
+| `check` | A shell command that has to pass before the task counts as done: see [checks](#checks) | The agent's word is enough |
+| `retry` | How often to try again if the task's check fails, or `0` for never | `3` |
 | `worktree` | A branch, to work in a git worktree of its own | The task is done in the job's folder |
 
-## Not carried out yet
+## Checks
 
-floe reads each `check` and `retry` and keeps them with the job, but does not run or
-try anything for them so far. Apply says so if a file has them. Until then a task is done
-once its agent says so.
+A check passes if it exits with 0.
+
+- **Of a task:** when the agent says that its task is done, floe runs the check in the task's
+  folder, which is its worktree if it has one. If it passes the task is done, and what comes after it starts. If it
+  fails, floe types the exit code and the end of the output to the agent, which goes on in the same
+  conversation and says again that it is done. If it fails more often than `retry` allows, the task stops, and the
+  leader hears why.
+- **Of the job:** floe runs it in the job's folder once all tasks are done. If it fails, the leader gets the
+  end of the output and decides what to do. floe does not try it again by itself. It runs again
+  once tasks were added and are done, or when you apply the file again, changed or not.
+
+Without a leader, the news is yours: the status bar says `1 check failed` for a job, and the Jobs tab of `ctrl+b w`
+and `floe job show` have the output.
+
+Checks run with `sh -c` and the environment of whoever last applied the job, but in no window: there is no
+terminal, nothing to read on standard input, and no `FLOE_PANE`. floe keeps that environment only in memory, so
+once it was restarted they get that of its server. A check is ended after
+30 minutes, when its task or job is dropped, and when floe stops. In that last case it runs again once floe is back.
+What it started is ended with it, and so is what it leaves running in the background. Only what has detached itself
+wholly stays, as a daemon does. So does what floe may not end, such as a command run with `sudo`: floe then
+says that it could not end it.
+
+Tasks in the same folder can have their checks run there at the same time, just as their agents work there at the
+same time. If those get in each other's way, put one task `after` the other or give each a `worktree`.
+
+A turn of the agent that fails, as when its API is overloaded, is not tried again yet: the
+task stops.
 
 ## Names
 

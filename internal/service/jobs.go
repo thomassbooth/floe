@@ -30,6 +30,7 @@ type jobService struct {
 	host     PaneHost
 	agents   *agentService
 	activity *activityService
+	checks   *checkService
 	now      func() time.Time
 	after    func(time.Duration) <-chan time.Time
 	// prompt is promptService's start.
@@ -45,6 +46,8 @@ type jobService struct {
 	typed  map[domain.PaneID]time.Time
 	// gone is since when a pane with a task shows no agent.
 	gone map[domain.PaneID]time.Time
+	// restored is when jobs were taken over from an earlier run, or zero.
+	restored time.Time
 	// rested is the stuck task that the agent in each pane has come to rest since.
 	rested  map[domain.PaneID]domain.TaskID
 	waiting []jobWait
@@ -64,9 +67,9 @@ type jobWait struct {
 	reply func(domain.Result)
 }
 
-func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *jobService {
+func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, now func() time.Time, after func(time.Duration) <-chan time.Time) *jobService {
 	return &jobService{
-		server: server, host: host, agents: agents, activity: activity, now: now, after: after,
+		server: server, host: host, agents: agents, activity: activity, checks: checks, now: now, after: after,
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 	}
@@ -94,7 +97,8 @@ func (s *jobService) restore(saved []domain.Job) {
 			agent.Pane = panes[place{agent.Session, agent.Window}]
 		}
 	}
-	s.jobs.Restore(saved, s.now())
+	s.restored = s.now()
+	s.jobs.Restore(saved, s.restored)
 	s.changed = true
 }
 
@@ -162,6 +166,7 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		return one(s.give(c))
 	case domain.EndTask:
 		delete(s.rested, c.From)
+		delete(s.gone, c.From)
 		return one(s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now()))
 	case domain.DropTask:
 		return one(s.jobs.Drop(c.Name, s.giver(c.From)))
@@ -196,7 +201,8 @@ func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 			return domain.Task{}, err
 		}
 	}
-	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w)}, giver, c.After, s.now())
+	// Its folder is where a check that it takes over from an older one is to run.
+	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: w.Agent.Path}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)
 	}
@@ -270,7 +276,7 @@ func (s *jobService) answerJob(w jobWait, now bool) bool {
 			s.heard(w, t)
 		}
 		if w.from != 0 && w.from == j.Leader.Pane {
-			s.jobs.Tell(j.ID)
+			s.jobs.Tell(j)
 			s.changed = true
 		}
 	}
@@ -318,13 +324,24 @@ func (s *jobService) takeChanged() bool {
 // show prints all of it.
 const maxTaskText = 2000
 
+// checked takes in what came of the checks that have ended.
+func (s *jobService) checked() {
+	for _, end := range s.checks.take() {
+		if s.jobs.Checked(end.ID, end.Failure, s.now()) {
+			s.changed = true
+		}
+	}
+}
+
 // news returns what clients are to be told of the jobs, if that changed.
 func (s *jobService) news() (jobs []domain.Job, changed bool) {
 	jobs = s.list()
 	for i := range jobs {
+		jobs[i].Failure.Output = endOf(jobs[i].Failure.Output)
 		for k := range jobs[i].Tasks {
 			t := &jobs[i].Tasks[k]
 			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
+			t.Failure.Output = endOf(t.Failure.Output)
 		}
 	}
 	if slices.EqualFunc(jobs, s.sent, domain.Job.Equal) {
@@ -344,6 +361,14 @@ func cutShort(s string) string {
 	return s
 }
 
+// endOf is cutShort for output, whose end says what went wrong.
+func endOf(s string) string {
+	if r := []rune(s); len(r) > maxTaskText {
+		return "…" + string(r[len(r)-maxTaskText+1:])
+	}
+	return s
+}
+
 func (s *jobService) due() <-chan time.Time { return s.timer }
 
 // tick leaves it to the next refresh to look.
@@ -357,6 +382,9 @@ func (s *jobService) wake(at time.Time) {
 
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
+	checks, begun := s.jobs.ToCheck()
+	s.checks.keepTo(checks, s.jobs.Has)
+	s.changed = s.changed || begun
 	// Whoever started an agent meant this to come before any task.
 	for pane := range s.first {
 		s.handFirst(pane)
@@ -406,7 +434,12 @@ func (s *jobService) mind(t domain.Task) {
 			since = now
 			s.gone[pane] = now
 		}
-		if at := since.Add(taskGrace); now.Before(at) {
+		at := since.Add(taskGrace)
+		// After a restart its conversation has yet to be brought back.
+		if back := s.restored.Add(interruptedGrace); back.After(at) {
+			at = back
+		}
+		if now.Before(at) {
 			s.wake(at)
 			return
 		}
@@ -415,6 +448,13 @@ func (s *jobService) mind(t domain.Task) {
 	}
 	delete(s.gone, pane)
 	if w.Agent.State != domain.AgentIdle || s.typing[pane] {
+		return
+	}
+	if t.Untold {
+		// It rests as it took the task to be done.
+		if s.free(w) {
+			s.send(pane, t.Setback(), func() { s.jobs.ToldFailure(t) }, nil)
+		}
 		return
 	}
 	since, afresh := w.Agent.Since, true
@@ -557,7 +597,7 @@ func (s *jobService) tell(pane domain.PaneID) {
 			s.jobs.Hear(t.ID, t.Since)
 		}
 		for _, j := range finished {
-			s.jobs.Tell(j.ID)
+			s.jobs.Tell(j)
 		}
 	}, nil)
 }

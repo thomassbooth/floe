@@ -59,10 +59,20 @@ func (js *jobsAt) next(pane PaneID, want string) Task {
 	return j
 }
 
+// end has any check of the task, and then of its job, pass.
 func (js *jobsAt) end(pane PaneID, state TaskState, report string) {
 	js.t.Helper()
 	if _, err := js.Finish(pane, "", state, report, js.tick()); err != nil {
 		js.t.Fatal(err)
+	}
+	js.passes()
+}
+
+func (js *jobsAt) passes() {
+	for checks, _ := js.ToCheck(); len(checks) > 0; checks, _ = js.ToCheck() {
+		for _, c := range checks {
+			js.Checked(c.ID, CheckFailure{}, js.now)
+		}
 	}
 }
 

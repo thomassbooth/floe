@@ -38,13 +38,14 @@ Commands:
   done REPORT [--task TASK]
         say that this window's agent has done its task, and what whoever
         goes on from it needs to know. That is the task it was last given:
-        --task names an older one that was stuck or stopped
+        --task names an older one that was stuck or stopped. If the task has
+        a check, floe runs it now, and tells the agent if it fails
   stuck WHY [--task TASK]
         say that this window's agent cannot go on with its task, and why
   list [--json]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
-        stuck, done, needs you while its agent waits for an answer, also
+        checking while its check runs, stuck, done, needs you while its agent waits for an answer, also
         before it can start on the task, quiet while floe cannot tell
         whether it does, or stopped if it ended without its agent saying it
         is done
@@ -62,6 +63,7 @@ An agent that comes to rest with its task open is reminded of it once. If it
 rests again, its task has stopped. What comes after a task that is stuck or
 stopped waits until that is done after all, or given again.
 Tasks are kept when floe restarts, but those not done by then have stopped.
+A check that was running runs again.
 
 ` + script.TargetHelp + `
 
@@ -183,6 +185,10 @@ func (a *App) endTask(called string, state domain.TaskState, args []string) erro
 		if err != nil {
 			return err
 		}
+		if t.State == domain.TaskChecking {
+			fmt.Printf("floe now runs the check of the %s %q. End your turn: the %s is done if that passes, and if not floe tells you here.\n", called, t.Name, called)
+			return nil
+		}
 		fmt.Printf("The %s %q is %s.\n", called, t.Name, t.State)
 		return nil
 	})
@@ -209,6 +215,22 @@ type taskJSON struct {
 	Check    string `json:"check,omitempty"`
 	Retry    *int   `json:"retry,omitempty"`
 	Worktree string `json:"worktree,omitempty"`
+	// Tries is how often it failed, and CheckFailure how its check did last, if it has
+	// not passed since.
+	Tries        int           `json:"tries,omitempty"`
+	CheckFailure *checkFailure `json:"check_failure,omitempty"`
+}
+
+type checkFailure struct {
+	How    string `json:"how"`
+	Output string `json:"output"`
+}
+
+func toCheckFailure(f domain.CheckFailure) *checkFailure {
+	if !f.Failed() {
+		return nil
+	}
+	return &checkFailure{How: f.How, Output: f.Output}
 }
 
 // jobTask is a task with the job it is part of.
@@ -234,7 +256,7 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 		ID: int(t.ID), Job: t.job.Name, Name: t.Name, Status: t.Status(), Prompt: t.Prompt,
 		Agent: t.Agent.Name, Target: t.Agent.Target(), By: t.job.Leader.Name,
 		After: namesBefore(t, all), Since: t.Since, Report: t.Report,
-		Check: t.Check, Worktree: t.Worktree,
+		Check: t.Check, Worktree: t.Worktree, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
 	}
 	if t.Retry.Set {
 		out.Retry = &t.Retry.Times
@@ -385,15 +407,27 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if after != "" {
 		fmt.Fprintf(&b, "After: %s\n", after)
 	}
+	if t.Check != "" {
+		fmt.Fprintf(&b, "Check: %s\n", t.Check)
+	}
 	fmt.Fprintf(&b, "\nTask:\n%s\n", t.Prompt)
 	if t.Report != "" {
 		title := "Report"
-		if t.State != domain.TaskDone {
+		if t.State == domain.TaskStuck || t.State == domain.TaskStopped {
 			title = "Why it is " + t.State.String()
 		}
 		fmt.Fprintf(&b, "\n%s:\n%s\n", title, t.Report)
 	}
+	b.WriteString(failureText(t.Failure))
 	return b.String()
+}
+
+// failureText is how a check failed and the end of its output, or "" if it did not.
+func failureText(f domain.CheckFailure) string {
+	if !f.Failed() {
+		return ""
+	}
+	return fmt.Sprintf("\nWhen its check last failed, %s, the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output, "(nothing)"))
 }
 
 func (a *App) waitTask(args []string) error {
@@ -434,8 +468,8 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 			return &exitError{code: exitGone, err: r.Err}
 		case r.Err == nil && r.Task == nil && len(r.Jobs) == 1:
 			err := jobOutcome(os.Stdout, r.Jobs[0])
-			// It is not told again that all is done.
-			if j := r.Jobs[0]; err == nil && j.Name != "" && j.AllDone() && from != 0 && j.Leader.Pane == from {
+			// It is not told again what came of the job.
+			if j := r.Jobs[0]; j.Name != "" && j.Over() && from != 0 && j.Leader.Pane == from {
 				fmt.Println(j.Outcome())
 			}
 			return err
@@ -458,7 +492,7 @@ func unfinished(called string, t domain.Task) error {
 	case domain.TaskStuck:
 		return &exitError{code: exitBlocked, err: fmt.Errorf("the %s %q is stuck: %s", called, t.Name, t.Report)}
 	case domain.TaskStopped:
-		return &exitError{code: exitFailed, err: fmt.Errorf("the %s %q stopped: %s", called, t.Name, t.Report)}
+		return &exitError{code: exitFailed, err: fmt.Errorf("the %s %q stopped: %s%s", called, t.Name, t.Report, strings.TrimRight(failureText(t.Failure), "\n"))}
 	}
 	return nil
 }

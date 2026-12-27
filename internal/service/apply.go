@@ -226,6 +226,7 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 		return domain.Job{}, err
 	}
 	s.changed = true
+	s.checks.applied(job.ID, c.Env)
 	if o.leader != 0 {
 		s.first[o.leader] = job.Charge(by)
 	}

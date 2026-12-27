@@ -25,6 +25,8 @@ type Options struct {
 	Jobs JobStore
 	// Processes tells of agents' ends; nil leaves it to their hooks.
 	Processes ProcessWatcher
+	// Checks runs what tasks and jobs have to pass; nil has them wait for it forever.
+	Checks CheckRunner
 }
 
 // Service is the entry point to the service layer.
@@ -86,7 +88,7 @@ func New(host PaneHost, opts Options) *Service {
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
-	jobs := newJobService(server, host, agents, activity, opts.Now, opts.After)
+	jobs := newJobService(server, host, agents, activity, newCheckService(opts.Checks), opts.Now, opts.After)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),

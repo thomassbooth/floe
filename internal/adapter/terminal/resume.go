@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/agentscreen"
 )
 
 // resumeEnv gives the programs in a pane a secret of the pane's own. Those that
@@ -18,6 +20,10 @@ import (
 //
 // floe runs none of these commands. An agent names its conversation in it.
 const resumeEnv = "OSC7577_TOKEN"
+
+// PaneOnly names the variables that are about the program in one pane alone, so that
+// they mean nothing to one that runs elsewhere.
+func PaneOnly() []string { return []string{resumeEnv, agentscreen.Env} }
 
 // resumeAge is how old, or how far ahead, a report may be.
 const resumeAge = time.Minute

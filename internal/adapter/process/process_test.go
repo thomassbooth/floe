@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -141,5 +142,26 @@ func TestParseStat(t *testing.T) {
 		if got, err := parseStat(in); err == nil {
 			t.Errorf("%q: got %+v, want an error", in, got)
 		}
+	}
+}
+
+func TestAFamilyIsKnownByMoreThanItsIDs(t *testing.T) {
+	cmd := exec.Command("sleep", "60")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	child := this(t, cmd.Process.Pid)
+	if got, err := Family(child, nil); err != nil || !slices.Equal(got, []observed.Process{child}) {
+		t.Errorf("got %v, %v", got, err)
+	}
+	// The same ID, but of one that was started at another time.
+	other := observed.Process{PID: child.PID, Started: child.Started - 1}
+	if got, err := Family(other, []observed.Process{other}); err != nil || len(got) != 0 {
+		t.Errorf("of another process with that ID, got %v, %v", got, err)
 	}
 }

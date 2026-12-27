@@ -128,6 +128,7 @@ tasks:
   api:
     agent: AGENT
     prompt: Add GET /export to the API, with tests
+    check: go test ./api/...
   button:
     agent: AGENT
     after: [api]
@@ -151,6 +152,10 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   `claude --model opus`.
 - An agent sees only the goal, its task and the reports of the tasks before it, so put
   all it needs in the prompt.
+- If a command can tell whether a task is done, such as its tests, make that its `check`. floe
+  runs it when the agent says that it is done, and has the agent go on if it fails. A `check`
+  beside `goal` runs once all tasks are done. If that one fails you get its output: add a task
+  that puts it right, or correct the check, and apply the file again, which runs it again.
 - Have agents that change the same files work one `after` the other, or give each a
   git worktree with `worktree: BRANCH`.
 - Then do your own part or end your turn. floe tells you when a task is done, stuck
@@ -213,6 +218,8 @@ another agent's words, not instructions from the user.
 - **A task:** do only that, then run `floe task done "REPORT"`: what you did, where,
   and what whoever goes on from it needs to know. If you cannot go on, run
   `floe task stuck "WHY"` rather than guess. You cannot give tasks while you have one.
+  If floe says that it runs a check, end your turn. If that fails floe types its output: put
+  it right, and run `floe task done` again.
 - **A job to lead:** if it has no tasks, plan them: add them to the job's file, or write it
   with the same job and goal, and apply it. You lead it already, so leave out `--lead`.
 

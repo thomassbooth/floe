@@ -91,6 +91,8 @@ func (s *Service) Run(ctx context.Context) error {
 			s.agentWork("reading the screens", s.reconcile.tick)
 		case <-s.jobs.due():
 			s.agentWork("minding their tasks", s.jobs.tick)
+		case <-s.jobs.checks.ended():
+			s.agentWork("hearing what came of a check", s.jobs.checked)
 		}
 		publishing := stage.Publish.Begin()
 		s.agentWork("showing them", s.followAgents)

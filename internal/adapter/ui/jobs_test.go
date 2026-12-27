@@ -432,3 +432,50 @@ func TestALeaderOfSeveralOpenJobsHasTheTasksOfAll(t *testing.T) {
 		t.Errorf("the sidebar is\n%s\nand with one job\n%s", got, sidebar)
 	}
 }
+
+func TestATaskWhoseCheckRunsShowsAsAtWork(t *testing.T) {
+	c, tasks := taskDay(t, 160, 40)
+	before := c.sidebarText()
+	button := strings.TrimSpace(c.lineWith("button "))
+	tasks[1].State, tasks[1].Since = domain.TaskChecking, sidebarNow.Add(-2*time.Minute)
+	c.tasks(tasks)
+	if after := c.sidebarText(); !slices.Equal(before, after) {
+		t.Errorf("the sidebar shows %q as\n%s", button, strings.Join(after, "\n"))
+	}
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	if text := c.text(); !strings.Contains(text, "checking, 2m") {
+		t.Errorf("the jobs tab:\n%s", text)
+	}
+}
+
+func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
+	c, tasks := taskDay(t, 160, 40)
+	for i := range tasks {
+		tasks[i].State, tasks[i].Begun = domain.TaskDone, tasks[i].Given
+	}
+	job := domain.Job{ID: 1, Name: "export", Goal: "Export it", Check: "make test", CheckState: domain.CheckRunning, Tasks: tasks}
+	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	if text := c.text(); !strings.Contains(text, "checking") || strings.Contains(c.bar(), "failed") {
+		t.Errorf("while it runs:\n%s", text)
+	}
+	job.CheckState, job.Failure = domain.CheckFailed, domain.CheckFailure{How: "with exit code 2", Output: "FAIL\tTestCSV"}
+	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
+	text := c.text()
+	for _, want := range []string{"check failed", "The check of export failed, with exit code 2: make test", "FAIL    TestCSV"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q:\n%s", want, text)
+		}
+	}
+	if bar := c.bar(); !strings.Contains(bar, "1 check failed") {
+		t.Errorf("the bar: %q", bar)
+	}
+	// With a leader it is not for the user.
+	job.Leader = domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}
+	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
+	if bar := c.bar(); strings.Contains(bar, "check failed") {
+		t.Errorf("the bar: %q", bar)
+	}
+}

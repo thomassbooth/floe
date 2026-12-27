@@ -164,6 +164,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   works on one it cannot give any.
 - `done` and `stuck` are about the task that the agent was last given. To end an
   older one that was stuck or stopped, name it: `floe task done --task api "On 8080"`.
+- If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
+  `checking` until it passes. If it fails, floe tells the agent, which goes on. Tasks given by hand have none.
 - One that comes to rest with its task open is reminded of it once. If it rests
   again, or its turn fails, it exits or its window closes, the task has
   `stopped`: floe cannot tell whether it is done. A task goes on while its agent
@@ -177,7 +179,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   minutes after someone typed there without sending it. If you began to type while the
   agent worked, the two minutes start when it comes to rest.
 - Tasks and reports are kept when floe restarts, the last 200 or so. Those not done
-  by then have stopped, and floe does not start them again by itself.
+  by then have stopped, and floe does not start them again by itself. Only a check that was
+  running runs again.
 
 This works with any agent that can run a command and that floe sees come to
 rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck, 5
@@ -207,7 +210,8 @@ floe job wait export               # until all of it is done, and print the repo
 floe job drop export               # forget it and its tasks
 ```
 
-`wait` ends as soon as a task is stuck or has stopped, with the same exit codes. If a job
+`wait` ends as soon as a task is stuck or has stopped, with the same exit codes, and with 5 if the job's
+own check failed. With `--json`, `check_failure` has how a check failed and the end of its output. If a job
 has a goal, each agent is told it along with its task.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,

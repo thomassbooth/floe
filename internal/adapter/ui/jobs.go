@@ -289,6 +289,8 @@ func (m Model) taskLook(t domain.Task, a domain.Agent) agentLook {
 		return agentLook{marker: failedMarker, color: th.Error}
 	case t.State == domain.TaskDone:
 		return agentLook{marker: doneMarker, color: th.Success}
+	case t.State == domain.TaskChecking:
+		return agentLook{marker: workingMarker, color: th.Accent}
 	case t.State == domain.TaskWaiting && a.State != domain.AgentWorking:
 		return agentLook{marker: idleMarker, color: th.BarDim}
 	}
@@ -303,7 +305,7 @@ func (m Model) taskSince(t domain.Task, a domain.Agent) time.Time {
 	switch {
 	case a.State == domain.AgentBlocked:
 		return a.Since
-	case t.State == domain.TaskWorking:
+	case t.State == domain.TaskWorking, t.State == domain.TaskChecking:
 		return t.Begun
 	}
 	return t.Since
@@ -373,6 +375,18 @@ func (m Model) allJobs() []jobAt {
 		)
 	})
 	return out
+}
+
+// failedChecks counts the jobs that are done but for their check, and that have no
+// leader to hear of it.
+func (m Model) failedChecks() int {
+	n := 0
+	for _, j := range m.allJobs() {
+		if j.FailedCheck() && j.Hearer().IsUser() {
+			n++
+		}
+	}
+	return n
 }
 
 func (m Model) stuckTasks() int {

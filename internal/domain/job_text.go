@@ -44,6 +44,9 @@ func (js *Jobs) Brief(t Task) string {
 		}
 		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.Name, quoted(first.Report, "floe task show "+shellQuote(first.Name)))
 	}
+	if t.Check != "" {
+		fmt.Fprintf(&b, "\nOnce you say that it is finished, floe runs this check, which has to pass:\n%s\n", t.Check)
+	}
 	b.WriteString("\n" + endings)
 	return b.String()
 }
@@ -55,6 +58,35 @@ If you cannot go on, run: floe task stuck "WHY"`
 func (js *Jobs) Reminder(t Task) string {
 	return fmt.Sprintf("[floe] Your task %q is still open. Go on with it if there is more to do; floe task show %s prints it.\n%s",
 		t.Name, shellQuote(t.Name), endings)
+}
+
+// checkFailed says how often the check of a task failed, and how it did last.
+func (t Task) checkFailed() string {
+	if t.Tries > 1 {
+		return fmt.Sprintf("its check failed %d times, the last time %s", t.Tries, t.Failure.How)
+	}
+	return "its check failed, " + t.Failure.How
+}
+
+// printed has the end of what a check that failed printed, marked as not floe's words.
+func (f CheckFailure) printed() string {
+	if f.Output == "" {
+		return "It printed nothing.\n"
+	}
+	return "The end of what it printed:\n> " + strings.ReplaceAll(f.Output, "\n", "\n> ") + "\n"
+}
+
+// Setback is what floe types into an agent whose task is not done, as its check failed.
+func (t Task) Setback() string {
+	left := fmt.Sprintf("You have %d tries left.", t.TriesLeft())
+	if t.TriesLeft() == 1 {
+		left = "This is the last try: if the check fails again, the task stops."
+	}
+	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. The check is:
+%s
+%s
+Put that right and say again that the task is finished, and floe runs the check again. %s
+%s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(), left, endings)
 }
 
 // Charge is what floe types into the agent that it opened to lead a job, for by.
@@ -86,12 +118,27 @@ Do not wait for them: end your turn, and floe tells you when a task is done, stu
 	return b.String()
 }
 
-// Outcome is what the leader is told once all of a job is done.
+// CheckReport says how the job's check failed, for whoever is to put that right.
+func (j Job) CheckReport() string {
+	return fmt.Sprintf("the check of the job %q failed, %s. The check is:\n%s\n%s", j.Name, j.Failure.How, j.Check, j.Failure.printed())
+}
+
+// Outcome is what the leader is told once all tasks of a job are done, and its check ran.
 func (j Job) Outcome() string {
-	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d. Its goal is:
+	if j.FailedCheck() {
+		return fmt.Sprintf(`All tasks of the job %q are done, but %s
+The job is not done until its check passes. Decide what to do: add a task that puts it right, under a new name, to the job's file and run floe job apply again, or correct the check there if that is what is wrong. floe then runs it again, once all tasks are done. The job's goal is:
+%s`,
+			j.Name, j.CheckReport(), j.Goal)
+	}
+	passed := ""
+	if j.CheckState == CheckOver && j.CheckID != 0 {
+		passed = ", and its check passed"
+	}
+	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d%s. Its goal is:
 %s
 Judge whether that is met, and report to the user. If something is missing, add a task for it under a new name to the job's file and run floe job apply again: what is done stays done.`,
-		j.Name, j.Done(), len(j.Tasks), j.Goal)
+		j.Name, j.Done(), len(j.Tasks), passed, j.Goal)
 }
 
 // told is how a leader is told of a task: one of a job with a name need not be from it.
@@ -124,6 +171,9 @@ func (js *Jobs) Tidings(news []Task, finished []Job) string {
 			fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", js.told(t), quoted(t.Report, more), shellQuote(t.Agent.Target()))
 		default:
 			fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", js.told(t), strings.TrimSuffix(t.Report, "."))
+			if t.Failure.Failed() {
+				b.WriteString(t.Failure.printed())
+			}
 		}
 		for _, o := range js.tasks {
 			if t.State != TaskDone && slices.Contains(o.After, t.ID) && o.State == TaskWaiting {
@@ -143,6 +193,9 @@ func (js *Jobs) Tidings(news []Task, finished []Job) string {
 			which = fmt.Sprintf("tasks of the job %q", job.Name)
 		}
 		fmt.Fprintf(&b, "\n%d of the %d %s are done.", job.Done(), len(job.Tasks), which)
+		if job.Checking() {
+			b.WriteString(" The job is once its check passes: floe runs that now, and tells you what comes of it.")
+		}
 	}
 	for i, j := range finished {
 		if i > 0 || len(news) > 0 {

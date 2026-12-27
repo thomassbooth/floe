@@ -18,17 +18,19 @@ const (
 	TaskWaiting TaskState = iota
 	// TaskWorking is a task its agent has been given.
 	TaskWorking
+	// TaskChecking is one whose agent says it is done, while its check runs.
+	TaskChecking
 	// TaskStuck is one whose agent says it cannot go on.
 	TaskStuck
 	// TaskStopped is one that ended without its agent saying it is done. Floe
 	// does not know that it is, so nothing that waits for it goes on.
 	TaskStopped
-	// TaskDone is one whose agent says it is done.
+	// TaskDone is one whose agent says it is done, and whose check passed if it has one.
 	TaskDone
 )
 
 var taskStates = map[TaskState]string{
-	TaskWaiting: "waiting", TaskWorking: "working", TaskStuck: "stuck", TaskStopped: "stopped", TaskDone: "done",
+	TaskWaiting: "waiting", TaskWorking: "working", TaskChecking: "checking", TaskStuck: "stuck", TaskStopped: "stopped", TaskDone: "done",
 }
 
 func (s TaskState) String() string { return taskStates[s] }
@@ -43,7 +45,8 @@ func ParseTaskState(s string) (TaskState, error) {
 	return 0, fmt.Errorf("unknown task state %q", s)
 }
 
-// Task is one agent's part of a job. The agent says itself when it is done.
+// Task is one agent's part of a job. The agent says itself when it is done, and a check
+// can have to agree.
 type Task struct {
 	ID   TaskID
 	Name string
@@ -57,24 +60,33 @@ type Task struct {
 	// After has the tasks that have to be done first. It is never changed in place, as
 	// copies of a task share it.
 	After []TaskID
-	// Command, Worktree and Dir are how and where Agent was started, if a job file
-	// said so: the program and its arguments, the branch or "", and the folder.
+	// Command and Worktree are how Agent was started, if a job file said so: the program
+	// and its arguments, and the branch or "".
 	Command  []string
 	Worktree string
-	Dir      string
+	// Dir is the folder that the agent works in, or "" if that is not known.
+	Dir string
 	// Check is a shell command that has to pass before the task is done, or "", and
-	// Retry is how often to try again. Nothing acts on either yet.
+	// Retry is how often to try again.
 	Check string
 	Retry Retry
-	State TaskState
+	// CheckID is the run of Check that a task that is checked waits for.
+	CheckID CheckID
+	// Tries counts how often the task was tried and failed, which Retry limits.
+	Tries int
+	// Failure is how the check last failed, if it has not passed since.
+	Failure CheckFailure
+	// Untold is set until the agent of a task that it works on again knows of Failure.
+	Untold bool
+	State  TaskState
 	// Since is when the task came to its State.
 	Since time.Time
 	// Given is when the task was given.
 	Given time.Time
 	// Begun is when the agent was given the task, or zero.
 	Begun time.Time
-	// Report is what the agent said once it was done or stuck, or why the task
-	// stopped.
+	// Report is what the agent said once it was done, also while that is checked, or
+	// stuck, or why the task stopped.
 	Report string
 	// Reminded is set once the agent was told that the task is still open.
 	Reminded bool

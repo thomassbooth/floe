@@ -92,6 +92,7 @@ tasks:
   api:
     agent: codex
     prompt: Add GET /export to the API, with tests
+    check: go test ./api/...
   button:
     agent: claude --model opus
     after: [api]
@@ -102,6 +103,7 @@ tasks:
 floe job apply export.yaml
 ```
 
+A `check` has to pass before a task is done: if it fails, its agent gets the output and goes on.
 With `leader: claude` in place of the tasks, floe opens that agent and it plans them.
 [Job files](docs/jobs.md) has the rest, and tasks can be given
 [one by one](docs/scripting.md#jobs-and-tasks) too.
