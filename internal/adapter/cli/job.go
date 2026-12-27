@@ -21,6 +21,15 @@ one, which goes by the name of the agent's window. A job of tasks that you
 gave yourself has no leader, and is called "you".
 
 Commands:
+  apply FILE [--lead] [--session S]
+        begin the job that FILE describes, or - for standard input: open an
+        agent for each task, behind the focused window, and hand each its
+        task once those it comes after are done. --lead makes the agent in
+        this window the job's leader, rather than one that the file names.
+        If a job of that name is not done, this updates it: tasks that are
+        new are added, those that wait are changed, and those no longer in
+        FILE stay. One that has begun cannot change. Either all of it is
+        done or, if anything is wrong, nothing
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one
@@ -36,6 +45,25 @@ Commands:
         with what they have begun
   help  show this help
 
+A job file is YAML:
+
+  job: csv-export
+  goal: People can download any report as CSV
+  tasks:
+    api:
+      agent: codex                 # the command that starts the agent
+      prompt: Add GET /export to the API, with tests
+      worktree: csv-api            # optional: a branch, for a git worktree
+    button:
+      agent: claude --model opus
+      after: [api]                 # optional: tasks to be done first
+      prompt: |
+        Add an export button to the report page that calls GET /export.
+
+With "leader: COMMAND" in place of --lead, floe opens that agent to lead the
+job, and the tasks can be left for it to plan. All of the format is in
+https://github.com/thomassbooth/floe/blob/main/docs/jobs.md
+
 A task was once called a job, so give, done and stuck still work here as they
 do for floe task, with --job for its --task. If a task is called JOB, show, wait
 and drop take that, unless a job was given that name, rather than its leader's
@@ -49,6 +77,7 @@ func (a *App) runJob(args []string) error {
 		"give":  func(args []string) error { return a.giveTask("job", args) },
 		"done":  func(args []string) error { return a.endTask("job", domain.TaskDone, args) },
 		"stuck": func(args []string) error { return a.endTask("job", domain.TaskStuck, args) },
+		"apply": a.applyJob,
 		"list":  a.listJobs,
 		"show":  a.showJob,
 		"wait": func(args []string) error {
@@ -69,6 +98,9 @@ type jobJSON struct {
 	Name   string `json:"name"`
 	Goal   string `json:"goal,omitempty"`
 	Status string `json:"status"`
+	// Check and Dir are of a job from a file.
+	Check string `json:"check,omitempty"`
+	Dir   string `json:"dir,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
 	Leader       string     `json:"leader,omitempty"`
@@ -78,7 +110,7 @@ type jobJSON struct {
 
 func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 	out := jobJSON{
-		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(),
+		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Check: j.Check, Dir: j.Dir,
 		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{},
 	}
 	for _, t := range j.Tasks {

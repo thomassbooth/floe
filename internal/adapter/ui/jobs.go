@@ -79,7 +79,9 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 	}
 
 	var tasks []domain.Task
-	newest := make(map[domain.PaneID]domain.Job)
+	// jobOf has what each agent leads: all of its open jobs taken together, or else the
+	// one it led last.
+	jobOf := make(map[domain.PaneID]domain.Job)
 	key := domain.PaneID(0)
 	for _, j := range all {
 		if len(j.Tasks) == 0 {
@@ -98,9 +100,13 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 			agents[lead] = placedAgent{window: domain.WindowView{Title: j.Leader.Name, Minimized: true}, session: agents[j.Tasks[i].Agent.Pane].session}
 			order = append(order, lead)
 		}
-		// An agent can lead several, and those that are over matter less.
-		if old, ok := newest[lead]; !ok || old.Settled() || !j.Settled() {
-			newest[lead] = j
+		old, ok := jobOf[lead]
+		switch {
+		case !ok || old.Settled():
+			jobOf[lead] = j
+		case !j.Settled():
+			old.Tasks = slices.Concat(old.Tasks, j.Tasks)
+			jobOf[lead] = old
 		}
 	}
 	// led are the tasks to show, each with the key in agents of who leads it.
@@ -109,7 +115,7 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 		lead domain.PaneID
 	}
 	var led []ledTask
-	for lead, j := range newest {
+	for lead, j := range jobOf {
 		for _, t := range currentTasks(j.Tasks) {
 			_, here := agents[t.Agent.Pane]
 			switch {
@@ -163,7 +169,7 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 		root := place(pane)
 		below := allBelow(helpers, pane)
 		if len(below) > 0 {
-			job := newest[pane]
+			job := jobOf[pane]
 			root.at.leads, root.at.over = true, job.Settled()
 			if len(job.Tasks) > 0 {
 				root.at.count = countDone(job)

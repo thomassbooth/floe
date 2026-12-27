@@ -419,3 +419,16 @@ func TestAJobWithANameAndAGoal(t *testing.T) {
 		t.Errorf("a job without tasks has nothing to list:\n%s", text)
 	}
 }
+
+func TestALeaderOfSeveralOpenJobsHasTheTasksOfAll(t *testing.T) {
+	c, tasks := taskDay(t, 160, 40)
+	sidebar := strings.Join(c.sidebarText(), "\n")
+	leader := domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}
+	c.event(domain.JobsChanged{Jobs: []domain.Job{
+		{ID: 1, Name: "csv-export", Goal: "x", Leader: leader, Tasks: tasks[:2]},
+		{ID: 2, Leader: leader, Tasks: tasks[2:]},
+	}})
+	if got := strings.Join(c.sidebarText(), "\n"); got != sidebar {
+		t.Errorf("the sidebar is\n%s\nand with one job\n%s", got, sidebar)
+	}
+}

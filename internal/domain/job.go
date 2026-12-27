@@ -51,6 +51,12 @@ type Job struct {
 	// Leader is the agent that hears what comes of the tasks. It is zero for a job
 	// without one, of which the user hears. The job outlives the leader's window.
 	Leader Party
+	// Check is a shell command to run once all tasks are done, or "". Nothing runs it yet.
+	Check string
+	// Dir is the folder that a job with a name was begun in, or "".
+	Dir string
+	// Told is set once the leader knows that all of a job with a name is done.
+	Told bool
 	// Tasks are in the order they were given.
 	Tasks []Task
 }
@@ -77,6 +83,9 @@ func (j Job) Done() int {
 	return n
 }
 
+// AllDone reports whether there are tasks and each is done.
+func (j Job) AllDone() bool { return len(j.Tasks) > 0 && j.Done() == len(j.Tasks) }
+
 // Settled reports whether every task is.
 func (j Job) Settled() bool {
 	return !slices.ContainsFunc(j.Tasks, func(t Task) bool { return !t.Settled(j.Leader) })
@@ -85,7 +94,7 @@ func (j Job) Settled() bool {
 // Ended reports whether whoever waits for the job should hear of it: all of it is
 // done, or a task is stuck or stopped, so that it does not get there by itself.
 func (j Job) Ended() bool {
-	return len(j.Tasks) > 0 && j.Done() == len(j.Tasks) ||
+	return j.AllDone() ||
 		slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.State == TaskStuck || t.State == TaskStopped })
 }
 
@@ -167,7 +176,8 @@ func (js *Jobs) Leader(t Task) Party {
 
 // Open reports whether there is any task that something is still to come of.
 func (js *Jobs) Open() bool {
-	return slices.ContainsFunc(js.tasks, func(t Task) bool { return !t.Over() || !t.Heard && js.Leader(t).Pane != 0 })
+	return slices.ContainsFunc(js.tasks, func(t Task) bool { return !t.Over() || !t.Heard && js.Leader(t).Pane != 0 }) ||
+		slices.ContainsFunc(js.jobs, func(j Job) bool { return j.Leader.Pane != 0 && len(js.Finished(j.Leader.Pane)) > 0 })
 }
 
 // Restore replaces all jobs with those of an earlier run. What was not over
@@ -180,6 +190,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 			t.Job = j.ID
 			js.tasks = append(js.tasks, t)
 		}
+		j.Told = j.AllDone()
 		j.Tasks = nil
 		js.jobs = append(js.jobs, j)
 	}
@@ -242,6 +253,9 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 		}
 	}
 	t.Job = js.home(giver, old)
+	if replaces {
+		t.Check, t.Retry = old.Check, old.Retry
+	}
 	js.lastTask++
 	t.ID, t.State, t.Since, t.Begun = js.lastTask, TaskWaiting, now, time.Time{}
 	t.Given = now
@@ -632,6 +646,29 @@ func (js *Jobs) News(pane PaneID) []Task {
 	return out
 }
 
+// Finished returns the jobs with a name that the agent in pane leads and has yet to be
+// told are all done.
+func (js *Jobs) Finished(pane PaneID) []Job {
+	var out []Job
+	for _, j := range js.jobs {
+		if j.Name == "" || j.Told || j.Leader.Pane != pane {
+			continue
+		}
+		if j = js.whole(j); j.AllDone() {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// Tell says that the leader of a job knows that it is all done, if it still is.
+func (js *Jobs) Tell(id JobID) {
+	if j, ok := js.Job(id); !ok || !j.AllDone() {
+		return
+	}
+	js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == id })].Told = true
+}
+
 // Rename has the parties called what call says their windows are called now.
 func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 	rename := func(p *Party) {
@@ -665,11 +702,16 @@ func (js *Jobs) Closed(pane PaneID, now time.Time) {
 }
 
 // prune forgets the oldest tasks that are over and that nothing waits for, and any
-// job whose last task that was.
+// job whose last task that was. An open job with a name keeps them, as applying its
+// file again would begin them anew.
 func (js *Jobs) prune() {
+	kept := make(map[JobID]bool)
+	for _, j := range js.jobs {
+		kept[j.ID] = j.Name != "" && !js.whole(j).AllDone()
+	}
 	for i := 0; len(js.tasks) > maxTasks && i < len(js.tasks); {
 		t := js.tasks[i]
-		if !t.Over() || slices.ContainsFunc(js.tasks, func(o Task) bool { return slices.Contains(o.After, t.ID) && !o.Over() }) {
+		if !t.Over() || kept[t.Job] || slices.ContainsFunc(js.tasks, func(o Task) bool { return slices.Contains(o.After, t.ID) && !o.Over() }) {
 			i++
 			continue
 		}

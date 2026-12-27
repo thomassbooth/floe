@@ -107,7 +107,7 @@ flowchart TB
 
     cmd --> ui & cli & remote & service & domain & queue & stage
     cmd --> terminal & store & settings & socket & machines & ssh & release & opener & process & profile
-    cli --> hooks & worktree & process & script & observe & input & domain & harness & observed & agent & stage
+    cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
     machines --> remote & ssh & release & settings & atomicfile & domain
@@ -859,6 +859,17 @@ the end of a turn said, so it holds for any harness.
   has no name of its own, and `Job.Title` is what its leader's window is called now.
   What a leader gives once all of that is settled is something new, unless a task from before comes back (`Jobs.regroup`). A job with a name
   also stays without tasks, and keeps a task that is given again.
+- `floe job apply` sends one `ApplyJob` with the whole `JobSpec`. `Jobs.Plan`
+  (`domain/job_apply.go`) says what that comes to, or refuses it, and `Jobs.Apply` does it. The
+  client asks with `DryRun` first, as only it can find programs and make worktrees, and does so
+  just for the agents that the plan opens. `service/apply.go` then opens their windows and waits,
+  without holding up the actor, for `NoticeStarted` from each. Only then is there a job, if the plan
+  is still the same. If one does not start, those opened are closed, and the client removes the
+  worktrees it made.
+- The leader of a job with a name is told once that all of it is done (`Job.Told`), apart from
+  the news of its last task, which it may have heard by waiting for it.
+- A task keeps what its file says of `check` and `retry`, and the command, branch and folder of its
+  agent. A job keeps its `check` and folder. Nothing acts on checks and retries yet.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a task being done, so only the agent's word
@@ -869,7 +880,7 @@ the end of a turn said, so it holds for any harness.
   in the sidebar and `ui/joblist.go` is the
   tab of `ctrl+b w`. A window
   remembers the leader of its agent (`Window.Leader`), also over a restart. That is only
-  ever assigned (`Server.Assign`), by `floe agent start --helper` or with a task, and never
+  ever assigned (`Server.Assign`), by `floe agent start --helper`, with a task or with a job from a file, and never
   worked out from who started whom: whoever is asked to start an orchestrator is not whom
   it works for. The sidebar goes by nothing else, for as long as both have a window.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found

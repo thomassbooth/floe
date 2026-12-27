@@ -177,9 +177,21 @@ This works with any agent that can run a command and that floe sees come to
 rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck, 5
 if it stopped and 3 if it was dropped.
 
+With a [job file](jobs.md) you say it all at once: the goal, the tasks, what comes after
+what and which agents do them. floe opens the agents and hands out the tasks:
+
+```sh
+floe job apply export.yaml         # begin it, or update it if it is not done
+floe job apply export.yaml --lead  # the agent that runs this leads the job
+```
+
+`apply` prints the job with the window of each agent, and exits with 1 without having done
+anything if any of it cannot be.
+
 Tasks make up a job. The tasks that an agent gives are one job, which it leads, until all
 of them are over: what it gives then begins a new one. Such a job goes by the name of the
-agent's window. Those you give yourself are a job without a leader, called `you`.
+agent's window. Those you give yourself are a job without a leader, called `you`. A job from
+a file has the name and the leader that the file gives it.
 
 ```sh
 floe job list                      # who leads each, how much is done and what needs someone

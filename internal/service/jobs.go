@@ -264,6 +264,10 @@ func (s *jobService) answerJob(w jobWait, now bool) bool {
 		for _, t := range j.Tasks {
 			s.heard(w, t)
 		}
+		if w.from != 0 && w.from == j.Leader.Pane {
+			s.jobs.Tell(j.ID)
+			s.changed = true
+		}
 	}
 	w.reply(domain.Result{Jobs: s.shown(j)})
 	return true
@@ -373,6 +377,12 @@ func (s *jobService) refresh() {
 		}
 		if pane := t.Agent.Pane; pane != 0 && t.State == domain.TaskWaiting {
 			s.hand(pane)
+		}
+	}
+	for _, j := range s.jobs.List() {
+		if pane := j.Leader.Pane; pane != 0 && !seen[pane] && len(s.jobs.Finished(pane)) > 0 {
+			seen[pane] = true
+			s.tell(pane)
 		}
 	}
 }
@@ -536,10 +546,13 @@ func (s *jobService) tell(pane domain.PaneID) {
 		return
 	}
 	s.list()
-	news := s.jobs.News(pane)
-	s.send(pane, s.jobs.Tidings(news), func() {
+	news, finished := s.jobs.News(pane), s.jobs.Finished(pane)
+	s.send(pane, s.jobs.Tidings(news, finished), func() {
 		for _, t := range news {
 			s.jobs.Hear(t.ID, t.Since)
+		}
+		for _, j := range finished {
+			s.jobs.Tell(j.ID)
 		}
 	}, nil)
 }

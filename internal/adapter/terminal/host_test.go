@@ -551,3 +551,21 @@ func TestASlowDirectoryDoesNotHoldUpTheWatcher(t *testing.T) {
 		t.Fatalf("the agent is in %q, want %q", s.path, real)
 	}
 }
+
+func TestHostTellsThatAProgramRuns(t *testing.T) {
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case <-h.Notices():
+			for _, n := range h.TakeNotices() {
+				if n.Pane == 1 && n.Kind == domain.NoticeStarted {
+					return
+				}
+			}
+		case <-timeout:
+			t.Fatal("never told that the shell runs")
+		}
+	}
+}

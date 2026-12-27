@@ -470,10 +470,14 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 		rest = append(rest, "The goal of "+t.job.Title()+": "+oneLine(goal))
 	}
 	if lead := t.job.Leader.Name; !t.job.Leader.IsUser() {
-		says := lead + " gave this task."
-		if t.Heard && t.State != domain.TaskWorking && t.State != domain.TaskWaiting {
-			says = lead + " gave this task, and has been told."
+		says := lead + " gave this task"
+		if t.job.Name != "" {
+			says = lead + " leads this job"
 		}
+		if t.Heard && t.State != domain.TaskWorking && t.State != domain.TaskWaiting {
+			says += ", and has been told"
+		}
+		says += "."
 		rest = append(rest, says)
 	}
 	add(quiet, strings.Join(rest, "\n"))

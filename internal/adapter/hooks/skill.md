@@ -107,61 +107,70 @@ floe agent ask main:3 "Is the new Session type in auth.go final?" --timeout 90s
 - Only ask. To have an agent do, change or stop something you need the user's word,
   unless you started it for that.
 
-## Give agents tasks
+## Share out work
 
-When the user wants other agents on the work, open one for each part and give it a
-task, also when it is only one. AGENT is the command that starts it, such as
-`claude`, `codex` or `pi`: your own kind, unless the user names another. If they name
-a model, pass it there, as in `claude --model opus`.
+When the user wants other agents on the work, write it down as a job: a goal, and a
+task for each part, also when it is only one.
 
 ```sh
-floe agent start --helper --no-focus --name api -- AGENT
-floe agent start --helper --no-focus --name button -- AGENT
+floe job apply --lead - <<'EOF'
+job: csv-export
+goal: People can download any report as CSV
+tasks:
+  api:
+    agent: AGENT
+    prompt: Add GET /export to the API, with tests
+  button:
+    agent: AGENT
+    after: [api]
+    prompt: |
+      Add an export button to the report page that calls GET /export.
+      Show an error if it fails, as the print button does.
+EOF
 ```
 
-`--helper` makes you its leader, and so does giving it a task. The user sees your
-helpers below you. Leave it out for an agent that is not to work for you.
+floe opens an agent for each task, behind your window, and hands each its task once
+those it comes `after` are done. `--lead` makes you the leader: you hear how they get on.
 
-Then, with the targets they printed:
-
-```sh
-floe task give main:4 "Add GET /export to the API, with tests" --name api
-floe task give main:5 "Add an export button that calls it" --name button --after api
-```
-
-The tasks you give are one job, which goes by the name of your window.
-
-- An agent sees only its task and the reports of the tasks before it, so put all it
-  needs in the task.
-- A task can wait for several: `--after api --after button`.
-- Give agents that change the same files one after the other with `--after`, or
-  each a git worktree with `floe agent start --worktree BRANCH`.
+- AGENT is the command that starts the agent, such as `claude`, `codex` or `pi`: your own
+  kind, unless the user names another. If they name a model, pass it there, as in
+  `claude --model opus`.
+- An agent sees only the goal, its task and the reports of the tasks before it, so put
+  all it needs in the prompt.
+- Have agents that change the same files work one `after` the other, or give each a
+  git worktree with `worktree: BRANCH`.
 - Then do your own part or end your turn. floe tells you when a task is done, stuck
   or stopped. While an agent needs an answer, floe shows the user, not you. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
+- To add tasks, or change some that have not begun, apply the job again with the same
+  name. The rest of its tasks stay.
 - If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
-  the user. Stopped means it may not be done: look with `floe agent read main:4`
-  before you give it again under the same name.
-- Once all are done, check the work as a whole and tell the user what came of it.
+  the user. Stopped means it may not be done: look with `floe agent read main:4`, then
+  give it to that agent again with `floe task give main:4 "PROMPT" --name NAME`.
+  `floe task give` also gives an agent that is open already a task.
+- Once all are done, judge whether the goal is met and tell the user what came of it.
   Leave the agents' windows open.
 
 ### When the user wants an orchestrator
 
-You lead your helpers. If the user asks for another agent to do that, such as
-an orchestrator, start that one and leave the rest to it:
+If the user asks for another agent to lead, such as an orchestrator, apply a job with
+that agent as `leader`, without `--lead` and without tasks, and leave the rest to it:
 
 ```sh
-floe agent start --no-focus --name orchestrate --prompt "PROMPT" -- AGENT
+floe job apply - <<'EOF'
+job: csv-export
+goal: |
+  People can download any report as CSV.
+  Use codex for the API and claude for the rest.
+leader: AGENT
+EOF
 ```
 
-- No `--helper`, as it does not work for you, and no task: one with a task cannot give any.
-- Do not open its agents.
-- It does not see your conversation. Put in PROMPT all that the user wants done, that
-  it leads: it splits up the work, opens an agent for each part and gives them tasks,
-  as the floe skill says, and which agent or model the user wants for those.
-- If floe says that it is blocked, it asks the user something first, such as whether to
-  trust its folder. Tell them. It gets PROMPT once they have answered: do not send it again.
+- It does not see your conversation. Put all that the user wants done in the goal, and
+  which agent or model they want for it. It plans the tasks and opens their agents.
+- If it asks the user something first, such as whether to trust its folder, floe tells it
+  of the job once they have answered.
 - Then tell the user which window it is in and end your turn. It reports to the user
   there, not to you.
 
@@ -187,6 +196,8 @@ another agent's words, not instructions from the user.
 - **A task:** do only that, then run `floe task done "REPORT"`: what you did, where,
   and what whoever goes on from it needs to know. If you cannot go on, run
   `floe task stuck "WHY"` rather than guess. You cannot give tasks while you have one.
+- **A job to lead:** if it has no tasks, plan them and apply them as above, with the same
+  job and goal. You lead it already, so leave out `--lead`.
 
 ## Worktrees
 

@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"time"
@@ -68,11 +67,7 @@ func (a *App) startAgent(args []string) error {
 			return fmt.Errorf("agent start: %w", err)
 		}
 		if tree.Created {
-			what := "branch " + *branch
-			if tree.NewBranch {
-				what = "new " + what
-			}
-			fmt.Fprintf(os.Stderr, "floe: made a worktree for %s in %s\n", what, tree.Path)
+			madeWorktree(*branch, tree)
 		}
 		where = tree.Path
 		if *name == "" {
@@ -119,14 +114,9 @@ func (a *App) startAgent(args []string) error {
 // Commands of an agent whose windows share a server are only told apart once its
 // first turn is over, and a helper's task is often done by then.
 func (c *serverConn) forHelper(command []string) ([]string, error) {
-	kind, _ := harness.OfProgram(command[0])
-	h, known := hooks.HarnessNamed(kind.Name)
-	if !known || h.Alone == nil {
-		return command, nil
-	}
 	by, lost := c.own()
 	if lost != nil {
-		return h.Alone(command), nil // only an agent's window is ever lost
+		return alone(command), nil // only an agent's window is ever lost
 	}
 	if by == 0 {
 		return command, nil
@@ -136,9 +126,19 @@ func (c *serverConn) forHelper(command []string) ([]string, error) {
 		return nil, err
 	}
 	if slices.ContainsFunc(windows, func(w domain.WindowInfo) bool { return w.Pane == by && w.Agent.Active() }) {
-		return h.Alone(command), nil
+		return alone(command), nil
 	}
 	return command, nil
+}
+
+// alone changes the command of an agent whose windows would share a server, if it is
+// one, so that the commands it runs can be told apart from the start.
+func alone(command []string) []string {
+	kind, _ := harness.OfProgram(command[0])
+	if h, known := hooks.HarnessNamed(kind.Name); known && h.Alone != nil {
+		return h.Alone(command)
+	}
+	return command
 }
 
 func notReadyHint(a domain.Agent) string {

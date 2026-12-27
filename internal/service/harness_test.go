@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -20,9 +21,11 @@ type fakeHost struct {
 	keys     map[domain.PaneID][]domain.Key
 	pastes   map[domain.PaneID][]string
 	spawnErr error
-	exited   chan domain.PaneExit
-	changed  chan struct{}
-	dirty    []domain.PaneID
+	// broken is a program that cannot start.
+	broken  string
+	exited  chan domain.PaneExit
+	changed chan struct{}
+	dirty   []domain.PaneID
 
 	mice      map[domain.PaneID][]domain.MouseEvent
 	spawnDirs map[domain.PaneID]string
@@ -77,12 +80,23 @@ func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like do
 		h.exited <- domain.PaneExit{Pane: id, Err: h.spawnErr}
 		return
 	}
+	if h.broken != "" && !prog.IsShell() && prog.Args[0] == h.broken {
+		h.exited <- domain.PaneExit{Pane: id, Err: errors.New("no such program")}
+		return
+	}
 	if dir == "" && like != 0 {
 		dir = fmt.Sprintf("/dir/of/%d", like)
 	}
 	h.sizes[id] = size
 	h.spawnDirs[id] = dir
 	h.programs[id] = prog
+	h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})
+}
+
+func (h *fakeHost) failing(program string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.broken = program
 }
 
 func (h *fakeHost) Resume(id domain.PaneID, c domain.Conversation) {

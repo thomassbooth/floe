@@ -55,6 +55,15 @@ type Task struct {
 	// After has the tasks that have to be done first. It is never changed in place, as
 	// copies of a task share it.
 	After []TaskID
+	// Command, Worktree and Dir are how and where Agent was started, if a job file
+	// said so: the program and its arguments, the branch or "", and the folder.
+	Command  []string
+	Worktree string
+	Dir      string
+	// Check is a shell command that has to pass before the task is done, or "", and
+	// Retry is how often to try again. Nothing acts on either yet.
+	Check string
+	Retry Retry
 	State TaskState
 	// Since is when the task came to its State.
 	Since time.Time

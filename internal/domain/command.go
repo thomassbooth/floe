@@ -66,6 +66,8 @@ type Result struct {
 	Jobs []Job
 	// Task answers a command about a task.
 	Task *Task
+	// Plan answers ApplyJob with what that comes to, or came to.
+	Plan *JobPlan
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -419,6 +421,35 @@ type GiveTask struct {
 	From   PaneID
 }
 
+// ApplyJob begins the job that Spec describes, or updates the open one of that name,
+// as Jobs.Plan says: all of it or nothing. It opens a window for each agent that it
+// takes, behind the focused one, and answers once their programs run.
+type ApplyJob struct {
+	Spec JobSpec
+	// From is the pane it came from, and Lead has the agent there lead the job.
+	From PaneID
+	Lead bool
+	// Session is where the windows open, or 0 for From's, else the one used last.
+	Session SessionID
+	// DryRun only answers with the plan, and the job as it is if there is one, so that whoever applies it knows which
+	// programs and folders it takes.
+	DryRun bool
+	// Dir is the folder of a job that begins.
+	Dir string
+	// Env is the environment of all agents.
+	Env []string
+	// Leader and Agents, by the names of their tasks, are those that the plan opens.
+	Leader AgentStart
+	Agents map[string]AgentStart
+}
+
+// AgentStart is how to start an agent for a job.
+type AgentStart struct {
+	// Args is as in Program, and need not be quite what the job's file says.
+	Args []string
+	Dir  string
+}
+
 // EndTask says that the agent in pane From is done with its task or, with State
 // TaskStuck, that it cannot go on.
 type EndTask struct {
@@ -526,6 +557,7 @@ func (Watch) command()            {}
 func (AnswerAgent) command()      {}
 func (AnswerPassed) command()     {}
 func (GiveTask) command()         {}
+func (ApplyJob) command()         {}
 func (EndTask) command()          {}
 func (ShowTask) command()         {}
 func (DropTask) command()         {}

@@ -118,3 +118,26 @@ func git(dir string, args ...string) (string, error) {
 	}
 	return stdout.String(), nil
 }
+
+// Undo removes a worktree that Ensure made, and its branch if that was new too. One
+// that was there before is left alone, and so is work in it that is not committed.
+func Undo(from, branch string, made Result) error {
+	if !made.Created {
+		return nil
+	}
+	if _, err := os.Stat(made.Path); err == nil {
+		if _, err := git(from, "worktree", "remove", made.Path); err != nil {
+			return err
+		}
+		// Only goes if nothing else is in it.
+		_ = os.Remove(filepath.Dir(made.Path))
+	}
+	if !made.NewBranch {
+		return nil
+	}
+	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return nil
+	}
+	_, err := git(from, "branch", "--quiet", "-d", branch)
+	return err
+}

@@ -42,6 +42,7 @@ func (s *Service) Run(ctx context.Context) error {
 	defer s.replies.stop()
 	defer s.prompts.stop()
 	defer s.jobs.stop()
+	defer s.refuseOpening()
 	s.persist.restore()
 	s.jobs.restore(s.persist.loadJobs())
 	for !s.lifecycle.done() {
@@ -158,6 +159,12 @@ func (s *Service) handle(req request) {
 					return
 				}
 				s.prompts.start(req.client, c, reply)
+			})
+			return
+		case domain.ApplyJob:
+			// Its result comes once the agents it opens run.
+			s.agentRequest("applying a job", req, func(reply func(domain.Result)) {
+				s.applyJob(c, reply)
 			})
 			return
 		case domain.ShowTask:
@@ -493,6 +500,8 @@ func (s *Service) refreshArea(id domain.SessionID) {
 }
 
 func (s *Service) paneExited(exit domain.PaneExit) {
+	// Last, once the window is gone.
+	defer s.openedExited(exit)
 	s.activity.forget(exit.Pane)
 	s.agents.forget(exit.Pane)
 	s.reconcile.forget(exit.Pane)
@@ -556,6 +565,8 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			if s.windows.retitle(sess, n.Pane, n.Text) {
 				s.markDirty(sess.ID())
 			}
+		case domain.NoticeStarted:
+			s.paneStarted(n.Pane)
 		case domain.NoticeBell:
 			if sess.MarkBell(n.Pane) {
 				s.markDirty(sess.ID())

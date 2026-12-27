@@ -36,6 +36,8 @@ type (
 		Goal string `json:"goal,omitempty"`
 		// Leader is missing for a job without one.
 		Leader *fileParty `json:"leader,omitempty"`
+		Check  string     `json:"check,omitempty"`
+		Dir    string     `json:"dir,omitempty"`
 		Tasks  []fileTask `json:"tasks"`
 	}
 	fileTask struct {
@@ -49,6 +51,12 @@ type (
 		Given  time.Time       `json:"given,omitzero"`
 		Begun  time.Time       `json:"begun,omitzero"`
 		Report string          `json:"report,omitempty"`
+		// The rest are of a task from a job file. Retry is missing if that left it out.
+		Command  []string `json:"command,omitempty"`
+		Worktree string   `json:"worktree,omitempty"`
+		Dir      string   `json:"dir,omitempty"`
+		Check    string   `json:"check,omitempty"`
+		Retry    *int     `json:"retry,omitempty"`
 	}
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
@@ -87,10 +95,15 @@ func (p *fileParty) leader() domain.Party {
 
 func (t fileTask) domain() (domain.Task, error) {
 	state, err := domain.ParseTaskState(t.State)
+	var retry domain.Retry
+	if t.Retry != nil {
+		retry = domain.Retry{Set: true, Times: *t.Retry}
+	}
 	return domain.Task{
 		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
+		Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
 	}, err
 }
 
@@ -125,7 +138,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 	}
 	jobs := make([]domain.Job, len(d.Jobs))
 	for i, j := range d.Jobs {
-		jobs[i] = domain.Job{ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader()}
+		jobs[i] = domain.Job{ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Check: j.Check, Dir: j.Dir}
 		for _, t := range j.Tasks {
 			task, err := t.domain()
 			if err != nil {
@@ -142,12 +155,16 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 func (f *Jobs) Save(jobs []domain.Job) error {
 	d := jobsData{Version: jobsVersion, Jobs: make([]fileJob, len(jobs))}
 	for i, j := range jobs {
-		d.Jobs[i] = fileJob{ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Tasks: make([]fileTask, len(j.Tasks))}
+		d.Jobs[i] = fileJob{ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Check: j.Check, Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks))}
 		for k, t := range j.Tasks {
 			d.Jobs[i].Tasks[k] = fileTask{
 				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
+				Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+			}
+			if t.Retry.Set {
+				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times
 			}
 		}
 	}

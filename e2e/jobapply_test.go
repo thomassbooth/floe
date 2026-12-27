@@ -1,0 +1,231 @@
+package e2e
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// jobFile writes a job file, with each NAME= in it replaced by a program.
+func jobFile(t *testing.T, text string, programs ...string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "job.yaml")
+	if err := os.WriteFile(path, []byte(strings.NewReplacer(programs...).Replace(text)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func (tm *term) windowCount() int {
+	tm.t.Helper()
+	return strings.Count(tm.mustFloe("agent", "list", "--all", "--json"), `"target"`)
+}
+
+const exportJob = `job: csv-export
+goal: People can download any report
+tasks:
+  button:
+    agent: WORKER
+    after: [api]
+    prompt: Add the button
+  api:
+    agent: WORKER
+    prompt: Add the endpoint
+`
+
+func TestAJobFileIsDoneInOrder(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	file := jobFile(t, exportJob, "WORKER", taskAgent(t))
+	r := tm.floe("", "job", "apply", file)
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"csv-export\" has begun.\n") || r.stderr != "" {
+		t.Fatalf("apply: %+v", r)
+	}
+	if !regexp.MustCompile(`(?m)^button +button +1:\d +waiting +\S+ +api `).MatchString(r.stdout) {
+		t.Errorf("apply printed:\n%s", r.stdout)
+	}
+	out := tm.mustFloe("job", "wait", "csv-export", "--timeout", "40s")
+	if !strings.Contains(out, "api: done\ndone after ()\n") || !strings.Contains(out, "button: done\ndone after (> done after ())\n") {
+		t.Errorf("the reports:\n%s", out)
+	}
+	if out := tm.mustFloe("job", "show", "csv-export"); !strings.Contains(out, "Leader: -\n") {
+		t.Errorf("show:\n%s", out)
+	}
+	// The shell it was run from kept the focus.
+	tm.typeLine("echo still $((40+2))")
+	tm.waitFor("still 42")
+}
+
+func TestWhoeverAppliesAJobWithLeadHearsOfIt(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 40, sidebar: true})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("rename-window", "-t", "1:1", "export")
+	// The one that the file names is not opened.
+	file := jobFile(t, strings.Replace(exportJob, "tasks:", "leader: WORKER\ntasks:", 1), "WORKER", taskAgent(t))
+	if r := tm.floeIn(1, "job", "apply", file, "--lead"); r.code != 0 || !strings.Contains(r.stdout, "Leader: export (1:1)\n") {
+		t.Fatalf("apply: %+v", r)
+	}
+	if n := tm.windowCount(); n != 3 {
+		t.Errorf("%d windows", n)
+	}
+	below := regexp.MustCompile(` export .*\n +├ \S button .*\n +└ \S api `)
+	tm.waitUntil("its agents below it", below.MatchString)
+	tm.waitFor(`of the job "csv-export", is done.`)
+	tm.waitFor(`All tasks of the job "csv-export" are done, 2 of 2.`)
+	tm.waitFor("got: People can download any report")
+	if s := tm.mustFloe("read", "-t", "1:1", "--scrollback"); strings.Contains(s, "you gave") {
+		t.Errorf("it was told:\n%s", s)
+	}
+}
+
+func TestALeaderIsOpenedAndPlansTheJob(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 40, sidebar: true})
+	tm.waitPrompts(1)
+	worker := taskAgent(t)
+	plan := jobFile(t, exportJob, "WORKER", worker)
+	leader := filepath.Join(t.TempDir(), "leader")
+	writeProgram(t, leader, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+report idle
+while IFS= read -r line; do
+	report working
+	echo "got: $line"
+	case "$line" in
+	"It has no tasks yet"*) "$FLOE_BIN" job apply "`+plan+`" ;;
+	esac
+	report idle
+done
+`)
+	file := jobFile(t, "job: csv-export\ngoal: People can download any report\nleader: LEADER\n", "LEADER", leader)
+	if r := tm.floe("", "job", "apply", file); r.code != 0 || !strings.Contains(r.stdout, "Leader: csv-export (1:2)\n") {
+		t.Fatalf("apply: %+v", r)
+	}
+	tm.mustFloe("wait-output", "-t", "1:2", "--match", "is updated: added button, api.", "--timeout", "15s")
+	tm.mustFloe("wait-output", "-t", "1:2", "--match", "are done, 2 of 2.", "--timeout", "19s")
+	if out := tm.mustFloe("job", "list"); !regexp.MustCompile(`(?m)^csv-export +csv-export +1:2 +2 of 2 +done`).MatchString(out) || strings.Count(out, "\n") != 2 {
+		t.Errorf("list:\n%s", out)
+	}
+}
+
+func TestApplyingAChangedJobFile(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 140, 40)
+	tm.waitPrompts(1)
+	// These never say that they are done.
+	worker := fakeAgent(t)
+	file := jobFile(t, exportJob, "WORKER", worker)
+	tm.mustFloe("job", "apply", file)
+	if out := tm.mustFloe("job", "apply", file); !strings.HasPrefix(out, `The job "csv-export" is as the file says already.`) {
+		t.Errorf("the same again: %s", out)
+	}
+	if n := tm.windowCount(); n != 3 {
+		t.Errorf("%d windows", n)
+	}
+	tm.waitUntil("api to begin", func(string) bool { return strings.Contains(tm.mustFloe("task", "show", "api"), "api: working") })
+
+	changed := strings.Replace(exportJob, "Add the button", "Add the button on top", 1)
+	tm.expectExit(1, `the task "api" is working, so its prompt cannot change`, "job", "apply",
+		jobFile(t, strings.Replace(changed, "Add the endpoint", "Add two", 1), "WORKER", worker))
+	if out := tm.mustFloe("task", "show", "button"); strings.Contains(out, "on top") {
+		t.Errorf("a refused file changed:\n%s", out)
+	}
+
+	changed = strings.Replace(changed, "  api:\n    agent: WORKER\n    prompt: Add the endpoint\n", "  docs:\n    agent: WORKER\n    prompt: Write them\n    check: \"true\"\n    retry: 1\n", 1)
+	changed = strings.Replace(changed, "[api]", "[docs]", 1)
+	r := tm.floe(strings.ReplaceAll(changed, "WORKER", worker), "job", "apply", "-")
+	if r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"csv-export\" is updated: added docs; changed button.\n") {
+		t.Fatalf("update: %+v", r)
+	}
+	for _, want := range []string{"still part of the job: api.", "does not run it yet", "does not try a task again"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("no %q in %q", want, r.stderr)
+		}
+	}
+	if out := tm.mustFloe("task", "show", "button"); !strings.Contains(out, "on top") || !strings.Contains(out, "After: docs\n") {
+		t.Errorf("show:\n%s", out)
+	}
+	// An agent that has a task cannot apply one, and another not this one.
+	if r := tm.floeIn(3, "job", "apply", file); r.code != 1 || !strings.Contains(r.stderr, "while it works on a task") {
+		t.Errorf("from an agent with a task: %+v", r)
+	}
+	if r := tm.floeIn(2, "job", "apply", file); r.code != 1 || !strings.Contains(r.stderr, "only its leader or the user") {
+		t.Errorf("from another agent: %+v", r)
+	}
+}
+
+func TestAJobFileThatCannotBeCarriedOutStartsNothing(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 140, 40)
+	tm.waitPrompts(1)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "app")
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	// It passes for a program until it is started.
+	broken := filepath.Join(base, "broken")
+	if err := os.WriteFile(broken, []byte("#!/no/such/interpreter\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	worker := fakeAgent(t)
+	inTree := strings.Replace(exportJob, "    prompt: Add the button", "    worktree: csv/button\n    prompt: Add the button", 1)
+	for name, tc := range map[string]struct {
+		text string
+		want []string
+	}{
+		"a mistake":        {strings.Replace(exportJob, "[api]", "[apo]", 1), []string{"job.yaml", `line 6: the task "button" comes after "apo"`}},
+		"no program":       {strings.Replace(inTree, "api:\n    agent: WORKER", "api:\n    agent: no-such-agent", 1), []string{`the agent of the task "api"`, "no-such-agent"}},
+		"none that starts": {strings.Replace(inTree, "api:\n    agent: WORKER", "api:\n    agent: "+broken, 1), []string{`the task "api" could not start`}},
+		"no worktree":      {strings.Replace(inTree, "csv/button", "a..b", 1), []string{`no worktree for the task "button"`}},
+	} {
+		file := jobFile(t, tc.text, "WORKER", worker)
+		cmd := exec.Command(binary, "job", "apply", file)
+		cmd.Dir, cmd.Env = repo, tm.env
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Errorf("%s: it was applied", name)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("%s: no %q in %s", name, want, out)
+			}
+		}
+		if n := tm.windowCount(); n != 1 {
+			t.Errorf("%s: %d windows", name, n)
+		}
+		if out := tm.mustFloe("job", "list"); strings.Contains(out, "csv-export") {
+			t.Errorf("%s: there is a job:\n%s", name, out)
+		}
+		if _, err := os.Stat(filepath.Join(base, "app-worktrees")); !os.IsNotExist(err) {
+			t.Errorf("%s: a worktree is left: %v", name, err)
+		}
+		if out, _ := exec.Command("git", "-C", repo, "branch", "--format=%(refname:short)").Output(); string(out) != "main\n" {
+			t.Errorf("%s: the branches are %q", name, out)
+		}
+	}
+	tm.expectExit(2, "no floe window", "job", "apply", "--lead", jobFile(t, exportJob, "WORKER", worker))
+	if r := tm.floeIn(1, "job", "apply", "--lead", jobFile(t, exportJob, "WORKER", worker)); r.code != 1 || !strings.Contains(r.stderr, "only an agent can lead") {
+		t.Errorf("--lead from a shell: %+v", r)
+	}
+
+	cmd := exec.Command(binary, "job", "apply", jobFile(t, inTree, "WORKER", worker))
+	cmd.Dir, cmd.Env = repo, tm.env
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "made a worktree for new branch csv/button in "+filepath.Join(base, "app-worktrees", "csv-button")) {
+		t.Errorf("with a worktree: %v: %s", err, out)
+	}
+}

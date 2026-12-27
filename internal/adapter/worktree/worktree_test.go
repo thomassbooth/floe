@@ -149,3 +149,43 @@ func TestEnsureRefusesWhatItCannotDo(t *testing.T) {
 		t.Errorf("outside a repository: %v", err)
 	}
 }
+
+func TestUndoRemovesOnlyWhatWasMade(t *testing.T) {
+	dir := repo(t)
+	run(t, dir, "branch", "old")
+	there, err := Ensure(dir, "there")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Ensure(dir, "there"); err != nil || Undo(dir, "there", again) != nil {
+		t.Fatalf("one that was there: %+v, %v", again, err)
+	}
+	if _, err := os.Stat(there.Path); err != nil {
+		t.Errorf("one that was there is gone: %v", err)
+	}
+	for _, branch := range []string{"old", "new"} {
+		made, err := Ensure(dir, branch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Undo(dir, branch, made); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(made.Path); !os.IsNotExist(err) {
+			t.Errorf("the worktree of %s is still there: %v", branch, err)
+		}
+	}
+	if got := run(t, dir, "branch", "--format=%(refname:short)"); got != "main\nold\nthere" {
+		t.Errorf("the branches are %q", got)
+	}
+	made, err := Ensure(dir, "used")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(made.Path, "notes"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Undo(dir, "used", made); err == nil {
+		t.Error("work that is not committed was thrown away")
+	}
+}

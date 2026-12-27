@@ -33,7 +33,7 @@ var (
 		domain.CreateWindow{}, domain.SendKeys{}, domain.RunCommand{},
 		domain.PromptAgent{}, domain.FollowSteps{}, domain.Watch{}, domain.AnswerAgent{}, domain.AnswerPassed{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{}, domain.PastAgents{},
-		domain.GiveTask{}, domain.EndTask{}, domain.ShowTask{}, domain.DropTask{},
+		domain.GiveTask{}, domain.ApplyJob{}, domain.EndTask{}, domain.ShowTask{}, domain.DropTask{},
 		domain.ListJobs{}, domain.ShowJob{}, domain.DropJob{},
 	}
 	events = []domain.Event{

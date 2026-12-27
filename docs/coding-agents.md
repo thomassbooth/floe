@@ -246,14 +246,14 @@ What you see:
   window, in whichever session it is. `ctrl+b b` hides or shows it,
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
-- An agent that leads others, as it started them with `floe agent start --helper` or gave
-  them [tasks](scripting.md#jobs-and-tasks), has them below it in the sidebar as a
+- An agent that leads others, as it started them with `floe agent start --helper`, gave
+  them [tasks](scripting.md#jobs-and-tasks) or leads their [job](jobs.md), has them below it in the sidebar as a
   tree, whichever session they are in, each named after its task if it has one:
   `✓` done, `•` at work, `○` waiting for its turn, with the task it waits for in
   place of its age, such as `← api`, or `← api +1` if there is another, and `!` in red for one that is stuck. One
   that goes on by itself once its task is done has its own name again. In place of
   how long it has worked, the one that gave them has how many are
-  done, such as `1 of 3`. They stay together once all is done, until
+  done, such as `1 of 3`, of all its open jobs together. They stay together once all is done, until
   their windows close. An agent that you gave a task yourself
   stays where it was. Nor is an agent below another only
   because that one started it.

@@ -180,7 +180,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 
 // run starts what command returns and returns once it has exited, or could
 // not start, or the pane has failed.
-func (p *pane) run(command func() *exec.Cmd, changed func()) (err error) {
+func (p *pane) run(command func() *exec.Cmd, started, changed func()) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			p.fail("starting the program", v)
@@ -191,8 +191,9 @@ func (p *pane) run(command func() *exec.Cmd, changed func()) (err error) {
 		}
 	}()
 	cmd := command()
-	started, err := p.start(cmd)
-	if started {
+	runs, err := p.start(cmd)
+	if runs {
+		started()
 		go p.readOutput(changed)
 		go p.writeInput()
 		_ = cmd.Wait()

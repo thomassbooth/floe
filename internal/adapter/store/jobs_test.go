@@ -22,8 +22,9 @@ func TestJobsRoundTrip(t *testing.T) {
 			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok",
 				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		}},
-		{ID: 3, Name: "csv-export", Goal: "Export any report", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
+		{ID: 3, Name: "csv-export", Goal: "Export any report", Check: "make test", Dir: "/src", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
 			{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
+				Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
 				// Its window has closed, and its number may be another's by now.
 				Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 		}},

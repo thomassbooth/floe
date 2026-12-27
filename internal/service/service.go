@@ -56,6 +56,8 @@ type Service struct {
 	asks        *askService
 	past        *pastService
 	jobs        *jobService
+	// opening are the jobs whose windows are being opened.
+	opening []*opening
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
 	// agentFailures counts the bugs agentWork has kept in.

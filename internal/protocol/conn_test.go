@@ -99,6 +99,14 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.TerminalFocus{Focused: true},
 		domain.PastAgents{},
 		domain.GiveTask{Pane: 7, Name: "button", Prompt: "add it", After: []string{"api", "docs"}, From: 3},
+		domain.ApplyJob{
+			Spec: domain.JobSpec{Name: "csv-export", Goal: "Export", Leader: []string{"claude"}, Check: "make test", Tasks: []domain.TaskSpec{
+				{Name: "api", Agent: []string{"codex"}, Prompt: "build it", After: []string{"db"}, Retry: domain.Retry{Set: true}, Worktree: "csv"},
+			}},
+			From: 3, Lead: true, Session: 2, DryRun: true, Dir: "/src", Env: []string{"A=b"},
+			Leader: domain.AgentStart{Args: []string{"/bin/claude"}, Dir: "/src"},
+			Agents: map[string]domain.AgentStart{"api": {Args: []string{"/bin/codex"}, Dir: "/src-worktrees/csv"}},
+		},
 		domain.EndTask{From: 7, Name: "api", State: domain.TaskStuck, Report: "which port?"},
 		domain.ShowTask{Name: "api", Wait: true, From: 3},
 		domain.DropTask{Name: "api", From: 3},

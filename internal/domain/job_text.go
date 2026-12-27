@@ -24,7 +24,13 @@ func (js *Jobs) Brief(t Task) string {
 	var b strings.Builder
 	from := "the user"
 	job, _ := js.Job(t.Job)
-	if !job.Leader.IsUser() {
+	switch {
+	// Who wrote the task is not known: its leader, the user, or another agent.
+	case job.Name != "" && job.Leader.IsUser():
+		from = fmt.Sprintf("the job %q", job.Name)
+	case job.Name != "":
+		from = fmt.Sprintf("the job %q, which the agent in %s leads", job.Name, job.Leader.Name)
+	case !job.Leader.IsUser():
 		from = "the agent in " + job.Leader.Name + " and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] Your task %q, from %s:\n\n%s\n", t.Name, from, t.Prompt)
@@ -51,24 +57,73 @@ func (js *Jobs) Reminder(t Task) string {
 		t.Name, shellQuote(t.Name), endings)
 }
 
-// Tidings is what floe types into the agent in pane about the
-// tasks of the jobs it leads.
-func (js *Jobs) Tidings(news []Task) string {
+// Charge is what floe types into the agent that it opened to lead a job, for by.
+func (j Job) Charge(by Party) string {
 	var b strings.Builder
+	begun := ""
+	if !by.IsUser() {
+		begun = ", which the agent in " + by.Name + " began and not the user"
+	}
+	fmt.Fprintf(&b, "[floe] You lead the job %q%s. Its goal is:\n%s\n", j.Name, begun, j.Goal)
+	if len(j.Tasks) == 0 {
+		b.WriteString(`
+It has no tasks yet: plan them. Write a job file with the same job and goal, and a task for each part, and run: floe job apply FILE
+floe then opens an agent for each task. floe job help says what goes in the file.
+`)
+	} else {
+		b.WriteString("\nIts tasks, which floe hands to an agent each, in turn:\n")
+		for _, t := range j.Tasks {
+			b.WriteString("- " + t.Name)
+			for i, first := range t.WaitsFor(j.Tasks) {
+				b.WriteString([]string{", after ", " and "}[min(i, 1)] + first.Name)
+			}
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "floe job show %s says how they get on, and floe task show NAME prints one.\n", shellQuote(j.Name))
+	}
+	b.WriteString(`
+Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Once all are done, judge whether the goal is met and report to the user, here.`)
+	return b.String()
+}
+
+// Outcome is what the leader is told once all of a job is done.
+func (j Job) Outcome() string {
+	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d. Its goal is:
+%s
+Judge whether that is met, and report to the user. If something is missing, run floe job apply --lead with a file that has only the tasks for that.`,
+		j.Name, j.Done(), len(j.Tasks), j.Goal)
+}
+
+// told is how a leader is told of a task: one of a job with a name need not be from it.
+func (js *Jobs) told(t Task) string {
+	job, _ := js.Job(t.Job)
+	if job.Name == "" {
+		return fmt.Sprintf("The task %q you gave %s", t.Name, t.Agent.Name)
+	}
+	where := ""
+	if target := t.Agent.Target(); target != "" {
+		where = " in " + target
+	}
+	return fmt.Sprintf("The task %q%s, of the job %q,", t.Name, where, job.Name)
+}
+
+// Tidings is what floe types into an agent about the tasks of the jobs it leads, and
+// about those jobs that are finished with them.
+func (js *Jobs) Tidings(news []Task, finished []Job) string {
+	var b strings.Builder
+	b.WriteString("[floe] ")
 	for i, t := range news {
-		if i == 0 {
-			b.WriteString("[floe] ")
-		} else {
+		if i > 0 {
 			b.WriteString("\n")
 		}
 		more := "floe task show " + shellQuote(t.Name)
 		switch t.State {
 		case TaskDone:
-			fmt.Fprintf(&b, "The task %q you gave %s is done. It reported:\n%s\n", t.Name, t.Agent.Name, quoted(t.Report, more))
+			fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", js.told(t), quoted(t.Report, more))
 		case TaskStuck:
-			fmt.Fprintf(&b, "The task %q you gave %s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", t.Name, t.Agent.Name, quoted(t.Report, more), shellQuote(t.Agent.Target()))
+			fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", js.told(t), quoted(t.Report, more), shellQuote(t.Agent.Target()))
 		default:
-			fmt.Fprintf(&b, "The task %q you gave %s stopped, and may not be done: %s.\n", t.Name, t.Agent.Name, strings.TrimSuffix(t.Report, "."))
+			fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", js.told(t), strings.TrimSuffix(t.Report, "."))
 		}
 		for _, o := range js.tasks {
 			if t.State != TaskDone && slices.Contains(o.After, t.ID) && o.State == TaskWaiting {
@@ -80,7 +135,7 @@ func (js *Jobs) Tidings(news []Task) string {
 		in := func(id JobID) bool { return slices.ContainsFunc(news, func(t Task) bool { return t.Job == id }) }
 		// Of the jobs without a name, which it cannot tell apart, only the newest.
 		later := slices.ContainsFunc(js.jobs, func(o Job) bool { return o.Name == "" && o.ID > job.ID && in(o.ID) })
-		if !in(job.ID) || job.Name == "" && later {
+		if !in(job.ID) || job.Name == "" && later || slices.ContainsFunc(finished, func(j Job) bool { return j.ID == job.ID }) {
 			continue
 		}
 		which := "tasks you gave"
@@ -88,6 +143,12 @@ func (js *Jobs) Tidings(news []Task) string {
 			which = fmt.Sprintf("tasks of the job %q", job.Name)
 		}
 		fmt.Fprintf(&b, "\n%d of the %d %s are done.", job.Done(), len(job.Tasks), which)
+	}
+	for i, j := range finished {
+		if i > 0 || len(news) > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(j.Outcome())
 	}
 	return b.String()
 }

@@ -81,7 +81,28 @@ Then ask in your own words:
 
 > Add CSV export to reports. Split it between agents, and have codex do the API.
 
-You can [give tasks yourself](docs/scripting.md#jobs-and-tasks) too.
+You can also write the job down yourself, and have floe open the agents:
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+tasks:
+  api:
+    agent: codex
+    prompt: Add GET /export to the API, with tests
+  button:
+    agent: claude --model opus
+    after: [api]
+    prompt: Add an export button to the report page that calls it
+```
+
+```sh
+floe job apply export.yaml
+```
+
+With `leader: claude` in place of the tasks, floe opens that agent and it plans them.
+[Job files](docs/jobs.md) has the rest, and tasks can be given
+[one by one](docs/scripting.md#jobs-and-tasks) too.
 
 ## Every agent, on every machine
 
@@ -158,6 +179,7 @@ With the mouse, hold ctrl to drag a window by its title or resize it by an edge.
 - [Coding agents](docs/coding-agents.md): which are supported, hooks and answers
 - [Other machines](docs/machines.md)
 - [Scripting](docs/scripting.md): commands, driving agents, jobs and tasks
+- [Job files](docs/jobs.md): work for several agents, written down
 - [Installing and upgrading](docs/install.md)
 - [Architecture](ARCHITECTURE.md), for working on floe itself
 

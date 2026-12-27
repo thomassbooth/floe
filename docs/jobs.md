@@ -1,11 +1,15 @@
 # Job files
 
-**Not there yet.** This is the format that `floe job apply` will read. floe has no
-such command so far, so a job file does nothing for now. Until then, give agents
-work [with commands](scripting.md#jobs).
-
 A job is a goal that several agents work towards. A job file says what the goal is
-and splits the work into tasks, each for an agent of its own. It is YAML.
+and splits the work into tasks, each for an agent of its own. It is YAML, and
+
+```sh
+floe job apply export.yaml         # or - for standard input
+```
+
+carries it out. You can also give agents work [with commands](scripting.md#jobs-and-tasks).
+
+**Apply only files you trust**, as with a Makefile: the commands in one run as you.
 
 With the tasks written out, floe starts each once those it comes after are done:
 
@@ -36,6 +40,50 @@ goal: People can download any report as CSV
 leader: claude --model opus
 ```
 
+## What apply does
+
+It opens a window for each task's agent, all at once and behind the one you are in, in the
+session it is run from or that `--session` names. Each is named after its task. floe
+types a task into its agent once the tasks it comes after are done, with the goal and their
+reports. The agent then [says itself](scripting.md#jobs-and-tasks) that it is done or
+stuck.
+
+Either all of a file is carried out or nothing. If there is a mistake in it, a program is not
+on your `PATH` or an agent does not start, floe says which, closes the windows it had
+opened and removes the worktrees it had made.
+
+The job's folder is the one that apply is run in when the job begins. The agents get
+the environment of whoever applies the file.
+
+### Who leads
+
+A leader hears when a task is done, stuck or has stopped, and once all are done judges whether
+the goal is met. There is one only if you say so:
+
+- `leader:` in the file has floe open that agent, in a window named after the job. It is told
+  the goal and the tasks, or that it is to plan them, which it does by applying a file itself.
+- `floe job apply FILE --lead`, run by an agent, makes that agent the leader. No other is
+  opened then, whatever the file says.
+
+Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
+
+### Applying it again
+
+As long as a job is not done, applying one of the same name updates it. Only you and its leader
+can do that.
+
+- Tasks that are new are added, and those that have yet to begin are changed. One with another
+  `agent` or `worktree` gets a new agent. The one opened for it before stays open, and floe says where.
+- A task that has begun cannot change: floe says which, and then changes nothing at all.
+- A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
+  forgets it. The job's `check` stays too if the file leaves it out.
+- `leader` counts only while the job has none.
+- The same file twice changes nothing.
+
+A task that has stopped is not tried again this way. [Give it again](scripting.md#jobs-and-tasks),
+or drop it and apply the file. Once all of a job is done, or it is dropped, its name is
+free, and a file begins a new job.
+
 ## The job
 
 | Field | | If left out |
@@ -43,7 +91,7 @@ leader: claude --model opus
 | `job` | The job's name | Required |
 | `goal` | What is to be true in the end. Every agent of the job is told | Required |
 | `leader` | The [command](#commands) that starts an agent to lead the job: it decides on tasks, helps those that are stuck and judges whether the goal is met | No agent is started to lead, and news goes to you |
-| `check` | A shell command that floe runs once all tasks are done | Nothing is run |
+| `check` | A shell command to run once all tasks are done. [Not run yet](#not-carried-out-yet) | Nothing is run |
 | `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
 
 ## A task
@@ -53,9 +101,15 @@ leader: claude --model opus
 | `agent` | The [command](#commands) that starts the agent | Required |
 | `prompt` | What the agent is to do | Required |
 | `after` | A list of the tasks that have to be done first, such as `[api, button]` | The task waits for none |
-| `check` | A shell command that has to pass before the task counts as done | The agent's word is enough |
-| `retry` | How often to try again if the task fails, or `0` for never | `3` |
+| `check` | A shell command that has to pass before the task counts as done. [Not run yet](#not-carried-out-yet) | The agent's word is enough |
+| `retry` | How often to try again if the task fails, or `0` for never. [Not done yet](#not-carried-out-yet) | `3` |
 | `worktree` | A branch, to work in a git worktree of its own | The task is done in the job's folder |
+
+## Not carried out yet
+
+floe reads each `check` and `retry` and keeps them with the job, but does not run or
+try anything for them so far. Apply says so if a file has them. Until then a task is done
+once its agent says so.
 
 ## Names
 

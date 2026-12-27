@@ -205,6 +205,10 @@ type taskJSON struct {
 	After  []string  `json:"after,omitempty"`
 	Since  time.Time `json:"since"`
 	Report string    `json:"report,omitempty"`
+	// The rest are of a task from a job file.
+	Check    string `json:"check,omitempty"`
+	Retry    *int   `json:"retry,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 // jobTask is a task with the job it is part of.
@@ -226,11 +230,16 @@ func tasksOf(jobs []domain.Job) []jobTask {
 }
 
 func toTaskJSON(t jobTask, all []jobTask) taskJSON {
-	return taskJSON{
+	out := taskJSON{
 		ID: int(t.ID), Job: t.job.Name, Name: t.Name, Status: t.Status(), Prompt: t.Prompt,
 		Agent: t.Agent.Name, Target: t.Agent.Target(), By: t.job.Leader.Name,
 		After: namesBefore(t, all), Since: t.Since, Report: t.Report,
+		Check: t.Check, Worktree: t.Worktree,
 	}
+	if t.Retry.Set {
+		out.Retry = &t.Retry.Times
+	}
+	return out
 }
 
 // namesBefore has the names of the tasks that one comes after.
@@ -368,7 +377,11 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if t.job.Name != "" {
 		fmt.Fprintf(&b, "Job: %s\n", t.job.Name)
 	}
-	fmt.Fprintf(&b, "Given by: %s\n", nameOrYou(t.job.Leader))
+	if t.job.Name == "" {
+		fmt.Fprintf(&b, "Given by: %s\n", nameOrYou(t.job.Leader))
+	} else if !t.job.Leader.IsUser() {
+		fmt.Fprintf(&b, "Leader: %s\n", t.job.Leader.Name)
+	}
 	if after != "" {
 		fmt.Fprintf(&b, "After: %s\n", after)
 	}
@@ -420,7 +433,12 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 		case errors.Is(r.Err, domain.ErrTaskDropped), errors.Is(r.Err, domain.ErrJobDropped):
 			return &exitError{code: exitGone, err: r.Err}
 		case r.Err == nil && r.Task == nil && len(r.Jobs) == 1:
-			return jobOutcome(os.Stdout, r.Jobs[0])
+			err := jobOutcome(os.Stdout, r.Jobs[0])
+			// It is not told again that all is done.
+			if j := r.Jobs[0]; err == nil && j.Name != "" && j.AllDone() && from != 0 && j.Leader.Pane == from {
+				fmt.Println(j.Outcome())
+			}
+			return err
 		}
 		t, err := oneTask(r)
 		if err != nil {

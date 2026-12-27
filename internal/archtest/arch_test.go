@@ -50,7 +50,7 @@ var rules = map[string]struct {
 	"internal/adapter/ssh":      {},
 	"internal/adapter/release":  {},
 	"internal/adapter/machines": {project: []string{"internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/ssh", "internal/atomicfile", "internal/domain"}},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/observed", "internal/observe", "internal/script", "internal/stage"}},
+	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/jobfile", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/observed", "internal/observe", "internal/script", "internal/stage"}},
 	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/observed"}},
 	"internal/adapter/process":  {project: []string{"internal/observed", "internal/queue"}, thirdParty: true},
 	"internal/adapter/worktree": {},
