@@ -69,8 +69,8 @@ const exitCodesHelp = `Exit codes:
   2    a mistake in the command, such as an unknown flag
   3    the window closed, or the agent exited
   4    the agent is blocked, waiting for someone to answer it, or stuck
-       on its job
-  5    the agent's turn failed, as when its API is overloaded, or its job
+       on its task
+  5    the agent's turn failed, as when its API is overloaded, or its task
        stopped before it was done
   6    the agent has gone quiet: it is done, or waiting for an answer
   124  timed out
@@ -263,7 +263,7 @@ func newFlags(name string) *flag.FlagSet {
 }
 
 func helpHint(flags *flag.FlagSet) string {
-	for _, group := range []string{"agent", "job"} {
+	for _, group := range []string{"agent", "task", "job"} {
 		if strings.HasPrefix(flags.Name(), group+" ") {
 			return "floe " + group + " help lists what it takes"
 		}

@@ -117,7 +117,7 @@ func (a *App) startAgent(args []string) error {
 
 // forHelper changes the command of an agent that another one starts to help it.
 // Commands of an agent whose windows share a server are only told apart once its
-// first turn is over, and a helper's job is often done by then.
+// first turn is over, and a helper's task is often done by then.
 func (c *serverConn) forHelper(command []string) ([]string, error) {
 	kind, _ := harness.OfProgram(command[0])
 	h, known := hooks.HarnessNamed(kind.Name)

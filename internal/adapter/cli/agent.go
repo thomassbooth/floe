@@ -39,8 +39,8 @@ Commands:
         --no-focus opens it behind the focused window, leaving focus
         where it is. --helper has it work for the agent in this window, its
         leader, below which the sidebar shows it. Without that it works
-        for no other until one gives it a job. --prompt waits for the agent to be idle, up to
-        --timeout (1m), then prompts it as prompt does. If the agent asks
+        for no other until one gives it a task. --prompt waits for the
+        agent to be idle, up to --timeout (1m), then prompts it as prompt does. If the agent asks
         something first, such as whether to trust its folder, floe keeps
         the prompt and types it once that is answered. It says so and
         exits with 0, or with 4 if --wait was to wait for the agent

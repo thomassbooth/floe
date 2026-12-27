@@ -21,7 +21,7 @@ type Options struct {
 	After func(time.Duration) <-chan time.Time
 	// Store keeps sessions between runs; nil keeps nothing.
 	Store SessionStore
-	// Jobs keeps the jobs given to agents, along with Store.
+	// Jobs keeps the jobs that agents work on, along with Store.
 	Jobs JobStore
 	// Processes tells of agents' ends; nil leaves it to their hooks.
 	Processes ProcessWatcher

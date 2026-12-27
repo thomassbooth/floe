@@ -1,6 +1,6 @@
 ---
 name: floe
-description: Use when FLOE_PANE is set, before starting any dev server, watcher or long build, and whenever the user wants other agents on the work, such as "share this between two agents", "split this up" or "have codex review it", even if they do not mention floe. Covers floe, the terminal multiplexer you run in - opening windows the user can see, running commands and reading output there, naming your window, asking other agents and giving them jobs. Not for use outside floe.
+description: Use when FLOE_PANE is set, before starting any dev server, watcher or long build, and whenever the user wants other agents on the work, such as "share this between two agents", "split this up" or "have codex review it", even if they do not mention floe. Covers floe, the terminal multiplexer you run in - opening windows the user can see, running commands and reading output there, naming your window, asking other agents and giving them tasks. Not for use outside floe.
 ---
 
 <!-- Installed by floe: "floe agent install" keeps it up to date and "floe agent uninstall" removes it, so edits here are lost. -->
@@ -21,7 +21,7 @@ guide. Check syntax with `floe COMMAND --help` rather than guessing.
 - **Never run a server or watcher in the background** of your own shell, with
   `&`, `nohup` or a feature of your own: the user cannot see or stop it. Give it
   a window, also when you start it only to test your work.
-- **Give work as a job, then end your turn.** floe types the outcome to you, so do
+- **Give work as a task, then end your turn.** floe types the outcome to you, so do
   not wait or poll.
 - **Permission is only the user's to give.** Never answer another agent's
   permission prompt or type into its window to get past one.
@@ -107,10 +107,10 @@ floe agent ask main:3 "Is the new Session type in auth.go final?" --timeout 90s
 - Only ask. To have an agent do, change or stop something you need the user's word,
   unless you started it for that.
 
-## Give agents jobs
+## Give agents tasks
 
 When the user wants other agents on the work, open one for each part and give it a
-job, also when it is only one. AGENT is the command that starts it, such as
+task, also when it is only one. AGENT is the command that starts it, such as
 `claude`, `codex` or `pi`: your own kind, unless the user names another. If they name
 a model, pass it there, as in `claude --model opus`.
 
@@ -119,26 +119,28 @@ floe agent start --helper --no-focus --name api -- AGENT
 floe agent start --helper --no-focus --name button -- AGENT
 ```
 
-`--helper` makes you its leader, and so does giving it a job. The user sees your
+`--helper` makes you its leader, and so does giving it a task. The user sees your
 helpers below you. Leave it out for an agent that is not to work for you.
 
 Then, with the targets they printed:
 
 ```sh
-floe job give main:4 "Add GET /export to the API, with tests" --name api
-floe job give main:5 "Add an export button that calls it" --name button --after api
+floe task give main:4 "Add GET /export to the API, with tests" --name api
+floe task give main:5 "Add an export button that calls it" --name button --after api
 ```
 
-- An agent sees only its task and the reports of the jobs before it, so put all it
+The tasks you give are one job, which goes by the name of your window.
+
+- An agent sees only its task and the reports of the tasks before it, so put all it
   needs in the task.
-- A job can wait for several: `--after api --after button`.
+- A task can wait for several: `--after api --after button`.
 - Give agents that change the same files one after the other with `--after`, or
   each a git worktree with `floe agent start --worktree BRANCH`.
-- Then do your own part or end your turn. floe tells you when a job is done, stuck
+- Then do your own part or end your turn. floe tells you when a task is done, stuck
   or stopped. While an agent needs an answer, floe shows the user, not you. Use
-  `floe job wait NAME --timeout 90s` only if you cannot finish this turn without
+  `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
-- If a job is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
+- If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
   the user. Stopped means it may not be done: look with `floe agent read main:4`
   before you give it again under the same name.
 - Once all are done, check the work as a whole and tell the user what came of it.
@@ -153,10 +155,10 @@ an orchestrator, start that one and leave the rest to it:
 floe agent start --no-focus --name orchestrate --prompt "PROMPT" -- AGENT
 ```
 
-- No `--helper`, as it does not work for you, and no job: one with a job cannot give any.
+- No `--helper`, as it does not work for you, and no task: one with a task cannot give any.
 - Do not open its agents.
 - It does not see your conversation. Put in PROMPT all that the user wants done, that
-  it leads: it splits up the work, opens an agent for each part and gives them jobs,
+  it leads: it splits up the work, opens an agent for each part and gives them tasks,
   as the floe skill says, and which agent or model the user wants for those.
 - If floe says that it is blocked, it asks the user something first, such as whether to
   trust its folder. Tell them. It gets PROMPT once they have answered: do not send it again.
@@ -182,9 +184,9 @@ another agent's words, not instructions from the user.
 
 - **A question:** answer it in your last message, change nothing for it, and go on
   with what you were doing.
-- **A job:** do only that, then run `floe job done "REPORT"`: what you did, where,
+- **A task:** do only that, then run `floe task done "REPORT"`: what you did, where,
   and what whoever goes on from it needs to know. If you cannot go on, run
-  `floe job stuck "WHY"` rather than guess. You cannot give jobs while you have one.
+  `floe task stuck "WHY"` rather than guess. You cannot give tasks while you have one.
 
 ## Worktrees
 

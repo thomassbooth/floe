@@ -120,58 +120,75 @@ others work only if you say so. An agent whose hooks do not hand over what it sa
 has the text on its screen printed instead, and a line on stderr says so.
 [Which do](agents.md#asking-an-agent) is listed for each.
 
-### Jobs
+### Jobs and tasks
 
-A job is a piece of work that an agent says itself is done, and that others can
+A task is a piece of work that one agent says itself is done, and that others can
 follow on from:
 
 ```sh
-floe job give work:2 "Add GET /export to the API" --name api
-floe job give work:3 "Add an export button that calls it" --name button --after api
-floe job give work:4 "Review both" --name review --after api --after button
-floe job list                      # who does what, and how far it is
-floe job wait button               # until it is done, and print its report
-floe job show api                  # its task and its report
-floe job drop button               # forget it
+floe task give work:2 "Add GET /export to the API" --name api
+floe task give work:3 "Add an export button that calls it" --name button --after api
+floe task give work:4 "Review both" --name review --after api --after button
+floe task list                     # who does what, and how far it is
+floe task wait button              # until it is done, and print its report
+floe task show api                 # its prompt and its report
+floe task drop button              # forget it
 ```
 
-floe types a job into its agent once that rests, and once the jobs it comes
+floe types a task into its agent once that rests, and once the tasks it comes
 `--after` are done, along with their reports. The agent ends it with one of:
 
 ```sh
-floe job done "GET /export takes from and to, and returns CSV"
-floe job stuck "There is no test database"
+floe task done "GET /export takes from and to, and returns CSV"
+floe task stuck "There is no test database"
 ```
 
-An agent that gave a job is told, once it rests, that it is done, stuck or
+An agent that gave a task is told, once it rests, that it is done, stuck or
 stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 
 - Agents that work together have a leader, and are below it in the sidebar. An agent
   gets one in two ways: another starts it with `floe agent start --helper`, or gives it
-  a job. Who only started it does not matter, so an agent can start another that leads
-  agents of its own. One that leads others stays a leader, also when it is given a job.
-- An agent does its jobs one at a time, in the order they were given. While it
+  a task. Who only started it does not matter, so an agent can start another that leads
+  agents of its own. One that leads others stays a leader, also when it is given a task.
+- An agent does its tasks one at a time, in the order they were given. While it
   works on one it cannot give any.
-- `done` and `stuck` are about the job that the agent was last given. To end an
-  older one that was stuck or stopped, name it: `floe job done --job api "On 8080"`.
-- One that comes to rest with its job open is reminded of it once. If it rests
-  again, or its turn fails, it exits or its window closes, the job has
-  `stopped`: floe cannot tell whether it is done. A job goes on while its agent
+- `done` and `stuck` are about the task that the agent was last given. To end an
+  older one that was stuck or stopped, name it: `floe task done --task api "On 8080"`.
+- One that comes to rest with its task open is reminded of it once. If it rests
+  again, or its turn fails, it exits or its window closes, the task has
+  `stopped`: floe cannot tell whether it is done. A task goes on while its agent
   rests only until something that it left running ends, such as its tests in the
   background, if the agent tells floe of that. Claude Code does.
-- What comes after a job that is stuck or stopped waits until you decide. Help its
-  agent, which can still say that it is done, or give a job of the same name again,
+- What comes after a task that is stuck or stopped waits until you decide. Help its
+  agent, which can still say that it is done, or give a task of the same name again,
   which takes its place.
-- While its agent waits for an answer a job `needs you`, also one that it has yet to
-  start on. floe types nothing into
-  the agent then, nor while it is `quiet`, nor for two minutes after someone typed there without sending it. If you began to
-  type while the agent worked, the two minutes start when it comes to rest.
-- Jobs and reports are kept when floe restarts, the last 200 or so. Those not done
+- While its agent waits for an answer a task `needs you`, also one that it has yet to
+  start on. floe types nothing into the agent then, nor while it is `quiet`, nor for two
+  minutes after someone typed there without sending it. If you began to type while the
+  agent worked, the two minutes start when it comes to rest.
+- Tasks and reports are kept when floe restarts, the last 200 or so. Those not done
   by then have stopped, and floe does not start them again by itself.
 
 This works with any agent that can run a command and that floe sees come to
-rest. `list` and `show` take `--json`. `wait` exits with 4 if the job is stuck, 5
+rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck, 5
 if it stopped and 3 if it was dropped.
+
+Tasks make up a job. The tasks that an agent gives are one job, which it leads, until all
+of them are over: what it gives then begins a new one. Such a job goes by the name of the
+agent's window. Those you give yourself are a job without a leader, called `you`.
+
+```sh
+floe job list                      # who leads each, how much is done and what needs someone
+floe job show export               # its goal, its leader and its tasks
+floe job wait export               # until all of it is done, and print the reports
+floe job drop export               # forget it and its tasks
+```
+
+`wait` ends as soon as a task is stuck or has stopped, with the same exit codes. If a job
+has a goal, each agent is told it along with its task.
+
+A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,
+`wait` and `drop` take the name of a task where no job has that name.
 
 ### What agents do
 

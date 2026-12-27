@@ -18,12 +18,16 @@ func TestJobsRoundTrip(t *testing.T) {
 	}
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	want := []domain.Job{
-		{ID: 1, Name: "api", Task: "build\nit", State: domain.JobDone, Since: at, Given: at, Begun: at, Report: "ok",
-			Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
-		{ID: 2, Name: "button", Task: "add it", State: domain.JobWaiting, After: []domain.JobID{1, 3}, Since: at,
-			Giver: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1},
-			// Its window has closed, and its number may be another's by now.
-			Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
+		{ID: 1, Tasks: []domain.Task{
+			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok",
+				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
+		}},
+		{ID: 3, Name: "csv-export", Goal: "Export any report", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
+			{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
+				// Its window has closed, and its number may be another's by now.
+				Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
+		}},
+		{ID: 4, Name: "unplanned"},
 	}
 	if err := f.Save(want); err != nil {
 		t.Fatal(err)
@@ -32,8 +36,8 @@ func TestJobsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want[0].Agent.Pane, want[1].Giver.Pane = 0, 0
-	want[1].Agent = domain.Party{Name: "css"}
+	want[0].Tasks[0].Agent.Pane, want[1].Leader.Pane = 0, 0
+	want[1].Tasks[0].Agent = domain.Party{Name: "css"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
@@ -46,7 +50,7 @@ func TestJobsSavedWhenOneCouldOnlyWaitForOneOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := NewJobs(filepath.Join(dir, "sessions.json")).Load()
-	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].After, []domain.JobID{1}) {
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Tasks[0].After, []domain.TaskID{1}) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
@@ -63,5 +67,64 @@ func TestJobsThatMakeNoSenseAreKeptAside(t *testing.T) {
 	}
 	if err := f.Save(nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The file is as floe 0.23 wrote it.
+func TestJobsOfAnOlderFloeAreKeptWithTheirReports(t *testing.T) {
+	dir := t.TempDir()
+	saved := `{"version": 1, "jobs": [
+		{"id": 1, "name": "old", "task": "first of all", "state": "done", "giver": {"name": "export", "session": "work", "window": 1}, "agent": {"name": "server", "session": "work", "window": 2},
+			"since": "2026-01-01T00:01:00Z", "given": "2026-01-01T00:00:00Z", "begun": "2026-01-01T00:00:00Z", "report": "did it"},
+		{"id": 2, "name": "api", "task": "build it", "state": "done", "giver": {"name": "export", "session": "work", "window": 1}, "agent": {"name": "server", "session": "work", "window": 2},
+			"since": "2026-01-01T00:05:00Z", "given": "2026-01-01T00:02:00Z", "begun": "2026-01-01T00:02:00Z", "report": "GET /export\nstreams CSV"},
+		{"id": 4, "name": "mine", "task": "for me", "state": "stopped", "agent": {"name": "docs"},
+			"since": "2026-01-01T00:05:00Z", "given": "2026-01-01T00:02:00Z", "report": "it was interrupted"},
+		{"id": 5, "name": "button", "task": "add it", "state": "working", "giver": {"name": "export", "session": "work", "window": 1}, "agent": {"name": "css", "session": "work", "window": 3},
+			"after": [2], "since": "2026-01-01T00:05:00Z", "given": "2026-01-01T00:03:00Z", "begun": "2026-01-01T00:05:00Z"}
+	]}`
+	if err := os.WriteFile(filepath.Join(dir, "jobs.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := NewJobs(filepath.Join(dir, "sessions.json"))
+	got, err := f.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(minute int) time.Time { return time.Date(2026, 1, 1, 0, minute, 0, 0, time.UTC) }
+	export := domain.Party{Name: "export", Session: "work", Window: 1}
+	server := domain.Party{Name: "server", Session: "work", Window: 2}
+	want := []domain.Job{
+		{ID: 1, Leader: export, Tasks: []domain.Task{
+			{ID: 1, Job: 1, Name: "old", Prompt: "first of all", State: domain.TaskDone, Agent: server, Since: at(1), Given: at(0), Begun: at(0), Report: "did it"},
+		}},
+		{ID: 2, Leader: export, Tasks: []domain.Task{
+			{ID: 2, Job: 2, Name: "api", Prompt: "build it", State: domain.TaskDone, Agent: server, Since: at(5), Given: at(2), Begun: at(2), Report: "GET /export\nstreams CSV"},
+			{ID: 5, Job: 2, Name: "button", Prompt: "add it", State: domain.TaskWorking, After: []domain.TaskID{2}, Agent: domain.Party{Name: "css", Session: "work", Window: 3}, Since: at(5), Given: at(3), Begun: at(5)},
+		}},
+		{ID: 3, Tasks: []domain.Task{
+			{ID: 4, Job: 3, Name: "mine", Prompt: "for me", State: domain.TaskStopped, Agent: domain.Party{Name: "docs"}, Since: at(5), Given: at(2), Report: "it was interrupted"},
+		}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+
+	// What this floe writes in its place says the same. Its windows are open.
+	for i := range got {
+		if !got[i].Leader.IsUser() {
+			got[i].Leader.Pane = 1
+		}
+		for k := range got[i].Tasks {
+			if got[i].Tasks[k].Agent.Window != 0 {
+				got[i].Tasks[k].Agent.Pane = 2
+			}
+		}
+	}
+	if err := f.Save(got); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := f.Load(); err != nil || !reflect.DeepEqual(again, want) {
+		t.Fatalf("saved again it is %+v, %v", again, err)
 	}
 }

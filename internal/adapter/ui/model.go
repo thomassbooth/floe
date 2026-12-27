@@ -415,7 +415,7 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 		_, wait := m.placeSession()
 		return wait
 	case domain.JobsChanged:
-		m.crews = domain.Crews(ev.Jobs)
+		m.jobs = ev.Jobs
 	case domain.AgentNeedsYou:
 		return m.notifyDesktop(m.view, ev.Agent)
 	case domain.CameBack:

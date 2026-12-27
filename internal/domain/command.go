@@ -61,8 +61,11 @@ type Result struct {
 	PromptKept bool
 	// Past answers PastAgents.
 	Past *AgentPast
-	// Jobs answers ListJobs, and any command about one job with that.
+	// Jobs answers ListJobs, and any command about a job or a task with that job, or
+	// the one that the task is part of if it still is.
 	Jobs []Job
+	// Task answers a command about a task.
+	Task *Task
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -404,41 +407,56 @@ type AnswerAgent struct {
 	From PaneID
 }
 
-// GiveJob has Pane's agent do Task once it is free, and once the jobs
+// GiveTask has Pane's agent do what Prompt says once it is free, and once the tasks
 // called After are done. From in this and the other commands about jobs
-// is the pane it came from: with an agent in it that is who gives the job, else
-// the user does.
-type GiveJob struct {
-	Pane  PaneID
-	Name  string
-	Task  string
-	After []string
-	From  PaneID
+// is the pane it came from: with an agent in it that is who gives the task, and
+// leads the job that it becomes part of, else the user gives it.
+type GiveTask struct {
+	Pane   PaneID
+	Name   string
+	Prompt string
+	After  []string
+	From   PaneID
 }
 
-// EndJob says that the agent in pane From is done with its job or, with State
-// JobStuck, that it cannot go on.
-type EndJob struct {
+// EndTask says that the agent in pane From is done with its task or, with State
+// TaskStuck, that it cannot go on.
+type EndTask struct {
 	From PaneID
-	// Name is the job, or "" for the one that the agent was last handed.
+	// Name is the task, or "" for the one that the agent was last handed.
 	Name   string
-	State  JobState
+	State  TaskState
 	Report string
+}
+
+// ShowTask asks for the task of that name, which Wait holds back until the task is
+// done, stuck or stopped. An agent that asks for one it gave is not told of
+// what came of it again.
+type ShowTask struct {
+	Name string
+	Wait bool
+	From PaneID
+}
+
+// DropTask forgets a task. Its agent is not told.
+type DropTask struct {
+	Name string
+	From PaneID
 }
 
 // ListJobs asks for every job there is.
 type ListJobs struct{}
 
-// ShowJob asks for the job of that name, which Wait holds back until the job is
-// done, stuck or stopped. An agent that asks for one it gave is not told of
-// what came of it again.
+// ShowJob is ShowTask for a whole job, and Wait holds it back until Job.Ended. If no
+// job has that name but a task does, it is about that: a task was once called a job.
 type ShowJob struct {
 	Name string
 	Wait bool
 	From PaneID
 }
 
-// DropJob forgets a job. Its agent is not told.
+// DropJob forgets a job and all its tasks, or a task as ShowJob does. Their agents
+// are not told.
 type DropJob struct {
 	Name string
 	From PaneID
@@ -507,8 +525,10 @@ func (FollowSteps) command()      {}
 func (Watch) command()            {}
 func (AnswerAgent) command()      {}
 func (AnswerPassed) command()     {}
-func (GiveJob) command()          {}
-func (EndJob) command()           {}
+func (GiveTask) command()         {}
+func (EndTask) command()          {}
+func (ShowTask) command()         {}
+func (DropTask) command()         {}
 func (ListJobs) command()         {}
 func (ShowJob) command()          {}
 func (DropJob) command()          {}

@@ -76,8 +76,8 @@ type AgentsChanged struct {
 	Agents []WindowInfo
 }
 
-// JobsChanged lists every job that agents were given. A client that watches gets
-// it as it does AgentsChanged. Long tasks and reports are cut short, and NeedsYou
+// JobsChanged lists every job with its tasks. A client that watches gets
+// it as it does AgentsChanged. Long prompts and reports are cut short, and NeedsYou
 // and Quiet are left to the client, which knows of the agents.
 type JobsChanged struct {
 	Jobs []Job

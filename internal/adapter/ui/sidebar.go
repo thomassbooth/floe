@@ -204,7 +204,7 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 type sidebarEntry struct {
 	name string
 	// folded is name with the number of its subagents, for an agent in a tree of
-	// jobs, or "".
+	// tasks, or "".
 	folded string
 	// reason is why it failed.
 	reason string
@@ -226,17 +226,17 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	label, age := bg, dim
 	look, _ := lookOf(w.Agent, t)
 	since := w.Agent.Since
-	// One that goes on after its job shows what it does now.
-	onItsOwn := at.job != nil && at.job.State == domain.JobDone && w.ID != 0 && (w.Agent.State != domain.AgentIdle || w.Agent.Failed)
-	if at.job != nil && !onItsOwn {
-		look, since = m.jobLook(*at.job, w.Agent), m.jobSince(*at.job, w.Agent)
+	// One that goes on after its task shows what it does now.
+	onItsOwn := at.task != nil && at.task.State == domain.TaskDone && w.ID != 0 && (w.Agent.State != domain.AgentIdle || w.Agent.Failed)
+	if at.task != nil && !onItsOwn {
+		look, since = m.taskLook(*at.task, w.Agent), m.taskSince(*at.task, w.Agent)
 	}
 	gone := w.ID == 0
 	if look.marker == "" {
 		look.marker = " " // it has no state, and its name lines up all the same
 	}
 	switch {
-	case at.job != nil && look.marker == stuckMarker:
+	case at.task != nil && look.marker == stuckMarker:
 		label = bg.Foreground(t.Error).Bold(true)
 		age = label
 	case asks:
@@ -244,8 +244,8 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		age = label
 	case w.Focused:
 		label = bg.Bold(true)
-	case !at.over && (at.job != nil && at.job.State != domain.JobWaiting || at.count != "" && !gone):
-	case w.Minimized, rank == rankIdle, at.job != nil:
+	case !at.over && (at.task != nil && at.task.State != domain.TaskWaiting || at.count != "" && !gone):
+	case w.Minimized, rank == rankIdle, at.task != nil:
 		label = dim
 	}
 	if w.Minimized {
@@ -271,12 +271,12 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	name := edge + bar + dim.Render(at.tree) + renderMarker(look, bg) + bg.Render(" ")
 	nameLine := func(more string) string {
 		switch {
-		case at.job != nil:
-			// Under the agent that gave it, a job's name says more than that of
+		case at.task != nil:
+			// Under the agent that gave it, a task's name says more than that of
 			// the window it is done in.
 			title := windowName(w)
-			if job := visible(at.job.Name); job != "" && at.tree != "" && !onItsOwn {
-				title = job
+			if name := visible(at.task.Name); name != "" && at.tree != "" && !onItsOwn {
+				title = name
 			}
 			return m.helperLine(name, title, more, label, at, since, now, age, bg)
 		case at.count != "":
@@ -480,15 +480,15 @@ func (m *Model) tickSidebar() tea.Cmd {
 				}
 			}
 		}
-		for _, c := range v.crews {
+		for _, j := range v.jobs {
 			if m.sessionX == 0 {
 				break
 			}
-			for _, j := range c.Jobs {
-				if j.Agent.Pane == 0 && c.Settled() {
+			for _, t := range j.Tasks {
+				if t.Agent.Pane == 0 && j.Settled() {
 					continue
 				}
-				since := m.jobSince(j, domain.Agent{}).Add(-v.clockAhead)
+				since := m.taskSince(t, domain.Agent{}).Add(-v.clockAhead)
 				if at := ageChange(since, now); next.IsZero() || at.Before(next) {
 					next = at
 				}

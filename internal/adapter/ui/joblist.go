@@ -13,39 +13,39 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// jobList is the other tab of the list of agents: the jobs they were given, under
-// who gave them, beside what there is to know of the selected one.
+// jobList is the other tab of the list of agents: the tasks they were given, under
+// their jobs, beside what there is to know of the selected one.
 type jobList struct {
-	selected jobKey
+	selected taskKey
 	top      int
 	reading
 }
 
-type jobKey struct {
+type taskKey struct {
 	on *view
-	id domain.JobID
+	id domain.TaskID
 }
 
-// jobAt is a job on a machine, with its agent if that is still there.
-type jobAt struct {
+// taskAt is a task on a machine, with its agent if that is still there.
+type taskAt struct {
 	on *view
-	domain.Job
+	domain.Task
 	agent agentAt
 	has   bool
-	crew  domain.Crew
+	job   domain.Job
 }
 
-func (j jobAt) key() jobKey { return jobKey{on: j.on, id: j.ID} }
+func (t taskAt) key() taskKey { return taskKey{on: t.on, id: t.ID} }
 
-func (j jobAt) asks() bool { return j.has && !j.Over() && j.agent.Agent.State == domain.AgentBlocked }
+func (t taskAt) asks() bool { return t.has && !t.Over() && t.agent.Agent.State == domain.AgentBlocked }
 
-func (m Model) allJobs() []jobAt {
-	var out []jobAt
+func (m Model) allTasks() []taskAt {
+	var out []taskAt
 	agents := m.allAgents()
-	for _, c := range m.allCrews() {
-		for _, j := range c.Jobs {
-			at := jobAt{on: c.on, Job: j, crew: c.Crew}
-			if i := slices.IndexFunc(agents, func(a agentAt) bool { return a.on == c.on && a.Pane == j.Agent.Pane }); i >= 0 {
+	for _, j := range m.allJobs() {
+		for _, t := range j.Tasks {
+			at := taskAt{on: j.on, Task: t, job: j.Job}
+			if i := slices.IndexFunc(agents, func(a agentAt) bool { return a.on == j.on && a.Pane == t.Agent.Pane }); i >= 0 {
 				at.agent, at.has = agents[i], true
 			}
 			out = append(out, at)
@@ -58,7 +58,7 @@ func (m Model) allJobs() []jobAt {
 func (m *Model) turnList() {
 	if _, ok := m.overlay.(*jobList); ok {
 		m.overlay = newAgentList(m)
-	} else if len(m.allCrews()) > 0 {
+	} else if len(m.allJobs()) > 0 {
 		m.overlay = newJobList(m)
 	}
 }
@@ -66,7 +66,7 @@ func (m *Model) turnList() {
 // withTabs has the box say which tab of the two it is. Without jobs there is but
 // the one.
 func (m Model) withTabs(box *listBox, help keyHelp, jobs bool) keyHelp {
-	if !jobs && len(m.allCrews()) == 0 {
+	if !jobs && len(m.allJobs()) == 0 {
 		return help
 	}
 	panel := panelStyle(m.theme)
@@ -89,48 +89,48 @@ func (m Model) withTabs(box *listBox, help keyHelp, jobs bool) keyHelp {
 // newJobList selects what most needs someone.
 func newJobList(m *Model) *jobList {
 	o := &jobList{}
-	jobs := m.allJobs()
-	rank := func(j jobAt) int {
+	tasks := m.allTasks()
+	rank := func(t taskAt) int {
 		switch {
-		case j.asks():
+		case t.asks():
 			return 0
-		case j.State == domain.JobStuck:
+		case t.State == domain.TaskStuck:
 			return 1
-		case !j.Settled():
+		case !t.Settled(t.job.Leader):
 			return 2
 		}
 		return 3
 	}
-	if len(jobs) > 0 {
-		o.selected = slices.MinFunc(jobs, func(a, b jobAt) int { return rank(a) - rank(b) }).key()
+	if len(tasks) > 0 {
+		o.selected = slices.MinFunc(tasks, func(a, b taskAt) int { return rank(a) - rank(b) }).key()
 	}
 	return o
 }
 
-func (o *jobList) index(jobs []jobAt) int {
-	return max(slices.IndexFunc(jobs, func(j jobAt) bool { return j.key() == o.selected }), 0)
+func (o *jobList) index(tasks []taskAt) int {
+	return max(slices.IndexFunc(tasks, func(t taskAt) bool { return t.key() == o.selected }), 0)
 }
 
-func (o *jobList) choose(j jobAt) {
-	if o.selected != j.key() {
-		o.selected, o.scroll = j.key(), 0
+func (o *jobList) choose(t taskAt) {
+	if o.selected != t.key() {
+		o.selected, o.scroll = t.key(), 0
 	}
 }
 
 func (o *jobList) key(m *Model, k domain.Key) (domain.Command, bool) {
-	jobs := m.allJobs()
-	i := o.index(jobs)
+	tasks := m.allTasks()
+	i := o.index(tasks)
 	switch {
 	case k.Code == domain.KeyTab:
 		m.turnList()
 		return nil, false
 	case k.Code == domain.KeyEscape || k.Code == 'q':
 		return nil, true
-	case len(jobs) == 0:
+	case len(tasks) == 0:
 		return nil, false
 	case k.Code >= '1' && k.Code <= '9' && k.Mod == 0:
-		if jobs[i].asks() {
-			o.answer(m, jobs[i].agent, int(k.Code-'0'))
+		if tasks[i].asks() {
+			o.answer(m, tasks[i].agent, int(k.Code-'0'))
 		}
 		return nil, false
 	case k.Code == domain.KeySpace && k.Mod == 0:
@@ -144,13 +144,13 @@ func (o *jobList) key(m *Model, k domain.Key) (domain.Command, bool) {
 	case k.Code == domain.KeyDown || k.Code == 'j':
 		i++
 	case k.Code == domain.KeyEnter:
-		if !jobs[i].has {
+		if !tasks[i].has {
 			return nil, false
 		}
-		m.later = append(m.later, m.goToAgent(jobs[i].agent))
+		m.later = append(m.later, m.goToAgent(tasks[i].agent))
 		return nil, true
 	}
-	o.choose(jobs[min(max(i, 0), len(jobs)-1)])
+	o.choose(tasks[min(max(i, 0), len(tasks)-1)])
 	return nil, false
 }
 
@@ -162,7 +162,7 @@ func (o *jobList) press(m *Model, p domain.Point) (bool, bool) {
 	case p.Y == v.tabs:
 		m.turnList()
 	case ok && p.X < v.listEnd:
-		o.choose(v.jobs[i])
+		o.choose(v.tasks[i])
 	}
 	return false, false
 }
@@ -182,8 +182,8 @@ type jobListView struct {
 	panel listBox
 	box   domain.Rect
 	lines []string
-	jobs  []jobAt
-	// rows has the job on each screen row, and tabs is the row of the tabs, or -1.
+	tasks []taskAt
+	// rows has the task on each screen row, and tabs is the row of the tabs, or -1.
 	rows    map[int]int
 	tabs    int
 	listEnd int
@@ -193,42 +193,42 @@ type jobListView struct {
 // layout is shared by drawing and clicks, as agentList's is.
 func (o *jobList) layout(m Model) jobListView {
 	t := m.theme
-	jobs := m.allJobs()
-	v := jobListView{jobs: jobs, rows: map[int]int{}, tabs: -1}
-	sel := o.index(jobs)
+	tasks := m.allTasks()
+	v := jobListView{tasks: tasks, rows: map[int]int{}, tabs: -1}
+	sel := o.index(tasks)
 	quiet := panelStyle(t).Foreground(t.BarDim)
 
-	box := m.newListBox(3 * len(jobs))
-	beside := len(jobs) > 0 && box.blanks && box.inner >= minBeside && box.room >= minBesideHigh
+	box := m.newListBox(3 * len(tasks))
+	beside := len(tasks) > 0 && box.blanks && box.inner >= minBeside && box.room >= minBesideHigh
 	listW := 0
 	if beside {
 		box.inner = min(box.inner, maxBeside)
 		box.room = min(box.room, maxBesideHigh)
 		listW = min(max(box.inner*2/5, minListBeside), maxListBeside)
-		v.preview = o.detail(m, jobs[sel], box.inner-listW, box.room)
+		v.preview = o.detail(m, tasks[sel], box.inner-listW, box.room)
 	} else {
 		box.narrow(maxAgentList, nil)
 		listW = box.inner
 	}
 
 	var rows []listRow
-	var on []int // the job of each row, or -1
-	put := func(job int, r ...listRow) {
+	var on []int // the task of each row, or -1
+	put := func(task int, r ...listRow) {
 		for _, r := range r {
-			rows, on = append(rows, r), append(on, job)
+			rows, on = append(rows, r), append(on, task)
 		}
 	}
 	spaced := box.room >= minSpacedRows
-	from, to := 0, 0 // the rows of the selected job
+	from, to := 0, 0 // the rows of the selected task
 	n := 0
-	for i, c := range m.allCrews() {
+	for i, j := range m.allJobs() {
 		if box.room > 2 {
 			if i > 0 {
 				put(-1, listRow{})
 			}
-			put(-1, listRow{text: crewHeading(m, c, listW)})
+			put(-1, listRow{text: jobHeading(m, j, listW)})
 		}
-		for k := range c.Jobs {
+		for k := range j.Tasks {
 			if k > 0 && spaced {
 				put(-1, listRow{})
 			}
@@ -238,7 +238,7 @@ func (o *jobList) layout(m Model) jobListView {
 					from-- // with whose it is
 				}
 			}
-			entry := m.jobEntry(jobs[n], n == sel, listW, !beside)
+			entry := m.taskEntry(tasks[n], n == sel, listW, !beside)
 			if box.room <= 2 {
 				entry = entry[:1]
 			}
@@ -249,8 +249,8 @@ func (o *jobList) layout(m Model) jobListView {
 			n++
 		}
 	}
-	if len(jobs) == 0 {
-		put(-1, listRow{text: quiet.Render(" No agent has a job.")})
+	if len(tasks) == 0 {
+		put(-1, listRow{text: quiet.Render(" No agent has a task.")})
 	}
 	o.top = max(min(o.top, from, len(rows)-box.room), to-box.room, 0)
 	end := min(o.top+box.room, len(rows))
@@ -271,8 +271,8 @@ func (o *jobList) layout(m Model) jobListView {
 	}
 
 	help := keyHelp{{"esc", "close"}}
-	if len(jobs) > 0 {
-		help = withHidden(len(hidden), jobListHelp(jobs[sel], v.preview))
+	if len(tasks) > 0 {
+		help = withHidden(len(hidden), jobListHelp(tasks[sel], v.preview))
 	}
 	help = m.withTabs(&box, help, true)
 	lines, firstRow := box.lines("Jobs", rows, help)
@@ -292,12 +292,12 @@ func (o *jobList) layout(m Model) jobListView {
 	return v
 }
 
-func jobListHelp(j jobAt, p agentPreview) keyHelp {
+func jobListHelp(t taskAt, p agentPreview) keyHelp {
 	help := keyHelp{{"jk", "select"}, {"esc", "close"}}
 	switch {
-	case j.has && j.State == domain.JobStuck:
-		help = append(keyHelp{{"enter", "reply to " + shorten(agentListName(j.agent), maxNameColumn)}}, help...)
-	case j.has:
+	case t.has && t.State == domain.TaskStuck:
+		help = append(keyHelp{{"enter", "reply to " + shorten(agentListName(t.agent), maxNameColumn)}}, help...)
+	case t.has:
 		help = append(keyHelp{{"enter", "go to window"}}, help...)
 	}
 	switch {
@@ -313,71 +313,71 @@ func jobListHelp(j jobAt, p agentPreview) keyHelp {
 	return help
 }
 
-func crewHeading(m Model, c crewAt, width int) string {
+func jobHeading(m Model, j jobAt, width int) string {
 	base := panelStyle(m.theme).Foreground(m.theme.BarDim)
-	name := "from you"
-	if !c.Lead.IsUser() {
-		name = visible(c.Lead.Name)
+	name := visible(j.Title())
+	if j.Name == "" && j.Leader.IsUser() {
+		name = "from you"
 	}
 	if m.several() {
-		name += " on " + m.nameOf(c.on)
+		name += " on " + m.nameOf(j.on)
 	}
-	done := fmt.Sprintf("%d of %d done", c.Done(), len(c.Jobs))
+	done := fmt.Sprintf("%d of %d done", j.Done(), len(j.Tasks))
 	room := width - lipgloss.Width(done) - 3
 	return base.Render(" ") + base.Bold(true).Render(pad(shorten(name, room), room)) + base.Render(" "+done+" ")
 }
 
-// jobEntry has a job and its agent on one line, unless they share a name, and how far it is on the next.
+// taskEntry has a task and its agent on one line, unless they share a name, and how far it is on the next.
 // Where there is no preview, a third says what the agent says of it.
-func (m Model) jobEntry(j jobAt, selected bool, width int, more bool) []listRow {
-	t := m.theme
-	base := panelStyle(t)
+func (m Model) taskEntry(t taskAt, selected bool, width int, more bool) []listRow {
+	th := m.theme
+	base := panelStyle(th)
 	if selected {
-		base = selectedStyle(t).Bold(false)
+		base = selectedStyle(th).Bold(false)
 	}
-	name, below := base.Bold(selected), base.Foreground(t.BarDim)
+	name, below := base.Bold(selected), base.Foreground(th.BarDim)
 	if selected {
 		below = base
 	}
-	look := m.jobLook(j.Job, j.agent.Agent)
+	look := m.taskLook(t.Task, t.agent.Agent)
 	switch {
-	case j.asks() || j.State == domain.JobStuck:
+	case t.asks() || t.State == domain.TaskStuck:
 		name = base.Foreground(look.color).Bold(true)
-	case j.State == domain.JobWaiting && !selected:
+	case t.State == domain.TaskWaiting && !selected:
 		name = below
 	}
 	room := width - 4
-	agent := visible(j.agentName())
-	if sameName(visible(j.Name), agent) {
+	agent := visible(t.agentName())
+	if sameName(visible(t.Name), agent) {
 		agent = ""
 	}
 	agent = shorten(agent, room/2)
-	job := shorten(visible(j.Name), room-lipgloss.Width(agent)-1)
-	gap := max(room-lipgloss.Width(job)-lipgloss.Width(agent), 0)
+	task := shorten(visible(t.Name), room-lipgloss.Width(agent)-1)
+	gap := max(room-lipgloss.Width(task)-lipgloss.Width(agent), 0)
 	rows := []listRow{
-		{text: base.Render(" ") + renderMarker(look, base) + base.Render(" ") + name.Render(job) +
+		{text: base.Render(" ") + renderMarker(look, base) + base.Render(" ") + name.Render(task) +
 			base.Render(strings.Repeat(" ", gap)) + below.Render(agent) + base.Render(" "), selected: selected},
-		{text: below.Render("   " + ansi.Truncate(m.jobProgress(j), room, "…")), selected: selected},
+		{text: below.Render("   " + ansi.Truncate(m.taskProgress(t), room, "…")), selected: selected},
 	}
-	if says := oneLine(j.Report); more && says != "" {
+	if says := oneLine(t.Report); more && says != "" {
 		rows = append(rows, listRow{text: below.Render("   " + ansi.Truncate(says, room, "…")), selected: selected})
-	} else if asks := oneLine(j.agent.Agent.Message); more && j.asks() && asks != "" {
-		rows = append(rows, listRow{text: base.Foreground(t.Warn).Render("   " + ansi.Truncate(asks, room, "…")), selected: selected})
+	} else if asks := oneLine(t.agent.Agent.Message); more && t.asks() && asks != "" {
+		rows = append(rows, listRow{text: base.Foreground(th.Warn).Render("   " + ansi.Truncate(asks, room, "…")), selected: selected})
 	}
 	return rows
 }
 
-func (j jobAt) agentName() string {
-	if j.has {
-		return agentListName(j.agent)
+func (t taskAt) agentName() string {
+	if t.has {
+		return agentListName(t.agent)
 	}
-	return j.Agent.Name
+	return t.Agent.Name
 }
 
-// after names the jobs that one waits for, such as "api, css and docs".
-func (j jobAt) after() string {
+// after names the tasks that one waits for, such as "api, css and docs".
+func (t taskAt) after() string {
 	var names []string
-	for _, o := range j.WaitsFor(j.crew.Jobs) {
+	for _, o := range t.WaitsFor(t.job.Tasks) {
 		names = append(names, visible(o.Name))
 	}
 	if n := len(names) - 1; n > 0 {
@@ -386,33 +386,33 @@ func (j jobAt) after() string {
 	return strings.Join(names, "")
 }
 
-// jobProgress is such as "took 20m", "after api" or "stuck, 4m".
-func (m Model) jobProgress(j jobAt) string {
-	now := m.now().Add(j.on.clockAhead)
-	since := agentAge(m.jobSince(j.Job, j.agent.Agent), now)
+// taskProgress is such as "took 20m", "after api" or "stuck, 4m".
+func (m Model) taskProgress(t taskAt) string {
+	now := m.now().Add(t.on.clockAhead)
+	since := agentAge(m.taskSince(t.Task, t.agent.Agent), now)
 	switch {
-	case j.asks():
+	case t.asks():
 		return "needs you, " + since
-	case j.State == domain.JobWaiting && j.after() != "":
-		return "after " + j.after()
-	case j.State == domain.JobWaiting:
+	case t.State == domain.TaskWaiting && t.after() != "":
+		return "after " + t.after()
+	case t.State == domain.TaskWaiting:
 		return "waiting"
-	case j.State == domain.JobDone:
-		return "took " + took(j.Since.Sub(j.Begun))
-	case j.State == domain.JobWorking:
+	case t.State == domain.TaskDone:
+		return "took " + took(t.Since.Sub(t.Begun))
+	case t.State == domain.TaskWorking:
 		return since
 	}
-	return j.State.String() + ", " + since
+	return t.State.String() + ", " + since
 }
 
-// detail says what came of a job, or what its agent asks, what the job is, and
+// detail says what came of a task, or what its agent asks, what the task is, and
 // what waits for it.
-func (o *jobList) detail(m Model, j jobAt, width, height int) agentPreview {
-	t := m.theme
-	ground := lipgloss.NewStyle().Background(t.BarBg).Foreground(t.BarFg)
-	quiet := ground.Foreground(t.BarDim)
+func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
+	th := m.theme
+	ground := lipgloss.NewStyle().Background(th.BarBg).Foreground(th.BarFg)
+	quiet := ground.Foreground(th.BarDim)
 	inner := width - 2*previewMargin
-	name := visible(j.agentName())
+	name := visible(t.agentName())
 
 	var s said
 	add := func(style lipgloss.Style, text string) {
@@ -426,60 +426,63 @@ func (o *jobList) detail(m Model, j jobAt, width, height int) agentPreview {
 			s.body = append(s.body, saidLine{text: style.Render(l)})
 		}
 	}
-	look := m.jobLook(j.Job, j.agent.Agent)
+	look := m.taskLook(t.Task, t.agent.Agent)
 	head := ""
 	switch {
-	case j.asks():
+	case t.asks():
 		head = name + " is waiting for you"
-		s = m.saying(j.agent.Agent, ground, inner)
-	case j.State == domain.JobStuck:
+		s = m.saying(t.agent.Agent, ground, inner)
+	case t.State == domain.TaskStuck:
 		head = name + " is stuck"
-		add(ground.Bold(true), j.Report)
-	case j.State == domain.JobStopped:
+		add(ground.Bold(true), t.Report)
+	case t.State == domain.TaskStopped:
 		head = name + " stopped, and may not be done"
-		add(ground, j.Report)
-	case j.State == domain.JobDone:
+		add(ground, t.Report)
+	case t.State == domain.TaskDone:
 		head = name + " is done"
-		add(ground, j.Report)
-	case j.State == domain.JobWaiting:
+		add(ground, t.Report)
+	case t.State == domain.TaskWaiting:
 		head = "Waits for its turn"
-		if j.after() != "" {
+		if t.after() != "" {
 			is := " is done"
-			if len(j.WaitsFor(j.crew.Jobs)) > 1 {
+			if len(t.WaitsFor(t.job.Tasks)) > 1 {
 				is = " are done"
 			}
-			head = "Waits until " + j.after() + is
+			head = "Waits until " + t.after() + is
 		}
 	default:
 		head = name + " is at work"
-		if j.agent.Agent.State == domain.AgentQuiet {
+		if t.agent.Agent.State == domain.AgentQuiet {
 			head = name + " went quiet"
 		}
-		add(ground, agentDoing(j.agent.Agent))
+		add(ground, agentDoing(t.agent.Agent))
 	}
-	add(ground, "Its job: "+j.Task)
+	add(ground, "Its task: "+t.Prompt)
 	var rest []string
-	if j.State != domain.JobDone {
-		for _, w := range j.crew.Jobs {
-			if slices.Contains(w.After, j.ID) && w.State == domain.JobWaiting {
+	if t.State != domain.TaskDone {
+		for _, w := range t.job.Tasks {
+			if slices.Contains(w.After, t.ID) && w.State == domain.TaskWaiting {
 				rest = append(rest, w.Name+" waits until this is done.")
 			}
 		}
 	}
-	if lead := j.Giver.Name; !j.Giver.IsUser() {
-		says := lead + " gave this job."
-		if j.Heard && j.State != domain.JobWorking && j.State != domain.JobWaiting {
-			says = lead + " gave this job, and has been told."
+	if goal := t.job.Goal; goal != "" {
+		rest = append(rest, "The goal of "+t.job.Title()+": "+oneLine(goal))
+	}
+	if lead := t.job.Leader.Name; !t.job.Leader.IsUser() {
+		says := lead + " gave this task."
+		if t.Heard && t.State != domain.TaskWorking && t.State != domain.TaskWaiting {
+			says = lead + " gave this task, and has been told."
 		}
 		rest = append(rest, says)
 	}
 	add(quiet, strings.Join(rest, "\n"))
 
-	at := paneAt{on: j.on, pane: j.Agent.Pane}
-	fits, complete := o.fit(at, s, height-4, ground.Foreground(t.Warn))
+	at := paneAt{on: t.on, pane: t.Agent.Pane}
+	fits, complete := o.fit(at, s, height-4, ground.Foreground(th.Warn))
 	p := agentPreview{answers: s.picks, complete: complete}
 	title := ground.Bold(true)
-	if j.asks() || j.State == domain.JobStuck || j.State == domain.JobStopped {
+	if t.asks() || t.State == domain.TaskStuck || t.State == domain.TaskStopped {
 		title = title.Foreground(look.color)
 	}
 	lines := []string{"", title.Render(shorten(head, inner)), ""}

@@ -247,7 +247,7 @@ func TestTheCommandsOfCodexsServerActOnTheirOwnWindow(t *testing.T) {
 			// Until a window shows the conversation, no command guesses.
 			for _, args := range [][]string{
 				{"rename-window", "lost"}, {"agent", "describe", "Lost"}, {"agent", "report", "blocked"},
-				{"job", "done", "Lost"}, {"new-window", "--no-focus"}, {"read"}, {"read", "-t", "2"},
+				{"task", "done", "Lost"}, {"new-window", "--no-focus"}, {"read"}, {"read", "-t", "2"},
 				{"kill-window"}, {"agent", "start", "--", "sh"}, {"send-keys", "-t", "1:1", "x"},
 			} {
 				if r := floe(two, args...); !r.Failed || !strings.Contains(r.Err, "which window this Codex is in") {
@@ -297,7 +297,7 @@ func TestTheCommandsOfCodexsServerActOnTheirOwnWindow(t *testing.T) {
 	}
 }
 
-// A helper's job is often done in its first turn, before a shared server's
+// A helper's task is often done in its first turn, before a shared server's
 // commands can be told apart, so it gets a Codex to itself.
 func TestACodexThatAnAgentStartsHasNoSharedServer(t *testing.T) {
 	t.Parallel()

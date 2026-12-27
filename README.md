@@ -42,7 +42,7 @@ tells floe itself what it is doing, which also lets you answer it from anywhere
 and see its subagents. Run this once for each agent you use:
 
 ```sh
-floe agent install claude     # hooks, and a skill for windows and jobs
+floe agent install claude     # hooks, and a skill for windows and tasks
 floe agent install codex      # then choose "Trust all" when Codex next starts
 floe agent install opencode
 floe agent status             # what is installed, and what is out of date
@@ -67,11 +67,11 @@ limits of each, and how to add one that is not here.
 ## Agents that work together
 
 Ask an agent to share out its work, and it opens another agent for each part and gives
-it a job. A job can wait for others: here `button` started once `api` was done, and
-was told what `api` reported. The agent that gave the jobs is the leader, and hears
-when each is done or stuck.
+it a task. Together the tasks are a job. A task can wait for others: here `button` started
+once `api` was done, and was told what `api` reported. The agent that gave the tasks leads
+the job, and hears when each is done or stuck.
 
-![An agent leading three others: one job is done, one is at work and one waits for its turn](docs/images/jobs.png)
+![An agent leading three others: one task is done, one is at work and one waits for its turn](docs/images/jobs.png)
 
 Every agent has a window you can watch and type in, and the sidebar shows who works for
 whom. The Jobs tab of `ctrl+b w` has each task and what came of it.
@@ -81,7 +81,7 @@ Then ask in your own words:
 
 > Add CSV export to reports. Split it between agents, and have codex do the API.
 
-You can [give jobs yourself](docs/scripting.md#jobs) too.
+You can [give tasks yourself](docs/scripting.md#jobs-and-tasks) too.
 
 ## Every agent, on every machine
 
@@ -117,7 +117,7 @@ floe agent list
 floe agent start --worktree fix-login --prompt "fix the login bug" -- claude
 floe agent prompt main:3 "now add a test" --wait
 floe agent ask main:3 "which port does it use?"
-floe job give main:4 "add a button for it" --name button --after api
+floe task give main:4 "add a button for it" --name button --after api
 ```
 
 Or open windows, run commands and read the output, without taking your focus:
@@ -157,7 +157,7 @@ With the mouse, hold ctrl to drag a window by its title or resize it by an edge.
 - [Configuration](docs/configuration.md): keys, settings and themes
 - [Coding agents](docs/coding-agents.md): which are supported, hooks and answers
 - [Other machines](docs/machines.md)
-- [Scripting](docs/scripting.md): commands, driving agents and jobs
+- [Scripting](docs/scripting.md): commands, driving agents, jobs and tasks
 - [Installing and upgrading](docs/install.md)
 - [Architecture](ARCHITECTURE.md), for working on floe itself
 

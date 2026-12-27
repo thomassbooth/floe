@@ -89,11 +89,11 @@ func (s *Service) Run(ctx context.Context) error {
 		case <-s.reconcile.due():
 			s.agentWork("reading the screens", s.reconcile.tick)
 		case <-s.jobs.due():
-			s.agentWork("minding their jobs", s.jobs.tick)
+			s.agentWork("minding their tasks", s.jobs.tick)
 		}
 		publishing := stage.Publish.Begin()
 		s.agentWork("showing them", s.followAgents)
-		s.agentWork("minding their jobs", s.jobs.refresh)
+		s.agentWork("minding their tasks", s.jobs.refresh)
 		s.publish()
 		publishing.End()
 	}
@@ -160,10 +160,15 @@ func (s *Service) handle(req request) {
 				s.prompts.start(req.client, c, reply)
 			})
 			return
-		case domain.ShowJob:
-			// It can wait until the job is over.
-			s.agentRequest("showing a job", req, func(reply func(domain.Result)) {
+		case domain.ShowTask:
+			// It can wait until the task is over, as one for a job can.
+			s.agentRequest("showing a task", req, func(reply func(domain.Result)) {
 				s.jobs.show(req.client, c, reply)
+			})
+			return
+		case domain.ShowJob:
+			s.agentRequest("showing a job", req, func(reply func(domain.Result)) {
+				s.jobs.showJob(req.client, c, reply)
 			})
 			return
 		}
@@ -230,12 +235,12 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			err = errAgentsFailed
 		}
 		return domain.Result{Err: err}
-	case domain.GiveJob, domain.EndJob, domain.DropJob, domain.ListJobs:
+	case domain.GiveTask, domain.EndTask, domain.DropTask, domain.DropJob, domain.ListJobs:
 		var res domain.Result
-		if s.agentWork("changing a job", func() { res = s.jobs.run(cmd) }) {
+		if s.agentWork("changing a job or a task", func() { res = s.jobs.run(cmd) }) {
 			return domain.Result{Err: errAgentsFailed}
 		}
-		if give, ok := cmd.(domain.GiveJob); ok && res.Err == nil {
+		if give, ok := cmd.(domain.GiveTask); ok && res.Err == nil {
 			if w, ok := s.server.WindowOfPane(give.Pane); ok {
 				s.markDirty(w.Session) // it may have a leader now
 			}

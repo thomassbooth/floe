@@ -96,10 +96,10 @@ builds in windows of their own, where you can see and stop them, without
 taking your focus. It also knows how to read those windows, and how to
 start and coordinate other agents. Ask it to "share this between two agents"
 or to "have codex review it", without a word about floe, and it opens each in
-a window of its own, and shares work out as [jobs](scripting.md#jobs). Say
+a window of its own, and shares work out as [tasks](scripting.md#jobs-and-tasks). Say
 "subagents" to have it use its own instead. Ask for "an orchestrator on fable, with its
 agents on opus", and it starts one that leads: that one opens the others, gives them
-jobs and reports to you in its own window. It passes on
+tasks and reports to you in its own window. It passes on
 your answer to another agent's question only when you give it one, and never
 answers for permission. 
 An agent only reads a skill when a task calls for it. So most agents are told
@@ -138,12 +138,12 @@ terminals show it. `codex --no-daemon` has no such server, so floe knows from th
 start there too.
 
 The commands that Codex runs come from that server as well. floe finds their
-window by their conversation, so `floe rename-window` or `floe job done` acts on the window
+window by their conversation, so `floe rename-window` or `floe task done` acts on the window
 of the Codex that ran it. Until the window is known, such a command is refused rather
 than act on another one; those that name a window in full, such as `floe read -t main:2`, or
 need none still work. On Linux, a sandbox that allows the network hides how Codex was
 started, so there `codex --no-daemon` needs floe's hooks to have its window known from the
-start. So that a helper can end its job in its first turn, `floe agent start`
+start. So that a helper can end its task in its first turn, `floe agent start`
 adds `--no-daemon` to a Codex that another agent starts. That one cannot be followed by
 Codex's remote control. A Codex you start yourself is left as it is.
 
@@ -247,19 +247,19 @@ What you see:
   `sidebar off` in `floe.conf` starts without it, and it hides by itself
   in a terminal under 100 columns wide, so the windows keep room enough.
 - An agent that leads others, as it started them with `floe agent start --helper` or gave
-  them [jobs](scripting.md), has them below it in the sidebar as a
-  tree, whichever session they are in, each named after its job if it has one:
-  `✓` done, `•` at work, `○` waiting for its turn, with the job it waits for in
+  them [tasks](scripting.md#jobs-and-tasks), has them below it in the sidebar as a
+  tree, whichever session they are in, each named after its task if it has one:
+  `✓` done, `•` at work, `○` waiting for its turn, with the task it waits for in
   place of its age, such as `← api`, or `← api +1` if there is another, and `!` in red for one that is stuck. One
-  that goes on by itself once its job is done has its own name again. In place of
+  that goes on by itself once its task is done has its own name again. In place of
   how long it has worked, the one that gave them has how many are
   done, such as `1 of 3`. They stay together once all is done, until
-  their windows close. An agent that you gave a job yourself
+  their windows close. An agent that you gave a task yourself
   stays where it was. Nor is an agent below another only
   because that one started it.
 - Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
-  back from: each job with its agent, how far it is, what came of it or
-  what its agent asks, and what waits for it. Questions can be answered there too, and
+  back from: the tasks of each job, with the agent, how far it is, what came of it or
+  what its agent asks, what waits for it, and the goal of the job if it has one. Questions can be answered there too, and
   `enter` goes to the agent's window. The status bar counts those that are
   stuck, such as `1 stuck`.
 - When an agent starts waiting, fails, or goes quiet after at least ten seconds

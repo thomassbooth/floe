@@ -668,7 +668,7 @@ question.
 An agent can also ask something before its first prompt, such as whether to trust its
 folder. `floe agent start --prompt` marks its prompt `First`, and `jobService` keeps one
 that is refused for that (`promptFirst`) until the agent rests, so it goes in by the same
-rules as a job and before any. Any other prompt to a blocked agent is still refused.
+rules as a task and before any. Any other prompt to a blocked agent is still refused.
 
 Which agent a window shows is for the terminal adapter to know, and how to read
 that agent's window for `agentscreen`. `ReadsPrompts`, `Prompt`
@@ -831,46 +831,56 @@ date:
   take it in. For an agent that does not report its turns (`Reports.Events`), or
   whose reports do not reach its window, the client goes by changes of state.
 
-### Jobs
+### Jobs and tasks
 
-`domain.Jobs` (`domain/job.go`) has the jobs given to agents and every rule for
-them: which comes next, who may give or drop one, and what is typed. It knows
-agents only by their panes. `jobService` (`service/jobs.go`) is what knows how they
-get on. It goes only by the state that a window shows, by `floe job` and by what
+A `domain.Task` (`domain/task.go`) is one agent's work. A `domain.Job` is a goal, the tasks
+that lead to it and an optional leader, who hears what comes of them.
+`domain.Jobs` (`domain/job.go`) has all of them and every rule for
+them: which comes next, who may give or drop one, and which job a task joins. What is
+typed is in `domain/job_text.go`. It knows agents only by their panes. `jobService`
+(`service/jobs.go`) is what knows how they get on. It goes only by the state that a window shows, by `floe task` and by what
 the end of a turn said, so it holds for any harness.
 
-- After every round of the actor it looks at the jobs that are open. It hands
+- After every round of the actor it looks at the tasks that are open. It hands
   over what is ready, reminds, stops and tells, always through `promptService`,
   and only into an agent that rests (`free`). A bug there is contained like any
   other work on agents.
 - An agent that rests may only wait for something that it left running and that
   is no agent, such as its tests in the background. `observed.TurnEnded.Waits`
-  says so, and `Lifecycle.Waits` keeps it until the next turn. Its job then stays
+  says so, and `Lifecycle.Waits` keeps it until the next turn. Its task then stays
   open after the reminder. The agent itself still shows as at rest, as what runs
   may as well be a server that never ends.
-- `Jobs.handed` is the job each agent was last given. Its word, and its going on
+- Which tasks belong together is stored and not worked out. `Jobs.home` picks the job when a
+  task is given: the open one that its giver leads, or a new one. A job begun that way
+  has no name of its own, and `Job.Title` is what its leader's window is called now.
+  What a leader gives once all of that is settled is something new. A job with a name
+  also stays without tasks, and keeps a task that is given again.
+- `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
-- Coming to rest says nothing about a job being done, so only the agent's word
-  makes it that. The waits before floe acts on a rest are `jobGrace` and, after
+- Coming to rest says nothing about a task being done, so only the agent's word
+  makes it that. The waits before floe acts on a rest are `taskGrace` and, after
   someone interrupted the agent, `interruptedGrace`.
-- Clients that watch get every job in `JobsChanged`, with long texts cut short. The
-  client puts them with their agents itself: `domain.Crews` says which belong
-  together, `ui/jobs.go` places those agents in the sidebar and `ui/joblist.go` is the
+- Clients that watch get every job with its tasks in `JobsChanged`, with long texts cut
+  short. The client puts them with their agents itself: `ui/jobs.go` places those agents
+  in the sidebar and `ui/joblist.go` is the
   tab of `ctrl+b w`. A window
   remembers the leader of its agent (`Window.Leader`), also over a restart. That is only
-  ever assigned (`Server.Assign`), by `floe agent start --helper` or with a job, and never
+  ever assigned (`Server.Assign`), by `floe agent start --helper` or with a task, and never
   worked out from who started whom: whoever is asked to start an orchestrator is not whom
   it works for. The sidebar goes by nothing else, for as long as both have a window.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
-  whose conversation is brought back can still end its job. All that
+  whose conversation is brought back can still end its task. All that
   were not done have stopped, also those that were stuck, so nothing is typed for
-  jobs from before a restart.
+  tasks from before a restart. `store/jobs_v1.go` reads the file of floe up to 0.23, where
+  a task was a job, and puts together what belonged together.
 - floe's own text would send what someone has written in the agent's window along
   with it. `activityService` notes text that was typed and not sent, and `free` keeps
   away from it for `draftGrace`.
-- `ShowJob` with `Wait` is answered once the job is over or stuck. If the agent that gave
-  the job waited, it is not told again.
+- `ShowTask` with `Wait` is answered once the task is over or stuck. If the agent that gave
+  the task waited, it is not told again. `ShowJob` is the same for a whole job, and as
+  `DropJob` is about the task of that name if there is no such job, for agents that learnt
+  floe when a task was called a job.
 
 ### The model of agents
 
@@ -1501,7 +1511,7 @@ nothing there tells the two apart. Its hooks run outside the sandbox and do know
 window, so the conversation is found by them from the first prompt on
 (`placeService.told`), until the shared server speaks of it. If no window is known,
 `serverConn.own` fails, and so does whatever needs the window. An agent that starts
-another gets it without the server (`Harness.Alone`), as a job can end in the first turn.
+another gets it without the server (`Harness.Alone`), as a task can end in the first turn.
 
 While the window of an agent says nothing, though it did before, its reports no
 longer reach it. Its screen then decides at once, as for an agent without hooks

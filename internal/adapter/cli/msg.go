@@ -27,9 +27,15 @@ func (a *App) otherCommands() []command {
 			run:     a.runAgent,
 		},
 		{
+			name: "task", group: groupAgents,
+			args:    "COMMAND [ARGUMENTS]",
+			summary: "give agents tasks that follow on from each other",
+			run:     a.runTask,
+		},
+		{
 			name: "job", group: groupAgents,
 			args:    "COMMAND [ARGUMENTS]",
-			summary: "give agents jobs that follow on from each other",
+			summary: "see and wait for all that agents do towards one goal",
 			run:     a.runJob,
 		},
 		{
