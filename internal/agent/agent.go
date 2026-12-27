@@ -6,7 +6,10 @@
 // windows they are in and the work it is given.
 package agent
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // ID names an agent for good.
 type ID string
@@ -87,8 +90,8 @@ const (
 type Turn struct {
 	Number int
 	State  TurnState
-	// Failure says why a failed turn failed, if known.
-	Failure string
+	// Failure is that of a failed turn, as far as known.
+	Failure Failure
 	// Tools are the calls still open, oldest first.
 	Tools []ToolCall
 }
@@ -105,6 +108,39 @@ const (
 	// EndUnknown is a turn known only to be over.
 	EndUnknown
 )
+
+// Failure is why a turn failed.
+type Failure struct {
+	// Why is in the harness's words, or "".
+	Why  string
+	Kind FailureKind
+	// Resets is when the limit of a Limited one is lifted, or zero if not known.
+	Resets time.Time
+}
+
+// Equal reports whether f and o say the same about a failure.
+func (f Failure) Equal(o Failure) bool {
+	return f.Why == o.Why && f.Kind == o.Kind && f.Resets.Equal(o.Resets)
+}
+
+// FailureKind says what it takes for the same work to go well.
+type FailureKind int
+
+const (
+	// FailureUnknown is also for what is known to be none of the others.
+	FailureUnknown FailureKind = iota
+	// Passing means only time, as when the model is overloaded or the network
+	// is down. It is never a guess, as work can be tried again because of it.
+	Passing
+	// Limited means a usage limit is used up until it resets.
+	Limited
+	// NeedsPerson means someone has to see to the account: sign in, pay or be
+	// given access.
+	NeedsPerson
+)
+
+// Valid reports whether it is one of those above.
+func (k FailureKind) Valid() bool { return k >= FailureUnknown && k <= NeedsPerson }
 
 // ToolCall is one use of a tool.
 type ToolCall struct {

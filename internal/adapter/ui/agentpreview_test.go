@@ -245,7 +245,7 @@ func TestAPermissionShowsWhatItIsFor(t *testing.T) {
 
 func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
 	const about = "Moving the parser to its own package"
-	busy := domain.Agent{Kind: "claude", State: domain.AgentWorking, About: about, Tasks: []domain.Task{{Description: "find the callers", State: domain.AgentWorking}}}
+	busy := domain.Agent{Kind: "claude", State: domain.AgentWorking, About: about, Subagents: []domain.Subagent{{Description: "find the callers", State: domain.AgentWorking}}}
 	for _, w := range []int{120, 70} { // with room for a preview, and without
 		c, _ := asking(t, w, 30, busy)
 		if text := c.text(); !strings.Contains(text, about) {

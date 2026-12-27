@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/harness"
@@ -72,7 +73,7 @@ func GrokObservations(in GrokInput) []observed.Observation {
 	case "Stop":
 		in.stopped(&t)
 	case "StopFailure":
-		t.say(observed.TurnEnded{How: agent.Failed, Why: firstLine(cmp.Or(in.LastMessage, in.Details, in.Error))})
+		t.say(observed.TurnEnded{How: agent.Failed, Why: firstLine(cmp.Or(in.LastMessage, in.Details, in.Error)), Kind: in.failure()})
 		t.childOver(agent.Finished)
 	case "StopCancelled":
 		t.say(observed.TurnEnded{How: agent.Interrupted})
@@ -145,4 +146,41 @@ func (in GrokInput) childDetails(call agent.ToolCallID) observed.Details {
 	}{Type: "general-purpose", Background: true}
 	_ = json.Unmarshal(in.ToolInput, &args)
 	return observed.Details{Call: call, Kind: args.Type, About: args.Description, Background: args.Background}
+}
+
+// failure needs the text, as the code says little: "rate_limit" is a server that is
+// too busy as well as a plan or credits that are used up, and "server_error" is
+// also for whatever goes wrong in Grok itself.
+func (in GrokInput) failure() agent.FailureKind {
+	status := ""
+	if rest, ok := strings.CutPrefix(in.Details, "API error (status "); ok && len(rest) >= 3 {
+		status = rest[:3]
+	}
+	switch in.Error {
+	case "authentication_failed":
+		return agent.NeedsPerson
+	case "invalid_request":
+		if status == "402" {
+			return agent.NeedsPerson
+		}
+	case "rate_limit":
+		switch {
+		case status == "503", status == "529":
+			return agent.Passing
+		case strings.Contains(in.Details, "subscription:free-usage-exhausted"):
+			return agent.Limited
+		case strings.Contains(in.Details, ":spending-limit]"):
+			return agent.NeedsPerson
+		}
+	case "server_error":
+		switch {
+		case strings.HasPrefix(in.Details, "Unauthorized (401)"):
+			return agent.NeedsPerson
+		case status == "500", status == "502", status == "504",
+			strings.HasPrefix(in.Details, "The model stopped responding after "),
+			strings.HasPrefix(in.Details, "stream error (overloaded_error)"):
+			return agent.Passing
+		}
+	}
+	return agent.FailureUnknown
 }

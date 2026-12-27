@@ -579,8 +579,8 @@ func TestAFailureHeardOfAfterTheScreenCameToRestCounts(t *testing.T) {
 	r.pass(long)
 	r.want("once its screen is at rest", domain.AgentIdle, 0)
 	r.hear(a, "t1", observed.TurnEnded{How: agent.Failed, Why: "overloaded"})
-	if why, failed := r.life.life.Failure(r.life.life.In("1")[0]); !failed || why != "overloaded" {
-		t.Fatalf("failed = %v for %q, want it to be known", failed, why)
+	if why, failed := r.life.life.Failure(r.life.life.In("1")[0]); !failed || why.Why != "overloaded" {
+		t.Fatalf("failed = %v for %q, want it to be known", failed, why.Why)
 	}
 }
 

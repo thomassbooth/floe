@@ -98,11 +98,21 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.ShowWindow{Session: 2, Window: 3},
 		domain.TerminalFocus{Focused: true},
 		domain.PastAgents{},
-		domain.GiveJob{Pane: 7, Name: "button", Task: "add it", After: []string{"api", "docs"}, From: 3},
-		domain.EndJob{From: 7, Name: "api", State: domain.JobStuck, Report: "which port?"},
+		domain.GiveTask{Pane: 7, Name: "button", Prompt: "add it", After: []string{"api", "docs"}, From: 3},
+		domain.ApplyJob{
+			Spec: domain.JobSpec{Name: "csv-export", Goal: "Export", Leader: []string{"claude"}, Check: "make test", Tasks: []domain.TaskSpec{
+				{Name: "api", Agent: []string{"codex"}, Prompt: "build it", After: []string{"db"}, Retry: domain.Retry{Set: true}, Worktree: "csv"},
+			}},
+			From: 3, Lead: true, Session: 2, DryRun: true, Dir: "/src", Env: []string{"A=b"},
+			Leader: domain.AgentStart{Args: []string{"/bin/claude"}, Dir: "/src"},
+			Agents: map[string]domain.AgentStart{"api": {Args: []string{"/bin/codex"}, Dir: "/src-worktrees/csv"}},
+		},
+		domain.EndTask{From: 7, Name: "api", State: domain.TaskStuck, Report: "which port?"},
+		domain.ShowTask{Name: "api", Wait: true, From: 3},
+		domain.DropTask{Name: "api", From: 3},
 		domain.ListJobs{},
-		domain.ShowJob{Name: "api", Wait: true, From: 3},
-		domain.DropJob{Name: "api", From: 3},
+		domain.ShowJob{Name: "csv-export", Wait: true, From: 3},
+		domain.DropJob{Name: "csv-export", From: 3},
 	}
 	if len(samples) != len(commands) {
 		t.Fatalf("%d samples for %d registered commands", len(samples), len(commands))
@@ -120,7 +130,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		Kind: "claude", State: domain.AgentIdle, Message: "",
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
 		Branch: "main", Dir: "notes", Path: "/src/notes", About: "Fixing the login",
-		Tasks: []domain.Task{{
+		Subagents: []domain.Subagent{{
 			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
 			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
 		}},
@@ -149,12 +159,14 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.ClipboardSet{Text: "copied"},
 		domain.CommandFailed{Command: domain.FocusWindow{ID: 9}},
 		domain.Detached{},
-		domain.JobsChanged{Jobs: []domain.Job{{ID: 3, Name: "api", Agent: domain.Party{Pane: 7, Name: "server"}, State: domain.JobStuck, Report: "which port?"}}},
+		domain.JobsChanged{Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export any report", Leader: domain.Party{Pane: 3, Name: "export"}, Tasks: []domain.Task{
+			{ID: 3, Name: "api", Job: 2, Prompt: "add it", Agent: domain.Party{Pane: 7, Name: "server"}, State: domain.TaskStuck, Report: "which port?"},
+		}}}},
 		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent, Leader: 2}}},
 		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
 		domain.AgentStep{
 			What: domain.StepAsked, At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), SessionName: "main", Window: 1, Pane: 7,
-			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Task: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
+			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Subagent: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
 			Asks: "permission", How: "unknown", Text: "May I?",
 		},
 		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: "Two\nlines."},
@@ -223,7 +235,7 @@ func TestEveryObservationCrosses(t *testing.T) {
 		observed.Ended{Reason: agent.Crashed},
 		observed.PromptTaken{},
 		observed.Prompted{Text: "Fix the login"},
-		observed.TurnEnded{How: agent.Failed, Why: "overloaded"},
+		observed.TurnEnded{How: agent.Failed, Why: "overloaded", Kind: agent.Limited, Resets: time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)},
 		observed.ToolBegan{Call: "t1", Tool: "Bash", Mark: "m"},
 		observed.ToolEnded{Call: "t1"},
 		observed.Asked{Request: "r1", Kind: agent.Permission, Text: "May I?", Call: "t1", Mark: "m"},

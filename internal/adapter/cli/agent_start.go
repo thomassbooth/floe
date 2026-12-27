@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"time"
@@ -62,17 +61,17 @@ func (a *App) startAgent(args []string) error {
 	if err != nil {
 		return fmt.Errorf("agent start: %w", err)
 	}
+	if *helper && by == 0 {
+		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
+	}
+	trees := worktrees{from: where}
 	if *branch != "" {
 		tree, err := worktree.Ensure(where, *branch)
 		if err != nil {
 			return fmt.Errorf("agent start: %w", err)
 		}
 		if tree.Created {
-			what := "branch " + *branch
-			if tree.NewBranch {
-				what = "new " + what
-			}
-			fmt.Fprintf(os.Stderr, "floe: made a worktree for %s in %s\n", what, tree.Path)
+			trees.made = append(trees.made, madeTree{*branch, tree})
 		}
 		where = tree.Path
 		if *name == "" {
@@ -80,17 +79,21 @@ func (a *App) startAgent(args []string) error {
 		}
 	}
 
-	if *helper && by == 0 {
-		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
-	}
 	if !*helper {
 		by = 0
 	}
 	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Leader: by}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
+		// Without an answer the agent may be at work there.
+		if jobs, lost := conn.jobs(); lost == nil {
+			trees.undo(jobs)
+		} else {
+			trees.tell()
+		}
 		return r.Err
 	}
+	trees.tell()
 	if len(r.Windows) != 1 {
 		return errors.New("the floe server did not say which window it opened")
 	}
@@ -117,16 +120,11 @@ func (a *App) startAgent(args []string) error {
 
 // forHelper changes the command of an agent that another one starts to help it.
 // Commands of an agent whose windows share a server are only told apart once its
-// first turn is over, and a helper's job is often done by then.
+// first turn is over, and a helper's task is often done by then.
 func (c *serverConn) forHelper(command []string) ([]string, error) {
-	kind, _ := harness.OfProgram(command[0])
-	h, known := hooks.HarnessNamed(kind.Name)
-	if !known || h.Alone == nil {
-		return command, nil
-	}
 	by, lost := c.own()
 	if lost != nil {
-		return h.Alone(command), nil // only an agent's window is ever lost
+		return alone(command), nil // only an agent's window is ever lost
 	}
 	if by == 0 {
 		return command, nil
@@ -136,9 +134,19 @@ func (c *serverConn) forHelper(command []string) ([]string, error) {
 		return nil, err
 	}
 	if slices.ContainsFunc(windows, func(w domain.WindowInfo) bool { return w.Pane == by && w.Agent.Active() }) {
-		return h.Alone(command), nil
+		return alone(command), nil
 	}
 	return command, nil
+}
+
+// alone changes the command of an agent whose windows would share a server, if it is
+// one, so that the commands it runs can be told apart from the start.
+func alone(command []string) []string {
+	kind, _ := harness.OfProgram(command[0])
+	if h, known := hooks.HarnessNamed(kind.Name); known && h.Alone != nil {
+		return h.Alone(command)
+	}
+	return command
 }
 
 func notReadyHint(a domain.Agent) string {

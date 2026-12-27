@@ -1,13 +1,14 @@
 package domain
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 )
 
 var (
-	jobT0  = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	taskT0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	lead   = Party{Pane: 1, Name: "export", Session: "work", Window: 1}
 	server = Party{Pane: 2, Name: "server", Session: "work", Window: 2}
 	css    = Party{Pane: 3, Name: "css", Session: "work", Window: 3}
@@ -19,37 +20,37 @@ type jobsAt struct {
 	now time.Time
 }
 
-func newJobsAt(t *testing.T) *jobsAt { return &jobsAt{t: t, now: jobT0} }
+func newJobsAt(t *testing.T) *jobsAt { return &jobsAt{t: t, now: taskT0} }
 
 func (js *jobsAt) tick() time.Time {
 	js.now = js.now.Add(time.Second)
 	return js.now
 }
 
-func afterJobs(name string) []string {
+func afterTasks(name string) []string {
 	if name == "" {
 		return nil
 	}
 	return strings.Split(name, ",")
 }
 
-func (js *jobsAt) give(name string, to Party, after string) Job {
+func (js *jobsAt) give(name string, to Party, after string) Task {
 	js.t.Helper()
-	j, err := js.Give(Job{Name: name, Task: "do " + name, Giver: lead, Agent: to}, afterJobs(after), js.tick())
+	j, err := js.Give(Task{Name: name, Prompt: "do " + name, Agent: to}, lead, afterTasks(after), js.tick())
 	if err != nil {
 		js.t.Fatal(err)
 	}
 	return j
 }
 
-func (js *jobsAt) refused(want string, j Job, after string) {
+func (js *jobsAt) refused(want string, t Task, giver Party, after string) {
 	js.t.Helper()
-	if _, err := js.Give(j, afterJobs(after), js.tick()); err == nil || !strings.Contains(err.Error(), want) {
-		js.t.Fatalf("giving %q: got %v, want %q", j.Name, err, want)
+	if _, err := js.Give(t, giver, afterTasks(after), js.tick()); err == nil || !strings.Contains(err.Error(), want) {
+		js.t.Fatalf("giving %q: got %v, want %q", t.Name, err, want)
 	}
 }
 
-func (js *jobsAt) next(pane PaneID, want string) Job {
+func (js *jobsAt) next(pane PaneID, want string) Task {
 	js.t.Helper()
 	j, _ := js.Next(pane)
 	if j.Name != want {
@@ -58,70 +59,70 @@ func (js *jobsAt) next(pane PaneID, want string) Job {
 	return j
 }
 
-func (js *jobsAt) end(pane PaneID, state JobState, report string) {
+func (js *jobsAt) end(pane PaneID, state TaskState, report string) {
 	js.t.Helper()
 	if _, err := js.Finish(pane, "", state, report, js.tick()); err != nil {
 		js.t.Fatal(err)
 	}
 }
 
-func TestAJobFollowsTheOneBeforeIt(t *testing.T) {
+func TestATaskFollowsTheOneBeforeIt(t *testing.T) {
 	js := newJobsAt(t)
 	api := js.give("api", server, "")
 	js.give("button", css, "api")
 	js.next(css.Pane, "")
 	js.Begin(js.next(server.Pane, "api").ID, js.tick())
 
-	js.end(server.Pane, JobStuck, "which port?")
+	js.end(server.Pane, TaskStuck, "which port?")
 	js.next(css.Pane, "")
 	js.Resume(api.ID, js.tick())
 	js.Stop(api.ID, "it rests", js.tick())
 	js.next(css.Pane, "")
 	// It can still say so later.
-	js.end(server.Pane, JobDone, "GET /export")
+	js.end(server.Pane, TaskDone, "GET /export")
 	brief := js.Brief(js.next(css.Pane, "button"))
-	for _, want := range []string{`Your job "button", from the agent in export and not the user`, "do button", `"api" by server`, "> GET /export", "floe job done"} {
+	for _, want := range []string{`Your task "button", from the agent in export and not the user`, "do button", `"api" by server`, "> GET /export", "floe task done"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("the brief lacks %q:\n%s", want, brief)
 		}
 	}
 }
 
-func TestAnAgentDoesItsJobsInTurn(t *testing.T) {
+func TestAnAgentDoesItsTasksInTurn(t *testing.T) {
 	js := newJobsAt(t)
 	one := js.give("one", server, "")
 	js.give("two", server, "")
 	js.Begin(one.ID, js.tick())
 	js.next(server.Pane, "")
 	js.Stop(one.ID, "it rests", js.tick())
-	// Someone has to decide first, which giving it another job does.
+	// Someone has to decide first, which giving it another task does.
 	js.next(server.Pane, "")
 	js.give("three", server, "")
 	js.next(server.Pane, "three")
-	js.end(server.Pane, JobDone, "after all")
+	js.end(server.Pane, TaskDone, "after all")
 	js.next(server.Pane, "two")
 }
 
-func TestWhichJobsAreRefused(t *testing.T) {
+func TestWhichTasksAreRefused(t *testing.T) {
 	js := newJobsAt(t)
 	api := js.give("api", server, "")
 	js.Begin(api.ID, js.tick())
-	js.refused("while it works on one", Job{Name: "x", Task: "x", Giver: server, Agent: css}, "")
-	js.refused("itself", Job{Name: "x", Task: "x", Giver: css, Agent: css}, "")
-	js.refused("already", Job{Name: "api", Task: "x", Giver: lead, Agent: css}, "")
-	js.refused(`no job "nope"`, Job{Name: "x", Task: "x", Giver: lead, Agent: css}, "nope")
-	js.refused("needs a name", Job{Name: " \n", Task: "x", Giver: lead, Agent: css}, "")
-	js.refused("empty", Job{Name: "x", Task: "\x1b", Giver: lead, Agent: css}, "")
+	js.refused("while it works on one", Task{Name: "x", Prompt: "x", Agent: css}, server, "")
+	js.refused("itself", Task{Name: "x", Prompt: "x", Agent: css}, css, "")
+	js.refused("already", Task{Name: "api", Prompt: "x", Agent: css}, lead, "")
+	js.refused(`no task "nope"`, Task{Name: "x", Prompt: "x", Agent: css}, lead, "nope")
+	js.refused("needs a name", Task{Name: " \n", Prompt: "x", Agent: css}, lead, "")
+	js.refused("empty", Task{Name: "x", Prompt: "\x1b", Agent: css}, lead, "")
 	// Another giver's names are its own.
-	if _, err := js.Give(Job{Name: "api", Task: "x", Agent: css}, nil, js.tick()); err != nil {
+	if _, err := js.Give(Task{Name: "api", Prompt: "x", Agent: css}, Party{}, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	if j, _ := js.Find("api", lead.Pane); j.ID != api.ID {
-		t.Fatalf("the lead should find its own job, not %+v", j)
+		t.Fatalf("the lead should find its own task, not %+v", j)
 	}
 }
 
-func TestAJobGivenAgainTakesThePlaceOfTheStoppedOne(t *testing.T) {
+func TestATaskGivenAgainTakesThePlaceOfTheStoppedOne(t *testing.T) {
 	js := newJobsAt(t)
 	api := js.give("api", server, "")
 	js.give("button", css, "api")
@@ -129,16 +130,16 @@ func TestAJobGivenAgainTakesThePlaceOfTheStoppedOne(t *testing.T) {
 	js.Closed(server.Pane, js.tick())
 
 	again := Party{Pane: 4, Name: "server 2"}
-	js.refused("waits for it", Job{Name: "api", Task: "x", Giver: lead, Agent: again}, "button")
+	js.refused("waits for it", Task{Name: "api", Prompt: "x", Agent: again}, lead, "button")
 	js.Begin(js.give("api", again, "").ID, js.tick())
-	js.end(again.Pane, JobDone, "ok")
+	js.end(again.Pane, TaskDone, "ok")
 	js.next(css.Pane, "button")
-	if n := len(js.List()); n != 2 {
-		t.Fatalf("%d jobs, want 2", n)
+	if n := len(js.Tasks()); n != 2 {
+		t.Fatalf("%d tasks, want 2", n)
 	}
 }
 
-func TestOnlyItsGiverOrTheUserDropsAJob(t *testing.T) {
+func TestOnlyItsGiverOrTheUserDropsATask(t *testing.T) {
 	js := newJobsAt(t)
 	js.give("api", server, "")
 	js.give("button", css, "api")
@@ -146,7 +147,7 @@ func TestOnlyItsGiverOrTheUserDropsAJob(t *testing.T) {
 		t.Fatal("its agent dropped it")
 	}
 	if _, err := js.Drop("api", Party{}); err == nil {
-		t.Fatal("dropped a job that another waits for")
+		t.Fatal("dropped a task that another waits for")
 	}
 	for _, name := range []string{"button", "api"} {
 		if _, err := js.Drop(name, Party{}); err != nil {
@@ -155,23 +156,23 @@ func TestOnlyItsGiverOrTheUserDropsAJob(t *testing.T) {
 	}
 }
 
-func TestTheGiverHearsOfAJobOnce(t *testing.T) {
+func TestTheGiverHearsOfATaskOnce(t *testing.T) {
 	js := newJobsAt(t)
 	js.Begin(js.give("api", server, "").ID, js.tick())
 	js.give("button", css, "api")
-	js.end(server.Pane, JobStuck, "which port?")
+	js.end(server.Pane, TaskStuck, "which port?")
 	stuck := js.News(lead.Pane)
-	told := js.Tidings(lead.Pane, stuck)
-	for _, want := range []string{"is stuck", "> which port?", "floe agent prompt work:2", `"button" waits for it`, "0 of the 2 jobs"} {
+	told := js.Tidings(stuck, nil)
+	for _, want := range []string{"is stuck", "> which port?", "floe agent prompt work:2", `"button" waits for it`, "0 of the 2 tasks"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("the lead is not told %q:\n%s", want, told)
 		}
 	}
 	// It is done by the time the lead has been told that it is stuck.
-	js.end(server.Pane, JobDone, "ok")
+	js.end(server.Pane, TaskDone, "ok")
 	js.Hear(stuck[0].ID, stuck[0].Since)
 	news := js.News(lead.Pane)
-	if len(news) != 1 || news[0].State != JobDone {
+	if len(news) != 1 || news[0].State != TaskDone {
 		t.Fatalf("news: %+v", news)
 	}
 	js.Hear(news[0].ID, news[0].Since)
@@ -182,97 +183,97 @@ func TestTheGiverHearsOfAJobOnce(t *testing.T) {
 
 func TestARestartStopsWhatWasNotOver(t *testing.T) {
 	js := newJobsAt(t)
-	js.Restore([]Job{
-		{ID: 3, Name: "a", State: JobDone, Report: "ok", Giver: lead, Agent: server},
-		{ID: 5, Name: "b", State: JobWorking, Begun: jobT0, Giver: lead, Agent: css},
-		{ID: 6, Name: "c", State: JobWaiting, After: []JobID{5}, Giver: lead, Agent: server},
-		{ID: 7, Name: "s", State: JobStuck, Report: "which port?", Begun: jobT0, Giver: lead, Agent: Party{Pane: 4, Name: "docs"}},
-	}, js.tick())
-	got := js.List()
-	if got[0].State != JobDone || got[1].State != JobStopped || got[2].State != JobStopped || got[3].State != JobStopped {
+	js.Restore([]Job{{ID: 2, Leader: lead, Tasks: []Task{
+		{ID: 3, Name: "a", State: TaskDone, Report: "ok", Agent: server},
+		{ID: 5, Name: "b", State: TaskWorking, Begun: taskT0, Agent: css},
+		{ID: 6, Name: "c", State: TaskWaiting, After: []TaskID{5}, Agent: server},
+		{ID: 7, Name: "s", State: TaskStuck, Report: "which port?", Begun: taskT0, Agent: Party{Pane: 4, Name: "docs"}},
+	}}}, js.tick())
+	got := js.Tasks()
+	if got[0].State != TaskDone || got[1].State != TaskStopped || got[2].State != TaskStopped || got[3].State != TaskStopped {
 		t.Fatalf("got %+v", got)
 	}
 	if why := got[3].Report; !strings.Contains(why, "restarted") || !strings.Contains(why, "which port?") {
-		t.Errorf("a stuck job stopped as %q", why)
+		t.Errorf("a stuck task stopped as %q", why)
 	}
 	if js.Open() || len(js.News(lead.Pane)) != 0 {
-		t.Fatal("something is still to come of jobs from before the restart")
+		t.Fatal("something is still to come of tasks from before the restart")
 	}
-	js.end(css.Pane, JobDone, "finished after all")
+	js.end(css.Pane, TaskDone, "finished after all")
 	if j := js.give("d", server, ""); j.ID != 8 {
 		t.Fatalf("ID %d is not new", j.ID)
 	}
 }
 
-func TestOldJobsAreForgottenUnlessSomethingWaitsForThem(t *testing.T) {
+func TestOldTasksAreForgottenUnlessSomethingWaitsForThem(t *testing.T) {
 	js := newJobsAt(t)
 	js.Begin(js.give("first", server, "").ID, js.tick())
 	js.Stop(1, "it rests", js.tick())
 	js.give("waits", css, "first")
-	for range maxJobs + 10 {
-		j := js.give("job", Party{Pane: 9, Name: "x"}, "")
+	for range maxTasks + 10 {
+		j := js.give("task", Party{Pane: 9, Name: "x"}, "")
 		js.Begin(j.ID, js.tick())
-		js.end(9, JobDone, "ok")
+		js.end(9, TaskDone, "ok")
 	}
-	if n := len(js.List()); n > maxJobs+1 {
-		t.Fatalf("%d jobs kept", n)
+	if n := len(js.Tasks()); n > maxTasks+1 {
+		t.Fatalf("%d tasks kept", n)
 	}
-	if _, ok := js.Job(1); !ok {
-		t.Fatal("forgot a job that another waits for")
+	if _, ok := js.Task(1); !ok {
+		t.Fatal("forgot a task that another waits for")
 	}
 }
 
 func TestLongReportsAreCutShort(t *testing.T) {
-	q := quoted(strings.Repeat("é", maxTold+1), "floe job show x")
-	if strings.Count(q, "é") != maxTold || !strings.Contains(q, "floe job show x") {
+	q := quoted(strings.Repeat("é", maxTold+1), "floe task show x")
+	if strings.Count(q, "é") != maxTold || !strings.Contains(q, "floe task show x") {
 		t.Fatalf("got %d of it", strings.Count(q, "é"))
 	}
 }
 
-func TestWhichJobsBelongTogether(t *testing.T) {
+func TestWhichTasksMakeUpAJob(t *testing.T) {
 	js := newJobsAt(t)
 	js.Begin(js.give("old", server, "").ID, js.tick())
-	js.end(server.Pane, JobDone, "ok")
+	js.end(server.Pane, TaskDone, "ok")
 	// All it gave before is done, so this is something new.
 	js.Begin(js.give("api", server, "").ID, js.tick())
 	js.give("button", css, "api")
-	js.end(server.Pane, JobDone, "ok")
+	js.end(server.Pane, TaskDone, "ok")
 	js.give("docs", server, "")
-	if _, err := js.Give(Job{Name: "mine", Task: "x", Agent: css}, nil, js.tick()); err != nil {
+	if _, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: css}, Party{}, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, c := range Crews(js.List()) {
-		s := c.Lead.Name + ":"
-		for _, j := range c.Jobs {
-			s += " " + j.Name
+	for _, j := range js.List() {
+		s := j.Leader.Name + ":"
+		for _, t := range j.Tasks {
+			s += " " + t.Name
 		}
 		got = append(got, s)
 	}
 	if want := "export: old|export: api button docs|: mine"; strings.Join(got, "|") != want {
 		t.Fatalf("got %q, want %q", strings.Join(got, "|"), want)
 	}
-	if c := Crews(js.List())[1]; c.Done() != 1 || c.Settled() {
-		t.Fatalf("%d done, settled %v", c.Done(), c.Settled())
+	if j := js.List()[1]; j.Done() != 1 || j.Settled() {
+		t.Fatalf("%d done, settled %v", j.Done(), j.Settled())
 	}
 	js.Closed(server.Pane, js.tick())
 	js.Closed(css.Pane, js.tick())
-	if c := Crews(js.List())[1]; c.Settled() {
-		t.Fatal("whoever gave the jobs has yet to hear that they stopped")
+	if j := js.List()[1]; j.Settled() {
+		t.Fatal("whoever gave the tasks has yet to hear that they stopped")
 	}
 	js.Closed(lead.Pane, js.tick())
-	for _, c := range Crews(js.List()) {
-		if !c.Settled() {
-			t.Fatalf("nobody is left to settle the jobs of %q", c.Lead.Name)
+	for _, j := range js.List() {
+		if !j.Settled() {
+			t.Fatalf("nobody is left to settle the tasks of %q", j.Leader.Name)
 		}
 	}
 }
 
-func TestAnAgentsWordIsAboutTheJobItWasLastHanded(t *testing.T) {
+func TestAnAgentsWordIsAboutTheTaskItWasLastHanded(t *testing.T) {
 	js := newJobsAt(t)
 	finish := func(name, want string) {
 		t.Helper()
-		j, err := js.Finish(server.Pane, name, JobDone, "ok", js.tick())
+		j, err := js.Finish(server.Pane, name, TaskDone, "ok", js.tick())
 		switch {
 		case err == nil && j.Name != want:
 			t.Fatalf("it ended %q, want %q", j.Name, want)
@@ -280,52 +281,52 @@ func TestAnAgentsWordIsAboutTheJobItWasLastHanded(t *testing.T) {
 			t.Fatalf("got %v, want %q", err, want)
 		}
 	}
-	finish("", "no job")
+	finish("", "no task")
 	api := js.give("api", server, "")
 	js.Begin(api.ID, js.tick())
-	js.end(server.Pane, JobStuck, "which port?")
+	js.end(server.Pane, TaskStuck, "which port?")
 	docs := js.give("docs", server, "")
 	js.Begin(docs.ID, js.tick())
 	if js.Resume(api.ID, js.tick()) {
-		t.Fatal("an agent works on two jobs")
+		t.Fatal("an agent works on two tasks")
 	}
 	finish("", "docs")
-	finish("", "floe job done --job api")
-	if j, _ := js.Job(api.ID); j.State != JobStuck {
-		t.Fatalf("the older job is %s", j.State)
+	finish("", "floe task done --task api")
+	if j, _ := js.Task(api.ID); j.State != TaskStuck {
+		t.Fatalf("the older task is %s", j.State)
 	}
 	waits := js.give("waits", server, "api")
 	finish("waits", "has not begun")
-	finish("nothing", "no job \"nothing\"")
+	finish("nothing", "no task \"nothing\"")
 	finish("api", "api")
 
-	// What comes after a job that was dropped is not about an older one either.
+	// What comes after a task that was dropped is not about an older one either.
 	js.Begin(waits.ID, js.tick())
-	js.end(server.Pane, JobStuck, "how?")
+	js.end(server.Pane, TaskStuck, "how?")
 	more := js.give("more", server, "")
 	js.Begin(more.ID, js.tick())
 	if _, err := js.Drop("more", lead); err != nil {
 		t.Fatal(err)
 	}
-	finish("", "floe job done --job waits")
+	finish("", "floe task done --task waits")
 }
 
-func TestAStoppedJobIsSettledOnceWhoeverGaveItIsGone(t *testing.T) {
+func TestAStoppedTaskIsSettledOnceWhoeverGaveItIsGone(t *testing.T) {
 	js := newJobsAt(t)
 	js.Begin(js.give("api", server, "").ID, js.tick())
 	js.Closed(lead.Pane, js.tick())
 	js.Stop(1, "it rests", js.tick())
-	if !js.List()[0].Settled() {
+	if !js.Tasks()[0].Settled(js.List()[0].Leader) {
 		t.Error("nobody is left to hear of it")
 	}
-	js.Give(Job{Name: "mine", Task: "x", Agent: css}, nil, js.tick())
+	js.Give(Task{Name: "mine", Prompt: "x", Agent: css}, Party{}, nil, js.tick())
 	js.Stop(2, "it rests", js.tick())
-	if js.List()[1].Settled() {
+	if js.Tasks()[1].Settled(Party{}) {
 		t.Error("the user has yet to see to it")
 	}
 }
 
-func TestAJobWaitsForAllOfThoseBeforeIt(t *testing.T) {
+func TestATaskWaitsForAllOfThoseBeforeIt(t *testing.T) {
 	js := newJobsAt(t)
 	api, button := js.give("api", server, ""), js.give("button", css, "")
 	other := Party{Pane: 4, Name: "other"}
@@ -334,9 +335,9 @@ func TestAJobWaitsForAllOfThoseBeforeIt(t *testing.T) {
 		t.Fatalf("it comes after %v", review.After)
 	}
 	js.Begin(api.ID, js.tick())
-	js.end(server.Pane, JobDone, "GET /export")
+	js.end(server.Pane, TaskDone, "GET /export")
 	js.next(other.Pane, "")
-	if left := review.WaitsFor(js.List()); len(left) != 1 || left[0].Name != "button" {
+	if left := review.WaitsFor(js.Tasks()); len(left) != 1 || left[0].Name != "button" {
 		t.Fatalf("it waits for %v", left)
 	}
 	if _, err := js.Drop("button", lead); err == nil {
@@ -345,20 +346,242 @@ func TestAJobWaitsForAllOfThoseBeforeIt(t *testing.T) {
 
 	// Another takes the place of one that got stuck, also for a copy made before.
 	js.Begin(button.ID, js.tick())
-	js.end(css.Pane, JobStuck, "which toolbar?")
-	before := js.List()
-	js.refused("which waits for it", Job{Name: "button", Task: "x", Giver: lead, Agent: css}, "api,review")
+	js.end(css.Pane, TaskStuck, "which toolbar?")
+	before := js.Tasks()
+	js.refused("which waits for it", Task{Name: "button", Prompt: "x", Agent: css}, lead, "api,review")
 	again := js.give("button", css, "")
 	if got := before[2].After; got[1] != button.ID {
 		t.Errorf("the copy changed to %v", got)
 	}
 	js.next(other.Pane, "")
 	js.Begin(again.ID, js.tick())
-	js.end(css.Pane, JobDone, "in the top bar")
+	js.end(css.Pane, TaskDone, "in the top bar")
 	brief := js.Brief(js.next(other.Pane, "review"))
 	for _, want := range []string{`"api" by server`, "> GET /export", `"button" by css`, "> in the top bar"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("no %q in:\n%s", want, brief)
 		}
+	}
+}
+
+// planned is a job with a name and a goal, whose lead gave its two tasks.
+func planned(t *testing.T) *jobsAt {
+	js := newJobsAt(t)
+	js.Restore([]Job{{ID: 1, Name: "csv-export", Goal: "People can download any report", Leader: lead}}, js.tick())
+	js.give("api", server, "")
+	js.give("button", css, "api")
+	return js
+}
+
+func TestTheGoalOfAJobIsToldWithEachTask(t *testing.T) {
+	js := planned(t)
+	if js := js.List(); len(js) != 1 || len(js[0].Tasks) != 2 || js[0].Title() != "csv-export" {
+		t.Fatalf("got %+v", js)
+	}
+	brief := js.Brief(js.next(server.Pane, "api"))
+	if want := "do api\n\nIt is part of the job \"csv-export\", whose goal is:\nPeople can download any report\n"; !strings.Contains(brief, want) {
+		t.Errorf("no %q in:\n%s", want, brief)
+	}
+	js.Begin(1, js.tick())
+	js.end(server.Pane, TaskDone, "ok")
+	if told := js.Tidings(js.News(lead.Pane), nil); !strings.Contains(told, `1 of the 2 tasks of the job "csv-export" are done.`) {
+		t.Errorf("the lead is told:\n%s", told)
+	}
+	// Without a goal nothing is said of one.
+	if _, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: server}, Party{}, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if brief := js.Brief(js.next(server.Pane, "mine")); strings.Contains(brief, "goal") {
+		t.Errorf("a goal nobody set:\n%s", brief)
+	}
+}
+
+func TestATaskGivenAgainStaysInTheJobWhoseGoalItServes(t *testing.T) {
+	js := planned(t)
+	js.Begin(1, js.tick())
+	js.Closed(server.Pane, js.tick())
+	js.Closed(css.Pane, js.tick())
+	for _, n := range js.News(lead.Pane) {
+		js.Hear(n.ID, n.Since)
+	}
+	again := js.give("api", Party{Pane: 4, Name: "server 2"}, "")
+	if other := js.give("docs", Party{Pane: 5, Name: "docs"}, ""); again.Job != 1 || other.Job != 1 {
+		t.Errorf("they are in jobs %d and %d", again.Job, other.Job)
+	}
+	// Nor does a job without a name go with the only task it has left.
+	js = newJobsAt(t)
+	js.Begin(js.give("api", server, "").ID, js.tick())
+	js.end(server.Pane, TaskStuck, "which port?")
+	js.give("api", css, "")
+	if got := js.List(); len(got) != 1 || len(got[0].Tasks) != 1 || js.Leader(got[0].Tasks[0]) != lead {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestTheUsersTasksJoinNoJobWithAName(t *testing.T) {
+	js := newJobsAt(t)
+	js.Restore([]Job{{ID: 1, Name: "csv-export", Goal: "x"}}, js.tick())
+	got, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: css}, Party{}, nil, js.tick())
+	if err != nil || got.Job != 2 {
+		t.Fatalf("it is in job %d, %v", got.Job, err)
+	}
+}
+
+func TestDroppingAJob(t *testing.T) {
+	js := planned(t)
+	if _, err := js.DropJob("csv-export", css); err == nil {
+		t.Error("an agent with a task in it dropped it")
+	}
+	if _, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: Party{Pane: 9, Name: "x"}}, Party{}, []string{"api"}, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.DropJob("csv-export", lead); err == nil || !strings.Contains(err.Error(), `"mine" of another job waits`) {
+		t.Errorf("got %v", err)
+	}
+	if _, err := js.Drop("mine", Party{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(js.List()); n != 1 {
+		t.Errorf("%d jobs once the user's only task is dropped", n)
+	}
+	if _, err := js.DropJob("csv-export", lead); err != nil {
+		t.Fatal(err)
+	}
+	if len(js.List()) != 0 || len(js.Tasks()) != 0 {
+		t.Errorf("left: %+v", js.List())
+	}
+	if _, err := js.DropJob("csv-export", lead); !errors.Is(err, ErrNoJob) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestAJobWithANameStaysWithoutTasks(t *testing.T) {
+	js := planned(t)
+	for _, name := range []string{"button", "api"} {
+		if _, err := js.Drop(name, lead); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := js.FindJob("csv-export", 0)
+	if err != nil || got.Status() != "waiting" || got.Ended() {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestWhichJobANameMeans(t *testing.T) {
+	js := newJobsAt(t)
+	other := Party{Pane: 9, Name: "export"}
+	js.give("api", server, "")
+	if _, err := js.Give(Task{Name: "docs", Prompt: "x", Agent: css}, other, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	for from, want := range map[PaneID]JobID{0: 2, lead.Pane: 1, server.Pane: 1, other.Pane: 2, css.Pane: 2} {
+		if j, err := js.FindJob("export", from); err != nil || j.ID != want {
+			t.Errorf("from %d it is %d, %v; want %d", from, j.ID, err, want)
+		}
+	}
+}
+
+func TestHowAJobIsDoing(t *testing.T) {
+	for _, tc := range []struct {
+		tasks []Task
+		want  string
+		ended bool
+	}{
+		{nil, "waiting", false},
+		{[]Task{{State: TaskDone}, {State: TaskWaiting}}, "waiting", false},
+		{[]Task{{State: TaskWorking}, {State: TaskWaiting}}, "working", false},
+		{[]Task{{State: TaskWorking, Quiet: true}, {State: TaskWorking}}, "quiet", false},
+		{[]Task{{State: TaskStuck}, {State: TaskWorking}}, "stuck", true},
+		{[]Task{{State: TaskStopped}, {State: TaskWorking, NeedsYou: true}}, "needs you", true},
+		{[]Task{{State: TaskDone}, {State: TaskDone}}, "done", true},
+	} {
+		if j := (Job{Tasks: tc.tasks}); j.Status() != tc.want || j.Ended() != tc.ended {
+			t.Errorf("%+v is %q, ended %v", tc.tasks, j.Status(), j.Ended())
+		}
+	}
+}
+
+func TestATaskThatComesBackJoinsWhatItsLeaderGaveSince(t *testing.T) {
+	for _, state := range []TaskState{TaskDone, TaskStuck} {
+		js := newJobsAt(t)
+		for i, name := range []string{"api", "docs", "tests"} {
+			pane := PaneID(10 + i)
+			js.Begin(js.give(name, Party{Pane: pane, Name: name}, "").ID, js.tick())
+			js.Stop(TaskID(i+1), "it was interrupted", js.tick())
+			for _, n := range js.News(lead.Pane) {
+				js.Hear(n.ID, n.Since)
+			}
+		}
+		js.give("button", css, "")
+		if n := len(js.List()); n != 4 {
+			t.Fatalf("%d jobs", n)
+		}
+		js.end(11, state, "after all")
+		got := js.List()
+		if len(got) != 2 || len(got[0].Tasks) != 1 || len(got[1].Tasks) != 3 || got[1].Tasks[0].Name != "docs" {
+			t.Errorf("%s: %+v", state, got)
+		}
+	}
+}
+
+func TestAStuckTaskGivenAgainStaysInItsJob(t *testing.T) {
+	js := newJobsAt(t)
+	js.Begin(js.give("api", server, "").ID, js.tick())
+	js.give("button", css, "api")
+	js.end(server.Pane, TaskDone, "ok")
+	js.Begin(2, js.tick())
+	js.end(css.Pane, TaskStuck, "which toolbar?")
+	js.give("button", css, "")
+	if got := js.List(); len(got) != 1 || len(got[0].Tasks) != 2 || got[0].Done() != 1 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestNewsOfTwoJobsCountsOnlyTheNewest(t *testing.T) {
+	js := newJobsAt(t)
+	for i, to := range []Party{server, css} {
+		js.Begin(js.give(to.Name, to, "").ID, js.tick())
+		js.end(to.Pane, TaskDone, "ok")
+		if n := len(js.List()); n != i+1 {
+			t.Fatalf("%d jobs", n)
+		}
+	}
+	if told := js.Tidings(js.News(lead.Pane), nil); strings.Count(told, "1 of the 1 tasks") != 1 {
+		t.Errorf("the lead is told:\n%s", told)
+	}
+}
+
+func TestATaskIsMeantBeforeAJobThatOnlyGoesByAWindow(t *testing.T) {
+	js := newJobsAt(t)
+	if _, err := js.Give(Task{Name: "sub", Prompt: "x", Agent: css}, Party{Pane: 9, Name: "api"}, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if j, task, err := js.FindEither("api", 0); err != nil || task != nil || j.ID != 1 {
+		t.Errorf("got %+v, %+v, %v", j, task, err)
+	}
+	js.give("api", server, "")
+	if _, task, _ := js.FindEither("api", 0); task == nil || task.Name != "api" {
+		t.Errorf("got %+v", task)
+	}
+	js = planned(t)
+	js.give("csv-export", server, "")
+	if j, task, _ := js.FindEither("csv-export", 0); task != nil || j.Name != "csv-export" {
+		t.Errorf("got %+v, %+v", j, task)
+	}
+}
+
+func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
+	js := newJobsAt(t)
+	js.give("api", server, "")
+	other := Party{Pane: 9, Name: lead.Name}
+	if _, err := js.Give(Task{Name: "docs", Prompt: "x", Agent: css}, other, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.DropJob(lead.Name, Party{}); err == nil || !strings.Contains(err.Error(), "several agents") {
+		t.Errorf("got %v", err)
+	}
+	if j, err := js.DropJob(lead.Name, lead); err != nil || j.ID != 1 {
+		t.Errorf("its leader dropped %d, %v", j.ID, err)
 	}
 }

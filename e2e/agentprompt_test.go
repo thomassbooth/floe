@@ -149,14 +149,14 @@ func TestAFirstPromptOutlastsWhatTheAgentAsksAsItStarts(t *testing.T) {
 	}
 }
 
-func TestAJobSaysThatItsAgentNeedsSomeoneBeforeItStarts(t *testing.T) {
+func TestATaskSaysThatItsAgentNeedsSomeoneBeforeItStarts(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--name", "shy", "--", shyAgent(t)))
 	tm.mustFloe("agent", "wait", target, "--until", "blocked", "--timeout", "10s")
-	tm.mustFloe("job", "give", target, "Add the endpoint", "--name", "api")
-	if out := tm.mustFloe("job", "list"); !strings.Contains(out, "needs you") {
+	tm.mustFloe("task", "give", target, "Add the endpoint", "--name", "api")
+	if out := tm.mustFloe("task", "list"); !strings.Contains(out, "needs you") {
 		t.Fatalf("list:\n%s", out)
 	}
 	tm.typeLine("yes")

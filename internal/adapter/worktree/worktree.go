@@ -53,7 +53,7 @@ func Ensure(from, branch string) (Result, error) {
 			// Git keeps a deleted worktree listed. Forcing it once still
 			// refuses a locked one, which may be on a disk not mounted.
 			_, err := git(from, "worktree", "add", "--quiet", "--force", e.Path, branch)
-			return Result{Path: e.Path, Created: true}, err
+			return Result{Path: e.Path, Created: err == nil}, err
 		}
 		return Result{Path: e.Path}, nil
 	}
@@ -61,14 +61,25 @@ func Ensure(from, branch string) (Result, error) {
 	if _, err := os.Stat(path); err == nil {
 		return Result{}, fmt.Errorf("%s already exists but is not a worktree of branch %s; move it away or pick another branch", path, branch)
 	}
-	res := Result{Path: path, Created: true}
+	// If git fails, what is there may be another's, who was quicker.
+	res := Result{Path: path}
 	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		_, err = git(from, "worktree", "add", path, branch)
+		res.Created = err == nil
 		return res, err
 	}
-	res.NewBranch = true
 	_, err = git(from, "worktree", "add", "-b", branch, path)
+	res.Created, res.NewBranch = err == nil, err == nil
 	return res, err
+}
+
+// Root is the top of the checkout that holds dir, or dir itself if none does.
+func Root(dir string) string {
+	out, err := git(dir, "rev-parse", "--show-toplevel")
+	if root := strings.TrimSuffix(out, "\n"); err == nil && root != "" {
+		return root
+	}
+	return dir
 }
 
 // Dir is where the worktree for branch goes, given the main worktree.
@@ -117,4 +128,27 @@ func git(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
 	return stdout.String(), nil
+}
+
+// Undo removes a worktree that Ensure made, and its branch if that was new too. One
+// that was there before is left alone, and so is work in it that is not committed.
+func Undo(from, branch string, made Result) error {
+	if !made.Created {
+		return nil
+	}
+	if _, err := os.Stat(made.Path); err == nil {
+		if _, err := git(from, "worktree", "remove", made.Path); err != nil {
+			return err
+		}
+		// Only goes if nothing else is in it.
+		_ = os.Remove(filepath.Dir(made.Path))
+	}
+	if !made.NewBranch {
+		return nil
+	}
+	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return nil
+	}
+	_, err := git(from, "branch", "--quiet", "-d", branch)
+	return err
 }

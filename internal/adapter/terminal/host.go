@@ -103,7 +103,7 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, pr
 			dir, _ = h.WorkingDir(like)
 		}
 		return h.command(id, p.token, dir, prog)
-	}, func() { h.markChanged(id) })
+	}, func() { h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted}) }, func() { h.markChanged(id) })
 	h.forget(id)
 	h.exited <- domain.PaneExit{Pane: id, Err: err}
 }

@@ -21,27 +21,44 @@ func NewJobs(sessions string) *Jobs {
 	return &Jobs{kept{path: filepath.Join(filepath.Dir(sessions), "jobs.json"), what: "jobs"}}
 }
 
+// jobsVersion is that of the file of jobs. In version 1 what is a task now was a
+// job, and which of them belonged together was not saved.
+const jobsVersion = 2
+
 type (
 	jobsData struct {
 		Version int       `json:"version"`
 		Jobs    []fileJob `json:"jobs"`
 	}
 	fileJob struct {
-		ID    int    `json:"id"`
-		Name  string `json:"name"`
-		Task  string `json:"task"`
-		State string `json:"state"`
-		// Giver is missing for the user.
-		Giver  *fileParty `json:"giver,omitempty"`
-		Agent  fileParty  `json:"agent"`
-		After  fileAfter  `json:"after,omitempty"`
-		Since  time.Time  `json:"since"`
-		Given  time.Time  `json:"given,omitzero"`
-		Begun  time.Time  `json:"begun,omitzero"`
-		Report string     `json:"report,omitempty"`
+		ID   int    `json:"id"`
+		Name string `json:"name,omitempty"`
+		Goal string `json:"goal,omitempty"`
+		// Leader is missing for a job without one.
+		Leader *fileParty `json:"leader,omitempty"`
+		Check  string     `json:"check,omitempty"`
+		Dir    string     `json:"dir,omitempty"`
+		Tasks  []fileTask `json:"tasks"`
 	}
-	// fileAfter has the numbers of jobs. Floe up to 0.23 saved a single number.
-	fileAfter []domain.JobID
+	fileTask struct {
+		ID     int             `json:"id"`
+		Name   string          `json:"name"`
+		Prompt string          `json:"prompt"`
+		State  string          `json:"state"`
+		Agent  fileParty       `json:"agent"`
+		After  []domain.TaskID `json:"after,omitempty"`
+		Since  time.Time       `json:"since"`
+		Given  time.Time       `json:"given,omitzero"`
+		Begun  time.Time       `json:"begun,omitzero"`
+		Report string          `json:"report,omitempty"`
+		// The rest are of a task from a job file. Retry is missing if that left it out.
+		Filed    string   `json:"filed,omitempty"`
+		Command  []string `json:"command,omitempty"`
+		Worktree string   `json:"worktree,omitempty"`
+		Dir      string   `json:"dir,omitempty"`
+		Check    string   `json:"check,omitempty"`
+		Retry    *int     `json:"retry,omitempty"`
+	}
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
 		Name    string `json:"name"`
@@ -49,15 +66,6 @@ type (
 		Window  int    `json:"window,omitempty"`
 	}
 )
-
-func (a *fileAfter) UnmarshalJSON(raw []byte) error {
-	var one domain.JobID
-	if json.Unmarshal(raw, &one) == nil {
-		*a = fileAfter{one}
-		return nil
-	}
-	return json.Unmarshal(raw, (*[]domain.JobID)(a))
-}
 
 func toFileParty(p domain.Party) fileParty {
 	if p.Pane == 0 {
@@ -70,50 +78,95 @@ func (p fileParty) domain() domain.Party {
 	return domain.Party{Name: p.Name, Session: p.Session, Window: domain.WindowID(p.Window)}
 }
 
+// toFileLeader is nil for the user.
+func toFileLeader(p domain.Party) *fileParty {
+	if p.IsUser() {
+		return nil
+	}
+	leader := toFileParty(p)
+	return &leader
+}
+
+func (p *fileParty) leader() domain.Party {
+	if p == nil {
+		return domain.Party{}
+	}
+	return p.domain()
+}
+
+func (t fileTask) domain() (domain.Task, error) {
+	state, err := domain.ParseTaskState(t.State)
+	var retry domain.Retry
+	if t.Retry != nil {
+		retry = domain.Retry{Set: true, Times: *t.Retry}
+	}
+	return domain.Task{
+		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
+		Agent: t.Agent.domain(), After: t.After,
+		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
+		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
+	}, err
+}
+
 // Load reads the saved jobs. A missing file means there were none.
 func (f *Jobs) Load() ([]domain.Job, error) {
 	var out []domain.Job
 	_, err := f.load(func(raw []byte) error {
-		var d jobsData
+		var d struct {
+			Version int `json:"version"`
+		}
 		if err := json.Unmarshal(raw, &d); err != nil {
 			return err
 		}
-		if d.Version != version {
-			return fmt.Errorf("unknown version %d", d.Version)
+		var err error
+		switch d.Version {
+		case 1:
+			out, err = parseJobsV1(raw)
+		case jobsVersion:
+			out, err = parseJobs(raw)
+		default:
+			err = fmt.Errorf("unknown version %d", d.Version)
 		}
-		jobs := make([]domain.Job, len(d.Jobs))
-		for i, j := range d.Jobs {
-			state, err := domain.ParseJobState(j.State)
-			if err != nil {
-				return err
-			}
-			jobs[i] = domain.Job{
-				ID: domain.JobID(j.ID), Name: j.Name, Task: j.Task, State: state,
-				Agent: j.Agent.domain(), After: j.After,
-				Since: j.Since, Given: j.Given, Begun: j.Begun, Report: j.Report,
-			}
-			if j.Giver != nil {
-				jobs[i].Giver = j.Giver.domain()
-			}
-		}
-		out = jobs
-		return nil
+		return err
 	})
 	return out, err
 }
 
+func parseJobs(raw []byte) ([]domain.Job, error) {
+	var d jobsData
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil, err
+	}
+	jobs := make([]domain.Job, len(d.Jobs))
+	for i, j := range d.Jobs {
+		jobs[i] = domain.Job{ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Check: j.Check, Dir: j.Dir}
+		for _, t := range j.Tasks {
+			task, err := t.domain()
+			if err != nil {
+				return nil, err
+			}
+			task.Job = jobs[i].ID
+			jobs[i].Tasks = append(jobs[i].Tasks, task)
+		}
+	}
+	return jobs, nil
+}
+
 // Save replaces the saved jobs.
 func (f *Jobs) Save(jobs []domain.Job) error {
-	d := jobsData{Version: version, Jobs: make([]fileJob, len(jobs))}
+	d := jobsData{Version: jobsVersion, Jobs: make([]fileJob, len(jobs))}
 	for i, j := range jobs {
-		d.Jobs[i] = fileJob{
-			ID: int(j.ID), Name: j.Name, Task: j.Task, State: j.State.String(),
-			Agent: toFileParty(j.Agent), After: j.After,
-			Since: j.Since, Given: j.Given, Begun: j.Begun, Report: j.Report,
-		}
-		if !j.Giver.IsUser() {
-			giver := toFileParty(j.Giver)
-			d.Jobs[i].Giver = &giver
+		d.Jobs[i] = fileJob{ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Check: j.Check, Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks))}
+		for k, t := range j.Tasks {
+			d.Jobs[i].Tasks[k] = fileTask{
+				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
+				Agent: toFileParty(t.Agent), After: t.After,
+				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
+				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+			}
+			if t.Retry.Set {
+				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times
+			}
 		}
 	}
 	return f.save(d)

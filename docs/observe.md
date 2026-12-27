@@ -113,7 +113,7 @@ Leave out what you do not know. It is never guessed for you.
 | `ended` | the agent is gone. With `--pid`, floe also sees that for itself, and more news brings the agent back | |
 | `prompted` | a person asked this of it last. It starts no turn, so say `turn_started` too. It shows in lists of agents until the agent describes its work itself | `text` |
 | `turn_started` | it was given something to do. During a turn that joins it | `turn`, `end_unsaid`: whether the end of the turn can go without a word, as when nothing tells of an interrupt |
-| `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed, `said`: the last message of a completed turn, which `floe agent ask` prints, `waits`: whether it left something running that is no subagent, such as a command in the background, and goes on once that ends |
+| `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed, [`failure`](#kinds-of-failure) and `resets`, `said`: the last message of a completed turn, which `floe agent ask` prints, `waits`: whether it left something running that is no subagent, such as a command in the background, and goes on once that ends |
 | `tool_started` | a tool call began. It belongs to a turn, so say that one started first | `call`, `tool`, `turn` |
 | `tool_ended` | the call is over, however it went. That settles what was asked about it | `call`, `tool`, `turn` |
 | `asked` | the agent waits for a person | `request`, `kind`: `permission` or `input`, `text`, `call` it is about, `turn`; `answerable` and `items` to [let floe answer](#letting-floe-answer) |
@@ -122,7 +122,7 @@ Leave out what you do not know. It is never guessed for you.
 | `child_announced` | the agent is about to start a subagent whose ID is not known yet | `call`, `kind`, `about`, `background`, `parent` |
 | `child_started` | a subagent runs | `child`, `parent`, `call`, `kind`, `about`, `background` |
 | `child_described` | the details of a subagent, all of them, if they come later | as for `child_started` |
-| `child_ended` | a subagent is done | `child`, `how` and `why` as for `turn_ended` |
+| `child_ended` | a subagent is done | `child`; `how`, `why`, `failure` and `resets` as for `turn_ended` |
 | `children_left` | only these of the agent's subagents still run, and the others are gone | `running`, a list of IDs that may be empty |
 | `state` | what the agent does right now, where you missed how it came to that | `state`: `idle`, `working` or `blocked`; for the last `kind` and `text` |
 
@@ -153,6 +153,22 @@ And of those in the table above:
 - `about` says in a few words what a subagent is to do.
 - `background` subagents go on when the turn that started them ends. Others end
   with it, or with the next one if none was known to go on when they started.
+
+### Kinds of failure
+
+A `turn_ended` that is `failed` can say in `failure` what it takes for the same work
+to go well:
+
+| `failure` | |
+|---|---|
+| `passing` | Only time: the model is overloaded, its server failed or the network is down |
+| `limited` | A usage limit is used up until it resets. `resets` says when, as a time like that of `at`, if you know |
+| `needs_person` | Someone has to see to the account: sign in, pay, or be given access |
+
+Leave it out for anything else, such as a prompt that is too long, and **whenever you
+are not sure**. Work can be tried again because a failure is `passing`, so go by the
+codes of your agent and not by the words of a message. A rate limit is only `passing`
+if you can tell it from a plan that is used up.
 
 ### Letting floe answer
 

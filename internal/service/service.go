@@ -21,7 +21,7 @@ type Options struct {
 	After func(time.Duration) <-chan time.Time
 	// Store keeps sessions between runs; nil keeps nothing.
 	Store SessionStore
-	// Jobs keeps the jobs given to agents, along with Store.
+	// Jobs keeps the jobs that agents work on, along with Store.
 	Jobs JobStore
 	// Processes tells of agents' ends; nil leaves it to their hooks.
 	Processes ProcessWatcher
@@ -56,6 +56,8 @@ type Service struct {
 	asks        *askService
 	past        *pastService
 	jobs        *jobService
+	// opening are the jobs whose windows are being opened.
+	opening []*opening
 	// dirty lists sessions whose layout must be republished.
 	dirty map[domain.SessionID]bool
 	// agentFailures counts the bugs agentWork has kept in.

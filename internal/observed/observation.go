@@ -109,6 +109,12 @@ type Prompted struct{ Text string }
 type TurnEnded struct {
 	How agent.TurnState
 	Why string
+	// Kind is that of a failure, by what the harness is sure to mean. In doubt it
+	// is agent.FailureUnknown.
+	Kind agent.FailureKind
+	// Resets is when the limit is lifted that a failure of the kind agent.Limited
+	// ran into, or zero.
+	Resets time.Time
 	// Said is the last thing the agent said in it, which is its answer to whoever
 	// prompted it, or "" if the harness does not tell.
 	Said string
@@ -235,7 +241,7 @@ func Valid(what Claim) bool {
 	case Ended:
 		return what.Reason > agent.Running && what.Reason <= agent.ExitUnknown
 	case TurnEnded:
-		return what.How >= agent.Completed && what.How <= agent.EndUnknown
+		return what.How >= agent.Completed && what.How <= agent.EndUnknown && what.Kind.Valid()
 	case NowIs:
 		switch what.Status {
 		case agent.StatusIdle, agent.StatusWorking, agent.StatusNeedsInput, agent.StatusNeedsPermission, agent.StatusNeedsSomeone:

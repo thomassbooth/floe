@@ -320,8 +320,8 @@ func TestHowATurnEndedCanBeToldAfterItIsKnownToBeOver(t *testing.T) {
 		f.want("agent-1#1 idle")
 		f.see(r, 4, turn, failed)
 		f.want("agent-1#1 failed")
-		if why, _ := f.l.Failure("agent-1"); why != "overloaded" {
-			t.Errorf("turn %q failed for %q", turn, why)
+		if why, _ := f.l.Failure("agent-1"); why.Why != "overloaded" {
+			t.Errorf("turn %q failed for %q", turn, why.Why)
 		}
 		// It ended in one way only.
 		f.refuse(ErrLate, r, 5, turn, observed.TurnEnded{How: agent.Completed})

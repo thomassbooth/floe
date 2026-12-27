@@ -43,7 +43,7 @@ type TurnCompleted struct {
 
 type TurnFailed struct {
 	Turn TurnID
-	Why  string
+	Failure
 }
 
 type TurnInterrupted struct {

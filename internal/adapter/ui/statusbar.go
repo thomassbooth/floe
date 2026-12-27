@@ -54,7 +54,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	if n := countAgents(infos(m.allAgents()), 0).needYou(); n > 0 {
 		agents = bar.Foreground(t.Warn).Bold(true).Render(needYou(n))
 	}
-	if n := m.stuckJobs(); n > 0 {
+	if n := m.stuckTasks(); n > 0 {
 		if agents != "" {
 			agents += bar.Render("  ")
 		}

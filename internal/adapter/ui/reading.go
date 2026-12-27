@@ -120,16 +120,16 @@ func (m Model) saying(a domain.Agent, ground lipgloss.Style, width int) said {
 		switch {
 		case doing != "":
 			add(ground, doing)
-			if len(a.Tasks) > 0 {
+			if len(a.Subagents) > 0 {
 				s.body = append(s.body, saidLine{})
 			}
-		case len(a.Tasks) == 0 && !a.Failed:
+		case len(a.Subagents) == 0 && !a.Failed:
 			add(quiet, "It has not said what it is working on.")
 		}
-		for _, task := range a.Tasks {
-			look := taskLook(task, m)
+		for _, task := range a.Subagents {
+			look := subagentLook(task, m)
 			mark := ground.Foreground(look.color).Render(look.marker)
-			s.body = append(s.body, saidLine{text: mark + ground.Render(" "+ansi.Truncate(visible(taskName(task)), width-2, "…"))})
+			s.body = append(s.body, saidLine{text: mark + ground.Render(" "+ansi.Truncate(visible(subagentName(task)), width-2, "…"))})
 		}
 	}
 	return s

@@ -41,8 +41,8 @@ type view struct {
 	// which it sends on connect even when there are none.
 	agents      []domain.WindowInfo
 	agentsKnown bool
-	// crews are the jobs that agents were given, by who gave them.
-	crews []domain.Crew
+	// jobs are those that agents work on, with their tasks.
+	jobs []domain.Job
 	// top is the first line shown of each pane that does not show its live
 	// screen, so new output does not move the view.
 	top map[domain.PaneID]int
@@ -281,7 +281,7 @@ func (m *Model) aside(v *view, ev domain.Event, from Backend) tea.Cmd {
 		_, wait := m.placeSession()
 		return wait
 	case domain.JobsChanged:
-		v.crews = domain.Crews(ev.Jobs)
+		v.jobs = ev.Jobs
 	case domain.AgentNeedsYou:
 		return m.notifyDesktop(v, ev.Agent)
 	case domain.Detached:

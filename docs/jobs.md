@@ -1,0 +1,182 @@
+# Job files
+
+A job is a goal that several agents work towards. A job file says what the goal is
+and splits the work into tasks, each for an agent of its own. It is YAML, and
+
+```sh
+floe job apply export.yaml         # or - for standard input
+```
+
+carries it out. You can also give agents work [with commands](scripting.md#jobs-and-tasks).
+
+**Apply only files you trust**, as with a Makefile: the commands in one run as you.
+
+With the tasks written out, floe starts each once those it comes after are done:
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+check: make test
+tasks:
+  api:
+    agent: codex
+    prompt: Add GET /export to the API, with tests
+    check: go test ./api/...
+    worktree: csv-api
+  button:
+    agent: claude --model opus
+    after: [api]
+    prompt: |
+      Add an export button to the report page that calls GET /export.
+      Show an error if it fails, as the print button does.
+    retry: 1
+```
+
+With only a goal and a leader, that agent plans the tasks:
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+leader: claude --model opus
+```
+
+## Where jobs are kept
+
+Agents write each job to `.floe/jobs/NAME.yaml` at the root of the project, and edit and
+apply that file to change it. The root is that of the git checkout, so a worktree has its
+own, or outside git the job's folder. You can keep a job file anywhere else too: floe does not copy it.
+
+- A job from standard input is saved there once it was applied, with any `/` in its name as `-`.
+  If floe cannot write there it says so, and the job goes on.
+- floe never writes over such a file. If it differs from what is piped in, nothing is applied:
+  edit the file and apply that.
+- floe gives `.floe` a `.gitignore` of its own that has git ignore all of it, unless there is one. To
+  commit your jobs, change that one: floe leaves it as it is.
+
+The file is only the plan. How far a job is, `floe job show` says.
+
+## What apply does
+
+It opens a window for each task's agent, all at once and behind the one you are in, in the
+session it is run from or that `--session` names. Each is named after its task. floe
+types a task into its agent once the tasks it comes after are done, with the goal and their
+reports. The agent then [says itself](scripting.md#jobs-and-tasks) that it is done or
+stuck.
+
+Either all of a file is carried out or nothing. If there is a mistake in it, a program is not
+on your `PATH` or an agent does not start, floe says which, closes the windows it had
+opened and removes the worktrees it had made.
+
+The job's folder is the one that apply is run in when the job begins. The agents get
+the environment of whoever applies the file.
+
+### Who leads
+
+A leader hears when a task is done, stuck or has stopped, and once all are done judges whether
+the goal is met. There is one only if you say so:
+
+- `leader:` in the file has floe open that agent, in a window named after the job. It is told
+  the goal and the tasks, or that it is to plan them, which it does by applying a file itself.
+- `floe job apply FILE --lead`, run by an agent, makes that agent the leader. No other is
+  opened then, whatever the file says.
+
+An agent leads one job at a time. While that is open it adds what serves the same goal to that
+job's file, and for another goal applies a file with a `leader:`, without `--lead`. That
+leader works for nobody: it is not below the agent that applied the file. Once all tasks of its job are
+done, or have stopped and it knows, an agent can lead another. One whose own task is
+not done cannot start a job, and one two levels below the top cannot lead any.
+
+Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
+
+### Applying it again
+
+As long as floe still has a job of that name, done or not, applying it updates it. Only you and
+its leader can do that.
+
+- Tasks that are new are added, and those that have yet to begin are changed. One with another
+  `agent` or `worktree` gets a new agent. The one opened for it before stays open, and floe says where.
+- A task that never began, as its window was closed or floe restarted, gets a new agent if you change it.
+- A task that has begun, or is done, cannot change: floe says which, and then changes nothing
+  at all. Add a task under another name for what is new.
+- What is done stays done and never runs again. A new task can come after one that is done, and
+  gets its report: keep that one in the file as it is. The new task opens a job that was done again, and its leader hears again once all is done.
+- A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
+  forgets it. The job's `check` stays too if the file leaves it out.
+- `leader` counts only while the job has none. If its leader's window has closed, the news is
+  yours, until an agent takes the job over with `--lead`.
+- The same file twice changes nothing, also when all is done.
+
+A task that has stopped is not tried again this way. [Give it again](scripting.md#jobs-and-tasks),
+or drop it and apply the file. To run a whole job again from the start, drop it first:
+
+```sh
+floe job drop csv-export
+floe job apply export.yaml
+```
+
+The windows of its old agents stay open.
+
+## The job
+
+| Field | | If left out |
+|---|---|---|
+| `job` | The job's name | Required |
+| `goal` | What is to be true in the end. Every agent of the job is told | Required |
+| `leader` | The [command](#commands) that starts an agent to lead the job: it decides on tasks, helps those that are stuck and judges whether the goal is met | No agent is started to lead, and news goes to you |
+| `check` | A shell command to run once all tasks are done. [Not run yet](#not-carried-out-yet) | Nothing is run |
+| `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
+
+## A task
+
+| Field | | If left out |
+|---|---|---|
+| `agent` | The [command](#commands) that starts the agent | Required |
+| `prompt` | What the agent is to do | Required |
+| `after` | A list of the tasks that have to be done first, such as `[api, button]` | The task waits for none |
+| `check` | A shell command that has to pass before the task counts as done. [Not run yet](#not-carried-out-yet) | The agent's word is enough |
+| `retry` | How often to try again if the task fails, or `0` for never. [Not done yet](#not-carried-out-yet) | `3` |
+| `worktree` | A branch, to work in a git worktree of its own | The task is done in the job's folder |
+
+## Not carried out yet
+
+floe reads each `check` and `retry` and keeps them with the job, but does not run or
+try anything for them so far. Apply says so if a file has them. Until then a task is done
+once its agent says so.
+
+## Names
+
+A job's or task's name has 40 characters at most and does not start with a dash.
+Two tasks cannot have the same one.
+
+## Commands
+
+`leader` and `agent` are a program and its arguments. Quotes and backslashes keep
+an argument together, as in a shell:
+
+```
+agent: codex -c 'model_reasoning_effort="high"'
+```
+
+No shell runs them, so `$HOME`, `~`, `|` and `&&` mean nothing there and are
+refused outside single quotes. Put what needs them in a script. Both `check` fields
+are run by a shell, so there they work.
+
+## Writing texts
+
+- Put a text that has `: ` or ` #` in it in quotes, or on lines of its own below `|`,
+  as in the first example. YAML takes what follows ` #` for a comment. floe refuses
+  `prompt: Fix issue #12` rather than lose the number, but it does take `# 12` for a comment.
+- A field that is there needs a value. Leave out those you do not need.
+
+## What is refused
+
+floe reads all of a file before it starts anything. It names the line of each mistake
+and says what to do:
+
+```
+line 7: the task "button" comes after "apo", which is no task in this file: correct the name, or add that task
+```
+
+Fields it does not know, a field or a task that is there twice, tasks that wait for each
+other, YAML's anchors and types (`*name`, `!type`), more than one document and files over
+1 MiB are all mistakes. If the YAML itself cannot be read, only the first is named.

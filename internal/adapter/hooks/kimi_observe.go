@@ -38,6 +38,8 @@ type KimiInput struct {
 	// Error is why a tool call failed, and ErrorMessage why a turn did.
 	Error        json.RawMessage `json:"error"`
 	ErrorMessage string          `json:"error_message"`
+	// ErrorType is the name of the error that ended a turn.
+	ErrorType string `json:"error_type"`
 	// TaskID is that of a task that started, of TaskKind "question", "agent" or
 	// "process", and Description what it is. All that goes on in the background
 	// is one, and so is each subagent of a swarm, which is not Detached.
@@ -171,7 +173,7 @@ func KimiObservations(in KimiInput) []observed.Observation {
 	case "Stop":
 		ended(observed.TurnEnded{How: agent.Completed, Said: in.Response}, agent.Finished)
 	case "StopFailure":
-		ended(observed.TurnEnded{How: agent.Failed, Why: in.ErrorMessage}, agent.Crashed)
+		ended(observed.TurnEnded{How: agent.Failed, Why: in.ErrorMessage, Kind: in.failure()}, agent.Crashed)
 	case "Interrupt":
 		ended(observed.TurnEnded{How: agent.Interrupted}, agent.Stopped)
 	}
@@ -239,4 +241,35 @@ func (in KimiInput) spawned() (id string, background bool) {
 		}
 	}
 	return id, background
+}
+
+var (
+	kimiLimit = regexp.MustCompile(`You've reached your (?:5-hour|weekly \(7-day\)|monthly) usage limit`)
+	// An answer without a text of its own has this for one.
+	kimiServerError = regexp.MustCompile(`^HTTP 50[0234] `)
+)
+
+// failure goes by the name of the error. Those of a status can be a plan or a
+// balance that is used up as well as too many requests at once, which only the
+// sentences tell apart that Kimi Code's list of errors has.
+func (in KimiInput) failure() agent.FailureKind {
+	says := func(text string) bool { return strings.Contains(in.ErrorMessage, text) }
+	switch in.ErrorType {
+	case "APIProviderOverloadedError", "APITimeoutError", "APIConnectionError":
+		return agent.Passing
+	case "APIProviderRateLimitError", "APIProviderQuotaExhaustedError", "APIStatusError":
+		switch {
+		case kimiLimit.MatchString(in.ErrorMessage):
+			return agent.Limited
+		case says("Your credit balance is insufficient."), says("The API Key appears to be invalid or may have expired."), says("Invalid Authentication"):
+			return agent.NeedsPerson
+		case says("We're receiving too many requests at the moment."), kimiServerError.MatchString(in.ErrorMessage):
+			return agent.Passing
+		}
+	case "Error2":
+		if says("requires login before it can be used.") {
+			return agent.NeedsPerson
+		}
+	}
+	return agent.FailureUnknown
 }

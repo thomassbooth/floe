@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	// jobGrace is how long an agent has to start on what floe typed, to say that
-	// its job is done once it rests, or to come back, before floe acts on it.
-	jobGrace = 10 * time.Second
+	// taskGrace is how long an agent has to start on what floe typed, to say that
+	// its task is done once it rests, or to come back, before floe acts on it.
+	taskGrace = 10 * time.Second
 	// interruptedGrace is longer, as whoever interrupts an agent most often has
 	// something to tell it.
 	interruptedGrace = 2 * time.Minute
@@ -22,9 +22,9 @@ const (
 	draftGrace = 2 * time.Minute
 )
 
-// jobService hands jobs to agents and minds how they get on, by the rules of
+// jobService hands tasks to agents and minds how they get on, by the rules of
 // domain.Jobs. It goes only by what any agent's window shows, and by what agents
-// say with floe job.
+// say with floe task.
 type jobService struct {
 	server   *domain.Server
 	host     PaneHost
@@ -43,10 +43,10 @@ type jobService struct {
 	// each was last sent one.
 	typing map[domain.PaneID]bool
 	typed  map[domain.PaneID]time.Time
-	// gone is since when a pane with a job shows no agent.
+	// gone is since when a pane with a task shows no agent.
 	gone map[domain.PaneID]time.Time
-	// rested is the stuck job that the agent in each pane has come to rest since.
-	rested  map[domain.PaneID]domain.JobID
+	// rested is the stuck task that the agent in each pane has come to rest since.
+	rested  map[domain.PaneID]domain.TaskID
 	waiting []jobWait
 	changed bool
 	// sent is what clients were last told.
@@ -57,21 +57,23 @@ type jobService struct {
 
 type jobWait struct {
 	client domain.ClientID
-	job    domain.JobID
-	from   domain.PaneID
-	reply  func(domain.Result)
+	// job is what is waited for, or task if that is 0.
+	job   domain.JobID
+	task  domain.TaskID
+	from  domain.PaneID
+	reply func(domain.Result)
 }
 
 func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, now func() time.Time, after func(time.Duration) <-chan time.Time) *jobService {
 	return &jobService{
 		server: server, host: host, agents: agents, activity: activity, now: now, after: after,
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
-		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.JobID),
+		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 	}
 }
 
 // restore finds the windows of saved jobs again by their numbers, so an agent
-// whose conversation is brought back can still finish its job.
+// whose conversation is brought back can still finish its task.
 func (s *jobService) restore(saved []domain.Job) {
 	if len(saved) == 0 {
 		return
@@ -85,8 +87,11 @@ func (s *jobService) restore(saved []domain.Job) {
 		panes[place{w.SessionName, w.Window}] = w.Pane
 	}
 	for i := range saved {
-		for _, p := range []*domain.Party{&saved[i].Giver, &saved[i].Agent} {
-			p.Pane = panes[place{p.Session, p.Window}]
+		leader := &saved[i].Leader
+		leader.Pane = panes[place{leader.Session, leader.Window}]
+		for k := range saved[i].Tasks {
+			agent := &saved[i].Tasks[k].Agent
+			agent.Pane = panes[place{agent.Session, agent.Window}]
 		}
 	}
 	s.jobs.Restore(saved, s.now())
@@ -116,79 +121,169 @@ func (s *jobService) list() []domain.Job {
 
 // shown adds what only matters to whoever looks.
 func (s *jobService) shown(jobs ...domain.Job) []domain.Job {
-	for i := range jobs {
-		w, ok := s.server.WindowOfPane(jobs[i].Agent.Pane)
-		// One that waits cannot start either while its agent asks something, unless
-		// that is about the job it works on now.
-		stalls := ok && (jobs[i].State == domain.JobWorking ||
-			jobs[i].State == domain.JobWaiting && !s.jobs.Working(w.Pane))
-		jobs[i].NeedsYou = stalls && w.Agent.State == domain.AgentBlocked
-		jobs[i].Quiet = stalls && w.Agent.State == domain.AgentQuiet
+	for _, j := range jobs {
+		for i := range j.Tasks {
+			t := &j.Tasks[i]
+			w, ok := s.server.WindowOfPane(t.Agent.Pane)
+			// One that waits cannot start either while its agent asks something, unless
+			// that is about the task it works on now.
+			stalls := ok && (t.State == domain.TaskWorking ||
+				t.State == domain.TaskWaiting && !s.jobs.Working(w.Pane))
+			t.NeedsYou = stalls && w.Agent.State == domain.AgentBlocked
+			t.Quiet = stalls && w.Agent.State == domain.AgentQuiet
+		}
 	}
 	return jobs
 }
 
+// aboutTask answers a command about a task, with its job if there still is one.
+func (s *jobService) aboutTask(t domain.Task) domain.Result {
+	job, ok := s.jobs.Job(t.Job)
+	if !ok {
+		return domain.Result{Task: &t}
+	}
+	s.shown(job)
+	if i := slices.IndexFunc(job.Tasks, func(o domain.Task) bool { return o.ID == t.ID }); i >= 0 {
+		t = job.Tasks[i]
+	}
+	return domain.Result{Task: &t, Jobs: []domain.Job{job}}
+}
+
 func (s *jobService) run(cmd domain.Command) domain.Result {
-	one := func(j domain.Job, err error) domain.Result {
+	one := func(t domain.Task, err error) domain.Result {
 		if err != nil {
 			return domain.Result{Err: err}
 		}
 		s.changed = true
-		return domain.Result{Jobs: s.shown(j)}
+		return s.aboutTask(t)
 	}
 	switch c := cmd.(type) {
-	case domain.GiveJob:
+	case domain.GiveTask:
 		return one(s.give(c))
-	case domain.EndJob:
+	case domain.EndTask:
 		delete(s.rested, c.From)
 		return one(s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now()))
-	case domain.DropJob:
+	case domain.DropTask:
 		return one(s.jobs.Drop(c.Name, s.giver(c.From)))
+	case domain.DropJob:
+		s.list() // brings the names up to date
+		from := s.giver(c.From)
+		if _, t, _ := s.jobs.FindEither(c.Name, from.Pane); t != nil {
+			return one(s.jobs.Drop(c.Name, from))
+		}
+		j, err := s.jobs.DropJob(c.Name, from)
+		if err != nil {
+			return domain.Result{Err: err}
+		}
+		s.changed = true
+		return domain.Result{Jobs: []domain.Job{j}}
 	}
 	return domain.Result{Jobs: s.shown(s.list()...)}
 }
 
-func (s *jobService) give(c domain.GiveJob) (domain.Job, error) {
+func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 	w, ok := s.server.WindowOfPane(c.Pane)
 	if !ok {
-		return domain.Job{}, errWindowGone
+		return domain.Task{}, errWindowGone
 	}
 	// One that has only just been started may not have been noticed yet.
 	if atPrompt, known := s.host.AtPrompt(c.Pane); !w.Agent.Active() && known && atPrompt {
-		return domain.Job{}, errNoAgentRunning
+		return domain.Task{}, errNoAgentRunning
 	}
 	giver := s.giver(c.From)
-	j, err := s.jobs.Give(domain.Job{Name: c.Name, Task: c.Task, Giver: giver, Agent: partyOf(w)}, c.After, s.now())
+	if !giver.IsUser() && giver.Pane != c.Pane {
+		if err := s.server.MayWorkFor(c.Pane, giver.Pane); err != nil {
+			return domain.Task{}, err
+		}
+	}
+	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w)}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)
 	}
-	return j, err
+	return t, err
 }
 
-func (s *jobService) show(client domain.ClientID, c domain.ShowJob, reply func(domain.Result)) {
+func (s *jobService) show(client domain.ClientID, c domain.ShowTask, reply func(domain.Result)) {
 	s.list() // brings the names up to date
-	j, err := s.jobs.Find(c.Name, c.From)
+	t, err := s.jobs.Find(c.Name, c.From)
 	if err != nil {
 		reply(domain.Result{Err: err})
 		return
 	}
-	w := jobWait{client: client, job: j.ID, from: c.From, reply: reply}
-	if c.Wait && !ended(j) {
-		s.waiting = append(s.waiting, w)
-		return
-	}
-	s.answer(w, j)
+	s.await(jobWait{client: client, task: t.ID, from: c.From, reply: reply}, c.Wait)
 }
 
-// ended reports whether whoever waits for a job, or gave it, should hear of it.
-func ended(j domain.Job) bool { return j.Over() || j.State == domain.JobStuck }
+func (s *jobService) showJob(client domain.ClientID, c domain.ShowJob, reply func(domain.Result)) {
+	s.list()
+	j, t, err := s.jobs.FindEither(c.Name, c.From)
+	if t != nil {
+		s.show(client, domain.ShowTask(c), reply)
+		return
+	}
+	if err != nil {
+		reply(domain.Result{Err: err})
+		return
+	}
+	s.await(jobWait{client: client, job: j.ID, from: c.From, reply: reply}, c.Wait)
+}
 
-func (s *jobService) answer(w jobWait, j domain.Job) {
-	if ended(j) && !j.Heard && w.from != 0 && w.from == j.Giver.Pane {
-		s.jobs.Hear(j.ID, j.Since)
-		s.changed = true
+// await answers at once, or if until is set as soon as what w is about has ended.
+func (s *jobService) await(w jobWait, until bool) {
+	if !s.answer(w, !until) {
+		s.waiting = append(s.waiting, w)
+	}
+}
+
+// ended reports whether whoever waits for a task, or gave it, should hear of it.
+func ended(t domain.Task) bool { return t.Over() || t.State == domain.TaskStuck }
+
+// answer replies to w if what it is about has ended or is gone, or in any case with
+// now set, and reports whether it did.
+func (s *jobService) answer(w jobWait, now bool) bool {
+	if w.job != 0 {
+		return s.answerJob(w, now)
+	}
+	t, ok := s.jobs.Task(w.task)
+	switch {
+	case !ok:
+		w.reply(domain.Result{Err: domain.ErrTaskDropped})
+		return true
+	case !now && !ended(t):
+		return false
+	}
+	s.heard(w, t)
+	w.reply(s.aboutTask(t))
+	return true
+}
+
+func (s *jobService) answerJob(w jobWait, now bool) bool {
+	j, ok := s.jobs.Job(w.job)
+	switch {
+	case !ok:
+		w.reply(domain.Result{Err: domain.ErrJobDropped})
+		return true
+	case !now && !j.Ended():
+		return false
+	case !now:
+		// Only whoever waited is shown the reports of all tasks.
+		for _, t := range j.Tasks {
+			s.heard(w, t)
+		}
+		if w.from != 0 && w.from == j.Leader.Pane {
+			s.jobs.Tell(j.ID)
+			s.changed = true
+		}
 	}
 	w.reply(domain.Result{Jobs: s.shown(j)})
+	return true
+}
+
+// heard notes that the leader has been told what came of a task, if it is who asked.
+func (s *jobService) heard(w jobWait, t domain.Task) {
+	if ended(t) && !t.Heard && w.from != 0 && w.from == s.jobs.Leader(t).Pane {
+		s.jobs.Hear(t.ID, t.Since)
+		s.changed = true
+	}
 }
 
 func (s *jobService) unfollow(client domain.ClientID) {
@@ -219,16 +314,18 @@ func (s *jobService) takeChanged() bool {
 	return changed
 }
 
-// maxJobText bounds what clients are sent of each task and report. floe job
+// maxTaskText bounds what clients are sent of each prompt and report. floe task
 // show prints all of it.
-const maxJobText = 2000
+const maxTaskText = 2000
 
 // news returns what clients are to be told of the jobs, if that changed.
 func (s *jobService) news() (jobs []domain.Job, changed bool) {
 	jobs = s.list()
 	for i := range jobs {
-		jobs[i].Task = cutShort(jobs[i].Task)
-		jobs[i].Report = cutShort(jobs[i].Report)
+		for k := range jobs[i].Tasks {
+			t := &jobs[i].Tasks[k]
+			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
+		}
 	}
 	if slices.EqualFunc(jobs, s.sent, domain.Job.Equal) {
 		return nil, false
@@ -238,11 +335,11 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 }
 
 func cutShort(s string) string {
-	if len(s) <= maxJobText {
+	if len(s) <= maxTaskText {
 		return s
 	}
-	if r := []rune(s); len(r) > maxJobText {
-		return string(r[:maxJobText-1]) + "…"
+	if r := []rune(s); len(r) > maxTaskText {
+		return string(r[:maxTaskText-1]) + "…"
 	}
 	return s
 }
@@ -260,49 +357,44 @@ func (s *jobService) wake(at time.Time) {
 
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
-	// Whoever started an agent meant this to come before any job.
+	// Whoever started an agent meant this to come before any task.
 	for pane := range s.first {
 		s.handFirst(pane)
 	}
 	if !s.jobs.Open() && len(s.waiting) == 0 {
 		return
 	}
-	for _, j := range s.jobs.List() {
-		switch j.State {
-		case domain.JobWorking:
-			s.mind(j)
-		case domain.JobStuck:
-			s.watchHelp(j)
+	for _, t := range s.jobs.Tasks() {
+		switch t.State {
+		case domain.TaskWorking:
+			s.mind(t)
+		case domain.TaskStuck:
+			s.watchHelp(t)
 		}
 	}
-	// Those that wait for a job hear of it before floe would type it to them.
-	s.waiting = slices.DeleteFunc(s.waiting, func(w jobWait) bool {
-		j, ok := s.jobs.Job(w.job)
-		switch {
-		case !ok:
-			w.reply(domain.Result{Err: domain.ErrJobDropped})
-		case ended(j):
-			s.answer(w, j)
-		default:
-			return false
-		}
-		return true
-	})
+	// Those that wait for one hear of it before floe would type it to them.
+	s.waiting = slices.DeleteFunc(s.waiting, func(w jobWait) bool { return s.answer(w, false) })
 	seen := make(map[domain.PaneID]bool)
-	for _, j := range s.jobs.List() {
-		if pane := j.Giver.Pane; pane != 0 && !j.Heard && ended(j) && !seen[pane] {
+	for _, t := range s.jobs.Tasks() {
+		if pane := s.jobs.Leader(t).Pane; pane != 0 && !t.Heard && ended(t) && !seen[pane] {
 			seen[pane] = true
 			s.tell(pane)
 		}
-		if pane := j.Agent.Pane; pane != 0 && j.State == domain.JobWaiting {
+		if pane := t.Agent.Pane; pane != 0 && t.State == domain.TaskWaiting {
 			s.hand(pane)
+		}
+	}
+	for _, j := range s.jobs.List() {
+		if pane := j.Leader.Pane; pane != 0 && !seen[pane] && len(s.jobs.Finished(pane)) > 0 {
+			seen[pane] = true
+			s.tell(pane)
 		}
 	}
 }
 
-// mind follows the agent that works on a job.
-func (s *jobService) mind(j domain.Job) {
-	pane, now := j.Agent.Pane, s.now()
+// mind follows the agent that works on a task.
+func (s *jobService) mind(t domain.Task) {
+	pane, now := t.Agent.Pane, s.now()
 	w, ok := s.server.WindowOfPane(pane)
 	if !ok {
 		return
@@ -314,11 +406,11 @@ func (s *jobService) mind(j domain.Job) {
 			since = now
 			s.gone[pane] = now
 		}
-		if at := since.Add(jobGrace); now.Before(at) {
+		if at := since.Add(taskGrace); now.Before(at) {
 			s.wake(at)
 			return
 		}
-		s.end(j, "its agent exited")
+		s.end(t, "its agent exited")
 		return
 	}
 	delete(s.gone, pane)
@@ -331,10 +423,10 @@ func (s *jobService) mind(j domain.Job) {
 	}
 	interrupted := afresh && s.agents.interrupted(pane)
 	if afresh && w.Agent.Failed {
-		s.end(j, "its turn failed: "+cmp.Or(w.Agent.Message, "it did not say why"))
+		s.end(t, "its turn failed: "+cmp.Or(w.Agent.Message, "it did not say why"))
 		return
 	}
-	at := since.Add(jobGrace)
+	at := since.Add(taskGrace)
 	if interrupted {
 		at = since.Add(interruptedGrace)
 	}
@@ -344,35 +436,35 @@ func (s *jobService) mind(j domain.Job) {
 	}
 	switch {
 	case interrupted:
-		s.end(j, "it was interrupted")
-	case j.Reminded && s.agents.waits(pane):
-		// It knows that the job is open, and its next turn shows when it is back.
-	case j.Reminded:
-		s.end(j, "its agent came to rest without saying that it is done")
+		s.end(t, "it was interrupted")
+	case t.Reminded && s.agents.waits(pane):
+		// It knows that the task is open, and its next turn shows when it is back.
+	case t.Reminded:
+		s.end(t, "its agent came to rest without saying that it is done")
 	case s.free(w):
-		s.send(pane, s.jobs.Reminder(j), func() { s.jobs.Remind(j.ID) }, nil)
+		s.send(pane, s.jobs.Reminder(t), func() { s.jobs.Remind(t.ID) }, nil)
 	}
 }
 
-func (s *jobService) end(j domain.Job, why string) {
-	s.jobs.Stop(j.ID, why, s.now())
-	delete(s.gone, j.Agent.Pane)
+func (s *jobService) end(t domain.Task, why string) {
+	s.jobs.Stop(t.ID, why, s.now())
+	delete(s.gone, t.Agent.Pane)
 	s.changed = true
 }
 
-// watchHelp takes a stuck job up again once its agent, having come to rest,
+// watchHelp takes a stuck task up again once its agent, having come to rest,
 // works again.
-func (s *jobService) watchHelp(j domain.Job) {
-	pane := j.Agent.Pane
+func (s *jobService) watchHelp(t domain.Task) {
+	pane := t.Agent.Pane
 	w, ok := s.server.WindowOfPane(pane)
 	switch {
 	case !ok:
 	case w.Agent.State == domain.AgentIdle:
-		s.rested[pane] = j.ID
-	// While floe is about to type, that can be the next job.
-	case w.Agent.State == domain.AgentWorking && s.rested[pane] == j.ID && !s.typing[pane]:
+		s.rested[pane] = t.ID
+	// While floe is about to type, that can be the next task.
+	case w.Agent.State == domain.AgentWorking && s.rested[pane] == t.ID && !s.typing[pane]:
 		delete(s.rested, pane)
-		if s.jobs.Resume(j.ID, s.now()) {
+		if s.jobs.Resume(t.ID, s.now()) {
 			s.changed = true
 		}
 	}
@@ -388,7 +480,7 @@ func (s *jobService) free(w domain.WindowInfo) bool {
 	}
 	var from time.Time
 	if typed, ok := s.typed[w.Pane]; ok && !w.Agent.Since.After(typed) {
-		from = typed.Add(jobGrace)
+		from = typed.Add(taskGrace)
 	}
 	if keyed := s.activity.keyed[w.Pane]; keyed.After(w.Agent.Since) && keyed.After(s.typed[w.Pane]) {
 		if at := keyed.Add(draftGrace); at.After(from) {
@@ -427,7 +519,7 @@ func (s *jobService) handFirst(pane domain.PaneID) {
 }
 
 func (s *jobService) hand(pane domain.PaneID) {
-	j, ok := s.jobs.Next(pane)
+	t, ok := s.jobs.Next(pane)
 	if !ok {
 		return
 	}
@@ -437,7 +529,7 @@ func (s *jobService) hand(pane domain.PaneID) {
 	}
 	if !w.Agent.Active() {
 		if atPrompt, known := s.host.AtPrompt(pane); known && atPrompt {
-			s.end(j, "no agent is running in its window")
+			s.end(t, "no agent is running in its window")
 		}
 		return
 	}
@@ -445,10 +537,10 @@ func (s *jobService) hand(pane domain.PaneID) {
 		return
 	}
 	s.list() // so that it says what the windows are called now
-	j, _ = s.jobs.Job(j.ID)
-	s.send(pane, s.jobs.Brief(j), func() { s.jobs.Begin(j.ID, s.now()) }, func(err error) {
+	t, _ = s.jobs.Task(t.ID)
+	s.send(pane, s.jobs.Brief(t), func() { s.jobs.Begin(t.ID, s.now()) }, func(err error) {
 		if errors.Is(err, errNoAgentRunning) {
-			s.end(j, "no agent is running in its window")
+			s.end(t, "no agent is running in its window")
 		}
 	})
 }
@@ -459,10 +551,13 @@ func (s *jobService) tell(pane domain.PaneID) {
 		return
 	}
 	s.list()
-	news := s.jobs.News(pane)
-	s.send(pane, s.jobs.Tidings(pane, news), func() {
-		for _, j := range news {
-			s.jobs.Hear(j.ID, j.Since)
+	news, finished := s.jobs.News(pane), s.jobs.Finished(pane)
+	s.send(pane, s.jobs.Tidings(news, finished), func() {
+		for _, t := range news {
+			s.jobs.Hear(t.ID, t.Since)
+		}
+		for _, j := range finished {
+			s.jobs.Tell(j.ID)
 		}
 	}, nil)
 }
@@ -478,7 +573,7 @@ func (s *jobService) send(pane domain.PaneID, text string, typed func(), failed 
 		}
 		s.typed[pane] = s.now()
 		s.changed = true
-		s.wake(s.now().Add(jobGrace))
+		s.wake(s.now().Add(taskGrace))
 		switch {
 		case r.Err == nil:
 			typed()

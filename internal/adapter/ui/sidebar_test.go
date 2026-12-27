@@ -31,7 +31,7 @@ func sidebarSession(w, h int) domain.Snapshot {
 	coder.Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-3 * time.Minute),
 		Branch: "refactor/parser",
-		Tasks: []domain.Task{
+		Subagents: []domain.Subagent{
 			{Kind: "Explore", Description: "find callers of Lex", State: domain.AgentIdle},
 			{Kind: "Explore", Description: "read the grammar tests", State: domain.AgentBlocked, Message: "Allow go test ./...?"},
 			{Kind: "general-purpose", State: domain.AgentWorking},
@@ -192,7 +192,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	w.Name = "a window with a name far too long for the sidebar"
 	w.Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-5 * time.Second),
-		Tasks: []domain.Task{{Kind: "Explore", Description: "look at every single file in the repository", State: domain.AgentWorking}},
+		Subagents: []domain.Subagent{{Kind: "Explore", Description: "look at every single file in the repository", State: domain.AgentWorking}},
 	}
 	c.show(snap)
 	got := c.sidebarText()
@@ -282,7 +282,7 @@ func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking,
-		Tasks: []domain.Task{
+		Subagents: []domain.Subagent{
 			{Description: "find tests", State: domain.AgentIdle, Failed: true, Message: "API overloaded"},
 			{Description: "run them", State: domain.AgentIdle},
 		},
@@ -305,7 +305,7 @@ func TestASubagentsKindShowsOnlyWithoutADescription(t *testing.T) {
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking,
-		Tasks: []domain.Task{{Kind: "Explore", Description: "find tests", State: domain.AgentWorking}},
+		Subagents: []domain.Subagent{{Kind: "Explore", Description: "find tests", State: domain.AgentWorking}},
 	}
 	c.show(snap)
 	if got := c.sidebarText()[3]; got != "      find tests" {
@@ -478,7 +478,7 @@ func TestTheAgeOfASubagentThatAsksTicks(t *testing.T) {
 		snap.Windows[i].Agent = domain.Agent{}
 	}
 	snap.Windows[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-time.Hour),
-		Tasks: []domain.Task{{Description: "find tests", State: domain.AgentBlocked, Since: sidebarNow.Add(-90 * time.Second)}}}
+		Subagents: []domain.Subagent{{Description: "find tests", State: domain.AgentBlocked, Since: sidebarNow.Add(-90 * time.Second)}}}
 	c.show(snap)
 	if got := c.sidebarText()[3]; got != "    ? find tests            1m" {
 		t.Errorf("subagent %q", got)
@@ -642,7 +642,7 @@ func elsewhere() []domain.WindowInfo {
 		agentIn(1, "work", 2, 2, working),
 		agentIn(2, "play", 1, 5, at(domain.Agent{
 			Kind: "claude", State: domain.AgentWorking, Branch: "fix/login",
-			Tasks: []domain.Task{{Kind: "Explore", Description: "map the auth flow", State: domain.AgentWorking}},
+			Subagents: []domain.Subagent{{Kind: "Explore", Description: "map the auth flow", State: domain.AgentWorking}},
 		}, 5*time.Minute)),
 		agentIn(2, "play", 3, 7, at(idle, time.Hour)),
 		agentIn(3, "ops", 2, 9, at(blocked, 20*time.Second)),

@@ -35,7 +35,12 @@ func TestWhatEachEventClaims(t *testing.T) {
 		`{"event":"turn_ended","how":"failed","why":"over\nloaded\u001b["}`: {seen(c1, "", observed.TurnEnded{How: agent.Failed, Why: "over loaded ["})},
 		`{"event":"turn_ended","how":"completed","said":"Two.\nLines."}`:    {seen(c1, "", observed.TurnEnded{How: agent.Completed, Said: "Two.\nLines."})},
 		`{"event":"turn_ended","how":"completed","waits":true}`:             {seen(c1, "", observed.TurnEnded{How: agent.Completed, Waits: true})},
-		`{"event":"turn_ended","how":"interrupted"}`:                        {seen(c1, "", observed.TurnEnded{How: agent.Interrupted})},
+		`{"event":"turn_ended","how":"failed","failure":"passing"}`:         {seen(c1, "", observed.TurnEnded{How: agent.Failed, Kind: agent.Passing})},
+		`{"event":"turn_ended","how":"failed","failure":"limited"}`:         {seen(c1, "", observed.TurnEnded{How: agent.Failed, Kind: agent.Limited})},
+		`{"event":"turn_ended","how":"failed","failure":"needs_person"}`:    {seen(c1, "", observed.TurnEnded{How: agent.Failed, Kind: agent.NeedsPerson})},
+		`{"event":"turn_ended","how":"failed","failure":"limited","resets":"2026-01-31T09:30:00Z"}`: {seen(c1, "", observed.TurnEnded{
+			How: agent.Failed, Kind: agent.Limited, Resets: time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)})},
+		`{"event":"turn_ended","how":"interrupted"}`: {seen(c1, "", observed.TurnEnded{How: agent.Interrupted})},
 
 		`{"event":"tool_started","call":"x1","tool":"bash"}`: {runs, seen(c1, "", observed.ToolBegan{Call: "x1", Tool: "bash"})},
 		`{"event":"tool_started","tool":"bash"}`:             {runs, seen(c1, "", observed.ToolBegan{Call: "bash", Tool: "bash"})},
@@ -154,6 +159,8 @@ func TestABadLineSaysWhatIsWrong(t *testing.T) {
 		`{"event":"asked","parent":"k1","child":"k1"}`:           `"parent" is the "child" itself`,
 		`{"event":"ended","child":"k1"}`:                         "child_ended",
 		`{"event":"turn_ended","how":"badly"}`:                   `turn_ended: unknown "how" "badly" (want completed, failed, interrupted)`,
+		`{"event":"turn_ended","how":"failed","failure":"bad"}`:  `turn_ended: unknown "failure" "bad" (want limited, needs_person, passing)`,
+		`{"event":"turn_ended","how":"failed","resets":"soon"}`:  `turn_ended: "resets" must be a time like`,
 		`{"event":"tool_started"}`:                               `tool_started: needs a "call"`,
 		`{"event":"tool_ended"}`:                                 `tool_ended: needs a "call"`,
 		`{"event":"asked","kind":"money"}`:                       `(want input, permission)`,

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -147,5 +148,67 @@ func TestEnsureRefusesWhatItCannotDo(t *testing.T) {
 	}
 	if _, err := Ensure(t.TempDir(), "x"); err == nil || !strings.Contains(err.Error(), "git") {
 		t.Errorf("outside a repository: %v", err)
+	}
+}
+
+func TestUndoRemovesOnlyWhatWasMade(t *testing.T) {
+	dir := repo(t)
+	run(t, dir, "branch", "old")
+	there, err := Ensure(dir, "there")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Ensure(dir, "there"); err != nil || Undo(dir, "there", again) != nil {
+		t.Fatalf("one that was there: %+v, %v", again, err)
+	}
+	if _, err := os.Stat(there.Path); err != nil {
+		t.Errorf("one that was there is gone: %v", err)
+	}
+	for _, branch := range []string{"old", "new"} {
+		made, err := Ensure(dir, branch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Undo(dir, branch, made); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(made.Path); !os.IsNotExist(err) {
+			t.Errorf("the worktree of %s is still there: %v", branch, err)
+		}
+	}
+	if got := run(t, dir, "branch", "--format=%(refname:short)"); got != "main\nold\nthere" {
+		t.Errorf("the branches are %q", got)
+	}
+	made, err := Ensure(dir, "used")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(made.Path, "notes"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Undo(dir, "used", made); err == nil {
+		t.Error("work that is not committed was thrown away")
+	}
+}
+
+func TestOneThatLosesARaceForABranchDoesNotUndoTheOther(t *testing.T) {
+	dir := repo(t)
+	results, errs := make([]Result, 2), make([]error, 2)
+	var both sync.WaitGroup
+	for i := range results {
+		both.Go(func() { results[i], errs[i] = Ensure(dir, "same") })
+	}
+	both.Wait()
+	made := 0
+	for i, r := range results {
+		if r.Created {
+			made++
+		}
+		if errs[i] != nil && r.Created {
+			t.Errorf("it failed with %v and yet made %+v", errs[i], r)
+		}
+	}
+	if made != 1 {
+		t.Errorf("%d made it: %+v, %v", made, results, errs)
 	}
 }

@@ -19,7 +19,7 @@ func agentOf(t *testing.T, c *testClient, pane domain.PaneID, ok func(domain.Age
 	return view(t, c.layoutUntil(func(s domain.Snapshot) bool { return ok(view(t, s, id).Agent) }), id).Agent
 }
 
-func taskStates(tasks []domain.Task) []string {
+func subagentStates(tasks []domain.Subagent) []string {
 	var out []string
 	for _, t := range tasks {
 		out = append(out, t.ID+":"+t.State.String())
@@ -43,10 +43,10 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 	first := a.starts("a1", "Explore", "List text files", false)
 	second := a.starts("a2", "Explore", "Read the notes", false)
 
-	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 2 })
+	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 2 })
 	if got.State != domain.AgentWorking ||
-		got.Tasks[0].ID != "a1" || got.Tasks[0].Kind != "Explore" || got.Tasks[0].Description != "List text files" ||
-		got.Tasks[1].ID != "a2" || got.Tasks[1].Description != "Read the notes" {
+		got.Subagents[0].ID != "a1" || got.Subagents[0].Kind != "Explore" || got.Subagents[0].Description != "List text files" ||
+		got.Subagents[1].ID != "a2" || got.Subagents[1].Description != "Read the notes" {
 		t.Fatalf("agent = %+v", got)
 	}
 
@@ -54,18 +54,18 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 	second.says(observed.Ended{Reason: agent.Finished})
 	a.says(observed.TurnEnded{How: agent.Completed})
 	got = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle })
-	if !got.Done() || !slices.Equal(taskStates(got.Tasks), []string{"a1:idle", "a2:idle"}) {
+	if !got.Done() || !slices.Equal(subagentStates(got.Subagents), []string{"a1:idle", "a2:idle"}) {
 		t.Fatalf("agent = %+v", got)
 	}
 	list := viewer.agentsUntil(func(l []domain.WindowInfo) bool { return len(l) == 1 && l[0].Agent.Done() })
-	if len(list[0].Agent.Tasks) != 2 {
+	if len(list[0].Agent.Subagents) != 2 {
 		t.Fatalf("listed %+v", list[0].Agent)
 	}
 
 	// A new conversation leaves them behind.
 	a.who.Conversation = "c2"
 	a.says(observed.Began{})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.Tasks == nil })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.Subagents == nil })
 }
 
 func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
@@ -81,7 +81,7 @@ func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 
 	// Its end wakes the agent to read what it found, so it is still not done.
 	bg.says(observed.Ended{Reason: agent.Finished})
-	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
+	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 1 && a.Subagents[0].Finished() })
 	if got.State != domain.AgentWorking || got.Done() {
 		t.Fatalf("the agent has yet to take in the result: %+v", got)
 	}
@@ -129,20 +129,20 @@ func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
 
 	// A prompt in the meantime takes none of them away.
 	lead.says(observed.TurnEnded{How: agent.Completed}, observed.PromptTaken{})
-	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 3 && a.Tasks[1].Finished() })
-	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"a:idle", "b:idle", "c:working"}) {
+	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 3 && a.Subagents[1].Finished() })
+	if got := subagentStates(a.Subagents); !slices.Equal(got, []string{"a:idle", "b:idle", "c:working"}) {
 		t.Fatalf("tasks = %v", got)
 	}
 
 	// Each goes in its own time, and one still at work stays.
 	h.clock.advance(taskLinger / 2)
-	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) < 3 })
-	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"b:idle", "c:working"}) {
+	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) < 3 })
+	if got := subagentStates(a.Subagents); !slices.Equal(got, []string{"b:idle", "c:working"}) {
 		t.Fatalf("tasks = %v", got)
 	}
 	h.clock.advance(taskLinger / 2)
-	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) < 2 })
-	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"c:working"}) {
+	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) < 2 })
+	if got := subagentStates(a.Subagents); !slices.Equal(got, []string{"c:working"}) {
 		t.Fatalf("tasks = %v", got)
 	}
 }
@@ -161,7 +161,7 @@ func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 		t.Fatalf("asked to notify %d times", n)
 	}
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if a.Message != "Allow rm -rf build?" || a.Tasks[0].Message != "Allow rm -rf build?" || a.Tasks[0].State != domain.AgentBlocked {
+	if a.Message != "Allow rm -rf build?" || a.Subagents[0].Message != "Allow rm -rf build?" || a.Subagents[0].State != domain.AgentBlocked {
 		t.Fatalf("agent = %+v", a)
 	}
 
@@ -180,8 +180,8 @@ func TestASubagentStoppedEarlyIsNoLongerRunning(t *testing.T) {
 	lead.starts("fg", "Explore", "", false)
 	lead.starts("bg", "Plan", "", true)
 	lead.says(observed.TurnEnded{How: agent.Interrupted}, observed.ChildrenLeft{Running: []string{"bg"}})
-	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 2 && a.Tasks[0].Finished() })
-	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"fg:idle", "bg:working"}) {
+	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 2 && a.Subagents[0].Finished() })
+	if got := subagentStates(a.Subagents); !slices.Equal(got, []string{"fg:idle", "bg:working"}) {
 		t.Fatalf("tasks = %v", got)
 	}
 }
@@ -192,7 +192,7 @@ func TestAnAgentThatExitsTakesItsSubagentsWithIt(t *testing.T) {
 	lead := h.agentIn(1, "c1")
 	lead.says(observed.PromptTaken{})
 	kid := lead.starts("x", "Explore", "", false)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 1 })
 
 	lead.says(observed.Ended{Reason: agent.Finished})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() })
@@ -202,7 +202,7 @@ func TestAnAgentThatExitsTakesItsSubagentsWithIt(t *testing.T) {
 		t.Fatalf("state = %v after late news", got)
 	}
 	h.agentIn(1, "c2").says(observed.Began{})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() }); a.Tasks != nil {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() }); a.Subagents != nil {
 		t.Fatalf("a new agent should start with no subagents: %+v", a)
 	}
 }
@@ -251,6 +251,27 @@ func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
 	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentIdle && !a.Failed && !a.Unseen })
 }
 
+func TestAFailuresKindIsKnownUntilTheNextTurn(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	a := h.agentIn(1, "c1")
+	resets := time.Date(2026, 1, 31, 9, 30, 0, 0, time.UTC)
+	for kind, want := range map[agent.FailureKind]domain.FailureKind{
+		agent.FailureUnknown: domain.FailureUnknown, agent.Passing: domain.FailurePassing,
+		agent.Limited: domain.FailureLimited, agent.NeedsPerson: domain.FailureNeedsPerson,
+	} {
+		a.says(observed.PromptTaken{}, observed.TurnEnded{How: agent.Failed, Kind: kind, Resets: resets})
+		got := agentOf(t, viewer, 1, hasFailed)
+		if got.Failure != want || got.Resets.Equal(resets) != (want == domain.FailureLimited) {
+			t.Errorf("%v shows as %v, resets %v", kind, got.Failure, got.Resets)
+		}
+		a.says(observed.PromptTaken{})
+		agentOf(t, viewer, 1, func(a domain.Agent) bool {
+			return a.State == domain.AgentWorking && a.Failure == domain.FailureUnknown && a.Resets.IsZero()
+		})
+	}
+}
+
 func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
@@ -282,8 +303,8 @@ func TestASubagentsFailureIsItsOwn(t *testing.T) {
 	a.says(observed.PromptTaken{})
 	kid := a.starts("k", "worker", "", true)
 	kid.says(overloaded, observed.Ended{Reason: agent.Finished})
-	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Tasks) == 1 && a.Tasks[0].Finished() })
-	if task := got.Tasks[0]; !task.Failed || task.Message != "API overloaded" || got.State != domain.AgentWorking {
+	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 1 && a.Subagents[0].Finished() })
+	if task := got.Subagents[0]; !task.Failed || task.Message != "API overloaded" || got.State != domain.AgentWorking {
 		t.Fatalf("shown %+v", got)
 	}
 	a.says(observed.TurnEnded{How: agent.Completed})
@@ -304,12 +325,12 @@ func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
 
 	evs := viewer.eventsUntil(needsYou(1, domain.AgentBlocked))
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if got := taskStates(a.Tasks); a.Message != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Tasks[1].Description != "Map it" {
+	if got := subagentStates(a.Subagents); a.Message != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Subagents[1].Description != "Map it" {
 		t.Fatalf("agent = %+v", a)
 	}
 	x.says(observed.Ended{Reason: agent.Stopped})
 	a = agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked })
-	if got := taskStates(a.Tasks); !slices.Equal(got, []string{"x:idle", "y:idle"}) {
+	if got := subagentStates(a.Subagents); !slices.Equal(got, []string{"x:idle", "y:idle"}) {
 		t.Fatalf("tasks = %v", got)
 	}
 }

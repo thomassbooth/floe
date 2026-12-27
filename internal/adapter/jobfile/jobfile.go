@@ -1,0 +1,348 @@
+// Package jobfile reads the files that describe a job, whose format is in
+// docs/jobs.md. It is strict, as whoever writes one has to find out what is
+// wrong before any agent starts.
+package jobfile
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	yaml "go.yaml.in/yaml/v4"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// maxSize is far more than anyone writes about a job.
+const maxSize = 1 << 20
+
+// Read reads a job from YAML. Its error has a line for each mistake, which
+// begins with "line N: " and says what to do.
+func Read(r io.Reader) (domain.JobSpec, error) {
+	text, err := io.ReadAll(io.LimitReader(r, maxSize+1))
+	if err != nil {
+		return domain.JobSpec{}, fmt.Errorf("reading the job: %w", err)
+	}
+	if err := readable(text); err != nil {
+		return domain.JobSpec{}, err
+	}
+	root, err := parse(text)
+	if err != nil {
+		return domain.JobSpec{}, err
+	}
+	rd := reader{last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}}
+	rd.job(root)
+	for _, m := range rd.spec.Validate() {
+		at := place{m.Task, m.Field}
+		// What could not be read is not missing as well.
+		if rd.broken[at] || rd.broken[place{m.Task, ""}] || at == (place{-1, "tasks"}) && rd.broken[place{-1, "leader"}] {
+			continue
+		}
+		rd.add(rd.line(at), "%s", m.Text)
+	}
+	if len(rd.mistakes) == 0 {
+		return rd.spec, nil
+	}
+	slices.SortStableFunc(rd.mistakes, func(a, b mistake) int { return a.line - b.line })
+	errs := make([]error, len(rd.mistakes))
+	for i, m := range rd.mistakes {
+		errs[i] = m
+	}
+	return domain.JobSpec{}, errors.Join(errs...)
+}
+
+type mistake struct {
+	line int
+	text string
+}
+
+func (m mistake) Error() string { return fmt.Sprintf("line %d: %s", m.line, m.text) }
+
+// readable refuses what the YAML library would, but cannot say the line of.
+func readable(text []byte) error {
+	if len(text) > maxSize {
+		text = text[:maxSize]
+		return mistake{lastLine(text), fmt.Sprintf("the file is over %d KiB by here: keep long texts in files of their own that prompts point to", maxSize>>10)}
+	}
+	line := 1
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRune(text[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			return mistake{line, "this is not UTF-8 text: save the file as UTF-8"}
+		case r == '\n':
+			line++
+		case unicode.IsControl(r) && r != '\t' && r != '\r':
+			return mistake{line, fmt.Sprintf("there is a control character here (%U), which does not show: take it out", r)}
+		}
+		i += size
+	}
+	return nil
+}
+
+func parse(text []byte) (*yaml.Node, error) {
+	loader, err := yaml.NewLoader(bytes.NewReader(text))
+	if err != nil {
+		return nil, err
+	}
+	var doc, more yaml.Node
+	switch err := loader.Load(&doc); {
+	case errors.Is(err, io.EOF):
+		return nil, mistake{1, `the file is empty: write at least a job, a goal and tasks or a leader`}
+	case err != nil:
+		return nil, plain(err, text)
+	}
+	switch err := loader.Load(&more); {
+	case err == nil:
+		return nil, mistake{within(text, more.Line), "a second document starts here: a file holds one job, so move it to a file of its own"}
+	case !errors.Is(err, io.EOF):
+		return nil, plain(err, text)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
+		return nil, mistake{within(text, doc.Line), "there is no job here: write at least a job, a goal and tasks or a leader"}
+	}
+	return doc.Content[0], nil
+}
+
+// plain puts what the YAML library says of a file in words that tell what to do.
+func plain(err error, text []byte) error {
+	var e *yaml.LoadError
+	if !errors.As(err, &e) {
+		return mistake{1, "this is not YAML: " + err.Error()}
+	}
+	line, open := e.Mark.Line, e.ContextMark.Line
+	is := func(s string) bool { return strings.Contains(e.Message, s) }
+	tabbed := bytes.HasPrefix(bytes.TrimLeft(lineOf(text, line), " "), []byte("\t"))
+	advice := ""
+	switch {
+	case is("unexpected end of stream") && strings.Contains(e.ContextMsg, "quoted"):
+		line, advice = open, "a quote that opens here is never closed: add the other one"
+	case is("did not find expected ',' or"):
+		line, advice = open, "a [ or { that opens here is never closed, or lacks a comma: close it, with commas between what is in it"
+	case is("mapping values are not allowed"):
+		advice = `a ": " is where none can be: put a text that has one in quotes, or on lines of its own below "|". If it is a key, line it up with the others`
+	case is("tab character"), is("cannot start any token") && tabbed:
+		advice = "a tab is used to indent: use spaces"
+	case is("cannot start any token"):
+		advice = "a text cannot start with this character: put the text in quotes"
+	case is("unknown escape character"):
+		advice = `a backslash means something else in double quotes: write \\ for a real one, or use single quotes`
+	case is("unknown anchor"):
+		advice = "a text that starts with * has to be in quotes"
+	case is("did not find expected key"):
+		advice = "this does not line up with what is above it, or follows a text that has ended: give keys that belong together the same indent, and put quotes around the whole text"
+	case is("could not find expected ':'"):
+		line, advice = open, `there is no ":" after this name: add it, or indent the line if it belongs to the text above`
+	default:
+		advice = "this is not YAML (" + e.Message + "): check the indentation and the quotes"
+	}
+	return mistake{within(text, line), advice}
+}
+
+// within keeps a line in the text, as the library puts what is missing at the end
+// on the line after the last.
+func within(text []byte, line int) int { return max(1, min(line, lastLine(text))) }
+
+func lastLine(text []byte) int { return 1 + bytes.Count(text, []byte("\n")) }
+
+// lineOf returns a line of text, counted from 1, or nothing if there is none.
+func lineOf(text []byte, line int) []byte {
+	if lines := bytes.Split(text, []byte("\n")); line >= 1 && line <= len(lines) {
+		return lines[line-1]
+	}
+	return nil
+}
+
+// place is a field of a task, or of the job itself if task is -1. Without a field
+// it is all of it.
+type place struct {
+	task  int
+	field string
+}
+
+// reader turns the tree of a file into a spec and gathers what is wrong.
+type reader struct {
+	last     int
+	spec     domain.JobSpec
+	mistakes []mistake
+	lines    map[place]int
+	// broken are the places that a mistake was found in already.
+	broken map[place]bool
+}
+
+func (rd *reader) add(line int, format string, args ...any) {
+	rd.mistakes = append(rd.mistakes, mistake{max(1, min(line, rd.last)), fmt.Sprintf(format, args...)})
+}
+
+func (rd *reader) bad(at place, line int, format string, args ...any) {
+	rd.broken[at] = true
+	rd.add(line, format, args...)
+}
+
+// line is where a field is, or what it is missing from.
+func (rd *reader) line(at place) int {
+	if line, ok := rd.lines[at]; ok {
+		return line
+	}
+	return rd.lines[place{at.task, ""}]
+}
+
+func (rd *reader) job(n *yaml.Node) {
+	const job = -1
+	fields := []string{"job", "goal", "leader", "check", "tasks"}
+	rd.fields(n, job, "the job", fields, func(key string, v *yaml.Node) {
+		at := place{job, key}
+		switch key {
+		case "job":
+			rd.spec.Name = rd.text(at, v)
+		case "goal":
+			rd.spec.Goal = rd.text(at, v)
+		case "leader":
+			rd.spec.Leader = rd.command(at, v)
+		case "check":
+			rd.spec.Check = rd.text(at, v)
+		case "tasks":
+			rd.tasks(at, v)
+		}
+	})
+}
+
+func (rd *reader) tasks(at place, n *yaml.Node) {
+	if n.Kind != yaml.MappingNode || len(n.Content) == 0 {
+		rd.bad(at, n.Line, "tasks has to hold a name for each task, with its agent and prompt indented below: add some, or leave out tasks if a leader is to plan them")
+		return
+	}
+	rd.each(n, "a task", func(name string, key, v *yaml.Node) {
+		i := len(rd.spec.Tasks)
+		rd.spec.Tasks = append(rd.spec.Tasks, domain.TaskSpec{Name: name})
+		rd.lines[place{i, ""}] = key.Line
+		rd.task(i, v)
+	})
+}
+
+func (rd *reader) task(i int, n *yaml.Node) {
+	t := &rd.spec.Tasks[i]
+	fields := []string{"agent", "prompt", "after", "check", "retry", "worktree"}
+	rd.fields(n, i, fmt.Sprintf("the task %q", t.Name), fields, func(key string, v *yaml.Node) {
+		at := place{i, key}
+		switch key {
+		case "agent":
+			t.Agent = rd.command(at, v)
+		case "prompt":
+			t.Prompt = rd.text(at, v)
+		case "after":
+			t.After = rd.names(at, v)
+		case "check":
+			t.Check = rd.text(at, v)
+		case "retry":
+			t.Retry = rd.retry(at, v)
+		case "worktree":
+			t.Worktree = rd.text(at, v)
+		}
+	})
+}
+
+// fields calls set for each known field of the job or a task, once.
+func (rd *reader) fields(n *yaml.Node, task int, whose string, known []string, set func(key string, v *yaml.Node)) {
+	all := place{task, ""}
+	if _, ok := rd.lines[all]; !ok {
+		rd.lines[all] = n.Line
+	}
+	if n.Kind != yaml.MappingNode {
+		rd.bad(all, n.Line, "%s has to be written as fields, such as \"%s: ...\", each on a line of its own", whose, known[0])
+		return
+	}
+	rd.each(n, "a field", func(key string, k, v *yaml.Node) {
+		if !slices.Contains(known, key) {
+			rd.add(k.Line, "%s cannot have %q: use only %s", whose, key, strings.Join(known, ", "))
+			return
+		}
+		rd.lines[place{task, key}] = k.Line
+		set(key, v)
+	})
+}
+
+// each calls do for what a mapping holds, in order, and refuses keys that are
+// repeated or no text.
+func (rd *reader) each(n *yaml.Node, what string, do func(name string, key, value *yaml.Node)) {
+	first := map[string]int{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if k.Kind != yaml.ScalarNode || k.Style&yaml.TaggedStyle != 0 {
+			rd.add(k.Line, "the name of %s has to be plain text: write it as \"name:\"", what)
+			continue
+		}
+		if line, again := first[k.Value]; again {
+			rd.add(k.Line, "%q is here twice, first on line %d: take one out or rename it", k.Value, line)
+			continue
+		}
+		first[k.Value] = k.Line
+		do(k.Value, k, v)
+	}
+}
+
+// text returns a value as it was written: a name such as 1.0 or yes is text too.
+func (rd *reader) text(at place, n *yaml.Node) string {
+	switch {
+	case n.Kind == yaml.AliasNode || n.Kind == yaml.ScalarNode && n.Style&yaml.TaggedStyle != 0:
+		rd.bad(at, n.Line, "%s uses a * or ! of YAML, which a job cannot: put the text in quotes, or write it out", at.field)
+	case n.Kind != yaml.ScalarNode:
+		rd.bad(at, n.Line, "%s has to be text, not a list or fields: put it in quotes if it starts with [ or {", at.field)
+	case n.Tag == "!!null" || strings.TrimSpace(n.Value) == "":
+		rd.bad(at, n.Line, "%s is empty: write something after it, or take it out if it is not needed", at.field)
+	case cutShort(n):
+		rd.bad(at, n.Line, "%s ends at the \" #\", as YAML takes the rest for a comment: put the text in quotes, or a space after the # if it is a comment", at.field)
+	default:
+		return strings.TrimSpace(n.Value)
+	}
+	return ""
+}
+
+// cutShort reports whether a text without quotes lost its end to what looks less
+// like a comment than like part of it, as in "Fix issue #12".
+func cutShort(n *yaml.Node) bool {
+	const quoted = yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
+	rest, ok := strings.CutPrefix(n.LineComment, "#")
+	return ok && n.Style&quoted == 0 && rest != "" && !strings.ContainsAny(rest[:1], " \t#\r\n")
+}
+
+func (rd *reader) command(at place, n *yaml.Node) []string {
+	line := rd.text(at, n)
+	words, err := splitCommand(line)
+	if err != nil {
+		rd.bad(at, n.Line, "%s %v", at.field, err)
+	}
+	return words
+}
+
+func (rd *reader) names(at place, n *yaml.Node) []string {
+	if n.Kind != yaml.SequenceNode {
+		rd.bad(at, n.Line, "after has to be a list of tasks, even of one: write it as \"after: [name]\"")
+		return nil
+	}
+	var out []string
+	for _, item := range n.Content {
+		if name := rd.text(at, item); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func (rd *reader) retry(at place, n *yaml.Node) domain.Retry {
+	text := rd.text(at, n)
+	if rd.broken[at] {
+		return domain.Retry{}
+	}
+	times, err := strconv.Atoi(text)
+	if err != nil {
+		rd.bad(at, n.Line, "retry is %q, which is no whole number: write how often to try again, such as 3, or 0 for never", text)
+	}
+	return domain.Retry{Set: err == nil, Times: times}
+}

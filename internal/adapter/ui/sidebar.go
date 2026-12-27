@@ -204,7 +204,7 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 type sidebarEntry struct {
 	name string
 	// folded is name with the number of its subagents, for an agent in a tree of
-	// jobs, or "".
+	// tasks, or "".
 	folded string
 	// reason is why it failed.
 	reason string
@@ -226,17 +226,23 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	label, age := bg, dim
 	look, _ := lookOf(w.Agent, t)
 	since := w.Agent.Since
-	// One that goes on after its job shows what it does now.
-	onItsOwn := at.job != nil && at.job.State == domain.JobDone && w.ID != 0 && (w.Agent.State != domain.AgentIdle || w.Agent.Failed)
-	if at.job != nil && !onItsOwn {
-		look, since = m.jobLook(*at.job, w.Agent), m.jobSince(*at.job, w.Agent)
+	// One that goes on after its task shows what it does now.
+	done := at.task != nil && at.task.State == domain.TaskDone
+	resting := w.Agent.State == domain.AgentIdle && !w.Agent.Failed
+	onItsOwn := done && w.ID != 0 && !resting && !at.open
+	switch {
+	// What it was to do is not finished before its own agents are.
+	case at.open && resting && (done || at.task == nil):
+		look = agentLook{marker: workingMarker, color: t.Accent}
+	case at.task != nil && !onItsOwn && !(done && at.open):
+		look, since = m.taskLook(*at.task, w.Agent), m.taskSince(*at.task, w.Agent)
 	}
 	gone := w.ID == 0
 	if look.marker == "" {
 		look.marker = " " // it has no state, and its name lines up all the same
 	}
 	switch {
-	case at.job != nil && look.marker == stuckMarker:
+	case at.task != nil && look.marker == stuckMarker:
 		label = bg.Foreground(t.Error).Bold(true)
 		age = label
 	case asks:
@@ -244,8 +250,8 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		age = label
 	case w.Focused:
 		label = bg.Bold(true)
-	case !at.over && (at.job != nil && at.job.State != domain.JobWaiting || at.count != "" && !gone):
-	case w.Minimized, rank == rankIdle, at.job != nil:
+	case !at.over && (at.task != nil && at.task.State != domain.TaskWaiting || at.count != "" && !gone):
+	case w.Minimized, rank == rankIdle, at.task != nil:
 		label = dim
 	}
 	if w.Minimized {
@@ -256,13 +262,16 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		bar = bg.Foreground(t.Accent).Render(sidebarFocusBar)
 	}
 	edge := panel.Render(" ")
-	// under is what the lines below its name start with, up to their markers. The
-	// tree goes past those of one that leads, down to its helpers.
-	under := edge + bg.Render(" ") + dim.Render(at.beside())
-	if at.leads {
-		under += dim.Render("│ ")
-	} else {
-		under += bg.Render("  ")
+	// Under its name is why it failed, and under its marker, in a tree, what its
+	// subagents do.
+	underMarker := edge + bg.Render(" ") + dim.Render(at.under())
+	underName := underMarker
+	if !at.leads {
+		underName += bg.Render("  ")
+	}
+	under := underName
+	if at.inTree() {
+		under = underMarker
 	}
 	line := func(left, name string, style lipgloss.Style, right string, rightStyle lipgloss.Style) string {
 		return sidebarLine(left, name, style, right, rightStyle, bg)
@@ -270,31 +279,31 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 
 	name := edge + bar + dim.Render(at.tree) + renderMarker(look, bg) + bg.Render(" ")
 	nameLine := func(more string) string {
-		switch {
-		case at.job != nil:
-			// Under the agent that gave it, a job's name says more than that of
+		title := windowName(w)
+		if at.task != nil && at.tree != "" && !onItsOwn {
+			// Under the agent that gave it, a task's name says more than that of
 			// the window it is done in.
-			title := windowName(w)
-			if job := visible(at.job.Name); job != "" && at.tree != "" && !onItsOwn {
-				title = job
-			}
-			return m.helperLine(name, title, more, label, at, since, now, age, bg)
-		case at.count != "":
-			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
-			return line(name, shorten(windowName(w), room)+more, label, at.count, age)
+			title = cmp.Or(visible(at.task.Name), title)
 		}
-		return line(name, windowName(w), label, agentAge(w.Agent.Since, now), age)
+		switch {
+		case at.count != "" && (at.task == nil || at.tree != ""):
+			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
+			return line(name, shorten(title, room)+more, label, at.count, age)
+		case at.task != nil:
+			return m.helperLine(name, title, more, label, at, since, now, age, bg)
+		}
+		return line(name, title, label, agentAge(w.Agent.Since, now), age)
 	}
 	e := sidebarEntry{name: nameLine("")}
-	if n := len(w.Agent.Tasks); n > 0 && at.inTree() {
+	if n := len(w.Agent.Subagents); n > 0 && at.inTree() {
 		e.folded = nameLine(fmt.Sprintf(" +%d", n))
 	}
 	if message := oneLine(w.Agent.Message); message != "" && w.Agent.Failed {
-		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(under)-1, "…")
-		e.reason = line(under, message, bg.Foreground(t.Error), "", dim)
+		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(underName)-1, "…")
+		e.reason = line(underName, message, bg.Foreground(t.Error), "", dim)
 	}
 
-	taskLine := func(task domain.Task) string {
+	subagentLine := func(task domain.Subagent) string {
 		style, since := dim, ""
 		switch {
 		case task.Failed:
@@ -302,44 +311,47 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		case task.State == domain.AgentBlocked && !task.Finished():
 			style, since = bg.Foreground(t.Warn).Bold(true), agentAge(task.Since, now)
 		}
-		left := under + renderMarker(m.noteLook(task), bg) + bg.Render(" ")
+		left := under
+		if look := m.noteLook(task); !at.inTree() || look.marker != " " {
+			left += renderMarker(look, bg) + bg.Render(" ")
+		}
 		room := sidebarWidth - lipgloss.Width(left) - 1
 		if since != "" {
 			room -= lipgloss.Width(since) + 1
 		}
 		// What sets subagents apart tends to come first, so the end goes.
-		return line(left, ansi.Truncate(visible(taskName(task)), room, "…"), style, since, style)
+		return line(left, ansi.Truncate(visible(subagentName(task)), room, "…"), style, since, style)
 	}
-	var open []domain.Task
-	for _, task := range w.Agent.Tasks {
-		e.tasks = append(e.tasks, taskLine(task))
+	var open []domain.Subagent
+	for _, task := range w.Agent.Subagents {
+		e.tasks = append(e.tasks, subagentLine(task))
 		if !task.Finished() || task.Failed {
 			open = append(open, task)
 		}
 	}
 	e.counted, e.count = e.tasks, e.tasks
-	done := len(w.Agent.Tasks) - len(open)
-	if done > 1 {
+	finished := len(w.Agent.Subagents) - len(open)
+	if finished > 1 {
 		e.counted = nil
 		for _, task := range open {
-			e.counted = append(e.counted, taskLine(task))
+			e.counted = append(e.counted, subagentLine(task))
 		}
-		e.counted = append(e.counted, line(under, fmt.Sprintf("%s %d done", doneMarker, done), dim, "", dim))
+		e.counted = append(e.counted, line(under, fmt.Sprintf("%s %d done", doneMarker, finished), dim, "", dim))
 		e.count = e.counted
 	}
-	if done > sidebarDone {
+	if finished > sidebarDone {
 		e.tasks = e.counted
 	}
 	if at.inTree() {
 		e.count = nil
 	} else if len(e.counted) > 1 {
-		first := slices.MinFunc(open, func(a, b domain.Task) int { return cmp.Compare(taskRank(a), taskRank(b)) })
+		first := slices.MinFunc(open, func(a, b domain.Subagent) int { return cmp.Compare(subagentRank(a), subagentRank(b)) })
 		style := dim
-		if taskRank(first) == rankBlocked {
+		if subagentRank(first) == rankBlocked {
 			style = bg.Foreground(t.Warn).Bold(true)
 		}
 		left := under + renderMarker(m.noteLook(first), bg) + bg.Render(" ")
-		text := ansi.Truncate(countTasks(open, done), sidebarWidth-lipgloss.Width(left)-1, "…")
+		text := ansi.Truncate(countSubagents(open, finished), sidebarWidth-lipgloss.Width(left)-1, "…")
 		e.count = []string{line(left, text, style, "", dim)}
 	}
 	return e
@@ -357,8 +369,8 @@ func sidebarLine(left, name string, style lipgloss.Style, right string, rightSty
 
 // noteLook is the look of a subagent among agents. The marker of one at work is
 // for agents alone, which have a window to go to.
-func (m Model) noteLook(task domain.Task) agentLook {
-	look := taskLook(task, m)
+func (m Model) noteLook(task domain.Subagent) agentLook {
+	look := subagentLook(task, m)
 	if look.marker == workingMarker || look.marker == "" {
 		look.marker = " "
 	}
@@ -372,8 +384,8 @@ func renderMarker(look agentLook, bg lipgloss.Style) string {
 // oneLine has a message of several lines on one.
 func oneLine(text string) string { return visible(strings.Join(strings.Fields(text), " ")) }
 
-// taskRank orders subagents by how much they want someone.
-func taskRank(t domain.Task) int {
+// subagentRank orders subagents by how much they want someone.
+func subagentRank(t domain.Subagent) int {
 	switch {
 	case t.Finished():
 		return rankFailed // the others that finished are not asked about
@@ -383,12 +395,12 @@ func taskRank(t domain.Task) int {
 	return rankWorking
 }
 
-// countTasks is such as "1 asking · 2 working · 3 done", with done those that
+// countSubagents is such as "1 asking · 2 working · 3 done", with done those that
 // finished well and the rest in tasks.
-func countTasks(tasks []domain.Task, done int) string {
+func countSubagents(tasks []domain.Subagent, done int) string {
 	n := map[int]int{rankDone: done}
 	for _, t := range tasks {
-		n[taskRank(t)]++
+		n[subagentRank(t)]++
 	}
 	var parts []string
 	for _, c := range []struct {
@@ -414,9 +426,9 @@ func agentPlace(a domain.Agent) string {
 	return ""
 }
 
-func taskName(t domain.Task) string { return cmp.Or(t.Description, t.Kind) }
+func subagentName(t domain.Subagent) string { return cmp.Or(t.Description, t.Kind) }
 
-func taskLook(task domain.Task, m Model) agentLook {
+func subagentLook(task domain.Subagent, m Model) agentLook {
 	if task.Finished() {
 		if task.Failed {
 			return agentLook{marker: failedMarker, color: m.theme.Error}
@@ -465,7 +477,7 @@ func (m *Model) tickSidebar() tea.Cmd {
 			}
 			ages := []time.Time{a.Since}
 			if m.sessionX > 0 {
-				for _, task := range a.Tasks {
+				for _, task := range a.Subagents {
 					if task.State == domain.AgentBlocked {
 						ages = append(ages, task.Since)
 					}
@@ -480,15 +492,15 @@ func (m *Model) tickSidebar() tea.Cmd {
 				}
 			}
 		}
-		for _, c := range v.crews {
+		for _, j := range v.jobs {
 			if m.sessionX == 0 {
 				break
 			}
-			for _, j := range c.Jobs {
-				if j.Agent.Pane == 0 && c.Settled() {
+			for _, t := range j.Tasks {
+				if t.Agent.Pane == 0 && j.Settled() {
 					continue
 				}
-				since := m.jobSince(j, domain.Agent{}).Add(-v.clockAhead)
+				since := m.taskSince(t, domain.Agent{}).Add(-v.clockAhead)
 				if at := ageChange(since, now); next.IsZero() || at.Before(next) {
 					next = at
 				}

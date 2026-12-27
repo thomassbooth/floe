@@ -31,7 +31,7 @@ func busyDay(t *testing.T, h int) *fleet {
 		agent(2, "website", 2, "image sizes", "perf/images", domain.AgentWorking, time.Minute),
 		agent(2, "website", 3, "checkout", "fix/checkout", domain.AgentIdle, 5*time.Minute),
 	}
-	here[0].Agent.Tasks = []domain.Task{
+	here[0].Agent.Subagents = []domain.Subagent{
 		{ID: "a", Description: "Explore how scrolling keeps its place", State: domain.AgentWorking},
 		{ID: "b", Description: "Explore how scrolling resets on redraw", State: domain.AgentWorking},
 		{ID: "c", Description: "find callers", State: domain.AgentIdle},
@@ -151,9 +151,9 @@ func TestManyFinishedSubagentsAreCounted(t *testing.T) {
 	c := sidebarClient(t, 120, 30)
 	c.change(func(s *domain.Snapshot) {
 		w := &s.Windows[slices.IndexFunc(s.Windows, func(w domain.WindowView) bool { return w.ID == 2 })]
-		w.Agent.Tasks = []domain.Task{{Description: "still at it", State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)}}
+		w.Agent.Subagents = []domain.Subagent{{Description: "still at it", State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)}}
 		for i := range sidebarDone + 1 {
-			w.Agent.Tasks = append(w.Agent.Tasks, domain.Task{Description: fmt.Sprint("part ", i), State: domain.AgentIdle})
+			w.Agent.Subagents = append(w.Agent.Subagents, domain.Subagent{Description: fmt.Sprint("part ", i), State: domain.AgentIdle})
 		}
 	})
 	if got, want := c.sidebarText()[3:5], []string{"      still at it", "    ✓ 4 done"}; !slices.Equal(got, want) {

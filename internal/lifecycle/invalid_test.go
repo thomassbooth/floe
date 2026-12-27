@@ -20,6 +20,8 @@ func invalid() map[string]observed.Claim {
 		"a turn's end without how":  observed.TurnEnded{},
 		"a turn's end still active": observed.TurnEnded{How: agent.Active},
 		"a turn's end past all":     observed.TurnEnded{How: agent.EndUnknown + 1},
+		"a failure past all kinds":  observed.TurnEnded{How: agent.Failed, Kind: agent.NeedsPerson + 1},
+		"a failure before all":      observed.TurnEnded{How: agent.Failed, Kind: -1},
 		"a state of one gone":       observed.NowIs{},
 		"a state nobody can say":    observed.NowIs{Status: agent.StatusFailed},
 		"a state past all":          observed.NowIs{Status: agent.StatusIdle + 1},
@@ -105,6 +107,9 @@ func TestEveryValidClaimIsNotRefusedAsInvalid(t *testing.T) {
 	}
 	for how := agent.Completed; how <= agent.EndUnknown; how++ {
 		valid = append(valid, observed.TurnEnded{How: how})
+	}
+	for kind := agent.FailureUnknown; kind <= agent.NeedsPerson; kind++ {
+		valid = append(valid, observed.TurnEnded{How: agent.Failed, Kind: kind})
 	}
 	for _, status := range []agent.Status{agent.StatusIdle, agent.StatusWorking, agent.StatusNeedsInput, agent.StatusNeedsPermission, agent.StatusNeedsSomeone} {
 		valid = append(valid, observed.NowIs{Status: status})

@@ -79,6 +79,7 @@ flowchart TB
         release["<b>release</b><br/>downloads of floe"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
+        jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
         process["<b>process</b>"]
         profile["<b>profile</b>"]
     end
@@ -106,13 +107,14 @@ flowchart TB
 
     cmd --> ui & cli & remote & service & domain & queue & stage
     cmd --> terminal & store & settings & socket & machines & ssh & release & opener & process & profile
-    cli --> hooks & worktree & process & script & observe & input & domain & harness & observed & agent & stage
+    cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
     machines --> remote & ssh & release & settings & atomicfile & domain
     terminal --> agentscreen & domain & harness & observed & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
+    jobfile --> domain
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
@@ -132,7 +134,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -146,7 +148,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, job files, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -542,6 +544,8 @@ adds only what is a matter of showing. The UI never sees the model:
   agent, which may then recover. It lasts until the next turn or conversation.
   Looking at the window only ends the call for attention. A subagent's failure
   shows on its own line alone, as it is for the agent that runs it to deal with.
+  [Which kind](#which-kind-of-failure-it-was) it was goes along as `Failure`, for
+  scripts and the service alone.
 
 The watcher also finds the git branch an agent works on: it looks up the
 agent process's directory every few seconds, on a goroutine of its own since on
@@ -668,7 +672,7 @@ question.
 An agent can also ask something before its first prompt, such as whether to trust its
 folder. `floe agent start --prompt` marks its prompt `First`, and `jobService` keeps one
 that is refused for that (`promptFirst`) until the agent rests, so it goes in by the same
-rules as a job and before any. Any other prompt to a blocked agent is still refused.
+rules as a task and before any. Any other prompt to a blocked agent is still refused.
 
 Which agent a window shows is for the terminal adapter to know, and how to read
 that agent's window for `agentscreen`. `ReadsPrompts`, `Prompt`
@@ -831,46 +835,77 @@ date:
   take it in. For an agent that does not report its turns (`Reports.Events`), or
   whose reports do not reach its window, the client goes by changes of state.
 
-### Jobs
+### Jobs and tasks
 
-`domain.Jobs` (`domain/job.go`) has the jobs given to agents and every rule for
-them: which comes next, who may give or drop one, and what is typed. It knows
-agents only by their panes. `jobService` (`service/jobs.go`) is what knows how they
-get on. It goes only by the state that a window shows, by `floe job` and by what
+A `domain.Task` (`domain/task.go`) is one agent's work. A `domain.Job` is a goal, the tasks
+that lead to it and an optional leader, who hears what comes of them.
+`domain.Jobs` (`domain/job.go`) has all of them and every rule for
+them: which comes next, who may give or drop one, and which job a task joins. What is
+typed is in `domain/job_text.go`. It knows agents only by their panes. `jobService`
+(`service/jobs.go`) is what knows how they get on. It goes only by the state that a window shows, by `floe task` and by what
 the end of a turn said, so it holds for any harness.
 
-- After every round of the actor it looks at the jobs that are open. It hands
+- After every round of the actor it looks at the tasks that are open. It hands
   over what is ready, reminds, stops and tells, always through `promptService`,
   and only into an agent that rests (`free`). A bug there is contained like any
   other work on agents.
 - An agent that rests may only wait for something that it left running and that
   is no agent, such as its tests in the background. `observed.TurnEnded.Waits`
-  says so, and `Lifecycle.Waits` keeps it until the next turn. Its job then stays
+  says so, and `Lifecycle.Waits` keeps it until the next turn. Its task then stays
   open after the reminder. The agent itself still shows as at rest, as what runs
   may as well be a server that never ends.
-- `Jobs.handed` is the job each agent was last given. Its word, and its going on
+- Which tasks belong together is stored and not worked out. `Jobs.home` picks the job when a
+  task is given: the open one that its giver leads, or a new one. A job begun that way
+  has no name of its own, and `Job.Title` is what its leader's window is called now.
+  What a leader gives once all of that is settled is something new, unless a task from before comes back (`Jobs.regroup`). A job with a name
+  also stays without tasks, and keeps a task that is given again.
+- `floe job apply` sends one `ApplyJob` with the whole `JobSpec`. `Jobs.Plan`
+  (`domain/job_apply.go`) says what that comes to, or refuses it, and `Jobs.Apply` does it. The
+  client asks with `DryRun` first, as only it can find programs and make worktrees, and does so
+  just for the agents that the plan opens. `service/apply.go` then opens their windows and waits,
+  without holding up the actor, for `NoticeStarted` from each. Only then is there a job, if the plan
+  is still the same. If one does not start, those opened are closed, and the client removes the
+  worktrees it made.
+- The client also keeps a job that was piped in as `.floe/jobs/NAME.yaml` (`cli/job_save.go`). It looks
+  whether another is there before anything is opened, and writes only once the job was applied. The
+  root is that of the checkout that holds the job's folder (`worktree.Root`), not of where an update is
+  run, so that a job has one file. That it cannot be written is no reason to fail, as the agents are at work by then.
+- The leader of a job with a name is told once that all of it is done (`Job.Told`), and again if tasks were added since, apart from
+  the news of its last task, which it may have heard by waiting for it.
+- A task keeps what its file says of `check` and `retry`, and the command, branch and folder of its
+  agent. A job keeps its `check` and folder. Nothing acts on checks and retries yet.
+- `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
-- Coming to rest says nothing about a job being done, so only the agent's word
-  makes it that. The waits before floe acts on a rest are `jobGrace` and, after
+- Coming to rest says nothing about a task being done, so only the agent's word
+  makes it that. The waits before floe acts on a rest are `taskGrace` and, after
   someone interrupted the agent, `interruptedGrace`.
-- Clients that watch get every job in `JobsChanged`, with long texts cut short. The
-  client puts them with their agents itself: `domain.Crews` says which belong
-  together, `ui/jobs.go` places those agents in the sidebar and `ui/joblist.go` is the
+- An agent leads one open job at a time (`Job.Open`, `Jobs.mayStart` and `mayReopen`). `Jobs` checks
+  that, as it knows the jobs, and `Server.MayLead` and `MayWorkFor` (`domain/leading.go`) how deep the
+  tree of agents gets, as only the windows say who works for whom. `Assign` moves nobody against
+  those. An agent's word that it is stuck after all is never refused, so two jobs of one leader can still
+  be open, as they can in a `jobs.json` from before these rules. Both then go on, and the sidebar counts them
+  together. It lists those deeper than `deepestLevel` with the ones they work for.
+- Clients that watch get every job with its tasks in `JobsChanged`, with long texts cut
+  short. The client puts them with their agents itself: `ui/jobs.go` places those agents
+  in the sidebar and `ui/joblist.go` is the
   tab of `ctrl+b w`. A window
   remembers the leader of its agent (`Window.Leader`), also over a restart. That is only
-  ever assigned (`Server.Assign`), by `floe agent start --helper` or with a job, and never
+  ever assigned (`Server.Assign`), by `floe agent start --helper`, with a task or with a job from a file, and never
   worked out from who started whom: whoever is asked to start an orchestrator is not whom
   it works for. The sidebar goes by nothing else, for as long as both have a window.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
-  whose conversation is brought back can still end its job. All that
+  whose conversation is brought back can still end its task. All that
   were not done have stopped, also those that were stuck, so nothing is typed for
-  jobs from before a restart.
+  tasks from before a restart. `store/jobs_v1.go` reads the file of floe up to 0.25, where
+  a task was a job, and puts together what belonged together.
 - floe's own text would send what someone has written in the agent's window along
   with it. `activityService` notes text that was typed and not sent, and `free` keeps
   away from it for `draftGrace`.
-- `ShowJob` with `Wait` is answered once the job is over or stuck. If the agent that gave
-  the job waited, it is not told again.
+- `ShowTask` with `Wait` is answered once the task is over or stuck. If the agent that gave
+  the task waited, it is not told again. `ShowJob` is the same for a whole job. It and
+  `DropJob` can be about a task, for agents that learnt floe when a task was called a job:
+  `Jobs.FindEither` says which a name means.
 
 ### The model of agents
 
@@ -1448,6 +1483,43 @@ user's. So the backup of the last file without floe's hooks is not overwritten b
 one that has them (`beforeFloe` in `hookfile.go`): what was in that stays, and if the
 rest says the same, the file gets its old layout back too.
 
+#### Which kind of failure it was
+
+`TurnEnded.Kind` says what it takes for work that failed to go well: only time
+(`agent.Passing`), a usage limit that resets (`Limited`) or someone who sees to the
+account (`NeedsPerson`). It ends up as `Failure` and `Resets` of the pane's
+`domain.Agent`, which is where the service finds it, and shows nowhere on the screen. A
+`Passing` that is wrong would have work tried again that should not be, so each adapter
+goes by the codes of its agent, and by text only where that is a sentence of the
+agent's own or of its documentation. Anything else is `FailureUnknown`, which is also for a prompt
+that is too long, a model that does not exist and a refusal.
+
+Two things misled more than one agent's own code. A status of 429 is a plan that is used up
+as often as too many requests at once. And what an agent calls retryable includes
+that, so floe never goes by it.
+
+What each one tells, by its source unless it says otherwise. Of these, only the limits, broken connections
+and expired login of Claude Code were seen for real:
+
+| Agent | Passing | Limited | Needs a person | Left unknown, and why | Source |
+|---|---|---|---|---|---|
+| Claude Code | `server_error`; `rate_limit` that says "not your usage limit" | `rate_limit` with "You've hit your ... limit · resets", and the time in that | `authentication_failed`, `billing_error`, `oauth_org_not_allowed`, `account_on_hold`, `cloud_credential_error` | any other `rate_limit`; `unknown`, which has had network failures among others | transcripts of 2.1.308 to 2.1.355, its documentation of hooks, `cli.js` of 2.1.112 |
+| Qwen Code | `server_error`, but for `auth_unavailable` | `billing_error` with "Quota exhausted: " or credits that "are expected to reset" | `authentication_failed`, any other `billing_error` that names no quota | `rate_limit`, also for a quota; network failures have no code | `classify-api-error.ts`, 0.32.0 |
+| Qoder CLI | `overloaded`, `server_error` | | `billing_error`, `oauth_org_not_allowed`, `authentication_failed` but for a 403 | `rate_limit` and a 403, also for a plan; network failures have no code | bundle of 1.2.6 |
+| Grok CLI | `rate_limit` with status 503 or 529; `server_error` with 500, 502 or 504, of a model that stopped or is overloaded | `subscription:free-usage-exhausted` | `authentication_failed`, status 402, `:spending-limit]`, "Unauthorized (401)" | any other 429; the rest of `server_error`, also for faults of its own | `turn_end.rs` and `error.rs`, 1.0.45 |
+| Kimi Code | `APIProviderOverloadedError`, `APITimeoutError`, `APIConnectionError`, a bare 500, 502, 503 or 504, too many requests | the documented sentences for its 5-hour, weekly and monthly limits, which have no time | credit, key and login, by sentence | any other 429 | `agentExternalHooksService.ts` and `status.ts`, 2.11.0; its error reference |
+| Maki | its sentences for overloaded, a lost connection, a timeout and a 5xx | | its sentence for signing in, status 402 | "rate limited", which it says of a spending limit too; a 500, which it makes up for what it does not know | `maki-providers/src/error.rs` and `retry.rs`, 0.8.2 |
+| Pi | status 408 or 5xx, `overloaded_error`, no connection | codes of plans; ChatGPT's limit where it says when to try again | status 401 or 402, `insufficient_quota`, no key or login | any other 429. Pi gives no more than a text | `pi-ai`, 1.11.0 |
+| OMP | the flags `Transient` and `Timeout` of `errorId`, without `RetriesExhausted` | the flag `UsageLimit` with a time to try again | the flags for a login or the account, `UsageLimit` with status 402 | `UsageLimit` without a time, also for money; any other 429; any flag of a request that is wrong | `error/flags.ts` of `pi-ai`, 19.8.12 |
+| OpenCode 1, Kilo Code | `APIError` with status 408 or 5xx, or the code of a lost connection | the codes of used-up plans, with `resets_at` | `ProviderAuthError`, status 401 or 402, codes of billing | any other 429 or 403, though `isRetryable` | `v1/session.ts` and `message-v2.ts`, 1.19.6; 7.11.3 |
+| OpenCode 2 | `provider.internal` with status 408 or 5xx or that speaks of nothing exhausted, `.transport`, `.timeout` | `.chatgpt-limit`, `.go-limit`, `.free-limit`, `.budget-limit`; `.quota` with `retryAfterMs` | `.auth`, `.go-access`, `.go-active`, `.chatgpt-workspace-limit` | `.rate-limit`, which a provider can call a plan's limit; any other `.quota` | `to-session-error.ts`, 2.5.1 |
+| Antigravity | | | | all: `error` is a text that nobody has seen. Its limits of calls and tokens are of the run and not of a plan | documentation, binary of 1.6.4 |
+| Copilot CLI | | | | all: `ErrorOccurred` has a text without a code. 1.0.129 seems to say `recoverable` of every error, and then floe hears of no failure | binary of 1.0.129, not run |
+| Cursor CLI, MastraCode | | | | all: they say only `error` | bundles of 2026.12.23 and 0.52.3 |
+| Codex | | | | no hook ends a turn that fails. The `error` of `PostModelRequest` does tell a usage limit from the rest, so it could be used once floe takes that for the end | `protocol/src/error.rs`, 0.180.0 |
+| Gemini CLI | | | | no hook tells of a failure. By its source `AfterAgent` runs after most, so they may show as done | `core/client.ts`, 0.74.1, not run |
+| Droid, Letta Code | | | | no hook or event tells of a failure | documentation of 1.42.0; bundle of 0.34.124 |
+
 #### Whose hook it is
 
 Some harnesses run the hooks in Claude Code's settings as their own. floe's hook
@@ -1501,7 +1573,7 @@ nothing there tells the two apart. Its hooks run outside the sandbox and do know
 window, so the conversation is found by them from the first prompt on
 (`placeService.told`), until the shared server speaks of it. If no window is known,
 `serverConn.own` fails, and so does whatever needs the window. An agent that starts
-another gets it without the server (`Harness.Alone`), as a job can end in the first turn.
+another gets it without the server (`Harness.Alone`), as a task can end in the first turn.
 
 While the window of an agent says nothing, though it did before, its reports no
 longer reach it. Its screen then decides at once, as for an agent without hooks
@@ -1789,6 +1861,7 @@ either of them.
 | Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
+| A field in a job file | `domain/jobspec.go`, with what can be wrong with it in `Validate`, then `adapter/jobfile/jobfile.go` to read it and the tables in `docs/jobs.md` |
 | An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the tables in `docs/coding-agents.md` and `README.md`, which a failing test prints |
 | How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `agentscreen`, which its entry in `agents` in `agents.go` names, with test screens beside it |
 | What an agent says in its title | A reader in `agentscreen/agent_title.go`, as `title` in its entry in `agents` |

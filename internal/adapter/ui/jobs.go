@@ -14,36 +14,43 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-// stuckMarker is for an agent that says it cannot go on with its job.
+// stuckMarker is for an agent that says it cannot go on with its task.
 const stuckMarker = "!"
 
+// deepestLevel is how far an agent is indented at most. Those further down, which only
+// jobs of old can have, are listed with the ones they work for.
+const deepestLevel = 2
+
 // jobPlace is where an agent is in the sidebar on account of who leads it and of
-// the jobs that agents have. It is zero for one that works with no other.
+// the tasks that agents have. It is zero for one that works with no other.
 type jobPlace struct {
-	// tree joins an agent to the one above that it works for, or is "".
-	tree string
+	// level is how many agents it has above it.
+	level int
+	// tree joins an agent to the one above that it works for, or is "", and beside is
+	// what the tree has there on the lines below its own.
+	tree, beside string
 	// leads is set for an agent with others below it, and count is how many of the
-	// jobs it gave are done.
+	// tasks of its job are done.
 	leads bool
 	count string
-	// over is set once every job in the tree is.
+	// open is set while an agent below the top leads a job that is not over.
+	open bool
+	// over is set once every task in the tree is.
 	over bool
-	// job is the one the agent has, and after those it waits for.
-	job   *domain.Job
-	after []domain.Job
+	// task is the one the agent has, and after those it waits for.
+	task  *domain.Task
+	after []domain.Task
 }
 
 func (p jobPlace) inTree() bool { return p.tree != "" || p.leads }
 
-// beside is what the tree has beside the subagents of an agent in it.
-func (p jobPlace) beside() string {
-	switch p.tree {
-	case "":
-		return ""
-	case treeLast + " ":
-		return "  "
+// under is what the lines of an agent's subagents start with. The tree goes past those
+// of one that leads, down to its helpers.
+func (p jobPlace) under() string {
+	if p.leads {
+		return p.beside + "│ "
 	}
-	return "│ "
+	return p.beside
 }
 
 type placedAgent struct {
@@ -59,8 +66,8 @@ type placedJobs struct {
 }
 
 // placeJobs puts each agent under its leader, for as long as both have a window.
-// Only what has no window is placed by the jobs.
-func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.WindowInfo) placedJobs {
+// Only what has no window is placed by the tasks.
+func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.WindowInfo) placedJobs {
 	agents := make(map[domain.PaneID]placedAgent)
 	var order []domain.PaneID
 	for _, g := range groups {
@@ -78,98 +85,135 @@ func placeJobs(crews []domain.Crew, groups []sessionGroup, agentsOf []domain.Win
 		}
 	}
 
-	var all []domain.Job
-	last := make(map[domain.PaneID]domain.Crew)
-	var led []domain.Job // by an agent, and Giver.Pane is the key of that
+	var tasks []domain.Task
+	// jobOf has what each agent leads: all of its open jobs taken together, or else the
+	// one it led last.
+	jobOf := make(map[domain.PaneID]domain.Job)
+	open := make(map[domain.PaneID]bool)
 	key := domain.PaneID(0)
-	for _, c := range crews {
-		all = append(all, c.Jobs...)
-		lead := c.Lead.Pane
-		if _, ok := agents[lead]; !ok && !c.Lead.IsUser() {
-			// The jobs stay together under a name until they are over.
-			i := slices.IndexFunc(c.Jobs, func(j domain.Job) bool { _, ok := agents[j.Agent.Pane]; return ok })
-			if c.Settled() || i < 0 {
+	for _, j := range all {
+		if j.Open() {
+			open[j.Leader.Pane] = true
+		}
+		if len(j.Tasks) == 0 {
+			continue
+		}
+		tasks = append(tasks, j.Tasks...)
+		lead := j.Leader.Pane
+		if _, ok := agents[lead]; !ok && !j.Leader.IsUser() {
+			// The tasks stay together under a name until they are over.
+			i := slices.IndexFunc(j.Tasks, func(t domain.Task) bool { _, ok := agents[t.Agent.Pane]; return ok })
+			if j.Settled() || i < 0 {
 				continue
 			}
 			key--
 			lead = key
-			agents[lead] = placedAgent{window: domain.WindowView{Title: c.Lead.Name, Minimized: true}, session: agents[c.Jobs[i].Agent.Pane].session}
+			agents[lead] = placedAgent{window: domain.WindowView{Title: j.Leader.Name, Minimized: true}, session: agents[j.Tasks[i].Agent.Pane].session}
 			order = append(order, lead)
 		}
-		last[lead] = c
+		old, ok := jobOf[lead]
+		switch {
+		case !ok || old.Settled():
+			jobOf[lead] = j
+		case !j.Settled():
+			old.Tasks = slices.Concat(old.Tasks, j.Tasks)
+			jobOf[lead] = old
+		}
 	}
-	jobs := make(map[domain.PaneID]domain.Job)
-	for lead, c := range last {
-		for _, j := range currentJobs(c.Jobs) {
-			_, here := agents[j.Agent.Pane]
+	// led are the tasks to show, each with the key in agents of who leads it.
+	type ledTask struct {
+		domain.Task
+		lead domain.PaneID
+	}
+	var led []ledTask
+	for lead, j := range jobOf {
+		for _, t := range currentTasks(j.Tasks) {
+			_, here := agents[t.Agent.Pane]
 			switch {
-			case c.Lead.IsUser():
-				if here && !j.Settled() {
-					j.Giver.Pane = 0
-					led = append(led, j)
+			case j.Leader.IsUser():
+				if here && !t.Settled(j.Leader) {
+					led = append(led, ledTask{Task: t})
 				}
-			case here || !c.Settled():
-				j.Giver.Pane = lead
-				led = append(led, j)
+			case here || !j.Settled():
+				led = append(led, ledTask{Task: t, lead: lead})
 			}
 		}
 	}
-	slices.SortFunc(led, func(a, b domain.Job) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(led, func(a, b ledTask) int { return cmp.Compare(a.ID, b.ID) })
+	taskOf := make(map[domain.PaneID]domain.Task)
 	helpers := make(map[domain.PaneID][]domain.PaneID)
-	for _, j := range led {
-		pane := j.Agent.Pane
+	for _, t := range led {
+		pane := t.Agent.Pane
 		if _, here := agents[pane]; !here {
 			key--
 			pane = key
-			agents[pane] = placedAgent{window: domain.WindowView{Title: j.Agent.Name}}
+			agents[pane] = placedAgent{window: domain.WindowView{Title: t.Agent.Name}}
 		}
-		jobs[pane] = j
-		if pane < 0 || j.Giver.Pane < 0 {
-			follow(leads, pane, j.Giver.Pane)
+		taskOf[pane] = t.Task
+		if pane < 0 || t.lead < 0 {
+			follow(leads, pane, t.lead)
 		}
 	}
-	// Those with a job come in the order of the jobs, then those without.
+	// Those with a task come in the order of the tasks, then those without.
 	add := func(pane domain.PaneID) {
 		if lead, ok := leads[pane]; ok && !slices.Contains(helpers[lead], pane) {
 			helpers[lead] = append(helpers[lead], pane)
 		}
 	}
-	withJob := slices.SortedFunc(maps.Keys(jobs), func(a, b domain.PaneID) int { return cmp.Compare(jobs[a].ID, jobs[b].ID) })
-	for _, pane := range slices.Concat(withJob, order) {
+	withTask := slices.SortedFunc(maps.Keys(taskOf), func(a, b domain.PaneID) int { return cmp.Compare(taskOf[a].ID, taskOf[b].ID) })
+	for _, pane := range slices.Concat(withTask, order) {
 		add(pane)
 	}
 
 	out := placedJobs{sessions: make(map[domain.SessionID][]placedAgent)}
 	place := func(pane domain.PaneID) placedAgent {
 		p := agents[pane]
-		if j, ok := jobs[pane]; ok {
-			p.at.job, p.at.after = &j, j.WaitsFor(all)
+		if t, ok := taskOf[pane]; ok {
+			p.at.task, p.at.after = &t, t.WaitsFor(tasks)
 		}
 		return p
+	}
+	var over func(domain.PaneID) bool
+	over = func(pane domain.PaneID) bool {
+		return jobOf[pane].Settled() && !slices.ContainsFunc(helpers[pane], func(h domain.PaneID) bool { return !over(h) })
+	}
+	// list has an agent and, at the levels below it, those that work for it.
+	var list func(pane domain.PaneID, at jobPlace) []placedAgent
+	list = func(pane domain.PaneID, at jobPlace) []placedAgent {
+		p := place(pane)
+		at.task, at.after = p.at.task, p.at.after
+		at.open = at.level > 0 && open[pane]
+		below := helpers[pane]
+		switch at.level {
+		case deepestLevel:
+			below = nil
+		case deepestLevel - 1:
+			below = allBelow(helpers, pane)
+		}
+		if len(below) > 0 {
+			at.leads = true
+			if job := jobOf[pane]; len(job.Tasks) > 0 {
+				at.count = countDone(job)
+			}
+		}
+		p.at = at
+		out := []placedAgent{p}
+		for i, h := range below {
+			next := jobPlace{level: at.level + 1, over: at.over || over(pane), tree: at.beside + treeBranch + " ", beside: at.beside + "│ "}
+			if i == len(below)-1 {
+				next.tree, next.beside = at.beside+treeLast+" ", at.beside+"  "
+			}
+			out = append(out, list(h, next)...)
+		}
+		return out
 	}
 	for _, pane := range order {
 		if _, ok := leads[pane]; ok {
 			continue
 		}
-		root := place(pane)
-		below := allBelow(helpers, pane)
-		if len(below) > 0 {
-			crew, gave := last[pane]
-			root.at.leads, root.at.over = true, crew.Settled()
-			if gave {
-				root.at.count = countDone(crew)
-			}
-		}
-		list := []placedAgent{root}
-		for i, h := range below {
-			p := place(h)
-			p.at.tree, p.at.over = treeBranch+" ", root.at.over
-			if i == len(below)-1 {
-				p.at.tree = treeLast + " "
-			}
-			list = append(list, p)
-		}
-		out.sessions[root.session] = append(out.sessions[root.session], list...)
+		root := jobPlace{over: len(helpers[pane]) > 0 && over(pane)}
+		session := agents[pane].session
+		out.sessions[session] = append(out.sessions[session], list(pane, root)...)
 	}
 	return out
 }
@@ -203,87 +247,87 @@ func allBelow(helpers map[domain.PaneID][]domain.PaneID, lead domain.PaneID) []d
 	return out
 }
 
-func countDone(c domain.Crew) string {
-	return fmt.Sprintf("%d of %d", c.Done(), len(c.Jobs))
+func countDone(j domain.Job) string {
+	return fmt.Sprintf("%d/%d", j.Done(), len(j.Tasks))
 }
 
-// currentJobs has one job for each agent: the one it is on, or else the next, or
+// currentTasks has one task for each agent: the one it is on, or else the next, or
 // else the last.
-func currentJobs(jobs []domain.Job) []domain.Job {
-	rank := func(j domain.Job) int {
-		switch j.State {
-		case domain.JobWaiting:
+func currentTasks(tasks []domain.Task) []domain.Task {
+	rank := func(t domain.Task) int {
+		switch t.State {
+		case domain.TaskWaiting:
 			return 1
-		case domain.JobDone:
+		case domain.TaskDone:
 			return 0
 		}
 		return 2
 	}
-	var out []domain.Job
-	for _, j := range jobs {
-		i := slices.IndexFunc(out, func(o domain.Job) bool {
-			return o.Agent.Pane == j.Agent.Pane && (j.Agent.Pane != 0 || o.Agent.Name == j.Agent.Name)
+	var out []domain.Task
+	for _, t := range tasks {
+		i := slices.IndexFunc(out, func(o domain.Task) bool {
+			return o.Agent.Pane == t.Agent.Pane && (t.Agent.Pane != 0 || o.Agent.Name == t.Agent.Name)
 		})
 		switch {
 		case i < 0:
-			out = append(out, j)
-		case rank(j) > rank(out[i]), rank(j) == rank(out[i]) && rank(j) != 1:
-			out[i] = j
+			out = append(out, t)
+		case rank(t) > rank(out[i]), rank(t) == rank(out[i]) && rank(t) != 1:
+			out[i] = t
 		}
 	}
 	return out
 }
 
-// jobLook marks how far a job is, or what its agent needs, which matters more.
-func (m Model) jobLook(j domain.Job, a domain.Agent) agentLook {
-	t := m.theme
+// taskLook marks how far a task is, or what its agent needs, which matters more.
+func (m Model) taskLook(t domain.Task, a domain.Agent) agentLook {
+	th := m.theme
 	switch {
 	case a.State == domain.AgentBlocked:
-	case j.State == domain.JobStuck:
-		return agentLook{marker: stuckMarker, color: t.Error, bold: true}
-	case j.State == domain.JobStopped:
-		return agentLook{marker: failedMarker, color: t.Error}
-	case j.State == domain.JobDone:
-		return agentLook{marker: doneMarker, color: t.Success}
-	case j.State == domain.JobWaiting && a.State != domain.AgentWorking:
-		return agentLook{marker: idleMarker, color: t.BarDim}
+	case t.State == domain.TaskStuck:
+		return agentLook{marker: stuckMarker, color: th.Error, bold: true}
+	case t.State == domain.TaskStopped:
+		return agentLook{marker: failedMarker, color: th.Error}
+	case t.State == domain.TaskDone:
+		return agentLook{marker: doneMarker, color: th.Success}
+	case t.State == domain.TaskWaiting && a.State != domain.AgentWorking:
+		return agentLook{marker: idleMarker, color: th.BarDim}
 	}
-	if look, ok := lookOf(a, t); ok && look.marker != doneMarker {
+	if look, ok := lookOf(a, th); ok && look.marker != doneMarker {
 		return look
 	}
-	return agentLook{marker: idleMarker, color: t.BarDim}
+	return agentLook{marker: idleMarker, color: th.BarDim}
 }
 
-// jobSince is since when it has been as jobLook shows it.
-func (m Model) jobSince(j domain.Job, a domain.Agent) time.Time {
+// taskSince is since when it has been as taskLook shows it.
+func (m Model) taskSince(t domain.Task, a domain.Agent) time.Time {
 	switch {
 	case a.State == domain.AgentBlocked:
 		return a.Since
-	case j.State == domain.JobWorking:
-		return j.Begun
+	case t.State == domain.TaskWorking:
+		return t.Begun
 	}
-	return j.Since
+	return t.Since
 }
 
-// maxNameColumn is how long a name can be for the jobs to line up after it.
+// maxNameColumn is how long a name can be for the tasks to line up after it.
 const maxNameColumn = 10
 
-// sameName reports whether a job is called what its agent is, as one opened for a
-// single job often is. Showing both would look like a mistake.
-func sameName(job, agent string) bool { return strings.EqualFold(job, agent) }
+// sameName reports whether a task is called what its agent is, as one opened for a
+// single task often is. Showing both would look like a mistake.
+func sameName(task, agent string) bool { return strings.EqualFold(task, agent) }
 
-// waitsFor is before the name of the job that one waits for.
+// waitsFor is before the name of the task that one waits for.
 const waitsFor = "← "
 
-// helperName is how much of its name an agent keeps beside the job it waits for.
+// helperName is how much of its name an agent keeps beside the task it waits for.
 const helperName = 10
 
-// helperLine has the name of an agent with a job and how long it has been at it,
-// or the first job that it waits for and how many more.
+// helperLine has the name of an agent with a task and how long it has been at it,
+// or the first task that it waits for and how many more.
 func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobPlace, since, now time.Time, age, bg lipgloss.Style) string {
 	right := agentAge(since, now)
 	room := sidebarWidth - lipgloss.Width(left) - 1
-	if at.job.State == domain.JobWaiting && age.GetForeground() == bg.Foreground(m.theme.BarDim).GetForeground() {
+	if at.task.State == domain.TaskWaiting && age.GetForeground() == bg.Foreground(m.theme.BarDim).GetForeground() {
 		right = "waiting"
 		if len(at.after) > 0 {
 			others := ""
@@ -301,38 +345,41 @@ func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobP
 	return fill(left+label.Render(name), age.Render(right)+bg.Render(" "), bg)
 }
 
-// crewAt is a crew on a machine.
-type crewAt struct {
+// jobAt is a job on a machine.
+type jobAt struct {
 	on *view
-	domain.Crew
+	domain.Job
 }
 
-// allCrews leaves out those of a machine that is not connected, as allAgents
+// allJobs leaves out those of a machine that is not connected, as allAgents
 // does. Those with something left to do come first, then the newest.
-func (m Model) allCrews() []crewAt {
-	var out []crewAt
+func (m Model) allJobs() []jobAt {
+	var out []jobAt
 	for _, v := range m.around() {
 		if m.several() && m.troubleOf(v) != "" {
 			continue
 		}
-		for _, c := range v.crews {
-			out = append(out, crewAt{on: v, Crew: c})
+		for _, j := range v.jobs {
+			// One whose tasks nobody has given yet has nothing to list.
+			if len(j.Tasks) > 0 {
+				out = append(out, jobAt{on: v, Job: j})
+			}
 		}
 	}
-	slices.SortStableFunc(out, func(a, b crewAt) int {
+	slices.SortStableFunc(out, func(a, b jobAt) int {
 		return cmp.Or(
 			cmp.Compare(btoi(a.Settled()), btoi(b.Settled())),
-			b.Jobs[len(b.Jobs)-1].Given.Compare(a.Jobs[len(a.Jobs)-1].Given),
+			b.Tasks[len(b.Tasks)-1].Given.Compare(a.Tasks[len(a.Tasks)-1].Given),
 		)
 	})
 	return out
 }
 
-func (m Model) stuckJobs() int {
+func (m Model) stuckTasks() int {
 	n := 0
-	for _, c := range m.allCrews() {
-		for _, j := range c.Jobs {
-			if j.State == domain.JobStuck {
+	for _, j := range m.allJobs() {
+		for _, t := range j.Tasks {
+			if t.State == domain.TaskStuck {
 				n++
 			}
 		}

@@ -17,6 +17,9 @@ const (
 	// Sure means the screen showed a sign of the state rather than it being
 	// assumed. AtPrompt means the shell is in front, so any agent has exited.
 	NoticeAgent
+	// NoticeStarted reports that the pane's process runs, unless PaneExit says that it
+	// could not start.
+	NoticeStarted
 )
 
 // PaneExit says a pane's process ended. Err says why if it never started.

@@ -434,7 +434,7 @@ func (s *step) endTurn(r *run, how observed.TurnEnded) error {
 	case agent.Completed:
 		ev = agent.TurnCompleted{Turn: turn}
 	case agent.Failed:
-		ev = agent.TurnFailed{Turn: turn, Why: how.Why}
+		ev = agent.TurnFailed{Turn: turn, Failure: agent.Failure{Why: how.Why, Kind: how.Kind, Resets: how.Resets}}
 	case agent.Interrupted:
 		ev = agent.TurnInterrupted{Turn: turn}
 	case agent.EndUnknown:

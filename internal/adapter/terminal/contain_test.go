@@ -125,7 +125,7 @@ func TestAPanicBeforeAPanesProgramStartsIsReported(t *testing.T) {
 	logs := logged(t)
 	p := newPane(domain.Size{W: 20, H: 5}, "sh", "", domain.Program{}, func(domain.NoticeKind, string) {}, func() {})
 	go p.forwardInput()
-	err := p.run(func() *exec.Cmd { panic("no command") }, func() {})
+	err := p.run(func() *exec.Cmd { panic("no command") }, func() {}, func() {})
 	if err == nil || !strings.Contains(err.Error(), "floe failed") {
 		t.Fatalf("run returned %v, want that floe failed", err)
 	}

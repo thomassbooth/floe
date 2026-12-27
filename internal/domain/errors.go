@@ -16,6 +16,8 @@ func NamedErrors() []error {
 		ErrOnlyUser,
 		ErrQuestionGone,
 		ErrJobDropped,
+		ErrTaskDropped,
+		ErrNoJob,
 		ErrOtherSession,
 		ErrPaneGone,
 		ErrSearchReplaced,

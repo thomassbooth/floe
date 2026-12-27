@@ -203,7 +203,7 @@ func TestAnEmptyTargetIsNotTheWindowTheCommandRunsIn(t *testing.T) {
 		{"agent", "read", ""},
 		{"agent", "wait", "", "--timeout", "5s"},
 		{"agent", "prompt", "", "oops"},
-		{"job", "give", "", "oops", "--name", "oops"},
+		{"task", "give", "", "oops", "--name", "oops"},
 		{"kill-session", "-t", ""},
 		{"kill-session", ""},
 		{"kill-window", "-t", ""},

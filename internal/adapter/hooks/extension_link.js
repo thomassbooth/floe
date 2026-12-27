@@ -120,12 +120,19 @@ const brief = (text) => (typeof text === "string" && text ? text.slice(0, 1000) 
 
 const absolute = (dir) => (typeof dir === "string" && isAbsolute(dir) ? dir : undefined);
 
-// endOf tells how a run ended by its last answer.
+// timeIn is the moment some milliseconds from now, as floe takes it.
+function timeIn(ms) {
+	// No limit lasts longer, and floe refuses a line with a year of five digits.
+	return ms >= 0 && ms < 400 * 24 * 3600_000 ? new Date(Date.now() + ms).toISOString() : undefined;
+}
+
+// endOf tells how a run ended by its last answer. The kindOf of a failure is the
+// agent's own.
 function endOf(messages) {
 	const last = (messages ?? []).findLast((m) => m?.role === "assistant");
 	switch (last?.stopReason) {
 		case "error":
-			return { how: "failed", why: brief(last.errorMessage) };
+			return { how: "failed", why: brief(last.errorMessage), ...kindOf(last) };
 		case "aborted":
 			return { how: "interrupted" };
 	}

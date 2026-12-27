@@ -47,7 +47,7 @@ func toStepJSON(s domain.AgentStep, now time.Time) stepJSON {
 	}
 	out := stepJSON{
 		Time: s.At, Event: string(s.What),
-		Agent: &stepAgentJSON{ID: s.Agent, Kind: s.Kind, Parent: s.Parent, Subagent: s.Task},
+		Agent: &stepAgentJSON{ID: s.Agent, Kind: s.Kind, Parent: s.Parent, Subagent: s.Subagent},
 		Turn:  s.Turn, Call: s.Call, Tool: s.Tool, Request: s.Request, Kind: s.Asks, How: s.How,
 	}
 	if s.Pane != 0 {
@@ -73,8 +73,8 @@ func stepLine(s domain.AgentStep, now time.Time) string {
 		target = s.Target()
 	}
 	switch {
-	case s.Task != "":
-		who += "/" + s.Task
+	case s.Subagent != "":
+		who += "/" + s.Subagent
 	case s.Parent != "":
 		who += "/" + s.Agent
 	}

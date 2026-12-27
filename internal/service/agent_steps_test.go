@@ -99,7 +99,7 @@ func TestAStepSaysWhereAndWhenItWas(t *testing.T) {
 	}
 	want := domain.AgentStep{
 		What: domain.StepChildStarted, At: at, SessionName: step.SessionName, Window: 1, Pane: 1,
-		Kind: "claude", Agent: "agent-2", Parent: "agent-1", Task: "s1",
+		Kind: "claude", Agent: "agent-2", Parent: "agent-1", Subagent: "s1",
 	}
 	if step != want || step.SessionName == "" {
 		t.Errorf("got  %+v\nwant %+v", step, want)
