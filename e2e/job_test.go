@@ -85,8 +85,7 @@ func TestAStuckOrDroppedTaskEndsTheWaitForIt(t *testing.T) {
 	tm.expectExit(1, `no task "x"`, "task", "wait", "x")
 	tm.typeLine(fakeAgent(t))
 	tm.waitFor("fake agent ready")
-	tm.mustFloe("task", "give", "1:1", "Add the endpoint", "--name", "api")
-	tm.waitFor("got: Add the endpoint")
+	tm.giveTo("1:1", "api", "Add the endpoint", 1)
 	tm.expectExit(124, "timed out", "task", "wait", "api", "--timeout", "100ms")
 	if r := tm.floeIn(1, "task", "stuck", "which port?"); r.code != 0 {
 		t.Fatalf("stuck: %+v", r)

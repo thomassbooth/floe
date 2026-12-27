@@ -116,7 +116,7 @@ flowchart TB
     profile --> stage
     store --> domain & atomicfile
     jobfile --> domain
-    check --> domain & process & queue
+    check --> domain & process & observed & queue
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
