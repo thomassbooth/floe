@@ -3,6 +3,29 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.25.0](https://github.com/thomassbooth/floe/releases/tag/v0.25.0) - 2026-12-27
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.25.0 -->
+
+### Fixes
+* Keep an agent's floe commands and skill from affecting another's by @thomassbooth in https://github.com/thomassbooth/floe/pull/176
+* Clear what Codex asked once it is answered on its screen by @thomassbooth in https://github.com/thomassbooth/floe/pull/179
+* Keep a job open while its agent waits for a command in the background by @thomassbooth in https://github.com/thomassbooth/floe/pull/182
+* Keep a sandboxed Codex's floe commands off another window on Linux by @thomassbooth in https://github.com/thomassbooth/floe/pull/177
+* Follow Pi's steers, permission gates and a second subagents package, and keep OMP at work while it waits by @thomassbooth in https://github.com/thomassbooth/floe/pull/189
+* End a Codex turn that fails and a subagent of its that does by @thomassbooth in https://github.com/thomassbooth/floe/pull/183
+* Show Gemini's subagents and keep Qwen's and Qoder's windows true to them by @thomassbooth in https://github.com/thomassbooth/floe/pull/184
+* Show Kimi Code's background questions and name the subagents of its swarm by @thomassbooth in https://github.com/thomassbooth/floe/pull/181
+* Name Droid's subagents after their task and keep them when the turn ends by @thomassbooth in https://github.com/thomassbooth/floe/pull/180
+* Show Letta's subagents, and Maki's in a session switched to by @thomassbooth in https://github.com/thomassbooth/floe/pull/185
+* Keep Copilot's background and general-purpose subagents in the sidebar by @thomassbooth in https://github.com/thomassbooth/floe/pull/186
+* Keep a Claude Code teammate at work when its lead rests, and show an MCP form as it opens by @thomassbooth in https://github.com/thomassbooth/floe/pull/187
+* Follow the session on screen in OpenCode 1 and Kilo Code, and answer OpenCode 1 by @thomassbooth in https://github.com/thomassbooth/floe/pull/188
+### Changes
+* Show the subagents that pi-subagents runs in Pi by @thomassbooth in https://github.com/thomassbooth/floe/pull/178
+* Group agents under the leader they are assigned by @thomassbooth in https://github.com/thomassbooth/floe/pull/192
+* Tell more agents, as a session starts, that they run in floe by @thomassbooth in https://github.com/thomassbooth/floe/pull/193
+
 ## [v0.24.0](https://github.com/thomassbooth/floe/releases/tag/v0.24.0) - 2026-12-26
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.24.0 -->
