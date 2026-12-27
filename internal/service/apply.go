@@ -71,7 +71,7 @@ func (s *Service) openFor(o *opening) error {
 	if err != nil {
 		return err
 	}
-	open := func(what, name string, start domain.AgentStart) (domain.PaneID, error) {
+	open := func(what, name string, start domain.AgentStart, minimized bool) (domain.PaneID, error) {
 		// The plan has changed since whoever applies it asked for one.
 		if len(start.Args) == 0 {
 			return 0, errPlanChanged
@@ -80,7 +80,8 @@ func (s *Service) openFor(o *opening) error {
 			return 0, errNoProgram
 		}
 		w, err := s.createWindow(sess, domain.CreateWindow{
-			Dir: start.Dir, Program: domain.Program{Args: start.Args, Env: o.cmd.Env}, Name: name, Background: true,
+			Dir: start.Dir, Program: domain.Program{Args: start.Args, Env: o.cmd.Env}, Name: name,
+			Background: true, Minimized: minimized,
 		})
 		if err != nil {
 			return 0, fmt.Errorf("the window for %s could not be opened: %w", what, err)
@@ -90,12 +91,13 @@ func (s *Service) openFor(o *opening) error {
 	}
 	s.opening = append(s.opening, o)
 	if o.plan.Leader {
-		if o.leader, err = open("the job's leader", o.cmd.Spec.Name, o.cmd.Leader); err != nil {
+		// The user talks to the leader, so its window shows.
+		if o.leader, err = open("the job's leader", o.cmd.Spec.Name, o.cmd.Leader, false); err != nil {
 			return err
 		}
 	}
 	for _, name := range names {
-		if o.tasks[name], err = open(fmt.Sprintf("the task %q", name), name, o.cmd.Agents[name]); err != nil {
+		if o.tasks[name], err = open(fmt.Sprintf("the task %q", name), name, o.cmd.Agents[name], true); err != nil {
 			return err
 		}
 	}

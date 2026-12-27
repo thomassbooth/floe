@@ -188,6 +188,40 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("└ ✓ api")
 }
 
+func TestHelpersStartMinimized(t *testing.T) {
+	t.Parallel()
+	tm := twoWindows(t)
+	var helpers []string
+	for _, name := range []string{"server", "css"} {
+		r := tm.floeIn(1, "agent", "start", "--helper", "--name", name, "--", fakeAgent(t))
+		if r.code != 0 {
+			t.Fatalf("start %s: %+v", name, r)
+		}
+		target := strings.TrimSpace(r.stdout)
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		helpers = append(helpers, target)
+	}
+	tm.waitFor("4 css")
+	if s := tm.screen(); strings.Contains(s, "fake agent ready") {
+		t.Fatalf("the helpers should be minimized:\n%s", s)
+	}
+	// Focus stays, and the two windows shown share the screen between them.
+	tm.prefix("=")
+	tm.typeLine("echo still-$((1+1))")
+	tm.waitFor("still-2")
+	tm.waitCell(50, 0, "┬")
+	tm.waitCell(50, 15, "│")
+
+	// A helper works while it is minimized, and shows what it did once it is back.
+	tm.mustFloe("agent", "prompt", helpers[0], "Add the endpoint", "--wait")
+	tm.mustFloe("focus-window", "-t", helpers[0])
+	tm.waitFor("got: Add the endpoint")
+	tm.mustFloe("focus-window", "-t", helpers[1])
+	tm.waitUntil("neither helper to hide the other", func(s string) bool {
+		return strings.Contains(s, "─ server ") && strings.Contains(s, "─ css ")
+	})
+}
+
 func TestAnAgentIsOnItsOwnUntilItIsAssignedALeader(t *testing.T) {
 	t.Parallel()
 	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})

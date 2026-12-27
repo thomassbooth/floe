@@ -142,8 +142,9 @@ and apply it from the folder that the agents are to work in:
 floe job apply --lead .floe/jobs/csv-export.yaml
 ```
 
-floe opens an agent for each task, behind your window, and hands each its task once
-those it comes `after` are done. `--lead` makes you the leader: you hear how they get on.
+floe opens an agent for each task, in a minimized window, and hands each its task once
+those it comes `after` are done. Leave those windows minimized: the user opens what they
+want to see. `--lead` makes you the leader: you hear how they get on.
 
 - AGENT is the command that starts the agent, such as `claude`, `codex` or `pi`: your own
   kind, unless the user names another. If they name a model, pass it there, as in

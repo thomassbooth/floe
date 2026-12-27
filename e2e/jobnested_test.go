@@ -51,7 +51,8 @@ func TestJobsInsideJobs(t *testing.T) {
 	tm.waitFor("✓ api")
 	from(2, "job", "apply", "--lead", second)
 	ready("1:3")
-	nested := regexp.MustCompile(` export +1/1 *\S*.*\n.* └ • api +0/1 .*\n.*   └ • rows `)
+	// The fake agent rests after every line, so rows may be at work or not.
+	nested := regexp.MustCompile(` export +1/1 *\S*.*\n.* └ • api +0/1 .*\n.*   └ [•○] rows `)
 	tm.waitUntil("the job inside the job", nested.MatchString)
 
 	// It leads one at a time, and an agent below it leads none.

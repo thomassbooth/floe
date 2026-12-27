@@ -116,6 +116,25 @@ func TestAJobFileIsDoneInOrder(t *testing.T) {
 	tm.waitFor("still 42")
 }
 
+func TestAJobsAgentsStartMinimizedAndItsLeaderShows(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitPrompts(1)
+	file := jobFile(t, strings.Replace(exportJob, "tasks:", "leader: WORKER\ntasks:", 1), "WORKER", fakeAgent(t))
+	if r := tm.floe("", "job", "apply", file); r.code != 0 {
+		t.Fatalf("apply: %+v", r)
+	}
+	tm.prefix("=")
+	tm.waitFor("─ csv-export ")
+	tm.waitCell(50, 0, "┬")
+	tm.waitCell(50, 15, "│")
+	if s := tm.screen(); strings.Contains(s, "─ api ") || strings.Contains(s, "─ button ") {
+		t.Fatalf("the tasks' agents should be minimized:\n%s", s)
+	}
+	tm.mustFloe("focus-window", "-t", "api")
+	tm.waitFor("─ api ")
+}
+
 func TestWhoeverAppliesAJobWithLeadHearsOfIt(t *testing.T) {
 	t.Parallel()
 	tm := launchWith(t, options{w: 140, h: 40, sidebar: true})

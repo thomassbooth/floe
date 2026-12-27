@@ -440,7 +440,7 @@ sent it.
 A few commands exist only for scripts. `CreateWindow` opens a window and
 answers with it; with `Background` the domain's `Session.Background` puts
 it just behind the focused window and gives focus back, so no one's typing
-goes astray. `SendKeys` types a list of keys checked by `script.ParseKeys`
+goes astray. With `Minimized`, `Session.StartMinimized` hides it instead. `SendKeys` types a list of keys checked by `script.ParseKeys`
 before anything is sent. `RunCommand` asks the `PaneHost` port whether the
 shell is at its prompt, a single system call that never waits, and types
 the line only if so. `floe wait-output` reads the screen with `Grid`, which

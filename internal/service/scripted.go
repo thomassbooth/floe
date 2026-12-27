@@ -183,7 +183,10 @@ func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (dom
 	if led {
 		s.server.Assign(win.Pane, c.Leader)
 	}
-	if c.Background && hadFocus {
+	switch {
+	case c.Minimized:
+		sess.StartMinimized(win.ID)
+	case c.Background && hadFocus:
 		sess.Background(win.ID, prev.ID)
 	}
 	s.markDirty(sess.ID())
