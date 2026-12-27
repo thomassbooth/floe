@@ -3,6 +3,13 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.25.1](https://github.com/thomassbooth/floe/releases/tag/v0.25.1) - 2026-12-27
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.25.1 -->
+
+### Fixes
+* Keep an agent's first prompt while it asks something as it starts by @thomassbooth in https://github.com/thomassbooth/floe/pull/194
+
 ## [v0.25.0](https://github.com/thomassbooth/floe/releases/tag/v0.25.0) - 2026-12-27
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.25.0 -->
