@@ -40,7 +40,7 @@ what `sudo` runs:
 - **Title.** A window is titled after its agent, and once the agent's own
   title has a name for what it is doing, after that. Codex can also say there
   which conversation it shows.
-- **Hooks.** The agent can tell floe exactly what it is doing, see below.
+- **Hooks.** The agent can tell floe itself what it is doing, see below.
 - **Answers.** `floe agent answer`, `ctrl+b a` and `ctrl+b w` can answer its
   questions, with its hooks installed. For some that is not all of them:
   - Codex: permission to run a command, once floe knows which conversation its
@@ -66,7 +66,7 @@ CLI. If it still takes a program for an agent that is none, add its name to
 `not-agents` in `floe.conf`.
 
 Reading the screen is a good guess. The agents with "yes" under Hooks can tell
-floe exactly what they are doing, through their hooks or a plugin. Run this once
+floe themselves what they are doing, through their hooks or a plugin. Run this once
 for each you use, by its name from the table:
 
 ```sh

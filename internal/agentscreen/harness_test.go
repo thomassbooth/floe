@@ -149,8 +149,8 @@ func TestTheDocsSayWhatFloeCanDoWithEachHarness(t *testing.T) {
 		}
 	}
 	short := fmt.Sprintf("| floe can | Agents |\n|---|---|\n"+
-		"| Follow them exactly and answer them | %s |\n"+
-		"| Follow them exactly | %s |\n"+
+		"| Follow them by their hooks and answer them | %s |\n"+
+		"| Follow them by their hooks | %s |\n"+
 		"| Tell from the screen how they are doing | %s |\n",
 		strings.Join(answered, ", "), strings.Join(followed, ", "), strings.Join(seen, ", "))
 	for file, table := range map[string]string{"docs/coding-agents.md": want.String(), "README.md": short} {

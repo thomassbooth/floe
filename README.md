@@ -38,7 +38,7 @@ others](#supported-agents) are working, done or waiting for you. Press
 ### Set up your agents
 
 floe can tell a lot from an agent's screen. Install its hooks and the agent
-tells floe exactly what it is doing, which also lets you answer it from anywhere
+tells floe itself what it is doing, which also lets you answer it from anywhere
 and see its subagents. Run this once for each agent you use:
 
 ```sh
@@ -55,12 +55,12 @@ Run the install again after upgrading floe.
 
 | floe can | Agents |
 |---|---|
-| Follow them exactly and answer them | Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, OMP, Grok CLI, Kilo Code CLI, Kimi Code CLI, Maki, MastraCode |
-| Follow them exactly | Cursor CLI, GitHub Copilot CLI, Pi, Antigravity CLI, Droid, Letta Code, Qoder CLI |
+| Follow them by their hooks and answer them | Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, OMP, Grok CLI, Kilo Code CLI, Kimi Code CLI, Maki, MastraCode |
+| Follow them by their hooks | Cursor CLI, GitHub Copilot CLI, Pi, Antigravity CLI, Droid, Letta Code, Qoder CLI |
 | Tell from the screen how they are doing | Amp, Aider, Cline, Devin CLI, Hermes Agent, Kiro CLI, Muse Code |
 
-The first two rows take floe's hooks. Cursor CLI's tell only of turns and
-subagents, so floe reads the rest from its screen. [Coding agents](docs/coding-agents.md) has
+How much the hooks tell differs from one agent to the next. Cursor CLI's tell
+only of turns and subagents, so floe reads the rest from its screen. [Coding agents](docs/coding-agents.md) has
 the name to install each by and the limits of each, and how to add one that is
 not here.
 
