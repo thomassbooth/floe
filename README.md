@@ -4,7 +4,7 @@ A terminal multiplexer with free-floating windows, and a home for your coding
 agents. Programs run in a background server, so closing the terminal never
 stops them.
 
-![floe with an agent, a dev server and pinned tests in floating windows, and a sidebar of every agent](docs/images/windows.png)
+![floe with an agent, a dev server and pinned tests in floating windows, and a sidebar of every agent and who works for whom](docs/images/windows.png)
 
 ## Install
 
@@ -42,7 +42,7 @@ tells floe itself what it is doing, which also lets you answer it from anywhere
 and see its subagents. Run this once for each agent you use:
 
 ```sh
-floe agent install claude     # also teaches Claude Code to use floe's windows
+floe agent install claude     # hooks, and a skill for windows and jobs
 floe agent install codex      # then choose "Trust all" when Codex next starts
 floe agent install opencode
 floe agent status             # what is installed, and what is out of date
@@ -60,9 +60,28 @@ Run the install again after upgrading floe.
 | Tell from the screen how they are doing | Amp, Aider, Cline, Devin CLI, Hermes Agent, Kiro CLI, Muse Code |
 
 How much the hooks tell differs from one agent to the next. Cursor CLI's tell
-only of turns and subagents, so floe reads the rest from its screen. [Coding agents](docs/coding-agents.md) has
-the name to install each by and the limits of each, and how to add one that is
-not here.
+only of turns and subagents, so floe reads the rest from its screen.
+[Coding agents](docs/coding-agents.md) has the name to install each by and the
+limits of each, and how to add one that is not here.
+
+## Agents that work together
+
+Ask an agent to share out its work, and it opens another agent for each part and gives
+it a job. A job can wait for others: here `button` started once `api` was done, and
+was told what `api` reported. The agent that gave the jobs is the leader, and hears
+when each is done or stuck.
+
+![An agent leading three others: one job is done, one is at work and one waits for its turn](docs/images/jobs.png)
+
+Every agent has a window you can watch and type in, and the sidebar shows who works for
+whom. The Jobs tab of `ctrl+b w` has each task and what came of it.
+
+Agents learn this from the skill that comes with [floe's hooks](#set-up-your-agents).
+Then ask in your own words:
+
+> Add CSV export to reports. Split it between agents, and have codex do the API.
+
+You can [give jobs yourself](docs/scripting.md#jobs) too.
 
 ## Every agent, on every machine
 
@@ -125,6 +144,7 @@ Press `ctrl+b`, let go, then one of these. All the keys show until you do.
 | `s` | Switch session |
 | `a` | Answer agents |
 | `o` | See every agent |
+| `w` | List agents and jobs |
 | `[` | Move over a window's text and history, to select and copy |
 | `/` | Search a window's history |
 | `d` | Detach |
@@ -137,7 +157,7 @@ With the mouse, hold ctrl to drag a window by its title or resize it by an edge.
 - [Configuration](docs/configuration.md): keys, settings and themes
 - [Coding agents](docs/coding-agents.md): which are supported, hooks and answers
 - [Other machines](docs/machines.md)
-- [Scripting](docs/scripting.md)
+- [Scripting](docs/scripting.md): commands, driving agents and jobs
 - [Installing and upgrading](docs/install.md)
 - [Architecture](ARCHITECTURE.md), for working on floe itself
 
