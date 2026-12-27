@@ -98,8 +98,8 @@ func TestATurnOfKimiCanBeHeardOfAfterItsFirstCall(t *testing.T) {
 
 func TestAKimiThatDoesNotSayWhichAgentIsNotGuessedAt(t *testing.T) {
 	for _, event := range kimiEvents {
-		if event == "SessionEnd" {
-			continue
+		if event == "SessionStart" || event == "SessionEnd" {
+			continue // these are of the whole session
 		}
 		r, err := readKimi([]byte(`{"hook_event_name":"` + event + `","session_id":"s","turn_id":1,"tool_name":"Bash","tool_call_id":"c"}`))
 		if err != nil || len(r.Observations) > 0 {

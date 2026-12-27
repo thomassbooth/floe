@@ -754,7 +754,32 @@ to look for other agents before a wide change. An agent gets it once, not with e
 floe adds nothing to what the user sends. It is the same text everywhere, so
 no hook has to ask the server for it. Claude Code adds what a `SessionStart` hook prints
 to its context, and runs that again after `/clear`, a resume and compaction,
-which are when the note may be lost. Pi's extension returns it as a message that does not show
+which are when the note may be lost. Most others with such a hook take the same JSON or a field
+of their own (`Report.Context`). They go by whatever a hook prints, so only the command for that
+event may print (`hookFile.start`, `heardHook`), and all others stay silent. What differs:
+
+- Codex, Qoder and Droid keep the note in the session, so a resumed one gets none
+  (`startsWithoutNote`), nor does Copilot's or Kimi Code's. Kimi Code runs no such hook after compaction.
+- Qwen Code puts it in the system prompt in place of the last, so it gets it every time.
+- Gemini CLI takes it out of a session that it resumes. Its hook runs then too, but 0.74.1 puts the
+  old messages in after that, and the note is gone. It ignores it after `/clear`.
+- Cursor runs its hook only for a new chat. Antigravity's has to print one JSON document in any case, so
+  its command prints an empty one where floe says nothing.
+- Codex's shared server runs the hooks of windows outside floe as well. So its hook gets the note only
+  if `FindConversation` finds the window, which is also what the commands that the note names need.
+- OpenCode 1 and Kilo Code make their system prompt anew for each request, to which `server.js` adds
+  the note (`experimental.chat.system.transform`), but not for a subagent or the request that titles a
+  session. Maki's plugin registers it as a hint for the system prompt.
+- OpenCode 2 could keep it with a session (`session.instructions.entry.put`), but a command that its
+  server runs has the `FLOE_PANE` of the window that started that, and nothing leads from the
+  `OPENCODE_SESSION_ID` it also has to the right one yet.
+- Grok's docs say that it ignores the output of `SessionStart`, and MastraCode 0.52.3 drops what that returns.
+
+Codex 0.180.0, Gemini CLI 0.74.1, Kimi Code 2.11.0, Qwen Code 0.32.0, Maki 0.8.2 and Kilo Code
+7.11.3 were run with a stand-in for the model, which got the note once with each request. The others
+go by their docs and code.
+
+Pi's extension returns it as a message that does not show
 with the first prompt, and again after compaction, but only with a screen (`ctx.mode`): a
 `pi -p` is mostly run by another agent, whose window it would rename.
 

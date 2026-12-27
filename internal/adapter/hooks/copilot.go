@@ -59,7 +59,11 @@ func copilotHooks() []byte {
 		hook.set("type", &node{scalar: "command"})
 		// A tool is denied if its hook fails, and a file with fields that Copilot
 		// does not know may be refused, so the mark is a comment in the command.
-		hook.set("bash", &node{scalar: quietHook(harness.Copilot) + " # Installed by floe: floe agent uninstall copilot removes it"})
+		command := quietHook(harness.Copilot)
+		if event == "SessionStart" {
+			command = heardHook(command)
+		}
+		hook.set("bash", &node{scalar: command + " # Installed by floe: floe agent uninstall copilot removes it"})
 		hook.set("timeoutSec", &node{scalar: json.Number("5")})
 		hooks.set(event, &node{kind: arrayNode, items: []*node{hook}})
 	}
@@ -76,6 +80,7 @@ type copilotInput struct {
 	SessionID       string          `json:"session_id"`
 	SessionCamel    string          `json:"sessionId"`
 	Dir             string          `json:"cwd"`
+	Source          string          `json:"source"`
 	Prompt          string          `json:"prompt"`
 	Transcript      string          `json:"transcript_path"`
 	TranscriptCamel string          `json:"transcriptPath"`
@@ -122,6 +127,9 @@ func readCopilot(data []byte) (Report, error) {
 	r := Report{Who: observed.Origin{Harness: harness.Copilot, Conversation: in.SessionID}, Observations: in.observations()}
 	if in.AgentID == "" {
 		r.Dir = in.Dir
+		if in.Event == "SessionStart" && startsWithoutNote(in.Source) {
+			r.Context = fieldNote("additionalContext")
+		}
 	}
 	return r, nil
 }

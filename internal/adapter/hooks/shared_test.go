@@ -107,7 +107,7 @@ func checkHookFile(t *testing.T, h Harness, f hookFile, have, event string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := f.ours(mustGet(hooks, event)); !slices.Equal(got, []string{f.command}) {
+		if got := f.ours(mustGet(hooks, event)); !slices.Equal(got, []string{f.commandFor(event)}) {
 			t.Errorf("%s runs %q", event, got)
 		}
 	}

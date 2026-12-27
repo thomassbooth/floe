@@ -25,6 +25,12 @@ func quietHook(kind string) string {
 	return `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report --hook --kind ` + kind + ` >/dev/null 2>&1 || true`
 }
 
+// heardHook is a command of quietHook's that may print, for the event at which an
+// agent is given startNote.
+func heardHook(quiet string) string {
+	return strings.Replace(quiet, ">/dev/null 2>&1", "2>/dev/null", 1)
+}
+
 // readInput reads a hook's stdin.
 func readInput[T any](data []byte) (T, error) {
 	var in T
@@ -59,6 +65,8 @@ func below(getenv func(string) string, variable, home string, path ...string) (s
 type hookFile struct {
 	events  []string
 	command string
+	// start is the event whose hook gives the agent startNote.
+	start string
 	// flat has the commands of an event in one list, not in groups of them.
 	flat bool
 	// looping are events whose hooks Cursor skips once a hook of the user's has had
@@ -145,8 +153,15 @@ func (f hookFile) add(data, before []byte) ([]byte, error) {
 	return data, nil
 }
 
+func (f hookFile) commandFor(event string) string {
+	if event == f.start {
+		return heardHook(f.command)
+	}
+	return f.command
+}
+
 func (f hookFile) entry(event string) *node {
-	group := commandGroup(f.command)
+	group := commandGroup(f.commandFor(event))
 	entry := mustGet(group, "hooks").items[0]
 	if f.timeout != 0 {
 		entry.set("timeout", &node{scalar: json.Number(fmt.Sprint(f.timeout))})
@@ -241,7 +256,7 @@ func (f hookFile) statusOf(data []byte) (Status, error) {
 	var st Status
 	for _, event := range f.events {
 		list, _ := hooks.get(event)
-		if slices.Contains(f.ours(list), f.command) {
+		if slices.Contains(f.ours(list), f.commandFor(event)) {
 			st.Installed = append(st.Installed, event)
 		} else {
 			st.Missing = append(st.Missing, event)
@@ -249,7 +264,7 @@ func (f hookFile) statusOf(data []byte) (Status, error) {
 	}
 	for _, m := range membersOf(hooks) {
 		for i, command := range f.ours(m.value) {
-			if i > 0 || command != f.command || !slices.Contains(f.events, m.key) {
+			if i > 0 || command != f.commandFor(m.key) || !slices.Contains(f.events, m.key) {
 				st.Stale++
 			}
 		}

@@ -39,6 +39,7 @@ var qoderHooks = hookFile{
 		"SessionEnd",
 	},
 	command: quietHook(harness.Qoder),
+	start:   "SessionStart",
 }
 
 type qoderInput struct {
@@ -93,6 +94,9 @@ func readQoder(data []byte) (Report, error) {
 	switch in.Event {
 	case "SessionStart":
 		say(observed.Began{})
+		if startsWithoutNote(in.Source) {
+			r.Context = claudeNote()
+		}
 	case "UserPromptSubmit":
 		// It is not known since when QueryEnd tells of an interrupt, and nothing
 		// says that permission was given.

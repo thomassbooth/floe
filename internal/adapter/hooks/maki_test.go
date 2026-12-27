@@ -122,7 +122,11 @@ func playMaki(t *testing.T, script string) []string {
 	if run == nil {
 		t.Skip("there is no Lua to run the plugin with")
 	}
-	cmd := exec.Command(run[0], append(run[1:], "testdata/maki/run.lua", "maki/floe.lua", "testdata/maki/"+script)...)
+	dir := t.TempDir()
+	if _, err := makiHarness.Install(dir); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(run[0], append(run[1:], "testdata/maki/run.lua", filepath.Join(dir, "floe", "plugin", "floe.lua"), "testdata/maki/"+script)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)

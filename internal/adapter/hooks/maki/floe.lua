@@ -211,6 +211,18 @@ local on = {
   end,
 }
 
+-- It goes into the system prompt of a session's own agent, not of its subagents.
+-- Without an interface, as with maki -p, it is mostly another agent that runs Maki,
+-- whose window it would rename. Then no session is live.
+pcall(maki.api.register_prompt_hint, {
+  slot = "after_instructions",
+  prompt = "system",
+  content = function()
+    local ok, live = pcall(maki.session.live)
+    return ok and live and START_NOTE or ""
+  end,
+})
+
 for event, handle in pairs(on) do
   maki.api.create_autocmd(event, {
     callback = function(ev)

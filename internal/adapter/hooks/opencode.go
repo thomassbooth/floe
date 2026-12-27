@@ -25,6 +25,8 @@ func opencodeFile(name string) []byte {
 	return data
 }
 
+var opencodeServer = slices.Concat(opencodeFile("server.js"), jsNote())
+
 // opencodePlugins are for OpenCode 2, which loads the directory in its windows,
 // and for OpenCode 1, which loads only files beside that in its server, and in
 // its interface the directory that tui.json names.
@@ -36,7 +38,7 @@ var opencodePlugins = windowPlugins{
 		{"floe/asks.js", opencodeFile("asks.js")},
 		{"floe/v1-asks.js", opencodeFile("v1-asks.js")},
 		{"floe/package.json", opencodeFile("package.json")},
-		{"floe/server.js", opencodeFile("server.js")},
+		{"floe/server.js", opencodeServer},
 		{"floe.js", opencodeFile("v1.js")},
 	},
 	shown: "./plugins/floe",
@@ -65,7 +67,7 @@ var kiloPlugins = windowPlugins{
 		{"floe/asks.js", opencodeFile("asks.js")},
 		{"floe/v1-asks.js", opencodeFile("v1-asks.js")},
 		{"floe/kilo-asks.js", opencodeFile("kilo-asks.js")},
-		{"floe/server.js", opencodeFile("server.js")},
+		{"floe/server.js", opencodeServer},
 		{"floe.js", opencodeFile("kilo.js")},
 	},
 	shown: "./plugins/floe/shown.js",

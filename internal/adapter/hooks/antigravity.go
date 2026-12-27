@@ -17,13 +17,21 @@ const antigravityHook = "floe"
 // print. Antigravity takes no output for a mistake, and before 1.5.25 refused
 // the tool call for it.
 var antigravityEvents = []struct{ name, answer string }{
+	{antigravityStart, `{}`},
 	{"PreToolUse", `{}`},
 	{"PostToolUse", `{}`},
 	{"PreInvocation", `{}`},
 	{"Stop", `{"decision":"allow"}`},
 }
 
-func antigravityCommand(answer string) string {
+// antigravityStart is the event whose hook gives the agent startNote.
+const antigravityStart = "SessionStart"
+
+func antigravityCommand(event, answer string) string {
+	if event == antigravityStart {
+		// The answer has to be one JSON document, so it is floe's or this one.
+		return `note=$(` + reportCommand(harness.Antigravity) + `); [ -n "$note" ] || note='` + answer + `'; printf '%s\n' "$note"`
+	}
 	return reportCommand(harness.Antigravity) + `; echo '` + answer + `'`
 }
 
@@ -121,7 +129,7 @@ func antigravityStatus(data []byte) (Status, error) {
 	for _, h := range antigravityHandlers(ours) {
 		command, _ := isOurs(h.handler)
 		i := slices.IndexFunc(antigravityEvents, func(e struct{ name, answer string }) bool { return e.name == h.event })
-		if i >= 0 && command == antigravityCommand(antigravityEvents[i].answer) {
+		if i >= 0 && command == antigravityCommand(h.event, antigravityEvents[i].answer) {
 			current[h.event] = true
 		} else {
 			st.Stale++
@@ -153,7 +161,7 @@ func addAntigravity(data []byte) ([]byte, error) {
 		ours.set("enabled", enabled)
 	}
 	for _, e := range antigravityEvents {
-		item := commandGroup(antigravityCommand(e.answer))
+		item := commandGroup(antigravityCommand(e.name, e.answer))
 		if e.name != "PreToolUse" && e.name != "PostToolUse" {
 			item = mustGet(item, "hooks").items[0]
 		}

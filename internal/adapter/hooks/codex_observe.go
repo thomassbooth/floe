@@ -21,6 +21,8 @@ type CodexInput struct {
 	// LastMessage comes with Stop.
 	LastMessage string `json:"last_assistant_message"`
 	SessionID   string `json:"session_id"`
+	// Source is why a session starts, such as "resume".
+	Source string `json:"source"`
 	// Dir is where a tool would work, which can differ from call to call.
 	Dir string `json:"cwd"`
 	// TurnID is that of the agent the hook is about, a subagent included.
@@ -69,7 +71,11 @@ func readCodex(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return Report{Who: in.who(), Observations: CodexObservations(in), Call: CodexCall(in)}, nil
+	r := Report{Who: in.who(), Observations: CodexObservations(in), Call: CodexCall(in)}
+	if in.Event == "SessionStart" && in.AgentID == "" && startsWithoutNote(in.Source) {
+		r.Context = claudeNote()
+	}
+	return r, nil
 }
 
 // CodexCall is ClaudeCall for Codex. floe can answer only for commands. What

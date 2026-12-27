@@ -18,8 +18,23 @@ func readAntigravity(data []byte) (Report, error) {
 	r := Report{Who: in.who(), Observations: AntigravityObservations(in)}
 	if in.Root == in.Conversation {
 		r.Dir = in.Dir
+		if in.Event == antigravityStart && in.Root != "" {
+			r.Context = antigravityNote()
+		}
 	}
 	return r, nil
+}
+
+// antigravityNote is startNote as a step that stays in the conversation.
+func antigravityNote() []byte {
+	type message struct {
+		Text string `json:"systemMessage"`
+	}
+	type step struct {
+		Message message `json:"systemMessage"`
+	}
+	out, _ := json.Marshal(map[string][]step{"injectSteps": {{message{startNote}}}})
+	return out
 }
 
 func (in AntigravityInput) who() observed.Origin {
@@ -39,6 +54,10 @@ func AntigravityObservations(in AntigravityInput) []observed.Observation {
 	t := told{who: in.who()}
 	call := agent.ToolCallID(cmp.Or(in.Call.ID, in.Call.Name))
 	switch in.Event {
+	case antigravityStart:
+		if t.who.Child == "" {
+			t.say(observed.Began{})
+		}
 	case "PreInvocation":
 		// It comes before each call of the model, the first of which is all there
 		// is to tell that a turn starts.

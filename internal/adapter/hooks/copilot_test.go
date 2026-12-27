@@ -152,7 +152,9 @@ func TestCopilotsHooksComeAndGo(t *testing.T) {
 		if !slices.Contains(copilotEvents, event) || len(hooks) != 1 || hooks[0].Type != "command" || hooks[0].TimeoutSec != 5 {
 			t.Errorf("%s has %+v", event, hooks)
 		}
-		commands[hooks[0].Bash] = true
+		if event != "SessionStart" {
+			commands[hooks[0].Bash] = true
+		}
 	}
 	for command := range commands {
 		checkQuiet(t, command, harnessCopilotArgs)

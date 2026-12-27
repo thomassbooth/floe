@@ -436,44 +436,123 @@ func TestAHookOfCodexsSharedServerNamesNoWindow(t *testing.T) {
 	report := func(pane domain.PaneID, args ...string) (domain.ObserveAgent, error) {
 		server := &heardServer{}
 		a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
-		cmd := exec.Command("sh", append([]string{"-c", "echo; read x"}, args...)...)
-		in, err := cmd.StdinPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		// Linux may not tell its arguments until it runs.
-		if _, err := out.Read(make([]byte, 1)); err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			_ = in.Close()
-			_ = cmd.Wait()
-		}()
-		from := []observed.Process{{PID: cmd.Process.Pid}}
-		err = a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), nil, pane, time.Now(), from)
+		from := []observed.Process{{PID: startCodex(t, args...)}}
+		err := a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1"}`), nil, pane, time.Now(), from)
 		return server.heard, err
 	}
-	own, err := report(1, "codex")
+	own, err := report(1)
 	if err != nil || own.Pane != 1 || len(own.Observations) != 1 || own.Observations[0].Who.Window != "1" || own.Observations[0].Who.Process.PID == 0 {
 		t.Errorf("a window's own Codex: got %+v, %v", own, err)
 	}
-	if none, err := report(0, "codex"); !errors.Is(err, errNotInside) || len(none.Observations) > 0 {
+	if none, err := report(0); !errors.Is(err, errNotInside) || len(none.Observations) > 0 {
 		t.Errorf("one outside floe: got %+v, %v", none, err)
 	}
 	for _, pane := range []domain.PaneID{0, 1} {
-		got, err := report(pane, "codex", "app-server", "--listen", "unix://")
+		got, err := report(pane, "app-server", "--listen", "unix://")
 		want := observed.Origin{Harness: "codex", Conversation: "c1"}
 		if err != nil || got.Pane != 0 || len(got.Observations) != 1 || !reflect.DeepEqual(got.Observations[0].Who, want) {
 			t.Errorf("the shared server, started in pane %d: got %+v, %v", pane, got, err)
 		}
 	}
+}
+
+// The shared server also runs the hooks of a Codex outside floe, so one is told of
+// floe only once it is known to be in a window.
+func TestACodexOfTheSharedServerIsToldOfFloeInAWindow(t *testing.T) {
+	codex, _ := hooks.HarnessNamed("codex")
+	for _, tt := range []struct {
+		name    string
+		args    []string
+		windows []domain.WindowInfo
+		err     error
+		told    bool
+	}{
+		{"a window's own", nil, nil, nil, true},
+		{"shared, in a window", []string{"app-server"}, []domain.WindowInfo{{Pane: 3}}, nil, true},
+		{"shared, in none that is known", []string{"app-server"}, nil, nil, false},
+		{"shared, in several", []string{"app-server"}, []domain.WindowInfo{{Pane: 3}, {Pane: 4}}, nil, false},
+		{"shared, and floe cannot tell", []string{"app-server"}, nil, errors.New("no"), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server := &placingServer{found: domain.Result{Windows: tt.windows, Err: tt.err}}
+			a := &App{opts: Options{Dial: func() (Server, error) { return server, nil }}}
+			from := []observed.Process{{PID: startCodex(t, tt.args...)}}
+			told := printed(t, func() {
+				_ = a.observeHook(codex, []byte(`{"hook_event_name":"SessionStart","session_id":"c1","source":"startup"}`), nil, 1, time.Now(), from)
+			})
+			if got := strings.Contains(told, "You are in a window of floe"); got != tt.told {
+				t.Errorf("it printed %q", told)
+			}
+			if want := (domain.Conversation{Kind: "codex", ID: "c1"}); tt.args != nil && server.asked != want {
+				t.Errorf("it asked for the window of %+v", server.asked)
+			}
+		})
+	}
+}
+
+// placingServer takes in all that is observed, and finds conversations.
+type placingServer struct {
+	Server
+	found domain.Result
+	asked domain.Conversation
+}
+
+func (s *placingServer) Request(c domain.Command) <-chan domain.Result {
+	r := make(chan domain.Result, 1)
+	if find, ok := c.(domain.FindConversation); ok {
+		s.asked = find.Conversation
+		r <- s.found
+	} else {
+		r <- domain.Result{}
+	}
+	return r
+}
+
+func (s *placingServer) Close() {}
+
+// printed returns what run prints to stdout.
+func printed(t *testing.T, run func()) string {
+	t.Helper()
+	f, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	stdout := os.Stdout
+	os.Stdout = f
+	defer func() { os.Stdout = stdout }()
+	run()
+	out, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+// startCodex runs a process with these arguments until the test ends.
+func startCodex(t *testing.T, args ...string) int {
+	t.Helper()
+	cmd := exec.Command("sh", append([]string{"-c", "echo; read x", "codex"}, args...)...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	})
+	// Linux may not tell its arguments until it runs.
+	if _, err := out.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
 }
 
 // A wrapper that floe cannot tell by its name says which agent it runs.
@@ -498,7 +577,9 @@ type heardServer struct {
 }
 
 func (s *heardServer) Request(c domain.Command) <-chan domain.Result {
-	s.heard, _ = c.(domain.ObserveAgent)
+	if seen, ok := c.(domain.ObserveAgent); ok {
+		s.heard = seen
+	}
 	r := make(chan domain.Result, 1)
 	r <- domain.Result{}
 	return r

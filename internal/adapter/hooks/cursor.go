@@ -36,6 +36,7 @@ var cursorHooks = hookFile{
 	// In braces, as Cursor can put a here-document after a command, which would
 	// else be the input of its last part alone.
 	command: "{ " + quietHook(harness.Cursor) + "; }",
+	start:   "sessionStart",
 	flat:    true,
 	looping: []string{"stop", "subagentStop"},
 	version: "1",
@@ -75,7 +76,9 @@ func readCursor(data []byte) (Report, error) {
 	}
 	switch in.Event {
 	case "sessionStart":
+		// It does not run for a chat that is resumed.
 		say(observed.Began{})
+		r.Context = fieldNote("additional_context")
 	case "beforeSubmitPrompt":
 		say(observed.PromptTaken{EndUnsaid: true})
 		sayPrompt(say, in.Prompt)

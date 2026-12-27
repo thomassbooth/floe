@@ -11,14 +11,19 @@ import { createAgent, inFloe } from "./agent.js"
 import { SHOWN } from "./shown.js"
 
 const HANDOVER = 3_000
+const TITLES = "You are a title generator"
 const SERVERS = ["serve", "web", "acp", "daemon", "console"]
+
+// onlyRuns is true where a prompt is run without the interface, which mostly
+// another agent does.
+function onlyRuns() {
+  return isMainThread && process.argv.slice(2).find((arg) => !arg.startsWith("-")) === "run"
+}
 
 // ownWindow is false in a server on its own, whose sessions other windows show.
 // The one of a window runs in a thread, which no command names.
 function ownWindow() {
-  if (!isMainThread) return true
-  const args = process.argv.slice(2)
-  return args.find((arg) => !arg.startsWith("-")) === "run" || !args.some((arg) => SERVERS.includes(arg))
+  return !isMainThread || onlyRuns() || !process.argv.slice(2).some((arg) => SERVERS.includes(arg))
 }
 
 // There is an instance of the plugin for each directory, but one agent.
@@ -217,6 +222,17 @@ export const createPlugin = (kind, asks) => ({
           agent.prompt(sessionID, own.map((part) => part.text).filter(Boolean).join("\n"))
           guess(sessionID)
         }),
+      // The system prompt is made anew for each request. The one that titles a
+      // session has its ID too, and would take the note for part of the task.
+      ...(!onlyRuns() && {
+        "experimental.chat.system.transform": async ({ sessionID }, { system }) =>
+          quietly(() => {
+            const known = agent.get(sessionID)
+            if (!known?.known || known.parent || !system.length || system[0].startsWith(TITLES)) return
+            // Some models take only one system message.
+            system[system.length - 1] += "\n\n" + startNote
+          }),
+      }),
       // A call runs only after this, so it is known before it asks for anything.
       // Another plugin can still change the input, but only in place.
       ...(asks && {

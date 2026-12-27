@@ -3,7 +3,8 @@
 // A tui knows by itself which session it shows and what the sessions do. Its
 // client keeps the replies it is given in the file REPLIES. A line with results
 // waits until the plugin has said as often to floe, in the file SAID, what came
-// of an answer. A server gives the plugin a client only if there is such a file, and
+// of an answer. One to keep has what the hook made of its output put in the file
+// KEPT. A server gives the plugin a client only if there is such a file, and
 // one without its inner client if BARE is set. That does not know a request whose
 // line says unknown. A window is a server with the terminal interface of OpenCode 1
 // in the same process, which loads the plugins that tui.json names. Its lines
@@ -13,7 +14,7 @@
 import { appendFileSync, existsSync, readFileSync, statSync, writeSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
-const [plugins, side, recording] = process.argv.slice(2)
+const [plugins, side, recording] = process.argv.splice(2, 3)
 const heard = readFileSync(recording, "utf8").trim().split("\n").map((line) => JSON.parse(line))
 
 // The plugin looks after each line, not by the clock.
@@ -156,7 +157,11 @@ const sides = {
     const hooks = await plugin.server({ client })
     return (line) => {
       if (line.results) return results(line.results)
-      if (line.hook) return hooks[line.hook](line.input, line.output)
+      if (line.hook) {
+        const done = hooks[line.hook]?.(line.input, line.output)
+        if (line.keep) appendFileSync(process.env.KEPT, JSON.stringify(line.output) + "\n")
+        return done
+      }
       if (line.type?.endsWith(".asked") && !line.unknown) asked.add(line.properties.id)
       return line.prompt
         ? hooks["chat.message"]?.({ sessionID: line.prompt }, { parts: [{ type: "text", text: line.text, synthetic: line.synthetic }] })
