@@ -174,9 +174,9 @@ func nameMistake(whose, name string) string {
 	switch {
 	case strings.TrimSpace(name) == "":
 		return whose + " has no name: give it a short one"
-	case utf8.RuneCountInString(name) > maxJobName:
-		return fmt.Sprintf("the name %q is too long: use %d characters at most", CleanAgentText(name, maxJobName), maxJobName)
-	case CleanAgentText(name, maxJobName) != name:
+	case utf8.RuneCountInString(name) > maxTaskName:
+		return fmt.Sprintf("the name %q is too long: use %d characters at most", CleanAgentText(name, maxTaskName), maxTaskName)
+	case CleanAgentText(name, maxTaskName) != name:
 		return fmt.Sprintf("the name %q has characters that do not show, or more spaces than it needs: use plain words", name)
 	case strings.HasPrefix(name, "-"):
 		return fmt.Sprintf("the name %q starts with a dash, so commands would take it for a flag: start it with a letter", name)
