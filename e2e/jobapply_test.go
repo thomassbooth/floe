@@ -19,6 +19,29 @@ func jobFile(t *testing.T, text string, programs ...string) string {
 	return path
 }
 
+// newRepo makes a git repository with a commit, one level down so that worktrees fit
+// beside it.
+func newRepo(t *testing.T) string {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "app")
+	runGit(t, base, "init", "-q", "-b", "main", repo)
+	runGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first")
+	return repo
+}
+
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return string(out)
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	text, err := os.ReadFile(path)
@@ -154,7 +177,11 @@ func TestApplyingAChangedJobFile(t *testing.T) {
 	// These never say that they are done.
 	worker := fakeAgent(t)
 	file := jobFile(t, exportJob, "WORKER", worker)
-	tm.mustFloe("job", "apply", file)
+	// The job is in this folder, and so are those piped in for it.
+	dir := t.TempDir()
+	if r := tm.floeAt(dir, tm.env, "", "job", "apply", file); r.code != 0 {
+		t.Fatalf("apply: %+v", r)
+	}
 	if out := tm.mustFloe("job", "apply", file); !strings.HasPrefix(out, `The job "csv-export" is as the file says already.`) {
 		t.Errorf("the same again: %s", out)
 	}
@@ -172,7 +199,7 @@ func TestApplyingAChangedJobFile(t *testing.T) {
 
 	changed = strings.Replace(changed, "  api:\n    agent: WORKER\n    prompt: Add the endpoint\n", "  docs:\n    agent: WORKER\n    prompt: Write them\n    check: \"true\"\n    retry: 1\n", 1)
 	changed = strings.Replace(changed, "[api]", "[docs]", 1)
-	r := tm.floe(strings.ReplaceAll(changed, "WORKER", worker), "job", "apply", "-")
+	r := tm.floeAt(dir, tm.env, strings.ReplaceAll(changed, "WORKER", worker), "job", "apply", "-")
 	if r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"csv-export\" is updated: added docs; changed button.\n") {
 		t.Fatalf("update: %+v", r)
 	}
@@ -197,19 +224,8 @@ func TestAJobFileThatCannotBeCarriedOutStartsNothing(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 140, 40)
 	tm.waitPrompts(1)
-	base, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo := filepath.Join(base, "app")
-	for _, args := range [][]string{
-		{"init", "-q", "-b", "main", repo},
-		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
-	} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
+	repo := newRepo(t)
+	base := filepath.Dir(repo)
 	// It passes for a program until it is started.
 	broken := filepath.Join(base, "broken")
 	if err := os.WriteFile(broken, []byte("#!/no/such/interpreter\n"), 0o755); err != nil {

@@ -866,6 +866,10 @@ the end of a turn said, so it holds for any harness.
   without holding up the actor, for `NoticeStarted` from each. Only then is there a job, if the plan
   is still the same. If one does not start, those opened are closed, and the client removes the
   worktrees it made.
+- The client also keeps a job that was piped in as `.floe/jobs/NAME.yaml` (`cli/job_save.go`). It looks
+  whether another is there before anything is opened, and writes only once the job was applied. The
+  root is that of the checkout that holds the job's folder (`worktree.Root`), not of where an update is
+  run, so that a job has one file. That it cannot be written is no reason to fail, as the agents are at work by then.
 - The leader of a job with a name is told once that all of it is done (`Job.Told`), and again if tasks were added since, apart from
   the news of its last task, which it may have heard by waiting for it.
 - A task keeps what its file says of `check` and `retry`, and the command, branch and folder of its

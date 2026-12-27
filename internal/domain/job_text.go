@@ -66,10 +66,10 @@ func (j Job) Charge(by Party) string {
 	}
 	fmt.Fprintf(&b, "[floe] You lead the job %q%s. Its goal is:\n%s\n", j.Name, begun, j.Goal)
 	if len(j.Tasks) == 0 {
-		b.WriteString(`
-It has no tasks yet: plan them. Write a job file with the same job and goal, and a task for each part, and run: floe job apply FILE
+		fmt.Fprintf(&b, `
+It has no tasks yet: plan them. The job's file is %s at the root of the project: write it with the same job and goal if it is not there, add a task for each part, and run: floe job apply FILE
 floe then opens an agent for each task. floe job help says what goes in the file.
-`)
+`, JobFile(j.Name))
 	} else {
 		b.WriteString("\nIts tasks, which floe hands to an agent each, in turn:\n")
 		for _, t := range j.Tasks {

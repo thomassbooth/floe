@@ -302,7 +302,7 @@ func TestWhatALeaderIsOpenedWith(t *testing.T) {
 		}
 	}
 	unplanned := Job{Name: "csv-export", Goal: "x"}.Charge(lead)
-	for _, want := range []string{"floe job apply FILE", "the agent in export began and not the user"} {
+	for _, want := range []string{"floe job apply FILE", "file is .floe/jobs/csv-export.yaml at the root", "the agent in export began and not the user"} {
 		if !strings.Contains(unplanned, want) {
 			t.Errorf("no %q in:\n%s", want, unplanned)
 		}

@@ -31,7 +31,10 @@ Commands:
         longer in FILE stay. One that has begun cannot change, and what is
         done never runs again: to run it all again, drop the job first.
         --lead also takes over a job whose leader's window has closed.
-        Either all of it is done or, if anything is wrong, nothing
+        Either all of it is done or, if anything is wrong, nothing.
+        A job from standard input is then saved as .floe/jobs/JOB.yaml at
+        the root of the project: edit and apply that to change the job. If
+        that file is there and differs, nothing is applied
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one

@@ -49,10 +49,16 @@ func (tm *term) floeIn(pane int, args ...string) ran {
 
 func (tm *term) floeWith(env []string, stdin string, args ...string) ran {
 	tm.t.Helper()
+	return tm.floeAt("", env, stdin, args...)
+}
+
+// floeAt runs floe in a directory, or in that of the tests if dir is "".
+func (tm *term) floeAt(dir string, env []string, stdin string, args ...string) ran {
+	tm.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Env = env
+	cmd.Dir, cmd.Env = dir, env
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

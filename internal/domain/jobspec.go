@@ -21,6 +21,11 @@ type JobSpec struct {
 	Tasks []TaskSpec
 }
 
+// JobFile is where a job of that name is written down, from the root of its project.
+func JobFile(job string) string {
+	return ".floe/jobs/" + strings.ReplaceAll(job, "/", "-") + ".yaml"
+}
+
 // TaskSpec is one agent's part of a JobSpec.
 type TaskSpec struct {
 	Name string

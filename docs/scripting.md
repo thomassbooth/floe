@@ -119,9 +119,9 @@ by the changes of its state.
 says, so one agent can ask another what it knows. An agent that is asked by
 another is told who asks, that it is not you, and to change nothing for it. It cannot
 ask others until it has answered, so agents never wait for each other in a circle.
-Floe's skill has an agent ask questions on its own when another would know, but give
-others work only if you say so. An agent whose hooks do not hand over what it said
-has the text on its screen printed instead, and a line on stderr says so.
+Floe's skill has an agent ask questions on its own when another would know. It gives
+work only to agents that it opened for it, and to others only if you say so. An agent
+whose hooks do not hand over what it said has the text on its screen printed instead, and a line on stderr says so.
 [Which do](agents.md#asking-an-agent) is listed for each.
 
 ### Jobs and tasks
@@ -186,7 +186,8 @@ floe job apply export.yaml --lead  # the agent that runs this leads the job
 ```
 
 `apply` prints the job with the window of each agent, and exits with 1 without having done
-anything if any of it cannot be.
+anything if any of it cannot be. A job piped in with `-` is
+[saved in the project](jobs.md#where-jobs-are-kept), to edit and apply again.
 
 Tasks make up a job. The tasks that an agent gives are one job, which it leads, until all
 of them are over: what it gives then begins a new one. Such a job goes by the name of the

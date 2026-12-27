@@ -73,6 +73,15 @@ func Ensure(from, branch string) (Result, error) {
 	return res, err
 }
 
+// Root is the top of the checkout that holds dir, or dir itself if none does.
+func Root(dir string) string {
+	out, err := git(dir, "rev-parse", "--show-toplevel")
+	if root := strings.TrimSuffix(out, "\n"); err == nil && root != "" {
+		return root
+	}
+	return dir
+}
+
 // Dir is where the worktree for branch goes, given the main worktree.
 func Dir(main, branch string) string {
 	main = filepath.Clean(main)

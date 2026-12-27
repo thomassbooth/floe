@@ -40,6 +40,21 @@ goal: People can download any report as CSV
 leader: claude --model opus
 ```
 
+## Where jobs are kept
+
+Agents write each job to `.floe/jobs/NAME.yaml` at the root of the project, and edit and
+apply that file to change it. The root is that of the git checkout, so a worktree has its
+own, or outside git the job's folder. You can keep a job file anywhere else too: floe does not copy it.
+
+- A job from standard input is saved there once it was applied, with any `/` in its name as `-`.
+  If floe cannot write there it says so, and the job goes on.
+- floe never writes over such a file. If it differs from what is piped in, nothing is applied:
+  edit the file and apply that.
+- floe gives `.floe` a `.gitignore` of its own that has git ignore all of it, unless there is one. To
+  commit your jobs, change that one: floe leaves it as it is.
+
+The file is only the plan. How far a job is, `floe job show` says.
+
 ## What apply does
 
 It opens a window for each task's agent, all at once and behind the one you are in, in the

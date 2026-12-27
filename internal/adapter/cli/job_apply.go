@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -32,7 +33,7 @@ func (a *App) applyJob(args []string) error {
 	if err := wantArgs(flags, rest, 1, 1, "a FILE, or - for standard input"); err != nil {
 		return err
 	}
-	spec, err := readJob(rest[0])
+	spec, source, err := readJob(rest[0])
 	if err != nil {
 		return err
 	}
@@ -56,32 +57,35 @@ func (a *App) applyJob(args []string) error {
 			}
 			cmd.Session = s.ID
 		}
-		return conn.apply(cmd)
+		return conn.apply(cmd, source)
 	})
 }
 
-func readJob(file string) (domain.JobSpec, error) {
+func readJob(file string) (domain.JobSpec, jobSource, error) {
 	in, called := io.Reader(os.Stdin), "standard input"
+	var source jobSource
 	if file != "-" {
 		f, err := os.Open(file)
 		if err != nil {
-			return domain.JobSpec{}, fmt.Errorf("job apply: %w", err)
+			return domain.JobSpec{}, source, fmt.Errorf("job apply: %w", err)
 		}
 		defer f.Close()
-		in, called = f, file
+		in, called, source.file = f, file, file
 	}
-	spec, err := jobfile.Read(in)
+	var text bytes.Buffer
+	spec, err := jobfile.Read(io.TeeReader(in, &text))
 	if err != nil {
-		return domain.JobSpec{}, fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", called, indented(err))
+		return domain.JobSpec{}, source, fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", called, indented(err))
 	}
-	return spec, nil
+	source.text = text.Bytes()
+	return spec, source, nil
 }
 
 func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), "\n", "\n  ") }
 
 // apply asks for the plan first, as it takes programs and folders that only this side
 // can find or make, and only for those tasks whose agents are still to be opened.
-func (c *serverConn) apply(cmd domain.ApplyJob) error {
+func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource) error {
 	dry := cmd
 	dry.DryRun, dry.Env = true, nil
 	r := Request(c.client, dry)
@@ -95,6 +99,10 @@ func (c *serverConn) apply(cmd domain.ApplyJob) error {
 	where, err := absDir(cmp.Or(plan.Dir, cmd.Dir))
 	if err != nil {
 		return fmt.Errorf("job apply: the job's folder: %w", err)
+	}
+	saveAs, err := source.saveAs(where, cmd.Spec.Name)
+	if err != nil {
+		return err
 	}
 	if err := findPrograms(&cmd, plan, where); err != nil {
 		return err
@@ -130,6 +138,9 @@ func (c *serverConn) apply(cmd domain.ApplyJob) error {
 		return errors.New("the floe server did not say what came of the job")
 	}
 	trees.tell()
+	if err := source.keep(saveAs); err != nil {
+		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
+	}
 	remarks(os.Stderr, cmd.Spec, *r.Plan, before, r.Jobs[0])
 	fmt.Println(applied(r.Jobs[0], *r.Plan))
 	jobs, err := c.jobs()
