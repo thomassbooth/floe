@@ -86,9 +86,21 @@ func (j Job) Done() int {
 // AllDone reports whether there are tasks and each is done.
 func (j Job) AllDone() bool { return len(j.Tasks) > 0 && j.Done() == len(j.Tasks) }
 
+// Orphaned reports whether the job has a name and its leader's window has closed. Its
+// news is for the user then, until another agent leads it.
+func (j Job) Orphaned() bool { return j.Name != "" && !j.Leader.IsUser() && j.Leader.Pane == 0 }
+
+// Hearer is who is to hear of the job's tasks: its leader, or the user.
+func (j Job) Hearer() Party {
+	if j.Orphaned() {
+		return Party{}
+	}
+	return j.Leader
+}
+
 // Settled reports whether every task is.
 func (j Job) Settled() bool {
-	return !slices.ContainsFunc(j.Tasks, func(t Task) bool { return !t.Settled(j.Leader) })
+	return !slices.ContainsFunc(j.Tasks, func(t Task) bool { return !t.Settled(j.Hearer()) })
 }
 
 // Ended reports whether whoever waits for the job should hear of it: all of it is
@@ -253,8 +265,8 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 		}
 	}
 	t.Job = js.home(giver, old)
-	if replaces {
-		t.Check, t.Retry = old.Check, old.Retry
+	if job, _ := js.Job(t.Job); replaces && job.Name != "" {
+		t.keepFrom(old)
 	}
 	js.lastTask++
 	t.ID, t.State, t.Since, t.Begun = js.lastTask, TaskWaiting, now, time.Time{}
@@ -271,6 +283,20 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	}
 	js.prune()
 	return t, nil
+}
+
+// keepFrom has a task that takes the place of old still be the one that a job file has.
+func (t *Task) keepFrom(old Task) {
+	t.Check, t.Retry = old.Check, old.Retry
+	if filed := cmp.Or(old.Filed, old.Prompt); filed != t.Prompt {
+		t.Filed = filed
+	}
+	if len(t.After) == 0 {
+		t.After = old.After
+	}
+	if t.Agent.Pane == old.Agent.Pane {
+		t.Command, t.Worktree, t.Dir = old.Command, old.Worktree, old.Dir
+	}
 }
 
 // home is the job that a giver's next task is for. What a giver gives once all it
@@ -702,22 +728,29 @@ func (js *Jobs) Closed(pane PaneID, now time.Time) {
 }
 
 // prune forgets the oldest tasks that are over and that nothing waits for, and any
-// job whose last task that was. An open job with a name keeps them, as applying its
-// file again would begin them anew.
+// job whose last task that was. A job with a name goes as a whole once it is done, as
+// applying its file again would begin anew what is missing.
 func (js *Jobs) prune() {
-	kept := make(map[JobID]bool)
-	for _, j := range js.jobs {
-		kept[j.ID] = j.Name != "" && !js.whole(j).AllDone()
-	}
 	for i := 0; len(js.tasks) > maxTasks && i < len(js.tasks); {
 		t := js.tasks[i]
-		if !t.Over() || kept[t.Job] || slices.ContainsFunc(js.tasks, func(o Task) bool { return slices.Contains(o.After, t.ID) && !o.Over() }) {
+		job, _ := js.Job(t.Job)
+		gone := []Task{t}
+		if job.Name != "" {
+			gone = job.Tasks
+		}
+		if slices.ContainsFunc(gone, func(t Task) bool { return !t.Over() || job.Name != "" && t.State != TaskDone || js.needed(t) }) {
 			i++
 			continue
 		}
-		js.tasks = slices.Delete(js.tasks, i, i+1)
-		if j, ok := js.Job(t.Job); ok && len(j.Tasks) == 0 {
-			js.removeJob(j.ID)
+		if job.Name != "" || len(job.Tasks) == 1 {
+			js.removeJob(job.ID)
+		} else {
+			js.tasks = slices.Delete(js.tasks, i, i+1)
 		}
 	}
+}
+
+// needed reports whether a task that is not over comes after t.
+func (js *Jobs) needed(t Task) bool {
+	return slices.ContainsFunc(js.tasks, func(o Task) bool { return slices.Contains(o.After, t.ID) && !o.Over() })
 }

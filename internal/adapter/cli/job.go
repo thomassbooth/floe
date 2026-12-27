@@ -26,10 +26,12 @@ Commands:
         agent for each task, behind the focused window, and hand each its
         task once those it comes after are done. --lead makes the agent in
         this window the job's leader, rather than one that the file names.
-        If a job of that name is not done, this updates it: tasks that are
-        new are added, those that wait are changed, and those no longer in
-        FILE stay. One that has begun cannot change. Either all of it is
-        done or, if anything is wrong, nothing
+        If there is a job of that name, done or not, this updates it: tasks
+        that are new are added, those that wait are changed, and those no
+        longer in FILE stay. One that has begun cannot change, and what is
+        done never runs again: to run it all again, drop the job first.
+        --lead also takes over a job whose leader's window has closed.
+        Either all of it is done or, if anything is wrong, nothing
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one

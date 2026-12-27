@@ -106,7 +106,7 @@ func (s JobSpec) Validate() []SpecMistake {
 		add("worktree", branchMistake(who, t.Worktree))
 		for _, name := range t.After {
 			if _, ok := index[name]; !ok {
-				add("after", fmt.Sprintf("%s comes after %q, which is no task of this job: correct the name, or add that task", who, name))
+				add("after", fmt.Sprintf("%s comes after %q, which is no task in this file: correct the name, or add that task", who, name))
 			} else if name == t.Name {
 				add("after", who+" comes after itself: take it out of its own after")
 			}

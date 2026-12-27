@@ -96,7 +96,7 @@ func newJobList(m *Model) *jobList {
 			return 0
 		case t.State == domain.TaskStuck:
 			return 1
-		case !t.Settled(t.job.Leader):
+		case !t.Settled(t.job.Hearer()):
 			return 2
 		}
 		return 3

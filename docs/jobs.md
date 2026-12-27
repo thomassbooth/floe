@@ -69,20 +69,31 @@ Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`
 
 ### Applying it again
 
-As long as a job is not done, applying one of the same name updates it. Only you and its leader
-can do that.
+As long as floe still has a job of that name, done or not, applying it updates it. Only you and
+its leader can do that.
 
 - Tasks that are new are added, and those that have yet to begin are changed. One with another
   `agent` or `worktree` gets a new agent. The one opened for it before stays open, and floe says where.
-- A task that has begun cannot change: floe says which, and then changes nothing at all.
+- A task that never began, as its window was closed or floe restarted, gets a new agent if you change it.
+- A task that has begun, or is done, cannot change: floe says which, and then changes nothing
+  at all. Add a task under another name for what is new.
+- What is done stays done and never runs again. A new task can come after one that is done, and
+  gets its report: keep that one in the file as it is. The new task opens a job that was done again, and its leader hears again once all is done.
 - A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
   forgets it. The job's `check` stays too if the file leaves it out.
-- `leader` counts only while the job has none.
-- The same file twice changes nothing.
+- `leader` counts only while the job has none. If its leader's window has closed, the news is
+  yours, until an agent takes the job over with `--lead`.
+- The same file twice changes nothing, also when all is done.
 
 A task that has stopped is not tried again this way. [Give it again](scripting.md#jobs-and-tasks),
-or drop it and apply the file. Once all of a job is done, or it is dropped, its name is
-free, and a file begins a new job.
+or drop it and apply the file. To run a whole job again from the start, drop it first:
+
+```sh
+floe job drop csv-export
+floe job apply export.yaml
+```
+
+The windows of its old agents stay open.
 
 ## The job
 
@@ -142,7 +153,7 @@ floe reads all of a file before it starts anything. It names the line of each mi
 and says what to do:
 
 ```
-line 7: the task "button" comes after "apo", which is no task of this job: correct the name, or add that task
+line 7: the task "button" comes after "apo", which is no task in this file: correct the name, or add that task
 ```
 
 Fields it does not know, a field or a task that is there twice, tasks that wait for each

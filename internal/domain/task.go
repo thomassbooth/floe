@@ -51,7 +51,9 @@ type Task struct {
 	Job JobID
 	// Prompt is what the agent is told to do.
 	Prompt string
-	Agent  Party
+	// Filed is what a job file told it to do, if it was given again since in other words.
+	Filed string
+	Agent Party
 	// After has the tasks that have to be done first. It is never changed in place, as
 	// copies of a task share it.
 	After []TaskID

@@ -319,7 +319,7 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 	for i := range jobs {
 		for k := range jobs[i].Tasks {
 			t := &jobs[i].Tasks[k]
-			t.Prompt, t.Report = cutShort(t.Prompt), cutShort(t.Report)
+			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
 		}
 	}
 	if slices.EqualFunc(jobs, s.sent, domain.Job.Equal) {

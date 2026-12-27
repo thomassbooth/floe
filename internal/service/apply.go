@@ -222,7 +222,7 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 	}
 	if lead := job.Leader.Pane; lead != 0 {
 		for _, t := range job.Tasks {
-			if t.Agent.Pane != 0 && (o.leader != 0 || o.tasks[t.Name] == t.Agent.Pane) {
+			if t.Agent.Pane != 0 && (o.leader != 0 || o.plan.Lead || o.tasks[t.Name] == t.Agent.Pane) {
 				s.server.Assign(t.Agent.Pane, lead)
 			}
 		}

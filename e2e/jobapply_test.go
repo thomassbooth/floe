@@ -19,6 +19,15 @@ func jobFile(t *testing.T, text string, programs ...string) string {
 	return path
 }
 
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(text)
+}
+
 func (tm *term) windowCount() int {
 	tm.t.Helper()
 	return strings.Count(tm.mustFloe("agent", "list", "--all", "--json"), `"target"`)
@@ -55,6 +64,30 @@ func TestAJobFileIsDoneInOrder(t *testing.T) {
 	if out := tm.mustFloe("job", "show", "csv-export"); !strings.Contains(out, "Leader: -\n") {
 		t.Errorf("show:\n%s", out)
 	}
+
+	// What is done is not done again, and what is added follows on from it.
+	r = tm.floe("", "job", "apply", file)
+	if r.code != 0 || !strings.Contains(r.stdout, `is done already, and nothing in the file is new. To run it again from the start, drop it first: floe job drop "csv-export"`) {
+		t.Errorf("the same again: %+v", r)
+	}
+	more := exportJob + "  docs:\n    agent: WORKER\n    after: [button]\n    prompt: Write them\n"
+	if r := tm.floe("", "job", "apply", jobFile(t, more, "WORKER", taskAgent(t))); r.code != 1 || !strings.Contains(r.stderr, "add a task under another name") {
+		t.Errorf("with another agent for what is done: %+v", r)
+	}
+	worker := regexp.MustCompile(`agent: (.*)`).FindStringSubmatch(readFile(t, file))[1]
+	if r := tm.floe("", "job", "apply", jobFile(t, more, "WORKER", worker)); r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"csv-export\" is updated: added docs.\n") {
+		t.Fatalf("one more: %+v", r)
+	}
+	if out := tm.mustFloe("task", "wait", "docs", "--timeout", "15s"); out != "done after (> done after (> done after ()))\n" {
+		t.Errorf("docs reported %q", out)
+	}
+	if out := tm.mustFloe("job", "list"); !strings.Contains(out, "3 of 3") || strings.Count(out, "csv-export") != 1 {
+		t.Errorf("list:\n%s", out)
+	}
+	if n := tm.windowCount(); n != 4 {
+		t.Errorf("%d windows", n)
+	}
+
 	// The shell it was run from kept the focus.
 	tm.typeLine("echo still $((40+2))")
 	tm.waitFor("still 42")

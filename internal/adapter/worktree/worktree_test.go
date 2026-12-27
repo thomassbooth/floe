@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -187,5 +188,27 @@ func TestUndoRemovesOnlyWhatWasMade(t *testing.T) {
 	}
 	if err := Undo(dir, "used", made); err == nil {
 		t.Error("work that is not committed was thrown away")
+	}
+}
+
+func TestOneThatLosesARaceForABranchDoesNotUndoTheOther(t *testing.T) {
+	dir := repo(t)
+	results, errs := make([]Result, 2), make([]error, 2)
+	var both sync.WaitGroup
+	for i := range results {
+		both.Go(func() { results[i], errs[i] = Ensure(dir, "same") })
+	}
+	both.Wait()
+	made := 0
+	for i, r := range results {
+		if r.Created {
+			made++
+		}
+		if errs[i] != nil && r.Created {
+			t.Errorf("it failed with %v and yet made %+v", errs[i], r)
+		}
+	}
+	if made != 1 {
+		t.Errorf("%d made it: %+v, %v", made, results, errs)
 	}
 }

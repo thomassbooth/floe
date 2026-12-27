@@ -105,25 +105,33 @@ func (c *serverConn) apply(cmd domain.ApplyJob) error {
 	defer signal.Stop(interrupted)
 	trees := worktrees{from: where}
 	if err := trees.make(&cmd, plan, interrupted); err != nil {
-		trees.undo()
+		if jobs, lost := c.jobs(); lost == nil {
+			trees.undo(jobs)
+		}
 		return err
 	}
 	// An interrupt is left until it is known what came of it.
 	select {
 	case r = <-c.client.Request(cmd):
 	case <-time.After(applyTimeout):
+		trees.tell()
 		return errors.New("job apply: the floe server did not answer, so the job may have begun: floe job list shows whether it has")
 	}
 	if r.Err != nil {
-		trees.undo()
+		jobs, lost := c.jobs()
+		if lost != nil {
+			trees.tell()
+			return fmt.Errorf("job apply: %w, so the job may have begun: floe job list shows whether it has", r.Err)
+		}
+		trees.undo(jobs)
 		return fmt.Errorf("job apply: nothing was applied: %w", r.Err)
 	}
 	if r.Plan == nil || len(r.Jobs) != 1 {
 		return errors.New("the floe server did not say what came of the job")
 	}
 	trees.tell()
-	remarks(os.Stderr, cmd.Spec, *r.Plan, before)
-	fmt.Println(applied(cmd.Spec.Name, *r.Plan))
+	remarks(os.Stderr, cmd.Spec, *r.Plan, before, r.Jobs[0])
+	fmt.Println(applied(r.Jobs[0], *r.Plan))
 	jobs, err := c.jobs()
 	if err != nil {
 		return err
@@ -200,8 +208,12 @@ func (w *worktrees) make(cmd *domain.ApplyJob, plan domain.JobPlan, interrupted 
 	return nil
 }
 
-func (w *worktrees) undo() {
+// undo leaves those alone that an agent of another job has come to work in.
+func (w *worktrees) undo(jobs []domain.Job) {
 	for _, t := range slices.Backward(w.made) {
+		if slices.ContainsFunc(tasksOf(jobs), func(o jobTask) bool { return o.Dir == t.Path }) {
+			continue
+		}
 		if err := worktree.Undo(w.from, t.branch, t.Result); err != nil {
 			fmt.Fprintf(os.Stderr, "floe: the worktree made for branch %s in %s is still there: %v\n", t.branch, t.Path, err)
 		}
@@ -223,10 +235,13 @@ func madeWorktree(branch string, tree worktree.Result) {
 }
 
 // applied says in a line what became of the job.
-func applied(name string, plan domain.JobPlan) string {
+func applied(j domain.Job, plan domain.JobPlan) string {
+	name := j.Name
 	switch {
 	case plan.Job == 0:
 		return fmt.Sprintf("The job %q has begun.", name)
+	case !plan.Changes() && j.AllDone():
+		return fmt.Sprintf("The job %q is done already, and nothing in the file is new. To run it again from the start, drop it first: floe job drop %q", name, name)
 	case !plan.Changes():
 		return fmt.Sprintf("The job %q is as the file says already.", name)
 	}
@@ -243,12 +258,27 @@ func applied(name string, plan domain.JobPlan) string {
 	if plan.Leader {
 		did = append(did, "opened its leader")
 	}
+	if plan.Lead {
+		did = append(did, "this window's agent leads it now")
+	}
 	return fmt.Sprintf("The job %q is updated: %s.", name, strings.Join(did, "; "))
 }
 
 // remarks says what whoever applied a file may not expect. before has the job as it
-// was, if there was one.
-func remarks(w io.Writer, spec domain.JobSpec, plan domain.JobPlan, before []domain.Job) {
+// was, if there was one, and now as it is.
+func remarks(w io.Writer, spec domain.JobSpec, plan domain.JobPlan, before []domain.Job, now domain.Job) {
+	if now.Orphaned() {
+		fmt.Fprintf(w, "floe: the window of the job's leader has closed, so its news is for you. An agent that applies the file with --lead takes over, or floe job drop %q lets you begin it again\n", now.Name)
+	}
+	var stopped []string
+	for _, t := range now.Tasks {
+		if t.State == domain.TaskStopped {
+			stopped = append(stopped, t.Name)
+		}
+	}
+	if len(stopped) > 0 {
+		fmt.Fprintf(w, "floe: stopped, which applying the same again does not change: %s. floe task give with the same --name gives one again\n", strings.Join(stopped, ", "))
+	}
 	if len(plan.Left) > 0 {
 		fmt.Fprintf(w, "floe: not in the file any more, but still part of the job: %s. floe task drop forgets one\n", strings.Join(plan.Left, ", "))
 	}

@@ -143,8 +143,9 @@ those it comes `after` are done. `--lead` makes you the leader: you hear how the
   or stopped. While an agent needs an answer, floe shows the user, not you. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
-- To add tasks, or change some that have not begun, apply the job again with the same
-  name. The rest of its tasks stay.
+- To add tasks, or change some that have not begun, apply the whole job again, with the
+  other tasks word for word as they were. What is done never runs again, so this also
+  goes for a job that is done. Give what is new a task under a new name.
 - If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
   the user. Stopped means it may not be done: look with `floe agent read main:4`, then
   give it to that agent again with `floe task give main:4 "PROMPT" --name NAME`.

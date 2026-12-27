@@ -168,21 +168,97 @@ func TestALeaderPlansItsJob(t *testing.T) {
 	}
 }
 
-func TestAJobThatIsDoneIsBegunAnew(t *testing.T) {
+// finished is a job from export that is done, and whose leader has been told.
+func finished(t *testing.T) (*jobsAt, Job) {
+	t.Helper()
 	js := newJobsAt(t)
-	first := js.applies(export(), lead, true)
-	for _, task := range []Task{first.Tasks[1], first.Tasks[0]} {
+	j := js.applies(export(), lead, true)
+	for _, task := range []Task{j.Tasks[1], j.Tasks[0]} {
 		js.Begin(task.ID, js.tick())
-		js.end(task.Agent.Pane, TaskDone, "ok")
+		js.end(task.Agent.Pane, TaskDone, task.Name+" is there")
 	}
-	if j := js.applies(export(), css, true); j.ID == first.ID || j.Leader != css {
-		t.Errorf("got %+v", j)
+	for _, n := range js.News(lead.Pane) {
+		js.Hear(n.ID, n.Since)
 	}
+	js.Tell(j.ID)
+	j, _ = js.Job(j.ID)
+	return js, j
+}
+
+func TestAJobThatIsDoneIsAddedTo(t *testing.T) {
+	js, _ := finished(t)
+	before := js.List()
+	js.applies(export(), lead, true)
+	js.applies(export(), Party{}, false)
+	if after := js.List(); !reflect.DeepEqual(before, after) {
+		t.Errorf("the same again changed\n%+v to\n%+v", before, after)
+	}
+	changed := export()
+	changed.Tasks[1].Prompt = "build another"
+	js.wontApply(`the task "api" is done, so its prompt cannot change`, changed, lead, false)
+	js.wontApply("under another name", changed, lead, false)
+	js.wontApply("only its leader or the user", export(), css, true)
+
+	more := export()
+	more.Tasks = append(more.Tasks, TaskSpec{Name: "docs", Agent: []string{"pi"}, Prompt: "write them", After: []string{"api"}})
+	j := js.applies(more, lead, false)
+	if len(js.List()) != 1 || j.Done() != 2 || len(j.Tasks) != 3 {
+		t.Fatalf("got %+v", js.List())
+	}
+	for _, task := range j.Tasks[:2] {
+		js.next(task.Agent.Pane, "")
+	}
+	docs := js.next(j.Tasks[2].Agent.Pane, "docs")
+	if brief := js.Brief(docs); !strings.Contains(brief, "> api is there") {
+		t.Errorf("without the report of what it comes after:\n%s", brief)
+	}
+	js.Begin(docs.ID, js.tick())
+	if len(js.Finished(lead.Pane)) != 0 {
+		t.Error("it is not done yet")
+	}
+	js.end(docs.Agent.Pane, TaskDone, "ok")
+	if got := js.Finished(lead.Pane); len(got) != 1 {
+		t.Errorf("its leader should hear again: %+v", got)
+	}
+}
+
+func TestADroppedJobRunsAgainFromTheStart(t *testing.T) {
+	js, _ := finished(t)
 	if _, err := js.DropJob("csv-export", Party{}); err != nil {
 		t.Fatal(err)
 	}
-	if j := js.applies(export(), css, true); j.Done() != 0 {
+	if j := js.applies(export(), css, true); j.Done() != 0 || j.Leader != css {
 		t.Errorf("got %+v", j)
+	}
+}
+
+func TestAJobWhoseLeaderIsGone(t *testing.T) {
+	js := newJobsAt(t)
+	j := js.applies(export(), lead, true)
+	js.Closed(lead.Pane, js.tick())
+	js.Begin(j.Tasks[1].ID, js.tick())
+	js.Stop(j.Tasks[1].ID, "it was interrupted", js.tick())
+	if j, _ = js.Job(j.ID); j.Settled() {
+		t.Error("the user has yet to decide on what stopped")
+	}
+	js.wontApply("only its leader or the user", export(), css, false)
+	js.applies(export(), Party{}, false)
+	if j = js.applies(export(), css, true); j.Leader != css {
+		t.Errorf("%+v leads", j.Leader)
+	}
+	if news := js.News(css.Pane); len(news) != 1 || news[0].Name != "api" {
+		t.Errorf("it should hear what nobody did: %+v", news)
+	}
+}
+
+func TestADoneJobIsForgottenAsAWhole(t *testing.T) {
+	js, j := finished(t)
+	for i := range maxTasks {
+		js.Begin(js.give(fmt.Sprint("t", i), server, "").ID, js.tick())
+		js.end(server.Pane, TaskDone, "ok")
+	}
+	if _, there := js.Job(j.ID); there || len(js.tasks) > maxTasks {
+		t.Errorf("%d tasks are kept", len(js.tasks))
 	}
 }
 
@@ -247,5 +323,60 @@ func TestAnOpenJobKeepsWhatIsDone(t *testing.T) {
 	js.give("other", server, "")
 	if plan, err := js.Plan(spec, Party{}, false); err != nil || plan.Changes() {
 		t.Errorf("tasks would begin anew: %+v, %v", plan.Added, err)
+	}
+}
+
+func TestATaskWaitsForWhatTakesThePlaceOfADroppedOne(t *testing.T) {
+	js := newJobsAt(t)
+	spec := export()
+	spec.Tasks = append(spec.Tasks, TaskSpec{Name: "docs", Agent: []string{"pi"}, Prompt: "write them"})
+	spec.Tasks[0].After = []string{"api", "docs"}
+	j := js.applies(spec, lead, true)
+	api, docs := j.Tasks[1], j.Tasks[2]
+	for _, task := range []Task{api, docs} {
+		js.Begin(task.ID, js.tick())
+	}
+	js.end(api.Agent.Pane, TaskDone, "ok")
+	if _, err := js.Drop("api", lead); err != nil {
+		t.Fatal(err)
+	}
+	j = js.applies(spec, lead, false)
+	js.end(docs.Agent.Pane, TaskDone, "ok")
+	js.next(j.Tasks[0].Agent.Pane, "")
+	if plan, err := js.Plan(spec, lead, false); err != nil || plan.Changes() {
+		t.Errorf("the same again: %+v, %v", plan, err)
+	}
+}
+
+func TestATaskGivenAgainIsStillTheOneInTheFile(t *testing.T) {
+	js := newJobsAt(t)
+	j := js.applies(export(), lead, true)
+	api, button := j.Tasks[1], j.Tasks[0]
+	js.Begin(api.ID, js.tick())
+	js.end(api.Agent.Pane, TaskDone, "ok")
+	js.Begin(button.ID, js.tick())
+	js.Stop(button.ID, "it was interrupted", js.tick())
+	again := js.give("button", button.Agent, "")
+	if again.Prompt != "do button" || !slices.Equal(again.After, button.After) {
+		t.Errorf("got %+v", again)
+	}
+	js.Begin(again.ID, js.tick())
+	if plan, err := js.Plan(export(), lead, false); err != nil || plan.Changes() {
+		t.Errorf("got %+v, %v", plan, err)
+	}
+}
+
+func TestATaskThatNeverBeganCanChange(t *testing.T) {
+	js := newJobsAt(t)
+	j := js.applies(export(), lead, true)
+	js.Closed(j.Tasks[0].Agent.Pane, js.tick())
+	if plan, err := js.Plan(export(), lead, false); err != nil || plan.Changes() {
+		t.Errorf("the same again: %+v, %v", plan, err)
+	}
+	changed := export()
+	changed.Tasks[0].Prompt = "add it on top"
+	button := js.applies(changed, lead, false).Tasks[0]
+	if button.State != TaskWaiting || button.Agent.Pane == 0 || button.Report != "" {
+		t.Errorf("got %+v", button)
 	}
 }

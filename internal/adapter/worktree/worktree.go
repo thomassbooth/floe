@@ -53,7 +53,7 @@ func Ensure(from, branch string) (Result, error) {
 			// Git keeps a deleted worktree listed. Forcing it once still
 			// refuses a locked one, which may be on a disk not mounted.
 			_, err := git(from, "worktree", "add", "--quiet", "--force", e.Path, branch)
-			return Result{Path: e.Path, Created: true}, err
+			return Result{Path: e.Path, Created: err == nil}, err
 		}
 		return Result{Path: e.Path}, nil
 	}
@@ -61,13 +61,15 @@ func Ensure(from, branch string) (Result, error) {
 	if _, err := os.Stat(path); err == nil {
 		return Result{}, fmt.Errorf("%s already exists but is not a worktree of branch %s; move it away or pick another branch", path, branch)
 	}
-	res := Result{Path: path, Created: true}
+	// If git fails, what is there may be another's, who was quicker.
+	res := Result{Path: path}
 	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		_, err = git(from, "worktree", "add", path, branch)
+		res.Created = err == nil
 		return res, err
 	}
-	res.NewBranch = true
 	_, err = git(from, "worktree", "add", "-b", branch, path)
+	res.Created, res.NewBranch = err == nil, err == nil
 	return res, err
 }
 

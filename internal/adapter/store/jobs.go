@@ -52,6 +52,7 @@ type (
 		Begun  time.Time       `json:"begun,omitzero"`
 		Report string          `json:"report,omitempty"`
 		// The rest are of a task from a job file. Retry is missing if that left it out.
+		Filed    string   `json:"filed,omitempty"`
 		Command  []string `json:"command,omitempty"`
 		Worktree string   `json:"worktree,omitempty"`
 		Dir      string   `json:"dir,omitempty"`
@@ -103,7 +104,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
-		Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
+		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
 	}, err
 }
 
@@ -161,7 +162,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
-				Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

@@ -12,12 +12,14 @@ import (
 
 // JobPlan is what applying a JobSpec comes to, worked out before anything is done.
 type JobPlan struct {
-	// Job is the open one that is updated, or 0 if a new one begins.
+	// Job is the one that is updated, or 0 if a new one begins.
 	Job JobID
 	// Dir is that job's folder, or "".
 	Dir string
 	// Leader is set if the spec's leader is to be opened.
 	Leader bool
+	// Lead is set if whoever applies the spec takes over from a leader that is gone.
+	Lead bool
 	// Added and Changed name tasks of the spec, and Moved those of Changed that need
 	// another agent than the one opened for them.
 	Added, Changed, Moved []string
@@ -35,7 +37,7 @@ func (p JobPlan) Opens() []string { return slices.Concat(p.Added, p.Moved) }
 
 // Changes reports whether there is anything to do.
 func (p JobPlan) Changes() bool {
-	return p.Job == 0 || p.Leader || p.Reworded || len(p.Added)+len(p.Changed) > 0
+	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || len(p.Added)+len(p.Changed) > 0
 }
 
 // Seat is an agent that was opened for a job, and the folder that it works in.
@@ -69,20 +71,22 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	if own, ok := js.working(from.Pane); ok && !from.IsUser() {
 		return JobPlan{}, fmt.Errorf("an agent cannot apply a job while it works on a task, which is %q: do it yourself, or say what is missing with floe task stuck", own.Name)
 	}
-	job, open := js.openJob(spec.Name)
-	if !open {
+	job, there := js.named(spec.Name)
+	if !there {
 		plan := JobPlan{Leader: !lead && len(spec.Leader) > 0}
 		for _, t := range spec.Tasks {
 			plan.Added = append(plan.Added, t.Name)
 		}
 		return plan, nil
 	}
-	if !from.IsUser() && !js.sameParty(job.Leader, from) {
-		return JobPlan{}, fmt.Errorf("there is a job %q already that is not done, and only its leader or the user can change it: pick another name", spec.Name)
+	takeOver := lead && job.Orphaned()
+	if !from.IsUser() && !js.sameParty(job.Leader, from) && !takeOver {
+		return JobPlan{}, fmt.Errorf("there is a job %q already, and only its leader or the user can change it: pick another name", spec.Name)
 	}
 	plan := JobPlan{
 		Job: job.ID, Dir: job.Dir,
 		Leader: job.Leader.IsUser() && len(spec.Leader) > 0,
+		Lead:   takeOver,
 		// A leader who plans the tasks may not think of the check, which so stays.
 		Reworded: CleanAnswer(spec.Goal) != job.Goal || spec.Check != "" && spec.Check != job.Check,
 	}
@@ -97,11 +101,12 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		switch {
 		case len(fields) == 0:
 			continue
-		case t.State != TaskWaiting:
-			refused = append(refused, fmt.Errorf("the task %q is %s, so its %s cannot change any more: put back what it was, which floe task show %s prints, and add a task for what is new",
+		case !t.changeable():
+			refused = append(refused, fmt.Errorf("the task %q is %s, so its %s cannot change any more: put back what it was, which floe task show %s prints, and add a task under another name for what is new",
 				t.Name, t.State, strings.Join(fields, " and "), shellQuote(t.Name)))
 			continue
-		case slices.Contains(fields, "agent") || slices.Contains(fields, "worktree"):
+		// What stopped lost its agent, or has none that can be told from another.
+		case t.State == TaskStopped || slices.Contains(fields, "agent") || slices.Contains(fields, "worktree"):
 			plan.Moved = append(plan.Moved, t.Name)
 		}
 		plan.Changed = append(plan.Changed, t.Name)
@@ -117,13 +122,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	return plan, nil
 }
 
-// openJob finds a job that was given that name and is not all done.
-func (js *Jobs) openJob(name string) (Job, bool) {
+// named finds the job that was given that name, done or not.
+func (js *Jobs) named(name string) (Job, bool) {
 	for _, j := range slices.Backward(js.jobs) {
 		if j.Name == name {
-			if j = js.whole(j); !j.AllDone() {
-				return j, true
-			}
+			return js.whole(j), true
 		}
 	}
 	return Job{}, false
@@ -139,6 +142,11 @@ func (js *Jobs) taskIn(job JobID, name string) (Task, bool) {
 	return Task{}, false
 }
 
+// changeable reports whether the task's agent has yet to be given it.
+func (t Task) changeable() bool {
+	return t.State == TaskWaiting || t.State == TaskStopped && t.Begun.IsZero()
+}
+
 // differs names the fields of a job file in which a task is not as spec has it. What
 // starts the agent of a task given by hand is not known, and so not compared.
 func (js *Jobs) differs(t Task, spec TaskSpec) []string {
@@ -149,7 +157,7 @@ func (js *Jobs) differs(t Task, spec TaskSpec) []string {
 		}
 	}
 	add("agent", t.Command != nil && !slices.Equal(t.Command, spec.Agent))
-	add("prompt", t.Prompt != CleanAnswer(spec.Prompt))
+	add("prompt", cmp.Or(t.Filed, t.Prompt) != CleanAnswer(spec.Prompt))
 	add("after", !js.comesAfter(t, spec.After))
 	add("check", t.Check != spec.Check)
 	add("retry", t.Retry.Max() != spec.Retry.Max())
@@ -158,7 +166,8 @@ func (js *Jobs) differs(t Task, spec TaskSpec) []string {
 }
 
 // comesAfter reports whether a task waits for those names and no others. One that was
-// dropped since it was done has no name to compare, but counts.
+// dropped since has no name to compare. That is no reason to refuse a task that has
+// begun, but one that has not is to wait for what takes its place.
 func (js *Jobs) comesAfter(t Task, names []string) bool {
 	rest := make(map[string]bool, len(names))
 	for _, name := range names {
@@ -175,7 +184,10 @@ func (js *Jobs) comesAfter(t Task, names []string) bool {
 			delete(rest, first.Name)
 		}
 	}
-	return len(rest) == gone
+	if t.changeable() {
+		return len(rest)+gone == 0
+	}
+	return len(rest) <= gone
 }
 
 // Apply does what Plan said, all of it or nothing, with the agents opened for it.
@@ -205,8 +217,14 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, now time
 	job := &js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == id })]
 	job.Goal = CleanAnswer(spec.Goal)
 	job.Check = cmp.Or(spec.Check, job.Check)
-	if plan.Leader {
+	switch {
+	case plan.Leader:
 		job.Leader = seats.Leader.Agent
+	case plan.Lead:
+		job.Leader = from
+	}
+	if len(plan.Added) > 0 {
+		job.Told = false
 	}
 	for _, ts := range spec.Tasks {
 		if slices.Contains(plan.Added, ts.Name) {
@@ -221,7 +239,10 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, now time
 		}
 		found, _ := js.taskIn(id, ts.Name)
 		t := js.at(found.ID)
-		t.Prompt, t.Check, t.Retry = CleanAnswer(ts.Prompt), ts.Check, ts.Retry
+		if t.State == TaskStopped {
+			t.to(TaskWaiting, "", now)
+		}
+		t.Prompt, t.Filed, t.Check, t.Retry = CleanAnswer(ts.Prompt), "", ts.Check, ts.Retry
 		t.After = nil
 		for _, name := range ts.After {
 			if first, _ := js.taskIn(id, name); !slices.Contains(t.After, first.ID) {

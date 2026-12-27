@@ -90,7 +90,7 @@ Do not wait for them: end your turn, and floe tells you when a task is done, stu
 func (j Job) Outcome() string {
 	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d. Its goal is:
 %s
-Judge whether that is met, and report to the user. If something is missing, run floe job apply --lead with a file that has only the tasks for that.`,
+Judge whether that is met, and report to the user. If something is missing, add a task for it under a new name to the job's file and run floe job apply again: what is done stays done.`,
 		j.Name, j.Done(), len(j.Tasks), j.Goal)
 }
 

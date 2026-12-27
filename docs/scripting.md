@@ -181,7 +181,7 @@ With a [job file](jobs.md) you say it all at once: the goal, the tasks, what com
 what and which agents do them. floe opens the agents and hands out the tasks:
 
 ```sh
-floe job apply export.yaml         # begin it, or update it if it is not done
+floe job apply export.yaml         # begin it, or update the one of that name
 floe job apply export.yaml --lead  # the agent that runs this leads the job
 ```
 

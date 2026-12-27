@@ -421,7 +421,7 @@ type GiveTask struct {
 	From   PaneID
 }
 
-// ApplyJob begins the job that Spec describes, or updates the open one of that name,
+// ApplyJob begins the job that Spec describes, or updates the one of that name,
 // as Jobs.Plan says: all of it or nothing. It opens a window for each agent that it
 // takes, behind the focused one, and answers once their programs run.
 type ApplyJob struct {
