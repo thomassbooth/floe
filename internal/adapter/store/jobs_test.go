@@ -70,7 +70,7 @@ func TestJobsThatMakeNoSenseAreKeptAside(t *testing.T) {
 	}
 }
 
-// The file is as floe 0.23 wrote it.
+// The file is as floe 0.25 wrote it.
 func TestJobsOfAnOlderFloeAreKeptWithTheirReports(t *testing.T) {
 	dir := t.TempDir()
 	saved := `{"version": 1, "jobs": [

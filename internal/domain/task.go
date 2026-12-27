@@ -118,6 +118,3 @@ func (t Task) Status() string {
 
 // ErrTaskDropped ends a wait for a task that is no more.
 var ErrTaskDropped = errors.New("the task was dropped")
-
-// ErrNoTask is for a name that no task has.
-var ErrNoTask = errors.New("there is no task")

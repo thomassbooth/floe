@@ -188,7 +188,8 @@ floe job drop export               # forget it and its tasks
 has a goal, each agent is told it along with its task.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,
-`wait` and `drop` take the name of a task where no job has that name.
+`wait` and `drop` also take the name of a task. If a job and a task go by the same name, that
+means the task, unless the job was given its name and does not only go by its leader's window.
 
 ### What agents do
 

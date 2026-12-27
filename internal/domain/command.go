@@ -447,8 +447,8 @@ type DropTask struct {
 // ListJobs asks for every job there is.
 type ListJobs struct{}
 
-// ShowJob is ShowTask for a whole job, and Wait holds it back until Job.Ended. If no
-// job has that name but a task does, it is about that: a task was once called a job.
+// ShowJob is ShowTask for a whole job, and Wait holds it back until Job.Ended. It
+// can be about a task instead, as Jobs.FindEither says.
 type ShowJob struct {
 	Name string
 	Wait bool

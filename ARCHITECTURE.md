@@ -853,7 +853,7 @@ the end of a turn said, so it holds for any harness.
 - Which tasks belong together is stored and not worked out. `Jobs.home` picks the job when a
   task is given: the open one that its giver leads, or a new one. A job begun that way
   has no name of its own, and `Job.Title` is what its leader's window is called now.
-  What a leader gives once all of that is settled is something new. A job with a name
+  What a leader gives once all of that is settled is something new, unless a task from before comes back (`Jobs.regroup`). A job with a name
   also stays without tasks, and keeps a task that is given again.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
@@ -872,15 +872,15 @@ the end of a turn said, so it holds for any harness.
   again after a restart by its session and number, as those are kept, so an agent
   whose conversation is brought back can still end its task. All that
   were not done have stopped, also those that were stuck, so nothing is typed for
-  tasks from before a restart. `store/jobs_v1.go` reads the file of floe up to 0.23, where
+  tasks from before a restart. `store/jobs_v1.go` reads the file of floe up to 0.25, where
   a task was a job, and puts together what belonged together.
 - floe's own text would send what someone has written in the agent's window along
   with it. `activityService` notes text that was typed and not sent, and `free` keeps
   away from it for `draftGrace`.
 - `ShowTask` with `Wait` is answered once the task is over or stuck. If the agent that gave
-  the task waited, it is not told again. `ShowJob` is the same for a whole job, and as
-  `DropJob` is about the task of that name if there is no such job, for agents that learnt
-  floe when a task was called a job.
+  the task waited, it is not told again. `ShowJob` is the same for a whole job. It and
+  `DropJob` can be about a task, for agents that learnt floe when a task was called a job:
+  `Jobs.FindEither` says which a name means.
 
 ### The model of agents
 

@@ -29,15 +29,17 @@ Commands:
   wait JOB [--timeout D]
         wait until every task of a job is done and print their reports.
         Exits as soon as a task is stuck, with 4, or has stopped, with 5,
-        with why on stderr, and with 3 if the job was dropped
+        with why on stderr, and with 3 if the job was dropped. Give such a
+        task again under the same name, or drop it, to wait for the rest
   drop JOB
         forget a job and its tasks. Their agents are not told, and go on
         with what they have begun
   help  show this help
 
 A task was once called a job, so give, done and stuck still work here as they
-do for floe task, with --job for its --task. Where no job is called JOB, show,
-wait and drop take the task of that name.
+do for floe task, with --job for its --task. If a task is called JOB, show, wait
+and drop take that, unless a job was given that name, rather than its leader's
+window.
 
 ` + exitCodesHelp + `
 `

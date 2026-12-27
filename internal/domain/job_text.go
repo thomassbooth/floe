@@ -76,13 +76,13 @@ func (js *Jobs) Tidings(news []Task) string {
 			}
 		}
 	}
-	var told []JobID
-	for _, t := range news {
-		job, ok := js.Job(t.Job)
-		if !ok || slices.Contains(told, job.ID) {
+	for _, job := range js.List() {
+		in := func(id JobID) bool { return slices.ContainsFunc(news, func(t Task) bool { return t.Job == id }) }
+		// Of the jobs without a name, which it cannot tell apart, only the newest.
+		later := slices.ContainsFunc(js.jobs, func(o Job) bool { return o.Name == "" && o.ID > job.ID && in(o.ID) })
+		if !in(job.ID) || job.Name == "" && later {
 			continue
 		}
-		told = append(told, job.ID)
 		which := "tasks you gave"
 		if job.Name != "" {
 			which = fmt.Sprintf("tasks of the job %q", job.Name)

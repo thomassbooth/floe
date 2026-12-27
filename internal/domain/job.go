@@ -358,7 +358,7 @@ func (js *Jobs) Find(name string, from PaneID) (Task, error) {
 		}
 	}
 	if best.ID == 0 {
-		return Task{}, fmt.Errorf("%w %q: floe task list shows those there are", ErrNoTask, name)
+		return Task{}, fmt.Errorf("there is no task %q: floe task list shows those there are", name)
 	}
 	return best, nil
 }
@@ -442,9 +442,40 @@ func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string,
 	if err != nil {
 		return Task{}, err
 	}
+	js.regroup(own)
 	t := js.at(own.ID)
 	t.to(state, report, now)
 	return *t, nil
+}
+
+// regroup has a task that comes back after its job was settled join what its leader
+// gave since, as they belong together again. A job with a name keeps its tasks.
+func (js *Jobs) regroup(t Task) {
+	from, ok := js.Job(t.Job)
+	if !ok || from.Name != "" {
+		return
+	}
+	for _, j := range slices.Backward(js.jobs) {
+		if j.ID <= from.ID {
+			return
+		}
+		if j.Name != "" || j.Leader != from.Leader {
+			continue
+		}
+		// All that began between the two is part of it as well.
+		for _, old := range slices.Clone(js.jobs) {
+			if old.Name != "" || old.Leader != j.Leader || old.ID < from.ID || old.ID >= j.ID {
+				continue
+			}
+			for i := range js.tasks {
+				if js.tasks[i].Job == old.ID {
+					js.tasks[i].Job = j.ID
+				}
+			}
+			js.removeJob(old.ID)
+		}
+		return
+	}
 }
 
 // meant finds the task that the agent in pane says something of.
@@ -504,11 +535,14 @@ func (js *Jobs) removeJob(id JobID) {
 	js.jobs = slices.DeleteFunc(js.jobs, func(j Job) bool { return j.ID == id })
 }
 
-// FindJob returns the newest job with that title, first of those that the agent
-// in pane from leads, then of those that it has a task in.
+// FindJob returns the newest job with that title, first of those with that as their
+// name, then of those that the agent in pane from leads, then of those that it has a
+// task in.
 func (js *Jobs) FindJob(name string, from PaneID) (Job, error) {
 	near := func(j Job) int {
 		switch {
+		case j.Name != "":
+			return 3
 		case from == 0:
 			return 0
 		case j.Leader.Pane == from:
@@ -530,6 +564,20 @@ func (js *Jobs) FindJob(name string, from PaneID) (Job, error) {
 	return best, nil
 }
 
+// FindEither is for a name that may be a task's, as a task was once called a job. A
+// job with a name of its own comes first, then a task, and then a job that only goes by
+// what its leader's window is called, which is often what a task in it is called too.
+func (js *Jobs) FindEither(name string, from PaneID) (Job, *Task, error) {
+	j, err := js.FindJob(name, from)
+	if err == nil && j.Name != "" {
+		return j, nil, nil
+	}
+	if t, noTask := js.Find(name, from); noTask == nil {
+		return Job{}, &t, nil
+	}
+	return j, nil, err
+}
+
 // DropJob forgets a job and its tasks. An agent can drop only those it leads.
 func (js *Jobs) DropJob(name string, from Party) (Job, error) {
 	j, err := js.FindJob(name, from.Pane)
@@ -538,6 +586,11 @@ func (js *Jobs) DropJob(name string, from Party) (Job, error) {
 	}
 	if !from.IsUser() && !js.sameParty(j.Leader, from) {
 		return Job{}, fmt.Errorf("only its leader or the user can drop the job %q", name)
+	}
+	if from.IsUser() && slices.ContainsFunc(js.jobs, func(o Job) bool {
+		return j.Name == "" && o.Name == "" && o.Title() == name && o.Leader != j.Leader
+	}) {
+		return Job{}, fmt.Errorf("several agents lead a job called %q, after their windows: rename a window to tell them apart", name)
 	}
 	for _, t := range j.Tasks {
 		if o, waits := js.waiter(t, j.ID); waits {
@@ -611,7 +664,8 @@ func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	}
 }
 
-// prune forgets the oldest tasks that are over and that nothing waits for.
+// prune forgets the oldest tasks that are over and that nothing waits for, and any
+// job whose last task that was.
 func (js *Jobs) prune() {
 	for i := 0; len(js.tasks) > maxTasks && i < len(js.tasks); {
 		t := js.tasks[i]

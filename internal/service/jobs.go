@@ -168,14 +168,10 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 	case domain.DropJob:
 		s.list() // brings the names up to date
 		from := s.giver(c.From)
-		j, err := s.jobs.DropJob(c.Name, from)
-		if errors.Is(err, domain.ErrNoJob) {
-			t, noTask := s.jobs.Drop(c.Name, from)
-			if errors.Is(noTask, domain.ErrNoTask) {
-				return domain.Result{Err: err}
-			}
-			return one(t, noTask)
+		if _, t, _ := s.jobs.FindEither(c.Name, from.Pane); t != nil {
+			return one(s.jobs.Drop(c.Name, from))
 		}
+		j, err := s.jobs.DropJob(c.Name, from)
 		if err != nil {
 			return domain.Result{Err: err}
 		}
@@ -214,12 +210,10 @@ func (s *jobService) show(client domain.ClientID, c domain.ShowTask, reply func(
 
 func (s *jobService) showJob(client domain.ClientID, c domain.ShowJob, reply func(domain.Result)) {
 	s.list()
-	j, err := s.jobs.FindJob(c.Name, c.From)
-	if errors.Is(err, domain.ErrNoJob) {
-		if _, noTask := s.jobs.Find(c.Name, c.From); noTask == nil {
-			s.show(client, domain.ShowTask(c), reply)
-			return
-		}
+	j, t, err := s.jobs.FindEither(c.Name, c.From)
+	if t != nil {
+		s.show(client, domain.ShowTask(c), reply)
+		return
 	}
 	if err != nil {
 		reply(domain.Result{Err: err})

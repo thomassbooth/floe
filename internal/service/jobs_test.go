@@ -548,3 +548,16 @@ func TestADroppedJobEndsTheWaitForIt(t *testing.T) {
 		t.Fatalf("got %v", r.Err)
 	}
 }
+
+func TestDroppingATaskCalledAsAWindowLeavesThatWindowsJob(t *testing.T) {
+	_, c := crew(t)
+	c.must(domain.Scripted{Pane: 1, Command: domain.RenameWindow{Name: "api"}})
+	c.must(domain.GiveTask{Pane: 2, Name: "sub", Prompt: "x", From: 1})
+	c.must(domain.GiveTask{Pane: 1, Name: "api", Prompt: "build it"})
+	if r := c.must(domain.DropJob{Name: "api"}); r.Task == nil || r.Task.Name != "api" {
+		t.Fatalf("got %+v", r)
+	}
+	if j := c.task("sub"); j.Name != "sub" {
+		t.Fatalf("got %+v", j)
+	}
+}

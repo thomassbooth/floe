@@ -501,3 +501,87 @@ func TestHowAJobIsDoing(t *testing.T) {
 		}
 	}
 }
+
+func TestATaskThatComesBackJoinsWhatItsLeaderGaveSince(t *testing.T) {
+	for _, state := range []TaskState{TaskDone, TaskStuck} {
+		js := newJobsAt(t)
+		for i, name := range []string{"api", "docs", "tests"} {
+			pane := PaneID(10 + i)
+			js.Begin(js.give(name, Party{Pane: pane, Name: name}, "").ID, js.tick())
+			js.Stop(TaskID(i+1), "it was interrupted", js.tick())
+			for _, n := range js.News(lead.Pane) {
+				js.Hear(n.ID, n.Since)
+			}
+		}
+		js.give("button", css, "")
+		if n := len(js.List()); n != 4 {
+			t.Fatalf("%d jobs", n)
+		}
+		js.end(11, state, "after all")
+		got := js.List()
+		if len(got) != 2 || len(got[0].Tasks) != 1 || len(got[1].Tasks) != 3 || got[1].Tasks[0].Name != "docs" {
+			t.Errorf("%s: %+v", state, got)
+		}
+	}
+}
+
+func TestAStuckTaskGivenAgainStaysInItsJob(t *testing.T) {
+	js := newJobsAt(t)
+	js.Begin(js.give("api", server, "").ID, js.tick())
+	js.give("button", css, "api")
+	js.end(server.Pane, TaskDone, "ok")
+	js.Begin(2, js.tick())
+	js.end(css.Pane, TaskStuck, "which toolbar?")
+	js.give("button", css, "")
+	if got := js.List(); len(got) != 1 || len(got[0].Tasks) != 2 || got[0].Done() != 1 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestNewsOfTwoJobsCountsOnlyTheNewest(t *testing.T) {
+	js := newJobsAt(t)
+	for i, to := range []Party{server, css} {
+		js.Begin(js.give(to.Name, to, "").ID, js.tick())
+		js.end(to.Pane, TaskDone, "ok")
+		if n := len(js.List()); n != i+1 {
+			t.Fatalf("%d jobs", n)
+		}
+	}
+	if told := js.Tidings(js.News(lead.Pane)); strings.Count(told, "1 of the 1 tasks") != 1 {
+		t.Errorf("the lead is told:\n%s", told)
+	}
+}
+
+func TestATaskIsMeantBeforeAJobThatOnlyGoesByAWindow(t *testing.T) {
+	js := newJobsAt(t)
+	if _, err := js.Give(Task{Name: "sub", Prompt: "x", Agent: css}, Party{Pane: 9, Name: "api"}, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if j, task, err := js.FindEither("api", 0); err != nil || task != nil || j.ID != 1 {
+		t.Errorf("got %+v, %+v, %v", j, task, err)
+	}
+	js.give("api", server, "")
+	if _, task, _ := js.FindEither("api", 0); task == nil || task.Name != "api" {
+		t.Errorf("got %+v", task)
+	}
+	js = planned(t)
+	js.give("csv-export", server, "")
+	if j, task, _ := js.FindEither("csv-export", 0); task != nil || j.Name != "csv-export" {
+		t.Errorf("got %+v, %+v", j, task)
+	}
+}
+
+func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
+	js := newJobsAt(t)
+	js.give("api", server, "")
+	other := Party{Pane: 9, Name: lead.Name}
+	if _, err := js.Give(Task{Name: "docs", Prompt: "x", Agent: css}, other, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.DropJob(lead.Name, Party{}); err == nil || !strings.Contains(err.Error(), "several agents") {
+		t.Errorf("got %v", err)
+	}
+	if j, err := js.DropJob(lead.Name, lead); err != nil || j.ID != 1 {
+		t.Errorf("its leader dropped %d, %v", j.ID, err)
+	}
+}
