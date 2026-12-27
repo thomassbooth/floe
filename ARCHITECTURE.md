@@ -79,6 +79,7 @@ flowchart TB
         release["<b>release</b><br/>downloads of floe"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b>"]
+        jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
         process["<b>process</b>"]
         profile["<b>profile</b>"]
     end
@@ -113,6 +114,7 @@ flowchart TB
     terminal --> agentscreen & domain & harness & observed & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
+    jobfile --> domain
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
@@ -132,7 +134,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -146,7 +148,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, job files, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -1838,6 +1840,7 @@ either of them.
 | Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |
 | A setting in `floe.conf` | `adapter/settings/config.go` to read it and `Files.Load` in `adapter/settings/files.go` to fill in its default, which `openConfig` in `cmd/floe/config.go` picks. Then `ui.Config` and `useConfig` in `adapter/ui/config.go`, which applies it again whenever the file changes |
+| A field in a job file | `domain/jobspec.go`, with what can be wrong with it in `Validate`, then `adapter/jobfile/jobfile.go` to read it and the tables in `docs/jobs.md` |
 | An agent floe recognises | `internal/harness`: its name, its product's name and the names its program goes by. Then only [the tables](#what-floe-knows-of-a-harness) it has something for, and the tables in `docs/coding-agents.md` and `README.md`, which a failing test prints |
 | How an agent's screen looks when blocked, working or idle | its `screen_*.go` in `agentscreen`, which its entry in `agents` in `agents.go` names, with test screens beside it |
 | What an agent says in its title | A reader in `agentscreen/agent_title.go`, as `title` in its entry in `agents` |

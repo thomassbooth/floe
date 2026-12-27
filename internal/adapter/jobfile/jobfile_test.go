@@ -1,0 +1,230 @@
+package jobfile
+
+import (
+	"errors"
+	"os"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/iotest"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+func TestRead(t *testing.T) {
+	tests := map[string]struct {
+		file string
+		want domain.JobSpec
+	}{
+		"everything": {`
+job: csv-export                      # the name
+goal: People can download any report as CSV
+leader: claude --model opus
+check: make test
+tasks:
+  zebra:
+    agent: codex -c 'model="a b"'
+    prompt: |
+      Add GET /export to the API: with tests.
+
+      It fixes #12.
+    check: go test ./api/...
+    retry: 0
+    worktree: csv-api
+  api:
+    agent: claude
+    after: [zebra]
+    prompt: "Add a button # and more"
+    retry: 5
+  "1.0":
+    agent: pi
+    after:
+      - api
+      - zebra
+    prompt: yes
+`, domain.JobSpec{
+			Name: "csv-export", Goal: "People can download any report as CSV",
+			Leader: []string{"claude", "--model", "opus"}, Check: "make test",
+			Tasks: []domain.TaskSpec{
+				{
+					Name: "zebra", Agent: []string{"codex", "-c", `model="a b"`},
+					Prompt: "Add GET /export to the API: with tests.\n\nIt fixes #12.",
+					Check:  "go test ./api/...", Retry: domain.Retry{Set: true}, Worktree: "csv-api",
+				},
+				{Name: "api", Agent: []string{"claude"}, After: []string{"zebra"}, Prompt: "Add a button # and more", Retry: domain.Retry{Set: true, Times: 5}},
+				{Name: "1.0", Agent: []string{"pi"}, After: []string{"api", "zebra"}, Prompt: "yes"},
+			},
+		}},
+		"only a leader": {"---\njob: a\ngoal: b\nleader: claude\n...\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
+		"windows lines": {"\ufeffjob: a\r\ngoal: b\r\nleader: claude\r\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
+		"after nobody": {"job: a\ngoal: b\ntasks: {c: {agent: d, prompt: e, after: []}}", domain.JobSpec{
+			Name: "a", Goal: "b", Tasks: []domain.TaskSpec{{Name: "c", Agent: []string{"d"}, Prompt: "e"}},
+		}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := Read(strings.NewReader(tt.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got  %+v\nwant %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReadSaysWhereAndWhatIsWrong(t *testing.T) {
+	const head = "job: a\ngoal: b\n"
+	const task = head + "tasks:\n  c:\n    agent: d\n    prompt: e\n"
+	tests := map[string]struct {
+		file string
+		// want is the start of each line of the error, and a part of it after " ... ".
+		want []string
+	}{
+		"empty":                 {"", []string{"line 1: the file is empty"}},
+		"only a comment":        {"# later\n", []string{"line 1: the file is empty"}},
+		"no fields":             {"just words\n", []string{"line 1: the job has to be written as fields"}},
+		"only a job":            {"\n\njob: a\n", []string{"line 3: the job's goal is missing", "line 3: the job has no tasks and no leader"}},
+		"unknown field":         {head + "leader: c\nlead: d\n", []string{`line 4: the job cannot have "lead": use only job, goal`}},
+		"unknown field of task": {task + "    retries: 3\n", []string{`line 7: the task "c" cannot have "retries": use only agent`}},
+		"repeated field":        {head + "leader: c\ngoal: d\n", []string{`line 4: "goal" is here twice, first on line 2`}},
+		"repeated task":         {task + "  c:\n    agent: d\n", []string{`line 7: "c" is here twice, first on line 4`}},
+		"two documents":         {head + "leader: c\n---\njob: d\n", []string{"line 4: a second document"}},
+		"task without fields":   {head + "tasks:\n  c:\n  d: do it\n", []string{`line 4: the task "c" has to be`, `line 5: the task "d" has to be`}},
+		"list of tasks":         {head + "tasks:\n  - agent: d\n", []string{"line 4: tasks has to hold a name"}},
+		"no tasks after all":    {head + "leader: c\ntasks:\n", []string{"line 4: tasks has to hold a name"}},
+		"missing in a task":     {head + "tasks:\n  c:\n    check: d\n", []string{`line 4: the task "c"'s agent is missing`, `line 4: the task "c"'s prompt is missing`}},
+		"given but empty":       {task + "    check:\n    worktree: ''\n", []string{"line 7: check is empty", "line 8: worktree is empty"}},
+		"text is a list":        {head + "leader: [c, d]\n", []string{"line 3: leader has to be text"}},
+		"after is no list":      {task + "    after: c\n", []string{"line 7: after has to be a list"}},
+		"after nothing":         {task + "    after: [x]\n", []string{`line 7: the task "c" comes after "x"`}},
+		"circle":                {task + "    after: [f]\n  f:\n    agent: g\n    prompt: h\n    after: [c]\n", []string{`line 7: these tasks wait for each other`}},
+		"negative retry":        {task + "    retry: -1\n", []string{`line 7: the task "c"'s retry is -1`}},
+		"retry in words":        {task + "    retry: never\n", []string{`line 7: retry is "never"`}},
+		"half a retry":          {task + "    retry: 1.5\n", []string{`line 7: retry is "1.5"`}},
+		"long name":             {"job: " + strings.Repeat("a", 41) + "\ngoal: b\nleader: c\n", []string{"line 1: the name"}},
+		"lost to a comment":     {head + "leader: c\ncheck: Fix issue #12\n", []string{`line 4: check ends at the " #"`}},
+		"alias":                 {"job: &x a\ngoal: *x\nleader: c\n", []string{"line 2: goal uses a *"}},
+		"type":                  {"job: a\ngoal: !!binary aGk=\nleader: c\n", []string{"line 2: goal uses a *"}},
+		"key that is a list":    {head + "leader: c\n? [d]\n: e\n", []string{"line 4: the name of a field"}},
+		"open quote":            {"job: a\ngoal: 'b\nleader: c\n\n", []string{"line 2: a quote that opens here"}},
+		"open quote of command": {head + "leader: c 'd\n", []string{"line 3: leader has a ' that is never closed"}},
+		"for a shell":           {head + "leader: cd x && claude\n", []string{"line 3: leader has a &"}},
+		"colon in a text":       {"job: a\ngoal: fix: b\nleader: c\n", []string{`line 2: a ": " is where`}},
+		"tab":                   {head + "tasks:\n\tc:\n", []string{"line 4: a tab"}},
+		"no colon":              {"job: a\ngoal\nleader: c\n", []string{`line 2: there is no ":"`}},
+		"backslash":             {"job: a\ngoal: \"\\q\"\n", []string{"line 2: a backslash"}},
+		"star":                  {"job: a\ngoal: *all\n", []string{"line 2: a text that starts with *"}},
+		"backquote":             {"job: a\ngoal: `b`\n", []string{"line 2: a text cannot start"}},
+		"open list":             {task + "    after: [c\n    check: d\n", []string{"line 7: a [ or {"}},
+		"text after a quote":    {"job: a\ngoal: \"b\" c\n", []string{"line 2: this does not line up"}},
+		"odd indent":            {"job: a\ntasks:\n  c:\n    agent: d\n   prompt: e\n", []string{"line 5: this does not line up"}},
+		"control character":     {"job: a\ngoal: \x1b[31m\n", []string{"line 2: there is a control character here (U+001B)"}},
+		"escaped control":       {"job: a\ngoal: \"\\e[31m\"\nleader: c\n", []string{"line 2: the job's goal has control characters"}},
+		"not UTF-8":             {"job: a\ngoal: \xff\n", []string{"line 2: this is not UTF-8"}},
+		"too big":               {"job: a\n#" + strings.Repeat("x", maxSize), []string{"line 2: the file is over 1024 KiB"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			spec, err := Read(strings.NewReader(tt.file))
+			if err == nil {
+				t.Fatalf("it reads as %+v", spec)
+			}
+			got := strings.Split(err.Error(), "\n")
+			ok := len(got) == len(tt.want)
+			for i := range got {
+				ok = ok && strings.HasPrefix(got[i], tt.want[i])
+			}
+			if !ok {
+				t.Errorf("got:\n%s\nwant:\n%s", err, strings.Join(tt.want, "\n"))
+			}
+		})
+	}
+}
+
+func TestReadSaysThatTheInputFailed(t *testing.T) {
+	broken := errors.New("broken pipe")
+	if _, err := Read(iotest.ErrReader(broken)); !errors.Is(err, broken) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestSplitCommand(t *testing.T) {
+	tests := map[string][]string{
+		"":                       nil,
+		"  claude \t--model\n x": {"claude", "--model", "x"},
+		`a 'b "c"' "d 'e'"`:      {"a", `b "c"`, "d 'e'"},
+		`a b'c d'"e" ''`:         {"a", "bc de", ""},
+		`a b\ c \"`:              {"a", "b c", `"`},
+		`a "\"\\\$\n" '\n'`:      {"a", `"\$\n`, `\n`},
+		"a \\\n b":               {"a", "b"},
+		`a '$HOME|;' x~ --k=*`:   {"a", "$HOME|;", "x~", "--k=*"},
+	}
+	for line, want := range tests {
+		got, err := splitCommand(line)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %q, %v, want %q", line, got, err, want)
+		}
+	}
+	for _, line := range []string{`a "b`, `a 'b`, `a \`, "a | b", "a; b", "a $B", `a "$B"`, "~/bin/a", "a `b`", "a > b"} {
+		if got, err := splitCommand(line); err == nil {
+			t.Errorf("%s: got %q and no error", line, got)
+		}
+	}
+}
+
+func TestTheExamplesInTheDocsRead(t *testing.T) {
+	for _, file := range docExamples(t) {
+		if _, err := Read(strings.NewReader(file)); err != nil {
+			t.Errorf("%v\nin:\n%s", err, file)
+		}
+	}
+}
+
+func docExamples(t testing.TB) []string {
+	t.Helper()
+	docs, err := os.ReadFile("../../../docs/jobs.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, m := range regexp.MustCompile("(?s)```yaml\n(.*?)```").FindAllStringSubmatch(string(docs), -1) {
+		out = append(out, m[1])
+	}
+	if len(out) < 2 {
+		t.Fatalf("found %d examples", len(out))
+	}
+	return out
+}
+
+func FuzzRead(f *testing.F) {
+	for _, file := range docExamples(f) {
+		f.Add(file)
+	}
+	f.Add("job: &x a\ngoal: *x\n---\n? [a]\n: {b: !!c \"\\e\"}\n")
+	f.Add("tasks:\n  a: {agent: \"b 'c\", after: [a, d], retry: -1}\n  a:\n")
+	where := regexp.MustCompile(`^line (\d+): .`)
+	f.Fuzz(func(t *testing.T, file string) {
+		spec, err := Read(strings.NewReader(file))
+		if err == nil {
+			if wrong := spec.Validate(); len(wrong) > 0 {
+				t.Errorf("read a job with mistakes: %+v", wrong)
+			}
+			return
+		}
+		// Besides "\n", YAML ends lines at "\r" and at two of Unicode's.
+		lines := 1 + strings.Count(file, "\n") + strings.Count(file, "\r") + strings.Count(file, "\u2028") + strings.Count(file, "\u2029")
+		for _, text := range strings.Split(err.Error(), "\n") {
+			m := where.FindStringSubmatch(text)
+			if m == nil {
+				t.Fatalf("no line in %q", text)
+			}
+			if n, _ := strconv.Atoi(m[1]); n < 1 || n > lines {
+				t.Errorf("of %d lines: %s", lines, text)
+			}
+		}
+	})
+}
