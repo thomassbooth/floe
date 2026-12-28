@@ -90,6 +90,8 @@ type (
 		Base string `json:"base,omitempty"`
 		// First is the commit that the work in its worktree began from, if a task before it did.
 		First string `json:"first,omitempty"`
+		// Tip is the commit that its branch was at when floe found it done.
+		Tip string `json:"tip,omitempty"`
 	}
 	fileCriterion struct {
 		Name   string `json:"name,omitempty"`
@@ -205,7 +207,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
-		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First,
+		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 	}, err
 }
 
@@ -303,7 +305,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
-				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First,
+				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

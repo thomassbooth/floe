@@ -33,7 +33,7 @@ func TestJobsRoundTrip(t *testing.T) {
 				{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
 					Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
 					Tries: 2, Failure: domain.CheckFailure{How: "as it changed what it may not", Output: "e2e/a (frozen)", Scope: true},
-					Touches: []string{"api/**"}, Base: "c0ffee", First: "decaf",
+					Touches: []string{"api/**"}, Base: "c0ffee", First: "decaf", Tip: "f00d",
 					// Its window has closed, and its number may be another's by now.
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},

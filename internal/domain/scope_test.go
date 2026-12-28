@@ -78,7 +78,7 @@ func TestABreachNamesEachPathThatMayNotChangeAndWhy(t *testing.T) {
 		// What is frozen may not change, whatever a task touches.
 		{Scope{Frozen: []string{"**/*_test.go"}, Touches: []string{"api/**", "e2e/**", "Makefile"}}, "api/export_test.go (frozen)\ndocs/api.md (not in its touches)\ne2e/export_test.go (frozen)"},
 	} {
-		if got := tc.scope.Breach(changed, nil); got != tc.want {
+		if got := tc.scope.Breach(changed, nil, nil); got != tc.want {
 			t.Errorf("%+v: got %q, want %q", tc.scope, got, tc.want)
 		}
 	}
@@ -86,7 +86,7 @@ func TestABreachNamesEachPathThatMayNotChangeAndWhy(t *testing.T) {
 	for range 100 {
 		many = append(many, "e2e/x")
 	}
-	if got := (Scope{Frozen: []string{"e2e"}}).Breach(many, nil); strings.Count(got, "\n") != 40 || !strings.HasSuffix(got, "\nand 60 more") {
+	if got := (Scope{Frozen: []string{"e2e"}}).Breach(many, nil, nil); strings.Count(got, "\n") != 40 || !strings.HasSuffix(got, "\nand 60 more") {
 		t.Errorf("of many it says:\n%s", got)
 	}
 }
@@ -459,7 +459,7 @@ func TestALinkToAFolderMayNeverBeNewAsNobodyLooksBehindIt(t *testing.T) {
 		"e2e (a link to a folder, which floe does not look behind)":                                                                {Frozen: []string{"**/*_test.go"}, Touches: []string{"api/**"}},
 		"api/out (a link to a folder, which floe does not look behind)\ne2e (a link to a folder, which floe does not look behind)": {Frozen: []string{"**/*_test.go"}},
 	} {
-		if got := scope.Breach(changed, links[len(links)-strings.Count(want, "\n")-1:]); got != want {
+		if got := scope.Breach(changed, links[len(links)-strings.Count(want, "\n")-1:], nil); got != want {
 			t.Errorf("%+v: got %q", scope, got)
 		}
 	}
@@ -468,5 +468,121 @@ func TestALinkToAFolderMayNeverBeNewAsNobodyLooksBehindIt(t *testing.T) {
 	js.Scoped(TreeResult{ID: r.ID, Branch: onAPI, Paths: []string{"api/out"}, Links: []string{"api/out"}}, js.tick())
 	if got := js.named("api"); got.State != TaskWorking || got.Failure.Output != "api/out (a link to a folder, which floe does not look behind)" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+const onButton = "refs/heads/csv-button"
+
+// merging returns jobs in which api, which is held to nothing, is done with its branch
+// at the commit tip, or with floe unable to tell if that is "", and button, which comes
+// after it and touches only web, says that it is done too.
+func merging(t *testing.T, tip string, frozen ...string) *jobsAt {
+	t.Helper()
+	js := newJobsAt(t)
+	spec := export()
+	spec.Frozen = frozen
+	spec.Tasks[0].Worktree, spec.Tasks[0].Touches = "csv-button", []string{"web/**"}
+	job := js.applies(spec, lead, true)
+	button, api := job.Tasks[0], job.Tasks[1]
+	if !js.Ground(api.ID, TreeResult{Head: "a0", Branch: onAPI}, js.tick()) {
+		t.Fatal("api cannot begin")
+	}
+	js.Begin(api.ID, js.tick())
+	// floe looks at its worktree though nothing limits it, for where its branch is.
+	if got := js.says(api.Agent.Pane, "the endpoint"); got.State != TaskChecking || !got.Scoping {
+		t.Fatalf("api is not looked at: %+v", got)
+	}
+	answer := func(head string) {
+		t.Helper()
+		requests := js.ToScope()
+		if len(requests) != 1 || len(requests[0].Merged) != 0 {
+			t.Fatalf("floe asks %+v", requests)
+		}
+		r := TreeResult{ID: requests[0].ID, Head: head, Branch: onAPI, Paths: []string{"api/x.go", "e2e/x_test.go"}, Links: []string{"api/x.go"}}
+		switch {
+		case head == "":
+			r = TreeResult{ID: requests[0].ID, Err: "git is gone"}
+		// Then it is held to something itself, and has changed nothing.
+		case len(frozen) > 0:
+			r.Paths, r.Links = nil, nil
+		}
+		js.Scoped(r, js.tick())
+	}
+	answer("a1")
+	if got := js.named("api"); got.State != TaskChecking || got.Scoping || got.Tip != "" {
+		t.Fatalf("before its check: %+v", got)
+	}
+	js.checked(CheckFailure{})
+	answer(tip)
+	if got := js.named("api"); got.State != TaskDone || got.Tip != tip {
+		t.Fatalf("api is %+v", got)
+	}
+	if !js.Ground(button.ID, TreeResult{Head: "b0", Branch: onButton}, js.tick()) {
+		t.Fatal("button cannot begin")
+	}
+	js.Begin(button.ID, js.tick())
+	js.says(button.Agent.Pane, "the button")
+	return js
+}
+
+func TestWhatATaskMergesFromOneBeforeItIsNotChargedToIt(t *testing.T) {
+	changed := []string{"api/x.go", "docs/api.md", "web/b.js"}
+	for name, tc := range map[string]struct {
+		tip    string
+		frozen []string
+		merged []TreeMerged
+		want   string
+	}{
+		"as api's branch was when it was done": {"a2", nil, []TreeMerged{{"a2", []string{"web/b.js"}}}, ""},
+		"with a file of api's changed after the merge": {"a2", nil, []TreeMerged{{"a2", []string{"api/x.go", "web/b.js"}}},
+			"api/x.go (not in its touches)"},
+		"with git unable to tell of that commit": {"a2", nil, nil,
+			"api/x.go (not in its touches)\ndocs/api.md (not in its touches)"},
+		"with what is frozen changed, which holds whoever did": {"a2", []string{"docs/**"}, []TreeMerged{{"a2", []string{"web/b.js"}}},
+			"docs/api.md (frozen)"},
+		"when floe could not tell where api's branch was": {"", nil, nil,
+			"api/x.go (not in its touches)\ndocs/api.md (not in its touches)"},
+	} {
+		js := merging(t, tc.tip, tc.frozen...)
+		requests := js.ToScope()
+		want := []string{"a2"}
+		if tc.tip == "" {
+			want = nil
+		}
+		if len(requests) != 1 || requests[0].Commit != "b0" || !slices.Equal(requests[0].Merged, want) {
+			t.Fatalf("%s: floe asks %+v", name, requests)
+		}
+		js.Scoped(TreeResult{ID: requests[0].ID, Head: "b1", Branch: onButton, Paths: changed, Merged: tc.merged}, js.tick())
+		got := js.named("button")
+		if tc.want == "" && (got.State != TaskDone || got.Tip != "b1") || tc.want != "" && (got.State == TaskDone || got.Failure.Output != tc.want) {
+			t.Errorf("%s: button is %s, %q, want %q", name, got.State, got.Failure.Output, tc.want)
+		}
+	}
+}
+
+func TestOnlyTheTasksBeforeOneCountAsMerged(t *testing.T) {
+	js := newJobsAt(t)
+	spec := export()
+	spec.Tasks[0].Worktree, spec.Tasks[0].Touches = "csv-button", []string{"web/**"}
+	spec.Tasks = append(spec.Tasks,
+		TaskSpec{Name: "schema", Agent: []string{"agent"}, Prompt: "p", Worktree: "csv-schema"},
+		TaskSpec{Name: "docs", Agent: []string{"agent"}, Prompt: "p", Worktree: "csv-docs"})
+	spec.Tasks[1].After = []string{"schema"}
+	job := js.applies(spec, lead, true)
+	tips := map[string]string{"api": "a2", "schema": "s2", "docs": "d2"}
+	for i := range js.tasks {
+		if tip, ok := tips[js.tasks[i].Name]; ok {
+			js.tasks[i].State, js.tasks[i].Tip = TaskDone, tip
+		}
+	}
+	// Those before it and before them, and not one that it does not come after.
+	if got := js.merged(js.named("button")); !slices.Equal(got, []string{"a2", "s2"}) {
+		t.Fatalf("got %q of %+v", got, job.Tasks)
+	}
+	// A task that is given again is not done, and has no such commit any more.
+	api := js.named("api")
+	js.at(api.ID).to(TaskWorking, "", js.tick())
+	if got := js.merged(js.named("button")); !slices.Equal(got, []string{"s2"}) {
+		t.Fatalf("with api at work again: %q", got)
 	}
 }

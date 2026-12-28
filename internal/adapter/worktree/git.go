@@ -96,5 +96,14 @@ func answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 		}
 		out.FirstPaths = first.Paths
 	}
+	for _, commit := range r.Merged {
+		// A commit that git cannot tell of spares the task nothing, which costs it at most.
+		if merged, err := List(ctx, r.Dir, r.Repo, commit); err == nil {
+			out.Merged = append(out.Merged, domain.TreeMerged{Commit: commit, Paths: merged.Paths})
+		} else if ctx.Err() != nil {
+			out.Err = err.Error()
+			return out
+		}
+	}
 	return out
 }

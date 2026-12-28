@@ -262,10 +262,17 @@ worktree, which the agent can write to at any time.
   the task and when it says that it is done: that branch is what gets merged, so floe goes by what it has.
   With another branch checked out there, or a commit by itself, the task is not done, and the agent is
   told to check its branch out again.
-- **What a task merges in is charged to it.** All that differs from the commit it began from counts, whoever
-  wrote it: also what comes with a merge of another branch or a rebase onto one. So a task with `touches`
-  must not merge another task's branch, and one in a job with `frozen` none that changed what is frozen. Have
-  a task that builds on another's work begin from a branch that has it already.
+- **A task can merge the work it builds on.** When a task is done, floe notes the commit that its branch is at.
+  A task that comes `after` it, or after one that does, can merge that branch: a path that it has exactly
+  as in that commit, in what is committed, staged and on disk, is the earlier task's work, and not counted
+  against what this one `touches`. A file of the earlier task that it changes after the merge counts, as
+  any other does. floe goes by the commit that it noted itself, and not by the branch, so what is added to
+  the other branch later is not covered.
+- **What else a task merges in is charged to it.** All other that differs from the commit it began from counts,
+  whoever wrote it: what comes with a merge of a branch that is not of a task before it, with a rebase,
+  or from a task whose commit floe does not know, as it was done before the later task was in the job, or
+  has no worktree. And `frozen` is not loosened by a merge: no task may have changed what is frozen, so
+  none can bring such a change in.
 - **The worktree has to be clean** when the agent is given the task, as floe notes its commit then. If files there are
   changed or new, the task stops instead, and its leader hears which, or you. Commit them or take them
   out, and give the task again.

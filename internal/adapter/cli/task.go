@@ -260,6 +260,8 @@ type taskJSON struct {
 	Base    string   `json:"base,omitempty"`
 	// First is the commit that what is frozen is told against, if not Base.
 	First string `json:"first,omitempty"`
+	// Tip is the commit that its branch was at when floe found it done.
+	Tip string `json:"tip,omitempty"`
 	// Tries is how often it failed, and CheckFailure how its check did last, if it has
 	// not passed since.
 	Tries        int           `json:"tries,omitempty"`
@@ -310,7 +312,7 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 		ID: int(t.ID), Job: t.job.Name, Name: t.Name, Status: t.Status(), Prompt: t.Prompt,
 		Agent: t.Agent.Name, Target: t.Agent.Target(), By: t.job.Leader.Name,
 		After: namesBefore(t, all), Since: t.Since, Report: t.Report,
-		Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Base: t.Base, First: t.First, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
+		Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
 	}
 	if t.Retry.Set {
 		out.Retry = &t.Retry.Times

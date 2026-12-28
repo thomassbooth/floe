@@ -80,6 +80,10 @@ type Task struct {
 	// is gone with a new task, and what the task touches only against Base, so that it is
 	// not charged with the work of the task before it.
 	First string
+	// Tip is the commit that its branch was at when floe last found it done, or "". No
+	// agent can make that up, so what a task that comes after it has exactly as in that
+	// commit is taken for this task's work, and not charged to the other.
+	Tip string
 	// CheckID is the run that a task that is checked waits for: of Check or, while Scoping
 	// is set, of finding what it changed. That comes first, and again once the check has
 	// passed, which Checked says, as the check or the agent can have changed more by then.
