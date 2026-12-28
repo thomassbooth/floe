@@ -66,7 +66,7 @@ type placedJobs struct {
 }
 
 // placeJobs puts each agent under its leader, for as long as both have a window.
-// Only what has no window is placed by the tasks.
+// Only what has no window is placed by the tasks, and only until its task is done.
 func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.WindowInfo) placedJobs {
 	agents := make(map[domain.PaneID]placedAgent)
 	var order []domain.PaneID
@@ -134,7 +134,9 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 				if here && !t.Settled(j.Leader) {
 					led = append(led, ledTask{Task: t})
 				}
-			case here || !j.Settled():
+			// One that is done and whose window has closed has nothing left to show: a
+			// row for it would look like a window that will not close.
+			case here || !j.Settled() && t.State != domain.TaskDone:
 				led = append(led, ledTask{Task: t, lead: lead})
 			}
 		}

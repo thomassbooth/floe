@@ -261,7 +261,9 @@ What you see:
   one level further in, with a count of their own, and until they are done it shows as
   at work, also when its own task is done. Subagents of agents in a tree start below the marker of
   their agent, and with too little room are counted on its line, such as `+2`. All stay together once all is done, until
-  their windows close. An agent that you gave a task yourself
+  their windows close. One whose task is done has no line once its window is closed, also
+  while others still work: its task stays in the Jobs tab of `ctrl+b w` and in `floe job show`.
+  One whose task is not done keeps its line without a window, until the job is over. An agent that you gave a task yourself
   stays where it was. Nor is an agent below another only
   because that one started it.
 - The agents of a [job file](jobs.md) and helpers started with `--helper` open minimized, so they take no focus and

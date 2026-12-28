@@ -135,6 +135,45 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemTasks(t *testing.T) {
 	}
 }
 
+func TestADoneTaskWithoutAWindowHasNoRow(t *testing.T) {
+	t.Parallel()
+	c, tasks := taskDay(t, 160, 40)
+	closeReviewer := func() {
+		c.event(domain.AgentsChanged{Agents: slices.DeleteFunc(slices.Clone(c.m.agents), func(w domain.WindowInfo) bool { return w.Label == "reviewer" })})
+	}
+	closeReviewer()
+	// One that is not done keeps its row, whatever became of its window.
+	for _, state := range []domain.TaskState{domain.TaskWaiting, domain.TaskWorking, domain.TaskChecking, domain.TaskStuck, domain.TaskStopped} {
+		tasks[2].State = state
+		c.tasks(tasks)
+		if y := c.lineWith(" review "); !strings.Contains(y, "└ ") {
+			t.Errorf("a task that is %v should be last in the tree, not %q:\n%s", state, y, strings.Join(c.sidebarText(), "\n"))
+		}
+	}
+
+	tasks[2].State, tasks[2].Heard = domain.TaskDone, true
+	c.tasks(tasks)
+	c.sidebarIs(
+		"",
+		"  shop",
+		" ▌• csv export             2/3",
+		"  │ read old exports",
+		"  ├ ✓ api                   1m",
+		"  └ • button                1m",
+		"    find the toolbar",
+		"    find the icons",
+		"",
+		"  • fix login               8m",
+	)
+
+	// The Jobs tab forgets nothing.
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	if text := c.text(); !strings.Contains(text, "2 of 3 done") || !strings.Contains(text, "✓ review") {
+		t.Errorf("the Jobs tab should still have the task:\n%s", text)
+	}
+}
+
 func TestATaskThatWaitsForSeveral(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
