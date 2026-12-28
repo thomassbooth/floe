@@ -137,7 +137,7 @@ func (j Job) provenTask(t Task) (standing, string) {
 	case breached && j.putBack(t) == "", !t.Looked.At.IsZero() && !t.Looked.Clean:
 		return hasFailed, "changed what it may not, and floe has not seen that put back"
 	// Also for a task whose review was taken out since: what was found is no less so.
-	case t.Reviews.Counted > 0 && t.Reviews.Outcome != ReviewPassed:
+	case t.Reviews.Unanswered():
 		n := t.Reviews.Counted
 		why := plural(n, "1 finding", fmt.Sprintf("%d findings", n)) + " counted, and no reviewer has passed it since"
 		if t.Unreviewed() {

@@ -922,6 +922,10 @@ func (t Task) Unreviewed() bool {
 	return t.State == TaskDone && len(t.Review) > 0 && t.Reviews.Outcome != ReviewPassed
 }
 
+// Unanswered reports whether a finding counted and no reviewer has passed the task since.
+// Such a finding holds the task: an agent cannot change what it would have to pass.
+func (rv Reviews) Unanswered() bool { return rv.Counted > 0 && rv.Outcome != ReviewPassed }
+
 // Discard asks for the folder of a checkout that floe made for a review to be removed.
 func (js *Jobs) Discard(dir string) TreeRequest {
 	return TreeRequest{ID: js.newCheck(), Kind: TreeDiscard, Dir: dir}

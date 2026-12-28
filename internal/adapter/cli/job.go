@@ -44,7 +44,9 @@ Commands:
         only you can, by applying the file yourself, in a window without an
         agent. A file from an agent that has them otherwise is refused, and
         one that leaves them out keeps them. What you apply is yours from
-        then on, also if an agent wrote it.
+        then on, also if an agent wrote it. So it is with the check and the
+        review of a task, once a finding of its reviewer counted and until a
+        reviewer passes it.
         Either all of it is done or, if anything is wrong, nothing.
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
         the root of the project: edit and apply that to change the job. If

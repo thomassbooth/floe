@@ -409,3 +409,80 @@ func TestATaskThatNeverBeganCanChange(t *testing.T) {
 		t.Errorf("got %+v", button)
 	}
 }
+
+// heldByAFinding is the job of export with api given again to an agent, as its reviewer's
+// finding counted and it was stuck, and the file that the job is from.
+func heldByAFinding(t *testing.T, to func(Task) Party) (*jobsAt, JobSpec) {
+	t.Helper()
+	js, api := found(t)
+	js.end(api.Agent.Pane, TaskStuck, "It is right as it is")
+	if _, err := js.Give(Task{Name: "api", Prompt: "build it", Agent: to(api)}, lead, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	spec := export()
+	spec.Tasks[1].Review, spec.Tasks[1].Retry = []string{"claude", "--model", "x"}, Retry{}
+	return js, spec
+}
+
+func TestNoAgentChangesTheCheckOrReviewOfATaskThatAFindingHolds(t *testing.T) {
+	for who, to := range map[string]func(Task) Party{
+		"the same agent": func(api Task) Party { return api.Agent },
+		"another agent":  func(Task) Party { return server },
+	} {
+		for name, tc := range map[string]struct {
+			change func(*TaskSpec)
+			want   string
+		}{
+			"check":  {func(ts *TaskSpec) { ts.Check = "true" }, `the task "api", and no reviewer has passed it since, so no agent can change its check: `},
+			"review": {func(ts *TaskSpec) { ts.Review = nil }, "so no agent can change its review: "},
+			"another reviewer, and the prompt": {func(ts *TaskSpec) { ts.Review, ts.Prompt = []string{"yes"}, "build less" },
+				"so no agent can change its review: "},
+			"both": {func(ts *TaskSpec) { ts.Check, ts.Review = "", nil }, "so no agent can change its check and review: put back what floe task show api prints"},
+		} {
+			t.Run(who+", "+name, func(t *testing.T) {
+				js, spec := heldByAFinding(t, to)
+				if plan, err := js.Plan(spec, lead, false); err != nil || plan.Changes() {
+					t.Fatalf("the file as it was: %+v, %v", plan, err)
+				}
+				tc.change(&spec.Tasks[1])
+				js.wontApply(tc.want, spec, lead, false)
+				// It is not one that never began either, once floe was started again.
+				js.Stop(js.named("api").ID, "floe was restarted", js.tick())
+				js.wontApply(tc.want, spec, lead, false)
+
+				js.applies(spec, Party{}, false)
+				if got := js.named("api"); got.Check != spec.Tasks[1].Check || !slices.Equal(got.Review, spec.Tasks[1].Review) {
+					t.Errorf("the user's change was not taken: %+v", got)
+				}
+			})
+		}
+	}
+}
+
+func TestALeaderChangesAllElseOfATaskThatAFindingHolds(t *testing.T) {
+	js, spec := heldByAFinding(t, func(api Task) Party { return api.Agent })
+	spec.Tasks[1].Prompt, spec.Tasks[1].Retry, spec.Tasks[1].Agent = "build it with a header", Retry{Set: true, Times: 1}, []string{"pi"}
+	js.applies(spec, lead, false)
+	if got := js.named("api"); got.Prompt != "build it with a header" || got.Retry.Max() != 1 || got.Command[0] != "pi" || got.Check != "go test" || len(got.Review) == 0 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestALeaderChangesTheCheckOfATaskOnceAReviewerHasPassedIt(t *testing.T) {
+	js, api := found(t)
+	js.says(api.Agent.Pane, "fixed")
+	js.checksOut()
+	js.ReviewerKept(api.ID, js.tick())
+	js.opened("c2", critic)
+	if _, err := js.Review(critic.Pane, Verdict{Pass: true}, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	// What is given under its name after that is new, and nothing holds it.
+	js.give("api", api.Agent, "")
+	spec := export()
+	spec.Tasks[1].Check = "true"
+	js.applies(spec, lead, false)
+	if got := js.named("api"); got.State != TaskWaiting || got.Check != "true" || len(got.Review) != 0 {
+		t.Errorf("got %+v", got)
+	}
+}
