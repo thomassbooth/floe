@@ -35,6 +35,8 @@ type CheckEnd struct {
 	Failure CheckFailure
 	// Ran is set if the check ran to its end, and so said itself whether it passed.
 	Ran bool
+	// Run is what whoever ran it kept of it.
+	Run CheckRun
 }
 
 // CheckFailure is how a check failed. It is zero if it did not.
@@ -120,13 +122,15 @@ func (js *Jobs) newCheck() CheckID {
 
 // Checked takes what came of a check, and reports false if that does not count any
 // more: what it was for was dropped, given again, changed or said to be done anew.
-func (js *Jobs) Checked(id CheckID, failure CheckFailure, now time.Time) bool {
+func (js *Jobs) Checked(end CheckEnd, now time.Time) bool {
+	id := end.ID
 	if id == 0 {
 		return false
 	}
-	failure = failure.clean()
+	failure := end.Failure.clean()
 	if i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.State == TaskChecking && !t.Scoping && t.CheckID == id }); i >= 0 {
 		t := &js.tasks[i]
+		t.Run = end.Run.clean()
 		switch {
 		case failure.Failed():
 		case js.scoped(*t):
@@ -149,7 +153,9 @@ func (js *Jobs) Checked(id CheckID, failure CheckFailure, now time.Time) bool {
 	if failure.Failed() {
 		state = CheckFailed
 	}
-	j.setCriterion(j.running(), state, failure)
+	at := j.running()
+	j.setCriterion(at, state, failure)
+	j.Criteria[at].Run = end.Run.clean()
 	j.Told = false
 	return true
 }
@@ -159,10 +165,11 @@ func (j Job) running() int {
 }
 
 // checkAnew has a job's checks run once all of its tasks are done, also if they ran before.
+// What is kept of how each last went no longer says how the job stands, and goes.
 func (j *Job) checkAnew() {
 	j.Criteria = slices.Clone(j.Criteria)
 	for i := range j.Criteria {
-		j.Criteria[i].State, j.Criteria[i].Failure = CheckDue, CheckFailure{}
+		j.Criteria[i].State, j.Criteria[i].Failure, j.Criteria[i].Run = CheckDue, CheckFailure{}, CheckRun{}
 	}
 	j.CheckID, j.Told = 0, false
 }
@@ -194,16 +201,22 @@ func (js *Jobs) ToldFailure(told Task) {
 // title or the like go up to their end, or to that of the line if it was cut off.
 var escapes = regexp.MustCompile(`(?:\x1b\[|\x{9b})[0-?]*[ -/]*[@-~]?|(?:\x1b[\]PX^_]|[\x{90}\x{98}\x{9d}-\x{9f}])[^\x07\x1b\x{9c}\n]*(?:\x07|\x1b\\|\x{9c})?|\x1b[ -/]*[0-~]?`)
 
-// CleanOutput is the end of what a program printed as plain text, without what only a
-// terminal understands. Of a line that was written over, as progress is, the last is kept.
-func CleanOutput(s string) string {
+// PlainOutput is what a program printed as plain text, without what only a terminal
+// understands. Of a line that was written over, as progress is, the last is kept.
+func PlainOutput(s string) string {
 	s = escapes.ReplaceAllString(strings.ToValidUTF8(s, ""), "")
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
 		l = strings.TrimRight(l, "\r")
 		lines[i] = strings.TrimRight(visible(l[strings.LastIndexByte(l, '\r')+1:]), " \t")
 	}
-	s = strings.Trim(strings.Join(lines, "\n"), "\n")
+	return strings.Trim(strings.Join(lines, "\n"), "\n")
+}
+
+// CleanOutput is the end of PlainOutput, as much as floe keeps with a job or types to
+// an agent.
+func CleanOutput(s string) string {
+	s = PlainOutput(s)
 	r := []rune(s)
 	if len(r) <= maxCheckOutput {
 		return s

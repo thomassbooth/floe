@@ -274,7 +274,8 @@ What you see:
 - Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
   back from: the tasks of each job, with the agent, how far it is, what came of it or
   what its agent asks, what waits for it, and the goal of the job if it has one. Questions can be answered there too, and
-  `enter` goes to the agent's window. The status bar counts those that are
+  `enter` goes to the agent's window. `r` shows the [receipt](jobs.md#the-receipt) of the selected job: what floe
+  itself knows came of it. The status bar counts those that are
   stuck, such as `1 stuck`, and jobs without a leader whose [check](jobs.md#checks) failed.
 - When an agent starts waiting, fails, or goes quiet after at least ten seconds
   of work, and you are not looking at it, the

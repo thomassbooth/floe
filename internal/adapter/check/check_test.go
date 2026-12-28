@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -202,7 +203,8 @@ func TestACheckThatFloeMayNotEndHoldsNothingUp(t *testing.T) {
 			r := NewRunner(Options{Limit: limit})
 			r.kill = func(int, syscall.Signal) error { return syscall.EPERM }
 			file := filepath.Join(t.TempDir(), "pid")
-			r.Start(domain.Check{ID: 1, Command: "echo $$ > '" + file + "'; while :; do echo more; sleep 0.01; done"}, nil)
+			// Moved into place, so that the file is never there without the process in it.
+			r.Start(domain.Check{ID: 1, Command: "echo $$ > '" + file + ".new'; mv '" + file + ".new' '" + file + "'; while :; do echo more; sleep 0.01; done"}, nil)
 			pids := pidsIn(t, file)
 			t.Cleanup(func() { _ = syscall.Kill(-pids[0], syscall.SIGKILL) })
 			ended := make(chan struct{})
@@ -217,5 +219,75 @@ func TestACheckThatFloeMayNotEndHoldsNothingUp(t *testing.T) {
 				t.Errorf("got %q and %.20q", got.How, got.Output)
 			}
 		})
+	}
+}
+
+func TestAllThatACheckPrintsIsKeptInAFileOfItsOwn(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "checks")
+	r := NewRunner(Options{Limit: time.Minute, Dir: dir})
+	t.Cleanup(r.Close)
+	r.Start(domain.Check{ID: 1, Command: "seq 1 30000; echo oops >&2; exit 3"}, nil)
+	end := r.wait(t)
+	run := end.Run
+	if !run.Exited || run.Code != 3 || run.How != "with exit code 3" || run.Cut || run.Ended.IsZero() || run.Took <= 0 || filepath.Dir(run.Output) != dir {
+		t.Fatalf("got %+v", run)
+	}
+	all, err := os.ReadFile(run.Output)
+	if err != nil || int64(len(all)) != run.Printed || !strings.HasPrefix(string(all), "1\n2\n") || !strings.HasSuffix(string(all), "\n30000\noops\n") {
+		t.Errorf("%d bytes kept of %d, %v: %.20q", len(all), run.Printed, err, all)
+	}
+	// What it printed can hold secrets.
+	if info, err := os.Stat(run.Output); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the file is %v, %v", info.Mode(), err)
+	}
+
+	// Each run has its own, also of a check with the same number, and one that passes.
+	r.Start(domain.Check{ID: 1, Command: "echo fine"}, nil)
+	again := r.wait(t).Run
+	if text, _ := os.ReadFile(again.Output); again.Output == run.Output || !again.Passed() || string(text) != "fine\n" {
+		t.Errorf("the next run: %+v with %q", again, text)
+	}
+
+	// Without a folder a check runs all the same.
+	none := runner(t, time.Minute)
+	none.Start(domain.Check{ID: 1, Command: "echo fine"}, nil)
+	if run := none.wait(t).Run; run.Output != "" || run.Printed != 5 || !run.Passed() {
+		t.Errorf("without a folder: %+v", run)
+	}
+}
+
+func TestOfACheckThatPrintsWithoutEndTheStartAndTheEndAreKept(t *testing.T) {
+	t.Parallel()
+	r := NewRunner(Options{Limit: time.Minute, Dir: t.TempDir()})
+	t.Cleanup(r.Close)
+	// Six bytes a line, so 6 MiB.
+	r.Start(domain.Check{ID: 1, Command: "echo the start; yes 12345 | head -n 1048576; echo the end"}, nil)
+	run := r.wait(t).Run
+	all, err := os.ReadFile(run.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const printed = 10 + 6<<20 + 8
+	note := fmt.Sprintf("\n[floe: the %d bytes that it printed here are not kept]\n", printed-2*keptEnds)
+	if !run.Cut || run.Printed != printed || len(all) != 2*keptEnds+len(note) {
+		t.Fatalf("%d bytes kept of %+v", len(all), run)
+	}
+	if text := string(all); !strings.HasPrefix(text, "the start\n12345\n") || !strings.HasSuffix(text, "\n12345\nthe end\n") || text[keptEnds:keptEnds+len(note)] != note {
+		t.Errorf("it begins %.30q, ends %.30q and has in between %q", all, all[len(all)-30:], all[keptEnds-10:keptEnds+len(note)+10])
+	}
+}
+
+func TestWhatCannotBeKeptDoesNotFailACheck(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "taken")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRunner(Options{Limit: time.Minute, Dir: file})
+	t.Cleanup(r.Close)
+	r.Start(domain.Check{ID: 1, Command: "echo fine"}, nil)
+	if end := r.wait(t); end.Failure.Failed() || end.Run.Output != "" || !end.Run.Passed() {
+		t.Errorf("got %+v", end)
 	}
 }

@@ -172,7 +172,7 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	if err != nil {
 		return err
 	}
-	return printJob(os.Stdout, r.Jobs[0], tasksOf(jobs), time.Now())
+	return printHeld(os.Stdout, r.Jobs[0], tasksOf(jobs), time.Now())
 }
 
 // findPrograms fills in how to start the agents of a plan, and names all that are not
@@ -232,7 +232,7 @@ func try(cmd *domain.ApplyJob, plan domain.JobPlan, dir string, checks func() Ch
 		}
 		for _, end := range runner.TakeEnded() {
 			end.Failure.Output = domain.CleanOutput(end.Failure.Output)
-			cmd.Trials[name] = domain.Trial{Ran: end.Ran, Failure: end.Failure}
+			cmd.Trials[name] = domain.Trial{Ran: end.Ran, Failure: end.Failure, Run: end.Run}
 		}
 	}
 	if err := plan.Refuted(cmd.Spec, cmd.Trials); err != nil {

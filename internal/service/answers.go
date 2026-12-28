@@ -44,6 +44,8 @@ type answerService struct {
 	open     map[domain.PaneID]*answering
 	timer    <-chan time.Time
 	timerAt  time.Time
+	// answered is told of each answer that an agent gave and that the asking agent took.
+	answered func(c domain.AnswerAgent, q *domain.Question)
 }
 
 type answering struct {
@@ -97,6 +99,15 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 	if err := q.Check(c.Answers); err != nil {
 		fail(err)
 		return
+	}
+	if s.answered != nil && runsAgent(s.server, c.From) {
+		taken := reply
+		reply = func(r domain.Result) {
+			if r.Err == nil {
+				s.answered(c, q)
+			}
+			taken(r)
+		}
 	}
 	if r := s.agents.request(c.Pane); r != nil {
 		if r.question.ID != c.Question {

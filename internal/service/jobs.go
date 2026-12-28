@@ -189,12 +189,12 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		}
 		return one(t, err)
 	case domain.DropTask:
-		return one(s.jobs.Drop(c.Name, s.giver(c.From)))
+		return one(s.jobs.Drop(c.Name, s.giver(c.From), s.now()))
 	case domain.DropJob:
 		s.list() // brings the names up to date
 		from := s.giver(c.From)
 		if _, t, _ := s.jobs.FindEither(c.Name, from.Pane); t != nil {
-			return one(s.jobs.Drop(c.Name, from))
+			return one(s.jobs.Drop(c.Name, from, s.now()))
 		}
 		j, err := s.jobs.DropJob(c.Name, from)
 		if err != nil {
@@ -363,6 +363,28 @@ func (s *jobService) forget(pane domain.PaneID) {
 	s.changed = true
 }
 
+// answered keeps, with the job, that an agent answered what the agent of one of its tasks
+// asked, in place of the user. Only floe agent answer tells floe of an answer: what an
+// agent types into another's window is not known to be one.
+func (s *jobService) answered(c domain.AnswerAgent, q *domain.Question) {
+	task, ok := s.questions.taskOf(c.Pane)
+	if !ok {
+		// A question of an agent whose task is stuck is the user's too.
+		at := slices.IndexFunc(s.jobs.InHand(), func(t domain.Task) bool { return t.Agent.Pane == c.Pane })
+		if at < 0 {
+			return
+		}
+		task = s.jobs.InHand()[at].ID
+	}
+	by, ok := s.server.WindowOfPane(c.From)
+	if !ok {
+		return
+	}
+	if s.jobs.Answered(task, partyOf(by), q, c.Answers, s.now()) {
+		s.changed = true
+	}
+}
+
 func (s *jobService) takeChanged() bool {
 	changed := s.changed
 	s.changed = false
@@ -376,7 +398,7 @@ const maxTaskText = 2000
 // checked takes in what came of the checks that have ended.
 func (s *jobService) checked() {
 	for _, end := range s.checks.take() {
-		if s.jobs.Checked(end.ID, end.Failure, s.now()) {
+		if s.jobs.Checked(end, s.now()) {
 			s.changed = true
 		}
 	}

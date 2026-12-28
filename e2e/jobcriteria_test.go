@@ -91,14 +91,21 @@ func TestTheCriteriaOfAJobAreCheckedInTurnOnceItsTasksAreDone(t *testing.T) {
 	show := tm.mustFloe("job", "show", "export")
 	for _, want := range []string{
 		"export: failed, 1 of 1 tasks done",
-		"Criteria:\n  export: passed\n    The API has an export\n    check: echo export >> order; test -e tries (it failed before the work, as it had to)\n",
-		"  tests: passed\n    check: echo tests >> order (it passed before the work, as it had to)\n",
-		"  lint: failed, with exit code 4\n    check: echo lint >> order; echo \"2 warnings\"; exit 4\n",
-		"  tone: no check, so for its leader or you to judge\n    Errors read as those of the print button\n",
 		"When the check \"lint\" last failed, with exit code 4, the end of what it printed was:\n2 warnings\n",
 	} {
 		if !strings.Contains(show, want) {
 			t.Errorf("no %q in:\n%s", want, show)
+		}
+	}
+	for _, want := range []string{
+		"Criteria:\n  \"export\": passed\n    says: The API has an export\n    runs: echo export >> order; test -e tries\n" +
+			"    before the work: failed with exit code 1, in D, at T, as it had to\n    after the work: passed, in D, at T\n",
+		"  \"tests\": passed\n    runs: echo tests >> order\n    before the work: passed, in D, at T, as it had to\n    after the work: passed, in D, at T\n",
+		"  \"lint\": failed with exit code 4\n    runs: echo lint >> order; echo \"2 warnings\"; exit 4\n    after the work: failed with exit code 4, in D, at T\n",
+		"  \"tone\": no check, so for you to judge\n    says: Errors read as those of the print button\n",
+	} {
+		if receipt := receiptOf(show); !strings.Contains(receipt, want) {
+			t.Errorf("no %q in:\n%s", want, receipt)
 		}
 	}
 	list := tm.mustFloe("job", "list", "--json")

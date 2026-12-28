@@ -254,9 +254,14 @@ func openServerLog(path string) (*os.File, error) {
 
 // newChecks returns what runs the checks of tasks and jobs.
 func newChecks() *check.Runner {
-	return check.NewRunner(check.Options{
+	opts := check.Options{
 		// They are in no window, whose agent they could pass for.
 		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, cli.PaneEnv),
 		Limit: domain.MaxCheckTime,
-	})
+	}
+	// Without a place for it, what checks print is not kept, and they run all the same.
+	if path, err := store.DefaultPath(); err == nil {
+		opts.Dir = store.OutputsDir(path)
+	}
+	return check.NewRunner(opts)
 }

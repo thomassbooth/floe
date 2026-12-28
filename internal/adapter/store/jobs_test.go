@@ -25,8 +25,15 @@ func TestJobsRoundTrip(t *testing.T) {
 		{ID: 3, Name: "csv-export", Goal: "Export any report", Told: true, Dir: "/src", Frozen: []string{"e2e/**", "Makefile"},
 			Decisions: []string{"CSV, not Excel", "Dates are\nin UTC"}, Authors: domain.Authors{Criteria: domain.ByUser, Frozen: domain.ByUser, Decisions: domain.ByAgent},
 			Bases: []domain.TreeBase{{Worktree: "csv-api", Dir: "/src-worktrees/csv-api", Base: "decaf"}},
+			Answers: []domain.Answered{{At: at, Task: "button", Asker: "css", By: "export", Items: []domain.AnsweredItem{
+				{Text: "Which\nformat?", Options: []string{"1. CSV", "2. JSON"}, More: 2, Answer: "1. CSV"}, {Text: "The name?", Answer: "export.csv"},
+			}}}, AnswersLost: 4,
+			Dropped:     []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting}},
+			DroppedLost: 1,
 			Criteria: []domain.Criterion{
-				{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: domain.BeforeFails}, State: domain.CheckOver},
+				{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: domain.BeforeFails}, State: domain.CheckOver,
+					Trial: domain.CheckRun{Ended: at, Took: 1500 * time.Millisecond, Exited: true, Code: 1, How: "with exit code 1", Output: "/state/checks/a.log", Printed: 3 << 20, Cut: true},
+					Run:   domain.CheckRun{Ended: at, Took: time.Second, Exited: true}},
 				{CriterionSpec: domain.CriterionSpec{Name: "tests", Check: "make test", Before: domain.BeforePasses}, State: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}},
 				{CriterionSpec: domain.CriterionSpec{Name: "tone", Says: "Errors read as the others do"}},
 			}, Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
@@ -34,6 +41,10 @@ func TestJobsRoundTrip(t *testing.T) {
 					Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
 					Tries: 2, Failure: domain.CheckFailure{How: "as it changed what it may not", Output: "e2e/a (frozen)", Scope: true},
 					Touches: []string{"api/**"}, Base: "c0ffee", First: "decaf", Tip: "f00d",
+					Run: domain.CheckRun{Ended: at, Took: time.Minute, How: "as floe ended it", Output: "/state/checks/b.log", Printed: 9},
+					Looked: domain.Looked{At: at, Changed: 3, Clean: true, Frozen: []string{"e2e/**", "docs/**"},
+						Others: []domain.Freeze{{Job: "docs", Globs: []string{"docs/**"}}}},
+					Breaches: domain.Breaches{Frozen: 1, Others: 3, Touches: 2, Links: 4}, Past: domain.Past{Times: 2, Tries: 5},
 					// Its window has closed, and its number may be another's by now.
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},
@@ -202,5 +213,76 @@ func TestJobsFromBeforeToldWasSavedCountAsTold(t *testing.T) {
 		if got := jobs.List()[0].Told; got != told {
 			t.Errorf("with its check %s, told is %v", state, got)
 		}
+	}
+}
+
+func TestWhatChecksPrintedGoesOnceNoJobNamesIt(t *testing.T) {
+	dir := t.TempDir()
+	f := NewJobs(filepath.Join(dir, "sessions.json"))
+	now := time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
+	f.now = func() time.Time { return now }
+	outputs := OutputsDir(filepath.Join(dir, "sessions.json"))
+	if err := os.MkdirAll(filepath.Join(outputs, "folder.log"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put := func(name string, age time.Duration) string {
+		t.Helper()
+		path := filepath.Join(outputs, name)
+		if err := os.WriteFile(path, []byte("out"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	old := 2 * outputGrace
+	job := domain.Job{ID: 1, Name: "csv", Criteria: []domain.Criterion{{
+		CriterionSpec: domain.CriterionSpec{Name: "export", Check: "make"},
+		Trial:         domain.CheckRun{Ended: now, Output: put("trial.log", old)}, Run: domain.CheckRun{Ended: now, Output: put("run.log", old)},
+	}}, Tasks: []domain.Task{{ID: 1, Name: "api", Run: domain.CheckRun{Ended: now, Output: put("task.log", old)}}}}
+	// One of a run that the job may yet hear of, one that is not floe's, and one elsewhere.
+	put("earlier.log", old)
+	put("fresh.log", time.Minute)
+	put("notes.txt", old)
+	elsewhere := filepath.Join(dir, "elsewhere.log")
+	if err := os.WriteFile(elsewhere, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	job.Tasks = append(job.Tasks, domain.Task{ID: 2, Name: "ui", Run: domain.CheckRun{Ended: now, Output: elsewhere}})
+
+	left := func() string {
+		t.Helper()
+		entries, err := os.ReadDir(outputs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		return strings.Join(names, " ")
+	}
+	if err := f.Save([]domain.Job{job}); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != "folder.log fresh.log notes.txt run.log task.log trial.log" {
+		t.Errorf("with the job, there are %s", got)
+	}
+	if err := f.Save(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != "folder.log fresh.log notes.txt" {
+		t.Errorf("once the job is dropped, there are %s", got)
+	}
+	if _, err := os.Stat(elsewhere); err != nil {
+		t.Errorf("a file outside the folder: %v", err)
+	}
+	// Without the folder there is nothing to do.
+	if err := os.RemoveAll(outputs); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Save(nil); err != nil {
+		t.Fatal(err)
 	}
 }

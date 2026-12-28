@@ -53,7 +53,7 @@ own, or outside git the job's folder. You can keep a job file anywhere else too:
 - floe gives `.floe` a `.gitignore` of its own that has git ignore all of it, unless there is one. To
   commit your jobs, change that one: floe leaves it as it is.
 
-The file is only the plan. How far a job is, `floe job show` says.
+The file is only the plan. How far a job is, `floe job show` says, and what came of it its [receipt](#the-receipt).
 
 ## What apply does
 
@@ -398,7 +398,7 @@ A check passes if it exits with 0.
   once tasks were added and are done, or when you apply the file again, changed or not.
 
 Without a leader, the news is yours: the status bar says `1 check failed` for a job, and the Jobs tab of `ctrl+b w`
-and `floe job show` have the output.
+and `floe job show` have the end of the output. [All of it](#the-receipt) is kept too.
 
 While floe looks at what a task changed and runs its check, the task's agent shows as at work, though its turn is
 over: with a `•` in the sidebar like any other, and with `checking` where there is room to say what an agent does,
@@ -421,6 +421,112 @@ says that it could not end it.
 
 Tasks in the same folder can have their checks run there at the same time, just as their agents work there at the
 same time. If those get in each other's way, put one task `after` the other or give each a `worktree`.
+
+## The receipt
+
+`floe job show` and the Jobs tab of `ctrl+b w`, with `r`, have a receipt of each job: what floe itself knows came
+of it, so that you need not read what its agents did or said. floe alone writes it, from exit codes, from what
+changed on disk and from its own records, in the same order and the same words every time. No agent writes or
+words any of it, and their reports are not part of it.
+
+```
+Receipt:
+  by floe alone, from exit codes, what changed on disk and its own records
+
+Criteria:
+  "endpoint": passed
+    says: The branch has the endpoint
+    runs: go test ./api/...
+    before the work: failed with exit code 1, in 2.1s, at 2026-01-02 13:58, as it had to
+    after the work: passed, in 14.3s, at 2026-01-02 14:41
+  "wording": no check, so for its leader or you to judge
+    says: An error reads as the one of the print button does
+
+Frozen: e2e/**
+  never found changed: "button"
+  changed by "api": once, and put back since
+
+Tasks:
+  "api": done, 1 try failed
+    check: go test ./api/...
+    its last run: passed, in 3.4s, at 2026-01-02 14:31
+    changed: 4 paths, when floe last looked, at 2026-01-02 14:31
+    touches: kept to them
+  "button": done
+    check: none, so done on its agent's word
+    changed: 2 paths, when floe last looked, at 2026-01-02 14:40
+
+Set by the user: criteria, frozen paths, decisions
+
+Decisions:
+  - Dates are in UTC
+
+Answered by an agent in place of you:
+  2026-01-02 14:04, task "api": "api" asked, "export" answered
+    question: Which format should the export have?
+    choices: 1. CSV; 2. JSON
+    answer: 2. JSON
+
+All that a check printed: floe job output export [CRITERION] [--before], or --task TASK
+```
+
+- **Criteria.** How the check of each went when it last ran after the work, and before the work if it has a
+  [`before`](#criteria), each with when that was. One without a check is for the leader or you to judge, and the
+  receipt says no more of it. A job with the one `check` and no criteria has it as `the job's one check`.
+- **Frozen.** Each task is in one line of how it stands with what is [frozen](#what-a-task-may-change):
+  `never found changed`, `not looked at yet` as floe looks when a task's agent says that it is done, `never looked at`
+  if it was over before that,
+  `not looked at since what is frozen changed` if you froze more after floe last looked, or `not held to it` if
+  floe knew no commit that the task began from. A task that floe ever found to have changed some has a line
+  with how often, and `put back since` if nothing was amiss when floe last looked. Of a task in a worktree where
+  another worked before it, floe says `found changed in the worktree of TASK, by it or a task before it`, as what
+  is frozen is then held against the commit that the work there began from, whoever changed it. A frozen path
+  that became a link to a folder counts here too.
+- **Tasks.** How often each was sent back, how its check last went and when, how many paths it was charged with
+  when floe last looked and when that was, and whether it kept to its `touches`. What it merged of the tasks before
+  it is not counted, as it is [not charged with that](#what-a-task-may-change). floe looks when the agent says
+  that it is done, so what changed after that is not counted. A task without a check is done on its agent's
+  word, and the receipt says so. It also says how often a task made a link to a folder, which floe does not look
+  behind, and for a task in a worktree where another job froze paths, which job froze what there and how often
+  the task was found to have changed that.
+- **What floe found of a task stays.** A task that is given again under its name keeps its counts, the last run
+  of its check and what floe last saw, and says `given again once`. One that is dropped stays in the receipt as
+  `dropped at`, with the state it was in, its failed tries and what floe had found it to change. floe keeps the
+  last 100 dropped tasks of a job.
+- **Set by.** Who last set the criteria, what is frozen and the decisions: [only you](#what-only-you-can-change)
+  can change those of yours.
+- **Answered in place of you.** Each question that an agent answered with `floe agent answer` for an agent with
+  a task of this job, which the [leader](#who-leads) does: who asked, what and with which choices, who answered,
+  what, and when. floe keeps the last 200 of a job and says how many earlier ones it has no more. As for
+  [what only you can change](#what-only-you-can-change), floe goes by the window that a command is run from: an
+  answer from a window without an agent, or from outside floe, counts as yours and is not listed, also if an
+  agent gave it from there. Nor is what a leader tells an agent in any other way, which floe cannot tell from
+  other typing.
+
+Names and texts that a file or an agent wrote cannot pass for lines of floe's. Names are in quotes. Of a text
+of several lines, such as a check or a decision, each further line begins with `| `, and tabs and characters
+that do not show are left out. In the Jobs tab, each further row of a line that is too long for the window
+begins with `… `.
+
+floe keeps all that a check printed when it last ran, not only the end: that of each criterion, before the work and
+after, and that of each task. `floe job output` prints it:
+
+```sh
+floe job output export endpoint            # the criterion's check, when it last ran after the work
+floe job output export endpoint --before   # when floe tried it before the work
+floe job output export                     # the one check of a job without criteria
+floe job output export --task api          # the check of a task
+```
+
+- What the check printed goes to standard output as it was, without colors, and a line about the run to standard
+  error: when it ended, how, and how long it took.
+- Of a check that printed more than 2 MiB, floe keeps the first and the last MiB, with a line between them that says
+  how much is left out. So one that prints without end cannot fill the disk.
+- Each run is a file in `~/.local/state/floe/checks`, which only you can read, as a check may print a secret. A
+  restart of floe keeps them. A file that no job names any more, as its check ran again or the job was dropped,
+  goes once it is a day old, counted from when it was written. One that a job names stays as long as the job.
+- For a job on [another machine](machines.md), run the command there: the files are on the machine that runs the
+  job. The Jobs tab says on which.
 
 ## Turns that fail
 

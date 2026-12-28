@@ -203,7 +203,10 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   need to decide and what you recommend, and pass the answer on. Do not guess what they have
   not settled, and tell them which questions you answered yourself. Settle what a report
   leaves open in the same way.
-- Once all are done, judge whether the goal is met and tell the user what came of it.
+- Once all are done, judge whether the goal is met and tell the user what came of it. `floe job show NAME`
+  has a receipt that floe writes itself, of how each check went and what each task changed, and
+  `floe job output NAME [CRITERION]`, or with `--task TASK`, all that a check printed. floe also lists
+  there what you answered in place of the user.
   Leave the agents' windows open.
 
 ### One goal, one leader

@@ -218,7 +218,8 @@ a file has the name and the leader that the file gives it.
 
 ```sh
 floe job list                      # who leads each, how much is done and what needs someone
-floe job show export               # its goal, its leader, what it is held to and its tasks
+floe job show export               # its goal, its leader, its receipt and its tasks
+floe job output export tests       # all that the check of a criterion printed when it last ran
 floe job wait export               # until all of it is done, and print the reports
 floe job drop export               # forget it and its tasks
 ```
@@ -228,6 +229,18 @@ own check failed. With `--json`, `check_failure` has how a check failed and the 
 [may not change](jobs.md#what-a-task-may-change) and did. `frozen` and `touches` are what the file says of those, `base` the commit that a task began from, and `first` the one that the work in its worktree began from, if a task was there before it: what is frozen is told against that. `tip` is the commit that the branch of a task was at when floe found it done, which it keeps for a task that comes after: what that one [merges of it](jobs.md#what-a-task-may-change) is not charged to it. `decisions` are what the job has as [settled](jobs.md#decisions), and `set_by` says who last set its `criteria`, what is `frozen` and its `decisions`, each `user` or `agent`: [only you](jobs.md#what-only-you-can-change) can change those. floe goes by the window that a command is run from: `user` is whatever was applied from a window without an agent, or from outside floe. `criteria` has each of a job's
 [criteria](jobs.md#criteria) with its `status`: `passed`, `failed`, `running`, `not run` or `no check`. If a job
 has a goal, each agent is told it along with its task.
+
+`floe job show` prints the [receipt](jobs.md#the-receipt) of a job: what floe itself knows came of it, from exit
+codes, what changed on disk and its own records. `floe job output JOB [CRITERION] [--before]`, or with `--task TASK`,
+prints all that a check printed when it last ran, and exits with 1 if floe has no run of it or kept nothing. With
+`--json`, a criterion has `check_run` for its last run after the work and `before_run` for the one before it, and a
+task with a check `check_run`: when it `ended`, `took_ms`, whether it `passed`, its `exit_code`, or `how` it ended
+if it did not exit by itself, the file with its `output`, how many bytes it `printed`, and `cut` if the middle of
+those is not kept. A task also has how many paths it `changed` when floe last `looked` and when that was, how often it was `given_again` under its name with the `earlier_tries` that failed before, and how often floe found that
+it had changed what its job froze (`frozen_breaches`) or another job froze in its worktree (`others_breaches`), left its `touches` (`touches_breaches`) or made a link to a folder (`link_breaches`). `answers` are the
+questions that an agent answered in place of you, each with its `task`, its `asker`, who it was answered `by`, when,
+and the `question`, `options` and `answer` of each part, and `answers_lost` how many earlier ones are no longer kept. `dropped` are the
+tasks of the job that were dropped, each with its `status` then, its failed `tries` and the same counts of breaches, and `dropped_lost` how many earlier ones are no longer kept.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,
 `wait` and `drop` also take the name of a task. If a job and a task go by the same name, that

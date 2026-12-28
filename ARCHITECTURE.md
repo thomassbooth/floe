@@ -896,6 +896,36 @@ the end of a turn said, so it holds for any harness.
   terminal, and sends what came of them as `ApplyJob.Trials`. The rule is the domain's all the same: `JobPlan.Refuted` says
   what does not hold, and the service refuses a job without trials before it opens a window. `CheckEnd.Ran` tells a check that
   said itself how it went from one that floe ended or could not start, which shows nothing.
+- The receipt of a job is `Job.Receipt` (`domain/receipt.go`): lines with an indent and a kind, made only from what
+  floe recorded itself, which `floe job show` prints and the Jobs tab draws (`ui/jobreceipt.go`), so both say the
+  same. An agent's report is no part of it. What feeds it:
+  - `check.Runner` writes all that a check prints to a file of its own per run (`check/kept.go`), in the folder
+    that the composition root gives it, which is `store.OutputsDir`. It keeps `keptEnds` of the start and of the
+    end, and never fails a check over that file. `CheckEnd.Run` is a `domain.CheckRun`: when, how long, the exit
+    code and where the file is. The domain keeps that record, with the task or criterion (`Trial` for the run
+    before the work, which the client's runner made), and never reads the file. So nothing of it is in `jobs.json`
+    but its path, and the actor does not wait for the disk.
+  - `floe job output` asks for the job, and reads the file at the path itself: a command always runs on the
+    machine of its server. A client that shows another machine's jobs could not, so the Jobs tab only says the
+    command and on which machine to run it.
+  - `store.Jobs.Save` removes the files that no saved job names, once they are older than `outputGrace`: a run is
+    over before the job hears of it, and one from before the work before there is a job.
+  - `Jobs.Scoped` keeps, each time floe lists what a task changed, what it found (`Task.Looked`: when, how many
+    paths the task is charged with, whether all was as it may be, and what was frozen for it then) and adds the
+    kinds of breach to `Task.Breaches`: of what its job froze, of what another job froze in its worktree, of its
+    `touches`, and a link to a folder. The lines that the agent is told and those kinds come from the same switch
+    (`Scope.breach`, `breachSince`), so the receipt cannot count by other rules than the gate, and `Scope.changed`
+    spares what a task merged as they do. A receipt calls a task unchanged only if `Looked.Frozen` has all that
+    the job has frozen now.
+  - What floe found of a task outlives it: `Task.inherit` carries it to the task that takes its place when it is
+    given again (`Task.Past` has how often, and the tries of before), and `Jobs.remove` leaves a `Dropped` with
+    the job for one that is dropped.
+  - What a file or an agent wrote goes through `receipt.text`: names are quoted, and each further line of a text
+    is a `ReceiptMore` that begins with floe's mark, so none can pass for a line of floe's. `floe job apply`
+    prints only what the job is held to (`cli.printHeld`), and `floe job show` the receipt.
+  - When an answer that came from a window with an agent is taken, `answerService.answered` has the jobs log it
+    (`Jobs.Answered`) if the one that asked has a task, one that is stuck included. That is `floe agent answer` alone, so the log does not
+    claim what a leader typed to an agent in another way.
 - A task whose agent says it is done is `TaskChecking` until its check passes, and a job whose tasks are
   all done waits for those of its criteria, which run in turn as they share its folder, and all of them also after one failed
   (`Criterion.State`, `Job.pending`). `Jobs.ToCheck` (`domain/check.go`) says which checks have to be running
