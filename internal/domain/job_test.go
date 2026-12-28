@@ -73,7 +73,7 @@ func (js *jobsAt) end(pane PaneID, state TaskState, report string) {
 func (js *jobsAt) passes() {
 	for checks, _ := js.ToCheck(); len(checks) > 0; checks, _ = js.ToCheck() {
 		for _, c := range checks {
-			js.Checked(c.ID, CheckFailure{}, js.now)
+			js.Checked(CheckEnd{ID: c.ID}, js.now)
 		}
 	}
 }
@@ -596,4 +596,9 @@ func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
 	if j, err := js.DropJob(lead.Name, lead); err != nil || j.ID != 1 {
 		t.Errorf("its leader dropped %d, %v", j.ID, err)
 	}
+}
+
+// Drop drops a task at the time that the test is at.
+func (js *jobsAt) Drop(name string, from Party) (Task, error) {
+	return js.Jobs.Drop(name, from, js.tick())
 }

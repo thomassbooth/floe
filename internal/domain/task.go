@@ -102,6 +102,15 @@ type Task struct {
 	RetryAt time.Time
 	// Failure is how the check last failed, if it has not passed since.
 	Failure CheckFailure
+	// Run is the last run of Check that ended, whether it passed or not.
+	Run CheckRun
+	// Looked is what floe found when it last looked at what the task changed, and
+	// Breaches counts the looks that found what it may not change, those of the tasks
+	// that it took the place of included.
+	Looked   Looked
+	Breaches Breaches
+	// Past is what came before a task that was given again under its name.
+	Past Past
 	// Untold is set until the agent of a task that it works on again knows of Failure.
 	Untold bool
 	State  TaskState

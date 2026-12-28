@@ -126,6 +126,7 @@ func New(host PaneHost, opts Options) *Service {
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
 	jobs.prompt = s.prompts.startIf
 	jobs.questions.changed = s.markDirty
+	s.answers.answered = jobs.answered
 	return s
 }
 

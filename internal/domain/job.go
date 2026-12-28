@@ -68,6 +68,15 @@ type Job struct {
 	// were dropped, so that what is frozen still holds for a task that comes to one.
 	// They are never changed in place either.
 	Bases []TreeBase
+	// Answers are the questions of its tasks' agents that another agent answered, oldest
+	// first, and AnswersLost is how many older ones are no longer kept. They are never
+	// changed in place either.
+	Answers     []Answered
+	AnswersLost int
+	// Dropped are the tasks of it that were dropped, oldest first, and DroppedLost how
+	// many older ones are no longer kept.
+	Dropped     []Dropped
+	DroppedLost int
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
@@ -321,6 +330,9 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	if replaces && job.Name != "" {
 		t.keepFrom(old)
 	}
+	if replaces {
+		t.inherit(old)
+	}
 	if err := js.hold(&t, giver); err != nil {
 		// A job that home began for it has no other task.
 		if len(job.Tasks) == 0 && job.Name == "" {
@@ -334,7 +346,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	js.tasks = append(js.tasks, t) // first, or its job could be forgotten with old
 	js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })].checkAnew()
 	if replaces {
-		js.remove(old.ID)
+		js.remove(old.ID, time.Time{})
 		for i := range js.tasks {
 			if at := slices.Index(js.tasks[i].After, old.ID); at >= 0 {
 				js.tasks[i].After = slices.Clone(js.tasks[i].After)
@@ -758,7 +770,7 @@ func (js *Jobs) meant(pane PaneID, name string) (Task, error) {
 }
 
 // Drop forgets a task. The agent in pane from can drop only those it gave.
-func (js *Jobs) Drop(name string, from Party) (Task, error) {
+func (js *Jobs) Drop(name string, from Party, now time.Time) (Task, error) {
 	t, err := js.Find(name, from.Pane)
 	if err != nil {
 		return Task{}, err
@@ -769,13 +781,21 @@ func (js *Jobs) Drop(name string, from Party) (Task, error) {
 	if o, waits := js.waiter(t, 0); waits {
 		return Task{}, fmt.Errorf("the task %q waits for %q: drop that first", o.Name, name)
 	}
-	js.remove(t.ID)
+	js.remove(t.ID, now)
 	return t, nil
 }
 
-// remove forgets a task, and with it a job that was nothing but its tasks.
-func (js *Jobs) remove(id TaskID) {
+// remove forgets a task, and with it a job that was nothing but its tasks. One that is
+// dropped, and not given again, stays with its job as what floe found of it.
+func (js *Jobs) remove(id TaskID, dropped time.Time) {
 	t, _ := js.Task(id)
+	if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 && !dropped.IsZero() {
+		j := &js.jobs[i]
+		j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: dropped, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, Breaches: t.Breaches})
+		if over := len(j.Dropped) - maxDropped; over > 0 {
+			j.Dropped, j.DroppedLost = j.Dropped[over:], j.DroppedLost+over
+		}
+	}
 	if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 && t.Worktree != "" && t.first() != "" {
 		kept := TreeBase{Worktree: t.Worktree, Dir: t.Dir, Base: t.first()}
 		if j := &js.jobs[i]; j.Name != "" && !slices.Contains(j.Bases, kept) {

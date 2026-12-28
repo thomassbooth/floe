@@ -19,7 +19,7 @@ func (js *jobsAt) check() Check {
 
 func (js *jobsAt) checked(failure CheckFailure) {
 	js.t.Helper()
-	if !js.Checked(js.check().ID, failure, js.tick()) {
+	if !js.Checked(CheckEnd{ID: js.check().ID, Failure: failure}, js.tick()) {
 		js.t.Fatal("what came of the check did not count")
 	}
 }
@@ -138,7 +138,7 @@ func TestWhatComesOfACheckTooLateDoesNotCount(t *testing.T) {
 		js, api := checking(t, Retry{})
 		old := js.check().ID
 		change(js, api)
-		if name != "restarted" && js.Checked(old, CheckFailure{}, js.tick()) {
+		if name != "restarted" && js.Checked(CheckEnd{ID: old}, js.tick()) {
 			t.Errorf("%s: it counted", name)
 		}
 		if got, ok := js.Task(api.ID); ok && got.State == TaskDone {

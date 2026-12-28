@@ -266,6 +266,20 @@ type taskJSON struct {
 	// not passed since.
 	Tries        int           `json:"tries,omitempty"`
 	CheckFailure *checkFailure `json:"check_failure,omitempty"`
+	// CheckRun is the last run of Check that ended. Changed is how many paths the task was
+	// charged with when floe last looked, at Looked, and both are missing if it never did.
+	// The breaches count the looks that found what it may not change, of each kind.
+	// GivenAgain is how often it was given again under its name, and EarlierTries how many
+	// tries failed before that.
+	CheckRun        *runJSON   `json:"check_run,omitempty"`
+	Changed         *int       `json:"changed,omitempty"`
+	Looked          *time.Time `json:"looked,omitempty"`
+	GivenAgain      int        `json:"given_again,omitempty"`
+	EarlierTries    int        `json:"earlier_tries,omitempty"`
+	FrozenBreaches  int        `json:"frozen_breaches,omitempty"`
+	TouchesBreaches int        `json:"touches_breaches,omitempty"`
+	OthersBreaches  int        `json:"others_breaches,omitempty"`
+	LinkBreaches    int        `json:"link_breaches,omitempty"`
 	// TurnFailure is why its agent's last turn failed, and RetryAt when floe asks it to go
 	// on, for one that is retrying.
 	TurnFailure string     `json:"turn_failure,omitempty"`
@@ -316,6 +330,12 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 	}
 	if t.Retry.Set {
 		out.Retry = &t.Retry.Times
+	}
+	out.CheckRun, out.FrozenBreaches, out.TouchesBreaches = toRunJSON(t.Run), t.Breaches.Frozen, t.Breaches.Touches
+	out.OthersBreaches, out.LinkBreaches = t.Breaches.Others, t.Breaches.Links
+	out.GivenAgain, out.EarlierTries = t.Past.Times, t.Past.Tries
+	if !t.Looked.At.IsZero() {
+		out.Changed, out.Looked = &t.Looked.Changed, &t.Looked.At
 	}
 	if t.Retrying() {
 		out.TurnFailure, out.RetryAt = t.TurnFailure, &t.RetryAt

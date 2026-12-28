@@ -341,9 +341,17 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 	job := &js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == id })]
 	job.Goal = CleanAnswer(spec.Goal)
 	if criteria := spec.criteria(); len(criteria) > 0 {
+		had := job.Criteria
 		job.Criteria = make([]Criterion, len(criteria))
 		for i, c := range criteria {
 			job.Criteria[i] = Criterion{CriterionSpec: c}
+			// What a check did before the work still holds for the same check.
+			if k := slices.IndexFunc(had, func(o Criterion) bool { return o.sameCheck(c) }); k >= 0 {
+				job.Criteria[i].Trial = had[k].Trial
+			}
+			if slices.Contains(plan.Prove, c.Name) {
+				job.Criteria[i].Trial = trials[c.Name].Run.clean()
+			}
 		}
 	}
 	if len(spec.Frozen) > 0 {

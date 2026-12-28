@@ -1,0 +1,594 @@
+package domain
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// maxAnswered bounds the answers that a job keeps a log of.
+	maxAnswered = 200
+	// maxLoggedOptions bounds what is kept of the choices of one question.
+	maxLoggedOptions = 20
+)
+
+// CheckRun is what floe keeps of a run of a check that has ended: how it went, and where
+// all that it printed is. The zero CheckRun is none.
+type CheckRun struct {
+	// Ended is when it did, and Took how long it ran.
+	Ended time.Time
+	Took  time.Duration
+	// Exited is set if it ran to its end, and Code is what it exited with. If it did not,
+	// How says why, as CheckFailure.How does.
+	Exited bool
+	Code   int
+	How    string
+	// Output is the file that has all that it printed, or "" if none was kept. Printed is
+	// how many bytes it printed, and Cut is set if the file lacks the middle of them.
+	Output  string
+	Printed int64
+	Cut     bool
+}
+
+// Known reports whether there was such a run.
+func (r CheckRun) Known() bool { return !r.Ended.IsZero() }
+
+// Passed reports whether it ran to its end and exited with 0.
+func (r CheckRun) Passed() bool { return r.Exited && r.Code == 0 }
+
+// Verdict is how it went in a word or a few, such as "failed with exit code 1".
+func (r CheckRun) Verdict() string {
+	switch {
+	case r.Passed():
+		return "passed"
+	case r.Exited:
+		return fmt.Sprintf("failed with exit code %d", r.Code)
+	case r.How == "":
+		return "failed"
+	}
+	return "failed, " + r.How
+}
+
+// Outcome is Verdict with how long it took.
+func (r CheckRun) Outcome() string { return r.Verdict() + ", in " + Took(r.Took) }
+
+func (r CheckRun) clean() CheckRun {
+	r.How = CleanAgentText(r.How, maxAgentMessage)
+	r.Took, r.Printed = max(r.Took, 0), max(r.Printed, 0)
+	return r
+}
+
+// Took says how long something took in a few characters, such as "40ms", "12.3s" or "2m5s".
+func Took(d time.Duration) string {
+	switch {
+	case d < time.Millisecond:
+		return "0ms"
+	case d < time.Second:
+		return d.Round(time.Millisecond).String()
+	case d < time.Minute:
+		return d.Round(100 * time.Millisecond).String()
+	}
+	return d.Round(time.Second).String()
+}
+
+// Breaches counts how often floe found, when it looked at what a task changed, a breach
+// of each kind: of what its job froze, of what another job froze in its worktree, of its
+// touches, and a new link to a folder.
+type Breaches struct {
+	Frozen, Others, Touches, Links int
+}
+
+// or is for the breaches of one look, of which each kind counts once.
+func (b Breaches) or(o Breaches) Breaches {
+	return Breaches{max(b.Frozen, o.Frozen), max(b.Others, o.Others), max(b.Touches, o.Touches), max(b.Links, o.Links)}
+}
+
+func (b Breaches) plus(o Breaches) Breaches {
+	return Breaches{b.Frozen + o.Frozen, b.Others + o.Others, b.Touches + o.Touches, b.Links + o.Links}
+}
+
+// Looked is what floe found when it looked at what a task changed. The zero Looked is
+// that it never did.
+type Looked struct {
+	At time.Time
+	// Changed is how many paths the task was charged with, and Clean is set if none of
+	// them was one that it may not change.
+	Changed int
+	Clean   bool
+	// Frozen is what was frozen for it then, and Others which of that other jobs froze.
+	Frozen []string
+	Others []Freeze
+}
+
+// Past is what floe knows of the tasks that a task took the place of, when it was given
+// again under their name.
+type Past struct {
+	// Times is how often that was, and Tries how many tries of those failed.
+	Times, Tries int
+}
+
+// Dropped is what a job keeps of a task that was dropped, as what floe found of it is
+// no less so for that.
+type Dropped struct {
+	At   time.Time
+	Name string
+	// State is what it was in then, and Tries how many of its tries had failed, those
+	// before it was given again included.
+	State    TaskState
+	Tries    int
+	Breaches Breaches
+}
+
+// maxDropped bounds the dropped tasks that a job keeps.
+const maxDropped = 100
+
+// inherit has a task that takes the place of old keep what floe found of that.
+func (t *Task) inherit(old Task) {
+	t.Past, t.Breaches = Past{Times: old.Past.Times + 1, Tries: old.Past.Tries + old.Tries}, old.Breaches
+	if t.Check == old.Check {
+		t.Run = old.Run
+	}
+	if t.Worktree == old.Worktree && t.Dir == old.Dir && t.Base == old.Base && t.First == old.First {
+		t.Looked = old.Looked
+	}
+}
+
+// Answered is a question that the agent of a task asked and that another agent answered
+// with floe, in place of the user.
+type Answered struct {
+	At time.Time
+	// Task is the task that it was about, Asker its agent and By who answered, each as
+	// its window was called then.
+	Task, Asker, By string
+	Items           []AnsweredItem
+}
+
+// AnsweredItem is one question of those asked together.
+type AnsweredItem struct {
+	Text string
+	// Options are what there was to pick from, each as "1. Label", and More how many
+	// others there were.
+	Options []string
+	More    int
+	// Answer is what was picked, as in Options, or the text that was typed.
+	Answer string
+}
+
+// answered is what to keep of a question and the answers that an agent gave to it.
+func answered(q *Question, answers []Answer) []AnsweredItem {
+	var out []AnsweredItem
+	for i, it := range q.Items {
+		item := AnsweredItem{Text: cutTo(CleanAnswer(it.Text), maxAgentMessage)}
+		label := func(k int) string {
+			return fmt.Sprintf("%d. %s", k+1, cutTo(oneLine(it.Options[k].Label), maxTaskName*2))
+		}
+		for k := range it.Options {
+			if k == maxLoggedOptions {
+				item.More = len(it.Options) - k
+				break
+			}
+			item.Options = append(item.Options, label(k))
+		}
+		if i < len(answers) {
+			a := answers[i]
+			var picked []string
+			for _, p := range a.Picks {
+				if p >= 1 && p <= len(it.Options) {
+					picked = append(picked, label(p-1))
+				}
+			}
+			item.Answer = strings.Join(picked, ", ")
+			if a.Text != "" {
+				item.Answer = cutTo(CleanAnswer(a.Text), maxAnswerText)
+			}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func cutTo(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// Answered notes that the agent by answered what the agent of a task asked, and reports
+// whether the task is still part of a job, which then keeps that.
+func (js *Jobs) Answered(task TaskID, by Party, q *Question, answers []Answer, now time.Time) bool {
+	t, ok := js.Task(task)
+	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })
+	if !ok || i < 0 || q == nil {
+		return false
+	}
+	j := &js.jobs[i]
+	j.Answers = append(slices.Clone(j.Answers), Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Items: answered(q, answers)})
+	if over := len(j.Answers) - maxAnswered; over > 0 {
+		j.Answers, j.AnswersLost = j.Answers[over:], j.AnswersLost+over
+	}
+	return true
+}
+
+// ReceiptKind is what a line of a receipt is, for whoever draws it.
+type ReceiptKind int
+
+const (
+	ReceiptPlain ReceiptKind = iota
+	// ReceiptHeading begins a part of it.
+	ReceiptHeading
+	// ReceiptGood and ReceiptBad say that something held, or did not.
+	ReceiptGood
+	ReceiptBad
+	// ReceiptNote is about the receipt, and not about the job.
+	ReceiptNote
+	// ReceiptMore is a further line of a text that someone wrote, after floe's mark.
+	ReceiptMore
+)
+
+// ReceiptLine is a line of a receipt. Text is one line, and has nothing that a terminal
+// acts on.
+type ReceiptLine struct {
+	// Indent is how far in it is, in steps.
+	Indent int
+	Kind   ReceiptKind
+	Text   string
+}
+
+// receiptTime is how a receipt tells a time.
+const receiptTime = "2006-01-02 15:04"
+
+// moreMark begins each further line of a text of several lines that someone wrote, so
+// that no such line can pass for one of floe's.
+const moreMark = "| "
+
+// receipt is one that is being written.
+type receipt struct {
+	lines []ReceiptLine
+	loc   *time.Location
+}
+
+func (r *receipt) add(indent int, kind ReceiptKind, format string, args ...any) {
+	r.lines = append(r.lines, ReceiptLine{Indent: indent, Kind: kind, Text: fmt.Sprintf(format, args...)})
+}
+
+func (r *receipt) part(format string, args ...any) {
+	r.add(0, ReceiptPlain, "")
+	r.add(0, ReceiptHeading, format, args...)
+}
+
+// text adds what someone else wrote, after a label of floe's.
+func (r *receipt) text(indent int, label, text string) {
+	for i, line := range strings.Split(strings.TrimSpace(text), "\n") {
+		line = strings.TrimRight(shown(strings.ReplaceAll(line, "\t", " ")), " ")
+		if i == 0 {
+			r.add(indent, ReceiptPlain, "%s%s", label, line)
+		} else {
+			r.add(indent, ReceiptMore, "%s", strings.TrimRight(moreMark+line, " "))
+		}
+	}
+}
+
+func (r *receipt) at(t time.Time) string { return t.In(r.loc).Format(receiptTime) }
+
+// ran says how a run of a check went, and when.
+func (r *receipt) ran(run CheckRun) string { return run.Outcome() + ", at " + r.at(run.Ended) }
+
+// named is a name that someone gave, shown so that it cannot be taken for floe's words.
+func named(name string) string { return strconv.Quote(shown(name)) }
+
+func allNamed(names []string) string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = named(n)
+	}
+	return strings.Join(out, ", ")
+}
+
+// Receipt is what floe itself knows of how a job went, in a fixed form: what its checks
+// did, what its tasks changed, who set what it is held to and what was answered in place
+// of the user. It comes from exit codes, listings of what changed and floe's own records,
+// and has nothing that an agent said of its work. Times are told in loc.
+func (j Job) Receipt(loc *time.Location) []ReceiptLine {
+	r := &receipt{loc: loc}
+	r.add(0, ReceiptHeading, "Receipt:")
+	r.add(1, ReceiptNote, "by floe alone, from exit codes, what changed on disk and its own records")
+	j.criteria(r)
+	j.frozen(r)
+	j.tasks(r)
+	if by := j.SetBy(); len(by) > 0 {
+		r.add(0, ReceiptPlain, "")
+		for _, line := range by {
+			r.add(0, ReceiptPlain, "%s", line)
+		}
+	}
+	if len(j.Decisions) > 0 {
+		r.part("Decisions:")
+		for _, d := range j.Decisions {
+			r.text(1, "- ", d)
+		}
+	}
+	j.answers(r)
+	if j.keptOutput() {
+		r.add(0, ReceiptPlain, "")
+		r.add(0, ReceiptNote, "All that a check printed: %s", j.OutputHelp())
+	}
+	return r.lines
+}
+
+func (j Job) criteria(r *receipt) {
+	if len(j.Criteria) > 0 {
+		r.part("Criteria:")
+	}
+	for _, c := range j.Criteria {
+		verdict, kind := c.verdict(j.Leader)
+		r.add(1, kind, "%s: %s", c.label(), verdict)
+		if c.Says != "" {
+			r.text(2, "says: ", c.Says)
+		}
+		if c.Check == "" {
+			continue
+		}
+		r.text(2, "runs: ", c.Check)
+		switch {
+		case c.Before == BeforeAny:
+		case c.Trial.Known():
+			r.add(2, ReceiptPlain, "before the work: %s, as it had to", r.ran(c.Trial))
+		default:
+			r.add(2, ReceiptPlain, "before the work: %s, of which floe kept no more", map[Before]string{BeforeFails: "failed", BeforePasses: "passed"}[c.Before])
+		}
+		switch {
+		case c.State == CheckRunning:
+			r.add(2, ReceiptPlain, "after the work: running")
+		case c.State == CheckDue:
+			r.add(2, ReceiptPlain, "after the work: not run")
+		case c.Run.Known():
+			r.add(2, ReceiptPlain, "after the work: %s", r.ran(c.Run))
+		default:
+			r.add(2, ReceiptPlain, "after the work: %s", verdict)
+		}
+	}
+}
+
+// frozen says of each task whether floe found that it had changed what the job froze.
+// Each task is in one line of how it stands now, and those that floe ever found a change
+// of have one more.
+func (j Job) frozen(r *receipt) {
+	if len(j.Frozen) == 0 {
+		return
+	}
+	r.part("Frozen: %s", strings.Join(j.Frozen, ", "))
+	var never, notYet, unseen, stale, unheld []string
+	for _, t := range j.Tasks {
+		switch {
+		// Unlike Unheld, also those that are done: nobody looked at what they changed.
+		case !t.Begun.IsZero() && t.Base == "":
+			unheld = append(unheld, t.Name)
+		// It was done before floe had anything to look for.
+		case t.Looked.At.IsZero() && t.Over():
+			unseen = append(unseen, t.Name)
+		case t.Looked.At.IsZero():
+			notYet = append(notYet, t.Name)
+		case !j.lookedAtAll(t):
+			stale = append(stale, t.Name)
+		case t.Breaches.Frozen == 0:
+			never = append(never, t.Name)
+		}
+	}
+	if len(never) > 0 {
+		r.add(1, ReceiptGood, "never found changed: %s", allNamed(never))
+	}
+	for _, t := range j.Tasks {
+		switch n := t.Breaches.Frozen; {
+		case n == 0:
+		// What is frozen then has to be as before any of the work there, whoever changed it.
+		case t.since():
+			r.add(1, ReceiptBad, "found changed in the worktree of %s, by it or a task before it: %s%s", named(t.Name), times(n), j.putBack(t))
+		default:
+			r.add(1, ReceiptBad, "changed by %s: %s%s", named(t.Name), times(n), j.putBack(t))
+		}
+	}
+	for _, d := range j.Dropped {
+		if n := d.Breaches.Frozen; n > 0 {
+			r.add(1, ReceiptBad, "changed by %s, which was dropped since: %s", named(d.Name), times(n))
+		}
+	}
+	if len(notYet) > 0 {
+		r.add(1, ReceiptPlain, "not looked at yet, as floe looks when a task's agent says that it is done: %s", allNamed(notYet))
+	}
+	if len(unseen) > 0 {
+		r.add(1, ReceiptBad, "never looked at: %s", allNamed(unseen))
+	}
+	if len(stale) > 0 {
+		r.add(1, ReceiptBad, "not looked at since what is frozen changed: %s", allNamed(stale))
+	}
+	if len(unheld) > 0 {
+		r.add(1, ReceiptBad, "not held to it: %s", allNamed(unheld))
+	}
+}
+
+// lookedAtAll reports whether floe has looked at what a task changed with all that the
+// job has frozen now.
+func (j Job) lookedAtAll(t Task) bool {
+	return !t.Looked.At.IsZero() && !slices.ContainsFunc(j.Frozen, func(glob string) bool { return !slices.Contains(t.Looked.Frozen, glob) })
+}
+
+// putBack goes on from how often a task changed what it may not.
+func (j Job) putBack(t Task) string {
+	if t.Looked.Clean && j.lookedAtAll(t) {
+		return ", and put back since"
+	}
+	return ""
+}
+
+func tries(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return ", " + plural(n, "1 try failed", fmt.Sprintf("%d tries failed", n))
+}
+
+func (j Job) tasks(r *receipt) {
+	if len(j.Tasks)+len(j.Dropped)+j.DroppedLost > 0 {
+		r.part("Tasks:")
+	}
+	for _, t := range j.Tasks {
+		kind := map[TaskState]ReceiptKind{TaskDone: ReceiptGood, TaskStopped: ReceiptBad}[t.State]
+		again := ""
+		if t.Past.Times > 0 {
+			again = fmt.Sprintf(", given again %s", times(t.Past.Times))
+		}
+		r.add(1, kind, "%s: %s%s%s", named(t.Name), t.State, again, tries(t.Past.Tries+t.Tries))
+		switch {
+		case t.Check == "" && t.State == TaskDone:
+			r.add(2, ReceiptPlain, "check: none, so done on its agent's word")
+		case t.Check == "":
+			r.add(2, ReceiptPlain, "check: none")
+		default:
+			r.text(2, "check: ", t.Check)
+		}
+		switch {
+		case t.Check == "":
+		case t.State == TaskChecking && !t.Scoping:
+			r.add(2, ReceiptPlain, "its last run: running")
+		case t.Run.Known():
+			r.add(2, ReceiptPlain, "its last run: %s", r.ran(t.Run))
+		default:
+			r.add(2, ReceiptPlain, "its last run: none")
+		}
+		looked := !t.Looked.At.IsZero()
+		if looked {
+			r.add(2, ReceiptPlain, "changed: %s, when floe last looked, at %s", plural(t.Looked.Changed, "1 path", fmt.Sprintf("%d paths", t.Looked.Changed)), r.at(t.Looked.At))
+		}
+		switch n := t.Breaches.Touches; {
+		case len(t.Touches) == 0:
+		case n > 0:
+			r.add(2, ReceiptBad, "touches: changed other paths %s%s", times(n), j.putBack(t))
+		case looked:
+			r.add(2, ReceiptGood, "touches: kept to them")
+		default:
+			r.add(2, ReceiptPlain, "touches: not looked at yet")
+		}
+		if n := t.Breaches.Links; n > 0 {
+			r.add(2, ReceiptBad, "links to folders, which floe does not look behind: made %s%s", times(n), j.putBack(t))
+		}
+		for _, o := range t.Looked.Others {
+			r.add(2, ReceiptPlain, "also frozen in its worktree, by the job %s: %s", named(o.Job), strings.Join(o.Globs, ", "))
+		}
+		switch n := t.Breaches.Others; {
+		case n > 0:
+			r.add(2, ReceiptBad, "what another job froze: changed %s%s", times(n), j.putBack(t))
+		case len(t.Looked.Others) > 0:
+			r.add(2, ReceiptGood, "what another job froze: unchanged")
+		}
+	}
+	if j.DroppedLost > 0 {
+		r.add(1, ReceiptNote, "%d tasks that were dropped earlier are no longer kept", j.DroppedLost)
+	}
+	for _, d := range j.Dropped {
+		r.add(1, ReceiptBad, "%s: dropped at %s, when it was %s%s", named(d.Name), r.at(d.At), d.State, tries(d.Tries))
+		b := d.Breaches
+		for i, n := range []int{b.Touches, b.Links, b.Others} {
+			if n > 0 {
+				r.add(2, ReceiptBad, "%s %s", []string{"touches: changed other paths", "links to folders, which floe does not look behind: made", "what another job froze: changed"}[i], times(n))
+			}
+		}
+	}
+}
+
+func (j Job) answers(r *receipt) {
+	if len(j.Answers) > 0 || !j.Leader.IsUser() {
+		r.part("Answered by an agent in place of you:")
+		if len(j.Answers) == 0 {
+			r.add(1, ReceiptPlain, "nothing")
+		}
+		if j.AnswersLost > 0 {
+			r.add(1, ReceiptNote, "%d earlier ones are no longer kept", j.AnswersLost)
+		}
+	}
+	for _, a := range j.Answers {
+		r.add(1, ReceiptPlain, "%s, task %s: %s asked, %s answered", r.at(a.At), named(a.Task), named(a.Asker), named(a.By))
+		for _, it := range a.Items {
+			r.text(2, "question: ", it.Text)
+			if choices := strings.Join(it.Options, "; "); choices != "" {
+				if it.More > 0 {
+					choices += fmt.Sprintf("; and %d more", it.More)
+				}
+				r.text(2, "choices: ", choices)
+			}
+			r.text(2, "answer: ", it.Answer)
+		}
+	}
+}
+
+// OutputHelp is the command that prints all of what a check of the job printed.
+func (j Job) OutputHelp() string {
+	return fmt.Sprintf("floe job output %s [CRITERION] [--before], or --task TASK", shellQuote(j.Title()))
+}
+
+// keptOutput reports whether floe has what any check of the job printed.
+func (j Job) keptOutput() bool {
+	return slices.ContainsFunc(j.Criteria, func(c Criterion) bool { return c.Trial.Output != "" || c.Run.Output != "" }) ||
+		slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Run.Output != "" })
+}
+
+// label is what a criterion goes by in a receipt.
+func (c CriterionSpec) label() string {
+	if c.Name == "" {
+		return "the job's one check"
+	}
+	return named(c.Name)
+}
+
+// verdict says how a criterion stands, which without a check is for someone to judge.
+func (c Criterion) verdict(leader Party) (string, ReceiptKind) {
+	switch {
+	case c.Check == "" && leader.IsUser():
+		return "no check, so for you to judge", ReceiptPlain
+	case c.Check == "":
+		return "no check, so for its leader or you to judge", ReceiptPlain
+	case c.State == CheckFailed && c.Run.Known():
+		return c.Run.Verdict(), ReceiptBad
+	case c.State == CheckFailed:
+		return "failed, " + c.Failure.How, ReceiptBad
+	case c.State == CheckOver && c.Run.Known():
+		return "passed", ReceiptGood
+	case c.State == CheckOver:
+		return "passed, of which floe kept no more", ReceiptPlain
+	}
+	return c.Status(), ReceiptPlain
+}
+
+func times(n int) string {
+	switch n {
+	case 1:
+		return "once"
+	case 2:
+		return "twice"
+	}
+	return fmt.Sprintf("%d times", n)
+}
+
+// SetBy has a line for the user and one for agents, with what each last set of the job.
+func (j Job) SetBy() []string {
+	criteria := "criteria"
+	if len(j.Criteria) == 1 && j.Criteria[0].Name == "" {
+		criteria = "check"
+	}
+	var out []string
+	for _, who := range []Author{ByUser, ByAgent} {
+		var set []string
+		for i, by := range []Author{j.Authors.Criteria, j.Authors.Frozen, j.Authors.Decisions} {
+			if by == who {
+				set = append(set, []string{criteria, "frozen paths", "decisions"}[i])
+			}
+		}
+		if len(set) > 0 {
+			out = append(out, fmt.Sprintf("Set by %s: %s", map[Author]string{ByUser: "the user", ByAgent: "an agent"}[who], strings.Join(set, ", ")))
+		}
+	}
+	return out
+}

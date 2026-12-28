@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +203,9 @@ func TestAHelperWithoutATaskAsksTheUser(t *testing.T) {
 	t.Parallel()
 	h, c := atWork(t)
 	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "ok"})
+	h.pass(c, time.Minute)
 	h.rests(2)
+	h.pass(c, time.Minute)
 	h.works(2)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
 	c.agentUntil(2, asksUser)
@@ -280,4 +283,91 @@ func TestAQuestionIsTheUsersWhileFloeCannotReachItsLeader(t *testing.T) {
 	h.looks(domain.AgentIdle, true)
 	c.agentUntil(2, asksLeader)
 	h.types(1, 1, "Which format?")
+}
+
+// answerAs answers what the agent in pane 2 asks, from a pane or with 0 as the user, and
+// has that agent take the answer.
+func answerAs(t *testing.T, h *harness, c *testClient, from domain.PaneID, q *domain.Question, pick int) {
+	t.Helper()
+	// What floe typed there last is long enough ago by then.
+	h.pass(c, time.Minute)
+	reply := c.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ID, Answers: []domain.Answer{{Picks: []int{pick}}}, From: from})
+	asker := h.agents[2].c
+	for passed := false; !passed; {
+		select {
+		case r := <-reply:
+			t.Fatalf("it was not passed on: %v", r.Err)
+		case ev := <-asker.c.Events():
+			if p, ok := ev.(domain.PassAnswer); ok {
+				if r := result(t, asker.c.Request(domain.AnswerPassed{ID: p.ID, How: domain.AnswerAccepted})); r.Err != nil {
+					t.Fatal(r.Err)
+				}
+				passed = true
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the answer was neither passed on nor refused")
+		}
+	}
+	if r := result(t, reply); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+}
+
+func TestWhatALeaderAnswersForTheUserIsKeptWithTheJob(t *testing.T) {
+	t.Parallel()
+	h, c := atWork(t)
+	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
+	q := c.agentUntil(2, asksLeader).Question
+	// One that is refused is no answer.
+	if r := result(t, c.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ID, Answers: []domain.Answer{{Picks: []int{9}}}, From: 1})); r.Err == nil {
+		t.Fatal("there is no ninth option")
+	}
+	answerAs(t, h, c, 1, q, 2)
+	jobs := c.must(domain.ListJobs{}).Jobs
+	if len(jobs) != 1 || len(jobs[0].Answers) != 1 {
+		t.Fatalf("got %+v", jobs)
+	}
+	a := jobs[0].Answers[0]
+	want := domain.AnsweredItem{Text: "Which format?", Options: []string{"1. CSV", "2. JSON"}, Answer: "2. JSON"}
+	if a.Task != "api" || a.Asker != jobs[0].Tasks[0].Agent.Name || a.By != jobs[0].Leader.Name || a.At.IsZero() || len(a.Items) != 1 || !reflect.DeepEqual(a.Items[0], want) {
+		t.Errorf("got %+v", a)
+	}
+
+	// What the user answers is in nobody's place.
+	h.agents[2].says(observed.Settled{Request: "r1"})
+	h.asks(2, "r2", agent.Input, pickOne("Which header?"))
+	next := c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil && a.Question.ID != q.ID }).Question
+	answerAs(t, h, c, 0, next, 1)
+	if jobs := c.must(domain.ListJobs{}).Jobs; len(jobs[0].Answers) != 1 {
+		t.Errorf("the user's own answer was kept: %+v", jobs[0].Answers)
+	}
+}
+
+func TestAnAnswerToAnAgentWithoutATaskIsKeptNowhere(t *testing.T) {
+	t.Parallel()
+	h, c := crew(t)
+	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
+	q := c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil }).Question
+	answerAs(t, h, c, 1, q, 1)
+	if jobs := c.must(domain.ListJobs{}).Jobs; len(jobs) != 0 {
+		t.Errorf("got %+v", jobs)
+	}
+}
+
+func TestAnAnswerToAnAgentWhoseTaskIsStuckIsKeptToo(t *testing.T) {
+	t.Parallel()
+	h, c := atWork(t)
+	c.must(domain.EndTask{From: 2, State: domain.TaskStuck, Report: "which format?"})
+	// In a later turn the question is no longer about the task that it has just ended.
+	h.pass(c, time.Minute)
+	h.rests(2)
+	h.pass(c, time.Minute)
+	h.works(2)
+	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
+	q := c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil }).Question
+	answerAs(t, h, c, 1, q, 1)
+	jobs := c.must(domain.ListJobs{}).Jobs
+	if len(jobs) != 1 || len(jobs[0].Answers) != 1 || jobs[0].Answers[0].Task != "api" || jobs[0].Answers[0].Items[0].Answer != "1. CSV" {
+		t.Errorf("got %+v", jobs)
+	}
 }

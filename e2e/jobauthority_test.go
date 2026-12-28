@@ -68,7 +68,7 @@ func TestOnlyTheUserChangesWhatAJobIsHeldTo(t *testing.T) {
 	for _, want := range []string{
 		"\nSet by the user: criteria, decisions\n",
 		"\nDecisions:\n  - The export is CSV, not Excel\n  - Dates are in UTC\n",
-		"\n    check: test -e passed\n",
+		"\n    runs: test -e passed\n",
 	} {
 		if !strings.Contains(show, want) {
 			t.Errorf("no %q in:\n%s", want, show)

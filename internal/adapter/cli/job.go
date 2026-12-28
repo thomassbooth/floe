@@ -56,10 +56,26 @@ Commands:
         while floe waits to have the agent of a task go on after a failed turn.
         While floe checks a task, its agent shows as at work everywhere
   show JOB [--json]
-        print a job: its goal, its leader, what is settled, its criteria
-        with how the check of each went, who set those, and its tasks.
+        print a job: its goal, its leader and its receipt, and then its
+        tasks. The receipt is what floe itself knows of how the job went,
+        always in the same form: each criterion with what its check did
+        before the work and after it, what is frozen and which task changed
+        it how often, for each task how its check went and how many paths
+        it changed, who set the criteria, the frozen paths and the
+        decisions, those decisions, and each question that an agent
+        answered in place of you, with the answer. No agent writes any of
+        it: what agents report is in floe task show.
         floe goes by the window that a command is run from: "Set by the
         user" is what was applied from a window without an agent
+  output JOB [CRITERION] [--before] [--task TASK]
+        print all that a check printed when it last ran: the job's own
+        check, that of CRITERION, or that of TASK. --before is the run
+        before any of the work, of a criterion that says what it does then.
+        Of more than 2 MiB floe keeps the first and the last MiB, with a
+        line between them that says so. It is printed as text, without
+        what only a terminal understands: floe job show --json has the
+        file as output. floe keeps it as long as it has the job, and for
+        the last run only
   wait JOB [--timeout D]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
@@ -128,12 +144,13 @@ window.
 
 func (a *App) runJob(args []string) error {
 	return runGroup("job", jobUsage, args, map[string]func([]string) error{
-		"give":  func(args []string) error { return a.giveTask("job", args) },
-		"done":  func(args []string) error { return a.endTask("job", domain.TaskDone, args) },
-		"stuck": func(args []string) error { return a.endTask("job", domain.TaskStuck, args) },
-		"apply": a.applyJob,
-		"list":  a.listJobs,
-		"show":  a.showJob,
+		"give":   func(args []string) error { return a.giveTask("job", args) },
+		"done":   func(args []string) error { return a.endTask("job", domain.TaskDone, args) },
+		"stuck":  func(args []string) error { return a.endTask("job", domain.TaskStuck, args) },
+		"apply":  a.applyJob,
+		"list":   a.listJobs,
+		"show":   a.showJob,
+		"output": a.jobOutput,
 		"wait": func(args []string) error {
 			return a.wait("job", args, func(name string, from domain.PaneID) domain.Command {
 				return domain.ShowJob{Name: name, Wait: true, From: from}
@@ -163,11 +180,79 @@ type jobJSON struct {
 	// the decisions.
 	SetBy *setByJSON `json:"set_by,omitempty"`
 	Dir   string     `json:"dir,omitempty"`
+	// CheckRun is the last run of Check, if floe kept how it went.
+	CheckRun *runJSON `json:"check_run,omitempty"`
+	// Answers are the questions of its agents that another agent answered in place of the
+	// user, oldest first, and AnswersLost how many older ones floe no longer has.
+	Answers     []answeredJSON `json:"answers,omitempty"`
+	AnswersLost int            `json:"answers_lost,omitempty"`
+	// Dropped are its tasks that were dropped, with what floe had found of each.
+	Dropped     []droppedJSON `json:"dropped,omitempty"`
+	DroppedLost int           `json:"dropped_lost,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
 	Leader       string     `json:"leader,omitempty"`
 	LeaderTarget string     `json:"leader_target,omitempty"`
 	Tasks        []taskJSON `json:"tasks"`
+}
+
+// runJSON is a run of a check that ended. ExitCode is missing for one that did not run
+// to its end, of which How says why. Output is the file with all that it printed, of
+// Printed bytes, and is missing if floe kept none. Cut says that the file lacks the
+// middle of them.
+type runJSON struct {
+	Ended    time.Time `json:"ended"`
+	TookMS   int64     `json:"took_ms"`
+	Passed   bool      `json:"passed"`
+	ExitCode *int      `json:"exit_code,omitempty"`
+	How      string    `json:"how,omitempty"`
+	Output   string    `json:"output,omitempty"`
+	Printed  int64     `json:"printed"`
+	Cut      bool      `json:"cut,omitempty"`
+}
+
+func toRunJSON(r domain.CheckRun) *runJSON {
+	if !r.Known() {
+		return nil
+	}
+	out := &runJSON{Ended: r.Ended, TookMS: r.Took.Milliseconds(), Passed: r.Passed(), Output: r.Output, Printed: r.Printed, Cut: r.Cut}
+	if r.Exited {
+		out.ExitCode = &r.Code
+	} else {
+		out.How = r.How
+	}
+	return out
+}
+
+// droppedJSON is a task that was dropped: what it was in then, how many of its tries had
+// failed, and how often floe had found each kind of breach.
+type droppedJSON struct {
+	At              time.Time `json:"at"`
+	Name            string    `json:"name"`
+	Status          string    `json:"status"`
+	Tries           int       `json:"tries"`
+	FrozenBreaches  int       `json:"frozen_breaches,omitempty"`
+	TouchesBreaches int       `json:"touches_breaches,omitempty"`
+	OthersBreaches  int       `json:"others_breaches,omitempty"`
+	LinkBreaches    int       `json:"link_breaches,omitempty"`
+}
+
+// answeredJSON is a question that one agent asked about its task and another answered.
+type answeredJSON struct {
+	At    time.Time          `json:"at"`
+	Task  string             `json:"task"`
+	Asker string             `json:"asker"`
+	By    string             `json:"by"`
+	Items []answeredItemJSON `json:"items"`
+}
+
+// answeredItemJSON has the options as "1. Label", and MoreOptions if floe kept only the
+// first of them.
+type answeredItemJSON struct {
+	Question    string   `json:"question"`
+	Options     []string `json:"options,omitempty"`
+	MoreOptions int      `json:"more_options,omitempty"`
+	Answer      string   `json:"answer"`
 }
 
 // setByJSON has "user" or "agent" for each that the job has and floe knows of.
@@ -186,6 +271,9 @@ type criterionJSON struct {
 	Before       string        `json:"before,omitempty"`
 	Status       string        `json:"status"`
 	CheckFailure *checkFailure `json:"check_failure,omitempty"`
+	// BeforeRun is the run before any of the work, and CheckRun the last one after it.
+	BeforeRun *runJSON `json:"before_run,omitempty"`
+	CheckRun  *runJSON `json:"check_run,omitempty"`
 }
 
 func toJobJSON(j domain.Job, all []jobTask) jobJSON {
@@ -198,12 +286,25 @@ func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 	}
 	for _, c := range j.Criteria {
 		if c.Name == "" {
-			out.Check, out.CheckFailure = c.Check, toCheckFailure(c.Failure)
+			out.Check, out.CheckFailure, out.CheckRun = c.Check, toCheckFailure(c.Failure), toRunJSON(c.Run)
 			continue
 		}
 		out.Criteria = append(out.Criteria, criterionJSON{
 			Name: c.Name, Says: c.Says, Check: c.Check, Before: c.Before.String(), Status: c.Status(), CheckFailure: toCheckFailure(c.Failure),
+			BeforeRun: toRunJSON(c.Trial), CheckRun: toRunJSON(c.Run),
 		})
+	}
+	out.AnswersLost, out.DroppedLost = j.AnswersLost, j.DroppedLost
+	for _, d := range j.Dropped {
+		out.Dropped = append(out.Dropped, droppedJSON{At: d.At, Name: d.Name, Status: d.State.String(), Tries: d.Tries,
+			FrozenBreaches: d.Breaches.Frozen, TouchesBreaches: d.Breaches.Touches, OthersBreaches: d.Breaches.Others, LinkBreaches: d.Breaches.Links})
+	}
+	for _, a := range j.Answers {
+		answered := answeredJSON{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}
+		for _, it := range a.Items {
+			answered.Items = append(answered.Items, answeredItemJSON{Question: it.Text, Options: it.Options, MoreOptions: it.More, Answer: it.Answer})
+		}
+		out.Answers = append(out.Answers, answered)
 	}
 	for _, t := range j.Tasks {
 		out.Tasks = append(out.Tasks, toTaskJSON(jobTask{Task: t, job: j}, all))
@@ -282,6 +383,36 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
+	if j.Goal != "" {
+		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)
+	}
+	fmt.Fprintln(w)
+	printReceipt(w, j)
+	for _, c := range j.Failed() {
+		if c.Name == "" {
+			fmt.Fprint(w, failureText(c.Failure))
+			continue
+		}
+		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
+	}
+	if len(j.Tasks) == 0 {
+		return nil
+	}
+	fmt.Fprintln(w)
+	return printTasks(w, tasksOf([]domain.Job{j}), all, now)
+}
+
+// printReceipt prints what floe itself knows of how a job went, in the form that
+// domain.Job.Receipt gives it, with times as they are here.
+// printHeld prints what a job is held to and how far it is, for whoever applied it. Its
+// receipt is longer, and what floe job show prints.
+func printHeld(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
+	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), statusAt(j.Status(), j.RetryAt(), now), j.Done(), len(j.Tasks))
+	leader := orDash(j.Leader.Name)
+	if target := j.Leader.Target(); target != "" {
+		leader += " (" + target + ")"
+	}
+	fmt.Fprintf(w, "Leader: %s\n", leader)
 	for _, c := range j.Criteria {
 		if c.Name == "" {
 			fmt.Fprintf(w, "Check: %s\n", c.Check)
@@ -290,7 +421,9 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	if len(j.Frozen) > 0 {
 		fmt.Fprintf(w, "Frozen: %s\n", strings.Join(j.Frozen, ", "))
 	}
-	fmt.Fprint(w, setBy(j))
+	for _, line := range j.SetBy() {
+		fmt.Fprintln(w, line)
+	}
 	if j.Goal != "" {
 		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)
 	}
@@ -301,40 +434,6 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	}
 	fmt.Fprintln(w)
 	return printTasks(w, tasksOf([]domain.Job{j}), all, now)
-}
-
-// setBy has a line for the user and one for agents, with what each last set of the job.
-func setBy(j domain.Job) string {
-	criteria := "criteria"
-	if len(j.Criteria) == 1 && j.Criteria[0].Name == "" {
-		criteria = "check"
-	}
-	var out string
-	for _, who := range []domain.Author{domain.ByUser, domain.ByAgent} {
-		var set []string
-		for i, by := range []domain.Author{j.Authors.Criteria, j.Authors.Frozen, j.Authors.Decisions} {
-			if by == who {
-				set = append(set, []string{criteria, "frozen paths", "decisions"}[i])
-			}
-		}
-		if len(set) > 0 {
-			out += fmt.Sprintf("Set by %s: %s\n", map[domain.Author]string{domain.ByUser: "the user", domain.ByAgent: "an agent"}[who], strings.Join(set, ", "))
-		}
-	}
-	return out
-}
-
-// decisionsText lists what a job has as settled, below a title, or is "" if nothing is.
-func decisionsText(title string, j domain.Job) string {
-	if len(j.Decisions) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "\n%s:\n", title)
-	for _, d := range j.Decisions {
-		fmt.Fprintf(&b, "  - %s\n", strings.ReplaceAll(d, "\n", "\n    "))
-	}
-	return b.String()
 }
 
 // printCriteria says of each what has to hold, the check that shows it and how that
@@ -374,6 +473,25 @@ func printCriteria(w io.Writer, j domain.Job) {
 		}
 		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
 	}
+}
+
+func printReceipt(w io.Writer, j domain.Job) {
+	for _, l := range j.Receipt(time.Local) {
+		fmt.Fprintln(w, strings.TrimRight(strings.Repeat("  ", l.Indent)+l.Text, " "))
+	}
+}
+
+// decisionsText lists what a job has as settled, below a title, or is "" if nothing is.
+func decisionsText(title string, j domain.Job) string {
+	if len(j.Decisions) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n%s:\n", title)
+	for _, d := range j.Decisions {
+		fmt.Fprintf(&b, "  - %s\n", strings.ReplaceAll(d, "\n", "\n    "))
+	}
+	return b.String()
 }
 
 // jobOutcome prints the reports of a job's tasks, and returns why the first that is

@@ -145,20 +145,37 @@ func (s Scope) Limits() bool { return len(s.Frozen)+len(s.Touches) > 0 }
 // say what is behind one. What merged says is another task's work is not charged, unless
 // it is frozen, which holds whoever changed it.
 func (s Scope) Breach(changed, links []string, merged func(string) bool) string {
-	var lines []string
+	lines, _ := s.breach(changed, links, merged)
+	return breaches(lines)
+}
+
+// breach is Breach as lines, with the kinds of breach that those are, each as 1 or 0.
+func (s Scope) breach(changed, links []string, merged func(string) bool) (lines []string, found Breaches) {
 	for _, p := range changed {
 		frozen := matchesAny(s.Frozen, p)
+		if frozen {
+			found = found.or(s.frozen(p))
+		}
 		switch {
 		case !frozen && merged != nil && merged(p):
 		case slices.Contains(links, p):
-			lines = append(lines, p+" (a link to a folder, which floe does not look behind)")
+			lines, found.Links = append(lines, p+" (a link to a folder, which floe does not look behind)"), 1
 		case frozen:
 			lines = append(lines, p+" (frozen"+s.frozenBy(p)+")")
 		case len(s.Touches) > 0 && !matchesAny(s.Touches, p):
-			lines = append(lines, p+" (not in its touches)")
+			lines, found.Touches = append(lines, p+" (not in its touches)"), 1
 		}
 	}
-	return breaches(lines)
+	return lines, found
+}
+
+// frozen is the breach that a change to a frozen path is: of what the task's own job
+// froze, or another.
+func (s Scope) frozen(p string) Breaches {
+	if s.frozenBy(p) != "" {
+		return Breaches{Others: 1}
+	}
+	return Breaches{Frozen: 1}
 }
 
 // BreachSince is Breach for a task in a worktree where another worked before it. changed
@@ -167,19 +184,24 @@ func (s Scope) Breach(changed, links []string, merged func(string) bool) string 
 // first, whoever changed it. Of the rest only that counts which the task changed itself,
 // and not what it put back as it first was.
 func (s Scope) BreachSince(changed, links, before []string, first string, merged func(string) bool) string {
-	var lines []string
+	lines, _ := s.breachSince(changed, links, before, first, merged)
+	return breaches(lines)
+}
+
+func (s Scope) breachSince(changed, links, before []string, first string, merged func(string) bool) (lines []string, found Breaches) {
 	for _, p := range before {
 		own := slices.Contains(changed, p) && (merged == nil || !merged(p))
 		switch {
 		case matchesAny(s.Frozen, p):
 			lines = append(lines, fmt.Sprintf("%s (frozen%s: it has to be as in the commit %s, which the work in this worktree began from)", p, s.frozenBy(p), shortCommit(first)))
+			found = found.or(s.frozen(p))
 		case own && slices.Contains(links, p):
-			lines = append(lines, p+" (a link to a folder, which floe does not look behind)")
+			lines, found.Links = append(lines, p+" (a link to a folder, which floe does not look behind)"), 1
 		case own && len(s.Touches) > 0 && !matchesAny(s.Touches, p):
-			lines = append(lines, p+" (not in its touches)")
+			lines, found.Touches = append(lines, p+" (not in its touches)"), 1
 		}
 	}
-	return breaches(lines)
+	return lines, found
 }
 
 func breaches(lines []string) string {
@@ -493,7 +515,8 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 	}
 	t := &js.tasks[i]
 	failure := CheckFailure{Scope: true}
-	if !js.Scope(*t).Limits() {
+	scope := js.Scope(*t)
+	if !scope.Limits() {
 		// It is held to nothing, and floe only looked for where its branch is, for a
 		// task after it. Without that, the other is charged with what it merges.
 		tip := ""
@@ -502,13 +525,19 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 		}
 		js.unbreached(t, tip, now)
 		return true
-	} else if r.Err != "" {
+	}
+	lines, found := js.breach(*t, scope, r)
+	if r.Err == "" && treeBranch(r.Branch) == t.Worktree {
+		t.Looked = Looked{At: now, Changed: scope.changed(r), Clean: len(lines) == 0, Frozen: scope.Frozen, Others: scope.Others}
+		t.Breaches = t.Breaches.plus(found)
+	}
+	if r.Err != "" {
 		failure.How, failure.Output = "as floe could not tell what the task changed", r.Err
 	} else if treeBranch(r.Branch) != t.Worktree {
 		// What is merged is the branch, whatever is checked out and so on disk.
 		failure.How, failure.Output = offBranch, fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))
-	} else if breach := js.breach(*t, r); breach != "" {
-		failure.How, failure.Output = "as it changed what it may not", breach
+	} else if len(lines) > 0 {
+		failure.How, failure.Output = "as it changed what it may not", breaches(lines)
 	} else {
 		js.unbreached(t, r.Head, now)
 		return true
@@ -529,12 +558,29 @@ func (js *Jobs) unbreached(t *Task, tip string, now time.Time) {
 	}
 }
 
-// breach says what a task changed that it may not.
-func (js *Jobs) breach(t Task, r TreeResult) string {
-	if t.First == "" || t.First == t.Base {
-		return js.Scope(t).Breach(r.Paths, r.Links, r.asMerged())
+// breach says what a task changed that it may not, each path on a line, and of which
+// kinds those breaches are.
+func (js *Jobs) breach(t Task, scope Scope, r TreeResult) ([]string, Breaches) {
+	if !t.since() {
+		return scope.breach(r.Paths, r.Links, r.asMerged())
 	}
-	return js.Scope(t).BreachSince(r.Paths, r.Links, r.FirstPaths, t.First, r.asMerged())
+	return scope.breachSince(r.Paths, r.Links, r.FirstPaths, t.First, r.asMerged())
+}
+
+// since reports whether another task worked in the task's worktree before it, so that
+// what is frozen is held against the commit that the work there began from.
+func (t Task) since() bool { return t.First != "" && t.First != t.Base }
+
+// changed counts the paths that a task is charged with: those that differ from the commit
+// it began from, but for what it merged of the tasks before it, as Breach spares that.
+func (s Scope) changed(r TreeResult) int {
+	merged, n := r.asMerged(), 0
+	for _, p := range r.Paths {
+		if matchesAny(s.Frozen, p) || !merged(p) {
+			n++
+		}
+	}
+	return n
 }
 
 // failed has a task that is not done after all be tried again, or stop.

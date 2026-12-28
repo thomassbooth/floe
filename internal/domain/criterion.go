@@ -48,6 +48,9 @@ type Criterion struct {
 	CriterionSpec
 	State   CheckState
 	Failure CheckFailure
+	// Trial is the run of its check before any of the work, if it has a Before, and Run
+	// the last one after it.
+	Trial, Run CheckRun
 }
 
 // Status is how its check last went, in a word or two.
@@ -111,6 +114,8 @@ type Trial struct {
 	// not if floe ended it or could not start it, which shows nothing.
 	Ran     bool
 	Failure CheckFailure
+	// Run is what whoever ran it kept of it.
+	Run CheckRun
 }
 
 // Refuted says why a trial does not bear out what the criterion says of before, or

@@ -32,6 +32,9 @@ const (
 	drainGrace = 500 * time.Millisecond
 	// maxRaw is far more than is kept, as much of it can be what draws progress.
 	maxRaw = 256 << 10
+	// keptEnds is how much of the start, and of the end, of what a check prints goes to its
+	// file, so that one which prints without end cannot fill the disk.
+	keptEnds = 1 << 20
 )
 
 // Options configures a Runner.
@@ -40,6 +43,9 @@ type Options struct {
 	Unset []string
 	// Limit is how long a check may run.
 	Limit time.Duration
+	// Dir is the folder that gets a file for each run, with all that it printed, or "" to
+	// keep none.
+	Dir string
 }
 
 // Runner implements service.CheckRunner.
@@ -70,11 +76,15 @@ func (r *Runner) Start(c domain.Check, env []string) {
 	stop := make(chan struct{})
 	r.stops[c.ID] = stop
 	r.running.Go(func() {
-		failure, ran := r.run(c, env, stop)
+		began := time.Now()
+		out := keep(r.opts.Dir, began)
+		failure, ran, code := r.run(c, env, stop, out)
+		run := domain.CheckRun{Ended: time.Now(), Took: time.Since(began), Exited: ran, Code: code, How: failure.How}
+		run.Output, run.Printed, run.Cut = out.close()
 		r.mu.Lock()
 		delete(r.stops, c.ID)
 		r.mu.Unlock()
-		r.ended.Push(domain.CheckEnd{ID: c.ID, Failure: failure, Ran: ran})
+		r.ended.Push(domain.CheckEnd{ID: c.ID, Failure: failure, Ran: ran, Run: run})
 	})
 }
 
@@ -109,10 +119,11 @@ func (r *Runner) Close() {
 	r.running.Wait()
 }
 
-// run reports with ran whether the check came to its end by itself, with an exit code.
-func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) (failure domain.CheckFailure, ran bool) {
-	cannot := func(err error) (domain.CheckFailure, bool) {
-		return domain.CheckFailure{How: fmt.Sprintf("as floe could not run it: %v", err)}, false
+// run reports with ran whether the check came to its end by itself, with the exit code. All
+// that it prints goes to all.
+func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}, all io.Writer) (failure domain.CheckFailure, ran bool, code int) {
+	cannot := func(err error) (domain.CheckFailure, bool, int) {
+		return domain.CheckFailure{How: fmt.Sprintf("as floe could not run it: %v", err)}, false, 0
 	}
 	out, in, err := os.Pipe()
 	if err != nil {
@@ -138,7 +149,7 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) (failur
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
-		_, _ = io.Copy(&end, out)
+		_, _ = io.Copy(io.MultiWriter(&end, all), out)
 	}()
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -148,7 +159,7 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) (failur
 	how := ""
 	select {
 	case err = <-exited:
-		how, ran = failed(err)
+		how, ran, code = failed(err)
 		// What it left running is part of it, and is not to go on unseen.
 		r.end(cmd, leader)
 	case <-stop:
@@ -170,9 +181,9 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}) (failur
 		<-drained
 	}
 	if how == "" {
-		return domain.CheckFailure{}, ran
+		return domain.CheckFailure{}, ran, code
 	}
-	return domain.CheckFailure{How: how, Output: end.String()}, ran
+	return domain.CheckFailure{How: how, Output: end.String()}, ran, code
 }
 
 // exits reports whether a check that was ended exits in time.
@@ -201,19 +212,20 @@ func (r *Runner) environ(env []string, dir string) []string {
 	return out
 }
 
-// failed says how a check that has exited failed, if it did, and whether it said so itself.
-func failed(err error) (how string, ran bool) {
+// failed says how a check that has exited failed, if it did, and whether it said so itself,
+// with its exit code.
+func failed(err error) (how string, ran bool, code int) {
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		return "", true
+		return "", true, 0
 	case !errors.As(err, &exit):
-		return fmt.Sprintf("as floe lost track of it: %v", err), false
+		return fmt.Sprintf("as floe lost track of it: %v", err), false, 0
 	}
 	if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-		return fmt.Sprintf("as a signal ended it: %s", status.Signal()), false
+		return fmt.Sprintf("as a signal ended it: %s", status.Signal()), false, 0
 	}
-	return fmt.Sprintf("with exit code %d", exit.ExitCode()), true
+	return fmt.Sprintf("with exit code %d", exit.ExitCode()), true, exit.ExitCode()
 }
 
 func spoken(d time.Duration) string {

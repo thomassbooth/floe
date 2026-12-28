@@ -19,6 +19,10 @@ import (
 type jobList struct {
 	selected taskKey
 	top      int
+	// receipt is set while the receipt of the selected task's job shows in place of the
+	// list, from line receiptTop on and receiptPage lines at a time.
+	receipt                 bool
+	receiptTop, receiptPage int
 	reading
 }
 
@@ -132,6 +136,22 @@ func (o *jobList) key(m *Model, k domain.Key) (domain.Command, bool) {
 		return nil, true
 	case len(tasks) == 0:
 		return nil, false
+	case k.Code == 'r' && k.Mod == 0:
+		o.receipt, o.receiptTop = !o.receipt, 0
+		return nil, false
+	case o.receipt:
+		switch {
+		case k.Code == domain.KeySpace && k.Mod == 0:
+			o.receiptTop += o.receiptPage
+		case k.Code == 'b' && k.Mod == 0:
+			o.receiptTop -= o.receiptPage
+		case k.Code == domain.KeyDown || k.Code == 'j':
+			o.receiptTop++
+		case k.Code == domain.KeyUp || k.Code == 'k':
+			o.receiptTop--
+		}
+		o.receiptTop = max(o.receiptTop, 0)
+		return nil, false
 	case k.Code >= '1' && k.Code <= '9' && k.Mod == 0:
 		if tasks[i].asks() {
 			o.answer(m, tasks[i].agent, int(k.Code-'0'))
@@ -165,6 +185,7 @@ func (o *jobList) press(m *Model, p domain.Point) (bool, bool) {
 		return true, false
 	case p.Y == v.tabs:
 		m.turnList()
+	case o.receipt:
 	case ok && p.X < v.listEnd:
 		o.choose(v.tasks[i])
 	}
@@ -200,6 +221,9 @@ func (o *jobList) layout(m Model) jobListView {
 	tasks := m.allTasks()
 	v := jobListView{tasks: tasks, rows: map[int]int{}, tabs: -1}
 	sel := o.index(tasks)
+	if o.receipt && len(tasks) > 0 {
+		return o.receiptView(m, v, tasks[sel])
+	}
 	quiet := panelStyle(t).Foreground(t.BarDim)
 
 	box := m.newListBox(3 * len(tasks))
@@ -297,7 +321,7 @@ func (o *jobList) layout(m Model) jobListView {
 }
 
 func jobListHelp(t taskAt, p agentPreview) keyHelp {
-	help := keyHelp{{"jk", "select"}, {"esc", "close"}}
+	help := keyHelp{{"r", "receipt"}, {"jk", "select"}, {"esc", "close"}}
 	switch {
 	case t.has && t.State == domain.TaskStuck:
 		help = append(keyHelp{{"enter", "reply to " + shorten(agentListName(t.agent), maxNameColumn)}}, help...)

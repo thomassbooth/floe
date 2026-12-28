@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +46,11 @@ func TestAJobIsPrintedWithItsGoal(t *testing.T) {
 	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"csv-export: waiting, 1 of 2 tasks done\nLeader: -\n\nGoal:\nPeople can download\nany report\n\nTASK", "button  css     -       waiting  0s   api    you"} {
+	for _, want := range []string{
+		"csv-export: waiting, 1 of 2 tasks done\nLeader: -\n\nGoal:\nPeople can download\nany report\n\nReceipt:\n  by floe alone,",
+		"\nTasks:\n  \"api\": done\n    check: none, so done on its agent's word\n  \"button\": waiting\n    check: none\n\nTASK",
+		"button  css     -       waiting  0s   api    you",
+	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in:\n%s", want, out.String())
 		}
@@ -74,5 +80,140 @@ func TestWhatWaitsToBeTriedAgainIsPrintedWithWhen(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in:\n%s", want, out.String())
 		}
+	}
+}
+
+func TestWhatSomeoneWroteOnSeveralLinesHasFloesMarkOnEachFurtherLine(t *testing.T) {
+	job := domain.Job{Name: "csv-export", Decisions: []string{"Dates are\nin UTC"}, Criteria: []domain.Criterion{
+		{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "It returns CSV,\nwith a header", Check: "make test"}},
+	}}
+	var out bytes.Buffer
+	if err := printJob(&out, job, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\n    says: It returns CSV,\n    | with a header\n", "\nDecisions:\n  - Dates are\n  | in UTC\n", "Leader: -\n\nReceipt:\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), " \n") {
+		t.Errorf("a line ends in a space:\n%q", out.String())
+	}
+}
+
+func TestTheRunOfACheckIsPickedByWhatItIsOf(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	run := func(name string) domain.CheckRun { return domain.CheckRun{Ended: at, Exited: true, Output: name} }
+	api := domain.Task{ID: 1, Name: "api", Check: "go test", Run: run("task")}
+	job := domain.Job{Name: "csv", Tasks: []domain.Task{api, {ID: 2, Name: "docs"}}, Criteria: []domain.Criterion{
+		{CriterionSpec: domain.CriterionSpec{Name: "export", Check: "make export", Before: domain.BeforeFails}, Trial: run("trial"), Run: run("after")},
+		{CriterionSpec: domain.CriterionSpec{Name: "tests", Check: "make test"}, Run: run("tests")},
+		{CriterionSpec: domain.CriterionSpec{Name: "tone", Says: "Kind"}},
+	}}
+	whole := domain.Result{Jobs: []domain.Job{job}}
+	for _, tc := range []struct {
+		criterion, task string
+		before          bool
+		what, output    string
+	}{
+		{criterion: "export", what: `the check "export" of the job "csv"`, output: "after"},
+		{criterion: "export", before: true, what: `the check "export" of the job "csv", before the work`, output: "trial"},
+		{task: "api", what: `the check of the task "api"`, output: "task"},
+	} {
+		what, got, err := pickRun(whole, tc.criterion, tc.task, tc.before)
+		if err != nil || what != tc.what || got.Output != tc.output {
+			t.Errorf("%+v: got %q, %+v, %v", tc, what, got, err)
+		}
+	}
+	for want, tc := range map[string]struct {
+		criterion, task string
+		before          bool
+	}{
+		`the job "csv" has no check of its own`: {},
+		`the job "csv" has no criterion "nope"`: {criterion: "nope"},
+		`the criterion "tone" has no check`:     {criterion: "tone"},
+		`was not run before the work`:           {criterion: "tests", before: true},
+		`the job "csv" has no task "ui"`:        {task: "ui"},
+		`the task "docs" has no check`:          {task: "docs"},
+	} {
+		if _, _, err := pickRun(whole, tc.criterion, tc.task, tc.before); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v: got %v, want %q", tc, err, want)
+		}
+	}
+	// A job with one check, and a name that is a task's.
+	job.Criteria = []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make test"}, Run: run("own")}}
+	if what, got, err := pickRun(domain.Result{Jobs: []domain.Job{job}}, "", "", false); err != nil || what != `the check of the job "csv"` || got.Output != "own" {
+		t.Errorf("the job's own check: %q, %+v, %v", what, got, err)
+	}
+	one := domain.Result{Task: &api, Jobs: []domain.Job{job}}
+	if what, got, err := pickRun(one, "", "", false); err != nil || what != `the check of the task "api"` || got.Output != "task" {
+		t.Errorf("a task by its name: %q, %+v, %v", what, got, err)
+	}
+	if _, _, err := pickRun(one, "export", "", false); err == nil || !strings.Contains(err.Error(), `"api" is a task`) {
+		t.Errorf("a criterion of a task: %v", err)
+	}
+}
+
+func TestWhatCannotBePrintedOfARunSaysWhy(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	gone := filepath.Join(t.TempDir(), "gone.log")
+	for want, run := range map[string]domain.CheckRun{
+		"floe has no run of the check yet":                      {},
+		"the check passed, in 1s, but floe could not keep what": {Ended: at, Took: time.Second, Exited: true},
+		"but what it printed is no longer in " + gone:           {Ended: at, Exited: true, Code: 1, Output: gone},
+	} {
+		if err := printRun("the check", run); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %q", err, want)
+		}
+	}
+}
+
+func TestAJobsJSONHasWhatFloeKeptOfItsChecksAndAnswers(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	job := domain.Job{Name: "csv", AnswersLost: 1,
+		Criteria: []domain.Criterion{{
+			CriterionSpec: domain.CriterionSpec{Name: "export", Check: "make export", Before: domain.BeforeFails},
+			Trial:         domain.CheckRun{Ended: at, Took: 1500 * time.Millisecond, Exited: true, Code: 3, Output: "/checks/a.log", Printed: 12},
+			Run:           domain.CheckRun{Ended: at, Took: time.Second, How: "as floe ended it", Cut: true},
+		}},
+		Tasks:   []domain.Task{{ID: 1, Name: "api", Check: "go test", Run: domain.CheckRun{Ended: at, Exited: true}, Looked: domain.Looked{At: at}, Breaches: domain.Breaches{Frozen: 1, Touches: 2, Others: 3, Links: 4}, Past: domain.Past{Times: 1, Tries: 2}}, {ID: 2, Name: "docs"}},
+		Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}}, DroppedLost: 1,
+		Answers: []domain.Answered{{At: at, Task: "api", Asker: "codex", By: "lead", Items: []domain.AnsweredItem{{Text: "Which?", Options: []string{"1. CSV"}, More: 2, Answer: "1. CSV"}}}},
+	}
+	raw, err := json.Marshal(toJobJSON(job, tasksOf([]domain.Job{job})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"before_run":{"ended":"2026-01-01T00:05:00Z","took_ms":1500,"passed":false,"exit_code":3,"output":"/checks/a.log","printed":12}`,
+		`"check_run":{"ended":"2026-01-01T00:05:00Z","took_ms":1000,"passed":false,"how":"as floe ended it","printed":0,"cut":true}`,
+		`"check_run":{"ended":"2026-01-01T00:05:00Z","took_ms":0,"passed":true,"exit_code":0,"printed":0},"changed":0,"looked":"2026-01-01T00:05:00Z","given_again":1,"earlier_tries":2,"frozen_breaches":1,"touches_breaches":2,"others_breaches":3,"link_breaches":4`,
+		`"dropped":[{"at":"2026-01-01T00:05:00Z","name":"old","status":"stuck","tries":2,"frozen_breaches":1}],"dropped_lost":1`,
+		`"answers":[{"at":"2026-01-01T00:05:00Z","task":"api","asker":"codex","by":"lead","items":[{"question":"Which?","options":["1. CSV"],"more_options":2,"answer":"1. CSV"}]}],"answers_lost":1`,
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("no %s in:\n%s", want, raw)
+		}
+	}
+	if strings.Count(string(raw), "check_run") != 2 || strings.Count(string(raw), `"changed"`) != 1 {
+		t.Errorf("a task without a check has a run, or one that floe never looked at a count:\n%s", raw)
+	}
+}
+
+func TestApplyPrintsWhatAJobIsHeldToAndNotItsReceipt(t *testing.T) {
+	job := domain.Job{Name: "csv-export", Goal: "People can download any report", Frozen: []string{"e2e/**"}, Decisions: []string{"Dates are in UTC"},
+		Authors:  domain.Authors{Criteria: domain.ByUser, Frozen: domain.ByUser, Decisions: domain.ByAgent},
+		Criteria: []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "It returns CSV", Check: "make test", Before: domain.BeforeFails}}},
+		Tasks:    []domain.Task{{ID: 1, Name: "api", Check: "go test", State: domain.TaskWaiting}},
+	}
+	var out bytes.Buffer
+	if err := printHeld(&out, job, tasksOf([]domain.Job{job}), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	want := "csv-export: waiting, 0 of 1 tasks done\nLeader: -\nFrozen: e2e/**\nSet by the user: criteria, frozen paths\nSet by an agent: decisions\n\n" +
+		"Goal:\nPeople can download any report\n\nDecisions:\n  - Dates are in UTC\n\n" +
+		"Criteria:\n  export: not run\n    It returns CSV\n    check: make test (it failed before the work, as it had to)\n\nTASK "
+	if got := out.String(); !strings.HasPrefix(got, want) || strings.Contains(got, "Receipt") || strings.Contains(got, "its last run") {
+		t.Errorf("got:\n%s", got)
 	}
 }
