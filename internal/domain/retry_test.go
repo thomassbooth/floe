@@ -67,6 +67,7 @@ func TestFailedTurnsThatStopATask(t *testing.T) {
 	}{
 		"never":         {Retry{Set: true}, overloaded, "its turn failed: overloaded"},
 		"no reset time": {Retry{}, TurnFailure{Why: "Used up.", Kind: FailureLimited}, "its turn failed: Used up. It did not say when its limit resets, so floe cannot wait for that"},
+		"a far limit":   {Retry{}, TurnFailure{Why: "Used up.", Kind: FailureLimited, Resets: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "its turn failed: Used up. It said that its limit resets more than 8 days from now, so floe does not wait for that"},
 		"a person":      {Retry{}, TurnFailure{Why: "sign in", Kind: FailureNeedsPerson}, "its turn failed: sign in"},
 		"unknown":       {Retry{}, TurnFailure{}, "its turn failed: it did not say why"},
 	} {

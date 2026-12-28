@@ -2,6 +2,7 @@ package domain
 
 import (
 	"cmp"
+	"slices"
 	"time"
 )
 
@@ -13,6 +14,8 @@ const (
 	limitGrace = 5 * time.Minute / retryHaste
 	// limitSpread is over how long the agents that share a limit come back.
 	limitSpread = time.Minute / retryHaste
+	// maxLimitWait leaves room for limits by the week. Any later time is most likely wrong.
+	maxLimitWait = 8 * 24 * time.Hour
 )
 
 // TurnFailure is how a turn failed of an agent that works on a task.
@@ -24,6 +27,8 @@ type TurnFailure struct {
 	Resets time.Time
 	// At is when it failed.
 	At time.Time
+	// Counted is set if it took one of the tries already.
+	Counted bool
 }
 
 func (f TurnFailure) why() string { return cmp.Or(f.Why, "it did not say why") }
@@ -46,7 +51,7 @@ func (f TurnFailure) retryAt(inARow int, roll float64) time.Time {
 
 // TurnFailed says that the turn of the agent at work on a task failed. The task waits
 // for its RetryAt if that is known to help and Retry allows it, and otherwise stops. One
-// that was given by hand always stops.
+// whose job has no name always stops.
 func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time) {
 	t := js.at(id)
 	if t == nil || t.State != TaskWorking {
@@ -56,7 +61,7 @@ func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time
 		js.Stop(id, turnFailed(f.why()), now)
 		return
 	}
-	again := t.tryAgain()
+	again := f.Counted || t.tryAgain()
 	t.FailedTurns++
 	t.TurnFailure = f.why()
 	why := t.tried(turnFailed(t.TurnFailure))
@@ -64,6 +69,8 @@ func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time
 	case f.Kind != FailurePassing && f.Kind != FailureLimited, !again:
 	case f.Kind == FailureLimited && f.Resets.IsZero():
 		why = sentence(why) + "It did not say when its limit resets, so floe cannot wait for that"
+	case f.Kind == FailureLimited && f.Resets.After(now.Add(maxLimitWait)):
+		why = sentence(why) + "It said that its limit resets more than 8 days from now, so floe does not wait for that"
 	default:
 		t.RetryAt = f.retryAt(t.FailedTurns, roll)
 		return
@@ -74,8 +81,8 @@ func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time
 	t.to(TaskStopped, CleanAnswer(why), now)
 }
 
-// CallOffRetry has floe not ask the agent of a task to go on, as it does already. That
-// takes none of its tries.
+// CallOffRetry has floe not ask the agent of a task to go on, as someone has. That takes
+// none of its tries.
 func (js *Jobs) CallOffRetry(id TaskID) {
 	if t := js.at(id); t != nil && t.Retrying() {
 		t.RetryAt = time.Time{}
@@ -83,7 +90,7 @@ func (js *Jobs) CallOffRetry(id TaskID) {
 	}
 }
 
-// Retried says that the agent of a task was asked to go on.
+// Retried says that the agent of a task was asked to go on, or does so by itself.
 func (js *Jobs) Retried(id TaskID) {
 	if t := js.at(id); t != nil {
 		t.RetryAt = time.Time{}
@@ -99,6 +106,21 @@ func (js *Jobs) TurnWentWell(id TaskID) bool {
 	}
 	t.FailedTurns, t.TurnFailure = 0, ""
 	return true
+}
+
+// Minded returns the panes whose agents are at a task of a job with a name that is not
+// over. If a turn of theirs fails, that is for the job to deal with first.
+func (js *Jobs) Minded() map[PaneID]bool {
+	out := make(map[PaneID]bool)
+	for _, t := range js.tasks {
+		if t.Agent.Pane == 0 || t.State != TaskWorking && t.State != TaskChecking {
+			continue
+		}
+		if slices.ContainsFunc(js.jobs, func(j Job) bool { return j.ID == t.Job && j.Name != "" }) {
+			out[t.Agent.Pane] = true
+		}
+	}
+	return out
 }
 
 // Retrying reports whether the task waits for its RetryAt.

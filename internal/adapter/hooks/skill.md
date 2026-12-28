@@ -213,8 +213,7 @@ If you look at an agent yourself, its status may be:
   If they tell you the answer to a question that is not a permission, pass it on
   with `floe agent answer main:4 --id ID 2`, with the id from
   `floe agent list --json`. Permission they give in its window, or with `ctrl+b a`.
-- `failed`: its turn failed, as when its API is overloaded. Its work is not done. If its task
-  is `retrying` in `floe task list`, floe sees to it.
+- `failed`: its turn failed, as when its API is overloaded. Its work is not done.
 - `quiet`: floe cannot tell whether it is done or asks something. Look with
   `floe agent read`, and do not type into it: it may be asking for permission.
 

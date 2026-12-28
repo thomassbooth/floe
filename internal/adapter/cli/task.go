@@ -49,7 +49,7 @@ Commands:
         the agent that leads it, needs you while it waits for yours, also
         before it can start on the task, quiet while floe cannot tell
         whether it does, or stopped if it ended without its agent saying it
-        is done. One from a job file is retrying while floe waits to ask its
+        is done. One of a job with a name is retrying while floe waits to ask its
         agent to go on after a turn that failed: type to the agent to have it
         go on now, or drop the task to have floe leave it alone
   show TASK [--json]
