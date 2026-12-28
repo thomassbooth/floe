@@ -1,0 +1,168 @@
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+var (
+	//go:embed texts/Go.txt
+	goText string
+	//go:embed texts/MIT.txt
+	mitText string
+	//go:embed texts/Apache-2.0.txt
+	apacheText string
+)
+
+// known are the licenses that are fine to ship with floe. Before adding one,
+// read what it asks for: a copyleft license asks more than its text.
+var known = map[string]string{
+	"Apache-2.0":   essence(apacheText),
+	"BSD-3-Clause": essence(goText),
+	"MIT":          essence(mitText),
+}
+
+// ported names modules with files ported from MIT code that say so in their
+// NOTICE with a link to the license, though it asks for its text to go along.
+var ported = map[string]string{
+	"go.yaml.in/yaml/v4": "Copyright 2006-2010 Kirill Simonov",
+}
+
+type text struct{ name, body string }
+
+type component struct {
+	name, version string
+	kinds         []string
+	texts         []text
+}
+
+var (
+	licenseFile = regexp.MustCompile(`(?i)^(licen[sc]e|copying)([._-].*)?$`)
+	noticeFile  = regexp.MustCompile(`(?i)^notice([._-].*)?$`)
+
+	titleLine     = regexp.MustCompile(`(?mi)^\s*(the )?mit license( \(mit\))?\s*$`)
+	copyrightLine = regexp.MustCompile(`(?m)^\s*Copyright .*\d{4}.*$`)
+	rightsLine    = regexp.MustCompile(`(?mi)^\s*all rights reserved\.?\s*$`)
+	bullet        = regexp.MustCompile(`(?m)^\s*(\*|-|\d\.)\s+`)
+	holder        = regexp.MustCompile(`neither the name of .{1,80}? nor the names of its contributors`)
+)
+
+// essence reduces a license to its terms: without title, copyright lines,
+// line breaks and the name of who holds the rights.
+func essence(s string) string {
+	for _, r := range []*regexp.Regexp{titleLine, copyrightLine, rightsLine, bullet} {
+		s = r.ReplaceAllString(s, "")
+	}
+	s = strings.ToLower(strings.Join(strings.Fields(s), " "))
+	return holder.ReplaceAllString(s, "neither the name of the holder nor the names of its contributors")
+}
+
+// kindOf names the license whose terms s holds, and nothing but those, so that
+// one with a clause added is not taken for the license it was made from.
+func kindOf(s string) (string, bool) {
+	terms := essence(s)
+	for kind, want := range known {
+		// Apache's text is often without the appendix on how to apply it.
+		short, _, _ := strings.Cut(want, " appendix: how to apply")
+		if terms == want || terms == short {
+			return kind, true
+		}
+	}
+	return "", false
+}
+
+func describe(m module) (component, error) {
+	c := component{name: m.path, version: m.version}
+	var problems []error
+	var notices []text
+	for _, dir := range m.dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return c, err
+		}
+		for _, e := range entries {
+			isLicense, isNotice := licenseFile.MatchString(e.Name()), noticeFile.MatchString(e.Name())
+			// A file such as license.go is code.
+			if e.IsDir() || filepath.Ext(e.Name()) == ".go" || !isLicense && !isNotice {
+				continue
+			}
+			file := filepath.Join(dir, e.Name())
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				return c, err
+			}
+			rel, err := filepath.Rel(m.root, file)
+			if err != nil {
+				return c, err
+			}
+			t := text{filepath.ToSlash(rel), clean(string(raw))}
+			if isNotice {
+				notices = append(notices, t)
+				continue
+			}
+			c.texts = append(c.texts, t)
+			kind, ok := kindOf(t.body)
+			if !ok {
+				problems = append(problems, fmt.Errorf("%s %s: %s is not a license known to be fine to ship; read it, and if it is, add it to internal/licenses/texts.go", m.path, m.version, file))
+			} else if !slices.Contains(c.kinds, kind) {
+				c.kinds = append(c.kinds, kind)
+			}
+		}
+	}
+	if len(c.texts) == 0 {
+		problems = append(problems, fmt.Errorf("%s %s has no license text in %s, so floe may not be shipped with it", m.path, m.version, m.root))
+	}
+	if holder, ok := ported[m.path]; ok {
+		if !slices.ContainsFunc(notices, func(t text) bool { return strings.Contains(t.body, holder) }) {
+			problems = append(problems, fmt.Errorf("%s %s no longer has %q in its NOTICE; see whether ported in internal/licenses/texts.go still holds", m.path, m.version, holder))
+		}
+		c.texts = append(c.texts, text{"MIT license of the ported files that NOTICE names", holder + "\n\n" + clean(mitText)})
+		if !slices.Contains(c.kinds, "MIT") {
+			c.kinds = append(c.kinds, "MIT")
+		}
+	}
+	c.texts = append(c.texts, notices...)
+	return c, errors.Join(problems...)
+}
+
+// checkPorted fails for an entry of ported that floe no longer uses.
+func checkPorted(modules []module) error {
+	var problems []error
+	for path := range ported {
+		if !slices.ContainsFunc(modules, func(m module) bool { return m.path == path }) {
+			problems = append(problems, fmt.Errorf("%s is not in floe any more; remove it from ported in internal/licenses/texts.go", path))
+		}
+	}
+	return errors.Join(problems...)
+}
+
+func clean(s string) string {
+	return strings.Trim(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+}
+
+func render(components []component) []byte {
+	var b bytes.Buffer
+	b.WriteString(`Generated by "make licenses". DO NOT EDIT.
+
+floe is under the MIT license in LICENSE. Its binary also holds Go's standard
+library and runtime and the modules below, each under the license that follows.
+
+`)
+	for _, c := range components {
+		fmt.Fprintf(&b, "  %s (%s)\n", strings.TrimSpace(c.name+" "+c.version), strings.Join(c.kinds, ", "))
+	}
+	for _, c := range components {
+		fmt.Fprintf(&b, "\n%s\n%s\n", strings.Repeat("=", 80), strings.TrimSpace(c.name+" "+c.version))
+		for _, t := range c.texts {
+			fmt.Fprintf(&b, "%s\n%s\n\n%s\n", strings.Repeat("-", 80), t.name, t.body)
+		}
+	}
+	return b.Bytes()
+}

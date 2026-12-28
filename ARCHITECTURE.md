@@ -154,6 +154,19 @@ flowchart TB
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
+## The licenses of libraries
+
+Releases hold `THIRD_PARTY_LICENSES`, with the license texts and notices of Go and
+of each module in the binary. `internal/licenses`, a tool of its own that floe does
+not import, writes it. It asks `go list` what `cmd/floe` is built from on each
+platform in `.goreleaser.yaml`, so modules that only tests need stay out.
+
+A license counts as known only if its terms, without title and copyright lines, are
+exactly those of one in `internal/licenses/texts`: a clause added to an MIT license
+makes it another license. Go's version is the one in `go.mod`, which releases are
+built with. Its text is kept in the repository, as a newer Go on someone's machine
+could have another, and is compared with Go's own where that version runs.
+
 ## Profiling
 
 `floe profile` asks the server for a recording (`RecordRequest`), and the server

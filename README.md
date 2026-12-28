@@ -192,4 +192,5 @@ Found a bug, or want to help? See [Contributing](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The libraries in floe have licenses of their own, which are in
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).

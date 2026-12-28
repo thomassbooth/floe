@@ -59,6 +59,7 @@ var rules = map[string]struct {
 	"internal/adapter/profile":  {project: []string{"internal/stage"}},
 	"cmd/floe":                  {project: []string{"internal/adapter/check", "internal/adapter/cli", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
 	"internal/archtest":         {},
+	"internal/licenses":         {},
 }
 
 type pkg struct {
