@@ -47,8 +47,10 @@ type (
 		Name string   `json:"name"`
 		Area fileRect `json:"area"`
 		// The pages are missing from files written before there were any.
-		Page    int          `json:"page,omitempty"`
-		Windows []fileWindow `json:"windows"`
+		Page int `json:"page,omitempty"`
+		// JobPages has the page of each job that has one, by the job's number.
+		JobPages map[domain.JobID]domain.PageID `json:"jobPages,omitempty"`
+		Windows  []fileWindow                   `json:"windows"`
 	}
 	fileWindow struct {
 		ID      int       `json:"id"`
@@ -98,7 +100,7 @@ func (f *File) Load() ([]domain.SavedSession, error) {
 	}
 	out := make([]domain.SavedSession, len(d.Sessions))
 	for i, s := range d.Sessions {
-		out[i] = domain.SavedSession{Name: s.Name, Area: s.Area.domain(), Page: domain.PageID(s.Page)}
+		out[i] = domain.SavedSession{Name: s.Name, Area: s.Area.domain(), Page: domain.PageID(s.Page), JobPages: s.JobPages}
 		for _, w := range s.Windows {
 			sw := domain.SavedWindow{
 				ID:          domain.WindowID(w.ID),
@@ -142,7 +144,7 @@ func (f *File) Save(sessions []domain.SavedSession) error {
 	}
 	d := fileData{Version: version, Sessions: make([]fileSession, len(sessions))}
 	for i, s := range sessions {
-		d.Sessions[i] = fileSession{Name: s.Name, Area: toFileRect(s.Area), Page: int(s.Page), Windows: []fileWindow{}}
+		d.Sessions[i] = fileSession{Name: s.Name, Area: toFileRect(s.Area), Page: int(s.Page), JobPages: s.JobPages, Windows: []fileWindow{}}
 		for _, w := range s.Windows {
 			fw := fileWindow{
 				ID:          int(w.ID),

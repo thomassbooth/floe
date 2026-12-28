@@ -21,6 +21,8 @@ type opening struct {
 	// leader is 0 if the plan opens none, and tasks are by name.
 	leader domain.PaneID
 	tasks  map[string]domain.PaneID
+	// page is the one that the windows of tasks opened on, or 0.
+	page domain.PageID
 	// called says of each window that is open what it is for.
 	called map[domain.PaneID]string
 	// starting are those whose program is not known to run.
@@ -76,35 +78,40 @@ func (s *Service) openFor(o *opening) error {
 	if err != nil {
 		return err
 	}
-	open := func(what, name string, start domain.AgentStart, minimized bool) (domain.PaneID, error) {
+	open := func(what, name string, start domain.AgentStart, c domain.CreateWindow) (domain.WindowInfo, error) {
 		// The plan has changed since whoever applies it asked for one.
 		if len(start.Args) == 0 {
-			return 0, errPlanChanged
+			return domain.WindowInfo{}, errPlanChanged
 		}
 		if !filepath.IsAbs(start.Args[0]) {
-			return 0, errNoProgram
+			return domain.WindowInfo{}, errNoProgram
 		}
-		w, err := s.createWindow(sess, domain.CreateWindow{
-			Dir: start.Dir, Program: domain.Program{Args: start.Args, Env: o.cmd.Env}, Name: name,
-			Background: true, Minimized: minimized,
-		})
+		c.Dir, c.Program, c.Name = start.Dir, domain.Program{Args: start.Args, Env: o.cmd.Env}, name
+		c.Background = true
+		w, err := s.createWindow(sess, c)
 		if err != nil {
-			return 0, fmt.Errorf("the window for %s could not be opened: %w", what, err)
+			return domain.WindowInfo{}, fmt.Errorf("the window for %s could not be opened: %w", what, err)
 		}
 		o.called[w.Pane], o.starting[w.Pane] = what, true
-		return w.Pane, nil
+		return w, nil
 	}
 	s.opening = append(s.opening, o)
 	if o.plan.Leader {
-		// The user talks to the leader, so its window shows.
-		if o.leader, err = open("the job's leader", o.cmd.Spec.Name, o.cmd.Leader, false); err != nil {
+		// The user talks to the leader, so its window is on the page they are on.
+		w, err := open("the job's leader", o.cmd.Spec.Name, o.cmd.Leader, domain.CreateWindow{})
+		if err != nil {
 			return err
 		}
+		o.leader = w.Pane
 	}
+	page := sess.PageOfJob(o.plan.Job)
 	for _, name := range names {
-		if o.tasks[name], err = open(fmt.Sprintf("the task %q", name), name, o.cmd.Agents[name], true); err != nil {
+		w, err := open(fmt.Sprintf("the task %q", name), name, o.cmd.Agents[name], domain.CreateWindow{Page: page, Tiled: true})
+		if err != nil {
 			return err
 		}
+		o.tasks[name], o.page = w.Pane, w.Page
+		page = domain.ToPage{Of: w.Window}
 	}
 	return nil
 }
@@ -150,6 +157,14 @@ func (s *Service) settle(o *opening) {
 		return
 	}
 	s.done(o)
+	if o.plan.Job == 0 {
+		s.server.ForgetJobPages(job.ID)
+	}
+	for _, pane := range o.tasks {
+		if sess, ok := s.server.SessionForPane(pane); ok {
+			sess.SetJobPage(job.ID, o.page)
+		}
+	}
 	for pane := range o.called {
 		if w, ok := s.server.WindowOfPane(pane); ok {
 			s.markDirty(w.Session) // it may have a leader now

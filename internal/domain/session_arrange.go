@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 // Place moves and sizes a window, kept on screen, and reports whether it changed.
 func (s *Session) Place(id WindowID, frame Rect) bool {
@@ -143,6 +146,36 @@ func (s *Session) TidyPage(page PageID) bool {
 		changed = s.snapTo(ids[p.window], spots[p.spot]) || changed
 	}
 	return changed
+}
+
+// TileWith lays out the unpinned windows that the page of window id shows so that none
+// hides another: in the order that they are in there, and then id. These become their own
+// places, so a maximized one stays that and goes back to its new place.
+func (s *Session) TileWith(id WindowID) {
+	w, ok := s.windows[id]
+	if !ok {
+		return
+	}
+	ids := slices.DeleteFunc(s.visible(w.Page), func(o WindowID) bool { return o == id || s.windows[o].Pinned })
+	place := func(id WindowID) Rect {
+		if s.maximized(id) {
+			return s.restore[id].in(s.area)
+		}
+		return s.spots[id].in(s.area)
+	}
+	slices.SortFunc(ids, func(a, b WindowID) int {
+		pa, pb := place(a), place(b)
+		return cmp.Or(pa.Y-pb.Y, pa.X-pb.X, int(a-b))
+	})
+	ids = append(ids, id)
+	for i, tile := range Tile(len(ids), s.area) {
+		if s.maximized(ids[i]) {
+			s.restore[ids[i]] = spotAt(tile, s.area)
+			continue
+		}
+		delete(s.restore, ids[i])
+		s.put(ids[i], tile)
+	}
 }
 
 // snapTo moves a window to target, remembering its free frame unless it is

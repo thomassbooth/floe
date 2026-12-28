@@ -244,13 +244,13 @@ func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
 	a.Since = at
 	a.Dir = "src"
 	encode := func() string {
-		raw, err := json.Marshal(toJSON(domain.WindowInfo{SessionName: "main", Window: 2, Pane: 3, Label: "api", Agent: a}))
+		raw, err := json.Marshal(toJSON(domain.WindowInfo{SessionName: "main", Window: 2, Pane: 3, Page: 4, Label: "api", Agent: a}))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return string(raw)
 	}
-	base := `{"target":"main:2","session":"main","window":2,"pane":3,"label":"api","kind":"claude",` +
+	base := `{"target":"main:2","session":"main","window":2,"pane":3,"page":4,"label":"api","kind":"claude",` +
 		`"state":"working","status":"working","since":"2026-01-01T12:00:00Z","message":""`
 	if got, want := encode(), base+"}"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)

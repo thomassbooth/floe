@@ -23,7 +23,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 		{
 			Name: "work",
 			Area: domain.Rect{W: 80, H: 23},
-			Page: 3,
+			Page: 3, JobPages: map[domain.JobID]domain.PageID{2: 3},
 			Windows: []domain.SavedWindow{
 				{ID: 2, Frame: domain.Rect{X: 40, W: 40, H: 23}, Minimized: true, Pinned: true, Name: "build", Dir: "/tmp", Conversation: domain.Conversation{Kind: "claude", ID: "c1"}, Leader: domain.SavedPlace{Session: "main", Window: 1}},
 				{ID: 1, Page: 3, Frame: domain.Rect{W: 40, H: 23}, Restore: domain.Rect{X: 5, Y: 5, W: 20, H: 8}, Focused: true,

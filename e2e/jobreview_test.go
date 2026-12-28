@@ -10,13 +10,15 @@ import (
 
 // reviewedAgent writes a script that plays the agent of a task: each time it is told of
 // the task it commits the endpoint, the first time with a bug in it, and says that it is
-// done. It counts its tries in log.
+// done. It counts its tries in log, and keeps there what floe told it: its window cuts
+// off what it shows once that gets narrower, as when the reviewer's opens beside it.
 func reviewedAgent(t *testing.T, log string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "reviewed-agent")
 	writeProgram(t, path, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
 report idle
 while IFS= read -r line; do
+	echo "$line" >> `+log+`/heard
 	case "$line" in
 	"[floe] Your task"*) report working; echo "told: $line" ;;
 	"> "*) echo "$line" ;;
@@ -25,7 +27,7 @@ while IFS= read -r line; do
 		mkdir -p api
 		if [ "$(grep -c try `+log+`/tries)" = 1 ]; then echo "package api // bug" > api/export.go; else echo "package api" > api/export.go; fi
 		git add -A && git -c user.name=t -c user.email=t@example.com commit -q -m work
-		"$FLOE_BIN" task done "my own reasoning, try $(grep -c try `+log+`/tries)" ;;
+		"$FLOE_BIN" task done "my own reasoning, try $(grep -c try `+log+`/tries)" | tee -a `+log+`/heard ;;
 	"If you cannot"*) report idle ;;
 	esac
 done
@@ -192,16 +194,16 @@ fi`
 		t.Errorf("the report:\n%s", out)
 	}
 	// The agent heard of it as of a check that failed: the line, the command and what it printed.
-	seen := strings.ReplaceAll(tm.mustFloe("read", "-t", "1:2", "--scrollback"), "\n", "")
+	seen := strings.ReplaceAll(readFile(t, filepath.Join(log, "heard")), "\n", "")
 	for _, want := range []string{
 		"another agent reviews what your branch csv-api has by then, so commit your work before you say that it is finished.",
-		`told: [floe] Your task "api" is not done yet: its check failed, as a reviewer found a problem, and the command that shows it failed, with exit code 3.`,
+		`[floe] Your task "api" is not done yet: its check failed, as a reviewer found a problem, and the command that shows it failed, with exit code 3.`,
 		"> the export has a bug", "> test ! -e made-here && if grep -q bug api/export.go", "> the bug is in api/export.go",
 		"You have 3 tries left.",
 		`floe now looks at what the task "api" changed and committed, runs its check, and then has another agent review it. End your turn: the task is done if nothing is found, and if not floe tells you here.`,
 	} {
 		if !strings.Contains(seen, strings.ReplaceAll(want, "\n", "")) {
-			t.Errorf("no %q in its window:\n%s", want, seen)
+			t.Errorf("no %q in what it heard:\n%s", want, seen)
 		}
 	}
 	// The reviewer that found it looked at the new commit, in a fresh checkout of it, and
@@ -422,6 +424,7 @@ func TestWorkThatIsNotCommittedGoesBackBeforeItIsReviewed(t *testing.T) {
 	writeProgram(t, lazy, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
 report idle
 while IFS= read -r line; do
+	echo "$line" >> `+log+`/heard
 	case "$line" in
 	"[floe] Your task"*) report working; echo "told: $line" ;;
 	"> "*) echo "$line" ;;
@@ -438,9 +441,9 @@ done
 	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\ntry 2\n") {
 		t.Errorf("the report:\n%s", out)
 	}
-	seen := strings.ReplaceAll(tm.mustFloe("read", "-t", "1:2", "--scrollback"), "\n", "")
+	seen := strings.ReplaceAll(readFile(t, filepath.Join(log, "heard")), "\n", "")
 	if !strings.Contains(seen, `is not done yet: its check failed, as work in its worktree is not committed.`) || !strings.Contains(seen, "> api/export.go") {
-		t.Errorf("its window has:\n%s", seen)
+		t.Errorf("it heard:\n%s", seen)
 	}
 	if told := readFile(t, filepath.Join(log, "told")); strings.Count(told, "[floe] You review the task") != 1 {
 		t.Errorf("the reviewers were told:\n%s", told)
@@ -461,6 +464,7 @@ func TestWhatACheckLeavesIsNotHeldAgainstTheAgent(t *testing.T) {
 	writeProgram(t, careful, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
 report idle
 while IFS= read -r line; do
+	echo "$line" >> `+log+`/heard
 	case "$line" in
 	"[floe] Your task"*) report working; echo "told: $line" ;;
 	"> "*) echo "$line" ;;
@@ -486,9 +490,9 @@ fi`
 		t.Errorf("the report:\n%s", out)
 	}
 	// It went back once, for the finding, and never for what the check left.
-	seen := strings.ReplaceAll(tm.mustFloe("read", "-t", "1:2", "--scrollback"), "\n", "")
+	seen := strings.ReplaceAll(readFile(t, filepath.Join(log, "heard")), "\n", "")
 	if strings.Contains(seen, "is not committed") || strings.Count(seen, "You have 3 tries left.") != 1 || strings.Contains(seen, "tries left: 2") || !strings.Contains(seen, "a reviewer found a problem") {
-		t.Errorf("its window has:\n%s", seen)
+		t.Errorf("it heard:\n%s", seen)
 	}
 	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "export")), "commit C")
 	for _, want := range []string{

@@ -21,6 +21,7 @@ type agentJSON struct {
 	Session string `json:"session"`
 	Window  int    `json:"window"`
 	Pane    int    `json:"pane"`
+	Page    int    `json:"page"`
 	Label   string `json:"label"`
 	Kind    string `json:"kind"`
 	// State is idle, working, blocked, quiet or none; Status adds done, for an
@@ -68,6 +69,7 @@ func toJSON(w domain.WindowInfo) agentJSON {
 		Session:     w.SessionName,
 		Window:      int(w.Window),
 		Pane:        int(w.Pane),
+		Page:        int(w.Page),
 		Label:       w.Label,
 		Kind:        w.Agent.Kind,
 		State:       w.Agent.State.String(),

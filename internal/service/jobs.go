@@ -42,8 +42,9 @@ type jobService struct {
 	roll      func() float64
 	// prompt is promptService's startIf.
 	prompt func(domain.ClientID, domain.PromptAgent, func() error, func(domain.Result))
-	// open opens a window in the session of the pane beside, or else the one called session.
-	open func(beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error)
+	// open opens a window on the page of a job, in the session of the pane beside or else the
+	// one called session.
+	open func(job domain.JobID, beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error)
 	// reviewers are the panes of the windows that floe opened for the agents that review tasks.
 	reviewers map[domain.PaneID]bool
 

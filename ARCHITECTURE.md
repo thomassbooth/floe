@@ -253,7 +253,7 @@ page is no more than the number that its windows have in `Window.Page`. So one t
 loses its last window is gone, an empty one cannot be, and
 `Session.settle` then shows the page of the window that had focus before. Pages
 are in the order of their numbers, and a number is not used twice while floe runs.
-Users never see it: to them a page is the windows on it, so commands name one
+Only the JSON for scripts has it: to users a page is the windows on it, so commands name one
 by a window, as new, or as so many along (`domain.ToPage`).
 
 - What is drawn, tidied, cycled through and brought back is of the current page.
@@ -263,6 +263,9 @@ by a window, as new, or as so many along (`domain.ToPage`).
   ends there: its number, the sidebar, a script.
 - A window moved to another page stays minimized, maximized or pinned. Pinned means
   above the others of its page, and not on every page, as each window is on just one.
+- A job's page is kept in the session (`Session.jobPages`), and forgotten with the page. The
+  windows of a job's tasks and reviewers open there (`Session.PageOfJob`), or on a new page
+  if it has none. `Session.TileWith` makes room for each, also while nobody looks.
 - A `Snapshot` has the windows of all pages, and `Snapshot.Shows` says which are on
   screen. The programs on the others run on, at the size of their windows.
 - The status bar (`ui/pagebar.go`) is laid out at the first of `barSteps` that fits
@@ -483,7 +486,8 @@ sent it.
 A few commands exist only for scripts. `CreateWindow` opens a window and
 answers with it; with `Background` the domain's `Session.Background` puts
 it just behind the focused window and gives focus back, so no one's typing
-goes astray. With `Minimized`, `Session.StartMinimized` hides it instead. With
+goes astray. With `Minimized`, `Session.StartMinimized` hides it instead, and
+with `Tiled` it gets room among the others of its page. With
 `Page` it opens on a new page or on that of another window, and with either of
 the two the page on screen stays. `SendKeys` types a list of keys checked by `script.ParseKeys`
 before anything is sent. `RunCommand` asks the `PaneHost` port whether the

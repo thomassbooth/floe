@@ -350,6 +350,8 @@ type CreateWindow struct {
 	// Page is where a window that is not Split opens, with Page.Delta counted from the
 	// page on screen. The first window of a page fills the screen.
 	Page ToPage
+	// Tiled lays out its page as Session.TileWith does.
+	Tiled bool
 	// Leader is the pane of the agent that the one in the window is to work for, or 0.
 	Leader PaneID
 }

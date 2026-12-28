@@ -3,11 +3,12 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 )
 
 // PageID numbers a page of a session, from one and never again in that session, as
-// windows are. Users never see it, as they know a page by its windows. A page is
+// windows are. Users know a page by its windows, and only scripts see this. A page is
 // there for as long as a window is on it, and pages are in the order of their
 // numbers.
 type PageID int
@@ -140,6 +141,34 @@ func (s *Session) MoveToPage(id WindowID, to ToPage) (bool, error) {
 	return true, nil
 }
 
+// PageOfJob is where the next window of a job opens: on the page that the job has here,
+// or a new one.
+func (s *Session) PageOfJob(job JobID) ToPage {
+	if page, ok := s.jobPages[job]; ok {
+		for id, w := range s.windows {
+			if w.Page == page {
+				return ToPage{Of: id}
+			}
+		}
+	}
+	return ToPage{New: true}
+}
+
+// SetJobPage has the next windows of a job open on a page, for as long as that is there.
+func (s *Session) SetJobPage(job JobID, page PageID) {
+	if s.hasPage(page) {
+		s.jobPages[job] = page
+	}
+}
+
+// ForgetJobPages has a job that begins start without a page. Its number can be that of
+// one dropped before a restart.
+func (s *Server) ForgetJobPages(job JobID) {
+	for _, sess := range s.sessions {
+		delete(sess.jobPages, job)
+	}
+}
+
 // alone reports whether a window is the only one of its page.
 func (s *Session) alone(w *Window) bool {
 	for _, o := range s.windows {
@@ -154,6 +183,8 @@ func (s *Session) alone(w *Window) bool {
 // and what has focus on top. Focus goes back to the window that had it before, so
 // that is the page of the latest one still shown.
 func (s *Session) settle() {
+	pages := s.pages()
+	maps.DeleteFunc(s.jobPages, func(_ JobID, page PageID) bool { return !slices.Contains(pages, page) })
 	if len(s.windows) > 0 && !s.hasPage(s.page) {
 		latest := s.history[len(s.history)-1]
 		for _, id := range slices.Backward(s.history) {

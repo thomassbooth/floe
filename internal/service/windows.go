@@ -78,6 +78,10 @@ func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (dom
 			return domain.Window{}, err
 		}
 	}
+	if c.Tiled {
+		// Before its program starts, which then has its size from the start.
+		sess.TileWith(win.ID)
+	}
 	w.start(sess, win, c.Dir, like.Pane, c.Program)
 	return win, nil
 }

@@ -53,6 +53,9 @@ type Session struct {
 	minimized []WindowID
 	// page is the current one, which has a window unless the session has none.
 	page PageID
+	// jobPages has the page of each job that opened windows here, for as long as that
+	// page is there.
+	jobPages map[JobID]PageID
 
 	lastPage   PageID
 	lastWindow WindowID
@@ -69,6 +72,8 @@ func NewSession(id SessionID, name string) *Session {
 		stack:   NewStack(),
 		spots:   make(map[WindowID]Spot),
 		restore: make(map[WindowID]Spot),
+
+		jobPages: make(map[JobID]PageID),
 
 		page:     1,
 		lastPage: 1,
@@ -361,7 +366,7 @@ func (s *Session) Snapshot() Snapshot {
 			Frame:     p.Frame,
 			Content:   p.Frame.Inset(FrameInset),
 			Focused:   w.ID == focus,
-			Maximized: held && p.Frame == s.area,
+			Maximized: s.maximized(w.ID),
 			Minimized: s.isMinimized(w.ID),
 			Pinned:    w.Pinned,
 			Restore:   free,
@@ -444,6 +449,12 @@ func (s *Session) visible(page PageID) []WindowID {
 func (s *Session) floats(id WindowID) bool {
 	f, _ := s.frame(id)
 	return s.windows[id].Pinned && f != s.area
+}
+
+func (s *Session) maximized(id WindowID) bool {
+	_, held := s.restore[id]
+	f, _ := s.frame(id)
+	return held && f == s.area
 }
 
 func (s *Session) isMinimized(id WindowID) bool {

@@ -27,7 +27,7 @@ that works for an agent that works for another cannot lead at all.
 Commands:
   apply FILE [--lead] [--session S]
         begin the job that FILE describes, or - for standard input: open an
-        agent for each task, in a minimized window, and hand each its
+        agent for each task, tiled on a page of the job, and hand each its
         task once those it comes after are done. --lead makes the agent in
         this window the job's leader, rather than one that the file names.
         If there is a job of that name, done or not, this updates it: tasks

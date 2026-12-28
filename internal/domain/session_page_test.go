@@ -490,3 +490,93 @@ func TestEveryWindowIsListedWithItsPage(t *testing.T) {
 		t.Fatalf("listed %+v", after)
 	}
 }
+
+func TestAJobHasAPageForAsLongAsThatIsThere(t *testing.T) {
+	srv := NewServer()
+	s := mustCreate(t, srv, "work")
+	s.SetArea(screen)
+	openOn(t, s, srv.NewPaneID(), ToPage{})
+	if got := s.PageOfJob(7); got != (ToPage{New: true}) {
+		t.Fatalf("a job without a page opens on %+v", got)
+	}
+	openOn(t, s, srv.NewPaneID(), s.PageOfJob(7))
+	s.SetJobPage(7, s.Page())
+	s.SetJobPage(8, 9) // which is not there
+	if got := s.PageOfJob(8); got != (ToPage{New: true}) {
+		t.Fatalf("job 8 opens on %+v", got)
+	}
+
+	restored, err := NewServer().RestoreSession(srv.Save()[0], "sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := restored.PageOfJob(7); got != (ToPage{Of: 2}) {
+		t.Fatalf("after a restart the job opens on %+v", got)
+	}
+
+	// Its windows may be gone while one that was moved there keeps the page.
+	moveTo(t, s, 1, ToPage{Of: 2})
+	s.CloseWindow(2)
+	if got := s.PageOfJob(7); got != (ToPage{Of: 1}) {
+		t.Fatalf("the job opens on %+v", got)
+	}
+	s.CloseWindow(1)
+	openOn(t, s, srv.NewPaneID(), ToPage{})
+	if got := s.PageOfJob(7); got != (ToPage{New: true}) || len(srv.Save()[0].JobPages) != 0 {
+		t.Fatalf("its page is gone, and it opens on %+v", got)
+	}
+
+	s.SetJobPage(7, s.Page())
+	srv.ForgetJobPages(7)
+	if got := s.PageOfJob(7); got != (ToPage{New: true}) {
+		t.Fatalf("a new job with the number of an old one opens on %+v", got)
+	}
+}
+
+func TestTilingWithANewWindow(t *testing.T) {
+	s := twoPages(t)
+	add := func(pane PaneID) WindowID {
+		t.Helper()
+		id := openOn(t, s, pane, ToPage{Of: 3})
+		s.TileWith(id)
+		return id
+	}
+	requireTiled := func(ids ...WindowID) {
+		t.Helper()
+		for i, tile := range Tile(len(ids), screen) {
+			if got := viewOf(t, s, ids[i]).Frame; got != tile {
+				t.Errorf("window %d is at %+v, want %+v", ids[i], got, tile)
+			}
+		}
+	}
+	other := viewOf(t, s, 1).Frame
+	add(5)
+	requireTiled(3, 4, 5)
+	add(6)
+	requireTiled(3, 4, 5, 6)
+	if got := viewOf(t, s, 1).Frame; got != other {
+		t.Errorf("window 1 is on another page, and went to %+v", got)
+	}
+
+	// What the user did with the windows holds: their order, and which one is maximized,
+	// pinned or minimized.
+	a, b := viewOf(t, s, 3).Frame, viewOf(t, s, 4).Frame
+	s.Place(3, b)
+	s.Place(4, a)
+	s.ToggleMaximize(5)
+	pin := Rect{X: 20, Y: 5, W: 30, H: 10}
+	s.Place(6, pin)
+	s.TogglePin(6)
+	add(7)
+	if w := viewOf(t, s, 5); !w.Maximized {
+		t.Errorf("window 5 is no longer maximized: %+v", w)
+	}
+	s.ToggleMaximize(5)
+	requireTiled(4, 3, 5, 7)
+	if got := viewOf(t, s, 6).Frame; got != pin {
+		t.Errorf("the pinned window went to %+v", got)
+	}
+	s.Minimize(4)
+	add(8)
+	requireTiled(3, 5, 7, 8)
+}

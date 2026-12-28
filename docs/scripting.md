@@ -18,10 +18,13 @@ floe kill-window -t "$t"
 | `new [-s NAME] [-c DIR] [-d] [--json]` | Make a session and attach to it, or with `-d` leave it running and print its name |
 | `rename-session [-t SESSION] NAME` | Rename a session |
 | `kill-session [-t] [NAME]` | End a session and every program in it |
-| `new-window [-t SESSION] [OPTIONS] [COMMAND...]` | Open a window floating on top of the others and print its target |
+| `new-window [-t SESSION] [--new-page] [OPTIONS] [COMMAND...]` | Open a window floating on top of the others, or with `--new-page` on a page of its own, and print its target |
 | `split-right`, `split-down` `[-t TARGET] [OPTIONS] [COMMAND...]` | Split a window, open one beside or below it and print its target |
 | `rename-window [-t TARGET] NAME` | Name a window |
 | `focus-window [-t TARGET] [--switch] [--json]` | Focus a window, bringing it to the front; with `--switch`, if no terminal shows its session, the one used last switches to it; with `--json`, print the process ID of the floe client that shows it |
+| `next-page`, `prev-page` `[-t TARGET]` | Show the next or the previous [page](keys.md#pages) of the session |
+| `to-new-page`, `to-next-page`, `to-prev-page` `[-t TARGET]` | Move a window to a page of its own, the next page or the previous one |
+| `move-to-page [-t TARGET] WINDOW` | Move a window to the page that another window of its session is on |
 | `kill-window [-t TARGET]` | Close a window and end its program |
 | `send-keys [-t TARGET] [-l] KEYS...` | Type into a window: key names such as `enter`, `esc` or `ctrl+c` as keys, anything else as text, everything as text with `-l` |
 | `run [-t TARGET] COMMAND...` | Type a command into a window's shell and press enter, only while the shell is at its prompt |
@@ -33,6 +36,11 @@ current directory; `--name NAME`; `--no-focus`, which opens the window
 behind the focused one so whoever is typing there carries on; and `--json`
 to describe the window as JSON instead of printing its target. They run
 COMMAND instead of a shell if given, and the window closes when it exits.
+
+A window that opens with `--no-focus`, or moves, leaves the page on screen as it is, and
+`focus-window` goes to the page of its window. `agent list --all --json` lists every window
+with its `page`. That number only tells which windows are on the same page, and pages are in
+its order: commands name a page by a window on it.
 
 Every action a key can do from a script is a command too, named as its
 [key binding](configuration.md#custom-keys) is: `focus-left`, `focus-next`,

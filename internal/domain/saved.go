@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // SavedSession is a session written down to restore after a restart.
 // Programs and titles are not saved: restored windows start fresh shells, which
@@ -11,6 +14,8 @@ type SavedSession struct {
 	// Page is the current one. It and those of the windows are zero in files from
 	// before there were pages, which makes them all one page.
 	Page PageID
+	// JobPages has the pages of jobs.
+	JobPages map[JobID]PageID
 	// Windows are back to front.
 	Windows []SavedWindow
 }
@@ -95,7 +100,7 @@ func (s *Server) RestoreLeaders(saved []SavedSession) {
 
 func (s *Session) save() SavedSession {
 	focus, _ := s.focused()
-	saved := SavedSession{Name: s.name, Area: s.area, Page: s.page}
+	saved := SavedSession{Name: s.name, Area: s.area, Page: s.page, JobPages: maps.Clone(s.jobPages)}
 	for _, id := range s.stack.IDs() {
 		w := s.windows[id]
 		var restore Rect
@@ -160,6 +165,7 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 		sess.lastWindow = max(sess.lastWindow, id)
 	}
 	sess.page = max(saved.Page, 1)
+	maps.Copy(sess.jobPages, saved.JobPages)
 	if focus != 0 {
 		sess.Focus(focus)
 	}

@@ -35,11 +35,13 @@ func (a *App) windowCommands() []command {
 	return []command{
 		{
 			name: "new-window", group: groupWindows, script: true,
-			args:    "[-t SESSION] [-c DIR] [--name NAME] [--no-focus] [--json] [COMMAND [ARGS...]]",
+			args:    "[-t SESSION] [--new-page] [-c DIR] [--name NAME] [--no-focus] [--json] [COMMAND [ARGS...]]",
 			summary: "open a window on top of the others and print its TARGET",
 			help: `  -t SESSION   open it in SESSION, or in the session of the window
                TARGET; else in this session, inside floe, or the most
                recently used one
+  --new-page   open it on a page of its own; with --no-focus the page on
+               screen stays
 ` + openHelp,
 			run: func(args []string) error { return a.openWindow("new-window", args, false, 0) },
 		},
@@ -63,6 +65,19 @@ func (a *App) windowCommands() []command {
 			summary: "name a window; the name shows in its title and the sidebar",
 			help:    targetHelp + "\n\nThe name stays until the window is renamed.\n\n" + script.TargetHelp,
 			run:     a.renameWindow,
+		},
+		{
+			name: "move-to-page", group: groupWindows, script: true,
+			args:    "[-t TARGET] WINDOW",
+			summary: "move a window to the page that WINDOW is on",
+			help: targetHelp + `
+
+WINDOW is a TARGET too, in the same session. The page on screen stays,
+unless that was its last window. to-new-page, to-next-page and
+to-prev-page move a window without naming another.
+
+` + script.TargetHelp,
+			run: a.moveToPage,
 		},
 		{
 			name: "kill-window", group: groupWindows, script: true,
@@ -102,6 +117,7 @@ type windowJSON struct {
 	Session string `json:"session"`
 	Window  int    `json:"window"`
 	Pane    int    `json:"pane"`
+	Page    int    `json:"page"`
 	Name    string `json:"name"`
 }
 
@@ -111,7 +127,7 @@ func printWindow(w domain.WindowInfo, asJSON bool) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(windowJSON{
-		Target: w.Target(), Session: w.SessionName, Window: int(w.Window), Pane: int(w.Pane), Name: w.Label,
+		Target: w.Target(), Session: w.SessionName, Window: int(w.Window), Pane: int(w.Pane), Page: int(w.Page), Name: w.Label,
 	})
 }
 
@@ -133,11 +149,15 @@ func addOpenFlags(flags *flag.FlagSet) openFlags {
 func (a *App) openWindow(name string, args []string, split bool, side domain.Direction) error {
 	flags := newFlags(name)
 	f := addOpenFlags(flags)
+	newPage := new(bool)
+	if !split {
+		newPage = flags.Bool("new-page", false, "open the window on a page of its own")
+	}
 	command, err := parseFlags(flags, args)
 	if err != nil {
 		return err
 	}
-	create := domain.CreateWindow{Split: split, Side: side, Name: *f.name, Background: *f.noFocus}
+	create := domain.CreateWindow{Split: split, Side: side, Name: *f.name, Background: *f.noFocus, Page: domain.ToPage{New: *newPage}}
 	if create.Dir, err = absDir(*f.dir); err != nil {
 		return err
 	}
@@ -231,6 +251,46 @@ func (a *App) renameWindow(args []string) error {
 	}
 	return a.withServer(func(c *serverConn) error {
 		return c.script(*target, domain.RenameWindow{Name: name}).Err
+	})
+}
+
+func (a *App) moveToPage(args []string) error {
+	flags := newFlags("move-to-page")
+	target := flags.String("t", "", "the window to move")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 1, 1, "the WINDOW whose page to move to"); err != nil {
+		return err
+	}
+	return a.withServer(func(c *serverConn) error {
+		to, windows, err := c.resolve(rest[0])
+		if err != nil {
+			return err
+		}
+		pane, err := c.own()
+		switch {
+		case *target != "":
+			var moved domain.WindowInfo
+			if moved, _, err = c.resolve(*target); err != nil {
+				return err
+			}
+			pane = moved.Pane
+		case err != nil:
+			return err
+		}
+		// Windows are numbered in each session, so that of another would name one of this.
+		for _, w := range windows {
+			if w.Pane == pane && w.Session != to.Session {
+				return fmt.Errorf("%s and %s are in different sessions, and each session has pages of its own", w.Target(), to.Target())
+			}
+		}
+		r := domain.Scripted{Pane: pane, Command: domain.MoveToPage{Page: domain.ToPage{Of: to.Window}}}
+		if pane == 0 {
+			r.Session = to.Session
+		}
+		return Request(c.client, r).Err
 	})
 }
 

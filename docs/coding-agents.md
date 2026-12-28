@@ -268,9 +268,9 @@ What you see:
   One whose task is not done keeps its line without a window, until the job is over. An agent that you gave a task yourself
   stays where it was. Nor is an agent below another only
   because that one started it.
-- The agents of a [job file](jobs.md) and helpers started with `--helper` open minimized, so they take no focus and
-  `ctrl+b =` leaves them out. Click one in the sidebar to see its window. One that
-  needs an answer stays minimized too: the sidebar shows it, and `ctrl+b a` answers it.
+- The agents of a [job file](jobs.md) open tiled on a [page](keys.md#pages) of the job, and helpers started with
+  `--helper` minimized, so neither takes focus or room on the page you are on. Click one in the sidebar to see its
+  window. One that needs an answer stays where it is: the sidebar shows it, and `ctrl+b a` answers it.
 - Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
   back from: the tasks of each job, with the agent, how far it is, what came of it or
   what its agent asks, what waits for it, and the goal of the job if it has one. Questions can be answered there too, and

@@ -116,26 +116,6 @@ func TestAJobFileIsDoneInOrder(t *testing.T) {
 	tm.waitFor("still 42")
 }
 
-func TestAJobsAgentsStartMinimizedAndItsLeaderShows(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitPrompts(1)
-	file := jobFile(t, strings.Replace(exportJob, "tasks:", "leader: WORKER\ntasks:", 1), "WORKER", fakeAgent(t))
-	if r := tm.floe("", "job", "apply", file); r.code != 0 {
-		t.Fatalf("apply: %+v", r)
-	}
-	tm.prefix("=")
-	tm.waitFor("─ 2 csv-export ")
-	tm.waitCell(50, 0, "┬")
-	tm.waitCell(50, 15, "│")
-	tasks := regexp.MustCompile(`[─┄] \d+ (api|button) `)
-	if s := tm.screen(); tasks.MatchString(s) {
-		t.Fatalf("the tasks' agents should be minimized:\n%s", s)
-	}
-	tm.mustFloe("focus-window", "-t", "api")
-	tm.waitUntil("the window of api", tasks.MatchString)
-}
-
 func TestWhoeverAppliesAJobWithLeadHearsOfIt(t *testing.T) {
 	t.Parallel()
 	tm := launchWith(t, options{w: 140, h: 40, sidebar: true})
@@ -184,10 +164,11 @@ done
 		t.Fatalf("apply: %+v", r)
 	}
 	// The leader prints all that it is told, so what it said before can be off the screen
-	// by the time anyone looks.
+	// by the time anyone looks, and its window breaks lines anywhere.
+	unbroken := func(text string) string { return strings.Join(strings.Fields(text), "") }
 	for _, said := range []string{"is updated: added button, api.", "are done, 2 of 2."} {
 		tm.waitUntil("the leader to show "+said, func(string) bool {
-			return strings.Contains(tm.mustFloe("read", "-t", "1:2", "--scrollback"), said)
+			return strings.Contains(unbroken(tm.mustFloe("read", "-t", "1:2", "--scrollback")), unbroken(said))
 		})
 	}
 	if out := tm.mustFloe("job", "list"); !regexp.MustCompile(`(?m)^csv-export +csv-export +1:2 +2 of 2 +done`).MatchString(out) || strings.Count(out, "\n") != 2 {
