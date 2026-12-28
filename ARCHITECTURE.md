@@ -935,7 +935,13 @@ the end of a turn said, so it holds for any harness.
   and the adapter runs the same listing against each (`TreeResult.Merged`). A changed path that does not differ from one of
   those commits, in what is committed, staged and on disk, is that task's work (`TreeResult.asMerged`): `Scope.Breach`
   and `BreachSince` leave it out, unless it is frozen. The rule is on content alone, so it does not matter how the
-  work came there, and what else is merged or rebased in is charged as before. Each such commit costs one more listing.
+  work came there, and what else is merged or rebased in is charged as before. Each such commit costs one more listing. For a file that two
+  earlier tasks changed, the adapter also has git merge the known tips, one after the other (`worktree.MergeOf`, `git
+  merge-tree --write-tree`), into a store of objects that is gone afterwards, and reports what differs from that as
+  one more `TreeMerged`, with the paths git could not merge among them. To the domain it is one more commit to be as.
+  The files that git put together from more than one side are read again and hashed in every commit it went by
+  (`readAgain`), as the merged file would else be made of a forged one. On floe's own 900 files a listing takes a
+  quarter of a second, and one against three earlier commits with their merge under two.
 - What that listing still rests on. The base commit's id is floe's own record, and nothing that git's store says is
   taken on trust from there: the commit, every tree below it, `HEAD`'s and the `.gitignore` files are read with
   `cat-file --batch` and each is hashed again to the id it was asked for (`objects`), as git does not check all that it

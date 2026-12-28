@@ -168,9 +168,11 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   those. Leave both as they are, and give each task a `worktree` of its own, which floe needs to tell what
   a task changed. When you write a job yourself, freeze what its checks go by, such as the tests, if the
   work is not to change them: `frozen: [e2e/**]`. `floe job help` says how paths are written.
-  A task with `touches` can merge the branch of a task that it comes `after`: what it has exactly as
-  that task left it is not charged to it. All else that differs from the commit it began from is, also
-  what it merges from another branch or rebases onto.
+  A task with `touches` can merge the work of a task that it comes `after`, or rebase onto it: what it
+  has exactly as that task left it, or as git itself merges two such tasks, is not charged to it. floe
+  goes by the commit it noted when that task was done, and tells the agent which: have it merge that
+  commit, not the branch. All else that differs from the commit it began from is charged, also what it
+  merges from another branch or rebases onto one.
 - A job's `criteria` or `check`, what is `frozen` and its `decisions` are the user's to change once the job is
   there, not yours: a file of yours that has them otherwise, or adds any, is refused as a whole. Leave them out
   of the file or as `floe job show NAME` prints them, and ask the user to apply the file themselves if one has

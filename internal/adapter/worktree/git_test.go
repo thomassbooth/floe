@@ -779,7 +779,7 @@ func TestGitSaysWhatDiffersFromCommitsThatMayBeMergedIn(t *testing.T) {
 	// What the other commit has, and what it deleted, is as in it. One that is not there
 	// is left out.
 	got := ask(1)
-	want := []domain.TreeMerged{{Commit: tip, Paths: []string{"web/button.js"}}}
+	want := []domain.TreeMerged{{Commits: []string{tip}, Paths: []string{"web/button.js"}}}
 	if got.Err != "" || !slices.Equal(got.Paths, []string{"Makefile", "api/handler.go", "web/button.js"}) || !reflect.DeepEqual(got.Merged, want) {
 		t.Fatalf("got %+v", got)
 	}
@@ -789,5 +789,100 @@ func TestGitSaysWhatDiffersFromCommitsThatMayBeMergedIn(t *testing.T) {
 	want[0].Paths = []string{"Makefile", "api/handler.go", "web/button.js"}
 	if got := ask(2); !reflect.DeepEqual(got.Merged, want) {
 		t.Fatalf("once changed: %+v", got)
+	}
+}
+
+// sideBySide makes two branches from the commit of a project, each with another line of
+// one file changed and a file of its own, and returns the commit of each.
+func sideBySide(t *testing.T, dir string, theirs string) (api, db string) {
+	t.Helper()
+	write(t, dir, "shared.txt", "one\ntwo\nthree\nfour\nfive\n")
+	commit(t, dir, "shared")
+	run(t, dir, "checkout", "-q", "-b", "csv-api")
+	write(t, dir, "shared.txt", "one of api\ntwo\nthree\nfour\nfive\n")
+	write(t, dir, "api/handler.go", "package api\n")
+	api = commit(t, dir, "api")
+	run(t, dir, "checkout", "-q", "-b", "csv-db", "main")
+	write(t, dir, "shared.txt", theirs)
+	write(t, dir, "db/schema.sql", "create\n")
+	db = commit(t, dir, "db")
+	run(t, dir, "checkout", "-q", "-b", "csv-button", "main")
+	return api, db
+}
+
+func TestWhatGitMergesOfTwoCommitsByItselfIsAsMerged(t *testing.T) {
+	dir, _ := project(t)
+	api, db := sideBySide(t, dir, "one\ntwo\nthree\nfour\nfive of db\n")
+	base := strings.TrimSpace(run(t, dir, "rev-parse", "HEAD"))
+	merge := []string{"-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "-m", "merge"}
+	run(t, dir, append(merge, "csv-api")...)
+	run(t, dir, append(merge, "csv-db")...)
+	write(t, dir, "web/button.js", "button\n")
+	g := NewGit()
+	defer g.Close()
+	ask := func(id domain.CheckID) []domain.TreeMerged {
+		t.Helper()
+		g.Start(domain.TreeRequest{ID: id, Kind: domain.TreeChanges, Dir: dir, Commit: base, Merged: []string{api, db}})
+		got := take(t, g)
+		if got.Err != "" || len(got.Merged) != 3 || !slices.Equal(got.Merged[2].Commits, []string{api, db}) {
+			t.Fatalf("got %+v", got)
+		}
+		return got.Merged
+	}
+	// The file that both changed is as neither has it, but as git merges the two.
+	got := ask(1)
+	if !slices.Contains(got[0].Paths, "shared.txt") || !slices.Contains(got[1].Paths, "shared.txt") || !slices.Equal(got[2].Paths, []string{"web/button.js"}) {
+		t.Fatalf("got %+v", got)
+	}
+	// Nothing of that is left in the repository.
+	if left := run(t, dir, "count-objects", "-v"); !strings.Contains(left, "garbage: 0") || strings.Contains(run(t, dir, "fsck", "--unreachable", "--no-reflogs"), "unreachable") {
+		t.Errorf("git has: %s", left)
+	}
+	write(t, dir, "shared.txt", "one of api\ntwo\nthree, by the task\nfour\nfive of db\n")
+	if got := ask(2); !slices.Equal(got[2].Paths, []string{"shared.txt", "web/button.js"}) {
+		t.Fatalf("once changed further: %+v", got)
+	}
+}
+
+func TestAMergeThatNeededAHandIsNotGitsOwn(t *testing.T) {
+	dir, _ := project(t)
+	api, db := sideBySide(t, dir, "one of db\ntwo\nthree\nfour\nfive\n")
+	// What the task made of the line that both changed, and git's own marks for it.
+	for _, resolved := range []string{"one of both\ntwo\nthree\nfour\nfive\n", "<<<<<<< " + api + "\none of api\n=======\none of db\n>>>>>>> " + db + "\ntwo\nthree\nfour\nfive\n"} {
+		write(t, dir, "shared.txt", resolved)
+		paths, ok, err := MergeOf(context.Background(), dir, "", []string{api, db})
+		if err != nil || !ok || !slices.Contains(paths, "shared.txt") {
+			t.Fatalf("with %q: %q %v %v", resolved, paths, ok, err)
+		}
+	}
+	// Commits with nothing in common are not merged, and one is not a merge.
+	other := repo(t)
+	write(t, other, "a", "a\n")
+	stranger := commit(t, other, "a")
+	run(t, dir, "fetch", "-q", other, "HEAD")
+	for _, commits := range [][]string{{api, stranger}, {api}, nil} {
+		if paths, ok, err := MergeOf(context.Background(), dir, "", commits); ok || err != nil {
+			t.Errorf("of %q: %q %v %v", commits, paths, ok, err)
+		}
+	}
+}
+
+func TestAMergeIsNotMadeOfAFileThatIsNotWhatItsNameSays(t *testing.T) {
+	dir, _ := project(t)
+	api, db := sideBySide(t, dir, "one\ntwo\nthree\nfour\nfive of db\n")
+	if _, ok, err := MergeOf(context.Background(), dir, "", []string{api, db}); !ok || err != nil {
+		t.Fatalf("as it is: %v %v", ok, err)
+	}
+	// The file of one side, under the name of what the other has.
+	store := filepath.Join(dir, ".git", "objects")
+	was := strings.TrimSpace(run(t, dir, "rev-parse", db+":shared.txt"))
+	write(t, dir, "forged.txt", "one\ntwo\nthree\nfour\nfive, and what the task wants\n")
+	now := strings.TrimSpace(run(t, dir, "hash-object", "-w", "forged.txt"))
+	if err := os.Remove(loose(t, store, was)); err != nil {
+		t.Fatal(err)
+	}
+	copyFile(t, loose(t, store, now), loose(t, store, was))
+	if paths, ok, _ := MergeOf(context.Background(), dir, "", []string{api, db}); ok {
+		t.Fatalf("git's merge of it is taken: %q", paths)
 	}
 }

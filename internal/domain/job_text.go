@@ -55,6 +55,9 @@ func (js *Jobs) Brief(t Task) string {
 		if len(scope.Touches) > 0 {
 			fmt.Fprintf(&b, " Change only: %s.", strings.Join(scope.Touches, ", "))
 		}
+		if merged := js.mergeable(t); merged != "" {
+			fmt.Fprintf(&b, " Not counted is what you have exactly as a task before yours left it, or as git itself merges those: %s. So merge those commits, by their names, and not the branches, which may have more by now.", merged)
+		}
 		b.WriteString("\n")
 	}
 	if t.Check != "" {
