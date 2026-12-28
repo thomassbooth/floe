@@ -533,12 +533,12 @@ func TestWhatATaskMergesFromOneBeforeItIsNotChargedToIt(t *testing.T) {
 		merged []TreeMerged
 		want   string
 	}{
-		"as api's branch was when it was done": {"a2", nil, []TreeMerged{{"a2", []string{"web/b.js"}}}, ""},
-		"with a file of api's changed after the merge": {"a2", nil, []TreeMerged{{"a2", []string{"api/x.go", "web/b.js"}}},
+		"as api's branch was when it was done": {"a2", nil, []TreeMerged{{Commits: []string{"a2"}, Paths: []string{"web/b.js"}}}, ""},
+		"with a file of api's changed after the merge": {"a2", nil, []TreeMerged{{Commits: []string{"a2"}, Paths: []string{"api/x.go", "web/b.js"}}},
 			"api/x.go (not in its touches)"},
 		"with git unable to tell of that commit": {"a2", nil, nil,
 			"api/x.go (not in its touches)\ndocs/api.md (not in its touches)"},
-		"with what is frozen changed, which holds whoever did": {"a2", []string{"docs/**"}, []TreeMerged{{"a2", []string{"web/b.js"}}},
+		"with what is frozen changed, which holds whoever did": {"a2", []string{"docs/**"}, []TreeMerged{{Commits: []string{"a2"}, Paths: []string{"web/b.js"}}},
 			"docs/api.md (frozen)"},
 		"when floe could not tell where api's branch was": {"", nil, nil,
 			"api/x.go (not in its touches)\ndocs/api.md (not in its touches)"},
@@ -584,5 +584,56 @@ func TestOnlyTheTasksBeforeOneCountAsMerged(t *testing.T) {
 	js.at(api.ID).to(TaskWorking, "", js.tick())
 	if got := js.merged(js.named("button")); !slices.Equal(got, []string{"s2"}) {
 		t.Fatalf("with api at work again: %q", got)
+	}
+}
+
+func TestTheAgentIsToldWhichCommitsItMayMergeAndNotToPutThoseBack(t *testing.T) {
+	js := merging(t, "a2aaaaaaaaaaaaaaaa")
+	button := js.named("button")
+	if says := js.Brief(button); !strings.Contains(says, "Change only: web/**. Not counted is what you have exactly as a task before yours left it, or as git itself merges those: api at a2aaaaaaaaaa. So merge those commits, by their names, and not the branches") {
+		t.Errorf("it is told:\n%s", says)
+	}
+	// api's branch had more by then than floe had noted.
+	js.Scoped(TreeResult{ID: js.ToScope()[0].ID, Head: "b1", Branch: onButton, Paths: []string{"api/later.go"}, Merged: []TreeMerged{{Commits: []string{"a2"}, Paths: []string{"api/later.go"}}}}, js.tick())
+	says := js.Setback(js.named("button"))
+	for _, want := range []string{"> api/later.go (not in its touches)", "api at a2aaaaaaaaaa. If a path above came with the branch of one of them", "do not put the path back, but merge that commit in place of the branch", "Put the rest back as they were in that commit"} {
+		if !strings.Contains(says, want) {
+			t.Errorf("no %q in:\n%s", want, says)
+		}
+	}
+	// One that comes after nothing is told as before.
+	js, _ = scoped(t, nil)
+	js.changed("docs/x.md")
+	if says := js.Setback(js.named("api")); strings.Contains(says, "Not counted") || !strings.Contains(says, "Put these back as they were in that commit") || strings.Contains(js.Brief(js.named("api")), "Not counted") {
+		t.Errorf("it is told:\n%s", says)
+	}
+}
+
+func TestATaskHeldToNothingThatLeftItsBranchIsDoneWithoutACommitToMerge(t *testing.T) {
+	js := newJobsAt(t)
+	spec := export()
+	spec.Tasks[0].Worktree, spec.Tasks[0].Touches = "csv-button", []string{"web/**"}
+	spec.Tasks[1].Check = ""
+	api := js.applies(spec, lead, true).Tasks[1]
+	js.Ground(api.ID, TreeResult{Head: "a0", Branch: onAPI}, js.tick())
+	js.Begin(api.ID, js.tick())
+	js.says(api.Agent.Pane, "the endpoint")
+	js.Scoped(TreeResult{ID: js.ToScope()[0].ID, Head: "a1", Branch: "HEAD"}, js.tick())
+	if got := js.named("api"); got.State != TaskDone || got.Tip != "" || got.Failure.Failed() {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestBreachSinceSparesWhatWasMergedButNotWhatIsFrozen(t *testing.T) {
+	scope := Scope{Frozen: []string{"e2e/**"}, Touches: []string{"web/**"}}
+	changed := []string{"api/x.go", "docs/own.md", "e2e/x_test.go", "link"}
+	before := append([]string{"old/first.go"}, changed...)
+	merged := func(p string) bool { return p == "api/x.go" || p == "e2e/x_test.go" || p == "link" }
+	want := "docs/own.md (not in its touches)\ne2e/x_test.go (frozen: it has to be as in the commit c0ffee, which the work in this worktree began from)"
+	if got := scope.BreachSince(changed, []string{"link"}, before, "c0ffee", merged); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if got := scope.BreachSince(changed, []string{"link"}, before, "c0ffee", nil); !strings.Contains(got, "api/x.go (not in its touches)") || !strings.Contains(got, "link (a link to a folder") {
+		t.Errorf("with nothing merged: %q", got)
 	}
 }

@@ -133,6 +133,9 @@ func output(cmd *exec.Cmd, name string) (string, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
+		if name == "merge-tree" && exitedWith(err, 1) && stderr.Len() == 0 {
+			return "", &conflicted{out: stdout.String(), err: err}
+		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" && errors.As(err, &exit) {
 			return "", fmt.Errorf("git %s: %s", name, msg)
 		}

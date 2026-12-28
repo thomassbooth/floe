@@ -96,14 +96,22 @@ func answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 		}
 		out.FirstPaths = first.Paths
 	}
+	var known []string
 	for _, commit := range r.Merged {
 		// A commit that git cannot tell of spares the task nothing, which costs it at most.
 		if merged, err := List(ctx, r.Dir, r.Repo, commit); err == nil {
-			out.Merged = append(out.Merged, domain.TreeMerged{Commit: commit, Paths: merged.Paths})
+			out.Merged = append(out.Merged, domain.TreeMerged{Commits: []string{commit}, Paths: merged.Paths})
+			known = append(known, commit)
 		} else if ctx.Err() != nil {
 			out.Err = err.Error()
 			return out
 		}
+	}
+	// And what git itself makes of them together, for a file that more than one changed.
+	if paths, ok, err := MergeOf(ctx, r.Dir, r.Repo, known); ok {
+		out.Merged = append(out.Merged, domain.TreeMerged{Commits: known, Paths: paths})
+	} else if err != nil && ctx.Err() != nil {
+		out.Err = err.Error()
 	}
 	return out
 }

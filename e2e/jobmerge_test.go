@@ -106,3 +106,49 @@ func TestWhatElseATaskMergesIsStillChargedToIt(t *testing.T) {
 		t.Fatalf("the task that merged another branch: %+v", r)
 	}
 }
+
+const mergingTwoJob = `job: export
+goal: People can download any report
+tasks:
+  api:
+    agent: API
+    prompt: Add the endpoint
+    worktree: csv-api
+    retry: 0
+  db:
+    agent: DB
+    prompt: Add the table
+    worktree: csv-db
+    retry: 0
+  button:
+    agent: BUTTON
+    prompt: Add the button, on top of both
+    worktree: csv-button
+    touches: [web/**]
+    after: [api, db]
+    retry: 0
+`
+
+func TestATaskThatMergesTwoTasksThatChangedOneFileIsNotChargedWithIt(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 40})
+	tm.waitPrompts(1)
+	repo := newRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "routes.txt"), []byte("one\ntwo\nthree\nfour\nfive\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "-A")
+	runGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "routes")
+	// Each adds its line to the one file, and git merges the two by itself.
+	const merge = `git -c user.name=t -c user.email=t@example.com merge -q --no-ff -m merge `
+	tm.applyIn(repo, jobFile(t, mergingTwoJob,
+		"API", worker(t, `sed -i.bak "s/^one$/one, and api/" routes.txt && rm routes.txt.bak`),
+		"DB", worker(t, `sed -i.bak "s/^five$/five, and db/" routes.txt && rm routes.txt.bak`),
+		"BUTTON", worker(t, merge+`csv-api && `+merge+`csv-db && mkdir -p web && echo button > web/button.js`)))
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "button: done\n") {
+		t.Errorf("the report:\n%s", out)
+	}
+	if has := runGit(t, repo, "show", "csv-button:routes.txt"); has != "one, and api\ntwo\nthree\nfour\nfive, and db\n" {
+		t.Errorf("the branch has:\n%s", has)
+	}
+}

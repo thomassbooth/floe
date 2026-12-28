@@ -78,8 +78,10 @@ type TreeResult struct {
 
 // TreeMerged is how a checkout differs from a commit of work that may be merged into it.
 type TreeMerged struct {
-	Commit string
-	Paths  []string
+	// Commits is the one commit, or those that git merged by itself, in that order.
+	Commits []string
+	// Paths are those that differ from it, among them what git could not merge.
+	Paths []string
 }
 
 // asMerged returns which of the paths that changed are, in what is committed, staged
@@ -371,6 +373,18 @@ func (js *Jobs) merged(t Task) []string {
 	return out
 }
 
+// mergeable names the tasks before one with the commits of theirs that it may merge, in
+// words for its agent, or is "".
+func (js *Jobs) mergeable(t Task) string {
+	var out []string
+	for _, o := range js.before(t) {
+		if o.Tip != "" && o.Tip != t.Base {
+			out = append(out, fmt.Sprintf("%s at %s", o.Name, shortCommit(o.Tip)))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 // Unbased reports whether floe has yet to note the commit that the task begins from,
 // which it does for each that has a worktree.
 func (t Task) Unbased() bool { return t.Worktree != "" && t.Dir != "" && t.Base == "" }
@@ -565,6 +579,12 @@ Put that right and say again that the task is finished, and floe looks again. %s
 	if t.First != "" && t.First != t.Base {
 		// Another task worked here before, and what it did is not this one's to undo.
 		back = fmt.Sprintf("Put what is frozen back as it was in the commit %s, whoever changed it, and the rest as it was in the commit that your task began from", shortCommit(t.First))
+	}
+	if merged := js.mergeable(t); merged != "" {
+		// What came with a merge is not the task's to take out again.
+		fmt.Fprintf(&may, "Not counted is what you have exactly as a task before yours left it, or as git itself merges those: %s. If a path above came with the branch of one of them, that branch has more by now than the commit floe noted: do not put the path back, but merge that commit in place of the branch, as with git merge and its name.\n", merged)
+		back = strings.Replace(back, "Put these back", "Put the rest back", 1)
+		back = strings.Replace(back, "and the rest as it was", "and what else is yours as it was", 1)
 	}
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree since the commit %s that it began from, committed or not:
 > %s

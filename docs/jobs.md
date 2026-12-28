@@ -266,19 +266,27 @@ worktree, which the agent can write to at any time.
   A task that comes `after` it, or after one that does, can merge that branch: a path that it has exactly
   as in that commit, in what is committed, staged and on disk, is the earlier task's work, and not counted
   against what this one `touches`. A file of the earlier task that it changes after the merge counts, as
-  any other does. floe goes by the commit that it noted itself, and not by the branch, so what is added to
-  the other branch later is not covered.
+  any other does. A rebase onto that commit is the same to floe as a merge of it, as only the content counts.
+- **Of two tasks that changed one file**, such as a `go.mod` or a list of routes, the later task has what
+  neither left: there floe goes by what git itself makes of the noted commits when it merges them, one after
+  the other. A path that is exactly that is not counted either. Where git could not merge by itself and
+  the task did, the path is the task's change, and has to be among what it `touches`.
+- **floe goes by the commit that it noted**, and not by the branch, so what is added to the other branch later
+  is not covered. The agent is told the commits with its task, to merge those by their names and not
+  the branches, and again if it is sent back for a path that came with more.
 - **What else a task merges in is charged to it.** All other that differs from the commit it began from counts,
-  whoever wrote it: what comes with a merge of a branch that is not of a task before it, with a rebase,
-  or from a task whose commit floe does not know, as it was done before the later task was in the job, or
-  has no worktree. And `frozen` is not loosened by a merge: no task may have changed what is frozen, so
+  whoever wrote it: what comes with a merge of a branch that is not of a task before it, with a rebase onto
+  one, or from a task whose commit floe does not know, as it was done before the later task was in the job,
+  or has no worktree. And `frozen` is not loosened by a merge: no task may have changed what is frozen, so
   none can bring such a change in.
 - **The worktree has to be clean** when the agent is given the task, as floe notes its commit then. If files there are
   changed or new, the task stops instead, and its leader hears which, or you. Commit them or take them
   out, and give the task again.
 - **What the commit ignores does not count**, such as what a build leaves behind: new files that the `.gitignore`
   files ignore as they were in the commit that the task began from. A rule that was added since hides
-  nothing, in a `.gitignore` or elsewhere, so what the agent has git ignore still counts. Nor do your own
+  nothing, in a `.gitignore` or elsewhere, so what the agent has git ignore still counts. One exception:
+  a rule that a task before it committed, and that came with the merge of that task's commit, does hide
+  new files, as it would for that task. Such a file is on no branch. Nor do your own
   rules outside the worktree, such as a global one for `.DS_Store`. A file that git tracks counts whatever ignores it.
 - **Files are compared as they are on disk.** Where git changes them on the way, with line endings that it
   converts or a filter such as that of Git LFS, they differ from the commit, and count as changed.

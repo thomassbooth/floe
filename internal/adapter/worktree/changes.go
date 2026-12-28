@@ -43,6 +43,8 @@ type checkout struct {
 	root string
 	// head is the commit that is checked out, once list has asked.
 	head string
+	// store are variables for git that add a store of objects to the checkout's own.
+	store []string
 }
 
 // at returns the checkout whose root is dir. If repo is given, it has to be of the same
@@ -102,6 +104,7 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
 	cmd.Env = append(cmd.Env, pinned...)
 	cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+c.root, "GIT_CEILING_DIRECTORIES="+filepath.Dir(c.root))
+	cmd.Env = append(cmd.Env, c.store...)
 	cmd.Env = append(cmd.Env, env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -191,7 +194,11 @@ func (c checkout) tree(ctx context.Context, commit string) (map[string]entry, er
 	}
 	root, _, _ := strings.Cut(string(read[0].data), "\n")
 	id, ok := strings.CutPrefix(root, "tree ")
-	if read[0].kind != "commit" || !ok {
+	switch {
+	// The folder of a commit itself will do too.
+	case read[0].kind == "tree":
+		id = commit
+	case read[0].kind != "commit" || !ok:
 		return nil, fmt.Errorf("%s is not a commit", commit)
 	}
 	entries := make(map[string]entry)
