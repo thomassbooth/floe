@@ -2,12 +2,8 @@ package terminal
 
 import (
 	"bytes"
-	"context"
-	"os"
-	"os/exec"
-	"strconv"
-	"strings"
-	"time"
+	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 
@@ -28,28 +24,25 @@ func processName(pid int) (string, bool) {
 	return name, name != ""
 }
 
-// workingDir asks lsof, since macOS only exposes a process's directory
-// through proc_pidinfo, which needs cgo.
+// workingDir asks the kernel what proc_pidinfo of libproc asks it, which takes
+// cgo to call. lsof gave the same, but took over a second on a busy machine.
 func workingDir(pid int) (string, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "lsof", "-a", "-p", strconv.Itoa(pid), "-d", "cwd", "-Fn")
-	// In the C locale, which a server started outside a terminal may have,
-	// lsof writes "é" in a path as "\xc3\xa9".
-	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
-	// Otherwise a child lsof left behind holds the output open past the
-	// timeout.
-	cmd.WaitDelay = 100 * time.Millisecond
-	out, err := cmd.Output()
-	if err != nil {
+	// The answer is a struct proc_vnodepathinfo: the current directory and then
+	// the root, each a struct vnode_info and after it a path that ends in a NUL.
+	const (
+		pidInfo       = 2 // PROC_INFO_CALL_PIDINFO
+		vnodePathInfo = 9 // PROC_PIDVNODEPATHINFO
+		pathAt        = 152
+		maxPath       = 1024
+		size          = 2 * (pathAt + maxPath)
+	)
+	var info [size]byte
+	n, _, errno := syscall.Syscall6(syscall.SYS_PROC_INFO, pidInfo, uintptr(pid), vnodePathInfo, 0, uintptr(unsafe.Pointer(&info[0])), size)
+	if errno != 0 || n != size {
 		return "", false
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if dir, ok := strings.CutPrefix(line, "n"); ok && dir != "" {
-			return dir, true
-		}
-	}
-	return "", false
+	dir, _, _ := bytes.Cut(info[pathAt:pathAt+maxPath], []byte{0})
+	return string(dir), len(dir) > 0
 }
 
 // processArgs works only for the same user's processes. macOS leaves out

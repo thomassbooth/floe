@@ -68,6 +68,19 @@ func TestHostStartsInTheDirectoryOfAnotherPane(t *testing.T) {
 	waitForText(t, h, 2, dir)
 }
 
+// On macOS it once took lsof, which a busy machine did not run in time.
+func TestAProgramsDirectoryIsFoundWithoutAnotherProgram(t *testing.T) {
+	t.Setenv("PATH", "")
+	want, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ = filepath.EvalSymlinks(want)
+	if got, ok := workingDir(os.Getpid()); !ok || got != want {
+		t.Errorf("directory = %q, %v; want %q", got, ok, want)
+	}
+}
+
 func TestHostKillBeforeTheShellStarts(t *testing.T) {
 	t.Parallel()
 	h := newTestHost(t)

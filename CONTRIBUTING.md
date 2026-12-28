@@ -29,7 +29,7 @@ make help     # every target
 ```
 
 - Run `make check` before you open a pull request. Nothing on GitHub runs the
-  tests for you. The end-to-end tests need `vi`, `less`, `git` and `lsof`.
+  tests for you. The end-to-end tests need `vi`, `less` and `git`.
 - Start a bug fix with a test that fails because of the bug, if you can as a user
   would see it, in `e2e/`.
 - After building, run `./floe kill-server` before you try the new floe. It

@@ -80,8 +80,8 @@ func (h *Host) Close() {
 }
 
 // Spawn starts a shell, or prog when set, in dir, or else in like's
-// directory, or else floe's. It returns at once, since finding like's
-// directory can be slow; a shell that cannot start is reported on Exited.
+// directory, or else floe's. It returns at once; a shell that cannot start is
+// reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	size = clampSize(size)
 	notify := func(kind domain.NoticeKind, text string) {
@@ -301,8 +301,7 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 }
 
 // WorkingDir returns a pane's directory: the one its shell last reported,
-// or the start directory before it starts, or else the OS's answer, which
-// can be slow.
+// or the start directory before it starts, or else the OS's answer.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	p, ok := h.pane(id)
 	if !ok {
