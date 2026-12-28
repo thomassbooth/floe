@@ -14,8 +14,11 @@ type JobSpec struct {
 	Goal string
 	// Leader is the program that leads the job and its arguments, or empty.
 	Leader []string
-	// Check is a shell command to run once all tasks are done, or "".
+	// Check is a shell command to run once all tasks are done, or "". It is short for
+	// one criterion without a name, and there are no Criteria then.
 	Check string
+	// Criteria are what has to hold once all tasks are done, in the order they were written.
+	Criteria []CriterionSpec
 	// Tasks are in the order they were written. There are none if the leader
 	// is to plan them.
 	Tasks []TaskSpec
@@ -84,6 +87,26 @@ func (s JobSpec) Validate() []SpecMistake {
 	add("goal", textMistake("the job's goal", s.Goal, true))
 	add("leader", commandMistake("the job's leader", s.Leader, false))
 	add("check", textMistake("the job's check", s.Check, false))
+	if s.Check != "" && len(s.Criteria) > 0 {
+		add("check", "the job has a check and criteria as well: make the check one of the criteria, under a name of its own")
+	}
+	for i, c := range s.Criteria {
+		who := fmt.Sprintf("the criterion %q", c.Name)
+		first := slices.IndexFunc(s.Criteria, func(o CriterionSpec) bool { return o.Name == c.Name })
+		if text := nameMistake("a criterion", c.Name); text != "" {
+			add(CriterionField(i, "name"), text)
+		} else if first != i {
+			add(CriterionField(i, "name"), fmt.Sprintf("there are two criteria called %q: rename one", c.Name))
+		}
+		add(CriterionField(i, "says"), textMistake("what "+who+" says", c.Says, false))
+		add(CriterionField(i, "check"), textMistake(who+"'s check", c.Check, false))
+		switch {
+		case c.Says == "" && c.Check == "":
+			add(CriterionField(i, ""), who+" is empty: write what has to hold after says, a command that shows it after check, or both")
+		case c.Check == "" && c.Before != BeforeAny:
+			add(CriterionField(i, "before"), who+" has a before, but no check that floe could run then: add its check, or take out before")
+		}
+	}
 	if len(s.Tasks) == 0 && len(s.Leader) == 0 {
 		add("tasks", "the job has no tasks and no leader to plan them: add tasks, or a leader")
 	}

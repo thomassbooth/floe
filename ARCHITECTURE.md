@@ -888,9 +888,15 @@ the end of a turn said, so it holds for any harness.
 - The leader of a job with a name is told once that all of it is done (`Job.Told`, which is saved, so also after a restart), and again if tasks were added since, apart from
   the news of its last task, which it may have heard by waiting for it.
 - A task keeps what its file says of `check` and `retry`, and the command, branch and folder of its
-  agent. A job keeps its `check` and folder.
+  agent. A job keeps its criteria and folder. The one `check` of a job file is a criterion without a name (`domain/criterion.go`).
+- A check with a `before` is tried before a job is applied, by the client: `JobPlan.Prove` names those that are new, `cli/job_apply.go`
+  runs them in the job's folder with a `check.Runner` of its own, as nobody has worked there yet and the user watches that
+  terminal, and sends what came of them as `ApplyJob.Trials`. The rule is the domain's all the same: `JobPlan.Refuted` says
+  what does not hold, and the service refuses a job without trials before it opens a window. `CheckEnd.Ran` tells a check that
+  said itself how it went from one that floe ended or could not start, which shows nothing.
 - A task whose agent says it is done is `TaskChecking` until its check passes, and a job whose tasks are
-  all done waits for its own (`Job.CheckState`). `Jobs.ToCheck` (`domain/check.go`) says which checks have to be running
+  all done waits for those of its criteria, which run in turn as they share its folder, and all of them also after one failed
+  (`Criterion.State`, `Job.pending`). `Jobs.ToCheck` (`domain/check.go`) says which checks have to be running
   now, and `checkService` (`service/checks.go`) starts and stops them to match after every round, through the
   `CheckRunner` port. So nothing has to remember to stop one when its task is dropped or given again. Each run has a
   `CheckID` of its own, and `Jobs.Checked` ignores what comes of one that is not the current run.
@@ -963,7 +969,7 @@ the end of a turn said, so it holds for any harness.
   were not done have stopped, also those that were stuck, so nothing is typed for
   tasks from before a restart. The exception is a check that was cut off, which runs again. A job
   that was done before floe ran checks is not checked (`CheckOver`). `store/jobs_v1.go` reads the file of floe up to 0.25, where
-  a task was a job, and puts together what belonged together.
+  a task was a job, and puts together what belonged together. Version 2 had one check for a job, which is read as its only criterion.
 - floe's own text would send what someone has written in the agent's window along
   with it. `activityService` notes text that was typed and not sent, and `free` keeps
   away from it for `draftGrace`.

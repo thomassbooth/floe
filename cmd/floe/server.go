@@ -126,11 +126,7 @@ func serve(ready func(string), logs *serverLog) error {
 	defer followConfig(host)()
 	processes := process.NewWatcher()
 	defer processes.Close()
-	checks := check.NewRunner(check.Options{
-		// They are in no window, whose agent they could pass for.
-		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, cli.PaneEnv),
-		Limit: domain.MaxCheckTime,
-	})
+	checks := newChecks()
 	defer checks.Close()
 	sessions, jobs := openStores()
 	svc := service.New(host, service.Options{
@@ -250,4 +246,13 @@ func openServerLog(path string) (*os.File, error) {
 		return nil, fmt.Errorf("open the server log: %w", err)
 	}
 	return f, nil
+}
+
+// newChecks returns what runs the checks of tasks and jobs.
+func newChecks() *check.Runner {
+	return check.NewRunner(check.Options{
+		// They are in no window, whose agent they could pass for.
+		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, cli.PaneEnv),
+		Limit: domain.MaxCheckTime,
+	})
 }

@@ -230,7 +230,7 @@ func TestACheckThatARestartCutOffRunsAgain(t *testing.T) {
 	t.Parallel()
 	checks := newFakeChecks()
 	saved := func(id domain.JobID, name string, state domain.TaskState, check domain.CheckState) domain.Job {
-		return domain.Job{ID: id, Name: name, Goal: "x", Check: "make " + name, CheckState: check, Dir: "/src", Tasks: []domain.Task{{
+		return domain.Job{ID: id, Name: name, Goal: "x", Criteria: []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make " + name}, State: check}}, Dir: "/src", Tasks: []domain.Task{{
 			ID: domain.TaskID(id), Name: name, Prompt: "build it", State: state, Begun: time.Unix(1, 0), Check: "test " + name, Report: "ok",
 			Agent: domain.Party{Name: "server", Session: "work", Window: 2},
 		}}}

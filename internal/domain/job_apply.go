@@ -25,8 +25,11 @@ type JobPlan struct {
 	Added, Changed, Moved []string
 	// Left names the job's tasks that the spec does not have. They stay as they are.
 	Left []string
-	// Reworded is set if the job's own goal or check changes.
+	// Reworded is set if the job's own goal or criteria change.
 	Reworded bool
+	// Prove names the criteria whose checks have to be tried before anything is applied,
+	// as they say what those do before the job's work.
+	Prove []string
 	// Recheck is set if all tasks are done, and the job's check runs again.
 	Recheck bool
 }
@@ -44,6 +47,19 @@ func (p JobPlan) Opens() []string { return slices.Concat(p.Added, p.Moved) }
 // Changes reports whether there is anything to do.
 func (p JobPlan) Changes() bool {
 	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || p.Recheck || len(p.Added)+len(p.Changed) > 0
+}
+
+// Refuted says which checks that the plan is to be proven by did not do, when they were
+// tried, what the spec says they do before the work. trials are by the names of their criteria.
+func (p JobPlan) Refuted(spec JobSpec, trials map[string]Trial) error {
+	var refuted []error
+	for _, name := range p.Prove {
+		c, _ := spec.Criterion(name)
+		if text := c.Refuted(trials[name]); text != "" {
+			refuted = append(refuted, errors.New(strings.TrimRight(text, "\n")))
+		}
+	}
+	return errors.Join(refuted...)
 }
 
 // Seat is an agent that was opened for a job, and the folder that it works in.
@@ -88,6 +104,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		for _, t := range spec.Tasks {
 			plan.Added = append(plan.Added, t.Name)
 		}
+		for _, c := range spec.criteria() {
+			if c.Before != BeforeAny {
+				plan.Prove = append(plan.Prove, c.Name)
+			}
+		}
 		return plan, nil
 	}
 	takeOver := lead && job.Orphaned()
@@ -103,10 +124,21 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		Job: job.ID, Dir: job.Dir,
 		Leader: job.Leader.IsUser() && len(spec.Leader) > 0,
 		Lead:   takeOver,
-		// A leader who plans the tasks may not think of the check, which so stays.
-		Reworded: CleanAnswer(spec.Goal) != job.Goal || spec.Check != "" && spec.Check != job.Check,
+		// A leader who plans the tasks may not think of the criteria, which so stay.
+		Reworded: CleanAnswer(spec.Goal) != job.Goal || len(spec.criteria()) > 0 && !sameCriteria(spec.criteria(), job.Criteria),
 	}
 	var refused []error
+	begun := slices.ContainsFunc(job.Tasks, func(t Task) bool { return !t.Begun.IsZero() })
+	for _, c := range spec.criteria() {
+		switch {
+		case c.Before == BeforeAny, slices.ContainsFunc(job.Criteria, func(o Criterion) bool { return o.sameCheck(c) }):
+		case begun:
+			refused = append(refused, fmt.Errorf("%s is new or has changed, and the job's work has begun, so floe cannot try it before that any more: take out its before, or begin the job again with floe job drop %s",
+				c.Called(), shellQuote(job.Name)))
+		default:
+			plan.Prove = append(plan.Prove, c.Name)
+		}
+	}
 	for _, ts := range spec.Tasks {
 		t, ok := js.taskIn(job.ID, ts.Name)
 		if !ok {
@@ -130,7 +162,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	if len(refused) > 0 {
 		return JobPlan{}, errors.Join(refused...)
 	}
-	plan.Recheck = len(plan.Added) == 0 && job.AllDone() && cmp.Or(spec.Check, job.Check) != ""
+	checks := job.HasChecks()
+	if len(spec.criteria()) > 0 {
+		checks = slices.ContainsFunc(spec.criteria(), func(c CriterionSpec) bool { return c.Check != "" })
+	}
+	plan.Recheck = len(plan.Added) == 0 && job.AllDone() && checks
 	if plan.Recheck || len(plan.Added)+len(plan.Changed) > 0 {
 		if err := js.mayReopen(job); err != nil {
 			return JobPlan{}, err
@@ -213,9 +249,13 @@ func (js *Jobs) comesAfter(t Task, names []string) bool {
 }
 
 // Apply does what Plan said, all of it or nothing, with the agents opened for it.
-func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, now time.Time) (Job, error) {
+// trials are what came of the checks that the plan had to be proven by, by their names.
+func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials map[string]Trial, now time.Time) (Job, error) {
 	plan, err := js.Plan(spec, from, lead)
 	if err != nil {
+		return Job{}, err
+	}
+	if err := plan.Refuted(spec, trials); err != nil {
 		return Job{}, err
 	}
 	for _, name := range plan.Opens() {
@@ -238,14 +278,19 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, now time
 	}
 	job := &js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == id })]
 	job.Goal = CleanAnswer(spec.Goal)
-	job.Check = cmp.Or(spec.Check, job.Check)
+	if criteria := spec.criteria(); len(criteria) > 0 {
+		job.Criteria = make([]Criterion, len(criteria))
+		for i, c := range criteria {
+			job.Criteria[i] = Criterion{CriterionSpec: c}
+		}
+	}
 	switch {
 	case plan.Leader:
 		job.Leader = seats.Leader.Agent
 	case plan.Lead:
 		job.Leader = from
 	}
-	if len(plan.Added) > 0 || job.Check != "" {
+	if len(plan.Added) > 0 || job.HasChecks() {
 		job.checkAnew()
 	}
 	for _, ts := range spec.Tasks {

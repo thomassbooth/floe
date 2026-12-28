@@ -48,6 +48,11 @@ func (s *Service) applyJob(c domain.ApplyJob, reply func(domain.Result)) {
 		reply(r)
 		return
 	}
+	// Before any window opens, as only whoever applies it can put this right.
+	if err := plan.Refuted(c.Spec, c.Trials); err != nil {
+		reply(domain.Result{Err: err})
+		return
+	}
 	o := &opening{
 		cmd: c, plan: plan, reply: reply,
 		tasks: make(map[string]domain.PaneID), called: make(map[domain.PaneID]string), starting: make(map[domain.PaneID]bool),
@@ -221,7 +226,7 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 		seats.Tasks[name] = seat(pane, c.Agents[name])
 	}
 	by := s.giver(c.From)
-	job, err := s.jobs.Apply(c.Spec, by, c.Lead, seats, s.now())
+	job, err := s.jobs.Apply(c.Spec, by, c.Lead, seats, c.Trials, s.now())
 	if err != nil {
 		return domain.Job{}, err
 	}

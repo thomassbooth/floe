@@ -22,13 +22,18 @@ func TestJobsRoundTrip(t *testing.T) {
 			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok",
 				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		}},
-		{ID: 3, Name: "csv-export", Goal: "Export any report", Check: "make test", CheckState: domain.CheckFailed, Told: true, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}, Dir: "/src", Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
-			{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
-				Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
-				Tries: 2, Failure: domain.CheckFailure{How: "with exit code 1"},
-				// Its window has closed, and its number may be another's by now.
-				Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
-		}},
+		{ID: 3, Name: "csv-export", Goal: "Export any report", Told: true, Dir: "/src",
+			Criteria: []domain.Criterion{
+				{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: domain.BeforeFails}, State: domain.CheckOver},
+				{CriterionSpec: domain.CriterionSpec{Name: "tests", Check: "make test", Before: domain.BeforePasses}, State: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}},
+				{CriterionSpec: domain.CriterionSpec{Name: "tone", Says: "Errors read as the others do"}},
+			}, Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
+				{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
+					Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
+					Tries: 2, Failure: domain.CheckFailure{How: "with exit code 1"},
+					// Its window has closed, and its number may be another's by now.
+					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
+			}},
 		{ID: 4, Name: "unplanned"},
 	}
 	if err := f.Save(want); err != nil {
@@ -72,6 +77,31 @@ func TestJobsFromBeforeFloeRanChecks(t *testing.T) {
 	jobs.Restore(loaded, time.Now())
 	if checks, _ := jobs.ToCheck(); len(checks) != 0 || !jobs.List()[0].Told || jobs.List()[0].Status() != "done" {
 		t.Errorf("what was done long ago is checked: %+v", checks)
+	}
+}
+
+func TestTheOneCheckOfAnOlderFloeIsACriterionWithoutAName(t *testing.T) {
+	dir := t.TempDir()
+	saved := `{"version":2,"jobs":[{"id":1,"name":"csv","goal":"x","check":"make test","check_state":"failed",
+		"check_failure":{"how":"with exit code 2","output":"no"},"tasks":[
+		{"id":1,"name":"api","prompt":"x","state":"done","agent":{"name":"api"},"since":"2026-01-01T00:00:00Z"}]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "jobs.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := NewJobs(filepath.Join(dir, "sessions.json"))
+	loaded, err := f.Load()
+	want := []domain.Criterion{{
+		CriterionSpec: domain.CriterionSpec{Check: "make test"}, State: domain.CheckFailed,
+		Failure: domain.CheckFailure{How: "with exit code 2", Output: "no"},
+	}}
+	if err != nil || len(loaded) != 1 || !reflect.DeepEqual(loaded[0].Criteria, want) || !loaded[0].FailedCheck() {
+		t.Fatalf("got %+v, %v", loaded, err)
+	}
+	if err := f.Save(loaded); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := f.Load(); err != nil || !reflect.DeepEqual(again[0].Criteria, want) {
+		t.Errorf("got %+v, %v", again, err)
 	}
 }
 

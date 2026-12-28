@@ -446,6 +446,9 @@ type ApplyJob struct {
 	// Leader and Agents, by the names of their tasks, are those that the plan opens.
 	Leader AgentStart
 	Agents map[string]AgentStart
+	// Trials are what came of the checks that the plan was to be proven by, by the names
+	// of their criteria.
+	Trials map[string]Trial
 }
 
 // AgentStart is how to start an agent for a job.

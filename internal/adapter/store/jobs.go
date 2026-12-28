@@ -22,8 +22,9 @@ func NewJobs(sessions string) *Jobs {
 }
 
 // jobsVersion is that of the file of jobs. In version 1 what is a task now was a
-// job, and which of them belonged together was not saved.
-const jobsVersion = 2
+// job, and which of them belonged together was not saved. In version 2 a job had one
+// check at most, and no criteria.
+const jobsVersion = 3
 
 type (
 	jobsData struct {
@@ -35,9 +36,10 @@ type (
 		Name string `json:"name,omitempty"`
 		Goal string `json:"goal,omitempty"`
 		// Leader is missing for a job without one.
-		Leader *fileParty `json:"leader,omitempty"`
-		Check  string     `json:"check,omitempty"`
-		// CheckState is missing for a check that is still to run, or that no floe ran.
+		Leader   *fileParty      `json:"leader,omitempty"`
+		Criteria []fileCriterion `json:"criteria,omitempty"`
+		// Check, CheckState and Failure are only read, from version 2.
+		Check      string       `json:"check,omitempty"`
 		CheckState string       `json:"check_state,omitempty"`
 		Failure    *fileFailure `json:"check_failure,omitempty"`
 		// Told is missing in files from before it was saved. A job that was over counts as told then.
@@ -65,6 +67,15 @@ type (
 		Retry    *int         `json:"retry,omitempty"`
 		Tries    int          `json:"tries,omitempty"`
 		Failure  *fileFailure `json:"check_failure,omitempty"`
+	}
+	fileCriterion struct {
+		Name   string `json:"name,omitempty"`
+		Says   string `json:"says,omitempty"`
+		Check  string `json:"check,omitempty"`
+		Before string `json:"before,omitempty"`
+		// CheckState is missing for a check that is still to run, or that no floe ran.
+		CheckState string       `json:"check_state,omitempty"`
+		Failure    *fileFailure `json:"check_failure,omitempty"`
 	}
 	// fileFailure is missing for a check that did not fail.
 	fileFailure struct {
@@ -165,7 +176,7 @@ func (f *Jobs) Load() ([]domain.Job, error) {
 		switch d.Version {
 		case 1:
 			out, err = parseJobsV1(raw)
-		case jobsVersion:
+		case 2, jobsVersion:
 			out, err = parseJobs(raw)
 		default:
 			err = fmt.Errorf("unknown version %d", d.Version)
@@ -182,13 +193,26 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 	}
 	jobs := make([]domain.Job, len(d.Jobs))
 	for i, j := range d.Jobs {
-		state, err := parseCheckState(j.CheckState)
-		if err != nil {
-			return nil, err
+		if j.Check != "" && len(j.Criteria) == 0 {
+			j.Criteria = []fileCriterion{{Check: j.Check, CheckState: j.CheckState, Failure: j.Failure}}
 		}
 		jobs[i] = domain.Job{
 			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
-			Check: j.Check, CheckState: state, Failure: j.Failure.domain(), Told: j.Told == nil || *j.Told,
+			Told: j.Told == nil || *j.Told,
+		}
+		for _, c := range j.Criteria {
+			state, err := parseCheckState(c.CheckState)
+			if err != nil {
+				return nil, err
+			}
+			before, ok := domain.ParseBefore(c.Before)
+			if !ok && c.Before != "" {
+				return nil, fmt.Errorf("unknown before %q", c.Before)
+			}
+			jobs[i].Criteria = append(jobs[i].Criteria, domain.Criterion{
+				CriterionSpec: domain.CriterionSpec{Name: c.Name, Says: c.Says, Check: c.Check, Before: before},
+				State:         state, Failure: c.Failure.domain(),
+			})
 		}
 		for _, t := range j.Tasks {
 			task, err := t.domain()
@@ -208,7 +232,13 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
-			Check: j.Check, CheckState: checkStates[j.CheckState], Failure: toFileFailure(j.Failure), Told: &jobs[i].Told,
+			Told: &jobs[i].Told,
+		}
+		for _, c := range j.Criteria {
+			d.Jobs[i].Criteria = append(d.Jobs[i].Criteria, fileCriterion{
+				Name: c.Name, Says: c.Says, Check: c.Check, Before: c.Before.String(),
+				CheckState: checkStates[c.State], Failure: toFileFailure(c.Failure),
+			})
 		}
 		for k, t := range j.Tasks {
 			d.Jobs[i].Tasks[k] = fileTask{

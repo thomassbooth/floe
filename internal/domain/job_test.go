@@ -18,6 +18,8 @@ type jobsAt struct {
 	Jobs
 	t   *testing.T
 	now time.Time
+	// trials are what apply says came of the checks that a plan is to be proven by.
+	trials map[string]Trial
 }
 
 func newJobsAt(t *testing.T) *jobsAt { return &jobsAt{t: t, now: taskT0} }

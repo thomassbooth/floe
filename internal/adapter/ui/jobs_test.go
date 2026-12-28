@@ -471,14 +471,17 @@ func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
 	for i := range tasks {
 		tasks[i].State, tasks[i].Begun = domain.TaskDone, tasks[i].Given
 	}
-	job := domain.Job{ID: 1, Name: "export", Goal: "Export it", Check: "make test", CheckState: domain.CheckRunning, Tasks: tasks}
+	checked := func(state domain.CheckState, failure domain.CheckFailure) []domain.Criterion {
+		return []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make test"}, State: state, Failure: failure}}
+	}
+	job := domain.Job{ID: 1, Name: "export", Goal: "Export it", Criteria: checked(domain.CheckRunning, domain.CheckFailure{}), Tasks: tasks}
 	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
 	c.prefix('w')
 	c.key(tea.Key{Code: tea.KeyTab})
 	if text := c.text(); !strings.Contains(text, "checking") || strings.Contains(c.bar(), "failed") {
 		t.Errorf("while it runs:\n%s", text)
 	}
-	job.CheckState, job.Failure = domain.CheckFailed, domain.CheckFailure{How: "with exit code 2", Output: "FAIL\tTestCSV"}
+	job.Criteria = checked(domain.CheckFailed, domain.CheckFailure{How: "with exit code 2", Output: "FAIL\tTestCSV"})
 	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
 	text := c.text()
 	for _, want := range []string{"check failed", "The check of export failed, with exit code 2: make test", "FAIL    TestCSV"} {

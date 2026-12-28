@@ -497,8 +497,10 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 		add(ground, agentDoing(t.agent.Agent))
 	}
 	if t.job.FailedCheck() {
-		add(ground.Foreground(th.Error), "The check of "+t.job.Title()+" failed, "+t.job.Failure.How+": "+oneLine(t.job.Check))
-		add(ground, t.job.Failure.Output)
+		for _, c := range t.job.Failed() {
+			add(ground.Foreground(th.Error), "T"+c.Called()[1:]+" of "+t.job.Title()+" failed, "+c.Failure.How+": "+oneLine(c.Check))
+			add(ground, c.Failure.Output)
+		}
 	}
 	add(ground, "Its task: "+t.Prompt)
 	var rest []string
