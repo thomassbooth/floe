@@ -99,7 +99,7 @@ func New(host PaneHost, opts Options) *Service {
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
 	var jobs *jobService
 	driver := newDriverService(server, agents, activity, opts.Now, func(at time.Time) { jobs.wake(at) }, func() { jobs.changed = true })
-	jobs = newJobService(server, host, agents, activity, driver, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
+	jobs = newJobService(server, host, agents, driver, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),

@@ -11,7 +11,7 @@ import (
 
 // Jobs are the jobs that agents work on. It finds the one that something is about and
 // hands that on, and keeps only what is across jobs. It knows windows only by their
-// panes, and not what their agents do.
+// panes, and what their agents do only by the AgentView that Decide gets.
 type Jobs struct {
 	// jobs are oldest first, each with its tasks, which are oldest first too.
 	jobs      []*Job
@@ -22,6 +22,8 @@ type Jobs struct {
 	// can be meant by what the agent does, or says without naming a task. It stays
 	// when the task is dropped, as the agent still works on that and not on an older one.
 	handed map[PaneID]TaskID
+	// restored is when the jobs were taken over from an earlier run, or zero.
+	restored time.Time
 }
 
 // List returns all jobs, oldest first.
@@ -109,7 +111,7 @@ func (js *Jobs) Open() bool { return slices.ContainsFunc(js.jobs, (*Job).active)
 // check that was cut off runs again, and a leader who was not told that its job is over
 // still is.
 func (js *Jobs) Restore(saved []Job, now time.Time) {
-	*js = Jobs{handed: make(map[PaneID]TaskID)}
+	*js = Jobs{handed: make(map[PaneID]TaskID), restored: now}
 	for _, j := range saved {
 		js.lastJob = max(js.lastJob, j.ID)
 		js.jobs = append(js.jobs, restored(j))
@@ -734,7 +736,7 @@ func (js *Jobs) Hear(id TaskID, since time.Time) {
 func (js *Jobs) News(pane PaneID) []Task {
 	var out []Task
 	for _, o := range js.ordered() {
-		if t := o.task; o.job.Leader.Pane == pane && !t.Heard && (t.Over() || t.State == TaskStuck) {
+		if t := o.task; o.job.Leader.Pane == pane && !t.Heard && t.Ended() {
 			out = append(out, *t)
 		}
 	}

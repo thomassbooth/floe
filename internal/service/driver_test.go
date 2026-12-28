@@ -262,3 +262,10 @@ func TestAClosedPaneLeavesNothingWithTheDriver(t *testing.T) {
 		t.Errorf("%d things are left of the pane", n)
 	}
 }
+
+func TestAnAgentHasTimeToStartBeforeItsRestCounts(t *testing.T) {
+	t.Parallel()
+	if domain.TaskGrace < startGrace {
+		t.Errorf("a task is acted on %v after floe typed, while its agent has %v to start", domain.TaskGrace, startGrace)
+	}
+}

@@ -253,7 +253,7 @@ func (s *questionService) with(q *openQuestion) whose {
 			since = s.now()
 			s.away[q.leader] = since
 		}
-		until := since.Add(taskGrace)
+		until := since.Add(domain.TaskGrace)
 		if !s.now().Before(until) {
 			return users
 		}

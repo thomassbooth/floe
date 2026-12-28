@@ -67,15 +67,14 @@ func (s *driverService) lastTyped(pane domain.PaneID) time.Time { return s.typed
 // turnBefore is the last turn that the agent in a pane had when floe last typed there.
 func (s *driverService) turnBefore(pane domain.PaneID) agent.TurnID { return s.before[pane] }
 
-// free reports whether floe may type into an agent on its own account: it
-// rests, nothing that floe typed is still to be taken in, and nobody seems to be
-// writing to it. If only time is missing, it sees to it that floe looks again.
-func (s *driverService) free(w domain.WindowInfo) bool {
-	now := s.now()
+// openFrom is since when floe may type into an agent on its own account, or from when on
+// it may if nothing happens until then. ok is false if something has to happen first: it
+// has to rest, and to have taken in what floe typed. Floe leaves it alone for a while
+// after it typed, and while somebody seems to be writing to it.
+func (s *driverService) openFrom(w domain.WindowInfo) (from time.Time, ok bool) {
 	if w.Agent.State != domain.AgentIdle || s.typing[w.Pane] {
-		return false
+		return time.Time{}, false
 	}
-	var from time.Time
 	if typed, ok := s.typed[w.Pane]; ok && !w.Agent.Since.After(typed) {
 		from = typed.Add(startGrace)
 	}
@@ -93,11 +92,31 @@ func (s *driverService) free(w domain.WindowInfo) bool {
 	if paused := s.paused[w.Pane]; paused.After(from) {
 		from = paused
 	}
-	if now.Before(from) {
+	return from, true
+}
+
+// free reports whether floe may type into an agent now. If only time is missing, it sees
+// to it that floe looks again.
+func (s *driverService) free(w domain.WindowInfo) bool {
+	from, ok := s.openFrom(w)
+	if ok && s.now().Before(from) {
 		s.wake(from)
 		return false
 	}
-	return true
+	return ok
+}
+
+// drafted reports whether text that nobody sent is in a pane, which floe would send along.
+func (s *driverService) drafted(pane domain.PaneID) bool {
+	_, ok := s.activity.drafted[pane]
+	return ok
+}
+
+// wroteSince reports whether anyone but floe has written to the agent in a pane since then.
+// Keys that write nothing say nothing of that.
+func (s *driverService) wroteSince(pane domain.PaneID, since time.Time) bool {
+	wrote := s.activity.wrote[pane]
+	return !wrote.Before(since) && wrote.After(s.typed[pane])
 }
 
 // promptFirst types what an agent was started for, or keeps it while the agent

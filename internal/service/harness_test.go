@@ -13,6 +13,11 @@ import (
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
+const (
+	taskGrace        = domain.TaskGrace
+	interruptedGrace = domain.InterruptedGrace
+)
+
 // fakeHost records what the service asks of it. Kill reports the pane as
 // exited, like a real process ending.
 type fakeHost struct {

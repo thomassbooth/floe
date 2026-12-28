@@ -175,6 +175,9 @@ type Task struct {
 // Over reports whether the agent has nothing more to do for the task.
 func (t Task) Over() bool { return t.State == TaskDone || t.State == TaskStopped }
 
+// Ended reports whether whoever waits for the task, or gave it, should hear of it.
+func (t Task) Ended() bool { return t.Over() || t.State == TaskStuck }
+
 // worked reports whether an agent was handed the task, or one that it took the place of.
 func (t Task) worked() bool {
 	return !t.Begun.IsZero() || t.Past.Times > 0 && !t.Past.NeverBegan
