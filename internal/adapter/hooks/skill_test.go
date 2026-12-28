@@ -23,10 +23,12 @@ func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
 
 func TestTheSkillHasALeaderShowTheProof(t *testing.T) {
 	t.Parallel()
-	for _, want := range []string{"`floe job proof NAME`", "`floe job proof NAME --markdown`"} {
-		if !bytes.Contains(skillText, []byte(want)) {
-			t.Errorf("the skill does not name %s", want)
-		}
+	if !bytes.Contains(skillText, []byte("`floe job proof NAME --markdown`")) {
+		t.Error("the skill does not name the command")
+	}
+	// A fence that the agent writes itself ends early at backticks in a criterion.
+	if bytes.Contains(skillText, []byte("`floe job proof NAME`")) {
+		t.Error("the skill has a leader show the proof without the fence that floe makes")
 	}
 }
 

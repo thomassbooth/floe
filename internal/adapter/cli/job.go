@@ -89,8 +89,9 @@ Commands:
         may change. What has no check is "on someone's
         word", and what "failed", is "not done" or was "dropped" is never
         counted as shown. A job that is not over has one too, which says so.
-        --markdown prints it as a block of code for a pull request, in
-        which nothing that someone wrote in the job can act as Markdown
+        --markdown prints it as a block of code for a pull request or a
+        leader's report, in which nothing that someone wrote in the job can
+        act as Markdown
   output JOB [CRITERION] [--before] [--task TASK [--finding N]]
         print all that a check printed when it last ran: the job's own
         check, that of CRITERION, or that of TASK. --before is the run

@@ -184,10 +184,10 @@ Do not wait for them: end your turn, and floe tells you when a task is done, stu
 }
 
 // showProof has a leader bring the user the job's proof apart from its own account, as
-// only what floe itself words can be taken for what floe saw.
+// only what floe itself words can be taken for what floe saw. It is the Markdown form in
+// the report too: a fence that an agent writes can end early at backticks in a criterion.
 func (j Job) showProof() string {
-	proof := "floe job proof " + shellQuote(j.Name)
-	return fmt.Sprintf("In that report show what %s prints, as floe prints it, and put what %s --markdown prints in the pull request if you open one, with your own judgment beside it and not in it.", proof, proof)
+	return fmt.Sprintf("In that report, and in the pull request if you open one, show what floe job proof %s --markdown prints, as floe prints it, with your own judgment beside it and not in it.", shellQuote(j.Name))
 }
 
 // told is a criterion in a line: what it says, and the check that shows it.
@@ -223,7 +223,7 @@ func (j Job) CheckReport() string {
 func (j Job) Outcome() string {
 	if j.FailedCheck() {
 		return fmt.Sprintf(`All tasks of the job %q are done, but %s
-The job is not done until %s. Decide what to do: give the fix to the agent whose work it is, with floe task give, or correct the check in the job's file if that is what is wrong, and run floe job apply again. floe then runs %s again, once all tasks are done. If you leave it failed, tell the user and show what floe job proof %s prints, as floe prints it. The job's goal is:
+The job is not done until %s. Decide what to do: give the fix to the agent whose work it is, with floe task give, or correct the check in the job's file if that is what is wrong, and run floe job apply again. floe then runs %s again, once all tasks are done. If you leave it failed, tell the user and show what floe job proof %s --markdown prints, as floe prints it. The job's goal is:
 %s`,
 			j.Name, j.CheckReport(), plural(j.checks(), "its check passes", "all of its checks pass"), plural(j.checks(), "it", "them"), shellQuote(j.Name), j.Goal)
 	}

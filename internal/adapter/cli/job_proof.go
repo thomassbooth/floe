@@ -12,7 +12,7 @@ import (
 
 func (a *App) proveJob(args []string) error {
 	flags := newFlags("job proof")
-	markdown := flags.Bool("markdown", false, "print it for a pull request")
+	markdown := flags.Bool("markdown", false, "print it as a Markdown block of code")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err

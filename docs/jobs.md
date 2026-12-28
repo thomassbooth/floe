@@ -75,8 +75,8 @@ the environment of whoever applies the file.
 ### Who leads
 
 A leader hears when a task is done, stuck or has stopped, and once all are done judges whether
-the goal is met and reports to you. floe tells it to show you the job's [proof](#the-proof) then, as floe prints it, and to
-put that in the pull request if it opens one, with its own judgment beside it and not in it. If the job's checks failed and it
+the goal is met and reports to you. floe tells it to show the job's [proof](#the-proof) then, in its report and in
+the pull request if it opens one, as `floe job proof NAME --markdown` prints it, with its own judgment beside it and not in it. If the job's checks failed and it
 leaves it at that, it is to show you the proof too. With each report floe tells it to keep to its plan, and [what the job has taken](#what-a-job-has-taken) once it has grown. There is one only if you say so:
 
 - `leader:` in the file has floe open that agent, in a window named after the job. It is told
@@ -789,7 +789,7 @@ shown: task "api" - its check passed when it was done, and its reviewer passed i
 - As in the receipt, no agent words any of it, names are in quotes, and what someone wrote comes after `says:` or `runs:`,
   with `| ` before each further line. Of a long text it has the first 3 lines and 200 characters of each, and says that it goes on.
 
-`floe job proof export --markdown` prints the same as a block of code, for a pull request. Nothing in a criterion or a
+`floe job proof export --markdown` prints the same as a block of code, for a pull request or a leader's report. Nothing in a criterion or a
 command can act as Markdown there: no link, mention or heading, and no backticks that end the block early.
 
 ## Turns that fail

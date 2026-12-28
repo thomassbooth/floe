@@ -219,9 +219,9 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   not settled, and tell them which questions you answered yourself. Settle what a report
   leaves open in the same way.
 - Once all are done, judge whether the goal is met and tell the user what came of it, and
-  what you left for them to decide. In that report show what `floe job proof NAME` prints, as floe
-  prints it, in a block of code, and put what `floe job proof NAME --markdown` prints in the pull request
-  if you open one. Your own judgment goes beside it, never into it. `floe job show NAME`
+  what you left for them to decide. In that report, and in the pull request if
+  you open one, show what `floe job proof NAME --markdown` prints, as floe prints it: it is a block of code already, so
+  keep its fence and add none. Your own judgment goes beside it, never into it. `floe job show NAME`
   has a receipt that floe writes itself, of how each check went and what each task changed, and
   `floe job output NAME [CRITERION]`, or with `--task TASK`, all that a check printed. floe also lists
   there what you answered in place of the user. A task that was to be reviewed and is `not reviewed`, or

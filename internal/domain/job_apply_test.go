@@ -309,12 +309,12 @@ func TestALeaderIsToldOnceThatItsJobIsDone(t *testing.T) {
 }
 
 // showsProof is what the leader of csv-export is told of its proof.
-const showsProof = "In that report show what floe job proof csv-export prints, as floe prints it, and put what floe job proof csv-export --markdown prints in the pull request if you open one, with your own judgment beside it and not in it."
+const showsProof = "In that report, and in the pull request if you open one, show what floe job proof csv-export --markdown prints, as floe prints it, with your own judgment beside it and not in it."
 
 func TestALeaderIsToldTheProofOfAJobByANameThatAShellTakes(t *testing.T) {
 	j := Job{Name: "csv export", Goal: "x"}
 	for _, told := range []string{j.Charge(Party{}), j.Outcome()} {
-		if !strings.Contains(told, "floe job proof 'csv export' prints") || !strings.Contains(told, "floe job proof 'csv export' --markdown") {
+		if !strings.Contains(told, "floe job proof 'csv export' --markdown") {
 			t.Errorf("got:\n%s", told)
 		}
 	}
