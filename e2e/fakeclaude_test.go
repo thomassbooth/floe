@@ -77,15 +77,11 @@ type fakeScreen struct {
 }
 
 func runFakeClaude(dir string) {
-	stty := exec.Command("stty", "raw", "-echo")
-	stty.Stdin = os.Stdin
-	if err := stty.Run(); err != nil {
-		panic(err)
-	}
+	stty("raw", "-echo")
 	defer func() {
-		stty := exec.Command("stty", "sane")
-		stty.Stdin = os.Stdin
-		_ = stty.Run()
+		sane := exec.Command("stty", "sane")
+		sane.Stdin = os.Stdin
+		_ = sane.Run()
 	}()
 	data, err := os.ReadFile(filepath.Join(dir, "calls.json"))
 	if err != nil {

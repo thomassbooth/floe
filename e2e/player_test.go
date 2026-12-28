@@ -12,12 +12,14 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -376,7 +378,10 @@ const grokPermission = "    ◆ Make an empty file…  0.6s ⇣11 [↓][stop]\r\
 	"  ┃  1 (○) Always allow: %s\r\n  ┃  3 (●) Yes, proceed\r\n  ┃  4 (○) No, reject (type to add feedback)\r\n  ┃  5 (○) Never allow: %s\r\n" +
 	"  ┃    (○) Yes, and don't ask again for anything (always-approve\r\n  ┃        mode)\r\n\r\n  1/5:select  │  Tab:next option  │  ←:scope"
 
+// stty is not stopped where the shell has yet to put this program in front, as
+// with unstopped.
 func stty(args ...string) {
+	signal.Ignore(syscall.SIGTTOU)
 	cmd := exec.Command("stty", args...)
 	cmd.Stdin = os.Stdin
 	if err := cmd.Run(); err != nil {
