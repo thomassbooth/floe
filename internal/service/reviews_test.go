@@ -206,7 +206,7 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	if next := c.reviewer(0); next != critic {
 		t.Fatalf("pane %d reviews it, and not %d", next, critic)
 	}
-	h.types(critic, 2, `[floe] The task "api" of the job "csv-export", which you reviewed, went back to its agent as your finding counted`)
+	h.types(critic, 2, `[floe] The task "api" of the job "csv-export", which you reviewed: your finding counted`)
 	if p, _ := h.pasted(critic); !strings.Contains(p[1], ": cd /scratch/3\n") || !strings.Contains(p[1], "The command of your finding, which failed then:\n> go test ./api") {
 		t.Errorf("it was told:\n%s", p[1])
 	}
@@ -247,7 +247,7 @@ func TestAFindingThatIsRefusedIsKeptAndTakesNoTry(t *testing.T) {
 		t.Fatalf("it hears %v", r.Err)
 	}
 	// It is saved though the command failed, and nothing is run or typed for it.
-	eventually(t, func() bool {
+	eventually3s(t, func() bool {
 		jobs.mu.Lock()
 		defer jobs.mu.Unlock()
 		return len(jobs.saved) == 1 && len(jobs.saved[0].Tasks) == 1 && jobs.saved[0].Tasks[0].Reviews.Refused == 1

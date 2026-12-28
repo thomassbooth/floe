@@ -734,19 +734,20 @@ func (f Finding) since(r *receipt, leader Party, done, dropped bool) (string, Re
 		}
 		before = append(before, again)
 	}
-	// then joins what came before with how it ended.
+	// then joins what came before with how it ended. Those are joined by "and", as floe
+	// does not keep in which order they came.
 	then := func(end string) string {
 		if len(before) == 0 {
 			return "the task " + end
 		}
-		return strings.Join(before, ", ") + ", and " + end
+		return strings.Join(before, " and ") + ", and " + end
 	}
 	switch {
 	case fate.How == PassedLater:
 		// Whether the later commit puts it right is not floe's to know.
 		passed := fmt.Sprintf("%s passed the later commit %s%s", who, shortCommit(fate.Commit), r.when(fate.At))
 		if len(before) > 0 {
-			return strings.Join(before, ", ") + ", and " + passed, ReceiptPlain
+			return strings.Join(before, " and ") + ", and " + passed, ReceiptPlain
 		}
 		return passed, ReceiptPlain
 	case fate.How == PassedAsItWas:
@@ -758,7 +759,7 @@ func (f Finding) since(r *receipt, leader Party, done, dropped bool) (string, Re
 	case done:
 		return "", ReceiptPlain
 	case len(before) > 0:
-		return "no reviewer has passed the task since: " + strings.Join(before, ", "), ReceiptPlain
+		return "no reviewer has passed the task since: " + strings.Join(before, " and "), ReceiptPlain
 	}
 	return "no reviewer has passed the task since", ReceiptPlain
 }

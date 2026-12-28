@@ -212,7 +212,7 @@ fi`
 	}
 	first, again := strings.TrimSpace(readFile(t, filepath.Join(log, "opened"))), strings.TrimSpace(readFile(t, filepath.Join(log, "again")))
 	for _, want := range []string{
-		`[floe] The task "api" of the job "export", which you reviewed, went back to its agent as your finding counted, and that agent says again that it is done, and its check has passed. Its branch csv-api is now at the commit `,
+		`[floe] The task "api" of the job "export", which you reviewed: your finding counted, and its agent says again that it is done, and its check has passed. Its branch csv-api is now at the commit `,
 		"Work in a fresh checkout of that commit, which is yours alone: cd " + again + "\n",
 		"To see what changed since the commit that you reviewed, run there: git diff ",
 		"The command of your finding, which failed then:\n> test ! -e made-here",

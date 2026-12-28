@@ -213,8 +213,8 @@ func TestAFindingCountsOnlyIfItsCommandFails(t *testing.T) {
 	}
 	brief := js.ReviewBrief(got)
 	for _, want := range []string{
-		`[floe] The task "api" of the job "csv-export", which you reviewed, went back to its agent as your finding counted`,
-		"Its branch csv-api is now at the commit c2.", ": cd /scratch/c2\n", "The checkout of the commit c1, in which you found that, is as you left it: /scratch/c1\n", "and that agent says again that it is done", "git diff c1 HEAD", "> go test ./api", "floe task pass",
+		`[floe] The task "api" of the job "csv-export", which you reviewed: your finding counted`,
+		"Its branch csv-api is now at the commit c2.", ": cd /scratch/c2\n", "The checkout of the commit c1, in which you found that, is as you left it: /scratch/c1\n", "and its agent says again that it is done", "git diff c1 HEAD", "> go test ./api", "floe task pass",
 	} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("no %q in:\n%s", want, brief)
@@ -452,7 +452,7 @@ func TestTheReceiptSaysWhatBecameOfAFindingThatWasNotActedOn(t *testing.T) {
 	// The reviewer hears what happened, and the words that the task is given in now.
 	brief := js.ReviewBrief(js.named("api"))
 	for _, want := range []string{
-		"went back to its agent as your finding counted. Its agent then said that it was stuck. The task was then given again by the agent that leads its job, and its agent now says that it is done",
+		"which you reviewed: your finding counted. Since then its agent said that it was stuck and the task was given again by the agent that leads its job. Its agent now says that it is done",
 		"is still at the commit c1 that you reviewed: nothing was committed since.",
 		"The task is given in other words now than you were told. Hold the work to these, and no longer to what you read before:\n> go on\n",
 		"see whether it still holds against the task as it is given now",
@@ -470,7 +470,7 @@ func TestTheReceiptSaysWhatBecameOfAFindingThatWasNotActedOn(t *testing.T) {
 	j := js.List()[0]
 	text := receiptText(j)
 	for _, want := range []string{
-		"      since: not acted on: its agent said that it was stuck, the task was given again by its leader, and passed at the same commit, by the same reviewer, at ",
+		"      since: not acted on: its agent said that it was stuck and the task was given again by its leader, and passed at the same commit, by the same reviewer, at ",
 		"\nAnswered by an agent in place of you:\n  2026-01-01 ", `, task "api": "api" was stuck, "export" gave the task again` + "\n    stuck since 2026-01-01 ",
 		", in its agent's words: what is\n    | missing?\n",
 	} {
@@ -501,7 +501,7 @@ func TestAReviewerIsToldWhoGaveItsTaskAgain(t *testing.T) {
 	js.again("c2")
 	brief := js.ReviewBrief(js.named("api"))
 	for _, want := range []string{
-		"Its agent then said that it was stuck. The task was then given again twice, last by the agent that leads its job, and its agent now says that it is done",
+		"Since then its agent said that it was stuck and the task was given again twice, last by the agent that leads its job. Its agent now says that it is done",
 		"\nThe task is given in the same words that you were told.\n", "See whether what you found is put right",
 	} {
 		if !strings.Contains(brief, want) {
@@ -510,6 +510,46 @@ func TestAReviewerIsToldWhoGaveItsTaskAgain(t *testing.T) {
 	}
 	if strings.Contains(brief, "other words") {
 		t.Errorf("the reviewer is told:\n%s", brief)
+	}
+}
+
+func TestAReviewerIsNotToldAnOrderThatFloeDidNotSee(t *testing.T) {
+	// The finding takes the task's last try, so the task stops and does not go back to
+	// its agent. Its leader gives it again, and only then does its agent say that it is stuck.
+	js := newJobsAt(t)
+	spec := export()
+	spec.Tasks[1].Review, spec.Tasks[1].Retry = []string{"critic"}, Retry{Set: true}
+	api := js.applies(spec, lead, true).Tasks[1]
+	js.Begin(api.ID, js.tick())
+	js.says(api.Agent.Pane, "GET /export")
+	js.checksOut()
+	js.opened("c1", critic)
+	js.Checked(CheckEnd{ID: js.finds(critic, "go test ./api").ID, Ran: true, Failure: red, Run: CheckRun{Exited: true, Code: 1}}, js.tick())
+	if got := js.named("api"); got.State != TaskStopped {
+		t.Fatalf("got %+v", got)
+	}
+	again, err := js.Give(Task{Name: "api", Prompt: api.Prompt, Agent: api.Agent, Dir: api.Dir}, lead, nil, js.tick())
+	if err != nil {
+		t.Fatal(err)
+	}
+	js.Begin(again.ID, js.tick())
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "why?", js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	js.says(api.Agent.Pane, "as it was")
+	js.checksOut()
+	js.again("c1")
+	brief := js.ReviewBrief(js.named("api"))
+	if want := `which you reviewed: your finding counted. Since then its agent said that it was stuck and the task was given again by the agent that leads its job. Its agent now says that it is done`; !strings.Contains(brief, want) {
+		t.Errorf("no %q in what the reviewer is told:\n%s", want, brief)
+	}
+	for _, untrue := range []string{"went back to its agent", "then said", "was then given"} {
+		if strings.Contains(brief, untrue) {
+			t.Errorf("the reviewer is told %q:\n%s", untrue, brief)
+		}
+	}
+	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: no reviewer has passed the task since: its agent said that it was stuck and the task was given again by its leader\n") {
+		t.Errorf("the receipt:\n%s", text)
 	}
 }
 

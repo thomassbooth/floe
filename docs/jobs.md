@@ -518,8 +518,9 @@ reviewer that found a problem is the one that sees whether it is put right.
   for the round, in a checkout of the new commit. It is told the command of the last finding that counted, to see
   whether that is put right.
 - **A task that is given again** under its name, in the same worktree, keeps the reviewer that waits for it. That
-  reviewer is then told what happened, as far as floe saw it: that the task's agent said that it was stuck, if it
-  did, that the task was given again, how often, and whether by the agent that leads its job or by you. If the
+  reviewer is then told that its finding counted and what happened since, as far as floe saw it and without an
+  order, which floe does not keep: that the task's agent said that it was stuck, if it did, and that the task was
+  given again, how often, and whether by the agent that leads its job or by you. If the
   task is given in other words than the reviewer was told, floe types the words as they are now and says that the
   work is to be held to those, and no longer to what the reviewer read before: its finding was of the task as it
   was then. The reviewer's window closes once the task is done or dropped, and when floe stops.
@@ -688,8 +689,9 @@ All that a check printed: floe job output export [CRITERION] [--before], or --ta
     which floe cannot know: only that the commit is another one and that a reviewer passed it. The same reviewer
     is the one that handed the finding in, which says so of its own finding.
   - `not acted on:` and what floe saw happen, if the task passed at the commit that the finding was of, such as
-    `its agent said that it was stuck, the task was given again by its leader, and passed at the same commit, by
-    another reviewer`. So it is for a task that was dropped.
+    `its agent said that it was stuck and the task was given again by its leader, and passed at the same commit, by
+    another reviewer`. What came before is joined by `and`, and not in the order that it happened in, which
+    floe does not keep. So it is for a task that was dropped.
   - `not known to be put right:` if the task was done without any reviewer passing it.
   - `no reviewer has passed the task since`, with what happened so far, while the task is not done.
 

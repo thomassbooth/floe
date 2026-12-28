@@ -185,7 +185,7 @@ fi`
 		"    finding 1, at commit C: its command failed with exit code 1, in D, at T\n" +
 			"      problem: the notes are a draft\n" +
 			"      command: ! grep -q draft notes.md\n" +
-			"      since: not acted on: its agent said that it was stuck, the task was given again by its leader, and passed at the same commit, by the same reviewer, at T\n",
+			"      since: not acted on: its agent said that it was stuck and the task was given again by its leader, and passed at the same commit, by the same reviewer, at T\n",
 		"Answered by an agent in place of you:\n" +
 			"  T, task \"case\": \"case\" was stuck, \"cases\" gave the task again\n" +
 			"    stuck since T, in its agent's words: The notes are final to me: what is missing?\n",
@@ -255,7 +255,7 @@ fi`
 	}
 	told := readFile(t, filepath.Join(log, "told"))
 	for _, want := range []string{
-		"went back to its agent as your finding counted. Its agent then said that it was stuck. The task was then given again by the agent that leads its job, and its agent now says that it is done.",
+		"which you reviewed: your finding counted. Since then its agent said that it was stuck and the task was given again by the agent that leads its job. Its agent now says that it is done.",
 		"The task is given in other words now than you were told. Hold the work to these, and no longer to what you read before:\n> NEWWORDS a draft is all that is wanted, leave notes.md as it is\n",
 		"Your finding was of the task as it was given then: see whether it still holds against the task as it is given now",
 	} {
@@ -267,7 +267,7 @@ fi`
 		t.Errorf("%d reviewers were opened, and told:\n%s", n, told)
 	}
 	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "cases")), "commit C")
-	if want := "      since: not acted on: its agent said that it was stuck, the task was given again by its leader, and passed at the same commit, by the same reviewer, at T\n"; !strings.Contains(receipt, want) ||
+	if want := "      since: not acted on: its agent said that it was stuck and the task was given again by its leader, and passed at the same commit, by the same reviewer, at T\n"; !strings.Contains(receipt, want) ||
 		!strings.Contains(receipt, "    findings: 1 counted, 0 did not, in 2 reviews\n") {
 		t.Errorf("the receipt:\n%s", receipt)
 	}

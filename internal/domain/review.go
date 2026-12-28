@@ -792,22 +792,28 @@ func (js *Jobs) reviewAgain(t Task) string {
 	if n := len(t.Reviews.Findings); n > 0 {
 		last = t.Reviews.Findings[n-1]
 	}
-	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed, went back to its agent as your finding counted", t.Name, job.Title())
+	// What happened since is said without an order, which floe does not keep, and without
+	// saying that the task went back to its agent: a finding that took the last try stopped it.
+	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed: your finding counted", t.Name, job.Title())
+	var since []string
+	if last.Fate.Stuck {
+		since = append(since, "its agent said that it was stuck")
+	}
 	if given := last.Fate.Regiven; given > 0 {
-		if last.Fate.Stuck {
-			b.WriteString(". Its agent then said that it was stuck")
-		}
 		by := "the agent that leads its job"
 		if last.Fate.ByUser || job.Leader.IsUser() {
 			by = "the user"
 		}
 		if given > 1 {
-			fmt.Fprintf(&b, ". The task was then given again %s, last by %s, and its agent now says that it is done", times(given), by)
+			since = append(since, fmt.Sprintf("the task was given again %s, last by %s", times(given), by))
 		} else {
-			fmt.Fprintf(&b, ". The task was then given again by %s, and its agent now says that it is done", by)
+			since = append(since, "the task was given again by "+by)
 		}
+	}
+	if len(since) > 0 {
+		fmt.Fprintf(&b, ". Since then %s. Its agent now says that it is done", strings.Join(since, " and "))
 	} else {
-		b.WriteString(", and that agent says again that it is done")
+		b.WriteString(", and its agent says again that it is done")
 	}
 	if t.Check != "" {
 		b.WriteString(", and its check has passed")
