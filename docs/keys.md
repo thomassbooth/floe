@@ -178,8 +178,9 @@ and `?` up.
  shop    1  2  9 make watch  10 release notes  │  3 4 5 6 7 8  │  11 12
 ```
 
-- The page on screen comes first, then a group for each other page. Here windows
-  1 and 2 are on screen, 9 and 10 are minimized, and there are two more pages.
+- Each page is a group, and the groups keep their order whichever page is on
+  screen: its numbers are bright and spaced out, those of the others dim. Here
+  windows 1 and 2 are on screen, 9 and 10 are minimized, and there are two more pages.
   The title of each window starts with its number.
 - The number of the focused window is in the accent color. That of a window with an
   agent that needs you is amber, and that of one that rang the bell while you

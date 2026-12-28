@@ -86,7 +86,7 @@ func TestJobPageHasTheAgentsTiledAndLeavesTheUsersPageAlone(t *testing.T) {
 	tm.waitFor("still-42")
 
 	tm.prefix(">")
-	tm.waitPages("3  4  5  │  1 2")
+	tm.waitPages("1 2  │  3  4  5")
 	tm.waitTiled(3)
 	t.Logf("the job's page:\n%s", tm.screen())
 	if !tm.hasFocus(3) {
@@ -95,10 +95,10 @@ func TestJobPageHasTheAgentsTiledAndLeavesTheUsersPageAlone(t *testing.T) {
 
 	// Another job, applied while this page is on screen, leaves it as it is too.
 	tm.applyJob("import", threeTasks, quietAgent(t))
-	tm.waitPages("3  4  5  │  1 2  │  6 7 8")
+	tm.waitPages("1 2  │  3  4  5  │  6 7 8")
 	tm.waitTiled(3)
 	tm.prefix(">")
-	tm.waitPages("6  7  8  │  1 2  │  3 4 5")
+	tm.waitPages("1 2  │  3 4 5  │  6  7  8")
 	tm.waitTiled(6)
 }
 
@@ -113,7 +113,7 @@ func TestJobPageIsNotThatOfTheLeader(t *testing.T) {
 	tm.waitCell(50, 0, "┬")
 	tm.waitCell(50, 15, "│")
 	tm.mustFloe("focus-window", "-t", "docs")
-	tm.waitUntil("the page of docs", func(string) bool { return strings.Contains(tm.statusLine(), "3  4  5  │  1 2") })
+	tm.waitUntil("the page of docs", func(string) bool { return strings.Contains(tm.statusLine(), "1 2  │  3  4  5") })
 }
 
 func TestJobPageTakesTasksAddedLaterAlsoAfterARestart(t *testing.T) {
@@ -168,17 +168,18 @@ func TestPagesFromTheCommandLine(t *testing.T) {
 		t.Fatalf("the pages are %v, and the window opened on %d", p, opened.Page)
 	}
 	tm.mustFloe("next-page")
-	tm.waitPages("2  │  1")
+	tm.waitUntil("window 2 to have focus", func(string) bool { return tm.hasFocus(2) })
 	tm.mustFloe("prev-page")
+	tm.waitUntil("window 1 to have focus", func(string) bool { return tm.hasFocus(1) })
 	tm.waitPages("1  │  2")
 	tm.mustFloe("new-window", "--new-page")
-	tm.waitPages("3  │  1  │  2")
+	tm.waitPages("1  │  2  │  3")
 	tm.mustFloe("move-to-page", "-t", "1:2", "1")
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	if r := tm.floeIn(1, "move-to-page", "3"); r.code != 0 {
 		t.Fatalf("from window 1: %+v", r)
 	}
-	tm.waitPages("1  3  │  2")
+	tm.waitPages("2  │  1  3")
 	tm.mustFloe("to-next-page", "-t", "1:2")
 	tm.waitPages("1  2  3")
 	tm.mustFloe("to-new-page", "-t", "1:2")

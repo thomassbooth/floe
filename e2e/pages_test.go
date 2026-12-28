@@ -61,7 +61,7 @@ func TestPagesShowOneAtATime(t *testing.T) {
 
 	// Its window kept its place, with focus there.
 	tm.prefix(">")
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	tm.waitDrawn("3")
 	t.Logf("the second page:\n%s", tm.screen())
 	if !tm.hasFocus(3) {
@@ -75,7 +75,7 @@ func TestPagesShowOneAtATime(t *testing.T) {
 	tm.waitPages("1  2  │  3")
 	tm.waitDrawn("1", "2")
 	tm.prefix("<")
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	tm.waitDrawn("3")
 
 	// Back onto the page of the others: this one goes with its last window.
@@ -88,7 +88,7 @@ func TestPagesGoWithTheirLastWindow(t *testing.T) {
 	t.Parallel()
 	tm := threeOnTwoPages(t, options{w: 100, h: 30})
 	tm.prefix(">")
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	tm.prefix("x")
 	tm.waitPages("1  2")
 	tm.waitDrawn("1", "2")
@@ -101,14 +101,14 @@ func TestPagesAreGoneToFromTheBar(t *testing.T) {
 	t.Parallel()
 	tm := threeOnTwoPages(t, options{w: 100, h: 30})
 	tm.click(tm.numberAt(3), 29)
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	tm.click(tm.numberAt(1), 29)
 	tm.waitPages("1  2  │  3")
 	tm.waitUntil("window 1 to have focus", func(string) bool { return tm.hasFocus(1) })
 
 	// Beside the numbers, the page is what is clicked.
 	tm.click(tm.numberAt(3)+1, 29)
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	tm.click(tm.numberAt(1)+1, 29)
 	tm.waitPages("1  2  │  3")
 	tm.waitUntil("window 1 to have focus still", func(string) bool { return tm.hasFocus(1) })
@@ -117,7 +117,7 @@ func TestPagesAreGoneToFromTheBar(t *testing.T) {
 	tm.prefix("m")
 	tm.waitPages("1 sh  2  │  3")
 	tm.prefix(">")
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 }
 
 func TestPagesAreThereAgainAfterARestart(t *testing.T) {
@@ -125,12 +125,12 @@ func TestPagesAreThereAgainAfterARestart(t *testing.T) {
 	o := options{w: 100, h: 30, state: t.TempDir(), runtime: runtimeDir(t)}
 	tm := threeOnTwoPages(t, o)
 	tm.prefix(">")
-	tm.waitPages("3  │  1 2")
+	tm.waitPages("1 2  │  3")
 	tm.killServer()
 	tm.waitExit()
 
 	again := launchWith(t, o)
-	again.waitPages("3  │  1 2")
+	again.waitPages("1 2  │  3")
 	again.waitFor("─ 3 sh ")
 	if s := again.screen(); strings.Contains(s, "─ 1 sh ") || strings.Contains(s, "─ 2 sh ") {
 		t.Fatalf("only window 3 is on this page:\n%s", s)

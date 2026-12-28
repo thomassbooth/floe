@@ -101,58 +101,59 @@ func (b barPages) render() string {
 	return out.String()
 }
 
-// layPages lays out the page on screen, then the others in their order.
+// layPages lays out the pages in their order, so that none moves when another comes
+// on screen.
 func (m Model) layPages(step barStep) barPages {
 	windows := slices.Clone(m.snap.Windows)
 	slices.SortFunc(windows, func(a, b domain.WindowView) int {
 		return cmp.Or(cmp.Compare(a.Page, b.Page), cmp.Compare(a.ID, b.ID))
 	})
-	var here []domain.WindowView
-	var others [][]domain.WindowView
+	var pages [][]domain.WindowView
 	for _, w := range windows {
-		switch n := len(others); {
-		case w.Page == m.snap.Page:
-			here = append(here, w)
-		case n > 0 && others[n-1][0].Page == w.Page:
-			others[n-1] = append(others[n-1], w)
-		default:
-			others = append(others, []domain.WindowView{w})
+		if n := len(pages); n > 0 && pages[n-1][0].Page == w.Page {
+			pages[n-1] = append(pages[n-1], w)
+		} else {
+			pages = append(pages, []domain.WindowView{w})
 		}
+	}
+	onScreen := func(page []domain.WindowView) bool { return page[0].Page == m.snap.Page }
+	if at := slices.IndexFunc(pages, onScreen); step.perBar && at >= 0 && len(pages) > 1 {
+		// One dot for all the others has no place among them, so it comes last. A
+		// click goes to the next page, unless a window wants someone.
+		others := slices.Concat(slices.Concat(pages[at+1:]...), slices.Concat(pages[:at]...))
+		pages = [][]domain.WindowView{pages[at], others}
 	}
 
 	var out barPages
 	bar := m.barStyle()
 	gap := pageLineGap - step.squeeze
 	space := strings.Repeat(" ", gap)
-	if step.focusOnly {
-		out.addFocused(m, here, step)
-	} else {
-		for i, w := range here {
-			if i > 0 {
-				out.add(space, bar)
+	for i, page := range pages {
+		if i > 0 {
+			out.add(space, bar)
+			out.add(pageLine, bar.Foreground(m.theme.Border))
+			out.add(space, bar)
+		}
+		switch {
+		case !onScreen(page):
+			// All between the lines is the page, but for the numbers.
+			at := span{x0: max(out.width-gap, 0)}
+			goes := out.addPage(m, page, step)
+			at.x1 = out.width + gap
+			out.pages = append(out.pages, barPage{span: at, page: goes})
+		case step.focusOnly:
+			out.addFocused(m, page, step)
+		default:
+			for i, w := range page {
+				if i > 0 {
+					out.add(space, bar)
+				}
+				at := out.addTab(m, w, step)
+				// Each has half the gap beside it.
+				at.x0, at.x1 = at.x0-gap/2, at.x1+gap/2
+				out.tabs = append(out.tabs, barTab{span: at, window: w})
 			}
-			at := out.addTab(m, w, step)
-			// Each has half the gap beside it.
-			at.x0, at.x1 = at.x0-gap/2, at.x1+gap/2
-			out.tabs = append(out.tabs, barTab{span: at, window: w})
 		}
-	}
-	if step.perBar && len(others) > 0 {
-		// A click goes to the next page, unless a window wants someone.
-		next := slices.IndexFunc(others, func(p []domain.WindowView) bool { return p[0].Page > m.snap.Page })
-		if next > 0 {
-			others = slices.Concat(others[next:], others[:next])
-		}
-		others = [][]domain.WindowView{slices.Concat(others...)}
-	}
-	for _, page := range others {
-		out.add(space, bar)
-		out.add(pageLine, bar.Foreground(m.theme.Border))
-		at := out.add(space, bar)
-		goes := out.addPage(m, page, step)
-		// All between the lines is the page, but for the numbers.
-		at.x1 = out.width + gap
-		out.pages = append(out.pages, barPage{span: at, page: goes})
 	}
 	return out
 }
