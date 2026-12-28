@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 // calls.json, the tool calls to make, and these files:
 //
 //	args    what it was started with, one line for each time
+//	pid     its process
 //	keys    what it was typed, one quoted read per line
 //	result  the outcome of each call, one per line
 //	swap    once there, the next call's dialog shows at once, without a hook
@@ -92,6 +94,7 @@ func runFakeClaude(dir string) {
 		panic(err)
 	}
 	(&fakeScreen{dir: dir}).log("args", strings.Join(os.Args[1:], " "))
+	(&fakeScreen{dir: dir}).log("pid", strconv.Itoa(os.Getpid()))
 	fakeHook(map[string]any{"hook_event_name": "SessionStart", "source": "startup"})
 	if len(calls) > 0 {
 		fakeHook(map[string]any{"hook_event_name": "UserPromptSubmit", "prompt": "go"})

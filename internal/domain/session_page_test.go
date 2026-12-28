@@ -580,3 +580,19 @@ func TestTilingWithANewWindow(t *testing.T) {
 	add(8)
 	requireTiled(3, 5, 7, 8)
 }
+
+func TestAWindowThatFocusFallsToHasNoBell(t *testing.T) {
+	for what, leave := range map[string]func(*Session){
+		"closing":    func(s *Session) { s.CloseWindow(4); s.CloseWindow(3) },
+		"minimizing": func(s *Session) { s.Focus(1); s.MarkBell(2); s.Minimize(1) },
+		"moving":     func(s *Session) { s.Focus(1); s.MarkBell(2); s.MoveToPage(1, ToPage{Of: 3}) },
+	} {
+		s := twoPages(t)
+		s.MarkBell(1)
+		s.MarkBell(2)
+		leave(s)
+		if w, ok := s.Focused(); !ok || w.Bell {
+			t.Errorf("%s: window %d has focus: %v, and a bell: %v", what, w.ID, ok, w.Bell)
+		}
+	}
+}

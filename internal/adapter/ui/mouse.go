@@ -158,10 +158,15 @@ func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseB
 		}
 		switch button {
 		case tea.MouseLeft:
-			m.lastClick.onPages, m.lastClick.window = true, m.refTo(tab.window)
+			m.lastClick.onPages = true
+			if !tab.several {
+				m.lastClick.window = m.refTo(tab.window)
+			}
 			m.focus(tab.window.ID)
 		case tea.MouseMiddle:
-			m.backend.Apply(domain.CloseWindow{Session: m.snap.Session, ID: tab.window.ID})
+			if !tab.several {
+				m.backend.Apply(domain.CloseWindow{Session: m.snap.Session, ID: tab.window.ID})
+			}
 		}
 		return nil
 	}

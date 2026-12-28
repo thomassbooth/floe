@@ -189,14 +189,18 @@ and `?` up.
   [agent](coding-agents.md) is there too.
 - In a narrower terminal the other pages become a dot for each window, `•` for one
   that needs you or rang. Then the names get shorter, and last only numbers are
-  left, those of minimized windows in italics.
+  left, those of minimized windows in italics. Where not even those fit, the
+  windows beside the focused one become dots too, and at the end one dot stands
+  for them all and one for all other pages. A window that needs you keeps its dot
+  amber throughout, and a click on that goes to its page.
+- The keys beside a mode, such as arrange mode, make way before the windows do.
 
 ## Titles and borders
 
 - A window is titled after the program in it until you name it. The name stays
   through anything the program does, and comes back after a restart.
 - A pinned window stays put when you tidy, and floats over a maximized one. It does
-  so on its own page only.
+  so on its own page only. Its title says `· pinned` after the name.
 - Windows that were split, snapped or tidied share the border between them. On
   a border that one window shares with the one below, the title is the lower
   window's to click and drag, and the line beside it resizes the one above.

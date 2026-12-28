@@ -143,3 +143,99 @@ func TestPagesAreThereAgainAfterARestart(t *testing.T) {
 		t.Fatalf("window 3 is on the other page:\n%s", s)
 	}
 }
+
+func TestPagesShowAllKeysInASmallTerminal(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 80, 24)
+	tm.waitPrompts(1)
+	tm.send("\x02")
+	tm.waitFor("ctrl+b then a key")
+	t.Logf("the keys:\n%s", tm.screen())
+	for _, want := range []string{"prev, next page", "copy mode", "/ ", "search"} {
+		if !strings.Contains(tm.screen(), want) {
+			t.Errorf("%q does not show:\n%s", want, tm.screen())
+		}
+	}
+}
+
+func TestPagesSayHowToBringWindowsBackInASmallTerminal(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 80, 24)
+	tm.waitPrompts(1)
+	tm.prefix("m")
+	tm.waitFor("Every window is minimized.")
+	tm.waitFor("ctrl+b M")
+	tm.prefix("c")
+	tm.waitPrompts(1)
+	tm.prefix("!")
+	tm.waitFor("Every window of this page is minimized.")
+	tm.waitFor("ctrl+b M")
+	t.Logf("%s", tm.screen())
+}
+
+func TestPagesLeaveAWindowThatDoesNotMoveAtItsNewestOutput(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 80, 24)
+	tm.waitPrompts(1)
+	tm.typeLine("clear; seq 1 200")
+	tm.waitFor("│200 ")
+	for _, key := range []string{"!", "}", "{"} {
+		tm.wheel(40, 10, true)
+		tm.waitFor("↑ ")
+		tm.prefix(key)
+		tm.waitUntil("the keys to go", func(s string) bool { return strings.Contains(s, "ctrl+b keys") })
+		tm.send("x")
+		tm.waitUntil("what is typed after "+key+" to show", func(s string) bool { return !strings.Contains(s, "↑ ") })
+	}
+}
+
+func TestPagesClearTheBellOfAWindowThatIsLeftWithFocus(t *testing.T) {
+	t.Parallel()
+	tm := threeOnTwoPages(t, options{w: 100, h: 30})
+	tm.mustFloe("run", "-t", "1:3", `printf '\a'`)
+	tm.waitUntil("window 3 to ring", func(string) bool { return sameColor(tm.fg(tm.numberAt(3), 29), violetError) })
+	tm.prefix("x")
+	tm.waitPages("1  │  3")
+	tm.prefix("x")
+	tm.waitPages("3")
+	tm.waitUntil("window 3 to have focus", func(string) bool { return tm.hasFocus(3) })
+	// It was seen, so it is not said again once focus goes elsewhere.
+	tm.prefix("|")
+	tm.waitPages("3  4")
+	if sameColor(tm.fg(tm.numberAt(3), 29), violetError) {
+		t.Errorf("the bell was seen: %q", tm.statusLine())
+	}
+}
+
+func TestPagesAreAllInANarrowBar(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 120, 24)
+	tm.waitPrompts(1)
+	tm.mustFloe("rename-session", "multiplexer")
+	tm.waitBadge("multiplexer")
+	for range 5 {
+		tm.mustFloe("new-window", "--no-focus")
+	}
+	for range 3 {
+		tm.mustFloe("new-window", "--new-page", "--no-focus")
+	}
+	tm.hosts("multiplexer:9", 9, "api", "blocked", "Allow it?")
+	amber := func() bool {
+		lines := tm.lines()
+		for x, r := range []rune(lines[23]) {
+			if (r == '•' || r == '9') && sameColor(tm.fg(x, 23), violetWarn) {
+				return true
+			}
+		}
+		return false
+	}
+	tm.prefix("A")
+	tm.waitFor("ARRANGE")
+	for _, w := range []int{120, 100, 80, 60, 40} {
+		tm.resize(w, 24)
+		tm.waitUntil("the bar to have the window that asks", func(string) bool {
+			return len([]rune(tm.lines()[23])) <= w && amber() && strings.Contains(tm.lines()[23], "ARRANGE")
+		})
+		t.Logf("%q", tm.lines()[23])
+	}
+}

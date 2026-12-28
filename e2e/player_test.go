@@ -379,14 +379,38 @@ const grokPermission = "    ◆ Make an empty file…  0.6s ⇣11 [↓][stop]\r\
 	"  ┃    (○) Yes, and don't ask again for anything (always-approve\r\n  ┃        mode)\r\n\r\n  1/5:select  │  Tab:next option  │  ←:scope"
 
 // stty is not stopped where the shell has yet to put this program in front, as
-// with unstopped.
+// with unstopped. If the program is stopped later, its shell takes the terminal back
+// to its own settings, so they are set again when it goes on.
 func stty(args ...string) {
 	signal.Ignore(syscall.SIGTTOU)
-	cmd := exec.Command("stty", args...)
-	cmd.Stdin = os.Stdin
-	if err := cmd.Run(); err != nil {
+	set := func() error {
+		cmd := exec.Command("stty", args...)
+		cmd.Stdin = os.Stdin
+		return cmd.Run()
+	}
+	goesOn.Lock()
+	defer goesOn.Unlock()
+	if goesOn.again == nil {
+		continued := make(chan os.Signal, 1)
+		signal.Notify(continued, syscall.SIGCONT)
+		go func() {
+			for range continued {
+				goesOn.Lock()
+				_ = goesOn.again() // the terminal can be gone by now
+				goesOn.Unlock()
+			}
+		}()
+	}
+	goesOn.again = set
+	if err := set(); err != nil {
 		panic(err)
 	}
+}
+
+// goesOn has what stty last set, for when the program goes on after a stop.
+var goesOn struct {
+	sync.Mutex
+	again func() error
 }
 
 func resumable(how string) {

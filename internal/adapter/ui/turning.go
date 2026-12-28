@@ -36,12 +36,30 @@ func (m Model) takesFocusFrom(w domain.WindowView, cmd domain.Command) bool {
 	case domain.CyclePage:
 		return slices.ContainsFunc(m.snap.Windows, func(o domain.WindowView) bool { return o.Page != m.snap.Page })
 	case domain.MoveToPage:
-		return cmd.ID == 0 || cmd.ID == w.ID
+		return (cmd.ID == 0 || cmd.ID == w.ID) && m.leavesPage(w, cmd.Page)
 	case domain.NewWindow, domain.SplitWindow, domain.CloseWindow, domain.MinimizeWindow,
 		domain.CreateSession, domain.KillSession:
 		return true
 	}
 	return false
+}
+
+// leavesPage reports whether w goes to another page while the screen stays. It does not
+// if there is no such page, and the screen goes along with the last window of a page.
+func (m Model) leavesPage(w domain.WindowView, to domain.ToPage) bool {
+	pages := map[domain.PageID]int{}
+	for _, o := range m.snap.Windows {
+		pages[o.Page]++
+	}
+	switch {
+	case pages[w.Page] == 1:
+		return false
+	case to.New:
+		return true
+	case to.Of != 0:
+		return slices.ContainsFunc(m.snap.Windows, func(o domain.WindowView) bool { return o.ID == to.Of && o.Page != w.Page })
+	}
+	return to.Delta%len(pages) != 0
 }
 
 func (m Model) visible() []domain.Placement {

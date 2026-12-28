@@ -19,11 +19,14 @@ type barStep struct {
 	names int
 	// dots has a dot for each window of the other pages, in place of its number.
 	dots bool
-	// tight takes the gaps down to one space.
-	tight bool
+	// squeeze is how much is taken off the gaps.
+	squeeze int
 	// focusOnly has dots for the windows of the page on screen too, but for the one
 	// with focus.
 	focusOnly bool
+	// perPage has one dot for each other page, and perBar one for all of them and one
+	// for the windows beside the focused one, so that any number of them fits.
+	perPage, perBar bool
 }
 
 // barSteps is how the bar gives way as the terminal narrows. Names go four cells at
@@ -40,7 +43,14 @@ var barSteps = []barStep{
 // The rest of the bar gives way before it is any less than numbersOnly.
 var (
 	numbersOnly = barStep{dots: true}
-	tightest    = []barStep{{dots: true, tight: true}, {dots: true, tight: true, focusOnly: true}}
+	tightest    = []barStep{
+		{dots: true, squeeze: 1},
+		{dots: true, squeeze: 1, focusOnly: true},
+		{dots: true, squeeze: 2, focusOnly: true},
+		{dots: true, squeeze: 2, focusOnly: true, perPage: true},
+		{dots: true, squeeze: 2, focusOnly: true, perBar: true},
+	}
+	allSteps = slices.Concat(barSteps, tightest)
 )
 
 const (
@@ -58,6 +68,8 @@ type barPart struct {
 type barTab struct {
 	span
 	window domain.WindowView
+	// several is set for a dot that stands for more windows than this one.
+	several bool
 }
 
 type barPage struct {
@@ -92,60 +104,118 @@ func (b barPages) render() string {
 // layPages lays out the page on screen, then the others in their order.
 func (m Model) layPages(step barStep) barPages {
 	windows := slices.Clone(m.snap.Windows)
-	other := func(w domain.WindowView) int {
-		if w.Page == m.snap.Page {
-			return 0
-		}
-		return 1
-	}
 	slices.SortFunc(windows, func(a, b domain.WindowView) int {
-		return cmp.Or(cmp.Compare(other(a), other(b)), cmp.Compare(a.Page, b.Page), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(a.Page, b.Page), cmp.Compare(a.ID, b.ID))
 	})
+	var here []domain.WindowView
+	var others [][]domain.WindowView
+	for _, w := range windows {
+		switch n := len(others); {
+		case w.Page == m.snap.Page:
+			here = append(here, w)
+		case n > 0 && others[n-1][0].Page == w.Page:
+			others[n-1] = append(others[n-1], w)
+		default:
+			others = append(others, []domain.WindowView{w})
+		}
+	}
 
 	var out barPages
 	bar := m.barStyle()
-	dim, line := bar.Foreground(m.theme.BarDim), bar.Foreground(m.theme.Border)
-	gap := pageLineGap
-	if step.tight {
-		gap = 1
-	}
+	gap := pageLineGap - step.squeeze
 	space := strings.Repeat(" ", gap)
-	for i, w := range windows {
-		here := w.Page == m.snap.Page
-		if i > 0 && windows[i-1].Page != w.Page {
-			out.add(space, bar)
-			out.add(pageLine, line)
-			at := out.add(space, bar)
-			out.pages = append(out.pages, barPage{span: at, page: w.Page})
-		} else if i > 0 && here && !step.focusOnly {
-			out.add(space, bar)
-		} else if i > 0 && !here && !step.dots {
-			out.add(" ", bar)
-		}
-		switch {
-		case !here:
-			if step.dots {
-				out.addDot(m, w, dim)
-			} else {
-				at := out.add(strconv.Itoa(int(w.ID)), m.noticed(w, dim))
-				out.tabs = append(out.tabs, barTab{span: at, window: w})
+	if step.focusOnly {
+		out.addFocused(m, here, step)
+	} else {
+		for i, w := range here {
+			if i > 0 {
+				out.add(space, bar)
 			}
-			// All between the lines is the page, but for the numbers.
-			out.pages[len(out.pages)-1].x1 = out.width + gap
-		case step.focusOnly && !w.Focused:
-			out.tabs = append(out.tabs, barTab{span: out.addDot(m, w, bar), window: w})
-		default:
 			at := out.addTab(m, w, step)
 			// Each has half the gap beside it.
 			at.x0, at.x1 = at.x0-gap/2, at.x1+gap/2
 			out.tabs = append(out.tabs, barTab{span: at, window: w})
 		}
 	}
+	if step.perBar && len(others) > 0 {
+		// A click goes to the next page, unless a window wants someone.
+		next := slices.IndexFunc(others, func(p []domain.WindowView) bool { return p[0].Page > m.snap.Page })
+		if next > 0 {
+			others = slices.Concat(others[next:], others[:next])
+		}
+		others = [][]domain.WindowView{slices.Concat(others...)}
+	}
+	for _, page := range others {
+		out.add(space, bar)
+		out.add(pageLine, bar.Foreground(m.theme.Border))
+		at := out.add(space, bar)
+		goes := out.addPage(m, page, step)
+		// All between the lines is the page, but for the numbers.
+		at.x1 = out.width + gap
+		out.pages = append(out.pages, barPage{span: at, page: goes})
+	}
 	return out
 }
 
+// addFocused adds the page on screen as dots around the number of the focused window.
+func (b *barPages) addFocused(m Model, here []domain.WindowView, step barStep) {
+	bar := m.barStyle()
+	if step.perBar {
+		at := slices.IndexFunc(here, func(w domain.WindowView) bool { return w.Focused })
+		if at >= 0 {
+			b.tabs = append(b.tabs, barTab{span: b.addTab(m, here[at], step), window: here[at]})
+			here = slices.Delete(slices.Clone(here), at, at+1)
+		}
+		if len(here) > 0 {
+			w := mostUrgent(here)
+			b.tabs = append(b.tabs, barTab{span: b.addDot(m, w, bar), window: w, several: len(here) > 1})
+		}
+		return
+	}
+	for _, w := range here {
+		if w.Focused {
+			b.tabs = append(b.tabs, barTab{span: b.addTab(m, w, step), window: w})
+		} else {
+			b.tabs = append(b.tabs, barTab{span: b.addDot(m, w, bar), window: w})
+		}
+	}
+}
+
+// addPage adds the windows of another page, or of several, and returns the page that a
+// click on them goes to.
+func (b *barPages) addPage(m Model, windows []domain.WindowView, step barStep) domain.PageID {
+	dim := m.barStyle().Foreground(m.theme.BarDim)
+	if step.perPage || step.perBar {
+		w := mostUrgent(windows)
+		b.addDot(m, w, dim)
+		return w.Page
+	}
+	for i, w := range windows {
+		if step.dots {
+			b.addDot(m, w, dim)
+			continue
+		}
+		if i > 0 {
+			b.add(" ", dim)
+		}
+		at := b.add(strconv.Itoa(int(w.ID)), m.noticed(w, dim))
+		b.tabs = append(b.tabs, barTab{span: at, window: w})
+	}
+	return windows[0].Page
+}
+
+// mostUrgent is the window that one dot for them all is about.
+func mostUrgent(windows []domain.WindowView) domain.WindowView {
+	for _, wants := range []func(domain.WindowView) bool{needsYou, rang} {
+		if i := slices.IndexFunc(windows, wants); i >= 0 {
+			return windows[i]
+		}
+	}
+	return windows[0]
+}
+
 func (b *barPages) addDot(m Model, w domain.WindowView, base lipgloss.Style) span {
-	if needsYou(w) || w.Bell {
+	if needsYou(w) || rang(w) {
 		return b.add(noticedDot, m.noticed(w, base))
 	}
 	return b.add(windowDot, base)
@@ -183,12 +253,15 @@ func needsYou(w domain.WindowView) bool {
 	return w.Agent.Active() && agentRank(w.Agent) <= rankQuiet
 }
 
+// rang leaves out the focused window, whose bell someone sees.
+func rang(w domain.WindowView) bool { return w.Bell && !w.Focused }
+
 // noticed colors the number of a window that wants someone, on whichever page it is.
 func (m Model) noticed(w domain.WindowView, base lipgloss.Style) lipgloss.Style {
 	switch {
 	case needsYou(w):
 		return base.Foreground(m.theme.Warn).Bold(true)
-	case w.Bell:
+	case rang(w):
 		return base.Foreground(m.theme.Error).Bold(true)
 	}
 	return base

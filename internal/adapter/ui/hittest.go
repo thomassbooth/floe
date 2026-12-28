@@ -105,9 +105,8 @@ func (m Model) titleBelow(above domain.WindowView, x, y int) (domain.WindowView,
 		if w.Frame.Y != y {
 			return domain.WindowView{}, false
 		}
-		room, _, _ := titleRoom(w)
 		start := w.Frame.X + titleInset
-		return w, x >= start && x < start+lipgloss.Width(m.windowTitle(w, room))
+		return w, x >= start && x < start+lipgloss.Width(m.windowTitle(w, titleRoom(w)))
 	}
 	return domain.WindowView{}, false
 }

@@ -195,7 +195,14 @@ func (s *Session) settle() {
 		}
 		s.page = s.windows[latest].Page
 	}
+	s.focusFell()
+}
+
+// focusFell has the window with focus on top, without the bell that it may have rung
+// before focus fell to it.
+func (s *Session) focusFell() {
 	if cur, ok := s.focused(); ok {
 		s.stack.Raise(cur)
+		s.windows[cur].Bell = false
 	}
 }

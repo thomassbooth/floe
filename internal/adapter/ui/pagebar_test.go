@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -41,6 +43,16 @@ func barClient(t *testing.T, s domain.Snapshot, width int) *client {
 	c := openClient(t, Config{Keymap: input.DefaultKeymap()}, width, 30)
 	c.show(s)
 	return c
+}
+
+// inCopyMode gives the focused window lines to copy, and starts to.
+func (c *client) inCopyMode() {
+	c.t.Helper()
+	b := &historyBackend{fakeBackend: c.backend, printed: 100, kept: 60}
+	c.m.backend, c.m.link = b, b
+	w := &c.m.snap.Windows[0]
+	w.Frame, w.Content = domain.Rect{W: 40, H: 12}, domain.Rect{X: 1, Y: 1, W: 38, H: 10}
+	c.copyMode()
 }
 
 func TestTheBarGivesWayInStepsAsItNarrows(t *testing.T) {
@@ -258,6 +270,175 @@ func TestThePageKeys(t *testing.T) {
 		c.prefix(key)
 		if got := c.backend.applied; len(got) != 1 || got[0] != want {
 			t.Errorf("%c sent %v, want %v", key, got, want)
+		}
+	}
+}
+
+// scattered has ten windows on the page on screen and ten more on pages of their own, of
+// which the last asks something.
+func scattered() domain.Snapshot {
+	s := domain.Snapshot{Session: 1, Name: "shop", Page: 1, Focused: 1, Area: domain.Rect{W: 100, H: 29}}
+	for id := 1; id <= 20; id++ {
+		w := domain.WindowView{ID: domain.WindowID(id), Pane: domain.PaneID(id), Title: "sh", Page: 1, Focused: id == 1}
+		if id > 10 {
+			w.Page = domain.PageID(id)
+		}
+		s.Windows = append(s.Windows, w)
+	}
+	s.Windows[19].Agent = blocked
+	return s
+}
+
+func TestTheBarKeepsEveryPageInEveryModeHoweverNarrow(t *testing.T) {
+	t.Parallel()
+	third := fourteen()
+	third.Windows[10].Agent = blocked
+	for what, s := range map[string]domain.Snapshot{"three pages": third, "eleven pages": scattered()} {
+		for _, name := range []string{"shop", "multiplexer", "a session with quite a long name"} {
+			for _, mode := range []string{"", "prefix", "arrange", "copy", "message", "message in copy mode"} {
+				s.Name = name
+				c := barClient(t, s, 200)
+				c.m.agents = []domain.WindowInfo{agentIn(1, name, 11, 11, blocked)}
+				switch mode {
+				case "prefix":
+					c.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})
+				case "arrange":
+					c.prefix('A')
+				case "copy":
+					c.inCopyMode()
+				case "message in copy mode":
+					c.inCopyMode()
+					c.m.info = "something quite long to say about a window or about the session"
+				case "message":
+					c.m.info = "something quite long to say about a window or about the session"
+				}
+				for _, sidebar := range []int{0, sidebarSpace} {
+					c.m.sessionX = sidebar
+					for w := 200; w >= 40 && (sidebar == 0 || w >= sidebarMinScreen); w-- {
+						line, spots := c.m.statusBar(w)
+						text := ansi.Strip(line)
+						where := fmt.Sprintf("%s, %q, mode %q, sidebar %d, %d columns: %q", what, name, mode, sidebar, w, text)
+						if lipgloss.Width(line) != w {
+							t.Fatalf("%s takes %d", where, lipgloss.Width(line))
+						}
+						if mode != "" && !strings.HasPrefix(mode, "message") && strings.Contains(text[strings.LastIndex(text, "│"):], "…") {
+							t.Fatalf("%s: the right is cut off", where)
+						}
+						if len(spots.tabs) == 0 || len(spots.pages) == 0 {
+							t.Fatalf("%s: nothing to click for this page or for the others", where)
+						}
+						amber := lipgloss.NewStyle().Foreground(c.m.theme.Warn).Bold(true).Render(noticedDot)
+						number := lipgloss.NewStyle().Foreground(c.m.theme.Warn).Bold(true).Render(strconv.Itoa(map[string]int{"three pages": 11, "eleven pages": 20}[what]))
+						if !strings.Contains(line, amber) && !strings.Contains(line, number) {
+							t.Fatalf("%s: nothing amber for the window that asks", where)
+						}
+						if !spots.tabs[0].window.Focused || !strings.Contains(text, "1") {
+							t.Fatalf("%s: the focused window is gone", where)
+						}
+						if end := spots.pages[len(spots.pages)-1].x1; strings.Contains(string([]rune(text)[spots.tabs[0].x0:end]), "……") {
+							t.Fatalf("%s: cut off", where)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestTheHintsOfAModeGiveWayBeforeTheWindows(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{160, 140, 120, 100} {
+		c := barClient(t, fourteen(), w)
+		c.m.sessionX = sidebarSpace
+		_, before := c.m.statusBar(w)
+		for _, key := range []rune{'A', '['} {
+			if key == '[' {
+				c.inCopyMode()
+			} else {
+				c.prefix(key)
+			}
+			line, after := c.m.statusBar(w)
+			text := ansi.Strip(line)
+			if !slices.EqualFunc(before.tabs, after.tabs, func(a, b barTab) bool { return a.span == b.span }) {
+				t.Errorf("%d columns, %c: the numbers moved: %q", w, key, text)
+			}
+			if !strings.Contains(text, "ARRANGE") && !strings.Contains(text, "COPY") {
+				t.Errorf("%d columns, %c: no word of the mode: %q", w, key, text)
+			}
+			if right := text[strings.LastIndex(text, "│"):]; strings.Contains(right, "…") {
+				t.Errorf("%d columns, %c: a hint is cut off: %q", w, key, text)
+			}
+			c.key(tea.Key{Code: tea.KeyEscape})
+		}
+	}
+}
+
+func TestADotForSeveralWindowsLeadsToTheOneThatAsks(t *testing.T) {
+	t.Parallel()
+	s := scattered()
+	s.Name = "multiplexer"
+	c := barClient(t, s, 40)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 20, 20, blocked)}
+	c.backend.applied = nil
+	x := cellOf(t, c.screen(), c.m.statusBarRow(), noticedDot)
+	c.press(x, c.m.statusBarRow(), 0)
+	if got := c.backend.applied; len(got) != 1 || got[0] != (domain.CyclePage{Delta: 10}) {
+		t.Errorf("sent %v", got)
+	}
+}
+
+func TestTheFocusedNumberIsInTheAccentColorThoughItRang(t *testing.T) {
+	t.Parallel()
+	s := fourteen()
+	s.Windows[0].Bell = true
+	c := barClient(t, s, 100)
+	canvas, y := c.screen(), c.m.statusBarRow()
+	if got := fgAt(canvas, cellOf(t, canvas, y, "1  2  9"), y); got != c.m.theme.Accent {
+		t.Errorf("the number is %v", got)
+	}
+}
+
+func TestAPinnedWindowSaysSoAfterItsName(t *testing.T) {
+	t.Parallel()
+	c := newClient(t)
+	w := domain.WindowView{ID: 11, Name: "tests", Title: "make", Pinned: true}
+	for room, want := range map[int]string{
+		40: " 11 tests make · pinned ", 24: " 11 tests make · pinned ", 23: " 11 tests · pinned ", 19: " 11 tests · pinned ", 18: " 11 tests make ", 9: " 11 tes… ",
+	} {
+		if got := ansi.Strip(c.m.windowTitle(w, room)); got != want {
+			t.Errorf("in %d: %q, want %q", room, got, want)
+		}
+	}
+}
+
+func TestTheHintForMinimizedWindowsShowsHoweverNarrow(t *testing.T) {
+	t.Parallel()
+	for _, pages := range []int{1, 2} {
+		s := fourteen()
+		s.Windows = s.Windows[:pages*2]
+		s.Windows[0].Minimized, s.Windows[1].Minimized, s.Windows[0].Focused, s.Focused = true, true, false, 0
+		for _, w := range []int{200, 100, 80, 60, 40} {
+			s.Area = domain.Rect{W: w, H: 23}
+			c := barClient(t, s, w)
+			if got := row(c.screen(), s.Area.H/2); !strings.Contains(got, "inimized") || !strings.Contains(got, "ctrl+b M") {
+				t.Errorf("%d pages, %d columns: %q", pages, w, got)
+			}
+		}
+	}
+}
+
+func TestALongSessionNameIsWholeWhereThereIsRoom(t *testing.T) {
+	t.Parallel()
+	s := fourteen()
+	s.Name = "a session with quite a long name"
+	for _, tc := range []struct {
+		width, sidebar int
+		want           string
+	}{{100, 0, "  " + s.Name + "  "}, {70, 0, "  a session with q…  "}, {100, 40, "  " + s.Name + "  "}} {
+		c := barClient(t, s, tc.width)
+		c.m.sessionX = tc.sidebar
+		if line, _ := c.m.statusBar(tc.width); !strings.HasPrefix(ansi.Strip(line), tc.want) {
+			t.Errorf("%d columns: %q", tc.width, ansi.Strip(line))
 		}
 	}
 }

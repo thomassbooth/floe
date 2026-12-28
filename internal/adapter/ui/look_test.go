@@ -93,6 +93,25 @@ func TestAClickOnATabFocusesItsWindow(t *testing.T) {
 	}
 }
 
+func TestEveryKeyShowsInAnEightyColumnTerminal(t *testing.T) {
+	t.Parallel()
+	c := openClient(t, Config{Keymap: input.DefaultKeymap()}, 80, 24)
+	c.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})
+	scr := c.screen()
+	var lines []string
+	for y := range c.m.statusBarRow() {
+		lines = append(lines, row(scr, y))
+	}
+	text := strings.Join(lines, "\n")
+	for _, g := range c.m.whichKeyGroups() {
+		for _, e := range g.entries {
+			if !strings.Contains(text, joinKeys(e.keys)) || !strings.Contains(text, e.help) {
+				t.Errorf("%s %s does not show:\n%s", joinKeys(e.keys), e.help, text)
+			}
+		}
+	}
+}
+
 func TestTheListOfKeysIsCutOffOnlyWhereItHasTo(t *testing.T) {
 	t.Parallel()
 	for _, w := range []int{60, 80, 100, 120, 160} {

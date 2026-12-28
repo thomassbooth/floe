@@ -98,9 +98,7 @@ func (s *Session) Minimize(id WindowID) bool {
 		return false
 	}
 	s.minimized = append(s.minimized, id)
-	if cur, ok := s.focused(); ok {
-		s.stack.Raise(cur)
-	}
+	s.focusFell()
 	return true
 }
 
