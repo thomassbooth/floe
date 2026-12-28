@@ -144,7 +144,13 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	}
 	x := start()
 	named := machine + m.badge(nameW)
-	beside := func(right string) int { return width - x - 2 - lipgloss.Width(right) }
+	// A count right after the numbers of the windows would read as one more of them, so
+	// whatever else is on the right goes before the two come that close.
+	apart := 0
+	if agents != "" {
+		apart = 2
+	}
+	beside := func(right string) int { return width - x - 2 - apart - lipgloss.Width(right) }
 	// They are fitted beside the idle right first, whatever is there now, so that
 	// they stay as they are when the prefix key is pressed or a mode begins.
 	pages, fits := m.fitPages(beside(lead+idle), barSteps...)
@@ -207,7 +213,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 			spots.pages = append(spots.pages, page)
 		}
 	}
-	room := width - lipgloss.Width(l) - 1
+	room := width - lipgloss.Width(l) - 1 - apart
 	if badge != "" && !message {
 		joined := func() string {
 			if len(modeHints) == 0 {
@@ -249,7 +255,7 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		lead = ""
 	}
 	right = missed + lead + right
-	if lipgloss.Width(right) > room {
+	if room += apart; lipgloss.Width(right) > room {
 		right = ansi.Truncate(right, max(room, 0), "…")
 	}
 	gap := max(width-lipgloss.Width(l)-lipgloss.Width(right), 0)
@@ -283,7 +289,7 @@ func (m Model) nextAsks(room int) string {
 	}
 	a := m.asking()[0]
 	bar := m.barStyle()
-	name := shorten(visible(agentListName(a)), room/3)
+	name := shorten(visible(agentListName(a)), max(room/3, minBarAsks/2))
 	return ansi.Truncate(bar.Render(name)+bar.Foreground(m.theme.BarDim).Render("  "+asksOnOneLine(a.Agent)), room, "…")
 }
 

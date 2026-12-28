@@ -612,3 +612,23 @@ func TestAgentAge(t *testing.T) {
 		t.Error("no time, no age")
 	}
 }
+
+func TestTheCountOfAgentsStandsApartFromTheNumbersOfTheWindows(t *testing.T) {
+	t.Parallel()
+	c := newClient(t)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 1, 1, blocked)}
+	asked := 0
+	for width := 50; width <= 160; width++ {
+		line, _ := c.m.statusBar(width)
+		s := ansi.Strip(line)
+		if strings.Contains(s, "Allow") {
+			asked++
+		}
+		if at := strings.Index(s, "1 needs you"); at >= 0 && !strings.HasSuffix(s[:at], "    ") {
+			t.Errorf("at %d columns the count reads as one more window: %q", width, s)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("the question never showed, so nothing was tested")
+	}
+}
