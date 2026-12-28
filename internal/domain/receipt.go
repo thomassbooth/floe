@@ -271,18 +271,6 @@ func cutTo(s string, n int) string {
 	return s
 }
 
-// Answered notes that the agent by answered what the agent of a task asked, and reports
-// whether the task is still part of a job, which then keeps that.
-func (js *Jobs) Answered(task TaskID, by Party, q *Question, answers []Answer, now time.Time) bool {
-	t, ok := js.Task(task)
-	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })
-	if !ok || i < 0 || q == nil {
-		return false
-	}
-	js.jobs[i].answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Items: answered(q, answers)})
-	return true
-}
-
 // ReceiptKind is what a line of a receipt is, for whoever draws it.
 type ReceiptKind int
 

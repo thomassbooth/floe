@@ -190,7 +190,7 @@ func (t Task) reviewed() bool { return len(t.ReviewArgs) > 0 && t.Dir != "" }
 
 // passed takes a task on whose check has passed, if it has one, and that changed nothing
 // which it may not: it is done, or its review begins.
-func (js *Jobs) passed(t *Task, now time.Time) {
+func (t *Task) passed(out outside, now time.Time) {
 	report := t.Report
 	if !t.reviewed() {
 		t.to(TaskDone, report, now)
@@ -204,66 +204,49 @@ func (js *Jobs) passed(t *Task, now time.Time) {
 	t.to(TaskReviewing, report, now)
 	t.Failure, t.Committed, t.ReviewBegan = CheckFailure{}, true, began
 	t.Round = ReviewRound{Phase: ReviewPreparing}
-	t.CheckID = js.newCheck()
+	t.CheckID = out.newCheck()
 }
 
-// scratchRequests returns what git has to be doing now for the reviews: a checkout for
-// each reviewer that is to be opened, and for each finding whose command is to run.
-func (js *Jobs) scratchRequests() []TreeRequest {
-	var out []TreeRequest
-	for _, t := range js.tasks {
-		if t.State != TaskReviewing {
-			continue
-		}
-		switch t.Round.Phase {
-		case ReviewPreparing:
-			out = append(out, TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: js.repo(t), Since: t.Base})
-		case ReviewProving:
-			out = append(out, TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: js.repo(t), Commit: t.Round.Commit})
-		}
+// scratchRequest is what git has to be doing now for the task's review, if anything: a
+// checkout for a reviewer that is to be opened, or for a finding whose command is to run.
+func (t Task) scratchRequest(out outside) (TreeRequest, bool) {
+	if t.State != TaskReviewing {
+		return TreeRequest{}, false
 	}
-	return out
+	switch t.Round.Phase {
+	case ReviewPreparing:
+		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Since: t.Base}, true
+	case ReviewProving:
+		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Commit: t.Round.Commit}, true
+	}
+	return TreeRequest{}, false
 }
 
-// Scratches returns the folders of the checkouts that reviews still need. Any other
-// that floe made is to go.
-func (js *Jobs) Scratches() map[string]bool {
-	out := make(map[string]bool)
-	for _, t := range js.tasks {
+// scratches are the folders of the checkouts that the reviews of the job still need.
+func (j *Job) scratches() []string {
+	var out []string
+	for _, t := range j.Tasks {
 		// The reviewer that waits for what comes of its finding still sits in its folder.
 		if t.Finder.Pane != 0 {
-			for _, dir := range []string{t.FinderDir, t.FinderLast} {
-				if dir != "" {
-					out[dir] = true
-				}
-			}
+			out = append(out, t.FinderDir, t.FinderLast)
 		}
-		if t.State != TaskReviewing {
-			continue
-		}
-		for _, dir := range []string{t.Round.Scratch, t.Round.Proof} {
-			if dir != "" {
-				out[dir] = true
-			}
+		if t.State == TaskReviewing {
+			out = append(out, t.Round.Scratch, t.Round.Proof)
 		}
 	}
-	return out
+	return slices.DeleteFunc(out, func(dir string) bool { return dir == "" })
 }
 
-// Reviewers returns the panes of the reviewers whose reviews go on, and of those that
-// wait to confirm a finding of theirs that counted: such a one stays until its task is
-// done or dropped. The window of any other that floe opened is to close.
-func (js *Jobs) Reviewers() map[PaneID]bool {
-	out := make(map[PaneID]bool)
-	for _, t := range js.tasks {
-		if t.State == TaskReviewing && t.Round.Reviewer.Pane != 0 {
-			out[t.Round.Reviewer.Pane] = true
+// reviewers are the panes of the reviewers that the job still has something to come of.
+func (j *Job) reviewers() []PaneID {
+	var out []PaneID
+	for _, t := range j.Tasks {
+		if t.State == TaskReviewing {
+			out = append(out, t.Round.Reviewer.Pane)
 		}
-		if t.Finder.Pane != 0 {
-			out[t.Finder.Pane] = true
-		}
+		out = append(out, t.Finder.Pane)
 	}
-	return out
+	return slices.DeleteFunc(out, func(pane PaneID) bool { return pane == 0 })
 }
 
 const uncommitted = "as work in its worktree is not committed"
@@ -314,29 +297,32 @@ func (t Task) CheckLeftText() string {
 	return fmt.Sprintf("its check left %s in its worktree that %s in no commit, which no reviewer sees", plural(n, "1 path", fmt.Sprintf("%d paths", n)), plural(n, "is", "are"))
 }
 
-// Scratched takes the checkout that git made for a review, and reports false if that
-// does not count any more, as Checked does: the folder is then to go.
-func (js *Jobs) Scratched(r TreeResult, now time.Time) bool {
-	i := slices.IndexFunc(js.tasks, func(t Task) bool {
+// scratched takes the checkout that git made for a review of one of the job's tasks, and
+// reports false if none waits for it.
+func (j *Job) scratched(r TreeResult, out outside, now time.Time) bool {
+	i := slices.IndexFunc(j.Tasks, func(t Task) bool {
 		return t.State == TaskReviewing && t.CheckID == r.ID && (t.Round.Phase == ReviewPreparing || t.Round.Phase == ReviewProving)
 	})
-	if r.ID == 0 || i < 0 {
+	if i < 0 {
 		return false
 	}
-	t := &js.tasks[i]
+	j.Tasks[i].scratched(r, out, now)
+	return true
+}
+
+func (t *Task) scratched(r TreeResult, out outside, now time.Time) {
 	switch {
 	case t.Round.Phase == ReviewProving && (r.Err != "" || r.Scratch == ""):
-		js.unreviewed(t, "floe could not make a clean checkout to run a finding's command in: "+r.Err, now)
+		t.unreviewed("floe could not make a clean checkout to run a finding's command in: "+r.Err, now)
 	case t.Round.Phase == ReviewProving:
-		t.Round.Proof, t.Round.Phase, t.CheckID = r.Scratch, ReviewRunning, js.newCheck()
-		return true
+		t.Round.Proof, t.Round.Phase, t.CheckID = r.Scratch, ReviewRunning, out.newCheck()
 	case r.Err != "":
-		js.unreviewed(t, "floe could not make a checkout of its branch for a reviewer: "+r.Err, now)
+		t.unreviewed("floe could not make a checkout of its branch for a reviewer: "+r.Err, now)
 	// What is merged is the branch, so that is what a reviewer has to see.
 	case treeBranch(r.Branch) != t.Worktree:
-		js.failed(t, CheckFailure{Scope: true, How: offBranch, Output: fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))}.clean(), now)
+		t.failed(CheckFailure{Scope: true, How: offBranch, Output: fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))}.clean(), now)
 	case r.Scratch == "":
-		js.unreviewed(t, "floe could not make a checkout of its branch for a reviewer", now)
+		t.unreviewed("floe could not make a checkout of its branch for a reviewer", now)
 	default:
 		if t.Round.Opened == 0 {
 			t.Reviews.Rounds++
@@ -346,16 +332,14 @@ func (js *Jobs) Scratched(r TreeResult, now time.Time) bool {
 		if more := len(r.Changed) - maxReviewPaths; more > 0 {
 			t.Round.Paths, t.Round.More = slices.Clone(r.Changed[:maxReviewPaths]), more
 		}
-		return true
 	}
-	// The folder is of no use any more, which Scratches says by not naming it.
-	return true
+	// In the other cases the folder is of no use any more, which scratches says by not naming it.
 }
 
 // unreviewed has a task be done though no reviewer said anything of it that counts.
 // The task must not wait for good on a reviewer that floe cannot get to answer, and
 // what is kept says that nobody reviewed it.
-func (js *Jobs) unreviewed(t *Task, why string, now time.Time) {
+func (t *Task) unreviewed(why string, now time.Time) {
 	t.Reviews.Outcome, t.Reviews.Commit, t.Reviews.Why = ReviewMissed, t.Round.Commit, CleanAgentText(why, maxProblem)
 	t.Reviews.At = now
 	t.reviewOver(now)
@@ -406,9 +390,9 @@ func (rv *Reviews) unsettled(note func(*Fate)) {
 
 // reviewerLost opens another reviewer in place of one that is gone or said nothing, in a
 // checkout that nobody wrote to, or gives the review up after the last.
-func (js *Jobs) reviewerLost(t *Task, why string, now time.Time) {
+func (t *Task) reviewerLost(why string, out outside, now time.Time) {
 	if t.Round.Opened >= maxReviewers {
-		js.unreviewed(t, why, now)
+		t.unreviewed(why, now)
 		return
 	}
 	// Nothing is to come of the one that was to confirm its finding either.
@@ -416,25 +400,23 @@ func (js *Jobs) reviewerLost(t *Task, why string, now time.Time) {
 		t.noFinder()
 	}
 	t.Round = ReviewRound{Phase: ReviewPreparing, Opened: t.Round.Opened, Dismissed: t.Round.Dismissed}
-	t.CheckID = js.newCheck()
+	t.CheckID = out.newCheck()
 }
 
-// ReviewerOpened says that a window was opened for the agent that is to review a task.
-func (js *Jobs) ReviewerOpened(id TaskID, reviewer Party, now time.Time) {
-	if t := js.at(id); t != nil && t.State == TaskReviewing && t.Round.Phase == ReviewOpening {
+// reviewerOpened says that a window was opened for the agent that is to review a task of
+// the job.
+func (j *Job) reviewerOpened(t *Task, reviewer Party, now time.Time) {
+	if t.State == TaskReviewing && t.Round.Phase == ReviewOpening {
 		t.Round.Phase, t.Round.Reviewer, t.Round.Since = ReviewReading, reviewer, now
 		t.Round.Opened++
-		if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 {
-			js.jobs[i].seat(reviewer)
-		}
+		j.seat(reviewer)
 	}
 }
 
-// ReviewerKept says that the reviewer whose finding counted before reviews the task
-// again, in its window, and reports whether it does: it has to be waiting still.
-func (js *Jobs) ReviewerKept(id TaskID, now time.Time) bool {
-	t := js.at(id)
-	if t == nil || t.State != TaskReviewing || t.Round.Phase != ReviewOpening || t.Finder.Pane == 0 {
+// reviewerKept has the reviewer whose finding counted before review the task again, in
+// its window, and reports whether it does: it has to be waiting still.
+func (t *Task) reviewerKept(now time.Time) bool {
+	if t.State != TaskReviewing || t.Round.Phase != ReviewOpening || t.Finder.Pane == 0 {
 		return false
 	}
 	t.Round.Phase, t.Round.Reviewer, t.Round.Since, t.Round.Again = ReviewReading, t.Finder, now, true
@@ -442,47 +424,35 @@ func (js *Jobs) ReviewerKept(id TaskID, now time.Time) bool {
 	return true
 }
 
-// ReviewerGone says that nothing is to come of the reviewer that waited to confirm a
-// finding of a task, as no agent runs in its window any more.
-func (js *Jobs) ReviewerGone(id TaskID) {
-	if t := js.at(id); t != nil && (t.State != TaskReviewing || t.Round.Reviewer.Pane != t.Finder.Pane) {
+// finderGone says that nothing is to come of the reviewer that waited to confirm a finding.
+func (t *Task) finderGone() {
+	if t.State != TaskReviewing || t.Round.Reviewer.Pane != t.Finder.Pane {
 		t.noFinder()
 	}
 }
 
-// ReviewerTold says that the reviewer of a task was typed what round has it yet to hear:
-// what to review, or that its last finding did not count.
-func (js *Jobs) ReviewerTold(id TaskID, round ReviewRound) {
-	t := js.at(id)
-	if t == nil || t.State != TaskReviewing || t.Round.Reviewer.Pane != round.Reviewer.Pane || t.Round.Dismissed != round.Dismissed {
-		return
-	}
-	if !t.Round.Told {
+// reviewerTold says that the reviewer was typed what round has it yet to hear: what to
+// review, or that its last finding did not count.
+func (t *Task) reviewerTold(round ReviewRound) {
+	switch {
+	case t.State != TaskReviewing || t.Round.Reviewer.Pane != round.Reviewer.Pane || t.Round.Dismissed != round.Dismissed:
+	case !t.Round.Told:
 		t.Round.Told = true
-		return
-	}
-	t.Round.Unheard = ""
-}
-
-// ReviewerReminded says that the reviewer of a task was told that it has yet to end.
-func (js *Jobs) ReviewerReminded(id TaskID) {
-	if t := js.at(id); t != nil && t.State == TaskReviewing {
-		t.Round.Reminded = true
+	default:
+		t.Round.Unheard = ""
 	}
 }
 
-// ReviewerFailed says that nothing is to come of the reviewer of a task, and why. With
-// again another is opened in its place, unless that was the last.
-func (js *Jobs) ReviewerFailed(id TaskID, why string, again bool, now time.Time) {
-	t := js.at(id)
-	if t == nil || t.State != TaskReviewing || t.Round.Phase != ReviewOpening && t.Round.Phase != ReviewReading {
-		return
+// reviewerFailed says that nothing is to come of the reviewer, and why. With again another
+// is opened in its place, unless that was the last.
+func (t *Task) reviewerFailed(why string, again bool, out outside, now time.Time) {
+	switch {
+	case t.State != TaskReviewing || t.Round.Phase != ReviewOpening && t.Round.Phase != ReviewReading:
+	case again:
+		t.reviewerLost(why, out, now)
+	default:
+		t.unreviewed(why, now)
 	}
-	if again {
-		js.reviewerLost(t, why, now)
-		return
-	}
-	js.unreviewed(t, why, now)
 }
 
 // ReviewOverdue reports whether the reviewer of a task has had all the time there is.
@@ -536,16 +506,20 @@ func (s Scope) againstLimits(paths []string) []string {
 	return lines
 }
 
-// Review takes the verdict of the reviewer in a pane. A finding has yet to count: floe
-// runs its command first.
-func (js *Jobs) Review(pane PaneID, v Verdict, now time.Time) (Task, error) {
-	i := slices.IndexFunc(js.tasks, func(t Task) bool {
+// reviewedBy finds the task of the job that the reviewer in a pane is at, or is nil.
+func (j *Job) reviewedBy(pane PaneID) *Task {
+	i := slices.IndexFunc(j.Tasks, func(t Task) bool {
 		return pane != 0 && t.State == TaskReviewing && t.Round.Reviewer.Pane == pane
 	})
 	if i < 0 {
-		return Task{}, errors.New("this window reviews no task: floe task pass and floe task fail are for the agent that floe opened to review one")
+		return nil
 	}
-	t := &js.tasks[i]
+	return &j.Tasks[i]
+}
+
+// review takes the verdict of the task's reviewer. A finding has yet to count: floe runs
+// its command first.
+func (t *Task) review(v Verdict, out outside, now time.Time) (Task, error) {
 	if t.Round.Phase != ReviewReading {
 		return Task{}, errors.New("floe is still finding out whether the finding that you handed in counts: end your turn, and floe tells you here if it does not")
 	}
@@ -569,22 +543,22 @@ func (js *Jobs) Review(pane PaneID, v Verdict, now time.Time) (Task, error) {
 	if err != nil {
 		return Task{}, err
 	}
-	scope := js.Scope(*t)
+	scope := out.Scope(*t)
 	if scope.Limits() && len(paths) == 0 {
 		return Task{}, errors.New("name with --path each path that the task's agent would have to change to put this right, as the task is limited in what it may change:\n" + scope.limits() + "floe refuses a finding that names a path which the agent may not change, and goes by your word for the rest. This one was not handed in")
 	}
 	if against := scope.againstLimits(paths); len(against) > 0 {
-		return *t, js.refused(t, problem, against, now)
+		return *t, t.refused(problem, against, now)
 	}
 	t.Round.Finding = Finding{Problem: problem, Command: command, Commit: t.Round.Commit, Paths: paths, By: t.Round.Reviewer}
-	t.Round.Phase, t.Round.Unheard, t.CheckID = ReviewProving, "", js.newCheck()
+	t.Round.Phase, t.Round.Unheard, t.CheckID = ReviewProving, "", out.newCheck()
 	return *t, nil
 }
 
 // refused keeps a finding that names what the task's agent may not change as one that
 // does not count, and says why: the agent could not put it right. Its command is not run,
 // the agent hears nothing of it and it takes none of the task's tries.
-func (js *Jobs) refused(t *Task, problem string, against []string, now time.Time) error {
+func (t *Task) refused(problem string, against []string, now time.Time) error {
 	t.Reviews.Dismissed++
 	t.Reviews.Refused++
 	t.Reviews.Refusals = append(slices.Clone(t.Reviews.Refusals), Refusal{Problem: problem, Paths: against, Commit: t.Round.Commit, At: now})
@@ -613,7 +587,7 @@ func (r ReviewRound) dismissedLeft() string {
 
 // proven takes what came of the command of a finding. Only one that ran to its end and
 // failed shows a problem: the task then goes back to its agent as after a check that failed.
-func (js *Jobs) proven(t *Task, end CheckEnd, failure CheckFailure, now time.Time) {
+func (t *Task) proven(end CheckEnd, failure CheckFailure, out outside, now time.Time) {
 	f := t.Round.Finding
 	f.Run = end.Run.clean()
 	if end.Ran && failure.Failed() {
@@ -637,7 +611,7 @@ func (js *Jobs) proven(t *Task, end CheckEnd, failure CheckFailure, now time.Tim
 		default:
 			t.FinderLast, t.FinderRead = t.Round.Scratch, t.Prompt
 		}
-		js.failed(t, CheckFailure{How: failure.How, Output: failure.Output, Review: true}, now)
+		t.failed(CheckFailure{How: failure.How, Output: failure.Output, Review: true}, now)
 		return
 	}
 	t.Reviews.Dismissed++
@@ -654,27 +628,24 @@ func (js *Jobs) proven(t *Task, end CheckEnd, failure CheckFailure, now time.Tim
 	}
 	t.Round.Phase, t.Round.Finding, t.Round.Proof, t.Round.Unheard, t.Round.Reminded, t.CheckID = ReviewReading, Finding{}, "", why, false, 0
 	if t.Round.Reviewer.Pane == 0 {
-		js.reviewerLost(t, reviewerClosed, now)
+		t.reviewerLost(reviewerClosed, out, now)
 	}
 }
 
 const reviewerClosed = "its reviewer's window was closed"
 
-// reviewerGone has the reviews go on without the reviewer in a pane, whose window closed.
-func (js *Jobs) reviewerGone(pane PaneID, now time.Time) {
-	for i := range js.tasks {
-		t := &js.tasks[i]
-		if t.Finder.Pane == pane {
-			t.noFinder()
-		}
-		if t.State != TaskReviewing || t.Round.Reviewer.Pane != pane {
-			continue
-		}
-		t.Round.Reviewer.Pane = 0
-		// What it handed in still counts if its command fails.
-		if t.Round.Phase == ReviewReading {
-			js.reviewerLost(t, reviewerClosed, now)
-		}
+// reviewerGone has the review go on without the reviewer in a pane, whose window closed.
+func (t *Task) reviewerGone(pane PaneID, out outside, now time.Time) {
+	if t.Finder.Pane == pane {
+		t.noFinder()
+	}
+	if t.State != TaskReviewing || t.Round.Reviewer.Pane != pane {
+		return
+	}
+	t.Round.Reviewer.Pane = 0
+	// What it handed in still counts if its command fails.
+	if t.Round.Phase == ReviewReading {
+		t.reviewerLost(reviewerClosed, out, now)
 	}
 }
 
@@ -735,31 +706,29 @@ func (t Task) changedText() string {
 	return b.String()
 }
 
-// ReviewBrief is what floe types into the agent that reviews a task: what was asked for
+// reviewBrief is what floe types into the agent that reviews a task: what was asked for
 // and what changed, and nothing of what the task's agent said or thought. The reviewer
 // whose finding counted before is told only what is new.
-func (js *Jobs) ReviewBrief(t Task) string {
+func (j *Job) reviewBrief(t Task, scope Scope) string {
 	if t.Round.Again {
-		return js.reviewAgain(t)
+		return j.reviewAgain(t, scope)
 	}
 	var b strings.Builder
-	job, _ := js.Job(t.Job)
-	scope := js.Scope(t)
-	fmt.Fprintf(&b, "[floe] You review the task %q of the job %q. Another agent did the work and says that it is done", t.Name, job.Title())
+	fmt.Fprintf(&b, "[floe] You review the task %q of the job %q. Another agent did the work and says that it is done", t.Name, j.Title())
 	if t.Check != "" {
 		b.WriteString(", and its check has passed")
 	}
 	fmt.Fprintf(&b, ". You are in a checkout of the commit %s, which its branch %s is at. The checkout is yours alone: nothing that you do here changes the work.\n", shortCommit(t.Round.Commit), t.Worktree)
-	if job.Goal != "" {
-		fmt.Fprintf(&b, "\nThe job's goal is:\n%s\n", job.Goal)
+	if j.Goal != "" {
+		fmt.Fprintf(&b, "\nThe job's goal is:\n%s\n", j.Goal)
 	}
-	if len(job.Criteria) > 0 {
+	if len(j.Criteria) > 0 {
 		b.WriteString("\nThe job is done once all of this holds:\n")
-		for _, c := range job.Criteria {
+		for _, c := range j.Criteria {
 			b.WriteString("- " + c.told() + "\n")
 		}
 	}
-	if settled := job.settled(); settled != "" {
+	if settled := j.settled(); settled != "" {
 		b.WriteString("\n" + settled)
 	}
 	fmt.Fprintf(&b, "\nThe task was:\n> %s\n", strings.ReplaceAll(t.Prompt, "\n", "\n> "))
@@ -780,28 +749,26 @@ Look for what is wrong with the work: where it does not do what the task and the
 	return b.String()
 }
 
-// reviewAgain is ReviewBrief for the reviewer whose finding counted, once the task's
+// reviewAgain is reviewBrief for the reviewer whose finding counted, once the task's
 // agent says again that it is done: it gets a checkout of the new commit to see for
 // itself what came of its finding. It knows the task as it was told it, so it hears what
 // happened to the task since and its text if that is another now.
-func (js *Jobs) reviewAgain(t Task) string {
+func (j *Job) reviewAgain(t Task, scope Scope) string {
 	var b strings.Builder
-	job, _ := js.Job(t.Job)
-	scope := js.Scope(t)
 	var last Finding
 	if n := len(t.Reviews.Findings); n > 0 {
 		last = t.Reviews.Findings[n-1]
 	}
 	// What happened since is said without an order, which floe does not keep, and without
 	// saying that the task went back to its agent: a finding that took the last try stopped it.
-	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed: your finding counted", t.Name, job.Title())
+	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed: your finding counted", t.Name, j.Title())
 	var since []string
 	if last.Fate.Stuck {
 		since = append(since, "its agent said that it was stuck")
 	}
 	if given := last.Fate.Regiven; given > 0 {
 		by := "the agent that leads its job"
-		if last.Fate.ByUser || job.Leader.IsUser() {
+		if last.Fate.ByUser || j.Leader.IsUser() {
 			by = "the user"
 		}
 		if given > 1 {
@@ -853,19 +820,19 @@ func (js *Jobs) reviewAgain(t Task) string {
 	return b.String()
 }
 
-// ReviewNote is what floe types into a reviewer that has yet to hear that its last
+// reviewNote is what floe types into a reviewer that has yet to hear that its last
 // finding did not count.
-func (js *Jobs) ReviewNote(t Task) string {
+func (t Task) reviewNote(scope Scope) string {
 	return fmt.Sprintf(`[floe] Your finding does not count: %s. Nothing that you made in this folder is in that checkout, so a command has to bring what it needs. Hand in another, or pass the task. %s, the task passes.
-%s`, t.Round.Unheard, t.Round.dismissedLeft(), js.Scope(t).reviewEndings())
+%s`, t.Round.Unheard, t.Round.dismissedLeft(), scope.reviewEndings())
 }
 
-// ReviewReminder is what floe types into a reviewer that rests without having ended.
-func (js *Jobs) ReviewReminder(t Task) string {
-	return fmt.Sprintf("[floe] Your review of the task %q is still open. End it in one of two ways.\n%s", t.Name, js.Scope(t).reviewEndings())
+// reviewReminder is what floe types into a reviewer that rests without having ended.
+func (t Task) reviewReminder(scope Scope) string {
+	return fmt.Sprintf("[floe] Your review of the task %q is still open. End it in one of two ways.\n%s", t.Name, scope.reviewEndings())
 }
 
-// reviewSetback is Setback for a task whose reviewer found a problem that counted.
+// reviewSetback is setback for a task whose reviewer found a problem that counted.
 func (t Task) reviewSetback(left string) string {
 	var f Finding
 	if n := len(t.Reviews.Findings); n > 0 {
@@ -925,8 +892,3 @@ func (t Task) Unreviewed() bool {
 // Unanswered reports whether a finding counted and no reviewer has passed the task since.
 // Such a finding holds the task: an agent cannot change what it would have to pass.
 func (rv Reviews) Unanswered() bool { return rv.Counted > 0 && rv.Outcome != ReviewPassed }
-
-// Discard asks for the folder of a checkout that floe made for a review to be removed.
-func (js *Jobs) Discard(dir string) TreeRequest {
-	return TreeRequest{ID: js.newCheck(), Kind: TreeDiscard, Dir: dir}
-}

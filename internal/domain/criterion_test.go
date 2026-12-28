@@ -25,8 +25,8 @@ var (
 // finish has each task of the newest job done in turn, with its check.
 func (js *jobsAt) finish() {
 	js.t.Helper()
-	for range js.tasks {
-		for _, t := range js.tasks {
+	for range js.Tasks() {
+		for _, t := range js.Tasks() {
 			if next, ok := js.Next(t.Agent.Pane); ok && next.ID == t.ID {
 				js.Begin(t.ID, js.tick())
 				js.says(t.Agent.Pane, "ok")

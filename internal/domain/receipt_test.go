@@ -388,7 +388,7 @@ func TestBreachesAreCountedWhereTheyAreNamed(t *testing.T) {
 		"put back as at first": {second, TreeResult{Paths: []string{"e2e/a", "web/a"}}, Breaches{}, 2},
 		"its own":              {second, TreeResult{Paths: []string{"web/a", "api/vendor"}, FirstPaths: []string{"web/a", "api/vendor", "docs/a"}, Links: []string{"api/vendor"}}, Breaches{0, 1, 1, 1}, 2},
 	} {
-		lines, got := (&Jobs{}).breach(tc.task, scope, tc.r)
+		lines, got := tc.task.breach(scope, tc.r)
 		if got != tc.want || (got == Breaches{}) != (len(lines) == 0) || scope.changed(tc.r) != tc.changed {
 			t.Errorf("%s: got %+v and %d changed, want %+v and %d, while the agent is told %q", name, got, scope.changed(tc.r), tc.want, tc.changed, lines)
 		}

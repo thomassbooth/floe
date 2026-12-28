@@ -570,19 +570,19 @@ func TestOnlyTheTasksBeforeOneCountAsMerged(t *testing.T) {
 	spec.Tasks[1].After = []string{"schema"}
 	job := js.applies(spec, lead, true)
 	tips := map[string]string{"api": "a2", "schema": "s2", "docs": "d2"}
-	for i := range js.tasks {
-		if tip, ok := tips[js.tasks[i].Name]; ok {
-			js.tasks[i].State, js.tasks[i].Tip = TaskDone, tip
+	for _, o := range js.ordered() {
+		if tip, ok := tips[o.task.Name]; ok {
+			o.task.State, o.task.Tip = TaskDone, tip
 		}
 	}
 	// Those before it and before them, and not one that it does not come after.
-	if got := js.merged(js.named("button")); !slices.Equal(got, []string{"a2", "s2"}) {
+	if got := js.named("button").merged(js); !slices.Equal(got, []string{"a2", "s2"}) {
 		t.Fatalf("got %q of %+v", got, job.Tasks)
 	}
 	// A task that is given again is not done, and has no such commit any more.
 	api := js.named("api")
 	js.at(api.ID).to(TaskWorking, "", js.tick())
-	if got := js.merged(js.named("button")); !slices.Equal(got, []string{"s2"}) {
+	if got := js.named("button").merged(js); !slices.Equal(got, []string{"s2"}) {
 		t.Fatalf("with api at work again: %q", got)
 	}
 }

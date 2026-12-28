@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -221,3 +222,104 @@ func (t Task) Status() string {
 
 // ErrTaskDropped ends a wait for a task that is no more.
 var ErrTaskDropped = errors.New("the task was dropped")
+
+func (t *Task) to(state TaskState, report string, now time.Time) {
+	t.State, t.Report, t.Since, t.Tip = state, report, now, ""
+	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
+	t.Round, t.Committed, t.Failing, t.Pending, t.ReviewBegan = ReviewRound{}, false, false, CheckFailure{}, time.Time{}
+}
+
+// keepFrom has a task that takes the place of old still be the one that a job file has.
+// stays is set if its agent goes on in the folder of old.
+func (t *Task) keepFrom(old Task, stays bool) {
+	t.Check, t.Retry = old.Check, old.Retry
+	t.Review, t.ReviewArgs = old.Review, old.ReviewArgs
+	if filed := cmp.Or(old.Filed, old.Prompt); filed != t.Prompt {
+		t.Filed = filed
+	}
+	if len(t.After) == 0 {
+		t.After = old.After
+	}
+	// Whoever gets it may change what it might, and no more.
+	t.Touches = old.Touches
+	if stays {
+		t.Command, t.Worktree, t.Dir = old.Command, old.Worktree, old.Dir
+		// It goes on where old left off, so what both changed counts.
+		t.Base, t.First = old.Base, old.First
+	}
+}
+
+// restore takes up a task of an earlier run. What was not over has stopped, as nobody
+// knows how far it got.
+func (t *Task) restore(out outside, now time.Time) {
+	switch t.State {
+	case TaskWaiting, TaskWorking:
+		t.to(TaskStopped, "floe was restarted", now)
+	case TaskChecking, TaskReviewing:
+		// It is looked at, checked and reviewed from the start, so that how far that was
+		// need not be saved. The reviewer's window and checkout are gone by now.
+		since := t.Since
+		t.State, t.Round, t.Failing, t.Pending = TaskChecking, ReviewRound{}, false, CheckFailure{}
+		if t.Scoping, t.Checked = t.scoped(out), false; !t.Scoping && t.Check == "" {
+			t.passed(out, now)
+			t.Since = since
+			break
+		}
+		t.CheckID = out.newCheck()
+	case TaskStuck:
+		t.to(TaskStopped, "floe was restarted while it was stuck: "+t.Report, now)
+	}
+	// The window of a reviewer that waited is gone, as its checkout is.
+	t.noFinder()
+	t.Reviews.settled()
+	t.Heard = true
+}
+
+// begin says that the agent was handed the task.
+func (t *Task) begin(now time.Time) {
+	t.to(TaskWorking, "", now)
+	t.Begun = now
+}
+
+// stop ends the task without its agent having said that it is done.
+func (t *Task) stop(why string, now time.Time) {
+	if t.Over() {
+		return
+	}
+	switch {
+	case t.FailedTurns > 0:
+		why = sentence(why) + "Before that, " + t.tried(turnFailed(t.TurnFailure))
+	case t.Failure.Failed():
+		why = sentence(why) + "Before that, " + t.tried(t.Failure.said())
+	}
+	t.to(TaskStopped, CleanAnswer(why), now)
+}
+
+// finish takes the word of its agent that the task is done, which what it changed and its
+// check have yet to bear out if it has a scope or a check, or that it is stuck.
+func (t *Task) finish(state TaskState, report string, out outside, now time.Time) {
+	t.FailedTurns, t.TurnFailure = 0, ""
+	if scoped := t.scoped(out); state == TaskDone && (scoped || t.Check != "") {
+		t.to(TaskChecking, report, now)
+		t.CheckID, t.Scoping = out.newCheck(), scoped
+		return
+	}
+	t.to(state, report, now)
+	if state == TaskDone {
+		t.passed(out, now)
+	} else {
+		t.Reviews.unsettled(func(f *Fate) { f.Stuck = true })
+	}
+}
+
+// closed says that the window with pane has closed, whether the task's agent was in it or
+// a reviewer.
+func (t *Task) closed(pane PaneID, out outside, now time.Time) {
+	t.reviewerGone(pane, out, now)
+	if t.Agent.Pane == pane {
+		if !t.Awaiting() {
+			t.stop("its agent's window was closed", now)
+		}
+		t.Agent.Pane = 0
+	}
+}

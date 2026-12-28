@@ -20,35 +20,34 @@ func quoted(text, more string) string {
 	return "> " + strings.ReplaceAll(text, "\n", "\n> ") + cut
 }
 
-// Brief is what floe types into an agent to hand it a task.
-func (js *Jobs) Brief(t Task) string {
+// brief is what floe types into an agent to hand it a task of the job.
+func (j *Job) brief(t Task, out outside) string {
 	var b strings.Builder
 	from := "the user"
-	job, _ := js.Job(t.Job)
 	switch {
 	// Who wrote the task is not known: its leader, the user, or another agent.
-	case job.Name != "" && job.Leader.IsUser():
-		from = fmt.Sprintf("the job %q", job.Name)
-	case job.Name != "":
-		from = fmt.Sprintf("the job %q, which the agent in %s leads", job.Name, job.Leader.Name)
-	case !job.Leader.IsUser():
-		from = "the agent in " + job.Leader.Name + " and not the user"
+	case j.Name != "" && j.Leader.IsUser():
+		from = fmt.Sprintf("the job %q", j.Name)
+	case j.Name != "":
+		from = fmt.Sprintf("the job %q, which the agent in %s leads", j.Name, j.Leader.Name)
+	case !j.Leader.IsUser():
+		from = "the agent in " + j.Leader.Name + " and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] Your task %q, from %s:\n\n%s\n", t.Name, from, t.Prompt)
-	if job.Goal != "" {
-		fmt.Fprintf(&b, "\nIt is part of the job %q, whose goal is:\n%s\n", job.Title(), job.Goal)
+	if j.Goal != "" {
+		fmt.Fprintf(&b, "\nIt is part of the job %q, whose goal is:\n%s\n", j.Title(), j.Goal)
 	}
-	if settled := job.settled(); settled != "" {
+	if settled := j.settled(); settled != "" {
 		b.WriteString("\n" + settled)
 	}
 	for _, id := range t.After {
-		first, ok := js.Task(id)
+		first, ok := out.Task(id)
 		if !ok {
 			continue
 		}
 		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.Name, quoted(first.Report, "floe task show "+shellQuote(first.Name)))
 	}
-	if scope := js.Scope(t); t.Worktree != "" && scope.Limits() {
+	if scope := out.Scope(t); t.Worktree != "" && scope.Limits() {
 		b.WriteString("\nOnce you say that it is finished, floe looks at what changed in your worktree since now, committed or not.")
 		if len(scope.Frozen) > 0 {
 			fmt.Fprintf(&b, " These are frozen, so leave them as they are: %s.", scope.FrozenText())
@@ -56,7 +55,7 @@ func (js *Jobs) Brief(t Task) string {
 		if len(scope.Touches) > 0 {
 			fmt.Fprintf(&b, " Change only: %s.", strings.Join(scope.Touches, ", "))
 		}
-		if merged := js.mergeable(t); merged != "" {
+		if merged := t.mergeable(out); merged != "" {
 			fmt.Fprintf(&b, " Not counted is what you have exactly as a task before yours left it, or as git itself merges those: %s. So merge those commits, by their names, and not the branches, which may have more by now.", merged)
 		}
 		b.WriteString("\n")
@@ -68,7 +67,7 @@ func (js *Jobs) Brief(t Task) string {
 		fmt.Fprintf(&b, "\nBefore it is done, another agent reviews what your branch %s has by then, so commit your work before you say that it is finished.\n", shellQuote(t.Worktree))
 	}
 	b.WriteString("\n")
-	if !js.AsksWhom(t).IsUser() {
+	if !j.asksWhom().IsUser() {
 		b.WriteString(questionsGo + "\n\n")
 	}
 	b.WriteString(endings)
@@ -81,8 +80,8 @@ const questionsGo = `Do not ask the user. A question that keeps you from going o
 const endings = `When it is finished, run: floe task done "REPORT"
 If you cannot go on, run: floe task stuck "WHY"`
 
-// Reminder is what floe types into an agent that rests with its task open.
-func (js *Jobs) Reminder(t Task) string {
+// reminder is what floe types into an agent that rests with its task open.
+func (t Task) reminder() string {
 	return fmt.Sprintf("[floe] Your task %q is still open. Go on with it if there is more to do; floe task show %s prints it.\n%s",
 		t.Name, shellQuote(t.Name), endings)
 }
@@ -116,14 +115,14 @@ func (f CheckFailure) printed() string {
 	return "The end of what it printed:\n> " + strings.ReplaceAll(f.Output, "\n", "\n> ") + "\n"
 }
 
-// Setback is what floe types into an agent whose task is not done, as its check failed.
-func (js *Jobs) Setback(t Task) string {
+// setback is what floe types into an agent whose task is not done, as its check failed.
+func (t Task) setback(out outside) string {
 	left := fmt.Sprintf("You have %d tries left.", t.TriesLeft())
 	if t.TriesLeft() == 1 {
 		left = "This is the last try: if the check fails again, the task stops."
 	}
 	if t.Failure.Scope {
-		return js.scopeSetback(t, left)
+		return t.scopeSetback(left, out)
 	}
 	if t.Failure.Review {
 		return t.reviewSetback(left)
@@ -135,10 +134,10 @@ Put that right and say again that the task is finished, and floe runs the check 
 %s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(), left, endings)
 }
 
-// Resumption is what floe types into an agent that is to go on after a turn that failed.
-func (js *Jobs) Resumption(t Task) string {
+// resumption is what floe types into an agent that is to go on after a turn that failed.
+func (t Task) resumption(out outside) string {
 	if t.Untold {
-		return js.Setback(t)
+		return t.setback(out)
 	}
 	return fmt.Sprintf("[floe] Your last turn failed before your task %q was finished. Go on with it where you left off; floe task show %s prints it.\n%s",
 		t.Name, shellQuote(t.Name), endings)
@@ -256,16 +255,15 @@ func plural(n int, one, more string) string {
 }
 
 // told is how a leader is told of a task: one of a job with a name need not be from it.
-func (js *Jobs) told(t Task) string {
-	job, _ := js.Job(t.Job)
-	if job.Name == "" {
+func (j *Job) told(t Task) string {
+	if j.Name == "" {
 		return fmt.Sprintf("The task %q you gave %s", t.Name, t.Agent.Name)
 	}
 	where := ""
 	if target := t.Agent.Target(); target != "" {
 		where = " in " + target
 	}
-	return fmt.Sprintf("The task %q%s, of the job %q,", t.Name, where, job.Name)
+	return fmt.Sprintf("The task %q%s, of the job %q,", t.Name, where, j.Name)
 }
 
 // Asked is a question that the agent of a task asks its leader.
@@ -279,9 +277,48 @@ func (js *Jobs) Ask(asked []Asked) string {
 	var b strings.Builder
 	for _, a := range asked {
 		fmt.Fprintf(&b, "%s waits for your answer. Its agent asks:\n%s\nTo answer, run: %s\n",
-			js.told(a.Task), quoted(a.Question.text(), "floe agent list --json"), a.Question.howToAnswer(a.Task.Agent.Target()))
+			js.jobOf(a.Task).told(a.Task), quoted(a.Question.text(), "floe agent list --json"), a.Question.howToAnswer(a.Task.Agent.Target()))
 	}
 	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, and do not guess. floe tells you of a question once.")
+	return b.String()
+}
+
+// tidings is what the job's leader is told of a task that is done, stuck or stopped.
+func (j *Job) tidings(t Task) string {
+	var b strings.Builder
+	more := "floe task show " + shellQuote(t.Name)
+	switch t.State {
+	case TaskDone:
+		fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", j.told(t), quoted(t.Report, more))
+		if t.Unreviewed() {
+			fmt.Fprintf(&b, "It was to be reviewed, and floe says of that: %s.\n", t.ReviewText())
+		}
+	case TaskStuck:
+		fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", j.told(t), quoted(t.Report, more), shellQuote(t.Agent.Target()))
+	default:
+		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t), strings.TrimSuffix(t.Report, "."))
+		if t.Failure.Failed() {
+			b.WriteString(t.Failure.printed())
+		}
+	}
+	return b.String()
+}
+
+// progress is what its leader is told of how far the job is, with news of its tasks.
+func (j *Job) progress(now time.Time) string {
+	var b strings.Builder
+	which := "tasks you gave"
+	if j.Name != "" {
+		which = fmt.Sprintf("tasks of the job %q", j.Name)
+	}
+	fmt.Fprintf(&b, "\n%d of the %d %s are done.", j.Done(), len(j.Tasks), which)
+	if j.Checking() {
+		b.WriteString(plural(j.checks(), " The job is once its check passes: floe runs that now, and tells you what comes of it.",
+			" The job is once its checks pass: floe runs them now, and tells you what comes of them."))
+	}
+	if grown := j.grown(now); grown != "" {
+		b.WriteString(" " + grown)
+	}
 	return b.String()
 }
 
@@ -301,22 +338,8 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job, now time.Tim
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		more := "floe task show " + shellQuote(t.Name)
-		switch t.State {
-		case TaskDone:
-			fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", js.told(t), quoted(t.Report, more))
-			if t.Unreviewed() {
-				fmt.Fprintf(&b, "It was to be reviewed, and floe says of that: %s.\n", t.ReviewText())
-			}
-		case TaskStuck:
-			fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", js.told(t), quoted(t.Report, more), shellQuote(t.Agent.Target()))
-		default:
-			fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", js.told(t), strings.TrimSuffix(t.Report, "."))
-			if t.Failure.Failed() {
-				b.WriteString(t.Failure.printed())
-			}
-		}
-		for _, o := range js.tasks {
+		b.WriteString(js.jobOf(t).tidings(t))
+		for _, o := range js.Tasks() {
 			if t.State != TaskDone && slices.Contains(o.After, t.ID) && o.State == TaskWaiting {
 				fmt.Fprintf(&b, "%q waits for it.\n", o.Name)
 			}
@@ -326,30 +349,18 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job, now time.Tim
 		b.WriteString("If a report leaves a question open, settle it if that is agreed already, or ask the user.\n")
 	}
 	if slices.ContainsFunc(news, func(t Task) bool {
-		job, _ := js.Job(t.Job)
-		return t.State == TaskDone && !job.AllDone()
+		return t.State == TaskDone && !js.jobOf(t).AllDone()
 	}) {
 		b.WriteString("Keep to your plan: a fix goes back to its author with floe task give, and whoever found the problem confirms it.\n")
 	}
-	for _, job := range js.List() {
+	for _, job := range js.jobs {
 		in := func(id JobID) bool { return slices.ContainsFunc(news, func(t Task) bool { return t.Job == id }) }
 		// Of the jobs without a name, which it cannot tell apart, only the newest.
-		later := slices.ContainsFunc(js.jobs, func(o Job) bool { return o.Name == "" && o.ID > job.ID && in(o.ID) })
+		later := slices.ContainsFunc(js.jobs, func(o *Job) bool { return o.Name == "" && o.ID > job.ID && in(o.ID) })
 		if !in(job.ID) || job.Name == "" && later || slices.ContainsFunc(finished, func(j Job) bool { return j.ID == job.ID }) {
 			continue
 		}
-		which := "tasks you gave"
-		if job.Name != "" {
-			which = fmt.Sprintf("tasks of the job %q", job.Name)
-		}
-		fmt.Fprintf(&b, "\n%d of the %d %s are done.", job.Done(), len(job.Tasks), which)
-		if job.Checking() {
-			b.WriteString(plural(job.checks(), " The job is once its check passes: floe runs that now, and tells you what comes of it.",
-				" The job is once its checks pass: floe runs them now, and tells you what comes of them."))
-		}
-		if grown := job.grown(now); grown != "" {
-			b.WriteString(" " + grown)
-		}
+		b.WriteString(job.progress(now))
 	}
 	for i, j := range finished {
 		if i > 0 || len(news) > 0 {
