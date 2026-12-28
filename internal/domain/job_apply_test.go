@@ -410,24 +410,39 @@ func TestATaskThatNeverBeganCanChange(t *testing.T) {
 	}
 }
 
-// heldByAFinding is the job of export with api given again to an agent, as its reviewer's
-// finding counted and it was stuck, and the file that the job is from.
-func heldByAFinding(t *testing.T, to func(Task) Party) (*jobsAt, JobSpec) {
+// stuckOverAFinding is the job of export with api stuck, as its reviewer's finding counted.
+func stuckOverAFinding(t *testing.T) (*jobsAt, Task) {
 	t.Helper()
 	js, api := found(t)
 	js.end(api.Agent.Pane, TaskStuck, "It is right as it is")
-	if _, err := js.Give(Task{Name: "api", Prompt: "build it", Agent: to(api)}, lead, nil, js.tick()); err != nil {
+	return js, js.named("api")
+}
+
+// heldByAFinding has that task given again to an agent in a folder, and returns the file
+// that the job is from as well. Where that is not its worktree, the user led the job then.
+func heldByAFinding(t *testing.T, to func(Task) (Party, string)) (*jobsAt, JobSpec) {
+	t.Helper()
+	js, api := stuckOverAFinding(t)
+	agent, dir := to(api)
+	giver := lead
+	if dir != api.Dir {
+		giver = Party{}
+	}
+	js.jobs[0].Leader = giver
+	if _, err := js.Give(Task{Name: "api", Prompt: "build it", Agent: agent, Dir: dir}, giver, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
+	js.jobs[0].Leader = lead
 	spec := export()
 	spec.Tasks[1].Review, spec.Tasks[1].Retry = []string{"claude", "--model", "x"}, Retry{}
 	return js, spec
 }
 
 func TestNoAgentChangesTheCheckOrReviewOfATaskThatAFindingHolds(t *testing.T) {
-	for who, to := range map[string]func(Task) Party{
-		"the same agent": func(api Task) Party { return api.Agent },
-		"another agent":  func(Task) Party { return server },
+	for who, to := range map[string]func(Task) (Party, string){
+		"the same agent":          func(api Task) (Party, string) { return api.Agent, api.Dir },
+		"another agent":           func(api Task) (Party, string) { return server, api.Dir },
+		"another agent elsewhere": func(Task) (Party, string) { return server, "" },
 	} {
 		for name, tc := range map[string]struct {
 			change func(*TaskSpec)
@@ -460,7 +475,7 @@ func TestNoAgentChangesTheCheckOrReviewOfATaskThatAFindingHolds(t *testing.T) {
 }
 
 func TestALeaderChangesAllElseOfATaskThatAFindingHolds(t *testing.T) {
-	js, spec := heldByAFinding(t, func(api Task) Party { return api.Agent })
+	js, spec := heldByAFinding(t, func(api Task) (Party, string) { return api.Agent, api.Dir })
 	spec.Tasks[1].Prompt, spec.Tasks[1].Retry, spec.Tasks[1].Agent = "build it with a header", Retry{Set: true, Times: 1}, []string{"pi"}
 	js.applies(spec, lead, false)
 	if got := js.named("api"); got.Prompt != "build it with a header" || got.Retry.Max() != 1 || got.Command[0] != "pi" || got.Check != "go test" || len(got.Review) == 0 {
@@ -559,5 +574,70 @@ func TestDroppedWorkCountsAsBegunIfFloeNoLongerKnows(t *testing.T) {
 		if _, err := js.Plan(spec, Party{}, false); err == nil || !strings.Contains(err.Error(), "the job's work has begun") {
 			t.Errorf("%s: got %v", name, err)
 		}
+	}
+}
+
+func TestNoAgentGivesATaskThatAFindingHoldsToAnAgentElsewhere(t *testing.T) {
+	for name, dir := range map[string]string{
+		"in a folder that floe does not know":            "",
+		"in another folder":                              "/home",
+		"in a folder whose name only begins as that one": "/src-worktrees",
+	} {
+		t.Run(name, func(t *testing.T) {
+			js, _ := stuckOverAFinding(t)
+			before := js.List()
+			js.refused(`the task "api", and no reviewer has passed it since, so no agent can have it done outside its worktree csv-api, in /src, and floe does not know that the agent in server works there: give it to an agent there`,
+				Task{Name: "api", Prompt: "x", Agent: server, Dir: dir}, lead, "")
+			if after := js.List(); !reflect.DeepEqual(before, after) {
+				t.Errorf("it changed something:\n%+v\n%+v", before, after)
+			}
+
+			// The user may, in a job that is theirs.
+			js.jobs[0].Leader = Party{}
+			if got, err := js.Give(Task{Name: "api", Prompt: "x", Agent: server, Dir: dir}, Party{}, nil, js.tick()); err != nil || got.Agent != server || got.Past.Times != 1 {
+				t.Errorf("the user was refused: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestATaskThatAFindingHoldsIsReviewedWhoeverInItsWorktreeGetsIt(t *testing.T) {
+	for name, to := range map[string]func(js *jobsAt, api Task) Task{
+		"its own agent":             func(_ *jobsAt, api Task) Task { return Task{Agent: api.Agent} },
+		"another in that folder":    func(_ *jobsAt, api Task) Task { return Task{Agent: server, Dir: api.Dir} },
+		"another in a folder below": func(_ *jobsAt, api Task) Task { return Task{Agent: server, Dir: api.Dir + "/api"} },
+		"another that has a task there": func(js *jobsAt, api Task) Task {
+			js.tasks = append(js.tasks, Task{ID: 90, Name: "more", Job: api.Job, Agent: server, State: TaskDone, Worktree: api.Worktree, Dir: api.Dir})
+			return Task{Agent: server}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js, api := stuckOverAFinding(t)
+			give := to(js, api)
+			give.Name, give.Prompt = "api", "build it"
+			again, err := js.Give(give, lead, nil, js.tick())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.Worktree != "csv-api" || again.Dir != api.Dir || again.Base != api.Base || again.Finder != critic {
+				t.Fatalf("got %+v", again)
+			}
+			js.Begin(again.ID, js.tick())
+			js.says(again.Agent.Pane, "as it was")
+			js.checksOut()
+			js.again("c2")
+			if got := js.named("api"); got.State != TaskReviewing || got.Round.Reviewer != critic {
+				t.Errorf("got %+v", got)
+			}
+		})
+	}
+}
+
+func TestATaskThatNoFindingHoldsGoesToAnyAgent(t *testing.T) {
+	js, api := reviewing(t)
+	js.opened("c1", critic)
+	js.Stop(api.ID, "it was interrupted", js.tick())
+	if again := js.give("api", server, ""); again.Agent != server || again.Worktree != "" || len(again.Review) == 0 {
+		t.Errorf("got %+v", again)
 	}
 }

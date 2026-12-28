@@ -397,6 +397,12 @@ what is `frozen`, and its `decisions`.
   reviewer passes the task, no agent can change those two, also not in a task that was given again and has yet to
   begin. floe refuses all of the file, names the task and says to put them back. You can still change them, by
   applying the file yourself. The rest of such a task, such as its `prompt` and `retry`, stays its leader's to change.
+  Nor can an agent give such a task again to an agent outside its worktree, where no reviewer would see what becomes
+  of the finding: `floe task give` refuses that, and names the task and the worktree. Its own agent can have it, and any
+  other of which floe knows that it works there, by the folder that it is in or a task that it has there. You are not
+  refused, but in a job that an agent leads, what you give under that name is a task of your own, and the job's stays as it is.
+  This does not hold a task up for good: one whose reviewer is [lost](#review) or that floe cannot review is still done as
+  `not reviewed`, and the proof has it as failed.
 - **The checks of such a job run with your environment**, the one of your last apply, also after an agent
   has applied the file since. Its `PATH` could have another `make`.
 

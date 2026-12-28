@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -361,7 +362,13 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	t.Job = js.home(giver, old)
 	job, _ := js.Job(t.Job)
 	if replaces && job.Name != "" {
-		t.keepFrom(old)
+		stays := t.Agent.Pane == old.Agent.Pane
+		if !stays && old.Reviews.Unanswered() {
+			if stays = js.isIn(t, old); !stays && !giver.IsUser() {
+				return Task{}, heldElsewhere(t, old)
+			}
+		}
+		t.keepFrom(old, stays)
 	}
 	if replaces {
 		t.inherit(old)
@@ -397,8 +404,31 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	return t, nil
 }
 
+// isIn reports whether floe knows that the agent of t works in the worktree of old: by the
+// folder that it is in, or by a task that it has there.
+func (js *Jobs) isIn(t, old Task) bool {
+	if old.Worktree == "" || old.Dir == "" {
+		return false
+	}
+	return t.Dir == old.Dir || strings.HasPrefix(t.Dir, old.Dir+"/") || slices.ContainsFunc(js.tasks, func(o Task) bool {
+		return o.Agent.Pane != 0 && o.Agent.Pane == t.Agent.Pane && o.Worktree == old.Worktree && o.Dir == old.Dir
+	})
+}
+
+// heldElsewhere refuses to have an agent outside the worktree of old go on with it, as a
+// finding holds that: nobody could review there what becomes of the finding.
+func heldElsewhere(t, old Task) error {
+	where := "its worktree"
+	if old.Worktree != "" && old.Dir != "" {
+		where = fmt.Sprintf("its worktree %s, in %s", old.Worktree, old.Dir)
+	}
+	return fmt.Errorf("a finding counted against the task %q, and no reviewer has passed it since, so no agent can have it done outside %s, and floe does not know that the agent in %s works there: give it to an agent there, such as its own. Or ask the user to give it, in a window without an agent, which makes it a task of their own and leaves this one as it is",
+		old.Name, where, t.Agent.Name)
+}
+
 // keepFrom has a task that takes the place of old still be the one that a job file has.
-func (t *Task) keepFrom(old Task) {
+// stays is set if its agent goes on in the folder of old.
+func (t *Task) keepFrom(old Task, stays bool) {
 	t.Check, t.Retry = old.Check, old.Retry
 	t.Review, t.ReviewArgs = old.Review, old.ReviewArgs
 	if filed := cmp.Or(old.Filed, old.Prompt); filed != t.Prompt {
@@ -409,7 +439,7 @@ func (t *Task) keepFrom(old Task) {
 	}
 	// Whoever gets it may change what it might, and no more.
 	t.Touches = old.Touches
-	if t.Agent.Pane == old.Agent.Pane {
+	if stays {
 		t.Command, t.Worktree, t.Dir = old.Command, old.Worktree, old.Dir
 		// It goes on where old left off, so what both changed counts.
 		t.Base, t.First = old.Base, old.First
