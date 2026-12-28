@@ -566,8 +566,7 @@ adds only what is a matter of showing. The UI never sees the model:
   scripts and the service alone.
 
 The watcher also finds the git branch an agent works on: it looks up the
-agent process's directory every few seconds, on a goroutine of its own since on
-macOS that takes `lsof`, which can hang, and reads the repository's `HEAD` on every look, so a checkout
+agent process's directory every few seconds, on a goroutine of its own, and reads the repository's `HEAD` on every look, so a checkout
 shows at once (`adapter/terminal/git.go`). An agent can move, as into a
 worktree, without its process moving, so the directory its hooks name wins
 (`PaneHost.SetAgentDir`) until it exits. It rides on `NoticeAgent` as
