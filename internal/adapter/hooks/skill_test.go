@@ -21,6 +21,17 @@ func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
 	}
 }
 
+func TestTheSkillHasALeaderShowTheProof(t *testing.T) {
+	t.Parallel()
+	if !bytes.Contains(skillText, []byte("`floe job proof NAME --markdown`")) {
+		t.Error("the skill does not name the command")
+	}
+	// A fence that the agent writes itself ends early at backticks in a criterion.
+	if bytes.Contains(skillText, []byte("`floe job proof NAME`")) {
+		t.Error("the skill has a leader show the proof without the fence that floe makes")
+	}
+}
+
 // Some agents show only the start of a description, Kimi Code the least with
 // 250 characters, and choose by it whether to read the skill.
 func TestTheSkillSaysEarlyWhenToUseIt(t *testing.T) {

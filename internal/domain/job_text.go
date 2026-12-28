@@ -178,8 +178,16 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		b.WriteString("\n" + settled + "The agent of each task is told them too.\n")
 	}
 	b.WriteString(`
-Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Hold to the plan: a fix goes back to its author, and what the goal does not ask for goes in your report, for the user to decide. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
+Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Hold to the plan: a fix goes back to its author, and what the goal does not ask for goes in your report, for the user to decide. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here. `)
+	b.WriteString(j.showProof())
 	return b.String()
+}
+
+// showProof has a leader bring the user the job's proof apart from its own account, as
+// only what floe itself words can be taken for what floe saw. It is the Markdown form in
+// the report too: a fence that an agent writes can end early at backticks in a criterion.
+func (j Job) showProof() string {
+	return fmt.Sprintf("In that report, and in the pull request if you open one, show what floe job proof %s --markdown prints, as floe prints it, with your own judgment beside it and not in it.", shellQuote(j.Name))
 }
 
 // told is a criterion in a line: what it says, and the check that shows it.
@@ -215,9 +223,9 @@ func (j Job) CheckReport() string {
 func (j Job) Outcome() string {
 	if j.FailedCheck() {
 		return fmt.Sprintf(`All tasks of the job %q are done, but %s
-The job is not done until %s. Decide what to do: give the fix to the agent whose work it is, with floe task give, or correct the check in the job's file if that is what is wrong, and run floe job apply again. floe then runs %s again, once all tasks are done. The job's goal is:
+The job is not done until %s. Decide what to do: give the fix to the agent whose work it is, with floe task give, or correct the check in the job's file if that is what is wrong, and run floe job apply again. floe then runs %s again, once all tasks are done. If you leave it failed, tell the user and show what floe job proof %s --markdown prints, as floe prints it. The job's goal is:
 %s`,
-			j.Name, j.CheckReport(), plural(j.checks(), "its check passes", "all of its checks pass"), plural(j.checks(), "it", "them"), j.Goal)
+			j.Name, j.CheckReport(), plural(j.checks(), "its check passes", "all of its checks pass"), plural(j.checks(), "it", "them"), shellQuote(j.Name), j.Goal)
 	}
 	passed := ""
 	if j.HasChecks() && j.checked() && j.CheckID != 0 {
@@ -233,8 +241,8 @@ The job is not done until %s. Decide what to do: give the fix to the agent whose
 	}
 	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d%s. Its goal is:
 %s%s
-Judge whether that is met, and report to the user. Only what the goal lacks gets a task, under a new name in the job's file. Name what else you would do in your report: the user decides.`,
-		j.Name, j.Done(), len(j.Tasks), passed, j.Goal, judge)
+Judge whether that is met, and report to the user. %s Only what the goal lacks gets a task, under a new name in the job's file. Name what else you would do in your report: the user decides.`,
+		j.Name, j.Done(), len(j.Tasks), passed, j.Goal, judge, j.showProof())
 }
 
 // checks counts the criteria that a check shows.

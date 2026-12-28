@@ -78,6 +78,20 @@ Commands:
         report, once the job has had more tasks than it began with.
         floe goes by the window that a command is run from: "Set by the
         user" is what was applied from a window without an agent
+  proof JOB [--markdown]
+        print the proof of a job, the short form of its receipt to show when
+        the job is over: how much of what it is held to floe saw itself, and
+        then each criterion and task. "shown" is what has a check that floe
+        ran and that passed, and it says whether that failed before the
+        work. The check of a task ran when that was done, and not again at
+        the end. A task must also have been passed by its reviewer, if it
+        has one or ever had a finding that counted, and have kept to what it
+        may change. What has no check is "on someone's
+        word", and what "failed", is "not done" or was "dropped" is never
+        counted as shown. A job that is not over has one too, which says so.
+        --markdown prints it as a block of code for a pull request or a
+        leader's report, in which nothing that someone wrote in the job can
+        act as Markdown
   output JOB [CRITERION] [--before] [--task TASK [--finding N]]
         print all that a check printed when it last ran: the job's own
         check, that of CRITERION, or that of TASK. --before is the run
@@ -177,6 +191,7 @@ func (a *App) runJob(args []string) error {
 		"apply":  a.applyJob,
 		"list":   a.listJobs,
 		"show":   a.showJob,
+		"proof":  a.proveJob,
 		"output": a.jobOutput,
 		"wait": func(args []string) error {
 			return a.wait("job", args, func(name string, from domain.PaneID) domain.Command {
@@ -466,8 +481,6 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	return printTasks(w, tasksOf([]domain.Job{j}), all, now)
 }
 
-// printReceipt prints what floe itself knows of how a job went, in the form that
-// domain.Job.Receipt gives it, with times as they are here.
 // printHeld prints what a job is held to and how far it is, for whoever applied it. Its
 // receipt is longer, and what floe job show prints.
 func printHeld(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
@@ -542,10 +555,16 @@ func printCriteria(w io.Writer, j domain.Job) {
 	}
 }
 
-func printReceipt(w io.Writer, j domain.Job) {
-	for _, l := range j.Receipt(time.Local) {
-		fmt.Fprintln(w, strings.TrimRight(strings.Repeat("  ", l.Indent)+l.Text, " "))
+// printReceipt prints what floe itself knows of how a job went, in the form that
+// domain.Job.Receipt gives it, with times as they are here.
+func printReceipt(w io.Writer, j domain.Job) { fmt.Fprint(w, receiptText(j.Receipt(time.Local))) }
+
+func receiptText(lines []domain.ReceiptLine) string {
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString(strings.TrimRight(strings.Repeat("  ", l.Indent)+l.Text, " ") + "\n")
 	}
+	return b.String()
 }
 
 // decisionsText lists what a job has as settled, below a title, or is "" if nothing is.

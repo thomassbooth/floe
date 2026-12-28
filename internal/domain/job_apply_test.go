@@ -299,9 +299,24 @@ func TestALeaderIsToldOnceThatItsJobIsDone(t *testing.T) {
 	if !strings.HasPrefix(told, `[floe] All tasks of the job "csv-export" are done, 2 of 2, and its check passed. Its goal is:`+"\nPeople can download any report\n") {
 		t.Errorf("after the last:\n%s", told)
 	}
+	if !strings.Contains(told, "report to the user. "+showsProof+" Only what the goal lacks") {
+		t.Errorf("it is not told to show the proof:\n%s", told)
+	}
 	js.Tell(js.List()[0])
 	if len(js.Finished(lead.Pane)) != 0 || js.Open() {
 		t.Error("it would be told again")
+	}
+}
+
+// showsProof is what the leader of csv-export is told of its proof.
+const showsProof = "In that report, and in the pull request if you open one, show what floe job proof csv-export --markdown prints, as floe prints it, with your own judgment beside it and not in it."
+
+func TestALeaderIsToldTheProofOfAJobByANameThatAShellTakes(t *testing.T) {
+	j := Job{Name: "csv export", Goal: "x"}
+	for _, told := range []string{j.Charge(Party{}), j.Outcome()} {
+		if !strings.Contains(told, "floe job proof 'csv export' --markdown") {
+			t.Errorf("got:\n%s", told)
+		}
 	}
 }
 
@@ -310,13 +325,13 @@ func TestWhatALeaderIsOpenedWith(t *testing.T) {
 	spec := export()
 	spec.Leader = []string{"claude"}
 	charge := js.applies(spec, Party{}, false).Charge(Party{})
-	for _, want := range []string{`You lead the job "csv-export". Its goal is:`, "- button, after api\n- api\n", "floe job show csv-export"} {
+	for _, want := range []string{`You lead the job "csv-export". Its goal is:`, "- button, after api\n- api\n", "floe job show csv-export", "report to the user, here. " + showsProof} {
 		if !strings.Contains(charge, want) {
 			t.Errorf("no %q in:\n%s", want, charge)
 		}
 	}
 	unplanned := Job{Name: "csv-export", Goal: "x"}.Charge(lead)
-	for _, want := range []string{"floe job apply FILE", "file is .floe/jobs/csv-export.yaml at the root", "the agent in export began and not the user"} {
+	for _, want := range []string{"floe job apply FILE", "file is .floe/jobs/csv-export.yaml at the root", "the agent in export began and not the user", showsProof} {
 		if !strings.Contains(unplanned, want) {
 			t.Errorf("no %q in:\n%s", want, unplanned)
 		}
