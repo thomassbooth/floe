@@ -736,3 +736,23 @@ func TestNothingThatGitReadsFromIsLeftWhereOthersCanWrite(t *testing.T) {
 		t.Fatalf("left behind: %v %v", left, err)
 	}
 }
+
+func TestGitSaysWhatDiffersFromTheCommitThatTheWorkBeganFromToo(t *testing.T) {
+	dir, first := project(t)
+	write(t, dir, "api/handler.go", "package api\n")
+	commit(t, dir, "the task before")
+	g := NewGit()
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeHead, Dir: dir})
+	began := take(t, g).Head
+	write(t, dir, "docs/api.md", "# api\n")
+	g.Start(domain.TreeRequest{ID: 2, Kind: domain.TreeChanges, Dir: dir, Commit: began, First: first})
+	got := take(t, g)
+	if got.Err != "" || !slices.Equal(got.Paths, []string{"docs/api.md"}) || !slices.Equal(got.FirstPaths, []string{"api/handler.go", "docs/api.md"}) {
+		t.Fatalf("got %+v", got)
+	}
+	g.Start(domain.TreeRequest{ID: 3, Kind: domain.TreeChanges, Dir: dir, Commit: began, First: "0000000000000000000000000000000000000000"})
+	if got := take(t, g); got.Err == "" {
+		t.Fatalf("with a commit that is not there: %+v", got)
+	}
+}

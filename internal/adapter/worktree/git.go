@@ -88,5 +88,13 @@ func answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 		return out
 	}
 	out.Head, out.Branch, out.Paths, out.Links = l.Head, l.Branch, l.Paths, l.Links
+	if r.First != "" {
+		first, err := List(ctx, r.Dir, r.Repo, r.First)
+		if err != nil {
+			out.Err = err.Error()
+			return out
+		}
+		out.FirstPaths = first.Paths
+	}
 	return out
 }

@@ -59,6 +59,15 @@ type Job struct {
 	// Frozen are globs for what none of its tasks may change in its worktree. They are
 	// never changed in place either.
 	Frozen []string
+	// Decisions are what was settled before the work, which each of its agents is told.
+	// They are never changed in place either.
+	Decisions []string
+	// Authors says who last set Criteria, Frozen and Decisions.
+	Authors Authors
+	// Bases are the commits that the work began from in the worktrees of tasks which
+	// were dropped, so that what is frozen still holds for a task that comes to one.
+	// They are never changed in place either.
+	Bases []TreeBase
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
@@ -308,8 +317,16 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 		}
 	}
 	t.Job = js.home(giver, old)
-	if job, _ := js.Job(t.Job); replaces && job.Name != "" {
+	job, _ := js.Job(t.Job)
+	if replaces && job.Name != "" {
 		t.keepFrom(old)
+	}
+	if err := js.hold(&t, giver); err != nil {
+		// A job that home began for it has no other task.
+		if len(job.Tasks) == 0 && job.Name == "" {
+			js.removeJob(job.ID)
+		}
+		return Task{}, err
 	}
 	js.lastTask++
 	t.ID, t.State, t.Since, t.Begun = js.lastTask, TaskWaiting, now, time.Time{}
@@ -338,10 +355,61 @@ func (t *Task) keepFrom(old Task) {
 	if len(t.After) == 0 {
 		t.After = old.After
 	}
+	// Whoever gets it may change what it might, and no more.
+	t.Touches = old.Touches
 	if t.Agent.Pane == old.Agent.Pane {
 		t.Command, t.Worktree, t.Dir = old.Command, old.Worktree, old.Dir
 		// It goes on where old left off, so what both changed counts.
-		t.Touches, t.Base = old.Touches, old.Base
+		t.Base, t.First = old.Base, old.First
+	}
+}
+
+// hold has a task that is given by hand be held to what limits the worktree that its
+// agent works in, or says why it cannot be. What is frozen follows the worktree, whatever
+// job the task joins, and is told against the commit that the work there began from.
+// A task without touches of its own goes on with the task that is there: from where
+// that began, and with its touches. One with its own begins anew. floe can tell what a
+// task changed only in a worktree, so an agent cannot give one that is limited to an
+// agent that floe knows no worktree of. The user's own is then held to nothing.
+func (js *Jobs) hold(t *Task, giver Party) error {
+	jobs := js.List()
+	if t.Worktree == "" {
+		js.settle(t, jobs)
+	}
+	scope := ScopeIn(*t, jobs)
+	if giver.IsUser() || t.Worktree != "" || !scope.Limits() {
+		return nil
+	}
+	why := "its job has frozen paths"
+	if len(scope.Frozen) == 0 {
+		why = "it may change only what its touches name"
+	}
+	return fmt.Errorf("the task %q cannot go to the agent in %s: %s, and floe can tell what a task changed only in a git worktree of its own, and knows of none that this agent works in. Add the task to the job's file with worktree: BRANCH and apply that, or give it to an agent whose task has a worktree",
+		t.Name, t.Agent.Name, why)
+}
+
+// settle puts a task that is given by hand in the worktree which its agent works in, if
+// anything limits that: where the newest task of that agent is, or one in the same
+// folder, or where a task that was dropped worked in that folder. Of those no agent is kept.
+func (js *Jobs) settle(t *Task, jobs []Job) {
+	for _, o := range slices.Backward(js.tasks) {
+		same := o.Agent.Pane != 0 && o.Agent.Pane == t.Agent.Pane || o.Dir != "" && o.Dir == t.Dir
+		if !same || o.Worktree == "" || !ScopeIn(o, jobs).Limits() {
+			continue
+		}
+		t.Command, t.Worktree, t.Dir, t.First = o.Command, o.Worktree, o.Dir, o.first()
+		if len(t.Touches) == 0 {
+			t.Touches, t.Base, t.First = o.Touches, o.Base, o.First
+		}
+		return
+	}
+	for _, j := range slices.Backward(jobs) {
+		for _, b := range slices.Backward(j.Bases) {
+			if len(j.Frozen) > 0 && b.Dir != "" && b.Dir == t.Dir {
+				t.Worktree, t.First = b.Worktree, b.Base
+				return
+			}
+		}
 	}
 }
 
@@ -708,6 +776,12 @@ func (js *Jobs) Drop(name string, from Party) (Task, error) {
 // remove forgets a task, and with it a job that was nothing but its tasks.
 func (js *Jobs) remove(id TaskID) {
 	t, _ := js.Task(id)
+	if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 && t.Worktree != "" && t.first() != "" {
+		kept := TreeBase{Worktree: t.Worktree, Dir: t.Dir, Base: t.first()}
+		if j := &js.jobs[i]; j.Name != "" && !slices.Contains(j.Bases, kept) {
+			j.Bases = append(slices.Clone(j.Bases), kept)
+		}
+	}
 	js.tasks = slices.DeleteFunc(js.tasks, func(t Task) bool { return t.ID == id })
 	if j, ok := js.Job(t.Job); ok && j.Name == "" && len(j.Tasks) == 0 {
 		js.removeJob(j.ID)
@@ -770,6 +844,9 @@ func (js *Jobs) DropJob(name string, from Party) (Job, error) {
 	}
 	if !from.IsUser() && !js.sameParty(j.Leader, from) {
 		return Job{}, fmt.Errorf("only its leader or the user can drop the job %q", name)
+	}
+	if !from.IsUser() && j.Guarded() {
+		return Job{}, fmt.Errorf("what the job %q is held to is not an agent's to change, so only the user can drop it, as an agent could begin it again with less: ask the user to run floe job drop %s themselves. floe task drop still forgets a task of it", name, shellQuote(name))
 	}
 	if from.IsUser() && slices.ContainsFunc(js.jobs, func(o Job) bool {
 		return j.Name == "" && o.Name == "" && o.Title() == name && o.Leader != j.Leader

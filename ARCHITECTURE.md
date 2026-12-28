@@ -946,6 +946,37 @@ the end of a turn said, so it holds for any harness.
   back is not seen. A check on files the agent cannot write, such as a scratch checkout, would close that. Requests are numbered with the checks, so that what comes of an old one
   is not taken for another's. Whether the job's folder is in git at all is asked by the client, which has `jobfile.Place`
   say the line.
+- What a job is held to is the user's to change once the job is there, and that rule is the domain's too
+  (`domain/authority.go`). `Job.Authors` says who last set its criteria, what is frozen and its `Decisions`, the user or
+  an agent, and is saved with the job. `Jobs.Plan` refuses a spec from an agent that has any of the three otherwise
+  than the job, or where the job has none (`Job.overreach`), its leader and one that takes the job over included. A spec
+  that leaves one out says nothing of it. `JobPlan.Sets` is whose each becomes, and `Adopted` what the user makes
+  their own unchanged, by applying what an agent wrote. `Jobs.DropJob` refuses an agent a job that is `Guarded`, of
+  which any is not an agent's own, as it could begin the job again with less. A job from before this was kept has
+  `NoAuthor` for what it has: floe says of that neither that the user set it nor that an agent did, and guards it.
+- What is frozen follows the worktree, not the job or a task's name. `Jobs.Scope` (`ScopeIn`, which the commands
+  use too) adds what every job has frozen that has or had a task in the task's worktree (`Job.worksIn`), and
+  keeps which job that was (`Scope.Others`), for the texts. A task has two commits. `Base` is where it began
+  itself, and `First` where the work in its worktree began, if a task was there before it: `Jobs.Apply` sets that
+  from the task there or from `Job.Bases`, which keeps it for tasks that were dropped (`Jobs.footing`), and
+  `Jobs.Plan` refuses the task if it is not known. Such a task is grounded anew, and floe asks git for what
+  differs from both commits (`TreeRequest.First`, `TreeResult.FirstPaths`). `Scope.BreachSince` holds what is
+  frozen against `First`, whoever changed it, and what the task touches only against `Base`, so that a second task
+  is not charged with the work of the first. `Jobs.hold` has a task that is given by hand, by anyone and into
+  any job, go on in the worktree that its agent works in if something limits that (`Jobs.settle`): that of the
+  agent's newest task, by pane or folder, with its commits and its `Touches`, or that of a dropped task in the
+  agent's folder, as `Bases` keeps no agent. It refuses an agent a limited task for an agent without a
+  worktree. All of this ends when the job is dropped, which for a guarded one is the user's to do. What it does
+  not close is a new branch made from one where something frozen was changed: nothing is compared with a commit
+  of the job.
+- Who applies is what `jobService.giver` says, as for every command about jobs: the agent in the pane that the
+  command names, if one runs there, and else the user. The pane is the client's word, from `FLOE_PANE`. The server
+  does not know which process is at the other end of its socket, so an agent that runs floe without that variable,
+  or types into a shell, passes for the user, and `Authors` then says that the user set it. The rule keeps an agent from weakening a gate in passing, not one that
+  sets out to deceive: agents run as the user. The checks of a `Guarded` job keep the environment of the user's
+  apply (`jobService.apply`), so that no agent's `PATH` decides what `make` is.
+- Decisions are typed where the goal is: `Jobs.Brief` has them for each task and `Job.Charge` for a leader that is
+  opened (`Job.settled`). One that takes a job over reads them in what `floe job apply` prints.
 - `Task.Tries` counts what failed against `Retry`, in `Task.tryAgain`. After a failure the task is at work again with
   `Untold` set, until floe has typed `Task.Setback` to its agent.
 - A failed turn counts too, for a task of a job with a name (`Jobs.TurnFailed`, in `domain/retry.go`). By its

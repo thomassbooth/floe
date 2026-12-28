@@ -37,6 +37,9 @@ func (js *Jobs) Brief(t Task) string {
 	if job.Goal != "" {
 		fmt.Fprintf(&b, "\nIt is part of the job %q, whose goal is:\n%s\n", job.Title(), job.Goal)
 	}
+	if settled := job.settled(); settled != "" {
+		b.WriteString("\n" + settled)
+	}
 	for _, id := range t.After {
 		first, ok := js.Task(id)
 		if !ok {
@@ -47,7 +50,7 @@ func (js *Jobs) Brief(t Task) string {
 	if scope := js.Scope(t); t.Worktree != "" && scope.Limits() {
 		b.WriteString("\nOnce you say that it is finished, floe looks at what changed in your worktree since now, committed or not.")
 		if len(scope.Frozen) > 0 {
-			fmt.Fprintf(&b, " These are frozen, so leave them as they are: %s.", strings.Join(scope.Frozen, ", "))
+			fmt.Fprintf(&b, " These are frozen, so leave them as they are: %s.", scope.FrozenText())
 		}
 		if len(scope.Touches) > 0 {
 			fmt.Fprintf(&b, " Change only: %s.", strings.Join(scope.Touches, ", "))
@@ -155,6 +158,9 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		for _, c := range j.Criteria {
 			b.WriteString("- " + c.told() + "\n")
 		}
+	}
+	if settled := j.settled(); settled != "" {
+		b.WriteString("\n" + settled + "The agent of each task is told them too.\n")
 	}
 	b.WriteString(`
 Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Add tasks as reports come in: the plan is only a start. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)

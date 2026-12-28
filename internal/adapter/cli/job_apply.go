@@ -166,9 +166,9 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	if err := source.keep(saveAs); err != nil {
 		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
 	}
-	remarks(os.Stderr, *r.Plan, before, r.Jobs[0])
-	fmt.Println(applied(r.Jobs[0], *r.Plan))
 	jobs, err := c.jobs()
+	remarks(os.Stderr, *r.Plan, before, jobs, r.Jobs[0])
+	fmt.Println(applied(r.Jobs[0], *r.Plan))
 	if err != nil {
 		return err
 	}
@@ -310,7 +310,7 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 	switch {
 	case plan.Job == 0:
 		return fmt.Sprintf("The job %q has begun.", name)
-	case plan.Recheck && !plan.Reworded && !plan.Refrozen && !plan.Leader && !plan.Lead:
+	case plan.Recheck && !plan.Reworded && !plan.Refrozen && !plan.Decided && len(plan.Adopted) == 0 && !plan.Leader && !plan.Lead:
 		return fmt.Sprintf("All tasks of the job %q are done already, and nothing in the file is new: floe runs the job's check again. To run all of it again from the start, drop it first: floe job drop %q", name, name)
 	case !plan.Changes() && j.AllDone():
 		return fmt.Sprintf("The job %q is done already, and nothing in the file is new. To run it again from the start, drop it first: floe job drop %q", name, name)
@@ -330,6 +330,12 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 	if plan.Refrozen {
 		did = append(did, "changed what is frozen")
 	}
+	if plan.Decided {
+		did = append(did, "changed what is settled")
+	}
+	if len(plan.Adopted) > 0 {
+		did = append(did, "set by you from now on: "+strings.Join(plan.Adopted, ", "))
+	}
 	if plan.Leader {
 		did = append(did, "opened its leader")
 	}
@@ -343,8 +349,8 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 }
 
 // remarks says what whoever applied a file may not expect. before has the job as it
-// was, if there was one, and now as it is.
-func remarks(w io.Writer, plan domain.JobPlan, before []domain.Job, now domain.Job) {
+// was, if there was one, now as it is, and all every job there is now.
+func remarks(w io.Writer, plan domain.JobPlan, before, all []domain.Job, now domain.Job) {
 	if now.Orphaned() {
 		fmt.Fprintf(w, "floe: the window of the job's leader has closed, so its news is for you. An agent that applies the file with --lead takes over, or floe job drop %q lets you begin it again\n", now.Name)
 	}
@@ -359,6 +365,15 @@ func remarks(w io.Writer, plan domain.JobPlan, before []domain.Job, now domain.J
 	}
 	if unheld := now.Unheld(); len(unheld) > 0 {
 		fmt.Fprintf(w, "floe: not held to what is frozen, as floe does not know what their worktrees were like when they began: %s. To hold one to it, give it again in a worktree with nothing uncommitted\n", strings.Join(unheld, ", "))
+	}
+	for _, t := range now.Tasks {
+		if others := domain.ScopeIn(t, all).Others; len(others) > 0 && (plan.Job == 0 || slices.Contains(plan.Added, t.Name)) {
+			var whose []string
+			for _, o := range others {
+				whose = append(whose, fmt.Sprintf("%s by the job %q", strings.Join(o.Globs, ", "), o.Job))
+			}
+			fmt.Fprintf(w, "floe: the task %q works in the worktree %s, where a task of another job works or did, so what that job froze holds for it too: %s. It is told so. floe job drop of that job ends it\n", t.Name, t.Worktree, strings.Join(whose, "; "))
+		}
 	}
 	if len(plan.Left) > 0 {
 		fmt.Fprintf(w, "floe: not in the file any more, but still part of the job: %s. floe task drop forgets one\n", strings.Join(plan.Left, ", "))

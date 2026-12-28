@@ -69,7 +69,7 @@ func TestWhatWaitsToBeTriedAgainIsPrintedWithWhen(t *testing.T) {
 	if err := printJobs(&out, []domain.Job{job}, now.Add(90*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	out.WriteString(taskText(jobTask{api, job}, "", now.Add(time.Hour)))
+	out.WriteString(taskText(jobTask{api, job, domain.ScopeIn(api, []domain.Job{job})}, "", now.Add(time.Hour)))
 	for _, want := range []string{"csv-export: retrying in 2m, 0 of 1", "api   api    -       retrying in 2m  0s", "0 of 1  retrying in 30s", "api: retrying soon, as its turn failed: overloaded\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in:\n%s", want, out.String())

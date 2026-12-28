@@ -23,6 +23,8 @@ func TestJobsRoundTrip(t *testing.T) {
 				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		}},
 		{ID: 3, Name: "csv-export", Goal: "Export any report", Told: true, Dir: "/src", Frozen: []string{"e2e/**", "Makefile"},
+			Decisions: []string{"CSV, not Excel", "Dates are\nin UTC"}, Authors: domain.Authors{Criteria: domain.ByUser, Frozen: domain.ByUser, Decisions: domain.ByAgent},
+			Bases: []domain.TreeBase{{Worktree: "csv-api", Dir: "/src-worktrees/csv-api", Base: "decaf"}},
 			Criteria: []domain.Criterion{
 				{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: domain.BeforeFails}, State: domain.CheckOver},
 				{CriterionSpec: domain.CriterionSpec{Name: "tests", Check: "make test", Before: domain.BeforePasses}, State: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}},
@@ -31,7 +33,7 @@ func TestJobsRoundTrip(t *testing.T) {
 				{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
 					Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
 					Tries: 2, Failure: domain.CheckFailure{How: "as it changed what it may not", Output: "e2e/a (frozen)", Scope: true},
-					Touches: []string{"api/**"}, Base: "c0ffee",
+					Touches: []string{"api/**"}, Base: "c0ffee", First: "decaf",
 					// Its window has closed, and its number may be another's by now.
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},
@@ -97,6 +99,10 @@ func TestTheOneCheckOfAnOlderFloeIsACriterionWithoutAName(t *testing.T) {
 	}}
 	if err != nil || len(loaded) != 1 || !reflect.DeepEqual(loaded[0].Criteria, want) || !loaded[0].FailedCheck() {
 		t.Fatalf("got %+v, %v", loaded, err)
+	}
+	// Nobody kept who set it then, so floe does not say who did, and no agent may be rid of it.
+	if loaded[0].Authors != (domain.Authors{}) || !loaded[0].Guarded() {
+		t.Fatalf("it is whose: %+v", loaded[0].Authors)
 	}
 	if err := f.Save(loaded); err != nil {
 		t.Fatal(err)

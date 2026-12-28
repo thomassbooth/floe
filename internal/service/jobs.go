@@ -404,6 +404,10 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 			c := &jobs[i].Criteria[k]
 			c.Failure.Output = endOf(c.Failure.Output)
 		}
+		jobs[i].Decisions = slices.Clone(jobs[i].Decisions)
+		for k, d := range jobs[i].Decisions {
+			jobs[i].Decisions[k] = cutShort(d)
+		}
 		for k := range jobs[i].Tasks {
 			t := &jobs[i].Tasks[k]
 			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
