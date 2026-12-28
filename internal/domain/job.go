@@ -124,6 +124,14 @@ func (j Job) Done() int {
 // come: see Finished.
 func (j Job) AllDone() bool { return len(j.Tasks) > 0 && j.Done() == len(j.Tasks) }
 
+// worked reports whether the job's work has begun, so that there is no "before" it any
+// more. Dropping a task does not undo what its agent did, and of what floe no longer
+// knows it is taken that it had begun.
+func (j Job) worked() bool {
+	return j.DroppedLost > 0 || slices.ContainsFunc(j.Tasks, Task.worked) ||
+		slices.ContainsFunc(j.Dropped, func(d Dropped) bool { return !d.NeverBegan })
+}
+
 // Orphaned reports whether the job has a name and its leader's window has closed. Its
 // news is for the user then, until another agent leads it.
 func (j Job) Orphaned() bool { return j.Name != "" && !j.Leader.IsUser() && j.Leader.Pane == 0 }
@@ -831,7 +839,7 @@ func (js *Jobs) remove(id TaskID, dropped time.Time) {
 	t, _ := js.Task(id)
 	if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 && !dropped.IsZero() {
 		j := &js.jobs[i]
-		j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: dropped, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
+		j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: dropped, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, NeverBegan: !t.worked(), Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
 		if over := len(j.Dropped) - maxDropped; over > 0 {
 			j.Dropped, j.DroppedLost = j.Dropped[over:], j.DroppedLost+over
 		}

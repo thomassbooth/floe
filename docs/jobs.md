@@ -225,6 +225,8 @@ its output. Such a check runs as you, at once, so here too apply only files you 
 - These checks run as those after the work do, without a terminal, and for 30 minutes at most. `ctrl+c` ends the one that runs, and nothing is applied.
 - Applying the file again runs only those that are new or whose `check` or `before` changed. Once
   a task of the job has begun there is no "before" any more, so such a change is refused: take out `before`, or drop the job and begin again.
+  That holds also if the task was dropped or given again since, as its agent may have changed something. Where floe no longer knows whether
+  a dropped task had begun, it counts as begun.
 
 Once all tasks are done floe runs the checks, in the order of the file, and all of them also if one fails. `floe job show` then
 has each criterion with how its check went, and what those that failed printed. The job is done once all have passed. One without a

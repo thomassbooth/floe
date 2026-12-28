@@ -174,6 +174,11 @@ type Task struct {
 // Over reports whether the agent has nothing more to do for the task.
 func (t Task) Over() bool { return t.State == TaskDone || t.State == TaskStopped }
 
+// worked reports whether an agent was handed the task, or one that it took the place of.
+func (t Task) worked() bool {
+	return !t.Begun.IsZero() || t.Past.Times > 0 && !t.Past.NeverBegan
+}
+
 // Settled reports whether there is nothing left for anyone to do or decide: the
 // task is done, or it stopped and the job's leader knows or is gone. The user never
 // is, but has nothing to decide once the task's window has closed as well.

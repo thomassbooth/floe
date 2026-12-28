@@ -486,3 +486,78 @@ func TestALeaderChangesTheCheckOfATaskOnceAReviewerHasPassedIt(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestDroppedWorkCountsAsBegun(t *testing.T) {
+	const begun = `the check "tests" is new or has changed, and the job's work has begun`
+	for name, tc := range map[string]struct {
+		do    func(js *jobsAt, api Task)
+		begun bool
+	}{
+		"dropped at work": {func(js *jobsAt, api Task) { js.Begin(api.ID, js.tick()) }, true},
+		"dropped once done": {func(js *jobsAt, api Task) {
+			js.Begin(api.ID, js.tick())
+			js.end(api.Agent.Pane, TaskDone, "ok")
+		}, true},
+		"dropped once it had stopped": {func(js *jobsAt, api Task) {
+			js.Begin(api.ID, js.tick())
+			js.Stop(api.ID, "it was interrupted", js.tick())
+		}, true},
+		"given again, and dropped before that began": {func(js *jobsAt, api Task) {
+			js.Begin(api.ID, js.tick())
+			js.end(api.Agent.Pane, TaskStuck, "why?")
+			js.give("api", api.Agent, "")
+			js.Stop(js.named("api").ID, "floe was restarted", js.tick())
+			js.give("api", api.Agent, "")
+		}, true},
+		"dropped before it began": {func(*jobsAt, Task) {}, false},
+		"given again, and none of them began": {func(js *jobsAt, api Task) {
+			js.Stop(api.ID, "its agent's window was closed", js.tick())
+			js.give("api", api.Agent, "")
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js := newJobsAt(t)
+			js.trials = map[string]Trial{"export": failed, "tests": passed}
+			spec := withCriteria()
+			spec.Tasks = spec.Tasks[1:]
+			js.applies(spec, lead, true)
+			tc.do(js, js.named("api"))
+			spec.Criteria[1].Check = "make check"
+			applied := func(when string) {
+				t.Helper()
+				if tc.begun {
+					js.wontApply(begun, spec, Party{}, false)
+				} else if plan, err := js.Plan(spec, Party{}, false); err != nil || !slices.Equal(plan.Prove, []string{"tests"}) {
+					t.Errorf("%s: got %+v, %v", when, plan, err)
+				}
+			}
+			applied("while the task is there")
+			if _, err := js.Drop("api", lead); err != nil {
+				t.Fatal(err)
+			}
+			applied("once it is dropped")
+			js.Restore(js.List(), js.tick())
+			applied("after a restart")
+		})
+	}
+}
+
+func TestDroppedWorkCountsAsBegunIfFloeNoLongerKnows(t *testing.T) {
+	for name, change := range map[string]func(*Job){
+		"only the count of it is kept":     func(j *Job) { j.DroppedLost = 1 },
+		"from before floe kept what began": func(j *Job) { j.Dropped = []Dropped{{Name: "old", State: TaskStopped}} },
+		"given again before floe kept it":  func(j *Job) { j.Tasks[1].Past.Times = 1 },
+	} {
+		js := newJobsAt(t)
+		js.trials = map[string]Trial{"export": failed, "tests": passed}
+		js.applies(withCriteria(), Party{}, false)
+		saved := js.List()
+		change(&saved[0])
+		js.Restore(saved, js.tick())
+		spec := withCriteria()
+		spec.Criteria[1].Check = "make check"
+		if _, err := js.Plan(spec, Party{}, false); err == nil || !strings.Contains(err.Error(), "the job's work has begun") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}

@@ -168,11 +168,10 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		}
 	}
 	var refused []error
-	begun := slices.ContainsFunc(job.Tasks, func(t Task) bool { return !t.Begun.IsZero() })
 	for _, c := range spec.criteria() {
 		switch {
 		case c.Before == BeforeAny, slices.ContainsFunc(job.Criteria, func(o Criterion) bool { return o.sameCheck(c) }):
-		case begun:
+		case job.worked():
 			refused = append(refused, fmt.Errorf("%s is new or has changed, and the job's work has begun, so floe cannot try it before that any more: take out its before, or begin the job again with floe job drop %s",
 				c.Called(), shellQuote(job.Name)))
 		default:

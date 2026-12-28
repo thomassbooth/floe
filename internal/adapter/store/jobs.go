@@ -163,12 +163,14 @@ type (
 		Links   int `json:"links,omitempty"`
 	}
 	fileDropped struct {
-		At       time.Time     `json:"at"`
-		Name     string        `json:"name"`
-		State    string        `json:"state"`
-		Tries    int           `json:"tries,omitempty"`
-		Breaches *fileBreaches `json:"breaches,omitempty"`
-		Reviews  *fileReviews  `json:"reviews,omitempty"`
+		At    time.Time `json:"at"`
+		Name  string    `json:"name"`
+		State string    `json:"state"`
+		Tries int       `json:"tries,omitempty"`
+		// NeverBegan is missing for one that had begun, and in files from before it was saved.
+		NeverBegan bool          `json:"never_began,omitempty"`
+		Breaches   *fileBreaches `json:"breaches,omitempty"`
+		Reviews    *fileReviews  `json:"reviews,omitempty"`
 	}
 	// fileRun is missing for a check of which no run is kept. Code is that of one that
 	// exited, and How says how one ended that did not.
@@ -225,9 +227,11 @@ type (
 		Run      *fileRun      `json:"check_run,omitempty"`
 		Looked   *fileLooked   `json:"looked,omitempty"`
 		Breaches *fileBreaches `json:"breaches,omitempty"`
-		// GivenAgain and EarlierTries are of the tasks that it took the place of.
-		GivenAgain   int `json:"given_again,omitempty"`
-		EarlierTries int `json:"earlier_tries,omitempty"`
+		// GivenAgain, EarlierTries and EarlierNeverBegan are of the tasks that it took the
+		// place of. The last is missing in files from before it was saved.
+		GivenAgain        int  `json:"given_again,omitempty"`
+		EarlierTries      int  `json:"earlier_tries,omitempty"`
+		EarlierNeverBegan bool `json:"earlier_never_began,omitempty"`
 		// Review is the command of its reviewer as the job file has it, and ReviewArgs that
 		// with its program found. Reviewer is the window of one that was at work when this
 		// was saved, and Reviews what came of the reviews that ended.
@@ -564,7 +568,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
 		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 		Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
-		Past:   domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries},
+		Past:   domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries, NeverBegan: t.EarlierNeverBegan},
 		Review: t.Review, ReviewArgs: t.ReviewArgs, Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
 	}
 	if t.ReviewBegan != nil {
@@ -632,7 +636,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 			if err != nil {
 				return nil, err
 			}
-			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, Breaches: dr.Breaches.domain(), Reviews: reviews})
+			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, NeverBegan: dr.NeverBegan, Breaches: dr.Breaches.domain(), Reviews: reviews})
 		}
 		for _, a := range j.Answers {
 			answered, err := a.domain()
@@ -687,7 +691,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 			d.Jobs[i].Crew = append(d.Jobs[i].Crew, toFileParty(p))
 		}
 		for _, dr := range j.Dropped {
-			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, Breaches: toFileBreaches(dr.Breaches), Reviews: toFileReviews(dr.Reviews)})
+			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, NeverBegan: dr.NeverBegan, Breaches: toFileBreaches(dr.Breaches), Reviews: toFileReviews(dr.Reviews)})
 		}
 		for _, a := range j.Answers {
 			d.Jobs[i].Answers = append(d.Jobs[i].Answers, toFileAnswered(a))
@@ -709,7 +713,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
 				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 				Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
-				GivenAgain: t.Past.Times, EarlierTries: t.Past.Tries,
+				GivenAgain: t.Past.Times, EarlierTries: t.Past.Tries, EarlierNeverBegan: t.Past.NeverBegan,
 				Review: t.Review, ReviewArgs: t.ReviewArgs, Reviews: toFileReviews(t.Reviews),
 				Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
 			}
