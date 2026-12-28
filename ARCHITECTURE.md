@@ -718,9 +718,18 @@ itself, under the lock that its output needs, and types only if it shows no
 question.
 
 An agent can also ask something before its first prompt, such as whether to trust its
-folder. `floe agent start --prompt` marks its prompt `First`, and `jobService` keeps one
+folder. `floe agent start --prompt` marks its prompt `First`, and `driverService` keeps one
 that is refused for that (`promptFirst`) until the agent rests, so it goes in by the same
 rules as a task and before any. Any other prompt to a blocked agent is still refused.
+
+What floe types into an agent on its own account goes through `driverService`
+(`service/driver.go`), which works for any agent and knows nothing of jobs or tasks. It says
+whether floe may type into one, and from when on if only time is missing (`openFrom`), or wakes whoever uses it by then
+(`free`). What it types can be held until the agent reads keys, so `sendWhile` asks once
+more, right before it is typed, whether there is still reason to, and types nothing if the
+agent has had a turn since, another took its place or someone typed there. It also keeps when it last typed
+into each pane, and which turn came before that, for telling what came of it. An agent has
+`startGrace` to start on what was typed.
 
 Which agent a window shows is for the terminal adapter to know, and how to read
 that agent's window for `agentscreen`. `ReadsPrompts`, `Prompt`
@@ -885,18 +894,43 @@ date:
 
 ### Jobs and tasks
 
-A `domain.Task` (`domain/task.go`) is one agent's work. A `domain.Job` is a goal, the tasks
-that lead to it and an optional leader, who hears what comes of them.
-`domain.Jobs` (`domain/job.go`) has all of them and every rule for
-them: which comes next, who may give or drop one, and which job a task joins. What is
-typed is in `domain/job_text.go`. It knows agents only by their panes. `jobService`
-(`service/jobs.go`) is what knows how they get on. It goes only by the state that a window shows, by `floe task` and by what
-the end of a turn said, so it holds for any harness.
+A `domain.Task` (`domain/task.go`) is one agent's work, and has the rules for how far that is. A
+`domain.Job` (`domain/job.go`) is a goal, the tasks that lead to it and an optional leader, who
+hears what comes of them. It holds its own tasks and crew, and what concerns the tasks of one job
+is a method on it. `domain.Jobs` (`domain/jobs.go`) is the collection: it finds the job or task that
+something is about, by name, by ID or by the pane of an agent or a leader, and hands the call on.
+Itself it keeps only what is across jobs: their order, the numbers for new jobs, tasks and checks, which
+task each agent was last handed, and the rules that need all jobs, such as which job a task joins
+and whom an agent may lead. A task can come after one of another job, or work in a
+worktree where another has something frozen, so a job asks for that through the interface `outside`,
+which `Jobs` answers. What is typed is in `domain/job_text.go`.
 
-- After every round of the actor it looks at the tasks that are open. It hands
-  over what is ready, reminds, stops and tells, always through `promptService`,
-  and only into an agent that rests (`free`). A bug there is contained like any
-  other work on agents.
+What the situation of a task means is decided in the domain too (`domain/decide.go`), and
+`jobService` (`service/jobs.go`) only looks, acts and says what came of that. After every round of the
+actor it goes through the agents that something may have to be decided about, each a `Matter`:
+
+1. It sums up how the agent gets on as an `AgentView` (`jobService.view`): whether one shows and
+   since when it does not, its state, how its last turn ended, and whether floe may type to it. That
+   goes only by the state that a window shows, by `floe task` and by what the end of a turn
+   said, so it holds for any harness.
+2. `Jobs.Decide` has the job say what is to be done, given that and the time, as a list of
+   `Action`s: hand over the task, remind, tell of a failed check, have the agent go on, stop, tell the leader, or look
+   again at a time (`ActLook`). It changes nothing, and goes by what is true now and not by what
+   just happened, so that once all of it is done there is nothing more to do.
+3. `jobService.carryOut` does that. What is typed is a `Message`, always through `driverService`.
+   The job says whether there is still reason to type it (`Jobs.Stands`), and hears whether it was typed
+   (`Jobs.Said`) or why not (`Jobs.Unsaid`).
+
+- That happens three times in a round: for reviewers (`Jobs.InReview`), for agents at work or stuck
+  (`Jobs.AtWork`), and for those that there is something new for (`Jobs.ToSpeakTo`). Before the last,
+  questions find whose they are and those that wait with `--wait` get their answer, so that nobody is typed
+  what they have just been told. The agents come by the age of their tasks and not job by
+  job, each looked at only once the one before is dealt with: one agent can lead a job and work for another,
+  and what it is typed first keeps the rest from being typed. A bug there is contained like any other
+  work on agents.
+- What the service remembers is only what it saw: since when an agent at work is gone, which turn
+  of it failed last, and whether one that is stuck has rested since. What a leader is told of questions is
+  still up to `questionService`, and a window that opens for a reviewer up to `jobService.openReviewer`.
 - An agent that rests may only wait for something that it left running and that
   is no agent, such as its tests in the background. `observed.TurnEnded.Waits`
   says so, and `Lifecycle.Waits` keeps it until the next turn. Its task then stays
@@ -908,7 +942,8 @@ the end of a turn said, so it holds for any harness.
   What a leader gives once all of that is settled is something new, unless a task from before comes back (`Jobs.regroup`). A job with a name
   also stays without tasks, and keeps a task that is given again.
 - `floe job apply` sends one `ApplyJob` with the whole `JobSpec`. `Jobs.Plan`
-  (`domain/job_apply.go`) says what that comes to, or refuses it, and `Jobs.Apply` does it. The
+  (`domain/job_apply.go`) says what that comes to, or refuses it, and `Jobs.Apply` does it. Who may is
+  the collection's to say, and what becomes of a job that is there the job's (`Job.plan`, `Job.apply`). The
   client asks with `DryRun` first, as only it can find programs and make worktrees, and does so
   just for the agents that the plan opens. `service/apply.go` then opens their windows and waits,
   without holding up the actor, for `NoticeStarted` from each. Only then is there a job, if the plan
@@ -941,7 +976,7 @@ the end of a turn said, so it holds for any harness.
     command and on which machine to run it.
   - `store.Jobs.Save` removes the files that no saved job names, once they are older than `outputGrace`: a run is
     over before the job hears of it, and one from before the work before there is a job.
-  - `Jobs.Scoped` keeps, each time floe lists what a task changed, what it found (`Task.Looked`: when, how many
+  - `Task.scopeEnded` keeps, each time floe lists what a task changed, what it found (`Task.Looked`: when, how many
     paths the task is charged with, whether all was as it may be, and what was frozen for it then) and adds the
     kinds of breach to `Task.Breaches`: of what its job froze, of what another job froze in its worktree, of its
     `touches`, and a link to a folder. The lines that the agent is told and those kinds come from the same switch
@@ -949,7 +984,7 @@ the end of a turn said, so it holds for any harness.
     spares what a task merged as they do. A receipt calls a task unchanged only if `Looked.Frozen` has all that
     the job has frozen now.
   - What floe found of a task outlives it: `Task.inherit` carries it to the task that takes its place when it is
-    given again (`Task.Past` has how often, and the tries of before), and `Jobs.remove` leaves a `Dropped` with
+    given again (`Task.Past` has how often, and the tries of before), and `Job.drop` leaves a `Dropped` with
     the job for one that is dropped.
   - What a file or an agent wrote goes through `receipt.text`: names are quoted, and each further line of a text
     is a `ReceiptMore` that begins with floe's mark, so none can pass for a line of floe's. `floe job apply`
@@ -961,7 +996,7 @@ the end of a turn said, so it holds for any harness.
     claim what a leader typed to an agent in another way.
 - A task whose agent says it is done is `TaskChecking` until its check passes, and a job whose tasks are
   all done waits for those of its criteria, which run in turn as they share its folder, and all of them also after one failed
-  (`Criterion.State`, `Job.pending`). `Jobs.ToCheck` (`domain/check.go`) says which checks have to be running
+  (`Criterion.State`, `Job.pending`). `Jobs.ToCheck` says which checks have to be running
   now, and `checkService` (`service/checks.go`) starts and stops them to match after every round, through the
   `CheckRunner` port. So nothing has to remember to stop one when its task is dropped or given again. Each run has a
   `CheckID` of its own, and `Jobs.Checked` ignores what comes of one that is not the current run.
@@ -994,7 +1029,7 @@ the end of a turn said, so it holds for any harness.
 - A task may merge the work that it builds on. When floe finds a task done after a listing, it keeps the commit that
   its branch was at (`Task.Tip`, from `TreeResult.Head`), which no agent can make up. For that, a task that is held to
   nothing is listed too if one that is limited comes after it (`Jobs.awaited`), and then nothing that the listing says
-  fails it. A request for a task that is limited names the tips of all tasks before it (`Jobs.before`, `TreeRequest.Merged`),
+  fails it. A request for a task that is limited names the tips of all tasks before it (`Task.before`, `TreeRequest.Merged`),
   and the adapter runs the same listing against each (`TreeResult.Merged`). A changed path that does not differ from one of
   those commits, in what is committed, staged and on disk, is that task's work (`TreeResult.asMerged`): `Scope.Breach`
   and `BreachSince` leave it out, unless it is frozen. The rule is on content alone, so it does not matter how the
@@ -1033,9 +1068,9 @@ the end of a turn said, so it holds for any harness.
 - What is frozen follows the worktree, not the job or a task's name. `Jobs.Scope` (`ScopeIn`, which the commands
   use too) adds what every job has frozen that has or had a task in the task's worktree (`Job.worksIn`), and
   keeps which job that was (`Scope.Others`), for the texts. A task has two commits. `Base` is where it began
-  itself, and `First` where the work in its worktree began, if a task was there before it: `Jobs.Apply` sets that
-  from the task there or from `Job.Bases`, which keeps it for tasks that were dropped (`Jobs.footing`), and
-  `Jobs.Plan` refuses the task if it is not known. Such a task is grounded anew, and floe asks git for what
+  itself, and `First` where the work in its worktree began, if a task was there before it: `Job.apply` sets that
+  from the task there or from `Job.Bases`, which keeps it for tasks that were dropped (`Job.footing`), and
+  `Job.plan` refuses the task if it is not known. Such a task is grounded anew, and floe asks git for what
   differs from both commits (`TreeRequest.First`, `TreeResult.FirstPaths`). `Scope.BreachSince` holds what is
   frozen against `First`, whoever changed it, and what the task touches only against `Base`, so that a second task
   is not charged with the work of the first. `Jobs.hold` has a task that is given by hand, by anyone and into
@@ -1063,22 +1098,22 @@ the end of a turn said, so it holds for any harness.
 - Decisions are typed where the goal is: `Jobs.Brief` has them for each task and `Job.Charge` for a leader that is
   opened (`Job.settled`). One that takes a job over reads them in what `floe job apply` prints.
 - `Task.Tries` counts what failed against `Retry`, in `Task.tryAgain`. After a failure the task is at work again with
-  `Untold` set, until floe has typed `Task.Setback` to its agent.
-- A failed turn counts too, for a task of a job with a name (`Jobs.TurnFailed`, in `domain/retry.go`). By its
+  `Untold` set, until floe has typed `Jobs.Setback` to its agent.
+- A failed turn counts too, for a task of a job with a name (`Job.turnFailed`, in `domain/retry.go`). By its
   [kind](#which-kind-of-failure-it-was) the task stops or gets a `RetryAt`. It is `TaskWorking` all the while, so that all
   that holds for one at work does, a restart included. `jobService` remembers which turn failed (`failedTurn`) and goes by its ID, as the end of a turn can be
-  heard before its start, and so that none counts twice. If the agent has had
-  another since, the retry is off. Its try is given back only if someone wrote to the agent (`activityService.wrote`), or one that keeps failing by itself
+  heard before its start, and so that none counts twice. What the agent did since is `TurnView.SinceFailure`. If it has had
+  another turn, the retry is off. Its try is given back only if someone wrote to the agent (`driverService.wroteSince`), or one that keeps failing by itself
   would go on for ever. If the agent or its
-  conversation is another, the task stops. Otherwise floe types `Task.Resumption` once it is time and the agent is `free`.
+  conversation is another, the task stops. Otherwise floe types `Jobs.Resumption` once it is time and the agent can be typed to.
 - Whatever floe has to say of a task at work, it stops the task instead if a draft is still in the window by then
-  (`jobService.freeFor`), as that would be sent along. It goes by the text that was typed and the enter after it, so a
+  (`Task.say`), as that would be sent along. It goes by the text that was typed and the enter after it, so a
   draft that was deleted counts still, and one that was fetched with the arrow keys does not.
-- What floe types can be held until the agent reads keys. `jobService.sendWhile` then asks once more, right before it is
-  typed, whether there is still reason to.
+- What floe types can be held until the agent reads keys. `jobService.say` gives `driverService.sendWhile` the
+  reason to type it, which is that nothing has become of the task by then (`Jobs.Stands`).
 - Until its task has stopped, the failure of such an agent does not show: `agentService.hold` has its window say that it is at
   work, before anything is published, so the sidebar, notifications, the list of what happened and scripts all agree. Only
-  `jobService.mind` goes by the agent as it is (`actual`). If that changes what shows, `mindTasks` looks at the jobs again, as
+  what the job is told of an agent at work goes by it as it is (`actual`). If that changes what shows, `mindTasks` looks at the jobs again, as
   the agent's next task can be waiting for it.
 - The same hold (`heldRest`) keeps an agent at work that rests after it said that its task is done, while the task is
   `TaskChecking`, `Scoping` or not, and then until it has heard of a failure (`Untold`): `Jobs.Awaited` names those panes.
@@ -1088,7 +1123,7 @@ the end of a turn said, so it holds for any harness.
   while floe is still looking, and `Session.SetAgent` then has `Agent.Message` say `checking`, the word of the task's state,
   which is all that the clients show of it: no row of the sidebar has room for it. The leader is not held.
 - A task with a reviewer (`Task.Review`, the rules in `domain/review.go`) is `TaskReviewing` once its check passed and
-  the second listing found nothing: `Jobs.passed` is the one place that says whether a task is done or its review
+  the second listing found nothing: `Task.passed` is the one place that says whether a task is done or its review
   begins. `Task.Round` is the review that goes on, in phases, and `Task.Reviews` what is kept of those that ended,
   which is all that the receipt has of them. Nothing new crosses a port:
   - The checkouts are two more kinds of request on the `Worktrees` port, `TreeScratch` and `TreeDiscard`, which
@@ -1103,12 +1138,12 @@ the end of a turn said, so it holds for any harness.
     way, a dropped task included, leaves none.
   - The reviewer's window is opened by the actor as those of a job's agents are (`Service.openBeside`, `createWindow`),
     with `Task.ReviewArgs`: the client found the program when it applied the file (`ApplyJob.Reviewers`), as for
-    `Agents`. `jobService.reviews` opens it, types `Jobs.ReviewBrief` once the agent reads keys, reminds it once,
-    and kills the panes that `Jobs.Reviewers` no longer names. The reviewer is `Hushed` when it rests.
+    `Agents`. `Task.mindReviewer` has it typed `Jobs.ReviewBrief` once the agent reads keys, and reminded once.
+    `jobService.reviews` kills the panes that `Jobs.Reviewers` no longer names. The reviewer is `Hushed` when it rests.
   - The reviewer answers with `ReviewTask`, which `Jobs.Review` takes only from the pane of the reviewer of a task.
     That is the client's word, from `FLOE_PANE`, as who applies is.
   - The command of a finding runs through the `CheckRunner` port: `Jobs.ToCheck` names it once git has made a
-    second, clean checkout (`Round.Proof`), and `Jobs.Checked` hands what came of it to `Jobs.proven`. Only a run
+    second, clean checkout (`Round.Proof`), and `Jobs.Checked` hands what came of it to `Task.proven`. Only a run
     with `CheckEnd.Ran` that failed counts, and then goes the way of a failed check, with `CheckFailure.Review`
     set, so that the retries, the hold of the agent and what is typed are those of a check. `Finding.Run` keeps
     the run as a task keeps that of its check, and `store.Jobs` keeps its file.
@@ -1127,15 +1162,15 @@ the end of a turn said, so it holds for any harness.
     `jobService.restore` closes the window that was the reviewer's.
   - `Jobs.Awaited` gives the state for which an agent is held at work, and `Agent.Reviewed` has its message say
     `reviewing`.
-  - The reviewer whose finding counted is kept: `Jobs.proven` sets `Task.Finder`, `Task.FinderDir` to the
+  - The reviewer whose finding counted is kept: `Task.proven` sets `Task.Finder`, `Task.FinderDir` to the
     folder that it was opened in, where its program runs, and `Task.FinderLast` to the checkout of the round of
     that finding, where it stands. `Jobs.Reviewers` and `Jobs.Scratches` go on naming them, so that neither its
     window nor those folders go, and the checkout of a round between the two does. `Task.FinderRead` is the
-    task's text as that reviewer was told it: `Jobs.reviewAgain` types the text again if it is another by then,
-    and says from the `Fate` of its last finding that the task was given again and by whom. For the next round `jobService.keepReviewer` asks the host whether
-    that window is there and an agent rests in it, and then says `Jobs.ReviewerKept`, which makes it the round's
+    task's text as that reviewer was told it: `Job.reviewAgain` types the text again if it is another by then,
+    and says from the `Fate` of its last finding that the task was given again and by whom. For the next round `Task.openReview` goes by whether
+    an agent still shows in that window, and then `Jobs.ReviewerKept` makes it the round's
     reviewer with `Round.Again`, for which `Jobs.ReviewBrief` is another text, with the fresh checkout to go to.
-    Otherwise it says `Jobs.ReviewerGone` and a new one opens. `Task.inherit` carries the finder to a task that
+    Otherwise a new one opens, and `Jobs.ReviewerGone` ends the wait of the first. `Task.inherit` carries the finder to a task that
     is given again in the same worktree, and `Task.reviewOver`, a closed window and `Jobs.Restore` end it
     (`Task.noFinder`): the folders are not saved, so after a restart a new reviewer opens.
   - What a reviewer says of the task's limits is in `Verdict.Paths`. No exit code and no diff can tell where a
@@ -1157,7 +1192,7 @@ the end of a turn said, so it holds for any harness.
     said of other work, and `Dropped.Reviews` keeps all but the files with what the commands printed. In the
     receipt, what a reviewer wrote and the command go through `receipt.text`, so that their further lines are
     marked as the lines of any text that floe did not write.
-- A retry is due by the time of day, and `jobService` looks every minute, as Go's timers can stand still while the machine
+- A retry is due by the time of day, and floe looks every minute (`Task.RetryLook`), as Go's timers can stand still while the machine
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag
   and no variable of the environment, so that no floe that anyone installs can be set to it.
@@ -1186,8 +1221,8 @@ the end of a turn said, so it holds for any harness.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a task being done, so only the agent's word
-  makes it that. The waits before floe acts on a rest are `taskGrace` and, after
-  someone interrupted the agent, `interruptedGrace`.
+  makes it that. The waits before floe acts on a rest are `TaskGrace` and, after
+  someone interrupted the agent, `InterruptedGrace`.
 - An agent leads one open job at a time (`Job.Open`, `Jobs.mayStart` and `mayReopen`). `Jobs` checks
   that, as it knows the jobs, and `Server.MayLead` and `MayWorkFor` (`domain/leading.go`) how deep the
   tree of agents gets, as only the windows say who works for whom. `Assign` moves nobody against
@@ -1210,7 +1245,7 @@ the end of a turn said, so it holds for any harness.
   that was done before floe ran checks is not checked (`CheckOver`). `store/jobs_v1.go` reads the file of floe up to 0.25, where
   a task was a job, and puts together what belonged together. Version 2 had one check for a job, which is read as its only criterion.
 - floe's own text would send what someone has written in the agent's window along
-  with it. `activityService` notes text that was typed and not sent, and `free` keeps
+  with it. `activityService` notes text that was typed and not sent, and `driverService.openFrom` keeps
   away from it for `draftGrace`.
 - `ShowTask` with `Wait` is answered once the task is over or stuck. If the agent that gave
   the task waited, it is not told again. `ShowJob` is the same for a whole job. It and

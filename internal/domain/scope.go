@@ -310,9 +310,6 @@ type TreeBase struct {
 	Base          string
 }
 
-// Scope returns what a task may change.
-func (js *Jobs) Scope(t Task) Scope { return ScopeIn(t, js.List()) }
-
 // ScopeIn is what a task may change, among all jobs. What a job has frozen holds for its
 // tasks, and for every task of another job that works in a worktree which a task of it
 // has or had: what is frozen follows the worktree.
@@ -351,8 +348,8 @@ func (t Task) first() string { return cmp.Or(t.First, t.Base) }
 // task comes, if another task of the job works there or did: what is frozen is told
 // against that, or a change to it would be gone with a task under a new name. by is the
 // task that works there if floe has no commit of it, and so cannot tell.
-func (js *Jobs) footing(job Job, name, worktree string) (first string, by *Task) {
-	for _, o := range slices.Backward(job.Tasks) {
+func (j *Job) footing(name, worktree string) (first string, by *Task) {
+	for _, o := range slices.Backward(j.Tasks) {
 		if o.Name == name || o.Worktree != worktree {
 			continue
 		}
@@ -361,7 +358,7 @@ func (js *Jobs) footing(job Job, name, worktree string) (first string, by *Task)
 		}
 		by = &o
 	}
-	for _, b := range slices.Backward(job.Bases) {
+	for _, b := range slices.Backward(j.Bases) {
 		if b.Worktree == worktree {
 			return b.Base, nil
 		}
@@ -371,17 +368,17 @@ func (js *Jobs) footing(job Job, name, worktree string) (first string, by *Task)
 
 // scoped reports whether floe can and has to look at the worktree of a task before it
 // is done: for what it changed, or for the commit that a task after it may merge.
-func (js *Jobs) scoped(t Task) bool {
-	return t.reviewed() || t.Base != "" && (js.Scope(t).Limits() || js.awaited(t))
+func (t Task) scoped(out outside) bool {
+	return t.reviewed() || t.Base != "" && (out.Scope(t).Limits() || out.awaited(t))
 }
 
 // before returns the tasks that have to be done before one is handed out, and those
 // before them.
-func (js *Jobs) before(t Task) []Task {
+func (t Task) before(all outside) []Task {
 	var out []Task
 	seen := map[TaskID]bool{t.ID: true}
 	for todo := t.After; len(todo) > 0; todo = todo[1:] {
-		o, ok := js.Task(todo[0])
+		o, ok := all.Task(todo[0])
 		if !ok || seen[o.ID] {
 			continue
 		}
@@ -392,20 +389,11 @@ func (js *Jobs) before(t Task) []Task {
 	return out
 }
 
-// awaited reports whether a task that is limited in what it may change comes after
-// this one, so that floe has to note where this one's branch is once it is done.
-func (js *Jobs) awaited(t Task) bool {
-	return slices.ContainsFunc(js.tasks, func(o Task) bool {
-		return o.ID != t.ID && o.State != TaskDone && js.Scope(o).Limits() &&
-			slices.ContainsFunc(js.before(o), func(b Task) bool { return b.ID == t.ID })
-	})
-}
-
 // merged returns the commits of the work that a task may merge without it being charged
 // to it: where the branches of the tasks before it were when floe found them done.
-func (js *Jobs) merged(t Task) []string {
+func (t Task) merged(all outside) []string {
 	var out []string
-	for _, o := range js.before(t) {
+	for _, o := range t.before(all) {
 		if o.Tip != "" && o.Tip != t.Base && !slices.Contains(out, o.Tip) {
 			out = append(out, o.Tip)
 		}
@@ -415,9 +403,9 @@ func (js *Jobs) merged(t Task) []string {
 
 // mergeable names the tasks before one with the commits of theirs that it may merge, in
 // words for its agent, or is "".
-func (js *Jobs) mergeable(t Task) string {
+func (t Task) mergeable(all outside) string {
 	var out []string
-	for _, o := range js.before(t) {
+	for _, o := range t.before(all) {
 		if o.Tip != "" && o.Tip != t.Base {
 			out = append(out, fmt.Sprintf("%s at %s", o.Name, shortCommit(o.Tip)))
 		}
@@ -429,44 +417,23 @@ func (js *Jobs) mergeable(t Task) string {
 // which it does for each that has a worktree.
 func (t Task) Unbased() bool { return t.Worktree != "" && t.Dir != "" && t.Base == "" }
 
-// BaseRequest asks for the commit that a task is about to begin from.
-func (js *Jobs) BaseRequest(t Task) TreeRequest {
-	return TreeRequest{ID: js.newCheck(), Kind: TreeHead, Dir: t.Dir, Repo: js.repo(t)}
-}
-
-// repo is the folder of the job of a task, or of the job whose worktree a task that was
-// given by hand works in.
-func (js *Jobs) repo(t Task) string {
-	if j, _ := js.Job(t.Job); j.Dir != "" {
-		return j.Dir
-	}
-	for _, j := range slices.Backward(js.List()) {
-		if j.Dir != "" && j.worksIn(t.Worktree, t.Dir) {
-			return j.Dir
-		}
-	}
-	return ""
-}
-
-// Ground takes what git says of the worktree of a task that is about to be handed to its
+// ground takes what git says of the worktree of a task that is about to be handed to its
 // agent, and reports whether it can be. One that is held to a scope stops if nobody could
 // tell later what it changed: its worktree has changes already, or git cannot say. One
 // that is held to nothing begins all the same, but then without a Base: see Unheld.
-func (js *Jobs) Ground(id TaskID, r TreeResult, now time.Time) bool {
-	t := js.at(id)
-	if t == nil || t.State != TaskWaiting {
+func (t *Task) ground(r TreeResult, limits bool, now time.Time) bool {
+	if t.State != TaskWaiting {
 		return false
 	}
-	limits := js.Scope(*t).Limits()
 	switch {
 	case r.Err != "" && limits:
-		js.Stop(id, "floe could not tell which commit its worktree is at, so it could not tell later what the task changed: "+r.Err, now)
+		t.stop("floe could not tell which commit its worktree is at, so it could not tell later what the task changed: "+r.Err, now)
 		return false
 	case r.Err == "" && treeBranch(r.Branch) != t.Worktree && limits:
-		js.Stop(id, fmt.Sprintf("its worktree has not its branch %s checked out, which is what floe goes by, but %s: check it out there, and give the task again", t.Worktree, checkedOut(r.Branch)), now)
+		t.stop(fmt.Sprintf("its worktree has not its branch %s checked out, which is what floe goes by, but %s: check it out there, and give the task again", t.Worktree, checkedOut(r.Branch)), now)
 		return false
 	case len(r.Paths) > 0 && limits:
-		js.Stop(id, "its worktree has changes that are not committed, so floe could not tell later what the task changed: commit them or take them out, and give the task again. They are "+someOf(r.Paths), now)
+		t.stop("its worktree has changes that are not committed, so floe could not tell later what the task changed: commit them or take them out, and give the task again. They are "+someOf(r.Paths), now)
 		return false
 	// Without a commit that all in its worktree is as in, it is held to nothing later either.
 	case r.Err == "" && len(r.Paths) == 0 && treeBranch(r.Branch) == t.Worktree:
@@ -505,44 +472,47 @@ func someOf(paths []string) string {
 	return strings.Join(paths, ", ")
 }
 
-// ToScope returns the requests to git that have to be running now: one for each task
-// whose agent says it is done and that floe has yet to look at, and those of the reviews.
-func (js *Jobs) ToScope() []TreeRequest {
-	out := js.scratchRequests()
-	for _, t := range js.tasks {
-		if t.State == TaskChecking && t.Scoping {
-			r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: js.repo(t), Uncommitted: t.reviewed()}
-			// Only a task with a reviewer is looked at without a commit that it began from.
-			if t.Base == "" {
-				r.Kind = TreeHead
-			}
-			if t.First != t.Base {
-				r.First = t.First
-			}
-			if js.Scope(t).Limits() {
-				r.Merged = js.merged(t)
-			}
-			out = append(out, r)
-		}
+// scopeRequest asks git what the task changed, if its agent says that it is done and floe
+// has yet to look at it.
+func (t Task) scopeRequest(out outside) (TreeRequest, bool) {
+	if t.State != TaskChecking || !t.Scoping {
+		return TreeRequest{}, false
 	}
-	return out
+	r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: out.repo(t), Uncommitted: t.reviewed()}
+	// Only a task with a reviewer is looked at without a commit that it began from.
+	if t.Base == "" {
+		r.Kind = TreeHead
+	}
+	if t.First != t.Base {
+		r.First = t.First
+	}
+	if out.Scope(t).Limits() {
+		r.Merged = t.merged(out)
+	}
+	return r, true
 }
 
-// Scoped takes what a task changed, and reports false if that does not count any more, as
-// Checked does. A task that changed what it may not is not done, as if its check had failed.
-func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
-	i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.State == TaskChecking && t.Scoping && t.CheckID == r.ID })
-	if r.ID == 0 || i < 0 {
+// scopeEnded takes what one of the job's tasks changed, and reports false if none waits
+// for that.
+func (j *Job) scopeEnded(r TreeResult, out outside, now time.Time) bool {
+	i := slices.IndexFunc(j.Tasks, func(t Task) bool { return t.State == TaskChecking && t.Scoping && t.CheckID == r.ID })
+	if i < 0 {
 		return false
 	}
-	t := &js.tasks[i]
+	j.Tasks[i].scopeEnded(r, out, now)
+	return true
+}
+
+// scopeEnded takes what the task changed. One that changed what it may not is not done, as
+// if its check had failed.
+func (t *Task) scopeEnded(r TreeResult, out outside, now time.Time) {
 	loose := t.looked(r)
 	if t.Failing {
-		js.failed(t, t.Pending, now)
-		return true
+		t.failed(t.Pending, now)
+		return
 	}
 	failure := CheckFailure{Scope: true}
-	scope := js.Scope(*t)
+	scope := out.Scope(*t)
 	if !scope.Limits() || t.Base == "" {
 		// It is held to nothing, and floe only looked for where its branch is, for a
 		// task after it, or for what a reviewer would not see. Without the first, the
@@ -552,13 +522,13 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 			tip = r.Head
 		}
 		if len(loose) > 0 {
-			js.failed(t, CheckFailure{Scope: true, How: uncommitted, Output: breaches(loose)}.clean(), now)
-			return true
+			t.failed(CheckFailure{Scope: true, How: uncommitted, Output: breaches(loose)}.clean(), now)
+			return
 		}
-		js.unbreached(t, tip, now)
-		return true
+		t.unbreached(tip, out, now)
+		return
 	}
-	lines, found := js.breach(*t, scope, r)
+	lines, found := t.breach(scope, r)
 	if r.Err == "" && treeBranch(r.Branch) == t.Worktree {
 		t.Looked = Looked{At: now, Changed: scope.changed(r), Clean: len(lines) == 0, Frozen: scope.Frozen, Others: scope.Others}
 		t.Breaches = t.Breaches.plus(found)
@@ -573,31 +543,30 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 	} else if len(loose) > 0 {
 		failure.How, failure.Output = uncommitted, breaches(loose)
 	} else {
-		js.unbreached(t, r.Head, now)
-		return true
+		t.unbreached(r.Head, out, now)
+		return
 	}
-	js.failed(t, failure.clean(), now)
-	return true
+	t.failed(failure.clean(), now)
 }
 
 // unbreached has a task whose worktree floe looked at go on: to its check, or to being
 // done or reviewed, with the commit that its branch is at then, if floe knows it. One
 // that is reviewed gets the commit that was reviewed once it is done.
-func (js *Jobs) unbreached(t *Task, tip string, now time.Time) {
+func (t *Task) unbreached(tip string, out outside, now time.Time) {
 	t.Scoping = false
 	if t.Check == "" || t.Checked {
-		js.passed(t, now)
+		t.passed(out, now)
 		if t.State == TaskDone {
 			t.Tip = tip
 		}
 	} else {
-		t.CheckID = js.newCheck()
+		t.CheckID = out.newCheck()
 	}
 }
 
 // breach says what a task changed that it may not, each path on a line, and of which
 // kinds those breaches are.
-func (js *Jobs) breach(t Task, scope Scope, r TreeResult) ([]string, Breaches) {
+func (t Task) breach(scope Scope, r TreeResult) ([]string, Breaches) {
 	if !t.since() {
 		return scope.breach(r.Paths, r.Links, r.asMerged())
 	}
@@ -621,7 +590,7 @@ func (s Scope) changed(r TreeResult) int {
 }
 
 // failed has a task that is not done after all be tried again, or stop.
-func (js *Jobs) failed(t *Task, failure CheckFailure, now time.Time) {
+func (t *Task) failed(failure CheckFailure, now time.Time) {
 	t.Failure = failure
 	switch again := t.tryAgain(); {
 	case !again:
@@ -636,8 +605,8 @@ func (js *Jobs) failed(t *Task, failure CheckFailure, now time.Time) {
 
 const offBranch = "as its worktree is not on its branch"
 
-// scopeSetback is Setback for a task that changed what it may not.
-func (js *Jobs) scopeSetback(t Task, left string) string {
+// scopeSetback is setback for a task that changed what it may not.
+func (t Task) scopeSetback(left string, out outside) string {
 	if t.Failure.How == offBranch {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. floe goes by what its branch has, which is what gets merged:
 > %s
@@ -657,7 +626,7 @@ Put that right and say again that the task is finished, and floe looks again. %s
 %s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings)
 	}
 	var may strings.Builder
-	scope := js.Scope(t)
+	scope := out.Scope(t)
 	if len(scope.Frozen) > 0 {
 		fmt.Fprintf(&may, "Frozen for all of the job: %s\n", scope.FrozenText())
 	}
@@ -669,7 +638,7 @@ Put that right and say again that the task is finished, and floe looks again. %s
 		// Another task worked here before, and what it did is not this one's to undo.
 		back = fmt.Sprintf("Put what is frozen back as it was in the commit %s, whoever changed it, and the rest as it was in the commit that your task began from", shortCommit(t.First))
 	}
-	if merged := js.mergeable(t); merged != "" {
+	if merged := t.mergeable(out); merged != "" {
 		// What came with a merge is not the task's to take out again.
 		fmt.Fprintf(&may, "Not counted is what you have exactly as a task before yours left it, or as git itself merges those: %s. If a path above came with the branch of one of them, that branch has more by now than the commit floe noted: do not put the path back, but merge that commit in place of the branch, as with git merge and its name.\n", merged)
 		back = strings.Replace(back, "Put these back", "Put the rest back", 1)

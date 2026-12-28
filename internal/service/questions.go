@@ -253,7 +253,7 @@ func (s *questionService) with(q *openQuestion) whose {
 			since = s.now()
 			s.away[q.leader] = since
 		}
-		until := since.Add(taskGrace)
+		until := since.Add(domain.TaskGrace)
 		if !s.now().Before(until) {
 			return users
 		}
@@ -281,7 +281,7 @@ func (s *questionService) with(q *openQuestion) whose {
 		return s.patiently(q)
 	}
 	began := turn.id != q.told.by.id || w.Agent.Since.After(q.told.at)
-	grace := q.told.at.Add(taskGrace)
+	grace := q.told.at.Add(startGrace)
 	switch {
 	case w.Agent.State == domain.AgentWorking || w.Agent.State == domain.AgentBlocked:
 		return s.patiently(q)

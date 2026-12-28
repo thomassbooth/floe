@@ -1,0 +1,123 @@
+package domain
+
+import "time"
+
+// Message is what floe types into an agent for a job, because of an Action.
+type Message struct {
+	Kind ActionKind
+	Pane PaneID
+	Text string
+	// task is as it was when the message was written.
+	task Task
+}
+
+// NotSaid is why an agent was not typed a Message, as far as that matters to its job.
+type NotSaid int
+
+const (
+	// NotNow is for any reason that may pass, or that shows by itself.
+	NotNow NotSaid = iota
+	// NotThere is that no agent runs in the window.
+	NotThere
+	// NotTheSame is that another agent, or another conversation, took its place.
+	NotTheSame
+)
+
+// Message writes what an action has floe type about a task. ok is false if the task is gone
+// or the action types nothing about one.
+func (js *Jobs) Message(s Action) (m Message, ok bool) {
+	t, ok := js.Task(s.Task)
+	if !ok {
+		return Message{}, false
+	}
+	m = Message{Kind: s.Kind, Pane: t.Agent.Pane, task: t}
+	switch s.Kind {
+	case ActHand:
+		m.Text = js.Brief(t)
+	case ActRemind:
+		m.Text = js.Reminder(t)
+	case ActSetback:
+		m.Text = js.Setback(t)
+	case ActGoOn:
+		m.Text = js.Resumption(t)
+	case ActBriefReviewer:
+		m.Pane, m.Text = t.Round.Reviewer.Pane, js.ReviewBrief(t)
+	case ActNoteReviewer:
+		m.Pane, m.Text = t.Round.Reviewer.Pane, js.ReviewNote(t)
+	case ActRemindReviewer:
+		m.Pane, m.Text = t.Round.Reviewer.Pane, js.ReviewReminder(t)
+	default:
+		return Message{}, false
+	}
+	return m, true
+}
+
+// Stands reports whether there is still reason to type a message, as nothing has become of
+// its task since. A task that waits for its turn can also have changed, and is as well done
+// by an agent that took the place of the first.
+func (js *Jobs) Stands(m Message) bool {
+	was := m.task
+	if m.Kind == ActHand {
+		next, ok := js.Next(m.Pane)
+		return ok && next.ID == was.ID && js.Brief(next) == m.Text
+	}
+	now, ok := js.Task(was.ID)
+	if !ok || now.State != was.State {
+		return false
+	}
+	switch m.Kind {
+	case ActBriefReviewer, ActNoteReviewer, ActRemindReviewer:
+		a, b := now.Round, was.Round
+		return a.Phase == ReviewReading && a.Reviewer.Pane == b.Reviewer.Pane && a.Told == b.Told &&
+			a.Unheard == b.Unheard && a.Reminded == b.Reminded
+	}
+	return now.Tries == was.Tries && now.RetryAt.Equal(was.RetryAt) &&
+		now.Untold == was.Untold && now.Reminded == was.Reminded
+}
+
+// Said says that the agent was typed a message.
+func (js *Jobs) Said(m Message, now time.Time) {
+	switch id := m.task.ID; m.Kind {
+	case ActHand:
+		js.Begin(id, now)
+	case ActRemind:
+		js.Remind(id)
+	case ActSetback:
+		js.ToldFailure(m.task)
+	case ActGoOn:
+		js.Retried(id)
+		if m.task.Untold {
+			js.ToldFailure(m.task)
+		}
+	case ActBriefReviewer, ActNoteReviewer:
+		js.ReviewerTold(id, m.task.Round)
+	case ActRemindReviewer:
+		js.ReviewerReminded(id)
+	}
+}
+
+// Unsaid takes why the agent was not typed a message, and returns what is to be done
+// about its task for that.
+func (js *Jobs) Unsaid(m Message, why NotSaid) []Action {
+	switch m.Kind {
+	case ActHand:
+		if why == NotThere {
+			return []Action{m.task.stopping(noAgent)}
+		}
+	case ActRemind, ActSetback, ActGoOn:
+		if why == NotTheSame && js.Stands(m) {
+			return []Action{m.task.stopping(otherAgent)}
+		}
+	}
+	return nil
+}
+
+// HeardOf says that the leader of these tasks and jobs was told of them.
+func (js *Jobs) HeardOf(tasks []Task, jobs []Job) {
+	for _, t := range tasks {
+		js.Hear(t.ID, t.Since)
+	}
+	for _, j := range jobs {
+		js.Tell(j)
+	}
+}

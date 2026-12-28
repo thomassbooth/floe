@@ -2,7 +2,6 @@ package domain
 
 import (
 	"cmp"
-	"slices"
 	"time"
 )
 
@@ -49,16 +48,15 @@ func (f TurnFailure) retryAt(inARow int, roll float64) time.Time {
 	return at.Round(0)
 }
 
-// TurnFailed says that the turn of the agent at work on a task failed. The task waits
-// for its RetryAt if that is known to help and Retry allows it, and otherwise stops. One
-// whose job has no name always stops.
-func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time) {
-	t := js.at(id)
-	if t == nil || t.State != TaskWorking {
+// turnFailed says that the turn of the agent at work on a task of the job failed. The task
+// waits for its RetryAt if that is known to help and Retry allows it, and otherwise stops.
+// One whose job has no name always stops.
+func (j *Job) turnFailed(t *Task, f TurnFailure, roll float64, now time.Time) {
+	if t.State != TaskWorking {
 		return
 	}
-	if job, _ := js.Job(t.Job); job.Name == "" {
-		js.Stop(id, turnFailed(f.why()), now)
+	if j.Name == "" {
+		t.stop(turnFailed(f.why()), now)
 		return
 	}
 	again := f.Counted || t.tryAgain()
@@ -81,64 +79,22 @@ func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time
 	t.to(TaskStopped, CleanAnswer(why), now)
 }
 
-// CallOffRetry has floe not ask the agent of a task to go on, as someone has. That takes
-// none of its tries.
-func (js *Jobs) CallOffRetry(id TaskID) {
-	if t := js.at(id); t != nil && t.Retrying() {
+// callOffRetry has floe not ask the agent to go on, as someone has.
+func (t *Task) callOffRetry() {
+	if t.Retrying() {
 		t.RetryAt = time.Time{}
 		t.Tries--
 	}
 }
 
-// Retried says that the agent of a task was asked to go on, or does so by itself.
-func (js *Jobs) Retried(id TaskID) {
-	if t := js.at(id); t != nil {
-		t.RetryAt = time.Time{}
-	}
-}
-
-// TurnWentWell says that a turn of the agent at work on a task ended without failing,
+// turnWentWell says that a turn of the agent at work on the task ended without failing,
 // and reports whether that is news.
-func (js *Jobs) TurnWentWell(id TaskID) bool {
-	t := js.at(id)
-	if t == nil || t.FailedTurns == 0 {
+func (t *Task) turnWentWell() bool {
+	if t.FailedTurns == 0 {
 		return false
 	}
 	t.FailedTurns, t.TurnFailure = 0, ""
 	return true
-}
-
-// Minded returns the panes whose agents are at a task of a job with a name that is not
-// over. If a turn of theirs fails, that is for the job to deal with first.
-func (js *Jobs) Minded() map[PaneID]bool {
-	out := make(map[PaneID]bool)
-	for _, t := range js.tasks {
-		if t.Agent.Pane == 0 || t.State != TaskWorking && !t.Awaiting() {
-			continue
-		}
-		if slices.ContainsFunc(js.jobs, func(j Job) bool { return j.ID == t.Job && j.Name != "" }) {
-			out[t.Agent.Pane] = true
-		}
-	}
-	return out
-}
-
-// Awaited returns the panes whose agents have said that their task is done and have yet to
-// hear what came of that: TaskChecking while floe looks at what the task changed or runs
-// its check, TaskReviewing while it is reviewed, and TaskWorking once floe has only to
-// tell them that it is not done.
-func (js *Jobs) Awaited() map[PaneID]TaskState {
-	out := make(map[PaneID]TaskState)
-	for _, t := range js.tasks {
-		switch {
-		case t.Agent.Pane == 0:
-		case t.Awaiting():
-			out[t.Agent.Pane] = t.State
-		case t.State == TaskWorking && t.Untold && !t.Retrying() && out[t.Agent.Pane] == TaskWaiting:
-			out[t.Agent.Pane] = TaskWorking
-		}
-	}
-	return out
 }
 
 // Retrying reports whether the task waits for its RetryAt.

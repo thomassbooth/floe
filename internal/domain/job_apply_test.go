@@ -25,7 +25,7 @@ func (js *jobsAt) apply(spec JobSpec, from Party, lead bool) (Job, error) {
 		return Job{}, err
 	}
 	pane := PaneID(10)
-	for _, t := range js.tasks {
+	for _, t := range js.Tasks() {
 		pane = max(pane, t.Agent.Pane+1)
 	}
 	for _, j := range js.jobs {
@@ -271,8 +271,8 @@ func TestADoneJobIsForgottenAsAWhole(t *testing.T) {
 		js.Begin(js.give(fmt.Sprint("t", i), server, "").ID, js.tick())
 		js.end(server.Pane, TaskDone, "ok")
 	}
-	if _, there := js.Job(j.ID); there || len(js.tasks) > maxTasks {
-		t.Errorf("%d tasks are kept", len(js.tasks))
+	if _, there := js.Job(j.ID); there || len(js.Tasks()) > maxTasks {
+		t.Errorf("%d tasks are kept", len(js.Tasks()))
 	}
 }
 
@@ -607,7 +607,7 @@ func TestATaskThatAFindingHoldsIsReviewedWhoeverInItsWorktreeGetsIt(t *testing.T
 		"another in that folder":    func(_ *jobsAt, api Task) Task { return Task{Agent: server, Dir: api.Dir} },
 		"another in a folder below": func(_ *jobsAt, api Task) Task { return Task{Agent: server, Dir: api.Dir + "/api"} },
 		"another that has a task there": func(js *jobsAt, api Task) Task {
-			js.tasks = append(js.tasks, Task{ID: 90, Name: "more", Job: api.Job, Agent: server, State: TaskDone, Worktree: api.Worktree, Dir: api.Dir})
+			js.jobs[0].Tasks = append(js.jobs[0].Tasks, Task{ID: 90, Name: "more", Job: api.Job, Agent: server, State: TaskDone, Worktree: api.Worktree, Dir: api.Dir})
 			return Task{Agent: server}
 		},
 	} {

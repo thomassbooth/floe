@@ -93,86 +93,78 @@ func (j Job) Over() bool { return j.AllDone() && !j.Checking() }
 // Finished reports whether all tasks are done and the job's check passed, if it has one.
 func (j Job) Finished() bool { return j.AllDone() && j.checked() }
 
-// ToCheck returns the checks that have to be running now. Those of jobs whose tasks
-// are all done begin with this, and begun is set if any did.
-func (js *Jobs) ToCheck() (checks []Check, begun bool) {
-	for _, t := range js.tasks {
-		if t.State == TaskChecking && !t.Scoping {
-			job, _ := js.Job(t.Job)
-			checks = append(checks, Check{ID: t.CheckID, Job: t.Job, Command: t.Check, Dir: cmp.Or(t.Dir, job.Dir)})
-		}
-		if t.State == TaskReviewing && t.Round.Phase == ReviewRunning {
-			checks = append(checks, Check{ID: t.CheckID, Job: t.Job, Command: t.Round.Finding.Command, Dir: t.Round.Proof})
-		}
+// check is the run that a task of the job waits for now, if it does for one.
+func (j *Job) check(t Task) (Check, bool) {
+	switch {
+	case t.State == TaskChecking && !t.Scoping:
+		return Check{ID: t.CheckID, Job: j.ID, Command: t.Check, Dir: cmp.Or(t.Dir, j.Dir)}, true
+	case t.State == TaskReviewing && t.Round.Phase == ReviewRunning:
+		return Check{ID: t.CheckID, Job: j.ID, Command: t.Round.Finding.Command, Dir: t.Round.Proof}, true
 	}
-	for i := range js.jobs {
-		j := &js.jobs[i]
-		// This is asked after all that happens, so what is quick to tell comes first.
-		at := j.pending()
-		if at < 0 || !js.whole(*j).AllDone() {
+	return Check{}, false
+}
+
+// ownCheck is the check of the job itself that has to be running now, if one has. It
+// begins with this once all tasks are done, which begun says.
+func (j *Job) ownCheck(out outside) (c Check, begun, ok bool) {
+	// This is asked after all that happens, so what is quick to tell comes first.
+	at := j.pending()
+	if at < 0 || !j.AllDone() {
+		return Check{}, false, false
+	}
+	if j.Criteria[at].State == CheckDue {
+		j.setCriterion(at, CheckRunning, CheckFailure{})
+		j.CheckID, begun = out.newCheck(), true
+	}
+	return Check{ID: j.CheckID, Job: j.ID, Command: j.Criteria[at].Check, Dir: j.Dir}, begun, true
+}
+
+// checkEnded takes what came of a check, and reports false if neither the job nor any of
+// its tasks waits for that.
+func (j *Job) checkEnded(end CheckEnd, out outside, now time.Time) bool {
+	failure := end.Failure.clean()
+	for i := range j.Tasks {
+		t := &j.Tasks[i]
+		if t.CheckID != end.ID {
 			continue
 		}
-		if j.Criteria[at].State == CheckDue {
-			j.setCriterion(at, CheckRunning, CheckFailure{})
-			j.CheckID, begun = js.newCheck(), true
-		}
-		checks = append(checks, Check{ID: j.CheckID, Job: j.ID, Command: j.Criteria[at].Check, Dir: j.Dir})
-	}
-	return checks, begun
-}
-
-func (js *Jobs) newCheck() CheckID {
-	js.lastCheck++
-	return js.lastCheck
-}
-
-// Checked takes what came of a check, and reports false if that does not count any
-// more: what it was for was dropped, given again, changed or said to be done anew.
-func (js *Jobs) Checked(end CheckEnd, now time.Time) bool {
-	id := end.ID
-	if id == 0 {
-		return false
-	}
-	failure := end.Failure.clean()
-	if i := slices.IndexFunc(js.tasks, func(t Task) bool {
-		return t.State == TaskReviewing && t.Round.Phase == ReviewRunning && t.CheckID == id
-	}); i >= 0 {
-		js.proven(&js.tasks[i], end, failure, now)
-		return true
-	}
-	if i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.State == TaskChecking && !t.Scoping && t.CheckID == id }); i >= 0 {
-		t := &js.tasks[i]
-		t.Run = end.Run.clean()
 		switch {
-		// What the check left is told from the agent's work now, also for the next time.
-		case failure.Failed() && t.reviewed():
-			t.CheckID, t.Scoping, t.Checked, t.Failing, t.Pending = js.newCheck(), true, true, true, failure
+		case t.State == TaskReviewing && t.Round.Phase == ReviewRunning:
+			t.proven(end, failure, out, now)
 			return true
-		case failure.Failed():
-		case js.scoped(*t):
-			t.CheckID, t.Scoping, t.Checked = js.newCheck(), true, true
-			return true
-		default:
-			js.passed(t, now)
+		case t.State == TaskChecking && !t.Scoping:
+			t.checkEnded(end, failure, out, now)
 			return true
 		}
-		js.failed(t, failure, now)
-		return true
 	}
-	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.CheckID == id && j.running() >= 0 && js.whole(j).AllDone() })
-	if i < 0 {
+	at := j.running()
+	if j.CheckID != end.ID || at < 0 || !j.AllDone() {
 		return false
 	}
-	j := &js.jobs[i]
 	state := CheckOver
 	if failure.Failed() {
 		state = CheckFailed
 	}
-	at := j.running()
 	j.setCriterion(at, state, failure)
 	j.Criteria[at].Run = end.Run.clean()
 	j.Told = false
 	return true
+}
+
+// checkEnded takes what came of the task's own check.
+func (t *Task) checkEnded(end CheckEnd, failure CheckFailure, out outside, now time.Time) {
+	t.Run = end.Run.clean()
+	switch {
+	// What the check left is told from the agent's work now, also for the next time.
+	case failure.Failed() && t.reviewed():
+		t.CheckID, t.Scoping, t.Checked, t.Failing, t.Pending = out.newCheck(), true, true, true, failure
+	case failure.Failed():
+		t.failed(failure, now)
+	case t.scoped(out):
+		t.CheckID, t.Scoping, t.Checked = out.newCheck(), true, true
+	default:
+		t.passed(out, now)
+	}
 }
 
 func (j Job) running() int {
@@ -201,14 +193,6 @@ func (j *Job) restoreChecks() {
 		case c.State == CheckDue && !begun && j.AllDone():
 			c.State = CheckOver
 		}
-	}
-}
-
-// ToldFailure says that the agent of a task knows how its check failed, if that is
-// still the last time that it did.
-func (js *Jobs) ToldFailure(told Task) {
-	if t := js.at(told.ID); t != nil && t.Tries == told.Tries {
-		t.Untold = false
 	}
 }
 
