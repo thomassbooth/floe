@@ -333,7 +333,7 @@ func TestWindowsSitRightOfTheSidebar(t *testing.T) {
 		t.Fatalf("window at the right of the screen: %v %v", w.ID, ok)
 	}
 	canvas := c.screen()
-	if got := cellOf(t, canvas, 0, "╭─ zsh"); got != sidebarSpace {
+	if got := cellOf(t, canvas, 0, "╭─ 1 zsh"); got != sidebarSpace {
 		t.Fatalf("window 1 is drawn at column %d, want %d", got, sidebarSpace)
 	}
 
@@ -554,7 +554,7 @@ func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
 	if n := len(sent[domain.SetArea](c.backend)); n != 1 {
 		t.Fatalf("the area should be sent once, not %d times", n)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != 0 {
+	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != 0 {
 		t.Fatalf("window 1 is drawn at column %d, want 0", got)
 	}
 }
@@ -574,17 +574,17 @@ func TestTheSidebarComesWithTheFirstAgentAndGoesWithTheLast(t *testing.T) {
 	if got := c.sidebarText()[sidebarPadTop]; strings.Contains(got, "work") {
 		t.Fatalf("the sidebar came out before the windows made room: %q", got)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ refactor parser"); got != 60 {
+	if got := cellOf(t, c.screen(), 0, "╭─ 2 refactor parser"); got != 60 {
 		t.Fatalf("window 2 is drawn at column %d, want 60 until the server answers", got)
 	}
 	c.relayout(sidebarSession)
 	if got := c.sidebarText()[2]; got != " ▌• refactor parser         3m" {
 		t.Fatalf("sidebar:\n%s", strings.Join(c.sidebarText(), "\n"))
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != sidebarSpace {
+	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != sidebarSpace {
 		t.Fatalf("window 1 is drawn at column %d, want %d", got, sidebarSpace)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ refactor parser"); got != sidebarSpace+44 {
+	if got := cellOf(t, c.screen(), 0, "╭─ 2 refactor parser"); got != sidebarSpace+44 {
 		t.Fatalf("window 2 is drawn at column %d, want %d", got, sidebarSpace+44)
 	}
 
@@ -603,14 +603,14 @@ func TestTheSidebarComesWithTheFirstAgentAndGoesWithTheLast(t *testing.T) {
 	if got := c.area(); got != (domain.Size{W: 120, H: 29}) {
 		t.Fatalf("area sent %v, want the whole screen", got)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != sidebarSpace {
+	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != sidebarSpace {
 		t.Fatalf("window 1 is drawn at column %d, want %d until the server answers", got, sidebarSpace)
 	}
 	c.relayout(agentlessSession)
 	if got := c.sidebarText()[sidebarPadTop]; strings.Contains(got, "work") {
 		t.Fatalf("the sidebar is still drawn: %q", got)
 	}
-	if got := cellOf(t, c.screen(), 0, "╭─ zsh"); got != 0 {
+	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != 0 {
 		t.Fatalf("window 1 is drawn at column %d, want 0", got)
 	}
 }

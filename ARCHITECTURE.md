@@ -30,7 +30,7 @@ flowchart LR
         direction TB
         rserver["<b>remote.Server</b><br/>one service client per connection"]
         service["<b>service</b><br/>actor: applies commands,<br/>publishes events"]
-        domain["<b>domain</b><br/>sessions, windows, layout rules"]
+        domain["<b>domain</b><br/>sessions, pages, windows,<br/>layout rules"]
         terminal["<b>terminal</b><br/>shells, programs, PTYs,<br/>screens, agents"]
         store[("<b>store</b><br/>sessions.json, jobs.json")]
         process["<b>process</b><br/>when agents' processes end"]
@@ -91,7 +91,7 @@ flowchart TB
         service["<b>service</b>"]
         agentscreen["<b>agentscreen</b><br/>reading each agent's<br/>window, and answering it"]
         harness["<b>harness</b><br/>which agents<br/>floe knows"]
-        domain["<b>domain</b><br/>sessions, windows,<br/>commands, events"]
+        domain["<b>domain</b><br/>sessions, pages, windows,<br/>commands, events"]
         agent["<b>agent</b><br/>what agents are"]
         lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
         observed["<b>observed</b><br/>the words for what is seen"]
@@ -145,7 +145,7 @@ flowchart TB
 
 | Layer | Packages | Job |
 |---|---|---|
-| Domain | `domain` | What sessions and windows are, and the rules for them |
+| Domain | `domain` | What sessions, their pages and their windows are, and the rules for them |
 | Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
 | Observed | `observed` | The words for what is seen of an agent or said by it, which is all that those who tell of one, or carry what is told, know of the model |
 | Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
@@ -245,6 +245,34 @@ sessions (`SessionsChanged`) or the agents (`AgentsChanged`), replaces the older
 one still waiting (`domain.Supersedes`), so a terminal behind a closed lid is
 kept its newest of each and not every one it missed. The rest each say
 something of their own and wait in order.
+
+## The pages of a session
+
+A session (`domain.Session`) has its windows on pages, of which one is on screen. A
+page is no more than the number that its windows have in `Window.Page`. So one that
+loses its last window is gone, an empty one cannot be, and
+`Session.settle` then shows the page of the window that had focus before. Pages
+are in the order of their numbers, and a number is not used twice while floe runs.
+Only the JSON for scripts has it: to users a page is the windows on it, so commands name one
+by a window, as new, or as so many along (`domain.ToPage`).
+
+- What is drawn, tidied, cycled through and brought back is of the current page.
+  There is one list of all windows by when they last had focus, and the focused window
+  is the latest one that the page shows. So each page remembers its own.
+- `Session.Focus` goes to the page of its window. Everything that leads to a window
+  ends there: its number, the sidebar, a script.
+- A window moved to another page stays minimized, maximized or pinned. Pinned means
+  above the others of its page, and not on every page, as each window is on just one.
+- A job's page is kept in the session (`Session.jobPages`), and forgotten with the page. The
+  windows of a job's tasks and reviewers open there (`Session.PageOfJob`), or on a new page
+  if it has none. `Session.TileWith` makes room for each, also while nobody looks.
+- A `Snapshot` has the windows of all pages, and `Snapshot.Shows` says which are on
+  screen. The programs on the others run on, at the size of their windows.
+- The status bar (`ui/pagebar.go`) is laid out at the first of `barSteps` that fits
+  beside what is on its right, so it says less instead of being cut off. A
+  click on another page is a `CyclePage` by as many as it is along.
+- `sessions.json` has the page of each window and the current one. A file from before
+  there were pages has neither, and opens as one page.
 
 ## Which client and server may talk
 
@@ -458,7 +486,10 @@ sent it.
 A few commands exist only for scripts. `CreateWindow` opens a window and
 answers with it; with `Background` the domain's `Session.Background` puts
 it just behind the focused window and gives focus back, so no one's typing
-goes astray. With `Minimized`, `Session.StartMinimized` hides it instead. `SendKeys` types a list of keys checked by `script.ParseKeys`
+goes astray. With `Minimized`, `Session.StartMinimized` hides it instead, and
+with `Tiled` it gets room among the others of its page. With
+`Page` it opens on a new page or on that of another window, and with either of
+the two the page on screen stays. `SendKeys` types a list of keys checked by `script.ParseKeys`
 before anything is sent. `RunCommand` asks the `PaneHost` port whether the
 shell is at its prompt, a single system call that never waits, and types
 the line only if so. `floe wait-output` reads the screen with `Grid`, which

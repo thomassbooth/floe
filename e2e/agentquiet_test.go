@@ -78,7 +78,7 @@ func TestAnAgentThatGoesQuietOutOfSightNotifies(t *testing.T) {
 	tm.waitFor(" 2 sh ")
 	tm.mustFloe("agent", "wait", "1:1", "--until", "quiet", "--timeout", "40s")
 	tm.waitUntil("an alert", func(s string) bool { return strings.Contains(s, "mystery in 1:1 went quiet") })
-	tm.waitTab("1 mystery ~")
+	tm.waitTitle("╭─ 1 ~ mystery ")
 	if n := tm.countNotifications("mystery in 1:1 went quiet: it is done, or waiting for an answer"); n != 1 {
 		t.Fatalf("%d notifications", n)
 	}

@@ -3,6 +3,8 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,7 +37,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 
 	var cursor *tea.Cursor
 	for _, w := range m.snap.Windows {
-		if w.Minimized {
+		if !m.snap.Shows(w) {
 			continue
 		}
 		w = m.drawnView(w)
@@ -179,11 +181,7 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		note := lipgloss.NewStyle().Foreground(m.theme.Error)
 		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message, "failed")+" ", m.bottomRoom(w), "… ")))
 	}
-	room, pinnedAt, pinned := titleRoom(w)
-	if pinned {
-		write(pinnedAt, lipgloss.NewStyle().Foreground(m.theme.Title).Render(pinnedLabel))
-	}
-	if title := m.windowTitle(w, room); title != "" {
+	if title := m.windowTitle(w, titleRoom(w)); title != "" {
 		write(f.X+titleInset, title)
 	}
 }
@@ -191,18 +189,13 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 // titleInset is how far from its window's left a title starts.
 const titleInset = 2
 
-// titleRoom is how wide a window's title may be, and where it says that it is
-// pinned, which it does when that leaves the title enough.
-func titleRoom(w domain.WindowView) (room, pinnedAt int, pinned bool) {
-	start, end := w.Frame.X+titleInset, w.Frame.Right()-2
+// titleRoom is how wide a window's title may be.
+func titleRoom(w domain.WindowView) int {
+	end := w.Frame.Right() - 2
 	if b, ok := buttons(w); ok {
 		end = b.minimize - 2
 	}
-	if w.Pinned && end-start >= lipgloss.Width(pinnedLabel)+minTitle {
-		end -= lipgloss.Width(pinnedLabel)
-		return end - 1 - start, end, true
-	}
-	return end - start, 0, false
+	return end - w.Frame.X - titleInset
 }
 
 // The lines that a frame is drawn with. Only borders of the same line join.
@@ -219,7 +212,7 @@ const minimizeButton = "−"
 // border of w.
 func (m Model) sharesBottom(w domain.WindowView) bool {
 	for _, v := range m.snap.Windows {
-		if v.Minimized || v.ID == w.ID {
+		if !m.snap.Shows(v) || v.ID == w.ID {
 			continue
 		}
 		f := m.drawnView(v).Frame
@@ -231,36 +224,58 @@ func (m Model) sharesBottom(w domain.WindowView) bool {
 }
 
 const (
-	pinnedLabel = " pinned "
+	pinnedLabel = " · pinned"
 	// minTitle is what a title gets before anything is put beside it.
 	minTitle = 12
+	// minCutName is the least of a name that tells more than its window's number, and
+	// minPinnedName what is left of a longer one before it says that it is pinned.
+	minCutName    = 3
+	minPinnedName = 8
 )
 
-// windowTitle is what wants someone, the name and then, quieter, the program
-// or the kind of agent. That goes first when there is too little room, and what
-// wants someone is never cut off.
+// windowTitle is the number to find it by in the bar, what wants someone, the name
+// and then, quieter, the program or the kind of agent and whether it is pinned. The
+// kind goes first when there is too little room, then that, then the name. The
+// number is never cut off, as it would be that of another window.
 func (m Model) windowTitle(w domain.WindowView, room int) string {
 	if room < 3 {
 		return ""
 	}
 	quiet := lipgloss.NewStyle().Foreground(m.theme.Title)
-	style := quiet
+	style, numbered := quiet, quiet
 	switch {
 	case w.Focused:
 		style = style.Foreground(m.ink()).Bold(true)
+		numbered = style.Foreground(m.theme.Accent)
 	case w.Agent.AsksUser():
 		style = style.Foreground(m.theme.Warn).Bold(true)
+		numbered = style
 	}
-	title := style.Render(" ")
 	room -= 2 // the spaces around it
-	if look, ok := titleMarker(w.Agent, m.theme); ok && look.marker != workingMarker && room >= 3 {
-		title += lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + style.Render(" ")
+	number := strconv.Itoa(int(w.ID))
+	if lipgloss.Width(number) > room {
+		return ""
+	}
+	title := style.Render(" ") + numbered.Render(number)
+	room -= lipgloss.Width(number)
+	if look, ok := titleMarker(w.Agent, m.theme); ok && look.marker != workingMarker && room > lipgloss.Width(look.marker) {
+		title += style.Render(" ") + lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker)
 		room -= lipgloss.Width(look.marker) + 1
 	}
 	name := windowName(w)
-	title += style.Render(shorten(name, room))
+	if room--; name == "" || room < min(lipgloss.Width(name), minCutName) {
+		return title + style.Render(" ")
+	}
+	pinned := w.Pinned && room >= min(lipgloss.Width(name), minPinnedName)+lipgloss.Width(pinnedLabel)
+	if pinned {
+		room -= lipgloss.Width(pinnedLabel)
+	}
+	title += style.Render(" " + shorten(name, room))
 	if kind := windowKind(w); kind != "" && lipgloss.Width(name+" "+kind) <= room {
 		title += quiet.Render(" " + kind)
+	}
+	if pinned {
+		title += quiet.Render(pinnedLabel)
 	}
 	return title + style.Render(" ")
 }
@@ -321,18 +336,9 @@ func windowKind(w domain.WindowView) string {
 	return kind
 }
 
-// windowLabel has the number to go by in commands and in the tabs.
-func windowLabel(w domain.WindowView) string {
-	return fmt.Sprintf("%d %s", w.ID, windowName(w))
-}
-
+// allMinimized is about the page on screen, which has a window if any does.
 func (m Model) allMinimized() bool {
-	for _, w := range m.snap.Windows {
-		if !w.Minimized {
-			return false
-		}
-	}
-	return len(m.snap.Windows) > 0
+	return len(m.snap.Windows) > 0 && !slices.ContainsFunc(m.snap.Windows, m.snap.Shows)
 }
 
 func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
@@ -344,17 +350,27 @@ func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
 			restore = m.keys.Keymap().Prefix.String() + " " + b.Keys[0].String()
 		}
 	}
-	line := dim.Render("Every window is minimized. Click a tab")
+	every := "Every window is minimized."
+	if slices.ContainsFunc(m.snap.Windows, func(w domain.WindowView) bool { return w.Page != m.snap.Page }) {
+		every = "Every window of this page is minimized."
+	}
+	// In full if there is room, and at the least the key.
+	lines := []string{dim.Render(every + " Click one below"), dim.Render("All minimized: click one below")}
 	if restore != "" {
-		line += dim.Render(" or press ") + key.Render(restore)
+		press := key.Render(restore)
+		lines = []string{
+			lines[0] + dim.Render(" or press ") + press + dim.Render("."),
+			dim.Render("All minimized. Press ") + press + dim.Render("."),
+			press,
+		}
 	}
-	line += dim.Render(" to bring one back.")
-	width := lipgloss.Width(line)
-	if width > area.W {
-		return
+	for _, line := range lines {
+		if width := lipgloss.Width(line); width <= area.W {
+			at := uv.Rect(area.X+(area.W-width)/2, area.Y+area.H/2, width, 1)
+			uv.NewStyledString(line).Draw(scr, at)
+			return
+		}
 	}
-	at := uv.Rect(area.X+(area.W-width)/2, area.Y+area.H/2, width, 1)
-	uv.NewStyledString(line).Draw(scr, at)
 }
 
 func (m Model) drawScrollMarker(scr uv.Screen, w domain.WindowView) {

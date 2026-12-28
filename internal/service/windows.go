@@ -1,10 +1,13 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
+
+var errSplitOnPage = errors.New("a window that splits another opens on the page of that one, so no page can be named")
 
 // windowService keeps windows paired with running panes: a window exists
 // exactly as long as its pane's process does.
@@ -54,6 +57,9 @@ func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (dom
 	)
 	title := c.Program.Title(w.title)
 	if c.Split {
+		if c.Page != (domain.ToPage{}) {
+			return domain.Window{}, errSplitOnPage
+		}
 		split, ok, targetErr := sess.Target(c.ID)
 		if targetErr != nil {
 			return domain.Window{}, fmt.Errorf("split %w", targetErr)
@@ -65,10 +71,16 @@ func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (dom
 			return domain.Window{}, err
 		}
 	} else {
-		like, _ = sess.Focused()
-		if win, err = sess.OpenAt(title, w.server.NewPaneID(), domain.Rect{}); err != nil {
+		if like, _ = sess.Window(c.Page.Of); like.ID == 0 {
+			like, _ = sess.Focused()
+		}
+		if win, err = sess.OpenOn(title, w.server.NewPaneID(), c.Page); err != nil {
 			return domain.Window{}, err
 		}
+	}
+	if c.Tiled {
+		// Before its program starts, which then has its size from the start.
+		sess.TileWith(win.ID)
 	}
 	w.start(sess, win, c.Dir, like.Pane, c.Program)
 	return win, nil

@@ -93,8 +93,8 @@ func TestABlockedWindowStandsOutUntilItHasFocus(t *testing.T) {
 	if got := fgAt(scr, otherWindow.X, top+3); got != th.Border {
 		t.Errorf("the border of a blocked window without focus is %v, want the plain border %v", got, th.Border)
 	}
-	x := cellOf(t, scr, top, " ? claude ")
-	for _, at := range []int{x + 1, x + 3} {
+	x := cellOf(t, scr, top, " 2 ? claude ")
+	for _, at := range []int{x + 1, x + 3, x + 5} {
 		if got := fgAt(scr, at, top); got != th.Warn {
 			t.Errorf("the marker and name are %v, want the warning color", got)
 		}
@@ -143,15 +143,15 @@ func TestTitleMarkersForEachState(t *testing.T) {
 		agent domain.Agent
 		title string
 	}{
-		{blocked, "─ ? claude "},
-		{done, "─ ✓ claude "},
-		{failed, "─ ✗ claude "},
-		{seen(failed), "─ ✗ claude "},
-		{working, "─ claude "},
-		{idle, "─ claude "},
-		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true}, "─ ~ claude "},
-		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet}, "─ claude "},
-		{domain.Agent{}, "─ claude "},
+		{blocked, "─ 2 ? claude "},
+		{done, "─ 2 ✓ claude "},
+		{failed, "─ 2 ✗ claude "},
+		{seen(failed), "─ 2 ✗ claude "},
+		{working, "─ 2 claude "},
+		{idle, "─ 2 claude "},
+		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true}, "─ 2 ~ claude "},
+		{domain.Agent{Kind: "mystery", State: domain.AgentQuiet}, "─ 2 claude "},
+		{domain.Agent{}, "─ 2 claude "},
 	} {
 		c := newClient(t)
 		withOtherWindow(c, tt.agent)
@@ -181,7 +181,7 @@ func TestANarrowWindowKeepsItsMarker(t *testing.T) {
 		s.Windows[1].Frame.W = 20
 	})
 	line := string([]rune(row(c.screen(), otherWindow.Y))[otherWindow.X : otherWindow.X+20])
-	if !strings.Contains(line, "─ ? a w") || !strings.Contains(line, "…") {
+	if !strings.Contains(line, "─ 2 ? a w") || !strings.Contains(line, "…") {
 		t.Errorf("the name should give way to the marker: %q", line)
 	}
 }
@@ -205,9 +205,15 @@ func TestTabMarkersPutTheMostUrgentFirst(t *testing.T) {
 	} {
 		c := newClient(t)
 		withOtherWindow(c, tt.agent)
-		c.change(func(s *domain.Snapshot) { s.Windows[1].Bell, s.Windows[1].Busy = tt.bell, tt.busy })
-		if got := c.m.statusTabs()[1].marker.marker; got != tt.want {
-			t.Errorf("%s: marker %q, want %q", tt.name, got, tt.want)
+		c.change(func(s *domain.Snapshot) {
+			s.Windows[1].Bell, s.Windows[1].Busy, s.Windows[1].Minimized = tt.bell, tt.busy, true
+		})
+		want := " 2 claude  "
+		if tt.want != "" {
+			want = " 2 claude " + tt.want + " "
+		}
+		if line, _ := c.m.statusBar(c.m.width); !strings.Contains(ansi.Strip(line), want) {
+			t.Errorf("%s: %q, want %q", tt.name, ansi.Strip(line), want)
 		}
 	}
 }
@@ -239,7 +245,7 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 		t.Fatalf("a click on the counts should list the agents, overlay is %T", c.m.overlay)
 	}
 	c.key(tea.Key{Code: tea.KeyEscape})
-	c.press(c.m.statusTabs()[0].x0, c.m.statusBarRow(), 0)
+	c.press(spots.tabs[0].x0, c.m.statusBarRow(), 0)
 	if got := sent[domain.FocusWindow](c.backend); len(got) != 1 || got[0].ID != 1 {
 		t.Fatalf("a click on a tab should focus its window, sent %v", c.backend.applied)
 	}
@@ -258,7 +264,7 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
 	line, spots := c.m.statusBar(c.m.width)
 	text := ansi.Strip(line)
-	if !strings.HasSuffix(text, "… 1 needs you ") || lipgloss.Width(line) != c.m.width {
+	if !strings.HasPrefix(text, "  work   1 2 3 4 5 6 7 8  ") || !strings.HasSuffix(text, "  1 needs you ") || lipgloss.Width(line) != c.m.width {
 		t.Fatalf("the tabs should give way to the count, without the rest cut short: %q", text)
 	}
 	if spots.toggle != (span{}) {
@@ -604,5 +610,25 @@ func TestAgentAge(t *testing.T) {
 	}
 	if agentAge(time.Time{}, now) != "" {
 		t.Error("no time, no age")
+	}
+}
+
+func TestTheCountOfAgentsStandsApartFromTheNumbersOfTheWindows(t *testing.T) {
+	t.Parallel()
+	c := newClient(t)
+	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 1, 1, blocked)}
+	asked := 0
+	for width := 50; width <= 160; width++ {
+		line, _ := c.m.statusBar(width)
+		s := ansi.Strip(line)
+		if strings.Contains(s, "Allow") {
+			asked++
+		}
+		if at := strings.Index(s, "1 needs you"); at >= 0 && !strings.HasSuffix(s[:at], "    ") {
+			t.Errorf("at %d columns the count reads as one more window: %q", width, s)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("the question never showed, so nothing was tested")
 	}
 }

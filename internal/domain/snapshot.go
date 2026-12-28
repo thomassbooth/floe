@@ -5,20 +5,27 @@ type Snapshot struct {
 	Session SessionID
 	Name    string
 	Area    Rect
-	// Windows are in draw order, back to front. Minimized windows come
-	// first and are not drawn.
+	// Windows are those of all pages, in draw order, back to front. Those that
+	// are not drawn, as Shows says, come first.
 	Windows []WindowView
-	// Focused is zero when the session has no windows.
+	// Focused is zero when the current page shows no window.
 	Focused WindowID
+	// Page is the current page, the one on screen.
+	Page PageID
 }
+
+// Shows reports whether a window of the snapshot is on screen: it is on the current
+// page and not minimized.
+func (s Snapshot) Shows(w WindowView) bool { return w.Page == s.Page && !w.Minimized }
 
 // WindowView is one window as it appears on screen.
 type WindowView struct {
 	ID    WindowID
 	Pane  PaneID
 	Title string
-	// Name, Busy, Bell and Pinned are as in Window.
+	// Name, Page, Busy, Bell and Pinned are as in Window.
 	Name       string
+	Page       PageID
 	Busy, Bell bool
 	Frame      Rect
 	Content    Rect
@@ -37,7 +44,7 @@ type WindowView struct {
 // WindowAt returns the front-most window whose frame contains x, y.
 func (s Snapshot) WindowAt(x, y int) (WindowView, bool) {
 	for i := len(s.Windows) - 1; i >= 0; i-- {
-		if !s.Windows[i].Minimized && s.Windows[i].Frame.Contains(x, y) {
+		if s.Shows(s.Windows[i]) && s.Windows[i].Frame.Contains(x, y) {
 			return s.Windows[i], true
 		}
 	}

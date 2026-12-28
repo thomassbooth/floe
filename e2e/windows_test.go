@@ -136,7 +136,7 @@ func TestDragTitleMovesWindow(t *testing.T) {
 	tm.release(30, 5)
 
 	tm.waitCell(20, 5, "╭")
-	if l := tm.lines()[5]; column(l, "╭┄ sh ") != 20 {
+	if l := tm.lines()[5]; column(l, "╭┄ 2 sh ") != 20 {
 		t.Fatalf("window 2 should start at column 20: %q", l)
 	}
 	t.Logf("after move:\n%s", tm.screen())
@@ -154,7 +154,7 @@ func TestDragWindowStaysOnScreen(t *testing.T) {
 	tm.waitUntil("window 2 at the left edge", func(string) bool {
 		top := tm.lines()[0]
 		// Its × is 3 cells left of its corner, now at 49.
-		return strings.HasPrefix(top, "╭┄ sh ") && column(top, "×") == 46
+		return strings.HasPrefix(top, "╭┄ 2 sh ") && column(top, "×") == 46
 	})
 }
 
@@ -191,7 +191,7 @@ func TestMaximizeButton(t *testing.T) {
 	tm.press(94, 0) // the □ of window 2
 	tm.release(94, 0)
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return !strings.Contains(tm.lines()[0], "┬─ sh ")
+		return !strings.Contains(tm.lines()[0], "┬─ 2 sh ")
 	})
 	tm.press(94, 0)
 	tm.release(94, 0)
@@ -230,7 +230,7 @@ func TestNewWindowOpensCenteredAtHalfTheWindowArea(t *testing.T) {
 	tm.waitCell(25, 7, "╭")
 	tm.waitCell(74, 20, "╯")
 	t.Logf("new window:\n%s", tm.screen())
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ sh ") || !strings.HasSuffix(l, "╮") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 1 sh ") || !strings.HasSuffix(l, "╮") {
 		t.Fatalf("window 1 should still fill the screen: %q", l)
 	}
 
@@ -257,11 +257,9 @@ func TestClickingStatusBarTabFocusesWindow(t *testing.T) {
 	tm.waitPrompts(3)
 	// Window 1 is the left half; window 3, bottom right, has focus.
 
-	// Clicking the gap after the tabs changes nothing. The tabs are clicked from
-	// the right, as one whose window prints can get a dot, which moves those
-	// after it.
+	// Clicking the gap after the numbers changes nothing.
 	tm.click(60, 29)
-	tm.click(column(tm.lines()[29], "2 sh"), 29)
+	tm.click(tm.numberAt(2), 29)
 	tm.typeLine("echo second-tab-$((1+1))")
 	tm.waitFor("second-tab-2")
 	for i, l := range tm.lines() {
@@ -271,7 +269,7 @@ func TestClickingStatusBarTabFocusesWindow(t *testing.T) {
 	}
 
 	bar := tm.lines()[29]
-	tab := column(bar, "1 sh")
+	tab := tm.numberAt(1)
 	if tab < 0 {
 		t.Fatalf("no tab for window 1 in %q", bar)
 	}
@@ -293,13 +291,13 @@ func (tm *term) middleClick(x, y int) {
 func TestMiddleClickingTabClosesWindow(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
-	tm.middleClick(column(tm.lines()[29], "1 sh"), 29)
+	tm.middleClick(tm.numberAt(1), 29)
 	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, " 1 sh ") })
 	// Window 2 takes the space back.
 	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return strings.HasPrefix(tm.lines()[0], "╭─ sh ")
+		return strings.HasPrefix(tm.lines()[0], "╭─ 2 sh ")
 	})
-	if bar := tm.lines()[29]; strings.Contains(bar, "1 sh") || !strings.Contains(bar, "2 sh") {
+	if bar := tm.lines()[29]; tm.numberAt(1) >= 0 || tm.numberAt(2) < 0 {
 		t.Fatalf("status bar = %q", bar)
 	}
 }

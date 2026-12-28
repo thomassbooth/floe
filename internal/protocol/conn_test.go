@@ -65,6 +65,8 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.ResizeWindow{ID: 2, Dir: domain.Left, Amount: 2},
 		domain.MoveWindow{ID: 2, Dir: domain.Down, Amount: 1},
 		domain.CycleFocus{Delta: -1},
+		domain.CyclePage{Delta: -1},
+		domain.MoveToPage{Session: 2, ID: 3, Page: domain.ToPage{New: true, Of: 4, Delta: 1}},
 		domain.PlaceWindow{ID: 2, Frame: r},
 		domain.ResizeWindowEdge{ID: 2, Edge: domain.Right, Position: 40},
 		domain.ToggleMaximize{ID: 1},
@@ -86,7 +88,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.DescribeAgent{Pane: 7, Text: "Fixing the login"},
 		domain.ListWindows{}, domain.FindConversation{Conversation: domain.Conversation{Kind: "codex", ID: "c1"}},
 		domain.ListSessions{},
-		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Minimized: true, Leader: 3, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
+		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Minimized: true, Leader: 3, Page: domain.ToPage{New: true, Of: 4, Delta: 1}, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
 		domain.PromptAgent{Pane: 7, Text: "fix it", First: true, Follow: true, Ask: true, Asker: 3},
@@ -146,7 +148,7 @@ func TestEveryEventCrosses(t *testing.T) {
 		Name:    "main",
 		Area:    domain.Rect{W: 80, H: 23},
 		Windows: []domain.WindowView{{
-			ID: 1, Pane: 7, Title: "zsh", Name: "build", Busy: true, Bell: true,
+			ID: 1, Pane: 7, Title: "zsh", Name: "build", Page: 2, Busy: true, Bell: true,
 			Frame:   domain.Rect{W: 40, H: 23},
 			Content: domain.Rect{X: 1, Y: 1, W: 38, H: 21},
 			Focused: true, Maximized: true, Minimized: true, Pinned: true,
@@ -154,6 +156,7 @@ func TestEveryEventCrosses(t *testing.T) {
 			Agent:   agent,
 		}},
 		Focused: 1,
+		Page:    2,
 	}
 	samples := []domain.Event{
 		domain.LayoutChanged{Snapshot: snap},

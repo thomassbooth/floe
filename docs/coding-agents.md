@@ -91,7 +91,7 @@ The install also adds floe's skill, a guide that teaches an agent to use floe. F
 Claude Code it is in `skills/floe/SKILL.md` beside its settings, and for most others
 in `~/.agents/skills/floe`, [which they share](agents.md#floes-skill). With it, an agent in a floe
 window names its window after its task, in a word or two you see in the
-title, the tab and the sidebar, and runs dev servers, watchers and long
+title and the sidebar, and runs dev servers, watchers and long
 builds in windows of their own, where you can see and stop them, without
 taking your focus. It also knows how to read those windows, and how to
 start and coordinate other agents. When parts of the work can go on side by side it
@@ -185,8 +185,8 @@ What you see:
   with the one below says it in its title alone, as that border has the other's
   title.
 - `✓` marks an agent that finished while you were not looking, until you
-  look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
-  windows when there is no sidebar. An agent that has said that its task of a
+  look. `•` marks one at work. These marks are in the sidebar. When there is none,
+  the status bar has them beside the names of minimized windows. An agent that has said that its task of a
   [job](jobs.md#checks) is done is at work until floe has checked that, and calls
   you only then.
 - `~` marks an agent that went quiet after some work while you were not
@@ -268,9 +268,9 @@ What you see:
   One whose task is not done keeps its line without a window, until the job is over. An agent that you gave a task yourself
   stays where it was. Nor is an agent below another only
   because that one started it.
-- The agents of a [job file](jobs.md) and helpers started with `--helper` open minimized, so they take no focus and
-  `ctrl+b =` leaves them out. Click one in the sidebar to see its window. One that
-  needs an answer stays minimized too: the sidebar shows it, and `ctrl+b a` answers it.
+- The agents of a [job file](jobs.md) open tiled on a [page](keys.md#pages) of the job, and helpers started with
+  `--helper` minimized, so neither takes focus or room on the page you are on. Click one in the sidebar to see its
+  window. One that needs an answer stays where it is: the sidebar shows it, and `ctrl+b a` answers it.
 - Once there are jobs, `ctrl+b w` has a second tab for them, which `tab` goes to and
   back from: the tasks of each job, with the agent, how far it is, what came of it or
   what its agent asks, what waits for it, and the goal of the job if it has one. Questions can be answered there too, and

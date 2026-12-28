@@ -27,31 +27,20 @@ func TestMiddleClickingAMessageClosesNoWindow(t *testing.T) {
 	tm := launch(t, 60, 20)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	rename := func(name string) {
-		t.Helper()
-		tm.prefix(",")
-		tm.waitFor("rename window")
-		tm.typeLine(name)
-		tm.waitStatus(name) // the tab, or the prompt still open
-		tm.waitUntil("the prompt to close", func(string) bool { return !strings.Contains(tm.statusLine(), "rename window") })
-	}
-	rename("a-rather-long-name")
+	tm.mustFloe("rename-window", "-t", "1:1", "a-rather-long-name")
 	tm.prefix("|")
 	tm.waitPrompts(2)
-	rename("another-long-name")
-	x := column(tm.statusLine(), "another-long-name") + 14 // near the end of the tab
+	tm.mustFloe("minimize", "-t", "1:1")
+	tm.waitStatus(" 1 a-rather-long-name  2 ")
 
 	bar := tm.copyWord()
-	if on := column(bar, "✓"); on > x || !strings.Contains(bar, "2 a") {
-		t.Fatalf("the message should cover the end of the second tab, column %d: %q", x, bar)
+	if !strings.Contains(bar, " 1 a-rather-long-name  2 ") {
+		t.Fatalf("a message there is room for should move nothing: %q", bar)
 	}
-	tm.middleClick(x, 19)
+	tm.middleClick(column(bar, "✓"), 19)
 	tm.waitMessageGone()
 	tm.prefix("c") // done after the click, so that has had its effect
-	tm.waitFor("─ sh ")
-	if !strings.Contains(tm.statusLine(), "2 another") {
-		t.Fatalf("a middle click on the message closed the window whose tab it covers:\n%s", tm.screen())
-	}
+	tm.waitStatus(" 1 a-rather-long-name  2  3 ")
 }
 
 func TestClickingAMessageDoesNotPressTheButtonUnderIt(t *testing.T) {

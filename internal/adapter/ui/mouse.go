@@ -110,6 +110,18 @@ func (m Model) arranging() bool {
 
 func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseButton) tea.Cmd {
 	x := p.X
+	if button == tea.MouseLeft {
+		// The first click on a number or a page can move the others, so the second
+		// is for the window that the first was on.
+		first := m.lastClick
+		if m.countClick(p) > 1 && first.onPages {
+			m.lastClick.onPages = true
+			if w, ok := m.windowOf(first.window); ok && m.lastClick.count == 2 {
+				m.promptWindowName(w)
+			}
+			return nil
+		}
+	}
 	if button == tea.MouseLeft && spots.toggle.has(x) {
 		if m.copyMode != nil {
 			m.leaveCopyMode(false)
@@ -146,14 +158,25 @@ func (m *Model) statusBarClick(p domain.Point, spots barSpots, button tea.MouseB
 		}
 		switch button {
 		case tea.MouseLeft:
-			m.focus(tab.window.ID)
-			if m.countClick(p) == 2 {
-				m.promptWindowName(tab.window)
+			m.lastClick.onPages = true
+			if !tab.several {
+				m.lastClick.window = m.refTo(tab.window)
 			}
+			m.focus(tab.window.ID)
 		case tea.MouseMiddle:
-			m.backend.Apply(domain.CloseWindow{Session: m.snap.Session, ID: tab.window.ID})
+			if !tab.several {
+				m.backend.Apply(domain.CloseWindow{Session: m.snap.Session, ID: tab.window.ID})
+			}
 		}
 		return nil
+	}
+	for _, page := range spots.pages {
+		if button == tea.MouseLeft && page.has(x) {
+			m.lastClick.onPages = true
+			m.keys.Reset()
+			m.apply(domain.CyclePage{Delta: m.pageDelta(page.page)})
+			return nil
+		}
 	}
 	return nil
 }

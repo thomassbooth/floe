@@ -20,14 +20,10 @@ func renamed(t *testing.T) *term {
 func TestWindowNameWinsOverTheProgramsTitle(t *testing.T) {
 	t.Parallel()
 	tm := renamed(t)
-	if bar := tm.lines()[29]; !strings.Contains(bar, "1 build") {
-		t.Fatalf("the tab should show the name: %q", bar)
-	}
-
 	// Neither a foreground program nor a title it sets changes the name.
 	tm.typeLine(`printf '\033]2;from-program\007'; sleep 1; echo slept-$((1+1)); sleep 30`)
 	tm.waitFor("slept-2")
-	if s := tm.screen(); !strings.Contains(s, "╭─ build ") || strings.Contains(s, "╭─ sleep ") || strings.Contains(s, "╭─ from-program ") {
+	if s := tm.screen(); !strings.Contains(s, "╭─ 1 build ") || strings.Contains(s, "╭─ 1 sleep ") || strings.Contains(s, "╭─ 1 from-program ") {
 		t.Fatalf("the name should stay:\n%s", s)
 	}
 	tm.send("\x03")
@@ -80,13 +76,13 @@ func TestUnnamedWindowsPromptStartsEmpty(t *testing.T) {
 func TestDoubleClickingATitleBarRenamesThatWindow(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
-	x, y := tm.find("╭─ sh ")
+	x, y := tm.find("╭─ 1 sh ")
 	tm.click(x+4, y)
 	tm.click(x+4, y)
 	tm.waitFor("rename window")
 	tm.typeLine("left")
 	tm.waitFor(" 1 left ")
-	if !strings.Contains(tm.screen(), "┬─ sh ") {
+	if !strings.Contains(tm.screen(), "┬─ 2 sh ") {
 		t.Fatalf("window 2 should keep its title:\n%s", tm.screen())
 	}
 }
@@ -94,21 +90,20 @@ func TestDoubleClickingATitleBarRenamesThatWindow(t *testing.T) {
 func TestDoubleClickingATabRenamesThatWindow(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
-	x := column(tm.lines()[29], "1 sh")
+	x := tm.numberAt(1)
 	tm.click(x, 29)
 	tm.click(x, 29)
 	tm.waitFor("rename window")
 	tm.typeLine("left")
-	tm.waitFor(" 1 left ")
-	tm.waitUntil("the tab to follow", func(string) bool { return strings.Contains(tm.lines()[29], "1 left") })
+	tm.waitTitle("╭─ 1 left ")
 }
 
 func TestOneClickOnATitleBarDoesNotRename(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
-	x, y := tm.find("╭─ sh ")
+	x, y := tm.find("╭─ 1 sh ")
 	tm.click(x+4, y)
-	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 sh") })
+	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.hasFocus(1) })
 	if strings.Contains(tm.screen(), "rename window") {
 		t.Fatalf("one click should not open the prompt:\n%s", tm.screen())
 	}
@@ -132,17 +127,16 @@ func TestLongWindowNameLeavesRoomInTheStatusBar(t *testing.T) {
 	tm.waitFor(" 1 long long ")
 	tm.waitFor("ctrl+b keys")
 
-	bar := tm.lines()[29]
-	if !strings.Contains(bar, "…") || strings.Count(bar, "long") > 6 {
-		t.Fatalf("the tab should be cut short: %q", bar)
-	}
 	tm.prefix("|")
 	tm.waitFor(" 2 sh ")
-	tm.waitUntil("the second tab to show", func(string) bool { return strings.Contains(tm.lines()[29], "2 sh") })
+	tm.prefix("h")
+	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.hasFocus(1) })
+	tm.prefix("m")
+	tm.waitStatus(" 1 long long long long…  2 ")
 
-	// The cut tab still lands on its own window.
-	tm.click(column(tm.lines()[29], "1 long"), 29)
-	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.focusedTab("1 long") })
+	// The name that is cut short still leads to its window.
+	tm.click(tm.numberAt(1), 29)
+	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.hasFocus(1) })
 }
 
 func TestWhichKeyListsBothRenames(t *testing.T) {
@@ -156,13 +150,15 @@ func TestWhichKeyListsBothRenames(t *testing.T) {
 	tm.waitFor("$  name session") // a row of its own
 }
 
-func TestRenamedTabStillShowsBells(t *testing.T) {
+func TestARenamedWindowStillShowsBells(t *testing.T) {
 	t.Parallel()
 	tm := renamed(t)
 	tm.typeLine(`sleep 1.5; printf '\a'`)
 	tm.prefix("|")
 	tm.waitFor(" 2 sh ")
-	tm.waitUntil("a bell mark on the renamed tab", func(string) bool { return strings.Contains(tm.lines()[29], "1 build !") })
+	tm.waitUntil("the bell on the number", func(string) bool { return sameColor(tm.fg(tm.numberAt(1), 29), violetError) })
+	tm.prefix("h")
+	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.hasFocus(1) })
 }
 
 func TestWindowNameIsRememberedAfterARestart(t *testing.T) {

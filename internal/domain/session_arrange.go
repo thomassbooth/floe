@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 // Place moves and sizes a window, kept on screen, and reports whether it changed.
 func (s *Session) Place(id WindowID, frame Rect) bool {
@@ -111,10 +114,13 @@ func (s *Session) Snap(id WindowID, zone Zone) bool {
 	return s.snapTo(id, zone.Rect(s.area))
 }
 
-// Tidy snaps every unpinned window into Tile's layout, each to the nearest
-// free spot so a rough arrangement keeps its shape.
-func (s *Session) Tidy() bool {
-	ids := slices.DeleteFunc(s.visible(), func(id WindowID) bool { return s.windows[id].Pinned })
+// Tidy is TidyPage for the current page.
+func (s *Session) Tidy() bool { return s.TidyPage(s.page) }
+
+// TidyPage snaps every unpinned window that a page shows into Tile's layout, each
+// to the nearest free spot so a rough arrangement keeps its shape.
+func (s *Session) TidyPage(page PageID) bool {
+	ids := slices.DeleteFunc(s.visible(page), func(id WindowID) bool { return s.windows[id].Pinned })
 	spots := Tile(len(ids), s.area)
 
 	type pair struct {
@@ -140,6 +146,36 @@ func (s *Session) Tidy() bool {
 		changed = s.snapTo(ids[p.window], spots[p.spot]) || changed
 	}
 	return changed
+}
+
+// TileWith lays out the unpinned windows that the page of window id shows so that none
+// hides another: in the order that they are in there, and then id. These become their own
+// places, so a maximized one stays that and goes back to its new place.
+func (s *Session) TileWith(id WindowID) {
+	w, ok := s.windows[id]
+	if !ok {
+		return
+	}
+	ids := slices.DeleteFunc(s.visible(w.Page), func(o WindowID) bool { return o == id || s.windows[o].Pinned })
+	place := func(id WindowID) Rect {
+		if s.maximized(id) {
+			return s.restore[id].in(s.area)
+		}
+		return s.spots[id].in(s.area)
+	}
+	slices.SortFunc(ids, func(a, b WindowID) int {
+		pa, pb := place(a), place(b)
+		return cmp.Or(pa.Y-pb.Y, pa.X-pb.X, int(a-b))
+	})
+	ids = append(ids, id)
+	for i, tile := range Tile(len(ids), s.area) {
+		if s.maximized(ids[i]) {
+			s.restore[ids[i]] = spotAt(tile, s.area)
+			continue
+		}
+		delete(s.restore, ids[i])
+		s.put(ids[i], tile)
+	}
 }
 
 // snapTo moves a window to target, remembering its free frame unless it is

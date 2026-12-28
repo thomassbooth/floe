@@ -142,6 +142,9 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	if i := slices.IndexFunc(c.windows(), func(w domain.WindowInfo) bool { return w.Pane == critic }); i < 0 || c.windows()[i].Label != "api review" {
 		t.Errorf("the windows are %+v", c.windows())
 	}
+	if page := pageOf(t, c.windows(), "api", "api review"); page == 1 {
+		t.Error("the reviewer is on the page of the user, not the job's")
+	}
 	// The agent of the task shows as at work on it meanwhile.
 	if a := c.agentIn(api); a.State != domain.AgentWorking || !a.Reviewed || a.Message != "reviewing" || a.Attention() {
 		t.Errorf("the agent shows as %+v", a)

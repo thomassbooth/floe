@@ -225,7 +225,7 @@ func TestRemoteShowsWindowsThatRunThere(t *testing.T) {
 	m := newFarMachine(t, binary)
 	tm := m.open(options{})
 	tm.waitPrompts(1)
-	if last := tm.lines()[29]; !strings.HasPrefix(last, "  workbox  1   1 sh ") {
+	if last := tm.lines()[29]; !strings.HasPrefix(last, "  workbox  1   1  ") {
 		t.Errorf("status bar = %q", last)
 	}
 	tm.typeLine("echo in-$XDG_STATE_HOME; pwd")
@@ -257,7 +257,7 @@ func TestRemoteMakesSessionsInTheHomeDirectoryThere(t *testing.T) {
 	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.open(options{}, "new", "-s", "work")
-	tm.waitFor(" workbox  work   1 sh ")
+	tm.waitFor(" workbox  work   1  ")
 	tm.waitPrompts(1)
 	tm.typeLine(`[ "$PWD" = "$HOME" ] && echo at-$((1+1))-home`)
 	tm.waitFor("at-2-home")
@@ -390,7 +390,7 @@ func TestLosingTheConnectionEndsOnlyTheClient(t *testing.T) {
 	// It is not on the screen, which has not moved.
 	tm.typeLine("echo more-$((2+2))")
 	tm.waitFor("more-4")
-	if s := tm.screen(); strings.Contains(s, "closed by") || !strings.HasPrefix(s, "╭─ sh ") {
+	if s := tm.screen(); strings.Contains(s, "closed by") || !strings.HasPrefix(s, "╭─ 1 sh ") {
 		t.Errorf("ssh wrote over the screen:\n%s", s)
 	}
 

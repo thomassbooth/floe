@@ -29,6 +29,8 @@ func DefaultKeymap() Keymap {
 			{Name: "sessions", Keys: []domain.Key{char('s')}, Action: ActionSessionSwitcher, Group: "Go to", Help: "sessions"},
 			{Name: "prev-session", Keys: []domain.Key{char('(')}, Command: domain.CycleSession{Delta: -1}, Group: "Go to", Help: "prev session"},
 			{Name: "next-session", Keys: []domain.Key{char(')')}, Command: domain.CycleSession{Delta: 1}, Group: "Go to", Help: "next session"},
+			{Name: "prev-page", Keys: []domain.Key{char('<')}, Command: domain.CyclePage{Delta: -1}, Group: "Go to", Help: "prev page"},
+			{Name: "next-page", Keys: []domain.Key{char('>')}, Command: domain.CyclePage{Delta: 1}, Group: "Go to", Help: "next page"},
 			{Name: "machines", Keys: []domain.Key{char('r')}, Action: ActionMachines, Group: "Go to", Help: "machines"},
 
 			{Name: "new-window", Keys: []domain.Key{char('c')}, Command: domain.NewWindow{}, Group: "Open", Help: "new window"},
@@ -45,6 +47,10 @@ func DefaultKeymap() Keymap {
 			{Name: "resize-down", Keys: []domain.Key{char('J'), special(domain.KeyDown, domain.ModShift)}, Command: domain.ResizeWindow{Dir: domain.Down, Amount: resizeStep}, Group: "Arrange", Help: "resize down", Repeat: true},
 			{Name: "resize-up", Keys: []domain.Key{char('K'), special(domain.KeyUp, domain.ModShift)}, Command: domain.ResizeWindow{Dir: domain.Up, Amount: resizeStep}, Group: "Arrange", Help: "resize up", Repeat: true},
 			{Name: "resize-right", Keys: []domain.Key{char('L'), special(domain.KeyRight, domain.ModShift)}, Command: domain.ResizeWindow{Dir: domain.Right, Amount: resizeStep}, Group: "Arrange", Help: "resize right", Repeat: true},
+			{Name: "to-prev-page", Keys: []domain.Key{char('{')}, Command: domain.MoveToPage{Page: domain.ToPage{Delta: -1}}, Group: "Arrange", Help: "to prev page"},
+			{Name: "to-next-page", Keys: []domain.Key{char('}')}, Command: domain.MoveToPage{Page: domain.ToPage{Delta: 1}}, Group: "Arrange", Help: "to next page"},
+			// As in tmux, where it gives a pane a window of its own.
+			{Name: "to-new-page", Keys: []domain.Key{char('!')}, Command: domain.MoveToPage{Page: domain.ToPage{New: true}}, Group: "Arrange", Help: "to a new page"},
 			{Name: "arrange", Keys: []domain.Key{char('A')}, Action: ActionArrange, Group: "Arrange", Help: "arrange mode"},
 
 			{Name: "rename-window", Keys: []domain.Key{char(',')}, Action: ActionRenameWindow, Group: "Name and close", Help: "name window"},

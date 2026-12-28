@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // SavedSession is a session written down to restore after a restart.
 // Programs and titles are not saved: restored windows start fresh shells, which
@@ -8,6 +11,11 @@ import "fmt"
 type SavedSession struct {
 	Name string
 	Area Rect
+	// Page is the current one. It and those of the windows are zero in files from
+	// before there were pages, which makes them all one page.
+	Page PageID
+	// JobPages has the pages of jobs.
+	JobPages map[JobID]PageID
 	// Windows are back to front.
 	Windows []SavedWindow
 }
@@ -16,6 +24,7 @@ type SavedSession struct {
 type SavedWindow struct {
 	// ID is kept so windows come back with the numbers people know them by.
 	ID    WindowID
+	Page  PageID
 	Frame Rect
 	// Restore is where a maximized or snapped window goes back to; empty
 	// for a free window.
@@ -91,7 +100,7 @@ func (s *Server) RestoreLeaders(saved []SavedSession) {
 
 func (s *Session) save() SavedSession {
 	focus, _ := s.focused()
-	saved := SavedSession{Name: s.name, Area: s.area}
+	saved := SavedSession{Name: s.name, Area: s.area, Page: s.page, JobPages: maps.Clone(s.jobPages)}
 	for _, id := range s.stack.IDs() {
 		w := s.windows[id]
 		var restore Rect
@@ -101,6 +110,7 @@ func (s *Session) save() SavedSession {
 		}
 		saved.Windows = append(saved.Windows, SavedWindow{
 			ID:          id,
+			Page:        w.Page,
 			Frame:       s.spots[id].in(s.area),
 			Restore:     restore,
 			Spot:        s.spots[id],
@@ -130,7 +140,7 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 			return nil, fmt.Errorf("restore session %q: bad window number %d", saved.Name, sw.ID)
 		}
 		sess.lastWindow = sw.ID - 1
-		w := sess.add(title, s.NewPaneID(), sw.Frame)
+		w := sess.add(title, s.NewPaneID(), max(sw.Page, 1), sw.Frame)
 		sess.windows[w.ID].Pinned = sw.Pinned
 		sess.windows[w.ID].Name = sw.Name
 		if savedAs(sw.Spot, sw.Frame, sess.area) {
@@ -154,9 +164,12 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 	for id := range sess.windows {
 		sess.lastWindow = max(sess.lastWindow, id)
 	}
+	sess.page = max(saved.Page, 1)
+	maps.Copy(sess.jobPages, saved.JobPages)
 	if focus != 0 {
 		sess.Focus(focus)
 	}
+	sess.settle()
 	return sess, nil
 }
 

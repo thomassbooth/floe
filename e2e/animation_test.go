@@ -54,7 +54,7 @@ func topRightCorner(screen string) int {
 
 func splitLayoutDone(screen string) bool {
 	first, _, _ := strings.Cut(screen, "\n")
-	return strings.HasPrefix(first, "╭─ sh ") && column(first, "┬─ sh ") == 50
+	return strings.HasPrefix(first, "╭─ 1 sh ") && column(first, "┬─ 2 sh ") == 50
 }
 
 func TestSplitAnimatesWindowsIntoPlace(t *testing.T) {
@@ -159,7 +159,7 @@ func TestDroppedWindowGlidesIntoItsSnapZone(t *testing.T) {
 
 	seen := tm.frames("window 2 to fill the left half", func(s string) bool {
 		first, _, _ := strings.Cut(s, "\n")
-		return strings.HasPrefix(first, "╭┄ sh ") && column(first, "┬") == 50
+		return strings.HasPrefix(first, "╭┄ 2 sh ") && column(first, "┬") == 50
 	})
 	var between []int
 	for _, s := range seen {

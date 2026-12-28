@@ -26,7 +26,7 @@ func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine(script)
 	tm.waitFor("Do you want to proceed?")
-	tm.waitFor(" 1 claude ")
+	tm.waitFor(" 1 ? claude ")
 
 	tm.send("\x03") // ctrl+c ends it; the shell is back
 	tm.waitFor(" 1 sh ")
@@ -55,7 +55,7 @@ func TestAProgramThatOnlySharesAnAgentsNameIsNone(t *testing.T) {
 	time.Sleep(time.Second) // for floe to have looked at it
 	noAgent("the AWS Copilot CLI is no agent")
 	tm.send("\x03")
-	tm.waitTitle("╭─ sh ")
+	tm.waitTitle("╭─ 1 sh ")
 
 	tm.typeLine("copilot --resume")
 	tm.waitFor("copilot runs --resume")

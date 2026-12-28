@@ -178,9 +178,24 @@ type MoveWindow struct {
 	Amount  int
 }
 
-// CycleFocus moves focus Delta windows along in window order, wrapping around.
+// CycleFocus moves focus Delta windows along the current page in window order,
+// wrapping around.
 type CycleFocus struct {
 	Delta int
+}
+
+// CyclePage shows the page Delta along, wrapping around.
+type CyclePage struct {
+	Delta int
+}
+
+// MoveToPage moves a window to another page, or to a new one, leaving the page on
+// screen as it is unless that was its last window. Page.Of is a window of the same
+// session, and Page.Delta counts from the page that the window is on.
+type MoveToPage struct {
+	Session SessionID
+	ID      WindowID
+	Page    ToPage
 }
 
 // PlaceWindow moves and sizes a window. It is kept on screen.
@@ -212,7 +227,8 @@ type MinimizeWindow struct {
 	ID      WindowID
 }
 
-// RestoreMinimized shows and focuses the most recently minimized window.
+// RestoreMinimized shows and focuses the most recently minimized window of the
+// current page.
 type RestoreMinimized struct{}
 
 // TogglePin toggles keeping a window above unpinned ones even without focus.
@@ -235,7 +251,7 @@ type SnapWindow struct {
 	Zone    Zone
 }
 
-// Tidy snaps every window into a layout that fills the screen.
+// Tidy snaps every window of the current page into a layout that fills the screen.
 type Tidy struct{}
 
 // CloseWindow closes a window and ends its pane's process.
@@ -321,7 +337,7 @@ type FindConversation struct{ Conversation Conversation }
 // window ID, otherwise floating. It runs Program in Dir, defaulting to the
 // split or focused window's directory, and closes when Program exits.
 // Background opens it behind the focused window so typing is not disturbed,
-// and Minimized opens it hidden, which leaves focus alone as well.
+// and Minimized opens it hidden. Both leave focus and the page on screen alone.
 type CreateWindow struct {
 	Split      bool
 	ID         WindowID
@@ -331,6 +347,11 @@ type CreateWindow struct {
 	Name       string
 	Background bool
 	Minimized  bool
+	// Page is where a window that is not Split opens, with Page.Delta counted from the
+	// page on screen. The first window of a page fills the screen.
+	Page ToPage
+	// Tiled lays out its page as Session.TileWith does.
+	Tiled bool
 	// Leader is the pane of the agent that the one in the window is to work for, or 0.
 	Leader PaneID
 }
@@ -546,6 +567,8 @@ func (FocusWindow) command()      {}
 func (ResizeWindow) command()     {}
 func (MoveWindow) command()       {}
 func (CycleFocus) command()       {}
+func (CyclePage) command()        {}
+func (MoveToPage) command()       {}
 func (PlaceWindow) command()      {}
 func (ResizeWindowEdge) command() {}
 func (SnapWindow) command()       {}
@@ -592,6 +615,7 @@ func (c FocusDirection) window() (SessionID, WindowID)   { return c.Session, c.I
 func (c FocusWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
 func (c ResizeWindow) window() (SessionID, WindowID)     { return c.Session, c.ID }
 func (c MoveWindow) window() (SessionID, WindowID)       { return c.Session, c.ID }
+func (c MoveToPage) window() (SessionID, WindowID)       { return c.Session, c.ID }
 func (c PlaceWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
 func (c ResizeWindowEdge) window() (SessionID, WindowID) { return c.Session, c.ID }
 func (c ToggleMaximize) window() (SessionID, WindowID)   { return c.Session, c.ID }

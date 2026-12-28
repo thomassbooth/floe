@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
+func TestMinimizeButtonHidesWindowUntilItsNameIsClicked(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
 	tm.typeLine("sleep 1; echo still-running")
@@ -18,7 +18,7 @@ func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
 	tm.release(92, 0)
 	tm.waitUntil("window 2 to hide", func(s string) bool { return !strings.Contains(s, "┬─") })
 	if bar := tm.lines()[29]; !strings.Contains(bar, "2 sleep") && !strings.Contains(bar, "2 sh") {
-		t.Fatalf("a minimized window keeps its tab: %q", bar)
+		t.Fatalf("the bar has the name of a minimized window: %q", bar)
 	}
 	// Window 1 has focus and keeps its half of the screen.
 	tm.waitCell(50, 0, "╮")
@@ -29,8 +29,8 @@ func TestMinimizeButtonHidesWindowUntilItsTabIsClicked(t *testing.T) {
 	}
 
 	// Its program kept running while it was hidden.
-	tm.waitUntil("tab 2 to read 2 sh", func(string) bool { return strings.Contains(tm.lines()[29], "2 sh") })
-	tm.click(column(tm.lines()[29], "2 sh"), 29)
+	tm.waitUntil("the bar to read 2 sh", func(string) bool { return strings.Contains(tm.lines()[29], "2 sh") })
+	tm.click(tm.numberAt(2), 29)
 	tm.waitCell(50, 0, "┬")
 	tm.waitFor("still-running")
 	tm.waitFor(" 2 sh ")
@@ -57,10 +57,10 @@ func TestMinimizeEveryWindowAndRestoreFromTheKeyboard(t *testing.T) {
 		t.Fatalf("the hint should go once a window is back:\n%s", tm.screen())
 	}
 
-	// With every window minimized, clicking a tab brings that one back.
+	// With every window minimized, clicking a name brings that one back.
 	tm.prefix("m")
 	tm.waitFor("Every window is minimized")
-	tm.click(column(tm.lines()[29], "1 sh"), 29)
+	tm.click(tm.numberAt(1), 29)
 	tm.waitFor(" 1 sh ")
 	tm.typeLine("echo clicked-back")
 	tm.waitFor("clicked-back")

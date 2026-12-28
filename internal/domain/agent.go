@@ -380,6 +380,8 @@ type WindowInfo struct {
 	SessionName string
 	Window      WindowID
 	Pane        PaneID
+	// Page is as in Window.
+	Page PageID
 	// Label is the window's name, or its title when it has none.
 	Label string
 	Agent Agent
@@ -390,7 +392,7 @@ type WindowInfo struct {
 // Equal reports whether w and o are the same.
 func (w WindowInfo) Equal(o WindowInfo) bool {
 	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
-		w.Pane == o.Pane && w.Label == o.Label && w.Leader == o.Leader && w.Agent.Equal(o.Agent)
+		w.Pane == o.Pane && w.Page == o.Page && w.Label == o.Label && w.Leader == o.Leader && w.Agent.Equal(o.Agent)
 }
 
 // Target names the window for the CLI: "session:window".
@@ -424,6 +426,7 @@ func (s *Session) info(w *Window) WindowInfo {
 		SessionName: s.Name(),
 		Window:      w.ID,
 		Pane:        w.Pane,
+		Page:        w.Page,
 		Label:       label,
 		Agent:       w.Agent,
 		Leader:      w.Leader,

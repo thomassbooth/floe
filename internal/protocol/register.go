@@ -24,7 +24,7 @@ var (
 		domain.KillSession{},
 		domain.NewWindow{}, domain.SplitWindow{}, domain.FocusDirection{},
 		domain.FocusWindow{}, domain.ResizeWindow{}, domain.MoveWindow{},
-		domain.CycleFocus{}, domain.PlaceWindow{}, domain.ResizeWindowEdge{},
+		domain.CycleFocus{}, domain.CyclePage{}, domain.MoveToPage{}, domain.PlaceWindow{}, domain.ResizeWindowEdge{},
 		domain.ToggleMaximize{}, domain.SnapWindow{}, domain.Tidy{},
 		domain.CloseWindow{}, domain.SendKey{}, domain.SendMouse{},
 		domain.Paste{}, domain.MinimizeWindow{}, domain.RestoreMinimized{},

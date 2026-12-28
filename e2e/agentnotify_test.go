@@ -59,10 +59,10 @@ func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
 
 	// Now A is the one in use: the agent finishing is A's to tell.
 	a.reportFrom(1, "working", "claude", "")
-	b.waitTab("1 sleep •")
+	b.waitAgent("working")
 	a.reportFrom(1, "idle", "claude", "")
 	a.waitNotification("floe: claude in 1:1 is done")
-	b.waitTab("1 sleep ✓")
+	b.waitTitle("╭─ 1 ✓ sleep ")
 	// B has had the alert by the time it shows what it is typed next.
 	b.typeLine("echo b-$((2+2))")
 	b.waitFor("b-4")

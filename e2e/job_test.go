@@ -287,7 +287,7 @@ func TestHelpersStartMinimized(t *testing.T) {
 	tm.waitFor("got: Add the endpoint")
 	tm.mustFloe("focus-window", "-t", helpers[1])
 	tm.waitUntil("neither helper to hide the other", func(s string) bool {
-		return strings.Contains(s, "─ server ") && strings.Contains(s, "─ css ")
+		return regexp.MustCompile(`─ \d+ server `).MatchString(s) && regexp.MustCompile(`─ \d+ css `).MatchString(s)
 	})
 }
 

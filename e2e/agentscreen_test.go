@@ -13,12 +13,6 @@ func (tm *term) waitTitle(prefix string) {
 	})
 }
 
-// waitTab waits for a tab, with its marker or with two spaces for none.
-func (tm *term) waitTab(tab string) {
-	tm.t.Helper()
-	tm.waitUntil("the tab "+tab, func(string) bool { return strings.Contains(tm.statusLine(), " "+tab) })
-}
-
 // waitAsks waits for an agent to ask text.
 func (tm *term) waitAsks(text string) {
 	tm.t.Helper()
@@ -33,14 +27,14 @@ func TestAnInterruptedAgentIsNotLeftWorking(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine(fakeClaude(t))
-	tm.waitTab("1 claude  ")
+	tm.waitAgent("idle")
 
 	tm.typeLine("work")
-	tm.waitTab("1 claude •")
+	tm.waitAgent("working")
 
 	tm.typeLine("esc")
 	tm.waitFor("Interrupted")
-	tm.waitTab("1 claude  ")
+	tm.waitAgent("idle")
 	if out := tm.mustFloe("agent", "list"); !strings.Contains(out, "claude  idle") {
 		t.Fatalf("list:\n%s", out)
 	}
@@ -53,14 +47,14 @@ func TestAnAgentToldNoStopsAsking(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine(fakeClaude(t))
-	tm.waitTab("1 claude  ")
+	tm.waitAgent("idle")
 
 	tm.typeLine("ask")
-	tm.waitTab("1 claude ?")
+	tm.waitAgent("blocked")
 
 	tm.typeLine("esc")
 	tm.waitFor("Interrupted")
-	tm.waitTab("1 claude  ")
+	tm.waitAgent("idle")
 	out := tm.mustFloe("agent", "list")
 	if !strings.Contains(out, "claude  idle") || strings.Contains(out, "permission") {
 		t.Fatalf("list:\n%s", out)
@@ -86,10 +80,10 @@ func TestInterruptingAnAgentInterruptsItsSubagents(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine(fakeClaude(t))
-	tm.waitTab("1 claude  ")
+	tm.waitAgent("idle")
 
 	tm.typeLine("work")
-	tm.waitTab("1 claude •")
+	tm.waitAgent("working")
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"description":"Map it","subagent_type":"Explore"}}`)
 	tm.hook(1, `{"hook_event_name":"PreToolUse","tool_name":"Read","tool_use_id":"t3","agent_id":"a1","agent_type":"Explore"}`)
 	time.Sleep(time.Second) // for floe to have seen it at work
@@ -115,10 +109,10 @@ func TestAnAnsweredSubagentStopsAsking(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.typeLine(fakeClaude(t))
-	tm.waitTab("1 claude  ")
+	tm.waitAgent("idle")
 
 	tm.typeLine("ask")
-	tm.waitTab("1 claude ?")
+	tm.waitAgent("blocked")
 	tm.hook(1, subagentAsks)
 	time.Sleep(time.Second) // for floe to have seen it ask
 	tm.typeLine("work")

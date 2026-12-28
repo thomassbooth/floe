@@ -58,9 +58,11 @@ The file is only the plan. How far a job is, `floe job show` says, and what came
 ## What apply does
 
 It first runs the checks that the file says something of [before the work](#criteria), and goes on only if that holds.
-Then it opens a window for each task's agent, all at once and minimized, in the
-session it is run from or that `--session` names. Each is named after its task: click it
-in the sidebar to see it. A leader's window opens behind the one you are in. floe
+Then it opens a window for each task's agent, all at once and tiled on a [page](keys.md#pages)
+of the job, in the session it is run from or that `--session` names. The page you are on stays
+as it is. Each window is named after its task: click it in the sidebar, or press `ctrl+b >`, to see
+it. Tasks added later open on the same page, or on a new one once that has gone. A leader's window
+opens behind the one you are in. floe
 types a task into its agent once the tasks it comes after are done, with the goal and their
 reports. The agent then [says itself](scripting.md#jobs-and-tasks) that it is done or
 stuck.
@@ -491,7 +493,7 @@ reviewer that found a problem is the one that sees whether it is put right.
   them, so the receipt and `floe task show` say in a line that the task's `check left 2 paths in its worktree that
   are in no commit`, with how many when floe last looked, and `--json` has the number as `check_left`.
 - **Where.** floe makes a checkout of that commit in a folder of its own, below `~/.local/state/floe/reviews`, and
-  opens the reviewer there, in a window of its own named after the task, such as `api review`: minimized, in the
+  opens the reviewer there, in a window of its own named after the task, such as `api review`: on the job's page, in the
   session of the task's agent, and a row in the sidebar like any other agent. The checkout is a git repository of
   its own that only reads the objects of yours. It has no branch and no remote of yours, so that what the
   reviewer changes or commits there changes nothing of the work, and `git diff` works in it.

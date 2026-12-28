@@ -14,7 +14,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | `-` or `"` | Split the focused window, new window below |
 | `h` `j` `k` `l` or arrows | Move focus to the window in that direction |
 | `H` `J` `K` `L` or shift+arrows | Resize the focused window (repeatable) |
-| `=` | Tidy all windows into a layout that fills the screen |
+| `=` | Tidy the windows on screen into a layout that fills the screen |
 | `z` | Maximize the focused window, or put it back |
 | `m` | Minimize the focused window; its program keeps running |
 | `M` | Bring back the most recently minimized window |
@@ -24,6 +24,28 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | `A` | Enter arrange mode |
 | `[` | Enter copy mode |
 | `/` | [Search](#search) the window's history |
+
+## Pages
+
+A session starts with one page. Give windows that belong together a page of their
+own, and only those of one page are on screen at a time.
+
+| Keys | Action |
+|---|---|
+| `>` | Go to the next page; after the last comes the first |
+| `<` | Go to the previous page |
+| `!` | Move the focused window to a new page |
+| `}` | Move the focused window to the next page |
+| `{` | Move the focused window to the previous page |
+
+- The programs on the other pages keep running, and tidying, moving focus by
+  direction and bringing back a minimized window leave them alone.
+- Moving a window leaves you where you are. `>` goes after it.
+- A page has no name: you know it by its windows, whose numbers are on the
+  [status bar](#the-status-bar). It goes away with its last window.
+- Going to a window goes to its page, whether by its number, the sidebar,
+  `ctrl+b g` or a script.
+- Pages are kept with the session when floe stops.
 
 ## Sessions
 
@@ -130,11 +152,12 @@ and `?` up.
 | Drag an edge or corner, in arrange mode or with ctrl held | Resize the window |
 | Drop a window on the left or right edge | Snap it to that half, or a quarter near the top or bottom |
 | Click − / □ / × in the focused window's title bar | Minimize / maximize / close the window |
-| Click a tab in the status bar | Focus that window, bringing it back if minimized |
+| Click a window's number or name on the status bar | Go to that window, bringing it back if minimized |
+| Click beside the numbers of another page on the status bar, or on its dots | Go to that page |
 | Click an agent in the sidebar | Focus its window, bringing it back if minimized, in whichever session and on whichever machine it is |
 | Click a session's name in the sidebar | Switch to that session |
 | Drag a session's name in the sidebar | Move the session up or down the list; `esc` cancels |
-| Middle-click a tab | Close that window |
+| Middle-click a number on the status bar | Close that window |
 | Click the session name | Open the session list |
 | Click `2 need you` on the status bar | List every agent |
 | Click `ctrl+b a answer` on the status bar, or the question before it | Answer the agents that ask something |
@@ -142,20 +165,42 @@ and `?` up.
 | Scroll the wheel | Scroll back through the window's history, or move through what is open under the mouse |
 | Drag over text | Select it and copy it to the clipboard |
 | Double- / triple-click | Select a word / a line; keep holding and drag for more of them |
-| Double-click a title bar or tab | Name that window |
+| Double-click a title bar, or a number on the status bar | Name that window |
 | Double-click a session's name in the sidebar | Rename that session |
 | Click a [machine](machines.md) without agents in the sidebar | Go to it, connecting first if need be |
 | Click the name of another machine on the status bar | List your machines |
 | Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
 
-## Windows and tabs
+## The status bar
+
+```
+ shop    1  2  9 make watch  10 release notes  │  3 4 5 6 7 8  │  11 12
+```
+
+- The page on screen comes first, then a group for each other page. Here windows
+  1 and 2 are on screen, 9 and 10 are minimized, and there are two more pages.
+  The title of each window starts with its number.
+- The number of the focused window is in the accent color. That of a window with an
+  agent that needs you is amber, and that of one that rang the bell while you
+  were not looking is red, whichever page they are on.
+- Beside the name of a minimized window, `•` marks a program that is busy printing
+  and `!` one that rang the bell. Without the sidebar, the state of its
+  [agent](coding-agents.md) is there too.
+- In a narrower terminal the other pages become a dot for each window, `•` for one
+  that needs you or rang. Then the names get shorter, and last only numbers are
+  left, those of minimized windows in italics. Where not even those fit, the
+  windows beside the focused one become dots too, and at the end one dot stands
+  for them all and one for all other pages. A window that needs you keeps its dot
+  amber throughout, and a click on that goes to its page.
+- The keys beside a mode, such as arrange mode, make way before the windows do.
+
+## Titles and borders
 
 - A window is titled after the program in it until you name it. The name stays
   through anything the program does, and comes back after a restart.
-- On a tab, `•` marks a program that is busy printing and `!` one that rang the
-  bell while you were not looking. The tab of a minimized window is in italics.
-- A pinned window stays put when you tidy, and floats over a maximized one.
+- A pinned window stays put when you tidy, and floats over a maximized one. It does
+  so on its own page only. Its title says `· pinned` after the name.
 - Windows that were split, snapped or tidied share the border between them. On
   a border that one window shares with the one below, the title is the lower
   window's to click and drag, and the line beside it resizes the one above.

@@ -188,7 +188,7 @@ func (v *view) arrived(s domain.Snapshot) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		for _, w := range s.Windows {
-			if !w.Minimized {
+			if s.Shows(w) {
 				top, held := tops[w.Pane]
 				if !held {
 					top = domain.Live
@@ -205,7 +205,7 @@ func (v *view) arrived(s domain.Snapshot) tea.Cmd {
 // another needs, which may have come since.
 func drawable(s, fetched domain.Snapshot) bool {
 	return !slices.ContainsFunc(s.Windows, func(w domain.WindowView) bool {
-		return !w.Minimized && !slices.ContainsFunc(fetched.Windows, func(f domain.WindowView) bool { return f.Pane == w.Pane && !f.Minimized })
+		return s.Shows(w) && !slices.ContainsFunc(fetched.Windows, func(f domain.WindowView) bool { return f.Pane == w.Pane && fetched.Shows(f) })
 	})
 }
 

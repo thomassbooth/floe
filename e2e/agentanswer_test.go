@@ -3,7 +3,9 @@ package e2e
 import (
 	"encoding/json"
 	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -432,4 +434,23 @@ func TestAnAgentCannotApproveWhatAnotherAsks(t *testing.T) {
 	if r := a.answer(q.ID, "1"); r.code != 0 {
 		t.Fatalf("the user's own answer: %+v", r)
 	}
+}
+
+// A shell takes its own settings of the terminal back when a program is stopped. That
+// left a fake agent without its keys when macOS stopped it as it started: see
+// shellProfile.
+func TestAFakeAgentThatWasStoppedGetsItsKeys(t *testing.T) {
+	t.Parallel()
+	a := askWith(t, ask("c1", askColor))
+	pid, err := strconv.Atoi(strings.TrimSpace(a.read("pid")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	a.waitFor("Stopped")
+	a.typeLine("fg")
+	a.send("2")
+	a.wantResult("c1: Blue")
 }

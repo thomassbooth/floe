@@ -11,8 +11,9 @@ const reviewerGrace = interruptedGrace
 
 var errNotShown = errors.New("the session has not been shown yet, so it has no room for a window")
 
-// openBeside opens a window in the session of a pane, or else in the one of that name.
-func (s *Service) openBeside(beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error) {
+// openBeside opens a window on the page of a job, in the session of a pane or else in the
+// one of that name.
+func (s *Service) openBeside(job domain.JobID, beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error) {
 	sess, ok := s.server.SessionForPane(beside)
 	if !ok {
 		sess, ok = s.server.SessionByName(session)
@@ -26,7 +27,12 @@ func (s *Service) openBeside(beside domain.PaneID, session string, c domain.Crea
 	case sess.Area().Empty():
 		return domain.WindowInfo{}, errNotShown
 	}
-	return s.createWindow(sess, c)
+	c.Page, c.Background, c.Tiled = sess.PageOfJob(job), true, true
+	w, err := s.createWindow(sess, c)
+	if err == nil {
+		sess.SetJobPage(job, w.Page)
+	}
+	return w, err
 }
 
 // reviews sees to the reviews of tasks: it opens a reviewer where one is due, follows
@@ -92,9 +98,9 @@ func (s *jobService) openReviewer(t domain.Task) {
 	if s.open == nil {
 		return
 	}
-	w, err := s.open(t.Agent.Pane, t.Agent.Session, domain.CreateWindow{
+	w, err := s.open(t.Job, t.Agent.Pane, t.Agent.Session, domain.CreateWindow{
 		Dir: t.Round.Scratch, Program: domain.Program{Args: t.ReviewArgs, Env: s.checks.env(t.Job)},
-		Name: t.Name + " review", Background: true, Minimized: true,
+		Name: t.Name + " review",
 	})
 	switch {
 	// Once someone looks, there is room, but the task does not wait for that for good.

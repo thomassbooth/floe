@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,33 +20,10 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 
 	machine := m.machineLabel(width)
 	machineW := lipgloss.Width(machine)
-	least := 0
+	machineLeast := 0
 	if machineW > 0 {
-		least = machineW + 1 // with what marks the rest as cut off
+		machineLeast = machineW + 1 // with what marks the rest as cut off
 	}
-	var left strings.Builder
-	left.WriteString(machine)
-	left.WriteString(m.badge())
-	tabs := m.statusTabs()
-	if len(tabs) > 0 {
-		left.WriteString(bar.Render(strings.Repeat(" ", tabs[0].x0-lipgloss.Width(left.String()))))
-	}
-	for _, tab := range tabs {
-		number, name := dim, dim
-		switch {
-		case tab.window.Focused:
-			number, name = bar.Foreground(t.Accent).Bold(true), bar.Bold(true)
-		case tab.window.Minimized:
-			name = dim.Italic(true)
-		}
-		id, rest, _ := strings.Cut(tab.label[1:], " ")
-		left.WriteString(bar.Render(" ") + number.Render(id) + name.Render(" "+rest))
-		if tab.marker.marker != "" {
-			left.WriteString(bar.Render(" ") + bar.Foreground(tab.marker.color).Bold(tab.marker.bold).Render(tab.marker.marker))
-		}
-		left.WriteString(bar.Render(" "))
-	}
-
 	// It covers every connected machine, as the sidebar does.
 	// The agent count leads the right side so it stays when the rest is cut.
 	var agents string
@@ -82,11 +58,15 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	// Plain is the bar outside any mode, whose toggle and prefix hint may
 	// go to make room for the count.
 	message, plain := true, false
-	// badge is what of the right has to stay on a narrow bar.
-	badge := 0
-	// copying is what copyHints, of which only those that fit show, come after.
-	var copying string
-	var copyHints []hint
+	// idle is the right outside any mode, and idleKeys all but its toggle.
+	idleKeys := bar.Render(" ") + bar.Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" keys  ")
+	idle := dim.Render(" arrange ") + bar.Render(" ") + idleKeys
+	// In a mode, badge says which, and of the hints after it only those that fit
+	// show. The one at wayOut goes last.
+	var badge string
+	var modeHints []string
+	wayOut := 0
+	prefixKey := bar.Foreground(t.Accent).Bold(true).Render(m.keys.Keymap().Prefix.String())
 	switch {
 	case m.notice != "":
 		right = bar.Foreground(t.Error).Render("✗ " + m.notice + " ")
@@ -106,27 +86,30 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	case message:
 	case m.keys.Mode() == input.Prefix:
 		// The full list is in the which-key popup.
-		right = bar.Foreground(t.Accent).Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" then a key") +
+		right = prefixKey + dim.Render(" then a key") +
 			bar.Render(helpGap) + bar.Bold(true).Render("esc") + dim.Render(" cancel  ")
 	case m.keys.Mode() == input.Repeat:
-		right = mode.Render("REPEAT") + bar.Render(" ") + hints(m.keys.Keymap().Bindings, bar, dim, true) + dim.Render("· any other key exits ")
+		badge = mode.Render("REPEAT") + bar.Render(" ")
+		modeHints = append(hintParts(hintList(m.keys.Keymap().Bindings, true), bar, dim), dim.Render("any other key exits"))
+		wayOut = len(modeHints) - 1
 	case m.keys.Mode() == input.Arrange:
 		// The badge doubles as the button that leaves arrange mode.
 		toggle = mode.Render("ARRANGE")
-		right = toggle + bar.Render(" ") + hints(m.keys.Keymap().Arrange, bar, dim, false)
+		badge = toggle + bar.Render(" ")
+		list := hintList(m.keys.Keymap().Arrange, false)
+		modeHints = hintParts(list, bar, dim)
+		wayOut = slices.IndexFunc(list, func(h hint) bool { return h.help == "done" })
 	case m.keys.Mode() == input.Copy:
 		toggle = mode.Render("COPY")
-		copying = toggle + bar.Render(" ")
+		badge = toggle + bar.Render(" ")
 		if count := m.copyMode.matchCount(m); count != "" {
-			copying += bar.Bold(true).Render(count) + bar.Render(helpGap)
-			badge = lipgloss.Width(copying)
+			badge += bar.Bold(true).Render(count) + bar.Render(helpGap)
 		}
-		copyHints = m.copyHints()
-		right = copying + renderHints(copyHints, bar, dim)
+		modeHints = hintParts(m.copyHints(), bar, dim)
+		wayOut = len(modeHints) - 1
 	default:
 		plain = true
-		toggle = dim.Render(" arrange ")
-		right = toggle + bar.Render("  ") + bar.Bold(true).Render(m.keys.Keymap().Prefix.String()) + dim.Render(" keys  ")
+		toggle, right = dim.Render(" arrange "), idle
 		if c := m.missedCounts(); c != (agentCounts{}) {
 			if key := m.bindingKey("earlier"); key != "" {
 				missed = dim.Render("while away ") + c.render(bar, t) + bar.Bold(true).Render("  "+key) + bar.Render(helpGap)
@@ -134,21 +117,82 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		}
 	}
 
-	l := left.String()
-	// The agent count, covering every session, outranks tabs that do not
-	// fit. A message or a mode badge may take up to half the bar from them.
-	need := 0
+	// least is what the pages take at the least, and must what the right does. The
+	// name of the session gives way to both, and then the count.
+	least := m.layPages(allSteps[len(allSteps)-1]).width
+	must := lipgloss.Width(lead+badge) + 1
 	switch {
 	case message:
-		need = min(lipgloss.Width(right), width/2) + 1
-	case !plain:
-		need = lipgloss.Width(lead) + max(min(lipgloss.Width(right), width/2), badge) + 1
-	case agents != "":
-		need = lipgloss.Width(agents) + 2
+		// It may take up to half the bar.
+		must = min(lipgloss.Width(right), width/2) + 1
+	case badge == "" && agents != "":
+		must = lipgloss.Width(agents) + 2
 	}
-	if need > 0 && lipgloss.Width(l)+need > width {
+	nameW := lipgloss.Width(m.sessionLabel())
+	// Beside the sidebar, the numbers start under the windows.
+	start := func() int { return max(machineW+lipgloss.Width(m.badge(nameW)), m.sessionX+1) + 1 }
+	if start()+m.layPages(numbersOnly).width+1+must > width {
+		// What is over the sidebar takes nothing from the windows.
+		nameW = min(nameW, max(width/machineShare, minMachineName, m.sessionX-machineW-barMargin-2))
+	}
+	if over := start() + least + 1 + must - width; over > 0 {
+		nameW = max(nameW-over, min(minMachineName, nameW))
+		if start()+least+1+must > width && !message {
+			agents, lead, answer = "", "", ""
+			must = lipgloss.Width(badge)
+		}
+	}
+	x := start()
+	named := machine + m.badge(nameW)
+	// A count right after the numbers of the windows would read as one more of them, so
+	// whatever else is on the right goes before the two come that close.
+	apart := 0
+	if agents != "" {
+		apart = 2
+	}
+	beside := func(right string) int { return width - x - 2 - apart - lipgloss.Width(right) }
+	// They are fitted beside the idle right first, whatever is there now, so that
+	// they stay as they are when the prefix key is pressed or a mode begins.
+	pages, fits := m.fitPages(beside(lead+idle), barSteps...)
+	if !fits {
+		lone := ""
+		if agents != "" {
+			lone = agents + bar.Render(" ")
+		}
+		leadLeft, rightLeft := lead, idleKeys
+		if pages, fits = m.fitPages(beside(lead+idleKeys), numbersOnly); !fits {
+			leadLeft, rightLeft = lone, ""
+			pages, _ = m.fitPages(beside(lone), slices.Concat([]barStep{numbersOnly}, tightest)...)
+		}
+		if plain {
+			lead, right, toggle, answer = leadLeft, rightLeft, "", ""
+		}
+	}
+	if room := width - x - 1 - must; pages.width > room {
+		pages, _ = m.fitPages(room, allSteps...)
+	}
+	if m.keys.Mode() == input.Prefix && !message {
+		// Its list of keys says the rest.
+		for _, shorter := range []string{prefixKey + dim.Render(" then a key "), prefixKey + bar.Render(" "), ""} {
+			if lipgloss.Width(lead+right) <= beside("")-pages.width {
+				break
+			}
+			right = shorter
+		}
+		if right == "" && agents != "" {
+			lead = agents + bar.Render(" ")
+		}
+	}
+	l := named
+	if len(pages.parts) > 0 {
+		l += bar.Render(strings.Repeat(" ", x-lipgloss.Width(named))) + pages.render()
+		if lipgloss.Width(l)+must < width {
+			l += bar.Render(" ")
+		}
+	}
+	if lipgloss.Width(l)+must > width {
 		// Which machine this is, and that it is gone, outrank the rest.
-		room := max(width-need, least)
+		room := max(width-must, machineLeast)
 		mark := dim.Render("…")
 		if strings.HasSuffix(ansi.Strip(ansi.Truncate(l, room-1, "")), "…") {
 			mark = "" // a long name is cut off right there
@@ -156,19 +200,38 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 		l = ansi.Truncate(l, room, mark)
 	}
 	spots.machine = newSpan(0, machineW, lipgloss.Width(l))
-	spots.badge = newSpan(machineW, m.badgeWidth(), lipgloss.Width(l))
-	for _, tab := range tabs {
-		// Only as much of the tab as was not cut off.
-		if tab.span = newSpan(tab.x0, tab.x1-tab.x0, lipgloss.Width(l)); tab.span != (span{}) {
+	spots.badge = newSpan(machineW, lipgloss.Width(m.badge(nameW)), lipgloss.Width(l))
+	// Only as much as was not cut off can be clicked.
+	onBar := func(s span) span { return newSpan(x+s.x0, s.x1-s.x0, lipgloss.Width(l)) }
+	for _, tab := range pages.tabs {
+		if tab.span = onBar(tab.span); tab.span != (span{}) {
 			spots.tabs = append(spots.tabs, tab)
 		}
 	}
-	room := width - lipgloss.Width(l) - 1
-	for len(copyHints) > 0 && lipgloss.Width(lead+right) > room {
-		// The last one, which is the way out, goes last.
-		at := max(len(copyHints)-2, 0)
-		copyHints = slices.Delete(copyHints, at, at+1)
-		right = copying + renderHints(copyHints, bar, dim)
+	for _, page := range pages.pages {
+		if page.span = onBar(page.span); page.span != (span{}) {
+			spots.pages = append(spots.pages, page)
+		}
+	}
+	room := width - lipgloss.Width(l) - 1 - apart
+	if badge != "" && !message {
+		joined := func() string {
+			if len(modeHints) == 0 {
+				return badge
+			}
+			return badge + strings.Join(modeHints, dim.Render(" · ")) + dim.Render(" ")
+		}
+		for len(modeHints) > 0 && lipgloss.Width(lead+joined()) > room {
+			at := len(modeHints) - 1
+			if at == wayOut && at > 0 {
+				at--
+			}
+			if at < wayOut {
+				wayOut--
+			}
+			modeHints = slices.Delete(modeHints, at, at+1)
+		}
+		right = joined()
 	}
 	if !plain || lipgloss.Width(lead+answer+helpGap+right) > room {
 		answer = ""
@@ -190,18 +253,17 @@ func (m Model) statusBar(width int) (line string, spots barSpots) {
 	case lead == "" || lipgloss.Width(lead+right) <= room:
 	case message:
 		lead = ""
-	case plain && lipgloss.Width(agents) < room:
-		// Rather the count alone than the rest cut off mid-word.
-		lead, right, toggle = agents+bar.Render(" "), "", ""
 	}
 	right = missed + lead + right
-	if lipgloss.Width(right) > room {
+	if room += apart; lipgloss.Width(right) > room {
 		right = ansi.Truncate(right, max(room, 0), "…")
 	}
 	gap := max(width-lipgloss.Width(l)-lipgloss.Width(right), 0)
 	spots.missed = newSpan(lipgloss.Width(l)+gap, max(lipgloss.Width(missed)-len(helpGap), 0), width)
 	x0 := lipgloss.Width(l) + gap + lipgloss.Width(missed)
-	spots.agents = newSpan(x0, lipgloss.Width(agents), width)
+	if lead != "" {
+		spots.agents = newSpan(x0, lipgloss.Width(agents), width)
+	}
 	if answer != "" {
 		spots.answer = newSpan(x0+lipgloss.Width(agents)+len(helpGap), lipgloss.Width(answer)-len(helpGap), width)
 	}
@@ -227,14 +289,16 @@ func (m Model) nextAsks(room int) string {
 	}
 	a := m.asking()[0]
 	bar := m.barStyle()
-	name := shorten(visible(agentListName(a)), room/3)
+	name := shorten(visible(agentListName(a)), max(room/3, minBarAsks/2))
 	return ansi.Truncate(bar.Render(name)+bar.Foreground(m.theme.BarDim).Render("  "+asksOnOneLine(a.Agent)), room, "…")
 }
 
 // barSpots are what can be clicked in the status bar, where it shows.
 type barSpots struct {
 	machine, badge, toggle, agents, missed, answer span
-	tabs                                           []statusTab
+	tabs                                           []barTab
+	// pages are looked at after tabs, whose numbers can be on them.
+	pages []barPage
 }
 
 // span is a run of columns in the status bar, [x0, x1).
@@ -250,13 +314,6 @@ func newSpan(x0, width, barWidth int) span {
 }
 
 func (s span) has(x int) bool { return x >= s.x0 && x < s.x1 }
-
-type statusTab struct {
-	span
-	window domain.WindowView
-	label  string
-	marker agentLook
-}
 
 const (
 	busyMarker = "•"
@@ -284,31 +341,6 @@ func (m Model) tabMarker(w domain.WindowView) agentLook {
 	return agentLook{}
 }
 
-// maxTabLabel keeps one long title from crowding out the other tabs.
-const maxTabLabel = 24
-
-// statusTabs gives every tab its place, including those the bar has no room
-// for. Clicks go by barSpots.
-func (m Model) statusTabs() []statusTab {
-	windows := slices.Clone(m.snap.Windows)
-	slices.SortFunc(windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
-
-	// Beside the sidebar, they start under the windows.
-	x := max(lipgloss.Width(m.machineLabel(m.width))+m.badgeWidth(), m.sessionX+1)
-	tabs := make([]statusTab, len(windows))
-	for i, w := range windows {
-		label := ansi.Truncate(" "+windowLabel(w), maxTabLabel, "…")
-		marker := m.tabMarker(w)
-		width := lipgloss.Width(label) + 1 // and the space after
-		if marker.marker != "" {
-			width += 1 + lipgloss.Width(marker.marker) // a space, then the marker
-		}
-		tabs[i] = statusTab{window: w, label: label, marker: marker, span: span{x0: x, x1: x + width}}
-		x += width
-	}
-	return tabs
-}
-
 func (m Model) sessionLabel() string {
 	if m.snap.Name == "" {
 		return "floe"
@@ -316,16 +348,18 @@ func (m Model) sessionLabel() string {
 	return m.snap.Name
 }
 
-func (m Model) badgeWidth() int { return lipgloss.Width(m.badge()) }
-
-// badge names the session.
-func (m Model) badge() string {
+// badge names the session, in no more than width. Without any, there is none.
+func (m Model) badge(width int) string {
+	if width <= 0 {
+		return ""
+	}
 	bar := m.barStyle()
 	margin := barMargin
 	if m.machine.Name != "" {
 		margin = 1
 	}
-	return bar.Render(strings.Repeat(" ", margin)) + bar.Foreground(m.theme.Accent).Bold(true).Render(m.sessionLabel()) + bar.Render("  ")
+	name := ansi.Truncate(m.sessionLabel(), width, "…")
+	return bar.Render(strings.Repeat(" ", margin)) + bar.Foreground(m.theme.Accent).Bold(true).Render(name) + bar.Render("  ")
 }
 
 type hint struct {
@@ -351,6 +385,10 @@ func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 			name = "resize"
 		case domain.CycleSession:
 			name = "prev, next session"
+		case domain.CyclePage:
+			name = "prev, next page"
+		case domain.MoveToPage:
+			name = "to prev, next, new page"
 		}
 		if i, ok := index[name]; ok {
 			list[i].keys = append(list[i].keys, b.Keys[0])
@@ -362,19 +400,12 @@ func hintList(bindings []input.Binding, repeatOnly bool) []hint {
 	return list
 }
 
-func hints(bindings []input.Binding, key, dim lipgloss.Style, repeatOnly bool) string {
-	return renderHints(hintList(bindings, repeatOnly), key, dim)
-}
-
-func renderHints(list []hint, key, dim lipgloss.Style) string {
-	if len(list) == 0 {
-		return ""
-	}
+func hintParts(list []hint, key, dim lipgloss.Style) []string {
 	parts := make([]string, len(list))
 	for i, h := range list {
 		parts[i] = key.Bold(true).Render(joinKeys(h.keys)) + dim.Render(" "+h.help)
 	}
-	return strings.Join(parts, dim.Render(" · ")) + dim.Render(" ")
+	return parts
 }
 
 // joinKeys writes single-character keys together, like "hjkl", and others

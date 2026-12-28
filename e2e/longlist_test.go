@@ -39,7 +39,7 @@ func TestALongSessionListScrolls(t *testing.T) {
 	tm.waitFor("5 more   ")
 
 	tm.send(strings.Repeat("k", 11))
-	tm.waitWholeBox("Sessions", "  1   ", "enter switch")
+	tm.waitWholeBox("Sessions", "  1     1 window", "enter switch")
 	t.Logf("first:\n%s", tm.screen())
 	if s := tm.screen(); strings.Contains(s, "● 12") {
 		t.Fatalf("the list should have scrolled:\n%s", s)

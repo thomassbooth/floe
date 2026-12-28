@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -235,5 +236,100 @@ func TestOneThatLeadsIsUnderWhoGaveItATask(t *testing.T) {
 	}
 	if w, _ := windowOf(c, own); w.Leader != 2 {
 		t.Errorf("its own agent works for %d", w.Leader)
+	}
+}
+
+// pageOf returns the page of the windows with these labels, which has to be the same.
+func pageOf(t *testing.T, all []domain.WindowInfo, labels ...string) domain.PageID {
+	t.Helper()
+	var page domain.PageID
+	for _, label := range labels {
+		i := slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Label == label })
+		if i < 0 {
+			t.Fatalf("there is no window %q in %+v", label, all)
+		}
+		if page != 0 && all[i].Page != page {
+			t.Fatalf("%q is on page %d, and those before it on %d", label, all[i].Page, page)
+		}
+		page = all[i].Page
+	}
+	return page
+}
+
+func TestTheAgentsOfAJobOpenTiledOnAPageOfItsOwn(t *testing.T) {
+	t.Parallel()
+	h, c := crew(t)
+	viewer := h.connect()
+	viewer.apply(domain.SetArea{Size: domain.Size{W: 80, H: 24}})
+	viewer.apply(domain.AttachSession{})
+	before := viewer.layoutUntil(windows(2))
+	apply := csvExport()
+	apply.Spec.Leader = []string{"claude"}
+	apply.Leader = domain.AgentStart{Args: []string{"/bin/claude"}, Dir: "/src"}
+	c.must(apply)
+	first := c.windows()
+	if page := pageOf(t, first, "csv-export"); page != before.Page {
+		t.Errorf("the leader is on page %d, want that of the user, %d", page, before.Page)
+	}
+	jobs := pageOf(t, first, "api", "button")
+	snap := viewer.layoutUntil(windows(5))
+	if snap.Page != before.Page || snap.Focused != before.Focused || jobs == before.Page {
+		t.Fatalf("page %d with %d focused, and the job on %d", snap.Page, snap.Focused, jobs)
+	}
+	for _, w := range before.Windows {
+		if now := view(t, snap, w.ID); now.Frame != w.Frame {
+			t.Errorf("window %d went from %+v to %+v", w.ID, w.Frame, now.Frame)
+		}
+	}
+	onPage := func(s domain.Snapshot, page domain.PageID) (frames []domain.Rect) {
+		views := slices.DeleteFunc(slices.Clone(s.Windows), func(w domain.WindowView) bool { return w.Page != page || w.Minimized })
+		slices.SortFunc(views, func(a, b domain.WindowView) int { return int(a.ID - b.ID) })
+		for _, w := range views {
+			frames = append(frames, w.Frame)
+		}
+		return frames
+	}
+	if got := onPage(snap, jobs); !slices.Equal(got, domain.Tile(2, snap.Area)) {
+		t.Errorf("the job's windows are at %+v", got)
+	}
+
+	other := csvExport()
+	other.Spec.Name = "docs"
+	c.must(other)
+	pages := map[domain.PageID]int{}
+	for _, w := range c.windows() {
+		pages[w.Page]++
+	}
+	if len(pages) != 3 || pages[jobs] != 2 {
+		t.Fatalf("a second job should have a page of its own: %v", pages)
+	}
+
+	// A task that is added opens where the others are, or on a new page once that is gone.
+	add := func(name string) domain.PageID {
+		t.Helper()
+		apply.Spec.Tasks = append(slices.Clone(apply.Spec.Tasks), domain.TaskSpec{Name: name, Agent: []string{"codex"}, Prompt: "do it"})
+		apply.Agents[name] = apply.Agents["api"]
+		c.must(apply)
+		return pageOf(t, c.windows(), name)
+	}
+	if page := add("guide"); page != jobs {
+		t.Errorf("the new task is on page %d, want %d", page, jobs)
+	}
+	snap = viewer.layoutUntil(windows(8))
+	if got := onPage(snap, jobs); !slices.Equal(got, domain.Tile(3, snap.Area)) || snap.Page != before.Page {
+		t.Errorf("the job's windows are at %+v, and page %d is on screen", got, snap.Page)
+	}
+	for _, w := range c.windows() {
+		if w.Page == jobs {
+			h.host.Kill(w.Pane)
+		}
+	}
+	viewer.layoutUntil(windows(5))
+	last := add("news")
+	if _, taken := pages[last]; taken {
+		t.Errorf("it is on page %d, which has other windows", last)
+	}
+	if page := add("more"); page != last {
+		t.Errorf("the next is on page %d, want %d", page, last)
 	}
 }
