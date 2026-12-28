@@ -3,6 +3,25 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.27.0](https://github.com/thomassbooth/floe/releases/tag/v0.27.0) - 2026-12-28
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.27.0 -->
+
+### Fixes
+* Drop the sidebar row of a finished task once its window is closed by @thomassbooth in https://github.com/thomassbooth/floe/pull/207
+* Keep a late interrupt from ending floe after an installation is stopped by @thomassbooth in https://github.com/thomassbooth/floe/pull/208
+* Show an agent as at work while floe checks its task by @thomassbooth in https://github.com/thomassbooth/floe/pull/210
+* Open a window in the directory of the one beside it on a busy Mac too by @thomassbooth in https://github.com/thomassbooth/floe/pull/212
+* Do not send a task back for a file that two earlier tasks changed by @thomassbooth in https://github.com/thomassbooth/floe/pull/214
+### Changes
+* Say in a job file what has to hold in the end, and how to tell by @thomassbooth in https://github.com/thomassbooth/floe/pull/205
+* Say in a job file what its tasks may not change by @thomassbooth in https://github.com/thomassbooth/floe/pull/206
+* Let only the user change what a job is held to by @thomassbooth in https://github.com/thomassbooth/floe/pull/209
+* Let a task merge the work it builds on without being charged with it by @thomassbooth in https://github.com/thomassbooth/floe/pull/213
+* Show a receipt of what floe itself knows of a job by @thomassbooth in https://github.com/thomassbooth/floe/pull/216
+* Have a leader keep to its plan and show what a job has taken by @thomassbooth in https://github.com/thomassbooth/floe/pull/217
+* Have another agent review a task before it is done by @thomassbooth in https://github.com/thomassbooth/floe/pull/218
+
 ## [v0.26.0](https://github.com/thomassbooth/floe/releases/tag/v0.26.0) - 2026-12-28
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.26.0 -->
