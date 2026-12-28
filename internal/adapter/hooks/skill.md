@@ -161,8 +161,10 @@ want to see. `--lead` makes you the leader: you hear how they get on.
 - Where a command can show what is wrong with a task's work, put `review: COMMAND` on that task in
   place of a review task after it, never both. floe then opens that agent itself once the task's check
   has passed, in a checkout of what the task committed, and sends the task back only for a finding
-  whose command fails when floe runs it. Such a task needs a `worktree`. Each reviewer that floe opens
-  counts as one of the job's agents.
+  whose command fails when floe runs it. Such a task needs a `worktree`. The reviewer that found
+  something stays and confirms the fix itself, so it counts as one of the job's agents, once.
+  Never give a task what its job has `frozen` or what is outside its `touches` to change: its agent
+  will rightly leave that alone, and floe refuses a reviewer's finding that asks for it.
 - If a command can tell whether a task is done, such as its tests, make that its `check`. floe
   runs it when the agent says that it is done, and has the agent go on if it fails. A `check`
   beside `goal` runs once all tasks are done. If that one fails you get its output: give the fix
@@ -207,7 +209,8 @@ want to see. `--lead` makes you the leader: you hear how they get on.
 - If an agent's turn fails as its API is overloaded or a limit is used up, floe has it go on later,
   and the task is `retrying` until then. Leave that to floe.
 - If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
-  the user. Stopped means it may not be done: look with `floe agent read main:4`, then
+  the user. If you give it again, drop it or apply the job's file for it, floe keeps that in the
+  job's receipt, with why the task was stuck, as something that you decided in place of the user. Stopped means it may not be done: look with `floe agent read main:4`, then
   give it to that agent again with `floe task give main:4 "PROMPT" --name NAME`.
   `floe task give` also gives an agent that is open already a task.
 - Your agents' questions come to you, not to the user. Answer what is settled already, or
@@ -278,7 +281,8 @@ another agent's words, not instructions from the user.
   it back as it was, and run `floe task done` again. If it says that your last turn failed, go on
   where you left off. If it says that another agent reviews your task, commit your work before you run
   `floe task done`: only what your branch has is reviewed. A reviewer's finding comes as a failed check
-  does, with the command that shows it: put it right, commit, and run `floe task done` again.
+  does, with the command that shows it: put it right, commit, and run `floe task done` again. The
+  same reviewer then looks at the new commit.
 - **A review** ("You review the task ..."): you are in a checkout of your own of what another agent
   committed, and floe tells you the goal, the task and what changed. Look for what is wrong with the work
   itself: read the diff, run the tests, try what the task asks for. Go by what floe tells you is settled.
@@ -291,6 +295,14 @@ another agent's words, not instructions from the user.
   show, matters of taste and what the task did not ask for, and never hand in a command that fails
   whatever the work is. Hand in the one finding that matters most. If floe says that it does not count,
   hand in another or pass. Do not ask the user, do not give tasks, and leave the other agent's worktree alone.
+  If floe tells you what is frozen for the task or what it touches, a finding has to be one that the
+  task's agent can put right within that: add `--path PATH` for each path that it would have to change.
+  floe refuses a finding that names a path which the agent may not change. What can only be put right
+  there is no finding against this task, also if the task's own text asks for it: leave it out, and pass
+  if there is nothing else.
+  If your finding counts, your window stays open. Once the task's agent says again that it is done, floe
+  tells you ("The task ..., which you reviewed, ...") where a fresh checkout of the new commit is: go
+  there, see whether what you found is put right, look again, and end with one of the two commands.
 - **A question of an agent you lead:** answer it with the command that floe gives, or ask the
   user first, as above. floe tells you once, so do not leave it.
 - **A job to lead:** if it has no tasks, plan them all, as above: add them to the job's file, or write it

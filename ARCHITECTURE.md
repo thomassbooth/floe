@@ -1094,6 +1094,25 @@ the end of a turn said, so it holds for any harness.
     `jobService.restore` closes the window that was the reviewer's.
   - `Jobs.Awaited` gives the state for which an agent is held at work, and `Agent.Reviewed` has its message say
     `reviewing`.
+  - The reviewer whose finding counted is kept: `Jobs.proven` sets `Task.Finder`, and `Task.FinderDir` to the
+    folder that it was opened in, which `Jobs.Reviewers` and `Jobs.Scratches` go on naming, so that neither its
+    window nor the folder it stands in goes. For the next round `jobService.keepReviewer` asks the host whether
+    that window is there and an agent rests in it, and then says `Jobs.ReviewerKept`, which makes it the round's
+    reviewer with `Round.Again`, for which `Jobs.ReviewBrief` is another text, with the fresh checkout to go to.
+    Otherwise it says `Jobs.ReviewerGone` and a new one opens. `Task.inherit` carries the finder to a task that
+    is given again in the same worktree, and `Task.reviewOver`, a closed window and `Jobs.Restore` end it: the
+    folder is not saved, so after a restart a new reviewer opens.
+  - What a reviewer says of the task's limits is in `Verdict.Paths`. No exit code and no diff can tell where a
+    problem is to be put right, so `Jobs.Review` goes by those: `Scope.againstLimits` holds them to the globs
+    that hold the agent, and a finding against them is refused before any command runs, with an error that is
+    the one time the reviewer is told. It counts as dismissed (`Reviews.Refused`, `Reviews.Refusals`) and so
+    towards `MaxDismissed`. `jobService` marks the state as changed though the command failed.
+  - `Finding.Fate` is what became of a finding that counted, which `Task.reviewOver` settles from the outcome
+    and the commit alone, and `Reviews.unsettled` notes on the way that the task was given again or stuck.
+    `Reviews.settled` gives the findings of an earlier floe theirs when they are loaded.
+  - What an agent does for a task that is `TaskStuck` is an `Answered` with `Decided`: `Job.decided` is called
+    from `Jobs.Give`, `Jobs.Drop` and `Jobs.Apply`, the three things that floe sees itself, and keeps the report of
+    the task as `Answered.Stuck`. The user's own doings are not kept there.
   - A task that is done after a review has the commit that was reviewed as its `Tip` (`Task.reviewOver`), and
     not the one that floe saw when it looked at what changed, so that a later task is told to merge what a
     reviewer saw. What reviewers found outlives the task as the rest of what floe found does: `Task.inherit`

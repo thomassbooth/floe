@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ const (
 	maxReviewPaths = 200
 	// maxProblem bounds the line that says what a finding is about.
 	maxProblem = 500
+	// maxNamed bounds the paths that a finding can name.
+	maxNamed = 20
 )
 
 // ReviewPhase is how far the review of a task is.
@@ -72,6 +75,9 @@ type ReviewRound struct {
 	// the last of them did not, until the reviewer was told.
 	Dismissed int
 	Unheard   string
+	// Again is set for a review by the reviewer whose finding counted before, in its
+	// window: it is told what is new, and where the checkout of the new commit is.
+	Again bool
 }
 
 // Finding is a problem that a reviewer says the work has, with the command that is to show it.
@@ -85,6 +91,52 @@ type Finding struct {
 	// Run is how the command went when floe ran it, and Output the end of what it printed.
 	Run    CheckRun
 	Output string
+	// Paths are what the reviewer says the task's agent would have to change to put the
+	// problem right. floe goes by its word for them.
+	Paths []string
+	// By is the reviewer that handed it in. Its Pane is not kept when floe restarts.
+	By Party
+	// Fate is what became of it.
+	Fate Fate
+}
+
+// Settling is how a finding that counted was settled.
+type Settling int
+
+const (
+	// Unsettled is one that no review of the task has ended since.
+	Unsettled Settling = iota
+	// PutRight is one after which a reviewer passed a later commit.
+	PutRight
+	// PassedAsItWas is one after which a reviewer passed the commit that it was found in.
+	PassedAsItWas
+	// NeverPassed is one whose task was done without any reviewer passing it.
+	NeverPassed
+)
+
+// Fate is what became of a finding that counted, as far as floe's own records say.
+type Fate struct {
+	How Settling
+	// Commit is the one that the task was done at, and At when.
+	Commit string
+	At     time.Time
+	// Same is set if the reviewer that handed the finding in is the one that passed.
+	Same bool
+	// Regiven counts how often the task was given again under its name before that, and
+	// ByUser is set if the user last did so, and not the task's leader.
+	Regiven int
+	ByUser  bool
+	// Stuck is set if the task's agent said that it was stuck before that.
+	Stuck bool
+}
+
+// Refusal is a finding that floe refused, as it named a path that the task may not change.
+type Refusal struct {
+	Problem string
+	// Paths are those that it named and the task may not change, each with why.
+	Paths  []string
+	Commit string
+	At     time.Time
 }
 
 // ReviewOutcome is how a review of a task ended.
@@ -113,11 +165,16 @@ type Reviews struct {
 	At      time.Time
 	Commit  string
 	Why     string
-	// Counted and Dismissed count the findings that counted and those that did not.
+	// Counted and Dismissed count the findings that counted and those that did not, those
+	// that floe refused included.
 	Counted, Dismissed int
 	// Findings are the last of those that counted, oldest first. They are never changed
 	// in place.
 	Findings []Finding
+	// Refused counts the findings that floe refused, and Refusals are the last of them,
+	// oldest first. They are never changed in place either.
+	Refused  int
+	Refusals []Refusal
 }
 
 // Awaiting reports whether the task's agent says that it is done, and floe has yet to
@@ -173,6 +230,10 @@ func (js *Jobs) scratchRequests() []TreeRequest {
 func (js *Jobs) Scratches() map[string]bool {
 	out := make(map[string]bool)
 	for _, t := range js.tasks {
+		// The reviewer that waits for what comes of its finding still sits in its folder.
+		if t.Finder.Pane != 0 && t.FinderDir != "" {
+			out[t.FinderDir] = true
+		}
 		if t.State != TaskReviewing {
 			continue
 		}
@@ -185,13 +246,17 @@ func (js *Jobs) Scratches() map[string]bool {
 	return out
 }
 
-// Reviewers returns the panes of the reviewers whose reviews go on. The window of any
-// other that floe opened is to close.
+// Reviewers returns the panes of the reviewers whose reviews go on, and of those that
+// wait to confirm a finding of theirs that counted: such a one stays until its task is
+// done or dropped. The window of any other that floe opened is to close.
 func (js *Jobs) Reviewers() map[PaneID]bool {
 	out := make(map[PaneID]bool)
 	for _, t := range js.tasks {
 		if t.State == TaskReviewing && t.Round.Reviewer.Pane != 0 {
 			out[t.Round.Reviewer.Pane] = true
+		}
+		if t.Finder.Pane != 0 {
+			out[t.Finder.Pane] = true
 		}
 	}
 	return out
@@ -293,10 +358,40 @@ func (js *Jobs) unreviewed(t *Task, why string, now time.Time) {
 }
 
 // reviewOver has a task be done whose review ended, at the commit that was reviewed.
+// What became of the findings that counted before is settled by that, and the reviewer
+// that waited to confirm one has nothing left to wait for.
 func (t *Task) reviewOver(now time.Time) {
-	commit := t.Round.Commit
+	commit, by := t.Round.Commit, t.Round.Reviewer
+	t.Reviews.Findings = slices.Clone(t.Reviews.Findings)
+	for i := range t.Reviews.Findings {
+		f := &t.Reviews.Findings[i]
+		if f.Fate.How != Unsettled {
+			continue
+		}
+		f.Fate.Commit, f.Fate.At = commit, now
+		switch {
+		case t.Reviews.Outcome != ReviewPassed:
+			f.Fate.How = NeverPassed
+		case commit == f.Commit:
+			f.Fate.How = PassedAsItWas
+		default:
+			f.Fate.How = PutRight
+		}
+		f.Fate.Same = t.Reviews.Outcome == ReviewPassed && by.Pane != 0 && by.Pane == f.By.Pane
+	}
 	t.to(TaskDone, t.Report, now)
-	t.Tip = commit
+	t.Tip, t.Finder, t.FinderDir = commit, Party{}, ""
+}
+
+// unsettled has what happened to a task be noted with each of its findings that counted
+// and that no review has settled since.
+func (rv *Reviews) unsettled(note func(*Fate)) {
+	rv.Findings = slices.Clone(rv.Findings)
+	for i := range rv.Findings {
+		if rv.Findings[i].Fate.How == Unsettled {
+			note(&rv.Findings[i].Fate)
+		}
+	}
 }
 
 // reviewerLost opens another reviewer in place of one that is gone or said nothing, in a
@@ -305,6 +400,10 @@ func (js *Jobs) reviewerLost(t *Task, why string, now time.Time) {
 	if t.Round.Opened >= maxReviewers {
 		js.unreviewed(t, why, now)
 		return
+	}
+	// Nothing is to come of the one that was to confirm its finding either.
+	if t.Round.Again {
+		t.Finder, t.FinderDir = Party{}, ""
 	}
 	t.Round = ReviewRound{Phase: ReviewPreparing, Opened: t.Round.Opened, Dismissed: t.Round.Dismissed}
 	t.CheckID = js.newCheck()
@@ -318,6 +417,26 @@ func (js *Jobs) ReviewerOpened(id TaskID, reviewer Party, now time.Time) {
 		if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 {
 			js.jobs[i].seat(reviewer)
 		}
+	}
+}
+
+// ReviewerKept says that the reviewer whose finding counted before reviews the task
+// again, in its window, and reports whether it does: it has to be waiting still.
+func (js *Jobs) ReviewerKept(id TaskID, now time.Time) bool {
+	t := js.at(id)
+	if t == nil || t.State != TaskReviewing || t.Round.Phase != ReviewOpening || t.Finder.Pane == 0 {
+		return false
+	}
+	t.Round.Phase, t.Round.Reviewer, t.Round.Since, t.Round.Again = ReviewReading, t.Finder, now, true
+	t.Round.Opened++
+	return true
+}
+
+// ReviewerGone says that nothing is to come of the reviewer that waited to confirm a
+// finding of a task, as no agent runs in its window any more.
+func (js *Jobs) ReviewerGone(id TaskID) {
+	if t := js.at(id); t != nil && (t.State != TaskReviewing || t.Round.Reviewer.Pane != t.Finder.Pane) {
+		t.Finder, t.FinderDir = Party{}, ""
 	}
 }
 
@@ -373,6 +492,38 @@ func (t Task) ReviewEnds() time.Time { return t.Round.Since.Add(MaxReviewTime) }
 type Verdict struct {
 	Pass             bool
 	Problem, Command string
+	// Paths are what the task's agent would have to change to put the problem right.
+	Paths []string
+}
+
+// namedPaths are the paths that a finding names as floe compares them with what a task
+// may change: from the root of the checkout and with slashes, each once.
+func namedPaths(paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		p = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(p), "./"), "/")
+		switch {
+		case p == "":
+			return nil, errors.New("--path is empty: name a path from the root of the checkout, such as api/export.go")
+		case len(p) > maxGlob || strings.ContainsFunc(p, hidden) || strings.ContainsAny(p, "\n\t"):
+			return nil, errors.New("a path that the finding names is too long or has characters that do not show: name it from the root of the checkout, such as api/export.go")
+		case path.IsAbs(p) || strings.Contains(p, `\`) || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../"):
+			return nil, fmt.Errorf("%q is no path from the root of the checkout: name it as git does, such as api/export.go", p)
+		case !slices.Contains(out, p):
+			out = append(out, p)
+		}
+	}
+	if len(out) > maxNamed {
+		return nil, fmt.Errorf("the finding names %d paths: name %d at most, with a folder for all in it", len(out), maxNamed)
+	}
+	return out, nil
+}
+
+// againstLimits says which of the paths that a finding names the task's agent may not
+// change, each on a line with why, or nothing if it may change them all.
+func (s Scope) againstLimits(paths []string) []string {
+	lines, _ := s.breach(paths, nil, nil)
+	return lines
 }
 
 // Review takes the verdict of the reviewer in a pane. A finding has yet to count: floe
@@ -404,9 +555,50 @@ func (js *Jobs) Review(pane PaneID, v Verdict, now time.Time) (Task, error) {
 	if text := textMistake("the command", command, true); text != "" {
 		return Task{}, errors.New(text)
 	}
-	t.Round.Finding = Finding{Problem: problem, Command: command, Commit: t.Round.Commit}
+	paths, err := namedPaths(v.Paths)
+	if err != nil {
+		return Task{}, err
+	}
+	scope := js.Scope(*t)
+	if scope.Limits() && len(paths) == 0 {
+		return Task{}, errors.New("name with --path each path that the task's agent would have to change to put this right, as the task is limited in what it may change:\n" + scope.limits() + "floe refuses a finding that names a path which the agent may not change, and goes by your word for the rest. This one was not handed in")
+	}
+	if against := scope.againstLimits(paths); len(against) > 0 {
+		return *t, js.refused(t, problem, against, now)
+	}
+	t.Round.Finding = Finding{Problem: problem, Command: command, Commit: t.Round.Commit, Paths: paths, By: t.Round.Reviewer}
 	t.Round.Phase, t.Round.Unheard, t.CheckID = ReviewProving, "", js.newCheck()
 	return *t, nil
+}
+
+// refused keeps a finding that names what the task's agent may not change as one that
+// does not count, and says why: the agent could not put it right. Its command is not run,
+// the agent hears nothing of it and it takes none of the task's tries.
+func (js *Jobs) refused(t *Task, problem string, against []string, now time.Time) error {
+	t.Reviews.Dismissed++
+	t.Reviews.Refused++
+	t.Reviews.Refusals = append(slices.Clone(t.Reviews.Refusals), Refusal{Problem: problem, Paths: against, Commit: t.Round.Commit, At: now})
+	if over := len(t.Reviews.Refusals) - maxFindings; over > 0 {
+		t.Reviews.Refusals = t.Reviews.Refusals[over:]
+	}
+	t.Round.Dismissed++
+	t.Round.Reminded = false
+	why := fmt.Sprintf("this finding does not count, and floe did not run its command: it names what the task's agent may not change.\n> %s\nA finding counts only if the agent can put it right within its limits. ", strings.Join(against, "\n> "))
+	if t.Round.Dismissed >= MaxDismissed {
+		t.Reviews.Outcome, t.Reviews.Commit, t.Reviews.Why = ReviewWaived, t.Round.Commit, ""
+		t.Reviews.At = now
+		t.reviewOver(now)
+		return fmt.Errorf("%sThat was the last of the %d findings that a review can have without one that counts, so the task has passed without your word, and floe closes this window", why, MaxDismissed)
+	}
+	return fmt.Errorf("%sIf the problem can be put right in paths that it may change, hand it in again and name those. If it cannot, it is not this task's to put right: hand in another finding, or pass the task. %s, the task passes", why, t.Round.dismissedLeft())
+}
+
+// dismissedLeft says how many more findings that do not count a review can have.
+func (r ReviewRound) dismissedLeft() string {
+	if left := MaxDismissed - r.Dismissed; left > 1 {
+		return fmt.Sprintf("After %d more that do not count", left)
+	}
+	return "After one more that does not count"
 }
 
 // proven takes what came of the command of a finding. Only one that ran to its end and
@@ -423,6 +615,13 @@ func (js *Jobs) proven(t *Task, end CheckEnd, failure CheckFailure, now time.Tim
 		}
 		t.Reviews.Outcome, t.Reviews.Commit, t.Reviews.Why = ReviewFound, f.Commit, ""
 		t.Reviews.At = now
+		// The reviewer stays, in the folder that it was opened in, to confirm what comes of it.
+		switch {
+		case t.Round.Reviewer.Pane == 0:
+			t.Finder, t.FinderDir = Party{}, ""
+		case !t.Round.Again:
+			t.Finder, t.FinderDir = t.Round.Reviewer, t.Round.Scratch
+		}
 		js.failed(t, CheckFailure{How: failure.How, Output: failure.Output, Review: true}, now)
 		return
 	}
@@ -450,6 +649,9 @@ const reviewerClosed = "its reviewer's window was closed"
 func (js *Jobs) reviewerGone(pane PaneID, now time.Time) {
 	for i := range js.tasks {
 		t := &js.tasks[i]
+		if t.Finder.Pane == pane {
+			t.Finder, t.FinderDir = Party{}, ""
+		}
 		if t.State != TaskReviewing || t.Round.Reviewer.Pane != pane {
 			continue
 		}
@@ -464,11 +666,70 @@ func (js *Jobs) reviewerGone(pane PaneID, now time.Time) {
 const reviewEndings = `If you find nothing that a command can show: floe task pass
 If you find a problem: floe task fail "PROBLEM" --run 'COMMAND'`
 
-// ReviewBrief is what floe types into the agent that it opened to review a task: what
-// was asked for and what changed, and nothing of what the task's agent said or thought.
+// reviewEndings are the two ways in which a reviewer ends, for one of a task with that scope.
+func (s Scope) reviewEndings() string {
+	if s.Limits() {
+		return reviewEndings + " --path PATH"
+	}
+	return reviewEndings
+}
+
+// limits lists what a task may not change, each kind on a line.
+func (s Scope) limits() string {
+	var b strings.Builder
+	if len(s.Frozen) > 0 {
+		fmt.Fprintf(&b, "Frozen for all of the job: %s\n", s.FrozenText())
+	}
+	if len(s.Touches) > 0 {
+		fmt.Fprintf(&b, "This task touches only: %s\n", strings.Join(s.Touches, ", "))
+	}
+	return b.String()
+}
+
+// reviewLimits tells a reviewer what the task's agent may change, and that a finding
+// has to be one that it can put right within that. It is "" for a task without limits.
+func (s Scope) reviewLimits() string {
+	if !s.Limits() {
+		return ""
+	}
+	return "\nThe task's agent is limited in what it may change, and floe holds it to that:\n" + s.limits() +
+		"A finding counts only if the task's agent can put it right within these limits. Name each path that it would have to change for that, with --path PATH once for each: floe refuses a finding that names a path which the agent may not change, and goes by your word for the rest. What can only be put right in such a path is no finding against this task, also where the task's own text asks for that change: leave it out, and pass the task if there is nothing else.\n"
+}
+
+const (
+	reviewHow = `PROBLEM says in a line what is wrong. COMMAND is a shell command that shows it by exiting with other than 0, such as a test that fails. floe runs it itself, in a clean checkout of this commit and not in this folder, and the finding counts only if it fails there. So it has to bring all that it needs: a test that is not in the commit has to be written by the command. For more than a line, put a script in a file and hand it in with --script FILE in place of --run. Try it here first. What no command can show does not count, so leave it out. Hand in one finding, the one that matters most: floe tells you here if it does not count.`
+	reviewEnd = "Do not ask the user, and leave the task's own worktree alone."
+)
+
+// changedText tells a reviewer what the commit under review changed since the task began.
+func (t Task) changedText() string {
+	var b strings.Builder
+	switch {
+	case t.Base == "":
+		b.WriteString("\nfloe does not know which commit the task began from: git log shows what its branch has.\n")
+	case len(t.Round.Paths) == 0:
+		fmt.Fprintf(&b, "\nNothing differs from the commit %s that the task began from.\n", shortCommit(t.Base))
+	default:
+		n := len(t.Round.Paths) + t.Round.More
+		fmt.Fprintf(&b, "\nWhat it changed since the commit %s that it began from, %s:\n> %s\n", shortCommit(t.Base), plural(n, "1 path", fmt.Sprintf("%d paths", n)), strings.Join(t.Round.Paths, "\n> "))
+		if t.Round.More > 0 {
+			fmt.Fprintf(&b, "> and %d more\n", t.Round.More)
+		}
+		fmt.Fprintf(&b, "To see how, run: git diff %s HEAD\n", t.Base)
+	}
+	return b.String()
+}
+
+// ReviewBrief is what floe types into the agent that reviews a task: what was asked for
+// and what changed, and nothing of what the task's agent said or thought. The reviewer
+// whose finding counted before is told only what is new.
 func (js *Jobs) ReviewBrief(t Task) string {
+	if t.Round.Again {
+		return js.reviewAgain(t)
+	}
 	var b strings.Builder
 	job, _ := js.Job(t.Job)
+	scope := js.Scope(t)
 	fmt.Fprintf(&b, "[floe] You review the task %q of the job %q. Another agent did the work and says that it is done", t.Name, job.Title())
 	if t.Check != "" {
 		b.WriteString(", and its check has passed")
@@ -490,45 +751,66 @@ func (js *Jobs) ReviewBrief(t Task) string {
 	if t.Check != "" {
 		fmt.Fprintf(&b, "\nIts check, which passed in the task's own worktree:\n%s\n", t.Check)
 	}
-	switch {
-	case t.Base == "":
-		b.WriteString("\nfloe does not know which commit the task began from: git log shows what its branch has.\n")
-	case len(t.Round.Paths) == 0:
-		fmt.Fprintf(&b, "\nNothing differs from the commit %s that the task began from.\n", shortCommit(t.Base))
-	default:
-		n := len(t.Round.Paths) + t.Round.More
-		fmt.Fprintf(&b, "\nWhat it changed since the commit %s that it began from, %s:\n> %s\n", shortCommit(t.Base), plural(n, "1 path", fmt.Sprintf("%d paths", n)), strings.Join(t.Round.Paths, "\n> "))
-		if t.Round.More > 0 {
-			fmt.Fprintf(&b, "> and %d more\n", t.Round.More)
-		}
-		fmt.Fprintf(&b, "To see how, run: git diff %s HEAD\n", t.Base)
-	}
+	b.WriteString(t.changedText())
 	if n := len(t.Reviews.Findings); n > 0 {
 		last := t.Reviews.Findings[n-1]
 		fmt.Fprintf(&b, "\nAn earlier review of the commit %s found a problem, and the work was changed since. The command that showed it, which failed then:\n> %s\n", shortCommit(last.Commit), strings.ReplaceAll(last.Command, "\n", "\n> "))
 	}
+	b.WriteString(scope.reviewLimits())
 	fmt.Fprintf(&b, `
 Look for what is wrong with the work: where it does not do what the task and the job ask for, breaks what worked before, or goes against what is settled. Then end in one of two ways.
 %s
-PROBLEM says in a line what is wrong. COMMAND is a shell command that shows it by exiting with other than 0, such as a test that fails. floe runs it itself, in a clean checkout of this commit and not in this folder, and the finding counts only if it fails there. So it has to bring all that it needs: a test that is not in the commit has to be written by the command. For more than a line, put a script in a file and hand it in with --script FILE in place of --run. Try it here first. What no command can show does not count, so leave it out. Hand in one finding, the one that matters most: floe tells you here if it does not count.
-Do not ask the user, and leave the task's own worktree alone.`, reviewEndings)
+%s
+%s`, scope.reviewEndings(), reviewHow, reviewEnd)
+	return b.String()
+}
+
+// reviewAgain is ReviewBrief for the reviewer whose finding counted, once the task's
+// agent says again that it is done: it knows the task, and gets a checkout of the new
+// commit to see for itself whether what it found is put right.
+func (js *Jobs) reviewAgain(t Task) string {
+	var b strings.Builder
+	job, _ := js.Job(t.Job)
+	scope := js.Scope(t)
+	var last Finding
+	if n := len(t.Reviews.Findings); n > 0 {
+		last = t.Reviews.Findings[n-1]
+	}
+	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed, went back to its agent as your finding counted, and that agent says again that it is done", t.Name, job.Title())
+	if t.Check != "" {
+		b.WriteString(", and its check has passed")
+	}
+	if t.Round.Commit == last.Commit {
+		fmt.Fprintf(&b, ". Its branch %s is still at the commit %s that you reviewed: nothing was committed since.\n", t.Worktree, shortCommit(t.Round.Commit))
+	} else {
+		fmt.Fprintf(&b, ". Its branch %s is now at the commit %s.\n", t.Worktree, shortCommit(t.Round.Commit))
+	}
+	fmt.Fprintf(&b, "Work in a fresh checkout of that commit, which is yours alone: cd %s\nThe folder that you were in before is as you left it, at the commit %s.\n", shellQuote(t.Round.Scratch), shortCommit(last.Commit))
+	b.WriteString(t.changedText())
+	if last.Commit != "" && last.Commit != t.Round.Commit {
+		fmt.Fprintf(&b, "To see what changed since the commit that you reviewed, run there: git diff %s HEAD\n", last.Commit)
+	}
+	if last.Command != "" {
+		fmt.Fprintf(&b, "\nThe command of your finding, which failed then:\n> %s\nfloe does not run it again by itself.\n", strings.ReplaceAll(last.Command, "\n", "\n> "))
+	}
+	b.WriteString(scope.reviewLimits())
+	fmt.Fprintf(&b, `
+See whether what you found is put right, and look again for what is wrong with the work as it is now. Then end in one of two ways, as before: floe runs the command of a finding in a clean checkout of the new commit.
+%s
+%s`, scope.reviewEndings(), reviewEnd)
 	return b.String()
 }
 
 // ReviewNote is what floe types into a reviewer that has yet to hear that its last
 // finding did not count.
 func (js *Jobs) ReviewNote(t Task) string {
-	after := "After one more that does not count"
-	if left := MaxDismissed - t.Round.Dismissed; left > 1 {
-		after = fmt.Sprintf("After %d more that do not count", left)
-	}
 	return fmt.Sprintf(`[floe] Your finding does not count: %s. Nothing that you made in this folder is in that checkout, so a command has to bring what it needs. Hand in another, or pass the task. %s, the task passes.
-%s`, t.Round.Unheard, after, reviewEndings)
+%s`, t.Round.Unheard, t.Round.dismissedLeft(), js.Scope(t).reviewEndings())
 }
 
 // ReviewReminder is what floe types into a reviewer that rests without having ended.
 func (js *Jobs) ReviewReminder(t Task) string {
-	return fmt.Sprintf("[floe] Your review of the task %q is still open. End it in one of two ways.\n%s", t.Name, reviewEndings)
+	return fmt.Sprintf("[floe] Your review of the task %q is still open. End it in one of two ways.\n%s", t.Name, js.Scope(t).reviewEndings())
 }
 
 // reviewSetback is Setback for a task whose reviewer found a problem that counted.

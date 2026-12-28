@@ -122,12 +122,20 @@ type (
 		Regiven int         `json:"regiven,omitempty"`
 		Tasks   []fileTask  `json:"tasks"`
 	}
+	// fileAnswered has Did for what an agent did for a task that was stuck, which is
+	// "gave again", "dropped" or "applied", with why its agent said that it was, and no
+	// Items then.
 	fileAnswered struct {
-		At    time.Time          `json:"at"`
-		Task  string             `json:"task"`
-		Asker string             `json:"asker"`
-		By    string             `json:"by"`
-		Items []fileAnsweredItem `json:"items"`
+		At      time.Time          `json:"at"`
+		Task    string             `json:"task"`
+		Asker   string             `json:"asker"`
+		By      string             `json:"by"`
+		Items   []fileAnsweredItem `json:"items"`
+		Did     string             `json:"did,omitempty"`
+		Added   []string           `json:"added,omitempty"`
+		Changed []string           `json:"changed,omitempty"`
+		Stuck   string             `json:"stuck,omitempty"`
+		StuckAt time.Time          `json:"stuck_at,omitzero"`
 	}
 	fileAnsweredItem struct {
 		Text    string   `json:"text"`
@@ -232,6 +240,8 @@ type (
 		ReviewArgs  []string     `json:"review_args,omitempty"`
 		Reviewer    *fileParty   `json:"reviewer,omitempty"`
 		Reviews     *fileReviews `json:"reviews,omitempty"`
+		// Finder is the window of the reviewer that waited to confirm a finding of its own.
+		Finder *fileParty `json:"finder,omitempty"`
 	}
 	// fileReviews has the outcome of the last review as "passed", "found", "waived" or
 	// "missed", or none if no review has ended.
@@ -244,13 +254,35 @@ type (
 		Counted   int           `json:"counted,omitempty"`
 		Dismissed int           `json:"dismissed,omitempty"`
 		Findings  []fileFinding `json:"findings,omitempty"`
+		Refused   int           `json:"refused,omitempty"`
+		Refusals  []fileRefusal `json:"refusals,omitempty"`
 	}
+	// fileFinding is without Paths and Fate in files from before floe kept them.
 	fileFinding struct {
-		Problem string   `json:"problem"`
-		Command string   `json:"command"`
-		Commit  string   `json:"commit,omitempty"`
-		Run     *fileRun `json:"run,omitempty"`
-		Output  string   `json:"output,omitempty"`
+		Problem string    `json:"problem"`
+		Command string    `json:"command"`
+		Commit  string    `json:"commit,omitempty"`
+		Run     *fileRun  `json:"run,omitempty"`
+		Output  string    `json:"output,omitempty"`
+		Paths   []string  `json:"paths,omitempty"`
+		Fate    *fileFate `json:"fate,omitempty"`
+	}
+	// fileFate has How as "put right", "passed as it was" or "never passed", or none for a
+	// finding that no review has settled.
+	fileFate struct {
+		How     string    `json:"how,omitempty"`
+		Commit  string    `json:"commit,omitempty"`
+		At      time.Time `json:"at,omitzero"`
+		Same    bool      `json:"same,omitempty"`
+		Regiven int       `json:"regiven,omitempty"`
+		ByUser  bool      `json:"by_user,omitempty"`
+		Stuck   bool      `json:"stuck,omitempty"`
+	}
+	fileRefusal struct {
+		Problem string    `json:"problem"`
+		Paths   []string  `json:"paths"`
+		Commit  string    `json:"commit,omitempty"`
+		At      time.Time `json:"at"`
 	}
 	fileCriterion struct {
 		Name   string `json:"name,omitempty"`
@@ -313,16 +345,73 @@ var reviewOutcomes = map[domain.ReviewOutcome]string{
 	domain.ReviewPassed: "passed", domain.ReviewFound: "found", domain.ReviewWaived: "waived", domain.ReviewMissed: "missed",
 }
 
+var settlings = map[domain.Settling]string{
+	domain.PutRight: "put right", domain.PassedAsItWas: "passed as it was", domain.NeverPassed: "never passed",
+}
+
+var decisions = map[domain.Decision]string{
+	domain.GaveAgain: "gave again", domain.DroppedIt: "dropped", domain.AppliedFile: "applied",
+}
+
+// named is the key of a value among the names that a file has for them.
+func named[K comparable](names map[K]string, name, what string) (K, error) {
+	var none K
+	if name == "" {
+		return none, nil
+	}
+	for k, n := range names {
+		if n == name {
+			return k, nil
+		}
+	}
+	return none, fmt.Errorf("unknown %s %q", what, name)
+}
+
+func toFileFate(f domain.Fate) *fileFate {
+	if f == (domain.Fate{}) {
+		return nil
+	}
+	return &fileFate{How: settlings[f.How], Commit: f.Commit, At: f.At, Same: f.Same, Regiven: f.Regiven, ByUser: f.ByUser, Stuck: f.Stuck}
+}
+
+func (f *fileFate) domain() (domain.Fate, error) {
+	if f == nil {
+		return domain.Fate{}, nil
+	}
+	how, err := named(settlings, f.How, "fate of a finding")
+	return domain.Fate{How: how, Commit: f.Commit, At: f.At, Same: f.Same, Regiven: f.Regiven, ByUser: f.ByUser, Stuck: f.Stuck}, err
+}
+
+func toFileAnswered(a domain.Answered) fileAnswered {
+	out := fileAnswered{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By, Did: decisions[a.Decided.How], Added: a.Decided.Added, Changed: a.Decided.Changed, Stuck: a.Stuck, StuckAt: a.StuckAt}
+	for _, it := range a.Items {
+		out.Items = append(out.Items, fileAnsweredItem(it))
+	}
+	return out
+}
+
+func (a fileAnswered) domain() (domain.Answered, error) {
+	did, err := named(decisions, a.Did, "decision for a task")
+	out := domain.Answered{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By, Decided: domain.Decided{How: did, Added: a.Added, Changed: a.Changed}, Stuck: a.Stuck, StuckAt: a.StuckAt}
+	for _, it := range a.Items {
+		out.Items = append(out.Items, domain.AnsweredItem(it))
+	}
+	return out, err
+}
+
 func toFileReviews(r domain.Reviews) *fileReviews {
 	if r.Rounds == 0 && r.Outcome == domain.ReviewOpen {
 		return nil
 	}
-	out := &fileReviews{Rounds: r.Rounds, Outcome: reviewOutcomes[r.Outcome], Commit: r.Commit, Why: r.Why, Counted: r.Counted, Dismissed: r.Dismissed}
+	out := &fileReviews{Rounds: r.Rounds, Outcome: reviewOutcomes[r.Outcome], Commit: r.Commit, Why: r.Why, Counted: r.Counted, Dismissed: r.Dismissed, Refused: r.Refused}
 	if !r.At.IsZero() {
 		out.At = &r.At
 	}
 	for _, f := range r.Findings {
-		out.Findings = append(out.Findings, fileFinding{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: toFileRun(f.Run), Output: f.Output})
+		out.Findings = append(out.Findings, fileFinding{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: toFileRun(f.Run), Output: f.Output, Paths: f.Paths, Fate: toFileFate(f.Fate)})
+	}
+	for _, f := range r.Refusals {
+		out.Refusals = append(out.Refusals, fileRefusal(f))
 	}
 	return out
 }
@@ -331,7 +420,7 @@ func (r *fileReviews) domain() (domain.Reviews, error) {
 	if r == nil {
 		return domain.Reviews{}, nil
 	}
-	out := domain.Reviews{Rounds: r.Rounds, Commit: r.Commit, Why: r.Why, Counted: r.Counted, Dismissed: r.Dismissed}
+	out := domain.Reviews{Rounds: r.Rounds, Commit: r.Commit, Why: r.Why, Counted: r.Counted, Dismissed: r.Dismissed, Refused: r.Refused}
 	if r.At != nil {
 		out.At = *r.At
 	}
@@ -344,7 +433,14 @@ func (r *fileReviews) domain() (domain.Reviews, error) {
 		return domain.Reviews{}, fmt.Errorf("unknown outcome of a review %q", r.Outcome)
 	}
 	for _, f := range r.Findings {
-		out.Findings = append(out.Findings, domain.Finding{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: f.Run.domain(), Output: f.Output})
+		fate, err := f.Fate.domain()
+		if err != nil {
+			return domain.Reviews{}, err
+		}
+		out.Findings = append(out.Findings, domain.Finding{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: f.Run.domain(), Output: f.Output, Paths: f.Paths, Fate: fate})
+	}
+	for _, f := range r.Refusals {
+		out.Refusals = append(out.Refusals, domain.Refusal(f))
 	}
 	return out, nil
 }
@@ -477,6 +573,9 @@ func (t fileTask) domain() (domain.Task, error) {
 	if t.Reviewer != nil {
 		out.Round.Reviewer = t.Reviewer.domain()
 	}
+	if t.Finder != nil {
+		out.Finder = t.Finder.domain()
+	}
 	reviews, reviewsErr := t.Reviews.domain()
 	out.Reviews, err = reviews, cmp.Or(err, reviewsErr)
 	return out, err
@@ -536,9 +635,9 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, Breaches: dr.Breaches.domain(), Reviews: reviews})
 		}
 		for _, a := range j.Answers {
-			answered := domain.Answered{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}
-			for _, it := range a.Items {
-				answered.Items = append(answered.Items, domain.AnsweredItem(it))
+			answered, err := a.domain()
+			if err != nil {
+				return nil, err
 			}
 			jobs[i].Answers = append(jobs[i].Answers, answered)
 		}
@@ -591,11 +690,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, Breaches: toFileBreaches(dr.Breaches), Reviews: toFileReviews(dr.Reviews)})
 		}
 		for _, a := range j.Answers {
-			answered := fileAnswered{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}
-			for _, it := range a.Items {
-				answered.Items = append(answered.Items, fileAnsweredItem(it))
-			}
-			d.Jobs[i].Answers = append(d.Jobs[i].Answers, answered)
+			d.Jobs[i].Answers = append(d.Jobs[i].Answers, toFileAnswered(a))
 		}
 		for _, b := range j.Bases {
 			d.Jobs[i].Bases = append(d.Jobs[i].Bases, fileBase(b))
@@ -624,6 +719,10 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 			if t.Round.Reviewer.Pane != 0 {
 				reviewer := toFileParty(t.Round.Reviewer)
 				d.Jobs[i].Tasks[k].Reviewer = &reviewer
+			}
+			if t.Finder.Pane != 0 {
+				finder := toFileParty(t.Finder)
+				d.Jobs[i].Tasks[k].Finder = &finder
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

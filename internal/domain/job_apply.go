@@ -426,6 +426,11 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 	if whole, _ := js.Job(id); len(plan.Added) > 0 {
 		job.planned(len(whole.Tasks))
 	}
+	if len(plan.Added)+len(plan.Changed) > 0 {
+		for _, t := range js.whole(*job).Tasks {
+			job.decided(t, from, Decided{How: AppliedFile, Added: plan.Added, Changed: plan.Changed}, now)
+		}
+	}
 	js.prune()
 	done, _ := js.Job(id)
 	return done, nil

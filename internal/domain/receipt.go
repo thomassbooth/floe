@@ -131,9 +131,11 @@ const maxDropped = 100
 func (t *Task) inherit(old Task) {
 	t.Past, t.Breaches = Past{Times: old.Past.Times + 1, Tries: old.Past.Tries + old.Tries}, old.Breaches
 	t.Reviews = old.Reviews.past()
-	// What a check left there is still there.
+	// What a check left there is still there, and the same work goes on, which the
+	// reviewer that found something in it still waits to see.
 	if t.Worktree == old.Worktree && t.Dir == old.Dir {
 		t.Left, t.LeftMore = old.Left, old.LeftMore
+		t.Finder, t.FinderDir = old.Finder, old.FinderDir
 	}
 	if t.Check == old.Check {
 		t.Run = old.Run
@@ -144,13 +146,73 @@ func (t *Task) inherit(old Task) {
 }
 
 // Answered is a question that the agent of a task asked and that another agent answered
-// with floe, in place of the user.
+// with floe, in place of the user, or what another agent decided for a task whose agent
+// had said that it was stuck.
 type Answered struct {
 	At time.Time
 	// Task is the task that it was about, Asker its agent and By who answered, each as
 	// its window was called then.
 	Task, Asker, By string
 	Items           []AnsweredItem
+	// Decided is what By did for a task that was stuck, and Stuck why its agent said it
+	// was, in that agent's words, since StuckAt.
+	Decided Decided
+	Stuck   string
+	StuckAt time.Time
+}
+
+// Decision is what an agent did for a task that was stuck, as floe saw it itself.
+type Decision int
+
+const (
+	// NoDecision is none: the entry is of a question that was answered.
+	NoDecision Decision = iota
+	// GaveAgain is that the task was given again under its name.
+	GaveAgain
+	// DroppedIt is that the task was dropped.
+	DroppedIt
+	// AppliedFile is that the file of the task's job was applied again.
+	AppliedFile
+)
+
+// Decided is a Decision, with the tasks that applying the job's file added and changed.
+type Decided struct {
+	How            Decision
+	Added, Changed []string
+}
+
+// text says what was done, after the name of who did it.
+func (d Decided) text() string {
+	switch d.How {
+	case GaveAgain:
+		return "gave the task again"
+	case DroppedIt:
+		return "dropped the task"
+	}
+	var did []string
+	if len(d.Added) > 0 {
+		did = append(did, "added "+allNamed(d.Added))
+	}
+	if len(d.Changed) > 0 {
+		did = append(did, "changed "+allNamed(d.Changed))
+	}
+	return "applied the job's file again, which " + strings.Join(did, " and ")
+}
+
+// decided keeps what an agent did for a task of the job that was stuck, in place of the
+// user. Only what floe sees itself is kept: not what the agent typed to anyone.
+func (j *Job) decided(t Task, by Party, did Decided, now time.Time) {
+	if t.State != TaskStuck || by.IsUser() {
+		return
+	}
+	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Decided: did, Stuck: t.Report, StuckAt: t.Since})
+}
+
+func (j *Job) answered(a Answered) {
+	j.Answers = append(slices.Clone(j.Answers), a)
+	if over := len(j.Answers) - maxAnswered; over > 0 {
+		j.Answers, j.AnswersLost = j.Answers[over:], j.AnswersLost+over
+	}
 }
 
 // AnsweredItem is one question of those asked together.
@@ -212,11 +274,7 @@ func (js *Jobs) Answered(task TaskID, by Party, q *Question, answers []Answer, n
 	if !ok || i < 0 || q == nil {
 		return false
 	}
-	j := &js.jobs[i]
-	j.Answers = append(slices.Clone(j.Answers), Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Items: answered(q, answers)})
-	if over := len(j.Answers) - maxAnswered; over > 0 {
-		j.Answers, j.AnswersLost = j.Answers[over:], j.AnswersLost+over
-	}
+	js.jobs[i].answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Items: answered(q, answers)})
 	return true
 }
 
@@ -501,7 +559,7 @@ func (j Job) tasks(r *receipt) {
 			if left := t.CheckLeftText(); left != "" {
 				r.add(2, ReceiptPlain, "%s", left)
 			}
-			r.reviews(t.Reviews)
+			r.reviews(t.Reviews, j.Leader, t.State == TaskDone, false)
 		}
 	}
 	if j.DroppedLost > 0 {
@@ -521,7 +579,7 @@ func (j Job) tasks(r *receipt) {
 				kind = ReceiptPlain
 			}
 			r.add(2, kind, "its last review: %s%s", d.Reviews.ended(), r.when(d.Reviews.At))
-			r.reviews(d.Reviews)
+			r.reviews(d.Reviews, j.Leader, false, true)
 		}
 	}
 }
@@ -537,6 +595,11 @@ func (j Job) answers(r *receipt) {
 		}
 	}
 	for _, a := range j.Answers {
+		if a.Decided.How != NoDecision {
+			r.add(1, ReceiptPlain, "%s, task %s: %s was stuck, %s %s", r.at(a.At), named(a.Task), named(a.Asker), named(a.By), a.Decided.text())
+			r.text(2, fmt.Sprintf("stuck since %s, in its agent's words: ", r.at(a.StuckAt)), a.Stuck)
+			continue
+		}
 		r.add(1, ReceiptPlain, "%s, task %s: %s asked, %s answered", r.at(a.At), named(a.Task), named(a.Asker), named(a.By))
 		for _, it := range a.Items {
 			r.text(2, "question: ", it.Text)
@@ -557,7 +620,31 @@ func (rv Reviews) Known() bool { return rv.Rounds > 0 || rv.Outcome != ReviewOpe
 // past is what a task keeps of the reviews of the one that it takes the place of: what
 // they found, but not how the last ended, which was said of other work.
 func (rv Reviews) past() Reviews {
-	return Reviews{Rounds: rv.Rounds, Counted: rv.Counted, Dismissed: rv.Dismissed, Findings: rv.Findings}
+	return Reviews{Rounds: rv.Rounds, Counted: rv.Counted, Dismissed: rv.Dismissed, Findings: rv.Findings, Refused: rv.Refused, Refusals: rv.Refusals}
+}
+
+// settled is for the reviews of a task of an earlier run: a finding of a floe that did not
+// keep what became of it gets what the end of the task's last review says of that.
+func (rv *Reviews) settled() {
+	if rv.Outcome == ReviewOpen || rv.Outcome == ReviewFound {
+		return
+	}
+	rv.Findings = slices.Clone(rv.Findings)
+	for i := range rv.Findings {
+		f := &rv.Findings[i]
+		if f.Fate.How != Unsettled {
+			continue
+		}
+		f.Fate.Commit, f.Fate.At = rv.Commit, rv.At
+		switch {
+		case rv.Outcome != ReviewPassed:
+			f.Fate.How = NeverPassed
+		case rv.Commit == f.Commit:
+			f.Fate.How = PassedAsItWas
+		default:
+			f.Fate.How = PutRight
+		}
+	}
 }
 
 // dropped is what a job keeps of the reviews of a task that was dropped. What the
@@ -587,10 +674,20 @@ func (r *receipt) since(t Task) string {
 }
 
 // reviews says what the reviews of a task found: how many findings counted, and of the
-// last of those what the reviewer wrote, the command and how it went when floe ran it.
-func (r *receipt) reviews(rv Reviews) {
+// last of those what the reviewer wrote, the command, how it went when floe ran it and
+// what became of the finding since. done is set for a task that is done, and dropped for
+// one that was dropped.
+func (r *receipt) reviews(rv Reviews, leader Party, done, dropped bool) {
 	if rv.Rounds > 0 {
 		r.add(2, ReceiptPlain, "findings: %d counted, %d did not, in %s", rv.Counted, rv.Dismissed, plural(rv.Rounds, "1 review", fmt.Sprintf("%d reviews", rv.Rounds)))
+	}
+	if lost := rv.Refused - len(rv.Refusals); lost > 0 {
+		r.add(2, ReceiptNote, "%s that floe refused earlier are no longer kept", plural(lost, "1 finding", fmt.Sprintf("%d findings", lost)))
+	}
+	for i, f := range rv.Refusals {
+		r.add(2, ReceiptPlain, "refused %d, at commit %s%s: it names what the task may not change, by its reviewer's word", rv.Refused-len(rv.Refusals)+i+1, shortCommit(f.Commit), r.when(f.At))
+		r.text(3, "problem: ", f.Problem)
+		r.text(3, "names: ", strings.Join(f.Paths, ", "))
 	}
 	first := rv.Counted - len(rv.Findings)
 	if first > 0 {
@@ -604,7 +701,61 @@ func (r *receipt) reviews(rv Reviews) {
 		r.add(2, ReceiptPlain, "finding %d, at commit %s: its command %s", first+i+1, shortCommit(f.Commit), ran)
 		r.text(3, "problem: ", f.Problem)
 		r.text(3, "command: ", f.Command)
+		if len(f.Paths) > 0 {
+			r.text(3, "to change, by its reviewer's word: ", strings.Join(f.Paths, ", "))
+		}
+		if since, kind := f.since(r, leader, done, dropped); since != "" {
+			r.add(3, kind, "since: %s", since)
+		}
 	}
+}
+
+// since says what became of a finding that counted, from what floe itself knows: which
+// commit a reviewer passed after it, and what was done with the task before that. It is
+// "" for one of a task that is done and of which an earlier floe kept no more.
+func (f Finding) since(r *receipt, leader Party, done, dropped bool) (string, ReceiptKind) {
+	fate := f.Fate
+	who := "another reviewer"
+	if fate.Same {
+		who = "the same reviewer"
+	}
+	var before []string
+	if fate.Stuck {
+		before = append(before, "its agent said that it was stuck")
+	}
+	if fate.Regiven > 0 {
+		by := "its leader"
+		if fate.ByUser || leader.IsUser() {
+			by = "you"
+		}
+		again := "the task was given again by " + by
+		if fate.Regiven > 1 {
+			again = fmt.Sprintf("the task was given again %s, last by %s", times(fate.Regiven), by)
+		}
+		before = append(before, again)
+	}
+	// then joins what came before with how it ended.
+	then := func(end string) string {
+		if len(before) == 0 {
+			return "the task " + end
+		}
+		return strings.Join(before, ", ") + ", and " + end
+	}
+	switch {
+	case fate.How == PutRight:
+		return fmt.Sprintf("put right in the commit %s, which %s passed%s", shortCommit(fate.Commit), who, r.when(fate.At)), ReceiptGood
+	case fate.How == PassedAsItWas:
+		return fmt.Sprintf("not acted on: %s, by %s%s", then("passed at the same commit"), who, r.when(fate.At)), ReceiptBad
+	case fate.How == NeverPassed:
+		return fmt.Sprintf("not known to be put right: %s%s", then("was done without a reviewer passing it"), r.when(fate.At)), ReceiptBad
+	case dropped:
+		return "not acted on: " + then("was dropped"), ReceiptBad
+	case done:
+		return "", ReceiptPlain
+	case len(before) > 0:
+		return "no reviewer has passed the task since: " + strings.Join(before, ", "), ReceiptPlain
+	}
+	return "no reviewer has passed the task since", ReceiptPlain
 }
 
 // reviewKind says whether how the review of a task stands is good, bad or neither. One

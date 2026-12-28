@@ -54,7 +54,7 @@ Commands:
         say that this window's agent, which floe opened to review a task,
         found nothing wrong with it that a command can show. The task is
         then done, and floe closes the window
-  fail PROBLEM --run COMMAND | --script FILE
+  fail PROBLEM --run COMMAND | --script FILE [--path PATH]...
         say that this window's agent, which floe opened to review a task,
         found a problem: PROBLEM in a line, and a shell COMMAND that shows
         it by exiting with other than 0, or a FILE with one of more lines.
@@ -62,8 +62,16 @@ Commands:
         the reviewer's folder. Only if it fails there does the finding
         count: the task then goes back to its agent, with the line, the
         command and the end of what it printed, and that takes one of its
-        tries. If it passes, floe says so here, and the reviewer hands in
-        another or passes the task
+        tries. The reviewer's window stays open, and floe has it review
+        the task again once its agent says that it is done. If the command
+        passes, floe says so here, and the reviewer hands in another or
+        passes the task.
+        For a task whose job froze paths or that has touches, each --path
+        names a path that the task's agent would have to change to put the
+        problem right, from the root of the checkout. floe goes by the
+        reviewer's word for them. It refuses a finding that names a path
+        which the agent may not change: that does not count, its command is
+        not run, the agent hears nothing and no try is taken
   list [--json]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
@@ -91,7 +99,8 @@ An agent that comes to rest with its task open is reminded of it once. If it
 rests again, its task has stopped. What comes after a task that is stuck or
 stopped waits until that is done after all, or given again.
 Tasks are kept when floe restarts, but those not done by then have stopped.
-A check that was running runs again, and so does a review, with a new reviewer.
+A check that was running runs again, and so does a review, with a new
+reviewer: the window of one that waited to see its finding put right closes too.
 
 ` + script.TargetHelp + `
 
@@ -281,6 +290,11 @@ func (a *App) failTask(args []string) error {
 	flags := newFlags("task fail")
 	run := flags.String("run", "", "a shell command that shows the problem by failing")
 	script := flags.String("script", "", "a file with such a command, of any number of lines")
+	var paths []string
+	flags.Func("path", "a path that the task's agent would have to change to put the problem right", func(p string) error {
+		paths = append(paths, p)
+		return nil
+	})
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -299,7 +313,7 @@ func (a *App) failTask(args []string) error {
 		}
 		command = string(text)
 	}
-	return a.review(flags.Name(), domain.Verdict{Problem: rest[0], Command: command})
+	return a.review(flags.Name(), domain.Verdict{Problem: rest[0], Command: command, Paths: paths})
 }
 
 // review hands in what the agent in this window, which reviews a task, says of it.
@@ -319,7 +333,7 @@ func (a *App) review(name string, v domain.Verdict) error {
 		case v.Pass:
 			fmt.Printf("The task %q passed its review. floe closes this window now.\n", t.Name)
 		default:
-			fmt.Printf("floe now runs the command in a clean checkout of the commit. End your turn: if it fails there, the finding counts, the task %q goes back to its agent and floe closes this window. If not, floe tells you here.\n", t.Name)
+			fmt.Printf("floe now runs the command in a clean checkout of the commit. End your turn: if it fails there, the finding counts and the task %q goes back to its agent. This window stays open: once that agent says again that the task is done, floe tells you here, to see whether it is put right. If the command does not fail, floe tells you here too.\n", t.Name)
 		}
 		return nil
 	})
@@ -398,14 +412,58 @@ type reviewJSON struct {
 	CheckLeft int           `json:"check_left,omitempty"`
 	Reviewer  string        `json:"reviewer,omitempty"`
 	Findings  []findingJSON `json:"findings,omitempty"`
+	// Refused is how many of Dismissed floe refused, and Refusals the last of them.
+	Refused  int           `json:"refused,omitempty"`
+	Refusals []refusalJSON `json:"refusals,omitempty"`
 }
 
-// findingJSON is a finding that counted: its command failed when floe ran it.
+// findingJSON is a finding that counted: its command failed when floe ran it. Paths are
+// what its reviewer said the task's agent would have to change, and Since what became of it.
 type findingJSON struct {
-	Problem string   `json:"problem"`
-	Command string   `json:"command"`
-	Commit  string   `json:"commit"`
-	Run     *runJSON `json:"run,omitempty"`
+	Problem string     `json:"problem"`
+	Command string     `json:"command"`
+	Commit  string     `json:"commit"`
+	Run     *runJSON   `json:"run,omitempty"`
+	Paths   []string   `json:"paths,omitempty"`
+	Since   *sinceJSON `json:"since,omitempty"`
+}
+
+// sinceJSON is what became of a finding that counted. Status is "open" until a review of
+// the task has ended since, "put right" if a reviewer then passed a later commit, "not
+// acted on" if one passed the same commit, or "never passed" if the task was done without
+// a reviewer passing it. Commit is the one that the task was done at.
+type sinceJSON struct {
+	Status string     `json:"status"`
+	Commit string     `json:"commit,omitempty"`
+	At     *time.Time `json:"at,omitempty"`
+	// SameReviewer is set if the reviewer that handed the finding in passed the task.
+	SameReviewer bool `json:"same_reviewer,omitempty"`
+	// GivenAgain is how often the task was given again before that, and Stuck is set if
+	// its agent said that it was stuck.
+	GivenAgain int  `json:"given_again,omitempty"`
+	Stuck      bool `json:"stuck,omitempty"`
+}
+
+// refusalJSON is a finding that floe refused, as it named paths that the task may not
+// change: each of Paths is one, with why.
+type refusalJSON struct {
+	Problem string    `json:"problem"`
+	Paths   []string  `json:"paths"`
+	Commit  string    `json:"commit,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+func toSinceJSON(f domain.Fate) *sinceJSON {
+	out := &sinceJSON{
+		Status: map[domain.Settling]string{
+			domain.Unsettled: "open", domain.PutRight: "put right", domain.PassedAsItWas: "not acted on", domain.NeverPassed: "never passed",
+		}[f.How],
+		Commit: f.Commit, SameReviewer: f.Same, GivenAgain: f.Regiven, Stuck: f.Stuck,
+	}
+	if !f.At.IsZero() {
+		out.At = &f.At
+	}
+	return out
 }
 
 func toReviewJSON(t domain.Task) *reviewJSON {
@@ -416,6 +474,8 @@ func toReviewJSON(t domain.Task) *reviewJSON {
 	if len(t.Review) > 0 {
 		out.CheckLeft = t.CheckLeft()
 	}
+	// The one whose finding counted waits to review the task again.
+	out.Reviewer = t.Finder.Target()
 	if t.State == domain.TaskReviewing {
 		out.Status, out.Why, out.Ended, out.Commit, out.Reviewer = "running", "", nil, t.Round.Commit, t.Round.Reviewer.Target()
 	}
@@ -428,12 +488,15 @@ func reviewsJSON(r domain.Reviews) *reviewJSON {
 		domain.ReviewOpen: "pending", domain.ReviewPassed: "passed", domain.ReviewFound: "found",
 		domain.ReviewWaived: "waived", domain.ReviewMissed: "missed",
 	}[r.Outcome]
-	out := &reviewJSON{Status: status, Why: r.Why, Commit: r.Commit, Reviews: r.Rounds, Counted: r.Counted, Dismissed: r.Dismissed}
+	out := &reviewJSON{Status: status, Why: r.Why, Commit: r.Commit, Reviews: r.Rounds, Counted: r.Counted, Dismissed: r.Dismissed, Refused: r.Refused}
 	if !r.At.IsZero() {
 		out.Ended = &r.At
 	}
 	for _, f := range r.Findings {
-		out.Findings = append(out.Findings, findingJSON{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: toRunJSON(f.Run)})
+		out.Findings = append(out.Findings, findingJSON{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: toRunJSON(f.Run), Paths: f.Paths, Since: toSinceJSON(f.Fate)})
+	}
+	for _, f := range r.Refusals {
+		out.Refusals = append(out.Refusals, refusalJSON(f))
 	}
 	return out
 }
@@ -673,6 +736,8 @@ func taskText(t jobTask, after string, now time.Time) string {
 	}
 	if target := t.Round.Reviewer.Target(); target != "" {
 		fmt.Fprintf(&b, "Reviewer: %s (%s)\n", t.Round.Reviewer.Name, target)
+	} else if target := t.Finder.Target(); target != "" {
+		fmt.Fprintf(&b, "Reviewer: %s (%s), which waits to see its finding put right\n", t.Finder.Name, target)
 	}
 	fmt.Fprintf(&b, "\nTask:\n%s\n", t.Prompt)
 	b.WriteString(decisionsText("Settled already, for all of its job", t.job))

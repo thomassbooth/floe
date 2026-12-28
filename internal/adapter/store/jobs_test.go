@@ -27,7 +27,9 @@ func TestJobsRoundTrip(t *testing.T) {
 			Bases: []domain.TreeBase{{Worktree: "csv-api", Dir: "/src-worktrees/csv-api", Base: "decaf"}},
 			Answers: []domain.Answered{{At: at, Task: "button", Asker: "css", By: "export", Items: []domain.AnsweredItem{
 				{Text: "Which\nformat?", Options: []string{"1. CSV", "2. JSON"}, More: 2, Answer: "1. CSV"}, {Text: "The name?", Answer: "export.csv"},
-			}}}, AnswersLost: 4,
+			}}, {At: at, Task: "button", Asker: "css", By: "export", Stuck: "which\nformat?", StuckAt: at,
+				Decided: domain.Decided{How: domain.AppliedFile, Added: []string{"format"}, Changed: []string{"docs"}}},
+				{At: at, Task: "old", Asker: "css", By: "export", Stuck: "why?", StuckAt: at, Decided: domain.Decided{How: domain.DroppedIt}}}, AnswersLost: 4,
 			Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting,
 				Reviews: domain.Reviews{Rounds: 1, Outcome: domain.ReviewMissed, At: at, Why: "its reviewer's window was closed", Dismissed: 1}}},
 			DroppedLost: 1,
@@ -49,11 +51,14 @@ func TestJobsRoundTrip(t *testing.T) {
 					Breaches: domain.Breaches{Frozen: 1, Others: 3, Touches: 2, Links: 4}, Past: domain.Past{Times: 2, Tries: 5},
 					Review: []string{"claude", "--model", "x"}, ReviewArgs: []string{"/bin/claude", "--model", "x"},
 					Committed: true, Left: []string{"coverage.out", "a b.lock"}, LeftMore: 3, ReviewBegan: at,
-					Round: domain.ReviewRound{Reviewer: domain.Party{Pane: 9, Name: "button review", Session: "work", Window: 9}},
-					Reviews: domain.Reviews{Rounds: 3, Outcome: domain.ReviewFound, At: at, Commit: "c0ffee", Counted: 2, Dismissed: 1, Findings: []domain.Finding{
-						{Problem: "it loses the last row", Command: "go test\n./api", Commit: "c0ffee", Output: "FAIL\nTestCSV",
-							Run: domain.CheckRun{Ended: at, Took: time.Second, Exited: true, Code: 1, Output: "/state/checks/c.log", Printed: 12}},
-					}},
+					Round:  domain.ReviewRound{Reviewer: domain.Party{Pane: 9, Name: "button review", Session: "work", Window: 9}},
+					Finder: domain.Party{Pane: 9, Name: "button review", Session: "work", Window: 9},
+					Reviews: domain.Reviews{Rounds: 3, Outcome: domain.ReviewFound, At: at, Commit: "c0ffee", Counted: 2, Dismissed: 3, Findings: []domain.Finding{
+						{Problem: "it had no header", Command: "false", Commit: "decaf",
+							Fate: domain.Fate{How: domain.PassedAsItWas, Commit: "decaf", At: at, Same: true, Regiven: 2, ByUser: true, Stuck: true}},
+						{Problem: "it loses the last row", Command: "go test\n./api", Commit: "c0ffee", Output: "FAIL\nTestCSV", Paths: []string{"api/export.go", "go.mod"},
+							Run: domain.CheckRun{Ended: at, Took: time.Second, Exited: true, Code: 1, Output: "/state/checks/c.log", Printed: 12}, Fate: domain.Fate{Stuck: true}},
+					}, Refused: 2, Refusals: []domain.Refusal{{Problem: "no case", Paths: []string{"e2e/a (frozen)"}, Commit: "c0ffee", At: at}}},
 					// Its window has closed, and its number may be another's by now.
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},
@@ -69,9 +74,41 @@ func TestJobsRoundTrip(t *testing.T) {
 	want[0].Tasks[0].Agent.Pane, want[1].Leader.Pane = 0, 0
 	want[1].Tasks[0].Agent = domain.Party{Name: "css"}
 	want[1].Crew[0].Pane = 0
-	want[1].Tasks[0].Round.Reviewer.Pane = 0
+	want[1].Tasks[0].Round.Reviewer.Pane, want[1].Tasks[0].Finder.Pane = 0, 0
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+// TestJobsOfFloe027StillLoad has a file as v0.27.0 wrote it, which knew nothing of what
+// became of a finding, of paths that one names or of what was decided for a stuck task.
+func TestJobsOfFloe027StillLoad(t *testing.T) {
+	f := NewJobs(filepath.Join(t.TempDir(), "sessions.json"))
+	const file = `{"version":3,"jobs":[{"id":1,"name":"export","leader":{"name":"export","session":"work","window":1},"told":true,
+"answers":[{"at":"2026-01-01T00:00:00Z","task":"api","asker":"api","by":"export","items":[{"text":"Which?","options":["1. CSV"],"answer":"1. CSV"}]}],
+"tasks":[{"id":1,"name":"api","prompt":"build it","state":"done","agent":{"name":"api"},"since":"2026-01-01T00:00:00Z","worktree":"csv-api",
+"review":["claude"],"review_args":["/bin/claude"],"reviewer":{"name":"api review","session":"work","window":3},
+"reviews":{"rounds":2,"outcome":"passed","at":"2026-01-01T00:00:00Z","commit":"c2","counted":1,
+"findings":[{"problem":"it loses the last row","command":"go test","commit":"c1","run":{"ended":"2026-01-01T00:00:00Z","took_ms":20,"exited":true,"code":1}}]}}]}]}`
+	if err := os.WriteFile(f.path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Load()
+	if err != nil || len(got) != 1 || len(got[0].Tasks) != 1 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	api := got[0].Tasks[0]
+	if rv := api.Reviews; rv.Outcome != domain.ReviewPassed || rv.Refused != 0 || len(rv.Findings) != 1 || rv.Findings[0].Fate != (domain.Fate{}) || rv.Findings[0].Paths != nil {
+		t.Errorf("its reviews are %+v", rv)
+	}
+	if !api.Finder.IsUser() || got[0].Answers[0].Decided.How != domain.NoDecision || got[0].Answers[0].Items[0].Answer != "1. CSV" {
+		t.Errorf("got %+v", got[0])
+	}
+	// What became of the finding is told from how the last review ended.
+	var js domain.Jobs
+	js.Restore(got, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
+	if fate := js.List()[0].Tasks[0].Reviews.Findings[0].Fate; fate.How != domain.PutRight || fate.Commit != "c2" {
+		t.Errorf("the finding came to %+v", fate)
 	}
 }
 
