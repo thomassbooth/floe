@@ -182,8 +182,13 @@ done
 	if r := tm.floe("", "job", "apply", file); r.code != 0 || !strings.Contains(r.stdout, "Leader: csv-export (1:2)\n") {
 		t.Fatalf("apply: %+v", r)
 	}
-	tm.mustFloe("wait-output", "-t", "1:2", "--match", "is updated: added button, api.", "--timeout", "15s")
-	tm.mustFloe("wait-output", "-t", "1:2", "--match", "are done, 2 of 2.", "--timeout", "19s")
+	// The leader prints all that it is told, so what it said before can be off the screen
+	// by the time anyone looks.
+	for _, said := range []string{"is updated: added button, api.", "are done, 2 of 2."} {
+		tm.waitUntil("the leader to show "+said, func(string) bool {
+			return strings.Contains(tm.mustFloe("read", "-t", "1:2", "--scrollback"), said)
+		})
+	}
 	if out := tm.mustFloe("job", "list"); !regexp.MustCompile(`(?m)^csv-export +csv-export +1:2 +2 of 2 +done`).MatchString(out) || strings.Count(out, "\n") != 2 {
 		t.Errorf("list:\n%s", out)
 	}
