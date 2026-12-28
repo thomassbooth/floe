@@ -36,7 +36,8 @@ done
 // reviewer writes a script that plays the agent which reviews a task. It keeps what it
 // is told in log, with where it is and what git says there has changed, and does first
 // once it was told what to review, and second once it was told that a finding of its
-// did not count.
+// did not count. Told to review a task again, it goes to the checkout that it is given
+// and does first there.
 func reviewer(t *testing.T, log, first, second string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "reviewer")
@@ -50,7 +51,9 @@ noted=
 while IFS= read -r line; do
 	echo "$line" >> `+log+`/told
 	case "$line" in
-	"[floe] You review"*) report working ;;
+	"[floe] You review"*) report working; pwd >> `+log+`/opened ;;
+	"[floe] The task"*) report working ;;
+	"Work in a fresh checkout"*) eval "cd ${line##*: cd }"; pwd >> `+log+`/again ;;
 	"To see how, run: "*) ${line#To see how, run: } --name-only > `+log+`/diff 2>&1; pwd > `+log+`/where ;;
 	"[floe] Your finding does not count"*) report working; noted=1 ;;
 	"Do not ask the user"*) first; report idle ;;
@@ -201,13 +204,29 @@ fi`
 			t.Errorf("no %q in its window:\n%s", want, seen)
 		}
 	}
-	// A new reviewer looked at the new commit, and was told of the finding before it.
+	// The reviewer that found it looked at the new commit, in a fresh checkout of it, and
+	// no other was opened: it is one agent of the job, with the task's own.
 	told := readFile(t, filepath.Join(log, "told"))
-	if n := strings.Count(told, "[floe] You review the task"); n != 2 {
-		t.Errorf("%d reviewers were told:\n%s", n, told)
+	if n := strings.Count(told, "[floe] You review the task"); n != 1 {
+		t.Errorf("%d reviewers were opened:\n%s", n, told)
 	}
-	if !strings.Contains(told, "found a problem, and the work was changed since. The command that showed it, which failed then:\n> test ! -e made-here") {
-		t.Errorf("the second reviewer was not told of the finding:\n%s", told)
+	first, again := strings.TrimSpace(readFile(t, filepath.Join(log, "opened"))), strings.TrimSpace(readFile(t, filepath.Join(log, "again")))
+	for _, want := range []string{
+		`[floe] The task "api" of the job "export", which you reviewed: your finding counted, and its agent says again that it is done, and its check has passed. Its branch csv-api is now at the commit `,
+		"Work in a fresh checkout of that commit, which is yours alone: cd " + again + "\n",
+		"To see what changed since the commit that you reviewed, run there: git diff ",
+		"The command of your finding, which failed then:\n> test ! -e made-here",
+		"See whether what you found is put right",
+	} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the reviewer was not told %q:\n%s", want, told)
+		}
+	}
+	if !strings.HasPrefix(again, state) || first == again || strings.TrimSpace(readFile(t, filepath.Join(log, "where"))) != again {
+		t.Errorf("the reviewer was first in %s, and then in %s", first, again)
+	}
+	if show := tm.mustFloe("job", "show", "export"); !strings.Contains(show, ", in 2 agents, ") {
+		t.Errorf("the job counts its agents as:\n%s", show)
 	}
 	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "export")), "commit C")
 	for _, want := range []string{
@@ -215,7 +234,8 @@ fi`
 		"\n    its last review: passed, at commit C, at T\n    findings: 1 counted, 0 did not, in 2 reviews\n" +
 			"    finding 1, at commit C: its command failed with exit code 3, in D, at T\n" +
 			"      problem: the export has a bug\n" +
-			"      command: test ! -e made-here && if grep -q bug api/export.go; then echo the bug is in api/export.go; exit 3; fi\n",
+			"      command: test ! -e made-here && if grep -q bug api/export.go; then echo the bug is in api/export.go; exit 3; fi\n" +
+			"      since: the same reviewer passed the later commit C, at T\n",
 		"with --finding N for the command of a finding",
 	} {
 		if !strings.Contains(receipt, want) {
@@ -227,8 +247,42 @@ fi`
 		t.Errorf("its output: %+v", r)
 	}
 	if show := tm.mustFloe("task", "show", "api", "--json"); !strings.Contains(show, `"problem": "the export has a bug"`) || !strings.Contains(show, `"exit_code": 3`) ||
-		!strings.Contains(show, `"counted": 1`) {
+		!strings.Contains(show, `"counted": 1`) || !strings.Contains(show, `"status": "passed later"`) || !strings.Contains(show, `"same_reviewer": true`) {
 		t.Errorf("the task has:\n%s", show)
+	}
+	tm.waitUntil("the reviewers' windows and checkouts to go", func(string) bool {
+		return !strings.Contains(tm.mustFloe("agent", "list"), "api review") && len(scratches(t, state)) == 0
+	})
+}
+
+func TestAnotherReviewerConfirmsAFindingIfTheOneBeforeIsGone(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	tm := launchWith(t, options{w: 140, h: 40, state: state})
+	tm.waitPrompts(1)
+	repo, log := newRepo(t), t.TempDir()
+	// It ends right after it handed its finding in, so nobody is there to confirm it.
+	finds := `if grep -q bug api/export.go; then
+	"$FLOE_BIN" task fail "the export has a bug" --run '! grep -q bug api/export.go'
+	exit 0
+else
+	"$FLOE_BIN" task pass
+fi`
+	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, finds, "")))
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\nmy own reasoning, try 2\n") {
+		t.Errorf("the report:\n%s", out)
+	}
+	// A new one looked at the new commit, and was told of the finding before it.
+	told := readFile(t, filepath.Join(log, "told"))
+	if n := strings.Count(told, "[floe] You review the task"); n != 2 || strings.Contains(told, "which you reviewed") {
+		t.Errorf("%d reviewers were opened:\n%s", n, told)
+	}
+	if !strings.Contains(told, "found a problem, and the work was changed since. The command that showed it, which failed then:\n> ! grep -q bug api/export.go") {
+		t.Errorf("the second reviewer was not told of the finding:\n%s", told)
+	}
+	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "export")), "commit C")
+	if !strings.Contains(receipt, "      since: another reviewer passed the later commit C, at T\n") {
+		t.Errorf("the receipt:\n%s", receipt)
 	}
 	tm.waitUntil("the reviewers' windows and checkouts to go", func(string) bool {
 		return !strings.Contains(tm.mustFloe("agent", "list"), "api review") && len(scratches(t, state)) == 0
@@ -451,8 +505,8 @@ fi`
 	if show := tm.mustFloe("task", "show", "api", "--json"); !strings.Contains(show, `"check_left": 2`) {
 		t.Errorf("the task has:\n%s", show)
 	}
-	// The reviewers saw the commit, without what the check did to it.
-	if told := readFile(t, filepath.Join(log, "told")); strings.Count(told, "[floe] You review the task") != 2 || strings.Contains(told, "> coverage.out") {
+	// The reviewer saw the commits, without what the check did to them.
+	if told := readFile(t, filepath.Join(log, "told")); strings.Count(told, "[floe] You review the task") != 1 || !strings.Contains(told, "which you reviewed") || strings.Contains(told, "> coverage.out") {
 		t.Errorf("the reviewers were told:\n%s", told)
 	}
 }

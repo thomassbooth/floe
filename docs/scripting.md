@@ -173,7 +173,12 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   another agent in a checkout of what the task's branch has committed. That agent ends with `floe task pass`, or with
   `floe task fail "PROBLEM" --run 'COMMAND'`, or `--script FILE` for a command of more lines. Both work only in the
   window that floe opened for it. floe runs the command in a clean checkout, and only if it fails does the task go back
-  to its agent, as after a check that failed. The task's agent has `reviewing` as its message meanwhile.
+  to its agent, as after a check that failed. The task's agent has `reviewing` as its message meanwhile. The reviewer's
+  window stays open then, and floe has the same reviewer look again once the agent says that the task is done.
+- For a task that is [limited in what it may change](jobs.md#findings-and-the-limits-of-a-task), `floe task fail` also
+  needs `--path PATH`, once for each path that the task's agent would have to change to put the problem right. If one
+  of them is frozen or not among what the task touches, the command fails and says why: the finding is refused, does
+  not count and takes no try, and floe does not run its command. floe goes by the reviewer's word for the paths.
 - A task of a job with a name whose agent's turn failed can be `retrying`: floe [asks the agent to go on](jobs.md#turns-that-fail)
   after a while. With `--json`, `retry_at` says when and `turn_failure` why. Its agent
   has the status `working` until then, and `failed` only once the task has stopped.
@@ -247,10 +252,16 @@ it had changed what its job froze (`frozen_breaches`) or another job froze in it
 the first review has ended, `running`, `passed`, `found` if a finding counted and the task went back, `waived` if the task
 passed as none of the findings counted, or `missed` if it is done without a review, with `why`; the `commit` that was
 reviewed and when the last review `ended`; how many `reviews` there were and how many findings `counted` and were `dismissed`; how many paths its check left in no commit, which no reviewer saw (`check_left`); the window of the `reviewer`
-at work; and `findings`, the last that counted, each with its `problem`, `command`, `commit` and `run`, which is as
-`check_run`. A dropped task has `reviewed` too, without the reviewer. In `check_failure`, `review` is set if the command of a finding failed and not the task's check. `answers` are the
+at work, or of the one that waits to see its finding put right; and `findings`, the last that counted, each with its `problem`, `command`, `commit` and `run`, which is as
+`check_run`, the `paths` that its reviewer said would have to change, and `since`, what became of it: its `status`, which is `open` until a review of the task has ended
+since, `passed later` if a reviewer then passed a later commit, which is not to say that it is put right, `not acted on` if one passed the same commit or `never passed` if the task was done without that, with the
+`commit` and when (`at`), `same_reviewer` if the one that handed it in passed the task, how often the task was `given_again` before that, and `stuck` if its agent said that it was.
+`refused` counts those of `dismissed` that floe refused as they named what the task may not change, and `refusals` are the last of them, each with its `problem`, the `paths` with why, its `commit` and when.
+A dropped task has `reviewed` too, without the reviewer. In `check_failure`, `review` is set if the command of a finding failed and not the task's check. `answers` are the
 questions that an agent answered in place of you, each with its `task`, its `asker`, who it was answered `by`, when,
-and the `question`, `options` and `answer` of each part, and `answers_lost` how many earlier ones are no longer kept. `dropped` are the
+and the `question`, `options` and `answer` of each part, and `answers_lost` how many earlier ones are no longer kept. One with `did` is what an agent decided for a task whose
+agent had said that it was stuck: `gave again`, `dropped` or `applied`, which is the job's file, with the tasks that this `added` and `changed`, and why the task was `stuck`, in
+its agent's words, since `stuck_at`. `dropped` are the
 tasks of the job that were dropped, each with its `status` then, its failed `tries` and the same counts of breaches, and `dropped_lost` how many earlier ones are no longer kept.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,

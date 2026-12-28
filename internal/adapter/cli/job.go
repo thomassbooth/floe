@@ -63,10 +63,14 @@ Commands:
         before the work and after it, what is frozen and which task changed
         it how often, for each task how its check went, how many paths
         it changed and what came of its review, with the command and exit
-        code of each finding that counted, who set the criteria, the frozen paths and the
-        decisions, those decisions, and each question that an agent
-        answered in place of you, with the answer. No agent writes any of
-        it: what agents report is in floe task show.
+        code of each finding that counted and what became of it since: a
+        reviewer passed a later commit, or it was not acted on, with what
+        floe saw happen. Then who set the criteria, the frozen
+        paths and the decisions, those decisions, and each question that an
+        agent answered in place of you, with the answer, and what an agent
+        did for a task that was stuck: gave it again, dropped it or applied
+        the job's file, with why it was stuck in its agent's words. No agent
+        writes any of it: what agents report is in floe task show.
         "So far" above it is what a job from a file has taken: the tasks it
         began with and has now, those dropped, the agents it opened or took
         in, how often a task was given again, and how long it has run.
@@ -140,7 +144,12 @@ is told the goal, the criteria, the decisions, the task and what changed, and
 passes the task with floe task pass or hands in a finding with floe task fail:
 a line, and a shell command that shows the problem. floe runs that command in
 a clean checkout, and only if it fails does the task go back to its agent, as
-after a failed check. The task needs a worktree for that.
+after a failed check. The task needs a worktree for that. The reviewer is told
+what is frozen for the task and what it touches, and names with --path what
+the task's agent would have to change: floe refuses a finding that names what
+the agent may not change, and goes by the reviewer's word for that. The
+reviewer whose finding counted stays, and reviews the task again once its
+agent says that it is done: floe opens another only if that one is gone.
 
 "decisions:" for the job is a list of what is settled already. Each agent is
 told them with its task, and the leader when it is opened:
@@ -270,13 +279,21 @@ type droppedJSON struct {
 	Reviewed *reviewJSON `json:"reviewed,omitempty"`
 }
 
-// answeredJSON is a question that one agent asked about its task and another answered.
+// answeredJSON is a question that one agent asked about its task and another answered,
+// or with Did what the agent By did for a task whose agent had said that it was stuck:
+// "gave again", "dropped" or "applied", which is the job's file, with the tasks that this
+// Added and Changed. Stuck is then why, in the words of the task's agent, since StuckAt.
 type answeredJSON struct {
-	At    time.Time          `json:"at"`
-	Task  string             `json:"task"`
-	Asker string             `json:"asker"`
-	By    string             `json:"by"`
-	Items []answeredItemJSON `json:"items"`
+	At      time.Time          `json:"at"`
+	Task    string             `json:"task"`
+	Asker   string             `json:"asker"`
+	By      string             `json:"by"`
+	Items   []answeredItemJSON `json:"items"`
+	Did     string             `json:"did,omitempty"`
+	Added   []string           `json:"added,omitempty"`
+	Changed []string           `json:"changed,omitempty"`
+	Stuck   string             `json:"stuck,omitempty"`
+	StuckAt *time.Time         `json:"stuck_at,omitempty"`
 }
 
 // answeredItemJSON has the options as "1. Label", and MoreOptions if floe kept only the
@@ -340,7 +357,11 @@ func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 		out.Dropped = append(out.Dropped, dropped)
 	}
 	for _, a := range j.Answers {
-		answered := answeredJSON{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}
+		answered := answeredJSON{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By, Items: []answeredItemJSON{}}
+		if did := a.Decided; did.How != domain.NoDecision {
+			answered.Did = map[domain.Decision]string{domain.GaveAgain: "gave again", domain.DroppedIt: "dropped", domain.AppliedFile: "applied"}[did.How]
+			answered.Added, answered.Changed, answered.Stuck, answered.StuckAt = did.Added, did.Changed, a.Stuck, &a.StuckAt
+		}
 		for _, it := range a.Items {
 			answered.Items = append(answered.Items, answeredItemJSON{Question: it.Text, Options: it.Options, MoreOptions: it.More, Answer: it.Answer})
 		}

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,17 +195,93 @@ func TestAFindingCountsOnlyIfItsCommandFails(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, setback)
 		}
 	}
+	// Its reviewer stays, in its folder, to see what comes of the finding.
+	if !js.Scratches()["/scratch/c1"] || len(js.Scratches()) != 1 || !js.Reviewers()[critic.Pane] {
+		t.Errorf("kept: %v, %v", js.Scratches(), js.Reviewers())
+	}
+	if since := receiptText(js.List()[0]); !strings.Contains(since, "      since: no reviewer has passed the task since\n") {
+		t.Errorf("the receipt:\n%s", since)
+	}
+
+	// The next review is by the same one, of the new commit, in a fresh checkout of it.
+	js.says(api.Agent.Pane, "fixed")
+	js.checksOut()
+	js.again("c2")
+	got = js.named("api")
+	if got.Reviews.Rounds != 2 || got.Round.Dismissed != 0 || got.Round.Reviewer != critic || !got.Round.Again {
+		t.Fatalf("got %+v", got)
+	}
+	brief := js.ReviewBrief(got)
+	for _, want := range []string{
+		`[floe] The task "api" of the job "csv-export", which you reviewed: your finding counted`,
+		"Its branch csv-api is now at the commit c2.", ": cd /scratch/c2\n", "The checkout of the commit c1, in which you found that, is as you left it: /scratch/c1\n", "and its agent says again that it is done", "git diff c1 HEAD", "> go test ./api", "floe task pass",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("no %q in:\n%s", want, brief)
+		}
+	}
+	if !js.Scratches()["/scratch/c1"] || !js.Scratches()["/scratch/c2"] {
+		t.Errorf("kept: %v", js.Scratches())
+	}
+	if _, err := js.Review(critic.Pane, Verdict{Pass: true}, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	got = js.named("api")
+	if got.State != TaskDone || got.Reviews.Counted != 1 || got.Reviews.Dismissed != 2 || got.Reviews.Outcome != ReviewPassed || !got.Finder.IsUser() {
+		t.Errorf("got %+v", got)
+	}
+	if fate := got.Reviews.Findings[0].Fate; fate.How != PassedLater || fate.Commit != "c2" || !fate.Same || fate.At.IsZero() {
+		t.Errorf("the finding came to %+v", fate)
+	}
 	if len(js.Scratches()) != 0 || len(js.Reviewers()) != 0 {
 		t.Errorf("kept: %v, %v", js.Scratches(), js.Reviewers())
 	}
+	// It is one agent of the job, however often it reviewed.
+	if c := js.cost("csv-export"); c.Agents != 3 {
+		t.Errorf("the job counts %+v", c)
+	}
+	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: the same reviewer passed the later commit c2, at ") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+}
 
-	// The next review is by another, of the new commit, which hears of the finding.
+// again has git make the checkout of a commit for the next review of api, which the
+// reviewer that waited for it goes on with.
+func (js *jobsAt) again(commit string) {
+	js.t.Helper()
+	r := js.scratch()
+	if !js.Scratched(TreeResult{ID: r.ID, Head: commit, Branch: "refs/heads/csv-api", Scratch: "/scratch/" + commit, Changed: []string{"api/export.go"}}, js.tick()) {
+		js.t.Fatal("the checkout did not count")
+	}
+	if !js.ReviewerKept(js.named("api").ID, js.tick()) {
+		js.t.Fatal("no reviewer waited to review it again")
+	}
+}
+
+// found is reviewing with a finding of critic that counted, at the commit c1.
+func found(t *testing.T) (*jobsAt, Task) {
+	t.Helper()
+	js, api := reviewing(t)
+	js.opened("c1", critic)
+	js.Checked(CheckEnd{ID: js.finds(critic, "go test ./api").ID, Ran: true, Failure: red, Run: CheckRun{Exited: true, Code: 1}}, js.tick())
+	return js, api
+}
+
+func TestAnotherReviewerIsOpenedIfTheOneThatFoundSomethingIsGone(t *testing.T) {
+	js, api := found(t)
+	js.Closed(critic.Pane, js.tick())
+	if got := js.named("api"); !got.Finder.IsUser() || len(js.Scratches()) != 0 || len(js.Reviewers()) != 0 {
+		t.Fatalf("got %+v", got)
+	}
 	js.says(api.Agent.Pane, "fixed")
 	js.checksOut()
+	if js.ReviewerKept(api.ID, js.tick()) {
+		t.Fatal("a reviewer that is gone reviews it")
+	}
 	next := Party{Pane: 41, Name: "api review", Window: 41}
 	js.opened("c2", next)
-	got = js.named("api")
-	if got.Reviews.Rounds != 2 || got.Round.Dismissed != 0 || !strings.Contains(js.ReviewBrief(got), "> go test ./api") {
+	got := js.named("api")
+	if got.Round.Again || !strings.Contains(js.ReviewBrief(got), "An earlier review of the commit c1 found a problem") {
 		t.Fatalf("got %+v\n%s", got, js.ReviewBrief(got))
 	}
 	if _, err := js.Review(critic.Pane, Verdict{Pass: true}, js.tick()); err == nil {
@@ -213,8 +290,389 @@ func TestAFindingCountsOnlyIfItsCommandFails(t *testing.T) {
 	if _, err := js.Review(next.Pane, Verdict{Pass: true}, js.tick()); err != nil {
 		t.Fatal(err)
 	}
-	if got = js.named("api"); got.State != TaskDone || got.Reviews.Counted != 1 || got.Reviews.Dismissed != 2 || got.Reviews.Outcome != ReviewPassed {
+	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: another reviewer passed the later commit c2, at ") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+}
+
+func TestAReviewerThatWaitedAndSaysNothingIsReplaced(t *testing.T) {
+	js, api := found(t)
+	js.says(api.Agent.Pane, "fixed")
+	js.checksOut()
+	js.again("c2")
+	js.ReviewerFailed(api.ID, "its reviewer's turn failed", true, js.tick())
+	got := js.named("api")
+	if got.State != TaskReviewing || got.Round.Phase != ReviewPreparing || !got.Finder.IsUser() || js.Reviewers()[critic.Pane] {
+		t.Fatalf("got %+v", got)
+	}
+	// And one in whose window no agent runs any more is not waited for.
+	js, api = found(t)
+	js.ReviewerGone(api.ID)
+	if got := js.named("api"); !got.Finder.IsUser() || len(js.Reviewers()) != 0 {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// limited is reviewing for a job that froze test.sh, with api to touch only api.
+func limited(t *testing.T) (*jobsAt, Task) {
+	t.Helper()
+	js := newJobsAt(t)
+	spec := export()
+	spec.Frozen, spec.Tasks[0].Worktree = []string{"test.sh", "e2e/**"}, "csv-button"
+	spec.Tasks[1].Review, spec.Tasks[1].Retry, spec.Tasks[1].Touches = []string{"claude"}, Retry{}, []string{"api/**", "go.mod"}
+	api := js.applies(spec, lead, true).Tasks[1]
+	js.Begin(api.ID, js.tick())
+	js.says(api.Agent.Pane, "GET /export")
+	js.checksOut()
+	js.opened("c1", critic)
+	return js, js.named("api")
+}
+
+func TestAReviewerIsToldTheLimitsOfTheTask(t *testing.T) {
+	js, api := limited(t)
+	brief := js.ReviewBrief(api)
+	for _, want := range []string{
+		"Frozen for all of the job: test.sh, e2e/**\n", "This task touches only: api/**, go.mod\n",
+		"A finding counts only if the task's agent can put it right within these limits.",
+		`floe task fail "PROBLEM" --run 'COMMAND' --path PATH`, "goes by your word for the rest",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("no %q in:\n%s", want, brief)
+		}
+	}
+	if !strings.Contains(js.ReviewReminder(api), "--path PATH") {
+		t.Errorf("the reminder:\n%s", js.ReviewReminder(api))
+	}
+	// One of a task without limits hears nothing of paths.
+	js, _ = reviewing(t)
+	js.opened("c1", critic)
+	if brief := js.ReviewBrief(js.named("api")); strings.Contains(brief, "--path") || strings.Contains(brief, "limits") {
+		t.Errorf("it is told:\n%s", brief)
+	}
+}
+
+func TestAFindingThatGoesAgainstTheLimitsOfTheTaskDoesNotCount(t *testing.T) {
+	js, _ := limited(t)
+	fail := func(paths ...string) error {
+		_, err := js.Review(critic.Pane, Verdict{Problem: "there is no case for three", Command: "grep -q three test.sh", Paths: paths}, js.tick())
+		return err
+	}
+	// It has to say what the agent would have to change, and that is no finding yet.
+	for want, paths := range map[string][]string{
+		"name with --path each path":              nil,
+		"no path from the root of the checkout":   {"../test.sh"},
+		`"/tmp/test.sh" is no path from the root`: {"/tmp/test.sh"},
+		"--path is empty":                         {" "},
+	} {
+		if err := fail(paths...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("with %q: %v", paths, err)
+		}
+	}
+	if got := js.named("api"); got.Reviews.Dismissed != 0 || got.Round.Phase != ReviewReading {
+		t.Fatalf("got %+v", got)
+	}
+	// What is frozen, or outside of what the task touches, is not the agent's to change.
+	err := fail("./test.sh", "api/export.go", "docs/export.md", "e2e")
+	for _, want := range []string{
+		"this finding does not count, and floe did not run its command", "> test.sh (frozen)", "> docs/export.md (not in its touches)", "> e2e (frozen)",
+		"After 2 more that do not count, the task passes",
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("no %q in: %v", want, err)
+		}
+	}
+	if err != nil && strings.Contains(err.Error(), "api/export.go") {
+		t.Errorf("it names a path that the task may change: %v", err)
+	}
+	got := js.named("api")
+	if got.State != TaskReviewing || got.Round.Phase != ReviewReading || got.Tries != 0 || got.Reviews.Dismissed != 1 || got.Reviews.Refused != 1 || got.Reviews.Counted != 0 ||
+		got.Round.Unheard != "" || len(got.Reviews.Refusals) != 1 || got.Reviews.Refusals[0].Commit != "c1" {
+		t.Fatalf("got %+v", got)
+	}
+	if checks, _ := js.ToCheck(); len(checks) != 0 {
+		t.Errorf("floe runs its command: %+v", checks)
+	}
+	text := receiptText(js.List()[0])
+	for _, want := range []string{
+		"    findings: 0 counted, 1 did not, in 1 review\n",
+		"    refused 1, at commit c1, at 2026-01-01 ", ": it names what the task may not change, by its reviewer's word\n" +
+			"      problem: there is no case for three\n      names: test.sh (frozen), docs/export.md (not in its touches), e2e (frozen)\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in the receipt:\n%s", want, text)
+		}
+	}
+	// One that the agent can put right is run as ever, and keeps what it named.
+	if err := fail("api", "go.mod"); err != nil {
+		t.Fatal(err)
+	}
+	if got := js.named("api"); got.Round.Phase != ReviewProving || !slices.Equal(got.Round.Finding.Paths, []string{"api", "go.mod"}) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestATaskPassesOnceItsReviewerOnlyHandsInWhatIsRefused(t *testing.T) {
+	js, _ := limited(t)
+	var err error
+	for range MaxDismissed {
+		if got := js.named("api"); got.State != TaskReviewing {
+			t.Fatalf("got %+v", got)
+		}
+		_, err = js.Review(critic.Pane, Verdict{Problem: "no case", Command: "false", Paths: []string{"test.sh"}}, js.tick())
+	}
+	got := js.named("api")
+	if got.State != TaskDone || got.Reviews.Outcome != ReviewWaived || got.Reviews.Refused != MaxDismissed || got.Tries != 0 || !got.Unreviewed() {
+		t.Errorf("got %+v", got)
+	}
+	if err == nil || !strings.Contains(err.Error(), "the task has passed without your word") {
+		t.Errorf("the reviewer hears: %v", err)
+	}
+}
+
+func TestTheReceiptSaysWhatBecameOfAFindingThatWasNotActedOn(t *testing.T) {
+	js, api := found(t)
+	// Its agent says that it is stuck, and its leader gives the task again.
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "what is\nmissing?", js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: no reviewer has passed the task since: its agent said that it was stuck\n") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+	if _, err := js.Give(Task{Name: "api", Prompt: "go on", Agent: api.Agent, Dir: api.Dir}, lead, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	again := js.named("api")
+	if again.Finder != critic || again.FinderDir != "/scratch/c1" || !js.Reviewers()[critic.Pane] {
+		t.Fatalf("the reviewer does not wait for the task that was given again: %+v", again)
+	}
+	js.Begin(again.ID, js.tick())
+	js.says(api.Agent.Pane, "as it was")
+	js.checksOut()
+	js.again("c1")
+	// The reviewer hears what happened, and the words that the task is given in now.
+	brief := js.ReviewBrief(js.named("api"))
+	for _, want := range []string{
+		"which you reviewed: your finding counted. Since then its agent said that it was stuck and the task was given again by the agent that leads its job. Its agent now says that it is done",
+		"is still at the commit c1 that you reviewed: nothing was committed since.",
+		"The task is given in other words now than you were told. Hold the work to these, and no longer to what you read before:\n> go on\n",
+		"see whether it still holds against the task as it is given now",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("no %q in what the reviewer is told:\n%s", want, brief)
+		}
+	}
+	if strings.Contains(brief, "says again that it is done") || strings.Contains(brief, "build it") {
+		t.Errorf("the reviewer is told:\n%s", brief)
+	}
+	if _, err := js.Review(critic.Pane, Verdict{Pass: true}, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	j := js.List()[0]
+	text := receiptText(j)
+	for _, want := range []string{
+		"      since: not acted on: its agent said that it was stuck and the task was given again by its leader, and passed at the same commit, by the same reviewer, at ",
+		"\nAnswered by an agent in place of you:\n  2026-01-01 ", `, task "api": "api" was stuck, "export" gave the task again` + "\n    stuck since 2026-01-01 ",
+		", in its agent's words: what is\n    | missing?\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in the receipt:\n%s", want, text)
+		}
+	}
+	if len(j.Answers) != 1 || j.Answers[0].Decided.How != GaveAgain || j.Answers[0].StuckAt.IsZero() {
+		t.Errorf("the log has %+v", j.Answers)
+	}
+}
+
+func TestAReviewerIsToldWhoGaveItsTaskAgain(t *testing.T) {
+	js, api := found(t)
+	// The same words, twice.
+	for _, giver := range []Party{lead, lead} {
+		if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "why?", js.tick()); err != nil {
+			t.Fatal(err)
+		}
+		again, err := js.Give(Task{Name: "api", Prompt: api.Prompt, Agent: api.Agent, Dir: api.Dir}, giver, nil, js.tick())
+		if err != nil {
+			t.Fatal(err)
+		}
+		js.Begin(again.ID, js.tick())
+	}
+	js.says(api.Agent.Pane, "as it was")
+	js.checksOut()
+	js.again("c2")
+	brief := js.ReviewBrief(js.named("api"))
+	for _, want := range []string{
+		"Since then its agent said that it was stuck and the task was given again twice, last by the agent that leads its job. Its agent now says that it is done",
+		"\nThe task is given in the same words that you were told.\n", "See whether what you found is put right",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("no %q in what the reviewer is told:\n%s", want, brief)
+		}
+	}
+	if strings.Contains(brief, "other words") {
+		t.Errorf("the reviewer is told:\n%s", brief)
+	}
+}
+
+func TestAReviewerIsNotToldAnOrderThatFloeDidNotSee(t *testing.T) {
+	// The finding takes the task's last try, so the task stops and does not go back to
+	// its agent. Its leader gives it again, and only then does its agent say that it is stuck.
+	js := newJobsAt(t)
+	spec := export()
+	spec.Tasks[1].Review, spec.Tasks[1].Retry = []string{"critic"}, Retry{Set: true}
+	api := js.applies(spec, lead, true).Tasks[1]
+	js.Begin(api.ID, js.tick())
+	js.says(api.Agent.Pane, "GET /export")
+	js.checksOut()
+	js.opened("c1", critic)
+	js.Checked(CheckEnd{ID: js.finds(critic, "go test ./api").ID, Ran: true, Failure: red, Run: CheckRun{Exited: true, Code: 1}}, js.tick())
+	if got := js.named("api"); got.State != TaskStopped {
+		t.Fatalf("got %+v", got)
+	}
+	again, err := js.Give(Task{Name: "api", Prompt: api.Prompt, Agent: api.Agent, Dir: api.Dir}, lead, nil, js.tick())
+	if err != nil {
+		t.Fatal(err)
+	}
+	js.Begin(again.ID, js.tick())
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "why?", js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	js.says(api.Agent.Pane, "as it was")
+	js.checksOut()
+	js.again("c1")
+	brief := js.ReviewBrief(js.named("api"))
+	if want := `which you reviewed: your finding counted. Since then its agent said that it was stuck and the task was given again by the agent that leads its job. Its agent now says that it is done`; !strings.Contains(brief, want) {
+		t.Errorf("no %q in what the reviewer is told:\n%s", want, brief)
+	}
+	for _, untrue := range []string{"went back to its agent", "then said", "was then given"} {
+		if strings.Contains(brief, untrue) {
+			t.Errorf("the reviewer is told %q:\n%s", untrue, brief)
+		}
+	}
+	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: no reviewer has passed the task since: its agent said that it was stuck and the task was given again by its leader\n") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+}
+
+func TestTheCheckoutOfAFindingStaysUntilTheNextOneCounts(t *testing.T) {
+	js, api := found(t)
+	for round, commit := range []string{"c2", "c3"} {
+		js.says(api.Agent.Pane, "fixed")
+		js.checksOut()
+		js.again(commit)
+		js.Checked(CheckEnd{ID: js.finds(critic, "go test ./api").ID, Ran: true, Failure: red, Run: CheckRun{Exited: true, Code: 1}}, js.tick())
+		// The folder that its program runs in and the checkout that it stands in are kept,
+		// and the one between them goes.
+		got := js.named("api")
+		if got.State != TaskWorking || got.FinderDir != "/scratch/c1" || got.FinderLast != "/scratch/"+commit ||
+			len(js.Scratches()) != 2 || !js.Scratches()["/scratch/c1"] || !js.Scratches()["/scratch/"+commit] {
+			t.Fatalf("after round %d: %+v, with %v", round+2, got, js.Scratches())
+		}
+	}
+	js.says(api.Agent.Pane, "fixed")
+	js.checksOut()
+	js.again("c4")
+	if brief := js.ReviewBrief(js.named("api")); !strings.Contains(brief, "The checkout of the commit c3, in which you found that, is as you left it: /scratch/c3\n") ||
+		!strings.Contains(brief, "git diff c3 HEAD") || strings.Contains(brief, "c2") {
+		t.Errorf("the reviewer is told:\n%s", brief)
+	}
+}
+
+func TestWhatALeaderDoesForATaskThatIsStuckIsKept(t *testing.T) {
+	stuck := func() (*jobsAt, Task) {
+		js := newJobsAt(t)
+		api := js.applies(export(), lead, true).Tasks[1]
+		js.Begin(api.ID, js.tick())
+		if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "which format?", js.tick()); err != nil {
+			t.Fatal(err)
+		}
+		return js, api
+	}
+	// It adds a task for what is missing, by applying the job's file again.
+	js, _ := stuck()
+	spec := export()
+	spec.Tasks = append(spec.Tasks, TaskSpec{Name: "format", Agent: []string{"claude"}, Prompt: "decide it"})
+	js.applies(spec, lead, false)
+	if text := receiptText(js.List()[0]); !strings.Contains(text, `, task "api": "api" was stuck, "export" applied the job's file again, which added "format"`+"\n    stuck since ") ||
+		!strings.Contains(text, ", in its agent's words: which format?\n") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+	// The same file again changes nothing, and is no decision.
+	js.applies(spec, lead, false)
+	if j := js.List()[0]; len(j.Answers) != 1 {
+		t.Errorf("the log has %+v", j.Answers)
+	}
+	// It drops the task.
+	js, _ = stuck()
+	if _, err := js.Drop("api", lead); err == nil {
+		t.Fatal("it dropped a task that another waits for")
+	}
+	if _, err := js.Drop("button", lead); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.Drop("api", lead); err != nil {
+		t.Fatal(err)
+	}
+	j := js.List()[0]
+	if text := receiptText(j); len(j.Answers) != 1 || !strings.Contains(text, `, task "api": "api" was stuck, "export" dropped the task`+"\n") {
+		t.Errorf("the log has %+v:\n%s", j.Answers, text)
+	}
+	// What the user does is the user's own, and what is done for a task that was not stuck
+	// is no answer to anything.
+	js, _ = stuck()
+	if _, err := js.Drop("button", Party{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.Drop("api", Party{}); err != nil {
+		t.Fatal(err)
+	}
+	if j := js.List()[0]; len(j.Answers) != 0 {
+		t.Errorf("the log has %+v", j.Answers)
+	}
+}
+
+func TestAFindingOfADroppedTaskWasNotActedOn(t *testing.T) {
+	js, _ := found(t)
+	if _, err := js.Drop("button", lead); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.Drop("api", lead); err != nil {
+		t.Fatal(err)
+	}
+	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: not acted on: the task was dropped\n") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+	if len(js.Reviewers()) != 0 || len(js.Scratches()) != 0 {
+		t.Errorf("kept: %v, %v", js.Reviewers(), js.Scratches())
+	}
+}
+
+func TestAFindingOfADroppedTaskOfAnEarlierFloeGetsWhatItsLastReviewSays(t *testing.T) {
+	var js Jobs
+	js.Restore([]Job{{ID: 1, Name: "export", Dropped: []Dropped{{At: taskT0, Name: "api", State: TaskDone,
+		Reviews: Reviews{Rounds: 2, Counted: 1, Outcome: ReviewPassed, Commit: "c2", At: taskT0, Findings: []Finding{{Problem: "a bug", Command: "false", Commit: "c1"}}}}}}}, taskT0)
+	text := receiptText(js.List()[0])
+	if !strings.Contains(text, "since: another reviewer passed the later commit c2, at ") || strings.Contains(text, "not acted on") {
+		t.Errorf("the receipt:\n%s", text)
+	}
+}
+
+func TestAFindingOfAnEarlierFloeGetsWhatItsLastReviewSays(t *testing.T) {
+	saved := func(outcome ReviewOutcome, commit string) Job {
+		return Job{ID: 1, Name: "export", Tasks: []Task{{
+			ID: 1, Name: "api", State: TaskDone, Review: []string{"claude"},
+			Reviews: Reviews{Rounds: 2, Counted: 1, Outcome: outcome, Commit: commit, At: taskT0, Findings: []Finding{{Problem: "a bug", Command: "false", Commit: "c1"}}},
+		}}}
+	}
+	for want, job := range map[string]Job{
+		"since: another reviewer passed the later commit c2, at ":                                saved(ReviewPassed, "c2"),
+		"since: not acted on: the task passed at the same commit, by another reviewer, at ":      saved(ReviewPassed, "c1"),
+		"since: not known to be put right: the task was done without a reviewer passing it, at ": saved(ReviewWaived, "c2"),
+	} {
+		var js Jobs
+		js.Restore([]Job{job}, taskT0)
+		if text := receiptText(js.List()[0]); !strings.Contains(text, want) {
+			t.Errorf("no %q in the receipt:\n%s", want, text)
+		}
 	}
 }
 

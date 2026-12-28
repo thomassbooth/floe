@@ -14,8 +14,15 @@ import (
 // that its reviewer is to work in, which is returned.
 func reviewedJob(t *testing.T) (*harness, *testClient, *fakeTrees, *fakeChecks, domain.PaneID, domain.TreeRequest) {
 	t.Helper()
-	h, c, trees, checks, api := scopedJob(t, func(a *domain.ApplyJob) {
-		a.Spec.Frozen, a.Spec.Tasks[0].Touches = nil, nil
+	return reviewedJobWith(t, nil, nil)
+}
+
+// reviewedJobWith is reviewedJob for a job that has frozen these paths, and is saved in
+// jobs if that is not nil.
+func reviewedJobWith(t *testing.T, frozen []string, jobs *fakeJobs) (*harness, *testClient, *fakeTrees, *fakeChecks, domain.PaneID, domain.TreeRequest) {
+	t.Helper()
+	h, c, trees, checks, api := scopedJobSavedIn(t, jobs, func(a *domain.ApplyJob) {
+		a.Spec.Frozen, a.Spec.Tasks[0].Touches = frozen, nil
 		a.Spec.Tasks[0].Review = []string{"critic", "--fast"}
 		a.Reviewers = map[string]domain.AgentStart{"api": {Args: []string{"/bin/critic", "--fast"}}}
 	})
@@ -47,6 +54,13 @@ func (c *testClient) reviewer(not domain.PaneID) domain.PaneID {
 		return pane != 0 && pane != not
 	})
 	return pane
+}
+
+// asked reports whether git was asked for something of that kind about a folder.
+func (f *fakeTrees) asked(kind domain.TreeRequestKind, dir string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.ContainsFunc(f.started, func(r domain.TreeRequest) bool { return r.Kind == kind && r.Dir == dir })
 }
 
 func (h *fakeHost) alive(pane domain.PaneID) bool {
@@ -118,6 +132,7 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	h.rests(api)
 	trees.ends.Push(domain.TreeResult{ID: scratch.ID, Branch: "refs/heads/csv-api", Head: "c1", Scratch: "/scratch/1", Changed: []string{"api/export.go"}})
 	critic := c.reviewer(0)
+	waits := h.callsFor(critic)
 	h.host.mu.Lock()
 	prog, dir := h.host.programs[critic], h.host.spawnDirs[critic]
 	h.host.mu.Unlock()
@@ -168,14 +183,17 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	if got.State != domain.TaskWorking || got.Tries != 1 || got.Reviews.Counted != 1 || got.Reviews.Findings[0].Run.Code != 1 {
 		t.Errorf("the task is %+v", got)
 	}
-	// The reviewer's window closes, and both checkouts go.
-	eventually(t, func() bool { return !h.host.alive(critic) })
-	trees.discarded(t, "/scratch/1", "/scratch/2")
-	if n := calls.n(); n != 0 {
+	// The checkout that its command ran in goes. The reviewer stays, in its own, to see
+	// what comes of the finding, and its rest calls nobody.
+	trees.discarded(t, "/scratch/2")
+	if n := calls.n() + waits.n(); n != 0 {
 		t.Errorf("the user was called %d times", n)
 	}
+	if got := c.task("api"); got.Finder.Pane != critic || !h.host.alive(critic) || trees.asked(domain.TreeDiscard, "/scratch/1") {
+		t.Errorf("the reviewer is gone: %+v", got)
+	}
 
-	// The next round has a reviewer of its own, which passes it.
+	// The next round is the same reviewer's, in a checkout of the new commit.
 	h.works(api)
 	c.done(api, "GET /x, with the last row")
 	// What the check left the first time is not the agent's to commit.
@@ -185,17 +203,60 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	trees.looked(t, 4, "coverage.out")
 	again := trees.scratch(t, 3)
 	trees.ends.Push(domain.TreeResult{ID: again.ID, Branch: "refs/heads/csv-api", Head: "c2", Scratch: "/scratch/3", Changed: []string{"api/export.go"}})
-	next := c.reviewer(critic)
-	h.rests(next)
-	h.types(next, 1, "The command that showed it, which failed then:\n> go test ./api")
-	h.works(next)
-	if got := c.must(domain.ReviewTask{From: next, Verdict: domain.Verdict{Pass: true}}); got.Task.State != domain.TaskDone {
+	if next := c.reviewer(0); next != critic {
+		t.Fatalf("pane %d reviews it, and not %d", next, critic)
+	}
+	h.types(critic, 2, `[floe] The task "api" of the job "csv-export", which you reviewed: your finding counted`)
+	if p, _ := h.pasted(critic); !strings.Contains(p[1], ": cd /scratch/3\n") || !strings.Contains(p[1], "The command of your finding, which failed then:\n> go test ./api") {
+		t.Errorf("it was told:\n%s", p[1])
+	}
+	h.works(critic)
+	if got := c.must(domain.ReviewTask{From: critic, Verdict: domain.Verdict{Pass: true}}); got.Task.State != domain.TaskDone {
 		t.Fatalf("the task is %+v", got.Task)
 	}
-	eventually(t, func() bool { return !h.host.alive(next) })
-	trees.discarded(t, "/scratch/3")
-	if got := c.task("api"); got.Reviews.Outcome != domain.ReviewPassed || got.Reviews.Rounds != 2 || got.Tries != 1 || got.CheckLeft() != 1 || got.Report != "GET /x, with the last row" {
+	eventually(t, func() bool { return !h.host.alive(critic) })
+	trees.discarded(t, "/scratch/1", "/scratch/3")
+	got = c.task("api")
+	if got.Reviews.Outcome != domain.ReviewPassed || got.Reviews.Rounds != 2 || got.Tries != 1 || got.CheckLeft() != 1 || got.Report != "GET /x, with the last row" {
 		t.Errorf("the task is %+v", got)
+	}
+	if fate := got.Reviews.Findings[0].Fate; fate.How != domain.PassedLater || !fate.Same || fate.Commit != "c2" {
+		t.Errorf("the finding came to %+v", fate)
+	}
+	// It was one agent of the job all along.
+	if job := c.must(domain.ShowJob{Name: "csv-export"}).Jobs[0]; len(job.Crew) != 2 {
+		t.Errorf("the job counts the agents %+v", job.Crew)
+	}
+}
+
+func TestAFindingThatIsRefusedIsKeptAndTakesNoTry(t *testing.T) {
+	t.Parallel()
+	jobs := &fakeJobs{}
+	h, c, trees, _, api, scratch := reviewedJobWith(t, []string{"e2e/**"}, jobs)
+	h.rests(api)
+	trees.ends.Push(domain.TreeResult{ID: scratch.ID, Branch: "refs/heads/csv-api", Head: "c1", Scratch: "/scratch/1"})
+	critic := c.reviewer(0)
+	h.rests(critic)
+	h.types(critic, 1, "Frozen for all of the job: e2e/**\n")
+	h.works(critic)
+	// Whatever is still to be saved for what happened so far is saved first, so that only
+	// the refusal can be why the jobs are saved after it.
+	time.Sleep(saveDelay + 200*time.Millisecond)
+	r := result(t, c.c.Request(domain.ReviewTask{From: critic, Verdict: domain.Verdict{Problem: "no case", Command: "grep -q three e2e/a_test.go", Paths: []string{"e2e/a_test.go"}}}))
+	if r.Err == nil || !strings.Contains(r.Err.Error(), "> e2e/a_test.go (frozen)") {
+		t.Fatalf("it hears %v", r.Err)
+	}
+	// It is saved though the command failed, and nothing is run or typed for it.
+	eventually3s(t, func() bool {
+		jobs.mu.Lock()
+		defer jobs.mu.Unlock()
+		return len(jobs.saved) == 1 && len(jobs.saved[0].Tasks) == 1 && jobs.saved[0].Tasks[0].Reviews.Refused == 1
+	})
+	h.rests(critic)
+	h.pass(c, taskGrace/2)
+	got := c.task("api")
+	if p, _ := h.pasted(critic); len(p) != 1 || got.Tries != 0 || got.State != domain.TaskReviewing || got.Reviews.Dismissed != 1 {
+		t.Errorf("it was typed %q, and the task is %+v", p[1:], got)
 	}
 }
 
@@ -268,6 +329,34 @@ func TestDroppingAJobEndsItsReview(t *testing.T) {
 	c.must(domain.DropJob{Name: "csv-export", From: 1})
 	eventually(t, func() bool { return !h.host.alive(critic) })
 	trees.discarded(t, "/scratch/1")
+}
+
+func TestAReviewerThatWaitedIsNotThereAfterARestart(t *testing.T) {
+	t.Parallel()
+	began := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	jobs := &fakeJobs{loaded: []domain.Job{{ID: 1, Name: "export", Goal: "x", Dir: "/src", Tasks: []domain.Task{{
+		ID: 1, Name: "api", Prompt: "build it", State: domain.TaskStuck, Begun: began, Report: "what is missing?",
+		Worktree: "csv-api", Dir: "/src-worktrees/csv-api", Base: "c0ffee", Review: []string{"critic"}, ReviewArgs: []string{"/bin/critic"},
+		Agent:  domain.Party{Name: "api", Session: "work", Window: 2},
+		Finder: domain.Party{Name: "api review", Session: "work", Window: 3},
+		Reviews: domain.Reviews{Rounds: 1, Counted: 1, Outcome: domain.ReviewFound, Commit: "c1", At: began,
+			Findings: []domain.Finding{{Problem: "a bug", Command: "false", Commit: "c1"}}},
+	}}}}}
+	h := startWith(t, newFakeHost(), Options{Checks: newFakeChecks(), Worktrees: newFakeTrees(), Jobs: jobs, Store: &fakeStore{loaded: []domain.SavedSession{{
+		Name: "work", Area: domain.Rect{W: 160, H: 48}, Windows: []domain.SavedWindow{
+			{ID: 2, Name: "api", Frame: domain.Rect{W: 80, H: 24}}, {ID: 3, Name: "api review", Frame: domain.Rect{X: 80, W: 80, H: 24}},
+		},
+	}}}})
+	c := h.connect()
+	// The window of the task's agent is there again, and that of the reviewer is closed:
+	// the checkout that it stood in is gone, and no review would ever reach it.
+	eventually(t, func() bool {
+		ws := c.windows()
+		return len(ws) == 1 && ws[0].Label == "api"
+	})
+	if got := c.task("api"); got.State != domain.TaskStopped || !got.Finder.IsUser() {
+		t.Errorf("the task is %+v", got)
+	}
 }
 
 func TestATaskDoesNotWaitForGoodForAReviewerThatFloeCannotOpen(t *testing.T) {

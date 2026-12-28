@@ -264,6 +264,10 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 			js.tasks = append(js.tasks, t)
 		}
 		j.restoreChecks()
+		j.Dropped = slices.Clone(j.Dropped)
+		for i := range j.Dropped {
+			j.Dropped[i].Reviews.settled()
+		}
 		j.Told = j.Told && j.Over()
 		j.recount()
 		j.Tasks = nil
@@ -294,6 +298,9 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		case TaskStuck:
 			t.to(TaskStopped, "floe was restarted while it was stuck: "+t.Report, now)
 		}
+		// The window of a reviewer that waited is gone, as its checkout is.
+		t.noFinder()
+		t.Reviews.settled()
 		t.Heard = true
 	}
 }
@@ -350,6 +357,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	}
 	if replaces {
 		t.inherit(old)
+		t.Reviews.unsettled(func(f *Fate) { f.Regiven, f.ByUser = f.Regiven+1, giver.IsUser() })
 	}
 	if err := js.hold(&t, giver); err != nil {
 		// A job that home began for it has no other task.
@@ -368,6 +376,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	home.planned(len(job.Tasks) + 1)
 	if replaces {
 		home.Regiven++
+		home.decided(old, giver, Decided{How: GaveAgain}, now)
 		js.remove(old.ID, time.Time{})
 		for i := range js.tasks {
 			if at := slices.Index(js.tasks[i].After, old.ID); at >= 0 {
@@ -734,6 +743,8 @@ func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string,
 	t.to(state, report, now)
 	if state == TaskDone {
 		js.passed(t, now)
+	} else {
+		t.Reviews.unsettled(func(f *Fate) { f.Stuck = true })
 	}
 	return *t, nil
 }
@@ -806,6 +817,9 @@ func (js *Jobs) Drop(name string, from Party, now time.Time) (Task, error) {
 	}
 	if o, waits := js.waiter(t, 0); waits {
 		return Task{}, fmt.Errorf("the task %q waits for %q: drop that first", o.Name, name)
+	}
+	if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 {
+		js.jobs[i].decided(t, from, Decided{How: DroppedIt}, now)
 	}
 	js.remove(t.ID, now)
 	return t, nil
@@ -972,6 +986,7 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 	for i := range js.tasks {
 		rename(&js.tasks[i].Agent)
 		rename(&js.tasks[i].Round.Reviewer)
+		rename(&js.tasks[i].Finder)
 	}
 	for i := range js.jobs {
 		rename(&js.jobs[i].Leader)

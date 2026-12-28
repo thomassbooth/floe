@@ -31,7 +31,8 @@ func (s *Service) openBeside(beside domain.PaneID, session string, c domain.Crea
 
 // reviews sees to the reviews of tasks: it opens a reviewer where one is due, follows
 // those at work, and closes the windows and has the checkouts removed of reviews that
-// are over, whether they ended or their tasks are gone.
+// are over, whether they ended or their tasks are gone. A reviewer whose finding counted
+// stays until then, to confirm what comes of it.
 func (s *jobService) reviews() {
 	if s.trees.port == nil {
 		return
@@ -48,6 +49,11 @@ func (s *jobService) reviews() {
 		}
 	}
 	needed := s.jobs.Reviewers()
+	// Its task's leader hears what comes of a review, so the rest of a reviewer calls
+	// nobody: not while floe runs its command, nor while it waits to see its finding put right.
+	for pane := range needed {
+		s.hush(pane)
+	}
 	for pane := range s.reviewers {
 		if !needed[pane] {
 			delete(s.reviewers, pane)
@@ -57,7 +63,32 @@ func (s *jobService) reviews() {
 	s.trees.discard(s.jobs.Scratches(), s.jobs.Discard)
 }
 
+// hush has the rest of the reviewer in a pane call nobody.
+func (s *jobService) hush(pane domain.PaneID) {
+	if sess, ok := s.server.SessionForPane(pane); ok && sess.HushDone(pane) {
+		s.questions.changed(sess.ID())
+	}
+}
+
+// keepReviewer has the reviewer whose finding counted before review the task again, and
+// reports whether it does. One in whose window no agent runs any more is given up, and
+// its window closes.
+func (s *jobService) keepReviewer(t domain.Task) bool {
+	if t.Finder.Pane == 0 {
+		return false
+	}
+	if w, ok := s.server.WindowOfPane(t.Finder.Pane); ok && w.Agent.Active() && s.jobs.ReviewerKept(t.ID, s.now()) {
+		return true
+	}
+	s.jobs.ReviewerGone(t.ID)
+	return false
+}
+
 func (s *jobService) openReviewer(t domain.Task) {
+	if s.keepReviewer(t) {
+		s.changed = true
+		return
+	}
 	if s.open == nil {
 		return
 	}
@@ -107,10 +138,6 @@ func (s *jobService) mindReviewer(t domain.Task) {
 			fail("no agent showed in its reviewer's window", false)
 		}
 		return
-	}
-	// Its task's leader hears what comes of the review, so its rest calls nobody.
-	if sess, ok := s.server.SessionForPane(pane); ok && sess.HushDone(pane) {
-		s.questions.changed(sess.ID())
 	}
 	if !t.Round.Told {
 		if s.free(w) {

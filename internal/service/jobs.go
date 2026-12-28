@@ -120,9 +120,10 @@ func (s *jobService) restore(saved []domain.Job) {
 			agent := &saved[i].Tasks[k].Agent
 			agent.Pane = panes[place{agent.Session, agent.Window}]
 			// The checkout that a reviewer worked in is gone, and its review begins anew.
-			reviewer := saved[i].Tasks[k].Round.Reviewer
-			if pane := panes[place{reviewer.Session, reviewer.Window}]; pane != 0 && reviewer.Session != "" {
-				s.host.Kill(pane)
+			for _, reviewer := range []domain.Party{saved[i].Tasks[k].Round.Reviewer, saved[i].Tasks[k].Finder} {
+				if pane := panes[place{reviewer.Session, reviewer.Window}]; pane != 0 && reviewer.Session != "" {
+					s.host.Kill(pane)
+				}
 			}
 		}
 	}
@@ -203,6 +204,8 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		}
 		return one(t, err)
 	case domain.ReviewTask:
+		// A finding that is refused is kept too, as one that did not count.
+		s.changed = true
 		return one(s.jobs.Review(c.From, c.Verdict, s.now()))
 	case domain.DropTask:
 		return one(s.jobs.Drop(c.Name, s.giver(c.From), s.now()))
