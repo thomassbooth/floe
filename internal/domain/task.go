@@ -75,6 +75,11 @@ type Task struct {
 	// Base is the commit that its worktree was at when the agent was given the task, or
 	// "" if it has none or that is not known. What the task changed is told against it.
 	Base string
+	// First is the commit that the work in its worktree began from, if another task worked
+	// there before it, or "". What is frozen is told against that, so that no change to it
+	// is gone with a new task, and what the task touches only against Base, so that it is
+	// not charged with the work of the task before it.
+	First string
 	// CheckID is the run that a task that is checked waits for: of Check or, while Scoping
 	// is set, of finding what it changed. That comes first, and again once the check has
 	// passed, which Checked says, as the check or the agent can have changed more by then.

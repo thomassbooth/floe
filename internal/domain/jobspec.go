@@ -21,6 +21,8 @@ type JobSpec struct {
 	Criteria []CriterionSpec
 	// Frozen are globs for what no task may change in its worktree.
 	Frozen []string
+	// Decisions are what is settled already, which every agent of the job is told.
+	Decisions []string
 	// Tasks are in the order they were written. There are none if the leader
 	// is to plan them.
 	Tasks []TaskSpec
@@ -112,6 +114,7 @@ func (s JobSpec) Validate() []SpecMistake {
 		}
 	}
 	add("frozen", globsMistake("frozen", s.Frozen))
+	decisionsMistakes(s.Decisions, add)
 	if len(s.Tasks) == 0 && len(s.Leader) == 0 {
 		add("tasks", "the job has no tasks and no leader to plan them: add tasks, or a leader")
 	}

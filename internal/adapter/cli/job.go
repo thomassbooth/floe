@@ -39,6 +39,12 @@ Commands:
         A check with "before: fails" or "before: passes" is run first, in
         this folder: if it does not do that, nothing is started.
         --lead also takes over a job whose leader's window has closed.
+        An agent changes the tasks of a job this way, but not its criteria
+        or check, its frozen paths or its decisions, nor does it add any:
+        only you can, by applying the file yourself, in a window without an
+        agent. A file from an agent that has them otherwise is refused, and
+        one that leaves them out keeps them. What you apply is yours from
+        then on, also if an agent wrote it.
         Either all of it is done or, if anything is wrong, nothing.
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
         the root of the project: edit and apply that to change the job. If
@@ -49,8 +55,10 @@ Commands:
         while the job's check runs, failed if that did not pass, and retrying
         while floe waits to have the agent of a task go on after a failed turn
   show JOB [--json]
-        print a job: its goal, its leader, its criteria with how the check
-        of each went, and its tasks
+        print a job: its goal, its leader, what is settled, its criteria
+        with how the check of each went, who set those, and its tasks.
+        floe goes by the window that a command is run from: "Set by the
+        user" is what was applied from a window without an agent
   wait JOB [--timeout D]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
@@ -59,7 +67,8 @@ Commands:
         under the same name, or drop it, to wait for the rest
   drop JOB
         forget a job and its tasks. Their agents are not told, and go on
-        with what they have begun
+        with what they have begun. No agent can drop a job whose criteria,
+        frozen paths or decisions are not an agent's own
   help  show this help
 
 A job file is YAML:
@@ -97,6 +106,13 @@ task's worktree since it began, committed or not, and the agent has to put
 back what is frozen or not in its touches before the task's check runs.
 Each task needs a worktree of its own for that. * and ? stay in one
 folder, ** stands for any number of them, and a folder is all in it.
+
+"decisions:" for the job is a list of what is settled already. Each agent is
+told them with its task, and the leader when it is opened:
+
+  decisions:
+    - The export is CSV, not Excel
+    - Dates are in UTC
 
 All of the format is in
 https://github.com/thomassbooth/floe/blob/main/docs/jobs.md
@@ -141,12 +157,23 @@ type jobJSON struct {
 	CheckFailure *checkFailure   `json:"check_failure,omitempty"`
 	Criteria     []criterionJSON `json:"criteria,omitempty"`
 	Frozen       []string        `json:"frozen,omitempty"`
-	Dir          string          `json:"dir,omitempty"`
+	Decisions    []string        `json:"decisions,omitempty"`
+	// SetBy is missing unless floe knows who last set the criteria, what is frozen or
+	// the decisions.
+	SetBy *setByJSON `json:"set_by,omitempty"`
+	Dir   string     `json:"dir,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
 	Leader       string     `json:"leader,omitempty"`
 	LeaderTarget string     `json:"leader_target,omitempty"`
 	Tasks        []taskJSON `json:"tasks"`
+}
+
+// setByJSON has "user" or "agent" for each that the job has and floe knows of.
+type setByJSON struct {
+	Criteria  string `json:"criteria,omitempty"`
+	Frozen    string `json:"frozen,omitempty"`
+	Decisions string `json:"decisions,omitempty"`
 }
 
 // criterionJSON has no check for one that is for someone to judge, and no failure
@@ -163,7 +190,10 @@ type criterionJSON struct {
 func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 	out := jobJSON{
 		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
-		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen,
+		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
+	}
+	if j.Authors != (domain.Authors{}) {
+		out.SetBy = &setByJSON{Criteria: j.Authors.Criteria.String(), Frozen: j.Authors.Frozen.String(), Decisions: j.Authors.Decisions.String()}
 	}
 	for _, c := range j.Criteria {
 		if c.Name == "" {
@@ -175,7 +205,7 @@ func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 		})
 	}
 	for _, t := range j.Tasks {
-		out.Tasks = append(out.Tasks, toTaskJSON(jobTask{t, j}, all))
+		out.Tasks = append(out.Tasks, toTaskJSON(jobTask{Task: t, job: j}, all))
 	}
 	return out
 }
@@ -259,15 +289,51 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	if len(j.Frozen) > 0 {
 		fmt.Fprintf(w, "Frozen: %s\n", strings.Join(j.Frozen, ", "))
 	}
+	fmt.Fprint(w, setBy(j))
 	if j.Goal != "" {
 		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)
 	}
+	fmt.Fprint(w, decisionsText("Decisions", j))
 	printCriteria(w, j)
 	if len(j.Tasks) == 0 {
 		return nil
 	}
 	fmt.Fprintln(w)
 	return printTasks(w, tasksOf([]domain.Job{j}), all, now)
+}
+
+// setBy has a line for the user and one for agents, with what each last set of the job.
+func setBy(j domain.Job) string {
+	criteria := "criteria"
+	if len(j.Criteria) == 1 && j.Criteria[0].Name == "" {
+		criteria = "check"
+	}
+	var out string
+	for _, who := range []domain.Author{domain.ByUser, domain.ByAgent} {
+		var set []string
+		for i, by := range []domain.Author{j.Authors.Criteria, j.Authors.Frozen, j.Authors.Decisions} {
+			if by == who {
+				set = append(set, []string{criteria, "frozen paths", "decisions"}[i])
+			}
+		}
+		if len(set) > 0 {
+			out += fmt.Sprintf("Set by %s: %s\n", map[domain.Author]string{domain.ByUser: "the user", domain.ByAgent: "an agent"}[who], strings.Join(set, ", "))
+		}
+	}
+	return out
+}
+
+// decisionsText lists what a job has as settled, below a title, or is "" if nothing is.
+func decisionsText(title string, j domain.Job) string {
+	if len(j.Decisions) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n%s:\n", title)
+	for _, d := range j.Decisions {
+		fmt.Fprintf(&b, "  - %s\n", strings.ReplaceAll(d, "\n", "\n    "))
+	}
+	return b.String()
 }
 
 // printCriteria says of each what has to hold, the check that shows it and how that

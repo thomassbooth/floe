@@ -170,12 +170,21 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   work is not to change them: `frozen: [e2e/**]`. `floe job help` says how paths are written.
   All that differs from the commit a task began from is charged to it, also what it merges or rebases
   in, so a task with `touches` must not merge another branch.
+- A job's `criteria` or `check`, what is `frozen` and its `decisions` are the user's to change once the job is
+  there, not yours: a file of yours that has them otherwise, or adds any, is refused as a whole. Leave them out
+  of the file or as `floe job show NAME` prints them, and ask the user to apply the file themselves if one has
+  to change. Nor can you drop a job of which the user set any.
+- `decisions` in the file are what is settled already, and floe tells them to each agent with its task: keep to
+  them, and do not ask about them again. When you write a job yourself, put there what the user has decided.
 - Then do your own part or end your turn. floe tells you when a task is done, stuck
   or stopped, or asks you something. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
 - The plan is only a start. Add tasks as reports come in, without waiting for the rest. A fix goes
-  back to the agent that did the work, with `floe task give`. What needs fresh eyes, as a review
+  back to the agent that did the work, with `floe task give`: in a job with `frozen` only to an agent whose
+  task has a worktree, where it is held to the same, as `floe task give` then says. A task under a new name on a
+  branch that another task had has to leave what is frozen as it was when the work there began, and is held to
+  its own `touches` only for what it changes itself. Drop a task that has not begun before another takes its branch. What needs fresh eyes, as a review
   does, needs a new agent: a task in the file.
 - To add tasks there, or change some that have not begun, edit the file and apply it again.
   Leave the other tasks word for word as they were. What is done never runs again, so this

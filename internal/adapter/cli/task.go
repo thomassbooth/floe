@@ -34,7 +34,12 @@ Commands:
         done, or each TASK if there are several --after. An agent does its
         tasks one at a time, in the order they were given, and cannot give
         any while it works on one. A task takes the place of one with the
-        same NAME that is stuck or stopped
+        same NAME that is stuck or stopped, and keeps its touches. An agent
+        in a worktree where a job has frozen paths goes on there, held to
+        them and to the touches of its task there, whoever gives the task:
+        floe says so, with the paths and the job that froze them.
+        An agent cannot give a task that is so limited to an agent without
+        a worktree: add it to the job's file
   done REPORT [--task TASK]
         say that this window's agent has done its task, and what whoever
         goes on from it needs to know. That is the task it was last given:
@@ -145,8 +150,29 @@ func (a *App) giveTask(called string, args []string) error {
 			return err
 		}
 		fmt.Println(t.Name)
+		if jobs, err := conn.jobs(); err == nil {
+			fmt.Fprint(os.Stderr, heldText(t, domain.ScopeIn(t, jobs)))
+		}
 		return nil
 	})
+}
+
+// heldText says what a task that was given by hand is held to and why, or "" if to nothing:
+// whoever gave it named no worktree, and would learn it from the agent's failure otherwise.
+func heldText(t domain.Task, scope domain.Scope) string {
+	if t.Worktree == "" || !scope.Limits() {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "floe: the task %q goes on in the worktree %s, where its agent works, and is held to what holds there, which floe looks at before the task is done.", t.Name, t.Worktree)
+	if len(scope.Frozen) > 0 {
+		fmt.Fprintf(&b, " Frozen: %s.", scope.FrozenText())
+	}
+	if len(scope.Touches) > 0 {
+		fmt.Fprintf(&b, " It may change only: %s, the touches of the task that it goes on from.", strings.Join(scope.Touches, ", "))
+	}
+	b.WriteString(" For other paths, add it to a job's file with a worktree and touches of its own. What a job holds there ends with floe job drop of that job\n")
+	return b.String()
 }
 
 // task sends a command that answers with one task.
@@ -231,6 +257,8 @@ type taskJSON struct {
 	// Touches are the paths that it may change, and Base the commit that it began from.
 	Touches []string `json:"touches,omitempty"`
 	Base    string   `json:"base,omitempty"`
+	// First is the commit that what is frozen is told against, if not Base.
+	First string `json:"first,omitempty"`
 	// Tries is how often it failed, and CheckFailure how its check did last, if it has
 	// not passed since.
 	Tries        int           `json:"tries,omitempty"`
@@ -260,6 +288,8 @@ func toCheckFailure(f domain.CheckFailure) *checkFailure {
 type jobTask struct {
 	domain.Task
 	job domain.Job
+	// scope is what it may change, which other jobs in its worktree have a say in.
+	scope domain.Scope
 }
 
 // tasksOf returns the tasks of all jobs, oldest first.
@@ -267,7 +297,7 @@ func tasksOf(jobs []domain.Job) []jobTask {
 	var out []jobTask
 	for _, j := range jobs {
 		for _, t := range j.Tasks {
-			out = append(out, jobTask{t, j})
+			out = append(out, jobTask{t, j, domain.ScopeIn(t, jobs)})
 		}
 	}
 	slices.SortFunc(out, func(a, b jobTask) int { return cmp.Compare(a.ID, b.ID) })
@@ -279,7 +309,7 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 		ID: int(t.ID), Job: t.job.Name, Name: t.Name, Status: t.Status(), Prompt: t.Prompt,
 		Agent: t.Agent.Name, Target: t.Agent.Target(), By: t.job.Leader.Name,
 		After: namesBefore(t, all), Since: t.Since, Report: t.Report,
-		Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Base: t.Base, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
+		Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Base: t.Base, First: t.First, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
 	}
 	if t.Retry.Set {
 		out.Retry = &t.Retry.Times
@@ -414,7 +444,7 @@ func (c *serverConn) printTask(r domain.Result, asJSON bool, toJSON func(jobTask
 	if err != nil {
 		return err
 	}
-	t, all := jobTask{Task: task}, tasksOf(jobs)
+	t, all := jobTask{Task: task, scope: domain.ScopeIn(task, jobs)}, tasksOf(jobs)
 	if len(r.Jobs) == 1 {
 		t.job = r.Jobs[0]
 	}
@@ -454,10 +484,11 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if len(t.Touches) > 0 {
 		fmt.Fprintf(&b, "Touches: %s\n", strings.Join(t.Touches, ", "))
 	}
-	if len(t.job.Frozen) > 0 && t.Worktree != "" {
-		fmt.Fprintf(&b, "Frozen: %s\n", strings.Join(t.job.Frozen, ", "))
+	if len(t.scope.Frozen) > 0 && t.Worktree != "" {
+		fmt.Fprintf(&b, "Frozen: %s\n", t.scope.FrozenText())
 	}
 	fmt.Fprintf(&b, "\nTask:\n%s\n", t.Prompt)
+	b.WriteString(decisionsText("Settled already, for all of its job", t.job))
 	if t.Report != "" {
 		title := "Report"
 		if t.State == domain.TaskStuck || t.State == domain.TaskStopped {

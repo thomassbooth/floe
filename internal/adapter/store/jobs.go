@@ -43,10 +43,27 @@ type (
 		CheckState string       `json:"check_state,omitempty"`
 		Failure    *fileFailure `json:"check_failure,omitempty"`
 		// Told is missing in files from before it was saved. A job that was over counts as told then.
-		Told   *bool      `json:"told,omitempty"`
-		Dir    string     `json:"dir,omitempty"`
-		Frozen []string   `json:"frozen,omitempty"`
-		Tasks  []fileTask `json:"tasks"`
+		Told   *bool    `json:"told,omitempty"`
+		Dir    string   `json:"dir,omitempty"`
+		Frozen []string `json:"frozen,omitempty"`
+		// Decisions are what was settled before the work.
+		Decisions []string `json:"decisions,omitempty"`
+		// SetBy is missing for a job that has none of the three, and for one from before it was saved.
+		SetBy *fileAuthors `json:"set_by,omitempty"`
+		// Bases are the commits that tasks which were dropped began from, by worktree.
+		Bases []fileBase `json:"bases,omitempty"`
+		Tasks []fileTask `json:"tasks"`
+	}
+	fileBase struct {
+		Worktree string `json:"worktree"`
+		Dir      string `json:"dir,omitempty"`
+		Base     string `json:"base"`
+	}
+	// fileAuthors says who last set each, "user" or "agent".
+	fileAuthors struct {
+		Criteria  string `json:"criteria,omitempty"`
+		Frozen    string `json:"frozen,omitempty"`
+		Decisions string `json:"decisions,omitempty"`
 	}
 	fileTask struct {
 		ID     int             `json:"id"`
@@ -71,6 +88,8 @@ type (
 		Touches  []string     `json:"touches,omitempty"`
 		// Base is the commit that its worktree was at when it began.
 		Base string `json:"base,omitempty"`
+		// First is the commit that the work in its worktree began from, if a task before it did.
+		First string `json:"first,omitempty"`
 	}
 	fileCriterion struct {
 		Name   string `json:"name,omitempty"`
@@ -136,6 +155,29 @@ func (p fileParty) domain() domain.Party {
 	return domain.Party{Name: p.Name, Session: p.Session, Window: domain.WindowID(p.Window)}
 }
 
+func toFileAuthors(a domain.Authors) *fileAuthors {
+	if a == (domain.Authors{}) {
+		return nil
+	}
+	return &fileAuthors{Criteria: a.Criteria.String(), Frozen: a.Frozen.String(), Decisions: a.Decisions.String()}
+}
+
+func (a *fileAuthors) domain() (domain.Authors, error) {
+	if a == nil {
+		return domain.Authors{}, nil
+	}
+	var out domain.Authors
+	into := []*domain.Author{&out.Criteria, &out.Frozen, &out.Decisions}
+	for i, name := range []string{a.Criteria, a.Frozen, a.Decisions} {
+		by, ok := domain.ParseAuthor(name)
+		if !ok {
+			return domain.Authors{}, fmt.Errorf("unknown author %q", name)
+		}
+		*into[i] = by
+	}
+	return out, nil
+}
+
 // toFileLeader is nil for the user.
 func toFileLeader(p domain.Party) *fileParty {
 	if p.IsUser() {
@@ -163,7 +205,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
-		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base,
+		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First,
 	}, err
 }
 
@@ -203,7 +245,14 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 		}
 		jobs[i] = domain.Job{
 			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
-			Told: j.Told == nil || *j.Told, Frozen: j.Frozen,
+			Told: j.Told == nil || *j.Told, Frozen: j.Frozen, Decisions: j.Decisions,
+		}
+		var err error
+		if jobs[i].Authors, err = j.SetBy.domain(); err != nil {
+			return nil, err
+		}
+		for _, b := range j.Bases {
+			jobs[i].Bases = append(jobs[i].Bases, domain.TreeBase(b))
 		}
 		for _, c := range j.Criteria {
 			state, err := parseCheckState(c.CheckState)
@@ -237,7 +286,10 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
-			Told: &jobs[i].Told, Frozen: j.Frozen,
+			Told: &jobs[i].Told, Frozen: j.Frozen, Decisions: j.Decisions, SetBy: toFileAuthors(j.Authors),
+		}
+		for _, b := range j.Bases {
+			d.Jobs[i].Bases = append(d.Jobs[i].Bases, fileBase(b))
 		}
 		for _, c := range j.Criteria {
 			d.Jobs[i].Criteria = append(d.Jobs[i].Criteria, fileCriterion{
@@ -251,7 +303,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
-				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base,
+				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First,
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

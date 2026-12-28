@@ -29,6 +29,14 @@ type JobPlan struct {
 	Reworded bool
 	// Refrozen is set if what the job has frozen changes.
 	Refrozen bool
+	// Decided is set if what the job has as settled changes.
+	Decided bool
+	// Sets says whose the job's criteria, frozen paths and decisions become: NoAuthor
+	// for each that stays whose it was.
+	Sets Authors
+	// Adopted names those of them that the user makes their own as they are, by applying
+	// a file that has what an agent set, or what nobody is known to have.
+	Adopted []string
 	// Prove names the criteria whose checks have to be tried before anything is applied,
 	// as they say what those do before the job's work.
 	Prove []string
@@ -48,7 +56,7 @@ func (p JobPlan) Opens() []string { return slices.Concat(p.Added, p.Moved) }
 
 // Changes reports whether there is anything to do.
 func (p JobPlan) Changes() bool {
-	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || p.Refrozen || p.Recheck || len(p.Added)+len(p.Changed) > 0
+	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || p.Refrozen || p.Decided || len(p.Adopted) > 0 || p.Recheck || len(p.Added)+len(p.Changed) > 0
 }
 
 // Refuted says which checks that the plan is to be proven by did not do, when they were
@@ -103,6 +111,12 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 			}
 		}
 		plan := JobPlan{Leader: !lead && len(spec.Leader) > 0}
+		_, has, _ := Job{}.held(spec)
+		for i, whose := range plan.Sets.each() {
+			if has[i] {
+				*whose = from.author()
+			}
+		}
 		for _, t := range spec.Tasks {
 			plan.Added = append(plan.Added, t.Name)
 		}
@@ -122,14 +136,33 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 			return JobPlan{}, err
 		}
 	}
+	names, has, differs := job.held(spec)
+	if !from.IsUser() {
+		if err := job.overreach(spec); err != nil {
+			return JobPlan{}, err
+		}
+	}
 	plan := JobPlan{
 		Job: job.ID, Dir: job.Dir,
 		Leader: job.Leader.IsUser() && len(spec.Leader) > 0,
 		Lead:   takeOver,
 		// A leader who plans the tasks may not think of the criteria, which so stay.
-		Reworded: CleanAnswer(spec.Goal) != job.Goal || len(spec.criteria()) > 0 && !sameCriteria(spec.criteria(), job.Criteria),
-		// Nor of what is frozen.
-		Refrozen: len(spec.Frozen) > 0 && !slices.Equal(spec.Frozen, job.Frozen),
+		Reworded: CleanAnswer(spec.Goal) != job.Goal || differs[0],
+		// Nor of what is frozen or settled.
+		Refrozen: differs[1],
+		Decided:  differs[2],
+	}
+	// What the user applies is the user's, also if an agent wrote it first.
+	if from.IsUser() {
+		for i, whose := range job.Authors.each() {
+			if !has[i] || !differs[i] && *whose == ByUser {
+				continue
+			}
+			*plan.Sets.each()[i] = ByUser
+			if !differs[i] {
+				plan.Adopted = append(plan.Adopted, names[i])
+			}
+		}
 	}
 	var refused []error
 	begun := slices.ContainsFunc(job.Tasks, func(t Task) bool { return !t.Begun.IsZero() })
@@ -143,12 +176,32 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 			plan.Prove = append(plan.Prove, c.Name)
 		}
 	}
+	frozen := len(job.Frozen) > 0 || len(spec.Frozen) > 0
+	// seated is for a task that comes to a worktree. Where another of the job works or
+	// did, it is charged with what that one changed, which floe has to know the start of.
+	seated := func(ts TaskSpec) {
+		if ts.Worktree == "" {
+			return
+		}
+		_, by := js.footing(job, ts.Name, ts.Worktree)
+		limited := frozen || len(ts.Touches) > 0 || slices.ContainsFunc(job.Tasks, func(o Task) bool {
+			return o.Name != ts.Name && o.Worktree == ts.Worktree && len(o.Touches) > 0
+		})
+		switch {
+		case by == nil || !limited:
+		case by.Begun.IsZero():
+			refused = append(refused, fmt.Errorf("the task %q is to work in the worktree %s, which the task %q has, and that has not begun: if this one takes its place, drop that first with floe task drop %s, or else give this one a branch of its own", ts.Name, ts.Worktree, by.Name, shellQuote(by.Name)))
+		default:
+			refused = append(refused, fmt.Errorf("the task %q is to work in the worktree %s, where the task %q works or did, and floe does not know which commit that began from, so it could not tell what was changed there: give the task a branch of its own", ts.Name, ts.Worktree, by.Name))
+		}
+	}
 	for _, ts := range spec.Tasks {
 		t, ok := js.taskIn(job.ID, ts.Name)
 		if !ok {
 			if ts.Worktree == "" && len(job.Frozen) > 0 {
 				refused = append(refused, fmt.Errorf("the task %q has no worktree, and the job has frozen paths, so floe has to tell what each task changed, which it can only in a git worktree of its own: add worktree: BRANCH", ts.Name))
 			}
+			seated(ts)
 			plan.Added = append(plan.Added, ts.Name)
 			continue
 		}
@@ -162,6 +215,7 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 			continue
 		// What stopped lost its agent, or has none that can be told from another.
 		case t.State == TaskStopped || slices.Contains(fields, "agent") || slices.Contains(fields, "worktree"):
+			seated(ts)
 			plan.Moved = append(plan.Moved, t.Name)
 		}
 		plan.Changed = append(plan.Changed, t.Name)
@@ -295,6 +349,14 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 	if len(spec.Frozen) > 0 {
 		job.Frozen = slices.Clone(spec.Frozen)
 	}
+	if len(spec.Decisions) > 0 {
+		job.Decisions = spec.decisions()
+	}
+	for i, by := range plan.Sets.each() {
+		if *by != NoAuthor {
+			*job.Authors.each()[i] = *by
+		}
+	}
 	switch {
 	case plan.Leader:
 		job.Leader = seats.Leader.Agent
@@ -329,8 +391,11 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 			}
 		}
 		if seat, ok := seats.Tasks[ts.Name]; ok && (added || slices.Contains(plan.Moved, ts.Name)) {
-			t.Agent, t.Dir, t.Base = seat.Agent, seat.Dir, ""
+			t.Agent, t.Dir = seat.Agent, seat.Dir
 			t.Command, t.Worktree = slices.Clone(ts.Agent), ts.Worktree
+			whole, _ := js.Job(id)
+			t.Base = ""
+			t.First, _ = js.footing(whole, ts.Name, ts.Worktree)
 		}
 	}
 	js.prune()

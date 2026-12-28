@@ -91,6 +91,19 @@ tasks:
 `, domain.JobSpec{Name: "a", Goal: "b", Frozen: []string{"e2e/**", "**/*_test.go", "Makefile"}, Tasks: []domain.TaskSpec{
 			{Name: "c", Agent: []string{"d"}, Prompt: "e", Worktree: "f", Touches: []string{"api/**", "go.mod"}},
 		}}},
+		"decisions": {`
+job: a
+goal: b
+leader: c
+decisions:
+  - "The export is CSV: not Excel"
+  - |
+    Dates are in UTC,
+    also in file names
+  - 2 spaces to indent
+`, domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"c"}, Decisions: []string{
+			"The export is CSV: not Excel", "Dates are in UTC,\nalso in file names", "2 spaces to indent",
+		}}},
 		"only a leader": {"---\njob: a\ngoal: b\nleader: claude\n...\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
 		"windows lines": {"\ufeffjob: a\r\ngoal: b\r\nleader: claude\r\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
 		"after nobody": {"job: a\ngoal: b\ntasks: {c: {agent: d, prompt: e, after: []}}", domain.JobSpec{
@@ -136,6 +149,12 @@ func TestReadSaysWhereAndWhatIsWrong(t *testing.T) {
 		"after is no list":      {task + "    after: c\n", []string{"line 7: after has to be a list"}},
 		"after nothing":         {task + "    after: [x]\n", []string{`line 7: the task "c" comes after "x"`}},
 		"circle":                {task + "    after: [f]\n  f:\n    agent: g\n    prompt: h\n    after: [c]\n", []string{`line 7: these tasks wait for each other`}},
+		"decisions are no list": {head + "leader: c\ndecisions: CSV\n", []string{"line 4: decisions has to be a list of what is settled already"}},
+		"no decisions":          {head + "leader: c\ndecisions: []\n", []string{"line 4: decisions has to be a list of what is settled already"}},
+		"a decision of fields":  {head + "leader: c\ndecisions:\n  - CSV\n  - format: CSV\n", []string{"line 6: a decision has to be text"}},
+		"an empty decision":     {head + "leader: c\ndecisions:\n  - CSV\n  -\n  - ''\n", []string{"line 6: a decision is empty", "line 7: a decision is empty"}},
+		"a decision cut short":  {head + "leader: c\ndecisions:\n  - Fix issue #12 first\n", []string{`line 5: a decision ends at the " #"`}},
+		"a long decision":       {head + "leader: c\ndecisions:\n  - CSV\n  - " + strings.Repeat("x", 1<<16+1) + "\n", []string{"line 6: decision 2 of the job is too long"}},
 		"frozen is no list":     {head + "leader: c\nfrozen: e2e\n", []string{"line 4: frozen has to be a list of paths"}},
 		"frozen nothing":        {head + "leader: c\nfrozen: []\n", []string{"line 4: frozen has to be a list of paths"}},
 		"a glob from a star":    {head + "leader: c\nfrozen: [*.md]\n", []string{"line 4: a text that starts with *"}},

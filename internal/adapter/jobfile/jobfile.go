@@ -204,7 +204,7 @@ func (rd *reader) line(at place) int {
 
 func (rd *reader) job(n *yaml.Node) {
 	const job = -1
-	fields := []string{"job", "goal", "leader", "check", "criteria", "frozen", "tasks"}
+	fields := []string{"job", "goal", "leader", "check", "criteria", "frozen", "decisions", "tasks"}
 	rd.fields(n, job, "the job", fields, func(key string, v *yaml.Node) {
 		at := place{job, key}
 		switch key {
@@ -220,6 +220,8 @@ func (rd *reader) job(n *yaml.Node) {
 			rd.criteria(at, v)
 		case "frozen":
 			rd.spec.Frozen = rd.paths(at, v)
+		case "decisions":
+			rd.decisions(at, v)
 		case "tasks":
 			rd.tasks(at, v)
 		}
@@ -410,6 +412,19 @@ func (rd *reader) paths(at place, n *yaml.Node) []string {
 		}
 	}
 	return out
+}
+
+// decisions reads a list of texts, and notes the line of each for what is wrong with it.
+func (rd *reader) decisions(at place, n *yaml.Node) {
+	if n.Kind != yaml.SequenceNode || len(n.Content) == 0 {
+		rd.bad(at, n.Line, `decisions has to be a list of what is settled already, even of one, each after "- " on a line of its own: add some, or take out decisions`)
+		return
+	}
+	for i, item := range n.Content {
+		one := place{at.task, domain.DecisionField(i)}
+		rd.lines[one] = item.Line
+		rd.spec.Decisions = append(rd.spec.Decisions, rd.textOf(one, "a decision", item))
+	}
 }
 
 // Place says where in a job's text mistakes are that Read cannot know of, in the same

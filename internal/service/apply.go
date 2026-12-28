@@ -231,7 +231,10 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 		return domain.Job{}, err
 	}
 	s.changed = true
-	s.checks.applied(job.ID, c.Env)
+	// An agent could have a check pass by what it finds on its own PATH.
+	if by.IsUser() || !job.Guarded() {
+		s.checks.applied(job.ID, c.Env)
+	}
 	if o.leader != 0 {
 		s.first[o.leader] = job.Charge(by)
 	}

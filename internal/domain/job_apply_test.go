@@ -109,7 +109,6 @@ func TestApplyingASpecAgain(t *testing.T) {
 		t.Errorf("the same again: %+v, %v", plan, err)
 	}
 	js.applies(export(), lead, false)
-	js.applies(export(), Party{}, false)
 	if after := js.List(); !reflect.DeepEqual(before, after) {
 		t.Errorf("the same again changed\n%+v to\n%+v", before, after)
 	}
@@ -158,6 +157,8 @@ func TestALeaderPlansItsJob(t *testing.T) {
 	unplanned := JobSpec{Name: "csv-export", Goal: "People can download any report", Leader: []string{"claude"}}
 	leader := js.applies(unplanned, Party{}, false).Leader
 	planned := export()
+	js.wontApply(`would change the check of the job "csv-export"`, planned, leader, false)
+	planned.Check = ""
 	j := js.applies(planned, leader, false)
 	if len(js.List()) != 1 || j.Leader != leader || len(j.Tasks) != 2 {
 		t.Errorf("got %+v", js.List())

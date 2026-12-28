@@ -109,7 +109,8 @@ Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`
 ### Applying it again
 
 As long as floe still has a job of that name, done or not, applying it updates it. Only you and
-its leader can do that.
+its leader can do that, and the leader only for the tasks: what the job is held to is
+[yours alone to change](#what-only-you-can-change).
 
 - Tasks that are new are added, and those that have yet to begin are changed. One with another
   `agent` or `worktree` gets a new agent. The one opened for it before stays open, and floe says where.
@@ -120,6 +121,7 @@ its leader can do that.
   gets its report: keep that one in the file as it is. The new task opens a job that was done again, and its leader hears again once all is done.
 - A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
   forgets it. The job's `check` or `criteria` stay too if the file has neither. If it has any, they take the place of all there were.
+  So it is with `frozen` and with `decisions`.
 - `leader` counts only while the job has none. If its leader's window has closed, the news is
   yours, until an agent takes the job over with `--lead`.
 - The same file twice changes nothing, but that a job whose tasks are all done is [checked](#checks) again.
@@ -144,6 +146,7 @@ The windows of its old agents stay open.
 | `check` | A shell command that has to pass once all tasks are done, for the job to be done: see [checks](#checks). Short for one of the `criteria`, so a job has either | The job is done once its tasks are |
 | `criteria` | What has to hold in the end, each below its name: see [criteria](#criteria) | Only the `check` counts, if there is one |
 | `frozen` | A list of paths that no task may change, such as `[e2e/**, Makefile]`: see [what a task may change](#what-a-task-may-change) | Nothing is frozen |
+| `decisions` | A list of what is settled already. Every agent of the job is told: see [decisions](#decisions) | Nothing is told as settled |
 | `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
 
 ## A task
@@ -285,13 +288,85 @@ worktree, which the agent can write to at any time.
 - A folder that cannot be read makes floe unable to tell, unless it is in one that the commit ignores.
 - The worktree has to stay a worktree of the repository that the job was begun in. If its `.git` is gone or
   leads elsewhere, floe cannot tell what changed, which goes back to the agent like a breach.
-- `frozen` stays when a file that is applied again leaves it out, as a leader that plans the tasks may. What a task
-  `touches` cannot change once it has begun.
+- `frozen` stays when a file that is applied again leaves it out, as a leader that plans the tasks may. [Only you](#what-only-you-can-change)
+  can change it. What a task `touches` cannot change once it has begun.
 - **A task that began before something was frozen** is held to that too, from the commit it began from, if its
   worktree had nothing uncommitted then. If it had, or it has no worktree, or git could not tell, floe
   cannot say what the task changed, and holds it to nothing: `floe job apply` names those tasks. To hold
   one to it, give it again in a clean worktree.
-- A task given with `floe task give` is held to nothing, unless it takes the place of one from the file.
+- **What is frozen follows the worktree**, not the job or the name of a task. For a task that is added in a
+  worktree where another task of the job works or did, also one that was dropped since, floe looks at two
+  things. What is frozen has to be as in the commit that the work there began from, whoever changed it: the
+  task is told which path and which commit, and puts it back. What the task `touches` counts only from where
+  the task itself began, so it is neither charged with the work of the task before it, nor told to undo it.
+  If floe does not know the first commit, the file is refused: give the task a branch of its own. If the task
+  that has the worktree has not begun, floe says to drop it first.
+- **A task given with `floe task give`** to an agent that works in such a worktree goes on there, whoever gives it
+  and whatever job it becomes part of, also once the job with `frozen` is done: it is held to what is frozen, from the
+  commit that the work there began from, and to the `touches` of the task there. `floe task give` says so at once,
+  with the paths. A task that is given again keeps its own `touches`, whoever gets it. floe finds the worktree by
+  the agent's task, or by the folder that the agent is in if the task there was dropped, which it knows of the
+  agents it recognises. An agent cannot give a task that is so limited to an agent without a
+  worktree: floe says to add it to the file, with a `worktree`. One that you give yourself to such an agent is
+  held to nothing.
+- **Two jobs in one worktree** are both held to what either froze there. `floe job apply`, `floe task give`,
+  `floe task show` and what floe types to the agent name the job that froze a path, if it is not the task's own.
+- This lasts as long as floe has the job. Once you drop it, nothing is frozen in its worktrees any more.
+
+## Decisions
+
+What you have decided already need not be asked or argued again. `decisions` lists it:
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+leader: claude --model opus
+decisions:
+  - The export is CSV, not Excel
+  - Dates are in UTC, also in file names
+  - "No new dependency: use encoding/csv"
+```
+
+floe tells them to each agent with its task, below the goal, and to the leader when it is opened, as
+settled and not to be reopened. `floe job show` prints them, and `floe task show` those of a task's job.
+There can be 40, each as long as a prompt may be. They are told as they are, and floe does not check that
+the work keeps to them: that is for the criteria.
+
+## What only you can change
+
+You decide once, before the work, what has to hold. Gates that the agents under them can rewrite are worth
+nothing, so three things of a job are yours alone to change once the job is there: its `criteria` or `check`,
+what is `frozen`, and its `decisions`.
+
+- **An agent that applies the job's file again**, its leader included, adds and changes tasks as ever. If its
+  file has other criteria, frozen paths or decisions than the job, or any where the job has none, floe refuses all
+  of the file and says which. A file that leaves them out, or has them as they are, is taken.
+- **You change them by applying the file yourself**: `floe job apply FILE` in a window without an agent, or
+  outside floe. floe goes by the window that the command is run in.
+- **A job that an agent begins** has what that agent wrote, and from then on no agent changes that either. `floe
+  job show` says who last set each, as `Set by the user` and `Set by an agent`, and `--json` has it as `set_by`.
+  What you apply is yours from then on, also if an agent wrote it and you change nothing. floe goes by the window
+  that a command is run from, so `Set by the user` means from a window without an agent or from outside floe,
+  and no more than that: see the end of this section.
+- **No agent can drop a job** of which you set any of the three, as it could begin the job again with less. Its
+  leader can still drop tasks. A job from before floe kept who set what shows no author, and is guarded as yours is.
+- **The checks of such a job run with your environment**, the one of your last apply, also after an agent
+  has applied the file since. Its `PATH` could have another `make`.
+
+The tasks are the leader's to plan, and so are a task's own `check` and `touches`: it can drop a task and add
+it under another name with other ones. What you want to hold whatever the tasks are belongs in `criteria` and `frozen`:
+what is frozen in a worktree has to stay as it was when the work there began, under whatever name a task comes to it.
+
+This keeps an agent from weakening a gate in passing. It does not hold against one that sets out to deceive:
+agents run as you, so one can run floe as if from outside its window, or type the command into a shell of yours.
+floe then takes it for you, and shows what it set as `Set by the user`. Nor does this hold:
+
+- **A branch made from one where something frozen was changed.** floe tells what is frozen against the commit
+  that the work in a worktree began from, not against one of the job. A task that is added on a new branch which
+  was made from the branch of a task that changed a frozen file begins with that change, and is not charged with
+  it. Read what a job's criteria say of the merged work, not of a task: a criterion's check runs in the job's
+  folder.
+- **After floe was started again**, the window of a job's leader counts as yours until its agent runs again.
 
 ## Checks
 
@@ -310,7 +385,7 @@ A check passes if it exits with 0.
 Without a leader, the news is yours: the status bar says `1 check failed` for a job, and the Jobs tab of `ctrl+b w`
 and `floe job show` have the output.
 
-Checks run with `sh -c` and the environment of whoever last applied the job, but in no window: there is no
+Checks run with `sh -c` and the environment of whoever last applied the job, or [of you](#what-only-you-can-change) if you set what it is held to, but in no window: there is no
 terminal, nothing to read on standard input, and no `FLOE_PANE`. floe keeps that environment only in memory, so
 once it was restarted they get that of its server. A check is ended after
 30 minutes, when its task or job is dropped, and when floe stops. In that last case it runs again once floe is back.
@@ -387,5 +462,5 @@ line 7: the task "button" comes after "apo", which is no task in this file: corr
 ```
 
 Fields it does not know, a field or a task that is there twice, tasks that wait for each
-other, `frozen` or `touches` without a worktree for the task or outside git, YAML's anchors and types (`*name`, `!type`), more than one document and files over
+other, `decisions` that are no list of texts, `frozen` or `touches` without a worktree for the task or outside git, YAML's anchors and types (`*name`, `!type`), more than one document and files over
 1 MiB are all mistakes. If the YAML itself cannot be read, only the first is named.

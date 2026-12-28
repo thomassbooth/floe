@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"slices"
@@ -34,6 +35,8 @@ type TreeRequest struct {
 	Dir  string
 	// Commit is the one to compare with, for TreeChanges.
 	Commit string
+	// First is an earlier commit to compare with as well, or "".
+	First string
 	// Repo is the folder of the job, whose repository Dir has to be a checkout of, or "".
 	Repo string
 }
@@ -61,6 +64,8 @@ type TreeResult struct {
 	// with slashes: committed since, uncommitted and untracked alike, but for what git
 	// ignores.
 	Paths []string
+	// FirstPaths are those that differ from the request's First.
+	FirstPaths []string
 	// Err is why git could not tell, or "".
 	Err string
 }
@@ -72,6 +77,41 @@ type Scope struct {
 	// Touches are globs for all that the task may change, or none if it may change
 	// anything that is not frozen.
 	Touches []string
+	// Others are the globs of Frozen that not the task's own job froze, by the job that
+	// did: one that has or had a task in its worktree.
+	Others []Freeze
+}
+
+// Freeze is what a job has frozen in a worktree.
+type Freeze struct {
+	// Job is what the job is called.
+	Job   string
+	Globs []string
+}
+
+// frozenBy says in words who froze a path, if that is not the task's own job.
+func (s Scope) frozenBy(p string) string {
+	for _, o := range s.Others {
+		if matchesAny(o.Globs, p) {
+			return fmt.Sprintf(" by the job %q", o.Job)
+		}
+	}
+	return ""
+}
+
+// FrozenText lists what is frozen, and says of each glob of another job whose it is.
+func (s Scope) FrozenText() string {
+	var out []string
+	for _, glob := range s.Frozen {
+		by := ""
+		for _, o := range s.Others {
+			if slices.Contains(o.Globs, glob) {
+				by = fmt.Sprintf(" (by the job %q, which has a task in this worktree or had)", o.Job)
+			}
+		}
+		out = append(out, glob+by)
+	}
+	return strings.Join(out, ", ")
 }
 
 // Limits reports whether there is anything that the task may not change.
@@ -87,11 +127,36 @@ func (s Scope) Breach(changed, links []string) string {
 		case slices.Contains(links, p):
 			lines = append(lines, p+" (a link to a folder, which floe does not look behind)")
 		case matchesAny(s.Frozen, p):
-			lines = append(lines, p+" (frozen)")
+			lines = append(lines, p+" (frozen"+s.frozenBy(p)+")")
 		case len(s.Touches) > 0 && !matchesAny(s.Touches, p):
 			lines = append(lines, p+" (not in its touches)")
 		}
 	}
+	return breaches(lines)
+}
+
+// BreachSince is Breach for a task in a worktree where another worked before it. changed
+// is what differs from the commit that the task began from, and before what differs from
+// first, the commit that the work there began from. What is frozen may not differ from
+// first, whoever changed it. Of the rest only that counts which the task changed itself,
+// and not what it put back as it first was.
+func (s Scope) BreachSince(changed, links, before []string, first string) string {
+	var lines []string
+	for _, p := range before {
+		own := slices.Contains(changed, p)
+		switch {
+		case matchesAny(s.Frozen, p):
+			lines = append(lines, fmt.Sprintf("%s (frozen%s: it has to be as in the commit %s, which the work in this worktree began from)", p, s.frozenBy(p), shortCommit(first)))
+		case own && slices.Contains(links, p):
+			lines = append(lines, p+" (a link to a folder, which floe does not look behind)")
+		case own && len(s.Touches) > 0 && !matchesAny(s.Touches, p):
+			lines = append(lines, p+" (not in its touches)")
+		}
+	}
+	return breaches(lines)
+}
+
+func breaches(lines []string) string {
 	if more := len(lines) - maxBreaches; more > 0 {
 		lines = append(lines[:maxBreaches], fmt.Sprintf("and %d more", more))
 	}
@@ -172,13 +237,70 @@ func globsMistake(whose string, globs []string) string {
 	return ""
 }
 
+// TreeBase is the commit that the work in a worktree began from.
+type TreeBase struct {
+	// Worktree is the branch, and Dir the folder that it is checked out in.
+	Worktree, Dir string
+	Base          string
+}
+
 // Scope returns what a task may change.
-func (js *Jobs) Scope(t Task) Scope {
-	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })
-	if i < 0 {
-		return Scope{Touches: t.Touches}
+func (js *Jobs) Scope(t Task) Scope { return ScopeIn(t, js.List()) }
+
+// ScopeIn is what a task may change, among all jobs. What a job has frozen holds for its
+// tasks, and for every task of another job that works in a worktree which a task of it
+// has or had: what is frozen follows the worktree.
+func ScopeIn(t Task, jobs []Job) Scope {
+	scope := Scope{Touches: t.Touches}
+	for _, j := range jobs {
+		if len(j.Frozen) == 0 || j.ID != t.Job && !j.worksIn(t.Worktree, t.Dir) {
+			continue
+		}
+		var added []string
+		for _, glob := range j.Frozen {
+			if !slices.Contains(scope.Frozen, glob) {
+				scope.Frozen, added = append(scope.Frozen, glob), append(added, glob)
+			}
+		}
+		if j.ID != t.Job && len(added) > 0 {
+			scope.Others = append(scope.Others, Freeze{Job: j.Title(), Globs: added})
+		}
 	}
-	return Scope{Frozen: js.jobs[i].Frozen, Touches: t.Touches}
+	return scope
+}
+
+// worksIn reports whether a task of the job works in a worktree, or one that was dropped did.
+func (j Job) worksIn(worktree, dir string) bool {
+	if worktree == "" || dir == "" {
+		return false
+	}
+	return slices.ContainsFunc(j.Tasks, func(o Task) bool { return o.Worktree == worktree && o.Dir == dir }) ||
+		slices.ContainsFunc(j.Bases, func(b TreeBase) bool { return b.Worktree == worktree && b.Dir == dir })
+}
+
+// first is the commit that the work in the task's worktree began from, as far as floe knows.
+func (t Task) first() string { return cmp.Or(t.First, t.Base) }
+
+// footing is the commit that the work began from in a worktree of the job to which a
+// task comes, if another task of the job works there or did: what is frozen is told
+// against that, or a change to it would be gone with a task under a new name. by is the
+// task that works there if floe has no commit of it, and so cannot tell.
+func (js *Jobs) footing(job Job, name, worktree string) (first string, by *Task) {
+	for _, o := range slices.Backward(job.Tasks) {
+		if o.Name == name || o.Worktree != worktree {
+			continue
+		}
+		if o.first() != "" {
+			return o.first(), nil
+		}
+		by = &o
+	}
+	for _, b := range slices.Backward(job.Bases) {
+		if b.Worktree == worktree {
+			return b.Base, nil
+		}
+	}
+	return "", by
 }
 
 // scoped reports whether floe can and has to look at what a task changed before it is done.
@@ -193,10 +315,18 @@ func (js *Jobs) BaseRequest(t Task) TreeRequest {
 	return TreeRequest{ID: js.newCheck(), Kind: TreeHead, Dir: t.Dir, Repo: js.repo(t)}
 }
 
-// repo is the folder of the job of a task.
+// repo is the folder of the job of a task, or of the job whose worktree a task that was
+// given by hand works in.
 func (js *Jobs) repo(t Task) string {
-	j, _ := js.Job(t.Job)
-	return j.Dir
+	if j, _ := js.Job(t.Job); j.Dir != "" {
+		return j.Dir
+	}
+	for _, j := range slices.Backward(js.List()) {
+		if j.Dir != "" && j.worksIn(t.Worktree, t.Dir) {
+			return j.Dir
+		}
+	}
+	return ""
 }
 
 // Ground takes what git says of the worktree of a task that is about to be handed to its
@@ -262,7 +392,11 @@ func (js *Jobs) ToScope() []TreeRequest {
 	var out []TreeRequest
 	for _, t := range js.tasks {
 		if t.State == TaskChecking && t.Scoping {
-			out = append(out, TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: js.repo(t)})
+			r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: js.repo(t)}
+			if t.First != t.Base {
+				r.First = t.First
+			}
+			out = append(out, r)
 		}
 	}
 	return out
@@ -282,7 +416,7 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 	} else if treeBranch(r.Branch) != t.Worktree {
 		// What is merged is the branch, whatever is checked out and so on disk.
 		failure.How, failure.Output = offBranch, fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))
-	} else if breach := js.Scope(*t).Breach(r.Paths, r.Links); breach != "" {
+	} else if breach := js.breach(*t, r); breach != "" {
 		failure.How, failure.Output = "as it changed what it may not", breach
 	} else {
 		t.Scoping = false
@@ -296,6 +430,14 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 	}
 	js.failed(t, failure.clean(), now)
 	return true
+}
+
+// breach says what a task changed that it may not.
+func (js *Jobs) breach(t Task, r TreeResult) string {
+	if t.First == "" || t.First == t.Base {
+		return js.Scope(t).Breach(r.Paths, r.Links)
+	}
+	return js.Scope(t).BreachSince(r.Paths, r.Links, r.FirstPaths, t.First)
 }
 
 // failed has a task that is not done after all be tried again, or stop.
@@ -331,15 +473,20 @@ Put that right and say again that the task is finished, and floe looks again. %s
 	var may strings.Builder
 	scope := js.Scope(t)
 	if len(scope.Frozen) > 0 {
-		fmt.Fprintf(&may, "Frozen for all of the job: %s\n", strings.Join(scope.Frozen, ", "))
+		fmt.Fprintf(&may, "Frozen for all of the job: %s\n", scope.FrozenText())
 	}
 	if len(scope.Touches) > 0 {
 		fmt.Fprintf(&may, "This task touches only: %s\n", strings.Join(scope.Touches, ", "))
 	}
+	back := "Put these back as they were in that commit"
+	if t.First != "" && t.First != t.Base {
+		// Another task worked here before, and what it did is not this one's to undo.
+		back = fmt.Sprintf("Put what is frozen back as it was in the commit %s, whoever changed it, and the rest as it was in the commit that your task began from", shortCommit(t.First))
+	}
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree since the commit %s that it began from, committed or not:
 > %s
-%sPut these back as they were in that commit, and remove those that are new: on disk, and in a new commit if you committed them. Then say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, shortCommit(t.Base), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), may.String(), left, endings)
+%s%s, and remove those that are new: on disk, and in a new commit if you committed them. Then say again that the task is finished, and floe looks again. %s
+%s`, t.Name, t.Failure.How, shortCommit(t.Base), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), may.String(), back, left, endings)
 }
 
 func shortCommit(commit string) string {

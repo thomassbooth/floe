@@ -310,7 +310,7 @@ func TestATaskThatIsHeldToNothingBeginsWhateverItsWorktreeIsLike(t *testing.T) {
 	js.Begin(api.ID, js.tick())
 	spec := export()
 	spec.Frozen, spec.Tasks[0].Worktree = []string{"e2e"}, "csv-button"
-	if j := js.applies(spec, lead, false); !slices.Equal(j.Unheld(), []string{"api"}) {
+	if j := js.applies(spec, Party{}, false); !slices.Equal(j.Unheld(), []string{"api"}) {
 		t.Fatalf("not held are %q", j.Unheld())
 	}
 	if got := js.says(api.Agent.Pane, "done"); got.Scoping {
@@ -330,11 +330,11 @@ func TestWhatIsFrozenLaterHoldsForATaskThatBeganInACleanWorktree(t *testing.T) {
 	}
 	spec := export()
 	spec.Frozen, spec.Tasks[0].Worktree = []string{"e2e"}, "csv-button"
-	if plan, err := js.Plan(spec, lead, false); err != nil || !plan.Refrozen || !plan.Changes() {
+	if plan, err := js.Plan(spec, Party{}, false); err != nil || !plan.Refrozen || !plan.Changes() {
 		t.Fatalf("plan %+v: %v", plan, err)
 	}
 	js.checked(red)
-	if j := js.applies(spec, lead, false); len(j.Unheld()) != 0 {
+	if j := js.applies(spec, Party{}, false); len(j.Unheld()) != 0 {
 		t.Fatalf("not held are %q", j.Unheld())
 	}
 	if got := js.says(api.Agent.Pane, "done"); !got.Scoping {
