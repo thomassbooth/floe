@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -754,5 +755,39 @@ func TestGitSaysWhatDiffersFromTheCommitThatTheWorkBeganFromToo(t *testing.T) {
 	g.Start(domain.TreeRequest{ID: 3, Kind: domain.TreeChanges, Dir: dir, Commit: began, First: "0000000000000000000000000000000000000000"})
 	if got := take(t, g); got.Err == "" {
 		t.Fatalf("with a commit that is not there: %+v", got)
+	}
+}
+
+func TestGitSaysWhatDiffersFromCommitsThatMayBeMergedIn(t *testing.T) {
+	dir, base := project(t)
+	run(t, dir, "checkout", "-q", "-b", "csv-api")
+	write(t, dir, "api/handler.go", "package api\n")
+	if err := os.Remove(filepath.Join(dir, "Makefile")); err != nil {
+		t.Fatal(err)
+	}
+	tip := commit(t, dir, "the endpoint")
+	run(t, dir, "checkout", "-q", "main")
+	run(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "-m", "merge", "csv-api")
+	write(t, dir, "web/button.js", "button\n")
+	g := NewGit()
+	defer g.Close()
+	gone := "0000000000000000000000000000000000000000"
+	ask := func(id domain.CheckID) domain.TreeResult {
+		g.Start(domain.TreeRequest{ID: id, Kind: domain.TreeChanges, Dir: dir, Commit: base, Merged: []string{gone, tip}})
+		return take(t, g)
+	}
+	// What the other commit has, and what it deleted, is as in it. One that is not there
+	// is left out.
+	got := ask(1)
+	want := []domain.TreeMerged{{Commit: tip, Paths: []string{"web/button.js"}}}
+	if got.Err != "" || !slices.Equal(got.Paths, []string{"Makefile", "api/handler.go", "web/button.js"}) || !reflect.DeepEqual(got.Merged, want) {
+		t.Fatalf("got %+v", got)
+	}
+	// Changed since on disk alone, or put back where the other deleted it, it is not.
+	write(t, dir, "api/handler.go", "package api // and more\n")
+	write(t, dir, "Makefile", "all:\n")
+	want[0].Paths = []string{"Makefile", "api/handler.go", "web/button.js"}
+	if got := ask(2); !reflect.DeepEqual(got.Merged, want) {
+		t.Fatalf("once changed: %+v", got)
 	}
 }

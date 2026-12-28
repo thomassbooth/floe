@@ -273,7 +273,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 }
 
 func (t *Task) to(state TaskState, report string, now time.Time) {
-	t.State, t.Report, t.Since = state, report, now
+	t.State, t.Report, t.Since, t.Tip = state, report, now, ""
 	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
 }
 

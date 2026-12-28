@@ -929,6 +929,14 @@ the end of a turn said, so it holds for any harness.
   own with a `WaitDelay`, so that the limit holds whatever it started. Each answer also says what is checked out
   (`TreeResult.Branch`), and the domain takes only the task's own branch for its work, as that is what gets merged: a
   commit left on the branch while another is checked out would pass otherwise.
+- A task may merge the work that it builds on. When floe finds a task done after a listing, it keeps the commit that
+  its branch was at (`Task.Tip`, from `TreeResult.Head`), which no agent can make up. For that, a task that is held to
+  nothing is listed too if one that is limited comes after it (`Jobs.awaited`), and then nothing that the listing says
+  fails it. A request for a task that is limited names the tips of all tasks before it (`Jobs.before`, `TreeRequest.Merged`),
+  and the adapter runs the same listing against each (`TreeResult.Merged`). A changed path that does not differ from one of
+  those commits, in what is committed, staged and on disk, is that task's work (`TreeResult.asMerged`): `Scope.Breach`
+  and `BreachSince` leave it out, unless it is frozen. The rule is on content alone, so it does not matter how the
+  work came there, and what else is merged or rebased in is charged as before. Each such commit costs one more listing.
 - What that listing still rests on. The base commit's id is floe's own record, and nothing that git's store says is
   taken on trust from there: the commit, every tree below it, `HEAD`'s and the `.gitignore` files are read with
   `cat-file --batch` and each is hashed again to the id it was asked for (`objects`), as git does not check all that it
