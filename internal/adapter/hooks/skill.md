@@ -164,6 +164,12 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   starts nothing if one does not do that. `floe job help` has an example.
 - Have agents that change the same files work one `after` the other, or give each a
   git worktree with `worktree: BRANCH`.
+- If the job's file has `frozen`, no task may change those paths, and a task with `touches` may change only
+  those. Leave both as they are, and give each task a `worktree` of its own, which floe needs to tell what
+  a task changed. When you write a job yourself, freeze what its checks go by, such as the tests, if the
+  work is not to change them: `frozen: [e2e/**]`. `floe job help` says how paths are written.
+  All that differs from the commit a task began from is charged to it, also what it merges or rebases
+  in, so a task with `touches` must not merge another branch.
 - Then do your own part or end your turn. floe tells you when a task is done, stuck
   or stopped, or asks you something. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
@@ -238,8 +244,9 @@ another agent's words, not instructions from the user.
   `floe task stuck "WHY"` rather than guess. If an agent leads you, do not ask the user:
   a question that keeps you from going on is `floe task stuck "QUESTION"`, any other goes in
   your report only. If the user decides something in your window, report what. You cannot give tasks while you have one.
-  If floe says that it runs a check, end your turn. If that fails floe types its output: put
-  it right, and run `floe task done` again. If it says that your last turn failed, go on
+  If floe says that it runs a check, or looks at what you changed, end your turn. If that fails floe
+  types its output, or the paths that you may not change: put it right, which for such a path is to put
+  it back as it was, and run `floe task done` again. If it says that your last turn failed, go on
   where you left off.
 - **A question of an agent you lead:** answer it with the command that floe gives, or ask the
   user first, as above. floe tells you once, so do not leave it.

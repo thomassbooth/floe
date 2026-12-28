@@ -35,6 +35,7 @@ Commands:
         longer in FILE stay. One that has begun cannot change, and what is
         done never runs again: to run it all again, drop the job first.
         If all tasks are done, the job's checks run again.
+        With frozen or touches it has to be in a git repository.
         A check with "before: fails" or "before: passes" is run first, in
         this folder: if it does not do that, nothing is started.
         --lead also takes over a job whose leader's window has closed.
@@ -73,6 +74,7 @@ A job file is YAML:
       check: go test ./api/...     # optional: has to pass for it to be done
       retry: 3                     # optional: how often to try again
       worktree: csv-api            # optional: a branch, for a git worktree
+      touches: [api/**, go.mod]    # optional: all that it may change there
     button:
       agent: claude --model opus
       after: [api]                 # optional: tasks to be done first
@@ -88,6 +90,13 @@ criteria say what has to hold in the end, each with a check of its own:
       says: GET /export returns the report as CSV
       check: go test ./api/... -run Export
       before: fails                # optional: fails or passes, before the work
+
+"frozen: [e2e/**, Makefile]" for the job names what no task may change. When
+an agent says that its task is done, floe looks first at what changed in the
+task's worktree since it began, committed or not, and the agent has to put
+back what is frozen or not in its touches before the task's check runs.
+Each task needs a worktree of its own for that. * and ? stay in one
+folder, ** stands for any number of them, and a folder is all in it.
 
 All of the format is in
 https://github.com/thomassbooth/floe/blob/main/docs/jobs.md
@@ -131,6 +140,7 @@ type jobJSON struct {
 	Check        string          `json:"check,omitempty"`
 	CheckFailure *checkFailure   `json:"check_failure,omitempty"`
 	Criteria     []criterionJSON `json:"criteria,omitempty"`
+	Frozen       []string        `json:"frozen,omitempty"`
 	Dir          string          `json:"dir,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
@@ -153,7 +163,7 @@ type criterionJSON struct {
 func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 	out := jobJSON{
 		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
-		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{},
+		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen,
 	}
 	for _, c := range j.Criteria {
 		if c.Name == "" {
@@ -245,6 +255,9 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		if c.Name == "" {
 			fmt.Fprintf(w, "Check: %s\n", c.Check)
 		}
+	}
+	if len(j.Frozen) > 0 {
+		fmt.Fprintf(w, "Frozen: %s\n", strings.Join(j.Frozen, ", "))
 	}
 	if j.Goal != "" {
 		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)

@@ -82,7 +82,7 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 		if got.State != TaskWorking || !got.Untold || got.TriesLeft() != left || got.Report != "" {
 			t.Fatalf("with %d left: %+v", left, got)
 		}
-		says := got.Setback()
+		says := js.Setback(got)
 		want := "You have 2 tries left."
 		if left == 1 {
 			want = "This is the last try"

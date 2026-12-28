@@ -143,6 +143,7 @@ The windows of its old agents stay open.
 | `leader` | The [command](#commands) that starts an agent to lead the job: it decides on tasks, helps those that are stuck and judges whether the goal is met | No agent is started to lead, and news goes to you |
 | `check` | A shell command that has to pass once all tasks are done, for the job to be done: see [checks](#checks). Short for one of the `criteria`, so a job has either | The job is done once its tasks are |
 | `criteria` | What has to hold in the end, each below its name: see [criteria](#criteria) | Only the `check` counts, if there is one |
+| `frozen` | A list of paths that no task may change, such as `[e2e/**, Makefile]`: see [what a task may change](#what-a-task-may-change) | Nothing is frozen |
 | `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
 
 ## A task
@@ -153,8 +154,9 @@ The windows of its old agents stay open.
 | `prompt` | What the agent is to do | Required |
 | `after` | A list of the tasks that have to be done first, such as `[api, button]` | The task waits for none |
 | `check` | A shell command that has to pass before the task counts as done: see [checks](#checks) | The agent's word is enough |
-| `retry` | How often to try again if the task's check or a turn of its agent fails, both together, or `0` for never: see [turns that fail](#turns-that-fail) | `3` |
+| `retry` | How often to try again if the task's check or a turn of its agent fails, or it changed what it may not, all together, or `0` for never: see [turns that fail](#turns-that-fail) | `3` |
 | `worktree` | A branch, to work in a git worktree of its own | The task is done in the job's folder |
+| `touches` | A list of paths, which are all that the task may change: see [what a task may change](#what-a-task-may-change) | It may change all that is not `frozen` |
 
 ## Criteria
 
@@ -199,11 +201,103 @@ Once all tasks are done floe runs the checks, in the order of the file, and all 
 has each criterion with how its check went, and what those that failed printed. The job is done once all have passed. One without a
 check is told to the leader along with the goal, to judge. Without a leader that is yours to do.
 
+## What a task may change
+
+A check can be made to pass by changing what it tests with. `frozen` names what no agent is to change, and
+`touches` all that one task is to:
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+frozen: [e2e/**, "**/*_test.go", Makefile]
+tasks:
+  api:
+    agent: codex
+    prompt: Add GET /export to the API
+    worktree: csv-api
+    touches: [api/**, go.mod, go.sum]
+    check: make test
+  docs:
+    agent: claude
+    prompt: Say in the handbook how to export a report
+    worktree: csv-docs
+```
+
+When an agent says that its task is done, floe first looks at what changed in the task's worktree since the
+agent was given the task: what was committed since, what is staged, what is on disk, and files that are new.
+If any of that is frozen, or not among what the task touches, the task is not done. floe types the paths to
+the agent as it does the output of a check that failed, and that takes one of the tries that `retry` allows. The
+agent puts them back as they were, says again that it is done, and floe looks again. Only once nothing is
+left does the task's check run, or is the task done if it has none. Once the check has passed floe looks once
+more, as the check itself can change files, such as one that formats or generates code, and so can the agent
+while it runs. The task is `checking` all the while, and
+`floe task show` and `floe job show` say how it last failed, as for a check.
+
+A path counts unless it is as it was in the commit that the task began from in all three: in the commit that is
+checked out now, in what is staged, and on disk. So a change that was committed counts until a later commit
+puts the file back, also if the file on disk is as before, and a file that a commit deleted counts though
+a copy of it lies there. One that was changed and put back, committed too, does not count.
+
+floe does not take the worktree's word for it. It reads the two commits and itself walks the files in the
+task's folder, byte for byte, and does not go by what the worktree's index or git settings say of them or of
+where they are, as the agent can change those.
+
+**What frozen holds for, and what not.** floe looks twice: before the check and after it. So `frozen` holds for
+what is in the worktree at those two moments, and for what the task's branch has. It does not hold while the
+check runs: a program that the agent left running can change a frozen file for the time of the check and put
+it back before floe looks again, and floe does not see that. The check reads the files in the agent's own
+worktree, which the agent can write to at any time.
+
+- **Paths** are from the root of the worktree, with `/`. `*` and `?` stand for any characters and for one, within
+  a folder, and `[a-z]` for one of those. `**` between slashes stands for any number of folders, also none:
+  `**/*_test.go` is every such file, and `*_test.go` only those at the root. A path that is a folder is all in
+  it, so `e2e`, `e2e/` and `e2e/**` are the same. There is no `!` for exceptions. Put one that starts with `*`
+  in quotes, as YAML takes that for something else.
+- **A task needs a `worktree` of its own** in a file with `frozen`, and if it has `touches`: floe can only tell
+  what a task changed where nobody else works. Two such tasks cannot share one, and the job has to be in a git repository.
+- **The worktree has to be on the task's branch**, the one that `worktree` names, both when the agent is given
+  the task and when it says that it is done: that branch is what gets merged, so floe goes by what it has.
+  With another branch checked out there, or a commit by itself, the task is not done, and the agent is
+  told to check its branch out again.
+- **What a task merges in is charged to it.** All that differs from the commit it began from counts, whoever
+  wrote it: also what comes with a merge of another branch or a rebase onto one. So a task with `touches`
+  must not merge another task's branch, and one in a job with `frozen` none that changed what is frozen. Have
+  a task that builds on another's work begin from a branch that has it already.
+- **The worktree has to be clean** when the agent is given the task, as floe notes its commit then. If files there are
+  changed or new, the task stops instead, and its leader hears which, or you. Commit them or take them
+  out, and give the task again.
+- **What the commit ignores does not count**, such as what a build leaves behind: new files that the `.gitignore`
+  files ignore as they were in the commit that the task began from. A rule that was added since hides
+  nothing, in a `.gitignore` or elsewhere, so what the agent has git ignore still counts. Nor do your own
+  rules outside the worktree, such as a global one for `.DS_Store`. A file that git tracks counts whatever ignores it.
+- **Files are compared as they are on disk.** Where git changes them on the way, with line endings that it
+  converts or a filter such as that of Git LFS, they differ from the commit, and count as changed.
+- **No new link to a folder.** floe follows no link, so a path that is now a link to a folder, new or pointing
+  elsewhere than before, is never allowed, whatever `touches` says: nobody looked at what is behind it. A file
+  of the commit that is now behind such a link counts as changed.
+- **Not in a sparse checkout.** Every file that the commit has and the folder lacks counts as changed, so a
+  task with a scope cannot begin in a worktree that has only some of its files checked out.
+- A repository inside the worktree hides nothing, nor does a folder named `.git` further down: all files in
+  them count as new ones.
+- **A submodule** has to be as the commit has it: its folder empty, as before it is fetched, or a checkout of
+  the commit that is checked in with nothing changed in it, which floe looks at as it does the worktree. A file
+  in one that is not fetched counts as new, and a change in one that is counts under its path.
+- A folder that cannot be read makes floe unable to tell, unless it is in one that the commit ignores.
+- The worktree has to stay a worktree of the repository that the job was begun in. If its `.git` is gone or
+  leads elsewhere, floe cannot tell what changed, which goes back to the agent like a breach.
+- `frozen` stays when a file that is applied again leaves it out, as a leader that plans the tasks may. What a task
+  `touches` cannot change once it has begun.
+- **A task that began before something was frozen** is held to that too, from the commit it began from, if its
+  worktree had nothing uncommitted then. If it had, or it has no worktree, or git could not tell, floe
+  cannot say what the task changed, and holds it to nothing: `floe job apply` names those tasks. To hold
+  one to it, give it again in a clean worktree.
+- A task given with `floe task give` is held to nothing, unless it takes the place of one from the file.
+
 ## Checks
 
 A check passes if it exits with 0.
 
-- **Of a task:** when the agent says that its task is done, floe runs the check in the task's
+- **Of a task:** when the agent says that its task is done, and has changed nothing that [it may not](#what-a-task-may-change), floe runs the check in the task's
   folder, which is its worktree if it has one. If it passes the task is done, and what comes after it starts. If it
   fails, floe types the exit code and the end of the output to the agent, which goes on in the same
   conversation and says again that it is done. If it fails more often than `retry` allows, the task stops, and the
@@ -241,7 +335,7 @@ it left off, in the same conversation:
 
 Up to a fifth more is added to a wait, or up to a minute for a limit, so that several agents do not all come back at once.
 
-Each failed turn and each failed check takes one of the tries that `retry` allows. Once they are used up the task stops, and only then
+Each failed turn and each failed check takes one of the tries that `retry` allows, and so does each time that a task changed what it may not. Once they are used up the task stops, and only then
 the leader hears of it: how often it was tried, and why it failed last.
 
 Until then its agent shows as at work, so nothing calls you for a failure that floe is dealing with. The task is
@@ -293,5 +387,5 @@ line 7: the task "button" comes after "apo", which is no task in this file: corr
 ```
 
 Fields it does not know, a field or a task that is there twice, tasks that wait for each
-other, YAML's anchors and types (`*name`, `!type`), more than one document and files over
+other, `frozen` or `touches` without a worktree for the task or outside git, YAML's anchors and types (`*name`, `!type`), more than one document and files over
 1 MiB are all mistakes. If the YAML itself cannot be read, only the first is named.

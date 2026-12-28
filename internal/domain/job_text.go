@@ -44,6 +44,16 @@ func (js *Jobs) Brief(t Task) string {
 		}
 		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.Name, quoted(first.Report, "floe task show "+shellQuote(first.Name)))
 	}
+	if scope := js.Scope(t); t.Worktree != "" && scope.Limits() {
+		b.WriteString("\nOnce you say that it is finished, floe looks at what changed in your worktree since now, committed or not.")
+		if len(scope.Frozen) > 0 {
+			fmt.Fprintf(&b, " These are frozen, so leave them as they are: %s.", strings.Join(scope.Frozen, ", "))
+		}
+		if len(scope.Touches) > 0 {
+			fmt.Fprintf(&b, " Change only: %s.", strings.Join(scope.Touches, ", "))
+		}
+		b.WriteString("\n")
+	}
 	if t.Check != "" {
 		fmt.Fprintf(&b, "\nOnce you say that it is finished, floe runs this check, which has to pass:\n%s\n", t.Check)
 	}
@@ -82,6 +92,9 @@ func (f CheckFailure) said() string { return "its check failed, " + f.How }
 
 // printed has the end of what a check that failed printed, marked as not floe's words.
 func (f CheckFailure) printed() string {
+	if f.Scope && f.Output != "" {
+		return "> " + strings.ReplaceAll(f.Output, "\n", "\n> ") + "\n"
+	}
 	if f.Output == "" {
 		return "It printed nothing.\n"
 	}
@@ -89,10 +102,13 @@ func (f CheckFailure) printed() string {
 }
 
 // Setback is what floe types into an agent whose task is not done, as its check failed.
-func (t Task) Setback() string {
+func (js *Jobs) Setback(t Task) string {
 	left := fmt.Sprintf("You have %d tries left.", t.TriesLeft())
 	if t.TriesLeft() == 1 {
 		left = "This is the last try: if the check fails again, the task stops."
+	}
+	if t.Failure.Scope {
+		return js.scopeSetback(t, left)
 	}
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. The check is:
 %s
@@ -102,9 +118,9 @@ Put that right and say again that the task is finished, and floe runs the check 
 }
 
 // Resumption is what floe types into an agent that is to go on after a turn that failed.
-func (t Task) Resumption() string {
+func (js *Jobs) Resumption(t Task) string {
 	if t.Untold {
-		return t.Setback()
+		return js.Setback(t)
 	}
 	return fmt.Sprintf("[floe] Your last turn failed before your task %q was finished. Go on with it where you left off; floe task show %s prints it.\n%s",
 		t.Name, shellQuote(t.Name), endings)

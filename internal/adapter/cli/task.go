@@ -39,7 +39,8 @@ Commands:
         say that this window's agent has done its task, and what whoever
         goes on from it needs to know. That is the task it was last given:
         --task names an older one that was stuck or stopped. If the task has
-        a check, floe runs it now, and tells the agent if it fails
+        a check, floe runs it now, and tells the agent if it fails. If its
+        job file says what it may change, floe looks at that first
   stuck WHY [--task TASK]
         say that this window's agent cannot go on with its task, and why
   list [--json]
@@ -189,6 +190,14 @@ func (a *App) endTask(called string, state domain.TaskState, args []string) erro
 		if err != nil {
 			return err
 		}
+		if t.State == domain.TaskChecking && t.Scoping {
+			then := ""
+			if t.Check != "" {
+				then = " and its check passes"
+			}
+			fmt.Printf("floe now looks at what the %s %q changed. End your turn: the %s is done if all of that may change%s, and if not floe tells you here.\n", called, t.Name, called, then)
+			return nil
+		}
 		if t.State == domain.TaskChecking {
 			fmt.Printf("floe now runs the check of the %s %q. End your turn: the %s is done if that passes, and if not floe tells you here.\n", called, t.Name, called)
 			return nil
@@ -219,6 +228,9 @@ type taskJSON struct {
 	Check    string `json:"check,omitempty"`
 	Retry    *int   `json:"retry,omitempty"`
 	Worktree string `json:"worktree,omitempty"`
+	// Touches are the paths that it may change, and Base the commit that it began from.
+	Touches []string `json:"touches,omitempty"`
+	Base    string   `json:"base,omitempty"`
 	// Tries is how often it failed, and CheckFailure how its check did last, if it has
 	// not passed since.
 	Tries        int           `json:"tries,omitempty"`
@@ -229,16 +241,19 @@ type taskJSON struct {
 	RetryAt     *time.Time `json:"retry_at,omitempty"`
 }
 
+// checkFailure has Scope set if no command failed, and Output has the paths that the
+// task may not change.
 type checkFailure struct {
 	How    string `json:"how"`
 	Output string `json:"output"`
+	Scope  bool   `json:"scope,omitempty"`
 }
 
 func toCheckFailure(f domain.CheckFailure) *checkFailure {
 	if !f.Failed() {
 		return nil
 	}
-	return &checkFailure{How: f.How, Output: f.Output}
+	return &checkFailure{How: f.How, Output: f.Output, Scope: f.Scope}
 }
 
 // jobTask is a task with the job it is part of.
@@ -264,7 +279,7 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 		ID: int(t.ID), Job: t.job.Name, Name: t.Name, Status: t.Status(), Prompt: t.Prompt,
 		Agent: t.Agent.Name, Target: t.Agent.Target(), By: t.job.Leader.Name,
 		After: namesBefore(t, all), Since: t.Since, Report: t.Report,
-		Check: t.Check, Worktree: t.Worktree, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
+		Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Base: t.Base, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
 	}
 	if t.Retry.Set {
 		out.Retry = &t.Retry.Times
@@ -436,6 +451,12 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if t.Check != "" {
 		fmt.Fprintf(&b, "Check: %s\n", t.Check)
 	}
+	if len(t.Touches) > 0 {
+		fmt.Fprintf(&b, "Touches: %s\n", strings.Join(t.Touches, ", "))
+	}
+	if len(t.job.Frozen) > 0 && t.Worktree != "" {
+		fmt.Fprintf(&b, "Frozen: %s\n", strings.Join(t.job.Frozen, ", "))
+	}
 	fmt.Fprintf(&b, "\nTask:\n%s\n", t.Prompt)
 	if t.Report != "" {
 		title := "Report"
@@ -452,6 +473,9 @@ func taskText(t jobTask, after string, now time.Time) string {
 func failureText(f domain.CheckFailure) string {
 	if !f.Failed() {
 		return ""
+	}
+	if f.Scope {
+		return fmt.Sprintf("\nWhen its check last failed, %s:\n%s\n", f.How, f.Output)
 	}
 	return fmt.Sprintf("\nWhen its check last failed, %s, the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output, "(nothing)"))
 }

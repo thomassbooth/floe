@@ -204,7 +204,7 @@ func (rd *reader) line(at place) int {
 
 func (rd *reader) job(n *yaml.Node) {
 	const job = -1
-	fields := []string{"job", "goal", "leader", "check", "criteria", "tasks"}
+	fields := []string{"job", "goal", "leader", "check", "criteria", "frozen", "tasks"}
 	rd.fields(n, job, "the job", fields, func(key string, v *yaml.Node) {
 		at := place{job, key}
 		switch key {
@@ -218,6 +218,8 @@ func (rd *reader) job(n *yaml.Node) {
 			rd.spec.Check = rd.text(at, v)
 		case "criteria":
 			rd.criteria(at, v)
+		case "frozen":
+			rd.spec.Frozen = rd.paths(at, v)
 		case "tasks":
 			rd.tasks(at, v)
 		}
@@ -283,7 +285,7 @@ func (rd *reader) tasks(at place, n *yaml.Node) {
 
 func (rd *reader) task(i int, n *yaml.Node) {
 	t := &rd.spec.Tasks[i]
-	fields := []string{"agent", "prompt", "after", "check", "retry", "worktree"}
+	fields := []string{"agent", "prompt", "after", "check", "retry", "worktree", "touches"}
 	rd.fields(n, i, fmt.Sprintf("the task %q", t.Name), fields, func(key string, v *yaml.Node) {
 		at := place{i, key}
 		switch key {
@@ -299,6 +301,8 @@ func (rd *reader) task(i int, n *yaml.Node) {
 			t.Retry = rd.retry(at, v)
 		case "worktree":
 			t.Worktree = rd.text(at, v)
+		case "touches":
+			t.Touches = rd.paths(at, v)
 		}
 	})
 }
@@ -391,6 +395,42 @@ func (rd *reader) names(at place, n *yaml.Node) []string {
 		}
 	}
 	return out
+}
+
+// paths reads a list of globs, which is never empty: nothing to say is left out.
+func (rd *reader) paths(at place, n *yaml.Node) []string {
+	if n.Kind != yaml.SequenceNode || len(n.Content) == 0 {
+		rd.bad(at, n.Line, "%s has to be a list of paths, even of one: write it as \"%s: [docs/**]\", or take it out", at.field, at.field)
+		return nil
+	}
+	var out []string
+	for _, item := range n.Content {
+		if p := rd.text(at, item); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Place says where in a job's text mistakes are that Read cannot know of, in the same
+// form. The text is one that Read took.
+func Place(text []byte, mistakes []domain.SpecMistake) error {
+	root, err := parse(text)
+	if err != nil {
+		return err
+	}
+	rd := reader{last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}, partly: map[place]bool{}}
+	rd.job(root)
+	rd.mistakes = nil
+	for _, m := range mistakes {
+		rd.add(rd.line(place{m.Task, m.Field}), "%s", m.Text)
+	}
+	slices.SortStableFunc(rd.mistakes, func(a, b mistake) int { return a.line - b.line })
+	errs := make([]error, len(rd.mistakes))
+	for i, m := range rd.mistakes {
+		errs[i] = m
+	}
+	return errors.Join(errs...)
 }
 
 func (rd *reader) retry(at place, n *yaml.Node) domain.Retry {

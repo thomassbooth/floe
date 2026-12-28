@@ -30,6 +30,8 @@ type Options struct {
 	Roll func() float64
 	// Checks runs what tasks and jobs have to pass; nil has them wait for it forever.
 	Checks CheckRunner
+	// Worktrees tells what tasks changed; with nil no task is held to what it may change.
+	Worktrees Worktrees
 }
 
 // Service is the entry point to the service layer.
@@ -94,7 +96,7 @@ func New(host PaneHost, opts Options) *Service {
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
-	jobs := newJobService(server, host, agents, activity, newCheckService(opts.Checks), opts.Now, opts.After, opts.Roll)
+	jobs := newJobService(server, host, agents, activity, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),

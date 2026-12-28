@@ -103,6 +103,19 @@ type CheckRunner interface {
 	TakeEnded() []domain.CheckEnd
 }
 
+// Worktrees has git do what floe needs in the checkouts that tasks work in;
+// adapter/worktree implements it.
+type Worktrees interface {
+	// Start has git see to a request. It never waits.
+	Start(domain.TreeRequest)
+	// Stop gives a request up. It never waits, and what came of it may still be told.
+	Stop(domain.CheckID)
+	// Ended receives a coalesced signal; TakeEnded says what came of which requests.
+	Ended() <-chan struct{}
+	// TakeEnded returns the requests that ended since it was last called.
+	TakeEnded() []domain.TreeResult
+}
+
 // SessionStore keeps sessions between runs; adapter/store implements it.
 type SessionStore interface {
 	// Load leaves nothing behind that Save would destroy: what it cannot

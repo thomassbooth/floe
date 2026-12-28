@@ -19,6 +19,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/adapter/terminal"
+	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/service"
 )
@@ -128,6 +129,8 @@ func serve(ready func(string), logs *serverLog) error {
 	defer processes.Close()
 	checks := newChecks()
 	defer checks.Close()
+	trees := worktree.NewGit()
+	defer trees.Close()
 	sessions, jobs := openStores()
 	svc := service.New(host, service.Options{
 		Title:     filepath.Base(shell),
@@ -135,6 +138,7 @@ func serve(ready func(string), logs *serverLog) error {
 		Jobs:      jobs,
 		Processes: processes,
 		Checks:    checks,
+		Worktrees: trees,
 	})
 
 	runCtx, stopRun := signal.NotifyContext(context.Background(), syscall.SIGTERM)
