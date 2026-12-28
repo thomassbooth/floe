@@ -20,7 +20,9 @@ Commands:
   list [--all] [--json]
         list the agents: their window, its name, the kind of agent, its
         status, for how long, and what a blocked one is asking or why a
-        failed one failed. --all lists every window, with an agent or not.
+        failed one failed. One that rests while floe checks its task is
+        working, and that says checking. --all lists every window, with an
+        agent or not.
         --json adds, where known, the agent's directory (dir), its git
         branch (branch), what it says it is doing (description) and its
         subagents (subagents), running or just finished. An agent whose

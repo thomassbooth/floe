@@ -340,3 +340,24 @@ func TestCleanOutput(t *testing.T) {
 		t.Errorf("%d are kept of one long line", n)
 	}
 }
+
+func TestAnAgentIsAwaitedUntilItHearsWhatCameOfItsTask(t *testing.T) {
+	js, api := checking(t, Retry{})
+	pane := api.Agent.Pane
+	if looked, awaited := js.Awaited()[pane]; !awaited || !looked {
+		t.Fatalf("while its task is checked: %v", js.Awaited())
+	}
+	js.checked(red)
+	if looked, awaited := js.Awaited()[pane]; !awaited || looked {
+		t.Fatalf("until it is told that the check failed: %v", js.Awaited())
+	}
+	js.ToldFailure(js.named("api"))
+	if len(js.Awaited()) != 0 {
+		t.Fatalf("once it is told: %v", js.Awaited())
+	}
+	js.says(pane, "GET /export, better")
+	js.checked(CheckFailure{})
+	if len(js.Awaited()) != 0 {
+		t.Fatalf("once its task is done: %v", js.Awaited())
+	}
+}

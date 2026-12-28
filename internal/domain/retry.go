@@ -123,6 +123,23 @@ func (js *Jobs) Minded() map[PaneID]bool {
 	return out
 }
 
+// Awaited returns the panes whose agents have said that their task is done and have yet to
+// hear what came of that: true while floe looks at what the task changed or runs its check,
+// and false once it has only to tell them that it is not done.
+func (js *Jobs) Awaited() map[PaneID]bool {
+	out := make(map[PaneID]bool)
+	for _, t := range js.tasks {
+		switch {
+		case t.Agent.Pane == 0:
+		case t.State == TaskChecking:
+			out[t.Agent.Pane] = true
+		case t.State == TaskWorking && t.Untold && !t.Retrying() && !out[t.Agent.Pane]:
+			out[t.Agent.Pane] = false
+		}
+	}
+	return out
+}
+
 // Retrying reports whether the task waits for its RetryAt.
 func (t Task) Retrying() bool { return !t.RetryAt.IsZero() }
 

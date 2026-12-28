@@ -1,6 +1,7 @@
 package service
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -19,8 +20,10 @@ type agentService struct {
 	now     func() time.Time
 	after   func(time.Duration) <-chan time.Time
 	shows   map[domain.PaneID]*agentShow
-	// held are the failures that do not show, as the agent's job deals with them.
-	held map[domain.PaneID]*heldFailure
+	// held are the agents that show as at work though they rest, as floe sees to their tasks,
+	// and awaited is what Jobs.Awaited last said.
+	held    map[domain.PaneID]*heldRest
+	awaited map[domain.PaneID]bool
 	// changed is set when a show may have, and news is lifeService's as of the
 	// last refresh.
 	changed bool
@@ -33,7 +36,7 @@ type agentService struct {
 }
 
 func newAgentService(server *domain.Server, life *lifeService, screens *reconcileService, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
-	return &agentService{server: server, life: life, screens: screens, now: now, after: after, shows: make(map[domain.PaneID]*agentShow), held: make(map[domain.PaneID]*heldFailure)}
+	return &agentService{server: server, life: life, screens: screens, now: now, after: after, shows: make(map[domain.PaneID]*agentShow), held: make(map[domain.PaneID]*heldRest)}
 }
 
 func (a *agentService) show(pane domain.PaneID) *agentShow {
@@ -76,7 +79,8 @@ func (a *agentService) refresh() []*domain.Session {
 			continue
 		}
 		shown, afresh := s.agent(now)
-		shown = a.withoutHeld(pane, shown)
+		old, _ := sess.WindowForPane(pane)
+		shown = a.withoutHeld(pane, shown, old.Agent, now)
 		cleared := afresh && sess.DescribeAgent(pane, "")
 		if sess.SetAgent(pane, shown, now, a.watched(sess, pane)) || cleared {
 			changed = append(changed, sess)
@@ -109,28 +113,38 @@ func (a *agentService) forget(pane domain.PaneID) {
 	delete(a.held, pane)
 }
 
-// heldFailure is a failed turn of an agent that shows as at work meanwhile.
-type heldFailure struct {
+// heldRest is an agent that rests while floe sees to its task, and shows as at work
+// meanwhile: its turn failed and is to be tried again, or it has said that its task is done
+// and has yet to hear what came of that.
+type heldRest struct {
 	turn agentTurn
 	// agent is as its window would have it.
 	agent domain.Agent
-	// hides is set while the agent would show as failed, and not as asking something.
+	// hides is set while the agent would show as failed or at rest, and not as asking something.
 	hides bool
+	// awaited is set for one that waits to hear of its task, which rests whether its last
+	// turn failed or not.
+	awaited bool
 }
 
-// hold keeps the failures of the agents in these panes from showing, and lets any other
-// show. It reports whether that changes anything.
-func (a *agentService) hold(panes map[domain.PaneID]bool) bool {
-	changed := false
+// hold keeps the failures of the agents in the minded panes from showing, and the rest of
+// those that await floe's word on their task, and lets any other show. It reports whether
+// that changes anything.
+func (a *agentService) hold(minded, awaited map[domain.PaneID]bool) bool {
+	changed := !maps.Equal(a.awaited, awaited)
+	a.awaited = awaited
 	for pane := range a.held {
-		if !panes[pane] {
+		if _, waits := awaited[pane]; !waits && !minded[pane] {
 			delete(a.held, pane)
 			changed = true
 		}
 	}
-	for pane := range panes {
+	for pane := range minded {
+		if _, waits := awaited[pane]; waits {
+			continue
+		}
 		if w, ok := a.server.WindowOfPane(pane); ok && w.Agent.Failed {
-			a.held[pane] = &heldFailure{turn: a.turn(pane), agent: w.Agent}
+			a.held[pane] = &heldRest{turn: a.turn(pane), agent: w.Agent}
 			changed = true
 		}
 	}
@@ -138,22 +152,39 @@ func (a *agentService) hold(panes map[domain.PaneID]bool) bool {
 	return changed
 }
 
-func (a *agentService) withoutHeld(pane domain.PaneID, shown domain.Agent) domain.Agent {
+// withoutHeld is what the window of an agent is to show, which showed old so far.
+func (a *agentService) withoutHeld(pane domain.PaneID, shown, old domain.Agent, now time.Time) domain.Agent {
 	h := a.held[pane]
-	if h == nil {
-		return shown
-	}
-	if h.turn.id != a.turn(pane).id {
+	if h != nil && h.turn.id != a.turn(pane).id {
 		delete(a.held, pane)
-		return shown
+		h = nil
 	}
-	if h.hides = shown.Failed; h.hides {
-		shown.State, shown.Failed = domain.AgentWorking, false
+	if _, waits := a.awaited[pane]; h == nil && waits && shown.State == domain.AgentIdle {
+		h = &heldRest{turn: a.turn(pane), agent: domain.Agent{Since: now}, awaited: true}
+		if old.State == domain.AgentIdle {
+			h.agent.Since = old.Since
+		}
+		a.held[pane] = h
+	}
+	switch {
+	case h == nil:
+	case !h.awaited:
+		if h.hides = shown.Failed; h.hides {
+			shown.State, shown.Failed = domain.AgentWorking, false
+		}
+	case shown.State != domain.AgentIdle:
+		// Not every agent tells its turns apart.
+		delete(a.held, pane)
+	default:
+		since := h.agent.Since
+		h.agent, h.hides = shown, true
+		h.agent.Since = since
+		shown.State, shown.Failed, shown.Checked = domain.AgentWorking, false, a.awaited[pane]
 	}
 	return shown
 }
 
-// actual is an agent as it is, though its window may not show that it failed.
+// actual is an agent as it is, though its window may not show that it failed or rests.
 func (a *agentService) actual(w domain.WindowInfo) domain.WindowInfo {
 	if h := a.held[w.Pane]; h != nil && h.hides {
 		w.Agent = h.agent

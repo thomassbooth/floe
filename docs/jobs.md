@@ -385,6 +385,17 @@ A check passes if it exits with 0.
 Without a leader, the news is yours: the status bar says `1 check failed` for a job, and the Jobs tab of `ctrl+b w`
 and `floe job show` have the output.
 
+While floe looks at what a task changed and runs its check, the task's agent shows as at work, though its turn is
+over: with a `•` in the sidebar like any other, and with `checking` where there is room to say what an agent does,
+as in `ctrl+b w`, `ctrl+b o` and `floe agent list`. A check can take minutes, and a window in which nothing moves
+meanwhile has not stalled. Nothing calls you until the task is done, unless a leader hears of that, or has stopped.
+If the check fails, the agent stays at work until floe has told it and it goes on.
+
+What you send to the agent meanwhile it takes up as ever, and floe tells it of a check that failed once it rests
+again. Text that you typed there and did not send floe leaves alone, [as after a turn that failed](#turns-that-fail):
+the agent hears of the check once you have sent it, and the task stops if it is still there two minutes after your
+last key.
+
 Checks run with `sh -c` and the environment of whoever last applied the job, or [of you](#what-only-you-can-change) if you set what it is held to, but in no window: there is no
 terminal, nothing to read on standard input, and no `FLOE_PANE`. floe keeps that environment only in memory, so
 once it was restarted they get that of its server. A check is ended after
