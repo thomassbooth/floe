@@ -718,9 +718,18 @@ itself, under the lock that its output needs, and types only if it shows no
 question.
 
 An agent can also ask something before its first prompt, such as whether to trust its
-folder. `floe agent start --prompt` marks its prompt `First`, and `jobService` keeps one
+folder. `floe agent start --prompt` marks its prompt `First`, and `driverService` keeps one
 that is refused for that (`promptFirst`) until the agent rests, so it goes in by the same
 rules as a task and before any. Any other prompt to a blocked agent is still refused.
+
+What floe types into an agent on its own account goes through `driverService`
+(`service/driver.go`), which works for any agent and knows nothing of jobs or tasks. It says
+whether floe may type into one now (`free`), and wakes whoever uses it once only time is
+missing. What it types can be held until the agent reads keys, so `sendWhile` asks once
+more, right before it is typed, whether there is still reason to, and types nothing if the
+agent has had a turn since, another took its place or someone typed there. It also keeps when it last typed
+into each pane, and which turn came before that, for telling what came of it. An agent has
+`startGrace` to start on what was typed.
 
 Which agent a window shows is for the terminal adapter to know, and how to read
 that agent's window for `agentscreen`. `ReadsPrompts`, `Prompt`
@@ -894,7 +903,7 @@ typed is in `domain/job_text.go`. It knows agents only by their panes. `jobServi
 the end of a turn said, so it holds for any harness.
 
 - After every round of the actor it looks at the tasks that are open. It hands
-  over what is ready, reminds, stops and tells, always through `promptService`,
+  over what is ready, reminds, stops and tells, always through `driverService`,
   and only into an agent that rests (`free`). A bug there is contained like any
   other work on agents.
 - An agent that rests may only wait for something that it left running and that
@@ -1074,8 +1083,8 @@ the end of a turn said, so it holds for any harness.
 - Whatever floe has to say of a task at work, it stops the task instead if a draft is still in the window by then
   (`jobService.freeFor`), as that would be sent along. It goes by the text that was typed and the enter after it, so a
   draft that was deleted counts still, and one that was fetched with the arrow keys does not.
-- What floe types can be held until the agent reads keys. `jobService.sendWhile` then asks once more, right before it is
-  typed, whether there is still reason to.
+- What floe types can be held until the agent reads keys. `jobService.sendAbout` gives `driverService.sendWhile` the
+  reason to type it, which is that nothing has become of the task by then.
 - Until its task has stopped, the failure of such an agent does not show: `agentService.hold` has its window say that it is at
   work, before anything is published, so the sidebar, notifications, the list of what happened and scripts all agree. Only
   `jobService.mind` goes by the agent as it is (`actual`). If that changes what shows, `mindTasks` looks at the jobs again, as
@@ -1210,7 +1219,7 @@ the end of a turn said, so it holds for any harness.
   that was done before floe ran checks is not checked (`CheckOver`). `store/jobs_v1.go` reads the file of floe up to 0.25, where
   a task was a job, and puts together what belonged together. Version 2 had one check for a job, which is read as its only criterion.
 - floe's own text would send what someone has written in the agent's window along
-  with it. `activityService` notes text that was typed and not sent, and `free` keeps
+  with it. `activityService` notes text that was typed and not sent, and `driverService.free` keeps
   away from it for `draftGrace`.
 - `ShowTask` with `Wait` is answered once the task is over or stuck. If the agent that gave
   the task waited, it is not told again. `ShowJob` is the same for a whole job. It and

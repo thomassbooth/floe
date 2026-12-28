@@ -281,7 +281,7 @@ func (s *questionService) with(q *openQuestion) whose {
 		return s.patiently(q)
 	}
 	began := turn.id != q.told.by.id || w.Agent.Since.After(q.told.at)
-	grace := q.told.at.Add(taskGrace)
+	grace := q.told.at.Add(startGrace)
 	switch {
 	case w.Agent.State == domain.AgentWorking || w.Agent.State == domain.AgentBlocked:
 		return s.patiently(q)

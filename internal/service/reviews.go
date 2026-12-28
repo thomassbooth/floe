@@ -146,18 +146,18 @@ func (s *jobService) mindReviewer(t domain.Task) {
 		return
 	}
 	if !t.Round.Told {
-		if s.free(w) {
+		if s.driver.free(w) {
 			s.sendReview(t, s.jobs.ReviewBrief(t), func() { s.jobs.ReviewerTold(t.ID, t.Round) })
 		}
 		return
 	}
 	switch {
-	case w.Agent.State != domain.AgentIdle || s.typing[pane]:
+	case w.Agent.State != domain.AgentIdle || s.driver.isTyping(pane):
 		return
 	case w.Agent.Failed:
 		fail("its reviewer's turn failed", true)
 		return
-	case !s.free(w):
+	case !s.driver.free(w):
 		return
 	}
 	if at := w.Agent.Since.Add(taskGrace); now.Before(at) {
@@ -183,5 +183,5 @@ func (s *jobService) sendReview(t domain.Task, text string, typed func()) {
 			now.Round.Reviewer.Pane == t.Round.Reviewer.Pane && now.Round.Told == t.Round.Told &&
 			now.Round.Unheard == t.Round.Unheard && now.Round.Reminded == t.Round.Reminded
 	}
-	s.sendWhile(same, t.Round.Reviewer.Pane, text, typed, nil)
+	s.driver.sendWhile(same, t.Round.Reviewer.Pane, text, typed, nil)
 }

@@ -159,7 +159,7 @@ func (s *Service) handle(req request) {
 				}
 				// Its result may come later, once the agent is ready.
 				if c.First {
-					s.jobs.promptFirst(req.client, c, reply)
+					s.driver.promptFirst(req.client, c, reply)
 					return
 				}
 				s.prompts.start(req.client, c, reply)
@@ -513,6 +513,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.answers.forget(exit.Pane)
 	s.replies.forget(exit.Pane)
 	s.prompts.forget(exit.Pane)
+	s.driver.forget(exit.Pane)
 	s.jobs.forget(exit.Pane)
 	s.clients.outdate(exit.Pane)
 	s.steps.closing(exit.Pane)

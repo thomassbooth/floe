@@ -212,7 +212,7 @@ func (s *jobService) plan(c domain.ApplyJob) (domain.JobPlan, error) {
 		}
 	}
 	for _, t := range s.jobs.Tasks() {
-		if t.Job == plan.Job && t.State == domain.TaskWaiting && s.typing[t.Agent.Pane] && slices.Contains(plan.Changed, t.Name) {
+		if t.Job == plan.Job && t.State == domain.TaskWaiting && s.driver.isTyping(t.Agent.Pane) && slices.Contains(plan.Changed, t.Name) {
 			return domain.JobPlan{}, fmt.Errorf("floe is just handing the task %q to its agent, so it cannot change any more", t.Name)
 		}
 	}
@@ -254,7 +254,7 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 		s.checks.applied(job.ID, c.Env)
 	}
 	if o.leader != 0 {
-		s.first[o.leader] = job.Charge(by)
+		s.driver.keepFirst(o.leader, job.Charge(by))
 	}
 	if lead := job.Leader.Pane; lead != 0 {
 		for _, t := range job.Tasks {

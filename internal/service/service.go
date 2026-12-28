@@ -62,6 +62,7 @@ type Service struct {
 	promptTurns *promptTurnService
 	asks        *askService
 	past        *pastService
+	driver      *driverService
 	jobs        *jobService
 	// opening are the jobs whose windows are being opened.
 	opening []*opening
@@ -96,7 +97,9 @@ func New(host PaneHost, opts Options) *Service {
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
-	jobs := newJobService(server, host, agents, activity, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
+	var jobs *jobService
+	driver := newDriverService(server, agents, activity, opts.Now, func(at time.Time) { jobs.wake(at) }, func() { jobs.changed = true })
+	jobs = newJobService(server, host, agents, activity, driver, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),
@@ -120,11 +123,12 @@ func New(host PaneHost, opts Options) *Service {
 		asks:        newAskService(),
 		promptTurns: newPromptTurnService(server, clients, life.life, clock.Now, opts.After),
 		past:        newPastService(opts.Now),
+		driver:      driver,
 		jobs:        jobs,
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
-	jobs.prompt = s.prompts.startIf
+	driver.prompt = s.prompts.startIf
 	jobs.open = s.openBeside
 	jobs.questions.changed = s.markDirty
 	s.answers.answered = jobs.answered
