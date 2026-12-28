@@ -107,7 +107,7 @@ func TestJobsOfFloe027StillLoad(t *testing.T) {
 	// What became of the finding is told from how the last review ended.
 	var js domain.Jobs
 	js.Restore(got, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
-	if fate := js.List()[0].Tasks[0].Reviews.Findings[0].Fate; fate.How != domain.PutRight || fate.Commit != "c2" {
+	if fate := js.List()[0].Tasks[0].Reviews.Findings[0].Fate; fate.How != domain.PassedLater || fate.Commit != "c2" {
 		t.Errorf("the finding came to %+v", fate)
 	}
 }

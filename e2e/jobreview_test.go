@@ -235,7 +235,7 @@ fi`
 			"    finding 1, at commit C: its command failed with exit code 3, in D, at T\n" +
 			"      problem: the export has a bug\n" +
 			"      command: test ! -e made-here && if grep -q bug api/export.go; then echo the bug is in api/export.go; exit 3; fi\n" +
-			"      since: put right in the commit C, which the same reviewer passed, at T\n",
+			"      since: the same reviewer passed the later commit C, at T\n",
 		"with --finding N for the command of a finding",
 	} {
 		if !strings.Contains(receipt, want) {
@@ -247,7 +247,7 @@ fi`
 		t.Errorf("its output: %+v", r)
 	}
 	if show := tm.mustFloe("task", "show", "api", "--json"); !strings.Contains(show, `"problem": "the export has a bug"`) || !strings.Contains(show, `"exit_code": 3`) ||
-		!strings.Contains(show, `"counted": 1`) || !strings.Contains(show, `"status": "put right"`) || !strings.Contains(show, `"same_reviewer": true`) {
+		!strings.Contains(show, `"counted": 1`) || !strings.Contains(show, `"status": "passed later"`) || !strings.Contains(show, `"same_reviewer": true`) {
 		t.Errorf("the task has:\n%s", show)
 	}
 	tm.waitUntil("the reviewers' windows and checkouts to go", func(string) bool {
@@ -281,7 +281,7 @@ fi`
 		t.Errorf("the second reviewer was not told of the finding:\n%s", told)
 	}
 	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "export")), "commit C")
-	if !strings.Contains(receipt, "      since: put right in the commit C, which another reviewer passed, at T\n") {
+	if !strings.Contains(receipt, "      since: another reviewer passed the later commit C, at T\n") {
 		t.Errorf("the receipt:\n%s", receipt)
 	}
 	tm.waitUntil("the reviewers' windows and checkouts to go", func(string) bool {

@@ -135,7 +135,7 @@ func (t *Task) inherit(old Task) {
 	// reviewer that found something in it still waits to see.
 	if t.Worktree == old.Worktree && t.Dir == old.Dir {
 		t.Left, t.LeftMore = old.Left, old.LeftMore
-		t.Finder, t.FinderDir = old.Finder, old.FinderDir
+		t.Finder, t.FinderDir, t.FinderLast, t.FinderRead = old.Finder, old.FinderDir, old.FinderLast, old.FinderRead
 	}
 	if t.Check == old.Check {
 		t.Run = old.Run
@@ -642,7 +642,7 @@ func (rv *Reviews) settled() {
 		case rv.Commit == f.Commit:
 			f.Fate.How = PassedAsItWas
 		default:
-			f.Fate.How = PutRight
+			f.Fate.How = PassedLater
 		}
 	}
 }
@@ -742,8 +742,13 @@ func (f Finding) since(r *receipt, leader Party, done, dropped bool) (string, Re
 		return strings.Join(before, ", ") + ", and " + end
 	}
 	switch {
-	case fate.How == PutRight:
-		return fmt.Sprintf("put right in the commit %s, which %s passed%s", shortCommit(fate.Commit), who, r.when(fate.At)), ReceiptGood
+	case fate.How == PassedLater:
+		// Whether the later commit puts it right is not floe's to know.
+		passed := fmt.Sprintf("%s passed the later commit %s%s", who, shortCommit(fate.Commit), r.when(fate.At))
+		if len(before) > 0 {
+			return strings.Join(before, ", ") + ", and " + passed, ReceiptPlain
+		}
+		return passed, ReceiptPlain
 	case fate.How == PassedAsItWas:
 		return fmt.Sprintf("not acted on: %s, by %s%s", then("passed at the same commit"), who, r.when(fate.At)), ReceiptBad
 	case fate.How == NeverPassed:

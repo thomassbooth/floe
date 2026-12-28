@@ -106,8 +106,8 @@ type Settling int
 const (
 	// Unsettled is one that no review of the task has ended since.
 	Unsettled Settling = iota
-	// PutRight is one after which a reviewer passed a later commit.
-	PutRight
+	// PassedLater is one after which a reviewer passed a later commit.
+	PassedLater
 	// PassedAsItWas is one after which a reviewer passed the commit that it was found in.
 	PassedAsItWas
 	// NeverPassed is one whose task was done without any reviewer passing it.
@@ -231,8 +231,12 @@ func (js *Jobs) Scratches() map[string]bool {
 	out := make(map[string]bool)
 	for _, t := range js.tasks {
 		// The reviewer that waits for what comes of its finding still sits in its folder.
-		if t.Finder.Pane != 0 && t.FinderDir != "" {
-			out[t.FinderDir] = true
+		if t.Finder.Pane != 0 {
+			for _, dir := range []string{t.FinderDir, t.FinderLast} {
+				if dir != "" {
+					out[dir] = true
+				}
+			}
 		}
 		if t.State != TaskReviewing {
 			continue
@@ -375,12 +379,18 @@ func (t *Task) reviewOver(now time.Time) {
 		case commit == f.Commit:
 			f.Fate.How = PassedAsItWas
 		default:
-			f.Fate.How = PutRight
+			f.Fate.How = PassedLater
 		}
 		f.Fate.Same = t.Reviews.Outcome == ReviewPassed && by.Pane != 0 && by.Pane == f.By.Pane
 	}
 	t.to(TaskDone, t.Report, now)
-	t.Tip, t.Finder, t.FinderDir = commit, Party{}, ""
+	t.Tip = commit
+	t.noFinder()
+}
+
+// noFinder says that no reviewer waits any more to confirm a finding of the task.
+func (t *Task) noFinder() {
+	t.Finder, t.FinderDir, t.FinderLast, t.FinderRead = Party{}, "", "", ""
 }
 
 // unsettled has what happened to a task be noted with each of its findings that counted
@@ -403,7 +413,7 @@ func (js *Jobs) reviewerLost(t *Task, why string, now time.Time) {
 	}
 	// Nothing is to come of the one that was to confirm its finding either.
 	if t.Round.Again {
-		t.Finder, t.FinderDir = Party{}, ""
+		t.noFinder()
 	}
 	t.Round = ReviewRound{Phase: ReviewPreparing, Opened: t.Round.Opened, Dismissed: t.Round.Dismissed}
 	t.CheckID = js.newCheck()
@@ -436,7 +446,7 @@ func (js *Jobs) ReviewerKept(id TaskID, now time.Time) bool {
 // finding of a task, as no agent runs in its window any more.
 func (js *Jobs) ReviewerGone(id TaskID) {
 	if t := js.at(id); t != nil && (t.State != TaskReviewing || t.Round.Reviewer.Pane != t.Finder.Pane) {
-		t.Finder, t.FinderDir = Party{}, ""
+		t.noFinder()
 	}
 }
 
@@ -615,12 +625,17 @@ func (js *Jobs) proven(t *Task, end CheckEnd, failure CheckFailure, now time.Tim
 		}
 		t.Reviews.Outcome, t.Reviews.Commit, t.Reviews.Why = ReviewFound, f.Commit, ""
 		t.Reviews.At = now
-		// The reviewer stays, in the folder that it was opened in, to confirm what comes of it.
+		// The reviewer stays to confirm what comes of it. Its program runs in the folder that
+		// it was opened in, and it stands in the checkout of this round: both are kept, and
+		// the checkout of a round between them goes.
 		switch {
 		case t.Round.Reviewer.Pane == 0:
-			t.Finder, t.FinderDir = Party{}, ""
+			t.noFinder()
 		case !t.Round.Again:
 			t.Finder, t.FinderDir = t.Round.Reviewer, t.Round.Scratch
+			fallthrough
+		default:
+			t.FinderLast, t.FinderRead = t.Round.Scratch, t.Prompt
 		}
 		js.failed(t, CheckFailure{How: failure.How, Output: failure.Output, Review: true}, now)
 		return
@@ -650,7 +665,7 @@ func (js *Jobs) reviewerGone(pane PaneID, now time.Time) {
 	for i := range js.tasks {
 		t := &js.tasks[i]
 		if t.Finder.Pane == pane {
-			t.Finder, t.FinderDir = Party{}, ""
+			t.noFinder()
 		}
 		if t.State != TaskReviewing || t.Round.Reviewer.Pane != pane {
 			continue
@@ -766,8 +781,9 @@ Look for what is wrong with the work: where it does not do what the task and the
 }
 
 // reviewAgain is ReviewBrief for the reviewer whose finding counted, once the task's
-// agent says again that it is done: it knows the task, and gets a checkout of the new
-// commit to see for itself whether what it found is put right.
+// agent says again that it is done: it gets a checkout of the new commit to see for
+// itself what came of its finding. It knows the task as it was told it, so it hears what
+// happened to the task since and its text if that is another now.
 func (js *Jobs) reviewAgain(t Task) string {
 	var b strings.Builder
 	job, _ := js.Job(t.Job)
@@ -776,7 +792,23 @@ func (js *Jobs) reviewAgain(t Task) string {
 	if n := len(t.Reviews.Findings); n > 0 {
 		last = t.Reviews.Findings[n-1]
 	}
-	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed, went back to its agent as your finding counted, and that agent says again that it is done", t.Name, job.Title())
+	fmt.Fprintf(&b, "[floe] The task %q of the job %q, which you reviewed, went back to its agent as your finding counted", t.Name, job.Title())
+	if given := last.Fate.Regiven; given > 0 {
+		if last.Fate.Stuck {
+			b.WriteString(". Its agent then said that it was stuck")
+		}
+		by := "the agent that leads its job"
+		if last.Fate.ByUser || job.Leader.IsUser() {
+			by = "the user"
+		}
+		if given > 1 {
+			fmt.Fprintf(&b, ". The task was then given again %s, last by %s, and its agent now says that it is done", times(given), by)
+		} else {
+			fmt.Fprintf(&b, ". The task was then given again by %s, and its agent now says that it is done", by)
+		}
+	} else {
+		b.WriteString(", and that agent says again that it is done")
+	}
 	if t.Check != "" {
 		b.WriteString(", and its check has passed")
 	}
@@ -785,7 +817,17 @@ func (js *Jobs) reviewAgain(t Task) string {
 	} else {
 		fmt.Fprintf(&b, ". Its branch %s is now at the commit %s.\n", t.Worktree, shortCommit(t.Round.Commit))
 	}
-	fmt.Fprintf(&b, "Work in a fresh checkout of that commit, which is yours alone: cd %s\nThe folder that you were in before is as you left it, at the commit %s.\n", shellQuote(t.Round.Scratch), shortCommit(last.Commit))
+	fmt.Fprintf(&b, "Work in a fresh checkout of that commit, which is yours alone: cd %s\n", shellQuote(t.Round.Scratch))
+	if t.FinderLast != "" {
+		fmt.Fprintf(&b, "The checkout of the commit %s, in which you found that, is as you left it: %s\n", shortCommit(last.Commit), t.FinderLast)
+	}
+	other := t.Prompt != t.FinderRead
+	switch {
+	case other:
+		fmt.Fprintf(&b, "\nThe task is given in other words now than you were told. Hold the work to these, and no longer to what you read before:\n> %s\n", strings.ReplaceAll(t.Prompt, "\n", "\n> "))
+	case last.Fate.Regiven > 0:
+		b.WriteString("\nThe task is given in the same words that you were told.\n")
+	}
 	b.WriteString(t.changedText())
 	if last.Commit != "" && last.Commit != t.Round.Commit {
 		fmt.Fprintf(&b, "To see what changed since the commit that you reviewed, run there: git diff %s HEAD\n", last.Commit)
@@ -794,10 +836,14 @@ func (js *Jobs) reviewAgain(t Task) string {
 		fmt.Fprintf(&b, "\nThe command of your finding, which failed then:\n> %s\nfloe does not run it again by itself.\n", strings.ReplaceAll(last.Command, "\n", "\n> "))
 	}
 	b.WriteString(scope.reviewLimits())
+	see := "See whether what you found is put right"
+	if other {
+		see = "Your finding was of the task as it was given then: see whether it still holds against the task as it is given now"
+	}
 	fmt.Fprintf(&b, `
-See whether what you found is put right, and look again for what is wrong with the work as it is now. Then end in one of two ways, as before: floe runs the command of a finding in a clean checkout of the new commit.
+%s, and look again for what is wrong with the work as it is now. Then end in one of two ways, as before: floe runs the command of a finding in a clean checkout of the new commit.
 %s
-%s`, scope.reviewEndings(), reviewEnd)
+%s`, see, scope.reviewEndings(), reviewEnd)
 	return b.String()
 }
 

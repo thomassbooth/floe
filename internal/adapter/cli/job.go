@@ -63,9 +63,9 @@ Commands:
         before the work and after it, what is frozen and which task changed
         it how often, for each task how its check went, how many paths
         it changed and what came of its review, with the command and exit
-        code of each finding that counted and what became of it since: put
-        right in a later commit that a reviewer passed, or not acted on,
-        with what floe saw happen. Then who set the criteria, the frozen
+        code of each finding that counted and what became of it since: a
+        reviewer passed a later commit, or it was not acted on, with what
+        floe saw happen. Then who set the criteria, the frozen
         paths and the decisions, those decisions, and each question that an
         agent answered in place of you, with the answer, and what an agent
         did for a task that was stuck: gave it again, dropped it or applied

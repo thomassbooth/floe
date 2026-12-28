@@ -54,8 +54,19 @@ func (f *fakeTrees) nth(t *testing.T, n int) domain.TreeRequest {
 // is returned, with the task still to be handed to it.
 func scopedJob(t *testing.T, change func(*domain.ApplyJob)) (*harness, *testClient, *fakeTrees, *fakeChecks, domain.PaneID) {
 	t.Helper()
+	return scopedJobSavedIn(t, nil, change)
+}
+
+// scopedJobSavedIn is scopedJob with the jobs saved in jobs, if that is not nil.
+func scopedJobSavedIn(t *testing.T, jobs *fakeJobs, change func(*domain.ApplyJob)) (*harness, *testClient, *fakeTrees, *fakeChecks, domain.PaneID) {
+	t.Helper()
 	trees, checks := newFakeTrees(), newFakeChecks()
-	h := startWith(t, newFakeHost(), Options{Checks: checks, Worktrees: trees})
+	opts := Options{Checks: checks, Worktrees: trees}
+	if jobs != nil {
+		// Nothing is saved without somewhere to save the sessions.
+		opts.Jobs, opts.Store = jobs, &fakeStore{}
+	}
+	h := startWith(t, newFakeHost(), opts)
 	twoWindows(h)
 	c := h.connect()
 	h.host.setBusy(1, true)

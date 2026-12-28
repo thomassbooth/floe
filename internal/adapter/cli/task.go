@@ -429,7 +429,7 @@ type findingJSON struct {
 }
 
 // sinceJSON is what became of a finding that counted. Status is "open" until a review of
-// the task has ended since, "put right" if a reviewer then passed a later commit, "not
+// the task has ended since, "passed later" if a reviewer then passed a later commit, "not
 // acted on" if one passed the same commit, or "never passed" if the task was done without
 // a reviewer passing it. Commit is the one that the task was done at.
 type sinceJSON struct {
@@ -456,7 +456,7 @@ type refusalJSON struct {
 func toSinceJSON(f domain.Fate) *sinceJSON {
 	out := &sinceJSON{
 		Status: map[domain.Settling]string{
-			domain.Unsettled: "open", domain.PutRight: "put right", domain.PassedAsItWas: "not acted on", domain.NeverPassed: "never passed",
+			domain.Unsettled: "open", domain.PassedLater: "passed later", domain.PassedAsItWas: "not acted on", domain.NeverPassed: "never passed",
 		}[f.How],
 		Commit: f.Commit, SameReviewer: f.Same, GivenAgain: f.Regiven, Stuck: f.Stuck,
 	}

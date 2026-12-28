@@ -83,9 +83,13 @@ type Task struct {
 	Round   ReviewRound
 	Reviews Reviews
 	// Finder is the reviewer whose finding last counted, while it waits in its window to
-	// confirm what comes of that, and FinderDir the folder that it was opened in.
-	Finder    Party
-	FinderDir string
+	// confirm what comes of that. FinderDir is the folder that it was opened in, which its
+	// program runs in, FinderLast the checkout of the round of that finding, and
+	// FinderRead the task's text as it was told it.
+	Finder     Party
+	FinderDir  string
+	FinderLast string
+	FinderRead string
 	// Base is the commit that its worktree was at when the agent was given the task, or
 	// "" if it has none or that is not known. What the task changed is told against it.
 	Base string

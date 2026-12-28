@@ -264,6 +264,10 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 			js.tasks = append(js.tasks, t)
 		}
 		j.restoreChecks()
+		j.Dropped = slices.Clone(j.Dropped)
+		for i := range j.Dropped {
+			j.Dropped[i].Reviews.settled()
+		}
 		j.Told = j.Told && j.Over()
 		j.recount()
 		j.Tasks = nil
@@ -295,7 +299,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 			t.to(TaskStopped, "floe was restarted while it was stuck: "+t.Report, now)
 		}
 		// The window of a reviewer that waited is gone, as its checkout is.
-		t.Finder, t.FinderDir = Party{}, ""
+		t.noFinder()
 		t.Reviews.settled()
 		t.Heard = true
 	}

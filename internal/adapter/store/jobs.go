@@ -267,7 +267,7 @@ type (
 		Paths   []string  `json:"paths,omitempty"`
 		Fate    *fileFate `json:"fate,omitempty"`
 	}
-	// fileFate has How as "put right", "passed as it was" or "never passed", or none for a
+	// fileFate has How as "passed later", "passed as it was" or "never passed", or none for a
 	// finding that no review has settled.
 	fileFate struct {
 		How     string    `json:"how,omitempty"`
@@ -346,7 +346,7 @@ var reviewOutcomes = map[domain.ReviewOutcome]string{
 }
 
 var settlings = map[domain.Settling]string{
-	domain.PutRight: "put right", domain.PassedAsItWas: "passed as it was", domain.NeverPassed: "never passed",
+	domain.PassedLater: "passed later", domain.PassedAsItWas: "passed as it was", domain.NeverPassed: "never passed",
 }
 
 var decisions = map[domain.Decision]string{

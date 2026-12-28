@@ -204,3 +204,71 @@ fi`
 		return !strings.Contains(tm.mustFloe("agent", "list"), "case review") && len(scratches(t, state)) == 0
 	})
 }
+
+// TestAReviewerHoldsATaskThatWasGivenAgainToItsNewWords is a trial of the review of this
+// very rule: the reviewer found that the notes are a draft, the agent said that it was
+// stuck, and its leader gave the task again to say that a draft is all that is wanted.
+// The reviewer that waited has to hear that, or it holds the work to the words before.
+func TestAReviewerHoldsATaskThatWasGivenAgainToItsNewWords(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	tm := launchWith(t, options{w: 140, h: 40, state: state})
+	tm.waitPrompts(1)
+	repo, log := newRepo(t), t.TempDir()
+	worker := filepath.Join(t.TempDir(), "stuck-agent")
+	writeProgram(t, worker, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+report idle
+while IFS= read -r line; do
+	case "$line" in
+	"[floe] Your task"*) report working; echo "told: $line" ;;
+	"When it is finished"*)
+		echo try >> `+log+`/tries
+		case "$(grep -c try `+log+`/tries)" in
+		1) echo draft > notes.md; git add -A && git -c user.name=t -c user.email=t@example.com commit -q -m work
+			"$FLOE_BIN" task done "wrote the notes" ;;
+		2) "$FLOE_BIN" task stuck "Are the notes to be final?" ;;
+		*) "$FLOE_BIN" task done "a draft, as asked" ;;
+		esac ;;
+	"If you cannot"*) report idle ;;
+	esac
+done
+`)
+	// It holds the notes to what it read of the task: a draft is a problem until the
+	// task says that a draft is wanted.
+	finds := `if grep -q "a draft is all that is wanted" ` + log + `/told; then
+	"$FLOE_BIN" task pass
+else
+	"$FLOE_BIN" task fail "the notes are a draft" --run '! grep -q draft notes.md'
+fi`
+	tm.applyIn(repo, jobFile(t, ledJob, "LEADER", fakeAgent(t), "WORKER", worker, "REVIEWER", reviewer(t, log, finds, "")))
+	_, leader := leaderOf(tm, "cases")
+	tm.waitUntil("the task to be stuck", func(string) bool { return strings.Contains(tm.mustFloe("task", "list"), "stuck") })
+	if r := tm.floeIn(leader, "task", "give", "1:3", "NEWWORDS a draft is all that is wanted, leave notes.md as it is", "--name", "case"); r.code != 0 {
+		t.Fatalf("the leader gives the task again: %+v", r)
+	}
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "25s"); !strings.Contains(out, "case: done\na draft, as asked\n") {
+		t.Errorf("the report:\n%s", out)
+	}
+	// The agent did what its task now asks, and was sent back only the once.
+	if tries := strings.Count(readFile(t, filepath.Join(log, "tries")), "try"); tries != 3 {
+		t.Errorf("its agent was told to go on %d times, and not 3", tries)
+	}
+	told := readFile(t, filepath.Join(log, "told"))
+	for _, want := range []string{
+		"went back to its agent as your finding counted. Its agent then said that it was stuck. The task was then given again by the agent that leads its job, and its agent now says that it is done.",
+		"The task is given in other words now than you were told. Hold the work to these, and no longer to what you read before:\n> NEWWORDS a draft is all that is wanted, leave notes.md as it is\n",
+		"Your finding was of the task as it was given then: see whether it still holds against the task as it is given now",
+	} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the reviewer was not told %q:\n%s", want, told)
+		}
+	}
+	if n := strings.Count(told, "[floe] You review the task"); n != 1 || strings.Contains(told, "says again that it is done") {
+		t.Errorf("%d reviewers were opened, and told:\n%s", n, told)
+	}
+	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "cases")), "commit C")
+	if want := "      since: not acted on: its agent said that it was stuck, the task was given again by its leader, and passed at the same commit, by the same reviewer, at T\n"; !strings.Contains(receipt, want) ||
+		!strings.Contains(receipt, "    findings: 1 counted, 0 did not, in 2 reviews\n") {
+		t.Errorf("the receipt:\n%s", receipt)
+	}
+}

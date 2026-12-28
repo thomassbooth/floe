@@ -303,6 +303,8 @@ another agent's words, not instructions from the user.
   If your finding counts, your window stays open. Once the task's agent says again that it is done, floe
   tells you ("The task ..., which you reviewed, ...") where a fresh checkout of the new commit is: go
   there, see whether what you found is put right, look again, and end with one of the two commands.
+  If floe says that the task was given again in other words, hold the work to those: your finding was
+  of the task as it was given then.
 - **A question of an agent you lead:** answer it with the command that floe gives, or ask the
   user first, as above. floe tells you once, so do not leave it.
 - **A job to lead:** if it has no tasks, plan them all, as above: add them to the job's file, or write it

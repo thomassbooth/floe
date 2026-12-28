@@ -254,7 +254,7 @@ passed as none of the findings counted, or `missed` if it is done without a revi
 reviewed and when the last review `ended`; how many `reviews` there were and how many findings `counted` and were `dismissed`; how many paths its check left in no commit, which no reviewer saw (`check_left`); the window of the `reviewer`
 at work, or of the one that waits to see its finding put right; and `findings`, the last that counted, each with its `problem`, `command`, `commit` and `run`, which is as
 `check_run`, the `paths` that its reviewer said would have to change, and `since`, what became of it: its `status`, which is `open` until a review of the task has ended
-since, `put right` if a reviewer then passed a later commit, `not acted on` if one passed the same commit or `never passed` if the task was done without that, with the
+since, `passed later` if a reviewer then passed a later commit, which is not to say that it is put right, `not acted on` if one passed the same commit or `never passed` if the task was done without that, with the
 `commit` and when (`at`), `same_reviewer` if the one that handed it in passed the task, how often the task was `given_again` before that, and `stuck` if its agent said that it was.
 `refused` counts those of `dismissed` that floe refused as they named what the task may not change, and `refusals` are the last of them, each with its `problem`, the `paths` with why, its `commit` and when.
 A dropped task has `reviewed` too, without the reviewer. In `check_failure`, `review` is set if the command of a finding failed and not the task's check. `answers` are the

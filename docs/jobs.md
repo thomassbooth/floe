@@ -509,14 +509,20 @@ reviewer that found a problem is the one that sees whether it is put right.
   problem says whether it is put right. floe makes a fresh checkout of the new commit and types into the reviewer's
   window, once its agent rests, where that is, which commit it has, the `git diff` command that shows what changed
   since the commit that it reviewed, and the command of its finding. floe does not run that command again itself.
-  The folder that the reviewer was opened in stays as it left it. It ends as before, with `floe task pass` or
+  The folder that the reviewer was opened in stays as it left it, as its program runs there, and so does the
+  checkout in which it found the problem, which floe names. If its finding counts again, the checkout of that
+  round is the one that stays, and the one between goes. It ends as before, with `floe task pass` or
   another finding, whose command floe runs in a clean checkout of the new commit. It is one agent, however many
   rounds it takes, and counts once among [what the job has taken](#what-a-job-has-taken).
 - **If that reviewer is gone**, as its window was closed or no agent runs in it any more, floe opens a new one
   for the round, in a checkout of the new commit. It is told the command of the last finding that counted, to see
   whether that is put right.
-- **A task that is given again** under its name, in the same worktree, keeps the reviewer that waits for it. The
-  reviewer's window closes once the task is done or dropped, and when floe stops.
+- **A task that is given again** under its name, in the same worktree, keeps the reviewer that waits for it. That
+  reviewer is then told what happened, as far as floe saw it: that the task's agent said that it was stuck, if it
+  did, that the task was given again, how often, and whether by the agent that leads its job or by you. If the
+  task is given in other words than the reviewer was told, floe types the words as they are now and says that the
+  work is to be held to those, and no longer to what the reviewer read before: its finding was of the task as it
+  was then. The reviewer's window closes once the task is done or dropped, and when floe stops.
 - **A reviewer that is lost.** If the reviewer's window closes, its turn fails, or it comes to rest twice without
   either command, though floe reminded it after the first time, floe opens one more in its place. If that one is
   lost too, if no agent shows in the window within two minutes, or if a reviewer has not ended within an hour,
@@ -532,8 +538,9 @@ While a task is reviewed, its agent shows as at work as it does while it is [che
 in place of `checking`, and nothing calls you. The reviewer rests without calling you either.
 
 The reviewer gets the environment of whoever applied the job, as checks do. Once the task is done, floe closes
-the reviewer's window and removes its checkouts. Until then, one whose finding counted keeps its window and the
-folder that it was opened in: the checkouts of rounds that are over go. floe also removes them all when the task or
+the reviewer's window and removes its checkouts. Until then, one whose finding counted keeps its window, the
+folder that it was opened in and the checkout of its last finding that counted: the other checkouts of rounds
+that are over go. floe also removes them all when the task or
 the job is dropped and when floe stops. What a floe that was killed left behind goes when the next one starts. After
 a restart, a task that was being reviewed is checked again and then reviewed by a new reviewer: the window of the
 one before closes, also of one that waited.
@@ -627,7 +634,7 @@ Tasks:
       problem: The export loses the last row
       command: go test ./api/... -run TestLastRow
       to change, by its reviewer's word: api/export.go
-      since: put right in the commit 3f2a9c81d0e4, which the same reviewer passed, at 2026-01-02 14:38
+      since: the same reviewer passed the later commit 3f2a9c81d0e4, at 2026-01-02 14:38
   "button": done
     check: none, so done on its agent's word
     changed: 2 paths, when floe last looked, at 2026-01-02 14:40
@@ -676,16 +683,18 @@ All that a check printed: floe job output export [CRITERION] [--before], or --ta
   as what failed is.
 - **What became of a finding.** Each finding that counted has a line `since`, from floe's own records and nothing
   that an agent said of it:
-  - `put right in the commit C, which the same reviewer passed`, or `another reviewer`, if a reviewer passed a
-    later commit. That it is put right is that reviewer's word: floe knows that the commit is another and that it
-    was passed.
+  - `the same reviewer passed the later commit C`, or `another reviewer`, if a reviewer passed a later commit,
+    after what floe saw happen before that, if anything. The line does not say that the finding is put right,
+    which floe cannot know: only that the commit is another one and that a reviewer passed it. The same reviewer
+    is the one that handed the finding in, which says so of its own finding.
   - `not acted on:` and what floe saw happen, if the task passed at the commit that the finding was of, such as
     `its agent said that it was stuck, the task was given again by its leader, and passed at the same commit, by
     another reviewer`. So it is for a task that was dropped.
   - `not known to be put right:` if the task was done without any reviewer passing it.
   - `no reviewer has passed the task since`, with what happened so far, while the task is not done.
 
-  A job from before floe kept this says the first three from how the task's last review ended.
+  A job from before floe kept this says the first three from how the task's last review ended, also for a task
+  that was dropped after it.
 - **What floe found of a task stays.** A task that is given again under its name keeps its counts, the last run
   of its check and what floe last saw, and says `given again once`. One that is dropped stays in the receipt as
   `dropped at`, with the state it was in, its failed tries and what floe had found it to change. floe keeps the
