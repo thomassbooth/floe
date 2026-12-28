@@ -3,6 +3,19 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.26.0](https://github.com/thomassbooth/floe/releases/tag/v0.26.0) - 2026-12-28
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.26.0 -->
+
+### Changes
+* Let agents share a goal as a job, written in a YAML file by @thomassbooth in https://github.com/thomassbooth/floe/pull/196
+* Start an agent's helpers minimized by @thomassbooth in https://github.com/thomassbooth/floe/pull/197
+* Count a task or job as done only once its check passes by @thomassbooth in https://github.com/thomassbooth/floe/pull/198
+* Try a task again by itself after a failure that passes by @thomassbooth in https://github.com/thomassbooth/floe/pull/199
+* Send the questions of a job's agents to the agent that leads it by @thomassbooth in https://github.com/thomassbooth/floe/pull/200
+* Ship the license texts of the libraries in floe by @thomassbooth in https://github.com/thomassbooth/floe/pull/201
+* Leave it to the leader to call you when a task is done by @thomassbooth in https://github.com/thomassbooth/floe/pull/203
+
 ## [v0.25.1](https://github.com/thomassbooth/floe/releases/tag/v0.25.1) - 2026-12-27
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.25.1 -->
