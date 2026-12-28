@@ -83,8 +83,10 @@ Commands:
         the job is over: how much of what it is held to floe saw itself, and
         then each criterion and task. "shown" is what has a check that floe
         ran and that passed, and it says whether that failed before the
-        work. A task must also have passed its review, if it has one, and
-        have kept to what it may change. What has no check is "on someone's
+        work. The check of a task ran when that was done, and not again at
+        the end. A task must also have been passed by its reviewer, if it
+        has one or ever had a finding that counted, and have kept to what it
+        may change. What has no check is "on someone's
         word", and what "failed", is "not done" or was "dropped" is never
         counted as shown. A job that is not over has one too, which says so.
         --markdown prints it as a block of code for a pull request, in

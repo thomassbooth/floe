@@ -765,19 +765,23 @@ shown: "tests"
 on someone's word: "wording"
   says: An error reads as the one of the print button does
   no check, so for its leader or you to judge
-shown: task "api" - its check passes, and its reviewer passed it after 1 finding
+shown: task "api" - its check passed when it was done, and its reviewer passed it after 1 finding
 ```
 
 | | Criterion | Task |
 |---|---|---|
-| `shown` | Its check passed when it last ran, once all tasks were done | It is done, its check passed, its reviewer passed it if it has one, and it had changed nothing that it may not when floe last looked |
+| `shown` | Its check passed when it last ran, once all tasks were done | It is done, its check passed then, its reviewer passed it if it has one, and it had changed nothing that it may not when floe last looked |
 | `on someone's word` | It has no check, or floe kept no run of it | It is done and has no check, also if a reviewer passed it, or floe kept no run of it or has not looked whether it kept to what it may change |
-| `failed` | Its check failed | It is done, but it changed what it may not and floe has not seen that put back, no reviewer passed it that was to, or one passed the same commit in which floe saw the command of a finding fail |
+| `failed` | Its check failed | It is done, but it changed what it may not and floe has not seen that put back, no reviewer passed it that was to, none did since a finding counted, or one passed the same commit in which floe saw the command of a finding fail |
 | `not done` | Its check has yet to run on the finished work | It is anything but done, such as `working`, `stuck` or `stopped` |
 
 - A criterion that is shown also says what its check did [before the work](#criteria). Only one that `failed` then
-  shows that the work brought it about. Of one without a `before` the proof says that it was not run then, so it may
+  shows that the work brought it about. Of one without a `before` the proof says that it was not run then: it may
   have passed then too.
+- The check of a task ran when the task was done, and floe does not run it again at the end. What a later task may have
+  broken only the check of a criterion shows, as those run once all tasks are done.
+- A finding that counted stays in the proof until a reviewer passes the task, also if its review was taken out of the job's
+  file since.
 - What a task put back, or put right after a finding, does not count against it, and the proof says that it happened.
 - Tasks that were dropped are counted and named, and never as shown.
 - The proof has no times, so the same job always gives the same text. Of a job that is not over it says

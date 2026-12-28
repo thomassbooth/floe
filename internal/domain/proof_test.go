@@ -43,7 +43,7 @@ shown: "tests"
   passed before the work, and passes now
 shown: "lint"
   runs: make lint
-  passes now, but was not run before the work, so it may have passed then too
+  passes now, but was not run before the work
 on someone's word: "wording"
   says: An error reads as the others do,
   | shown: "wording"
@@ -51,7 +51,7 @@ on someone's word: "wording"
 failed: "docs"
   runs: make docs
   passed before the work, and now: failed with exit code 2
-shown: task "api" - its check passes, and its reviewer passed it after 1 finding
+shown: task "api" - its check passed when it was done, and its reviewer passed it after 1 finding
 on someone's word: task "button" - no check, so done on its agent's word
 dropped: task "gone"
 `
@@ -76,22 +76,26 @@ func TestATaskIsShownOnlyByWhatFloeSaw(t *testing.T) {
 		change func(*Task)
 		want   string
 	}{
-		"as it should be": {func(*Task) {}, "shown: task \"api\" - its check passes, and its reviewer passed it\n"},
+		"as it should be": {func(*Task) {}, "shown: task \"api\" - its check passed when it was done, and its reviewer passed it\n"},
 		"after findings": {func(t *Task) { t.Reviews.Counted, t.Reviews.Findings = 2, []Finding{{Commit: "a"}, {Commit: "b"}} },
-			"shown: task \"api\" - its check passes, and its reviewer passed it after 2 findings\n"},
+			"shown: task \"api\" - its check passed when it was done, and its reviewer passed it after 2 findings\n"},
 		"put back": {func(t *Task) { t.Breaches.Frozen = 1 },
-			"shown: task \"api\" - its check passes, and its reviewer passed it. It had changed what it may not, and put that back\n"},
+			"shown: task \"api\" - its check passed when it was done, and its reviewer passed it. It had changed what it may not, and put that back\n"},
 		"not put back": {func(t *Task) { t.Breaches.Touches, t.Looked.Clean = 1, false }, "failed: task \"api\" - changed what it may not, and floe has not seen that put back\n"},
 		"more frozen since": {func(t *Task) { t.Looked.Frozen = nil },
-			"on someone's word: task \"api\" - its check passes, but floe has not looked whether it changed what it may not\n"},
+			"on someone's word: task \"api\" - its check passed when it was done, but floe has not looked whether it changed what it may not\n"},
 		"never looked at": {func(t *Task) { t.Looked, t.Base = Looked{}, "" },
-			"on someone's word: task \"api\" - its check passes, but floe has not looked whether it changed what it may not\n"},
+			"on someone's word: task \"api\" - its check passed when it was done, but floe has not looked whether it changed what it may not\n"},
 		"waived": {func(t *Task) { t.Reviews.Outcome = ReviewWaived },
-			"failed: task \"api\" - done without its reviewer's word: passed without its reviewer's word, as none of its 3 findings counted, at commit beef\n"},
+			"failed: task \"api\" - passed without its reviewer's word, as none of its 3 findings counted, at commit beef\n"},
 		"missed": {func(t *Task) { t.Reviews.Outcome, t.Reviews.Why = ReviewMissed, "its window closed" },
-			"failed: task \"api\" - done without its reviewer's word: not reviewed, as its window closed\n"},
+			"failed: task \"api\" - not reviewed, as its window closed\n"},
 		"passed as it was": {func(t *Task) { t.Reviews.Counted, t.Reviews.Findings = 1, []Finding{{Commit: "beef"}} },
 			"failed: task \"api\" - a reviewer passed it at the same commit in which floe saw the command of a finding fail\n"},
+		"waived after a finding": {func(t *Task) { t.Reviews.Counted, t.Reviews.Outcome = 1, ReviewWaived },
+			"failed: task \"api\" - 1 finding counted, and no reviewer has passed it since. Its last review: passed without its reviewer's word, as none of its 3 findings counted, at commit beef\n"},
+		"its review taken out": {func(t *Task) { t.Review, t.Reviews = nil, Reviews{Rounds: 2, Counted: 2} },
+			"failed: task \"api\" - 2 findings counted, and no reviewer has passed it since\n"},
 		"no check, but a review": {func(t *Task) { t.Check, t.Run = "", CheckRun{} }, "on someone's word: task \"api\" - no check, so done on the word of its agent and its reviewer\n"},
 		"no run kept":            {func(t *Task) { t.Run = CheckRun{} }, "on someone's word: task \"api\" - floe has no run of its check, so done on its agent's word\n"},
 		"stuck":                  {func(t *Task) { t.State = TaskStuck }, "not done: task \"api\" - stuck\n"},
@@ -110,6 +114,31 @@ func TestATaskIsShownOnlyByWhatFloeSaw(t *testing.T) {
 		if over := !strings.Contains(got, ", which is not over: "); over != (task.State == TaskDone) {
 			t.Errorf("%s: whether the job is over:\n%s", name, got)
 		}
+	}
+}
+
+func TestTakingOutAReviewDoesNotTakeItsFindingOutOfTheProof(t *testing.T) {
+	js, api := found(t)
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "It is right as it is", js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.Give(Task{Name: "api", Prompt: "build it", Agent: api.Agent}, lead, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	spec := export()
+	spec.Tasks[1].Retry, spec.Tasks[1].Check = Retry{}, "true"
+	js.applies(spec, lead, false)
+	again := js.named("api")
+	js.Begin(again.ID, js.tick())
+	js.says(again.Agent.Pane, "as it was")
+	if !js.Checked(CheckEnd{ID: js.check().ID, Ran: true, Run: ranFor(time.Second, 0)}, js.tick()) {
+		t.Fatal("the check did not count")
+	}
+	if got := js.named("api"); got.State != TaskDone || len(got.Review) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	if got := proofText(js.List()[0]); !strings.Contains(got, "\nfailed: task \"api\" - 1 finding counted, and no reviewer has passed it since\n") {
+		t.Errorf("the proof:\n%s", got)
 	}
 }
 
