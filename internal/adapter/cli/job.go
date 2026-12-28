@@ -42,7 +42,8 @@ Commands:
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one. It is checking
-        while the job's check runs, and failed if that did not pass
+        while the job's check runs, failed if that did not pass, and retrying
+        while floe waits to have the agent of a task go on after a failed turn
   show JOB [--json]
         print a job: its goal, its leader and its tasks
   wait JOB [--timeout D]
@@ -66,7 +67,7 @@ A job file is YAML:
       agent: codex                 # the command that starts the agent
       prompt: Add GET /export to the API, with tests
       check: go test ./api/...     # optional: has to pass for it to be done
-      retry: 3                     # optional: tries again if it does not
+      retry: 3                     # optional: how often to try again
       worktree: csv-api            # optional: a branch, for a git worktree
     button:
       agent: claude --model opus
@@ -146,7 +147,7 @@ func (a *App) listJobs(args []string) error {
 			return err
 		}
 		if !asJSON {
-			return printJobs(os.Stdout, jobs)
+			return printJobs(os.Stdout, jobs, time.Now())
 		}
 		out, all := make([]jobJSON, len(jobs)), tasksOf(jobs)
 		for i, j := range jobs {
@@ -156,12 +157,12 @@ func (a *App) listJobs(args []string) error {
 	})
 }
 
-func printJobs(w io.Writer, jobs []domain.Job) error {
+func printJobs(w io.Writer, jobs []domain.Job, now time.Time) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "JOB\tLEADER\tTARGET\tDONE\tSTATUS\tGOAL")
 	for _, j := range jobs {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%d of %d\t%s\t%s\n", j.Title(), orDash(j.Leader.Name), orDash(j.Leader.Target()),
-			j.Done(), len(j.Tasks), j.Status(), orDash(strings.Join(strings.Fields(j.Goal), " ")))
+			j.Done(), len(j.Tasks), statusAt(j.Status(), j.RetryAt(), now), orDash(strings.Join(strings.Fields(j.Goal), " ")))
 	}
 	return tw.Flush()
 }
@@ -200,7 +201,7 @@ func (a *App) showJob(args []string) error {
 }
 
 func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
-	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), j.Status(), j.Done(), len(j.Tasks))
+	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), statusAt(j.Status(), j.RetryAt(), now), j.Done(), len(j.Tasks))
 	leader := orDash(j.Leader.Name)
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"

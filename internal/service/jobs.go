@@ -20,6 +20,9 @@ const (
 	// draftGrace is how long floe keeps from typing into an agent after someone
 	// typed there and did not send it, as it would send that too.
 	draftGrace = 2 * time.Minute
+	// retryLook is how late floe can be at most in asking an agent to go on after the
+	// machine slept.
+	retryLook = time.Minute
 )
 
 // jobService hands tasks to agents and minds how they get on, by the rules of
@@ -33,17 +36,23 @@ type jobService struct {
 	checks   *checkService
 	now      func() time.Time
 	after    func(time.Duration) <-chan time.Time
-	// prompt is promptService's start.
-	prompt func(domain.ClientID, domain.PromptAgent, func(domain.Result))
+	roll     func() float64
+	// prompt is promptService's startIf.
+	prompt func(domain.ClientID, domain.PromptAgent, func() error, func(domain.Result))
 
 	jobs domain.Jobs
 	// first has what agents were started for, while they ask something before they
 	// take it.
 	first map[domain.PaneID]string
-	// typing has the panes that a prompt of floe's own is held for, and typed when
-	// each was last sent one.
+	// typing has the panes that a prompt of floe's own is held for, typed when each was
+	// last sent one, and paused until when floe leaves one alone that did not take it.
 	typing map[domain.PaneID]bool
 	typed  map[domain.PaneID]time.Time
+	paused map[domain.PaneID]time.Time
+	// before is the last turn of the agent in each pane when floe last typed there, which
+	// says nothing of what came of that, and failed the last that counted as failed.
+	before map[domain.PaneID]agent.TurnID
+	failed map[domain.PaneID]failedTurn
 	// gone is since when a pane with a task shows no agent.
 	gone map[domain.PaneID]time.Time
 	// restored is when jobs were taken over from an earlier run, or zero.
@@ -67,10 +76,11 @@ type jobWait struct {
 	reply func(domain.Result)
 }
 
-func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, now func() time.Time, after func(time.Duration) <-chan time.Time) *jobService {
+func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, now func() time.Time, after func(time.Duration) <-chan time.Time, roll func() float64) *jobService {
 	return &jobService{
-		server: server, host: host, agents: agents, activity: activity, checks: checks, now: now, after: after,
+		server: server, host: host, agents: agents, activity: activity, checks: checks, now: now, after: after, roll: roll,
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
+		paused: make(map[domain.PaneID]time.Time), before: make(map[domain.PaneID]agent.TurnID), failed: make(map[domain.PaneID]failedTurn),
 		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 	}
 }
@@ -309,6 +319,9 @@ func (s *jobService) forget(pane domain.PaneID) {
 	delete(s.first, pane)
 	delete(s.typing, pane)
 	delete(s.typed, pane)
+	delete(s.paused, pane)
+	delete(s.before, pane)
+	delete(s.failed, pane)
 	delete(s.gone, pane)
 	delete(s.rested, pane)
 	s.changed = true
@@ -427,6 +440,7 @@ func (s *jobService) mind(t domain.Task) {
 	if !ok {
 		return
 	}
+	w = s.agents.actual(w)
 	if w.Agent.State == domain.AgentNone {
 		// A new conversation can take an agent away for a moment.
 		since, ok := s.gone[pane]
@@ -447,23 +461,43 @@ func (s *jobService) mind(t domain.Task) {
 		return
 	}
 	delete(s.gone, pane)
+	if t.Retrying() {
+		if !s.calledOff(t, w) {
+			s.retry(t, w)
+			return
+		}
+		t, _ = s.jobs.Task(t.ID)
+		if t.State != domain.TaskWorking {
+			return
+		}
+	}
 	if w.Agent.State != domain.AgentIdle || s.typing[pane] {
 		return
 	}
+	since := w.Agent.Since
+	if typed := s.typed[pane]; typed.After(since) {
+		since = typed
+	}
+	// Not by Since, as the turn that floe asked for can be over by the time it is heard of.
+	turn := s.agents.turn(pane)
+	afresh := turn.id != s.before[pane]
+	interrupted := afresh && s.agents.interrupted(pane)
+	counted := turn.id == s.failed[pane].id
+	passes := w.Agent.Failure == domain.FailurePassing || w.Agent.Failure == domain.FailureLimited
+	switch {
+	// One that said it was done and then failed is told that its check failed, unless it
+	// has to wait before it can take that in.
+	case w.Agent.Failed && afresh && (t.Untold && passes || !t.Untold && !counted):
+		s.turnFailed(t, w, turn, counted)
+		return
+	case !w.Agent.Failed && !interrupted && s.jobs.TurnWentWell(t.ID):
+		s.changed = true
+	}
 	if t.Untold {
 		// It rests as it took the task to be done.
-		if s.free(w) {
-			s.send(pane, t.Setback(), func() { s.jobs.ToldFailure(t) }, nil)
+		if s.freeFor(t, w) {
+			s.sendAbout(t, t.Setback(), func() { s.jobs.ToldFailure(t) })
 		}
-		return
-	}
-	since, afresh := w.Agent.Since, true
-	if typed := s.typed[pane]; typed.After(since) {
-		since, afresh = typed, false
-	}
-	interrupted := afresh && s.agents.interrupted(pane)
-	if afresh && w.Agent.Failed {
-		s.end(t, "its turn failed: "+cmp.Or(w.Agent.Message, "it did not say why"))
 		return
 	}
 	at := since.Add(taskGrace)
@@ -481,9 +515,75 @@ func (s *jobService) mind(t domain.Task) {
 		// It knows that the task is open, and its next turn shows when it is back.
 	case t.Reminded:
 		s.end(t, "its agent came to rest without saying that it is done")
-	case s.free(w):
-		s.send(pane, s.jobs.Reminder(t), func() { s.jobs.Remind(t.ID) }, nil)
+	case s.freeFor(t, w):
+		s.sendAbout(t, s.jobs.Reminder(t), func() { s.jobs.Remind(t.ID) })
 	}
+}
+
+// turnFailed has the task try again later, if that can help, and else stops it.
+// counted is set for a turn that took one of its tries already.
+func (s *jobService) turnFailed(t domain.Task, w domain.WindowInfo, turn agentTurn, counted bool) {
+	a := w.Agent
+	s.jobs.TurnFailed(t.ID, domain.TurnFailure{Why: a.Message, Kind: a.Failure, Resets: a.Resets, At: a.Since, Counted: counted}, s.roll(), s.now())
+	s.changed = true
+	s.failed[w.Pane] = failedTurn{agentTurn: turn, at: a.Since}
+	if t, _ = s.jobs.Task(t.ID); t.Retrying() {
+		s.wakeToRetry(t)
+	}
+}
+
+// calledOff reports whether a task no longer waits to be tried again, as its agent has
+// gone on since its turn failed or is another one, whose task it is not.
+func (s *jobService) calledOff(t domain.Task, w domain.WindowInfo) bool {
+	failed, now := s.failed[w.Pane], s.agents.turn(w.Pane)
+	switch {
+	case !failed.sameAgent(now):
+		s.end(t, replaced)
+	case now.id == failed.id:
+		s.failed[w.Pane] = failedTurn{agentTurn: now, at: failed.at} // it may have told its conversation only now
+		return false
+	case s.steppedIn(w.Pane):
+		s.jobs.CallOffRetry(t.ID)
+	default:
+		// That it began by itself is no help if it goes on failing.
+		s.jobs.Retried(t.ID)
+	}
+	s.changed = true
+	return true
+}
+
+// steppedIn reports whether anyone but floe has written to the agent in a pane since the
+// turn failed that is to be tried again. Keys that write nothing say nothing of that.
+func (s *jobService) steppedIn(pane domain.PaneID) bool {
+	wrote := s.activity.wrote[pane]
+	return !wrote.Before(s.failed[pane].at) && wrote.After(s.typed[pane])
+}
+
+// retry asks an agent whose turn failed to go on, once it is time.
+func (s *jobService) retry(t domain.Task, w domain.WindowInfo) {
+	if s.now().Round(0).Before(t.RetryAt) {
+		s.wakeToRetry(t)
+		return
+	}
+	if !s.freeFor(t, w) {
+		return
+	}
+	s.sendAbout(t, t.Resumption(), func() {
+		s.jobs.Retried(t.ID)
+		if t.Untold {
+			s.jobs.ToldFailure(t)
+		}
+	})
+}
+
+// wakeToRetry looks every so often, as a timer stands still while the machine sleeps.
+func (s *jobService) wakeToRetry(t domain.Task) {
+	now := s.now()
+	at := now.Add(retryLook)
+	if left := t.RetryAt.Sub(now.Round(0)); left < retryLook {
+		at = now.Add(left)
+	}
+	s.wake(at)
 }
 
 func (s *jobService) end(t domain.Task, why string) {
@@ -533,8 +633,24 @@ func (s *jobService) free(w domain.WindowInfo) bool {
 			from = at
 		}
 	}
+	if paused := s.paused[w.Pane]; paused.After(from) {
+		from = paused
+	}
 	if now.Before(from) {
 		s.wake(from)
+		return false
+	}
+	return true
+}
+
+// freeFor is free for what floe has to say to the agent about the task it works on. The task
+// stops if text that nobody sent is still there by then, as floe would send that along.
+func (s *jobService) freeFor(t domain.Task, w domain.WindowInfo) bool {
+	if !s.free(w) {
+		return false
+	}
+	if _, drafted := s.activity.drafted[w.Pane]; drafted {
+		s.end(t, "text that nobody sent is in its agent's window, so floe typed nothing there")
 		return false
 	}
 	return true
@@ -543,7 +659,7 @@ func (s *jobService) free(w domain.WindowInfo) bool {
 // promptFirst types what an agent was started for, or keeps it while the agent
 // asks something first. The client need not stay for that.
 func (s *jobService) promptFirst(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
-	s.prompt(client, c, func(r domain.Result) {
+	s.prompt(client, c, nil, func(r domain.Result) {
 		if errors.Is(r.Err, domain.ErrAgentBlocked) {
 			s.first[c.Pane] = c.Text
 			r = domain.Result{PromptKept: true}
@@ -602,25 +718,99 @@ func (s *jobService) tell(pane domain.PaneID) {
 	}, nil)
 }
 
+var (
+	errMoot     = errors.New("there is no reason to type that any more")
+	errReplaced = errors.New(replaced)
+)
+
+const replaced = "another agent or conversation took the place of its own"
+
+// sendAbout types text about a task into the agent that is at work on it, unless anything
+// has become of the task by the time that the agent can take it.
+func (s *jobService) sendAbout(t domain.Task, text string, typed func()) {
+	same := func() bool {
+		now, ok := s.jobs.Task(t.ID)
+		return ok && now.State == t.State && now.Tries == t.Tries && now.RetryAt.Equal(t.RetryAt) &&
+			now.Untold == t.Untold && now.Reminded == t.Reminded
+	}
+	s.sendWhile(same, t.Agent.Pane, text, typed, func(err error) {
+		if errors.Is(err, errReplaced) && same() {
+			s.end(t, replaced)
+		}
+	})
+}
+
 // send types text into an agent, for which it may have to wait. What fails is
 // tried again after a while, if there is still reason to.
 func (s *jobService) send(pane domain.PaneID, text string, typed func(), failed func(error)) {
+	s.sendWhile(func() bool { return true }, pane, text, typed, failed)
+}
+
+// sendWhile is send for what is typed only if reason still holds once the agent is ready.
+// Nothing is typed if the agent has begun a turn by then or is another one, or if anyone
+// has typed there.
+func (s *jobService) sendWhile(reason func() bool, pane domain.PaneID, text string, typed func(), failed func(error)) {
 	s.typing[pane] = true
-	s.prompt(0, domain.PromptAgent{Pane: pane, Text: text}, func(r domain.Result) {
+	at, keyed := s.agents.turn(pane), s.activity.keyed[pane]
+	still := func() error {
+		switch now := s.agents.turn(pane); {
+		case !reason():
+			return errMoot
+		case now.id.Execution.Agent != "" && !at.sameAgent(now):
+			return errReplaced
+		case now.id != at.id, !s.activity.keyed[pane].Equal(keyed):
+			return errMoot
+		}
+		return nil
+	}
+	s.prompt(0, domain.PromptAgent{Pane: pane, Text: text}, still, func(r domain.Result) {
 		delete(s.typing, pane)
 		if errors.Is(r.Err, errWindowGone) || errors.Is(r.Err, errStopped) {
 			return
 		}
-		s.typed[pane] = s.now()
 		s.changed = true
 		s.wake(s.now().Add(taskGrace))
-		switch {
-		case r.Err == nil:
-			typed()
-		case failed != nil:
-			failed(r.Err)
+		if r.Err != nil {
+			// What made it moot shows by now, so there is nothing to wait for.
+			if !errors.Is(r.Err, errMoot) && !errors.Is(r.Err, errReplaced) {
+				s.paused[pane] = s.now().Add(taskGrace)
+			}
+			if failed != nil {
+				failed(r.Err)
+			}
+			return
 		}
+		s.typed[pane], s.before[pane] = s.now(), at.id
+		typed()
 	})
+}
+
+// failedTurn is a turn that failed, and since when that shows.
+type failedTurn struct {
+	agentTurn
+	at time.Time
+}
+
+// agentTurn is a turn of an agent in a conversation, which is "" if it does not tell.
+type agentTurn struct {
+	id           agent.TurnID
+	conversation string
+}
+
+// sameAgent reports whether now is a turn of the same agent in the same conversation,
+// which it may have told only since.
+func (t agentTurn) sameAgent(now agentTurn) bool {
+	return now.id.Execution.Agent == t.id.Execution.Agent && (now.conversation == t.conversation || t.conversation == "")
+}
+
+// turn is the last one of the agent shown in a pane.
+func (a *agentService) turn(pane domain.PaneID) agentTurn {
+	lead := a.lead(pane)
+	known, _ := a.life.life.Agent(lead)
+	return agentTurn{
+		id:           agent.TurnID{Execution: agent.ExecutionID{Agent: lead, Number: known.Execution.ID.Number}, Number: known.Execution.Turn.Number},
+		conversation: a.life.life.Conversation(lead),
+	}
 }
 
 // waits reports whether the agent shown in a pane rests only until something

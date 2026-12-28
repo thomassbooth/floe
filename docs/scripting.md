@@ -165,7 +165,12 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 - `done` and `stuck` are about the task that the agent was last given. To end an
   older one that was stuck or stopped, name it: `floe task done --task api "On 8080"`.
 - If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
-  `checking` until it passes. If it fails, floe tells the agent, which goes on. Tasks given by hand have none.
+  `checking` until it passes. If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
+- A task of a job with a name whose agent's turn failed can be `retrying`: floe [asks the agent to go on](jobs.md#turns-that-fail)
+  after a while. With `--json`, `retry_at` says when and `turn_failure` why. Its agent
+  has the status `working` until then, and `failed` only once the task has stopped.
+  That goes for what is in its [job file](jobs.md), and for what the agent that leads it gives with `floe task give`
+  while the job is open. Any other task stops when a turn fails.
 - One that comes to rest with its task open is reminded of it once. If it rests
   again, or its turn fails, it exits or its window closes, the task has
   `stopped`: floe cannot tell whether it is done. A task goes on while its agent
@@ -177,7 +182,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 - While its agent waits for an answer a task `needs you`, also one that it has yet to
   start on. floe types nothing into the agent then, nor while it is `quiet`, nor for two
   minutes after someone typed there without sending it. If you began to type while the
-  agent worked, the two minutes start when it comes to rest.
+  agent worked, the two minutes start when it comes to rest. If the text is still there after that, floe
+  does not remind the agent or tell it that its check failed, as that would send the text too: the task stops.
 - Tasks and reports are kept when floe restarts, the last 200 or so. Those not done
   by then have stopped, and floe does not start them again by itself. Only a check that was
   running runs again.

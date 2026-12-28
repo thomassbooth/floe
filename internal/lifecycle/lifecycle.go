@@ -442,7 +442,8 @@ func (s *step) endTurn(r *run, how observed.TurnEnded) error {
 	default:
 		return ErrUnknown
 	}
-	s.turns[r.id.Agent].waits = how.Waits
+	// One that failed does not go on by itself, whatever it left running.
+	s.turns[r.id.Agent].waits = how.Waits && how.How != agent.Failed
 	before := len(s.happened)
 	err := s.apply(ev)
 	if n := len(s.happened); n > before {

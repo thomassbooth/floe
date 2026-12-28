@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -405,12 +406,22 @@ func (m Model) taskProgress(t taskAt) string {
 		return "waiting"
 	case t.State == domain.TaskDone:
 		return "took " + took(t.Since.Sub(t.Begun))
+	case t.Retrying():
+		return retryingIn(t.RetryAt, now)
 	case t.State == domain.TaskWorking:
 		return since
 	case t.State == domain.TaskChecking:
 		return "checking, " + agentAge(t.Since, now)
 	}
 	return t.State.String() + ", " + since
+}
+
+func retryingIn(at, now time.Time) string {
+	// Not in seconds, as for agentAge.
+	if left := at.Sub(now); left >= time.Minute {
+		return "retrying in " + took(left)
+	}
+	return "retrying soon"
 }
 
 // detail says what came of a task, or what its agent asks, what the task is, and
@@ -459,6 +470,10 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 			}
 			head = "Waits until " + t.after() + is
 		}
+	case t.Retrying():
+		head = name + " is " + retryingIn(t.RetryAt, m.now().Add(t.on.clockAhead))
+		add(ground, "Its turn failed: "+t.TurnFailure)
+		add(quiet, "floe asks it to go on then. Type to it to have it go on now.")
 	case t.State == domain.TaskChecking:
 		head = name + " is done if its check passes"
 		add(ground, t.Report)

@@ -222,10 +222,8 @@ func TestApplyingAChangedJobFile(t *testing.T) {
 	if r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"csv-export\" is updated: added docs; changed button.\n") {
 		t.Fatalf("update: %+v", r)
 	}
-	for _, want := range []string{"still part of the job: api.", "but not yet if its agent's turn fails"} {
-		if !strings.Contains(r.stderr, want) {
-			t.Errorf("no %q in %q", want, r.stderr)
-		}
+	if !strings.Contains(r.stderr, "still part of the job: api.") || strings.Contains(r.stderr, "retry") {
+		t.Errorf("update said %q", r.stderr)
 	}
 	if out := tm.mustFloe("task", "show", "button"); !strings.Contains(out, "on top") || !strings.Contains(out, "After: docs\n") {
 		t.Errorf("show:\n%s", out)

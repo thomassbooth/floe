@@ -5,6 +5,7 @@
 package service
 
 import (
+	"math/rand/v2"
 	"sync/atomic"
 	"time"
 
@@ -25,6 +26,8 @@ type Options struct {
 	Jobs JobStore
 	// Processes tells of agents' ends; nil leaves it to their hooks.
 	Processes ProcessWatcher
+	// Roll picks a number from 0 to 1 by chance, and is rand.Float64 when nil.
+	Roll func() float64
 	// Checks runs what tasks and jobs have to pass; nil has them wait for it forever.
 	Checks CheckRunner
 }
@@ -76,6 +79,9 @@ func New(host PaneHost, opts Options) *Service {
 	if opts.After == nil {
 		opts.After = func(d time.Duration) <-chan time.Time { return time.NewTimer(d).C }
 	}
+	if opts.Roll == nil {
+		opts.Roll = rand.Float64
+	}
 	server := domain.NewServer()
 	clients := newClientService(server)
 	layout := newLayoutService(host, opts.Now, clients.outdate)
@@ -88,7 +94,7 @@ func New(host PaneHost, opts Options) *Service {
 	reconcile := newReconcileService(life, place.lost, clock.Now, opts.After)
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
-	jobs := newJobService(server, host, agents, activity, newCheckService(opts.Checks), opts.Now, opts.After)
+	jobs := newJobService(server, host, agents, activity, newCheckService(opts.Checks), opts.Now, opts.After, opts.Roll)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),
@@ -116,7 +122,7 @@ func New(host PaneHost, opts Options) *Service {
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
-	jobs.prompt = s.prompts.start
+	jobs.prompt = s.prompts.startIf
 	return s
 }
 

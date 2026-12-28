@@ -50,10 +50,29 @@ func TestAJobIsPrintedWithItsGoal(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if err := printJobs(&out, []domain.Job{job}); err != nil {
+	if err := printJobs(&out, []domain.Job{job}, now); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "1 of 2  waiting  People can download any report\n") {
 		t.Errorf("list:\n%s", out.String())
+	}
+}
+
+func TestWhatWaitsToBeTriedAgainIsPrintedWithWhen(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	api := domain.Task{ID: 1, Name: "api", State: domain.TaskWorking, Since: now, TurnFailure: "overloaded", RetryAt: now.Add(2 * time.Minute), Agent: domain.Party{Name: "api"}}
+	job := domain.Job{Name: "csv-export", Tasks: []domain.Task{api}}
+	var out bytes.Buffer
+	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := printJobs(&out, []domain.Job{job}, now.Add(90*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	out.WriteString(taskText(jobTask{api, job}, "", now.Add(time.Hour)))
+	for _, want := range []string{"csv-export: retrying in 2m, 0 of 1", "api   api    -       retrying in 2m  0s", "0 of 1  retrying in 30s", "api: retrying soon, as its turn failed: overloaded\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
 	}
 }

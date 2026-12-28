@@ -171,6 +171,22 @@ tool calls, questions, permission and subagents. What is different:
 - **Qoder** does not say when a subagent in the background is stopped, so one no
   longer shows once the turn that started it is over.
 
+## Turns that fail
+
+floe has a task of a [job with a name](jobs.md#turns-that-fail) tried again only if its agent says what kind of failure
+it was. These do, once `floe agent install` has set them up:
+
+| Agent | Overloaded or no connection | A usage limit |
+|---|---|---|
+| Claude Code | tried again if its server is at fault. It does not tell a lost connection from other failures | waits for the reset |
+| OpenCode, Kilo Code, Pi | tried again | waits, if it says when it resets |
+| OMP | tried again, unless OMP itself gave up trying | waits, if it says when it resets |
+| Kimi Code, Maki | tried again | stops |
+| Grok, Qoder, Qwen Code | tried again if its server is at fault | stops |
+
+An agent of your own does if its hook [says the kind](observe.md#kinds-of-failure). Of the others floe does not know why
+a turn failed: Antigravity, Codex, Copilot, Cursor, Droid, Gemini CLI, Letta Code, MastraCode, and those without hooks.
+
 ## The note at the start
 
 Once its hooks or plugin are installed, an agent in a floe window is told so when a session

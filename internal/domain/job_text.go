@@ -60,13 +60,18 @@ func (js *Jobs) Reminder(t Task) string {
 		t.Name, shellQuote(t.Name), endings)
 }
 
-// checkFailed says how often the check of a task failed, and how it did last.
-func (t Task) checkFailed() string {
+// tried says how often a task was tried, and how that went last.
+func (t Task) tried(last string) string {
 	if t.Tries > 1 {
-		return fmt.Sprintf("its check failed %d times, the last time %s", t.Tries, t.Failure.How)
+		return fmt.Sprintf("it was tried %d times, and the last time %s", t.Tries, last)
 	}
-	return "its check failed, " + t.Failure.How
+	return last
 }
+
+// sentence is s as one that another can follow, though an agent may have ended it.
+func sentence(s string) string { return strings.TrimRight(s, ". ") + ". " }
+
+func (f CheckFailure) said() string { return "its check failed, " + f.How }
 
 // printed has the end of what a check that failed printed, marked as not floe's words.
 func (f CheckFailure) printed() string {
@@ -87,6 +92,15 @@ func (t Task) Setback() string {
 %s
 Put that right and say again that the task is finished, and floe runs the check again. %s
 %s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(), left, endings)
+}
+
+// Resumption is what floe types into an agent that is to go on after a turn that failed.
+func (t Task) Resumption() string {
+	if t.Untold {
+		return t.Setback()
+	}
+	return fmt.Sprintf("[floe] Your last turn failed before your task %q was finished. Go on with it where you left off; floe task show %s prints it.\n%s",
+		t.Name, shellQuote(t.Name), endings)
 }
 
 // Charge is what floe types into the agent that it opened to lead a job, for by.

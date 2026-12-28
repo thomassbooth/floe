@@ -128,9 +128,9 @@ func (js *Jobs) Checked(id CheckID, failure CheckFailure, now time.Time) bool {
 		t.Failure = failure
 		switch again := t.tryAgain(); {
 		case !again:
-			t.to(TaskStopped, t.checkFailed(), now)
+			t.to(TaskStopped, t.tried(failure.said()), now)
 		case t.Agent.Pane == 0:
-			t.to(TaskStopped, t.checkFailed()+", and the window of its agent is closed", now)
+			t.to(TaskStopped, t.tried(failure.said())+", and the window of its agent is closed", now)
 		default:
 			t.to(TaskWorking, "", now)
 			t.Untold = true
@@ -153,15 +153,6 @@ func (js *Jobs) Checked(id CheckID, failure CheckFailure, now time.Time) bool {
 func (j *Job) checkAnew() {
 	j.CheckState, j.CheckID, j.Failure, j.Told = CheckDue, 0, CheckFailure{}, false
 }
-
-// tryAgain counts a failed try of a task, and reports whether its Retry allows another.
-func (t *Task) tryAgain() bool {
-	t.Tries++
-	return t.Tries <= t.Retry.Max()
-}
-
-// TriesLeft is how often the task can still be tried.
-func (t Task) TriesLeft() int { return max(t.Retry.Max()-t.Tries+1, 0) }
 
 // ToldFailure says that the agent of a task knows how its check failed, if that is
 // still the last time that it did.

@@ -141,7 +141,7 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource) error {
 	if err := source.keep(saveAs); err != nil {
 		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
 	}
-	remarks(os.Stderr, cmd.Spec, *r.Plan, before, r.Jobs[0])
+	remarks(os.Stderr, *r.Plan, before, r.Jobs[0])
 	fmt.Println(applied(r.Jobs[0], *r.Plan))
 	jobs, err := c.jobs()
 	if err != nil {
@@ -282,7 +282,7 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 
 // remarks says what whoever applied a file may not expect. before has the job as it
 // was, if there was one, and now as it is.
-func remarks(w io.Writer, spec domain.JobSpec, plan domain.JobPlan, before []domain.Job, now domain.Job) {
+func remarks(w io.Writer, plan domain.JobPlan, before []domain.Job, now domain.Job) {
 	if now.Orphaned() {
 		fmt.Fprintf(w, "floe: the window of the job's leader has closed, so its news is for you. An agent that applies the file with --lead takes over, or floe job drop %q lets you begin it again\n", now.Name)
 	}
@@ -304,8 +304,5 @@ func remarks(w io.Writer, spec domain.JobSpec, plan domain.JobPlan, before []dom
 				fmt.Fprintf(w, "floe: the task %q has a new agent, and the one opened for it before is still in %s\n", t.Name, target)
 			}
 		}
-	}
-	if slices.ContainsFunc(spec.Tasks, func(t domain.TaskSpec) bool { return t.Retry.Set }) {
-		fmt.Fprintln(w, "floe: this floe tries a task again if its check fails, up to retry, but not yet if its agent's turn fails")
 	}
 }

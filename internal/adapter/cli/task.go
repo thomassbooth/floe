@@ -48,7 +48,9 @@ Commands:
         checking while its check runs, stuck, done, needs you while its agent waits for an answer, also
         before it can start on the task, quiet while floe cannot tell
         whether it does, or stopped if it ended without its agent saying it
-        is done
+        is done. One of a job with a name is retrying while floe waits to ask its
+        agent to go on after a turn that failed: type to the agent to have it
+        go on now, or drop the task to have floe leave it alone
   show TASK [--json]
         print a task: its prompt, and its report once it is done or stuck
   wait TASK [--timeout D]
@@ -219,6 +221,10 @@ type taskJSON struct {
 	// not passed since.
 	Tries        int           `json:"tries,omitempty"`
 	CheckFailure *checkFailure `json:"check_failure,omitempty"`
+	// TurnFailure is why its agent's last turn failed, and RetryAt when floe asks it to go
+	// on, for one that is retrying.
+	TurnFailure string     `json:"turn_failure,omitempty"`
+	RetryAt     *time.Time `json:"retry_at,omitempty"`
 }
 
 type checkFailure struct {
@@ -260,6 +266,9 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 	}
 	if t.Retry.Set {
 		out.Retry = &t.Retry.Times
+	}
+	if t.Retrying() {
+		out.TurnFailure, out.RetryAt = t.TurnFailure, &t.RetryAt
 	}
 	return out
 }
@@ -325,9 +334,20 @@ func printTasks(w io.Writer, tasks, all []jobTask, now time.Time) error {
 	fmt.Fprintln(tw, "TASK\tAGENT\tTARGET\tSTATUS\tFOR\tAFTER\tBY")
 	for _, t := range tasks {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, orDash(t.Agent.Name), orDash(t.Agent.Target()),
-			t.Status(), ago(now.Sub(t.Since)), orDash(strings.Join(namesBefore(t, all), ", ")), nameOrYou(t.job.Leader))
+			statusAt(t.Status(), t.RetryAt, now), ago(now.Sub(t.Since)), orDash(strings.Join(namesBefore(t, all), ", ")), nameOrYou(t.job.Leader))
 	}
 	return tw.Flush()
+}
+
+// statusAt adds to the status of a task or job that is retrying when that is.
+func statusAt(status string, retry, now time.Time) string {
+	if status != "retrying" {
+		return status
+	}
+	if left := retry.Sub(now); left >= time.Second {
+		return "retrying in " + ago(left)
+	}
+	return "retrying soon"
 }
 
 func nameOrYou(p domain.Party) string {
@@ -390,7 +410,11 @@ func (c *serverConn) printTask(r domain.Result, asJSON bool, toJSON func(jobTask
 
 func taskText(t jobTask, after string, now time.Time) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s: %s for %s\n", t.Name, t.Status(), ago(now.Sub(t.Since)))
+	if status := t.Status(); status == "retrying" {
+		fmt.Fprintf(&b, "%s: %s, as its turn failed: %s\n", t.Name, statusAt(status, t.RetryAt, now), t.TurnFailure)
+	} else {
+		fmt.Fprintf(&b, "%s: %s for %s\n", t.Name, status, ago(now.Sub(t.Since)))
+	}
 	fmt.Fprintf(&b, "Agent: %s", t.Agent.Name)
 	if target := t.Agent.Target(); target != "" {
 		fmt.Fprintf(&b, " (%s)", target)
@@ -530,7 +554,7 @@ func (a *App) drop(called string, args []string, command func(name string, from 
 			}
 		}
 		for _, t := range dropped {
-			if t.State == domain.TaskWorking {
+			if t.State == domain.TaskWorking && !t.Retrying() {
 				fmt.Fprintf(os.Stderr, "floe: %s was not told, and may still work on it\n", t.Agent.Name)
 			}
 		}

@@ -371,6 +371,9 @@ func startWith(t *testing.T, host *fakeHost, opts Options) *harness {
 	clk := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	h := &harness{t: t, host: host, clock: clk, cancel: cancel, errc: make(chan error, 1), agents: map[domain.PaneID]*paneAgent{}, pids: 100}
 	opts.Title, opts.Now, opts.After = "sh", clk.Now, clk.After
+	if opts.Roll == nil {
+		opts.Roll = func() float64 { return 0 }
+	}
 	h.svc = New(host, opts)
 	go func() { h.errc <- h.svc.Run(ctx) }()
 	return h

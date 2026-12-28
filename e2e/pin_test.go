@@ -31,17 +31,31 @@ func pinnedOverOne(t *testing.T) (tm *term, x, y int) {
 	tm.waitFor(" 2 sh ")
 	tm.waitPrompts(2)
 	tm.prefix("p")
-	tm.waitFor(" pinned ")
-	x, y = tm.pinnedAt()
+	x, y = tm.waitPinned()
 	return tm, x, y
 }
 
-// pinnedAt is where the corner of the pinned window is.
+// pinnedAt is where the corner of the pinned window is, or -1 while the screen does not
+// have all of its title. It looks at the screen once, as that can change in between.
 func (tm *term) pinnedAt() (x, y int) {
+	for y, line := range tm.lines() {
+		if before, _, ok := strings.Cut(line, " pinned "); ok {
+			if corner := strings.LastIndex(before, "╭"); corner >= 0 {
+				return len([]rune(before[:corner])), y
+			}
+		}
+	}
+	return -1, -1
+}
+
+// waitPinned waits for a pinned window and returns where it is.
+func (tm *term) waitPinned() (x, y int) {
 	tm.t.Helper()
-	x, y = tm.find(" pinned ")
-	before := string([]rune(tm.lines()[y])[:x])
-	return column(before, before[strings.LastIndexAny(before, "╭"):]), y
+	tm.waitUntil("a pinned window", func(string) bool {
+		x, y = tm.pinnedAt()
+		return x >= 0
+	})
+	return x, y
 }
 
 func TestPinnedWindowStaysOnTopOfTheFocusedOne(t *testing.T) {
@@ -152,7 +166,7 @@ func TestTidyLeavesAPinnedWindowWhereItIs(t *testing.T) {
 	tm.waitPrompts(3)
 	tm.prefix("p")
 	tm.waitFor(" pinned ")
-	x, y := tm.pinnedAt()
+	x, y := tm.waitPinned()
 
 	tm.prefix("=")
 	tm.typeLine("echo tidied-$((1+1))")
