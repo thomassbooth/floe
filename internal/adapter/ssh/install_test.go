@@ -204,6 +204,9 @@ func TestGivingUpAnInstallLeavesWhatWasThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = l.Close()
+	// The shell there is not ssh, which is all that floe can end: it lives on and sees the
+	// end of its input, however little of the file it has read by then.
+	t.Setenv("SCRIPT", strings.Replace(os.Getenv("SCRIPT"), "exec env", "mkfifo in; env", 1)+" <in &\nexec cat >in")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p := parcel("v1.1.0")
@@ -217,7 +220,6 @@ func TestGivingUpAnInstallLeavesWhatWasThere(t *testing.T) {
 	if !errors.As(err, &e) || !errors.Is(err, context.Canceled) || e.Placed {
 		t.Fatalf("err = %v", err)
 	}
-	// The shell there sees the end of its input after ssh is gone.
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if entries, _ := os.ReadDir(filepath.Join(home, ".local", "bin")); len(entries) == 1 {
 			break
