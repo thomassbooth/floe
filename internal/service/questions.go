@@ -16,8 +16,8 @@ const (
 	// questionGrace is how long floe has to read what an agent asks, before that is the
 	// user's to answer in its window. A dialog takes a moment to show.
 	questionGrace = 2 * time.Second
-	// questionPatience is how long a question waits for a leader that floe cannot tell of
-	// it, as it is at work, before the user can see that something is asked.
+	// questionPatience is how long after it was asked a question can be with a leader, such
+	// as one that is at work, before the user can see that something is asked.
 	questionPatience = 10 * time.Minute
 	// questionTells is how often a leader is told that never begins a turn on it.
 	questionTells = 2
@@ -128,6 +128,11 @@ func (s *questionService) about() map[domain.PaneID]domain.Task {
 
 // route has each question be its leader's or the user's.
 func (s *questionService) route() {
+	for pane := range s.away {
+		if w, ok := s.server.WindowOfPane(pane); ok && w.Agent.Active() {
+			delete(s.away, pane)
+		}
+	}
 	about := s.about()
 	for pane := range about {
 		if s.open[pane] == nil {
@@ -239,7 +244,6 @@ func (s *questionService) with(q *openQuestion) whose {
 		}
 		return leaders
 	}
-	delete(s.away, q.leader)
 	turn := s.agents.turn(q.leader)
 	if q.told != nil && (q.told.leader != q.leader || !q.told.by.sameAgent(turn)) {
 		q.told = nil
@@ -261,17 +265,19 @@ func (s *questionService) with(q *openQuestion) whose {
 	grace := q.told.at.Add(taskGrace)
 	switch {
 	case w.Agent.State == domain.AgentWorking || w.Agent.State == domain.AgentBlocked:
-		return leaders
+		return s.patiently(q)
 	case began:
 		q.told.rested = true
+		return leadersShown
 	case s.now().Before(grace):
 		s.wake(grace)
-		return leaders
+		return s.patiently(q)
 	case q.told.times < questionTells:
 		q.tell = true
 		return s.patiently(q)
 	}
-	return leadersShown
+	// It never worked, so no rest of its own has called the user.
+	return users
 }
 
 func (s *questionService) patiently(q *openQuestion) whose {

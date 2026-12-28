@@ -917,12 +917,12 @@ the end of a turn said, so it holds for any harness.
   (`Agent.AsksLeader`). The agent stays `AgentBlocked`, so nothing is typed into its dialog. `Agent.ForUser` is
   what the user sees at a glance instead. `agentService.asked` says whether it is surely a choice, both here and
   for whether an agent may answer it.
-- One that its leader left unanswered, or cannot be told of for `questionPatience`, loses that mark but is `Hushed`:
+- One that its leader left unanswered, or that was asked longer than `questionPatience` ago, loses that mark but is `Hushed`:
   it shows as asking and calls nobody. `Agent.Calls` decides on notifications, in the service and in the UI.
   What is known of a question goes by its ID, or by what the agent waits for until floe has read it. So the user is
   called for it once, however often it changes hands.
 - A leader is told of a question once. The exceptions are one that never began a turn on it, which is told
-  once more, one whose turn failed on it and one in a new conversation.
+  once more before the user is called, one whose turn failed on it and one in a new conversation.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a task being done, so only the agent's word

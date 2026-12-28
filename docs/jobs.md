@@ -94,10 +94,10 @@ not called: the agent shows as at work, and its task `asks leader` in the Jobs t
 answer as well. An agent that says its task is done or stuck still asks its leader for the rest of that turn.
 
 A question that the leader has not answered when it rests shows as asking, in the sidebar and in `ctrl+b a`,
-as the leader may have asked you in its own window. So does one that has waited ten minutes for a leader at work.
-You get no notification for that, and once the leader works on it is with the leader again. floe calls you,
-once for each question, if it cannot read it, if the leader's window closes or its turn fails, or if the
-leader goes quiet before it was told. Permission is always yours to give.
+as the leader may have asked you in its own window. Once the leader works on, it is with the leader again.
+After ten minutes without an answer it shows as asking even while the leader works. You get no notification for
+either. floe calls you, once for each question, if it cannot read it, if the leader's window closes or its turn
+fails, if the leader goes quiet before it was told, or if it does not begin on what floe tells it. Permission is always yours to give.
 
 Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
 

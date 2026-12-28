@@ -588,13 +588,18 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 
 	// The UI reads nothing until the server has sent everything, so the
 	// client holds the whole burst.
-	f.emit(sessions(0))
+	var sent []domain.Event
+	emit := func(ev domain.Event) {
+		sent = append(sent, ev)
+		f.emit(ev)
+	}
+	emit(sessions(0))
 	for n := 1; n <= 50; n++ {
-		f.emit(layout(1, n))
-		f.emit(sessions(n))
+		emit(layout(1, n))
+		emit(sessions(n))
 		if n == 25 {
-			f.emit(layout(2, n))
-			f.emit(copied)
+			emit(layout(2, n))
+			emit(copied)
 		}
 	}
 	f.detach(nil)
@@ -613,8 +618,8 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 	for ev := range c.Events() {
 		got = append(got, ev)
 	}
-	if len(got) == 0 {
-		t.Fatal("the UI got nothing")
+	if len(got) == 0 || !slices.ContainsFunc(sent, func(ev domain.Event) bool { return reflect.DeepEqual(ev, got[0]) }) {
+		t.Fatalf("the UI got first what was never sent: %v", got)
 	}
 	want = slices.DeleteFunc(want, func(ev domain.Event) bool { return reflect.DeepEqual(ev, got[0]) })
 	if !reflect.DeepEqual(got[1:], want) {

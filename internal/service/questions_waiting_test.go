@@ -64,13 +64,14 @@ func TestAQuestionLeftUnansweredShowsAsAsking(t *testing.T) {
 			h, c, calls := toldLeader(t)
 			for range 2 {
 				h.works(1)
-				h.pass(c, time.Hour)
+				h.pass(c, time.Minute)
 				c.agentUntil(2, asksLeader)
 				h.agents[1].says(observed.TurnEnded{How: how})
 				c.agentUntil(2, asksUser)
 				c.statusIs("needs you")
-				h.pass(c, time.Hour)
+				h.pass(c, time.Minute)
 			}
+			h.pass(c, time.Hour)
 			h.told(1, 1)
 			if n := calls.n(); n != 0 {
 				t.Errorf("the user was called %d times", n)
@@ -86,13 +87,16 @@ func TestALeaderThatNeverBeginsIsToldOnceMore(t *testing.T) {
 	c.agentUntil(2, asksLeader)
 	h.pass(c, taskGrace+time.Second)
 	c.agentUntil(2, asksUser)
-	h.pass(c, time.Hour)
-	h.told(1, 2)
-	if n := calls.n(); n != 0 {
-		t.Errorf("the user was called %d times", n)
-	}
 	h.works(1)
 	c.agentUntil(2, asksLeader)
+	h.rests(1)
+	c.agentUntil(2, asksUser)
+	h.pass(c, time.Hour)
+	h.told(1, 2)
+	// Once, when it had not begun after the second time.
+	if n := calls.n(); n != 1 {
+		t.Errorf("the user was called %d times", n)
+	}
 }
 
 func TestWhatIsAskedInTheTurnThatEndedATaskIsTheLeaders(t *testing.T) {
@@ -136,6 +140,40 @@ func TestAQuestionWaitsTenMinutesForABusyLeader(t *testing.T) {
 	h.told(1, 0)
 	h.rests(1)
 	h.types(1, 1, "Which format?")
+	if n := calls.n(); n != 0 {
+		t.Errorf("the user was called %d times", n)
+	}
+}
+
+func TestAQuestionWaitsTenMinutesForALeaderThatKnowsOfIt(t *testing.T) {
+	h, c, calls := toldLeader(t)
+	h.works(1)
+	h.pass(c, 9*time.Minute)
+	c.agentUntil(2, asksLeader)
+	h.pass(c, 2*time.Minute)
+	c.agentUntil(2, asksUser)
+	c.statusIs("needs you")
+	h.told(1, 1)
+	if n := calls.n(); n != 0 {
+		t.Errorf("the user was called %d times", n)
+	}
+}
+
+func TestAnOldAbsenceOfALeaderDoesNotCount(t *testing.T) {
+	h, c, calls := toldLeader(t)
+	leaves := func() {
+		h.agentIs(1, domain.AgentNone, "")
+		h.host.setBusy(1, false)
+		h.pass(c, time.Second)
+	}
+	leaves()
+	h.agents[2].says(observed.Settled{Request: "r1"})
+	h.host.setBusy(1, true)
+	h.agentIs(1, domain.AgentIdle, "")
+	h.pass(c, time.Hour)
+	leaves()
+	h.asks(2, "r2", agent.Input, pickOne("Which header?"))
+	h.pass(c, time.Second)
 	c.agentUntil(2, asksLeader)
 	if n := calls.n(); n != 0 {
 		t.Errorf("the user was called %d times", n)
