@@ -83,7 +83,8 @@ the goal is met. There is one only if you say so:
   opened then, whatever the file says.
 
 An agent that is done with a task sends you no [notification](coding-agents.md) if it has a leader: that hears of it, and calls
-you as it comes to rest itself. The sidebar still marks the agent as done.
+you as it comes to rest itself. The sidebar still marks the agent as done, until its window
+is closed: then its line goes, and the task stays in `floe job show` and the Jobs tab of `ctrl+b w`.
 
 An agent leads one job at a time. While that is open it adds what serves the same goal to that
 job's file, and for another goal applies a file with a `leader:`, without `--lead`. That

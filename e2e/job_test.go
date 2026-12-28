@@ -187,6 +187,76 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("└ ✓ api")
 }
 
+// A leader closes the windows of agents that are done while others still work. What
+// is left of them must not look like windows that would not close.
+func TestADoneTaskWhoseWindowClosedLeavesTheSidebar(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	tm.typeLine(fakeAgent(t))
+	tm.waitFor("fake agent ready")
+	tm.mustFloe("rename-window", "-t", "1:1", "export")
+	server, css, writer := startAgent(tm, "server", fakeAgent(t)), startAgent(tm, "css", fakeAgent(t)), startAgent(tm, "writer", fakeAgent(t))
+	for _, args := range [][]string{
+		{"task", "give", server, "Add the endpoint", "--name", "api"},
+		{"task", "give", css, "Add the button", "--name", "button"},
+		{"task", "give", writer, "Write the docs", "--name", "docs"},
+	} {
+		if r := tm.floeIn(1, args...); r.code != 0 {
+			t.Fatalf("%q: %+v", args, r)
+		}
+	}
+	for i, target := range []string{server, css, writer} {
+		tm.mustFloe("wait-output", "-t", target, "--match", "got: If you cannot", "--timeout", "10s")
+		if i == 2 {
+			break // the job is not over
+		}
+		if r := tm.floeIn(i+2, "task", "done", "Added"); r.code != 0 {
+			t.Fatalf("done: %+v", r)
+		}
+	}
+	tree := func() string {
+		lines := tm.sidebar()
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, " export ") })
+		if i < 0 {
+			return ""
+		}
+		return strings.Join(lines[i:], "\n")
+	}
+	age := regexp.MustCompile(` +(now|\d+[sm])$`)
+	shape := func() string {
+		var out []string
+		for _, l := range strings.Split(strings.TrimRight(tree(), "\n"), "\n") {
+			out = append(out, age.ReplaceAllString(l, ""))
+		}
+		return strings.Join(out, "\n")
+	}
+	tm.waitUntil("all three below the leader", func(string) bool {
+		return shape() == " ▌○ export                 2/3\n  ├ ✓ api\n  ├ ✓ button\n  └ ○ docs"
+	})
+
+	tm.mustFloe("kill-window", "-t", css)
+	tm.waitUntil("the row of the closed window to go, and nothing of it to stay", func(string) bool {
+		return shape() == " ▌○ export                 2/3\n  ├ ✓ api\n  └ ○ docs"
+	})
+
+	// Nothing is forgotten: the task is still in the Jobs tab and in floe job show.
+	if out := tm.mustFloe("job", "show", "export"); !regexp.MustCompile(`(?m)^button +css +\S+ +done`).MatchString(out) {
+		t.Errorf("show:\n%s", out)
+	}
+	tm.send("\x02w")
+	tm.waitFor("Agents   Jobs")
+	tm.send("\t")
+	tm.waitFor("2 of 3 done")
+	for _, name := range []string{"api", "button", "docs"} {
+		if !regexp.MustCompile(`(?m)[✓•○] ` + name + ` `).MatchString(tm.screen()) {
+			t.Errorf("the Jobs tab has no %s:\n%s", name, tm.screen())
+		}
+	}
+	tm.send("\x1b")
+
+}
+
 func TestHelpersStartMinimized(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
