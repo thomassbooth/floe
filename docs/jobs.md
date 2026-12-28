@@ -87,6 +87,18 @@ leader works for nobody: it is not below the agent that applied the file. Once a
 done, or have stopped and it knows, an agent can lead another. One whose own task is
 not done cannot start a job, and one two levels below the top cannot lead any.
 
+What its agents ask goes to the leader too, and not to you. It answers what is settled already
+and asks you the rest in its own window. floe passes on a question with choices that it can read
+and [answer from outside](scripting.md#driving-agents), once the leader rests. Meanwhile you are
+not called: the agent shows as at work, and its task `asks leader` in the Jobs tab, where you can
+answer as well. An agent that says its task is done or stuck still asks its leader for the rest of that turn.
+
+A question that the leader has not answered when it rests shows as asking, in the sidebar and in `ctrl+b a`,
+as the leader may have asked you in its own window. Once the leader works on, it is with the leader again.
+After ten minutes without an answer it shows as asking even while the leader works. You get no notification for
+either. floe calls you, once for each question, if it cannot read it, if the leader's window closes or its turn
+fails, if the leader goes quiet before it was told, or if it does not begin on what floe tells it. Permission is always yours to give.
+
 Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
 
 ### Applying it again

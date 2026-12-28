@@ -38,7 +38,10 @@ type taskAt struct {
 
 func (t taskAt) key() taskKey { return taskKey{on: t.on, id: t.ID} }
 
+// asks reports whether its agent waits for an answer, be it the user's or its leader's.
 func (t taskAt) asks() bool { return t.has && !t.Over() && t.agent.Agent.State == domain.AgentBlocked }
+
+func (t taskAt) asksUser() bool { return t.asks() && !t.agent.Agent.AsksLeader }
 
 func (m Model) allTasks() []taskAt {
 	var out []taskAt
@@ -93,7 +96,7 @@ func newJobList(m *Model) *jobList {
 	tasks := m.allTasks()
 	rank := func(t taskAt) int {
 		switch {
-		case t.asks():
+		case t.asksUser():
 			return 0
 		case t.State == domain.TaskStuck:
 			return 1
@@ -348,7 +351,7 @@ func (m Model) taskEntry(t taskAt, selected bool, width int, more bool) []listRo
 	}
 	look := m.taskLook(t.Task, t.agent.Agent)
 	switch {
-	case t.asks() || t.State == domain.TaskStuck:
+	case t.asksUser() || t.State == domain.TaskStuck:
 		name = base.Foreground(look.color).Bold(true)
 	case t.State == domain.TaskWaiting && !selected:
 		name = below
@@ -369,7 +372,11 @@ func (m Model) taskEntry(t taskAt, selected bool, width int, more bool) []listRo
 	if says := oneLine(t.Report); more && says != "" {
 		rows = append(rows, listRow{text: below.Render("   " + ansi.Truncate(says, room, "…")), selected: selected})
 	} else if asks := oneLine(t.agent.Agent.Message); more && t.asks() && asks != "" {
-		rows = append(rows, listRow{text: base.Foreground(th.Warn).Render("   " + ansi.Truncate(asks, room, "…")), selected: selected})
+		style := below
+		if t.asksUser() {
+			style = base.Foreground(th.Warn)
+		}
+		rows = append(rows, listRow{text: style.Render("   " + ansi.Truncate(asks, room, "…")), selected: selected})
 	}
 	return rows
 }
@@ -398,8 +405,10 @@ func (m Model) taskProgress(t taskAt) string {
 	now := m.now().Add(t.on.clockAhead)
 	since := agentAge(m.taskSince(t.Task, t.agent.Agent), now)
 	switch {
-	case t.asks():
+	case t.asksUser():
 		return "needs you, " + since
+	case t.asks():
+		return "asks leader, " + agentAge(t.agent.Agent.Since, now)
 	case t.State == domain.TaskWaiting && t.after() != "":
 		return "after " + t.after()
 	case t.State == domain.TaskWaiting:
@@ -450,6 +459,9 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	switch {
 	case t.asks():
 		head = name + " is waiting for you"
+		if !t.asksUser() {
+			head = name + " asks its leader"
+		}
 		s = m.saying(t.agent.Agent, ground, inner)
 	case t.State == domain.TaskStuck:
 		head = name + " is stuck"
@@ -517,7 +529,7 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	fits, complete := o.fit(at, s, height-4, ground.Foreground(th.Warn))
 	p := agentPreview{answers: s.picks, complete: complete}
 	title := ground.Bold(true)
-	if t.asks() || t.State == domain.TaskStuck || t.State == domain.TaskStopped {
+	if t.asksUser() || t.State == domain.TaskStuck || t.State == domain.TaskStopped {
 		title = title.Foreground(look.color)
 	}
 	lines := []string{"", title.Render(shorten(head, inner)), ""}

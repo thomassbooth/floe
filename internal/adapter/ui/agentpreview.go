@@ -60,8 +60,11 @@ func previewBox(ground lipgloss.Style, lines []string, inner, height int) []stri
 
 // agentStatus is the heading of the preview.
 func agentStatus(a domain.Agent) string {
-	if a.State == domain.AgentBlocked {
+	switch {
+	case a.AsksUser():
 		return "Waiting for you"
+	case a.AsksLeader:
+		return "Asks its leader"
 	}
 	s := a.Status()
 	return strings.ToUpper(s[:min(len(s), 1)]) + s[min(len(s), 1):]

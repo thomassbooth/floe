@@ -380,7 +380,7 @@ func (m Model) zoomEntry(a zoomAgent, selected bool) zoomEntry {
 	dim := base.Foreground(t.BarDim)
 	name, age := base, dim
 	switch {
-	case a.Agent.State == domain.AgentBlocked:
+	case a.Agent.AsksUser():
 		name = base.Foreground(t.Warn).Bold(true)
 		age = name
 	case a.here:

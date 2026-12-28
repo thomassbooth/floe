@@ -90,7 +90,7 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		fail(domain.ErrQuestionGone)
 		return
 	}
-	if q.Kind == domain.QuestionPermission && runsAgent(s.server, c.From) {
+	if s.agents.asked(c.Pane) != askedChoice && runsAgent(s.server, c.From) {
 		fail(domain.ErrOnlyUser)
 		return
 	}

@@ -272,7 +272,7 @@ func TestALeaderIsToldOnceThatItsJobIsDone(t *testing.T) {
 	api, button := j.Tasks[1], j.Tasks[0]
 	js.Begin(api.ID, js.tick())
 	js.end(api.Agent.Pane, TaskDone, "GET /export")
-	told := js.Tidings(js.News(lead.Pane), js.Finished(lead.Pane))
+	told := js.Tidings(js.News(lead.Pane), nil, js.Finished(lead.Pane))
 	if strings.Contains(told, "you gave") || strings.Contains(told, "goal") ||
 		!strings.Contains(told, `The task "api" in work:11, of the job "csv-export", is done.`) || !strings.Contains(told, "1 of the 2 tasks") {
 		t.Errorf("after the first:\n%s", told)
@@ -285,7 +285,7 @@ func TestALeaderIsToldOnceThatItsJobIsDone(t *testing.T) {
 	if !js.Open() {
 		t.Error("there is something to tell yet")
 	}
-	told = js.Tidings(js.News(lead.Pane), js.Finished(lead.Pane))
+	told = js.Tidings(js.News(lead.Pane), nil, js.Finished(lead.Pane))
 	if !strings.HasPrefix(told, `[floe] All tasks of the job "csv-export" are done, 2 of 2, and its check passed. Its goal is:`+"\nPeople can download any report\n") {
 		t.Errorf("after the last:\n%s", told)
 	}

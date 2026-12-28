@@ -49,7 +49,7 @@ Commands:
   wait JOB [--timeout D]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
-        with 4, or has stopped or the job's check failed, with 5, with why on
+        or an agent that you lead asks you something, with 4, or a task has stopped or the job's check failed, with 5, with why on
         stderr, and with 3 if the job was dropped. Give such a task again
         under the same name, or drop it, to wait for the rest
   drop JOB

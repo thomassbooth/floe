@@ -38,9 +38,9 @@ const (
 	minSpacedSheet = 7
 )
 
-// asking returns the agents that wait for an answer, longest waiting first.
+// asking returns the agents that show as asking, longest waiting first.
 func (m Model) asking() []agentAt {
-	return sortAgents(slices.DeleteFunc(m.allAgents(), func(a agentAt) bool { return a.Agent.State != domain.AgentBlocked }))
+	return sortAgents(slices.DeleteFunc(m.allAgents(), func(a agentAt) bool { return !a.Agent.AsksUser() }))
 }
 
 func (m *Model) openAnswerSheet() tea.Cmd {

@@ -1,6 +1,11 @@
 package domain
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // QuestionKind says what a blocked agent wants.
 type QuestionKind string
@@ -59,6 +64,55 @@ func (q *Question) Same(o *Question) bool {
 	}
 	return q.ID == o.ID
 }
+
+// text has what is asked and what there is to pick from, for an agent to read.
+func (q *Question) text() string {
+	var b strings.Builder
+	for i, it := range q.Items {
+		if len(q.Items) > 1 {
+			fmt.Fprintf(&b, "Question %d: ", i+1)
+		}
+		b.WriteString(CleanAnswer(it.Text) + "\n")
+		for k, o := range it.Options {
+			fmt.Fprintf(&b, "%d. %s", k+1, oneLine(o.Label))
+			if about := oneLine(o.Description); about != "" {
+				b.WriteString(": " + about)
+			}
+			if o.InWindow {
+				b.WriteString(" (only the user can pick it, in the agent's window)")
+			}
+			b.WriteString("\n")
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// howToAnswer is the command that answers the question of the agent in target, and
+// what goes in it.
+func (q *Question) howToAnswer(target string) string {
+	var answers, notes []string
+	for i, it := range q.Items {
+		answer := "ANSWER"
+		if len(q.Items) > 1 {
+			answer += strconv.Itoa(i + 1)
+		}
+		answers = append(answers, answer)
+		var ways []string
+		if len(it.Options) > 0 {
+			ways = append(ways, "the number of an option")
+		}
+		if it.Multi && len(it.Options) > 1 {
+			ways = append(ways, "several, such as 1,2")
+		}
+		if it.FreeText {
+			ways = append(ways, `"text:SOME WORDS"`)
+		}
+		notes = append(notes, answer+" is "+strings.Join(ways, " or "))
+	}
+	return fmt.Sprintf("floe agent answer %s --id %s %s\n%s.", shellQuote(target), q.ID, strings.Join(answers, " "), strings.Join(notes, "; "))
+}
+
+func oneLine(s string) string { return shown(strings.Join(strings.Fields(s), " ")) }
 
 // CallAction is what a tool call that may need an answer does.
 type CallAction int

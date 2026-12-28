@@ -911,6 +911,18 @@ the end of a turn said, so it holds for any harness.
   runs as root, it counts as failed and is left behind, so that it holds up neither the next one nor floe's stop. It takes away the variables that say which
   window a program is in. The environment is that of whoever applied the job last. As it can hold secrets, only `checkService`
   has it, in memory, so after a restart a check gets the server's.
+- What an agent asks about its task is for its leader (`service/questions.go`), and so is what it asks in the rest of the turn in
+  which it said that the task is over. `questionService`
+  works out anew in each round whose each question is, so none can be lost with a leader, and marks the window
+  (`Agent.AsksLeader`). The agent stays `AgentBlocked`, so nothing is typed into its dialog. `Agent.ForUser` is
+  what the user sees at a glance instead. `agentService.asked` says whether it is surely a choice, both here and
+  for whether an agent may answer it.
+- One that its leader left unanswered, or that was asked longer than `questionPatience` ago, loses that mark but is `Hushed`:
+  it shows as asking and calls nobody. `Agent.Calls` decides on notifications, in the service and in the UI.
+  What is known of a question goes by its ID, or by what the agent waits for until floe has read it. So the user is
+  called for it once, however often it changes hands.
+- A leader is told of a question once. The exceptions are one that never began a turn on it, which is told
+  once more before the user is called, one whose turn failed on it and one in a new conversation.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
   after it was stuck, are about that one and no older one, unless it names another.
 - Coming to rest says nothing about a task being done, so only the agent's word

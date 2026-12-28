@@ -35,6 +35,7 @@ type agentLook struct {
 }
 
 func lookOf(a domain.Agent, t theme.Theme) (agentLook, bool) {
+	a = a.ForUser()
 	switch {
 	case !a.Active():
 		return agentLook{}, false
@@ -76,6 +77,7 @@ const (
 )
 
 func agentRank(a domain.Agent) int {
+	a = a.ForUser()
 	switch {
 	case a.State == domain.AgentBlocked:
 		return rankBlocked
@@ -195,7 +197,7 @@ func took(d time.Duration) string {
 // agentDoing is what the agent says of its work, or else what it was asked to do,
 // marked as such. What it asks or why it failed matters more than either.
 func agentDoing(a domain.Agent) string {
-	if a.State == domain.AgentBlocked || a.Failed {
+	if a.AsksUser() || a.Failed {
 		return ""
 	}
 	if a.About == "" && a.Prompt != "" {
@@ -231,9 +233,9 @@ func (m *Model) agentsChanged(v *view, list []domain.WindowInfo) {
 	if !known || !slices.Contains(m.around(), v) {
 		return
 	}
-	before := make(map[domain.PaneID]string, len(prev))
+	before := make(map[domain.PaneID]domain.Agent, len(prev))
 	for _, w := range prev {
-		before[w.Pane] = w.Agent.Status()
+		before[w.Pane] = w.Agent
 	}
 	if a := m.alert; a != nil && a.on == v && !slices.ContainsFunc(list, func(w domain.WindowInfo) bool {
 		return w.Pane == a.pane && w.Agent.Status() == a.status
@@ -242,7 +244,7 @@ func (m *Model) agentsChanged(v *view, list []domain.WindowInfo) {
 	}
 	var unseen []domain.WindowInfo
 	for _, w := range list {
-		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() && !(v == m.view && m.looksAt(w)) {
+		if w.Agent.Calls(before[w.Pane]) && !(v == m.view && m.looksAt(w)) {
 			unseen = append(unseen, w)
 		}
 	}
