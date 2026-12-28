@@ -19,6 +19,7 @@ func inState(st domain.AgentState) func(domain.Agent) bool {
 
 // Nothing but the movement of its screen is known of it.
 func TestAnAgentKnownByItsMovementGoesQuietAndIsNotPrompted(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	h.host.setBusy(1, true)
@@ -49,6 +50,7 @@ func TestAnAgentKnownByItsMovementGoesQuietAndIsNotPrompted(t *testing.T) {
 }
 
 func TestAQuestionThatLeavesTheScreenDoesNotStayOpen(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	h.looks(domain.AgentWorking, false)
@@ -60,6 +62,7 @@ func TestAQuestionThatLeavesTheScreenDoesNotStayOpen(t *testing.T) {
 
 // Quiet is for what no one tells: an agent's own word on whether it rests wins.
 func TestQuietGivesWayToWhatTheAgentReports(t *testing.T) {
+	t.Parallel()
 	who := robot(10)
 	at := func(st agent.Status) observed.Claim { return observed.NowIs{Status: st} }
 	for _, c := range []struct {

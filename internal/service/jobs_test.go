@@ -69,6 +69,7 @@ func (h *harness) rests(pane domain.PaneID) {
 }
 
 func TestATaskIsHandedOverAndItsGiverTold(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.works(1)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
@@ -87,6 +88,7 @@ func TestATaskIsHandedOverAndItsGiverTold(t *testing.T) {
 }
 
 func TestAWaitingGiverIsNotToldTwice(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.works(1)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
@@ -105,6 +107,7 @@ func TestAWaitingGiverIsNotToldTwice(t *testing.T) {
 }
 
 func TestAnAgentThatRestsIsRemindedOnceThenItsTaskStops(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
 	h.types(2, 1, "build it")
@@ -122,6 +125,7 @@ func TestAnAgentThatRestsIsRemindedOnceThenItsTaskStops(t *testing.T) {
 }
 
 func TestATaskGoesOnWhileItsAgentWaitsForWhatItLeftRunning(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
 	h.types(2, 1, "build it")
@@ -151,6 +155,7 @@ func TestATaskGoesOnWhileItsAgentWaitsForWhatItLeftRunning(t *testing.T) {
 }
 
 func TestFloeTypesNothingIntoAnAgentThatNeedsSomeone(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
 	h.types(2, 1, "build it")
@@ -164,6 +169,7 @@ func TestFloeTypesNothingIntoAnAgentThatNeedsSomeone(t *testing.T) {
 }
 
 func TestATaskWaitsForWhatSomeoneIsTyping(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.clock.advance(time.Second)
 	c.must(domain.Scripted{Pane: 2, Command: domain.SendKeys{Keys: []domain.Key{{Code: 'h', Text: "h"}}}})
@@ -177,6 +183,7 @@ func TestATaskWaitsForWhatSomeoneIsTyping(t *testing.T) {
 }
 
 func TestHowTasksStop(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		does func(*harness)
 		wait time.Duration
@@ -214,6 +221,7 @@ func TestHowTasksStop(t *testing.T) {
 }
 
 func TestAStuckTaskGoesOnOnceItsAgentIsHelped(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
 	h.types(2, 1, "build it")
@@ -232,6 +240,7 @@ func TestAStuckTaskGoesOnOnceItsAgentIsHelped(t *testing.T) {
 }
 
 func TestTasksAreRefused(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.host.setBusy(1, false)
 	h.agentIs(1, domain.AgentNone, "")
@@ -267,6 +276,7 @@ func (s *fakeJobs) Save(jobs []domain.Job) error {
 }
 
 func TestJobsComeBackWithTheirWindows(t *testing.T) {
+	t.Parallel()
 	jobs := &fakeJobs{loaded: []domain.Job{{ID: 1, Tasks: []domain.Task{{
 		ID: 4, Name: "api", Prompt: "build it", State: domain.TaskWorking, Begun: time.Unix(1, 0),
 		Agent: domain.Party{Name: "server", Session: "work", Window: 2},
@@ -288,6 +298,7 @@ func TestJobsComeBackWithTheirWindows(t *testing.T) {
 }
 
 func TestATaskShowsThatItsAgentWentQuiet(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	h.host.setBusy(1, true)
@@ -312,6 +323,7 @@ func TestATaskShowsThatItsAgentWentQuiet(t *testing.T) {
 }
 
 func TestWatchingClientsAreToldOfJobs(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	next := func(w *testClient, state domain.TaskState) domain.Task {
 		t.Helper()
@@ -343,6 +355,7 @@ func TestWatchingClientsAreToldOfJobs(t *testing.T) {
 }
 
 func TestATaskTakenUpAfterAStuckOneLeavesThatStuck(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
 	h.types(2, 1, "build it")
@@ -362,6 +375,7 @@ func TestATaskTakenUpAfterAStuckOneLeavesThatStuck(t *testing.T) {
 }
 
 func TestFloeWaitsForADraftBegunWhileTheAgentWorked(t *testing.T) {
+	t.Parallel()
 	key := func(code rune, text string) domain.Command {
 		return domain.Scripted{Pane: 1, Command: domain.SendKeys{Keys: []domain.Key{{Code: code, Text: text}}}}
 	}
@@ -400,6 +414,7 @@ func TestFloeWaitsForADraftBegunWhileTheAgentWorked(t *testing.T) {
 }
 
 func TestADraftIsNotWhatAnswersAnAgent(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
 	h.types(2, 1, "build it")
@@ -414,6 +429,7 @@ func TestADraftIsNotWhatAnswersAnAgent(t *testing.T) {
 }
 
 func TestAFirstPromptIsKeptWhileTheAgentAsksSomething(t *testing.T) {
+	t.Parallel()
 	first := domain.PromptAgent{Pane: 2, Text: "lead them", First: true}
 	blocked := func(t *testing.T) (*harness, *testClient) {
 		h, c := crew(t)
@@ -464,6 +480,7 @@ func TestAFirstPromptIsKeptWhileTheAgentAsksSomething(t *testing.T) {
 }
 
 func TestATaskThatWaitsNeedsNobodyForWhatItsAgentAsksOfAnother(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
 	h.types(2, 1, "build it")
@@ -476,6 +493,7 @@ func TestATaskThatWaitsNeedsNobodyForWhatItsAgentAsksOfAnother(t *testing.T) {
 }
 
 func TestWholeJobs(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.works(1)
 	c.must(domain.Scripted{Pane: 1, Command: domain.RenameWindow{Name: "export"}})
@@ -508,6 +526,7 @@ func TestWholeJobs(t *testing.T) {
 }
 
 func TestLookingAtAJobIsNotHearingWhatCameOfIt(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.works(1)
 	c.must(domain.Scripted{Pane: 1, Command: domain.RenameWindow{Name: "export"}})
@@ -520,6 +539,7 @@ func TestLookingAtAJobIsNotHearingWhatCameOfIt(t *testing.T) {
 }
 
 func TestATaskStillAnswersToTheCommandsForJobs(t *testing.T) {
+	t.Parallel()
 	_, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
 	if r := c.must(domain.ShowJob{Name: "api"}); r.Task == nil || r.Task.Prompt != "build it" {
@@ -540,6 +560,7 @@ func TestATaskStillAnswersToTheCommandsForJobs(t *testing.T) {
 }
 
 func TestADroppedJobEndsTheWaitForIt(t *testing.T) {
+	t.Parallel()
 	_, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
 	waited := c.c.Request(domain.ShowJob{Name: "you", Wait: true})
@@ -550,6 +571,7 @@ func TestADroppedJobEndsTheWaitForIt(t *testing.T) {
 }
 
 func TestDroppingATaskCalledAsAWindowLeavesThatWindowsJob(t *testing.T) {
+	t.Parallel()
 	_, c := crew(t)
 	c.must(domain.Scripted{Pane: 1, Command: domain.RenameWindow{Name: "api"}})
 	c.must(domain.GiveTask{Pane: 2, Name: "sub", Prompt: "x", From: 1})

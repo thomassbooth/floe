@@ -8,6 +8,7 @@ import (
 )
 
 func TestOnlyWhatAPersonTypedIsAPrompt(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"  Fix it\n":                         "Fix it",
 		" \n":                                "",
@@ -25,6 +26,7 @@ func TestOnlyWhatAPersonTypedIsAPrompt(t *testing.T) {
 }
 
 func TestPromptsOfSubagentsAndTasksAreNotTheUsers(t *testing.T) {
+	t.Parallel()
 	for name, seen := range map[string][]observed.Observation{
 		"codex's subagent":       CodexObservations(CodexInput{Event: "UserPromptSubmit", AgentID: "a1", Prompt: "Look"}),
 		"grok's subagent":        GrokObservations(GrokInput{Event: "UserPromptSubmit", SubagentType: "explore", Session: "s2", PromptText: "Look"}),
@@ -43,6 +45,7 @@ func TestPromptsOfSubagentsAndTasksAreNotTheUsers(t *testing.T) {
 }
 
 func TestMakiSaysWhatItsTurnIsAbout(t *testing.T) {
+	t.Parallel()
 	var got []string
 	for _, o := range MakiObservations(MakiInput{Event: "TurnStart", SessionID: "s", Text: "Fix it"}) {
 		if what, ok := o.What.(observed.Prompted); ok {

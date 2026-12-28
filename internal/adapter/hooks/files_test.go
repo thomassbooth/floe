@@ -7,6 +7,7 @@ import (
 )
 
 func TestOwnFilesComeAndGo(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	fs := ownFiles{{"floe/a.js", []byte("// Installed by floe: a")}, {"floe/b.json", []byte(`{"description": "Installed by floe: b"}`)}}
 	if st, err := fs.status(dir); err != nil || !st.None() || st.Current() {
@@ -37,6 +38,7 @@ func TestOwnFilesComeAndGo(t *testing.T) {
 }
 
 func TestAFileThatIsNotFloesIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mine := filepath.Join(dir, "b.js")
 	if err := os.WriteFile(mine, []byte("mine"), 0o644); err != nil {

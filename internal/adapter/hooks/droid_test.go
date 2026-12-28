@@ -25,6 +25,7 @@ const (
 )
 
 func TestWhatDroidSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	const idle, working = "idle turn 1", "working turn 1"
 	for name, c := range map[string]struct{ hooks, want []string }{
 		"a turn that needs permission": {
@@ -73,6 +74,7 @@ func TestWhatDroidSaysShowsWhatItDoes(t *testing.T) {
 }
 
 func TestDroidSaysNoMoreThanIsSo(t *testing.T) {
+	t.Parallel()
 	saysNothing(t, droid,
 		"{}",
 		strings.Replace(droidSubStart, "startup", "resume", 1),
@@ -93,6 +95,7 @@ func TestDroidsHooksComeAndGo(t *testing.T) {
 }
 
 func TestDroidNamesATaskAfterWhatItIsFor(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		droidTask: "Survey the tests",
 		strings.Replace(droidTask, `"description":"Survey the tests",`, "", 1):                                                                                    "List every test of the parser.",

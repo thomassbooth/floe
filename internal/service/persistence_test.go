@@ -64,6 +64,7 @@ func startWithStore(t *testing.T, host *fakeHost, store *fakeStore) *harness {
 }
 
 func TestServiceRestoresSavedSessions(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{loaded: []domain.SavedSession{{
 		Name: "work",
 		Area: domain.Rect{W: 80, H: 24},
@@ -97,6 +98,7 @@ func TestServiceRestoresSavedSessions(t *testing.T) {
 }
 
 func TestServiceSavesChangesAndOnShutdown(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{}
 	h := startWithStore(t, newFakeHost(), store)
 	c := h.open()
@@ -117,6 +119,7 @@ func TestServiceSavesChangesAndOnShutdown(t *testing.T) {
 }
 
 func TestServiceSavesNothingAfterTheLastSessionIsKilled(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{}
 	h := startWithStore(t, newFakeHost(), store)
 	c := h.open()
@@ -129,6 +132,7 @@ func TestServiceSavesNothingAfterTheLastSessionIsKilled(t *testing.T) {
 }
 
 func TestServiceReportsRestoreErrorsToClients(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{loadErr: errors.New("corrupt")}
 	h := startWithStore(t, newFakeHost(), store)
 	// Scripts connect without attaching and show no notices, so the error
@@ -146,6 +150,7 @@ func TestServiceReportsRestoreErrorsToClients(t *testing.T) {
 }
 
 func TestServiceKeepsACopyWhenASessionIsRejected(t *testing.T) {
+	t.Parallel()
 	window := []domain.SavedWindow{{ID: 1, Frame: domain.Rect{W: 80, H: 24}}}
 	saved := []domain.SavedSession{
 		{Name: "good", Area: domain.Rect{W: 80, H: 24}, Windows: window},
@@ -187,6 +192,7 @@ func eventually3s(t *testing.T, cond func() bool) {
 }
 
 func TestServiceTellsWhoeverAttachesThatSavingFails(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{saveErr: errors.New("disk full")}
 	h := startWithStore(t, newFakeHost(), store)
 	first := h.open()

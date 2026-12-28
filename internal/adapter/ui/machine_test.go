@@ -37,6 +37,7 @@ func (c *client) disconnect(away bool) {
 }
 
 func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
+	t.Parallel()
 	c := farClient(t, "workbox", 120, 30)
 	if got := c.bar(); !strings.HasPrefix(got, "  workbox  work                   1 zsh ") {
 		t.Errorf("bar = %q", got)
@@ -58,6 +59,7 @@ func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 
 // Everything but the name takes what it says of windows from the same layout.
 func TestWithoutAMachineToNameTheScreenIsAsItWas(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	if got := c.bar(); !strings.HasPrefix(got, "  work                            1 zsh ") {
 		t.Errorf("bar = %q", got)
@@ -71,6 +73,7 @@ func TestWithoutAMachineToNameTheScreenIsAsItWas(t *testing.T) {
 }
 
 func TestADisconnectedMachineShowsHoweverNarrowTheBar(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"workbox", "thomas@build-server-17.example.com"} {
 		for _, message := range []string{"", "something long to say about a window"} {
 			c := farClient(t, name, 120, 30)
@@ -94,6 +97,7 @@ func TestADisconnectedMachineShowsHoweverNarrowTheBar(t *testing.T) {
 }
 
 func TestALongMachineNameLosesTheUserFirst(t *testing.T) {
+	t.Parallel()
 	const name = "thomas@build-server-17.example.com"
 	for width, want := range map[int]string{40: name, 27: "build-server-17.example.com", 12: "build-serve…", 0: ""} {
 		if got := fitMachine(name, width); got != want {
@@ -103,6 +107,7 @@ func TestALongMachineNameLosesTheUserFirst(t *testing.T) {
 }
 
 func TestClicksOnTheBarLandPastTheMachine(t *testing.T) {
+	t.Parallel()
 	c := farClient(t, "workbox", 120, 30)
 	y := c.m.statusBarRow()
 	c.press(3, y, 0)
@@ -121,6 +126,7 @@ func TestClicksOnTheBarLandPastTheMachine(t *testing.T) {
 }
 
 func TestTheSidebarKeepsToItsHeightUnderAMachine(t *testing.T) {
+	t.Parallel()
 	c := farClient(t, "workbox", 120, 40)
 	for h := 40; h >= 2; h-- {
 		c.send(tea.WindowSizeMsg{Width: 120, Height: h})
@@ -137,6 +143,7 @@ func TestTheSidebarKeepsToItsHeightUnderAMachine(t *testing.T) {
 }
 
 func TestNothingScrollsWhileDisconnected(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.backend.states[1] = domain.PaneState{Scrollback: 100}
 	at := tea.Mouse{X: testWindow.X + 2, Y: testWindow.Y + 2, Button: tea.MouseWheelUp}
@@ -156,6 +163,7 @@ func TestNothingScrollsWhileDisconnected(t *testing.T) {
 }
 
 func TestLinksToAnotherMachineStayThere(t *testing.T) {
+	t.Parallel()
 	links := []domain.Link{{URL: "https://example.com"}, {URL: "file:///etc/hosts"}, {URL: "http://localhost:3000"}}
 	urls := func(m Machine) (out []string) {
 		for _, l := range uvLinks(links, m) {
@@ -183,6 +191,7 @@ func TestLinksToAnotherMachineStayThere(t *testing.T) {
 }
 
 func TestANotificationNamesTheMachine(t *testing.T) {
+	t.Parallel()
 	w := agentIn(1, "work", 2, 2, domain.Agent{Kind: "claude", State: domain.AgentBlocked})
 	if got, want := alertText(w, "workbox", true), "claude in work:2 on workbox needs you"; got != want {
 		t.Errorf("%q, want %q", got, want)

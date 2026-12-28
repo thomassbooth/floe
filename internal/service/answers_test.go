@@ -66,6 +66,7 @@ func (a *asker) refused(reply <-chan domain.Result, says string) {
 }
 
 func TestAnAnswerIsTypedOnceTheDialogHasSettled(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	if q == nil || q.Kind != domain.QuestionPermission {
 		t.Fatalf("question = %+v", q)
@@ -92,6 +93,7 @@ func TestAnAnswerIsTypedOnceTheDialogHasSettled(t *testing.T) {
 }
 
 func TestAnAnswerIsDroppedWhenTheScreenOrTheAgentMovesOn(t *testing.T) {
+	t.Parallel()
 	other := touchDialog()
 	other.Text, other.New = "rm a\nProceed?", "rm a"
 	for name, tc := range map[string]struct {
@@ -125,6 +127,7 @@ func TestAnAnswerIsDroppedWhenTheScreenOrTheAgentMovesOn(t *testing.T) {
 }
 
 func TestAnAnswerTheAgentIgnoresFails(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	reply := a.answer(q.ID, 1)
 	a.sync()
@@ -138,6 +141,7 @@ func TestAnAnswerTheAgentIgnoresFails(t *testing.T) {
 }
 
 func TestAnAnswerEndsWithItsWindow(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	reply := a.answer(q.ID, 1)
 	a.sync()
@@ -146,6 +150,7 @@ func TestAnAnswerEndsWithItsWindow(t *testing.T) {
 }
 
 func TestAnAnswerEndsWithTheServer(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	reply := a.answer(q.ID, 1)
 	a.sync()
@@ -154,6 +159,7 @@ func TestAnAnswerEndsWithTheServer(t *testing.T) {
 }
 
 func TestQuestionsOfSubagentsAreLeftOut(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	if q == nil {
 		t.Fatal("no question")
@@ -168,6 +174,7 @@ func TestQuestionsOfSubagentsAreLeftOut(t *testing.T) {
 }
 
 func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	a.agent.says(observed.Asked{Kind: agent.Permission, Call: "c1", Text: "Allow?"})
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
@@ -187,6 +194,7 @@ func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
 }
 
 func TestAnAgentThatAsksIsBlockedWhateverItsHooksSay(t *testing.T) {
+	t.Parallel()
 	a, q := asks(t)
 	a.agent.says(observed.NobodyWaits{})
 	a.agent.calls(touchCall("c2"))
@@ -219,6 +227,7 @@ func asksAsGemini(t *testing.T, calls ...*domain.ToolCall) (*asker, *domain.Ques
 }
 
 func TestCallsThatADialogCannotTellApartAreNotAnswered(t *testing.T) {
+	t.Parallel()
 	elsewhere := touchCall("c2")
 	elsewhere.Dir = "/srv"
 	if a, q := asksAsGemini(t, touchCall("c1"), elsewhere); q != nil {
@@ -237,6 +246,7 @@ func TestCallsThatADialogCannotTellApartAreNotAnswered(t *testing.T) {
 // A dialog can make way for another that looks the same while an answer waits for
 // it to settle.
 func TestAnAnswerIsDroppedOnceItsDialogCouldBeAnothers(t *testing.T) {
+	t.Parallel()
 	a, q := asksAsGemini(t, touchCall("c1"))
 	if q == nil {
 		t.Fatal("no question")

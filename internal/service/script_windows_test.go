@@ -10,6 +10,7 @@ import (
 )
 
 func TestCreateWindowRunsAProgramAndSaysWhichWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -43,6 +44,7 @@ func TestCreateWindowRunsAProgramAndSaysWhichWindow(t *testing.T) {
 }
 
 func TestCreateWindowInTheBackgroundLeavesFocusAlone(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -82,6 +84,7 @@ func TestCreateWindowInTheBackgroundLeavesFocusAlone(t *testing.T) {
 }
 
 func TestSendKeysTypesIntoTheWindowInOrder(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	script := h.connect()
@@ -98,6 +101,7 @@ func TestSendKeysTypesIntoTheWindowInOrder(t *testing.T) {
 }
 
 func TestRunCommandTypesOnlyAtAPrompt(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	script := h.connect()
@@ -125,6 +129,7 @@ func TestRunCommandTypesOnlyAtAPrompt(t *testing.T) {
 }
 
 func TestDetachedSessionStartsWithoutAnyoneAttached(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := h.open()
 	script := h.connect()

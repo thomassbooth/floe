@@ -153,10 +153,7 @@ func TestWhichKeyListsBothRenames(t *testing.T) {
 	tm.send("\x02")
 	tm.waitFor(", ")
 	tm.waitFor("name window")
-	s := tm.screen()
-	if !strings.Contains(s, "$  name session") {
-		t.Fatalf("the session rename should keep its own row:\n%s", s)
-	}
+	tm.waitFor("$  name session") // a row of its own
 }
 
 func TestRenamedTabStillShowsBells(t *testing.T) {

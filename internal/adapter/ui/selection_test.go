@@ -28,6 +28,7 @@ func sel(ax, ay, hx, hy int) selection {
 }
 
 func TestSelectedText(t *testing.T) {
+	t.Parallel()
 	g := gridOf(
 		"first line here",
 		"second line",
@@ -52,6 +53,7 @@ func TestSelectedText(t *testing.T) {
 }
 
 func TestWordAtAndLineEnd(t *testing.T) {
+	t.Parallel()
 	g := gridOf(`cd ~/Projects/mux && "quoted" x`)
 	tests := []struct {
 		x        int
@@ -73,6 +75,7 @@ func TestWordAtAndLineEnd(t *testing.T) {
 }
 
 func TestSelectionContains(t *testing.T) {
+	t.Parallel()
 	s := sel(5, 1, 2, 3) // from (5,1) to (2,3)
 	cases := map[[2]int]bool{
 		{4, 1}: false, {5, 1}: true, {99, 1}: true,

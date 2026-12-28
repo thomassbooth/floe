@@ -62,6 +62,7 @@ func parse(t *testing.T, data string) *node {
 }
 
 func TestCodexGetsAHookForEachEventThatSaysSomething(t *testing.T) {
+	t.Parallel()
 	for _, event := range codexEvents {
 		// The one after a request to the model says something only of a failure.
 		if len(CodexObservations(CodexInput{Event: event, SessionID: "c1", Status: "failed"})) == 0 {
@@ -85,6 +86,7 @@ func TestCodexGetsAHookForEachEventThatSaysSomething(t *testing.T) {
 }
 
 func TestAddCodexKeepsTheUsersHooks(t *testing.T) {
+	t.Parallel()
 	got := addCodex(t, userHooks)
 	if h := handlers(t, got, "Stop"); !sameHandlers(h, [][]string{{"say done && echo '<ok>'"}, {CodexCommand}}) {
 		t.Errorf("Stop has %q", h)
@@ -100,6 +102,7 @@ func TestAddCodexKeepsTheUsersHooks(t *testing.T) {
 
 // Codex trusts a hook by its place, so the user's must not move.
 func TestAddCodexUpdatesAnOlderHookInItsPlace(t *testing.T) {
+	t.Parallel()
 	const old = `{"type": "command", "command": "[ -z \"$FLOE_PANE\" ] || floe agent report --hook --kind codex"}`
 	in := `{"hooks": {
 		"Stop": [{"hooks": [` + old + `, {"type": "command", "command": "mine"}]}, {"hooks": [{"type": "command", "command": "last"}, ` + old + `]}],
@@ -122,6 +125,7 @@ func TestAddCodexUpdatesAnOlderHookInItsPlace(t *testing.T) {
 }
 
 func TestABrokenCodexFileIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{`{"hooks": `, `[1]`, `{"hooks": []}`, `{"hooks": {"Stop": {}}}`, `{} {}`, "hooks = 1"} {
 		path := filepath.Join(t.TempDir(), "hooks.json")
 		if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
@@ -140,6 +144,7 @@ func TestABrokenCodexFileIsLeftAlone(t *testing.T) {
 }
 
 func TestInstallCodexKeepsALinkALink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	real, link := filepath.Join(dir, "dotfiles.json"), filepath.Join(dir, "hooks.json")
 	if err := os.WriteFile(real, []byte(userHooks), 0o600); err != nil {
@@ -163,6 +168,7 @@ func TestInstallCodexKeepsALinkALink(t *testing.T) {
 }
 
 func TestCodexHooksPath(t *testing.T) {
+	t.Parallel()
 	got, err := CodexHooksPath(func(k string) string { return map[string]string{"CODEX_HOME": "/x/codex"}[k] })
 	if err != nil || got != "/x/codex/hooks.json" {
 		t.Errorf("got %q, %v", got, err)
@@ -174,6 +180,7 @@ func TestCodexHooksPath(t *testing.T) {
 }
 
 func TestCodexShared(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want bool

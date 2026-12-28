@@ -23,6 +23,7 @@ func waitAtPrompt(t *testing.T, h *Host, id domain.PaneID, want bool) {
 }
 
 func TestHostTellsWhenTheShellIsAtItsPrompt(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
 	// Before the shell starts, what is typed waits for it, so it counts.
@@ -43,6 +44,7 @@ func TestHostTellsWhenTheShellIsAtItsPrompt(t *testing.T) {
 }
 
 func TestHostNeverTakesAProgramForAPrompt(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{Args: []string{"/bin/sh", "-c", "read line"}})
 	if at, known := h.AtPrompt(1); at || !known {
@@ -52,6 +54,7 @@ func TestHostNeverTakesAProgramForAPrompt(t *testing.T) {
 
 // What an agent's own report calls it says nothing of how its screen looks.
 func TestHostGoesByTheProgramInFrontNotByWhatItIsCalled(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 80, H: 10}, "", 0, domain.Program{Args: writeScript(t, "claude", fakeClaude)})
 	if h.ReadsPrompts(1, "claude") {

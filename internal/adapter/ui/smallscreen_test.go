@@ -37,6 +37,7 @@ func openTestClient(t *testing.T) *client {
 }
 
 func TestTheSelectedRowShowsAtEverySize(t *testing.T) {
+	t.Parallel()
 	lists := map[string]struct {
 		open  func(*Model) overlay
 		wants string
@@ -63,6 +64,7 @@ func TestTheSelectedRowShowsAtEverySize(t *testing.T) {
 }
 
 func TestAListFillsAScreenThatGrowsBack(t *testing.T) {
+	t.Parallel()
 	for name, open := range map[string]func(*Model) overlay{
 		"sessions": func(m *Model) overlay { return newSwitcher(m.sessions) },
 		"agents":   func(m *Model) overlay { return newAgentList(m) },
@@ -84,6 +86,7 @@ func TestAListFillsAScreenThatGrowsBack(t *testing.T) {
 }
 
 func TestAClickOnASmallAgentListShowsTheAgentUnderIt(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{80, 24}, {80, 7}, {80, 4}, {80, 1}, {13, 24}} {
 		c := openTestClient(t)
 		c.m.sidebar = false
@@ -103,6 +106,7 @@ func TestAClickOnASmallAgentListShowsTheAgentUnderIt(t *testing.T) {
 }
 
 func TestAListStaysOnThisTerminalInASessionLaidOutForABiggerOne(t *testing.T) {
+	t.Parallel()
 	c := openTestClient(t)
 	c.change(func(s *domain.Snapshot) { s.Area = domain.Rect{W: 300, H: 100} })
 	c.m.openOverlay(newSwitcher(c.m.sessions))
@@ -112,6 +116,7 @@ func TestAListStaysOnThisTerminalInASessionLaidOutForABiggerOne(t *testing.T) {
 }
 
 func TestShrinkingPastAPreviewPutsTheThemeBack(t *testing.T) {
+	t.Parallel()
 	c := openTestClient(t)
 	original := c.m.theme.Name
 	c.m.openOverlay(newThemePicker(c.m.themes(), c.m.theme))
@@ -126,6 +131,7 @@ func TestShrinkingPastAPreviewPutsTheThemeBack(t *testing.T) {
 }
 
 func TestAPromptShowsTheEndOfLongTextAndWhyItWasRefused(t *testing.T) {
+	t.Parallel()
 	c := openTestClient(t)
 	c.m.promptSessionName(1, "a-name-much-longer-than-most-are")
 	p := c.m.overlay.(*prompt)

@@ -81,6 +81,7 @@ func (r *reconciled) want(when string, st domain.AgentState, subagents int) {
 const long = 2*screenGrace + time.Second
 
 func TestAnAnswerNoOneReportsShowsOnTheScreen(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{}, observed.ToolBegan{Call: "build"}, observed.Asked{Kind: agent.Permission, Call: "build"})
@@ -94,6 +95,7 @@ func TestAnAnswerNoOneReportsShowsOnTheScreen(t *testing.T) {
 // The screen had moved on before the news that it asks came, so no change of
 // the screen was left to tell of it.
 func TestNewsThatComesAfterTheScreenMovedOnIsPutRight(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
@@ -106,6 +108,7 @@ func TestNewsThatComesAfterTheScreenMovedOnIsPutRight(t *testing.T) {
 }
 
 func TestATurnCutShortWithoutAWordEndsEvenIfItAsked(t *testing.T) {
+	t.Parallel()
 	for _, asked := range []bool{false, true} {
 		r := startReconciled(t)
 		a := robot(10)
@@ -130,6 +133,7 @@ func TestATurnCutShortWithoutAWordEndsEvenIfItAsked(t *testing.T) {
 }
 
 func TestWhatOnlyTheScreenShowsIsTakenIn(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.hear(a, "", observed.Began{})
@@ -144,6 +148,7 @@ func TestWhatOnlyTheScreenShowsIsTakenIn(t *testing.T) {
 }
 
 func TestTheScreenMustBeSureAndHaveHadTime(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
@@ -169,6 +174,7 @@ func TestTheScreenMustBeSureAndHaveHadTime(t *testing.T) {
 
 // The first of two dialogs is answered, and the screen is yet to show the next.
 func TestAQuestionJustAskedIsNotTakenForAnswered(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{}, observed.Asked{Kind: agent.Permission, Text: "one"})
@@ -185,6 +191,7 @@ func TestAQuestionJustAskedIsNotTakenForAnswered(t *testing.T) {
 // Whatever came before, in whatever order, a screen that stays as it is has
 // the last word.
 func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
+	t.Parallel()
 	states := []domain.AgentState{domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked}
 	for seed := range uint64(2000) {
 		rng := rand.New(rand.NewPCG(seed, 1))
@@ -218,6 +225,7 @@ func TestTheTwoAlwaysAgreeInTheEnd(t *testing.T) {
 // An agent without hooks is as its screen is, at once and even where that is
 // only a guess, as there is nothing else to go by.
 func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
+	t.Parallel()
 	states := []domain.AgentState{domain.AgentNone, domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked}
 	for seed := range uint64(500) {
 		rng := rand.New(rand.NewPCG(seed, 2))
@@ -246,6 +254,7 @@ func TestAnAgentNobodyReportsOnIsAsItsScreenIs(t *testing.T) {
 }
 
 func TestWorkThatOnlyFlashesOnAScreenIsNone(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	r.see(domain.AgentIdle, false)
 	r.see(domain.AgentWorking, true)
@@ -262,6 +271,7 @@ func TestWorkThatOnlyFlashesOnAScreenIsNone(t *testing.T) {
 }
 
 func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	r.see(domain.AgentWorking, true)
 	r.want("seen", domain.AgentWorking, 0)
@@ -278,6 +288,7 @@ func TestAnAgentSeenBeforeItsFirstReportStaysTheSame(t *testing.T) {
 
 // The screen shows an agent for a moment after its last word.
 func TestAnAgentThatSaidGoodbyeIsNotTakenForAnother(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	r.see(domain.AgentIdle, true)
 	r.hear(robot(10), "", observed.Began{}, observed.Ended{Reason: agent.Finished})
@@ -295,6 +306,7 @@ func TestAnAgentThatSaidGoodbyeIsNotTakenForAnother(t *testing.T) {
 
 // One agent is in the background, so the screen is another's.
 func TestAScreenSaysNothingOfAnAgentOnAnotherHarness(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	r.hear(robot(10), "t1", observed.Began{}, observed.PromptTaken{})
 	r.loop.sighted(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentIdle, Sure: true})
@@ -304,6 +316,7 @@ func TestAScreenSaysNothingOfAnAgentOnAnotherHarness(t *testing.T) {
 }
 
 func TestAnAgentOnlySeenGoesWithItsWindow(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	r.see(domain.AgentBlocked, true)
 	r.loop.forget(1)
@@ -314,6 +327,7 @@ func TestAnAgentOnlySeenGoesWithItsWindow(t *testing.T) {
 }
 
 func TestTheScreenCorrectsAnAgentThatReportsStatesAlone(t *testing.T) {
+	t.Parallel()
 	for _, harness := range []string{"claude", ""} {
 		r := startReconciled(t)
 		a := observed.Origin{Window: "1", Harness: harness}
@@ -354,6 +368,7 @@ func (r *reconciled) guessed(sure, guess domain.AgentState) {
 }
 
 func TestAGuessCountsForWhatAnAgentNeverReports(t *testing.T) {
+	t.Parallel()
 	const idle, working, blocked = domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked
 	status := map[domain.AgentState]agent.Status{idle: agent.StatusIdle, working: agent.StatusWorking, blocked: agent.StatusNeedsSomeone}
 	type states []domain.AgentState
@@ -392,6 +407,7 @@ func TestAGuessCountsForWhatAnAgentNeverReports(t *testing.T) {
 // The dialog that was on the screen says nothing of a request made since, which
 // may be one that no rule reads.
 func TestAGuessSettlesNoRequestNewerThanTheDialogThatWent(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	asks := func() {
 		r.hear(observed.Origin{Window: "1", Harness: "claude"}, "", observed.NowIs{Status: agent.StatusNeedsSomeone})
@@ -407,6 +423,7 @@ func TestAGuessSettlesNoRequestNewerThanTheDialogThatWent(t *testing.T) {
 
 // It may be about to report the rest as well.
 func TestAGuessWaitsForAReport(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	says := func(st agent.Status) {
 		r.hear(observed.Origin{Window: "1", Harness: "claude"}, "", observed.NowIs{Status: st})
@@ -424,6 +441,7 @@ func TestAGuessWaitsForAReport(t *testing.T) {
 // Whatever little was heard of an agent that is followed by its events, the
 // rest will be as well.
 func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
+	t.Parallel()
 	a := robot(10)
 	r := startReconciled(t)
 	r.hear(a, "", observed.Began{})
@@ -441,6 +459,7 @@ func TestAGuessNeverOverridesAnAgentFollowedByItsEvents(t *testing.T) {
 }
 
 func TestAGuessEndsATurnWhoseEndCanGoUnsaid(t *testing.T) {
+	t.Parallel()
 	const idle, working, blocked = domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked
 	prompt := observed.PromptTaken{EndUnsaid: true}
 	asked := observed.Asked{Kind: agent.Permission, Text: "Run make?"}
@@ -478,6 +497,7 @@ func TestAGuessEndsATurnWhoseEndCanGoUnsaid(t *testing.T) {
 // A harness may learn only part of the way through a turn that its end can go
 // unsaid, as when a request fails. That says nothing of its next turn.
 func TestAnEndThatCanGoUnsaidIsSaidOfOneTurn(t *testing.T) {
+	t.Parallel()
 	const idle, working = domain.AgentIdle, domain.AgentWorking
 	r := startReconciled(t)
 	r.hear(robot(10), "t1", observed.Began{}, observed.PromptTaken{}, observed.PromptTaken{EndUnsaid: true})
@@ -491,6 +511,7 @@ func TestAnEndThatCanGoUnsaidIsSaidOfOneTurn(t *testing.T) {
 }
 
 func TestAGuessSettlesAnAnswerThatCanGoUnsaid(t *testing.T) {
+	t.Parallel()
 	const working, blocked = domain.AgentWorking, domain.AgentBlocked
 	asked := observed.Asked{Kind: agent.Permission, AnswerUnsaid: true}
 	r := startReconciled(t)
@@ -511,6 +532,7 @@ func TestAGuessSettlesAnAnswerThatCanGoUnsaid(t *testing.T) {
 // A plugin that has yet to start says nothing of a question at first, and then
 // all of it, but knows nothing of the one that the screen showed meanwhile.
 func TestAQuestionOnlySeenGoesWithItsDialog(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.see(domain.AgentIdle, false)
@@ -531,6 +553,7 @@ func TestAQuestionOnlySeenGoesWithItsDialog(t *testing.T) {
 }
 
 func TestTheScreenClaimsNoMoreThanItShows(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	r.see(domain.AgentWorking, true)
 	r.see(domain.AgentBlocked, true)
@@ -545,6 +568,7 @@ func TestTheScreenClaimsNoMoreThanItShows(t *testing.T) {
 }
 
 func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	prompt := func() {
 		r.clock.advance(time.Millisecond)
@@ -572,6 +596,7 @@ func TestTheShellsPromptEndsOnlyWhatHasNoProcessToTell(t *testing.T) {
 }
 
 func TestAFailureHeardOfAfterTheScreenCameToRestCounts(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	a := robot(10)
 	r.hear(a, "t1", observed.Began{}, observed.PromptTaken{})
@@ -601,6 +626,7 @@ func (r *reconciled) drained() int {
 // What an agent last did is dated ahead of the clock, so all that its screen
 // shows is refused as older.
 func TestARefusedCorrectionWaitsForTimeToPass(t *testing.T) {
+	t.Parallel()
 	r := startReconciled(t)
 	who, ahead := observed.Origin{Harness: "claude", Window: "1"}, r.clock.Now().Add(time.Minute)
 	r.life.observe([]observed.Observation{
@@ -621,6 +647,7 @@ func TestARefusedCorrectionWaitsForTimeToPass(t *testing.T) {
 
 // An agent's own report may call it something that its program does not.
 func TestAnAgentReportedUnderAnotherNameIsStillTheOneOnTheScreen(t *testing.T) {
+	t.Parallel()
 	front := observed.Process{PID: 10, Started: 1}
 	by := func(who observed.Origin) observed.Origin {
 		who.Harness, who.Window = "wrapper", "1"
@@ -666,6 +693,7 @@ func TestAnAgentReportedUnderAnotherNameIsStillTheOneOnTheScreen(t *testing.T) {
 
 // Two calls ask at once or one after the other, and their dialogs queue up.
 func TestAnAnswerSettlesOnlyWhatItsDialogAsked(t *testing.T) {
+	t.Parallel()
 	first := &domain.Dialog{Action: domain.CallRun, Title: "Bash command", New: "make", Cursor: 1}
 	moved := *first
 	moved.Cursor = 2

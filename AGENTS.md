@@ -10,7 +10,7 @@ free-floating windows. Read [README.md](README.md) for what it does and
 make build        # build ./floe (gitignored)
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
-make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e
+make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e; under a minute
 make bench        # compare speed with origin/main, or BASE=<commit>; a minute
 make help         # every target
 ```
@@ -96,9 +96,18 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   before it tries a task again.
 - Start each end-to-end test with `t.Parallel()`, or the suite takes minutes
   longer. Leave it out only of one that measures a delay or watches an
-  animation: Go runs those by themselves, before the rest.
-- Write the scripts that end-to-end tests run with `writeProgram`. macOS scans
-  each new executable when it first runs, which can take many seconds.
+  animation: Go runs those by themselves, before the rest, and `make check`
+  starts the unit tests only once they are over.
+- Unit tests of `hooks`, `service`, `ui`, `terminal` and `lifecycle` start with
+  `t.Parallel()` too, unless they set the environment or count what the whole
+  process does, such as its goroutines or what it logs.
+- Do not write a script as an executable of its own in a test. macOS scans
+  each new one when it first runs, one at a time for the whole machine, which
+  once took half of all the time the tests ran. Use `writeProgram` in
+  end-to-end tests and `writeScript` in those of `hooks`, which make each a
+  link to one launcher.
+- A test that draws or waits by the clock sets its own, as `newSearcher` does:
+  on a busy machine the real one runs ahead of the test.
 - Service tests use the fake host in `internal/service/harness_test.go`.
 - Wait for what should appear on screen (`waitFor` and friends); do not
   sleep for a fixed time. A flaky test is a bug, so fix it rather than

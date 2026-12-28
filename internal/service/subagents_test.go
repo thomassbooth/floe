@@ -36,6 +36,7 @@ func (a *paneAgent) starts(child, kind, about string, background bool) *paneAgen
 }
 
 func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused
 	a := h.agentIn(1, "c1")
@@ -69,6 +70,7 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 }
 
 func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
 	a := h.agentIn(1, "c1")
@@ -100,6 +102,7 @@ func TestAnAgentIsNotDoneWhileASubagentWorksInTheBackground(t *testing.T) {
 
 // Not every harness wakes an agent when its subagents are through.
 func TestAnAgentThatDoesNotWakeIsDoneAfterAMoment(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -115,6 +118,7 @@ func TestAnAgentThatDoesNotWakeIsDoneAfterAMoment(t *testing.T) {
 }
 
 func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
@@ -148,6 +152,7 @@ func TestAFinishedSubagentGoesAfterAWhile(t *testing.T) {
 }
 
 func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
@@ -173,6 +178,7 @@ func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 }
 
 func TestASubagentStoppedEarlyIsNoLongerRunning(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
@@ -187,6 +193,7 @@ func TestASubagentStoppedEarlyIsNoLongerRunning(t *testing.T) {
 }
 
 func TestAnAgentThatExitsTakesItsSubagentsWithIt(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
@@ -209,6 +216,7 @@ func TestAnAgentThatExitsTakesItsSubagentsWithIt(t *testing.T) {
 
 // What an agent runs in a process of its own is not the window's agent.
 func TestAnAgentThatAnotherRunsDoesNotTakeItsWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	outer := h.agentIn(1, "c1")
@@ -252,6 +260,7 @@ func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
 }
 
 func TestAFailuresKindIsKnownUntilTheNextTurn(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -273,6 +282,7 @@ func TestAFailuresKindIsKnownUntilTheNextTurn(t *testing.T) {
 }
 
 func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -297,6 +307,7 @@ func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
 }
 
 func TestASubagentsFailureIsItsOwn(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -314,6 +325,7 @@ func TestASubagentsFailureIsItsOwn(t *testing.T) {
 }
 
 func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	lead := h.agentIn(1, "c1")
@@ -337,6 +349,7 @@ func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
 
 // Its screen alone tells of most agents, so that must be enough to forget by.
 func TestAgentsLongGoneAreForgottenWhateverIsHeard(t *testing.T) {
+	t.Parallel()
 	clock := &clock{now: time.Unix(1_000_000, 0)}
 	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	l := newLifeService(p, clock.Now)

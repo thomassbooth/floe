@@ -7,6 +7,7 @@ import (
 )
 
 func TestServiceTellsEveryClientAndSavesWhenASessionMoves(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{}
 	h := startWithStore(t, newFakeHost(), store)
 	c := h.open()

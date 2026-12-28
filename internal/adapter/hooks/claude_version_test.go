@@ -1,7 +1,6 @@
 package hooks
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 )
 
 func TestParseClaudeVersion(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		out, want string
 	}{
@@ -40,6 +40,7 @@ func TestParseClaudeVersion(t *testing.T) {
 }
 
 func TestVersionAtLeast(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		version string
 		want    bool
@@ -74,9 +75,7 @@ func TestVersionAtLeast(t *testing.T) {
 func putClaude(t *testing.T, script string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeScript(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir)
 }
 
@@ -126,6 +125,7 @@ func onlyFloes(events []string) string {
 }
 
 func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		version string
 		leftOut []string
@@ -163,6 +163,7 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 }
 
 func TestUpgradingClaudeCodeMakesTheHooksOutOfDate(t *testing.T) {
+	t.Parallel()
 	old, _ := AddClaude(nil, ParseClaudeVersion("2.1.300 (Claude Code)"))
 	st, _ := ClaudeStatus(old, newest)
 	if st.Current() || st.None() || !slices.Equal(st.Missing, []string{"Interrupt"}) {
@@ -174,6 +175,7 @@ func TestUpgradingClaudeCodeMakesTheHooksOutOfDate(t *testing.T) {
 }
 
 func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	// The user's own hook is theirs to take out.
 	mine := `{"hooks": {"Interrupt": [{"hooks": [{"type": "command", "command": "mine"}]}]}}`
 	installed, _ := AddClaude([]byte(mine), newest)
@@ -195,6 +197,7 @@ func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
 }
 
 func TestAnUnknownVersionKeepsTheNewerHooksThereAre(t *testing.T) {
+	t.Parallel()
 	var unknown Version
 	some, _ := AddClaude(nil, ParseClaudeVersion("2.1.300 (Claude Code)"))
 	st, _ := ClaudeStatus(some, unknown)

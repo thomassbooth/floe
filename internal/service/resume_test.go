@@ -19,6 +19,7 @@ func savedConversation(t *testing.T, store *fakeStore, want domain.Conversation)
 }
 
 func TestTheConversationOfAWindowsAgentIsSaved(t *testing.T) {
+	t.Parallel()
 	store := &fakeStore{}
 	h := startWithStore(t, newFakeHost(), store)
 	h.open()
@@ -34,6 +35,7 @@ func TestTheConversationOfAWindowsAgentIsSaved(t *testing.T) {
 }
 
 func TestARestoredWindowGoesBackToItsConversation(t *testing.T) {
+	t.Parallel()
 	c1 := domain.Conversation{Kind: "claude", ID: "c1"}
 	window := func(id domain.WindowID, c domain.Conversation) domain.SavedWindow {
 		return domain.SavedWindow{ID: id, Frame: domain.Rect{W: 40, H: 24}, Dir: "/src", Conversation: c}
@@ -72,6 +74,7 @@ func TestARestoredWindowGoesBackToItsConversation(t *testing.T) {
 }
 
 func TestAnAgentThatNeverCameBackIsForgotten(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1000, 0)
 	c1 := domain.Conversation{Kind: "claude", ID: "c1"}
 	p := &persistenceService{

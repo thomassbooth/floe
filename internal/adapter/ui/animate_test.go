@@ -44,6 +44,7 @@ func (m *Model) at(d time.Duration) {
 }
 
 func TestLerpRectMovesEdges(t *testing.T) {
+	t.Parallel()
 	if got := lerpRect(full, left, 0); got != full {
 		t.Errorf("at 0: %v", got)
 	}
@@ -57,6 +58,7 @@ func TestLerpRectMovesEdges(t *testing.T) {
 }
 
 func TestSplitAnimatesBothWindows(t *testing.T) {
+	t.Parallel()
 	m := settled(t, snapOf(full))
 	if cmd := m.setLayout(snapOf(left, right)); cmd == nil || m.anim == nil {
 		t.Fatal("a split should start an animation")
@@ -86,6 +88,7 @@ func TestSplitAnimatesBothWindows(t *testing.T) {
 }
 
 func TestSmallMovesJump(t *testing.T) {
+	t.Parallel()
 	m := settled(t, snapOf(left, right))
 	nudged := snapOf(domain.Rect{W: 52, H: 30}, domain.Rect{X: 52, W: 48, H: 29})
 	if m.setLayout(nudged); m.anim != nil {
@@ -94,6 +97,7 @@ func TestSmallMovesJump(t *testing.T) {
 }
 
 func TestRedrawsDoNotRestartAnAnimation(t *testing.T) {
+	t.Parallel()
 	m := settled(t, snapOf(full))
 	m.setLayout(snapOf(left, right))
 	m.at(animDuration / 2)
@@ -107,6 +111,7 @@ func TestRedrawsDoNotRestartAnAnimation(t *testing.T) {
 }
 
 func TestNewLayoutMidwayStartsFromWhereWindowsAre(t *testing.T) {
+	t.Parallel()
 	m := settled(t, snapOf(full))
 	m.setLayout(snapOf(left, right))
 	m.at(animDuration / 2)
@@ -121,6 +126,7 @@ func TestNewLayoutMidwayStartsFromWhereWindowsAre(t *testing.T) {
 }
 
 func TestNoAnimationWhen(t *testing.T) {
+	t.Parallel()
 	dragging := shown(t, snapOf(full), true)
 	dragging.press(20, 0, tea.ModCtrl)
 	for name, tc := range map[string]struct {

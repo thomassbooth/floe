@@ -13,6 +13,7 @@ import (
 )
 
 func TestOnlyTheFocusedWindowHasButtons(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	withOtherWindow(c, domain.Agent{})
 	scr := c.screen()
@@ -33,6 +34,7 @@ func TestOnlyTheFocusedWindowHasButtons(t *testing.T) {
 }
 
 func TestOnlyTheNextAgentSaysWhichKeyAnswersIt(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	c.m.now = func() time.Time { return now }
@@ -48,6 +50,7 @@ func TestOnlyTheNextAgentSaysWhichKeyAnswersIt(t *testing.T) {
 }
 
 func TestAnAgentThatJustAskedIsWaitingForYou(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	c.m.now = func() time.Time { return now }
@@ -60,6 +63,7 @@ func TestAnAgentThatJustAskedIsWaitingForYou(t *testing.T) {
 }
 
 func TestAWaitingWindowsAgeTicksWithoutTheSidebar(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	c.m.now = func() time.Time { return now }
@@ -78,6 +82,7 @@ func TestAWaitingWindowsAgeTicksWithoutTheSidebar(t *testing.T) {
 }
 
 func TestAClickOnATabFocusesItsWindow(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	withOtherWindow(c, domain.Agent{})
 	y := c.m.statusBarRow()
@@ -89,6 +94,7 @@ func TestAClickOnATabFocusesItsWindow(t *testing.T) {
 }
 
 func TestTheListOfKeysIsCutOffOnlyWhereItHasTo(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{60, 80, 100, 120, 160} {
 		c := openClient(t, Config{Keymap: input.DefaultKeymap()}, w, 40)
 		c.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})
@@ -102,6 +108,7 @@ func TestTheListOfKeysIsCutOffOnlyWhereItHasTo(t *testing.T) {
 }
 
 func TestATabIsCutOffWithOneMark(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	withOtherWindow(c, blocked)
 	c.change(func(s *domain.Snapshot) { s.Windows[0].Name = "Rework the scrollback reset after a resize" })

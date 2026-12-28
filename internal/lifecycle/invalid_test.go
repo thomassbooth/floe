@@ -32,6 +32,7 @@ func invalid() map[string]observed.Claim {
 
 // A client's observations come off the wire, where a claim can be missing.
 func TestAnInvalidClaimIsRefusedForAnAgentThatIsKnown(t *testing.T) {
+	t.Parallel()
 	for name, what := range invalid() {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
@@ -47,6 +48,7 @@ func TestAnInvalidClaimIsRefusedForAnAgentThatIsKnown(t *testing.T) {
 }
 
 func TestAnInvalidClaimStartsNoAgent(t *testing.T) {
+	t.Parallel()
 	for name, what := range invalid() {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
@@ -64,6 +66,7 @@ func TestAnInvalidClaimStartsNoAgent(t *testing.T) {
 
 // Its process was taken for gone, so that all that came later was late.
 func TestAnAgentStillEndsAfterAnEndWithoutAReason(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]observed.Claim{"by its own word": observed.Ended{Reason: agent.Finished}, "by its process": observed.Ended{Reason: agent.ExitUnknown}} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
@@ -79,6 +82,7 @@ func TestAnAgentStillEndsAfterAnEndWithoutAReason(t *testing.T) {
 
 // Nothing of it is kept for the turn it names, which is yet to begin.
 func TestATurnStillEndsAfterAnEndThatDoesNotSayHow(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Began{})
@@ -92,6 +96,7 @@ func TestATurnStillEndsAfterAnEndThatDoesNotSayHow(t *testing.T) {
 
 // Its time was kept as that of the last state said, so that all before it was late.
 func TestAStateStillCountsAfterOneThatIsInvalid(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := teller("robot")
 	f.see(r, 1, "", observed.NowIs{Status: agent.StatusWorking})
@@ -101,6 +106,7 @@ func TestAStateStillCountsAfterOneThatIsInvalid(t *testing.T) {
 }
 
 func TestEveryValidClaimIsNotRefusedAsInvalid(t *testing.T) {
+	t.Parallel()
 	var valid []observed.Claim
 	for reason := agent.Finished; reason <= agent.ExitUnknown; reason++ {
 		valid = append(valid, observed.Ended{Reason: reason})

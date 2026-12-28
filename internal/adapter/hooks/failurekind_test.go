@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheKindsOfFailureThatHooksTell(t *testing.T) {
+	t.Parallel()
 	type fields map[string]string
 	claude := func(code, text string) fields {
 		return fields{"hook_event_name": "StopFailure", "session_id": "s1", "error": code, "last_assistant_message": text}
@@ -116,6 +117,7 @@ func TestTheKindsOfFailureThatHooksTell(t *testing.T) {
 }
 
 func TestWhenClaudeCodesLimitResets(t *testing.T) {
+	t.Parallel()
 	dubai, err := time.LoadLocation("Asia/Dubai")
 	if err != nil {
 		t.Skip(err)

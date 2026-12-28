@@ -11,6 +11,7 @@ import (
 )
 
 func TestWhatCodexSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string][]string{
 		"permission-given-refused-then-interrupted": {
 			"SessionStart: idle turn 0",
@@ -60,6 +61,7 @@ func TestWhatCodexSaysShowsWhatItDoes(t *testing.T) {
 
 // Shaped as Codex's source has them: no version with these was run.
 func TestWhatCodexSaysBySource(t *testing.T) {
+	t.Parallel()
 	lead := observed.Origin{Harness: "codex", Conversation: "s1"}
 	kid := func(id string) observed.Origin {
 		return observed.Origin{Harness: "codex", Conversation: "s1", Child: id}

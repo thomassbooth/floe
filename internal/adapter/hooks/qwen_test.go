@@ -30,6 +30,7 @@ const (
 )
 
 func TestWhatQwenSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	const idle, working, child = "idle turn 1", "working turn 1", ", Survey the tests "
 	busy := strings.Replace(qwenStop, `"background_tasks":[]`, `"background_tasks":[{"id":"Explore-call_2","status":"running","agent_type":"Explore","started_at":"x"}]`, 1)
 	other := func(hook string) string { return strings.ReplaceAll(hook, "call_2", "call_3") }
@@ -93,6 +94,7 @@ func TestWhatQwenSaysShowsWhatItDoes(t *testing.T) {
 }
 
 func TestQwenSaysNoMoreThanIsSo(t *testing.T) {
+	t.Parallel()
 	saysNothing(t, qwen,
 		"{}",
 		`{`+qwenBase+`,"hook_event_name":"PermissionRequest","tool_name":"edit","tool_input":{}}`,
@@ -105,6 +107,7 @@ func TestQwenSaysNoMoreThanIsSo(t *testing.T) {
 // no PostToolUse. It must not stay open: floe answers a dialog only if it can tell
 // which open call it is for.
 func TestACallThatQwenRefusesItselfIsOver(t *testing.T) {
+	t.Parallel()
 	// Both IDs are the model's here, as packages/core/src/core/coreToolScheduler.ts
 	// of 0.32.0 has it.
 	const denied = `{` + qwenBase + `,"hook_event_name":"PermissionDenied","tool_name":"run_shell_command","tool_input":{"command":"make"},"tool_use_id":"call_1","tool_call_id":"call_1","reason":"classifier_blocked"}`
@@ -131,6 +134,7 @@ func TestACallThatQwenRefusesItselfIsOver(t *testing.T) {
 }
 
 func TestQwenServingOthersIsNoWindowsOwn(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want bool
@@ -149,6 +153,7 @@ func TestQwenServingOthersIsNoWindowsOwn(t *testing.T) {
 }
 
 func TestQwensHooksComeAndGo(t *testing.T) {
+	t.Parallel()
 	path, err := qwen.SettingsPath(func(name string) string { return map[string]string{"QWEN_HOME": "/q"}[name] })
 	if err != nil || path != filepath.Join("/q", "settings.json") {
 		t.Fatalf("they go in %q, %v", path, err)

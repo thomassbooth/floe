@@ -9,6 +9,7 @@ import (
 )
 
 func TestRepeater(t *testing.T) {
+	t.Parallel()
 	const w, h = 12, 3
 	for _, tc := range []struct {
 		name, output, want string
@@ -48,6 +49,7 @@ func TestRepeater(t *testing.T) {
 
 // A read can end anywhere, even inside a character or the sequence.
 func TestRepeaterAcrossReads(t *testing.T) {
+	t.Parallel()
 	const output = "t─\x1b[3b"
 	for cut := 1; cut < len(output); cut++ {
 		emu := cvt.NewEmulator(12, 1)
@@ -65,6 +67,7 @@ func TestRepeaterAcrossReads(t *testing.T) {
 
 // Writing in pieces shows what writing all at once does.
 func TestRepeaterCutsOutputWhereItDoesNotShow(t *testing.T) {
+	t.Parallel()
 	parts := []string{
 		"a", "hello world", " ", "\r\n", "\t", "\b", "─│┌", "世界", "e\u0301", "👩\u200d💻", "🇬🇧", "1\ufe0f\u20e3",
 		"\x1b[31m", "\x1b[1;38;2;10;200;30m", "\x1b[0m", "\x1b[2;3H", "\x1b[K", "\x1b[2J", "\x1b[?1049h", "\x1b[?1049l",

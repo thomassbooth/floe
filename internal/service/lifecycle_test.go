@@ -9,6 +9,7 @@ import (
 )
 
 func TestServiceStartsFirstWindowOnceAreaIsKnown(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.connect()
 	c.apply(domain.AttachSession{})
@@ -27,6 +28,7 @@ func TestServiceStartsFirstWindowOnceAreaIsKnown(t *testing.T) {
 }
 
 func TestServiceStopsWhenLastSessionEnds(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -45,6 +47,7 @@ func TestServiceStopsWhenLastSessionEnds(t *testing.T) {
 }
 
 func TestServiceDetachesWithErrorWhenFirstPaneCannotStart(t *testing.T) {
+	t.Parallel()
 	host := newFakeHost()
 	host.spawnErr = errors.New("no shell")
 	h := start(t, host)
@@ -61,6 +64,7 @@ func TestServiceDetachesWithErrorWhenFirstPaneCannotStart(t *testing.T) {
 }
 
 func TestServiceCancelDetachesClientsAndKillsPanes(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 

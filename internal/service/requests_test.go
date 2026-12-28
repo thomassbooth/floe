@@ -9,6 +9,7 @@ import (
 )
 
 func TestRequestAnswersWithTheResult(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 
@@ -19,6 +20,7 @@ func TestRequestAnswersWithTheResult(t *testing.T) {
 }
 
 func TestRequestFailureGoesToTheCallerNotTheEvents(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.CreateSession{Name: "other"})
@@ -44,6 +46,7 @@ func TestRequestFailureGoesToTheCallerNotTheEvents(t *testing.T) {
 }
 
 func TestRequestsKeepTheirPlaceAmongAppliedCommands(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 
@@ -55,6 +58,7 @@ func TestRequestsKeepTheirPlaceAmongAppliedCommands(t *testing.T) {
 }
 
 func TestRequestFromAClosedClientIsAnswered(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.c.Close()
@@ -64,6 +68,7 @@ func TestRequestFromAClosedClientIsAnswered(t *testing.T) {
 }
 
 func TestRequestsAreAnsweredWhenTheServiceStops(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	h.cancel()

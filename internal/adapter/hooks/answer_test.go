@@ -27,6 +27,7 @@ func answerOf(t *testing.T, h Harness, input string) string {
 }
 
 func TestTheEndOfATurnHasItsAnswer(t *testing.T) {
+	t.Parallel()
 	const want = "Two.\nOr three."
 	for name, input := range map[string]string{
 		"claude": `{"hook_event_name":"Stop","session_id":"s","last_assistant_message":"Two.\nOr three."}`,
@@ -52,6 +53,7 @@ func TestTheEndOfATurnHasItsAnswer(t *testing.T) {
 // kenn-io/agentsview for Droid, Cursor and Antigravity, and its parser and the SDK's
 // documentation for Copilot. None were seen from the agents themselves.
 func TestAnAnswerIsReadFromTheTranscript(t *testing.T) {
+	t.Parallel()
 	const (
 		droidUser = `{"type":"message","id":"m1","message":{"role":"user","content":[{"type":"text","text":"How many?"}]}}`
 		droidSays = `{"type":"message","id":"m2","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"Two."}]}}`

@@ -83,6 +83,7 @@ func (c *client) sidebarIs(lines ...string) {
 }
 
 func TestTheSidebarPutsHelpersUnderWhoGaveThemTasks(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 30)
 	c.sidebarIs(
 		"",
@@ -135,6 +136,7 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemTasks(t *testing.T) {
 }
 
 func TestATaskThatWaitsForSeveral(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	tasks[0].State = domain.TaskWorking
 	tasks[2].After = []domain.TaskID{1, 2}
@@ -162,6 +164,7 @@ func TestATaskThatWaitsForSeveral(t *testing.T) {
 }
 
 func TestAnAgentIsUnderItsLeader(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 30)
 	c.event(domain.JobsChanged{})
 	list := slices.Clone(c.m.agents)
@@ -196,6 +199,7 @@ func TestAnAgentIsUnderItsLeader(t *testing.T) {
 }
 
 func TestTwoLeadersEachHaveTheirOwnAgents(t *testing.T) {
+	t.Parallel()
 	c, _ := taskDay(t, 160, 30)
 	c.event(domain.JobsChanged{})
 	list := slices.Clone(c.m.agents)
@@ -218,6 +222,7 @@ func TestTwoLeadersEachHaveTheirOwnAgents(t *testing.T) {
 }
 
 func TestATreeOfTasksFitsALowTerminal(t *testing.T) {
+	t.Parallel()
 	c, _ := taskDay(t, 120, 9)
 	c.sidebarIs(
 		"",
@@ -232,6 +237,7 @@ func TestATreeOfTasksFitsALowTerminal(t *testing.T) {
 }
 
 func TestAClickOnAHelperGoesToItsSession(t *testing.T) {
+	t.Parallel()
 	c, _ := taskDay(t, 160, 30)
 	c.clickRow(8)
 	want := domain.ShowWindow{Session: 2, Window: 1}
@@ -241,6 +247,7 @@ func TestAClickOnAHelperGoesToItsSession(t *testing.T) {
 }
 
 func TestATreeKeepsTheNameOfALeadThatIsGone(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 30)
 	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Name: "old lead"}, Tasks: tasks}}})
 	text := strings.Join(c.sidebarText(), "\n")
@@ -250,6 +257,7 @@ func TestATreeKeepsTheNameOfALeadThatIsGone(t *testing.T) {
 }
 
 func TestLongNamesInATreeOfTasks(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 30)
 	tasks[0].Name = "refund emails for every customer"
 	tasks[1].Name = "a very long job name"
@@ -263,6 +271,7 @@ func TestLongNamesInATreeOfTasks(t *testing.T) {
 }
 
 func TestTheJobsTab(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{160, 40}, {120, 24}, {80, 24}, {50, 14}, {30, 8}, {12, 4}, {8, 1}} {
 		c, tasks := taskDay(t, size[0], size[1])
 		tasks[1].State, tasks[1].Report, tasks[1].Since = domain.TaskStuck, "Which toolbar does the button go in?", sidebarNow.Add(-4*time.Minute)
@@ -304,6 +313,7 @@ func TestTheJobsTab(t *testing.T) {
 }
 
 func TestAHelperIsNamedAfterItsTask(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	tasks[0].Name, tasks[1].Name, tasks[2].Name = "server", "Web", "reviewer"
 	c.tasks(tasks)
@@ -341,6 +351,7 @@ func TestAHelperIsNamedAfterItsTask(t *testing.T) {
 }
 
 func TestATasksQuestionIsAnsweredFromTheJobsTab(t *testing.T) {
+	t.Parallel()
 	c, _ := taskDay(t, 160, 40)
 	now := sidebarNow
 	c.m.now = func() time.Time { return now }
@@ -368,6 +379,7 @@ func TestATasksQuestionIsAnsweredFromTheJobsTab(t *testing.T) {
 }
 
 func TestWithoutJobsThereIsNoJobsTab(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 1, 1, working)}
 	c.prefix('w')
@@ -378,6 +390,7 @@ func TestWithoutJobsThereIsNoJobsTab(t *testing.T) {
 }
 
 func TestTheColorsOfATreeOfTasks(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 30)
 	tasks[1].State = domain.TaskStuck
 	c.tasks(tasks)
@@ -398,6 +411,7 @@ func TestTheColorsOfATreeOfTasks(t *testing.T) {
 }
 
 func TestAJobWithANameAndAGoal(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	sidebar := strings.Join(c.sidebarText(), "\n")
 	job := domain.Job{ID: 1, Name: "csv-export", Goal: "People can download any report", Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}, Tasks: tasks}
@@ -421,6 +435,7 @@ func TestAJobWithANameAndAGoal(t *testing.T) {
 }
 
 func TestALeaderOfSeveralOpenJobsHasTheTasksOfAll(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	sidebar := strings.Join(c.sidebarText(), "\n")
 	leader := domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}
@@ -434,6 +449,7 @@ func TestALeaderOfSeveralOpenJobsHasTheTasksOfAll(t *testing.T) {
 }
 
 func TestATaskWhoseCheckRunsShowsAsAtWork(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	before := c.sidebarText()
 	button := strings.TrimSpace(c.lineWith("button "))
@@ -450,6 +466,7 @@ func TestATaskWhoseCheckRunsShowsAsAtWork(t *testing.T) {
 }
 
 func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	for i := range tasks {
 		tasks[i].State, tasks[i].Begun = domain.TaskDone, tasks[i].Given
@@ -481,6 +498,7 @@ func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
 }
 
 func TestTheJobsTabSaysWhenATaskIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	before := c.sidebarText()
 	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), "overloaded"

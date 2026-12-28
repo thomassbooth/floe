@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheOpenCallsOfAnAgentHaveTheirHarnesssIDs(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Began{})
@@ -32,6 +33,7 @@ func TestTheOpenCallsOfAnAgentHaveTheirHarnesssIDs(t *testing.T) {
 
 // Not every harness tells which call began, though it does of one it asks about.
 func TestACallThatIsAskedAboutIsOpenUntilThatIsSettled(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.ToolBegan{Call: "x"})
@@ -48,6 +50,7 @@ func TestACallThatIsAskedAboutIsOpenUntilThatIsSettled(t *testing.T) {
 }
 
 func TestAnAnswerCanBeAboutACall(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.ToolBegan{Call: "x", Mark: "m"})
@@ -69,6 +72,7 @@ func TestAnAnswerCanBeAboutACall(t *testing.T) {
 }
 
 func TestEveryAgentInAWindowIsKnownAsItsHarnessKnowsIt(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	outer := robot(1, "c1")
 	f.see(outer, 1, "t1", observed.PromptTaken{})
@@ -97,6 +101,7 @@ func TestEveryAgentInAWindowIsKnownAsItsHarnessKnowsIt(t *testing.T) {
 }
 
 func TestAFailureIsOverWithTheNextTurnOrConversation(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -124,6 +129,7 @@ func TestAFailureIsOverWithTheNextTurnOrConversation(t *testing.T) {
 }
 
 func TestAFailuresKindIsKeptAsItWasSaid(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -142,6 +148,7 @@ func TestAFailuresKindIsKeptAsItWasSaid(t *testing.T) {
 }
 
 func TestARequestIsFoundByItsHarnesssName(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.ToolBegan{Call: "x"})

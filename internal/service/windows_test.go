@@ -9,6 +9,7 @@ import (
 )
 
 func TestServiceClosesWindowWhenPaneExits(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -31,6 +32,7 @@ func TestServiceClosesWindowWhenPaneExits(t *testing.T) {
 }
 
 func TestServiceReportsFailedSplit(t *testing.T) {
+	t.Parallel()
 	host := newFakeHost()
 	h := start(t, host)
 	c := h.open()
@@ -54,6 +56,7 @@ func TestServiceReportsFailedSplit(t *testing.T) {
 }
 
 func TestServiceOpensWindowAtFrame(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})
@@ -70,6 +73,7 @@ func TestServiceOpensWindowAtFrame(t *testing.T) {
 }
 
 func TestServiceOpensNewWindowsInTheFocusedWindowsDirectory(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -91,6 +95,7 @@ func TestServiceOpensNewWindowsInTheFocusedWindowsDirectory(t *testing.T) {
 }
 
 func TestServiceUpdatesWindowTitles(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	h.host.retitle(1, "vim")
@@ -102,6 +107,7 @@ func TestServiceUpdatesWindowTitles(t *testing.T) {
 }
 
 func TestServicePassesClipboardCopiesToViewers(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a := h.open() // session 1, pane 1
 	b := h.connect()
@@ -155,6 +161,7 @@ func busy(id domain.WindowID, want bool) func(domain.Snapshot) bool {
 }
 
 func TestServiceMarksPanesThatKeepPrintingBusyUntilQuiet(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right}) // resizes window 1
@@ -191,6 +198,7 @@ func TestServiceMarksPanesThatKeepPrintingBusyUntilQuiet(t *testing.T) {
 }
 
 func TestServiceDoesNotTakeEchoesAsWork(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 
@@ -213,6 +221,7 @@ func TestServiceDoesNotTakeEchoesAsWork(t *testing.T) {
 }
 
 func TestServiceMarksBellsOnUnfocusedWindowsUntilFocused(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -233,6 +242,7 @@ func TestServiceMarksBellsOnUnfocusedWindowsUntilFocused(t *testing.T) {
 }
 
 func TestServiceClosesWindowByID(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -251,6 +261,7 @@ func TestServiceClosesWindowByID(t *testing.T) {
 }
 
 func TestServiceRejectsWindowCommandsWhenNotAttached(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.connect()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -260,6 +271,7 @@ func TestServiceRejectsWindowCommandsWhenNotAttached(t *testing.T) {
 }
 
 func TestServiceSplitsAGivenWindowInItsDirectory(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -287,6 +299,7 @@ func TestServiceSplitsAGivenWindowInItsDirectory(t *testing.T) {
 }
 
 func TestServiceRefusesToSplitAnUnknownWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{ID: 9, Dir: domain.Right})
@@ -298,6 +311,7 @@ func TestServiceRefusesToSplitAnUnknownWindow(t *testing.T) {
 // Finding a pane's directory can take a second on macOS. The actor must
 // never wait for it, or every window would freeze on each split.
 func TestServiceDoesNotWaitForAWindowsDirectory(t *testing.T) {
+	t.Parallel()
 	host := newFakeHost()
 	host.slowDirs = make(chan struct{})
 	h := start(t, host)

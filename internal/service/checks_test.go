@@ -88,6 +88,7 @@ func (c *testClient) done(pane domain.PaneID, report string) {
 }
 
 func TestAnAgentGoesOnUntilTheCheckOfItsTaskPasses(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
 	c.done(api, "GET /x")
 	check, env := checks.nth(t, 1)
@@ -116,6 +117,7 @@ func TestAnAgentGoesOnUntilTheCheckOfItsTaskPasses(t *testing.T) {
 }
 
 func TestAFailedCheckIsToldOnceItsAgentRests(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
 	c.done(api, "GET /x")
 	check, _ := checks.nth(t, 1)
@@ -133,6 +135,7 @@ func TestAFailedCheckIsToldOnceItsAgentRests(t *testing.T) {
 }
 
 func TestATaskWhoseCheckFailsTooOftenStops(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, func(a *domain.ApplyJob) { a.Spec.Tasks[0].Retry = domain.Retry{Set: true} })
 	c.done(api, "GET /x")
 	h.rests(api)
@@ -148,6 +151,7 @@ func TestATaskWhoseCheckFailsTooOftenStops(t *testing.T) {
 }
 
 func TestACheckNobodyWaitsForIsStopped(t *testing.T) {
+	t.Parallel()
 	_, c, checks, api := checkedJob(t, nil)
 	c.done(api, "GET /x")
 	first, _ := checks.nth(t, 1)
@@ -177,6 +181,7 @@ func TestACheckNobodyWaitsForIsStopped(t *testing.T) {
 }
 
 func TestTheCheckOfAJobDecidesWhetherItIsDone(t *testing.T) {
+	t.Parallel()
 	apply := func(a *domain.ApplyJob) {
 		a.Spec.Check, a.Spec.Tasks[0].Check = "make test", "true"
 	}
@@ -222,6 +227,7 @@ func TestTheCheckOfAJobDecidesWhetherItIsDone(t *testing.T) {
 }
 
 func TestACheckThatARestartCutOffRunsAgain(t *testing.T) {
+	t.Parallel()
 	checks := newFakeChecks()
 	saved := func(id domain.JobID, name string, state domain.TaskState, check domain.CheckState) domain.Job {
 		return domain.Job{ID: id, Name: name, Goal: "x", Check: "make " + name, CheckState: check, Dir: "/src", Tasks: []domain.Task{{

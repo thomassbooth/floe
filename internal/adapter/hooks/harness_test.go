@@ -89,6 +89,7 @@ func comesAndGoes(t *testing.T, h Harness, before string) (installed string) {
 }
 
 func TestAHookRunByAnotherHarnessIsKnown(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		args  []string
 		named string
@@ -124,6 +125,7 @@ func TestAHookRunByAnotherHarnessIsKnown(t *testing.T) {
 }
 
 func TestAHookIsRunByTheAgentAboveItsShell(t *testing.T) {
+	t.Parallel()
 	shell, helper, qwenItself, outer := observed.Process{PID: 5}, observed.Process{PID: 4}, observed.Process{PID: 3}, observed.Process{PID: 2}
 	args := func(pid int) []string {
 		if pid == helper.PID {
@@ -152,6 +154,7 @@ func TestAHookIsRunByTheAgentAboveItsShell(t *testing.T) {
 }
 
 func TestReportCommandIsLikeClaudes(t *testing.T) {
+	t.Parallel()
 	handler := object()
 	handler.set("command", &node{scalar: reportCommand("grok")})
 	if command, ok := isOurs(handler); !ok || command != `[ -z "$FLOE_PANE" ] || "${FLOE_BIN:-floe}" agent report --hook --kind grok 2>/dev/null || true` {

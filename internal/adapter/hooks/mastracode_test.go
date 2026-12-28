@@ -26,6 +26,7 @@ const mastraMine = `{
 `
 
 func TestInstallingInMastraCodeLeavesOtherHooks(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "hooks.json")
 	if err := os.WriteFile(path, []byte(mastraMine), 0o600); err != nil {
 		t.Fatal(err)
@@ -76,6 +77,7 @@ func TestInstallingInMastraCodeLeavesOtherHooks(t *testing.T) {
 }
 
 func TestHooksOfMastraCodeThatFloeCannotAddTo(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{`{"AgentStart": `, `[]`, `{"AgentStart": {}}`} {
 		path := filepath.Join(t.TempDir(), "hooks.json")
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {

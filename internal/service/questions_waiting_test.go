@@ -59,6 +59,7 @@ func toldLeader(t *testing.T) (*harness, *testClient, caller) {
 }
 
 func TestAQuestionLeftUnansweredShowsAsAsking(t *testing.T) {
+	t.Parallel()
 	for name, how := range map[string]agent.TurnState{"its turn over": agent.Completed, "interrupted": agent.Interrupted} {
 		t.Run(name, func(t *testing.T) {
 			h, c, calls := toldLeader(t)
@@ -81,6 +82,7 @@ func TestAQuestionLeftUnansweredShowsAsAsking(t *testing.T) {
 }
 
 func TestALeaderThatNeverBeginsIsToldOnceMore(t *testing.T) {
+	t.Parallel()
 	h, c, calls := toldLeader(t)
 	h.pass(c, taskGrace+time.Second)
 	h.types(1, 2, "Which format?")
@@ -100,6 +102,7 @@ func TestALeaderThatNeverBeginsIsToldOnceMore(t *testing.T) {
 }
 
 func TestWhatIsAskedInTheTurnThatEndedATaskIsTheLeaders(t *testing.T) {
+	t.Parallel()
 	for _, state := range []domain.TaskState{domain.TaskDone, domain.TaskStuck} {
 		t.Run(state.String(), func(t *testing.T) {
 			h, c := atWork(t)
@@ -128,6 +131,7 @@ func TestWhatIsAskedInTheTurnThatEndedATaskIsTheLeaders(t *testing.T) {
 }
 
 func TestAQuestionWaitsTenMinutesForABusyLeader(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	calls := h.callsFor(2)
 	h.works(1)
@@ -146,6 +150,7 @@ func TestAQuestionWaitsTenMinutesForABusyLeader(t *testing.T) {
 }
 
 func TestAQuestionWaitsTenMinutesForALeaderThatKnowsOfIt(t *testing.T) {
+	t.Parallel()
 	h, c, calls := toldLeader(t)
 	h.works(1)
 	h.pass(c, 9*time.Minute)
@@ -160,6 +165,7 @@ func TestAQuestionWaitsTenMinutesForALeaderThatKnowsOfIt(t *testing.T) {
 }
 
 func TestAnOldAbsenceOfALeaderDoesNotCount(t *testing.T) {
+	t.Parallel()
 	h, c, calls := toldLeader(t)
 	leaves := func() {
 		h.agentIs(1, domain.AgentNone, "")
@@ -181,6 +187,7 @@ func TestAnOldAbsenceOfALeaderDoesNotCount(t *testing.T) {
 }
 
 func TestALeaderWhoseFailureIsHiddenCountsAsFailed(t *testing.T) {
+	t.Parallel()
 	h, c, checks, pane := checkedJob(t, nil)
 	calls := h.callsFor(pane)
 	h.host.setBusy(2, true)
@@ -206,6 +213,7 @@ func TestALeaderWhoseFailureIsHiddenCountsAsFailed(t *testing.T) {
 }
 
 func TestATaskDroppedWhileItIsHandedOverIsNotTyped(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.host.setDeaf(2, true)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
@@ -221,6 +229,7 @@ func TestATaskDroppedWhileItIsHandedOverIsNotTyped(t *testing.T) {
 }
 
 func TestOnlyWhatIsStillAskedIsTyped(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*harness, *testClient) {
 		h, c := atWork(t)
 		h.works(1)
@@ -257,6 +266,7 @@ func TestOnlyWhatIsStillAskedIsTyped(t *testing.T) {
 }
 
 func TestTheUserIsCalledOnceForAQuestion(t *testing.T) {
+	t.Parallel()
 	h, c, calls := toldLeader(t)
 	for range 4 {
 		h.fails(1, overloads)
@@ -274,6 +284,7 @@ func TestTheUserIsCalledOnceForAQuestion(t *testing.T) {
 }
 
 func TestTheUserIsCalledOnceTheLeaderOfAnUnansweredQuestionIsGone(t *testing.T) {
+	t.Parallel()
 	h, c, calls := toldLeader(t)
 	h.works(1)
 	h.rests(1)
@@ -288,6 +299,7 @@ func TestTheUserIsCalledOnceTheLeaderOfAnUnansweredQuestionIsGone(t *testing.T) 
 }
 
 func TestAQuestionReadTooLateStaysWithTheUser(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	calls := h.callsFor(2)
 	h.agents[2].says(observed.Asked{Request: "r1", Kind: agent.Input, Text: "Which format?"})
@@ -308,6 +320,7 @@ func TestAQuestionReadTooLateStaysWithTheUser(t *testing.T) {
 }
 
 func TestAPermissionTakesNoTimeFromTheNextQuestion(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	h.agents[2].says(observed.Asked{Request: "r0", Kind: agent.Input, Text: "One?"})
 	c.agentUntil(2, func(a domain.Agent) bool { return a.AsksLeader })

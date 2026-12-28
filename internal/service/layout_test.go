@@ -7,6 +7,7 @@ import (
 )
 
 func TestServiceSplitResizesExistingPanes(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 
@@ -30,6 +31,7 @@ func TestServiceSplitResizesExistingPanes(t *testing.T) {
 }
 
 func TestServiceKeyboardResizeShrinksFocusedWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -46,6 +48,7 @@ func TestServiceKeyboardResizeShrinksFocusedWindow(t *testing.T) {
 }
 
 func TestServicePlacesAndResizesWindowsByEdge(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 
@@ -67,6 +70,7 @@ func TestServicePlacesAndResizesWindowsByEdge(t *testing.T) {
 }
 
 func TestServiceTogglesMaximize(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -88,6 +92,7 @@ func TestServiceTogglesMaximize(t *testing.T) {
 }
 
 func TestServiceSnapsAndTidies(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})
@@ -113,6 +118,7 @@ func TestServiceSnapsAndTidies(t *testing.T) {
 }
 
 func TestServiceMovesAndCyclesWindows(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})
@@ -129,6 +135,7 @@ func TestServiceMovesAndCyclesWindows(t *testing.T) {
 }
 
 func TestServiceResizesMovesAndPinsAGivenWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})

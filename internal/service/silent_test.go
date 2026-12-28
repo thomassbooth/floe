@@ -7,6 +7,7 @@ import (
 )
 
 func TestAnAgentFinishingWhileTheClientIsSilentIsUnseen(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := h.open()
 	h.agentIs(1, domain.AgentWorking, "")
@@ -32,6 +33,7 @@ func TestAnAgentFinishingWhileTheClientIsSilentIsUnseen(t *testing.T) {
 }
 
 func TestAClientBackFromSilenceIsStillInTheBackground(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := h.open()
 	result(t, v.c.Request(domain.TerminalFocus{Focused: false}))
@@ -43,6 +45,7 @@ func TestAClientBackFromSilenceIsStillInTheBackground(t *testing.T) {
 }
 
 func TestATerminalThatAnswersIsNotifiedBeforeOneThatDoesNot(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	here := twoWindows(h) // window 2 focused
 	gone := h.open()      // and used last

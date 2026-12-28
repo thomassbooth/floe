@@ -32,6 +32,7 @@ const (
 )
 
 func TestWhatGeminiSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	const idle, working, asks = "idle turn 1", "working turn 1", "permission turn 1"
 	const child = ", Survey the tests "
 	for name, c := range map[string]struct{ hooks, want []string }{
@@ -66,6 +67,7 @@ func TestWhatGeminiSaysShowsWhatItDoes(t *testing.T) {
 }
 
 func TestGeminiCallsThatMayAsk(t *testing.T) {
+	t.Parallel()
 	calls := func(tool, input string) string {
 		return `{` + geminiBase + `,"hook_event_name":"BeforeTool","tool_name":"` + tool + `","tool_input":` + input + `}`
 	}
@@ -103,6 +105,7 @@ func TestGeminiCallsThatMayAsk(t *testing.T) {
 }
 
 func TestGeminiCallsThatDifferHaveTheirOwnID(t *testing.T) {
+	t.Parallel()
 	id := func(in string) string {
 		r, err := readGemini([]byte(in))
 		if err != nil || r.Call == nil {
@@ -117,6 +120,7 @@ func TestGeminiCallsThatDifferHaveTheirOwnID(t *testing.T) {
 }
 
 func TestGeminisHooksComeAndGo(t *testing.T) {
+	t.Parallel()
 	path, err := gemini.SettingsPath(func(name string) string { return map[string]string{"GEMINI_CLI_HOME": "/g"}[name] })
 	if err != nil || path != filepath.Join("/g", ".gemini", "settings.json") {
 		t.Fatalf("they go in %q, %v", path, err)

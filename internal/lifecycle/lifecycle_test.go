@@ -77,6 +77,7 @@ func (f *fixture) want(want ...string) {
 }
 
 func TestAProcessIsOneExecution(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Began{})
@@ -98,6 +99,7 @@ func TestAProcessIsOneExecution(t *testing.T) {
 }
 
 func TestLateNewsDoesNotBringBackAnAgent(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -115,6 +117,7 @@ func TestLateNewsDoesNotBringBackAnAgent(t *testing.T) {
 }
 
 func TestAResumedConversationIsTheSameAgent(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
@@ -132,6 +135,7 @@ func TestAResumedConversationIsTheSameAgent(t *testing.T) {
 
 // The system shows a process before the agent says what it resumes.
 func TestAnAgentTakenForNewTurnsOutToBeAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
@@ -145,6 +149,7 @@ func TestAnAgentTakenForNewTurnsOutToBeAnEarlierOne(t *testing.T) {
 
 // So does its window, where that is all there is at first.
 func TestAnAgentSeenInItsWindowTurnsOutToBeAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
@@ -161,6 +166,7 @@ func TestAnAgentSeenInItsWindowTurnsOutToBeAnEarlierOne(t *testing.T) {
 }
 
 func TestAWindowTellsAnAgentOnlyOnItsHarness(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(observed.Origin{Window: "w1", Harness: "android"}, 1, "", observed.Began{})
 	f.see(robot(1, "c1"), 2, "", observed.Began{})
@@ -171,6 +177,7 @@ func TestAWindowTellsAnAgentOnlyOnItsHarness(t *testing.T) {
 }
 
 func TestTheWeakerEvidenceStandsInForAProcess(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	talk := remote("c1")
@@ -185,6 +192,7 @@ func TestTheWeakerEvidenceStandsInForAProcess(t *testing.T) {
 }
 
 func TestAnAgentWithoutAProcessIsKnownAgainOnceItHasOne(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(observed.Origin{Conversation: "c1", Window: "w1", Harness: "robot"}, 1, "", observed.Began{})
 	f.see(robot(1, "c1"), 2, "t1", observed.PromptTaken{})
@@ -193,6 +201,7 @@ func TestAnAgentWithoutAProcessIsKnownAgainOnceItHasOne(t *testing.T) {
 }
 
 func TestAnAgentRunByAnotherIsInsideIt(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "t1", observed.PromptTaken{})
 	inner := robot(2, "c2")
@@ -215,6 +224,7 @@ func TestAnAgentRunByAnotherIsInsideIt(t *testing.T) {
 }
 
 func TestAnAgentThatMovedOnIsNotInItsOldProcess(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	inner := robot(2, "c2")
 	inner.Outer = []observed.Process{pid(1)}
@@ -227,6 +237,7 @@ func TestAnAgentThatMovedOnIsNotInItsOldProcess(t *testing.T) {
 }
 
 func TestOnlyABeginningOpensATurn(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Began{})
@@ -243,6 +254,7 @@ func TestOnlyABeginningOpensATurn(t *testing.T) {
 }
 
 func TestAPromptDuringATurnJoinsIt(t *testing.T) {
+	t.Parallel()
 	for _, turn := range []string{"t1", ""} {
 		f := start(t)
 		r := robot(1, "c1")
@@ -256,6 +268,7 @@ func TestAPromptDuringATurnJoinsIt(t *testing.T) {
 }
 
 func TestANewTurnEndsOneWhoseEndWasMissed(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -274,6 +287,7 @@ func TestANewTurnEndsOneWhoseEndWasMissed(t *testing.T) {
 }
 
 func TestATurnThatGoesOnAfterItsEndIsANewOne(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -293,6 +307,7 @@ func TestATurnThatGoesOnAfterItsEndIsANewOne(t *testing.T) {
 
 // An agent that comes back starts anew, but what it did before is still over.
 func TestNewsFromBeforeAnAgentCameBackIsLate(t *testing.T) {
+	t.Parallel()
 	for _, turn := range []string{"t1", ""} {
 		f := start(t)
 		r := robot(1, "c1")
@@ -328,6 +343,7 @@ func TestNewsFromBeforeAnAgentCameBackIsLate(t *testing.T) {
 
 // Agents that cannot tell their calls apart may still have several at once.
 func TestCallsKnownByTheirToolAlone(t *testing.T) {
+	t.Parallel()
 	began, ended := observed.ToolBegan{Call: "shell", Tool: "shell"}, observed.ToolEnded{Call: "shell"}
 	ask := observed.Asked{Kind: agent.Permission, Text: "Run make?", Call: "shell"}
 	open := func(f *fixture, want int) {
@@ -398,6 +414,7 @@ func TestCallsKnownByTheirToolAlone(t *testing.T) {
 }
 
 func TestTurnsWithoutIDsGoByTime(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.PromptTaken{})
@@ -411,6 +428,7 @@ func TestTurnsWithoutIDsGoByTime(t *testing.T) {
 }
 
 func TestAnEndCanOvertakeItsBeginning(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -425,6 +443,7 @@ func TestAnEndCanOvertakeItsBeginning(t *testing.T) {
 }
 
 func TestATurnWhoseEndCameFirstIsNotLost(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -440,6 +459,7 @@ func TestATurnWhoseEndCameFirstIsNotLost(t *testing.T) {
 
 // Nor is one whose end may have been that of the turn before, said again.
 func TestATurnThatOnlySeemedToBeOverGoesOn(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.PromptTaken{})
@@ -457,6 +477,7 @@ func TestATurnThatOnlySeemedToBeOverGoesOn(t *testing.T) {
 
 // As what one hook says all happened at once.
 func TestOfTwoThingsAtOnceTheFirstHeardCameFirst(t *testing.T) {
+	t.Parallel()
 	for _, turns := range [][2]string{{"", ""}, {"t1", "t2"}} {
 		f := start(t)
 		r := robot(1, "c1")
@@ -490,6 +511,7 @@ func TestOfTwoThingsAtOnceTheFirstHeardCameFirst(t *testing.T) {
 }
 
 func TestARequestIsSettledByWhatItAsksAbout(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -511,6 +533,7 @@ func TestARequestIsSettledByWhatItAsksAbout(t *testing.T) {
 }
 
 func TestAnAgentCanAskBeforeItsFirstTurn(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Asked{Request: "trust", Kind: agent.Permission})
@@ -520,6 +543,7 @@ func TestAnAgentCanAskBeforeItsFirstTurn(t *testing.T) {
 }
 
 func TestAChildIsMadeByItsIDAndNotByItsAnnouncement(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -547,6 +571,7 @@ func TestAChildIsMadeByItsIDAndNotByItsAnnouncement(t *testing.T) {
 }
 
 func TestACallThatFailedLeavesNoAnnouncement(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.ChildAnnounced{Details: observed.Details{Call: "x", Kind: "explorer", About: "Never ran"}})
@@ -559,6 +584,7 @@ func TestACallThatFailedLeavesNoAnnouncement(t *testing.T) {
 }
 
 func TestEachTurnCanCountItsCallsAnew(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.ToolBegan{Call: "1"})
@@ -572,6 +598,7 @@ func TestEachTurnCanCountItsCallsAnew(t *testing.T) {
 }
 
 func TestAnUnknownChildAtWorkIsTakenIn(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -581,6 +608,7 @@ func TestAnUnknownChildAtWorkIsTakenIn(t *testing.T) {
 }
 
 func TestAChildEndedTooEarlyComesBackAsItself(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -599,6 +627,7 @@ func TestAChildEndedTooEarlyComesBackAsItself(t *testing.T) {
 // Its end still counts once it looks to be over, or an earlier sign of life
 // that comes late would bring it back for good.
 func TestAnEndCountsForWhatWasAlreadyEnded(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	inner := robot(2, "c2")
@@ -620,6 +649,7 @@ func TestAnEndCountsForWhatWasAlreadyEnded(t *testing.T) {
 }
 
 func TestAChildFoundToBeInTheBackgroundOutlivesTheTurn(t *testing.T) {
+	t.Parallel()
 	bg := observed.ChildDescribed{Child: "k", Details: observed.Details{Call: "x", Kind: "explorer", About: "Map it", Background: true}}
 	for _, first := range []string{"began", "described"} {
 		f := start(t)
@@ -644,6 +674,7 @@ func TestAChildFoundToBeInTheBackgroundOutlivesTheTurn(t *testing.T) {
 }
 
 func TestARetiredAgentIsForgotten(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	if err := f.l.Retire("agent-1"); !errors.Is(err, agent.ErrRunning) {
@@ -660,6 +691,7 @@ func TestARetiredAgentIsForgotten(t *testing.T) {
 }
 
 func TestTheAgentsInAWindow(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	in := func(when string, window string, want ...agent.ID) {
 		t.Helper()
@@ -692,6 +724,7 @@ func TestTheAgentsInAWindow(t *testing.T) {
 }
 
 func TestOnlyAgentsLongGoneAreRetired(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	f.see(robot(2, "c2"), 2, "", observed.Began{})

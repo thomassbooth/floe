@@ -15,6 +15,7 @@ func qwenCalls(tool, input string) string {
 }
 
 func TestQwenCallsThatMayAsk(t *testing.T) {
+	t.Parallel()
 	runs := qwenCalls("run_shell_command", `{"command":"touch a","is_background":false,"description":"Make a file"}`)
 	edits := qwenCalls("edit", `{"file_path":"/src/a.js","old_string":"b","new_string":"c"}`)
 	for _, tc := range []struct {

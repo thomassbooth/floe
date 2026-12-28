@@ -160,9 +160,46 @@ func read(t *testing.T, path string) []byte {
 	return data
 }
 
+// launcher is the one script that every script of the tests is a link to. It
+// runs the text kept for the path it was started by, as that process.
+var launcher string
+
+// TestMain writes the launcher. macOS scans every new executable when it first
+// runs, one after another for the whole machine, which takes seconds when
+// other tests wait for theirs. So this is the only one, and its first run is
+// here, where nothing times it.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "floe-hooks")
+	if err != nil {
+		panic(err)
+	}
+	launcher = filepath.Join(dir, "launcher")
+	script := "#!/bin/sh\n[ \"$0\" != '" + launcher + "' ] || exit 0\n. \"" + filepath.Join(dir, "scripts") + "$0\"\n"
+	if err := os.WriteFile(launcher, []byte(script), 0o755); err != nil {
+		panic(err)
+	}
+	if err := exec.Command(launcher).Run(); err != nil {
+		panic(err)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// writeScript makes path a shell script to run by that path or its name.
 func writeScript(t *testing.T, path, script string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+	if !filepath.IsAbs(path) {
+		t.Fatalf("a script needs its whole path, not %q", path)
+	}
+	text := filepath.Join(filepath.Dir(launcher), "scripts", path)
+	if err := os.MkdirAll(filepath.Dir(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(text, []byte(script+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(launcher, path); err != nil {
 		t.Fatal(err)
 	}
 }

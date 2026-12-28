@@ -10,6 +10,7 @@ import (
 // Maki's prompt has only the parts of a command that are not allowed yet, so two
 // commands can look the same there.
 func TestAPromptThatFitsTwoCommandsIsLeftToItsWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	maki := h.agentIn(1, "c")

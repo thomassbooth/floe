@@ -40,6 +40,7 @@ func (c *testClient) steps(n int) []string {
 }
 
 func TestClientsThatAskHearWhatAgentsDo(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	bystander := twoWindows(h)
 	follower := h.connect()
@@ -85,6 +86,7 @@ func (c *testClient) nextUnless(t *testing.T) (domain.Event, bool) {
 }
 
 func TestAStepSaysWhereAndWhenItWas(t *testing.T) {
+	t.Parallel()
 	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	h := startWatched(t, p)
 	viewer := twoWindows(h)
@@ -120,6 +122,7 @@ func TestAStepSaysWhereAndWhenItWas(t *testing.T) {
 // Tool calls can be many, so a client that does not read must cost no more than
 // so much, and be told that it missed some.
 func TestAClientThatDoesNotReadLosesStepsAndIsTold(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	slow := h.connect()

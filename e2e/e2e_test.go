@@ -4,9 +4,11 @@ package e2e
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image/color"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +44,9 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	if err := putLauncher(dir); err != nil {
+		panic(err)
+	}
 	binary = filepath.Join(dir, "floe")
 	// The tag has it wait half a second where it would wait 30 to try a task again.
 	build := exec.Command("go", "build", "-tags", "hastyretry", "-o", binary, "../cmd/floe")
@@ -49,7 +54,7 @@ func TestMain(m *testing.M) {
 	if err := build.Run(); err != nil {
 		panic(err)
 	}
-	// As in putProgram, so the first test does not wait for its scan.
+	// As in putLauncher, so the first test does not wait for its scan.
 	if err := exec.Command(binary, "version").Run(); err != nil {
 		panic(err)
 	}
@@ -59,11 +64,15 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+	stops = filepath.Join(dir, "stops")
 	home = filepath.Join(dir, "home")
 	if err := os.Mkdir(home, 0o755); err != nil {
 		panic(err)
 	}
 	code := m.Run()
+	if noted, _ := os.ReadFile(stops); len(noted) > 0 {
+		fmt.Fprintf(os.Stderr, "macOS stopped %d programs as they started, which their shells brought back\n", len(noted))
+	}
 	if err := checkNoServers(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		code = max(code, 1)
@@ -72,27 +81,70 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// putProgram writes a shell script to run by its path or name. macOS scans
-// every new executable when it first runs, one after another for the whole
-// machine, which can outlast any wait for what the script does. So its first
-// run is here, where nothing times it, and does nothing.
-func putProgram(path, body string) error {
-	const firstRun = "FLOE_TEST_FIRST_RUN"
-	script := "#!/bin/sh\n[ -z \"$" + firstRun + "\" ] || exit 0\n" + body
-	if err := writeExecutable(path, []byte(script)); err != nil {
+// launcher is the one script that every program of the tests is a link to. It
+// runs the text kept for the path it was started by, as that process.
+var launcher string
+
+// putLauncher writes the launcher in dir. macOS scans every new executable
+// when it first runs, one after another for the whole machine, which takes
+// longer than most tests when each has programs of its own. So this is the
+// only one, and its first run is here, where nothing times it.
+func putLauncher(dir string) error {
+	launcher = filepath.Join(dir, "launcher")
+	script := "#!/bin/sh\n[ \"$0\" != '" + launcher + "' ] || exit 0\n. \"" + programTexts(dir) + "$0\"\n"
+	if err := writeExecutable(launcher, []byte(script)); err != nil {
 		return err
 	}
-	cmd := exec.Command(path)
-	cmd.Env = append(os.Environ(), firstRun+"=1")
-	return cmd.Run()
+	return exec.Command(launcher).Run()
+}
+
+// programTexts is where the launcher in dir finds what to run, under the path
+// of each program.
+func programTexts(dir string) string { return filepath.Join(dir, "programs") }
+
+// putProgram makes path a shell script to run by that path or its name.
+// Another call changes what it does.
+func putProgram(path, body string) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("a program needs its whole path, not %q", path)
+	}
+	text := filepath.Join(programTexts(filepath.Dir(launcher)), path)
+	if err := os.MkdirAll(filepath.Dir(text), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(text, []byte(body), 0o644); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.Symlink(launcher, path)
 }
 
 // writeExecutable has no other test start a process meanwhile. That would hold
 // the file open for a moment, and Linux refuses to run one open for writing.
+// For a shell script use putProgram, which costs no scan.
 func writeExecutable(path string, data []byte) error {
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 	return os.WriteFile(path, data, 0o755)
+}
+
+// writeOwnProgram writes a shell script that is a file of its own, for where
+// floe would see a link. macOS scans it, so its first run is here, where
+// nothing times it, and does nothing.
+func writeOwnProgram(t *testing.T, path, body string) {
+	t.Helper()
+	const firstRun = "FLOE_TEST_FIRST_RUN"
+	script := "#!/bin/sh\n[ -z \"$" + firstRun + "\" ] || exit 0\n" + body
+	if err := writeExecutable(path, []byte(script)); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(path)
+	cmd.Env = append(os.Environ(), firstRun+"=1")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func writeProgram(t *testing.T, path, body string) {
@@ -150,6 +202,18 @@ type options struct {
 	args    []string
 }
 
+// shellProfile gives the shells in floe's windows a plain prompt. It also
+// brings back a program that was stopped for reading or setting the terminal:
+// now and then macOS stops one as it starts, though the shell has put it in
+// the foreground, and the more so the more programs start at once. Each time
+// is noted in stops.
+func shellProfile() string {
+	return "PS1='$ '\nPROMPT_COMMAND='case $(jobs) in *\"Stopped(SIGTT\"*) echo >> \"" + stops + "\"; fg > /dev/null ;; esac'\n"
+}
+
+// stops has a line for each program that shellProfile brought back.
+var stops string
+
 // home is every test's home directory unless it has one of its own, so that
 // none can reach the settings of whoever runs the tests.
 var home string
@@ -189,7 +253,7 @@ func launchWith(t *testing.T, o options) *term {
 	// A plain "$ " prompt is easy to find and never wraps, as one with a
 	// long host name can. An interactive sh reads ENV after the profile.
 	profile := filepath.Join(t.TempDir(), "profile.sh")
-	if err := os.WriteFile(profile, []byte("PS1='$ '\n"), 0o644); err != nil {
+	if err := os.WriteFile(profile, []byte(shellProfile()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// Without a UTF-8 locale, as in a shell that a tool starts, sh reads the

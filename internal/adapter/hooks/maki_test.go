@@ -12,6 +12,7 @@ import (
 
 // What Maki 0.8.2 said of a stand-in for its model, but for the text.
 func TestWhatMakiSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	follow(t, readMaki, []happened{
 		{`{"event":"SessionFocusChanged","session_id":"s","cwd":"/srv"}`, "idle turn 0"},
 		{`{"event":"TurnStart","session_id":"s"}`, "working turn 1"},
@@ -36,6 +37,7 @@ func TestWhatMakiSaysShowsWhatItDoes(t *testing.T) {
 }
 
 func TestMakiSubagentsAreShown(t *testing.T) {
+	t.Parallel()
 	follow(t, readMaki, []happened{
 		{`{"event":"SessionFocusChanged","session_id":"s","cwd":"/srv"}`, "idle turn 0"},
 		{`{"event":"TurnStart","session_id":"s"}`, "working turn 1"},
@@ -50,6 +52,7 @@ func TestMakiSubagentsAreShown(t *testing.T) {
 }
 
 func TestMakisCallIsToldInFullOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	const cwd = "/srv"
 	call := func(tool, input string, scopes ...string) *domain.ToolCall {
 		return MakiCall(MakiInput{Event: makiPermission, Dir: cwd, ToolID: "c", Tool: tool, Input: []byte(input), Scopes: scopes})
@@ -89,6 +92,7 @@ func TestMakisCallIsToldInFullOrNotAtAll(t *testing.T) {
 }
 
 func TestMakisPluginComesAndGoes(t *testing.T) {
+	t.Parallel()
 	data := t.TempDir()
 	dir, err := MakiPackagesPath(func(string) string { return data })
 	if err != nil || dir != filepath.Join(data, "maki", "site", "pack", "floe", "start") {

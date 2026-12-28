@@ -7,6 +7,7 @@ import (
 )
 
 func TestATerminalThatShowsAnotherMachineStillHearsOfAgents(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a := h.connect() // never attached
 	result(t, a.c.Request(domain.TerminalFocus{Focused: true, Aside: true}))
@@ -30,6 +31,7 @@ func TestATerminalThatShowsAnotherMachineStillHearsOfAgents(t *testing.T) {
 }
 
 func TestLeavingForAnotherMachineIsNoActivityAndSeesNothing(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := h.open()
 	result(t, v.c.Request(domain.TerminalFocus{Focused: true, Aside: true}))
@@ -52,6 +54,7 @@ func TestLeavingForAnotherMachineIsNoActivityAndSeesNothing(t *testing.T) {
 // The first window of a session that a client goes to is not one it sees on the
 // way to the second.
 func TestShowingAWindowSeesOnlyThatOne(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a := twoWindows(h) // window 2 focused
 	result(t, a.c.Request(domain.TerminalFocus{Focused: false}))

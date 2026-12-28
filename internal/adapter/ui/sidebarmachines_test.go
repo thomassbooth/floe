@@ -88,6 +88,7 @@ func (f *fleet) rowOf(text string) int {
 }
 
 func TestTheSidebarShowsEveryMachine(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	f.shows(
 		"",
@@ -125,6 +126,7 @@ func TestTheSidebarShowsEveryMachine(t *testing.T) {
 }
 
 func TestMachinesKeepTheirPlaceWhicheverIsOpen(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	work := session("work", "claude")
 	work.Windows[0].Agent = ago(blocked, 7*time.Hour)
@@ -160,6 +162,7 @@ func TestMachinesKeepTheirPlaceWhicheverIsOpen(t *testing.T) {
 }
 
 func TestLongNamesOfASessionAndItsMachineShareTheLine(t *testing.T) {
+	t.Parallel()
 	for _, tc := range [][3]string{
 		{"api", "deploy@build-1.internal", "  api      on build-1.internal"},
 		{"api", "deploy@build-server-eu-west-1.internal", "  api  on build-se…-1.internal"},
@@ -179,6 +182,7 @@ func TestLongNamesOfASessionAndItsMachineShareTheLine(t *testing.T) {
 }
 
 func TestMachinesWithoutAgentsBringNoSidebar(t *testing.T) {
+	t.Parallel()
 	f := sized(t, 120, 30, "workbox", "buildbox")
 	b := f.connect("workbox")
 	f.set("buildbox", MachineNeedsLogin, nil)
@@ -197,6 +201,7 @@ func TestMachinesWithoutAgentsBringNoSidebar(t *testing.T) {
 }
 
 func TestTwoEntriesForOneMachineShowOnce(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	twin := f.connect("buildbox")
 	agents := domain.AgentsChanged{Agents: f.m.views["workbox"].agents}
@@ -241,6 +246,7 @@ func crowd(n int) []domain.WindowInfo {
 }
 
 func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
+	t.Parallel()
 	for i := 6 * 2; i < 60*2; i++ {
 		h, away := i/2, i%2 == 1
 		f, b := threeMachines(t, 100, h)
@@ -281,6 +287,7 @@ func TestWhoNeedsTheUserShowsAtAnyHeight(t *testing.T) {
 }
 
 func TestManyMachinesLeaveRoomForAgents(t *testing.T) {
+	t.Parallel()
 	var names []string
 	for _, r := range "abcdefghijkl" {
 		names = append(names, "box-"+string(r))
@@ -313,6 +320,7 @@ func (f *fleet) clickHeading(name string) {
 }
 
 func TestAClickOnAMachineGoesStraightToIt(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	home := f.backend
 	f.from(b, domain.AgentsChanged{})
@@ -357,6 +365,7 @@ func TestAClickOnAMachineGoesStraightToIt(t *testing.T) {
 }
 
 func TestAClickOnAMachineThatIsNotConnected(t *testing.T) {
+	t.Parallel()
 	t.Run("needs a login", func(t *testing.T) {
 		f, _ := threeMachines(t, 120, 30)
 		f.set("buildbox", MachineNeedsLogin, nil)
@@ -439,6 +448,7 @@ func TestAClickOnAMachineThatIsNotConnected(t *testing.T) {
 }
 
 func TestAgesGoByTheClockOfTheirMachine(t *testing.T) {
+	t.Parallel()
 	f, _ := threeMachines(t, 120, 30)
 	b := &fakeBackend{states: map[domain.PaneID]domain.PaneState{}}
 	f.machines.list.Machines[1].ClockAhead = time.Hour
@@ -456,6 +466,7 @@ func TestAgesGoByTheClockOfTheirMachine(t *testing.T) {
 }
 
 func TestADraggedSessionStaysOnItsMachine(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	b.applied, f.backend.applied = nil, nil
 	from := f.rowOf("second")
@@ -471,6 +482,7 @@ func TestADraggedSessionStaysOnItsMachine(t *testing.T) {
 }
 
 func TestABusyMachineThatIsNotOpenIsDrawnOnlyWhenItLooksDifferent(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	same := domain.AgentsChanged{Agents: slices.Clone(f.m.views["workbox"].agents)}
 	f.m.nextFrame = f.m.now()
@@ -495,6 +507,7 @@ func TestABusyMachineThatIsNotOpenIsDrawnOnlyWhenItLooksDifferent(t *testing.T) 
 // With no machine saved, floe is as it is without a list of them, down to what
 // it sends and prints.
 func TestWithoutASavedMachineNothingChanges(t *testing.T) {
+	t.Parallel()
 	type seen struct {
 		frames  []string
 		applied []domain.Command

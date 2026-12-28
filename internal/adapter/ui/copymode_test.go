@@ -68,6 +68,7 @@ func (b *historyBackend) print(c *client, n int) {
 }
 
 func TestCopyModeStaysOnItsLinesUntilTheyAreDropped(t *testing.T) {
+	t.Parallel()
 	c, b := newHistory(t)
 	c.copyMode()
 	c.keys("kkkVk") // from line 96 to 95
@@ -90,6 +91,7 @@ func TestCopyModeStaysOnItsLinesUntilTheyAreDropped(t *testing.T) {
 }
 
 func TestCopyingAsksForPlacesPastTheScreen(t *testing.T) {
+	t.Parallel()
 	c, b := newHistory(t)
 	c.copyMode()
 	c.keys("0vgy")
@@ -110,6 +112,7 @@ func TestCopyingAsksForPlacesPastTheScreen(t *testing.T) {
 }
 
 func TestTextThatDoesNotComeIsToldOf(t *testing.T) {
+	t.Parallel()
 	c, _ := newHistory(t)
 	c.send(copyTextMsg{turn: c.m.clipboard.takeTurn(), text: domain.History{Err: errors.New("disconnected")}})
 	if c.m.notice != "nothing copied: disconnected" {
@@ -118,6 +121,7 @@ func TestTextThatDoesNotComeIsToldOf(t *testing.T) {
 }
 
 func TestTextThatComesLateDoesNotReplaceANewerCopy(t *testing.T) {
+	t.Parallel()
 	c, _ := newHistory(t)
 	turn := c.m.clipboard.takeTurn()
 	c.send(eventMsg{event: domain.ClipboardSet{Text: "newer"}})
@@ -128,6 +132,7 @@ func TestTextThatComesLateDoesNotReplaceANewerCopy(t *testing.T) {
 }
 
 func TestWordsEndAtBlanksAndPunctuation(t *testing.T) {
+	t.Parallel()
 	g := gridOf(`cd ~/mux && ("quoted" x`, "", "  end")
 	for _, tt := range []struct {
 		a       input.Action
@@ -156,6 +161,7 @@ func TestWordsEndAtBlanksAndPunctuation(t *testing.T) {
 }
 
 func TestTypingAfterTurningToAnotherWindowLeavesTheOldOneScrolled(t *testing.T) {
+	t.Parallel()
 	c, _ := newHistory(t)
 	c.change(func(s *domain.Snapshot) {
 		s.Windows = append(s.Windows, domain.WindowView{ID: 2, Pane: 2, Title: "sh", Frame: domain.Rect{X: 60, Y: 5, W: 30, H: 12}, Content: domain.Rect{X: 61, Y: 6, W: 28, H: 10}})
@@ -176,6 +182,7 @@ func TestTypingAfterTurningToAnotherWindowLeavesTheOldOneScrolled(t *testing.T) 
 }
 
 func TestTheStatusBarSaysCopyBesideAMessage(t *testing.T) {
+	t.Parallel()
 	c, _ := newHistory(t)
 	c.copyMode()
 	c.keys("y")

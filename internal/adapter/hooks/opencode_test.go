@@ -117,6 +117,7 @@ func recordings(t *testing.T, dir string) []string {
 }
 
 func TestWhatOpenCodesPluginsSayShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	for _, r := range opencodeRecordings {
 		for _, file := range recordings(t, r.dir) {
 			name := strings.TrimSuffix(filepath.Base(file), ".jsonl")
@@ -207,11 +208,9 @@ func (h hosted) run(t *testing.T) []byte {
 		for request, line := range h.answers {
 			fmt.Fprintf(&answers, "*'\"event\":\"asked\"'*'\"request\":\"%s\"'*) printf '%%s\\n' '%s';;\n", request, line)
 		}
-		script := "#!/bin/sh\n: > '" + out + "'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '" + out +
-			"'\ncase \"$line\" in\n" + answers.String() + "esac\ndone\necho \"$*\" > '" + out + ".all'\n"
-		if err := os.WriteFile(floe, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		script := ": > '" + out + "'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '" + out +
+			"'\ncase \"$line\" in\n" + answers.String() + "esac\ndone\necho \"$*\" > '" + out + ".all'"
+		writeScript(t, floe, script)
 	}
 	driver, err := filepath.Abs(filepath.Join("testdata", "opencode.js"))
 	if err != nil {
@@ -258,6 +257,7 @@ func (h hosted) run(t *testing.T) []byte {
 }
 
 func TestOpenCodesPluginsSayWhatTheyHear(t *testing.T) {
+	t.Parallel()
 	for _, r := range opencodeRecordings {
 		for _, file := range recordings(t, r.dir) {
 			t.Run(file, func(t *testing.T) {
@@ -285,6 +285,7 @@ func TestOpenCodesPluginsSayWhatTheyHear(t *testing.T) {
 }
 
 func TestOpenCodesPluginsDoNothingWhereTheyHaveNothingToSay(t *testing.T) {
+	t.Parallel()
 	v1 := filepath.Join("testdata", "opencode-1-by-source", "permission-given.jsonl")
 	for name, h := range map[string]hosted{
 		"OpenCode 2 outside floe":     {side: "tui", recording: filepath.Join("testdata", "opencode-2.5.1", "turn-fails.jsonl"), env: []string{"FLOE_PANE="}},
@@ -299,6 +300,7 @@ func TestOpenCodesPluginsDoNothingWhereTheyHaveNothingToSay(t *testing.T) {
 }
 
 func TestOpenCodesPluginsDoWithoutFloe(t *testing.T) {
+	t.Parallel()
 	for _, r := range opencodeRecordings {
 		h := hosted{harness: opencodeHarness, side: r.side, recording: recordings(t, r.dir)[0], silent: true}
 		h.floe = filepath.Join(t.TempDir(), "missing")
@@ -310,6 +312,7 @@ func TestOpenCodesPluginsDoWithoutFloe(t *testing.T) {
 }
 
 func TestOpenCodeIsAnsweredByRequest(t *testing.T) {
+	t.Parallel()
 	const s = `"sessionID":"a"`
 	recording, replies := filepath.Join(t.TempDir(), "asks.jsonl"), filepath.Join(t.TempDir(), "replies")
 	shell := func(id string) string {
@@ -371,6 +374,7 @@ func TestOpenCodeIsAnsweredByRequest(t *testing.T) {
 
 // What OpenCode asks that floe cannot tell in full is left to the window.
 func TestOnlyWhatIsToldInFullIsAnswerable(t *testing.T) {
+	t.Parallel()
 	const asked = `"id":"r","sessionID":"a"`
 	const source = `,"source":{"messageID":"m","id":"c"}`
 	const patch = `"patch":"@@ -1 +1 @@\n-a\n+b"`
@@ -423,6 +427,7 @@ func TestOnlyWhatIsToldInFullIsAnswerable(t *testing.T) {
 
 // While OpenCode's server is gone, its windows hear nothing.
 func TestWhatNoEventToldIsSeenInTheEnd(t *testing.T) {
+	t.Parallel()
 	recording := filepath.Join(t.TempDir(), "lost.jsonl")
 	if err := os.WriteFile(recording, []byte(`{"lost":true,"type":"session.created","data":{"sessionID":"a","location":{"directory":"/"}}}
 {"lost":true,"type":"session.execution.started","data":{"sessionID":"a"}}
@@ -442,6 +447,7 @@ func TestWhatNoEventToldIsSeenInTheEnd(t *testing.T) {
 // An older session that the user opens from the list had no event, and the
 // window is to show that one, not the one last prompted.
 func TestAWindowOfOpenCode1ShowsTheSessionOnScreen(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join("testdata", "opencode-1-window-by-source", "opens-an-older-session.jsonl")
 	for _, h := range []Harness{opencodeHarness, kiloHarness} {
 		var starts []string
@@ -528,9 +534,7 @@ func TestOnlyWhatOpenCode1TellsInFullIsAnswerable(t *testing.T) {
 	}
 	const option = `"options":[{"label":"A","description":"a"}]`
 	floe := filepath.Join(t.TempDir(), "floe")
-	if err := os.WriteFile(floe, []byte("#!/bin/sh\ncat > \"$SAID\"\necho \"$*\" > \"$SAID.all\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeScript(t, floe, "cat > \"$SAID\"\necho \"$*\" > \"$SAID.all\"")
 	for name, tc := range map[string]struct {
 		lines string
 		// says is in what floe is told, or "" if it is not answerable.
@@ -577,6 +581,7 @@ func TestOnlyWhatOpenCode1TellsInFullIsAnswerable(t *testing.T) {
 // The interface of OpenCode 1 and its forks loads only the plugins that the
 // user's tui.json names.
 func TestInstallingNamesThePluginForTheInterface(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		file, had, kilo, gone string
 	}{
@@ -640,6 +645,7 @@ func TestInstallingNamesThePluginForTheInterface(t *testing.T) {
 // OpenCode 1 takes the plugin of a directory from what its package.json exports
 // for the interface, which is the file that OpenCode 2 loads.
 func TestOpenCodesInterfaceIsNamedItsDirectory(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	if _, err := opencodeHarness.Install(filepath.Join(config, "plugins")); err != nil {
 		t.Fatal(err)
@@ -651,6 +657,7 @@ func TestOpenCodesInterfaceIsNamedItsDirectory(t *testing.T) {
 }
 
 func TestSettingsThatCannotBeReadAreLeftAlone(t *testing.T) {
+	t.Parallel()
 	config := t.TempDir()
 	settings := filepath.Join(config, "tui.json")
 	const mine = `{"plugin": "sounds"}`
@@ -686,6 +693,7 @@ func TestWhereThePluginsOfOpenCodeGo(t *testing.T) {
 }
 
 func TestInstallingInOpenCodeLeavesTheUsersPluginsAlone(t *testing.T) {
+	t.Parallel()
 	for _, h := range []Harness{opencodeHarness, kiloHarness} {
 		config := t.TempDir()
 		dir := filepath.Join(config, "plugins")

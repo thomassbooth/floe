@@ -59,6 +59,7 @@ func waitExited(t *testing.T, h *Host, id domain.PaneID) {
 
 // Keys typed before the shell has started still reach it.
 func TestHostStartsInTheDirectoryOfAnotherPane(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	h.Spawn(1, domain.Size{W: 250, H: 10}, dir, 0, domain.Program{})
@@ -68,6 +69,7 @@ func TestHostStartsInTheDirectoryOfAnotherPane(t *testing.T) {
 }
 
 func TestHostKillBeforeTheShellStarts(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	h.Kill(1)
@@ -81,6 +83,7 @@ func newTestHost(t *testing.T) *Host {
 }
 
 func TestHostRunsShellAndTypesKeys(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })
@@ -102,6 +105,7 @@ func TestHostRunsShellAndTypesKeys(t *testing.T) {
 }
 
 func TestHostTellsEachPaneItsID(t *testing.T) {
+	t.Parallel()
 	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"PS1=$ ", "ENV="}, PaneEnv: "TEST_PANE"})
 	t.Cleanup(h.Close)
 	for _, id := range []domain.PaneID{3, 7} {
@@ -117,6 +121,7 @@ func TestHostTellsEachPaneItsID(t *testing.T) {
 }
 
 func TestHostKeepsLinksProgramsPrint(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })
@@ -149,6 +154,7 @@ func TestHostKeepsLinksProgramsPrint(t *testing.T) {
 }
 
 func TestHostResizeReachesTheShell(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })
@@ -162,6 +168,7 @@ func TestHostResizeReachesTheShell(t *testing.T) {
 }
 
 func TestHostReportsShellExit(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(7, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	h.Paste(7, "exit\r")
@@ -169,6 +176,7 @@ func TestHostReportsShellExit(t *testing.T) {
 }
 
 func TestHostKillEndsShell(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(3, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	h.Kill(3)
@@ -176,6 +184,7 @@ func TestHostKillEndsShell(t *testing.T) {
 }
 
 func TestHostSpawnFailure(t *testing.T) {
+	t.Parallel()
 	h := NewHost(Options{Shell: "/nonexistent/shell"})
 	t.Cleanup(h.Close)
 	h.Spawn(1, domain.Size{W: 10, H: 10}, "", 0, domain.Program{})
@@ -190,6 +199,7 @@ func TestHostSpawnFailure(t *testing.T) {
 }
 
 func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	// Wide enough that the long temporary path does not wrap.
@@ -217,6 +227,7 @@ func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
 }
 
 func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
 	waitTitle := func(want string) {
@@ -235,6 +246,7 @@ func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {
 }
 
 func TestHostScrollsIntoHistory(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 5}, "", 0, domain.Program{})
 	h.Paste(1, "for i in $(seq 1 30); do echo line-$i; done\r")
@@ -262,6 +274,7 @@ func TestHostScrollsIntoHistory(t *testing.T) {
 // Typing in any window waits for a pane's lock, so a flooding program must not
 // keep it for a whole read.
 func TestAFloodLetsGoOfThePaneInBetween(t *testing.T) {
+	t.Parallel()
 	p := newPane(domain.Size{W: 80, H: 24}, "sh", "", domain.Program{}, func(domain.NoticeKind, string) {}, func() {})
 	const lines = 50 * scrollbackLines
 	flood := []byte(strings.Repeat("y\r\n", lines))
@@ -279,6 +292,7 @@ func TestAFloodLetsGoOfThePaneInBetween(t *testing.T) {
 }
 
 func TestHostForwardsMouseOnlyWhenAskedFor(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
 	click := domain.MouseEvent{Action: domain.MousePress, Button: domain.ButtonLeft, X: 4, Y: 2}
@@ -341,6 +355,7 @@ func waitNotice(t *testing.T, h *Host, want ...domain.PaneNotice) {
 }
 
 func TestHostReportsClipboardCopiesAndBells(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
 	// "aGVsbG8gbXV4" is base64 for "hello mux".
@@ -352,6 +367,7 @@ func TestHostReportsClipboardCopiesAndBells(t *testing.T) {
 }
 
 func TestClipboardTextRefusesReadsAndJunk(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"52;c;?", "52;c;!!notbase64", "52;c", ""} {
 		if text, ok := clipboardText([]byte(in)); ok {
 			t.Errorf("%q should be refused, got %q", in, text)
@@ -363,6 +379,7 @@ func TestClipboardTextRefusesReadsAndJunk(t *testing.T) {
 }
 
 func TestHostKeepsPaletteColorsAsPaletteColors(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })
@@ -416,6 +433,7 @@ const fakeClaude = `printf ' Do you want to proceed?\n \342\235\257 1. Yes\n   2
 sleep 30`
 
 func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
+	t.Parallel()
 	// The agent runs in a git repository, on a branch.
 	repo := realTempDir(t)
 	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/fix-login\n")
@@ -433,12 +451,14 @@ func TestHostSeesAnAgentAndTheShellComingBack(t *testing.T) {
 // TestHelperProcess is a program other tests run. Unlike /bin/sleep it is
 // not a system binary, so macOS lets others read its environment.
 func TestHelperProcess(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("FLOE_TEST_HELPER") == "sleep" {
 		time.Sleep(30 * time.Second)
 	}
 }
 
 func TestHostTakesAnAgentsNameFromItsEnvironment(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	dir := realTempDir(t)
 	h.Spawn(1, domain.Size{W: 80, H: 10}, dir, 0, domain.Program{})
@@ -469,6 +489,7 @@ func TestHostSeesAnAgentRunAsAProgram(t *testing.T) {
 }
 
 func TestHostRunsAProgramInsteadOfTheShell(t *testing.T) {
+	t.Parallel()
 	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"FLOE_TEST=yes"}, PaneEnv: "TEST_PANE"})
 	t.Cleanup(h.Close)
 	// A link has a name of its own, but is no new executable to scan.
@@ -510,6 +531,7 @@ func waitForNotice(t *testing.T, h *Host, what string, is func(domain.PaneNotice
 // Finding a process's directory runs a program on macOS, and the watcher looks
 // at every pane.
 func TestASlowDirectoryDoesNotHoldUpTheWatcher(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	started, real := realTempDir(t), realTempDir(t)
 	h.Spawn(1, domain.Size{W: 60, H: 10}, started, 0, domain.Program{Args: writeScript(t, "claude", "sleep 30")})
@@ -553,6 +575,7 @@ func TestASlowDirectoryDoesNotHoldUpTheWatcher(t *testing.T) {
 }
 
 func TestHostTellsThatAProgramRuns(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	timeout := time.After(5 * time.Second)

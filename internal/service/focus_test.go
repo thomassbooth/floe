@@ -7,6 +7,7 @@ import (
 )
 
 func TestServiceMovesFocus(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -24,6 +25,7 @@ func TestServiceMovesFocus(t *testing.T) {
 }
 
 func TestServiceSkipsLayoutWhenFocusCannotMove(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 
@@ -37,6 +39,7 @@ func TestServiceSkipsLayoutWhenFocusCannotMove(t *testing.T) {
 }
 
 func TestServiceMovesFocusFromAGivenWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})

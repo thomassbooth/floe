@@ -442,7 +442,7 @@ func TestAFloeTooOldToBeReachedIsUpdated(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(m.ownFloe()), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeProgram(t, m.ownFloe(), `
+	writeOwnProgram(t, m.ownFloe(), `
 [ "$1" != version ] || { echo "floe v0.15.0"; exit; }
 echo "floe: unknown command \"$1\"" >&2
 exit 1

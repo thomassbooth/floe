@@ -86,6 +86,7 @@ func (b *busyClient) run(d time.Duration) {
 }
 
 func TestSlowDrawsDoNotLowerTheFrameRate(t *testing.T) {
+	t.Parallel()
 	b := newBusyClient(t, 2*time.Millisecond)
 	b.run(time.Second)
 	if n := len(b.draws); n < 59 || n > 61 {
@@ -94,6 +95,7 @@ func TestSlowDrawsDoNotLowerTheFrameRate(t *testing.T) {
 }
 
 func TestDrawingDoesNotCatchUpAfterAStall(t *testing.T) {
+	t.Parallel()
 	b := newBusyClient(t, 0)
 	b.run(100 * time.Millisecond)
 	b.now = b.now.Add(500 * time.Millisecond) // the terminal was suspended, say
@@ -105,6 +107,7 @@ func TestDrawingDoesNotCatchUpAfterAStall(t *testing.T) {
 }
 
 func TestATypedKeyShowsWithoutWaitingForTheNextFrame(t *testing.T) {
+	t.Parallel()
 	b := newBusyClient(t, 0)
 	b.runPastADraw()
 
@@ -119,6 +122,7 @@ func TestATypedKeyShowsWithoutWaitingForTheNextFrame(t *testing.T) {
 
 // A program slow to answer must not have its frame spent before it does.
 func TestAKeyNotYetAnsweredDoesNotDelayTheNextFrame(t *testing.T) {
+	t.Parallel()
 	b := newBusyClient(t, 0)
 	b.backend.screen = "$"
 	b.runPastADraw()
@@ -131,6 +135,7 @@ func TestAKeyNotYetAnsweredDoesNotDelayTheNextFrame(t *testing.T) {
 }
 
 func TestTypingNeverDrawsMoreOftenThanTheFrameRate(t *testing.T) {
+	t.Parallel()
 	b := newBusyClient(t, 0)
 	for i := range 200 { // a key every 5ms, each one answered
 		b.typeKey()
@@ -144,6 +149,7 @@ func TestTypingNeverDrawsMoreOftenThanTheFrameRate(t *testing.T) {
 
 // The key itself draws before the program has answered, which takes the slot.
 func TestAKeyTypedAtRestShowsWithoutWaitingForTheNextFrame(t *testing.T) {
+	t.Parallel()
 	b := newBusyClient(t, 0)
 	b.quiet = true
 	typed := b.now

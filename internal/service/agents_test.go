@@ -34,6 +34,7 @@ func agentState(pane domain.PaneID, st domain.AgentState) func(domain.Snapshot) 
 }
 
 func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	other := h.connect() // not attached to anything
@@ -56,6 +57,7 @@ func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
 // A claim can be missing from what a client sends, or say nothing that can be.
 // The server and every window's program outlive that, and the agent is as it was.
 func TestAnObservationWithoutAValidClaimChangesNothing(t *testing.T) {
+	t.Parallel()
 	for name, what := range map[string]observed.Claim{"none": nil, "an end without a reason": observed.Ended{}} {
 		t.Run(name, func(t *testing.T) {
 			processes := &fakeProcesses{over: queue.New[observed.Process]()}
@@ -88,6 +90,7 @@ func TestAnObservationWithoutAValidClaimChangesNothing(t *testing.T) {
 
 // Hooks run side by side, so one can reach floe after one that began later.
 func TestNewsThatComesLateChangesNothing(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -102,6 +105,7 @@ func TestNewsThatComesLateChangesNothing(t *testing.T) {
 }
 
 func TestReportsWinOverTheScreenUntilTheShellIsBack(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 
@@ -140,6 +144,7 @@ func (c *testClient) stateAfter(h *harness, pane domain.PaneID, marker string) d
 
 // A harness may say nothing when escape cuts a turn short or declines a question.
 func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -164,6 +169,7 @@ func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
 }
 
 func TestReportFromAClosedWindowIsRefused(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	r := h.agentIn(99, "c1").send(domain.ObserveAgent{}, observed.Began{})
@@ -173,6 +179,7 @@ func TestReportFromAClosedWindowIsRefused(t *testing.T) {
 }
 
 func TestFocusAgentGoesToTheBlockedAgentInAnotherSession(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := h.open() // session 1, pane 1
 	viewer.apply(domain.CreateSession{Name: "other"})
@@ -198,6 +205,7 @@ func TestFocusAgentGoesToTheBlockedAgentInAnotherSession(t *testing.T) {
 }
 
 func TestAgentFinishingInAnUnfocusedWindowIsDoneUntilShown(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h) // window 2 focused
 	h.agentIs(1, domain.AgentWorking, "")
@@ -212,6 +220,7 @@ func TestAgentFinishingInAnUnfocusedWindowIsDoneUntilShown(t *testing.T) {
 }
 
 func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	h.host.setBusy(1, true)
@@ -233,6 +242,7 @@ func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
 }
 
 func TestPromptAgentRefusesOnlyAShellKnownToBeAtItsPrompt(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	script := h.connect()
@@ -278,6 +288,7 @@ func TestPromptAgentRefusesOnlyAShellKnownToBeAtItsPrompt(t *testing.T) {
 }
 
 func TestListWindowsDescribesEveryWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	script := h.connect()
@@ -288,6 +299,7 @@ func TestListWindowsDescribesEveryWindow(t *testing.T) {
 }
 
 func TestListWindowsNamesTheMostRecentlyUsedSession(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.CreateSession{Name: "work"})
@@ -306,6 +318,7 @@ func TestListWindowsNamesTheMostRecentlyUsedSession(t *testing.T) {
 }
 
 func TestScriptsCannotMoveSomeonesScreenToAnAgent(t *testing.T) {
+	t.Parallel()
 	for _, cmd := range []domain.Command{domain.FocusAgent{}, domain.ShowWindow{Session: 1, Window: 1}} {
 		if _, err := aim(cmd, 1); err == nil {
 			t.Errorf("%T should be refused from a script", cmd)
@@ -357,6 +370,7 @@ func countNeedsYou(evs []domain.Event) int {
 }
 
 func TestOnlyTheMostRecentlyActiveClientIsAskedToNotify(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a := twoWindows(h) // window 2 focused
 	b := h.open()      // the same session, and active last
@@ -380,6 +394,7 @@ func TestOnlyTheMostRecentlyActiveClientIsAskedToNotify(t *testing.T) {
 }
 
 func TestNoNotificationForTheWindowOnScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := twoWindows(h) // window 2 focused
 
@@ -396,6 +411,7 @@ func TestNoNotificationForTheWindowOnScreen(t *testing.T) {
 }
 
 func TestAnAgentFinishingOnTheScreenOfABackgroundTerminalIsDone(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := h.open()
 
@@ -419,6 +435,7 @@ func TestAnAgentFinishingOnTheScreenOfABackgroundTerminalIsDone(t *testing.T) {
 }
 
 func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a := twoWindows(h) // window 2 focused
 	b := h.open()
@@ -437,6 +454,7 @@ func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
 // The screen's watcher finds the branch an agent works on; it stays on the
 // window, even while hooks report the agent's state, until the agent goes.
 func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Branch: "fix-login"})
@@ -454,6 +472,7 @@ func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
 }
 
 func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	seen := domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Dir: "notes", Path: "/me/notes"}
@@ -480,6 +499,7 @@ func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
 }
 
 func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -517,6 +537,7 @@ func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 }
 
 func TestTheHostHearsWhereAnAgentWorks(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	outer := h.agentIn(1, "c1")
@@ -535,6 +556,7 @@ func TestTheHostHearsWhereAnAgentWorks(t *testing.T) {
 
 // An agent put in the background is out of sight, but not gone.
 func TestAnAgentPutInTheBackgroundShowsAgainOnceItIsBack(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	a := h.agentIn(1, "c1")
@@ -549,6 +571,7 @@ func TestAnAgentPutInTheBackgroundShowsAgainOnceItIsBack(t *testing.T) {
 }
 
 func TestTheMostPressingOfTheAgentsInAWindowShows(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	first, second := h.agentIn(1, "c1"), h.agentIn(1, "c2")
@@ -568,6 +591,7 @@ func TestTheMostPressingOfTheAgentsInAWindowShows(t *testing.T) {
 }
 
 func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
+	t.Parallel()
 	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	h := startWatched(t, p)
 	viewer := h.open()
@@ -583,6 +607,7 @@ func TestAnAgentWhoseProcessEndsIsGone(t *testing.T) {
 }
 
 func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
+	t.Parallel()
 	p := &fakeProcesses{over: queue.New[observed.Process]()}
 	h := startWatched(t, p)
 	viewer := h.open()
@@ -614,6 +639,7 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 }
 
 func TestAnObservationCountsForTheWindowItWasSentFor(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	h.agentIs(1, domain.AgentIdle, "")

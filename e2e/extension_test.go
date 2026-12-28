@@ -14,8 +14,9 @@ func TestAgentInstallExtensions(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	home := t.TempDir()
-	// Both agents go by it.
-	tm.env = append(tm.env, "PI_CODING_AGENT_DIR="+home, "OMP_PROFILE=", "PI_PROFILE=", "CODEX_HOME="+t.TempDir(), "CLAUDE_CONFIG_DIR="+t.TempDir())
+	// Both agents go by it. The skill goes to a home of this test's own, as
+	// others put theirs in the one they share and take it away again.
+	tm.env = append(tm.env, "HOME="+t.TempDir(), "PI_CODING_AGENT_DIR="+home, "OMP_PROFILE=", "PI_PROFILE=", "CODEX_HOME="+t.TempDir(), "CLAUDE_CONFIG_DIR="+t.TempDir())
 	dir := filepath.Join(home, "extensions")
 	mine := filepath.Join(dir, "mine.ts")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -8,6 +8,7 @@ import (
 )
 
 func TestAPromptIsKeptForItsConversation(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	is := func(want string) {
@@ -40,6 +41,7 @@ func TestAPromptIsKeptForItsConversation(t *testing.T) {
 // A harness can say it before the run and never tell of runs at all: its
 // screen has to go on telling what it does.
 func TestAPromptIsNoSignThatAnAgentTellsOfItsTurns(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Prompted{Text: "Fix it"})

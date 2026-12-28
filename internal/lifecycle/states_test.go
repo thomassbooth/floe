@@ -42,6 +42,7 @@ func (f *fixture) wantAsked(id agent.ID, want ...string) {
 }
 
 func TestAStateBecomesWhatMustHaveHappened(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	a := teller("fake", 9, 5)
 	f.see(a, 1, "", idle)
@@ -74,6 +75,7 @@ func TestAStateBecomesWhatMustHaveHappened(t *testing.T) {
 
 // A state says how things are, but not how they came to be so.
 func TestAStateClaimsNoMoreThanItKnows(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	a := teller("fake")
 	ex := agent.ExecutionID{Agent: "agent-1", Number: 1}
@@ -96,6 +98,7 @@ func TestAStateClaimsNoMoreThanItKnows(t *testing.T) {
 }
 
 func TestAnAgentIsKnownByWhatItTells(t *testing.T) {
+	t.Parallel()
 	r, by := robot(5, "c1"), teller("robot", 9, 5)
 	seen := observed.Origin{Window: "w1", Harness: "robot"}
 	f := start(t)
@@ -122,6 +125,7 @@ func TestAnAgentIsKnownByWhatItTells(t *testing.T) {
 }
 
 func TestTheSameStateAgainChangesNothing(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	a := teller("fake")
 	for i, now := range []observed.Claim{idle, working, asks("Allow it?")} {
@@ -140,6 +144,7 @@ func TestTheSameStateAgainChangesNothing(t *testing.T) {
 }
 
 func TestAnOlderStateIsLate(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	a := teller("fake")
 	f.see(a, 5, "", working)
@@ -159,6 +164,7 @@ func TestAnOlderStateIsLate(t *testing.T) {
 }
 
 func TestAnAgentIsOneHoweverItIsHeardOf(t *testing.T) {
+	t.Parallel()
 	r := robot(5, "c1")
 	seen := observed.Origin{Window: "w1", Harness: "robot"}
 	for name, c := range map[string]struct {
@@ -192,6 +198,7 @@ func TestAnAgentIsOneHoweverItIsHeardOf(t *testing.T) {
 
 // Someone says that an agent with hooks is gone, which its process belies.
 func TestAnAgentSaidToBeGoneComesBackWithItsNextSignOfLife(t *testing.T) {
+	t.Parallel()
 	r, by := robot(5, "c1"), teller("robot", 9, 5)
 	for name, back := range map[string]struct {
 		who  observed.Origin
@@ -216,6 +223,7 @@ func TestAnAgentSaidToBeGoneComesBackWithItsNextSignOfLife(t *testing.T) {
 }
 
 func TestAStateIsOfTheNearestAgentAbove(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	inner := robot(7, "c2")
 	inner.Outer = []observed.Process{pid(6), pid(5)}
@@ -230,6 +238,7 @@ func TestAStateIsOfTheNearestAgentAbove(t *testing.T) {
 }
 
 func TestAStateLeavesWhatHooksTellBetter(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r, by := robot(5, "c1"), teller("robot", 9, 5)
 	child := childOf(r, "k")
@@ -252,6 +261,7 @@ func TestAStateLeavesWhatHooksTellBetter(t *testing.T) {
 // TestStatesAloneShowTheSameAsEvents has the robot also say its state whenever
 // that may have changed, and takes in nothing else.
 func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
+	t.Parallel()
 	seen := make(map[agent.Status]int)
 	for seed := range uint64(4000) {
 		rng := rand.New(rand.NewPCG(seed, 3))
@@ -294,6 +304,7 @@ func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
 
 // Word of what it did in between can come later, or not at all.
 func TestAnAgentThatNeedsSomethingElseAsksAnew(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	by := teller("robot", 9, 5)
 	needs := func(s agent.Status, text string) observed.NowIs { return observed.NowIs{Status: s, Text: text} }

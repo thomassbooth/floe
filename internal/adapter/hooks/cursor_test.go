@@ -29,6 +29,7 @@ const (
 )
 
 func TestWhatCursorSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	stop := func(status string) string { return strings.Replace(cursorStop, "completed", status, 1) }
 	for name, c := range map[string]struct{ hooks, want []string }{
 		"turns and their ends": {
@@ -55,6 +56,7 @@ func TestWhatCursorSaysShowsWhatItDoes(t *testing.T) {
 // The CLI looks for a subagent's transcript by its subagent_id, as that of a
 // conversation, so the parent that a nested one names is a subagent's ID.
 func TestACursorSubagentIsUnderTheOneThatStartedIt(t *testing.T) {
+	t.Parallel()
 	nested := strings.NewReplacer(`"subagent_id":"k1"`, `"subagent_id":"k2"`, `"parent_conversation_id":"c1"`, `"parent_conversation_id":"k1"`,
 		"Survey the tests", "Count them").Replace(cursorSubagent)
 	l := lifecycle.New()
@@ -88,6 +90,7 @@ func TestACursorSubagentIsUnderTheOneThatStartedIt(t *testing.T) {
 }
 
 func TestACursorSubagentEndsAsItSays(t *testing.T) {
+	t.Parallel()
 	for status, want := range map[string]agent.ExitReason{"completed": agent.Finished, "aborted": agent.Stopped, "error": agent.Crashed} {
 		r, err := readCursor([]byte(strings.Replace(cursorSubEnd, "completed", status, 1)))
 		if err != nil || len(r.Observations) != 1 || r.Observations[0].What != (observed.Ended{Reason: want}) {
@@ -97,6 +100,7 @@ func TestACursorSubagentEndsAsItSays(t *testing.T) {
 }
 
 func TestCursorSaysNoMoreThanIsSo(t *testing.T) {
+	t.Parallel()
 	saysNothing(t, cursor,
 		"{}",
 		// The editor's, and Grok's, which reads the same file.

@@ -22,6 +22,7 @@ func grokTool(event, session, id, name, input, rest string) string {
 }
 
 func TestGrokIsFollowedThroughItsTurns(t *testing.T) {
+	t.Parallel()
 	const make = `{"command":"make"}`
 	const permission = `"notificationType":"permission_prompt","message":"Tool permission requested"`
 	const inChild = `,"subagentType":"explore"`
@@ -76,6 +77,7 @@ func TestGrokIsFollowedThroughItsTurns(t *testing.T) {
 }
 
 func TestGrokHooksComeAndGo(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mine := filepath.Join(dir, "mine.json")
 	if err := os.WriteFile(mine, []byte(`{}`), 0o644); err != nil {
@@ -112,6 +114,7 @@ func TestGrokHooksComeAndGo(t *testing.T) {
 }
 
 func TestGrokHooksDirCanMove(t *testing.T) {
+	t.Parallel()
 	if dir, err := GrokHooksDir(func(string) string { return "/elsewhere" }); err != nil || dir != "/elsewhere/hooks" {
 		t.Errorf("%q, %v", dir, err)
 	}

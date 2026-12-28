@@ -34,6 +34,7 @@ func (f *fleet) clickAgent(text string) {
 }
 
 func TestAClickOnAnAgentElsewhereGoesStraightToIt(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	home := f.backend
 	home.applied, b.applied = nil, nil
@@ -88,6 +89,7 @@ func TestAClickOnAnAgentElsewhereGoesStraightToIt(t *testing.T) {
 }
 
 func TestGoingBackToAMachineThatAlreadyShowsIt(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	f.open("workbox", b, second())
 	f.settleArea()
@@ -105,6 +107,7 @@ func TestGoingBackToAMachineThatAlreadyShowsIt(t *testing.T) {
 }
 
 func TestATripThatFailsSaysWhyAndStays(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		fail func(*fleet, *fakeBackend)
 		want string
@@ -149,6 +152,7 @@ func TestATripThatFailsSaysWhyAndStays(t *testing.T) {
 }
 
 func TestAClickElsewhereEndsTheTrip(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	f.clickAgent(" 5m")
 	f.press(60, 20, 0)
@@ -161,6 +165,7 @@ func TestAClickElsewhereEndsTheTrip(t *testing.T) {
 }
 
 func TestTheNextAgentIsOnAnyMachine(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	c := f.connect("buildbox")
 	f.from(c, domain.AgentsChanged{Agents: []domain.WindowInfo{
@@ -203,6 +208,7 @@ func TestTheNextAgentIsOnAnyMachine(t *testing.T) {
 }
 
 func TestTheAgentListNamesTheMachine(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	f.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})
 	f.key(tea.Key{Code: 'w', Text: "w"})
@@ -230,6 +236,7 @@ func TestTheAgentListNamesTheMachine(t *testing.T) {
 }
 
 func TestTheStatusBarCountsWhoWaitsOnConnectedMachines(t *testing.T) {
+	t.Parallel()
 	f, _ := threeMachines(t, 120, 30)
 	if bar := f.bar(); !strings.Contains(bar, " 1 needs you ") {
 		t.Errorf("bar = %q", bar)
@@ -241,6 +248,7 @@ func TestTheStatusBarCountsWhoWaitsOnConnectedMachines(t *testing.T) {
 }
 
 func TestAMachineThatWasNeverOpenedNotifiesByName(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	f.m.notify = true
 	if f.m.alert != nil {
@@ -279,6 +287,7 @@ func TestAMachineThatWasNeverOpenedNotifiesByName(t *testing.T) {
 }
 
 func TestEveryMachineHearsWhetherTheUserIsHere(t *testing.T) {
+	t.Parallel()
 	f, b := threeMachines(t, 120, 30)
 	last := func(b *fakeBackend) domain.TerminalFocus {
 		all := sent[domain.TerminalFocus](b)

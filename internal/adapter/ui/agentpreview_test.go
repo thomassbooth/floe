@@ -58,6 +58,7 @@ func (c *client) typed(s string) {
 }
 
 func TestAnOptionForTheWindowAloneIsShownButNotPicked(t *testing.T) {
+	t.Parallel()
 	agent := choice("q", "Run it?", "Yes", "Yes, always", "No")
 	agent.Question.Items[0].Options[1].InWindow = true
 	c, now := asking(t, 120, 30, agent)
@@ -76,6 +77,7 @@ func TestAnOptionForTheWindowAloneIsShownButNotPicked(t *testing.T) {
 }
 
 func TestACommandIsShownWithWhereItRuns(t *testing.T) {
+	t.Parallel()
 	agent := choice("q", "$ rm -rf build", "Yes", "No")
 	agent.Question.Items[0].Dir = "/srv/live"
 	c, _ := asking(t, 120, 30, agent)
@@ -85,6 +87,7 @@ func TestACommandIsShownWithWhereItRuns(t *testing.T) {
 }
 
 func TestAQuestionIsAnsweredFromTheListOnceItWasRead(t *testing.T) {
+	t.Parallel()
 	c, now := asking(t, 120, 30, choice("q", "Which first?", "The test", "The docs"))
 	c.typed("2")
 	if got := c.answers(); len(got) != 0 {
@@ -111,6 +114,7 @@ func TestAQuestionIsAnsweredFromTheListOnceItWasRead(t *testing.T) {
 }
 
 func TestANewQuestionIsNotAnsweredByAKeyMeantForTheLast(t *testing.T) {
+	t.Parallel()
 	c, now := asking(t, 120, 30, choice("a", "Run the tests?", "Yes", "No"))
 	c.text()
 	*now = now.Add(time.Second)
@@ -129,6 +133,7 @@ func TestANewQuestionIsNotAnsweredByAKeyMeantForTheLast(t *testing.T) {
 }
 
 func TestALongQuestionHasToBeReadToItsEnd(t *testing.T) {
+	t.Parallel()
 	var lines []string
 	for i := range 60 {
 		lines = append(lines, fmt.Sprintf("line %d.", i+1))
@@ -160,6 +165,7 @@ func TestALongQuestionHasToBeReadToItsEnd(t *testing.T) {
 }
 
 func TestOnlyWhatTheListShowsInFullIsAnsweredThere(t *testing.T) {
+	t.Parallel()
 	several := choice("q", "First?", "Yes")
 	several.Question.Items = append(several.Question.Items, domain.QuestionItem{Text: "Second?", Options: []domain.QuestionOption{{Label: "Yes"}}})
 	multi := choice("q", "Which?", "One", "Two")
@@ -184,6 +190,7 @@ func TestOnlyWhatTheListShowsInFullIsAnsweredThere(t *testing.T) {
 }
 
 func TestAnAnswerThatFailsCanBeTriedAgain(t *testing.T) {
+	t.Parallel()
 	c, now := asking(t, 120, 30, choice("q", "Which first?", "The test"))
 	c.text()
 	*now = now.Add(time.Second)
@@ -200,6 +207,7 @@ func TestAnAnswerThatFailsCanBeTriedAgain(t *testing.T) {
 }
 
 func TestTheListGoesByWhatIsSelected(t *testing.T) {
+	t.Parallel()
 	c, now := asking(t, 120, 30, choice("a", "Which first?", "The test"), choice("a", "Which last?", "The docs"))
 	c.text()
 	*now = now.Add(time.Second)
@@ -219,6 +227,7 @@ func TestTheListGoesByWhatIsSelected(t *testing.T) {
 }
 
 func TestAPreviewHidesNothingThatIsThere(t *testing.T) {
+	t.Parallel()
 	c, _ := asking(t, 120, 30, choice("q", "rm\u202e -rf\x1b[8m /", "Yes"))
 	if text := c.text(); !strings.Contains(text, "rm\uFFFD -rf\uFFFD[8m /") {
 		t.Errorf("shown as:\n%s", text)
@@ -226,6 +235,7 @@ func TestAPreviewHidesNothingThatIsThere(t *testing.T) {
 }
 
 func TestAPermissionShowsWhatItIsFor(t *testing.T) {
+	t.Parallel()
 	a := choice("q", "rm -rf build\nRemove the build\nDo you want to proceed?", "Yes", "No")
 	a.Message = "Claude needs your permission to use Bash"
 	a.Question.Kind, a.Question.Items[0].Header = domain.QuestionPermission, "Bash command"
@@ -244,6 +254,7 @@ func TestAPermissionShowsWhatItIsFor(t *testing.T) {
 }
 
 func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
+	t.Parallel()
 	const about = "Moving the parser to its own package"
 	busy := domain.Agent{Kind: "claude", State: domain.AgentWorking, About: about, Subagents: []domain.Subagent{{Description: "find the callers", State: domain.AgentWorking}}}
 	for _, w := range []int{120, 70} { // with room for a preview, and without
