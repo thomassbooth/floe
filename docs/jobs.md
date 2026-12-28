@@ -173,7 +173,7 @@ it left off, in the same conversation:
 - **Its API is overloaded, or the network is down:** floe waits 30 seconds, and twice as long after each further
   turn in a row that fails, up to 30 minutes.
 - **A usage limit:** floe waits until five minutes after it resets, and leaves an agent alone that has gone on by itself by
-  then. If the agent does not say when that is, the task stops.
+  then. If the agent does not say when that is, or it is more than 8 days off, the task stops.
 - **Anything else,** such as a login or a payment, stops the task. So does a turn that you interrupt, unless you
   have the agent go on.
 
@@ -184,8 +184,11 @@ the leader hears of it: how often it was tried, and why it failed last.
 
 Until then its agent shows as at work, so nothing calls you for a failure that floe is dealing with. The task is
 `retrying in 2m` in `floe job list`, `floe task list` and the Jobs tab. To have the agent go on sooner, or do
-something else, type to it: floe then leaves it to that, and no try is used up. To call it off, `floe task drop` the task.
-floe types nothing while the agent asks something, nor for two minutes after someone typed there without sending it.
+something else, type to it: floe then leaves it to that, and no try is used up. If it goes on without anyone having typed, the
+failed turn still counts. To call it off, `floe task drop` the task.
+
+floe types nothing while the agent asks something. Nor does it send what you left unsent there: if you typed in
+the agent's window and no turn came of it, the task stops instead of being tried again, at the earliest two minutes after your last key.
 
 This needs an agent that tells floe why a turn failed: [which ones do](agents.md#turns-that-fail). With any
 other the task is reminded of or stops, as [without a job file](scripting.md#jobs-and-tasks). If floe restarts, a task that

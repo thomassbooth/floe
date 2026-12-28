@@ -90,7 +90,8 @@ func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	opts := options{w: 140, h: 40, sidebar: true, state: t.TempDir(), runtime: runtimeDir(t)}
 	tm := launchWith(t, opts)
 	tm.waitPrompts(1)
-	limit := `fails '"why":"Used up","failure":"limited","resets":"2036-01-31T09:30:00Z"'`
+	resets := time.Now().UTC().Add(5 * 24 * time.Hour)
+	limit := `fails '"why":"Used up","failure":"limited","resets":"` + resets.Format(time.RFC3339) + `"'`
 	tm.applyFailing("", `
 		1|2) `+limit+` ;;
 		*) says "went on" ;;`)
@@ -107,7 +108,7 @@ func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	if out := tm.mustFloe("task", "show", "api"); !regexp.MustCompile(`^api: retrying in \d+d, as its turn failed: Used up\n`).MatchString(out) {
 		t.Errorf("show:\n%s", out)
 	}
-	if out := tm.mustFloe("task", "list", "--json"); !strings.Contains(out, `"status": "retrying"`) || !strings.Contains(out, `"retry_at": "2036-01-31T`) || !strings.Contains(out, `"turn_failure": "Used up"`) {
+	if out := tm.mustFloe("task", "list", "--json"); !strings.Contains(out, `"status": "retrying"`) || !strings.Contains(out, `"retry_at": "`+resets.Format("2006-01-02T")) || !strings.Contains(out, `"turn_failure": "Used up"`) {
 		t.Errorf("list:\n%s", out)
 	}
 	// Its agent calls nobody.
@@ -160,4 +161,34 @@ func TestDroppingATaskCallsOffItsRetry(t *testing.T) {
 	}
 	at := tries()
 	tm.staysFor(4*time.Second, "the agent left alone", func() bool { return tries() == at })
+}
+
+// Hooks are processes of their own, so the end of a turn can be heard before its start.
+func TestATurnWhoseEndIsHeardFirstCountsAsFailed(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 40})
+	tm.waitPrompts(1)
+	path := filepath.Join(t.TempDir(), "agent")
+	writeProgram(t, path, `observe() { echo "$1" | "$FLOE_BIN" agent observe --kind teller --pid $$ --conversation c$$; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+observe '{"event":"started"}'
+while IFS= read -r line; do
+	case "$line" in
+	"If you cannot"*)
+		echo try >> tries
+		sleep 1; began=$(now); sleep 1
+		observe '{"event":"turn_ended","how":"failed","why":"overloaded","failure":"passing","at":"'$(now)'"}'
+		observe '{"event":"turn_started","at":"'$began'"}' ;;
+	esac
+done
+`)
+	dir := t.TempDir()
+	tm.applyIn(dir, jobFile(t, "job: export\ngoal: g\ntasks:\n  api:\n    agent: WORKER\n    prompt: Add it\n    retry: 1\n", "WORKER", path))
+	r := tm.floe("", "task", "wait", "api", "--timeout", "19s")
+	if r.code != 5 || !strings.Contains(r.stderr, "it was tried 2 times, and the last time its turn failed: overloaded") {
+		t.Errorf("wait: %+v", r)
+	}
+	if tries := readFile(t, filepath.Join(dir, "tries")); strings.Count(tries, "try") != 2 {
+		t.Errorf("tried: %q", tries)
+	}
 }

@@ -885,9 +885,14 @@ the end of a turn said, so it holds for any harness.
   `Untold` set, until floe has typed `Task.Setback` to its agent.
 - A failed turn counts too, for a task of a job with a name (`Jobs.TurnFailed`, in `domain/retry.go`). By its
   [kind](#which-kind-of-failure-it-was) the task stops or gets a `RetryAt`. It is `TaskWorking` all the while, so that all
-  that holds for one at work does, a restart included. `jobService` remembers which turn failed (`agentTurn`). If the agent has had
-  another since, someone or the agent itself has gone on, so the retry is off and its try given back. If the agent or its
-  conversation is another, the task stops. Otherwise floe types `Task.Resumption` once it is time and the agent is `free`.
+  that holds for one at work does, a restart included. `jobService` remembers which turn failed (`failedTurn`) and goes by its ID, as the end of a turn can be
+  heard before its start, and so that none counts twice. If the agent has had
+  another since, the retry is off. Its try is given back only if someone typed there, or an agent that keeps failing by itself
+  would go on for ever. If the agent or its
+  conversation is another, the task stops. Otherwise floe types `Task.Resumption` once it is time and the agent is `free`,
+  but stops the task if someone has typed there and no turn came of it, as that would be sent along.
+- What floe types can be held until the agent reads keys. `jobService.sendWhile` then asks once more, right before it is
+  typed, whether there is still reason to.
 - Until its task has stopped, the failure of such an agent does not show: `agentService.hold` has its window say that it is at
   work, before anything is published, so the sidebar, notifications, the list of what happened and scripts all agree. Only
   `jobService.mind` goes by the agent as it is (`actual`).
@@ -1529,7 +1534,12 @@ as often as too many requests at once. And what an agent calls retryable include
 that, so floe never goes by it.
 
 Claude Code says that it goes on by itself once its limit has reset, but no hook or transcript of that was seen. So
-`limitGrace` is a guess at how long it takes, and floe goes only by whether a turn has begun since.
+`limitGrace` is a guess at how long it takes, and floe goes only by whether a turn has begun since. Also untested:
+
+- Claude Code may show a menu after a limit, such as "Stop and wait for limit to reset". That is from memory, not from a capture.
+  floe would take it for a question, so it would not type, and the retry would wait until someone answers.
+- No retry was tried with a real agent, nor on a Mac that really slept during a wait.
+- How often a real agent's hooks tell of the end of a turn before its start.
 
 What each one tells, by its source unless it says otherwise. Of these, only the limits, broken connections
 and expired login of Claude Code were seen for real:

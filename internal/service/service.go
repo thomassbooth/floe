@@ -122,7 +122,7 @@ func New(host PaneHost, opts Options) *Service {
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
-	jobs.prompt = s.prompts.start
+	jobs.prompt = s.prompts.startIf
 	return s
 }
 

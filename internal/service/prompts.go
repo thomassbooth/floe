@@ -37,7 +37,10 @@ type heldPrompt struct {
 	follow   bool
 	text     string
 	deadline time.Time
-	reply    func(domain.Result)
+	// still says why the text is not to be typed after all, or is nil if nothing can
+	// change that.
+	still func() error
+	reply func(domain.Result)
 }
 
 func newPromptService(server *domain.Server, host PaneHost, activity *activityService, follow func(domain.ClientID, domain.PaneID, time.Time) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptService {
@@ -50,8 +53,13 @@ func newPromptService(server *domain.Server, host PaneHost, activity *activitySe
 // start types a prompt, or holds it until the agent is ready; reply gets the
 // result.
 func (s *promptService) start(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
+	s.startIf(client, c, nil, reply)
+}
+
+// startIf is start for a prompt that still can call off until it is typed.
+func (s *promptService) startIf(client domain.ClientID, c domain.PromptAgent, still func() error, reply func(domain.Result)) {
 	s.held[c.Pane] = append(s.held[c.Pane], heldPrompt{
-		client: client, follow: c.Follow, text: c.Text, deadline: s.now().Add(promptReady), reply: reply,
+		client: client, follow: c.Follow, text: c.Text, deadline: s.now().Add(promptReady), still: still, reply: reply,
 	})
 	s.advance(c.Pane)
 }
@@ -82,6 +90,12 @@ func (s *promptService) enter(pane domain.PaneID) {
 		called = w.Agent.Kind
 	}
 	for _, p := range held {
+		if p.still != nil {
+			if err := p.still(); err != nil {
+				p.reply(domain.Result{Err: err})
+				continue
+			}
+		}
 		typed := s.now()
 		// What the agent last said can lag behind what its window shows.
 		if !s.host.Prompt(pane, called, p.text) {
