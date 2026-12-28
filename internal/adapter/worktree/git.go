@@ -10,12 +10,17 @@ import (
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
-// requestLimit is far longer than it takes to compare a checkout with a commit.
-const requestLimit = time.Minute
+// requestLimit is far longer than it takes to compare a checkout with a commit, and
+// scratchLimit than it takes to check one out.
+const (
+	requestLimit = time.Minute
+	scratchLimit = 10 * time.Minute
+)
 
 // Git implements service.Worktrees.
 type Git struct {
-	ended *queue.Unbounded[domain.TreeResult]
+	ended     *queue.Unbounded[domain.TreeResult]
+	scratches scratches
 
 	mu      sync.Mutex
 	stops   map[domain.CheckID]context.CancelFunc
@@ -23,9 +28,13 @@ type Git struct {
 	running sync.WaitGroup
 }
 
-// NewGit returns what asks git about checkouts; Close ends what it runs.
-func NewGit() *Git {
-	return &Git{ended: queue.New[domain.TreeResult](), stops: make(map[domain.CheckID]context.CancelFunc)}
+// NewGit returns what asks git about checkouts; Close ends what it runs. Its own
+// checkouts go below scratch, which is all floe's: what an earlier run left there is
+// removed. Without that folder it makes none.
+func NewGit(scratch string) *Git {
+	g := &Git{ended: queue.New[domain.TreeResult](), stops: make(map[domain.CheckID]context.CancelFunc), scratches: newScratches(scratch)}
+	g.running.Go(g.scratches.sweep)
+	return g
 }
 
 // Start implements service.Worktrees.
@@ -35,12 +44,16 @@ func (g *Git) Start(r domain.TreeRequest) {
 	if g.closed {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), requestLimit)
+	limit := requestLimit
+	if r.Kind == domain.TreeScratch {
+		limit = scratchLimit
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	g.stops[r.ID] = cancel
 	g.running.Go(func() {
-		result := answer(ctx, r)
+		result := g.answer(ctx, r)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			result.Err = "git did not answer within a minute"
+			result.Err = "git did not answer within " + domain.Took(limit)
 		}
 		g.mu.Lock()
 		delete(g.stops, r.ID)
@@ -65,7 +78,8 @@ func (g *Git) Ended() <-chan struct{} { return g.ended.Ready() }
 // TakeEnded implements service.Worktrees.
 func (g *Git) TakeEnded() []domain.TreeResult { return g.ended.Drain() }
 
-// Close gives up all requests and waits until they have ended.
+// Close gives up all requests and waits until they have ended. The checkouts that it
+// made go too, as nothing of this run works in them any more.
 func (g *Git) Close() {
 	g.mu.Lock()
 	g.closed = true
@@ -74,10 +88,19 @@ func (g *Git) Close() {
 	}
 	g.mu.Unlock()
 	g.running.Wait()
+	if g.scratches.run != "" {
+		_ = removeAll(g.scratches.run)
+	}
 }
 
-func answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
+func (g *Git) answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 	out := domain.TreeResult{ID: r.ID}
+	switch r.Kind {
+	case domain.TreeScratch:
+		return g.scratches.scratch(ctx, r)
+	case domain.TreeDiscard:
+		return g.scratches.discard(r)
+	}
 	if r.Kind != domain.TreeHead && (r.Kind != domain.TreeChanges || r.Commit == "") {
 		out.Err = "floe does not know what to ask git"
 		return out
@@ -88,6 +111,16 @@ func answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 		return out
 	}
 	out.Head, out.Branch, out.Paths, out.Links = l.Head, l.Branch, l.Paths, l.Links
+	if r.Uncommitted {
+		loose := l
+		if r.Commit != "" {
+			if loose, err = List(ctx, r.Dir, r.Repo, ""); err != nil {
+				out.Err = err.Error()
+				return out
+			}
+		}
+		out.Uncommitted = loose.Paths
+	}
 	if r.First != "" {
 		first, err := List(ctx, r.Dir, r.Repo, r.First)
 		if err != nil {

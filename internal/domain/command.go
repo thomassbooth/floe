@@ -446,6 +446,9 @@ type ApplyJob struct {
 	// Leader and Agents, by the names of their tasks, are those that the plan opens.
 	Leader AgentStart
 	Agents map[string]AgentStart
+	// Reviewers are how to start the agents that review the tasks which the plan adds or
+	// changes, by the names of those. floe opens each later, in a folder of its own.
+	Reviewers map[string]AgentStart
 	// Trials are what came of the checks that the plan was to be proven by, by the names
 	// of their criteria.
 	Trials map[string]Trial
@@ -466,6 +469,13 @@ type EndTask struct {
 	Name   string
 	State  TaskState
 	Report string
+}
+
+// ReviewTask is the verdict of the agent in pane From on the task that floe opened it
+// to review.
+type ReviewTask struct {
+	From    PaneID
+	Verdict Verdict
 }
 
 // ShowTask asks for the task of that name, which Wait holds back until the task is
@@ -567,6 +577,7 @@ func (AnswerPassed) command()     {}
 func (GiveTask) command()         {}
 func (ApplyJob) command()         {}
 func (EndTask) command()          {}
+func (ReviewTask) command()       {}
 func (ShowTask) command()         {}
 func (DropTask) command()         {}
 func (ListJobs) command()         {}

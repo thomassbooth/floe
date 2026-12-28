@@ -45,14 +45,30 @@ Commands:
         goes on from it needs to know. That is the task it was last given:
         --task names an older one that was stuck or stopped. If the task has
         a check, floe runs it now, and tells the agent if it fails. If its
-        job file says what it may change, floe looks at that first. The
+        job file says what it may change, floe looks at that first. If it
+        names a reviewer, floe then has the work reviewed, as committed. The
         agent shows as at work until floe knows, and calls nobody
   stuck WHY [--task TASK]
         say that this window's agent cannot go on with its task, and why
+  pass
+        say that this window's agent, which floe opened to review a task,
+        found nothing wrong with it that a command can show. The task is
+        then done, and floe closes the window
+  fail PROBLEM --run COMMAND | --script FILE
+        say that this window's agent, which floe opened to review a task,
+        found a problem: PROBLEM in a line, and a shell COMMAND that shows
+        it by exiting with other than 0, or a FILE with one of more lines.
+        floe runs it in a clean checkout of the commit under review, not in
+        the reviewer's folder. Only if it fails there does the finding
+        count: the task then goes back to its agent, with the line, the
+        command and the end of what it printed, and that takes one of its
+        tries. If it passes, floe says so here, and the reviewer hands in
+        another or passes the task
   list [--json]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
-        checking while its check runs, stuck, done, asks leader while its agent waits for an answer of
+        checking while its check runs, reviewing while another agent reviews
+        it, stuck, done, asks leader while its agent waits for an answer of
         the agent that leads it, needs you while it waits for yours, also
         before it can start on the task, quiet while floe cannot tell
         whether it does, or stopped if it ended without its agent saying it
@@ -60,7 +76,8 @@ Commands:
         agent to go on after a turn that failed: type to the agent to have it
         go on now, or drop the task to have floe leave it alone
   show TASK [--json]
-        print a task: its prompt, and its report once it is done or stuck
+        print a task: its prompt, its report once it is done or stuck, and
+        how its review stands if it has one, with the last finding that counted
   wait TASK [--timeout D]
         wait until a task is done and print its report. Exits with 4 if it
         is stuck, or an agent that you lead asks you something, and 5 if
@@ -74,7 +91,7 @@ An agent that comes to rest with its task open is reminded of it once. If it
 rests again, its task has stopped. What comes after a task that is stuck or
 stopped waits until that is done after all, or given again.
 Tasks are kept when floe restarts, but those not done by then have stopped.
-A check that was running runs again.
+A check that was running runs again, and so does a review, with a new reviewer.
 
 ` + script.TargetHelp + `
 
@@ -86,6 +103,8 @@ func (a *App) runTask(args []string) error {
 		"give":  func(args []string) error { return a.giveTask("task", args) },
 		"done":  func(args []string) error { return a.endTask("task", domain.TaskDone, args) },
 		"stuck": func(args []string) error { return a.endTask("task", domain.TaskStuck, args) },
+		"pass":  a.passTask,
+		"fail":  a.failTask,
 		"list":  a.listTasks,
 		"show":  a.showTask,
 		"wait":  a.waitTask,
@@ -217,6 +236,14 @@ func (a *App) endTask(called string, state domain.TaskState, args []string) erro
 		if err != nil {
 			return err
 		}
+		if t.State == domain.TaskChecking && t.Scoping && len(t.Review) > 0 {
+			then := ""
+			if t.Check != "" {
+				then = ", runs its check"
+			}
+			fmt.Printf("floe now looks at what the %s %q changed and committed%s, and then has another agent review it. End your turn: the %s is done if nothing is found, and if not floe tells you here.\n", called, t.Name, then, called)
+			return nil
+		}
 		if t.State == domain.TaskChecking && t.Scoping {
 			then := ""
 			if t.Check != "" {
@@ -229,7 +256,71 @@ func (a *App) endTask(called string, state domain.TaskState, args []string) erro
 			fmt.Printf("floe now runs the check of the %s %q. End your turn: the %s is done if that passes, and if not floe tells you here.\n", called, t.Name, called)
 			return nil
 		}
+		if t.State == domain.TaskReviewing {
+			fmt.Printf("floe now has another agent review what the %s %q committed. End your turn: the %s is done if that finds nothing, and if not floe tells you here.\n", called, t.Name, called)
+			return nil
+		}
 		fmt.Printf("The %s %q is %s.\n", called, t.Name, t.State)
+		return nil
+	})
+}
+
+func (a *App) passTask(args []string) error {
+	flags := newFlags("task pass")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 0, 0, "no arguments"); err != nil {
+		return err
+	}
+	return a.review(flags.Name(), domain.Verdict{Pass: true})
+}
+
+func (a *App) failTask(args []string) error {
+	flags := newFlags("task fail")
+	run := flags.String("run", "", "a shell command that shows the problem by failing")
+	script := flags.String("script", "", "a file with such a command, of any number of lines")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 1, 1, "the PROBLEM in a line, and --run COMMAND or --script FILE"); err != nil {
+		return err
+	}
+	command := *run
+	switch {
+	case (*run == "") == (*script == ""):
+		return usageErr(fmt.Errorf("%s: a finding counts only with a command that shows the problem by failing: give it with --run COMMAND, or with --script FILE", flags.Name()))
+	case *script != "":
+		text, err := os.ReadFile(*script)
+		if err != nil {
+			return fmt.Errorf("%s: %w", flags.Name(), err)
+		}
+		command = string(text)
+	}
+	return a.review(flags.Name(), domain.Verdict{Problem: rest[0], Command: command})
+}
+
+// review hands in what the agent in this window, which reviews a task, says of it.
+func (a *App) review(name string, v domain.Verdict) error {
+	return a.withServer(func(conn *serverConn) error {
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
+		if from == 0 {
+			return fmt.Errorf("%s only works inside a floe window (%s is not set)", name, PaneEnv)
+		}
+		t, err := conn.task(domain.ReviewTask{From: from, Verdict: v})
+		switch {
+		case err != nil:
+			return fmt.Errorf("%s: %w", name, err)
+		case v.Pass:
+			fmt.Printf("The task %q passed its review. floe closes this window now.\n", t.Name)
+		default:
+			fmt.Printf("floe now runs the command in a clean checkout of the commit. End your turn: if it fails there, the finding counts, the task %q goes back to its agent and floe closes this window. If not, floe tells you here.\n", t.Name)
+		}
 		return nil
 	})
 }
@@ -284,6 +375,67 @@ type taskJSON struct {
 	// on, for one that is retrying.
 	TurnFailure string     `json:"turn_failure,omitempty"`
 	RetryAt     *time.Time `json:"retry_at,omitempty"`
+	// Review is the command that starts its reviewer, and Reviewed what came of that. Both
+	// are missing for a task that is not reviewed.
+	Review   string      `json:"review,omitempty"`
+	Reviewed *reviewJSON `json:"reviewed,omitempty"`
+}
+
+// reviewJSON is how the review of a task stands. Status is "pending" before the first has
+// ended, "running", "passed", "found" if a finding counted, "waived" if the task passed as
+// none of the findings counted, or "missed" if it is done without a review, of which Why
+// says the reason. Ended is when the last review did. Reviews counts those for which a reviewer was opened. Reviewer is the
+// window of the one at work, and Findings the last that counted.
+type reviewJSON struct {
+	Status    string     `json:"status"`
+	Why       string     `json:"why,omitempty"`
+	Ended     *time.Time `json:"ended,omitempty"`
+	Commit    string     `json:"commit,omitempty"`
+	Reviews   int        `json:"reviews"`
+	Counted   int        `json:"counted"`
+	Dismissed int        `json:"dismissed"`
+	// CheckLeft is how many paths the task's check left that are in no commit.
+	CheckLeft int           `json:"check_left,omitempty"`
+	Reviewer  string        `json:"reviewer,omitempty"`
+	Findings  []findingJSON `json:"findings,omitempty"`
+}
+
+// findingJSON is a finding that counted: its command failed when floe ran it.
+type findingJSON struct {
+	Problem string   `json:"problem"`
+	Command string   `json:"command"`
+	Commit  string   `json:"commit"`
+	Run     *runJSON `json:"run,omitempty"`
+}
+
+func toReviewJSON(t domain.Task) *reviewJSON {
+	if len(t.Review) == 0 && !t.Reviews.Known() {
+		return nil
+	}
+	out := reviewsJSON(t.Reviews)
+	if len(t.Review) > 0 {
+		out.CheckLeft = t.CheckLeft()
+	}
+	if t.State == domain.TaskReviewing {
+		out.Status, out.Why, out.Ended, out.Commit, out.Reviewer = "running", "", nil, t.Round.Commit, t.Round.Reviewer.Target()
+	}
+	return out
+}
+
+// reviewsJSON is what floe keeps of the reviews of a task, also of one that is no more.
+func reviewsJSON(r domain.Reviews) *reviewJSON {
+	status := map[domain.ReviewOutcome]string{
+		domain.ReviewOpen: "pending", domain.ReviewPassed: "passed", domain.ReviewFound: "found",
+		domain.ReviewWaived: "waived", domain.ReviewMissed: "missed",
+	}[r.Outcome]
+	out := &reviewJSON{Status: status, Why: r.Why, Commit: r.Commit, Reviews: r.Rounds, Counted: r.Counted, Dismissed: r.Dismissed}
+	if !r.At.IsZero() {
+		out.Ended = &r.At
+	}
+	for _, f := range r.Findings {
+		out.Findings = append(out.Findings, findingJSON{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: toRunJSON(f.Run)})
+	}
+	return out
 }
 
 // checkFailure has Scope set if no command failed, and Output has the paths that the
@@ -292,13 +444,15 @@ type checkFailure struct {
 	How    string `json:"how"`
 	Output string `json:"output"`
 	Scope  bool   `json:"scope,omitempty"`
+	// Review is set if the command of a reviewer's finding failed, and not the task's check.
+	Review bool `json:"review,omitempty"`
 }
 
 func toCheckFailure(f domain.CheckFailure) *checkFailure {
 	if !f.Failed() {
 		return nil
 	}
-	return &checkFailure{How: f.How, Output: f.Output, Scope: f.Scope}
+	return &checkFailure{How: f.How, Output: f.Output, Scope: f.Scope, Review: f.Review}
 }
 
 // jobTask is a task with the job it is part of.
@@ -340,6 +494,7 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 	if t.Retrying() {
 		out.TurnFailure, out.RetryAt = t.TurnFailure, &t.RetryAt
 	}
+	out.Review, out.Reviewed = strings.Join(t.Review, " "), toReviewJSON(t.Task)
 	return out
 }
 
@@ -510,6 +665,15 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if len(t.scope.Frozen) > 0 && t.Worktree != "" {
 		fmt.Fprintf(&b, "Frozen: %s\n", t.scope.FrozenText())
 	}
+	if len(t.Review) > 0 {
+		fmt.Fprintf(&b, "Review: %s\nIts last review: %s\n", strings.Join(t.Review, " "), t.ReviewText())
+	}
+	if left := t.CheckLeftText(); left != "" {
+		fmt.Fprintf(&b, "Outside its review: %s\n", left)
+	}
+	if target := t.Round.Reviewer.Target(); target != "" {
+		fmt.Fprintf(&b, "Reviewer: %s (%s)\n", t.Round.Reviewer.Name, target)
+	}
 	fmt.Fprintf(&b, "\nTask:\n%s\n", t.Prompt)
 	b.WriteString(decisionsText("Settled already, for all of its job", t.job))
 	if t.Report != "" {
@@ -520,6 +684,10 @@ func taskText(t jobTask, after string, now time.Time) string {
 		fmt.Fprintf(&b, "\n%s:\n%s\n", title, t.Report)
 	}
 	b.WriteString(failureText(t.Failure))
+	if n := len(t.Reviews.Findings); n > 0 {
+		f := t.Reviews.Findings[n-1]
+		fmt.Fprintf(&b, "\nThe last finding of a reviewer that counted, at commit %s:\n%s\nIts command, which %s:\n%s\n", f.Commit, f.Problem, f.Run.Verdict(), f.Command)
+	}
 	return b.String()
 }
 
@@ -530,6 +698,9 @@ func failureText(f domain.CheckFailure) string {
 	}
 	if f.Scope {
 		return fmt.Sprintf("\nWhen its check last failed, %s:\n%s\n", f.How, f.Output)
+	}
+	if f.Review {
+		return fmt.Sprintf("\nWhen it was last reviewed, a finding counted: its command failed, %s, and the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output, "(nothing)"))
 	}
 	return fmt.Sprintf("\nWhen its check last failed, %s, the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output, "(nothing)"))
 }

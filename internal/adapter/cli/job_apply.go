@@ -86,6 +86,11 @@ func readJob(file string) (domain.JobSpec, jobSource, error) {
 func needsGit(spec domain.JobSpec, dir string, source jobSource) error {
 	var mistakes []domain.SpecMistake
 	const why = "floe goes by git to tell what a task changed, and %s is in no git repository: apply the file in one, or take out %s"
+	for i, t := range spec.Tasks {
+		if len(t.Review) > 0 {
+			mistakes = append(mistakes, domain.SpecMistake{Task: i, Field: "review", Text: fmt.Sprintf("a reviewer gets a checkout of what the task's branch has, and %s is in no git repository: apply the file in one, or take out review", dir)})
+		}
+	}
 	if len(spec.Frozen) > 0 {
 		mistakes = append(mistakes, domain.SpecMistake{Task: -1, Field: "frozen", Text: fmt.Sprintf(why, dir, "frozen")})
 	}
@@ -199,6 +204,13 @@ func findPrograms(cmd *domain.ApplyJob, plan domain.JobPlan, dir string) error {
 	for _, t := range cmd.Spec.Tasks {
 		if slices.Contains(opens, t.Name) {
 			cmd.Agents[t.Name] = start(fmt.Sprintf("the agent of the task %q", t.Name), t.Agent)
+		}
+	}
+	// floe opens these later, when it can no longer ask where a program is.
+	cmd.Reviewers = make(map[string]domain.AgentStart)
+	for _, t := range cmd.Spec.Tasks {
+		if len(t.Review) > 0 && (slices.Contains(plan.Added, t.Name) || slices.Contains(plan.Changed, t.Name)) {
+			cmd.Reviewers[t.Name] = start(fmt.Sprintf("the reviewer of the task %q", t.Name), t.Review)
 		}
 	}
 	if len(missing) > 0 {

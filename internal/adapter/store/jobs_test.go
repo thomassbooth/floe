@@ -28,7 +28,8 @@ func TestJobsRoundTrip(t *testing.T) {
 			Answers: []domain.Answered{{At: at, Task: "button", Asker: "css", By: "export", Items: []domain.AnsweredItem{
 				{Text: "Which\nformat?", Options: []string{"1. CSV", "2. JSON"}, More: 2, Answer: "1. CSV"}, {Text: "The name?", Answer: "export.csv"},
 			}}}, AnswersLost: 4,
-			Dropped:     []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting}},
+			Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting,
+				Reviews: domain.Reviews{Rounds: 1, Outcome: domain.ReviewMissed, At: at, Why: "its reviewer's window was closed", Dismissed: 1}}},
 			DroppedLost: 1,
 			Begun:       at, Planned: 2, Regiven: 1, Crew: []domain.Party{{Pane: 5, Name: "api", Session: "work", Window: 5}, {Name: "css"}},
 			Criteria: []domain.Criterion{
@@ -46,6 +47,13 @@ func TestJobsRoundTrip(t *testing.T) {
 					Looked: domain.Looked{At: at, Changed: 3, Clean: true, Frozen: []string{"e2e/**", "docs/**"},
 						Others: []domain.Freeze{{Job: "docs", Globs: []string{"docs/**"}}}},
 					Breaches: domain.Breaches{Frozen: 1, Others: 3, Touches: 2, Links: 4}, Past: domain.Past{Times: 2, Tries: 5},
+					Review: []string{"claude", "--model", "x"}, ReviewArgs: []string{"/bin/claude", "--model", "x"},
+					Committed: true, Left: []string{"coverage.out", "a b.lock"}, LeftMore: 3, ReviewBegan: at,
+					Round: domain.ReviewRound{Reviewer: domain.Party{Pane: 9, Name: "button review", Session: "work", Window: 9}},
+					Reviews: domain.Reviews{Rounds: 3, Outcome: domain.ReviewFound, At: at, Commit: "c0ffee", Counted: 2, Dismissed: 1, Findings: []domain.Finding{
+						{Problem: "it loses the last row", Command: "go test\n./api", Commit: "c0ffee", Output: "FAIL\nTestCSV",
+							Run: domain.CheckRun{Ended: at, Took: time.Second, Exited: true, Code: 1, Output: "/state/checks/c.log", Printed: 12}},
+					}},
 					// Its window has closed, and its number may be another's by now.
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},
@@ -61,6 +69,7 @@ func TestJobsRoundTrip(t *testing.T) {
 	want[0].Tasks[0].Agent.Pane, want[1].Leader.Pane = 0, 0
 	want[1].Tasks[0].Agent = domain.Party{Name: "css"}
 	want[1].Crew[0].Pane = 0
+	want[1].Tasks[0].Round.Reviewer.Pane = 0
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
@@ -243,6 +252,7 @@ func TestWhatChecksPrintedGoesOnceNoJobNamesIt(t *testing.T) {
 		CriterionSpec: domain.CriterionSpec{Name: "export", Check: "make"},
 		Trial:         domain.CheckRun{Ended: now, Output: put("trial.log", old)}, Run: domain.CheckRun{Ended: now, Output: put("run.log", old)},
 	}}, Tasks: []domain.Task{{ID: 1, Name: "api", Run: domain.CheckRun{Ended: now, Output: put("task.log", old)}}}}
+	job.Tasks[0].Reviews.Findings = []domain.Finding{{Problem: "it is wrong", Command: "false", Run: domain.CheckRun{Ended: now, Output: put("finding.log", old)}}}
 	// One of a run that the job may yet hear of, one that is not floe's, and one elsewhere.
 	put("earlier.log", old)
 	put("fresh.log", time.Minute)
@@ -268,7 +278,7 @@ func TestWhatChecksPrintedGoesOnceNoJobNamesIt(t *testing.T) {
 	if err := f.Save([]domain.Job{job}); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); got != "folder.log fresh.log notes.txt run.log task.log trial.log" {
+	if got := left(); got != "finding.log folder.log fresh.log notes.txt run.log task.log trial.log" {
 		t.Errorf("with the job, there are %s", got)
 	}
 	if err := f.Save(nil); err != nil {

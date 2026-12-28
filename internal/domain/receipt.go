@@ -120,6 +120,8 @@ type Dropped struct {
 	State    TaskState
 	Tries    int
 	Breaches Breaches
+	// Reviews is what came of its reviews, without what the commands of its findings printed.
+	Reviews Reviews
 }
 
 // maxDropped bounds the dropped tasks that a job keeps.
@@ -128,6 +130,11 @@ const maxDropped = 100
 // inherit has a task that takes the place of old keep what floe found of that.
 func (t *Task) inherit(old Task) {
 	t.Past, t.Breaches = Past{Times: old.Past.Times + 1, Tries: old.Past.Tries + old.Tries}, old.Breaches
+	t.Reviews = old.Reviews.past()
+	// What a check left there is still there.
+	if t.Worktree == old.Worktree && t.Dir == old.Dir {
+		t.Left, t.LeftMore = old.Left, old.LeftMore
+	}
 	if t.Check == old.Check {
 		t.Run = old.Run
 	}
@@ -484,6 +491,18 @@ func (j Job) tasks(r *receipt) {
 		case len(t.Looked.Others) > 0:
 			r.add(2, ReceiptGood, "what another job froze: unchanged")
 		}
+		if len(t.Review) > 0 || t.Reviews.Known() {
+			if len(t.Review) > 0 {
+				r.text(2, "review: ", strings.Join(t.Review, " "))
+			} else {
+				r.add(2, ReceiptPlain, "review: none any more")
+			}
+			r.add(2, t.reviewKind(), "its last review: %s%s", t.ReviewText(), r.since(t))
+			if left := t.CheckLeftText(); left != "" {
+				r.add(2, ReceiptPlain, "%s", left)
+			}
+			r.reviews(t.Reviews)
+		}
 	}
 	if j.DroppedLost > 0 {
 		r.add(1, ReceiptNote, "%d tasks that were dropped earlier are no longer kept", j.DroppedLost)
@@ -495,6 +514,14 @@ func (j Job) tasks(r *receipt) {
 			if n > 0 {
 				r.add(2, ReceiptBad, "%s %s", []string{"touches: changed other paths", "links to folders, which floe does not look behind: made", "what another job froze: changed"}[i], times(n))
 			}
+		}
+		if d.Reviews.Known() {
+			kind := ReceiptBad
+			if d.Reviews.Outcome == ReviewPassed || d.Reviews.Outcome == ReviewOpen {
+				kind = ReceiptPlain
+			}
+			r.add(2, kind, "its last review: %s%s", d.Reviews.ended(), r.when(d.Reviews.At))
+			r.reviews(d.Reviews)
 		}
 	}
 }
@@ -524,15 +551,91 @@ func (j Job) answers(r *receipt) {
 	}
 }
 
+// Known reports whether any review of the task was begun or gave up.
+func (rv Reviews) Known() bool { return rv.Rounds > 0 || rv.Outcome != ReviewOpen }
+
+// past is what a task keeps of the reviews of the one that it takes the place of: what
+// they found, but not how the last ended, which was said of other work.
+func (rv Reviews) past() Reviews {
+	return Reviews{Rounds: rv.Rounds, Counted: rv.Counted, Dismissed: rv.Dismissed, Findings: rv.Findings}
+}
+
+// dropped is what a job keeps of the reviews of a task that was dropped. What the
+// commands of its findings printed goes with it, as no command prints that of such a task.
+func (rv Reviews) dropped() Reviews {
+	rv.Findings = slices.Clone(rv.Findings)
+	for i := range rv.Findings {
+		rv.Findings[i].Run.Output = ""
+	}
+	return rv
+}
+
+// when goes on from a line with the time of something, if floe knows it.
+func (r *receipt) when(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return ", at " + r.at(at)
+}
+
+// since is when for the last review of a task that ended, and nothing while one goes on.
+func (r *receipt) since(t Task) string {
+	if t.State == TaskReviewing {
+		return ""
+	}
+	return r.when(t.Reviews.At)
+}
+
+// reviews says what the reviews of a task found: how many findings counted, and of the
+// last of those what the reviewer wrote, the command and how it went when floe ran it.
+func (r *receipt) reviews(rv Reviews) {
+	if rv.Rounds > 0 {
+		r.add(2, ReceiptPlain, "findings: %d counted, %d did not, in %s", rv.Counted, rv.Dismissed, plural(rv.Rounds, "1 review", fmt.Sprintf("%d reviews", rv.Rounds)))
+	}
+	first := rv.Counted - len(rv.Findings)
+	if first > 0 {
+		r.add(2, ReceiptNote, "%s that counted earlier are no longer kept", plural(first, "1 finding", fmt.Sprintf("%d findings", first)))
+	}
+	for i, f := range rv.Findings {
+		ran := f.Run.Outcome()
+		if f.Run.Known() {
+			ran = r.ran(f.Run)
+		}
+		r.add(2, ReceiptPlain, "finding %d, at commit %s: its command %s", first+i+1, shortCommit(f.Commit), ran)
+		r.text(3, "problem: ", f.Problem)
+		r.text(3, "command: ", f.Command)
+	}
+}
+
+// reviewKind says whether how the review of a task stands is good, bad or neither. One
+// that is done without a reviewer's word is not good, as nobody vouches for it.
+func (t Task) reviewKind() ReceiptKind {
+	switch {
+	case t.State == TaskReviewing:
+		return ReceiptPlain
+	case t.Reviews.Outcome == ReviewPassed:
+		return ReceiptGood
+	case t.Reviews.Outcome == ReviewFound, t.Unreviewed():
+		return ReceiptBad
+	}
+	return ReceiptPlain
+}
+
 // OutputHelp is the command that prints all of what a check of the job printed.
 func (j Job) OutputHelp() string {
-	return fmt.Sprintf("floe job output %s [CRITERION] [--before], or --task TASK", shellQuote(j.Title()))
+	help := fmt.Sprintf("floe job output %s [CRITERION] [--before], or --task TASK", shellQuote(j.Title()))
+	if slices.ContainsFunc(j.Tasks, func(t Task) bool { return len(t.Reviews.Findings) > 0 }) {
+		help += ", with --finding N for the command of a finding"
+	}
+	return help
 }
 
 // keptOutput reports whether floe has what any check of the job printed.
 func (j Job) keptOutput() bool {
 	return slices.ContainsFunc(j.Criteria, func(c Criterion) bool { return c.Trial.Output != "" || c.Run.Output != "" }) ||
-		slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Run.Output != "" })
+		slices.ContainsFunc(j.Tasks, func(t Task) bool {
+			return t.Run.Output != "" || slices.ContainsFunc(t.Reviews.Findings, func(f Finding) bool { return f.Run.Output != "" })
+		})
 }
 
 // label is what a criterion goes by in a receipt.

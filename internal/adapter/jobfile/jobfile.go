@@ -287,7 +287,7 @@ func (rd *reader) tasks(at place, n *yaml.Node) {
 
 func (rd *reader) task(i int, n *yaml.Node) {
 	t := &rd.spec.Tasks[i]
-	fields := []string{"agent", "prompt", "after", "check", "retry", "worktree", "touches"}
+	fields := []string{"agent", "prompt", "after", "check", "retry", "worktree", "touches", "review"}
 	rd.fields(n, i, fmt.Sprintf("the task %q", t.Name), fields, func(key string, v *yaml.Node) {
 		at := place{i, key}
 		switch key {
@@ -305,6 +305,8 @@ func (rd *reader) task(i int, n *yaml.Node) {
 			t.Worktree = rd.text(at, v)
 		case "touches":
 			t.Touches = rd.paths(at, v)
+		case "review":
+			t.Review = rd.command(at, v)
 		}
 	})
 }

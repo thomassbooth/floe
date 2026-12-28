@@ -35,7 +35,12 @@ func (js *jobsAt) apply(spec JobSpec, from Party, lead bool) (Job, error) {
 		pane++
 		return Seat{Agent: Party{Pane: pane - 1, Name: name, Session: "work", Window: WindowID(pane - 1)}, Dir: "/src"}
 	}
-	seats := Seats{Dir: "/src", Tasks: map[string]Seat{}}
+	seats := Seats{Dir: "/src", Tasks: map[string]Seat{}, Reviewers: map[string][]string{}}
+	for _, ts := range spec.Tasks {
+		if len(ts.Review) > 0 {
+			seats.Reviewers[ts.Name] = append([]string{"/bin/" + ts.Review[0]}, ts.Review[1:]...)
+		}
+	}
 	if plan.Leader {
 		seats.Leader = seat(spec.Name)
 	}

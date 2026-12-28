@@ -120,7 +120,7 @@ func TestTheRunOfACheckIsPickedByWhatItIsOf(t *testing.T) {
 		{criterion: "export", before: true, what: `the check "export" of the job "csv", before the work`, output: "trial"},
 		{task: "api", what: `the check of the task "api"`, output: "task"},
 	} {
-		what, got, err := pickRun(whole, tc.criterion, tc.task, tc.before)
+		what, got, err := pickRun(whole, tc.criterion, tc.task, tc.before, 0)
 		if err != nil || what != tc.what || got.Output != tc.output {
 			t.Errorf("%+v: got %q, %+v, %v", tc, what, got, err)
 		}
@@ -136,20 +136,20 @@ func TestTheRunOfACheckIsPickedByWhatItIsOf(t *testing.T) {
 		`the job "csv" has no task "ui"`:        {task: "ui"},
 		`the task "docs" has no check`:          {task: "docs"},
 	} {
-		if _, _, err := pickRun(whole, tc.criterion, tc.task, tc.before); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := pickRun(whole, tc.criterion, tc.task, tc.before, 0); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: got %v, want %q", tc, err, want)
 		}
 	}
 	// A job with one check, and a name that is a task's.
 	job.Criteria = []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make test"}, Run: run("own")}}
-	if what, got, err := pickRun(domain.Result{Jobs: []domain.Job{job}}, "", "", false); err != nil || what != `the check of the job "csv"` || got.Output != "own" {
+	if what, got, err := pickRun(domain.Result{Jobs: []domain.Job{job}}, "", "", false, 0); err != nil || what != `the check of the job "csv"` || got.Output != "own" {
 		t.Errorf("the job's own check: %q, %+v, %v", what, got, err)
 	}
 	one := domain.Result{Task: &api, Jobs: []domain.Job{job}}
-	if what, got, err := pickRun(one, "", "", false); err != nil || what != `the check of the task "api"` || got.Output != "task" {
+	if what, got, err := pickRun(one, "", "", false, 0); err != nil || what != `the check of the task "api"` || got.Output != "task" {
 		t.Errorf("a task by its name: %q, %+v, %v", what, got, err)
 	}
-	if _, _, err := pickRun(one, "export", "", false); err == nil || !strings.Contains(err.Error(), `"api" is a task`) {
+	if _, _, err := pickRun(one, "export", "", false, 0); err == nil || !strings.Contains(err.Error(), `"api" is a task`) {
 		t.Errorf("a criterion of a task: %v", err)
 	}
 }
@@ -215,5 +215,51 @@ func TestApplyPrintsWhatAJobIsHeldToAndNotItsReceipt(t *testing.T) {
 		"Criteria:\n  export: not run\n    It returns CSV\n    check: make test (it failed before the work, as it had to)\n\nTASK "
 	if got := out.String(); !strings.HasPrefix(got, want) || strings.Contains(got, "Receipt") || strings.Contains(got, "its last run") {
 		t.Errorf("got:\n%s", got)
+	}
+}
+
+func TestTheCommandOfAFindingIsPickedByItsNumber(t *testing.T) {
+	run := func(name string) domain.CheckRun {
+		return domain.CheckRun{Ended: time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC), Exited: true, Code: 1, Output: name}
+	}
+	// floe has the last two of its three findings.
+	api := domain.Task{ID: 1, Name: "api", Check: "go test", Run: run("task"), Review: []string{"claude"}, Reviews: domain.Reviews{
+		Rounds: 4, Counted: 3, Outcome: domain.ReviewPassed, Commit: "c4",
+		Findings: []domain.Finding{{Problem: "second", Command: "false", Commit: "c2", Run: run("second")}, {Problem: "third", Command: "exit 3", Commit: "c3", Run: run("third")}},
+	}}
+	whole := domain.Result{Jobs: []domain.Job{{Name: "csv", Tasks: []domain.Task{api, {ID: 2, Name: "docs"}}}}}
+	for n, output := range map[int]string{2: "second", 3: "third"} {
+		what, got, err := pickRun(whole, "", "api", false, n)
+		if err != nil || got.Output != output || !strings.HasSuffix(what, ` of the task "api"`) {
+			t.Errorf("finding %d: got %q, %+v, %v", n, what, got, err)
+		}
+	}
+	for want, tc := range map[string]struct {
+		task string
+		n    int
+	}{
+		`floe no longer has finding 1 of the task "api": it keeps the last 2`:   {"api", 1},
+		`the task "api" has 3 findings that counted, so none with the number 4`: {"api", 4},
+		`the task "docs" has 0 findings that counted`:                           {"docs", 1},
+	} {
+		if _, _, err := pickRun(whole, "", tc.task, false, tc.n); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v: got %v, want %q", tc, err, want)
+		}
+	}
+	// It is also found by the name of a task that is shown alone.
+	if _, got, err := pickRun(domain.Result{Task: &api}, "", "api", false, 3); err != nil || got.Output != "third" {
+		t.Errorf("of the task alone: %+v, %v", got, err)
+	}
+
+	got := toReviewJSON(api)
+	if got.Status != "passed" || got.Reviews != 4 || got.Counted != 3 || len(got.Findings) != 2 || got.Findings[1].Run.ExitCode == nil || *got.Findings[1].Run.ExitCode != 1 {
+		t.Errorf("as JSON: %+v", got)
+	}
+	api.State, api.Round = domain.TaskReviewing, domain.ReviewRound{Commit: "c5", Reviewer: domain.Party{Pane: 4, Session: "work", Window: 4}}
+	if got := toReviewJSON(api); got.Status != "running" || got.Commit != "c5" || got.Reviewer != "work:4" {
+		t.Errorf("while it is reviewed: %+v", got)
+	}
+	if toReviewJSON(domain.Task{Name: "docs"}) != nil {
+		t.Error("a task without a reviewer has a review")
 	}
 }

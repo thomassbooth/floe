@@ -107,12 +107,12 @@ type Agent struct {
 	// if unknown.
 	Resets time.Time
 	// Message says what a blocked agent is asking, why a failed one failed, or "checking"
-	// for one that is Checked.
+	// for one that is Checked, which is "reviewing" if it is Reviewed.
 	Message string
 	// Checked is set while the agent rests and shows as at work all the same, as floe checks
-	// the task that it says is done.
-	Checked bool
-	Since   time.Time
+	// the task that it says is done, and Reviewed with it while another agent reviews that.
+	Checked, Reviewed bool
+	Since             time.Time
 	// Unseen is set when the agent finished, failed or went quiet after some
 	// work while no one was looking.
 	// Focusing the window clears it.
@@ -149,7 +149,7 @@ type Agent struct {
 // Equal reports whether a and b say the same about an agent.
 func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Failure == b.Failure &&
-		a.Resets.Equal(b.Resets) && a.Message == b.Message && a.Checked == b.Checked &&
+		a.Resets.Equal(b.Resets) && a.Message == b.Message && a.Checked == b.Checked && a.Reviewed == b.Reviewed &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
 		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) && a.AsksLeader == b.AsksLeader && a.Hushed == b.Hushed &&
 		slices.EqualFunc(a.Subagents, b.Subagents, Subagent.Equal)
@@ -279,9 +279,12 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 		next.Question = nil
 	}
 	next.Checked = next.Checked && next.State == AgentWorking
+	next.Reviewed = next.Reviewed && next.Checked
 	switch {
 	case next.State == AgentBlocked || next.Failed:
 		next.Message = CleanAgentText(next.Message, maxAgentMessage)
+	case next.Reviewed:
+		next.Message = TaskReviewing.String()
 	case next.Checked:
 		next.Message = TaskChecking.String()
 	default:

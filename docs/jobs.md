@@ -182,6 +182,7 @@ floe counted begins with the tasks and agents that it has. Tasks given without a
 | `retry` | How often to try again if the task's check or a turn of its agent fails, or it changed what it may not, all together, or `0` for never: see [turns that fail](#turns-that-fail) | `3` |
 | `worktree` | A branch, to work in a git worktree of its own | The task is done in the job's folder |
 | `touches` | A list of paths, which are all that the task may change: see [what a task may change](#what-a-task-may-change) | It may change all that is not `frozen` |
+| `review` | The [command](#commands) that starts an agent which reviews the task before it is done: see [review](#review). Needs a `worktree` | Nobody reviews it |
 
 ## Criteria
 
@@ -444,6 +445,106 @@ says that it could not end it.
 Tasks in the same folder can have their checks run there at the same time, just as their agents work there at the
 same time. If those get in each other's way, put one task `after` the other or give each a `worktree`.
 
+## Review
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+tasks:
+  api:
+    agent: codex
+    prompt: Add GET /export to the API, with tests
+    check: go test ./api/...
+    worktree: csv-api
+    review: claude --model opus
+```
+
+A task with `review` is not done when its check has passed. floe then has another agent look for what is wrong
+with the work, and the task is `reviewing` meanwhile. A finding of that agent counts only if it comes with a shell
+command that shows the problem, and that command fails when floe runs it itself. So a reviewer cannot hold a task
+up by its word alone, and one that finds a real problem has it put right before anything is built on the task.
+
+- **What is reviewed** is what the task's branch has committed when the agent says that the task is done. The
+  task's text tells its agent to commit. If work in its worktree is not committed by then, or another branch is
+  checked out there, the task goes back to its agent as after a check that failed, and that takes one of its tries.
+- **What the task's check leaves is not held against the agent.** floe looks at the worktree before it runs the
+  check, and only what is in no commit then goes back to the agent. What is uncommitted only after the check,
+  such as a coverage report, a lock file or a file that the check formats, is the check's doing: the review goes on
+  with the commit, and neither then nor the next time is the agent sent back for those paths. No reviewer sees
+  them, so the receipt and `floe task show` say in a line that the task's `check left 2 paths in its worktree that
+  are in no commit`, with how many when floe last looked, and `--json` has the number as `check_left`.
+- **Where.** floe makes a checkout of that commit in a folder of its own, below `~/.local/state/floe/reviews`, and
+  opens the reviewer there, in a window of its own named after the task, such as `api review`: minimized, in the
+  session of the task's agent, and a row in the sidebar like any other agent. The checkout is a git repository of
+  its own that only reads the objects of yours. It has no branch and no remote of yours, so that what the
+  reviewer changes or commits there changes nothing of the work, and `git diff` works in it.
+- **What the reviewer is told.** The job's goal, its [criteria](#criteria) and [decisions](#decisions), the task's
+  text and check, the paths that differ from the commit that the task began from, and the `git diff` command that
+  shows how. Not the report of the task's agent, and nothing of its conversation: it is to judge the work, not the
+  account of it.
+- **How it ends.** The reviewer runs one of two commands in its window:
+
+  ```sh
+  floe task pass                                                   # nothing that a command can show
+  floe task fail "The export loses the last row" --run 'go test ./api/... -run TestLastRow'
+  floe task fail "The export loses the last row" --script show.sh  # for more than a line
+  ```
+
+  floe runs the command of a finding as it runs a [check](#checks), with `sh -c` and without a terminal, in
+  another clean checkout of the same commit: not in the folder that the reviewer wrote to. So a command has to bring
+  all that it needs, such as the test that it runs, if that is not in the commit.
+- **A finding that counts.** If the command exits with other than 0, the task goes back to its agent as after a
+  check that failed: floe types the reviewer's line, the command and the end of what it printed, and nothing
+  else. That takes one of the task's tries. The reviewer's window closes.
+- **A finding that does not count.** If the command exits with 0, or does not run to its end, as one that takes
+  more than 30 minutes, floe tells the reviewer so, once, and it hands in another or passes the task. With the
+  third such finding of one review the task is done, and the receipt says that it `passed without its reviewer's
+  word`. The task's agent hears nothing of these.
+- **The next round.** When the agent has put a finding right and says again that the task is done, its check runs
+  again, and then a review of the new commit: by a fresh reviewer in a fresh checkout, not the one before, so that
+  each judges what is there and not what it remembers. It is told the command of the last finding that counted,
+  to see whether that is put right. floe does not run that command again itself.
+- **A reviewer that is lost.** If the reviewer's window closes, its turn fails, or it comes to rest twice without
+  either command, though floe reminded it after the first time, floe opens one more in its place. If that one is
+  lost too, if no agent shows in the window within two minutes, or if a reviewer has not ended within an hour,
+  the task is done all the same, so that it cannot wait for good. Opening the window is bounded too. floe can
+  open one while no client is attached, in a session that was shown before or made with `floe new -d`. Only a
+  session that nobody has ever shown has no room for a window: floe then waits for someone to show it, for two
+  minutes from when the review began, which a restart of floe does not begin again, and after that the task is
+  done as `not reviewed, as floe could not open a window for its reviewer`. It is then not reviewed, and floe says so
+  wherever it says how the task went: the receipt has `not reviewed, as` and the reason, in the color of what
+  failed, and the leader is told with the task's report.
+
+While a task is reviewed, its agent shows as at work as it does while it is [checked](#checks), with `reviewing`
+in place of `checking`, and nothing calls you. The reviewer rests without calling you either.
+
+The reviewer gets the environment of whoever applied the job, as checks do. When a review is over, floe closes
+the reviewer's window and removes both checkouts. It also removes them when the task or the job is dropped and
+when floe stops. What a floe that was killed left behind goes when the next one starts. After a restart, a task
+that was being reviewed is checked again and then reviewed by a new reviewer: the window of the one before
+closes.
+
+### What a review does not hold against
+
+A review is for agents that cut corners in the ordinary course of work, not for one that is set on getting past
+it. Know what it leaves open:
+
+- **Any agent can run the commands.** floe takes `floe task pass` and `floe task fail` only from the window in
+  which it opened the reviewer of a task. But it knows that window by `FLOE_PANE` in the environment, which every
+  program on the machine that runs as you can set. An agent that sets it to the reviewer's can pass its own task.
+- **The reviewer runs as you.** Its checkout keeps it from changing the work by accident, and floe tells it to
+  leave the task's worktree alone. Nothing keeps it from going there, or anywhere else that you can write to.
+- **A command that always fails counts.** floe knows only the exit code, so `--run false` sends the task back.
+  The task's agent then gets a line and a command that show nothing, and a try is spent. Each review has one
+  finding that counts at most, and `retry` bounds the tries.
+- **The reviewer judges, floe does not.** A reviewer that passes work without looking passes it. The receipt
+  says that a reviewer passed the task, and with which command the reviewer was started, not how well it looked.
+- **The clean checkout has only what is committed.** No ignored files, such as a `.env`, dependencies that were
+  installed or what a build made, no submodules, and of files in Git LFS only the pointers. A command that needs
+  those has to make them.
+- **An agent that asks before it works in a new folder** asks in the reviewer's window, where nobody answers
+  until you look. Start the reviewer with whatever has it not ask, as you would for a task's agent.
+
 ## The receipt
 
 `floe job show` and the Jobs tab of `ctrl+b w`, with `r`, have a receipt of each job: what floe itself knows came
@@ -474,6 +575,12 @@ Tasks:
     its last run: passed, in 3.4s, at 2026-01-02 14:31
     changed: 4 paths, when floe last looked, at 2026-01-02 14:31
     touches: kept to them
+    review: claude --model opus
+    its last review: passed, at commit 3f2a9c81d0e4, at 2026-01-02 14:38
+    findings: 1 counted, 0 did not, in 2 reviews
+    finding 1, at commit 9b1d44c0a7f2: its command failed with exit code 1, in 2.8s, at 2026-01-02 14:19
+      problem: The export loses the last row
+      command: go test ./api/... -run TestLastRow
   "button": done
     check: none, so done on its agent's word
     changed: 2 paths, when floe last looked, at 2026-01-02 14:40
@@ -489,7 +596,7 @@ Answered by an agent in place of you:
     choices: 1. CSV; 2. JSON
     answer: 2. JSON
 
-All that a check printed: floe job output export [CRITERION] [--before], or --task TASK
+All that a check printed: floe job output export [CRITERION] [--before], or --task TASK, with --finding N for the command of a finding
 ```
 
 - **Criteria.** How the check of each went when it last ran after the work, and before the work if it has a
@@ -510,11 +617,18 @@ All that a check printed: floe job output export [CRITERION] [--before], or --ta
   that it is done, so what changed after that is not counted. A task without a check is done on its agent's
   word, and the receipt says so. It also says how often a task made a link to a folder, which floe does not look
   behind, and for a task in a worktree where another job froze paths, which job froze what there and how often
-  the task was found to have changed that.
+  the task was found to have changed that. For a task with a [`review`](#review): the command that starts its
+  reviewer, how its last review ended, at which commit and when, how many findings counted and how many did not,
+  in how many reviews, and for each finding that counted what the reviewer wrote of the problem, the command,
+  and how that went when floe ran it and when. floe keeps the last 20 of those and says how many earlier ones it
+  has no more, and how many paths the task's check left that are in no commit. A task that is done and `not reviewed`, or that `passed without its reviewer's word`, is marked
+  as what failed is.
 - **What floe found of a task stays.** A task that is given again under its name keeps its counts, the last run
   of its check and what floe last saw, and says `given again once`. One that is dropped stays in the receipt as
   `dropped at`, with the state it was in, its failed tries and what floe had found it to change. floe keeps the
-  last 100 dropped tasks of a job.
+  last 100 dropped tasks of a job. What its reviewers found stays too: a task that is given again keeps the
+  counts and the findings, but not how the last review ended, which was said of other work, and a dropped one
+  keeps all of it but what the commands of its findings printed.
 - **Set by.** Who last set the criteria, what is frozen and the decisions: [only you](#what-only-you-can-change)
   can change those of yours.
 - **Answered in place of you.** Each question that an agent answered with `floe agent answer` for an agent with
@@ -538,6 +652,7 @@ floe job output export endpoint            # the criterion's check, when it last
 floe job output export endpoint --before   # when floe tried it before the work
 floe job output export                     # the one check of a job without criteria
 floe job output export --task api          # the check of a task
+floe job output export --task api --finding 1   # the command of a finding that counted, by its number in the receipt
 ```
 
 - What the check printed goes to standard output as it was, without colors, and a line about the run to standard
@@ -588,7 +703,7 @@ Two tasks cannot have the same one.
 
 ## Commands
 
-`leader` and `agent` are a program and its arguments. Quotes and backslashes keep
+`leader`, `agent` and `review` are a program and its arguments. Quotes and backslashes keep
 an argument together, as in a shell:
 
 ```
@@ -616,5 +731,5 @@ line 7: the task "button" comes after "apo", which is no task in this file: corr
 ```
 
 Fields it does not know, a field or a task that is there twice, tasks that wait for each
-other, `decisions` that are no list of texts, `frozen` or `touches` without a worktree for the task or outside git, YAML's anchors and types (`*name`, `!type`), more than one document and files over
+other, `decisions` that are no list of texts, `frozen` or `touches` without a worktree for the task or outside git, a `review` without a worktree for the task or outside git, YAML's anchors and types (`*name`, `!type`), more than one document and files over
 1 MiB are all mistakes. If the YAML itself cannot be read, only the first is named.

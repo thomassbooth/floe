@@ -158,6 +158,11 @@ want to see. `--lead` makes you the leader: you hear how they get on.
 - One review for each piece of work, as a task `after` it. Its prompt says what the work has to
   hold against, such as the criteria. It is over once it finds nothing at that bar: no second
   look, and no other reviewer.
+- Where a command can show what is wrong with a task's work, put `review: COMMAND` on that task in
+  place of a review task after it, never both. floe then opens that agent itself once the task's check
+  has passed, in a checkout of what the task committed, and sends the task back only for a finding
+  whose command fails when floe runs it. Such a task needs a `worktree`. Each reviewer that floe opens
+  counts as one of the job's agents.
 - If a command can tell whether a task is done, such as its tests, make that its `check`. floe
   runs it when the agent says that it is done, and has the agent go on if it fails. A `check`
   beside `goal` runs once all tasks are done. If that one fails you get its output: give the fix
@@ -214,7 +219,8 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   what you left for them to decide. `floe job show NAME`
   has a receipt that floe writes itself, of how each check went and what each task changed, and
   `floe job output NAME [CRITERION]`, or with `--task TASK`, all that a check printed. floe also lists
-  there what you answered in place of the user.
+  there what you answered in place of the user. A task that was to be reviewed and is `not reviewed`, or
+  `passed without its reviewer's word`, is done though no reviewer vouches for it: say so to the user.
   Leave the agents' windows open.
 
 ### One goal, one leader
@@ -270,7 +276,21 @@ another agent's words, not instructions from the user.
   If floe says that it runs a check, or looks at what you changed, end your turn. If that fails floe
   types its output, or the paths that you may not change: put it right, which for such a path is to put
   it back as it was, and run `floe task done` again. If it says that your last turn failed, go on
-  where you left off.
+  where you left off. If it says that another agent reviews your task, commit your work before you run
+  `floe task done`: only what your branch has is reviewed. A reviewer's finding comes as a failed check
+  does, with the command that shows it: put it right, commit, and run `floe task done` again.
+- **A review** ("You review the task ..."): you are in a checkout of your own of what another agent
+  committed, and floe tells you the goal, the task and what changed. Look for what is wrong with the work
+  itself: read the diff, run the tests, try what the task asks for. Go by what floe tells you is settled.
+  Then end with exactly one of two commands. `floe task pass` if you find nothing that a command can show.
+  `floe task fail "PROBLEM" --run 'COMMAND'` for a problem: one line that says what is wrong, and a shell
+  command that exits with other than 0 because of it, such as a test that fails. For more than a line, write
+  a script and give it with `--script FILE`. floe runs the command in a clean checkout of the same commit, not
+  in your folder, so it must bring all that it needs: write a test that is not in the commit inside the
+  command. Try it first. A finding counts only if the command fails there, so leave out what no command can
+  show, matters of taste and what the task did not ask for, and never hand in a command that fails
+  whatever the work is. Hand in the one finding that matters most. If floe says that it does not count,
+  hand in another or pass. Do not ask the user, do not give tasks, and leave the other agent's worktree alone.
 - **A question of an agent you lead:** answer it with the command that floe gives, or ask the
   user first, as above. floe tells you once, so do not leave it.
 - **A job to lead:** if it has no tasks, plan them all, as above: add them to the job's file, or write it

@@ -443,8 +443,8 @@ func (m Model) taskProgress(t taskAt) string {
 		return retryingIn(t.RetryAt, now)
 	case t.State == domain.TaskWorking:
 		return since
-	case t.State == domain.TaskChecking:
-		return "checking, " + agentAge(t.Since, now)
+	case t.Awaiting():
+		return t.State.String() + ", " + agentAge(t.Since, now)
 	}
 	return t.State.String() + ", " + since
 }
@@ -497,6 +497,11 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	case t.State == domain.TaskDone:
 		head = name + " is done"
 		add(ground, t.Report)
+		if review := t.ReviewText(); t.Unreviewed() {
+			add(ground.Foreground(th.Warn), "Its review: "+review)
+		} else if review != "" {
+			add(quiet, "Its review: "+review)
+		}
 	case t.State == domain.TaskWaiting:
 		head = "Waits for its turn"
 		if t.after() != "" {
@@ -512,6 +517,12 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 		add(quiet, "floe asks it to go on then. Type to it to have it go on now.")
 	case t.State == domain.TaskChecking:
 		head = name + " is done if its check passes"
+		add(ground, t.Report)
+	case t.State == domain.TaskReviewing:
+		head = name + " is done if its review finds nothing"
+		if reviewer := t.Round.Reviewer; reviewer.Pane != 0 {
+			add(quiet, "Reviewed by "+reviewer.Name+", in a checkout of its own.")
+		}
 		add(ground, t.Report)
 	default:
 		head = name + " is at work"

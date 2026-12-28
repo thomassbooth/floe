@@ -1,0 +1,154 @@
+package service
+
+import (
+	"errors"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// reviewerGrace is how long the program in a reviewer's window has to show as an agent.
+const reviewerGrace = interruptedGrace
+
+var errNotShown = errors.New("the session has not been shown yet, so it has no room for a window")
+
+// openBeside opens a window in the session of a pane, or else in the one of that name.
+func (s *Service) openBeside(beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error) {
+	sess, ok := s.server.SessionForPane(beside)
+	if !ok {
+		sess, ok = s.server.SessionByName(session)
+	}
+	if !ok {
+		sess, ok = s.server.MostRecentSession(0)
+	}
+	switch {
+	case !ok:
+		return domain.WindowInfo{}, errNoSession
+	case sess.Area().Empty():
+		return domain.WindowInfo{}, errNotShown
+	}
+	return s.createWindow(sess, c)
+}
+
+// reviews sees to the reviews of tasks: it opens a reviewer where one is due, follows
+// those at work, and closes the windows and has the checkouts removed of reviews that
+// are over, whether they ended or their tasks are gone.
+func (s *jobService) reviews() {
+	if s.trees.port == nil {
+		return
+	}
+	for _, t := range s.jobs.Tasks() {
+		if t.State != domain.TaskReviewing {
+			continue
+		}
+		switch t.Round.Phase {
+		case domain.ReviewOpening:
+			s.openReviewer(t)
+		case domain.ReviewReading:
+			s.mindReviewer(t)
+		}
+	}
+	needed := s.jobs.Reviewers()
+	for pane := range s.reviewers {
+		if !needed[pane] {
+			delete(s.reviewers, pane)
+			s.host.Kill(pane)
+		}
+	}
+	s.trees.discard(s.jobs.Scratches(), s.jobs.Discard)
+}
+
+func (s *jobService) openReviewer(t domain.Task) {
+	if s.open == nil {
+		return
+	}
+	w, err := s.open(t.Agent.Pane, t.Agent.Session, domain.CreateWindow{
+		Dir: t.Round.Scratch, Program: domain.Program{Args: t.ReviewArgs, Env: s.checks.env(t.Job)},
+		Name: t.Name + " review", Background: true, Minimized: true,
+	})
+	switch {
+	// Once someone looks, there is room, but the task does not wait for that for good.
+	case errors.Is(err, errNotShown):
+		if due := t.ReviewerDue(); s.now().Before(due) {
+			s.wake(due)
+			return
+		}
+		s.jobs.ReviewerFailed(t.ID, "floe could not open a window for its reviewer, as nobody had shown its session within "+domain.Took(domain.ReviewerOpenGrace)+" of when its review began", false, s.now())
+	case err != nil:
+		s.jobs.ReviewerFailed(t.ID, "floe could not open a window for its reviewer: "+err.Error(), false, s.now())
+	default:
+		s.reviewers[w.Pane] = true
+		s.jobs.ReviewerOpened(t.ID, partyOf(w), s.now())
+	}
+	s.changed = true
+}
+
+// mindReviewer follows the agent that reviews a task: it is told what to review once it
+// reads keys, and what it has yet to hear once it rests. One that rests again without a
+// word, whose turn failed or that had all the time there is, is given up.
+func (s *jobService) mindReviewer(t domain.Task) {
+	pane, now := t.Round.Reviewer.Pane, s.now()
+	w, ok := s.server.WindowOfPane(pane)
+	if !ok {
+		return
+	}
+	fail := func(why string, again bool) {
+		s.jobs.ReviewerFailed(t.ID, why, again, now)
+		s.changed = true
+	}
+	if t.ReviewOverdue(now) {
+		fail("its reviewer did not end within "+domain.Took(domain.MaxReviewTime), false)
+		return
+	}
+	s.wake(t.ReviewEnds())
+	if !w.Agent.Active() {
+		if at := t.Round.Since.Add(reviewerGrace); now.Before(at) {
+			s.wake(at)
+		} else {
+			fail("no agent showed in its reviewer's window", false)
+		}
+		return
+	}
+	// Its task's leader hears what comes of the review, so its rest calls nobody.
+	if sess, ok := s.server.SessionForPane(pane); ok && sess.HushDone(pane) {
+		s.questions.changed(sess.ID())
+	}
+	if !t.Round.Told {
+		if s.free(w) {
+			s.sendReview(t, s.jobs.ReviewBrief(t), func() { s.jobs.ReviewerTold(t.ID, t.Round) })
+		}
+		return
+	}
+	switch {
+	case w.Agent.State != domain.AgentIdle || s.typing[pane]:
+		return
+	case w.Agent.Failed:
+		fail("its reviewer's turn failed", true)
+		return
+	case !s.free(w):
+		return
+	}
+	if at := w.Agent.Since.Add(taskGrace); now.Before(at) {
+		s.wake(at)
+		return
+	}
+	switch {
+	case t.Round.Unheard != "":
+		s.sendReview(t, s.jobs.ReviewNote(t), func() { s.jobs.ReviewerTold(t.ID, t.Round) })
+	case !t.Round.Reminded:
+		s.sendReview(t, s.jobs.ReviewReminder(t), func() { s.jobs.ReviewerReminded(t.ID) })
+	default:
+		fail("its reviewer came to rest without a word on the task", true)
+	}
+}
+
+// sendReview types text into the reviewer of a task, unless its review has gone on by
+// the time that it can take it.
+func (s *jobService) sendReview(t domain.Task, text string, typed func()) {
+	same := func() bool {
+		now, ok := s.jobs.Task(t.ID)
+		return ok && now.State == domain.TaskReviewing && now.Round.Phase == domain.ReviewReading &&
+			now.Round.Reviewer.Pane == t.Round.Reviewer.Pane && now.Round.Told == t.Round.Told &&
+			now.Round.Unheard == t.Round.Unheard && now.Round.Reminded == t.Round.Reminded
+	}
+	s.sendWhile(same, t.Round.Reviewer.Pane, text, typed, nil)
+}

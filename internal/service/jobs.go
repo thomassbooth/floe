@@ -42,6 +42,10 @@ type jobService struct {
 	roll      func() float64
 	// prompt is promptService's startIf.
 	prompt func(domain.ClientID, domain.PromptAgent, func() error, func(domain.Result))
+	// open opens a window in the session of the pane beside, or else the one called session.
+	open func(beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error)
+	// reviewers are the panes of the windows that floe opened for the agents that review tasks.
+	reviewers map[domain.PaneID]bool
 
 	jobs domain.Jobs
 	// first has what agents were started for, while they ask something before they
@@ -85,6 +89,7 @@ func newJobService(server *domain.Server, host PaneHost, agents *agentService, a
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		paused: make(map[domain.PaneID]time.Time), before: make(map[domain.PaneID]agent.TurnID), failed: make(map[domain.PaneID]failedTurn),
 		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
+		reviewers: make(map[domain.PaneID]bool),
 	}
 	s.questions = newQuestionService(server, agents, &s.jobs, now, s.wake)
 	return s
@@ -114,6 +119,11 @@ func (s *jobService) restore(saved []domain.Job) {
 		for k := range saved[i].Tasks {
 			agent := &saved[i].Tasks[k].Agent
 			agent.Pane = panes[place{agent.Session, agent.Window}]
+			// The checkout that a reviewer worked in is gone, and its review begins anew.
+			reviewer := saved[i].Tasks[k].Round.Reviewer
+			if pane := panes[place{reviewer.Session, reviewer.Window}]; pane != 0 && reviewer.Session != "" {
+				s.host.Kill(pane)
+			}
 		}
 	}
 	s.restored = s.now()
@@ -192,6 +202,8 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 			s.questions.end(c.From, t.ID)
 		}
 		return one(t, err)
+	case domain.ReviewTask:
+		return one(s.jobs.Review(c.From, c.Verdict, s.now()))
 	case domain.DropTask:
 		return one(s.jobs.Drop(c.Name, s.giver(c.From), s.now()))
 	case domain.DropJob:
@@ -364,6 +376,7 @@ func (s *jobService) forget(pane domain.PaneID) {
 	delete(s.failed, pane)
 	delete(s.gone, pane)
 	delete(s.rested, pane)
+	delete(s.reviewers, pane)
 	s.changed = true
 }
 
@@ -415,7 +428,7 @@ func (s *jobService) treed() {
 		case begins:
 			s.trees.grounded(id, s.jobs.Ground(id, r, s.now()))
 			s.changed = true
-		case s.jobs.Scoped(r, s.now()):
+		case s.jobs.Scoped(r, s.now()), s.jobs.Scratched(r, s.now()):
 			s.changed = true
 		}
 	}
@@ -438,6 +451,12 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 			t := &jobs[i].Tasks[k]
 			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
 			t.Failure.Output = endOf(t.Failure.Output)
+			t.Round.Paths, t.Round.Finding.Command = nil, cutShort(t.Round.Finding.Command)
+			t.Reviews.Findings = slices.Clone(t.Reviews.Findings)
+			for f := range t.Reviews.Findings {
+				finding := &t.Reviews.Findings[f]
+				finding.Command, finding.Output = cutShort(finding.Command), endOf(finding.Output)
+			}
 		}
 	}
 	if slices.EqualFunc(jobs, s.sent, domain.Job.Equal) {
@@ -485,6 +504,7 @@ func (s *jobService) refresh() {
 		return ok && t.State == domain.TaskWaiting
 	})
 	s.changed = s.changed || begun
+	s.reviews()
 	// Whoever started an agent meant this to come before any task.
 	for pane := range s.first {
 		s.handFirst(pane)

@@ -16,12 +16,16 @@ type treeService struct {
 	// baseless the tasks that begin without one, as git could not say.
 	asked    map[domain.TaskID]domain.CheckID
 	baseless map[domain.TaskID]bool
+	// scratch are the folders of the checkouts that git made for reviews, and that floe
+	// has not had removed yet.
+	scratch map[string]bool
 }
 
 func newTreeService(port Worktrees) *treeService {
 	return &treeService{
 		port: port, running: make(map[domain.CheckID]bool),
 		asked: make(map[domain.TaskID]domain.CheckID), baseless: make(map[domain.TaskID]bool),
+		scratch: make(map[string]bool),
 	}
 }
 
@@ -97,6 +101,20 @@ func (s *treeService) take() []domain.TreeResult {
 	results := s.port.TakeEnded()
 	for _, r := range results {
 		delete(s.running, r.ID)
+		if r.Scratch != "" {
+			s.scratch[r.Scratch] = true
+		}
 	}
 	return results
+}
+
+// discard has git remove the checkouts that it made and that are not among needed, so
+// that none stays when a review is over or its task is gone. discard makes the request.
+func (s *treeService) discard(needed map[string]bool, discard func(dir string) domain.TreeRequest) {
+	maps.DeleteFunc(s.scratch, func(dir string, _ bool) bool {
+		if !needed[dir] {
+			s.port.Start(discard(dir))
+		}
+		return !needed[dir]
+	})
 }

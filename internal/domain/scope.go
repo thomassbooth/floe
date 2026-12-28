@@ -25,6 +25,12 @@ const (
 	TreeHead TreeRequestKind = iota
 	// TreeChanges asks which paths differ from a commit.
 	TreeChanges
+	// TreeScratch asks for a checkout of a commit of the branch that is checked out in a
+	// folder, in a new folder of floe's own that shares nothing with it which its owner
+	// could change through that. It answers as TreeHead does as well.
+	TreeScratch
+	// TreeDiscard removes the folder of such a checkout.
+	TreeDiscard
 )
 
 // TreeRequest is something for git to do in the checkout that holds a folder. They are
@@ -33,8 +39,11 @@ type TreeRequest struct {
 	ID   CheckID
 	Kind TreeRequestKind
 	Dir  string
-	// Commit is the one to compare with, for TreeChanges.
+	// Commit is the one to compare with, for TreeChanges. For TreeScratch it is the one
+	// to check out, or "" for the one that is checked out in Dir.
 	Commit string
+	// Since is a commit to tell what the one of a TreeScratch changed against, or "".
+	Since string
 	// First is an earlier commit to compare with as well, or "".
 	First string
 	// Merged are commits of work that the task may have merged in. Of each, the answer
@@ -42,6 +51,8 @@ type TreeRequest struct {
 	Merged []string
 	// Repo is the folder of the job, whose repository Dir has to be a checkout of, or "".
 	Repo string
+	// Uncommitted asks which paths are in no commit as well.
+	Uncommitted bool
 }
 
 // treeBranch is the branch that git calls full in short, or "" if that is none.
@@ -72,6 +83,13 @@ type TreeResult struct {
 	// Merged has, for each of the request's Merged that git could tell of, the paths that
 	// differ from it.
 	Merged []TreeMerged
+	// Scratch is the folder that a TreeScratch made, and Changed the paths that differ in
+	// its commit from the request's Since.
+	Scratch string
+	Changed []string
+	// Uncommitted are the paths that differ from the commit that is checked out, if the
+	// request asked for them.
+	Uncommitted []string
 	// Err is why git could not tell, or "".
 	Err string
 }
@@ -354,7 +372,7 @@ func (js *Jobs) footing(job Job, name, worktree string) (first string, by *Task)
 // scoped reports whether floe can and has to look at the worktree of a task before it
 // is done: for what it changed, or for the commit that a task after it may merge.
 func (js *Jobs) scoped(t Task) bool {
-	return t.Base != "" && (js.Scope(t).Limits() || js.awaited(t))
+	return t.reviewed() || t.Base != "" && (js.Scope(t).Limits() || js.awaited(t))
 }
 
 // before returns the tasks that have to be done before one is handed out, and those
@@ -487,13 +505,17 @@ func someOf(paths []string) string {
 	return strings.Join(paths, ", ")
 }
 
-// ToScope returns the requests for what tasks changed that have to be running now: one
-// for each task whose agent says it is done and that floe has yet to look at.
+// ToScope returns the requests to git that have to be running now: one for each task
+// whose agent says it is done and that floe has yet to look at, and those of the reviews.
 func (js *Jobs) ToScope() []TreeRequest {
-	var out []TreeRequest
+	out := js.scratchRequests()
 	for _, t := range js.tasks {
 		if t.State == TaskChecking && t.Scoping {
-			r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: js.repo(t)}
+			r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: js.repo(t), Uncommitted: t.reviewed()}
+			// Only a task with a reviewer is looked at without a commit that it began from.
+			if t.Base == "" {
+				r.Kind = TreeHead
+			}
 			if t.First != t.Base {
 				r.First = t.First
 			}
@@ -514,14 +536,24 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 		return false
 	}
 	t := &js.tasks[i]
+	loose := t.looked(r)
+	if t.Failing {
+		js.failed(t, t.Pending, now)
+		return true
+	}
 	failure := CheckFailure{Scope: true}
 	scope := js.Scope(*t)
-	if !scope.Limits() {
+	if !scope.Limits() || t.Base == "" {
 		// It is held to nothing, and floe only looked for where its branch is, for a
-		// task after it. Without that, the other is charged with what it merges.
+		// task after it, or for what a reviewer would not see. Without the first, the
+		// other is charged with what it merges.
 		tip := ""
 		if r.Err == "" && treeBranch(r.Branch) == t.Worktree {
 			tip = r.Head
+		}
+		if len(loose) > 0 {
+			js.failed(t, CheckFailure{Scope: true, How: uncommitted, Output: breaches(loose)}.clean(), now)
+			return true
 		}
 		js.unbreached(t, tip, now)
 		return true
@@ -538,6 +570,8 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 		failure.How, failure.Output = offBranch, fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))
 	} else if len(lines) > 0 {
 		failure.How, failure.Output = "as it changed what it may not", breaches(lines)
+	} else if len(loose) > 0 {
+		failure.How, failure.Output = uncommitted, breaches(loose)
 	} else {
 		js.unbreached(t, r.Head, now)
 		return true
@@ -547,12 +581,15 @@ func (js *Jobs) Scoped(r TreeResult, now time.Time) bool {
 }
 
 // unbreached has a task whose worktree floe looked at go on: to its check, or to being
-// done, with the commit that its branch is at then, if floe knows it.
+// done or reviewed, with the commit that its branch is at then, if floe knows it. One
+// that is reviewed gets the commit that was reviewed once it is done.
 func (js *Jobs) unbreached(t *Task, tip string, now time.Time) {
 	t.Scoping = false
 	if t.Check == "" || t.Checked {
-		t.to(TaskDone, t.Report, now)
-		t.Failure, t.Tip = CheckFailure{}, tip
+		js.passed(t, now)
+		if t.State == TaskDone {
+			t.Tip = tip
+		}
 	} else {
 		t.CheckID = js.newCheck()
 	}
@@ -606,6 +643,12 @@ func (js *Jobs) scopeSetback(t Task, left string) string {
 > %s
 Check %s out again in your worktree, with all of your work on it, then say again that the task is finished, and floe looks again. %s
 %s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), shellQuote(t.Worktree), left, endings)
+	}
+	if t.Failure.How == uncommitted {
+		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Another agent reviews what the branch %s has, which is what gets merged, and these are in no commit:
+> %s
+Commit them, or take out what is no part of the work, then say again that the task is finished. %s
+%s`, t.Name, t.Failure.How, shellQuote(t.Worktree), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings)
 	}
 	if !strings.HasPrefix(t.Failure.How, "as it changed") {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree, and git said:

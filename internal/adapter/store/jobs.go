@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -30,6 +31,10 @@ func NewJobs(sessions string) *Jobs {
 // the files of runs that no job names any more go when the jobs are saved.
 func OutputsDir(sessions string) string { return filepath.Join(filepath.Dir(sessions), "checks") }
 
+// ScratchDir is the folder, beside the sessions file at a path, for the checkouts that
+// floe makes for the reviews of tasks. All in it is floe's to remove.
+func ScratchDir(sessions string) string { return filepath.Join(filepath.Dir(sessions), "reviews") }
+
 // outputGrace is how long a file of what a check printed stays that no saved job names.
 // A run is over before the job knows of it, and one from before a job's work is over
 // before there is the job.
@@ -57,6 +62,9 @@ func (f *Jobs) sweep(jobs []domain.Job) {
 		}
 		for _, t := range j.Tasks {
 			name(t.Run)
+			for _, f := range t.Reviews.Findings {
+				name(f.Run)
+			}
 		}
 	}
 	for _, e := range entries {
@@ -152,6 +160,7 @@ type (
 		State    string        `json:"state"`
 		Tries    int           `json:"tries,omitempty"`
 		Breaches *fileBreaches `json:"breaches,omitempty"`
+		Reviews  *fileReviews  `json:"reviews,omitempty"`
 	}
 	// fileRun is missing for a check of which no run is kept. Code is that of one that
 	// exited, and How says how one ended that did not.
@@ -211,6 +220,37 @@ type (
 		// GivenAgain and EarlierTries are of the tasks that it took the place of.
 		GivenAgain   int `json:"given_again,omitempty"`
 		EarlierTries int `json:"earlier_tries,omitempty"`
+		// Review is the command of its reviewer as the job file has it, and ReviewArgs that
+		// with its program found. Reviewer is the window of one that was at work when this
+		// was saved, and Reviews what came of the reviews that ended.
+		// Committed, Left, LeftMore and ReviewBegan are as in domain.Task.
+		Committed   bool         `json:"committed,omitempty"`
+		Left        []string     `json:"check_left,omitempty"`
+		LeftMore    int          `json:"check_left_more,omitempty"`
+		ReviewBegan *time.Time   `json:"review_began,omitempty"`
+		Review      []string     `json:"review,omitempty"`
+		ReviewArgs  []string     `json:"review_args,omitempty"`
+		Reviewer    *fileParty   `json:"reviewer,omitempty"`
+		Reviews     *fileReviews `json:"reviews,omitempty"`
+	}
+	// fileReviews has the outcome of the last review as "passed", "found", "waived" or
+	// "missed", or none if no review has ended.
+	fileReviews struct {
+		Rounds    int           `json:"rounds,omitempty"`
+		Outcome   string        `json:"outcome,omitempty"`
+		At        *time.Time    `json:"at,omitempty"`
+		Commit    string        `json:"commit,omitempty"`
+		Why       string        `json:"why,omitempty"`
+		Counted   int           `json:"counted,omitempty"`
+		Dismissed int           `json:"dismissed,omitempty"`
+		Findings  []fileFinding `json:"findings,omitempty"`
+	}
+	fileFinding struct {
+		Problem string   `json:"problem"`
+		Command string   `json:"command"`
+		Commit  string   `json:"commit,omitempty"`
+		Run     *fileRun `json:"run,omitempty"`
+		Output  string   `json:"output,omitempty"`
 	}
 	fileCriterion struct {
 		Name   string `json:"name,omitempty"`
@@ -229,6 +269,7 @@ type (
 		How    string `json:"how"`
 		Output string `json:"output,omitempty"`
 		Scope  bool   `json:"scope,omitempty"`
+		Review bool   `json:"review,omitempty"`
 	}
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
@@ -258,14 +299,54 @@ func toFileFailure(f domain.CheckFailure) *fileFailure {
 	if !f.Failed() {
 		return nil
 	}
-	return &fileFailure{How: f.How, Output: f.Output, Scope: f.Scope}
+	return &fileFailure{How: f.How, Output: f.Output, Scope: f.Scope, Review: f.Review}
 }
 
 func (f *fileFailure) domain() domain.CheckFailure {
 	if f == nil {
 		return domain.CheckFailure{}
 	}
-	return domain.CheckFailure{How: f.How, Output: f.Output, Scope: f.Scope}
+	return domain.CheckFailure{How: f.How, Output: f.Output, Scope: f.Scope, Review: f.Review}
+}
+
+var reviewOutcomes = map[domain.ReviewOutcome]string{
+	domain.ReviewPassed: "passed", domain.ReviewFound: "found", domain.ReviewWaived: "waived", domain.ReviewMissed: "missed",
+}
+
+func toFileReviews(r domain.Reviews) *fileReviews {
+	if r.Rounds == 0 && r.Outcome == domain.ReviewOpen {
+		return nil
+	}
+	out := &fileReviews{Rounds: r.Rounds, Outcome: reviewOutcomes[r.Outcome], Commit: r.Commit, Why: r.Why, Counted: r.Counted, Dismissed: r.Dismissed}
+	if !r.At.IsZero() {
+		out.At = &r.At
+	}
+	for _, f := range r.Findings {
+		out.Findings = append(out.Findings, fileFinding{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: toFileRun(f.Run), Output: f.Output})
+	}
+	return out
+}
+
+func (r *fileReviews) domain() (domain.Reviews, error) {
+	if r == nil {
+		return domain.Reviews{}, nil
+	}
+	out := domain.Reviews{Rounds: r.Rounds, Commit: r.Commit, Why: r.Why, Counted: r.Counted, Dismissed: r.Dismissed}
+	if r.At != nil {
+		out.At = *r.At
+	}
+	for outcome, name := range reviewOutcomes {
+		if name == r.Outcome {
+			out.Outcome = outcome
+		}
+	}
+	if r.Outcome != "" && out.Outcome == domain.ReviewOpen {
+		return domain.Reviews{}, fmt.Errorf("unknown outcome of a review %q", r.Outcome)
+	}
+	for _, f := range r.Findings {
+		out.Findings = append(out.Findings, domain.Finding{Problem: f.Problem, Command: f.Command, Commit: f.Commit, Run: f.Run.domain(), Output: f.Output})
+	}
+	return out, nil
 }
 
 func toFileLooked(l domain.Looked) *fileLooked {
@@ -380,15 +461,25 @@ func (t fileTask) domain() (domain.Task, error) {
 	if t.Retry != nil {
 		retry = domain.Retry{Set: true, Times: *t.Retry}
 	}
-	return domain.Task{
+	out := domain.Task{
 		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
 		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 		Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
-		Past: domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries},
-	}, err
+		Past:   domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries},
+		Review: t.Review, ReviewArgs: t.ReviewArgs, Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
+	}
+	if t.ReviewBegan != nil {
+		out.ReviewBegan = *t.ReviewBegan
+	}
+	if t.Reviewer != nil {
+		out.Round.Reviewer = t.Reviewer.domain()
+	}
+	reviews, reviewsErr := t.Reviews.domain()
+	out.Reviews, err = reviews, cmp.Or(err, reviewsErr)
+	return out, err
 }
 
 // Load reads the saved jobs. A missing file means there were none.
@@ -438,7 +529,11 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 			if err != nil {
 				return nil, err
 			}
-			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, Breaches: dr.Breaches.domain()})
+			reviews, err := dr.Reviews.domain()
+			if err != nil {
+				return nil, err
+			}
+			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, Breaches: dr.Breaches.domain(), Reviews: reviews})
 		}
 		for _, a := range j.Answers {
 			answered := domain.Answered{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}
@@ -493,7 +588,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 			d.Jobs[i].Crew = append(d.Jobs[i].Crew, toFileParty(p))
 		}
 		for _, dr := range j.Dropped {
-			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, Breaches: toFileBreaches(dr.Breaches)})
+			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, Breaches: toFileBreaches(dr.Breaches), Reviews: toFileReviews(dr.Reviews)})
 		}
 		for _, a := range j.Answers {
 			answered := fileAnswered{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}
@@ -520,6 +615,15 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 				Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
 				GivenAgain: t.Past.Times, EarlierTries: t.Past.Tries,
+				Review: t.Review, ReviewArgs: t.ReviewArgs, Reviews: toFileReviews(t.Reviews),
+				Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
+			}
+			if !t.ReviewBegan.IsZero() {
+				d.Jobs[i].Tasks[k].ReviewBegan = &t.ReviewBegan
+			}
+			if t.Round.Reviewer.Pane != 0 {
+				reviewer := toFileParty(t.Round.Reviewer)
+				d.Jobs[i].Tasks[k].Reviewer = &reviewer
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

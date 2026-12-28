@@ -160,7 +160,7 @@ func (j Job) Ended() bool {
 // Status sums up the tasks in the word for the one that most needs someone, or is
 // "checking" or "failed" for the job's own check.
 func (j Job) Status() string {
-	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", asksLeader, "retrying", "working", "checking", "waiting"} {
+	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", asksLeader, "retrying", "working", "checking", "reviewing", "waiting"} {
 		if slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Status() == status }) {
 			return status
 		}
@@ -280,10 +280,14 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		switch t.State {
 		case TaskWaiting, TaskWorking:
 			t.to(TaskStopped, "floe was restarted", now)
-		case TaskChecking:
-			// It is looked at and checked from the start, so that how far that was need not be saved.
+		case TaskChecking, TaskReviewing:
+			// It is looked at, checked and reviewed from the start, so that how far that was
+			// need not be saved. The reviewer's window and checkout are gone by now.
+			since := t.Since
+			t.State, t.Round, t.Failing, t.Pending = TaskChecking, ReviewRound{}, false, CheckFailure{}
 			if t.Scoping, t.Checked = js.scoped(*t), false; !t.Scoping && t.Check == "" {
-				t.State = TaskDone
+				js.passed(t, now)
+				t.Since = since
 				break
 			}
 			t.CheckID = js.newCheck()
@@ -297,6 +301,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 func (t *Task) to(state TaskState, report string, now time.Time) {
 	t.State, t.Report, t.Since, t.Tip = state, report, now, ""
 	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
+	t.Round, t.Committed, t.Failing, t.Pending, t.ReviewBegan = ReviewRound{}, false, false, CheckFailure{}, time.Time{}
 }
 
 // Give adds a task from giver that is still to be handed to its agent. after names the
@@ -378,6 +383,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 // keepFrom has a task that takes the place of old still be the one that a job file has.
 func (t *Task) keepFrom(old Task) {
 	t.Check, t.Retry = old.Check, old.Retry
+	t.Review, t.ReviewArgs = old.Review, old.ReviewArgs
 	if filed := cmp.Or(old.Filed, old.Prompt); filed != t.Prompt {
 		t.Filed = filed
 	}
@@ -540,11 +546,11 @@ func (js *Jobs) sameParty(a, b Party) bool {
 	return a.Pane != 0 && a.Pane == b.Pane
 }
 
-// working returns the task that the agent in pane is on. That is also one being checked,
-// as the agent goes on with it if the check fails.
+// working returns the task that the agent in pane is on. That is also one being checked
+// or reviewed, as the agent goes on with it if that fails.
 func (js *Jobs) working(pane PaneID) (Task, bool) {
 	i := slices.IndexFunc(js.tasks, func(t Task) bool {
-		return t.Agent.Pane == pane && (t.State == TaskWorking || t.State == TaskChecking)
+		return t.Agent.Pane == pane && (t.State == TaskWorking || t.Awaiting())
 	})
 	if i < 0 {
 		return Task{}, false
@@ -726,6 +732,9 @@ func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string,
 		return *t, nil
 	}
 	t.to(state, report, now)
+	if state == TaskDone {
+		js.passed(t, now)
+	}
 	return *t, nil
 }
 
@@ -808,7 +817,7 @@ func (js *Jobs) remove(id TaskID, dropped time.Time) {
 	t, _ := js.Task(id)
 	if i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job }); i >= 0 && !dropped.IsZero() {
 		j := &js.jobs[i]
-		j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: dropped, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, Breaches: t.Breaches})
+		j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: dropped, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
 		if over := len(j.Dropped) - maxDropped; over > 0 {
 			j.Dropped, j.DroppedLost = j.Dropped[over:], j.DroppedLost+over
 		}
@@ -962,6 +971,7 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 	}
 	for i := range js.tasks {
 		rename(&js.tasks[i].Agent)
+		rename(&js.tasks[i].Round.Reviewer)
 	}
 	for i := range js.jobs {
 		rename(&js.jobs[i].Leader)
@@ -974,14 +984,15 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 	}
 }
 
-// Closed says that the window with pane has closed. A task being checked can be done
-// all the same.
+// Closed says that the window with pane has closed. A task being checked or reviewed
+// can be done all the same.
 func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	delete(js.handed, pane)
+	js.reviewerGone(pane, now)
 	for i := range js.tasks {
 		t := &js.tasks[i]
 		if t.Agent.Pane == pane {
-			if t.State != TaskChecking {
+			if !t.Awaiting() {
 				js.Stop(t.ID, "its agent's window was closed", now)
 			}
 			t.Agent.Pane = 0

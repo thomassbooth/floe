@@ -345,11 +345,11 @@ func TestCleanOutput(t *testing.T) {
 func TestAnAgentIsAwaitedUntilItHearsWhatCameOfItsTask(t *testing.T) {
 	js, api := checking(t, Retry{})
 	pane := api.Agent.Pane
-	if looked, awaited := js.Awaited()[pane]; !awaited || !looked {
+	if looked, awaited := js.Awaited()[pane]; !awaited || looked != TaskChecking {
 		t.Fatalf("while its task is checked: %v", js.Awaited())
 	}
 	js.checked(red)
-	if looked, awaited := js.Awaited()[pane]; !awaited || looked {
+	if looked, awaited := js.Awaited()[pane]; !awaited || looked != TaskWorking {
 		t.Fatalf("until it is told that the check failed: %v", js.Awaited())
 	}
 	js.ToldFailure(js.named("api"))

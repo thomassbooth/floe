@@ -99,7 +99,7 @@ first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the
 `message` it is blocked on. An agent whose last turn failed has the `status`
 `failed` and the reason as its `message`. One that rests while floe
-[checks its task](jobs.md#checks) has the `status` `working` and the `message` `checking`. Its `state` is `idle`, as it can take
+[checks its task](jobs.md#checks) has the `status` `working` and the `message` `checking`, or `reviewing` while another agent [reviews it](jobs.md#review). Its `state` is `idle`, as it can take
 another prompt, with `failed` set to true, which a subagent can have too. Where the
 agent tells floe what kind of failure it was, `failure` is `passing` (it is
 overloaded, or the network is down), `limited` (a usage limit is used up, until the
@@ -169,6 +169,11 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   `checking` until it passes. If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
   If the file says [what the task may change](jobs.md#what-a-task-may-change), floe looks at that first, and the task is `checking` then too.
   Its agent has the status `working` all the while, with `checking` as its message, and `floe agent wait` waits until that is over.
+- If the file gives the task a [`review`](jobs.md#review), the task is `reviewing` once its check has passed: floe opens
+  another agent in a checkout of what the task's branch has committed. That agent ends with `floe task pass`, or with
+  `floe task fail "PROBLEM" --run 'COMMAND'`, or `--script FILE` for a command of more lines. Both work only in the
+  window that floe opened for it. floe runs the command in a clean checkout, and only if it fails does the task go back
+  to its agent, as after a check that failed. The task's agent has `reviewing` as its message meanwhile.
 - A task of a job with a name whose agent's turn failed can be `retrying`: floe [asks the agent to go on](jobs.md#turns-that-fail)
   after a while. With `--json`, `retry_at` says when and `turn_failure` why. Its agent
   has the status `working` until then, and `failed` only once the task has stopped.
@@ -232,12 +237,18 @@ has a goal, each agent is told it along with its task.
 
 `floe job show` prints the [receipt](jobs.md#the-receipt) of a job: what floe itself knows came of it, from exit
 codes, what changed on disk and its own records. `floe job output JOB [CRITERION] [--before]`, or with `--task TASK`,
-prints all that a check printed when it last ran, and exits with 1 if floe has no run of it or kept nothing. With
+prints all that a check printed when it last ran, and exits with 1 if floe has no run of it or kept nothing.
+With `--task TASK --finding N` it prints that of the command of the Nth finding of the task's reviewers that counted. With
 `--json`, a criterion has `check_run` for its last run after the work and `before_run` for the one before it, and a
 task with a check `check_run`: when it `ended`, `took_ms`, whether it `passed`, its `exit_code`, or `how` it ended
 if it did not exit by itself, the file with its `output`, how many bytes it `printed`, and `cut` if the middle of
 those is not kept. A task also has how many paths it `changed` when floe last `looked` and when that was, how often it was `given_again` under its name with the `earlier_tries` that failed before, and how often floe found that
-it had changed what its job froze (`frozen_breaches`) or another job froze in its worktree (`others_breaches`), left its `touches` (`touches_breaches`) or made a link to a folder (`link_breaches`). `answers` are the
+it had changed what its job froze (`frozen_breaches`) or another job froze in its worktree (`others_breaches`), left its `touches` (`touches_breaches`) or made a link to a folder (`link_breaches`). A task with a [`review`](jobs.md#review) has the command as `review`, and `reviewed`: its `status`, which is `pending` before
+the first review has ended, `running`, `passed`, `found` if a finding counted and the task went back, `waived` if the task
+passed as none of the findings counted, or `missed` if it is done without a review, with `why`; the `commit` that was
+reviewed and when the last review `ended`; how many `reviews` there were and how many findings `counted` and were `dismissed`; how many paths its check left in no commit, which no reviewer saw (`check_left`); the window of the `reviewer`
+at work; and `findings`, the last that counted, each with its `problem`, `command`, `commit` and `run`, which is as
+`check_run`. A dropped task has `reviewed` too, without the reviewer. In `check_failure`, `review` is set if the command of a finding failed and not the task's check. `answers` are the
 questions that an agent answered in place of you, each with its `task`, its `asker`, who it was answered `by`, when,
 and the `question`, `options` and `answer` of each part, and `answers_lost` how many earlier ones are no longer kept. `dropped` are the
 tasks of the job that were dropped, each with its `status` then, its failed `tries` and the same counts of breaches, and `dropped_lost` how many earlier ones are no longer kept.
