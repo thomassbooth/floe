@@ -38,6 +38,10 @@ func (s *Session) Apply(cmd Command) (bool, error) {
 		return on(c.ID, s.TogglePin)
 	case RenameWindow:
 		return on(c.ID, func(id WindowID) bool { return s.RenameWindow(id, c.Name) })
+	case CyclePage:
+		return s.CyclePage(c.Delta), nil
+	case MoveToPage:
+		return s.MoveToPage(c.ID, c.Page)
 	case Tidy:
 		return s.Tidy(), nil
 	case RestoreMinimized:

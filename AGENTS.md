@@ -26,7 +26,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | Path | What |
 |---|---|
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
-| `internal/domain` | Sessions, windows, layout rules, and the commands and events. Imports only `observed`, for what hooks observed |
+| `internal/domain` | Sessions, their pages and windows, layout rules, and the commands and events. Imports only `observed`, for what hooks observed |
 | `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. `internal/service` turns it into the domain's `Agent`, which is what shows |
 | `internal/observed` | The words for what is observed of an agent: whose it is and what it says happened. All that the hooks, the wire and the domain know of floe's model of agents. Imports only `agent` |
 | `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. `service` keeps one and shows what comes of it |

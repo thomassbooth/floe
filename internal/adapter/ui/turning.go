@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/thomassbooth/floe/internal/domain"
+import (
+	"slices"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
 
 // turnFrom is for a window that the user leaves for another: what they type
 // before the layout says so is not for it.
@@ -28,7 +32,11 @@ func (m Model) takesFocusFrom(w domain.WindowView, cmd domain.Command) bool {
 		a, ok := m.nextAgent()
 		return ok && a.paneAt() != paneAt{on: m.view, pane: w.Pane}
 	case domain.RestoreMinimized:
-		return len(m.visible()) < len(m.snap.Windows)
+		return slices.ContainsFunc(m.snap.Windows, func(o domain.WindowView) bool { return o.Page == m.snap.Page && o.Minimized })
+	case domain.CyclePage:
+		return slices.ContainsFunc(m.snap.Windows, func(o domain.WindowView) bool { return o.Page != m.snap.Page })
+	case domain.MoveToPage:
+		return cmd.ID == 0 || cmd.ID == w.ID
 	case domain.NewWindow, domain.SplitWindow, domain.CloseWindow, domain.MinimizeWindow,
 		domain.CreateSession, domain.KillSession:
 		return true
@@ -39,7 +47,7 @@ func (m Model) takesFocusFrom(w domain.WindowView, cmd domain.Command) bool {
 func (m Model) visible() []domain.Placement {
 	var out []domain.Placement
 	for _, w := range m.snap.Windows {
-		if !w.Minimized {
+		if m.snap.Shows(w) {
 			out = append(out, domain.Placement{Window: w.ID, Frame: w.Frame})
 		}
 	}

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "sessions": [
+    {
+      "name": "work",
+      "area": {"X": 0, "Y": 0, "W": 80, "H": 23},
+      "windows": [
+        {
+          "id": 2,
+          "frame": {"X": 20, "Y": 5, "W": 40, "H": 11},
+          "spot": {"Left": {"At": 20, "Of": 80}, "Top": {"At": 5, "Of": 23}, "Right": {"At": 59, "Of": 80}, "Bottom": {"At": 15, "Of": 23}},
+          "minimized": true,
+          "name": "build",
+          "dir": "/tmp"
+        },
+        {
+          "id": 1,
+          "frame": {"X": 0, "Y": 0, "W": 41, "H": 23},
+          "spot": {"Left": {"At": 0, "Of": 80}, "Top": {"At": 0, "Of": 23}, "Right": {"At": 40, "Of": 80}, "Bottom": {"At": 22, "Of": 23}},
+          "dir": "/tmp"
+        },
+        {
+          "id": 4,
+          "frame": {"X": 40, "Y": 0, "W": 40, "H": 23},
+          "spot": {"Left": {"At": 40, "Of": 80}, "Top": {"At": 0, "Of": 23}, "Right": {"At": 79, "Of": 80}, "Bottom": {"At": 22, "Of": 23}},
+          "focused": true,
+          "dir": "/tmp"
+        }
+      ]
+    }
+  ]
+}

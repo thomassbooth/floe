@@ -16,6 +16,8 @@ type Window struct {
 	ID    WindowID
 	Pane  PaneID
 	Title string
+	// Page is the one page of the session that the window is on.
+	Page PageID
 	// Busy is set while the program keeps printing. Bell is set when it
 	// rang the bell while another window had focus; focusing clears it.
 	Busy, Bell bool
@@ -33,7 +35,8 @@ type Window struct {
 // Session is a named set of overlapping windows and their focus. Methods
 // take window zero to mean the focused one. The focused window is on top of
 // all but pinned ones. Minimized windows keep their frame but are skipped by
-// drawing, focus, tidying and splitting. A session holds no processes.
+// drawing, focus, tidying and splitting, and so are those on another page than
+// the current one. A session holds no processes.
 type Session struct {
 	id      SessionID
 	name    string
@@ -48,7 +51,10 @@ type Session struct {
 	history []WindowID
 	// minimized lists minimized windows, the most recently minimized last.
 	minimized []WindowID
+	// page is the current one, which has a window unless the session has none.
+	page PageID
 
+	lastPage   PageID
 	lastWindow WindowID
 	ending     bool
 }
@@ -63,6 +69,9 @@ func NewSession(id SessionID, name string) *Session {
 		stack:   NewStack(),
 		spots:   make(map[WindowID]Spot),
 		restore: make(map[WindowID]Spot),
+
+		page:     1,
+		lastPage: 1,
 	}
 }
 
@@ -94,7 +103,8 @@ func (s *Session) End() { s.ending = true }
 func (s *Session) Ending() bool { return s.ending }
 
 // OpenWindow adds and focuses a window showing pane, taking the dir half of
-// window from, or offset from it if too small to split, or the whole area.
+// window from, or offset from it if too small to split, or the whole area. It
+// goes on the page that from is on.
 func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane PaneID) (Window, error) {
 	if err := s.canOpen(pane); err != nil {
 		return Window{}, err
@@ -104,38 +114,52 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 		return Window{}, fmt.Errorf("open window: split %w", err)
 	}
 	if !ok {
-		return s.add(title, pane, s.area), nil
+		return s.add(title, pane, s.page, s.area), nil
 	}
 	was := s.spots[cur.ID]
 	f := was.in(s.area)
 	keep, open, ok := split(f, dir)
 	if !ok {
-		return s.add(title, pane, Rect{X: f.X + 2, Y: f.Y + 1, W: f.W, H: f.H}), nil
+		return s.add(title, pane, cur.Page, Rect{X: f.X + 2, Y: f.Y + 1, W: f.W, H: f.H}), nil
 	}
 	s.put(cur.ID, keep, was)
 	delete(s.restore, cur.ID)
-	return s.add(title, pane, open, was), nil
+	return s.add(title, pane, cur.Page, open, was), nil
 }
 
-// OpenAt adds and focuses a window showing pane at frame, kept on screen;
-// empty means half the area, centered. It steps down and right past windows
+// OpenAt adds and focuses a window on the current page showing pane at frame, kept on
+// screen; empty means half the area, centered. It steps down and right past windows
 // at exactly that spot so none hides another, nor will once restored.
 func (s *Session) OpenAt(title string, pane PaneID, frame Rect) (Window, error) {
 	if err := s.canOpen(pane); err != nil {
 		return Window{}, err
 	}
+	return s.openAt(title, pane, s.page, frame), nil
+}
+
+func (s *Session) openAt(title string, pane PaneID, page PageID, frame Rect) Window {
 	if frame.Empty() {
-		w, h := s.area.W/2, s.area.H/2
-		frame = Rect{X: s.area.X + (s.area.W-w)/2, Y: s.area.Y + (s.area.H-h)/2, W: w, H: h}
+		frame = s.centered()
 	}
-	frame = fit(frame, s.area)
+	return s.add(title, pane, page, s.stepPast(fit(frame, s.area), page))
+}
+
+// centered is half the area in each direction.
+func (s *Session) centered() Rect {
+	w, h := s.area.W/2, s.area.H/2
+	return Rect{X: s.area.X + (s.area.W-w)/2, Y: s.area.Y + (s.area.H-h)/2, W: w, H: h}
+}
+
+// stepPast steps frame down and right past the windows of a page that are at
+// exactly that spot.
+func (s *Session) stepPast(frame Rect, page PageID) Rect {
 	for range s.stack.Len() {
-		if !s.occupied(frame) {
+		if !s.occupied(frame, page) {
 			break
 		}
 		frame = fit(Rect{X: frame.X + 2, Y: frame.Y + 1, W: frame.W, H: frame.H}, s.area)
 	}
-	return s.add(title, pane, frame), nil
+	return frame
 }
 
 func (s *Session) canOpen(pane PaneID) error {
@@ -148,14 +172,16 @@ func (s *Session) canOpen(pane PaneID) error {
 	return nil
 }
 
-func (s *Session) add(title string, pane PaneID, frame Rect, from ...Spot) Window {
+func (s *Session) add(title string, pane PaneID, page PageID, frame Rect, from ...Spot) Window {
 	s.lastWindow++
-	w := &Window{ID: s.lastWindow, Pane: pane, Title: title}
+	w := &Window{ID: s.lastWindow, Pane: pane, Title: title, Page: page}
 	s.windows[w.ID] = w
 	s.panes[w.Pane] = w.ID
 	s.stack.Add(w.ID)
 	s.put(w.ID, fit(frame, s.area), from...)
 	s.touch(w.ID)
+	s.page = page
+	s.lastPage = max(s.lastPage, page)
 	return *w
 }
 
@@ -167,9 +193,9 @@ func (s *Session) put(id WindowID, frame Rect, from ...Spot) bool {
 	return !had || old.in(s.area) != frame
 }
 
-func (s *Session) occupied(frame Rect) bool {
-	for id := range s.windows {
-		if f, _ := s.frame(id); f == frame {
+func (s *Session) occupied(frame Rect, page PageID) bool {
+	for id, w := range s.windows {
+		if f, _ := s.frame(id); w.Page == page && f == frame {
 			return true
 		}
 	}
@@ -177,7 +203,8 @@ func (s *Session) occupied(frame Rect) bool {
 }
 
 // CloseWindow removes a window. Neighbors lining up with it exactly take its
-// space, undoing the split. Focus returns to the previous window.
+// space, undoing the split. Focus returns to the previous window. If it was the
+// last of the current page, that is one on another page.
 func (s *Session) CloseWindow(id WindowID) error {
 	w, ok := s.windows[id]
 	if !ok {
@@ -191,24 +218,23 @@ func (s *Session) CloseWindow(id WindowID) error {
 	delete(s.restore, id)
 	s.history = slices.DeleteFunc(s.history, func(h WindowID) bool { return h == id })
 	if s.isMinimized(id) {
+		// It gave up no space on screen.
 		s.minimized = slices.DeleteFunc(s.minimized, func(m WindowID) bool { return m == id })
-		return nil // it gave up no space on screen
+	} else {
+		s.absorb(gone, w.Page)
 	}
-	s.absorb(gone)
-	if cur, ok := s.focused(); ok {
-		s.stack.Raise(cur)
-	}
+	s.settle()
 	return nil
 }
 
-// absorb gives gone's space to the windows that exactly tile one of its
-// sides, preferring the side with the most recently focused window.
-func (s *Session) absorb(was Spot) {
+// absorb gives gone's space to the windows of its page that exactly tile one of
+// its sides, preferring the side with the most recently focused window.
+func (s *Session) absorb(was Spot, page PageID) {
 	gone := was.in(s.area)
 	var best []WindowID
 	bestRank := -1
 	for _, side := range []Direction{Left, Right, Up, Down} {
-		group, ok := s.coveringSide(gone, side)
+		group, ok := s.coveringSide(gone, side, page)
 		if !ok {
 			continue
 		}
@@ -227,15 +253,15 @@ func (s *Session) absorb(was Spot) {
 	}
 }
 
-// coveringSide returns the windows touching side of gone whose spans tile
+// coveringSide returns the windows of a page touching side of gone whose spans tile
 // that side exactly.
-func (s *Session) coveringSide(gone Rect, side Direction) ([]WindowID, bool) {
+func (s *Session) coveringSide(gone Rect, side Direction, page PageID) ([]WindowID, bool) {
 	type span struct {
 		id         WindowID
 		start, end int
 	}
 	var spans []span
-	for _, id := range s.visible() {
+	for _, id := range s.visible(page) {
 		if s.windows[id].Pinned {
 			continue // it was placed by hand, so it keeps its size
 		}
@@ -300,18 +326,19 @@ func (s *Session) WindowForPane(p PaneID) (Window, bool) {
 // Snapshot returns the session's state for drawing.
 func (s *Session) Snapshot() Snapshot {
 	focus, _ := s.focused()
-	placements := s.placements()
+	placements := s.placements(s.page)
 	snap := Snapshot{
 		Session: s.id,
 		Name:    s.name,
 		Area:    s.area,
 		Focused: focus,
+		Page:    s.page,
 		Windows: make([]WindowView, 0, len(s.windows)),
 	}
-	// Minimized windows come first, behind every window drawn.
-	hidden := make([]Placement, 0, len(s.minimized))
+	// Windows that are not drawn come first, behind every one that is.
+	hidden := make([]Placement, 0, len(s.windows)-len(placements))
 	for _, id := range s.stack.IDs() {
-		if s.isMinimized(id) {
+		if s.isMinimized(id) || s.windows[id].Page != s.page {
 			f, _ := s.frame(id)
 			hidden = append(hidden, Placement{Window: id, Frame: f})
 		}
@@ -328,6 +355,7 @@ func (s *Session) Snapshot() Snapshot {
 			Pane:      w.Pane,
 			Title:     w.Title,
 			Name:      w.Name,
+			Page:      w.Page,
 			Busy:      w.Busy,
 			Bell:      w.Bell,
 			Frame:     p.Frame,
@@ -343,9 +371,9 @@ func (s *Session) Snapshot() Snapshot {
 	return snap
 }
 
-// placements returns every window shown, fitted to the area, back to front.
-func (s *Session) placements() []Placement {
-	ids := s.visible()
+// placements returns the windows a page shows, fitted to the area, back to front.
+func (s *Session) placements(page PageID) []Placement {
+	ids := s.visible(page)
 	out := make([]Placement, len(ids))
 	for i, id := range ids {
 		f, _ := s.frame(id)
@@ -383,23 +411,28 @@ func (s *Session) Target(id WindowID) (w Window, ok bool, err error) {
 	return w, true, nil
 }
 
-// focused returns the most recently focused window still shown.
-func (s *Session) focused() (WindowID, bool) {
+// focused returns the most recently focused window that the current page shows.
+func (s *Session) focused() (WindowID, bool) { return s.focusedOn(s.page) }
+
+func (s *Session) focusedOn(page PageID) (WindowID, bool) {
 	for i := len(s.history) - 1; i >= 0; i-- {
-		if id := s.history[i]; !s.isMinimized(id) {
+		if id := s.history[i]; s.windows[id].Page == page && !s.isMinimized(id) {
 			return id, true
 		}
 	}
 	return 0, false
 }
 
-// visible returns the windows not minimized, back to front, floating ones last.
-func (s *Session) visible() []WindowID {
+// visible returns the windows of a page that are not minimized, back to front,
+// floating ones last.
+func (s *Session) visible(page PageID) []WindowID {
 	var below, above []WindowID
-	for _, id := range slices.DeleteFunc(s.stack.IDs(), s.isMinimized) {
-		if s.floats(id) {
+	for _, id := range s.stack.IDs() {
+		switch {
+		case s.windows[id].Page != page || s.isMinimized(id):
+		case s.floats(id):
 			above = append(above, id)
-		} else {
+		default:
 			below = append(below, id)
 		}
 	}

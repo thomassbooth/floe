@@ -61,7 +61,7 @@ func farApart(a, b domain.Rect) bool {
 }
 
 // setLayout animates only real layout changes. Windows follow the mouse
-// while dragged, and jump when the terminal or the session changes.
+// while dragged, and jump when the terminal, the session or the page changes.
 func (m *Model) setLayout(next domain.Snapshot) tea.Cmd {
 	m.layout = next
 	// The first or last agent brings or takes the sidebar; the screen keeps
@@ -80,24 +80,24 @@ func (m *Model) showLayout() tea.Cmd {
 	next := m.snap
 	_, dragging := m.windowDrag()
 	if !m.animate || dragging || len(prev.Windows) == 0 ||
-		prev.Session != next.Session || prev.Area != next.Area {
+		prev.Session != next.Session || prev.Page != next.Page || prev.Area != next.Area {
 		m.anim = nil
 		return nil
 	}
 
 	// A change that only redraws or nudges leaves a running animation
 	// alone: restarting it would hold windows back each time a busy program
-	// updates its title. Minimized windows are left out, so one coming back
+	// updates its title. Windows not on screen are left out, so one coming back
 	// grows into place like a new window.
 	targets := make(map[domain.WindowID]domain.Rect, len(prev.Windows))
 	for _, w := range prev.Windows {
-		if !w.Minimized {
+		if prev.Shows(w) {
 			targets[w.ID] = w.Frame
 		}
 	}
 	moved := false
 	for _, w := range next.Windows {
-		if w.Minimized {
+		if !next.Shows(w) {
 			continue
 		}
 		if t, ok := targets[w.ID]; !ok || farApart(t, w.Frame) {
@@ -113,7 +113,7 @@ func (m *Model) showLayout() tea.Cmd {
 	// is running.
 	from := make(map[domain.WindowID]domain.Rect, len(next.Windows))
 	for _, w := range prev.Windows {
-		if !w.Minimized {
+		if prev.Shows(w) {
 			from[w.ID] = m.drawnFrame(w)
 		}
 	}

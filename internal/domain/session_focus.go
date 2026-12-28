@@ -40,7 +40,8 @@ func (s *Session) Focused() (Window, bool) {
 	return *s.windows[id], true
 }
 
-// Focus focuses and raises a window, restoring it if minimized.
+// Focus focuses and raises a window, restoring it if minimized. The page it is on
+// becomes the current one.
 func (s *Session) Focus(id WindowID) bool {
 	id, ok := s.pick(id)
 	if !ok {
@@ -53,26 +54,40 @@ func (s *Session) Focus(id WindowID) bool {
 	cleared := w.Bell || w.Agent.Unseen
 	w.Bell = false
 	w.Agent.Unseen = false
-	if cur, _ := s.focused(); cur == id {
-		return raised || cleared
-	}
+	cur, _ := s.focused()
+	s.page = w.Page
 	s.touch(id)
+	return cur != id || raised || cleared
+}
+
+// Background puts a window opened without taking focus just behind the one that
+// comes first on its page, and makes it the last that focus falls back to. The
+// session shows page again, and prev has focus, both as before the window opened.
+// Zero for prev means that nothing had focus, and then a window on that same page
+// keeps it.
+func (s *Session) Background(id, prev WindowID, page PageID) bool {
+	w, ok := s.windows[id]
+	if _, okPrev := s.windows[prev]; !ok || id == prev || prev != 0 && !okPrev {
+		return false
+	}
+	if !s.hasPage(page) || prev == 0 && w.Page == page {
+		return false
+	}
+	s.recedes(id)
+	s.page = page
+	if prev != 0 {
+		s.touch(prev)
+	}
+	if first, ok := s.focusedOn(w.Page); ok {
+		s.stack.Lower(id, first)
+	}
 	return true
 }
 
-// Background puts a window opened without taking focus just behind prev,
-// refocuses prev, and makes the window the last that focus falls back to.
-func (s *Session) Background(id, prev WindowID) bool {
-	_, okID := s.windows[id]
-	_, okPrev := s.windows[prev]
-	if !okID || !okPrev || id == prev {
-		return false
-	}
+// recedes makes a window the last that focus falls back to.
+func (s *Session) recedes(id WindowID) {
 	s.history = slices.DeleteFunc(s.history, func(h WindowID) bool { return h == id })
 	s.history = append([]WindowID{id}, s.history...)
-	s.touch(prev)
-	s.stack.Lower(id, prev)
-	return true
 }
 
 // Minimize hides a window, leaving its program running, and focuses the
@@ -89,27 +104,33 @@ func (s *Session) Minimize(id WindowID) bool {
 	return true
 }
 
-// StartMinimized hides a window just opened, giving focus back to the one that
-// had it. Those the user minimized are restored before it.
-func (s *Session) StartMinimized(id WindowID) bool {
+// StartMinimized hides a window just opened, showing page again, as before it
+// opened, and giving focus back to the one that had it. Those the user minimized
+// are restored before it.
+func (s *Session) StartMinimized(id WindowID, page PageID) bool {
 	if _, ok := s.windows[id]; !ok || s.isMinimized(id) {
 		return false
 	}
-	s.history = slices.DeleteFunc(s.history, func(h WindowID) bool { return h == id })
-	s.history = append([]WindowID{id}, s.history...)
+	s.recedes(id)
 	s.minimized = append([]WindowID{id}, s.minimized...)
+	if s.hasPage(page) {
+		s.page = page
+	}
 	if cur, ok := s.focused(); ok {
 		s.stack.Raise(cur)
 	}
 	return true
 }
 
-// RestoreMinimized shows and focuses the most recently minimized window.
+// RestoreMinimized shows and focuses the most recently minimized window of the
+// current page.
 func (s *Session) RestoreMinimized() bool {
-	if len(s.minimized) == 0 {
-		return false
+	for _, id := range slices.Backward(s.minimized) {
+		if s.windows[id].Page == s.page {
+			return s.Focus(id)
+		}
 	}
-	return s.Focus(s.minimized[len(s.minimized)-1])
+	return false
 }
 
 // TogglePin toggles keeping a window above unpinned ones.
@@ -160,20 +181,21 @@ func (s *Session) FocusDirection(from WindowID, dir Direction) bool {
 	if !ok {
 		return false
 	}
-	next, ok := Neighbor(s.placements(), from, dir, s.recency)
+	next, ok := Neighbor(s.placements(s.windows[from].Page), from, dir, s.recency)
 	if !ok {
 		return false
 	}
 	return s.Focus(next)
 }
 
-// CycleFocus moves focus delta windows along in window order, wrapping around.
+// CycleFocus moves focus delta windows along the current page in window order,
+// wrapping around.
 func (s *Session) CycleFocus(delta int) bool {
 	cur, ok := s.focused()
 	if !ok {
 		return false
 	}
-	ids := slices.Sorted(slices.Values(s.visible()))
+	ids := slices.Sorted(slices.Values(s.visible(s.page)))
 	i := slices.Index(ids, cur)
 	n := len(ids)
 	return s.Focus(ids[((i+delta)%n+n)%n])

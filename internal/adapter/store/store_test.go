@@ -23,9 +23,10 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 		{
 			Name: "work",
 			Area: domain.Rect{W: 80, H: 23},
+			Page: 3,
 			Windows: []domain.SavedWindow{
 				{ID: 2, Frame: domain.Rect{X: 40, W: 40, H: 23}, Minimized: true, Pinned: true, Name: "build", Dir: "/tmp", Conversation: domain.Conversation{Kind: "claude", ID: "c1"}, Leader: domain.SavedPlace{Session: "main", Window: 1}},
-				{ID: 1, Frame: domain.Rect{W: 40, H: 23}, Restore: domain.Rect{X: 5, Y: 5, W: 20, H: 8}, Focused: true,
+				{ID: 1, Page: 3, Frame: domain.Rect{W: 40, H: 23}, Restore: domain.Rect{X: 5, Y: 5, W: 20, H: 8}, Focused: true,
 					Spot:        domain.Spot{Left: domain.Edge{At: 1, Of: 100}, Top: domain.Edge{At: 2, Of: 30}, Right: domain.Edge{At: 3, Of: 101}, Bottom: domain.Edge{At: 4, Of: 31}},
 					RestoreSpot: domain.Spot{Left: domain.Edge{At: 5, Of: 102}, Top: domain.Edge{At: 6, Of: 32}, Right: domain.Edge{At: 7, Of: 103}, Bottom: domain.Edge{At: 8, Of: 33}}},
 			},
@@ -43,6 +44,27 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got[0], saved[0]) || got[1].Name != "empty" || len(got[1].Windows) != 0 {
 		t.Fatalf("got %+v\nwant %+v", got, saved)
+	}
+}
+
+func TestSessionsSavedBeforeThereWerePagesOpenAsOnePage(t *testing.T) {
+	f := New(filepath.Join("testdata", "sessions-before-pages.json"))
+	saved, err := f.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := domain.NewServer().RestoreSession(saved[0], "sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := sess.Snapshot()
+	if len(snap.Windows) != 3 || snap.Focused != 4 {
+		t.Fatalf("restored %+v", snap)
+	}
+	for _, w := range snap.Windows {
+		if w.Page != snap.Page || w.Minimized != (w.ID == 2) || snap.Shows(w) == w.Minimized {
+			t.Errorf("window %d is on page %d of a session on page %d, minimized %v", w.ID, w.Page, snap.Page, w.Minimized)
+		}
 	}
 }
 

@@ -99,7 +99,7 @@ func (m Model) targetAt(x, y int) (target, bool) {
 func (m Model) titleBelow(above domain.WindowView, x, y int) (domain.WindowView, bool) {
 	for i := len(m.snap.Windows) - 1; i >= 0; i-- {
 		w := m.snap.Windows[i]
-		if w.Minimized || w.ID == above.ID || !w.Frame.Contains(x, y) {
+		if !m.snap.Shows(w) || w.ID == above.ID || !w.Frame.Contains(x, y) {
 			continue
 		}
 		if w.Frame.Y != y {

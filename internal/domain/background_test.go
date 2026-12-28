@@ -12,7 +12,7 @@ func TestSessionBackgroundKeepsFocusOnTheWindowThatHadIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.Background(w.ID, 1) {
+	if !s.Background(w.ID, 1, 1) {
 		t.Fatal("backgrounding a new window should change the session")
 	}
 	if got := focusedID(t, s); got != 1 {
@@ -29,7 +29,7 @@ func TestSessionBackgroundKeepsFocusOnTheWindowThatHadIt(t *testing.T) {
 	if got := focusedID(t, s); got != 2 {
 		t.Fatalf("after closing 1, focus = %d, want 2", got)
 	}
-	if s.Background(3, 3) || s.Background(3, 99) || s.Background(99, 2) {
+	if s.Background(3, 3, 1) || s.Background(3, 99, 1) || s.Background(99, 2, 1) {
 		t.Fatal("backgrounding needs two different windows that exist")
 	}
 }
@@ -73,14 +73,14 @@ func TestSessionStartMinimizedLeavesTheScreenAsItWas(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !s.StartMinimized(w.ID) || s.StartMinimized(w.ID) {
+		if !s.StartMinimized(w.ID, 1) || s.StartMinimized(w.ID, 1) {
 			t.Fatalf("window %d should be minimized once", w.ID)
 		}
 		if got := focusedID(t, s); got != 2 {
 			t.Fatalf("focus went to %d, want 2", got)
 		}
 	}
-	if s.StartMinimized(99) {
+	if s.StartMinimized(99, 1) {
 		t.Fatal("there is no window 99")
 	}
 	a, _ := s.frame(3)

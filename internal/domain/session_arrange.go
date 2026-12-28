@@ -111,10 +111,13 @@ func (s *Session) Snap(id WindowID, zone Zone) bool {
 	return s.snapTo(id, zone.Rect(s.area))
 }
 
-// Tidy snaps every unpinned window into Tile's layout, each to the nearest
-// free spot so a rough arrangement keeps its shape.
-func (s *Session) Tidy() bool {
-	ids := slices.DeleteFunc(s.visible(), func(id WindowID) bool { return s.windows[id].Pinned })
+// Tidy is TidyPage for the current page.
+func (s *Session) Tidy() bool { return s.TidyPage(s.page) }
+
+// TidyPage snaps every unpinned window that a page shows into Tile's layout, each
+// to the nearest free spot so a rough arrangement keeps its shape.
+func (s *Session) TidyPage(page PageID) bool {
+	ids := slices.DeleteFunc(s.visible(page), func(id WindowID) bool { return s.windows[id].Pinned })
 	spots := Tile(len(ids), s.area)
 
 	type pair struct {

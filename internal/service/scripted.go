@@ -118,6 +118,9 @@ func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
 	case domain.MoveWindow:
 		fill(&c.ID)
 		return c, nil
+	case domain.MoveToPage:
+		fill(&c.ID)
+		return c, nil
 	case domain.TogglePin:
 		fill(&c.ID)
 		return c, nil
@@ -151,7 +154,7 @@ func aim(cmd domain.Command, win domain.WindowID) (domain.Command, error) {
 		}
 		return c, nil
 	case domain.RenameSession, domain.KillSession, domain.NewWindow,
-		domain.CycleFocus, domain.PlaceWindow,
+		domain.CycleFocus, domain.CyclePage, domain.PlaceWindow,
 		domain.ResizeWindowEdge, domain.SnapWindow, domain.Tidy,
 		domain.RestoreMinimized:
 		return c, nil
@@ -172,7 +175,8 @@ func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (dom
 			return domain.WindowInfo{}, err
 		}
 	}
-	prev, hadFocus := sess.Focused()
+	prev, _ := sess.Focused()
+	page := sess.Page()
 	win, err := s.windows.create(sess, c)
 	if err != nil {
 		return domain.WindowInfo{}, err
@@ -185,9 +189,9 @@ func (s *Service) createWindow(sess *domain.Session, c domain.CreateWindow) (dom
 	}
 	switch {
 	case c.Minimized:
-		sess.StartMinimized(win.ID)
-	case c.Background && hadFocus:
-		sess.Background(win.ID, prev.ID)
+		sess.StartMinimized(win.ID, page)
+	case c.Background:
+		sess.Background(win.ID, prev.ID, page)
 	}
 	s.markDirty(sess.ID())
 	for _, w := range s.server.Windows() {

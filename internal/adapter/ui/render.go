@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,7 +36,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 
 	var cursor *tea.Cursor
 	for _, w := range m.snap.Windows {
-		if w.Minimized {
+		if !m.snap.Shows(w) {
 			continue
 		}
 		w = m.drawnView(w)
@@ -219,7 +220,7 @@ const minimizeButton = "−"
 // border of w.
 func (m Model) sharesBottom(w domain.WindowView) bool {
 	for _, v := range m.snap.Windows {
-		if v.Minimized || v.ID == w.ID {
+		if !m.snap.Shows(v) || v.ID == w.ID {
 			continue
 		}
 		f := m.drawnView(v).Frame
@@ -326,13 +327,9 @@ func windowLabel(w domain.WindowView) string {
 	return fmt.Sprintf("%d %s", w.ID, windowName(w))
 }
 
+// allMinimized is about the page on screen, which has a window if any does.
 func (m Model) allMinimized() bool {
-	for _, w := range m.snap.Windows {
-		if !w.Minimized {
-			return false
-		}
-	}
-	return len(m.snap.Windows) > 0
+	return len(m.snap.Windows) > 0 && !slices.ContainsFunc(m.snap.Windows, m.snap.Shows)
 }
 
 func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
