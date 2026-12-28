@@ -140,14 +140,19 @@ func TestTheNumbersStayWhereTheyAreWhenThePrefixIsPressed(t *testing.T) {
 	}
 }
 
-func TestThePageOnScreenComesFirstInTheBar(t *testing.T) {
+func TestPagesKeepTheirOrderInTheBarWhicheverIsOnScreen(t *testing.T) {
 	t.Parallel()
 	s := fourteen()
 	s.Page, s.Focused = 2, 3
 	s.Windows[0].Focused, s.Windows[2].Focused = false, true
 	c := barClient(t, s, 160)
-	if got := c.bar(); !strings.HasPrefix(got, "  shop   3  4  5  6  7  8  │  1 2 9 10 13 14  │  11 12  ") {
+	if got := c.bar(); !strings.HasPrefix(got, "  shop   1 2 9 10 13 14  │  3  4  5  6  7  8  │  11 12  ") {
 		t.Errorf("bar %q", got)
+	}
+	c.backend.applied = nil
+	c.press(cellOf(t, c.screen(), c.m.statusBarRow(), "1 2 9")+1, c.m.statusBarRow(), 0)
+	if got := c.backend.applied; len(got) != 1 || got[0] != (domain.CyclePage{Delta: -1}) {
+		t.Errorf("a click on the page before: sent %v", got)
 	}
 }
 
