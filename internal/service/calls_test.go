@@ -431,7 +431,7 @@ func TestALeaderThatIsGoneOrNeverBeginsDoesNotHideThatItsJobIsDone(t *testing.T)
 	})
 }
 
-func TestALeaderBelowALeaderDoesNotCallForItsJob(t *testing.T) {
+func TestALeaderBelowALeaderCallsForItsOwnJob(t *testing.T) {
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "part", Prompt: "do it", From: 1})
 	h.types(2, 1, "do it")
@@ -450,7 +450,7 @@ func TestALeaderBelowALeaderDoesNotCallForItsJob(t *testing.T) {
 	h.finishes(c, api)
 	h.takes(2, 2, "are done, 1 of 1", "All is done.")
 	h.pass(c, time.Minute)
-	user.want("for the inner one, of which its own leader hears")
+	user.want("for the inner one, of which the other leader does not hear", "2 job done")
 }
 
 func TestALeaderDoesNotHideWhatIsStuckOrFailed(t *testing.T) {

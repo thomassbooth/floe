@@ -169,12 +169,6 @@ func (s *callService) prompts(c domain.PromptAgent) beginner {
 	return byCommand
 }
 
-// worksBelow reports whether the agent in a pane works for a leader that is there.
-func (s *callService) worksBelow(pane domain.PaneID) bool {
-	w, _ := s.server.WindowOfPane(pane)
-	return w.Leader != 0 && !s.tasks.questions.gone(w.Leader)
-}
-
 // ofRest says what the rest of the agent in a pane calls the user for, or that it does not.
 func (s *callService) ofRest(pane domain.PaneID) (call domain.Call, hushed bool) {
 	asks := domain.AsksAtEnd(s.words(pane))
@@ -182,7 +176,7 @@ func (s *callService) ofRest(pane domain.PaneID) (call domain.Call, hushed bool)
 	job, leads := s.led(pane)
 	if !interrupted {
 		// Also in a turn of the user's, as there is to be one call and not two.
-		if j, ok := s.reported(pane); ok && !s.worksBelow(pane) {
+		if j, ok := s.reported(pane); ok {
 			return j.CallFor(domain.CallJobDone, true), false
 		}
 	}

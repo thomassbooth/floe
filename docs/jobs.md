@@ -120,7 +120,7 @@ When you type to an agent of a job, or to its leader, floe calls you as that tur
 draft that you left there, which floe sends along with its own text. Once an agent's task is over, or a leader has reported
 that its job is done, floe calls you for what they do later as for any agent.
 
-A leader that itself works for another leader does not call you as its job is done. Tasks that an agent
+Tasks that an agent
 [gave by hand](scripting.md#jobs-and-tasks) count as one job. Each task that you gave by hand calls you by itself as it is done.
 
 ### Applying it again
