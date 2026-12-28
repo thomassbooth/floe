@@ -89,15 +89,13 @@ func (s *jobService) restore(saved []domain.Job) {
 		for k := range saved[i].Tasks {
 			agent := &saved[i].Tasks[k].Agent
 			agent.Pane = panes[place{agent.Session, agent.Window}]
-			// The checkout that a reviewer worked in is gone, and its review begins anew.
-			for _, reviewer := range []domain.Party{saved[i].Tasks[k].Round.Reviewer, saved[i].Tasks[k].Finder} {
-				if pane := panes[place{reviewer.Session, reviewer.Window}]; pane != 0 && reviewer.Session != "" {
-					s.host.Kill(pane)
-				}
-			}
 		}
 	}
-	s.jobs.Restore(saved, s.now())
+	for _, reviewer := range s.jobs.Restore(saved, s.now()) {
+		if pane := panes[place{reviewer.Session, reviewer.Window}]; pane != 0 {
+			s.host.Kill(pane)
+		}
+	}
 	s.changed = true
 }
 
@@ -126,15 +124,9 @@ func (s *jobService) list() []domain.Job {
 func (s *jobService) shown(jobs ...domain.Job) []domain.Job {
 	for _, j := range jobs {
 		for i := range j.Tasks {
-			t := &j.Tasks[i]
-			w, ok := s.server.WindowOfPane(t.Agent.Pane)
-			// One that waits cannot start either while its agent asks something, unless
-			// that is about the task it works on now.
-			stalls := ok && (t.State == domain.TaskWorking ||
-				t.State == domain.TaskWaiting && !s.jobs.Working(w.Pane))
-			t.NeedsYou = stalls && w.Agent.AsksUser()
-			t.AsksLeader = stalls && w.Agent.AsksLeader
-			t.Quiet = stalls && w.Agent.State == domain.AgentQuiet
+			// Without a window there is no agent either.
+			w, _ := s.server.WindowOfPane(j.Tasks[i].Agent.Pane)
+			j.Tasks[i] = s.jobs.Shown(j.Tasks[i], w.Agent)
 		}
 	}
 	return jobs
@@ -266,7 +258,7 @@ func (s *jobService) answerEnded(w jobWait, now bool) bool {
 	case !now && !t.Ended():
 		return false
 	}
-	s.heard(w, t)
+	s.changed = s.jobs.Reported(t, w.from) || s.changed
 	w.reply(s.aboutTask(t))
 	return true
 }
@@ -302,24 +294,10 @@ func (s *jobService) answerJob(w jobWait, now bool) bool {
 		return false
 	case !now:
 		// Only whoever waited is shown the reports of all tasks.
-		for _, t := range j.Tasks {
-			s.heard(w, t)
-		}
-		if w.from != 0 && w.from == j.Leader.Pane {
-			s.jobs.Tell(j)
-			s.changed = true
-		}
+		s.changed = s.jobs.ReportedAll(j, w.from) || s.changed
 	}
 	w.reply(domain.Result{Jobs: s.shown(j)})
 	return true
-}
-
-// heard notes that the leader has been told what came of a task, if it is who asked.
-func (s *jobService) heard(w jobWait, t domain.Task) {
-	if t.Ended() && !t.Heard && w.from != 0 && w.from == s.jobs.Leader(t).Pane {
-		s.jobs.Hear(t.ID, t.Since)
-		s.changed = true
-	}
 }
 
 func (s *jobService) unfollow(client domain.ClientID) {

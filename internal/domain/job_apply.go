@@ -136,6 +136,21 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	return plan, nil
 }
 
+// Handing refuses a plan that changes a task which floe is typing to its agent at this moment.
+// typing says whether it types something for the agent in a pane.
+func (js *Jobs) Handing(plan JobPlan, typing func(PaneID) bool) error {
+	j := js.job(plan.Job)
+	if j == nil {
+		return nil
+	}
+	for _, t := range j.Tasks {
+		if t.State == TaskWaiting && typing(t.Agent.Pane) && slices.Contains(plan.Changed, t.Name) {
+			return fmt.Errorf("floe is just handing the task %q to its agent, so it cannot change any more", t.Name)
+		}
+	}
+	return nil
+}
+
 // firstPlan is what it takes to begin a job from a spec.
 func firstPlan(spec JobSpec, from Party, lead bool) JobPlan {
 	plan := JobPlan{Leader: !lead && len(spec.Leader) > 0}

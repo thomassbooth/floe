@@ -257,3 +257,87 @@ func TestNothingIsLeftToDoOnceItIsDone(t *testing.T) {
 	js.Stop(api.ID, "it was dropped", js.tick())
 	wants(t, js.Unsaid(msg, NotTheSame))
 }
+
+func TestHowATaskShows(t *testing.T) {
+	t.Parallel()
+	asks, asksLeader := Agent{Kind: "k", State: AgentBlocked}, Agent{Kind: "k", State: AgentBlocked, AsksLeader: true}
+	quiet := Agent{Kind: "k", State: AgentQuiet}
+	for name, tc := range map[string]struct {
+		state TaskState
+		// busy is set if the agent works on another task.
+		busy bool
+		a    Agent
+		want string
+	}{
+		"works and asks the user":        {TaskWorking, false, asks, "needs you"},
+		"works and asks its leader":      {TaskWorking, false, asksLeader, "asks leader"},
+		"works and is quiet":             {TaskWorking, false, quiet, "quiet"},
+		"works":                          {TaskWorking, false, Agent{Kind: "k", State: AgentWorking}, "working"},
+		"works in a window that closed":  {TaskWorking, false, Agent{}, "working"},
+		"waits for one that asks":        {TaskWaiting, false, asks, "needs you"},
+		"waits for one that asks leader": {TaskWaiting, false, asksLeader, "asks leader"},
+		"waits for one that is quiet":    {TaskWaiting, false, quiet, "quiet"},
+		"waits for one asked of another": {TaskWaiting, true, asks, "waiting"},
+		"waits for one quiet at another": {TaskWaiting, true, quiet, "waiting"},
+		"is checked":                     {TaskChecking, false, asks, "checking"},
+		"is reviewed":                    {TaskReviewing, false, quiet, "reviewing"},
+		"is stuck":                       {TaskStuck, false, asks, "stuck"},
+		"is done":                        {TaskDone, false, asks, "done"},
+	} {
+		js := newJobsAt(t)
+		if tc.busy {
+			js.Begin(js.give("other", server, "").ID, js.tick())
+		}
+		// What was worked out before does not stay.
+		task := Task{Agent: server, State: tc.state, NeedsYou: true, AsksLeader: true, Quiet: true}
+		got := js.Shown(task, tc.a)
+		if got.Status() != tc.want {
+			t.Errorf("one that %s shows as %q, want %q", name, got.Status(), tc.want)
+		}
+		if set := got.NeedsYou || got.AsksLeader || got.Quiet; set != (tc.want != tc.state.String()) {
+			t.Errorf("one that %s: got %+v", name, got)
+		}
+	}
+}
+
+func TestWhoeverIsShownAReportHasHeardOnlyAsTheLeader(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		to    PaneID
+		state TaskState
+		heard bool
+		// task and job are whether hearing of either is new.
+		task, job bool
+	}{
+		"its leader":                    {lead.Pane, TaskDone, false, true, true},
+		"its leader, that it is stuck":  {lead.Pane, TaskStuck, false, true, true},
+		"its leader, before it ends":    {lead.Pane, TaskWorking, false, false, true},
+		"its leader, who heard already": {lead.Pane, TaskDone, true, false, true},
+		"another agent":                 {css.Pane, TaskDone, false, false, false},
+		"the user":                      {0, TaskDone, false, false, false},
+	} {
+		begin := func() (*jobsAt, Job) {
+			js := newJobsAt(t)
+			js.jobs = []*Job{{ID: 1, Name: "x", Leader: lead, Tasks: []Task{{ID: 1, Name: "api", Job: 1, Agent: server, State: tc.state, Since: taskT0, Heard: tc.heard}}}}
+			return js, js.List()[0]
+		}
+		js, j := begin()
+		if got := js.Reported(j.Tasks[0], tc.to); got != tc.task || js.named("api").Heard != (tc.heard || tc.task) {
+			t.Errorf("%s, of the task: %v, and it is %+v", name, got, js.named("api"))
+		}
+		js, j = begin()
+		if got := js.ReportedAll(j, tc.to); got != tc.job || js.named("api").Heard != (tc.heard || tc.task) {
+			t.Errorf("%s, of the job: %v, and its task is %+v", name, got, js.named("api"))
+		}
+		if told := js.List()[0].Told; told != (tc.job && j.Over()) {
+			t.Errorf("%s: the job is told: %v", name, told)
+		}
+	}
+	// A job whose leader's window has closed is led from no pane, as the user asks from none.
+	js := newJobsAt(t)
+	gone := Party{Name: "export", Session: "work", Window: 1}
+	js.jobs = []*Job{{ID: 1, Leader: gone, Tasks: []Task{{ID: 1, Job: 1, State: TaskDone}}}}
+	if j := js.List()[0]; js.Reported(j.Tasks[0], 0) || js.ReportedAll(j, 0) {
+		t.Error("the user passed for a leader that is gone")
+	}
+}

@@ -641,3 +641,34 @@ func TestATaskThatNoFindingHoldsGoesToAnyAgent(t *testing.T) {
 		t.Errorf("got %+v", again)
 	}
 }
+
+func TestATaskThatIsJustHandedOutCannotChange(t *testing.T) {
+	t.Parallel()
+	const refused = `floe is just handing the task "button" to its agent, so it cannot change any more`
+	for name, tc := range map[string]struct {
+		changed []string
+		// begun is set if the task has begun, and to is what floe types to.
+		begun bool
+		to    string
+		want  string
+	}{
+		"typed to its agent":            {[]string{"button"}, false, "button", refused},
+		"typed to another agent":        {[]string{"button"}, false, "api", ""},
+		"typed, and another changes":    {[]string{"api"}, false, "button", ""},
+		"typed something once it began": {[]string{"button"}, true, "button", ""},
+	} {
+		js := newJobsAt(t)
+		j := js.applies(export(), Party{}, false)
+		panes := map[string]PaneID{"button": j.Tasks[0].Agent.Pane, "api": j.Tasks[1].Agent.Pane}
+		if tc.begun {
+			js.Begin(js.named("button").ID, js.tick())
+		}
+		err := js.Handing(JobPlan{Job: j.ID, Changed: tc.changed}, func(pane PaneID) bool { return pane == panes[tc.to] })
+		if got := fmt.Sprint(err); err == nil && tc.want != "" || err != nil && got != tc.want {
+			t.Errorf("%s: got %v, want %q", name, err, tc.want)
+		}
+	}
+	if err := newJobsAt(t).Handing(JobPlan{Added: []string{"button"}}, func(PaneID) bool { return true }); err != nil {
+		t.Errorf("a job that begins: %v", err)
+	}
+}

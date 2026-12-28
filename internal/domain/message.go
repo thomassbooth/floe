@@ -112,6 +112,29 @@ func (js *Jobs) Unsaid(m Message, why NotSaid) []Action {
 	return nil
 }
 
+// Reported says that whoever asks from a pane is shown what came of a task. Its leader has
+// heard of it then, which is all that changes: it reports whether that is so and is new.
+func (js *Jobs) Reported(t Task, to PaneID) bool {
+	if !t.Ended() || t.Heard || to == 0 || to != js.Leader(t).Pane {
+		return false
+	}
+	js.Hear(t.ID, t.Since)
+	return true
+}
+
+// ReportedAll is Reported for a job that has ended, with what came of all its tasks. Its
+// leader is told of the job then too.
+func (js *Jobs) ReportedAll(j Job, to PaneID) bool {
+	if to == 0 || to != j.Leader.Pane {
+		return false
+	}
+	for _, t := range j.Tasks {
+		js.Reported(t, to)
+	}
+	js.Tell(j)
+	return true
+}
+
 // HeardOf says that the leader of these tasks and jobs was told of them.
 func (js *Jobs) HeardOf(tasks []Task, jobs []Job) {
 	for _, t := range tasks {
