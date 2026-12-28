@@ -18,7 +18,7 @@ func paged(current domain.PageID, focused domain.WindowID) domain.Snapshot {
 	return s
 }
 
-// windowsText is the screen without the bar, which names the windows of all pages.
+// windowsText is the screen without the bar, which has the windows of all pages.
 func windowsText(c *client) string {
 	lines := strings.Split(c.text(), "\n")
 	return strings.Join(lines[:area.H], "\n")

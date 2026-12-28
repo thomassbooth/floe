@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -235,31 +236,44 @@ const (
 	pinnedLabel = " pinned "
 	// minTitle is what a title gets before anything is put beside it.
 	minTitle = 12
+	// minCutName is the least of a name that tells more than its window's number.
+	minCutName = 3
 )
 
-// windowTitle is what wants someone, the name and then, quieter, the program
-// or the kind of agent. That goes first when there is too little room, and what
-// wants someone is never cut off.
+// windowTitle is the number to find it by in the bar, what wants someone, the name
+// and then, quieter, the program or the kind of agent. That goes first when there
+// is too little room, then the name. The number is never cut off, as it would be
+// that of another window.
 func (m Model) windowTitle(w domain.WindowView, room int) string {
 	if room < 3 {
 		return ""
 	}
 	quiet := lipgloss.NewStyle().Foreground(m.theme.Title)
-	style := quiet
+	style, numbered := quiet, quiet
 	switch {
 	case w.Focused:
 		style = style.Foreground(m.ink()).Bold(true)
+		numbered = style.Foreground(m.theme.Accent)
 	case w.Agent.AsksUser():
 		style = style.Foreground(m.theme.Warn).Bold(true)
+		numbered = style
 	}
-	title := style.Render(" ")
 	room -= 2 // the spaces around it
-	if look, ok := titleMarker(w.Agent, m.theme); ok && look.marker != workingMarker && room >= 3 {
-		title += lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + style.Render(" ")
+	number := strconv.Itoa(int(w.ID))
+	if lipgloss.Width(number) > room {
+		return ""
+	}
+	title := style.Render(" ") + numbered.Render(number)
+	room -= lipgloss.Width(number)
+	if look, ok := titleMarker(w.Agent, m.theme); ok && look.marker != workingMarker && room > lipgloss.Width(look.marker) {
+		title += style.Render(" ") + lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker)
 		room -= lipgloss.Width(look.marker) + 1
 	}
 	name := windowName(w)
-	title += style.Render(shorten(name, room))
+	if room--; name == "" || room < min(lipgloss.Width(name), minCutName) {
+		return title + style.Render(" ")
+	}
+	title += style.Render(" " + shorten(name, room))
 	if kind := windowKind(w); kind != "" && lipgloss.Width(name+" "+kind) <= room {
 		title += quiet.Render(" " + kind)
 	}
@@ -322,11 +336,6 @@ func windowKind(w domain.WindowView) string {
 	return kind
 }
 
-// windowLabel has the number to go by in commands and in the tabs.
-func windowLabel(w domain.WindowView) string {
-	return fmt.Sprintf("%d %s", w.ID, windowName(w))
-}
-
 // allMinimized is about the page on screen, which has a window if any does.
 func (m Model) allMinimized() bool {
 	return len(m.snap.Windows) > 0 && !slices.ContainsFunc(m.snap.Windows, m.snap.Shows)
@@ -341,11 +350,15 @@ func (m Model) drawRestoreHint(scr uv.Screen, area domain.Rect) {
 			restore = m.keys.Keymap().Prefix.String() + " " + b.Keys[0].String()
 		}
 	}
-	line := dim.Render("Every window is minimized. Click a tab")
+	every := "Every window is minimized."
+	if slices.ContainsFunc(m.snap.Windows, func(w domain.WindowView) bool { return w.Page != m.snap.Page }) {
+		every = "Every window of this page is minimized."
+	}
+	line := dim.Render(every + " Click one in the bar below")
 	if restore != "" {
 		line += dim.Render(" or press ") + key.Render(restore)
 	}
-	line += dim.Render(" to bring one back.")
+	line += dim.Render(" to bring it back.")
 	width := lipgloss.Width(line)
 	if width > area.W {
 		return

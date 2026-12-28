@@ -634,7 +634,7 @@ func TestCopyModeOnAnotherMachine(t *testing.T) {
 	tm.send("\x15V")
 	tm.waitFor("↑ 11")
 	tm.choose(hereName())
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	tm.waitNoCopyMode()
 	tm.says("typed")
 
@@ -702,7 +702,7 @@ func TestCopyModeHintsFollowWhatTheUserDoes(t *testing.T) {
 	tm.resize(40, 24)
 	ends("COPY  2 of 2   esc leave")
 	tm.send("?nothere\r")
-	ends("COPY  no matches")
+	ends("COPY  no matches   esc leave")
 	tm.resize(100, 24)
 	ends("COPY  no matches   hjkl move · v select · / search · esc leave")
 }

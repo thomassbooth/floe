@@ -20,11 +20,11 @@ func TestNewWindowWithoutFocusLeavesTheUserTyping(t *testing.T) {
 	if out := tm.mustFloe("new-window", "--no-focus", "--name", "helper"); out != "1:2\n" {
 		t.Fatalf("new-window printed %q, want 1:2", out)
 	}
-	// Its tab shows, but it opened behind window 1, which keeps focus.
-	tm.waitFor(" 2 helper ")
+	// Its number shows, but it opened behind window 1, which keeps focus.
+	tm.waitStatus(" 1  2 ")
 	tm.typeLine("echo still-typing-here")
 	tm.waitFor("still-typing-here")
-	if s := tm.screen(); strings.Contains(s, "╭─ helper") || !strings.HasPrefix(s, "╭─ ") {
+	if s := tm.screen(); strings.Contains(s, "╭─ 2 helper") || !strings.HasPrefix(s, "╭─ ") {
 		t.Fatalf("window 1 should stay in front:\n%s", s)
 	}
 
@@ -69,7 +69,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 	if win.Target != "1:2" || win.Session != "1" || win.Window != 2 || win.Name != "where" {
 		t.Fatalf("split-right --json: %+v", win)
 	}
-	tm.waitFor("┬─ where ")
+	tm.waitFor("┬─ 2 where ")
 	tm.waitFor(filepath.Base(dir))
 
 	// Splitting a window named by its name.
@@ -78,7 +78,7 @@ func TestSplitRunsACommandInADirectoryAndDescribesTheWindow(t *testing.T) {
 	}
 	tm.waitUntil("window 3 below window 2", func(string) bool {
 		for _, l := range tm.lines() {
-			if column(l, "├─ sh ") == 50 {
+			if column(l, "├─ 3 sh ") == 50 {
 				return true
 			}
 		}

@@ -91,7 +91,7 @@ The install also adds floe's skill, a guide that teaches an agent to use floe. F
 Claude Code it is in `skills/floe/SKILL.md` beside its settings, and for most others
 in `~/.agents/skills/floe`, [which they share](agents.md#floes-skill). With it, an agent in a floe
 window names its window after its task, in a word or two you see in the
-title, the tab and the sidebar, and runs dev servers, watchers and long
+title and the sidebar, and runs dev servers, watchers and long
 builds in windows of their own, where you can see and stop them, without
 taking your focus. It also knows how to read those windows, and how to
 start and coordinate other agents. When parts of the work can go on side by side it
@@ -185,8 +185,8 @@ What you see:
   with the one below says it in its title alone, as that border has the other's
   title.
 - `✓` marks an agent that finished while you were not looking, until you
-  look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
-  windows when there is no sidebar. An agent that has said that its task of a
+  look. `•` marks one at work. These marks are in the sidebar. When there is none,
+  the status bar has them beside the names of minimized windows. An agent that has said that its task of a
   [job](jobs.md#checks) is done is at work until floe has checked that, and calls
   you only then.
 - `~` marks an agent that went quiet after some work while you were not

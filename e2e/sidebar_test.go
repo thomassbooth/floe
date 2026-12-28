@@ -207,7 +207,7 @@ func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitStatus(" • ")
+	tm.waitAgent("working")
 	tm.waitCell(0, 0, "╭")
 	tm.waitCell(119, 0, "╮")
 	if tm.sidebarRow(" ▌• ") >= 0 {
@@ -233,7 +233,7 @@ func TestANarrowTerminalHasNoSidebar(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
 	tm.startAgent(1)
-	tm.waitStatus(" • ")
+	tm.waitAgent("working")
 	tm.waitCell(0, 0, "╭")
 	tm.waitCell(89, 0, "╮")
 	tm.noSidebar()

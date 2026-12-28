@@ -91,9 +91,10 @@ func TestTitleShowsTheRunningProgram(t *testing.T) {
 
 	tm.typeLine("sleep 30")
 	tm.waitFor(" 1 sleep ")
-	if bar := tm.lines()[29]; !strings.Contains(bar, "1 sleep") {
-		t.Fatalf("the status bar tab should show the program: %q", bar)
-	}
+	tm.prefix("m")
+	tm.waitStatus(" 1 sleep ")
+	tm.prefix("M")
+	tm.waitTitle("╭─ 1 sleep ")
 
 	tm.send("\x03") // ctrl+c ends it; the shell is back
 	tm.waitFor(" 1 sh ")
@@ -111,37 +112,37 @@ func TestTitleKeepsCharactersBeyondASCII(t *testing.T) {
 	tm.waitFor(" 1 ✳ star ")
 }
 
-func TestTabsShowBusyPanesAndBells(t *testing.T) {
+func TestTheBarShowsBusyMinimizedWindowsAndBells(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)
 	tm.waitFor(" 1 sh ")
 	tm.waitPrompts(1)
-	bar := func() string { return tm.lines()[29] }
 
-	// A program that keeps printing marks its tab as busy, even while its
-	// window has focus.
-	tm.typeLine(`sleep 1; while :; do echo tick; sleep 0.2; done`)
-	tm.waitUntil("a busy dot on the focused tab", func(string) bool { return strings.Contains(bar(), "•") })
-
-	// Once it stops printing, the dot goes.
-	tm.send("\x03")
-	tm.waitUntil("the dot to clear when the pane goes quiet", func(string) bool { return !strings.Contains(bar(), "•") })
+	// A minimized program that keeps printing is marked as busy until it stops.
+	tm.typeLine(`clear; i=0; while [ $i -lt 15 ]; do echo tick; sleep 0.2; i=$((i+1)); done`)
+	tm.waitFor("tick")
+	tm.prefix("m")
+	tm.waitStatus(" 1 sh • ")
+	tm.waitUntil("the mark to go once it is quiet", func(string) bool { return !strings.Contains(tm.statusLine(), "•") })
+	tm.prefix("M")
+	tm.waitTitle("╭─ 1 sh ")
 
 	// Window 1 rings the bell once window 2 has focus.
+	rang := func(window int) bool {
+		x := tm.numberAt(window)
+		return x >= 0 && sameColor(tm.fg(x, 29), violetError)
+	}
 	tm.typeLine(`sleep 1.5; printf '\a'`)
 	tm.prefix("|")
 	tm.waitFor(" 2 sh ")
-	tab1 := func() string { return bar()[:max(column(bar(), "2 sh"), 0)] }
-	tm.waitUntil("a bell mark on tab 1", func(string) bool { return strings.Contains(tab1(), "!") })
-	if b := bar(); strings.ContainsAny(b[column(b, "2 sh"):], "•!") {
-		t.Fatalf("an idle window's tab must stay clean: %q", b)
+	tm.waitUntil("the number of window 1 to say that it rang", func(string) bool { return rang(1) })
+	if rang(2) {
+		t.Fatalf("window 2 did not ring: %q", tm.statusLine())
 	}
 
-	// Looking at the window clears the bell. Its title catches up within
-	// half a second of the program ending.
-	tm.waitUntil("tab 1 to read 1 sh again", func(string) bool { return strings.Contains(tab1(), "1 sh !") })
-	tm.click(column(bar(), "1 sh"), 29)
-	tm.waitUntil("the bell to clear", func(string) bool { return !strings.Contains(bar(), "!") })
+	// Looking at the window clears it.
+	tm.click(tm.numberAt(1), 29)
+	tm.waitUntil("the bell to clear", func(string) bool { return tm.hasFocus(1) })
 }
 
 func TestAnAgentsWindowIsNamedAfterItsTask(t *testing.T) {

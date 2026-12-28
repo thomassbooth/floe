@@ -14,7 +14,7 @@ func (s *Session) SetTitle(id WindowID, title string) bool {
 	return true
 }
 
-// maxWindowName is longer than any border or tab shows.
+// maxWindowName is longer than any border or status bar shows.
 const maxWindowName = 80
 
 // RenameWindow names a window, shown instead of its title; empty clears it.

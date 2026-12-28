@@ -87,7 +87,7 @@ func TestLinkIsClippedByTheWindowOverIt(t *testing.T) {
 	tm.waitFor(" 2 sh ")
 	wx, wy := 0, 0
 	for y, l := range tm.lines() {
-		if x := column(l, "╭─ sh "); x > 0 {
+		if x := column(l, "╭─ 2 sh "); x > 0 {
 			wx, wy = x, y
 		}
 	}

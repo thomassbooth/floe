@@ -20,9 +20,19 @@ func (m Model) refTo(w domain.WindowView) windowRef {
 }
 
 func (m Model) shows(r windowRef) bool {
-	return m.snap.Session == r.session && slices.ContainsFunc(m.snap.Windows, func(w domain.WindowView) bool {
-		return w.ID == r.id && w.Pane == r.pane
-	})
+	_, ok := m.windowOf(r)
+	return ok
+}
+
+func (m Model) windowOf(r windowRef) (domain.WindowView, bool) {
+	if m.snap.Session != r.session {
+		return domain.WindowView{}, false
+	}
+	i := slices.IndexFunc(m.snap.Windows, func(w domain.WindowView) bool { return w.ID == r.id && w.Pane == r.pane })
+	if i < 0 {
+		return domain.WindowView{}, false
+	}
+	return m.snap.Windows[i], true
 }
 
 // forWindow is a gesture or an overlay that may be about one window, and

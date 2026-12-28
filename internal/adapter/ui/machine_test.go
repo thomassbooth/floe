@@ -39,7 +39,7 @@ func (c *client) disconnect(away bool) {
 func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 	t.Parallel()
 	c := farClient(t, "workbox", 120, 30)
-	if got := c.bar(); !strings.HasPrefix(got, "  workbox  work                   1 zsh ") {
+	if got := c.bar(); !strings.HasPrefix(got, "  workbox  work                   1  2  ") {
 		t.Errorf("bar = %q", got)
 	}
 	got := c.sidebarText()
@@ -61,7 +61,7 @@ func TestTheMachineIsNamedOnTheBarAndTheSidebar(t *testing.T) {
 func TestWithoutAMachineToNameTheScreenIsAsItWas(t *testing.T) {
 	t.Parallel()
 	c := sidebarClient(t, 120, 30)
-	if got := c.bar(); !strings.HasPrefix(got, "  work                            1 zsh ") {
+	if got := c.bar(); !strings.HasPrefix(got, "  work                            1  2  ") {
 		t.Errorf("bar = %q", got)
 	}
 	if got := c.sidebarText()[sidebarPadTop]; !strings.HasPrefix(got, "  work") {
@@ -114,7 +114,7 @@ func TestClicksOnTheBarLandPastTheMachine(t *testing.T) {
 	if c.m.overlay != nil {
 		t.Fatal("a click on the machine opened something")
 	}
-	tab := strings.Index(c.bar(), "1 zsh")
+	tab := strings.Index(c.bar(), " 1  2 ") + 1
 	c.press(tab, y, 0)
 	if got := sent[domain.FocusWindow](c.backend); len(got) != 1 || got[0].ID != 1 {
 		t.Fatalf("focused %v, want window 1", got)

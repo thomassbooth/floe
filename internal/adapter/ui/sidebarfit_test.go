@@ -271,6 +271,10 @@ func TestSubagentsThatNeedSomeoneAreCountedFirst(t *testing.T) {
 func TestTabsLeaveTheStateOfAgentsToTheSidebar(t *testing.T) {
 	t.Parallel()
 	c := sidebarClient(t, 120, 20)
+	c.change(func(s *domain.Snapshot) {
+		i := slices.IndexFunc(s.Windows, func(w domain.WindowView) bool { return w.ID == 3 })
+		s.Windows[i].Minimized = true
+	})
 	if bar := row(c.screen(), 19); !strings.Contains(bar, "3 claude ") || strings.Contains(bar, "?") || strings.Contains(bar, "•") {
 		t.Errorf("beside the sidebar: %q", bar)
 	}

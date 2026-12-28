@@ -198,6 +198,10 @@ type click struct {
 	count int
 	// session is the one whose name in the sidebar was clicked, if any.
 	session domain.SessionID
+	// onPages is set for a click on the windows and pages in the status bar, and
+	// window is the one whose number it was, if any.
+	onPages bool
+	window  windowRef
 	// away is set once the click led to another machine. What is under the mouse
 	// then moves, so a second click would hit something else.
 	away bool

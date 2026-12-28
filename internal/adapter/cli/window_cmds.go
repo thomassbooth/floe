@@ -60,7 +60,7 @@ func (a *App) windowCommands() []command {
 		{
 			name: "rename-window", group: groupWindows, script: true,
 			args:    "[-t TARGET] NAME",
-			summary: "name a window; the name shows in its title, tab and sidebar",
+			summary: "name a window; the name shows in its title and the sidebar",
 			help:    targetHelp + "\n\nThe name stays until the window is renamed.\n\n" + script.TargetHelp,
 			run:     a.renameWindow,
 		},

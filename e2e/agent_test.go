@@ -222,10 +222,10 @@ func TestAgentStartWithoutFocusLeavesTheUserTyping(t *testing.T) {
 		t.Fatalf("the agent should have its prompt:\n%s", got)
 	}
 	// It opened behind window 1, which kept focus.
-	tm.waitFor(" 2 helper ")
+	tm.waitStatus(" 1  2 ")
 	tm.typeLine("echo still-mine")
 	tm.waitFor("still-mine")
-	if s := tm.screen(); strings.Contains(s, "╭─ helper") || !strings.HasPrefix(s, "╭─ ") {
+	if s := tm.screen(); strings.Contains(s, "╭─ 2 helper") || !strings.HasPrefix(s, "╭─ ") {
 		t.Fatalf("window 1 should stay in front:\n%s", s)
 	}
 }

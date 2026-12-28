@@ -24,7 +24,8 @@ source](docs/install.md).
 ## Windows that go where you want
 
 Drag, resize and overlap them, snap them to an edge, pin one on top, or tidy
-them all into a grid with one key. Detach whenever you like: run `floe` again
+them all into a grid with one key. Put those that belong together on a page of
+their own, and see one page at a time. Detach whenever you like: run `floe` again
 and everything is where you left it, and layouts even survive a reboot.
 
 ## Answer your agents without leaving your work
@@ -167,6 +168,7 @@ Press `ctrl+b`, let go, then one of these. All the keys show until you do.
 | `h` `j` `k` `l` | Focus the window that way |
 | `=` `z` `p` | Tidy all, maximize, pin on top |
 | `A` | Move and resize from the keyboard |
+| `<` `>` `!` | Previous page, next page, move the window to a new page |
 | `s` | Switch session |
 | `a` | Answer agents |
 | `o` | See every agent |

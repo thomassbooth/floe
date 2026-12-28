@@ -85,12 +85,19 @@ var messageHelp = map[string]string{
 	"restore":        "show the most recently minimized window",
 	"pin":            "keep the window above the others, or stop",
 	"close":          "close the window and end its program",
+	"prev-page":      "show the previous page of the session",
+	"next-page":      "show the next page of the session",
 	"kill-session":   "end the session and every program in it",
 	"rename-session": "rename session",
-	"move-left":      "move the window left by CELLS, or 2",
-	"move-down":      "move the window down by CELLS, or 1",
-	"move-up":        "move the window up by CELLS, or 1",
-	"move-right":     "move the window right by CELLS, or 2",
+
+	"to-prev-page": "move the window to the previous page",
+	"to-next-page": "move the window to the next page",
+	"to-new-page":  "move the window to a page of its own",
+
+	"move-left":  "move the window left by CELLS, or 2",
+	"move-down":  "move the window down by CELLS, or 1",
+	"move-up":    "move the window up by CELLS, or 1",
+	"move-right": "move the window right by CELLS, or 2",
 }
 
 func messageFor(b input.Binding) (Message, bool) {

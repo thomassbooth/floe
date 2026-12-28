@@ -501,13 +501,13 @@ func TestStartsWithOneFramedShell(t *testing.T) {
 
 	lines := tm.lines()
 	t.Logf("screen:\n%s", tm.screen())
-	if !strings.HasPrefix(lines[0], "╭─ sh ") || !strings.HasSuffix(lines[0], "╮") {
+	if !strings.HasPrefix(lines[0], "╭─ 1 sh ") || !strings.HasSuffix(lines[0], "╮") {
 		t.Errorf("top border looks wrong: %q", lines[0])
 	}
 	if !strings.HasPrefix(lines[22], "╰") || !strings.HasSuffix(lines[22], "╯") {
 		t.Errorf("bottom border should sit just above the status bar: %q", lines[22])
 	}
-	if !strings.HasPrefix(lines[23], "  1   1 sh ") || !strings.Contains(lines[23], "ctrl+b keys") {
+	if !strings.HasPrefix(lines[23], "  1   1  ") || !strings.Contains(lines[23], "ctrl+b keys") {
 		t.Errorf("status bar looks wrong: %q", lines[23])
 	}
 }
@@ -530,11 +530,11 @@ func TestSplitFocusAndClose(t *testing.T) {
 	t.Logf("after splits:\n%s", tm.screen())
 
 	lines := tm.lines()
-	if !strings.HasPrefix(lines[0], "╭─ sh ") || !strings.Contains(lines[0], "┬─ sh ") {
+	if !strings.HasPrefix(lines[0], "╭─ 1 sh ") || !strings.Contains(lines[0], "┬─ 2 sh ") {
 		t.Errorf("expected windows 1 and 2 side by side: %q", lines[0])
 	}
 	// Of 29 rows, the windows share row 14.
-	if !strings.Contains(lines[14], "├─ sh ") {
+	if !strings.Contains(lines[14], "├─ 3 sh ") {
 		t.Errorf("expected window 3 below window 2: %q", lines[14])
 	}
 
@@ -550,7 +550,7 @@ func TestSplitFocusAndClose(t *testing.T) {
 	// Close window 1; window 2 and 3 take the full width.
 	tm.prefix("x")
 	tm.waitUntil("window 1 to close", func(s string) bool { return !strings.Contains(s, " 1 sh ") })
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ sh ") {
+	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 2 sh ") {
 		t.Errorf("expected window 2 at the top left: %q", l)
 	}
 }

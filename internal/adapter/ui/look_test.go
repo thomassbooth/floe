@@ -86,8 +86,8 @@ func TestAClickOnATabFocusesItsWindow(t *testing.T) {
 	c := newClient(t)
 	withOtherWindow(c, domain.Agent{})
 	y := c.m.statusBarRow()
-	x := cellOf(t, c.screen(), y, " 2 claude")
-	c.press(x+3, y, 0)
+	x := cellOf(t, c.screen(), y, " 1  2  ")
+	c.press(x+4, y, 0)
 	if got := sent[domain.FocusWindow](c.backend); len(got) != 1 || got[0].ID != 2 {
 		t.Errorf("sent %v", c.backend.applied)
 	}

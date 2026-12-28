@@ -125,14 +125,15 @@ func TestAJobsAgentsStartMinimizedAndItsLeaderShows(t *testing.T) {
 		t.Fatalf("apply: %+v", r)
 	}
 	tm.prefix("=")
-	tm.waitFor("─ csv-export ")
+	tm.waitFor("─ 2 csv-export ")
 	tm.waitCell(50, 0, "┬")
 	tm.waitCell(50, 15, "│")
-	if s := tm.screen(); strings.Contains(s, "─ api ") || strings.Contains(s, "─ button ") {
+	tasks := regexp.MustCompile(`[─┄] \d+ (api|button) `)
+	if s := tm.screen(); tasks.MatchString(s) {
 		t.Fatalf("the tasks' agents should be minimized:\n%s", s)
 	}
 	tm.mustFloe("focus-window", "-t", "api")
-	tm.waitFor("─ api ")
+	tm.waitUntil("the window of api", tasks.MatchString)
 }
 
 func TestWhoeverAppliesAJobWithLeadHearsOfIt(t *testing.T) {

@@ -265,6 +265,9 @@ by a window, as new, or as so many along (`domain.ToPage`).
   above the others of its page, and not on every page, as each window is on just one.
 - A `Snapshot` has the windows of all pages, and `Snapshot.Shows` says which are on
   screen. The programs on the others run on, at the size of their windows.
+- The status bar (`ui/pagebar.go`) is laid out at the first of `barSteps` that fits
+  beside what is on its right, so it says less instead of being cut off. A
+  click on another page is a `CyclePage` by as many as it is along.
 - `sessions.json` has the page of each window and the current one. A file from before
   there were pages has neither, and opens as one page.
 

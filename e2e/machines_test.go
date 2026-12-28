@@ -137,7 +137,7 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 	t.Logf("connected:\n%s", tm.screen())
 	x, y := tm.find(" " + hereName() + " ")
 	tm.click(x+1, y)
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	tm.waitFor("here-2")
 	tm.says("again")
 
@@ -345,7 +345,7 @@ func TestEachMachineKeepsItsOwnPlace(t *testing.T) {
 	m.another("buildbox", binary)
 	tm := m.openHere(options{w: 120}, "workbox", "buildbox")
 	names := []string{hereName(), "workbox", "buildbox"}
-	bars := []string{"  1   1 sh", "  workbox  1   1 sh", "  buildbox  1   1 sh"}
+	bars := []string{"  1   1  ", "  workbox  1   1  ", "  buildbox  1   1  "}
 	tm.says("at-0")
 	for i := 1; i < 3; i++ {
 		tm.openList()
@@ -438,7 +438,7 @@ func TestALostMachineComesBackToTheSameSession(t *testing.T) {
 
 	// Lost while another is on the screen, and selected at once.
 	tm.choose(hereName())
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	before := len(m.pids())
 	m.signal(syscall.SIGKILL)
 	tm.openList()
@@ -480,7 +480,7 @@ func TestAMachineWhoseServerEndsLeavesTheUserHere(t *testing.T) {
 	tm.waitBar("  workbox  1 ")
 	tm.waitPrompts(1)
 	tm.typeLine("exit")
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	tm.waitFor("floe on workbox ended")
 	tm.waitFor("here-2")
 	tm.says("still")
@@ -538,7 +538,7 @@ func TestMachinesAreRenamedAndRemoved(t *testing.T) {
 	tm.send("y")
 	tm.waitUntil("it to go", func(s string) bool { return strings.Contains(s, " Machines ") && !strings.Contains(s, " study ") })
 	tm.send("\x1b")
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	m.noSSHLeft()
 	if _, running := serverRunning(t, m.run); !running {
 		t.Error("the server there ended")
@@ -554,19 +554,19 @@ func TestSavedMachinesConnectWithoutHoldingUpTheStart(t *testing.T) {
 	first.row("workbox", "connected")
 	first.row("nowhere", "cannot reach")
 	first.send("\x1b")
-	first.waitBar("  1   1 sh")
+	first.waitBar("  1   1  ")
 	first.prefix("d")
 	first.waitExit()
 	m.noSSHLeft()
 
 	tm := m.openHere(options{w: 120, config: config})
-	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1 sh") {
+	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1  ") {
 		t.Errorf("bar = %q", last)
 	}
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("\x1b")
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	if err := syscall.Kill(tm.cmd.Process.Pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +613,7 @@ func TestWithoutSavedMachinesNothingIsConnected(t *testing.T) {
 	t.Parallel()
 	m := newFarMachine(t, binary)
 	tm := m.openHere(options{})
-	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1 sh") {
+	if last := tm.lines()[29]; !strings.HasPrefix(last, "  1   1  ") {
 		t.Errorf("bar = %q", last)
 	}
 	tm.prefix("d")
@@ -666,12 +666,12 @@ func TestAMachineIsNotOpenedAfterLookingElsewhere(t *testing.T) {
 	tm.send("j\r")
 	tm.row("workbox", "cannot reach")
 	tm.send("\x1b")
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	m.remove("off")
 	tm.openList()
 	tm.row("workbox", "connected")
 	tm.send("\x1b")
-	tm.waitBar("  1   1 sh")
+	tm.waitBar("  1   1  ")
 	tm.says("here")
 }
 
