@@ -75,7 +75,9 @@ the environment of whoever applies the file.
 ### Who leads
 
 A leader hears when a task is done, stuck or has stopped, and once all are done judges whether
-the goal is met. With each report floe tells it to keep to its plan, and [what the job has taken](#what-a-job-has-taken) once it has grown. There is one only if you say so:
+the goal is met and reports to you. floe tells it to show you the job's [proof](#the-proof) then, as floe prints it, and to
+put that in the pull request if it opens one, with its own judgment beside it and not in it. If the job's checks failed and it
+leaves it at that, it is to show you the proof too. With each report floe tells it to keep to its plan, and [what the job has taken](#what-a-job-has-taken) once it has grown. There is one only if you say so:
 
 - `leader:` in the file has floe open that agent, in a window named after the job. It is told
   the goal and the tasks, or that it is to plan them, which it does by applying a file itself.

@@ -21,6 +21,15 @@ func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
 	}
 }
 
+func TestTheSkillHasALeaderShowTheProof(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{"`floe job proof NAME`", "`floe job proof NAME --markdown`"} {
+		if !bytes.Contains(skillText, []byte(want)) {
+			t.Errorf("the skill does not name %s", want)
+		}
+	}
+}
+
 // Some agents show only the start of a description, Kimi Code the least with
 // 250 characters, and choose by it whether to read the skill.
 func TestTheSkillSaysEarlyWhenToUseIt(t *testing.T) {
