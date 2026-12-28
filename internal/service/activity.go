@@ -38,11 +38,11 @@ const (
 	beganUnknown beginner = iota
 	// byUser is anyone who typed in its window, if only to add to what it does.
 	byUser
-	// byCommand is a script or an agent that prompted it.
+	// byCommand is a script, or an agent that it does not lead.
 	byCommand
 	// byTask is floe with what it has to say of the agent's own task.
 	byTask
-	// byNews is floe with news of the job that the agent leads.
+	// byNews is floe with news of the job that the agent leads, or an agent of that job.
 	byNews
 )
 
@@ -112,11 +112,14 @@ func (a *activityService) drafts(id domain.PaneID, state domain.AgentState, keys
 	}
 }
 
-// sent notes that floe typed a line and sent it, with what was there before it. An agent
-// at work, as state says, may take it into a turn that the user began.
-func (a *activityService) sent(id domain.PaneID, state domain.AgentState) {
-	if state != domain.AgentWorking || a.began[id] != byUser {
-		a.began[id] = byCommand
+// sent notes that floe typed a line for by and sent it, with what was there before it: a
+// draft makes that the user's. An agent at work, as state says, may take it into a turn that
+// the user began.
+func (a *activityService) sent(id domain.PaneID, state domain.AgentState, by beginner) {
+	if _, drafted := a.drafted[id]; drafted {
+		a.began[id] = byUser
+	} else if state != domain.AgentWorking || a.began[id] != byUser {
+		a.began[id] = by
 	}
 	a.typedKeys(id)
 	a.wrote[id] = a.now()

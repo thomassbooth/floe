@@ -23,12 +23,12 @@ func newAskService() *askService {
 }
 
 func (s *askService) open(client domain.ClientID, c domain.PromptAgent) error {
-	if c.Asker != 0 {
-		if c.Asker == c.Pane {
+	if c.From != 0 {
+		if c.From == c.Pane {
 			return errAsksItself
 		}
 		for _, pane := range s.answering {
-			if pane == c.Asker {
+			if pane == c.From {
 				return errAsksWhileAsked
 			}
 		}

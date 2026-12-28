@@ -14,13 +14,13 @@ const (
 	CallState CallReason = iota
 	// CallAsks is for an agent at rest whose last message asks the user something.
 	CallAsks
-	// CallJobDone is for a job of which all is done.
+	// CallJobDone is for a job of which all is done, or a task that the user gave by hand.
 	CallJobDone
 	// CallJobHalted is for a job whose leader rests though nothing in it goes on.
 	CallJobHalted
-	// CallCheckFailed is for the check of a job without a leader.
+	// CallCheckFailed is for the check of a job that no leader sees to.
 	CallCheckFailed
-	// CallTaskStuck and CallTaskStopped are for tasks of a job without a leader.
+	// CallTaskStuck and CallTaskStopped are for tasks that no leader sees to.
 	CallTaskStuck
 	CallTaskStopped
 )
@@ -51,8 +51,15 @@ func (j Job) CallFor(reason CallReason, led bool) Call {
 	return c
 }
 
-// CallFor is a call about the task, which is stuck or has stopped.
+// ByHand reports whether the job only holds tasks that the user gave one by one, each of
+// which stands by itself to them.
+func (j Job) ByHand() bool { return j.Name == "" && j.Leader.IsUser() }
+
+// CallFor is a call about the task, which is done, stuck or has stopped.
 func (t Task) CallFor() Call {
+	if t.State == TaskDone {
+		return Call{Reason: CallJobDone, Tasks: 1, Task: t.Name}
+	}
 	c := Call{Reason: CallTaskStuck, Task: t.Name, Why: CleanAgentText(t.Report, maxAgentMessage)}
 	if t.State == TaskStopped {
 		c.Reason = CallTaskStopped
@@ -95,27 +102,32 @@ func (j Job) Known() bool {
 func (js *Jobs) Handed(pane PaneID) (Task, bool) { return js.Task(js.handed[pane]) }
 
 var (
-	fenced   = regexp.MustCompile("(?ms)^[ \t]*(```|~~~).*?(^[ \t]*(```|~~~)[ \t]*$|\\z)")
+	fence    = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})([^`]*)$")
 	cited    = regexp.MustCompile(`(?m)^[ \t]*>.*$`)
 	inCode   = regexp.MustCompile("``[^\n]+?``|`[^`\n]+`")
 	mdLink   = regexp.MustCompile(`\[[^\]\n]*\]\([^)\n]*\)`)
 	bareLink = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://\S*[^\s?]`)
-	inQuotes = regexp.MustCompile(`"[^"\n]*"|“[^”\n]*”|„[^“”\n]*[“”]|«[^»\n]*»|「[^」\n]*」`)
+	inQuotes = regexp.MustCompile(`(^|[^0-9])"[^"\n]*"|“[^”\n]*”|„[^“”\n]*[“”]|«[^»\n]*»|「[^」\n]*」`)
 	blank    = regexp.MustCompile(`\n[ \t]*\n`)
 	option   = regexp.MustCompile(`^([ \t]+\S|[-*+•][ \t]|(\d+|[a-zA-Z])[.)][ \t])`)
-	asking   = regexp.MustCompile(`\?[?!.…)\]*_~'’]*(\s|$)|[？؟]`)
+	asking   = regexp.MustCompile(`\?(</?\w+>|[^\s\p{L}\p{N}=])*(\s|$)|[？؟]`)
 )
 
+// askingParagraphs is how many at the end of a message are looked at, as a recommendation
+// often follows the question.
+const askingParagraphs = 3
+
 // AsksAtEnd reports whether a message ends by asking something: whether a sentence in its
-// last paragraph ends in a question mark, outside code, quotes and links. The answers to
-// pick from that are listed below a question belong to it.
+// last paragraphs ends in a question mark, outside code, quotes and links. Lists do not count
+// as paragraphs, as they can hold the answers to pick from.
 func AsksAtEnd(message string) bool {
 	message = strings.ReplaceAll(message, "\r\n", "\n")
-	message = fenced.ReplaceAllString(message, "\n")
+	message = withoutFences(message)
 	message = cited.ReplaceAllString(message, "")
 	for _, aside := range []*regexp.Regexp{inCode, mdLink, bareLink, inQuotes} {
-		message = aside.ReplaceAllString(message, "x")
+		message = aside.ReplaceAllString(message, "${1}x")
 	}
+	left := askingParagraphs
 	for _, paragraph := range slices.Backward(blank.Split(message, -1)) {
 		paragraph = strings.Trim(paragraph, "\n")
 		if strings.TrimSpace(paragraph) == "" {
@@ -125,8 +137,29 @@ func AsksAtEnd(message string) bool {
 			return true
 		}
 		if slices.ContainsFunc(strings.Split(paragraph, "\n"), func(l string) bool { return !option.MatchString(l) }) {
-			return false
+			if left--; left == 0 {
+				return false
+			}
 		}
 	}
 	return false
+}
+
+// withoutFences leaves out fenced code. A fence ends at one of its kind that is as long.
+func withoutFences(message string) string {
+	var out []string
+	open := ""
+	for _, line := range strings.Split(message, "\n") {
+		m := fence.FindStringSubmatch(line)
+		switch {
+		case open == "" && m != nil:
+			open = m[1]
+			out = append(out, "")
+		case open == "":
+			out = append(out, line)
+		case m != nil && strings.HasPrefix(m[1], open) && strings.TrimSpace(m[2]) == "":
+			open = ""
+		}
+	}
+	return strings.Join(out, "\n")
 }

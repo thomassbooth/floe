@@ -286,7 +286,7 @@ func TestAnAgentThatAnswersCannotAsk(t *testing.T) {
 	h.agentIn(1, "c1").says(observed.Began{})
 	h.agentIn(2, "c2").says(observed.Began{})
 	ask := func(c *testClient, from, to domain.PaneID) error {
-		return result(t, c.c.Request(domain.PromptAgent{Pane: to, Text: "how many?", Ask: true, Asker: from})).Err
+		return result(t, c.c.Request(domain.PromptAgent{Pane: to, Text: "how many?", Ask: true, From: from})).Err
 	}
 	first, second := h.connect(), h.connect()
 	if err := ask(first, 1, 1); err == nil || err.Error() != errAsksItself.Error() {

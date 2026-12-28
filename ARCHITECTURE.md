@@ -940,8 +940,11 @@ the end of a turn said, so it holds for any harness.
   changes neither its state nor whether it is `Unseen`, so marks and counts stay as they are. What no agent's rest tells, as the end of a job without a
   leader does not, is sent as an `AgentNeedsYou` of its own.
 - Whose turn it was goes by who typed last (`activityService.began`): the user, a command, or floe about the agent's own task or with news
-  of the job that it leads. That lasts over turns that a harness begins by itself. The user counts also if they only added to a
-  turn that floe began, as a call too many is better than one that is missing. What someone types to an agent in another way than through floe is not seen.
+  of the job that it leads, as which a prompt from one of its own agents counts too. That lasts over turns that a harness begins by
+  itself, until the agent rests with its task over or its job reported: then it is as any agent. The user counts also if they only added to a
+  turn that floe began, or left a draft that floe sent with its own text, as a call too many is better than one that is missing. What someone types to an agent in another way than through floe is not seen.
+- A leader hides nothing (`callService.unheeded`): if it is gone, or was told and did not begin on it within `taskGrace`, the user is
+  called for the job that is done, the check that failed or the task that is stuck. If it rests and calls the user, that was for all of it.
 - A job is called for once for the time that its last task was done, so one that is done again calls again. `Jobs.GoesOn` says
   whether anything is still to come without its leader. `domain.AsksAtEnd` reads whether a message ends in a question.
 - A leader is told of a question once. The exceptions are one that never began a turn on it, which is told

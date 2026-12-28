@@ -329,7 +329,7 @@ func callText(c domain.Call, who string, full bool) string {
 	case c.Task != "":
 		job = fmt.Sprintf("the task %q", c.Task)
 	default:
-		job = fmt.Sprintf("the job of %d tasks that you gave", c.Tasks)
+		job = fmt.Sprintf("the job of %d tasks", c.Tasks)
 	}
 	var text string
 	switch c.Reason {

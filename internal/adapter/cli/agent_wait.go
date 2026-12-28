@@ -245,7 +245,11 @@ func (a *App) promptAgent(args []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = conn.prompt(win, domain.PromptAgent{Text: rest[1], Follow: *wait}, *startTimeout, *timeout)
+	from, err := conn.own()
+	if err != nil {
+		return err
+	}
+	_, err = conn.prompt(win, domain.PromptAgent{Text: rest[1], Follow: *wait, From: from}, *startTimeout, *timeout)
 	return err
 }
 

@@ -174,7 +174,7 @@ func TestTheUserIsToldWhatTheyAreCalledFor(t *testing.T) {
 		`the job "csv" is done (codex in work:2 on box)`:                          {Reason: domain.CallJobDone, Job: "csv", Tasks: 2},
 		"the job of codex in work:2 on box is done":                               {Reason: domain.CallJobDone, Led: true, Tasks: 1, Task: "api"},
 		`the task "api" is done (codex in work:2 on box)`:                         {Reason: domain.CallJobDone, Tasks: 1, Task: "api"},
-		"the job of 3 tasks that you gave is done (codex in work:2 on box)":       {Reason: domain.CallJobDone, Tasks: 3},
+		"the job of 3 tasks is done (codex in work:2 on box)":                     {Reason: domain.CallJobDone, Tasks: 3},
 		`the job "csv" does not go on (codex in work:2 on box)`:                   {Reason: domain.CallJobHalted, Job: "csv", Led: true},
 		`the check of the job "csv" failed (codex in work:2 on box): with code 1`: {Reason: domain.CallCheckFailed, Job: "csv", Why: "with code 1"},
 		`the task "api" is stuck (codex in work:2 on box): which name?`:           {Reason: domain.CallTaskStuck, Task: "api", Why: "which name?"},

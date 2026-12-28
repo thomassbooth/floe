@@ -384,7 +384,12 @@ func column(line, substr string) int {
 
 func (tm *term) waitUntil(desc string, ok func(screen string) bool) {
 	tm.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	tm.waitWithin(10*time.Second, desc, ok)
+}
+
+func (tm *term) waitWithin(limit time.Duration, desc string, ok func(screen string) bool) {
+	tm.t.Helper()
+	deadline := time.Now().Add(limit)
 	for {
 		s := tm.screen()
 		if ok(s) {

@@ -28,7 +28,10 @@ type callService struct {
 	done   map[domain.JobID]time.Time
 	failed map[domain.JobID]domain.CheckID
 	ended  map[domain.TaskID]time.Time
-	due    []dueCall
+	// late is when each leader was typed the news that it did not begin on in time, so that
+	// the user was called for that.
+	late map[domain.PaneID]time.Time
+	due  []dueCall
 }
 
 type lastWords struct {
@@ -58,6 +61,7 @@ func newCallService(tasks *jobService) *callService {
 		server: tasks.server, agents: tasks.agents, jobs: &tasks.jobs, tasks: tasks,
 		said: make(map[agent.ID]lastWords), rests: make(map[domain.PaneID]rest),
 		done: make(map[domain.JobID]time.Time), failed: make(map[domain.JobID]domain.CheckID), ended: make(map[domain.TaskID]time.Time),
+		late: make(map[domain.PaneID]time.Time),
 	}
 }
 
@@ -70,6 +74,9 @@ func (s *callService) restore() {
 		}
 		if j.FailedCheck() {
 			s.failed[j.ID] = j.CheckID
+		}
+		for _, t := range j.Tasks {
+			s.ended[t.ID] = t.Since
 		}
 	}
 }
@@ -93,7 +100,10 @@ func (s *callService) words(pane domain.PaneID) string {
 	return ""
 }
 
-func (s *callService) forget(pane domain.PaneID) { delete(s.rests, pane) }
+func (s *callService) forget(pane domain.PaneID) {
+	delete(s.rests, pane)
+	delete(s.late, pane)
+}
 
 // atRest reports whether the user was called as the agent in a pane came to the rest it is in.
 func (s *callService) atRest(pane domain.PaneID) bool {
@@ -105,17 +115,64 @@ func (s *callService) atRest(pane domain.PaneID) bool {
 // ofRests decides for each agent that has come to rest whether that calls the user.
 func (s *callService) ofRests() {
 	for _, w := range s.server.Agents() {
-		if w.Agent.State != domain.AgentIdle || w.Agent.Failed || s.rests[w.Pane].since.Equal(w.Agent.Since) {
+		if w.Agent.State != domain.AgentIdle {
+			continue
+		}
+		if w.Agent.Failed || s.rests[w.Pane].since.Equal(w.Agent.Since) {
+			s.settle(w)
 			continue
 		}
 		call, hushed := s.ofRest(w.Pane)
-		// Someone who looks at the window sees what its agent asks there, but not that
-		// an agent below it asks something.
-		s.rests[w.Pane] = rest{since: w.Agent.Since, called: !hushed && (w.Agent.Unseen || call.Reason == domain.CallAsks)}
+		// Someone who looks at the window is not called.
+		s.rests[w.Pane] = rest{since: w.Agent.Since, called: !hushed && w.Agent.Unseen}
+		if !hushed {
+			s.left(w.Pane)
+		}
+		s.settle(w)
 		if sess, ok := s.server.SessionForPane(w.Pane); ok && sess.CallFor(w.Pane, call, hushed) {
 			s.tasks.questions.changed(sess.ID())
 		}
 	}
+}
+
+// settle has the later turns of an agent at rest be as any agent's, unless someone is seen
+// to begin them, once its task is over or the job that it leads was reported.
+func (s *callService) settle(w domain.WindowInfo) {
+	if s.untaken(w) {
+		return
+	}
+	began := s.tasks.activity.began
+	t, ok := s.jobs.Handed(w.Pane)
+	atTask := ok && !t.Over()
+	switch began[w.Pane] {
+	case byTask:
+		if !atTask {
+			delete(began, w.Pane)
+		}
+	case byNews:
+		if j, leads := s.led(w.Pane); leads && (!j.Finished() || s.news(j)) {
+			return
+		}
+		if delete(began, w.Pane); atTask {
+			began[w.Pane] = byTask
+		}
+	}
+}
+
+// prompts says whose the turn is that a prompt from outside begins. What an agent tells its
+// leader in mid-job is as news from floe.
+func (s *callService) prompts(c domain.PromptAgent) beginner {
+	from, ok := s.server.WindowOfPane(c.From)
+	if j, leads := s.led(c.Pane); ok && from.Leader == c.Pane && leads && (!j.Finished() || s.news(j)) {
+		return byNews
+	}
+	return byCommand
+}
+
+// worksBelow reports whether the agent in a pane works for a leader that is there.
+func (s *callService) worksBelow(pane domain.PaneID) bool {
+	w, _ := s.server.WindowOfPane(pane)
+	return w.Leader != 0 && !s.tasks.questions.gone(w.Leader)
 }
 
 // ofRest says what the rest of the agent in a pane calls the user for, or that it does not.
@@ -125,7 +182,7 @@ func (s *callService) ofRest(pane domain.PaneID) (call domain.Call, hushed bool)
 	job, leads := s.led(pane)
 	if !interrupted {
 		// Also in a turn of the user's, as there is to be one call and not two.
-		if j, ok := s.reported(pane); ok {
+		if j, ok := s.reported(pane); ok && !s.worksBelow(pane) {
 			return j.CallFor(domain.CallJobDone, true), false
 		}
 	}
@@ -140,7 +197,7 @@ func (s *callService) ofRest(pane domain.PaneID) (call domain.Call, hushed bool)
 		return domain.Call{}, false
 	case asks:
 		return domain.Call{Reason: domain.CallAsks}, false
-	case !job.Finished() && !s.jobs.GoesOn(job, s.helped):
+	case !job.Finished() && !s.jobs.GoesOn(job, s.helped) && !s.late[pane].Equal(s.tasks.typed[pane]):
 		return job.CallFor(domain.CallJobHalted, true), false
 	}
 	return domain.Call{}, s.words(pane) != ""
@@ -150,14 +207,17 @@ func (s *callService) ofRest(pane domain.PaneID) (call domain.Call, hushed bool)
 // or else the user as the task or its job ends.
 func (s *callService) ofTask(pane domain.PaneID, asks bool) (domain.Call, bool) {
 	t, ok := s.jobs.Handed(pane)
-	if !ok || !asks || t.State != domain.TaskWorking && t.State != domain.TaskChecking && t.State != domain.TaskDone {
-		return domain.Call{}, true
+	if !ok {
+		return domain.Call{}, false // it was dropped
 	}
 	job, _ := s.jobs.Job(t.Job)
-	if s.leader(job) != 0 || job.Finished() {
+	switch {
+	case s.leader(job) != 0, stands(t), job.Finished(), job.ByHand() && t.State == domain.TaskDone:
 		return domain.Call{}, true
+	case asks:
+		return domain.Call{Reason: domain.CallAsks}, false
 	}
-	return domain.Call{Reason: domain.CallAsks}, false
+	return domain.Call{}, s.words(pane) != ""
 }
 
 // led returns the newest job that the agent in a pane leads.
@@ -213,29 +273,31 @@ func (s *callService) leader(j domain.Job) domain.PaneID {
 	return pane
 }
 
-// ofJobs calls the user for what no agent's rest does: how the jobs without a leader end.
+// ofJobs calls the user for what no agent's rest does: how the jobs end that no leader sees to.
 func (s *callService) ofJobs() {
 	for _, j := range s.jobs.List() {
 		if !j.Finished() {
 			delete(s.done, j.ID)
 		}
-		if s.news(j) && s.unreported(j) {
+		if !j.ByHand() && s.news(j) && s.unheeded(j, j.Known()) {
 			last := lastDone(j)
 			s.done[j.ID] = last.Since
-			// The window of an agent with a task given by hand shows that this is done.
-			s.call(last.Agent, j.CallFor(domain.CallJobDone, false), j.Name != "" || len(j.Tasks) > 1)
+			s.instead(j)
+			s.call(last.Agent, j.CallFor(domain.CallJobDone, false), true)
 		}
-		if j.FailedCheck() && !j.Told && s.failed[j.ID] != j.CheckID && s.leader(j) == 0 {
+		if j.FailedCheck() && s.failed[j.ID] != j.CheckID && s.unheeded(j, j.Told) {
 			s.failed[j.ID] = j.CheckID
+			s.instead(j)
 			s.call(lastDone(j).Agent, j.CallFor(domain.CallCheckFailed, false), true)
 		}
 		for _, t := range j.Tasks {
-			if t.State != domain.TaskStuck && t.State != domain.TaskStopped || t.Heard || s.ended[t.ID].Equal(t.Since) || s.leader(j) != 0 {
+			if !stands(t) && (t.State != domain.TaskDone || !j.ByHand()) || s.ended[t.ID].Equal(t.Since) || !s.unheeded(j, t.Heard) {
 				continue
 			}
 			s.ended[t.ID] = t.Since
 			// Whoever closed its window knows, and an agent that shows as failed calls by itself.
 			if w, ok := s.server.WindowOfPane(t.Agent.Pane); ok && !s.agents.actual(w).Agent.Failed {
+				s.instead(j)
 				s.call(t.Agent, t.CallFor(), false)
 			}
 		}
@@ -257,16 +319,60 @@ func (s *callService) ofJobs() {
 	}
 }
 
-// unreported reports whether no leader will report that a job is done: there is none, or it
+// stands reports whether a task needs help to go on.
+func stands(t domain.Task) bool {
+	return t.State == domain.TaskStuck || t.State == domain.TaskStopped
+}
+
+// unheeded reports whether no leader will see to what became of a job: there is none, or it
 // was told and did not begin a turn on it.
-func (s *callService) unreported(j domain.Job) bool {
+func (s *callService) unheeded(j domain.Job, told bool) bool {
 	pane := s.leader(j)
 	if pane == 0 {
 		return true
 	}
 	w, _ := s.server.WindowOfPane(pane)
-	typed := s.tasks.typed[pane]
-	return j.Known() && w.Agent.State == domain.AgentIdle && typed.After(w.Agent.Since) && !s.tasks.now().Before(typed.Add(taskGrace))
+	if !told || w.Agent.State != domain.AgentIdle || !s.untaken(w) {
+		return false
+	}
+	until := s.tasks.typed[pane].Add(taskGrace)
+	if s.tasks.now().Before(until) {
+		s.tasks.wake(until)
+		return false
+	}
+	return true
+}
+
+// untaken reports whether the agent at rest in a window has yet to begin a turn on what
+// floe typed to it.
+func (s *callService) untaken(w domain.WindowInfo) bool {
+	typed, ok := s.tasks.typed[w.Pane]
+	return ok && !w.Agent.Since.After(typed) && s.agents.turn(w.Pane).id == s.tasks.before[w.Pane]
+}
+
+// instead notes that the user is called for what floe last told a job's leader.
+func (s *callService) instead(j domain.Job) {
+	if pane := j.Leader.Pane; pane != 0 {
+		s.late[pane] = s.tasks.typed[pane]
+	}
+}
+
+// left notes that the leader in a pane called the user as it came to rest, for all that it
+// knows to be at a standstill.
+func (s *callService) left(pane domain.PaneID) {
+	for _, j := range s.jobs.List() {
+		if j.Leader.Pane != pane {
+			continue
+		}
+		if j.FailedCheck() && j.Told {
+			s.failed[j.ID] = j.CheckID
+		}
+		for _, t := range j.Tasks {
+			if stands(t) && t.Heard {
+				s.ended[t.ID] = t.Since
+			}
+		}
+	}
 }
 
 func (s *callService) call(who domain.Party, call domain.Call, anyway bool) {

@@ -135,7 +135,7 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		fmt.Fprintf(&b, "floe job show %s says how they get on, and floe task show NAME prints one.\n", shellQuote(j.Name))
 	}
 	b.WriteString(`
-Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Add tasks as reports come in: the plan is only a start. Their questions come to you: answer what is settled already, and ask the user the rest, here, last in your message or with a question tool if you have one. Once all are done, judge whether the goal is met and report to the user, here.`)
+Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Add tasks as reports come in: the plan is only a start. Their questions come to you: answer what is settled already, and ask the user the rest, here: first what you recommend, and the question last in your message, or with a question tool if you have one. Once all are done, judge whether the goal is met and report to the user, here.`)
 	return b.String()
 }
 
@@ -188,7 +188,7 @@ func (js *Jobs) Ask(asked []Asked) string {
 		fmt.Fprintf(&b, "%s waits for your answer. Its agent asks:\n%s\nTo answer, run: %s\n",
 			js.told(a.Task), quoted(a.Question.text(), "floe agent list --json"), a.Question.howToAnswer(a.Task.Agent.Target()))
 	}
-	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, last in your message or with a question tool if you have one, and do not guess. floe tells you of a question once.")
+	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, and do not guess: first what you recommend, and the question last in your message, or with a question tool if you have one. floe tells you of a question once.")
 	return b.String()
 }
 

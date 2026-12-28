@@ -89,7 +89,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.CreateWindow{Split: true, ID: 2, Side: domain.Down, Dir: "/src", Name: "reviewer", Background: true, Minimized: true, Leader: 3, Program: domain.Program{Args: []string{"/bin/claude", "-p"}, Env: []string{"A=1"}}},
 		domain.SendKeys{Window: 2, Keys: []domain.Key{{Code: 'c', Mod: domain.ModCtrl}, {Code: 'x', Text: "x"}}},
 		domain.RunCommand{Window: 3, Line: "make test"},
-		domain.PromptAgent{Pane: 7, Text: "fix it", First: true, Follow: true, Ask: true, Asker: 3},
+		domain.PromptAgent{Pane: 7, Text: "fix it", First: true, Follow: true, Ask: true, From: 3},
 		domain.FollowSteps{},
 		domain.Watch{},
 		domain.AnswerAgent{Pane: 7, Question: "q1", Answers: []domain.Answer{{Picks: []int{1, 3}}, {Text: "other"}}},

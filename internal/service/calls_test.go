@@ -97,10 +97,12 @@ func TestAJobCallsTheUserOnce(t *testing.T) {
 	h.takes(1, 2, "", "All is done.")
 	user.want("once it is done", "1 job done")
 
-	h.works(button)
-	h.saysAndRests(button, "Yes.")
 	h.pass(c, time.Hour)
-	user.want("after floe or its harness had its agent go on")
+	for pane, name := range map[domain.PaneID]string{button: "its agent", 1: "its leader"} {
+		h.works(pane)
+		h.saysAndRests(pane, "The build has ended.")
+		user.want("after "+name+" went on by itself", fmt.Sprintf("%d state", pane))
+	}
 	h.userTypes(button)
 	h.works(button)
 	h.saysAndRests(button, "Yes.")
@@ -122,6 +124,15 @@ func TestALeaderInMidJobCallsForWhatItAsks(t *testing.T) {
 			h.connect().must(domain.PromptAgent{Pane: 1, Text: "?"})
 			h.saysAndRests(1, "One is done.")
 		}, []string{"1 state"}},
+		"its own agent typed too": {func(h *harness) {
+			for _, w := range h.connect().must(domain.ListWindows{}).Windows {
+				if w.Leader == 1 {
+					h.connect().must(domain.PromptAgent{Pane: 1, Text: "?", From: w.Pane})
+					break
+				}
+			}
+			h.saysAndRests(1, "One is done.")
+		}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, c, user, api, button := ledJob(t)
@@ -306,6 +317,12 @@ func TestAJobWithoutALeader(t *testing.T) {
 		h.pass(c, taskGrace)
 		user.want("once", fmt.Sprintf("%d stopped", api))
 	})
+	t.Run("does not say what it said", func(t *testing.T) {
+		h, _, user, api, _ := setup(t)
+		h.works(api)
+		h.rests(api)
+		user.want("once", fmt.Sprintf("%d state", api))
+	})
 	t.Run("asks in its text", func(t *testing.T) {
 		h, _, user, api, _ := setup(t)
 		h.takes(api, 1, "", "CSV or JSON?")
@@ -367,6 +384,20 @@ func TestTasksGivenByHand(t *testing.T) {
 		h.finishes(c, 2)
 		user.want("once", "2 job done")
 	})
+	t.Run("two by the user", func(t *testing.T) {
+		h, c := crew(t)
+		user := h.callsFor(0)
+		c.must(domain.GiveTask{Pane: 1, Name: "a", Prompt: "do a"})
+		c.must(domain.GiveTask{Pane: 2, Name: "b", Prompt: "do b"})
+		h.types(1, 1, "do a")
+		h.types(2, 1, "do b")
+		h.finishes(c, 1)
+		h.pass(c, time.Minute)
+		user.want("for the first", "1 job done")
+		h.finishes(c, 2)
+		h.pass(c, time.Minute)
+		user.want("for the second", "2 job done")
+	})
 	t.Run("by an agent", func(t *testing.T) {
 		h, c := crew(t)
 		user := h.callsFor(0)
@@ -400,7 +431,7 @@ func TestALeaderThatIsGoneOrNeverBeginsDoesNotHideThatItsJobIsDone(t *testing.T)
 	})
 }
 
-func TestALeaderBelowALeaderCallsForItsOwnJob(t *testing.T) {
+func TestALeaderBelowALeaderDoesNotCallForItsJob(t *testing.T) {
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "part", Prompt: "do it", From: 1})
 	h.types(2, 1, "do it")
@@ -418,5 +449,85 @@ func TestALeaderBelowALeaderCallsForItsOwnJob(t *testing.T) {
 	c.must(domain.Scripted{Pane: 1, Command: domain.FocusWindow{}}) // or someone looks at the other
 	h.finishes(c, api)
 	h.takes(2, 2, "are done, 1 of 1", "All is done.")
-	user.want("for the inner one", "2 job done")
+	h.pass(c, time.Minute)
+	user.want("for the inner one, of which its own leader hears")
+}
+
+func TestALeaderDoesNotHideWhatIsStuckOrFailed(t *testing.T) {
+	stuck := func(t *testing.T) (*harness, *testClient, caller, domain.PaneID) {
+		h, c, user, api, _ := ledJob(t)
+		h.works(api)
+		c.must(domain.EndTask{From: api, State: domain.TaskStuck, Report: "which name?"})
+		h.saysAndRests(api, "I am stuck.")
+		h.types(1, 1, "is stuck")
+		return h, c, user, api
+	}
+	exits := func(h *harness, c *testClient) {
+		h.agentIs(1, domain.AgentNone, "")
+		h.host.setBusy(1, false)
+		h.pass(c, taskGrace+time.Second)
+		h.pass(c, time.Hour)
+	}
+	t.Run("as it never begins on it", func(t *testing.T) {
+		h, c, user, api := stuck(t)
+		h.pass(c, taskGrace+time.Second)
+		user.want("once", fmt.Sprintf("%d stuck", api))
+		h.works(1)
+		h.saysAndRests(1, "It is stuck.")
+		h.pass(c, time.Hour)
+		user.want("as it begins late")
+	})
+	t.Run("as its agent exits", func(t *testing.T) {
+		h, c, user, api := stuck(t)
+		h.works(1)
+		exits(h, c)
+		user.want("once", fmt.Sprintf("%d stuck", api))
+	})
+	t.Run("once it has called for it", func(t *testing.T) {
+		h, c, user, _ := stuck(t)
+		h.works(1)
+		h.saysAndRests(1, "It is stuck.")
+		exits(h, c)
+		user.want("once", "1 halted")
+	})
+	t.Run("in a check of the job", func(t *testing.T) {
+		h, c, checks, api := checkedJob(t, func(a *domain.ApplyJob) {
+			a.Spec.Tasks[0].Check, a.Spec.Check, a.Lead = "", "make test", true
+		})
+		user := h.callsFor(0)
+		c.must(domain.EndTask{From: api, State: domain.TaskDone, Report: "ok"})
+		h.saysAndRests(api, "Done.")
+		h.takes(1, 1, "its check passes", "It is being checked.")
+		check, _ := checks.nth(t, 1)
+		checks.end(check.ID, red)
+		h.types(1, 2, "failed")
+		h.pass(c, taskGrace+time.Second)
+		h.pass(c, time.Hour)
+		user.want("once", fmt.Sprintf("%d check failed", api))
+	})
+}
+
+func TestAnAgentWhoseTaskIsOverIsAsOneWithout(t *testing.T) {
+	h, c := crew(t)
+	user := h.callsFor(0)
+	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
+	h.types(2, 1, "build it")
+	h.finishes(c, 2)
+	user.want("as the task is done", "2 job done")
+	c.must(domain.Scripted{Pane: 1, Command: domain.FocusWindow{}})
+	h.pass(c, time.Hour)
+	h.works(2)
+	h.saysAndRests(2, "The build that I left running failed.")
+	user.want("as it went on by itself", "2 state")
+}
+
+func TestADraftOfTheUsersThatFloeSendsMakesTheTurnTheirs(t *testing.T) {
+	h, c, user, api, button := ledJob(t)
+	h.connect().must(domain.Scripted{Pane: 1, Command: domain.SendKeys{Keys: []domain.Key{{Text: "also rename it", Code: 'a'}}}})
+	h.finishes(c, api)
+	h.types(button, 1, "add it")
+	h.works(button)
+	h.pass(c, draftGrace+time.Second)
+	h.takes(1, 1, `The task "api"`, "One is done, and I renamed it.")
+	user.want("once", "1 state")
 }

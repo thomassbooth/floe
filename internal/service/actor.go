@@ -161,7 +161,7 @@ func (s *Service) handle(req request) {
 					s.jobs.promptFirst(req.client, c, reply)
 					return
 				}
-				s.prompts.start(req.client, c, reply)
+				s.prompts.start(req.client, c, s.jobs.calls.prompts(c), reply)
 			})
 			return
 		case domain.ApplyJob:

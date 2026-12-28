@@ -388,8 +388,8 @@ type PromptAgent struct {
 	// long as the client stays connected. Until then it cannot ask one itself, or
 	// agents could wait for each other or go round in circles.
 	Ask bool
-	// Asker is the pane that asks, or 0 for one that is not in a window.
-	Asker PaneID
+	// From is the pane that it comes from, or 0 if that is no window.
+	From PaneID
 }
 
 // Watch has the client told of the sessions and the agents as they change,

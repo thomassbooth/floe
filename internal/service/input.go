@@ -85,7 +85,7 @@ func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string
 	case !atPrompt:
 		return fmt.Errorf("%w, as a program is running in it; floe send-keys types into it anyway", errNotAtPrompt)
 	}
-	i.activity.sent(w.Pane, w.Agent.State)
+	i.activity.sent(w.Pane, w.Agent.State, byCommand)
 	i.host.Paste(w.Pane, line)
 	i.host.SendKey(w.Pane, domain.Key{Code: domain.KeyEnter})
 	return nil

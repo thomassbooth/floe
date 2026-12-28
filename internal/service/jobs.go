@@ -42,7 +42,7 @@ type jobService struct {
 	after func(time.Duration) <-chan time.Time
 	roll  func() float64
 	// prompt is promptService's startIf.
-	prompt func(domain.ClientID, domain.PromptAgent, func() error, func(domain.Result))
+	prompt func(domain.ClientID, domain.PromptAgent, beginner, func() error, func(domain.Result))
 
 	jobs domain.Jobs
 	// first has what agents were started for, while they ask something before they
@@ -717,7 +717,7 @@ func (s *jobService) freeFor(t domain.Task, w domain.WindowInfo) bool {
 // promptFirst types what an agent was started for, or keeps it while the agent
 // asks something first. The client need not stay for that.
 func (s *jobService) promptFirst(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
-	s.prompt(client, c, nil, func(r domain.Result) {
+	s.prompt(client, c, byCommand, nil, func(r domain.Result) {
 		if errors.Is(r.Err, domain.ErrAgentBlocked) {
 			s.first[c.Pane] = firstPrompt{c.Text, byCommand}
 			r = domain.Result{PromptKept: true}
@@ -824,7 +824,7 @@ func (s *jobService) sendWhile(reason func() bool, by beginner, pane domain.Pane
 		}
 		return nil
 	}
-	s.prompt(0, domain.PromptAgent{Pane: pane, Text: text}, still, func(r domain.Result) {
+	s.prompt(0, domain.PromptAgent{Pane: pane, Text: text}, by, still, func(r domain.Result) {
 		delete(s.typing, pane)
 		if errors.Is(r.Err, errWindowGone) || errors.Is(r.Err, errStopped) {
 			return
@@ -842,7 +842,6 @@ func (s *jobService) sendWhile(reason func() bool, by beginner, pane domain.Pane
 			return
 		}
 		s.typed[pane], s.before[pane] = s.now(), at.id
-		s.activity.began[pane] = by
 		typed()
 	})
 }

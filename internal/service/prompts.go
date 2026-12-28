@@ -36,6 +36,7 @@ type heldPrompt struct {
 	client   domain.ClientID
 	follow   bool
 	text     string
+	by       beginner
 	deadline time.Time
 	// still says why the text is not to be typed after all, or is nil if nothing can
 	// change that.
@@ -50,16 +51,16 @@ func newPromptService(server *domain.Server, host PaneHost, activity *activitySe
 	}
 }
 
-// start types a prompt, or holds it until the agent is ready; reply gets the
+// start types a prompt for by, or holds it until the agent is ready; reply gets the
 // result.
-func (s *promptService) start(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
-	s.startIf(client, c, nil, reply)
+func (s *promptService) start(client domain.ClientID, c domain.PromptAgent, by beginner, reply func(domain.Result)) {
+	s.startIf(client, c, by, nil, reply)
 }
 
 // startIf is start for a prompt that still can call off until it is typed.
-func (s *promptService) startIf(client domain.ClientID, c domain.PromptAgent, still func() error, reply func(domain.Result)) {
+func (s *promptService) startIf(client domain.ClientID, c domain.PromptAgent, by beginner, still func() error, reply func(domain.Result)) {
 	s.held[c.Pane] = append(s.held[c.Pane], heldPrompt{
-		client: client, follow: c.Follow, text: c.Text, deadline: s.now().Add(promptReady), still: still, reply: reply,
+		client: client, follow: c.Follow, text: c.Text, by: by, deadline: s.now().Add(promptReady), still: still, reply: reply,
 	})
 	s.advance(c.Pane)
 }
@@ -102,7 +103,7 @@ func (s *promptService) enter(pane domain.PaneID) {
 			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
 			continue
 		}
-		s.activity.sent(pane, state)
+		s.activity.sent(pane, state, p.by)
 		p.reply(domain.Result{PromptFollowed: p.follow && s.follow(p.client, pane, typed)})
 	}
 }

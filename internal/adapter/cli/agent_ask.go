@@ -38,7 +38,7 @@ func (a *App) askAgent(args []string) error {
 		return err
 	}
 	said, err := conn.prompt(win, domain.PromptAgent{
-		Text: question(rest[1], from, windows), Follow: true, Ask: true, Asker: from,
+		Text: question(rest[1], from, windows), Follow: true, Ask: true, From: from,
 	}, *startTimeout, *timeout)
 	if err != nil {
 		return err

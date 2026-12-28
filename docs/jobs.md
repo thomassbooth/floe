@@ -108,14 +108,20 @@ or at once if it has none. If tasks are added after that, there is another once 
 rest at their tasks, and a leader that rests after floe told it news, still get their marks and count as before, but do not
 call you, except for what needs you:
 
-- **The leader asks you something:** a sentence at the end of its last message, outside code, quotes and links, ends in a
-  question mark. If its agent does not tell floe [what it said last](observe.md), floe calls you each time it rests.
+- **The leader asks you something:** a sentence in the last three paragraphs of its last message, outside code, quotes and
+  links, ends in a question mark. If its agent does not tell floe [what it said last](observe.md), floe calls you each time it rests.
 - **Nothing goes on any more,** as the leader rests while a task is stuck or has stopped, the job's check failed or there are no tasks yet.
 - **A permission, a question that is yours, or a turn that failed** for good.
-- **Without a leader,** a task that is stuck or has stopped, a check of the job that failed, and an agent that asks you something at the end of its message.
+- **No leader sees to it:** a task that is stuck or has stopped, or a check of the job that failed, if the job has no leader,
+  the leader's agent is gone, or it does not begin within ten seconds on what floe tells it.
+- **Without a leader,** also an agent that asks you something at the end of its message, or that does not tell floe what it said.
 
-When you type to an agent of a job, or to its leader, floe calls you as that turn ends, as for any agent. The same holds for
-tasks that you or an agent [gave by hand](scripting.md#jobs-and-tasks).
+When you type to an agent of a job, or to its leader, floe calls you as that turn ends, as for any agent. That includes a
+draft that you left there, which floe sends along with its own text. Once an agent's task is over, or a leader has reported
+that its job is done, floe calls you for what they do later as for any agent.
+
+A leader that itself works for another leader does not call you as its job is done. Tasks that an agent
+[gave by hand](scripting.md#jobs-and-tasks) count as one job. Each task that you gave by hand calls you by itself as it is done.
 
 ### Applying it again
 

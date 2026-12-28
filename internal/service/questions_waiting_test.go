@@ -301,6 +301,18 @@ func TestALeadersOwnCallCountsForAQuestionItLeaves(t *testing.T) {
 	}
 }
 
+func TestALeadersQuestionThatWasOnlySeenDoesNotCountForItsAgents(t *testing.T) {
+	h, c, calls := toldLeader(t)
+	c.must(domain.Scripted{Pane: 1, Command: domain.FocusWindow{}})
+	h.works(1)
+	h.saysAndRests(1, "Shall I tidy up as well?")
+	c.agentUntil(2, asksUser)
+	h.pass(c, time.Hour)
+	if n := calls.n(); n != 1 {
+		t.Errorf("the user was called %d times", n)
+	}
+}
+
 func TestAQuestionReadTooLateStaysWithTheUser(t *testing.T) {
 	h, c := atWork(t)
 	calls := h.callsFor(2)
