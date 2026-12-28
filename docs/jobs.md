@@ -93,13 +93,29 @@ and [answer from outside](scripting.md#driving-agents), once the leader rests. M
 not called: the agent shows as at work, and its task `asks leader` in the Jobs tab, where you can
 answer as well. An agent that says its task is done or stuck still asks its leader for the rest of that turn.
 
-A question that the leader has not answered when it rests shows as asking, in the sidebar and in `ctrl+b a`,
-as the leader may have asked you in its own window. Once the leader works on, it is with the leader again.
-After ten minutes without an answer it shows as asking even while the leader works. You get no notification for
-either. floe calls you, once for each question, if it cannot read it, if the leader's window closes or its turn
+A question that the leader has not answered when it rests shows as asking, in the sidebar and in `ctrl+b a`. Once
+the leader works on, it is with the leader again.
+After ten minutes without an answer it shows as asking even while the leader works. floe calls you once for each
+question: when it first shows so, unless the leader's own rest has just called you, and also if floe cannot read it, if the leader's window closes or its turn
 fails, if the leader goes quiet before it was told, or if it does not begin on what floe tells it. Permission is always yours to give.
 
 Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
+
+### When you are called
+
+A job sends you one [notification](coding-agents.md), when all of it is done and its `check` has passed: once its leader has reported,
+or at once if it has none. If tasks are added after that, there is another once those are done. Until then agents that come to
+rest at their tasks, and a leader that rests after floe told it news, still get their marks and count as before, but do not
+call you, except for what needs you:
+
+- **The leader asks you something:** a sentence at the end of its last message, outside code, quotes and links, ends in a
+  question mark. If its agent does not tell floe [what it said last](observe.md), floe calls you each time it rests.
+- **Nothing goes on any more,** as the leader rests while a task is stuck or has stopped, the job's check failed or there are no tasks yet.
+- **A permission, a question that is yours, or a turn that failed** for good.
+- **Without a leader,** a task that is stuck or has stopped, a check of the job that failed, and an agent that asks you something at the end of its message.
+
+When you type to an agent of a job, or to its leader, floe calls you as that turn ends, as for any agent. The same holds for
+tasks that you or an agent [gave by hand](scripting.md#jobs-and-tasks).
 
 ### Applying it again
 

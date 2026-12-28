@@ -34,6 +34,8 @@ type questionService struct {
 	wake   func(time.Time)
 	// changed takes the sessions whose windows did.
 	changed func(domain.SessionID)
+	// calledAtRest reports whether the user was called as the agent in a pane came to rest.
+	calledAtRest func(domain.PaneID) bool
 
 	// open is what each agent asks, or last asked, and ended the turn in which it said that
 	// a task of its own was over.
@@ -68,8 +70,8 @@ const (
 	nobodys whose = iota
 	users
 	leaders
-	// leadersShown is still for the leader to answer, but shows as asking: the leader may
-	// have asked the user, or may not come to it for long.
+	// leadersShown is still for the leader to answer, but shows as asking: the leader left it
+	// unanswered, or may not come to it for long.
 	leadersShown
 )
 
@@ -128,11 +130,6 @@ func (s *questionService) about() map[domain.PaneID]domain.Task {
 
 // route has each question be its leader's or the user's.
 func (s *questionService) route() {
-	for pane := range s.away {
-		if w, ok := s.server.WindowOfPane(pane); ok && w.Agent.Active() {
-			delete(s.away, pane)
-		}
-	}
 	about := s.about()
 	for pane := range about {
 		if s.open[pane] == nil {
@@ -160,11 +157,13 @@ func (s *questionService) route() {
 		if s.readInTime(q, kind) && q.leader != 0 {
 			now = s.with(q)
 		}
+		if before := q.whose; (now == users || now == leadersShown) && before != users && before != leadersShown {
+			// If its leader called them as it came to rest, that was for this as well.
+			q.hushed = q.called || now == leadersShown && s.calledAtRest(q.leader)
+			q.called = true
+		}
 		if now == users {
 			q.leader, q.tell = 0, false
-			if q.whose != users {
-				q.hushed, q.called = q.called, true
-			}
 		}
 		q.whose = now
 		s.mark(pane, q)
@@ -195,7 +194,7 @@ func (s *questionService) current(pane domain.PaneID, asks *domain.Question) *op
 
 func (s *questionService) mark(pane domain.PaneID, q *openQuestion) {
 	leader := q.whose == leaders
-	hushed := q.whose == leadersShown || q.whose == users && q.hushed
+	hushed := (q.whose == leadersShown || q.whose == users) && q.hushed
 	if sess, ok := s.server.SessionForPane(pane); ok && sess.AskLeader(pane, leader, hushed) {
 		s.changed(sess.ID())
 	}
@@ -228,17 +227,9 @@ func (s *questionService) with(q *openQuestion) whose {
 	}
 	w = s.agents.actual(w)
 	if !w.Agent.Active() {
-		// A new conversation can take an agent away for a moment.
-		since, ok := s.away[q.leader]
-		if !ok {
-			since = s.now()
-			s.away[q.leader] = since
-		}
-		until := since.Add(taskGrace)
-		if !s.now().Before(until) {
+		if s.gone(q.leader) {
 			return users
 		}
-		s.wake(until)
 		if q.whose != nobodys {
 			return q.whose
 		}
@@ -278,6 +269,25 @@ func (s *questionService) with(q *openQuestion) whose {
 	}
 	// It never worked, so no rest of its own has called the user.
 	return users
+}
+
+// gone reports whether a pane has shown no agent for a while, as a new conversation can
+// take one away for a moment.
+func (s *questionService) gone(pane domain.PaneID) bool {
+	if w, ok := s.server.WindowOfPane(pane); !ok || w.Agent.Active() {
+		return !ok
+	}
+	since, ok := s.away[pane]
+	if !ok {
+		since = s.now()
+		s.away[pane] = since
+	}
+	until := since.Add(taskGrace)
+	if s.now().Before(until) {
+		s.wake(until)
+		return false
+	}
+	return true
 }
 
 func (s *questionService) patiently(q *openQuestion) whose {
@@ -335,6 +345,15 @@ func (s *questionService) tell(leader domain.PaneID, asked []domain.Asked) {
 			times += q.told.times
 		}
 		q.told, q.tell = &toldQuestion{leader: leader, by: s.agents.turn(leader), at: s.now(), times: times}, false
+	}
+}
+
+// back forgets the absence of leaders that are there again.
+func (s *questionService) back() {
+	for pane := range s.away {
+		if w, ok := s.server.WindowOfPane(pane); ok && w.Agent.Active() {
+			delete(s.away, pane)
+		}
 	}
 }
 

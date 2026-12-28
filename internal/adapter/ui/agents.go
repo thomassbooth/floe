@@ -291,6 +291,8 @@ func alertText(w domain.WindowInfo, machine string, full bool) string {
 		place += " on " + machine
 	}
 	switch {
+	case w.Agent.Call.Reason != domain.CallState:
+		return callText(w.Agent.Call, agentName(w)+" in "+place, full)
 	case w.Agent.Failed:
 		text := fmt.Sprintf("%s in %s failed", agentName(w), place)
 		why := w.Agent.Message
@@ -313,6 +315,39 @@ func alertText(w domain.WindowInfo, machine string, full bool) string {
 	text := fmt.Sprintf("%s in %s needs you", agentName(w), place)
 	if full && w.Agent.Message != "" {
 		text += ": " + w.Agent.Message
+	}
+	return text
+}
+
+// callText is alertText for what the state of the agent called who does not say.
+func callText(c domain.Call, who string, full bool) string {
+	job, by := fmt.Sprintf("the job %q", c.Job), " ("+who+")"
+	switch {
+	case c.Job != "":
+	case c.Led:
+		job, by = "the job of "+who, ""
+	case c.Task != "":
+		job = fmt.Sprintf("the task %q", c.Task)
+	default:
+		job = fmt.Sprintf("the job of %d tasks that you gave", c.Tasks)
+	}
+	var text string
+	switch c.Reason {
+	case domain.CallAsks:
+		return who + " asks you something"
+	case domain.CallJobDone:
+		text = job + " is done" + by
+	case domain.CallJobHalted:
+		text = job + " does not go on" + by
+	case domain.CallCheckFailed:
+		text = "the check of " + job + " failed" + by
+	case domain.CallTaskStuck:
+		text = fmt.Sprintf("the task %q is stuck", c.Task) + by
+	case domain.CallTaskStopped:
+		text = fmt.Sprintf("the task %q stopped", c.Task) + by
+	}
+	if full && c.Why != "" {
+		text += ": " + c.Why
 	}
 	return text
 }

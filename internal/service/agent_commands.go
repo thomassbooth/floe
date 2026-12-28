@@ -60,6 +60,7 @@ func (s *Service) followAgents() {
 	happened := s.life.takeHappened()
 	s.steps.tell(happened)
 	s.promptTurns.take(happened)
+	s.jobs.calls.heard(happened)
 	s.promptTurns.refresh()
 }
 

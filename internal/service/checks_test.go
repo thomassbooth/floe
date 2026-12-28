@@ -75,7 +75,7 @@ func checkedJob(t *testing.T, change func(*domain.ApplyJob)) (*harness, *testCli
 	}
 	api := c.must(apply).Jobs[0].Tasks[0].Agent.Pane
 	h.rests(api)
-	h.types(api, 1, "floe runs this check")
+	h.types(api, 1, "build it")
 	h.works(api)
 	return h, c, checks, api
 }

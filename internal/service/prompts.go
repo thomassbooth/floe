@@ -84,10 +84,10 @@ func (s *promptService) advance(pane domain.PaneID) {
 func (s *promptService) enter(pane domain.PaneID) {
 	held := s.held[pane]
 	delete(s.held, pane)
-	called := ""
+	called, state := "", domain.AgentNone
 	if sess, ok := s.server.SessionForPane(pane); ok {
 		w, _ := sess.WindowForPane(pane)
-		called = w.Agent.Kind
+		called, state = w.Agent.Kind, w.Agent.State
 	}
 	for _, p := range held {
 		if p.still != nil {
@@ -102,7 +102,7 @@ func (s *promptService) enter(pane domain.PaneID) {
 			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
 			continue
 		}
-		s.activity.sent(pane)
+		s.activity.sent(pane, state)
 		p.reply(domain.Result{PromptFollowed: p.follow && s.follow(p.client, pane, typed)})
 	}
 }

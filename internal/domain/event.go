@@ -84,7 +84,8 @@ type JobsChanged struct {
 }
 
 // AgentNeedsYou asks a client to notify the desktop of an agent that just
-// became blocked or done unseen. Only the client in front of the user gets it
+// became blocked or done unseen, or of what its Call says, such as a job that is
+// done. Then it can be the agent that had the last task, whose window may be closed. Only the client in front of the user gets it
 // (see Server.ClientToNotify), so each agent raises one notification however
 // many are connected.
 type AgentNeedsYou struct {

@@ -24,9 +24,27 @@ type activityService struct {
 	drafted map[domain.PaneID]time.Time
 	// wrote is when anyone last typed text into each pane, or sent some.
 	wrote map[domain.PaneID]time.Time
+	// began is who last gave the agent in each pane something to do.
+	began map[domain.PaneID]beginner
 	// timer fires when the busy pane that printed longest ago may have gone quiet.
 	timer <-chan time.Time
 }
+
+// beginner is who had an agent begin the turn that it is in, or that it last had.
+type beginner int
+
+const (
+	// beganUnknown is for one that nobody was seen to type to.
+	beganUnknown beginner = iota
+	// byUser is anyone who typed in its window, if only to add to what it does.
+	byUser
+	// byCommand is a script or an agent that prompted it.
+	byCommand
+	// byTask is floe with what it has to say of the agent's own task.
+	byTask
+	// byNews is floe with news of the job that the agent leads.
+	byNews
+)
 
 // run is a stretch of output with no gap as long as busyQuiet.
 type run struct {
@@ -58,6 +76,7 @@ func newActivityService(server *domain.Server, layout *layoutService, now func()
 
 		drafted: make(map[domain.PaneID]time.Time),
 		wrote:   make(map[domain.PaneID]time.Time),
+		began:   make(map[domain.PaneID]beginner),
 	}
 }
 
@@ -80,6 +99,10 @@ func (a *activityService) drafts(id domain.PaneID, state domain.AgentState, keys
 		if k.Text != "" && !enter || drafted && enter {
 			a.wrote[id] = a.now()
 		}
+		// Enter alone can send what the arrow keys fetched.
+		if enter && state != domain.AgentBlocked && (drafted || state != domain.AgentWorking) {
+			a.began[id] = byUser
+		}
 		switch {
 		case enter:
 			delete(a.drafted, id)
@@ -89,8 +112,12 @@ func (a *activityService) drafts(id domain.PaneID, state domain.AgentState, keys
 	}
 }
 
-// sent notes that floe typed a line and sent it, with what was there before it.
-func (a *activityService) sent(id domain.PaneID) {
+// sent notes that floe typed a line and sent it, with what was there before it. An agent
+// at work, as state says, may take it into a turn that the user began.
+func (a *activityService) sent(id domain.PaneID, state domain.AgentState) {
+	if state != domain.AgentWorking || a.began[id] != byUser {
+		a.began[id] = byCommand
+	}
 	a.typedKeys(id)
 	a.wrote[id] = a.now()
 	delete(a.drafted, id)
@@ -158,5 +185,6 @@ func (a *activityService) forget(id domain.PaneID) {
 	delete(a.input, id)
 	delete(a.keyed, id)
 	delete(a.wrote, id)
+	delete(a.began, id)
 	delete(a.drafted, id)
 }

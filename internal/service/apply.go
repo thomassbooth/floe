@@ -228,7 +228,7 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 	s.changed = true
 	s.checks.applied(job.ID, c.Env)
 	if o.leader != 0 {
-		s.first[o.leader] = job.Charge(by)
+		s.first[o.leader] = firstPrompt{job.Charge(by), byNews}
 	}
 	if lead := job.Leader.Pane; lead != 0 {
 		for _, t := range job.Tasks {

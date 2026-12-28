@@ -168,6 +168,44 @@ func TestAQuietAgentIsNotSaidToBeDone(t *testing.T) {
 	}
 }
 
+func TestTheUserIsToldWhatTheyAreCalledFor(t *testing.T) {
+	for want, c := range map[string]domain.Call{
+		"codex in work:2 on box asks you something":                               {Reason: domain.CallAsks},
+		`the job "csv" is done (codex in work:2 on box)`:                          {Reason: domain.CallJobDone, Job: "csv", Tasks: 2},
+		"the job of codex in work:2 on box is done":                               {Reason: domain.CallJobDone, Led: true, Tasks: 1, Task: "api"},
+		`the task "api" is done (codex in work:2 on box)`:                         {Reason: domain.CallJobDone, Tasks: 1, Task: "api"},
+		"the job of 3 tasks that you gave is done (codex in work:2 on box)":       {Reason: domain.CallJobDone, Tasks: 3},
+		`the job "csv" does not go on (codex in work:2 on box)`:                   {Reason: domain.CallJobHalted, Job: "csv", Led: true},
+		`the check of the job "csv" failed (codex in work:2 on box): with code 1`: {Reason: domain.CallCheckFailed, Job: "csv", Why: "with code 1"},
+		`the task "api" is stuck (codex in work:2 on box): which name?`:           {Reason: domain.CallTaskStuck, Task: "api", Why: "which name?"},
+		`the task "api" stopped (codex in work:2 on box): it was interrupted`:     {Reason: domain.CallTaskStopped, Task: "api", Why: "it was interrupted"},
+	} {
+		w := agentIn(1, "work", 2, 2, domain.Agent{Kind: "codex", State: domain.AgentIdle, Call: c})
+		if got := alertText(w, "box", true); got != want {
+			t.Errorf("told %q, want %q", got, want)
+		}
+		if short := alertText(w, "box", false); c.Why != "" && strings.Contains(short, c.Why) {
+			t.Errorf("the status bar has %q", short)
+		}
+	}
+}
+
+func TestAHushedAgentKeepsItsMarkAndRaisesNoAlert(t *testing.T) {
+	c := newClient(t)
+	list := func(a domain.Agent) []domain.WindowInfo {
+		a.Kind = "claude"
+		return []domain.WindowInfo{agentIn(1, "work", 2, 7, a)}
+	}
+	c.m.agentsChanged(c.m.view, list(domain.Agent{State: domain.AgentWorking}))
+	hushed := list(domain.Agent{State: domain.AgentIdle, Unseen: true, Hushed: true})
+	if c.m.agentsChanged(c.m.view, hushed); c.m.alert != nil {
+		t.Errorf("it raised %+v", c.m.alert)
+	}
+	if got := countAgents(hushed, 0); got != (agentCounts{done: 1}) {
+		t.Errorf("counts %+v", got)
+	}
+}
+
 func TestANarrowWindowKeepsItsMarker(t *testing.T) {
 	c := newClient(t)
 	withOtherWindow(c, blocked)

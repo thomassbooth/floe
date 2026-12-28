@@ -550,9 +550,18 @@ func (js *Jobs) held(t Task) bool {
 	if len(t.WaitsFor(js.tasks)) > 0 {
 		return true
 	}
-	return slices.ContainsFunc(js.tasks, func(o Task) bool {
-		return o.Agent.Pane == t.Agent.Pane && (o.State == TaskStuck || o.State == TaskStopped) && o.Since.After(t.Since)
-	})
+	return len(js.leftBefore(t)) > 0
+}
+
+// leftBefore returns what the agent of a task left unfinished since that was given.
+func (js *Jobs) leftBefore(t Task) []Task {
+	var out []Task
+	for _, o := range js.tasks {
+		if o.Agent.Pane == t.Agent.Pane && (o.State == TaskStuck || o.State == TaskStopped) && o.Since.After(t.Since) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // Begin says the agent was handed the task.

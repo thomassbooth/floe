@@ -220,24 +220,6 @@ func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool)
 	return now, needy, true
 }
 
-// notifyAbout picks the terminal in front of the user, so there is one
-// notification rather than one per terminal. It reports false when that already
-// shows the agent's focused window.
-func (a *agentService) notifyAbout(w domain.WindowInfo) (domain.ClientID, bool) {
-	c, ok := a.server.ClientToNotify()
-	if !ok {
-		return 0, false
-	}
-	if c.Session == w.Session && c.Looking() {
-		if sess, ok := a.server.Session(w.Session); ok {
-			if f, ok := sess.Focused(); ok && f.ID == w.Window {
-				return 0, false
-			}
-		}
-	}
-	return c.ID, true
-}
-
 func (a *agentService) list() []domain.WindowInfo {
 	return a.sent
 }

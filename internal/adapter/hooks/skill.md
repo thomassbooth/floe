@@ -162,7 +162,10 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   or stopped, or asks you something. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
-- To add tasks, or change some that have not begun, edit the file and apply it again.
+- The plan is only a start. Add tasks as reports come in, without waiting for the rest. A fix goes
+  back to the agent that did the work, with `floe task give`. What needs fresh eyes, as a review
+  does, needs a new agent: a task in the file.
+- To add tasks there, or change some that have not begun, edit the file and apply it again.
   Leave the other tasks word for word as they were. What is done never runs again, so this
   also goes for a job that is done. Give what is new a task under a new name.
 - If an agent's turn fails as its API is overloaded or a limit is used up, floe has it go on later,
@@ -173,9 +176,10 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   `floe task give` also gives an agent that is open already a task.
 - Your agents' questions come to you, not to the user. Answer what is settled already, or
   ask another agent that may know. Otherwise ask the user in your own window, with what they
-  need to decide and what you recommend, and pass the answer on. Do not guess what they have
-  not settled, and tell them which questions you answered yourself. Settle what a report
-  leaves open in the same way.
+  need to decide and what you recommend, and pass the answer on. Put the question last in your
+  message, or use your question tool if you have one: that is how floe knows to call the user.
+  Do not guess what they have not settled, and tell them which questions you answered yourself.
+  Settle what a report leaves open in the same way.
 - Once all are done, judge whether the goal is met and tell the user what came of it.
   Leave the agents' windows open.
 

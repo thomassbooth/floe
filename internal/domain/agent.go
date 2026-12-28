@@ -136,9 +136,11 @@ type Agent struct {
 	// AsksLeader is set while what a blocked agent asks is for the agent that leads it
 	// to answer, and not for the user.
 	AsksLeader bool
-	// Hushed is set while a blocked agent shows as asking, but the user is not to be called:
-	// its leader may have asked them already, or they were called for the question before.
+	// Hushed is set while an agent shows as it is, but the user is not to be called for it.
+	// They were called for what a blocked one asks before, or one at rest has a job that goes on.
 	Hushed bool
+	// Call is what the user is called for as an agent rests, if not just that it is done.
+	Call Call
 }
 
 // Equal reports whether a and b say the same about an agent.
@@ -146,7 +148,7 @@ func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Failure == b.Failure &&
 		a.Resets.Equal(b.Resets) && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
-		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) && a.AsksLeader == b.AsksLeader && a.Hushed == b.Hushed &&
+		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) && a.AsksLeader == b.AsksLeader && a.Hushed == b.Hushed && a.Call == b.Call &&
 		slices.EqualFunc(a.Subagents, b.Subagents, Subagent.Equal)
 }
 
@@ -246,8 +248,8 @@ func CleanAnswer(s string) string {
 // once it has gone, and reports whether the window changed. An agent that
 // stops working, or fails, while not watched becomes unseen until the window is
 // focused.
-// The window keeps track of Since, Unseen, About, AsksLeader and Hushed, so those of next are
-// ignored.
+// The window keeps track of Since, Unseen, About, AsksLeader, Hushed and Call, so those of next
+// are ignored.
 func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool) bool {
 	id, ok := s.panes[pane]
 	if !ok {
@@ -257,13 +259,16 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	old := w.Agent
 	next.Since, next.Unseen, next.About = old.Since, old.Unseen, old.About
 	next.AsksLeader = old.AsksLeader && next.State == AgentBlocked
-	next.Hushed = old.Hushed && next.State == AgentBlocked
 	next.Kind = CleanAgentText(next.Kind, maxAgentKind)
 	next.Prompt = CleanAgentText(next.Prompt, maxAgentAbout)
 	// The path is kept as it is, since a shortened one leads nowhere.
 	next.Branch = CleanAgentText(next.Branch, maxAgentPlace)
 	next.Dir = CleanAgentText(next.Dir, maxAgentPlace)
 	next.Failed = next.Failed && next.State == AgentIdle
+	next.Hushed, next.Call = old.Hushed, old.Call
+	if next.State != old.State || next.Failed != old.Failed {
+		next.Hushed, next.Call = false, Call{}
+	}
 	if !next.Failed {
 		next.Failure = FailureUnknown
 	}
@@ -328,11 +333,27 @@ func (s *Session) AskLeader(pane PaneID, leader, hushed bool) bool {
 		return false
 	}
 	w := s.windows[id]
-	blocked := w.Agent.State == AgentBlocked
-	leader, hushed = leader && blocked, hushed && blocked
+	if w.Agent.State != AgentBlocked {
+		return false
+	}
 	changed := w.Agent.AsksLeader != leader || w.Agent.Hushed != hushed
 	w.Agent.AsksLeader, w.Agent.Hushed = leader, hushed
 	return changed
+}
+
+// CallFor records what the user is called for as the agent in pane's window rests, or with
+// hushed that they are not, and reports whether the window changed.
+func (s *Session) CallFor(pane PaneID, call Call, hushed bool) bool {
+	id, ok := s.panes[pane]
+	if !ok {
+		return false
+	}
+	a := &s.windows[id].Agent
+	if a.State != AgentIdle || a.Failed || a.Call == call && a.Hushed == hushed {
+		return false
+	}
+	a.Call, a.Hushed = call, hushed
+	return true
 }
 
 // MarkSeen clears the unseen mark of a window's agent and reports whether

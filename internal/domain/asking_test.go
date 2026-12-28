@@ -68,6 +68,22 @@ func TestNewsOfADoneTaskSaysWhatToDoWithOpenQuestions(t *testing.T) {
 	}
 }
 
+func TestALeaderIsRemindedInMidJobThatItCanAddTasks(t *testing.T) {
+	js := planned(t)
+	told := func() string { return js.Tidings(js.News(lead.Pane), nil, js.Finished(lead.Pane)) }
+	const more = "add a task now"
+	js.Begin(1, js.tick())
+	js.end(server.Pane, TaskDone, "ok")
+	if got := told(); strings.Count(got, more) != 1 {
+		t.Errorf("not once in:\n%s", got)
+	}
+	js.Begin(2, js.tick())
+	js.end(css.Pane, TaskDone, "ok")
+	if got := told(); strings.Contains(got, more) {
+		t.Errorf("once all is done:\n%s", got)
+	}
+}
+
 func TestAnAgentCallsOnceForWhatItAsks(t *testing.T) {
 	working := Agent{Kind: "k", State: AgentWorking}
 	asks := Agent{Kind: "k", State: AgentBlocked}

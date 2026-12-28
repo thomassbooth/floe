@@ -140,7 +140,7 @@ func TestAQuestionWaitsTenMinutesForABusyLeader(t *testing.T) {
 	h.told(1, 0)
 	h.rests(1)
 	h.types(1, 1, "Which format?")
-	if n := calls.n(); n != 0 {
+	if n := calls.n(); n != 1 {
 		t.Errorf("the user was called %d times", n)
 	}
 }
@@ -154,7 +154,7 @@ func TestAQuestionWaitsTenMinutesForALeaderThatKnowsOfIt(t *testing.T) {
 	c.agentUntil(2, asksUser)
 	c.statusIs("needs you")
 	h.told(1, 1)
-	if n := calls.n(); n != 0 {
+	if n := calls.n(); n != 1 {
 		t.Errorf("the user was called %d times", n)
 	}
 }
@@ -273,17 +273,31 @@ func TestTheUserIsCalledOnceForAQuestion(t *testing.T) {
 	}
 }
 
-func TestTheUserIsCalledOnceTheLeaderOfAnUnansweredQuestionIsGone(t *testing.T) {
+func TestTheUserIsCalledOnceForAQuestionThatItsLeaderLeaves(t *testing.T) {
 	h, c, calls := toldLeader(t)
 	h.works(1)
-	h.rests(1)
+	h.saysAndRests(1, "I pass it on.")
 	c.agentUntil(2, asksUser)
-	if n := calls.n(); n != 0 {
+	if n := calls.n(); n != 1 {
 		t.Fatalf("the user was called %d times", n)
 	}
+	h.works(1)
+	h.saysAndRests(1, "I have yet to look.")
+	c.agentUntil(2, asksUser)
 	c.must(domain.Scripted{Pane: 1, Command: domain.CloseWindow{}})
-	if n := calls.n(); n != 1 {
-		t.Errorf("the user was called %d times", n)
+	if n := calls.n(); n != 0 {
+		t.Errorf("the user was called %d times more", n)
+	}
+}
+
+func TestALeadersOwnCallCountsForAQuestionItLeaves(t *testing.T) {
+	h, c, calls := toldLeader(t)
+	h.works(1)
+	h.saysAndRests(1, "It wants to know the format. Which one?")
+	c.agentUntil(2, asksUser)
+	h.pass(c, time.Hour)
+	if n := calls.n(); n != 0 {
+		t.Errorf("the user was called %d times for the question too", n)
 	}
 }
 

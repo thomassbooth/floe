@@ -917,10 +917,20 @@ the end of a turn said, so it holds for any harness.
   (`Agent.AsksLeader`). The agent stays `AgentBlocked`, so nothing is typed into its dialog. `Agent.ForUser` is
   what the user sees at a glance instead. `agentService.asked` says whether it is surely a choice, both here and
   for whether an agent may answer it.
-- One that its leader left unanswered, or that was asked longer than `questionPatience` ago, loses that mark but is `Hushed`:
-  it shows as asking and calls nobody. `Agent.Calls` decides on notifications, in the service and in the UI.
+- One that its leader left unanswered, or that was asked longer than `questionPatience` ago, loses that mark: it shows as
+  asking and calls the user, unless its leader called them as it came to rest.
   What is known of a question goes by its ID, or by what the agent waits for until floe has read it. So the user is
   called for it once, however often it changes hands.
+- What the user is called for is decided in `callService` (`service/calls.go`). An agent's state calls them by itself, as
+  `Agent.Calls` says, for notifications and for the alert in the status bar. As an agent comes to rest, and before anything is
+  published, `callService` marks it `Hushed` if its job goes on, or gives it a `Call` that says what else it is about. That
+  changes neither its state nor whether it is `Unseen`, so marks and counts stay as they are. What no agent's rest tells, as the end of a job without a
+  leader does not, is sent as an `AgentNeedsYou` of its own.
+- Whose turn it was goes by who typed last (`activityService.began`): the user, a command, or floe about the agent's own task or with news
+  of the job that it leads. That lasts over turns that a harness begins by itself. The user counts also if they only added to a
+  turn that floe began, as a call too many is better than one that is missing. What someone types to an agent in another way than through floe is not seen.
+- A job is called for once for the time that its last task was done, so one that is done again calls again. `Jobs.GoesOn` says
+  whether anything is still to come without its leader. `domain.AsksAtEnd` reads whether a message ends in a question.
 - A leader is told of a question once. The exceptions are one that never began a turn on it, which is told
   once more before the user is called, one whose turn failed on it and one in a new conversation.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on

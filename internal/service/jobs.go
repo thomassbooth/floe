@@ -36,16 +36,18 @@ type jobService struct {
 	checks   *checkService
 	// questions says which of what agents ask their leaders are to be told.
 	questions *questionService
-	now       func() time.Time
-	after     func(time.Duration) <-chan time.Time
-	roll      func() float64
+	// calls is told what came of the jobs, and calls the user.
+	calls *callService
+	now   func() time.Time
+	after func(time.Duration) <-chan time.Time
+	roll  func() float64
 	// prompt is promptService's startIf.
 	prompt func(domain.ClientID, domain.PromptAgent, func() error, func(domain.Result))
 
 	jobs domain.Jobs
 	// first has what agents were started for, while they ask something before they
 	// take it.
-	first map[domain.PaneID]string
+	first map[domain.PaneID]firstPrompt
 	// typing has the panes that a prompt of floe's own is held for, typed when each was
 	// last sent one, and paused until when floe leaves one alone that did not take it.
 	typing map[domain.PaneID]bool
@@ -69,6 +71,12 @@ type jobService struct {
 	timerAt time.Time
 }
 
+// firstPrompt is what an agent was started for, and who had it start.
+type firstPrompt struct {
+	text string
+	by   beginner
+}
+
 type jobWait struct {
 	client domain.ClientID
 	// job is what is waited for, or task if that is 0.
@@ -81,11 +89,13 @@ type jobWait struct {
 func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, now func() time.Time, after func(time.Duration) <-chan time.Time, roll func() float64) *jobService {
 	s := &jobService{
 		server: server, host: host, agents: agents, activity: activity, checks: checks, now: now, after: after, roll: roll,
-		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
+		first: make(map[domain.PaneID]firstPrompt), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		paused: make(map[domain.PaneID]time.Time), before: make(map[domain.PaneID]agent.TurnID), failed: make(map[domain.PaneID]failedTurn),
 		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 	}
 	s.questions = newQuestionService(server, agents, &s.jobs, now, s.wake)
+	s.calls = newCallService(s)
+	s.questions.calledAtRest = s.calls.atRest
 	return s
 }
 
@@ -113,6 +123,7 @@ func (s *jobService) restore(saved []domain.Job) {
 	}
 	s.restored = s.now()
 	s.jobs.Restore(saved, s.restored)
+	s.calls.restore()
 	s.changed = true
 }
 
@@ -185,6 +196,10 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		t, err := s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now())
 		if err == nil {
 			s.questions.end(c.From, t.ID)
+			// Whoever prompted it, that was the turn of its task.
+			if s.activity.began[c.From] != byUser {
+				s.activity.began[c.From] = byTask
+			}
 		}
 		return one(t, err)
 	case domain.DropTask:
@@ -351,6 +366,7 @@ func (s *jobService) forget(pane domain.PaneID) {
 	s.list() // the last chance to see what the window was called
 	s.jobs.Closed(pane, s.now())
 	s.questions.forget(pane)
+	s.calls.forget(pane)
 	delete(s.first, pane)
 	delete(s.typing, pane)
 	delete(s.typed, pane)
@@ -430,6 +446,8 @@ func (s *jobService) wake(at time.Time) {
 
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
+	defer s.calls.ofJobs()
+	s.questions.back()
 	checks, begun := s.jobs.ToCheck()
 	s.checks.keepTo(checks, s.jobs.Has)
 	s.changed = s.changed || begun
@@ -438,6 +456,7 @@ func (s *jobService) refresh() {
 		s.handFirst(pane)
 	}
 	if !s.jobs.Open() && len(s.waiting) == 0 {
+		s.calls.ofRests()
 		if s.questions.route(); !s.questions.any() {
 			return
 		}
@@ -450,6 +469,7 @@ func (s *jobService) refresh() {
 			s.watchHelp(t)
 		}
 	}
+	s.calls.ofRests()
 	s.questions.route()
 	// Those that wait for one hear of it before floe would type it to them.
 	s.waiting = slices.DeleteFunc(s.waiting, func(w jobWait) bool { return s.answer(w, false) })
@@ -699,7 +719,7 @@ func (s *jobService) freeFor(t domain.Task, w domain.WindowInfo) bool {
 func (s *jobService) promptFirst(client domain.ClientID, c domain.PromptAgent, reply func(domain.Result)) {
 	s.prompt(client, c, nil, func(r domain.Result) {
 		if errors.Is(r.Err, domain.ErrAgentBlocked) {
-			s.first[c.Pane] = c.Text
+			s.first[c.Pane] = firstPrompt{c.Text, byCommand}
 			r = domain.Result{PromptKept: true}
 		}
 		reply(r)
@@ -708,7 +728,8 @@ func (s *jobService) promptFirst(client domain.ClientID, c domain.PromptAgent, r
 
 func (s *jobService) handFirst(pane domain.PaneID) {
 	if w, ok := s.server.WindowOfPane(pane); ok && s.free(w) {
-		s.send(pane, s.first[pane], func() { delete(s.first, pane) }, nil)
+		first := s.first[pane]
+		s.sendWhile(func() bool { return true }, first.by, pane, first.text, func() { delete(s.first, pane) }, nil)
 	}
 }
 
@@ -744,7 +765,7 @@ func (s *jobService) tell(pane domain.PaneID) {
 	news, asked, finished := s.jobs.News(pane), s.questions.of(pane, true), s.jobs.Finished(pane)
 	// Without the reason the rest is told in the next round.
 	still := func() bool { return s.questions.still(pane, asked) }
-	s.sendWhile(still, pane, s.jobs.Tidings(news, asked, finished), func() {
+	s.sendWhile(still, byNews, pane, s.jobs.Tidings(news, asked, finished), func() {
 		s.questions.tell(pane, asked)
 		for _, t := range news {
 			s.jobs.Hear(t.ID, t.Since)
@@ -776,7 +797,7 @@ func (s *jobService) sendAbout(t domain.Task, text string, typed func()) {
 		return ok && now.State == t.State && now.Tries == t.Tries && now.RetryAt.Equal(t.RetryAt) &&
 			now.Untold == t.Untold && now.Reminded == t.Reminded
 	}
-	s.sendWhile(same, t.Agent.Pane, text, typed, func(err error) {
+	s.sendWhile(same, byTask, t.Agent.Pane, text, typed, func(err error) {
 		switch {
 		case waits && errors.Is(err, errNoAgentRunning):
 			s.end(t, "no agent is running in its window")
@@ -786,16 +807,10 @@ func (s *jobService) sendAbout(t domain.Task, text string, typed func()) {
 	})
 }
 
-// send types text into an agent, for which it may have to wait. What fails is
-// tried again after a while, if there is still reason to.
-func (s *jobService) send(pane domain.PaneID, text string, typed func(), failed func(error)) {
-	s.sendWhile(func() bool { return true }, pane, text, typed, failed)
-}
-
-// sendWhile is send for what is typed only if reason still holds once the agent is ready.
-// Nothing is typed if the agent has begun a turn by then or is another one, or if anyone
+// sendWhile types text into an agent for by, once that is ready and if reason still holds
+// then. What fails is tried again after a while, if there is still reason to. Nothing is typed if the agent has begun a turn by then or is another one, or if anyone
 // has typed there.
-func (s *jobService) sendWhile(reason func() bool, pane domain.PaneID, text string, typed func(), failed func(error)) {
+func (s *jobService) sendWhile(reason func() bool, by beginner, pane domain.PaneID, text string, typed func(), failed func(error)) {
 	s.typing[pane] = true
 	at, keyed := s.agents.turn(pane), s.activity.keyed[pane]
 	still := func() error {
@@ -827,6 +842,7 @@ func (s *jobService) sendWhile(reason func() bool, pane domain.PaneID, text stri
 			return
 		}
 		s.typed[pane], s.before[pane] = s.now(), at.id
+		s.activity.began[pane] = by
 		typed()
 	})
 }

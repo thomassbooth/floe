@@ -98,6 +98,7 @@ func (s *Service) Run(ctx context.Context) error {
 		s.agentWork("showing them", s.followAgents)
 		s.agentWork("minding their tasks", s.mindTasks)
 		s.publish()
+		s.agentWork("calling the user", s.callUser)
 		publishing.End()
 	}
 	// Every session was ended on purpose: save that, so none come back.
@@ -649,10 +650,12 @@ func (s *Service) publish() {
 	if agents, needy, changed := s.agents.changes(); changed {
 		s.past.changed(agents)
 		s.clients.broadcast(domain.AgentsChanged{Agents: agents})
-		for _, w := range needy {
-			if c, ok := s.agents.notifyAbout(w); ok {
-				s.clients.send(c, domain.AgentNeedsYou{Agent: w})
-			}
-		}
+		s.jobs.calls.about(needy)
+	}
+}
+
+func (s *Service) callUser() {
+	for _, c := range s.jobs.calls.take() {
+		s.clients.send(c.client, domain.AgentNeedsYou{Agent: c.agent})
 	}
 }

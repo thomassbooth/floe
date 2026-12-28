@@ -139,7 +139,7 @@ func TestAQuestionThatTheLeaderLeavesShowsAsAsking(t *testing.T) {
 	}
 	tm.waitSidebar("  └ ? api")
 	tm.waitFor("1 needs you")
-	tm.callsNobody()
+	tm.waitNotification("teller in 1:2 needs you")
 	if r := tm.answers(func() ran { return tm.floeIn(1, "agent", "answer", "1:2", "--id", id, "2") }); r.code != 0 {
 		t.Fatalf("answer: %+v", r)
 	}
@@ -151,7 +151,9 @@ func TestAQuestionThatTheLeaderLeavesShowsAsAsking(t *testing.T) {
 	if n := strings.Count(tm.read("1:1"), "\nTo answer, run: "); n != 1 {
 		t.Errorf("the leader was told the question %d times", n)
 	}
-	tm.callsNobody()
+	if n := tm.countNotifications("needs you"); n != 1 {
+		t.Errorf("the user was called: %q", tm.shownNotifications())
+	}
 }
 
 func TestAPermissionStaysTheUsers(t *testing.T) {
@@ -177,7 +179,7 @@ func TestAPermissionStaysTheUsers(t *testing.T) {
 
 func TestAQuestionIsTheUsersOnceTheLeadersWindowCloses(t *testing.T) {
 	t.Parallel()
-	tm := ledAsker(t, "input")
+	tm := askerLedBy(t, busyAgent(t), "input")
 	tm.toldQuestion()
 	tm.mustFloe("new-window")
 	tm.callsNobody()

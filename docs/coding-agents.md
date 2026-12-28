@@ -272,11 +272,12 @@ What you see:
   what its agent asks, what waits for it, and the goal of the job if it has one. Questions can be answered there too, and
   `enter` goes to the agent's window. The status bar counts those that are
   stuck, such as `1 stuck`, and jobs without a leader whose [check](jobs.md#checks) failed.
-- When an agent starts waiting, fails, or goes quiet after at least ten seconds
+- When an agent starts waiting, is done, fails, or goes quiet after at least ten seconds
   of work, and you are not looking at it, the
   status bar says so and your terminal shows a desktop notification (OSC 9, which
   iTerm2, Ghostty, kitty and WezTerm show). `notify off` in `floe.conf`
-  keeps them off the desktop.
+  keeps them off the desktop. Agents that share a job [call you once](jobs.md#when-you-are-called), when all of it is
+  done, or when something needs you.
 - `ctrl+b e` shows what your agents did while you were away, or in the last hour if
   you were not: a line through time for each, `━` where it worked and `╌` where it
   waited for you, how long it waited, and what it asks or why it failed. `enter`
