@@ -257,28 +257,30 @@ func TestClickingStatusBarTabFocusesWindow(t *testing.T) {
 	tm.waitPrompts(3)
 	// Window 1 is the left half; window 3, bottom right, has focus.
 
+	// Clicking the gap after the tabs changes nothing. The tabs are clicked from
+	// the right, as one whose window prints can get a dot, which moves those
+	// after it.
+	tm.click(60, 29)
+	tm.click(column(tm.lines()[29], "2 sh"), 29)
+	tm.typeLine("echo second-tab-$((1+1))")
+	tm.waitFor("second-tab-2")
+	for i, l := range tm.lines() {
+		if c := column(l, "second-tab-2"); c >= 0 && (c < 50 || i > 14) {
+			t.Fatalf("typing should land in window 2 (top right): row %d %q", i, l)
+		}
+	}
+
 	bar := tm.lines()[29]
 	tab := column(bar, "1 sh")
 	if tab < 0 {
 		t.Fatalf("no tab for window 1 in %q", bar)
 	}
 	tm.click(tab, 29)
-	tm.typeLine("echo via-tab")
-	tm.waitFor("via-tab")
+	tm.typeLine("echo via-tab-$((1+1))")
+	tm.waitFor("via-tab-2")
 	for _, l := range tm.lines() {
-		if i := column(l, "via-tab"); i > 50 {
+		if i := column(l, "via-tab-2"); i > 50 {
 			t.Fatalf("typing went to the wrong window: %q", l)
-		}
-	}
-
-	// Clicking the gap after the tabs changes nothing.
-	tm.click(60, 29)
-	tm.click(column(tm.lines()[29], "2 sh"), 29)
-	tm.typeLine("echo second-tab")
-	tm.waitFor("second-tab")
-	for i, l := range tm.lines() {
-		if c := column(l, "second-tab"); c >= 0 && (c < 50 || i > 14) {
-			t.Fatalf("typing should land in window 2 (top right): row %d %q", i, l)
 		}
 	}
 }
