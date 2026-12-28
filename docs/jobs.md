@@ -744,6 +744,48 @@ floe job output export --task api --finding 1   # the command of a finding that 
 - For a job on [another machine](machines.md), run the command there: the files are on the machine that runs the
   job. The Jobs tab says on which.
 
+### The proof
+
+`floe job proof` prints the short form of the receipt, to read or to show someone once the job is over: how much of
+what the job is held to floe saw itself, and then each criterion and task.
+
+```
+Proof of "export": 3 of 4 shown, 1 on someone's word
+  by floe alone, from what it ran and saw itself: floe job show export has all of it
+
+shown: "endpoint"
+  says: GET /export returns the report as CSV
+  runs: go test ./api/... -run Export
+  failed before the work, and passes now
+shown: "tests"
+  runs: make test
+  passed before the work, and passes now
+on someone's word: "wording"
+  says: An error reads as the one of the print button does
+  no check, so for its leader or you to judge
+shown: task "api" - its check passes, and its reviewer passed it after 1 finding
+```
+
+| | Criterion | Task |
+|---|---|---|
+| `shown` | Its check passed when it last ran, once all tasks were done | It is done, its check passed, its reviewer passed it if it has one, and it had changed nothing that it may not when floe last looked |
+| `on someone's word` | It has no check, or floe kept no run of it | It is done and has no check, also if a reviewer passed it, or floe kept no run of it or has not looked whether it kept to what it may change |
+| `failed` | Its check failed | It is done, but it changed what it may not and floe has not seen that put back, no reviewer passed it that was to, or one passed the same commit in which floe saw the command of a finding fail |
+| `not done` | Its check has yet to run on the finished work | It is anything but done, such as `working`, `stuck` or `stopped` |
+
+- A criterion that is shown also says what its check did [before the work](#criteria). Only one that `failed` then
+  shows that the work brought it about. Of one without a `before` the proof says that it was not run then, so it may
+  have passed then too.
+- What a task put back, or put right after a finding, does not count against it, and the proof says that it happened.
+- Tasks that were dropped are counted and named, and never as shown.
+- The proof has no times, so the same job always gives the same text. Of a job that is not over it says
+  `which is not over` in its first line.
+- As in the receipt, no agent words any of it, names are in quotes, and what someone wrote comes after `says:` or `runs:`,
+  with `| ` before each further line. Of a long text it has the first 3 lines and 200 characters of each, and says that it goes on.
+
+`floe job proof export --markdown` prints the same as a block of code, for a pull request. Nothing in a criterion or a
+command can act as Markdown there: no link, mention or heading, and no backticks that end the block early.
+
 ## Turns that fail
 
 If a turn of a task's agent fails for a reason that passes, floe waits and then asks the agent to go on where

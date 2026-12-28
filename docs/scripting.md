@@ -229,6 +229,7 @@ a file has the name and the leader that the file gives it.
 ```sh
 floe job list                      # who leads each, how much is done and what needs someone
 floe job show export               # its goal, its leader, what it has taken, its receipt and its tasks
+floe job proof export              # in short, how much of it floe saw itself, to show when it is over
 floe job output export tests       # all that the check of a criterion printed when it last ran
 floe job wait export               # until all of it is done, and print the reports
 floe job drop export               # forget it and its tasks
@@ -241,7 +242,15 @@ own check failed. With `--json`, `check_failure` has how a check failed and the 
 has a goal, each agent is told it along with its task.
 
 `floe job show` prints the [receipt](jobs.md#the-receipt) of a job: what floe itself knows came of it, from exit
-codes, what changed on disk and its own records. `floe job output JOB [CRITERION] [--before]`, or with `--task TASK`,
+codes, what changed on disk and its own records. `floe job proof JOB` prints the [proof](jobs.md#the-proof), its short form:
+what is `shown` by a check that floe ran and that passed, what is `on someone's word`, and what `failed`, is `not done` or was
+`dropped`. It exits with 0 whatever it says: for an exit code use `floe job wait`. With `--markdown` it is a block of code to put in a pull request:
+
+```sh
+gh pr create --title "Export any report as CSV" --body "$(floe job proof export --markdown)"
+```
+
+`floe job output JOB [CRITERION] [--before]`, or with `--task TASK`,
 prints all that a check printed when it last ran, and exits with 1 if floe has no run of it or kept nothing.
 With `--task TASK --finding N` it prints that of the command of the Nth finding of the task's reviewers that counted. With
 `--json`, a criterion has `check_run` for its last run after the work and `before_run` for the one before it, and a

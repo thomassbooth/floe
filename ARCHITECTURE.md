@@ -923,6 +923,8 @@ the end of a turn said, so it holds for any harness.
   - What a file or an agent wrote goes through `receipt.text`: names are quoted, and each further line of a text
     is a `ReceiptMore` that begins with floe's mark, so none can pass for a line of floe's. `floe job apply`
     prints only what the job is held to (`cli.printHeld`), and `floe job show` the receipt.
+  - `Job.Proof` (`domain/proof.go`) is its short form, from the same fields, with no times so that a job always gives
+    the same text. `floe job proof --markdown` (`cli/job_proof.go`) puts it in a fence longer than any run of backticks in it.
   - When an answer that came from a window with an agent is taken, `answerService.answered` has the jobs log it
     (`Jobs.Answered`) if the one that asked has a task, one that is stuck included. That is `floe agent answer` alone, so the log does not
     claim what a leader typed to an agent in another way.
