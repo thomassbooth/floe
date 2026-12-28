@@ -110,6 +110,11 @@ func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	if out := tm.mustFloe("task", "list", "--json"); !strings.Contains(out, `"status": "retrying"`) || !strings.Contains(out, `"retry_at": "2036-01-31T`) || !strings.Contains(out, `"turn_failure": "Used up"`) {
 		t.Errorf("list:\n%s", out)
 	}
+	// Its agent calls nobody.
+	tm.waitStatusOf("1:2", "working")
+	if s := tm.screen(); strings.Contains(s, "✗") || strings.Contains(s, "needs you") || strings.Contains(s, "Used up") {
+		t.Errorf("the failure shows:\n%s", s)
+	}
 	tm.prefix("w")
 	tm.waitFor("Agents   Jobs")
 	tm.send("\t")

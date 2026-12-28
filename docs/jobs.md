@@ -182,7 +182,8 @@ Up to a fifth more is added to a wait, or up to a minute for a limit, so that se
 Each failed turn and each failed check takes one of the tries that `retry` allows. Once they are used up the task stops, and only then
 the leader hears of it: how often it was tried, and why it failed last.
 
-Until then the task is `retrying in 2m` in `floe job list`, `floe task list` and the Jobs tab. To have the agent go on sooner, or do
+Until then its agent shows as at work, so nothing calls you for a failure that floe is dealing with. The task is
+`retrying in 2m` in `floe job list`, `floe task list` and the Jobs tab. To have the agent go on sooner, or do
 something else, type to it: floe then leaves it to that, and no try is used up. To call it off, `floe task drop` the task.
 floe types nothing while the agent asks something, nor for two minutes after someone typed there without sending it.
 

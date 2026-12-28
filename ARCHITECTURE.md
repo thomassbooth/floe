@@ -888,6 +888,9 @@ the end of a turn said, so it holds for any harness.
   that holds for one at work does, a restart included. `jobService` remembers which turn failed (`agentTurn`). If the agent has had
   another since, someone or the agent itself has gone on, so the retry is off and its try given back. If the agent or its
   conversation is another, the task stops. Otherwise floe types `Task.Resumption` once it is time and the agent is `free`.
+- Until its task has stopped, the failure of such an agent does not show: `agentService.hold` has its window say that it is at
+  work, before anything is published, so the sidebar, notifications, the list of what happened and scripts all agree. Only
+  `jobService.mind` goes by the agent as it is (`actual`).
 - A retry is due by the time of day, and `jobService` looks every minute, as Go's timers can stand still while the machine
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag

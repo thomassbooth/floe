@@ -435,6 +435,7 @@ func (s *jobService) mind(t domain.Task) {
 	if !ok {
 		return
 	}
+	w = s.agents.actual(w)
 	if w.Agent.State == domain.AgentNone {
 		// A new conversation can take an agent away for a moment.
 		since, ok := s.gone[pane]

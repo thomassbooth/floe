@@ -63,6 +63,15 @@ func (s *Service) followAgents() {
 	s.promptTurns.refresh()
 }
 
+// mindTasks comes before anything is published, so a failure that is to be tried again
+// never shows.
+func (s *Service) mindTasks() {
+	s.jobs.refresh()
+	if s.agents.hold(s.jobs.jobs.Minded()) {
+		s.followAgents()
+	}
+}
+
 // followPrompt reports false for an agent that is not known to report its turns.
 func (s *Service) followPrompt(client domain.ClientID, pane domain.PaneID, typed time.Time) bool {
 	lead := s.agents.lead(pane)

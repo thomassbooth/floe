@@ -284,3 +284,72 @@ func TestTwoTasksThatFailAtOnceComeBackApart(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailureShowsOnlyOnceItsTaskHasStopped(t *testing.T) {
+	h, c, _, api := checkedJob(t, retryAtMost(1))
+	viewer := h.open()
+	viewer.apply(domain.TerminalFocus{Focused: true})
+	agentNow := func() domain.Agent {
+		t.Helper()
+		for _, w := range c.windows() {
+			if w.Pane == api {
+				return w.Agent
+			}
+		}
+		t.Fatal("its window is gone")
+		return domain.Agent{}
+	}
+	// quiet has what clients were told since it last ran, and none of it the failure.
+	quiet := func() {
+		t.Helper()
+		viewer.apply(domain.CreateSession{Name: "marker" + h.clock.Now().Format("150405.000"), Detached: true})
+		n := len(viewer.sessions.Sessions)
+		for _, ev := range viewer.eventsUntil(func(ev domain.Event) bool {
+			s, ok := ev.(domain.SessionsChanged)
+			return ok && len(s.Sessions) > n
+		}) {
+			if e, ok := ev.(domain.AgentNeedsYou); ok && e.Agent.Pane == api {
+				t.Errorf("it called the user: %+v", e.Agent.Agent)
+			}
+			if e, ok := ev.(domain.AgentsChanged); ok {
+				for _, w := range e.Agents {
+					if w.Pane == api && w.Agent.Failed {
+						t.Error("it was sent as failed")
+					}
+				}
+			}
+		}
+	}
+	h.fails(api, overloads)
+	c.retries("api", 1)
+	if a := agentNow(); a.State != domain.AgentWorking || a.Attention() || a.Message != "" {
+		t.Errorf("while it waits: %+v", a)
+	}
+	quiet()
+	h.pass(c, 30*time.Second)
+	h.types(api, 2, goOn)
+	if a := agentNow(); a.State != domain.AgentWorking {
+		t.Errorf("before it takes that in: %+v", a)
+	}
+	quiet()
+	h.fails(api, overloads)
+	if a := agentNow(); !a.Failed || !a.Unseen || a.Message != "overloaded" {
+		t.Errorf("once its task has stopped: %+v", a)
+	}
+	viewer.eventsUntil(func(ev domain.Event) bool {
+		e, ok := ev.(domain.AgentNeedsYou)
+		return ok && e.Agent.Pane == api && e.Agent.Agent.Failed
+	})
+}
+
+func TestAnAgentThatDoesNotGoOnWhenAskedIsNotLeftWaiting(t *testing.T) {
+	h, c, _, api := checkedJob(t, nil)
+	h.fails(api, overloads)
+	c.retries("api", 1)
+	h.pass(c, 30*time.Second)
+	h.types(api, 2, goOn)
+	h.pass(c, taskGrace)
+	h.types(api, 3, "still open")
+	h.pass(c, taskGrace)
+	h.types(1, 1, "came to rest without saying that it is done")
+}

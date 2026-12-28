@@ -96,7 +96,7 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 		publishing := stage.Publish.Begin()
 		s.agentWork("showing them", s.followAgents)
-		s.agentWork("minding their tasks", s.jobs.refresh)
+		s.agentWork("minding their tasks", s.mindTasks)
 		s.publish()
 		publishing.End()
 	}

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"cmp"
+	"slices"
 	"time"
 )
 
@@ -99,6 +100,21 @@ func (js *Jobs) TurnWentWell(id TaskID) bool {
 	}
 	t.FailedTurns, t.TurnFailure = 0, ""
 	return true
+}
+
+// Minded returns the panes whose agents are at a task of a job with a name that is not
+// over. If a turn of theirs fails, that is for the job to deal with first.
+func (js *Jobs) Minded() map[PaneID]bool {
+	out := make(map[PaneID]bool)
+	for _, t := range js.tasks {
+		if t.Agent.Pane == 0 || t.State != TaskWorking && t.State != TaskChecking {
+			continue
+		}
+		if slices.ContainsFunc(js.jobs, func(j Job) bool { return j.ID == t.Job && j.Name != "" }) {
+			out[t.Agent.Pane] = true
+		}
+	}
+	return out
 }
 
 // Retrying reports whether the task waits for its RetryAt.
