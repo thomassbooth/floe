@@ -48,6 +48,9 @@ type TaskSpec struct {
 	Worktree string
 	// Touches are globs for all that the task may change in its worktree, or none.
 	Touches []string
+	// Review is the program that reviews the task once its check has passed, and its
+	// arguments, or empty.
+	Review []string
 }
 
 // DefaultRetries is how often a failed task is tried again if nothing else was said.
@@ -141,6 +144,10 @@ func (s JobSpec) Validate() []SpecMistake {
 		}
 		add("worktree", branchMistake(who, t.Worktree))
 		add("touches", globsMistake(who+"'s touches", t.Touches))
+		add("review", commandMistake(who+"'s review", t.Review, false))
+		if len(t.Review) > 0 && t.Worktree == "" {
+			add("review", who+" has a review but no worktree, and a reviewer gets a checkout of what the task's branch has, which takes a git worktree of its own: add worktree: BRANCH, or take out review")
+		}
 		shares := slices.IndexFunc(s.Tasks[:i], func(o TaskSpec) bool { return o.Worktree == t.Worktree })
 		switch {
 		case t.Worktree == "" && len(t.Touches) > 0:

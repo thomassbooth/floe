@@ -129,9 +129,9 @@ func serve(ready func(string), logs *serverLog) error {
 	defer processes.Close()
 	checks := newChecks()
 	defer checks.Close()
-	trees := worktree.NewGit()
-	defer trees.Close()
 	sessions, jobs := openStores()
+	trees := newTrees()
+	defer trees.Close()
 	svc := service.New(host, service.Options{
 		Title:     filepath.Base(shell),
 		Store:     sessions,
@@ -250,6 +250,16 @@ func openServerLog(path string) (*os.File, error) {
 		return nil, fmt.Errorf("open the server log: %w", err)
 	}
 	return f, nil
+}
+
+// newTrees returns what asks git about the worktrees of tasks. Without a place for
+// them it makes no checkouts for reviewers, and tasks go unreviewed.
+func newTrees() *worktree.Git {
+	path, err := store.DefaultPath()
+	if err != nil {
+		return worktree.NewGit("")
+	}
+	return worktree.NewGit(store.ScratchDir(path))
 }
 
 // newChecks returns what runs the checks of tasks and jobs.

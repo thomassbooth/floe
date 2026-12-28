@@ -27,6 +27,10 @@ func newCheckService(runner CheckRunner) *checkService {
 
 func (s *checkService) applied(job domain.JobID, env []string) { s.envs[job] = env }
 
+// env is the environment that the checks of a job run with, or none for the server's.
+// The agent that reviews a task of the job gets it too.
+func (s *checkService) env(job domain.JobID) []string { return s.envs[job] }
+
 // keepTo starts and stops checks so that those in want run. One waits for any that is
 // still being ended in its folder, as that can be an earlier run of the same check. Two that
 // are both wanted run at once, as the agents whose work they check do.

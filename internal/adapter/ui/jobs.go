@@ -292,7 +292,7 @@ func (m Model) taskLook(t domain.Task, a domain.Agent) agentLook {
 		return agentLook{marker: failedMarker, color: th.Error}
 	case t.State == domain.TaskDone:
 		return agentLook{marker: doneMarker, color: th.Success}
-	case t.State == domain.TaskChecking:
+	case t.Awaiting():
 		return agentLook{marker: workingMarker, color: th.Accent}
 	case t.State == domain.TaskWaiting && a.State != domain.AgentWorking:
 		return agentLook{marker: idleMarker, color: th.BarDim}
@@ -308,7 +308,7 @@ func (m Model) taskSince(t domain.Task, a domain.Agent) time.Time {
 	switch {
 	case a.AsksUser():
 		return a.Since
-	case t.State == domain.TaskWorking, t.State == domain.TaskChecking:
+	case t.State == domain.TaskWorking, t.Awaiting():
 		return t.Begun
 	}
 	return t.Since

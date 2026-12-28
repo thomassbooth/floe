@@ -64,6 +64,9 @@ func (js *Jobs) Brief(t Task) string {
 	if t.Check != "" {
 		fmt.Fprintf(&b, "\nOnce you say that it is finished, floe runs this check, which has to pass:\n%s\n", t.Check)
 	}
+	if t.reviewed() {
+		fmt.Fprintf(&b, "\nBefore it is done, another agent reviews what your branch %s has by then, so commit your work before you say that it is finished.\n", shellQuote(t.Worktree))
+	}
 	b.WriteString("\n")
 	if !js.AsksWhom(t).IsUser() {
 		b.WriteString(questionsGo + "\n\n")
@@ -95,7 +98,12 @@ func (t Task) tried(last string) string {
 // sentence is s as one that another can follow, though an agent may have ended it.
 func sentence(s string) string { return strings.TrimRight(s, ". ") + ". " }
 
-func (f CheckFailure) said() string { return "its check failed, " + f.How }
+func (f CheckFailure) said() string {
+	if f.Review {
+		return "a reviewer found a problem, and the command that shows it failed, " + f.How
+	}
+	return "its check failed, " + f.How
+}
 
 // printed has the end of what a check that failed printed, marked as not floe's words.
 func (f CheckFailure) printed() string {
@@ -116,6 +124,9 @@ func (js *Jobs) Setback(t Task) string {
 	}
 	if t.Failure.Scope {
 		return js.scopeSetback(t, left)
+	}
+	if t.Failure.Review {
+		return t.reviewSetback(left)
 	}
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. The check is:
 %s
@@ -286,6 +297,9 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job, now time.Tim
 		switch t.State {
 		case TaskDone:
 			fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", js.told(t), quoted(t.Report, more))
+			if t.Unreviewed() {
+				fmt.Fprintf(&b, "It was to be reviewed, and floe says of that: %s.\n", t.ReviewText())
+			}
 		case TaskStuck:
 			fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", js.told(t), quoted(t.Report, more), shellQuote(t.Agent.Target()))
 		default:

@@ -1054,6 +1054,53 @@ the end of a turn said, so it holds for any harness.
   failed and what floe types of it, and calls the user once, when the task is done or has stopped. `Agent.Checked` is set
   while floe is still looking, and `Session.SetAgent` then has `Agent.Message` say `checking`, the word of the task's state,
   which is all that the clients show of it: no row of the sidebar has room for it. The leader is not held.
+- A task with a reviewer (`Task.Review`, the rules in `domain/review.go`) is `TaskReviewing` once its check passed and
+  the second listing found nothing: `Jobs.passed` is the one place that says whether a task is done or its review
+  begins. `Task.Round` is the review that goes on, in phases, and `Task.Reviews` what is kept of those that ended,
+  which is all that the receipt has of them. Nothing new crosses a port:
+  - The checkouts are two more kinds of request on the `Worktrees` port, `TreeScratch` and `TreeDiscard`, which
+    `Jobs.ToScope` and `treeService` keep running as they do the listings. `worktree.Git` makes one
+    (`worktree/scratch.go`) as a repository of its own in the folder that the composition root gives it,
+    `store.ScratchDir`, with the objects of the task's repository as its alternates and nothing else of it: no
+    branch, no remote and no hook. It is not a git worktree, as one shares the refs, so that a reviewer could move
+    the task's branch from it. With no commit in the request it first lists the task's worktree, and makes the
+    checkout of what is committed there, whatever else lies in it. It removes only
+    folders of its own run, and what earlier runs left when it starts. `treeService` remembers the folders that
+    git made and has those removed that `Jobs.Scratches` no longer names, so that a review which ends in any
+    way, a dropped task included, leaves none.
+  - The reviewer's window is opened by the actor as those of a job's agents are (`Service.openBeside`, `createWindow`),
+    with `Task.ReviewArgs`: the client found the program when it applied the file (`ApplyJob.Reviewers`), as for
+    `Agents`. `jobService.reviews` opens it, types `Jobs.ReviewBrief` once the agent reads keys, reminds it once,
+    and kills the panes that `Jobs.Reviewers` no longer names. The reviewer is `Hushed` when it rests.
+  - The reviewer answers with `ReviewTask`, which `Jobs.Review` takes only from the pane of the reviewer of a task.
+    That is the client's word, from `FLOE_PANE`, as who applies is.
+  - The command of a finding runs through the `CheckRunner` port: `Jobs.ToCheck` names it once git has made a
+    second, clean checkout (`Round.Proof`), and `Jobs.Checked` hands what came of it to `Jobs.proven`. Only a run
+    with `CheckEnd.Ran` that failed counts, and then goes the way of a failed check, with `CheckFailure.Review`
+    set, so that the retries, the hold of the agent and what is typed are those of a check. `Finding.Run` keeps
+    the run as a task keeps that of its check, and `store.Jobs` keeps its file.
+  - Work that is not committed goes back to the agent like a breach, but only what floe finds before the task's
+    check runs: a task with a reviewer is always looked at then, and again after its check, whether that passed
+    or failed (`Task.Failing`), with `TreeRequest.Uncommitted`. `Task.looked` tells the two apart, `Task.Committed`
+    keeps a restart from taking what the check left for the agent's, and `Task.Left` is what the receipt counts
+    and what is not held against the agent the next time.
+  - The window of a reviewer has to open within `ReviewerOpenGrace` of `Task.ReviewBegan`, which is saved and
+    outlives a restart: `jobService.openReviewer` gives up after that if the session has no room for a window.
+    A reviewer that opens is counted among the job's agents by `Job.seat`, as every other is.
+  - A reviewer that is lost is replaced once (`maxReviewers`), and then the task is done with `ReviewMissed`, as it
+    is when a reviewer is overdue (`MaxReviewTime`) or `MaxDismissed` findings did not count (`ReviewWaived`).
+    `Task.Unreviewed` is what the receipt, the Jobs tab and the leader's tidings go by, so that no task passes for
+    reviewed that was not. After a restart `Jobs.Restore` has a task that was `TaskReviewing` checked again, and
+    `jobService.restore` closes the window that was the reviewer's.
+  - `Jobs.Awaited` gives the state for which an agent is held at work, and `Agent.Reviewed` has its message say
+    `reviewing`.
+  - A task that is done after a review has the commit that was reviewed as its `Tip` (`Task.reviewOver`), and
+    not the one that floe saw when it looked at what changed, so that a later task is told to merge what a
+    reviewer saw. What reviewers found outlives the task as the rest of what floe found does: `Task.inherit`
+    keeps `Reviews.past`, which is the counts and the findings without how the last review ended, as that was
+    said of other work, and `Dropped.Reviews` keeps all but the files with what the commands printed. In the
+    receipt, what a reviewer wrote and the command go through `receipt.text`, so that their further lines are
+    marked as the lines of any text that floe did not write.
 - A retry is due by the time of day, and `jobService` looks every minute, as Go's timers can stand still while the machine
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag

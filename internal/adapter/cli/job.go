@@ -54,14 +54,16 @@ Commands:
         most needs someone in it, and its goal if it has one. It is checking
         while the job's check runs, failed if that did not pass, and retrying
         while floe waits to have the agent of a task go on after a failed turn.
-        While floe checks a task, its agent shows as at work everywhere
+        While floe checks a task or has it reviewed, its agent shows as at
+        work everywhere
   show JOB [--json]
         print a job: its goal, its leader and its receipt, and then its
         tasks. The receipt is what floe itself knows of how the job went,
         always in the same form: each criterion with what its check did
         before the work and after it, what is frozen and which task changed
-        it how often, for each task how its check went and how many paths
-        it changed, who set the criteria, the frozen paths and the
+        it how often, for each task how its check went, how many paths
+        it changed and what came of its review, with the command and exit
+        code of each finding that counted, who set the criteria, the frozen paths and the
         decisions, those decisions, and each question that an agent
         answered in place of you, with the answer. No agent writes any of
         it: what agents report is in floe task show.
@@ -72,10 +74,12 @@ Commands:
         report, once the job has had more tasks than it began with.
         floe goes by the window that a command is run from: "Set by the
         user" is what was applied from a window without an agent
-  output JOB [CRITERION] [--before] [--task TASK]
+  output JOB [CRITERION] [--before] [--task TASK [--finding N]]
         print all that a check printed when it last ran: the job's own
         check, that of CRITERION, or that of TASK. --before is the run
         before any of the work, of a criterion that says what it does then.
+        --finding N is the command of the Nth finding of TASK's reviewers
+        that counted, as the receipt numbers them.
         Of more than 2 MiB floe keeps the first and the last MiB, with a
         line between them that says so. It is printed as text, without
         what only a terminal understands: floe job show --json has the
@@ -106,6 +110,7 @@ A job file is YAML:
       retry: 3                     # optional: how often to try again
       worktree: csv-api            # optional: a branch, for a git worktree
       touches: [api/**, go.mod]    # optional: all that it may change there
+      review: claude               # optional: an agent that reviews it
     button:
       agent: claude --model opus
       after: [api]                 # optional: tasks to be done first
@@ -128,6 +133,14 @@ task's worktree since it began, committed or not, and the agent has to put
 back what is frozen or not in its touches before the task's check runs.
 Each task needs a worktree of its own for that. * and ? stay in one
 folder, ** stands for any number of them, and a folder is all in it.
+
+"review: COMMAND" on a task has floe open that agent once the task's check has
+passed, in a checkout of its own of what the task's branch has committed. It
+is told the goal, the criteria, the decisions, the task and what changed, and
+passes the task with floe task pass or hands in a finding with floe task fail:
+a line, and a shell command that shows the problem. floe runs that command in
+a clean checkout, and only if it fails does the task go back to its agent, as
+after a failed check. The task needs a worktree for that.
 
 "decisions:" for the job is a list of what is settled already. Each agent is
 told them with its task, and the leader when it is opened:
@@ -253,6 +266,8 @@ type droppedJSON struct {
 	TouchesBreaches int       `json:"touches_breaches,omitempty"`
 	OthersBreaches  int       `json:"others_breaches,omitempty"`
 	LinkBreaches    int       `json:"link_breaches,omitempty"`
+	// Reviewed is missing for one that no reviewer was opened for.
+	Reviewed *reviewJSON `json:"reviewed,omitempty"`
 }
 
 // answeredJSON is a question that one agent asked about its task and another answered.
@@ -317,8 +332,12 @@ func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 	}
 	out.AnswersLost, out.DroppedLost = j.AnswersLost, j.DroppedLost
 	for _, d := range j.Dropped {
-		out.Dropped = append(out.Dropped, droppedJSON{At: d.At, Name: d.Name, Status: d.State.String(), Tries: d.Tries,
-			FrozenBreaches: d.Breaches.Frozen, TouchesBreaches: d.Breaches.Touches, OthersBreaches: d.Breaches.Others, LinkBreaches: d.Breaches.Links})
+		dropped := droppedJSON{At: d.At, Name: d.Name, Status: d.State.String(), Tries: d.Tries,
+			FrozenBreaches: d.Breaches.Frozen, TouchesBreaches: d.Breaches.Touches, OthersBreaches: d.Breaches.Others, LinkBreaches: d.Breaches.Links}
+		if d.Reviews.Known() {
+			dropped.Reviewed = reviewsJSON(d.Reviews)
+		}
+		out.Dropped = append(out.Dropped, dropped)
 	}
 	for _, a := range j.Answers {
 		answered := answeredJSON{At: a.At, Task: a.Task, Asker: a.Asker, By: a.By}

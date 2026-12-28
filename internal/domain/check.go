@@ -48,6 +48,9 @@ type CheckFailure struct {
 	// Scope is set if no command failed: floe looked at what a task changed, and Output
 	// has the paths that it may not change, or what git said.
 	Scope bool
+	// Review is set if not the task's check failed, but the command of a finding of its
+	// reviewer, which is the last of the task's Reviews.
+	Review bool
 }
 
 // Failed reports whether it did.
@@ -57,7 +60,7 @@ func (f CheckFailure) clean() CheckFailure {
 	if !f.Failed() {
 		return f
 	}
-	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: CleanOutput(f.Output), Scope: f.Scope}
+	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: CleanOutput(f.Output), Scope: f.Scope, Review: f.Review}
 }
 
 // CheckState is how far the check of a job's criterion is.
@@ -98,6 +101,9 @@ func (js *Jobs) ToCheck() (checks []Check, begun bool) {
 			job, _ := js.Job(t.Job)
 			checks = append(checks, Check{ID: t.CheckID, Job: t.Job, Command: t.Check, Dir: cmp.Or(t.Dir, job.Dir)})
 		}
+		if t.State == TaskReviewing && t.Round.Phase == ReviewRunning {
+			checks = append(checks, Check{ID: t.CheckID, Job: t.Job, Command: t.Round.Finding.Command, Dir: t.Round.Proof})
+		}
 	}
 	for i := range js.jobs {
 		j := &js.jobs[i]
@@ -128,17 +134,26 @@ func (js *Jobs) Checked(end CheckEnd, now time.Time) bool {
 		return false
 	}
 	failure := end.Failure.clean()
+	if i := slices.IndexFunc(js.tasks, func(t Task) bool {
+		return t.State == TaskReviewing && t.Round.Phase == ReviewRunning && t.CheckID == id
+	}); i >= 0 {
+		js.proven(&js.tasks[i], end, failure, now)
+		return true
+	}
 	if i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.State == TaskChecking && !t.Scoping && t.CheckID == id }); i >= 0 {
 		t := &js.tasks[i]
 		t.Run = end.Run.clean()
 		switch {
+		// What the check left is told from the agent's work now, also for the next time.
+		case failure.Failed() && t.reviewed():
+			t.CheckID, t.Scoping, t.Checked, t.Failing, t.Pending = js.newCheck(), true, true, true, failure
+			return true
 		case failure.Failed():
 		case js.scoped(*t):
 			t.CheckID, t.Scoping, t.Checked = js.newCheck(), true, true
 			return true
 		default:
-			t.to(TaskDone, t.Report, now)
-			t.Failure = CheckFailure{}
+			js.passed(t, now)
 			return true
 		}
 		js.failed(t, failure, now)

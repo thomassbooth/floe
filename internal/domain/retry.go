@@ -113,7 +113,7 @@ func (js *Jobs) TurnWentWell(id TaskID) bool {
 func (js *Jobs) Minded() map[PaneID]bool {
 	out := make(map[PaneID]bool)
 	for _, t := range js.tasks {
-		if t.Agent.Pane == 0 || t.State != TaskWorking && t.State != TaskChecking {
+		if t.Agent.Pane == 0 || t.State != TaskWorking && !t.Awaiting() {
 			continue
 		}
 		if slices.ContainsFunc(js.jobs, func(j Job) bool { return j.ID == t.Job && j.Name != "" }) {
@@ -124,17 +124,18 @@ func (js *Jobs) Minded() map[PaneID]bool {
 }
 
 // Awaited returns the panes whose agents have said that their task is done and have yet to
-// hear what came of that: true while floe looks at what the task changed or runs its check,
-// and false once it has only to tell them that it is not done.
-func (js *Jobs) Awaited() map[PaneID]bool {
-	out := make(map[PaneID]bool)
+// hear what came of that: TaskChecking while floe looks at what the task changed or runs
+// its check, TaskReviewing while it is reviewed, and TaskWorking once floe has only to
+// tell them that it is not done.
+func (js *Jobs) Awaited() map[PaneID]TaskState {
+	out := make(map[PaneID]TaskState)
 	for _, t := range js.tasks {
 		switch {
 		case t.Agent.Pane == 0:
-		case t.State == TaskChecking:
-			out[t.Agent.Pane] = true
-		case t.State == TaskWorking && t.Untold && !t.Retrying() && !out[t.Agent.Pane]:
-			out[t.Agent.Pane] = false
+		case t.Awaiting():
+			out[t.Agent.Pane] = t.State
+		case t.State == TaskWorking && t.Untold && !t.Retrying() && out[t.Agent.Pane] == TaskWaiting:
+			out[t.Agent.Pane] = TaskWorking
 		}
 	}
 	return out

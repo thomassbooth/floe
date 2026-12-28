@@ -20,17 +20,20 @@ const (
 	TaskWorking
 	// TaskChecking is one whose agent says it is done, while its check runs.
 	TaskChecking
+	// TaskReviewing is one whose check has passed, while another agent reviews it.
+	TaskReviewing
 	// TaskStuck is one whose agent says it cannot go on.
 	TaskStuck
 	// TaskStopped is one that ended without its agent saying it is done. Floe
 	// does not know that it is, so nothing that waits for it goes on.
 	TaskStopped
 	// TaskDone is one whose agent says it is done, and whose check passed if it has one.
+	// If it was to be reviewed, Reviews says what came of that.
 	TaskDone
 )
 
 var taskStates = map[TaskState]string{
-	TaskWaiting: "waiting", TaskWorking: "working", TaskChecking: "checking", TaskStuck: "stuck", TaskStopped: "stopped", TaskDone: "done",
+	TaskWaiting: "waiting", TaskWorking: "working", TaskChecking: "checking", TaskReviewing: "reviewing", TaskStuck: "stuck", TaskStopped: "stopped", TaskDone: "done",
 }
 
 func (s TaskState) String() string { return taskStates[s] }
@@ -72,6 +75,13 @@ type Task struct {
 	Retry Retry
 	// Touches are globs for all that the task may change in its worktree, or none.
 	Touches []string
+	// Review is the command that starts the agent which reviews the task once its check
+	// has passed, as a job file has it, or none. ReviewArgs is that with its program found.
+	Review, ReviewArgs []string
+	// Round is the review that goes on, while the task is TaskReviewing, and Reviews what
+	// floe keeps of those that ended.
+	Round   ReviewRound
+	Reviews Reviews
 	// Base is the commit that its worktree was at when the agent was given the task, or
 	// "" if it has none or that is not known. What the task changed is told against it.
 	Base string
@@ -90,6 +100,22 @@ type Task struct {
 	CheckID CheckID
 	Scoping bool
 	Checked bool
+	// Committed is set, for a task with a reviewer, once floe saw before its check that
+	// all of its work was committed, until its agent says again that it is done. What is
+	// not committed after that is the check's doing, and not held against the agent.
+	Committed bool
+	// Left are the paths that floe found in no commit when it looked after the task's
+	// check last ran, and LeftMore how many others there were: what the check left there,
+	// which is not held against the agent the next time either.
+	Left     []string
+	LeftMore int
+	// Failing is set while floe looks at what a check that failed left, and Pending is
+	// how it failed, which the agent hears after that.
+	Failing bool
+	Pending CheckFailure
+	// ReviewBegan is when its review began, a restart of floe before that included, or
+	// zero. The window of its reviewer has to open within a time of that.
+	ReviewBegan time.Time
 	// Tries counts how often the task was tried and failed, by its check or as its
 	// agent's turn failed, which Retry limits.
 	Tries int

@@ -85,6 +85,9 @@ type Seats struct {
 	Leader Seat
 	// Tasks are by the names of the tasks.
 	Tasks map[string]Seat
+	// Reviewers are how to start those of the tasks that have one, by the names of the
+	// tasks: each program as it was found, and its arguments.
+	Reviewers map[string][]string
 }
 
 // Plan works out what it takes for from to apply a spec, and refuses what cannot be
@@ -282,6 +285,7 @@ func (js *Jobs) differs(t Task, spec TaskSpec) []string {
 	add("retry", t.Retry.Max() != spec.Retry.Max())
 	add("worktree", t.Command != nil && t.Worktree != spec.Worktree)
 	add("touches", t.Command != nil && !slices.Equal(t.Touches, spec.Touches))
+	add("review", t.Command != nil && !slices.Equal(t.Review, spec.Review))
 	return out
 }
 
@@ -323,6 +327,12 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 	for _, name := range plan.Opens() {
 		if _, ok := seats.Tasks[name]; !ok {
 			return Job{}, fmt.Errorf("no agent was opened for the task %q", name)
+		}
+	}
+	for _, ts := range spec.Tasks {
+		changes := slices.Contains(plan.Added, ts.Name) || slices.Contains(plan.Changed, ts.Name)
+		if changes && len(ts.Review) > 0 && len(seats.Reviewers[ts.Name]) == 0 {
+			return Job{}, fmt.Errorf("nobody said how to start the reviewer of the task %q", ts.Name)
 		}
 	}
 	if plan.Leader && seats.Leader.Agent.IsUser() {
@@ -394,6 +404,10 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 		}
 		t.Prompt, t.Filed, t.Check, t.Retry = CleanAnswer(ts.Prompt), "", ts.Check, ts.Retry
 		t.Touches = slices.Clone(ts.Touches)
+		t.Review, t.ReviewArgs = slices.Clone(ts.Review), nil
+		if len(ts.Review) > 0 {
+			t.ReviewArgs = slices.Clone(seats.Reviewers[ts.Name])
+		}
 		t.After = nil
 		for _, name := range ts.After {
 			if first, _ := js.taskIn(id, name); !slices.Contains(t.After, first.ID) {

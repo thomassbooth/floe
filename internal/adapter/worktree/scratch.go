@@ -1,0 +1,182 @@
+package worktree
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// commitID is what git calls a commit in full, by either of its hashes.
+var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// scratches is the folder with floe's own checkouts, one folder for each run of floe and
+// in it one for each checkout. What an earlier run left goes when the next begins.
+type scratches struct {
+	root, run string
+}
+
+func newScratches(root string) scratches {
+	if root == "" {
+		return scratches{}
+	}
+	return scratches{root: root, run: filepath.Join(root, strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+strconv.Itoa(os.Getpid()))}
+}
+
+// sweep removes the checkouts of earlier runs, whose reviews ended with those.
+func (s scratches) sweep() {
+	entries, err := os.ReadDir(s.root)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if dir := filepath.Join(s.root, e.Name()); dir != s.run {
+			_ = removeAll(dir)
+		}
+	}
+}
+
+// holds reports whether dir is a checkout of this run, and so floe's to remove.
+func (s scratches) holds(dir string) bool {
+	return s.run != "" && filepath.Dir(dir) == s.run
+}
+
+// scratch makes a checkout of a commit of the repository that the checkout in r.Dir
+// belongs to, in a new folder, and says what List does of r.Dir. The new one is a
+// repository of its own, with no branch or setting of the other: it only reads that
+// one's objects, so that git can show there what changed, and whoever works in it can
+// move no branch and write no file of the other by working there.
+func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
+	out := domain.TreeResult{ID: r.ID}
+	fail := func(err error) domain.TreeResult {
+		out.Err, out.Scratch = err.Error(), ""
+		return out
+	}
+	if s.run == "" {
+		return fail(errors.New("floe has no folder of its own for checkouts"))
+	}
+	c, err := at(ctx, r.Dir, r.Repo)
+	if err != nil {
+		return fail(err)
+	}
+	commit := r.Commit
+	if commit == "" {
+		l, err := c.list(ctx, "")
+		if err != nil {
+			return fail(err)
+		}
+		out.Head, out.Branch, out.Paths, out.Links = l.Head, l.Branch, l.Paths, l.Links
+		commit = l.Head
+	}
+	out.Head = commit
+	for _, id := range []string{commit, cmp.Or(r.Since, commit)} {
+		if !commitID.MatchString(id) {
+			return fail(fmt.Errorf("%q is not the full name of a commit", id))
+		}
+	}
+	store, err := c.git(ctx, "", nil, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return fail(err)
+	}
+	format, err := c.git(ctx, "", nil, "rev-parse", "--show-object-format")
+	if err != nil {
+		return fail(err)
+	}
+	objects := filepath.Join(strings.TrimSuffix(store, "\n"), "objects")
+	if strings.ContainsAny(objects, "\n\"") {
+		return fail(fmt.Errorf("git cannot share the objects in %q with another repository", objects))
+	}
+	dir := filepath.Join(s.run, strconv.Itoa(int(r.ID)))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fail(err)
+	}
+	made := func() error {
+		if _, err := plainGit(ctx, dir, "init", "--quiet", "--object-format="+strings.TrimSpace(format)); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".git", "objects", "info", "alternates"), []byte(objects+"\n"), 0o600); err != nil {
+			return err
+		}
+		if _, err := plainGit(ctx, dir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit); err != nil {
+			return err
+		}
+		if r.Since == "" {
+			return nil
+		}
+		names, err := plainGit(ctx, dir, "diff", "--name-only", "--no-renames", "-z", r.Since, commit)
+		if err != nil {
+			return err
+		}
+		out.Changed = slices.DeleteFunc(strings.Split(names, "\x00"), func(p string) bool { return p == "" })
+		return nil
+	}
+	if err := made(); err != nil {
+		_ = removeAll(dir)
+		return fail(err)
+	}
+	out.Scratch = dir
+	return out
+}
+
+// discard removes a checkout that scratch made, and nothing else.
+func (s scratches) discard(r domain.TreeRequest) domain.TreeResult {
+	out := domain.TreeResult{ID: r.ID}
+	if !s.holds(r.Dir) {
+		out.Err = fmt.Sprintf("%s is no checkout that floe made", r.Dir)
+		return out
+	}
+	// A program that was at work there can still be writing as it ends.
+	var err error
+	for range 10 {
+		if err = removeAll(r.Dir); err == nil {
+			return out
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	out.Err = err.Error()
+	return out
+}
+
+// removeAll removes a folder and all in it, also what was made so that it cannot be
+// written to, as the files of Go's modules are.
+func removeAll(dir string) error {
+	if err := os.RemoveAll(dir); err == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(p, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(dir)
+}
+
+// plainGit runs git in a folder of floe's own, with nothing of git's from the server's
+// environment and no hook, and without fetching what a filter such as Git LFS's would.
+func plainGit(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.hooksPath=/dev/null"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = killGrace
+	name := args[0]
+	if name == "-c" && len(args) > 2 {
+		name = args[2]
+	}
+	return output(cmd, name)
+}

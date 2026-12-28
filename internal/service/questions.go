@@ -133,7 +133,7 @@ func (s *questionService) about() map[domain.PaneID]domain.Task {
 // its leader hears. One that is stuck still calls.
 func (s *questionService) hush(pane domain.PaneID, task domain.TaskID) {
 	t, ok := s.jobs.Task(task)
-	if !ok || t.State != domain.TaskDone && t.State != domain.TaskChecking {
+	if !ok || t.State != domain.TaskDone && !t.Awaiting() {
 		return
 	}
 	leader, ok := s.server.WindowOfPane(s.jobs.AsksWhom(t).Pane)

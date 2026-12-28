@@ -221,7 +221,10 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 		}
 		return domain.Seat{Agent: partyOf(w), Dir: start.Dir}
 	}
-	seats := domain.Seats{Dir: c.Dir, Leader: seat(o.leader, c.Leader), Tasks: make(map[string]domain.Seat)}
+	seats := domain.Seats{Dir: c.Dir, Leader: seat(o.leader, c.Leader), Tasks: make(map[string]domain.Seat), Reviewers: make(map[string][]string)}
+	for name, start := range c.Reviewers {
+		seats.Reviewers[name] = start.Args
+	}
 	for name, pane := range o.tasks {
 		seats.Tasks[name] = seat(pane, c.Agents[name])
 	}

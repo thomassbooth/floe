@@ -91,6 +91,18 @@ tasks:
 `, domain.JobSpec{Name: "a", Goal: "b", Frozen: []string{"e2e/**", "**/*_test.go", "Makefile"}, Tasks: []domain.TaskSpec{
 			{Name: "c", Agent: []string{"d"}, Prompt: "e", Worktree: "f", Touches: []string{"api/**", "go.mod"}},
 		}}},
+		"a review": {`
+job: a
+goal: b
+tasks:
+  c:
+    agent: d
+    prompt: e
+    worktree: f
+    review: codex --model "o 3"
+`, domain.JobSpec{Name: "a", Goal: "b", Tasks: []domain.TaskSpec{
+			{Name: "c", Agent: []string{"d"}, Prompt: "e", Worktree: "f", Review: []string{"codex", "--model", "o 3"}},
+		}}},
 		"decisions": {`
 job: a
 goal: b
@@ -161,6 +173,8 @@ func TestReadSaysWhereAndWhatIsWrong(t *testing.T) {
 		"no path":               {head + "leader: c\nfrozen:\n  - e2e\n  - /etc\n", []string{`line 4: frozen has "/etc", which starts with a slash`}},
 		"frozen, no worktree":   {head + "frozen: [e2e]\ntasks:\n  c:\n    agent: d\n    prompt: e\n", []string{`line 5: the task "c" has no worktree, and with frozen in the file`}},
 		"touches, no worktree":  {task + "    touches: [api]\n", []string{`line 7: the task "c" has touches but no worktree`}},
+		"a review, no worktree": {task + "    review: codex\n", []string{`line 7: the task "c" has a review but no worktree`}},
+		"a review of nobody":    {task + "    worktree: f\n    review:\n", []string{"line 8: "}},
 		"touches nothing":       {task + "    worktree: f\n    touches:\n", []string{"line 8: touches has to be a list of paths"}},
 		"a shared worktree":     {task + "    worktree: f\n    touches: [api]\n  g:\n    agent: d\n    prompt: e\n    worktree: f\n", []string{`line 12: the task "g" shares the worktree "f" with "c"`}},
 		"negative retry":        {task + "    retry: -1\n", []string{`line 7: the task "c"'s retry is -1`}},

@@ -23,7 +23,7 @@ type agentService struct {
 	// held are the agents that show as at work though they rest, as floe sees to their tasks,
 	// and awaited is what Jobs.Awaited last said.
 	held    map[domain.PaneID]*heldRest
-	awaited map[domain.PaneID]bool
+	awaited map[domain.PaneID]domain.TaskState
 	// changed is set when a show may have, and news is lifeService's as of the
 	// last refresh.
 	changed bool
@@ -130,7 +130,7 @@ type heldRest struct {
 // hold keeps the failures of the agents in the minded panes from showing, and the rest of
 // those that await floe's word on their task, and lets any other show. It reports whether
 // that changes anything.
-func (a *agentService) hold(minded, awaited map[domain.PaneID]bool) bool {
+func (a *agentService) hold(minded map[domain.PaneID]bool, awaited map[domain.PaneID]domain.TaskState) bool {
 	changed := !maps.Equal(a.awaited, awaited)
 	a.awaited = awaited
 	for pane := range a.held {
@@ -179,7 +179,8 @@ func (a *agentService) withoutHeld(pane domain.PaneID, shown, old domain.Agent, 
 		since := h.agent.Since
 		h.agent, h.hides = shown, true
 		h.agent.Since = since
-		shown.State, shown.Failed, shown.Checked = domain.AgentWorking, false, a.awaited[pane]
+		shown.State, shown.Failed = domain.AgentWorking, false
+		shown.Checked, shown.Reviewed = a.awaited[pane].Awaiting(), a.awaited[pane] == domain.TaskReviewing
 	}
 	return shown
 }

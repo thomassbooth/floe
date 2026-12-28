@@ -1,7 +1,7 @@
 package domain
 
 import (
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -262,7 +262,7 @@ func TestWhatFloeFoundOfATaskOutlivesIt(t *testing.T) {
 	}
 	job, _ = js.Job(again.Job)
 	want := []Dropped{{At: js.now.Add(-time.Second), Name: "button", State: TaskWaiting}, {At: js.now, Name: "api", State: TaskWaiting, Tries: 2, Breaches: Breaches{Frozen: 2, Touches: 1}}}
-	if !slices.Equal(job.Dropped, want) || len(job.Tasks) != 0 {
+	if !reflect.DeepEqual(job.Dropped, want) || len(job.Tasks) != 0 {
 		t.Fatalf("dropped: %+v", job.Dropped)
 	}
 	for _, want := range []string{
