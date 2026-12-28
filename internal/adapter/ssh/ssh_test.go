@@ -282,6 +282,51 @@ func TestServeConnectsUntilEitherSideIsDone(t *testing.T) {
 	}
 }
 
+// The last thing a server says is that it ended, and not that the connection was lost.
+func TestServePassesOnWhatAServerSaidBeforeItWasGone(t *testing.T) {
+	// A real socket still has what was written to it before it was closed.
+	dir, err := os.MkdirTemp("", "floe") // short, as the path of a socket has to be
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	l, err := net.Listen("unix", filepath.Join(dir, "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	in, input := io.Pipe()
+	output, out := io.Pipe()
+	served := make(chan error, 1)
+	go func() {
+		served <- Serve(in, out, "v1", func() (net.Conn, error) { return net.Dial("unix", l.Addr().String()) })
+		_ = out.Close()
+	}()
+	server, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Write([]byte("ended")); err != nil {
+		t.Fatal(err)
+	}
+	_ = server.Close()
+	if _, err := io.ReadFull(output, make([]byte, len("\nfloe-bridge: ready v1\n"))); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := input.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-served:
+		t.Fatal("it was done before the last words were passed on")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got, err := io.ReadAll(output); err != nil || string(got) != "ended" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
 func TestAQuietLinkHasNoTerminalAndSaysSoToSSH(t *testing.T) {
 	fakeSSH(t, `case "$*" in *BatchMode=yes*LogLevel=INFO*) ;; *) exit 9 ;; esac
 [ "$SSH_ASKPASS_REQUIRE" = never ] || exit 8

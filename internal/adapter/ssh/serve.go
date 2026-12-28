@@ -25,12 +25,31 @@ func Serve(in io.Reader, out io.Writer, release string, connect func() (net.Conn
 		return err
 	}
 	done := make(chan struct{}, 2)
-	carry := func(to io.Writer, from io.Reader) {
-		_, _ = io.Copy(to, from)
+	go func() {
+		near := &untilEnd{Reader: in}
+		_, _ = io.Copy(conn, near)
+		// Otherwise the server took no more, as it is gone. What it said last, such as
+		// that it ended, can still be on its way out.
+		if near.ended {
+			done <- struct{}{}
+		}
+	}()
+	go func() {
+		_, _ = io.Copy(out, conn)
 		done <- struct{}{}
-	}
-	go carry(conn, in)
-	go carry(out, conn)
+	}()
 	<-done
 	return nil
+}
+
+// untilEnd notes that there is no more to read.
+type untilEnd struct {
+	io.Reader
+	ended bool
+}
+
+func (r *untilEnd) Read(b []byte) (int, error) {
+	n, err := r.Reader.Read(b)
+	r.ended = r.ended || err != nil
+	return n, err
 }
