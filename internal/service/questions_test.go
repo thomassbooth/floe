@@ -212,3 +212,60 @@ func TestWhatTheUsersAgentAsksIsTheUsers(t *testing.T) {
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
 	c.agentUntil(2, asksUser)
 }
+
+func TestOneThatLeadsBelowAnotherIsAskedByItsOwnAgents(t *testing.T) {
+	h, c := crew(t)
+	viewer := h.open()
+	viewer.apply(domain.SplitWindow{Dir: domain.Down})
+	viewer.layoutUntil(windows(3))
+	h.host.setBusy(3, true)
+	h.agentIs(3, domain.AgentIdle, "")
+	c.must(domain.GiveTask{Pane: 3, Name: "css", Prompt: "style it", From: 2})
+	h.types(3, 1, "style it")
+	h.works(3)
+	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(2)
+
+	h.asks(3, "r1", agent.Input, pickOne("Which color?"))
+	c.agentUntil(3, asksLeader)
+	h.rests(2)
+	h.types(2, 2, "Which color?")
+	if p, _ := h.pasted(1); len(p) != 0 {
+		t.Errorf("the one above was told %q", p)
+	}
+
+	// About its own task it asks the one above, and after that the user.
+	h.works(2)
+	h.asks(2, "r2", agent.Input, pickOne("Which format?"))
+	h.types(1, 1, "Which format?")
+	h.agents[2].says(observed.Settled{Request: "r2"})
+	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "ok"})
+	h.asks(2, "r3", agent.Input, pickOne("Which goal?"))
+	c.agentUntil(2, asksUser)
+	c.agentUntil(3, asksLeader)
+}
+
+func TestAQuestionIsTheUsersWhileFloeCannotReachItsLeader(t *testing.T) {
+	h := start(t, newFakeHost())
+	viewer := twoWindows(h)
+	c := h.connect()
+	h.host.setBusy(1, true)
+	h.host.setBusy(2, true)
+	h.looks(domain.AgentWorking, false)
+	agentOf(t, viewer, 1, inState(domain.AgentWorking))
+	h.agentIs(2, domain.AgentIdle, "")
+	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
+	h.types(2, 1, "build it")
+	h.works(2)
+	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
+	c.agentUntil(2, asksLeader)
+	h.clock.advance(time.Minute)
+	h.looks(domain.AgentQuiet, false)
+	c.agentUntil(1, inState(domain.AgentQuiet))
+	c.agentUntil(2, asksUser)
+
+	h.looks(domain.AgentIdle, true)
+	c.agentUntil(2, asksLeader)
+	h.types(1, 1, "Which format?")
+}
