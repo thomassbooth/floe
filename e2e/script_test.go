@@ -322,7 +322,7 @@ func TestNewMakesASessionAndShowsIt(t *testing.T) {
 	tm := launchWith(t, options{w: 100, h: 30, args: []string{"new", "-s", "fresh", "-c", dir}})
 	tm.waitBadge("fresh")
 	tm.waitPrompts(1)
-	tm.typeLine("pwd")
+	tm.typeLine("basename \"$PWD\"") // the whole path can wrap in the middle of the name
 	tm.waitFor("fresh-dir")
 }
 

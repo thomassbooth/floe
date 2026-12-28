@@ -9,6 +9,7 @@ import (
 )
 
 func TestAimPointsAScriptAtItsWindow(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		cmd, want domain.Command
 	}{
@@ -33,6 +34,7 @@ func TestAimPointsAScriptAtItsWindow(t *testing.T) {
 }
 
 func TestAimRefusesWhatWouldChangeWhatSomeoneSees(t *testing.T) {
+	t.Parallel()
 	for _, cmd := range []domain.Command{
 		domain.SetArea{}, domain.AttachSession{}, domain.CreateSession{}, domain.SwitchSession{}, domain.CycleSession{},
 		domain.Paste{}, domain.SendMouse{}, domain.Scripted{Command: domain.Tidy{}},
@@ -47,6 +49,7 @@ func TestAimRefusesWhatWouldChangeWhatSomeoneSees(t *testing.T) {
 // what the service accepts from a script in step: a message the service
 // refused would only fail once someone ran it.
 func TestEveryMessageCanBeSentFromAScript(t *testing.T) {
+	t.Parallel()
 	for _, m := range script.Messages() {
 		args := []string{}
 		if m.Args == "NAME" {

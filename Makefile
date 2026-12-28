@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check bench fmt-check vet licenses licenses-check unit e2e snapshot changelog clean help
+.PHONY: build install uninstall test test-short check bench fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -20,13 +20,12 @@ uninstall: ## Remove floe from $(BINDIR)
 	rm -f "$(DESTDIR)$(BINDIR)/floe"
 
 test: ## Run every test: unit, architecture and end-to-end
-	go test ./internal/... ./cmd/...
-	$(MAKE) e2e
+	@$(MAKE) tests RACE=
 
 test-short: ## Run the tests, skipping the slower end-to-end ones
 	go test -short ./...
 
-check: fmt-check vet licenses-check unit e2e ## Run every check there is
+check: fmt-check vet licenses-check tests ## Run every check there is
 
 # GO_FILES are the project's Go files. Like the go tool, they leave out
 # directories whose names start with ".", such as agents' worktrees in
@@ -45,15 +44,34 @@ licenses: ## Write THIRD_PARTY_LICENSES from the modules floe is built from
 licenses-check: ## Fail if THIRD_PARTY_LICENSES is out of date
 	go run ./internal/licenses -check
 
+# tests runs the unit and the end-to-end tests side by side. The end-to-end
+# tests that measure a delay or watch an animation run before the others, with
+# nothing beside them: the unit tests wait for the file ALONE, which says that
+# those are over.
+tests:
+	@alone=$$(mktemp -u "$${TMPDIR:-/tmp}/floe-alone.XXXXXX"); \
+	$(MAKE) -j2 unit e2e ALONE="$$alone"; code=$$?; rm -f "$$alone"; exit $$code
+
+# RACE is empty for a run without the race detector.
+RACE ?= -race
+
 unit: ## Run the unit tests with the race detector
-	go test -race ./internal/... ./cmd/...
+	@while [ -n "$(ALONE)" ] && [ ! -e "$(ALONE)" ]; do sleep 0.1; done
+	go test $(RACE) ./internal/... ./cmd/...
+
+# E2E_PARALLEL is how many end-to-end tests run at once: one for each core, as
+# go test has it. Twice as many are a fifth faster on a machine that does
+# nothing else, as in make check E2E_PARALLEL=36 with 18 cores, but with other
+# work beside them more tests then run into their time limits.
+E2E_PARALLEL ?= $(shell getconf _NPROCESSORS_ONLN)
 
 # The end-to-end tests build floe themselves, so Go cannot tell when a cached
-# result is out of date: -count=1 always runs them. They run in parallel and
-# take about a minute on a fast machine. One with few cores can need more than
-# go test's ten, so they get longer: a slow machine is no failure.
+# result is out of date: -count=1 always runs them. They take well under a
+# minute on a fast machine. One with few cores can need more than go test's
+# ten, so they get longer: a slow machine is no failure.
 e2e: ## Run the end-to-end tests
-	go test -count=1 -timeout 30m ./e2e/...
+	@code=0; FLOE_E2E_ALONE_OVER="$(ALONE)" go test -count=1 -timeout 30m -parallel $(E2E_PARALLEL) ./e2e/... || code=$$?; \
+	[ -z "$(ALONE)" ] || : > "$(ALONE)"; exit $$code
 
 # BASE is what to compare with.
 BASE ?= origin/main

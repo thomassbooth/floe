@@ -11,6 +11,7 @@ import (
 )
 
 func TestClaudeIsToldOfFloeOnlyWhenItsSessionStarts(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"startup", "resume", "clear", "compact"} {
 		r, err := readClaude([]byte(`{"hook_event_name":"SessionStart","session_id":"s1","source":"` + source + `"}`))
 		if err != nil || !strings.HasPrefix(string(r.Context), `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"You are in a window of floe`) {
@@ -35,6 +36,7 @@ const (
 )
 
 func TestAgentsAreToldOfFloeWhenASessionStartsWithoutIt(t *testing.T) {
+	t.Parallel()
 	start := func(source, more string) string {
 		return `{"hook_event_name":"SessionStart","session_id":"s1","cwd":"/src","source":"` + source + `"` + more + `}`
 	}
@@ -232,6 +234,7 @@ func installedCommands(t *testing.T, h Harness, data []byte) map[string]string {
 // The plugins add the note to the system prompt, which is made anew for each
 // request and does not show, so it is there once however often they are asked.
 func TestOpenCode1AndKiloCodeAreToldOfFloe(t *testing.T) {
+	t.Parallel()
 	created := func(id, parent string) string {
 		return `{"type":"session.created","properties":{"sessionID":"` + id + `","info":{"id":"` + id + `","parentID":"` + parent + `","title":"T","directory":"/src"}}}`
 	}

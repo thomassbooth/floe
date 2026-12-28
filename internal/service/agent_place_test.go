@@ -39,6 +39,7 @@ func (s shared) shows(pane domain.PaneID, pid int, st domain.AgentState, convers
 }
 
 func TestWhatIsSaidWithoutAWindowGoesByItsConversation(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	s := shared{h, h.connect()}
@@ -69,6 +70,7 @@ func TestWhatIsSaidWithoutAWindowGoesByItsConversation(t *testing.T) {
 }
 
 func TestAnAgentThatGoesOnToAnotherConversationIsKnownByItsScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	s := shared{h, h.connect()}
@@ -98,6 +100,7 @@ func TestAnAgentThatGoesOnToAnotherConversationIsKnownByItsScreen(t *testing.T) 
 }
 
 func TestAQuestionWaitsForTheWindowToSayWhichConversationItShows(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	server := h.connect()
@@ -153,6 +156,7 @@ func TestAQuestionWaitsForTheWindowToSayWhichConversationItShows(t *testing.T) {
 }
 
 func TestWhatNoWindowEverShowsIsNotKeptForGood(t *testing.T) {
+	t.Parallel()
 	p := newPlaceService()
 	for i := range 3 * maxHeldTalks {
 		for range 2 * maxHeldEach {
@@ -170,6 +174,7 @@ func TestWhatNoWindowEverShowsIsNotKeptForGood(t *testing.T) {
 }
 
 func TestAHooksOwnWindowCountsUntilTheConversationGoesOnElsewhere(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	s := shared{h, h.connect()}

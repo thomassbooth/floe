@@ -26,13 +26,15 @@ func (tm *term) locate(text string) (x, y int, ok bool) {
 	return 0, 0, false
 }
 
-// find fails the test unless text is on screen.
+// find waits for text to be on screen and says where it is.
 func (tm *term) find(text string) (x, y int) {
 	tm.t.Helper()
-	x, y, ok := tm.locate(text)
-	if !ok {
-		tm.t.Fatalf("%q is not on screen:\n%s", text, tm.screen())
-	}
+	// Not at once: floe may be halfway through drawing what has it.
+	tm.waitUntil(fmt.Sprintf("%q", text), func(string) bool {
+		var ok bool
+		x, y, ok = tm.locate(text)
+		return ok
+	})
 	return x, y
 }
 

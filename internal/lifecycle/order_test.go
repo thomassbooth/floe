@@ -241,6 +241,7 @@ var shapes = []shape{
 // TestEveryShapeOfHarnessShowsTheSame compares each with the robot, which says
 // the same things with all the evidence there is and in order.
 func TestEveryShapeOfHarnessShowsTheSame(t *testing.T) {
+	t.Parallel()
 	for _, s := range shapes {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
@@ -310,6 +311,7 @@ func check(t *testing.T, seed uint64, how string, arrived []observed.Observation
 // What only looks at an agent can find a turn over before word comes of how it
 // ended.
 func TestHowATurnEndedCanBeToldAfterItIsKnownToBeOver(t *testing.T) {
+	t.Parallel()
 	seen := observed.Origin{Window: "w1"}
 	failed := observed.TurnEnded{How: agent.Failed, Why: "overloaded"}
 	for _, turn := range []string{"t1", ""} {

@@ -76,6 +76,7 @@ var (
 )
 
 func TestABlockedWindowStandsOutUntilItHasFocus(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	c.m.now = func() time.Time { return now }
@@ -121,6 +122,7 @@ func seen(a domain.Agent) domain.Agent {
 }
 
 func TestAFailedWindowSaysWhyOnItsBorder(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	withOtherWindow(c, failed)
 	scr := c.screen()
@@ -136,6 +138,7 @@ func TestAFailedWindowSaysWhyOnItsBorder(t *testing.T) {
 }
 
 func TestTitleMarkersForEachState(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		agent domain.Agent
 		title string
@@ -159,6 +162,7 @@ func TestTitleMarkersForEachState(t *testing.T) {
 }
 
 func TestAQuietAgentIsNotSaidToBeDone(t *testing.T) {
+	t.Parallel()
 	quiet := agentIn(1, "work", 2, 2, domain.Agent{Kind: "mystery", State: domain.AgentQuiet, Unseen: true})
 	if got, want := alertText(quiet, "", true), "mystery in work:2 went quiet: it is done, or waiting for an answer"; got != want {
 		t.Errorf("alert %q, want %q", got, want)
@@ -169,6 +173,7 @@ func TestAQuietAgentIsNotSaidToBeDone(t *testing.T) {
 }
 
 func TestANarrowWindowKeepsItsMarker(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	withOtherWindow(c, blocked)
 	c.change(func(s *domain.Snapshot) {
@@ -182,6 +187,7 @@ func TestANarrowWindowKeepsItsMarker(t *testing.T) {
 }
 
 func TestTabMarkersPutTheMostUrgentFirst(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name       string
 		agent      domain.Agent
@@ -207,6 +213,7 @@ func TestTabMarkersPutTheMostUrgentFirst(t *testing.T) {
 }
 
 func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	bar := func() string { line, _ := c.m.statusBar(c.m.width); return ansi.Strip(line) }
 	if s := bar(); strings.Contains(s, "?") || strings.Contains(s, "✓") {
@@ -239,6 +246,7 @@ func TestStatusBarCountsAgentsInEverySession(t *testing.T) {
 }
 
 func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.send(tea.WindowSizeMsg{Width: 40, Height: 30})
 	c.change(func(s *domain.Snapshot) {
@@ -272,6 +280,7 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 }
 
 func TestNextAgentKey(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.prefix('g')
 	if got := sent[domain.FocusAgent](c.backend); len(got) != 1 {
@@ -280,6 +289,7 @@ func TestNextAgentKey(t *testing.T) {
 }
 
 func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.send(tea.WindowSizeMsg{Width: 80, Height: 40}) // no room for a preview
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -328,6 +338,7 @@ func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 }
 
 func TestAClickOnAnAgentShowsIt(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 1, 1, working), agentIn(2, "play", 3, 7, blocked)}
 	c.m.runAction(input.ActionAgents)
@@ -352,6 +363,7 @@ func TestAClickOnAnAgentShowsIt(t *testing.T) {
 }
 
 func TestAgentListWhenThereAreNone(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionAgents)
 	if text := ansi.Strip(strings.Join(c.m.overlay.(*agentList).layout(c.m).lines, "\n")); !strings.Contains(text, agentListEmpty) {
@@ -368,6 +380,7 @@ func TestAgentListWhenThereAreNone(t *testing.T) {
 }
 
 func TestALongAgentListKeepsThePickInView(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.send(tea.WindowSizeMsg{Width: 100, Height: 14})
 	c.change(func(s *domain.Snapshot) { s.Area.H = 13 })
@@ -396,6 +409,7 @@ func TestALongAgentListKeepsThePickInView(t *testing.T) {
 }
 
 func TestSwitcherCountsEachSessionsAgents(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.sessions = domain.SessionsChanged{Current: 1, Sessions: []domain.SessionInfo{
 		{ID: 1, Name: "work", Windows: 2}, {ID: 2, Name: "play", Windows: 1},
@@ -433,6 +447,7 @@ func raws(cmd tea.Cmd) []string {
 }
 
 func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	first := []domain.WindowInfo{agentIn(1, "work", 2, 2, working)}
 	if c.m.agentsChanged(c.m.view, first); c.m.alert != nil {
@@ -465,6 +480,7 @@ func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
 }
 
 func TestAnAlertOfAFailureSaysWhyAndKeepsItsKey(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	long := failed
 	long.Message = strings.Repeat("overloaded ", 10)
@@ -488,6 +504,7 @@ func TestAnAlertOfAFailureSaysWhyAndKeepsItsKey(t *testing.T) {
 }
 
 func TestAnAlertGoesOnceItsAgentMovesOn(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	other := func(state domain.AgentState) []domain.WindowInfo {
 		return []domain.WindowInfo{agentIn(1, "work", 2, 7, domain.Agent{Kind: "claude", State: state})}
@@ -508,6 +525,7 @@ func TestAnAlertGoesOnceItsAgentMovesOn(t *testing.T) {
 }
 
 func TestNoAlertForTheWindowOnScreen(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.agentsKnown = true
 	c.m.agentsChanged(c.m.view, []domain.WindowInfo{agentIn(1, "work", 1, 1, working)})
@@ -523,6 +541,7 @@ func TestNoAlertForTheWindowOnScreen(t *testing.T) {
 }
 
 func TestTheServerHearsWhenTheTerminalGoesToTheBackground(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.send(tea.BlurMsg{})
 	c.send(tea.FocusMsg{})
@@ -533,6 +552,7 @@ func TestTheServerHearsWhenTheTerminalGoesToTheBackground(t *testing.T) {
 }
 
 func TestTheDesktopHearsWhatTheServerAsks(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.notify = true
 	out := raws(c.m.notifyDesktop(c.m.view, agentIn(1, "work", 2, 2, blocked)))
@@ -545,6 +565,7 @@ func TestTheDesktopHearsWhatTheServerAsks(t *testing.T) {
 }
 
 func TestNotifyOffKeepsTheAlertButNotTheNotification(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.agentsKnown = true
 	if out := raws(c.m.notifyDesktop(c.m.view, agentIn(1, "work", 2, 2, blocked))); len(out) > 0 {
@@ -557,6 +578,7 @@ func TestNotifyOffKeepsTheAlertButNotTheNotification(t *testing.T) {
 }
 
 func TestDesktopNotificationCannotBreakOut(t *testing.T) {
+	t.Parallel()
 	got := desktopNotification("a\x1b]0;evil\x07b\u009cc\nd\xff")
 	if want := "\x1b]9;floe: a]0;evilbcd\uFFFD\a"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
@@ -567,6 +589,7 @@ func TestDesktopNotificationCannotBreakOut(t *testing.T) {
 }
 
 func TestAgentAge(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	for _, tt := range []struct {
 		ago  time.Duration

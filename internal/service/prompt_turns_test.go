@@ -94,6 +94,7 @@ func (p *prompted) wantStarted(when string, started bool) {
 }
 
 func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
+	t.Parallel()
 	const s = time.Second
 	for name, run := range map[string]func(*prompted){
 		"a quick turn": func(p *prompted) {
@@ -180,6 +181,7 @@ func TestAPromptIsFollowedToTheEndOfItsTurn(t *testing.T) {
 }
 
 func TestAPromptIsFollowedNoFurtherThanAQuestionOrTheAgentsEnd(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		what observed.Claim
 		want domain.AgentState
@@ -200,6 +202,7 @@ func TestAPromptIsFollowedNoFurtherThanAQuestionOrTheAgentsEnd(t *testing.T) {
 }
 
 func TestAPromptIsNotFollowedWithoutWordOfTurns(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	h.host.setBusy(1, true)
@@ -218,6 +221,7 @@ func TestAPromptIsNotFollowedWithoutWordOfTurns(t *testing.T) {
 }
 
 func TestWhoeverPromptsIsToldTheAnswer(t *testing.T) {
+	t.Parallel()
 	const s = time.Second
 	says := func(text string) observed.Claim { return observed.TurnEnded{How: agent.Completed, Said: text} }
 	for name, tc := range map[string]struct {
@@ -279,6 +283,7 @@ func TestWhoeverPromptsIsToldTheAnswer(t *testing.T) {
 }
 
 func TestAnAgentThatAnswersCannotAsk(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	twoWindows(h)
 	h.host.setBusy(1, true)

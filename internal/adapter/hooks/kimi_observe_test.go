@@ -12,6 +12,7 @@ import (
 )
 
 func TestWhatKimiSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string][]string{
 		"asks-fails-and-stops": {
 			"TurnStarted: working turn 1",
@@ -65,6 +66,7 @@ func TestWhatKimiSaysShowsWhatItDoes(t *testing.T) {
 
 // Kimi Code does not wait for the hook of TurnStarted.
 func TestATurnOfKimiCanBeHeardOfAfterItsFirstCall(t *testing.T) {
+	t.Parallel()
 	l := lifecycle.New()
 	start := time.Now()
 	for i, in := range []struct {
@@ -97,6 +99,7 @@ func TestATurnOfKimiCanBeHeardOfAfterItsFirstCall(t *testing.T) {
 }
 
 func TestAKimiThatDoesNotSayWhichAgentIsNotGuessedAt(t *testing.T) {
+	t.Parallel()
 	for _, event := range kimiEvents {
 		if event == "SessionStart" || event == "SessionEnd" {
 			continue // these are of the whole session
@@ -132,6 +135,7 @@ func kimiHeard(t *testing.T, inputs ...string) *lifecycle.Lifecycle {
 // The call of a question in the background ends at once, with the ID of a task
 // that TaskStarted then tells of. Neither hook waits for the other.
 func TestAQuestionThatKimiAsksInTheBackgroundShows(t *testing.T) {
+	t.Parallel()
 	const (
 		turn  = `{"hook_event_name":"TurnStarted","session_id":"s","agent_id":"main","turn_id":0,"origin_kind":"user"}`
 		call  = `{"hook_event_name":"PreToolUse","session_id":"s","agent_id":"main","tool_name":"AskUserQuestion","tool_call_id":"q1","tool_input":{"background":true,"questions":[{"question":"Which database?"},{"question":"Which port?"}]}}`
@@ -169,6 +173,7 @@ func TestAQuestionThatKimiAsksInTheBackgroundShows(t *testing.T) {
 // AgentSwarm starts its subagents as there is room for them, and names each in
 // a TaskStarted whose task has the ID of the subagent.
 func TestTheSubagentsOfKimisSwarmHaveNames(t *testing.T) {
+	t.Parallel()
 	member := func(id, description string) string {
 		return `{"hook_event_name":"TaskStarted","session_id":"s","agent_id":"main","task_id":"` + id + `","kind":"agent","description":"` + description + `","status":"running","detached":false,"started_at":1}`
 	}

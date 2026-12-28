@@ -72,10 +72,7 @@ func extensionSays(t *testing.T, h Harness, script string) string {
 	dir := t.TempDir()
 	floe, said := filepath.Join(dir, "floe"), filepath.Join(dir, "said")
 	// It appends "end" once the extension lets go of it.
-	program := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> '%s.args'\ncat >> '%[1]s'\necho end >> '%[1]s.ends'\n", said)
-	if err := os.WriteFile(floe, []byte(program), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeScript(t, floe, fmt.Sprintf("echo \"$@\" >> '%s.args'\ncat >> '%[1]s'\necho end >> '%[1]s.ends'", said))
 	artifacts, err := filepath.Abs(filepath.Join("testdata", "extensions", strings.TrimSuffix(filepath.Base(script), ".jsonl")))
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +136,7 @@ func TestExtensionsSayWhatTheAgentDoes(t *testing.T) {
 }
 
 func TestExtensionsLeaveTheAgentAloneWithoutFloe(t *testing.T) {
+	t.Parallel()
 	for _, h := range []Harness{piHarness, ompHarness} {
 		script := map[string]string{"pi": "pi-1.11.0.jsonl", "omp": "omp-19.8.12.jsonl"}[h.Name]
 		for name, env := range map[string][]string{
@@ -155,6 +153,7 @@ func TestExtensionsLeaveTheAgentAloneWithoutFloe(t *testing.T) {
 // The package pi-subagents runs its background agents in a Pi of their own, which
 // loads Pi's extensions in the window of the Pi that started them.
 func TestPiSaysNothingOfItselfAsASubagent(t *testing.T) {
+	t.Parallel()
 	notes := filepath.Join(t.TempDir(), "notes")
 	runExtension(t, piHarness, "pi-1.11.0.jsonl", "FLOE_PANE=1", "FLOE_BIN=/usr/bin/true", "PI_SUBAGENT_CHILD=1", "NOTES="+notes)
 	if got, err := os.ReadFile(notes); err == nil {
@@ -163,6 +162,7 @@ func TestPiSaysNothingOfItselfAsASubagent(t *testing.T) {
 }
 
 func TestPiIsToldOfFloeOnceASession(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	on := func(in, event, more string) string {
 		return fmt.Sprintf(`{"in":"%s",%s"on":"%s","event":{"messageType":"user","prompt":"Go"}}`, in, more, event)
@@ -206,15 +206,14 @@ func TestPiIsToldOfFloeOnceASession(t *testing.T) {
 
 // Both can be in one directory, as PI_CODING_AGENT_DIR is for either agent.
 func TestExtensionsKeepOutOfTheOtherAgent(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		h      Harness
 		script string
 	}{{piHarness, "omp-19.8.12.jsonl"}, {ompHarness, "pi-1.11.0.jsonl"}} {
 		said := filepath.Join(t.TempDir(), "said")
 		floe := said + ".sh"
-		if err := os.WriteFile(floe, []byte("#!/bin/sh\necho ran > '"+said+"'\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		writeScript(t, floe, "echo ran > '"+said+"'")
 		runExtension(t, tt.h, tt.script, "FLOE_PANE=1", "FLOE_BIN="+floe)
 		if _, err := os.Stat(said); err == nil {
 			t.Errorf("%s's extension spoke up in the other agent", tt.h.Name)
@@ -257,6 +256,7 @@ func replaySaid(t *testing.T, name string) []string {
 }
 
 func TestWhatExtensionsSayShowsWhatTheAgentDoes(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string][]string{
 		"pi-1.11.0": {
 			"started: idle turn 0",
@@ -375,6 +375,7 @@ func TestExtensionsGoWhereTheAgentLooks(t *testing.T) {
 }
 
 func TestExtensionsOfTwoAgentsShareADirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, h := range []Harness{piHarness, ompHarness} {
 		if ch, err := h.Install(dir); err != nil || !ch.Changed {

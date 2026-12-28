@@ -9,6 +9,7 @@ import (
 )
 
 func TestResumeTypesOnlyWhatIsSafe(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	for id, c := range map[domain.PaneID]domain.Conversation{
 		1: {Kind: "claude", ID: "3f2a-11"},

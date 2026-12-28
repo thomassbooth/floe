@@ -30,6 +30,7 @@ const (
 )
 
 func TestWhatQoderSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	const idle, working, child = "idle turn 1", "working turn 1", ", Survey the tests "
 	ends := func(reason string) string { return strings.Replace(qoderEnds, "end_turn", reason, 1) }
 	form := func(what string) string {
@@ -89,6 +90,7 @@ func TestWhatQoderSaysShowsWhatItDoes(t *testing.T) {
 }
 
 func TestQoderSaysNoMoreThanIsSo(t *testing.T) {
+	t.Parallel()
 	saysNothing(t, qoder,
 		"{}",
 		`{`+qoderBase+`,"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{}}`,
@@ -109,6 +111,7 @@ func TestQoderSaysNoMoreThanIsSo(t *testing.T) {
 }
 
 func TestQodersHooksComeAndGo(t *testing.T) {
+	t.Parallel()
 	path, err := qoder.SettingsPath(func(name string) string { return map[string]string{"QODER_CONFIG_DIR": "/q"}[name] })
 	if err != nil || path != filepath.Join("/q", "settings.json") {
 		t.Fatalf("they go in %q, %v", path, err)

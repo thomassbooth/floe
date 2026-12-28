@@ -39,6 +39,7 @@ decision = "allow"
 `
 
 func TestInstallingInKimiLeavesTheRestOfItsSettings(t *testing.T) {
+	t.Parallel()
 	for name, mine := range map[string]string{
 		"nothing":            "",
 		"settings":           kimiSettings,
@@ -78,6 +79,7 @@ func TestInstallingInKimiLeavesTheRestOfItsSettings(t *testing.T) {
 }
 
 func TestWhatFollowsFloesHooksInKimiStays(t *testing.T) {
+	t.Parallel()
 	installed, err := AddKimi([]byte("a = 1\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +94,7 @@ func TestWhatFollowsFloesHooksInKimiStays(t *testing.T) {
 // Kimi Code keeps what a string says when it writes its settings, but not
 // always how it is written, nor comments.
 func TestOlderHooksInKimiAreReplaced(t *testing.T) {
+	t.Parallel()
 	const old = `a = 1
 
 [[hooks]]
@@ -131,6 +134,7 @@ command = "say 'done'"
 }
 
 func TestSettingsOfKimiThatFloeCannotAddTo(t *testing.T) {
+	t.Parallel()
 	for text, why := range map[string]string{
 		"hooks = []\n":           "[[hooks]]",
 		"hooks.x = 1\n":          "[[hooks]]",
@@ -196,9 +200,7 @@ func FuzzKimiSettings(f *testing.F) {
 func TestInstallingInKimiGoesByItsVersion(t *testing.T) {
 	put := func(script string) string {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "kimi"), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		writeScript(t, filepath.Join(dir, "kimi"), script)
 		t.Setenv("PATH", dir)
 		// The first run of a script can take longer than floe waits.
 		programVersion("kimi", kimiVersionLine, time.Minute)

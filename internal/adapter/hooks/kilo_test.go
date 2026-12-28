@@ -47,6 +47,7 @@ func TestKiloCodesPluginSaysWhatItHears(t *testing.T) {
 }
 
 func TestWhatKiloCodesPluginSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	const p = "permission"
 	for name, c := range map[string]struct {
 		shows      []string
@@ -223,11 +224,8 @@ func TestOnlyWhatKiloCodeTellsInFullIsAnswerable(t *testing.T) {
 `
 	}
 	const option = `"options":[{"label":"A","description":"a"}]`
-	// macOS scans each new program for seconds, so all cases share one.
 	floe := filepath.Join(t.TempDir(), "floe")
-	if err := os.WriteFile(floe, []byte("#!/bin/sh\ncat > \"$SAID\"\necho \"$*\" > \"$SAID.all\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeScript(t, floe, "cat > \"$SAID\"\necho \"$*\" > \"$SAID.all\"")
 	for name, tc := range map[string]struct {
 		lines string
 		// says is in what floe is told, or "" if it is not answerable.

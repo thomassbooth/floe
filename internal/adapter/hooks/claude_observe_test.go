@@ -117,6 +117,7 @@ func shows(l *lifecycle.Lifecycle) string {
 }
 
 func TestWhatClaudeCodeSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	sessions := map[string][]string{
 		"background-subagent-asks": {
 			"SessionStart: idle turn 0",
@@ -199,6 +200,7 @@ func TestWhatClaudeCodeSaysShowsWhatItDoes(t *testing.T) {
 
 // Installs leave out SubagentStart where Claude Code may not know it.
 func TestASubagentIsKnownWithoutWordOfItsStart(t *testing.T) {
+	t.Parallel()
 	got := replay(t, "background-subagent-asks", "SubagentStart")
 	want := "PostToolUse: working turn 1, Run touch probe-h1.txt working turn 1"
 	if !slices.Contains(got, want) {
@@ -209,6 +211,7 @@ func TestASubagentIsKnownWithoutWordOfItsStart(t *testing.T) {
 // Without PermissionRequest, what is left is a reminder, which does not say
 // that it is the subagent's. It must not stir the parent, which is done.
 func TestAReminderDoesNotStirAnAgentThatIsDone(t *testing.T) {
+	t.Parallel()
 	for _, s := range replay(t, "background-subagent-asks", "PermissionRequest") {
 		if strings.Contains(s, "permission") || strings.HasPrefix(s, "Notification") {
 			t.Errorf("the reminder changed what shows: %s", s)
@@ -223,6 +226,7 @@ func TestAReminderDoesNotStirAnAgentThatIsDone(t *testing.T) {
 
 // A form of an MCP server's has no request that names the call it is in.
 func TestAServersFormIsOverWithItsCall(t *testing.T) {
+	t.Parallel()
 	const base = `{"session_id":"c1","prompt_id":"p1","tool_name":"mcp__crm__find","tool_use_id":"x","hook_event_name":`
 	claude, _ := HarnessNamed("claude")
 	wantFollows(t, claude, []string{
@@ -233,6 +237,7 @@ func TestAServersFormIsOverWithItsCall(t *testing.T) {
 }
 
 func TestClaudeObservations(t *testing.T) {
+	t.Parallel()
 	lead := observed.Origin{Harness: "claude", Conversation: "b57ca5ae"}
 	child := func(id string) observed.Origin {
 		who := lead
@@ -327,6 +332,7 @@ func TestClaudeObservations(t *testing.T) {
 }
 
 func TestARequestHasTheMarkOfItsCallAlone(t *testing.T) {
+	t.Parallel()
 	mark := func(tool, input string) string {
 		return ClaudeInput{ToolName: tool, ToolInput: json.RawMessage(input)}.callMark()
 	}
@@ -344,6 +350,7 @@ func TestARequestHasTheMarkOfItsCallAlone(t *testing.T) {
 // SubagentStart runs beside the hook that tells the subagent's ID and what it
 // was asked to do, so the two arrive in either order.
 func TestAStartedSubagentIsListedOnceUnderWhatItWasAskedToDo(t *testing.T) {
+	t.Parallel()
 	const (
 		preA   = `{"session_id":"c","hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"ta","tool_input":{"description":"Map the auth flow"}}`
 		preB   = `{"session_id":"c","hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"tb","tool_input":{"description":"Read the notes"}}`
@@ -400,6 +407,7 @@ func TestAStartedSubagentIsListedOnceUnderWhatItWasAskedToDo(t *testing.T) {
 // Made up of what is recorded: the tool a subagent starts with, and the ID that
 // all the hooks of a subagent have.
 func TestASubagentsOwnSubagentIsKnownToBeIts(t *testing.T) {
+	t.Parallel()
 	claude := func(data []byte) ([]observed.Observation, error) {
 		in, err := ParseClaudeInput(data)
 		return ClaudeObservations(in), err
@@ -472,6 +480,7 @@ const (
 // The list of what runs behind a lead that rests names a teammate by its task,
 // which may not be the ID its hooks have, so it must not end the teammate.
 func TestATeammateWorksOnWhenItsLeadRests(t *testing.T) {
+	t.Parallel()
 	claude, _ := HarnessNamed("claude")
 	for name, hooks := range map[string][]string{
 		"started before its call ends": {teamPrompt, teammatePre, teammateStart, teammateSpawned, teamStop},
@@ -487,6 +496,7 @@ func TestATeammateWorksOnWhenItsLeadRests(t *testing.T) {
 // A teammate takes one message after another. Each is a turn of work that ends
 // when it goes idle, and a team that is gone leaves none at work.
 func TestATeammateRestsBetweenMessages(t *testing.T) {
+	t.Parallel()
 	claude, _ := HarnessNamed("claude")
 	wantFollows(t, claude, []string{teamPrompt, teammatePre, teammateStart, teammateSpawned, teamStop, teammateIdle, teammateStart},
 		"working turn 1", "working turn 1, Study the cache working turn 1", "idle turn 1, Study the cache working turn 1",
@@ -510,6 +520,7 @@ const (
 // The form's own hooks come as it opens and as it is answered. The reminder is
 // seconds late, and the call goes on long after the answer.
 func TestAServersFormShowsFromWhenItOpensUntilItIsAnswered(t *testing.T) {
+	t.Parallel()
 	claude, _ := HarnessNamed("claude")
 	for name, hooks := range map[string][]string{
 		"a form":                  {formBase + `"UserPromptSubmit"}`, formBase + `"PreToolUse"}`, formAsked, formRemind, formGiven, formBase + `"PostToolUse"}`},
@@ -529,6 +540,7 @@ func TestAServersFormShowsFromWhenItOpensUntilItIsAnswered(t *testing.T) {
 }
 
 func TestAServersFormShowsWhatItAsks(t *testing.T) {
+	t.Parallel()
 	in, err := ParseClaudeInput([]byte(formAsked))
 	if err != nil {
 		t.Fatal(err)
@@ -545,6 +557,7 @@ func TestAServersFormShowsWhatItAsks(t *testing.T) {
 // Before 2.1.290 the result gave a teammate's address in its team, which no hook
 // carries, and TeammateIdle did not say which teammate it was.
 func TestAnOlderTeamSaysNothingThatCannotBePlaced(t *testing.T) {
+	t.Parallel()
 	claude, _ := HarnessNamed("claude")
 	saysNothing(t, claude, `{"session_id":"c","hook_event_name":"TeammateIdle","teammate_name":"researcher","team_name":"session-a1b2"}`)
 	in, err := ParseClaudeInput([]byte(strings.Replace(teammateSpawned, `"agent_id":"a1f"`, `"agent_id":"researcher@session-a1b2"`, 1)))

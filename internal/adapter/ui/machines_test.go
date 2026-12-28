@@ -181,6 +181,7 @@ func (f *fleet) typed(s string) {
 }
 
 func TestNothingIsAskedOfAMachineThatIsNotOpened(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	// It is asked for its agents, for the list of them all, and hears that the
@@ -195,6 +196,7 @@ func TestNothingIsAskedOfAMachineThatIsNotOpened(t *testing.T) {
 }
 
 func TestAMachineShowsOnceItsScreensAreThere(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.pick("workbox")
@@ -218,6 +220,7 @@ func TestAMachineShowsOnceItsScreensAreThere(t *testing.T) {
 }
 
 func TestLeavingTheListStopsWaitingForAMachine(t *testing.T) {
+	t.Parallel()
 	for name, leave := range map[string]tea.Msg{
 		"escape":            tea.KeyPressMsg{Code: tea.KeyEscape},
 		"another selection": tea.KeyPressMsg{Code: tea.KeyUp},
@@ -237,6 +240,7 @@ func TestLeavingTheListStopsWaitingForAMachine(t *testing.T) {
 
 // Both machines have a session 1 with a window 1 and a pane 1.
 func TestMachinesWithTheSameNumbersDoNotMix(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	f.backend.states[1] = domain.PaneState{Scrollback: 40}
 	f.m.top[1] = 7
@@ -275,6 +279,7 @@ func TestMachinesWithTheSameNumbersDoNotMix(t *testing.T) {
 }
 
 func TestALateAnswerToAnotherMachineIsDropped(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	home := f.m.view
@@ -287,6 +292,7 @@ func TestALateAnswerToAnotherMachineIsDropped(t *testing.T) {
 }
 
 func TestABusyMachineThatIsNotShownIsNotDrawn(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
@@ -308,6 +314,7 @@ func TestABusyMachineThatIsNotShownIsNotDrawn(t *testing.T) {
 }
 
 func TestTheOpenMachineCarriesOnWhenItIsBack(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
@@ -343,6 +350,7 @@ func TestTheOpenMachineCarriesOnWhenItIsBack(t *testing.T) {
 }
 
 func TestASessionThatIsGoneIsReplacedWithANotice(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
@@ -362,6 +370,7 @@ func TestASessionThatIsGoneIsReplacedWithANotice(t *testing.T) {
 }
 
 func TestOnlyTheServerHereEndsFloe(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
@@ -391,6 +400,7 @@ func quits(cmd tea.Cmd) bool {
 }
 
 func TestSelectingAMachineDoesWhatItNeeds(t *testing.T) {
+	t.Parallel()
 	for state, want := range map[MachineState][]string{
 		MachineAway:       {"connect workbox"},
 		MachineStuck:      {"connect workbox"},
@@ -410,6 +420,7 @@ func TestSelectingAMachineDoesWhatItNeeds(t *testing.T) {
 }
 
 func TestAFailedLoginIsNotAskedForAgain(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	f.set("workbox", MachineNeedsLogin, nil)
 	f.pick("workbox")
@@ -424,6 +435,7 @@ func TestAFailedLoginIsNotAskedForAgain(t *testing.T) {
 }
 
 func TestWhoToLogInAsIsAskedIfTheAddressDoesNotSay(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ address, user, want string }{
 		{"den:2222", "", "den:2222"},
 		{"den:2222", "tb", "tb@den:2222"},
@@ -465,6 +477,7 @@ func TestWhoToLogInAsIsAskedIfTheAddressDoesNotSay(t *testing.T) {
 }
 
 func TestMachinesAreAddedRenamedAndRemovedByKeys(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t)
 	f.m.openMachineList()
 	enter, esc := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}
@@ -502,6 +515,7 @@ func TestMachinesAreAddedRenamedAndRemovedByKeys(t *testing.T) {
 }
 
 func TestTheOpenMachineLeavesTheScreenWhenItLeavesTheList(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	b := f.connect("workbox")
 	f.open("workbox", b, session("far", "far-window"))
@@ -513,6 +527,7 @@ func TestTheOpenMachineLeavesTheScreenWhenItLeavesTheList(t *testing.T) {
 }
 
 func TestWithoutAListTheKeySaysWhy(t *testing.T) {
+	t.Parallel()
 	c := farClient(t, "workbox", 120, 30)
 	c.m.openMachineList()
 	if c.m.overlay != nil || !strings.Contains(c.m.notice, "floe --remote shows only workbox") {
@@ -521,6 +536,7 @@ func TestWithoutAListTheKeySaysWhy(t *testing.T) {
 }
 
 func TestWrapNote(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		text, hint string
 		most       int
@@ -563,6 +579,7 @@ func (f *fleet) installs() int {
 }
 
 func TestFloeIsInstalledOnlyAfterAYes(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	f.stuck("workbox", toInstall)
 	if f.m.overlay != nil {
@@ -597,6 +614,7 @@ func TestFloeIsInstalledOnlyAfterAYes(t *testing.T) {
 }
 
 func TestAYesIsOnlyForWhatWasAsked(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	f.stuck("workbox", toInstall)
 	f.pick("workbox")
@@ -608,6 +626,7 @@ func TestAYesIsOnlyForWhatWasAsked(t *testing.T) {
 }
 
 func TestAnInstallThatFailsSaysWhy(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	f.stuck("workbox", toInstall)
 	f.pick("workbox")
@@ -631,6 +650,7 @@ func TestAnInstallThatFailsSaysWhy(t *testing.T) {
 
 // The question follows the login that found out, without another.
 func TestALoginThatFindsNoFloeLeadsToTheQuestion(t *testing.T) {
+	t.Parallel()
 	f := newFleet(t, "workbox")
 	f.set("workbox", MachineNeedsLogin, nil)
 	f.pick("workbox")
@@ -644,6 +664,7 @@ func TestALoginThatFindsNoFloeLeadsToTheQuestion(t *testing.T) {
 }
 
 func TestAdviceFitsSmallTerminals(t *testing.T) {
+	t.Parallel()
 	long := Fix{Note: strings.Repeat("floe on workbox is v1.0.0, from Homebrew. ", 6) + "\nbrew update && brew upgrade floe"}
 	for _, size := range [][2]int{{120, 30}, {80, 24}, {40, 12}, {20, 8}, {10, 3}, {8, 1}} {
 		f := newFleet(t, "workbox")

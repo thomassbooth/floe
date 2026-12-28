@@ -78,6 +78,7 @@ func (c *crew) update() {
 }
 
 func TestALeadWithAJobInsideItsJob(t *testing.T) {
+	t.Parallel()
 	c := nestedJobs(t, 30)
 	c.sidebarIs(
 		"",
@@ -104,6 +105,7 @@ func TestALeadWithAJobInsideItsJob(t *testing.T) {
 }
 
 func TestSubagentsOfThoseThatLead(t *testing.T) {
+	t.Parallel()
 	c := nestedJobs(t, 40)
 	some := []domain.Subagent{
 		{ID: "a", Description: "read the docs", State: domain.AgentWorking},
@@ -134,6 +136,7 @@ func TestSubagentsOfThoseThatLead(t *testing.T) {
 }
 
 func TestWhyAnAgentInATreeFailedIsUnderItsName(t *testing.T) {
+	t.Parallel()
 	c := nestedJobs(t, 30)
 	c.agents[2].Agent.Failed, c.agents[2].Agent.State, c.agents[2].Agent.Message = true, domain.AgentIdle, "API error 529"
 	c.update()
@@ -143,6 +146,7 @@ func TestWhyAnAgentInATreeFailedIsUnderItsName(t *testing.T) {
 }
 
 func TestAnAgentIsNotDoneBeforeItsOwnAgentsAre(t *testing.T) {
+	t.Parallel()
 	line := func(c *crew) string { return c.lineWith("api") }
 	c := nestedJobs(t, 30)
 	for name, tc := range map[string]struct {
@@ -192,6 +196,7 @@ func TestAnAgentIsNotDoneBeforeItsOwnAgentsAre(t *testing.T) {
 }
 
 func TestATreeIsOverOnceTheJobsInsideItAre(t *testing.T) {
+	t.Parallel()
 	c := nestedJobs(t, 30)
 	c.jobs[0].Tasks[1].State = domain.TaskDone
 	c.agents[4].Agent = ago(idle, time.Minute)
@@ -217,6 +222,7 @@ func (c *crew) rowOf(name string) int {
 }
 
 func TestNestedJobsFold(t *testing.T) {
+	t.Parallel()
 	// Subagents are counted first, from the bottom, then the blank line goes.
 	nestedJobs(t, 11).sidebarIs(
 		"",
@@ -249,6 +255,7 @@ func TestNestedJobsFold(t *testing.T) {
 }
 
 func TestAnAgentTwoLevelsDownIsNeverShownWithoutThoseAboveIt(t *testing.T) {
+	t.Parallel()
 	for h := 3; h <= 14; h++ {
 		c := nestedJobs(t, h)
 		c.agents[2].Agent = ago(domain.Agent{Kind: "claude", State: domain.AgentBlocked}, time.Minute)
@@ -268,6 +275,7 @@ func TestAnAgentTwoLevelsDownIsNeverShownWithoutThoseAboveIt(t *testing.T) {
 }
 
 func TestLongNamesTwoLevelsDown(t *testing.T) {
+	t.Parallel()
 	c := nestedJobs(t, 30)
 	long := "a name that goes on for longer than fits"
 	c.agents[0].Label = long
@@ -293,6 +301,7 @@ func TestLongNamesTwoLevelsDown(t *testing.T) {
 }
 
 func TestClicksOnNestedJobs(t *testing.T) {
+	t.Parallel()
 	for name, window := range map[string]domain.WindowID{"csv export": 1, "api export": 2, "• backfill": 3, "read the old": 3, "migrate": 4, "button": 5, "print dialog": 5} {
 		c := nestedJobs(t, 30)
 		n := len(c.backend.applied)
@@ -304,6 +313,7 @@ func TestClicksOnNestedJobs(t *testing.T) {
 }
 
 func TestJobsOfOldThatGoDeeperAreListedWithTheOnesAbove(t *testing.T) {
+	t.Parallel()
 	c := nestedJobs(t, 30)
 	c.agents[5].Leader = c.agents[2].Pane
 	c.jobs = append(c.jobs, domain.Job{ID: 3, Leader: c.party(3), Tasks: []domain.Task{

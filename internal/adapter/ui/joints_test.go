@@ -36,6 +36,7 @@ func shared(area domain.Rect) (x, y int) {
 }
 
 func TestWindowsThatShareABorderGetOneLine(t *testing.T) {
+	t.Parallel()
 	c := tiled(t, nil)
 	scr := c.screen()
 	area := c.m.snap.Area
@@ -63,6 +64,7 @@ func TestWindowsThatShareABorderGetOneLine(t *testing.T) {
 }
 
 func TestASharedBorderHasTheColorOfFocusWhereEitherWindowHasIt(t *testing.T) {
+	t.Parallel()
 	c := tiled(t, nil)
 	scr := c.screen()
 	area := c.m.snap.Area
@@ -86,6 +88,7 @@ func TestASharedBorderHasTheColorOfFocusWhereEitherWindowHasIt(t *testing.T) {
 }
 
 func TestAWindowOverASharedBorderHidesWhereItBranched(t *testing.T) {
+	t.Parallel()
 	c := tiled(t, func(ws map[domain.WindowID]*domain.WindowView) {
 		// Maximized, window 1 covers the others and every border between them.
 		ws[1].Frame = domain.Rect{W: 100, H: 29}
@@ -103,6 +106,7 @@ func TestAWindowOverASharedBorderHidesWhereItBranched(t *testing.T) {
 }
 
 func TestBordersThatOnlyCrossDoNotJoin(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	withOtherWindow(c, domain.Agent{})
 	c.change(func(s *domain.Snapshot) {
@@ -117,6 +121,7 @@ func TestBordersThatOnlyCrossDoNotJoin(t *testing.T) {
 }
 
 func TestAnAgentThatAsksSaysSoInItsTitleAloneOverASharedBorder(t *testing.T) {
+	t.Parallel()
 	c := tiled(t, func(ws map[domain.WindowID]*domain.WindowView) {
 		ws[2].Agent, ws[4].Agent = blocked, blocked
 	})
@@ -135,6 +140,7 @@ func TestAnAgentThatAsksSaysSoInItsTitleAloneOverASharedBorder(t *testing.T) {
 }
 
 func TestATitleOnASharedBorderIsItsWindowsToClick(t *testing.T) {
+	t.Parallel()
 	c := tiled(t, nil)
 	area := c.m.snap.Area
 	_, midY := shared(area)

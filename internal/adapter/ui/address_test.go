@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheAddressIsLookedUpEachTimeTheKeysAreListed(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := "192.168.1.20"
 	c.m.ownAddress = func() string { return now }
@@ -34,6 +35,7 @@ func TestTheAddressIsLookedUpEachTimeTheKeysAreListed(t *testing.T) {
 }
 
 func TestOnAnotherMachineTheCopySaysWhoseAddressItIs(t *testing.T) {
+	t.Parallel()
 	c := farClient(t, "workbox", 120, 30)
 	c.m.ownAddress = func() string { return "192.168.1.20" }
 	c.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})

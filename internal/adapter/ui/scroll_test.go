@@ -11,6 +11,7 @@ import (
 )
 
 func TestAScrolledViewStaysOnItsLines(t *testing.T) {
+	t.Parallel()
 	wheel := func(c *client, b tea.MouseButton) {
 		c.send(tea.MouseWheelMsg{X: testWindow.X + 2, Y: testWindow.Y + 2, Button: b})
 	}
@@ -53,6 +54,7 @@ func TestAScrolledViewStaysOnItsLines(t *testing.T) {
 }
 
 func TestAViewHeldAtTheBottomStaysThere(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.backend.states[1] = domain.PaneState{Scrollback: 5}
 	c.m.setTop(1, 5)
@@ -64,6 +66,7 @@ func TestAViewHeldAtTheBottomStaysThere(t *testing.T) {
 
 // A slow machine still shows line 90 where line 91 was asked for.
 func TestASelectionIsDrawnOverItsTextOnALateScreen(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	w := c.m.snap.Windows[0]
 	c.m.selection = &selection{window: 1, pane: 1, content: w.Content, top: 91, head: domain.Point{X: 3}}

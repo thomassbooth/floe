@@ -14,7 +14,7 @@ func TestClaudeGoesBackToItsConversationAfterARestart(t *testing.T) {
 	// Login shells can set PATH anew, which would find the machine's own Claude
 	// Code, so it is set after that.
 	profile := filepath.Join(t.TempDir(), "profile.sh")
-	if err := os.WriteFile(profile, []byte("PS1='$ '\nPATH="+dir+":$PATH\n"), 0o644); err != nil {
+	if err := os.WriteFile(profile, []byte(shellProfile()+"PATH="+dir+":$PATH\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	o := options{w: 100, h: 40, state: t.TempDir(), runtime: runtimeDir(t), env: []string{

@@ -11,6 +11,7 @@ import (
 )
 
 func TestToDomainKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   tea.Key
@@ -38,6 +39,7 @@ func TestToDomainKey(t *testing.T) {
 }
 
 func TestToColorKeepsPaletteColors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   domain.Color
 		want color.Color

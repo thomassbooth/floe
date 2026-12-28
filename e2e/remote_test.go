@@ -114,7 +114,7 @@ func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 			t.Fatal(err)
 		}
 	}
-	m.write("profile.sh", "PS1='$ '\n")
+	m.write("profile.sh", shellProfile())
 	m.write("path", filepath.Join(root, "bin"))
 	if floe != "" {
 		// In a directory of the tests' own, so the sweeper finds its server.
@@ -494,6 +494,7 @@ func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
 	tm.waitUntil("the list to close", func(s string) bool { return !strings.Contains(s, " Sessions ") })
 	tm.prefix("b") // the sidebar goes, though the server cannot lay it out
 	tm.waitUntil("the sidebar to go", func(string) bool { return !strings.Contains(tm.screen(), "on workbox") })
+	tm.waitFor("ctrl+b keys") // or the list of keys can still be up, which a slow floe shows after the prefix
 	if took := time.Since(began); took > 5*time.Second {
 		t.Errorf("it took %v", took)
 	}

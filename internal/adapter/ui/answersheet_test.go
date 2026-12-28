@@ -49,6 +49,7 @@ func (c *client) goes(pane domain.PaneID, question string) {
 }
 
 func TestTheSheetGoesThroughTheQuestionsLongestWaitingFirst(t *testing.T) {
+	t.Parallel()
 	c, now := sheet(t, 120, 30, choice("a", "Which first?", "The test", "The docs"), choice("b", "Which limit?", "Per key"), working)
 	c.wants("waiting 3m   1 of 2", "Which first?", "2  The docs", "1-2 answer", "Then  claude  Which limit?")
 	c.typed("2")
@@ -82,6 +83,7 @@ func TestTheSheetGoesThroughTheQuestionsLongestWaitingFirst(t *testing.T) {
 }
 
 func TestTabSkipsAQuestionWithoutAnsweringIt(t *testing.T) {
+	t.Parallel()
 	c, now := sheet(t, 120, 30, choice("a", "First?", "Yes"), choice("b", "Second?", "Yes"), choice("c", "Third?", "Yes"))
 	c.key(tea.Key{Code: tea.KeyTab})
 	c.wants("Second?", "2 of 3", "Then  claude  Third?")
@@ -95,6 +97,7 @@ func TestTabSkipsAQuestionWithoutAnsweringIt(t *testing.T) {
 }
 
 func TestTheSheetStaysWhenSomeoneElseAnswers(t *testing.T) {
+	t.Parallel()
 	c, _ := sheet(t, 120, 30, choice("a", "First?", "Yes"))
 	c.text()
 	c.m.agents[0].Agent = working
@@ -110,6 +113,7 @@ func TestTheSheetStaysWhenSomeoneElseAnswers(t *testing.T) {
 }
 
 func TestTheSheetSaysWhyAnAnswerFailed(t *testing.T) {
+	t.Parallel()
 	c, now := sheet(t, 120, 30, choice("a", "First?", "Yes"))
 	c.text()
 	*now = now.Add(time.Second)
@@ -124,6 +128,7 @@ func TestTheSheetSaysWhyAnAnswerFailed(t *testing.T) {
 }
 
 func TestWhatCannotBeAnsweredInTheSheetLeadsToItsWindow(t *testing.T) {
+	t.Parallel()
 	c, now := sheet(t, 120, 30, blocked)
 	c.wants("Allow rm -rf build?", "It has to be answered in its window.", "enter answer in its window")
 	*now = now.Add(time.Second)
@@ -138,6 +143,7 @@ func TestWhatCannotBeAnsweredInTheSheetLeadsToItsWindow(t *testing.T) {
 }
 
 func TestNoSheetOpensWithNothingToAnswer(t *testing.T) {
+	t.Parallel()
 	c, _ := sheet(t, 120, 30)
 	if c.m.overlay != nil || !strings.Contains(c.m.info, "no agent is asking") {
 		t.Errorf("overlay %v, info %q", c.m.overlay, c.m.info)
@@ -145,6 +151,7 @@ func TestNoSheetOpensWithNothingToAnswer(t *testing.T) {
 }
 
 func TestAClickOnAnAnswerPicksIt(t *testing.T) {
+	t.Parallel()
 	c, now := sheet(t, 120, 30, choice("a", "First?", "Yes", "No"), choice("b", "Second?", "Yes"))
 	at := func(text string) (int, int) {
 		t.Helper()
@@ -174,6 +181,7 @@ func TestAClickOnAnAnswerPicksIt(t *testing.T) {
 }
 
 func TestTheSheetLeavesTheWindowsAsTheyAre(t *testing.T) {
+	t.Parallel()
 	c, _ := sheet(t, 120, 40, choice("a", "First?", "Yes"))
 	if c.m.dimmed() {
 		t.Error("the windows are dimmed")
@@ -185,6 +193,7 @@ func TestTheSheetLeavesTheWindowsAsTheyAre(t *testing.T) {
 }
 
 func TestTheSheetFitsEverySizeAndCanAlwaysBeAnswered(t *testing.T) {
+	t.Parallel()
 	long := choice("a", strings.Repeat("make bench BASE=origin/main && ", 20)+"END", "Yes", "Yes, and don't ask again for commands like it", "No")
 	for w := minOverlayWidth; w <= 170; w += 9 {
 		for h := 1; h <= 46; h += 3 {
@@ -215,6 +224,7 @@ func TestTheSheetFitsEverySizeAndCanAlwaysBeAnswered(t *testing.T) {
 }
 
 func TestAPhoneShowsAQuestionWholeIfItCan(t *testing.T) {
+	t.Parallel()
 	c, _ := sheet(t, 40, 20, choice("a", "make bench\nCompare the speed\nAnd more\nDo you want to proceed?", "Yes", "Yes, and don't ask again for make bench", "No, and tell Claude what to do differently"), choice("b", "Second?", "Yes"))
 	c.wants("Do you want to proceed?", "1-3 answer   tab next   esc later")
 	c, _ = sheet(t, 40, 20, choice("a", strings.Repeat("line\n", 30), "Yes"), choice("b", "Second?", "Yes"))
@@ -222,6 +232,7 @@ func TestAPhoneShowsAQuestionWholeIfItCan(t *testing.T) {
 }
 
 func TestOnlyTheQuestionTheSheetOpensOnHasItsKey(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -242,6 +253,7 @@ func TestOnlyTheQuestionTheSheetOpensOnHasItsKey(t *testing.T) {
 }
 
 func TestTheStatusBarHasTheAnswerKeyWhileSomeoneAsks(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	bar := func() (string, barSpots) {
 		line, spots := c.m.statusBar(c.m.width)
@@ -263,6 +275,7 @@ func TestTheStatusBarHasTheAnswerKeyWhileSomeoneAsks(t *testing.T) {
 }
 
 func TestTheStatusBarSaysWhatTheFirstToAnswerAsks(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	bar := func(w int) string { line, _ := c.m.statusBar(w); return ansi.Strip(line) }
 	first := choice("a", "Which limit should come first,\nper key or per address, when a caller is over both of them at once?", "Per key")

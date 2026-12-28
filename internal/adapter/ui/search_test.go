@@ -28,6 +28,10 @@ func newSearcher(t *testing.T) *searcher {
 		s.timers[d] = append(s.timers[d], msg)
 		return nil
 	}
+	// Time stands still, so a frame comes only when a test says so, however
+	// slow the machine is.
+	now := time.Now()
+	c.m.now = func() time.Time { return now }
 	c.copyMode()
 	c.waiting = nil
 	return s
@@ -84,6 +88,7 @@ func matchesOn(lines ...int) domain.History {
 }
 
 func TestABurstOfKeysSearchesOnce(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?1")
 	s.keys("2")
@@ -104,6 +109,7 @@ func TestABurstOfKeysSearchesOnce(t *testing.T) {
 }
 
 func TestAnAnswerToAnOlderQueryIsIgnored(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?1")
 	s.pass(searchPause)
@@ -129,6 +135,7 @@ func TestAnAnswerToAnOlderQueryIsIgnored(t *testing.T) {
 }
 
 func TestEnterSearchesWithoutAPauseAndKeysWaitForTheMatch(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?ab")
 	s.press(tea.KeyEnter)
@@ -148,6 +155,7 @@ func TestEnterSearchesWithoutAPauseAndKeysWaitForTheMatch(t *testing.T) {
 }
 
 func TestKeysDoNotWaitForever(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("/ab")
 	s.press(tea.KeyEnter)
@@ -174,6 +182,7 @@ func TestKeysDoNotWaitForever(t *testing.T) {
 }
 
 func TestSteppingThroughMatches(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?ab")
 	s.press(tea.KeyEnter)
@@ -202,6 +211,7 @@ func TestSteppingThroughMatches(t *testing.T) {
 }
 
 func TestMatchesKeepUpWithTheProgram(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?ab")
 	s.press(tea.KeyEnter)
@@ -236,6 +246,7 @@ func TestMatchesKeepUpWithTheProgram(t *testing.T) {
 }
 
 func TestEscapeInThePromptGoesBack(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?ab")
 	s.press(tea.KeyEnter)
@@ -256,6 +267,7 @@ func TestEscapeInThePromptGoesBack(t *testing.T) {
 }
 
 func TestASearchThatFindsNothingOrFails(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("n")
 	if s.m.notice != "nothing to search for: press / first" {
@@ -288,6 +300,7 @@ func TestASearchThatFindsNothingOrFails(t *testing.T) {
 }
 
 func TestThePromptEndsWithCopyMode(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("/ab")
 	s.change(func(snap *domain.Snapshot) { snap.Windows[0].Minimized = true })
@@ -299,6 +312,7 @@ func TestThePromptEndsWithCopyMode(t *testing.T) {
 }
 
 func TestPastedTextIsSearchedFor(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("/")
 	s.send(tea.PasteMsg{Content: "a b\n"})
@@ -307,6 +321,7 @@ func TestPastedTextIsSearchedFor(t *testing.T) {
 }
 
 func TestTheCountFitsANarrowPrompt(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?line")
 	s.press(tea.KeyEnter)
@@ -319,6 +334,7 @@ func TestTheCountFitsANarrowPrompt(t *testing.T) {
 }
 
 func TestAfterAResizeTheNextMatchIsSearchedForAgain(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("?ab")
 	s.press(tea.KeyEnter)
@@ -331,6 +347,7 @@ func TestAfterAResizeTheNextMatchIsSearchedForAgain(t *testing.T) {
 }
 
 func TestTheNextMatchIsFoundFromAnywhere(t *testing.T) {
+	t.Parallel()
 	s := newSearcher(t)
 	s.keys("/ab")
 	s.press(tea.KeyEnter)

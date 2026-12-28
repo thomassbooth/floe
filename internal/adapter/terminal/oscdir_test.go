@@ -6,6 +6,7 @@ import (
 )
 
 func TestReportedDir(t *testing.T) {
+	t.Parallel()
 	host, err := os.Hostname()
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +34,7 @@ func TestReportedDir(t *testing.T) {
 }
 
 func TestSameHost(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		a, b string
 		want bool

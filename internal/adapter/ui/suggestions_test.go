@@ -65,6 +65,7 @@ func TestPickingASuggestionFillsInTheAddress(t *testing.T) {
 }
 
 func TestTheSearchLastsAsLongAsThePrompt(t *testing.T) {
+	t.Parallel()
 	for name, leave := range map[string]func(*fleet){
 		"escape":    func(f *fleet) { f.press1(tea.KeyEscape) },
 		"enter":     func(f *fleet) { f.typed("box"); f.press1(tea.KeyEnter) },
@@ -92,6 +93,7 @@ func TestTheSearchLastsAsLongAsThePrompt(t *testing.T) {
 }
 
 func TestSuggestionsAreRightAboveTheirPrompt(t *testing.T) {
+	t.Parallel()
 	f := adding(t)
 	if s := strings.Join(f.lines(), "\n"); strings.Contains(s, "pick") {
 		t.Errorf("with nothing found:\n%s", s)
@@ -142,6 +144,7 @@ func TestSuggestionsAreRightAboveTheirPrompt(t *testing.T) {
 }
 
 func TestTheTextOfAPromptIsEditedAnywhere(t *testing.T) {
+	t.Parallel()
 	c := openTestClient(t)
 	c.m.promptSessionName(1, "abcdefghijklmnopqrstuvwxyz")
 	p := c.m.overlay.(*prompt)

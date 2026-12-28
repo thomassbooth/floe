@@ -65,6 +65,7 @@ func (r *replier) is(want domain.AgentState) {
 }
 
 func TestARequestIsAnsweredByItsID(t *testing.T) {
+	t.Parallel()
 	a := repliesTo(t)
 	q := a.asked(a.agent, "r1", "make?")
 	reply := a.answer(q.ID, 2)
@@ -98,6 +99,7 @@ func TestARequestIsAnsweredByItsID(t *testing.T) {
 }
 
 func TestWhatComesOfAnAnswerThatIsNotTaken(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		end   func(*replier, domain.PassAnswer)
 		says  string
@@ -139,6 +141,7 @@ func TestWhatComesOfAnAnswerThatIsNotTaken(t *testing.T) {
 }
 
 func TestAnAnswerNeverReachesAnotherRequest(t *testing.T) {
+	t.Parallel()
 	a := repliesTo(t)
 	first := a.asked(a.agent, "r1", "make?")
 	// The same request in other words is another question.
@@ -162,6 +165,7 @@ func TestAnAnswerNeverReachesAnotherRequest(t *testing.T) {
 }
 
 func TestTheQuestionIsThatOfTheTextInTheWindow(t *testing.T) {
+	t.Parallel()
 	a := repliesTo(t)
 	q := a.asked(a.agent, "r1", "make?")
 	if r := a.agent.send(domain.ObserveAgent{Question: which("rm?")}, observed.Asked{Request: "r2", Kind: agent.Permission, Text: "rm?"}); r.Err != nil {
@@ -180,6 +184,7 @@ func TestTheQuestionIsThatOfTheTextInTheWindow(t *testing.T) {
 }
 
 func TestASubagentIsAnsweredToo(t *testing.T) {
+	t.Parallel()
 	a := repliesTo(t)
 	sub := a.agent.child("sub")
 	sub.says(observed.Began{})
@@ -196,6 +201,7 @@ func TestASubagentIsAnsweredToo(t *testing.T) {
 }
 
 func TestARequestWithoutItsPluginIsLeftToTheWindow(t *testing.T) {
+	t.Parallel()
 	a := repliesTo(t)
 	q := a.asked(a.agent, "r1", "make?")
 	a.agent.c.c.Close()
@@ -211,6 +217,7 @@ func TestARequestWithoutItsPluginIsLeftToTheWindow(t *testing.T) {
 }
 
 func TestWhoeverTypesInTheWindowIsNotInterrupted(t *testing.T) {
+	t.Parallel()
 	a := repliesTo(t)
 	q := a.asked(a.agent, "r1", "make?")
 	a.script.apply(domain.Scripted{Pane: 1, Command: domain.SendKeys{Keys: []domain.Key{{Code: domain.KeyDown}}}})

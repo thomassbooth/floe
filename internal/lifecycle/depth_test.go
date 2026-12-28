@@ -32,6 +32,7 @@ func lineage(t *testing.T) (*fixture, observed.Origin) {
 }
 
 func TestAChildIsThatOfTheOneThatAnnouncedIt(t *testing.T) {
+	t.Parallel()
 	f, r := lineage(t)
 	a, b := childOf(r, "a"), childOf(r, "b")
 	f.see(a, 3, "", observed.ToolBegan{Call: "x"})
@@ -55,6 +56,7 @@ func TestAChildIsThatOfTheOneThatAnnouncedIt(t *testing.T) {
 }
 
 func TestAParentThatIsInDoubtIsTheLead(t *testing.T) {
+	t.Parallel()
 	announce := observed.ChildAnnounced{Details: observed.Details{Kind: "explorer", About: "Find it"}}
 	for name, others := range map[string][]string{
 		"the lead or a child": {""}, "two children": {"c"}, "one of no kind": {"untyped"},
@@ -94,6 +96,7 @@ func TestAParentThatIsInDoubtIsTheLead(t *testing.T) {
 }
 
 func TestACallSaysWhoseAChildIs(t *testing.T) {
+	t.Parallel()
 	f, r := lineage(t)
 	f.see(r, 3, "t1", observed.ChildAnnounced{Details: observed.Details{Call: "x", Kind: "explorer", About: "Map it"}})
 	f.see(childOf(r, "a"), 3, "", observed.ChildAnnounced{Details: observed.Details{Call: "y", Kind: "explorer", About: "Find it"}})
@@ -104,6 +107,7 @@ func TestACallSaysWhoseAChildIs(t *testing.T) {
 }
 
 func TestAHarnessCanSayWhoseAChildIs(t *testing.T) {
+	t.Parallel()
 	f, r := lineage(t)
 	b, c := childOf(r, "b"), childOf(r, "c")
 	b.Parent, c.Parent = "a", "c1"
@@ -124,6 +128,7 @@ func TestAHarnessCanSayWhoseAChildIs(t *testing.T) {
 
 // Its SpawnedBy is what was known when it came, but it ends with its parent.
 func TestAChildWhoseParentIsKnownLateStaysTheSame(t *testing.T) {
+	t.Parallel()
 	said := func(o observed.Origin) observed.Origin { o.Parent = "a"; return o }
 	for name, tell := range map[string]func(*fixture, observed.Origin){
 		"by the parent": func(f *fixture, r observed.Origin) {
@@ -162,6 +167,7 @@ func TestAChildWhoseParentIsKnownLateStaysTheSame(t *testing.T) {
 }
 
 func TestAParentCanBeHeardOfAfterItsChild(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	b := childOf(r, "b")
@@ -190,6 +196,7 @@ func TestAParentCanBeHeardOfAfterItsChild(t *testing.T) {
 }
 
 func TestNonsenseOfWhoseAChildIsDoesNoHarm(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	a, b := childOf(r, "a"), childOf(r, "b")
@@ -206,6 +213,7 @@ func TestNonsenseOfWhoseAChildIsDoesNoHarm(t *testing.T) {
 // A child that begins again may name anyone as its parent, itself and those below
 // it included. It keeps the one it had.
 func TestAChildThatBeginsAgainIsNotBelowItself(t *testing.T) {
+	t.Parallel()
 	said := func(o observed.Origin, parent string) observed.Origin { o.Parent = parent; return o }
 	for name, parent := range map[string]string{"itself": "a", "its child": "b", "its child's child": "c"} {
 		t.Run(name, func(t *testing.T) {
@@ -230,6 +238,7 @@ func TestAChildThatBeginsAgainIsNotBelowItself(t *testing.T) {
 
 // Nor is one below a child that named it before it was known itself.
 func TestAParentThatComesAfterItsChildEndedIsNotBelowThat(t *testing.T) {
+	t.Parallel()
 	f, r := lineage(t)
 	b, c := childOf(r, "b"), childOf(r, "c")
 	b.Parent, c.Parent = "c", "b"
@@ -243,6 +252,7 @@ func TestAParentThatComesAfterItsChildEndedIsNotBelowThat(t *testing.T) {
 // Such as where floe is first heard of in the middle of a turn. Nothing would
 // tell of the child again if it was cut short.
 func TestAChildThatIsWaitedForDoesNotOutliveTheNextTurn(t *testing.T) {
+	t.Parallel()
 	for name, next := range map[string][]observed.Claim{
 		"a turn":              {observed.PromptTaken{}, observed.TurnEnded{How: agent.Interrupted}},
 		"only the end of one": {observed.TurnEnded{How: agent.Interrupted}},
@@ -302,6 +312,7 @@ func deep(t *testing.T) (*fixture, observed.Origin) {
 }
 
 func TestABackgroundChildOutlivesAParentThatFinished(t *testing.T) {
+	t.Parallel()
 	f, r := deep(t)
 	f.see(childOf(r, "a"), 4, "", observed.Ended{Reason: agent.Finished})
 	f.see(r, 5, "t1", observed.TurnEnded{How: agent.Completed})
@@ -326,6 +337,7 @@ func TestABackgroundChildOutlivesAParentThatFinished(t *testing.T) {
 }
 
 func TestTheChildrenLeftAreThoseOfWhoeverSaysSo(t *testing.T) {
+	t.Parallel()
 	left := func(ids ...string) observed.ChildrenLeft { return observed.ChildrenLeft{Running: ids} }
 	f, r := deep(t)
 	f.see(r, 4, "t1", left("a")) // which says nothing of a's own
@@ -353,6 +365,7 @@ func TestTheChildrenLeftAreThoseOfWhoeverSaysSo(t *testing.T) {
 }
 
 func TestWhatIsSaidOfWhoWaitsGoesForAllBelow(t *testing.T) {
+	t.Parallel()
 	f, r := deep(t)
 	b := childOf(r, "b")
 	f.see(b, 4, "", observed.Asked{Kind: agent.Permission, Text: "Run it?"})

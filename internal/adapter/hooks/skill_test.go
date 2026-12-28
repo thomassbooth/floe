@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
+	t.Parallel()
 	if !bytes.HasPrefix(skillText, []byte("---\nname: floe\ndescription: ")) {
 		t.Fatalf("the skill must start with its frontmatter:\n%s", skillText[:80])
 	}
@@ -23,6 +24,7 @@ func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
 // Some agents show only the start of a description, Kimi Code the least with
 // 250 characters, and choose by it whether to read the skill.
 func TestTheSkillSaysEarlyWhenToUseIt(t *testing.T) {
+	t.Parallel()
 	_, rest, _ := strings.Cut(string(skillText), "\ndescription: ")
 	description, _, _ := strings.Cut(rest, "\n")
 	if n := len(description); n > 1024 {
@@ -67,6 +69,7 @@ func TestEachAgentsSkillIsWhereItLooks(t *testing.T) {
 }
 
 func TestInstallUpdateAndUninstallTheSkill(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")
 
 	ch, err := Skill{path}.Install()
@@ -105,6 +108,7 @@ func TestInstallUpdateAndUninstallTheSkill(t *testing.T) {
 }
 
 func TestASkillThatIsNotFloesIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")
 	mine := "---\nname: floe\ndescription: my own notes\n---\nmine\n"
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -127,6 +131,7 @@ func TestASkillThatIsNotFloesIsLeftAlone(t *testing.T) {
 }
 
 func TestInstallingTheSkillKeepsALinkALink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "skills", "floe", "SKILL.md")
 	real := filepath.Join(dir, "dotfiles", "SKILL.md")

@@ -43,6 +43,7 @@ func TestTheNameOfADirectory(t *testing.T) {
 }
 
 func TestTheBranchADirectoryIsOn(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	repo := filepath.Join(root, "repo")
 	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/feature/login\n")

@@ -41,6 +41,7 @@ func writeSettings(t *testing.T, path, text string) {
 }
 
 func TestUninstallingGivesBackWhatWasThere(t *testing.T) {
+	t.Parallel()
 	for _, h := range jsonHarnesses(t) {
 		for name, text := range emptySettings {
 			t.Run(h.Name+", "+name, func(t *testing.T) { comesAndGoes(t, h, text) })
@@ -50,6 +51,7 @@ func TestUninstallingGivesBackWhatWasThere(t *testing.T) {
 
 // MastraCode's events are at the top of its file, each a list of handlers.
 func TestUninstallingGivesBackMastraCodesFile(t *testing.T) {
+	t.Parallel()
 	h, ok := HarnessNamed("mastracode")
 	if !ok {
 		t.Fatal("there is no mastracode")
@@ -66,6 +68,7 @@ func TestUninstallingGivesBackMastraCodesFile(t *testing.T) {
 
 // Then the file is not as it was, but the places in it still were not floe's.
 func TestUninstallingKeepsWhatWasThereInSettingsThatChanged(t *testing.T) {
+	t.Parallel()
 	for _, h := range jsonHarnesses(t) {
 		if h.Name == "antigravity" {
 			continue // its hooks have a place of their own
@@ -96,6 +99,7 @@ func TestUninstallingKeepsWhatWasThereInSettingsThatChanged(t *testing.T) {
 // An update of floe can change its hooks, and what the user had before the first
 // ones must outlive that.
 func TestUpdatingHooksKeepsTheFileFromBeforeThem(t *testing.T) {
+	t.Parallel()
 	const before = `{"b":1,"hooks":{}}`
 	for _, h := range jsonHarnesses(t) {
 		t.Run(h.Name, func(t *testing.T) {

@@ -33,6 +33,7 @@ func TestABugInFollowingAgentsLeavesTheServerRunning(t *testing.T) {
 }
 
 func TestABugInPromptingAnAgentLeavesTheServerRunning(t *testing.T) {
+	t.Parallel()
 	host := newFakeHost()
 	host.promptBug = true
 	h := start(t, host)

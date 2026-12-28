@@ -65,6 +65,7 @@ func TestThePastIsOfWhenTheUserWasAway(t *testing.T) {
 }
 
 func TestOnlyAUserComesBack(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := h.open()
 	v.types()
@@ -86,6 +87,7 @@ func TestOnlyAUserComesBack(t *testing.T) {
 }
 
 func TestThePastKeepsAnAgentWhoseWindowClosed(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	v := twoWindows(h)
 	h.clock.advance(time.Hour)
@@ -98,6 +100,7 @@ func TestThePastKeepsAnAgentWhoseWindowClosed(t *testing.T) {
 }
 
 func TestThePastIsBounded(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	p := newPastService(func() time.Time { return now })
 	list := func(message string) []domain.WindowInfo {

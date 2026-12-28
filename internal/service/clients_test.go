@@ -11,6 +11,7 @@ import (
 )
 
 func TestServiceSizesSessionForMostRecentlyActiveClient(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	small := h.open() // 80x24
 	if got := h.host.size(1); got != (domain.Size{W: 78, H: 22}) {
@@ -41,6 +42,7 @@ func TestServiceSizesSessionForMostRecentlyActiveClient(t *testing.T) {
 }
 
 func TestServiceClosingClientKeepsSessionsRunning(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.close()
@@ -53,6 +55,7 @@ func TestServiceClosingClientKeepsSessionsRunning(t *testing.T) {
 }
 
 func TestOutputIsToldOnlyToClientsWithThatScreen(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a, b := h.open(), h.open() // both view pane 1
 	a.look(1)
@@ -66,6 +69,7 @@ func TestOutputIsToldOnlyToClientsWithThatScreen(t *testing.T) {
 }
 
 func TestAFloodOfOutputIsToldOnceUntilTheClientLooksAgain(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	script := h.connect() // not attached to any session
@@ -89,6 +93,7 @@ func TestAFloodOfOutputIsToldOnceUntilTheClientLooksAgain(t *testing.T) {
 }
 
 func TestAResizedOrClosedWindowsScreenIsOutOfDate(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.look(1)
@@ -102,6 +107,7 @@ func TestAResizedOrClosedWindowsScreenIsOutOfDate(t *testing.T) {
 }
 
 func TestServiceTellsEveryClientAboutNewSessions(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	a := h.open()
 	b := h.open()
@@ -117,6 +123,7 @@ func TestServiceTellsEveryClientAboutNewSessions(t *testing.T) {
 }
 
 func TestServiceGivesASlowClientTheNewestLayoutWithoutTheBacklog(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	slow := h.open()
 	fast := h.connect()
@@ -191,6 +198,7 @@ func TestAClientThatLeavesEventsUnreadIsGoneOnceClosed(t *testing.T) {
 }
 
 func TestOnlyAClientThatWatchesHearsOfSessionsAndAgents(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	script := h.ask()
 	watcher := h.connect()
@@ -215,6 +223,7 @@ func TestOnlyAClientThatWatchesHearsOfSessionsAndAgents(t *testing.T) {
 // What it starts with is as of when it asked, so a client that looked first
 // and watches after misses nothing in between.
 func TestWatchingBeginsWithTheSessionsAndAgentsThereAre(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.ask()
 	if r := <-c.c.Request(domain.CreateSession{Name: "work", Detached: true}); r.Err != nil {
@@ -240,6 +249,7 @@ func TestWatchingBeginsWithTheSessionsAndAgentsThereAre(t *testing.T) {
 // A terminal that stops reading for a while, as one does behind a closed lid,
 // must not have every list it missed kept for it: each says all there is.
 func TestAClientThatFallsBehindIsSentOnlyTheNewestLists(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	behind := h.connect()
 	script := h.ask()

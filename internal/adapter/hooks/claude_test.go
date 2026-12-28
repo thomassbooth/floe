@@ -82,6 +82,7 @@ const userHooks = `{
 `
 
 func TestAddClaudeToEmptySettings(t *testing.T) {
+	t.Parallel()
 	for _, empty := range []string{"", "  \n", "{}"} {
 		got, err := AddClaude([]byte(empty), newest)
 		if err != nil {
@@ -95,6 +96,7 @@ func TestAddClaudeToEmptySettings(t *testing.T) {
 }
 
 func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
+	t.Parallel()
 	got, err := AddClaude([]byte(userHooks), newest)
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +139,7 @@ func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 }
 
 func TestAddClaudeLeavesSettingsWithCurrentHooksAlone(t *testing.T) {
+	t.Parallel()
 	installed, _ := AddClaude([]byte(userHooks), newest)
 	// Reformatted by hand, but still current: not rewritten.
 	compact := strings.ReplaceAll(string(installed), "\n      ", "\n ")
@@ -147,6 +150,7 @@ func TestAddClaudeLeavesSettingsWithCurrentHooksAlone(t *testing.T) {
 }
 
 func TestAddClaudeReplacesAnOlderHook(t *testing.T) {
+	t.Parallel()
 	old := `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "[ -n \"$FLOE_PANE\" ] && floe agent report --hook idle"}]}]}}`
 	st, _ := ClaudeStatus([]byte(old), newest)
 	if st.Stale != 1 || st.Current() || st.None() {
@@ -163,6 +167,7 @@ func TestAddClaudeReplacesAnOlderHook(t *testing.T) {
 }
 
 func TestRemoveHooks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, in, want string
 	}{
@@ -193,6 +198,7 @@ func TestRemoveHooks(t *testing.T) {
 }
 
 func TestBrokenSettingsAreLeftAlone(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{`{"hooks": `, `[1]`, `{"hooks": []}`, `{"hooks": {"Stop": {}}}`, `{} {}`} {
 		if _, err := AddClaude([]byte(in), newest); err == nil {
 			t.Errorf("AddClaude(%q) should fail", in)
@@ -201,6 +207,7 @@ func TestBrokenSettingsAreLeftAlone(t *testing.T) {
 }
 
 func TestInstallClaudeWritesAtomicallyWithABackup(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	real := filepath.Join(dir, "dotfiles", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
@@ -244,6 +251,7 @@ func TestInstallClaudeWritesAtomicallyWithABackup(t *testing.T) {
 }
 
 func TestInstallClaudeCreatesTheFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "claude", "settings.json")
 	if st, err := ReadClaudeStatus(path, newest); err != nil || !st.None() {
 		t.Fatalf("status of a missing file = %+v, %v", st, err)
@@ -261,12 +269,14 @@ func TestInstallClaudeCreatesTheFile(t *testing.T) {
 }
 
 func TestClaudeInputMustBeJSON(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseClaudeInput([]byte("not json")); err == nil {
 		t.Error("bad input should fail")
 	}
 }
 
 func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
+	t.Parallel()
 	installed, err := AddClaude(nil, newest)
 	if err != nil {
 		t.Fatal(err)
@@ -296,6 +306,7 @@ func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
 }
 
 func TestClaudeSettingsPath(t *testing.T) {
+	t.Parallel()
 	got, err := ClaudeSettingsPath(func(k string) string {
 		if k == "CLAUDE_CONFIG_DIR" {
 			return "/x/claude"

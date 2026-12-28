@@ -27,6 +27,7 @@ func (h *harness) pasted(pane domain.PaneID) ([]string, int) {
 }
 
 func TestPromptsAreHeldUntilTheAgentReadsKeys(t *testing.T) {
+	t.Parallel()
 	h, script := starting(t)
 	first := script.c.Request(domain.PromptAgent{Pane: 1, Text: "one"})
 	second := script.c.Request(domain.PromptAgent{Pane: 1, Text: "two"})
@@ -47,6 +48,7 @@ func TestPromptsAreHeldUntilTheAgentReadsKeys(t *testing.T) {
 }
 
 func TestAHeldPromptIsRefusedOnceItCannotBeTyped(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		change func(*harness, *testClient)
 		want   error

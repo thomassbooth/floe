@@ -20,6 +20,7 @@ func (l *Lifecycle) remembered() map[string]int {
 }
 
 func TestWhatIsLongOverIsNotKept(t *testing.T) {
+	t.Parallel()
 	const perDay = 50
 	f := start(t)
 	keeper := robot(1, "keeper")
@@ -61,6 +62,7 @@ func TestWhatIsLongOverIsNotKept(t *testing.T) {
 }
 
 func TestWhatIsForgottenStaysGone(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -86,6 +88,7 @@ func TestWhatIsForgottenStaysGone(t *testing.T) {
 }
 
 func TestAProcessThatItsAgentLeftIsRememberedToHaveEnded(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
@@ -98,6 +101,7 @@ func TestAProcessThatItsAgentLeftIsRememberedToHaveEnded(t *testing.T) {
 }
 
 func TestALongLifeKeepsOnlyItsLastTurns(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	for i := range 2000 {

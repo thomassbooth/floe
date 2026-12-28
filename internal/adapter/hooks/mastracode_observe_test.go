@@ -11,6 +11,7 @@ import (
 )
 
 func TestWhatMastraCodeSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string][]string{
 		"asks-fails-and-stops": {
 			"AgentStart: working turn 1",
@@ -66,6 +67,7 @@ func TestWhatMastraCodeSaysShowsWhatItDoes(t *testing.T) {
 // Its calls have no IDs but its requests do, so the end of a call does not
 // answer what is asked about another.
 func TestAMastraCodeCallThatEndsLeavesWhatAnotherAsks(t *testing.T) {
+	t.Parallel()
 	l := lifecycle.New()
 	for i, step := range []struct{ hook, want string }{
 		{`"AgentStart"`, "working turn 1"},
@@ -95,6 +97,7 @@ func TestAMastraCodeCallThatEndsLeavesWhatAnotherAsks(t *testing.T) {
 // Such as one before 0.28.0, which never says that a turn starts: floe would
 // take it to rest for good.
 func TestAMastraCodeThatDoesNotSayItAllIsLeftToItsScreen(t *testing.T) {
+	t.Parallel()
 	for _, event := range mastraEvents {
 		r, err := readMastra([]byte(`{"hook_event_name":"` + event + `","session_id":"s","tool_name":"x"}`))
 		if err != nil || len(r.Observations) > 0 {

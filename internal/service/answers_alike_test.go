@@ -10,6 +10,7 @@ import (
 // Two calls of an agent's own can look the same in its dialog and still differ,
 // and then an answer could be to the wrong one.
 func TestAQuestionThatCouldBeEitherOfTwoCallsIsLeftOut(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer, kimi := twoWindows(h), h.agentIn(1, "c")
 	kimi.who.Harness = "kimi"

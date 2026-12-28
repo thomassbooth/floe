@@ -205,6 +205,7 @@ func (c *client) key(k tea.Key) {
 }
 
 func TestTargetAt(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	// The frame spans columns 10 to 49 and rows 5 to 16. Its buttons sit
 	// at columns 42, 44 and 46 of the top row.
@@ -238,6 +239,7 @@ func TestTargetAt(t *testing.T) {
 }
 
 func TestTitleBarButtons(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		x    int
 		want domain.Command
@@ -255,6 +257,7 @@ func TestTitleBarButtons(t *testing.T) {
 }
 
 func TestPlainTitleDragDoesNotMove(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.press(20, 5, 0)
 	c.move(30, 8, 0)
@@ -268,6 +271,7 @@ func TestPlainTitleDragDoesNotMove(t *testing.T) {
 }
 
 func TestCtrlTitleDragMovesAndSnaps(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.press(20, 5, tea.ModCtrl)
 	c.move(20, 5, tea.ModCtrl) // motion within the pressed cell
@@ -292,6 +296,7 @@ func TestCtrlTitleDragMovesAndSnaps(t *testing.T) {
 }
 
 func TestCtrlEdgeDragResizes(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.press(49, 16, tea.ModCtrl) // bottom right corner
 	c.move(55, 20, tea.ModCtrl)
@@ -309,6 +314,7 @@ func TestCtrlEdgeDragResizes(t *testing.T) {
 }
 
 func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := time.Now().Add(time.Minute) // well after the last frame
 	c.m.now = func() time.Time { return now }
@@ -340,6 +346,7 @@ func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
 }
 
 func TestFPSSetsHowOftenTheScreenIsDrawn(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		fps  int
 		want time.Duration
@@ -356,6 +363,7 @@ func TestFPSSetsHowOftenTheScreenIsDrawn(t *testing.T) {
 }
 
 func TestProgramThatWantsTheMouseGetsTheDrag(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.backend.states[1] = domain.PaneState{Mouse: domain.MouseReportDrags}
 	c.press(30, 10, 0)
@@ -374,6 +382,7 @@ func TestProgramThatWantsTheMouseGetsTheDrag(t *testing.T) {
 }
 
 func TestThemePickerPreviewsAndAClickCancels(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	original := c.m.theme
 	c.m.runAction(input.ActionThemePicker)
@@ -392,6 +401,7 @@ func TestThemePickerPreviewsAndAClickCancels(t *testing.T) {
 }
 
 func TestThemePickerKeepsWithEnter(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionThemePicker)
 	c.key(tea.Key{Code: tea.KeyDown})
@@ -406,6 +416,7 @@ func TestThemePickerKeepsWithEnter(t *testing.T) {
 }
 
 func TestSwitcherClosesOnAClickThatGoesNoFurther(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionSessionSwitcher)
 	c.press(20, 5, 0)
@@ -418,6 +429,7 @@ func TestSwitcherClosesOnAClickThatGoesNoFurther(t *testing.T) {
 }
 
 func TestPromptCoversTheStatusBarButNotTheWindows(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionRenameSession)
 
@@ -448,6 +460,7 @@ func TestPromptCoversTheStatusBarButNotTheWindows(t *testing.T) {
 }
 
 func TestPromptDrawsOverTheStatusBarWithItsCursor(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionRenameSession)
 	_, cursor := c.m.render()
@@ -457,6 +470,7 @@ func TestPromptDrawsOverTheStatusBarWithItsCursor(t *testing.T) {
 }
 
 func TestPromptStaysOpenWithTheReasonWhenRefused(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionRenameSession)
 	c.key(tea.Key{Code: 'u', Mod: tea.ModCtrl})
@@ -489,6 +503,7 @@ func TestPromptStaysOpenWithTheReasonWhenRefused(t *testing.T) {
 }
 
 func TestResultAfterThePromptClosedShowsInTheStatusBar(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.runAction(input.ActionRenameSession)
 	c.key(tea.Key{Code: tea.KeyEnter})

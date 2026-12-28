@@ -47,7 +47,7 @@ func ompSays(t *testing.T, lines string, answers map[string][]string) (said, rep
 	t.Helper()
 	dir := t.TempDir()
 	file := func(name string) string { return filepath.Join(dir, name) }
-	floe := "#!/bin/sh\ncd '" + dir + "'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> said\ncase \"$line\" in\n"
+	floe := "cd '" + dir + "'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> said\ncase \"$line\" in\n"
 	for request, all := range answers {
 		if len(all) == 1 && all[0] == ompFloeLeaves {
 			floe += `*'"request":"` + request + `"'*) [ -e left ] || { echo > left; exit; }` + "\n;;\n"
@@ -59,14 +59,15 @@ func ompSays(t *testing.T, lines string, answers map[string][]string) (said, rep
 		}
 		floe += ";;\n"
 	}
-	floe += "esac\ndone\necho > ended\n"
+	floe += "esac\ndone\necho > ended"
 	if err := os.Mkdir(file("local"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	writeScript(t, file("floe"), floe)
 	for name, text := range map[string]string{
-		"floe": floe, "said": "", "replies": "", "script": ompStarts + lines, "local/greet-plan.md": "# Greet\n",
+		"said": "", "replies": "", "script": ompStarts + lines, "local/greet-plan.md": "# Greet\n",
 	} {
-		if err := os.WriteFile(file(name), []byte(text), 0o755); err != nil {
+		if err := os.WriteFile(file(name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -148,6 +149,7 @@ func TestAFloeStartedAgainHearsWhatOMPAsks(t *testing.T) {
 }
 
 func TestOnlyWhatOMPAsksInFullIsAnswerable(t *testing.T) {
+	t.Parallel()
 	const edits = `{"full":"Allow tool: edit\nFile: b.txt","session":"Approve edit for this session"}`
 	const eval = `{"full":"Allow tool: eval\nLanguage: javascript (default)\nCode:\n1+1"}`
 	bash := func(args string) string {

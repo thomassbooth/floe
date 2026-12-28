@@ -11,6 +11,7 @@ import (
 
 // Someone sets the clock an hour back, or the network does.
 func TestAnAgentIsFollowedOnAfterTheClockWentBack(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	follower := h.connect()
@@ -44,6 +45,7 @@ func TestAnAgentIsFollowedOnAfterTheClockWentBack(t *testing.T) {
 }
 
 func TestTheAgentClockNeverGoesBack(t *testing.T) {
+	t.Parallel()
 	wall := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	c := &agentClock{wall: wall.Now}
 	began := c.Now()

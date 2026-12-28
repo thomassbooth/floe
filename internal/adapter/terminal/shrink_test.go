@@ -11,6 +11,7 @@ import (
 // The rows that leave a screen made lower are its oldest, and they go to the
 // history whole, wide characters included, where scrolling back finds them.
 func TestRowsThatLeaveALowerScreenGoToItsHistory(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })
@@ -30,6 +31,7 @@ func TestRowsThatLeaveALowerScreenGoToItsHistory(t *testing.T) {
 }
 
 func TestALowerScreenThatStillHoldsTheCursorKeepsItsRows(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })
@@ -48,6 +50,7 @@ func TestALowerScreenThatStillHoldsTheCursorKeepsItsRows(t *testing.T) {
 // A full-screen program draws itself again at the new size, and none of what
 // it showed is history.
 func TestAFullScreenProgramsRowsAreNotMadeHistory(t *testing.T) {
+	t.Parallel()
 	h := newTestHost(t)
 	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
 	t.Cleanup(func() { h.Kill(1) })

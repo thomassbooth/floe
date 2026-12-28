@@ -6,6 +6,7 @@ import (
 )
 
 func TestOnlySmallPiecesInQuickSuccessionAreLeftToGather(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	var b burst
 	for _, step := range []struct {

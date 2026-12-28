@@ -72,6 +72,7 @@ func (c *client) lineWith(text string) string {
 }
 
 func TestThePageShowsWhatHappenedWhileTheUserWasAway(t *testing.T) {
+	t.Parallel()
 	c := pastClient(t, 160, 45,
 		did(1, "scroll", 0, works, 60, rests),
 		did(2, "ages", -30, works, 30, asksThis),
@@ -102,6 +103,7 @@ func TestThePageShowsWhatHappenedWhileTheUserWasAway(t *testing.T) {
 }
 
 func TestEnterOnThePageGoesToThatAgentAndEscapeNowhere(t *testing.T) {
+	t.Parallel()
 	agents := []domain.PastAgent{did(1, "scroll", 0, works), did(2, "ages", 0, works)}
 	c := pastClient(t, 120, 30, agents...)
 	c.typed("j")
@@ -129,6 +131,7 @@ func TestEnterOnThePageGoesToThatAgentAndEscapeNowhere(t *testing.T) {
 }
 
 func TestThePageFitsEverySizeWithTheSelectedAgentOnIt(t *testing.T) {
+	t.Parallel()
 	var many []domain.PastAgent
 	for i := range 40 {
 		a := did(domain.WindowID(i+1), fmt.Sprintf("agent%02d-with-a-name-that-goes-on", i), 0, works, i+1, asksThis, i+40, crashes)
@@ -136,29 +139,33 @@ func TestThePageFitsEverySizeWithTheSelectedAgentOnIt(t *testing.T) {
 		many = append(many, a)
 	}
 	for w := minOverlayWidth; w <= 220; w += 13 {
-		for h := 1; h <= 50; h++ {
-			c := pastClient(t, w, h, many...)
-			page := c.m.overlay.(*pastPage)
-			page.selected = page.layout(c.m).rows[25].paneAt()
-			v := page.layout(c.m)
-			if len(v.lines) != h {
-				t.Fatalf("%dx%d: %d lines", w, h, len(v.lines))
-			}
-			seen := false
-			for _, l := range v.lines {
-				if got := ansi.StringWidth(l.text); got != w {
-					t.Fatalf("%dx%d: a line is %d wide: %q", w, h, got, ansi.Strip(l.text))
+		t.Run(fmt.Sprint(w), func(t *testing.T) {
+			t.Parallel()
+			for h := 1; h <= 50; h++ {
+				c := pastClient(t, w, h, many...)
+				page := c.m.overlay.(*pastPage)
+				page.selected = page.layout(c.m).rows[25].paneAt()
+				v := page.layout(c.m)
+				if len(v.lines) != h {
+					t.Fatalf("%dx%d: %d lines", w, h, len(v.lines))
 				}
-				seen = seen || l.row == 25 && strings.Contains(ansi.Strip(l.text), "?") || l.row == 25 && strings.Contains(ansi.Strip(l.text), "✗")
+				seen := false
+				for _, l := range v.lines {
+					if got := ansi.StringWidth(l.text); got != w {
+						t.Fatalf("%dx%d: a line is %d wide: %q", w, h, got, ansi.Strip(l.text))
+					}
+					seen = seen || l.row == 25 && strings.Contains(ansi.Strip(l.text), "?") || l.row == 25 && strings.Contains(ansi.Strip(l.text), "✗")
+				}
+				if !seen {
+					t.Fatalf("%dx%d does not show the selected agent:\n%s", w, h, c.text())
+				}
 			}
-			if !seen {
-				t.Fatalf("%dx%d does not show the selected agent:\n%s", w, h, c.text())
-			}
-		}
+		})
 	}
 }
 
 func TestWithoutATimeAwayThePageHasTheLastHour(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.now = func() time.Time { return pastNoon.Add(time.Hour) }
 	c.tellPast(c.m.runAction(input.ActionPast), domain.AgentPast{})
@@ -167,6 +174,7 @@ func TestWithoutATimeAwayThePageHasTheLastHour(t *testing.T) {
 }
 
 func TestTheStatusBarSaysWhatTheUserMissedWhenTheyComeBack(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	now := pastNoon.Add(2 * time.Hour)
 	c.m.now = func() time.Time { return now }
@@ -195,6 +203,7 @@ func TestTheStatusBarSaysWhatTheUserMissedWhenTheyComeBack(t *testing.T) {
 }
 
 func TestOfSeveralMachinesTheShortestTimeAwayCounts(t *testing.T) {
+	t.Parallel()
 	at := func(minutes int) time.Time { return pastNoon.Add(time.Duration(minutes) * time.Minute) }
 	l := &pastLook{of: map[*view]domain.AgentPast{
 		{id: "a"}: {From: at(-300)},
@@ -207,6 +216,7 @@ func TestOfSeveralMachinesTheShortestTimeAwayCounts(t *testing.T) {
 }
 
 func TestWhatTheUserMissedAndWhoAsksShareTheStatusBar(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, blocked)}
 	c.m.missed, c.m.missedAt = agentCounts{done: 2}, c.m.now()

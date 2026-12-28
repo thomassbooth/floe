@@ -20,6 +20,7 @@ func history(t *testing.T, reply <-chan domain.History) domain.History {
 }
 
 func TestTextOfAPane(t *testing.T) {
+	t.Parallel()
 	c := start(t, newFakeHost()).open().c
 	if got := history(t, c.Text(1, domain.Place{Line: 2}, domain.Place{Line: 3, X: 4}, true)); got.Text != "{2 0} {3 4} true" || got.Err != nil {
 		t.Errorf("got %+v", got)
@@ -30,6 +31,7 @@ func TestTextOfAPane(t *testing.T) {
 }
 
 func TestOnlyTheLastSearchGoesOn(t *testing.T) {
+	t.Parallel()
 	c := start(t, newFakeHost()).open().c
 	first := c.Search(1, "endless")
 	if got := history(t, c.Search(1, "er")); len(got.Matches) != 1 || got.Matches[0].To != 2 || !got.More || got.Err != nil {

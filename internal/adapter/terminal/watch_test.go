@@ -11,6 +11,7 @@ import (
 // Rules that always say something never ask how the screen moves, which costs
 // too much to find out for nothing.
 func TestOnlyScreensThatRulesMayNotReadAreWatchedForMotion(t *testing.T) {
+	t.Parallel()
 	for kind, want := range map[string]bool{harness.Claude: false, harness.Codex: false, harness.Pi: true, "mystery": true} {
 		t.Run(kind, func(t *testing.T) {
 			h := newTestHost(t)

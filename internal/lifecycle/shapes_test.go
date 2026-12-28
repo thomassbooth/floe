@@ -20,6 +20,7 @@ func remote(conversation string) observed.Origin {
 }
 
 func TestAgentsThatShareAProcessAreToldByConversation(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(hosted(1, "c1"), 1, "t1", observed.PromptTaken{})
 	f.see(hosted(1, "c2"), 2, "", observed.Began{})
@@ -39,6 +40,7 @@ func TestAgentsThatShareAProcessAreToldByConversation(t *testing.T) {
 }
 
 func TestASharedProcessTakesAllItsAgentsWithIt(t *testing.T) {
+	t.Parallel()
 	for name, who := range map[string]observed.Origin{
 		"said to be shared": {Process: pid(1), Shared: true},
 		"just the process":  {Process: pid(1)},
@@ -61,6 +63,7 @@ func TestASharedProcessTakesAllItsAgentsWithIt(t *testing.T) {
 }
 
 func TestAnAgentCanMoveBetweenSharedProcesses(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(hosted(1, "c1"), 1, "", observed.Began{})
 	f.see(hosted(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
@@ -72,6 +75,7 @@ func TestAnAgentCanMoveBetweenSharedProcesses(t *testing.T) {
 }
 
 func TestAnUnseenAgentsEndIsRememberedWithoutAProcessOfItsOwn(t *testing.T) {
+	t.Parallel()
 	for name, who := range map[string]observed.Origin{"shared": hosted(1, "c1"), "remote": remote("c1")} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
@@ -95,6 +99,7 @@ func TestAnUnseenAgentsEndIsRememberedWithoutAProcessOfItsOwn(t *testing.T) {
 }
 
 func TestAConversationIsEnoughWhereNothingElseShows(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(remote("c1"), 1, "", observed.Began{})
 	f.see(remote("c2"), 2, "t1", observed.PromptTaken{})
@@ -105,6 +110,7 @@ func TestAConversationIsEnoughWhereNothingElseShows(t *testing.T) {
 }
 
 func TestHarnessesDoNotShareConversations(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	other := remote("1")
 	other.Harness = "android"
@@ -115,6 +121,7 @@ func TestHarnessesDoNotShareConversations(t *testing.T) {
 
 // A harness without IDs for its calls has the tool's name instead.
 func TestACallCanHaveTheIDOfAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	for _, turn := range []string{"t1", ""} {
 		f := start(t)
 		r := robot(1, "c1")
@@ -141,6 +148,7 @@ func TestACallCanHaveTheIDOfAnEarlierOne(t *testing.T) {
 }
 
 func TestARequestCanHaveTheIDOfAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	for _, id := range []agent.RequestID{"1", ""} {
 		f := start(t)
 		r := robot(1, "c1")
@@ -157,6 +165,7 @@ func TestARequestCanHaveTheIDOfAnEarlierOne(t *testing.T) {
 }
 
 func TestWithoutTurnIDsAnEndCanStillOvertakeItsPrompt(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 0, "", observed.Began{})
@@ -170,6 +179,7 @@ func TestWithoutTurnIDsAnEndCanStillOvertakeItsPrompt(t *testing.T) {
 }
 
 func TestAnAgentRunFromASharedProcessIsInsideWhatIsSure(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "", observed.Began{})
 	server := hosted(2, "c2")
@@ -187,6 +197,7 @@ func TestAnAgentRunFromASharedProcessIsInsideWhatIsSure(t *testing.T) {
 }
 
 func TestAConversationIsKnownAgainOnceItsSharedProcessShows(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(remote("c1"), 1, "", observed.Began{})
 	f.see(hosted(1, "c1"), 2, "t1", observed.PromptTaken{})
@@ -200,6 +211,7 @@ func TestAConversationIsKnownAgainOnceItsSharedProcessShows(t *testing.T) {
 }
 
 func TestAForgottenAgentInAWindowStaysForgotten(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(0, "c1") // its process does not show
 	f.see(r, 1, "", observed.Began{})
@@ -213,6 +225,7 @@ func TestAForgottenAgentInAWindowStaysForgotten(t *testing.T) {
 }
 
 func TestASharedProcessCanEndAfterSomeOfItsAgents(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(hosted(1, "c1"), 1, "", observed.Began{})
 	f.see(hosted(1, "c2"), 1, "", observed.Began{})
@@ -225,6 +238,7 @@ func TestASharedProcessCanEndAfterSomeOfItsAgents(t *testing.T) {
 }
 
 func TestAnUnnamedAnswerSettlesANamedRequest(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	ask := observed.Asked{Request: "q", Kind: agent.Permission}
@@ -238,6 +252,7 @@ func TestAnUnnamedAnswerSettlesANamedRequest(t *testing.T) {
 }
 
 func TestARequestIsMatchedToItsCallByWhatBothSay(t *testing.T) {
+	t.Parallel()
 	began := observed.ToolBegan{Call: "x", Mark: "rm build"}
 	ask := observed.Asked{Kind: agent.Permission, Mark: "rm build"}
 	f := start(t)
@@ -271,6 +286,7 @@ func TestARequestIsMatchedToItsCallByWhatBothSay(t *testing.T) {
 }
 
 func TestAReminderAddsNothingToWhatIsKnown(t *testing.T) {
+	t.Parallel()
 	still := observed.StillWaits{Kind: agent.Permission}
 	r := robot(1, "c1")
 	setUp := func() *fixture {
@@ -315,6 +331,7 @@ func TestAReminderAddsNothingToWhatIsKnown(t *testing.T) {
 
 // Who stops a child does not always have it say goodbye.
 func TestOnlyTheChildrenSaidToBeLeftGoOn(t *testing.T) {
+	t.Parallel()
 	for name, r := range map[string]observed.Origin{"own process": robot(1, "c1"), "shared": hosted(1, "c1"), "remote": remote("c1")} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)
@@ -343,6 +360,7 @@ func TestOnlyTheChildrenSaidToBeLeftGoOn(t *testing.T) {
 
 // What is seen can show that no one is asked any more, but not who had asked.
 func TestOnceNobodyWaitsNoRequestIsOpen(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	seen := observed.Origin{Window: "w1"}
@@ -364,6 +382,7 @@ func TestOnceNobodyWaitsNoRequestIsOpen(t *testing.T) {
 
 // Two that report on one process under different names would undo each other.
 func TestAProcessIsOnOneHarnessAtATime(t *testing.T) {
+	t.Parallel()
 	for name, who := range map[string]observed.Origin{"own": robot(1, "c1"), "shared": hosted(1, "c1")} {
 		t.Run(name, func(t *testing.T) {
 			f := start(t)

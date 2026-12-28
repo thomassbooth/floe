@@ -26,6 +26,7 @@ func (c *testClient) windows() []domain.WindowInfo {
 }
 
 func TestAnAppliedJobOpensItsAgentsAndHandsOverItsTasks(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	apply := csvExport()
 	apply.From, apply.Lead = 1, true
@@ -61,6 +62,7 @@ func TestAnAppliedJobOpensItsAgentsAndHandsOverItsTasks(t *testing.T) {
 }
 
 func TestALeaderIsOpenedAndTold(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	apply := csvExport()
 	apply.Spec.Leader = []string{"claude"}
@@ -80,6 +82,7 @@ func TestALeaderIsOpenedAndTold(t *testing.T) {
 }
 
 func TestAJobWhoseAgentCannotStartLeavesNothing(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	h.host.failing("/bin/none")
 	apply := csvExport()
@@ -106,6 +109,7 @@ func TestAJobWhoseAgentCannotStartLeavesNothing(t *testing.T) {
 }
 
 func TestTwoAppliedAtOnceMakeOneJob(t *testing.T) {
+	t.Parallel()
 	_, c := crew(t)
 	one, two := c.c.Request(csvExport()), c.c.Request(csvExport())
 	errs := []error{result(t, one).Err, result(t, two).Err}
@@ -119,6 +123,7 @@ func TestTwoAppliedAtOnceMakeOneJob(t *testing.T) {
 }
 
 func TestADryRunOpensNothing(t *testing.T) {
+	t.Parallel()
 	_, c := crew(t)
 	apply := csvExport()
 	apply.DryRun = true
@@ -152,6 +157,7 @@ func (c *testClient) refusedWith(want string, cmd domain.Command) {
 }
 
 func TestAnAgentOnTheDeepestLevelLeadsNobody(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	middle := h.under(c, 1)
 	deepest := h.under(c, middle)
@@ -192,6 +198,7 @@ func windowOf(c *testClient, pane domain.PaneID) (domain.WindowInfo, bool) {
 }
 
 func TestOneThatLeadsIsUnderWhoGaveItATask(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	own := h.under(c, 2)
 	c.must(domain.GiveTask{Pane: 2, Name: "x", Prompt: "y", From: 1})

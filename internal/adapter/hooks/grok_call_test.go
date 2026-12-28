@@ -17,6 +17,7 @@ const (
 )
 
 func TestGrokCallsThatMayAsk(t *testing.T) {
+	t.Parallel()
 	with := func(extra string) string {
 		return strings.Replace(grokRuns, `"description"`, extra+`,"description"`, 1)
 	}

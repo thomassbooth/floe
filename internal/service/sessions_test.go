@@ -10,6 +10,7 @@ import (
 )
 
 func TestServiceCreatesAndSwitchesSessions(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open() // session "1", pane 1
 
@@ -40,6 +41,7 @@ func TestServiceCreatesAndSwitchesSessions(t *testing.T) {
 }
 
 func TestServiceAttachesByName(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.CreateSession{Name: "work"})
@@ -59,6 +61,7 @@ func TestServiceAttachesByName(t *testing.T) {
 }
 
 func TestServiceAttachWithoutNamePicksMostRecentSession(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.CreateSession{Name: "work"})
@@ -72,6 +75,7 @@ func TestServiceAttachWithoutNamePicksMostRecentSession(t *testing.T) {
 }
 
 func TestServiceRenamesSession(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.RenameSession{Name: "dev"})
@@ -87,6 +91,7 @@ func TestServiceRenamesSession(t *testing.T) {
 }
 
 func TestServiceRenamesAnotherSession(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	first := c.sessions.Current
@@ -110,6 +115,7 @@ func TestServiceRenamesAnotherSession(t *testing.T) {
 }
 
 func TestServiceKillSessionMovesClientToMostRecent(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.CreateSession{Name: "work"})
@@ -128,6 +134,7 @@ func TestServiceKillSessionMovesClientToMostRecent(t *testing.T) {
 }
 
 func TestServiceKillsAnotherSessionByID(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.CreateSession{Name: "work"})
@@ -144,6 +151,7 @@ func TestServiceKillsAnotherSessionByID(t *testing.T) {
 }
 
 func TestServiceCyclesThroughSessions(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open() // session "1"
 	c.apply(domain.CreateSession{Name: "work"})
@@ -156,6 +164,7 @@ func TestServiceCyclesThroughSessions(t *testing.T) {
 }
 
 func TestServiceDetachesClientsThatConnectWhileItStops(t *testing.T) {
+	t.Parallel()
 	host := newFakeHost()
 	host.slowDirs = make(chan struct{})
 	h := startWithStore(t, host, &fakeStore{})

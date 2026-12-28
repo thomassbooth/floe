@@ -28,6 +28,7 @@ func twoWindows(h *harness) *testClient {
 }
 
 func TestScriptActsOnTheWindowItRunsIn(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -52,6 +53,7 @@ func TestScriptActsOnTheWindowItRunsIn(t *testing.T) {
 }
 
 func TestScriptFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -64,6 +66,7 @@ func TestScriptFromOutsideFloeActsOnTheFocusedWindow(t *testing.T) {
 }
 
 func TestScriptCanEndItsSession(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -73,6 +76,7 @@ func TestScriptCanEndItsSession(t *testing.T) {
 }
 
 func TestScriptWhoseWindowClosedIsTold(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	viewer.apply(domain.CloseWindow{ID: 1})
@@ -86,6 +90,7 @@ func TestScriptWhoseWindowClosedIsTold(t *testing.T) {
 }
 
 func TestScriptWithNoSessionIsTold(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	script := h.connect()
 
@@ -96,6 +101,7 @@ func TestScriptWithNoSessionIsTold(t *testing.T) {
 }
 
 func TestScriptCannotAttachOrResize(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	script := h.connect()
@@ -137,6 +143,7 @@ func sessionOf(t *testing.T, script *testClient, name string) domain.SessionInfo
 }
 
 func TestScriptShowsAWindowInTheTerminalUsedLast(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	script := h.connect()
 	show := func(name string) {

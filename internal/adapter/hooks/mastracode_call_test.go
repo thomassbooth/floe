@@ -28,6 +28,7 @@ func mastraIn(t *testing.T, data string) MastraInput {
 }
 
 func TestWhatMastraCodeAsksAbout(t *testing.T) {
+	t.Parallel()
 	args := func(input string) string {
 		return strings.Replace(mastraRuns, `{"description":"Saying hi","command":"echo hi"}`, input, 1)
 	}
@@ -67,6 +68,7 @@ func TestWhatMastraCodeAsksAbout(t *testing.T) {
 
 // All of them can have the ID of one tool call.
 func TestMastraCodesRequestsAreToldApart(t *testing.T) {
+	t.Parallel()
 	seen := map[string]string{}
 	for _, in := range []string{mastraRuns, strings.Replace(mastraRuns, "echo hi", "echo ho", 1), mastraMayAsk, mastraAsksNow, mastraGrants} {
 		id := MastraCall(mastraIn(t, in)).ID

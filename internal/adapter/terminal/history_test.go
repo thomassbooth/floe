@@ -29,6 +29,7 @@ func topRow(p *pane, top int) (row string, g domain.Grid) {
 // Lines keep their numbers whatever takes them off the screen, and however
 // many have left the history since.
 func TestLinesAreNumberedForGood(t *testing.T) {
+	t.Parallel()
 	const height = 5
 	p := quietPane(domain.Size{W: 20, H: height})
 	at := func(line int, want string) {
@@ -75,6 +76,7 @@ func TestLinesAreNumberedForGood(t *testing.T) {
 }
 
 func TestAViewOfTheLiveScreensFirstLineStaysThere(t *testing.T) {
+	t.Parallel()
 	p := quietPane(domain.Size{W: 20, H: 2})
 	p.print("a\r\nb\r\nc")
 	line := p.state().LiveTop()
@@ -91,6 +93,7 @@ func TestAViewOfTheLiveScreensFirstLineStaysThere(t *testing.T) {
 }
 
 func TestTextRunsFromPlaceToPlace(t *testing.T) {
+	t.Parallel()
 	p := quietPane(domain.Size{W: 12, H: 2})
 	p.print("one two  \r\n\r\n  a宽b\r\nlast row")
 	place := func(line, x int) domain.Place { return domain.Place{Line: line, X: x} }
@@ -121,6 +124,7 @@ func TestTextRunsFromPlaceToPlace(t *testing.T) {
 // The numbers in the text show whether a line was lost or came twice while the
 // program went on printing.
 func TestTextOfAPaneThatKeepsPrinting(t *testing.T) {
+	t.Parallel()
 	p := quietPane(domain.Size{W: 20, H: 5})
 	lines := func(from, to int) string {
 		var b strings.Builder
@@ -149,6 +153,7 @@ func TestTextOfAPaneThatKeepsPrinting(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
+	t.Parallel()
 	p := quietPane(domain.Size{W: 12, H: 2})
 	p.print("Error error\r\n\r\n  a宽Éb\r\n\x1b[31mer\x1b[0mror \x1b[Kaaa")
 	m := func(line, from, to int) domain.Match { return domain.Match{Line: line, From: from, To: to} }
@@ -178,6 +183,7 @@ func TestSearch(t *testing.T) {
 }
 
 func TestSearchKeepsTheNewestOfVeryManyMatches(t *testing.T) {
+	t.Parallel()
 	p := quietPane(domain.Size{W: 80, H: 5})
 	p.print(strings.Repeat(strings.Repeat("e", 79)+"\r\n", 300))
 	got, more := p.search(context.Background(), "e")

@@ -17,6 +17,7 @@ const (
 )
 
 func TestAntigravityIsFollowedThroughItsTurns(t *testing.T) {
+	t.Parallel()
 	agy := func(who, event, rest string) string {
 		if rest != "" {
 			rest = "," + rest
@@ -63,6 +64,7 @@ func TestAntigravityIsFollowedThroughItsTurns(t *testing.T) {
 
 // The reasons are those that the docs list for a Stop hook's terminationReason.
 func TestAnAntigravityTurnCutShortAtALimitIsNoAnswer(t *testing.T) {
+	t.Parallel()
 	for reason, why := range map[string]string{
 		"MAX_INVOCATIONS":           "It reached its limit of model calls",
 		"MAX_FORCED_INVOCATIONS":    "It reached its limit of model calls",
@@ -82,6 +84,7 @@ func TestAnAntigravityTurnCutShortAtALimitIsNoAnswer(t *testing.T) {
 }
 
 func TestAntigravityThatDoesNotTellSubagentsApartSaysNothing(t *testing.T) {
+	t.Parallel()
 	r, err := readAntigravity([]byte(`{"conversationId":"k1","hookEventName":"Stop","terminationReason":"NO_TOOL_CALL"}`))
 	if err != nil || len(r.Observations) != 0 {
 		t.Errorf("%+v, %v", r, err)
@@ -92,6 +95,7 @@ func TestAntigravityThatDoesNotTellSubagentsApartSaysNothing(t *testing.T) {
 }
 
 func TestOnlyTheAgentsOwnDirectoryCounts(t *testing.T) {
+	t.Parallel()
 	lead, _ := readAntigravity([]byte(`{` + agyLead + `"hookEventName":"PreInvocation"}`))
 	child, _ := readAntigravity([]byte(`{` + agyChild + `"hookEventName":"PreInvocation"}`))
 	if lead.Dir != "/src" || child.Dir != "" {
@@ -117,6 +121,7 @@ const agyUserHooks = `{
 `
 
 func TestAntigravityHooksComeAndGo(t *testing.T) {
+	t.Parallel()
 	comesAndGoes(t, antigravityHarness, "")
 	got := comesAndGoes(t, antigravityHarness, agyUserHooks)
 	if !strings.HasPrefix(got, strings.TrimSuffix(agyUserHooks, "\n}\n")) {
@@ -125,6 +130,7 @@ func TestAntigravityHooksComeAndGo(t *testing.T) {
 }
 
 func TestAntigravityHooksAreUpdatedAndStayDisabled(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "hooks.json")
 	old := `{"floe": {"enabled": false, "Stop": [{"type": "command", "command": "[ -z \"$FLOE_PANE\" ] || floe agent report --hook --kind antigravity"}]}}`
 	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
@@ -143,6 +149,7 @@ func TestAntigravityHooksAreUpdatedAndStayDisabled(t *testing.T) {
 }
 
 func TestAntigravityFilesThatAreNotFloesAreLeftAlone(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{`{"floe": `, `[]`, `{"floe": {"Stop": [{"type": "command", "command": "mine"}]}}`, `{"floe": 3}`} {
 		path := filepath.Join(t.TempDir(), "hooks.json")
 		if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
@@ -161,6 +168,7 @@ func TestAntigravityFilesThatAreNotFloesAreLeftAlone(t *testing.T) {
 }
 
 func TestAntigravitysServerIsShared(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]bool{"agy": false, "agy -c": false, "agy server run": true, "agy remote-control start": true, "agy --remote-control": false} {
 		if got := antigravityShared(strings.Fields(args)); got != want {
 			t.Errorf("%s: %v", args, got)

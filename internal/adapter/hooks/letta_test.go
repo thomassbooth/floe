@@ -35,10 +35,7 @@ func playLetta(t *testing.T, script, panels string, env ...string) (args, said s
 		t.Fatal(err)
 	}
 	floe, out := filepath.Join(dir, "floe"), filepath.Join(dir, "out")
-	stub := fmt.Sprintf("#!/bin/sh\necho \"$@\" > '%s.args'\ncat > '%[1]s.part'\nmv '%[1]s.part' '%[1]s'\n", out)
-	if err := os.WriteFile(floe, []byte(stub), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeScript(t, floe, fmt.Sprintf("echo \"$@\" > '%s.args'\ncat > '%[1]s.part'\nmv '%[1]s.part' '%[1]s'", out))
 	cmd := exec.Command(runtime, "testdata/letta/run.mjs", filepath.Join(dir, "floe.mjs"), "testdata/letta/"+script+".jsonl", panels)
 	cmd.Env = append(append(os.Environ(), "FLOE_BIN="+floe), env...)
 	printed, err := cmd.CombinedOutput()
@@ -113,6 +110,7 @@ func TestLettasSubagentsAreShown(t *testing.T) {
 }
 
 func TestLettasModDoesNothingElsewhere(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		panels string
 		env    []string
@@ -128,6 +126,7 @@ func TestLettasModDoesNothingElsewhere(t *testing.T) {
 }
 
 func TestLettasModComesAndGoes(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "mods")
 	if ch, err := lettaHarness.Install(dir); err != nil || !ch.Changed {
 		t.Fatalf("%+v, %v", ch, err)
@@ -141,6 +140,7 @@ func TestLettasModComesAndGoes(t *testing.T) {
 }
 
 func TestLettasModsDirCanMove(t *testing.T) {
+	t.Parallel()
 	older := t.TempDir()
 	if err := os.Mkdir(filepath.Join(older, "extensions"), 0o755); err != nil {
 		t.Fatal(err)

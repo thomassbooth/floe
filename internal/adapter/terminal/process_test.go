@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseProcArgs(t *testing.T) {
+	t.Parallel()
 	raw := []byte{3, 0, 0, 0}
 	raw = append(raw, "/usr/local/bin/node\x00\x00\x00\x00"...)
 	raw = append(raw, "node\x00/usr/local/bin/claude\x00--resume\x00"...)

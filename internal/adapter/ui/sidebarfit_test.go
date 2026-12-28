@@ -64,6 +64,7 @@ func busyDay(t *testing.T, h int) *fleet {
 }
 
 func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
+	t.Parallel()
 	for _, h := range []int{45, 35, 23} {
 		busyDay(t, h).shows(
 			"",
@@ -148,6 +149,7 @@ func TestTheSidebarGivesUpItsLeastUsefulLinesFirst(t *testing.T) {
 }
 
 func TestManyFinishedSubagentsAreCounted(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	c.change(func(s *domain.Snapshot) {
 		w := &s.Windows[slices.IndexFunc(s.Windows, func(w domain.WindowView) bool { return w.ID == 2 })]
@@ -162,6 +164,7 @@ func TestManyFinishedSubagentsAreCounted(t *testing.T) {
 }
 
 func TestTheSidebarHoldsAtEveryHeight(t *testing.T) {
+	t.Parallel()
 	names := []string{"fix scroll", "sidebar ages", "pane sizes", "○ claude", "hero copy", "image sizes", "checkout", "rate limits"}
 	last := 0
 	for h := 2; h <= 60; h++ {
@@ -201,6 +204,7 @@ func TestTheSidebarHoldsAtEveryHeight(t *testing.T) {
 }
 
 func TestAClickLandsOnTheAgentDrawnThereAtEveryHeight(t *testing.T) {
+	t.Parallel()
 	for h := 8; h <= 50; h++ {
 		f := busyDay(t, h)
 		v := f.m.sidebarLayout()
@@ -219,6 +223,7 @@ func TestAClickLandsOnTheAgentDrawnThereAtEveryHeight(t *testing.T) {
 }
 
 func TestAClickOnIdleAgentsLeadsNowhere(t *testing.T) {
+	t.Parallel()
 	f := busyDay(t, 18)
 	n := len(f.backend.applied)
 	y := f.rowOf("2 idle")
@@ -230,6 +235,7 @@ func TestAClickOnIdleAgentsLeadsNowhere(t *testing.T) {
 }
 
 func TestOneThatWentQuietIsNotCountedAsIdle(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 6)
 	c.relayout(agentlessSession)
 	went := domain.Agent{Kind: "claude", State: domain.AgentQuiet}
@@ -244,6 +250,7 @@ func TestOneThatWentQuietIsNotCountedAsIdle(t *testing.T) {
 }
 
 func TestAnAgentAtRestThatIsFocusedKeepsItsLine(t *testing.T) {
+	t.Parallel()
 	f := busyDay(t, 14)
 	f.focus(3)
 	got := f.sidebarText()
@@ -254,6 +261,7 @@ func TestAnAgentAtRestThatIsFocusedKeepsItsLine(t *testing.T) {
 }
 
 func TestSubagentsThatNeedSomeoneAreCountedFirst(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 7)
 	if got := c.sidebarText(); !slices.Contains(got, "    ? 1 asking · 1 working · …") {
 		t.Errorf("sidebar:\n%s", strings.Join(got, "\n"))
@@ -261,6 +269,7 @@ func TestSubagentsThatNeedSomeoneAreCountedFirst(t *testing.T) {
 }
 
 func TestTabsLeaveTheStateOfAgentsToTheSidebar(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	if bar := row(c.screen(), 19); !strings.Contains(bar, "3 claude ") || strings.Contains(bar, "?") || strings.Contains(bar, "•") {
 		t.Errorf("beside the sidebar: %q", bar)

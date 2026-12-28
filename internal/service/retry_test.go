@@ -46,6 +46,7 @@ func retryAtMost(times int) func(*domain.ApplyJob) {
 const goOn = "Go on with it where you left off"
 
 func TestATaskPassesAfterTwoFailedTurns(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
 	h.fails(api, overloads)
 	c.retries("api", 1)
@@ -71,6 +72,7 @@ func TestATaskPassesAfterTwoFailedTurns(t *testing.T) {
 }
 
 func TestATaskThatFailsTooOftenStops(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, retryAtMost(1))
 	h.fails(api, overloads)
 	c.retries("api", 1)
@@ -83,6 +85,7 @@ func TestATaskThatFailsTooOftenStops(t *testing.T) {
 }
 
 func TestAFailedCheckAndAFailedTurnCountTogether(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, retryAtMost(2))
 	c.done(api, "GET /x")
 	h.rests(api)
@@ -99,6 +102,7 @@ func TestAFailedCheckAndAFailedTurnCountTogether(t *testing.T) {
 }
 
 func TestATaskThatIsNeverRetriedStopsWithItsTurn(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, retryAtMost(0))
 	h.fails(api, overloads)
 	h.types(1, 1, "its turn failed: overloaded")
@@ -107,6 +111,7 @@ func TestATaskThatIsNeverRetriedStopsWithItsTurn(t *testing.T) {
 }
 
 func TestATaskWhoseTurnFailsWhileItIsCheckedWaitsToHearOfThat(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
 	c.done(api, "GET /x")
 	h.agents[api].says(overloads)
@@ -121,6 +126,7 @@ func TestATaskWhoseTurnFailsWhileItIsCheckedWaitsToHearOfThat(t *testing.T) {
 }
 
 func TestATaskWaitsForItsLimitToReset(t *testing.T) {
+	t.Parallel()
 	limited := observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited}
 	begin := func(t *testing.T) (*harness, *testClient, domain.PaneID) {
 		h, c, _, api := checkedJob(t, nil)
@@ -153,6 +159,7 @@ func TestATaskWaitsForItsLimitToReset(t *testing.T) {
 }
 
 func TestATaskThatNeedsAPersonStops(t *testing.T) {
+	t.Parallel()
 	for name, kind := range map[string]agent.FailureKind{"unknown": agent.FailureUnknown, "needs a person": agent.NeedsPerson} {
 		t.Run(name, func(t *testing.T) {
 			h, _, _, api := checkedJob(t, nil)
@@ -163,6 +170,7 @@ func TestATaskThatNeedsAPersonStops(t *testing.T) {
 }
 
 func TestAnInterruptedTurnIsNotTriedAgain(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, nil)
 	h.fails(api, overloads)
 	c.retries("api", 1)
@@ -176,6 +184,7 @@ func TestAnInterruptedTurnIsNotTriedAgain(t *testing.T) {
 }
 
 func TestWhatHappensWhileATaskWaitsToBeTriedAgain(t *testing.T) {
+	t.Parallel()
 	for name, does := range map[string]func(*harness, *testClient, domain.PaneID){
 		"someone types": func(h *harness, c *testClient, api domain.PaneID) {
 			h.pass(c, 20*time.Second)
@@ -280,6 +289,7 @@ func TestWhatHappensWhileATaskWaitsToBeTriedAgain(t *testing.T) {
 }
 
 func TestTwoTasksThatFailAtOnceComeBackApart(t *testing.T) {
+	t.Parallel()
 	rolls := []float64{0, 1}
 	h := startWith(t, newFakeHost(), Options{Roll: func() float64 {
 		roll := rolls[0]
@@ -317,6 +327,7 @@ func TestTwoTasksThatFailAtOnceComeBackApart(t *testing.T) {
 }
 
 func TestAFailureShowsOnlyOnceItsTaskHasStopped(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, retryAtMost(1))
 	viewer := h.open()
 	viewer.apply(domain.TerminalFocus{Focused: true})
@@ -374,6 +385,7 @@ func TestAFailureShowsOnlyOnceItsTaskHasStopped(t *testing.T) {
 }
 
 func TestAnAgentThatDoesNotGoOnWhenAskedIsNotLeftWaiting(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, nil)
 	h.fails(api, overloads)
 	c.retries("api", 1)
@@ -398,6 +410,7 @@ func (h *harness) failsUnseen(pane domain.PaneID) {
 }
 
 func TestAFailedTurnCountsAlsoIfItsEndIsHeardFirst(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, retryAtMost(2))
 	h.fails(api, overloads)
 	h.pass(c, 30*time.Second)
@@ -413,6 +426,7 @@ func TestAFailedTurnCountsAlsoIfItsEndIsHeardFirst(t *testing.T) {
 }
 
 func TestATurnThatFailedBeforeItsTaskWasGivenIsNotCounted(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, retryAtMost(0))
 	h.fails(api, overloads)
 	h.types(1, 1, "its turn failed: overloaded")
@@ -426,6 +440,7 @@ func TestATurnThatFailedBeforeItsTaskWasGivenIsNotCounted(t *testing.T) {
 }
 
 func TestAFailedTurnCountsOnceThoughACheckFailsAfterIt(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, retryAtMost(2))
 	h.fails(api, overloads)
 	c.retries("api", 1)
@@ -442,6 +457,7 @@ func TestAFailedTurnCountsOnceThoughACheckFailsAfterIt(t *testing.T) {
 }
 
 func TestALimitStillHoldsForAFailedCheckThatComesAfterIt(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
 	h.fails(api, observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited, Resets: h.clock.Now().Add(2 * time.Hour)})
 	c.retries("api", 1)
@@ -457,6 +473,7 @@ func TestALimitStillHoldsForAFailedCheckThatComesAfterIt(t *testing.T) {
 }
 
 func TestAnAgentThatFailsByItselfDoesNotDoSoForEver(t *testing.T) {
+	t.Parallel()
 	h, _, _, api := checkedJob(t, retryAtMost(2))
 	for range 3 {
 		h.fails(api, overloads)
@@ -466,6 +483,7 @@ func TestAnAgentThatFailsByItselfDoesNotDoSoForEver(t *testing.T) {
 }
 
 func TestADraftFromBeforeTheTurnFailedIsNotSentAlong(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, nil)
 	h.works(api)
 	c.key(api, 'h')
@@ -479,6 +497,7 @@ func TestADraftFromBeforeTheTurnFailedIsNotSentAlong(t *testing.T) {
 }
 
 func TestAFarLimitStopsATask(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, nil)
 	last := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
 	h.fails(api, observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited, Resets: last})
@@ -491,6 +510,7 @@ func TestAFarLimitStopsATask(t *testing.T) {
 // What floe is to type can be held until the agent reads keys, and much can happen until
 // then.
 func TestWhatIsHeldIsTypedOnlyIfThereIsStillReasonTo(t *testing.T) {
+	t.Parallel()
 	kinds := map[string]func(*testing.T) (*harness, *testClient, domain.PaneID){
 		"a retry": func(t *testing.T) (*harness, *testClient, domain.PaneID) {
 			h, c, _, api := checkedJob(t, nil)
@@ -564,6 +584,7 @@ func TestWhatIsHeldIsTypedOnlyIfThereIsStillReasonTo(t *testing.T) {
 }
 
 func TestKeysThatWriteNothingDoNotStopARetry(t *testing.T) {
+	t.Parallel()
 	limited := observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited}
 	for name, code := range map[string]rune{"escape": domain.KeyEscape, "arrow": domain.KeyUp, "enter": domain.KeyEnter} {
 		begin := func(t *testing.T) (*harness, *testClient, domain.PaneID) {
@@ -604,6 +625,7 @@ func TestKeysThatWriteNothingDoNotStopARetry(t *testing.T) {
 }
 
 func TestWhoeverSendsAnOldDraftStepsIn(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, nil)
 	c.key(api, 'h')
 	h.fails(api, overloads)
@@ -617,6 +639,7 @@ func TestWhoeverSendsAnOldDraftStepsIn(t *testing.T) {
 }
 
 func TestAFailureThatWaitsForSomethingIsNotHiddenForGood(t *testing.T) {
+	t.Parallel()
 	h, c, _, api := checkedJob(t, nil)
 	fails := overloads
 	fails.Waits = true
@@ -635,6 +658,7 @@ func TestAFailureThatWaitsForSomethingIsNotHiddenForGood(t *testing.T) {
 }
 
 func TestTheNextTaskIsHandedOverAtOnceAfterAHiddenFailure(t *testing.T) {
+	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
 	c.must(domain.GiveTask{Pane: api, Name: "next", Prompt: "and then this", From: 1})
 	c.done(api, "GET /x")
@@ -647,6 +671,7 @@ func TestTheNextTaskIsHandedOverAtOnceAfterAHiddenFailure(t *testing.T) {
 }
 
 func TestUnsentTextIsNotSentAlongWithWhatFloeSaysOfATask(t *testing.T) {
+	t.Parallel()
 	for name, begin := range map[string]func(*testing.T) (*harness, *testClient, domain.PaneID){
 		"a failed check": func(t *testing.T) (*harness, *testClient, domain.PaneID) {
 			h, c, checks, api := checkedJob(t, nil)

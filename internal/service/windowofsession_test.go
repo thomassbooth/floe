@@ -23,6 +23,7 @@ func movedToWork(t *testing.T) (*harness, *testClient, domain.Snapshot) {
 }
 
 func TestAWindowCommandForAnotherSessionIsRefused(t *testing.T) {
+	t.Parallel()
 	h, c, work := movedToWork(t)
 	script := h.connect()
 
@@ -80,6 +81,7 @@ func TestAWindowCommandForAnotherSessionIsRefused(t *testing.T) {
 }
 
 func TestAScriptReachesOnlyTheWindowItNames(t *testing.T) {
+	t.Parallel()
 	h, c, work := movedToWork(t)
 	c.apply(domain.SplitWindow{Dir: domain.Right})
 	c.layoutUntil(windows(2))

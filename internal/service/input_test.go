@@ -8,6 +8,7 @@ import (
 )
 
 func TestServiceSendsKeysToAChosenWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right}) // window 2 focused
@@ -26,6 +27,7 @@ func TestServiceSendsKeysToAChosenWindow(t *testing.T) {
 }
 
 func TestServiceSendsMouseEventsToAWindow(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right})
@@ -45,6 +47,7 @@ func TestServiceSendsMouseEventsToAWindow(t *testing.T) {
 }
 
 func TestServiceRoutesInputToFocusedPane(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Down})

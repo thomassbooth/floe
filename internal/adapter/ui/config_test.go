@@ -45,6 +45,7 @@ func (c *client) prefix(r rune) {
 }
 
 func TestAChangedKeyWorksAtOnce(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	km, errs := input.ParseConfig("bind v split-right\n", input.DefaultKeymap())
@@ -65,6 +66,7 @@ func TestAChangedKeyWorksAtOnce(t *testing.T) {
 }
 
 func TestAReloadKeepsArrangeMode(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	c.prefix('A')
@@ -79,6 +81,7 @@ func TestAReloadKeepsArrangeMode(t *testing.T) {
 }
 
 func TestABrokenFileIsReportedUntilFixed(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	broken := src.config
@@ -96,6 +99,7 @@ func TestABrokenFileIsReportedUntilFixed(t *testing.T) {
 }
 
 func TestAFixDoesNotClearOtherNotices(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	broken := src.config
@@ -122,6 +126,7 @@ func TestAnUnchangedReloadIsQuiet(t *testing.T) {
 }
 
 func TestAThemeSavedElsewhereIsTaken(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	src.config.Theme = "nord"
@@ -143,6 +148,7 @@ func TestAThemeSavedElsewhereIsTaken(t *testing.T) {
 }
 
 func TestAReloadChangesHowOftenTheScreenIsDrawn(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	src.config.FPS = 30
@@ -162,6 +168,7 @@ func midnight(t *testing.T, accent string) theme.Theme {
 }
 
 func TestTheThemePickerOffersCustomThemesAfterTheBuiltInOnes(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	src.config.Themes = []theme.Theme{midnight(t, "#7AA2F7")}
@@ -181,6 +188,7 @@ func TestTheThemePickerOffersCustomThemesAfterTheBuiltInOnes(t *testing.T) {
 }
 
 func TestACustomThemeOnScreenShowsItsEdits(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	src.config.Themes = []theme.Theme{midnight(t, "#7AA2F7")}
@@ -198,6 +206,7 @@ func TestACustomThemeOnScreenShowsItsEdits(t *testing.T) {
 }
 
 func TestASavedCustomThemeIsTakenOnceItIsFixed(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	src := withSource(c)
 	src.config.Theme = "midnight"

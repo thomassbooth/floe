@@ -103,6 +103,7 @@ func TestTheHooksOfCodexsServerReachTheRightWindow(t *testing.T) {
 	const one, two, three = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca", "01a2a3c4-4544-7f41-a9cb-909d50b597ff"
 	for _, startedIn := range []string{"1", ""} {
 		t.Run("started in "+startedIn, func(t *testing.T) {
+			t.Parallel()
 			tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 			tm.leaveWindow()
 			tm.waitPrompts(1)
@@ -233,6 +234,7 @@ func TestTheCommandsOfCodexsServerActOnTheirOwnWindow(t *testing.T) {
 	const one, two = "01a2a3c3-73e2-75e3-9aa0-2002c3d4e5f6", "01a2a3c3-83a4-78e3-8752-15b9d4f34bca"
 	for _, startedIn := range []string{"1", ""} {
 		t.Run("started in "+startedIn, func(t *testing.T) {
+			t.Parallel()
 			tm := startPlayer(t, "codex", "HOOKING "+plainPlayer, "ready")
 			tm.leaveWindow()
 			tm.waitPrompts(1)

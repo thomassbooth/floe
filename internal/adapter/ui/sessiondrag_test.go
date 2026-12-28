@@ -46,6 +46,7 @@ func (c *client) dropLine() int {
 }
 
 func TestTheSidebarFollowsTheServersOrder(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	c.list("ops", "work", "docs")
 	if ops, work, docs := c.headingRow("ops"), c.headingRow("work"), c.headingRow("docs"); ops > work || work > docs {
@@ -54,6 +55,7 @@ func TestTheSidebarFollowsTheServersOrder(t *testing.T) {
 }
 
 func TestDraggingASessionMovesIt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		drag, over string
 		want       domain.MoveSession
@@ -99,6 +101,7 @@ func TestDraggingASessionMovesIt(t *testing.T) {
 }
 
 func TestDroppingASessionWhereItIsDoesNothing(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	y := c.headingRow("docs")
 	c.press(3, y, 0)
@@ -113,6 +116,7 @@ func TestDroppingASessionWhereItIsDoesNothing(t *testing.T) {
 }
 
 func TestMotionWithinTheRowIsStillAClick(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	y := c.headingRow("ops")
 	c.press(3, y, 0)
@@ -128,6 +132,7 @@ func TestMotionWithinTheRowIsStillAClick(t *testing.T) {
 }
 
 func TestEscapeCancelsASessionDrag(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	c.press(3, c.headingRow("ops"), 0)
 	c.move(3, 1, 0)
@@ -145,6 +150,7 @@ func TestEscapeCancelsASessionDrag(t *testing.T) {
 }
 
 func TestDroppingAtTheBottomOfAFullSidebarGoesBeforeWhatDidNotFit(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 9)
 	// In ops no one asks, or it would be the last to go.
 	agents := around()
@@ -167,6 +173,7 @@ func TestDroppingAtTheBottomOfAFullSidebarGoesBeforeWhatDidNotFit(t *testing.T) 
 }
 
 func TestADragOutlivesItsSession(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	c.press(3, c.headingRow("ops"), 0)
 	c.move(3, 1, 0)
@@ -179,6 +186,7 @@ func TestADragOutlivesItsSession(t *testing.T) {
 }
 
 func TestTheSessionListKeepsItsSelectionWhenTheOrderChanges(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	c.m.overlay = newSwitcher(c.m.sessions) // on work, the current session
 	c.list("ops", "docs", "work")
@@ -195,6 +203,7 @@ func (c *client) clickRow(y int) {
 }
 
 func TestDoubleClickingASessionRenamesTheOneFirstClicked(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	y := c.headingRow("ops")
 	c.clickRow(y)
@@ -216,6 +225,7 @@ func TestDoubleClickingASessionRenamesTheOneFirstClicked(t *testing.T) {
 }
 
 func TestClicksOnTwoSessionsDoNotRename(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	c.clickRow(c.headingRow("docs"))
 	c.clickRow(c.headingRow("ops"))
@@ -225,6 +235,7 @@ func TestClicksOnTwoSessionsDoNotRename(t *testing.T) {
 }
 
 func TestAClickAfterADragDoesNotRename(t *testing.T) {
+	t.Parallel()
 	c := threeSessions(t, 40)
 	y := c.headingRow("docs")
 	c.press(3, y, 0)

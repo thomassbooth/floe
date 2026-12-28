@@ -114,6 +114,7 @@ func (c *client) sidebarText() []string {
 }
 
 func TestTheSidebarListsAgentsAndWhatTheyDo(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	// The plain shell in window 1 has no entry: the sidebar is for agents.
 	want := []string{
@@ -152,6 +153,7 @@ func (c *client) checkSidebarColors(height int) {
 }
 
 func TestTheSidebarTakesItsThemesSidebarColors(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	th, errs := theme.Parse("midnight", "base tokyo-night\nsidebar-bg #0B0C12\nsidebar-fg #DDDDDD\nsidebar-active-bg #1C1E2A\n")
 	if errs != nil {
@@ -171,6 +173,7 @@ func TestTheSidebarTakesItsThemesSidebarColors(t *testing.T) {
 }
 
 func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 5)
 	c.focus(4)
 	c.change(func(s *domain.Snapshot) { s.Windows[1].Agent.State = domain.AgentWorking }) // window 3 no longer asks
@@ -186,6 +189,7 @@ func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
 }
 
 func TestTheSidebarCutsLongTextShort(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	w := &snap.Windows[2] // the plain shell
@@ -207,6 +211,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 }
 
 func TestOnlyOneThatFailedHasALineToSayWhy(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
@@ -229,6 +234,7 @@ func TestOnlyOneThatFailedHasALineToSayWhy(t *testing.T) {
 }
 
 func TestASubagentAtWorkIsQuieterThanAgents(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	scr, th := c.screen(), c.m.theme
 	// Row 2 is the focused agent at work, and row 5 its working subagent.
@@ -244,6 +250,7 @@ func TestASubagentAtWorkIsQuieterThanAgents(t *testing.T) {
 }
 
 func TestOnlyWhoWaitsForTheUserHasAColoredName(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	th := c.m.theme
 	snap := c.m.layout
@@ -278,6 +285,7 @@ func TestOnlyWhoWaitsForTheUserHasAColoredName(t *testing.T) {
 }
 
 func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
@@ -301,6 +309,7 @@ func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
 }
 
 func TestASubagentsKindShowsOnlyWithoutADescription(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
@@ -314,6 +323,7 @@ func TestASubagentsKindShowsOnlyWithoutADescription(t *testing.T) {
 }
 
 func TestWindowsSitRightOfTheSidebar(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	if got := sent[domain.SetArea](c.backend); got[len(got)-1].Size != (domain.Size{W: 120 - sidebarSpace, H: 29}) {
 		t.Fatalf("area sent %v", got)
@@ -350,6 +360,7 @@ func TestWindowsSitRightOfTheSidebar(t *testing.T) {
 }
 
 func TestDragsTellTheServerWhereInItsArea(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	f := c.m.snap.Windows[3].Frame // window 2, at 44 in the server's area
 	c.press(f.X+5, f.Y, tea.ModCtrl)
@@ -370,6 +381,7 @@ func TestDragsTellTheServerWhereInItsArea(t *testing.T) {
 }
 
 func TestAClickOnTheSidebarFocusesThatWindow(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	// Row 7 is the minimized window 4, and row 4 a subagent of window 2.
 	c.press(10, 7, 0)
@@ -387,6 +399,7 @@ func TestAClickOnTheSidebarFocusesThatWindow(t *testing.T) {
 }
 
 func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	c.key(tea.Key{Code: 'b', Mod: tea.ModCtrl})
 	c.key(tea.Key{Code: 'b', Text: "b"})
@@ -410,6 +423,7 @@ func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
 }
 
 func TestANarrowScreenHidesTheSidebar(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, sidebarMinScreen-1, 30)
 	if c.m.sessionX != 0 {
 		t.Fatal("the sidebar shows on a narrow screen")
@@ -423,6 +437,7 @@ func TestANarrowScreenHidesTheSidebar(t *testing.T) {
 }
 
 func TestTheSidebarSettingAppliesWhenTheFileChanges(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	cfg := Config{Keymap: input.DefaultKeymap(), Sidebar: false}
 	c.m.configLoaded(configLoadedMsg{config: cfg})
@@ -447,6 +462,7 @@ func TestTheSidebarSettingAppliesWhenTheFileChanges(t *testing.T) {
 }
 
 func TestSidebarAgesTickOnlyWhenTheyChange(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	c.m.sidebarDue = time.Time{}
 	if cmd := c.m.tickSidebar(); cmd == nil {
@@ -472,6 +488,7 @@ func TestSidebarAgesTickOnlyWhenTheyChange(t *testing.T) {
 }
 
 func TestTheAgeOfASubagentThatAsksTicks(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	for i := range snap.Windows {
@@ -491,6 +508,7 @@ func TestTheAgeOfASubagentThatAsksTicks(t *testing.T) {
 }
 
 func TestAgentsAtWorkStandStill(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 20)
 	c.m.animate = true
 	c.change(func(s *domain.Snapshot) {
@@ -508,6 +526,7 @@ func TestAgentsAtWorkStandStill(t *testing.T) {
 }
 
 func TestAgeChange(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ ago, next time.Duration }{
 		{0, time.Minute}, {1500 * time.Millisecond, 58500 * time.Millisecond},
 		{90 * time.Second, 30 * time.Second}, {2 * time.Hour, time.Hour}, {50 * time.Hour, 22 * time.Hour},
@@ -523,6 +542,7 @@ func TestAgeChange(t *testing.T) {
 }
 
 func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 30)
 	if got := c.area(); got != (domain.Size{W: 120, H: 29}) {
 		t.Fatalf("area sent %v, want the whole screen", got)
@@ -540,6 +560,7 @@ func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
 }
 
 func TestTheSidebarComesWithTheFirstAgentAndGoesWithTheLast(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 30)
 	c.relayout(agentlessSession)
 
@@ -595,6 +616,7 @@ func TestTheSidebarComesWithTheFirstAgentAndGoesWithTheLast(t *testing.T) {
 }
 
 func TestTheSidebarComesOutWhenTheServerKeepsAnotherClientsArea(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 30)
 	c.relayout(agentlessSession)
 	// The server lays the session out for another, more recent client, so no
@@ -617,6 +639,7 @@ func TestTheSidebarComesOutWhenTheServerKeepsAnotherClientsArea(t *testing.T) {
 }
 
 func TestTheSidebarKeySaysWhenItWillShow(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 30)
 	c.show(withoutAgents(sidebarSession(120, 29)))
 	for range 2 {
@@ -650,6 +673,7 @@ func elsewhere() []domain.WindowInfo {
 }
 
 func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 30)
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
@@ -686,6 +710,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 }
 
 func TestSessionsWhereNoOneAsksGiveWayWhenTheSidebarIsFull(t *testing.T) {
+	t.Parallel()
 	c := sidebarClient(t, 120, 9)
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: elsewhere()}})
 	got := c.sidebarText()
@@ -697,6 +722,7 @@ func TestSessionsWhereNoOneAsksGiveWayWhenTheSidebarIsFull(t *testing.T) {
 }
 
 func TestAgentsInOtherSessionsBringTheSidebar(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 30)
 	c.relayout(agentlessSession)
 
@@ -723,6 +749,7 @@ func TestAgentsInOtherSessionsBringTheSidebar(t *testing.T) {
 }
 
 func TestTheSidebarLeavesNoHeadingWithoutItsAgentsAtAnyHeight(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		client func(t *testing.T, h int) *client
@@ -770,6 +797,7 @@ func around() []domain.WindowInfo {
 }
 
 func TestTheSidebarKeepsSessionsInTheOrderOfTheirNumbers(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 40)
 	c.relayout(inSession2)
 	c.relayout(inSession2)
@@ -800,6 +828,7 @@ func TestTheSidebarKeepsSessionsInTheOrderOfTheirNumbers(t *testing.T) {
 }
 
 func TestTheSidebarKeepsTheFocusedWindowInViewUnderItsHeading(t *testing.T) {
+	t.Parallel()
 	c := sidebarlessClient(t, 120, 8)
 	c.relayout(inSession2)
 	c.relayout(inSession2)

@@ -108,6 +108,7 @@ func (c *client) zoomOut() *zoomedOut {
 }
 
 func TestZoomedOutShowsEveryAgentAndItsSubagents(t *testing.T) {
+	t.Parallel()
 	f, _ := zoomFleet(t, 160, 45)
 	f.zoomOut()
 	want := `
@@ -142,6 +143,7 @@ func TestZoomedOutShowsEveryAgentAndItsSubagents(t *testing.T) {
 }
 
 func TestZoomedOutFitsNarrowScreens(t *testing.T) {
+	t.Parallel()
 	f, _ := zoomFleet(t, 40, 20)
 	f.zoomOut()
 	want := `
@@ -204,6 +206,7 @@ func TestZoomedOutColors(t *testing.T) {
 }
 
 func TestZoomedOutAlwaysShowsTheChosenAgentAndCountsTheRest(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{0, 1, 40} {
 		for _, w := range []int{minOverlayWidth, 13, 40, 71, 72, 110, 300} {
 			for _, h := range []int{1, 2, 3, 4, 9, 10, 20, 45, 90} {
@@ -248,6 +251,7 @@ func TestZoomedOutAlwaysShowsTheChosenAgentAndCountsTheRest(t *testing.T) {
 }
 
 func TestZoomedOutCountsSubagentsWithoutRoom(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	busy := working
 	for i := range 8 {
@@ -264,6 +268,7 @@ func TestZoomedOutCountsSubagentsWithoutRoom(t *testing.T) {
 }
 
 func TestZoomingOutAndBackChangesNothing(t *testing.T) {
+	t.Parallel()
 	f, b := zoomFleet(t, 120, 30)
 	before := f.client.text()
 	f.backend.applied, b.applied = nil, nil
@@ -288,6 +293,7 @@ func TestZoomingOutAndBackChangesNothing(t *testing.T) {
 }
 
 func TestAClickWhileZoomedOut(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		text string
 		here bool
@@ -324,6 +330,7 @@ func TestAClickWhileZoomedOut(t *testing.T) {
 }
 
 func TestTheChosenAgentStaysChosenWhileZoomedOut(t *testing.T) {
+	t.Parallel()
 	c := zoomCrowd(t, 100, 30, 5)
 	o := c.zoomOut()
 	c.typed("kkkkkjj")
@@ -344,6 +351,7 @@ func TestTheChosenAgentStaysChosenWhileZoomedOut(t *testing.T) {
 }
 
 func TestZoomedOutFollowsMachinesThatAreNotOnTheScreen(t *testing.T) {
+	t.Parallel()
 	f, b := zoomFleet(t, 120, 30)
 	f.m.sidebar = false
 	changed := domain.AgentsChanged{Agents: []domain.WindowInfo{named("renamed", agentIn(1, "api", 1, 1, ago(working, time.Minute)))}}
@@ -359,6 +367,7 @@ func TestZoomedOutFollowsMachinesThatAreNotOnTheScreen(t *testing.T) {
 }
 
 func TestZoomedOutNamesTheMachinesThatAreAway(t *testing.T) {
+	t.Parallel()
 	names := []string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"}
 	f := sized(t, 100, 45, names...)
 	f.set("beta", MachineNeedsLogin, nil)

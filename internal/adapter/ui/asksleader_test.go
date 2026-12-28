@@ -12,6 +12,7 @@ import (
 )
 
 func TestAnAgentThatAsksItsLeaderShowsAsAtWork(t *testing.T) {
+	t.Parallel()
 	c, _ := taskDay(t, 160, 40)
 	before := c.sidebarText()
 	list := slices.Clone(c.m.agents)
@@ -32,6 +33,7 @@ func TestAnAgentThatAsksItsLeaderShowsAsAtWork(t *testing.T) {
 }
 
 func TestTheSheetHasWhatShowsAsAsking(t *testing.T) {
+	t.Parallel()
 	led, left := choice("a", "Which first?", "The test", "The docs"), choice("b", "Which limit?", "Per key")
 	led.AsksLeader, left.Hushed = true, true
 	c, now := sheet(t, 120, 30, led, left, choice("c", "Which name?", "floe"))
@@ -47,6 +49,7 @@ func TestTheSheetHasWhatShowsAsAsking(t *testing.T) {
 }
 
 func TestAHushedQuestionShowsWithoutAnAlert(t *testing.T) {
+	t.Parallel()
 	c, _ := taskDay(t, 160, 40)
 	list := slices.Clone(c.m.agents)
 	show := func(a domain.Agent) {

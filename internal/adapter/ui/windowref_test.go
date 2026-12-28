@@ -48,6 +48,7 @@ func (c *client) renaming() *prompt {
 }
 
 func TestARenamePromptNamesTheWindowOfItsSession(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.renaming()
 	// Anything else about the window may change under the prompt.
@@ -61,6 +62,7 @@ func TestARenamePromptNamesTheWindowOfItsSession(t *testing.T) {
 }
 
 func TestARenamePromptClosesWithItsWindow(t *testing.T) {
+	t.Parallel()
 	for name, gone := range map[string]func(*client){
 		"another session is shown": func(c *client) { c.show(otherSession()) },
 		"the window closes":        (*client).closeWindow,
@@ -86,6 +88,7 @@ func TestARenamePromptClosesWithItsWindow(t *testing.T) {
 }
 
 func TestARenamePromptForASessionOutlastsASwitch(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.prefix('$')
 	c.show(otherSession())
@@ -98,6 +101,7 @@ func TestARenamePromptForASessionOutlastsASwitch(t *testing.T) {
 }
 
 func TestADragEndsWithItsWindow(t *testing.T) {
+	t.Parallel()
 	for name, gone := range map[string]func(*client){
 		"another session is shown": func(c *client) { c.show(otherSession()) },
 		"the window closes":        (*client).closeWindow,
@@ -126,6 +130,7 @@ func TestADragEndsWithItsWindow(t *testing.T) {
 }
 
 func TestADragGoesOnWhileItsWindowMoves(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.press(20, 5, tea.ModCtrl)
 	c.move(30, 8, tea.ModCtrl)
@@ -140,6 +145,7 @@ func TestADragGoesOnWhileItsWindowMoves(t *testing.T) {
 }
 
 func TestAProgramsMouseEndsWithItsWindow(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.backend.states[1] = domain.PaneState{Mouse: domain.MouseReportDrags}
 	c.backend.states[7] = domain.PaneState{Mouse: domain.MouseReportDrags}
@@ -157,6 +163,7 @@ func TestAProgramsMouseEndsWithItsWindow(t *testing.T) {
 }
 
 func TestASelectionEndsWithItsWindow(t *testing.T) {
+	t.Parallel()
 	c := newClient(t)
 	c.backend.states[7] = domain.PaneState{}
 	c.press(20, 8, 0)
@@ -172,6 +179,7 @@ func TestASelectionEndsWithItsWindow(t *testing.T) {
 }
 
 func TestAFailureForAWindowThatIsGoneIsNoNews(t *testing.T) {
+	t.Parallel()
 	failed := func(c *client, cmd domain.Command) string {
 		c.m.notice = ""
 		c.send(eventMsg{event: domain.CommandFailed{Command: cmd, Err: errors.New("unknown window")}})

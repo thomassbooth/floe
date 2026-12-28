@@ -12,6 +12,7 @@ import (
 // Some harnesses tell of their turns but not of what they ask, and few have
 // rules for their screens that are sure.
 func TestAQuestionThatOnlyAnUnsureScreenShowsIsShown(t *testing.T) {
+	t.Parallel()
 	for name, tell := range map[string]func(a *paneAgent, h *harness){
 		"by its events": func(a *paneAgent, _ *harness) { a.says(observed.PromptTaken{}) },
 		"by its states": func(_ *paneAgent, h *harness) { h.agentIs(1, domain.AgentWorking, "") },
@@ -48,6 +49,7 @@ func (r *reconciled) open() int {
 }
 
 func TestAnUnsureScreenAddsNoQuestionToOneThatIsReported(t *testing.T) {
+	t.Parallel()
 	const working, blocked = domain.AgentWorking, domain.AgentBlocked
 	r := startReconciled(t)
 	a := robot(10)

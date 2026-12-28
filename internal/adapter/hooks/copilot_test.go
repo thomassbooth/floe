@@ -31,6 +31,7 @@ const (
 )
 
 func TestWhatCopilotSaysShowsWhatItDoes(t *testing.T) {
+	t.Parallel()
 	const idle, working = "idle turn 1", "working turn 1"
 	for name, c := range map[string]struct{ hooks, want []string }{
 		"a tool that needs permission": {
@@ -71,6 +72,7 @@ func TestWhatCopilotSaysShowsWhatItDoes(t *testing.T) {
 }
 
 func TestWhatCopilotSaysOfAFailure(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		copilotError: "Overloaded",
 		strings.Replace(copilotError, `{"message":"Overloaded","name":"APIError"}`, `"Overloaded"`, 1): "Overloaded",
@@ -89,6 +91,7 @@ func TestWhatCopilotSaysOfAFailure(t *testing.T) {
 }
 
 func TestCopilotSaysNoMoreThanIsSo(t *testing.T) {
+	t.Parallel()
 	saysNothing(t, copilot,
 		"{}",
 		// It runs whether or not someone is asked.
@@ -102,6 +105,7 @@ func TestCopilotSaysNoMoreThanIsSo(t *testing.T) {
 // A permission prompt names no one, so it is held for the lead, and a call of a
 // subagent's must not settle what may be the lead's.
 func TestACopilotSubagentsCallsAreItsOwn(t *testing.T) {
+	t.Parallel()
 	nested := strings.Replace(copilotGenTool, `"agent_id":"g1"`, `"agent_id":"g2","parent_agent_id":"g1"`, 1)
 	r, err := readCopilot([]byte(nested))
 	if err != nil || len(r.Observations) != 2 || r.Dir != "" {
@@ -119,6 +123,7 @@ func TestACopilotSubagentsCallsAreItsOwn(t *testing.T) {
 
 // Older versions do not say that a hook is a subagent's, but name its session.
 func TestATurnOfCopilotsSurvivesASubagentsHooks(t *testing.T) {
+	t.Parallel()
 	old := strings.Replace(copilotSubTool, `"agent_id":"k1","agent_type":"explore",`, "", 1)
 	wantFollows(t, copilot, []string{copilotPrompt, old, copilotStop}, "working turn 1", "idle turn 1")
 }
@@ -187,6 +192,7 @@ const (
 )
 
 func TestACopilotSubagentInTheBackgroundOutlivesTheTurn(t *testing.T) {
+	t.Parallel()
 	const child = ", Survey the tests "
 	wantFollows(t, copilot,
 		[]string{copilotPrompt, copilotBackground, copilotStarted, copilotSubStart, copilotStop, copilotSubStop},
@@ -196,6 +202,7 @@ func TestACopilotSubagentInTheBackgroundOutlivesTheTurn(t *testing.T) {
 // The general-purpose subagent runs no SubagentStop, so only the notification
 // tells that one in the background is done.
 func TestACopilotNotificationEndsTheSubagentItNames(t *testing.T) {
+	t.Parallel()
 	const child = ", Fix the tests "
 	background := strings.Replace(copilotGeneral, `"sync"`, `"background"`, 1)
 	for name, kind := range map[string]string{"done": "agent_completed", "idle": "agent_idle"} {
@@ -210,6 +217,7 @@ func TestACopilotNotificationEndsTheSubagentItNames(t *testing.T) {
 }
 
 func TestACopilotSubagentWithoutHooksOfItsOwnShowsByItsCalls(t *testing.T) {
+	t.Parallel()
 	const child = ", Fix the tests "
 	wantFollows(t, copilot,
 		[]string{copilotPrompt, copilotGeneral, copilotGenTool, copilotGenDone, copilotStop},

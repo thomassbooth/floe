@@ -20,6 +20,7 @@ const (
 )
 
 func TestKimiCallsThatMayAsk(t *testing.T) {
+	t.Parallel()
 	run := func(note string) *domain.ToolCall {
 		return &domain.ToolCall{ID: "call_1", Action: domain.CallRun, Dir: "/srv/repo", New: "./mark.sh bg", About: "In the background", Note: note}
 	}

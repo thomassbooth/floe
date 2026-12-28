@@ -27,6 +27,7 @@ func brief(happened []Happening) []string {
 }
 
 func TestWhatHappensSaysWhenAndToWhom(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "t1", observed.PromptTaken{})
@@ -47,6 +48,7 @@ func TestWhatHappensSaysWhenAndToWhom(t *testing.T) {
 }
 
 func TestATurnWhoseEndCameFirstHappenedInOrder(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	r := robot(1, "c1")
 	f.see(r, 1, "", observed.Began{})
@@ -61,6 +63,7 @@ func TestATurnWhoseEndCameFirstHappenedInOrder(t *testing.T) {
 }
 
 func TestTheEndOfATurnSaysWhatTheAgentSaid(t *testing.T) {
+	t.Parallel()
 	says := observed.TurnEnded{How: agent.Completed, Said: "Two."}
 	for name, run := range map[string]func(*fixture, observed.Origin) []Happening{
 		"as it ends": func(f *fixture, r observed.Origin) []Happening {
@@ -93,6 +96,7 @@ func TestTheEndOfATurnSaysWhatTheAgentSaid(t *testing.T) {
 }
 
 func TestAChildThatMovesKeepsItsTurn(t *testing.T) {
+	t.Parallel()
 	f, r := lineage(t)
 	b := childOf(r, "b")
 	f.see(b, 3, "", observed.Began{Kind: "explorer"})
@@ -108,6 +112,7 @@ func TestAChildThatMovesKeepsItsTurn(t *testing.T) {
 }
 
 func TestAnAgentTakenForANewOneIsStillToldApartAsItGoes(t *testing.T) {
+	t.Parallel()
 	f := start(t)
 	f.see(robot(1, "c1"), 1, "t1", observed.PromptTaken{})
 	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})

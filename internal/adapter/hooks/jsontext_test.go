@@ -35,6 +35,7 @@ var settingsTexts = map[string]string{
 }
 
 func TestSettingsKeepEveryByteThatIsNotFloes(t *testing.T) {
+	t.Parallel()
 	const command = `[ -z "$FLOE_PANE" ] || floe agent report --hook`
 	for name, text := range settingsTexts {
 		for kind, f := range map[string]hookFile{
@@ -59,6 +60,7 @@ func TestSettingsKeepEveryByteThatIsNotFloes(t *testing.T) {
 }
 
 func TestSettingsGetHooksThatFitTheirLayout(t *testing.T) {
+	t.Parallel()
 	f := hookFile{events: []string{"Stop"}, command: "floe agent report --hook $FLOE_PANE"}
 	got, err := f.add([]byte("{\n\t\"a\": 1, // one\n\t\"b\": 2 // two\n}\n"), nil)
 	want := `{
@@ -85,6 +87,7 @@ func TestSettingsGetHooksThatFitTheirLayout(t *testing.T) {
 }
 
 func TestTakingHooksOutLeavesTheUsersAround(t *testing.T) {
+	t.Parallel()
 	const ours = `{"type": "command", "command": "floe agent report --hook $FLOE_PANE"}`
 	f := hookFile{events: []string{"Stop"}, command: "x"}
 	for in, want := range map[string]string{

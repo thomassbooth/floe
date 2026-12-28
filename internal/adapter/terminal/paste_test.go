@@ -12,6 +12,7 @@ import (
 // mark for keys typed by hand. Text that holds the mark, as a web page handed
 // to an agent may, would have the rest of itself typed: into a shell, run.
 func TestPastedTextCannotEndThePasteItself(t *testing.T) {
+	t.Parallel()
 	const end = "\x1b[201~"
 	for name, text := range map[string]string{
 		"the mark":                  "one" + end + "two",

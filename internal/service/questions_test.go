@@ -61,6 +61,7 @@ func (c *testClient) statusIs(want string) {
 }
 
 func TestALeaderIsToldOnceOfEachQuestion(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	h.works(1)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
@@ -83,6 +84,7 @@ func TestALeaderIsToldOnceOfEachQuestion(t *testing.T) {
 }
 
 func TestAQuestionAnsweredMeanwhileIsNotTold(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	h.works(1)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
@@ -99,6 +101,7 @@ func TestAQuestionAnsweredMeanwhileIsNotTold(t *testing.T) {
 }
 
 func TestOnlyWhatIsSurelyNoPermissionIsForAnAgent(t *testing.T) {
+	t.Parallel()
 	permission := pickOne("Run rm?")
 	permission.Kind = domain.QuestionPermission
 	for name, ask := range map[string]func(*harness){
@@ -129,6 +132,7 @@ func TestOnlyWhatIsSurelyNoPermissionIsForAnAgent(t *testing.T) {
 }
 
 func TestAQuestionThatFloeCannotReadIsTheUsers(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	h.agents[2].says(observed.Asked{Request: "r1", Kind: agent.Input, Text: "Which format?"})
 	c.agentUntil(2, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
@@ -138,6 +142,7 @@ func TestAQuestionThatFloeCannotReadIsTheUsers(t *testing.T) {
 }
 
 func TestAQuestionIsNotLostWithItsLeader(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*harness, *testClient) {
 		h, c := atWork(t)
 		h.asks(2, "r1", agent.Input, pickOne("Which format?"))
@@ -171,6 +176,7 @@ func TestAQuestionIsNotLostWithItsLeader(t *testing.T) {
 }
 
 func TestALeaderThatWaitsIsAskedAtOnce(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	h.works(1)
 	reply := c.c.Request(domain.ShowTask{Name: "api", Wait: true, From: 1})
@@ -193,6 +199,7 @@ func TestALeaderThatWaitsIsAskedAtOnce(t *testing.T) {
 }
 
 func TestAHelperWithoutATaskAsksTheUser(t *testing.T) {
+	t.Parallel()
 	h, c := atWork(t)
 	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "ok"})
 	h.rests(2)
@@ -202,6 +209,7 @@ func TestAHelperWithoutATaskAsksTheUser(t *testing.T) {
 }
 
 func TestWhatTheUsersAgentAsksIsTheUsers(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
 	h.types(2, 1, "build it")
@@ -214,6 +222,7 @@ func TestWhatTheUsersAgentAsksIsTheUsers(t *testing.T) {
 }
 
 func TestOneThatLeadsBelowAnotherIsAskedByItsOwnAgents(t *testing.T) {
+	t.Parallel()
 	h, c := crew(t)
 	viewer := h.open()
 	viewer.apply(domain.SplitWindow{Dir: domain.Down})
@@ -249,6 +258,7 @@ func TestOneThatLeadsBelowAnotherIsAskedByItsOwnAgents(t *testing.T) {
 }
 
 func TestAQuestionIsTheUsersWhileFloeCannotReachItsLeader(t *testing.T) {
+	t.Parallel()
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	c := h.connect()
