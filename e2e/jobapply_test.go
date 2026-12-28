@@ -182,8 +182,9 @@ done
 	if r := tm.floe("", "job", "apply", file); r.code != 0 || !strings.Contains(r.stdout, "Leader: csv-export (1:2)\n") {
 		t.Fatalf("apply: %+v", r)
 	}
-	tm.mustFloe("wait-output", "-t", "1:2", "--match", "is updated: added button, api.", "--timeout", "15s")
-	tm.mustFloe("wait-output", "-t", "1:2", "--match", "are done, 2 of 2.", "--timeout", "19s")
+	// What it is told next can have moved either off its screen by the time that floe looks.
+	tm.mustFloe("wait-output", "-t", "1:2", "--scrollback", "--match", "is updated: added button, api.", "--timeout", "15s")
+	tm.mustFloe("wait-output", "-t", "1:2", "--scrollback", "--match", "are done, 2 of 2.", "--timeout", "19s")
 	if out := tm.mustFloe("job", "list"); !regexp.MustCompile(`(?m)^csv-export +csv-export +1:2 +2 of 2 +done`).MatchString(out) || strings.Count(out, "\n") != 2 {
 		t.Errorf("list:\n%s", out)
 	}
