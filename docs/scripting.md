@@ -98,7 +98,8 @@ branch, `description`, what it says it is doing, and `subagents`, oldest
 first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the
 `message` it is blocked on. An agent whose last turn failed has the `status`
-`failed` and the reason as its `message`. Its `state` is `idle`, as it can take
+`failed` and the reason as its `message`. One that rests while floe
+[checks its task](jobs.md#checks) has the `status` `working` and the `message` `checking`. Its `state` is `idle`, as it can take
 another prompt, with `failed` set to true, which a subagent can have too. Where the
 agent tells floe what kind of failure it was, `failure` is `passing` (it is
 overloaded, or the network is down), `limited` (a usage limit is used up, until the
@@ -167,6 +168,7 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 - If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
   `checking` until it passes. If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
   If the file says [what the task may change](jobs.md#what-a-task-may-change), floe looks at that first, and the task is `checking` then too.
+  Its agent has the status `working` all the while, with `checking` as its message, and `floe agent wait` waits until that is over.
 - A task of a job with a name whose agent's turn failed can be `retrying`: floe [asks the agent to go on](jobs.md#turns-that-fail)
   after a while. With `--json`, `retry_at` says when and `turn_failure` why. Its agent
   has the status `working` until then, and `failed` only once the task has stopped.

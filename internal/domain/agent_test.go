@@ -66,6 +66,14 @@ func TestAgentMessagesAreKeptOnlyWhileBlockedAndCleaned(t *testing.T) {
 	if w, _ = sess.WindowForPane(1); w.Agent.Message != "" {
 		t.Fatalf("a working agent keeps no message: %q", w.Agent.Message)
 	}
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking, Checked: true, Message: "ignored"}, t0, false)
+	if w, _ = sess.WindowForPane(1); w.Agent.Message != "checking" {
+		t.Fatalf("one whose task is checked says %q", w.Agent.Message)
+	}
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentIdle, Checked: true}, t0, false)
+	if w, _ = sess.WindowForPane(1); w.Agent.Checked || w.Agent.Message != "" {
+		t.Fatalf("only one that shows as at work is checked: %+v", w.Agent)
+	}
 	sess.SetAgent(1, Agent{}, t0, false)
 	if w, _ = sess.WindowForPane(1); !w.Agent.Equal(Agent{}) {
 		t.Fatalf("an agent that exited should be forgotten: %+v", w.Agent)

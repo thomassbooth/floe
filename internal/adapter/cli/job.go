@@ -53,7 +53,8 @@ Commands:
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one. It is checking
         while the job's check runs, failed if that did not pass, and retrying
-        while floe waits to have the agent of a task go on after a failed turn
+        while floe waits to have the agent of a task go on after a failed turn.
+        While floe checks a task, its agent shows as at work everywhere
   show JOB [--json]
         print a job: its goal, its leader, what is settled, its criteria
         with how the check of each went, who set those, and its tasks.

@@ -995,6 +995,13 @@ the end of a turn said, so it holds for any harness.
   work, before anything is published, so the sidebar, notifications, the list of what happened and scripts all agree. Only
   `jobService.mind` goes by the agent as it is (`actual`). If that changes what shows, `mindTasks` looks at the jobs again, as
   the agent's next task can be waiting for it.
+- The same hold (`heldRest`) keeps an agent at work that rests after it said that its task is done, while the task is
+  `TaskChecking`, `Scoping` or not, and then until it has heard of a failure (`Untold`): `Jobs.Awaited` names those panes.
+  It begins once the agent rests and ends with its next turn, or as soon as it shows as anything but at rest, for one that
+  does not tell its turns apart, or when the task is over. So the agent is never seen to be done between a check that
+  failed and what floe types of it, and calls the user once, when the task is done or has stopped. `Agent.Checked` is set
+  while floe is still looking, and `Session.SetAgent` then has `Agent.Message` say `checking`, the word of the task's state,
+  which is all that the clients show of it: no row of the sidebar has room for it. The leader is not held.
 - A retry is due by the time of day, and `jobService` looks every minute, as Go's timers can stand still while the machine
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag

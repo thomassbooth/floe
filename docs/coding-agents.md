@@ -186,7 +186,9 @@ What you see:
   title.
 - `✓` marks an agent that finished while you were not looking, until you
   look. `•` marks one at work. These marks are in the sidebar, or on the tabs of
-  windows when there is no sidebar.
+  windows when there is no sidebar. An agent that has said that its task of a
+  [job](jobs.md#checks) is done is at work until floe has checked that, and calls
+  you only then.
 - `~` marks an agent that went quiet after some work while you were not
   looking, until you look. It is done or waiting for an answer: floe cannot
   tell which, so it never says "done" of it and types no prompt into it.

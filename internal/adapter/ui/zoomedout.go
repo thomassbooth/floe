@@ -506,8 +506,9 @@ func zoomSaysWidth(width int, cols zoomColumns) int {
 	return max(width-zoomText-1, 1)
 }
 
-// zoomAsks is what a blocked agent asks, why one failed, or what floe makes of a
-// quiet one. The others have only their own words on what they do.
+// zoomAsks is what a blocked agent asks, why one failed, what floe makes of a
+// quiet one, or what it does for one at work. The others have only their own words on
+// what they do.
 func (m Model) zoomAsks(a domain.Agent, base lipgloss.Style, width int) []string {
 	warn := base.Foreground(m.theme.Warn)
 	switch {
@@ -530,6 +531,8 @@ func (m Model) zoomAsks(a domain.Agent, base lipgloss.Style, width int) []string
 		return zoomWrap(a.Message, base.Foreground(m.theme.Error), width, zoomAsks)
 	case a.State == domain.AgentQuiet && a.Unseen:
 		return zoomWrap("Went quiet: it is done, or waiting for an answer", base.Foreground(m.theme.BarDim), width, zoomAsks)
+	case a.Message != "":
+		return zoomWrap(a.Message, base.Foreground(m.theme.Accent), width, zoomAsks)
 	}
 	return nil
 }
