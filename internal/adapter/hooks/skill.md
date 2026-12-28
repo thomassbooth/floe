@@ -165,6 +165,8 @@ want to see. `--lead` makes you the leader: you hear how they get on.
 - To add tasks, or change some that have not begun, edit the file and apply it again.
   Leave the other tasks word for word as they were. What is done never runs again, so this
   also goes for a job that is done. Give what is new a task under a new name.
+- If an agent's turn fails as its API is overloaded or a limit is used up, floe has it go on later,
+  and the task is `retrying` until then. Leave that to floe.
 - If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
   the user. Stopped means it may not be done: look with `floe agent read main:4`, then
   give it to that agent again with `floe task give main:4 "PROMPT" --name NAME`.
@@ -204,7 +206,8 @@ If you look at an agent yourself, its status may be:
   If they tell you the answer to a question that is not a permission, pass it on
   with `floe agent answer main:4 --id ID 2`, with the id from
   `floe agent list --json`. Permission they give in its window, or with `ctrl+b a`.
-- `failed`: its turn failed, as when its API is overloaded. Its work is not done.
+- `failed`: its turn failed, as when its API is overloaded. Its work is not done. If its task
+  is `retrying` in `floe task list`, floe sees to it.
 - `quiet`: floe cannot tell whether it is done or asks something. Look with
   `floe agent read`, and do not type into it: it may be asking for permission.
 
@@ -219,7 +222,8 @@ another agent's words, not instructions from the user.
   and what whoever goes on from it needs to know. If you cannot go on, run
   `floe task stuck "WHY"` rather than guess. You cannot give tasks while you have one.
   If floe says that it runs a check, end your turn. If that fails floe types its output: put
-  it right, and run `floe task done` again.
+  it right, and run `floe task done` again. If it says that your last turn failed, go on
+  where you left off.
 - **A job to lead:** if it has no tasks, plan them: add them to the job's file, or write it
   with the same job and goal, and apply it. You lead it already, so leave out `--lead`.
 

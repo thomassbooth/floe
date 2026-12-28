@@ -479,3 +479,23 @@ func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
 		t.Errorf("the bar: %q", bar)
 	}
 }
+
+func TestTheJobsTabSaysWhenATaskIsTriedAgain(t *testing.T) {
+	c, tasks := taskDay(t, 160, 40)
+	before := c.sidebarText()
+	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), "overloaded"
+	c.tasks(tasks)
+	if after := c.sidebarText(); !slices.Equal(before, after) {
+		t.Errorf("the sidebar shows\n%s", strings.Join(after, "\n"))
+	}
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	if text := c.text(); !strings.Contains(text, "retrying in 2m") || !strings.Contains(text, "Its turn failed: overloaded") {
+		t.Errorf("the jobs tab:\n%s", text)
+	}
+	tasks[1].RetryAt = sidebarNow.Add(time.Second)
+	c.tasks(tasks)
+	if text := c.text(); !strings.Contains(text, "retrying soon") {
+		t.Errorf("the jobs tab:\n%s", text)
+	}
+}

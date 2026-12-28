@@ -100,10 +100,10 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 	}
 	js.checked(red)
 	got := js.named("api")
-	if got.State != TaskStopped || got.Report != "its check failed 3 times, the last time with exit code 1" {
+	if got.State != TaskStopped || got.Report != "it was tried 3 times, and the last time its check failed, with exit code 1" {
 		t.Fatalf("got %+v", got)
 	}
-	if told := js.Tidings(js.News(lead.Pane), nil); !strings.Contains(told, "stopped, and may not be done: its check failed 3 times") || !strings.Contains(told, "> FAIL: TestCSV") {
+	if told := js.Tidings(js.News(lead.Pane), nil); !strings.Contains(told, "stopped, and may not be done: it was tried 3 times") || !strings.Contains(told, "> FAIL: TestCSV") {
 		t.Errorf("its leader is told:\n%s", told)
 	}
 	// Helped by someone, it can still be done.

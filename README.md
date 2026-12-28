@@ -104,6 +104,7 @@ floe job apply export.yaml
 ```
 
 A `check` has to pass before a task is done: if it fails, its agent gets the output and goes on.
+An agent whose API is overloaded, or that hits a usage limit, is asked to go on once that has passed.
 With `leader: claude` in place of the tasks, floe opens that agent and it plans them.
 [Job files](docs/jobs.md) has the rest, and tasks can be given
 [one by one](docs/scripting.md#jobs-and-tasks) too.

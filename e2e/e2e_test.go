@@ -43,7 +43,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	binary = filepath.Join(dir, "floe")
-	build := exec.Command("go", "build", "-o", binary, "../cmd/floe")
+	// The tag has it wait half a second where it would wait 30 to try a task again.
+	build := exec.Command("go", "build", "-tags", "hastyretry", "-o", binary, "../cmd/floe")
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		panic(err)

@@ -166,6 +166,8 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   older one that was stuck or stopped, name it: `floe task done --task api "On 8080"`.
 - If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
   `checking` until it passes. If it fails, floe tells the agent, which goes on. Tasks given by hand have none.
+- A task from a job file whose agent's turn failed can be `retrying`: floe [asks the agent to go on](jobs.md#turns-that-fail)
+  after a while. With `--json`, `retry_at` says when and `turn_failure` why. Tasks given by hand stop.
 - One that comes to rest with its task open is reminded of it once. If it rests
   again, or its turn fails, it exits or its window closes, the task has
   `stopped`: floe cannot tell whether it is done. A task goes on while its agent

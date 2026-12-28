@@ -128,7 +128,7 @@ func (j Job) Ended() bool {
 // Status sums up the tasks in the word for the one that most needs someone, or is
 // "checking" or "failed" for the job's own check.
 func (j Job) Status() string {
-	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", "working", "checking", "waiting"} {
+	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", "retrying", "working", "checking", "waiting"} {
 		if slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Status() == status }) {
 			return status
 		}
@@ -262,7 +262,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 
 func (t *Task) to(state TaskState, report string, now time.Time) {
 	t.State, t.Report, t.Since = state, report, now
-	t.Heard, t.Reminded, t.Untold, t.CheckID = false, false, false, 0
+	t.Heard, t.Reminded, t.Untold, t.CheckID, t.RetryAt = false, false, false, 0, time.Time{}
 }
 
 // Give adds a task from giver that is still to be handed to its agent. after names the
@@ -566,8 +566,11 @@ func (js *Jobs) Remind(id TaskID) {
 // Stop ends a task without its agent having said that it is done.
 func (js *Jobs) Stop(id TaskID, why string, now time.Time) {
 	if t := js.at(id); t != nil && t.State != TaskDone && t.State != TaskStopped {
-		if t.Failure.Failed() {
-			why += ". Before that, " + t.checkFailed()
+		switch {
+		case t.FailedTurns > 0:
+			why = sentence(why) + "Before that, " + t.tried(turnFailed(t.TurnFailure))
+		case t.Failure.Failed():
+			why = sentence(why) + "Before that, " + t.tried(t.Failure.said())
 		}
 		t.to(TaskStopped, CleanAnswer(why), now)
 	}
@@ -592,6 +595,7 @@ func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string,
 	}
 	js.regroup(own)
 	t := js.at(own.ID)
+	t.FailedTurns, t.TurnFailure = 0, ""
 	if state == TaskDone && t.Check != "" {
 		t.to(TaskChecking, report, now)
 		t.CheckID = js.newCheck()

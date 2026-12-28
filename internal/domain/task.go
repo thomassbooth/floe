@@ -72,8 +72,16 @@ type Task struct {
 	Retry Retry
 	// CheckID is the run of Check that a task that is checked waits for.
 	CheckID CheckID
-	// Tries counts how often the task was tried and failed, which Retry limits.
+	// Tries counts how often the task was tried and failed, by its check or as its
+	// agent's turn failed, which Retry limits.
 	Tries int
+	// FailedTurns counts the turns of its agent that failed since the last that did not,
+	// and TurnFailure is why the last of them did, or "".
+	FailedTurns int
+	TurnFailure string
+	// RetryAt is when floe asks its agent to go on after a turn that failed, or zero. The
+	// task is TaskWorking until then.
+	RetryAt time.Time
 	// Failure is how the check last failed, if it has not passed since.
 	Failure CheckFailure
 	// Untold is set until the agent of a task that it works on again knows of Failure.
@@ -128,13 +136,15 @@ func (t Task) WaitsFor(all []Task) []Task {
 	return out
 }
 
-// Status is State for people, or "needs you" or "quiet".
+// Status is State for people, or "needs you", "quiet" or "retrying".
 func (t Task) Status() string {
 	switch {
 	case t.NeedsYou:
 		return "needs you"
 	case t.Quiet:
 		return "quiet"
+	case t.Retrying():
+		return "retrying"
 	}
 	return t.State.String()
 }
