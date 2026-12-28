@@ -81,6 +81,9 @@ the goal is met. There is one only if you say so:
 - `floe job apply FILE --lead`, run by an agent, makes that agent the leader. No other is
   opened then, whatever the file says.
 
+An agent that is done with a task sends you no [notification](coding-agents.md) if it has a leader: that hears of it, and calls
+you as it comes to rest itself. The sidebar still marks the agent as done.
+
 An agent leads one job at a time. While that is open it adds what serves the same goal to that
 job's file, and for another goal applies a file with a `leader:`, without `--lead`. That
 leader works for nobody: it is not below the agent that applied the file. Once all tasks of its job are

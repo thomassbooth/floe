@@ -930,6 +930,8 @@ the end of a turn said, so it holds for any harness.
   (`Agent.AsksLeader`). The agent stays `AgentBlocked`, so nothing is typed into its dialog. `Agent.ForUser` is
   what the user sees at a glance instead. `agentService.asked` says whether it is surely a choice, both here and
   for whether an agent may answer it.
+- An agent that comes to rest with its task done is `Hushed` too, by `questionService.hush`, if it has a leader. That
+  hears of the task, and calls the user as it rests itself. One that is stuck, or that rests without a word, calls as ever.
 - One that its leader left unanswered, or that was asked longer than `questionPatience` ago, loses that mark but is `Hushed`:
   it shows as asking and calls nobody. `Agent.Calls` decides on notifications, in the service and in the UI.
   What is known of a question goes by its ID, or by what the agent waits for until floe has read it. So the user is

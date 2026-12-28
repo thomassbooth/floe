@@ -135,7 +135,7 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		fmt.Fprintf(&b, "floe job show %s says how they get on, and floe task show NAME prints one.\n", shellQuote(j.Name))
 	}
 	b.WriteString(`
-Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
+Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Add tasks as reports come in: the plan is only a start. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
 	return b.String()
 }
 
@@ -227,6 +227,12 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job) string {
 	}
 	if slices.ContainsFunc(news, func(t Task) bool { return t.State == TaskDone }) {
 		b.WriteString("If a report leaves a question open, settle it if that is agreed already, or ask the user.\n")
+	}
+	if slices.ContainsFunc(news, func(t Task) bool {
+		job, _ := js.Job(t.Job)
+		return t.State == TaskDone && !job.AllDone()
+	}) {
+		b.WriteString("If it calls for more, add a task now: a fix goes back to the same agent with floe task give.\n")
 	}
 	for _, job := range js.List() {
 		in := func(id JobID) bool { return slices.ContainsFunc(news, func(t Task) bool { return t.Job == id }) }
