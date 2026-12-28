@@ -91,7 +91,7 @@ var launcher string
 // only one, and its first run is here, where nothing times it.
 func putLauncher(dir string) error {
 	launcher = filepath.Join(dir, "launcher")
-	script := "#!/bin/sh\n[ \"$0\" != '" + launcher + "' ] || exit 0\n. \"" + programTexts(dir) + "$0\"\n"
+	script := "#!/bin/sh\n[ \"$0\" != '" + launcher + "' ] || exit 0\n" + unstopped + "\n. \"" + programTexts(dir) + "$0\"\n"
 	if err := writeExecutable(launcher, []byte(script)); err != nil {
 		return err
 	}
@@ -204,12 +204,18 @@ type options struct {
 
 // shellProfile gives the shells in floe's windows a plain prompt. It also
 // brings back a program that was stopped for reading or setting the terminal:
-// now and then macOS stops one as it starts, though the shell has put it in
-// the foreground, and the more so the more programs start at once. Each time
-// is noted in stops.
+// on a busy Mac one that is quick gets there before its shell has put it in
+// front. Each time is noted in stops. That comes too late for an stty with
+// more after it on its line, which the shell goes on to, so stty is never
+// stopped for it: see unstopped.
 func shellProfile() string {
-	return "PS1='$ '\nPROMPT_COMMAND='case $(jobs) in *\"Stopped(SIGTT\"*) echo >> \"" + stops + "\"; fg > /dev/null ;; esac'\n"
+	return "PS1='$ '\nPROMPT_COMMAND='case $(jobs) in *\"Stopped(SIGTT\"*) echo >> \"" + stops + "\"; fg > /dev/null ;; esac'\n" +
+		"stty() { ( " + unstopped + "; command stty \"$@\" ); }\n"
 }
+
+// unstopped has a shell and what it starts set the terminal even while they
+// are not in front.
+const unstopped = `trap "" TTOU`
 
 // stops has a line for each program that shellProfile brought back.
 var stops string
