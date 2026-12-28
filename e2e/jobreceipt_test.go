@@ -136,7 +136,7 @@ func TestAJobHasAReceiptOfWhatFloeItselfKnows(t *testing.T) {
 	runGit(t, repo, "add", "-A")
 	runGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "a test")
 
-	tm.applyIn(repo, jobFile(t, receiptJob, "LEADER", fakeAgent(t), "WORKER", receiptAgent(t)))
+	tm.applyIn(repo, jobFile(t, receiptJob, "LEADER", unechoedAgent(t), "WORKER", receiptAgent(t)))
 	// The leader is told what the task's agent asks, and answers in place of the user.
 	var asker, id string
 	target, leader := leaderOf(tm, "export")
