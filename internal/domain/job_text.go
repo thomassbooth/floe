@@ -188,7 +188,7 @@ func (js *Jobs) Ask(asked []Asked) string {
 		fmt.Fprintf(&b, "%s waits for your answer. Its agent asks:\n%s\nTo answer, run: %s\n",
 			js.told(a.Task), quoted(a.Question.text(), "floe agent list --json"), a.Question.howToAnswer(a.Task.Agent.Target()))
 	}
-	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, and do not guess.")
+	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, and do not guess. floe tells you of a question once.")
 	return b.String()
 }
 

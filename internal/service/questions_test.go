@@ -159,7 +159,6 @@ func TestAQuestionIsNotLostWithItsLeader(t *testing.T) {
 		h.works(1)
 		c.agentUntil(2, asksLeader)
 		h.rests(1)
-		h.pass(c, time.Minute)
 		h.types(1, 2, "Which format?")
 	})
 	t.Run("that asks something itself", func(t *testing.T) {
@@ -196,6 +195,7 @@ func TestALeaderThatWaitsIsAskedAtOnce(t *testing.T) {
 func TestAHelperWithoutATaskAsksTheUser(t *testing.T) {
 	h, c := atWork(t)
 	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "ok"})
+	h.rests(2)
 	h.works(2)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
 	c.agentUntil(2, asksUser)
@@ -241,6 +241,8 @@ func TestOneThatLeadsBelowAnotherIsAskedByItsOwnAgents(t *testing.T) {
 	h.types(1, 1, "Which format?")
 	h.agents[2].says(observed.Settled{Request: "r2"})
 	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "ok"})
+	h.rests(2)
+	h.works(2)
 	h.asks(2, "r3", agent.Input, pickOne("Which goal?"))
 	c.agentUntil(2, asksUser)
 	c.agentUntil(3, asksLeader)

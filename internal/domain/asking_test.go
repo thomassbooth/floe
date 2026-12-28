@@ -36,7 +36,7 @@ func TestAQuestionIsToldWithHowToAnswerIt(t *testing.T) {
 	for _, want := range []string{
 		"[floe] The task \"api\"", "> Question 1: Which format?", "> 1. CSV: for sheets\n", "> 2. Other (only the user can pick it",
 		"> Question 2: Which columns?", "--id ab ANSWER1 ANSWER2\n", `ANSWER1 is the number of an option or "text:SOME WORDS"`, "ANSWER2 is the number of an option or several, such as 1,2",
-		"do not guess",
+		"do not guess", "floe tells you of a question once",
 	} {
 		if !strings.Contains(told, want) {
 			t.Errorf("no %q in:\n%s", want, told)
@@ -65,5 +65,23 @@ func TestNewsOfADoneTaskSaysWhatToDoWithOpenQuestions(t *testing.T) {
 	const settle = "If a report leaves a question open"
 	if told := js.Tidings(js.News(lead.Pane), nil, nil); !strings.Contains(told, settle) {
 		t.Errorf("not said:\n%s", told)
+	}
+}
+
+func TestAnAgentCallsOnceForWhatItAsks(t *testing.T) {
+	working := Agent{Kind: "k", State: AgentWorking}
+	asks := Agent{Kind: "k", State: AgentBlocked}
+	leader, hushed := asks, asks
+	leader.AsksLeader, hushed.Hushed = true, true
+	for _, c := range []struct {
+		before, now Agent
+		want        bool
+	}{
+		{working, asks, true}, {asks, asks, false}, {working, leader, false}, {leader, asks, true},
+		{leader, hushed, false}, {hushed, leader, false}, {hushed, asks, true}, {asks, hushed, false},
+	} {
+		if got := c.now.Calls(c.before); got != c.want {
+			t.Errorf("from %+v to %+v: %v", c.before, c.now, got)
+		}
 	}
 }

@@ -24,9 +24,6 @@ type answerSheet struct {
 	// settled is a question that was answered, which the list of agents can
 	// still have for a moment.
 	settled readingOf
-	// leaders is set for one opened while no agent asks the user anything: it has the
-	// questions that are with their leaders, which the user can answer too.
-	leaders bool
 	reading
 }
 
@@ -41,22 +38,17 @@ const (
 	minSpacedSheet = 7
 )
 
-// asking returns the agents that wait for an answer of the user's, longest waiting first.
+// asking returns the agents that show as asking, longest waiting first.
 func (m Model) asking() []agentAt {
 	return sortAgents(slices.DeleteFunc(m.allAgents(), func(a agentAt) bool { return !a.Agent.AsksUser() }))
 }
 
-func (m Model) askingLeaders() []agentAt {
-	return sortAgents(slices.DeleteFunc(m.allAgents(), func(a agentAt) bool { return !a.Agent.AsksLeader }))
-}
-
 func (m *Model) openAnswerSheet() tea.Cmd {
-	o := &answerSheet{leaders: len(m.asking()) == 0}
-	if o.leaders && len(m.askingLeaders()) == 0 {
+	if len(m.asking()) == 0 {
 		m.info = "no agent is asking anything"
 		return nil
 	}
-	if !m.openOverlay(o) {
+	if !m.openOverlay(&answerSheet{}) {
 		return nil
 	}
 	return agentListTick()
@@ -64,12 +56,7 @@ func (m *Model) openAnswerSheet() tea.Cmd {
 
 // items also brings the selection up to date with them.
 func (o *answerSheet) items(m Model) []agentAt {
-	items := m.asking()
-	if o.leaders {
-		// One may have come to be the user's since.
-		items = append(items, m.askingLeaders()...)
-	}
-	items = slices.DeleteFunc(items, func(a agentAt) bool {
+	items := slices.DeleteFunc(m.asking(), func(a agentAt) bool {
 		q := a.Agent.Question
 		return q != nil && o.settled == readingOf{agent: a.paneAt(), question: q.ID}
 	})
@@ -260,9 +247,6 @@ func (o *answerSheet) head(m Model, items []agentAt, width int) string {
 	right := agentAge(a.since(), m.now())
 	if right != "" && width >= minAgentList {
 		right = "waiting " + right
-		if a.Agent.AsksLeader {
-			right = "asks its leader, " + right
-		}
 	}
 	if len(items) > 1 {
 		right = strings.TrimSpace(fmt.Sprintf("%s   %d of %d", right, o.place+1, len(items)))

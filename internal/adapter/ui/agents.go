@@ -233,9 +233,9 @@ func (m *Model) agentsChanged(v *view, list []domain.WindowInfo) {
 	if !known || !slices.Contains(m.around(), v) {
 		return
 	}
-	before := make(map[domain.PaneID]string, len(prev))
+	before := make(map[domain.PaneID]domain.Agent, len(prev))
 	for _, w := range prev {
-		before[w.Pane] = w.Agent.Status()
+		before[w.Pane] = w.Agent
 	}
 	if a := m.alert; a != nil && a.on == v && !slices.ContainsFunc(list, func(w domain.WindowInfo) bool {
 		return w.Pane == a.pane && w.Agent.Status() == a.status
@@ -244,7 +244,7 @@ func (m *Model) agentsChanged(v *view, list []domain.WindowInfo) {
 	}
 	var unseen []domain.WindowInfo
 	for _, w := range list {
-		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() && !(v == m.view && m.looksAt(w)) {
+		if w.Agent.Calls(before[w.Pane]) && !(v == m.view && m.looksAt(w)) {
 			unseen = append(unseen, w)
 		}
 	}

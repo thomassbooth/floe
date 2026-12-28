@@ -91,8 +91,13 @@ What its agents ask goes to the leader too, and not to you. It answers what is s
 and asks you the rest in its own window. floe passes on a question with choices that it can read
 and [answer from outside](scripting.md#driving-agents), once the leader rests. Meanwhile you are
 not called: the agent shows as at work, and its task `asks leader` in the Jobs tab, where you can
-answer as well. The question is yours if floe cannot read it, or if the leader's window closes, its turn
-fails or it goes quiet before it was told. Permission is always yours to give.
+answer as well. An agent that says its task is done or stuck still asks its leader for the rest of that turn.
+
+A question that the leader has not answered when it rests shows as asking, in the sidebar and in `ctrl+b a`,
+as the leader may have asked you in its own window. So does one that has waited ten minutes for a leader at work.
+You get no notification for that, and once the leader works on it is with the leader again. floe calls you,
+once for each question, if it cannot read it, if the leader's window closes or its turn fails, or if the
+leader goes quiet before it was told. Permission is always yours to give.
 
 Without either, the news is yours, in the sidebar and the Jobs tab of `ctrl+b w`.
 

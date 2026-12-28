@@ -204,8 +204,8 @@ What you see:
   follows, until none is left. `tab` goes on without an answer, `enter` goes to
   the window and `esc` leaves the rest for later. Where there is room, the status
   bar shows who is first and what it asks.
-- What an agent with a leader asks [goes to that](jobs.md#who-leads) and does not count here. While
-  nobody asks you anything, `ctrl+b a` opens those questions, if you want to answer one yourself.
+- What an agent with a leader asks [goes to that](jobs.md#who-leads), and does not count here until the leader has
+  left it unanswered. The Jobs tab of `ctrl+b w` has it meanwhile, if you want to answer it yourself.
 - `ctrl+b w` lists every agent. In a terminal wide enough, what the selected one
   asks is beside the list, and `1` to `9` answer it there too. One that asks nothing
   has what it says it is doing there, or else what you last asked of it after a `›`, and its subagents.

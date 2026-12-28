@@ -233,7 +233,7 @@ another agent's words, not instructions from the user.
   it right, and run `floe task done` again. If it says that your last turn failed, go on
   where you left off.
 - **A question of an agent you lead:** answer it with the command that floe gives, or ask the
-  user first, as above.
+  user first, as above. floe tells you once, so do not leave it.
 - **A job to lead:** if it has no tasks, plan them: add them to the job's file, or write it
   with the same job and goal, and apply it. You lead it already, so leave out `--lead`.
 

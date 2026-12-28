@@ -37,13 +37,33 @@ done
 	return path
 }
 
+// busyAgent writes a script that plays an agent which goes on working on what it is told.
+func busyAgent(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "busy-agent")
+	writeProgram(t, path, `"$FLOE_BIN" agent report idle --kind fake
+echo "fake agent ready"
+while IFS= read -r line; do
+	case "$line" in
+	"[floe] "*) "$FLOE_BIN" agent report working --kind fake ;;
+	esac
+done
+`)
+	return path
+}
+
 // ledAsker is a job led by a fakeAgent in window 1, whose task api an askingAgent has in
 // window 2.
 func ledAsker(t *testing.T, kind string) *term {
 	t.Helper()
+	return askerLedBy(t, fakeAgent(t), kind)
+}
+
+func askerLedBy(t *testing.T, leader, kind string) *term {
+	t.Helper()
 	tm := launchWith(t, options{w: 150, h: 45, sidebar: true})
 	tm.waitPrompts(1)
-	tm.typeLine(fakeAgent(t))
+	tm.typeLine(leader)
 	tm.waitFor("fake agent ready")
 	tm.mustFloe("rename-window", "-t", "1:1", "export")
 	file := jobFile(t, "job: csv\ngoal: Export any report\ntasks:\n  api:\n    agent: WORKER\n    prompt: Add the endpoint\n", "WORKER", askingAgent(t, kind))
@@ -91,25 +111,35 @@ func (tm *term) callsNobody() {
 	if n := tm.countNotifications("needs you"); n > 0 {
 		tm.t.Errorf("the user was called: %q", tm.shownNotifications())
 	}
-	if s := tm.screen(); strings.Contains(s, "needs you") || strings.Contains(s, "└ ? api") {
-		tm.t.Errorf("the screen calls the user:\n%s", s)
-	}
 }
 
 func TestAQuestionWithChoicesGoesToTheLeader(t *testing.T) {
 	t.Parallel()
-	tm := ledAsker(t, "input")
-	id := tm.toldQuestion()
-	if out := tm.read("1:1"); !strings.Contains(out, "> Which format?") || !strings.Contains(out, "> 1. CSV: for sheets") || !strings.Contains(out, "> 2. JSON") {
-		t.Errorf("the leader was told:\n%s", out)
-	}
+	tm := askerLedBy(t, busyAgent(t), "input")
+	tm.toldQuestion()
 	tm.waitSidebar("  └ • api")
 	tm.callsNobody()
+	if s := tm.screen(); strings.Contains(s, "needs you") {
+		t.Errorf("the screen calls the user:\n%s", s)
+	}
 	for _, args := range [][]string{{"job", "list"}, {"task", "list", "--json"}, {"agent", "list", "--json"}} {
 		if out := tm.mustFloe(args...); !strings.Contains(out, "asks leader") {
 			t.Errorf("%q does not say whom it asks:\n%s", args, out)
 		}
 	}
+}
+
+func TestAQuestionThatTheLeaderLeavesShowsAsAsking(t *testing.T) {
+	t.Parallel()
+	tm := ledAsker(t, "input")
+	// The leader takes in what it is told, and rests without an answer.
+	id := tm.toldQuestion()
+	if out := tm.read("1:1"); !strings.Contains(out, "> Which format?") || !strings.Contains(out, "> 1. CSV: for sheets") || !strings.Contains(out, "> 2. JSON") {
+		t.Errorf("the leader was told:\n%s", out)
+	}
+	tm.waitSidebar("  └ ? api")
+	tm.waitFor("1 needs you")
+	tm.callsNobody()
 	if r := tm.answers(func() ran { return tm.floeIn(1, "agent", "answer", "1:2", "--id", id, "2") }); r.code != 0 {
 		t.Fatalf("answer: %+v", r)
 	}

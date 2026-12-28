@@ -182,7 +182,11 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 	case domain.EndTask:
 		delete(s.rested, c.From)
 		delete(s.gone, c.From)
-		return one(s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now()))
+		t, err := s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now())
+		if err == nil {
+			s.questions.end(c.From, t.ID)
+		}
+		return one(t, err)
 	case domain.DropTask:
 		return one(s.jobs.Drop(c.Name, s.giver(c.From)))
 	case domain.DropJob:
@@ -261,9 +265,10 @@ func ended(t domain.Task) bool { return t.Over() || t.State == domain.TaskStuck 
 // answer replies to w if what it is about has ended or is gone, or in any case with
 // now set, and reports whether it did.
 func (s *jobService) answer(w jobWait, now bool) bool {
-	if !now && s.askWaiting(w) {
-		return true
-	}
+	return s.answerEnded(w, now) || s.askWaiting(w)
+}
+
+func (s *jobService) answerEnded(w jobWait, now bool) bool {
 	if w.job != 0 {
 		return s.answerJob(w, now)
 	}
@@ -283,7 +288,7 @@ func (s *jobService) answer(w jobWait, now bool) bool {
 // askWaiting ends the wait of a leader that is asked something, which can take for ever
 // otherwise: the leader hears of a question only once it rests.
 func (s *jobService) askWaiting(w jobWait) bool {
-	if w.from == 0 || len(s.questions.with) == 0 {
+	if w.from == 0 || !s.questions.any() {
 		return false
 	}
 	s.list() // so that it says what the windows are called now
@@ -433,8 +438,9 @@ func (s *jobService) refresh() {
 		s.handFirst(pane)
 	}
 	if !s.jobs.Open() && len(s.waiting) == 0 {
-		s.questions.route()
-		return
+		if s.questions.route(); !s.questions.any() {
+			return
+		}
 	}
 	for _, t := range s.jobs.Tasks() {
 		switch t.State {
@@ -726,11 +732,7 @@ func (s *jobService) hand(pane domain.PaneID) {
 	}
 	s.list() // so that it says what the windows are called now
 	t, _ = s.jobs.Task(t.ID)
-	s.send(pane, s.jobs.Brief(t), func() { s.jobs.Begin(t.ID, s.now()) }, func(err error) {
-		if errors.Is(err, errNoAgentRunning) {
-			s.end(t, "no agent is running in its window")
-		}
-	})
+	s.sendAbout(t, s.jobs.Brief(t), func() { s.jobs.Begin(t.ID, s.now()) })
 }
 
 func (s *jobService) tell(pane domain.PaneID) {
@@ -740,7 +742,9 @@ func (s *jobService) tell(pane domain.PaneID) {
 	}
 	s.list()
 	news, asked, finished := s.jobs.News(pane), s.questions.of(pane, true), s.jobs.Finished(pane)
-	s.send(pane, s.jobs.Tidings(news, asked, finished), func() {
+	// Without the reason the rest is told in the next round.
+	still := func() bool { return s.questions.still(pane, asked) }
+	s.sendWhile(still, pane, s.jobs.Tidings(news, asked, finished), func() {
 		s.questions.tell(pane, asked)
 		for _, t := range news {
 			s.jobs.Hear(t.ID, t.Since)
@@ -758,16 +762,25 @@ var (
 
 const replaced = "another agent or conversation took the place of its own"
 
-// sendAbout types text about a task into the agent that is at work on it, unless anything
-// has become of the task by the time that the agent can take it.
+// sendAbout types text about a task into the agent whose it is, unless anything has become
+// of the task by the time that the agent can take it. One that waits for its turn can also
+// have changed, and is as well done by an agent that took the place of the first.
 func (s *jobService) sendAbout(t domain.Task, text string, typed func()) {
+	waits := t.State == domain.TaskWaiting
 	same := func() bool {
+		if waits {
+			next, ok := s.jobs.Next(t.Agent.Pane)
+			return ok && next.ID == t.ID && s.jobs.Brief(next) == text
+		}
 		now, ok := s.jobs.Task(t.ID)
 		return ok && now.State == t.State && now.Tries == t.Tries && now.RetryAt.Equal(t.RetryAt) &&
 			now.Untold == t.Untold && now.Reminded == t.Reminded
 	}
 	s.sendWhile(same, t.Agent.Pane, text, typed, func(err error) {
-		if errors.Is(err, errReplaced) && same() {
+		switch {
+		case waits && errors.Is(err, errNoAgentRunning):
+			s.end(t, "no agent is running in its window")
+		case !waits && errors.Is(err, errReplaced) && same():
 			s.end(t, replaced)
 		}
 	})

@@ -207,12 +207,12 @@ func (a *agentService) changes() (list, needy []domain.WindowInfo, changed bool)
 	if slices.EqualFunc(now, a.sent, domain.WindowInfo.Equal) {
 		return nil, nil, false
 	}
-	before := make(map[domain.PaneID]string, len(a.sent))
+	before := make(map[domain.PaneID]domain.Agent, len(a.sent))
 	for _, w := range a.sent {
-		before[w.Pane] = w.Agent.Status()
+		before[w.Pane] = w.Agent
 	}
 	for _, w := range now {
-		if w.Agent.Attention() && before[w.Pane] != w.Agent.Status() {
+		if w.Agent.Calls(before[w.Pane]) {
 			needy = append(needy, w)
 		}
 	}

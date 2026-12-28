@@ -31,20 +31,41 @@ func TestAnAgentThatAsksItsLeaderShowsAsAtWork(t *testing.T) {
 	c.wants("asks leader", "web asks its leader", "Which format?", "1-2 answer")
 }
 
-func TestTheSheetHasWhatLeadersAreAskedOnceTheUserIsAskedNothing(t *testing.T) {
-	led := choice("a", "Which first?", "The test", "The docs")
-	led.AsksLeader = true
-	c, _ := sheet(t, 120, 30, led, choice("b", "Which limit?", "Per key"))
-	c.wants("Which limit?")
+func TestTheSheetHasWhatShowsAsAsking(t *testing.T) {
+	led, left := choice("a", "Which first?", "The test", "The docs"), choice("b", "Which limit?", "Per key")
+	led.AsksLeader, left.Hushed = true, true
+	c, now := sheet(t, 120, 30, led, left, choice("c", "Which name?", "floe"))
+	c.wants("Which limit?", "1 of 2")
 	if text := c.text(); strings.Contains(text, "Which first?") {
-		t.Errorf("a leader's question is among the user's:\n%s", text)
+		t.Errorf("a question that is with a leader is there:\n%s", text)
 	}
-
-	c, now := sheet(t, 120, 30, led)
-	c.wants("Which first?", "asks its leader, waiting 1m")
 	*now = now.Add(time.Second)
-	c.typed("2")
-	if got := c.answers(); len(got) != 1 || got[0].Question != "a" {
+	c.typed("1")
+	if got := c.answers(); len(got) != 1 || got[0].Question != "b" {
 		t.Errorf("answered %+v", got)
+	}
+}
+
+func TestAHushedQuestionShowsWithoutAnAlert(t *testing.T) {
+	c, _ := taskDay(t, 160, 40)
+	list := slices.Clone(c.m.agents)
+	show := func(a domain.Agent) {
+		a.Since = list[2].Agent.Since
+		list = slices.Clone(list)
+		list[2].Agent = a
+		c.event(domain.AgentsChanged{Agents: list})
+		c.change(func(s *domain.Snapshot) { s.Windows[2].Agent = a })
+	}
+	asks := choice("q1", "Which format?", "CSV", "JSON")
+	asks.Hushed = true
+	show(asks)
+	if c.m.alert != nil {
+		t.Errorf("the user was called: %q", c.m.alert.text)
+	}
+	c.wants("├ ? button", "1 needs you")
+	asks.Hushed = false
+	show(asks)
+	if c.m.alert == nil {
+		t.Error("the user was not called once it was theirs")
 	}
 }
