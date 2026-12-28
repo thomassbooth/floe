@@ -52,7 +52,7 @@ func runClient(host string, first domain.Command) error {
 	}
 	// The model decides how often to draw, so a change to fps applies at
 	// once; frames where nothing was drawn cost next to nothing.
-	program := tea.NewProgram(ui.New(client, clientOptions(files, client.machine, saved)), tea.WithFPS(settings.MaxFPS))
+	program := tea.NewProgram(ui.New(client, clientOptions(files, client.machine, saved)), tea.WithFPS(settings.MaxFPS), tea.WithFilter(uninterrupted))
 
 	// Closing the terminal sends SIGHUP. The server keeps everything
 	// running; just stop showing it.
@@ -93,4 +93,15 @@ func runClient(host string, first domain.Command) error {
 		}
 	}
 	return nil
+}
+
+// uninterrupted keeps an interrupt from ending the client. The terminal sends none while
+// floe draws, as ctrl+c is a key then. It sends one while floe has let go of the terminal
+// for a program that takes it for itself, such as an installation, and Bubble Tea can
+// come to hear of it only after that program has ended, when it would end floe for it.
+func uninterrupted(_ tea.Model, msg tea.Msg) tea.Msg {
+	if _, ok := msg.(tea.InterruptMsg); ok {
+		return nil
+	}
+	return msg
 }
