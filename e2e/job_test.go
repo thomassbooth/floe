@@ -54,7 +54,8 @@ func TestTasksFollowOnFromEachOther(t *testing.T) {
 			t.Fatalf("%q: %+v", args, r)
 		}
 	}
-	tm.mustFloe("wait-output", "-t", server, "--match", "got: Add the endpoint", "--timeout", "10s")
+	// With its history, as the rest of the task can have moved it off the screen by now.
+	tm.mustFloe("wait-output", "-t", server, "--scrollback", "--match", "got: Add the endpoint", "--timeout", "10s")
 	if out := tm.mustFloe("task", "list"); !strings.Contains(out, "button  css     1:3     waiting") || !strings.Contains(out, "api") {
 		t.Fatalf("list:\n%s", out)
 	}
