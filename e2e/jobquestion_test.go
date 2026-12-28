@@ -52,11 +52,20 @@ done
 	return path
 }
 
-// ledAsker is a job led by a fakeAgent in window 1, whose task api an askingAgent has in
+// unechoedAgent is a fakeAgent whose terminal does not show what floe types. What it says
+// it got would else land in the middle of that, such as in the ID of a question.
+func unechoedAgent(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "unechoed-agent")
+	writeProgram(t, path, "stty -echo\nexec "+fakeAgent(t)+"\n")
+	return path
+}
+
+// ledAsker is a job led by an unechoedAgent in window 1, whose task api an askingAgent has in
 // window 2.
 func ledAsker(t *testing.T, kind string) *term {
 	t.Helper()
-	return askerLedBy(t, fakeAgent(t), kind)
+	return askerLedBy(t, unechoedAgent(t), kind)
 }
 
 func askerLedBy(t *testing.T, leader, kind string) *term {
@@ -147,8 +156,7 @@ func TestAQuestionThatTheLeaderLeavesShowsAsAsking(t *testing.T) {
 		t.Errorf("reported %q", out)
 	}
 	tm.waitUntil("the leader to hear of it", func(string) bool { return strings.Contains(tm.read("1:1"), "went with 2") })
-	// The fake agent says each line again, after "got: ".
-	if n := strings.Count(tm.read("1:1"), "\nTo answer, run: "); n != 1 {
+	if n := strings.Count(tm.read("1:1"), "got: To answer, run: "); n != 1 {
 		t.Errorf("the leader was told the question %d times", n)
 	}
 	tm.callsNobody()

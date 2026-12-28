@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 
 	"github.com/thomassbooth/floe/internal/atomicfile"
 )
@@ -127,10 +128,31 @@ func (s Skill) State() (SkillState, error) {
 type SkillChange struct {
 	Was     SkillState
 	Changed bool
+	// KeptFor names the agents that still read a skill which so was not removed.
+	KeptFor []string
+}
+
+// lock has one floe at a time change the skill, until the returned function is called.
+// Most agents share one skill, so without it the directory that one floe has just made
+// for it can be removed by another before the file is there.
+func (s Skill) lock() (unlock func()) {
+	// The directory of all skills, as that of floe's own is what goes. If it cannot be
+	// made or read, what comes next says why.
+	dir := filepath.Dir(filepath.Dir(s.Path))
+	_ = os.MkdirAll(dir, 0o755)
+	d, err := os.Open(dir)
+	if err != nil {
+		return func() {}
+	}
+	// Some network file systems have no locks, and do without.
+	for errors.Is(syscall.Flock(int(d.Fd()), syscall.LOCK_EX), syscall.EINTR) {
+	}
+	return func() { d.Close() }
 }
 
 // Install writes or updates floe's skill atomically.
 func (s Skill) Install() (SkillChange, error) {
+	defer s.lock()()
 	st, err := s.State()
 	res := SkillChange{Was: st}
 	if err != nil || st == SkillCurrent || st == SkillForeign {
@@ -148,10 +170,18 @@ func (s Skill) Install() (SkillChange, error) {
 	return res, nil
 }
 
-// Uninstall removes floe's skill, and its directory once empty.
-func (s Skill) Uninstall() (SkillChange, error) {
+// Uninstall removes floe's skill, and its directory once empty, unless an agent that
+// has floe's hooks still reads it.
+func (s Skill) Uninstall(getenv func(string) string) (SkillChange, error) {
+	if st, err := s.State(); err == nil && st == SkillMissing {
+		return SkillChange{}, nil // and no directory is made only to lock it
+	}
+	defer s.lock()()
 	st, err := s.State()
-	res := SkillChange{Was: st}
+	res := SkillChange{Was: st, KeptFor: s.Users(getenv)}
+	if len(res.KeptFor) > 0 {
+		return res, nil
+	}
 	if err != nil || st == SkillMissing || st == SkillForeign {
 		return res, err
 	}

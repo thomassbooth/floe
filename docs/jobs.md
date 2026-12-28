@@ -77,7 +77,9 @@ the environment of whoever applies the file.
 ### Who leads
 
 A leader hears when a task is done, stuck or has stopped, and once all are done judges whether
-the goal is met. With each report floe tells it to keep to its plan, and [what the job has taken](#what-a-job-has-taken) once it has grown. There is one only if you say so:
+the goal is met and reports to you. floe tells it to show the job's [proof](#the-proof) then, in its report and in
+the pull request if it opens one, as `floe job proof NAME --markdown` prints it, with its own judgment beside it and not in it. If the job's checks failed and it
+leaves it at that, it is to show you the proof too. With each report floe tells it to keep to its plan, and [what the job has taken](#what-a-job-has-taken) once it has grown. There is one only if you say so:
 
 - `leader:` in the file has floe open that agent, in a window named after the job. It is told
   the goal and the tasks, or that it is to plan them, which it does by applying a file itself.
@@ -119,6 +121,7 @@ its leader can do that, and the leader only for the tasks: what the job is held 
 - A task that never began, as its window was closed or floe restarted, gets a new agent if you change it.
 - A task that has begun, or is done, cannot change: floe says which, and then changes nothing
   at all. Add a task under another name for what is new.
+- An agent cannot change the `check` or `review` of a task that [a finding holds](#what-only-you-can-change), also if that has yet to begin.
 - What is done stays done and never runs again. A new task can come after one that is done, and
   gets its report: keep that one in the file as it is. The new task opens a job that was done again, and its leader hears again once all is done.
 - A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
@@ -224,6 +227,8 @@ its output. Such a check runs as you, at once, so here too apply only files you 
 - These checks run as those after the work do, without a terminal, and for 30 minutes at most. `ctrl+c` ends the one that runs, and nothing is applied.
 - Applying the file again runs only those that are new or whose `check` or `before` changed. Once
   a task of the job has begun there is no "before" any more, so such a change is refused: take out `before`, or drop the job and begin again.
+  That holds also if the task was dropped or given again since, as its agent may have changed something. Where floe no longer knows whether
+  a dropped task had begun, it counts as begun.
 
 Once all tasks are done floe runs the checks, in the order of the file, and all of them also if one fails. `floe job show` then
 has each criterion with how its check went, and what those that failed printed. The job is done once all have passed. One without a
@@ -390,11 +395,21 @@ what is `frozen`, and its `decisions`.
   and no more than that: see the end of this section.
 - **No agent can drop a job** of which you set any of the three, as it could begin the job again with less. Its
   leader can still drop tasks. A job from before floe kept who set what shows no author, and is guarded as yours is.
+- **A finding holds the `check` and `review` of its task.** Once a [reviewer's finding](#review) counted, and until a
+  reviewer passes the task, no agent can change those two, also not in a task that was given again and has yet to
+  begin. floe refuses all of the file, names the task and says to put them back. You can still change them, by
+  applying the file yourself. The rest of such a task, such as its `prompt` and `retry`, stays its leader's to change.
+  Nor can an agent give such a task again to an agent outside its worktree, where no reviewer would see what becomes
+  of the finding: `floe task give` refuses that, and names the task and the worktree. Its own agent can have it, and any
+  other of which floe knows that it works there, by the folder that it is in or a task that it has there. You are not
+  refused, but in a job that an agent leads, what you give under that name is a task of your own, and the job's stays as it is.
+  This does not hold a task up for good: one whose reviewer is [lost](#review) or that floe cannot review is still done as
+  `not reviewed`, and the proof has it as failed.
 - **The checks of such a job run with your environment**, the one of your last apply, also after an agent
   has applied the file since. Its `PATH` could have another `make`.
 
-The tasks are the leader's to plan, and so are a task's own `check` and `touches`: it can drop a task and add
-it under another name with other ones. What you want to hold whatever the tasks are belongs in `criteria` and `frozen`:
+Otherwise the tasks are the leader's to plan, and so are a task's own `check`, `review` and `touches`: it can drop a task, also
+one that a finding holds, and add it under another name with other ones. The [proof](#the-proof) names what was dropped. What you want to hold whatever the tasks are belongs in `criteria` and `frozen`:
 what is frozen in a worktree has to stay as it was when the work there began, under whatever name a task comes to it.
 
 This keeps an agent from weakening a gate in passing. It does not hold against one that sets out to deceive:
@@ -745,6 +760,52 @@ floe job output export --task api --finding 1   # the command of a finding that 
   goes once it is a day old, counted from when it was written. One that a job names stays as long as the job.
 - For a job on [another machine](machines.md), run the command there: the files are on the machine that runs the
   job. The Jobs tab says on which.
+
+### The proof
+
+`floe job proof` prints the short form of the receipt, to read or to show someone once the job is over: how much of
+what the job is held to floe saw itself, and then each criterion and task.
+
+```
+Proof of "export": 3 of 4 shown, 1 on someone's word
+  by floe alone, from what it ran and saw itself: floe job show export has all of it
+
+shown: "endpoint"
+  says: GET /export returns the report as CSV
+  runs: go test ./api/... -run Export
+  failed before the work, and passes now
+shown: "tests"
+  runs: make test
+  passed before the work, and passes now
+on someone's word: "wording"
+  says: An error reads as the one of the print button does
+  no check, so for its leader or you to judge
+shown: task "api" - its check passed when it was done, and its reviewer passed it after 1 finding
+```
+
+| | Criterion | Task |
+|---|---|---|
+| `shown` | Its check passed when it last ran, once all tasks were done | It is done, its check passed then, its reviewer passed it if it has one, and it had changed nothing that it may not when floe last looked |
+| `on someone's word` | It has no check, or floe kept no run of it | It is done and has no check, also if a reviewer passed it, or floe kept no run of it or has not looked whether it kept to what it may change |
+| `failed` | Its check failed | It is done, but it changed what it may not and floe has not seen that put back, no reviewer passed it that was to, none did since a finding counted, or one passed the same commit in which floe saw the command of a finding fail |
+| `not done` | Its check has yet to run on the finished work | It is anything but done, such as `working`, `stuck` or `stopped` |
+
+- A criterion that is shown also says what its check did [before the work](#criteria). Only one that `failed` then
+  shows that the work brought it about. Of one without a `before` the proof says that it was not run then: it may
+  have passed then too.
+- The check of a task ran when the task was done, and floe does not run it again at the end. What a later task may have
+  broken only the check of a criterion shows, as those run once all tasks are done.
+- A finding that counted stays in the proof until a reviewer passes the task, also if you took its review out of the job's
+  file since.
+- What a task put back, or put right after a finding, does not count against it, and the proof says that it happened.
+- Tasks that were dropped are counted and named, and never as shown.
+- The proof has no times, so the same job always gives the same text. Of a job that is not over it says
+  `which is not over` in its first line.
+- As in the receipt, no agent words any of it, names are in quotes, and what someone wrote comes after `says:` or `runs:`,
+  with `| ` before each further line. Of a long text it has the first 3 lines and 200 characters of each, and says that it goes on.
+
+`floe job proof export --markdown` prints the same as a block of code, for a pull request or a leader's report. Nothing in a criterion or a
+command can act as Markdown there: no link, mention or heading, and no backticks that end the block early.
 
 ## Turns that fail
 

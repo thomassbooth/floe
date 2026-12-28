@@ -158,16 +158,14 @@ func uninstallHooks(h hooks.Harness, path string) error {
 
 func uninstallSkill(skill hooks.Skill) error {
 	path := skill.Path
-	if users := skill.Users(os.Getenv); len(users) > 0 {
-		if st, err := skill.State(); err == nil && (st == hooks.SkillCurrent || st == hooks.SkillStale) {
-			fmt.Printf("Kept floe's skill in %s, for %s.\n", path, strings.Join(users, ", "))
-		}
-		return nil
-	}
-	sk, err := skill.Uninstall()
+	sk, err := skill.Uninstall(os.Getenv)
 	switch {
 	case err != nil:
 		return err
+	case len(sk.KeptFor) > 0:
+		if sk.Was == hooks.SkillCurrent || sk.Was == hooks.SkillStale {
+			fmt.Printf("Kept floe's skill in %s, for %s.\n", path, strings.Join(sk.KeptFor, ", "))
+		}
 	case sk.Changed:
 		fmt.Printf("Removed floe's skill from %s.\n", path)
 	case sk.Was == hooks.SkillForeign:

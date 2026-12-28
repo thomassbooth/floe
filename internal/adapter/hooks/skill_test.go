@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -18,6 +19,17 @@ func TestTheSkillIsMarkedAsFloesAndNamedFloe(t *testing.T) {
 	}
 	if bytes.ContainsRune(skillText, '\u2014') {
 		t.Fatal("the skill must not use em dashes")
+	}
+}
+
+func TestTheSkillHasALeaderShowTheProof(t *testing.T) {
+	t.Parallel()
+	if !bytes.Contains(skillText, []byte("`floe job proof NAME --markdown`")) {
+		t.Error("the skill does not name the command")
+	}
+	// A fence that the agent writes itself ends early at backticks in a criterion.
+	if bytes.Contains(skillText, []byte("`floe job proof NAME`")) {
+		t.Error("the skill has a leader show the proof without the fence that floe makes")
 	}
 }
 
@@ -68,6 +80,8 @@ func TestEachAgentsSkillIsWhereItLooks(t *testing.T) {
 	}
 }
 
+func noEnv(string) string { return "" }
+
 func TestInstallUpdateAndUninstallTheSkill(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")
@@ -95,14 +109,14 @@ func TestInstallUpdateAndUninstallTheSkill(t *testing.T) {
 		t.Fatal("the skill was not updated")
 	}
 
-	ch, err = Skill{path}.Uninstall()
+	ch, err = Skill{path}.Uninstall(noEnv)
 	if err != nil || !ch.Changed {
 		t.Fatalf("uninstall: %+v, %v", ch, err)
 	}
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 		t.Fatalf("the empty skill directory should go too: %v", err)
 	}
-	if ch, err := (Skill{path}.Uninstall()); err != nil || ch.Changed || ch.Was != SkillMissing {
+	if ch, err := (Skill{path}.Uninstall(noEnv)); err != nil || ch.Changed || ch.Was != SkillMissing {
 		t.Fatalf("a second uninstall should change nothing: %+v, %v", ch, err)
 	}
 }
@@ -118,7 +132,7 @@ func TestASkillThatIsNotFloesIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, op := range map[string]func() (SkillChange, error){
-		"install": Skill{path}.Install, "uninstall": Skill{path}.Uninstall,
+		"install": Skill{path}.Install, "uninstall": func() (SkillChange, error) { return Skill{path}.Uninstall(noEnv) },
 	} {
 		ch, err := op()
 		if err != nil || ch.Changed || ch.Was != SkillForeign {
@@ -156,4 +170,29 @@ func TestInstallingTheSkillKeepsALinkALink(t *testing.T) {
 	if got, _ := os.ReadFile(real); !strings.Contains(string(got), "name: floe") {
 		t.Fatal("the file the link points to should be updated")
 	}
+}
+
+// Several floes at once, as when the hooks of two agents that share the skill are installed
+// and removed side by side. Without a lock a few in a thousand of each fail.
+func TestTheSkillIsInstalledAndRemovedAtOnce(t *testing.T) {
+	t.Parallel()
+	skill := Skill{filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")}
+	var all sync.WaitGroup
+	for i := range 12 {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			for range 4000 {
+				what, do := "install", skill.Install
+				if i%2 == 1 {
+					what, do = "uninstall", func() (SkillChange, error) { return skill.Uninstall(noEnv) }
+				}
+				if _, err := do(); err != nil {
+					t.Errorf("%s: %v", what, err)
+					return
+				}
+			}
+		}()
+	}
+	all.Wait()
 }

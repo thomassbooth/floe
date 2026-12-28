@@ -230,7 +230,7 @@ func TestAJobWhoseCheckFailsIsForItsLeaderToDecide(t *testing.T) {
 	}
 	news := js.Finished(lead.Pane)
 	told := js.Tidings(nil, nil, news, time.Time{})
-	for _, want := range []string{"are done, but the check", "with exit code 1", "> FAIL: TestCSV", "floe job apply"} {
+	for _, want := range []string{"are done, but the check", "with exit code 1", "> FAIL: TestCSV", "floe job apply", "If you leave it failed, tell the user and show what floe job proof csv-export --markdown prints, as floe prints it."} {
 		if !strings.Contains(told, want) {
 			t.Errorf("no %q in:\n%s", want, told)
 		}
