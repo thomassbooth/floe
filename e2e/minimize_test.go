@@ -45,17 +45,13 @@ func TestMinimizeEveryWindowAndRestoreFromTheKeyboard(t *testing.T) {
 	tm.prefix("m")
 	tm.waitFor("Every window is minimized")
 	tm.waitFor("ctrl+b M")
-	if strings.Contains(tm.screen(), "╭─ ") {
-		t.Fatalf("window 1 should be hidden:\n%s", tm.screen())
-	}
+	tm.waitUntil("window 1 to hide", func(s string) bool { return !strings.Contains(s, "╭─ ") })
 
 	tm.prefix("M")
 	tm.waitFor(" 1 sh ")
 	tm.typeLine("echo back-again")
 	tm.waitFor("back-again")
-	if strings.Contains(tm.screen(), "Every window is minimized") {
-		t.Fatalf("the hint should go once a window is back:\n%s", tm.screen())
-	}
+	tm.waitUntil("the hint to go once a window is back", func(s string) bool { return !strings.Contains(s, "Every window is minimized") })
 
 	// With every window minimized, clicking a name brings that one back.
 	tm.prefix("m")
