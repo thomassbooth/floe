@@ -409,3 +409,235 @@ func TestATaskThatNeverBeganCanChange(t *testing.T) {
 		t.Errorf("got %+v", button)
 	}
 }
+
+// stuckOverAFinding is the job of export with api stuck, as its reviewer's finding counted.
+func stuckOverAFinding(t *testing.T) (*jobsAt, Task) {
+	t.Helper()
+	js, api := found(t)
+	js.end(api.Agent.Pane, TaskStuck, "It is right as it is")
+	return js, js.named("api")
+}
+
+// heldByAFinding has that task given again to an agent in a folder, and returns the file
+// that the job is from as well. Where that is not its worktree, the user led the job then.
+func heldByAFinding(t *testing.T, to func(Task) (Party, string)) (*jobsAt, JobSpec) {
+	t.Helper()
+	js, api := stuckOverAFinding(t)
+	agent, dir := to(api)
+	giver := lead
+	if dir != api.Dir {
+		giver = Party{}
+	}
+	js.jobs[0].Leader = giver
+	if _, err := js.Give(Task{Name: "api", Prompt: "build it", Agent: agent, Dir: dir}, giver, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	js.jobs[0].Leader = lead
+	spec := export()
+	spec.Tasks[1].Review, spec.Tasks[1].Retry = []string{"claude", "--model", "x"}, Retry{}
+	return js, spec
+}
+
+func TestNoAgentChangesTheCheckOrReviewOfATaskThatAFindingHolds(t *testing.T) {
+	for who, to := range map[string]func(Task) (Party, string){
+		"the same agent":          func(api Task) (Party, string) { return api.Agent, api.Dir },
+		"another agent":           func(api Task) (Party, string) { return server, api.Dir },
+		"another agent elsewhere": func(Task) (Party, string) { return server, "" },
+	} {
+		for name, tc := range map[string]struct {
+			change func(*TaskSpec)
+			want   string
+		}{
+			"check":  {func(ts *TaskSpec) { ts.Check = "true" }, `the task "api", and no reviewer has passed it since, so no agent can change its check: `},
+			"review": {func(ts *TaskSpec) { ts.Review = nil }, "so no agent can change its review: "},
+			"another reviewer, and the prompt": {func(ts *TaskSpec) { ts.Review, ts.Prompt = []string{"yes"}, "build less" },
+				"so no agent can change its review: "},
+			"both": {func(ts *TaskSpec) { ts.Check, ts.Review = "", nil }, "so no agent can change its check and review: put back what floe task show api prints"},
+		} {
+			t.Run(who+", "+name, func(t *testing.T) {
+				js, spec := heldByAFinding(t, to)
+				if plan, err := js.Plan(spec, lead, false); err != nil || plan.Changes() {
+					t.Fatalf("the file as it was: %+v, %v", plan, err)
+				}
+				tc.change(&spec.Tasks[1])
+				js.wontApply(tc.want, spec, lead, false)
+				// It is not one that never began either, once floe was started again.
+				js.Stop(js.named("api").ID, "floe was restarted", js.tick())
+				js.wontApply(tc.want, spec, lead, false)
+
+				js.applies(spec, Party{}, false)
+				if got := js.named("api"); got.Check != spec.Tasks[1].Check || !slices.Equal(got.Review, spec.Tasks[1].Review) {
+					t.Errorf("the user's change was not taken: %+v", got)
+				}
+			})
+		}
+	}
+}
+
+func TestALeaderChangesAllElseOfATaskThatAFindingHolds(t *testing.T) {
+	js, spec := heldByAFinding(t, func(api Task) (Party, string) { return api.Agent, api.Dir })
+	spec.Tasks[1].Prompt, spec.Tasks[1].Retry, spec.Tasks[1].Agent = "build it with a header", Retry{Set: true, Times: 1}, []string{"pi"}
+	js.applies(spec, lead, false)
+	if got := js.named("api"); got.Prompt != "build it with a header" || got.Retry.Max() != 1 || got.Command[0] != "pi" || got.Check != "go test" || len(got.Review) == 0 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestALeaderChangesTheCheckOfATaskOnceAReviewerHasPassedIt(t *testing.T) {
+	js, api := found(t)
+	js.says(api.Agent.Pane, "fixed")
+	js.checksOut()
+	js.ReviewerKept(api.ID, js.tick())
+	js.opened("c2", critic)
+	if _, err := js.Review(critic.Pane, Verdict{Pass: true}, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	// What is given under its name after that is new, and nothing holds it.
+	js.give("api", api.Agent, "")
+	spec := export()
+	spec.Tasks[1].Check = "true"
+	js.applies(spec, lead, false)
+	if got := js.named("api"); got.State != TaskWaiting || got.Check != "true" || len(got.Review) != 0 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestDroppedWorkCountsAsBegun(t *testing.T) {
+	const begun = `the check "tests" is new or has changed, and the job's work has begun`
+	for name, tc := range map[string]struct {
+		do    func(js *jobsAt, api Task)
+		begun bool
+	}{
+		"dropped at work": {func(js *jobsAt, api Task) { js.Begin(api.ID, js.tick()) }, true},
+		"dropped once done": {func(js *jobsAt, api Task) {
+			js.Begin(api.ID, js.tick())
+			js.end(api.Agent.Pane, TaskDone, "ok")
+		}, true},
+		"dropped once it had stopped": {func(js *jobsAt, api Task) {
+			js.Begin(api.ID, js.tick())
+			js.Stop(api.ID, "it was interrupted", js.tick())
+		}, true},
+		"given again, and dropped before that began": {func(js *jobsAt, api Task) {
+			js.Begin(api.ID, js.tick())
+			js.end(api.Agent.Pane, TaskStuck, "why?")
+			js.give("api", api.Agent, "")
+			js.Stop(js.named("api").ID, "floe was restarted", js.tick())
+			js.give("api", api.Agent, "")
+		}, true},
+		"dropped before it began": {func(*jobsAt, Task) {}, false},
+		"given again, and none of them began": {func(js *jobsAt, api Task) {
+			js.Stop(api.ID, "its agent's window was closed", js.tick())
+			js.give("api", api.Agent, "")
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js := newJobsAt(t)
+			js.trials = map[string]Trial{"export": failed, "tests": passed}
+			spec := withCriteria()
+			spec.Tasks = spec.Tasks[1:]
+			js.applies(spec, lead, true)
+			tc.do(js, js.named("api"))
+			spec.Criteria[1].Check = "make check"
+			applied := func(when string) {
+				t.Helper()
+				if tc.begun {
+					js.wontApply(begun, spec, Party{}, false)
+				} else if plan, err := js.Plan(spec, Party{}, false); err != nil || !slices.Equal(plan.Prove, []string{"tests"}) {
+					t.Errorf("%s: got %+v, %v", when, plan, err)
+				}
+			}
+			applied("while the task is there")
+			if _, err := js.Drop("api", lead); err != nil {
+				t.Fatal(err)
+			}
+			applied("once it is dropped")
+			js.Restore(js.List(), js.tick())
+			applied("after a restart")
+		})
+	}
+}
+
+func TestDroppedWorkCountsAsBegunIfFloeNoLongerKnows(t *testing.T) {
+	for name, change := range map[string]func(*Job){
+		"only the count of it is kept":     func(j *Job) { j.DroppedLost = 1 },
+		"from before floe kept what began": func(j *Job) { j.Dropped = []Dropped{{Name: "old", State: TaskStopped}} },
+		"given again before floe kept it":  func(j *Job) { j.Tasks[1].Past.Times = 1 },
+	} {
+		js := newJobsAt(t)
+		js.trials = map[string]Trial{"export": failed, "tests": passed}
+		js.applies(withCriteria(), Party{}, false)
+		saved := js.List()
+		change(&saved[0])
+		js.Restore(saved, js.tick())
+		spec := withCriteria()
+		spec.Criteria[1].Check = "make check"
+		if _, err := js.Plan(spec, Party{}, false); err == nil || !strings.Contains(err.Error(), "the job's work has begun") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestNoAgentGivesATaskThatAFindingHoldsToAnAgentElsewhere(t *testing.T) {
+	for name, dir := range map[string]string{
+		"in a folder that floe does not know":            "",
+		"in another folder":                              "/home",
+		"in a folder whose name only begins as that one": "/src-worktrees",
+	} {
+		t.Run(name, func(t *testing.T) {
+			js, _ := stuckOverAFinding(t)
+			before := js.List()
+			js.refused(`the task "api", and no reviewer has passed it since, so no agent can have it done outside its worktree csv-api, in /src, and floe does not know that the agent in server works there: give it to an agent there`,
+				Task{Name: "api", Prompt: "x", Agent: server, Dir: dir}, lead, "")
+			if after := js.List(); !reflect.DeepEqual(before, after) {
+				t.Errorf("it changed something:\n%+v\n%+v", before, after)
+			}
+
+			// The user may, in a job that is theirs.
+			js.jobs[0].Leader = Party{}
+			if got, err := js.Give(Task{Name: "api", Prompt: "x", Agent: server, Dir: dir}, Party{}, nil, js.tick()); err != nil || got.Agent != server || got.Past.Times != 1 {
+				t.Errorf("the user was refused: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestATaskThatAFindingHoldsIsReviewedWhoeverInItsWorktreeGetsIt(t *testing.T) {
+	for name, to := range map[string]func(js *jobsAt, api Task) Task{
+		"its own agent":             func(_ *jobsAt, api Task) Task { return Task{Agent: api.Agent} },
+		"another in that folder":    func(_ *jobsAt, api Task) Task { return Task{Agent: server, Dir: api.Dir} },
+		"another in a folder below": func(_ *jobsAt, api Task) Task { return Task{Agent: server, Dir: api.Dir + "/api"} },
+		"another that has a task there": func(js *jobsAt, api Task) Task {
+			js.tasks = append(js.tasks, Task{ID: 90, Name: "more", Job: api.Job, Agent: server, State: TaskDone, Worktree: api.Worktree, Dir: api.Dir})
+			return Task{Agent: server}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js, api := stuckOverAFinding(t)
+			give := to(js, api)
+			give.Name, give.Prompt = "api", "build it"
+			again, err := js.Give(give, lead, nil, js.tick())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.Worktree != "csv-api" || again.Dir != api.Dir || again.Base != api.Base || again.Finder != critic {
+				t.Fatalf("got %+v", again)
+			}
+			js.Begin(again.ID, js.tick())
+			js.says(again.Agent.Pane, "as it was")
+			js.checksOut()
+			js.again("c2")
+			if got := js.named("api"); got.State != TaskReviewing || got.Round.Reviewer != critic {
+				t.Errorf("got %+v", got)
+			}
+		})
+	}
+}
+
+func TestATaskThatNoFindingHoldsGoesToAnyAgent(t *testing.T) {
+	js, api := reviewing(t)
+	js.opened("c1", critic)
+	js.Stop(api.ID, "it was interrupted", js.tick())
+	if again := js.give("api", server, ""); again.Agent != server || again.Worktree != "" || len(again.Review) == 0 {
+		t.Errorf("got %+v", again)
+	}
+}

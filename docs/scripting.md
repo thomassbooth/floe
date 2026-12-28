@@ -191,7 +191,7 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   background, if the agent tells floe of that. Claude Code does.
 - What comes after a task that is stuck or stopped waits until you decide. Help its
   agent, which can still say that it is done, or give a task of the same name again,
-  which takes its place.
+  which takes its place. One that [a finding holds](jobs.md#what-only-you-can-change) an agent can give only to an agent in its worktree.
 - A question with choices that the agent of a task opens goes to the agent that
   [leads it](jobs.md#who-leads), which is told how to answer once it rests. The task `asks leader`
   until then, and nobody calls you. If the leader is in `floe task wait` or `floe job wait`, that ends

@@ -39,7 +39,9 @@ Commands:
         them and to the touches of its task there, whoever gives the task:
         floe says so, with the paths and the job that froze them.
         An agent cannot give a task that is so limited to an agent without
-        a worktree: add it to the job's file
+        a worktree: add it to the job's file. Nor can it give a task whose
+        reviewer's finding counted, and that none has passed since, to an
+        agent outside the worktree of that task
   done REPORT [--task TASK]
         say that this window's agent has done its task, and what whoever
         goes on from it needs to know. That is the task it was last given:

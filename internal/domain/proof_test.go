@@ -127,7 +127,7 @@ func TestTakingOutAReviewDoesNotTakeItsFindingOutOfTheProof(t *testing.T) {
 	}
 	spec := export()
 	spec.Tasks[1].Retry, spec.Tasks[1].Check = Retry{}, "true"
-	js.applies(spec, lead, false)
+	js.applies(spec, Party{}, false)
 	again := js.named("api")
 	js.Begin(again.ID, js.tick())
 	js.says(again.Agent.Pane, "as it was")

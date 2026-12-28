@@ -1,10 +1,12 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -295,4 +297,146 @@ func TestAJobFileThatCannotBeCarriedOutStartsNothing(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "made a worktree for new branch csv/button in "+filepath.Join(base, "app-worktrees", "csv-button")) {
 		t.Errorf("with a worktree: %v: %s", err, out)
 	}
+}
+
+// draftJob has a task whose reviewer finds something, and one beside it that is not done
+// before the test says so.
+const draftJob = `job: cases
+goal: The notes are final
+leader: LEADER
+tasks:
+  other:
+    agent: OTHER
+    prompt: Hold the rest up
+  case:
+    agent: WORKER
+    prompt: Write the notes
+    worktree: cases-case
+    check: test -e notes.md
+`
+
+// stuckOnAFinding applies draftJob with a review, and returns once its task case is stuck
+// over what the reviewer found. log is where the test says "go" to let the task other end.
+func stuckOnAFinding(t *testing.T) (tm *term, repo, log string, leader int, programs []string) {
+	t.Helper()
+	tm = launchWith(t, options{w: 140, h: 40})
+	tm.waitPrompts(1)
+	repo, log = newRepo(t), t.TempDir()
+	other, worker := filepath.Join(t.TempDir(), "holding-agent"), filepath.Join(t.TempDir(), "stuck-agent")
+	writeProgram(t, other, `"$FLOE_BIN" agent report idle --kind fake
+while IFS= read -r line; do
+	case "$line" in
+	"When it is finished"*) while [ ! -e `+log+`/go ]; do sleep 0.05; done; "$FLOE_BIN" task done "held" ;;
+	esac
+done
+`)
+	// It commits a draft, is stuck once that is found, and then done with nothing new.
+	writeProgram(t, worker, `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
+report idle
+while IFS= read -r line; do
+	case "$line" in
+	"[floe] Your task"*) report working ;;
+	"When it is finished"*)
+		echo try >> `+log+`/tries
+		case "$(grep -c try `+log+`/tries)" in
+		1) echo draft > notes.md; git add -A && git -c user.name=t -c user.email=t@example.com commit -q -m work
+			"$FLOE_BIN" task done "wrote the notes" ;;
+		2) "$FLOE_BIN" task stuck "They are final to me" ;;
+		*) "$FLOE_BIN" task done "they are as they were" ;;
+		esac ;;
+	"If you cannot"*) report idle ;;
+	esac
+done
+`)
+	programs = []string{"LEADER", fakeAgent(t), "OTHER", other, "WORKER", worker,
+		"REVIEWER", reviewer(t, log, `"$FLOE_BIN" task fail "the notes are a draft" --run '! grep -q draft notes.md'`, "")}
+	tm.applyIn(repo, jobFile(t, draftJob+"    review: REVIEWER\n", programs...))
+	_, leader = leaderOf(tm, "cases")
+	tm.waitUntil("the task to be stuck", func(string) bool { return strings.Contains(tm.mustFloe("task", "list"), "stuck") })
+	return tm, repo, log, leader, programs
+}
+
+func TestJobApplyKeepsWhatHoldsAFinding(t *testing.T) {
+	t.Parallel()
+	tm, repo, log, leader, programs := stuckOnAFinding(t)
+
+	// Its leader gives it again and, while it waits, would take out its review and have it
+	// checked by less.
+	target, _ := leaderOf(tm, "case")
+	if r := tm.floeIn(leader, "task", "give", target, "Write the notes", "--name", "case", "--after", "other"); r.code != 0 {
+		t.Fatalf("the leader gives the task again: %+v", r)
+	}
+	weaker := jobFile(t, strings.Replace(draftJob, "test -e notes.md", "true", 1)+"    after: [other]\n", programs...)
+	kept := func() string {
+		return tm.mustFloe("task", "show", "case", "--json") + tm.mustFloe("task", "list", "--json")
+	}
+	before := kept()
+	r := tm.floeAt(repo, append(slices.Clone(tm.env), fmt.Sprintf("FLOE_PANE=%d", leader)), "", "job", "apply", weaker)
+	if r.code == 0 {
+		t.Errorf("its leader weakened the task: %+v", r)
+	}
+	for _, want := range []string{`the task "case"`, "check and review", "put back what floe task show case prints", "the user has to apply"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("no %q in:\n%s", want, r.stderr)
+		}
+	}
+	if after := kept(); after != before {
+		t.Errorf("it changed\n%s\nto\n%s", before, after)
+	}
+
+	// The user may, and the finding stays in the proof all the same.
+	tm.applyIn(repo, weaker)
+	if err := os.WriteFile(filepath.Join(log, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "25s"); !strings.Contains(out, "case: done\nthey are as they were\n") {
+		t.Errorf("the reports:\n%s", out)
+	}
+	if got, want := tm.mustFloe("job", "proof", "cases"), "failed: task \"case\" - 1 finding counted, and no reviewer has passed it since\n"; !strings.Contains(got, want) {
+		t.Errorf("no %q in:\n%s", want, got)
+	}
+}
+
+func TestATaskThatAFindingHoldsIsNotDoneByAnAgentElsewhere(t *testing.T) {
+	t.Parallel()
+	tm, repo, _, leader, _ := stuckOnAFinding(t)
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere-agent")
+	writeProgram(t, elsewhere, `"$FLOE_BIN" agent report idle --kind fake
+while IFS= read -r line; do
+	case "$line" in
+	"When it is finished"*) echo draft > notes.md; "$FLOE_BIN" task done "it is fine as it is" ;;
+	esac
+done
+`)
+	if r := tm.floeIn(leader, "new-window", "--no-focus", "-c", repo, "--name", "second", elsewhere); r.code != 0 {
+		t.Fatalf("the leader opens another agent: %+v", r)
+	}
+	second, _ := leaderOf(tm, "second")
+	before := tm.mustFloe("task", "list", "--json")
+	r := tm.floeIn(leader, "task", "give", second, "Write the notes", "--name", "case")
+	if r.code == 0 {
+		t.Errorf("its leader gave the task to an agent elsewhere: %+v\n%s", r, tm.mustFloe("task", "wait", "case", "--timeout", "10s"))
+	}
+	for _, want := range []string{`the task "case"`, "worktree cases-case", "give it to an agent there"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("no %q in:\n%s", want, r.stderr)
+		}
+	}
+	if after := tm.mustFloe("task", "list", "--json"); after != before {
+		t.Errorf("it changed\n%s\nto\n%s", before, after)
+	}
+
+	// The user may, which makes it a task of their own and leaves that of the job.
+	tm.mustFloe("task", "give", second, "Write the notes", "--name", "case")
+	tm.waitUntil("the user's task to be done", func(string) bool { return strings.Contains(tm.mustFloe("task", "list"), "done") })
+	if got, want := tm.mustFloe("job", "proof", "cases"), "not done: task \"case\" - stuck\n"; !strings.Contains(got, want) {
+		t.Errorf("no %q in:\n%s", want, got)
+	}
+
+	// Its own agent can have it again, and is reviewed again.
+	own, _ := leaderOf(tm, "case")
+	if r := tm.floeIn(leader, "task", "give", own, "Write the notes", "--name", "case"); r.code != 0 {
+		t.Fatalf("the leader gives the task to its own agent: %+v", r)
+	}
+	tm.waitUntil("the task to be reviewed", func(string) bool { return strings.Contains(tm.mustFloe("job", "show", "cases"), "reviewing") })
 }

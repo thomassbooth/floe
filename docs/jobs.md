@@ -119,6 +119,7 @@ its leader can do that, and the leader only for the tasks: what the job is held 
 - A task that never began, as its window was closed or floe restarted, gets a new agent if you change it.
 - A task that has begun, or is done, cannot change: floe says which, and then changes nothing
   at all. Add a task under another name for what is new.
+- An agent cannot change the `check` or `review` of a task that [a finding holds](#what-only-you-can-change), also if that has yet to begin.
 - What is done stays done and never runs again. A new task can come after one that is done, and
   gets its report: keep that one in the file as it is. The new task opens a job that was done again, and its leader hears again once all is done.
 - A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
@@ -224,6 +225,8 @@ its output. Such a check runs as you, at once, so here too apply only files you 
 - These checks run as those after the work do, without a terminal, and for 30 minutes at most. `ctrl+c` ends the one that runs, and nothing is applied.
 - Applying the file again runs only those that are new or whose `check` or `before` changed. Once
   a task of the job has begun there is no "before" any more, so such a change is refused: take out `before`, or drop the job and begin again.
+  That holds also if the task was dropped or given again since, as its agent may have changed something. Where floe no longer knows whether
+  a dropped task had begun, it counts as begun.
 
 Once all tasks are done floe runs the checks, in the order of the file, and all of them also if one fails. `floe job show` then
 has each criterion with how its check went, and what those that failed printed. The job is done once all have passed. One without a
@@ -390,11 +393,21 @@ what is `frozen`, and its `decisions`.
   and no more than that: see the end of this section.
 - **No agent can drop a job** of which you set any of the three, as it could begin the job again with less. Its
   leader can still drop tasks. A job from before floe kept who set what shows no author, and is guarded as yours is.
+- **A finding holds the `check` and `review` of its task.** Once a [reviewer's finding](#review) counted, and until a
+  reviewer passes the task, no agent can change those two, also not in a task that was given again and has yet to
+  begin. floe refuses all of the file, names the task and says to put them back. You can still change them, by
+  applying the file yourself. The rest of such a task, such as its `prompt` and `retry`, stays its leader's to change.
+  Nor can an agent give such a task again to an agent outside its worktree, where no reviewer would see what becomes
+  of the finding: `floe task give` refuses that, and names the task and the worktree. Its own agent can have it, and any
+  other of which floe knows that it works there, by the folder that it is in or a task that it has there. You are not
+  refused, but in a job that an agent leads, what you give under that name is a task of your own, and the job's stays as it is.
+  This does not hold a task up for good: one whose reviewer is [lost](#review) or that floe cannot review is still done as
+  `not reviewed`, and the proof has it as failed.
 - **The checks of such a job run with your environment**, the one of your last apply, also after an agent
   has applied the file since. Its `PATH` could have another `make`.
 
-The tasks are the leader's to plan, and so are a task's own `check` and `touches`: it can drop a task and add
-it under another name with other ones. What you want to hold whatever the tasks are belongs in `criteria` and `frozen`:
+Otherwise the tasks are the leader's to plan, and so are a task's own `check`, `review` and `touches`: it can drop a task, also
+one that a finding holds, and add it under another name with other ones. The [proof](#the-proof) names what was dropped. What you want to hold whatever the tasks are belongs in `criteria` and `frozen`:
 what is frozen in a worktree has to stay as it was when the work there began, under whatever name a task comes to it.
 
 This keeps an agent from weakening a gate in passing. It does not hold against one that sets out to deceive:
@@ -780,7 +793,7 @@ shown: task "api" - its check passed when it was done, and its reviewer passed i
   have passed then too.
 - The check of a task ran when the task was done, and floe does not run it again at the end. What a later task may have
   broken only the check of a criterion shows, as those run once all tasks are done.
-- A finding that counted stays in the proof until a reviewer passes the task, also if its review was taken out of the job's
+- A finding that counted stays in the proof until a reviewer passes the task, also if you took its review out of the job's
   file since.
 - What a task put back, or put right after a finding, does not count against it, and the proof says that it happened.
 - Tasks that were dropped are counted and named, and never as shown.

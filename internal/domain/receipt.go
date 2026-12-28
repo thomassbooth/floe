@@ -108,6 +108,8 @@ type Looked struct {
 type Past struct {
 	// Times is how often that was, and Tries how many tries of those failed.
 	Times, Tries int
+	// NeverBegan is set if floe knows that no agent was handed any of those.
+	NeverBegan bool
 }
 
 // Dropped is what a job keeps of a task that was dropped, as what floe found of it is
@@ -117,9 +119,12 @@ type Dropped struct {
 	Name string
 	// State is what it was in then, and Tries how many of its tries had failed, those
 	// before it was given again included.
-	State    TaskState
-	Tries    int
-	Breaches Breaches
+	State TaskState
+	Tries int
+	// NeverBegan is set if floe knows that no agent was handed it, or one that it took the
+	// place of. Without it the task counts as begun, as one does from before floe kept this.
+	NeverBegan bool
+	Breaches   Breaches
 	// Reviews is what came of its reviews, without what the commands of its findings printed.
 	Reviews Reviews
 }
@@ -129,7 +134,7 @@ const maxDropped = 100
 
 // inherit has a task that takes the place of old keep what floe found of that.
 func (t *Task) inherit(old Task) {
-	t.Past, t.Breaches = Past{Times: old.Past.Times + 1, Tries: old.Past.Tries + old.Tries}, old.Breaches
+	t.Past, t.Breaches = Past{Times: old.Past.Times + 1, Tries: old.Past.Tries + old.Tries, NeverBegan: !old.worked()}, old.Breaches
 	t.Reviews = old.Reviews.past()
 	// What a check left there is still there, and the same work goes on, which the
 	// reviewer that found something in it still waits to see.

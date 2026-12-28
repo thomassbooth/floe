@@ -168,11 +168,10 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		}
 	}
 	var refused []error
-	begun := slices.ContainsFunc(job.Tasks, func(t Task) bool { return !t.Begun.IsZero() })
 	for _, c := range spec.criteria() {
 		switch {
 		case c.Before == BeforeAny, slices.ContainsFunc(job.Criteria, func(o Criterion) bool { return o.sameCheck(c) }):
-		case begun:
+		case job.worked():
 			refused = append(refused, fmt.Errorf("%s is new or has changed, and the job's work has begun, so floe cannot try it before that any more: take out its before, or begin the job again with floe job drop %s",
 				c.Called(), shellQuote(job.Name)))
 		default:
@@ -215,6 +214,11 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		case !t.changeable():
 			refused = append(refused, fmt.Errorf("the task %q is %s, so its %s cannot change any more: put back what it was, which floe task show %s prints, and add a task under another name for what is new",
 				t.Name, t.State, strings.Join(fields, " and "), shellQuote(t.Name)))
+			continue
+		case !from.IsUser() && t.Reviews.Unanswered() && (slices.Contains(fields, "check") || slices.Contains(fields, "review")):
+			held := slices.DeleteFunc(fields, func(field string) bool { return field != "check" && field != "review" })
+			refused = append(refused, fmt.Errorf("a finding counted against the task %q, and no reviewer has passed it since, so no agent can change its %s: put back what floe task show %s prints, and apply the file again. For the change itself the user has to apply it, in a window without an agent: floe job apply FILE",
+				t.Name, strings.Join(held, " and "), shellQuote(t.Name)))
 			continue
 		// What stopped lost its agent, or has none that can be told from another.
 		case t.State == TaskStopped || slices.Contains(fields, "agent") || slices.Contains(fields, "worktree"):
@@ -270,7 +274,8 @@ func (t Task) changeable() bool {
 }
 
 // differs names the fields of a job file in which a task is not as spec has it. What
-// starts the agent of a task given by hand is not known, and so not compared.
+// starts the agent of a task given by hand is not known, and so not compared. Its review
+// is, once a finding holds the task: that came with the task it took the place of.
 func (js *Jobs) differs(t Task, spec TaskSpec) []string {
 	var out []string
 	add := func(field string, differs bool) {
@@ -285,7 +290,7 @@ func (js *Jobs) differs(t Task, spec TaskSpec) []string {
 	add("retry", t.Retry.Max() != spec.Retry.Max())
 	add("worktree", t.Command != nil && t.Worktree != spec.Worktree)
 	add("touches", t.Command != nil && !slices.Equal(t.Touches, spec.Touches))
-	add("review", t.Command != nil && !slices.Equal(t.Review, spec.Review))
+	add("review", (t.Command != nil || t.Reviews.Unanswered()) && !slices.Equal(t.Review, spec.Review))
 	return out
 }
 
