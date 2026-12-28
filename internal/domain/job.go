@@ -56,6 +56,9 @@ type Job struct {
 	Criteria []Criterion
 	// CheckID is the last run of a check of Criteria.
 	CheckID CheckID
+	// Frozen are globs for what none of its tasks may change in its worktree. They are
+	// never changed in place either.
+	Frozen []string
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
@@ -247,6 +250,11 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		case TaskWaiting, TaskWorking:
 			t.to(TaskStopped, "floe was restarted", now)
 		case TaskChecking:
+			// It is looked at and checked from the start, so that how far that was need not be saved.
+			if t.Scoping, t.Checked = js.scoped(*t), false; !t.Scoping && t.Check == "" {
+				t.State = TaskDone
+				break
+			}
 			t.CheckID = js.newCheck()
 		case TaskStuck:
 			t.to(TaskStopped, "floe was restarted while it was stuck: "+t.Report, now)
@@ -257,7 +265,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 
 func (t *Task) to(state TaskState, report string, now time.Time) {
 	t.State, t.Report, t.Since = state, report, now
-	t.Heard, t.Reminded, t.Untold, t.CheckID, t.RetryAt = false, false, false, 0, time.Time{}
+	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
 }
 
 // Give adds a task from giver that is still to be handed to its agent. after names the
@@ -332,6 +340,8 @@ func (t *Task) keepFrom(old Task) {
 	}
 	if t.Agent.Pane == old.Agent.Pane {
 		t.Command, t.Worktree, t.Dir = old.Command, old.Worktree, old.Dir
+		// It goes on where old left off, so what both changed counts.
+		t.Touches, t.Base = old.Touches, old.Base
 	}
 }
 
@@ -593,8 +603,8 @@ func (js *Jobs) Stop(id TaskID, why string, now time.Time) {
 	}
 }
 
-// Finish takes the word of the agent in pane that its task is done, which its check has
-// yet to bear out if it has one, or that it is stuck. One that stopped, or was stuck, can
+// Finish takes the word of the agent in pane that its task is done, which what it changed
+// and its check have yet to bear out if it has a scope or a check, or that it is stuck. One that stopped, or was stuck, can
 // still be done. Without a name it is the task that the agent was last handed.
 func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string, now time.Time) (Task, error) {
 	report = CleanAnswer(report)
@@ -613,9 +623,9 @@ func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string,
 	js.regroup(own)
 	t := js.at(own.ID)
 	t.FailedTurns, t.TurnFailure = 0, ""
-	if state == TaskDone && t.Check != "" {
+	if scoped := js.scoped(*t); state == TaskDone && (scoped || t.Check != "") {
 		t.to(TaskChecking, report, now)
-		t.CheckID = js.newCheck()
+		t.CheckID, t.Scoping = js.newCheck(), scoped
 		return *t, nil
 	}
 	t.to(state, report, now)

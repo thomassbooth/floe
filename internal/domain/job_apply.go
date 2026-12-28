@@ -27,6 +27,8 @@ type JobPlan struct {
 	Left []string
 	// Reworded is set if the job's own goal or criteria change.
 	Reworded bool
+	// Refrozen is set if what the job has frozen changes.
+	Refrozen bool
 	// Prove names the criteria whose checks have to be tried before anything is applied,
 	// as they say what those do before the job's work.
 	Prove []string
@@ -46,7 +48,7 @@ func (p JobPlan) Opens() []string { return slices.Concat(p.Added, p.Moved) }
 
 // Changes reports whether there is anything to do.
 func (p JobPlan) Changes() bool {
-	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || p.Recheck || len(p.Added)+len(p.Changed) > 0
+	return p.Job == 0 || p.Leader || p.Lead || p.Reworded || p.Refrozen || p.Recheck || len(p.Added)+len(p.Changed) > 0
 }
 
 // Refuted says which checks that the plan is to be proven by did not do, when they were
@@ -126,6 +128,8 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		Lead:   takeOver,
 		// A leader who plans the tasks may not think of the criteria, which so stay.
 		Reworded: CleanAnswer(spec.Goal) != job.Goal || len(spec.criteria()) > 0 && !sameCriteria(spec.criteria(), job.Criteria),
+		// Nor of what is frozen.
+		Refrozen: len(spec.Frozen) > 0 && !slices.Equal(spec.Frozen, job.Frozen),
 	}
 	var refused []error
 	begun := slices.ContainsFunc(job.Tasks, func(t Task) bool { return !t.Begun.IsZero() })
@@ -142,6 +146,9 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 	for _, ts := range spec.Tasks {
 		t, ok := js.taskIn(job.ID, ts.Name)
 		if !ok {
+			if ts.Worktree == "" && len(job.Frozen) > 0 {
+				refused = append(refused, fmt.Errorf("the task %q has no worktree, and the job has frozen paths, so floe has to tell what each task changed, which it can only in a git worktree of its own: add worktree: BRANCH", ts.Name))
+			}
 			plan.Added = append(plan.Added, ts.Name)
 			continue
 		}
@@ -220,6 +227,7 @@ func (js *Jobs) differs(t Task, spec TaskSpec) []string {
 	add("check", t.Check != spec.Check)
 	add("retry", t.Retry.Max() != spec.Retry.Max())
 	add("worktree", t.Command != nil && t.Worktree != spec.Worktree)
+	add("touches", t.Command != nil && !slices.Equal(t.Touches, spec.Touches))
 	return out
 }
 
@@ -284,6 +292,9 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 			job.Criteria[i] = Criterion{CriterionSpec: c}
 		}
 	}
+	if len(spec.Frozen) > 0 {
+		job.Frozen = slices.Clone(spec.Frozen)
+	}
 	switch {
 	case plan.Leader:
 		job.Leader = seats.Leader.Agent
@@ -310,6 +321,7 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 			t.to(TaskWaiting, "", now)
 		}
 		t.Prompt, t.Filed, t.Check, t.Retry = CleanAnswer(ts.Prompt), "", ts.Check, ts.Retry
+		t.Touches = slices.Clone(ts.Touches)
 		t.After = nil
 		for _, name := range ts.After {
 			if first, _ := js.taskIn(id, name); !slices.Contains(t.After, first.ID) {
@@ -317,7 +329,7 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 			}
 		}
 		if seat, ok := seats.Tasks[ts.Name]; ok && (added || slices.Contains(plan.Moved, ts.Name)) {
-			t.Agent, t.Dir = seat.Agent, seat.Dir
+			t.Agent, t.Dir, t.Base = seat.Agent, seat.Dir, ""
 			t.Command, t.Worktree = slices.Clone(ts.Agent), ts.Worktree
 		}
 	}

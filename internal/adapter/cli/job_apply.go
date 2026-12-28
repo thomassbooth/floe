@@ -81,6 +81,25 @@ func readJob(file string) (domain.JobSpec, jobSource, error) {
 	return spec, source, nil
 }
 
+// needsGit refuses a job whose tasks are held to what they may change where git cannot
+// tell what that is, with the line that asks for it.
+func needsGit(spec domain.JobSpec, dir string, source jobSource) error {
+	var mistakes []domain.SpecMistake
+	const why = "floe goes by git to tell what a task changed, and %s is in no git repository: apply the file in one, or take out %s"
+	if len(spec.Frozen) > 0 {
+		mistakes = append(mistakes, domain.SpecMistake{Task: -1, Field: "frozen", Text: fmt.Sprintf(why, dir, "frozen")})
+	}
+	for i, t := range spec.Tasks {
+		if len(t.Touches) > 0 {
+			mistakes = append(mistakes, domain.SpecMistake{Task: i, Field: "touches", Text: fmt.Sprintf(why, dir, "touches")})
+		}
+	}
+	if len(mistakes) == 0 || worktree.Inside(dir) {
+		return nil
+	}
+	return fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", cmp.Or(source.file, "standard input"), indented(jobfile.Place(source.text, mistakes)))
+}
+
 func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), "\n", "\n  ") }
 
 // apply asks for the plan first, as it takes programs and folders that only this side
@@ -99,6 +118,9 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	where, err := absDir(cmp.Or(plan.Dir, cmd.Dir))
 	if err != nil {
 		return fmt.Errorf("job apply: the job's folder: %w", err)
+	}
+	if err := needsGit(cmd.Spec, where, source); err != nil {
+		return err
 	}
 	saveAs, err := source.saveAs(where, cmd.Spec.Name)
 	if err != nil {
@@ -288,7 +310,7 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 	switch {
 	case plan.Job == 0:
 		return fmt.Sprintf("The job %q has begun.", name)
-	case plan.Recheck && !plan.Reworded && !plan.Leader && !plan.Lead:
+	case plan.Recheck && !plan.Reworded && !plan.Refrozen && !plan.Leader && !plan.Lead:
 		return fmt.Sprintf("All tasks of the job %q are done already, and nothing in the file is new: floe runs the job's check again. To run all of it again from the start, drop it first: floe job drop %q", name, name)
 	case !plan.Changes() && j.AllDone():
 		return fmt.Sprintf("The job %q is done already, and nothing in the file is new. To run it again from the start, drop it first: floe job drop %q", name, name)
@@ -304,6 +326,9 @@ func applied(j domain.Job, plan domain.JobPlan) string {
 	}
 	if plan.Reworded {
 		did = append(did, "changed its goal or check")
+	}
+	if plan.Refrozen {
+		did = append(did, "changed what is frozen")
 	}
 	if plan.Leader {
 		did = append(did, "opened its leader")
@@ -331,6 +356,9 @@ func remarks(w io.Writer, plan domain.JobPlan, before []domain.Job, now domain.J
 	}
 	if len(stopped) > 0 {
 		fmt.Fprintf(w, "floe: stopped, which applying the same again does not change: %s. floe task give with the same --name gives one again\n", strings.Join(stopped, ", "))
+	}
+	if unheld := now.Unheld(); len(unheld) > 0 {
+		fmt.Fprintf(w, "floe: not held to what is frozen, as floe does not know what their worktrees were like when they began: %s. To hold one to it, give it again in a worktree with nothing uncommitted\n", strings.Join(unheld, ", "))
 	}
 	if len(plan.Left) > 0 {
 		fmt.Fprintf(w, "floe: not in the file any more, but still part of the job: %s. floe task drop forgets one\n", strings.Join(plan.Left, ", "))

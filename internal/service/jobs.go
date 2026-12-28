@@ -34,6 +34,7 @@ type jobService struct {
 	agents   *agentService
 	activity *activityService
 	checks   *checkService
+	trees    *treeService
 	// questions says which of what agents ask their leaders are to be told.
 	questions *questionService
 	now       func() time.Time
@@ -78,9 +79,9 @@ type jobWait struct {
 	reply func(domain.Result)
 }
 
-func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, now func() time.Time, after func(time.Duration) <-chan time.Time, roll func() float64) *jobService {
+func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, trees *treeService, now func() time.Time, after func(time.Duration) <-chan time.Time, roll func() float64) *jobService {
 	s := &jobService{
-		server: server, host: host, agents: agents, activity: activity, checks: checks, now: now, after: after, roll: roll,
+		server: server, host: host, agents: agents, activity: activity, checks: checks, trees: trees, now: now, after: after, roll: roll,
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		paused: make(map[domain.PaneID]time.Time), before: make(map[domain.PaneID]agent.TurnID), failed: make(map[domain.PaneID]failedTurn),
 		gone: make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
@@ -381,6 +382,19 @@ func (s *jobService) checked() {
 	}
 }
 
+// treed takes in what git said of the worktrees of tasks.
+func (s *jobService) treed() {
+	for _, r := range s.trees.take() {
+		switch id, begins := s.trees.begins(r.ID); {
+		case begins:
+			s.trees.grounded(id, s.jobs.Ground(id, r, s.now()))
+			s.changed = true
+		case s.jobs.Scoped(r, s.now()):
+			s.changed = true
+		}
+	}
+}
+
 // news returns what clients are to be told of the jobs, if that changed.
 func (s *jobService) news() (jobs []domain.Job, changed bool) {
 	jobs = s.list()
@@ -436,6 +450,10 @@ func (s *jobService) wake(at time.Time) {
 func (s *jobService) refresh() {
 	checks, begun := s.jobs.ToCheck()
 	s.checks.keepTo(checks, s.jobs.Has)
+	s.trees.keepTo(s.jobs.ToScope(), func(id domain.TaskID) bool {
+		t, ok := s.jobs.Task(id)
+		return ok && t.State == domain.TaskWaiting
+	})
 	s.changed = s.changed || begun
 	// Whoever started an agent meant this to come before any task.
 	for pane := range s.first {
@@ -538,7 +556,7 @@ func (s *jobService) mind(t domain.Task) {
 	if t.Untold {
 		// It rests as it took the task to be done.
 		if s.freeFor(t, w) {
-			s.sendAbout(t, t.Setback(), func() { s.jobs.ToldFailure(t) })
+			s.sendAbout(t, s.jobs.Setback(t), func() { s.jobs.ToldFailure(t) })
 		}
 		return
 	}
@@ -610,7 +628,7 @@ func (s *jobService) retry(t domain.Task, w domain.WindowInfo) {
 	if !s.freeFor(t, w) {
 		return
 	}
-	s.sendAbout(t, t.Resumption(), func() {
+	s.sendAbout(t, s.jobs.Resumption(t), func() {
 		s.jobs.Retried(t.ID)
 		if t.Untold {
 			s.jobs.ToldFailure(t)
@@ -732,6 +750,10 @@ func (s *jobService) hand(pane domain.PaneID) {
 		return
 	}
 	if !s.free(w) {
+		return
+	}
+	// Only now, so that the commit it begins from is the one that its agent finds.
+	if t.Unbased() && !s.trees.ground(t, s.jobs.BaseRequest) {
 		return
 	}
 	s.list() // so that it says what the windows are called now

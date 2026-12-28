@@ -70,8 +70,17 @@ type Task struct {
 	// Retry is how often to try again.
 	Check string
 	Retry Retry
-	// CheckID is the run of Check that a task that is checked waits for.
+	// Touches are globs for all that the task may change in its worktree, or none.
+	Touches []string
+	// Base is the commit that its worktree was at when the agent was given the task, or
+	// "" if it has none or that is not known. What the task changed is told against it.
+	Base string
+	// CheckID is the run that a task that is checked waits for: of Check or, while Scoping
+	// is set, of finding what it changed. That comes first, and again once the check has
+	// passed, which Checked says, as the check or the agent can have changed more by then.
 	CheckID CheckID
+	Scoping bool
+	Checked bool
 	// Tries counts how often the task was tried and failed, by its check or as its
 	// agent's turn failed, which Retry limits.
 	Tries int

@@ -76,6 +76,21 @@ criteria:
 			{Name: "tests", Check: "make test", Before: domain.BeforePasses},
 			{Name: "tone", Says: "Errors read as those of the print button"},
 		}}},
+		"a scope": {`
+job: a
+goal: b
+frozen: [e2e/**, "**/*_test.go", Makefile]
+tasks:
+  c:
+    agent: d
+    prompt: e
+    worktree: f
+    touches:
+      - api/**
+      - go.mod
+`, domain.JobSpec{Name: "a", Goal: "b", Frozen: []string{"e2e/**", "**/*_test.go", "Makefile"}, Tasks: []domain.TaskSpec{
+			{Name: "c", Agent: []string{"d"}, Prompt: "e", Worktree: "f", Touches: []string{"api/**", "go.mod"}},
+		}}},
 		"only a leader": {"---\njob: a\ngoal: b\nleader: claude\n...\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
 		"windows lines": {"\ufeffjob: a\r\ngoal: b\r\nleader: claude\r\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
 		"after nobody": {"job: a\ngoal: b\ntasks: {c: {agent: d, prompt: e, after: []}}", domain.JobSpec{
@@ -121,6 +136,14 @@ func TestReadSaysWhereAndWhatIsWrong(t *testing.T) {
 		"after is no list":      {task + "    after: c\n", []string{"line 7: after has to be a list"}},
 		"after nothing":         {task + "    after: [x]\n", []string{`line 7: the task "c" comes after "x"`}},
 		"circle":                {task + "    after: [f]\n  f:\n    agent: g\n    prompt: h\n    after: [c]\n", []string{`line 7: these tasks wait for each other`}},
+		"frozen is no list":     {head + "leader: c\nfrozen: e2e\n", []string{"line 4: frozen has to be a list of paths"}},
+		"frozen nothing":        {head + "leader: c\nfrozen: []\n", []string{"line 4: frozen has to be a list of paths"}},
+		"a glob from a star":    {head + "leader: c\nfrozen: [*.md]\n", []string{"line 4: a text that starts with *"}},
+		"no path":               {head + "leader: c\nfrozen:\n  - e2e\n  - /etc\n", []string{`line 4: frozen has "/etc", which starts with a slash`}},
+		"frozen, no worktree":   {head + "frozen: [e2e]\ntasks:\n  c:\n    agent: d\n    prompt: e\n", []string{`line 5: the task "c" has no worktree, and with frozen in the file`}},
+		"touches, no worktree":  {task + "    touches: [api]\n", []string{`line 7: the task "c" has touches but no worktree`}},
+		"touches nothing":       {task + "    worktree: f\n    touches:\n", []string{"line 8: touches has to be a list of paths"}},
+		"a shared worktree":     {task + "    worktree: f\n    touches: [api]\n  g:\n    agent: d\n    prompt: e\n    worktree: f\n", []string{`line 12: the task "g" shares the worktree "f" with "c"`}},
 		"negative retry":        {task + "    retry: -1\n", []string{`line 7: the task "c"'s retry is -1`}},
 		"retry in words":        {task + "    retry: never\n", []string{`line 7: retry is "never"`}},
 		"half a retry":          {task + "    retry: 1.5\n", []string{`line 7: retry is "1.5"`}},
@@ -254,4 +277,17 @@ func FuzzRead(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestPlaceSaysWhereWhatOnlyTheCallerKnowsIsWrong(t *testing.T) {
+	text := "job: a\ngoal: b\nfrozen: [e2e]\ntasks:\n  c:\n    agent: d\n    prompt: e\n    worktree: f\n    touches: [api]\n"
+	err := Place([]byte(text), []domain.SpecMistake{
+		{Task: 0, Field: "touches", Text: "touches needs git"}, {Task: -1, Field: "frozen", Text: "frozen needs git"}, {Task: 0, Field: "after", Text: "no such task"},
+	})
+	if want := "line 3: frozen needs git\nline 5: no such task\nline 9: touches needs git"; err == nil || err.Error() != want {
+		t.Errorf("got %v, want %q", err, want)
+	}
+	if err := Place([]byte(text), nil); err != nil {
+		t.Errorf("without mistakes: %v", err)
+	}
 }

@@ -166,6 +166,7 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   older one that was stuck or stopped, name it: `floe task done --task api "On 8080"`.
 - If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
   `checking` until it passes. If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
+  If the file says [what the task may change](jobs.md#what-a-task-may-change), floe looks at that first, and the task is `checking` then too.
 - A task of a job with a name whose agent's turn failed can be `retrying`: floe [asks the agent to go on](jobs.md#turns-that-fail)
   after a while. With `--json`, `retry_at` says when and `turn_failure` why. Its agent
   has the status `working` until then, and `failed` only once the task has stopped.
@@ -221,7 +222,8 @@ floe job drop export               # forget it and its tasks
 ```
 
 `wait` ends as soon as a task is stuck or has stopped, with the same exit codes, and with 5 if the job's
-own check failed. With `--json`, `check_failure` has how a check failed and the end of its output, and `criteria` each of a job's
+own check failed. With `--json`, `check_failure` has how a check failed and the end of its output, or with `scope` set the paths that a task
+[may not change](jobs.md#what-a-task-may-change) and did. `frozen` and `touches` are what the file says of those, and `base` the commit that a task began from. `criteria` has each of a job's
 [criteria](jobs.md#criteria) with its `status`: `passed`, `failed`, `running`, `not run` or `no check`. If a job
 has a goal, each agent is told it along with its task.
 

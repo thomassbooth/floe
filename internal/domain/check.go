@@ -43,6 +43,9 @@ type CheckFailure struct {
 	How string
 	// Output is the end of what it printed.
 	Output string
+	// Scope is set if no command failed: floe looked at what a task changed, and Output
+	// has the paths that it may not change, or what git said.
+	Scope bool
 }
 
 // Failed reports whether it did.
@@ -52,7 +55,7 @@ func (f CheckFailure) clean() CheckFailure {
 	if !f.Failed() {
 		return f
 	}
-	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: CleanOutput(f.Output)}
+	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: CleanOutput(f.Output), Scope: f.Scope}
 }
 
 // CheckState is how far the check of a job's criterion is.
@@ -89,7 +92,7 @@ func (j Job) Finished() bool { return j.AllDone() && j.checked() }
 // are all done begin with this, and begun is set if any did.
 func (js *Jobs) ToCheck() (checks []Check, begun bool) {
 	for _, t := range js.tasks {
-		if t.State == TaskChecking {
+		if t.State == TaskChecking && !t.Scoping {
 			job, _ := js.Job(t.Job)
 			checks = append(checks, Check{ID: t.CheckID, Job: t.Job, Command: t.Check, Dir: cmp.Or(t.Dir, job.Dir)})
 		}
@@ -122,23 +125,19 @@ func (js *Jobs) Checked(id CheckID, failure CheckFailure, now time.Time) bool {
 		return false
 	}
 	failure = failure.clean()
-	if i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.State == TaskChecking && t.CheckID == id }); i >= 0 {
+	if i := slices.IndexFunc(js.tasks, func(t Task) bool { return t.State == TaskChecking && !t.Scoping && t.CheckID == id }); i >= 0 {
 		t := &js.tasks[i]
-		if !failure.Failed() {
+		switch {
+		case failure.Failed():
+		case js.scoped(*t):
+			t.CheckID, t.Scoping, t.Checked = js.newCheck(), true, true
+			return true
+		default:
 			t.to(TaskDone, t.Report, now)
 			t.Failure = CheckFailure{}
 			return true
 		}
-		t.Failure = failure
-		switch again := t.tryAgain(); {
-		case !again:
-			t.to(TaskStopped, t.tried(failure.said()), now)
-		case t.Agent.Pane == 0:
-			t.to(TaskStopped, t.tried(failure.said())+", and the window of its agent is closed", now)
-		default:
-			t.to(TaskWorking, "", now)
-			t.Untold = true
-		}
+		js.failed(t, failure, now)
 		return true
 	}
 	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.CheckID == id && j.running() >= 0 && js.whole(j).AllDone() })

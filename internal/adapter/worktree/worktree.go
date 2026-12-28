@@ -82,6 +82,12 @@ func Root(dir string) string {
 	return dir
 }
 
+// Inside reports whether dir is in a checkout that git knows.
+func Inside(dir string) bool {
+	out, err := git(dir, "rev-parse", "--is-inside-work-tree")
+	return err == nil && strings.TrimSpace(out) == "true"
+}
+
 // Dir is where the worktree for branch goes, given the main worktree.
 func Dir(main, branch string) string {
 	main = filepath.Clean(main)
@@ -118,14 +124,19 @@ func parseList(out string) []Entry {
 
 func git(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	return output(cmd, args[0])
+}
+
+// output returns what a git command prints, or an error that begins with its name.
+func output(cmd *exec.Cmd, name string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if msg := strings.TrimSpace(stderr.String()); msg != "" && errors.As(err, &exit) {
-			return "", fmt.Errorf("git %s: %s", args[0], msg)
+			return "", fmt.Errorf("git %s: %s", name, msg)
 		}
-		return "", fmt.Errorf("git %s: %w", args[0], err)
+		return "", fmt.Errorf("git %s: %w", name, err)
 	}
 	return stdout.String(), nil
 }

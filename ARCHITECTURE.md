@@ -34,11 +34,13 @@ flowchart LR
         terminal["<b>terminal</b><br/>shells, programs, PTYs,<br/>screens, agents"]
         store[("<b>store</b><br/>sessions.json, jobs.json")]
         process["<b>process</b><br/>when agents' processes end"]
+        worktree["<b>worktree</b><br/>what git says that<br/>tasks changed"]
         rserver --> service
         service --> domain
         service -- "PaneHost port" --> terminal
         service -- "SessionStore port" --> store
         service -- "ProcessWatcher port" --> process
+        service -- "Worktrees port" --> worktree
     end
 
     you --> ui
@@ -78,7 +80,7 @@ flowchart TB
         ssh["<b>ssh</b>"]
         release["<b>release</b><br/>downloads of floe"]
         hooks["<b>hooks</b>"]
-        worktree["<b>worktree</b>"]
+        worktree["<b>worktree</b><br/>git worktrees, and<br/>what changed in them"]
         jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
         check["<b>check</b><br/>the checks of<br/>tasks and jobs"]
         process["<b>process</b>"]
@@ -107,7 +109,7 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & worktree & process & profile
     cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
@@ -117,6 +119,7 @@ flowchart TB
     store --> domain & atomicfile
     jobfile --> domain
     check --> domain & process & observed & queue
+    worktree --> domain & queue
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
@@ -150,7 +153,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees, job files, the checks of tasks and jobs, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -900,6 +903,49 @@ the end of a turn said, so it holds for any harness.
   now, and `checkService` (`service/checks.go`) starts and stops them to match after every round, through the
   `CheckRunner` port. So nothing has to remember to stop one when its task is dropped or given again. Each run has a
   `CheckID` of its own, and `Jobs.Checked` ignores what comes of one that is not the current run.
+- What a task may change is the domain's to say (`domain/scope.go`): `Scope` has what its job has `Frozen` and what it
+  `Touches`, as globs, and `Scope.Breach` the paths that may not have changed. Git only reports paths, behind the `Worktrees`
+  port, which is shaped as `CheckRunner` is and which `adapter/worktree` implements (`worktree.Git`), so the actor runs no git
+  and never waits for it. `treeService` (`service/trees.go`) asks two things through it. Right before a task with a worktree
+  is typed to its agent, the commit that is checked out there (`TreeHead`), which `Jobs.Ground` keeps as `Task.Base`, also
+  over a restart. One that is held to a scope stops if its worktree has changes by then, as nobody could tell them from its own.
+  And once the agent says it is done, what differs from that commit (`TreeChanges`): the task is `TaskChecking` with
+  `Scoping` set, `Jobs.ToScope` says which such requests have to be running, and `Jobs.Scoped` takes what came of one. A breach
+  is a `CheckFailure` with `Scope` set, and from there on all is as after a check that failed. Otherwise the task's check
+  runs, under a new `CheckID`, and once that has passed (`Task.Checked`) the changes are listed once more, as the check or
+  the agent can have made more. A task keeps a `Base` only if its worktree was as in that commit, so that one without a
+  scope at its start is never charged later with what lay there: `Job.Unheld` names those that so are held to nothing.
+- `worktree.List` (`adapter/worktree/changes.go`) does not go by the index or the settings of the worktree, which its
+  agent owns: skip-worktree, a clean filter, `core.fileMode`, `core.worktree` or `.git/info/exclude` would each hide a
+  change. It never asks git where the files are: the root is the task's folder, which must hold a `.git` and, by its
+  common git folder, belong to the repository in the job's folder (`TreeRequest.Repo`). Git gets none of the server's
+  `GIT_*` variables, that root as `GIT_WORK_TREE` and a few settings pinned. It reads the base commit and `HEAD` from
+  the store and what is staged with `ls-files --stage`. The files it walks itself, following no link, and compares each
+  with the base by size, kind and the hash that git would give its bytes, so a path of the base that the walk does not
+  come by, as behind a link, has changed. Git only says which of the new files are ignored, with no index and with one
+  file of rules made from the `.gitignore` files of the base commit (`rooted`), so no rule added since hides any. A
+  changed path that is a link to a folder is also reported as such (`TreeResult.Links`), and is a breach whatever the
+  scope, as nothing looked behind it. Git runs in a process group of its
+  own with a `WaitDelay`, so that the limit holds whatever it started. Each answer also says what is checked out
+  (`TreeResult.Branch`), and the domain takes only the task's own branch for its work, as that is what gets merged: a
+  commit left on the branch while another is checked out would pass otherwise.
+- What that listing still rests on. The base commit's id is floe's own record, and nothing that git's store says is
+  taken on trust from there: the commit, every tree below it, `HEAD`'s and the `.gitignore` files are read with
+  `cat-file --batch` and each is hashed again to the id it was asked for (`objects`), as git does not check all that it
+  reads and the agent can write a file into the store under any name, loose, packed or through `alternates`. `HEAD` and
+  the index are the agent's: `HEAD` is what is judged, and the index only ever adds changes. A submodule is not skipped:
+  its folder is empty, or the same listing is run in it against the commit that the base names, or all in it is new.
+  The one call in which git looks at the disk says which new files are ignored, and can only take paths away: it gets
+  the rules on its input and an empty index as `/dev/fd/3`, both files in `TMPDIR` that are unlinked before a byte is
+  written, so that only one who opened them in that instant could change them, and whoever can do that as the same
+  user can write floe's saved jobs as well. A folder that cannot be read fails the listing unless a rule of the base
+  ignores a folder above it. Files are opened without following links or waiting for a pipe, and what counts is the
+  file that was opened. The cost: every file of the base commit is read and hashed at each listing, twice for each time
+  an agent says it is done, about two seconds for 30000 small files. What it does not hold against is time: the check
+  runs in the agent's own worktree, between two listings, so a process that changes a file for the check and puts it
+  back is not seen. A check on files the agent cannot write, such as a scratch checkout, would close that. Requests are numbered with the checks, so that what comes of an old one
+  is not taken for another's. Whether the job's folder is in git at all is asked by the client, which has `jobfile.Place`
+  say the line.
 - `Task.Tries` counts what failed against `Retry`, in `Task.tryAgain`. After a failure the task is at work again with
   `Untold` set, until floe has typed `Task.Setback` to its agent.
 - A failed turn counts too, for a task of a job with a name (`Jobs.TurnFailed`, in `domain/retry.go`). By its

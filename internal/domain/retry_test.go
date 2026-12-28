@@ -83,12 +83,12 @@ func TestFailedChecksAndTurnsCountTogether(t *testing.T) {
 	js.says(api.Agent.Pane, "GET /export")
 	js.checked(red)
 	got, _ := js.fails(overloaded, 0)
-	if !got.Retrying() || !strings.Contains(got.Resumption(), "its check failed, with exit code 1") {
-		t.Errorf("one that does not know how its check failed is told:\n%s", got.Resumption())
+	if !got.Retrying() || !strings.Contains(js.Resumption(got), "its check failed, with exit code 1") {
+		t.Errorf("one that does not know how its check failed is told:\n%s", js.Resumption(got))
 	}
 	js.Retried(api.ID)
 	js.ToldFailure(got)
-	if says := js.named("api").Resumption(); !strings.Contains(says, `before your task "api" was finished. Go on`) || strings.Contains(says, "build it") {
+	if says := js.Resumption(js.named("api")); !strings.Contains(says, `before your task "api" was finished. Go on`) || strings.Contains(says, "build it") {
 		t.Errorf("it is told:\n%s", says)
 	}
 	got, _ = js.fails(overloaded, 0)

@@ -1,0 +1,92 @@
+package worktree
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/queue"
+)
+
+// requestLimit is far longer than it takes to compare a checkout with a commit.
+const requestLimit = time.Minute
+
+// Git implements service.Worktrees.
+type Git struct {
+	ended *queue.Unbounded[domain.TreeResult]
+
+	mu      sync.Mutex
+	stops   map[domain.CheckID]context.CancelFunc
+	closed  bool
+	running sync.WaitGroup
+}
+
+// NewGit returns what asks git about checkouts; Close ends what it runs.
+func NewGit() *Git {
+	return &Git{ended: queue.New[domain.TreeResult](), stops: make(map[domain.CheckID]context.CancelFunc)}
+}
+
+// Start implements service.Worktrees.
+func (g *Git) Start(r domain.TreeRequest) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestLimit)
+	g.stops[r.ID] = cancel
+	g.running.Go(func() {
+		result := answer(ctx, r)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			result.Err = "git did not answer within a minute"
+		}
+		g.mu.Lock()
+		delete(g.stops, r.ID)
+		g.mu.Unlock()
+		cancel()
+		g.ended.Push(result)
+	})
+}
+
+// Stop implements service.Worktrees.
+func (g *Git) Stop(id domain.CheckID) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if stop, ok := g.stops[id]; ok {
+		stop()
+	}
+}
+
+// Ended implements service.Worktrees.
+func (g *Git) Ended() <-chan struct{} { return g.ended.Ready() }
+
+// TakeEnded implements service.Worktrees.
+func (g *Git) TakeEnded() []domain.TreeResult { return g.ended.Drain() }
+
+// Close gives up all requests and waits until they have ended.
+func (g *Git) Close() {
+	g.mu.Lock()
+	g.closed = true
+	for _, stop := range g.stops {
+		stop()
+	}
+	g.mu.Unlock()
+	g.running.Wait()
+}
+
+func answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
+	out := domain.TreeResult{ID: r.ID}
+	if r.Kind != domain.TreeHead && (r.Kind != domain.TreeChanges || r.Commit == "") {
+		out.Err = "floe does not know what to ask git"
+		return out
+	}
+	l, err := List(ctx, r.Dir, r.Repo, r.Commit)
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Head, out.Branch, out.Paths, out.Links = l.Head, l.Branch, l.Paths, l.Links
+	return out
+}

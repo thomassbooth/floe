@@ -19,6 +19,8 @@ type JobSpec struct {
 	Check string
 	// Criteria are what has to hold once all tasks are done, in the order they were written.
 	Criteria []CriterionSpec
+	// Frozen are globs for what no task may change in its worktree.
+	Frozen []string
 	// Tasks are in the order they were written. There are none if the leader
 	// is to plan them.
 	Tasks []TaskSpec
@@ -42,6 +44,8 @@ type TaskSpec struct {
 	Retry Retry
 	// Worktree is the branch to work on, or "" for the job's folder.
 	Worktree string
+	// Touches are globs for all that the task may change in its worktree, or none.
+	Touches []string
 }
 
 // DefaultRetries is how often a failed task is tried again if nothing else was said.
@@ -107,6 +111,7 @@ func (s JobSpec) Validate() []SpecMistake {
 			add(CriterionField(i, "before"), who+" has a before, but no check that floe could run then: add its check, or take out before")
 		}
 	}
+	add("frozen", globsMistake("frozen", s.Frozen))
 	if len(s.Tasks) == 0 && len(s.Leader) == 0 {
 		add("tasks", "the job has no tasks and no leader to plan them: add tasks, or a leader")
 	}
@@ -132,6 +137,16 @@ func (s JobSpec) Validate() []SpecMistake {
 			add("retry", fmt.Sprintf("%s's retry is %d: write 0 to never try again, or how often to", who, t.Retry.Times))
 		}
 		add("worktree", branchMistake(who, t.Worktree))
+		add("touches", globsMistake(who+"'s touches", t.Touches))
+		shares := slices.IndexFunc(s.Tasks[:i], func(o TaskSpec) bool { return o.Worktree == t.Worktree })
+		switch {
+		case t.Worktree == "" && len(t.Touches) > 0:
+			add("touches", who+" has touches but no worktree, and floe can tell what a task changed only in a git worktree of its own: add worktree: BRANCH, or take out touches")
+		case t.Worktree == "" && len(s.Frozen) > 0:
+			add("worktree", who+" has no worktree, and with frozen in the file floe has to tell what each task changed, which it can only in a git worktree of its own: add worktree: BRANCH")
+		case t.Worktree != "" && shares >= 0 && (len(s.Frozen) > 0 || len(t.Touches)+len(s.Tasks[shares].Touches) > 0):
+			add("worktree", fmt.Sprintf("%s shares the worktree %q with %q, so floe could not tell which of them changed what: give each a branch of its own", who, t.Worktree, s.Tasks[shares].Name))
+		}
 		for _, name := range t.After {
 			if _, ok := index[name]; !ok {
 				add("after", fmt.Sprintf("%s comes after %q, which is no task in this file: correct the name, or add that task", who, name))

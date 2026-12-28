@@ -43,9 +43,10 @@ type (
 		CheckState string       `json:"check_state,omitempty"`
 		Failure    *fileFailure `json:"check_failure,omitempty"`
 		// Told is missing in files from before it was saved. A job that was over counts as told then.
-		Told  *bool      `json:"told,omitempty"`
-		Dir   string     `json:"dir,omitempty"`
-		Tasks []fileTask `json:"tasks"`
+		Told   *bool      `json:"told,omitempty"`
+		Dir    string     `json:"dir,omitempty"`
+		Frozen []string   `json:"frozen,omitempty"`
+		Tasks  []fileTask `json:"tasks"`
 	}
 	fileTask struct {
 		ID     int             `json:"id"`
@@ -67,6 +68,9 @@ type (
 		Retry    *int         `json:"retry,omitempty"`
 		Tries    int          `json:"tries,omitempty"`
 		Failure  *fileFailure `json:"check_failure,omitempty"`
+		Touches  []string     `json:"touches,omitempty"`
+		// Base is the commit that its worktree was at when it began.
+		Base string `json:"base,omitempty"`
 	}
 	fileCriterion struct {
 		Name   string `json:"name,omitempty"`
@@ -81,6 +85,7 @@ type (
 	fileFailure struct {
 		How    string `json:"how"`
 		Output string `json:"output,omitempty"`
+		Scope  bool   `json:"scope,omitempty"`
 	}
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
@@ -110,14 +115,14 @@ func toFileFailure(f domain.CheckFailure) *fileFailure {
 	if !f.Failed() {
 		return nil
 	}
-	return &fileFailure{How: f.How, Output: f.Output}
+	return &fileFailure{How: f.How, Output: f.Output, Scope: f.Scope}
 }
 
 func (f *fileFailure) domain() domain.CheckFailure {
 	if f == nil {
 		return domain.CheckFailure{}
 	}
-	return domain.CheckFailure{How: f.How, Output: f.Output}
+	return domain.CheckFailure{How: f.How, Output: f.Output, Scope: f.Scope}
 }
 
 func toFileParty(p domain.Party) fileParty {
@@ -158,7 +163,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
-		Tries: t.Tries, Failure: t.Failure.domain(),
+		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base,
 	}, err
 }
 
@@ -198,7 +203,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 		}
 		jobs[i] = domain.Job{
 			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
-			Told: j.Told == nil || *j.Told,
+			Told: j.Told == nil || *j.Told, Frozen: j.Frozen,
 		}
 		for _, c := range j.Criteria {
 			state, err := parseCheckState(c.CheckState)
@@ -232,7 +237,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
-			Told: &jobs[i].Told,
+			Told: &jobs[i].Told, Frozen: j.Frozen,
 		}
 		for _, c := range j.Criteria {
 			d.Jobs[i].Criteria = append(d.Jobs[i].Criteria, fileCriterion{
@@ -246,7 +251,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
 				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
-				Tries: t.Tries, Failure: toFileFailure(t.Failure),
+				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base,
 			}
 			if t.Retry.Set {
 				d.Jobs[i].Tasks[k].Retry = &t.Retry.Times

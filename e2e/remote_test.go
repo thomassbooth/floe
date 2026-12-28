@@ -154,7 +154,12 @@ func (m *farMachine) install(floe string) string {
 
 func (m *farMachine) write(name, text string) {
 	m.t.Helper()
-	if err := os.WriteFile(filepath.Join(m.root, name), []byte(text), 0o644); err != nil {
+	// All at once, as the fake ssh takes a file as soon as it is there, also an empty one.
+	whole := filepath.Join(m.t.TempDir(), name)
+	if err := os.WriteFile(whole, []byte(text), 0o644); err != nil {
+		m.t.Fatal(err)
+	}
+	if err := os.Rename(whole, filepath.Join(m.root, name)); err != nil {
 		m.t.Fatal(err)
 	}
 }

@@ -40,7 +40,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/adapter/jobfile` | Reads the YAML file that describes a job, as `docs/jobs.md` says, into a `domain.JobSpec`, and says the line of each mistake. The only package that knows YAML |
 | `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, without a terminal, and ends them with what they started, except what has detached itself as a daemon does. Knows nothing of jobs |
 | `internal/adapter/release` | Floe's own releases: which is later, and the binary of one for a platform, downloaded and checked. Knows nothing of ssh |
-| `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, when processes end, recording profiles |
+| `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees and what changed in them, when processes end, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |
 | `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
 | `internal/stage` | The steps from output to screen that `floe profile` times |
