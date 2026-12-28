@@ -11,7 +11,7 @@ import (
 
 // Jobs are the jobs that agents work on. It finds the one that something is about and
 // hands that on, and keeps only what is across jobs. It knows windows only by their
-// panes, and what their agents do only by the AgentView that Decide gets.
+// panes, and what their agents do only by what Decide and Shown get.
 type Jobs struct {
 	// jobs are oldest first, each with its tasks, which are oldest first too.
 	jobs      []*Job
@@ -109,8 +109,19 @@ func (js *Jobs) Open() bool { return slices.ContainsFunc(js.jobs, (*Job).active)
 // Restore replaces all jobs with those of an earlier run. What was not over
 // then has stopped, as nobody knows how far it got, and nobody is told of it. But a
 // check that was cut off runs again, and a leader who was not told that its job is over
-// still is.
-func (js *Jobs) Restore(saved []Job, now time.Time) {
+// still is. It returns the reviewers whose windows are to be closed, as the checkouts that
+// they worked in are gone and their reviews begin anew.
+func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
+	var reviewers []Party
+	for _, j := range saved {
+		for _, t := range j.Tasks {
+			for _, p := range []Party{t.Round.Reviewer, t.Finder} {
+				if p.Session != "" {
+					reviewers = append(reviewers, p)
+				}
+			}
+		}
+	}
 	*js = Jobs{handed: make(map[PaneID]TaskID), restored: now}
 	for _, j := range saved {
 		js.lastJob = max(js.lastJob, j.ID)
@@ -125,6 +136,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		}
 		t.restore(js, now)
 	}
+	return reviewers
 }
 
 // Give adds a task from giver that is still to be handed to its agent. after names the
@@ -404,6 +416,18 @@ func (js *Jobs) any(is func(Task) bool) bool {
 func (js *Jobs) Working(pane PaneID) bool {
 	_, ok := js.working(pane)
 	return ok
+}
+
+// Shown returns a task with what only matters to whoever looks, given how its agent shows. That
+// is a zero Agent if its window has closed.
+func (js *Jobs) Shown(t Task, a Agent) Task {
+	// One that waits cannot start either while its agent asks something, unless that is
+	// about the task it works on now.
+	stalls := t.State == TaskWorking || t.State == TaskWaiting && !js.Working(t.Agent.Pane)
+	t.NeedsYou = stalls && a.AsksUser()
+	t.AsksLeader = stalls && a.AsksLeader
+	t.Quiet = stalls && a.State == AgentQuiet
+	return t
 }
 
 // InHand returns the tasks that agents were last handed and that are not over, one for each

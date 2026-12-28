@@ -891,6 +891,34 @@ func TestARestartBeginsAReviewAgain(t *testing.T) {
 	}
 }
 
+func TestARestartClosesTheWindowsOfReviewers(t *testing.T) {
+	t.Parallel()
+	// They are known by their windows, as panes are not kept over a restart.
+	first, second := Party{Name: "api review", Session: "work", Window: 40}, Party{Name: "docs review", Session: "home", Window: 2}
+	reads := ReviewRound{Phase: ReviewReading, Reviewer: first}
+	for name, tc := range map[string]struct {
+		tasks []Task
+		want  []Party
+	}{
+		"nobody reviews":              {[]Task{{ID: 1, Agent: server, State: TaskWorking}}, nil},
+		"one reviews":                 {[]Task{{ID: 1, State: TaskReviewing, Round: reads}}, []Party{first}},
+		"one waits to confirm":        {[]Task{{ID: 1, State: TaskWorking, Finder: second}}, []Party{second}},
+		"both, the one at work first": {[]Task{{ID: 1, State: TaskReviewing, Round: reads, Finder: second}}, []Party{first, second}},
+		"in the order that was saved": {[]Task{{ID: 2, State: TaskWorking, Finder: second}, {ID: 1, State: TaskReviewing, Round: reads}}, []Party{second, first}},
+		"one without a session":       {[]Task{{ID: 1, State: TaskWorking, Finder: Party{Name: "x", Window: 3}}}, nil},
+	} {
+		js := newJobsAt(t)
+		if got := js.Restore([]Job{{ID: 1, Leader: lead, Tasks: tc.tasks}}, js.tick()); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
+		}
+		for _, task := range js.Tasks() {
+			if !task.Finder.IsUser() || !task.Round.Reviewer.IsUser() {
+				t.Errorf("%s: it still has a reviewer: %+v", name, task)
+			}
+		}
+	}
+}
+
 func TestAReviewNeedsAWorktree(t *testing.T) {
 	spec := export()
 	spec.Tasks[0].Review = []string{"claude"}

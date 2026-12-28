@@ -931,6 +931,9 @@ actor it goes through the agents that something may have to be decided about, ea
 - What the service remembers is only what it saw: since when an agent at work is gone, which turn
   of it failed last, and whether one that is stuck has rested since. What a leader is told of questions is
   still up to `questionService`, and a window that opens for a reviewer up to `jobService.openReviewer`.
+- Whether a task shows as needing the user, asking its leader or quiet is decided in the same way: `jobService.shown`
+  looks up the agent in its window, and `Jobs.Shown` says what that means for the task. It is worked out for whoever
+  looks, and never kept.
 - An agent that rests may only wait for something that it left running and that
   is no agent, such as its tests in the background. `observed.TurnEnded.Waits`
   says so, and `Lifecycle.Waits` keeps it until the next turn. Its task then stays
@@ -943,7 +946,8 @@ actor it goes through the agents that something may have to be decided about, ea
   also stays without tasks, and keeps a task that is given again.
 - `floe job apply` sends one `ApplyJob` with the whole `JobSpec`. `Jobs.Plan`
   (`domain/job_apply.go`) says what that comes to, or refuses it, and `Jobs.Apply` does it. Who may is
-  the collection's to say, and what becomes of a job that is there the job's (`Job.plan`, `Job.apply`). The
+  the collection's to say, and what becomes of a job that is there the job's (`Job.plan`, `Job.apply`).
+  `Jobs.Handing` refuses to change a task that floe is typing to its agent just then, which the service sees. The
   client asks with `DryRun` first, as only it can find programs and make worktrees, and does so
   just for the agents that the plan opens. `service/apply.go` then opens their windows and waits,
   without holding up the actor, for `NoticeStarted` from each. Only then is there a job, if the plan
@@ -1159,7 +1163,7 @@ actor it goes through the agents that something may have to be decided about, ea
     is when a reviewer is overdue (`MaxReviewTime`) or `MaxDismissed` findings did not count (`ReviewWaived`).
     `Task.Unreviewed` is what the receipt, the Jobs tab and the leader's tidings go by, so that no task passes for
     reviewed that was not. After a restart `Jobs.Restore` has a task that was `TaskReviewing` checked again, and
-    `jobService.restore` closes the window that was the reviewer's.
+    returns the reviewers, those that waited included, whose windows `jobService.restore` closes.
   - `Jobs.Awaited` gives the state for which an agent is held at work, and `Agent.Reviewed` has its message say
     `reviewing`.
   - The reviewer whose finding counted is kept: `Task.proven` sets `Task.Finder`, `Task.FinderDir` to the
@@ -1248,7 +1252,8 @@ actor it goes through the agents that something may have to be decided about, ea
   with it. `activityService` notes text that was typed and not sent, and `driverService.openFrom` keeps
   away from it for `draftGrace`.
 - `ShowTask` with `Wait` is answered once the task is over or stuck. If the agent that gave
-  the task waited, it is not told again. `ShowJob` is the same for a whole job. It and
+  the task waited, it is not told again: the service says who asked, and `Jobs.Reported` whether that is the
+  leader. `ShowJob` is the same for a whole job (`Jobs.ReportedAll`). It and
   `DropJob` can be about a task, for agents that learnt floe when a task was called a job:
   `Jobs.FindEither` says which a name means.
 

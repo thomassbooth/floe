@@ -211,10 +211,8 @@ func (s *jobService) plan(c domain.ApplyJob) (domain.JobPlan, error) {
 			return domain.JobPlan{}, err
 		}
 	}
-	for _, t := range s.jobs.Tasks() {
-		if t.Job == plan.Job && t.State == domain.TaskWaiting && s.driver.isTyping(t.Agent.Pane) && slices.Contains(plan.Changed, t.Name) {
-			return domain.JobPlan{}, fmt.Errorf("floe is just handing the task %q to its agent, so it cannot change any more", t.Name)
-		}
+	if err := s.jobs.Handing(plan, s.driver.isTyping); err != nil {
+		return domain.JobPlan{}, err
 	}
 	return plan, nil
 }
