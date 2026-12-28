@@ -106,7 +106,13 @@ type (
 		// Dropped are its tasks that were dropped, with what floe had found of each.
 		Dropped     []fileDropped `json:"dropped,omitempty"`
 		DroppedLost int           `json:"dropped_lost,omitempty"`
-		Tasks       []fileTask    `json:"tasks"`
+		// Begun, Planned, Crew and Regiven are what floe counts of a job with a name. They
+		// are missing in files from before it did, and such a job counts from what it has.
+		Begun   time.Time   `json:"begun,omitzero"`
+		Planned int         `json:"planned,omitempty"`
+		Crew    []fileParty `json:"crew,omitempty"`
+		Regiven int         `json:"regiven,omitempty"`
+		Tasks   []fileTask  `json:"tasks"`
 	}
 	fileAnswered struct {
 		At    time.Time          `json:"at"`
@@ -422,6 +428,10 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 		jobs[i] = domain.Job{
 			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
 			Told: j.Told == nil || *j.Told, Frozen: j.Frozen, Decisions: j.Decisions, AnswersLost: j.AnswersLost, DroppedLost: j.DroppedLost,
+			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven,
+		}
+		for _, p := range j.Crew {
+			jobs[i].Crew = append(jobs[i].Crew, p.domain())
 		}
 		for _, dr := range j.Dropped {
 			state, err := domain.ParseTaskState(dr.State)
@@ -477,6 +487,10 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
 			Told: &jobs[i].Told, Frozen: j.Frozen, Decisions: j.Decisions, SetBy: toFileAuthors(j.Authors), AnswersLost: j.AnswersLost, DroppedLost: j.DroppedLost,
+			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven,
+		}
+		for _, p := range j.Crew {
+			d.Jobs[i].Crew = append(d.Jobs[i].Crew, toFileParty(p))
 		}
 		for _, dr := range j.Dropped {
 			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, Breaches: toFileBreaches(dr.Breaches)})

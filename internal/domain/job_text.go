@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // maxTold bounds how much of a report floe types into another agent.
@@ -142,7 +143,7 @@ func (j Job) Charge(by Party) string {
 	fmt.Fprintf(&b, "[floe] You lead the job %q%s. Its goal is:\n%s\n", j.Name, begun, j.Goal)
 	if len(j.Tasks) == 0 {
 		fmt.Fprintf(&b, `
-It has no tasks yet: plan them. The job's file is %s at the root of the project: write it with the same job and goal if it is not there, add a task for each part, and run: floe job apply FILE
+It has no tasks yet: plan them, all in one file, with one review for each piece of work that needs one. The job's file is %s at the root of the project: write it with the same job and goal if it is not there, add a task for each part, and run: floe job apply FILE
 floe then opens an agent for each task. floe job help says what goes in the file.
 `, JobFile(j.Name))
 	} else {
@@ -166,7 +167,7 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		b.WriteString("\n" + settled + "The agent of each task is told them too.\n")
 	}
 	b.WriteString(`
-Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Add tasks as reports come in: the plan is only a start. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
+Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Hold to the plan: a fix goes back to its author, and what the goal does not ask for goes in your report, for the user to decide. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
 	return b.String()
 }
 
@@ -203,7 +204,7 @@ func (j Job) CheckReport() string {
 func (j Job) Outcome() string {
 	if j.FailedCheck() {
 		return fmt.Sprintf(`All tasks of the job %q are done, but %s
-The job is not done until %s. Decide what to do: add a task that puts it right, under a new name, to the job's file and run floe job apply again, or correct the check there if that is what is wrong. floe then runs %s again, once all tasks are done. The job's goal is:
+The job is not done until %s. Decide what to do: give the fix to the agent whose work it is, with floe task give, or correct the check in the job's file if that is what is wrong, and run floe job apply again. floe then runs %s again, once all tasks are done. The job's goal is:
 %s`,
 			j.Name, j.CheckReport(), plural(j.checks(), "its check passes", "all of its checks pass"), plural(j.checks(), "it", "them"), j.Goal)
 	}
@@ -221,7 +222,7 @@ The job is not done until %s. Decide what to do: add a task that puts it right, 
 	}
 	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d%s. Its goal is:
 %s%s
-Judge whether that is met, and report to the user. If something is missing, add a task for it under a new name to the job's file and run floe job apply again: what is done stays done.`,
+Judge whether that is met, and report to the user. Only what the goal lacks gets a task, under a new name in the job's file. Name what else you would do in your report: the user decides.`,
 		j.Name, j.Done(), len(j.Tasks), passed, j.Goal, judge)
 }
 
@@ -266,8 +267,9 @@ func (js *Jobs) Ask(asked []Asked) string {
 }
 
 // Tidings is what floe types into an agent about the tasks of the jobs it leads, what
-// their agents ask, and those jobs that are finished with them.
-func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job) string {
+// their agents ask, and those jobs that are finished with them. A job that has grown
+// beyond what it began with comes with what it has taken by now.
+func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job, now time.Time) string {
 	var b strings.Builder
 	b.WriteString("[floe] ")
 	if len(asked) > 0 {
@@ -305,7 +307,7 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job) string {
 		job, _ := js.Job(t.Job)
 		return t.State == TaskDone && !job.AllDone()
 	}) {
-		b.WriteString("If it calls for more, add a task now: a fix goes back to the same agent with floe task give.\n")
+		b.WriteString("Keep to your plan: a fix goes back to its author with floe task give, and whoever found the problem confirms it.\n")
 	}
 	for _, job := range js.List() {
 		in := func(id JobID) bool { return slices.ContainsFunc(news, func(t Task) bool { return t.Job == id }) }
@@ -323,12 +325,18 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job) string {
 			b.WriteString(plural(job.checks(), " The job is once its check passes: floe runs that now, and tells you what comes of it.",
 				" The job is once its checks pass: floe runs them now, and tells you what comes of them."))
 		}
+		if grown := job.grown(now); grown != "" {
+			b.WriteString(" " + grown)
+		}
 	}
 	for i, j := range finished {
 		if i > 0 || len(news) > 0 {
 			b.WriteString("\n")
 		}
 		b.WriteString(j.Outcome())
+		if grown := j.grown(now); grown != "" {
+			b.WriteString("\n" + grown)
+		}
 	}
 	return b.String()
 }

@@ -339,6 +339,7 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 		}
 	}
 	job := &js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == id })]
+	job.begin(now)
 	job.Goal = CleanAnswer(spec.Goal)
 	if criteria := spec.criteria(); len(criteria) > 0 {
 		had := job.Criteria
@@ -368,6 +369,7 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 	switch {
 	case plan.Leader:
 		job.Leader = seats.Leader.Agent
+		job.seat(seats.Leader.Agent)
 	case plan.Lead:
 		job.Leader = from
 	}
@@ -400,11 +402,15 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 		}
 		if seat, ok := seats.Tasks[ts.Name]; ok && (added || slices.Contains(plan.Moved, ts.Name)) {
 			t.Agent, t.Dir = seat.Agent, seat.Dir
+			job.seat(seat.Agent)
 			t.Command, t.Worktree = slices.Clone(ts.Agent), ts.Worktree
 			whole, _ := js.Job(id)
 			t.Base = ""
 			t.First, _ = js.footing(whole, ts.Name, ts.Worktree)
 		}
+	}
+	if whole, _ := js.Job(id); len(plan.Added) > 0 {
+		job.planned(len(whole.Tasks))
 	}
 	js.prune()
 	done, _ := js.Job(id)

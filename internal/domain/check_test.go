@@ -3,6 +3,7 @@ package domain
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 var red = CheckFailure{How: "with exit code 1", Output: "FAIL: TestCSV"}
@@ -103,7 +104,7 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 	if got.State != TaskStopped || got.Report != "it was tried 3 times, and the last time its check failed, with exit code 1" {
 		t.Fatalf("got %+v", got)
 	}
-	if told := js.Tidings(js.News(lead.Pane), nil, nil); !strings.Contains(told, "stopped, and may not be done: it was tried 3 times") || !strings.Contains(told, "> FAIL: TestCSV") {
+	if told := js.Tidings(js.News(lead.Pane), nil, nil, time.Time{}); !strings.Contains(told, "stopped, and may not be done: it was tried 3 times") || !strings.Contains(told, "> FAIL: TestCSV") {
 		t.Errorf("its leader is told:\n%s", told)
 	}
 	// Helped by someone, it can still be done.
@@ -206,7 +207,7 @@ func TestAJobIsDoneOnceItsCheckPasses(t *testing.T) {
 	if c := js.check(); c.Command != "make test" || c.Dir != "/src" {
 		t.Errorf("got %+v", c)
 	}
-	if told := js.Tidings(js.List()[0].Tasks, nil, nil); !strings.Contains(told, "2 of the 2 tasks of the job \"csv-export\" are done. The job is once its check passes") {
+	if told := js.Tidings(js.List()[0].Tasks, nil, nil, time.Time{}); !strings.Contains(told, "2 of the 2 tasks of the job \"csv-export\" are done. The job is once its check passes") {
 		t.Errorf("its leader is told:\n%s", told)
 	}
 	js.checked(CheckFailure{})
@@ -228,7 +229,7 @@ func TestAJobWhoseCheckFailsIsForItsLeaderToDecide(t *testing.T) {
 		t.Errorf("got %+v", j)
 	}
 	news := js.Finished(lead.Pane)
-	told := js.Tidings(nil, nil, news)
+	told := js.Tidings(nil, nil, news, time.Time{})
 	for _, want := range []string{"are done, but the check", "with exit code 1", "> FAIL: TestCSV", "floe job apply"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("no %q in:\n%s", want, told)

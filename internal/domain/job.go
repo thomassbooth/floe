@@ -82,6 +82,18 @@ type Job struct {
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
 	// what came of its check.
 	Told bool
+	// Begun is when a job with a name began, or zero for one that floe counts nothing of:
+	// see Cost.
+	Begun time.Time
+	// Planned is how many tasks it began with: those of the file that first began it, or
+	// of its leader's first plan. It is 0 until it has any.
+	Planned int
+	// Crew are the agents that it opened or took in, each once, also those whose windows
+	// have closed and whose tasks were dropped. They are never changed in place either.
+	Crew []Party
+	// Regiven is how often one of its tasks was given again under its name, as Task.Past
+	// counts it for each, and is kept when such a task is dropped.
+	Regiven int
 	// Tasks are in the order they were given.
 	Tasks []Task
 }
@@ -253,6 +265,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 		}
 		j.restoreChecks()
 		j.Told = j.Told && j.Over()
+		j.recount()
 		j.Tasks = nil
 		js.jobs = append(js.jobs, j)
 	}
@@ -344,8 +357,12 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	t.ID, t.State, t.Since, t.Begun = js.lastTask, TaskWaiting, now, time.Time{}
 	t.Given = now
 	js.tasks = append(js.tasks, t) // first, or its job could be forgotten with old
-	js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })].checkAnew()
+	home := &js.jobs[slices.IndexFunc(js.jobs, func(j Job) bool { return j.ID == t.Job })]
+	home.checkAnew()
+	home.seat(t.Agent)
+	home.planned(len(job.Tasks) + 1)
 	if replaces {
+		home.Regiven++
 		js.remove(old.ID, time.Time{})
 		for i := range js.tasks {
 			if at := slices.Index(js.tasks[i].After, old.ID); at >= 0 {
@@ -948,6 +965,12 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 	}
 	for i := range js.jobs {
 		rename(&js.jobs[i].Leader)
+		for k, p := range js.jobs[i].Crew {
+			if now, ok := call(p.Pane); ok && p.Pane != 0 && now != p {
+				js.jobs[i].Crew = slices.Clone(js.jobs[i].Crew)
+				js.jobs[i].Crew[k] = now
+			}
+		}
 	}
 }
 
@@ -967,6 +990,10 @@ func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	for i := range js.jobs {
 		if js.jobs[i].Leader.Pane == pane {
 			js.jobs[i].Leader.Pane = 0
+		}
+		if k := slices.IndexFunc(js.jobs[i].Crew, func(p Party) bool { return p.Pane == pane }); k >= 0 {
+			js.jobs[i].Crew = slices.Clone(js.jobs[i].Crew)
+			js.jobs[i].Crew[k].Pane = 0
 		}
 	}
 }

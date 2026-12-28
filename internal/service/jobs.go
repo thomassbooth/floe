@@ -107,6 +107,10 @@ func (s *jobService) restore(saved []domain.Job) {
 	for i := range saved {
 		leader := &saved[i].Leader
 		leader.Pane = panes[place{leader.Session, leader.Window}]
+		for k := range saved[i].Crew {
+			agent := &saved[i].Crew[k]
+			agent.Pane = panes[place{agent.Session, agent.Window}]
+		}
 		for k := range saved[i].Tasks {
 			agent := &saved[i].Tasks[k].Agent
 			agent.Pane = panes[place{agent.Session, agent.Window}]
@@ -796,7 +800,7 @@ func (s *jobService) tell(pane domain.PaneID) {
 	news, asked, finished := s.jobs.News(pane), s.questions.of(pane, true), s.jobs.Finished(pane)
 	// Without the reason the rest is told in the next round.
 	still := func() bool { return s.questions.still(pane, asked) }
-	s.sendWhile(still, pane, s.jobs.Tidings(news, asked, finished), func() {
+	s.sendWhile(still, pane, s.jobs.Tidings(news, asked, finished, s.now()), func() {
 		s.questions.tell(pane, asked)
 		for _, t := range news {
 			s.jobs.Hear(t.ID, t.Since)

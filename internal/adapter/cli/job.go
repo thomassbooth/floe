@@ -65,6 +65,11 @@ Commands:
         decisions, those decisions, and each question that an agent
         answered in place of you, with the answer. No agent writes any of
         it: what agents report is in floe task show.
+        "So far" above it is what a job from a file has taken: the tasks it
+        began with and has now, those dropped, the agents it opened or took
+        in, how often a task was given again, and how long it has run.
+        --json has it as cost. Its leader is told the same with each
+        report, once the job has had more tasks than it began with.
         floe goes by the window that a command is run from: "Set by the
         user" is what was applied from a window without an agent
   output JOB [CRITERION] [--before] [--task TASK]
@@ -191,9 +196,22 @@ type jobJSON struct {
 	DroppedLost int           `json:"dropped_lost,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
-	Leader       string     `json:"leader,omitempty"`
-	LeaderTarget string     `json:"leader_target,omitempty"`
-	Tasks        []taskJSON `json:"tasks"`
+	Leader       string `json:"leader,omitempty"`
+	LeaderTarget string `json:"leader_target,omitempty"`
+	// Cost is missing for a job without a name, of which floe counts nothing.
+	Cost  *costJSON  `json:"cost,omitempty"`
+	Tasks []taskJSON `json:"tasks"`
+}
+
+// costJSON is what a job has taken so far. Tasks is how many it has now, which the
+// list of them repeats, and Seconds how long it has run, until its last task was done.
+type costJSON struct {
+	PlannedTasks int `json:"planned_tasks"`
+	Tasks        int `json:"tasks"`
+	Dropped      int `json:"dropped"`
+	Agents       int `json:"agents"`
+	GivenAgain   int `json:"given_again"`
+	Seconds      int `json:"seconds"`
 }
 
 // runJSON is a run of a check that ended. ExitCode is missing for one that did not run
@@ -276,13 +294,16 @@ type criterionJSON struct {
 	CheckRun  *runJSON `json:"check_run,omitempty"`
 }
 
-func toJobJSON(j domain.Job, all []jobTask) jobJSON {
+func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 	out := jobJSON{
 		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
 		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
 	}
 	if j.Authors != (domain.Authors{}) {
 		out.SetBy = &setByJSON{Criteria: j.Authors.Criteria.String(), Frozen: j.Authors.Frozen.String(), Decisions: j.Authors.Decisions.String()}
+	}
+	if c := j.Cost(now); c.Counted() {
+		out.Cost = &costJSON{PlannedTasks: c.Planned, Tasks: c.Tasks, Dropped: c.Dropped, Agents: c.Agents, GivenAgain: c.Regiven, Seconds: int(c.For.Seconds())}
 	}
 	for _, c := range j.Criteria {
 		if c.Name == "" {
@@ -327,7 +348,7 @@ func (a *App) listJobs(args []string) error {
 		}
 		out, all := make([]jobJSON, len(jobs)), tasksOf(jobs)
 		for i, j := range jobs {
-			out[i] = toJobJSON(j, all)
+			out[i] = toJobJSON(j, all, time.Now())
 		}
 		return printJSON(out)
 	})
@@ -370,7 +391,7 @@ func (a *App) showJob(args []string) error {
 		}
 		j, all := r.Jobs[0], tasksOf(jobs)
 		if asJSON {
-			return printJSON(toJobJSON(j, all))
+			return printJSON(toJobJSON(j, all, time.Now()))
 		}
 		return printJob(os.Stdout, j, all, time.Now())
 	})
@@ -383,6 +404,9 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
+	if c := j.Cost(now); c.Counted() {
+		fmt.Fprintf(w, "So far: %s\n", c)
+	}
 	if j.Goal != "" {
 		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)
 	}
@@ -413,6 +437,9 @@ func printHeld(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
+	if c := j.Cost(now); c.Counted() {
+		fmt.Fprintf(w, "So far: %s\n", c)
+	}
 	for _, c := range j.Criteria {
 		if c.Name == "" {
 			fmt.Fprintf(w, "Check: %s\n", c.Check)

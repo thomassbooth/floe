@@ -75,7 +75,7 @@ the environment of whoever applies the file.
 ### Who leads
 
 A leader hears when a task is done, stuck or has stopped, and once all are done judges whether
-the goal is met. There is one only if you say so:
+the goal is met. With each report floe tells it to keep to its plan, and [what the job has taken](#what-a-job-has-taken) once it has grown. There is one only if you say so:
 
 - `leader:` in the file has floe open that agent, in a window named after the job. It is told
   the goal and the tasks, or that it is to plan them, which it does by applying a file itself.
@@ -135,6 +135,28 @@ floe job apply export.yaml
 ```
 
 The windows of its old agents stay open.
+
+## What a job has taken
+
+A leader can add tasks and agents as it goes, and each costs you attention. So floe counts, for each job with a name:
+
+- **how many tasks it began with**: those of the file that first began it, or of its leader's first plan if it began with only a goal,
+- **how many it has now**, and how many more were dropped, as the receipt lists them,
+- **how many agents** it has opened or taken in, each once: one that gets a second task of the job costs nothing,
+- **how often a task was given again** under its name, as the receipt says of each task, and **how long** the job has run, until its last task was done.
+
+```
+So far: began with 5 tasks and has 29, 3 more dropped, in 15 agents, 2 given again, over 3h
+```
+
+`floe job show` has that line above the receipt, the Jobs tab of `ctrl+b w` has it below the goal, and `--json` has it as `cost`. Once a
+job has had more tasks than it began with, those dropped included, floe adds the line to what it tells the leader with each report. Nothing is
+refused by it: it is there so that you and the leader see what the job has grown to. floe [tells a leader](#who-leads) to
+plan the whole job at the start, reviews included, to send a fix back to its author, and to name work that the goal
+does not ask for in its report, for you to decide.
+
+Dropping a task or closing a window takes no agent out of the count, and a dropped task still counts as one that the job had. The count is kept when floe restarts. A job from before
+floe counted begins with the tasks and agents that it has. Tasks given without a job file are not counted.
 
 ## The job
 

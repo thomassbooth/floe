@@ -30,6 +30,7 @@ func TestJobsRoundTrip(t *testing.T) {
 			}}}, AnswersLost: 4,
 			Dropped:     []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting}},
 			DroppedLost: 1,
+			Begun:       at, Planned: 2, Regiven: 1, Crew: []domain.Party{{Pane: 5, Name: "api", Session: "work", Window: 5}, {Name: "css"}},
 			Criteria: []domain.Criterion{
 				{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: domain.BeforeFails}, State: domain.CheckOver,
 					Trial: domain.CheckRun{Ended: at, Took: 1500 * time.Millisecond, Exited: true, Code: 1, How: "with exit code 1", Output: "/state/checks/a.log", Printed: 3 << 20, Cut: true},
@@ -59,6 +60,7 @@ func TestJobsRoundTrip(t *testing.T) {
 	}
 	want[0].Tasks[0].Agent.Pane, want[1].Leader.Pane = 0, 0
 	want[1].Tasks[0].Agent = domain.Party{Name: "css"}
+	want[1].Crew[0].Pane = 0
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}

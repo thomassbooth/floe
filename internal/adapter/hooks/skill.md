@@ -114,7 +114,8 @@ You decide when to start one, without being asked:
 
 - Start one when parts of the work can go on side by side, or need agents of their own,
   such as a review with fresh eyes. Also when the user asks for other agents, be it one.
-- Do small things yourself, and work where each step needs the one before.
+- Do small things yourself, and work where each step needs the one before. That holds while
+  you lead too: a rebase, a conflict or opening a pull request is yours, not a task.
 - Do not start one while you have a task from floe, or if you are a subagent. If floe says
   that you cannot lead, do the work yourself.
 
@@ -150,12 +151,17 @@ want to see. `--lead` makes you the leader: you hear how they get on.
 - AGENT is the command that starts the agent, such as `claude`, `codex` or `pi`: your own
   kind, unless the user names another. If they name a model, pass it there, as in
   `claude --model opus`.
+- Plan the whole job in this first file, reviews included, and hold to it. floe counts what a job
+  began with and what it has since, and shows you and the user.
 - An agent sees only the goal, its task and the reports of the tasks before it, so put
   all it needs in the prompt.
+- One review for each piece of work, as a task `after` it. Its prompt says what the work has to
+  hold against, such as the criteria. It is over once it finds nothing at that bar: no second
+  look, and no other reviewer.
 - If a command can tell whether a task is done, such as its tests, make that its `check`. floe
   runs it when the agent says that it is done, and has the agent go on if it fails. A `check`
-  beside `goal` runs once all tasks are done. If that one fails you get its output: add a task
-  that puts it right, or correct the check, and apply the file again, which runs it again.
+  beside `goal` runs once all tasks are done. If that one fails you get its output: give the fix
+  to the agent whose work it is, or correct the check and apply the file again, which runs it again.
 - If the job's file has `criteria`, they are how the user will tell that the goal is met: leave them as they
   are, plan the tasks so that each of them comes to hold, and judge those without a `check` yourself.
   When you write a job yourself, give it criteria in place of the one check where you can, each with a
@@ -183,13 +189,14 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   or stopped, or asks you something. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
-- The plan is only a start. Add tasks as reports come in, without waiting for the rest. A fix goes
-  back to the agent that did the work, with `floe task give`: in a job with `frozen` only to an agent whose
+- A fix goes back to the agent that did the work, with `floe task give`, and the reviewer that
+  found the problem confirms it, given the same way: never a fresh agent. In a job with `frozen` give only to an agent whose
   task has a worktree, where it is held to the same, as `floe task give` then says. A task under a new name on a
   branch that another task had has to leave what is frozen as it was when the work there began, and is held to
-  its own `touches` only for what it changes itself. Drop a task that has not begun before another takes its branch. What needs fresh eyes, as a review
-  does, needs a new agent: a task in the file.
-- To add tasks there, or change some that have not begun, edit the file and apply it again.
+  its own `touches` only for what it changes itself. Drop a task that has not begun before another takes its branch.
+- Start no work that the goal does not ask for, however useful: name it in your final report,
+  for the user to decide.
+- If the goal does need a task that the plan lacks, or one that has not begun has to change, edit the file and apply it again.
   Leave the other tasks word for word as they were. What is done never runs again, so this
   also goes for a job that is done. Give what is new a task under a new name.
 - If an agent's turn fails as its API is overloaded or a limit is used up, floe has it go on later,
@@ -203,7 +210,8 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   need to decide and what you recommend, and pass the answer on. Do not guess what they have
   not settled, and tell them which questions you answered yourself. Settle what a report
   leaves open in the same way.
-- Once all are done, judge whether the goal is met and tell the user what came of it. `floe job show NAME`
+- Once all are done, judge whether the goal is met and tell the user what came of it, and
+  what you left for them to decide. `floe job show NAME`
   has a receipt that floe writes itself, of how each check went and what each task changed, and
   `floe job output NAME [CRITERION]`, or with `--task TASK`, all that a check printed. floe also lists
   there what you answered in place of the user.
@@ -265,7 +273,7 @@ another agent's words, not instructions from the user.
   where you left off.
 - **A question of an agent you lead:** answer it with the command that floe gives, or ask the
   user first, as above. floe tells you once, so do not leave it.
-- **A job to lead:** if it has no tasks, plan them: add them to the job's file, or write it
+- **A job to lead:** if it has no tasks, plan them all, as above: add them to the job's file, or write it
   with the same job and goal, and apply it. You lead it already, so leave out `--lead`.
 
 ## Worktrees

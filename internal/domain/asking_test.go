@@ -3,6 +3,7 @@ package domain
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAnAgentThatAsksItsLeaderIsAtWorkForTheUser(t *testing.T) {
@@ -32,7 +33,7 @@ func TestAQuestionIsToldWithHowToAnswerIt(t *testing.T) {
 		{Text: "Which format?", Options: []QuestionOption{{Label: "CSV", Description: "for\nsheets"}, {Label: "Other", InWindow: true}}, FreeText: true},
 		{Text: "Which columns?", Options: []QuestionOption{{Label: "All"}, {Label: "Some"}}, Multi: true},
 	}}
-	told := js.Tidings(nil, []Asked{{Task: task, Question: q}}, nil)
+	told := js.Tidings(nil, []Asked{{Task: task, Question: q}}, nil, time.Time{})
 	for _, want := range []string{
 		"[floe] The task \"api\"", "> Question 1: Which format?", "> 1. CSV: for sheets\n", "> 2. Other (only the user can pick it",
 		"> Question 2: Which columns?", "--id ab ANSWER1 ANSWER2\n", `ANSWER1 is the number of an option or "text:SOME WORDS"`, "ANSWER2 is the number of an option or several, such as 1,2",
@@ -63,7 +64,7 @@ func TestNewsOfADoneTaskSaysWhatToDoWithOpenQuestions(t *testing.T) {
 	js.Begin(1, js.tick())
 	js.end(server.Pane, TaskDone, "ok, but which name?")
 	const settle = "If a report leaves a question open"
-	if told := js.Tidings(js.News(lead.Pane), nil, nil); !strings.Contains(told, settle) {
+	if told := js.Tidings(js.News(lead.Pane), nil, nil, time.Time{}); !strings.Contains(told, settle) {
 		t.Errorf("not said:\n%s", told)
 	}
 }

@@ -1018,6 +1018,15 @@ the end of a turn said, so it holds for any harness.
   or types into a shell, passes for the user, and `Authors` then says that the user set it. The rule keeps an agent from weakening a gate in passing, not one that
   sets out to deceive: agents run as the user. The checks of a `Guarded` job keep the environment of the user's
   apply (`jobService.apply`), so that no agent's `PATH` decides what `make` is.
+- What a job with a name has taken is counted in one place, `domain/cost.go`, and worded by nobody: `Job.Cost` has
+  how many tasks it began with (`Planned`, set by the first `Jobs.Apply` or `Jobs.Give` that brings it tasks), how
+  many it has, its agents (`Crew`, each that `Job.seat` took in, once, also after its window closed or its task was
+  dropped), how often a task was given again (`Regiven`, counted where `Task.inherit` counts `Past.Times`, and kept when such a
+  task is dropped) and since when (`Begun`). Tasks that were dropped are counted as the receipt lists them, from `Dropped`. All are saved with the job, and
+  `Job.recount` has a job from before that count from the tasks it has. `Jobs.Tidings` adds the line to what a leader
+  is told of a report once the job has had more tasks than it began with (`Cost.Grown`), and never to a task. It only
+  tells: nothing is refused by it. A leader's texts (`Job.Charge`, `Jobs.Tidings`, `Job.Outcome`) point back to the
+  plan and the goal, as the skill does.
 - Decisions are typed where the goal is: `Jobs.Brief` has them for each task and `Job.Charge` for a leader that is
   opened (`Job.settled`). One that takes a job over reads them in what `floe job apply` prints.
 - `Task.Tries` counts what failed against `Retry`, in `Task.tryAgain`. After a failure the task is at work again with

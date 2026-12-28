@@ -453,7 +453,8 @@ func TestAJobWithANameAndAGoal(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	sidebar := strings.Join(c.sidebarText(), "\n")
-	job := domain.Job{ID: 1, Name: "csv-export", Goal: "People can download any report", Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}, Tasks: tasks}
+	job := domain.Job{ID: 1, Name: "csv-export", Goal: "People can download any report", Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}, Tasks: tasks,
+		Begun: sidebarNow.Add(-3 * time.Hour), Planned: 2, Crew: []domain.Party{tasks[0].Agent, tasks[1].Agent}}
 	// One it led before is over, and one is still without tasks.
 	over := domain.Job{ID: 2, Leader: job.Leader, Tasks: []domain.Task{{ID: 9, Name: "old", State: domain.TaskDone, Agent: tasks[0].Agent}}}
 	c.event(domain.JobsChanged{Jobs: []domain.Job{job, over, {ID: 3, Name: "unplanned"}}})
@@ -463,7 +464,8 @@ func TestAJobWithANameAndAGoal(t *testing.T) {
 	c.prefix('w')
 	c.key(tea.Key{Code: tea.KeyTab})
 	text := c.text()
-	for _, want := range []string{" csv-export ", "The goal of csv-export: People can download"} {
+	for _, want := range []string{" csv-export ", "The goal of csv-export: People can download",
+		"The job began with 2 tasks and has 3, in 2 agents, over 3h."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q:\n%s", want, text)
 		}

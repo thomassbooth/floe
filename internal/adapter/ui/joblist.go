@@ -538,6 +538,9 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	if goal := t.job.Goal; goal != "" {
 		rest = append(rest, "The goal of "+t.job.Title()+": "+oneLine(goal))
 	}
+	if cost := t.job.Cost(m.now().Add(t.on.clockAhead)); cost.Counted() {
+		rest = append(rest, "The job "+cost.String()+".")
+	}
 	if lead := t.job.Leader.Name; !t.job.Leader.IsUser() {
 		says := lead + " gave this task"
 		if t.job.Name != "" {

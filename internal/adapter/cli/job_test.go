@@ -180,7 +180,7 @@ func TestAJobsJSONHasWhatFloeKeptOfItsChecksAndAnswers(t *testing.T) {
 		Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}}, DroppedLost: 1,
 		Answers: []domain.Answered{{At: at, Task: "api", Asker: "codex", By: "lead", Items: []domain.AnsweredItem{{Text: "Which?", Options: []string{"1. CSV"}, More: 2, Answer: "1. CSV"}}}},
 	}
-	raw, err := json.Marshal(toJobJSON(job, tasksOf([]domain.Job{job})))
+	raw, err := json.Marshal(toJobJSON(job, tasksOf([]domain.Job{job}), time.Time{}))
 	if err != nil {
 		t.Fatal(err)
 	}
