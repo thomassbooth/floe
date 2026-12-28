@@ -59,7 +59,7 @@ type Client struct {
 	// closing is set by Close, so the connection ending is not a failure.
 	closing atomic.Bool
 	quit    chan struct{} // closed by Close: write what is queued and stop
-	done    chan struct{} // closed when the connection is gone
+	done    chan struct{} // closed when nothing more comes from the server
 	once    sync.Once
 }
 
@@ -159,7 +159,7 @@ func (c *Client) KeepAlive() {
 // changes.
 func (c *Client) Connected() bool { return !c.pulse.silent.Load() && !c.isGone() }
 
-// Done is closed when the connection is gone.
+// Done is closed when nothing more comes from the server.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
 func (c *Client) isGone() bool {
@@ -500,17 +500,19 @@ func (c *Client) answer(req uint64, m protocol.Message) {
 // read makes sure the UI always hears Detached when the connection ends.
 func (c *Client) read() {
 	defer c.signal()
-	defer close(c.done)
-	detached := false
-	for !detached {
+	var last domain.Event
+	for last == nil {
 		m, err := c.conn.Receive()
 		if err != nil {
 			break
 		}
 		switch m := m.(type) {
 		case protocol.Event:
+			if _, ok := m.Event.(domain.Detached); ok {
+				last = m.Event
+				continue
+			}
 			c.in.Push(m.Event)
-			_, detached = m.Event.(domain.Detached)
 		case protocol.ScreenUpdate:
 			if c.update(m) != nil {
 				_ = c.conn.Close() // the next Receive fails
@@ -532,14 +534,18 @@ func (c *Client) read() {
 			go c.recordFor(m)
 		}
 	}
-	_ = c.conn.Close()
-	if !detached {
+	if last == nil {
 		var cause error
 		if !c.closing.Load() {
 			cause = ErrLostServer
 		}
-		c.in.Push(domain.Detached{Err: cause})
+		last = domain.Detached{Err: cause}
 	}
+	// First, so that whoever hears of the end finds the client gone, and can have the
+	// machine connected again. Closing can take a while, as ssh has to end.
+	close(c.done)
+	c.in.Push(last)
+	_ = c.conn.Close()
 }
 
 func (c *Client) write() {
@@ -547,6 +553,7 @@ func (c *Client) write() {
 		select {
 		case <-c.out.Ready():
 			if !c.flush() {
+				c.hearOut()
 				return
 			}
 		case <-c.quit:
@@ -562,11 +569,21 @@ func (c *Client) write() {
 func (c *Client) flush() bool {
 	for _, m := range c.out.Drain() {
 		if err := c.conn.Send(m); err != nil {
-			_ = c.conn.Close()
 			return false
 		}
 	}
 	return true
+}
+
+// hearOut closes a connection that takes no more, once all that the server said is read:
+// the last of it can be that the server ended, which is not to be taken for losing it.
+func (c *Client) hearOut() {
+	select {
+	case <-c.done:
+	case <-c.quit:
+	case <-time.After(closePatience):
+	}
+	_ = c.conn.Close()
 }
 
 // pump moves queued events onto the Events channel, ending after Detached

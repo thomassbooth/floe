@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -414,6 +415,92 @@ func TestDetachedFromTheServiceReachesTheClient(t *testing.T) {
 	}
 	closedSoon(t, c.Events())
 	closedSoon(t, f.closed)
+}
+
+// endedServer is a connection to a server that said that it ended and is gone: all that it
+// said can still be read, and nothing be written after the greeting.
+type endedServer struct {
+	welcome, detached *bytes.Reader
+	refused           chan struct{} // closed once a write was
+	closed            chan struct{} // closed once Close was called
+	mayClose          chan struct{} // Close returns once this is closed
+	refuse, end       sync.Once
+}
+
+func newEndedServer(t *testing.T) *endedServer {
+	t.Helper()
+	var said recorded
+	server := protocol.NewConn(&said)
+	if err := server.Send(protocol.Welcome{}); err != nil {
+		t.Fatal(err)
+	}
+	welcome := bytes.Clone(said.Bytes())
+	if err := server.Send(protocol.Event{Event: domain.Detached{}}); err != nil {
+		t.Fatal(err)
+	}
+	return &endedServer{
+		welcome: bytes.NewReader(welcome), detached: bytes.NewReader(said.Bytes()[len(welcome):]),
+		refused: make(chan struct{}), closed: make(chan struct{}), mayClose: make(chan struct{}),
+	}
+}
+
+type recorded struct{ bytes.Buffer }
+
+func (*recorded) Close() error { return nil }
+
+func (c *endedServer) Write(b []byte) (int, error) {
+	if c.welcome.Len() > 0 {
+		return len(b), nil
+	}
+	c.refuse.Do(func() { close(c.refused) })
+	return 0, syscall.EPIPE
+}
+
+func (c *endedServer) Read(b []byte) (int, error) {
+	if c.welcome.Len() > 0 {
+		return c.welcome.Read(b)
+	}
+	<-c.refused
+	select {
+	case <-c.closed:
+		return 0, net.ErrClosed
+	case <-time.After(50 * time.Millisecond): // for whoever would close it over the refusal
+	}
+	return c.detached.Read(b)
+}
+
+func (c *endedServer) Close() error {
+	c.end.Do(func() { close(c.closed) })
+	<-c.mayClose
+	return nil
+}
+
+func TestAServerThatEndsIsNotLostToAClientThatStillWritesToIt(t *testing.T) {
+	conn := newEndedServer(t)
+	close(conn.mayClose)
+	c, err := Dial(conn, "build-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Apply(domain.Watch{})
+	if d, ok := next(t, c.Events()).(domain.Detached); !ok || d.Err != nil {
+		t.Fatalf("event = %#v, want Detached without an error", d)
+	}
+}
+
+// Closing the connection can take a while, as ssh has to end.
+func TestAServerThatEndedDoesNotCountAsConnectedWhileTheConnectionCloses(t *testing.T) {
+	conn := newEndedServer(t)
+	defer close(conn.mayClose)
+	c, err := Dial(conn, "build-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Apply(domain.Watch{})
+	next(t, c.Events())
+	if c.Connected() {
+		t.Fatal("it is connected to a server that ended")
+	}
 }
 
 func TestLosingTheServerDetachesWithAnError(t *testing.T) {
