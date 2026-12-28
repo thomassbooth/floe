@@ -24,7 +24,7 @@ that one by itself.
 
 ```sh
 make build    # build ./floe
-make check    # formatting, vet, unit tests and end-to-end tests
+make check    # formatting, vet, licenses, unit tests and end-to-end tests
 make help     # every target
 ```
 

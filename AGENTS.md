@@ -10,13 +10,14 @@ free-floating windows. Read [README.md](README.md) for what it does and
 make build        # build ./floe (gitignored)
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
-make check        # all of it: gofmt, vet, unit tests with -race, e2e
+make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e
 make bench        # compare speed with origin/main, or BASE=<commit>; a minute
 make help         # every target
 ```
 
 Nothing on GitHub runs the tests, so run `make check` before calling a change
 done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
+After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 `install.sh` is the one-line installer the README points to; run
 `shellcheck install.sh` after changing it.
 
@@ -45,6 +46,7 @@ done, and `CGO_ENABLED=0 GOOS=linux go vet ./...` on a Mac.
 | `internal/stage` | The steps from output to screen that `floe profile` times |
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
+| `internal/licenses` | The tool behind `make licenses`. Not part of floe |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 | `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench` |
 
