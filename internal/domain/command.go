@@ -66,6 +66,9 @@ type Result struct {
 	Jobs []Job
 	// Task answers a command about a task.
 	Task *Task
+	// Asked answers a ShowTask or ShowJob that waits, in place of the rest, if it comes
+	// from a leader that an agent asks something: what, and how to answer it.
+	Asked string
 	// Plan answers ApplyJob with what that comes to, or came to.
 	Plan *JobPlan
 }

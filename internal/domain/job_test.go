@@ -172,7 +172,7 @@ func TestTheGiverHearsOfATaskOnce(t *testing.T) {
 	js.give("button", css, "api")
 	js.end(server.Pane, TaskStuck, "which port?")
 	stuck := js.News(lead.Pane)
-	told := js.Tidings(stuck, nil)
+	told := js.Tidings(stuck, nil, nil)
 	for _, want := range []string{"is stuck", "> which port?", "floe agent prompt work:2", `"button" waits for it`, "0 of the 2 tasks"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("the lead is not told %q:\n%s", want, told)
@@ -394,7 +394,7 @@ func TestTheGoalOfAJobIsToldWithEachTask(t *testing.T) {
 	}
 	js.Begin(1, js.tick())
 	js.end(server.Pane, TaskDone, "ok")
-	if told := js.Tidings(js.News(lead.Pane), nil); !strings.Contains(told, `1 of the 2 tasks of the job "csv-export" are done.`) {
+	if told := js.Tidings(js.News(lead.Pane), nil, nil); !strings.Contains(told, `1 of the 2 tasks of the job "csv-export" are done.`) {
 		t.Errorf("the lead is told:\n%s", told)
 	}
 	// Without a goal nothing is said of one.
@@ -557,7 +557,7 @@ func TestNewsOfTwoJobsCountsOnlyTheNewest(t *testing.T) {
 			t.Fatalf("%d jobs", n)
 		}
 	}
-	if told := js.Tidings(js.News(lead.Pane), nil); strings.Count(told, "1 of the 1 tasks") != 1 {
+	if told := js.Tidings(js.News(lead.Pane), nil, nil); strings.Count(told, "1 of the 1 tasks") != 1 {
 		t.Errorf("the lead is told:\n%s", told)
 	}
 }

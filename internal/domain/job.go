@@ -128,7 +128,7 @@ func (j Job) Ended() bool {
 // Status sums up the tasks in the word for the one that most needs someone, or is
 // "checking" or "failed" for the job's own check.
 func (j Job) Status() string {
-	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", "retrying", "working", "checking", "waiting"} {
+	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", asksLeader, "retrying", "working", "checking", "waiting"} {
 		if slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Status() == status }) {
 			return status
 		}
@@ -454,6 +454,28 @@ func (js *Jobs) working(pane PaneID) (Task, bool) {
 func (js *Jobs) Working(pane PaneID) bool {
 	_, ok := js.working(pane)
 	return ok
+}
+
+// InHand returns the tasks that agents were last handed and that are not over, one for each
+// agent. What an agent asks is about that one.
+func (js *Jobs) InHand() []Task {
+	var out []Task
+	for _, t := range js.tasks {
+		if !t.Over() && t.Agent.Pane != 0 && js.handed[t.Agent.Pane] == t.ID {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// AsksWhom returns who answers what the agent of a task asks: whoever leads its job, or
+// the user.
+func (js *Jobs) AsksWhom(t Task) Party {
+	job, _ := js.Job(t.Job)
+	if job.Hearer().Pane == 0 {
+		return Party{}
+	}
+	return job.Hearer()
 }
 
 func (js *Jobs) waitsFor(t Task, id TaskID) bool {

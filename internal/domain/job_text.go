@@ -47,9 +47,16 @@ func (js *Jobs) Brief(t Task) string {
 	if t.Check != "" {
 		fmt.Fprintf(&b, "\nOnce you say that it is finished, floe runs this check, which has to pass:\n%s\n", t.Check)
 	}
-	b.WriteString("\n" + endings)
+	b.WriteString("\n")
+	if !js.AsksWhom(t).IsUser() {
+		b.WriteString(questionsGo + "\n\n")
+	}
+	b.WriteString(endings)
 	return b.String()
 }
+
+// questionsGo is for an agent that has a leader, and each such agent reads it.
+const questionsGo = `Do not ask the user. A question that keeps you from going on goes to the agent that leads, with floe task stuck "QUESTION"; any other goes in your report only. If the user decides something in your window, your report says what.`
 
 const endings = `When it is finished, run: floe task done "REPORT"
 If you cannot go on, run: floe task stuck "WHY"`
@@ -128,7 +135,7 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		fmt.Fprintf(&b, "floe job show %s says how they get on, and floe task show NAME prints one.\n", shellQuote(j.Name))
 	}
 	b.WriteString(`
-Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Once all are done, judge whether the goal is met and report to the user, here.`)
+Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
 	return b.String()
 }
 
@@ -168,11 +175,34 @@ func (js *Jobs) told(t Task) string {
 	return fmt.Sprintf("The task %q%s, of the job %q,", t.Name, where, job.Name)
 }
 
-// Tidings is what floe types into an agent about the tasks of the jobs it leads, and
-// about those jobs that are finished with them.
-func (js *Jobs) Tidings(news []Task, finished []Job) string {
+// Asked is a question that the agent of a task asks its leader.
+type Asked struct {
+	Task     Task
+	Question *Question
+}
+
+// Ask is what the leader is told of questions, each with how to answer it.
+func (js *Jobs) Ask(asked []Asked) string {
+	var b strings.Builder
+	for _, a := range asked {
+		fmt.Fprintf(&b, "%s waits for your answer. Its agent asks:\n%s\nTo answer, run: %s\n",
+			js.told(a.Task), quoted(a.Question.text(), "floe agent list --json"), a.Question.howToAnswer(a.Task.Agent.Target()))
+	}
+	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, and do not guess. floe tells you of a question once.")
+	return b.String()
+}
+
+// Tidings is what floe types into an agent about the tasks of the jobs it leads, what
+// their agents ask, and those jobs that are finished with them.
+func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job) string {
 	var b strings.Builder
 	b.WriteString("[floe] ")
+	if len(asked) > 0 {
+		b.WriteString(js.Ask(asked))
+		if len(news) > 0 || len(finished) > 0 {
+			b.WriteString("\n\n")
+		}
+	}
 	for i, t := range news {
 		if i > 0 {
 			b.WriteString("\n")
@@ -194,6 +224,9 @@ func (js *Jobs) Tidings(news []Task, finished []Job) string {
 				fmt.Fprintf(&b, "%q waits for it.\n", o.Name)
 			}
 		}
+	}
+	if slices.ContainsFunc(news, func(t Task) bool { return t.State == TaskDone }) {
+		b.WriteString("If a report leaves a question open, settle it if that is agreed already, or ask the user.\n")
 	}
 	for _, job := range js.List() {
 		in := func(id JobID) bool { return slices.ContainsFunc(news, func(t Task) bool { return t.Job == id }) }

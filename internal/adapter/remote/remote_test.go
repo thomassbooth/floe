@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -587,13 +588,18 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 
 	// The UI reads nothing until the server has sent everything, so the
 	// client holds the whole burst.
-	f.emit(sessions(0))
+	var sent []domain.Event
+	emit := func(ev domain.Event) {
+		sent = append(sent, ev)
+		f.emit(ev)
+	}
+	emit(sessions(0))
 	for n := 1; n <= 50; n++ {
-		f.emit(layout(1, n))
-		f.emit(sessions(n))
+		emit(layout(1, n))
+		emit(sessions(n))
 		if n == 25 {
-			f.emit(layout(2, n))
-			f.emit(copied)
+			emit(layout(2, n))
+			emit(copied)
 		}
 	}
 	f.detach(nil)
@@ -603,17 +609,21 @@ func TestASlowUIGetsTheNewestLayoutWithoutTheBacklog(t *testing.T) {
 		t.Fatal("the client never read the whole burst")
 	}
 
-	// The first event was already on its way to the UI; after it come only
-	// the newest layout of each session and the newest session list, and
-	// what says something on its own, each where it was sent.
-	want := []domain.Event{sessions(0), layout(2, 25), copied, layout(1, 50), sessions(50), domain.Detached{}}
+	// One event, most often the first, was already on its way to the UI; after
+	// it come only the newest layout of each session and the newest session
+	// list, and what says something on its own, each where it was sent.
+	want := []domain.Event{layout(2, 25), copied, layout(1, 50), sessions(50), domain.Detached{}}
 
 	var got []domain.Event
 	for ev := range c.Events() {
 		got = append(got, ev)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("the UI got\n%v\nwant\n%v", got, want)
+	if len(got) == 0 || !slices.ContainsFunc(sent, func(ev domain.Event) bool { return reflect.DeepEqual(ev, got[0]) }) {
+		t.Fatalf("the UI got first what was never sent: %v", got)
+	}
+	want = slices.DeleteFunc(want, func(ev domain.Event) bool { return reflect.DeepEqual(ev, got[0]) })
+	if !reflect.DeepEqual(got[1:], want) {
+		t.Fatalf("after %v the UI got\n%v\nwant\n%v", got[0], got[1:], want)
 	}
 }
 

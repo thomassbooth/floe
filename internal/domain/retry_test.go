@@ -96,7 +96,7 @@ func TestFailedChecksAndTurnsCountTogether(t *testing.T) {
 	if got.State != TaskStopped || got.Report != want {
 		t.Errorf("%s: %q", got.State, got.Report)
 	}
-	if told := js.Tidings(js.News(lead.Pane), nil); !strings.Contains(told, want) {
+	if told := js.Tidings(js.News(lead.Pane), nil, nil); !strings.Contains(told, want) {
 		t.Errorf("its leader is told:\n%s", told)
 	}
 }

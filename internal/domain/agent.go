@@ -79,6 +79,9 @@ var ErrOnlyUser = errors.New("only the user can answer that, not an agent: tell 
 // ErrAgentQuiet refuses a prompt to an agent that may be waiting for an answer.
 var ErrAgentQuiet = errors.New("the agent is quiet, and may be waiting for an answer")
 
+// asksLeader is the status of an agent, and of its task, that asks its leader.
+const asksLeader = "asks leader"
+
 // quietWorthTelling is how long an agent must have been at work for someone to
 // be told that it went quiet. Starting up or opening a menu looks like work too.
 const quietWorthTelling = 10 * time.Second
@@ -130,6 +133,12 @@ type Agent struct {
 	// Question is what a blocked agent asks, or nil unless floe is sure of
 	// it and can give the answer.
 	Question *Question
+	// AsksLeader is set while what a blocked agent asks is for the agent that leads it
+	// to answer, and not for the user.
+	AsksLeader bool
+	// Hushed is set while a blocked agent shows as asking, but the user is not to be called:
+	// its leader may have asked them already, or they were called for the question before.
+	Hushed bool
 }
 
 // Equal reports whether a and b say the same about an agent.
@@ -137,7 +146,7 @@ func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Failure == b.Failure &&
 		a.Resets.Equal(b.Resets) && a.Message == b.Message &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
-		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) &&
+		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) && a.AsksLeader == b.AsksLeader && a.Hushed == b.Hushed &&
 		slices.EqualFunc(a.Subagents, b.Subagents, Subagent.Equal)
 }
 
@@ -147,18 +156,44 @@ func (a Agent) Active() bool { return a.State != AgentNone }
 // Done reports whether the agent finished a task that no one has looked at yet.
 func (a Agent) Done() bool { return a.State == AgentIdle && !a.Failed && a.Unseen }
 
-// Attention reports whether the agent is blocked, or done, failed or quiet and
-// unseen.
-func (a Agent) Attention() bool {
-	return a.State == AgentBlocked || (a.State == AgentIdle || a.State == AgentQuiet) && a.Unseen
+// AsksUser reports whether the agent waits for an answer that the user has to give.
+func (a Agent) AsksUser() bool { return a.State == AgentBlocked && !a.AsksLeader }
+
+// ForUser is the agent as the user is to see it at a glance: one that asks its leader is
+// at work.
+func (a Agent) ForUser() Agent {
+	if a.State != AgentBlocked || !a.AsksLeader {
+		return a
+	}
+	a.State, a.Message, a.Question, a.AsksLeader = AgentWorking, "", nil, false
+	a.Subagents = slices.Clone(a.Subagents)
+	for i := range a.Subagents {
+		if s := &a.Subagents[i]; s.State == AgentBlocked {
+			s.State, s.Message = AgentWorking, ""
+		}
+	}
+	return a
 }
 
-// Status is a one-word summary for people: "blocked", "failed", "done",
+// Attention reports whether the agent asks the user something, or is done, failed or
+// quiet and unseen.
+func (a Agent) Attention() bool {
+	return a.AsksUser() || (a.State == AgentIdle || a.State == AgentQuiet) && a.Unseen
+}
+
+// Calls reports whether the user is to be called for the agent, which was as before says.
+func (a Agent) Calls(before Agent) bool {
+	return a.Attention() && !a.Hushed && (a.Status() != before.Status() || before.Hushed)
+}
+
+// Status is a summary for people: "blocked", "asks leader", "failed", "done",
 // "quiet", "working" or "idle", or "" for no agent.
 func (a Agent) Status() string {
 	switch {
 	case !a.Active():
 		return ""
+	case a.State == AgentBlocked && a.AsksLeader:
+		return asksLeader
 	case a.Failed:
 		return "failed"
 	case a.Done():
@@ -211,7 +246,7 @@ func CleanAnswer(s string) string {
 // once it has gone, and reports whether the window changed. An agent that
 // stops working, or fails, while not watched becomes unseen until the window is
 // focused.
-// The window keeps track of Since, Unseen and About, so those of next are
+// The window keeps track of Since, Unseen, About, AsksLeader and Hushed, so those of next are
 // ignored.
 func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool) bool {
 	id, ok := s.panes[pane]
@@ -221,6 +256,8 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	w := s.windows[id]
 	old := w.Agent
 	next.Since, next.Unseen, next.About = old.Since, old.Unseen, old.About
+	next.AsksLeader = old.AsksLeader && next.State == AgentBlocked
+	next.Hushed = old.Hushed && next.State == AgentBlocked
 	next.Kind = CleanAgentText(next.Kind, maxAgentKind)
 	next.Prompt = CleanAgentText(next.Prompt, maxAgentAbout)
 	// The path is kept as it is, since a shortened one leads nowhere.
@@ -281,6 +318,21 @@ func (s *Session) DescribeAgent(pane PaneID, about string) bool {
 	}
 	w.Agent.About = about
 	return true
+}
+
+// AskLeader records whether what the blocked agent in pane's window asks is for its leader,
+// or else whether it is hushed, and reports whether the window changed.
+func (s *Session) AskLeader(pane PaneID, leader, hushed bool) bool {
+	id, ok := s.panes[pane]
+	if !ok {
+		return false
+	}
+	w := s.windows[id]
+	blocked := w.Agent.State == AgentBlocked
+	leader, hushed = leader && blocked, hushed && blocked
+	changed := w.Agent.AsksLeader != leader || w.Agent.Hushed != hushed
+	w.Agent.AsksLeader, w.Agent.Hushed = leader, hushed
+	return changed
 }
 
 // MarkSeen clears the unseen mark of a window's agent and reports whether

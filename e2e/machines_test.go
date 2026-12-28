@@ -328,7 +328,8 @@ func TestGivingUpALoginLeavesOtherConnectionsAlone(t *testing.T) {
 	before := len(m.pids())
 	tm.openList()
 	tm.send("j\r")
-	tm.waitFor("password: ")
+	// The first login is still on the screen above.
+	tm.waitUntil("the second password prompt", func(s string) bool { return strings.Count(s, "password:") == 2 })
 	tm.send("\x03")
 	tm.waitFor("the login was not finished")
 	tm.row("workbox", "you are here")

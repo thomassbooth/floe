@@ -173,7 +173,7 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 	// it, so what such a window would say there shows in its title alone.
 	switch {
 	case m.sharesBottom(w):
-	case w.Agent.State == domain.AgentBlocked:
+	case w.Agent.AsksUser():
 		m.drawWaiting(scr, w)
 	case w.Agent.Failed:
 		note := lipgloss.NewStyle().Foreground(m.theme.Error)
@@ -248,7 +248,7 @@ func (m Model) windowTitle(w domain.WindowView, room int) string {
 	switch {
 	case w.Focused:
 		style = style.Foreground(m.ink()).Bold(true)
-	case w.Agent.State == domain.AgentBlocked:
+	case w.Agent.AsksUser():
 		style = style.Foreground(m.theme.Warn).Bold(true)
 	}
 	title := style.Render(" ")
