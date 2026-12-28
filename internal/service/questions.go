@@ -115,6 +115,9 @@ func (s *questionService) about() map[domain.PaneID]domain.Task {
 		w, ok := s.server.WindowOfPane(pane)
 		// Not every agent tells its turns apart.
 		if !ok || s.agents.turn(pane).id != e.turn.id || w.Agent.State == domain.AgentIdle && w.Agent.Since.After(e.at) {
+			if ok && s.agents.turn(pane).id == e.turn.id {
+				s.hush(pane, e.task)
+			}
 			delete(s.ended, pane)
 			continue
 		}
@@ -124,6 +127,22 @@ func (s *questionService) about() map[domain.PaneID]domain.Task {
 		}
 	}
 	return out
+}
+
+// hush has an agent that has just come to rest call nobody if it is done with a task of which
+// its leader hears. One that is stuck still calls.
+func (s *questionService) hush(pane domain.PaneID, task domain.TaskID) {
+	t, ok := s.jobs.Task(task)
+	if !ok || t.State != domain.TaskDone && t.State != domain.TaskChecking {
+		return
+	}
+	leader, ok := s.server.WindowOfPane(s.jobs.AsksWhom(t).Pane)
+	if !ok || !s.agents.actual(leader).Agent.Active() {
+		return
+	}
+	if sess, ok := s.server.SessionForPane(pane); ok && sess.HushDone(pane) {
+		s.changed(sess.ID())
+	}
 }
 
 // route has each question be its leader's or the user's.

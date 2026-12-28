@@ -136,8 +136,9 @@ type Agent struct {
 	// AsksLeader is set while what a blocked agent asks is for the agent that leads it
 	// to answer, and not for the user.
 	AsksLeader bool
-	// Hushed is set while a blocked agent shows as asking, but the user is not to be called:
-	// its leader may have asked them already, or they were called for the question before.
+	// Hushed is set while the user is not to be called for what an agent shows. If it asks, its
+	// leader may have asked them already, or they were called for the question before. If it
+	// is done, that was a task of which its leader hears.
 	Hushed bool
 }
 
@@ -257,7 +258,7 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	old := w.Agent
 	next.Since, next.Unseen, next.About = old.Since, old.Unseen, old.About
 	next.AsksLeader = old.AsksLeader && next.State == AgentBlocked
-	next.Hushed = old.Hushed && next.State == AgentBlocked
+	next.Hushed = old.Hushed && next.State == old.State && !next.Failed
 	next.Kind = CleanAgentText(next.Kind, maxAgentKind)
 	next.Prompt = CleanAgentText(next.Prompt, maxAgentAbout)
 	// The path is kept as it is, since a shortened one leads nowhere.
@@ -328,11 +329,27 @@ func (s *Session) AskLeader(pane PaneID, leader, hushed bool) bool {
 		return false
 	}
 	w := s.windows[id]
-	blocked := w.Agent.State == AgentBlocked
-	leader, hushed = leader && blocked, hushed && blocked
+	if w.Agent.State != AgentBlocked {
+		return false
+	}
 	changed := w.Agent.AsksLeader != leader || w.Agent.Hushed != hushed
 	w.Agent.AsksLeader, w.Agent.Hushed = leader, hushed
 	return changed
+}
+
+// HushDone has the user not called for the agent in pane's window, which is done, and reports
+// whether the window changed.
+func (s *Session) HushDone(pane PaneID) bool {
+	id, ok := s.panes[pane]
+	if !ok {
+		return false
+	}
+	w := s.windows[id]
+	if !w.Agent.Done() || w.Agent.Hushed {
+		return false
+	}
+	w.Agent.Hushed = true
+	return true
 }
 
 // MarkSeen clears the unseen mark of a window's agent and reports whether
