@@ -51,7 +51,7 @@ func (f TurnFailure) retryAt(inARow int, roll float64) time.Time {
 
 // TurnFailed says that the turn of the agent at work on a task failed. The task waits
 // for its RetryAt if that is known to help and Retry allows it, and otherwise stops. One
-// that was given by hand always stops.
+// whose job has no name always stops.
 func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time) {
 	t := js.at(id)
 	if t == nil || t.State != TaskWorking {

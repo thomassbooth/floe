@@ -22,6 +22,8 @@ type activityService struct {
 	keyed map[domain.PaneID]time.Time
 	// drafted is when anyone last typed text into each pane, until it is sent.
 	drafted map[domain.PaneID]time.Time
+	// wrote is when anyone last typed text into each pane, or sent some.
+	wrote map[domain.PaneID]time.Time
 	// timer fires when the busy pane that printed longest ago may have gone quiet.
 	timer <-chan time.Time
 }
@@ -55,6 +57,7 @@ func newActivityService(server *domain.Server, layout *layoutService, now func()
 		keyed:  make(map[domain.PaneID]time.Time),
 
 		drafted: make(map[domain.PaneID]time.Time),
+		wrote:   make(map[domain.PaneID]time.Time),
 	}
 }
 
@@ -72,8 +75,13 @@ func (a *activityService) typedKeys(id domain.PaneID) {
 func (a *activityService) drafts(id domain.PaneID, state domain.AgentState, keys ...domain.Key) {
 	a.typedKeys(id)
 	for _, k := range keys {
+		_, drafted := a.drafted[id]
+		enter := k.Matches(domain.Key{Code: domain.KeyEnter})
+		if k.Text != "" && !enter || drafted && enter {
+			a.wrote[id] = a.now()
+		}
 		switch {
-		case k.Matches(domain.Key{Code: domain.KeyEnter}):
+		case enter:
 			delete(a.drafted, id)
 		case k.Text != "" && state != domain.AgentBlocked:
 			a.drafted[id] = a.now()
@@ -84,6 +92,7 @@ func (a *activityService) drafts(id domain.PaneID, state domain.AgentState, keys
 // sent notes that floe typed a line and sent it, with what was there before it.
 func (a *activityService) sent(id domain.PaneID) {
 	a.typedKeys(id)
+	a.wrote[id] = a.now()
 	delete(a.drafted, id)
 }
 
@@ -148,5 +157,6 @@ func (a *activityService) forget(id domain.PaneID) {
 	delete(a.output, id)
 	delete(a.input, id)
 	delete(a.keyed, id)
+	delete(a.wrote, id)
 	delete(a.drafted, id)
 }

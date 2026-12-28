@@ -183,7 +183,7 @@ func TestWhatHappensWhileATaskWaitsToBeTriedAgain(t *testing.T) {
 			h.pass(c, draftGrace-time.Second)
 			c.retries("api", 1) // whoever types may be about to send it
 			h.pass(c, time.Second)
-			h.types(1, 1, "someone typed in its agent's window")
+			h.types(1, 1, "text that nobody sent is in its agent's window")
 			h.pass(c, time.Hour)
 			h.types(api, 1, "build it")
 		},
@@ -474,7 +474,7 @@ func TestADraftFromBeforeTheTurnFailedIsNotSentAlong(t *testing.T) {
 	c.retries("api", 1)
 	h.pass(c, 30*time.Second)
 	h.pass(c, time.Hour)
-	h.types(1, 1, "someone typed in its agent's window")
+	h.types(1, 1, "text that nobody sent is in its agent's window")
 	h.types(api, 1, "build it")
 }
 
@@ -557,6 +557,131 @@ func TestWhatIsHeldIsTypedOnlyIfThereIsStillReasonTo(t *testing.T) {
 			h.host.setDeaf(api, false)
 			h.pass(c, taskGrace)
 			if p, _ := h.pasted(api); len(p) != 2 {
+				t.Errorf("typed %q", p)
+			}
+		})
+	}
+}
+
+func TestKeysThatWriteNothingDoNotStopARetry(t *testing.T) {
+	limited := observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited}
+	for name, code := range map[string]rune{"escape": domain.KeyEscape, "arrow": domain.KeyUp, "enter": domain.KeyEnter} {
+		begin := func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, _, api := checkedJob(t, nil)
+			limited.Resets = h.clock.Now().Add(2 * time.Hour)
+			h.fails(api, limited)
+			c.retries("api", 1)
+			h.pass(c, time.Minute)
+			return h, c, api
+		}
+		press := func(c *testClient, api domain.PaneID) {
+			c.must(domain.Scripted{Pane: api, Command: domain.SendKeys{Keys: []domain.Key{{Code: code}}}})
+		}
+		t.Run(name+" long before", func(t *testing.T) {
+			h, c, api := begin(t)
+			press(c, api)
+			h.pass(c, 2*time.Hour+4*time.Minute)
+			h.types(api, 2, goOn)
+		})
+		t.Run(name+" just before", func(t *testing.T) {
+			h, c, api := begin(t)
+			h.pass(c, 2*time.Hour+3*time.Minute)
+			press(c, api)
+			h.pass(c, draftGrace-time.Second)
+			h.types(api, 1, "build it")
+			h.pass(c, time.Second)
+			h.types(api, 2, goOn)
+		})
+		t.Run(name+" gives no try back", func(t *testing.T) {
+			h, c, api := begin(t)
+			press(c, api)
+			h.works(api)
+			if got := c.task("api"); got.Retrying() || got.Tries != 1 {
+				t.Errorf("got %+v", got)
+			}
+		})
+	}
+}
+
+func TestWhoeverSendsAnOldDraftStepsIn(t *testing.T) {
+	h, c, _, api := checkedJob(t, nil)
+	c.key(api, 'h')
+	h.fails(api, overloads)
+	c.retries("api", 1)
+	h.pass(c, time.Second)
+	c.key(api, domain.KeyEnter)
+	h.works(api)
+	if got := c.task("api"); got.Retrying() || got.Tries != 0 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestAFailureThatWaitsForSomethingIsNotHiddenForGood(t *testing.T) {
+	h, c, _, api := checkedJob(t, nil)
+	fails := overloads
+	fails.Waits = true
+	h.fails(api, fails)
+	h.pass(c, 30*time.Second)
+	h.types(api, 2, goOn)
+	h.pass(c, taskGrace)
+	h.types(api, 3, "still open")
+	h.pass(c, taskGrace)
+	h.types(1, 1, "came to rest without saying that it is done")
+	for _, w := range c.windows() {
+		if w.Pane == api && !w.Agent.Failed {
+			t.Errorf("its agent shows as %+v", w.Agent)
+		}
+	}
+}
+
+func TestTheNextTaskIsHandedOverAtOnceAfterAHiddenFailure(t *testing.T) {
+	h, c, checks, api := checkedJob(t, nil)
+	c.must(domain.GiveTask{Pane: api, Name: "next", Prompt: "and then this", From: 1})
+	c.done(api, "GET /x")
+	h.agents[api].says(overloads)
+	check, _ := checks.nth(t, 1)
+	h.pass(c, time.Hour)
+	checks.end(check.ID, domain.CheckFailure{})
+	// Nothing else happens that would have floe look again.
+	h.types(api, 2, "and then this")
+}
+
+func TestUnsentTextIsNotSentAlongWithWhatFloeSaysOfATask(t *testing.T) {
+	for name, begin := range map[string]func(*testing.T) (*harness, *testClient, domain.PaneID){
+		"a failed check": func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, checks, api := checkedJob(t, nil)
+			c.done(api, "GET /x")
+			h.rests(api)
+			h.clock.advance(time.Millisecond)
+			c.key(api, 'h')
+			check, _ := checks.nth(t, 1)
+			checks.end(check.ID, red)
+			eventually(t, func() bool { return c.task("api").Untold })
+			return h, c, api
+		},
+		"a reminder": func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, _, api := checkedJob(t, nil)
+			c.key(api, 'h')
+			h.rests(api)
+			return h, c, api
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, c, api := begin(t)
+			h.pass(c, draftGrace-time.Second)
+			if got := c.task("api"); got.State != domain.TaskWorking {
+				t.Errorf("it is %s too early: %s", got.State, got.Report)
+			}
+			h.pass(c, time.Second)
+			h.types(1, 1, "text that nobody sent is in its agent's window")
+			h.types(api, 1, "build it")
+		})
+		t.Run(name+", once it was sent", func(t *testing.T) {
+			h, c, api := begin(t)
+			c.key(api, domain.KeyEnter)
+			h.pass(c, draftGrace)
+			h.pass(c, taskGrace)
+			if p, _ := h.pasted(api); len(p) < 2 {
 				t.Errorf("typed %q", p)
 			}
 		})

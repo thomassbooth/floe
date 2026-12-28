@@ -66,8 +66,13 @@ func (s *Service) followAgents() {
 // mindTasks comes before anything is published, so a failure that is to be tried again
 // never shows.
 func (s *Service) mindTasks() {
-	s.jobs.refresh()
-	if s.agents.hold(s.jobs.jobs.Minded()) {
+	// A failure that comes to show can make way for the agent's next task, which hides it
+	// again. That settles at once, and the bound is only in case it ever does not.
+	for range 4 {
+		s.jobs.refresh()
+		if !s.agents.hold(s.jobs.jobs.Minded()) {
+			return
+		}
 		s.followAgents()
 	}
 }

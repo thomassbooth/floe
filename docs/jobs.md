@@ -184,11 +184,13 @@ the leader hears of it: how often it was tried, and why it failed last.
 
 Until then its agent shows as at work, so nothing calls you for a failure that floe is dealing with. The task is
 `retrying in 2m` in `floe job list`, `floe task list` and the Jobs tab. To have the agent go on sooner, or do
-something else, type to it: floe then leaves it to that, and no try is used up. If it goes on without anyone having typed, the
+something else, type to it: floe then leaves it to that, and no try is used up. If it goes on without anyone having written to it, the
 failed turn still counts. To call it off, `floe task drop` the task.
 
-floe types nothing while the agent asks something. Nor does it send what you left unsent there: if you typed in
-the agent's window and no turn came of it, the task stops instead of being tried again, at the earliest two minutes after your last key.
+floe types nothing while the agent asks something. Nor does it send what you left unsent there: if there still is such text
+two minutes after your last key, the task stops instead of being tried again. floe cannot see that you deleted it.
+
+A task that the job's leader gives with `floe task give` while the job is open is part of the job, and is tried again up to 3 times.
 
 This needs an agent that tells floe why a turn failed: [which ones do](agents.md#turns-that-fail). With any
 other the task is reminded of or stops, as [without a job file](scripting.md#jobs-and-tasks). If floe restarts, a task that

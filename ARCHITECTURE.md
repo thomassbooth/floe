@@ -887,15 +887,18 @@ the end of a turn said, so it holds for any harness.
   [kind](#which-kind-of-failure-it-was) the task stops or gets a `RetryAt`. It is `TaskWorking` all the while, so that all
   that holds for one at work does, a restart included. `jobService` remembers which turn failed (`failedTurn`) and goes by its ID, as the end of a turn can be
   heard before its start, and so that none counts twice. If the agent has had
-  another since, the retry is off. Its try is given back only if someone typed there, or an agent that keeps failing by itself
+  another since, the retry is off. Its try is given back only if someone wrote to the agent (`activityService.wrote`), or one that keeps failing by itself
   would go on for ever. If the agent or its
-  conversation is another, the task stops. Otherwise floe types `Task.Resumption` once it is time and the agent is `free`,
-  but stops the task if someone has typed there and no turn came of it, as that would be sent along.
+  conversation is another, the task stops. Otherwise floe types `Task.Resumption` once it is time and the agent is `free`.
+- Whatever floe has to say of a task at work, it stops the task instead if a draft is still in the window by then
+  (`jobService.freeFor`), as that would be sent along. It goes by the text that was typed and the enter after it, so a
+  draft that was deleted counts still, and one that was fetched with the arrow keys does not.
 - What floe types can be held until the agent reads keys. `jobService.sendWhile` then asks once more, right before it is
   typed, whether there is still reason to.
 - Until its task has stopped, the failure of such an agent does not show: `agentService.hold` has its window say that it is at
   work, before anything is published, so the sidebar, notifications, the list of what happened and scripts all agree. Only
-  `jobService.mind` goes by the agent as it is (`actual`).
+  `jobService.mind` goes by the agent as it is (`actual`). If that changes what shows, `mindTasks` looks at the jobs again, as
+  the agent's next task can be waiting for it.
 - A retry is due by the time of day, and `jobService` looks every minute, as Go's timers can stand still while the machine
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag

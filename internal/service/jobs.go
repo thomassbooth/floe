@@ -495,7 +495,7 @@ func (s *jobService) mind(t domain.Task) {
 	}
 	if t.Untold {
 		// It rests as it took the task to be done.
-		if s.free(w) {
+		if s.freeFor(t, w) {
 			s.sendAbout(t, t.Setback(), func() { s.jobs.ToldFailure(t) })
 		}
 		return
@@ -515,7 +515,7 @@ func (s *jobService) mind(t domain.Task) {
 		// It knows that the task is open, and its next turn shows when it is back.
 	case t.Reminded:
 		s.end(t, "its agent came to rest without saying that it is done")
-	case s.free(w):
+	case s.freeFor(t, w):
 		s.sendAbout(t, s.jobs.Reminder(t), func() { s.jobs.Remind(t.ID) })
 	}
 }
@@ -542,7 +542,7 @@ func (s *jobService) calledOff(t domain.Task, w domain.WindowInfo) bool {
 	case now.id == failed.id:
 		s.failed[w.Pane] = failedTurn{agentTurn: now, at: failed.at} // it may have told its conversation only now
 		return false
-	case s.someoneTyped(w.Pane):
+	case s.steppedIn(w.Pane):
 		s.jobs.CallOffRetry(t.ID)
 	default:
 		// That it began by itself is no help if it goes on failing.
@@ -552,11 +552,11 @@ func (s *jobService) calledOff(t domain.Task, w domain.WindowInfo) bool {
 	return true
 }
 
-// someoneTyped reports whether anyone but floe has typed into a pane since the turn of
-// its agent failed that is to be tried again.
-func (s *jobService) someoneTyped(pane domain.PaneID) bool {
-	keyed := s.activity.keyed[pane]
-	return !keyed.Before(s.failed[pane].at) && keyed.After(s.typed[pane])
+// steppedIn reports whether anyone but floe has written to the agent in a pane since the
+// turn failed that is to be tried again. Keys that write nothing say nothing of that.
+func (s *jobService) steppedIn(pane domain.PaneID) bool {
+	wrote := s.activity.wrote[pane]
+	return !wrote.Before(s.failed[pane].at) && wrote.After(s.typed[pane])
 }
 
 // retry asks an agent whose turn failed to go on, once it is time.
@@ -565,12 +565,7 @@ func (s *jobService) retry(t domain.Task, w domain.WindowInfo) {
 		s.wakeToRetry(t)
 		return
 	}
-	if !s.free(w) {
-		return
-	}
-	// By now that is no longer about to be sent, and floe would send it along.
-	if _, drafted := s.activity.drafted[w.Pane]; drafted || s.someoneTyped(w.Pane) {
-		s.end(t, "someone typed in its agent's window and that began no turn, so floe left it alone")
+	if !s.freeFor(t, w) {
 		return
 	}
 	s.sendAbout(t, t.Resumption(), func() {
@@ -643,6 +638,19 @@ func (s *jobService) free(w domain.WindowInfo) bool {
 	}
 	if now.Before(from) {
 		s.wake(from)
+		return false
+	}
+	return true
+}
+
+// freeFor is free for what floe has to say to the agent about the task it works on. The task
+// stops if text that nobody sent is still there by then, as floe would send that along.
+func (s *jobService) freeFor(t domain.Task, w domain.WindowInfo) bool {
+	if !s.free(w) {
+		return false
+	}
+	if _, drafted := s.activity.drafted[w.Pane]; drafted {
+		s.end(t, "text that nobody sent is in its agent's window, so floe typed nothing there")
 		return false
 	}
 	return true

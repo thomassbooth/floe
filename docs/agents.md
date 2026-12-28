@@ -173,7 +173,7 @@ tool calls, questions, permission and subagents. What is different:
 
 ## Turns that fail
 
-floe has the task of a [job file](jobs.md#turns-that-fail) tried again only if its agent says what kind of failure
+floe has a task of a [job with a name](jobs.md#turns-that-fail) tried again only if its agent says what kind of failure
 it was. These do, once `floe agent install` has set them up:
 
 | Agent | Overloaded or no connection | A usage limit |
