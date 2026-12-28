@@ -106,6 +106,8 @@ type Task struct {
 	// Quiet is set like NeedsYou, while floe cannot tell whether the agent is done or
 	// waits for an answer.
 	Quiet bool
+	// AsksLeader is set like NeedsYou, while the agent waits for an answer of its leader.
+	AsksLeader bool
 }
 
 // Over reports whether the agent has nothing more to do for the task.
@@ -136,13 +138,15 @@ func (t Task) WaitsFor(all []Task) []Task {
 	return out
 }
 
-// Status is State for people, or "needs you", "quiet" or "retrying".
+// Status is State for people, or "needs you", "quiet", "asks leader" or "retrying".
 func (t Task) Status() string {
 	switch {
 	case t.NeedsYou:
 		return "needs you"
 	case t.Quiet:
 		return "quiet"
+	case t.AsksLeader:
+		return asksLeader
 	case t.Retrying():
 		return "retrying"
 	}

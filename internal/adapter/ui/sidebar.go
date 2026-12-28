@@ -193,6 +193,9 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 		groups = append(groups, g)
 	}
 	for _, g := range groups {
+		for i := range g.windows {
+			g.windows[i].Agent = g.windows[i].Agent.ForUser()
+		}
 		slices.SortFunc(g.windows, func(a, b domain.WindowView) int { return cmp.Compare(a.ID, b.ID) })
 	}
 	slices.SortFunc(groups, func(a, b sessionGroup) int { return v.compareSessions(a.id, b.id) })
@@ -472,7 +475,7 @@ func (m *Model) tickSidebar() tea.Cmd {
 			continue
 		}
 		due := func(a domain.Agent) {
-			if !a.Active() || m.sessionX == 0 && a.State != domain.AgentBlocked {
+			if !a.Active() || m.sessionX == 0 && !a.AsksUser() {
 				return
 			}
 			ages := []time.Time{a.Since}

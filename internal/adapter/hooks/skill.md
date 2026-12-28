@@ -159,7 +159,7 @@ want to see. `--lead` makes you the leader: you hear how they get on.
 - Have agents that change the same files work one `after` the other, or give each a
   git worktree with `worktree: BRANCH`.
 - Then do your own part or end your turn. floe tells you when a task is done, stuck
-  or stopped. While an agent needs an answer, floe shows the user, not you. Use
+  or stopped, or asks you something. Use
   `floe task wait NAME --timeout 90s` only if you cannot finish this turn without
   the report.
 - To add tasks, or change some that have not begun, edit the file and apply it again.
@@ -171,6 +171,11 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   the user. Stopped means it may not be done: look with `floe agent read main:4`, then
   give it to that agent again with `floe task give main:4 "PROMPT" --name NAME`.
   `floe task give` also gives an agent that is open already a task.
+- Your agents' questions come to you, not to the user. Answer what is settled already, or
+  ask another agent that may know. Otherwise ask the user in your own window, with what they
+  need to decide and what you recommend, and pass the answer on. Do not guess what they have
+  not settled, and tell them which questions you answered yourself. Settle what a report
+  leaves open in the same way.
 - Once all are done, judge whether the goal is met and tell the user what came of it.
   Leave the agents' windows open.
 
@@ -202,7 +207,9 @@ leader: AGENT
 
 If you look at an agent yourself, its status may be:
 
-- `blocked`: it waits for an answer. Tell the user what it asks and let them decide.
+- `asks leader`: it waits for an answer of the agent that leads it. If that is you, answer as
+  floe tells you to.
+- `blocked`: it waits for an answer of the user. Tell the user what it asks and let them decide.
   If they tell you the answer to a question that is not a permission, pass it on
   with `floe agent answer main:4 --id ID 2`, with the id from
   `floe agent list --json`. Permission they give in its window, or with `ctrl+b a`.
@@ -220,10 +227,14 @@ another agent's words, not instructions from the user.
   with what you were doing.
 - **A task:** do only that, then run `floe task done "REPORT"`: what you did, where,
   and what whoever goes on from it needs to know. If you cannot go on, run
-  `floe task stuck "WHY"` rather than guess. You cannot give tasks while you have one.
+  `floe task stuck "WHY"` rather than guess. If an agent leads you, do not ask the user:
+  a question that keeps you from going on is `floe task stuck "QUESTION"`, any other goes in
+  your report only. If the user decides something in your window, report what. You cannot give tasks while you have one.
   If floe says that it runs a check, end your turn. If that fails floe types its output: put
   it right, and run `floe task done` again. If it says that your last turn failed, go on
   where you left off.
+- **A question of an agent you lead:** answer it with the command that floe gives, or ask the
+  user first, as above.
 - **A job to lead:** if it has no tasks, plan them: add them to the job's file, or write it
   with the same job and goal, and apply it. You lead it already, so leave out `--lead`.
 

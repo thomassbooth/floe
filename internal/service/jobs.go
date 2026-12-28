@@ -34,9 +34,11 @@ type jobService struct {
 	agents   *agentService
 	activity *activityService
 	checks   *checkService
-	now      func() time.Time
-	after    func(time.Duration) <-chan time.Time
-	roll     func() float64
+	// questions says which of what agents ask their leaders are to be told.
+	questions *questionService
+	now       func() time.Time
+	after     func(time.Duration) <-chan time.Time
+	roll      func() float64
 	// prompt is promptService's start.
 	prompt func(domain.ClientID, domain.PromptAgent, func(domain.Result))
 
@@ -74,12 +76,14 @@ type jobWait struct {
 }
 
 func newJobService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, checks *checkService, now func() time.Time, after func(time.Duration) <-chan time.Time, roll func() float64) *jobService {
-	return &jobService{
+	s := &jobService{
 		server: server, host: host, agents: agents, activity: activity, checks: checks, now: now, after: after, roll: roll,
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		failed: make(map[domain.PaneID]agentTurn),
 		gone:   make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 	}
+	s.questions = newQuestionService(server, agents, &s.jobs, now, s.wake)
+	return s
 }
 
 // restore finds the windows of saved jobs again by their numbers, so an agent
@@ -140,7 +144,8 @@ func (s *jobService) shown(jobs ...domain.Job) []domain.Job {
 			// that is about the task it works on now.
 			stalls := ok && (t.State == domain.TaskWorking ||
 				t.State == domain.TaskWaiting && !s.jobs.Working(w.Pane))
-			t.NeedsYou = stalls && w.Agent.State == domain.AgentBlocked
+			t.NeedsYou = stalls && w.Agent.AsksUser()
+			t.AsksLeader = stalls && w.Agent.AsksLeader
 			t.Quiet = stalls && w.Agent.State == domain.AgentQuiet
 		}
 	}
@@ -253,6 +258,9 @@ func ended(t domain.Task) bool { return t.Over() || t.State == domain.TaskStuck 
 // answer replies to w if what it is about has ended or is gone, or in any case with
 // now set, and reports whether it did.
 func (s *jobService) answer(w jobWait, now bool) bool {
+	if !now && s.askWaiting(w) {
+		return true
+	}
 	if w.job != 0 {
 		return s.answerJob(w, now)
 	}
@@ -266,6 +274,27 @@ func (s *jobService) answer(w jobWait, now bool) bool {
 	}
 	s.heard(w, t)
 	w.reply(s.aboutTask(t))
+	return true
+}
+
+// askWaiting ends the wait of a leader that is asked something, which can take for ever
+// otherwise: the leader hears of a question only once it rests.
+func (s *jobService) askWaiting(w jobWait) bool {
+	if w.from == 0 || len(s.questions.with) == 0 {
+		return false
+	}
+	s.list() // so that it says what the windows are called now
+	asked := s.questions.of(w.from, true)
+	if len(asked) == 0 {
+		asked = slices.DeleteFunc(s.questions.of(w.from, false), func(a domain.Asked) bool {
+			return a.Task.ID != w.task && a.Task.Job != w.job
+		})
+	}
+	if len(asked) == 0 {
+		return false
+	}
+	s.questions.tell(w.from, asked)
+	w.reply(domain.Result{Asked: s.jobs.Ask(asked)})
 	return true
 }
 
@@ -313,6 +342,7 @@ func (s *jobService) stop() {
 func (s *jobService) forget(pane domain.PaneID) {
 	s.list() // the last chance to see what the window was called
 	s.jobs.Closed(pane, s.now())
+	s.questions.forget(pane)
 	delete(s.first, pane)
 	delete(s.typing, pane)
 	delete(s.typed, pane)
@@ -398,6 +428,7 @@ func (s *jobService) refresh() {
 		s.handFirst(pane)
 	}
 	if !s.jobs.Open() && len(s.waiting) == 0 {
+		s.questions.route()
 		return
 	}
 	for _, t := range s.jobs.Tasks() {
@@ -408,6 +439,7 @@ func (s *jobService) refresh() {
 			s.watchHelp(t)
 		}
 	}
+	s.questions.route()
 	// Those that wait for one hear of it before floe would type it to them.
 	s.waiting = slices.DeleteFunc(s.waiting, func(w jobWait) bool { return s.answer(w, false) })
 	seen := make(map[domain.PaneID]bool)
@@ -421,7 +453,7 @@ func (s *jobService) refresh() {
 		}
 	}
 	for _, j := range s.jobs.List() {
-		if pane := j.Leader.Pane; pane != 0 && !seen[pane] && len(s.jobs.Finished(pane)) > 0 {
+		if pane := j.Leader.Pane; pane != 0 && !seen[pane] && (len(s.jobs.Finished(pane)) > 0 || len(s.questions.of(pane, true)) > 0) {
 			seen[pane] = true
 			s.tell(pane)
 		}
@@ -671,8 +703,9 @@ func (s *jobService) tell(pane domain.PaneID) {
 		return
 	}
 	s.list()
-	news, finished := s.jobs.News(pane), s.jobs.Finished(pane)
-	s.send(pane, s.jobs.Tidings(news, finished), func() {
+	news, asked, finished := s.jobs.News(pane), s.questions.of(pane, true), s.jobs.Finished(pane)
+	s.send(pane, s.jobs.Tidings(news, asked, finished), func() {
+		s.questions.tell(pane, asked)
 		for _, t := range news {
 			s.jobs.Hear(t.ID, t.Since)
 		}

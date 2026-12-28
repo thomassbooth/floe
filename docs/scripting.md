@@ -176,7 +176,11 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 - What comes after a task that is stuck or stopped waits until you decide. Help its
   agent, which can still say that it is done, or give a task of the same name again,
   which takes its place.
-- While its agent waits for an answer a task `needs you`, also one that it has yet to
+- A question with choices that the agent of a task opens goes to the agent that
+  [leads it](jobs.md#who-leads), which is told how to answer once it rests. The task `asks leader`
+  until then, and nobody calls you. If the leader is in `floe task wait` or `floe job wait`, that ends
+  with the question on stderr and exits with 4. A helper without an open task asks you.
+- While its agent waits for an answer of yours a task `needs you`, also one that it has yet to
   start on. floe types nothing into the agent then, nor while it is `quiet`, nor for two
   minutes after someone typed there without sending it. If you began to type while the
   agent worked, the two minutes start when it comes to rest.
@@ -185,7 +189,7 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   running runs again.
 
 This works with any agent that can run a command and that floe sees come to
-rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck, 5
+rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck or asks you as its leader, 5
 if it stopped and 3 if it was dropped.
 
 With a [job file](jobs.md) you say it all at once: the goal, the tasks, what comes after
@@ -258,9 +262,10 @@ and `options`. `floe agent answer` answers it, with one answer for each item:
 `2` picks an option, `1,3` several where `multi` is true, and `text:SOME
 WORDS` gives an answer of your own where `free_text` is. An `id` that the agent no
 longer asks, as when someone was faster in its window, exits 1 and answers nothing.
+While the question is for the agent's leader, its `status` is `asks leader` and its `state` still `blocked`.
 
 Permission is for you to give. From a window where an agent runs, `floe agent
-answer` refuses to answer a question of kind `permission`, and `floe send-keys` to type
+answer` refuses to answer a question of kind `permission`, or one that may be, and `floe send-keys` to type
 into any agent that is waiting for an answer. This keeps agents from approving
 each other's work by mistake; it is no protection from a program that hides which
 window it runs in. Your own scripts, run from a shell, are not held back.

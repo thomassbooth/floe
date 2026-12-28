@@ -74,7 +74,8 @@ func (p *pastService) changed(list []domain.WindowInfo) {
 			p.agents[w.Pane] = a
 		}
 		a.WindowInfo = w
-		add(a, domain.AgentSpan{At: now, State: w.Agent.State, Failed: w.Agent.Failed, Message: w.Agent.Message})
+		did := w.Agent.ForUser()
+		add(a, domain.AgentSpan{At: now, State: did.State, Failed: did.Failed, Message: did.Message})
 	}
 	for pane, a := range p.agents {
 		if !here[pane] {

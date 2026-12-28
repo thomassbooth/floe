@@ -35,6 +35,7 @@ type agentLook struct {
 }
 
 func lookOf(a domain.Agent, t theme.Theme) (agentLook, bool) {
+	a = a.ForUser()
 	switch {
 	case !a.Active():
 		return agentLook{}, false
@@ -76,6 +77,7 @@ const (
 )
 
 func agentRank(a domain.Agent) int {
+	a = a.ForUser()
 	switch {
 	case a.State == domain.AgentBlocked:
 		return rankBlocked
@@ -195,7 +197,7 @@ func took(d time.Duration) string {
 // agentDoing is what the agent says of its work, or else what it was asked to do,
 // marked as such. What it asks or why it failed matters more than either.
 func agentDoing(a domain.Agent) string {
-	if a.State == domain.AgentBlocked || a.Failed {
+	if a.AsksUser() || a.Failed {
 		return ""
 	}
 	if a.About == "" && a.Prompt != "" {

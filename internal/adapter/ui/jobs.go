@@ -281,6 +281,7 @@ func currentTasks(tasks []domain.Task) []domain.Task {
 // taskLook marks how far a task is, or what its agent needs, which matters more.
 func (m Model) taskLook(t domain.Task, a domain.Agent) agentLook {
 	th := m.theme
+	a = a.ForUser()
 	switch {
 	case a.State == domain.AgentBlocked:
 	case t.State == domain.TaskStuck:
@@ -303,7 +304,7 @@ func (m Model) taskLook(t domain.Task, a domain.Agent) agentLook {
 // taskSince is since when it has been as taskLook shows it.
 func (m Model) taskSince(t domain.Task, a domain.Agent) time.Time {
 	switch {
-	case a.State == domain.AgentBlocked:
+	case a.AsksUser():
 		return a.Since
 	case t.State == domain.TaskWorking, t.State == domain.TaskChecking:
 		return t.Begun

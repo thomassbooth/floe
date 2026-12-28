@@ -45,7 +45,8 @@ Commands:
   list [--json]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
-        checking while its check runs, stuck, done, needs you while its agent waits for an answer, also
+        checking while its check runs, stuck, done, asks leader while its agent waits for an answer of
+        the agent that leads it, needs you while it waits for yours, also
         before it can start on the task, quiet while floe cannot tell
         whether it does, or stopped if it ended without its agent saying it
         is done. One from a job file is retrying while floe waits to ask its
@@ -55,7 +56,8 @@ Commands:
         print a task: its prompt, and its report once it is done or stuck
   wait TASK [--timeout D]
         wait until a task is done and print its report. Exits with 4 if it
-        is stuck and 5 if it stopped, with why on stderr, and with 3 if it
+        is stuck, or an agent that you lead asks you something, and 5 if
+        it stopped, with why or the question on stderr, and with 3 if it
         was dropped
   drop TASK
         forget a task. Its agent is not told, and goes on if it had begun
@@ -490,6 +492,8 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 		switch {
 		case errors.Is(r.Err, domain.ErrTaskDropped), errors.Is(r.Err, domain.ErrJobDropped):
 			return &exitError{code: exitGone, err: r.Err}
+		case r.Asked != "":
+			return &exitError{code: exitBlocked, err: errors.New(r.Asked)}
 		case r.Err == nil && r.Task == nil && len(r.Jobs) == 1:
 			err := jobOutcome(os.Stdout, r.Jobs[0])
 			// It is not told again what came of the job.
