@@ -3,6 +3,17 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.28.0](https://github.com/thomassbooth/floe/releases/tag/v0.28.0) - 2026-12-28
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.28.0 -->
+
+### Fixes
+* Keep a reviewer to what its task may change and have it confirm its own finding by @thomassbooth in https://github.com/thomassbooth/floe/pull/219
+* Keep an agent from getting a task past a reviewer's finding by @thomassbooth in https://github.com/thomassbooth/floe/pull/221
+### Changes
+* Show the user proof that the work of a job works by @thomassbooth in https://github.com/thomassbooth/floe/pull/220
+* Keep the windows of a session on pages, with a status bar that is never cut off by @thomassbooth in https://github.com/thomassbooth/floe/pull/222
+
 ## [v0.27.0](https://github.com/thomassbooth/floe/releases/tag/v0.27.0) - 2026-12-28
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.27.0 -->
