@@ -3,6 +3,13 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.28.1](https://github.com/thomassbooth/floe/releases/tag/v0.28.1) - 2026-12-28
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.28.1 -->
+
+### Fixes
+* Keep pages in their order in the status bar by @thomassbooth in https://github.com/thomassbooth/floe/pull/223
+
 ## [v0.28.0](https://github.com/thomassbooth/floe/releases/tag/v0.28.0) - 2026-12-28
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.28.0 -->
