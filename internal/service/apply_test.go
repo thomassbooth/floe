@@ -108,6 +108,34 @@ func TestAJobWhoseAgentCannotStartLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestAJobWhoseChecksWereNotTriedBeforeTheWorkOpensNothing(t *testing.T) {
+	t.Parallel()
+	_, c := crew(t)
+	apply := csvExport()
+	apply.Spec.Criteria = []domain.CriterionSpec{{Name: "export", Check: "go test ./api", Before: domain.BeforeFails}}
+	dry := apply
+	dry.DryRun = true
+	if r := c.must(dry); len(r.Plan.Prove) != 1 || r.Plan.Prove[0] != "export" {
+		t.Fatalf("got %+v", r.Plan)
+	}
+	for want, trials := range map[string]map[string]domain.Trial{
+		`the check "export" was not run before the work`: nil,
+		`the check "export" passes already`:              {"export": {Ran: true}},
+	} {
+		apply.Trials = trials
+		if r := result(t, c.c.Request(apply)); r.Err == nil || !strings.Contains(r.Err.Error(), want) {
+			t.Errorf("got %v, want %q", r.Err, want)
+		}
+		if n, jobs := len(c.windows()), c.must(domain.ListJobs{}).Jobs; n != 2 || len(jobs) != 0 {
+			t.Errorf("%d windows are left, and %+v", n, jobs)
+		}
+	}
+	apply.Trials = map[string]domain.Trial{"export": {Ran: true, Failure: domain.CheckFailure{How: "with exit code 1"}}}
+	if job := c.must(apply).Jobs[0]; len(job.Criteria) != 1 || len(c.windows()) != 4 {
+		t.Errorf("got %+v", job)
+	}
+}
+
 func TestTwoAppliedAtOnceMakeOneJob(t *testing.T) {
 	t.Parallel()
 	_, c := crew(t)

@@ -51,12 +51,11 @@ type Job struct {
 	// Leader is the agent that hears what comes of the tasks. It is zero for a job
 	// without one, of which the user hears. The job outlives the leader's window.
 	Leader Party
-	// Check is a shell command that has to pass once all tasks are done, or "".
-	Check string
-	// CheckState is how far that is, CheckID its last run and Failure how it failed.
-	CheckState CheckState
-	CheckID    CheckID
-	Failure    CheckFailure
+	// Criteria are what has to hold once all tasks are done, for the job to be done. They
+	// are never changed in place, as copies of a job share them.
+	Criteria []Criterion
+	// CheckID is the last run of a check of Criteria.
+	CheckID CheckID
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
@@ -231,11 +230,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) {
 			t.Job = j.ID
 			js.tasks = append(js.tasks, t)
 		}
-		if j.CheckState == CheckRunning {
-			j.CheckState = CheckDue
-		} else if j.AllDone() && j.CheckState == CheckDue {
-			j.CheckState = CheckOver
-		}
+		j.restoreChecks()
 		j.Told = j.Told && j.Over()
 		j.Tasks = nil
 		js.jobs = append(js.jobs, j)

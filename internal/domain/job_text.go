@@ -134,32 +134,80 @@ floe then opens an agent for each task. floe job help says what goes in the file
 		}
 		fmt.Fprintf(&b, "floe job show %s says how they get on, and floe task show NAME prints one.\n", shellQuote(j.Name))
 	}
+	if len(j.Criteria) > 0 {
+		b.WriteString("\nThe job is done once all of this holds. floe runs the checks when all tasks are done:\n")
+		for _, c := range j.Criteria {
+			b.WriteString("- " + c.told() + "\n")
+		}
+	}
 	b.WriteString(`
 Do not wait for them: end your turn, and floe tells you when a task is done, stuck or stopped. Help those that are stuck. Add tasks as reports come in: the plan is only a start. Their questions come to you: answer what is settled already, and ask the user the rest, here. Once all are done, judge whether the goal is met and report to the user, here.`)
 	return b.String()
 }
 
-// CheckReport says how the job's check failed, for whoever is to put that right.
+// told is a criterion in a line: what it says, and the check that shows it.
+func (c Criterion) told() string {
+	switch {
+	case c.Name == "":
+		return "its check: " + c.Check
+	case c.Check == "":
+		return fmt.Sprintf("%s: %s (no check shows this: judge it)", c.Name, c.Says)
+	case c.Says == "":
+		return fmt.Sprintf("%s, by the check: %s", c.Name, c.Check)
+	}
+	return fmt.Sprintf("%s: %s (by the check: %s)", c.Name, c.Says, c.Check)
+}
+
+// CheckReport says how the job's checks failed, for whoever is to put that right.
 func (j Job) CheckReport() string {
-	return fmt.Sprintf("the check of the job %q failed, %s. The check is:\n%s\n%s", j.Name, j.Failure.How, j.Check, j.Failure.printed())
+	var b strings.Builder
+	for i, c := range j.Failed() {
+		if i > 0 {
+			b.WriteString("Also, ")
+		}
+		fmt.Fprintf(&b, "%s of the job %q failed, %s. ", c.Called(), j.Name, c.Failure.How)
+		if c.Says != "" {
+			fmt.Fprintf(&b, "It is to show: %s\n", c.Says)
+		}
+		fmt.Fprintf(&b, "The check is:\n%s\n%s", c.Check, c.Failure.printed())
+	}
+	return b.String()
 }
 
 // Outcome is what the leader is told once all tasks of a job are done, and its check ran.
 func (j Job) Outcome() string {
 	if j.FailedCheck() {
 		return fmt.Sprintf(`All tasks of the job %q are done, but %s
-The job is not done until its check passes. Decide what to do: add a task that puts it right, under a new name, to the job's file and run floe job apply again, or correct the check there if that is what is wrong. floe then runs it again, once all tasks are done. The job's goal is:
+The job is not done until %s. Decide what to do: add a task that puts it right, under a new name, to the job's file and run floe job apply again, or correct the check there if that is what is wrong. floe then runs %s again, once all tasks are done. The job's goal is:
 %s`,
-			j.Name, j.CheckReport(), j.Goal)
+			j.Name, j.CheckReport(), plural(j.checks(), "its check passes", "all of its checks pass"), plural(j.checks(), "it", "them"), j.Goal)
 	}
 	passed := ""
-	if j.CheckState == CheckOver && j.CheckID != 0 {
-		passed = ", and its check passed"
+	if j.HasChecks() && j.checked() && j.CheckID != 0 {
+		passed = plural(j.checks(), ", and its check passed", fmt.Sprintf(", and its %d checks passed", j.checks()))
+	}
+	judge := ""
+	if judged := j.Judged(); len(judged) > 0 {
+		judge = "\nNo check shows these, which are part of it:\n"
+		for _, c := range judged {
+			judge += fmt.Sprintf("- %s: %s\n", c.Name, c.Says)
+		}
+		judge = strings.TrimSuffix(judge, "\n")
 	}
 	return fmt.Sprintf(`All tasks of the job %q are done, %d of %d%s. Its goal is:
-%s
+%s%s
 Judge whether that is met, and report to the user. If something is missing, add a task for it under a new name to the job's file and run floe job apply again: what is done stays done.`,
-		j.Name, j.Done(), len(j.Tasks), passed, j.Goal)
+		j.Name, j.Done(), len(j.Tasks), passed, j.Goal, judge)
+}
+
+// checks counts the criteria that a check shows.
+func (j Job) checks() int { return len(j.Criteria) - len(j.Judged()) }
+
+func plural(n int, one, more string) string {
+	if n == 1 {
+		return one
+	}
+	return more
 }
 
 // told is how a leader is told of a task: one of a job with a name need not be from it.
@@ -247,7 +295,8 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job) string {
 		}
 		fmt.Fprintf(&b, "\n%d of the %d %s are done.", job.Done(), len(job.Tasks), which)
 		if job.Checking() {
-			b.WriteString(" The job is once its check passes: floe runs that now, and tells you what comes of it.")
+			b.WriteString(plural(job.checks(), " The job is once its check passes: floe runs that now, and tells you what comes of it.",
+				" The job is once its checks pass: floe runs them now, and tells you what comes of them."))
 		}
 	}
 	for i, j := range finished {

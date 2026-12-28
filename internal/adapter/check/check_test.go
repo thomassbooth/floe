@@ -60,24 +60,28 @@ func TestWhatComesOfACheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ command, how, output string }{
-		{"true", "", ""},
-		{"echo out; echo err >&2; exit 3", "with exit code 3", "out\nerr\n"},
-		{"cd /; kill -9 $$", "as a signal ended it: killed", ""},
-		{"pwd; echo $GREETING-$FLOE_PANE; exit 1", "with exit code 1", dir + "\nhi-\n"},
+	for _, tc := range []struct {
+		command, how, output string
+		// ran is whether it said itself how it went.
+		ran bool
+	}{
+		{"true", "", "", true},
+		{"echo out; echo err >&2; exit 3", "with exit code 3", "out\nerr\n", true},
+		{"cd /; kill -9 $$", "as a signal ended it: killed", "", false},
+		{"pwd; echo $GREETING-$FLOE_PANE; exit 1", "with exit code 1", dir + "\nhi-\n", true},
 		// Nothing to read, and no terminal to ask on.
-		{"read x || echo none; (: </dev/tty) 2>/dev/null || echo no terminal; exit 1", "with exit code 1", "none\nno terminal\n"},
-		{"echo early; sleep 600 & exit 1", "with exit code 1", "early\n"},
+		{"read x || echo none; (: </dev/tty) 2>/dev/null || echo no terminal; exit 1", "with exit code 1", "none\nno terminal\n", true},
+		{"echo early; sleep 600 & exit 1", "with exit code 1", "early\n", true},
 	} {
 		r := runner(t, time.Minute)
 		r.Start(domain.Check{ID: 7, Command: tc.command, Dir: dir}, []string{"PATH=" + os.Getenv("PATH"), "GREETING=hi", "FLOE_PANE=3"})
-		if end := r.wait(t); end.ID != 7 || end.Failure.How != tc.how || end.Failure.Output != tc.output {
+		if end := r.wait(t); end.ID != 7 || end.Failure.How != tc.how || end.Failure.Output != tc.output || end.Ran != tc.ran {
 			t.Errorf("%s: got %+v", tc.command, end)
 		}
 	}
 	r := runner(t, time.Minute)
 	r.Start(domain.Check{ID: 1, Command: "true", Dir: filepath.Join(dir, "gone")}, nil)
-	if end := r.wait(t); !strings.HasPrefix(end.Failure.How, "as floe could not run it: ") {
+	if end := r.wait(t); !strings.HasPrefix(end.Failure.How, "as floe could not run it: ") || end.Ran {
 		t.Errorf("without its folder: %+v", end)
 	}
 }
@@ -153,7 +157,7 @@ func TestACheckThatTakesTooLongIsEnded(t *testing.T) {
 	t.Parallel()
 	r := runner(t, 2*time.Second)
 	pids := hung(t, r)
-	if end := r.wait(t); end.Failure.How != "as it still ran after 2s, so floe ended it" || end.Failure.Output != "begun\n" {
+	if end := r.wait(t); end.Failure.How != "as it still ran after 2s, so floe ended it" || end.Failure.Output != "begun\n" || end.Ran {
 		t.Errorf("got %+v", end)
 	}
 	wantGone(t, pids)

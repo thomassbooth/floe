@@ -156,6 +156,12 @@ want to see. `--lead` makes you the leader: you hear how they get on.
   runs it when the agent says that it is done, and has the agent go on if it fails. A `check`
   beside `goal` runs once all tasks are done. If that one fails you get its output: add a task
   that puts it right, or correct the check, and apply the file again, which runs it again.
+- If the job's file has `criteria`, they are how the user will tell that the goal is met: leave them as they
+  are, plan the tasks so that each of them comes to hold, and judge those without a `check` yourself.
+  When you write a job yourself, give it criteria in place of the one check where you can, each with a
+  `check` and with `before: fails` if the work is to make it pass or `before: passes` if the work must
+  not break it. floe runs those when the file is applied, which can take as long as the checks do, and
+  starts nothing if one does not do that. `floe job help` has an example.
 - Have agents that change the same files work one `after` the other, or give each a
   git worktree with `worktree: BRANCH`.
 - Then do your own part or end your turn. floe tells you when a task is done, stuck

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -33,7 +34,9 @@ Commands:
         that are new are added, those that wait are changed, and those no
         longer in FILE stay. One that has begun cannot change, and what is
         done never runs again: to run it all again, drop the job first.
-        If all tasks are done, the job's check runs again.
+        If all tasks are done, the job's checks run again.
+        A check with "before: fails" or "before: passes" is run first, in
+        this folder: if it does not do that, nothing is started.
         --lead also takes over a job whose leader's window has closed.
         Either all of it is done or, if anything is wrong, nothing.
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
@@ -45,7 +48,8 @@ Commands:
         while the job's check runs, failed if that did not pass, and retrying
         while floe waits to have the agent of a task go on after a failed turn
   show JOB [--json]
-        print a job: its goal, its leader and its tasks
+        print a job: its goal, its leader, its criteria with how the check
+        of each went, and its tasks
   wait JOB [--timeout D]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
@@ -76,7 +80,16 @@ A job file is YAML:
         Add an export button to the report page that calls GET /export.
 
 With "leader: COMMAND" in place of --lead, floe opens that agent to lead the
-job, and the tasks can be left for it to plan. All of the format is in
+job, and the tasks can be left for it to plan. In place of the one check,
+criteria say what has to hold in the end, each with a check of its own:
+
+  criteria:
+    export:
+      says: GET /export returns the report as CSV
+      check: go test ./api/... -run Export
+      before: fails                # optional: fails or passes, before the work
+
+All of the format is in
 https://github.com/thomassbooth/floe/blob/main/docs/jobs.md
 
 A task was once called a job, so give, done and stuck still work here as they
@@ -114,10 +127,11 @@ type jobJSON struct {
 	Goal   string `json:"goal,omitempty"`
 	Status string `json:"status"`
 	// Check and Dir are of a job from a file, and CheckFailure is missing unless the
-	// check failed when it last ran.
-	Check        string        `json:"check,omitempty"`
-	CheckFailure *checkFailure `json:"check_failure,omitempty"`
-	Dir          string        `json:"dir,omitempty"`
+	// check failed when it last ran. Check is that of a job that names no criteria.
+	Check        string          `json:"check,omitempty"`
+	CheckFailure *checkFailure   `json:"check_failure,omitempty"`
+	Criteria     []criterionJSON `json:"criteria,omitempty"`
+	Dir          string          `json:"dir,omitempty"`
 	// Leader is missing for a job without one, and its target once its window has
 	// closed.
 	Leader       string     `json:"leader,omitempty"`
@@ -125,10 +139,30 @@ type jobJSON struct {
 	Tasks        []taskJSON `json:"tasks"`
 }
 
+// criterionJSON has no check for one that is for someone to judge, and no failure
+// unless its check failed when it last ran.
+type criterionJSON struct {
+	Name         string        `json:"name"`
+	Says         string        `json:"says,omitempty"`
+	Check        string        `json:"check,omitempty"`
+	Before       string        `json:"before,omitempty"`
+	Status       string        `json:"status"`
+	CheckFailure *checkFailure `json:"check_failure,omitempty"`
+}
+
 func toJobJSON(j domain.Job, all []jobTask) jobJSON {
 	out := jobJSON{
-		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Check: j.Check, CheckFailure: toCheckFailure(j.Failure), Dir: j.Dir,
+		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
 		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{},
+	}
+	for _, c := range j.Criteria {
+		if c.Name == "" {
+			out.Check, out.CheckFailure = c.Check, toCheckFailure(c.Failure)
+			continue
+		}
+		out.Criteria = append(out.Criteria, criterionJSON{
+			Name: c.Name, Says: c.Says, Check: c.Check, Before: c.Before.String(), Status: c.Status(), CheckFailure: toCheckFailure(c.Failure),
+		})
 	}
 	for _, t := range j.Tasks {
 		out.Tasks = append(out.Tasks, toTaskJSON(jobTask{t, j}, all))
@@ -207,18 +241,59 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
-	if j.Check != "" {
-		fmt.Fprintf(w, "Check: %s\n", j.Check)
+	for _, c := range j.Criteria {
+		if c.Name == "" {
+			fmt.Fprintf(w, "Check: %s\n", c.Check)
+		}
 	}
 	if j.Goal != "" {
 		fmt.Fprintf(w, "\nGoal:\n%s\n", j.Goal)
 	}
-	fmt.Fprint(w, failureText(j.Failure))
+	printCriteria(w, j)
 	if len(j.Tasks) == 0 {
 		return nil
 	}
 	fmt.Fprintln(w)
 	return printTasks(w, tasksOf([]domain.Job{j}), all, now)
+}
+
+// printCriteria says of each what has to hold, the check that shows it and how that
+// went, and then what those that failed printed.
+func printCriteria(w io.Writer, j domain.Job) {
+	named := false
+	for _, c := range j.Criteria {
+		if c.Name == "" {
+			continue
+		}
+		if !named {
+			fmt.Fprint(w, "\nCriteria:\n")
+			named = true
+		}
+		status := c.Status()
+		switch {
+		case c.Check == "":
+			status = "no check, so for its leader or you to judge"
+		case c.State == domain.CheckFailed:
+			status += ", " + c.Failure.How
+		}
+		fmt.Fprintf(w, "  %s: %s\n", c.Name, status)
+		if c.Says != "" {
+			fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(c.Says, "\n", "\n    "))
+		}
+		if c.Check != "" {
+			before := map[domain.Before]string{
+				domain.BeforeFails: " (it failed before the work, as it had to)", domain.BeforePasses: " (it passed before the work, as it had to)",
+			}[c.Before]
+			fmt.Fprintf(w, "    check: %s%s\n", strings.ReplaceAll(c.Check, "\n", "\n    "), before)
+		}
+	}
+	for _, c := range j.Failed() {
+		if c.Name == "" {
+			fmt.Fprint(w, failureText(c.Failure))
+			continue
+		}
+		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
+	}
 }
 
 // jobOutcome prints the reports of a job's tasks, and returns why the first that is

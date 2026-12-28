@@ -58,6 +58,17 @@ type Options struct {
 	Profile func(dir string, d time.Duration) ([]stage.Recording, error)
 	// Release is floe's version.
 	Release string
+	// Checks returns what runs the checks of a job before its work begins, as the
+	// server runs them once it is done.
+	Checks func() Checks
+}
+
+// Checks runs checks, as service.CheckRunner does. Close ends those that still run.
+type Checks interface {
+	Start(c domain.Check, env []string)
+	Ended() <-chan struct{}
+	TakeEnded() []domain.CheckEnd
+	Close()
 }
 
 // App is floe's command line, connected to the rest of floe.

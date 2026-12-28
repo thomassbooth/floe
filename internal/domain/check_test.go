@@ -255,7 +255,7 @@ func TestAJobWhoseCheckFailsIsForItsLeaderToDecide(t *testing.T) {
 	js.Begin(fix.ID, js.tick())
 	js.says(server.Pane, "fixed")
 	js.checked(CheckFailure{})
-	if got := js.List()[0]; got.Status() != "done" || got.Failure.Failed() {
+	if got := js.List()[0]; got.Status() != "done" || len(got.Failed()) > 0 {
 		t.Errorf("got %+v", got)
 	}
 }

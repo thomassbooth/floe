@@ -36,12 +36,13 @@ func Read(r io.Reader) (domain.JobSpec, error) {
 	if err != nil {
 		return domain.JobSpec{}, err
 	}
-	rd := reader{last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}}
+	rd := reader{last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}, partly: map[place]bool{}}
 	rd.job(root)
 	for _, m := range rd.spec.Validate() {
 		at := place{m.Task, m.Field}
 		// What could not be read is not missing as well.
-		if rd.broken[at] || rd.broken[place{m.Task, ""}] || at == (place{-1, "tasks"}) && rd.broken[place{-1, "leader"}] {
+		whole, _, _ := strings.Cut(m.Field, ".")
+		if rd.broken[at] || rd.partly[at] || rd.broken[place{m.Task, ""}] || rd.broken[place{m.Task, whole}] || at == (place{-1, "tasks"}) && rd.broken[place{-1, "leader"}] {
 			continue
 		}
 		rd.add(rd.line(at), "%s", m.Text)
@@ -172,8 +173,10 @@ type reader struct {
 	spec     domain.JobSpec
 	mistakes []mistake
 	lines    map[place]int
-	// broken are the places that a mistake was found in already.
+	// broken are the places that a mistake was found in already, and partly the criteria
+	// with a field that is.
 	broken map[place]bool
+	partly map[place]bool
 }
 
 func (rd *reader) add(line int, format string, args ...any) {
@@ -190,12 +193,18 @@ func (rd *reader) line(at place) int {
 	if line, ok := rd.lines[at]; ok {
 		return line
 	}
+	// A field of a criterion is missing from that.
+	if whole, _, part := strings.Cut(at.field, "."); part {
+		if line, ok := rd.lines[place{at.task, whole}]; ok {
+			return line
+		}
+	}
 	return rd.lines[place{at.task, ""}]
 }
 
 func (rd *reader) job(n *yaml.Node) {
 	const job = -1
-	fields := []string{"job", "goal", "leader", "check", "tasks"}
+	fields := []string{"job", "goal", "leader", "check", "criteria", "tasks"}
 	rd.fields(n, job, "the job", fields, func(key string, v *yaml.Node) {
 		at := place{job, key}
 		switch key {
@@ -207,9 +216,55 @@ func (rd *reader) job(n *yaml.Node) {
 			rd.spec.Leader = rd.command(at, v)
 		case "check":
 			rd.spec.Check = rd.text(at, v)
+		case "criteria":
+			rd.criteria(at, v)
 		case "tasks":
 			rd.tasks(at, v)
 		}
+	})
+}
+
+func (rd *reader) criteria(at place, n *yaml.Node) {
+	const job = -1
+	if n.Kind != yaml.MappingNode || len(n.Content) == 0 {
+		rd.bad(at, n.Line, "criteria has to hold a name for each thing that has to hold in the end, with its says and check indented below: add some, or take out criteria")
+		return
+	}
+	rd.each(n, "a criterion", func(name string, key, v *yaml.Node) {
+		i := len(rd.spec.Criteria)
+		rd.spec.Criteria = append(rd.spec.Criteria, domain.CriterionSpec{Name: name})
+		c := &rd.spec.Criteria[i]
+		whole := place{job, domain.CriterionField(i, "")}
+		rd.lines[whole], rd.lines[place{job, domain.CriterionField(i, "name")}] = key.Line, key.Line
+		fields := []string{"says", "check", "before"}
+		if v.Kind != yaml.MappingNode {
+			rd.bad(whole, v.Line, "the criterion %q has to be written as fields, such as \"%s: ...\", each on a line of its own", name, fields[0])
+			return
+		}
+		rd.each(v, "a field", func(field string, k, fv *yaml.Node) {
+			at := place{job, domain.CriterionField(i, field)}
+			if !slices.Contains(fields, field) {
+				rd.add(k.Line, "the criterion %q cannot have %q: use only %s", name, field, strings.Join(fields, ", "))
+				return
+			}
+			rd.lines[at] = k.Line
+			switch field {
+			case "says":
+				c.Says = rd.textOf(at, field, fv)
+			case "check":
+				c.Check = rd.textOf(at, field, fv)
+			case "before":
+				text := rd.textOf(at, field, fv)
+				if rd.broken[at] {
+					return
+				}
+				var ok bool
+				if c.Before, ok = domain.ParseBefore(text); !ok {
+					rd.bad(at, fv.Line, "before is %q: write fails for a check that the work is to make pass, or passes for one that it must not break", text)
+				}
+			}
+			rd.partly[whole] = rd.partly[whole] || rd.broken[at]
+		})
 	})
 }
 
@@ -288,16 +343,19 @@ func (rd *reader) each(n *yaml.Node, what string, do func(name string, key, valu
 }
 
 // text returns a value as it was written: a name such as 1.0 or yes is text too.
-func (rd *reader) text(at place, n *yaml.Node) string {
+func (rd *reader) text(at place, n *yaml.Node) string { return rd.textOf(at, at.field, n) }
+
+// textOf is text for a field that the file calls something else than its place.
+func (rd *reader) textOf(at place, field string, n *yaml.Node) string {
 	switch {
 	case n.Kind == yaml.AliasNode || n.Kind == yaml.ScalarNode && n.Style&yaml.TaggedStyle != 0:
-		rd.bad(at, n.Line, "%s uses a * or ! of YAML, which a job cannot: put the text in quotes, or write it out", at.field)
+		rd.bad(at, n.Line, "%s uses a * or ! of YAML, which a job cannot: put the text in quotes, or write it out", field)
 	case n.Kind != yaml.ScalarNode:
-		rd.bad(at, n.Line, "%s has to be text, not a list or fields: put it in quotes if it starts with [ or {", at.field)
+		rd.bad(at, n.Line, "%s has to be text, not a list or fields: put it in quotes if it starts with [ or {", field)
 	case n.Tag == "!!null" || strings.TrimSpace(n.Value) == "":
-		rd.bad(at, n.Line, "%s is empty: write something after it, or take it out if it is not needed", at.field)
+		rd.bad(at, n.Line, "%s is empty: write something after it, or take it out if it is not needed", field)
 	case cutShort(n):
-		rd.bad(at, n.Line, "%s ends at the \" #\", as YAML takes the rest for a comment: put the text in quotes, or a space after the # if it is a comment", at.field)
+		rd.bad(at, n.Line, "%s ends at the \" #\", as YAML takes the rest for a comment: put the text in quotes, or a space after the # if it is a comment", field)
 	default:
 		return strings.TrimSpace(n.Value)
 	}

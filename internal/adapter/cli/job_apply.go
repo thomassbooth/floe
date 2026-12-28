@@ -57,7 +57,7 @@ func (a *App) applyJob(args []string) error {
 			}
 			cmd.Session = s.ID
 		}
-		return conn.apply(cmd, source)
+		return conn.apply(cmd, source, a.opts.Checks)
 	})
 }
 
@@ -85,7 +85,7 @@ func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), 
 
 // apply asks for the plan first, as it takes programs and folders that only this side
 // can find or make, and only for those tasks whose agents are still to be opened.
-func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource) error {
+func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks) error {
 	dry := cmd
 	dry.DryRun, dry.Env = true, nil
 	r := Request(c.client, dry)
@@ -111,6 +111,9 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource) error {
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
+	if err := try(&cmd, plan, where, checks, interrupted); err != nil {
+		return err
+	}
 	trees := worktrees{from: where}
 	if err := trees.make(&cmd, plan, interrupted); err != nil {
 		if jobs, lost := c.jobs(); lost == nil {
@@ -178,6 +181,40 @@ func findPrograms(cmd *domain.ApplyJob, plan domain.JobPlan, dir string) error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("job apply: nothing was started, as these programs cannot be run:\n%s", indented(errors.Join(missing...)))
+	}
+	return nil
+}
+
+// try runs the checks that a plan is to be proven by, in turn as they share the job's
+// folder, and refuses a job whose checks do not do there what its file says. Nothing has
+// been opened or made by then, and nobody has worked in the folder.
+func try(cmd *domain.ApplyJob, plan domain.JobPlan, dir string, checks func() Checks, interrupted <-chan os.Signal) error {
+	if len(plan.Prove) == 0 {
+		return nil
+	}
+	if checks == nil {
+		return errors.New("job apply: this floe cannot run checks before a job's work")
+	}
+	runner := checks()
+	defer runner.Close()
+	cmd.Trials = make(map[string]domain.Trial)
+	for i, name := range plan.Prove {
+		c, _ := cmd.Spec.Criterion(name)
+		does := map[domain.Before]string{domain.BeforeFails: "fail", domain.BeforePasses: "pass"}[c.Before]
+		fmt.Fprintf(os.Stderr, "floe: before any work, %s has to %s: running it in %s\n", c.Called(), does, dir)
+		runner.Start(domain.Check{ID: domain.CheckID(i + 1), Command: c.Check, Dir: dir}, cmd.Env)
+		select {
+		case <-runner.Ended():
+		case <-interrupted:
+			return errInterrupted
+		}
+		for _, end := range runner.TakeEnded() {
+			end.Failure.Output = domain.CleanOutput(end.Failure.Output)
+			cmd.Trials[name] = domain.Trial{Ran: end.Ran, Failure: end.Failure}
+		}
+	}
+	if err := plan.Refuted(cmd.Spec, cmd.Trials); err != nil {
+		return fmt.Errorf("job apply: nothing was started, as what the file says of its checks does not hold:\n%s", indented(err))
 	}
 	return nil
 }

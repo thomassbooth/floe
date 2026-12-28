@@ -57,7 +57,8 @@ The file is only the plan. How far a job is, `floe job show` says.
 
 ## What apply does
 
-It opens a window for each task's agent, all at once and minimized, in the
+It first runs the checks that the file says something of [before the work](#criteria), and goes on only if that holds.
+Then it opens a window for each task's agent, all at once and minimized, in the
 session it is run from or that `--session` names. Each is named after its task: click it
 in the sidebar to see it. A leader's window opens behind the one you are in. floe
 types a task into its agent once the tasks it comes after are done, with the goal and their
@@ -117,7 +118,7 @@ its leader can do that.
 - What is done stays done and never runs again. A new task can come after one that is done, and
   gets its report: keep that one in the file as it is. The new task opens a job that was done again, and its leader hears again once all is done.
 - A task that is gone from the file stays part of the job, and floe says so. `floe task drop`
-  forgets it. The job's `check` stays too if the file leaves it out.
+  forgets it. The job's `check` or `criteria` stay too if the file has neither. If it has any, they take the place of all there were.
 - `leader` counts only while the job has none. If its leader's window has closed, the news is
   yours, until an agent takes the job over with `--lead`.
 - The same file twice changes nothing, but that a job whose tasks are all done is [checked](#checks) again.
@@ -139,7 +140,8 @@ The windows of its old agents stay open.
 | `job` | The job's name | Required |
 | `goal` | What is to be true in the end. Every agent of the job is told | Required |
 | `leader` | The [command](#commands) that starts an agent to lead the job: it decides on tasks, helps those that are stuck and judges whether the goal is met | No agent is started to lead, and news goes to you |
-| `check` | A shell command that has to pass once all tasks are done, for the job to be done: see [checks](#checks) | The job is done once its tasks are |
+| `check` | A shell command that has to pass once all tasks are done, for the job to be done: see [checks](#checks). Short for one of the `criteria`, so a job has either | The job is done once its tasks are |
+| `criteria` | What has to hold in the end, each below its name: see [criteria](#criteria) | Only the `check` counts, if there is one |
 | `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
 
 ## A task
@@ -153,6 +155,49 @@ The windows of its old agents stay open.
 | `retry` | How often to try again if the task's check or a turn of its agent fails, both together, or `0` for never: see [turns that fail](#turns-that-fail) | `3` |
 | `worktree` | A branch, to work in a git worktree of its own | The task is done in the job's folder |
 
+## Criteria
+
+A goal says what you want in words. Criteria say how anyone can tell that it is met, so that you
+decide that once, before the work, and not by reading what the agents did after it:
+
+```yaml
+job: csv-export
+goal: People can download any report as CSV
+leader: claude --model opus
+criteria:
+  export:
+    says: GET /export returns the report as CSV
+    check: go test ./api/... -run Export
+    before: fails
+  tests:
+    check: make test
+    before: passes
+  wording:
+    says: An error reads as the one of the print button does
+```
+
+| Field | | If left out |
+|---|---|---|
+| `says` | What has to hold, in words. The leader is told | The `check` says it all. A criterion needs one of the two |
+| `check` | A shell command that shows it: see [checks](#checks) | No command can tell, so the leader judges it, or you |
+| `before` | What the check does before any of the work: `fails` if the work is to make it pass, `passes` if the work must not break it | floe does not run it before the work |
+
+`before` is what makes a check worth trusting. One that passes before anything was done would pass
+whatever the agents do, such as a test that is not there yet and so finds nothing to run. And one that
+fails already cannot show that the work broke nothing. So `floe job apply` runs each check that has
+a `before` first, one after the other in the job's folder, and says what it runs. If one does not do
+what the file says, or does not run to its end, nothing is started: floe names it and prints the end of
+its output. Such a check runs as you, at once, so here too apply only files you trust.
+
+- A check that `fails` before the work may do so for another reason than you think, such as a mistake in the command. floe cannot tell those apart.
+- These checks run as those after the work do, without a terminal, and for 30 minutes at most. `ctrl+c` ends the one that runs, and nothing is applied.
+- Applying the file again runs only those that are new or whose `check` or `before` changed. Once
+  a task of the job has begun there is no "before" any more, so such a change is refused: take out `before`, or drop the job and begin again.
+
+Once all tasks are done floe runs the checks, in the order of the file, and all of them also if one fails. `floe job show` then
+has each criterion with how its check went, and what those that failed printed. The job is done once all have passed. One without a
+check is told to the leader along with the goal, to judge. Without a leader that is yours to do.
+
 ## Checks
 
 A check passes if it exits with 0.
@@ -162,8 +207,9 @@ A check passes if it exits with 0.
   fails, floe types the exit code and the end of the output to the agent, which goes on in the same
   conversation and says again that it is done. If it fails more often than `retry` allows, the task stops, and the
   leader hears why.
-- **Of the job:** floe runs it in the job's folder once all tasks are done. If it fails, the leader gets the
-  end of the output and decides what to do. floe does not try it again by itself. It runs again
+- **Of the job:** floe runs it in the job's folder once all tasks are done, and those of its [criteria](#criteria) one after the
+  other. If one fails, the leader gets the
+  end of the output and decides what to do. floe does not try it again by itself. They all run again
   once tasks were added and are done, or when you apply the file again, changed or not.
 
 Without a leader, the news is yours: the status bar says `1 check failed` for a job, and the Jobs tab of `ctrl+b w`

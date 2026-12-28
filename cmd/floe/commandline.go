@@ -21,6 +21,7 @@ func commandLine() *cli.App {
 		Machines:    openMachines,
 		Profile:     recordProfiles,
 		Release:     release(),
+		Checks:      func() cli.Checks { return newChecks() },
 	})
 }
 

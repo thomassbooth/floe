@@ -38,7 +38,7 @@ func (js *jobsAt) apply(spec JobSpec, from Party, lead bool) (Job, error) {
 	for _, name := range plan.Opens() {
 		seats.Tasks[name] = seat(name)
 	}
-	return js.Apply(spec, from, lead, seats, js.tick())
+	return js.Apply(spec, from, lead, seats, js.trials, js.tick())
 }
 
 func (js *jobsAt) applies(spec JobSpec, from Party, lead bool) Job {
@@ -65,7 +65,7 @@ func TestAJobFromASpec(t *testing.T) {
 	js := newJobsAt(t)
 	j := js.applies(export(), Party{}, false)
 	button, api := j.Tasks[0], j.Tasks[1]
-	if j.Name != "csv-export" || j.Check != "make test" || j.Dir != "/src" || !j.Leader.IsUser() || !slices.Equal(button.After, []TaskID{api.ID}) {
+	if j.Name != "csv-export" || len(j.Criteria) != 1 || j.Criteria[0].Check != "make test" || j.Dir != "/src" || !j.Leader.IsUser() || !slices.Equal(button.After, []TaskID{api.ID}) {
 		t.Errorf("got %+v", j)
 	}
 	if api.Check != "go test" || api.Retry.Max() != 0 || button.Retry.Max() != DefaultRetries || api.Worktree != "csv-api" || !slices.Equal(api.Command, []string{"codex", "--full"}) {
@@ -133,7 +133,7 @@ func TestApplyingASpecAgain(t *testing.T) {
 		t.Errorf("got %+v, %v, want %+v", plan, err, want)
 	}
 	j := js.applies(next, lead, false)
-	if len(j.Tasks) != 3 || j.Check != "make test" || j.Tasks[0].Prompt != "add it at the top" || j.Tasks[0].Agent.Pane != 10 || !slices.Equal(j.Tasks[0].After, []TaskID{j.Tasks[2].ID}) {
+	if len(j.Tasks) != 3 || len(j.Criteria) != 1 || j.Criteria[0].Check != "make test" || j.Tasks[0].Prompt != "add it at the top" || j.Tasks[0].Agent.Pane != 10 || !slices.Equal(j.Tasks[0].After, []TaskID{j.Tasks[2].ID}) {
 		t.Errorf("got %+v", j)
 	}
 

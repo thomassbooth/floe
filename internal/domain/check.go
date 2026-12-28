@@ -33,6 +33,8 @@ type Check struct {
 type CheckEnd struct {
 	ID      CheckID
 	Failure CheckFailure
+	// Ran is set if the check ran to its end, and so said itself whether it passed.
+	Ran bool
 }
 
 // CheckFailure is how a check failed. It is zero if it did not.
@@ -53,7 +55,7 @@ func (f CheckFailure) clean() CheckFailure {
 	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: CleanOutput(f.Output)}
 }
 
-// CheckState is how far the check of a job is.
+// CheckState is how far the check of a job's criterion is.
 type CheckState int
 
 const (
@@ -66,16 +68,16 @@ const (
 	CheckOver
 )
 
-// checked reports whether nothing is to come of the job's check any more.
-func (j Job) checked() bool { return j.Check == "" || j.CheckState == CheckOver }
-
-// Checking reports whether all tasks are done, and the job is once its check passes.
-func (j Job) Checking() bool {
-	return j.AllDone() && !j.checked() && j.CheckState != CheckFailed
+// checked reports whether nothing is to come of the job's checks any more.
+func (j Job) checked() bool {
+	return !slices.ContainsFunc(j.Criteria, func(c Criterion) bool { return c.Check != "" && c.State != CheckOver })
 }
 
-// FailedCheck reports whether all tasks are done, but the job's check failed.
-func (j Job) FailedCheck() bool { return j.AllDone() && !j.checked() && j.CheckState == CheckFailed }
+// Checking reports whether all tasks are done, and the job is once its checks have passed.
+func (j Job) Checking() bool { return j.AllDone() && j.pending() >= 0 }
+
+// FailedCheck reports whether all tasks are done and every check ran, but not all passed.
+func (j Job) FailedCheck() bool { return j.AllDone() && j.pending() < 0 && !j.checked() }
 
 // Over reports whether all tasks are done and what comes of the job's check is known.
 func (j Job) Over() bool { return j.AllDone() && !j.Checking() }
@@ -95,13 +97,15 @@ func (js *Jobs) ToCheck() (checks []Check, begun bool) {
 	for i := range js.jobs {
 		j := &js.jobs[i]
 		// This is asked after all that happens, so what is quick to tell comes first.
-		if j.checked() || j.CheckState == CheckFailed || !js.whole(*j).Checking() {
+		at := j.pending()
+		if at < 0 || !js.whole(*j).AllDone() {
 			continue
 		}
-		if j.CheckState == CheckDue {
-			j.CheckState, j.CheckID, begun = CheckRunning, js.newCheck(), true
+		if j.Criteria[at].State == CheckDue {
+			j.setCriterion(at, CheckRunning, CheckFailure{})
+			j.CheckID, begun = js.newCheck(), true
 		}
-		checks = append(checks, Check{ID: j.CheckID, Job: j.ID, Command: j.Check, Dir: j.Dir})
+		checks = append(checks, Check{ID: j.CheckID, Job: j.ID, Command: j.Criteria[at].Check, Dir: j.Dir})
 	}
 	return checks, begun
 }
@@ -137,21 +141,46 @@ func (js *Jobs) Checked(id CheckID, failure CheckFailure, now time.Time) bool {
 		}
 		return true
 	}
-	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.CheckID == id && js.whole(j).Checking() })
+	i := slices.IndexFunc(js.jobs, func(j Job) bool { return j.CheckID == id && j.running() >= 0 && js.whole(j).AllDone() })
 	if i < 0 {
 		return false
 	}
 	j := &js.jobs[i]
-	j.CheckState, j.Failure, j.Told = CheckOver, failure, false
+	state := CheckOver
 	if failure.Failed() {
-		j.CheckState = CheckFailed
+		state = CheckFailed
 	}
+	j.setCriterion(j.running(), state, failure)
+	j.Told = false
 	return true
 }
 
-// checkAnew has a job's check run once all of its tasks are done, also if it ran before.
+func (j Job) running() int {
+	return slices.IndexFunc(j.Criteria, func(c Criterion) bool { return c.State == CheckRunning })
+}
+
+// checkAnew has a job's checks run once all of its tasks are done, also if they ran before.
 func (j *Job) checkAnew() {
-	j.CheckState, j.CheckID, j.Failure, j.Told = CheckDue, 0, CheckFailure{}, false
+	j.Criteria = slices.Clone(j.Criteria)
+	for i := range j.Criteria {
+		j.Criteria[i].State, j.Criteria[i].Failure = CheckDue, CheckFailure{}
+	}
+	j.CheckID, j.Told = 0, false
+}
+
+// restoreChecks is for a job of an earlier run: a check that was cut off runs again. Had
+// none begun though all tasks were done, floe ran no checks then, and runs none now.
+func (j *Job) restoreChecks() {
+	begun := slices.ContainsFunc(j.Criteria, func(c Criterion) bool { return c.State != CheckDue })
+	j.Criteria = slices.Clone(j.Criteria)
+	for i := range j.Criteria {
+		switch c := &j.Criteria[i]; {
+		case c.State == CheckRunning:
+			c.State = CheckDue
+		case c.State == CheckDue && !begun && j.AllDone():
+			c.State = CheckOver
+		}
+	}
 }
 
 // ToldFailure says that the agent of a task knows how its check failed, if that is

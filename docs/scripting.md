@@ -221,7 +221,8 @@ floe job drop export               # forget it and its tasks
 ```
 
 `wait` ends as soon as a task is stuck or has stopped, with the same exit codes, and with 5 if the job's
-own check failed. With `--json`, `check_failure` has how a check failed and the end of its output. If a job
+own check failed. With `--json`, `check_failure` has how a check failed and the end of its output, and `criteria` each of a job's
+[criteria](jobs.md#criteria) with its `status`: `passed`, `failed`, `running`, `not run` or `no check`. If a job
 has a goal, each agent is told it along with its task.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,

@@ -385,7 +385,11 @@ func (s *jobService) checked() {
 func (s *jobService) news() (jobs []domain.Job, changed bool) {
 	jobs = s.list()
 	for i := range jobs {
-		jobs[i].Failure.Output = endOf(jobs[i].Failure.Output)
+		jobs[i].Criteria = slices.Clone(jobs[i].Criteria)
+		for k := range jobs[i].Criteria {
+			c := &jobs[i].Criteria[k]
+			c.Failure.Output = endOf(c.Failure.Output)
+		}
 		for k := range jobs[i].Tasks {
 			t := &jobs[i].Tasks[k]
 			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)

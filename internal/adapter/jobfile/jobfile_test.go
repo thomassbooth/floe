@@ -57,6 +57,25 @@ tasks:
 				{Name: "1.0", Agent: []string{"pi"}, After: []string{"api", "zebra"}, Prompt: "yes"},
 			},
 		}},
+		"criteria": {`
+job: a
+goal: b
+leader: c
+criteria:
+  export:
+    says: "GET /export returns the report: as CSV"
+    check: go test ./api/... -run Export
+    before: fails
+  tests:
+    check: make test
+    before: passes
+  tone:
+    says: Errors read as those of the print button
+`, domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"c"}, Criteria: []domain.CriterionSpec{
+			{Name: "export", Says: "GET /export returns the report: as CSV", Check: "go test ./api/... -run Export", Before: domain.BeforeFails},
+			{Name: "tests", Check: "make test", Before: domain.BeforePasses},
+			{Name: "tone", Says: "Errors read as those of the print button"},
+		}}},
 		"only a leader": {"---\njob: a\ngoal: b\nleader: claude\n...\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
 		"windows lines": {"\ufeffjob: a\r\ngoal: b\r\nleader: claude\r\n", domain.JobSpec{Name: "a", Goal: "b", Leader: []string{"claude"}}},
 		"after nobody": {"job: a\ngoal: b\ntasks: {c: {agent: d, prompt: e, after: []}}", domain.JobSpec{
@@ -125,6 +144,14 @@ func TestReadSaysWhereAndWhatIsWrong(t *testing.T) {
 		"control character":     {"job: a\ngoal: \x1b[31m\n", []string{"line 2: there is a control character here (U+001B)"}},
 		"escaped control":       {"job: a\ngoal: \"\\e[31m\"\nleader: c\n", []string{"line 2: the job's goal has control characters"}},
 		"not UTF-8":             {"job: a\ngoal: \xff\n", []string{"line 2: this is not UTF-8"}},
+		"check and criteria":    {head + "leader: c\ncheck: d\ncriteria:\n  e:\n    check: f\n", []string{"line 4: the job has a check and criteria as well"}},
+		"list of criteria":      {head + "leader: c\ncriteria:\n  - check: d\n", []string{"line 5: criteria has to hold a name"}},
+		"criterion in a line":   {head + "leader: c\ncriteria:\n  d: make test\n", []string{`line 5: the criterion "d" has to be written as fields, such as "says: ..."`}},
+		"field of a criterion":  {head + "leader: c\ncriteria:\n  d:\n    check: e\n    after: fails\n", []string{`line 7: the criterion "d" cannot have "after": use only says, check, before`}},
+		"before in other words": {head + "leader: c\ncriteria:\n  d:\n    check: e\n    before: red\n", []string{`line 7: before is "red": write fails`}},
+		"before but no check":   {head + "leader: c\ncriteria:\n  d:\n    says: e\n    before: fails\n", []string{`line 7: the criterion "d" has a before, but no check`}},
+		"empty criterion":       {head + "leader: c\ncriteria:\n  d:\n    says:\n  e: {}\n", []string{"line 6: says is empty", `line 7: the criterion "e" is empty`}},
+		"repeated criterion":    {head + "leader: c\ncriteria:\n  d:\n    check: e\n  d:\n    check: f\n", []string{`line 7: "d" is here twice, first on line 5`}},
 		"too big":               {"job: a\n#" + strings.Repeat("x", maxSize), []string{"line 2: the file is over 1024 KiB"}},
 	}
 	for name, tt := range tests {
