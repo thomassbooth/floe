@@ -117,6 +117,8 @@ func TestEveryCommandCrosses(t *testing.T) {
 		domain.ListJobs{},
 		domain.ShowJob{Name: "csv-export", Wait: true, From: 3},
 		domain.DropJob{Name: "csv-export", From: 3},
+		domain.PauseJob{Name: "csv-export", From: 3},
+		domain.ResumeJob{Name: "csv-export", From: 3},
 	}
 	if len(samples) != len(commands) {
 		t.Fatalf("%d samples for %d registered commands", len(samples), len(commands))

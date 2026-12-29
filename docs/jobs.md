@@ -141,6 +141,32 @@ floe job apply export.yaml
 
 The windows of its old agents stay open.
 
+### Pausing a job
+
+```sh
+floe job pause csv-export
+floe job resume csv-export
+```
+
+To stop a job for a while, pause it, and to be rid of it, [drop it](scripting.md#jobs-and-tasks). While it is paused, floe hands out, checks and reviews nothing for it, asks no agent to go on after a
+[failed turn](#turns-that-fail), and tells its leader and its agents nothing.
+
+- **An agent in the middle of a turn** ends it. floe does not interrupt it. What it then says with `floe task done` or
+  `floe task stuck` is kept, and floe acts on it once the job goes on.
+- **A check, or the command of a reviewer's finding, that is running** is ended, and runs from the start once the job goes on.
+  That takes none of the task's tries.
+- **A reviewer** keeps its window and what is left of its time.
+- **What an agent asks its leader** waits too. You can answer it in the agent's window.
+- **New tasks** can be given, and the file applied again. They wait like the others, though their agents are opened.
+- **`floe job wait` and `floe task wait`** end with 5, and say that the job is paused.
+
+Once the job goes on, floe goes by how its tasks are then. No agent is held to have rested, or to have been interrupted, for
+as long as the job was paused.
+
+Only you and the job's leader can pause or resume it. A job that is over cannot be paused. `floe job list`, `floe job
+show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by you or its leader. It stays paused when floe
+restarts: what a restart does to its tasks is [the same](scripting.md#jobs-and-tasks) as for a job that runs.
+
 ## What a job has taken
 
 A leader can add tasks and agents as it goes, and each costs you attention. So floe counts, for each job with a name:

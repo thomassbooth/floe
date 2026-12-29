@@ -116,7 +116,7 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		return firstPlan(spec, from, lead), nil
 	}
 	takeOver := lead && job.Orphaned()
-	if !from.IsUser() && !sameParty(job.Leader, from) && !takeOver {
+	if !job.changeableBy(from) && !takeOver {
 		return JobPlan{}, fmt.Errorf("there is a job %q already, and only its leader or the user can change it: pick another name", spec.Name)
 	}
 	if takeOver {

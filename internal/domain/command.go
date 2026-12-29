@@ -532,6 +532,19 @@ type DropJob struct {
 	From PaneID
 }
 
+// PauseJob has a job hand out, check and review nothing until ResumeJob. Only the user and
+// its leader can do either.
+type PauseJob struct {
+	Name string
+	From PaneID
+}
+
+// ResumeJob has a paused job go on.
+type ResumeJob struct {
+	Name string
+	From PaneID
+}
+
 // FocusAgent shows the agent Server.NextAgent picks, which may switch the
 // client's session.
 type FocusAgent struct{}
@@ -606,6 +619,8 @@ func (DropTask) command()         {}
 func (ListJobs) command()         {}
 func (ShowJob) command()          {}
 func (DropJob) command()          {}
+func (PauseJob) command()         {}
+func (ResumeJob) command()        {}
 func (FocusAgent) command()       {}
 func (ShowWindow) command()       {}
 func (TerminalFocus) command()    {}

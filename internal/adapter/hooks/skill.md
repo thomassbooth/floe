@@ -208,6 +208,9 @@ job's when they want to see it. `--lead` makes you the leader: you hear how they
   also goes for a job that is done. Give what is new a task under a new name.
 - If an agent's turn fails as its API is overloaded or a limit is used up, floe has it go on later,
   and the task is `retrying` until then. Leave that to floe.
+- To hold the job for a while, such as until the user has decided something, `floe job pause NAME`: floe hands out, checks
+  and reviews nothing and tells you nothing of it until `floe job resume NAME`. Agents end the turn that they are in. If
+  the user paused it, leave it to them to resume it.
 - If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
   the user. If you give it again, drop it or apply the job's file for it, floe keeps that in the
   job's receipt, with why the task was stuck, as something that you decided in place of the user. Stopped means it may not be done: look with `floe agent read main:4`, then

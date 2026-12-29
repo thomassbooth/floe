@@ -53,10 +53,13 @@ func (js *Jobs) Message(s Action) (m Message, ok bool) {
 }
 
 // Stands reports whether there is still reason to type a message, as nothing has become of
-// its task since. A task that waits for its turn can also have changed, and is as well done
-// by an agent that took the place of the first.
+// its task since and its job is not paused. A task that waits for its turn can also have
+// changed, and is as well done by an agent that took the place of the first.
 func (js *Jobs) Stands(m Message) bool {
 	was := m.task
+	if js.Paused(was) {
+		return false
+	}
 	if m.Kind == ActHand {
 		next, ok := js.Next(m.Pane)
 		return ok && next.ID == was.ID && js.Brief(next) == m.Text
@@ -97,8 +100,11 @@ func (js *Jobs) Said(m Message, now time.Time) {
 }
 
 // Unsaid takes why the agent was not typed a message, and returns what is to be done
-// about its task for that.
+// about its task for that, which is nothing while its job is paused.
 func (js *Jobs) Unsaid(m Message, why NotSaid) []Action {
+	if js.Paused(m.task) {
+		return nil
+	}
 	switch m.Kind {
 	case ActHand:
 		if why == NotThere {

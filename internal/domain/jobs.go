@@ -53,6 +53,11 @@ func (js *Jobs) ordered() []owned {
 	return out
 }
 
+// running is ordered without the tasks of paused jobs.
+func (js *Jobs) running() []owned {
+	return slices.DeleteFunc(js.ordered(), func(o owned) bool { return o.job.Paused() })
+}
+
 func (js *Jobs) count() int {
 	n := 0
 	for _, j := range js.jobs {
@@ -510,11 +515,11 @@ func (js *Jobs) Next(pane PaneID) (Task, bool) {
 	return js.first(func(t Task) bool { return t.Agent.Pane == pane && t.State == TaskWaiting && !js.held(t) })
 }
 
-// held reports whether a waiting task has to go on waiting: until those before
-// it are done, and while its agent left another unfinished since it was given.
+// held reports whether a waiting task has to go on waiting: while its job is paused, until
+// those before it are done, and while its agent left another unfinished since it was given.
 // One given after that shows that someone has decided to go on.
 func (js *Jobs) held(t Task) bool {
-	if slices.ContainsFunc(t.After, func(id TaskID) bool {
+	if js.Paused(t) || slices.ContainsFunc(t.After, func(id TaskID) bool {
 		first, ok := js.Task(id)
 		return ok && first.State != TaskDone
 	}) {
@@ -715,16 +720,14 @@ func (js *Jobs) DropJob(name string, from Party) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
-	if !from.IsUser() && !sameParty(j.Leader, from) {
+	if !j.changeableBy(from) {
 		return Job{}, fmt.Errorf("only its leader or the user can drop the job %q", name)
 	}
 	if !from.IsUser() && j.Guarded() {
 		return Job{}, fmt.Errorf("what the job %q is held to is not an agent's to change, so only the user can drop it, as an agent could begin it again with less: ask the user to run floe job drop %s themselves. floe task drop still forgets a task of it", name, shellQuote(name))
 	}
-	if from.IsUser() && slices.ContainsFunc(js.jobs, func(o *Job) bool {
-		return j.Name == "" && o.Name == "" && o.Title() == name && o.Leader != j.Leader
-	}) {
-		return Job{}, fmt.Errorf("several agents lead a job called %q, after their windows: rename a window to tell them apart", name)
+	if err := js.ambiguous(j, name, from); err != nil {
+		return Job{}, err
 	}
 	for _, t := range j.Tasks {
 		if o, waits := js.waiter(t, j.ID); waits {
@@ -733,6 +736,16 @@ func (js *Jobs) DropJob(name string, from Party) (Job, error) {
 	}
 	js.removeJob(j.ID)
 	return j, nil
+}
+
+// ambiguous says why the user cannot mean a job by a name that several agents' windows have.
+func (js *Jobs) ambiguous(j Job, name string, from Party) error {
+	if from.IsUser() && slices.ContainsFunc(js.jobs, func(o *Job) bool {
+		return j.Name == "" && o.Name == "" && o.Title() == name && o.Leader != j.Leader
+	}) {
+		return fmt.Errorf("several agents lead a job called %q, after their windows: rename a window to tell them apart", name)
+	}
+	return nil
 }
 
 // DropEither forgets what FindEither finds: a job, or else a task, which it returns then.
@@ -761,11 +774,12 @@ func (js *Jobs) Hear(id TaskID, since time.Time) {
 	}
 }
 
-// News returns the tasks that the agent in pane gave and has yet to be told of.
+// News returns the tasks that the agent in pane gave and has yet to be told of, but for
+// those of a paused job.
 func (js *Jobs) News(pane PaneID) []Task {
 	var out []Task
 	for _, o := range js.ordered() {
-		if t := o.task; o.job.Leader.Pane == pane && !t.Heard && t.Ended() {
+		if t := o.task; o.job.Leader.Pane == pane && !o.job.Paused() && !t.Heard && t.Ended() {
 			out = append(out, *t)
 		}
 	}
@@ -773,11 +787,12 @@ func (js *Jobs) News(pane PaneID) []Task {
 }
 
 // Finished returns the jobs with a name that the agent in pane leads and has yet to be
-// told are over: all tasks are done, and the check passed or failed.
+// told are over: all tasks are done, and the check passed or failed. A paused one is not
+// among them.
 func (js *Jobs) Finished(pane PaneID) []Job {
 	var out []Job
 	for _, j := range js.jobs {
-		if j.Leader.Pane == pane && j.untold() {
+		if j.Leader.Pane == pane && !j.Paused() && j.untold() {
 			out = append(out, j.copy())
 		}
 	}
@@ -882,7 +897,7 @@ func (js *Jobs) Ground(id TaskID, r TreeResult, now time.Time) bool {
 // and one for each task whose agent says it is done and that floe has yet to look at.
 func (js *Jobs) ToScope() []TreeRequest {
 	var reviews, scopes []TreeRequest
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		if r, ok := o.task.scratchRequest(js); ok {
 			reviews = append(reviews, r)
 		}
@@ -913,12 +928,15 @@ func (js *Jobs) Discard(dir string) TreeRequest {
 // ToCheck returns the checks that have to be running now. Those of jobs whose tasks
 // are all done begin with this, and begun is set if any did.
 func (js *Jobs) ToCheck() (checks []Check, begun bool) {
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		if c, ok := o.job.check(*o.task); ok {
 			checks = append(checks, c)
 		}
 	}
 	for _, j := range js.jobs {
+		if j.Paused() {
+			continue
+		}
 		if c, began, ok := j.ownCheck(js); ok {
 			checks, begun = append(checks, c), begun || began
 		}
@@ -976,10 +994,10 @@ func (js *Jobs) TurnWentWell(id TaskID) bool {
 }
 
 // Minded returns the panes whose agents are at a task of a job with a name that is not
-// over. If a turn of theirs fails, that is for the job to deal with first.
+// over. If a turn of theirs fails, that is for the job to deal with first, unless it is paused.
 func (js *Jobs) Minded() map[PaneID]bool {
 	out := make(map[PaneID]bool)
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		if t := o.task; o.job.Name != "" && t.Agent.Pane != 0 && (t.State == TaskWorking || t.Awaiting()) {
 			out[t.Agent.Pane] = true
 		}
@@ -990,10 +1008,10 @@ func (js *Jobs) Minded() map[PaneID]bool {
 // Awaited returns the panes whose agents have said that their task is done and have yet to
 // hear what came of that: TaskChecking while floe looks at what the task changed or runs
 // its check, TaskReviewing while it is reviewed, and TaskWorking once floe has only to
-// tell them that it is not done.
+// tell them that it is not done. Those of a paused job hear nothing for now, and so rest.
 func (js *Jobs) Awaited() map[PaneID]TaskState {
 	out := make(map[PaneID]TaskState)
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		switch t := o.task; {
 		case t.Agent.Pane == 0:
 		case t.Awaiting():

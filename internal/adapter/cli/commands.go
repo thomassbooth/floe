@@ -71,7 +71,7 @@ const exitCodesHelp = `Exit codes:
   4    the agent is blocked, waiting for someone to answer it, or stuck
        on its task
   5    the agent's turn failed, as when its API is overloaded, its task
-       stopped before it was done, or the check of its job failed
+       stopped before it was done, or its job is paused or its check failed
   6    the agent has gone quiet: it is done, or waiting for an answer
   124  timed out
   130  interrupted, as by ctrl+c`

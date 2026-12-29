@@ -225,6 +225,7 @@ func (s *questionService) any() bool {
 }
 
 // of returns the questions that are with a leader, or only those that it is to be told of.
+// Those about tasks of a paused job wait until that goes on.
 func (s *questionService) of(leader domain.PaneID, untold bool) []domain.Asked {
 	var out []domain.Asked
 	for pane, q := range s.open {
@@ -233,7 +234,7 @@ func (s *questionService) of(leader domain.PaneID, untold bool) []domain.Asked {
 		}
 		// While floe has yet to read it there is nothing to tell.
 		w, ok := s.server.WindowOfPane(pane)
-		if t, known := s.jobs.Task(q.task); ok && known && s.agents.asked(pane) == askedChoice && w.Agent.Question.ID == q.id {
+		if t, known := s.jobs.Task(q.task); ok && known && !s.jobs.Paused(t) && s.agents.asked(pane) == askedChoice && w.Agent.Question.ID == q.id {
 			out = append(out, domain.Asked{Task: t, Question: w.Agent.Question})
 		}
 	}
