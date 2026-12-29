@@ -97,6 +97,10 @@ type Model struct {
 	pacing
 
 	width, height int
+	// early is what the user typed before Bubble Tea told the terminal's size,
+	// if it has not: until the server knows that, it has no window to type into.
+	early []tea.Msg
+	sized bool
 	// sidebar is whether this client wants the sidebar, sidebarSetting
 	// what floe.conf last said, and sidebarDue when its ages next need
 	// redrawing.
@@ -220,6 +224,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
+	if !m.sized {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.PasteMsg:
+			m.early = append(m.early, msg)
+			return m, nil
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -229,7 +240,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if !moved {
 			m.sendArea()
 		}
-		return m, wait
+		early := m.playEarly()
+		return m, tea.Batch(wait, early)
 
 	case tea.BackgroundColorMsg:
 		m.groundKnown, m.groundDark = true, msg.IsDark()
@@ -395,6 +407,19 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.clipboard.copied()
 	}
 	return m, nil
+}
+
+// playEarly does what was typed before the terminal's size was known.
+func (m *Model) playEarly() tea.Cmd {
+	early := m.early
+	m.sized, m.early = true, nil
+	var cmds []tea.Cmd
+	for _, msg := range early {
+		next, cmd := m.update(msg)
+		*m = next
+		cmds = append(cmds, cmd)
+	}
+	return tea.Batch(cmds...)
 }
 
 // event takes an event from the machine on the screen.
