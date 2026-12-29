@@ -212,7 +212,10 @@ func TestSearchInSmallTerminals(t *testing.T) {
 		t.Logf("kept, %v:\n%s", size, tm.screen())
 	}
 	tm.send("?x")
-	tm.waitFor("Search up  x")
+	tm.waitUntil("the search to come to nothing", func(string) bool {
+		row := tm.lines()[5]
+		return strings.HasPrefix(row, "x ") && strings.Contains(row, "✗ no matches")
+	})
 	tm.resize(5, 24)
 	tm.waitUntil("copy mode to end", func(string) bool { return strings.Contains(tm.lines()[23], "✗") })
 	tm.resize(80, 24)
