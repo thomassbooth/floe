@@ -73,7 +73,7 @@ func TestAReviewerCannotHoldATaskToWhatIsFrozen(t *testing.T) {
 	grep := `"$FLOE_BIN" task fail "test.sh has no case for three" --run 'grep -q three test.sh'`
 	finds := grep + ` >> ` + log + `/handed 2>&1 || ` + grep + ` --path test.sh >> ` + log + `/handed 2>&1 || "$FLOE_BIN" task pass`
 	tm.applyIn(repo, jobFile(t, frozenCaseJob, "WORKER", keepingAgent(t, log, false), "REVIEWER", reviewer(t, log, finds, "")))
-	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "25s"); !strings.Contains(out, "case: done\nleft test.sh alone, try 1\n") {
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "20s"); !strings.Contains(out, "case: done\nleft test.sh alone, try 1\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// The agent kept to its limits, and was never sent back for it.
@@ -168,7 +168,7 @@ fi`
 	if r := tm.floeIn(leader, "task", "give", "1:3", "Write the notes: go on", "--name", "case"); r.code != 0 {
 		t.Fatalf("the leader gives the task again: %+v", r)
 	}
-	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "25s"); !strings.Contains(out, "case: done\nthey are as they were\n") {
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "20s"); !strings.Contains(out, "case: done\nthey are as they were\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	told := readFile(t, filepath.Join(log, "told"))
@@ -246,7 +246,7 @@ fi`
 	if r := tm.floeIn(leader, "task", "give", "1:3", "NEWWORDS a draft is all that is wanted, leave notes.md as it is", "--name", "case"); r.code != 0 {
 		t.Fatalf("the leader gives the task again: %+v", r)
 	}
-	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "25s"); !strings.Contains(out, "case: done\na draft, as asked\n") {
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "20s"); !strings.Contains(out, "case: done\na draft, as asked\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// The agent did what its task now asks, and was sent back only the once.

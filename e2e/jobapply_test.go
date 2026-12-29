@@ -82,7 +82,7 @@ func TestAJobFileIsDoneInOrder(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^button +button +1:\d +waiting +\S+ +api `).MatchString(r.stdout) {
 		t.Errorf("apply printed:\n%s", r.stdout)
 	}
-	out := tm.mustFloe("job", "wait", "csv-export", "--timeout", "40s")
+	out := tm.mustFloe("job", "wait", "csv-export", "--timeout", "20s")
 	if !strings.Contains(out, "api: done\ndone after ()\n") || !strings.Contains(out, "button: done\ndone after (> done after ())\n") {
 		t.Errorf("the reports:\n%s", out)
 	}
@@ -375,7 +375,7 @@ func TestJobApplyKeepsWhatHoldsAFinding(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(log, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "25s"); !strings.Contains(out, "case: done\nthey are as they were\n") {
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "20s"); !strings.Contains(out, "case: done\nthey are as they were\n") {
 		t.Errorf("the reports:\n%s", out)
 	}
 	if got, want := tm.mustFloe("job", "proof", "cases"), "failed: task \"case\" - 1 finding counted, and no reviewer has passed it since\n"; !strings.Contains(got, want) {

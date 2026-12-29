@@ -152,7 +152,7 @@ done
 		!strings.Contains(r.stderr, `Frozen: e2e/** (by the job "export", which has a task in this worktree or had).`) {
 		t.Fatalf("the user gives a task there by hand: %+v", r)
 	}
-	if r := tm.floe("", "task", "wait", "fix", "--timeout", "30s"); r.code != 5 || !strings.Contains(r.stderr, `e2e/export_test.go (frozen by the job "export")`) {
+	if r := tm.floe("", "task", "wait", "fix", "--timeout", "20s"); r.code != 5 || !strings.Contains(r.stderr, `e2e/export_test.go (frozen by the job "export")`) {
 		t.Fatalf("the task given by hand: %+v", r)
 	}
 }

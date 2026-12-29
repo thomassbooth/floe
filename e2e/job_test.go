@@ -66,7 +66,7 @@ func TestTasksFollowOnFromEachOther(t *testing.T) {
 		t.Fatalf("done: %+v", r)
 	}
 
-	if out := tm.mustFloe("task", "wait", "button", "--timeout", "30s"); out != "done after (> GET /export)\n" {
+	if out := tm.mustFloe("task", "wait", "button", "--timeout", "20s"); out != "done after (> GET /export)\n" {
 		t.Fatalf("the report: %q", out)
 	}
 	// Whoever gave them is told, in its own window.
@@ -325,11 +325,11 @@ func TestAnAgentIsOnItsOwnUntilItIsAssignedALeader(t *testing.T) {
 		targets = append(targets, target)
 	}
 	from(3, "task", "give", targets[2], "Hold on", "--name", "first")
-	from(3, "task", "wait", "first", "--timeout", "30s")
+	from(3, "task", "wait", "first", "--timeout", "20s")
 	from(3, "task", "give", targets[0], "Add the endpoint", "--name", "api")
 	from(3, "task", "give", targets[1], "Add the button", "--name", "button")
 	from(3, "task", "give", targets[2], "Review both", "--name", "review", "--after", "api", "--after", "button")
-	if out := from(3, "task", "wait", "review", "--timeout", "60s"); !strings.HasPrefix(out, "done after") {
+	if out := from(3, "task", "wait", "review", "--timeout", "20s"); !strings.HasPrefix(out, "done after") {
 		t.Errorf("the review reported %q", out)
 	}
 	if out := tm.mustFloe("task", "show", "review"); !strings.Contains(out, "After: api, button") {
@@ -518,7 +518,7 @@ func TestAWholeJobIsShownWaitedForAndDropped(t *testing.T) {
 	if r := tm.floeIn(2, "task", "done", "GET /export"); r.code != 0 {
 		t.Fatalf("done: %+v", r)
 	}
-	if out, want := tm.mustFloe("job", "wait", "export", "--timeout", "30s"), "api: done\nGET /export\n\nbutton: done\ndone after (> GET /export)\n\n"; out != want {
+	if out, want := tm.mustFloe("job", "wait", "export", "--timeout", "20s"), "api: done\nGET /export\n\nbutton: done\ndone after (> GET /export)\n\n"; out != want {
 		t.Errorf("the reports: %q, want %q", out, want)
 	}
 
