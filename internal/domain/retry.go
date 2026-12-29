@@ -90,10 +90,10 @@ func (t *Task) callOffRetry() {
 // turnWentWell says that a turn of the agent at work on the task ended without failing,
 // and reports whether that is news.
 func (t *Task) turnWentWell() bool {
-	if t.FailedTurns == 0 {
+	if t.FailedTurns == 0 && t.Revivals == 0 {
 		return false
 	}
-	t.FailedTurns, t.TurnFailure = 0, ""
+	t.FailedTurns, t.TurnFailure, t.Revivals = 0, "", 0
 	return true
 }
 

@@ -193,26 +193,34 @@ func TestTheGiverHearsOfATaskOnce(t *testing.T) {
 	}
 }
 
-func TestARestartStopsWhatWasNotOver(t *testing.T) {
+func TestTasksKeepTheirStatesOverARestart(t *testing.T) {
 	js := newJobsAt(t)
+	docs := Party{Pane: 4, Name: "docs"}
 	js.Restore([]Job{{ID: 2, Leader: lead, Tasks: []Task{
-		{ID: 3, Name: "a", State: TaskDone, Report: "ok", Agent: server},
-		{ID: 5, Name: "b", State: TaskWorking, Begun: taskT0, Agent: css},
+		{ID: 3, Name: "a", State: TaskDone, Report: "ok", Agent: server, Heard: true},
+		{ID: 5, Name: "b", State: TaskWorking, Begun: taskT0, Since: taskT0, Agent: css, Reminded: true},
 		{ID: 6, Name: "c", State: TaskWaiting, After: []TaskID{5}, Agent: server},
-		{ID: 7, Name: "s", State: TaskStuck, Report: "which port?", Begun: taskT0, Agent: Party{Pane: 4, Name: "docs"}},
+		{ID: 7, Name: "s", State: TaskStuck, Report: "which port?", Begun: taskT0, Agent: docs, Heard: true},
+		{ID: 8, Name: "gone", State: TaskStuck, Report: "which host?", Begun: taskT0, Agent: Party{Name: "x"}},
 	}}}, js.tick())
 	got := js.Tasks()
-	if got[0].State != TaskDone || got[1].State != TaskStopped || got[2].State != TaskStopped || got[3].State != TaskStopped {
-		t.Fatalf("got %+v", got)
+	for i, want := range []struct {
+		state    TaskState
+		recovery Recovery
+	}{{TaskDone, NoRecovery}, {TaskWorking, CutOff}, {TaskWaiting, CutOff}, {TaskStuck, CutOff}, {TaskStopped, GivenUp}} {
+		if got[i].State != want.state || got[i].Recovery != want.recovery {
+			t.Errorf("%s is %s, at %d", got[i].Name, got[i].State, got[i].Recovery)
+		}
 	}
-	if why := got[3].Report; !strings.Contains(why, "restarted") || !strings.Contains(why, "which port?") {
-		t.Errorf("a stuck task stopped as %q", why)
+	if got[1].Reminded || !got[1].Since.Equal(taskT0) || got[3].Report != "which port?" {
+		t.Errorf("got %+v and %+v", got[1], got[3])
 	}
-	if js.Open() || len(js.News(lead.Pane)) != 0 {
-		t.Fatal("something is still to come of tasks from before the restart")
+	if why := got[4].Report; !strings.Contains(why, "restarted") || !strings.Contains(why, "which host?") {
+		t.Errorf("one whose window is gone stopped as %q", why)
 	}
 	js.end(css.Pane, TaskDone, "finished after all")
-	if j := js.give("d", server, ""); j.ID != 8 {
+	js.next(server.Pane, "c")
+	if j := js.give("d", server, ""); j.ID != 9 {
 		t.Fatalf("ID %d is not new", j.ID)
 	}
 }

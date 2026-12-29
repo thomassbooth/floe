@@ -19,7 +19,7 @@ func TestJobsRoundTrip(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	want := []domain.Job{
 		{ID: 1, Tasks: []domain.Task{
-			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok",
+			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok", Heard: true,
 				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
 		}},
 		{ID: 3, Name: "csv-export", Goal: "Export any report", Told: true, Dir: "/src", Frozen: []string{"e2e/**", "Makefile"},
@@ -63,7 +63,10 @@ func TestJobsRoundTrip(t *testing.T) {
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},
 		{ID: 4, Name: "unplanned", State: domain.JobPaused, Why: "paused by its leader", Since: at},
-		{ID: 5, Name: "resumed", Since: at},
+		{ID: 5, Name: "resumed", Since: at, Tasks: []domain.Task{
+			{ID: 6, Job: 5, Name: "unheard", State: domain.TaskStopped, Since: at, Agent: domain.Party{Name: "css"}},
+			{ID: 7, Job: 5, Name: "cut", State: domain.TaskWorking, Since: at, Agent: domain.Party{Name: "css"}, Command: []string{"codex"}, CommandArgs: []string{"/bin/codex"}, Revivals: 2},
+		}},
 	}
 	if err := f.Save(want); err != nil {
 		t.Fatal(err)
@@ -235,14 +238,14 @@ func TestJobsOfAnOlderFloeAreKeptWithTheirReports(t *testing.T) {
 	server := domain.Party{Name: "server", Session: "work", Window: 2}
 	want := []domain.Job{
 		{ID: 1, Leader: export, Tasks: []domain.Task{
-			{ID: 1, Job: 1, Name: "old", Prompt: "first of all", State: domain.TaskDone, Agent: server, Since: at(1), Given: at(0), Begun: at(0), Report: "did it"},
+			{ID: 1, Job: 1, Name: "old", Prompt: "first of all", State: domain.TaskDone, Agent: server, Since: at(1), Given: at(0), Begun: at(0), Report: "did it", Heard: true},
 		}},
 		{ID: 2, Leader: export, Tasks: []domain.Task{
-			{ID: 2, Job: 2, Name: "api", Prompt: "build it", State: domain.TaskDone, Agent: server, Since: at(5), Given: at(2), Begun: at(2), Report: "GET /export\nstreams CSV"},
+			{ID: 2, Job: 2, Name: "api", Prompt: "build it", State: domain.TaskDone, Agent: server, Since: at(5), Given: at(2), Begun: at(2), Report: "GET /export\nstreams CSV", Heard: true},
 			{ID: 5, Job: 2, Name: "button", Prompt: "add it", State: domain.TaskWorking, After: []domain.TaskID{2}, Agent: domain.Party{Name: "css", Session: "work", Window: 3}, Since: at(5), Given: at(3), Begun: at(5)},
 		}},
 		{ID: 3, Tasks: []domain.Task{
-			{ID: 4, Job: 3, Name: "mine", Prompt: "for me", State: domain.TaskStopped, Agent: domain.Party{Name: "docs"}, Since: at(5), Given: at(2), Report: "it was interrupted"},
+			{ID: 4, Job: 3, Name: "mine", Prompt: "for me", State: domain.TaskStopped, Agent: domain.Party{Name: "docs"}, Since: at(5), Given: at(2), Report: "it was interrupted", Heard: true},
 		}},
 	}
 	if !reflect.DeepEqual(got, want) {

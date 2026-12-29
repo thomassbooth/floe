@@ -286,7 +286,9 @@ func TestJobsComeBackWithTheirWindows(t *testing.T) {
 		Windows: []domain.SavedWindow{{ID: 2, Name: "server", Frame: domain.Rect{W: 80, H: 24}}},
 	}}}})
 	c := h.connect()
-	if j := c.task("api"); j.State != domain.TaskStopped || j.Agent.Pane != 1 {
+	// Nobody started its agent but by hand, and floe has nothing to bring back.
+	eventually(t, func() bool { return c.task("api").State == domain.TaskStopped })
+	if j := c.task("api"); !strings.Contains(j.Report, "floe was restarted") || j.Agent.Pane != 1 {
 		t.Fatalf("got %+v", j)
 	}
 	c.must(domain.EndTask{From: 1, State: domain.TaskDone, Report: "done after all"})

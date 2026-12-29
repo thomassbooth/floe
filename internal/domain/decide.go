@@ -56,6 +56,8 @@ type AgentView struct {
 	Waits bool
 	// Rested is set if it has come to rest since its task was stuck.
 	Rested bool
+	// Return is what became of the conversation that it had before floe was restarted.
+	Return Return
 	Turn   TurnView
 }
 
@@ -104,10 +106,12 @@ const (
 	NextWorker
 	// Leader has something to hear of its jobs or their tasks.
 	Leader
+	// LostLeader led jobs before a restart, and has yet to show since.
+	LostLeader
 )
 
 // Matter is an agent that something may have to be decided about, and the task that it is
-// about. That is 0 for a NextWorker and a Leader.
+// about. That is 0 for a NextWorker, a Leader and a LostLeader.
 type Matter struct {
 	Role Role
 	Pane PaneID
@@ -153,6 +157,19 @@ const (
 	// ActLoseReviewer is that nothing is to come of the reviewer, and says Why. With Again
 	// another can take its place.
 	ActLoseReviewer
+	// ActAgentBack is that the agent of a task that a restart cut off is back in its
+	// conversation, and ActCarryOn to type that it is to go on.
+	ActAgentBack
+	ActCarryOn
+	// ActStartAgent is to start the agent of such a task again in its window, ActTakeAnew
+	// that another agent there is to have the task, and ActHandAgain to type it into either.
+	ActStartAgent
+	ActTakeAnew
+	ActHandAgain
+	// ActLeaderBack is that an agent shows in the window of a leader again, in Pane, and
+	// ActLoseLeader that none will.
+	ActLeaderBack
+	ActLoseLeader
 )
 
 // Action is one thing that a job wants done. It does nothing itself: whoever carries it out
@@ -212,7 +229,7 @@ func (js *Jobs) ToSpeakTo(asked func(leader PaneID) bool) []Matter {
 	}
 	for _, o := range js.running() {
 		t := o.task
-		if !t.Heard && t.Ended() {
+		if o.job.newsOf(*t) {
 			tell(o.job.Leader.Pane)
 		}
 		if pane := t.Agent.Pane; pane != 0 && t.State == TaskWaiting {
@@ -220,7 +237,7 @@ func (js *Jobs) ToSpeakTo(asked func(leader PaneID) bool) []Matter {
 		}
 	}
 	for _, j := range js.jobs {
-		if !j.Paused() && (j.untold() || asked(j.Leader.Pane)) {
+		if !j.Paused() && (j.untold() || len(j.recovered()) > 0 || asked(j.Leader.Pane)) {
 			tell(j.Leader.Pane)
 		}
 	}
@@ -237,9 +254,11 @@ func (js *Jobs) Decide(m Matter, a AgentView, now time.Time) []Action {
 	switch m.Role {
 	case Leader:
 		return a.reached(now, Action{Kind: ActTell, Pane: m.Pane})
+	case LostLeader:
+		return js.seekLeader(m.Pane, a, now)
 	case NextWorker:
 		if t, ok := js.Next(m.Pane); ok {
-			return t.hand(a, now)
+			return t.hand(a, js.restored, js.jobOf(t).Since, now)
 		}
 		return nil
 	}
@@ -285,10 +304,12 @@ func (t Task) say(kind ActionKind, a AgentView, now time.Time) []Action {
 	return a.reached(now, Action{Kind: kind, Task: t.ID})
 }
 
-func (t Task) hand(a AgentView, now time.Time) []Action {
+func (t Task) hand(a AgentView, restored, resumed, now time.Time) []Action {
 	switch {
 	case a.State != AgentNone:
 		return a.reached(now, Action{Kind: ActHand, Task: t.ID})
+	case t.Recovery.open() && !t.quit(a):
+		return t.recoverAgent(a, restored, resumed, now)
 	case a.Exited:
 		return []Action{t.stopping(noAgent)}
 	}
@@ -299,11 +320,16 @@ func (t Task) hand(a AgentView, now time.Time) []Action {
 // from an earlier run, and resumed when the task's job last went on, or zero: what its agent
 // did not do while that was paused is not held against it.
 func (t Task) mind(a AgentView, restored, resumed, now time.Time) []Action {
+	if t.Recovery.open() && !t.quit(a) {
+		return t.recover(a, restored, resumed, now)
+	}
 	if a.State == AgentNone {
 		// A new conversation can take an agent away for a moment.
 		at := latest(a.AbsentSince, resumed).Add(TaskGrace)
-		// After a restart its conversation has yet to be brought back.
-		at = latest(at, restored.Add(InterruptedGrace))
+		if !t.AgentSeen {
+			// After a restart its conversation has yet to be brought back.
+			at = latest(at, restored.Add(InterruptedGrace))
+		}
 		if now.Before(at) {
 			return look(at)
 		}
@@ -340,7 +366,7 @@ func (t Task) mindRest(a AgentView, resumed, now time.Time) []Action {
 	// has to wait before it can take that in.
 	case turn.Failed && turn.Heeds && (t.Untold && passes || !t.Untold && !turn.Failure.Counted):
 		return []Action{{Kind: ActTurnFailed, Task: t.ID, Failure: turn.Failure}}
-	case !turn.Failed && !interrupted && t.FailedTurns > 0:
+	case !turn.Failed && !interrupted && (t.FailedTurns > 0 || turn.Heeds && t.Revivals > 0):
 		acts = append(acts, Action{Kind: ActWentWell, Task: t.ID})
 	}
 	if t.Untold {
@@ -382,6 +408,9 @@ func (t Task) retryLook(now time.Time) time.Time {
 
 // watchHelp takes a stuck task up again once its agent, having come to rest, works again.
 func (t Task) watchHelp(a AgentView) []Action {
+	if t.Recovery == CutOff && a.Return != Returned {
+		return nil // what another agent in its window does is not about the task
+	}
 	// While floe is about to type, that can be the next task.
 	if a.State == AgentWorking && a.Rested && !a.Typing {
 		return []Action{{Kind: ActResume, Task: t.ID}}

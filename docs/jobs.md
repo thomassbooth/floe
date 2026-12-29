@@ -118,7 +118,7 @@ its leader can do that, and the leader only for the tasks: what the job is held 
 
 - Tasks that are new are added, and those that have yet to begin are changed. One with another
   `agent` or `worktree` gets a new agent. The one opened for it before stays open, and floe says where.
-- A task that never began, as its window was closed or floe restarted, gets a new agent if you change it.
+- A task that never began, as its window was closed, gets a new agent if you change it.
 - A task that has begun, or is done, cannot change: floe says which, and then changes nothing
   at all. Add a task under another name for what is new.
 - An agent cannot change the `check` or `review` of a task that [a finding holds](#what-only-you-can-change), also if that has yet to begin.
@@ -164,8 +164,35 @@ Once the job goes on, floe goes by how its tasks are then. No agent is held to h
 as long as the job was paused.
 
 Only you and the job's leader can pause or resume it. A job that is over cannot be paused. `floe job list`, `floe job
-show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by you or its leader. It stays paused when floe
-restarts: what a restart does to its tasks is [the same](scripting.md#jobs-and-tasks) as for a job that runs.
+show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by you or its leader. floe pauses none by itself. It stays paused when floe
+[restarts](#when-floe-restarts), and floe does nothing for it until you resume it.
+
+### When floe restarts
+
+**A job that runs carries on by itself** once floe is back, whether the server crashed, the machine was started again or you
+ran `floe kill-server`. That command stops the server and every agent, but no longer ends a job: the next time floe starts,
+its agents are started and work on. To stop a job, pause it or drop it first.
+
+- **A task at work** goes on in its agent's old conversation, if floe [can bring that back](coding-agents.md): floe tells the
+  agent that it was cut off, to see how far it got and to go on.
+- **If the conversation is not back** within two minutes, or there is none to bring back, floe starts the task's `agent` command
+  again, in the same window and folder. The new agent is given the task, with a note that earlier work may be in its folder.
+- **An agent that you started by hand**, and gave a task with `floe task give`, has no command that floe knows. If its
+  conversation is not back, the task stops. So it does if the window is gone.
+- **A task that waited** still waits. When its turn comes and its agent is gone, floe starts that again first.
+- **A task that was stuck** is still stuck, and one that was being checked or reviewed is checked again, then reviewed by a new reviewer.
+- **The leader** is told once which tasks carried on, which began again and which stopped. If no agent shows in its window
+  within two minutes, the job goes on without a leader, as when its window is closed, and the news is yours.
+
+An agent that is started again gets the environment of its window's shell, not what `floe job apply` was run with.
+
+If floe has brought a task back three times and it got no further, the next restart stops that task, as it may be what brings
+floe down. `floe task show`, `floe job show` and `floe job wait` say why. The rest of the job goes on, and what comes after the task
+waits. It got further if a turn of its agent ended well since, or the agent said that it is done or stuck. Whether to give it
+again or drop it is for you to decide, and floe tells the job's leader to ask you. Given [again](scripting.md#jobs-and-tasks), it
+can be brought back three times more.
+
+Only a restart does this. An agent that exits while floe runs is not started again, as you may have quit it: its task stops.
 
 ## What a job has taken
 
@@ -862,7 +889,7 @@ A task that the job's leader gives with `floe task give` while the job is open i
 
 This needs an agent that tells floe why a turn failed: [which ones do](agents.md#turns-that-fail). With any
 other the task is reminded of or stops, as [without a job file](scripting.md#jobs-and-tasks). If floe restarts, a task that
-waited has stopped.
+waited to be tried again [carries on](#when-floe-restarts) without that wait.
 
 ## Names
 

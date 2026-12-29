@@ -211,16 +211,23 @@ type (
 		Given  time.Time       `json:"given,omitzero"`
 		Begun  time.Time       `json:"begun,omitzero"`
 		Report string          `json:"report,omitempty"`
+		// Unheard is set for one that ended and whose leader has yet to be told. It is missing in
+		// files from before it was saved, whose leaders are told nothing. Revivals is as in
+		// domain.Task.
+		Unheard  bool `json:"unheard,omitempty"`
+		Revivals int  `json:"revivals,omitempty"`
 		// The rest are of a task from a job file. Retry is missing if that left it out.
-		Filed    string       `json:"filed,omitempty"`
-		Command  []string     `json:"command,omitempty"`
-		Worktree string       `json:"worktree,omitempty"`
-		Dir      string       `json:"dir,omitempty"`
-		Check    string       `json:"check,omitempty"`
-		Retry    *int         `json:"retry,omitempty"`
-		Tries    int          `json:"tries,omitempty"`
-		Failure  *fileFailure `json:"check_failure,omitempty"`
-		Touches  []string     `json:"touches,omitempty"`
+		Filed   string   `json:"filed,omitempty"`
+		Command []string `json:"command,omitempty"`
+		// CommandArgs is Command with its program found.
+		CommandArgs []string     `json:"command_args,omitempty"`
+		Worktree    string       `json:"worktree,omitempty"`
+		Dir         string       `json:"dir,omitempty"`
+		Check       string       `json:"check,omitempty"`
+		Retry       *int         `json:"retry,omitempty"`
+		Tries       int          `json:"tries,omitempty"`
+		Failure     *fileFailure `json:"check_failure,omitempty"`
+		Touches     []string     `json:"touches,omitempty"`
 		// Base is the commit that its worktree was at when it began.
 		Base string `json:"base,omitempty"`
 		// First is the commit that the work in its worktree began from, if a task before it did.
@@ -572,12 +579,14 @@ func (t fileTask) domain() (domain.Task, error) {
 		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
-		Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
-		Tries: t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
+		Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
+		Revivals: t.Revivals,
+		Tries:    t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 		Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
 		Past:   domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries, NeverBegan: t.EarlierNeverBegan},
 		Review: t.Review, ReviewArgs: t.ReviewArgs, Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
 	}
+	out.Heard = out.Ended() && !t.Unheard
 	if t.ReviewBegan != nil {
 		out.ReviewBegan = *t.ReviewBegan
 	}
@@ -720,7 +729,8 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
-				Filed: t.Filed, Command: t.Command, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+				Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+				Unheard: t.Ended() && !t.Heard, Revivals: t.Revivals,
 				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 				Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
 				GivenAgain: t.Past.Times, EarlierTries: t.Past.Tries, EarlierNeverBegan: t.Past.NeverBegan,

@@ -100,7 +100,10 @@ Commands:
 An agent that comes to rest with its task open is reminded of it once. If it
 rests again, its task has stopped. What comes after a task that is stuck or
 stopped waits until that is done after all, or given again.
-Tasks are kept when floe restarts, but those not done by then have stopped.
+Tasks are kept when floe restarts, also by floe kill-server, and carry on by
+themselves: an agent goes on in its old conversation if floe can bring that
+back, and is started again if floe started it. Otherwise its task stops, and
+so does one that was brought back 3 times and got no further.
 A check that was running runs again, and so does a review, with a new
 reviewer: the window of one that waited to see its finding put right closes too.
 

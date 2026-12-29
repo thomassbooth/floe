@@ -67,12 +67,18 @@ func (j *Job) brief(t Task, out outside) string {
 		fmt.Fprintf(&b, "\nBefore it is done, another agent reviews what your branch %s has by then, so commit your work before you say that it is finished.\n", shellQuote(t.Worktree))
 	}
 	b.WriteString("\n")
+	if t.Recovery == AgentAnew && t.State == TaskWorking {
+		b.WriteString(takenOver + "\n\n")
+	}
 	if !j.asksWhom().IsUser() {
 		b.WriteString(questionsGo + "\n\n")
 	}
 	b.WriteString(endings)
 	return b.String()
 }
+
+// takenOver is for an agent that is handed a task which a restart cut off for another.
+const takenOver = "An agent was at work on this task when floe was restarted, and that one is gone. Its work may be in this folder, and counts as yours: look there first, and go on from that."
 
 // questionsGo is for an agent that has a leader, and each such agent reads it.
 const questionsGo = `Do not ask the user. A question that keeps you from going on goes to the agent that leads, with floe task stuck "QUESTION"; any other goes in your report only. If the user decides something in your window, your report says what.`
@@ -84,6 +90,62 @@ If you cannot go on, run: floe task stuck "WHY"`
 func (t Task) reminder() string {
 	return fmt.Sprintf("[floe] Your task %q is still open. Go on with it if there is more to do; floe task show %s prints it.\n%s",
 		t.Name, shellQuote(t.Name), endings)
+}
+
+// carryOn is what floe types into an agent that is back in its conversation after a restart.
+func (t Task) carryOn() string {
+	failed := ""
+	if t.Failure.Failed() {
+		failed = " Before that, " + t.Failure.said() + "."
+	}
+	return fmt.Sprintf("[floe] floe was restarted while you worked on your task %q, which cut off what you were at.%s See how far you got, and go on with it; floe task show %s prints it.\n%s",
+		t.Name, failed, shellQuote(t.Name), endings)
+}
+
+// askTheUser is what the leader of a task that stopped as noFurther says is told.
+func (t Task) askTheUser() string {
+	return fmt.Sprintf("Whether to give %q again or to drop it is for the user to decide, as it may be what ends floe: ask them, and do not give it again by yourself.\n", t.Name)
+}
+
+// RestartNews is what floe types into the leader of these jobs about what it did after a
+// restart with the tasks that were cut off.
+func (js *Jobs) RestartNews(jobs []Job) string {
+	var b strings.Builder
+	b.WriteString("[floe] floe was restarted, which cut off agents at work for you. It has seen to that by itself.\n")
+	stopped := false
+	var ask strings.Builder
+	for _, j := range jobs {
+		if j.Name == "" {
+			b.WriteString("Of the tasks you gave:\n")
+		} else {
+			fmt.Fprintf(&b, "Of the job %q:\n", j.Name)
+		}
+		for _, t := range j.recovered() {
+			switch t.Recovery {
+			case AgentBack, CarriedOn:
+				fmt.Fprintf(&b, "- %q carries on, as its agent is back in its conversation.\n", t.Name)
+			case AgentAnew, BegunAgain:
+				fmt.Fprintf(&b, "- %q begins again, with a new agent in the same window and folder.\n", t.Name)
+			case GivenUp:
+				fmt.Fprintf(&b, "- %q stopped, and may not be done: %s.\n", t.Name, strings.TrimSuffix(t.Report, "."))
+				if t.noUse() {
+					ask.WriteString(t.askTheUser())
+				} else {
+					stopped = true
+				}
+			}
+		}
+	}
+	b.WriteString(ask.String())
+	if stopped {
+		which := "what stopped"
+		if ask.Len() > 0 {
+			which = "what else stopped"
+		}
+		b.WriteString("Decide what becomes of " + which + ": floe task give has another agent do it, under the same name. ")
+	}
+	b.WriteString("floe tells you of the others as ever, so there is nothing to do for them.")
+	return b.String()
 }
 
 // tried says how often a task was tried, and how that went last.
@@ -299,6 +361,9 @@ func (j *Job) tidings(t Task) string {
 		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t), strings.TrimSuffix(t.Report, "."))
 		if t.Failure.Failed() {
 			b.WriteString(t.Failure.printed())
+		}
+		if t.noUse() {
+			b.WriteString(t.askTheUser())
 		}
 	}
 	return b.String()

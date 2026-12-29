@@ -386,7 +386,7 @@ func TestAnAgentEndsTheTaskItWasLastGiven(t *testing.T) {
 	}
 }
 
-func TestAStuckTaskStopsWhenFloeRestarts(t *testing.T) {
+func TestAStuckTaskStaysStuckWhenFloeRestarts(t *testing.T) {
 	t.Parallel()
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
@@ -405,7 +405,7 @@ func TestAStuckTaskStopsWhenFloeRestarts(t *testing.T) {
 	again.typeLine(fakeAgent(t))
 	again.waitFor("fake agent ready")
 	again.mustFloe("agent", "prompt", "1:1", "something else", "--wait")
-	again.expectExit(5, "which port?", "task", "wait", "api", "--timeout", "1s")
+	again.expectExit(4, "which port?", "task", "wait", "api", "--timeout", "1s")
 }
 
 func TestFloeLeavesADraftAloneThatWasBegunWhileItsAgentWorked(t *testing.T) {

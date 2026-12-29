@@ -61,7 +61,7 @@ used one.`,
 		a.machineCommand(),
 		{
 			name: "kill-server", group: groupSessions,
-			summary: "stop the server and every program in it; layouts are kept",
+			summary: "stop the server and its programs; layouts and jobs are kept",
 			run: func(args []string) error {
 				flags := newFlags("kill-server")
 				rest, err := parseArgs(flags, args)

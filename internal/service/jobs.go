@@ -29,6 +29,8 @@ type jobService struct {
 	open func(job domain.JobID, beside domain.PaneID, session string, c domain.CreateWindow) (domain.WindowInfo, error)
 	// reviewers are the panes of the windows that floe opened for the agents that review tasks.
 	reviewers map[domain.PaneID]bool
+	// returned is persistenceService's.
+	returned func(domain.PaneID) domain.Return
 
 	jobs domain.Jobs
 	// failed is the last turn of the agent in each pane that counted as failed.
@@ -39,6 +41,8 @@ type jobService struct {
 	rested  map[domain.PaneID]domain.TaskID
 	waiting []jobWait
 	changed bool
+	// stood is what takeStanding last returned news of.
+	stood []standing
 	// sent is what clients were last told.
 	sent    []domain.Job
 	timer   <-chan time.Time
@@ -345,6 +349,29 @@ func (s *jobService) answered(c domain.AnswerAgent, q *domain.Question) {
 	}
 }
 
+// standing is what of a task, or of a job if that has no task, is not to be lost in a crash.
+type standing struct {
+	job      domain.JobID
+	paused   domain.JobState
+	task     domain.TaskID
+	state    domain.TaskState
+	revivals int
+}
+
+// takeStanding reports whether any task or job came to another state since it was last asked.
+func (s *jobService) takeStanding() bool {
+	var now []standing
+	for _, j := range s.jobs.List() {
+		now = append(now, standing{job: j.ID, paused: j.State})
+		for _, t := range j.Tasks {
+			now = append(now, standing{job: j.ID, task: t.ID, state: t.State, revivals: t.Revivals})
+		}
+	}
+	changed := !slices.Equal(now, s.stood)
+	s.stood = now
+	return changed
+}
+
 func (s *jobService) takeChanged() bool {
 	changed := s.changed
 	s.changed = false
@@ -455,7 +482,8 @@ func (s *jobService) refresh() {
 			return
 		}
 	}
-	s.noteRested()
+	s.noteAgents()
+	s.see(s.jobs.LostLeaders())
 	s.see(s.jobs.AtWork())
 	s.questions.route()
 	// Those that wait for one hear of it before floe would type it to them.
@@ -463,11 +491,17 @@ func (s *jobService) refresh() {
 	s.see(s.jobs.ToSpeakTo(func(leader domain.PaneID) bool { return len(s.questions.of(leader, true)) > 0 }))
 }
 
-// noteRested goes through all stuck tasks, also those of paused jobs: that the agent of one
-// has rested does not show any more once it works again.
-func (s *jobService) noteRested() {
+// noteAgents notes of the agents of all tasks, also those of paused jobs, what does not show
+// any more later: that one is there, once it has exited, and that the one of a stuck task has
+// rested, once it works again.
+func (s *jobService) noteAgents() {
 	for _, t := range s.jobs.Tasks() {
-		if w, ok := s.server.WindowOfPane(t.Agent.Pane); ok && t.State == domain.TaskStuck && w.Agent.State == domain.AgentIdle {
+		w, ok := s.server.WindowOfPane(t.Agent.Pane)
+		if !ok || w.Agent.State == domain.AgentNone {
+			continue
+		}
+		s.jobs.AgentSeen(w.Pane)
+		if t.State == domain.TaskStuck && w.Agent.State == domain.AgentIdle {
 			s.rested[w.Pane] = t.ID
 		}
 	}
@@ -497,6 +531,9 @@ func (s *jobService) view(m domain.Matter) domain.AgentView {
 		State: a.State, Since: a.Since,
 		TypedAt: s.driver.lastTyped(m.Pane), Typing: s.driver.isTyping(m.Pane), Drafted: s.driver.drafted(m.Pane),
 		Turn: domain.TurnView{Failed: a.Failed},
+	}
+	if s.returned != nil {
+		v.Return = s.returned(m.Pane)
 	}
 	v.OpenFrom, v.Open = s.driver.openFrom(w)
 	if !a.Active() {
@@ -592,6 +629,13 @@ func (s *jobService) carryOut(a domain.Action) {
 		if !s.jobs.Resume(t.ID, s.now()) {
 			return
 		}
+	case domain.ActStartAgent:
+		s.driver.enter(t.Agent.Pane, s.jobs.StartLine(t))
+		s.revived(a, t)
+	case domain.ActAgentBack, domain.ActTakeAnew:
+		s.revived(a, t)
+	case domain.ActLeaderBack, domain.ActLoseLeader:
+		s.jobs.LeaderSought(a.Pane, a.Kind == domain.ActLeaderBack)
 	case domain.ActKeepReviewer:
 		s.jobs.ReviewerKept(t.ID, s.now())
 	case domain.ActLoseReviewer:
@@ -601,6 +645,16 @@ func (s *jobService) carryOut(a domain.Action) {
 		return
 	}
 	s.changed = true
+}
+
+// revived says that a task was brought back, and does what comes after that.
+func (s *jobService) revived(a domain.Action, t domain.Task) {
+	s.jobs.Revived(t.ID, a.Kind, s.now())
+	if t.State == domain.TaskWorking {
+		s.see([]domain.Matter{{Role: domain.Worker, Pane: t.Agent.Pane, Task: t.ID}})
+	} else {
+		s.see([]domain.Matter{{Role: domain.NextWorker, Pane: t.Agent.Pane}})
+	}
 }
 
 func (s *jobService) hand(a domain.Action, t domain.Task) {
@@ -632,6 +686,12 @@ func (s *jobService) say(a domain.Action) {
 
 func (s *jobService) tell(pane domain.PaneID) {
 	s.list()
+	if cut := s.jobs.Recovered(pane); len(cut) > 0 {
+		// What else there is comes in the next round.
+		still := func() bool { return s.jobs.ToTell(nil, cut) }
+		s.driver.sendWhile(still, pane, s.jobs.RestartNews(cut), func() { s.jobs.HeardOfRestart(cut) }, nil)
+		return
+	}
 	news, asked, finished := s.jobs.News(pane), s.questions.of(pane, true), s.jobs.Finished(pane)
 	// Without the reason the rest is told in the next round.
 	still := func() bool { return s.questions.still(pane, asked) && s.jobs.ToTell(news, finished) }

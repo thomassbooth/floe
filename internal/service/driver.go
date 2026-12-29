@@ -27,6 +27,7 @@ var (
 // has moved on by the time that it can take it.
 type driverService struct {
 	server   *domain.Server
+	host     PaneHost
 	agents   *agentService
 	activity *activityService
 	now      func() time.Time
@@ -50,9 +51,9 @@ type driverService struct {
 	before map[domain.PaneID]agent.TurnID
 }
 
-func newDriverService(server *domain.Server, agents *agentService, activity *activityService, now func() time.Time, wake func(time.Time), came func()) *driverService {
+func newDriverService(server *domain.Server, host PaneHost, agents *agentService, activity *activityService, now func() time.Time, wake func(time.Time), came func()) *driverService {
 	return &driverService{
-		server: server, agents: agents, activity: activity, now: now, wake: wake, came: came,
+		server: server, host: host, agents: agents, activity: activity, now: now, wake: wake, came: came,
 		first: make(map[domain.PaneID]string), typing: make(map[domain.PaneID]bool), typed: make(map[domain.PaneID]time.Time),
 		paused: make(map[domain.PaneID]time.Time), before: make(map[domain.PaneID]agent.TurnID),
 	}
@@ -141,6 +142,13 @@ func (s *driverService) handFirst() {
 			s.send(pane, text, func() { delete(s.first, pane) }, nil)
 		}
 	}
+}
+
+// enter types a command into the shell in a pane and runs it.
+func (s *driverService) enter(pane domain.PaneID, line string) {
+	s.host.Paste(pane, line)
+	s.host.SendKey(pane, domain.Key{Code: domain.KeyEnter})
+	s.activity.typed(pane)
 }
 
 // send types text into an agent, for which it may have to wait. What fails can be tried

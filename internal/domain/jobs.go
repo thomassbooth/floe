@@ -111,10 +111,9 @@ func (js *Jobs) Leader(t Task) Party { return js.jobOf(t).Leader }
 // Open reports whether there is any task that something is still to come of.
 func (js *Jobs) Open() bool { return slices.ContainsFunc(js.jobs, (*Job).active) }
 
-// Restore replaces all jobs with those of an earlier run. What was not over
-// then has stopped, as nobody knows how far it got, and nobody is told of it. But a
-// check that was cut off runs again, and a leader who was not told that its job is over
-// still is. It returns the reviewers whose windows are to be closed, as the checkouts that
+// Restore replaces all jobs with those of an earlier run. Their tasks are in the state that
+// they had, and what an agent was at is brought back: see Recovery. A check that was cut off
+// runs again, and a leader hears what it had yet to be told. It returns the reviewers whose windows are to be closed, as the checkouts that
 // they worked in are gone and their reviews begin anew.
 func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 	var reviewers []Party
@@ -140,6 +139,11 @@ func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 			js.handed[pane], begun[pane] = t.ID, t.Begun
 		}
 		t.restore(js, now)
+		// The user is told of nothing, so what ended before is settled.
+		t.Heard = t.Heard || o.job.Leader.IsUser()
+	}
+	for _, j := range js.jobs {
+		j.Recovering, j.LeaderCut = true, j.Leader.Pane != 0 && j.active()
 	}
 	return reviewers
 }
@@ -277,7 +281,7 @@ func (js *Jobs) settle(t *Task, jobs []Job) {
 		if !same || o.Worktree == "" || !ScopeIn(o, jobs).Limits() {
 			continue
 		}
-		t.Command, t.Worktree, t.Dir, t.First = o.Command, o.Worktree, o.Dir, o.first()
+		t.Command, t.CommandArgs, t.Worktree, t.Dir, t.First = o.Command, o.CommandArgs, o.Worktree, o.Dir, o.first()
 		if len(t.Touches) == 0 {
 			t.Touches, t.Base, t.First = o.Touches, o.Base, o.First
 		}
@@ -779,7 +783,7 @@ func (js *Jobs) Hear(id TaskID, since time.Time) {
 func (js *Jobs) News(pane PaneID) []Task {
 	var out []Task
 	for _, o := range js.ordered() {
-		if t := o.task; o.job.Leader.Pane == pane && !o.job.Paused() && !t.Heard && t.Ended() {
+		if t := o.task; o.job.Leader.Pane == pane && !o.job.Paused() && o.job.newsOf(*t) {
 			out = append(out, *t)
 		}
 	}

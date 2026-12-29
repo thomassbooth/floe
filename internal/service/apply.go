@@ -232,7 +232,7 @@ func (s *jobService) apply(o *opening) (domain.Job, error) {
 		if !ok {
 			return domain.Seat{}
 		}
-		return domain.Seat{Agent: partyOf(w), Dir: start.Dir}
+		return domain.Seat{Agent: partyOf(w), Dir: start.Dir, Args: start.Args}
 	}
 	seats := domain.Seats{Dir: c.Dir, Leader: seat(o.leader, c.Leader), Tasks: make(map[string]domain.Seat), Reviewers: make(map[string][]string)}
 	for name, start := range c.Reviewers {

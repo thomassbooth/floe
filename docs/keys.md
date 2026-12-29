@@ -215,7 +215,7 @@ floe attach work   # attach to the session called work
 floe new -s work   # make a session and attach to it
 floe --remote box  # show the floe that runs on another machine
 floe ls            # list the sessions
-floe kill-server   # stop the server and every program in it; layouts are kept
+floe kill-server   # stop the server and every program in it; layouts are kept, and jobs carry on when floe starts again
 floe keys          # list every key binding and the name to change it by
 floe profile 5s    # record what floe spends its time on, if it is slow
 floe help          # every command; floe COMMAND --help for one

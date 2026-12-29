@@ -626,6 +626,10 @@ func (s *Service) markDirty(id domain.SessionID) {
 func (s *Service) publish() {
 	if s.jobs.takeChanged() {
 		s.persist.changed()
+		if s.jobs.takeStanding() {
+			// A crash is to lose none of it.
+			s.persist.save()
+		}
 		s.agentWork("telling of their jobs", s.tellJobs)
 	}
 	if len(s.dirty) == 0 && !s.listChanged {
