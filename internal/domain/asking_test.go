@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,5 +85,57 @@ func TestAnAgentCallsOnceForWhatItAsks(t *testing.T) {
 		if got := c.now.Calls(c.before); got != c.want {
 			t.Errorf("from %+v to %+v: %v", c.before, c.now, got)
 		}
+	}
+}
+
+func TestWhichTaskAnAnswerCountsFor(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		does  func(js *jobsAt)
+		about TaskID
+		want  TaskID
+	}{
+		"what it asks is about one":     {func(*jobsAt) {}, 7, 7},
+		"it has none":                   {func(*jobsAt) {}, 0, 0},
+		"it works on one":               {func(js *jobsAt) { js.Begin(1, js.tick()) }, 0, 1},
+		"its last one is stuck":         {func(js *jobsAt) { js.Begin(1, js.tick()); js.end(server.Pane, TaskStuck, "which?") }, 0, 1},
+		"its last one is done":          {func(js *jobsAt) { js.Begin(1, js.tick()); js.end(server.Pane, TaskDone, "ok") }, 0, 0},
+		"what it asks is about another": {func(js *jobsAt) { js.Begin(1, js.tick()) }, 2, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js := planned(t)
+			tc.does(js)
+			if got := js.AskedFor(server.Pane, tc.about); got != tc.want {
+				t.Errorf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWhichQuestionsEndALeadersWait(t *testing.T) {
+	t.Parallel()
+	asked := func(id TaskID, job JobID) Asked { return Asked{Task: Task{ID: id, Job: job}} }
+	one, two, other := asked(1, 1), asked(2, 1), asked(3, 2)
+	for name, tc := range map[string]struct {
+		untold, all []Asked
+		task        TaskID
+		job         JobID
+		want        []TaskID
+	}{
+		"nothing is asked":                {nil, nil, 1, 0, nil},
+		"one it knows of, of the task":    {nil, []Asked{one, two, other}, 1, 0, []TaskID{1}},
+		"those it knows of, of the job":   {nil, []Asked{one, two, other}, 0, 1, []TaskID{1, 2}},
+		"one it knows of, of others":      {nil, []Asked{two, other}, 1, 0, nil},
+		"one it is to hear of, of others": {[]Asked{other}, []Asked{one, other}, 1, 0, []TaskID{3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []TaskID
+			for _, a := range EndsWait(tc.untold, tc.all, tc.task, tc.job) {
+				got = append(got, a.Task.ID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

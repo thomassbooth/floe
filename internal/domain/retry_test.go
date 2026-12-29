@@ -140,3 +140,34 @@ func TestATaskGivenByHandIsNotTriedAgain(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestFloeLooksAgainAtATaskThatIsToBeTriedAgain(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		times  int
+		fails  TurnFailure
+		resets time.Duration
+		// after is when to look, or 0 for not at all.
+		after time.Duration
+	}{
+		"soon":            {3, overloaded, 0, firstRetryWait},
+		"in hours":        {3, TurnFailure{Why: "limit", Kind: FailureLimited}, 5 * time.Hour, maxRetryLook},
+		"it has no tries": {0, overloaded, 0, 0},
+		"no use":          {3, TurnFailure{Why: "no credit"}, 0, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js, api := working(t, Retry{Set: true, Times: tc.times})
+			tc.fails.At = js.now
+			if tc.resets != 0 {
+				tc.fails.Resets = js.now.Add(tc.resets)
+			}
+			var want []Action
+			if tc.after != 0 {
+				want = look(js.now.Add(min(tc.after, maxRetryLook)))
+			}
+			wants(t, js.TurnFailed(api.ID, tc.fails, 0, js.now), want...)
+		})
+	}
+	js, _ := working(t, Retry{})
+	wants(t, js.TurnFailed(100, overloaded, 0, js.now))
+}

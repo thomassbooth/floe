@@ -1196,7 +1196,7 @@ actor it goes through the agents that something may have to be decided about, ea
     said of other work, and `Dropped.Reviews` keeps all but the files with what the commands printed. In the
     receipt, what a reviewer wrote and the command go through `receipt.text`, so that their further lines are
     marked as the lines of any text that floe did not write.
-- A retry is due by the time of day, and floe looks every minute (`Task.RetryLook`), as Go's timers can stand still while the machine
+- A retry is due by the time of day, and floe looks every minute (`Task.retryLook`), as Go's timers can stand still while the machine
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag
   and no variable of the environment, so that no floe that anyone installs can be set to it.

@@ -357,18 +357,12 @@ func (s *questionService) tell(leader domain.PaneID, asked []domain.Asked) {
 	}
 }
 
-// taskOf returns the task that what the agent in a pane asks now is about, if any.
-func (s *questionService) taskOf(pane domain.PaneID) (domain.TaskID, bool) {
-	if q := s.open[pane]; q != nil && q.task != 0 {
-		return q.task, true
+// taskOf returns the task that what the agent in a pane asks was last found to be about, or 0.
+func (s *questionService) taskOf(pane domain.PaneID) domain.TaskID {
+	if q := s.open[pane]; q != nil {
+		return q.task
 	}
-	// Whose it is may not be worked out yet.
-	for _, t := range s.jobs.InHand() {
-		if t.Agent.Pane == pane && t.State != domain.TaskStuck {
-			return t.ID, true
-		}
-	}
-	return 0, false
+	return 0
 }
 
 func (s *questionService) forget(pane domain.PaneID) {
