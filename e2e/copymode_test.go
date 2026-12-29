@@ -597,7 +597,8 @@ func TestCopyModeBesideTheSidebarInALightTheme(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.accentIs("the light theme", latte)
 	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report working --kind claude; clear; echo al''pha beta")
+	// The program stays, or floe drops the agent, and its sidebar, at the prompt.
+	tm.typeLine(binary + " agent report working --kind claude; clear; echo al''pha beta; cat")
 	tm.waitUntil("the sidebar", func(string) bool { x, _, ok := tm.locate("alpha beta"); return ok && x > 10 })
 	x, y := tm.find("alpha beta")
 	tm.copyMode()
