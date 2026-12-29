@@ -128,3 +128,74 @@ func TestWhoeverWaitsHearsThatTheJobIsPaused(t *testing.T) {
 		t.Errorf("it is %s", j.Status())
 	}
 }
+
+func TestWhatWaitsForAnAgentIsNotTypedOnceTheJobIsPaused(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		// waits has floe hold a text for an agent that does not read keys yet, and returns its pane.
+		waits func(*testing.T) (*harness, *testClient, domain.PaneID)
+		want  string
+	}{
+		"a reminder": {func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, _, api := checkedJob(t, nil)
+			h.host.setDeaf(api, true)
+			h.rests(api)
+			h.pass(c, taskGrace)
+			return h, c, api
+		}, "is still open"},
+		"a failed check": {func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, checks, api := checkedJob(t, nil)
+			c.done(api, "GET /x")
+			check, _ := checks.nth(t, 1)
+			checks.end(check.ID, red)
+			eventually(t, func() bool { return c.task("api").State == domain.TaskWorking })
+			h.host.setDeaf(api, true)
+			h.rests(api)
+			return h, c, api
+		}, "its check failed"},
+		"to go on after a failed turn": {func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, _, api := checkedJob(t, nil)
+			h.fails(api, overloads)
+			c.retries("api", 1)
+			h.host.setDeaf(api, true)
+			h.pass(c, time.Hour)
+			return h, c, api
+		}, goOn},
+		"a reviewer's brief": {func(t *testing.T) (*harness, *testClient, domain.PaneID) {
+			h, c, trees, _, _, scratch := reviewedJob(t)
+			trees.ends.Push(domain.TreeResult{ID: scratch.ID, Branch: "refs/heads/csv-api", Head: "c1", Scratch: "/scratch/1", Changed: []string{"api/export.go"}})
+			critic := c.reviewer(0)
+			h.host.setDeaf(critic, true)
+			h.rests(critic)
+			return h, c, critic
+		}, "[floe] You review the task"},
+	} {
+		// What the user says next is typed right after what waits, so nothing can come later.
+		const next = "are you there"
+		typed := func(t *testing.T, pause bool) []string {
+			h, c, pane := tc.waits(t)
+			before, _ := h.pasted(pane)
+			if pause {
+				c.pause()
+			}
+			reply := c.c.Request(domain.PromptAgent{Pane: pane, Text: next})
+			c.must(domain.ListJobs{})
+			h.typedNothing(pane, len(before))
+			h.host.setDeaf(pane, false)
+			if r := result(t, reply); r.Err != nil {
+				t.Fatal(r.Err)
+			}
+			all, _ := h.pasted(pane)
+			return all[len(before):]
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := typed(t, false); len(got) != 2 || !strings.Contains(got[0], tc.want) || got[1] != next {
+				t.Fatalf("while the job runs it is typed %q, want %q first", got, tc.want)
+			}
+			if got := typed(t, true); !slices.Equal(got, []string{next}) {
+				t.Errorf("once the job is paused it is typed %q", got)
+			}
+		})
+	}
+}
