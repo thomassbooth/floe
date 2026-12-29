@@ -412,27 +412,22 @@ func (js *Jobs) any(is func(Task) bool) bool {
 	return slices.ContainsFunc(js.jobs, func(j *Job) bool { return slices.ContainsFunc(j.Tasks, is) })
 }
 
-// Working reports whether the agent in pane has a task that it works on or that is checked.
-func (js *Jobs) Working(pane PaneID) bool {
-	_, ok := js.working(pane)
-	return ok
-}
-
 // Shown returns a task with what only matters to whoever looks, given how its agent shows. That
 // is a zero Agent if its window has closed.
 func (js *Jobs) Shown(t Task, a Agent) Task {
 	// One that waits cannot start either while its agent asks something, unless that is
 	// about the task it works on now.
-	stalls := t.State == TaskWorking || t.State == TaskWaiting && !js.Working(t.Agent.Pane)
+	_, busy := js.working(t.Agent.Pane)
+	stalls := t.State == TaskWorking || t.State == TaskWaiting && !busy
 	t.NeedsYou = stalls && a.AsksUser()
 	t.AsksLeader = stalls && a.AsksLeader
 	t.Quiet = stalls && a.State == AgentQuiet
 	return t
 }
 
-// InHand returns the tasks that agents were last handed and that are not over, one for each
+// inHand returns the tasks that agents were last handed and that are not over, one for each
 // agent. What an agent asks is about that one.
-func (js *Jobs) InHand() []Task {
+func (js *Jobs) inHand() []Task {
 	var out []Task
 	for _, t := range js.Tasks() {
 		if !t.Over() && t.Agent.Pane != 0 && js.handed[t.Agent.Pane] == t.ID {
@@ -740,6 +735,16 @@ func (js *Jobs) DropJob(name string, from Party) (Job, error) {
 	return j, nil
 }
 
+// DropEither forgets what FindEither finds: a job, or else a task, which it returns then.
+func (js *Jobs) DropEither(name string, from Party, now time.Time) (Job, *Task, error) {
+	if _, t, _ := js.FindEither(name, from.Pane); t != nil {
+		dropped, err := js.Drop(name, from, now)
+		return Job{}, &dropped, err
+	}
+	j, err := js.DropJob(name, from)
+	return j, nil, err
+}
+
 // waiter returns a task that cannot start as t is not done yet, and that is not of
 // the job except.
 func (js *Jobs) waiter(t Task, except JobID) (Task, bool) {
@@ -936,11 +941,16 @@ func (js *Jobs) ToldFailure(told Task) {
 }
 
 // TurnFailed says that the turn of the agent at work on a task failed. The task is tried
-// again later, or stops.
-func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time) {
-	if j, t := js.find(id); t != nil {
-		j.turnFailed(t, f, roll, now)
+// again later, or stops. It returns what is to be done about that.
+func (js *Jobs) TurnFailed(id TaskID, f TurnFailure, roll float64, now time.Time) []Action {
+	j, t := js.find(id)
+	if t == nil {
+		return nil
 	}
+	if j.turnFailed(t, f, roll, now); t.Retrying() {
+		return look(t.retryLook(now))
+	}
+	return nil
 }
 
 // CallOffRetry has floe not ask the agent of a task to go on, as someone has. That takes

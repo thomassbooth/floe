@@ -583,6 +583,40 @@ func TestATaskIsMeantBeforeAJobThatOnlyGoesByAWindow(t *testing.T) {
 	}
 }
 
+func TestWhatIsDroppedByANameThatMayBeATasks(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		name      string
+		from      Party
+		job, task string
+		err       string
+	}{
+		"a job":                {"csv-export", lead, "csv-export", "", ""},
+		"a task":               {"button", lead, "", "button", ""},
+		"a task of another":    {"button", css, "", "", "only whoever gave the task"},
+		"a job of another":     {"csv-export", css, "", "", "only its leader"},
+		"neither":              {"nope", lead, "", "", ErrNoJob.Error()},
+		"one that others need": {"api", lead, "", "", "waits for"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			js := planned(t)
+			j, task, err := js.DropEither(tc.name, tc.from, js.tick())
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) || len(js.Tasks()) != 2 {
+					t.Errorf("got %v, want %q", err, tc.err)
+				}
+				return
+			}
+			if err != nil || j.Name != tc.job || (task != nil) != (tc.task != "") || task != nil && task.Name != tc.task {
+				t.Errorf("got %+v, %+v, %v", j, task, err)
+			}
+			if _, _, err := js.FindEither(tc.name, 0); err == nil {
+				t.Error("it is still there")
+			}
+		})
+	}
+}
+
 func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
 	js := newJobsAt(t)
 	js.give("api", server, "")

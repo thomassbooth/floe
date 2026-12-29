@@ -65,7 +65,7 @@ func TestATaskIsDoneOnceItsCheckPasses(t *testing.T) {
 	}
 	button := js.named("button")
 	js.next(button.Agent.Pane, "")
-	if js.News(lead.Pane) != nil || !js.Working(api.Agent.Pane) || js.List()[0].Status() != "checking" {
+	if _, busy := js.working(api.Agent.Pane); js.News(lead.Pane) != nil || !busy || js.List()[0].Status() != "checking" {
 		t.Errorf("while it runs: %+v", js.List())
 	}
 	js.checked(CheckFailure{})

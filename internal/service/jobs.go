@@ -172,11 +172,10 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		return one(s.jobs.Drop(c.Name, s.giver(c.From), s.now()))
 	case domain.DropJob:
 		s.list() // brings the names up to date
-		from := s.giver(c.From)
-		if _, t, _ := s.jobs.FindEither(c.Name, from.Pane); t != nil {
-			return one(s.jobs.Drop(c.Name, from, s.now()))
+		j, t, err := s.jobs.DropEither(c.Name, s.giver(c.From), s.now())
+		if t != nil {
+			return one(*t, err)
 		}
-		j, err := s.jobs.DropJob(c.Name, from)
 		if err != nil {
 			return domain.Result{Err: err}
 		}
@@ -222,15 +221,15 @@ func (s *jobService) show(client domain.ClientID, c domain.ShowTask, reply func(
 func (s *jobService) showJob(client domain.ClientID, c domain.ShowJob, reply func(domain.Result)) {
 	s.list()
 	j, t, err := s.jobs.FindEither(c.Name, c.From)
-	if t != nil {
-		s.show(client, domain.ShowTask(c), reply)
-		return
-	}
 	if err != nil {
 		reply(domain.Result{Err: err})
 		return
 	}
-	s.await(jobWait{client: client, job: j.ID, from: c.From, reply: reply}, c.Wait)
+	w := jobWait{client: client, job: j.ID, from: c.From, reply: reply}
+	if t != nil {
+		w.task = t.ID
+	}
+	s.await(w, c.Wait)
 }
 
 // await answers at once, or if until is set as soon as what w is about has ended.
@@ -270,12 +269,7 @@ func (s *jobService) askWaiting(w jobWait) bool {
 		return false
 	}
 	s.list() // so that it says what the windows are called now
-	asked := s.questions.of(w.from, true)
-	if len(asked) == 0 {
-		asked = slices.DeleteFunc(s.questions.of(w.from, false), func(a domain.Asked) bool {
-			return a.Task.ID != w.task && a.Task.Job != w.job
-		})
-	}
+	asked := domain.EndsWait(s.questions.of(w.from, true), s.questions.of(w.from, false), w.task, w.job)
 	if len(asked) == 0 {
 		return false
 	}
@@ -326,19 +320,11 @@ func (s *jobService) forget(pane domain.PaneID) {
 // asked, in place of the user. Only floe agent answer tells floe of an answer: what an
 // agent types into another's window is not known to be one.
 func (s *jobService) answered(c domain.AnswerAgent, q *domain.Question) {
-	task, ok := s.questions.taskOf(c.Pane)
-	if !ok {
-		// A question of an agent whose task is stuck is the user's too.
-		at := slices.IndexFunc(s.jobs.InHand(), func(t domain.Task) bool { return t.Agent.Pane == c.Pane })
-		if at < 0 {
-			return
-		}
-		task = s.jobs.InHand()[at].ID
-	}
 	by, ok := s.server.WindowOfPane(c.From)
 	if !ok {
 		return
 	}
+	task := s.jobs.AskedFor(c.Pane, s.questions.taskOf(c.Pane))
 	if s.jobs.Answered(task, partyOf(by), q, c.Answers, s.now()) {
 		s.changed = true
 	}
@@ -569,11 +555,9 @@ func (s *jobService) carryOut(a domain.Action) {
 		s.jobs.Stop(t.ID, a.Why, s.now())
 		delete(s.gone, t.Agent.Pane)
 	case domain.ActTurnFailed:
-		s.jobs.TurnFailed(t.ID, a.Failure, s.roll(), s.now())
+		next := s.jobs.TurnFailed(t.ID, a.Failure, s.roll(), s.now())
 		s.failed[t.Agent.Pane] = failedTurn{agentTurn: s.agents.turn(t.Agent.Pane), at: a.Failure.At}
-		if t, _ = s.jobs.Task(t.ID); t.Retrying() {
-			s.wake(t.RetryLook(s.now()))
-		}
+		s.act(next)
 	case domain.ActWentWell:
 		s.jobs.TurnWentWell(t.ID)
 	case domain.ActWentOn:

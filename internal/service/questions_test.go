@@ -137,7 +137,7 @@ func TestAQuestionThatFloeCannotReadIsTheUsers(t *testing.T) {
 	h, c := atWork(t)
 	h.agents[2].says(observed.Asked{Request: "r1", Kind: agent.Input, Text: "Which format?"})
 	c.agentUntil(2, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
-	h.pass(c, questionGrace+time.Second)
+	h.pass(c, domain.QuestionGrace+time.Second)
 	c.agentUntil(2, asksUser)
 	c.statusIs("needs you")
 }

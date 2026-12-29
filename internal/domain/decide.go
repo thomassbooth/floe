@@ -15,9 +15,9 @@ const (
 	InterruptedGrace = 2 * time.Minute
 	// reviewerGrace is how long the program in a reviewer's window has to show as an agent.
 	reviewerGrace = InterruptedGrace
-	// retryLook is how late floe can be at most in asking an agent to go on after the
+	// maxRetryLook is how late floe can be at most in asking an agent to go on after the
 	// machine slept.
-	retryLook = time.Minute
+	maxRetryLook = time.Minute
 )
 
 const (
@@ -370,15 +370,15 @@ func (t Task) mindRest(a AgentView, now time.Time) []Action {
 // goOn asks an agent whose turn failed to go on, once it is time.
 func (t Task) goOn(a AgentView, now time.Time) []Action {
 	if now.Round(0).Before(t.RetryAt) {
-		return look(t.RetryLook(now))
+		return look(t.retryLook(now))
 	}
 	return t.say(ActGoOn, a, now)
 }
 
-// RetryLook is when to look whether it is time to try the task again: every so often, as a
+// retryLook is when to look whether it is time to try the task again: every so often, as a
 // timer stands still while the machine sleeps.
-func (t Task) RetryLook(now time.Time) time.Time {
-	return now.Add(min(t.RetryAt.Sub(now.Round(0)), retryLook))
+func (t Task) retryLook(now time.Time) time.Time {
+	return now.Add(min(t.RetryAt.Sub(now.Round(0)), maxRetryLook))
 }
 
 // watchHelp takes a stuck task up again once its agent, having come to rest, works again.
