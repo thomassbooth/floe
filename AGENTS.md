@@ -93,7 +93,8 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   `launchWith` in `e2e/e2e_test.go` rather than starting floe another way.
   They stop the test's server afterwards, and fail the test if it will not.
   That binary has the tag `hastyretry`, by which floe waits a sixtieth of the time
-  before it tries a task again.
+  before it tries a task again, and `slowmotion`, by which windows glide ten times
+  as long.
 - Start each end-to-end test with `t.Parallel()`, or the suite takes minutes
   longer. Leave it out only of one that measures a delay or watches an
   animation: Go runs those by themselves, before the rest, and `make check`
