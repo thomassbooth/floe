@@ -133,7 +133,7 @@ floe new -s work     # make a session called work
 floe attach work     # go back to it
 floe ls              # list the sessions
 floe --remote box    # show the floe on another machine
-floe kill-server     # stop everything; layouts are kept
+floe kill-server     # stop everything; layouts are kept, and jobs carry on next time
 floe help            # every command; floe COMMAND --help for one
 ```
 

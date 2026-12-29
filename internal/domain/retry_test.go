@@ -127,7 +127,7 @@ func TestWhatStopsATaskThatWaitsToBeTriedAgain(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	js.Restore(saved, js.tick())
-	if got := js.named("api"); got.State != TaskStopped || got.Retrying() {
+	if got := js.named("api"); got.State != TaskWorking || got.Retrying() || got.Recovery != CutOff {
 		t.Errorf("after a restart: %+v", got)
 	}
 }

@@ -209,9 +209,10 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   minutes after someone typed there without sending it. If you began to type while the
   agent worked, the two minutes start when it comes to rest. If the text is still there after that, floe
   does not remind the agent or tell it that its check failed, as that would send the text too: the task stops.
-- Tasks and reports are kept when floe restarts, the last 200 or so. Those not done
-  by then have stopped, and floe does not start them again by itself. Only a check that was
-  running runs again.
+- Tasks and reports are kept when floe restarts, the last 200 or so, and those not done
+  [carry on by themselves](jobs.md#when-floe-restarts), also after `floe kill-server`, which does not end a job.
+  Pause or drop a job to stop it. A task given to an agent that you started by hand stops
+  if floe cannot bring back its conversation.
 
 This works with any agent that can run a command and that floe sees come to
 rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck or asks you as its leader, 5

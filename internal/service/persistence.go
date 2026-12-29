@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -197,7 +198,11 @@ func (p *persistenceService) due() <-chan time.Time {
 	return p.timer.C
 }
 
+// save hands what there is now to the saver, without waiting for it.
 func (p *persistenceService) save() {
+	if p.store == nil {
+		return
+	}
 	p.timer = nil
 	select {
 	case <-p.pending: // replace an older snapshot not yet saved
@@ -230,6 +235,21 @@ func (p *persistenceService) resumable(pane domain.PaneID) domain.Conversation {
 		return before.Conversation
 	}
 	return domain.Conversation{}
+}
+
+// returned is what became of the conversation that floe set out to bring back in a pane.
+func (p *persistenceService) returned(pane domain.PaneID) domain.Return {
+	before, was := p.resumed[pane]
+	if _, can := agentscreen.ResumeCommand(before.Conversation); !was || !can {
+		return domain.NotReturning
+	}
+	switch c, _ := p.conversation(pane); c {
+	case before.Conversation:
+		return domain.Returned
+	case domain.Conversation{}:
+		return domain.Returning
+	}
+	return domain.NotReturning
 }
 
 // final waits for any save in progress, then saves before the shells stop,

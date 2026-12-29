@@ -1254,9 +1254,8 @@ actor it goes through the agents that something may have to be decided about, ea
   it works for. The sidebar goes by nothing else, for as long as both have a window.
 - `jobs.json` is saved with the sessions, by the same goroutine. A window is found
   again after a restart by its session and number, as those are kept, so an agent
-  whose conversation is brought back can still end its task. All that
-  were not done have stopped, also those that were stuck, so nothing is typed for
-  tasks from before a restart. The exception is a check that was cut off, which runs again. A job
+  whose conversation is brought back can still end its task. A task that changes state is saved at once
+  (`jobService.takeStanding`), not after `saveDelay`, as a crash saves nothing on the way out. A job
   that was done before floe ran checks is not checked (`CheckOver`). `store/jobs_v1.go` reads the file of floe up to 0.25, where
   a task was a job, and puts together what belonged together. Version 2 had one check for a job, which is read as its only criterion.
 - floe's own text would send what someone has written in the agent's window along
@@ -1267,6 +1266,26 @@ actor it goes through the agents that something may have to be decided about, ea
   leader. `ShowJob` is the same for a whole job (`Jobs.ReportedAll`). It and
   `DropJob` can be about a task, for agents that learnt floe when a task was called a job:
   `Jobs.FindEither` says which a name means.
+
+### Jobs after a restart
+
+`Jobs.Restore` keeps the state of each task, and marks those waiting, at work or stuck as `CutOff` (`Recovery`, in
+`domain/recovery.go`). A check or review begins again. What becomes of a task that was cut off is decided like all else, by
+`Jobs.Decide` from what shows in its window, so that running it again does nothing twice:
+
+- `AgentView.Return` says whether the agent that shows is back in the conversation it had. `persistenceService.returned`
+  works it out from the conversations brought back and the one that the agent says it is in.
+- An agent that is back is typed `Job.carryOn` once it rests. Where none came back, `driverService.enter` types the command that
+  started it (`Task.CommandArgs`) into the restored shell, and the new agent gets `Jobs.Brief` with a note of the earlier work.
+  A task without a command stops.
+- `Task.Recovery` moves on with each step (`Jobs.Revived`, `Jobs.told`), which is what keeps it from being taken twice. It is not
+  saved: another restart cuts the task off again.
+- `Task.Revivals` counts how often a task was brought back, and is saved. A turn that went well, a new state by the agent's word, or
+  resuming the job sets it back. At `maxRevivals` the job is paused instead, or a task that crashes floe would do so for ever.
+- Only `Restore` marks a task `CutOff`, and the first agent that shows in the window of a waiting task takes the mark away
+  (`Jobs.AgentSeen`). So an agent that exits while floe runs is not started again.
+- `Jobs.LostLeaders` are the leaders that have yet to show. One that does not within `InterruptedGrace` loses its jobs as if its
+  window had closed. One that does is told `Jobs.RestartNews` once, when no task is `CutOff` any more but those that wait or are stuck.
 
 ### The model of agents
 

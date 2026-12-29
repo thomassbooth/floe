@@ -32,7 +32,7 @@ func (js *Jobs) Message(s Action) (m Message, ok bool) {
 	}
 	m = Message{Kind: s.Kind, Pane: t.Agent.Pane, task: t}
 	switch s.Kind {
-	case ActHand:
+	case ActHand, ActHandAgain:
 		m.Text = js.Brief(t)
 	case ActRemind:
 		m.Text = js.Reminder(t)
@@ -40,6 +40,8 @@ func (js *Jobs) Message(s Action) (m Message, ok bool) {
 		m.Text = js.Setback(t)
 	case ActGoOn:
 		m.Text = js.Resumption(t)
+	case ActCarryOn:
+		m.Text = t.carryOn()
 	case ActBriefReviewer:
 		m.Pane, m.Text = t.Round.Reviewer.Pane, js.ReviewBrief(t)
 	case ActNoteReviewer:
@@ -74,7 +76,7 @@ func (js *Jobs) Stands(m Message) bool {
 		return a.Phase == ReviewReading && a.Reviewer.Pane == b.Reviewer.Pane && a.Told == b.Told &&
 			a.Unheard == b.Unheard && a.Reminded == b.Reminded
 	}
-	return now.Tries == was.Tries && now.RetryAt.Equal(was.RetryAt) &&
+	return now.Recovery == was.Recovery && now.Tries == was.Tries && now.RetryAt.Equal(was.RetryAt) &&
 		now.Untold == was.Untold && now.Reminded == was.Reminded
 }
 
@@ -92,6 +94,8 @@ func (js *Jobs) Said(m Message, now time.Time) {
 		if m.task.Untold {
 			js.ToldFailure(m.task)
 		}
+	case ActCarryOn, ActHandAgain:
+		js.told(m)
 	case ActBriefReviewer, ActNoteReviewer:
 		js.ReviewerTold(id, m.task.Round)
 	case ActRemindReviewer:
@@ -107,7 +111,8 @@ func (js *Jobs) Unsaid(m Message, why NotSaid) []Action {
 	}
 	switch m.Kind {
 	case ActHand:
-		if why == NotThere {
+		// One that floe has just started can be out of front for a moment, and has a time to show.
+		if why == NotThere && m.task.Recovery != AgentAnew {
 			return []Action{m.task.stopping(noAgent)}
 		}
 	case ActRemind, ActSetback, ActGoOn:

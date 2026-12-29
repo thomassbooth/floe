@@ -57,7 +57,8 @@ Commands:
         middle of a turn ends it, and what it then says with floe task done or
         floe task stuck is kept. A check or review that runs is ended, and
         begins anew once the job goes on. Tasks can be added meanwhile, and
-        wait. The job stays paused when floe restarts. Only you and its
+        wait. The job stays paused when floe restarts, while one that is not
+        paused carries on by itself, also after floe kill-server. Only you and its
         leader can pause or resume a job, and not one that is over
   resume JOB
         have a paused job go on, from how its tasks are by now

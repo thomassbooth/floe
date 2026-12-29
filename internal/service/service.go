@@ -98,7 +98,7 @@ func New(host PaneHost, opts Options) *Service {
 	agents := newAgentService(server, life, reconcile, opts.Now, opts.After)
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
 	var jobs *jobService
-	driver := newDriverService(server, agents, activity, opts.Now, func(at time.Time) { jobs.wake(at) }, func() { jobs.changed = true })
+	driver := newDriverService(server, host, agents, activity, opts.Now, func(at time.Time) { jobs.wake(at) }, func() { jobs.changed = true })
 	jobs = newJobService(server, host, agents, driver, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
 	s := &Service{
 		host:        host,
@@ -130,6 +130,7 @@ func New(host PaneHost, opts Options) *Service {
 	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
 	driver.prompt = s.prompts.startIf
 	jobs.open = s.openBeside
+	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
 	s.answers.answered = jobs.answered
 	return s

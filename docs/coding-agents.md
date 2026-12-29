@@ -174,7 +174,7 @@ When the server starts again, after a reboot or `floe kill-server`, each window
 that had Claude Code open runs `claude --resume` with the conversation it was in,
 in the same directory. That takes the hooks, as they say which conversation it is,
 and one you have sent a prompt in. What it was in the middle of is not picked up:
-it waits for your next prompt. Options you started it with, such as `--model`, are not
+it waits for your next prompt, unless it was at work on a [task](jobs.md#when-floe-restarts), which floe has it go on with. Options you started it with, such as `--model`, are not
 given again.
 
 What you see:

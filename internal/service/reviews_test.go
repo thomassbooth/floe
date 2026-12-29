@@ -357,7 +357,7 @@ func TestAReviewerThatWaitedIsNotThereAfterARestart(t *testing.T) {
 		ws := c.windows()
 		return len(ws) == 1 && ws[0].Label == "api"
 	})
-	if got := c.task("api"); got.State != domain.TaskStopped || !got.Finder.IsUser() {
+	if got := c.task("api"); got.State != domain.TaskStuck || !got.Finder.IsUser() {
 		t.Errorf("the task is %+v", got)
 	}
 }

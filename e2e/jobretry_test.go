@@ -138,8 +138,9 @@ func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	tm.waitExit()
 	tm = launchWith(t, opts)
 	tm.waitPrompts(1)
-	if out := tm.mustFloe("task", "show", "api"); !strings.HasPrefix(out, "api: stopped ") || !strings.Contains(out, "floe was restarted") {
-		t.Errorf("after a restart:\n%s", out)
+	// Its agent is started again and tries at once.
+	if out := tm.mustFloe("task", "wait", "api", "--timeout", "19s"); out != "went on\n" {
+		t.Errorf("after a restart: %q", out)
 	}
 }
 

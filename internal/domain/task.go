@@ -66,8 +66,9 @@ type Task struct {
 	After []TaskID
 	// Command and Worktree are how Agent was started, if a job file said so: the program
 	// and its arguments, and the branch or "".
-	Command  []string
-	Worktree string
+	// CommandArgs is Command with its program found.
+	Command, CommandArgs []string
+	Worktree             string
 	// Dir is the folder that the agent works in, or "" if that is not known.
 	Dir string
 	// Check is a shell command that has to pass before the task is done, or "", and
@@ -149,6 +150,12 @@ type Task struct {
 	// Untold is set until the agent of a task that it works on again knows of Failure.
 	Untold bool
 	State  TaskState
+	// Recovery is how far floe is in bringing the task back after a restart, AgentStarted when
+	// it had a new agent for that, and Revivals how often it was brought back since it last
+	// got further: since a turn of its agent went well or that said something of the task.
+	Recovery     Recovery
+	AgentStarted time.Time
+	Revivals     int
 	// Since is when the task came to its State.
 	Since time.Time
 	// Given is when the task was given.
@@ -230,6 +237,7 @@ func (t *Task) to(state TaskState, report string, now time.Time) {
 	t.State, t.Report, t.Since, t.Tip = state, report, now, ""
 	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
 	t.Round, t.Committed, t.Failing, t.Pending, t.ReviewBegan = ReviewRound{}, false, false, CheckFailure{}, time.Time{}
+	t.Recovery, t.AgentStarted = NoRecovery, time.Time{}
 }
 
 // keepFrom has a task that takes the place of old still be the one that a job file has.
@@ -246,18 +254,17 @@ func (t *Task) keepFrom(old Task, stays bool) {
 	// Whoever gets it may change what it might, and no more.
 	t.Touches = old.Touches
 	if stays {
-		t.Command, t.Worktree, t.Dir = old.Command, old.Worktree, old.Dir
+		t.Command, t.CommandArgs, t.Worktree, t.Dir = old.Command, old.CommandArgs, old.Worktree, old.Dir
 		// It goes on where old left off, so what both changed counts.
 		t.Base, t.First = old.Base, old.First
 	}
 }
 
-// restore takes up a task of an earlier run. What was not over has stopped, as nobody
-// knows how far it got.
+// restore takes up a task of an earlier run, in the state that it had.
 func (t *Task) restore(out outside, now time.Time) {
 	switch t.State {
-	case TaskWaiting, TaskWorking:
-		t.to(TaskStopped, "floe was restarted", now)
+	case TaskWaiting, TaskWorking, TaskStuck:
+		t.cutOff()
 	case TaskChecking, TaskReviewing:
 		// It is looked at, checked and reviewed from the start, so that how far that was
 		// need not be saved. The reviewer's window and checkout are gone by now.
@@ -269,19 +276,23 @@ func (t *Task) restore(out outside, now time.Time) {
 			break
 		}
 		t.CheckID = out.newCheck()
-	case TaskStuck:
-		t.to(TaskStopped, "floe was restarted while it was stuck: "+t.Report, now)
 	}
 	// The window of a reviewer that waited is gone, as its checkout is.
 	t.noFinder()
 	t.Reviews.settled()
-	t.Heard = true
+	if t.Agent.Pane == 0 && t.Recovery == CutOff {
+		why := "floe was restarted, and its agent's window did not come back"
+		if t.State == TaskStuck {
+			why += ". It was stuck: " + t.Report
+		}
+		t.stop(why, now)
+	}
 }
 
 // begin says that the agent was handed the task.
 func (t *Task) begin(now time.Time) {
 	t.to(TaskWorking, "", now)
-	t.Begun = now
+	t.Begun, t.Revivals = now, 0
 }
 
 // stop ends the task without its agent having said that it is done.
@@ -295,13 +306,17 @@ func (t *Task) stop(why string, now time.Time) {
 	case t.Failure.Failed():
 		why = sentence(why) + "Before that, " + t.tried(t.Failure.said())
 	}
+	cut := t.Recovery == CutOff || t.Recovery == AgentAnew
 	t.to(TaskStopped, CleanAnswer(why), now)
+	if cut {
+		t.Recovery = GivenUp
+	}
 }
 
 // finish takes the word of its agent that the task is done, which what it changed and its
 // check have yet to bear out if it has a scope or a check, or that it is stuck.
 func (t *Task) finish(state TaskState, report string, out outside, now time.Time) {
-	t.FailedTurns, t.TurnFailure = 0, ""
+	t.FailedTurns, t.TurnFailure, t.Revivals = 0, "", 0
 	if scoped := t.scoped(out); state == TaskDone && (scoped || t.Check != "") {
 		t.to(TaskChecking, report, now)
 		t.CheckID, t.Scoping = out.newCheck(), scoped

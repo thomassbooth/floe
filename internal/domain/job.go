@@ -56,6 +56,9 @@ type Job struct {
 	State JobState
 	Why   string
 	Since time.Time
+	// Recovering is set from a restart until the leader knows what floe did with the tasks
+	// that it cut off, and LeaderCut until an agent shows in the leader's window again.
+	Recovering, LeaderCut bool
 	// Criteria are what has to hold once all tasks are done, for the job to be done. They
 	// are never changed in place, as copies of a job share them.
 	Criteria []Criterion

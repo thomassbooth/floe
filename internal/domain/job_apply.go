@@ -76,6 +76,8 @@ func (p JobPlan) Refuted(spec JobSpec, trials map[string]Trial) error {
 type Seat struct {
 	Agent Party
 	Dir   string
+	// Args is how it was started: its program as it was found, and the arguments.
+	Args []string
 }
 
 // Seats are the agents opened for what a JobPlan needs.
@@ -474,7 +476,8 @@ func (j *Job) fill(ts TaskSpec, plan JobPlan, seats Seats, now time.Time) {
 	if seat, ok := seats.Tasks[ts.Name]; ok && slices.Contains(plan.Opens(), ts.Name) {
 		t.Agent, t.Dir = seat.Agent, seat.Dir
 		j.seat(seat.Agent)
-		t.Command, t.Worktree = slices.Clone(ts.Agent), ts.Worktree
+		t.Command, t.CommandArgs, t.Worktree = slices.Clone(ts.Agent), slices.Clone(seat.Args), ts.Worktree
+		t.Recovery = NoRecovery
 		t.Base = ""
 		t.First, _ = j.footing(ts.Name, ts.Worktree)
 	}
