@@ -23,7 +23,7 @@ func TestADifferentBuildIsToldToReplaceTheServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(t.TempDir(), "floe")
+	other := filepath.Join(ownDir(t), "floe")
 	if err := writeExecutable(other, append(raw, 0)); err != nil {
 		t.Fatal(err)
 	}
