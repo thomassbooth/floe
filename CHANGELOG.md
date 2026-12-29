@@ -3,6 +3,15 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.28.2](https://github.com/thomassbooth/floe/releases/tag/v0.28.2) - 2026-12-29
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.28.2 -->
+
+### Fixes
+* Go home when floe on another machine ends, also while it is written to by @thomassbooth in https://github.com/thomassbooth/floe/pull/226
+* Keep what is typed while floe starts by @thomassbooth in https://github.com/thomassbooth/floe/pull/229
+* Open every window when many terminals open at once on macOS by @thomassbooth in https://github.com/thomassbooth/floe/pull/230
+
 ## [v0.28.1](https://github.com/thomassbooth/floe/releases/tag/v0.28.1) - 2026-12-28
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.28.1 -->
