@@ -204,6 +204,33 @@ func (c *client) key(k tea.Key) {
 	c.send(tea.KeyPressMsg(k))
 }
 
+// Bubble Tea sends the size of the terminal beside what it reads there, so what
+// was typed while floe started can come first. The server has no window yet then.
+func TestWhatIsTypedBeforeTheSizeIsKnownWaitsForTheWindow(t *testing.T) {
+	t.Parallel()
+	b := &fakeBackend{states: map[domain.PaneID]domain.PaneState{}}
+	c := &client{t: t, m: New(b, Options{Config: Config{Keymap: input.DefaultKeymap()}}), backend: b}
+	c.key(tea.Key{Code: 'l', Text: "l"})
+	c.send(tea.PasteMsg{Content: "s"})
+	c.key(tea.Key{Code: tea.KeyEnter})
+	if len(b.applied) != 0 {
+		t.Errorf("sent %v before the size", b.applied)
+	}
+
+	c.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	c.send(tea.WindowSizeMsg{Width: 100, Height: 20})
+	want := []domain.Command{
+		domain.SetArea{Size: domain.Size{W: 100, H: 29}},
+		domain.SendKey{Key: domain.Key{Code: 'l', Text: "l"}},
+		domain.Paste{Text: "s"},
+		domain.SendKey{Key: domain.Key{Code: domain.KeyEnter}},
+		domain.SetArea{Size: domain.Size{W: 100, H: 19}},
+	}
+	if !reflect.DeepEqual(b.applied, want) {
+		t.Errorf("sent %v, want %v", b.applied, want)
+	}
+}
+
 func TestTargetAt(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
