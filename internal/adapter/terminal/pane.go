@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -211,12 +212,27 @@ func (p *pane) start(cmd *exec.Cmd) (started bool, err error) {
 		return false, nil
 	}
 	size := domain.Size{W: p.emu.Width(), H: p.emu.Height()}
-	f, err := pty.StartWithSize(cmd, winsize(size))
+	f, err := redriven(func() (*os.File, error) { return pty.StartWithSize(cmd, winsize(size)) })
 	if err != nil {
 		return false, fmt.Errorf("start %s: %w", cmd.Path, err)
 	}
 	p.cmd, p.pty = cmd, f
 	return true, nil
+}
+
+// errRedriveOpen is EREDRIVEOPEN, by which the kernel of macOS tells itself to
+// open a file again. It gets out when several terminals are opened at once.
+const errRedriveOpen = ^syscall.Errno(5) // -6
+
+// redriven starts a program in a new terminal, again if the kernel should have
+// opened that again itself. Nothing has been started by then.
+func redriven(start func() (*os.File, error)) (f *os.File, err error) {
+	for range 100 {
+		if f, err = start(); !errors.Is(err, errRedriveOpen) {
+			break
+		}
+	}
+	return f, err
 }
 
 // paneSnapshot is a pane as it was at one moment, for work that is too slow
