@@ -240,7 +240,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if !moved {
 			m.sendArea()
 		}
-		return m, tea.Batch(wait, m.playEarly())
+		early := m.playEarly()
+		return m, tea.Batch(wait, early)
 
 	case tea.BackgroundColorMsg:
 		m.groundKnown, m.groundDark = true, msg.IsDark()
