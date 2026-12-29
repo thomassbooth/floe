@@ -225,6 +225,10 @@ var stops string
 // none can reach the settings of whoever runs the tests.
 var home string
 
+// errRedriveOpen is what macOS at times says of a terminal when others are opened
+// at the same moment, with nothing started. The terminal adapter tells why.
+const errRedriveOpen = ^syscall.Errno(5) // -6
+
 func launchWith(t *testing.T, o options) *term {
 	t.Helper()
 	w, h, shell := o.w, o.h, o.shell
@@ -290,6 +294,12 @@ func launchWith(t *testing.T, o options) *term {
 	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
+	for range 100 {
+		if !errors.Is(err, errRedriveOpen) {
+			break
+		}
+		f, err = pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
