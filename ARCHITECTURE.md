@@ -929,8 +929,8 @@ actor it goes through the agents that something may have to be decided about, ea
   and what it is typed first keeps the rest from being typed. A bug there is contained like any other
   work on agents.
 - What the service remembers is only what it saw: since when an agent at work is gone, which turn
-  of it failed last, and whether one that is stuck has rested since. What a leader is told of questions is
-  still up to `questionService`, and a window that opens for a reviewer up to `jobService.openReviewer`.
+  of it failed last, and whether one that is stuck has rested since. Which window a reviewer opens in is up to
+  `jobService.openReviewer`.
 - Whether a task shows as needing the user, asking its leader or quiet is decided in the same way: `jobService.shown`
   looks up the agent in its window, and `Jobs.Shown` says what that means for the task. It is worked out for whoever
   looks, and never kept.
@@ -1208,13 +1208,16 @@ actor it goes through the agents that something may have to be decided about, ea
   runs as root, it counts as failed and is left behind, so that it holds up neither the next one nor floe's stop. It takes away the variables that say which
   window a program is in. The environment is that of whoever applied the job last. As it can hold secrets, only `checkService`
   has it, in memory, so after a restart a check gets the server's.
-- What an agent asks about its task is for its leader (`service/questions.go`), and so is what it asks in the rest of the turn in
-  which it said that the task is over. `questionService`
-  works out anew in each round whose each question is, so none can be lost with a leader, and marks the window
-  (`Agent.AsksLeader`). The agent stays `AgentBlocked`, so nothing is typed into its dialog. `Agent.ForUser` is
+- What an agent asks about its task is for its leader, and so is what it asks in the rest of the turn in
+  which it said that the task is over (`Jobs.AskAbout`). Whose a question is follows the same pattern as what a
+  job wants done (`domain/asking.go`). `questionService` (`service/questions.go`) sums up as an `AskView` what it saw: since
+  when the question is asked or unread, how its leader gets on and whether that was told. `AskView.Decide` says in an
+  `AskRuling` whether it is the leader's or the user's, whether the leader is to be told now and when to look again, and the
+  service carries that out and keeps the `Standing` for the next time. That is done
+  anew in each round, so none can be lost with a leader, and marks the window (`Agent.AsksLeader`). The agent stays `AgentBlocked`, so nothing is typed into its dialog. `Agent.ForUser` is
   what the user sees at a glance instead. `agentService.asked` says whether it is surely a choice, both here and
   for whether an agent may answer it.
-- An agent that comes to rest with its task done is `Hushed` too, by `questionService.hush`, if it has a leader. That
+- An agent that comes to rest with its task done is `Hushed` too, as `Jobs.Hushes` says, if it has a leader. That
   hears of the task, and calls the user as it rests itself. One that is stuck, or that rests without a word, calls as ever.
 - One that its leader left unanswered, or that was asked longer than `questionPatience` ago, loses that mark but is `Hushed`:
   it shows as asking and calls nobody. `Agent.Calls` decides on notifications, in the service and in the UI.

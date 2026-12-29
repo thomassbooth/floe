@@ -45,7 +45,7 @@ func (s *jobService) reviews() {
 	// Its task's leader hears what comes of a review, so the rest of a reviewer calls
 	// nobody: not while floe runs its command, nor while it waits to see its finding put right.
 	for pane := range needed {
-		s.hush(pane)
+		s.questions.hush(pane)
 	}
 	for pane := range s.reviewers {
 		if !needed[pane] {
@@ -54,13 +54,6 @@ func (s *jobService) reviews() {
 		}
 	}
 	s.trees.discard(s.jobs.Scratches(), s.jobs.Discard)
-}
-
-// hush has the rest of the reviewer in a pane call nobody.
-func (s *jobService) hush(pane domain.PaneID) {
-	if sess, ok := s.server.SessionForPane(pane); ok && sess.HushDone(pane) {
-		s.questions.changed(sess.ID())
-	}
 }
 
 // openReviewer opens a window for the reviewer of a task. Nothing is to come of one that

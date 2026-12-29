@@ -425,9 +425,9 @@ func (js *Jobs) Shown(t Task, a Agent) Task {
 	return t
 }
 
-// InHand returns the tasks that agents were last handed and that are not over, one for each
+// inHand returns the tasks that agents were last handed and that are not over, one for each
 // agent. What an agent asks is about that one.
-func (js *Jobs) InHand() []Task {
+func (js *Jobs) inHand() []Task {
 	var out []Task
 	for _, t := range js.Tasks() {
 		if !t.Over() && t.Agent.Pane != 0 && js.handed[t.Agent.Pane] == t.ID {

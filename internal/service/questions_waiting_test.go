@@ -304,7 +304,7 @@ func TestAQuestionReadTooLateStaysWithTheUser(t *testing.T) {
 	calls := h.callsFor(2)
 	h.agents[2].says(observed.Asked{Request: "r1", Kind: agent.Input, Text: "Which format?"})
 	c.agentUntil(2, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
-	h.pass(c, questionGrace+time.Second)
+	h.pass(c, domain.QuestionGrace+time.Second)
 	c.agentUntil(2, asksUser)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
 	h.pass(c, time.Minute)
@@ -329,6 +329,6 @@ func TestAPermissionTakesNoTimeFromTheNextQuestion(t *testing.T) {
 	h.pass(c, time.Minute)
 	h.agents[2].says(observed.Settled{Request: "r0"}, observed.Settled{Request: "p"}, observed.Asked{Request: "r2", Kind: agent.Input, Text: "Two?"})
 	c.agentUntil(2, func(a domain.Agent) bool { return a.AsksLeader })
-	h.pass(c, questionGrace+time.Second)
+	h.pass(c, domain.QuestionGrace+time.Second)
 	c.agentUntil(2, asksUser)
 }

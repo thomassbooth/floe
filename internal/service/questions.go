@@ -12,17 +12,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-const (
-	// questionGrace is how long floe has to read what an agent asks, before that is the
-	// user's to answer in its window. A dialog takes a moment to show.
-	questionGrace = 2 * time.Second
-	// questionPatience is how long after it was asked a question can be with a leader, such
-	// as one that is at work, before the user can see that something is asked.
-	questionPatience = 10 * time.Minute
-	// questionTells is how often a leader is told that never begins a turn on it.
-	questionTells = 2
-)
-
 // questionService has what agents ask about their tasks go to the agents that lead them,
 // and says which of those still have to be told. Whose a question is follows anew from what
 // the windows show, in every round, so that none is lost with a leader.
@@ -47,31 +36,16 @@ type openQuestion struct {
 	// id is the Question's once floe has read it, and requests has what it answers.
 	id, requests string
 	task         domain.TaskID
-	leader       domain.PaneID
-	since        time.Time
-	whose        whose
+	// leader is whom it is with, or 0 if it is not with a leader.
+	leader domain.PaneID
+	since  time.Time
+	// unread is since when floe has yet to read it.
+	unread   time.Time
+	standing domain.Standing
 	// told is nil until the leader is told, and tell is set if it is to be told now.
 	told *toldQuestion
 	tell bool
-	// unread is since when floe has yet to read it, and late is set if that took too long.
-	unread time.Time
-	late   bool
-	// called is set once the user was called for it, and hushed if that was before it last
-	// came to be the user's.
-	called, hushed bool
 }
-
-type whose int
-
-const (
-	// nobodys is one that is not shown, or not on its own.
-	nobodys whose = iota
-	users
-	leaders
-	// leadersShown is still for the leader to answer, but shows as asking: the leader may
-	// have asked the user, or may not come to it for long.
-	leadersShown
-)
 
 // toldQuestion is what a leader knows of, as long as it is in the same conversation.
 type toldQuestion struct {
@@ -102,57 +76,47 @@ func (s *questionService) end(pane domain.PaneID, task domain.TaskID) {
 	s.ended[pane] = endedTask{task: task, turn: s.agents.turn(pane), at: s.now()}
 }
 
-// about returns the task that each agent's questions are about, if any: the one it works on,
-// or for the rest of its turn the one it has just said is over.
-func (s *questionService) about() map[domain.PaneID]domain.Task {
-	out := make(map[domain.PaneID]domain.Task)
-	for _, t := range s.jobs.InHand() {
-		if t.State != domain.TaskStuck {
-			out[t.Agent.Pane] = t
-		}
-	}
+// ending returns the tasks that agents have said are over in the turn that they are
+// still in, and forgets the others.
+func (s *questionService) ending() map[domain.PaneID]domain.TaskID {
+	out := make(map[domain.PaneID]domain.TaskID)
 	for pane, e := range s.ended {
 		w, ok := s.server.WindowOfPane(pane)
 		// Not every agent tells its turns apart.
-		if !ok || s.agents.turn(pane).id != e.turn.id || w.Agent.State == domain.AgentIdle && w.Agent.Since.After(e.at) {
-			if ok && s.agents.turn(pane).id == e.turn.id {
-				s.hush(pane, e.task)
-			}
-			delete(s.ended, pane)
+		same := ok && s.agents.turn(pane).id == e.turn.id
+		if same && (w.Agent.State != domain.AgentIdle || !w.Agent.Since.After(e.at)) {
+			out[pane] = e.task
 			continue
 		}
-		t, ok := s.jobs.Task(e.task)
-		if _, busy := out[pane]; ok && !busy && (t.State == domain.TaskDone || t.State == domain.TaskStuck) {
-			out[pane] = t
+		if same && s.jobs.Hushes(e.task, s.runs) {
+			s.hush(pane)
 		}
+		delete(s.ended, pane)
 	}
 	return out
 }
 
-// hush has an agent that has just come to rest call nobody if it is done with a task of which
-// its leader hears. One that is stuck still calls.
-func (s *questionService) hush(pane domain.PaneID, task domain.TaskID) {
-	t, ok := s.jobs.Task(task)
-	if !ok || t.State != domain.TaskDone && !t.Awaiting() {
-		return
-	}
-	leader, ok := s.server.WindowOfPane(s.jobs.AsksWhom(t).Pane)
-	if !ok || !s.agents.actual(leader).Agent.Active() {
-		return
-	}
+// runs reports whether an agent runs in a pane, whatever its window shows meanwhile.
+func (s *questionService) runs(pane domain.PaneID) bool {
+	w, ok := s.server.WindowOfPane(pane)
+	return ok && s.agents.actual(w).Agent.Active()
+}
+
+// hush has the rest of the agent in a pane call nobody.
+func (s *questionService) hush(pane domain.PaneID) {
 	if sess, ok := s.server.SessionForPane(pane); ok && sess.HushDone(pane) {
 		s.changed(sess.ID())
 	}
 }
 
-// route has each question be its leader's or the user's.
+// route has the domain decide whose each question is.
 func (s *questionService) route() {
 	for pane := range s.away {
 		if w, ok := s.server.WindowOfPane(pane); ok && w.Agent.Active() {
 			delete(s.away, pane)
 		}
 	}
-	about := s.about()
+	about := s.jobs.AskAbout(s.ending())
 	for pane := range about {
 		if s.open[pane] == nil {
 			s.open[pane] = &openQuestion{}
@@ -164,29 +128,67 @@ func (s *questionService) route() {
 		if ok && w.Agent.State == domain.AgentBlocked {
 			kind = s.agents.asked(pane)
 		}
-		if kind == askedUnsure {
-			q := s.open[pane]
-			q.whose, q.leader, q.unread = nobodys, 0, time.Time{}
-			s.mark(pane, q)
-			continue
-		}
-		q := s.current(pane, w.Agent.Question)
-		q.leader, q.task, q.tell = 0, 0, false
-		if t, ok := about[pane]; ok {
-			q.leader, q.task = s.jobs.AsksWhom(t).Pane, t.ID
-		}
-		now := users
-		if s.readInTime(q, kind) && q.leader != 0 {
-			now = s.with(q)
-		}
-		if now == users {
-			q.leader, q.tell = 0, false
-			if q.whose != users {
-				q.hushed, q.called = q.called, true
+		q := s.open[pane]
+		if kind != askedUnsure {
+			q = s.current(pane, w.Agent.Question)
+			q.leader, q.task = 0, 0
+			if t, ok := about[pane]; ok {
+				q.leader, q.task = s.jobs.AsksWhom(t).Pane, t.ID
 			}
 		}
-		q.whose = now
-		s.mark(pane, q)
+		switch {
+		case kind != askedUnread:
+			q.unread = time.Time{}
+		case q.unread.IsZero():
+			q.unread = s.now()
+		}
+		s.carryOut(pane, q, s.view(q, kind).Decide(s.now()))
+	}
+}
+
+// view sums up how it stands with a question.
+func (s *questionService) view(q *openQuestion, kind askedKind) domain.AskView {
+	v := domain.AskView{
+		Was: q.standing, Unsure: kind == askedUnsure, Since: q.since, UnreadSince: q.unread,
+		Leader: domain.LeaderView{Closed: true},
+	}
+	w, ok := s.server.WindowOfPane(q.leader)
+	if !ok {
+		return v
+	}
+	w = s.agents.actual(w)
+	v.Leader = domain.LeaderView{State: w.Agent.State, AbsentSince: s.away[q.leader], Failed: w.Agent.Failed}
+	if q.told != nil {
+		turn := s.agents.turn(q.leader)
+		v.Told = domain.ToldView{
+			Times: q.told.times, Another: q.told.leader != q.leader || !q.told.by.sameAgent(turn),
+			Began:   turn.id != q.told.by.id || w.Agent.Since.After(q.told.at),
+			StartBy: q.told.at.Add(startGrace), Rested: q.told.rested,
+		}
+	}
+	return v
+}
+
+func (s *questionService) carryOut(pane domain.PaneID, q *openQuestion, r domain.AskRuling) {
+	if _, counts := s.away[q.leader]; r.Absent && !counts {
+		s.away[q.leader] = s.now()
+	}
+	if r.Untold {
+		q.told = nil
+	}
+	if r.Rested {
+		q.told.rested = true
+	}
+	q.standing, q.tell = r.Standing, r.Tell
+	if r.Of == domain.AskedOfNobody || r.Of == domain.AskedOfUser {
+		q.leader = 0
+	}
+	if !r.LookAt.IsZero() {
+		s.wake(r.LookAt)
+	}
+	leader, hushed := r.Shows()
+	if sess, ok := s.server.SessionForPane(pane); ok && sess.AskLeader(pane, leader, hushed) {
+		s.changed(sess.ID())
 	}
 }
 
@@ -210,102 +212,6 @@ func (s *questionService) current(pane domain.PaneID, asks *domain.Question) *op
 		q.id = id
 	}
 	return q
-}
-
-func (s *questionService) mark(pane domain.PaneID, q *openQuestion) {
-	leader := q.whose == leaders
-	hushed := q.whose == leadersShown || q.whose == users && q.hushed
-	if sess, ok := s.server.SessionForPane(pane); ok && sess.AskLeader(pane, leader, hushed) {
-		s.changed(sess.ID())
-	}
-}
-
-// readInTime also is false for one that was read only once the user was called.
-func (s *questionService) readInTime(q *openQuestion, kind askedKind) bool {
-	if kind != askedUnread {
-		q.unread = time.Time{}
-		return !q.late
-	}
-	if q.unread.IsZero() {
-		q.unread = s.now()
-	}
-	until := q.unread.Add(questionGrace)
-	if s.now().Before(until) {
-		s.wake(until)
-	} else {
-		q.late = true
-	}
-	return !q.late
-}
-
-// with says whose a question is that has a leader, and whether that is to be told of it. A
-// leader that asks something itself can still come to it: the user is called for that.
-func (s *questionService) with(q *openQuestion) whose {
-	w, ok := s.server.WindowOfPane(q.leader)
-	if !ok {
-		return users
-	}
-	w = s.agents.actual(w)
-	if !w.Agent.Active() {
-		// A new conversation can take an agent away for a moment.
-		since, ok := s.away[q.leader]
-		if !ok {
-			since = s.now()
-			s.away[q.leader] = since
-		}
-		until := since.Add(domain.TaskGrace)
-		if !s.now().Before(until) {
-			return users
-		}
-		s.wake(until)
-		if q.whose != nobodys {
-			return q.whose
-		}
-		return leaders
-	}
-	turn := s.agents.turn(q.leader)
-	if q.told != nil && (q.told.leader != q.leader || !q.told.by.sameAgent(turn)) {
-		q.told = nil
-	}
-	if w.Agent.Failed {
-		if q.told != nil && !q.told.rested {
-			q.told = nil // it may not have taken it in
-		}
-		return users
-	}
-	if q.told == nil {
-		if w.Agent.State == domain.AgentQuiet {
-			return users // floe types nothing into it, as it may be asking something
-		}
-		q.tell = true
-		return s.patiently(q)
-	}
-	began := turn.id != q.told.by.id || w.Agent.Since.After(q.told.at)
-	grace := q.told.at.Add(startGrace)
-	switch {
-	case w.Agent.State == domain.AgentWorking || w.Agent.State == domain.AgentBlocked:
-		return s.patiently(q)
-	case began:
-		q.told.rested = true
-		return leadersShown
-	case s.now().Before(grace):
-		s.wake(grace)
-		return s.patiently(q)
-	case q.told.times < questionTells:
-		q.tell = true
-		return s.patiently(q)
-	}
-	// It never worked, so no rest of its own has called the user.
-	return users
-}
-
-func (s *questionService) patiently(q *openQuestion) whose {
-	until := q.since.Add(questionPatience)
-	if !s.now().Before(until) {
-		return leadersShown
-	}
-	s.wake(until)
-	return leaders
 }
 
 // any reports whether any question is with a leader.
