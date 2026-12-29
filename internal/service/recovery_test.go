@@ -1,7 +1,6 @@
 package service
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -145,15 +144,28 @@ func TestAnAgentThatWasQuitWhileItsJobWasPausedIsNotStartedAgain(t *testing.T) {
 	h.typedNothing(2, 0)
 }
 
-func TestATaskThatNeverGetsFurtherPausesItsJob(t *testing.T) {
+func TestATaskThatNeverGetsFurtherStopsAndTheRestOfItsJobGoesOn(t *testing.T) {
 	t.Parallel()
-	h, c := restarted(t, hadBefore, func(j *domain.Job) { j.Tasks[0].Revivals = 3 })
+	h, c := restarted(t, hadBefore, func(j *domain.Job) {
+		j.Tasks[0].Revivals = 3
+		docs := j.Tasks[1]
+		docs.ID, docs.Name, docs.After = 3, "docs", nil
+		j.Tasks = append(j.Tasks, docs)
+	})
 	h.shows(2, "c1")
-	eventually(t, func() bool { return c.must(domain.ListJobs{}).Jobs[0].Paused() })
-	if why := c.must(domain.ListJobs{}).Jobs[0].Why; !strings.Contains(why, `"api" back 3 times`) {
-		t.Errorf("it is %s", why)
-	}
+	eventually(t, func() bool { return c.task("api").State == domain.TaskStopped })
+	h.pass(c, 3*time.Second)
+	h.types(3, 1, "codex")
+	h.shows(3, "")
+	h.types(3, 2, `Your task "docs"`)
+	h.shows(1, "")
+	h.types(1, 1, "is for the user to decide")
+	h.pass(c, time.Second)
+	h.typedNothing(1, 1)
 	h.typedNothing(2, 0)
+	if j := c.must(domain.ListJobs{}).Jobs[0]; j.Paused() || c.task("button").State != domain.TaskWaiting {
+		t.Errorf("the job is %s, and what comes after the task %s", j.Status(), c.task("button").State)
+	}
 }
 
 func TestAStateIsSavedWithoutTheDelayOfOtherChanges(t *testing.T) {

@@ -63,8 +63,8 @@ func TestWhatIsDecidedAboutATaskThatARestartCutOff(t *testing.T) {
 		"it was started and never showed":      {is: recovering(AgentAnew), a: atPrompt, after: time.Minute + InterruptedGrace, want: ActStop, why: notStarted},
 		"it was started and rests":             {is: recovering(AgentAnew), a: resting(NotReturning), want: ActHandAgain},
 		"brought back twice":                   {task: []func(*Task){func(t *Task) { t.Revivals = 2 }}, a: resting(Returned), want: ActAgentBack},
-		"brought back too often":               {task: []func(*Task){func(t *Task) { t.Revivals = 3 }}, a: resting(Returned), want: ActPause},
-		"started again too often":              {task: []func(*Task){func(t *Task) { t.Revivals = 3 }}, a: atPrompt, after: shellGrace, want: ActPause},
+		"brought back too often":               {task: []func(*Task){func(t *Task) { t.Revivals = 3 }}, a: resting(Returned), want: ActStop, why: noFurther},
+		"started again too often":              {task: []func(*Task){func(t *Task) { t.Revivals = 3 }}, a: atPrompt, after: shellGrace, want: ActStop, why: noFurther},
 		"it cannot be brought back, too often": {task: []func(*Task){byHand, func(t *Task) { t.Revivals = 3 }}, a: atPrompt, want: ActStop, why: notBack},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -82,10 +82,6 @@ func TestWhatIsDecidedAboutATaskThatARestartCutOff(t *testing.T) {
 			case tc.want == ActLook:
 				if want := js.restored.Add(tc.lookIn); !act.At.Equal(want) {
 					t.Errorf("looks after %v, not %v", act.At.Sub(js.restored), tc.lookIn)
-				}
-			case tc.want == ActPause:
-				if !strings.Contains(act.Why, `"api" back 3 times`) {
-					t.Errorf("paused as %q", act.Why)
 				}
 			case act.Task != api.ID || act.Why != tc.why:
 				t.Errorf("got %+v", act)
@@ -192,17 +188,56 @@ func TestATaskGotFurtherOnceATurnOfItsAgentWentWell(t *testing.T) {
 	}
 }
 
-func TestATaskThatIsBroughtBackTooOftenPausesItsJob(t *testing.T) {
+func TestATaskThatIsBroughtBackTooOftenStopsAndTheUserDecides(t *testing.T) {
 	t.Parallel()
-	js, api := cutOff(t, func(t *Task) { t.Revivals = 3 })
-	act := decided(js, Worker, api, AgentView{State: AgentIdle, Return: Returned}, js.now)[0]
-	js.PauseFor(act.Task, act.Why, js.tick())
-	if j := js.List()[0]; j.Status() != "paused" || j.Why != act.Why {
-		t.Fatalf("it is %s: %s", j.Status(), j.Why)
+	tooOften := func(t *Task) { t.Revivals = 3 }
+	const ask = `Whether to give "api" again or to drop it is for the user to decide`
+	js, api := cutOff(t, tooOften)
+	back := AgentView{State: AgentIdle, Return: Returned}
+	act := decided(js, Worker, api, back, js.now)[0]
+	js.Stop(act.Task, act.Why, js.tick())
+	if j, got := js.List()[0], js.named("api"); j.Paused() || got.State != TaskStopped || got.Report != "floe brought it back 3 times after a restart, and it got no further" {
+		t.Fatalf("the job is %s, and the task %s: %s", j.Status(), got.State, got.Report)
 	}
-	js.idle()
+	if got := js.named("button"); got.State != TaskWaiting {
+		t.Errorf("what comes after it is %s", got.State)
+	}
+	if news := js.RestartNews(js.Recovered(lead.Pane)); !strings.Contains(news, ask) || strings.Contains(news, "Decide what becomes of") {
+		t.Errorf("its leader is told:\n%s", news)
+	}
+	// Told on its own, and after another restart, it says the same.
+	saved := js.List()
+	saved[0].Tasks[1].Recovery = NoRecovery // which is not saved
+	js.Restore(saved, js.tick())
+	news := js.News(lead.Pane)
+	if len(news) != 1 || !strings.Contains(js.Tidings(news, nil, nil, js.now), ask) {
+		t.Errorf("its leader is told %+v", news)
+	}
+
+	// Given again it is brought back as often as any other.
+	if again := js.give("api", api.Agent, ""); again.Revivals != 0 {
+		t.Errorf("it was brought back %d times already", again.Revivals)
+	}
+
+	// One that stopped for another reason is the leader's to give again.
+	js, api = cutOff(t, tooOften)
+	js.Stop(api.ID, notBack, js.tick())
+	if news := js.RestartNews(js.Recovered(lead.Pane)); strings.Contains(news, "for the user") || !strings.Contains(news, "Decide what becomes of what stopped") {
+		t.Errorf("its leader is told:\n%s", news)
+	}
+}
+
+// Only getting further or being given again sets it back.
+func TestResumingAJobDoesNotCountAsGettingFurther(t *testing.T) {
+	t.Parallel()
+	js, _ := working(t, Retry{Set: true})
+	js.at(js.named("api").ID).Revivals = 3
+	js.paused()
+	js.Restore(js.List(), js.tick())
 	js.resumed()
-	wants(t, decided(js, Worker, api, AgentView{State: AgentIdle, Return: Returned}, js.now), Action{Kind: ActAgentBack, Task: api.ID})
+	if got := js.named("api").Revivals; got != 3 {
+		t.Errorf("it was brought back %d times", got)
+	}
 }
 
 func TestNothingIsDoneAfterARestartForAJobThatWasPaused(t *testing.T) {

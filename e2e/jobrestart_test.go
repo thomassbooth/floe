@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,5 +207,50 @@ done
 	toldOnce(t, told, `Your task "api"`)
 	if n := strings.Count(told, "started\n"); n != 2 {
 		t.Errorf("agents were started %d times:\n%s", n, told)
+	}
+}
+
+// A task that floe brings back again and again may be what ends floe.
+func TestATaskThatRestartsKeepCuttingOffStopsAndItsJobIsNotPaused(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	worker := filepath.Join(dir, "worker")
+	writeProgram(t, worker, `echo started >> `+log+`
+"$FLOE_BIN" agent report idle --kind fake
+while IFS= read -r line; do
+	case "$line" in "[floe] "*) "$FLOE_BIN" agent report working --kind fake; echo "$line" >> `+log+` ;; esac
+done
+`)
+	o := options{w: 140, h: 40, state: t.TempDir(), runtime: runtimeDir(t)}
+	tm := launchWith(t, o)
+	tm.waitPrompts(1)
+	tm.applyIn(dir, jobFile(t, twoInOrder, "WORKER", worker))
+	waitSaved(t, o.state, 3)
+	jobs := filepath.Join(o.state, "floe", "jobs.json")
+	waitLines(t, jobs, `"state": "working"`)
+	for n := range 3 {
+		tm.killOutright(o.runtime)
+		tm = launchWith(t, o)
+		tm.waitPrompts(1)
+		waitLines(t, jobs, fmt.Sprintf(`"revivals": %d`, n+1))
+	}
+	tm.killOutright(o.runtime)
+
+	tm = launchWith(t, o)
+	tm.waitPrompts(1)
+	const why = "floe brought it back 3 times after a restart, and it got no further"
+	tm.expectExit(5, why, "job", "wait", "export", "--timeout", "19s")
+	tm.expectExit(5, why, "task", "wait", "api")
+	for _, args := range [][]string{{"task", "show", "api"}, {"job", "show", "export"}} {
+		if out := tm.mustFloe(args...); !strings.Contains(out, why) || strings.Contains(out, "paused") {
+			t.Errorf("%s:\n%s", args, out)
+		}
+	}
+	if out := tm.mustFloe("task", "list", "--json"); !strings.Contains(out, `"status": "stopped"`) || !strings.Contains(out, `"status": "waiting"`) {
+		t.Errorf("the tasks:\n%s", out)
+	}
+	if told := readFile(t, log); strings.Contains(told, `Your task "button"`) {
+		t.Errorf("what comes after it began:\n%s", told)
 	}
 }

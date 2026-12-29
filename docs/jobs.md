@@ -164,7 +164,7 @@ Once the job goes on, floe goes by how its tasks are then. No agent is held to h
 as long as the job was paused.
 
 Only you and the job's leader can pause or resume it. A job that is over cannot be paused. `floe job list`, `floe job
-show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by you, its leader or floe. It stays paused when floe
+show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by you or its leader. floe pauses none by itself. It stays paused when floe
 [restarts](#when-floe-restarts), and floe does nothing for it until you resume it.
 
 ### When floe restarts
@@ -186,9 +186,11 @@ its agents are started and work on. To stop a job, pause it or drop it first.
 
 An agent that is started again gets the environment of its window's shell, not what `floe job apply` was run with.
 
-If floe has brought a task back three times and it got no further, the next restart pauses the job and says so, as the task
-may be what brings floe down. It got further if a turn of its agent ended well since, or the agent said that it is done or
-stuck. `floe job resume` has it tried again.
+If floe has brought a task back three times and it got no further, the next restart stops that task, as it may be what brings
+floe down. `floe task show`, `floe job show` and `floe job wait` say why. The rest of the job goes on, and what comes after the task
+waits. It got further if a turn of its agent ended well since, or the agent said that it is done or stuck. Whether to give it
+again or drop it is for you to decide, and floe tells the job's leader to ask you. Given [again](scripting.md#jobs-and-tasks), it
+can be brought back three times more.
 
 Only a restart does this. An agent that exits while floe runs is not started again, as you may have quit it: its task stops.
 

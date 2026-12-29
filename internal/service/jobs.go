@@ -634,8 +634,6 @@ func (s *jobService) carryOut(a domain.Action) {
 		s.revived(a, t)
 	case domain.ActAgentBack, domain.ActTakeAnew:
 		s.revived(a, t)
-	case domain.ActPause:
-		s.jobs.PauseFor(t.ID, a.Why, s.now())
 	case domain.ActLeaderBack, domain.ActLoseLeader:
 		s.jobs.LeaderSought(a.Pane, a.Kind == domain.ActLeaderBack)
 	case domain.ActKeepReviewer:

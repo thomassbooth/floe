@@ -102,12 +102,18 @@ func (t Task) carryOn() string {
 		t.Name, failed, shellQuote(t.Name), endings)
 }
 
+// askTheUser is what the leader of a task that stopped as noFurther says is told.
+func (t Task) askTheUser() string {
+	return fmt.Sprintf("Whether to give %q again or to drop it is for the user to decide, as it may be what ends floe: ask them, and do not give it again by yourself.\n", t.Name)
+}
+
 // RestartNews is what floe types into the leader of these jobs about what it did after a
 // restart with the tasks that were cut off.
 func (js *Jobs) RestartNews(jobs []Job) string {
 	var b strings.Builder
 	b.WriteString("[floe] floe was restarted, which cut off agents at work for you. It has seen to that by itself.\n")
 	stopped := false
+	var ask strings.Builder
 	for _, j := range jobs {
 		if j.Name == "" {
 			b.WriteString("Of the tasks you gave:\n")
@@ -121,13 +127,22 @@ func (js *Jobs) RestartNews(jobs []Job) string {
 			case AgentAnew, BegunAgain:
 				fmt.Fprintf(&b, "- %q begins again, with a new agent in the same window and folder.\n", t.Name)
 			case GivenUp:
-				stopped = true
 				fmt.Fprintf(&b, "- %q stopped, and may not be done: %s.\n", t.Name, strings.TrimSuffix(t.Report, "."))
+				if t.noUse() {
+					ask.WriteString(t.askTheUser())
+				} else {
+					stopped = true
+				}
 			}
 		}
 	}
+	b.WriteString(ask.String())
 	if stopped {
-		b.WriteString("Decide what becomes of what stopped: floe task give has another agent do it, under the same name. ")
+		which := "what stopped"
+		if ask.Len() > 0 {
+			which = "what else stopped"
+		}
+		b.WriteString("Decide what becomes of " + which + ": floe task give has another agent do it, under the same name. ")
 	}
 	b.WriteString("floe tells you of the others as ever, so there is nothing to do for them.")
 	return b.String()
@@ -346,6 +361,9 @@ func (j *Job) tidings(t Task) string {
 		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t), strings.TrimSuffix(t.Report, "."))
 		if t.Failure.Failed() {
 			b.WriteString(t.Failure.printed())
+		}
+		if t.noUse() {
+			b.WriteString(t.askTheUser())
 		}
 	}
 	return b.String()

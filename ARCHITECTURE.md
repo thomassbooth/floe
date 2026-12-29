@@ -1281,7 +1281,8 @@ actor it goes through the agents that something may have to be decided about, ea
 - `Task.Recovery` moves on with each step (`Jobs.Revived`, `Jobs.told`), which is what keeps it from being taken twice. It is not
   saved: another restart cuts the task off again.
 - `Task.Revivals` counts how often a task was brought back, and is saved. A turn that went well, a new state by the agent's word, or
-  resuming the job sets it back. At `maxRevivals` the job is paused instead, or a task that crashes floe would do so for ever.
+  giving the task again sets it back. At `maxRevivals` the task stops instead (`noFurther`), or one that crashes floe would do so for ever.
+  Its leader is told to ask the user what becomes of it (`Task.askTheUser`). Nothing enforces that, and floe never pauses a job by itself.
 - Only `Restore` marks a task `CutOff`. `jobService.noteAgents` notes that an agent showed in its window since
   (`Jobs.AgentSeen`), also while its job is paused. So an agent that exits while floe runs is not started again.
 - `Jobs.LostLeaders` are the leaders that have yet to show. One that does not within `InterruptedGrace` loses its jobs as if its

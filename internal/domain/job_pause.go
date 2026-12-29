@@ -96,8 +96,6 @@ func (j *Job) resume(now time.Time) {
 	for i := range j.Tasks {
 		later(&j.Tasks[i].ReviewBegan)
 		later(&j.Tasks[i].Round.Since)
-		// Whoever has it go on wants it tried again.
-		j.Tasks[i].Revivals = 0
 	}
 	j.State, j.Why, j.Since = JobRunning, "", now
 }

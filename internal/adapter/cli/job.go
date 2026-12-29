@@ -539,6 +539,11 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 		}
 		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
 	}
+	for _, t := range j.Tasks {
+		if t.State == domain.TaskStopped {
+			fmt.Fprintf(w, "\nWhy %q stopped:\n%s\n", t.Name, t.Report)
+		}
+	}
 	if len(j.Tasks) == 0 {
 		return nil
 	}

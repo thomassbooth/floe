@@ -213,7 +213,8 @@ job's when they want to see it. `--lead` makes you the leader: you hear how they
   the user paused it, leave it to them to resume it.
 - A job carries on by itself when floe restarts, and `floe kill-server` does not end it: to stop one, pause or drop it.
   floe tells you once which tasks carried on, which began again with a new agent and which stopped. Give again
-  only those that stopped.
+  only those that stopped. If floe says that it brought a task back 3 times and it got no further, the task may be what ends
+  floe: ask the user whether to give it again or drop it, and do not give it again by yourself.
 - If a task is stuck, help its agent with `floe agent prompt main:4 "..."`, or ask
   the user. If you give it again, drop it or apply the job's file for it, floe keeps that in the
   job's receipt, with why the task was stuck, as something that you decided in place of the user. Stopped means it may not be done: look with `floe agent read main:4`, then

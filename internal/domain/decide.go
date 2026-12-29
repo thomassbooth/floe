@@ -166,8 +166,6 @@ const (
 	ActStartAgent
 	ActTakeAnew
 	ActHandAgain
-	// ActPause is to pause the job of the task, and says Why.
-	ActPause
 	// ActLeaderBack is that an agent shows in the window of a leader again, in Pane, and
 	// ActLoseLeader that none will.
 	ActLeaderBack

@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	// maxRevivals is how often a task is brought back without getting further before its
-	// job is paused.
+	// maxRevivals is how often a task is brought back without getting further before it
+	// stops.
 	maxRevivals = 3
 	// shellGrace is how long the shell of a window that was opened again has to read lines,
 	// so that a command typed into it shows once.
@@ -21,6 +21,9 @@ const (
 	notStarted = "floe was restarted and started its agent again, but no agent showed in its window"
 	notItsOwn  = "floe was restarted, and another agent or conversation is in its agent's window"
 )
+
+// noFurther is why a task stopped that floe brought back too often.
+var noFurther = fmt.Sprintf("floe brought it back %d times after a restart, and it got no further", maxRevivals)
 
 // Return is what became after a restart of the conversation that the agent in a window had
 // before it.
@@ -94,10 +97,14 @@ func (t Task) startLine() string {
 // revive is an action that brings the task back, unless that was done too often.
 func (t Task) revive(kind ActionKind) Action {
 	if t.Revivals >= maxRevivals {
-		return Action{Kind: ActPause, Task: t.ID, Why: fmt.Sprintf("paused by floe, as it brought the task %q back %d times after a restart, and it got no further", t.Name, t.Revivals)}
+		return t.stopping(noFurther)
 	}
 	return Action{Kind: kind, Task: t.ID}
 }
+
+// noUse reports whether the task stopped as bringing it back got it no further, which goes by
+// its report as that is saved.
+func (t Task) noUse() bool { return t.State == TaskStopped && strings.HasPrefix(t.Report, noFurther) }
 
 // recover brings back a task that its agent worked on when floe ended.
 func (t Task) recover(a AgentView, restored, resumed, now time.Time) []Action {
@@ -189,13 +196,6 @@ func (js *Jobs) told(m Message) {
 	}
 	if t.Recovery = CarriedOn; m.Kind == ActHandAgain {
 		t.Recovery = BegunAgain
-	}
-}
-
-// PauseFor pauses the job of a task on floe's own account, and says why.
-func (js *Jobs) PauseFor(id TaskID, why string, now time.Time) {
-	if j, _ := js.find(id); j != nil && !j.Paused() {
-		j.pause(why, js, now)
 	}
 }
 
