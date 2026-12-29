@@ -233,10 +233,12 @@ type options struct {
 // on a busy Mac one that is quick gets there before its shell has put it in
 // front. Each time is noted in stops. That comes too late for an stty with
 // more after it on its line, which the shell goes on to, so stty is never
-// stopped for it: see unstopped.
+// stopped for it: see unstopped. Nor does it help cat, whose read then fails, so
+// cat starts only once it is in front.
 func shellProfile() string {
 	return "PS1='$ '\nPROMPT_COMMAND='case $(jobs) in *\"Stopped(SIGTT\"*) echo >> \"" + stops + "\"; fg > /dev/null ;; esac'\n" +
-		"stty() { ( " + unstopped + "; command stty \"$@\" ); }\n"
+		"stty() { ( " + unstopped + "; command stty \"$@\" ); }\n" +
+		"cat() { /bin/sh -c 'until case $(ps -o stat= -p $$) in *+*) ;; *) false ;; esac; do sleep 0.01; done; exec cat \"$@\"' cat \"$@\"; }\n"
 }
 
 // unstopped has a shell and what it starts set the terminal even while they
