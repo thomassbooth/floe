@@ -352,10 +352,15 @@ func jobHeading(m Model, j jobAt, width int) string {
 	}
 	done, how := fmt.Sprintf("%d of %d done", j.Done(), len(j.Tasks)), base
 	switch {
-	case j.Checking():
-		done = "checking"
 	case j.FailedCheck():
 		done, how = "check failed", base.Foreground(m.theme.Error)
+	case j.Paused():
+		// The reason names the state too, but the name of the job goes first.
+		if done = "paused"; lipgloss.Width(name)+lipgloss.Width(j.Why)+3 <= width {
+			done = j.Why
+		}
+	case j.Checking():
+		done = "checking"
 	}
 	room := width - lipgloss.Width(done) - 3
 	return base.Render(" ") + base.Bold(true).Render(pad(shorten(name, room), room)) + how.Render(" "+done+" ")
@@ -439,6 +444,8 @@ func (m Model) taskProgress(t taskAt) string {
 		return "waiting"
 	case t.State == domain.TaskDone:
 		return "took " + took(t.Since.Sub(t.Begun))
+	case t.Retrying() && t.job.Paused():
+		return "retrying once resumed"
 	case t.Retrying():
 		return retryingIn(t.RetryAt, now)
 	case t.State == domain.TaskWorking:
@@ -511,6 +518,9 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 			}
 			head = "Waits until " + t.after() + is
 		}
+	case t.Retrying() && t.job.Paused():
+		head = name + " is retrying once resumed"
+		add(ground, "Its turn failed: "+t.TurnFailure)
 	case t.Retrying():
 		head = name + " is " + retryingIn(t.RetryAt, m.now().Add(t.on.clockAhead))
 		add(ground, "Its turn failed: "+t.TurnFailure)
@@ -536,6 +546,9 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 			add(ground.Foreground(th.Error), "T"+c.Called()[1:]+" of "+t.job.Title()+" failed, "+c.Failure.How+": "+oneLine(c.Check))
 			add(ground, c.Failure.Output)
 		}
+	}
+	if t.job.Paused() {
+		add(ground.Foreground(th.Warn), "The job is "+t.job.Why+": "+t.job.PausedHelp()+".")
 	}
 	add(ground, "Its task: "+t.Prompt)
 	var rest []string

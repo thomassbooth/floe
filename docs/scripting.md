@@ -215,7 +215,7 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
 
 This works with any agent that can run a command and that floe sees come to
 rest. `list` and `show` take `--json`. `wait` exits with 4 if the task is stuck or asks you as its leader, 5
-if it stopped and 3 if it was dropped.
+if it stopped or its job is paused, and 3 if it was dropped.
 
 With a [job file](jobs.md) you say it all at once: the goal, the tasks, what comes after
 what and which agents do them. floe opens the agents and hands out the tasks:
@@ -240,11 +240,13 @@ floe job show export               # its goal, its leader, what it has taken, it
 floe job proof export              # in short, how much of it floe saw itself, to show when it is over
 floe job output export tests       # all that the check of a criterion printed when it last ran
 floe job wait export               # until all of it is done, and print the reports
+floe job pause export              # hand out, check and review nothing until it is resumed
+floe job resume export             # go on, from how its tasks are by now
 floe job drop export               # forget it and its tasks
 ```
 
 `wait` ends as soon as a task is stuck or has stopped, with the same exit codes, and with 5 if the job's
-own check failed. With `--json`, `check_failure` has how a check failed and the end of its output, or with `scope` set the paths that a task
+own check failed or the job is [paused](jobs.md#pausing-a-job). With `--json`, a paused job has the `status` `paused`, by whom as `paused` and since when as `paused_since`. `check_failure` has how a check failed and the end of its output, or with `scope` set the paths that a task
 [may not change](jobs.md#what-a-task-may-change) and did. `frozen` and `touches` are what the file says of those, `base` the commit that a task began from, and `first` the one that the work in its worktree began from, if a task was there before it: what is frozen is told against that. `tip` is the commit that the branch of a task was at when floe found it done, which it keeps for a task that comes after: what that one [merges of it](jobs.md#what-a-task-may-change) is not charged to it. `cost` is what a job with a name [has taken so far](jobs.md#what-a-job-has-taken): `planned_tasks` that it began with, the `tasks` it has now, those `dropped`, the `agents` it opened or took in, how often a task was `given_again`, and for how many `seconds` it has run. `decisions` are what the job has as [settled](jobs.md#decisions), and `set_by` says who last set its `criteria`, what is `frozen` and its `decisions`, each `user` or `agent`: [only you](jobs.md#what-only-you-can-change) can change those. floe goes by the window that a command is run from: `user` is whatever was applied from a window without an agent, or from outside floe. `criteria` has each of a job's
 [criteria](jobs.md#criteria) with its `status`: `passed`, `failed`, `running`, `not run` or `no check`. If a job
 has a goal, each agent is told it along with its task.

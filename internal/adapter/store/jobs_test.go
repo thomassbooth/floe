@@ -62,7 +62,8 @@ func TestJobsRoundTrip(t *testing.T) {
 					// Its window has closed, and its number may be another's by now.
 					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
 			}},
-		{ID: 4, Name: "unplanned"},
+		{ID: 4, Name: "unplanned", State: domain.JobPaused, Why: "paused by its leader", Since: at},
+		{ID: 5, Name: "resumed", Since: at},
 	}
 	if err := f.Save(want); err != nil {
 		t.Fatal(err)
@@ -109,6 +110,28 @@ func TestJobsOfFloe027StillLoad(t *testing.T) {
 	js.Restore(got, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
 	if fate := js.List()[0].Tasks[0].Reviews.Findings[0].Fate; fate.How != domain.PassedLater || fate.Commit != "c2" {
 		t.Errorf("the finding came to %+v", fate)
+	}
+}
+
+// TestJobsFromBeforeOneCouldBePausedRun has a file as v0.28.0 wrote it.
+func TestJobsFromBeforeOneCouldBePausedRun(t *testing.T) {
+	f := NewJobs(filepath.Join(t.TempDir(), "sessions.json"))
+	const file = `{"version":3,"jobs":[
+{"id":1,"name":"export","goal":"CSV","leader":{"name":"export","session":"work","window":1},"criteria":[{"check":"make test"}],"told":false,"dir":"/src","set_by":{"criteria":"user"},
+"begun":"2026-01-01T00:00:00Z","planned":1,"crew":[{"name":"api","session":"work","window":2}],
+"tasks":[{"id":1,"name":"api","prompt":"build it","state":"working","agent":{"name":"api","session":"work","window":2},"since":"2026-01-01T00:00:00Z","given":"2026-01-01T00:00:00Z","begun":"2026-01-01T00:00:00Z","command":["codex"],"dir":"/src"}]},
+{"id":2,"told":false,"tasks":[{"id":2,"name":"docs","prompt":"say how","state":"done","agent":{"name":"docs"},"since":"2026-01-01T00:00:00Z","report":"ok"}]}]}`
+	if err := os.WriteFile(f.path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Load()
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for _, j := range got {
+		if j.State != domain.JobRunning || j.Paused() || j.Why != "" || !j.Since.IsZero() {
+			t.Errorf("the job %q is %v, %q", j.Title(), j.State, j.Why)
+		}
 	}
 }
 

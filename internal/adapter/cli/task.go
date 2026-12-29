@@ -91,8 +91,8 @@ Commands:
   wait TASK [--timeout D]
         wait until a task is done and print its report. Exits with 4 if it
         is stuck, or an agent that you lead asks you something, and 5 if
-        it stopped, with why or the question on stderr, and with 3 if it
-        was dropped
+        it stopped or its job is paused, with why or the question on
+        stderr, and with 3 if it was dropped
   drop TASK
         forget a task. Its agent is not told, and goes on if it had begun
   help  show this help
@@ -183,6 +183,11 @@ func (a *App) giveTask(called string, args []string) error {
 		fmt.Println(t.Name)
 		if jobs, err := conn.jobs(); err == nil {
 			fmt.Fprint(os.Stderr, heldText(t, domain.ScopeIn(t, jobs)))
+			for _, j := range jobs {
+				if j.ID == t.Job && j.Paused() {
+					fmt.Fprintf(os.Stderr, "floe: the task %q waits, as its job is %s: %s\n", t.Name, j.Why, j.PausedHelp())
+				}
+			}
 		}
 		return nil
 	})
@@ -221,6 +226,9 @@ func oneTask(r domain.Result) (domain.Task, error) {
 	return *r.Task, nil
 }
 
+// ofPausedJob reports whether a result is about a task whose job is paused.
+func ofPausedJob(r domain.Result) bool { return len(r.Jobs) == 1 && r.Jobs[0].Paused() }
+
 func (a *App) endTask(called string, state domain.TaskState, args []string) error {
 	flags := newFlags(called + " " + state.String())
 	name := flags.String(called, "", "the one meant, if not the one last given")
@@ -243,9 +251,14 @@ func (a *App) endTask(called string, state domain.TaskState, args []string) erro
 		if from == 0 {
 			return fmt.Errorf("%s only works inside a floe window (%s is not set)", flags.Name(), PaneEnv)
 		}
-		t, err := conn.task(domain.EndTask{From: from, Name: *name, State: state, Report: rest[0]})
+		r := Request(conn.client, domain.EndTask{From: from, Name: *name, State: state, Report: rest[0]})
+		t, err := oneTask(r)
 		if err != nil {
 			return err
+		}
+		if t.Awaiting() && ofPausedJob(r) {
+			fmt.Printf("The job of the %s %q is paused, so floe keeps what you said and looks at the %s once the job goes on. End your turn: if it is not done then, floe tells you here.\n", called, t.Name, called)
+			return nil
 		}
 		if t.State == domain.TaskChecking && t.Scoping && len(t.Review) > 0 {
 			then := ""
@@ -328,10 +341,13 @@ func (a *App) review(name string, v domain.Verdict) error {
 		if from == 0 {
 			return fmt.Errorf("%s only works inside a floe window (%s is not set)", name, PaneEnv)
 		}
-		t, err := conn.task(domain.ReviewTask{From: from, Verdict: v})
+		r := Request(conn.client, domain.ReviewTask{From: from, Verdict: v})
+		t, err := oneTask(r)
 		switch {
 		case err != nil:
 			return fmt.Errorf("%s: %w", name, err)
+		case !v.Pass && ofPausedJob(r):
+			fmt.Printf("The job of the task %q is paused, so floe keeps your finding and runs its command once the job goes on. End your turn, and leave this window open: floe tells you here what comes of it.\n", t.Name)
 		case v.Pass:
 			fmt.Printf("The task %q passed its review. floe closes this window now.\n", t.Name)
 		default:
@@ -713,6 +729,9 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if t.job.Name != "" {
 		fmt.Fprintf(&b, "Job: %s\n", t.job.Name)
 	}
+	if t.job.Paused() {
+		fmt.Fprintf(&b, "Its job is %s: %s\n", t.job.Why, t.job.PausedHelp())
+	}
 	if t.job.Name == "" {
 		fmt.Fprintf(&b, "Given by: %s\n", nameOrYou(t.job.Leader))
 	} else if !t.job.Leader.IsUser() {
@@ -824,6 +843,9 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 		}
 		if err := unfinished(called, t); err != nil {
 			return err
+		}
+		if !t.Ended() && ofPausedJob(r) {
+			return pausedError(r.Jobs[0], nil)
 		}
 		fmt.Println(t.Report)
 		return nil

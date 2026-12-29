@@ -91,7 +91,12 @@ type (
 		Name string `json:"name,omitempty"`
 		Goal string `json:"goal,omitempty"`
 		// Leader is missing for a job without one.
-		Leader   *fileParty      `json:"leader,omitempty"`
+		Leader *fileParty `json:"leader,omitempty"`
+		// State is "paused", for the reason Paused, or missing for a job that runs, as it is in
+		// files from before a job could be paused. Since is when it was last paused or resumed.
+		State    string          `json:"state,omitempty"`
+		Paused   string          `json:"paused,omitempty"`
+		Since    time.Time       `json:"since,omitzero"`
 		Criteria []fileCriterion `json:"criteria,omitempty"`
 		// Check, CheckState and Failure are only read, from version 2.
 		Check      string       `json:"check,omitempty"`
@@ -352,6 +357,8 @@ var reviewOutcomes = map[domain.ReviewOutcome]string{
 var settlings = map[domain.Settling]string{
 	domain.PassedLater: "passed later", domain.PassedAsItWas: "passed as it was", domain.NeverPassed: "never passed",
 }
+
+var jobStates = map[domain.JobState]string{domain.JobPaused: "paused"}
 
 var decisions = map[domain.Decision]string{
 	domain.GaveAgain: "gave again", domain.DroppedIt: "dropped", domain.AppliedFile: "applied",
@@ -622,7 +629,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 		jobs[i] = domain.Job{
 			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
 			Told: j.Told == nil || *j.Told, Frozen: j.Frozen, Decisions: j.Decisions, AnswersLost: j.AnswersLost, DroppedLost: j.DroppedLost,
-			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven,
+			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven, Since: j.Since, Why: j.Paused,
 		}
 		for _, p := range j.Crew {
 			jobs[i].Crew = append(jobs[i].Crew, p.domain())
@@ -646,6 +653,9 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 			jobs[i].Answers = append(jobs[i].Answers, answered)
 		}
 		var err error
+		if jobs[i].State, err = named(jobStates, j.State, "state of a job"); err != nil {
+			return nil, err
+		}
 		if jobs[i].Authors, err = j.SetBy.domain(); err != nil {
 			return nil, err
 		}
@@ -685,7 +695,7 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 		d.Jobs[i] = fileJob{
 			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
 			Told: &jobs[i].Told, Frozen: j.Frozen, Decisions: j.Decisions, SetBy: toFileAuthors(j.Authors), AnswersLost: j.AnswersLost, DroppedLost: j.DroppedLost,
-			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven,
+			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven, Since: j.Since, State: jobStates[j.State], Paused: j.Why,
 		}
 		for _, p := range j.Crew {
 			d.Jobs[i].Crew = append(d.Jobs[i].Crew, toFileParty(p))

@@ -51,11 +51,22 @@ Commands:
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
         the root of the project: edit and apply that to change the job. If
         that file is there and differs, nothing is applied
+  pause JOB
+        have floe hand out, check and review nothing for a job, and tell its
+        leader and its agents nothing, until floe job resume. An agent in the
+        middle of a turn ends it, and what it then says with floe task done or
+        floe task stuck is kept. A check or review that runs is ended, and
+        begins anew once the job goes on. Tasks can be added meanwhile, and
+        wait. The job stays paused when floe restarts. Only you and its
+        leader can pause or resume a job, and not one that is over
+  resume JOB
+        have a paused job go on, from how its tasks are by now
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one. It is checking
         while the job's check runs, failed if that did not pass, and retrying
         while floe waits to have the agent of a task go on after a failed turn.
+        One that is paused says by whom.
         While floe checks a task or has it reviewed, its agent shows as at
         work everywhere
   show JOB [--json]
@@ -108,7 +119,8 @@ Commands:
   wait JOB [--timeout D]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
-        or an agent that you lead asks you something, with 4, or a task has stopped or the job's check failed, with 5, with why on
+        or an agent that you lead asks you something, with 4, or a task has
+        stopped, the job's check failed or the job is paused, with 5, with why on
         stderr, and with 3 if the job was dropped. Give such a task again
         under the same name, or drop it, to wait for the rest
   drop JOB
@@ -200,6 +212,16 @@ func (a *App) runJob(args []string) error {
 				return domain.ShowJob{Name: name, Wait: true, From: from}
 			})
 		},
+		"pause": func(args []string) error {
+			return a.switchJob("pause", args, func(name string, from domain.PaneID) domain.Command {
+				return domain.PauseJob{Name: name, From: from}
+			})
+		},
+		"resume": func(args []string) error {
+			return a.switchJob("resume", args, func(name string, from domain.PaneID) domain.Command {
+				return domain.ResumeJob{Name: name, From: from}
+			})
+		},
 		"drop": func(args []string) error {
 			return a.drop("job", args, func(name string, from domain.PaneID) domain.Command {
 				return domain.DropJob{Name: name, From: from}
@@ -213,6 +235,10 @@ type jobJSON struct {
 	Name   string `json:"name"`
 	Goal   string `json:"goal,omitempty"`
 	Status string `json:"status"`
+	// Paused is why the job is paused, and PausedSince since when. Both are missing for one
+	// that is not.
+	Paused      string     `json:"paused,omitempty"`
+	PausedSince *time.Time `json:"paused_since,omitempty"`
 	// Check and Dir are of a job from a file, and CheckFailure is missing unless the
 	// check failed when it last ran. Check is that of a job that names no criteria.
 	Check        string          `json:"check,omitempty"`
@@ -348,6 +374,9 @@ func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
 		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
 	}
+	if j.Paused() {
+		out.Paused, out.PausedSince = j.Why, &j.Since
+	}
 	if j.Authors != (domain.Authors{}) {
 		out.SetBy = &setByJSON{Criteria: j.Authors.Criteria.String(), Frozen: j.Authors.Frozen.String(), Decisions: j.Authors.Decisions.String()}
 	}
@@ -416,9 +445,39 @@ func printJobs(w io.Writer, jobs []domain.Job, now time.Time) error {
 	fmt.Fprintln(tw, "JOB\tLEADER\tTARGET\tDONE\tSTATUS\tGOAL")
 	for _, j := range jobs {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%d of %d\t%s\t%s\n", j.Title(), orDash(j.Leader.Name), orDash(j.Leader.Target()),
-			j.Done(), len(j.Tasks), statusAt(j.Status(), j.RetryAt(), now), orDash(strings.Join(strings.Fields(j.Goal), " ")))
+			j.Done(), len(j.Tasks), jobStatus(j, now), orDash(strings.Join(strings.Fields(j.Goal), " ")))
 	}
 	return tw.Flush()
+}
+
+// jobStatus is the status of a job, with why if it is paused.
+func jobStatus(j domain.Job, now time.Time) string {
+	switch status := statusAt(j.Status(), j.RetryAt(), now); {
+	case !j.Paused():
+		return status
+	case j.Over():
+		return status + ", " + j.Why
+	}
+	return j.Why
+}
+
+// switchJob pauses or resumes a job, as called says.
+func (a *App) switchJob(called string, args []string, command func(name string, from domain.PaneID) domain.Command) error {
+	flags := newFlags("job " + called)
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return err
+	}
+	if err := wantArgs(flags, rest, 1, 1, "a JOB"); err != nil {
+		return err
+	}
+	return a.withServer(func(conn *serverConn) error {
+		from, err := conn.own()
+		if err != nil {
+			return err
+		}
+		return Request(conn.client, command(rest[0], from)).Err
+	})
 }
 
 func (a *App) showJob(args []string) error {
@@ -455,12 +514,15 @@ func (a *App) showJob(args []string) error {
 }
 
 func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
-	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), statusAt(j.Status(), j.RetryAt(), now), j.Done(), len(j.Tasks))
+	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), jobStatus(j, now), j.Done(), len(j.Tasks))
 	leader := orDash(j.Leader.Name)
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
+	if j.Paused() {
+		fmt.Fprintf(w, "Paused for %s: %s\n", ago(now.Sub(j.Since)), j.PausedHelp())
+	}
 	if c := j.Cost(now); c.Counted() {
 		fmt.Fprintf(w, "So far: %s\n", c)
 	}
@@ -486,12 +548,15 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 // printHeld prints what a job is held to and how far it is, for whoever applied it. Its
 // receipt is longer, and what floe job show prints.
 func printHeld(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
-	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), statusAt(j.Status(), j.RetryAt(), now), j.Done(), len(j.Tasks))
+	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), jobStatus(j, now), j.Done(), len(j.Tasks))
 	leader := orDash(j.Leader.Name)
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"
 	}
 	fmt.Fprintf(w, "Leader: %s\n", leader)
+	if j.Paused() {
+		fmt.Fprintf(w, "Paused for %s: %s\n", ago(now.Sub(j.Since)), j.PausedHelp())
+	}
 	if c := j.Cost(now); c.Counted() {
 		fmt.Fprintf(w, "So far: %s\n", c)
 	}
@@ -583,8 +648,8 @@ func decisionsText(title string, j domain.Job) string {
 }
 
 // jobOutcome prints the reports of a job's tasks, and returns why the first that is
-// stuck or stopped is not done. The rest of those it prints too, as whoever waited is
-// not told of them again. If all are done, it is how the job's check failed.
+// stuck or stopped is not done, or that the job is paused. The rest of those it prints too,
+// as whoever waited is not told of them again. If all are done, it is how the job's check failed.
 func jobOutcome(w io.Writer, j domain.Job) error {
 	var first error
 	for _, t := range j.Tasks {
@@ -596,8 +661,21 @@ func jobOutcome(w io.Writer, j domain.Job) error {
 			fmt.Fprintf(w, "%s: %s\n%s\n\n", t.Name, t.State, t.Report)
 		}
 	}
+	if j.Paused() && !j.Over() {
+		return pausedError(j, first)
+	}
 	if first == nil && j.FailedCheck() {
 		return &exitError{code: exitFailed, err: errors.New(strings.TrimRight(j.CheckReport(), "\n"))}
 	}
 	return first
+}
+
+// pausedError ends the wait for a job that is paused, or for a task of it. also is what
+// else keeps it from being done, or nil.
+func pausedError(j domain.Job, also error) error {
+	text := fmt.Sprintf("the job %q is %s, and %s", j.Title(), j.Why, j.PausedHelp())
+	if also != nil {
+		text += "\nAlso, " + also.Error()
+	}
+	return &exitError{code: exitFailed, err: errors.New(text)}
 }

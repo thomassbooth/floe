@@ -167,10 +167,11 @@ type Action struct {
 	Failure TurnFailure
 }
 
-// AtWork returns the agents that are at work on tasks, or stuck with one, by the age of the tasks.
+// AtWork returns the agents that are at work on tasks, or stuck with one, by the age of the
+// tasks. Here, as in InReview and ToSpeakTo, those of a paused job are left out.
 func (js *Jobs) AtWork() []Matter {
 	var out []Matter
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		switch t := o.task; t.State {
 		case TaskWorking:
 			out = append(out, Matter{Role: Worker, Pane: t.Agent.Pane, Task: t.ID})
@@ -184,7 +185,7 @@ func (js *Jobs) AtWork() []Matter {
 // InReview returns the agents that review tasks, or are to.
 func (js *Jobs) InReview() []Matter {
 	var out []Matter
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		t := o.task
 		if t.State != TaskReviewing {
 			continue
@@ -209,7 +210,7 @@ func (js *Jobs) ToSpeakTo(asked func(leader PaneID) bool) []Matter {
 			out = append(out, m)
 		}
 	}
-	for _, o := range js.ordered() {
+	for _, o := range js.running() {
 		t := o.task
 		if !t.Heard && t.Ended() {
 			tell(o.job.Leader.Pane)
@@ -219,7 +220,7 @@ func (js *Jobs) ToSpeakTo(asked func(leader PaneID) bool) []Matter {
 		}
 	}
 	for _, j := range js.jobs {
-		if j.untold() || asked(j.Leader.Pane) {
+		if !j.Paused() && (j.untold() || asked(j.Leader.Pane)) {
 			tell(j.Leader.Pane)
 		}
 	}
@@ -246,7 +247,7 @@ func (js *Jobs) Decide(m Matter, a AgentView, now time.Time) []Action {
 	switch {
 	case !ok:
 	case m.Role == Worker && t.State == TaskWorking:
-		return t.mind(a, js.restored, now)
+		return t.mind(a, js.restored, js.jobOf(t).Since, now)
 	case m.Role == StuckWorker && t.State == TaskStuck:
 		return t.watchHelp(a)
 	case t.State != TaskReviewing:
@@ -257,6 +258,8 @@ func (js *Jobs) Decide(m Matter, a AgentView, now time.Time) []Action {
 	}
 	return nil
 }
+
+func latest(times ...time.Time) time.Time { return slices.MaxFunc(times, time.Time.Compare) }
 
 func look(at time.Time) []Action { return []Action{{Kind: ActLook, At: at}} }
 
@@ -293,15 +296,14 @@ func (t Task) hand(a AgentView, now time.Time) []Action {
 }
 
 // mind follows the agent that works on the task. restored is when floe took its jobs over
-// from an earlier run, or zero.
-func (t Task) mind(a AgentView, restored, now time.Time) []Action {
+// from an earlier run, and resumed when the task's job last went on, or zero: what its agent
+// did not do while that was paused is not held against it.
+func (t Task) mind(a AgentView, restored, resumed, now time.Time) []Action {
 	if a.State == AgentNone {
 		// A new conversation can take an agent away for a moment.
-		at := a.AbsentSince.Add(TaskGrace)
+		at := latest(a.AbsentSince, resumed).Add(TaskGrace)
 		// After a restart its conversation has yet to be brought back.
-		if back := restored.Add(InterruptedGrace); back.After(at) {
-			at = back
-		}
+		at = latest(at, restored.Add(InterruptedGrace))
 		if now.Before(at) {
 			return look(at)
 		}
@@ -324,11 +326,11 @@ func (t Task) mind(a AgentView, restored, now time.Time) []Action {
 	if a.State != AgentIdle || a.Typing {
 		return acts
 	}
-	return append(acts, t.mindRest(a, now)...)
+	return append(acts, t.mindRest(a, resumed, now)...)
 }
 
 // mindRest is for an agent that has come to rest with the task open.
-func (t Task) mindRest(a AgentView, now time.Time) []Action {
+func (t Task) mindRest(a AgentView, resumed, now time.Time) []Action {
 	var acts []Action
 	turn := a.Turn
 	interrupted := turn.Heeds && turn.Interrupted
@@ -345,10 +347,7 @@ func (t Task) mindRest(a AgentView, now time.Time) []Action {
 		// It rests as it took the task to be done.
 		return append(acts, t.say(ActSetback, a, now)...)
 	}
-	since, grace := a.Since, TaskGrace
-	if a.TypedAt.After(since) {
-		since = a.TypedAt
-	}
+	since, grace := latest(a.Since, a.TypedAt, resumed), TaskGrace
 	if interrupted {
 		grace = InterruptedGrace
 	}

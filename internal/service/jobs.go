@@ -181,8 +181,23 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		}
 		s.changed = true
 		return domain.Result{Jobs: []domain.Job{j}}
+	case domain.PauseJob:
+		return s.switched(s.jobs.PauseJob, c.Name, c.From)
+	case domain.ResumeJob:
+		return s.switched(s.jobs.ResumeJob, c.Name, c.From)
 	}
 	return domain.Result{Jobs: s.shown(s.list()...)}
+}
+
+// switched pauses or resumes a job.
+func (s *jobService) switched(to func(string, domain.Party, time.Time) (domain.Job, error), name string, from domain.PaneID) domain.Result {
+	s.list() // brings the names up to date
+	j, err := to(name, s.giver(from), s.now())
+	if err != nil {
+		return domain.Result{Err: err}
+	}
+	s.changed = true
+	return domain.Result{Jobs: s.shown(j)}
 }
 
 func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
@@ -254,7 +269,7 @@ func (s *jobService) answerEnded(w jobWait, now bool) bool {
 	case !ok:
 		w.reply(domain.Result{Err: domain.ErrTaskDropped})
 		return true
-	case !now && !t.Ended():
+	case !now && !t.Ended() && !s.jobs.Paused(t):
 		return false
 	}
 	s.changed = s.jobs.Reported(t, w.from) || s.changed
@@ -429,7 +444,7 @@ func (s *jobService) refresh() {
 	s.checks.keepTo(checks, s.jobs.Has)
 	s.trees.keepTo(s.jobs.ToScope(), func(id domain.TaskID) bool {
 		t, ok := s.jobs.Task(id)
-		return ok && t.State == domain.TaskWaiting
+		return ok && t.State == domain.TaskWaiting && !s.jobs.Paused(t)
 	})
 	s.changed = s.changed || begun
 	s.reviews()
@@ -440,11 +455,22 @@ func (s *jobService) refresh() {
 			return
 		}
 	}
+	s.noteRested()
 	s.see(s.jobs.AtWork())
 	s.questions.route()
 	// Those that wait for one hear of it before floe would type it to them.
 	s.waiting = slices.DeleteFunc(s.waiting, func(w jobWait) bool { return s.answer(w, false) })
 	s.see(s.jobs.ToSpeakTo(func(leader domain.PaneID) bool { return len(s.questions.of(leader, true)) > 0 }))
+}
+
+// noteRested goes through all stuck tasks, also those of paused jobs: that the agent of one
+// has rested does not show any more once it works again.
+func (s *jobService) noteRested() {
+	for _, t := range s.jobs.Tasks() {
+		if w, ok := s.server.WindowOfPane(t.Agent.Pane); ok && t.State == domain.TaskStuck && w.Agent.State == domain.AgentIdle {
+			s.rested[w.Pane] = t.ID
+		}
+	}
 }
 
 // see has the jobs decide about each of these agents, and does what they say. It looks at an
@@ -483,9 +509,6 @@ func (s *jobService) view(m domain.Matter) domain.AgentView {
 		v.Waits = s.agents.waits(m.Pane)
 		v.Turn = s.turnOf(w)
 	case domain.StuckWorker:
-		if a.State == domain.AgentIdle {
-			s.rested[m.Pane] = m.Task
-		}
 		v.Rested = s.rested[m.Pane] == m.Task
 	}
 	return v
@@ -611,7 +634,7 @@ func (s *jobService) tell(pane domain.PaneID) {
 	s.list()
 	news, asked, finished := s.jobs.News(pane), s.questions.of(pane, true), s.jobs.Finished(pane)
 	// Without the reason the rest is told in the next round.
-	still := func() bool { return s.questions.still(pane, asked) }
+	still := func() bool { return s.questions.still(pane, asked) && s.jobs.ToTell(news, finished) }
 	s.driver.sendWhile(still, pane, s.jobs.Tidings(news, asked, finished, s.now()), func() {
 		s.questions.tell(pane, asked)
 		s.jobs.HeardOf(news, finished)

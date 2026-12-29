@@ -246,7 +246,7 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			err = errAgentsFailed
 		}
 		return domain.Result{Err: err}
-	case domain.GiveTask, domain.EndTask, domain.ReviewTask, domain.DropTask, domain.DropJob, domain.ListJobs:
+	case domain.GiveTask, domain.EndTask, domain.ReviewTask, domain.DropTask, domain.DropJob, domain.PauseJob, domain.ResumeJob, domain.ListJobs:
 		var res domain.Result
 		if s.agentWork("changing a job or a task", func() { res = s.jobs.run(cmd) }) {
 			return domain.Result{Err: errAgentsFailed}

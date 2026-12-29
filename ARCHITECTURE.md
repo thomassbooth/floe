@@ -928,8 +928,16 @@ actor it goes through the agents that something may have to be decided about, ea
   job, each looked at only once the one before is dealt with: one agent can lead a job and work for another,
   and what it is typed first keeps the rest from being typed. A bug there is contained like any other
   work on agents.
+- A job is running or paused (`Job.State`, `domain/job_pause.go`), which is saved, with why. All else that shows of how far
+  it is follows from its tasks. The agents of a paused job are in none of the three lists, `Jobs.ToCheck` and
+  `Jobs.ToScope` leave it out, and so do `Jobs.Next`, `News` and `Finished`, as an agent can have to do with other jobs too.
+  What floe was about to type no longer stands (`Jobs.Stands`, `Jobs.ToTell`). What agents say changes their tasks as ever,
+  and as each round goes by what is true now, there is nothing to catch up on when the job goes on. A pause ends the checks
+  that run, and gives each task that waits for one another `CheckID`, so that the end of the old run counts for nothing.
+  `Job.Since`, when it last went on, is the earliest from which an agent's rest counts, and `Job.resume` moves the times of its reviews.
+  While it is paused `Jobs.Minded` and `Jobs.Awaited` do not hold its agents at work, as nothing is coming for them.
 - What the service remembers is only what it saw: since when an agent at work is gone, which turn
-  of it failed last, and whether one that is stuck has rested since. Which window a reviewer opens in is up to
+  of it failed last, and whether one that is stuck has rested since, which it notes also while the job is paused. Which window a reviewer opens in is up to
   `jobService.openReviewer`.
 - Whether a task shows as needing the user, asking its leader or quiet is decided in the same way: `jobService.shown`
   looks up the agent in its window, and `Jobs.Shown` says what that means for the task. It is worked out for whoever

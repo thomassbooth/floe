@@ -561,3 +561,30 @@ func TestTheJobsTabSaysWhenATaskIsTriedAgain(t *testing.T) {
 		t.Errorf("the jobs tab:\n%s", text)
 	}
 }
+
+func TestTheJobsTabSaysThatAJobIsPausedAndWhy(t *testing.T) {
+	t.Parallel()
+	c, tasks := taskDay(t, 160, 40)
+	before := c.sidebarText()
+	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), "overloaded"
+	job := domain.Job{ID: 1, Name: "export", Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1},
+		State: domain.JobPaused, Why: "paused by its leader", Since: sidebarNow, Tasks: tasks}
+	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
+	if after := c.sidebarText(); !slices.Equal(before, after) {
+		t.Errorf("the sidebar shows\n%s", strings.Join(after, "\n"))
+	}
+	c.prefix('w')
+	c.key(tea.Key{Code: tea.KeyTab})
+	text := c.text()
+	for _, want := range []string{"  paused by its leader\n", "retrying once resumed", "The job is paused by its leader:", "floe job resume"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q:\n%s", want, text)
+		}
+	}
+	// The name of the job comes before the reason.
+	job.Name = "people can download any report"
+	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
+	if line := c.lineWith("people can download"); !strings.Contains(line, "paused") || strings.Contains(line, "paused by") {
+		t.Errorf("its line is %q", line)
+	}
+}

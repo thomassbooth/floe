@@ -182,7 +182,8 @@ func (j *Job) checkAnew() {
 }
 
 // restoreChecks is for a job of an earlier run: a check that was cut off runs again. Had
-// none begun though all tasks were done, floe ran no checks then, and runs none now.
+// none begun though all tasks were done, floe ran no checks then, and runs none now. Those
+// of a paused job have yet to.
 func (j *Job) restoreChecks() {
 	begun := slices.ContainsFunc(j.Criteria, func(c Criterion) bool { return c.State != CheckDue })
 	j.Criteria = slices.Clone(j.Criteria)
@@ -190,7 +191,7 @@ func (j *Job) restoreChecks() {
 		switch c := &j.Criteria[i]; {
 		case c.State == CheckRunning:
 			c.State = CheckDue
-		case c.State == CheckDue && !begun && j.AllDone():
+		case c.State == CheckDue && !begun && j.AllDone() && !j.Paused():
 			c.State = CheckOver
 		}
 	}

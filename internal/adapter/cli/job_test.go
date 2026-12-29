@@ -37,6 +37,43 @@ func TestWhatWaitingForAJobPrints(t *testing.T) {
 	}
 }
 
+func TestAPausedJobIsPrintedWithWhy(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	done := domain.Task{ID: 1, Name: "api", State: domain.TaskDone, Report: "GET /export", Since: now}
+	stuck := domain.Task{ID: 2, Name: "button", State: domain.TaskStuck, Report: "which toolbar?", Since: now}
+	job := domain.Job{Name: "csv export", State: domain.JobPaused, Why: "paused by its leader", Since: now.Add(-time.Minute), Tasks: []domain.Task{done, stuck}}
+	var out bytes.Buffer
+	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
+		t.Fatal(err)
+	}
+	if want := "csv export: paused by its leader, 1 of 2 tasks done\nLeader: -\nPaused for 1m: floe hands out, checks and reviews nothing until floe job resume 'csv export'\n"; !strings.HasPrefix(out.String(), want) {
+		t.Errorf("got\n%s\nwant\n%s", out.String(), want)
+	}
+	if got := toJobJSON(job, nil, now); got.Status != "paused" || got.Paused != "paused by its leader" || !got.PausedSince.Equal(job.Since) {
+		t.Errorf("as JSON it is %+v", got)
+	}
+
+	out.Reset()
+	err := jobOutcome(&out, job)
+	if ExitCode(err) != exitFailed || out.String() != "api: done\nGET /export\n\n" {
+		t.Errorf("waiting for it exits with %d and prints %q", ExitCode(err), out.String())
+	}
+	for _, want := range []string{`the job "csv export" is paused by its leader, and floe hands out`, "floe job resume 'csv export'", `the task "button" is stuck: which toolbar?`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("it lacks %q: %v", want, err)
+		}
+	}
+
+	job.Tasks = job.Tasks[:1]
+	if got := jobStatus(job, now); got != "done, paused by its leader" || jobOutcome(&out, job) != nil {
+		t.Errorf("once it is over it is %q", got)
+	}
+	job.State, job.Why = domain.JobRunning, ""
+	if got := toJobJSON(job, nil, now); got.Status != "done" || got.Paused != "" || got.PausedSince != nil {
+		t.Errorf("once it goes on it is %+v", got)
+	}
+}
+
 func TestAJobIsPrintedWithItsGoal(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
 	api := domain.Task{ID: 1, Name: "api", State: domain.TaskDone, Since: now, Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}}

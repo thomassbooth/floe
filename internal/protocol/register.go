@@ -34,7 +34,7 @@ var (
 		domain.PromptAgent{}, domain.FollowSteps{}, domain.Watch{}, domain.AnswerAgent{}, domain.AnswerPassed{}, domain.FocusAgent{}, domain.ShowWindow{},
 		domain.TerminalFocus{}, domain.PastAgents{},
 		domain.GiveTask{}, domain.ApplyJob{}, domain.EndTask{}, domain.ReviewTask{}, domain.ShowTask{}, domain.DropTask{},
-		domain.ListJobs{}, domain.ShowJob{}, domain.DropJob{},
+		domain.ListJobs{}, domain.ShowJob{}, domain.DropJob{}, domain.PauseJob{}, domain.ResumeJob{},
 	}
 	events = []domain.Event{
 		domain.LayoutChanged{}, domain.SessionsChanged{}, domain.ClipboardSet{},

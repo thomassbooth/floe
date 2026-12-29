@@ -51,6 +51,11 @@ type Job struct {
 	// Leader is the agent that hears what comes of the tasks. It is zero for a job
 	// without one, of which the user hears. The job outlives the leader's window.
 	Leader Party
+	// State is whether it goes on by itself, Why the reason while it is paused, and Since
+	// when it was last paused or resumed, or zero.
+	State JobState
+	Why   string
+	Since time.Time
 	// Criteria are what has to hold once all tasks are done, for the job to be done. They
 	// are never changed in place, as copies of a job share them.
 	Criteria []Criterion
@@ -158,16 +163,20 @@ func (j Job) Settled() bool {
 func (j Job) Open() bool { return len(j.Tasks) == 0 || !j.Settled() }
 
 // Ended reports whether whoever waits for the job should hear of it: all of it is
-// done, or its check failed or a task is stuck or stopped, so that it does not get there
-// by itself.
+// done, or its check failed, a task is stuck or stopped or the job is paused, so that it
+// does not get there by itself.
 func (j Job) Ended() bool {
-	return j.Over() ||
+	return j.Over() || j.Paused() ||
 		slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.State == TaskStuck || t.State == TaskStopped })
 }
 
 // Status sums up the tasks in the word for the one that most needs someone, or is
-// "checking" or "failed" for the job's own check.
+// "checking" or "failed" for the job's own check. One that is paused before it is over is
+// "paused", whatever its tasks are.
 func (j Job) Status() string {
+	if j.Paused() && !j.Over() {
+		return "paused"
+	}
 	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", asksLeader, "retrying", "working", "checking", "reviewing", "waiting"} {
 		if slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Status() == status }) {
 			return status
@@ -223,6 +232,10 @@ func (j *Job) active() bool {
 
 // untold reports whether the job has a name and is over, and its leader has yet to be told.
 func (j *Job) untold() bool { return j.Name != "" && !j.Told && j.Over() }
+
+// changeableBy reports whether someone may change the job: the user, or the agent that
+// leads it.
+func (j Job) changeableBy(from Party) bool { return from.IsUser() || sameParty(j.Leader, from) }
 
 // employs reports whether the agent in pane has a task of the job.
 func (j *Job) employs(pane PaneID) bool {
