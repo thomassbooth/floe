@@ -73,6 +73,9 @@ func TestAFloodOfOutputIsToldOnceUntilTheClientLooksAgain(t *testing.T) {
 	h := start(t, newFakeHost())
 	c := h.open()
 	script := h.connect() // not attached to any session
+	// The service may take output before a client that is yet to be connected, which
+	// then is not told. Programs ask it for the window first, so they always are.
+	result(t, script.c.Request(domain.Watch{}))
 	script.look(1)
 	h.host.output(1)
 	script.told(1)

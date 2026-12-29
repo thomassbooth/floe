@@ -190,7 +190,7 @@ else
 	"$FLOE_BIN" task pass
 fi`
 	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, finds, "")))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\nmy own reasoning, try 2\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\nmy own reasoning, try 2\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// The agent heard of it as of a check that failed: the line, the command and what it printed.
@@ -271,7 +271,7 @@ else
 	"$FLOE_BIN" task pass
 fi`
 	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, finds, "")))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\nmy own reasoning, try 2\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\nmy own reasoning, try 2\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// A new one looked at the new commit, and was told of the finding before it.
@@ -300,7 +300,7 @@ func TestAFindingWhoseCommandPassesDoesNotCount(t *testing.T) {
 	// It fails where the reviewer works, and passes in a checkout that nobody wrote to.
 	claims := `touch made-here; "$FLOE_BIN" task fail "it leaves a file behind" --run 'test ! -e made-here'`
 	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, claims, `"$FLOE_BIN" task pass`)))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\nmy own reasoning, try 1\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\nmy own reasoning, try 1\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	told := readFile(t, filepath.Join(log, "told"))
@@ -326,7 +326,7 @@ func TestATaskWhoseReviewersCloseIsDoneButNotReviewed(t *testing.T) {
 	tm.waitPrompts(1)
 	repo, log := newRepo(t), t.TempDir()
 	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, "exit 0", "")))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// floe opened a second one, and then gave up.
@@ -438,7 +438,7 @@ while IFS= read -r line; do
 done
 `)
 	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", lazy, "REVIEWER", reviewer(t, log, `"$FLOE_BIN" task pass`, "")))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\ntry 2\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\ntry 2\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	seen := strings.ReplaceAll(readFile(t, filepath.Join(log, "heard")), "\n", "")
@@ -486,7 +486,7 @@ else
 	"$FLOE_BIN" task pass
 fi`
 	tm.applyIn(repo, jobFile(t, job, "WORKER", careful, "REVIEWER", reviewer(t, log, finds, "")))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\ntry 2\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\ntry 2\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// It went back once, for the finding, and never for what the check left.

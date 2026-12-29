@@ -52,10 +52,22 @@ func (tm *term) floeWith(env []string, stdin string, args ...string) ran {
 	return tm.floeAt("", env, stdin, args...)
 }
 
+// floeLimit is how long floe may take to run with args. One with a --timeout of its own
+// has a moment beyond that, so that it is floe that says what did not happen.
+func floeLimit(args []string) time.Duration {
+	limit := 20 * time.Second
+	if i := slices.Index(args, "--timeout"); i >= 0 && i+1 < len(args) {
+		if own, err := time.ParseDuration(args[i+1]); err == nil {
+			limit = max(limit, own+5*time.Second)
+		}
+	}
+	return limit
+}
+
 // floeAt runs floe in a directory, or in that of the tests if dir is "".
 func (tm *term) floeAt(dir string, env []string, stdin string, args ...string) ran {
 	tm.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), floeLimit(args))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir, cmd.Env = dir, env

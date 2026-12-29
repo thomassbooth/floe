@@ -71,8 +71,8 @@ func TestAnswerMakiWithTheWholeCommandInView(t *testing.T) {
 	}
 	last := ""
 	for _, step := range []struct{ answer, picked string }{{"1", "picked: y"}, {"2", "picked: y denied"}} {
-		tm.waitUntil("a question", func(string) bool { q := question(); return q != nil && q.ID != last })
-		q := question()
+		var q *questionSeen
+		tm.waitUntil("a question", func(string) bool { q = question(); return q != nil && q.ID != last })
 		if it := q.Items[0]; it.Text != "make clean && rm -rf build" || it.Dir != "/srv" || len(it.Options) != 2 || it.Options[0].Label != "Allow" || it.Options[1].Label != "Deny" {
 			t.Fatalf("question = %+v", q)
 		}

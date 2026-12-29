@@ -50,7 +50,7 @@ func TestAnAgentNamedInTheConfigIsFollowedByItsMovement(t *testing.T) {
 
 	tm.typeLine("40")
 	tm.waitMystery("working")
-	tm.expectExit(6, "gone quiet", "agent", "wait", "1:1", "--timeout", "30s")
+	tm.expectExit(6, "gone quiet", "agent", "wait", "1:1", "--timeout", "20s")
 	tm.waitFor("Shall I delete it all")
 	tm.expectExit(6, "nothing was typed", "agent", "prompt", "1:1", "5")
 	if s := tm.screen(); strings.Contains(s, "1 mystery ~") || strings.Contains(s, "done") {
@@ -76,7 +76,7 @@ func TestAnAgentThatGoesQuietOutOfSightNotifies(t *testing.T) {
 	tm.waitMystery("working")
 	tm.prefix("%")
 	tm.waitFor(" 2 sh ")
-	tm.mustFloe("agent", "wait", "1:1", "--until", "quiet", "--timeout", "40s")
+	tm.mustFloe("agent", "wait", "1:1", "--until", "quiet", "--timeout", "20s")
 	tm.waitUntil("an alert", func(s string) bool { return strings.Contains(s, "mystery in 1:1 went quiet") })
 	tm.waitTitle("╭─ 1 ~ mystery ")
 	if n := tm.countNotifications("mystery in 1:1 went quiet: it is done, or waiting for an answer"); n != 1 {

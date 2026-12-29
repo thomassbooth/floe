@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"charm.land/cvt"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 )
 
@@ -48,8 +50,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	binary = filepath.Join(dir, "floe")
-	// The tag has it wait half a second where it would wait 30 to try a task again.
-	build := exec.Command("go", "build", "-tags", "hastyretry", "-o", binary, "../cmd/floe")
+	// One tag has it wait half a second where it would wait 30 to try a task again,
+	// the other has windows glide for 1.5 seconds, of which a busy machine shows some.
+	build := exec.Command("go", "build", "-tags", "hastyretry,slowmotion", "-o", binary, "../cmd/floe")
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		panic(err)
@@ -168,6 +171,29 @@ type term struct {
 	notifications []string
 	// tap also gets all that floe prints, as it comes.
 	tap func([]byte)
+	// frame is the part of one that has come so far. See show.
+	frame []byte
+}
+
+// show puts what floe printed on the screen, a frame only once all of it is
+// there, as terminals with synchronized output do. A test would else read half
+// of one, with some of the frame before still below it.
+func (tm *term) show(printed []byte) {
+	tm.frame = append(tm.frame, printed...)
+	whole := len(tm.frame)
+	if begun := bytes.LastIndex(tm.frame, []byte(ansi.SetModeSynchronizedOutput)); begun > bytes.LastIndex(tm.frame, []byte(ansi.ResetModeSynchronizedOutput)) {
+		whole = begun
+	} else {
+		// The mark that begins one can come in two parts too.
+		for n := min(len(ansi.SetModeSynchronizedOutput)-1, whole); n > 0; n-- {
+			if strings.HasPrefix(ansi.SetModeSynchronizedOutput, string(tm.frame[whole-n:])) {
+				whole -= n
+				break
+			}
+		}
+	}
+	tm.emu.Write(tm.frame[:whole])
+	tm.frame = append(tm.frame[:0], tm.frame[whole:]...)
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -207,10 +233,12 @@ type options struct {
 // on a busy Mac one that is quick gets there before its shell has put it in
 // front. Each time is noted in stops. That comes too late for an stty with
 // more after it on its line, which the shell goes on to, so stty is never
-// stopped for it: see unstopped.
+// stopped for it: see unstopped. Nor does it help cat, whose read then fails, so
+// cat starts only once it is in front.
 func shellProfile() string {
 	return "PS1='$ '\nPROMPT_COMMAND='case $(jobs) in *\"Stopped(SIGTT\"*) echo >> \"" + stops + "\"; fg > /dev/null ;; esac'\n" +
-		"stty() { ( " + unstopped + "; command stty \"$@\" ); }\n"
+		"stty() { ( " + unstopped + "; command stty \"$@\" ); }\n" +
+		"cat() { /bin/sh -c 'until case $(ps -o stat= -p $$) in *+*) ;; *) false ;; esac; do sleep 0.01; done; exec cat \"$@\"' cat \"$@\"; }\n"
 }
 
 // unstopped has a shell and what it starts set the terminal even while they
@@ -223,6 +251,10 @@ var stops string
 // home is every test's home directory unless it has one of its own, so that
 // none can reach the settings of whoever runs the tests.
 var home string
+
+// errRedriveOpen is what macOS at times says of a terminal when others are opened
+// at the same moment, with nothing started. The terminal adapter tells why.
+const errRedriveOpen = ^syscall.Errno(5) // -6
 
 func launchWith(t *testing.T, o options) *term {
 	t.Helper()
@@ -289,6 +321,12 @@ func launchWith(t *testing.T, o options) *term {
 	cmd := exec.Command(o.binary, o.args...)
 	cmd.Env = env
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
+	for range 100 {
+		if !errors.Is(err, errRedriveOpen) {
+			break
+		}
+		f, err = pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,6 +334,8 @@ func launchWith(t *testing.T, o options) *term {
 	if o.background != nil {
 		tm.emu.SetDefaultBackgroundColor(o.background)
 	}
+	// Knowing the mode by now, it tells floe so when asked.
+	tm.emu.Write([]byte(ansi.ResetModeSynchronizedOutput))
 	// Play the outer terminal's clipboard: keep what floe copies with OSC 52.
 	tm.emu.RegisterOscHandler(52, func(data []byte) bool {
 		parts := strings.SplitN(string(data), ";", 3)
@@ -323,7 +363,7 @@ func launchWith(t *testing.T, o options) *term {
 				if tm.tap != nil {
 					tm.tap(buf[:n])
 				}
-				tm.emu.Write(buf[:n])
+				tm.show(buf[:n])
 				tm.mu.Unlock()
 			}
 			if err != nil {

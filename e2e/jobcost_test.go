@@ -23,7 +23,7 @@ func TestALeaderIsToldWhatItsJobHasGrownTo(t *testing.T) {
 	state, runtime := t.TempDir(), runtimeDir(t)
 	tm := launchWith(t, options{w: 140, h: 40, state: state, runtime: runtime})
 	tm.waitPrompts(1)
-	tm.typeLine(fakeAgent(t))
+	tm.typeLine(unechoedAgent(t))
 	tm.waitFor("fake agent ready")
 	tm.mustFloe("rename-window", "-t", "1:1", "export")
 	// The agent of button never says that it is done, so the job stays open.

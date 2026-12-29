@@ -25,7 +25,10 @@ for i in 1 2 3; do
 	pkill -KILL -f "$SWEEP"
 	sleep 0.2
 done
-rm -rf "$SWEEP_DIR"`
+rm -rf "$SWEEP_DIR"
+# What was started until now, after which there is no floe left to start.
+sleep 0.2
+pkill -KILL -f "$SWEEP"`
 
 // startSweeper returns a way to have the sweeper do its work now.
 func startSweeper(dir string) (sweep func(), err error) {
@@ -46,15 +49,32 @@ func startSweeper(dir string) (sweep func(), err error) {
 	}, nil
 }
 
-// runs is in the command line of every floe built in dir, and of no other.
-func runs(dir string) string { return filepath.Base(dir) + "/floe" }
+// runs matches the command line of every floe in dir or in a folder there, such as
+// one that a test installs, and of no other.
+func runs(dir string) string { return filepath.Base(dir) + "/([^ ]*/)?floe" }
+
+// ownDir is t.TempDir for a floe to run from: the sweeper finds it there, and what it
+// started, also if the tests are cut short.
+func ownDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(filepath.Dir(binary), "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
 
 // checkNoServers fails if servers of the floe built in dir are still there a
 // moment from now.
 func checkNoServers(dir string) error {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		out, err := exec.Command("pgrep", "-f", runs(dir)+" server").Output()
+		out, err := exec.Command("pgrep", "-f", runs(dir)+"[^ ]* server").Output()
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {
 			return nil

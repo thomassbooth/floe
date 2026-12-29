@@ -9,7 +9,7 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-const animDuration = 150 * time.Millisecond
+const animDuration = 150 * time.Millisecond * animSlowness
 
 // animNudge is the most an edge may move without animating: small steps,
 // like a keyboard resize, read better as a jump.

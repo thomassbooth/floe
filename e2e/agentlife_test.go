@@ -72,9 +72,9 @@ func TestTheScreenTellsThatPermissionWasGiven(t *testing.T) {
 }
 
 // Its title says that it rests as soon as it is about to ask, before there is
-// any dialog, and its hook can take a moment to say so.
+// any dialog, and its hook can take a moment to say so. That has to come within the
+// two seconds that floe gives it, so no other test may hold it up.
 func TestAnAgentAboutToAskIsNotDone(t *testing.T) {
-	t.Parallel()
 	tm := startClaude(t)
 	tm.leaveWindow()
 	tm.does(1, "work")

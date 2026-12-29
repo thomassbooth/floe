@@ -104,7 +104,7 @@ func farMachineIn(t *testing.T, near, name, floe string) *farMachine {
 	if testing.Short() {
 		t.Skip("e2e tests are slow")
 	}
-	root, err := filepath.EvalSymlinks(t.TempDir())
+	root, err := filepath.EvalSymlinks(ownDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}

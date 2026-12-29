@@ -58,7 +58,7 @@ func TestATaskThatMergesTheWorkItBuildsOnIsNotChargedWithIt(t *testing.T) {
 	tm.waitPrompts(1)
 	repo := newRepo(t)
 	tm.applyIn(repo, jobFile(t, mergingJob, "API", worker(t, writesAPI), "BUTTON", worker(t, mergesAPI)))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\n") || !strings.Contains(out, "button: done\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\n") || !strings.Contains(out, "button: done\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// The button's branch has both, and floe went by the commit that api was done at.
@@ -76,7 +76,7 @@ func TestATaskIsChargedWithWhatItChangedOfTheWorkItMerged(t *testing.T) {
 	tm.waitPrompts(1)
 	repo := newRepo(t)
 	tm.applyIn(repo, jobFile(t, mergingJob, "API", worker(t, writesAPI), "BUTTON", worker(t, changesAPI)))
-	r := tm.floe("", "task", "wait", "button", "--timeout", "25s")
+	r := tm.floe("", "task", "wait", "button", "--timeout", "20s")
 	if r.code != 5 || !strings.Contains(r.stderr, "api/handler.go (not in its touches)") {
 		t.Fatalf("the task that changed a file of api's: %+v", r)
 	}
@@ -101,7 +101,7 @@ func TestWhatElseATaskMergesIsStillChargedToIt(t *testing.T) {
 	runGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "late")
 	runGit(t, repo, "checkout", "-q", "main")
 	tm.applyIn(repo, jobFile(t, mergingJob, "API", worker(t, writesAPI), "BUTTON", worker(t, mergesOther)))
-	r := tm.floe("", "task", "wait", "button", "--timeout", "25s")
+	r := tm.floe("", "task", "wait", "button", "--timeout", "20s")
 	if r.code != 5 || !strings.Contains(r.stderr, "late.md (not in its touches)") || strings.Contains(r.stderr, "api/handler.go") {
 		t.Fatalf("the task that merged another branch: %+v", r)
 	}
@@ -145,7 +145,7 @@ func TestATaskThatMergesTwoTasksThatChangedOneFileIsNotChargedWithIt(t *testing.
 		"API", worker(t, `sed -i.bak "s/^one$/one, and api/" routes.txt && rm routes.txt.bak`),
 		"DB", worker(t, `sed -i.bak "s/^five$/five, and db/" routes.txt && rm routes.txt.bak`),
 		"BUTTON", worker(t, merge+`csv-api && `+merge+`csv-db && mkdir -p web && echo button > web/button.js`)))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "button: done\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "button: done\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	if has := runGit(t, repo, "show", "csv-button:routes.txt"); has != "one, and api\ntwo\nthree\nfour\nfive, and db\n" {

@@ -212,7 +212,10 @@ func TestSearchInSmallTerminals(t *testing.T) {
 		t.Logf("kept, %v:\n%s", size, tm.screen())
 	}
 	tm.send("?x")
-	tm.waitFor("Search up  x")
+	tm.waitUntil("the search to come to nothing", func(string) bool {
+		row := tm.lines()[5]
+		return strings.HasPrefix(row, "x ") && strings.Contains(row, "✗ no matches")
+	})
 	tm.resize(5, 24)
 	tm.waitUntil("copy mode to end", func(string) bool { return strings.Contains(tm.lines()[23], "✗") })
 	tm.resize(80, 24)
@@ -242,8 +245,9 @@ func TestSearchBesideTheSidebarInALightTheme(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.accentIs("the light theme", latte)
 	tm.waitPrompts(1)
-	// The program stays, or floe drops the agent, and its sidebar, at the prompt.
-	tm.typeLine(binary + " agent report working --kind claude; clear; echo al''pha beta; echo al''pha; cat")
+	// One program does it all and stays: floe drops the agent, and its sidebar, whenever
+	// it sees the shell in front, as it is between two commands.
+	tm.typeLine(`sh -c '` + binary + ` agent report working --kind claude; clear; echo al""pha beta; echo al""pha; exec cat'`)
 	tm.waitUntil("the sidebar", func(string) bool { x, _, ok := tm.locate("alpha beta"); return ok && x > 10 })
 	x, y := tm.find("alpha beta")
 	tm.prefix("/")

@@ -42,7 +42,7 @@ func TestJobProofShowsWhatFloeSawOfAJob(t *testing.T) {
 	tm := launchWith(t, options{w: 140, h: 40, state: state, runtime: runtime})
 	tm.waitPrompts(1)
 	tm.applyIn(t.TempDir(), jobFile(t, proofJob, "WORKER", checkedAgent(t)))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\ntried 1\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\ntried 1\n") {
 		t.Errorf("the reports:\n%s", out)
 	}
 	if got := tm.mustFloe("job", "proof", "export"); got != wantProof {

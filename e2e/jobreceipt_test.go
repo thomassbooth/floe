@@ -151,7 +151,7 @@ func TestAJobHasAReceiptOfWhatFloeItselfKnows(t *testing.T) {
 	if r := tm.answers(func() ran { return tm.floeIn(leader, "agent", "answer", asker, "--id", id, "2") }); r.code != 0 {
 		t.Fatalf("the leader's answer: %+v", r)
 	}
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "25s"); !strings.Contains(out, "api: done\ntried 2\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\ntried 2\n") {
 		t.Errorf("the reports:\n%s", out)
 	}
 

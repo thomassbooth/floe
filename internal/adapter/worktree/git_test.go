@@ -857,6 +857,8 @@ func TestAMergeThatNeededAHandIsNotGitsOwn(t *testing.T) {
 	}
 	// Commits with nothing in common are not merged, and one is not a merge.
 	other := repo(t)
+	// Made in the same second, the first commits of two repositories are one and the same.
+	run(t, other, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--amend", "--allow-empty", "-m", "first of another")
 	write(t, other, "a", "a\n")
 	stranger := commit(t, other, "a")
 	run(t, dir, "fetch", "-q", other, "HEAD")

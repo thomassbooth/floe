@@ -597,7 +597,9 @@ func TestCopyModeBesideTheSidebarInALightTheme(t *testing.T) {
 	tm.waitFor(" 1 sh ")
 	tm.accentIs("the light theme", latte)
 	tm.waitPrompts(1)
-	tm.typeLine(binary + " agent report working --kind claude; clear; echo al''pha beta")
+	// One program does it all and stays: floe drops the agent, and its sidebar, whenever
+	// it sees the shell in front, as it is between two commands.
+	tm.typeLine(`sh -c '` + binary + ` agent report working --kind claude; clear; echo al""pha beta; exec cat'`)
 	tm.waitUntil("the sidebar", func(string) bool { x, _, ok := tm.locate("alpha beta"); return ok && x > 10 })
 	x, y := tm.find("alpha beta")
 	tm.copyMode()
