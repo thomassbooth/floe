@@ -59,12 +59,18 @@ const (
 // open reports whether an agent has yet to be told of the task.
 func (r Recovery) open() bool { return r == CutOff || r == AgentBack || r == AgentAnew }
 
+// quit reports whether an agent for the task showed since the restart and is gone again,
+// which counts as at any other time.
+func (t Task) quit(a AgentView) bool {
+	return a.State == AgentNone && (t.Recovery == AgentBack || t.Recovery == CutOff && t.AgentSeen)
+}
+
 // cutOff marks a task that is as it was before the restart. What floe was about to say of
 // it, or waited for, went with the server.
 func (t *Task) cutOff() {
 	t.Reminded, t.Untold, t.RetryAt = false, false, time.Time{}
 	t.FailedTurns, t.TurnFailure = 0, ""
-	t.Recovery, t.AgentStarted = CutOff, time.Time{}
+	t.Recovery, t.AgentSeen, t.AgentStarted = CutOff, false, time.Time{}
 }
 
 // startLine is what starts the task's agent again when typed into a shell. It goes to the
@@ -151,19 +157,14 @@ func earliest(times ...time.Time) time.Time { return slices.MinFunc(times, time.
 // StartLine is what floe types into the shell in the window of a task to start its agent again.
 func (js *Jobs) StartLine(t Task) string { return t.startLine() }
 
-// AgentSeen says that an agent shows in a pane since the restart. If it exits from now on,
-// that is not the restart's doing.
+// AgentSeen says that an agent shows in a pane since the restart, also while the job of its
+// task is paused. If it exits from now on, that is not the restart's doing.
 func (js *Jobs) AgentSeen(pane PaneID) {
 	for _, o := range js.ordered() {
-		if t := o.task; t.Agent.Pane == pane && t.State == TaskWaiting && t.Recovery == CutOff {
-			t.Recovery = NoRecovery
+		if t := o.task; t.Agent.Pane == pane && t.Recovery == CutOff {
+			t.AgentSeen = true
 		}
 	}
-}
-
-// unseen reports whether a waiting task of the agent in pane has yet to know that it is there.
-func (js *Jobs) unseen(pane PaneID) bool {
-	return js.any(func(t Task) bool { return t.Agent.Pane == pane && t.State == TaskWaiting && t.Recovery == CutOff })
 }
 
 // Revived says that floe has done what an action of kind says to bring a task back.

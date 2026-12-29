@@ -150,10 +150,12 @@ type Task struct {
 	// Untold is set until the agent of a task that it works on again knows of Failure.
 	Untold bool
 	State  TaskState
-	// Recovery is how far floe is in bringing the task back after a restart, AgentStarted when
+	// Recovery is how far floe is in bringing the task back after a restart, AgentSeen whether
+	// an agent showed in its window since, before floe did anything for it, AgentStarted when
 	// it had a new agent for that, and Revivals how often it was brought back since it last
 	// got further: since a turn of its agent went well or that said something of the task.
 	Recovery     Recovery
+	AgentSeen    bool
 	AgentStarted time.Time
 	Revivals     int
 	// Since is when the task came to its State.
@@ -237,7 +239,7 @@ func (t *Task) to(state TaskState, report string, now time.Time) {
 	t.State, t.Report, t.Since, t.Tip = state, report, now, ""
 	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
 	t.Round, t.Committed, t.Failing, t.Pending, t.ReviewBegan = ReviewRound{}, false, false, CheckFailure{}, time.Time{}
-	t.Recovery, t.AgentStarted = NoRecovery, time.Time{}
+	t.Recovery, t.AgentSeen, t.AgentStarted = NoRecovery, false, time.Time{}
 }
 
 // keepFrom has a task that takes the place of old still be the one that a job file has.

@@ -482,7 +482,7 @@ func (s *jobService) refresh() {
 			return
 		}
 	}
-	s.noteRested()
+	s.noteAgents()
 	s.see(s.jobs.LostLeaders())
 	s.see(s.jobs.AtWork())
 	s.questions.route()
@@ -491,11 +491,17 @@ func (s *jobService) refresh() {
 	s.see(s.jobs.ToSpeakTo(func(leader domain.PaneID) bool { return len(s.questions.of(leader, true)) > 0 }))
 }
 
-// noteRested goes through all stuck tasks, also those of paused jobs: that the agent of one
-// has rested does not show any more once it works again.
-func (s *jobService) noteRested() {
+// noteAgents notes of the agents of all tasks, also those of paused jobs, what does not show
+// any more later: that one is there, once it has exited, and that the one of a stuck task has
+// rested, once it works again.
+func (s *jobService) noteAgents() {
 	for _, t := range s.jobs.Tasks() {
-		if w, ok := s.server.WindowOfPane(t.Agent.Pane); ok && t.State == domain.TaskStuck && w.Agent.State == domain.AgentIdle {
+		w, ok := s.server.WindowOfPane(t.Agent.Pane)
+		if !ok || w.Agent.State == domain.AgentNone {
+			continue
+		}
+		s.jobs.AgentSeen(w.Pane)
+		if t.State == domain.TaskStuck && w.Agent.State == domain.AgentIdle {
 			s.rested[w.Pane] = t.ID
 		}
 	}
@@ -628,8 +634,6 @@ func (s *jobService) carryOut(a domain.Action) {
 		s.revived(a, t)
 	case domain.ActAgentBack, domain.ActTakeAnew:
 		s.revived(a, t)
-	case domain.ActAgentSeen:
-		s.jobs.AgentSeen(a.Pane)
 	case domain.ActPause:
 		s.jobs.PauseFor(t.ID, a.Why, s.now())
 	case domain.ActLeaderBack, domain.ActLoseLeader:

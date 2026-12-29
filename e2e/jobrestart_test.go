@@ -165,3 +165,46 @@ done
 		t.Errorf("it was given again:\n%s", out)
 	}
 }
+
+// Someone who quits an agent while floe runs meant it, whether or not its job is paused.
+func TestAnAgentThatWasQuitWhileItsJobWasPausedIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	worker := filepath.Join(dir, "worker")
+	writeProgram(t, worker, `echo started >> `+log+`
+"$FLOE_BIN" agent report idle --kind fake
+echo ready
+while IFS= read -r line; do
+	case "$line" in
+	"[floe] "*) echo "$line" >> `+log+` ;;
+	quit) exit ;;
+	esac
+done
+`)
+	o := options{w: 140, h: 40, state: t.TempDir(), runtime: runtimeDir(t)}
+	tm := launchWith(t, o)
+	tm.waitPrompts(1)
+	tm.applyIn(dir, jobFile(t, "job: export\ngoal: x\ntasks:\n  api:\n    agent: WORKER\n    prompt: Add the endpoint\n", "WORKER", worker))
+	waitLines(t, log, `[floe] Your task "api"`)
+	waitSaved(t, o.state, 2)
+	tm.mustFloe("job", "pause", "export")
+	waitLines(t, filepath.Join(o.state, "floe", "jobs.json"), `"state": "working"`, "paused by you")
+	tm.killOutright(o.runtime)
+
+	tm = launchWith(t, o)
+	tm.waitPrompts(1)
+	tm.mustFloe("run", "-t", "1:2", worker)
+	tm.mustFloe("agent", "wait", "1:2", "--until", "idle", "--timeout", "10s")
+	tm.mustFloe("send-keys", "-t", "1:2", "quit", "enter")
+	tm.waitUntil("the agent to be gone", func(string) bool {
+		return !strings.Contains(tm.mustFloe("agent", "list", "--json"), `"1:2"`)
+	})
+	tm.mustFloe("job", "resume", "export")
+	tm.expectExit(5, "agent", "task", "wait", "api", "--timeout", "19s")
+	told := readFile(t, log)
+	toldOnce(t, told, `Your task "api"`)
+	if n := strings.Count(told, "started\n"); n != 2 {
+		t.Errorf("agents were started %d times:\n%s", n, told)
+	}
+}

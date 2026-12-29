@@ -134,7 +134,6 @@ func TestTheAgentOfAWaitingTaskIsStartedOnceItsTurnComes(t *testing.T) {
 	// One that was seen since the restart has exited while floe ran.
 	js, api = cutOff(t)
 	js.end(api.Agent.Pane, TaskDone, "GET /export")
-	wants(t, decided(js, NextWorker, button, AgentView{State: AgentWorking}, late), Action{Kind: ActAgentSeen, Pane: button.Agent.Pane})
 	js.AgentSeen(button.Agent.Pane)
 	wants(t, decided(js, NextWorker, button, atPrompt, late), Action{Kind: ActStop, Task: button.ID, Why: noAgent})
 }
@@ -295,5 +294,29 @@ func TestHowAnAgentIsStartedAgain(t *testing.T) {
 		if got := task.startLine(); got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}
+	}
+}
+
+func TestAnAgentThatExitsBeforeItsPausedJobGoesOnIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
+	for _, seen := range []bool{true, false} {
+		js, api := working(t, Retry{Set: true})
+		js.paused()
+		js.Restore(js.List(), js.tick())
+		if seen {
+			js.AgentSeen(api.Agent.Pane)
+		}
+		js.idle()
+		js.resumed()
+		gone, late := AgentView{Exited: true, Return: Returning, AbsentSince: js.restored}, js.now.Add(InterruptedGrace)
+		if !seen {
+			wants(t, decided(js, Worker, api, gone, late), Action{Kind: ActStartAgent, Task: api.ID})
+			continue
+		}
+		wants(t, decided(js, Worker, api, gone, js.now), look(js.now.Add(TaskGrace))...)
+		wants(t, decided(js, Worker, api, gone, late), Action{Kind: ActStop, Task: api.ID, Why: agentExited})
+		// One that is still there goes on as after any restart.
+		wants(t, decided(js, Worker, api, AgentView{State: AgentIdle, Return: Returned}, js.now), Action{Kind: ActAgentBack, Task: api.ID})
+		wants(t, decided(js, Worker, api, AgentView{State: AgentIdle}, js.now), Action{Kind: ActTakeAnew, Task: api.ID})
 	}
 }

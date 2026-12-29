@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/observed"
 )
@@ -126,6 +127,22 @@ func TestAPausedJobIsLeftAloneAfterARestart(t *testing.T) {
 	h.typedNothing(2, 0)
 	c.resume()
 	h.types(2, 1, "codex --full")
+}
+
+func TestAnAgentThatWasQuitWhileItsJobWasPausedIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
+	h, c := restarted(t, hadBefore, func(j *domain.Job) { j.State, j.Why = domain.JobPaused, "paused by you" })
+	h.shows(2, "c1")
+	h.agentIs(2, domain.AgentIdle, "")
+	h.agents[2].says(observed.Ended{Reason: agent.Finished})
+	h.host.setBusy(2, false)
+	c.agentUntil(2, func(a domain.Agent) bool { return !a.Active() })
+	h.pass(c, time.Hour)
+	c.resume()
+	h.pass(c, time.Second)
+	h.pass(c, taskGrace)
+	eventually(t, func() bool { return c.task("api").State == domain.TaskStopped })
+	h.typedNothing(2, 0)
 }
 
 func TestATaskThatNeverGetsFurtherPausesItsJob(t *testing.T) {

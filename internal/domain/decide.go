@@ -166,8 +166,6 @@ const (
 	ActStartAgent
 	ActTakeAnew
 	ActHandAgain
-	// ActAgentSeen is that an agent shows in Pane again, which has yet to begin its task.
-	ActAgentSeen
 	// ActPause is to pause the job of the task, and says Why.
 	ActPause
 	// ActLeaderBack is that an agent shows in the window of a leader again, in Pane, and
@@ -261,14 +259,10 @@ func (js *Jobs) Decide(m Matter, a AgentView, now time.Time) []Action {
 	case LostLeader:
 		return js.seekLeader(m.Pane, a, now)
 	case NextWorker:
-		var acts []Action
-		if a.State != AgentNone && js.unseen(m.Pane) {
-			acts = append(acts, Action{Kind: ActAgentSeen, Pane: m.Pane})
-		}
 		if t, ok := js.Next(m.Pane); ok {
-			acts = append(acts, t.hand(a, js.restored, js.jobOf(t).Since, now)...)
+			return t.hand(a, js.restored, js.jobOf(t).Since, now)
 		}
-		return acts
+		return nil
 	}
 	t, ok := js.Task(m.Task)
 	switch {
@@ -316,7 +310,7 @@ func (t Task) hand(a AgentView, restored, resumed, now time.Time) []Action {
 	switch {
 	case a.State != AgentNone:
 		return a.reached(now, Action{Kind: ActHand, Task: t.ID})
-	case t.Recovery.open():
+	case t.Recovery.open() && !t.quit(a):
 		return t.recoverAgent(a, restored, resumed, now)
 	case a.Exited:
 		return []Action{t.stopping(noAgent)}
@@ -328,15 +322,16 @@ func (t Task) hand(a AgentView, restored, resumed, now time.Time) []Action {
 // from an earlier run, and resumed when the task's job last went on, or zero: what its agent
 // did not do while that was paused is not held against it.
 func (t Task) mind(a AgentView, restored, resumed, now time.Time) []Action {
-	// Once its agent was back, it can go as at any other time.
-	if t.Recovery.open() && (t.Recovery != AgentBack || a.State != AgentNone) {
+	if t.Recovery.open() && !t.quit(a) {
 		return t.recover(a, restored, resumed, now)
 	}
 	if a.State == AgentNone {
 		// A new conversation can take an agent away for a moment.
 		at := latest(a.AbsentSince, resumed).Add(TaskGrace)
-		// After a restart its conversation has yet to be brought back.
-		at = latest(at, restored.Add(InterruptedGrace))
+		if !t.AgentSeen {
+			// After a restart its conversation has yet to be brought back.
+			at = latest(at, restored.Add(InterruptedGrace))
+		}
 		if now.Before(at) {
 			return look(at)
 		}
