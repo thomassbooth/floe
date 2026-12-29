@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"charm.land/cvt"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 )
 
@@ -169,6 +171,29 @@ type term struct {
 	notifications []string
 	// tap also gets all that floe prints, as it comes.
 	tap func([]byte)
+	// frame is the part of one that has come so far. See show.
+	frame []byte
+}
+
+// show puts what floe printed on the screen, a frame only once all of it is
+// there, as terminals with synchronized output do. A test would else read half
+// of one, with some of the frame before still below it.
+func (tm *term) show(printed []byte) {
+	tm.frame = append(tm.frame, printed...)
+	whole := len(tm.frame)
+	if begun := bytes.LastIndex(tm.frame, []byte(ansi.SetModeSynchronizedOutput)); begun > bytes.LastIndex(tm.frame, []byte(ansi.ResetModeSynchronizedOutput)) {
+		whole = begun
+	} else {
+		// The mark that begins one can come in two parts too.
+		for n := min(len(ansi.SetModeSynchronizedOutput)-1, whole); n > 0; n-- {
+			if strings.HasPrefix(ansi.SetModeSynchronizedOutput, string(tm.frame[whole-n:])) {
+				whole -= n
+				break
+			}
+		}
+	}
+	tm.emu.Write(tm.frame[:whole])
+	tm.frame = append(tm.frame[:0], tm.frame[whole:]...)
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -307,6 +332,8 @@ func launchWith(t *testing.T, o options) *term {
 	if o.background != nil {
 		tm.emu.SetDefaultBackgroundColor(o.background)
 	}
+	// Knowing the mode by now, it tells floe so when asked.
+	tm.emu.Write([]byte(ansi.ResetModeSynchronizedOutput))
 	// Play the outer terminal's clipboard: keep what floe copies with OSC 52.
 	tm.emu.RegisterOscHandler(52, func(data []byte) bool {
 		parts := strings.SplitN(string(data), ";", 3)
@@ -334,7 +361,7 @@ func launchWith(t *testing.T, o options) *term {
 				if tm.tap != nil {
 					tm.tap(buf[:n])
 				}
-				tm.emu.Write(buf[:n])
+				tm.show(buf[:n])
 				tm.mu.Unlock()
 			}
 			if err != nil {

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"text/tabwriter"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // benchBase names the floe to compare with; scripts/bench.sh builds it.
@@ -269,9 +271,9 @@ func (tm *term) keyTimes(n int) []float64 {
 	return times
 }
 
-// frameStart begins an update of the terminal floe runs in, which hides the
-// cursor while it draws.
-const frameStart = "\x1b[?25l"
+// frameStart begins an update of the terminal floe runs in, which term.show
+// puts on the screen as a whole.
+const frameStart = ansi.SetModeSynchronizedOutput
 
 // cpuSeconds returns the processor time a process has used.
 func cpuSeconds(t *testing.T, pid int) float64 {
