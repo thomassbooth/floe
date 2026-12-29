@@ -29,7 +29,10 @@ func TestThePageOfWhatAgentsDidOpensAndCloses(t *testing.T) {
 	tm.waitFor("╭")
 
 	tm.prefix("e")
-	tm.waitFor("Allow rm -rf build?")
+	// The status bar has the question too, before the page opens.
+	tm.waitUntil("the page with the agent", func(s string) bool {
+		return strings.Contains(s, "The last hour") && strings.Contains(s, "Allow rm -rf build?")
+	})
 	tm.send("\r")
 	tm.waitUntil("window 1 to have focus", func(string) bool { return tm.cell(60-3, 0) == "×" || strings.Contains(tm.lines()[0], "× ─┬") })
 }
