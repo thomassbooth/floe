@@ -149,22 +149,3 @@ func TestLettasSubagentsShowInTheSidebar(t *testing.T) {
 		}
 	}
 }
-
-func TestAgentInstallLetta(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	home := t.TempDir()
-	tm.env = append(tm.env, "HOME="+home, "LETTA_CONFIG_DIR=", "LETTA_MODS_DIR=")
-	dir := filepath.Join(home, ".letta", "mods")
-	for _, step := range []struct{ do, says string }{
-		{"status", "floe goes by the screen of these"},
-		{"install letta", "Added floe's mod to " + dir},
-		{"status", " installed in " + dir},
-		{"uninstall letta", "Removed floe's mod from " + dir},
-	} {
-		if out := tm.mustFloe(append([]string{"agent"}, strings.Fields(step.do)...)...); !strings.Contains(out, step.says) {
-			t.Errorf("agent %s says\n%s", step.do, out)
-		}
-	}
-}

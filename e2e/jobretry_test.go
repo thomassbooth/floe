@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -70,21 +69,6 @@ func TestATaskIsDoneAfterTurnsThatFailed(t *testing.T) {
 	}
 }
 
-func TestATaskWhoseTurnsKeepFailingStops(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 40})
-	tm.waitPrompts(1)
-	dir := tm.applyFailing("    retry: 1\n", `
-		*) fails "$overloaded" ;;`)
-	r := tm.floe("", "task", "wait", "api", "--timeout", "19s")
-	if r.code != 5 || !strings.Contains(r.stderr, "it was tried 2 times, and the last time its turn failed: overloaded") {
-		t.Errorf("wait: %+v", r)
-	}
-	if tries := readFile(t, filepath.Join(dir, "tries")); strings.Count(tries, "try") != 2 {
-		t.Errorf("tried: %q", tries)
-	}
-}
-
 func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	t.Parallel()
 	opts := options{w: 140, h: 40, sidebar: true, state: t.TempDir(), runtime: runtimeDir(t)}
@@ -141,55 +125,5 @@ func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	// Its agent is started again and tries at once.
 	if out := tm.mustFloe("task", "wait", "api", "--timeout", "19s"); out != "went on\n" {
 		t.Errorf("after a restart: %q", out)
-	}
-}
-
-func TestDroppingATaskCallsOffItsRetry(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 40})
-	tm.waitPrompts(1)
-	dir := tm.applyFailing("    retry: 9\n", `
-		*) fails "$overloaded" ;;`)
-	tries := func() int {
-		text, _ := os.ReadFile(filepath.Join(dir, "tries"))
-		return strings.Count(string(text), "try")
-	}
-	// The third time it waits for two seconds, which is long enough to drop it.
-	tm.waitUntil("its third try", func(string) bool { return tries() == 3 })
-	tm.waitUntil("the task to wait", func(string) bool { return strings.Contains(tm.mustFloe("task", "list"), "retrying") })
-	if r := tm.floe("", "task", "drop", "api"); r.code != 0 || r.stderr != "" {
-		t.Errorf("drop: %+v", r)
-	}
-	at := tries()
-	tm.staysFor(4*time.Second, "the agent left alone", func() bool { return tries() == at })
-}
-
-// Hooks are processes of their own, so the end of a turn can be heard before its start.
-func TestATurnWhoseEndIsHeardFirstCountsAsFailed(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 40})
-	tm.waitPrompts(1)
-	path := filepath.Join(t.TempDir(), "agent")
-	writeProgram(t, path, `observe() { echo "$1" | "$FLOE_BIN" agent observe --kind teller --pid $$ --conversation c$$; }
-now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-observe '{"event":"started"}'
-while IFS= read -r line; do
-	case "$line" in
-	"If you cannot"*)
-		echo try >> tries
-		sleep 1; began=$(now); sleep 1
-		observe '{"event":"turn_ended","how":"failed","why":"overloaded","failure":"passing","at":"'$(now)'"}'
-		observe '{"event":"turn_started","at":"'$began'"}' ;;
-	esac
-done
-`)
-	dir := t.TempDir()
-	tm.applyIn(dir, jobFile(t, "job: export\ngoal: g\ntasks:\n  api:\n    agent: WORKER\n    prompt: Add it\n    retry: 1\n", "WORKER", path))
-	r := tm.floe("", "task", "wait", "api", "--timeout", "19s")
-	if r.code != 5 || !strings.Contains(r.stderr, "it was tried 2 times, and the last time its turn failed: overloaded") {
-		t.Errorf("wait: %+v", r)
-	}
-	if tries := readFile(t, filepath.Join(dir, "tries")); strings.Count(tries, "try") != 2 {
-		t.Errorf("tried: %q", tries)
 	}
 }

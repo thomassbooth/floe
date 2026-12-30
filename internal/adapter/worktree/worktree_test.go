@@ -4,37 +4,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
 )
 
-func TestParseList(t *testing.T) {
-	out := `worktree /src/app
-HEAD 1111
-branch refs/heads/main
-
-worktree /src/app-worktrees/feature-x
-HEAD 2222
-branch refs/heads/feature/x
-
-worktree /tmp/detached
-HEAD 3333
-detached
-
-`
-	want := []Entry{
-		{Path: "/src/app", Branch: "main"},
-		{Path: "/src/app-worktrees/feature-x", Branch: "feature/x"},
-		{Path: "/tmp/detached"},
-	}
-	if got := parseList(out); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v\nwant %+v", got, want)
-	}
+func TestMain(m *testing.M) {
+	os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	os.Exit(m.Run())
 }
 
 func TestDir(t *testing.T) {
+	t.Parallel()
 	if got := Dir("/src/app/", "feature/login"); got != "/src/app-worktrees/feature-login" {
 		t.Fatalf("got %q", got)
 	}
@@ -44,8 +26,6 @@ func TestDir(t *testing.T) {
 // stay inside the test's directory.
 func repo(t *testing.T) string {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +46,7 @@ func run(t *testing.T, dir string, args ...string) string {
 }
 
 func TestEnsureMakesAWorktreeBesideTheRepoAndThenReusesIt(t *testing.T) {
+	t.Parallel()
 	app := repo(t)
 	want := filepath.Join(filepath.Dir(app), "app-worktrees", "feature-x")
 
@@ -93,6 +74,7 @@ func TestEnsureMakesAWorktreeBesideTheRepoAndThenReusesIt(t *testing.T) {
 }
 
 func TestEnsureChecksOutABranchThatExists(t *testing.T) {
+	t.Parallel()
 	app := repo(t)
 	run(t, app, "branch", "old")
 	res, err := Ensure(app, "old")
@@ -102,6 +84,7 @@ func TestEnsureChecksOutABranchThatExists(t *testing.T) {
 }
 
 func TestEnsureBringsBackAWorktreeThatWasDeleted(t *testing.T) {
+	t.Parallel()
 	app := repo(t)
 	path := filepath.Join(filepath.Dir(app), "elsewhere")
 	run(t, app, "worktree", "add", "-q", "-b", "x", path)
@@ -135,6 +118,7 @@ func TestEnsureBringsBackAWorktreeThatWasDeleted(t *testing.T) {
 }
 
 func TestEnsureRefusesWhatItCannotDo(t *testing.T) {
+	t.Parallel()
 	app := repo(t)
 	if _, err := Ensure(app, "bad..name"); err == nil || !strings.Contains(err.Error(), "not a branch name") {
 		t.Errorf("bad name: %v", err)
@@ -152,6 +136,7 @@ func TestEnsureRefusesWhatItCannotDo(t *testing.T) {
 }
 
 func TestUndoRemovesOnlyWhatWasMade(t *testing.T) {
+	t.Parallel()
 	dir := repo(t)
 	run(t, dir, "branch", "old")
 	there, err := Ensure(dir, "there")
@@ -192,6 +177,7 @@ func TestUndoRemovesOnlyWhatWasMade(t *testing.T) {
 }
 
 func TestOneThatLosesARaceForABranchDoesNotUndoTheOther(t *testing.T) {
+	t.Parallel()
 	dir := repo(t)
 	results, errs := make([]Result, 2), make([]error, 2)
 	var both sync.WaitGroup

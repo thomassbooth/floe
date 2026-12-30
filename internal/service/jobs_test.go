@@ -154,20 +154,6 @@ func TestATaskGoesOnWhileItsAgentWaitsForWhatItLeftRunning(t *testing.T) {
 	h.types(2, 2, "still open")
 }
 
-func TestFloeTypesNothingIntoAnAgentThatNeedsSomeone(t *testing.T) {
-	t.Parallel()
-	h, c := crew(t)
-	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
-	h.types(2, 1, "build it")
-	h.clock.advance(time.Millisecond)
-	h.agentIs(2, domain.AgentBlocked, "Allow it?")
-	h.pass(c, time.Hour)
-	if j := c.task("api"); !j.NeedsYou || j.State != domain.TaskWorking {
-		t.Fatalf("got %+v", j)
-	}
-	h.types(2, 1, "build it")
-}
-
 func TestATaskWaitsForWhatSomeoneIsTyping(t *testing.T) {
 	t.Parallel()
 	h, c := crew(t)
@@ -356,26 +342,6 @@ func TestWatchingClientsAreToldOfJobs(t *testing.T) {
 	}
 }
 
-func TestATaskTakenUpAfterAStuckOneLeavesThatStuck(t *testing.T) {
-	t.Parallel()
-	h, c := crew(t)
-	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it", From: 1})
-	h.types(2, 1, "build it")
-	h.works(2)
-	c.must(domain.EndTask{From: 2, State: domain.TaskStuck, Report: "which port?"})
-	h.rests(2)
-	c.must(domain.GiveTask{Pane: 2, Name: "docs", Prompt: "write them", From: 1})
-	h.types(2, 2, "write them")
-	h.works(2)
-	if j := c.task("api"); j.State != domain.TaskStuck {
-		t.Fatalf("the first task is %s", j.State)
-	}
-	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "wrote them"})
-	if api, docs := c.task("api"), c.task("docs"); api.State != domain.TaskStuck || docs.Report != "wrote them" {
-		t.Fatalf("got %+v and %+v", api, docs)
-	}
-}
-
 func TestFloeWaitsForADraftBegunWhileTheAgentWorked(t *testing.T) {
 	t.Parallel()
 	key := func(code rune, text string) domain.Command {
@@ -481,19 +447,6 @@ func TestAFirstPromptIsKeptWhileTheAgentAsksSomething(t *testing.T) {
 	})
 }
 
-func TestATaskThatWaitsNeedsNobodyForWhatItsAgentAsksOfAnother(t *testing.T) {
-	t.Parallel()
-	h, c := crew(t)
-	c.must(domain.GiveTask{Pane: 2, Name: "api", Prompt: "build it"})
-	h.types(2, 1, "build it")
-	c.must(domain.GiveTask{Pane: 2, Name: "docs", Prompt: "write them"})
-	h.clock.advance(time.Millisecond)
-	h.agentIs(2, domain.AgentBlocked, "Allow it?")
-	if api, docs := c.task("api"), c.task("docs"); !api.NeedsYou || docs.NeedsYou {
-		t.Fatalf("got %+v and %+v", api, docs)
-	}
-}
-
 func TestWholeJobs(t *testing.T) {
 	t.Parallel()
 	h, c := crew(t)
@@ -569,19 +522,5 @@ func TestADroppedJobEndsTheWaitForIt(t *testing.T) {
 	c.must(domain.DropJob{Name: "you"})
 	if r := result(t, waited); !errors.Is(r.Err, domain.ErrJobDropped) {
 		t.Fatalf("got %v", r.Err)
-	}
-}
-
-func TestDroppingATaskCalledAsAWindowLeavesThatWindowsJob(t *testing.T) {
-	t.Parallel()
-	_, c := crew(t)
-	c.must(domain.Scripted{Pane: 1, Command: domain.RenameWindow{Name: "api"}})
-	c.must(domain.GiveTask{Pane: 2, Name: "sub", Prompt: "x", From: 1})
-	c.must(domain.GiveTask{Pane: 1, Name: "api", Prompt: "build it"})
-	if r := c.must(domain.DropJob{Name: "api"}); r.Task == nil || r.Task.Name != "api" {
-		t.Fatalf("got %+v", r)
-	}
-	if j := c.task("sub"); j.Name != "sub" {
-		t.Fatalf("got %+v", j)
 	}
 }

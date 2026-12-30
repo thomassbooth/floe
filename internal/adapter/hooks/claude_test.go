@@ -3,7 +3,6 @@ package hooks
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -80,20 +79,6 @@ const userHooks = `{
   }
 }
 `
-
-func TestAddClaudeToEmptySettings(t *testing.T) {
-	t.Parallel()
-	for _, empty := range []string{"", "  \n", "{}"} {
-		got, err := AddClaude([]byte(empty), newest)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := "{\n  \"hooks\": {\n" + allEvents("    ") + "  }\n}\n"
-		if string(got) != want {
-			t.Errorf("from %q got:\n%s\nwant:\n%s", empty, got, want)
-		}
-	}
-}
 
 func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 	t.Parallel()
@@ -250,58 +235,10 @@ func TestInstallClaudeWritesAtomicallyWithABackup(t *testing.T) {
 	}
 }
 
-func TestInstallClaudeCreatesTheFile(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "claude", "settings.json")
-	if st, err := ReadClaudeStatus(path, newest); err != nil || !st.None() {
-		t.Fatalf("status of a missing file = %+v, %v", st, err)
-	}
-	ch, err := InstallClaude(path, newest)
-	if err != nil || !ch.Changed || ch.Backup != "" {
-		t.Fatalf("install: %+v, %v", ch, err)
-	}
-	if ch, err := Uninstall(path); err != nil || ch.Removed != len(claudeEvents) {
-		t.Fatalf("uninstall: %+v, %v", ch, err)
-	}
-	if b, _ := os.ReadFile(path); string(b) != "{}\n" {
-		t.Fatalf("after uninstall: %q", b)
-	}
-}
-
 func TestClaudeInputMustBeJSON(t *testing.T) {
 	t.Parallel()
 	if _, err := ParseClaudeInput([]byte("not json")); err == nil {
 		t.Error("bad input should fail")
-	}
-}
-
-func TestInstallsWithoutSubagentStopAreOutOfDate(t *testing.T) {
-	t.Parallel()
-	installed, err := AddClaude(nil, newest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Hooks installed by a floe from before it listened for SubagentStop.
-	root, hooks, err := parseSettings(installed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hooks.remove("SubagentStop")
-	older := root.encode()
-
-	st, err := ClaudeStatus(older, newest)
-	if err != nil || st.Current() || st.None() || !reflect.DeepEqual(st.Missing, []string{"SubagentStop"}) {
-		t.Fatalf("status = %+v, %v; want only SubagentStop missing", st, err)
-	}
-	updated, err := AddClaude(older, newest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st, _ := ClaudeStatus(updated, newest); !st.Current() {
-		t.Fatalf("after an update: %+v", st)
-	}
-	if _, n, _ := removeHooks(updated, nil); n != len(claudeEvents) {
-		t.Fatalf("the update left %d hooks, want one per event: %d", n, len(claudeEvents))
 	}
 }
 

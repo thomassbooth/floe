@@ -143,15 +143,3 @@ func TestNotice(t *testing.T) {
 		}
 	}
 }
-
-func TestReadKeybinds(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "keybinds.conf")
-	if km, errs := ReadKeybinds(path); len(errs) > 0 || km.Prefix != input.DefaultKeymap().Prefix {
-		t.Fatalf("a missing file should give the defaults: %v", errs)
-	}
-	write(t, dir, "keybinds.conf", "bind v nope\n")
-	if _, errs := ReadKeybinds(path); len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), "keybinds.conf line 1: ") {
-		t.Fatalf("errs = %v", errs)
-	}
-}

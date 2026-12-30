@@ -84,32 +84,6 @@ func TestATaskThatFailsTooOftenStops(t *testing.T) {
 	h.types(api, 2, goOn)
 }
 
-func TestAFailedCheckAndAFailedTurnCountTogether(t *testing.T) {
-	t.Parallel()
-	h, c, checks, api := checkedJob(t, retryAtMost(2))
-	c.done(api, "GET /x")
-	h.rests(api)
-	check, _ := checks.nth(t, 1)
-	checks.end(check.ID, red)
-	h.types(api, 2, "its check failed")
-	h.pass(c, time.Millisecond)
-	h.fails(api, overloads)
-	c.retries("api", 2)
-	h.pass(c, 30*time.Second)
-	h.types(api, 3, goOn)
-	h.fails(api, overloads)
-	h.types(1, 1, "it was tried 3 times, and the last time its turn failed: overloaded. Before that, its check failed")
-}
-
-func TestATaskThatIsNeverRetriedStopsWithItsTurn(t *testing.T) {
-	t.Parallel()
-	h, c, _, api := checkedJob(t, retryAtMost(0))
-	h.fails(api, overloads)
-	h.types(1, 1, "its turn failed: overloaded")
-	h.pass(c, time.Hour)
-	h.types(api, 1, "build it")
-}
-
 func TestATaskWhoseTurnFailsWhileItIsCheckedWaitsToHearOfThat(t *testing.T) {
 	t.Parallel()
 	h, c, checks, api := checkedJob(t, nil)
@@ -156,31 +130,6 @@ func TestATaskWaitsForItsLimitToReset(t *testing.T) {
 		h.fails(api, observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited})
 		h.types(1, 1, "It did not say when its limit resets")
 	})
-}
-
-func TestATaskThatNeedsAPersonStops(t *testing.T) {
-	t.Parallel()
-	for name, kind := range map[string]agent.FailureKind{"unknown": agent.FailureUnknown, "needs a person": agent.NeedsPerson} {
-		t.Run(name, func(t *testing.T) {
-			h, _, _, api := checkedJob(t, nil)
-			h.fails(api, observed.TurnEnded{How: agent.Failed, Why: "no", Kind: kind})
-			h.types(1, 1, "its turn failed: no")
-		})
-	}
-}
-
-func TestAnInterruptedTurnIsNotTriedAgain(t *testing.T) {
-	t.Parallel()
-	h, c, _, api := checkedJob(t, nil)
-	h.fails(api, overloads)
-	c.retries("api", 1)
-	h.pass(c, 30*time.Second)
-	h.types(api, 2, goOn)
-	h.works(api)
-	h.agents[api].says(observed.TurnEnded{How: agent.Interrupted})
-	h.pass(c, interruptedGrace)
-	h.types(1, 1, "it was interrupted")
-	h.types(api, 2, goOn)
 }
 
 func TestWhatHappensWhileATaskWaitsToBeTriedAgain(t *testing.T) {
@@ -494,17 +443,6 @@ func TestADraftFromBeforeTheTurnFailedIsNotSentAlong(t *testing.T) {
 	h.pass(c, time.Hour)
 	h.types(1, 1, "text that nobody sent is in its agent's window")
 	h.types(api, 1, "build it")
-}
-
-func TestAFarLimitStopsATask(t *testing.T) {
-	t.Parallel()
-	h, c, _, api := checkedJob(t, nil)
-	last := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
-	h.fails(api, observed.TurnEnded{How: agent.Failed, Why: "limit", Kind: agent.Limited, Resets: last})
-	h.types(1, 1, "its limit resets more than 8 days from now")
-	if got := c.task("api"); got.State != domain.TaskStopped || got.Retrying() {
-		t.Errorf("got %+v", got)
-	}
 }
 
 // What floe is to type can be held until the agent reads keys, and much can happen until

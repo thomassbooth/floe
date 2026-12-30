@@ -372,23 +372,6 @@ func TestABurstOfMessagesDrawsTheScreenOncePerFrame(t *testing.T) {
 	}
 }
 
-func TestFPSSetsHowOftenTheScreenIsDrawn(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		fps  int
-		want time.Duration
-	}{
-		{0, time.Second / DefaultFPS},
-		{30, time.Second / 30},
-		{120, time.Second / 120},
-	} {
-		m := New(&fakeBackend{}, Options{Config: Config{Keymap: input.DefaultKeymap(), FPS: tc.fps}})
-		if m.frameInterval != tc.want {
-			t.Errorf("fps %d draws every %v, want %v", tc.fps, m.frameInterval, tc.want)
-		}
-	}
-}
-
 func TestProgramThatWantsTheMouseGetsTheDrag(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)

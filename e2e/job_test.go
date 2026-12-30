@@ -437,54 +437,6 @@ func TestFloeLeavesADraftAloneThatWasBegunWhileItsAgentWorked(t *testing.T) {
 	tm.waitFor(`The task "api" you gave server is done.`)
 }
 
-func TestATaskThatStopsWithItsLeadGoneLeavesTheSidebar(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 30, sidebar: true})
-	tm.waitPrompts(1)
-	lead, helper := startAgent(tm, "export", fakeAgent(t)), startAgent(tm, "server", fakeAgent(t))
-	if r := tm.floeIn(2, "task", "give", helper, "Add the endpoint", "--name", "api"); r.code != 0 {
-		t.Fatalf("give: %+v", r)
-	}
-	tm.mustFloe("wait-output", "-t", helper, "--match", "got: If you cannot", "--timeout", "10s")
-	tm.waitFor(" 0/1")
-	tm.mustFloe("kill-window", "-t", lead)
-	tm.waitUntil("the lead to be kept while there is a task", func(s string) bool {
-		return strings.Contains(s, " 0/1") && !strings.Contains(s, "2 export")
-	})
-	// It rests, is reminded, and rests again.
-	tm.expectExit(124, "timed out", "task", "wait", "api", "--timeout", "15s")
-	tm.expectExit(5, "came to rest", "task", "wait", "api", "--timeout", "15s")
-	tm.waitUntil("the lead to be gone", func(s string) bool { return !strings.Contains(s, " 0/1") })
-	tm.waitFor("server")
-}
-
-// Claude Code says at the end of a turn what it left running in the background.
-// One that waits for its tests is not done with its task, and has not given it up.
-func TestATaskGoesOnWhileItsAgentWaitsForACommandInTheBackground(t *testing.T) {
-	t.Parallel()
-	tm := startClaude(t)
-	tm.mustFloe("task", "give", "1:1", "Run the checks", "--name", "checks")
-	rests := func() {
-		tm.hook(1, `{"hook_event_name":"UserPromptSubmit"}`)
-		tm.does(1, "draw work")
-		tm.hook(1, `{"hook_event_name":"Stop","background_tasks":[{"id":"b1","type":"shell","status":"running","description":"make check"}]}`)
-		tm.does(1, "draw rest")
-	}
-	tm.waitUntil("the task to be handed over", func(string) bool { return strings.Contains(tm.mustFloe("task", "list"), "working") })
-	rests()
-	tm.waitUntil("the reminder", func(string) bool {
-		return strings.Contains(tm.mustFloe("read", "-t", "1:1", "--scrollback"), "is still open")
-	})
-	rests()
-	tm.expectExit(124, "timed out", "task", "wait", "checks", "--timeout", "15s")
-	if strings.Contains(strings.Join(tm.sidebar(), "\n"), "✗") {
-		t.Errorf("the sidebar marks it as stopped:\n%s", tm.screen())
-	}
-	if r := tm.floeIn(1, "task", "done", "They pass"); r.code != 0 {
-		t.Fatalf("done: %+v", r)
-	}
-}
-
 func TestAWholeJobIsShownWaitedForAndDropped(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)

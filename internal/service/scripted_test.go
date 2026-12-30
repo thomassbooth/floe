@@ -100,37 +100,6 @@ func TestScriptWithNoSessionIsTold(t *testing.T) {
 	}
 }
 
-func TestScriptCannotAttachOrResize(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	viewer := twoWindows(h)
-	script := h.connect()
-
-	for _, cmd := range []domain.Command{
-		domain.SetArea{Size: domain.Size{W: 20, H: 5}},
-		domain.AttachSession{},
-		domain.CreateSession{Name: "new"},
-		domain.SwitchSession{ID: 1},
-		domain.Paste{Text: "x"},
-		domain.Scripted{Pane: 1, Command: domain.Tidy{}},
-	} {
-		r := result(t, script.c.Request(domain.Scripted{Pane: 1, Command: cmd}))
-		if r.Err == nil {
-			t.Errorf("%T from a script should be refused", cmd)
-		}
-	}
-
-	// The script never joined the session, so a window command of its own
-	// still finds it unattached, and the viewer keeps its screen size.
-	if r := result(t, script.c.Request(domain.Tidy{})); !errors.Is(r.Err, errNotAttached) {
-		t.Fatalf("the script should not be attached, got %v", r.Err)
-	}
-	viewer.apply(domain.RenameWindow{Name: "check"})
-	if snap := viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 2).Name == "check" }); snap.Area != (domain.Rect{W: 80, H: 24}) {
-		t.Fatalf("area = %+v, want the viewer's 80x24", snap.Area)
-	}
-}
-
 func sessionOf(t *testing.T, script *testClient, name string) domain.SessionInfo {
 	t.Helper()
 	for _, s := range result(t, script.c.Request(domain.ListSessions{})).Sessions {

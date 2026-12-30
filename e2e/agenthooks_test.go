@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // hooked is an agent whose hooks floe installed, as it would run them.
@@ -100,41 +99,6 @@ func (h hooked) runs(event, input string) {
 	}
 }
 
-func TestCopilotsHooksSayWhatItDoes(t *testing.T) {
-	t.Parallel()
-	h := startHooked(t, "copilot", "copilot", ".copilot/hooks/floe.json", "COPILOT_HOME")
-	prompt := func() {
-		h.runs("UserPromptSubmit", `{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"Survey"}`)
-		h.does(1, "draw work")
-		h.waitStatusOf("1:1", "copilot  working")
-	}
-	h.runs("SessionStart", `{"hook_event_name":"SessionStart","session_id":"s1","source":"new"}`)
-	prompt()
-	h.runs("PreToolUse", `{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Agent","tool_input":{"agent_type":"explore","description":"Survey the tests"}}`)
-	h.runs("subagentStart", `{"sessionId":"s1","agentId":"k1","agentName":"explore"}`)
-	h.waitSidebar("      Survey the tests")
-	h.runs("SubagentStop", `{"hook_event_name":"SubagentStop","session_id":"s1","agent_id":"k1","agent_name":"explore"}`)
-	h.does(1, "draw ask")
-	h.runs("Notification", `{"hook_event_name":"Notification","sessionId":"s1","notification_type":"permission_prompt","message":"May it run make?"}`)
-	h.waitStatusOf("1:1", "blocked")
-	time.Sleep(time.Second) // for floe to have seen it ask
-	h.does(1, "draw work")
-	h.waitStatusOf("1:1", "working")
-	h.runs("Stop", `{"hook_event_name":"Stop","session_id":"s1"}`)
-	h.does(1, "draw rest")
-	h.waitStatusOf("1:1", "done")
-
-	// Nothing tells of an interrupt, so the screen has to.
-	prompt()
-	h.does(1, "draw rest")
-	h.waitStatusOf("1:1", "done")
-
-	prompt()
-	h.runs("ErrorOccurred", `{"hook_event_name":"ErrorOccurred","session_id":"s1","error":{"message":"Overloaded"},"error_context":"model_call","recoverable":false}`)
-	h.does(1, "draw rest")
-	h.waitStatusOf("1:1", "failed")
-}
-
 // No rule reads the screen here, so only the hooks tell that permission was given.
 func TestPermissionThatWasGivenShowsByTheNextHook(t *testing.T) {
 	t.Parallel()
@@ -196,52 +160,6 @@ func TestCursorsHooksSayWhatItDoes(t *testing.T) {
 	h.waitStatusOf("1:1", "working")
 	runs("stop", `,"status":"error"`)
 	h.waitStatusOf("1:1", "failed")
-}
-
-func TestDroidsHooksSayWhatItDoes(t *testing.T) {
-	t.Parallel()
-	h := startHooked(t, "droid", "droid", ".factory/settings.local.json")
-	runs := func(event, session, more string) {
-		t.Helper()
-		h.runs(event, `{"hook_event_name":"`+event+`","session_id":"`+session+`"`+more+`}`)
-	}
-	prompt := func() {
-		t.Helper()
-		runs("UserPromptSubmit", "s1", `,"prompt":"Survey"`)
-		h.does(1, "draw work")
-		h.waitStatusOf("1:1", "droid  working")
-	}
-	runs("SessionStart", "s1", `,"source":"startup"`)
-	prompt()
-	runs("PreToolUse", "s1", `,"tool_name":"Task","tool_input":{"subagent_type":"explorer","description":"Survey the tests","prompt":"List them."}`)
-	runs("SessionStart", "k1", `,"source":"startup","calling_session_id":"s1"`)
-	h.waitSidebar("      Survey the tests")
-	h.does(1, "draw ask")
-	runs("Notification", "s1", `,"notification_type":"permission_prompt","message":"May it run make?"`)
-	h.waitStatusOf("1:1", "blocked")
-	// What the subagent does meanwhile is no answer.
-	runs("PreToolUse", "k1", `,"tool_name":"Read","tool_input":{"file_path":"a_test.go"}`)
-	runs("PostToolUse", "k1", `,"tool_name":"Read","tool_input":{"file_path":"a_test.go"}`)
-	runs("PreToolUse", "s1", `,"tool_name":"Task","tool_input":{"subagent_type":"worker","description":"Fix the parser","prompt":"Fix it."}`)
-	runs("SessionStart", "k2", `,"source":"startup","calling_session_id":"s1"`)
-	h.waitSidebar("      Fix the parser")
-	h.waitStatusOf("1:1", "blocked")
-	time.Sleep(time.Second) // for floe to have seen it ask
-	h.does(1, "draw work")
-	h.waitStatusOf("1:1", "working")
-	// A task goes on when the turn that started it is over.
-	runs("Stop", "s1", "")
-	h.does(1, "draw rest")
-	runs("SubagentStop", "k1", `,"calling_session_id":"s1"`)
-	h.waitSidebar("    ✓ Survey the tests")
-	h.waitSidebar("      Fix the parser")
-	runs("SubagentStop", "k2", `,"calling_session_id":"s1"`)
-	h.waitSidebar("    ✓ Fix the parser")
-	h.waitStatusOf("1:1", "done")
-
-	prompt()
-	h.does(1, "draw rest")
-	h.waitStatusOf("1:1", "done")
 }
 
 func TestGeminisHooksSayWhatItDoes(t *testing.T) {

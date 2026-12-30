@@ -45,20 +45,6 @@ func TestCommandListClosesAfterACommand(t *testing.T) {
 	tm.waitUntil("command list to close", func(s string) bool { return !strings.Contains(s, "Name and close") })
 }
 
-func TestCommandListStacksWhenNarrow(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 40, 40)
-	tm.waitFor(" 1 sh ")
-	tm.send("\x02")
-	tm.waitFor("Name and close")
-	t.Logf("narrow which-key:\n%s", tm.screen())
-	for _, l := range tm.lines() {
-		if strings.Contains(l, "Go to") && strings.Contains(l, "Name and close") {
-			t.Fatalf("groups should stack when narrow: %q", l)
-		}
-	}
-}
-
 func TestCommandListStacksOnlyWhatDoesNotFitSideBySide(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 64, 24)

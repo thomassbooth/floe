@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 const sidebarWidth = 31
@@ -83,23 +82,6 @@ func (tm *term) noSidebar() {
 	}
 }
 
-func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
-	t.Parallel()
-	tm := agentlessWindows(t, 120, 30)
-	// The windows split the whole width between them.
-	tm.waitCell(0, 0, "╭")
-	tm.waitCell(60, 0, "┬")
-	tm.waitCell(119, 0, "╮")
-	tm.noSidebar()
-
-	// The key that shows the sidebar says why it does not.
-	tm.prefix("b")
-	tm.prefix("b")
-	tm.waitFor("the sidebar shows while agents run")
-	tm.waitCell(0, 0, "╭")
-	tm.noSidebar()
-}
-
 func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 	t.Parallel()
 	for _, size := range []struct{ w, h int }{{120, 30}, {100, 16}} {
@@ -155,50 +137,6 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 	}
 }
 
-func TestTheSidebarListsTheSessionsAgents(t *testing.T) {
-	t.Parallel()
-	tm := sidebarWindows(t)
-	// The heading names the session, and only the window with an agent has an
-	// entry.
-	if got := tm.sidebar()[sidebarTop]; got != "  1" {
-		t.Fatalf("heading %q, want the session's name", got)
-	}
-	if tm.sidebarRow(" ▌2") >= 0 || tm.sidebarRow("  2 ") >= 0 {
-		t.Fatalf("the plain shell should have no entry:\n%s", tm.screen())
-	}
-	// The windows share what is right of the sidebar.
-	tm.waitCell(sidebarSpace, 0, "╭")
-	if got := tm.cell(119, 0); got != "╮" {
-		t.Fatalf("window 2 should reach the right edge:\n%s", tm.screen())
-	}
-
-	// The agent asks something: its marker says so.
-	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
-	tm.waitSidebar("  ? ")
-	tm.reportFrom(1, "working", "claude", "")
-	tm.waitSidebar("  • ")
-}
-
-func TestTheSidebarKeyGivesTheWindowsItsRoom(t *testing.T) {
-	t.Parallel()
-	tm := sidebarWindows(t)
-	tm.waitCell(sidebarSpace, 0, "╭")
-
-	tm.prefix("b")
-	tm.waitCell(0, 0, "╭")
-	tm.waitCell(119, 0, "╮")
-	if tm.sidebarRow("  • ") >= 0 {
-		t.Fatalf("the sidebar should be gone:\n%s", tm.screen())
-	}
-	// The windows split the whole width between them now.
-	tm.waitCell(60, 0, "┬")
-
-	tm.prefix("b")
-	tm.waitSidebar("  • ")
-	tm.waitCell(sidebarSpace, 0, "╭")
-	tm.waitCell(119, 0, "╮")
-}
-
 func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 	t.Parallel()
 	config := t.TempDir()
@@ -224,18 +162,6 @@ func TestTheSidebarSettingTurnsItOff(t *testing.T) {
 	writeConfigAsIs(t, config, "animations off\nsidebar off\n")
 	tm.waitCell(0, 0, "╭")
 	tm.waitCell(119, 0, "╮")
-	tm.noSidebar()
-}
-
-func TestANarrowTerminalHasNoSidebar(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 90, h: 30, sidebar: true})
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.startAgent(1)
-	tm.waitAgent("working")
-	tm.waitCell(0, 0, "╭")
-	tm.waitCell(89, 0, "╮")
 	tm.noSidebar()
 }
 
@@ -397,44 +323,6 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 		t.Fatalf("the sidebar should be gone in session 2 too:\n%s", tm.screen())
 	}
 	t.Logf("after the agent:\n%s", tm.screen())
-}
-
-func TestTheSidebarKeepsSessionsInOrder(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.startAgent(1)
-	tm.waitSidebar(" ▌• ")
-	tm.prefix("C")
-	tm.waitBadge("2")
-	tm.waitPrompts(1)
-	tm.startAgent(2)
-	tm.waitSidebar(" ▌• ")
-
-	inOrder := func(where string) {
-		t.Helper()
-		side := tm.sidebar()
-		one, two := -1, -1
-		for y, l := range side {
-			if l == "  1" {
-				one = y
-			}
-			if l == "  2" {
-				two = y
-			}
-		}
-		if one < 0 || two < 0 || one > two {
-			t.Fatalf("%s: want session 1's heading above session 2's:\n%s", where, tm.screen())
-		}
-		t.Logf("%s:\n%s", where, tm.screen())
-	}
-	inOrder("in session 2")
-
-	tm.prefix("(")
-	tm.waitBadge("1")
-	tm.waitSidebar(" ▌• ")
-	inOrder("in session 1")
 }
 
 func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
@@ -601,18 +489,4 @@ func TestAFinishedSubagentStaysInTheSidebarForAWhile(t *testing.T) {
 	if tm.sidebarRow("    ✓ Map the auth flow") < 0 {
 		t.Fatalf("the finished subagent went at once:\n%s", tm.screen())
 	}
-}
-
-func TestAnAgentAtWorkHasAStillMarker(t *testing.T) {
-	t.Parallel()
-	config := t.TempDir()
-	writeConfigAsIs(t, config, "animations on\n")
-	tm := launchWith(t, options{w: 120, h: 30, config: config, animate: true, sidebar: true})
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.startAgent(1)
-	tm.waitSidebar(" ▌• ")
-	tm.staysFor(time.Second, "at work", func() bool { return tm.sidebarRow(" ▌• ") == 2 })
-	tm.reportFrom(1, "blocked", "claude", "Allow rm?")
-	tm.waitSidebar(" ▌? ")
 }

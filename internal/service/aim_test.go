@@ -38,6 +38,7 @@ func TestAimRefusesWhatWouldChangeWhatSomeoneSees(t *testing.T) {
 	for _, cmd := range []domain.Command{
 		domain.SetArea{}, domain.AttachSession{}, domain.CreateSession{}, domain.SwitchSession{}, domain.CycleSession{},
 		domain.Paste{}, domain.SendMouse{}, domain.Scripted{Command: domain.Tidy{}},
+		domain.FocusAgent{}, domain.ShowWindow{Session: 1, Window: 1},
 	} {
 		if _, err := aim(cmd, 1); err == nil {
 			t.Errorf("%T should be refused", cmd)

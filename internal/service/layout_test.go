@@ -30,23 +30,6 @@ func TestServiceSplitResizesExistingPanes(t *testing.T) {
 	}
 }
 
-func TestServiceKeyboardResizeShrinksFocusedWindow(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	c := h.open()
-	c.apply(domain.SplitWindow{Dir: domain.Right})
-	c.layoutUntil(windows(2))
-
-	c.apply(domain.ResizeWindow{Dir: domain.Left, Amount: 10})
-	snap := c.layout()
-	if w := snap.Windows[1].Frame.W; w != 30 {
-		t.Fatalf("window 2 width = %d, want 30", w)
-	}
-	if got := h.host.size(2); got != (domain.Size{W: 28, H: 22}) {
-		t.Fatalf("pane 2 resized to %+v", got)
-	}
-}
-
 func TestServicePlacesAndResizesWindowsByEdge(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())

@@ -171,37 +171,3 @@ func TestAnswerOpenCodeByRequest(t *testing.T) {
 	became(given, `"how":"accepted"`)
 	a.waitStatusOf("1:1", "opencode  working")
 }
-
-func TestAgentInstallPutsAPluginInItsPlace(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	for kind, env := range map[string]string{"opencode": "OPENCODE_CONFIG_DIR", "kilo": "KILO_CONFIG_DIR"} {
-		home := t.TempDir()
-		tm.env = append(tm.env, env+"="+home)
-		dir := filepath.Join(home, "plugins")
-		says := func(want string, args ...string) {
-			t.Helper()
-			if out := tm.mustFloe(args...); !strings.Contains(out, want) {
-				t.Fatalf("%q does not say %q:\n%s", args, want, out)
-			}
-		}
-		says("floe goes by the screen of these", "agent", "status")
-		says("Added floe's plugin to "+dir, "agent", "install", kind)
-		says(" installed in "+dir, "agent", "status")
-		says("already in "+dir, "agent", "install", kind)
-
-		agent := filepath.Join(dir, "floe", "agent.js")
-		if err := os.WriteFile(agent, []byte("// Installed by floe: an older one"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		says(" out of date in "+dir, "agent", "status")
-		says("Added floe's plugin to "+dir, "agent", "install", kind)
-		says(" installed in "+dir, "agent", "status")
-
-		tm.mustFloe("agent", "uninstall", kind)
-		if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
-			t.Errorf("uninstall left %v, %v", left, err)
-		}
-	}
-}

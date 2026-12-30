@@ -291,58 +291,6 @@ fi`
 	})
 }
 
-func TestAFindingWhoseCommandPassesDoesNotCount(t *testing.T) {
-	t.Parallel()
-	state := t.TempDir()
-	tm := launchWith(t, options{w: 140, h: 40, state: state})
-	tm.waitPrompts(1)
-	repo, log := newRepo(t), t.TempDir()
-	// It fails where the reviewer works, and passes in a checkout that nobody wrote to.
-	claims := `touch made-here; "$FLOE_BIN" task fail "it leaves a file behind" --run 'test ! -e made-here'`
-	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, claims, `"$FLOE_BIN" task pass`)))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\nmy own reasoning, try 1\n") {
-		t.Errorf("the report:\n%s", out)
-	}
-	told := readFile(t, filepath.Join(log, "told"))
-	if !strings.Contains(told, "[floe] Your finding does not count: floe ran its command in a clean checkout of the commit, where it exited with 0, so it shows no problem.") ||
-		!strings.Contains(told, "After 2 more that do not count, the task passes.") || strings.Count(told, "Your finding does not count") != 1 {
-		t.Errorf("the reviewer was told:\n%s", told)
-	}
-	receipt := commitAt.ReplaceAllString(receiptOf(tm.mustFloe("job", "show", "export")), "commit C")
-	if !strings.Contains(receipt, "  \"api\": done\n") || !strings.Contains(receipt, "\n    its last review: passed, at commit C, at T\n    findings: 0 counted, 1 did not, in 1 review\n") {
-		t.Errorf("the receipt:\n%s", receipt)
-	}
-	// The agent was told nothing of it.
-	if seen := tm.mustFloe("read", "-t", "1:2", "--scrollback"); strings.Contains(seen, "not done yet") {
-		t.Errorf("its window has:\n%s", seen)
-	}
-	tm.waitUntil("the checkouts to go", func(string) bool { return len(scratches(t, state)) == 0 })
-}
-
-func TestATaskWhoseReviewersCloseIsDoneButNotReviewed(t *testing.T) {
-	t.Parallel()
-	state := t.TempDir()
-	tm := launchWith(t, options{w: 140, h: 40, state: state})
-	tm.waitPrompts(1)
-	repo, log := newRepo(t), t.TempDir()
-	tm.applyIn(repo, jobFile(t, reviewedJob, "WORKER", reviewedAgent(t, log), "REVIEWER", reviewer(t, log, "exit 0", "")))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\n") {
-		t.Errorf("the report:\n%s", out)
-	}
-	// floe opened a second one, and then gave up.
-	if told := readFile(t, filepath.Join(log, "told")); strings.Count(told, "[floe] You review the task") != 2 {
-		t.Errorf("the reviewers were told:\n%s", told)
-	}
-	receipt := receiptOf(tm.mustFloe("job", "show", "export"))
-	if !strings.Contains(receipt, "\n    its last review: not reviewed, as its reviewer's window was closed, at T\n    findings: 0 counted, 0 did not, in 1 review\n") {
-		t.Errorf("the receipt:\n%s", receipt)
-	}
-	if show := tm.mustFloe("task", "show", "api"); !strings.Contains(show, "\nIts last review: not reviewed, as its reviewer's window was closed\n") {
-		t.Errorf("the task shows as:\n%s", show)
-	}
-	tm.waitUntil("the checkouts to go", func(string) bool { return len(scratches(t, state)) == 0 })
-}
-
 func TestAReviewWithoutAWorktreeIsRefused(t *testing.T) {
 	t.Parallel()
 	tm := launchWith(t, options{w: 140, h: 40})

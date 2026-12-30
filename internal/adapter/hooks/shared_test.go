@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -201,5 +202,37 @@ func writeScript(t *testing.T, path, script string) {
 	}
 	if err := os.Symlink(launcher, path); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Nothing tells of a turn of theirs that is interrupted, so the screen has to.
+func TestATurnWhoseInterruptGoesUnsaidSaysSo(t *testing.T) {
+	t.Parallel()
+	for in, h := range map[string]Harness{
+		copilotPrompt: copilot, droidPrompt: droid, geminiPrompt: gemini, qoderPrompt: qoder, qwenPrompt: qwen,
+	} {
+		r, err := h.Read([]byte(in))
+		if err != nil || !slices.ContainsFunc(r.Observations, func(o observed.Observation) bool { return o.What == observed.PromptTaken{EndUnsaid: true} }) {
+			t.Errorf("%s: %+v, %v", h.Name, r, err)
+		}
+	}
+}
+
+func TestDroidAndCopilotGetTheHooksTheyAreFollowedBy(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		events, hooks []string
+	}{
+		{droidHooks.events, []string{droidStart, droidPrompt, droidNotify, droidPre, droidPost, droidStop, droidEnd, droidSubStart, droidSubStop}},
+		{copilotEvents, []string{copilotStart, copilotPrompt, copilotPre, copilotNotify, copilotPost, copilotError, copilotStop, copilotEnd, copilotSubStop, `{"hook_event_name":"subagentStart"}`}},
+	} {
+		for _, in := range c.hooks {
+			var hook struct {
+				Event string `json:"hook_event_name"`
+			}
+			if err := json.Unmarshal([]byte(in), &hook); err != nil || !slices.Contains(c.events, hook.Event) {
+				t.Errorf("%q is not among %q, %v", hook.Event, c.events, err)
+			}
+		}
 	}
 }

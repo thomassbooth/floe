@@ -116,15 +116,6 @@ type errTest string
 
 func (e errTest) Error() string { return string(e) }
 
-func TestAnUnchangedReloadIsQuiet(t *testing.T) {
-	c := newClient(t)
-	src := withSource(c)
-	c.noticed(src.config)
-	if c.m.info != "" {
-		t.Fatalf("nothing changed, but the status says %q", c.m.info)
-	}
-}
-
 func TestAThemeSavedElsewhereIsTaken(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)

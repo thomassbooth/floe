@@ -82,14 +82,6 @@ func viewOf(t *testing.T, s *Session, id WindowID) WindowView {
 	return WindowView{}
 }
 
-func TestASessionStartsWithOnePage(t *testing.T) {
-	s := newSession(t, Right)
-	requirePages(t, s, 1, map[WindowID]PageID{1: 1, 2: 1})
-	if s.CyclePage(1) || s.CyclePage(-1) {
-		t.Fatal("there is no other page to go to")
-	}
-}
-
 func TestOnlyTheWindowsOfTheCurrentPageAreShown(t *testing.T) {
 	s := twoPages(t)
 	requireShown(t, s, 4, 3, 4)

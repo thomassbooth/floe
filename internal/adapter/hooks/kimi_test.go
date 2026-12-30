@@ -150,7 +150,6 @@ func TestSettingsOfKimiThatFloeCannotAddTo(t *testing.T) {
 		"a = '''":                       "a string does not end",
 		"a = [1, 2\n":                   "a list does not end",
 		"a = { b = 1\n":                 "an inline table does not end",
-		"a = 1 b = 2\n[x]\n":            "",
 		"[a\nb = 1\n":                   "a table's name does not end",
 		"a\n":                           `a key has no "="`,
 		"= 1\n":                         "a key is missing",

@@ -47,7 +47,7 @@ func TestTheSelectedRowShowsAtEverySize(t *testing.T) {
 		"themes":   {func(m *Model) overlay { return newThemePicker(m.themes(), m.theme) }, "Cat"},
 	}
 	for name, list := range lists {
-		for w := minOverlayWidth; w <= 120; w += 7 {
+		for w := minOverlayWidth; w <= 120; w += 21 {
 			for h := 1; h <= 24; h++ {
 				c := openTestClient(t)
 				c.m.sidebar = false

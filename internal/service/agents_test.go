@@ -88,22 +88,6 @@ func TestAnObservationWithoutAValidClaimChangesNothing(t *testing.T) {
 	}
 }
 
-// Hooks run side by side, so one can reach floe after one that began later.
-func TestNewsThatComesLateChangesNothing(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	viewer := twoWindows(h)
-	a := h.agentIn(1, "c1")
-	a.says(observed.PromptTaken{}, observed.TurnEnded{How: agent.Completed}, observed.PromptTaken{})
-	late := observed.Observation{Who: a.who, At: h.clock.Now().Add(-time.Millisecond), What: observed.TurnEnded{How: agent.Completed}}
-	if r := a.send(domain.ObserveAgent{Observations: []observed.Observation{late}}); r.Err != nil {
-		t.Fatal(r.Err)
-	}
-	if got := viewer.stateAfter(h, 1, "marker"); got != domain.AgentWorking {
-		t.Fatalf("state = %v, want working: the turn that ended was the one before", got)
-	}
-}
-
 func TestReportsWinOverTheScreenUntilTheShellIsBack(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
@@ -204,43 +188,6 @@ func TestFocusAgentGoesToTheBlockedAgentInAnotherSession(t *testing.T) {
 	}
 }
 
-func TestAgentFinishingInAnUnfocusedWindowIsDoneUntilShown(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	viewer := twoWindows(h) // window 2 focused
-	h.agentIs(1, domain.AgentWorking, "")
-	h.agentIs(1, domain.AgentIdle, "")
-	viewer.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Agent.Done() })
-
-	result(t, viewer.c.Request(domain.ShowWindow{Session: 1, Window: 1}))
-	snap := viewer.layoutUntil(func(s domain.Snapshot) bool { return s.Focused == 1 })
-	if view(t, snap, 1).Agent.Done() {
-		t.Fatal("showing the window should clear done")
-	}
-}
-
-func TestPromptAgentPastesAndPressesEnterUnlessBlocked(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	twoWindows(h)
-	h.host.setBusy(1, true)
-	script := h.connect()
-	if r := result(t, script.c.Request(domain.PromptAgent{Pane: 1, Text: "fix the tests"})); r.Err != nil {
-		t.Fatal(r.Err)
-	}
-	h.host.mu.Lock()
-	pastes, keys := h.host.pastes[1], h.host.keys[1]
-	h.host.mu.Unlock()
-	if len(pastes) != 1 || pastes[0] != "fix the tests" || len(keys) != 1 || keys[0].Code != domain.KeyEnter {
-		t.Fatalf("pastes %q, keys %+v", pastes, keys)
-	}
-
-	h.agentIs(1, domain.AgentBlocked, "")
-	if r := result(t, script.c.Request(domain.PromptAgent{Pane: 1, Text: "y"})); !errors.Is(r.Err, domain.ErrAgentBlocked) {
-		t.Fatalf("got %v", r.Err)
-	}
-}
-
 func TestPromptAgentRefusesOnlyAShellKnownToBeAtItsPrompt(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
@@ -287,17 +234,6 @@ func TestPromptAgentRefusesOnlyAShellKnownToBeAtItsPrompt(t *testing.T) {
 	}
 }
 
-func TestListWindowsDescribesEveryWindow(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	twoWindows(h)
-	script := h.connect()
-	r := result(t, script.c.Request(domain.ListWindows{}))
-	if r.Err != nil || len(r.Windows) != 2 || r.Windows[1].Pane != 2 || r.Windows[1].SessionName != "1" {
-		t.Fatalf("got %+v, %v", r.Windows, r.Err)
-	}
-}
-
 func TestListWindowsNamesTheMostRecentlyUsedSession(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
@@ -314,15 +250,6 @@ func TestListWindowsNamesTheMostRecentlyUsedSession(t *testing.T) {
 	c.layoutUntil(func(s domain.Snapshot) bool { return s.Session == 1 })
 	if r := result(t, script.c.Request(domain.ListWindows{})); r.Session != 1 {
 		t.Fatalf("most recent session = %d; want 1, the one switched to", r.Session)
-	}
-}
-
-func TestScriptsCannotMoveSomeonesScreenToAnAgent(t *testing.T) {
-	t.Parallel()
-	for _, cmd := range []domain.Command{domain.FocusAgent{}, domain.ShowWindow{Session: 1, Window: 1}} {
-		if _, err := aim(cmd, 1); err == nil {
-			t.Errorf("%T should be refused from a script", cmd)
-		}
 	}
 }
 

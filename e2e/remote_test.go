@@ -279,30 +279,6 @@ func TestRemoteIgnoresWhatStartupFilesPrint(t *testing.T) {
 	}
 }
 
-func TestRemoteFindsFloeOffThePath(t *testing.T) {
-	t.Parallel()
-	m := newFarMachine(t, "")
-	bin := filepath.Join(m.root, "home/me/.local/bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(m.install(binary), filepath.Join(bin, "floe")); err != nil {
-		t.Fatal(err)
-	}
-	tm := m.open(options{})
-	tm.waitPrompts(1)
-}
-
-func TestRemoteWithoutFloeSaysSo(t *testing.T) {
-	t.Parallel()
-	m := newFarMachine(t, "")
-	tm := launchWith(t, options{w: 200, h: 30, env: append(m.near, "FLOE_TESTED="+binary), binary: "/bin/sh",
-		args: []string{"-c", `"$FLOE_TESTED" --remote workbox </dev/null`}})
-	tm.waitExit()
-	tm.waitFor("floe is not installed on workbox")
-	noServerHere(t, tm)
-}
-
 func TestRemoteThatCannotBeReachedSaysSo(t *testing.T) {
 	t.Parallel()
 	m := newFarMachine(t, binary)

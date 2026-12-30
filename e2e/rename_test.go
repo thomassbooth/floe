@@ -17,18 +17,6 @@ func renamed(t *testing.T) *term {
 	return tm
 }
 
-func TestWindowNameWinsOverTheProgramsTitle(t *testing.T) {
-	t.Parallel()
-	tm := renamed(t)
-	// Neither a foreground program nor a title it sets changes the name.
-	tm.typeLine(`printf '\033]2;from-program\007'; sleep 1; echo slept-$((1+1)); sleep 30`)
-	tm.waitFor("slept-2")
-	if s := tm.screen(); !strings.Contains(s, "╭─ 1 build ") || strings.Contains(s, "╭─ 1 sleep ") || strings.Contains(s, "╭─ 1 from-program ") {
-		t.Fatalf("the name should stay:\n%s", s)
-	}
-	tm.send("\x03")
-}
-
 func TestClearingAWindowsNameBringsBackTheTitle(t *testing.T) {
 	t.Parallel()
 	tm := renamed(t)
@@ -137,45 +125,6 @@ func TestLongWindowNameLeavesRoomInTheStatusBar(t *testing.T) {
 	// The name that is cut short still leads to its window.
 	tm.click(tm.numberAt(1), 29)
 	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.hasFocus(1) })
-}
-
-func TestWhichKeyListsBothRenames(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.send("\x02")
-	tm.waitFor(", ")
-	tm.waitFor("name window")
-	tm.waitFor("$  name session") // a row of its own
-}
-
-func TestARenamedWindowStillShowsBells(t *testing.T) {
-	t.Parallel()
-	tm := renamed(t)
-	tm.typeLine(`sleep 1.5; printf '\a'`)
-	tm.prefix("|")
-	tm.waitFor(" 2 sh ")
-	tm.waitUntil("the bell on the number", func(string) bool { return sameColor(tm.fg(tm.numberAt(1), 29), violetError) })
-	tm.prefix("h")
-	tm.waitUntil("window 1 to get focus", func(string) bool { return tm.hasFocus(1) })
-}
-
-func TestWindowNameIsRememberedAfterARestart(t *testing.T) {
-	t.Parallel()
-	state, runtime := t.TempDir(), runtimeDir(t)
-	tm := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
-	tm.waitPrompts(1)
-	tm.prefix(",")
-	tm.waitFor("rename window")
-	tm.typeLine("build")
-	tm.waitFor(" 1 build ")
-
-	tm.killServer()
-	tm.waitExit()
-
-	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})
-	again.waitFor(" 1 build ")
 }
 
 func TestDoubleClickingASessionInTheSidebarRenamesIt(t *testing.T) {

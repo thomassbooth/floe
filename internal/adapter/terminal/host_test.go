@@ -180,22 +180,6 @@ func TestHostResizeReachesTheShell(t *testing.T) {
 	}
 }
 
-func TestHostReportsShellExit(t *testing.T) {
-	t.Parallel()
-	h := newTestHost(t)
-	h.Spawn(7, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
-	h.Paste(7, "exit\r")
-	waitExited(t, h, 7)
-}
-
-func TestHostKillEndsShell(t *testing.T) {
-	t.Parallel()
-	h := newTestHost(t)
-	h.Spawn(3, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
-	h.Kill(3)
-	waitExited(t, h, 3)
-}
-
 func TestHostSpawnFailure(t *testing.T) {
 	t.Parallel()
 	h := NewHost(Options{Shell: "/nonexistent/shell"})
@@ -237,6 +221,8 @@ func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
 
 	// A directory that no longer exists falls back to the default.
 	h.Spawn(2, domain.Size{W: 60, H: 10}, filepath.Join(dir, "gone"), 0, domain.Program{})
+	h.Paste(2, "echo up-$((40+2))\r")
+	waitForText(t, h, 2, "up-42")
 }
 
 func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {

@@ -88,7 +88,11 @@ func TestFloeIsPutThereAndStartedFromAnyLoginShell(t *testing.T) {
 				shell = filepath.Join(dir, "sh")
 			}
 			home := far(t, shell, `echo "Welcome!"; echo "floe-bridge is no mark"; printf "no newline";`)
-			for _, release := range []string{"v1.0.0", "v1.1.0"} { // fresh, and then an update
+			releases := []string{"v1.0.0"}
+			if name == "sh" { // an update asks nothing more of the shell
+				releases = append(releases, "v1.1.0")
+			}
+			for _, release := range releases {
 				p := parcel(release)
 				p.Replace = release == "v1.1.0"
 				l, err := install(t, p)

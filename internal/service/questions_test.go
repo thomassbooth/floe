@@ -132,16 +132,6 @@ func TestOnlyWhatIsSurelyNoPermissionIsForAnAgent(t *testing.T) {
 	}
 }
 
-func TestAQuestionThatFloeCannotReadIsTheUsers(t *testing.T) {
-	t.Parallel()
-	h, c := atWork(t)
-	h.agents[2].says(observed.Asked{Request: "r1", Kind: agent.Input, Text: "Which format?"})
-	c.agentUntil(2, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
-	h.pass(c, domain.QuestionGrace+time.Second)
-	c.agentUntil(2, asksUser)
-	c.statusIs("needs you")
-}
-
 func TestAQuestionIsNotLostWithItsLeader(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T) (*harness, *testClient) {

@@ -142,22 +142,6 @@ func TestDragTitleMovesWindow(t *testing.T) {
 	t.Logf("after move:\n%s", tm.screen())
 }
 
-func TestDragWindowStaysOnScreen(t *testing.T) {
-	t.Parallel()
-	tm := twoWindows(t)
-	tm.arrange()
-	// Window 2 is 50x29, so it cannot move at all down or right. Neither drag ends
-	// at an edge of the screen, which would snap it.
-	tm.drag(60, 0, 95, 20)
-	// So its title is still where it was, to be dragged too far to the left.
-	tm.drag(60, 0, 5, 10)
-	tm.waitUntil("window 2 at the left edge", func(string) bool {
-		top := tm.lines()[0]
-		// Its × is 3 cells left of its corner, now at 49.
-		return strings.HasPrefix(top, "╭┄ 2 sh ") && column(top, "×") == 46
-	})
-}
-
 func TestDragCornerResizesWindow(t *testing.T) {
 	t.Parallel()
 	tm := twoWindows(t)
@@ -172,30 +156,6 @@ func TestDragCornerResizesWindow(t *testing.T) {
 	tm.leaveArrange()
 	tm.typeLine("stty size")
 	tm.waitFor("17 38") // 40x19 frame -> 38x17 terminal
-}
-
-func TestCloseButton(t *testing.T) {
-	t.Parallel()
-	tm := twoWindows(t)
-	// " □ × ─╮": the × of window 2 is 3 cells left of its corner at 99.
-	tm.press(96, 0)
-	tm.release(96, 0)
-	tm.waitUntil("window 2 to close", func(s string) bool { return !strings.Contains(s, " 2 sh ") })
-	// Window 1 takes the space back.
-	tm.waitCell(99, 0, "╮")
-}
-
-func TestMaximizeButton(t *testing.T) {
-	t.Parallel()
-	tm := twoWindows(t)
-	tm.press(94, 0) // the □ of window 2
-	tm.release(94, 0)
-	tm.waitUntil("window 2 to fill the screen", func(string) bool {
-		return !strings.Contains(tm.lines()[0], "┬─ 2 sh ")
-	})
-	tm.press(94, 0)
-	tm.release(94, 0)
-	tm.waitCell(50, 0, "┬")
 }
 
 func TestClickBringsWindowToFront(t *testing.T) {

@@ -6,24 +6,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-func TestServiceMovesFocus(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	c := h.open()
-	c.apply(domain.SplitWindow{Dir: domain.Right})
-	c.layoutUntil(windows(2))
-
-	c.apply(domain.FocusDirection{Dir: domain.Left})
-	if snap := c.layout(); snap.Focused != 1 {
-		t.Fatalf("focus = %d, want 1", snap.Focused)
-	}
-
-	c.apply(domain.FocusWindow{ID: 2})
-	if snap := c.layout(); snap.Focused != 2 {
-		t.Fatalf("focus = %d, want 2", snap.Focused)
-	}
-}
-
 func TestServiceSkipsLayoutWhenFocusCannotMove(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())

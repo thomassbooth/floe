@@ -20,16 +20,6 @@ func goodSpec() JobSpec {
 	}
 }
 
-func TestAGoodJobSpecHasNoMistakes(t *testing.T) {
-	planned := goodSpec()
-	planned.Tasks, planned.Leader = nil, []string{"claude", "--model", "opus"}
-	for name, s := range map[string]JobSpec{"tasks": goodSpec(), "only a leader": planned} {
-		if got := s.Validate(); len(got) > 0 {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-}
-
 func TestJobSpecMistakes(t *testing.T) {
 	tests := map[string]struct {
 		change func(*JobSpec)

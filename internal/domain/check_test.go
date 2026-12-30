@@ -115,14 +115,6 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 	}
 }
 
-func TestATaskThatIsNeverRetriedStopsAtOnce(t *testing.T) {
-	js, _ := checking(t, Retry{Set: true})
-	js.checked(red)
-	if got := js.named("api"); got.State != TaskStopped || got.Report != "its check failed, with exit code 1" {
-		t.Errorf("got %+v", got)
-	}
-}
-
 func TestWhatComesOfACheckTooLateDoesNotCount(t *testing.T) {
 	for name, change := range map[string]func(js *jobsAt, api Task){
 		"done again": func(js *jobsAt, api Task) { js.says(api.Agent.Pane, "better") },

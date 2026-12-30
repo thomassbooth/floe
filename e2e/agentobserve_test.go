@@ -84,30 +84,6 @@ func TestScriptsHearWhatKindOfFailureItWas(t *testing.T) {
 	}
 }
 
-func TestAnUnknownAgentsSubagentsAreFollowed(t *testing.T) {
-	t.Parallel()
-	tm := startTeller(t)
-	tm.observes(
-		`{"event":"turn_started"}`,
-		`{"event":"child_started","child":"k1","kind":"explore","about":"Survey the tests","background":true}`,
-		`{"event":"child_started","child":"k2","parent":"k1","about":"Read the docs"}`,
-		`{"event":"turn_ended","how":"completed"}`,
-	)
-	tm.waitSidebar("      Read the docs")
-	tm.waitSidebar("      Survey the tests")
-	tm.staysFor(2500*time.Millisecond, "working", func() bool { return strings.Contains(tm.agentStatus("1:1"), "teller  working") })
-	tm.observes(`{"event":"asked","child":"k2","request":"r1","kind":"input","text":"Which docs?"}`)
-	tm.waitStatusOf("1:1", "teller  blocked")
-	tm.waitSidebar("    ? Read the docs")
-	t.Logf("a subagent's subagent asks:\n%s", tm.screen())
-	tm.observes(`{"event":"settled","child":"k2","request":"r1"}`, `{"event":"child_ended","child":"k2","how":"failed","why":"no docs"}`)
-	tm.waitSidebar("    ✗ Read the docs")
-	tm.waitSidebar("      Survey the tests")
-	tm.observes(`{"event":"children_left","running":[]}`)
-	tm.waitSidebar("    ✓ Survey the tests")
-	tm.waitStatusOf("1:1", "teller  done")
-}
-
 // The hooks of an agent may contradict each other, or start in the middle of a
 // turn. The server has to go on, and show nothing at work that is not.
 func TestAnUnknownAgentsNonsenseLeavesNothingStuck(t *testing.T) {

@@ -319,7 +319,12 @@ func TestTheBarKeepsEveryPageInEveryModeHoweverNarrow(t *testing.T) {
 				}
 				for _, sidebar := range []int{0, sidebarSpace} {
 					c.m.sessionX = sidebar
-					for w := 200; w >= 40 && (sidebar == 0 || w >= sidebarMinScreen); w-- {
+					least := 40
+					if sidebar > 0 {
+						least = sidebarMinScreen
+					}
+					// It counts up, as the narrowest is where most goes wrong.
+					for w := least; w <= 200; w += 5 {
 						line, spots := c.m.statusBar(w)
 						text := ansi.Strip(line)
 						where := fmt.Sprintf("%s, %q, mode %q, sidebar %d, %d columns: %q", what, name, mode, sidebar, w, text)

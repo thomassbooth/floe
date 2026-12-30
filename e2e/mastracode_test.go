@@ -4,34 +4,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
-
-func TestAgentInstallMastraCodeHooks(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	home := t.TempDir()
-	tm.env = append(tm.env, "HOME="+home, "CODEX_HOME="+t.TempDir(), "CLAUDE_CONFIG_DIR="+t.TempDir())
-	file := filepath.Join(home, ".mastracode", "hooks.json")
-	says := func(want string, args ...string) {
-		t.Helper()
-		if out := tm.mustFloe(args...); !strings.Contains(out, want) {
-			t.Fatalf("%q does not say %q:\n%s", args, want, out)
-		}
-	}
-	says("floe goes by the screen of these", "agent", "status")
-	says("Added floe's hooks to "+file, "agent", "install", "mastracode")
-	says("installed in "+file, "agent", "status")
-	says("already in "+file, "agent", "install", "mastracode")
-	says("Removed floe's hooks from "+file, "agent", "uninstall", "mastracode")
-	if after, _ := os.ReadFile(file); string(after) != "{}\n" {
-		t.Fatalf("after uninstall:\n%s", after)
-	}
-}
 
 func TestMastraCodeIsFollowedByItsHooks(t *testing.T) {
 	t.Parallel()

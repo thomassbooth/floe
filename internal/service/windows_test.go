@@ -59,15 +59,15 @@ func TestServiceOpensWindowAtFrame(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
-	c.apply(domain.NewWindow{Frame: domain.Rect{X: 20, Y: 6, W: 40, H: 12}})
+	c.apply(domain.NewWindow{Frame: domain.Rect{X: 10, Y: 4, W: 30, H: 9}})
 	snap := c.layoutUntil(windows(2))
-	if w := snap.Windows[1]; w.ID != 2 || w.Frame != (domain.Rect{X: 20, Y: 6, W: 40, H: 12}) || !w.Focused {
+	if w := snap.Windows[1]; w.ID != 2 || w.Frame != (domain.Rect{X: 10, Y: 4, W: 30, H: 9}) || !w.Focused {
 		t.Fatalf("new window = %+v", w)
 	}
 	if snap.Windows[0].Frame.W != 80 {
 		t.Fatal("the existing window should not be split")
 	}
-	if got := h.host.size(2); got != (domain.Size{W: 38, H: 10}) {
+	if got := h.host.size(2); got != (domain.Size{W: 28, H: 7}) {
 		t.Fatalf("pane started at %+v", got)
 	}
 }
@@ -241,25 +241,6 @@ func TestServiceMarksBellsOnUnfocusedWindowsUntilFocused(t *testing.T) {
 	})
 }
 
-func TestServiceClosesWindowByID(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	c := h.open()
-	c.apply(domain.SplitWindow{Dir: domain.Right})
-	c.layoutUntil(windows(2))
-
-	c.apply(domain.CloseWindow{ID: 1})
-	snap := c.layoutUntil(windows(1))
-	if snap.Windows[0].ID != 2 || h.host.running(1) {
-		t.Fatalf("window 1 should be closed, got %+v", snap)
-	}
-
-	c.apply(domain.CloseWindow{ID: 99})
-	if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
-		t.Fatalf("got %v", failed.Err)
-	}
-}
-
 func TestServiceRejectsWindowCommandsWhenNotAttached(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
@@ -298,16 +279,6 @@ func TestServiceSplitsAGivenWindowInItsDirectory(t *testing.T) {
 	}
 }
 
-func TestServiceRefusesToSplitAnUnknownWindow(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	c := h.open()
-	c.apply(domain.SplitWindow{ID: 9, Dir: domain.Right})
-	if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
-		t.Fatalf("expected an unknown window, got %v", failed.Err)
-	}
-}
-
 // Finding a pane's directory can take a second on macOS. The actor must
 // never wait for it, or every window would freeze on each split.
 func TestServiceDoesNotWaitForAWindowsDirectory(t *testing.T) {
@@ -323,5 +294,17 @@ func TestServiceDoesNotWaitForAWindowsDirectory(t *testing.T) {
 	c.layoutUntil(named("still-answering"))
 	if d := host.spawnDirs[2]; d != "/dir/of/1" {
 		t.Fatalf("the new window should still start in window 1's directory, got %q", d)
+	}
+}
+
+func TestServiceRefusesAnUnknownWindow(t *testing.T) {
+	t.Parallel()
+	h := start(t, newFakeHost())
+	c := h.open()
+	for _, cmd := range []domain.Command{domain.SplitWindow{ID: 9, Dir: domain.Right}, domain.CloseWindow{ID: 9}} {
+		c.apply(cmd)
+		if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
+			t.Fatalf("%T: expected an unknown window, got %v", cmd, failed.Err)
+		}
 	}
 }

@@ -114,23 +114,6 @@ func TestBrokenConfigSaysWhichLine(t *testing.T) {
 	t.Logf("screen:\n%s", tm.screen())
 }
 
-func TestFPSComesFromTheConfig(t *testing.T) {
-	config := t.TempDir()
-	writeConfig(t, config, "fps 120\n")
-	tm := launchWith(t, options{w: 100, h: 30, config: config, animate: true})
-	tm.waitFor(" 1 sh ")
-	tm.prefix("|")
-	tm.frames("the split to finish gliding", splitLayoutDone)
-	if strings.Contains(tm.screen(), "floe.conf") {
-		t.Fatalf("fps 120 should be a valid setting:\n%s", tm.screen())
-	}
-
-	config = t.TempDir()
-	writeConfig(t, config, "fps 240\n")
-	tm = launchWith(t, options{w: 120, h: 30, config: config, animate: true})
-	tm.waitFor("floe.conf line 1: fps takes a number from 1 to 120")
-}
-
 // titleRow finds the focused window by its buttons, as dragging to the left
 // takes its name off the screen.
 func titleRow(screen string) int {

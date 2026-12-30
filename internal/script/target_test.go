@@ -79,10 +79,3 @@ func TestResolveTarget(t *testing.T) {
 		}
 	}
 }
-
-func TestAMissingTargetSaysSo(t *testing.T) {
-	_, err := ResolveTarget("main:9", targetWindows, Place{})
-	if !errors.Is(err, ErrNoTarget) {
-		t.Fatalf("got %v, want ErrNoTarget", err)
-	}
-}

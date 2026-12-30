@@ -355,3 +355,17 @@ func TestAnAgentThatExitsBeforeItsPausedJobGoesOnIsNotStartedAgain(t *testing.T)
 		wants(t, decided(js, Worker, api, AgentView{State: AgentIdle}, js.now), Action{Kind: ActTakeAnew, Task: api.ID})
 	}
 }
+
+func TestEachRestartThatGetsATaskNoFurtherCounts(t *testing.T) {
+	t.Parallel()
+	js, api := cutOff(t)
+	back := AgentView{State: AgentIdle, Open: true, Return: Returned}
+	for range maxRevivals {
+		wants(t, decided(js, Worker, api, back, js.now), Action{Kind: ActAgentBack, Task: api.ID})
+		js.Revived(api.ID, ActAgentBack, js.tick())
+		// The next one cuts it off before its agent got any further.
+		js.Restore(js.List(), js.now.Add(time.Minute))
+		js.tick()
+	}
+	wants(t, decided(js, Worker, api, back, js.now), Action{Kind: ActStop, Task: api.ID, Why: noFurther})
+}

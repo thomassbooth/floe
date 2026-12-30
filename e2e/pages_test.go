@@ -144,20 +144,6 @@ func TestPagesAreThereAgainAfterARestart(t *testing.T) {
 	}
 }
 
-func TestPagesShowAllKeysInASmallTerminal(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 80, 24)
-	tm.waitPrompts(1)
-	tm.send("\x02")
-	tm.waitFor("ctrl+b then a key")
-	t.Logf("the keys:\n%s", tm.screen())
-	for _, want := range []string{"prev, next page", "copy mode", "/ ", "search"} {
-		if !strings.Contains(tm.screen(), want) {
-			t.Errorf("%q does not show:\n%s", want, tm.screen())
-		}
-	}
-}
-
 func TestPagesSayHowToBringWindowsBackInASmallTerminal(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 80, 24)

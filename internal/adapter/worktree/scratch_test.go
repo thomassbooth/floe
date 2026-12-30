@@ -25,6 +25,7 @@ func entries(t *testing.T, dir string) []string {
 }
 
 func TestAScratchCheckoutHasTheCommitAndCannotChangeTheWork(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	run(t, dir, "checkout", "-q", "-b", "csv-api")
 	write(t, dir, "api/export.go", "package api // csv\n")
@@ -117,6 +118,7 @@ func TestAScratchCheckoutHasTheCommitAndCannotChangeTheWork(t *testing.T) {
 }
 
 func TestAScratchCheckoutIsOfTheCommitWhateverElseIsInTheWorktree(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	root := t.TempDir()
 	g := NewGit(root)
@@ -177,6 +179,7 @@ func started(t *testing.T, g *Git, r domain.TreeRequest) domain.TreeResult {
 }
 
 func TestWhatAnEarlierRunLeftIsRemoved(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "old-1/3/api/export.go", "package api\n")
 	write(t, root, "old-2/9/.git/HEAD", "ref: refs/heads/main\n")

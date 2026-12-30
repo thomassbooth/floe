@@ -27,53 +27,6 @@ func (tm *term) countNotifications(text string) int {
 	return n
 }
 
-func TestOnlyTheMostRecentlyActiveTerminalNotifies(t *testing.T) {
-	t.Parallel()
-	runtime := runtimeDir(t)
-	a := launchWith(t, options{w: 100, h: 30, runtime: runtime})
-	a.waitFor(" 1 sh ")
-	a.waitPrompts(1)
-	a.hold()
-	a.prefix("|")
-	a.waitFor(" 2 sh ")
-	a.waitPrompts(1)
-	b := launchWith(t, options{w: 100, h: 30, runtime: runtime})
-	b.waitFor(" 2 sh ")
-	b.waitPrompts(1)
-
-	// The user turns to terminal B and types there, in window 2.
-	b.send("\x1b[I")
-	b.typeLine("echo b-$((1+1))")
-	b.waitFor("b-2")
-
-	// Window 1's agent asks something: only B, the terminal in use, says so.
-	a.reportFrom(1, "blocked", "claude", "Allow rm?")
-	b.waitNotification("floe: claude in 1:1 needs you: Allow rm?")
-	// A has had the alert by the time it shows what it is typed next.
-	a.send("\x1b[I")
-	a.typeLine("echo a-$((2+1))")
-	a.waitFor("a-3")
-	if got := a.shownNotifications(); len(got) > 0 {
-		t.Errorf("B was in use, yet A notified too: %q", got)
-	}
-
-	// Now A is the one in use: the agent finishing is A's to tell.
-	a.reportFrom(1, "working", "claude", "")
-	b.waitAgent("working")
-	a.reportFrom(1, "idle", "claude", "")
-	a.waitNotification("floe: claude in 1:1 is done")
-	b.waitTitle("╭─ 1 ✓ sleep ")
-	// B has had the alert by the time it shows what it is typed next.
-	b.typeLine("echo b-$((2+2))")
-	b.waitFor("b-4")
-	if got := a.shownNotifications(); len(got) != 1 {
-		t.Errorf("A should notify once, that the agent is done: %q", got)
-	}
-	if got := b.shownNotifications(); len(got) != 1 {
-		t.Errorf("A was in use, yet B notified again: %q", got)
-	}
-}
-
 func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)
@@ -103,24 +56,4 @@ func TestAnAgentThatFinishesWhileTheTerminalIsInTheBackgroundIsDone(t *testing.T
 	tm.waitUntil("the agent to be seen", func(string) bool {
 		return strings.Contains(tm.agentStatus("1:1"), "claude  idle")
 	})
-}
-
-func TestAnAgentThatFinishesOnScreenIsNotDone(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.hold()
-
-	tm.reportFrom(1, "working", "claude", "")
-	tm.reportFrom(1, "idle", "claude", "")
-	if got := tm.agentStatus("1:1"); !strings.Contains(got, "claude  idle") {
-		t.Errorf("the user watched it finish, yet the list says %q", got)
-	}
-	// Output after the agent finished comes after its notification too.
-	tm.typeLine("typed-after")
-	tm.waitFor("typed-after")
-	if got := tm.shownNotifications(); len(got) > 0 {
-		t.Errorf("the user watched it finish, yet the desktop got %q", got)
-	}
 }

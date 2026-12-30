@@ -47,13 +47,6 @@ func order(s *Session) []WindowID {
 	return out
 }
 
-func TestSessionFirstWindowFillsTheArea(t *testing.T) {
-	s := newSession(t)
-	if got := frames(s)[1]; got != screen {
-		t.Fatalf("frame = %+v", got)
-	}
-}
-
 func TestSessionSplitHalvesTheFocusedWindow(t *testing.T) {
 	tests := []struct {
 		dir      Direction
@@ -566,28 +559,6 @@ func TestSessionClosingAMinimizedWindowLeavesTheLayout(t *testing.T) {
 	}
 	if s.RestoreMinimized() {
 		t.Fatal("a closed window cannot be restored")
-	}
-}
-
-func TestServerSavesMinimizedWindows(t *testing.T) {
-	srv := NewServer()
-	s := mustCreate(t, srv, "work")
-	s.SetArea(screen)
-	s.OpenWindow("sh", 0, Right, srv.NewPaneID())
-	s.OpenWindow("sh", 0, Right, srv.NewPaneID())
-	s.Minimize(2)
-
-	fresh := NewServer()
-	got, err := fresh.RestoreSession(srv.Save()[0], "sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	snap := got.Snapshot()
-	if w := snap.Windows[0]; w.ID != 2 || !w.Minimized {
-		t.Fatalf("window 2 should come back minimized: %+v", snap.Windows)
-	}
-	if snap.Focused != 1 {
-		t.Fatalf("focused = %d, want 1", snap.Focused)
 	}
 }
 

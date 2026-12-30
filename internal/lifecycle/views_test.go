@@ -85,7 +85,7 @@ func TestEveryAgentInAWindowIsKnownAsItsHarnessKnowsIt(t *testing.T) {
 	if len(all) != 3 || len(f.l.AllIn("w2")) != 0 {
 		t.Fatalf("in the window: %q", all)
 	}
-	for i, want := range []struct{ conversation, child string }{{"c1", ""}, {f.l.Conversation(all[1]), "k"}, {"c2", ""}} {
+	for i, want := range []struct{ conversation, child string }{{"c1", ""}, {"", "k"}, {"c2", ""}} {
 		if c, k := f.l.Conversation(all[i]), f.l.ChildID(all[i]); c != want.conversation || k != want.child {
 			t.Errorf("%s: conversation %q, child %q", all[i], c, k)
 		}

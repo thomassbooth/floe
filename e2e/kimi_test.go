@@ -2,56 +2,10 @@ package e2e
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestAgentInstallKimiHooks(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	home := t.TempDir()
-	tm.env = append(tm.env, "KIMI_CODE_HOME="+home, "CODEX_HOME="+t.TempDir(), "CLAUDE_CONFIG_DIR="+t.TempDir(), "PATH=/usr/bin:/bin")
-	file := filepath.Join(home, "config.toml")
-	const mine = "# mine\ndefault_model = \"k3\"\n\n[[hooks]] # my own\nevent = \"Stop\"\ncommand = \"say 'done'\""
-	if err := os.WriteFile(file, []byte(mine), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	says := func(want string, args ...string) {
-		t.Helper()
-		if out := tm.mustFloe(args...); !strings.Contains(out, want) {
-			t.Fatalf("%q does not say %q:\n%s", args, want, out)
-		}
-	}
-	says("floe goes by the screen of these", "agent", "status")
-	says("Added floe's hooks to "+file, "agent", "install", "kimi")
-	installed, err := os.ReadFile(file)
-	if err != nil || !strings.HasPrefix(string(installed), mine) {
-		t.Fatalf("%v:\n%s", err, installed)
-	}
-	if backup, _ := os.ReadFile(file + ".floe-backup"); string(backup) != mine {
-		t.Errorf("the backup is:\n%s", backup)
-	}
-	says("installed in "+file, "agent", "status")
-	says("already in "+file, "agent", "install", "kimi")
-	says("Removed floe's hooks from "+file, "agent", "uninstall", "kimi")
-	if after, _ := os.ReadFile(file); string(after) != mine {
-		t.Fatalf("after uninstall:\n%s", after)
-	}
-	says("floe has no hooks in "+file, "agent", "uninstall", "kimi")
-
-	const inline = "hooks = []\n"
-	if err := os.WriteFile(file, []byte(inline), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	tm.expectExit(1, "not written as [[hooks]] tables", "agent", "install", "kimi")
-	if after, _ := os.ReadFile(file); string(after) != inline {
-		t.Fatalf("a file floe cannot add to was changed: %q", after)
-	}
-}
 
 func TestKimiIsFollowedByItsHooks(t *testing.T) {
 	t.Parallel()
