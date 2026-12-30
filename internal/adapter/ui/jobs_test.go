@@ -135,6 +135,19 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemTasks(t *testing.T) {
 	}
 }
 
+func TestATreeGoesOnceItsLeadIsGoneAndItsTasksStopped(t *testing.T) {
+	t.Parallel()
+	c, tasks := taskDay(t, 160, 30)
+	for i := range tasks {
+		tasks[i].State, tasks[i].Heard = domain.TaskStopped, false
+	}
+	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Name: "old lead"}, Tasks: tasks}}})
+	text := strings.Join(c.sidebarText(), "\n")
+	if strings.Contains(text, "old lead") || !strings.Contains(text, "server") {
+		t.Fatalf("only the agents should be left:\n%s", text)
+	}
+}
+
 func TestADoneTaskWithoutAWindowHasNoRow(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)

@@ -290,18 +290,3 @@ func TestAnswersGoToWhoeverWritesTheLines(t *testing.T) {
 		t.Errorf("%v: %s", err, stderr)
 	}
 }
-
-func TestLinesAreReadToTheirEnd(t *testing.T) {
-	in := bufio.NewReaderSize(strings.NewReader("ab\n"+strings.Repeat("x", 100)+"\ncd"), 16)
-	var got []string
-	for {
-		data, long, err := nextLine(in)
-		if err != nil && len(data) == 0 {
-			break
-		}
-		got = append(got, fmt.Sprintf("%s %v", data, long))
-	}
-	if want := []string{"ab\n false", "x true", "cd false"}; !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}

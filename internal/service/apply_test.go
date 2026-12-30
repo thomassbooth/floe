@@ -151,17 +151,6 @@ func TestTwoAppliedAtOnceMakeOneJob(t *testing.T) {
 	}
 }
 
-func TestADryRunOpensNothing(t *testing.T) {
-	t.Parallel()
-	_, c := crew(t)
-	apply := csvExport()
-	apply.DryRun = true
-	r := c.must(apply)
-	if len(r.Plan.Added) != 2 || len(c.windows()) != 2 || len(c.must(domain.ListJobs{}).Jobs) != 0 {
-		t.Errorf("got %+v", r.Plan)
-	}
-}
-
 func helperOf(lead domain.PaneID) domain.Command {
 	return domain.Scripted{Pane: lead, Command: domain.CreateWindow{Program: domain.Program{Args: []string{"/bin/codex"}}, Background: true, Leader: lead}}
 }

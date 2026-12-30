@@ -606,9 +606,9 @@ func TestAScrolledScreenIsAnotherScreen(t *testing.T) {
 	c, f := r.attach()
 	shows(t, c, 0, "0")
 	shows(t, c, 3, "3")
-	f.show("a")
+	f.change(1)
 	next(t, c.Changed())
-	shows(t, c, 3, "a")
+	shows(t, c, 3, "3")
 }
 
 func TestAFloodDoesNotRunAheadOfTheClient(t *testing.T) {

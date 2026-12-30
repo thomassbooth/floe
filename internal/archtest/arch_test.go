@@ -134,7 +134,11 @@ func TestTheAgentModelNamesNoHarness(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		lower := strings.ToLower(string(src))
 		for _, h := range harness.All() {
+			if !strings.Contains(lower, h.Name) {
+				continue // the expression below is slow over a whole file
+			}
 			// A word, or one of those in an identifier: "example" holds "amp", and
 			// "picks" begins with "pi".
 			capital := strings.ToUpper(h.Name[:1]) + h.Name[1:]

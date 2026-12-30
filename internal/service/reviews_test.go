@@ -397,3 +397,38 @@ func TestATaskDoesNotWaitForGoodForAReviewerThatFloeCannotOpen(t *testing.T) {
 	}
 	trees.discarded(t, "/scratch/1")
 }
+
+func TestAFindingThatDoesNotCountIsSaidToItsReviewerAlone(t *testing.T) {
+	t.Parallel()
+	h, c, trees, checks, api, scratch := reviewedJob(t)
+	h.rests(api)
+	trees.ends.Push(domain.TreeResult{ID: scratch.ID, Branch: "refs/heads/csv-api", Head: "c1", Scratch: "/scratch/1"})
+	critic := c.reviewer(0)
+	h.rests(critic)
+	h.types(critic, 1, "[floe] You review the task")
+	h.works(critic)
+	c.must(domain.ReviewTask{From: critic, Verdict: domain.Verdict{Problem: "it leaves a file behind", Command: "test ! -e made-here"}})
+	// It runs in a checkout of its own, which has nothing of what the reviewer did in its.
+	proof := trees.scratch(t, 2)
+	if proof.Commit != "c1" {
+		t.Fatalf("asked %+v", proof)
+	}
+	trees.ends.Push(domain.TreeResult{ID: proof.ID, Head: "c1", Scratch: "/scratch/2"})
+	run, _ := checks.nth(t, 2)
+	if run.Command != "test ! -e made-here" || run.Dir != "/scratch/2" {
+		t.Fatalf("ran %+v", run)
+	}
+	checks.ends.Push(domain.CheckEnd{ID: run.ID, Ran: true, Run: domain.CheckRun{Exited: true}})
+	trees.discarded(t, "/scratch/2")
+	h.rests(critic)
+	h.pass(c, taskGrace)
+	h.types(critic, 2, "Your finding does not count")
+	h.works(critic)
+	c.must(domain.ReviewTask{From: critic, Verdict: domain.Verdict{Pass: true}})
+	got := c.task("api")
+	if got.State != domain.TaskDone || got.Tries != 0 || got.Reviews.Dismissed != 1 || got.Reviews.Counted != 0 || got.Reviews.Rounds != 1 {
+		t.Errorf("the task is %+v", got)
+	}
+	h.typedNothing(api, 1)
+	trees.discarded(t, "/scratch/1")
+}

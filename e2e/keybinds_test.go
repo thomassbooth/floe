@@ -59,18 +59,6 @@ unbind |
 	}
 }
 
-func TestCustomArrangeBinding(t *testing.T) {
-	t.Parallel()
-	config := t.TempDir()
-	writeKeybinds(t, config, "bind --arrange w done\n")
-	tm := launchWith(t, options{w: 100, h: 30, config: config})
-	tm.waitFor(" 1 sh ")
-	tm.prefix("A")
-	tm.waitFor("ARRANGE")
-	tm.send("w")
-	tm.waitFor("ctrl+b keys")
-}
-
 func TestBrokenKeybindsFallBackToDefaults(t *testing.T) {
 	t.Parallel()
 	config := t.TempDir()

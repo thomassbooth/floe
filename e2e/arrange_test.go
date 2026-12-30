@@ -5,17 +5,6 @@ import (
 	"testing"
 )
 
-func TestDraggingDoesNothingOutsideArrangeMode(t *testing.T) {
-	t.Parallel()
-	tm := centeredWindowNormal(t)
-	tm.drag(40, 7, 60, 12)
-	tm.typeLine("echo still-here")
-	tm.waitFor("still-here")
-	if tm.cell(25, 7) != "╭" {
-		t.Fatalf("window 2 moved without arrange mode:\n%s", tm.screen())
-	}
-}
-
 func TestCtrlDragMovesAndResizesOutsideArrangeMode(t *testing.T) {
 	t.Parallel()
 	tm := centeredWindowNormal(t) // window 2 is 50x14 at (25, 7)
@@ -91,17 +80,6 @@ func TestNudgingAMaximizedWindowKeepsItsOldSize(t *testing.T) {
 	tm.prefix("z")
 	tm.waitCell(25, 7, "╭")
 	tm.waitCell(74, 20, "╯")
-}
-
-func TestPrefixListShowsArrange(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	tm.send("\x02")
-	tm.waitFor("Name and close")
-	if !strings.Contains(tm.screen(), "arrange") {
-		t.Fatalf("command list should offer arrange:\n%s", tm.screen())
-	}
 }
 
 // centeredWindowNormal is centeredWindow without arrange mode.

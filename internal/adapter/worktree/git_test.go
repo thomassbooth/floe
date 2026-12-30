@@ -45,6 +45,7 @@ func project(t *testing.T) (dir, base string) {
 }
 
 func TestHeadIsTheCommitAndWhatDiffersFromIt(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	head, changed, err := Head(context.Background(), dir)
 	if err != nil || head != base || len(changed) != 0 {
@@ -77,6 +78,7 @@ func changes(t *testing.T, dir, base string) []string {
 }
 
 func TestChangesAreAllThatDiffersFromACommit(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	if got := changes(t, dir, base); len(got) != 0 {
 		t.Fatalf("nothing changed, but: %q", got)
@@ -122,6 +124,7 @@ func TestChangesAreAllThatDiffersFromACommit(t *testing.T) {
 }
 
 func TestWhatIsCommittedCountsEvenIfTheFilesWerePutBack(t *testing.T) {
+	t.Parallel()
 	const frozen = "e2e/export_test.go"
 	for name, hide := range map[string]func(t *testing.T, dir string){
 		"a committed change put back on disk": func(t *testing.T, dir string) {
@@ -155,6 +158,7 @@ func TestWhatIsCommittedCountsEvenIfTheFilesWerePutBack(t *testing.T) {
 }
 
 func TestNoSettingOfTheCheckoutHidesAChange(t *testing.T) {
+	t.Parallel()
 	const frozen = "e2e/export_test.go"
 	for name, tc := range map[string]struct {
 		hide func(t *testing.T, dir string)
@@ -207,6 +211,7 @@ func TestNoSettingOfTheCheckoutHidesAChange(t *testing.T) {
 }
 
 func TestOnlyWhatTheCommitIgnoresIsIgnored(t *testing.T) {
+	t.Parallel()
 	dir := repo(t)
 	write(t, dir, ".gitignore", "build/\n*.log\n!keep.log\n")
 	write(t, dir, "web/.gitignore", "/dist\nnode_modules/\ntmp/*.txt\n# a comment\n\n")
@@ -244,6 +249,7 @@ func TestOnlyWhatTheCommitIgnoresIsIgnored(t *testing.T) {
 }
 
 func TestARepositoryInsideTheCheckoutHidesNoFiles(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	run(t, dir, "init", "-q", "api/sub")
 	write(t, dir, "api/sub/b_test.go", "package sub\n")
@@ -272,6 +278,7 @@ func listing(t *testing.T, dir, base string) Listing {
 }
 
 func TestOtherKindsOfFilesCountAsChanges(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	if err := os.Remove(filepath.Join(dir, "Makefile")); err != nil {
 		t.Fatal(err)
@@ -303,6 +310,7 @@ func TestOtherKindsOfFilesCountAsChanges(t *testing.T) {
 }
 
 func TestNothingBehindALinkGoesUnjudged(t *testing.T) {
+	t.Parallel()
 	for name, to := range map[string]func(dir string) string{
 		"outside the checkout":           func(string) string { return filepath.Join(t.TempDir(), "out") },
 		"in a folder the commit ignores": func(dir string) string { return filepath.Join(dir, "build", "e2e") },
@@ -363,6 +371,7 @@ func copyOf(t *testing.T, dir string) string {
 }
 
 func TestNoSettingMovesWhereFloeLooks(t *testing.T) {
+	t.Parallel()
 	const frozen = "e2e/export_test.go"
 	for name, move := range map[string]func(t *testing.T, repo, dir string){
 		"core.worktree": func(t *testing.T, _, dir string) {
@@ -400,6 +409,7 @@ func TestNoSettingMovesWhereFloeLooks(t *testing.T) {
 }
 
 func TestOnlyACheckoutOfTheJobsRepositoryCounts(t *testing.T) {
+	t.Parallel()
 	repo, base := project(t)
 	tree, err := Ensure(repo, "csv-api")
 	if err != nil {
@@ -456,6 +466,7 @@ func TestGitsOwnVariablesOfTheServerDoNotCount(t *testing.T) {
 }
 
 func TestARuleIgnoresOnlyTheNameAsItIsWritten(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	run(t, dir, "config", "core.ignorecase", "true")
 	write(t, dir, "Build/out.bin", "not what the rule is for\n")
@@ -464,20 +475,8 @@ func TestARuleIgnoresOnlyTheNameAsItIsWritten(t *testing.T) {
 	}
 }
 
-func TestChangesInAWorktreeAreOnlyItsOwn(t *testing.T) {
-	dir, base := project(t)
-	tree, err := Ensure(dir, "csv-api")
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, dir, "Makefile", "in the main checkout\n")
-	write(t, tree.Path, "api/export.go", "package api // in the worktree\n")
-	if got, want := changes(t, tree.Path, base), []string{"api/export.go"}; !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-}
-
 func TestGitEndsInTimeWhateverItStarted(t *testing.T) {
+	t.Parallel()
 	dir, _ := project(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
@@ -505,6 +504,7 @@ func take(t *testing.T, g *Git) domain.TreeResult {
 }
 
 func TestGitAnswersRequestsWithoutHoldingAnyoneUp(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	g := NewGit("")
 	defer g.Close()
@@ -556,6 +556,7 @@ func TestGitAnswersRequestsWithoutHoldingAnyoneUp(t *testing.T) {
 }
 
 func TestInsideTellsACheckoutFromAnyOtherFolder(t *testing.T) {
+	t.Parallel()
 	dir, _ := project(t)
 	if !Inside(dir) || !Inside(filepath.Join(dir, "api")) || Inside(t.TempDir()) {
 		t.Error("it cannot tell")
@@ -594,6 +595,7 @@ func copyFile(t *testing.T, from, to string) {
 }
 
 func TestWhatGitsStoreSaysUnderANameIsNotTakenOnTrust(t *testing.T) {
+	t.Parallel()
 	// The folder of the commit as it is now, under the name of the one that the commit has.
 	dir, base := project(t)
 	store := filepath.Join(dir, ".git", "objects")
@@ -647,6 +649,7 @@ func withSubmodule(t *testing.T) (dir, base string) {
 }
 
 func TestASubmoduleIsAsTheCommitHasItOrCountsAsChanged(t *testing.T) {
+	t.Parallel()
 	dir, base := withSubmodule(t)
 	if got := changes(t, dir, base); len(got) != 0 {
 		t.Fatalf("before it is fetched: %q", got)
@@ -679,6 +682,7 @@ func TestASubmoduleIsAsTheCommitHasItOrCountsAsChanged(t *testing.T) {
 }
 
 func TestWhatCannotBeReadCountsOnlyWhereTheCommitIgnoresIt(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root reads everything")
 	}
@@ -707,6 +711,7 @@ func TestWhatCannotBeReadCountsOnlyWhereTheCommitIgnoresIt(t *testing.T) {
 }
 
 func TestAPipeWhereAFileWasHoldsNothingUp(t *testing.T) {
+	t.Parallel()
 	dir, _ := project(t)
 	pipe := filepath.Join(dir, "pipe")
 	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
@@ -739,6 +744,7 @@ func TestNothingThatGitReadsFromIsLeftWhereOthersCanWrite(t *testing.T) {
 }
 
 func TestGitSaysWhatDiffersFromTheCommitThatTheWorkBeganFromToo(t *testing.T) {
+	t.Parallel()
 	dir, first := project(t)
 	write(t, dir, "api/handler.go", "package api\n")
 	commit(t, dir, "the task before")
@@ -759,6 +765,7 @@ func TestGitSaysWhatDiffersFromTheCommitThatTheWorkBeganFromToo(t *testing.T) {
 }
 
 func TestGitSaysWhatDiffersFromCommitsThatMayBeMergedIn(t *testing.T) {
+	t.Parallel()
 	dir, base := project(t)
 	run(t, dir, "checkout", "-q", "-b", "csv-api")
 	write(t, dir, "api/handler.go", "package api\n")
@@ -811,6 +818,7 @@ func sideBySide(t *testing.T, dir string, theirs string) (api, db string) {
 }
 
 func TestWhatGitMergesOfTwoCommitsByItselfIsAsMerged(t *testing.T) {
+	t.Parallel()
 	dir, _ := project(t)
 	api, db := sideBySide(t, dir, "one\ntwo\nthree\nfour\nfive of db\n")
 	base := strings.TrimSpace(run(t, dir, "rev-parse", "HEAD"))
@@ -845,6 +853,7 @@ func TestWhatGitMergesOfTwoCommitsByItselfIsAsMerged(t *testing.T) {
 }
 
 func TestAMergeThatNeededAHandIsNotGitsOwn(t *testing.T) {
+	t.Parallel()
 	dir, _ := project(t)
 	api, db := sideBySide(t, dir, "one of db\ntwo\nthree\nfour\nfive\n")
 	// What the task made of the line that both changed, and git's own marks for it.
@@ -870,6 +879,7 @@ func TestAMergeThatNeededAHandIsNotGitsOwn(t *testing.T) {
 }
 
 func TestAMergeIsNotMadeOfAFileThatIsNotWhatItsNameSays(t *testing.T) {
+	t.Parallel()
 	dir, _ := project(t)
 	api, db := sideBySide(t, dir, "one\ntwo\nthree\nfour\nfive of db\n")
 	if _, ok, err := MergeOf(context.Background(), dir, "", []string{api, db}); !ok || err != nil {

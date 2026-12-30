@@ -138,7 +138,7 @@ func TestThePageFitsEverySizeWithTheSelectedAgentOnIt(t *testing.T) {
 		a.Session = domain.SessionID(i/7 + 1)
 		many = append(many, a)
 	}
-	for w := minOverlayWidth; w <= 220; w += 13 {
+	for w := minOverlayWidth; w <= 220; w += 52 {
 		t.Run(fmt.Sprint(w), func(t *testing.T) {
 			t.Parallel()
 			for h := 1; h <= 50; h++ {

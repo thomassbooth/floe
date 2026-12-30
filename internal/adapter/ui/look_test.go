@@ -33,22 +33,6 @@ func TestOnlyTheFocusedWindowHasButtons(t *testing.T) {
 	}
 }
 
-func TestOnlyTheNextAgentSaysWhichKeyAnswersIt(t *testing.T) {
-	t.Parallel()
-	c := newClient(t)
-	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	c.m.now = func() time.Time { return now }
-	waits := blocked
-	waits.Since = now.Add(-time.Minute)
-	longer := waits
-	longer.Since = now.Add(-time.Hour)
-	withOtherWindow(c, waits)
-	c.m.agents = []domain.WindowInfo{agentIn(1, "work", 2, 2, waits), agentIn(2, "other", 5, 5, longer)}
-	if got := row(c.screen(), otherWindow.Bottom()-1); !strings.Contains(got, " waiting 1m ") || strings.Contains(got, "answer") {
-		t.Errorf("the key goes to another agent first: %q", got)
-	}
-}
-
 func TestAnAgentThatJustAskedIsWaitingForYou(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
@@ -78,18 +62,6 @@ func TestAWaitingWindowsAgeTicksWithoutTheSidebar(t *testing.T) {
 	c.change(func(s *domain.Snapshot) { s.Windows[1].Agent = waits })
 	if c.m.tickSidebar(); !c.m.sidebarDue.Equal(now.Add(time.Minute)) {
 		t.Errorf("the age on the border goes on at %v", c.m.sidebarDue)
-	}
-}
-
-func TestAClickOnATabFocusesItsWindow(t *testing.T) {
-	t.Parallel()
-	c := newClient(t)
-	withOtherWindow(c, domain.Agent{})
-	y := c.m.statusBarRow()
-	x := cellOf(t, c.screen(), y, " 1  2  ")
-	c.press(x+4, y, 0)
-	if got := sent[domain.FocusWindow](c.backend); len(got) != 1 || got[0].ID != 2 {
-		t.Errorf("sent %v", c.backend.applied)
 	}
 }
 

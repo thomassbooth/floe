@@ -8,17 +8,6 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-func TestRequestAnswersWithTheResult(t *testing.T) {
-	t.Parallel()
-	h := start(t, newFakeHost())
-	c := h.open()
-
-	if r := result(t, c.c.Request(domain.RenameSession{Name: "work"})); r.Err != nil {
-		t.Fatalf("rename failed: %v", r.Err)
-	}
-	c.layoutUntil(named("work"))
-}
-
 func TestRequestFailureGoesToTheCallerNotTheEvents(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())

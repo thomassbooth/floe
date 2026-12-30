@@ -300,3 +300,16 @@ func TestTheCommandOfAFindingIsPickedByItsNumber(t *testing.T) {
 		t.Error("a task without a reviewer has a review")
 	}
 }
+
+func TestAJobSaysWhyATaskStopped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	const why = "floe brought it back 3 times after a restart, and it got no further"
+	job := domain.Job{Name: "export", Tasks: []domain.Task{{ID: 1, Name: "api", State: domain.TaskStopped, Report: why, Since: now}}}
+	var out bytes.Buffer
+	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\nWhy \"api\" stopped:\n"+why+"\n") {
+		t.Errorf("got:\n%s", out.String())
+	}
+}

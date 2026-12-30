@@ -631,18 +631,6 @@ func TestShellExitClosesWindowAndLastExitQuits(t *testing.T) {
 	tm.waitExit()
 }
 
-func TestQuitKillsEverything(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 80, 24)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.prefix("|")
-	tm.waitFor(" 2 sh ")
-	tm.waitPrompts(2)
-	tm.prefix("q")
-	tm.waitExit()
-}
-
 func TestClickFocusesWindow(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)

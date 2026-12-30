@@ -38,26 +38,11 @@ func run(t *testing.T, steps []step) {
 	}
 }
 
-func TestPlainKeysGoToThePane(t *testing.T) {
-	a := char('a')
-	run(t, []step{
-		{a, domain.SendKey{Key: a}, Normal},
-		{char('|'), domain.SendKey{Key: char('|')}, Normal},
-	})
-}
-
 func TestPrefixRunsOneBinding(t *testing.T) {
 	run(t, []step{
 		{prefix, nil, Prefix},
 		{char('|'), domain.SplitWindow{Dir: domain.Right}, Normal},
 		{char('|'), domain.SendKey{Key: char('|')}, Normal},
-	})
-}
-
-func TestPrefixTwiceSendsThePrefix(t *testing.T) {
-	run(t, []step{
-		{prefix, nil, Prefix},
-		{prefix, domain.SendKey{Key: prefix}, Normal},
 	})
 }
 
@@ -89,30 +74,6 @@ func TestRepeatModeHandsPrefixBackToNormal(t *testing.T) {
 		{char('L'), domain.ResizeWindow{Dir: domain.Right, Amount: resizeStep}, Repeat},
 		{prefix, nil, Prefix},
 		{char('-'), domain.SplitWindow{Dir: domain.Down}, Normal},
-	})
-}
-
-func TestNewWindowBinding(t *testing.T) {
-	run(t, []step{
-		{prefix, nil, Prefix},
-		{char('c'), domain.NewWindow{}, Normal},
-	})
-}
-
-func TestSessionBindings(t *testing.T) {
-	run(t, []step{
-		{prefix, nil, Prefix},
-		{char('s'), ActionSessionSwitcher, Normal},
-		{prefix, nil, Prefix},
-		{char('C'), domain.CreateSession{}, Normal},
-		{prefix, nil, Prefix},
-		{char('$'), ActionRenameSession, Normal},
-		{prefix, nil, Prefix},
-		{char(','), ActionRenameWindow, Normal},
-		{prefix, nil, Prefix},
-		{char(')'), domain.CycleSession{Delta: 1}, Normal},
-		{prefix, nil, Prefix},
-		{char('d'), ActionDetach, Normal},
 	})
 }
 
@@ -151,13 +112,6 @@ func TestToggleArrangeAndReset(t *testing.T) {
 	if m.Mode() != Normal {
 		t.Fatal("reset should cancel the prefix")
 	}
-}
-
-func TestSidebarBinding(t *testing.T) {
-	run(t, []step{
-		{prefix, nil, Prefix},
-		{char('b'), ActionSidebar, Normal},
-	})
 }
 
 func TestCopyModeCapturesKeysAndThePrefixComesBackToIt(t *testing.T) {

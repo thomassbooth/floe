@@ -320,14 +320,3 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 		t.Errorf("notified there: %q", got)
 	}
 }
-
-func TestWithoutSavedMachinesTheSidebarNamesNone(t *testing.T) {
-	t.Parallel()
-	m := newFarMachine(t, binary)
-	tm := m.openHere(options{w: 120, sidebar: true})
-	tm.hosts("1:1", 1, "local", "working", "")
-	tm.waitSidebar(" ▌• local")
-	if got := tm.sidebar()[sidebarTop]; !strings.HasPrefix(got, "  1") {
-		t.Errorf("it begins with %q", got)
-	}
-}

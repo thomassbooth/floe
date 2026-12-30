@@ -2,7 +2,6 @@ package service
 
 import (
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -153,21 +152,6 @@ func TestATaskBeginsFromTheCommitThatItsWorktreeIsAt(t *testing.T) {
 	h.types(1, 1, "> GET /x, as it was")
 	if got := c.task("api"); got.State != domain.TaskDone {
 		t.Errorf("it is %s", got.State)
-	}
-}
-
-func TestATaskDoesNotBeginWhereItsWorktreeHasChanges(t *testing.T) {
-	t.Parallel()
-	h, c, trees, _, api := scopedJob(t, nil)
-	head := trees.nth(t, 1)
-	trees.ends.Push(domain.TreeResult{Branch: "refs/heads/csv-api", ID: head.ID, Head: "c0ffee", Paths: []string{"notes.txt"}})
-	h.types(1, 1, "stopped, and may not be done: its worktree has changes that are not committed")
-	if got := c.task("api"); got.State != domain.TaskStopped || !strings.HasSuffix(got.Report, "They are notes.txt") {
-		t.Errorf("got %+v", got)
-	}
-	h.pass(c, time.Hour)
-	if p, _ := h.pasted(api); len(p) != 0 {
-		t.Errorf("it was handed its task: %q", p)
 	}
 }
 

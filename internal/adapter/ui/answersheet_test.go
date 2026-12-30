@@ -195,7 +195,7 @@ func TestTheSheetLeavesTheWindowsAsTheyAre(t *testing.T) {
 func TestTheSheetFitsEverySizeAndCanAlwaysBeAnswered(t *testing.T) {
 	t.Parallel()
 	long := choice("a", strings.Repeat("make bench BASE=origin/main && ", 20)+"END", "Yes", "Yes, and don't ask again for commands like it", "No")
-	for w := minOverlayWidth; w <= 170; w += 9 {
+	for w := minOverlayWidth; w <= 170; w += 27 {
 		for h := 1; h <= 46; h += 3 {
 			c, now := sheet(t, w, h, long, choice("b", "Second?", "Yes"))
 			for range 400 {

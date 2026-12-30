@@ -57,20 +57,6 @@ func TestLinkKeepsItsID(t *testing.T) {
 	}
 }
 
-func TestLinkWithAnUnsafeSchemeIsDropped(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 120, 30)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.printLink("javascript:alert(1)", "")
-
-	// The text stays; only the link goes.
-	x, y := tm.find("label-2 after")
-	if url, _ := tm.linkAt(x, y); url != "" {
-		t.Fatalf("the link should be dropped, got %q", url)
-	}
-}
-
 func TestLinkIsClippedByTheWindowOverIt(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 120, 30)

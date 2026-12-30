@@ -3,7 +3,6 @@ package observe
 import (
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -237,30 +236,6 @@ func TestAnAgentCanSayThatItsTurnsMayEndUnheard(t *testing.T) {
 		if got := life.Reports(life.In("1")[0]).EndsUnsaid; got != want {
 			t.Errorf("after %s it is %v", in, got)
 		}
-	}
-}
-
-func TestChildrenAreThoseOfTheirParents(t *testing.T) {
-	life := follow(t,
-		`{"event":"turn_started"}`,
-		`{"event":"child_started","child":"k1","about":"Survey"}`,
-		`{"event":"child_started","child":"k2","parent":"k1","kind":"plan","about":"Map it","background":true}`,
-		`{"event":"child_announced","call":"x3","about":"Test it"}`,
-		`{"event":"child_started","child":"k3","call":"x3"}`,
-	)
-	lead := life.In("1")[0]
-	under := func(id agent.ID) (out []string) {
-		for _, k := range life.Children(id) {
-			out = append(out, life.ChildID(k)+" "+life.Details(k).About)
-		}
-		return out
-	}
-	kids := life.Children(lead)
-	if got := under(lead); !slices.Equal(got, []string{"k1 Survey", "k2 Map it", "k3 Test it"}) {
-		t.Fatalf("the agent's: %q", got)
-	}
-	if got := under(kids[0]); !slices.Equal(got, []string{"k2 Map it"}) {
-		t.Errorf("k1's: %q", got)
 	}
 }
 

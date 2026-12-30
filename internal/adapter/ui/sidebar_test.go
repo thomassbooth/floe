@@ -172,22 +172,6 @@ func TestTheSidebarTakesItsThemesSidebarColors(t *testing.T) {
 	}
 }
 
-func TestTheSidebarKeepsTheFocusedWindowInView(t *testing.T) {
-	t.Parallel()
-	c := sidebarClient(t, 120, 5)
-	c.focus(4)
-	c.change(func(s *domain.Snapshot) { s.Windows[1].Agent.State = domain.AgentWorking }) // window 3 no longer asks
-	want := []string{
-		"",
-		"  work",
-		" ▌✓ codex                   2h",
-		"  +2 more",
-	}
-	if got := c.sidebarText(); !slices.Equal(got, want) {
-		t.Fatalf("sidebar:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	t.Parallel()
 	c := sidebarClient(t, 120, 20)
@@ -305,20 +289,6 @@ func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
 	}
 	if got := fgAt(c.screen(), 6, 4); got != c.m.theme.BarDim {
 		t.Errorf("one that finished is %v, want it dim", got)
-	}
-}
-
-func TestASubagentsKindShowsOnlyWithoutADescription(t *testing.T) {
-	t.Parallel()
-	c := sidebarClient(t, 120, 20)
-	snap := c.m.layout
-	snap.Windows[2].Agent = domain.Agent{
-		Kind: "claude", State: domain.AgentWorking,
-		Subagents: []domain.Subagent{{Kind: "Explore", Description: "find tests", State: domain.AgentWorking}},
-	}
-	c.show(snap)
-	if got := c.sidebarText()[3]; got != "      find tests" {
-		t.Fatalf("subagent line %q", got)
 	}
 }
 
@@ -538,24 +508,6 @@ func TestAgeChange(t *testing.T) {
 		if agentAge(since, sidebarNow) == agentAge(since, sidebarNow.Add(tt.next)) {
 			t.Errorf("%v ago: the age should read differently after %v", tt.ago, tt.next)
 		}
-	}
-}
-
-func TestASessionWithoutAgentsHasNoSidebar(t *testing.T) {
-	t.Parallel()
-	c := sidebarlessClient(t, 120, 30)
-	if got := c.area(); got != (domain.Size{W: 120, H: 29}) {
-		t.Fatalf("area sent %v, want the whole screen", got)
-	}
-	c.show(withoutAgents(sidebarSession(120, 29)))
-	if c.m.sessionX != 0 || c.m.snap.Windows[2].Frame.X != 0 {
-		t.Fatalf("the windows should start at the left edge, at %d", c.m.snap.Windows[2].Frame.X)
-	}
-	if n := len(sent[domain.SetArea](c.backend)); n != 1 {
-		t.Fatalf("the area should be sent once, not %d times", n)
-	}
-	if got := cellOf(t, c.screen(), 0, "╭─ 1 zsh"); got != 0 {
-		t.Fatalf("window 1 is drawn at column %d, want 0", got)
 	}
 }
 

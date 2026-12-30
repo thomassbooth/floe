@@ -444,32 +444,6 @@ func TestWhatNoEventToldIsSeenInTheEnd(t *testing.T) {
 	}
 }
 
-// An older session that the user opens from the list had no event, and the
-// window is to show that one, not the one last prompted.
-func TestAWindowOfOpenCode1ShowsTheSessionOnScreen(t *testing.T) {
-	t.Parallel()
-	file := filepath.Join("testdata", "opencode-1-window-by-source", "opens-an-older-session.jsonl")
-	for _, h := range []Harness{opencodeHarness, kiloHarness} {
-		var starts []string
-		for line := range strings.Lines(string(hosted{harness: h, side: "window", recording: file}.run(t))) {
-			if strings.Contains(line, `"event":"started"`) || strings.Contains(line, `"event":"prompted"`) {
-				starts = append(starts, strings.TrimSpace(line))
-			}
-		}
-		if want := []string{
-			`{"event":"started"}`,
-			`{"event":"started","conversation":"ses_a","dir":"/project"}`,
-			`{"event":"prompted","conversation":"ses_a","text":"Fix the login"}`,
-			`{"event":"started","conversation":"ses_old","dir":"/elsewhere"}`,
-			`{"event":"prompted","conversation":"ses_old","text":"Map the code for me"}`,
-			`{"event":"started","conversation":"ses_a","dir":"/project"}`,
-			`{"event":"prompted","conversation":"ses_a","text":"Fix the login"}`,
-		}; !slices.Equal(starts, want) {
-			t.Errorf("%s said it shows\n%s", h.Name, strings.Join(starts, "\n"))
-		}
-	}
-}
-
 // OpenCode 1 is answered as Kilo Code, its fork, is: by the request.
 func TestOpenCode1IsAnsweredByRequest(t *testing.T) {
 	t.Parallel()

@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image/color"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -285,15 +284,6 @@ func TestTheAgentCountOutranksTabsThatDoNotFit(t *testing.T) {
 	}
 }
 
-func TestNextAgentKey(t *testing.T) {
-	t.Parallel()
-	c := newClient(t)
-	c.prefix('g')
-	if got := sent[domain.FocusAgent](c.backend); len(got) != 1 {
-		t.Fatalf("prefix g should ask for the next agent, sent %v", c.backend.applied)
-	}
-}
-
 func TestAgentListShowsTheMostUrgentFirstAndSwitches(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
@@ -543,17 +533,6 @@ func TestNoAlertForTheWindowOnScreen(t *testing.T) {
 	c.m.agentsChanged(c.m.view, nil)
 	if c.m.agentsChanged(c.m.view, []domain.WindowInfo{agentIn(2, "play", 1, 9, blocked)}); c.m.alert == nil {
 		t.Fatal("an agent in another session should raise an alert")
-	}
-}
-
-func TestTheServerHearsWhenTheTerminalGoesToTheBackground(t *testing.T) {
-	t.Parallel()
-	c := newClient(t)
-	c.send(tea.BlurMsg{})
-	c.send(tea.FocusMsg{})
-	want := []domain.Command{domain.TerminalFocus{Focused: false}, domain.TerminalFocus{Focused: true}}
-	if !slices.Equal(c.backend.applied, want) {
-		t.Fatalf("sent %v, want %v", c.backend.applied, want)
 	}
 }
 

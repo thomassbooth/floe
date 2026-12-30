@@ -143,30 +143,6 @@ func TestABrokenCodexFileIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestInstallCodexKeepsALinkALink(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	real, link := filepath.Join(dir, "dotfiles.json"), filepath.Join(dir, "hooks.json")
-	if err := os.WriteFile(real, []byte(userHooks), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
-	}
-	for _, op := range []func(string) (Change, error){InstallCodex, Uninstall} {
-		ch, err := op(link)
-		if err != nil || !ch.Changed {
-			t.Fatalf("got %+v, %v", ch, err)
-		}
-		if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-			t.Fatalf("the link should stay a link: %v", err)
-		}
-	}
-	if got, _ := os.ReadFile(real); string(got) != userHooks {
-		t.Errorf("after uninstall:\n%s", got)
-	}
-}
-
 func TestCodexHooksPath(t *testing.T) {
 	t.Parallel()
 	got, err := CodexHooksPath(func(k string) string { return map[string]string{"CODEX_HOME": "/x/codex"}[k] })

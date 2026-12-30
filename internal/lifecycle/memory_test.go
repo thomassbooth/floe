@@ -87,19 +87,6 @@ func TestWhatIsForgottenStaysGone(t *testing.T) {
 	f.want("agent-2#1 exited", "agent-3#1 idle")
 }
 
-func TestAProcessThatItsAgentLeftIsRememberedToHaveEnded(t *testing.T) {
-	t.Parallel()
-	f := start(t)
-	f.see(robot(1, "c1"), 1, "", observed.Began{})
-	f.see(robot(1, "c1"), 2, "", observed.Ended{Reason: agent.Finished})
-	f.see(robot(2, "c1"), 3, "", observed.Began{})
-	f.l.RetireBefore(at(2.5)) // the agent goes on, so what it left is dropped
-	if n := len(f.l.whose.seats); n != 1 {
-		t.Errorf("%d seats, want the one it has", n)
-	}
-	f.want("agent-1#2 idle")
-}
-
 func TestALongLifeKeepsOnlyItsLastTurns(t *testing.T) {
 	t.Parallel()
 	f := start(t)

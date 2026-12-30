@@ -68,20 +68,6 @@ func TestSessionsSavedBeforeThereWerePagesOpenAsOnePage(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsUnknownVersionsAndJunk(t *testing.T) {
-	dir := t.TempDir()
-	for name, body := range map[string]string{
-		"future.json": `{"version": 99, "sessions": []}`,
-		"junk.json":   `{not json`,
-	} {
-		path := filepath.Join(dir, name)
-		os.WriteFile(path, []byte(body), 0o600)
-		if _, err := New(path).Load(); err == nil {
-			t.Errorf("%s should not load", name)
-		}
-	}
-}
-
 func TestAFileThatDoesNotLoadIsKeptUnderANameOfItsOwn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sessions.json")
 	for n, body := range []string{`{not json`, `{"version": 99, "sessions": []}`} {

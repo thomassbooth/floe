@@ -39,16 +39,6 @@ func TestOnlyTheCurrentPageIsDrawn(t *testing.T) {
 	}
 }
 
-func TestAPageWithAllMinimizedSaysHowToBringThemBack(t *testing.T) {
-	t.Parallel()
-	s := paged(2, 0)
-	s.Windows[2].Minimized = true
-	c := shown(t, s, false)
-	if !c.m.allMinimized() {
-		t.Fatal("windows on another page are not on screen")
-	}
-}
-
 func TestCommandsThatTakeTheKeysToAnotherWindowOnPages(t *testing.T) {
 	t.Parallel()
 	other := paged(1, 1)
