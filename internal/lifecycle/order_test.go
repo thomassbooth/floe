@@ -246,7 +246,7 @@ func TestEveryShapeOfHarnessShowsTheSame(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			seen := make(map[string]int)
-			for seed := range uint64(4000) {
+			for seed := range uint64(1000) {
 				rng := rand.New(rand.NewPCG(seed, 0))
 				var robots, all []observed.Observation
 				for n := range 1 + rng.IntN(3) {

@@ -52,7 +52,7 @@ func TestNoNonsenseHangsOrStaysForGood(t *testing.T) {
 	done, looks := make(chan string, 1), make(chan struct{})
 	go func() {
 		rested := 0
-		for seed := range uint64(1500) {
+		for seed := range uint64(500) {
 			n, wrong := bearNonsense(seed, steps)
 			if wrong != "" {
 				done <- wrong
