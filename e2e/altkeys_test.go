@@ -42,3 +42,31 @@ func TestAltArrivesWithWhatShiftMakesOfAKey(t *testing.T) {
 		tm.waitUntil("an empty line", func(s string) bool { return !strings.Contains(s, "Q") })
 	}
 }
+
+// With kitty's keyboard protocol the terminal says that shift was held, as it easily
+// is after a capital. Programs get what they would without the protocol.
+func TestShiftDoesNotKeepBackspaceSpaceAndEscapeFromArriving(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 60, 20)
+	tm.waitPrompts(1)
+	// In the shell's place, cat is no job that a busy Mac could stop as it starts.
+	tm.typeLine("clear; stty raw -echo; echo rea''dy; exec cat -v")
+	tm.waitFor("ready")
+	for i, key := range []struct{ sends, want string }{
+		{"\x1b[127;2u", "^?"},
+		{"\x1b[127;4u", "^[^?"},
+		{"\x1b[32;2u", " "},
+		{"\x1b[32;4u", "^[ "},
+		{"\x1b[27;2u", "^["},
+		{"\x1b[27;4u", "^[^["},
+	} {
+		start, end := string(rune('A'+i))+"<", ">"+string(rune('A'+i))
+		tm.send(start)
+		tm.send(key.sends)
+		tm.send(end)
+		tm.waitUntil("the key", func(s string) bool { return strings.Contains(s, end) })
+		if s := tm.screen(); !strings.Contains(s, start+key.want+end) {
+			t.Errorf("the terminal sent %q, and the program did not get %q:\n%s", key.sends, key.want, s)
+		}
+	}
+}
