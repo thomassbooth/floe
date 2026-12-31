@@ -161,7 +161,7 @@ func TestFocusWindowSaysWhichClientShowsTheWindow(t *testing.T) {
 		t.Helper()
 		return strings.TrimSpace(first.mustFloe(append([]string{"focus-window", "--json", "-t", target}, flags...)...))
 	}
-	shownBy := func(tm *term) string { return fmt.Sprintf(`{"client_pid":%d}`, tm.cmd.Process.Pid) }
+	shownBy := func(tm *term) string { return fmt.Sprintf(`{"client_pid":%d}`, tm.Process().Pid) }
 
 	if got := focus("random:1"); got != `{"client_pid":null}` {
 		t.Fatalf("no terminal shows random, but got %s", got)

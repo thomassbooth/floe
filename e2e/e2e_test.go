@@ -3,26 +3,21 @@
 package e2e
 
 import (
-	"bytes"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"image/color"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"charm.land/cvt"
-	"github.com/charmbracelet/x/ansi"
-	"github.com/creack/pty"
+
+	"github.com/thomassbooth/floe/internal/drive"
 )
 
 var binary string
@@ -42,7 +37,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	sweep, err := startSweeper(dir)
+	sweep, err := drive.StartSweeper(dir)
 	if err != nil {
 		panic(err)
 	}
@@ -157,43 +152,12 @@ func writeProgram(t *testing.T, path, body string) {
 	}
 }
 
-// term is an outer terminal running floe.
+// term is an outer terminal running floe, for a test that fails when it does.
 type term struct {
-	t   *testing.T
-	cmd *exec.Cmd
-	pty *os.File
+	*drive.Terminal
+	t *testing.T
 	// env is floe's environment, which also finds its server.
-	env           []string
-	mu            sync.Mutex
-	emu           *cvt.Emulator
-	done          chan struct{}
-	clipboard     string
-	notifications []string
-	// tap also gets all that floe prints, as it comes.
-	tap func([]byte)
-	// frame is the part of one that has come so far. See show.
-	frame []byte
-}
-
-// show puts what floe printed on the screen, a frame only once all of it is
-// there, as terminals with synchronized output do. A test would else read half
-// of one, with some of the frame before still below it.
-func (tm *term) show(printed []byte) {
-	tm.frame = append(tm.frame, printed...)
-	whole := len(tm.frame)
-	if begun := bytes.LastIndex(tm.frame, []byte(ansi.SetModeSynchronizedOutput)); begun > bytes.LastIndex(tm.frame, []byte(ansi.ResetModeSynchronizedOutput)) {
-		whole = begun
-	} else {
-		// The mark that begins one can come in two parts too.
-		for n := min(len(ansi.SetModeSynchronizedOutput)-1, whole); n > 0; n-- {
-			if strings.HasPrefix(ansi.SetModeSynchronizedOutput, string(tm.frame[whole-n:])) {
-				whole -= n
-				break
-			}
-		}
-	}
-	tm.emu.Write(tm.frame[:whole])
-	tm.frame = append(tm.frame[:0], tm.frame[whole:]...)
+	env []string
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -252,10 +216,6 @@ var stops string
 // none can reach the settings of whoever runs the tests.
 var home string
 
-// errRedriveOpen is what macOS at times says of a terminal when others are opened
-// at the same moment, with nothing started. The terminal adapter tells why.
-const errRedriveOpen = ^syscall.Errno(5) // -6
-
 func launchWith(t *testing.T, o options) *term {
 	t.Helper()
 	w, h, shell := o.w, o.h, o.shell
@@ -281,111 +241,28 @@ func launchWith(t *testing.T, o options) *term {
 	default:
 		writeConfig(t, o.config, "animations off\n")
 	}
-	// Emulate a true color xterm. The tests may run inside floe, whose FLOE
-	// variables must not leak in.
-	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
-		name, _, _ := strings.Cut(v, "=")
-		return name == "FLOE" || strings.HasPrefix(name, "FLOE_") || name == "COLORTERM" || name == "NO_COLOR" ||
-			strings.HasPrefix(name, "TERM") || strings.HasPrefix(name, "CLICOLOR")
-	})
 	// A plain "$ " prompt is easy to find and never wraps, as one with a
-	// long host name can. An interactive sh reads ENV after the profile.
+	// long host name can.
 	profile := filepath.Join(t.TempDir(), "profile.sh")
 	if err := os.WriteFile(profile, []byte(shellProfile()), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Without a UTF-8 locale, as in a shell that a tool starts, sh reads the
-	// bytes of a name one by one.
-	utf8 := func(v string) bool {
-		name, value, _ := strings.Cut(v, "=")
-		return (name == "LC_ALL" || name == "LC_CTYPE" || name == "LANG") && value != ""
-	}
-	if !slices.ContainsFunc(env, utf8) {
-		env = append(env, "LC_ALL=en_US.UTF-8")
-	}
-	env = append(env,
-		"ENV="+profile,
-		"HOME="+home,
-		"SHELL="+shell,
-		"TERM=xterm-256color",
-		"COLORTERM=truecolor",
-		"XDG_CONFIG_HOME="+o.config,
-		"XDG_STATE_HOME="+o.state,
-		"FLOE_RUNTIME_DIR="+o.runtime,
-	)
-	env = append(env, o.env...)
+	place := drive.Place{Home: home, Shell: shell, Profile: profile, Config: o.config, State: o.state, Runtime: o.runtime}
+	env := append(place.Env(), o.env...)
 	if o.binary == "" {
 		o.binary = binary
 	}
 	addServerState(o.runtime, o.state)
-	cmd := exec.Command(o.binary, o.args...)
-	cmd.Env = env
-	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
-	for range 100 {
-		if !errors.Is(err, errRedriveOpen) {
-			break
-		}
-		f, err = pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)})
-	}
+	started, err := drive.Start(drive.Options{Binary: o.binary, Args: o.args, Env: env, Width: w, Height: h, Background: o.background})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tm := &term{t: t, cmd: cmd, env: env, pty: f, emu: cvt.NewEmulator(w, h), done: make(chan struct{})}
-	if o.background != nil {
-		tm.emu.SetDefaultBackgroundColor(o.background)
-	}
-	// Knowing the mode by now, it tells floe so when asked.
-	tm.emu.Write([]byte(ansi.ResetModeSynchronizedOutput))
-	// Play the outer terminal's clipboard: keep what floe copies with OSC 52.
-	tm.emu.RegisterOscHandler(52, func(data []byte) bool {
-		parts := strings.SplitN(string(data), ";", 3)
-		if len(parts) == 3 {
-			if text, err := base64.StdEncoding.DecodeString(parts[2]); err == nil {
-				tm.clipboard = string(text) // runs inside Write, under tm.mu
-			}
-		}
-		return true
-	})
-	// Desktop notifications come as OSC 9.
-	tm.emu.RegisterOscHandler(9, func(data []byte) bool {
-		if _, text, ok := strings.Cut(string(data), ";"); ok {
-			tm.notifications = append(tm.notifications, text) // under tm.mu
-		}
-		return true
-	})
-
-	go func() {
-		buf := make([]byte, 32*1024)
-		for {
-			n, err := f.Read(buf)
-			if n > 0 {
-				tm.mu.Lock()
-				if tm.tap != nil {
-					tm.tap(buf[:n])
-				}
-				tm.show(buf[:n])
-				tm.mu.Unlock()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	// Answer the terminal queries Bubble Tea sends at startup.
-	go io.Copy(f, tm.emu)
-	go func() {
-		cmd.Wait()
-		close(tm.done)
-	}()
-
 	t.Cleanup(func() {
-		cmd.Process.Kill()
-		<-tm.done
-		f.Close()
+		started.Close()
 		// Never without env: that would find the user's own server.
 		stopServer(t, env, o.runtime)
 	})
-	return tm
+	return &term{Terminal: started, t: t, env: env}
 }
 
 // runtimeDir returns a fresh directory for a server's socket. Socket paths
@@ -409,15 +286,9 @@ func (tm *term) killServer() {
 	}
 }
 
-func (tm *term) tapOutput(tap func([]byte)) {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	tm.tap = tap
-}
-
 func (tm *term) send(s string) {
 	tm.t.Helper()
-	if _, err := tm.pty.WriteString(s); err != nil {
+	if err := tm.Send(s); err != nil {
 		tm.t.Fatal(err)
 	}
 }
@@ -436,47 +307,25 @@ func (tm *term) prefix(key string) {
 
 func (tm *term) click(x, y int) {
 	tm.t.Helper()
-	tm.send(fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<0;%d;%dm", x+1, y+1, x+1, y+1))
-}
-
-// resize changes the size of the terminal floe runs in.
-func (tm *term) resize(w, h int) {
-	tm.t.Helper()
-	tm.mu.Lock()
-	tm.emu.Resize(w, h)
-	tm.mu.Unlock()
-	if err := pty.Setsize(tm.pty, &pty.Winsize{Cols: uint16(w), Rows: uint16(h)}); err != nil {
+	if err := tm.Click(x, y); err != nil {
 		tm.t.Fatal(err)
 	}
 }
 
-func (tm *term) screen() string {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	var b strings.Builder
-	for y := range tm.emu.Height() {
-		for x := 0; x < tm.emu.Width(); {
-			c := tm.emu.CellAt(x, y)
-			if c == nil || c.Content == "" {
-				b.WriteByte(' ')
-				x++
-				continue
-			}
-			b.WriteString(c.Content)
-			x += max(c.Width, 1)
-		}
-		b.WriteByte('\n')
+func (tm *term) resize(w, h int) {
+	tm.t.Helper()
+	if err := tm.Resize(w, h); err != nil {
+		tm.t.Fatal(err)
 	}
-	return b.String()
 }
 
-func (tm *term) fg(x, y int) color.Color {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	if c := tm.emu.CellAt(x, y); c != nil {
-		return c.Style.Fg
-	}
-	return nil
+func (tm *term) screen() string { return tm.Screen() }
+
+func (tm *term) fg(x, y int) color.Color { return tm.Cell(x, y).Style.Fg }
+
+func (tm *term) width() (w int) {
+	tm.Look(func(emu *cvt.Emulator) { w = emu.Width() })
+	return w
 }
 
 func (tm *term) lines() []string {
@@ -494,16 +343,8 @@ func column(line, substr string) int {
 
 func (tm *term) waitUntil(desc string, ok func(screen string) bool) {
 	tm.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		s := tm.screen()
-		if ok(s) {
-			return
-		}
-		if time.Now().After(deadline) {
-			tm.t.Fatalf("timed out waiting for %s. Screen:\n%s", desc, s)
-		}
-		time.Sleep(20 * time.Millisecond)
+	if s, came := tm.WaitUntil(10*time.Second, ok); !came {
+		tm.t.Fatalf("timed out waiting for %s. Screen:\n%s", desc, s)
 	}
 }
 
@@ -525,7 +366,7 @@ func (tm *term) waitPrompts(n int) {
 func (tm *term) waitExit() {
 	tm.t.Helper()
 	select {
-	case <-tm.done:
+	case <-tm.Done():
 	case <-time.After(10 * time.Second):
 		tm.t.Fatalf("floe did not exit. Screen:\n%s", tm.screen())
 	}

@@ -9,12 +9,7 @@ import (
 )
 
 func (tm *term) attrsAt(x, y int) uint8 {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	if c := tm.emu.CellAt(x, y); c != nil {
-		return c.Style.Attrs
-	}
-	return 0
+	return tm.Cell(x, y).Style.Attrs
 }
 
 func (tm *term) locate(text string) (x, y int, ok bool) {

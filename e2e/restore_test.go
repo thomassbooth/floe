@@ -18,7 +18,7 @@ func TestClosingTheTerminalKeepsProgramsRunning(t *testing.T) {
 	tm.waitFor(" 1 sleep ")
 
 	// The terminal closes: only the client goes.
-	tm.cmd.Process.Signal(syscall.SIGHUP)
+	tm.Process().Signal(syscall.SIGHUP)
 	tm.waitExit()
 
 	again := launchWith(t, options{w: 100, h: 30, state: state, runtime: runtime})

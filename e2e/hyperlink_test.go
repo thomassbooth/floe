@@ -9,12 +9,8 @@ import (
 )
 
 func (tm *term) linkAt(x, y int) (url, params string) {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	if c := tm.emu.CellAt(x, y); c != nil {
-		return c.Link.URL, c.Link.Params
-	}
-	return "", ""
+	c := tm.Cell(x, y)
+	return c.Link.URL, c.Link.Params
 }
 
 // printLink prints label-2 as a link. The shell works out the label, so the
