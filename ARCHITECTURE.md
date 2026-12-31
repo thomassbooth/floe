@@ -356,7 +356,8 @@ sequenceDiagram
   could not be called off. During a handover it does not ask, so one that ends then stays a
   zombie until the next server asks. If the last window closed so, the new server ends at once,
   and the client starts another.
-- **The state** (`adapter/handover`) has the sessions and jobs as in their files, which
+- **The state** (`adapter/handover`) has the sessions and jobs as in their files, the order in which
+  windows had focus and were minimized and the last numbers given (`domain.HeldSession`), which
   pane is in which window, whether a file of these must not be saved over, the panes,
   and the numbers of the open files. Its file has no name and is passed on open, as it
   holds what is on people's screens. The number of a pane stays, since programs have it

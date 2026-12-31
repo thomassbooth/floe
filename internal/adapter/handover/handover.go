@@ -32,7 +32,7 @@ type State struct {
 }
 
 // The format is kept apart from the types of the domain, which can then change freely.
-// Sessions and jobs are as they are in their files. Only what is held of agents, and what a
+// Sessions and jobs are as they are in their files. Only what is held of sessions and agents, and what a
 // task has beyond its file, goes by the names of its fields: what changes one that states
 // in testdata have fails the test of older versions.
 type (
@@ -41,6 +41,7 @@ type (
 		Lock, StateLock, Listener    int
 		SessionsRefused, JobsRefused string
 		Sessions, Jobs               []byte
+		Orders                       map[string]domain.HeldSession
 		Recent                       []string
 		Windows                      []windowData
 		Bells                        []int
@@ -133,7 +134,7 @@ func encode(s State) ([]byte, error) {
 	d := stateData{
 		Release: s.Release, Socket: s.Socket, Lock: s.Lock, StateLock: s.StateLock, Listener: s.Listener,
 		SessionsRefused: s.SessionsRefused, JobsRefused: s.JobsRefused,
-		Recent: s.Recent, LastPane: int(s.LastPane), Work: toWorkData(s.Jobs), Agents: s.Agents,
+		Orders: s.Orders, Recent: s.Recent, LastPane: int(s.LastPane), Work: toWorkData(s.Jobs), Agents: s.Agents,
 	}
 	var err error
 	if d.Sessions, err = store.EncodeSessions(s.Sessions); err != nil {
@@ -171,7 +172,7 @@ func decode(raw []byte) (State, error) {
 	}
 	s := State{Release: d.Release, Socket: d.Socket, Lock: d.Lock, StateLock: d.StateLock, Listener: d.Listener}
 	s.SessionsRefused, s.JobsRefused = d.SessionsRefused, d.JobsRefused
-	s.Recent, s.LastPane = d.Recent, domain.PaneID(d.LastPane)
+	s.Orders, s.Recent, s.LastPane = d.Orders, d.Recent, domain.PaneID(d.LastPane)
 	var err error
 	if s.Sessions, err = store.DecodeSessions(d.Sessions); err != nil {
 		return State{}, fmt.Errorf("sessions: %w", err)

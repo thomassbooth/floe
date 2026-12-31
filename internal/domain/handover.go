@@ -15,6 +15,8 @@ import (
 type Handover struct {
 	// Sessions are as they are saved for a restart, but their windows keep their panes.
 	Sessions []SavedSession
+	// Orders has what a restart forgets of each session, by its name.
+	Orders map[string]HeldSession
 	// Recent has the names of the sessions, the last used last.
 	Recent []string
 	Jobs   HeldJobs
@@ -25,6 +27,16 @@ type Handover struct {
 	// of one that has closed, by which its programs may still speak of it.
 	LastPane PaneID
 	Panes    []HeldPane
+}
+
+// HeldSession is what a session remembers of its windows beyond how they show.
+type HeldSession struct {
+	// Focused has all windows from least to most recently focused, and Minimized those
+	// that are, the last one last.
+	Focused, Minimized []WindowID
+	// LastWindow and LastPage are the last numbers given, which no other gets.
+	LastWindow WindowID
+	LastPage   PageID
 }
 
 // HeldPane is a pane that nobody reads or writes at the moment, while its program
@@ -170,8 +182,12 @@ func (s *Server) HandOver(sessions []SavedSession) Handover {
 	for i, sess := range byUse {
 		recent[i] = sess.name
 	}
-	h := Handover{Sessions: sessions, Recent: recent, LastPane: s.lastPane}
+	h := Handover{Sessions: sessions, Recent: recent, LastPane: s.lastPane, Orders: make(map[string]HeldSession)}
 	for _, sess := range s.Sessions() {
+		h.Orders[sess.name] = HeldSession{
+			Focused: slices.Clone(sess.history), Minimized: slices.Clone(sess.minimized),
+			LastWindow: sess.lastWindow, LastPage: sess.lastPage,
+		}
 		for _, w := range sess.windows {
 			if w.Bell {
 				h.Bells = append(h.Bells, w.Pane)
@@ -188,8 +204,12 @@ func (s *Server) HandOver(sessions []SavedSession) Handover {
 func (s *Server) TakeOver(h Handover, title string) error {
 	taken := make(map[PaneID]bool)
 	for _, saved := range h.Sessions {
-		if _, err := s.restoreSession(saved, title, func(w SavedWindow) PaneID { return w.Pane }); err != nil {
+		sess, err := s.restoreSession(saved, title, func(w SavedWindow) PaneID { return w.Pane })
+		if err != nil {
 			return err
+		}
+		if err := sess.takeOver(saved, h.Orders[saved.Name]); err != nil {
+			return fmt.Errorf("take over session %q: %w", saved.Name, err)
 		}
 		for _, w := range saved.Windows {
 			if w.Pane <= 0 || w.Pane > h.LastPane || taken[w.Pane] {
@@ -220,6 +240,25 @@ func (s *Server) TakeOver(h Handover, title string) error {
 		}
 	}
 	s.lastPane = h.LastPane
+	return nil
+}
+
+// takeOver puts right what restoring saved could only work out from how the windows lie.
+func (s *Session) takeOver(saved SavedSession, held HeldSession) error {
+	sameWindows := func(a, b []WindowID) bool {
+		return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+	}
+	if !sameWindows(held.Focused, s.history) || !sameWindows(held.Minimized, s.minimized) {
+		return errors.New("its windows are not those that had focus or were minimized")
+	}
+	if held.LastWindow < s.lastWindow || held.LastPage < s.lastPage {
+		return errors.New("a window or page has a bad number")
+	}
+	s.history, s.minimized = slices.Clone(held.Focused), slices.Clone(held.Minimized)
+	s.lastWindow, s.lastPage = held.LastWindow, held.LastPage
+	for i, w := range saved.Windows {
+		s.stack.order[i] = w.ID
+	}
 	return nil
 }
 

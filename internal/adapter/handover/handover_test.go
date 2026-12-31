@@ -33,6 +33,7 @@ func example() State {
 				}},
 				{Name: "other", Area: domain.Rect{W: 80, H: 24}, Page: 1, Windows: []domain.SavedWindow{{ID: 1, Page: 1, Pane: 4, Frame: domain.Rect{W: 80, H: 24}}}},
 			},
+			Orders: map[string]domain.HeldSession{"work": {Focused: []domain.WindowID{2, 1}, Minimized: []domain.WindowID{1}, LastWindow: 5, LastPage: 3}},
 			Recent: []string{"other", "work"},
 			Jobs: domain.HeldJobs{
 				Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export it", Told: true, Recovering: true, LeaderCut: true, Tasks: []domain.Task{{

@@ -91,9 +91,10 @@ func TestTheNextServerClosesWindowsWhoseProgramsAreGone(t *testing.T) {
 	saved := domain.SavedSession{Name: "work", Area: domain.Rect{W: 80, H: 24}, Windows: []domain.SavedWindow{
 		{ID: 1, Pane: 1, Frame: domain.Rect{W: 30, H: 10}}, {ID: 2, Pane: 2, Frame: domain.Rect{W: 30, H: 10}},
 	}}
+	orders := map[string]domain.HeldSession{"work": {Focused: []domain.WindowID{1, 2}, LastWindow: 2, LastPage: 1}}
 	stray := domain.HeldPane{ID: 3, State: []byte("5x5")}
 	h := startWith(t, newFakeHost(), Options{From: &domain.Handover{
-		Sessions: []domain.SavedSession{saved}, LastPane: 3, Panes: []domain.HeldPane{{ID: 2, State: []byte("28x8")}, stray},
+		Sessions: []domain.SavedSession{saved}, Orders: orders, LastPane: 3, Panes: []domain.HeldPane{{ID: 2, State: []byte("28x8")}, stray},
 	}})
 	c := h.connect()
 	c.apply(domain.AttachSession{})
@@ -105,7 +106,7 @@ func TestTheNextServerClosesWindowsWhoseProgramsAreGone(t *testing.T) {
 	}
 
 	// With the last window gone there is nothing left to serve.
-	h = startWith(t, newFakeHost(), Options{From: &domain.Handover{Sessions: []domain.SavedSession{saved}, LastPane: 2}})
+	h = startWith(t, newFakeHost(), Options{From: &domain.Handover{Sessions: []domain.SavedSession{saved}, Orders: orders, LastPane: 2}})
 	if err := h.stopped(); err != nil {
 		t.Error(err)
 	}
