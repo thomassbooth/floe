@@ -116,7 +116,7 @@ func serverPID(t *testing.T, runtime string) int {
 
 func waitSaved(t *testing.T, state string, n int) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(patience)
 	for {
 		raw, _ := os.ReadFile(filepath.Join(state, "floe", "sessions.json"))
 		if strings.Count(string(raw), `"id":`) == n {

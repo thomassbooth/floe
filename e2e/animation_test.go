@@ -32,7 +32,7 @@ func writeConfigAsIs(t *testing.T, config, text string) {
 func (tm *term) frames(desc string, done func(screen string) bool) []string {
 	tm.t.Helper()
 	var seen []string
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(patience)
 	for {
 		s := tm.screen()
 		if len(seen) == 0 || seen[len(seen)-1] != s {

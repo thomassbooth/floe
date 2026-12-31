@@ -341,9 +341,17 @@ func column(line, substr string) int {
 	return len([]rune(line[:i]))
 }
 
+// patience is how long to wait for what has to come. It takes seconds at most, but far
+// longer beside other work, such as another run of these tests, and only a test that
+// fails anyway waits this long.
+const patience = time.Minute
+
+// patienceFlag is patience for floe's own --timeout.
+var patienceFlag = patience.String()
+
 func (tm *term) waitUntil(desc string, ok func(screen string) bool) {
 	tm.t.Helper()
-	if s, came := tm.WaitUntil(10*time.Second, ok); !came {
+	if s, came := tm.WaitUntil(patience, ok); !came {
 		tm.t.Fatalf("timed out waiting for %s. Screen:\n%s", desc, s)
 	}
 }
@@ -367,7 +375,7 @@ func (tm *term) waitExit() {
 	tm.t.Helper()
 	select {
 	case <-tm.Done():
-	case <-time.After(10 * time.Second):
+	case <-time.After(patience):
 		tm.t.Fatalf("floe did not exit. Screen:\n%s", tm.screen())
 	}
 }

@@ -55,7 +55,7 @@ func (tm *term) floeWith(env []string, stdin string, args ...string) ran {
 // floeLimit is how long floe may take to run with args. One with a --timeout of its own
 // has a moment beyond that, so that it is floe that says what did not happen.
 func floeLimit(args []string) time.Duration {
-	limit := 20 * time.Second
+	limit := patience
 	if i := slices.Index(args, "--timeout"); i >= 0 && i+1 < len(args) {
 		if own, err := time.ParseDuration(args[i+1]); err == nil {
 			limit = max(limit, own+5*time.Second)
@@ -183,10 +183,10 @@ func TestAgentStartPromptReadAndWait(t *testing.T) {
 	}
 	tm.waitFor(" 2 fake ")
 	tm.waitFor("fake agent ready")
-	tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", patienceFlag)
 
 	// The prompt is typed in, and --wait sees it through.
-	tm.mustFloe("agent", "prompt", target, "hello there", "--wait", "--timeout", "10s")
+	tm.mustFloe("agent", "prompt", target, "hello there", "--wait", "--timeout", patienceFlag)
 	tm.waitFor("got: hello there")
 	if out := tm.mustFloe("agent", "read", target); !strings.Contains(out, "got: hello there") || strings.HasSuffix(out, " \n") {
 		t.Fatalf("read:\n%q", out)
@@ -196,13 +196,13 @@ func TestAgentStartPromptReadAndWait(t *testing.T) {
 	}
 
 	// A blocked agent ends a wait for it to finish, and refuses prompts.
-	tm.expectExit(4, "Allow it?", "agent", "prompt", target, "block", "--wait", "--timeout", "10s")
+	tm.expectExit(4, "Allow it?", "agent", "prompt", target, "block", "--wait", "--timeout", patienceFlag)
 	tm.expectExit(4, "blocked", "agent", "prompt", target, "anything")
 	tm.expectExit(4, "Allow it?", "agent", "wait", target, "--until", "done")
 
 	// The agent exits and its window closes.
 	tm.typeLine("quit") // it has focus, and a blocked agent takes no prompts
-	tm.mustFloe("agent", "wait", target, "--until", "exit", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", target, "--until", "exit", "--timeout", patienceFlag)
 	tm.waitUntil("window 2 to close", func(s string) bool { return !strings.Contains(s, " 2 fake ") })
 	tm.expectExit(1, "no such window", "agent", "read", target)
 }
@@ -253,14 +253,14 @@ func TestAgentWaitFollowsAnotherWindow(t *testing.T) {
 	tm.expectExit(124, "timed out waiting for 1:1 to be working", "agent", "wait", "1:1", "--until", "working", "--timeout", "200ms")
 
 	done := make(chan ran, 1)
-	go func() { done <- tm.floe("", "agent", "wait", "1", "--until", "working", "--timeout", "10s") }()
+	go func() { done <- tm.floe("", "agent", "wait", "1", "--until", "working", "--timeout", patienceFlag) }()
 	tm.report(1, "working", "--kind", "claude")
 	select {
 	case r := <-done:
 		if r.code != 0 {
 			t.Fatalf("wait exited %d: %s", r.code, r.stderr)
 		}
-	case <-time.After(15 * time.Second):
+	case <-time.After(patience):
 		t.Fatal("wait did not return")
 	}
 }
@@ -299,7 +299,7 @@ func (tm *term) agentEvents(flags ...string) func() map[string]any {
 				t.Fatal("events ended")
 			}
 			return ev
-		case <-time.After(10 * time.Second):
+		case <-time.After(patience):
 			t.Fatal("no event")
 		}
 		return nil
@@ -501,7 +501,7 @@ func TestAgentStartInAWorktree(t *testing.T) {
 
 func waitForFile(t *testing.T, path, want string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(patience)
 	for {
 		got, _ := os.ReadFile(path)
 		if string(got) == want {

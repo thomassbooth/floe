@@ -163,7 +163,7 @@ func TestRestoredWindowsDoNotKeepOldProgramTitles(t *testing.T) {
 // waitServerGone waits for a server to stop by itself.
 func waitServerGone(t *testing.T, runtime string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(patience)
 	for {
 		pid, running := serverRunning(t, runtime)
 		if !running {

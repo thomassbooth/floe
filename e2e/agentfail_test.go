@@ -55,10 +55,10 @@ func TestScriptsHearThatATurnFailed(t *testing.T) {
 	next()
 
 	failed := "failed: " + overloaded
-	tm.expectExit(5, failed, "agent", "prompt", "1:1", "fail "+overloaded, "--wait", "--timeout", "10s")
+	tm.expectExit(5, failed, "agent", "prompt", "1:1", "fail "+overloaded, "--wait", "--timeout", patienceFlag)
 	// Whoever asks later hears it too, without having to wait.
 	for _, until := range []string{"done", "idle"} {
-		tm.expectExit(5, failed, "agent", "wait", "1:1", "--until", until, "--timeout", "10s")
+		tm.expectExit(5, failed, "agent", "wait", "1:1", "--until", until, "--timeout", patienceFlag)
 	}
 
 	type seen struct {
@@ -81,7 +81,7 @@ func TestScriptsHearThatATurnFailed(t *testing.T) {
 	tm.waitStatusOf("1:1", "working")
 	tm.hook(1, `{"hook_event_name":"Stop"}`)
 	tm.does(1, "draw rest")
-	tm.mustFloe("agent", "wait", "1:1", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", "1:1", "--timeout", patienceFlag)
 }
 
 func TestAFailureStaysBehindWithItsConversation(t *testing.T) {

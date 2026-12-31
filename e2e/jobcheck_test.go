@@ -57,7 +57,7 @@ func (tm *term) applyIn(dir, file string, env ...string) ran {
 
 func waitWritten(t *testing.T, path string) string {
 	t.Helper()
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if text, err := os.ReadFile(path); err == nil && strings.HasSuffix(string(text), "\n") {
 			return string(text)
 		}
@@ -77,7 +77,7 @@ func TestATaskIsDoneOnceItsCheckPasses(t *testing.T) {
 	if r := tm.applyIn(dir, file, "SECRET=hunter2", "FLOE_PANE=1", "FLOE_AGENT=claude"); r.stderr != "" {
 		t.Errorf("apply said %q", r.stderr)
 	}
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "19s"); !strings.Contains(out, "api: done\ntried 2\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried 2\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// Its window is narrow, and wraps them.
@@ -113,7 +113,7 @@ func TestATaskWhoseCheckFailsStops(t *testing.T) {
 	tm.waitPrompts(1)
 	file, dir := checkedJob(t, "", `yes "a line of it" | head -n 200000; echo the very end; exit 3`, "    retry: 0\n")
 	tm.applyIn(dir, file)
-	r := tm.floe("", "task", "wait", "api", "--timeout", "19s")
+	r := tm.floe("", "task", "wait", "api", "--timeout", patienceFlag)
 	if r.code != 5 || !strings.Contains(r.stderr, "stopped: its check failed, with exit code 3") || !strings.HasSuffix(r.stderr, "a line of it\nthe very end\n") || len(r.stderr) > 5000 {
 		t.Errorf("exit %d, %d bytes:\n%.300s", r.code, len(r.stderr), r.stderr)
 	}
@@ -166,11 +166,11 @@ tasks:
 	if show := tm.mustFloe("task", "show", "docs"); !strings.HasPrefix(show, "docs: working") {
 		t.Errorf("that was about api, and now:\n%s", show)
 	}
-	if out := tm.mustFloe("task", "wait", "api", "--timeout", "20s"); !strings.Contains(out, "on 8080, and tested") {
+	if out := tm.mustFloe("task", "wait", "api", "--timeout", patienceFlag); !strings.Contains(out, "on 8080, and tested") {
 		t.Errorf("api ended with:\n%s", out)
 	}
 	says(docs...)
-	if out := tm.mustFloe("task", "wait", "docs", "--timeout", "20s"); !strings.Contains(out, "wrote the docs") {
+	if out := tm.mustFloe("task", "wait", "docs", "--timeout", patienceFlag); !strings.Contains(out, "wrote the docs") {
 		t.Errorf("docs ended with:\n%s", out)
 	}
 }
@@ -231,7 +231,7 @@ func TestACheckRunsAgainAfterARestart(t *testing.T) {
 	}
 	restart("task")
 	restart("job")
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "19s"); !strings.Contains(out, "api: done\ntried 1\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried 1\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 }
@@ -243,7 +243,7 @@ func TestTheCheckOfAJobWithoutALeader(t *testing.T) {
 	tm.waitPrompts(1)
 	file, dir := checkedJob(t, "echo not yet; test -e fixed", "", "")
 	tm.applyIn(dir, file)
-	r := tm.floe("", "job", "wait", "export", "--timeout", "19s")
+	r := tm.floe("", "job", "wait", "export", "--timeout", patienceFlag)
 	if r.code != 5 || !strings.Contains(r.stdout, "api: done\n") || !strings.Contains(r.stderr, `the check of the job "export" failed, with exit code 1`) || !strings.Contains(r.stderr, "> not yet") {
 		t.Fatalf("wait: %+v", r)
 	}
@@ -268,7 +268,7 @@ func TestTheCheckOfAJobWithoutALeader(t *testing.T) {
 	if r := tm.applyIn(dir, file); !strings.Contains(r.stdout, "floe runs the job's check again") {
 		t.Errorf("apply: %+v", r)
 	}
-	if r := tm.floe("", "job", "wait", "export", "--timeout", "19s"); r.code != 0 {
+	if r := tm.floe("", "job", "wait", "export", "--timeout", patienceFlag); r.code != 0 {
 		t.Errorf("wait: %+v", r)
 	}
 	if out := tm.mustFloe("job", "list"); !regexp.MustCompile(`(?m)^export .* 1 of 1 +done `).MatchString(out) {
@@ -292,7 +292,7 @@ func TestALeaderHearsThatTheCheckOfItsJobFailed(t *testing.T) {
 	lead()
 	hears := func(want string) {
 		t.Helper()
-		tm.mustFloe("wait-output", "-t", "1:1", "--scrollback", "--match", want, "--timeout", "19s")
+		tm.mustFloe("wait-output", "-t", "1:1", "--scrollback", "--match", want, "--timeout", patienceFlag)
 	}
 	hears(`are done, but the check of the job "export" failed`)
 	hears("got: > not yet")
@@ -317,7 +317,7 @@ func TestALeaderHearsOfAFailedCheckAfterARestart(t *testing.T) {
 	if r := tm.floeAt(dir, append(append([]string{}, tm.env...), "FLOE_PANE=1"), "", "job", "apply", file, "--lead"); r.code != 0 {
 		t.Fatalf("apply: %+v", r)
 	}
-	if r := tm.floe("", "job", "wait", "export", "--timeout", "19s"); r.code != 5 {
+	if r := tm.floe("", "job", "wait", "export", "--timeout", patienceFlag); r.code != 5 {
 		t.Fatalf("wait: %+v", r)
 	}
 	if s := tm.mustFloe("read", "-t", "1:1", "--scrollback"); strings.Contains(s, "[floe]") {
@@ -329,5 +329,5 @@ func TestALeaderHearsOfAFailedCheckAfterARestart(t *testing.T) {
 	tm = launchWith(t, options{w: 140, h: 40, state: state, runtime: runtime})
 	tm.waitPrompts(1)
 	tm.typeLine(agent)
-	tm.mustFloe("wait-output", "-t", "1:1", "--scrollback", "--match", `are done, but the check of the job "export" failed`, "--timeout", "19s")
+	tm.mustFloe("wait-output", "-t", "1:1", "--scrollback", "--match", `are done, but the check of the job "export" failed`, "--timeout", patienceFlag)
 }

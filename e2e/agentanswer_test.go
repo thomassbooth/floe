@@ -267,7 +267,7 @@ func TestASubagentsQuestionIsNotItsParents(t *testing.T) {
 	for name, calls := range map[string][]fakeCall{"labelled": {labelled}, "not labelled": {plain}} {
 		t.Run(name, func(t *testing.T) {
 			a := askWith(t, calls...)
-			a.mustFloe("agent", "wait", "1:1", "--until", "blocked", "--timeout", "10s")
+			a.mustFloe("agent", "wait", "1:1", "--until", "blocked", "--timeout", patienceFlag)
 			if q := a.question(); q != nil {
 				t.Fatalf("question: %+v", q)
 			}
@@ -321,7 +321,7 @@ func TestAgentEventsTellAboutQuestions(t *testing.T) {
 	}()
 	until := func(what string, ok func(*questionSeen) bool) {
 		t.Helper()
-		for timeout := time.After(10 * time.Second); ; {
+		for timeout := time.After(patience); ; {
 			select {
 			case q, open := <-events:
 				if !open {

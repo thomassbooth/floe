@@ -79,7 +79,7 @@ func TestTheCriteriaOfAJobAreCheckedInTurnOnceItsTasksAreDone(t *testing.T) {
 	if r := tm.applyIn(dir, file); strings.Count(r.stderr, "floe: before any work, ") != 2 {
 		t.Errorf("apply said %q", r.stderr)
 	}
-	r := tm.floe("", "job", "wait", "export", "--timeout", "19s")
+	r := tm.floe("", "job", "wait", "export", "--timeout", patienceFlag)
 	if r.code != 5 || !strings.Contains(r.stderr, `the check "lint" of the job "export" failed, with exit code 4`) || !strings.Contains(r.stderr, "> 2 warnings") ||
 		strings.Contains(r.stderr, `"tests"`) {
 		t.Errorf("exit %d:\n%s", r.code, r.stderr)
@@ -136,7 +136,7 @@ func TestInterruptingAnApplyEndsTheCheckItTries(t *testing.T) {
 	}
 	select {
 	case <-exited:
-	case <-time.After(15 * time.Second):
+	case <-time.After(patience):
 		_ = cmd.Process.Kill()
 		t.Fatalf("it went on: %s", stderr.String())
 	}

@@ -52,7 +52,7 @@ func (l *stuckLog) readUntil(want string) string {
 	l.t.Helper()
 	var got strings.Builder
 	buf := make([]byte, 64*1024)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(patience)
 	for {
 		n, err := syscall.Read(l.pipe, buf)
 		if n > 0 {
@@ -142,7 +142,7 @@ func TestAServerThatCannotStartEndsThoughItsLogIsStuck(t *testing.T) {
 		if cmd.ProcessState.ExitCode() != 1 {
 			t.Fatalf("ended with %v, want exit status 1", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(patience):
 		_ = cmd.Process.Kill()
 		<-ended
 		t.Fatal("the server never ended")

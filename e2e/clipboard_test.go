@@ -96,7 +96,7 @@ func TestTheLastOfQuickCopiesStaysOnTheClipboard(t *testing.T) {
 		for got := ""; got != line; {
 			select {
 			case got = <-copied:
-			case <-time.After(10 * time.Second):
+			case <-time.After(patience):
 				t.Fatalf("round %d: the line was not copied", i)
 			}
 			if got != line && got != words[word] {
