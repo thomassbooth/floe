@@ -21,10 +21,14 @@ func (tm *term) reports(pane int, state, message string) {
 	}
 }
 
+// standIn says that it is up only once it is in front. floe drops what is
+// reported of an agent while the shell still is.
+const standIn = `/bin/sh -c 'until case $(ps -o stat= -p $$) in *+*) ;; *) false ;; esac; do sleep 0.01; done; echo up-$((1+1)); exec cat'`
+
 // hosts has a program that repeats what it reads play an agent in a window.
 func (tm *term) hosts(target string, pane int, name, state, message string) {
 	tm.t.Helper()
-	tm.mustFloe("run", "-t", target, "echo up-$((1+1)); cat")
+	tm.mustFloe("run", "-t", target, standIn)
 	tm.mustFloe("wait-output", "-t", target, "--regex", "up-2", "--timeout", "10s")
 	tm.mustFloe("rename-window", "-t", target, name)
 	tm.reports(pane, state, message)
