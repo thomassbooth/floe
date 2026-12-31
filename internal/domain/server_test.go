@@ -101,6 +101,10 @@ func TestServerAttachAndRecency(t *testing.T) {
 	if c, _ := s.Client(1); c.Session != a.ID() {
 		t.Fatal("client should be attached to a")
 	}
+	a.End()
+	if got, _ := s.MostRecentSession(0); got != b {
+		t.Errorf("got %v, want the one that is not ending", got)
+	}
 
 	if err := s.Attach(1, 99); !errors.Is(err, ErrUnknownSession) {
 		t.Errorf("attach to unknown session: got %v", err)
@@ -112,6 +116,10 @@ func TestServerAttachAndRecency(t *testing.T) {
 	s.RemoveSession(a.ID())
 	if c, _ := s.Client(1); c.Session != 0 {
 		t.Fatal("removing a session should detach its clients")
+	}
+	b.End()
+	if got, ok := s.MostRecentSession(0); ok {
+		t.Errorf("got %v, which is ending", got)
 	}
 }
 
