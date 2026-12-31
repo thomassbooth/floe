@@ -221,4 +221,8 @@ floe profile 5s    # record what floe spends its time on, if it is slow
 floe help          # every command; floe COMMAND --help for one
 ```
 
+`floe kill-server` also ends what runs in the background of a window, or was started there with `nohup`. That
+takes up to about four seconds for programs that do not end when told to. Only what has detached itself, as a daemon
+does, and what floe may not end, such as a command run with `sudo`, stays.
+
 Those for scripts and agents are in [Scripting](scripting.md).
