@@ -83,7 +83,7 @@ func TestPropertyAFileIsTakenIfAllItsTasksCanStart(t *testing.T) {
 			}
 		}
 	}
-	for seed := range propertySeeds(3000) {
+	for seed := range uint64(3000) {
 		r := rand.New(rand.NewPCG(seed, 4))
 		after := make([][]int, 2+r.IntN(7))
 		for i := range after {

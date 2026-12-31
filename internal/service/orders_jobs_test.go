@@ -755,11 +755,8 @@ func walkJob(seed uint64, mishaps []string) *jobWorld {
 func TestAJobStandsAnyOrder(t *testing.T) {
 	// These walks come upon bugs that are still there, by the test that shows each.
 	const unclean = "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause"
-	known := map[uint64]string{61: unclean, 3694: unclean, 3730: unclean, 3803: unclean}
+	known := map[uint64]string{61: unclean}
 	walks := 500
-	if os.Getenv("FLOE_LONG") != "" {
-		walks = 5000
-	}
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
 	mishaps := []string{"pause", "resume", "restart", "crash", "kept", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}

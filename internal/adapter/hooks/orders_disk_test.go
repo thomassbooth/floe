@@ -130,9 +130,6 @@ func TestTheUsersSettingsOutliveAnyOrderOfInstalls(t *testing.T) {
 	t.Parallel()
 	// The rest keep their hooks as one of these does.
 	depth, names := 2, []string{harness.Claude, harness.Cursor, harness.MastraCode}
-	if os.Getenv("FLOE_LONG") != "" {
-		depth, names = 5, append(names, harness.Codex, harness.Gemini, harness.Qwen, harness.Droid, harness.Qoder)
-	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

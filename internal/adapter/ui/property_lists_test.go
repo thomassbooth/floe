@@ -171,7 +171,7 @@ func TestPropertyAClickOnAListIsOnWhatIsDrawnThere(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fails, n := propFails{t: t}, 0
-			for seed := range propSeeds(25) {
+			for seed := range uint64(25) {
 				r := rand.New(rand.NewPCG(seed, 11))
 				w, h := minOverlayWidth+r.IntN(140), 1+r.IntN(45)
 				c, look := open(t, r, w, h)

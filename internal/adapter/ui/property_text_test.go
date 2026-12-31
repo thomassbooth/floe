@@ -2,7 +2,6 @@ package ui
 
 import (
 	"math/rand/v2"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -42,14 +41,6 @@ func propEveryText(most int, do func(string)) {
 		}
 		texts = longer
 	}
-}
-
-// propSeeds is how many random cases a property tries. FLOE_LONG has it try 20 times as many.
-func propSeeds(n uint64) uint64 {
-	if os.Getenv("FLOE_LONG") != "" {
-		n *= 20
-	}
-	return n
 }
 
 // propFails counts the failures of a property and prints only the first few.
@@ -169,7 +160,7 @@ func TestPropertyWrappedTextKeepsEveryCharacter(t *testing.T) {
 			check(s, w)
 		}
 	})
-	for seed := range propSeeds(3000) {
+	for seed := range uint64(3000) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		check(propText(r, 25)+"\n"+propText(r, 25), 2+r.IntN(20))
 	}

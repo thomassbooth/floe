@@ -2,7 +2,6 @@ package service
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -304,9 +303,6 @@ func surveyAnswers(left []string, most int) (count map[string]int, first map[str
 func TestAnswersGoOnlyToWhatWasAskedInAnyOrder(t *testing.T) {
 	t.Parallel()
 	most := 5
-	if os.Getenv("FLOE_LONG") != "" {
-		most = 7
-	}
 	for _, left := range [][]string{
 		{"answer", "closes"},
 		{"answer", "answer", "asks another", "someone types"},

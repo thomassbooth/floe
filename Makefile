@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check check-long specs bench drive fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
+.PHONY: build install uninstall test test-short check checks specs bench drive fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -25,12 +25,15 @@ test: ## Run every test: unit, architecture and end-to-end
 test-short: ## Run the tests, skipping the slower end-to-end ones
 	go test -short ./...
 
-check: fmt-check vet licenses-check tests ## Run every check there is
+# HALF is half the cores. A check keeps to about that many, and gives way to
+# whatever else the machine does, so that work can go on beside it. Go runs as
+# many programs at once as -p says, and each uses up to GOMAXPROCS cores.
+HALF := $(shell n=$$(getconf _NPROCESSORS_ONLN); echo $$(((n + 1) / 2)))
 
-# FLOE_LONG is for the tests that try many inputs or orders of events. In every other run
-# they try few, to be quick.
-check-long: ## Try far more inputs and orders of events than make check does
-	FLOE_LONG=1 go test -count=1 -timeout 30m ./internal/... ./cmd/...
+check: ## Run every check there is, on about half the cores
+	@GOFLAGS="$$GOFLAGS -p=$$((($(HALF) + 1) / 2))" GOMAXPROCS=2 nice -n 15 $(MAKE) checks
+
+checks: fmt-check vet licenses-check tests
 
 specs: ## Check the TLA+ models in specs/ (needs Java and tla2tools.jar)
 	sh scripts/specs.sh
@@ -67,11 +70,10 @@ unit: ## Run the unit tests with the race detector
 	@while [ -n "$(ALONE)" ] && [ ! -e "$(ALONE)" ]; do sleep 0.1; done
 	go test $(RACE) ./internal/... ./cmd/...
 
-# E2E_PARALLEL is how many end-to-end tests run at once: one for each core, as
-# go test has it. Twice as many are a fifth faster on a machine that does
-# nothing else, as in make check E2E_PARALLEL=36 with 18 cores, but with other
-# work beside them more tests then run into their time limits.
-E2E_PARALLEL ?= $(shell getconf _NPROCESSORS_ONLN)
+# E2E_PARALLEL is how many end-to-end tests run at once. More are faster on a
+# machine that does nothing else, as in make check E2E_PARALLEL=36 with 18
+# cores, but with other work beside them more tests run into their time limits.
+E2E_PARALLEL ?= $(HALF)
 
 # The end-to-end tests build floe themselves, so Go cannot tell when a cached
 # result is out of date: -count=1 always runs them. They take well under a

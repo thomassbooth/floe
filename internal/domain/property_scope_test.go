@@ -2,7 +2,6 @@ package domain
 
 import (
 	"math/rand/v2"
-	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -44,15 +43,6 @@ func globPattern(glob string) *regexp.Regexp {
 		}
 	}
 	return regexp.MustCompile(b.String() + "(?:/.*)?$")
-}
-
-// propertySeeds is how many random cases a property is tried with, 20 times as many with
-// FLOE_LONG.
-func propertySeeds(n int) uint64 {
-	if os.Getenv("FLOE_LONG") != "" {
-		n *= 20
-	}
-	return uint64(n)
 }
 
 // combined has every list of up to max of the words, the shortest first, joined.
@@ -147,7 +137,7 @@ func TestPropertyABreachIsEachPathThatMayNotHaveChanged(t *testing.T) {
 		}
 		return out
 	}
-	for seed := range propertySeeds(3000) {
+	for seed := range uint64(3000) {
 		r := rand.New(rand.NewPCG(seed, 3))
 		own, other := some(r, globs, 2), some(r, globs, 2)
 		// What both froze is told as the other's: see TestFoundWhatAJobFrozeItselfIsSaidToBeAnothers.

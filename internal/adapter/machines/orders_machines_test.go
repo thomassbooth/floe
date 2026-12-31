@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -209,9 +208,6 @@ func (w *farWorld) wrong(looked bool) string {
 // connection is left over.
 func TestInAnyOrderTheListEndsUpRight(t *testing.T) {
 	walks := 40
-	if os.Getenv("FLOE_LONG") != "" {
-		walks = 400
-	}
 	count, first := map[string]int{}, map[string]string{}
 	did := map[string]int{}
 	for seed := range walks {

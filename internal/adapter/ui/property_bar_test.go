@@ -66,7 +66,7 @@ func propBar(t *testing.T, r *rand.Rand) *client {
 func TestPropertyAClickOnTheBarIsOnWhatIsDrawnThere(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(250) {
+	for seed := range uint64(250) {
 		r := rand.New(rand.NewPCG(seed, 8))
 		c := propBar(t, r)
 		n++

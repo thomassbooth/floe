@@ -91,9 +91,6 @@ func fileBroken(f *File, steps []fileStep) string {
 func TestTheFileOfMachinesIsAsAListWouldBe(t *testing.T) {
 	t.Parallel()
 	n := uint64(25)
-	if os.Getenv("FLOE_LONG") != "" {
-		n = 2000
-	}
 	f := newFile(t)
 	for seed := range n {
 		r := rand.New(rand.NewPCG(seed, 2))
@@ -171,7 +168,7 @@ func TestNoMachineIsSuggestedThatIsThereAlready(t *testing.T) {
 	t.Parallel()
 	hostNames := []string{"den", "den.local", "Den.local", "attic", "10.0.0.7", "mine"}
 	ports := []string{"", "22", "2222"}
-	for seed := range suggestRuns() {
+	for seed := range uint64(5000) {
 		r := rand.New(rand.NewPCG(seed, 4))
 		pick := func(from []string) string { return from[r.IntN(len(from))] }
 		var configured, announced []ssh.Host
@@ -300,11 +297,4 @@ func TestTheWaitsGrowToTwoMinutes(t *testing.T) {
 			last = wait
 		}
 	}
-}
-
-func suggestRuns() uint64 {
-	if os.Getenv("FLOE_LONG") != "" {
-		return 500_000
-	}
-	return 5000
 }

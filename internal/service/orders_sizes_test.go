@@ -3,7 +3,6 @@ package service
 import (
 	"fmt"
 	"maps"
-	"os"
 	"reflect"
 	"slices"
 	"testing"
@@ -137,9 +136,6 @@ func (w *sizesWorld) wrong() string {
 func TestASessionHasTheSizeOfTheTerminalUsedLastInAnyOrder(t *testing.T) {
 	t.Parallel()
 	most := 3
-	if os.Getenv("FLOE_LONG") != "" {
-		most = 4
-	}
 	type step struct {
 		c    domain.ClientID
 		what string

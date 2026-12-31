@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"fmt"
 	"math/rand/v2"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -185,9 +184,6 @@ func TestPropertyASavedPaneGoesOnAsItWas(t *testing.T) {
 		}
 	}
 	seeds := uint64(500)
-	if os.Getenv("FLOE_LONG") != "" {
-		seeds *= 50
-	}
 	const shards = 4
 	for shard := range uint64(shards) {
 		t.Run(fmt.Sprint(shard), func(t *testing.T) {

@@ -23,7 +23,7 @@ func TestPropertyAQuestionIsReadOnceEveryLineHasShown(t *testing.T) {
 	for lines := range 12 {
 		for answers := range 6 {
 			for room := 1; room < 12; room++ {
-				for seed := range propSeeds(6) {
+				for seed := range uint64(6) {
 					n++
 					r := rand.New(rand.NewPCG(seed, uint64(lines*1000+answers*100+room)))
 					var s said
@@ -85,7 +85,7 @@ func TestPropertyAQuestionIsReadOnceEveryLineHasShown(t *testing.T) {
 func TestPropertyAnAnswerCountsOnlyOnceEveryWordWasWritten(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(300) {
+	for seed := range uint64(300) {
 		n++
 		r := rand.New(rand.NewPCG(seed, 3))
 		var words []string
@@ -202,7 +202,7 @@ func propQuestion(r *rand.Rand) domain.Agent {
 func TestPropertyAClickOnTheSheetPicksTheAnswerDrawnThere(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(100) {
+	for seed := range uint64(100) {
 		r := rand.New(rand.NewPCG(seed, 2))
 		n++
 		w, h := minOverlayWidth+r.IntN(130), 1+r.IntN(40)

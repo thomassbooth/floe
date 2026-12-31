@@ -183,7 +183,7 @@ func checkSess(t *testing.T, runs, longest int, last []string, broken func([]ses
 		}()
 		return broken(steps)
 	}
-	failed, all := 0, propertySeeds(runs)
+	failed, all := 0, uint64(runs)
 	for seed := range all {
 		r := rand.New(rand.NewPCG(seed, 2))
 		steps := make([]sessStep, r.IntN(longest+1))

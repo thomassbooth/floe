@@ -88,7 +88,7 @@ func TestPropertyAClickOnAFrameIsOnWhatIsDrawnThere(t *testing.T) {
 	over := func(ws []domain.WindowView, x, y int) int {
 		return len(slices.DeleteFunc(slices.Clone(ws), func(w domain.WindowView) bool { return !w.Frame.Contains(x, y) }))
 	}
-	for seed := range propSeeds(150) {
+	for seed := range uint64(150) {
 		r := rand.New(rand.NewPCG(seed, 9))
 		c := propWindows(t, r, 3)
 		scr := c.screen()
@@ -151,7 +151,7 @@ var propArms = map[string]uint8{
 func TestPropertySharedBordersJoinWithoutGaps(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(150) {
+	for seed := range uint64(150) {
 		r := rand.New(rand.NewPCG(seed, 10))
 		c := propWindows(t, r, 0)
 		scr := c.screen()

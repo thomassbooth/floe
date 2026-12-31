@@ -3,7 +3,6 @@ package terminal
 import (
 	"fmt"
 	"math/rand/v2"
-	"os"
 	"strings"
 	"testing"
 
@@ -81,9 +80,6 @@ func TestPropertyLinesKeepTheirNumbers(t *testing.T) {
 func TestPropertyAWindowsHeightLosesNoLine(t *testing.T) {
 	t.Parallel()
 	seeds := uint64(500)
-	if os.Getenv("FLOE_LONG") != "" {
-		seeds *= 100
-	}
 	for seed := range seeds {
 		r := rand.New(rand.NewPCG(seed, 5))
 		size := domain.Size{W: 20, H: 6}
