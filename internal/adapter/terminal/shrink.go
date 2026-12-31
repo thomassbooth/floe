@@ -25,8 +25,7 @@ func (p *pane) watchCovers() {
 		}
 		return false
 	})
-	// A full reset clears both screens but leaves the emulator on the one it
-	// was on.
+	// A full reset clears both screens and goes to the main one.
 	p.emu.RegisterEscHandler('c', func() bool {
 		p.covered = nil
 		return false

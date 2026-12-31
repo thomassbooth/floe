@@ -50,6 +50,8 @@ type pane struct {
 	cmd    *exec.Cmd
 	pty    *os.File
 	killed bool
+	// ending is set by any kill. Its program can take until killGrace to go.
+	ending bool
 	// name is the shell's or program's name, for the title.
 	name  string
 	shell bool
@@ -66,6 +68,7 @@ type pane struct {
 	printed int
 	// covered is nil unless a full-screen program runs.
 	covered *coveredScreen
+	hidden  hiddenState
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
 	// motion follows how the screen changes while an agent is in front.
@@ -86,8 +89,7 @@ type pane struct {
 	// gone.
 	agentDir string
 	// kind is that of the agent in front as the watcher last saw, or "".
-	kind       string
-	mouseModes map[ansi.DECMode]bool
+	kind string
 	// pasteMode is set while the program asks for bracketed paste.
 	pasteMode bool
 	// readsLines is closed once a program has asked for bracketed paste, as
@@ -103,6 +105,8 @@ type pane struct {
 	failed  func()
 
 	input *queue.Unbounded[[]byte]
+	// forwarding is done once forwardInput has ended.
+	forwarding sync.WaitGroup
 	// unsent counts the bytes of input that have yet to get to the terminal.
 	unsent atomic.Int64
 	// undrawn counts the bytes of output that were read and are not on the screen.
@@ -121,7 +125,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		args:       prog.Args,
 		startDir:   dir,
 		emu:        cvt.NewEmulator(size.W, size.H),
-		mouseModes: make(map[ansi.DECMode]bool),
+		hidden:     hiddenState{modes: make(map[ansi.Mode]bool)},
 		input:      queue.New[[]byte](),
 		readsLines: make(chan struct{}),
 		done:       make(chan struct{}),
@@ -131,6 +135,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	p.emu.SetScrollbackSize(scrollbackLines)
 	p.countLines()
 	p.watchCovers()
+	p.followHidden()
 	// Callbacks run inside emu.Write with p.mu held, so notify and retitled
 	// must never take the host lock.
 	p.emu.SetCallbacks(cvt.Callbacks{
@@ -146,9 +151,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			notify(domain.NoticeBell, "")
 		},
 		EnableMode: func(m ansi.Mode) {
-			if d, ok := m.(ansi.DECMode); ok && isMouseMode(d) {
-				p.mouseModes[d] = true
-			}
+			p.hidden.modes[m] = true
 			if m == ansi.ModeBracketedPaste {
 				p.pasteMode = true
 				p.readsOnce.Do(func() { close(p.readsLines) })
@@ -156,9 +159,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			}
 		},
 		DisableMode: func(m ansi.Mode) {
-			if d, ok := m.(ansi.DECMode); ok {
-				delete(p.mouseModes, d)
-			}
+			p.hidden.modes[m] = false
 			if m == ansi.ModeBracketedPaste {
 				p.pasteMode = false
 				p.lines.taken = true
@@ -434,23 +435,14 @@ func (p *pane) stateNow() domain.PaneState {
 // mouseReport must be called with p.mu held.
 func (p *pane) mouseReport() domain.MouseReport {
 	switch {
-	case p.mouseModes[ansi.ModeMouseAnyEvent]:
+	case p.hidden.modes[ansi.ModeMouseAnyEvent]:
 		return domain.MouseReportMotion
-	case p.mouseModes[ansi.ModeMouseButtonEvent]:
+	case p.hidden.modes[ansi.ModeMouseButtonEvent]:
 		return domain.MouseReportDrags
-	case p.mouseModes[ansi.ModeMouseNormal], p.mouseModes[ansi.ModeMouseHighlight], p.mouseModes[ansi.ModeMouseX10]:
+	case p.hidden.modes[ansi.ModeMouseNormal], p.hidden.modes[ansi.ModeMouseHighlight], p.hidden.modes[ansi.ModeMouseX10]:
 		return domain.MouseReportClicks
 	}
 	return domain.MouseReportOff
-}
-
-func isMouseMode(d ansi.DECMode) bool {
-	switch d {
-	case ansi.ModeMouseX10, ansi.ModeMouseNormal, ansi.ModeMouseHighlight,
-		ansi.ModeMouseButtonEvent, ansi.ModeMouseAnyEvent:
-		return true
-	}
-	return false
 }
 
 func (p *pane) readOutput(changed func()) {
@@ -532,6 +524,9 @@ func (p *pane) resize(size domain.Size) {
 	defer p.mu.Unlock()
 	p.keepNewest(size.W, size.H)
 	p.emu.Resize(size.W, size.H)
+	if p.emu.IsAltScreen() {
+		p.hidden.fullScreen = size
+	}
 	p.seq++
 	p.motion.Resized(time.Now())
 	if p.pty != nil {
@@ -641,6 +636,7 @@ func (p *pane) kill() {
 	p.mu.Lock()
 	started := p.cmd != nil
 	p.killed = !started
+	p.ending = true
 	p.mu.Unlock()
 	if !started {
 		return // start sees killed and never starts the shell
@@ -666,12 +662,16 @@ func (p *pane) shutdown() {
 		if p.pty != nil {
 			_ = p.pty.Close()
 		}
-		// Ends forwardInput. Closing the pipe rather than the emulator
-		// avoids racing with its unsynchronized closed flag.
-		if c, ok := p.emu.InputPipe().(io.Closer); ok {
-			_ = c.Close()
-		}
+		p.closeInput()
 	})
+}
+
+// closeInput ends forwardInput. Closing the pipe rather than the emulator
+// avoids racing with its unsynchronized closed flag.
+func (p *pane) closeInput() {
+	if c, ok := p.emu.InputPipe().(io.Closer); ok {
+		_ = c.Close()
+	}
 }
 
 // clipboardText decodes an OSC 52 "52;c;<base64>". Reads ("?") are refused

@@ -233,6 +233,17 @@ the screen itself, so a scrolled view stays on its text whatever the program
 prints, also once the history is full: the emulator says only how long that is,
 so `internal/adapter/terminal/history.go` counts the lines.
 
+A pane's whole state can be written down and a new pane made from it that goes on
+as the old one would have (`save.go`, `restore.go` and the format in `saved.go`).
+Nothing uses that yet but tests. The emulator hides much of its state, and
+floe gets at it in three ways: cells and the cursor's place are read, pens, saved
+cursors, scroll regions, tabs and whether the next character wraps are found by
+writing to the screen and looking at what that did, and modes and character sets,
+which cannot be found that way, are followed all along (`hidden.go`). The second
+spoils the pane, so saving is the last thing done with one. The repeater keeps a
+sequence or character that is half sent from the emulator until the rest comes, so
+that it can be written down and none of it is carried out twice.
+
 `Text(pane, from, to)` copies text out of the history and `Search(pane, query)`
 finds some in it, which can take a while. So both answer on a channel, the UI goes
 on meanwhile, and the server reads the lines off the actor and lets go of the pane
