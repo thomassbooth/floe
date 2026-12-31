@@ -173,6 +173,9 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   works on one it cannot give any.
 - `done` and `stuck` are about the task that the agent was last given. To end an
   older one that was stuck or stopped, name it: `floe task done --task api "On 8080"`.
+  What floe types into an agent has the task's number instead, as in `--task '#7'`, which no other task has. While
+  the agent has two to go on with, as when the check of an older one failed, floe refuses a word that names
+  neither, and a name that two of its tasks have.
 - If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
   `checking` until it passes. If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
   If the file says [what the task may change](jobs.md#what-a-task-may-change), floe looks at that first, and the task is `checking` then too.

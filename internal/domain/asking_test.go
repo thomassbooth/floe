@@ -48,14 +48,14 @@ func TestAQuestionIsToldWithHowToAnswerIt(t *testing.T) {
 
 func TestOnlyOneWithAnAgentAsLeaderIsToldWhereQuestionsGo(t *testing.T) {
 	js := planned(t)
-	if brief := js.Brief(js.next(server.Pane, "api")); !strings.Contains(brief, questionsGo) {
+	if brief := js.Brief(js.next(server.Pane, "api")); !strings.Contains(brief, questionsGo("'#1'")) {
 		t.Errorf("not told:\n%s", brief)
 	}
 	if _, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: css}, Party{}, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	mine, _ := js.Find("mine", 0)
-	if brief := js.Brief(mine); strings.Contains(brief, questionsGo) {
+	if brief := js.Brief(mine); strings.Contains(brief, "Do not ask the user") {
 		t.Errorf("told of a leader there is not:\n%s", brief)
 	}
 }

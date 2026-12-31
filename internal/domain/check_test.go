@@ -88,7 +88,7 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 		if left == 1 {
 			want = "This is the last try"
 		}
-		for _, want := range []string{want, "failed, with exit code 1", "go test\n", "> FAIL: TestCSV\n", `floe task done "REPORT"`} {
+		for _, want := range []string{want, "failed, with exit code 1", "go test\n", "> FAIL: TestCSV\n", `floe task done --task '#2' "REPORT"`} {
 			if !strings.Contains(says, want) {
 				t.Errorf("no %q in:\n%s", want, says)
 			}

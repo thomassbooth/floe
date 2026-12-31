@@ -106,7 +106,7 @@ func (js *Jobs) Plan(spec JobSpec, from Party, lead bool) (JobPlan, error) {
 		return JobPlan{}, errors.New("only an agent can lead a job, and there is none in this window: leave out --lead, or name one to open as leader in the file")
 	}
 	if own, ok := js.working(from.Pane); ok && !from.IsUser() {
-		return JobPlan{}, fmt.Errorf("an agent cannot apply a job while it works on a task, which is %q: do it yourself, or say what is missing with floe task stuck", own.Name)
+		return JobPlan{}, fmt.Errorf("an agent cannot apply a job while it works on a task, which is %q: do it yourself, or say what is missing with floe task stuck --task %s", own.Name, own.ref())
 	}
 	job := js.named(spec.Name)
 	if job == nil {

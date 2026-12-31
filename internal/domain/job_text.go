@@ -71,9 +71,9 @@ func (j *Job) brief(t Task, out outside) string {
 		b.WriteString(takenOver + "\n\n")
 	}
 	if !j.asksWhom().IsUser() {
-		b.WriteString(questionsGo + "\n\n")
+		b.WriteString(questionsGo(t.ref()) + "\n\n")
 	}
-	b.WriteString(endings)
+	b.WriteString(endings(t.ref()))
 	return b.String()
 }
 
@@ -81,15 +81,21 @@ func (j *Job) brief(t Task, out outside) string {
 const takenOver = "An agent was at work on this task when floe was restarted, and that one is gone. Its work may be in this folder, and counts as yours: look there first, and go on from that."
 
 // questionsGo is for an agent that has a leader, and each such agent reads it.
-const questionsGo = `Do not ask the user. A question that keeps you from going on goes to the agent that leads, with floe task stuck "QUESTION"; any other goes in your report only. If the user decides something in your window, your report says what.`
+func questionsGo(ref string) string {
+	return fmt.Sprintf(`Do not ask the user. A question that keeps you from going on goes to the agent that leads, with floe task stuck --task %s "QUESTION"; any other goes in your report only. If the user decides something in your window, your report says what.`, ref)
+}
 
-const endings = `When it is finished, run: floe task done "REPORT"
-If you cannot go on, run: floe task stuck "WHY"`
+// endings always says which task it is about: the agent can have another by the time that it
+// follows this, also one of the same name.
+func endings(ref string) string {
+	return fmt.Sprintf(`When it is finished, run: floe task done --task %s "REPORT"
+If you cannot go on, run: floe task stuck --task %s "WHY"`, ref, ref)
+}
 
 // reminder is what floe types into an agent that rests with its task open.
 func (t Task) reminder() string {
 	return fmt.Sprintf("[floe] Your task %q is still open. Go on with it if there is more to do; floe task show %s prints it.\n%s",
-		t.Name, shellQuote(t.Name), endings)
+		t.Name, shellQuote(t.Name), endings(t.ref()))
 }
 
 // carryOn is what floe types into an agent that is back in its conversation after a restart.
@@ -99,7 +105,7 @@ func (t Task) carryOn() string {
 		failed = " Before that, " + t.Failure.said() + "."
 	}
 	return fmt.Sprintf("[floe] floe was restarted while you worked on your task %q, which cut off what you were at.%s See how far you got, and go on with it; floe task show %s prints it.\n%s",
-		t.Name, failed, shellQuote(t.Name), endings)
+		t.Name, failed, shellQuote(t.Name), endings(t.ref()))
 }
 
 // askTheUser is what the leader of a task that stopped as noFurther says is told.
@@ -193,7 +199,7 @@ func (t Task) setback(out outside) string {
 %s
 %s
 Put that right and say again that the task is finished, and floe runs the check again. %s
-%s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(), left, endings)
+%s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(), left, endings(t.ref()))
 }
 
 // resumption is what floe types into an agent that is to go on after a turn that failed.
@@ -202,7 +208,7 @@ func (t Task) resumption(out outside) string {
 		return t.setback(out)
 	}
 	return fmt.Sprintf("[floe] Your last turn failed before your task %q was finished. Go on with it where you left off; floe task show %s prints it.\n%s",
-		t.Name, shellQuote(t.Name), endings)
+		t.Name, shellQuote(t.Name), endings(t.ref()))
 }
 
 // Charge is what floe types into the agent that it opened to lead a job, for by.

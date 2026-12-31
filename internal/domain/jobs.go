@@ -165,7 +165,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	}
 	if !giver.IsUser() {
 		if own, ok := js.working(giver.Pane); ok {
-			return Task{}, fmt.Errorf("an agent cannot give tasks while it works on one, which is %q: do it yourself, or say what is missing with floe task stuck", own.Name)
+			return Task{}, fmt.Errorf("an agent cannot give tasks while it works on one, which is %q: do it yourself, or say what is missing with floe task stuck --task %s", own.Name, own.ref())
 		}
 	}
 	old, replaces := js.open(t.Name, giver)
@@ -347,8 +347,8 @@ func (js *Jobs) mayStart(by Party) error {
 		return leadsAlready(j)
 	}
 	if own, ok := js.first(func(t Task) bool { return t.Agent.Pane == by.Pane && !t.Over() }); ok {
-		return fmt.Errorf("an agent cannot start a job before its own task is done, and %q is %s: do that first, or say what is missing with floe task stuck",
-			own.Name, own.State)
+		return fmt.Errorf("an agent cannot start a job before its own task is done, and %q is %s: do that first, or say what is missing with floe task stuck --task %s",
+			own.Name, own.State, own.ref())
 	}
 	return nil
 }
@@ -572,7 +572,7 @@ func (js *Jobs) Stop(id TaskID, why string, now time.Time) {
 
 // Finish takes the word of the agent in pane that its task is done or stuck. One that
 // stopped, or was stuck, can still be done. Without a name it is the task that the agent
-// was last handed.
+// was last handed, unless it is at work on another as well.
 func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string, now time.Time) (Task, error) {
 	report = CleanAnswer(report)
 	switch {
@@ -618,31 +618,63 @@ func (js *Jobs) regroup(t Task) {
 	}
 }
 
-// meant finds the task that the agent in pane says something of.
-func (js *Jobs) meant(pane PaneID, name string) (Task, error) {
-	var open []Task // begun and not done, the newest first
+// begun returns the tasks that the agent in pane was handed and has not done, the newest first.
+func (js *Jobs) begun(pane PaneID) []Task {
+	var out []Task
 	for _, t := range slices.Backward(js.Tasks()) {
-		if pane == 0 || t.Agent.Pane != pane || t.State == TaskDone {
-			continue
-		}
-		switch {
-		case !t.Begun.IsZero():
-			if name != "" && t.Name == name || name == "" && js.handed[pane] == t.ID {
-				return t, nil
-			}
-			open = append(open, t)
-		case name != "" && t.Name == name:
-			return Task{}, fmt.Errorf("the task %q has not begun", name)
+		if pane != 0 && t.Agent.Pane == pane && t.State != TaskDone && !t.Begun.IsZero() {
+			out = append(out, t)
 		}
 	}
+	return out
+}
+
+// ref is what floe types for a task in floe task done and stuck, quoted for a shell. It is the
+// number, as the agent can have another task of that name, or get one later.
+func (t Task) ref() string { return shellQuote(t.number()) }
+
+func (t Task) number() string { return fmt.Sprintf("#%d", t.ID) }
+
+// meant finds the task that the agent in pane says something of.
+func (js *Jobs) meant(pane PaneID, name string) (Task, error) {
+	open := js.begun(pane)
+	var can []Task // be meant
+	for _, t := range open {
+		switch {
+		case name != "" && t.number() == name:
+			return t, nil
+		case name != "" && t.Name == name, name == "" && js.handed[pane] == t.ID:
+			can = append(can, t)
+		}
+	}
+	if name == "" && len(can) > 0 {
+		// An older one is worked on again once its check failed, and then either can be meant.
+		for _, t := range open {
+			if t.ID != can[0].ID && t.State == TaskWorking {
+				can = append(can, t)
+			}
+		}
+	}
+	if len(can) == 1 {
+		return can[0], nil
+	}
+	if len(can) > 1 {
+		var which strings.Builder
+		for _, t := range can {
+			fmt.Fprintf(&which, "\n--task %s is %q, which is %s", t.ref(), t.Name, t.State)
+		}
+		return Task{}, fmt.Errorf("this window's agent has %d tasks that this can be about: say which one, by its number:%s", len(can), which.String())
+	}
 	switch {
+	case name != "" && js.any(func(t Task) bool { return pane != 0 && t.Agent.Pane == pane && t.Name == name && t.State != TaskDone }):
+		return Task{}, fmt.Errorf("the task %q has not begun", name)
 	case name != "":
 		return Task{}, fmt.Errorf("this window's agent has no task %q that is not done", name)
 	case len(open) == 0:
 		return Task{}, errors.New("this window's agent has no task that is not done")
 	}
-	return Task{}, fmt.Errorf("the task this window's agent was last given is done or was dropped. If you mean the one before, which is %s, name it: floe task done --task %s \"REPORT\"",
-		open[0].State, shellQuote(open[0].Name))
+	return Task{}, fmt.Errorf("the task this window's agent was last given is done or was dropped. If you mean the one before, %q, which is %s, say so: floe task done --task %s \"REPORT\"",
+		open[0].Name, open[0].State, open[0].ref())
 }
 
 // Drop forgets a task. The agent in pane from can drop only those it gave.

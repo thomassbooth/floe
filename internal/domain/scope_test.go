@@ -191,7 +191,7 @@ func TestATaskIsCheckedOnlyOnceItChangedNothingThatItMayNot(t *testing.T) {
 	for _, want := range []string{
 		`Your task "api" is not done yet: its check failed, as it changed what it may not.`, "since the commit c0ffee that it began from, committed or not:\n",
 		"> e2e/export_test.go (frozen)\n> go.mod (not in its touches)\n", "Frozen for all of the job: e2e/**\n", "This task touches only: api/**\n",
-		"Put these back as they were", "You have 3 tries left.", `floe task done "REPORT"`,
+		"Put these back as they were", "You have 3 tries left.", `floe task done --task '#2' "REPORT"`,
 	} {
 		if !strings.Contains(says, want) {
 			t.Errorf("no %q in:\n%s", want, says)
