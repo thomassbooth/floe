@@ -93,7 +93,7 @@ func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain
 	h.panes[id] = p
 	h.mu.Unlock()
 
-	go p.forwardInput()
+	p.forwarding.Go(p.forwardInput)
 	go h.run(id, p, dir, like, prog)
 }
 

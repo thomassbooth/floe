@@ -93,3 +93,26 @@ func TestRepeaterCutsOutputWhereItDoesNotShow(t *testing.T) {
 		}
 	}
 }
+
+// Output that begins a sequence by mistake is not kept back for long, and what
+// comes after it shows as if it had been written at once.
+func TestRepeaterLetsGoOfASequenceWithoutAnEnd(t *testing.T) {
+	t.Parallel()
+	output := "\x1b[" + strings.Repeat("12\n", 5000)
+	want, got := cvt.NewEmulator(20, 5), cvt.NewEmulator(20, 5)
+	r := newRepeater(got)
+	write := func(s string) {
+		_, _ = want.WriteString(s)
+		for rest := []byte(s); len(rest) > 0; {
+			rest = r.write(rest)
+		}
+	}
+	write(output)
+	if len(r.unfinished) > maxHeld+longPiece {
+		t.Errorf("it keeps %d bytes", len(r.unfinished))
+	}
+	write("mend\x1b[31mred")
+	if got.Render() != want.Render() || got.ScrollbackLen() != want.ScrollbackLen() {
+		t.Errorf("it shows %q with %d lines above, want %q with %d", got.Render(), got.ScrollbackLen(), want.Render(), want.ScrollbackLen())
+	}
+}
