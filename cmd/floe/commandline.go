@@ -13,7 +13,7 @@ func commandLine() *cli.App {
 	return cli.New(cli.Options{
 		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
 		NotRunning:  socket.ErrNotRunning,
-		Apart:       func() bool { return socket.Apart(serverPath()) },
+		Apart:       func() bool { return serverPlace().Apart() },
 		DialOrStart: func() (cli.Server, error) { return dialCommands(startOne) },
 		Attach:      runClient,
 		KillServer:  killServer,
@@ -26,7 +26,7 @@ func commandLine() *cli.App {
 }
 
 func dialCommands(missing whenNotRunning) (cli.Server, error) {
-	client, err := dialServer(serverPath(), missing)
+	client, err := dialServer(serverPlace(), missing)
 	if err != nil {
 		// A nil *remote.Client would be a Server that is not nil.
 		return nil, err
@@ -34,12 +34,12 @@ func dialCommands(missing whenNotRunning) (cli.Server, error) {
 	return client, nil
 }
 
-// serverPath prefers the server that runs this window.
-func serverPath() string {
+// serverPlace prefers the server that runs this window.
+func serverPlace() socket.Place {
 	if path := os.Getenv(insideEnv); path != "" {
-		return path
+		return socket.Place{Path: path}
 	}
-	return socket.DefaultPath()
+	return defaultPlace()
 }
 
 func readKeybinds() (cli.Keybinds, error) {

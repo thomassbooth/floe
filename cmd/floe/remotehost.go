@@ -12,6 +12,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/machines"
 	releases "github.com/thomassbooth/floe/internal/adapter/release"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/adapter/ui"
 	"github.com/thomassbooth/floe/internal/domain"
@@ -28,11 +29,11 @@ type attachment struct {
 
 // attachTo connects to the server on host as the user names it, or with "" to
 // that of this machine.
-func attachTo(host, socketPath string) (*attachment, error) {
+func attachTo(host string, here socket.Place) (*attachment, error) {
 	if host != "" {
 		return attachOver(host)
 	}
-	client, err := dialToAttach(socketPath)
+	client, err := dialToAttach(here)
 	if err != nil {
 		return nil, err
 	}
