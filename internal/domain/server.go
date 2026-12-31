@@ -169,11 +169,12 @@ func (s *Server) Sessions() []*Session {
 // Len returns the number of sessions.
 func (s *Server) Len() int { return len(s.sessions) }
 
-// MostRecentSession returns the most recently used session other than exclude.
+// MostRecentSession returns the most recently used session other than exclude, and none
+// that is ending: whoever went there would be thrown out with its last program.
 func (s *Server) MostRecentSession(exclude SessionID) (*Session, bool) {
 	var best *Session
 	for id, sess := range s.sessions {
-		if id == exclude {
+		if id == exclude || sess.Ending() {
 			continue
 		}
 		if best == nil || s.used[id] > s.used[best.ID()] {

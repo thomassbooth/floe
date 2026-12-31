@@ -188,3 +188,21 @@ func TestFocusWindowSaysWhichClientShowsTheWindow(t *testing.T) {
 		t.Fatalf("the second terminal moved to %q", second.badge())
 	}
 }
+
+func TestFloeDoesNotOpenASessionThatIsBeingKilled(t *testing.T) {
+	t.Parallel()
+	runtime := runtimeDir(t)
+	tm := launchWith(t, options{w: 100, h: 30, runtime: runtime})
+	tm.waitPrompts(1)
+	// floe gives a program that ignores the hangup two seconds before it kills it.
+	tm.typeLine(`trap "" HUP; echo deaf-$((6*7)); while :; do sleep 0.1; done`)
+	tm.waitFor("deaf-42")
+	tm.mustFloe("kill-session")
+
+	again := launchWith(t, options{w: 100, h: 30, runtime: runtime})
+	again.waitPrompts(1)
+	again.typeLine("echo fresh-$((6*7))")
+	again.waitFor("fresh-42")
+	// Once the old session has ended, its terminal is moved to the one that is left.
+	tm.waitFor("fresh-42")
+}
