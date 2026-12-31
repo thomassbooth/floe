@@ -3,6 +3,44 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.29.0](https://github.com/thomassbooth/floe/releases/tag/v0.29.0) - 2026-12-31
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.29.0 -->
+
+### Fixes
+* End the task whose check failed, not the agent's newer one by @thomassbooth in https://github.com/thomassbooth/floe/pull/241
+* Take an answer only once all of the question was on the screen by @thomassbooth in https://github.com/thomassbooth/floe/pull/242
+* Print only the answer to one's own question in floe agent ask by @thomassbooth in https://github.com/thomassbooth/floe/pull/243
+* Find the running server also where TMPDIR is another by @thomassbooth in https://github.com/thomassbooth/floe/pull/244
+* Keep split windows in sight and undo every split that is closed by @thomassbooth in https://github.com/thomassbooth/floe/pull/247
+* Keep what was printed before a full-screen program when its window gets lower by @thomassbooth in https://github.com/thomassbooth/floe/pull/248
+* Arrive at an agent on another machine whatever happens on the way by @thomassbooth in https://github.com/thomassbooth/floe/pull/251
+* Do no more than the question said when updating floe on another machine by @thomassbooth in https://github.com/thomassbooth/floe/pull/252
+* Let alt with a capital letter reach programs and run what is bound to it by @thomassbooth in https://github.com/thomassbooth/floe/pull/253
+* Keep floe run from typing into the command of the run before it by @thomassbooth in https://github.com/thomassbooth/floe/pull/254
+* Give each window on Linux a terminal of its own, whatever Go does meanwhile by @thomassbooth in https://github.com/thomassbooth/floe/pull/256
+* Keep focus on a window that is moved after focus fell to it by @thomassbooth in https://github.com/thomassbooth/floe/pull/259
+* Never save over a machines.json that floe cannot read in full by @thomassbooth in https://github.com/thomassbooth/floe/pull/260
+* Do not open a session that is just being killed by @thomassbooth in https://github.com/thomassbooth/floe/pull/261
+* Bring windows back where they were after a shutdown by @thomassbooth in https://github.com/thomassbooth/floe/pull/262
+* Let floe wait-output find a prompt that ends in a space by @thomassbooth in https://github.com/thomassbooth/floe/pull/263
+* Refuse a job file whose texts would lose a line that starts with #12 by @thomassbooth in https://github.com/thomassbooth/floe/pull/264
+* Know more of tmux's names of keys in floe send-keys by @thomassbooth in https://github.com/thomassbooth/floe/pull/265
+* Tell a window that closed from a lost server in floe agent wait by @thomassbooth in https://github.com/thomassbooth/floe/pull/266
+* Tell in a job's receipt when a task changed what an earlier job froze too by @thomassbooth in https://github.com/thomassbooth/floe/pull/267
+* Let shift with backspace, space and escape reach programs by @thomassbooth in https://github.com/thomassbooth/floe/pull/268
+* Let Home and End work in less, man and git log by @thomassbooth in https://github.com/thomassbooth/floe/pull/269
+* Show a window's title that has a semicolon in it by @thomassbooth in https://github.com/thomassbooth/floe/pull/270
+* Never answer an agent that may not have read the last key yet by @thomassbooth in https://github.com/thomassbooth/floe/pull/271
+* Show an agent as blocked until all that it asked at once is answered by @thomassbooth in https://github.com/thomassbooth/floe/pull/272
+* Know agents written in Python on a Mac by @thomassbooth in https://github.com/thomassbooth/floe/pull/273
+### Changes
+* Pause a job and resume it by @thomassbooth in https://github.com/thomassbooth/floe/pull/232
+* Carry jobs on after floe restarts by @thomassbooth in https://github.com/thomassbooth/floe/pull/233
+* Upgrade floe without ending the programs in its windows by @thomassbooth in https://github.com/thomassbooth/floe/pull/257
+* Keep agents and jobs going when floe is upgraded by @thomassbooth in https://github.com/thomassbooth/floe/pull/274
+* Run at most three checks of jobs at once, at low priority by @thomassbooth in https://github.com/thomassbooth/floe/pull/275
+
 ## [v0.28.2](https://github.com/thomassbooth/floe/releases/tag/v0.28.2) - 2026-12-29
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.28.2 -->
