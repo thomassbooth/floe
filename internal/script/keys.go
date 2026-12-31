@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,11 +12,14 @@ import (
 // KeysHelp is the help text for how floe send-keys reads its arguments.
 const KeysHelp = `Each argument that names a key is sent as that key: enter, esc, tab,
 space, backspace, up, down, left, right, home, end, pageup, pagedown,
-insert, delete, f1 to f12, and any of them or a character with ctrl+,
-alt+ or shift+ in front, such as ctrl+c. tmux's names, such as Escape,
-BSpace and C-c, work too. Any other argument is typed as text, as is
-every argument with -l.`
+insert, delete, f1 to f12, and any of them with ctrl+, alt+ or shift+ in
+front, or several of these. A character can have ctrl+ or alt+ in front,
+such as ctrl+c, but for shift+ give what it types, such as ! and not
+shift+1. tmux's names, such as Escape, BTab, DC, C-c and C-M-x, work too.
+Any other argument is typed as text, as is every argument with -l.`
 
+// keyAliases are other names of keys, in any case but for DC and IC: small, these
+// are more likely text, such as the program dc.
 var keyAliases = map[string]string{
 	"escape":   "esc",
 	"return":   "enter",
@@ -24,6 +28,10 @@ var keyAliases = map[string]string{
 	"ppage":    "pgup",
 	"pagedown": "pgdown",
 	"npage":    "pgdown",
+	"pgdn":     "pgdown",
+	"btab":     "shift+tab",
+	"DC":       "delete",
+	"IC":       "insert",
 	"del":      "delete",
 	"ins":      "insert",
 }
@@ -61,19 +69,18 @@ func ParseKeys(args []string, literal bool) ([]domain.Key, error) {
 // keyNamed sets err for an argument that starts with a modifier but names
 // no key, and isKey false for plain text.
 func keyNamed(arg string) (k domain.Key, isKey bool, err error) {
-	name := arg
-	for prefix, mod := range tmuxMods {
-		if len(name) > len(prefix) && strings.HasPrefix(name, prefix) {
-			name = mod + name[len(prefix):]
-		}
+	before, name := "", arg
+	for len(name) > 2 && tmuxMods[name[:2]] != "" {
+		before, name = before+tmuxMods[name[:2]], name[2:]
 	}
+	name = before + name
 	mods, last := "", name
 	if i := strings.LastIndex(name, "+"); i > 0 && i < len(name)-1 {
 		mods, last = name[:i+1], name[i+1:]
 	} else if strings.HasSuffix(name, "++") {
 		mods, last = name[:len(name)-1], "+"
 	}
-	if alias, ok := keyAliases[strings.ToLower(last)]; ok {
+	if alias := cmp.Or(keyAliases[last], keyAliases[strings.ToLower(last)]); alias != "" {
 		last = alias
 	}
 	if mods != "" {

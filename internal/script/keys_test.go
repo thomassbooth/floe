@@ -34,6 +34,9 @@ func TestParseKeys(t *testing.T) {
 		{args: []string{"alt+x", "M-x"}, want: []domain.Key{{Code: 'x', Text: "x", Mod: domain.ModAlt}, {Code: 'x', Text: "x", Mod: domain.ModAlt}}},
 		{args: []string{"shift+tab"}, want: []domain.Key{{Code: domain.KeyTab, Mod: domain.ModShift}}},
 		{args: []string{"f12", "space", "up"}, want: []domain.Key{{Code: domain.KeyF12}, {Code: domain.KeySpace}, {Code: domain.KeyUp}}},
+		{args: []string{"BTab", "DC", "IC", "PgDn"}, want: []domain.Key{{Code: domain.KeyTab, Mod: domain.ModShift}, {Code: domain.KeyDelete}, {Code: domain.KeyInsert}, {Code: domain.KeyPgDown}}},
+		{args: []string{"C-BTab", "S-BTab"}, want: []domain.Key{{Code: domain.KeyTab, Mod: domain.ModCtrl | domain.ModShift}, {Code: domain.KeyTab, Mod: domain.ModShift}}},
+		{args: []string{"dc", "enter"}, want: append(text("dc"), enter)}, // the calculator
 		{args: []string{"a"}, want: text("a")},
 		{args: []string{"+"}, want: text("+")},
 		{args: []string{"1+1"}, want: text("1+1")},
@@ -60,6 +63,8 @@ func TestParseKeysRefusesMistakesBeforeSendingAny(t *testing.T) {
 		{nil, "give the keys"},
 		{[]string{"hello", "ctrl+nope"}, `"ctrl+nope" is not a key`},
 		{[]string{"C-what"}, `"C-what" is not a key`},
+		{[]string{"C-M-what"}, `"C-M-what" is not a key`},
+		{[]string{"shift+1"}, `"shift+1" is not a key`},
 		{[]string{"bell\a"}, "control character"},
 	} {
 		keys, err := ParseKeys(tc.args, false)

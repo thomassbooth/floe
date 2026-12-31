@@ -167,6 +167,10 @@ func TestSendKeysTypesKeysAndText(t *testing.T) {
 	tm.mustFloe("send-keys", "-t", "1:1", "-l", "echo enter", "enter")
 	tm.mustFloe("send-keys", "-t", "1:1", "Enter")
 	tm.waitFor("│enterenter")
+	// The names of tmux are keys too.
+	tm.mustFloe("send-keys", "-t", "1:1", "cat -v", "enter", "keys:", "BTab", "PgDn", "DC", "C-S-Left", "C-M-x", "enter")
+	tm.waitFor("│keys:^[[Z^[[6~^[[3~^[[1;6D^[^X")
+	tm.mustFloe("send-keys", "-t", "1:1", "C-c")
 
 	// A bad key is caught before anything is typed.
 	tm.expectExit(2, `"ctrl+nope" is not a key`, "send-keys", "-t", "1:1", "echo oops", "enter", "ctrl+nope")
