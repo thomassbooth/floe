@@ -3,6 +3,8 @@ package service
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
@@ -27,7 +29,8 @@ var (
 	errAnswering  = errors.New("the question is being answered already")
 	errTyping     = errors.New("someone is typing in the window")
 	errNoEffect   = errors.New("the agent did not take the answer")
-	errStillAsked = errors.New("the answer was typed, but the agent still shows the question")
+	errStillAsked = errors.New("the answer was typed, but the agent still shows the question; look in its window")
+	errKeyUnread  = errors.New("an earlier key may still wait to be read; answer it in its window")
 )
 
 // answerService types answers into agents' dialogs. It never waits: each key
@@ -44,8 +47,19 @@ type answerService struct {
 	open     map[domain.PaneID]*answering
 	timer    <-chan time.Time
 	timerAt  time.Time
+	// unread has the last key typed into each pane that asked something then.
+	unread map[domain.PaneID]unreadKey
 	// answered is told of each answer that an agent gave and that the asking agent took.
 	answered func(c domain.AnswerAgent, q *domain.Question)
+}
+
+// unreadKey is a key that the agent may have yet to read. One that hangs reads all
+// that was typed once it goes on, and what comes after the key that answers its
+// question would answer the next one, which nobody has seen.
+type unreadKey struct {
+	call string
+	// dialog is what the window showed.
+	dialog domain.Dialog
 }
 
 type answering struct {
@@ -70,6 +84,7 @@ func newAnswerService(server *domain.Server, host PaneHost, agents *agentService
 	return &answerService{
 		server: server, host: host, agents: agents, replies: replies, activity: activity,
 		now: now, after: after, open: make(map[domain.PaneID]*answering),
+		unread: make(map[domain.PaneID]unreadKey),
 	}
 }
 
@@ -196,6 +211,7 @@ func (s *answerService) advance(pane domain.PaneID) {
 			return
 		}
 		a.done = nil
+		delete(s.unread, pane)
 	}
 	step, err := a.plan.Next(d)
 	switch {
@@ -216,15 +232,60 @@ func (s *answerService) advance(pane domain.PaneID) {
 		s.expire(pane, a, agentscreen.ErrOtherScreen)
 		return
 	}
+	if s.mayBeUnread(pane, a.call, d) {
+		s.finish(pane, errKeyUnread)
+		return
+	}
 	if !s.host.TypeAt(pane, version, step.Key, step.Text) {
 		// The screen has changed since, which brings advance back.
 		s.expire(pane, a, agentscreen.ErrOtherScreen)
 		return
 	}
 	s.activity.typed(pane)
+	s.unread[pane] = unreadKey{call: a.call, dialog: d}
 	a.typed, a.done, a.submitted = true, step.Done, step.Final
 	a.deadline = s.now().Add(answerStep)
 	s.wake(a.deadline)
+}
+
+// keyed notes that someone types in the pane, which may answer what it asks.
+func (s *answerService) keyed(pane domain.PaneID) {
+	_, call := s.agents.question(pane)
+	if call == "" {
+		return
+	}
+	if d, _, shown := s.host.Dialog(pane); shown {
+		s.unread[pane] = unreadKey{call: call, dialog: d}
+	}
+}
+
+// mayBeUnread reports whether the pane's last key may not have been read yet, now
+// that it shows d for a call.
+func (s *answerService) mayBeUnread(pane domain.PaneID, call string, d domain.Dialog) bool {
+	k, ok := s.unread[pane]
+	return ok && s.agents.hasCall(pane, k.call) && (k.call == call || k.dialog.AsksSame(&d)) && !reacted(k.dialog, d)
+}
+
+// reacted reports whether a dialog has changed as only its agent can change it. A
+// new size of the window breaks its lines elsewhere or cuts them, and the agent
+// need not have done anything for that.
+func reacted(was, is domain.Dialog) bool {
+	if was.Cursor != is.Cursor || was.Typing != is.Typing || was.Review != is.Review {
+		return true
+	}
+	for i, r := range is.Rows {
+		if r.Number != 0 {
+			i = slices.IndexFunc(was.Rows, func(o domain.DialogRow) bool { return o.Number == r.Number })
+		}
+		if i >= 0 && i < len(was.Rows) && was.Rows[i].Checked != r.Checked {
+			return true
+		}
+	}
+	if is.Action != domain.CallAsk {
+		return false // it has no other page, so other words are the same ones cut
+	}
+	before, now := strings.Join(strings.Fields(was.Text), ""), strings.Join(strings.Fields(is.Text), "")
+	return !strings.Contains(before, now) && !strings.Contains(now, before)
 }
 
 // expire fails the answer once its deadline has passed.
@@ -267,6 +328,7 @@ func (s *answerService) tick() {
 }
 
 func (s *answerService) forget(pane domain.PaneID) {
+	delete(s.unread, pane)
 	if s.open[pane] != nil {
 		s.finish(pane, errWindowGone)
 	}

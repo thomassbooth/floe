@@ -26,6 +26,8 @@ type activityService struct {
 	wrote map[domain.PaneID]time.Time
 	// entered is told of each text that anyone but floe sends in a pane.
 	entered func(domain.PaneID)
+	// typedInto is told of each pane that anyone types or pastes into.
+	typedInto func(domain.PaneID)
 	// timer fires when the busy pane that printed longest ago may have gone quiet.
 	timer <-chan time.Time
 }
@@ -70,6 +72,9 @@ func (a *activityService) typed(id domain.PaneID) {
 func (a *activityService) typedKeys(id domain.PaneID) {
 	a.typed(id)
 	a.keyed[id] = a.now()
+	if a.typedInto != nil {
+		a.typedInto(id)
+	}
 }
 
 // drafts notes keys that may write or send a draft. What answers a question that

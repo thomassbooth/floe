@@ -790,6 +790,12 @@ still the one that was read. What remains is the instant in which the program
 has moved on but its output has not arrived. That is also why text goes in
 without enter, which follows once the text shows in its place.
 
+An agent that hangs reads every key once it goes on, so a second one could answer
+what it asks next. `answerService` therefore keeps the last key that floe or anyone
+else typed into a dialog. Until the call is over, another dialog shows or this one
+reacts to the key, it types nothing more there and says to answer in the window. A
+screen that merely changed is no proof, as a new size changes it too.
+
 The other route needs no screen. A plugin can tell of a request in full and take
 the answer to it ([below](#answers-by-the-id-of-a-request)). `agentShow` then
 holds a `heldRequest` with its `Question`, and `AnswerAgent` goes to
