@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -424,5 +425,66 @@ func TestRunWaitsForANewShellToBeReady(t *testing.T) {
 	}
 	if out := tm.mustFloe("read", "-t", target); !strings.Contains(out, "$ echo hi-$((40+2))\nhi-42\n") {
 		t.Fatalf("read:\n%s", out)
+	}
+}
+
+// A shell that is still starting has yet to read the line of the first run, so
+// that of the second would be typed into the command which the first starts.
+func TestRunTypesNothingIntoTheCommandOfTheRunBefore(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	goOn, answer := filepath.Join(dir, "go"), filepath.Join(dir, "answer")
+	slow := filepath.Join(dir, "slow-profile.sh")
+	// The shell waits by itself. One that runs a program meanwhile, such as sleep, is
+	// refused for that on Linux.
+	if err := syscall.Mkfifo(goOn, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fifo, err := os.OpenFile(goOn, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fifo.Close()
+	profile := "echo starting; [ -z \"$SLOW\" ] || read -r _ < " + goOn + "\nPS1='$ '\n"
+	if err := os.WriteFile(slow, []byte(profile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm := launchWith(t, options{w: 100, h: 30, env: []string{"ENV=" + slow, "SLOW=1"}})
+	tm.waitFor(" 1 sh ")
+	target := strings.TrimSpace(tm.mustFloe("new-window", "--no-focus"))
+
+	tm.mustFloe("run", "-t", target, "sh -c 'echo as$((1))ks; read answer; echo \"$answer\" > "+answer+"'")
+	second := make(chan ran, 1)
+	go func() { second <- tm.floe("", "run", "-t", target, "echo second") }()
+	// Typed too soon, it is so well within this time.
+	var r ran
+	select {
+	case r = <-second:
+		t.Errorf("run did not wait for the shell to read the line before: %+v", r)
+	case <-time.After(time.Second):
+	}
+	// A line for each of the two shells.
+	if _, err := fifo.WriteString("go\ngo\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !t.Failed() {
+		r = <-second
+	}
+	// Which of the reasons it gives depends on how soon the shell gets to the line.
+	if r.code != 1 || !strings.Contains(r.stderr, "not at its prompt") {
+		t.Errorf("the second run: %+v", r)
+	}
+	tm.mustFloe("wait-output", "-t", target, "--match", "as1ks", "--timeout", patienceFlag)
+	tm.mustFloe("send-keys", "-t", target, "mine", "enter")
+	deadline := time.Now().Add(patience)
+	for {
+		got, _ := os.ReadFile(answer)
+		if string(got) == "mine\n" {
+			return
+		}
+		if len(got) > 0 || time.Now().After(deadline) {
+			t.Fatalf("the first command read %q, want what was typed for it", got)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

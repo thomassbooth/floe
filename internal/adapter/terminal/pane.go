@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -95,13 +96,18 @@ type pane struct {
 	readsLines chan struct{}
 	readsOnce  sync.Once
 	typedInto  bool
+	lines      lineEditing
 
 	// failure is the first panic that contain caught, which ends the pane.
 	// failed is called at once then, as the screen may be left half written.
 	failure error
 	failed  func()
 
-	input    *queue.Unbounded[[]byte]
+	input *queue.Unbounded[[]byte]
+	// unsent counts the bytes of input that have yet to get to the terminal.
+	unsent atomic.Int64
+	// undrawn counts the bytes of output that were read and are not on the screen.
+	undrawn  atomic.Int64
 	done     chan struct{}
 	stopOnce sync.Once
 	killOnce sync.Once
@@ -147,6 +153,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			if m == ansi.ModeBracketedPaste {
 				p.pasteMode = true
 				p.readsOnce.Do(func() { close(p.readsLines) })
+				p.lines.pastes = p.lines.pastes || p.shellAlone()
 			}
 		},
 		DisableMode: func(m ansi.Mode) {
@@ -155,6 +162,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			}
 			if m == ansi.ModeBracketedPaste {
 				p.pasteMode = false
+				p.lines.taken = true
 			}
 		},
 	})
@@ -327,6 +335,9 @@ func (p *pane) sendKey(key domain.Key) {
 		// not finished. There is no other code for these.
 		return
 	}
+	if key.Code == domain.KeyEnter {
+		p.entered()
+	}
 	p.emu.SendKey(toVTKey(key))
 }
 
@@ -344,6 +355,9 @@ func (p *pane) paste(text string) {
 	defer p.mu.Unlock()
 	p.typedInto = true
 	p.motion.Typed(time.Now())
+	if strings.ContainsAny(text, "\r\n") {
+		p.entered()
+	}
 	p.emu.Paste(pastable(text))
 }
 
@@ -448,9 +462,11 @@ func (p *pane) readOutput(changed func()) {
 		n, err := p.pty.Read(buf)
 		read := time.Now()
 		if n > 0 {
+			p.undrawn.Store(int64(n))
 			for rest := buf[:n]; len(rest) > 0; {
 				rest = p.show(rest)
 			}
+			p.undrawn.Store(0)
 			changed()
 		}
 		if err != nil {
@@ -486,6 +502,7 @@ func (p *pane) forwardInput() {
 	for {
 		n, err := p.emu.Read(buf)
 		if n > 0 {
+			p.unsent.Add(int64(n))
 			p.input.Push(append([]byte(nil), buf[:n]...))
 		}
 		if err != nil {
@@ -505,6 +522,7 @@ func (p *pane) writeInput() {
 				if _, err := p.pty.Write(b); err != nil {
 					return
 				}
+				p.unsent.Add(-int64(len(b)))
 			}
 		}
 	}

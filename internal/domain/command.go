@@ -431,8 +431,12 @@ type SendKeys struct {
 	From PaneID
 }
 
+// ErrLineBefore refuses a RunCommand that would come too soon after what was typed before it.
+var ErrLineBefore = errors.New("it is not done with the line typed before")
+
 // RunCommand types Line and enter into a window's shell. It is refused unless the shell is at its prompt, so a running
-// program can never take the line as an answer.
+// program can never take the line as an answer, and with ErrLineBefore while the shell may have yet to read or to finish
+// a line typed before.
 type RunCommand struct {
 	Window WindowID
 	Line   string

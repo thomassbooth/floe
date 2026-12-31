@@ -59,7 +59,9 @@ The words of COMMAND are joined with spaces and typed into the window's
 shell as one line. It is refused, typing nothing, unless the shell is at
 its prompt with no program running in front of it, so a command never
 lands in a program that happens to be running; floe send-keys types into
-one anyway. It does not wait for the command: follow it with floe
+one anyway. If the shell is not done with the line typed before, as when it
+is still starting, run waits up to 5s for that and is then refused too. It
+does not wait for the command: follow it with floe
 wait-output, for instance for a line it echoes when done:
   floe run -t work:3 'make test; echo "tests done: $?"'
   floe wait-output -t work:3 --regex 'tests done: [0-9]+' --timeout 10m
@@ -150,7 +152,13 @@ func (a *App) runInShell(args []string) error {
 		if err := c.waitReady(w); err != nil {
 			return err
 		}
-		if err := Request(c.client, domain.Scripted{Pane: w.Pane, Command: domain.RunCommand{Line: line}}).Err; err != nil {
+		cmd := domain.Scripted{Pane: w.Pane, Command: domain.RunCommand{Line: line}}
+		err = Request(c.client, cmd).Err
+		for deadline := time.Now().Add(readyWait); errors.Is(err, domain.ErrLineBefore) && time.Now().Before(deadline); {
+			time.Sleep(checkGap)
+			err = Request(c.client, cmd).Err
+		}
+		if err != nil {
 			return fmt.Errorf("%s: %w", w.Target(), err)
 		}
 		return nil

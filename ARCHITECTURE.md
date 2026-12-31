@@ -530,8 +530,17 @@ with `Tiled` it gets room among the others of its page. With
 `Page` it opens on a new page or on that of another window, and with either of
 the two the page on screen stays. `SendKeys` types a list of keys checked by `script.ParseKeys`
 before anything is sent. `RunCommand` asks the `PaneHost` port whether the
-shell is at its prompt, a single system call that never waits, and types
-the line only if so. `floe wait-output` reads the screen with `Grid`, which
+shell is at its prompt, and types the line only if so. A shell in front may
+still be starting, or be about to put a command in front, and that command would
+read the line. So once an enter was typed, `TypeLine` (`terminal/line.go`) also
+wants proof that the shell waits for its next line: it sleeps, nothing typed is
+unread, it waits for no child in its own process group, such as that of a
+`$(...)`, and the terminal is as the shell has it while it edits a line. Bracketed
+paste, for a shell that asks for it, must have gone off and on again. A shell
+that does not edit its lines, such as dash, must have no command of its own
+running. Those are a few system calls that never wait. The service refuses the
+line until then with `ErrLineBefore`, and `floe run` asks again for up to 5
+seconds. `floe wait-output` reads the screen with `Grid`, which
 goes to the terminal adapter directly, never through the actor. As with any
 client, the service then signals its connection once that screen changes, and
 it reads it again. `CreateSession` with `Detached` lays out a

@@ -29,6 +29,11 @@ type PaneHost interface {
 	// while it is still starting. known is false when the pane has gone or the
 	// system would not say. It never waits.
 	AtPrompt(id domain.PaneID) (atPrompt, known bool)
+	// TypeLine types a line and enter into the shell of a pane that is at its
+	// prompt, and reports whether it typed. It does not while the shell may have
+	// yet to read or to finish a line typed before, whose command would get this
+	// one. It never waits.
+	TypeLine(id domain.PaneID, line string) bool
 	// ReadsPrompts reports whether the agent in a pane has begun to read keys, as
 	// far as floe can tell. The host goes by the program it sees there, and by
 	// what the agent is called only if it does not know that. It never waits.

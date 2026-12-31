@@ -111,13 +111,19 @@ func TestRunCommandTypesOnlyAtAPrompt(t *testing.T) {
 	}
 	h.host.mu.Lock()
 	pastes, keys := h.host.pastes[1], h.host.keys[1]
-	h.host.busy[1] = true
+	h.host.behind[1] = true
 	h.host.mu.Unlock()
 	if !slices.Equal(pastes, []string{"make test"}) || !slices.Equal(keys, []domain.Key{{Code: domain.KeyEnter}}) {
 		t.Fatalf("pasted %q and pressed %v", pastes, keys)
 	}
 
-	if r := result(t, script.c.Request(run)); !errors.Is(r.Err, errNotAtPrompt) {
+	if r := result(t, script.c.Request(run)); !errors.Is(r.Err, errNotAtPrompt) || !errors.Is(r.Err, domain.ErrLineBefore) {
+		t.Fatalf("a shell that has yet to read a line should refuse, got %v", r.Err)
+	}
+	h.host.mu.Lock()
+	h.host.busy[1] = true
+	h.host.mu.Unlock()
+	if r := result(t, script.c.Request(run)); !errors.Is(r.Err, errNotAtPrompt) || errors.Is(r.Err, domain.ErrLineBefore) {
 		t.Fatalf("a busy shell should refuse, got %v", r.Err)
 	}
 	h.host.mu.Lock()
