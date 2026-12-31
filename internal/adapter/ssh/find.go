@@ -20,7 +20,21 @@ var places = []string{
 // or backslash within these, about which some differ. A "!" has a space after it,
 // or csh would look for it in its history.
 func findAndServe(places []string, serve string) string {
-	return `sh -c 'm="` + mark + `"; g=; s=; ` +
+	return `sh -c '` + tellFloes(places) +
+		`[ -n "$g" ] && exec "$g" ` + serve + `; echo; echo "${m}` + missing + `"; exit 127'`
+}
+
+// findAndReplace is findAndServe for a floe that must be of release: with any other
+// first, or none, nothing is run but its version.
+func findAndReplace(places []string, release, serve string) string {
+	return `sh -c '` + tellFloes(places) +
+		`[ "$v" = "floe ` + release + `" ] && exec "$g" ` + serve + `; echo; echo "${m}` + changed + `"; exit 1'`
+}
+
+// tellFloes says the facts that Far has, and leaves the first floe in g and what
+// it says of its version in v.
+func tellFloes(places []string) string {
+	return `m="` + mark + `"; g=; s=; v=; ` +
 		`echo; echo "${m}` + factSystem + `$(uname -s) $(uname -m)"; ` +
 		`for p in dpkg apk rpm; do command -v $p >/dev/null 2>&1 && echo "${m}` + factPackager + `$p" && break; done; ` +
 		`for f in "$(command -v floe)" ` + strings.Join(places, " ") + `; do ` +
@@ -29,12 +43,11 @@ func findAndServe(places []string, serve string) string {
 		`echo "${m}` + factFloe + `$f"; ` +
 		`[ "${f%/floe}" -ef "$HOME/.local/bin" ] && echo "${m}` + factOwn + `"; ` +
 		`[ -L "$f" ] && echo "${m}` + factLink + `$(readlink "$f")"; ` +
-		`echo "${m}` + factRelease + `$("$f" version 2>/dev/null </dev/null | head -n 1)"; ` +
-		`[ -n "$g" ] || g="$f"; done; ` +
-		`[ -n "$g" ] && exec "$g" ` + serve + `; echo; echo "${m}` + missing + `"; exit 127'`
+		`r="$("$f" version 2>/dev/null </dev/null | head -n 1)"; echo "${m}` + factRelease + `$r"; ` +
+		`[ -n "$g" ] || { g="$f"; v="$r"; }; done; `
 }
 
-// What a line of findAndServe tells. All but the first two are about the last
+// What a line of tellFloes tells. All but the first two are about the last
 // factFloe.
 const (
 	factSystem   = "system "

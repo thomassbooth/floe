@@ -294,7 +294,10 @@ func (k *Keeper) Install(ctx context.Context, id string, need *Need, out io.Writ
 			problem = need.verbNoun() + " was not finished"
 		}
 		if found := NeedOf(err); found != nil {
-			state, _ = judge(err)
+			var why string
+			if state, why = judge(err); found.Anew() {
+				problem = why
+			}
 			need = found
 		}
 		k.fail(m, state, problem, need)

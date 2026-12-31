@@ -23,6 +23,11 @@ const (
 	Interrupted
 	// FloeFailed is a floe there that could not start its server.
 	FloeFailed
+	// FloeChanged is an Install or Replace that did nothing, as another floe is
+	// there than when it was asked for, or none. Far has what is there now.
+	FloeChanged
+	// ServerKept is a server left as it is, for what Kept says.
+	ServerKept
 )
 
 // Error is why Dial failed.
@@ -31,7 +36,9 @@ type Error struct {
 	// Said is what ssh, or floe there, had to say about it, on one line, or "".
 	Said string
 	// Far is what the other end told of its machine before.
-	Far  Far
+	Far Far
+	// Kept is set for ServerKept.
+	Kept *KeptError
 	text string
 }
 
@@ -51,6 +58,14 @@ Install it on %[1]s and try again. If it is there already, put it on the PATH th
 	}
 	if why, ok := strings.CutPrefix(word, failed); ok {
 		return &Error{Cause: FloeFailed, Said: clean(why), text: fmt.Sprintf("floe on %s: %s", host, clean(why))}
+	}
+	if word == changed {
+		return &Error{Cause: FloeChanged, text: fmt.Sprintf("floe on %s is not what it was", host)}
+	}
+	if why, ok := strings.CutPrefix(word, kept); ok {
+		e := &Error{Cause: ServerKept, Kept: keptFrom(why)}
+		e.text = fmt.Sprintf("floe on %s: %v", host, e.Kept)
+		return e
 	}
 	switch {
 	case errors.Is(err, errNoise):

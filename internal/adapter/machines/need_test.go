@@ -1,6 +1,7 @@
 package machines
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -95,5 +96,53 @@ func TestHowToInstallByHandLeadsToTheSameFloe(t *testing.T) {
 	n.here = "dev"
 	if got := n.ByHand(); got != "" {
 		t.Errorf("a build that nobody can download: %q", got)
+	}
+}
+
+func TestAYesThatCameTooLateIsAskedAnew(t *testing.T) {
+	c := Connector{Release: "v0.16.0"}
+	own := func(version string) []ssh.Floe {
+		return []ssh.Floe{{Path: "/home/me/.local/bin/floe", Own: true, Release: version}}
+	}
+	at := func(floes []ssh.Floe) ssh.Far { return ssh.Far{System: "Linux", Processor: "x86_64", Floes: floes} }
+	agreed := &Need{here: c.Release, far: at(own("v0.15.0")), server: "v0.15.0", known: true}
+	for name, tt := range map[string]struct {
+		err       error
+		state     State
+		asks, and string
+		advice    string
+		agreed    int
+	}{
+		"a newer floe": {err: &ssh.InstallError{Err: &ssh.Error{Cause: ssh.FloeChanged, Far: at(own("v0.17.0"))}}, state: OtherFloe,
+			advice: "v0.17.0, which is newer than this one", agreed: ssh.AnyNumber},
+		"no floe": {err: &ssh.InstallError{Err: &ssh.Error{Cause: ssh.FloeChanged, Far: at(nil)}}, state: NoFloe,
+			asks: "Install floe v0.16.0 on box?", and: "changed meanwhile", agreed: ssh.AnyNumber},
+		"more programs, once it is installed": {err: &ssh.InstallError{Placed: true, Err: &ssh.Error{Cause: ssh.ServerKept, Kept: &ssh.KeptError{Release: "v0.15.0", Programs: 2, Known: true}}}, state: OtherFloe,
+			asks: "Restart floe on box, to go from v0.15.0 to v0.16.0?", and: "More programs run there by now, so none was stopped.\nThe new one is installed there already.\nThis stops the 2 programs", agreed: 2},
+		"programs that cannot be told": {err: &ssh.InstallError{Placed: true, Err: &ssh.Error{Cause: ssh.ServerKept, Kept: &ssh.KeptError{Release: "v0.15.0"}}}, state: OtherFloe,
+			asks: "Restart floe on box, to go from v0.15.0 to v0.16.0?", and: "Any programs running in floe there stop.", agreed: ssh.AnyNumber},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := c.again(tt.err, agreed)
+			need := NeedOf(err)
+			if !need.Anew() {
+				t.Fatalf("err = %v", err)
+			}
+			if state, _ := judge(err); state != tt.state {
+				t.Errorf("state %d, want %d", state, tt.state)
+			}
+			question, note := need.Question("box")
+			if question != tt.asks || !strings.Contains(note, tt.and) || !strings.Contains(need.Advice("box"), tt.advice) {
+				t.Errorf("asks %q, %q; advice %q", question, note, need.Advice("box"))
+			}
+			if need.agreed() != tt.agreed {
+				t.Errorf("a yes stops %d programs at most, want %d", need.agreed(), tt.agreed)
+			}
+		})
+	}
+	for _, err := range []error{nil, errors.New("the disk is full"), &ssh.Error{Cause: ssh.FloeFailed}} {
+		if got := c.again(err, agreed); got != nil {
+			t.Errorf("%v has it asked again: %v", err, got)
+		}
 	}
 }

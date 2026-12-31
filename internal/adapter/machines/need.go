@@ -23,6 +23,8 @@ type Need struct {
 	server   string
 	programs int
 	known    bool
+	// news is set if the user agreed to something else, which is no longer so.
+	news string
 }
 
 func (c Connector) need(far ssh.Far) *Need {
@@ -45,6 +47,19 @@ func NeedOf(err error) *Need {
 		return e.need
 	}
 	return nil
+}
+
+// Anew reports whether this follows a yes that came too late for what it was
+// about. Nothing was done that the question did not say, and it can be asked
+// again.
+func (n *Need) Anew() bool { return n != nil && n.news != "" }
+
+// agreed is how many programs a yes to the Question stops at most.
+func (n *Need) agreed() int {
+	if !n.known {
+		return ssh.AnyNumber
+	}
+	return n.programs
 }
 
 type action int
@@ -150,6 +165,9 @@ func (n *Need) Question(name string) (question, note string) {
 	does, why := n.plan(name)
 	if why != "" {
 		return "", ""
+	}
+	if n.news != "" {
+		defer func() { note = upper(n.news) + "\n" + note }()
 	}
 	switch does {
 	case install:

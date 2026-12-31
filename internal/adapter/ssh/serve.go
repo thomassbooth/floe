@@ -1,6 +1,7 @@
 package ssh
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,7 +18,12 @@ func Serve(in io.Reader, out io.Writer, release string, connect func() (net.Conn
 	}
 	conn, err := connect()
 	if err != nil {
-		_ = say(failed + clean(err.Error()))
+		word := failed + clean(err.Error())
+		var still *KeptError
+		if errors.As(err, &still) {
+			word = still.word()
+		}
+		_ = say(word)
 		return err
 	}
 	defer conn.Close()

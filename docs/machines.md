@@ -84,11 +84,14 @@ same, if it is at a terminal.
 - The old one is replaced only once the new one is there in full and runs. If
   anything fails before that, or you press `ctrl+c`, nothing there has changed.
 - An update restarts the server there, which stops the programs in it. The
-  question says how many there are, if the floe there can tell. Windows and
+  question says how many there are, if the floe there can tell. If more run by
+  the time you say yes, none is stopped, and floe asks again. Windows and
   layouts are kept.
 - floe updates only what it put there. For one from Homebrew, a Linux package,
   `install.sh` or `go install`, it shows the command to run there.
 - It never goes back to an older release: if floe there is newer, update this one.
+  That holds too if someone else updates it while you are being asked: floe looks
+  again before it replaces or restarts anything.
 - A build that is not a release can go only to a machine with the same system and
   processor.
 

@@ -87,13 +87,19 @@ func survey(ctx context.Context, link *ssh.Link, need *Need) error {
 		return err
 	}
 	need.server, need.known = found.Release, found.Known
-	need.programs = 0
-	for _, r := range found.Running {
+	need.programs = Programs(found.Running)
+	return nil
+}
+
+// Programs counts those that would stop, in what a server says would end with it.
+func Programs(running []string) int {
+	n := 0
+	for _, r := range running {
 		if !strings.HasSuffix(r, shownSomewhere) {
-			need.programs++
+			n++
 		}
 	}
-	return nil
+	return n
 }
 
 // shownSomewhere ends what a server says of a session that is open in a
@@ -195,6 +201,12 @@ func (s State) retried() bool { return s == Disconnected || s == Unreachable }
 
 // judge turns why a connection failed into a state and a line about it.
 func judge(err error) (State, string) {
+	if need := NeedOf(err); need.Anew() {
+		if len(need.far.Floes) == 0 {
+			return NoFloe, need.news
+		}
+		return OtherFloe, need.news
+	}
 	var other *otherFloe
 	if errors.As(err, &other) {
 		return OtherFloe, other.brief()

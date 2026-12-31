@@ -15,7 +15,7 @@ test of one process reaches it.
 | `Greet` | `internal/adapter/remote/client.go:85`, `server.go:285` | merges the greeting and the first request |
 | `End` | `cmd/floe/server.go:171-172` | from here on the socket takes no one |
 | `ReleaseState`, `Release` | `internal/adapter/socket/socket.go:132` | closing two lock files, the last of what `serve` defers |
-| `Kill` | `cmd/floe/killserver.go:12-17` | merges reading the PID and the signal |
+| `Kill` | `cmd/floe/killserver.go:14-23` | merges reading the PID and the signal |
 | `Look`, `LetGo` | `internal/adapter/socket/place.go:152`, `:264` | taking the lock shared, then closing the file. The lock in the state directory is only looked at, as `tryLock` tries again |
 
 A floe with another state directory, whose server can be at a socket that the last one had,

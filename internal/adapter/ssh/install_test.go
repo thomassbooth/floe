@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -94,7 +95,9 @@ func TestFloeIsPutThereAndStartedFromAnyLoginShell(t *testing.T) {
 			}
 			for _, release := range releases {
 				p := parcel(release)
-				p.Replace = release == "v1.1.0"
+				if release == "v1.1.0" {
+					p.Over, p.Replace, p.Programs = "v1.0.0", true, 3
+				}
 				l, err := install(t, p)
 				if err != nil {
 					t.Fatal(err)
@@ -102,7 +105,7 @@ func TestFloeIsPutThereAndStartedFromAnyLoginShell(t *testing.T) {
 				if l.Release() != release {
 					t.Errorf("it says it is %q", l.Release())
 				}
-				want := "as " + serveWords(p.Replace) + "\nhello\n"
+				want := "as " + serveWords(p.Replace, p.Programs) + "\nhello\n"
 				_, _ = l.Write([]byte("hello\n"))
 				got := make([]byte, len(want))
 				if _, err := io.ReadFull(l, got); err != nil || string(got) != want {
@@ -143,6 +146,7 @@ func TestAFailedInstallLeavesWhatWasThere(t *testing.T) {
 			if tt.prepare != nil {
 				tt.prepare(t, home)
 			}
+			tt.parcel.Over = "v1.0.0"
 			_, err = install(t, tt.parcel)
 			var e *InstallError
 			if !errors.As(err, &e) || e.Placed || e.Unsure || !strings.Contains(err.Error(), tt.says) || strings.Contains(err.Error(), "\x1b") {
@@ -191,13 +195,146 @@ func TestATruncatedFloeIsNotPutThere(t *testing.T) {
 			}
 			_ = l.Close()
 			t.Setenv("SCRIPT", strings.Replace(os.Getenv("SCRIPT"), "exec env", before+" env", 1))
-			_, err = install(t, parcel("v1.1.0"))
+			p := parcel("v1.1.0")
+			p.Over = "v1.0.0"
+			_, err = install(t, p)
 			var e *InstallError
 			if !errors.As(err, &e) || e.Placed || !strings.Contains(err.Error(), "bytes could be written") {
 				t.Errorf("err = %v", err)
 			}
 			has(t, home, "v1.0.0")
 		})
+	}
+}
+
+func TestAnInstallReplacesOnlyWhatItWasFor(t *testing.T) {
+	for name, tt := range map[string]struct {
+		over, there string
+		// meanwhile has it come there only while this one is sent.
+		meanwhile, put bool
+	}{
+		"as it was":                {over: "v1.0.0", there: "v1.0.0", put: true},
+		"a newer one":              {over: "v1.0.0", there: "v1.2.0"},
+		"a newer one meanwhile":    {over: "v1.0.0", there: "v1.2.0", meanwhile: true},
+		"one where there was none": {there: "v1.2.0", meanwhile: true},
+		"this very one meanwhile":  {over: "v1.0.0", there: "v1.1.0", meanwhile: true, put: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := far(t, "/bin/sh", "")
+			path := filepath.Join(home, ".local", "bin", "floe")
+			has := func(release string) {
+				t.Helper()
+				// By another name first, as one that is written cannot be run.
+				if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path+"-next", parcel(release).Binary, 0o755), os.Rename(path+"-next", path)); err != nil {
+					t.Error(err)
+				}
+			}
+			if tt.over != "" {
+				has(tt.over)
+			}
+			if !tt.meanwhile {
+				has(tt.there)
+			}
+			p := parcel("v1.1.0")
+			p.Over = tt.over
+			sent := false
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			l, err := Install(ctx, "workbox", p, false, io.Discard, func(int) {
+				if !sent && tt.meanwhile {
+					has(tt.there)
+				}
+				sent = true
+			})
+			if tt.put {
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = l.Close()
+				return
+			}
+			var failed *InstallError
+			var said *Error
+			if !errors.As(err, &failed) || failed.Placed || failed.Unsure || !errors.As(err, &said) || said.Cause != FloeChanged {
+				t.Fatalf("err = %+v", err)
+			}
+			if sent != tt.meanwhile {
+				t.Errorf("sent = %v", sent)
+			}
+			// There can be others, on the machine that the tests run on.
+			if f := said.Far.Floes; len(f) == 0 || !f[0].Own || f[0].Release != tt.there || said.Far.System == "" {
+				t.Errorf("it says that there is %+v", said.Far)
+			}
+			if raw, _ := os.ReadFile(path); string(raw) != string(parcel(tt.there).Binary) {
+				t.Error("it was replaced")
+			}
+			if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+				t.Errorf("%v are left there", entries)
+			}
+		})
+	}
+}
+
+func TestAServerIsReplacedOnlyByTheFloeItWasAgreedFor(t *testing.T) {
+	for there, runs := range map[string]bool{"v1.1.0": true, "v1.2.0": false, "": false} {
+		t.Run(there, func(t *testing.T) {
+			home := far(t, "/bin/sh", "")
+			path := filepath.Join(home, ".local", "bin", "floe")
+			if there != "" {
+				if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, parcel(there).Binary, 0o755)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l, err := Replace(context.Background(), "workbox", "v1.1.0", 2, false, io.Discard)
+			if runs {
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = l.Close()
+				return
+			}
+			var said *Error
+			if !errors.As(err, &said) || said.Cause != FloeChanged {
+				t.Errorf("err = %+v", err)
+			} else if f := said.Far.Floes; there != "" && (len(f) == 0 || f[0].Release != there) {
+				t.Errorf("it says that there is %+v", f)
+			}
+		})
+	}
+}
+
+func TestBridgeHearsHowManyProgramsMayStop(t *testing.T) {
+	for words, want := range map[string]struct {
+		replace  bool
+		programs int
+	}{
+		"bridge": {}, "bridge replace": {true, AnyNumber}, "bridge replace 0": {true, 0}, "bridge replace 12": {true, 12},
+	} {
+		if got := serveWords(want.replace, want.programs); got != words {
+			t.Errorf("%v is sent as %q, want %q", want, got, words)
+		}
+		replace, programs, err := Replaces(strings.Fields(words)[1:])
+		if replace != want.replace || programs != want.programs || err != nil {
+			t.Errorf("%q is read as %v, %d, %v", words, replace, programs, err)
+		}
+	}
+	for _, bad := range []string{"-1", "many", ""} {
+		if _, _, err := Replaces([]string{replaceWord, bad}); err == nil {
+			t.Errorf("%q programs may stop", bad)
+		}
+	}
+}
+
+func TestAServerThatIsKeptSaysWhatItRuns(t *testing.T) {
+	for _, want := range []KeptError{{"v1.0.0", 3, true}, {"v1.0.0", 0, false}} {
+		var out strings.Builder
+		_ = Serve(strings.NewReader(""), &out, "v1.1.0", func() (net.Conn, error) { return nil, &want })
+		fakeSSH(t, "echo '"+strings.TrimSpace(out.String())+"'; exit 1")
+		_, err := Replace(context.Background(), "workbox", "v1.1.0", 2, false, io.Discard)
+		var said *Error
+		if !errors.As(err, &said) || said.Cause != ServerKept || *said.Kept != want {
+			t.Errorf("%+v, want %+v", err, want)
+		}
 	}
 }
 
@@ -214,6 +351,7 @@ func TestGivingUpAnInstallLeavesWhatWasThere(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p := parcel("v1.1.0")
+	p.Over = "v1.0.0"
 	p.Binary = append(p.Binary, make([]byte, 64<<20)...)
 	_, err = Install(ctx, "workbox", p, false, io.Discard, func(sent int) {
 		if sent > 1<<20 {

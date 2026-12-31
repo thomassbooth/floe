@@ -151,6 +151,9 @@ func (i *installation) Run() error {
 	if errors.Is(err, context.Canceled) {
 		return ui.ErrGaveUp
 	}
+	if machines.NeedOf(err).Anew() {
+		return ui.ErrAskAnew
+	}
 	return err
 }
 
