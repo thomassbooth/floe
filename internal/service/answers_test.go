@@ -140,6 +140,76 @@ func TestAnAnswerTheAgentIgnoresFails(t *testing.T) {
 	}
 }
 
+// An agent that hangs reads all keys once it goes on, and the second would allow
+// what it asks next.
+func TestNoAnswerFollowsAKeyThatMayBeUnread(t *testing.T) {
+	t.Parallel()
+	again := func(a *asker, q *domain.Question) <-chan domain.Result {
+		a.clock.advance(answerStep)
+		reply := a.answer(q.ID, 1)
+		a.sync()
+		a.clock.advance(answerSettle)
+		return reply
+	}
+	ignored := func(a *asker, q *domain.Question) {
+		reply := again(a, q)
+		eventually(a.t, func() bool { return a.host.typed(1) == "1" })
+		a.clock.advance(answerStep)
+		a.refused(reply, "in its window")
+	}
+	described := touchDialog()
+	described.Text = "What it is for\ntouch a\nProceed?"
+	resized := touchDialog()
+	resized.Text = "What it\nis for\ntouch a\nProceed?"
+	cut := touchDialog()
+	cut.Text = "What it is\ntouch a\nProceed?"
+	moved := touchDialog()
+	moved.Text, moved.Cursor = described.Text, 2
+	for name, tc := range map[string]struct {
+		first func(*asker, *domain.Question)
+		then  *domain.Dialog
+		typed string // after the first key, if the second answer may be
+	}{
+		"floe's":                               {first: ignored},
+		"floe's, in a window of new size":      {first: ignored, then: resized},
+		"floe's, in a window that cuts a line": {first: ignored, then: cut},
+		"someone's":                            {first: func(a *asker, _ *domain.Question) { a.press() }},
+		"someone's that moved the cursor":      {first: func(a *asker, _ *domain.Question) { a.press() }, then: moved, typed: "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a, _ := asks(t)
+			a.see(described, domain.AgentBlocked)
+			q := agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
+				return ag.Question != nil && ag.Question.Items[0].Text == described.Text
+			}).Question
+			tc.first(a, q)
+			first := a.host.typed(1)
+			if tc.then != nil {
+				a.host.show(1, tc.then)
+			}
+			if tc.then == cut { // which floe takes for another question
+				a.see(cut, domain.AgentBlocked)
+				q = agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
+					return ag.Question != nil && ag.Question.Items[0].Text == cut.Text
+				}).Question
+			}
+			reply := again(a, q)
+			if tc.typed == "" {
+				a.refused(reply, "earlier key")
+			}
+			eventually(t, func() bool { return a.host.typed(1) == first+tc.typed })
+		})
+	}
+}
+
+// press has someone type in the agent's window.
+func (a *asker) press() {
+	a.t.Helper()
+	a.script.apply(domain.Scripted{Pane: 1, Command: domain.SendKeys{Keys: []domain.Key{{Code: 'x', Text: "x"}}}})
+	a.sync()
+}
+
 func TestAnAnswerEndsWithItsWindow(t *testing.T) {
 	t.Parallel()
 	a, q := asks(t)

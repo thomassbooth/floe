@@ -133,15 +133,9 @@ func (w *answersWorld) steps() []string {
 	}
 	out := slices.Clone(w.left)
 	slices.Sort(out)
-	out = append(slices.Compact(out), "sees", "100ms")
+	out = append(slices.Compact(out), "sees", "100ms", "3s")
 	if w.read < len(w.keys.by) {
 		out = append(out, "reads")
-	}
-	// An agent that lets a key of someone's lie for longer than typingQuiet can
-	// take floe's for its next question, which floe cannot know. For one that lets
-	// floe's own lie, see found_answers_test.go. This one does neither.
-	if w.read == len(w.keys.by) {
-		out = append(out, "3s")
 	}
 	if slices.ContainsFunc(w.calls, func(c *asked) bool { return c.by != "" && !c.over }) {
 		out = append(out, "call ends")

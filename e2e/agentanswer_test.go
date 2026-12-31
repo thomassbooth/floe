@@ -3,7 +3,9 @@ package e2e
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -226,6 +228,28 @@ func TestAnswerNeverLandsOnAnotherDialog(t *testing.T) {
 	if got := a.read("keys") + a.read("result"); got != "" {
 		t.Fatalf("typed into the other dialog: %s", got)
 	}
+}
+
+// Once the agent goes on it reads all that was typed meanwhile, one key after the other.
+func TestAnsweringAnAgentThatHangsAgainDoesNotAllowItsNextCommand(t *testing.T) {
+	t.Parallel()
+	a := askWith(t, run("c1", runTouch), run("c2", runRemove))
+	id := a.waitQuestion(asked).ID
+	a.touch("hang")
+	a.waitUntil("the agent to hang", func(string) bool { return a.read("hung") != "" })
+	a.refused(a.answer(id, "1"), "still shows the question")
+	a.refused(a.answer(id, "1"), "answer it in its window")
+	if err := os.Remove(filepath.Join(a.dir, "hang")); err != nil {
+		t.Fatal(err)
+	}
+	next := a.waitQuestion(func(q *questionSeen) bool { return q != nil && q.ID != id })
+	if got := a.read("result"); got != "c1: option 1\n" {
+		t.Fatalf("results %q, though nobody was asked about the second", got)
+	}
+	if r := a.answer(next.ID, "3"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	a.wantResult("c1: option 1\nc2: option 3")
 }
 
 func TestAnswerStopsWhenTheDialogChangesHalfway(t *testing.T) {

@@ -216,6 +216,8 @@ What you see:
   changes in it. What floe cannot show in full, such as several questions at once
   or an edit in OpenCode that moves a file, has to be answered in the window. So
   has an answer marked "only in its window", as floe cannot tell exactly what that allows.
+- If the agent does not react to an answer, or to a key that you pressed in its window, floe types
+  no other for that question: an agent that hangs could take it for its next one. Answer it in its window then.
 - `ctrl+b o` zooms out: the whole screen lists the agents of every machine, each
   under its session, in the order of the sidebar. Beside its name and for how long
   it has been so are what it asks, why it failed or else what it says it is doing or, after a `›`, what you last asked of it, its branch or directory, and

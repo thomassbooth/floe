@@ -153,6 +153,12 @@ func runFakeClaude(dir string) {
 				if there("die") {
 					return
 				}
+				for hung := false; there("hang"); time.Sleep(10 * time.Millisecond) {
+					if !hung {
+						s.log("hung", "")
+						hung = true
+					}
+				}
 				if len(calls) > 0 && there("swap") {
 					os.Remove(filepath.Join(dir, "swap"))
 					done, announced = true, false

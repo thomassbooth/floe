@@ -144,6 +144,7 @@ func New(host PaneHost, opts Options) *Service {
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
 	s.answers.answered = jobs.answered
+	activity.typedInto = s.answers.keyed
 	return s
 }
 
