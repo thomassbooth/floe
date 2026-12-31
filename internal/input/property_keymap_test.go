@@ -67,7 +67,7 @@ func TestPropertyLaterLinesOfAKeymapWin(t *testing.T) {
 	for seed := range uint64(600) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		lines, prefix := randomKeymapLines(r)
-		km, errs := ParseConfig(strings.Join(lines, "\n"), DefaultKeymap())
+		km, errs := ParseConfig(strings.Join(lines, []string{"\n", "\r\n", " \n\t"}[r.IntN(3)]), DefaultKeymap())
 		if len(errs) > 0 {
 			t.Fatalf("seed %d: %q: %v", seed, lines, errs)
 		}

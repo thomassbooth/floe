@@ -15,6 +15,7 @@ func TestParseKey(t *testing.T) {
 		{"-", Key{Code: '-', Text: "-"}},
 		{"ctrl+b", Key{Code: 'b', Mod: ModCtrl}},
 		{"Ctrl+B", Key{Code: 'b', Mod: ModCtrl | ModShift}},
+		{"SHIFT+ctrl+a", Key{Code: 'a', Mod: ModCtrl | ModShift}},
 		{"ctrl++", Key{Code: '+', Mod: ModCtrl}},
 		{"alt+x", Key{Code: 'x', Text: "x", Mod: ModAlt}},
 		{"shift+left", Key{Code: KeyLeft, Mod: ModShift}},

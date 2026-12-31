@@ -132,6 +132,20 @@ func kimiHeard(t *testing.T, inputs ...string) *lifecycle.Lifecycle {
 	return l
 }
 
+func TestAKimiThatAsksTwiceIsBlockedUntilBothAreAnswered(t *testing.T) {
+	t.Parallel()
+	hook := func(event, call string) string {
+		return `{"hook_event_name":"` + event + `","session_id":"s","agent_id":"main","turn_id":0,"tool_name":"Bash","tool_call_id":"` + call + `"}`
+	}
+	inputs := []string{hook("TurnStarted", ""), hook("PreToolUse", "c1"), hook("PermissionRequest", "c1"), hook("PreToolUse", "c2"), hook("PermissionRequest", "c2"), hook("PermissionResult", "c1")}
+	if got := shows(kimiHeard(t, inputs...)); got != "permission turn 1" {
+		t.Errorf("with one answered: %s", got)
+	}
+	if got := shows(kimiHeard(t, append(inputs, hook("PermissionResult", "c2"))...)); got != "working turn 1" {
+		t.Errorf("with both answered: %s", got)
+	}
+}
+
 // The call of a question in the background ends at once, with the ID of a task
 // that TaskStarted then tells of. Neither hook waits for the other.
 func TestAQuestionThatKimiAsksInTheBackgroundShows(t *testing.T) {
