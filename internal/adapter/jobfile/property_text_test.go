@@ -72,39 +72,40 @@ func TestAnyTextInQuotesOrBelowABarIsReadWhole(t *testing.T) {
 }
 
 // "floe refuses `prompt: Fix issue #12` rather than lose the number, but it does take `# 12`
-// for a comment." A text on more than one line and one that begins with & or "! " lose some of it all
-// the same: TestFound... has those, so here are none.
+// for a comment", on the first line of a text or a later one.
 func TestAPlainTextIsWholeOrRefused(t *testing.T) {
 	t.Parallel()
-	comment := regexp.MustCompile(` #( |#|$)`)
-	read := 0
-	for seed := range uint64(6000) {
+	comment := regexp.MustCompile(`(^|[ \n]) *#( [^\n]*|#[^\n]*|\n|$)`)
+	read, wrapped := 0, 0
+	for seed := range uint64(12000) {
 		w := fileWriter{rand.New(rand.NewPCG(seed, 2))}
-		text := w.words(false)
-		if strings.HasPrefix(text, "! ") || strings.ContainsAny(text[:1], `&'"|>`) {
-			continue // the last four are no plain texts
+		text := w.words(seed%2 == 0)
+		if strings.ContainsAny(text[:1], `'"|>`) {
+			continue // no plain text
 		}
-		file, at := "job: a\nleader: b\ngoal: "+text+"\n", 0
+		file, at := "job: a\nleader: b\ngoal: "+strings.ReplaceAll(text, "\n", "\n ")+"\n", 0
 		if w.r.IntN(2) == 0 {
-			file, at = "job: a\nleader: b\ngoal: c\ndecisions:\n  - "+text+"\n  - d\n", 1
+			file, at = "job: a\nleader: b\ngoal: c\ndecisions:\n  - "+strings.ReplaceAll(text, "\n", "\n   ")+"\n  - d\n", 1
+		}
+		if w.r.IntN(4) == 0 {
+			file = strings.ReplaceAll(file, "\n", "\r\n")
 		}
 		spec, err := Read(strings.NewReader(file))
 		if err != nil {
 			continue
 		}
 		read++
-		got := append([]string{spec.Goal}, spec.Decisions...)[at]
-		// What follows the first " # " is a comment, whatever is in it.
-		want := text
-		if i := comment.FindStringIndex(text); i != nil {
-			want = strings.TrimSpace(text[:i[0]])
+		if strings.Contains(text, "\n") {
+			wrapped++
 		}
-		if got != want {
+		// A new line is a space or a new line, so only the words are compared.
+		got := strings.Fields(append([]string{spec.Goal}, spec.Decisions...)[at])
+		if want := strings.Fields(comment.ReplaceAllString(text, "\n")); !slices.Equal(got, want) {
 			t.Fatalf("seed %d: %q reads as %q", seed, file, got)
 		}
 	}
-	if read < 1000 {
-		t.Errorf("only %d of the texts were read at all", read)
+	if read < 2000 || wrapped < 100 {
+		t.Errorf("only %d of the texts were read at all, %d of them on several lines", read, wrapped)
 	}
 }
 

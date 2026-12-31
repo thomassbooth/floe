@@ -57,6 +57,42 @@ tasks:
 				{Name: "1.0", Agent: []string{"pi"}, After: []string{"api", "zebra"}, Prompt: "yes"},
 			},
 		}},
+		"comments": {`
+job: rows  # the job
+# leader: pi
+goal:
+  # in short
+  Keep empty
+  rows
+  # until #12
+leader: claude
+#check: make test
+decisions:
+  - Rows stay
+  #- Columns too
+  - "It is" #settled
+#frozen: [e2e]
+tasks:
+  export:
+    agent: claude
+    prompt: Keep the
+      rows
+    #check: make test
+  #import:
+    #agent: pi
+  docs:
+    agent: pi
+    prompt: |2
+        Write
+      #12 down
+  #  as it is
+`, domain.JobSpec{
+			Name: "rows", Goal: "Keep empty rows", Leader: []string{"claude"}, Decisions: []string{"Rows stay", "It is"},
+			Tasks: []domain.TaskSpec{
+				{Name: "export", Agent: []string{"claude"}, Prompt: "Keep the rows"},
+				{Name: "docs", Agent: []string{"pi"}, Prompt: "Write\n#12 down"},
+			},
+		}},
 		"criteria": {`
 job: a
 goal: b
@@ -182,7 +218,21 @@ func TestReadSaysWhereAndWhatIsWrong(t *testing.T) {
 		"half a retry":          {task + "    retry: 1.5\n", []string{`line 7: retry is "1.5"`}},
 		"long name":             {"job: " + strings.Repeat("a", 41) + "\ngoal: b\nleader: c\n", []string{"line 1: the name"}},
 		"lost to a comment":     {head + "leader: c\ncheck: Fix issue #12\n", []string{`line 4: check ends at the " #"`}},
-		"alias":                 {"job: &x a\ngoal: *x\nleader: c\n", []string{"line 2: goal uses a *"}},
+		"lost line of a prompt": {task + "      #12 and its comments\n", []string{"line 7: prompt loses this line"}},
+		"lost after a blank":    {task + "      f\n\n      # as it is\n      #12 too\n", []string{"line 10: prompt loses this line"}},
+		"lost in a wrapped one": {task + "      see #12 and\n", []string{`line 7: prompt ends at the " #"`}},
+		"lost line of a list":   {head + "leader: c\ndecisions:\n- Rows stay, see\n  #12\n- d\n", []string{"line 6: a decision loses this line"}},
+		"lost first words":      {"job: a\ngoal: #12 is fixed\n  in the export\nleader: c\n", []string{`line 2: goal ends at the " #"`}},
+		"lost first line":       {"job: a\ngoal:\n  #12 is fixed\n  in the export\nleader: c\n", []string{"line 3: goal loses this line"}},
+		"lost first of a list":  {head + "leader: c\ndecisions:\n  -\n    #12 is fixed\n    in the export\n", []string{"line 6: a decision loses this line"}},
+		"all of it lost":        {"job: a\ngoal:\n  #12 is fixed\nleader: c\n", []string{"line 3: goal loses this line"}},
+		"lost after a ? key":    {"job: a\n? goal\n: Fix issue #12\nleader: c\n", []string{`line 3: goal ends at the " #"`}},
+		"lost in braces":        {head + "leader: c\ncriteria: {d: {says: Fix issue #12\n}}\n", []string{`line 4: says ends at the " #"`}},
+		"lost below a bar":      {"job: a\ngoal: |\n\n    Fix\n    #11 and\n  #12\nleader: c\n", []string{"line 6: goal loses this line"}},
+		"anchor and alias":      {"job: &x a\ngoal: *x\nleader: c\n", []string{"line 1: job uses a *, & or !", "line 2: goal uses a *, & or !"}},
+		"anchor alone":          {"job: a\ngoal: &mut\nleader: c\n", []string{"line 2: goal uses a *, & or !"}},
+		"anchor in a list":      {head + "leader: c\ndecisions:\n  - &str is taken\n", []string{"line 5: a decision uses a *, & or !"}},
+		"exclamation mark":      {"job: a\ngoal: ! the API stays\nleader: c\n", []string{"line 2: goal uses a *, & or !"}},
 		"type":                  {"job: a\ngoal: !!binary aGk=\nleader: c\n", []string{"line 2: goal uses a *"}},
 		"key that is a list":    {head + "leader: c\n? [d]\n: e\n", []string{"line 4: the name of a field"}},
 		"open quote":            {"job: a\ngoal: 'b\nleader: c\n\n", []string{"line 2: a quote that opens here"}},

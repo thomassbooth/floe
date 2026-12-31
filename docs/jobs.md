@@ -912,8 +912,10 @@ are run by a shell, so there they work.
 ## Writing texts
 
 - Put a text that has `: ` or ` #` in it in quotes, or on lines of its own below `|`,
-  as in the first example. YAML takes what follows ` #` for a comment. floe refuses
-  `prompt: Fix issue #12` rather than lose the number, but it does take `# 12` for a comment.
+  as in the first example. YAML takes what follows ` #` for a comment, and all of a line that
+  starts with `#`. floe refuses `prompt: Fix issue #12` rather than lose the number, also if it
+  is wrapped just before the `#`, but it does take `# 12` for a comment. A setting that you take
+  out, as in `#check: make test`, is one too, if it is indented no further than the settings around it.
 - A field that is there needs a value. Leave out those you do not need.
 
 ## What is refused
@@ -926,5 +928,5 @@ line 7: the task "button" comes after "apo", which is no task in this file: corr
 ```
 
 Fields it does not know, a field or a task that is there twice, tasks that wait for each
-other, `decisions` that are no list of texts, `frozen` or `touches` without a worktree for the task or outside git, a `review` without a worktree for the task or outside git, YAML's anchors and types (`*name`, `!type`), more than one document and files over
+other, `decisions` that are no list of texts, `frozen` or `touches` without a worktree for the task or outside git, a `review` without a worktree for the task or outside git, YAML's anchors and types (`&name`, `*name`, `!type`) in place of a text, more than one document and files over
 1 MiB are all mistakes. If the YAML itself cannot be read, only the first is named.

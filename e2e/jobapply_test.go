@@ -244,6 +244,7 @@ func TestAJobFileThatCannotBeCarriedOutStartsNothing(t *testing.T) {
 		want []string
 	}{
 		"a mistake":        {strings.Replace(exportJob, "[api]", "[apo]", 1), []string{"job.yaml", `line 6: the task "button" comes after "apo"`}},
+		"a lost line":      {strings.Replace(exportJob, "prompt: Add the button", "prompt: Add the button, see issue\n      #12 and its comments", 1), []string{"job.yaml", "line 8: prompt loses this line"}},
 		"no program":       {strings.Replace(inTree, "api:\n    agent: WORKER", "api:\n    agent: no-such-agent", 1), []string{`the agent of the task "api"`, "no-such-agent"}},
 		"none that starts": {strings.Replace(inTree, "api:\n    agent: WORKER", "api:\n    agent: "+broken, 1), []string{`the task "api" could not start`}},
 		"no worktree":      {strings.Replace(inTree, "csv/button", "a..b", 1), []string{`no worktree for the task "button"`}},
