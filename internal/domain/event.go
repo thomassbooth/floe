@@ -105,6 +105,9 @@ type PromptFollowed struct {
 	Agent Agent
 	// Said is the last thing the agent said, once Over, if its harness tells.
 	Said string
+	// Unsure is set, once Over, if what the agent said may be about something else that it
+	// was asked, or began by itself. Said is empty then.
+	Unsure bool
 }
 
 // PassAnswer asks the client that told of a request to pass the answer on to the

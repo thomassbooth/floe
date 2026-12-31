@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
 	"testing"
 	"time"
@@ -20,6 +21,8 @@ var (
 type prompted struct {
 	*paneAgent
 	script *testClient
+	// text is what it asks, if not to fix it.
+	text string
 	// typed is when the prompt was typed.
 	typed   time.Time
 	told    domain.PromptFollowed
@@ -40,7 +43,7 @@ func promptable(t *testing.T) *prompted {
 func (p *prompted) prompt() {
 	p.h.t.Helper()
 	p.typed = p.h.clock.Now()
-	if r := result(p.h.t, p.script.c.Request(domain.PromptAgent{Pane: 1, Text: "fix it", Follow: true})); r.Err != nil || !r.PromptFollowed {
+	if r := result(p.h.t, p.script.c.Request(domain.PromptAgent{Pane: 1, Text: cmp.Or(p.text, "fix it"), Follow: true})); r.Err != nil || !r.PromptFollowed {
 		p.h.t.Fatalf("prompt: %+v", r)
 	}
 }
@@ -309,5 +312,150 @@ func TestAnAgentThatAnswersCannotAsk(t *testing.T) {
 	first.c.Close()
 	if err := ask(h.connect(), 2, 1); err != nil {
 		t.Errorf("once it has answered: %v", err)
+	}
+}
+
+// another is another script that prompts the same agent.
+func (p *prompted) another() *prompted {
+	p.markers += 1000
+	return &prompted{paneAgent: p.paneAgent, script: p.h.connect(), markers: p.markers + 1000}
+}
+
+// turn has the agent begin a turn, of which it hands on what it was asked, if anything.
+func (p *prompted) turn(said string, asked ...string) {
+	p.h.t.Helper()
+	what := []observed.Claim{observed.PromptTaken{}}
+	for _, text := range asked {
+		what = append(what, observed.Prompted{Text: text})
+	}
+	p.says(what...)
+	p.says(observed.TurnEnded{How: agent.Completed, Said: said})
+}
+
+func (p *prompted) wantAnswer(want string) {
+	p.h.t.Helper()
+	if got := p.followed(); !got.Over || got.Unsure || got.Said != want || got.Agent.State != domain.AgentIdle || got.Agent.Failed {
+		p.h.t.Fatalf("told %+v, want the answer %q", got, want)
+	}
+}
+
+// Prompts for an agent that is still starting are typed together once it reads them,
+// however far apart they came.
+func TestTwoWhoPromptAStartingAgentAreEachToldTheirAnswer(t *testing.T) {
+	t.Parallel()
+	first := promptable(t)
+	second := first.another()
+	first.h.host.setDeaf(1, true)
+	ask := func(p *prompted, text string) <-chan domain.Result {
+		return p.script.c.Request(domain.PromptAgent{Pane: 1, Text: text, Follow: true})
+	}
+	a := ask(first, "one")
+	first.h.clock.advance(5 * time.Second)
+	b := ask(second, "two")
+	first.h.host.setDeaf(1, false)
+	for _, reply := range []<-chan domain.Result{a, b} {
+		if r := result(t, reply); r.Err != nil || !r.PromptFollowed {
+			t.Fatalf("prompt: %+v", r)
+		}
+	}
+	first.turn("the first answer")
+	if got := second.followed(); got.Over {
+		t.Errorf("the second script was told %q before the agent began on its prompt", got.Said)
+	}
+	first.turn("the second answer")
+	first.wantAnswer("the first answer")
+	second.wantAnswer("the second answer")
+}
+
+func TestAnAnswerIsToTheQuestion(t *testing.T) {
+	t.Parallel()
+	for name, run := range map[string]func(*prompted){
+		"not what a subagent from before found": func(p *prompted) {
+			p.says(observed.PromptTaken{}, observed.ChildDescribed{Child: "a", Details: observed.Details{Background: true}})
+			p.child("a").says(observed.Began{})
+			p.says(completes)
+			p.h.clock.advance(time.Minute)
+			p.prompt()
+			p.turn("On port 8080.")
+			p.child("a").says(observed.Ended{Reason: agent.Finished})
+			p.turn("Two tests fail.")
+			p.wantAnswer("On port 8080.")
+		},
+		"not to what the user typed just before": func(p *prompted) {
+			p.prompt()
+			p.turn("Hello.", "hi there")
+			p.wantStarted("while its own is to come", true)
+			p.turn("On port 8080.", "fix it")
+			p.wantAnswer("On port 8080.")
+		},
+		"not to what was typed for nobody that waits": func(p *prompted) {
+			if r := result(p.h.t, p.script.c.Request(domain.PromptAgent{Pane: 1, Text: "tidy up"})); r.Err != nil {
+				p.h.t.Fatal(r.Err)
+			}
+			p.prompt()
+			p.turn("All tidy.")
+			p.wantStarted("while its own is to come", true)
+			p.turn("On port 8080.")
+			p.wantAnswer("On port 8080.")
+		},
+		"whatever goes wrong with the next": func(p *prompted) {
+			second := p.another()
+			p.prompt()
+			second.prompt()
+			p.says(observed.PromptTaken{})
+			p.send(domain.ObserveAgent{}, observed.TurnEnded{How: agent.Completed, Said: "On port 8080."}, observed.PromptTaken{}, fails)
+			p.wantAnswer("On port 8080.")
+			if got := second.followed(); !got.Over || !got.Agent.Failed {
+				p.h.t.Fatalf("whoever asked next was told %+v", got)
+			}
+		},
+		"put together with another": func(p *prompted) {
+			second := p.another()
+			second.text = "which user?"
+			p.prompt()
+			second.prompt()
+			p.turn("Port 8080, user floe.", "fix it\nwhich user?")
+			p.wantAnswer("Port 8080, user floe.")
+			second.wantAnswer("Port 8080, user floe.")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			run(promptable(t))
+		})
+	}
+}
+
+// What wakes an agent can have a text of its own, which looks like a prompt.
+func TestAWakeWithATextOfItsOwnLeavesNoSureAnswer(t *testing.T) {
+	t.Parallel()
+	p := promptable(t)
+	p.prompt()
+	p.says(observed.PromptTaken{}, observed.Prompted{Text: "fix it"}, observed.ChildDescribed{Child: "a", Details: observed.Details{Background: true}})
+	p.child("a").says(observed.Began{})
+	p.says(observed.TurnEnded{How: agent.Completed, Said: "A subagent looks into it."})
+	p.child("a").says(observed.Ended{Reason: agent.Finished})
+	p.turn("On port 8080.", "Subagent a is done.")
+	p.h.clock.advance(heldGrace)
+	p.wantOver("once it rests", false)
+	if !p.told.Unsure || p.told.Said != "" {
+		t.Errorf("told %+v, want that there is no telling", p.told)
+	}
+}
+
+func TestAnAnswerThatMayBeAnothersIsNotGiven(t *testing.T) {
+	t.Parallel()
+	p := promptable(t)
+	second := p.another()
+	second.text = "which user?"
+	p.prompt()
+	second.prompt()
+	p.turn("On port 8080.", "fix it")
+	p.h.clock.advance(heldGrace)
+	second.wantStarted("while its turn may be late", true)
+	p.h.clock.advance(startGrace)
+	second.wantOver("once it is not", false)
+	if !second.told.Unsure || second.told.Said != "" {
+		t.Errorf("told %+v, want that there is no telling", second.told)
 	}
 }

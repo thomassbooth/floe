@@ -24,6 +24,8 @@ type activityService struct {
 	drafted map[domain.PaneID]time.Time
 	// wrote is when anyone last typed text into each pane, or sent some.
 	wrote map[domain.PaneID]time.Time
+	// entered is told of each text that anyone but floe sends in a pane.
+	entered func(domain.PaneID)
 	// timer fires when the busy pane that printed longest ago may have gone quiet.
 	timer <-chan time.Time
 }
@@ -79,6 +81,9 @@ func (a *activityService) drafts(id domain.PaneID, state domain.AgentState, keys
 		enter := k.Matches(domain.Key{Code: domain.KeyEnter})
 		if k.Text != "" && !enter || drafted && enter {
 			a.wrote[id] = a.now()
+		}
+		if drafted && enter && a.entered != nil {
+			a.entered(id)
 		}
 		switch {
 		case enter:

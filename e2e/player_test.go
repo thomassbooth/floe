@@ -281,17 +281,19 @@ func (p *player) run(name string) playerReply {
 func (p *player) do(line string) {
 	what, rest, _ := strings.Cut(line, " ")
 	says := func(input string) { p.hook(playerRequest{Kind: p.kind, Input: input}) }
+	// As Claude Code does it, by which floe tells whose turn it is.
+	takes := func() { says(fmt.Sprintf(`{"hook_event_name":"UserPromptSubmit","prompt":%q}`, line)) }
 	switch what {
 	case "work":
-		says(`{"hook_event_name":"UserPromptSubmit","prompt":"count"}`)
+		takes()
 		p.draw("work")
 	case "ask":
-		says(`{"hook_event_name":"UserPromptSubmit","prompt":"rm"}`)
+		takes()
 		says(`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"rm1","tool_input":{"command":"rm -rf build"}}`)
 		p.draw("ask")
 		says(`{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}`)
 	case "fail":
-		says(`{"hook_event_name":"UserPromptSubmit","prompt":"count"}`)
+		takes()
 		p.draw("work")
 		p.draw("rest")
 		says(fmt.Sprintf(`{"hook_event_name":"StopFailure","error":"overloaded","last_assistant_message":%q}`, rest))

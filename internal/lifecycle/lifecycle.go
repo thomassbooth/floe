@@ -31,6 +31,7 @@ type Lifecycle struct {
 	announced map[agent.ID]*announcements
 	details   map[agent.ID]observed.Details
 	prompts   map[agent.ID]prompt
+	taken     map[agent.ID][]Taken
 	// horizon is the time before which nothing is remembered to judge news by.
 	horizon time.Time
 }
@@ -44,6 +45,7 @@ func New() *Lifecycle {
 		announced: make(map[agent.ID]*announcements),
 		details:   make(map[agent.ID]observed.Details),
 		prompts:   make(map[agent.ID]prompt),
+		taken:     make(map[agent.ID][]Taken),
 	}
 }
 
@@ -142,6 +144,7 @@ func (l *Lifecycle) forget(gone map[agent.ID]bool) {
 		delete(l.announced, id)
 		delete(l.details, id)
 		delete(l.prompts, id)
+		delete(l.taken, id)
 	}
 }
 
@@ -338,7 +341,9 @@ func (s *step) take(r *run, o observed.Observation) error {
 	case observed.NowIs:
 		return s.nowIs(r, o, what)
 	case observed.PromptTaken:
-		return s.begin(r, o, false)
+		err := s.begin(r, o, false)
+		s.took(r, Taken{At: o.At, Late: errors.Is(err, ErrLate)})
+		return err
 	case observed.Prompted:
 		return s.prompted(r, o, what)
 	case observed.TurnEnded:

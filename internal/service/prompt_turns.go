@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -17,131 +18,92 @@ type promptTurnService struct {
 	life    *lifecycle.Lifecycle
 	now     func() time.Time
 	after   func(time.Duration) <-chan time.Time
+	// logs are of all agents that had a turn, as what went on before a prompt is typed
+	// can tell what is about something else.
+	logs    map[agent.ID]*promptLog
 	prompts []*followedPrompt
 	timer   <-chan time.Time
 	timerAt time.Time
 }
 
 type followedPrompt struct {
+	*typedPrompt
 	client domain.ClientID
 	pane   domain.PaneID
 	agent  agent.ID
-	typed  time.Time
-	// during is the turn that went on when the prompt was typed, as far as is
-	// known, or zero. It may take the prompt in, or hold it up until it is over.
-	during agent.TurnID
-	// held is until when the prompt may yet start a turn of its own once that is
-	// over, or zero while it is not.
-	held time.Time
-	// turn is the one that has the prompt, once known, and over whether it ended.
-	turn agent.TurnID
-	over bool
-	// said is the last thing the agent said in that turn or, woken by what its
-	// subagents found, in one after it.
-	said string
 	// told is what the client was last told.
 	told domain.PromptFollowed
 }
 
-// heldGrace is how long an agent has to start on a prompt that waited for the end
-// of a turn, with its hook, before that turn must have taken it in.
-const heldGrace = 2 * time.Second
-
 func newPromptTurnService(server *domain.Server, clients *clientService, life *lifecycle.Lifecycle, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptTurnService {
-	return &promptTurnService{server: server, clients: clients, life: life, now: now, after: after}
+	return &promptTurnService{server: server, clients: clients, life: life, now: now, after: after, logs: make(map[agent.ID]*promptLog)}
 }
 
-func (s *promptTurnService) follow(client domain.ClientID, pane domain.PaneID, lead agent.ID, typed time.Time) {
-	p := &followedPrompt{client: client, pane: pane, agent: lead, typed: typed, told: domain.PromptFollowed{Pane: pane}}
-	if a, _ := s.life.Agent(lead); a.Execution.Turn.State == agent.Active {
-		p.during = agent.TurnID{Execution: a.Execution.ID, Number: a.Execution.Turn.Number}
+// typed notes what was typed into an agent, by whomever.
+func (s *promptTurnService) typed(lead agent.ID, p typedPrompt) *typedPrompt {
+	l := s.log(lead)
+	p.heard = s.life.LastTaken(lead)
+	l.typed = append(l.typed, &p)
+	return &p
+}
+
+func (s *promptTurnService) log(lead agent.ID) *promptLog {
+	if s.logs[lead] == nil {
+		l := &promptLog{children: make(map[agent.ID]*promptChild)}
+		if a, _ := s.life.Agent(lead); a.Execution.Turn.State == agent.Active {
+			l.turn(agent.TurnID{Execution: a.Execution.ID, Number: a.Execution.Turn.Number})
+		}
+		s.logs[lead] = l
 	}
-	s.prompts = append(s.prompts, p)
+	return s.logs[lead]
+}
+
+func (s *promptTurnService) follow(client domain.ClientID, pane domain.PaneID, lead agent.ID, p *typedPrompt) {
+	s.prompts = append(s.prompts, &followedPrompt{typedPrompt: p, client: client, pane: pane, agent: lead, told: domain.PromptFollowed{Pane: pane}})
 }
 
 func (s *promptTurnService) take(happened []lifecycle.Happening) {
 	for _, h := range happened {
-		for _, p := range s.prompts {
-			if h.Agent == p.agent {
-				p.take(h, s.now())
+		if h.Child == "" && s.life.Reports(h.Agent).Events {
+			s.log(h.Agent)
+		}
+		for lead, l := range s.logs {
+			if h.Agent == lead || h.Child != "" && s.below(h.Parent, lead, l) {
+				l.take(h, s.life.Details(h.Agent).Background, s.now())
 			}
 		}
 	}
 }
 
-func (p *followedPrompt) take(h lifecycle.Happening, now time.Time) {
-	before := h.At.Before(p.typed)
-	switch ev := h.Event.(type) {
-	case agent.TurnStarted:
-		switch {
-		case p.turn != agent.TurnID{}:
-		case before:
-			p.during, p.held = ev.Turn, time.Time{}
-		default:
-			p.turn, p.said = ev.Turn, ""
-		}
-	case agent.TurnCompleted:
-		p.ended(ev.Turn, h.Said, before, now)
-	// What was said before a turn was cut short is no answer.
-	case agent.TurnFailed:
-		p.ended(ev.Turn, "", before, now)
-	case agent.TurnInterrupted:
-		p.ended(ev.Turn, "", before, now)
-	case agent.TurnOver:
-		p.ended(ev.Turn, "", before, now)
-	}
-}
-
-func (p *followedPrompt) ended(turn agent.TurnID, said string, before bool, now time.Time) {
-	switch {
-	case turn == p.turn:
-		p.over = true
-	case p.turn != agent.TurnID{}:
-		if turn.Execution != p.turn.Execution || turn.Number < p.turn.Number {
-			return
-		}
-	case turn != p.during:
-		return
-	case before:
-		p.during = agent.TurnID{} // the prompt was typed after it
-		return
-	case p.held.IsZero():
-		p.held = now.Add(heldGrace)
-	}
-	if said != "" {
-		p.said = domain.CleanAnswer(said)
-	}
+// below reports whether a subagent of parent is one of lead's, at any depth.
+func (s *promptTurnService) below(parent, lead agent.ID, l *promptLog) bool {
+	return parent == lead || l.children[parent] != nil || slices.Contains(s.life.Children(lead), parent)
 }
 
 // refresh tells clients what became of their prompts, by what the windows show
 // now. What the turn left running counts as part of the work.
 func (s *promptTurnService) refresh() {
 	now := s.now()
+	for lead, l := range s.logs {
+		if len(l.typed) == 0 {
+			continue
+		}
+		l.match(s.life.Taken(lead), s.life.TellsPrompts(lead))
+	}
 	kept := s.prompts[:0]
 	for _, p := range s.prompts {
 		sess, ok := s.server.SessionForPane(p.pane)
 		if !ok {
 			continue // which the client hears as well
 		}
-		if !p.held.IsZero() && p.turn == (agent.TurnID{}) {
-			if now.Before(p.held) {
-				s.wake(p.held)
-			} else {
-				p.turn, p.over = p.during, true
-			}
-		}
 		w, _ := sess.WindowForPane(p.pane)
-		next := domain.PromptFollowed{
-			Pane:    p.pane,
-			Started: p.turn != agent.TurnID{} || p.during != agent.TurnID{},
-			Over:    !w.Agent.Active() || w.Agent.State == domain.AgentBlocked || w.Agent.State == domain.AgentQuiet || p.over && w.Agent.State == domain.AgentIdle,
+		out := s.logs[p.agent].outcome(p.typedPrompt, now)
+		if !out.at.IsZero() {
+			s.wake(out.at)
 		}
+		next := out.told(p.pane, w.Agent)
 		if next.Started != p.told.Started || next.Over {
 			p.told = next
-			next.Agent = w.Agent
-			if next.Over {
-				next.Said = p.said
-			}
 			s.clients.send(p.client, next)
 		}
 		if !next.Over {
@@ -150,6 +112,41 @@ func (s *promptTurnService) refresh() {
 	}
 	clear(s.prompts[len(kept):])
 	s.prompts = kept
+	for lead, l := range s.logs {
+		followed := func(t *typedPrompt) bool {
+			return slices.ContainsFunc(s.prompts, func(p *followedPrompt) bool { return p.typedPrompt == t })
+		}
+		l.tidy(followed, now)
+		if _, known := s.life.Agent(lead); !known && !slices.ContainsFunc(l.typed, followed) {
+			delete(s.logs, lead)
+		}
+	}
+}
+
+// told puts it as the client hears it, with what the window shows of the agent.
+func (o promptOutcome) told(pane domain.PaneID, shown domain.Agent) domain.PromptFollowed {
+	out := domain.PromptFollowed{Pane: pane, Started: o.started, Agent: shown}
+	stopped := !shown.Active() || shown.State == domain.AgentBlocked || shown.State == domain.AgentQuiet
+	switch {
+	case !o.over:
+		out.Over = stopped
+		return out
+	case o.last == nil:
+		out.Over, out.Unsure = stopped || shown.State == domain.AgentIdle, true
+		return out
+	}
+	// While only others' work goes on it waits for that too, unless the agent turns to it.
+	out.Over = stopped || o.later && !o.unsure || shown.State == domain.AgentIdle
+	out.Said = o.said
+	// Without a word of its answer, the screen may show another's.
+	out.Unsure = o.unsure || o.later && o.said == ""
+	if o.later || stopped && (o.last.completed || o.last.failed) {
+		// What the agent does now is no part of this.
+		out.Agent.State, out.Agent.Question = domain.AgentIdle, nil
+		out.Agent.Failed, out.Agent.Failure = o.last.failed, failureKinds[o.last.failure.Kind]
+		out.Agent.Message, out.Agent.Resets = o.last.failure.Why, o.last.failure.Resets
+	}
+	return out
 }
 
 func (s *promptTurnService) wake(at time.Time) {
