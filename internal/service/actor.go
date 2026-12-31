@@ -413,8 +413,7 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	case domain.SendMouse:
 		return s.input.sendMouse(sess, c.Window, c.Event)
 	case domain.Paste:
-		s.input.paste(sess, c.Text)
-		return nil
+		return s.input.paste(sess, c.Window, c.Text)
 	default:
 		changed, err := sess.Apply(cmd)
 		if changed {

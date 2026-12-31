@@ -1,26 +1,38 @@
 package ui
 
 import (
-	"errors"
+	"fmt"
+	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
 // farServer is the server of workbox as far as trips go: what it shows this
 // client, and what is on its way there and back. Its rules are those of
-// showWindow and attach in the service.
+// showWindow, attach, applyTo and removeSession in the service.
 type farServer struct {
 	windows  map[domain.SessionID][]domain.WindowID
 	focus    map[domain.SessionID]domain.WindowID
 	attached domain.SessionID
+	// typed has the windows that keys went to.
+	typed []domain.WindowID
 
-	asked   []domain.Command
-	layouts []domain.Snapshot
-	replies []tripAnswerMsg
+	asked   []farRequest
+	news    []domain.Event
+	replies []tea.Msg
 	fetched []readyMsg
+}
+
+// farRequest is a command with what the client hears of its result, if anything.
+type farRequest struct {
+	cmd   domain.Command
+	reply func(error) tea.Msg
 }
 
 func (s *farServer) layout(id domain.SessionID) domain.Snapshot {
@@ -34,31 +46,62 @@ func (s *farServer) layout(id domain.SessionID) domain.Snapshot {
 	return out
 }
 
-// publish takes the place of a layout of the same session that was not read yet.
+// tell takes the place of what was not read yet, as in the queues of the client.
+func (s *farServer) tell(ev domain.Event) {
+	key, _ := domain.Supersedes(ev)
+	s.news = slices.DeleteFunc(s.news, func(old domain.Event) bool { k, _ := domain.Supersedes(old); return k == key })
+	s.news = append(s.news, ev)
+}
+
 func (s *farServer) publish(id domain.SessionID) {
-	if s.attached != id {
-		return
+	if s.attached == id {
+		s.tell(domain.LayoutChanged{Snapshot: s.layout(id)})
 	}
-	s.layouts = slices.DeleteFunc(s.layouts, func(l domain.Snapshot) bool { return l.Session == id })
-	s.layouts = append(s.layouts, s.layout(id))
 }
 
 // serve does what this client asked first.
-func (s *farServer) serve() error {
-	cmd := s.asked[0]
+func (s *farServer) serve() {
+	r := s.asked[0]
 	s.asked = s.asked[1:]
+	if msg := r.reply(s.run(r.cmd)); msg != nil {
+		s.replies = append(s.replies, msg)
+	}
+}
+
+func (s *farServer) run(cmd domain.Command) error {
 	switch c := cmd.(type) {
 	case domain.SwitchSession:
+		if s.windows[c.ID] == nil {
+			return domain.ErrUnknownSession
+		}
 		s.attached = c.ID
 		s.publish(c.ID)
+	case domain.AttachSession:
+		id := domain.SessionID(slices.Index([]string{"", "work", "second"}, c.Name))
+		if s.windows[id] == nil {
+			return domain.ErrUnknownSession
+		}
+		s.attached = id
+		s.publish(id)
 	case domain.ShowWindow:
 		if !slices.Contains(s.windows[c.Session], c.Window) {
-			return errors.New("unknown window")
+			return domain.ErrUnknownWindow
 		}
 		changed := s.focus[c.Session] != c.Window || s.attached != c.Session
 		s.focus[c.Session], s.attached = c.Window, c.Session
 		if changed {
 			s.publish(c.Session)
+		}
+	case domain.SendKey:
+		switch {
+		case c.Session != 0 && c.Session != s.attached:
+			return domain.ErrOtherSession
+		case c.Window == 0:
+			s.typed = append(s.typed, s.focus[s.attached])
+		case !slices.Contains(s.windows[s.attached], c.Window):
+			return domain.ErrUnknownWindow
+		default:
+			s.typed = append(s.typed, c.Window)
 		}
 	}
 	return nil
@@ -66,23 +109,38 @@ func (s *farServer) serve() error {
 
 // others has someone else at workbox do something in the second session.
 func (s *farServer) others(does string) {
+	if s.windows[2] == nil {
+		return
+	}
 	switch does {
 	case "focus":
 		s.focus[2] = 4
 	case "close":
 		s.windows[2], s.focus[2] = []domain.WindowID{4}, 4
+	case "end":
+		delete(s.windows, 2)
+		s.tell(sessionsNamed("work"))
+		if s.attached == 2 {
+			s.attached = 1
+			s.publish(1)
+		}
 	}
 	s.publish(2)
 }
 
 type tripWorld struct {
-	f     *fleet
-	b     *fakeBackend
-	far   *farServer
-	trips []*trip
+	f   *fleet
+	b   *fakeBackend
+	far *farServer
 	// left are the steps that people can still take.
 	left []string
 	log  []string
+	// going is set from a click on window 3 until the user does something else, and
+	// held is how many keys they typed on the way since they first went there.
+	going bool
+	held  int
+	// meant has the windows that they typed for.
+	meant []domain.WindowID
 }
 
 func newTripWorld(t *testing.T, left []string) *tripWorld {
@@ -97,9 +155,12 @@ func newTripWorld(t *testing.T, left []string) *tripWorld {
 // requests overtake each other, and so do screens.
 func (w *tripWorld) steps() []string {
 	out := slices.Clone(w.left)
+	if w.f.m.trip == nil {
+		out = slices.DeleteFunc(out, func(s string) bool { return s == "type" })
+	}
 	slices.Sort(out)
 	out = slices.Compact(out)
-	for what, n := range map[string]int{"serve": len(w.far.asked), "layout": len(w.far.layouts), "answer": len(w.far.replies), "screens": len(w.far.fetched)} {
+	for what, n := range map[string]int{"serve": len(w.far.asked), "news": len(w.far.news), "answer": len(w.far.replies), "screens": len(w.far.fetched)} {
 		if n > 0 {
 			out = append(out, what)
 		}
@@ -108,29 +169,54 @@ func (w *tripWorld) steps() []string {
 	return out
 }
 
-// visit has the user look at the first session there and come back.
-func (w *tripWorld) visit() {
-	left := w.left
-	w.left = nil
-	for _, s := range []string{"go to work:1", "serve", "layout", "screens", "answer", "click here"} {
+func (w *tripWorld) play(names ...string) *tripWorld {
+	for _, s := range names {
 		w.step(s)
 	}
+	return w
+}
+
+// visit has the user look at the first session there and come back.
+func (w *tripWorld) visit() *tripWorld {
+	left := w.left
+	w.left = nil
+	w.play("go to work:1", "serve", "news", "screens", "answer", "click here")
 	w.log, w.left = nil, left
+	return w
 }
 
 func (w *tripWorld) quiet() bool {
-	return len(w.far.asked)+len(w.far.layouts)+len(w.far.replies)+len(w.far.fetched) == 0
+	return len(w.far.asked)+len(w.far.news)+len(w.far.replies)+len(w.far.fetched) == 0
 }
 
 func (w *tripWorld) view() *view { return w.f.m.views["workbox"] }
 
-// update notes the screens that the client begins to fetch.
+// update notes the screens that the client begins to fetch, and what it asks.
 func (w *tripWorld) update(isReady bool, does func()) {
 	v := w.view()
-	before := v.fetching
+	before, on := v.fetching, w.f.m.trip
+	w.b.applied, w.b.replies = nil, nil
 	does()
 	if v.fetching && (!before || isReady) {
 		w.far.fetched = append(w.far.fetched, readyMsg{link: w.b, of: *v.incoming})
+	}
+	for _, c := range w.b.applied {
+		_, typed := c.(domain.SendKey)
+		switch c.(type) {
+		case domain.ShowWindow, domain.SwitchSession, domain.AttachSession, domain.SendKey:
+		default:
+			continue
+		}
+		begun, ended := w.f.m.trip, on
+		w.far.asked = append(w.far.asked, farRequest{c, func(err error) tea.Msg {
+			switch {
+			case begun != nil:
+				return tripAnswerMsg{trip: begun, result: domain.Result{Err: err}}
+			case err == nil || ended == nil: // or the machine was on the screen, and nobody waits
+				return nil
+			}
+			return deliveredMsg{trip: ended, err: err, typed: typed}
+		}})
 	}
 }
 
@@ -140,15 +226,11 @@ func (w *tripWorld) step(name string) {
 		w.left = slices.Delete(w.left, i, i+1)
 	}
 	goes := func(session domain.SessionID, window domain.WindowID) {
-		w.b.applied = nil
-		w.update(false, func() { w.f.m.endTrip(); w.f.m.goTo(w.view(), session, window, name) })
-		for _, c := range w.b.applied {
-			switch c.(type) {
-			case domain.ShowWindow, domain.SwitchSession:
-				w.far.asked = append(w.far.asked, c)
-				w.trips = append(w.trips, w.f.m.trip)
-			}
+		if again := w.going && window == 3; !again || w.f.m.trip == nil {
+			w.held = 0
 		}
+		w.going = window == 3
+		w.update(false, func() { w.f.m.left = w.f.m.trip; w.f.m.endTrip(); w.f.m.goTo(w.view(), session, window, name) })
 	}
 	switch name {
 	case "go to second:3":
@@ -159,22 +241,28 @@ func (w *tripWorld) step(name string) {
 		goes(2, 0)
 	case "go to work:1":
 		goes(1, 1)
+	case "go to workbox":
+		w.going = false
+		w.update(false, func() { w.f.m.endTrip(); w.f.m.goToMachine(w.view()) })
 	case "click here":
+		w.going = false
 		w.update(false, func() { w.f.m.endTrip(); w.f.m.show(w.f.m.home()) })
+	case "type":
+		w.held++
+		w.meant = append(w.meant, w.f.m.trip.window)
+		w.update(false, func() { w.f.typed("y") })
 	case "other focus":
 		w.far.others("focus")
 	case "other close":
 		w.far.others("close")
+	case "other end":
+		w.far.others("end")
 	case "serve":
-		err := w.far.serve()
-		if w.trips[0] != nil { // or the machine was on the screen, and nobody waits
-			w.far.replies = append(w.far.replies, tripAnswerMsg{trip: w.trips[0], result: domain.Result{Err: err}})
-		}
-		w.trips = w.trips[1:]
-	case "layout":
-		s := w.far.layouts[0]
-		w.far.layouts = w.far.layouts[1:]
-		w.update(false, func() { w.f.from(w.b, domain.LayoutChanged{Snapshot: s}) })
+		w.far.serve()
+	case "news":
+		ev := w.far.news[0]
+		w.far.news = w.far.news[1:]
+		w.update(false, func() { w.f.from(w.b, ev) })
 	case "answer":
 		m := w.far.replies[0]
 		w.far.replies = w.far.replies[1:]
@@ -191,15 +279,25 @@ func (w *tripWorld) step(name string) {
 // its way any more.
 func (w *tripWorld) wrong() string {
 	v := w.view()
+	there := slices.Contains(w.far.windows[2], 3)
+	reached := min(len(w.far.typed), w.held)
 	switch {
-	case w.f.m.trip != nil && slices.Contains(w.log, "other close"):
-		return "the trip never ends, after its window closed"
-	case w.f.m.trip != nil && slices.Contains(w.log, "other focus"):
-		return "the trip never ends, after someone else moved the focus"
 	case w.f.m.trip != nil:
-		return "the trip never ends, with nobody else there"
+		return "the trip never ends"
 	case w.far.attached != 0 && v.link == v.backend && (v.layout.Session != w.far.attached || v.layout.Focused != w.far.focus[w.far.attached]):
 		return "the client has an old layout"
+	case slices.ContainsFunc(w.far.typed, func(id domain.WindowID) bool { return !slices.Contains(w.meant, id) }):
+		return "what was typed went to another window"
+	case !w.going:
+		return ""
+	case !there && !strings.Contains(w.f.m.notice, " is gone") && (w.f.m.view != v || reached < w.held):
+		return "floe does not say that the window is gone"
+	case there && w.f.m.view != v:
+		return "it did not arrive"
+	case there && reached < w.held:
+		return "what was typed is lost"
+	case reached < w.held && !strings.HasSuffix(w.f.m.notice, typedDropped):
+		return "floe does not say that what was typed was dropped"
 	}
 	return ""
 }
@@ -215,9 +313,7 @@ func surveyTrips(t *testing.T, visited bool, left []string, most int) (count map
 		if visited {
 			w.visit()
 		}
-		for _, s := range path {
-			w.step(s)
-		}
+		w.play(path...)
 		played++
 		if w.quiet() {
 			if kind := w.wrong(); kind != "" {
@@ -237,24 +333,49 @@ func surveyTrips(t *testing.T, visited bool, left []string, most int) (count map
 	return count, first, played
 }
 
-// Those in which a trip can hang are in found_trip_test.go.
 func TestTripsEndInAnyOrder(t *testing.T) {
 	t.Parallel()
-	for _, visited := range []bool{false, true} {
-		for _, left := range [][]string{
-			{"go to second:3"},
-			{"go to second:3", "click here"},
-			{"go to second:3", "go to work:1"},
-			{"go to second:3", "go to second"},
-			{"go to second", "other focus", "click here"},
-		} {
-			count, first, played := surveyTrips(t, visited, left, 14)
-			if played < 10 {
-				t.Errorf("%q: only %d histories", left, played)
+	const never, before = 1, 2 // whether the user has looked at the machine before
+	type steps struct {
+		visited int
+		left    []string
+	}
+	all := []steps{
+		{never | before, []string{"go to second:3"}},
+		{never | before, []string{"go to second:3", "click here"}},
+		{never | before, []string{"go to second:3", "go to work:1"}},
+		{never | before, []string{"go to second:3", "go to second"}},
+		{never | before, []string{"go to second", "other focus", "click here"}},
+		{never | before, []string{"go to second:3", "other end"}},
+		{never, []string{"go to second:3", "type", "other focus"}},
+		{never, []string{"go to second:3", "type", "other close"}},
+		{never, []string{"go to second:3", "type", "go to second:3"}},
+		{before, []string{"go to second:3", "click here", "other focus"}},
+		{before, []string{"go to second:3", "go to workbox", "other focus"}},
+	}
+	if os.Getenv("FLOE_LONG") != "" {
+		all = append(all,
+			steps{never | before, []string{"go to second:3", "type", "other end"}},
+			steps{never | before, []string{"go to second:3", "go to second:3", "other focus"}},
+			steps{never, []string{"go to second:3", "type", "go to second:3", "other close"}},
+			steps{before, []string{"go to second:3", "click here", "go to second:3", "other focus"}},
+		)
+	}
+	for _, tc := range all {
+		for _, visited := range []int{never, before} {
+			if tc.visited&visited == 0 {
+				continue
 			}
-			for kind, n := range count {
-				t.Errorf("been there %v, %q: %s in %d of %d histories, such as %s", visited, left, kind, n, played, strings.Join(first[kind], ", "))
-			}
+			t.Run(fmt.Sprintf("been there %v, %s", visited == before, strings.Join(tc.left, ", ")), func(t *testing.T) {
+				t.Parallel()
+				count, first, played := surveyTrips(t, visited == before, tc.left, 14)
+				if played < 10 {
+					t.Errorf("only %d histories", played)
+				}
+				for _, kind := range slices.Sorted(maps.Keys(count)) {
+					t.Errorf("%s in %d of %d histories, such as %s", kind, count[kind], played, strings.Join(first[kind], ", "))
+				}
+			})
 		}
 	}
 }

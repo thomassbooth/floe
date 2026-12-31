@@ -133,6 +133,11 @@ type machineState struct {
 	blurred bool
 	// trip is the way to another machine's window, or nil.
 	trip *trip
+	// left is the trip that the mouse button ended when it went down. The click
+	// can turn out to lead to the same place.
+	left *trip
+	// delivery is set while what was typed on a trip is sent on.
+	delivery *delivery
 	// search is under way while the prompt for an address is open.
 	search *search
 	// later has what an overlay started.
@@ -531,8 +536,19 @@ func (m *Model) takeEvent(msg eventMsg) tea.Cmd {
 	if v == nil {
 		return next // so that the connection can end
 	}
-	if v != m.view || msg.from != v.backend {
-		return tea.Batch(next, m.aside(v, msg.event, msg.from))
+	travelling := m.goingTo(v) && msg.from == v.link
+	if travelling {
+		m.trip.hears(msg.event)
 	}
-	return tea.Batch(next, m.event(msg.event))
+	_, layout := msg.event.(domain.LayoutChanged)
+	var cmd tea.Cmd
+	if v != m.view || msg.from != v.backend || travelling && layout {
+		cmd = m.aside(v, msg.event, msg.from)
+	} else {
+		cmd = m.event(msg.event)
+	}
+	if travelling && m.trip != nil {
+		cmd = tea.Batch(cmd, m.finishTrip())
+	}
+	return tea.Batch(next, cmd)
 }

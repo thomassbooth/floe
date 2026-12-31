@@ -278,11 +278,15 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case tripTimeMsg:
 		m.tripTimed(msg)
 
+	case deliveredMsg:
+		m.delivered(msg)
+
 	case tea.KeyPressMsg:
 		if m.trip != nil {
 			m.trip.held = append(m.trip.held, msg)
 			return m, nil
 		}
+		m.left = nil
 		if m.awaitsMatch(msg) {
 			return m, nil
 		}
@@ -430,6 +434,9 @@ func (m *Model) event(ev domain.Event) tea.Cmd {
 	switch ev := ev.(type) {
 	case domain.LayoutChanged:
 		m.turnedFrom = 0
+		if m.view.link == m.backend {
+			m.view.joining = joining{} // older, if it is still on its way
+		}
 		anim := m.setLayout(ev.Snapshot)
 		m.dropStale()
 		return anim
@@ -490,14 +497,20 @@ func (m *Model) handleKey(k domain.Key) tea.Cmd {
 }
 
 func (m *Model) apply(cmd domain.Command) {
+	d := m.delivery
 	// Unsent keys must not scroll a window back down either.
-	if cmd == nil || !m.backend.Connected() {
+	if cmd == nil || d == nil && !m.backend.Connected() {
 		return
 	}
 	if w, ok := m.snap.FocusedWindow(); ok && m.takesFocusFrom(w, cmd) {
 		m.turnFrom(w)
+		m.delivery = nil // the rest is for the window that gets the focus
 	}
-	m.backend.Apply(cmd)
+	if d != nil {
+		d.send(cmd)
+	} else {
+		m.backend.Apply(cmd)
+	}
 	m.unscrollOnInput(cmd)
 	switch cmd.(type) {
 	case domain.SendKey, domain.Paste:

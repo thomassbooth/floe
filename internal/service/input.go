@@ -46,11 +46,19 @@ func (i *inputService) sendMouse(sess *domain.Session, id domain.WindowID, ev do
 	return fmt.Errorf("send mouse to window %d: %w", id, domain.ErrUnknownWindow)
 }
 
-func (i *inputService) paste(sess *domain.Session, text string) {
-	if w, ok := sess.Focused(); ok {
+// paste pastes into the focused window's pane when id is zero.
+func (i *inputService) paste(sess *domain.Session, id domain.WindowID, text string) error {
+	w, ok := sess.Focused()
+	if id != 0 {
+		if w, ok = sess.Window(id); !ok {
+			return fmt.Errorf("paste into window %d: %w", id, domain.ErrUnknownWindow)
+		}
+	}
+	if ok {
 		i.activity.drafts(w.Pane, w.Agent.State, domain.Key{Text: text})
 		i.host.Paste(w.Pane, text)
 	}
+	return nil
 }
 
 // sendKeys types into the focused window's pane when id is zero, minimized

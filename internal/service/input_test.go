@@ -7,22 +7,25 @@ import (
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
-func TestServiceSendsKeysToAChosenWindow(t *testing.T) {
+func TestServiceSendsKeysAndPastesToAChosenWindow(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
 	c.apply(domain.SplitWindow{Dir: domain.Right}) // window 2 focused
 	c.layoutUntil(windows(2))
 	c.apply(domain.SendKey{Key: domain.Key{Code: domain.KeyUp}, Window: 1})
+	c.apply(domain.Paste{Text: "hello", Window: 1})
 
 	eventually(t, func() bool {
 		h.host.mu.Lock()
 		defer h.host.mu.Unlock()
-		return len(h.host.keys[1]) == 1
+		return len(h.host.keys[1]) == 1 && len(h.host.pastes[1]) == 1
 	})
-	c.apply(domain.SendKey{Key: domain.Key{Code: 'x'}, Window: 99})
-	if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
-		t.Fatalf("got %v", failed.Err)
+	for _, cmd := range []domain.Command{domain.SendKey{Key: domain.Key{Code: 'x'}, Window: 99}, domain.Paste{Text: "x", Window: 99}} {
+		c.apply(cmd)
+		if failed := c.failure(); !errors.Is(failed.Err, domain.ErrUnknownWindow) {
+			t.Fatalf("%T: got %v", cmd, failed.Err)
+		}
 	}
 }
 

@@ -117,6 +117,7 @@ func (m *Model) show(v *view) tea.Cmd {
 	m.keys.Reset()
 	m.cancelOverlay()
 	m.tellAside(m.backend)
+	m.delivery = nil // the rest is for what shows now
 	m.view, m.turnedAt = v, m.now()
 	return m.settle()
 }
@@ -268,8 +269,9 @@ func (m *Model) ready(msg readyMsg) tea.Cmd {
 func (m *Model) aside(v *view, ev domain.Event, from Backend) tea.Cmd {
 	switch ev := ev.(type) {
 	case domain.LayoutChanged:
-		// On the way there, nothing may show before the target does.
-		if from != v.backend || m.goingTo(v) && (v.incoming != nil || m.trip.shownBy(ev.Snapshot)) {
+		// On the way there, nothing may show before the target does. And while the
+		// screens of an older layout are fetched, that one is still to be adopted.
+		if from == v.link && (from != v.backend || v.incoming != nil || m.goingTo(v) && m.trip.leadsTo(ev.Snapshot)) {
 			return v.arrived(ev.Snapshot)
 		}
 		v.layout = ev.Snapshot
