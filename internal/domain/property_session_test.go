@@ -351,33 +351,18 @@ func TestClosingASplitPutsTheOthersBack(t *testing.T) {
 		w, last := beforeLast(steps)
 		cur, ok := w.s.Focused()
 		before, elsewhere := w.s.Snapshot(), inOtherAreas(w.s)
-		dir := []Direction{Right, Down}[last.M%2]
 		if !ok || cur.Pinned { // a pinned one keeps the size it has
 			return ""
 		}
-		if _, _, fits := split(byID(before)[cur.ID].Frame, dir); !fits {
-			return ""
-		}
-		if w.s.spots[cur.ID].in(before.Area) != byID(before)[cur.ID].Frame {
-			return "" // TestFoundASplitInASmallTerminalIsNotUndone has this one.
-		}
 		w.do(last)
 		opened, _ := w.s.Focused()
-		f, _ := w.s.frame(opened.ID)
-		for _, o := range before.Windows {
-			// TestFoundAFloatingWindowKeepsASplitFromBeingUndone has these.
-			at := w.s.spots[o.ID].in(before.Area)
-			beside := meets(at.Right(), f.X) && span(at.Y, at.Bottom(), f.Y, f.Bottom()) > 1
-			if dir == Down {
-				beside = meets(at.Bottom(), f.Y) && span(at.X, at.Right(), f.X, f.Right()) > 1
-			}
-			if o.ID != cur.ID && before.Shows(o) && beside {
-				return ""
-			}
-		}
+		// The terminal can have another size by then.
+		size := sessAreas[last.N%len(sessAreas)]
+		w.s.SetArea(Rect{W: size.W, H: size.H})
 		if err := w.s.CloseWindow(opened.ID); err != nil {
 			return err.Error()
 		}
+		w.s.SetArea(before.Area)
 		after := w.s.Snapshot()
 		if after.Focused != cur.ID {
 			return fmt.Sprintf("focus went from %d to %d", cur.ID, after.Focused)
@@ -485,6 +470,31 @@ func TestAWindowThatOpensHidesNoOther(t *testing.T) {
 	}
 	checkSess(t, 3000, 10, []string{"new", "openon", "back"}, broken)
 	checkSess(t, 5000, 10, []string{"topage"}, broken)
+}
+
+func TestASplitWithNoRoomHidesNoWindow(t *testing.T) {
+	t.Parallel()
+	checkSess(t, 5000, 12, []string{"split"}, func(steps []sessStep) string {
+		w, last := beforeLast(steps)
+		before := w.s.Snapshot()
+		cur, ok := w.s.Focused()
+		if _, _, fits := split(byID(before)[cur.ID].Frame, []Direction{Right, Down}[last.M%2]); !ok || fits {
+			return ""
+		}
+		w.do(last)
+		after := w.s.Snapshot()
+		opened, _ := after.FocusedWindow()
+		for _, o := range before.Windows {
+			switch now := byID(after)[o.ID]; {
+			case now.Frame != o.Frame:
+				return fmt.Sprintf("window %d went from %v to %v", o.ID, o.Frame, now.Frame)
+			case !before.Shows(o):
+			case opened.Frame.covers(o.Frame), w.s.floats(o.ID) && o.Frame.covers(opened.Frame):
+				return fmt.Sprintf("window %d is at %v and the new one at %v in %v", o.ID, o.Frame, opened.Frame, after.Area)
+			}
+		}
+		return ""
+	})
 }
 
 func TestAWindowOpenedBehindChangesNothingOnScreen(t *testing.T) {

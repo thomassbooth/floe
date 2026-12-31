@@ -25,6 +25,42 @@ func (e Edge) in(size int) int {
 	return (2*e.At*max(size-1, 0) + last) / (2 * last) // rounded to the nearest
 }
 
+// compare orders edges by where they are in an area of any size.
+func (e Edge) compare(o Edge) int { return e.At*max(o.Of-1, 1) - o.At*max(e.Of-1, 1) }
+
+// linesUp reports whether two edges are at the same cell, in an area of size cells and
+// also where they were put. In a smaller area edges that are apart can round to one cell.
+func linesUp(a, b Edge, size int) bool {
+	of := min(a.Of, b.Of)
+	return a.in(of) == b.in(of) && a.in(size) == b.in(size)
+}
+
+// meets is linesUp for the last edge of one window and the first of the next, which share
+// the border there. Windows laid out before borders were shared lie side by side instead,
+// and count as well.
+func meets(end, start Edge, size int) bool {
+	near := func(size int) bool {
+		apart := start.in(size) - end.in(size)
+		return apart == 0 || apart == 1
+	}
+	return near(min(end.Of, start.Of)) && near(size)
+}
+
+// grow extends s across gone, which has it on side.
+func (s Spot) grow(gone Spot, side Direction) Spot {
+	switch side {
+	case Left:
+		s.Right = gone.Right
+	case Right:
+		s.Left = gone.Left
+	case Up:
+		s.Bottom = gone.Bottom
+	case Down:
+		s.Top = gone.Top
+	}
+	return s
+}
+
 // spotAt returns the spot for r in area. An edge where one of from has its
 // own takes that one, so an edge nobody moved keeps where it came from.
 func spotAt(r, area Rect, from ...Spot) Spot {

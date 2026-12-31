@@ -60,25 +60,6 @@ func split(r Rect, dir Direction) (keep, open Rect, ok bool) {
 	return a, b, true
 }
 
-// grow extends r across gone, which shares one of r's edges.
-func grow(r, gone Rect) Rect {
-	switch {
-	case meets(gone.Right(), r.X):
-		return Rect{X: gone.X, Y: r.Y, W: r.Right() - gone.X, H: r.H}
-	case meets(r.Right(), gone.X):
-		return Rect{X: r.X, Y: r.Y, W: gone.Right() - r.X, H: r.H}
-	case meets(gone.Bottom(), r.Y):
-		return Rect{X: r.X, Y: gone.Y, W: r.W, H: r.Bottom() - gone.Y}
-	default:
-		return Rect{X: r.X, Y: r.Y, W: r.W, H: gone.Bottom() - r.Y}
-	}
-}
-
-// meets reports whether a frame that ends before end and one that starts at
-// start share the border between them. Frames laid out before borders were
-// shared lie side by side instead, and count as well.
-func meets(end, start int) bool { return end-start == 1 || end == start }
-
 // centerDistance is in doubled cells so no rounding is needed.
 func centerDistance(a, b Rect) int {
 	dx := (2*a.X + a.W) - (2*b.X + b.W)

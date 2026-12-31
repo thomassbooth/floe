@@ -93,6 +93,35 @@ func twoWindows(t *testing.T) *term {
 	return tm
 }
 
+func TestASplitWithNoRoomLeavesTheOldWindowInSight(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 30)
+	tm.waitFor(" 1 sh ")
+	for _, title := range []string{" 2 sh ", " 3 sh ", " 4 sh ", " 5 sh "} {
+		tm.prefix("|")
+		tm.waitFor(title)
+	}
+	if s := tm.screen(); !strings.Contains(s, " 4 sh ") {
+		t.Errorf("window 5 is all over window 4, which it should be offset from:\n%s", s)
+	}
+}
+
+func TestClosingASplitUnderAFloatingWindowUndoesIt(t *testing.T) {
+	t.Parallel()
+	tm := twoWindows(t)
+	tm.prefix("c")
+	tm.waitFor(" 3 sh ")
+	tm.click(90, 3)
+	tm.waitUntil("window 2 to have focus", func(string) bool { return tm.hasFocus(2) })
+	tm.prefix("|")
+	tm.waitFor(" 4 sh ")
+	tm.waitCell(75, 0, "┬")
+	tm.prefix("x")
+	tm.waitUntil("window 2 to have its half back", func(s string) bool {
+		return !strings.Contains(s, " 4 sh ") && tm.cell(99, 28) == "╯" && tm.cell(75, 28) == "─"
+	})
+}
+
 func TestShrinkingTheTerminalAndBackLeavesWindowsWhereTheyWere(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)

@@ -125,7 +125,8 @@ func (s *Session) OpenWindow(title string, from WindowID, dir Direction, pane Pa
 	f := was.in(s.area)
 	keep, open, ok := split(f, dir)
 	if !ok {
-		return s.add(title, pane, cur.Page, Rect{X: f.X + 2, Y: f.Y + 1, W: f.W, H: f.H}), nil
+		shown, _ := s.frame(cur.ID)
+		return s.add(title, pane, cur.Page, s.offset(shown, cur.Page)), nil
 	}
 	s.put(cur.ID, keep, was)
 	delete(s.restore, cur.ID)
@@ -167,6 +168,41 @@ func (s *Session) stepPast(frame Rect, page PageID) Rect {
 	return frame
 }
 
+// offset returns a place for a window that opens beside one at frame, a little down and
+// right of it or else up and left, where it hides no window of the page and none hides it.
+// At the right and bottom of the screen it is smaller rather than pushed back.
+func (s *Session) offset(frame Rect, page PageID) Rect {
+	step := func(n int) Rect {
+		x, y := frame.X+2*n, frame.Y+n
+		return fit(Rect{X: x, Y: y, W: min(frame.W, s.area.Right()-x), H: min(frame.H, s.area.Bottom()-y)}, s.area)
+	}
+	for _, way := range []int{1, -1} {
+		for n := range max(s.area.W, s.area.H) {
+			at := step(way * (n + 1))
+			// Windows that line up with it, now or in a terminal of another size, would
+			// take its space when it closes.
+			if heirs, _ := s.heirs(spotAt(at, s.area), page, Size{}); heirs == nil && !s.hides(at, page) {
+				return at
+			}
+		}
+	}
+	return step(1) // every place hides one, as in a very small terminal
+}
+
+// hides reports whether a new window at frame would cover all of another one of the
+// page, or a pinned one all of it.
+func (s *Session) hides(frame Rect, page PageID) bool {
+	for id, w := range s.windows {
+		if w.Page != page {
+			continue
+		}
+		if f, _ := s.frame(id); frame.covers(f) || s.floats(id) && f.covers(frame) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Session) canOpen(pane PaneID) error {
 	if s.ending {
 		return ErrSessionEnding
@@ -177,13 +213,15 @@ func (s *Session) canOpen(pane PaneID) error {
 	return nil
 }
 
+// add keeps frame as it is, even if it is too small to show in this area, so that a
+// split has the same edges on both sides.
 func (s *Session) add(title string, pane PaneID, page PageID, frame Rect, from ...Spot) Window {
 	s.lastWindow++
 	w := &Window{ID: s.lastWindow, Pane: pane, Title: title, Page: page}
 	s.windows[w.ID] = w
 	s.panes[w.Pane] = w.ID
 	s.stack.Add(w.ID)
-	s.put(w.ID, fit(frame, s.area), from...)
+	s.put(w.ID, frame, from...)
 	s.touch(w.ID)
 	s.page = page
 	s.lastPage = max(s.lastPage, page)
@@ -208,8 +246,8 @@ func (s *Session) occupied(frame Rect, page PageID) bool {
 }
 
 // CloseWindow removes a window. Neighbors lining up with it exactly take its
-// space, undoing the split. Focus returns to the previous window. If it was the
-// last of the current page, that is one on another page.
+// space, undoing the split, whatever other windows are there. Focus returns to the
+// previous window. If it was the last of the current page, that is one on another page.
 func (s *Session) CloseWindow(id WindowID) error {
 	w, ok := s.windows[id]
 	if !ok {
@@ -232,82 +270,89 @@ func (s *Session) CloseWindow(id WindowID) error {
 	return nil
 }
 
-// absorb gives gone's space to the windows of its page that exactly tile one of
-// its sides, preferring the side with the most recently focused window.
-func (s *Session) absorb(was Spot, page PageID) {
-	gone := was.in(s.area)
-	var best []WindowID
-	bestRank := -1
-	for _, side := range []Direction{Left, Right, Up, Down} {
-		group, ok := s.coveringSide(gone, side, page)
-		if !ok {
-			continue
-		}
-		rank := len(s.history)
-		for _, id := range group {
-			rank = min(rank, s.recency(id))
-		}
-		if bestRank < 0 || rank < bestRank {
-			best, bestRank = group, rank
-		}
-	}
-	for _, id := range best {
-		own := s.spots[id]
-		s.put(id, grow(own.in(s.area), gone), own, was)
+// absorb gives gone's space to its heirs.
+func (s *Session) absorb(gone Spot, page PageID) {
+	ids, side := s.heirs(gone, page, s.area.Size())
+	for _, id := range ids {
+		s.spots[id] = s.spots[id].grow(gone, side)
 		delete(s.restore, id)
 	}
 }
 
+// heirs returns the windows of a page that exactly tile one of the sides of gone, and
+// that side, preferring the one with the most recently focused window. They line up in an
+// area of size, or with the zero Size in one of any size.
+func (s *Session) heirs(gone Spot, page PageID, size Size) (best []WindowID, at Direction) {
+	var bestRank int
+	for _, side := range []Direction{Left, Right, Up, Down} {
+		group, rank := s.coveringSide(gone, side, page, size)
+		if group != nil && (best == nil || rank < bestRank) {
+			best, bestRank, at = group, rank, side
+		}
+	}
+	return best, at
+}
+
 // coveringSide returns the windows of a page touching side of gone whose spans tile
-// that side exactly.
-func (s *Session) coveringSide(gone Rect, side Direction, page PageID) ([]WindowID, bool) {
+// that side exactly. Others that touch it, such as one that floats over the split, do
+// not count. If several sets tile it, it is the one with the window used last, whose
+// recency is the rank. Without any, ids is nil.
+func (s *Session) coveringSide(gone Spot, side Direction, page PageID, size Size) (ids []WindowID, rank int) {
+	along := func(p Spot) (start, end Edge) { return p.Top, p.Bottom }
+	across, length := size.W, size.H
+	if side.Axis() == AxisY {
+		along = func(p Spot) (start, end Edge) { return p.Left, p.Right }
+		across, length = size.H, size.W
+	}
 	type span struct {
 		id         WindowID
-		start, end int
+		start, end Edge
+		// ids are the best windows found to tile the side from start on, if any.
+		ids  []WindowID
+		rank int
 	}
 	var spans []span
 	for _, id := range s.visible(page) {
 		if s.windows[id].Pinned {
 			continue // it was placed by hand, so it keeps its size
 		}
-		f := s.spots[id].in(s.area)
+		p := s.spots[id]
 		var touches bool
-		var sp span
 		switch side {
 		case Left:
-			touches, sp = meets(f.Right(), gone.X), span{id, f.Y, f.Bottom()}
+			touches = meets(p.Right, gone.Left, across)
 		case Right:
-			touches, sp = meets(gone.Right(), f.X), span{id, f.Y, f.Bottom()}
+			touches = meets(gone.Right, p.Left, across)
 		case Up:
-			touches, sp = meets(f.Bottom(), gone.Y), span{id, f.X, f.Right()}
+			touches = meets(p.Bottom, gone.Top, across)
 		case Down:
-			touches, sp = meets(gone.Bottom(), f.Y), span{id, f.X, f.Right()}
+			touches = meets(gone.Bottom, p.Top, across)
 		}
 		if touches {
-			spans = append(spans, sp)
+			start, end := along(p)
+			spans = append(spans, span{id: id, start: start, end: end})
 		}
 	}
-	lo, hi := gone.Y, gone.Bottom()
-	if side.Axis() == AxisY {
-		lo, hi = gone.X, gone.Right()
-	}
-	slices.SortFunc(spans, func(a, b span) int { return a.start - b.start })
-	var ids []WindowID
-	at := lo
-	for _, sp := range spans {
-		if sp.end <= lo+1 || sp.start >= hi-1 {
-			continue // touches the line but beside the closed window
+	slices.SortStableFunc(spans, func(a, b span) int { return a.start.compare(b.start) })
+	lo, hi := along(gone)
+	var best span
+	for i := len(spans) - 1; i >= 0; i-- {
+		sp := &spans[i]
+		if linesUp(sp.end, hi, length) {
+			sp.ids, sp.rank = []WindowID{sp.id}, s.recency(sp.id)
 		}
-		// The first starts where the closed window did, and each next one at
-		// the border the one before it ends at, or after it.
-		first := len(ids) == 0
-		if first && sp.start != lo || !first && !meets(at, sp.start) || sp.end > hi {
-			return nil, false
+		// Each next one starts at the border the one before it ends at, or after it.
+		for _, next := range spans[i+1:] {
+			rank := min(s.recency(sp.id), next.rank)
+			if next.ids != nil && meets(sp.end, next.start, length) && (sp.ids == nil || rank < sp.rank) {
+				sp.ids, sp.rank = append([]WindowID{sp.id}, next.ids...), rank
+			}
 		}
-		ids = append(ids, sp.id)
-		at = sp.end
+		if linesUp(sp.start, lo, length) && sp.ids != nil && (best.ids == nil || sp.rank < best.rank) {
+			best = *sp
+		}
 	}
-	return ids, at == hi && len(ids) > 0
+	return best.ids, best.rank
 }
 
 // Window returns a window by ID.
