@@ -1,6 +1,6 @@
 // Package drive runs a real floe in a terminal that nobody sees, apart from the
-// user's own floe, and reads its screen. The end-to-end tests use it. It is not
-// part of floe.
+// user's own floe, and reads its screen. The end-to-end tests use it, and the
+// command in cmd. It is not part of floe.
 package drive
 
 import (
@@ -90,6 +90,8 @@ type Terminal struct {
 	clipboard     string
 	notifications []string
 	tap           func([]byte)
+	// printed is when floe last printed something.
+	printed time.Time
 	// frame is the part of one that has come so far. See show.
 	frame []byte
 }
@@ -143,6 +145,7 @@ func Start(o Options) (*Terminal, error) {
 				if t.tap != nil {
 					t.tap(buf[:n])
 				}
+				t.printed = time.Now()
 				t.show(buf[:n])
 				t.mu.Unlock()
 			}
@@ -285,5 +288,23 @@ func (t *Terminal) WaitUntil(limit time.Duration, ok func(screen string) bool) (
 			return s, false
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Settle waits until floe has printed nothing for as long as quiet, counted from now
+// at the earliest, but no longer than limit.
+func (t *Terminal) Settle(quiet, limit time.Duration) {
+	began := time.Now()
+	for {
+		t.mu.Lock()
+		last := t.printed
+		t.mu.Unlock()
+		if last.Before(began) {
+			last = began
+		}
+		if time.Since(last) >= quiet || time.Since(began) >= limit {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

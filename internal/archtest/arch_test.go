@@ -59,7 +59,8 @@ var rules = map[string]struct {
 	"internal/adapter/jobfile":  {project: []string{"internal/domain"}, thirdParty: true},
 	"internal/adapter/profile":  {project: []string{"internal/stage"}},
 	"cmd/floe":                  {project: []string{"internal/adapter/check", "internal/adapter/cli", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/adapter/worktree", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
-	"internal/drive":            {project: []string{"internal/adapter/socket"}, thirdParty: true},
+	"internal/drive":            {project: []string{"internal/adapter/socket", "internal/domain"}, thirdParty: true},
+	"internal/drive/cmd":        {project: []string{"internal/domain", "internal/drive", "internal/script"}},
 	"internal/archtest":         {},
 	"internal/licenses":         {},
 }
