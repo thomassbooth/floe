@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"charm.land/cvt"
 )
 
 func hereName() string {
@@ -298,9 +300,8 @@ func TestSSHAsksOnlyWhenTheUserSelectsTheMachine(t *testing.T) {
 	if x, _ := tm.find("left-2"); x > 50 {
 		t.Error("the click did not reach floe")
 	}
-	tm.mu.Lock()
-	alt := tm.emu.IsAltScreen()
-	tm.mu.Unlock()
+	var alt bool
+	tm.Look(func(emu *cvt.Emulator) { alt = emu.IsAltScreen() })
 	if !alt {
 		t.Error("floe is not on the alternate screen")
 	}
@@ -567,7 +568,7 @@ func TestSavedMachinesConnectWithoutHoldingUpTheStart(t *testing.T) {
 	tm.row("workbox", "connected")
 	tm.send("\x1b")
 	tm.waitBar("  1   1  ")
-	if err := syscall.Kill(tm.cmd.Process.Pid, syscall.SIGKILL); err != nil {
+	if err := syscall.Kill(tm.Process().Pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
 	tm.waitExit()
@@ -687,7 +688,7 @@ func TestClosingTheTerminalWhileSSHAsksEndsFloe(t *testing.T) {
 		tm.row("buildbox", "connected")
 		tm.send("j\r")
 		tm.waitFor("password: ")
-		if err := syscall.Kill(tm.cmd.Process.Pid, sig); err != nil {
+		if err := syscall.Kill(tm.Process().Pid, sig); err != nil {
 			t.Fatal(err)
 		}
 		tm.waitExit()

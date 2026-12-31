@@ -103,13 +103,13 @@ func TestAFarServersWindowsKeepMoving(t *testing.T) {
 	const updates = 40
 	var seen atomic.Int64
 	done := make(chan struct{})
-	far.tapOutput(func(out []byte) {
+	far.Tap(func(out []byte) {
 		n := int64(bytes.Count(out, []byte(frameStart)))
 		if was := seen.Add(n) - n; was < updates && was+n >= updates {
 			close(done)
 		}
 	})
-	defer far.tapOutput(nil)
+	defer far.Tap(nil)
 	select {
 	case <-done: // in about a second
 	case <-time.After(6 * time.Second):

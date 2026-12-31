@@ -157,6 +157,14 @@ flowchart TB
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
+## Trying floe
+
+`internal/drive` runs a real floe in a pseudo-terminal, reads its screen through a
+terminal emulator and stops its server. It gives floe settings, sessions and a
+socket of its own and drops the `FLOE` variables, which would lead to the user's
+server. The end-to-end tests wrap it in helpers that fail a test, so there is one
+way to start a floe under trial. Floe does not import it.
+
 ## The licenses of libraries
 
 Releases hold `THIRD_PARTY_LICENSES`, with the license texts and notices of Go and

@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/drive"
 )
 
 // farMachine plays another machine: what the fake ssh runs there has a home,
@@ -206,7 +208,7 @@ func (m *farMachine) signal(sig syscall.Signal) {
 func (m *farMachine) noSSHLeft() {
 	m.t.Helper()
 	for _, pid := range m.pids() {
-		if !waitEnded(pid, 5*time.Second) {
+		if !drive.WaitEnded(pid, 5*time.Second) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 			m.t.Errorf("ssh, process %d, was left running", pid)
 		}
@@ -386,7 +388,7 @@ func TestSSHEndsHoweverFloeDoes(t *testing.T) {
 			m := newFarMachine(t, binary)
 			tm := m.open(options{})
 			tm.waitPrompts(1)
-			if err := syscall.Kill(tm.cmd.Process.Pid, sig); err != nil {
+			if err := syscall.Kill(tm.Process().Pid, sig); err != nil {
 				t.Fatal(err)
 			}
 			tm.waitExit()

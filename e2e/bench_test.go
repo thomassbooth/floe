@@ -176,11 +176,11 @@ func benchRound(t *testing.T, floe, programs string) map[string]float64 {
 	load := func(name string) float64 {
 		time.Sleep(benchSettle)
 		var updates atomic.Int64
-		tm.tapOutput(func(out []byte) { updates.Add(int64(bytes.Count(out, []byte(frameStart)))) })
-		client0, server0, start := cpuSeconds(t, tm.cmd.Process.Pid), cpuSeconds(t, server), time.Now()
+		tm.Tap(func(out []byte) { updates.Add(int64(bytes.Count(out, []byte(frameStart)))) })
+		client0, server0, start := cpuSeconds(t, tm.Process().Pid), cpuSeconds(t, server), time.Now()
 		time.Sleep(benchSpan)
-		client1, server1, took := cpuSeconds(t, tm.cmd.Process.Pid), cpuSeconds(t, server), time.Since(start).Seconds()
-		tm.tapOutput(nil)
+		client1, server1, took := cpuSeconds(t, tm.Process().Pid), cpuSeconds(t, server), time.Since(start).Seconds()
+		tm.Tap(nil)
 		got[name+": client CPU"] = 100 * (client1 - client0) / took
 		got[name+": server CPU"] = 100 * (server1 - server0) / took
 		return float64(updates.Load()) / took
@@ -248,7 +248,7 @@ func (tm *term) keyTimes(n int) []float64 {
 	for i := range n {
 		letter := []byte(string(rune('а' + i))) // Cyrillic
 		shown := make(chan time.Time, 1)
-		tm.tapOutput(func(out []byte) {
+		tm.Tap(func(out []byte) {
 			if bytes.Contains(out, letter) {
 				select {
 				case shown <- time.Now():
@@ -267,7 +267,7 @@ func (tm *term) keyTimes(n int) []float64 {
 		// Not in step with the frames, so the keys land anywhere between two.
 		time.Sleep(time.Duration(20+7*i%17) * time.Millisecond)
 	}
-	tm.tapOutput(nil)
+	tm.Tap(nil)
 	return times
 }
 

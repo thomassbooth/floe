@@ -45,9 +45,7 @@ func (tm *term) waitStatus(text string) {
 }
 
 func (tm *term) shownNotifications() []string {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	return slices.Clone(tm.notifications)
+	return tm.Notifications()
 }
 
 func (tm *term) waitNotification(text string) {

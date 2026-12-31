@@ -26,19 +26,12 @@ var (
 )
 
 func (tm *term) bgAt(x, y int) color.Color {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	if c := tm.emu.CellAt(x, y); c != nil {
-		return c.Style.Bg
-	}
-	return nil
+	return tm.Cell(x, y).Style.Bg
 }
 
 func (tm *term) rowHasBackground(y int, c color.Color) bool {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	for x := range tm.emu.Width() {
-		if cell := tm.emu.CellAt(x, y); cell != nil && sameColor(cell.Style.Bg, c) {
+	for x := range tm.width() {
+		if sameColor(tm.bgAt(x, y), c) {
 			return true
 		}
 	}

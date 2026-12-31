@@ -16,7 +16,7 @@ func TestAWindowNameCannotCommandTheUsersTerminal(t *testing.T) {
 	tm.waitPrompts(1)
 	var mu sync.Mutex
 	var out []byte
-	tm.tapOutput(func(b []byte) {
+	tm.Tap(func(b []byte) {
 		mu.Lock()
 		defer mu.Unlock()
 		out = append(out, b...)
@@ -25,7 +25,7 @@ func TestAWindowNameCannotCommandTheUsersTerminal(t *testing.T) {
 	tm.mustFloe("rename-window", "build"+copies+"logs")
 
 	tm.waitFor("build]52")
-	tm.tapOutput(nil)
+	tm.Tap(nil)
 	mu.Lock()
 	defer mu.Unlock()
 	if bytes.Contains(out, []byte("\x1b]52;c;cHduZWQ=")) {

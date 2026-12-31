@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/cvt"
+
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -63,11 +65,9 @@ func (tm *term) waitNoCopyMode() {
 	tm.waitUntil("copy mode to end", func(s string) bool { return !strings.Contains(s, "COPY") && !strings.Contains(s, "then a key") })
 }
 
-func (tm *term) cursorAt() domain.Point {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	at := tm.emu.CursorPosition()
-	return domain.Point{X: at.X, Y: at.Y}
+func (tm *term) cursorAt() (at domain.Point) {
+	tm.Look(func(emu *cvt.Emulator) { at.X, at.Y = emu.CursorPosition().X, emu.CursorPosition().Y })
+	return at
 }
 
 func (tm *term) waitCursor(x, y int) {
@@ -79,7 +79,7 @@ func (tm *term) waitCursor(x, y int) {
 // lit are the columns of a row that are highlighted.
 func (tm *term) lit(y int) (from, to int) {
 	from, to = -1, -1
-	for x := range tm.emu.Width() {
+	for x := range tm.width() {
 		if sameColor(tm.bgAt(x, y), violet) {
 			if from < 0 {
 				from = x

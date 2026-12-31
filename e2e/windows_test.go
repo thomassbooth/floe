@@ -60,12 +60,7 @@ func (tm *term) dragWith(mod, fromX, fromY, toX, toY int) {
 }
 
 func (tm *term) cell(x, y int) string {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	if c := tm.emu.CellAt(x, y); c != nil {
-		return c.Content
-	}
-	return ""
+	return tm.Cell(x, y).Content
 }
 
 func (tm *term) waitCell(x, y int, want string) {

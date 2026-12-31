@@ -15,7 +15,7 @@ import (
 // marked are the columns of a row that a search highlights: those of the match
 // with the cursor, and the others.
 func (tm *term) marked(th theme.Theme, y int) (current, others []int) {
-	for x := range tm.emu.Width() {
+	for x := range tm.width() {
 		switch bg := tm.bgAt(x, y); {
 		case sameColor(bg, th.Warn):
 			current = append(current, x)

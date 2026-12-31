@@ -47,6 +47,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `internal/licenses` | The tool behind `make licenses`. Not part of floe |
+| `internal/drive` | Runs a real floe in a terminal nobody sees, apart from the user's own, and reads its screen. The end-to-end tests stand on it. Not part of floe |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 | `specs` | TLA+ models of what several processes do in any order: going to another machine, and starting and ending the server. The `.md` beside each says which code it stands for and how to run it. Change them with that code |
 | `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench` |
@@ -58,7 +59,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   project packages it may import and whether it may use third-party code.
   A new package without one fails the tests. Only `adapter/ui`,
   `adapter/terminal`, `adapter/process`, `adapter/jobfile` and `cmd/floe` may
-  import third-party libraries.
+  import third-party libraries, and `drive`, which is not part of floe.
 - **Adapters live in `internal/adapter`.** Whatever drives the service
   (the UI, the commands, the socket bridge) or is driven by it (PTYs, files, the desktop)
   goes there; the core and pure helpers stay directly under `internal`.
@@ -94,7 +95,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 - End-to-end tests build the binary once in `TestMain` and give each test
   its own `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `FLOE_RUNTIME_DIR`, so they
   never touch your real settings, sessions or server. Use `launch` or
-  `launchWith` in `e2e/e2e_test.go` rather than starting floe another way.
+  `launchWith` in `e2e/e2e_test.go`, which use `internal/drive`, rather than starting floe another way.
   They stop the test's server afterwards, and fail the test if it will not.
   That binary has the tag `hastyretry`, by which floe waits a sixtieth of the time
   before it tries a task again, and `slowmotion`, by which windows glide ten times

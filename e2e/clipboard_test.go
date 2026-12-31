@@ -3,12 +3,12 @@ package e2e
 import (
 	"testing"
 	"time"
+
+	"charm.land/cvt"
 )
 
 func (tm *term) copied() string {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	return tm.clipboard
+	return tm.Clipboard()
 }
 
 func (tm *term) waitCopied(want string) {
@@ -77,12 +77,12 @@ func TestTheLastOfQuickCopiesStaysOnTheClipboard(t *testing.T) {
 	tm.waitFor("one two three")
 
 	copied := make(chan string, 100)
-	tm.mu.Lock()
-	tm.emu.RegisterOscHandler(52, func(data []byte) bool {
-		copied <- string(data)
-		return true
+	tm.Look(func(emu *cvt.Emulator) {
+		emu.RegisterOscHandler(52, func(data []byte) bool {
+			copied <- string(data)
+			return true
+		})
 	})
-	tm.mu.Unlock()
 	const line = "52;c;b25lIHR3byB0aHJlZQ=="    // "one two three"
 	words := []string{"52;c;b25l", "52;c;dHdv"} // "one" and "two"
 	for i := range 200 {

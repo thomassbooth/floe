@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-func (tm *term) cursorHidden() bool {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	return tm.emu.CursorHidden()
+func (tm *term) cursorHidden() (hidden bool) {
+	tm.Look(func(emu *cvt.Emulator) { hidden = emu.CursorHidden() })
+	return hidden
 }
 
 // numberAt is the column of a window's number in the status bar, or -1.
