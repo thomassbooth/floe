@@ -427,12 +427,8 @@ func TestWhatIsDoneAndUndoneLeavesNoTrace(t *testing.T) {
 			checkSess(t, 1000, 14, nil, func(steps []sessStep) string {
 				s := playSess(steps).s
 				before := s.Snapshot()
-				f, ok := s.Focused()
-				if !ok && name != "another terminal" {
+				if _, ok := s.Focused(); !ok && name != "another terminal" {
 					return ""
-				}
-				if name == "open" && s.history[len(s.history)-1] != f.ID {
-					return "" // TestFoundAWindowThatFocusFellToIsNotTheLastFocused has this one.
 				}
 				there(s)
 				return same(before, s.Snapshot())

@@ -300,6 +300,23 @@ func TestMovingTheLastWindowOffAPageFollowsIt(t *testing.T) {
 	requireShown(t, s, 4, 1, 2, 4)
 }
 
+func TestAWindowThatFocusFellToKeepsIt(t *testing.T) {
+	t.Parallel()
+	fell := func() *Session {
+		s := newSession(t, Right)
+		moveTo(t, s, 2, ToPage{New: true})
+		requireShown(t, s, 1, 1)
+		return s
+	}
+	s := fell()
+	moveTo(t, s, 1, ToPage{Of: 2})
+	requireShown(t, s, 1, 1, 2)
+
+	s = fell()
+	s.CloseWindow(openOn(t, s, 3, ToPage{New: true}))
+	requireShown(t, s, 1, 1)
+}
+
 func TestMovesThatChangeNothing(t *testing.T) {
 	s := twoPages(t)
 	s.CloseWindow(3)
