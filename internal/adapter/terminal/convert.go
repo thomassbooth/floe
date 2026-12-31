@@ -35,12 +35,48 @@ var specialKeys = map[rune]rune{
 	domain.KeyF12:    cvt.KeyF12,
 }
 
+// toVTKey leaves out modifiers for which there is no code, as terminals do. The
+// emulator would send nothing for such a key, or for one with alt the escape that
+// stands for alt, which programs take for the escape key.
 func toVTKey(k domain.Key) uv.KeyPressEvent {
+	switch k.Code {
+	case domain.KeyEscape:
+		k.Mod &^= domain.ModShift | domain.ModCtrl
+	case domain.KeySpace:
+		k.Mod &^= domain.ModShift
+	case domain.KeyTab:
+		k.Mod &^= domain.ModCtrl
+	case domain.KeyBackspace:
+		k.Mod &^= domain.ModShift
+		if k.Mod&domain.ModCtrl != 0 {
+			k.Code = 'h' // The same code, with which the emulator does not lose alt.
+		}
+	}
+	if !hasCode(k) {
+		k.Mod &^= domain.ModAlt
+	}
 	code := k.Code
 	if special, ok := specialKeys[code]; ok {
 		code = special
 	}
 	return uv.KeyPressEvent{Code: code, Text: k.Text, Mod: toVTMod(k.Mod)}
+}
+
+// hasCode reports whether the emulator has a code for a key apart from its alt.
+func hasCode(k domain.Key) bool {
+	ctrl, shift := k.Mod&domain.ModCtrl != 0, k.Mod&domain.ModShift != 0
+	switch {
+	case specialKeys[k.Code] != 0, k.Text != "" && !ctrl:
+		return true
+	case k.Mod&domain.ModSuper != 0:
+		return false
+	case k.Code == domain.KeyTab, k.Code == domain.KeyEnter:
+		return true
+	case ctrl:
+		return k.Code == domain.KeySpace || k.Code >= '[' && k.Code <= '_' ||
+			k.Code >= 'a' && k.Code <= 'z' || shift && k.Code >= 'A' && k.Code <= 'Z'
+	}
+	return !shift
 }
 
 var mouseButtons = map[domain.MouseButton]uv.MouseButton{

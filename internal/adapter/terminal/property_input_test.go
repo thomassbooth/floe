@@ -55,9 +55,7 @@ func readKeys(input string) []string {
 	return keys
 }
 
-// A key arrives as itself. With several modifiers, or ctrl and a character
-// that has no code, there may be none to send: see
-// TestFoundAKeyWithoutACodeArrivesAsEscape.
+// A key arrives as itself, if a terminal has a code for it with its modifiers.
 func TestPropertyAKeyArrivesAsItself(t *testing.T) {
 	t.Parallel()
 	p := typingPane(t)
@@ -93,6 +91,56 @@ func TestPropertyAKeyArrivesAsItself(t *testing.T) {
 			sent := sentBy(p, func() { p.sendKey(key) })
 			if got := readKeys(sent); len(got) != 1 || got[0] != name {
 				t.Errorf("after %q, %s is sent as %q, which is %q", mode, name, sent, got)
+			}
+		}
+	}
+}
+
+// Escape interrupts an agent and closes a dialog, so no other key may pass for it.
+// Terminals send escape itself for ctrl+[.
+func TestPropertyNoOtherKeyArrivesAsEscape(t *testing.T) {
+	t.Parallel()
+	p := typingPane(t)
+	var codes []rune
+	for code := domain.KeyUp; code <= domain.KeyF12; code++ {
+		codes = append(codes, code)
+	}
+	for code := ' '; code <= 'ÿ'; code++ {
+		codes = append(codes, code)
+	}
+	codes = append(codes, domain.KeyTab, domain.KeyEnter)
+	for _, code := range codes {
+		for mod := range domain.ModSuper << 1 {
+			if code == '[' && mod&domain.ModCtrl != 0 {
+				continue
+			}
+			key := domain.Key{Code: code, Mod: mod}
+			if sent := sentBy(p, func() { p.sendKey(key) }); sent == "\x1b" {
+				t.Errorf("%s is sent as escape", key)
+			}
+		}
+	}
+}
+
+// These are what kitty's documentation of its keyboard protocol lists for a program
+// that has not asked for it, and what other terminals send.
+func TestModifiersOfAKeyWithACodeOfItsOwnDoNotLoseIt(t *testing.T) {
+	t.Parallel()
+	p := typingPane(t)
+	mods := []string{"", "ctrl+", "alt+", "shift+", "ctrl+shift+", "alt+shift+", "ctrl+alt+", "ctrl+alt+shift+"}
+	for name, codes := range map[string][8]string{
+		"esc":       {"\x1b", "\x1b", "\x1b\x1b", "\x1b", "\x1b", "\x1b\x1b", "\x1b\x1b", "\x1b\x1b"},
+		"backspace": {"\x7f", "\b", "\x1b\x7f", "\x7f", "\b", "\x1b\x7f", "\x1b\b", "\x1b\b"},
+		"tab":       {"\t", "\t", "\x1b\t", "\x1b[Z", "\x1b[Z", "\x1b\x1b[Z", "\x1b\t", "\x1b\x1b[Z"},
+		"space":     {" ", "\x00", "\x1b ", " ", "\x00", "\x1b ", "\x1b\x00", "\x1b\x00"},
+	} {
+		for i, want := range codes {
+			key, err := domain.ParseKey(mods[i] + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := sentBy(p, func() { p.sendKey(key) }); got != want {
+				t.Errorf("%s is sent as %q, want %q", key, got, want)
 			}
 		}
 	}
