@@ -24,6 +24,8 @@ type State struct {
 	Socket string
 	// StateLock is -1 if it holds none.
 	Lock, StateLock, Listener int
+	// SessionsRefused and JobsRefused are why their files must not be saved over, or empty.
+	SessionsRefused, JobsRefused string
 	domain.Handover
 }
 
@@ -31,14 +33,15 @@ type State struct {
 // Sessions and jobs are as they are in their files.
 type (
 	stateData struct {
-		Release, Socket           string
-		Lock, StateLock, Listener int
-		Sessions, Jobs            []byte
-		Recent                    []string
-		Windows                   []windowData
-		Bells                     []int
-		LastPane                  int
-		Panes                     []paneData
+		Release, Socket              string
+		Lock, StateLock, Listener    int
+		SessionsRefused, JobsRefused string
+		Sessions, Jobs               []byte
+		Recent                       []string
+		Windows                      []windowData
+		Bells                        []int
+		LastPane                     int
+		Panes                        []paneData
 	}
 	// windowData says which pane is in a window, which the file of the sessions does not.
 	windowData struct {
@@ -106,6 +109,7 @@ func Read(f *os.File) (State, error) {
 func encode(s State) ([]byte, error) {
 	d := stateData{
 		Release: s.Release, Socket: s.Socket, Lock: s.Lock, StateLock: s.StateLock, Listener: s.Listener,
+		SessionsRefused: s.SessionsRefused, JobsRefused: s.JobsRefused,
 		Recent: s.Recent, LastPane: int(s.LastPane),
 	}
 	var err error
@@ -143,6 +147,7 @@ func decode(raw []byte) (State, error) {
 		return State{}, err
 	}
 	s := State{Release: d.Release, Socket: d.Socket, Lock: d.Lock, StateLock: d.StateLock, Listener: d.Listener}
+	s.SessionsRefused, s.JobsRefused = d.SessionsRefused, d.JobsRefused
 	s.Recent, s.LastPane = d.Recent, domain.PaneID(d.LastPane)
 	var err error
 	if s.Sessions, err = store.DecodeSessions(d.Sessions); err != nil {

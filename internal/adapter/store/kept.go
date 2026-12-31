@@ -93,6 +93,23 @@ func (k *kept) refusal() error {
 	return fmt.Errorf("%s not saved, to keep those in %s: %w", k.what, k.path, k.refused)
 }
 
+// Refused is why the file must not be saved over, or empty if it may be. Reading the file
+// again need not tell, so a server passes this on to the next.
+func (k *kept) Refused() string {
+	if k.refusal() == nil {
+		return ""
+	}
+	return k.refused.Error()
+}
+
+// Refuse has the file not saved over for a reason that Refused gave. Without one it may be.
+func (k *kept) Refuse(why string) {
+	k.refused = nil
+	if why != "" {
+		k.refused = errors.New(why)
+	}
+}
+
 func (k *kept) save(v any) error {
 	if err := k.refusal(); err != nil {
 		return err

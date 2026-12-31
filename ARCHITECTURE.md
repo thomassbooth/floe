@@ -353,10 +353,11 @@ sequenceDiagram
   could not be called off. During a handover it does not ask, so one that ends then stays a
   zombie until the next server asks. If the last window closed so, the new server ends at once,
   and the client starts another.
-- **The state** (`adapter/handover`) has the sessions and jobs as in their files, which pane is
-  in which window, the panes, and the numbers of the open files. Its file has no name and is
-  passed on open, as it holds what is on people's screens. The number of a pane stays, since
-  programs have it in `FLOE_PANE`, and none is given twice. The first byte is the version:
+- **The state** (`adapter/handover`) has the sessions and jobs as in their files, which
+  pane is in which window, whether a file of these must not be saved over, the panes,
+  and the numbers of the open files. Its file has no name and is passed on open, as it
+  holds what is on people's screens. The number of a pane stays, since programs have it
+  in `FLOE_PANE`, and none is given twice. The first byte is the version:
   a newer floe has to read all versions before its own, for which `testdata` has one of each.
 - **Before the last step** the new binary, run as a child with `--can-take`, reads all of it and
   makes the sessions and panes in memory. It touches no file of floe's. If it fails, or takes over

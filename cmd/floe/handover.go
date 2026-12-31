@@ -45,6 +45,9 @@ type giver struct {
 	listener net.Listener
 	ends     *endSignal
 	logs     *serverLog
+	// sessions and jobs are nil if nothing is kept between runs.
+	sessions *store.File
+	jobs     *store.Jobs
 }
 
 // handOver returns only if the server goes on.
@@ -68,6 +71,10 @@ func (g giver) pass(exe string, h domain.Handover, endWork func()) error {
 		return err
 	}
 	state := handover.State{Release: release(), Socket: g.path, Lock: lock, StateLock: stateLock, Listener: listener, Handover: h}
+	if g.sessions != nil {
+		// Nothing is being saved meanwhile.
+		state.SessionsRefused, state.JobsRefused = g.sessions.Refused(), g.jobs.Refused()
+	}
 	f, err := handover.Write(handoverDir(), state)
 	if err != nil {
 		return err
@@ -130,7 +137,7 @@ func takeOver(fd int) (beginning, error) {
 		return beginning{}, err
 	}
 	log.Printf("taking over from floe %s, with %d programs", state.Release, len(state.Panes))
-	return beginning{path: state.Socket, lock: lock, listener: listener, from: &state.Handover}, nil
+	return beginning{path: state.Socket, lock: lock, listener: listener, from: &state}, nil
 }
 
 // endSignal has SIGTERM, from kill-server, end the server.

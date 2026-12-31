@@ -234,3 +234,62 @@ func TestOnlySomeoneWithANewerReleaseReplacesTheServer(t *testing.T) {
 	refused(buildRelease(t, "v0.9.0"))
 	refused(binary)
 }
+
+// Files that floe could not read, and so refuses to save over, are still there after an
+// upgrade.
+func TestAnUpgradeKeepsFilesThatCouldNotBeRead(t *testing.T) {
+	t.Parallel()
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	o := options{w: 200, h: 30, state: t.TempDir(), runtime: runtimeDir(t), binary: buildRelease(t, "v1.0.0")}
+	dir := filepath.Join(o.state, "floe")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const precious = "precious"
+	files := []string{filepath.Join(dir, "sessions.json"), filepath.Join(dir, "jobs.json")}
+	for _, path := range files {
+		if err := os.WriteFile(path, []byte(precious), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := launchWith(t, o)
+	old.waitPrompts(1)
+	old.typeLine(fakeAgent(t))
+	old.waitFor("fake agent ready")
+	give := exec.Command(o.binary, "task", "give", "1:1", "Add the endpoint", "--name", "api")
+	give.Env = old.env
+	if out, err := give.CombinedOutput(); err != nil {
+		t.Fatalf("give a task: %v: %s", err, out)
+	}
+	old.waitFor("got: ")
+	u := upgraded{t: t, old: old, options: o}
+	pid := u.pid()
+	old.prefix("d")
+	old.waitExit()
+
+	u.options.binary = buildRelease(t, "v1.1.0")
+	tm := launchWith(t, u.options)
+	tm.waitFor("got: ")
+	tm.prefix("|")
+	tm.waitPrompts(1)
+	tm.waitUntil("the new server trying to save", func(string) bool {
+		_, since, taken := strings.Cut(u.log(), "taking over from floe v1.0.0")
+		return taken && strings.Contains(since, "sessions not saved") && strings.Contains(since, "jobs not saved") || !preserved(files, precious)
+	})
+	if u.pid() != pid {
+		t.Fatal("the server was not handed over")
+	}
+	if !preserved(files, precious) {
+		t.Error("what could not be read was saved over")
+	}
+}
+
+// preserved reports whether files that may not be read still hold only text.
+func preserved(files []string, text string) bool {
+	return !slices.ContainsFunc(files, func(path string) bool {
+		info, err := os.Stat(path)
+		return err != nil || info.Mode().Perm() != 0 || info.Size() != int64(len(text))
+	})
+}

@@ -17,6 +17,7 @@ import (
 func example() State {
 	return State{
 		Release: "v1.0.0", Socket: "/run/floe/default.sock", Lock: 5, StateLock: -1, Listener: 7,
+		SessionsRefused: "permission denied", JobsRefused: "no space left on device",
 		Handover: domain.Handover{
 			Sessions: []domain.SavedSession{
 				{Name: "work", Area: domain.Rect{W: 80, H: 24}, Page: 1, Windows: []domain.SavedWindow{

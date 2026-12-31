@@ -14,6 +14,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/check"
 	"github.com/thomassbooth/floe/internal/adapter/cli"
+	"github.com/thomassbooth/floe/internal/adapter/handover"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
@@ -141,15 +142,23 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	sessions, jobs := openStores()
 	trees := newTrees()
 	defer trees.Close()
-	svc := service.New(host, service.Options{
+	options := service.Options{
 		Title:     filepath.Base(shell),
-		Store:     sessions,
-		Jobs:      jobs,
 		Processes: processes,
 		Checks:    checks,
 		Worktrees: trees,
-		From:      begun.from,
-	})
+	}
+	if sessions != nil {
+		options.Store, options.Jobs = sessions, jobs
+	}
+	if from := begun.from; from != nil {
+		options.From = &from.Handover
+		if sessions != nil {
+			sessions.Refuse(from.SessionsRefused)
+			jobs.Refuse(from.JobsRefused)
+		}
+	}
+	svc := service.New(host, options)
 
 	runCtx, stopRun := context.WithCancel(context.Background())
 	defer stopRun()
@@ -165,7 +174,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
 	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, recordAs("server"), build, release(), machine)
-	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs}
+	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs, sessions: sessions, jobs: jobs}
 	srv.OnHandOver(giving.handOver)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, listener) }()
@@ -198,7 +207,7 @@ type beginning struct {
 	lock     *socket.Lock
 	listener net.Listener
 	// from is what the server before it handed over, or nil.
-	from *domain.Handover
+	from *handover.State
 }
 
 func beginAnew() (beginning, error) {
@@ -251,7 +260,7 @@ func followConfig(host *terminal.Host) (stop func()) {
 
 // openStores returns nil without a place for the files: sessions and jobs are
 // then not kept between runs.
-func openStores() (service.SessionStore, service.JobStore) {
+func openStores() (*store.File, *store.Jobs) {
 	path, err := store.DefaultPath()
 	if err != nil {
 		log.Print("sessions will not be saved: ", err)
