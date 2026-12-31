@@ -19,14 +19,19 @@ import (
 var errServerKept = errors.New("the running server was left as it is")
 
 // dialToAttach connects like dialServer, for someone at a terminal. If the
-// server is an older release, it is replaced: at once if that ends nothing, else
-// if they agree.
+// server is an older release, it is to hand over to this one, which ends nothing. If it
+// cannot, it is replaced: at once if that ends nothing, else if they agree.
 func dialToAttach(at socket.Place) (*remote.Client, error) {
 	client, err := dialServer(at, startOne)
-	var other otherBuildError
-	// A build that is not a release says nothing of which is newer, and one being
-	// tried out must not take over the server in use.
-	if !errors.As(err, &other) || !releases.Newer(release(), other.Release) {
+	other, older := isOlder(err)
+	if !older {
+		return client, err
+	}
+	// Whatever comes of it, someone else may have been first. Why it failed is in the
+	// server's log.
+	_ = askToHandOver(at)
+	client, err = dialServer(at, startOne)
+	if other, older = isOlder(err); !older {
 		return client, err
 	}
 	found, err := surveyServer(at)
@@ -41,14 +46,40 @@ func dialToAttach(at socket.Place) (*remote.Client, error) {
 			return nil, errServerKept
 		}
 		// Someone else may have replaced it by now, and begun to use the new one.
-		if client, err := dialServer(at, startOne); err == nil {
-			return client, nil
+		client, err := dialServer(at, startOne)
+		if _, older := isOlder(err); !older {
+			return client, err
 		}
 	}
 	if err := killServer(); err != nil && !errors.Is(err, socket.ErrNotRunning) {
 		return nil, err
 	}
 	return dialServer(at, startOne)
+}
+
+// isOlder reports whether a server could not be used as it is an older release than this
+// floe. A build that is not a release says nothing of which is newer, and one being tried
+// out must not take over the server in use.
+func isOlder(err error) (other otherBuildError, older bool) {
+	return other, errors.As(err, &other) && releases.Newer(release(), other.Release)
+}
+
+// handOverPatience is longer than the server takes at most. It answers sooner if it
+// gives up.
+const handOverPatience = 40 * time.Second
+
+// askToHandOver has the running server run this floe in its place.
+func askToHandOver(at socket.Place) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	conn, err := at.Dial()
+	if err != nil {
+		return err
+	}
+	_ = conn.SetDeadline(time.Now().Add(handOverPatience))
+	return remote.HandOver(conn, exe, release())
 }
 
 func surveyServer(at socket.Place) (remote.Surveyed, error) {

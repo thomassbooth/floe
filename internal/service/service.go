@@ -32,6 +32,9 @@ type Options struct {
 	Checks CheckRunner
 	// Worktrees tells what tasks changed; with nil no task is held to what it may change.
 	Worktrees Worktrees
+	// From is what the server before this one handed over, in place of what is in Store
+	// and Jobs, or nil.
+	From *domain.Handover
 }
 
 // Service is the entry point to the service layer.
@@ -39,6 +42,10 @@ type Service struct {
 	host       PaneHost
 	inbox      *queue.Unbounded[request]
 	lastClient atomic.Int64
+	handovers  chan handover
+	// stopped is closed once Run has returned.
+	stopped chan struct{}
+	from    *domain.Handover
 
 	// Owned by the actor goroutine; see actor.go.
 	server      *domain.Server
@@ -103,6 +110,9 @@ func New(host PaneHost, opts Options) *Service {
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),
+		handovers:   make(chan handover),
+		stopped:     make(chan struct{}),
+		from:        opts.From,
 		server:      server,
 		clients:     clients,
 		sessions:    sessions,

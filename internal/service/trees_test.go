@@ -32,6 +32,8 @@ func (f *fakeTrees) Stop(id domain.CheckID) {
 	f.stopped = append(f.stopped, id)
 }
 
+func (f *fakeTrees) Interrupt() { f.ends.Drain() }
+
 func (f *fakeTrees) Ended() <-chan struct{}         { return f.ends.Ready() }
 func (f *fakeTrees) TakeEnded() []domain.TreeResult { return f.ends.Drain() }
 

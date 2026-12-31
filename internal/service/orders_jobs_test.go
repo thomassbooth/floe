@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -132,6 +133,10 @@ func (c *jobChecks) Stop(id domain.CheckID) {
 		r.stopped = true
 	}
 }
+func (c *jobChecks) Interrupt() {
+	clear(c.running)
+	c.ends.Drain()
+}
 func (c *jobChecks) Ended() <-chan struct{}       { return c.ends.Ready() }
 func (c *jobChecks) TakeEnded() []domain.CheckEnd { return c.ends.Drain() }
 
@@ -146,7 +151,18 @@ type jobTrees struct {
 
 func (g *jobTrees) Start(r domain.TreeRequest) { g.running[r.ID] = r }
 func (g *jobTrees) Stop(domain.CheckID)        {}
-func (g *jobTrees) Ended() <-chan struct{}     { return g.ends.Ready() }
+func (g *jobTrees) Interrupt() {
+	maps.DeleteFunc(g.running, func(_ domain.CheckID, r domain.TreeRequest) bool {
+		if r.Kind == domain.TreeDiscard {
+			delete(g.there, r.Dir)
+		}
+		return true
+	})
+	for _, r := range g.ends.Drain() {
+		delete(g.there, r.Scratch)
+	}
+}
+func (g *jobTrees) Ended() <-chan struct{} { return g.ends.Ready() }
 func (g *jobTrees) TakeEnded() []domain.TreeResult {
 	return g.ends.Drain()
 }
@@ -620,6 +636,17 @@ func (w *jobWorld) mishap(which string) {
 		}
 		w.end()
 		w.start(from)
+	case "kept":
+		// A newer floe was to take over, and could not at the last.
+		_ = w.svc.handOver(handover{pass: func(_ domain.Handover, endWork func()) error {
+			// The command of a finding would run again in a checkout that is not clean, as it
+			// does after a pause: see the walks that TestAJobStandsAnyOrder leaves out.
+			if !slices.ContainsFunc(slices.Collect(maps.Values(w.checks.running)), func(r *jobRun) bool { return strings.HasPrefix(r.Dir, "/scratch/") }) {
+				endWork()
+			}
+			return errors.New("no such file")
+		}})
+		w.round()
 	case "again":
 		if a := w.agents[pick(w.rng, w.agents)]; a.said != nil && (a.said.Name != "" || strings.HasPrefix(a.said.Report, w.handed[a.pane]+" ")) {
 			// Without a name it is about the task that the agent was last handed, whatever it means.
@@ -728,14 +755,14 @@ func walkJob(seed uint64, mishaps []string) *jobWorld {
 func TestAJobStandsAnyOrder(t *testing.T) {
 	// These walks come upon bugs that are still there, by the test that shows each.
 	const unclean = "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause"
-	known := map[uint64]string{37: unclean, 2764: unclean, 3730: unclean, 4854: unclean}
+	known := map[uint64]string{61: unclean, 3694: unclean, 3730: unclean, 3803: unclean}
 	walks := 500
 	if os.Getenv("FLOE_LONG") != "" {
 		walks = 5000
 	}
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
-	mishaps := []string{"pause", "resume", "restart", "crash", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
+	mishaps := []string{"pause", "resume", "restart", "crash", "kept", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
 	count, shortest, seen := map[string]int{}, map[string]*jobWorld{}, map[string]int{}
 	for seed := range uint64(walks) {
 		if known[seed] != "" {

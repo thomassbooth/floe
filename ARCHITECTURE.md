@@ -83,6 +83,7 @@ flowchart TB
         worktree["<b>worktree</b><br/>git worktrees, and<br/>what changed in them"]
         jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
         check["<b>check</b><br/>the checks of<br/>tasks and jobs"]
+        handover["<b>handover</b><br/>a newer floe in<br/>the server's place"]
         process["<b>process</b>"]
         profile["<b>profile</b>"]
     end
@@ -109,7 +110,7 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & worktree & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & process & profile
     cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage
     remote --> protocol & queue & domain & stage
@@ -117,6 +118,7 @@ flowchart TB
     terminal --> agentscreen & domain & harness & observed & process & queue & stage
     profile --> stage
     store --> domain & atomicfile
+    handover --> store & domain
     jobfile --> domain
     check --> domain & process & observed & queue
     worktree --> domain & queue
@@ -139,7 +141,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,handover,process,profile outStyle
     class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -153,7 +155,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -234,8 +236,8 @@ prints, also once the history is full: the emulator says only how long that is,
 so `internal/adapter/terminal/history.go` counts the lines.
 
 A pane's whole state can be written down and a new pane made from it that goes on
-as the old one would have (`save.go`, `restore.go` and the format in `saved.go`).
-Nothing uses that yet but tests. The emulator hides much of its state, and
+as the old one would have (`save.go`, `restore.go` and the format in `saved.go`), for
+[an upgrade](#upgrading-the-server). The emulator hides much of its state, and
 floe gets at it in three ways: cells and the cursor's place are read, pens, saved
 cursors, scroll regions, tabs and whether the next character wraps are found by
 writing to the screen and looking at what that did, and modes and character sets,
@@ -308,6 +310,72 @@ binary, even if Go recorded a commit for it. In a git worktree inside another
 checkout that ignores it, such as `.claude/worktrees`, Go records the commit of
 the outer checkout and misses any changes. To try a commit on two platforms, use
 `go install github.com/thomassbooth/floe/cmd/floe@<commit>` for each.
+
+## Upgrading the server
+
+When a client of a later release meets the server, that release takes the server's place
+in the same process, by exec. So the programs in the windows stay its children, and their
+terminals stay open. No second server ever runs.
+
+```mermaid
+sequenceDiagram
+    participant C as floe v2 (client)
+    participant O as server, v1
+    participant K as floe v2, a child
+    participant N as server, v2, same process
+    C->>O: Hello with the path of its binary
+    O->>O: stops accepting, reading and writing, and writes all down
+    O->>K: can you read this?
+    K-->>O: ready
+    O->>O: ends checks and git
+    O->>N: exec
+    N->>N: adopts the panes, then accepts
+    C->>N: connects again
+```
+
+- **Asking.** `Hello.HandOver` and `Hello.Release` pass between builds, as `Survey` does. An
+  older server takes it for any other client and refuses. `giver.handOver`
+  (`cmd/floe/handover.go`) goes on only for a release later than its own. Whatever comes of
+  it the client connects again, and asks about a restart only if the server is still the older.
+- **One at a time.** `remote.Server` takes one such request after another and accepts nobody
+  meanwhile, so whoever connects waits in the socket for the server that goes on. A second
+  request finds a server that is not older any more.
+- **The service** hands over on its actor (`service/handover.go`), which stands still on
+  purpose. It first carries out what clients have sent, and saves as it does before it stops.
+  While a job is being applied it waits, for 5 seconds at most.
+- **The panes.** `Host.HandOver` (`terminal/handover.go`) waits for programs that are just
+  starting, then has each pane stop reading and writing its terminal (`tty.go`), so that it
+  is known to the byte what was shown and what was typed: what the program has not read goes
+  along. `Host.using` keeps all else from looking at a pane meanwhile. `Host.TakeBack` makes the
+  panes anew from what was written down.
+- **Programs that end.** The host asks for the end of each program by its process ID, whenever
+  a child has ended (`terminal/reaper.go`), rather than wait for it as `exec.Cmd` does, which
+  could not be called off. During a handover it does not ask, so one that ends then stays a
+  zombie until the next server asks. If the last window closed so, the new server ends at once,
+  and the client starts another.
+- **The state** (`adapter/handover`) has the sessions and jobs as in their files, which pane is
+  in which window, the panes, and the numbers of the open files. Its file has no name and is
+  passed on open, as it holds what is on people's screens. The number of a pane stays, since
+  programs have it in `FLOE_PANE`, and none is given twice. The first byte is the version:
+  a newer floe has to read all versions before its own, for which `testdata` has one of each.
+- **Before the last step** the new binary, run as a child with `--can-take`, reads all of it and
+  makes the sessions and panes in memory. It touches no file of floe's. If it fails, or takes over
+  10 seconds, the old server goes on.
+- **The last step.** `handover.Replace` leaves open only the lock files, the socket, the
+  terminals and the state, and starts no program meanwhile. The new server first has none of them
+  passed on to programs (`KeepToSelf`). The locks belong to the open files and the process ID stays,
+  so for whoever looks the server never ended.
+- **`floe kill-server` meanwhile.** Until the last step the signal calls the handover off, and
+  the server ends. During the exec it ends the process at once, whose sessions are saved by then
+  (`endSignal`). `specs/Start.tla` has that too.
+- **Jobs** go on as [after a restart](#jobs-after-a-restart), but with the agents still there.
+  Checks and git are ended just before the exec, and begin again on whichever server goes on.
+- **`FLOE_BIN`** is a link in the state directory that each server points to its own binary
+  (`cmd/floe/binlink.go`). The path that a program was given can be gone after an upgrade.
+
+A terminal other than the one that asks loses its connection, as does a command that waits.
+Should the new server fail after the exec, its programs end, and the next `floe` restores
+what was saved.
 
 ## Other machines
 

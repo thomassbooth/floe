@@ -77,3 +77,13 @@ func (s *checkService) take() []domain.CheckEnd {
 	}
 	return ends
 }
+
+// interrupt ends all checks. Those that are still wanted start again at the next keepTo.
+func (s *checkService) interrupt() {
+	if s.runner == nil {
+		return
+	}
+	s.runner.Interrupt()
+	clear(s.running)
+	clear(s.stopped)
+}

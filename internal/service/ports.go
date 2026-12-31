@@ -80,6 +80,17 @@ type PaneHost interface {
 	Notices() <-chan struct{}
 	// TakeNotices returns the notices since it was last called, oldest first.
 	TakeNotices() []domain.PaneNotice
+	// HandOver lets go of all panes, whose programs run on, so that they can be passed
+	// to a next server in this same process. It waits for those that are just starting,
+	// and fails if that takes long or a pane cannot be written down, with all as it was.
+	// Once it has worked, nothing but TakeBack may be called, and what asks for a pane
+	// from elsewhere waits for that.
+	HandOver() ([]domain.HeldPane, error)
+	// TakeBack goes on with the panes that HandOver let go of.
+	TakeBack()
+	// Adopt goes on with a pane that another server's host let go of, and returns its
+	// size. If that cannot be, or its program has ended since, its exit is reported.
+	Adopt(domain.HeldPane) domain.Size
 }
 
 // ProcessWatcher tells when processes end, whoever started them;
@@ -106,6 +117,8 @@ type CheckRunner interface {
 	Ended() <-chan struct{}
 	// TakeEnded returns the checks that ended since it was last called.
 	TakeEnded() []domain.CheckEnd
+	// Interrupt ends all checks, waits until they have, and tells of none.
+	Interrupt()
 }
 
 // Worktrees has git do what floe needs in the checkouts that tasks work in;
@@ -119,6 +132,9 @@ type Worktrees interface {
 	Ended() <-chan struct{}
 	// TakeEnded returns the requests that ended since it was last called.
 	TakeEnded() []domain.TreeResult
+	// Interrupt gives all requests up, waits until they have ended, and tells of none.
+	// What is being discarded still goes.
+	Interrupt()
 }
 
 // SessionStore keeps sessions between runs; adapter/store implements it.

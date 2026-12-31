@@ -3,11 +3,13 @@
 package remote
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"sync"
 	"syscall"
 	"time"
@@ -49,9 +51,13 @@ type Server struct {
 	helloTimeout time.Duration
 	// drainTimeout lets connections pass on their last events on shutdown.
 	drainTimeout time.Duration
+	handOver     func(exe, release string) error
+	// accepting is held while the server is being handed over, one request at a time.
+	accepting sync.Mutex
 
-	mu    sync.Mutex
-	conns map[*protocol.Conn]bool
+	mu       sync.Mutex
+	listener net.Listener
+	conns    map[*protocol.Conn]bool
 	// recorders names the clients that can profile themselves, and recordings
 	// has those asked to, by the ID each will answer with.
 	recorders  map[*protocol.Conn]string
@@ -81,6 +87,28 @@ func NewServer(connect func() LocalClient, survey func() (running []string, know
 	}
 }
 
+// OnHandOver sets, before Serve, what has a floe at exe, of a release, take this server's
+// place. It returns only if that failed.
+func (s *Server) OnHandOver(do func(exe, release string) error) { s.handOver = do }
+
+// tryHandOver leaves connections waiting to be accepted meanwhile, for whichever server
+// goes on.
+func (s *Server) tryHandOver(exe, release string) error {
+	if s.handOver == nil {
+		return errors.New("this server cannot be handed over")
+	}
+	s.accepting.Lock()
+	defer s.accepting.Unlock()
+	s.mu.Lock()
+	l, ok := s.listener.(interface{ SetDeadline(time.Time) error })
+	s.mu.Unlock()
+	if ok {
+		_ = l.SetDeadline(time.Now())
+		defer func() { _ = l.SetDeadline(time.Time{}) }()
+	}
+	return s.handOver(exe, release)
+}
+
 // acceptRetry is how long Serve first waits after a failure that passes.
 const acceptRetry = 5 * time.Millisecond
 
@@ -103,12 +131,20 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
 	defer s.shutdown()
+	s.mu.Lock()
+	s.listener = l
+	s.mu.Unlock()
 	var wait time.Duration
 	for {
 		c, err := l.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
+			}
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				s.accepting.Lock() // until it is known who goes on
+				s.accepting.Unlock()
+				continue
 			}
 			if !passes(err) {
 				return fmt.Errorf("accept: %w", err)
@@ -294,6 +330,10 @@ func (s *Server) greet(conn *protocol.Conn) error {
 			return err
 		}
 		return errSurveyed
+	}
+	if hello.HandOver != "" {
+		err := s.tryHandOver(hello.HandOver, hello.Release)
+		return cmp.Or(conn.Send(protocol.Welcome{Err: err.Error(), Release: s.release, Machine: s.machine}), err)
 	}
 	var refusal string
 	switch {

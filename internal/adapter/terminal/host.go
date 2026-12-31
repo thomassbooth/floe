@@ -38,13 +38,20 @@ type Options struct {
 type Host struct {
 	opts      Options
 	shellName string
-	mu        sync.Mutex // guards panes and dirty
-	panes     map[domain.PaneID]*pane
-	dirty     map[domain.PaneID]struct{}
-	exited    chan domain.PaneExit
-	changed   chan struct{}
-	notices   *queue.Unbounded[domain.PaneNotice]
-	watcher   *watcher
+	// using is held shared by all that looks at panes or waits for their processes,
+	// and by HandOver alone until TakeBack: see handover.go. It comes before every
+	// other lock.
+	using sync.RWMutex
+	// held are the panes that HandOver let go of.
+	held    []heldPane
+	reaper  *reaper
+	mu      sync.Mutex // guards panes and dirty
+	panes   map[domain.PaneID]*pane
+	dirty   map[domain.PaneID]struct{}
+	exited  chan domain.PaneExit
+	changed chan struct{}
+	notices *queue.Unbounded[domain.PaneNotice]
+	watcher *watcher
 }
 
 // NewHost returns a host with no panes. Call Close when done with it.
@@ -58,7 +65,9 @@ func NewHost(opts Options) *Host {
 		changed:   make(chan struct{}, 1),
 		notices:   queue.New[domain.PaneNotice](),
 	}
-	h.watcher = newWatcher(h.livePanes, h.publish)
+	h.reaper = newReaper(&h.using)
+	go h.reaper.run()
+	h.watcher = newWatcher(&h.using, h.livePanes, h.publish)
 	go h.watcher.run()
 	return h
 }
@@ -74,36 +83,51 @@ func (h *Host) NameAgents(agents, others []string) {
 // Close stops the host's background work and ends every pane.
 func (h *Host) Close() {
 	h.watcher.close()
+	defer h.use()()
 	for _, p := range h.livePanes() {
 		p.kill()
 	}
+	h.reaper.close()
 }
 
 // Spawn starts a shell, or prog when set, in dir, or else in like's
 // directory, or else floe's. It returns at once; a shell that cannot start is
 // reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
-	size = clampSize(size)
-	notify := func(kind domain.NoticeKind, text string) {
-		h.notices.Push(domain.PaneNotice{Pane: id, Kind: kind, Text: text})
-	}
-	p := newPane(size, prog.Title(h.shellName), dir, prog, notify, h.watcher.wake)
-	p.failed = func() { h.forget(id) }
-	h.mu.Lock()
-	h.panes[id] = p
-	h.mu.Unlock()
-
-	p.forwarding.Go(p.forwardInput)
+	p := newPane(clampSize(size), prog.Title(h.shellName), dir, prog, h.notifier(id), h.watcher.wake)
+	h.add(id, p)
 	go h.run(id, p, dir, like, prog)
 }
 
+func (h *Host) notifier(id domain.PaneID) func(domain.NoticeKind, string) {
+	return func(kind domain.NoticeKind, text string) {
+		h.notices.Push(domain.PaneNotice{Pane: id, Kind: kind, Text: text})
+	}
+}
+
+func (h *Host) add(id domain.PaneID, p *pane) {
+	h.mu.Lock()
+	h.panes[id] = p
+	h.mu.Unlock()
+	p.forwarding.Go(p.forwardInput)
+}
+
 func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
-	err := p.run(func() *exec.Cmd {
+	ours, err := p.run(func() *exec.Cmd {
 		if dir == "" && like != 0 {
 			dir, _ = h.WorkingDir(like)
 		}
 		return h.command(id, p.token, dir, prog)
-	}, func() { h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted}) }, func() { h.markChanged(id) })
+	}, func(pid int) {
+		h.reaper.watch(pid, p.exited)
+		h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})
+	}, func() { h.markChanged(id) })
+	if ours {
+		h.over(id, err)
+	}
+}
+
+func (h *Host) over(id domain.PaneID, err error) {
 	h.forget(id)
 	h.exited <- domain.PaneExit{Pane: id, Err: err}
 }
@@ -137,6 +161,7 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 
 // Resize changes a pane's screen size.
 func (h *Host) Resize(id domain.PaneID, size domain.Size) {
+	defer h.use()()
 	if p, ok := h.pane(id); ok {
 		p.resize(clampSize(size))
 	}
@@ -144,6 +169,7 @@ func (h *Host) Resize(id domain.PaneID, size domain.Size) {
 
 // SendKey types a key into a pane.
 func (h *Host) SendKey(id domain.PaneID, key domain.Key) {
+	defer h.use()()
 	if p, ok := h.pane(id); ok {
 		p.sendKey(key)
 	}
@@ -151,6 +177,7 @@ func (h *Host) SendKey(id domain.PaneID, key domain.Key) {
 
 // Paste sends pasted text to a pane, bracketed if the program asked for it.
 func (h *Host) Paste(id domain.PaneID, text string) {
+	defer h.use()()
 	if p, ok := h.pane(id); ok {
 		p.paste(text)
 	}
@@ -160,6 +187,7 @@ func (h *Host) Paste(id domain.PaneID, text string) {
 // that give no sign of it are taken to. It goes by called only if the program in
 // front is none that floe knows.
 func (h *Host) ReadsPrompts(id domain.PaneID, called string) bool {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if ok {
 		called = cmp.Or(p.agentKind(), called)
@@ -174,6 +202,7 @@ func (h *Host) ReadsPrompts(id domain.PaneID, called string) bool {
 // waiting for an answer. It takes called as ReadsPrompts does, and reports
 // whether it typed.
 func (h *Host) Prompt(id domain.PaneID, called, text string) bool {
+	defer h.use()()
 	p, ok := h.pane(id)
 	return !ok || p.prompt(called, text)
 }
@@ -181,6 +210,7 @@ func (h *Host) Prompt(id domain.PaneID, called, text string) bool {
 // Dialog reads what the agent on a pane's screen asks, and the screen's version
 // for TypeAt.
 func (h *Host) Dialog(id domain.PaneID) (d domain.Dialog, version uint64, ok bool) {
+	defer h.use()()
 	p, alive := h.pane(id)
 	if !alive {
 		return domain.Dialog{}, 0, false
@@ -199,6 +229,7 @@ func (h *Host) Dialog(id domain.PaneID) (d domain.Dialog, version uint64, ok boo
 // TypeAt pastes text, or with none types key, only if the pane's screen is
 // still at the version Dialog gave.
 func (h *Host) TypeAt(id domain.PaneID, version uint64, key domain.Key, text string) bool {
+	defer h.use()()
 	p, ok := h.pane(id)
 	return ok && p.typeAt(version, key, text)
 }
@@ -206,6 +237,7 @@ func (h *Host) TypeAt(id domain.PaneID, version uint64, key domain.Key, text str
 // TypeLine types a line and enter into a pane's shell, unless that has yet to deal
 // with one typed before, and reports whether it did.
 func (h *Host) TypeLine(id domain.PaneID, line string) bool {
+	defer h.use()()
 	p, ok := h.pane(id)
 	return ok && p.typeLine(line)
 }
@@ -213,6 +245,7 @@ func (h *Host) TypeLine(id domain.PaneID, line string) bool {
 // AtPrompt reports whether a pane's shell is in the foreground or has yet to
 // start. A pane running a program is never at a prompt.
 func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if !ok {
 		return false, false
@@ -234,6 +267,7 @@ func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
 // Running names what runs in the panes, leaving out those whose shell is at its
 // prompt with no jobs in the background. It asks the system, so it can be slow.
 func (h *Host) Running() (map[domain.PaneID]string, error) {
+	defer h.use()()
 	sessions, err := process.BySession()
 	if err != nil {
 		return nil, fmt.Errorf("list processes: %w", err)
@@ -249,6 +283,7 @@ func (h *Host) Running() (map[domain.PaneID]string, error) {
 
 // SetAgentDir takes only an absolute directory.
 func (h *Host) SetAgentDir(id domain.PaneID, dir string) {
+	defer h.use()()
 	if p, ok := h.pane(id); ok && filepath.IsAbs(dir) {
 		p.setAgentDir(dir)
 	}
@@ -256,6 +291,7 @@ func (h *Host) SetAgentDir(id domain.PaneID, dir string) {
 
 // Kill hangs up a pane's shell, killing it if it does not exit in time.
 func (h *Host) Kill(id domain.PaneID) {
+	defer h.use()()
 	if p, ok := h.pane(id); ok {
 		p.kill()
 	}
@@ -263,6 +299,7 @@ func (h *Host) Kill(id domain.PaneID) {
 
 // View implements service.PaneHost.
 func (h *Host) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, bool) {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if !ok {
 		return domain.Grid{}, domain.PaneState{}, false
@@ -273,6 +310,7 @@ func (h *Host) View(id domain.PaneID, top int) (domain.Grid, domain.PaneState, b
 
 // Text implements service.PaneHost.
 func (h *Host) Text(id domain.PaneID, from, to domain.Place, lines bool) (string, bool) {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if !ok {
 		return "", false
@@ -282,6 +320,7 @@ func (h *Host) Text(id domain.PaneID, from, to domain.Place, lines bool) (string
 
 // Search implements service.PaneHost.
 func (h *Host) Search(ctx context.Context, id domain.PaneID, query string) (matches []domain.Match, more, ok bool) {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if !ok {
 		return nil, false, false
@@ -292,6 +331,7 @@ func (h *Host) Search(ctx context.Context, id domain.PaneID, query string) (matc
 
 // State describes a pane's history and screen mode.
 func (h *Host) State(id domain.PaneID) (domain.PaneState, bool) {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if !ok {
 		return domain.PaneState{}, false
@@ -302,6 +342,7 @@ func (h *Host) State(id domain.PaneID) (domain.PaneState, bool) {
 // SendMouse passes a mouse event to a pane's program if it asked for that
 // kind.
 func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
+	defer h.use()()
 	if p, ok := h.pane(id); ok {
 		p.sendMouse(ev)
 	}
@@ -310,6 +351,7 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 // WorkingDir returns a pane's directory: the one its shell last reported,
 // or the start directory before it starts, or else the OS's answer.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
+	defer h.use()()
 	p, ok := h.pane(id)
 	if !ok {
 		return "", false
@@ -352,13 +394,23 @@ func (h *Host) pane(id domain.PaneID) (*pane, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	p, ok := h.panes[id]
-	return p, ok
+	return p, ok && !p.broken.Load()
 }
 
+// use has HandOver wait until the function it returns is called. Whoever calls it
+// must not call another method of the host that does before that.
+func (h *Host) use() (done func()) {
+	h.using.RLock()
+	return h.using.RUnlock
+}
+
+// livePanes leaves out those that failed, as pane does, whose programs are being ended.
 func (h *Host) livePanes() map[domain.PaneID]*pane {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return maps.Clone(h.panes)
+	live := maps.Clone(h.panes)
+	maps.DeleteFunc(live, func(_ domain.PaneID, p *pane) bool { return p.broken.Load() })
+	return live
 }
 
 // publish passes on the watcher's notices, less those of panes that ended

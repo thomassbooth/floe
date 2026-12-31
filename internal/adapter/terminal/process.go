@@ -17,7 +17,7 @@ import (
 // foreground returns the foreground process group of a pane's terminal. It
 // uses SyscallConn because Fd would switch the file to blocking mode and
 // stop Close from interrupting a pending read.
-func foreground(pty *os.File) (int, bool) {
+func foreground(pty *tty) (int, bool) {
 	conn, err := pty.SyscallConn()
 	if err != nil {
 		return 0, false
@@ -112,7 +112,7 @@ func startInTerminal(cmd *exec.Cmd, size domain.Size) (*os.File, error) {
 // setSize tells a pane's terminal its size, which the program in it then
 // hears of. Like foreground it uses SyscallConn, which also lets it run as
 // the pane closes the terminal.
-func setSize(pty *os.File, size domain.Size) {
+func setSize(pty syscall.Conn, size domain.Size) {
 	conn, err := pty.SyscallConn()
 	if err != nil {
 		return

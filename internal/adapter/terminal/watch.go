@@ -21,6 +21,8 @@ const watchInterval = 500 * time.Millisecond
 // watcher looks at every pane now and then for its title and for what an agent
 // in it is doing. It makes system calls, so it does so without holding a lock.
 type watcher struct {
+	// using is the host's.
+	using *sync.RWMutex
 	panes func() map[domain.PaneID]*pane
 	// publish drops the notices of panes that have ended.
 	publish func([]domain.PaneNotice)
@@ -36,8 +38,9 @@ type watcher struct {
 	once sync.Once
 }
 
-func newWatcher(panes func() map[domain.PaneID]*pane, publish func([]domain.PaneNotice)) *watcher {
+func newWatcher(using *sync.RWMutex, panes func() map[domain.PaneID]*pane, publish func([]domain.PaneNotice)) *watcher {
 	return &watcher{
+		using:   using,
 		panes:   panes,
 		publish: publish,
 		looks:   make(map[domain.PaneID]*paneLook),
@@ -108,9 +111,14 @@ type paneLook struct {
 	panicked bool
 }
 
-// newPaneLook starts from the pane's name, the title it opens with.
+// newPaneLook starts from the pane's name, the title it opens with. Whoever adopted a
+// pane has not been told any.
 func newPaneLook(p *pane, wake func()) *paneLook {
-	return &paneLook{wake: wake, procs: make(map[int]proc), shown: p.name, findDir: workingDir}
+	l := &paneLook{wake: wake, procs: make(map[int]proc), shown: p.name, findDir: workingDir}
+	if p.adopted {
+		l.shown = ""
+	}
+	return l
 }
 
 // agentDirInterval is how often an agent's directory is looked up. The
@@ -144,6 +152,8 @@ func (w *watcher) run() {
 }
 
 func (w *watcher) refresh() {
+	w.using.RLock()
+	defer w.using.RUnlock()
 	panes, named := w.panes(), w.named.Load()
 	var notices []domain.PaneNotice
 	for id, p := range panes {

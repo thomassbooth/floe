@@ -118,3 +118,14 @@ func (s *treeService) discard(needed map[string]bool, discard func(dir string) d
 		return !needed[dir]
 	})
 }
+
+// interrupt gives all requests up. Those that are still wanted start again at the next
+// keepTo or ground.
+func (s *treeService) interrupt() {
+	if s.port == nil {
+		return
+	}
+	s.port.Interrupt()
+	clear(s.running)
+	clear(s.asked)
+}

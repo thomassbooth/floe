@@ -134,6 +134,7 @@ Colors are written `#RRGGBB` or `#RGB`.
 | `~/.local/state/floe/server.log.old` | The log before this one, put aside when it grew past 1 MiB |
 | `~/.local/state/floe/machine` | A random value, by which floe tells this machine from another |
 | `~/.local/state/floe/server-*.lock` | Held by the server while it runs, with where its socket is. One for each computer that shares the directory |
+| `~/.local/state/floe/server-*/floe` | A link to the floe that the server runs, by which agents reach it also after an upgrade |
 | `$TMPDIR/floe-<uid>/`, on Linux `/tmp/floe-<uid>/` | The server's socket, private to you |
 
 `XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honored. The socket goes in

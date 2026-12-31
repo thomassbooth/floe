@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -203,6 +204,26 @@ func Survey(rwc io.ReadWriteCloser) (Surveyed, error) {
 	}
 	welcome, _ := m.(protocol.Welcome)
 	return Surveyed{Release: welcome.Release, Running: welcome.Running, Known: welcome.Surveyed}, nil
+}
+
+// HandOver asks the server over rwc, of any build, to have the floe at exe, of a release,
+// take its place. It returns nil once the server has gone, which it also is if the new one
+// failed at the last, and an error if it goes on.
+func HandOver(rwc io.ReadWriteCloser, exe, release string) error {
+	conn := protocol.NewConn(rwc)
+	defer conn.Close()
+	if err := conn.Send(protocol.Hello{Version: protocol.Version, HandOver: exe, Release: release}); err != nil {
+		return fmt.Errorf("ask the floe server to hand over: %w", err)
+	}
+	m, err := conn.Receive()
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return fmt.Errorf("ask the floe server to hand over: %w", err)
+	}
+	if err != nil {
+		return nil
+	}
+	welcome, _ := m.(protocol.Welcome)
+	return fmt.Errorf("the floe server did not hand over: %s", welcome.Err)
 }
 
 // Surveyed is what a server says of itself. Known is false if it cannot say what

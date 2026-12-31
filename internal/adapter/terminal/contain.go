@@ -19,15 +19,12 @@ func (p *pane) contain(doing string) {
 // of how the program ended.
 func (p *pane) fail(doing string, v any) {
 	logPanic(doing+" of "+p.name, v)
+	p.broken.Store(true)
 	p.mu.Lock()
-	first := p.failure == nil
-	if first {
+	if p.failure == nil {
 		p.failure = fmt.Errorf("floe failed %s of %s and closed its window: %v (server.log has more)", doing, p.name, v)
 	}
 	p.mu.Unlock()
-	if first && p.failed != nil {
-		p.failed()
-	}
 	p.kill()
 }
 

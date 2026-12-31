@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -536,6 +537,74 @@ func TestServerTellsAnyBuildWhatItRuns(t *testing.T) {
 	found, err := Survey(r.dialConn())
 	if want := (Surveyed{Release: "v9.9.9", Running: []string{"1:1  vim"}, Known: true}); err != nil || !reflect.DeepEqual(found, want) {
 		t.Fatalf("survey = %+v, %v", found, err)
+	}
+}
+
+// Whoever connects while the server is being handed over is served by whichever goes on.
+func TestAServerIsHandedOverOnceAtATimeWhileOthersWait(t *testing.T) {
+	t.Parallel()
+	asked, answer := make(chan string), make(chan error)
+	r := newRig(t, "build-1", func(s *Server) {
+		s.OnHandOver(func(exe, release string) error {
+			asked <- exe + " " + release
+			return <-answer
+		})
+	})
+	results := make(chan error, 2)
+	for range 2 {
+		conn := r.dialConn()
+		go func() { results <- HandOver(conn, "/new/floe", "v10.0.0") }()
+	}
+	if got := next(t, asked); got != "/new/floe v10.0.0" {
+		t.Errorf("asked for %q", got)
+	}
+	dialed := make(chan error, 1)
+	conn := r.dialConn()
+	go func() {
+		c, err := Dial(conn, "build-1")
+		if err == nil {
+			c.Close()
+		}
+		dialed <- err
+	}()
+	select {
+	case <-asked:
+		t.Error("two were at it at once")
+	case err := <-dialed:
+		t.Errorf("one was served meanwhile: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	for range 2 {
+		answer <- errors.New("it is too old")
+		if err := next(t, results); err == nil || !strings.Contains(err.Error(), "it is too old") {
+			t.Errorf("got %v", err)
+		}
+		select {
+		case <-asked:
+		case err := <-dialed:
+			if err != nil {
+				t.Errorf("who waited was not served: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("neither the second one nor who waited had its turn")
+		}
+	}
+}
+
+// A server that is replaced has no time for a word, and one from before there was this
+// says only that the client is of another build.
+func TestAServerThatHandsOverIsJustGone(t *testing.T) {
+	t.Parallel()
+	here, there := net.Pipe()
+	go func() {
+		_, _ = protocol.NewConn(there).Receive()
+		_ = there.Close()
+	}()
+	if err := HandOver(here, "/new/floe", "v10.0.0"); err != nil {
+		t.Errorf("got %v", err)
+	}
+	if err := HandOver(newRig(t, "build-1").dialConn(), "/new/floe", "v10.0.0"); err == nil {
+		t.Error("a server that cannot be handed over was")
 	}
 }
 

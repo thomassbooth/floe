@@ -3,7 +3,6 @@ package terminal
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -30,7 +29,7 @@ func savedExample() *pane {
 	p.repeater.last = 'f'
 
 	at := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
-	p.cmd = &exec.Cmd{Process: &os.Process{Pid: 4242}}
+	p.pid = 4242
 	p.args, p.startDir, p.titledBy, p.ending = []string{"vim", "a file"}, "/home", 17, true
 	p.resume = resumeReport{pid: 18, argv: []string{"claude", "--resume"}}
 	p.agentDir, p.kind, p.typedInto = "/work", "claude", true
@@ -64,7 +63,7 @@ func TestEveryFieldOfASavedPaneComesBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.cmd = &exec.Cmd{Process: &os.Process{Pid: pid}}
+	p.pid = pid
 	if state, err = p.save(); err != nil {
 		t.Fatal(err)
 	}

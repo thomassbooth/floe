@@ -604,25 +604,28 @@ func (t fileTask) domain() (domain.Task, error) {
 // Load reads the saved jobs. A missing file means there were none.
 func (f *Jobs) Load() ([]domain.Job, error) {
 	var out []domain.Job
-	_, err := f.load(func(raw []byte) error {
-		var d struct {
-			Version int `json:"version"`
-		}
-		if err := json.Unmarshal(raw, &d); err != nil {
-			return err
-		}
-		var err error
-		switch d.Version {
-		case 1:
-			out, err = parseJobsV1(raw)
-		case 2, jobsVersion:
-			out, err = parseJobs(raw)
-		default:
-			err = fmt.Errorf("unknown version %d", d.Version)
-		}
+	_, err := f.load(func(raw []byte) (err error) {
+		out, err = DecodeJobs(raw)
 		return err
 	})
 	return out, err
+}
+
+// DecodeJobs reads what EncodeJobs, or Save, wrote.
+func DecodeJobs(raw []byte) ([]domain.Job, error) {
+	var d struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil, err
+	}
+	switch d.Version {
+	case 1:
+		return parseJobsV1(raw)
+	case 2, jobsVersion:
+		return parseJobs(raw)
+	}
+	return nil, fmt.Errorf("unknown version %d", d.Version)
 }
 
 func parseJobs(raw []byte) ([]domain.Job, error) {
@@ -699,6 +702,17 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 
 // Save replaces the saved jobs.
 func (f *Jobs) Save(jobs []domain.Job) error {
+	if err := f.save(toJobsData(jobs)); err != nil {
+		return err
+	}
+	f.sweep(jobs)
+	return nil
+}
+
+// EncodeJobs returns what Save would write.
+func EncodeJobs(jobs []domain.Job) ([]byte, error) { return json.Marshal(toJobsData(jobs)) }
+
+func toJobsData(jobs []domain.Job) jobsData {
 	d := jobsData{Version: jobsVersion, Jobs: make([]fileJob, len(jobs))}
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
@@ -753,9 +767,5 @@ func (f *Jobs) Save(jobs []domain.Job) error {
 			}
 		}
 	}
-	if err := f.save(d); err != nil {
-		return err
-	}
-	f.sweep(jobs)
-	return nil
+	return d
 }

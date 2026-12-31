@@ -599,6 +599,13 @@ func TestARestartedSessionGoesOnAsIfItHadNotStopped(t *testing.T) {
 		}
 		tried++
 		saved := w.server.Save()
+		over := NewServer()
+		if err := over.TakeOver(w.server.HandOver(saved), "sh"); err != nil {
+			return "handed over: " + err.Error()
+		}
+		if diff := diffSnap(w.s.Snapshot(), over.Sessions()[0].Snapshot()); diff != "" {
+			return "handed over: " + diff
+		}
 		server := NewServer()
 		s, err := server.RestoreSession(saved[0], "sh")
 		if err != nil {
