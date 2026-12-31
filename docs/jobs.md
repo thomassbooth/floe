@@ -743,7 +743,7 @@ All that a check printed: floe job output export [CRITERION] [--before], or --ta
   it is not counted, as it is [not charged with that](#what-a-task-may-change). floe looks when the agent says
   that it is done, so what changed after that is not counted. A task without a check is done on its agent's
   word, and the receipt says so. It also says how often a task made a link to a folder, which floe does not look
-  behind, and for a task in a worktree where another job froze paths, which job froze what there and how often
+  behind, and for a task in a worktree where another job froze paths that its own did not, which job froze what there and how often
   the task was found to have changed that. For a task with a [`review`](#review): the command that starts its
   reviewer, how its last review ended, at which commit and when, how many findings counted and how many did not,
   in how many reviews, and for each finding that counted what the reviewer wrote of the problem, the command,

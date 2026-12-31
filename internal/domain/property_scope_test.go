@@ -123,7 +123,8 @@ func TestPropertyAGlobThatCannotBeReadIsRefused(t *testing.T) {
 
 // Each path that changed has a line exactly if it may not have: frozen, a link to a folder
 // or outside what the task touches, and not another task's work, which spares it for all
-// but what is frozen. A line with a job's name is for a path that only that one froze.
+// but what is frozen. A line with a job's name is for a path that only that one froze:
+// what the task's own job froze is its own, whoever froze it as well.
 func TestPropertyABreachIsEachPathThatMayNotHaveChanged(t *testing.T) {
 	t.Parallel()
 	globs := []string{"a", "a/**", "b/*", "**/x", "*.go", "c"}
@@ -140,10 +141,7 @@ func TestPropertyABreachIsEachPathThatMayNotHaveChanged(t *testing.T) {
 	for seed := range uint64(3000) {
 		r := rand.New(rand.NewPCG(seed, 3))
 		own, other := some(r, globs, 2), some(r, globs, 2)
-		// What both froze is told as the other's: see TestFoundWhatAJobFrozeItselfIsSaidToBeAnothers.
-		// So no path here is frozen by both.
-		changed := slices.DeleteFunc(some(r, paths, 8), func(p string) bool { return matchesAny(own, p) && matchesAny(other, p) })
-		other = slices.DeleteFunc(other, func(g string) bool { return slices.Contains(own, g) })
+		changed := some(r, paths, 8)
 		scope := ScopeIn(Task{Job: 2, Worktree: "w", Dir: "/w", Touches: some(r, globs, 2)}, []Job{
 			{ID: 1, Name: "other", Frozen: other, Bases: []TreeBase{{Worktree: "w", Dir: "/w", Base: "c"}}},
 			{ID: 2, Name: "own", Frozen: own},

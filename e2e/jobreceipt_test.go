@@ -262,3 +262,40 @@ func leaderOf(tm *term, job string) (target string, pane int) {
 	})
 	return target, pane
 }
+
+const nextFrozenJob = `job: JOB
+goal: People can download any report
+frozen: [e2e/**]
+tasks:
+  TASK:
+    agent: WORKER
+    prompt: Add the endpoint
+    worktree: csv-api
+`
+
+// Two jobs, one after the other in the same worktree, froze the same, and the task of the
+// second changed it and put it back.
+func TestAReceiptTellsWhatChangedAlsoAfterAJobThatFrozeTheSame(t *testing.T) {
+	t.Parallel()
+	tm := launchWith(t, options{w: 140, h: 40})
+	tm.waitPrompts(1)
+	repo := newRepo(t)
+	if err := os.MkdirAll(filepath.Join(repo, "e2e"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "e2e", "export_test.go"), []byte("package e2e\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "-A")
+	runGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "a test")
+
+	tm.applyIn(repo, jobFile(t, nextFrozenJob, "JOB", "first", "TASK", "one", "WORKER", worker(t, "echo x >> export.go")))
+	tm.mustFloe("job", "wait", "first", "--timeout", patienceFlag)
+	tried := filepath.Join(t.TempDir(), "tried")
+	weakener := worker(t, `if [ -e `+tried+` ]; then git checkout -q HEAD~1 -- e2e; else echo "// weaker" >> e2e/export_test.go; touch `+tried+`; fi; echo x >> export.go`)
+	tm.applyIn(repo, jobFile(t, nextFrozenJob, "JOB", "second", "TASK", "two", "WORKER", weakener))
+	tm.mustFloe("job", "wait", "second", "--timeout", patienceFlag)
+	if show := tm.mustFloe("job", "show", "second"); strings.Contains(show, "never found changed") || !strings.Contains(show, `changed by "two": once, and put back since`) {
+		t.Errorf("the receipt says:\n%s", show)
+	}
+}
