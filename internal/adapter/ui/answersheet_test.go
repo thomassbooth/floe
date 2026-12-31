@@ -199,7 +199,7 @@ func TestTheSheetFitsEverySizeAndCanAlwaysBeAnswered(t *testing.T) {
 		for h := 1; h <= 46; h += 3 {
 			c, now := sheet(t, w, h, long, choice("b", "Second?", "Yes"))
 			for range 400 {
-				screen, _ := c.m.paint()
+				screen := c.screen()
 				v := c.m.overlay.(*answerSheet).layout(c.m)
 				if v.box.Y < 0 || v.box.H > h || v.box.Bottom() != h || screen.Height() != h {
 					t.Fatalf("%dx%d: the sheet is at %+v", w, h, v.box)
@@ -212,6 +212,7 @@ func TestTheSheetFitsEverySizeAndCanAlwaysBeAnswered(t *testing.T) {
 				if v.complete {
 					break
 				}
+				*now = now.Add(pagePause)
 				c.typed(" ")
 			}
 			*now = now.Add(time.Second)

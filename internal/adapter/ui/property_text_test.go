@@ -3,6 +3,7 @@ package ui
 import (
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -128,6 +129,25 @@ func TestPropertyPaddedTextIsAsWideAsAsked(t *testing.T) {
 	fails.done(n)
 }
 
+func TestTextWrapsBetweenWordsAndAfterHyphensInThem(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text string
+		want []string
+	}{
+		{"pg_dump --clean", []string{"pg_dump", "--clean"}}, // no dashes by themselves
+		{"up volume-10:/data", []string{"up volume-", "10:/data"}},
+		{"0123456789  ab", []string{"0123456789", "ab"}},
+		{"0123456789abc", []string{"0123456789", "abc"}},
+		{"    indented", []string{"    indent", "ed"}},
+		{"a\n\nb", []string{"a", "", "b"}},
+	} {
+		if got := wrapped(tc.text, 10); !slices.Equal(got, tc.want) {
+			t.Errorf("%q: %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
+
 // Wrapping may only drop the spaces where it breaks a line.
 func TestPropertyWrappedTextKeepsEveryCharacter(t *testing.T) {
 	t.Parallel()
@@ -140,13 +160,10 @@ func TestPropertyWrappedTextKeepsEveryCharacter(t *testing.T) {
 			fails.add("wrapped(%q, %d) = %q lost some of it", s, w, lines)
 		}
 		for i, l := range lines {
-			// TestFoundTheEndOfALineOfAQuestionIsCutOffAtAHyphen: with a hyphen in the text a
-			// line can be too wide, and by the same cause one that begins with a space.
-			if strings.Contains(s, "-") || strings.HasPrefix(l, " ") || ansi.StringWidth(l) <= w {
-				continue
+			if ansi.StringWidth(l) > w || strings.HasPrefix(l, "\u0301") {
+				fails.add("wrapped(%q, %d) = %q: line %d is too wide, or begins within a character", s, w, lines, i)
+				break
 			}
-			fails.add("wrapped(%q, %d) = %q: line %d is too wide", s, w, lines, i)
-			break
 		}
 	}
 	propEveryText(4, func(s string) {
@@ -156,9 +173,7 @@ func TestPropertyWrappedTextKeepsEveryCharacter(t *testing.T) {
 	})
 	for seed := range propSeeds(3000) {
 		r := rand.New(rand.NewPCG(seed, 1))
-		s := propText(r, 25) + "\n" + propText(r, 25)
-		// The library can break a line between a letter and its combining mark.
-		check(strings.ReplaceAll(s, "\u0301", ""), 2+r.IntN(20))
+		check(propText(r, 25)+"\n"+propText(r, 25), 2+r.IntN(20))
 	}
 	fails.done(n)
 }

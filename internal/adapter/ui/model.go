@@ -215,6 +215,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case echoMsg:
 		cmd := m.echoDue()
 		return m, cmd
+	case handedOverMsg:
+		msg.by.handedOver(m.now(), msg.page)
+		return m, nil
 	}
 	m, cmd := m.update(msg)
 	m.endSearch()

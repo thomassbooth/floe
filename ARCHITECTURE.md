@@ -683,7 +683,12 @@ agent's own here, since the ID says whose it is.
 The answer sheet (`ui/answersheet.go`) and the list of agents
 (`ui/agentpreview.go`) answer with the same command. Both go by `ui/reading.go`: a
 key there is easily pressed by mistake or as another question comes. So it counts only if
-all of that question was on the screen for a moment (`answerPause`) before.
+all of that question was on the screen for a moment (`answerPause`) before. Scrolling
+stops at the first line that has yet to be on the screen, so keys that come faster
+than that skip nothing. How far that is counts in characters and not in lines, which
+are others once the screen has another size. Bubble Tea does not say when it writes a
+frame, and leaves out those that another follows at once. So a page counts once it
+has stood for `pagePause` after Bubble Tea took its frame, which `handedOverMsg` tells.
 
 `agentService` puts the result on the window with
 `Session.SetAgent`. The domain adds what depends on the window: since when,

@@ -103,6 +103,13 @@ func (m *Model) echoDue() tea.Cmd {
 	return m.drawOrWait()
 }
 
+func (m *Model) handOver() tea.Cmd {
+	if o, ok := m.overlay.(interface{ handOver() tea.Cmd }); ok {
+		return o.handOver()
+	}
+	return nil
+}
+
 func (m *Model) echoed() bool {
 	w, ok := m.snap.FocusedWindow()
 	if !ok || w.Minimized {
@@ -124,5 +131,5 @@ func (m *Model) draw() tea.Cmd {
 		listen = waitChanged(m.backend)
 	}
 	m.frame, m.cursor = m.render()
-	return tea.Batch(listen, m.refreshSearch())
+	return tea.Batch(listen, m.refreshSearch(), m.handOver())
 }

@@ -2,12 +2,15 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"charm.land/cvt"
 )
 
 type questionSeen struct {
@@ -415,6 +418,68 @@ func TestAnswerFromTheAgentList(t *testing.T) {
 	a.waitUntil("the list to say that nothing is asked", func(s string) bool { return !strings.Contains(s, "answer from here") })
 	a.send("\x1b")
 	a.wantResult("c1: option 1\nc2: option 3\nc3: Blue")
+}
+
+// The sheet breaks this command where a row is full and the next word begins with dashes.
+func TestAnAnswerCountsOnlyOnceAllOfALongCommandWasShown(t *testing.T) {
+	t.Parallel()
+	const flags = 100
+	command := "run_checks"
+	for i := range flags {
+		command += fmt.Sprintf(" --flag%04d", i)
+	}
+	input, err := json.Marshal(map[string]string{"command": command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := askWith(t, run("c1", string(input)))
+	a.waitQuestion(asked)
+	a.prefix("C") // away from the agent's own dialog
+	a.waitBadge("2")
+	a.waitPrompts(1)
+	a.resize(60, 16)
+	a.waitUntil("the smaller screen", func(string) bool { return strings.Contains(a.lines()[15], "keys") })
+	var emu *cvt.Emulator
+	a.Look(func(e *cvt.Emulator) { emu = e })
+	var frames strings.Builder
+	// Nothing changes the emulator meanwhile, so it needs no Look, which would wait for good.
+	a.Tap(func([]byte) {
+		// The emulator still has the frame before this output.
+		for y := range emu.Height() {
+			for x := range emu.Width() {
+				if c := emu.CellAt(x, y); c != nil {
+					frames.WriteString(c.Content)
+				}
+			}
+			frames.WriteByte('\n')
+		}
+	})
+	a.prefix("a")
+	a.waitFor("run_checks")
+	a.send(strings.Repeat(" ", 30))
+	a.waitUntil("the end of the question", func(s string) bool {
+		if strings.Contains(s, "1-3 answer") {
+			return true
+		}
+		a.send(" ")
+		return false
+	})
+	a.waitUntil("the answer", func(string) bool {
+		a.send("1")
+		return a.read("result") != ""
+	})
+	a.Tap(nil)
+	// The agent's own dialog breaks a line within a word.
+	seen := strings.NewReplacer(" ", "", "\n", "").Replace(frames.String() + a.screen())
+	var never []string
+	for i := range flags {
+		if flag := fmt.Sprintf("--flag%04d", i); !strings.Contains(seen, flag) {
+			never = append(never, flag)
+		}
+	}
+	if len(never) > 0 {
+		t.Errorf("answered, though %d of %d flags were never on the screen: %v", len(never), flags, never)
+	}
 }
 
 // An agent runs floe as its user does, so only its window tells the two apart.

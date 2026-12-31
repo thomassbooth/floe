@@ -25,8 +25,17 @@ func withOtherWindow(c *client, agent domain.Agent) {
 	})
 }
 
+// handOver has Bubble Tea take the frame just drawn.
+func (c *client) handOver() {
+	c.t.Helper()
+	if cmd := c.m.handOver(); cmd != nil {
+		c.send(cmd())
+	}
+}
+
 func (c *client) screen() *lipgloss.Canvas {
 	canvas, _ := c.m.paint()
+	c.handOver()
 	return canvas
 }
 
