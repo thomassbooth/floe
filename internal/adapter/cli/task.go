@@ -48,10 +48,11 @@ Commands:
         --task names an older one that was stuck or stopped, and is needed
         while the agent has two to go on with. TASK is a name, or a number
         as floe types it: '#7'. If the task has a check, floe runs it now,
-        and tells the agent if it fails. If its job file says what it may
-        change, floe looks at that first. If it names a reviewer, floe then
-        has the work reviewed, as committed. The agent shows as at work
-        until floe knows, and calls nobody
+        or once those before it have ended, and tells the agent if it fails.
+        If its job file says what it may change, floe looks at that first.
+        If it names a reviewer, floe then has the work reviewed, as
+        committed. The agent shows as at work until floe knows, and calls
+        nobody
   stuck WHY [--task TASK]
         say that this window's agent cannot go on with its task, and why
   pass
@@ -79,7 +80,8 @@ Commands:
   list [--json]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
-        checking while its check runs, reviewing while another agent reviews
+        checking while its check runs, check queued while that waits for
+        other checks to end, reviewing while another agent reviews
         it, stuck, done, asks leader while its agent waits for an answer of
         the agent that leads it, needs you while it waits for yours, also
         before it can start on the task, quiet while floe cannot tell
@@ -282,7 +284,7 @@ func (a *App) endTask(called string, state domain.TaskState, args []string) erro
 			return nil
 		}
 		if t.State == domain.TaskChecking {
-			fmt.Printf("floe now runs the check of the %s %q. End your turn: the %s is done if that passes, and if not floe tells you here.\n", called, t.Name, called)
+			fmt.Printf("floe runs the check of the %s %q now, or once the checks before it have ended. End your turn: the %s is done if that passes, and if not floe tells you here.\n", called, t.Name, called)
 			return nil
 		}
 		if t.State == domain.TaskReviewing {
@@ -356,7 +358,7 @@ func (a *App) review(name string, v domain.Verdict) error {
 		case v.Pass:
 			fmt.Printf("The task %q passed its review. floe closes this window now.\n", t.Name)
 		default:
-			fmt.Printf("floe now runs the command in a clean checkout of the commit. End your turn: if it fails there, the finding counts and the task %q goes back to its agent. This window stays open: once that agent says again that the task is done, floe tells you here, to see whether it is put right. If the command does not fail, floe tells you here too.\n", t.Name)
+			fmt.Printf("floe runs the command in a clean checkout of the commit now, or once the checks before it have ended. End your turn: if it fails there, the finding counts and the task %q goes back to its agent. This window stays open: once that agent says again that the task is done, floe tells you here, to see whether it is put right. If the command does not fail, floe tells you here too.\n", t.Name)
 		}
 		return nil
 	})

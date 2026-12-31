@@ -57,6 +57,9 @@ dim-unfocused on
 # Draw up to 120 frames a second, for a high refresh rate display.
 fps 120
 
+# Run one check of a job at a time, on a machine with little to spare.
+checks 1
+
 # Take these programs for coding agents too.
 agents mycoder other-agent
 
@@ -68,6 +71,7 @@ not-agents copilot
 |---|---|---|
 | `agents` | names of programs, without their directory, to take for coding agents besides those floe knows, see [below](coding-agents.md) | none |
 | `animations` | `on` or `off`: windows glide into place | `on`, or `off` over SSH where frames can arrive late |
+| `checks` | how many [checks](jobs.md#checks) of tasks and jobs run at once, over all jobs: a whole number from `1` on. The others wait for their turn. A lower number ends none that runs | `3` |
 | `dim-unfocused` | `on` or `off`: draw windows without focus dimmer | `off` |
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |

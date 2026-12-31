@@ -399,6 +399,8 @@ func (j Job) criteria(r *receipt) {
 			r.add(2, ReceiptPlain, "before the work: %s, of which floe kept no more", map[Before]string{BeforeFails: "failed", BeforePasses: "passed"}[c.Before])
 		}
 		switch {
+		case c.Queued:
+			r.add(2, ReceiptPlain, "after the work: queued")
 		case c.State == CheckRunning:
 			r.add(2, ReceiptPlain, "after the work: running")
 		case c.State == CheckDue:
@@ -499,7 +501,7 @@ func (j Job) tasks(r *receipt) {
 		if t.Past.Times > 0 {
 			again = fmt.Sprintf(", given again %s", times(t.Past.Times))
 		}
-		r.add(1, kind, "%s: %s%s%s", named(t.Name), t.State, again, tries(t.Past.Tries+t.Tries))
+		r.add(1, kind, "%s: %s%s%s", named(t.Name), t.Progress(), again, tries(t.Past.Tries+t.Tries))
 		switch {
 		case t.Check == "" && t.State == TaskDone:
 			r.add(2, ReceiptPlain, "check: none, so done on its agent's word")
@@ -510,6 +512,8 @@ func (j Job) tasks(r *receipt) {
 		}
 		switch {
 		case t.Check == "":
+		case t.Queued:
+			r.add(2, ReceiptPlain, "its last run: queued")
 		case t.State == TaskChecking && !t.Scoping:
 			r.add(2, ReceiptPlain, "its last run: running")
 		case t.Run.Known():

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,6 +21,8 @@ import (
 )
 
 const (
+	// niceness is how far checks, and all that they start, give way to other programs.
+	niceness = 15
 	// killGrace is how long what a check started has to end by itself once told to.
 	killGrace = 2 * time.Second
 	// killPoll is how often to look whether it has.
@@ -145,7 +148,9 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}, all io.
 		return cannot(err)
 	}
 	defer out.Close()
-	cmd := exec.Command("/bin/sh", "-c", c.Command)
+	// The shell takes the place of nice in the same process, so that the check never runs at
+	// normal priority, and how it ends is still told of the shell.
+	cmd := exec.Command("nice", "-n", strconv.Itoa(niceness), "/bin/sh", "-c", c.Command)
 	cmd.Dir = c.Dir
 	cmd.Env = r.environ(env, c.Dir)
 	cmd.Stdout, cmd.Stderr = in, in

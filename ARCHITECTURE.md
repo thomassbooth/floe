@@ -772,7 +772,7 @@ An agent whose idle rules are not known to match whenever it rests can have
 `otherwise` in its rules say what such a screen stands for instead. Its screen is
 then never watched for changes.
 
-The server reads `agents` and `not-agents` in `floe.conf` itself, as it finds the agents, and
+The server reads `agents`, `not-agents` and `checks` in `floe.conf` itself, as it finds the agents and runs the checks, and
 again when the file changes (`followConfig` in `cmd/floe/server.go`).
 
 A state on the notice is `Sure` if a rule matched that was seen to fit the real
@@ -1184,7 +1184,8 @@ actor it goes through the agents that something may have to be decided about, ea
   all done waits for those of its criteria, which run in turn as they share its folder, and all of them also after one failed
   (`Criterion.State`, `Job.pending`). `Jobs.ToCheck` says which checks have to be running
   now, and `checkService` (`service/checks.go`) starts and stops them to match after every round, through the
-  `CheckRunner` port. So nothing has to remember to stop one when its task is dropped or given again. Each run has a
+  `CheckRunner` port. It keeps the order in which they came to be wanted and starts no more than `checks` in `floe.conf` allows. One that waits is
+  still `TaskChecking` or `CheckRunning`: that it does is only noted on what clients are sent (`Job.MarkQueued`). So nothing has to remember to stop one when its task is dropped or given again. Each run has a
   `CheckID` of its own, and `Jobs.Checked` ignores what comes of one that is not the current run.
 - What a task may change is the domain's to say (`domain/scope.go`): `Scope` has what its job has `Frozen` and what it
   `Touches`, as globs, and `Scope.Breach` the paths that may not have changed. Git only reports paths, behind the `Worktrees`
@@ -1382,7 +1383,8 @@ actor it goes through the agents that something may have to be decided about, ea
   sleeps, which is what it does during many a usage limit.
 - `retryHaste` shortens these waits in the binary that the end-to-end tests build, with the tag `hastyretry`. It is a tag
   and no variable of the environment, so that no floe that anyone installs can be set to it.
-- `adapter/check` runs a check in a session of its own, so that it has no terminal, and ends it by the session and not
+- `adapter/check` starts a check through `nice`, whose process the shell then takes over, so that nothing of it ever runs at
+  normal priority. It runs in a session of its own, so that it has no terminal, and ends it by the session and not
   just the process group: tools such as `timeout` make a group of their own. What left the session is followed by
   parent (`process.Family`), looked up before the first signal, as a child of one that has ended is nobody's.
   So what has detached itself wholly, as a daemon does, stays. Processes are told apart by when they started too, so

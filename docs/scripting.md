@@ -189,7 +189,7 @@ stopped. So one agent can hand out work, and go on or end its turn meanwhile.
   the agent has two to go on with, as when the check of an older one failed, floe refuses a word that names
   neither, and a name that two of its tasks have.
 - If a [job file](jobs.md#checks) gives the task a check, `done` returns at once and floe runs that. The task is
-  `checking` until it passes. If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
+  `checking` until it passes, or `check queued` while the check [waits for others to end](jobs.md#checks). If it fails, floe tells the agent, which goes on. A task given with `floe task give` has none.
   If the file says [what the task may change](jobs.md#what-a-task-may-change), floe looks at that first, and the task is `checking` then too.
   Its agent has the status `working` all the while, with `checking` as its message, and `floe agent wait` waits until that is over.
 - If the file gives the task a [`review`](jobs.md#review), the task is `reviewing` once its check has passed: floe opens

@@ -37,7 +37,9 @@ type jobWorld struct {
 	pids   int
 
 	checks *jobChecks
-	trees  *jobTrees
+	// most is how many checks may run at once.
+	most  int
+	trees *jobTrees
 	// file is what was applied, and is applied again.
 	file domain.ApplyJob
 	// head is the commit that the branch of api is at, and commits counts them.
@@ -127,6 +129,7 @@ func (c *jobChecks) Start(r domain.Check, _ []string) {
 		}
 	}
 	c.w.expect(n == 1, "two runs of one check share a folder")
+	c.w.expect(len(c.running) <= c.w.most, "more checks run at once than may")
 }
 
 func (c *jobChecks) Stop(id domain.CheckID) {
@@ -187,7 +190,7 @@ func newJobWorld(seed uint64) *jobWorld {
 	w := &jobWorld{
 		rng: rand.New(rand.NewPCG(seed, 7)), clock: &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, pids: 100,
 		head: "c0", claims: map[string]int{}, passed: map[string]int{}, doneAt: map[domain.TaskID]int{},
-		wrong: map[string]bool{}, seen: map[string]int{},
+		wrong: map[string]bool{}, seen: map[string]int{}, most: 1,
 	}
 	w.start(snapshot{sessions: []domain.SavedSession{{
 		Name: "work", Area: domain.Rect{W: 200, H: 60}, Windows: []domain.SavedWindow{{ID: 1, Frame: domain.Rect{W: 100, H: 60}}},
@@ -207,7 +210,7 @@ func newJobWorld(seed uint64) *jobWorld {
 
 func (w *jobWorld) floe(o Options) *Service {
 	o.Title, o.Now, o.After, o.Roll = "sh", w.clock.Now, w.clock.After, func() float64 { return 0 }
-	o.Checks, o.Worktrees = w.checks, w.trees
+	o.Checks, o.MaxChecks, o.Worktrees = w.checks, w.most, w.trees
 	return New(w.host, o)
 }
 
@@ -692,6 +695,11 @@ func (w *jobWorld) mishap(which string) {
 			return errors.New("no such file")
 		}})
 		w.round()
+	case "limit":
+		// One that is over the new limit goes on.
+		w.most = max(1+w.rng.IntN(3), len(w.checks.running))
+		w.svc.LimitChecks(w.most)
+		w.round()
 	case "again":
 		if a := w.agents[pick(w.rng, w.agents)]; a.said != nil && (a.said.Name != "" || strings.HasPrefix(a.said.Report, w.handed[a.pane]+" ")) {
 			// Without a name it is about the task that the agent was last handed, whatever it means.
@@ -800,11 +808,11 @@ func walkJob(seed uint64, mishaps []string) *jobWorld {
 func TestAJobStandsAnyOrder(t *testing.T) {
 	// These walks come upon bugs that are still there, by the test that shows each.
 	const unclean = "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause"
-	known := map[uint64]string{486: unclean}
+	known := map[uint64]string{341: unclean, 284: unclean}
 	walks := 500
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
-	mishaps := []string{"pause", "resume", "restart", "crash", "upgrade", "kept", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
+	mishaps := []string{"pause", "resume", "restart", "crash", "upgrade", "kept", "limit", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
 	count, shortest, seen := map[string]int{}, map[string]*jobWorld{}, map[string]int{}
 	for seed := range uint64(walks) {
 		if known[seed] != "" {

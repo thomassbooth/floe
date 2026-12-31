@@ -140,7 +140,9 @@ func (s *jobService) list() []domain.Job {
 
 // shown adds what only matters to whoever looks.
 func (s *jobService) shown(jobs ...domain.Job) []domain.Job {
-	for _, j := range jobs {
+	for k := range jobs {
+		jobs[k].MarkQueued(s.checks.waits)
+		j := jobs[k]
 		for i := range j.Tasks {
 			// Without a window there is no agent either.
 			w, _ := s.server.WindowOfPane(j.Tasks[i].Agent.Pane)
@@ -156,7 +158,7 @@ func (s *jobService) aboutTask(t domain.Task) domain.Result {
 	if !ok {
 		return domain.Result{Task: &t}
 	}
-	s.shown(job)
+	job = s.shown(job)[0]
 	if i := slices.IndexFunc(job.Tasks, func(o domain.Task) bool { return o.ID == t.ID }); i >= 0 {
 		t = job.Tasks[i]
 	}
@@ -422,7 +424,7 @@ func (s *jobService) treed() {
 func (s *jobService) news() (jobs []domain.Job, changed bool) {
 	jobs = s.list()
 	for i := range jobs {
-		jobs[i].Criteria = slices.Clone(jobs[i].Criteria)
+		jobs[i].MarkQueued(s.checks.waits) // on criteria of its own
 		for k := range jobs[i].Criteria {
 			c := &jobs[i].Criteria[k]
 			c.Failure.Output = endOf(c.Failure.Output)
@@ -482,12 +484,12 @@ func (s *jobService) wake(at time.Time) {
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
 	checks, begun := s.jobs.ToCheck()
-	s.checks.keepTo(checks, s.jobs.Has)
+	queued := s.checks.keepTo(checks, s.jobs.Has)
 	s.trees.keepTo(s.jobs.ToScope(), func(id domain.TaskID) bool {
 		t, ok := s.jobs.Task(id)
 		return ok && t.State == domain.TaskWaiting && !s.jobs.Paused(t)
 	})
-	s.changed = s.changed || begun
+	s.changed = s.changed || begun || queued
 	s.reviews()
 	// Whoever started an agent meant this to come before any task.
 	s.driver.handFirst()

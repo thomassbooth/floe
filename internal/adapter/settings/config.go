@@ -16,6 +16,8 @@ type Config struct {
 	Animations   *bool
 	DimUnfocused *bool
 	FPS          *int
+	// Checks is how many checks of tasks and jobs run at once.
+	Checks *int
 	// Notify sends a desktop notification when a coding agent needs someone.
 	Notify  *bool
 	Sidebar *bool
@@ -86,6 +88,13 @@ func ParseConfig(src string) (Config, []error) {
 				continue
 			}
 			cfg.DimUnfocused = &on
+		case "checks":
+			n, err := strconv.Atoi(strings.Join(args, " "))
+			if err != nil || n < 1 {
+				fail("checks takes a whole number from 1 on")
+				continue
+			}
+			cfg.Checks = &n
 		case "fps":
 			n, err := strconv.Atoi(strings.Join(args, " "))
 			if err != nil || n < 1 || n > MaxFPS {

@@ -394,3 +394,24 @@ func TestBreachesAreCountedWhereTheyAreNamed(t *testing.T) {
 		}
 	}
 }
+
+func TestNothingSaysThatACheckRunsWhileItWaitsForItsTurn(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1000, 0)
+	done := Task{ID: 1, Name: "api", State: TaskDone, Begun: now, Since: now}
+	checked := Task{ID: 1, Name: "api", State: TaskChecking, Check: "go test", CheckID: 7, Begun: now, Since: now}
+	for name, j := range map[string]Job{
+		"of the job": {ID: 1, Name: "export", CheckID: 7, Tasks: []Task{done},
+			Criteria: []Criterion{{CriterionSpec: CriterionSpec{Name: "tests", Check: "make test"}, State: CheckRunning}}},
+		"of a task": {ID: 1, Name: "export", Tasks: []Task{checked}},
+	} {
+		j.MarkQueued(func(id CheckID) bool { return id == 7 })
+		var b strings.Builder
+		for _, l := range append(j.Receipt(time.UTC), j.Proof()...) {
+			b.WriteString(l.Text + "\n")
+		}
+		if got := b.String(); j.Status() != "check queued" || !strings.Contains(got, ": queued") || strings.Contains(got, "running") || strings.Contains(got, "checking") {
+			t.Errorf("%s: it is %s, and\n%s", name, j.Status(), got)
+		}
+	}
+}
