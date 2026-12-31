@@ -432,3 +432,36 @@ func TestAFindingThatDoesNotCountIsSaidToItsReviewerAlone(t *testing.T) {
 	h.typedNothing(api, 1)
 	trees.discarded(t, "/scratch/1")
 }
+
+// Its program has ended, but its window is still there.
+func TestAWaitingReviewerThatNoLongerRunsMakesWayForAnother(t *testing.T) {
+	t.Parallel()
+	h, c, trees, checks, api, scratch := reviewedJob(t)
+	h.rests(api)
+	trees.ends.Push(domain.TreeResult{ID: scratch.ID, Branch: "refs/heads/csv-api", Head: "c1", Scratch: "/scratch/1"})
+	critic := c.reviewer(0)
+	h.rests(critic)
+	h.types(critic, 1, "[floe] You review the task")
+	h.works(critic)
+	c.must(domain.ReviewTask{From: critic, Verdict: domain.Verdict{Problem: "it loses the last row", Command: "go test ./api"}})
+	trees.ends.Push(domain.TreeResult{ID: trees.scratch(t, 2).ID, Head: "c1", Scratch: "/scratch/2"})
+	run, _ := checks.nth(t, 2)
+	checks.ends.Push(domain.CheckEnd{ID: run.ID, Ran: true, Failure: red, Run: domain.CheckRun{Exited: true, Code: 1}})
+	h.types(api, 2, "a reviewer found a problem")
+	if got := c.task("api").Finder.Pane; got != critic {
+		t.Fatalf("pane %d waits to confirm it, and not %d", got, critic)
+	}
+
+	h.agentIs(critic, domain.AgentNone, "")
+	h.works(api)
+	c.done(api, "GET /x, with the last row")
+	trees.looked(t, 3)
+	check, _ := checks.nth(t, 3)
+	checks.end(check.ID, domain.CheckFailure{})
+	trees.looked(t, 4)
+	trees.ends.Push(domain.TreeResult{ID: trees.scratch(t, 3).ID, Branch: "refs/heads/csv-api", Head: "c2", Scratch: "/scratch/3"})
+	if next := c.reviewer(0); next == critic {
+		t.Fatal("the one that no longer runs is to review it")
+	}
+	eventually(t, func() bool { return !h.host.alive(critic) })
+}

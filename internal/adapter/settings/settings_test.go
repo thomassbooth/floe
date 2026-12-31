@@ -55,14 +55,14 @@ func TestCorruptFileIsAnErrorAndLeftAlone(t *testing.T) {
 	}
 }
 
-func TestDefaultPathHonorsXDGConfigHome(t *testing.T) {
+func TestTheConfigDirectoryHonorsXDGConfigHome(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/tmp/cfg")
-	if got, _ := DefaultPath(); got != "/tmp/cfg/floe/settings.json" {
+	if got, _ := Dir(); got != "/tmp/cfg/floe" {
 		t.Fatalf("got %q", got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
 	home, _ := os.UserHomeDir()
-	if got, _ := DefaultPath(); got != filepath.Join(home, ".config", "floe", "settings.json") {
+	if got, _ := Dir(); got != filepath.Join(home, ".config", "floe") {
 		t.Fatalf("got %q", got)
 	}
 }

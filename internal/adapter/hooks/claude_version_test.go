@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+func parseClaudeVersion(out string) Version { return parseVersion(out, claudeVersionLine) }
+
 func TestParseClaudeVersion(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -32,7 +34,7 @@ func TestParseClaudeVersion(t *testing.T) {
 		{"2.1.99999999999999999999999 (Claude Code)", ""},
 		{"error: 2.1.355 (Claude Code)", ""},
 	} {
-		v := ParseClaudeVersion(tc.out)
+		v := parseClaudeVersion(tc.out)
 		if v.String() != tc.want || v.Known() != (tc.want != "") {
 			t.Errorf("%q: got %q, known %v; want %q", tc.out, v, v.Known(), tc.want)
 		}
@@ -62,11 +64,11 @@ func TestVersionAtLeast(t *testing.T) {
 		{"2", false},
 		{"1.9.999", false},
 	} {
-		if got := ParseClaudeVersion(tc.version + " (Claude Code)").atLeast(release(2, 1, 335)); got != tc.want {
+		if got := parseClaudeVersion(tc.version + " (Claude Code)").atLeast(release(2, 1, 335)); got != tc.want {
 			t.Errorf("%s at least 2.1.335: got %v", tc.version, got)
 		}
 	}
-	if !ParseClaudeVersion("2.1 (Claude Code)").atLeast(release(2, 1, 0)) {
+	if !parseClaudeVersion("2.1 (Claude Code)").atLeast(release(2, 1, 0)) {
 		t.Error("2.1 should count as 2.1.0")
 	}
 }
@@ -141,7 +143,7 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 		{"2.0.42", []string{"PermissionRequest", "Interrupt", "SubagentStart", "TeammateIdle", "Elicitation", "ElicitationResult"}},
 		{"", []string{"PermissionRequest", "Interrupt", "SubagentStart", "TeammateIdle", "Elicitation", "ElicitationResult"}},
 	} {
-		v := ParseClaudeVersion(tc.version + " (Claude Code)")
+		v := parseClaudeVersion(tc.version + " (Claude Code)")
 		got, err := AddClaude(nil, v)
 		if err != nil {
 			t.Fatal(err)
@@ -164,7 +166,7 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 
 func TestUpgradingClaudeCodeMakesTheHooksOutOfDate(t *testing.T) {
 	t.Parallel()
-	old, _ := AddClaude(nil, ParseClaudeVersion("2.1.300 (Claude Code)"))
+	old, _ := AddClaude(nil, parseClaudeVersion("2.1.300 (Claude Code)"))
 	st, _ := ClaudeStatus(old, newest)
 	if st.Current() || st.None() || !slices.Equal(st.Missing, []string{"Interrupt"}) {
 		t.Fatalf("status = %+v", st)
@@ -179,7 +181,7 @@ func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
 	// The user's own hook is theirs to take out.
 	mine := `{"hooks": {"Interrupt": [{"hooks": [{"type": "command", "command": "mine"}]}]}}`
 	installed, _ := AddClaude([]byte(mine), newest)
-	older := ParseClaudeVersion("2.0.44 (Claude Code)")
+	older := parseClaudeVersion("2.0.44 (Claude Code)")
 	st, _ := ClaudeStatus(installed, older)
 	if st.Current() || !slices.Equal(st.Unsupported, []string{"PermissionRequest", "Interrupt", "TeammateIdle", "Elicitation", "ElicitationResult"}) {
 		t.Fatalf("status = %+v", st)
@@ -199,7 +201,7 @@ func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
 func TestAnUnknownVersionKeepsTheNewerHooksThereAre(t *testing.T) {
 	t.Parallel()
 	var unknown Version
-	some, _ := AddClaude(nil, ParseClaudeVersion("2.1.300 (Claude Code)"))
+	some, _ := AddClaude(nil, parseClaudeVersion("2.1.300 (Claude Code)"))
 	st, _ := ClaudeStatus(some, unknown)
 	if !st.Current() || !slices.Equal(st.LeftOut, []string{"Interrupt"}) {
 		t.Fatalf("status = %+v", st)

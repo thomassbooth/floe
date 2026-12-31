@@ -45,13 +45,10 @@ func numberAt(numbers []int, i int) int {
 	return 0
 }
 
+// claudeVersionLine is what "claude --version" prints, such as "2.1.355 (Claude Code)".
 // The name keeps another program called claude from passing for Claude Code,
 // and a wrapper's own output from passing for its version.
 var claudeVersionLine = regexp.MustCompile(`(?m)^((\d+(?:\.\d+)*)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?) \(Claude Code\)[ \t\r]*$`)
-
-// ParseClaudeVersion reads what "claude --version" prints, such as
-// "2.1.355 (Claude Code)". Anything else gives the zero Version.
-func ParseClaudeVersion(out string) Version { return parseVersion(out, claudeVersionLine) }
 
 // parseVersion reads a version by the groups that line has: all of it, its
 // numbers, and what marks a prerelease.

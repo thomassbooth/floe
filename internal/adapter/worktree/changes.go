@@ -404,23 +404,6 @@ func (c checkout) list(ctx context.Context, commit string) (Listing, error) {
 	return l, nil
 }
 
-// Head returns the commit that is checked out in the checkout whose root is dir, and
-// the paths there that are not as in it.
-func Head(ctx context.Context, dir string) (commit string, changed []string, err error) {
-	l, err := List(ctx, dir, "", "")
-	return l.Head, l.Paths, err
-}
-
-// Changes returns the paths in the checkout whose root is dir that are not as they were
-// in a commit, as List has them.
-func Changes(ctx context.Context, dir, commit string) ([]string, error) {
-	if commit == "" {
-		return nil, errors.New("the commit that the task began from is not known")
-	}
-	l, err := List(ctx, dir, "", commit)
-	return l.Paths, err
-}
-
 // submodule reports whether the folder of a submodule differs from the commit of it
 // that a commit names, with the paths in it that do, from that folder, and which of
 // those are links to folders. The folder is as it should be if it is empty, as before
