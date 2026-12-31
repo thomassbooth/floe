@@ -125,20 +125,17 @@ func TestPropertyARestoredCursorGoesOnWhereItWasSaved(t *testing.T) {
 }
 
 // oscText draws text of characters that a sequence could stumble over.
-func oscText(r *rand.Rand, except string) string {
+func oscText(r *rand.Rand) string {
 	alphabet := []rune("ab /:%+#?=&,;✳世é\u201c🎉[]()'\"\\")
 	var b strings.Builder
 	for range r.IntN(12) {
-		if c := alphabet[r.IntN(len(alphabet))]; !strings.ContainsRune(except, c) {
-			b.WriteRune(c)
-		}
+		b.WriteRune(alphabet[r.IntN(len(alphabet))])
 	}
 	return b.String()
 }
 
-// What programs report by escape sequence arrives as they said it. Titles and
-// links have no semicolon here, for TestFoundATitleWithASemicolonIsIgnored and
-// TestFoundALinkWithASemicolonIsTheOneBefore.
+// What programs report by escape sequence arrives as they said it. Links have no
+// semicolon here, as the emulator takes none with one.
 func TestPropertyReportsArriveAsTheyWereSent(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(1000) {
@@ -151,13 +148,13 @@ func TestPropertyReportsArriveAsTheyWereSent(t *testing.T) {
 			}
 		}, func() {})
 
-		title := oscText(r, ";")
-		p.print("\x1b]2;before" + end + "\x1b]2;" + title + end)
+		title, command := oscText(r), []string{"0", "2"}[r.IntN(2)]
+		p.print("\x1b]2;before" + end + "\x1b]" + command + ";" + title + end)
 		if p.oscTitle != title {
 			t.Fatalf("seed %d: the title %q is %q", seed, title, p.oscTitle)
 		}
 
-		dir := path.Clean("/" + oscText(r, ""))
+		dir := path.Clean("/" + oscText(r))
 		p.print("\x1b]7;file://" + (&url.URL{Path: dir}).EscapedPath() + end)
 		if p.oscDir != dir {
 			t.Fatalf("seed %d: the directory %q, as a URL, is %q", seed, dir, p.oscDir)
@@ -167,13 +164,13 @@ func TestPropertyReportsArriveAsTheyWereSent(t *testing.T) {
 			t.Fatalf("seed %d: the directory %q is %q", seed, dir, p.oscDir)
 		}
 
-		text := oscText(r, "") + "\x1b\x00\n" + oscText(r, "")
+		text := oscText(r) + "\x1b\x00\n" + oscText(r)
 		p.print("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + end)
 		if copied != text {
 			t.Fatalf("seed %d: copying %q copied %q", seed, text, copied)
 		}
 
-		address := "https://example.com/" + url.PathEscape(oscText(r, "")) + "?" + url.QueryEscape(oscText(r, ""))
+		address := "https://example.com/" + url.PathEscape(oscText(r)) + "?" + url.QueryEscape(oscText(r))
 		address = strings.ReplaceAll(address, ";", "%3B")
 		p.print("\x1b]8;;" + address + end + "x")
 		g, _ := p.view(domain.Live)

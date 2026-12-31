@@ -171,3 +171,14 @@ func TestAnAgentStartedInAWindowOfItsOwnNamesItToo(t *testing.T) {
 	tm.does(2, "title Fix the login | project")
 	tm.waitFor(" 2 Fix the login ")
 }
+
+// Many shells title the window by the command line, which can hold more than one.
+func TestATitleWithASemicolonShows(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 100, 12)
+	tm.waitPrompts(1)
+	tm.typeLine(`printf '\033]2;plain\007'`)
+	tm.waitFor(" 1 plain ")
+	tm.typeLine(`printf '\033]2;make; make test\007'`)
+	tm.waitFor(" 1 make; make test ")
+}
