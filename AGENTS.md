@@ -11,6 +11,8 @@ make build        # build ./floe (gitignored)
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
 make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e; under a minute
+make check-long   # try far more inputs and orders of events; a few minutes, before a release
+make specs        # check the TLA+ models in specs/; needs Java
 make bench        # compare speed with origin/main, or BASE=<commit>; a minute
 make drive ARGS="ctrl+b %"  # press keys in a trial floe and print its screen; see the skill verify-floe
 make help         # every target
@@ -52,7 +54,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/drive/cmd` | The command behind `make drive`: does the steps it is given and prints the screen after each |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 | `specs` | TLA+ models of what several processes do in any order: going to another machine, and starting and ending the server. The `.md` beside each says which code it stands for and how to run it. Change them with that code |
-| `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench` |
+| `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench`, `specs.sh` is `make specs` |
 
 ## Rules that the code relies on
 
@@ -116,6 +118,13 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   link to one launcher.
 - A test that draws or waits by the clock sets its own, as `newSearcher` does:
   on a busy machine the real one runs ahead of the test.
+- `property_*_test.go` hold floe to rules over many inputs, and `orders_*_test.go` to
+  rules over events in any order. A new command, event, mishap or saved field goes
+  into the steps or inputs of those that cover its code, or they stay green without
+  trying it. Leave a case out only for a bug that is still there, and name it.
+- A test that can try more does so if `FLOE_LONG` is set, as `make check-long` does.
+- After changing code that a model in `specs/` stands for, change the model and its
+  `.md` too and run `make specs`. The first line of each `.cfg` says what to expect.
 - Service tests use the fake host in `internal/service/harness_test.go`.
 - Wait for what should appear on screen (`waitFor` and friends); do not
   sleep for a fixed time. A flaky test is a bug, so fix it rather than
@@ -154,7 +163,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   it under Fixes, and a change users never see (a refactor, tests, tooling)
   `internal` to leave it out.
 - Releases are made by pushing a `v*` tag. That publishes
-  whatever is tagged, untested, so run `make check` first. GoReleaser builds
+  whatever is tagged, untested, so run `make check` and `make check-long` first. GoReleaser builds
   the archives, publishes the GitHub release with GitHub's notes and updates
   the Homebrew tap. Then the Changelog workflow regenerates `CHANGELOG.md` from every release's notes and commits it to
   main. Never edit `CHANGELOG.md`; to fix an entry, edit the release's notes

@@ -190,7 +190,7 @@ func (w *serverWorld) shows(c *testClient, sessions []domain.SessionInfo) string
 func TestSessionsMayEndWhileClientsSwitch(t *testing.T) {
 	t.Parallel()
 	longest := 3
-	if os.Getenv("FLOE_ORDERS") != "" {
+	if os.Getenv("FLOE_LONG") != "" {
 		longest = 5
 	}
 	count, first, orders := map[string]int{}, map[string]string{}, 0

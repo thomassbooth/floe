@@ -7,7 +7,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -207,11 +206,11 @@ func (w *farWorld) wrong(looked bool) string {
 }
 
 // However machines come and go, once all is quiet the list says how each is, and no
-// connection is left over. FLOE_ORDERS is how many random walks to try instead of a few.
+// connection is left over.
 func TestInAnyOrderTheListEndsUpRight(t *testing.T) {
 	walks := 40
-	if n, err := strconv.Atoi(os.Getenv("FLOE_ORDERS")); err == nil {
-		walks = n
+	if os.Getenv("FLOE_LONG") != "" {
+		walks = 400
 	}
 	count, first := map[string]int{}, map[string]string{}
 	did := map[string]int{}

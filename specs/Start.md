@@ -26,6 +26,8 @@ is left out: `place_test.go` has that.
 does not have: it is as with those two FALSE. The ten seconds that a client
 goes on dialing are left out: a client is stuck if nothing that is under way can still bring it a server.
 
+`make specs` runs these too, or one by itself:
+
     java -cp tla2tools.jar tlc2.TLC -metadir "$(mktemp -d)" -config specs/Start.cfg specs/Start.tla
 
 `Start.cfg` has all of them and passes, in about a minute. `StartNoStateLock` fails, with

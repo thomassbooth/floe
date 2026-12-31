@@ -91,7 +91,7 @@ func fileBroken(f *File, steps []fileStep) string {
 func TestTheFileOfMachinesIsAsAListWouldBe(t *testing.T) {
 	t.Parallel()
 	n := uint64(25)
-	if os.Getenv("FLOE_PROPERTY_LONG") != "" {
+	if os.Getenv("FLOE_LONG") != "" {
 		n = 2000
 	}
 	f := newFile(t)
@@ -303,7 +303,7 @@ func TestTheWaitsGrowToTwoMinutes(t *testing.T) {
 }
 
 func suggestRuns() uint64 {
-	if os.Getenv("FLOE_PROPERTY_LONG") != "" {
+	if os.Getenv("FLOE_LONG") != "" {
 		return 500_000
 	}
 	return 5000

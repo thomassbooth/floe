@@ -18,7 +18,7 @@ import (
 func TestResizesAndKillsMayComeAtAnyMomentOfAStart(t *testing.T) {
 	t.Parallel()
 	longest := 3
-	if os.Getenv("FLOE_TEST_ORDERS") != "" {
+	if os.Getenv("FLOE_LONG") != "" {
 		longest = 5
 	}
 	const kill = 0

@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check bench drive fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
+.PHONY: build install uninstall test test-short check check-long specs bench drive fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -26,6 +26,14 @@ test-short: ## Run the tests, skipping the slower end-to-end ones
 	go test -short ./...
 
 check: fmt-check vet licenses-check tests ## Run every check there is
+
+# FLOE_LONG is for the tests that try many inputs or orders of events. In every other run
+# they try few, to be quick.
+check-long: ## Try far more inputs and orders of events than make check does
+	FLOE_LONG=1 go test -count=1 -timeout 30m ./internal/... ./cmd/...
+
+specs: ## Check the TLA+ models in specs/ (needs Java and tla2tools.jar)
+	sh scripts/specs.sh
 
 # GO_FILES are the project's Go files. Like the go tool, they leave out
 # directories whose names start with ".", such as agents' worktrees in

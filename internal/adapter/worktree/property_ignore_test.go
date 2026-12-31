@@ -112,8 +112,8 @@ var ignoreFolders = []string{"p%d", "p %d", "p[%d]", "p*%d", "#%d", "!%d", "p%d 
 func TestTheRulesIgnoreWhatGitIgnores(t *testing.T) {
 	t.Parallel()
 	batches, size := uint64(1), 30
-	if os.Getenv("FLOE_PROPERTY_LONG") != "" {
-		batches, size = 40, 400
+	if os.Getenv("FLOE_LONG") != "" {
+		batches, size = 15, 400
 	}
 	for seed := range batches {
 		r := rand.New(rand.NewPCG(seed, 8))

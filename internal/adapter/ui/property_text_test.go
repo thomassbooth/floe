@@ -4,7 +4,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -45,13 +44,12 @@ func propEveryText(most int, do func(string)) {
 	}
 }
 
-// propSeeds is how many random cases a property tries. PROPERTY_TIMES multiplies it.
+// propSeeds is how many random cases a property tries. FLOE_LONG has it try 20 times as many.
 func propSeeds(n uint64) uint64 {
-	times, err := strconv.ParseUint(os.Getenv("PROPERTY_TIMES"), 10, 32)
-	if err != nil {
-		return n
+	if os.Getenv("FLOE_LONG") != "" {
+		n *= 20
 	}
-	return n * times
+	return n
 }
 
 // propFails counts the failures of a property and prints only the first few.
