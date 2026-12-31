@@ -37,7 +37,8 @@ type heldRequest struct {
 	// who asked it, and name is what their harness calls it.
 	who  observed.Origin
 	name agent.RequestID
-	// from is the client that told of it and passes the answer on.
+	// from is the client that told of it and passes the answer on. It is 0 if that was
+	// another server's, until it says it again to this one.
 	from     domain.ClientID
 	question *domain.Question
 }
@@ -61,6 +62,10 @@ func (s *agentShow) noteRequest(c domain.ObserveAgent, from domain.ClientID) {
 		k := requestKey{by: need.Agent, id: need.Request.ID}
 		q := *c.Question
 		q.ID = heldQuestionID(k, q)
+		if r := s.requests[k]; r != nil && r.from == 0 && r.question.ID == q.ID {
+			r.from = from
+			continue
+		}
 		s.requests[k] = &heldRequest{key: k, who: o.Who, name: asked.Request, from: from, question: &q}
 	}
 }
@@ -123,6 +128,8 @@ type replying struct {
 	to       *heldRequest
 	reply    func(domain.Result)
 	deadline time.Time
+	answers  []domain.Answer
+	sent     bool
 }
 
 func newReplyService(clients *clientService, agents *agentService, now func() time.Time, after func(time.Duration) <-chan time.Time) *replyService {
@@ -130,12 +137,21 @@ func newReplyService(clients *clientService, agents *agentService, now func() ti
 }
 
 func (s *replyService) start(pane domain.PaneID, to *heldRequest, answers []domain.Answer, reply func(domain.Result)) {
-	r := &replying{id: rand.Text(), to: to, reply: reply, deadline: s.now().Add(replyWithin)}
-	s.open[pane] = r
-	s.clients.send(to.from, domain.PassAnswer{
-		ID: r.id, Conversation: to.who.Conversation, Child: to.who.Child, Request: string(to.name), Answers: answers,
-	})
+	s.open[pane] = &replying{id: rand.Text(), to: to, reply: reply, deadline: s.now().Add(replyWithin), answers: answers}
+	s.pass(pane)
 	s.schedule()
+}
+
+// pass sends the answer in a pane on its way, once there is a client to pass it on.
+func (s *replyService) pass(pane domain.PaneID) {
+	r := s.open[pane]
+	if r == nil || r.sent || r.to.from == 0 {
+		return
+	}
+	r.sent = true
+	s.clients.send(r.to.from, domain.PassAnswer{
+		ID: r.id, Conversation: r.to.who.Conversation, Child: r.to.who.Child, Request: string(r.to.name), Answers: r.answers,
+	})
 }
 
 // passed ends an answer by the word of the client that passed it on.

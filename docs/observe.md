@@ -76,7 +76,9 @@ One JSON object per line, in UTF-8. Send one line or many. Each takes effect as
 soon as it is read, so a plugin can start `floe agent observe` once and keep
 writing to it. Close its stdin to end it.
 
-If the server is not there, or goes away, the lines that come meanwhile are
+When a newer floe takes the server's place, `floe agent observe` goes on with
+that by itself, in the same process. No line is lost, and what you asked can still be
+answered. If the server is not there for longer, the lines that come meanwhile are
 lost, and it connects again with the next one. Use the `state` event to say how
 things are after a gap.
 

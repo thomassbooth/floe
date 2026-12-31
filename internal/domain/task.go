@@ -267,21 +267,8 @@ func (t *Task) restore(out outside, now time.Time) {
 	switch t.State {
 	case TaskWaiting, TaskWorking, TaskStuck:
 		t.cutOff()
-	case TaskChecking, TaskReviewing:
-		// It is looked at, checked and reviewed from the start, so that how far that was
-		// need not be saved. The reviewer's window and checkout are gone by now.
-		since := t.Since
-		t.State, t.Round, t.Failing, t.Pending = TaskChecking, ReviewRound{}, false, CheckFailure{}
-		if t.Scoping, t.Checked = t.scoped(out), false; !t.Scoping && t.Check == "" {
-			t.passed(out, now)
-			t.Since = since
-			break
-		}
-		t.CheckID = out.newCheck()
 	}
-	// The window of a reviewer that waited is gone, as its checkout is.
-	t.noFinder()
-	t.Reviews.settled()
+	t.lookAgain(out, now)
 	if t.Agent.Pane == 0 && t.Recovery == CutOff {
 		why := "floe was restarted, and its agent's window did not come back"
 		if t.State == TaskStuck {
@@ -289,6 +276,24 @@ func (t *Task) restore(out outside, now time.Time) {
 		}
 		t.stop(why, now)
 	}
+}
+
+// lookAgain has a task of another server that was looked at, checked or reviewed there be so
+// from the start, so that how far that was need not be passed on. The windows and
+// checkouts of its reviewers are gone by now.
+func (t *Task) lookAgain(out outside, now time.Time) {
+	if t.Awaiting() {
+		since := t.Since
+		t.State, t.Round, t.Failing, t.Pending = TaskChecking, ReviewRound{}, false, CheckFailure{}
+		if t.Scoping, t.Checked = t.scoped(out), false; !t.Scoping && t.Check == "" {
+			t.passed(out, now)
+			t.Since = since
+		} else {
+			t.CheckID = out.newCheck()
+		}
+	}
+	t.noFinder()
+	t.Reviews.settled()
 }
 
 // begin says that the agent was handed the task.

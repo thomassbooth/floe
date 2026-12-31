@@ -72,6 +72,14 @@ func askerLedBy(t *testing.T, leader, kind string) *term {
 	t.Helper()
 	tm := launchWith(t, options{w: 150, h: 45, sidebar: true})
 	tm.waitPrompts(1)
+	tm.leadsAsker(leader, kind)
+	return tm
+}
+
+// leadsAsker has the leader begin the job from the shell in window 1.
+func (tm *term) leadsAsker(leader, kind string) {
+	t := tm.t
+	t.Helper()
 	tm.typeLine(leader)
 	tm.waitFor("fake agent ready")
 	tm.mustFloe("rename-window", "-t", "1:1", "export")
@@ -79,7 +87,6 @@ func askerLedBy(t *testing.T, leader, kind string) *term {
 	if r := tm.floeIn(1, "job", "apply", "--lead", file); r.code != 0 {
 		t.Fatalf("apply: %+v", r)
 	}
-	return tm
 }
 
 var answerCommand = regexp.MustCompile(`floe agent answer (\S+) --id (\S+) `)

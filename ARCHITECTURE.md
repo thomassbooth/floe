@@ -324,6 +324,7 @@ sequenceDiagram
     participant K as floe v2, a child
     participant N as server, v2, same process
     C->>O: Hello with the path of its binary
+    O->>O: waits until nothing is halfway
     O->>O: stops accepting, reading and writing, and writes all down
     O->>K: can you read this?
     K-->>O: ready
@@ -337,12 +338,14 @@ sequenceDiagram
   older server takes it for any other client and refuses. `giver.handOver`
   (`cmd/floe/handover.go`) goes on only for a release later than its own. Whatever comes of
   it the client connects again, and asks about a restart only if the server is still the older.
-- **One at a time.** `remote.Server` takes one such request after another and accepts nobody
-  meanwhile, so whoever connects waits in the socket for the server that goes on. A second
-  request finds a server that is not older any more.
+- **One at a time.** The actor takes one such request after another. `remote.Server` accepts
+  nobody from when the service stands still (`holdAccepting`), so whoever connects then waits in the
+  socket for the server that goes on. A second request finds a server that is not older any more.
 - **The service** hands over on its actor (`service/handover.go`), which stands still on
   purpose. It first carries out what clients have sent, and saves as it does before it stops.
-  While a job is being applied it waits, for 5 seconds at most.
+  It waits while something is halfway that another server could not end (`busy`): a job that is being
+  applied, a prompt that floe is about to type, an answer on its way to an agent. That is for 20 seconds
+  at most, as an agent that starts can take 15 to read its prompt.
 - **The panes.** `Host.HandOver` (`terminal/handover.go`) waits for programs that are just
   starting, then has each pane stop reading and writing its terminal (`tty.go`), so that it
   is known to the byte what was shown and what was typed: what the program has not read goes
@@ -353,7 +356,8 @@ sequenceDiagram
   could not be called off. During a handover it does not ask, so one that ends then stays a
   zombie until the next server asks. If the last window closed so, the new server ends at once,
   and the client starts another.
-- **The state** (`adapter/handover`) has the sessions and jobs as in their files, which
+- **The state** (`adapter/handover`) has the sessions and jobs as in their files, the order in which
+  windows had focus and were minimized and the last numbers given (`domain.HeldSession`), which
   pane is in which window, whether a file of these must not be saved over, the panes,
   and the numbers of the open files. Its file has no name and is passed on open, as it
   holds what is on people's screens. The number of a pane stays, since programs have it
@@ -369,8 +373,23 @@ sequenceDiagram
 - **`floe kill-server` meanwhile.** Until the last step the signal calls the handover off, and
   the server ends. During the exec it ends the process at once, whose sessions are saved by then
   (`endSignal`). `specs/Start.tla` has that too.
-- **Jobs** go on as [after a restart](#jobs-after-a-restart), but with the agents still there.
-  Checks and git are ended just before the exec, and begin again on whichever server goes on.
+- **Agents** (`service/held.go`). Of the model of them only `Lifecycle.Standing` is passed on: who
+  each is, its conversation, its turn, and the calls and requests that are open. `Lifecycle.GoOn` makes a new model of that, in which
+  each keeps its ID and so the ID of its question. With it goes how each window shows (`domain.HeldWindow`), so
+  nothing looks different at first. From then on hooks and the screen say what is so: a turn that was
+  open counts as one whose end may go unheard (`Reports.EndsUnsaid`), and the first look at an adopted pane
+  is always passed on (`terminal/watch.go`). So an agent that ended its turn meanwhile does not show as at work for good.
+  Not passed on is the list of agents that are gone. Nothing starts an agent again or resumes its conversation.
+- **Jobs** (`Jobs.HandOver`, `Jobs.TakeOver`) go on where they were, unlike [after a
+  restart](#jobs-after-a-restart): no task is cut off, given again or counted as brought back. Only checks, reviews and git
+  are ended just before the exec, and begin again on whichever server goes on, a review with a new reviewer.
+  A check runs with the environment it had, which is passed on in the file without a name and never saved.
+- **Hooks that report meanwhile** wait in the socket. One whose connection breaks says it once more, which does
+  no harm if it was heard, as it has the time at which it happened. By then the server is of another build, to which only that
+  build can talk, so the hook has the floe that `FLOE_BIN` leads to go on in its own process
+  (`cli/carry_on.go`), with what it has read and the time. A `floe agent observe` that runs for as long as
+  its agent does the same, at once if a question is open, and says that again. Until then nobody can pass on an answer: one that is
+  given waits, and a question that nobody says again within 10 seconds is only to be answered in its window (`sayAgain`).
 - **`FLOE_BIN`** is a link in the state directory that each server points to its own binary
   (`cmd/floe/binlink.go`). The path that a program was given can be gone after an upgrade.
 
@@ -1426,6 +1445,8 @@ actor it goes through the agents that something may have to be decided about, ea
 
 ### Jobs after a restart
 
+This is for a server that ended, and its agents with it. Over [an upgrade](#upgrading-the-server) they run on, and so do the tasks.
+
 `Jobs.Restore` keeps the state of each task, and marks those waiting, at work or stuck as `CutOff` (`Recovery`, in
 `domain/recovery.go`). A check or review begins again. What becomes of a task that was cut off is decided like all else, by
 `Jobs.Decide` from what shows in its window, so that running it again does nothing twice:
@@ -2171,7 +2192,8 @@ whose they are:
   loaded in the middle of a conversation, and one without a process is only
   brought in by that or by a state.
 - One floe can run for as long as the agent, so it reads all that the server
-  sends to its clients, to let go of it and to notice when the server is gone.
+  sends to its clients, to let go of it and to notice when the server is gone. After
+  [an upgrade](#upgrading-the-server) it connects again as the newer floe.
 - Everything counts as of when its line is read, unless the line says. Those of the
   same millisecond are put a nanosecond apart, since most of what begins at the very
   time that something ended counts as before it.
@@ -2199,7 +2221,8 @@ is gone before anyone answers, so it does not say `answerable` and is sent nothi
   a request asked in other words than the ones that were read.
 - `replyService` never waits. The client that passed an answer on has ten seconds to
   say what became of it, and its answers fail when it goes. The question
-  stays if the plugin refused or said nothing, and goes with the client.
+  stays if the plugin refused or said nothing, and goes with the client. Over
+  [an upgrade](#upgrading-the-server) it stays, for the client that says it again.
 - What settles a request anywhere, in the window too, withdraws the question. If that
   happens as an answer is on its way, the agent itself decides which came first and the
   plugin says `gone`.

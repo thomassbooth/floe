@@ -545,7 +545,8 @@ func TestAServerIsHandedOverOnceAtATimeWhileOthersWait(t *testing.T) {
 	t.Parallel()
 	asked, answer := make(chan string), make(chan error)
 	r := newRig(t, "build-1", func(s *Server) {
-		s.OnHandOver(func(exe, release string) error {
+		s.OnHandOver(func(exe, release string, hold func() func()) error {
+			defer hold()()
 			asked <- exe + " " + release
 			return <-answer
 		})

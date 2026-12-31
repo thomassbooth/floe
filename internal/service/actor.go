@@ -105,16 +105,20 @@ func (s *Service) Run(ctx context.Context) error {
 		case <-s.jobs.trees.ended():
 			s.agentWork("hearing what a task changed", s.jobs.treed)
 		}
-		publishing := stage.Publish.Begin()
-		s.agentWork("showing them", s.followAgents)
-		s.agentWork("minding their tasks", s.mindTasks)
-		s.publish()
-		publishing.End()
+		s.show()
 	}
 	// Every session was ended on purpose: save that, so none come back.
 	s.persist.final()
 	s.clients.detachAll(nil)
 	return nil
+}
+
+// show has clients see all that came of the last thing that happened.
+func (s *Service) show() {
+	defer stage.Publish.Begin().End()
+	s.agentWork("showing them", s.followAgents)
+	s.agentWork("minding their tasks", s.mindTasks)
+	s.publish()
 }
 
 func (s *Service) handle(req request) {

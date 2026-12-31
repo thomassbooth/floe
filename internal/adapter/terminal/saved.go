@@ -68,6 +68,8 @@ type savedPane struct {
 	ResumePID  int
 	ResumeArgv []string
 	AgentDir   string
+	// AtWork is the agent whose screen kept changing, or 0.
+	AtWork     int
 	Kind       string
 	TypedInto  bool
 	ReadsLines bool

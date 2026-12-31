@@ -67,6 +67,21 @@ func (m *Motion) Follow(pid int) {
 	}
 }
 
+// AtWork returns the process that is at work, or 0 if the one that is followed rests.
+func (m *Motion) AtWork(now time.Time) int {
+	if m.Works(now) {
+		return m.of
+	}
+	return 0
+}
+
+// GoOn follows a process that was at work just now by what another Motion saw of it.
+func (m *Motion) GoOn(pid int, now time.Time) {
+	if *m = (Motion{of: pid}); pid != 0 {
+		m.working, m.last = true, now
+	}
+}
+
 // Due reports whether it is time to look at the screen again after output.
 func (m *Motion) Due(now time.Time) bool {
 	return m.of != 0 && now.Sub(m.sampled) >= motionSample

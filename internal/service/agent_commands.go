@@ -41,6 +41,7 @@ func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) do
 	}
 	news := s.life.observe(c.Observations)
 	s.agents.observed(c, news, client)
+	s.replies.pass(c.Pane)
 	res := domain.Result{RunByAnother: s.life.runByAnother(c.Observations)}
 	if c.Dir != "" && !res.RunByAnother {
 		s.host.SetAgentDir(c.Pane, c.Dir)

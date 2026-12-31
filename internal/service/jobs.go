@@ -69,12 +69,26 @@ func newJobService(server *domain.Server, host PaneHost, agents *agentService, d
 	return s
 }
 
-// restore finds the windows of saved jobs again by their numbers, so an agent
-// whose conversation is brought back can still finish its task.
+// restore goes on with saved jobs. An agent whose conversation is brought back can still
+// finish its task.
 func (s *jobService) restore(saved []domain.Job) {
-	if len(saved) == 0 {
-		return
+	if len(saved) > 0 {
+		s.begin(saved, func() []domain.Party { return s.jobs.Restore(saved, s.now()) })
 	}
+}
+
+// takeOver goes on with the jobs of another server, whose agents run on.
+func (s *jobService) takeOver(held domain.HeldJobs) {
+	s.begin(held.Jobs, func() []domain.Party { return s.jobs.TakeOver(held, s.now()) })
+	for job, env := range held.Envs {
+		s.checks.applied(job, env)
+	}
+	s.agents.awaited = s.jobs.Awaited()
+}
+
+// begin finds the windows of jobs again by their numbers, and closes those of the
+// reviewers that take returns.
+func (s *jobService) begin(saved []domain.Job, take func() []domain.Party) {
 	type place struct {
 		session string
 		window  domain.WindowID
@@ -95,7 +109,7 @@ func (s *jobService) restore(saved []domain.Job) {
 			agent.Pane = panes[place{agent.Session, agent.Window}]
 		}
 	}
-	for _, reviewer := range s.jobs.Restore(saved, s.now()) {
+	for _, reviewer := range take() {
 		if pane := panes[place{reviewer.Session, reviewer.Window}]; pane != 0 {
 			s.host.Kill(pane)
 		}

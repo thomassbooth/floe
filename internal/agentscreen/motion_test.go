@@ -158,6 +158,23 @@ func TestTypingAndResizesAreNotWork(t *testing.T) {
 	f.want(t, "once all is still", false)
 }
 
+func TestAProgramIsStillAtWorkForWhoeverGoesOnWatchingIt(t *testing.T) {
+	t.Parallel()
+	was := newFilm()
+	was.play(3*time.Second, 100*time.Millisecond, frames("abcdefgh"))
+	f := &film{now: was.now}
+	f.GoOn(was.AtWork(was.now), was.now)
+	f.Follow(1)
+	f.want(t, "at once", true)
+	f.play(20*time.Second, 100*time.Millisecond, frames("abcdefgh"))
+	f.want(t, "as its screen goes on changing", true)
+	f.rest(motionStops)
+	f.want(t, "once it stopped", false)
+	if pid := f.AtWork(f.now); pid != 0 {
+		t.Errorf("%d is at work", pid)
+	}
+}
+
 func TestAnotherProgramStartsAtRest(t *testing.T) {
 	f := newFilm()
 	f.play(3*time.Second, 100*time.Millisecond, frames("⠋⠙⠹⠸"))

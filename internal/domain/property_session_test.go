@@ -581,6 +581,32 @@ func TestWindowsThatShareABorderKeepSharingIt(t *testing.T) {
 	})
 }
 
+func TestASessionGoesOnOverAnUpgradeAsIfThereWasNone(t *testing.T) {
+	t.Parallel()
+	checkSess(t, 5000, 10, sessKinds, func(steps []sessStep) string {
+		w, last := beforeLast(steps)
+		next := NewServer()
+		if err := next.TakeOver(w.server.HandOver(w.server.Save()), "sh"); err != nil {
+			return err.Error()
+		}
+		over := sessWorld{next, next.Sessions()[0]}
+		if diff := diffSnap(w.s.Snapshot(), over.s.Snapshot()); diff != "" {
+			return "at once: " + diff
+		}
+		if !slices.Equal(w.s.history, over.s.history) {
+			return fmt.Sprintf("focus went %v and now %v", w.s.history, over.s.history)
+		}
+		for _, st := range []sessStep{last, {Kind: "unmin"}, {Kind: "unmin"}, {Kind: "new"}, {Kind: "close"}, {Kind: "close"}} {
+			w.do(st)
+			over.do(st)
+			if diff := diffSnap(w.s.Snapshot(), over.s.Snapshot()); diff != "" {
+				return fmt.Sprintf("after %+v: %s", st, diff)
+			}
+		}
+		return ""
+	})
+}
+
 func TestARestartedSessionGoesOnAsIfItHadNotStopped(t *testing.T) {
 	t.Parallel()
 	tried := 0
@@ -595,13 +621,6 @@ func TestARestartedSessionGoesOnAsIfItHadNotStopped(t *testing.T) {
 		}
 		tried++
 		saved := w.server.Save()
-		over := NewServer()
-		if err := over.TakeOver(w.server.HandOver(saved), "sh"); err != nil {
-			return "handed over: " + err.Error()
-		}
-		if diff := diffSnap(w.s.Snapshot(), over.Sessions()[0].Snapshot()); diff != "" {
-			return "handed over: " + diff
-		}
 		server := NewServer()
 		s, err := server.RestoreSession(saved[0], "sh")
 		if err != nil {

@@ -51,7 +51,7 @@ type Server struct {
 	helloTimeout time.Duration
 	// drainTimeout lets connections pass on their last events on shutdown.
 	drainTimeout time.Duration
-	handOver     func(exe, release string) error
+	handOver     func(exe, release string, hold func() (goOn func())) error
 	// accepting is held while the server is being handed over, one request at a time.
 	accepting sync.Mutex
 
@@ -88,25 +88,34 @@ func NewServer(connect func() LocalClient, survey func() (running []string, know
 }
 
 // OnHandOver sets, before Serve, what has a floe at exe, of a release, take this server's
-// place. It returns only if that failed.
-func (s *Server) OnHandOver(do func(exe, release string) error) { s.handOver = do }
+// place. It returns only if that failed. Once nothing but handing over is left to do, it
+// calls hold, and what that returns if the server goes on.
+func (s *Server) OnHandOver(do func(exe, release string, hold func() (goOn func())) error) {
+	s.handOver = do
+}
 
-// tryHandOver leaves connections waiting to be accepted meanwhile, for whichever server
-// goes on.
 func (s *Server) tryHandOver(exe, release string) error {
 	if s.handOver == nil {
 		return errors.New("this server cannot be handed over")
 	}
+	return s.handOver(exe, release, s.holdAccepting)
+}
+
+// holdAccepting leaves connections waiting to be accepted, for whichever server goes on.
+func (s *Server) holdAccepting() (goOn func()) {
 	s.accepting.Lock()
-	defer s.accepting.Unlock()
 	s.mu.Lock()
 	l, ok := s.listener.(interface{ SetDeadline(time.Time) error })
 	s.mu.Unlock()
 	if ok {
 		_ = l.SetDeadline(time.Now())
-		defer func() { _ = l.SetDeadline(time.Time{}) }()
 	}
-	return s.handOver(exe, release)
+	return func() {
+		if ok {
+			_ = l.SetDeadline(time.Time{})
+		}
+		s.accepting.Unlock()
+	}
 }
 
 // acceptRetry is how long Serve first waits after a failure that passes.

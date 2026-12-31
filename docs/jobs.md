@@ -169,6 +169,10 @@ show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by yo
 
 ### When floe restarts
 
+This is for when the server ends, and the agents with it. When [a newer floe takes its
+place](install.md#after-upgrading) they run on, and so do their tasks: none is given again, and nobody is told. Only a check
+or review that was under way begins again, a review with a new reviewer.
+
 **A job that runs carries on by itself** once floe is back, whether the server crashed, the machine was started again or you
 ran `floe kill-server`. That command stops the server and every agent, but no longer ends a job: the next time floe starts,
 its agents are started and work on. To stop a job, pause it or drop it first.

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -365,7 +364,7 @@ func asJSON(t *testing.T, v agentJSON) string {
 // Lines come out as they went in, and one that is too long counts as one line, wherever
 // the reads happen to end.
 func TestPropertyALongLineDoesNotShiftTheOthers(t *testing.T) {
-	const most = 16 // the smallest that bufio takes
+	const most = 16
 	for seed := range uint64(3000) {
 		r := rand.New(rand.NewPCG(seed, 10))
 		var in, want []string
@@ -380,11 +379,12 @@ func TestPropertyALongLineDoesNotShiftTheOthers(t *testing.T) {
 		if r.IntN(2) == 0 && text != "" {
 			text += "\n"
 		}
-		reader := bufio.NewReaderSize(iotest.OneByteReader(strings.NewReader(text)), most)
+		reader := newLineReader(iotest.OneByteReader(strings.NewReader(text)), nil)
+		reader.most = most
 		var got []string
 		for {
-			data, long, err := nextLine(reader)
-			if err != nil && len(data) == 0 {
+			data, long, err := reader.next()
+			if err != nil {
 				break
 			}
 			if long {
