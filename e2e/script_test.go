@@ -105,6 +105,13 @@ func TestRunWaitOutputAndRead(t *testing.T) {
 		t.Fatalf("wait-output --regex printed %q", out)
 	}
 
+	// A prompt is waited for as it is, with the space at its end.
+	tm.mustFloe("run", "-t", target, `printf 'Pass%s: ' word; read answer`)
+	if out := tm.mustFloe("wait-output", "-t", target, "--match", "Password: ", "--timeout", patienceFlag); out != "Password:\n" {
+		t.Fatalf("wait-output for a prompt printed %q", out)
+	}
+	tm.mustFloe("send-keys", "-t", target, "enter")
+
 	// While a program runs, run refuses and types nothing. The program
 	// prints once it is in front, so the refusal cannot race it starting.
 	tm.mustFloe("run", "-t", target, "sh -c 'echo st$((1))art; exec sleep 30'")
