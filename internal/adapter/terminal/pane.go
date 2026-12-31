@@ -153,17 +153,9 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	p.countLines()
 	p.watchCovers()
 	p.followHidden()
-	// Callbacks run inside emu.Write with p.mu held, so notify and retitled
-	// must never take the host lock.
+	// Callbacks and handlers run inside emu.Write with p.mu held, so notify and
+	// retitled must never take the host lock.
 	p.emu.SetCallbacks(cvt.Callbacks{
-		Title: func(t string) {
-			p.oscTitle = cleanTitle(t)
-			p.titledBy = 0
-			if p.pty != nil {
-				p.titledBy, _ = foreground(p.pty)
-			}
-			retitled()
-		},
 		Bell: func() {
 			notify(domain.NoticeBell, "")
 		},
@@ -183,7 +175,20 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 			}
 		},
 	})
-	// In the library's place, which takes no path with a semicolon in it.
+	// In the library's place, which takes no title and no path with a semicolon in it.
+	for _, command := range []int{0, 2} {
+		p.emu.RegisterOscHandler(command, func(data []byte) bool {
+			if _, title, ok := bytes.Cut(data, []byte{';'}); ok {
+				p.oscTitle = cleanTitle(string(title))
+				p.titledBy = 0
+				if p.pty != nil {
+					p.titledBy, _ = foreground(p.pty)
+				}
+				retitled()
+			}
+			return true
+		})
+	}
 	p.emu.RegisterOscHandler(7, func(data []byte) bool {
 		if _, report, ok := bytes.Cut(data, []byte{';'}); ok {
 			p.oscDir = reportedDir(string(report))
