@@ -54,7 +54,7 @@ func TestATaskIsDoneAfterTurnsThatFailed(t *testing.T) {
 	dir := tm.applyFailing("    check: test \"$(grep -c try tries)\" = 4\n    retry: 3\n", `
 		1|3) fails "$overloaded" ;;
 		*) says "tried $(grep -c try tries)" ;;`)
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "19s"); !strings.Contains(out, "api: done\ntried 4\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried 4\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	seen := strings.ReplaceAll(tm.mustFloe("read", "-t", "1:2", "--scrollback"), "\n", "")
@@ -123,7 +123,7 @@ func TestATaskThatWaitsForALimitShowsUntilItsAgentIsToldToGoOn(t *testing.T) {
 	tm = launchWith(t, opts)
 	tm.waitPrompts(1)
 	// Its agent is started again and tries at once.
-	if out := tm.mustFloe("task", "wait", "api", "--timeout", "19s"); out != "went on\n" {
+	if out := tm.mustFloe("task", "wait", "api", "--timeout", patienceFlag); out != "went on\n" {
 		t.Errorf("after a restart: %q", out)
 	}
 }

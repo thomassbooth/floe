@@ -39,7 +39,7 @@ func TestJobsInsideJobs(t *testing.T) {
 	}
 	ready := func(target string) {
 		t.Helper()
-		tm.mustFloe("wait-output", "-t", target, "--match", "got: If you cannot", "--timeout", "10s")
+		tm.mustFloe("wait-output", "-t", target, "--match", "got: If you cannot", "--timeout", patienceFlag)
 	}
 
 	// export leads api, in window 2, which is not to lead before its task is done.
@@ -84,7 +84,7 @@ func TestAHelperThatIsRefusedLeavesNoWorktree(t *testing.T) {
 		if r.code != 0 {
 			t.Fatalf("start: %+v", r)
 		}
-		tm.mustFloe("agent", "wait", strings.TrimSpace(r.stdout), "--until", "idle", "--timeout", "10s")
+		tm.mustFloe("agent", "wait", strings.TrimSpace(r.stdout), "--until", "idle", "--timeout", patienceFlag)
 	}
 	r := tm.floeIn(3, "agent", "start", "--helper", "--no-focus", "--dir", repo, "--worktree", "fix/login", "--", fake)
 	if r.code != 1 || !strings.Contains(r.stderr, "do the work yourself") || strings.Contains(r.stderr, "made a worktree") {

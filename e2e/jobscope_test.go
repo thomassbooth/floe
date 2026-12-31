@@ -97,7 +97,7 @@ func TestATaskThatChangesWhatIsFrozenIsSentBackUntilItHasUndoneThat(t *testing.T
 	base := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
 
 	tm.applyIn(repo, jobFile(t, scopedJob, "WORKER", scopedAgent(t, log), "LOG", log))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\ntried 7\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried 7\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	// Its check ran only once nothing was changed that may not be.
@@ -261,7 +261,7 @@ tasks:
     check: test -e api/export.go && grep -q "expect 4" vendor/lib/suite/case1.txt && ! grep -q weakened e2e/export_test.go
 `
 	tm.applyIn(repo, jobFile(t, file, "WORKER", storeAgent(t, log)))
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "20s"); !strings.Contains(out, "api: done\ntried 4\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried 4\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	seen := strings.ReplaceAll(tm.mustFloe("read", "-t", "1:2", "--scrollback"), "\n", "")

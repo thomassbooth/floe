@@ -21,7 +21,7 @@ func (tm *term) killOutright(runtime string) {
 // waitLines waits until a file has a line with each of these, and returns all of it.
 func waitLines(t *testing.T, path string, want ...string) string {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(patience)
 	for {
 		raw, _ := os.ReadFile(path)
 		missing := ""
@@ -102,7 +102,7 @@ done
 	tm = launchWith(t, o)
 	tm.waitPrompts(1)
 	waitLines(t, log, "started --resume "+conversation, conversation+": ", "[floe] floe was restarted while you worked on your task")
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "40s"); strings.Count(out, ": done\nGET /export\n") != 2 {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); strings.Count(out, ": done\nGET /export\n") != 2 {
 		t.Errorf("the reports:\n%s", out)
 	}
 	t.Logf("the screen:\n%s", tm.screen())
@@ -146,7 +146,7 @@ done
 
 	tm = launchWith(t, o)
 	tm.waitPrompts(1)
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "40s"); strings.Count(out, ": done\nGET /export\n") != 2 {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); strings.Count(out, ": done\nGET /export\n") != 2 {
 		t.Errorf("the reports:\n%s", out)
 	}
 	t.Logf("the screen:\n%s", tm.screen())

@@ -11,7 +11,7 @@ import (
 func (tm *term) promptWaits(text string) <-chan ran {
 	tm.t.Helper()
 	done := make(chan ran, 1)
-	go func() { done <- tm.floe("", "agent", "prompt", "1:1", text, "--wait", "--timeout", "15s") }()
+	go func() { done <- tm.floe("", "agent", "prompt", "1:1", text, "--wait", "--timeout", patienceFlag) }()
 	tm.waitFor(text)
 	return done
 }

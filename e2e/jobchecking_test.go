@@ -98,7 +98,7 @@ func TestAnAgentShowsAsAtWorkWhileItsTaskIsChecked(t *testing.T) {
 	}
 
 	tm.endSlowCheck(dir)
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "19s"); !strings.Contains(out, "api: done\ntried twice\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried twice\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	ended, told := stamps(t, filepath.Join(dir, "ended")), stamps(t, filepath.Join(dir, "told"))
@@ -137,7 +137,7 @@ func TestACheckThatFailsWhileSomeoneTypesIsToldOnceThatIsSent(t *testing.T) {
 	})
 	t.Logf("with a draft:\n%s", tm.screen())
 	tm.send("\r")
-	if out := tm.mustFloe("job", "wait", "export", "--timeout", "19s"); !strings.Contains(out, "api: done\ntried three times\n") {
+	if out := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag); !strings.Contains(out, "api: done\ntried three times\n") {
 		t.Errorf("the report:\n%s", out)
 	}
 	seen := strings.ReplaceAll(tm.read("1:2"), "\n", "")

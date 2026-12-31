@@ -535,7 +535,7 @@ func (tm *term) tryPlay(name string, r playerRequest) playerReply {
 	conn, err := net.Dial("unix", path)
 	if err != nil {
 		tm.startOutside(name)
-		deadline := time.Now().Add(10 * time.Second)
+		deadline := time.Now().Add(patience)
 		for conn, err = net.Dial("unix", path); err != nil; conn, err = net.Dial("unix", path) {
 			if time.Now().After(deadline) {
 				tm.t.Fatalf("no player %s: %v", name, err)

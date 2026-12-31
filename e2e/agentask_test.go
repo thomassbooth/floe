@@ -24,7 +24,7 @@ func (tm *term) askOther(question string) <-chan string {
 	tm.t.Helper()
 	done := make(chan string, 1)
 	go func() {
-		done <- tm.play("2", playerRequest{Args: []string{"agent", "ask", "1:1", question, "--timeout", "15s"}})
+		done <- tm.play("2", playerRequest{Args: []string{"agent", "ask", "1:1", question, "--timeout", patienceFlag}})
 	}()
 	tm.waitFor(question)
 	return done
@@ -57,7 +57,7 @@ func TestAnAnswerThatIsNotHandedOverIsReadFromTheScreen(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine(fakeAgent(t))
 	tm.waitFor("fake agent ready")
-	r := tm.floe("", "agent", "ask", "1:1", "how many?", "--timeout", "15s")
+	r := tm.floe("", "agent", "ask", "1:1", "how many?", "--timeout", patienceFlag)
 	if r.code != 0 || !strings.Contains(r.stdout, "got: how many?") || !strings.Contains(r.stderr, "did not hand over its answer") {
 		t.Errorf("got %+v", r)
 	}
@@ -72,7 +72,7 @@ func TestAQuestionIsRefusedLikeAPrompt(t *testing.T) {
 	tm.expectExit(2, "the question is empty", "agent", "ask", "1:1", " ")
 	tm.typeLine(fakeAgent(t))
 	tm.waitFor("fake agent ready")
-	tm.expectExit(4, "Allow it?", "agent", "ask", "1:1", "block", "--timeout", "10s")
+	tm.expectExit(4, "Allow it?", "agent", "ask", "1:1", "block", "--timeout", patienceFlag)
 	tm.expectExit(4, "Allow it?", "agent", "ask", "1:1", "how many?")
 }
 
@@ -80,7 +80,7 @@ func TestAQuestionIsRefusedLikeAPrompt(t *testing.T) {
 func (tm *term) askFromOutside(question string) <-chan ran {
 	tm.t.Helper()
 	done := make(chan ran, 1)
-	go func() { done <- tm.floe("", "agent", "ask", "1:1", question, "--timeout", "15s") }()
+	go func() { done <- tm.floe("", "agent", "ask", "1:1", question, "--timeout", patienceFlag) }()
 	tm.waitFor(question)
 	return done
 }

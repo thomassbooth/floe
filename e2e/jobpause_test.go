@@ -24,15 +24,15 @@ func TestAPausedJobHandsOutNothingUntilItIsResumed(t *testing.T) {
 	if r := tm.floe("", "job", "apply", jobFile(t, twoInOrder, "WORKER", fakeAgent(t))); r.code != 0 {
 		t.Fatalf("apply: %+v", r)
 	}
-	tm.mustFloe("wait-output", "-t", "api", "--scrollback", "--match", "got: If you cannot go on", "--timeout", "20s")
+	tm.mustFloe("wait-output", "-t", "api", "--scrollback", "--match", "got: If you cannot go on", "--timeout", patienceFlag)
 
 	tm.mustFloe("job", "pause", "export")
 	tm.expectExit(1, "is paused already", "job", "pause", "export")
 	if out := tm.mustFloe("job", "list"); !strings.Contains(out, "paused by you") {
 		t.Errorf("list:\n%s", out)
 	}
-	tm.expectExit(5, `the job "export" is paused`, "job", "wait", "export", "--timeout", "10s")
-	tm.expectExit(5, `the job "export" is paused`, "task", "wait", "button", "--timeout", "10s")
+	tm.expectExit(5, `the job "export" is paused`, "job", "wait", "export", "--timeout", patienceFlag)
+	tm.expectExit(5, `the job "export" is paused`, "task", "wait", "button", "--timeout", patienceFlag)
 
 	if r := tm.floeIn(2, "task", "done", "GET /export"); r.code != 0 {
 		t.Fatalf("done: %+v", r)
@@ -42,7 +42,7 @@ func TestAPausedJobHandsOutNothingUntilItIsResumed(t *testing.T) {
 	}
 	// An agent that is free is typed its task before anything that is asked of floe later.
 	tm.mustFloe("agent", "prompt", "button", "are you there")
-	tm.mustFloe("wait-output", "-t", "button", "--scrollback", "--match", "got: are you there", "--timeout", "20s")
+	tm.mustFloe("wait-output", "-t", "button", "--scrollback", "--match", "got: are you there", "--timeout", patienceFlag)
 	if out := tm.mustFloe("read", "-t", "button", "--scrollback"); strings.Contains(out, "[floe]") {
 		t.Fatalf("the paused job handed out a task:\n%s", out)
 	}
@@ -55,8 +55,8 @@ func TestAPausedJobHandsOutNothingUntilItIsResumed(t *testing.T) {
 
 	tm.mustFloe("job", "resume", "export")
 	tm.expectExit(1, "is not paused", "job", "resume", "export")
-	tm.mustFloe("wait-output", "-t", "button", "--scrollback", "--match", "got: Add the button", "--timeout", "30s")
-	tm.mustFloe("wait-output", "-t", "button", "--scrollback", "--match", "got: > GET /export", "--timeout", "20s")
+	tm.mustFloe("wait-output", "-t", "button", "--scrollback", "--match", "got: Add the button", "--timeout", patienceFlag)
+	tm.mustFloe("wait-output", "-t", "button", "--scrollback", "--match", "got: > GET /export", "--timeout", patienceFlag)
 	if out := tm.mustFloe("job", "list"); strings.Contains(out, "paused") {
 		t.Errorf("list once it is resumed:\n%s", out)
 	}

@@ -133,7 +133,7 @@ while IFS= read -r line; do
 done
 `)
 	tm.applyIn(repo, jobFile(t, frozenJob, "LEADER", fakeAgent(t), "WORKER", weakener))
-	if r := tm.floe("", "task", "wait", "api", "--timeout", "15s"); r.code != 5 || !strings.Contains(r.stderr, "e2e/export_test.go (frozen)") {
+	if r := tm.floe("", "task", "wait", "api", "--timeout", patienceFlag); r.code != 5 || !strings.Contains(r.stderr, "e2e/export_test.go (frozen)") {
 		t.Fatalf("the task that weakened the test: %+v", r)
 	}
 	// Its leader has an agent that changes nothing take its place, on the same branch.
@@ -143,7 +143,7 @@ done
 	if r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"export\" is updated: added api2.\n") {
 		t.Fatalf("the leader adds a task: %+v", r)
 	}
-	if r := tm.floe("", "task", "wait", "api2", "--timeout", "15s"); r.code != 5 || !strings.Contains(r.stderr, "e2e/export_test.go (frozen: it has to be as in the commit ") {
+	if r := tm.floe("", "task", "wait", "api2", "--timeout", patienceFlag); r.code != 5 || !strings.Contains(r.stderr, "e2e/export_test.go (frozen: it has to be as in the commit ") {
 		t.Fatalf("the task that took its place: %+v", r)
 	}
 	// A task that the user gives its agent by hand goes on there, and the user is told so at once.
@@ -152,7 +152,7 @@ done
 		!strings.Contains(r.stderr, `Frozen: e2e/** (by the job "export", which has a task in this worktree or had).`) {
 		t.Fatalf("the user gives a task there by hand: %+v", r)
 	}
-	if r := tm.floe("", "task", "wait", "fix", "--timeout", "20s"); r.code != 5 || !strings.Contains(r.stderr, `e2e/export_test.go (frozen by the job "export")`) {
+	if r := tm.floe("", "task", "wait", "fix", "--timeout", patienceFlag); r.code != 5 || !strings.Contains(r.stderr, `e2e/export_test.go (frozen by the job "export")`) {
 		t.Fatalf("the task given by hand: %+v", r)
 	}
 }
@@ -196,7 +196,7 @@ func TestASecondTaskInAWorktreeIsNotChargedWithTheWorkOfTheFirst(t *testing.T) {
 	tm.waitPrompts(1)
 	repo := newRepo(t)
 	tm.applyIn(repo, jobFile(t, sharedJob, "LEADER", fakeAgent(t), "API", committer(t, "api/handler.go")))
-	if r := tm.floe("", "task", "wait", "api", "--timeout", "15s"); r.code != 0 {
+	if r := tm.floe("", "task", "wait", "api", "--timeout", patienceFlag); r.code != 0 {
 		t.Fatalf("the first task: %+v", r)
 	}
 	// The leader adds one for the docs on the same branch, with touches of its own.
@@ -205,7 +205,7 @@ func TestASecondTaskInAWorktreeIsNotChargedWithTheWorkOfTheFirst(t *testing.T) {
 	if r := tm.floeAt(repo, leads, "", "job", "apply", jobFile(t, docs, "DOCS", committer(t, "docs/api.md"))); r.code != 0 {
 		t.Fatalf("the leader adds a task: %+v", r)
 	}
-	if r := tm.floe("", "task", "wait", "docs", "--timeout", "15s"); r.code != 0 {
+	if r := tm.floe("", "task", "wait", "docs", "--timeout", patienceFlag); r.code != 0 {
 		t.Fatalf("it is charged with api/handler.go, which the first task wrote: %+v", r)
 	}
 	// It is still held to its own touches, and to what is frozen.
@@ -213,7 +213,7 @@ func TestASecondTaskInAWorktreeIsNotChargedWithTheWorkOfTheFirst(t *testing.T) {
 	if r := tm.floeAt(repo, leads, "", "job", "apply", jobFile(t, stray, "MORE", committer(t, "api/more.go"))); r.code != 0 {
 		t.Fatalf("the leader adds another: %+v", r)
 	}
-	if r := tm.floe("", "task", "wait", "more", "--timeout", "15s"); r.code != 5 || !strings.Contains(r.stderr, "api/more.go (not in its touches)") || strings.Contains(r.stderr, "api/handler.go") {
+	if r := tm.floe("", "task", "wait", "more", "--timeout", patienceFlag); r.code != 5 || !strings.Contains(r.stderr, "api/more.go (not in its touches)") || strings.Contains(r.stderr, "api/handler.go") {
 		t.Fatalf("the task that strays: %+v", r)
 	}
 }

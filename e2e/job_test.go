@@ -33,7 +33,7 @@ done
 func startAgent(tm *term, name, program string) string {
 	tm.t.Helper()
 	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--no-focus", "--name", name, "--", program))
-	tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", patienceFlag)
 	return target
 }
 
@@ -55,7 +55,7 @@ func TestTasksFollowOnFromEachOther(t *testing.T) {
 		}
 	}
 	// With its history, as the rest of the task can have moved it off the screen by now.
-	tm.mustFloe("wait-output", "-t", server, "--scrollback", "--match", "got: Add the endpoint", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", server, "--scrollback", "--match", "got: Add the endpoint", "--timeout", patienceFlag)
 	if out := tm.mustFloe("task", "list"); !strings.Contains(out, "button  css     1:3     waiting") || !strings.Contains(out, "api") {
 		t.Fatalf("list:\n%s", out)
 	}
@@ -66,7 +66,7 @@ func TestTasksFollowOnFromEachOther(t *testing.T) {
 		t.Fatalf("done: %+v", r)
 	}
 
-	if out := tm.mustFloe("task", "wait", "button", "--timeout", "20s"); out != "done after (> GET /export)\n" {
+	if out := tm.mustFloe("task", "wait", "button", "--timeout", patienceFlag); out != "done after (> GET /export)\n" {
 		t.Fatalf("the report: %q", out)
 	}
 	// Whoever gave them is told, in its own window.
@@ -134,7 +134,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 			t.Fatalf("start %s: %+v", name, r)
 		}
 		target := strings.TrimSpace(r.stdout)
-		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", patienceFlag)
 		return target
 	}
 	server, css := open("server"), open("css")
@@ -157,7 +157,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 
 	// The fake agent rests after every line, and one that works on after it is
 	// stuck was helped, so it has to have read all of its task.
-	tm.mustFloe("wait-output", "-t", server, "--match", "got: If you cannot", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", server, "--match", "got: If you cannot", "--timeout", patienceFlag)
 	if r := tm.floeIn(2, "task", "stuck", "Which port?"); r.code != 0 {
 		t.Fatalf("stuck: %+v", r)
 	}
@@ -176,7 +176,7 @@ func TestTheScreenShowsWhichAgentsWorkForWhich(t *testing.T) {
 	tm.waitFor("├ ✓ api")
 	tm.waitFor(" 1/2")
 	tm.waitUntil("nothing to be stuck", func(s string) bool { return !strings.Contains(s, "1 stuck") })
-	tm.mustFloe("wait-output", "-t", css, "--match", "got: If you cannot", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", css, "--match", "got: If you cannot", "--timeout", patienceFlag)
 	if r := tm.floeIn(3, "task", "done", "Added"); r.code != 0 {
 		t.Fatalf("done: %+v", r)
 	}
@@ -208,7 +208,7 @@ func TestADoneTaskWhoseWindowClosedLeavesTheSidebar(t *testing.T) {
 		}
 	}
 	for i, target := range []string{server, css, writer} {
-		tm.mustFloe("wait-output", "-t", target, "--match", "got: If you cannot", "--timeout", "10s")
+		tm.mustFloe("wait-output", "-t", target, "--match", "got: If you cannot", "--timeout", patienceFlag)
 		if i == 2 {
 			break // the job is not over
 		}
@@ -268,7 +268,7 @@ func TestHelpersStartMinimized(t *testing.T) {
 			t.Fatalf("start %s: %+v", name, r)
 		}
 		target := strings.TrimSpace(r.stdout)
-		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", patienceFlag)
 		helpers = append(helpers, target)
 	}
 	tm.waitFor("4 css")
@@ -309,7 +309,7 @@ func TestAnAgentIsOnItsOwnUntilItIsAssignedALeader(t *testing.T) {
 	}
 	from(1, "agent", "start", "--helper", "--no-focus", "--name", "server", "--", fakeAgent(t))
 	lead := from(1, "agent", "start", "--no-focus", "--name", "orchestrate", "--prompt", "lead the review", "--", fakeAgent(t))
-	tm.mustFloe("wait-output", "-t", lead, "--match", "got: lead the review", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", lead, "--match", "got: lead the review", "--timeout", patienceFlag)
 	tm.waitFor("└ ○ server")
 	nested := regexp.MustCompile(`[├└] \S orchestrate`)
 	tm.waitUntil("the orchestrator on its own", func(s string) bool {
@@ -321,15 +321,15 @@ func TestAnAgentIsOnItsOwnUntilItIsAssignedALeader(t *testing.T) {
 	var targets []string
 	for _, name := range []string{"api", "button", "review"} {
 		target := from(3, "agent", "start", "--no-focus", "--name", name, "--", worker)
-		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", "10s")
+		tm.mustFloe("agent", "wait", target, "--until", "idle", "--timeout", patienceFlag)
 		targets = append(targets, target)
 	}
 	from(3, "task", "give", targets[2], "Hold on", "--name", "first")
-	from(3, "task", "wait", "first", "--timeout", "20s")
+	from(3, "task", "wait", "first", "--timeout", patienceFlag)
 	from(3, "task", "give", targets[0], "Add the endpoint", "--name", "api")
 	from(3, "task", "give", targets[1], "Add the button", "--name", "button")
 	from(3, "task", "give", targets[2], "Review both", "--name", "review", "--after", "api", "--after", "button")
-	if out := from(3, "task", "wait", "review", "--timeout", "20s"); !strings.HasPrefix(out, "done after") {
+	if out := from(3, "task", "wait", "review", "--timeout", patienceFlag); !strings.HasPrefix(out, "done after") {
 		t.Errorf("the review reported %q", out)
 	}
 	if out := tm.mustFloe("task", "show", "review"); !strings.Contains(out, "After: api, button") {
@@ -421,7 +421,7 @@ func TestFloeLeavesADraftAloneThatWasBegunWhileItsAgentWorked(t *testing.T) {
 	if r := tm.floeIn(1, "task", "give", helper, "Add the endpoint", "--name", "api"); r.code != 0 {
 		t.Fatalf("give: %+v", r)
 	}
-	tm.mustFloe("wait-output", "-t", helper, "--match", "got: If you cannot", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", helper, "--match", "got: If you cannot", "--timeout", patienceFlag)
 	tm.send("and then ")
 	tm.waitFor("and then")
 	if r := tm.floeIn(2, "task", "done", "Added"); r.code != 0 {
@@ -453,7 +453,7 @@ func TestAWholeJobIsShownWaitedForAndDropped(t *testing.T) {
 			t.Fatalf("%q: %+v", args, r)
 		}
 	}
-	tm.mustFloe("wait-output", "-t", server, "--match", "got: If you cannot", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", server, "--match", "got: If you cannot", "--timeout", patienceFlag)
 	if out := tm.mustFloe("job", "list"); !regexp.MustCompile(`(?m)^export +export +1:1 +0 of 2 +working +-$`).MatchString(out) {
 		t.Errorf("list:\n%s", out)
 	}
@@ -466,11 +466,11 @@ func TestAWholeJobIsShownWaitedForAndDropped(t *testing.T) {
 	if r := tm.floeIn(2, "task", "stuck", "which port?"); r.code != 0 {
 		t.Fatalf("stuck: %+v", r)
 	}
-	tm.expectExit(4, `the task "api" is stuck: which port?`, "job", "wait", "export", "--timeout", "10s")
+	tm.expectExit(4, `the task "api" is stuck: which port?`, "job", "wait", "export", "--timeout", patienceFlag)
 	if r := tm.floeIn(2, "task", "done", "GET /export"); r.code != 0 {
 		t.Fatalf("done: %+v", r)
 	}
-	if out, want := tm.mustFloe("job", "wait", "export", "--timeout", "20s"), "api: done\nGET /export\n\nbutton: done\ndone after (> GET /export)\n\n"; out != want {
+	if out, want := tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag), "api: done\nGET /export\n\nbutton: done\ndone after (> GET /export)\n\n"; out != want {
 		t.Errorf("the reports: %q, want %q", out, want)
 	}
 

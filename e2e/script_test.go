@@ -94,7 +94,7 @@ func TestRunWaitOutputAndRead(t *testing.T) {
 	target := strings.TrimSpace(tm.mustFloe("new-window", "--no-focus", "--name", "work"))
 
 	tm.mustFloe("run", "-t", target, "echo hi-$((40+2))")
-	if out := tm.mustFloe("wait-output", "-t", target, "--match", "hi-42", "--timeout", "10s"); out != "hi-42\n" {
+	if out := tm.mustFloe("wait-output", "-t", target, "--match", "hi-42", "--timeout", patienceFlag); out != "hi-42\n" {
 		t.Fatalf("wait-output printed %q", out)
 	}
 	if out := tm.mustFloe("read", "-t", target); !strings.Contains(out, "echo hi-$((40+2))\nhi-42\n") {
@@ -107,16 +107,18 @@ func TestRunWaitOutputAndRead(t *testing.T) {
 	// While a program runs, run refuses and types nothing. The program
 	// prints once it is in front, so the refusal cannot race it starting.
 	tm.mustFloe("run", "-t", target, "sh -c 'echo st$((1))art; exec sleep 30'")
-	tm.mustFloe("wait-output", "-t", target, "--match", "st1art", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", target, "--match", "st1art", "--timeout", patienceFlag)
 	tm.expectExit(1, "not at its prompt", "run", "-t", target, "echo never")
 	tm.expectExit(124, `timed out waiting for 1:2 to show "never"`, "wait-output", "-t", target, "--match", "never", "--timeout", "300ms")
 
 	// A wait that is under way sees what comes next.
 	done := make(chan ran, 1)
-	go func() { done <- tm.floe("", "wait-output", "-t", target, "--match", "after-sleep", "--timeout", "10s") }()
+	go func() {
+		done <- tm.floe("", "wait-output", "-t", target, "--match", "after-sleep", "--timeout", patienceFlag)
+	}()
 	tm.mustFloe("send-keys", "-t", target, "ctrl+c")
 	// The shell draws its prompt once it is back in front.
-	if r := tm.floe("", "wait-output", "-t", target, "--regex", "[$]$", "--timeout", "10s"); r.code != 0 {
+	if r := tm.floe("", "wait-output", "-t", target, "--regex", "[$]$", "--timeout", patienceFlag); r.code != 0 {
 		t.Fatalf("%+v\n%s", r, tm.mustFloe("read", "-t", target))
 	}
 	tm.mustFloe("run", "-t", target, "echo after-$((1))sleep | tr -d 1")
@@ -125,20 +127,22 @@ func TestRunWaitOutputAndRead(t *testing.T) {
 		if r.code != 0 || r.stdout != "after-sleep\n" {
 			t.Fatalf("wait-output: %+v\n%s", r, tm.mustFloe("read", "-t", target))
 		}
-	case <-time.After(15 * time.Second):
+	case <-time.After(patience):
 		t.Fatal("wait-output did not return")
 	}
 
 	// A window that closes ends a wait for it. Its shell exits a moment
 	// after being told to, so that the wait has started by then.
 	tm.mustFloe("run", "-t", target, "sleep 2; exit")
-	go func() { done <- tm.floe("", "wait-output", "-t", target, "--match", "never", "--timeout", "10s") }()
+	go func() {
+		done <- tm.floe("", "wait-output", "-t", target, "--match", "never", "--timeout", patienceFlag)
+	}()
 	select {
 	case r := <-done:
 		if r.code != 3 || !strings.Contains(r.stderr, "closed") {
 			t.Fatalf("wait-output for a closing window: %+v", r)
 		}
-	case <-time.After(15 * time.Second):
+	case <-time.After(patience):
 		t.Fatal("wait-output did not return")
 	}
 	tm.waitUntil("window 2 to close", func(s string) bool { return !strings.Contains(s, " 2 work ") })
@@ -261,7 +265,7 @@ func TestSessionsFromTheCommandLine(t *testing.T) {
 	// It runs with no one attached, and scripts can use it straight away.
 	// The whole path could wrap, and wait-output reads a line at a time.
 	tm.mustFloe("run", "-t", "work:1", "echo in-${PWD##*/}")
-	if out := tm.mustFloe("wait-output", "-t", "work:1", "--match", "in-work-dir", "--timeout", "10s"); !strings.HasSuffix(out, "in-work-dir\n") {
+	if out := tm.mustFloe("wait-output", "-t", "work:1", "--match", "in-work-dir", "--timeout", patienceFlag); !strings.HasSuffix(out, "in-work-dir\n") {
 		t.Fatalf("its first window should start in %s: %q", dir, out)
 	}
 	if out := tm.mustFloe("new-window", "-t", "work"); out != "work:2\n" {
@@ -415,7 +419,7 @@ func TestRunWaitsForANewShellToBeReady(t *testing.T) {
 	target := strings.TrimSpace(tm.mustFloe("new-window", "--no-focus"))
 
 	tm.mustFloe("run", "-t", target, "echo hi-$((40+2))")
-	if out := tm.mustFloe("wait-output", "-t", target, "--match", "hi-42", "--timeout", "10s"); out != "hi-42\n" {
+	if out := tm.mustFloe("wait-output", "-t", target, "--match", "hi-42", "--timeout", patienceFlag); out != "hi-42\n" {
 		t.Fatalf("wait-output printed %q:\n%s", out, tm.mustFloe("read", "-t", target))
 	}
 	if out := tm.mustFloe("read", "-t", target); !strings.Contains(out, "$ echo hi-$((40+2))\nhi-42\n") {

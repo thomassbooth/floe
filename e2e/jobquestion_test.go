@@ -152,7 +152,7 @@ func TestAQuestionThatTheLeaderLeavesShowsAsAsking(t *testing.T) {
 	if r := tm.answers(func() ran { return tm.floeIn(1, "agent", "answer", "1:2", "--id", id, "2") }); r.code != 0 {
 		t.Fatalf("answer: %+v", r)
 	}
-	if out := tm.mustFloe("task", "wait", "api", "--timeout", "10s"); out != "went with 2\n" {
+	if out := tm.mustFloe("task", "wait", "api", "--timeout", patienceFlag); out != "went with 2\n" {
 		t.Errorf("reported %q", out)
 	}
 	tm.waitUntil("the leader to hear of it", func(string) bool { return strings.Contains(tm.read("1:1"), "went with 2") })
@@ -180,7 +180,7 @@ func TestAPermissionStaysTheUsers(t *testing.T) {
 	if r := tm.answers(func() ran { return tm.floe("", "agent", "answer", "1:2", "--id", id[1], "1") }); r.code != 0 {
 		t.Fatalf("answer: %+v", r)
 	}
-	tm.mustFloe("task", "wait", "api", "--timeout", "10s")
+	tm.mustFloe("task", "wait", "api", "--timeout", patienceFlag)
 }
 
 func TestAQuestionIsTheUsersOnceTheLeadersWindowCloses(t *testing.T) {
@@ -199,8 +199,8 @@ func TestALeaderThatWaitsForATaskHearsWhatItAsks(t *testing.T) {
 	tm := ledAsker(t, "input")
 	tm.toldQuestion()
 	start := time.Now()
-	r := tm.floeIn(1, "task", "wait", "api", "--timeout", "15s")
-	if r.code != 4 || !answerCommand.MatchString(r.stderr) || time.Since(start) > 10*time.Second {
+	r := tm.floeIn(1, "task", "wait", "api", "--timeout", patienceFlag)
+	if r.code != 4 || !answerCommand.MatchString(r.stderr) || time.Since(start) > patience/2 {
 		t.Errorf("the wait ended after %s with %+v", time.Since(start), r)
 	}
 }

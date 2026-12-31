@@ -140,7 +140,7 @@ func TestAFirstPromptOutlastsWhatTheAgentAsksAsItStarts(t *testing.T) {
 			tm.expectExit(4, "blocked", "agent", "prompt", "1:2", "another")
 
 			tm.typeLine("yes")
-			tm.mustFloe("wait-output", "-t", "1:2", "--match", "got: first task", "--timeout", "20s")
+			tm.mustFloe("wait-output", "-t", "1:2", "--match", "got: first task", "--timeout", patienceFlag)
 			out := tm.mustFloe("read", "-t", "1:2")
 			if !strings.Contains(out, "answered: yes") || strings.Count(out, "got: ") != 1 {
 				t.Fatalf("the window shows:\n%s", out)
@@ -154,11 +154,11 @@ func TestATaskSaysThatItsAgentNeedsSomeoneBeforeItStarts(t *testing.T) {
 	tm := launch(t, 100, 30)
 	tm.waitPrompts(1)
 	target := strings.TrimSpace(tm.mustFloe("agent", "start", "--name", "shy", "--", shyAgent(t)))
-	tm.mustFloe("agent", "wait", target, "--until", "blocked", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", target, "--until", "blocked", "--timeout", patienceFlag)
 	tm.mustFloe("task", "give", target, "Add the endpoint", "--name", "api")
 	if out := tm.mustFloe("task", "list"); !strings.Contains(out, "needs you") {
 		t.Fatalf("list:\n%s", out)
 	}
 	tm.typeLine("yes")
-	tm.mustFloe("wait-output", "-t", target, "--match", "Add the endpoint", "--timeout", "20s")
+	tm.mustFloe("wait-output", "-t", target, "--match", "Add the endpoint", "--timeout", patienceFlag)
 }

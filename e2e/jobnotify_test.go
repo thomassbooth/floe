@@ -18,7 +18,7 @@ func TestOnlyTheLeaderCallsTheUserAsATaskIsDone(t *testing.T) {
 	}
 	// The user is elsewhere.
 	tm.mustFloe("new-window", "-t", "1")
-	tm.mustFloe("task", "wait", "api", "--timeout", "10s")
+	tm.mustFloe("task", "wait", "api", "--timeout", patienceFlag)
 	tm.waitUntil("the leader to hear of it", func(string) bool { return strings.Contains(tm.read("1:1"), "are done, 1 of 1") })
 	tm.waitUntil("the leader to call the user", func(string) bool { return tm.countNotifications("in 1:1 is done") > 0 })
 	if n := tm.countNotifications("in 1:2"); n != 0 {

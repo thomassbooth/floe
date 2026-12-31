@@ -13,11 +13,13 @@ func TestAgentWaitEndsWhenTheAgentLeavesItsWindow(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine(fakeAgent(t))
 	tm.waitFor("fake agent ready")
-	tm.mustFloe("agent", "wait", "1:1", "--until", "idle", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", "1:1", "--until", "idle", "--timeout", patienceFlag)
 
 	blocked, exit := make(chan ran, 1), make(chan ran, 1)
-	go func() { blocked <- tm.floe("", "agent", "wait", "1:1", "--until", "blocked", "--timeout", "10s") }()
-	go func() { exit <- tm.floe("", "agent", "wait", "1:1", "--until", "exit", "--timeout", "10s") }()
+	go func() {
+		blocked <- tm.floe("", "agent", "wait", "1:1", "--until", "blocked", "--timeout", patienceFlag)
+	}()
+	go func() { exit <- tm.floe("", "agent", "wait", "1:1", "--until", "exit", "--timeout", patienceFlag) }()
 	time.Sleep(time.Second) // for both to have seen the agent
 	tm.typeLine("quit")
 	if r := <-exit; r.code != 0 {
@@ -38,7 +40,7 @@ func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
 		return !strings.Contains(tm.mustFloe("agent", "list", "--all"), target)
 	})
 
-	tm.mustFloe("agent", "wait", target, "--until", "exit", "--timeout", "10s")
+	tm.mustFloe("agent", "wait", target, "--until", "exit", "--timeout", patienceFlag)
 	tm.expectExit(1, "no such window", "agent", "wait", target)
 	// A name that fits no window is more likely a slip.
 	tm.expectExit(1, "no such window", "agent", "wait", "1:reviewer", "--until", "exit")

@@ -82,7 +82,7 @@ func TestAJobFileIsDoneInOrder(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^button +button +1:\d +waiting +\S+ +api `).MatchString(r.stdout) {
 		t.Errorf("apply printed:\n%s", r.stdout)
 	}
-	out := tm.mustFloe("job", "wait", "csv-export", "--timeout", "20s")
+	out := tm.mustFloe("job", "wait", "csv-export", "--timeout", patienceFlag)
 	if !strings.Contains(out, "api: done\ndone after ()\n") || !strings.Contains(out, "button: done\ndone after (> done after ())\n") {
 		t.Errorf("the reports:\n%s", out)
 	}
@@ -103,7 +103,7 @@ func TestAJobFileIsDoneInOrder(t *testing.T) {
 	if r := tm.floe("", "job", "apply", jobFile(t, more, "WORKER", worker)); r.code != 0 || !strings.HasPrefix(r.stdout, "The job \"csv-export\" is updated: added docs.\n") {
 		t.Fatalf("one more: %+v", r)
 	}
-	if out := tm.mustFloe("task", "wait", "docs", "--timeout", "15s"); out != "done after (> done after (> done after ()))\n" {
+	if out := tm.mustFloe("task", "wait", "docs", "--timeout", patienceFlag); out != "done after (> done after (> done after ()))\n" {
 		t.Errorf("docs reported %q", out)
 	}
 	if out := tm.mustFloe("job", "list"); !strings.Contains(out, "3 of 3") || strings.Count(out, "csv-export") != 1 {
@@ -375,7 +375,7 @@ func TestJobApplyKeepsWhatHoldsAFinding(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(log, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out := tm.mustFloe("job", "wait", "cases", "--timeout", "20s"); !strings.Contains(out, "case: done\nthey are as they were\n") {
+	if out := tm.mustFloe("job", "wait", "cases", "--timeout", patienceFlag); !strings.Contains(out, "case: done\nthey are as they were\n") {
 		t.Errorf("the reports:\n%s", out)
 	}
 	if got, want := tm.mustFloe("job", "proof", "cases"), "failed: task \"case\" - 1 finding counted, and no reviewer has passed it since\n"; !strings.Contains(got, want) {
@@ -401,7 +401,7 @@ done
 	before := tm.mustFloe("task", "list", "--json")
 	r := tm.floeIn(leader, "task", "give", second, "Write the notes", "--name", "case")
 	if r.code == 0 {
-		t.Errorf("its leader gave the task to an agent elsewhere: %+v\n%s", r, tm.mustFloe("task", "wait", "case", "--timeout", "10s"))
+		t.Errorf("its leader gave the task to an agent elsewhere: %+v\n%s", r, tm.mustFloe("task", "wait", "case", "--timeout", patienceFlag))
 	}
 	for _, want := range []string{`the task "case"`, "worktree cases-case", "give it to an agent there"} {
 		if !strings.Contains(r.stderr, want) {

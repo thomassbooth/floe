@@ -29,7 +29,7 @@ const standIn = `/bin/sh -c 'until case $(ps -o stat= -p $$) in *+*) ;; *) false
 func (tm *term) hosts(target string, pane int, name, state, message string) {
 	tm.t.Helper()
 	tm.mustFloe("run", "-t", target, standIn)
-	tm.mustFloe("wait-output", "-t", target, "--regex", "up-2", "--timeout", "10s")
+	tm.mustFloe("wait-output", "-t", target, "--regex", "up-2", "--timeout", patienceFlag)
 	tm.mustFloe("rename-window", "-t", target, name)
 	tm.reports(pane, state, message)
 }
