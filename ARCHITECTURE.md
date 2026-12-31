@@ -53,111 +53,130 @@ several: see [Other machines](#other-machines).
 
 ## The layers
 
-Arrows point the way imports go: inward, towards the domain. Nothing inside
-knows about what is outside it. `internal/archtest` fails the tests if an
-import breaks this. Every adapter, in or out, lives under `internal/adapter`;
-the core and the helpers sit directly under `internal`.
+Every package is in one layer, and imports only go down, to a layer below. So the
+model knows nothing of the service, the service nothing of the adapters that it
+reaches through its ports, and only `cmd/floe` knows them all. An import that goes
+sideways, within a layer, needs a reason.
+
+`internal/archtest` fails the tests if an import breaks this, on any platform and in
+tests too. Its rules list what each package may import, down to the libraries, and
+no rule can allow an import that goes up. Only adapters and what is above them use
+files, processes and the network, but for `atomicfile`. What is only for working on
+floe, such as `drive` and `e2e`, is in no layer, and nothing in floe may import it.
+
+<!-- Written by make diagram from internal/archtest/rules_test.go. Do not edit. -->
 
 ```mermaid
 flowchart TB
-    subgraph root["Composition root"]
-        cmd["<b>cmd/floe</b><br/>builds and connects everything"]
+    subgraph l5["Root"]
+        p_floe["<b>cmd/floe</b><br/>builds and connects everything"]
     end
-
-    subgraph adaptersIn["Adapters in: drive the service"]
-        ui["<b>ui</b>"]
-        cli["<b>cli</b>"]
-        remote["<b>remote</b>"]
+    subgraph l4["Adapters"]
+        p_check["<b>check</b><br/>the checks of tasks and jobs"]
+        p_cli["<b>cli</b><br/>commands for scripts and agents"]
+        p_handover["<b>handover</b><br/>a newer floe in the server's place"]
+        p_hooks["<b>hooks</b><br/>what agents report by"]
+        p_jobfile["<b>jobfile</b><br/>jobs written as YAML"]
+        p_machines["<b>machines</b><br/>saved machines and connections to them"]
+        p_opener["<b>opener</b><br/>links on the desktop"]
+        p_process["<b>process</b><br/>which processes run, and when they end"]
+        p_profile["<b>profile</b><br/>recording profiles"]
+        p_release["<b>release</b><br/>downloads of floe"]
+        p_remote["<b>remote</b><br/>client and server over a connection"]
+        p_settings["<b>settings</b><br/>the user's files"]
+        p_socket["<b>socket</b><br/>where the server listens"]
+        p_ssh["<b>ssh</b><br/>connections to other machines"]
+        p_store["<b>store</b><br/>saved sessions and jobs"]
+        p_terminal["<b>terminal</b><br/>PTYs and screens"]
+        p_ui["<b>ui</b><br/>windows, status bar, overlays"]
+        p_worktree["<b>worktree</b><br/>git worktrees, and what changed in them"]
     end
-
-    subgraph adaptersOut["Adapters out: talk to the OS"]
-        terminal["<b>terminal</b>"]
-        store["<b>store</b>"]
-        settings["<b>settings</b>"]
-        socket["<b>socket</b>"]
-        opener["<b>opener</b>"]
-        machines["<b>machines</b><br/>saved machines and<br/>connections to them"]
-        ssh["<b>ssh</b>"]
-        release["<b>release</b><br/>downloads of floe"]
-        hooks["<b>hooks</b>"]
-        worktree["<b>worktree</b><br/>git worktrees, and<br/>what changed in them"]
-        jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
-        check["<b>check</b><br/>the checks of<br/>tasks and jobs"]
-        handover["<b>handover</b><br/>a newer floe in<br/>the server's place"]
-        process["<b>process</b>"]
-        profile["<b>profile</b>"]
+    subgraph l3["Service"]
+        p_service["<b>service</b><br/>the actor and its ports"]
     end
-
-    subgraph core["Core"]
-        service["<b>service</b>"]
-        agentscreen["<b>agentscreen</b><br/>reading each agent's<br/>window, and answering it"]
-        harness["<b>harness</b><br/>which agents<br/>floe knows"]
-        domain["<b>domain</b><br/>sessions, pages, windows,<br/>commands, events"]
-        agent["<b>agent</b><br/>what agents are"]
-        lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
-        observed["<b>observed</b><br/>the words for what is seen"]
+    subgraph l2["Translators"]
+        p_agentscreen["<b>agentscreen</b><br/>reading each agent's window, and answering it"]
+        p_input["<b>input</b><br/>keys"]
+        p_observe["<b>observe</b><br/>events told in floe's own words"]
+        p_protocol["<b>protocol</b><br/>messages between client and server"]
+        p_script["<b>script</b><br/>the words of commands for scripts"]
     end
-
-    subgraph helpers["Pure helpers"]
-        protocol["<b>protocol</b>"]
-        input["<b>input</b>"]
-        script["<b>script</b>"]
-        observe["<b>observe</b><br/>events told in<br/>floe's own words"]
-        theme["<b>theme</b>"]
-        queue["<b>queue</b>"]
-        stage["<b>stage</b><br/>the steps that<br/>profiles time"]
-        atomicfile["<b>atomicfile</b>"]
+    subgraph l1["Model"]
+        p_agent["<b>agent</b><br/>what agents are"]
+        p_domain["<b>domain</b><br/>sessions, pages, windows, jobs, commands, events"]
+        p_lifecycle["<b>lifecycle</b><br/>what comes of what is seen"]
+        p_observed["<b>observed</b><br/>the words for what is seen of agents"]
     end
-
-    cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & process & profile
-    cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
-    ui --> input & theme & domain & stage
-    remote --> protocol & queue & domain & stage
-    machines --> remote & ssh & release & settings & atomicfile & domain
-    terminal --> agentscreen & domain & harness & observed & process & queue & stage
-    profile --> stage
-    store --> domain & atomicfile
-    handover --> store & domain
-    jobfile --> domain
-    check --> domain & process & observed & queue
-    worktree --> domain & queue
-    hooks --> domain & harness & atomicfile & observed & agent
-    settings --> atomicfile & input & theme
-    process --> observed & queue
-    service --> agentscreen & domain & lifecycle & observed & agent & queue & stage
-    domain --> observed
-    agentscreen --> domain & harness
-    lifecycle --> agent & observed
-    observed --> agent
-    protocol --> domain & observed & stage
-    input --> domain
-    script --> input & domain
-    observe --> domain & observed & agent
-
-    classDef coreStyle fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
-    classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
-    classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
-    class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,handover,process,profile outStyle
-    class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
+    subgraph l0["Base"]
+        p_atomicfile["<b>atomicfile</b><br/>safe file writes"]
+        p_harness["<b>harness</b><br/>which agents floe knows"]
+        p_queue["<b>queue</b>"]
+        p_stage["<b>stage</b><br/>the steps that profiles time"]
+        p_theme["<b>theme</b><br/>colors"]
+    end
+    p_floe --> p_check & p_cli & p_handover & p_machines & p_opener & p_process & p_profile & p_release & p_remote & p_settings & p_socket & p_ssh & p_store & p_terminal & p_ui & p_worktree & p_domain & p_queue & p_service & p_stage
+    p_check --> p_domain & p_observed & p_queue
+    p_check -.-> p_process
+    p_cli --> p_agent & p_domain & p_harness & p_input & p_observe & p_observed & p_script & p_stage
+    p_cli -.-> p_hooks & p_jobfile & p_process & p_worktree
+    p_handover --> p_domain
+    p_handover -.-> p_store
+    p_hooks --> p_agent & p_atomicfile & p_domain & p_harness & p_observed
+    p_jobfile --> p_domain
+    p_machines --> p_atomicfile & p_domain
+    p_machines -.-> p_release & p_remote & p_settings & p_ssh
+    p_process --> p_observed & p_queue
+    p_profile --> p_stage
+    p_remote --> p_domain & p_protocol & p_queue & p_stage
+    p_settings --> p_atomicfile & p_input & p_theme
+    p_store --> p_atomicfile & p_domain
+    p_terminal --> p_agentscreen & p_domain & p_harness & p_observed & p_queue & p_stage
+    p_terminal -.-> p_process
+    p_ui --> p_domain & p_input & p_stage & p_theme
+    p_worktree --> p_domain & p_queue
+    p_service --> p_agent & p_agentscreen & p_domain & p_lifecycle & p_observed & p_queue & p_stage
+    p_agentscreen --> p_domain & p_harness
+    p_input --> p_domain
+    p_observe --> p_agent & p_domain & p_observed
+    p_protocol --> p_domain & p_observed & p_stage
+    p_script --> p_domain
+    p_script -.-> p_input
+    p_domain -.-> p_observed
+    p_lifecycle -.-> p_agent & p_observed
+    p_observed -.-> p_agent
 ```
 
 | Layer | Packages | Job |
 |---|---|---|
-| Domain | `domain` | What sessions, their pages and their windows are, and the rules for them |
-| Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
-| Observed | `observed` | The words for what is seen of an agent or said by it, which is all that those who tell of one, or carry what is told, know of the model |
-| Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
-| Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
-| Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
-| Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
-| Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
-| Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
-| Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
+| Root | `cmd/floe` | Builds everything and connects it: `floe` runs the client, `floe server` the server |
+| Adapters | `adapter/check`, `adapter/cli`, `adapter/handover`, `adapter/hooks`, `adapter/jobfile`, `adapter/machines`, `adapter/opener`, `adapter/process`, `adapter/profile`, `adapter/release`, `adapter/remote`, `adapter/settings`, `adapter/socket`, `adapter/ssh`, `adapter/store`, `adapter/terminal`, `adapter/ui`, `adapter/worktree` | Drive the service, or do for it what takes the system: the terminal UI, the commands, PTYs, files, sockets, other machines and git |
+| Service | `service` | Runs the model: one actor goroutine, and the ports through which it reaches the outside |
+| Translators | `agentscreen`, `input`, `observe`, `protocol`, `script` | Turn what comes from outside into the words of the model and back: keys, scripts, messages, hooks and the screens of agents |
+| Model | `agent`, `domain`, `lifecycle`, `observed` | What sessions, windows, jobs and agents are, and the rules for them |
+| Base | `atomicfile`, `harness`, `queue`, `stage`, `theme` | Building blocks that know nothing of what floe is |
+
+The dashed arrows go sideways, within a layer:
+
+| Package | Imports | Why |
+|---|---|---|
+| `adapter/check` | `adapter/process` | ending a check ends what it started |
+| `adapter/cli` | `adapter/hooks` | floe agent installs and reads hooks |
+| `adapter/cli` | `adapter/jobfile` | floe job reads the files of jobs |
+| `adapter/cli` | `adapter/process` | a hook is told apart by the processes above it |
+| `adapter/cli` | `adapter/worktree` | floe job makes the worktrees of its tasks |
+| `adapter/handover` | `adapter/store` | sessions and jobs are handed over in the format they are saved in |
+| `adapter/machines` | `adapter/release` | it brings floe to a machine that lacks it |
+| `adapter/machines` | `adapter/remote` | a connection to a machine is one to the floe there |
+| `adapter/machines` | `adapter/settings` | saved machines are kept and watched as settings are |
+| `adapter/machines` | `adapter/ssh` | machines are reached over ssh |
+| `adapter/terminal` | `adapter/process` | a pane tells which programs run in it |
+| `script` | `input` | scripts name keys as the settings do |
+| `domain` | `observed` | a command brings what a hook saw |
+| `lifecycle` | `agent` | it turns what is seen into the events of agents |
+| `lifecycle` | `observed` | it takes in what is seen |
+| `observed` | `agent` | what is seen is said in terms of what agents are |
+
+<!-- End of what make diagram writes. -->
 
 ## Trying floe
 

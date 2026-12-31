@@ -48,7 +48,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
 | `internal/stage` | The steps from output to screen that `floe profile` times |
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
-| `internal/archtest` | Fails the tests if an import breaks the layering |
+| `internal/archtest` | Fails the tests if an import breaks the layering, by the rules in `rules_test.go`, and writes the diagram of the layers |
 | `internal/licenses` | The tool behind `make licenses`. Not part of floe |
 | `internal/drive` | Runs a real floe in a terminal nobody sees, apart from the user's own, and reads its screen. The end-to-end tests stand on it. Not part of floe |
 | `internal/drive/cmd` | The command behind `make drive`: does the steps it is given and prints the screen after each |
@@ -58,15 +58,15 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 
 ## Rules that the code relies on
 
-- **Layering.** Imports point inward, towards the domain. Every package needs
-  an entry in `rules` in `internal/archtest/arch_test.go`, listing the
-  project packages it may import and whether it may use third-party code.
-  A new package without one fails the tests. Only `adapter/ui`,
-  `adapter/terminal`, `adapter/process`, `adapter/jobfile` and `cmd/floe` may
-  import third-party libraries, and `drive`, which is not part of floe.
+- **Layering.** Imports only go down the layers in `ARCHITECTURE.md`, in tests
+  too. Every package needs a rule in `internal/archtest/rules_test.go`: its
+  layer, and each package and library that it may import. An import within a
+  layer needs a reason there. When the check fails, first ask whether the code
+  is in the right place: a port in the lower layer is often the answer, and a
+  new entry only then. Run `make diagram` after changing the rules.
 - **Adapters live in `internal/adapter`.** Whatever drives the service
   (the UI, the commands, the socket bridge) or is driven by it (PTYs, files, the desktop)
-  goes there; the core and pure helpers stay directly under `internal`.
+  goes there; what is in the lower layers stays directly under `internal`.
 - **The actor owns the state.** `Service.Run` is the only goroutine that
   touches service state. Other goroutines send it requests or signals; they
   never reach into it. It must also never wait: anything that can block on
@@ -145,8 +145,8 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   `ARCHITECTURE.md` or the commit message, not in the code.
 - In prose, docs and commit messages, use a plain dash `-`, never an em dash.
 - Keep `docs/` and `ARCHITECTURE.md` in step with behavior: new keys go in the
-  tables of `docs/keys.md`, new packages in both the layout table above and the
-  architecture diagrams.
+  tables of `docs/keys.md`, new packages in the layout table above and in the
+  rules of `internal/archtest`, which `make diagram` draws.
 
 ## Commits and releases
 

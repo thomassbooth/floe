@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check checks specs bench drive fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
+.PHONY: build install uninstall test test-short check checks specs bench drive fmt-check vet licenses licenses-check diagram tests unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -54,6 +54,9 @@ licenses: ## Write THIRD_PARTY_LICENSES from the modules floe is built from
 
 licenses-check: ## Fail if THIRD_PARTY_LICENSES is out of date
 	go run ./internal/licenses -check
+
+diagram: ## Write the layers into ARCHITECTURE.md from the rules in internal/archtest
+	FLOE_WRITE_DIAGRAM=1 go test -count=1 -run TestTheDiagramShowsTheRules ./internal/archtest
 
 # tests runs the unit and the end-to-end tests side by side. The end-to-end
 # tests that measure a delay or watch an animation run before the others, with

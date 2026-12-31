@@ -1,154 +1,274 @@
-// Package archtest enforces the layering rules: the domain is pure, the
-// service depends only inward, and only the UI, terminal, process and jobfile
-// adapters may import third-party libraries such as Bubble Tea. The drive package,
-// which only tries floe out, may too.
+// Package archtest holds floe's packages to their layers: imports only go down, and each
+// package imports no more than its rule lists. It reads the source itself, so that one run
+// covers the files of every platform and build tag, and the tests.
 package archtest
 
 import (
-	"encoding/json"
-	"io"
-	"os"
-	"os/exec"
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"maps"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/thomassbooth/floe/internal/harness"
 )
 
-const module = "github.com/thomassbooth/floe"
+const (
+	module = "github.com/thomassbooth/floe"
+	top    = "../.."
+)
 
-// rules lists, for each package, the project packages it may import and
-// whether it may import anything outside the standard library.
-var rules = map[string]struct {
-	project    []string
-	thirdParty bool
-}{
-	"internal/domain":           {project: []string{"internal/observed"}},
-	"internal/agent":            {},
-	"internal/harness":          {},
-	"internal/lifecycle":        {project: []string{"internal/agent", "internal/observed"}},
-	"internal/observed":         {project: []string{"internal/agent"}},
-	"internal/observe":          {project: []string{"internal/agent", "internal/domain", "internal/observed"}},
-	"internal/queue":            {},
-	"internal/theme":            {},
-	"internal/stage":            {},
-	"internal/atomicfile":       {},
-	"internal/input":            {project: []string{"internal/domain"}},
-	"internal/protocol":         {project: []string{"internal/domain", "internal/observed", "internal/stage"}},
-	"internal/script":           {project: []string{"internal/domain", "internal/input"}},
-	"internal/agentscreen":      {project: []string{"internal/domain", "internal/harness"}},
-	"internal/service":          {project: []string{"internal/agent", "internal/agentscreen", "internal/domain", "internal/lifecycle", "internal/observed", "internal/queue", "internal/stage"}},
-	"internal/adapter/ui":       {project: []string{"internal/domain", "internal/input", "internal/stage", "internal/theme"}, thirdParty: true},
-	"internal/adapter/remote":   {project: []string{"internal/domain", "internal/protocol", "internal/queue", "internal/stage"}},
-	"internal/adapter/terminal": {project: []string{"internal/adapter/process", "internal/agentscreen", "internal/domain", "internal/harness", "internal/observed", "internal/queue", "internal/stage"}, thirdParty: true},
-	"internal/adapter/store":    {project: []string{"internal/domain", "internal/atomicfile"}},
-	"internal/adapter/settings": {project: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
-	"internal/adapter/socket":   {},
-	"internal/adapter/opener":   {},
-	"internal/adapter/ssh":      {},
-	"internal/adapter/release":  {},
-	"internal/adapter/machines": {project: []string{"internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/ssh", "internal/atomicfile", "internal/domain"}},
-	"internal/adapter/cli":      {project: []string{"internal/adapter/hooks", "internal/adapter/jobfile", "internal/adapter/process", "internal/adapter/worktree", "internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/observed", "internal/observe", "internal/script", "internal/stage"}},
-	"internal/adapter/hooks":    {project: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/observed"}},
-	"internal/adapter/check":    {project: []string{"internal/adapter/process", "internal/domain", "internal/observed", "internal/queue"}},
-	"internal/adapter/process":  {project: []string{"internal/observed", "internal/queue"}, thirdParty: true},
-	"internal/adapter/worktree": {project: []string{"internal/domain", "internal/queue"}},
-	"internal/adapter/handover": {project: []string{"internal/adapter/store", "internal/domain"}},
-	"internal/adapter/jobfile":  {project: []string{"internal/domain"}, thirdParty: true},
-	"internal/adapter/profile":  {project: []string{"internal/stage"}},
-	"cmd/floe":                  {project: []string{"internal/adapter/check", "internal/adapter/cli", "internal/adapter/handover", "internal/adapter/machines", "internal/adapter/opener", "internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings", "internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui", "internal/adapter/worktree", "internal/domain", "internal/queue", "internal/service", "internal/stage"}, thirdParty: true},
-	"internal/drive":            {project: []string{"internal/adapter/socket", "internal/domain"}, thirdParty: true},
-	"internal/drive/cmd":        {project: []string{"internal/domain", "internal/drive", "internal/script"}},
-	"internal/archtest":         {},
-	"internal/licenses":         {},
+// uses are the import paths of a package, those of the project without the module's.
+type uses struct {
+	code, tests map[string]bool
 }
 
-type pkg struct {
-	ImportPath string
-	Imports    []string
+func TestImportsKeepToTheLayers(t *testing.T) {
+	pkgs, err := readImports(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range problems(rules, pkgs) {
+		t.Error(p)
+	}
 }
 
-func TestLayering(t *testing.T) {
-	out, err := exec.Command("go", "list", "-json", module+"/...").Output()
-	if err != nil {
-		t.Fatalf("go list: %v", err)
-	}
-
-	stdlib := map[string]bool{}
-	stdOut, err := exec.Command("go", "list", "std").Output()
-	if err != nil {
-		t.Fatalf("go list std: %v", err)
-	}
-	for _, p := range strings.Fields(string(stdOut)) {
-		stdlib[p] = true
-	}
-
-	dec := json.NewDecoder(strings.NewReader(string(out)))
-	seen := 0
-	for {
-		var p pkg
-		if err := dec.Decode(&p); err == io.EOF {
-			break
-		} else if err != nil {
-			t.Fatal(err)
+// readImports reads what each package below dir imports. Like the go tool, it leaves out
+// directories such as .claude, which can hold copies of the project.
+func readImports(dir string) (map[string]uses, error) {
+	pkgs := map[string]uses{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && path != dir && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_") || d.Name() == "testdata"):
+			return filepath.SkipDir
+		case d.IsDir() || filepath.Ext(path) != ".go":
+			return nil
 		}
-		rel := strings.TrimPrefix(strings.TrimPrefix(p.ImportPath, module), "/")
-		if rel == "e2e" {
-			continue // black-box tests may use anything
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
 		}
-		rule, ok := rules[rel]
-		if !ok {
-			t.Errorf("package %s has no layering rule; add one to archtest", rel)
+		name, err := filepath.Rel(dir, filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		name = filepath.ToSlash(name)
+		if _, ok := pkgs[name]; !ok {
+			pkgs[name] = uses{code: map[string]bool{}, tests: map[string]bool{}}
+		}
+		into := pkgs[name].code
+		if strings.HasSuffix(path, "_test.go") {
+			into = pkgs[name].tests
+		}
+		for _, imp := range file.Imports {
+			dep, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				return err
+			}
+			into[strings.TrimPrefix(dep, module+"/")] = true
+		}
+		return nil
+	})
+	return pkgs, err
+}
+
+// problems says what breaks the rules, and which rules are wrong or out of date.
+func problems(rules map[string]rule, pkgs map[string]uses) []string {
+	var out []string
+	say := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
+	is := func(pkg string) string { return fmt.Sprintf("%s (%s)", pkg, layers[rules[pkg].layer].name) }
+	for _, name := range slices.Sorted(maps.Keys(rules)) {
+		r, used := rules[name], pkgs[name]
+		if used.code == nil {
+			say("%s has a rule but no Go files", name)
 			continue
 		}
-		seen++
-		for _, imp := range p.Imports {
-			switch {
-			case stdlib[imp]:
-			case strings.HasPrefix(imp, module+"/"):
-				dep := strings.TrimPrefix(imp, module+"/")
-				if !slices.Contains(rule.project, dep) {
-					t.Errorf("%s must not import %s", rel, dep)
-				}
-			case !rule.thirdParty:
-				t.Errorf("%s must not import third-party package %s", rel, imp)
+		listed := func(dep string) bool {
+			if _, ok := rules[dep]; !ok {
+				say("the rule of %s lists %s, which has none itself", name, dep)
+				return false
+			}
+			if !used.code[dep] {
+				say("the rule of %s lists %s, which it does not import: remove it", name, dep)
+			}
+			return true
+		}
+		for _, dep := range r.imports {
+			if listed(dep) && rules[dep].layer == r.layer {
+				say("the rule of %s lists %s as a lower layer, but both are in %s: it goes in sideways, with a reason", name, dep, layers[r.layer].name)
+			}
+		}
+		for _, dep := range slices.Sorted(maps.Keys(r.sideways)) {
+			if listed(dep) && rules[dep].layer < r.layer {
+				say("the rule of %s lists %s as sideways, but that is a lower layer: it goes in imports", name, dep)
+			}
+			if strings.TrimSpace(r.sideways[dep]) == "" {
+				say("the rule of %s gives no reason to import %s", name, dep)
+			}
+		}
+		for _, lib := range r.libraries {
+			// A package of tests alone has its libraries for those.
+			if !used.code[lib] && (len(used.code) > 0 || !used.tests[lib]) {
+				say("the rule of %s lists %s, which it does not import: remove it", name, lib)
 			}
 		}
 	}
-	if seen == 0 {
-		t.Fatal("no packages checked")
+	for _, name := range slices.Sorted(maps.Keys(pkgs)) {
+		r, ok := rules[name]
+		if !ok {
+			say("%s has no rule: give it a layer in internal/archtest/rules_test.go", name)
+			continue
+		}
+		check := func(imports map[string]bool, tests bool) {
+			who := is(name)
+			if tests {
+				who = "a test of " + who
+			}
+			for _, dep := range slices.Sorted(maps.Keys(imports)) {
+				to, ours := rules[dep]
+				_, beside := r.sideways[dep]
+				switch {
+				case dep == name:
+				case ours && to.layer > r.layer:
+					say("%s must not import %s: imports only go down", who, is(dep))
+				case ours && !tests && !beside && !slices.Contains(r.imports, dep):
+					say("%s imports %s, which its rule does not list", who, is(dep))
+				case !ours && strings.Contains(strings.Split(dep, "/")[0], ".") && !slices.Contains(r.libraries, dep):
+					say("%s imports the library %s, which its rule does not list", who, dep)
+				case !ours && !tests && !layers[r.layer].system && r.layer < adapters && reachesSystem(dep):
+					say("%s must not import %s: what takes the system is for adapters", who, dep)
+				}
+			}
+		}
+		check(pkgs[name].code, false)
+		check(pkgs[name].tests, true)
+	}
+	return out
+}
+
+// reachesSystem reports whether a package of the standard library is for files, processes
+// or the network. Others under net, such as net/url, only work with text.
+func reachesSystem(dep string) bool {
+	first, _, _ := strings.Cut(dep, "/")
+	return first == "os" || first == "syscall" || first == "plugin" || first == "unsafe" ||
+		dep == "net" || slices.ContainsFunc([]string{"net/http", "net/rpc", "net/smtp"}, func(p string) bool {
+		return dep == p || strings.HasPrefix(dep, p+"/")
+	})
+}
+
+// It tries every pair of layers and every way to list an import, so that no later way to
+// make an exception lets one through.
+func TestNoRuleAllowsAnImportThatGoesUp(t *testing.T) {
+	for own := range layers {
+		for to := range layers {
+			for listed, r := range map[string]rule{
+				"unlisted": {layer: own},
+				"imports":  {layer: own, imports: []string{"to"}},
+				"sideways": {layer: own, sideways: map[string]string{"to": "it has to"}},
+			} {
+				for _, tests := range []bool{false, true} {
+					from := uses{code: map[string]bool{}, tests: map[string]bool{}}
+					if tests {
+						from.tests["to"] = true
+					} else {
+						from.code["to"] = true
+					}
+					got := problems(map[string]rule{"from": r, "to": {layer: to}}, map[string]uses{"from": from, "to": {code: map[string]bool{}}})
+					told := slices.ContainsFunc(got, func(p string) bool { return strings.HasSuffix(p, "imports only go down") })
+					if told != (to > own) {
+						t.Errorf("%s imports %s, %s, tests %v: %q", layers[own].name, layers[to].name, listed, tests, got)
+					}
+				}
+			}
+		}
 	}
 }
 
-// Floe's model of agents has to fit any of them, so it may not know one.
-func TestTheAgentModelNamesNoHarness(t *testing.T) {
-	var files []string
-	for _, dir := range []string{"agent", "lifecycle", "observe", "observed"} {
-		found, err := filepath.Glob("../" + dir + "/*.go")
-		if err != nil || len(found) == 0 {
-			t.Fatalf("found %d files in %s: %v", len(found), dir, err)
+func TestEachBreachOfTheLayersIsTold(t *testing.T) {
+	set := func(deps ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, d := range deps {
+			m[d] = true
 		}
-		files = append(files, found...)
+		return m
 	}
-	for _, f := range files {
-		src, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
+	for name, tc := range map[string]struct {
+		change func(rules map[string]rule, pkgs map[string]uses)
+		want   string // "" if nothing is wrong
+	}{
+		"nothing": {func(map[string]rule, map[string]uses) {}, ""},
+		"up": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["a"] = true },
+			"m (Model) must not import a (Adapters): imports only go down"},
+		"a test up": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].tests["a"] = true },
+			"a test of m (Model) must not import a (Adapters): imports only go down"},
+		"a test down or sideways": {func(_ map[string]rule, pkgs map[string]uses) {
+			pkgs["a"].tests["b"], pkgs["a"].tests["q"], pkgs["a"].tests["a"] = true, true, true
+		}, ""},
+		"down unlisted": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["a"].code["q"] = true },
+			"a (Adapters) imports q (Base), which its rule does not list"},
+		"sideways unlisted": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["b"].code["a"] = true },
+			"b (Adapters) imports a (Adapters), which its rule does not list"},
+		"sideways as if down": {func(rules map[string]rule, pkgs map[string]uses) {
+			pkgs["b"].code["a"] = true
+			rules["b"] = rule{layer: adapters, imports: []string{"a"}}
+		}, "the rule of b lists a as a lower layer, but both are in Adapters: it goes in sideways, with a reason"},
+		"down as if sideways": {func(rules map[string]rule, pkgs map[string]uses) {
+			pkgs["b"].code["m"] = true
+			rules["b"] = rule{layer: adapters, sideways: map[string]string{"m": "it has to"}}
+		}, "the rule of b lists m as sideways, but that is a lower layer: it goes in imports"},
+		"sideways without a reason": {func(rules map[string]rule, pkgs map[string]uses) {
+			pkgs["b"].code["a"] = true
+			rules["b"] = rule{layer: adapters, sideways: map[string]string{"a": " "}}
+		}, "the rule of b gives no reason to import a"},
+		"a library unlisted": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["b"].code["x.org/lib"] = true },
+			"b (Adapters) imports the library x.org/lib, which its rule does not list"},
+		"a library of tests unlisted": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["b"].tests["x.org/lib"] = true },
+			"a test of b (Adapters) imports the library x.org/lib, which its rule does not list"},
+		"the system": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["os/exec"] = true },
+			"m (Model) must not import os/exec: what takes the system is for adapters"},
+		"the network": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["net/http/httptest"] = true },
+			"m (Model) must not import net/http/httptest: what takes the system is for adapters"},
+		"addresses as text":    {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["net/url"] = true }, ""},
+		"the system in a test": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].tests["os"] = true }, ""},
+		"an import that is gone": {func(_ map[string]rule, pkgs map[string]uses) { delete(pkgs["a"].code, "m") },
+			"the rule of a lists m, which it does not import: remove it"},
+		"an import only of its tests": {func(_ map[string]rule, pkgs map[string]uses) {
+			delete(pkgs["a"].code, "m")
+			pkgs["a"].tests["m"] = true
+		}, "the rule of a lists m, which it does not import: remove it"},
+		"a library that is gone": {func(_ map[string]rule, pkgs map[string]uses) { delete(pkgs["a"].code, "x.org/lib") },
+			"the rule of a lists x.org/lib, which it does not import: remove it"},
+		"a package without a rule": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["n"] = uses{code: set()} },
+			"n has no rule: give it a layer in internal/archtest/rules_test.go"},
+		"a rule without a package": {func(rules map[string]rule, _ map[string]uses) { rules["n"] = rule{} },
+			"n has a rule but no Go files"},
+	} {
+		rules := map[string]rule{
+			"q": {layer: base},
+			"m": {layer: model},
+			"a": {layer: adapters, imports: []string{"m"}, libraries: []string{"x.org/lib"}},
+			"b": {layer: adapters},
+			"t": {layer: tools, libraries: []string{"x.org/lib"}},
 		}
-		lower := strings.ToLower(string(src))
-		for _, h := range harness.All() {
-			if !strings.Contains(lower, h.Name) {
-				continue // the expression below is slow over a whole file
-			}
-			// A word, or one of those in an identifier: "example" holds "amp", and
-			// "picks" begins with "pi".
-			capital := strings.ToUpper(h.Name[:1]) + h.Name[1:]
-			if m := regexp.MustCompile(`(?i:\b` + h.Name + `\b)|\b` + h.Name + `[A-Z_]|` + capital + `(?:[A-Z_]|\b)`).Find(src); m != nil {
-				t.Errorf("%s names %s: %s", f, h.Name, m)
-			}
+		pkgs := map[string]uses{
+			"q": {code: set("os"), tests: set()},
+			"m": {code: set("strings"), tests: set()},
+			"a": {code: set("m", "os", "x.org/lib"), tests: set()},
+			"b": {code: set("net"), tests: set()},
+			"t": {code: set(), tests: set("b", "x.org/lib")},
+		}
+		tc.change(rules, pkgs)
+		var want []string
+		if tc.want != "" {
+			want = []string{tc.want}
+		}
+		if got := problems(rules, pkgs); !slices.Equal(got, want) {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, want)
 		}
 	}
 }
