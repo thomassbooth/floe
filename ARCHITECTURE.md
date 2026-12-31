@@ -1244,7 +1244,9 @@ actor it goes through the agents that something may have to be decided about, ea
 - A leader is told of a question once. The exceptions are one that never began a turn on it, which is told
   once more before the user is called, one whose turn failed on it and one in a new conversation.
 - `Jobs.handed` is the task each agent was last given. Its word, and its going on
-  after it was stuck, are about that one and no older one, unless it names another.
+  after it was stuck, are about that one and no older one, unless it names another. All that floe types about a
+  task has its number (`Task.ref`), as the check of an older one can fail after the agent was given the next, which
+  can have the same name. A word that can be about either is refused.
 - Coming to rest says nothing about a task being done, so only the agent's word
   makes it that. The waits before floe acts on a rest are `TaskGrace` and, after
   someone interrupted the agent, `InterruptedGrace`.

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -311,7 +312,7 @@ func TestAnAgentsWordIsAboutTheTaskItWasLastHanded(t *testing.T) {
 		t.Fatal("an agent works on two tasks")
 	}
 	finish("", "docs")
-	finish("", "floe task done --task api")
+	finish("", `"api", which is stuck, say so: floe task done --task '#1'`)
 	if j, _ := js.Task(api.ID); j.State != TaskStuck {
 		t.Fatalf("the older task is %s", j.State)
 	}
@@ -328,7 +329,70 @@ func TestAnAgentsWordIsAboutTheTaskItWasLastHanded(t *testing.T) {
 	if _, err := js.Drop("more", lead); err != nil {
 		t.Fatal(err)
 	}
-	finish("", "floe task done --task waits")
+	finish("", `"waits", which is stuck, say so: floe task done --task '#3'`)
+}
+
+// Its agent has an older task whose check failed and a newer one, which someone else gave.
+func TestWhatFloeTypesNamesTheTaskThatItIsAbout(t *testing.T) {
+	t.Parallel()
+	named := regexp.MustCompile(`floe task (?:done|stuck) --task (\S+) "`)
+	for _, name := range []string{"docs", "api"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			js := newJobsAt(t)
+			api, err := js.Give(Task{Name: "api", Prompt: "do api", Agent: server, Check: "make test"}, lead, nil, js.tick())
+			if err != nil {
+				t.Fatal(err)
+			}
+			js.Begin(api.ID, js.tick())
+			js.end(server.Pane, TaskStuck, "which port?")
+			newer, err := js.Give(Task{Name: name, Prompt: "more", Agent: server}, Party{}, nil, js.tick())
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The one that has not begun is not in the way of the other.
+			if _, err := js.Finish(server.Pane, "api", TaskDone, "on 8080", js.tick()); err != nil {
+				t.Fatal(err)
+			}
+			js.Begin(newer.ID, js.tick())
+			js.Checked(CheckEnd{ID: js.check().ID, Ran: true, Failure: red}, js.tick())
+
+			for _, id := range []TaskID{api.ID, newer.ID} {
+				for _, failure := range []CheckFailure{red, {How: "x", Review: true}, {How: "x", Scope: true}, {How: offBranch, Scope: true}, {How: uncommitted, Scope: true}, {How: "as it changed", Scope: true}} {
+					js.at(id).Failure = failure
+					for _, kind := range []ActionKind{ActHand, ActHandAgain, ActRemind, ActSetback, ActGoOn, ActCarryOn} {
+						m, _ := js.Message(Action{Kind: kind, Task: id})
+						refs := named.FindAllStringSubmatch(m.Text, -1)
+						if len(refs) < 2 || len(refs) != strings.Count(m.Text, "floe task done")+strings.Count(m.Text, "floe task stuck") {
+							t.Fatalf("it does not name the task each time:\n%s", m.Text)
+						}
+						for _, ref := range refs {
+							if got, err := js.meant(server.Pane, strings.Trim(ref[1], "'")); err != nil || got.ID != id {
+								t.Errorf("%s is about the task %d, %v, and not %d:\n%s", ref[0], got.ID, err, id, m.Text)
+							}
+						}
+					}
+				}
+			}
+			if name == "api" {
+				if got, err := js.Finish(server.Pane, "api", TaskDone, "put right", js.tick()); err == nil {
+					t.Errorf("a name that two tasks have ends the task %d", got.ID)
+				}
+			}
+			if got, err := js.Finish(server.Pane, "", TaskDone, "put right", js.tick()); err == nil {
+				t.Errorf("a word that can be about either ends the task %d", got.ID)
+			}
+			// What was typed about the older one is never about the newer, also once that alone is open.
+			js.Stop(api.ID, "it rested", js.tick())
+			for _, ends := range []bool{true, false} {
+				got, err := js.Finish(server.Pane, api.number(), TaskDone, "put right", js.tick())
+				if ends != (err == nil) || ends && got.ID != api.ID {
+					t.Errorf("the word on the older one is about %d, %v", got.ID, err)
+				}
+				js.passes()
+			}
+		})
+	}
 }
 
 func TestAStoppedTaskIsSettledOnceWhoeverGaveItIsGone(t *testing.T) {

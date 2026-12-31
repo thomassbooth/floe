@@ -129,6 +129,52 @@ func TestATaskWhoseCheckFailsStops(t *testing.T) {
 	tm.waitFor("stopped, and may not be done")
 }
 
+func TestAnAgentThatDoesAsFloeTellsItEndsTheTaskWhoseCheckFailed(t *testing.T) {
+	t.Parallel()
+	tm := launch(t, 140, 40)
+	tm.waitPrompts(1)
+	tm.applyIn(t.TempDir(), jobFile(t, `job: export
+goal: People can download any report
+tasks:
+  api:
+    agent: WORKER
+    prompt: Add the endpoint
+    check: test -e checked || ! touch checked
+`, "WORKER", fakeAgent(t)))
+	// told is the command by which the message that begins so tells the agent to end its task.
+	told := func(message, word, report string) []string {
+		t.Helper()
+		var m []string
+		tm.waitUntil("all of the message: "+message, func(string) bool {
+			_, text, _ := strings.Cut(tm.mustFloe("read", "-t", "api", "--scrollback"), message)
+			m = regexp.MustCompile(`run: floe task ` + word + `(.*) "`).FindStringSubmatch(text)
+			return m != nil && strings.Contains(text, "got: If you cannot go on")
+		})
+		return append(append([]string{"task", word}, strings.Fields(strings.ReplaceAll(m[1], "'", ""))...), report)
+	}
+	says := func(args ...string) {
+		t.Helper()
+		if r := tm.floeIn(2, args...); r.code != 0 {
+			t.Fatalf("%q: %+v", args, r)
+		}
+	}
+	says(told(`Your task "api"`, "stuck", "which port?")...)
+	tm.giveTo("api", "docs", "Write the docs", 2)
+	docs := told(`Your task "docs"`, "done", "wrote the docs")
+	says("task", "done", "--task", "api", "on 8080")
+	says(told("its check failed", "done", "on 8080, and tested")...)
+	if show := tm.mustFloe("task", "show", "docs"); !strings.HasPrefix(show, "docs: working") {
+		t.Errorf("that was about api, and now:\n%s", show)
+	}
+	if out := tm.mustFloe("task", "wait", "api", "--timeout", "20s"); !strings.Contains(out, "on 8080, and tested") {
+		t.Errorf("api ended with:\n%s", out)
+	}
+	says(docs...)
+	if out := tm.mustFloe("task", "wait", "docs", "--timeout", "20s"); !strings.Contains(out, "wrote the docs") {
+		t.Errorf("docs ended with:\n%s", out)
+	}
+}
+
 func TestDroppingATaskEndsItsCheck(t *testing.T) {
 	t.Parallel()
 	tm := launchWith(t, options{w: 140, h: 40, sidebar: true})

@@ -729,8 +729,7 @@ func walkJob(seed uint64, mishaps []string) *jobWorld {
 func TestAJobStandsAnyOrder(t *testing.T) {
 	// These walks come upon bugs that are still there, by the test that shows each.
 	known := map[uint64]string{
-		37:  "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause",
-		201: "TestFoundTheWordOnACheckThatFailedEndsTheNewerTask",
+		37: "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause",
 	}
 	walks := 500
 	if n, err := strconv.Atoi(os.Getenv("FLOE_JOB_WALKS")); err == nil {

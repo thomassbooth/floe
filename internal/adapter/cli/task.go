@@ -45,11 +45,13 @@ Commands:
   done REPORT [--task TASK]
         say that this window's agent has done its task, and what whoever
         goes on from it needs to know. That is the task it was last given:
-        --task names an older one that was stuck or stopped. If the task has
-        a check, floe runs it now, and tells the agent if it fails. If its
-        job file says what it may change, floe looks at that first. If it
-        names a reviewer, floe then has the work reviewed, as committed. The
-        agent shows as at work until floe knows, and calls nobody
+        --task names an older one that was stuck or stopped, and is needed
+        while the agent has two to go on with. TASK is a name, or a number
+        as floe types it: '#7'. If the task has a check, floe runs it now,
+        and tells the agent if it fails. If its job file says what it may
+        change, floe looks at that first. If it names a reviewer, floe then
+        has the work reviewed, as committed. The agent shows as at work
+        until floe knows, and calls nobody
   stuck WHY [--task TASK]
         say that this window's agent cannot go on with its task, and why
   pass

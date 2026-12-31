@@ -611,19 +611,19 @@ func (t Task) scopeSetback(left string, out outside) string {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. floe goes by what its branch has, which is what gets merged:
 > %s
 Check %s out again in your worktree, with all of your work on it, then say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), shellQuote(t.Worktree), left, endings)
+%s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), shellQuote(t.Worktree), left, endings(t.ref()))
 	}
 	if t.Failure.How == uncommitted {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Another agent reviews what the branch %s has, which is what gets merged, and these are in no commit:
 > %s
 Commit them, or take out what is no part of the work, then say again that the task is finished. %s
-%s`, t.Name, t.Failure.How, shellQuote(t.Worktree), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings)
+%s`, t.Name, t.Failure.How, shellQuote(t.Worktree), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings(t.ref()))
 	}
 	if !strings.HasPrefix(t.Failure.How, "as it changed") {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree, and git said:
 > %s
 Put that right and say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings)
+%s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings(t.ref()))
 	}
 	var may strings.Builder
 	scope := out.Scope(t)
@@ -647,7 +647,7 @@ Put that right and say again that the task is finished, and floe looks again. %s
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree since the commit %s that it began from, committed or not:
 > %s
 %s%s, and remove those that are new: on disk, and in a new commit if you committed them. Then say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, shortCommit(t.Base), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), may.String(), back, left, endings)
+%s`, t.Name, t.Failure.How, shortCommit(t.Base), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), may.String(), back, left, endings(t.ref()))
 }
 
 func shortCommit(commit string) string {

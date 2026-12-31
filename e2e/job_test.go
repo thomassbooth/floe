@@ -375,7 +375,7 @@ func TestAnAgentEndsTheTaskItWasLastGiven(t *testing.T) {
 		t.Errorf("done: %+v", r)
 	}
 	// It says so again, which is not about the older one.
-	if r := tm.floeIn(2, "task", "done", "Wrote them"); r.code != 1 || !strings.Contains(r.stderr, "--task api") {
+	if r := tm.floeIn(2, "task", "done", "Wrote them"); r.code != 1 || !strings.Contains(r.stderr, `"api", which is stuck, say so: floe task done --task '#1'`) {
 		t.Errorf("done again: %+v", r)
 	}
 	if got := status("api"); got != "api: stuck" {

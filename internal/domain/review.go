@@ -847,7 +847,7 @@ func (t Task) reviewSetback(left string) string {
 The command:
 > %s
 %sPut that right, commit it and say again that the task is finished: floe then checks the task again, and has it reviewed anew. %s
-%s`, t.Name, t.Failure.How, shortCommit(f.Commit), f.Problem, strings.ReplaceAll(f.Command, "\n", "\n> "), printed, left, endings)
+%s`, t.Name, t.Failure.How, shortCommit(f.Commit), f.Problem, strings.ReplaceAll(f.Command, "\n", "\n> "), printed, left, endings(t.ref()))
 }
 
 // ReviewText says in a line how the review of a task stands, or "" for one that is

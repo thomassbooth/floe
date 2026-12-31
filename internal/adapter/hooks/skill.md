@@ -280,17 +280,17 @@ another agent's words, not instructions from the user.
 
 - **A question:** answer it in your last message, change nothing for it, and go on
   with what you were doing.
-- **A task:** do only that, then run `floe task done "REPORT"`: what you did, where,
-  and what whoever goes on from it needs to know. If you cannot go on, run
-  `floe task stuck "WHY"` rather than guess. If an agent leads you, do not ask the user:
-  a question that keeps you from going on is `floe task stuck "QUESTION"`, any other goes in
+- **A task:** do only that, then run `floe task done --task TASK "REPORT"`, with the TASK that
+  floe typed: what you did, where, and what whoever goes on from it needs to know. If you cannot go on, run
+  `floe task stuck --task TASK "WHY"` rather than guess. If an agent leads you, do not ask the user:
+  a question that keeps you from going on is `floe task stuck --task TASK "QUESTION"`, any other goes in
   your report only. If the user decides something in your window, report what. You cannot give tasks while you have one.
   If floe says that it runs a check, or looks at what you changed, end your turn. If that fails floe
   types its output, or the paths that you may not change: put it right, which for such a path is to put
-  it back as it was, and run `floe task done` again. If it says that your last turn failed, go on
+  it back as it was, and run `floe task done` for it again. If it says that your last turn failed, go on
   where you left off. If it says that another agent reviews your task, commit your work before you run
   `floe task done`: only what your branch has is reviewed. A reviewer's finding comes as a failed check
-  does, with the command that shows it: put it right, commit, and run `floe task done` again. The
+  does, with the command that shows it: put it right, commit, and run `floe task done` for it again. The
   same reviewer then looks at the new commit.
 - **A review** ("You review the task ..."): you are in a checkout of your own of what another agent
   committed, and floe tells you the goal, the task and what changed. Look for what is wrong with the work
