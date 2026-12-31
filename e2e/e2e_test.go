@@ -71,6 +71,9 @@ func TestMain(m *testing.M) {
 	if noted, _ := os.ReadFile(stops); len(noted) > 0 {
 		fmt.Fprintf(os.Stderr, "macOS stopped %d programs as they started, which their shells brought back\n", len(noted))
 	}
+	if n := deaf.Load(); n > 0 {
+		fmt.Fprintf(os.Stderr, "macOS never signalled %d programs for ctrl+c, so the tests did\n", n)
+	}
 	if err := checkNoServers(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		code = max(code, 1)

@@ -25,7 +25,7 @@ func TestClosingTheTerminalKeepsProgramsRunning(t *testing.T) {
 	again.waitFor(" 1 sleep ")
 	again.waitFor("marker-42")
 	// It is the same program, still running: interrupt it.
-	again.send("\x03")
+	again.interrupt()
 	again.waitFor(" 1 sh ")
 }
 

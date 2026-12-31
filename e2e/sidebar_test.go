@@ -127,7 +127,7 @@ func TestTheSidebarComesAndGoesWithAnAgent(t *testing.T) {
 			}
 
 			// The agent exits: the sidebar goes and the windows widen.
-			tm.send("\x03")
+			tm.interrupt()
 			tm.waitCell(0, 0, "╭")
 			tm.waitCell(size.w/2, 0, "┬")
 			tm.waitCell(size.w-1, 0, "╮")
@@ -312,7 +312,7 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	// Once the last agent exits, the sidebar goes in every session.
 	tm.reportFrom(1, "working", "claude", "")
 	tm.waitSidebar(" ▌• ")
-	tm.send("\x03")
+	tm.interrupt()
 	tm.waitCell(0, 0, "╭")
 	tm.noSidebar()
 	tm.prefix(")")
