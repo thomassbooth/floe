@@ -48,6 +48,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `internal/licenses` | The tool behind `make licenses`. Not part of floe |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
+| `specs` | TLA+ models of what several processes do in any order: going to another machine, and starting and ending the server. The `.md` beside each says which code it stands for and how to run it. Change them with that code |
 | `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench` |
 
 ## Rules that the code relies on
