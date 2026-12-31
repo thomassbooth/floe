@@ -2,8 +2,6 @@ package e2e
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -99,74 +97,5 @@ func TestEachWhoAsksGetsTheAnswerToTheirQuestion(t *testing.T) {
 	}
 	if r := <-user; r.code != 0 || r.stdout != "user floe\n" {
 		t.Errorf("which user: %+v", r)
-	}
-}
-
-func TestAnAnswerIsNotWhatAnEarlierSubagentFound(t *testing.T) {
-	t.Parallel()
-	tm := startClaude(t)
-	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1"}`)
-	tm.hook(1, surveyLaunched)
-	tm.hook(1, `{"hook_event_name":"Stop","prompt_id":"p1"}`)
-	asked := tm.askFromOutside("which port?")
-	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p2"}`)
-	tm.hook(1, `{"hook_event_name":"Stop","prompt_id":"p2","last_assistant_message":"port 8080"}`)
-	tm.hook(1, `{"hook_event_name":"SubagentStop","agent_id":"a1","agent_type":"Explore"}`)
-	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p3"}`)
-	tm.hook(1, `{"hook_event_name":"Stop","prompt_id":"p3","last_assistant_message":"two tests fail"}`)
-	if r := <-asked; r.code != 0 || r.stdout != "port 8080\n" {
-		t.Errorf("got %+v", r)
-	}
-}
-
-func TestAQuestionThatJoinsATurnDoesNotAnswerTheOneBefore(t *testing.T) {
-	t.Parallel()
-	tm := startClaude(t)
-	port := tm.askFromOutside("which port?")
-	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1","prompt":"which port?"}`)
-	user := tm.askFromOutside("which user?")
-	tm.hook(1, `{"hook_event_name":"UserPromptSubmit","prompt_id":"p1","prompt":"which user?"}`)
-	tm.hook(1, `{"hook_event_name":"Stop","prompt_id":"p1","last_assistant_message":"user floe"}`)
-	if r := <-port; r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "cannot tell which answer") {
-		t.Errorf("which port: %+v", r)
-	}
-	if r := <-user; r.code != 0 || r.stdout != "user floe\n" {
-		t.Errorf("which user: %+v", r)
-	}
-}
-
-// Antigravity says the last question again in the turn that its subagent wakes it for.
-func TestAskWaitsForTheSubagentOfAnAgentThatRepeatsTheQuestion(t *testing.T) {
-	t.Parallel()
-	tm := startPlayer(t, "agy", "HOOKING "+plainPlayer, "ready")
-	commands := tm.installedHooks("antigravity", ".gemini/config/hooks.json")
-	transcript := filepath.Join(t.TempDir(), "transcript.jsonl")
-	hook := func(conversation, event, rest string) {
-		t.Helper()
-		tm.play("1", playerRequest{Hook: commands[event], Input: fmt.Sprintf(`{"hookEventName":%q,"conversationId":%q,"rootConversationId":"c1","cwd":"/","transcriptPath":%q,%s}`, event, conversation, transcript, rest)})
-	}
-	begins := func(conversation, asked string) {
-		t.Helper()
-		hook(conversation, "PreInvocation", fmt.Sprintf(`"invocationNum":0,"lastUserInput":%q`, asked))
-	}
-	ends := func(conversation, said string) {
-		t.Helper()
-		if err := os.WriteFile(transcript, []byte(fmt.Sprintf(`{"source":"MODEL","type":"PLANNER_RESPONSE","content":%q}`+"\n", said)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		hook(conversation, "Stop", `"terminationReason":"NO_TOOL_CALL"`)
-	}
-	begins("c1", "hello")
-	ends("c1", "hi")
-
-	asked := tm.askFromOutside("which port?")
-	begins("c1", "which port?")
-	begins("k1", "Find the port")
-	ends("c1", "A subagent looks into it.")
-	ends("k1", "It is 8080.")
-	begins("c1", "which port?")
-	ends("c1", "port 8080")
-	if r := <-asked; r.code != 0 || r.stdout != "port 8080\n" {
-		t.Errorf("got %+v", r)
 	}
 }

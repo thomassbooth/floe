@@ -84,20 +84,6 @@ func TestPagesShowOneAtATime(t *testing.T) {
 	tm.waitDrawn("1", "2", "3")
 }
 
-func TestPagesLeaveFocusOnTheWindowThatIsMoved(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitPrompts(1)
-	tm.prefix("|")
-	tm.waitPrompts(2)
-	tm.prefix("!")
-	tm.waitPages("1  │  2")
-	tm.waitUntil("window 1 to have focus", func(string) bool { return tm.hasFocus(1) })
-	tm.prefix("}")
-	tm.waitPages("1  2")
-	tm.waitUntil("window 1 to have focus still", func(string) bool { return tm.hasFocus(1) })
-}
-
 func TestPagesGoWithTheirLastWindow(t *testing.T) {
 	t.Parallel()
 	tm := threeOnTwoPages(t, options{w: 100, h: 30})

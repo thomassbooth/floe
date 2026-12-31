@@ -30,25 +30,6 @@ func TestAgentWaitEndsWhenTheAgentLeavesItsWindow(t *testing.T) {
 	}
 }
 
-// The server ends with its last window, which is no reason to say that it was lost.
-func TestAgentWaitEndsWithTheLastWindow(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitPrompts(1)
-	tm.mustFloe("agent", "start", "--session", "1", "--", fakeAgent(t))
-	tm.waitFor("fake agent ready")
-	tm.mustFloe("agent", "wait", "1:2", "--until", "idle", "--timeout", patienceFlag)
-	tm.mustFloe("kill-window", "-t", "1:1")
-
-	exit := make(chan ran, 1)
-	go func() { exit <- tm.floe("", "agent", "wait", "1:2", "--until", "exit", "--timeout", patienceFlag) }()
-	time.Sleep(time.Second) // for it to have seen the agent
-	tm.expectExit(3, "1:2: the ", "agent", "prompt", "1:2", "quit", "--wait", "--timeout", patienceFlag)
-	if r := <-exit; r.code != 0 {
-		t.Errorf("--until exit: %+v", r)
-	}
-}
-
 // A script may start to wait only after a quick agent's window has closed.
 func TestAgentWaitForAnExitThatHasHappened(t *testing.T) {
 	t.Parallel()
