@@ -637,3 +637,31 @@ func TestBreachSinceSparesWhatWasMergedButNotWhatIsFrozen(t *testing.T) {
 		t.Errorf("with nothing merged: %q", got)
 	}
 }
+
+func TestATaskIsChargedWithWhatItsOwnJobFroze(t *testing.T) {
+	t.Parallel()
+	for name, before := range map[string]string{"the same": "e2e/**", "a part of it": "e2e/export_test.go"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			js := newJobsAt(t)
+			first := scopedExport()
+			first.Frozen = []string{before}
+			js.applies(first, Party{}, false)
+			second := scopedExport()
+			second.Name, second.Tasks = "again", second.Tasks[1:]
+			js.applies(second, Party{}, false)
+			api := js.named("api") // the newest of that name
+			js.Ground(api.ID, TreeResult{Head: "c0ffee", Branch: onAPI}, js.tick())
+			js.Begin(api.ID, js.tick())
+			js.says(api.Agent.Pane, "done")
+			js.changed("e2e/export_test.go")
+			js.says(api.Agent.Pane, "put back")
+			js.changed()
+			job, _ := js.Job(api.Job)
+			text := receiptText(job)
+			if job.Name != "again" || strings.Contains(text, "never found changed") || !strings.Contains(text, `changed by "api": once, and put back since`) || strings.Contains(text, "what another job froze: changed") {
+				t.Errorf("api changed what its job froze and put it back, and the receipt says:\n%s", text)
+			}
+		})
+	}
+}

@@ -130,8 +130,14 @@ type Freeze struct {
 	Globs []string
 }
 
-// frozenBy says in words who froze a path, if that is not the task's own job.
+// frozenBy says in words who froze a path, if the task's own job did not.
 func (s Scope) frozenBy(p string) string {
+	for _, glob := range s.Frozen {
+		others := slices.ContainsFunc(s.Others, func(o Freeze) bool { return slices.Contains(o.Globs, glob) })
+		if !others && GlobMatches(glob, p) {
+			return ""
+		}
+	}
 	for _, o := range s.Others {
 		if matchesAny(o.Globs, p) {
 			return fmt.Sprintf(" by the job %q", o.Job)
@@ -312,20 +318,28 @@ type TreeBase struct {
 
 // ScopeIn is what a task may change, among all jobs. What a job has frozen holds for its
 // tasks, and for every task of another job that works in a worktree which a task of it
-// has or had: what is frozen follows the worktree.
+// has or had: what is frozen follows the worktree. What its own job froze is its own, also
+// if another did before.
 func ScopeIn(t Task, jobs []Job) Scope {
 	scope := Scope{Touches: t.Touches}
-	for _, j := range jobs {
-		if len(j.Frozen) == 0 || j.ID != t.Job && !j.worksIn(t.Worktree, t.Dir) {
-			continue
-		}
-		var added []string
+	add := func(j Job) (added []string) {
 		for _, glob := range j.Frozen {
 			if !slices.Contains(scope.Frozen, glob) {
 				scope.Frozen, added = append(scope.Frozen, glob), append(added, glob)
 			}
 		}
-		if j.ID != t.Job && len(added) > 0 {
+		return added
+	}
+	for _, j := range jobs {
+		if j.ID == t.Job {
+			add(j)
+		}
+	}
+	for _, j := range jobs {
+		if j.ID == t.Job || !j.worksIn(t.Worktree, t.Dir) {
+			continue
+		}
+		if added := add(j); len(added) > 0 {
 			scope.Others = append(scope.Others, Freeze{Job: j.Title(), Globs: added})
 		}
 	}
