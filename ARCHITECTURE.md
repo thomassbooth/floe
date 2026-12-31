@@ -389,7 +389,10 @@ flowchart LR
 - *A trip* (`ui/trip.go`) goes to a window of another machine in one step. The
   client asks that server to show it, and the screen changes only once the
   layout with that window and its screens are here. Here the user means what they
-  type for the target, so it is held until then.
+  type for the target, so it is held until then, and goes to that window by its
+  number. If another window there got the focus on the way, the client asks for the
+  target once more as it arrives. If the target is gone, the user stays and reads so.
+  `specs/Trip.tla` has the order of the steps.
 
 **Floe there.** Before the bridge starts, the command that finds floe there also
 tells of the machine and of every floe on it (`ssh/find.go`). If there is none,

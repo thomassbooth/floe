@@ -390,6 +390,9 @@ func TestEveryCommandThatNamesAWindowNamesItsSession(t *testing.T) {
 			t.Errorf("%s has no Session", name)
 			continue
 		}
+		if in, id, _ := domain.WindowOf(domain.ForWindow(reflect.Zero(v.Type()).Interface().(domain.Command), 7, 3)); in != 7 || id != 3 {
+			t.Errorf("ForWindow leaves %s for session %d, window %d", name, in, id)
+		}
 		session.SetInt(7)
 		if in, id, ok := domain.WindowOf(v.Interface().(domain.Command)); !ok || in != 7 || id != 3 {
 			t.Errorf("WindowOf(%s) = session %d, window %d, %v", name, in, id, ok)

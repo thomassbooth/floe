@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -14,6 +15,8 @@ const (
 	// says so, and tripLimit before it is given up.
 	tripShown = 400 * time.Millisecond
 	tripLimit = 5 * time.Second
+
+	typedDropped = ", and what you typed was dropped"
 )
 
 // trip is the way to a window or session of a machine that is not on the screen.
@@ -29,8 +32,21 @@ type trip struct {
 	name string
 	// accepted is set once the server says that it shows the target.
 	accepted bool
-	held     []tea.Msg
-	info     string
+	// heard is set once a layout of the session came on the way, and gone once
+	// one came without the window, or a list of sessions without the session.
+	heard, gone bool
+	held        []tea.Msg
+	info        string
+}
+
+// delivery is what was typed on the way, on its way on to the target. It names
+// the window, as another can have the focus there by now, and the session.
+type delivery struct {
+	trip    *trip
+	session domain.SessionID
+	replies []<-chan domain.Result
+	// typed has the replies to what the user typed.
+	typed []<-chan domain.Result
 }
 
 type (
@@ -42,10 +58,50 @@ type (
 		trip *trip
 		over bool
 	}
+	// deliveredMsg says what came of a delivery.
+	deliveredMsg struct {
+		trip *trip
+		err  error
+		// typed is set if some of what was typed did not arrive.
+		typed bool
+	}
 )
 
-func (t *trip) shownBy(s domain.Snapshot) bool {
-	return t.session == 0 || s.Session == t.session && (t.window == 0 || s.Focused == t.window)
+func (t *trip) leadsTo(s domain.Snapshot) bool { return t.session == 0 || s.Session == t.session }
+
+func (t *trip) sameAs(o *trip) bool {
+	return t.to == o.to && t.session == o.session && t.window == o.window
+}
+
+// hears takes note of what the machine tells on the way.
+func (t *trip) hears(ev domain.Event) {
+	switch ev := ev.(type) {
+	case domain.LayoutChanged:
+		if !t.leadsTo(ev.Snapshot) {
+			return
+		}
+		t.heard = true
+		if t.window != 0 && !slices.ContainsFunc(ev.Snapshot.Windows, func(w domain.WindowView) bool { return w.ID == t.window }) {
+			t.gone = true
+		}
+	case domain.SessionsChanged:
+		if t.session != 0 && !slices.ContainsFunc(ev.Sessions, func(s domain.SessionInfo) bool { return s.ID == t.session }) {
+			t.gone = true
+		}
+	}
+}
+
+// endsAt reports whether the trip can end at s, the newest layout here. Another
+// window may have the focus only in one that came on the way: in an older one it
+// had it before the server showed the target, so a newer one is still to come.
+func (t *trip) endsAt(s domain.Snapshot) bool {
+	switch {
+	case t.session == 0:
+		return t.heard
+	case !t.leadsTo(s):
+		return false
+	}
+	return t.window == 0 || s.Focused == t.window || t.heard
 }
 
 func (m Model) goingTo(v *view) bool { return m.trip != nil && m.trip.to == v }
@@ -95,7 +151,12 @@ func (m *Model) travel(t *trip, cmd domain.Command) tea.Cmd {
 	m.trip, m.opening, m.notice = t, "", ""
 	m.lastClick.away = true
 	m.keys.Reset()
-	v.joining = joining{}
+	if m.left != nil && m.left.sameAs(t) {
+		t.held = m.left.held
+	}
+	m.left = nil
+	// The server sends no other layout if nothing changes there.
+	v.joining = joining{incoming: v.incoming, fetching: v.fetching}
 	m.sendAreaOf(v)
 	reply := v.link.Request(cmd)
 	// After the command, or the window that had focus there would count as seen.
@@ -122,23 +183,25 @@ func (m *Model) tripAnswered(msg tripAnswerMsg) tea.Cmd {
 		return nil
 	}
 	if msg.result.Err != nil {
-		if t.to.link != nil && t.to.link.Connected() {
-			why := t.name + " is gone"
-			if t.session == 0 {
-				why = t.name + ": " + msg.result.Err.Error()
-			}
-			m.failTrip(why)
-		} else {
-			m.failTrip(m.nameOf(t.to) + " does not answer")
-		}
+		m.failTrip(m.whyRefused(t, msg.result.Err))
 		return nil
 	}
 	t.accepted = true
 	// Without a change there, no layout comes.
-	if v := t.to; v.backend == v.link && v.incoming == nil && t.shownBy(v.layout) {
+	if v := t.to; v.backend == v.link && v.incoming == nil && !t.gone && t.endsAt(v.layout) {
 		return v.arrived(v.layout)
 	}
 	return m.finishTrip()
+}
+
+func (m Model) whyRefused(t *trip, err error) string {
+	switch {
+	case t.to.link == nil || !t.to.link.Connected():
+		return m.nameOf(t.to) + " does not answer"
+	case t.session == 0:
+		return t.name + ": " + err.Error()
+	}
+	return t.name + " is gone"
 }
 
 func (m *Model) tripTimed(msg tripTimeMsg) {
@@ -153,25 +216,100 @@ func (m *Model) tripTimed(msg tripTimeMsg) {
 	}
 }
 
-// finishTrip shows the target if all of it is here.
+// finishTrip shows the target if all of it is here, or says that it is gone.
 func (m *Model) finishTrip() tea.Cmd {
 	t := m.trip
 	v := t.to
-	if !t.accepted || v.incoming == nil || v.fetching || !t.shownBy(*v.incoming) {
+	switch {
+	case !t.accepted:
+		return nil
+	case t.gone:
+		m.failTrip(t.name + " is gone")
+		return nil
+	case v.incoming == nil || v.fetching || !t.endsAt(*v.incoming):
 		return nil
 	}
 	m.clearTripInfo()
 	m.trip = nil
-	m.adopt(v)
-	last := m.lastClick
-	cmds := []tea.Cmd{m.show(v)}
-	m.lastClick = last
+	next := *v.incoming
+	d := &delivery{trip: t, session: next.Session}
+	if t.window != 0 && next.Focused != t.window {
+		// Someone turned to another window there after the user went to this one.
+		// First of all, or that one would count as seen.
+		d.replies = append(d.replies, v.link.Request(domain.ShowWindow{Session: t.session, Window: t.window}))
+		// What the user types is for their window from here on.
+		next = next.WithFocus(t.window)
+		v.incoming = &next
+	}
+	var cmds []tea.Cmd
+	if v == m.view { // it came on the screen otherwise, as the machine before ended
+		v.joining = joining{}
+		cmds = append(cmds, m.event(domain.LayoutChanged{Snapshot: next}))
+	} else {
+		m.adopt(v)
+		last := m.lastClick
+		cmds = append(cmds, m.show(v))
+		m.lastClick = last
+	}
+	m.delivery = d
 	for _, msg := range t.held {
 		next, cmd := m.update(msg)
 		*m = next
 		cmds = append(cmds, cmd)
 	}
-	return tea.Batch(cmds...)
+	m.delivery = nil
+	return tea.Batch(append(cmds, d.wait())...)
+}
+
+// send has a command that was typed on a trip be for where the trip went, and
+// not for what has the focus by the time that it arrives.
+func (d *delivery) send(cmd domain.Command) {
+	link := d.trip.to.link
+	if kill, ok := cmd.(domain.KillSession); ok && kill.ID == 0 {
+		cmd = domain.KillSession{ID: d.session}
+	}
+	cmd = domain.ForWindow(cmd, d.session, d.trip.window)
+	if _, _, ok := domain.WindowOf(cmd); ok {
+		d.typed = append(d.typed, link.Request(cmd))
+		return
+	}
+	link.Apply(cmd)
+}
+
+// wait returns nil with nothing to wait for.
+func (d *delivery) wait() tea.Cmd {
+	if len(d.replies)+len(d.typed) == 0 {
+		return nil
+	}
+	return func() tea.Msg {
+		out := deliveredMsg{trip: d.trip}
+		for _, reply := range d.replies {
+			if r := <-reply; r.Err != nil {
+				out.err = r.Err
+			}
+		}
+		for _, reply := range d.typed {
+			if r := <-reply; r.Err != nil {
+				out.err, out.typed = r.Err, true
+			}
+		}
+		return out
+	}
+}
+
+func (m *Model) delivered(msg deliveredMsg) {
+	if msg.err == nil {
+		return
+	}
+	if to := msg.trip.to.link; to != nil && to.Connected() && !errors.Is(msg.err, domain.ErrUnknownWindow) &&
+		!errors.Is(msg.err, domain.ErrUnknownSession) && !errors.Is(msg.err, domain.ErrOtherSession) {
+		m.notice = msg.err.Error() // of what a key does, such as a split without the room
+		return
+	}
+	m.notice = m.whyRefused(msg.trip, msg.err)
+	if msg.typed {
+		m.notice += typedDropped
+	}
 }
 
 func (m *Model) clearTripInfo() {
@@ -197,7 +335,7 @@ func (m *Model) endTrip() {
 
 func (m *Model) failTrip(why string) {
 	if len(m.trip.held) > 0 {
-		why += ", and what you typed was dropped"
+		why += typedDropped
 	}
 	m.endTrip()
 	m.notice = why

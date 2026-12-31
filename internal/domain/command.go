@@ -35,6 +35,70 @@ func WindowOf(cmd Command) (in SessionID, id WindowID, ok bool) {
 	return in, id, true
 }
 
+// ForWindow has a command that can name a window, but names none, be for one of
+// session in. With id zero it stays for the one with focus, but in that session.
+func ForWindow(cmd Command, in SessionID, id WindowID) Command {
+	name := func(session *SessionID, window *WindowID) {
+		if *session == 0 && *window == 0 {
+			*session, *window = in, id
+		}
+	}
+	switch c := cmd.(type) {
+	case SplitWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case FocusDirection:
+		name(&c.Session, &c.ID)
+		return c
+	case FocusWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case ResizeWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case MoveWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case MoveToPage:
+		name(&c.Session, &c.ID)
+		return c
+	case PlaceWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case ResizeWindowEdge:
+		name(&c.Session, &c.ID)
+		return c
+	case ToggleMaximize:
+		name(&c.Session, &c.ID)
+		return c
+	case MinimizeWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case TogglePin:
+		name(&c.Session, &c.ID)
+		return c
+	case RenameWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case SnapWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case CloseWindow:
+		name(&c.Session, &c.ID)
+		return c
+	case SendKey:
+		name(&c.Session, &c.Window)
+		return c
+	case SendMouse:
+		name(&c.Session, &c.Window)
+		return c
+	case Paste:
+		name(&c.Session, &c.Window)
+		return c
+	}
+	return cmd
+}
+
 // Result is what came of a command, for a client that asked to hear.
 type Result struct {
 	Err error
@@ -275,9 +339,11 @@ type SendMouse struct {
 	Event   MouseEvent
 }
 
-// Paste forwards pasted text to the focused pane.
+// Paste forwards pasted text to a window's pane.
 type Paste struct {
-	Text string
+	Text    string
+	Session SessionID
+	Window  WindowID
 }
 
 // ObserveAgent passes on what an agent in Pane, or its hook, says happened, in
@@ -640,4 +706,5 @@ func (c RenameWindow) window() (SessionID, WindowID)     { return c.Session, c.I
 func (c SnapWindow) window() (SessionID, WindowID)       { return c.Session, c.ID }
 func (c CloseWindow) window() (SessionID, WindowID)      { return c.Session, c.ID }
 func (c SendKey) window() (SessionID, WindowID)          { return c.Session, c.Window }
+func (c Paste) window() (SessionID, WindowID)            { return c.Session, c.Window }
 func (c SendMouse) window() (SessionID, WindowID)        { return c.Session, c.Window }

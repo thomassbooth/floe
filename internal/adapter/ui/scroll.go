@@ -134,6 +134,7 @@ func (m *Model) unscrollOnInput(cmd domain.Command) {
 	case domain.SendKey:
 		target = c.Window
 	case domain.Paste:
+		target = c.Window
 	default:
 		return
 	}

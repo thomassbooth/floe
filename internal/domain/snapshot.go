@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 // Snapshot is a read-only copy of a session's state, ready for drawing.
 type Snapshot struct {
 	Session SessionID
@@ -17,6 +19,22 @@ type Snapshot struct {
 // Shows reports whether a window of the snapshot is on screen: it is on the current
 // page and not minimized.
 func (s Snapshot) Shows(w WindowView) bool { return w.Page == s.Page && !w.Minimized }
+
+// WithFocus is the snapshot as it will be once window id has the focus, apart from
+// which window is in front of which.
+func (s Snapshot) WithFocus(id WindowID) Snapshot {
+	i := slices.IndexFunc(s.Windows, func(w WindowView) bool { return w.ID == id })
+	if i < 0 {
+		return s
+	}
+	s.Windows = slices.Clone(s.Windows)
+	s.Focused, s.Page = id, s.Windows[i].Page
+	s.Windows[i].Minimized = false
+	for j := range s.Windows {
+		s.Windows[j].Focused = j == i
+	}
+	return s
+}
 
 // WindowView is one window as it appears on screen.
 type WindowView struct {

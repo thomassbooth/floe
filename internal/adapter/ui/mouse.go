@@ -14,6 +14,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	if m.clickedAway(p) {
 		return nil
 	}
+	m.left = m.trip
 	m.endTrip()
 	m.goOn()
 	_, bar := m.statusBar(m.width) // as clicked, before its message goes
