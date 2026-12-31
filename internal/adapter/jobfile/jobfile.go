@@ -36,7 +36,7 @@ func Read(r io.Reader) (domain.JobSpec, error) {
 	if err != nil {
 		return domain.JobSpec{}, err
 	}
-	rd := reader{last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}, partly: map[place]bool{}}
+	rd := newReader(text, root)
 	rd.job(root)
 	for _, m := range rd.spec.Validate() {
 		at := place{m.Task, m.Field}
@@ -177,6 +177,65 @@ type reader struct {
 	// with a field that is.
 	broken map[place]bool
 	partly map[place]bool
+	// rows are the lines of the file as the YAML library counts them, and holders where
+	// what holds each value begins.
+	rows    []string
+	holders map[*yaml.Node]holder
+}
+
+// holder is the key or the dash of a value: its line, the column after it and how far
+// it is indented. What belongs to the value is indented further.
+type holder struct{ line, after, indent int }
+
+// lineBreaks are all that YAML knows but U+0085, which no file may have.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n")
+
+func newReader(text []byte, root *yaml.Node) *reader {
+	rd := &reader{
+		last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}, partly: map[place]bool{},
+		rows:    strings.Split(lineBreaks.Replace(strings.TrimPrefix(string(text), "\ufeff")), "\n"),
+		holders: map[*yaml.Node]holder{},
+	}
+	rd.hold(root)
+	return rd
+}
+
+// hold notes the holders of all values below a node, except of those between [ or { and
+// its end, where indentation says nothing.
+func (rd *reader) hold(n *yaml.Node) {
+	if n.Style&yaml.FlowStyle != 0 {
+		return
+	}
+	switch n.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			length := utf8.RuneCountInString(k.Value)
+			if k.Style&(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) != 0 {
+				length += 2
+			}
+			rd.holders[v] = holder{k.Line, k.Column - 1 + length, k.Column - 1}
+			rd.hold(v)
+		}
+	case yaml.SequenceNode:
+		for _, item := range n.Content {
+			line := item.Line
+			for line > n.Line && !strings.HasPrefix(rd.from(line, n.Column), "-") {
+				line--
+			}
+			rd.holders[item] = holder{line, n.Column, n.Column - 1}
+			rd.hold(item)
+		}
+	}
+}
+
+// from is the rest of a line from a column on, both counted from 1.
+func (rd *reader) from(line, column int) string {
+	if line < 1 || line > len(rd.rows) {
+		return ""
+	}
+	row := []rune(rd.rows[line-1])
+	return string(row[max(0, min(column-1, len(row))):])
 }
 
 func (rd *reader) add(line int, format string, args ...any) {
@@ -355,27 +414,100 @@ func (rd *reader) text(at place, n *yaml.Node) string { return rd.textOf(at, at.
 
 // textOf is text for a field that the file calls something else than its place.
 func (rd *reader) textOf(at place, field string, n *yaml.Node) string {
+	lost, whole := rd.lost(n)
 	switch {
-	case n.Kind == yaml.AliasNode || n.Kind == yaml.ScalarNode && n.Style&yaml.TaggedStyle != 0:
-		rd.bad(at, n.Line, "%s uses a * or ! of YAML, which a job cannot: put the text in quotes, or write it out", field)
+	case n.Kind == yaml.AliasNode || n.Kind == yaml.ScalarNode && strings.IndexAny(rd.from(n.Line, n.Column), "&!") == 0:
+		rd.bad(at, n.Line, "%s uses a *, & or ! of YAML, which a job cannot: put the text in quotes, or write it out", field)
 	case n.Kind != yaml.ScalarNode:
 		rd.bad(at, n.Line, "%s has to be text, not a list or fields: put it in quotes if it starts with [ or {", field)
+	case lost > 0 && whole:
+		rd.bad(at, lost, "%s loses this line, as YAML takes what starts with a # for a comment: put the text in quotes, or a space after the # if it is a comment", field)
+	case lost > 0:
+		rd.bad(at, lost, "%s ends at the \" #\", as YAML takes the rest for a comment: put the text in quotes, or a space after the # if it is a comment", field)
 	case n.Tag == "!!null" || strings.TrimSpace(n.Value) == "":
 		rd.bad(at, n.Line, "%s is empty: write something after it, or take it out if it is not needed", field)
-	case cutShort(n):
-		rd.bad(at, n.Line, "%s ends at the \" #\", as YAML takes the rest for a comment: put the text in quotes, or a space after the # if it is a comment", field)
 	default:
 		return strings.TrimSpace(n.Value)
 	}
 	return ""
 }
 
-// cutShort reports whether a text without quotes lost its end to what looks less
-// like a comment than like part of it, as in "Fix issue #12".
-func cutShort(n *yaml.Node) bool {
-	const quoted = yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
-	rest, ok := strings.CutPrefix(n.LineComment, "#")
-	return ok && n.Style&quoted == 0 && rest != "" && !strings.ContainsAny(rest[:1], " \t#\r\n")
+// lost returns the line on which a text loses something to what looks less like a
+// comment than like part of it, as in "Fix issue #12", and whether all of the line, or 0.
+func (rd *reader) lost(n *yaml.Node) (int, bool) {
+	if h, ok := rd.holders[n]; ok {
+		if line, whole := rd.lostBelow(h, n); line > 0 {
+			return line, whole
+		}
+	}
+	if n.Style&(quotedStyle|blockStyle) == 0 && likeText(n.LineComment) {
+		return n.Line, false
+	}
+	return 0, false
+}
+
+const (
+	quotedStyle = yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle
+	blockStyle  = yaml.LiteralStyle | yaml.FoldedStyle
+)
+
+// lostBelow is lost by the lines of the file, as the YAML library hangs a comment on one
+// of several nodes, or drops it, depending on what follows. A comment that is indented no
+// further than the text's holder is a real one, such as a setting taken out below a prompt.
+func (rd *reader) lostBelow(h holder, n *yaml.Node) (int, bool) {
+	// blockIndent is how far the text below a | or > is indented, once that is known.
+	blockIndent := -1
+	for line := h.line; line <= len(rd.rows); line++ {
+		if n.Style&quotedStyle != 0 && line >= n.Line {
+			break // a quote says where it ends
+		}
+		row := rd.rows[line-1]
+		if line == h.line {
+			row = rd.from(line, h.after+1)
+		}
+		text := strings.TrimLeft(row, " \t")
+		if text == "" {
+			continue
+		}
+		spaces := len(row) - len(strings.TrimLeft(row, " "))
+		if line > h.line && spaces <= h.indent && row[spaces] != '\t' {
+			break
+		}
+		if n.Style&blockStyle != 0 && line >= n.Line {
+			if line == n.Line {
+				if strings.ContainsAny(strings.Fields(rd.from(line, n.Column))[0], "123456789") {
+					break // it says how far itself, which nobody does by mistake
+				}
+				continue
+			}
+			if blockIndent < 0 {
+				blockIndent = spaces
+			}
+			if spaces >= blockIndent {
+				continue
+			}
+		}
+		if at := commentAt(row); at >= 0 && likeText(row[at:]) {
+			return line, line > h.line && row[at:] == text
+		}
+	}
+	return 0, false
+}
+
+// commentAt is where a comment starts in a line that has no quotes, or -1.
+func commentAt(row string) int {
+	for i := range len(row) {
+		if row[i] == '#' && (i == 0 || row[i-1] == ' ' || row[i-1] == '\t') {
+			return i
+		}
+	}
+	return -1
+}
+
+// likeText reports whether a comment, if there is one, starts with a word, as in "#12".
+func likeText(comment string) bool {
+	rest, ok := strings.CutPrefix(comment, "#")
+	return ok && rest != "" && !strings.ContainsAny(rest[:1], " \t#\r\n")
 }
 
 func (rd *reader) command(at place, n *yaml.Node) []string {
@@ -436,7 +568,7 @@ func Place(text []byte, mistakes []domain.SpecMistake) error {
 	if err != nil {
 		return err
 	}
-	rd := reader{last: lastLine(text), lines: map[place]int{}, broken: map[place]bool{}, partly: map[place]bool{}}
+	rd := newReader(text, root)
 	rd.job(root)
 	rd.mistakes = nil
 	for _, m := range mistakes {
