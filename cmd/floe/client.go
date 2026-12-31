@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
@@ -51,7 +52,11 @@ func runClient(host string, first domain.Command) error {
 	}
 	// The model decides how often to draw, so a change to fps applies at
 	// once; frames where nothing was drawn cost next to nothing.
-	program := tea.NewProgram(ui.New(client, clientOptions(files, client.machine, saved)), tea.WithFPS(settings.MaxFPS), tea.WithFilter(uninterrupted))
+	options := []tea.ProgramOption{tea.WithFPS(settings.MaxFPS), tea.WithFilter(uninterrupted)}
+	if term.IsTerminal(os.Stdin.Fd()) { // else Bubble Tea finds the terminal itself
+		options = append(options, tea.WithInput(ui.NewKeyboard(os.Stdin)))
+	}
+	program := tea.NewProgram(ui.New(client, clientOptions(files, client.machine, saved)), options...)
 
 	// Closing the terminal sends SIGHUP. The server keeps everything
 	// running; just stop showing it.

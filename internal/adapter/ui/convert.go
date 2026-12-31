@@ -52,7 +52,21 @@ func toDomainKey(k tea.Key) (domain.Key, bool) {
 	if k.Code > unicode.MaxRune {
 		return domain.Key{}, false
 	}
+	if mod&domain.ModShift != 0 && mod&domain.ModCtrl == 0 && k.Code > domain.KeySpace && k.Code != domain.KeyBackspace {
+		// Alt or super keeps a key from having text, but shift is still part of
+		// the character.
+		return domain.Key{Code: shifted(k), Mod: mod &^ domain.ModShift}, true
+	}
 	return domain.Key{Code: k.Code, Mod: mod}, true
+}
+
+// shifted is the character that a key types with shift. Without kitty's keyboard
+// protocol the code of a sign is that character already.
+func shifted(k tea.Key) rune {
+	if k.ShiftedCode != 0 {
+		return k.ShiftedCode
+	}
+	return unicode.ToUpper(k.Code)
 }
 
 func toDomainMod(m tea.KeyMod) domain.KeyMod {
