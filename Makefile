@@ -4,7 +4,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-.PHONY: build install uninstall test test-short check bench fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
+.PHONY: build install uninstall test test-short check bench drive fmt-check vet licenses licenses-check tests unit e2e snapshot changelog clean help
 
 build: ## Build ./floe
 	go build -trimpath -o floe ./cmd/floe
@@ -78,6 +78,10 @@ BASE ?= origin/main
 
 bench: ## Compare the speed of this floe with BASE, origin/main by default
 	sh scripts/bench.sh "$(BASE)"
+
+# ARGS are the steps, as in make drive ARGS="ctrl+b %". Without any it lists them.
+drive: ## Press keys in a floe built from here, apart from yours, and print its screen
+	@go run ./internal/drive/cmd $(or $(ARGS),-h)
 
 snapshot: ## Build a release into dist/ without publishing it
 	goreleaser release --snapshot --clean

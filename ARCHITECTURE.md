@@ -163,7 +163,9 @@ flowchart TB
 terminal emulator and stops its server. It gives floe settings, sessions and a
 socket of its own and drops the `FLOE` variables, which would lead to the user's
 server. The end-to-end tests wrap it in helpers that fail a test, so there is one
-way to start a floe under trial. Floe does not import it.
+way to start a floe under trial. The command in `internal/drive/cmd` uses it too:
+agents that work on floe see a screen with it without writing a test. Floe imports
+neither.
 
 ## The licenses of libraries
 

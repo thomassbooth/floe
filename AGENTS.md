@@ -12,6 +12,7 @@ make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
 make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e; under a minute
 make bench        # compare speed with origin/main, or BASE=<commit>; a minute
+make drive ARGS="ctrl+b %"  # press keys in a trial floe and print its screen; see the skill verify-floe
 make help         # every target
 ```
 
@@ -48,6 +49,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/archtest` | Fails the tests if an import breaks the layering |
 | `internal/licenses` | The tool behind `make licenses`. Not part of floe |
 | `internal/drive` | Runs a real floe in a terminal nobody sees, apart from the user's own, and reads its screen. The end-to-end tests stand on it. Not part of floe |
+| `internal/drive/cmd` | The command behind `make drive`: does the steps it is given and prints the screen after each |
 | `e2e` | Runs the real binary in a pseudo-terminal and checks the screen |
 | `specs` | TLA+ models of what several processes do in any order: going to another machine, and starting and ending the server. The `.md` beside each says which code it stands for and how to run it. Change them with that code |
 | `scripts` | `changelog.sh` writes `CHANGELOG.md` for releases, `bench.sh` is `make bench` |
@@ -77,7 +79,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 - **Client and server must match.** A server refuses a client from a
   different build: another release, or for one built here, any other binary.
   After rebuilding, run `floe kill-server` before trying the new binary by
-  hand.
+  hand. `make drive` needs none of that: its floe is apart from yours.
 
 ## Performance
 
