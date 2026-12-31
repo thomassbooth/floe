@@ -65,6 +65,42 @@ func TestAFullScreenProgramsRowsAreNotMadeHistory(t *testing.T) {
 	}
 }
 
+// What a program prints as it gives the screen back comes right after what was
+// there before it, in the same write too.
+func TestRowsBehindAFullScreenProgramOutliveItInALowerWindow(t *testing.T) {
+	t.Parallel()
+	for name, heights := range map[string][]int{"lower": {3}, "lower and back": {3, 6}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := quietPane(domain.Size{W: 20, H: 6})
+			p.print("one\r\ntwo\r\n宽\r\nfour\r\nfive\r\n$ vim")
+			p.print("\x1b[?1049h\x1b[2J\x1b[Hfull")
+			for _, height := range heights {
+				p.resize(domain.Size{W: 20, H: height})
+			}
+
+			p.print("\x1b[?1049l, done\r\n$")
+
+			const want = "one\ntwo\n宽\nfour\nfive\n$ vim, done\n$"
+			if got := everyLine(p); got != want {
+				t.Errorf("after the program there is\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// A reset clears the screen behind the program as well.
+func TestRowsClearedBehindAFullScreenProgramStayAway(t *testing.T) {
+	t.Parallel()
+	p := quietPane(domain.Size{W: 20, H: 6})
+	p.print("cleared\x1b[?1049h\x1bc")
+	p.resize(domain.Size{W: 20, H: 3})
+	p.print("\x1b[?1049lnew")
+	if got := strings.TrimRight(everyLine(p), "\n"); got != "new" {
+		t.Errorf("after the program there is\n%s\nwant only new", got)
+	}
+}
+
 func history(h *Host) int {
 	state, _ := h.State(1)
 	return state.Scrollback

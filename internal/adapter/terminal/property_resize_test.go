@@ -3,6 +3,7 @@ package terminal
 import (
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"strings"
 	"testing"
 
@@ -75,35 +76,48 @@ func TestPropertyLinesKeepTheirNumbers(t *testing.T) {
 }
 
 // Nothing a program printed is lost by changing the height of its window, with
-// the cursor at the end of the text, nor by running a full-screen program. One
-// that is resized until the rows before it no longer fit is left out, for
-// TestFoundLinesAreLostWhenTheWindowOfAFullScreenProgramGetsLower.
+// the cursor at the end of the text. A full-screen program leaves no trace,
+// also when the window is resized while it runs.
 func TestPropertyAWindowsHeightLosesNoLine(t *testing.T) {
 	t.Parallel()
-	for seed := range uint64(500) {
+	seeds := uint64(500)
+	if os.Getenv("FLOE_LONG") != "" {
+		seeds *= 100
+	}
+	for seed := range seeds {
 		r := rand.New(rand.NewPCG(seed, 5))
-		p := quietPane(domain.Size{W: 20, H: 6})
+		size := domain.Size{W: 20, H: 6}
+		p, without := quietPane(size), quietPane(size)
 		var want, did []string
 		for i := range r.IntN(20) {
-			switch height := 1 + r.IntN(9); r.IntN(4) {
+			switch r.IntN(4) {
 			case 0:
-				did = append(did, fmt.Sprint("height ", height))
-				p.resize(domain.Size{W: 20, H: height})
+				size.H = 1 + r.IntN(9)
+				did = append(did, fmt.Sprint("height ", size.H))
+				p.resize(size)
+				without.resize(size)
 			case 1:
-				lowest := p.emu.CursorPosition().Y + 1
-				height = max(height, lowest)
-				did = append(did, fmt.Sprint("full-screen program made ", height))
+				did = append(did, "full-screen program")
 				p.print("\x1b[?1049h\x1b[2J\x1b[Hfull")
-				p.resize(domain.Size{W: 20, H: height})
+				for range r.IntN(3) {
+					size.H = 1 + r.IntN(9)
+					did = append(did, fmt.Sprint("made ", size.H))
+					p.resize(size)
+				}
 				p.print("\x1b[?1049l")
+				without.resize(size)
 			default:
 				line := fmt.Sprintf("line-宽-%d", i)
 				did = append(did, line)
 				want = append(want, line)
 				p.print(line + "\r\n")
+				without.print(line + "\r\n")
 			}
 			if got := strings.TrimRight(everyLine(p), "\n"); got != strings.Join(want, "\n") {
 				t.Fatalf("seed %d: after %q there is\n%s\nwant\n%s", seed, did, got, strings.Join(want, "\n"))
+			}
+			if got, want := allThatShows(p), allThatShows(without); got != want {
+				t.Fatalf("seed %d: after %q there is\n%s\nbut without the full-screen programs\n%s", seed, did, got, want)
 			}
 			if g, _ := p.view(domain.Live); g.Cursor.Y >= g.Size.H {
 				t.Fatalf("seed %d: after %q the cursor is at %v of %v", seed, did, g.Cursor, g.Size)

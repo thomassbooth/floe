@@ -64,6 +64,8 @@ type pane struct {
 	// printed counts the lines that ever left the screen for the history, so
 	// it is also the number of the screen's first line.
 	printed int
+	// covered is nil unless a full-screen program runs.
+	covered *coveredScreen
 	// seq counts screen changes, so the watcher rereads only on change.
 	seq uint64
 	// motion follows how the screen changes while an agent is in front.
@@ -123,6 +125,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	p.repeater = newRepeater(p.emu)
 	p.emu.SetScrollbackSize(scrollbackLines)
 	p.countLines()
+	p.watchCovers()
 	// Callbacks run inside emu.Write with p.mu held, so notify and retitled
 	// must never take the host lock.
 	p.emu.SetCallbacks(cvt.Callbacks{
@@ -467,6 +470,9 @@ func (p *pane) show(output []byte) []byte {
 	p.seq++
 	for start := time.Now(); len(output) > 0 && time.Since(start) < maxHold; {
 		output = p.repeater.write(output)
+		if p.covered != nil && !p.emu.IsAltScreen() {
+			p.uncover()
+		}
 	}
 	if now := time.Now(); p.motion.Due(now) {
 		p.motion.See(p.rows(), now)
@@ -507,7 +513,7 @@ func (p *pane) writeInput() {
 func (p *pane) resize(size domain.Size) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.keepNewest(size.H)
+	p.keepNewest(size.W, size.H)
 	p.emu.Resize(size.W, size.H)
 	p.seq++
 	p.motion.Resized(time.Now())

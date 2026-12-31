@@ -19,6 +19,9 @@ type repeater struct {
 	// last is 0 unless the last thing in the output was a character.
 	last  rune
 	count int
+	// cut is set where a piece has to end. It is one flag for every reason, as
+	// it is looked at after each byte.
+	cut bool
 }
 
 func newRepeater(emu *cvt.Emulator) *repeater {
@@ -38,8 +41,10 @@ func newRepeater(emu *cvt.Emulator) *repeater {
 				n, _, _ := params.Param(0, 1)
 				// More than a screenful only costs time.
 				r.count = min(max(n, 1), emu.Width()*emu.Height())
+				r.cut = true
 				return
 			}
+			r.cut = cmd == leaveModes && switchesScreen(params)
 			forget()
 		},
 		Execute:   func(byte) { forget() },
@@ -54,13 +59,16 @@ func newRepeater(emu *cvt.Emulator) *repeater {
 	return r
 }
 
+var leaveModes = ansi.Cmd(ansi.Command('?', 0, 'l'))
+
 // pieceSize is small, since each byte can be a line feed, which moves every
 // line of the screen.
 const pieceSize = 16
 
-// write writes a short piece of output, or up to and including its first
-// repeat, and returns the rest, so that the caller can let go of the pane's
-// lock in between.
+// write writes a short piece of output and returns the rest, so that the caller
+// can let go of the pane's lock in between. The piece ends early after a repeat,
+// and where a full-screen program gives its screen back, so that the caller can
+// put the one behind it right before more is printed there.
 //
 // A piece ends before an ASCII character, since the emulator ends a cluster
 // such as an emoji of several characters where a write ends.
@@ -71,10 +79,13 @@ func (r *repeater) write(output []byte) []byte {
 			return output[i:]
 		}
 		r.parser.Advance(b)
-		if r.count > 0 {
+		if r.cut {
+			r.cut = false
 			_, _ = r.emu.Write(output[:i+1])
-			_, _ = r.emu.WriteString(strings.Repeat(string(r.last), r.count))
-			r.count, r.last = 0, 0
+			if r.count > 0 {
+				_, _ = r.emu.WriteString(strings.Repeat(string(r.last), r.count))
+				r.count, r.last = 0, 0
+			}
 			return output[i+1:]
 		}
 	}
