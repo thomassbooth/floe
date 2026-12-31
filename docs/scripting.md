@@ -121,13 +121,20 @@ change; without `--json` it prints only changes of status.
 agent's hooks installed, or for an agent that uses `floe agent observe`, floe
 follows the very turn that the prompt starts, or the one that takes it in, so one
 typed while the agent still works is waited for as well. If that turn ends and no
-other starts within two seconds, it took the prompt in. Any other agent is judged
-by the changes of its state.
+other starts within two seconds, it took the prompt in. Several can wait for one agent
+at a time: each waits for the turn with its own prompt. A subagent that the agent had
+started for something else is waited for too, unless the agent turns to other work first.
+Any other agent is judged by the changes of its state.
 
 `ask` prompts the agent, waits as `prompt --wait` does and prints the last thing it
 says, so one agent can ask another what it knows. An agent that is asked by
 another is told who asks, that it is not you, and to change nothing for it. It cannot
 ask others until it has answered, so agents never wait for each other in a circle.
+What the agent says about anything else, such as another's question, what you typed
+yourself or what a subagent from before found, is never printed as the answer. That goes
+for a turn that took in something newer after the question too, as its last message answers
+that. If floe cannot tell which answer is to the question, `ask` says so and exits with 1. That can take
+ten seconds after the agent came to rest, as its next turn may still begin.
 Floe's skill has an agent ask questions on its own when another would know. It gives
 work only to agents that it opened for it, and to others only if you say so. An agent
 whose hooks do not hand over what it said has the text on its screen printed instead, and a line on stderr says so.

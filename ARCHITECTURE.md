@@ -893,19 +893,35 @@ date:
   client's own process. What does not fit is lost, and one `StepsLost` stands in
   its place (`Coalescing.Limit`).
 - `promptTurnService` (`service/prompt_turns.go`) finds the turn of a prompt, for
-  `prompt --wait`. That is the next one that began after the prompt was typed, by
-  the time it happened and not by when floe heard of it. A turn that went on just
-  then may take the prompt in, or hold it up: it is the prompt's if no other starts
-  within two seconds of news of its end (`heldGrace`). If it turns out to have
-  ended before the prompt was typed, it plays no part. The server does this, as
-  only it knows when it typed, and sees what happens and what the window shows in
-  one order. It sends `PromptFollowed` to the client that asked.
-  At the end that has what the agent last `Said`, which goes to no one else and is
-  not kept: `floe agent ask` prints it.
-- The wait still ends once the whole team rests, `wakeGrace` included, and not
-  with the turn: what subagents find is part of the work, and wakes the agent to
-  take it in. For an agent that does not report its turns (`Reports.Events`), or
-  whose reports do not reach its window, the client goes by changes of state.
+  `prompt --wait`. The server does this, as only it knows when it typed, and sees what
+  happens and what the window shows in one order. It sends `PromptFollowed` to the
+  client that asked. At the end that has what the agent last `Said`, which goes to no one
+  else and is not kept: `floe agent ask` prints it.
+- For each agent a `promptLog` (`service/prompt_log.go`) has what was typed into it, by
+  whomever, and its turns and subagents of late. Which turn has which prompt is worked out
+  from that anew each time, by when things happened and not by when floe heard of them, so
+  late news needs no repairs. `Lifecycle.Taken` has what the agent says that it took in:
+  - Where a harness hands on the text of its prompts (`observed.Prompted`), only that
+    counts. A hook can cut it, drop its line breaks or put several prompts together. One
+    like Antigravity's tells the last again when a subagent wakes the agent, so a text that
+    is told again is a new prompt only if something typed is still to be taken in.
+  - Any other agent is taken to have the prompts in the order they were typed. If the user
+    typed too, or a subagent may have woken the agent, there is no telling.
+  - A prompt that nothing was said of was taken in by the turn that went on when it was
+    typed or began since, if no other starts within two seconds of news of its end
+    (`heldGrace`). If that turn is known to be about something else, or several could have,
+    floe waits for `startGrace` and then says that there is no telling (`Unsure`).
+- The last message of a turn answers what the turn took in last. So a prompt has no sure
+  answer if its turn took in another after it, or may have: one typed before the end of the
+  turn that nothing is heard of within `startGrace`.
+- What subagents find is part of the work, and wakes the agent to take it in. A turn that
+  it began by itself belongs to a prompt if a subagent that was started for that prompt had
+  just ended. One from before the prompt makes it another's, and if both ended there is no
+  telling. A turn that floe has a failed one go on in belongs to it as well.
+- The wait still ends once the whole team rests, `wakeGrace` included, or once the agent
+  begins on something else after the work on the prompt is over. For an agent that does
+  not report its turns (`Reports.Events`), or whose reports do not reach its window, the
+  client goes by changes of state.
 
 ### Jobs and tasks
 

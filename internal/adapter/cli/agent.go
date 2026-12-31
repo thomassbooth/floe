@@ -63,7 +63,8 @@ Commands:
         answer: the last thing it said. It is told which agent asks, and
         cannot ask one itself until it is done. Where an agent does not
         hand over its answer, this prints the text on its screen and says
-        so on stderr
+        so on stderr. If the agent worked on more than the question and
+        floe cannot tell which answer is to it, this exits with 1
   answer TARGET --id ID ANSWER...
         answer the question a blocked agent asks, as list --json gives it
         under "question", with its id. One ANSWER for each of its items,

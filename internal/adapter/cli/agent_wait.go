@@ -148,6 +148,9 @@ func until(want string, s sighting, seenAgent bool) (bool, error) {
 // errQuiet leaves it to whoever waits to look, as floe cannot tell.
 var errQuiet = &exitError{code: exitQuiet, err: errors.New("the agent has gone quiet: it is done, or waiting for an answer; floe agent read shows its screen")}
 
+// errUnsure keeps an answer to someone else from being taken for one's own.
+var errUnsure = &exitError{code: 1, err: errors.New("the agent has worked on more than your question, and floe cannot tell which answer is yours; floe agent read shows its screen")}
+
 func blockedError(a domain.Agent) error {
 	return &exitError{code: exitBlocked, err: errors.New(blockedText(a))}
 }
@@ -301,6 +304,9 @@ func (c *serverConn) prompt(win domain.WindowInfo, p domain.PromptAgent, startTi
 				return false, nil
 			}
 			a, said = s.prompt.Agent, s.prompt.Said
+			if p.Ask && s.prompt.Unsure && a.State == domain.AgentIdle {
+				return true, errUnsure
+			}
 		}
 		if !started {
 			started = a.State == domain.AgentWorking ||

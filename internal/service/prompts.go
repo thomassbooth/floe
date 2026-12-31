@@ -27,9 +27,9 @@ type promptService struct {
 	// held are the prompts of each pane, in the order they came.
 	held  map[domain.PaneID][]heldPrompt
 	timer <-chan time.Time
-	// follow has a client told what becomes of the prompt it had typed at a time,
-	// if the pane's agent reports that.
-	follow func(domain.ClientID, domain.PaneID, time.Time) bool
+	// typed notes a prompt that is in, and has the client told what becomes of it, if it
+	// wants that and the pane's agent reports it.
+	typed func(client domain.ClientID, pane domain.PaneID, p typedPrompt, follow bool) bool
 }
 
 type heldPrompt struct {
@@ -43,9 +43,9 @@ type heldPrompt struct {
 	reply func(domain.Result)
 }
 
-func newPromptService(server *domain.Server, host PaneHost, activity *activityService, follow func(domain.ClientID, domain.PaneID, time.Time) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptService {
+func newPromptService(server *domain.Server, host PaneHost, activity *activityService, typed func(domain.ClientID, domain.PaneID, typedPrompt, bool) bool, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptService {
 	return &promptService{
-		server: server, host: host, activity: activity, follow: follow,
+		server: server, host: host, activity: activity, typed: typed,
 		now: now, after: after, held: make(map[domain.PaneID][]heldPrompt),
 	}
 }
@@ -96,14 +96,15 @@ func (s *promptService) enter(pane domain.PaneID) {
 				continue
 			}
 		}
-		typed := s.now()
+		_, drafted := s.activity.drafted[pane]
+		typed := typedPrompt{at: s.now(), text: p.text, drafted: drafted, byFloe: p.client == 0}
 		// What the agent last said can lag behind what its window shows.
 		if !s.host.Prompt(pane, called, p.text) {
 			p.reply(domain.Result{Err: domain.ErrAgentBlocked})
 			continue
 		}
 		s.activity.sent(pane)
-		p.reply(domain.Result{PromptFollowed: p.follow && s.follow(p.client, pane, typed)})
+		p.reply(domain.Result{PromptFollowed: s.typed(p.client, pane, typed, p.follow)})
 	}
 }
 

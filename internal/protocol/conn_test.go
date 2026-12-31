@@ -176,7 +176,7 @@ func TestEveryEventCrosses(t *testing.T) {
 			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Subagent: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
 			Asks: "permission", How: "unknown", Text: "May I?",
 		},
-		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: "Two\nlines."},
+		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: "Two\nlines.", Unsure: true},
 		domain.CameBack{},
 		domain.PassAnswer{ID: "a1", Conversation: "c1", Child: "k1", Request: "r1", Answers: []domain.Answer{{Picks: []int{2}}, {Text: "other"}}},
 	}

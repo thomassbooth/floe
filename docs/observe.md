@@ -111,7 +111,7 @@ Leave out what you do not know. It is never guessed for you.
 |---|---|---|
 | `started` | the agent runs, or took up another conversation. Optional: whatever else begins shows that too | |
 | `ended` | the agent is gone. With `--pid`, floe also sees that for itself, and more news brings the agent back | |
-| `prompted` | a person asked this of it last. It starts no turn, so say `turn_started` too. It shows in lists of agents until the agent describes its work itself | `text` |
+| `prompted` | a person asked this of it last. It starts no turn, so say `turn_started` too. It shows in lists of agents until the agent describes its work itself. floe also tells by it which turn a prompt from `floe agent ask` is in, so say it for each, also during a turn | `text` |
 | `turn_started` | it was given something to do. During a turn that joins it | `turn`, `end_unsaid`: whether the end of the turn can go without a word, as when nothing tells of an interrupt |
 | `turn_ended` | it came to rest | `turn`, `how`: `completed`, `failed` or `interrupted`, `why` it failed, [`failure`](#kinds-of-failure) and `resets`, `said`: the last message of a completed turn, which `floe agent ask` prints, `waits`: whether it left something running that is no subagent, such as a command in the background, and goes on once that ends. It counts for nothing in a turn that failed |
 | `tool_started` | a tool call began. It belongs to a turn, so say that one started first | `call`, `tool`, `turn` |

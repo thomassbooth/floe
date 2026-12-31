@@ -127,7 +127,8 @@ func New(host PaneHost, opts Options) *Service {
 		jobs:        jobs,
 		dirty:       make(map[domain.SessionID]bool),
 	}
-	s.prompts = newPromptService(server, host, activity, s.followPrompt, clock.Now, opts.After)
+	s.prompts = newPromptService(server, host, activity, s.notePrompt, clock.Now, opts.After)
+	activity.entered = s.noteEntered
 	driver.prompt = s.prompts.startIf
 	jobs.open = s.openBeside
 	jobs.returned = s.persist.returned

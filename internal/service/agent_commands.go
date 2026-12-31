@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -77,14 +76,26 @@ func (s *Service) mindTasks() {
 	}
 }
 
-// followPrompt reports false for an agent that is not known to report its turns.
-func (s *Service) followPrompt(client domain.ClientID, pane domain.PaneID, typed time.Time) bool {
+// notePrompt keeps what was typed into an agent, and has the client told what becomes of
+// it if follow is set. It reports whether it is, which it cannot be for an agent that is
+// not known to report its turns.
+func (s *Service) notePrompt(client domain.ClientID, pane domain.PaneID, p typedPrompt, follow bool) bool {
 	lead := s.agents.lead(pane)
 	if lead == "" || !s.life.life.Reports(lead).Events || s.place.lost(pane) {
 		return false
 	}
-	s.promptTurns.follow(client, pane, lead, typed)
-	return true
+	typed := s.promptTurns.typed(lead, p)
+	if follow {
+		s.promptTurns.follow(client, pane, lead, typed)
+	}
+	return follow
+}
+
+// noteEntered keeps that the user typed into an agent, which may not tell of it.
+func (s *Service) noteEntered(pane domain.PaneID) {
+	if lead := s.agents.lead(pane); lead != "" {
+		s.notePrompt(0, pane, typedPrompt{at: s.agentClock.Now(), byUser: true}, false)
+	}
 }
 
 func (s *Service) findConversation(c domain.Conversation) (res domain.Result) {

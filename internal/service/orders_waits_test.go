@@ -1,7 +1,9 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,15 +16,45 @@ import (
 )
 
 // waitsWorld is an agent that scripts prompt, and that knows what each of its turns
-// is about. It keeps what is typed during a turn, and takes that in or begins
+// is about. It keeps what comes during a turn, and takes that in or begins
 // another turn with it.
+type waitsAgent struct {
+	// texts is whether it tells what it was asked, and repeats whether it tells the last of
+	// that again when a subagent wakes it.
+	texts, repeats bool
+}
+
+var waitsAgents = map[string]waitsAgent{
+	"tells texts":   {texts: true},
+	"repeats texts": {texts: true, repeats: true},
+	"tells none":    {},
+}
+
 type waitsWorld struct {
-	p     *prompted
-	asks  map[string]*waitsAsk
-	queue []string
-	// turn is what the running one is about, or "", and turns counts them.
-	turn  string
-	turns int
+	p *prompted
+	waitsAgent
+	// lastText is what it told last that it was asked.
+	lastText string
+	asks     map[string]*waitsAsk
+	queue    []waitsItem
+	// about is whom the running turn is for, and turns counts them.
+	about string
+	// newest is whom what it took in last is for, which is all that it answers.
+	newest  string
+	running bool
+	turns   int
+	// children has whom each subagent that runs was started for.
+	children map[string]string
+	started  int
+	typed    int
+	// mostStarted and mostTyped are few in some orders, as there is always telling then.
+	mostStarted, mostTyped int
+	// answers has the last thing said for each script, and overtaken those that had a
+	// turn answer something newer instead.
+	answers   map[string]string
+	overtaken map[string]bool
+	// silent is set once a prompt joined a turn without a word.
+	silent bool
 	// late is the turn, counted from 1, whose start is heard of only after so many more
 	// steps. The end of one waits for no news, as agents run their hooks in turn.
 	late, by, told int
@@ -31,43 +63,99 @@ type waitsWorld struct {
 	broken         []string
 }
 
+// waitsItem is a prompt, or that a subagent ended if it has no text.
+type waitsItem struct{ about, text string }
+
 type waitsAsk struct {
 	script *prompted
 	over   bool
 }
 
-// The steps are: A and B prompt it, s starts a turn with the oldest prompt, t takes
-// that into the running turn, and e ends the turn.
+func newWaitsWorld(t *testing.T, kind waitsAgent) *waitsWorld {
+	return &waitsWorld{p: promptable(t), waitsAgent: kind, asks: map[string]*waitsAsk{}, children: map[string]string{}, answers: map[string]string{}, overtaken: map[string]bool{}}
+}
+
+// The steps are: A, B and C prompt it, u is the user who does, s starts a turn with what
+// has waited longest, t takes that into the running turn and j does so without a word, e
+// ends the turn, c starts a subagent in the background and x ends the oldest.
 func (w *waitsWorld) can(do byte) bool {
 	switch do {
 	case 's':
-		return w.turn == "" && len(w.queue) > 0
+		return !w.running && len(w.queue) > 0
+	case 'j':
+		return w.texts && !w.repeats && w.can('t')
 	case 't':
-		return w.turn != "" && len(w.queue) > 0
+		return w.running && len(w.queue) > 0 && w.queue[0].text != ""
 	case 'e':
-		return w.turn != ""
+		return w.running
+	case 'c':
+		return w.running && w.started < w.mostStarted
+	case 'x':
+		return len(w.children) > 0
+	case 'u':
+		return w.typed < w.mostTyped
 	}
-	// TestFoundTwoWhoAskAtOnceAreToldOneAnswer has two that wait for a turn to begin.
-	return w.asks[string(do)] == nil && len(w.queue) == 0
+	return w.asks[string(do)] == nil
 }
 
 func (w *waitsWorld) do(do byte) {
-	w.p.h.clock.advance(10 * time.Millisecond)
+	w.p.h.clock.advance(120 * time.Millisecond)
 	switch do {
 	case 's':
 		w.turns++
+		w.running, w.about = true, ""
 		fallthrough
-	case 't':
-		w.turn, w.queue = w.turn+w.queue[0], w.queue[1:]
-		w.says(observed.PromptTaken{})
+	case 't', 'j':
+		next := w.queue[0]
+		w.about, w.newest, w.queue = w.about+next.about, next.about, w.queue[1:]
+		if do == 'j' {
+			w.silent = true
+		} else if text := next.text; w.texts && (text != "" || w.repeats && w.lastText != "") {
+			w.lastText = cmp.Or(text, w.lastText)
+			w.says(observed.PromptTaken{}, observed.Prompted{Text: w.lastText})
+		} else {
+			w.says(observed.PromptTaken{})
+		}
 	case 'e':
-		w.says(observed.TurnEnded{How: agent.Completed, Said: "about " + w.turn})
-		w.turn = ""
+		said := fmt.Sprintf("turn %d", w.turns)
+		for _, name := range w.about {
+			w.answers[string(name)] = said
+			if !strings.ContainsRune(w.newest, name) {
+				w.answers[string(name)], w.overtaken[string(name)] = "none", true
+			}
+		}
+		w.says(observed.TurnEnded{How: agent.Completed, Said: said})
+		w.running = false
+	case 'c':
+		w.started++
+		id := fmt.Sprint("k", w.started)
+		w.children[id] = w.about
+		w.p.says(observed.ChildDescribed{Child: id, Details: observed.Details{Background: true}})
+		w.p.child(id).says(observed.Began{})
+	case 'x':
+		id := slices.Min(slices.Collect(func(yield func(string) bool) {
+			for id := range w.children {
+				if !yield(id) {
+					return
+				}
+			}
+		}))
+		w.p.child(id).says(observed.Ended{Reason: agent.Finished})
+		w.queue = append(w.queue, waitsItem{about: w.children[id]})
+		delete(w.children, id)
+	case 'u':
+		w.typed++
+		text := fmt.Sprint("mine ", w.typed)
+		keys := domain.SendKeys{Keys: []domain.Key{{Text: text}, {Code: domain.KeyEnter}}}
+		if r := result(w.p.h.t, w.p.c.c.Request(domain.Scripted{Pane: w.p.pane, Command: keys})); r.Err != nil {
+			w.p.h.t.Fatal(r.Err)
+		}
+		w.queue = append(w.queue, waitsItem{about: "u", text: text})
 	default:
-		s := &prompted{paneAgent: w.p.paneAgent, script: w.p.h.connect(), markers: 1000 * int(do)}
+		s := &prompted{paneAgent: w.p.paneAgent, script: w.p.h.connect(), markers: 1000 * int(do), text: "which " + string(do) + "?"}
 		s.prompt()
 		w.asks[string(do)] = &waitsAsk{script: s}
-		w.queue = append(w.queue, string(do))
+		w.queue = append(w.queue, waitsItem{about: string(do), text: s.text})
 	}
 	if w.due--; w.due == 0 {
 		w.hear()
@@ -75,30 +163,51 @@ func (w *waitsWorld) do(do byte) {
 	w.look()
 }
 
-func (w *waitsWorld) says(what observed.Claim) {
-	o := observed.Observation{Who: w.p.who, At: w.p.h.clock.Now(), Turn: strconv.Itoa(w.turns), What: what}
-	w.held = append(w.held, o)
-	_, begins := what.(observed.PromptTaken)
-	if begins {
-		w.told++
+// says has one hook tell of all that it knows.
+func (w *waitsWorld) says(what ...observed.Claim) {
+	var news []observed.Observation
+	for _, c := range what {
+		news = append(news, observed.Observation{Who: w.p.who, At: w.p.h.clock.Now(), Turn: strconv.Itoa(w.turns), What: c})
 	}
-	if begins && w.told == w.late {
-		w.due = w.by + 1
-	} else {
-		late := w.held[:len(w.held)-1]
-		w.held = []observed.Observation{o}
-		w.hear()
-		w.held = late
+	if _, begins := what[0].(observed.PromptTaken); begins {
+		if w.told++; w.told == w.late {
+			w.held, w.due = news, w.by+1
+			return
+		}
+	}
+	w.tell(news)
+}
+
+func (w *waitsWorld) tell(news []observed.Observation) {
+	if len(news) == 0 {
+		return
+	}
+	if r := result(w.p.h.t, w.p.c.c.Request(domain.ObserveAgent{Pane: w.p.pane, Observations: news})); r.Err != nil {
+		w.p.h.t.Fatal(r.Err)
 	}
 }
 
 func (w *waitsWorld) hear() {
-	for _, o := range w.held {
-		if r := result(w.p.h.t, w.p.c.c.Request(domain.ObserveAgent{Pane: w.p.pane, Observations: []observed.Observation{o}})); r.Err != nil {
-			w.p.h.t.Fatal(r.Err)
+	w.tell(w.held)
+	w.held = nil
+}
+
+// busyWith reports whether something for a script is still to come.
+func (w *waitsWorld) busyWith(name string) bool {
+	is := func(about string) bool { return strings.Contains(about, name) }
+	for _, about := range w.children {
+		if is(about) {
+			return true
 		}
 	}
-	w.held = nil
+	return w.running && is(w.about) || slices.ContainsFunc(w.queue, func(i waitsItem) bool { return is(i.about) })
+}
+
+// mayBeUnsure reports whether there may be no telling which turn is about what: subagents
+// of several wake the agent at once, it does not say whether it woke or what it was asked,
+// a prompt joins a turn without a word, or a turn is over before floe hears that it began.
+func (w *waitsWorld) mayBeUnsure() bool {
+	return w.silent || w.started > 1 || !w.texts && w.started+w.typed > 0 || w.repeats && w.started > 0 && w.typed > 0 || w.by > 1
 }
 
 func (w *waitsWorld) look() {
@@ -110,9 +219,14 @@ func (w *waitsWorld) look() {
 		if a.over = got.Over; !a.over {
 			continue
 		}
-		if strings.Contains(w.turn+strings.Join(w.queue, ""), name) {
-			w.broken = append(w.broken, "a wait ended before the turn with its prompt did")
-		} else if !strings.Contains(got.Said, name) {
+		switch {
+		case w.busyWith(name):
+			w.broken = append(w.broken, "a wait ended before the work on its prompt did")
+		case got.Unsure && got.Said != "":
+			w.broken = append(w.broken, "an answer is unsure and given all the same")
+		case got.Unsure && !w.overtaken[name] && !w.mayBeUnsure():
+			w.broken = append(w.broken, "no answer is given though there is telling which it is")
+		case !got.Unsure && got.Said != w.answers[name]:
 			w.broken = append(w.broken, fmt.Sprintf("whoever prompted was told the answer to another (none: %v)", got.Said == ""))
 		}
 	}
@@ -120,11 +234,14 @@ func (w *waitsWorld) look() {
 
 // rest has the agent do all that is left, and hear of all.
 func (w *waitsWorld) rest() {
-	for w.turn != "" || len(w.queue) > 0 {
-		if w.turn != "" {
+	for w.running || len(w.queue) > 0 || len(w.children) > 0 {
+		switch {
+		case w.running:
 			w.do('e')
-		} else {
+		case len(w.queue) > 0:
 			w.do('s')
+		default:
+			w.do('x')
 		}
 	}
 	w.hear()
@@ -137,49 +254,109 @@ func (w *waitsWorld) rest() {
 	}
 }
 
+// waitsOrders plays orders of steps, and gathers what goes wrong in them.
+type waitsOrders struct {
+	t     *testing.T
+	runs  int
+	count map[string]int
+	first map[string]string
+}
+
+func (o *waitsOrders) play(did string, kind waitsAgent, late, by int) *waitsWorld {
+	w := newWaitsWorld(o.t, kind)
+	w.late, w.by = late, by
+	for i := range did {
+		w.do(did[i])
+	}
+	return w
+}
+
+func (o *waitsOrders) check(w *waitsWorld, did string) {
+	o.runs++
+	w.rest()
+	w.p.h.cancel()
+	slices.Sort(w.broken)
+	for _, b := range slices.Compact(w.broken) {
+		if o.count[b]++; o.count[b] == 1 {
+			o.first[b] = fmt.Sprintf("%s with the start of turn %d late by %d", did, w.late, w.by)
+		}
+	}
+}
+
+func (o *waitsOrders) report() {
+	for what, n := range o.count {
+		o.t.Errorf("%s in %d of %d orders, such as %s", what, n, o.runs, o.first[what])
+	}
+	o.t.Logf("%d orders", o.runs)
+}
+
+func newWaitsOrders(t *testing.T) *waitsOrders {
+	return &waitsOrders{t: t, count: map[string]int{}, first: map[string]string{}}
+}
+
 // It plays every history of two scripts, and each again with the start of one turn heard
 // of up to two steps late.
 func TestEveryScriptHearsOfTheTurnWithItsPrompt(t *testing.T) {
 	t.Parallel()
-	runs, count, first := 0, map[string]int{}, map[string]string{}
-	play := func(did string, late, by int) *waitsWorld {
-		w := &waitsWorld{p: promptable(t), asks: map[string]*waitsAsk{}, late: late, by: by}
-		for i := range did {
-			w.do(did[i])
-		}
-		runs++
-		return w
-	}
-	check := func(w *waitsWorld, did string) {
-		w.rest()
-		w.p.h.cancel()
-		slices.Sort(w.broken)
-		for _, b := range slices.Compact(w.broken) {
-			if count[b]++; count[b] == 1 {
-				first[b] = fmt.Sprintf("%s with the start of turn %d late by %d", did, w.late, w.by)
-			}
-		}
-	}
-	for level := []string{""}; len(level) > 0; {
-		var next []string
-		for _, did := range level {
-			w := play(did, 0, 0)
-			for _, do := range "ABste" {
-				if w.can(byte(do)) {
-					next = append(next, did+string(do))
+	for name, kind := range waitsAgents {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			o := newWaitsOrders(t)
+			for level := []string{""}; len(level) > 0; {
+				var next []string
+				for _, did := range level {
+					w := o.play(did, kind, 0, 0)
+					for _, do := range "ABste" {
+						if w.can(byte(do)) {
+							next = append(next, did+string(do))
+						}
+					}
+					o.check(w, did)
+					for late := 1; late <= w.told; late++ {
+						for by := 1; by <= 2; by++ {
+							o.check(o.play(did, kind, late, by), did)
+						}
+					}
 				}
+				level = next
 			}
-			check(w, did)
-			for late := 1; late <= w.told; late++ {
-				for by := 1; by <= 2; by++ {
-					check(play(did, late, by), did)
-				}
-			}
-		}
-		level = next
+			o.report()
+		})
 	}
-	for what, n := range count {
-		t.Errorf("%s in %d of %d orders, such as %s", what, n, runs, first[what])
-	}
-	t.Logf("%d orders", runs)
 }
+
+// Here the user types too, and subagents that were started for one or the other wake the
+// agent. That makes too many orders to play them all.
+func TestAScriptIsNeverToldAnAnswerToAnother(t *testing.T) {
+	t.Parallel()
+	for name, kind := range waitsAgents {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			o := newWaitsOrders(t)
+			for seed := range uint64(waitsWalks) {
+				rng := rand.New(rand.NewPCG(seed, 1))
+				w, did := newWaitsWorld(t, kind), ""
+				w.mostStarted, w.mostTyped = rng.IntN(4), rng.IntN(3)
+				for range 14 {
+					var can []byte
+					for _, do := range []byte("ABCussteecxj") {
+						if w.can(do) {
+							can = append(can, do)
+						}
+					}
+					if len(can) == 0 {
+						break
+					}
+					do := can[rng.IntN(len(can))]
+					did += string(do)
+					w.do(do)
+				}
+				o.check(w, did)
+			}
+			o.report()
+		})
+	}
+}
+
+// waitsWalks is raised for a longer look, as after a change to promptLog.
+const waitsWalks = 200
