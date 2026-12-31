@@ -102,12 +102,12 @@ func Start(o Options) (*Terminal, error) {
 	cmd := exec.Command(o.Binary, o.Args...)
 	cmd.Env = o.Env
 	size := &pty.Winsize{Cols: uint16(o.Width), Rows: uint16(o.Height)}
-	f, err := pty.StartWithSize(cmd, size)
+	f, tty, err := start(cmd, size)
 	for range 100 {
 		if !errors.Is(err, errRedriveOpen) {
 			break
 		}
-		f, err = pty.StartWithSize(cmd, size)
+		f, tty, err = start(cmd, size)
 	}
 	if err != nil {
 		return nil, err
@@ -158,9 +158,31 @@ func Start(o Options) (*Terminal, error) {
 	go io.Copy(f, t.emu)
 	go func() {
 		cmd.Wait()
+		tty.Close()
 		close(t.done)
 	}()
 	return t, nil
+}
+
+// start is pty.StartWithSize, but also returns the end of the terminal that the
+// program has, to be closed once it is over. While nobody else has that open, macOS
+// now and then drops what a program printed right before it exited.
+func start(cmd *exec.Cmd, size *pty.Winsize) (f, tty *os.File, err error) {
+	f, tty, err = pty.Open()
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err = pty.Setsize(f, size); err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
+		_ = f.Close()
+		_ = tty.Close()
+		return nil, nil, err
+	}
+	return f, tty, nil
 }
 
 // show puts what floe printed on the screen, a frame only once all of it is
