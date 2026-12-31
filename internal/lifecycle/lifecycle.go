@@ -696,7 +696,7 @@ func (s *step) asked(r *run, o observed.Observation, what observed.Asked) error 
 	} else if !o.At.After(t.ended) {
 		return ErrLate
 	}
-	if t.over.covers(requestKey(what.Request), o.At) || what.Call != "" && t.over.covers(toolKey(o.Turn, what.Call), o.At) ||
+	if slices.ContainsFunc(lateBy(what), func(key string) bool { return t.over.covers(key, o.At) }) || what.Call != "" && t.over.covers(toolKey(o.Turn, what.Call), o.At) ||
 		what.Mark != "" && t.over.covers(markKey(o.Turn, what.Mark), o.At) {
 		return ErrLate
 	}
@@ -707,6 +707,7 @@ func (s *step) asked(r *run, o observed.Observation, what observed.Asked) error 
 			a.at = o.At
 		}
 		a.seen = a.seen && seen
+		a.what.Call, a.what.Mark = cmp.Or(a.what.Call, what.Call), cmp.Or(a.what.Mark, what.Mark)
 		return nil
 	}
 	a := &ask{id: what.Request, what: what, at: o.At, seen: seen}
@@ -749,6 +750,9 @@ func (s *step) settled(r *run, o observed.Observation, what observed.Settled) er
 		t.over.add(requestKey(what.Request), o.At)
 	}
 	if i < 0 || o.At.Before(t.asks[i].at) {
+		if what.Request == "" && what.Call == "" {
+			t.over.add(anyRequest, o.At) // whichever is yet to be heard of
+		}
 		return ErrLate
 	}
 	id := t.asks[i].id

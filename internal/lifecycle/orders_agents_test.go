@@ -10,10 +10,9 @@ import (
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
-// agentsFixed is to be true once the tests in found_agents_test.go, here and in service,
-// pass. Requests then have the same words, all shapes but one come out of order, and
-// conversations change.
-const agentsFixed = false
+// agentsMoveOn is to be true once a subagent of the last conversation no longer takes the
+// window back to that. Conversations then change.
+const agentsMoveOn = false
 
 // agentsWorld is what an agent really does, step by step, and what its harness
 // says of that. It has what live leaves out: calls that ask at once in the same
@@ -45,8 +44,6 @@ type agentsShape struct {
 	mark bool
 	// answers is set if it says when a request is answered.
 	answers bool
-	// inOrder is set if only news in order counts, until agentsFixed.
-	inOrder bool
 	// forgets is set if an answer that comes before its request is not remembered.
 	forgets bool
 	// only is set for one that gives the ID of a turn with its start and end alone,
@@ -54,25 +51,21 @@ type agentsShape struct {
 	only bool
 }
 
-func agentsAsk(call string) string {
-	if agentsFixed {
-		return "It needs your permission to use shell"
-	}
-	return "It needs your permission to run " + call
-}
+// agentsAsk are the words of every request, as many harnesses name only the tool.
+const agentsAsk = "It needs your permission to use shell"
 
 var agentsShapes = []agentsShape{
 	{name: "named requests", answers: true, ask: func(c string) observed.Asked {
-		return observed.Asked{Kind: agent.Permission, Text: agentsAsk(c), Request: agent.RequestID("ask " + c), Call: agent.ToolCallID(c)}
+		return observed.Asked{Kind: agent.Permission, Text: agentsAsk, Request: agent.RequestID("ask " + c), Call: agent.ToolCallID(c)}
 	}},
-	{name: "requests by their call", answers: true, inOrder: true, forgets: true, ask: func(c string) observed.Asked {
-		return observed.Asked{Kind: agent.Permission, Text: agentsAsk(c), Call: agent.ToolCallID(c)}
+	{name: "requests by their call", answers: true, forgets: true, ask: func(c string) observed.Asked {
+		return observed.Asked{Kind: agent.Permission, Text: agentsAsk, Call: agent.ToolCallID(c)}
 	}},
-	{name: "requests by a mark", mark: true, inOrder: true, ask: func(c string) observed.Asked {
-		return observed.Asked{Kind: agent.Permission, Text: agentsAsk(c), Mark: "given " + c}
+	{name: "requests by a mark", mark: true, ask: func(c string) observed.Asked {
+		return observed.Asked{Kind: agent.Permission, Text: agentsAsk, Mark: "given " + c}
 	}},
 	{name: "turn IDs at both ends", only: true, answers: true, ask: func(c string) observed.Asked {
-		return observed.Asked{Kind: agent.Permission, Text: agentsAsk(c), Call: agent.ToolCallID(c)}
+		return observed.Asked{Kind: agent.Permission, Text: agentsAsk, Call: agent.ToolCallID(c)}
 	}},
 }
 
@@ -111,7 +104,7 @@ func (w *agentsWorld) next(s agentsShape) []*agentsWorld {
 			c.turn, c.how = c.turn+1, agent.Active
 			c.say(c.lead(), fmt.Sprint("t", c.turn), observed.PromptTaken{})
 		})
-		if agentsFixed && w.turn > 0 && w.conv == 1 {
+		if agentsMoveOn && w.turn > 0 && w.conv == 1 {
 			step(func(c *agentsWorld) {
 				c.conv, c.how = 2, agent.NoTurn
 				c.say(c.lead(), "", observed.Began{})
@@ -239,7 +232,7 @@ func (w *agentsWorld) wrong(s agentsShape, l *Lifecycle) string {
 // agentsAstray has every way that one report arrives late or twice.
 func (s agentsShape) astray(said []observed.Observation, hear func(what string, got []observed.Observation)) {
 	hear("in order", said)
-	if s.only || s.inOrder && !agentsFixed {
+	if s.only {
 		return
 	}
 	for i, o := range said {

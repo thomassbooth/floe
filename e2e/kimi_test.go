@@ -131,3 +131,29 @@ func TestAnswerKimiOneRequestAtATime(t *testing.T) {
 	}
 	picked("3")
 }
+
+// Kimi Code asks about two calls that it made at once, in the same words.
+func TestAnAgentThatAsksTwiceIsBlockedUntilBothAreAnswered(t *testing.T) {
+	t.Parallel()
+	tm := startPlayer(t, "kimi", "HOOKING "+plainPlayer, "ready")
+	tm.leaveWindow()
+	hook := func(event, call string) {
+		t.Helper()
+		tm.play("1", playerRequest{Kind: "kimi", Input: fmt.Sprintf(
+			`{"hook_event_name":%q,"client_type":"kimi_code_cli","agent_id":"main","turn_id":0,"tool_name":"Bash","tool_call_id":%q,"tool_input":{"command":%q}}`,
+			event, call, call)})
+	}
+	hook("TurnStarted", "")
+	for _, call := range []string{"c1", "c2"} {
+		hook("PreToolUse", call)
+		hook("PermissionRequest", call)
+	}
+	tm.waitStatusOf("1:1", "blocked")
+	// A hook has its answer only once what it said shows.
+	hook("PermissionResult", "c1")
+	if got := tm.agentStatus("1:1"); !strings.Contains(got, "blocked") {
+		t.Fatalf("a request is still open, but floe agent list says %q", got)
+	}
+	hook("PermissionResult", "c2")
+	tm.waitStatusOf("1:1", "working")
+}

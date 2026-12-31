@@ -532,6 +532,45 @@ func TestARequestIsSettledByWhatItAsksAbout(t *testing.T) {
 	f.refuse(ErrLate, r, 6, "t1", observed.Settled{})
 }
 
+// A harness can tell of one request in two ways, of which only one says what it is about.
+func TestARequestToldOfWithItsCallAndWithoutIsOne(t *testing.T) {
+	t.Parallel()
+	asked := observed.Asked{Kind: agent.Permission, Text: "Run it?"}
+	called, marked, other := asked, asked, asked
+	called.Call, marked.Mark, other.Call = "a", "m", "b"
+	for name, tells := range map[string][]observed.Asked{
+		"the call last":       {asked, called},
+		"the call first":      {called, asked},
+		"a mark, then a call": {marked, called},
+		"a call, then a mark": {called, marked},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, r := start(t), robot(1, "c1")
+			open := func(want int) {
+				t.Helper()
+				if a, _ := f.l.Agent("agent-1"); len(a.Execution.Requests) != want {
+					t.Fatalf("%d requests open, want %d", len(a.Execution.Requests), want)
+				}
+			}
+			f.see(r, 1, "t1", observed.PromptTaken{})
+			f.see(r, 2, "t1", observed.ToolBegan{Call: "a", Tool: "shell", Mark: "m"})
+			f.see(r, 2, "t1", observed.ToolBegan{Call: "b", Tool: "shell", Mark: "n"})
+			f.see(r, 3, "t1", tells[0])
+			f.see(r, 4, "t1", tells[1])
+			open(1)
+			f.see(r, 5, "t1", other)
+			open(2)
+			f.see(r, 6, "t1", observed.ToolEnded{Call: "a"})
+			open(1)
+			f.refuse(ErrLate, r, 5.5, "t1", tells[0])
+			f.refuse(ErrLate, r, 5.5, "t1", tells[1])
+			f.see(r, 7, "t1", observed.ToolEnded{Call: "b"})
+			open(0)
+		})
+	}
+}
+
 func TestAnAgentCanAskBeforeItsFirstTurn(t *testing.T) {
 	t.Parallel()
 	f := start(t)

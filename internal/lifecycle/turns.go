@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"fmt"
 	"github.com/thomassbooth/floe/internal/observed"
 	"slices"
@@ -65,6 +66,43 @@ type ask struct {
 	at   time.Time
 	// seen is set for one that nobody but someone who looks at the window told of.
 	seen bool
+}
+
+// anyRequest is the key for an answer to a request that is yet to be heard of, where
+// nothing says which.
+const anyRequest = "any request"
+
+// aboutKeys are for a request without a name that says what it is about.
+func aboutKeys(a observed.Asked) (keys []string) {
+	if a.Call != "" {
+		keys = append(keys, "request about call "+string(a.Call))
+	}
+	if a.Mark != "" {
+		keys = append(keys, "request about mark "+a.Mark)
+	}
+	return keys
+}
+
+func wordsKey(a observed.Asked) string { return fmt.Sprintf("request in words %d %s", a.Kind, a.Text) }
+
+// settledBy returns the keys to remember a settled request by, and lateBy those
+// that tell that news of one is late. One without a name can be told of with its
+// call and without, and either way it is over.
+func settledBy(a observed.Asked) []string {
+	switch {
+	case a.Request != "":
+		return []string{requestKey(a.Request)}
+	case namelessAsk(a):
+		return []string{requestKey(""), wordsKey(a)}
+	}
+	return append(aboutKeys(a), requestKey(""))
+}
+
+func lateBy(a observed.Asked) []string {
+	if a.Request != "" || namelessAsk(a) {
+		return []string{requestKey(a.Request)}
+	}
+	return append(aboutKeys(a), wordsKey(a), anyRequest)
 }
 
 // namelessAsk is a request that only news of how things are now can settle.
@@ -272,7 +310,9 @@ func (t *turnTracker) open(call agent.ToolCallID) []*toolCall {
 func (t *turnTracker) askOver(id agent.RequestID, at time.Time) {
 	t.asks = slices.DeleteFunc(t.asks, func(a *ask) bool {
 		if a.id == id {
-			t.over.add(requestKey(a.what.Request), at)
+			for _, key := range settledBy(a.what) {
+				t.over.add(key, at)
+			}
 			if at.After(t.answered) {
 				t.answered = at
 			}
@@ -283,13 +323,41 @@ func (t *turnTracker) askOver(id agent.RequestID, at time.Time) {
 
 // asked finds the open request that what asks again, if it does.
 func (t *turnTracker) asked(what observed.Asked) *ask {
+	var like *ask
 	for _, a := range t.asks {
-		if what.Request != "" && a.what.Request == what.Request ||
-			what.Request == "" && a.what.Kind == what.Kind && a.what.Text == what.Text {
+		switch {
+		case what.Request != "":
+			if a.what.Request == what.Request {
+				return a
+			}
+		case a.what.Kind != what.Kind || a.what.Text != what.Text:
+		case a.what.Call == what.Call && a.what.Mark == what.Mark:
 			return a
+		case like == nil && t.mayBeSame(a.what, what):
+			like = a
 		}
 	}
-	return nil
+	return like
+}
+
+// mayBeSame reports whether two requests in the same words can be about the same
+// call, as far as they say which. Several calls can ask at once, and a harness can
+// tell of one request twice, only once with its call.
+func (t *turnTracker) mayBeSame(a, b observed.Asked) bool {
+	switch {
+	case a.Call != "" && b.Call != "":
+		return a.Call == b.Call
+	case a.Mark != "" && b.Mark != "":
+		return a.Mark == b.Mark
+	}
+	call, mark := cmp.Or(a.Call, b.Call), cmp.Or(a.Mark, b.Mark)
+	if call == "" || mark == "" {
+		return true
+	}
+	open := t.open(call)
+	return len(open) == 0 || slices.ContainsFunc(open, func(c *toolCall) bool {
+		return len(c.marks) == 0 || slices.Contains(c.marks, mark)
+	})
 }
 
 // askAbout finds the open request about a call: one that says so, else one that

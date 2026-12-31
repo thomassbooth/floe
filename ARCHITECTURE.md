@@ -1544,6 +1544,9 @@ clients send these, and a mistake in one must not reach the model. Then:
   have, such as a turn that starts or a request that is settled. The latest one
   counts, and an older one is late. It adds nothing to a request that something
   tells more of, and does not say how a turn ended or a request was settled.
+- Several calls can ask at once in the same words. Requests without a name of their own
+  are told apart by their call or its mark, and one that says neither is taken for any
+  in the same words, as a harness can tell of one request twice.
 - `Reports` is what an agent has been known to tell of itself, for whoever has to
   judge what its silence means. Events are for an adapter that follows its harness
   through its whole life, so the first one, whichever it is, is taken to mean that
