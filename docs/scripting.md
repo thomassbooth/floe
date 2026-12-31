@@ -29,7 +29,7 @@ floe kill-window -t "$t"
 | `send-keys [-t TARGET] [-l] KEYS...` | Type into a window: key names such as `enter`, `esc` or `ctrl+c` as keys, anything else as text, everything as text with `-l` |
 | `run [-t TARGET] COMMAND...` | Type a command into a window's shell and press enter, only while the shell is at its prompt |
 | `read [-t TARGET] [--lines N] [--scrollback]` | Print the text on a window's screen, and its history with `--scrollback` |
-| `wait-output [-t TARGET] (--match TEXT \| --regex RE) [--timeout D] [--scrollback]` | Wait until a window shows a line that matches, and print it |
+| `wait-output [-t TARGET] (--match TEXT \| --regex RE) [--timeout D] [--scrollback]` | Wait until a window shows a line that matches, and print it. TEXT can end in spaces, as a prompt does; `--regex` sees lines without the spaces at their end |
 
 The commands that open a window take `-c DIR` to start in, else the
 current directory; `--name NAME`; `--no-focus`, which opens the window

@@ -99,6 +99,10 @@ the program prints. A long line that wraps is as many lines as it takes
 on screen. It prints the last line that matches, and exits 3 if the
 window closes first.
 
+Lines are read without the spaces at their end. --match allows for that,
+so --match 'Password: ' finds that prompt, but --regex does not: leave
+such spaces out of RE, as in --regex 'Password:$'.
+
 ` + script.TargetHelp,
 			run: a.waitOutput,
 		},
@@ -286,7 +290,9 @@ func lineMatcher(match, pattern string) (func(string) bool, string, error) {
 	case (match == "") == (pattern == ""):
 		return nil, "", errors.New("give either --match TEXT or --regex RE")
 	case match != "":
-		return func(l string) bool { return strings.Contains(l, match) }, fmt.Sprintf("%q", match), nil
+		// Lines come without the blanks at their end, which a prompt often has.
+		blanks := match[len(strings.TrimRight(match, " ")):]
+		return func(l string) bool { return strings.Contains(l+blanks, match) }, fmt.Sprintf("%q", match), nil
 	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {

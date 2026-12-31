@@ -183,9 +183,9 @@ func TestPropertyEveryCommandHasHelpAndRefusesUnknownFlags(t *testing.T) {
 }
 
 // A line that holds the text ends the wait and is what gets printed, the last such line
-// first. Text that ends in a space is left out: see TestFoundAPromptIsWaitedFor.
+// first. Blanks at the end of the text are there too, as those after a line do not show.
 func TestPropertyWaitOutputPrintsTheLastLineThatHoldsTheText(t *testing.T) {
-	words := []string{"", "a", "ab", "b a", "ba", " b", "aa"}
+	words := []string{"", "a", "ab", "b a", "ba", " b", "aa", "a ", "ab  "}
 	conn := &serverConn{}
 	for seed := range uint64(1000) {
 		r := rand.New(rand.NewPCG(seed, 7))
@@ -196,8 +196,8 @@ func TestPropertyWaitOutputPrintsTheLastLineThatHoldsTheText(t *testing.T) {
 		text := words[1+r.IntN(len(words)-1)]
 		want := ""
 		for _, l := range s.lines {
-			if strings.Contains(l, text) {
-				want = l
+			if strings.Contains(l+"  ", text) {
+				want = strings.TrimRight(l, " ")
 			}
 		}
 		if want == "" {
