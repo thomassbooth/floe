@@ -37,6 +37,8 @@ type fakeHost struct {
 	programs  map[domain.PaneID]domain.Program
 	// slowDirs, when set, holds up WorkingDir until it is closed.
 	slowDirs chan struct{}
+	// dirless is set once the shells are gone, and nobody can say where they were.
+	dirless bool
 	// busy holds the panes whose shells have a program in front of them.
 	busy map[domain.PaneID]bool
 	// unknown holds the panes AtPrompt cannot tell about.
@@ -150,6 +152,11 @@ func (h *fakeHost) Resume(id domain.PaneID, c domain.Conversation) {
 func (h *fakeHost) WorkingDir(id domain.PaneID) (string, bool) {
 	if h.slowDirs != nil {
 		<-h.slowDirs
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.dirless {
+		return "", false
 	}
 	return fmt.Sprintf("/dir/of/%d", id), true
 }

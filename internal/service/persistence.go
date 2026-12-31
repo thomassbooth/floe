@@ -37,6 +37,9 @@ type persistenceService struct {
 	jobs func() []domain.Job
 	// wrote are the jobs as last saved. Only whoever writes touches it.
 	wrote []domain.Job
+	// dirs are the last directories known of the windows last saved, as a shell that has
+	// just ended has none. Only whoever writes touches it, once restore is over.
+	dirs map[domain.PaneID]string
 	// resumed are the conversations brought back in restored panes.
 	resumed map[domain.PaneID]resumed
 
@@ -102,6 +105,7 @@ func newPersistenceService(store SessionStore, jobStore JobStore, host PaneHost,
 		layout:   layout,
 		title:    title,
 		now:      now,
+		dirs:     make(map[domain.PaneID]string),
 		failing:  make(chan struct{}, 1),
 
 		conversation: conversation,
@@ -162,6 +166,7 @@ func (p *persistenceService) restore() {
 			were[sw.ID] = sw
 		}
 		for _, w := range sess.Snapshot().Windows {
+			p.dirs[w.Pane] = were[w.ID].Dir
 			p.host.Spawn(w.Pane, w.Content.Size(), were[w.ID].Dir, 0, domain.Program{})
 			p.layout.track(w.Pane, w.Content.Size())
 			if c := were[w.ID].Conversation; !taken[c] {
@@ -299,12 +304,18 @@ func (p *persistenceService) saver(pending <-chan snapshot, saved chan<- struct{
 
 // write keeps an error for clients to be told of; it never stops the service.
 func (p *persistenceService) write(now snapshot) {
+	dirs := make(map[domain.PaneID]string)
 	for i := range now.sessions {
 		for j := range now.sessions[i].Windows {
 			w := &now.sessions[i].Windows[j]
-			w.Dir, _ = p.host.WorkingDir(w.Pane)
+			var ok bool
+			if w.Dir, ok = p.host.WorkingDir(w.Pane); !ok {
+				w.Dir = p.dirs[w.Pane]
+			}
+			dirs[w.Pane] = w.Dir
 		}
 	}
+	p.dirs = dirs
 	err := errors.Join(p.store.Save(now.sessions), p.writeJobs(now.jobs))
 	p.mu.Lock()
 	begun := err != nil && p.unsaved == nil
