@@ -29,15 +29,6 @@ type data struct {
 	Theme string `json:"theme,omitempty"`
 }
 
-// DefaultPath returns the settings file's path.
-func DefaultPath() (string, error) {
-	dir, err := Dir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "settings.json"), nil
-}
-
 // KeybindsPath returns the path of keybinds.conf, which floe only reads.
 func KeybindsPath() (string, error) {
 	dir, err := Dir()

@@ -21,7 +21,7 @@ func floeGroup(indent string) string {
 }
 
 // newest knows every event floe listens to.
-var newest = ParseClaudeVersion("2.1.355 (Claude Code)")
+var newest = parseClaudeVersion("2.1.355 (Claude Code)")
 
 func eventNames() []string {
 	var names []string

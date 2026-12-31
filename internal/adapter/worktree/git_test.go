@@ -47,21 +47,21 @@ func project(t *testing.T) (dir, base string) {
 func TestHeadIsTheCommitAndWhatDiffersFromIt(t *testing.T) {
 	t.Parallel()
 	dir, base := project(t)
-	head, changed, err := Head(context.Background(), dir)
-	if err != nil || head != base || len(changed) != 0 {
-		t.Fatalf("clean: %q %q %v", head, changed, err)
+	got, err := List(context.Background(), dir, "", "")
+	if err != nil || got.Head != base || len(got.Paths) != 0 {
+		t.Fatalf("clean: %+v %v", got, err)
 	}
 	write(t, dir, "api/export.go", "package api // more\n")
 	write(t, dir, "notes/todo.txt", "untracked\n")
 	write(t, dir, "build/out.bin", "ignored\n")
 	run(t, dir, "mv", "docs/old name.md", "docs/new.md")
-	head, changed, err = Head(context.Background(), dir)
-	if want := []string{"api/export.go", "docs/new.md", "docs/old name.md", "notes/todo.txt"}; err != nil || head != base || !slices.Equal(changed, want) {
-		t.Fatalf("got %q %q %v, want %q", head, changed, err, want)
+	got, err = List(context.Background(), dir, "", "")
+	if want := []string{"api/export.go", "docs/new.md", "docs/old name.md", "notes/todo.txt"}; err != nil || got.Head != base || !slices.Equal(got.Paths, want) {
+		t.Fatalf("got %+v %v, want %q", got, err, want)
 	}
 	// Only the root of a checkout will do, as that is the folder floe knows to be the task's.
 	for _, not := range []string{t.TempDir(), filepath.Join(dir, "api"), filepath.Join(dir, "gone")} {
-		if _, _, err := Head(context.Background(), not); err == nil {
+		if _, err := List(context.Background(), not, "", ""); err == nil {
 			t.Errorf("%s is taken for a checkout", not)
 		}
 	}
@@ -70,11 +70,11 @@ func TestHeadIsTheCommitAndWhatDiffersFromIt(t *testing.T) {
 // changes is what differs from a commit in dir.
 func changes(t *testing.T, dir, base string) []string {
 	t.Helper()
-	got, err := Changes(context.Background(), dir, base)
+	got, err := List(context.Background(), dir, "", base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return got
+	return got.Paths
 }
 
 func TestChangesAreAllThatDiffersFromACommit(t *testing.T) {
@@ -115,11 +115,15 @@ func TestChangesAreAllThatDiffersFromACommit(t *testing.T) {
 		t.Fatalf("once put back: %q, want %q", got, want)
 	}
 
-	if _, err := Changes(context.Background(), dir, "0123456789012345678901234567890123456789"); err == nil || !strings.Contains(err.Error(), "git's store does not have 0123") {
+	if _, err := List(context.Background(), dir, "", "0123456789012345678901234567890123456789"); err == nil || !strings.Contains(err.Error(), "git's store does not have 0123") {
 		t.Errorf("a commit that is not there: %v", err)
 	}
-	if _, err := Changes(context.Background(), dir, ""); err == nil {
-		t.Error("no commit is taken for one")
+	// Without one it would say what differs from the commit that is checked out.
+	g := NewGit("")
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeChanges, Dir: dir})
+	if got := take(t, g); got.Err == "" {
+		t.Errorf("no commit is taken for one: %+v", got)
 	}
 }
 
@@ -704,8 +708,8 @@ func TestWhatCannotBeReadCountsOnlyWhereTheCommitIgnoresIt(t *testing.T) {
 		dir, base := project(t)
 		write(t, dir, "logs/run.log", "ignored\n")
 		closed(t, dir, folder)
-		if got, err := Changes(context.Background(), dir, base); err == nil {
-			t.Errorf("%s cannot be read, but floe says %q", folder, got)
+		if got, err := List(context.Background(), dir, "", base); err == nil {
+			t.Errorf("%s cannot be read, but floe says %q", folder, got.Paths)
 		}
 	}
 }
