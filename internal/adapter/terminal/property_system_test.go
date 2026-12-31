@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/process"
+	"github.com/thomassbooth/floe/internal/agentscreen"
 )
 
 // A report of how to resume is read as it was signed, and with any one byte
@@ -97,10 +98,21 @@ func TestPropertyBothReadersOfArgumentsAgree(t *testing.T) {
 		_ = stdin.Close()
 		_ = cmd.Wait()
 	})
-	if got := process.Args(cmd.Process.Pid); !slices.Equal(got, args) {
+	// macOS refuses now and then in the first moments of a process, also after it answered.
+	answered := func(read func() bool) {
+		for end := time.Now().Add(10 * time.Second); !read() && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	var got []string
+	answered(func() bool { got = process.Args(cmd.Process.Pid); return got != nil })
+	if !slices.Equal(got, args) {
 		t.Errorf("process.Args says %q, want %q", got, args)
 	}
-	if got, ok := processArgs(cmd.Process.Pid); !ok || !slices.Equal(got.Args, args) {
-		t.Errorf("processArgs says %q, %v, want %q", got.Args, ok, args)
+	var program agentscreen.Program
+	var ok bool
+	answered(func() bool { program, ok = processArgs(cmd.Process.Pid); return ok })
+	if !ok || !slices.Equal(program.Args, args) {
+		t.Errorf("processArgs says %q, %v, want %q", program.Args, ok, args)
 	}
 }
