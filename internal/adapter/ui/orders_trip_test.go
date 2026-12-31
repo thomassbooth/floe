@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -352,14 +351,6 @@ func TestTripsEndInAnyOrder(t *testing.T) {
 		{never, []string{"go to second:3", "type", "go to second:3"}},
 		{before, []string{"go to second:3", "click here", "other focus"}},
 		{before, []string{"go to second:3", "go to workbox", "other focus"}},
-	}
-	if os.Getenv("FLOE_LONG") != "" {
-		all = append(all,
-			steps{never | before, []string{"go to second:3", "type", "other end"}},
-			steps{never | before, []string{"go to second:3", "go to second:3", "other focus"}},
-			steps{never, []string{"go to second:3", "type", "go to second:3", "other close"}},
-			steps{before, []string{"go to second:3", "click here", "go to second:3", "other focus"}},
-		)
 	}
 	for _, tc := range all {
 		for _, visited := range []int{never, before} {

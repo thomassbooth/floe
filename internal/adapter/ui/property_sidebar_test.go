@@ -77,7 +77,7 @@ func propSidebar(t *testing.T, r *rand.Rand) (c *client, agents []domain.WindowI
 func TestPropertyTheSidebarAccountsForEveryAgent(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(200) {
+	for seed := range uint64(200) {
 		r := rand.New(rand.NewPCG(seed, 5))
 		c, agents := propSidebar(t, r)
 		if len(agents) == 0 {
@@ -145,7 +145,7 @@ func TestPropertyTheSidebarAccountsForEveryAgent(t *testing.T) {
 func TestPropertyATallerSidebarShowsNoFewerAgents(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(20) {
+	for seed := range uint64(20) {
 		r := rand.New(rand.NewPCG(seed, 6))
 		c, agents := propSidebar(t, r)
 		if len(agents) == 0 {

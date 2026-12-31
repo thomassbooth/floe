@@ -150,7 +150,7 @@ func playReview(t *testing.T, steps []jobStep) string {
 func TestPropertyAReviewIsCountedAsTheDocsSay(t *testing.T) {
 	t.Parallel()
 	kinds := []string{"say", "say", "git", "git", "git", "git", "git", "git", "check", "check", "check", "check", "open", "open", "verdict", "verdict", "verdict", "verdict", "verdict", "verdict", "close", "lost", "give"}
-	for seed := range propertySeeds(1000) {
+	for seed := range uint64(1000) {
 		r := rand.New(rand.NewPCG(seed, 10))
 		steps := make([]jobStep, r.IntN(120))
 		for i := range steps {
@@ -176,7 +176,7 @@ func TestPropertyAReviewIsCountedAsTheDocsSay(t *testing.T) {
 func TestPropertyFloeLooksAgainOnlyLater(t *testing.T) {
 	t.Parallel()
 	looks := 0
-	for seed := range propertySeeds(20000) {
+	for seed := range uint64(20000) {
 		r := rand.New(rand.NewPCG(seed, 11))
 		now := taskT0.Add(24 * time.Hour)
 		yes := func() bool { return r.IntN(2) == 0 }

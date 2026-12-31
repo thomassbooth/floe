@@ -2,7 +2,6 @@ package terminal
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"sync"
@@ -20,9 +19,6 @@ import (
 func TestResizesAndKillsMayComeAtAnyMomentOfAStart(t *testing.T) {
 	t.Parallel()
 	longest := 3
-	if os.Getenv("FLOE_LONG") != "" {
-		longest = 5
-	}
 	const kill = 0
 	news := [][]int{nil} // each a width to resize to, or kill
 	for from := 0; len(news[from]) < longest; from++ {

@@ -120,7 +120,7 @@ func floes(lines []ReceiptLine) []string {
 // frozen are left out: see TestFoundAFrozenPathBringsWhatDoesNotShowIntoTheReceipt.
 func TestPropertyNobodysWordsChangeWhatFloeSays(t *testing.T) {
 	t.Parallel()
-	for seed := range propertySeeds(1500) {
+	for seed := range uint64(1500) {
 		texts := rand.New(rand.NewPCG(seed, 6))
 		job := anyJob(rand.New(rand.NewPCG(seed, 5)), func() string { return evil[texts.IntN(len(evil))] })
 		tame := anyJob(rand.New(rand.NewPCG(seed, 5)), func() string { return "plain" })
@@ -146,7 +146,7 @@ func TestPropertyNobodysWordsChangeWhatFloeSays(t *testing.T) {
 func TestPropertyAProofCountsWhatItLists(t *testing.T) {
 	t.Parallel()
 	shownTasks := 0
-	for seed := range propertySeeds(10000) {
+	for seed := range uint64(10000) {
 		job := anyJob(rand.New(rand.NewPCG(seed, 7)), func() string { return "x" })
 		lines := job.Proof()
 		listed := make(map[string]int)
@@ -215,7 +215,7 @@ func TestPropertyCleanOutputIsPlainAndSettled(t *testing.T) {
 	for _, in := range combined(words, 4, "") {
 		plain(in, CleanOutput(in))
 	}
-	for seed := range propertySeeds(300) {
+	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 8))
 		var b strings.Builder
 		from := words

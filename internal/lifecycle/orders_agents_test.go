@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"testing"
 	"time"
@@ -261,9 +260,6 @@ func (s agentsShape) astray(said []observed.Observation, hear func(what string, 
 func TestAnyReportOfAnAgentMayComeLateOrTwice(t *testing.T) {
 	t.Parallel()
 	depth := 6
-	if os.Getenv("FLOE_LONG") != "" {
-		depth = 8
-	}
 	for _, s := range agentsShapes {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()

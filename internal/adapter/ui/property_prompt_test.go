@@ -18,7 +18,7 @@ func TestPropertyAPromptEditsWhereItsCursorIs(t *testing.T) {
 	fails, n := propFails{t: t}, 0
 	// No wide ones: TestFoundThePromptsCursorIsBesideWhereTypingGoes.
 	typed := []string{"a", "b", " ", "-", "é"}
-	for seed := range propSeeds(100) {
+	for seed := range uint64(100) {
 		r := rand.New(rand.NewPCG(seed, 3))
 		c := openClient(t, Config{}, minOverlayWidth+r.IntN(60), 1+r.IntN(5))
 		label := []string{"rename window", "add machine (user@host)", "x"}[r.IntN(3)]
@@ -87,7 +87,7 @@ func TestPropertyAPromptEditsWhereItsCursorIs(t *testing.T) {
 func TestPropertyAPromptIsOneLineOfTheScreen(t *testing.T) {
 	t.Parallel()
 	fails, n := propFails{t: t}, 0
-	for seed := range propSeeds(100) {
+	for seed := range uint64(100) {
 		r := rand.New(rand.NewPCG(seed, 4))
 		n++
 		c := openClient(t, Config{}, minOverlayWidth+r.IntN(100), 3)

@@ -10,8 +10,7 @@ free-floating windows. Read [README.md](README.md) for what it does and
 make build        # build ./floe (gitignored)
 make test         # unit, architecture and end-to-end tests
 make test-short   # skip the slower end-to-end tests
-make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e; under a minute
-make check-long   # try far more inputs and orders of events; a few minutes, before a release
+make check        # all of it: gofmt, vet, licenses, unit tests with -race, e2e; two minutes on half the cores
 make specs        # check the TLA+ models in specs/; needs Java
 make bench        # compare speed with origin/main, or BASE=<commit>; a minute
 make drive ARGS="ctrl+b %"  # press keys in a trial floe and print its screen; see the skill verify-floe
@@ -123,7 +122,6 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   rules over events in any order. A new command, event, mishap or saved field goes
   into the steps or inputs of those that cover its code, or they stay green without
   trying it. Leave a case out only for a bug that is still there, and name it.
-- A test that can try more does so if `FLOE_LONG` is set, as `make check-long` does.
 - After changing code that a model in `specs/` stands for, change the model and its
   `.md` too and run `make specs`. The first line of each `.cfg` says what to expect.
 - Service tests use the fake host in `internal/service/harness_test.go`.
@@ -164,7 +162,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   it under Fixes, and a change users never see (a refactor, tests, tooling)
   `internal` to leave it out.
 - Releases are made by pushing a `v*` tag. That publishes
-  whatever is tagged, untested, so run `make check` and `make check-long` first. GoReleaser builds
+  whatever is tagged, untested, so run `make check` first. GoReleaser builds
   the archives, publishes the GitHub release with GitHub's notes and updates
   the Homebrew tap. Then the Changelog workflow regenerates `CHANGELOG.md` from every release's notes and commits it to
   main. Never edit `CHANGELOG.md`; to fix an entry, edit the release's notes

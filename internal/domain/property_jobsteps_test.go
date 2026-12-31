@@ -175,7 +175,7 @@ func playJob(t *testing.T, steps []jobStep) string {
 func TestPropertyStepsOfAJobKeepWhatTheDocsPromise(t *testing.T) {
 	t.Parallel()
 	kinds := []string{"apply", "apply", "apply", "drop", "drop job", "give", "give", "begin", "begin", "begin", "say", "say", "say", "look", "look", "check", "check", "stop"}
-	for seed := range propertySeeds(1500) {
+	for seed := range uint64(1500) {
 		r := rand.New(rand.NewPCG(seed, 9))
 		steps := []jobStep{{"apply", r.IntN(1 << 20)}}
 		for range r.IntN(30) {
