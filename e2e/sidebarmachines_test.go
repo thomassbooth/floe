@@ -265,7 +265,16 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	config := t.TempDir()
 	m.machine(config, "add", "me@workbox", "--name", "twin") // shows, as the first
 	tm := m.openHere(options{w: 120, sidebar: true, config: config}, "workbox")
-	tm.waitUntil("both entries to connect", func(string) bool { return len(m.pids()) == 2 })
+	tm.waitUntil("both entries to start connecting", func(string) bool { return len(m.pids()) == 2 })
+	// Until twin is there, workbox shows and notifies.
+	waitTwin := func() {
+		t.Helper()
+		tm.waitUntil("twin", func(string) bool {
+			row := tm.headingRow("work")
+			return row >= 0 && strings.Contains(tm.lines()[row], " on twin ")
+		})
+	}
+	waitTwin()
 	tm.waitSidebar("  ? api")
 	// Neither entry was opened, and what was there before is no news.
 	m.reports(3, "blocked", "Allow push?")
@@ -276,6 +285,7 @@ func TestEveryMachineNotifiesOnce(t *testing.T) {
 	// Nor after a reconnection.
 	m.signal(syscall.SIGKILL)
 	tm.waitUntil("two more connections", func(string) bool { return len(m.pids()) == 3 })
+	waitTwin()
 	tm.waitSidebar("  ? refactor")
 
 	// Another terminal there is in front. This one shows workbox and leaves
