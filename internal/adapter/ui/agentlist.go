@@ -348,7 +348,7 @@ func (*agentList) wheel(Model, domain.Point) bool { return false }
 
 func (o *agentList) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
-	o.seen(m.now(), v.preview.complete)
+	o.seen(m.now(), v.preview.extent)
 	v.panel.draw(scr, v.lines)
 	return nil, true
 }

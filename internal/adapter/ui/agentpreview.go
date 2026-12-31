@@ -15,8 +15,8 @@ type agentPreview struct {
 	lines []string
 	// answers is how many there are to pick from, if any can be picked.
 	answers int
-	// complete is set once the end shows, which takes scrolling a long text.
-	complete bool
+	// extent is complete once the end shows, which takes scrolling a long text.
+	extent
 }
 
 const previewMargin = 3
@@ -35,8 +35,8 @@ func (o *agentList) preview(m Model, a agentAt, width, height int) agentPreview 
 
 	s := m.saying(a.Agent, ground, inner)
 	// Above and below are the margin, the head and a blank line each.
-	said, complete := o.fit(a.paneAt(), s, height-4, ground.Foreground(t.Warn))
-	p := agentPreview{answers: s.picks, complete: complete}
+	said, to := o.fit(m.now(), a.paneAt(), s, height-4, ground.Foreground(t.Warn))
+	p := agentPreview{answers: s.picks, extent: to}
 	lines := []string{"", head, ""}
 	for _, l := range said {
 		lines = append(lines, l.text)

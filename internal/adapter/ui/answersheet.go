@@ -144,9 +144,9 @@ type answerSheetView struct {
 	items []agentAt
 	// picks has the answer on each row of the box that has one, and next is
 	// the row that names the agent after this one, or zero.
-	picks    map[int]int
-	next     int
-	complete bool
+	picks map[int]int
+	next  int
+	extent
 }
 
 // layout is shared by drawing and clicks, so a click always lands on the answer
@@ -209,7 +209,7 @@ func (o *answerSheet) layout(m Model) answerSheetView {
 	}
 	var lines []saidLine
 	if len(v.items) > 0 {
-		lines, v.complete = o.fit(o.selected, s, room, ground.Foreground(t.Warn))
+		lines, v.extent = o.fit(m.now(), o.selected, s, room, ground.Foreground(t.Warn))
 	} else {
 		lines = s.body
 	}
@@ -319,7 +319,7 @@ func (o *answerSheet) help(m Model, v answerSheetView, s said, width int) string
 
 func (o *answerSheet) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
-	o.seen(m.now(), v.complete)
+	o.seen(m.now(), v.extent)
 	uv.NewStyledString(strings.Join(v.lines, "\n")).Draw(scr, uv.Rect(v.box.X, v.box.Y, v.box.W, v.box.H))
 	return nil, true
 }

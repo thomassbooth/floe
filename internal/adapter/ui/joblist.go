@@ -198,7 +198,7 @@ func (*jobList) wheel(Model, domain.Point) bool { return false }
 
 func (o *jobList) draw(m Model, scr uv.Screen) (*tea.Cursor, bool) {
 	v := o.layout(m)
-	o.seen(m.now(), v.preview.complete)
+	o.seen(m.now(), v.preview.extent)
 	v.panel.draw(scr, v.lines)
 	return nil, true
 }
@@ -579,8 +579,8 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	add(quiet, strings.Join(rest, "\n"))
 
 	at := paneAt{on: t.on, pane: t.Agent.Pane}
-	fits, complete := o.fit(at, s, height-4, ground.Foreground(th.Warn))
-	p := agentPreview{answers: s.picks, complete: complete}
+	fits, to := o.fit(m.now(), at, s, height-4, ground.Foreground(th.Warn))
+	p := agentPreview{answers: s.picks, extent: to}
 	title := ground.Bold(true)
 	if t.asksUser() || t.State == domain.TaskStuck || t.State == domain.TaskStopped {
 		title = title.Foreground(look.color)
