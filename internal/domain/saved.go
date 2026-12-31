@@ -140,7 +140,7 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 			return nil, fmt.Errorf("restore session %q: bad window number %d", saved.Name, sw.ID)
 		}
 		sess.lastWindow = sw.ID - 1
-		w := sess.add(title, s.NewPaneID(), max(sw.Page, 1), sw.Frame)
+		w := sess.add(title, s.NewPaneID(), max(sw.Page, 1), fit(sw.Frame, sess.area))
 		sess.windows[w.ID].Pinned = sw.Pinned
 		sess.windows[w.ID].Name = sw.Name
 		if savedAs(sw.Spot, sw.Frame, sess.area) {

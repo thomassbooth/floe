@@ -72,16 +72,63 @@ func TestSessionSplitHalvesTheFocusedWindow(t *testing.T) {
 }
 
 func TestSessionSplitTooSmallOpensOffsetWindow(t *testing.T) {
-	s := NewSession(1, "test")
-	s.SetArea(Rect{W: 20, H: 10})
-	s.OpenWindow("sh", 0, Right, 1)
-	s.OpenWindow("sh", 0, Right, 2)
-	got := frames(s)
-	if got[1] != (Rect{W: 20, H: 10}) {
-		t.Fatalf("too small to split, window 1 should be untouched: %+v", got[1])
+	tests := []struct {
+		name     string
+		at, want Rect
+	}{
+		{"with room beside it", Rect{X: 10, Y: 5, W: 20, H: 10}, Rect{X: 12, Y: 6, W: 20, H: 10}},
+		{"at the edge of the screen", Rect{X: 60, W: 20, H: 24}, Rect{X: 62, Y: 1, W: 18, H: 23}},
+		{"smallest, in the corner", Rect{X: 68, Y: 21, W: 12, H: 3}, Rect{X: 66, Y: 20, W: 12, H: 3}},
 	}
-	if got[2].W != 20 || got[2].H != 10 {
-		t.Fatalf("window 2 = %+v", got[2])
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newSession(t)
+			s.Place(1, tt.at)
+			s.OpenWindow("sh", 0, Right, 2)
+			if got := frames(s); got[1] != tt.at || got[2] != tt.want {
+				t.Fatalf("got %v, want window 1 untouched and window 2 at %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSessionClosingASplitUndoesItWhateverElseIsThere(t *testing.T) {
+	for name, before := range map[string]func(*Session){
+		"a window floats over it": func(s *Session) { s.OpenAt("sh", 3, Rect{}) },
+		"it was maximized":        func(s *Session) { s.ToggleMaximize(2) },
+		// Window 2 is then too narrow and shown wider than its place.
+		"the terminal is small": func(s *Session) { s.Place(2, Rect{X: 60, W: 20, H: 24}); s.SetArea(Rect{W: 40, H: 11}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSession(t, Down)
+			before(s)
+			s.Focus(2)
+			want := frames(s)
+			w, err := s.OpenWindow("sh", 0, Down, 9)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if frames(s)[2] == want[2] {
+				t.Fatal("window 2 should have been split")
+			}
+			s.CloseWindow(w.ID)
+			if got := frames(s); !maps.Equal(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestSessionClosingASplitWithNoRoomInASmallerTerminalLeavesNoTrace(t *testing.T) {
+	// In the smaller terminal window 4 rounds to a place that lines up with window 2.
+	s := newSession(t, Right, Right)
+	before := frames(s)
+	s.OpenWindow("sh", 0, Right, 4)
+	s.SetArea(Rect{W: 40, H: 11})
+	s.CloseWindow(4)
+	s.SetArea(screen)
+	if got := frames(s); !maps.Equal(got, before) {
+		t.Fatalf("got %v, want %v", got, before)
 	}
 }
 

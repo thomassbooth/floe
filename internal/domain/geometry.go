@@ -35,6 +35,11 @@ func (r Rect) Contains(x, y int) bool {
 	return x >= r.X && x < r.Right() && y >= r.Y && y < r.Bottom()
 }
 
+// covers reports whether all of o lies inside the rectangle.
+func (r Rect) covers(o Rect) bool {
+	return o.X >= r.X && o.Right() <= r.Right() && o.Y >= r.Y && o.Bottom() <= r.Bottom()
+}
+
 // Inset shrinks the rectangle by n cells on every side, never below size 0.
 func (r Rect) Inset(n int) Rect {
 	out := Rect{X: r.X + n, Y: r.Y + n, W: r.W - 2*n, H: r.H - 2*n}
