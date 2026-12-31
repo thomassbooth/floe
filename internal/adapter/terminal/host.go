@@ -80,13 +80,18 @@ func (h *Host) NameAgents(agents, others []string) {
 	h.watcher.wake()
 }
 
-// Close stops the host's background work and ends every pane.
+// Close stops the host's background work and ends every pane, with all that was started
+// there. It returns once that is over, as nobody would end what is left when floe has gone.
 func (h *Host) Close() {
 	h.watcher.close()
 	defer h.use()()
-	for _, p := range h.livePanes() {
+	panes := h.livePanes()
+	// Found first, as a shell takes with it what tells that its jobs were its own.
+	started := programsOf(panes)
+	for _, p := range panes {
 		p.kill()
 	}
+	started.end()
 	h.reaper.close()
 }
 
