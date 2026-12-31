@@ -147,20 +147,40 @@ func TestModifiersOfAKeyWithACodeOfItsOwnDoNotLoseIt(t *testing.T) {
 }
 
 // Floe tells programs that they run in an xterm-256color, so they look for the
-// keys that its entry in the system's database of terminals has. Home and end
-// are left out, for TestFoundHomeAndEndAreNotThoseOfTheTerminalFloeSaysItIs, and
-// so is backspace, of which entries differ.
+// keys that its entry in the system's database of terminals has. Backspace is left
+// out, as entries differ.
 func TestPropertyKeysAreThoseOfTheTerminalFloeSaysItIs(t *testing.T) {
 	t.Parallel()
 	p := typingPane(t)
 	p.print("\x1b[?1h\x1b=")
 	for name, capability := range map[string]string{
-		"up": "kcuu1", "down": "kcud1", "left": "kcub1", "right": "kcuf1", "pgup": "kpp", "pgdown": "knp", "insert": "kich1", "delete": "kdch1",
+		"up": "kcuu1", "down": "kcud1", "left": "kcub1", "right": "kcuf1", "home": "khome", "end": "kend", "pgup": "kpp", "pgdown": "knp", "insert": "kich1", "delete": "kdch1",
 		"f1": "kf1", "f2": "kf2", "f3": "kf3", "f4": "kf4", "f5": "kf5", "f6": "kf6", "f7": "kf7", "f8": "kf8", "f9": "kf9", "f10": "kf10", "f11": "kf11", "f12": "kf12",
 		"shift+tab": "kcbt", "shift+left": "kLFT", "shift+right": "kRIT", "shift+home": "kHOM", "shift+end": "kEND", "shift+delete": "kDC",
 		"shift+pgup": "kPRV", "shift+pgdown": "kNXT", "shift+f1": "kf13", "ctrl+f1": "kf25",
 	} {
 		wantKeyOf(t, p, name, capability)
+	}
+}
+
+func TestHomeAndEndGoByTheModeOfTheProgramInFront(t *testing.T) {
+	t.Parallel()
+	p := typingPane(t)
+	const plain, application = "\x1b[H\x1b[F", "\x1bOH\x1bOF"
+	for _, step := range []struct{ prints, want string }{
+		{"", plain},
+		{"\x1b[?1h", application},
+		{"\x1b[?1l", plain},
+		{"\x1b[?1h\x1bc", plain}, // as reset does after a program that crashed
+	} {
+		p.print(step.prints)
+		got := sentBy(p, func() {
+			p.sendKey(domain.Key{Code: domain.KeyHome})
+			p.typeAt(p.seq, domain.Key{Code: domain.KeyEnd}, "")
+		})
+		if got != step.want {
+			t.Errorf("after %q home and end are sent as %q, want %q", step.prints, got, step.want)
+		}
 	}
 }
 
