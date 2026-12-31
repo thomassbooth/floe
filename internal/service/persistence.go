@@ -102,19 +102,37 @@ func newPersistenceService(store SessionStore, jobStore JobStore, host PaneHost,
 		layout:   layout,
 		title:    title,
 		now:      now,
-		pending:  make(chan snapshot, 1),
-		saved:    make(chan struct{}),
 		failing:  make(chan struct{}, 1),
 
 		conversation: conversation,
 		resumed:      make(map[domain.PaneID]resumed),
 	}
 	if store == nil {
-		close(p.saved)
 		return p
 	}
-	go p.saver()
+	p.goOn()
 	return p
+}
+
+// goOn has a saver run, at first and again after hold.
+func (p *persistenceService) goOn() {
+	if p.store == nil {
+		return
+	}
+	p.pending, p.saved = make(chan snapshot, 1), make(chan struct{})
+	go p.saver(p.pending, p.saved)
+}
+
+// takeOver notes the conversations in windows whose agents run on, so that they are not
+// lost at the next restart if an agent does not speak of its own until then.
+func (p *persistenceService) takeOver(saved []domain.SavedSession) {
+	for _, ss := range saved {
+		for _, sw := range ss.Windows {
+			if sw.Conversation != (domain.Conversation{}) {
+				p.resumed[sw.Pane] = resumed{Conversation: sw.Conversation, at: p.now()}
+			}
+		}
+	}
 }
 
 // restore skips and reports whatever cannot be restored, after making sure
@@ -254,9 +272,12 @@ func (p *persistenceService) returned(pane domain.PaneID) domain.Return {
 
 // final waits for any save in progress, then saves before the shells stop,
 // so their directories can still be read.
-func (p *persistenceService) final() {
+func (p *persistenceService) final() { p.hold() }
+
+// hold is final for a service that may go on, and returns what it saved.
+func (p *persistenceService) hold() snapshot {
 	if p.store == nil {
-		return
+		return p.snapshot()
 	}
 	if p.timer != nil {
 		p.timer.Stop()
@@ -264,12 +285,14 @@ func (p *persistenceService) final() {
 	}
 	close(p.pending)
 	<-p.saved
-	p.write(p.snapshot())
+	now := p.snapshot()
+	p.write(now)
+	return now
 }
 
-func (p *persistenceService) saver() {
-	defer close(p.saved)
-	for snapshot := range p.pending {
+func (p *persistenceService) saver(pending <-chan snapshot, saved chan<- struct{}) {
+	defer close(saved)
+	for snapshot := range pending {
 		p.write(snapshot)
 	}
 }

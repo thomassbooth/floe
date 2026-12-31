@@ -127,6 +127,48 @@ func (l *Lock) write() error {
 	return nil
 }
 
+// Files returns the open files that keep the lock, for a next server in this process.
+// state is -1 if there is none.
+func (l *Lock) Files() (lock, state int) {
+	if l.state == nil {
+		return int(l.f.Fd()), -1
+	}
+	return int(l.f.Fd()), int(l.state.Fd())
+}
+
+// Adopt returns the lock and the listener of the server before this one in the same
+// process, given what Files and ListenerFile returned there. The files still name this
+// process, and connections made meanwhile wait to be accepted.
+func Adopt(lock, state, listener int) (*Lock, net.Listener, error) {
+	l := &Lock{f: os.NewFile(uintptr(lock), "lock")}
+	if state >= 0 {
+		l.state = os.NewFile(uintptr(state), "state lock")
+	}
+	f := os.NewFile(uintptr(listener), "listener")
+	defer f.Close() // the listener has a copy
+	accepts, err := net.FileListener(f)
+	if err != nil {
+		l.Release()
+		return nil, nil, fmt.Errorf("listen: %w", err)
+	}
+	return l, accepts, nil
+}
+
+// ListenerFile returns the open file of a listener that Listen or Adopt returned.
+func ListenerFile(l net.Listener) (int, error) {
+	unix, ok := l.(*net.UnixListener)
+	if !ok {
+		return 0, fmt.Errorf("a %T has no file to pass on", l)
+	}
+	conn, err := unix.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	fd := 0
+	err = conn.Control(func(open uintptr) { fd = int(open) })
+	return fd, err
+}
+
 // Release lets go of the lock. The one beside the socket goes last, so that once
 // it is free another server can start.
 func (l *Lock) Release() {

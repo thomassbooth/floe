@@ -108,6 +108,21 @@ func (r *Runner) Ended() <-chan struct{} { return r.ended.Ready() }
 // TakeEnded implements service.CheckRunner.
 func (r *Runner) TakeEnded() []domain.CheckEnd { return r.ended.Drain() }
 
+// Interrupt implements service.CheckRunner.
+func (r *Runner) Interrupt() {
+	r.mu.Lock()
+	for id := range r.stops {
+		r.stop(id)
+	}
+	r.mu.Unlock()
+	r.running.Wait()
+	r.ended.Drain()
+	select {
+	case <-r.ended.Ready():
+	default:
+	}
+}
+
 // Close ends all checks and waits until they have.
 func (r *Runner) Close() {
 	r.mu.Lock()

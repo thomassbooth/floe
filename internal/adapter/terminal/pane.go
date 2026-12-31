@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,10 +46,10 @@ const maxClipboard = 1 << 20
 //	writeInput:   queue -> pty
 type pane struct {
 	mu sync.Mutex // guards everything below but input and the closing
-	// cmd and pty stay nil until the shell starts. killed is set by a kill
+	// pid stays 0 and pty nil until the shell starts. killed is set by a kill
 	// that came first.
-	cmd    *exec.Cmd
-	pty    *os.File
+	pid    int
+	pty    *tty
 	killed bool
 	// ending is set by any kill. Its program can take until killGrace to go.
 	ending bool
@@ -96,21 +97,35 @@ type pane struct {
 	// shells do when they first read a line. typedInto is set once anyone typed.
 	readsLines chan struct{}
 	readsOnce  sync.Once
-	typedInto  bool
-	lines      lineEditing
+	// resuming is set until typeFirst has typed its line or given up.
+	resuming  atomic.Bool
+	typedInto bool
+	lines     lineEditing
 
-	// failure is the first panic that contain caught, which ends the pane.
-	// failed is called at once then, as the screen may be left half written.
+	// failure is the first panic that contain caught, which ends the pane. broken
+	// is set at once then, as the screen may be left half written.
 	failure error
-	failed  func()
+	broken  atomic.Bool
 
 	input *queue.Unbounded[[]byte]
-	// forwarding is done once forwardInput has ended.
+	// forwarding is done once forwardInput has ended, and passing once readOutput
+	// and writeInput have.
 	forwarding sync.WaitGroup
+	passing    sync.WaitGroup
+	// unwritten is what writeInput took from the queue and did not write, as it was
+	// told to stop. It is to be read only once passing is done.
+	unwritten []byte
 	// unsent counts the bytes of input that have yet to get to the terminal.
 	unsent atomic.Int64
 	// undrawn counts the bytes of output that were read and are not on the screen.
-	undrawn  atomic.Int64
+	undrawn atomic.Int64
+	// exited is closed once the process has ended, and left once the pane was let
+	// go of while it runs on.
+	exited, left chan struct{}
+	// up is set once the program runs and what passes on its output and input does.
+	up atomic.Bool
+	// adopted is set for a pane whose program an earlier host started.
+	adopted  bool
 	done     chan struct{}
 	stopOnce sync.Once
 	killOnce sync.Once
@@ -128,6 +143,8 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		hidden:     hiddenState{modes: make(map[ansi.Mode]bool)},
 		input:      queue.New[[]byte](),
 		readsLines: make(chan struct{}),
+		exited:     make(chan struct{}),
+		left:       make(chan struct{}),
 		done:       make(chan struct{}),
 		token:      newResumeToken(),
 	}
@@ -191,11 +208,16 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 }
 
 // run starts what command returns and returns once it has exited, or could
-// not start, or the pane has failed.
-func (p *pane) run(command func() *exec.Cmd, started, changed func()) (err error) {
+// not start, or the pane has failed. started gets its process ID, and has p.exited
+// closed once that has ended. ours is false if the pane was let go of instead.
+func (p *pane) run(command func() *exec.Cmd, started func(pid int), changed func()) (ours bool, err error) {
+	ours = true
 	defer func() {
 		if v := recover(); v != nil {
 			p.fail("starting the program", v)
+		}
+		if !ours {
+			return
 		}
 		p.shutdown()
 		if failure := p.failedWith(); failure != nil {
@@ -205,12 +227,47 @@ func (p *pane) run(command func() *exec.Cmd, started, changed func()) (err error
 	cmd := command()
 	runs, err := p.start(cmd)
 	if runs {
-		started()
-		go p.readOutput(changed)
-		go p.writeInput()
-		_ = cmd.Wait()
+		started(p.pid)
+		ours = p.follow(changed)
 	}
-	return err
+	return ours, err
+}
+
+// follow passes on what the program prints and gets until it has exited, or until
+// the pane is let go of, when it returns false.
+func (p *pane) follow(changed func()) bool {
+	p.passing.Go(func() { p.readOutput(changed) })
+	p.passing.Go(p.writeInput)
+	p.up.Store(true)
+	select {
+	case <-p.exited:
+		return true
+	case <-p.left:
+		return false
+	}
+}
+
+// letGoLimit is far longer than it takes to show what was read last.
+const letGoLimit = 2 * time.Second
+
+// letGo stops reading and writing the terminal, which stays open, with all that was
+// read on the screen and all that was not written kept. The process may have exited
+// since, which is then for whoever takes the pane up to find out.
+func (p *pane) letGo() error {
+	p.pty.Stop()
+	p.stopOnce.Do(func() { close(p.done) })
+	close(p.left)
+	stopped := make(chan struct{})
+	go func() {
+		p.passing.Wait()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+		return nil
+	case <-time.After(letGoLimit):
+		return fmt.Errorf("stop reading %s: it takes too long", p.name)
+	}
 }
 
 // start holds the lock throughout, so a resize or a kill that came first is
@@ -227,7 +284,14 @@ func (p *pane) start(cmd *exec.Cmd) (started bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("start %s: %w", cmd.Path, err)
 	}
-	p.cmd, p.pty = cmd, f
+	if p.pty, err = ownTTY(f); err != nil {
+		_ = cmd.Process.Kill()
+		go func() { _ = cmd.Wait() }()
+		return false, fmt.Errorf("start %s: %w", cmd.Path, err)
+	}
+	p.pid = cmd.Process.Pid
+	// The host waits for it, as a wait of Go's own could not be called off.
+	_ = cmd.Process.Release()
 	return true, nil
 }
 
@@ -251,7 +315,7 @@ func redriven(start func() (*os.File, error)) (f *os.File, err error) {
 type paneSnapshot struct {
 	// pid is 0 and pty nil until the process has started.
 	pid      int
-	pty      *os.File
+	pty      *tty
 	seq      uint64
 	oscTitle string
 	titledBy int
@@ -263,11 +327,7 @@ type paneSnapshot struct {
 func (p *pane) snapshot() paneSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := paneSnapshot{pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir}
-	if p.cmd != nil {
-		s.pid = p.cmd.Process.Pid
-	}
-	return s
+	return paneSnapshot{pid: p.pid, pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir}
 }
 
 // running names a program in the pane other than an idle shell, or is "".
@@ -509,11 +569,14 @@ func (p *pane) writeInput() {
 		case <-p.done:
 			return
 		case <-p.input.Ready():
-			for _, b := range p.input.Drain() {
-				if _, err := p.pty.Write(b); err != nil {
+			taken := p.input.Drain()
+			for i, b := range taken {
+				n, err := p.pty.Write(b)
+				p.unsent.Add(-int64(n))
+				if err != nil {
+					p.unwritten = slices.Concat(b[n:], slices.Concat(taken[i+1:]...))
 					return
 				}
-				p.unsent.Add(-int64(len(b)))
 			}
 		}
 	}
@@ -634,7 +697,8 @@ func (p *pane) rows() []string {
 
 func (p *pane) kill() {
 	p.mu.Lock()
-	started := p.cmd != nil
+	pid := p.pid
+	started := pid != 0
 	p.killed = !started
 	p.ending = true
 	p.mu.Unlock()
@@ -642,7 +706,6 @@ func (p *pane) kill() {
 		return // start sees killed and never starts the shell
 	}
 	p.killOnce.Do(func() {
-		pid := p.cmd.Process.Pid
 		// The shell leads its own process group, so this reaches its
 		// foreground jobs too.
 		_ = syscall.Kill(-pid, syscall.SIGHUP)

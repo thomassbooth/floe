@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -57,10 +59,16 @@ func startAmid(before, after []int) string {
 	started, ended := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(ended)
-		_ = p.run(func() *exec.Cmd {
+		_, _ = p.run(func() *exec.Cmd {
 			do(before)
 			return exec.Command("/bin/cat")
-		}, func() { close(started) }, func() {})
+		}, func(pid int) {
+			reaper := newReaper(new(sync.RWMutex))
+			go reaper.run()
+			reaper.watch(pid, p.exited)
+			reaper.close()
+			close(started)
+		}, func() {})
 	}()
 	select {
 	case <-started:
@@ -94,7 +102,7 @@ func startAmid(before, after []int) string {
 }
 
 // terminalWidth uses SyscallConn as setSize does. It is 0 if the system does not say.
-func terminalWidth(pty *os.File) (width int) {
+func terminalWidth(pty syscall.Conn) (width int) {
 	conn, err := pty.SyscallConn()
 	if err != nil {
 		return 0

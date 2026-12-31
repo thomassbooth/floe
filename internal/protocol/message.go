@@ -28,6 +28,11 @@ type Hello struct {
 	// Survey asks only what the server runs, whatever the client's build. An
 	// older server takes it for any other client.
 	Survey bool
+	// HandOver is the path of a floe of the release Release that the server is to have
+	// take its place, with all that it runs. If that works the connection just ends, and
+	// Welcome says why otherwise. An older server takes it for any other client.
+	HandOver string
+	Release  string
 }
 
 // Welcome answers Hello. Err is set when the server refuses the client and

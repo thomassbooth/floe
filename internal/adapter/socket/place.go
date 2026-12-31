@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -48,6 +49,16 @@ func (p Place) recordPath() (string, error) {
 	}
 	sum := sha256.Sum256([]byte(id))
 	return filepath.Join(p.State, "server-"+hex.EncodeToString(sum[:8])+".lock"), nil
+}
+
+// Dir is a directory for what has to stay in one place while this computer runs, in the
+// state directory and beside the lock there. It need not exist.
+func (p Place) Dir() (string, error) {
+	if p.State == "" {
+		return "", errors.New("there is no state directory")
+	}
+	record, err := p.recordPath()
+	return strings.TrimSuffix(record, ".lock"), err
 }
 
 func readRecord(path string) (record, error) {
@@ -243,7 +254,7 @@ func (p Place) write(f *os.File) error {
 	return nil
 }
 
-// removeOld removes the files from before this computer was restarted. Those that
+// removeOld removes the files, and what is in Dir, from before this computer was restarted. Those that
 // name another host are left, as locks may not work between computers.
 func removeOld(current, host string) {
 	files, _ := filepath.Glob(filepath.Join(filepath.Dir(current), "server-*.lock"))
@@ -255,6 +266,7 @@ func removeOld(current, host string) {
 			continue
 		}
 		if held, err := locked(path); err == nil && !held {
+			_ = os.RemoveAll(strings.TrimSuffix(path, ".lock"))
 			_ = os.Remove(path)
 		}
 	}

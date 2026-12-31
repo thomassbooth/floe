@@ -71,6 +71,9 @@ func TestMain(m *testing.M) {
 	if noted, _ := os.ReadFile(stops); len(noted) > 0 {
 		fmt.Fprintf(os.Stderr, "macOS stopped %d programs as they started, which their shells brought back\n", len(noted))
 	}
+	if n := deaf.Load(); n > 0 {
+		fmt.Fprintf(os.Stderr, "macOS never signalled %d programs for ctrl+c, so the tests did\n", n)
+	}
 	if err := checkNoServers(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		code = max(code, 1)
@@ -198,12 +201,31 @@ type options struct {
 // front. Each time is noted in stops. That comes too late for an stty with
 // more after it on its line, which the shell goes on to, so stty is never
 // stopped for it: see unstopped. Nor does it help cat, whose read then fails, so
-// cat starts only once it is in front.
+// cat starts only once it can read: see inFront.
 func shellProfile() string {
 	return "PS1='$ '\nPROMPT_COMMAND='case $(jobs) in *\"Stopped(SIGTT\"*) echo >> \"" + stops + "\"; fg > /dev/null ;; esac'\n" +
 		"stty() { ( " + unstopped + "; command stty \"$@\" ); }\n" +
-		"cat() { /bin/sh -c 'until case $(ps -o stat= -p $$) in *+*) ;; *) false ;; esac; do sleep 0.01; done; exec cat \"$@\"' cat \"$@\"; }\n"
+		"cat() { while perl -e '" + inFront + "' cat \"$@\"; set -- \"$?\" \"$@\"; [ \"$1\" = 99 ]; do shift; done; return \"$1\"; }\n"
 }
+
+// inFront is Perl that becomes the program it is given, or exits with 99 if macOS will
+// not let it read the terminal. On a busy Mac that is so for one in a hundred or two
+// that a shell puts in front, though all that can be asked says that they are, and it
+// stays so for as long as the process lives. Another one can read.
+const inFront = `
+use Fcntl; use Errno;
+if (-t STDIN) {
+	local $SIG{TTIN} = "IGNORE";
+	my $flags = fcntl(STDIN, F_GETFL, 0);
+	vec(my $typed = "", fileno(STDIN), 1) = 1;
+	if (!select($typed, undef, undef, 0)) {
+		fcntl(STDIN, F_SETFL, $flags | O_NONBLOCK);
+		my $refused = !defined sysread(STDIN, my $none, 1) && !$!{EAGAIN};
+		fcntl(STDIN, F_SETFL, $flags);
+		exit 99 if $refused;
+	}
+}
+exec @ARGV or exit 127;`
 
 // unstopped has a shell and what it starts set the terminal even while they
 // are not in front.

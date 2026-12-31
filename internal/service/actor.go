@@ -37,14 +37,21 @@ type request struct {
 // Run serves requests until the last session ends or ctx is cancelled. It is
 // the only goroutine that touches service state.
 func (s *Service) Run(ctx context.Context) error {
+	defer close(s.stopped)
 	defer s.refuseWaiting()
 	defer s.answers.stop()
 	defer s.replies.stop()
 	defer s.prompts.stop()
 	defer s.jobs.stop()
 	defer s.refuseOpening()
-	s.persist.restore()
-	s.jobs.restore(s.persist.loadJobs())
+	if s.from != nil {
+		if err := s.takeOver(*s.from); err != nil {
+			return err
+		}
+	} else {
+		s.persist.restore()
+		s.jobs.restore(s.persist.loadJobs())
+	}
 	for !s.lifecycle.done() {
 		select {
 		case <-ctx.Done():
@@ -65,6 +72,8 @@ func (s *Service) Run(ctx context.Context) error {
 			for _, req := range s.inbox.Drain() {
 				s.handle(req)
 			}
+		case req := <-s.handoversDue():
+			req.result <- s.handOver(req)
 		case exit := <-s.host.Exited():
 			s.paneExited(exit)
 		case <-s.host.Changed():

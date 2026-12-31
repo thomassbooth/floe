@@ -96,7 +96,7 @@ func TestTitleShowsTheRunningProgram(t *testing.T) {
 	tm.prefix("M")
 	tm.waitTitle("╭─ 1 sleep ")
 
-	tm.send("\x03") // ctrl+c ends it; the shell is back
+	tm.interrupt() // ctrl+c ends it; the shell is back
 	tm.waitFor(" 1 sh ")
 }
 

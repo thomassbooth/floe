@@ -78,6 +78,26 @@ func (g *Git) Ended() <-chan struct{} { return g.ended.Ready() }
 // TakeEnded implements service.Worktrees.
 func (g *Git) TakeEnded() []domain.TreeResult { return g.ended.Drain() }
 
+// Interrupt implements service.Worktrees. What was made for a request nobody hears of
+// goes, as it will be made again.
+func (g *Git) Interrupt() {
+	g.mu.Lock()
+	for _, stop := range g.stops {
+		stop()
+	}
+	g.mu.Unlock()
+	g.running.Wait()
+	for _, r := range g.ended.Drain() {
+		if r.Scratch != "" {
+			_ = removeAll(r.Scratch)
+		}
+	}
+	select {
+	case <-g.ended.Ready():
+	default:
+	}
+}
+
 // Close gives up all requests and waits until they have ended. The checkouts that it
 // made go too, as nothing of this run works in them any more.
 func (g *Git) Close() {

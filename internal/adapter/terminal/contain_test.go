@@ -103,7 +103,7 @@ func TestAPanicInOnePanesOutputEndsOnlyThatPane(t *testing.T) {
 	if _, err := p.pty.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
 		t.Errorf("writing to the failed pane's terminal: %v, want it closed", err)
 	}
-	if err := p.cmd.Process.Signal(syscall.Signal(0)); err == nil {
+	if err := syscall.Kill(p.pid, 0); err == nil {
 		t.Error("the failed pane's shell still runs")
 	}
 	select {
@@ -125,7 +125,7 @@ func TestAPanicBeforeAPanesProgramStartsIsReported(t *testing.T) {
 	logs := logged(t)
 	p := newPane(domain.Size{W: 20, H: 5}, "sh", "", domain.Program{}, func(domain.NoticeKind, string) {}, func() {})
 	go p.forwardInput()
-	err := p.run(func() *exec.Cmd { panic("no command") }, func() {}, func() {})
+	_, err := p.run(func() *exec.Cmd { panic("no command") }, func(int) {}, func() {})
 	if err == nil || !strings.Contains(err.Error(), "floe failed") {
 		t.Fatalf("run returned %v, want that floe failed", err)
 	}
@@ -139,10 +139,10 @@ func TestAPanicBeforeAPanesProgramStartsIsReported(t *testing.T) {
 	}
 }
 
-// brokenPane is a pane that any look at panics: it claims a program that was
-// never started.
+// brokenPane is a pane that any look at panics: it claims an agent, and has no
+// screen.
 func brokenPane() *pane {
-	return &pane{name: "broken", shell: true, cmd: &exec.Cmd{}}
+	return &pane{name: "broken", pid: -1, args: []string{"claude"}}
 }
 
 func TestAPanicLookingAtOnePaneDoesNotStopTheWatcher(t *testing.T) {
@@ -157,7 +157,7 @@ func TestAPanicLookingAtOnePaneDoesNotStopTheWatcher(t *testing.T) {
 
 	panes := map[domain.PaneID]*pane{1: brokenPane(), 2: good, 3: brokenPane()}
 	var told []domain.PaneNotice
-	w := newWatcher(func() map[domain.PaneID]*pane { return panes }, func(n []domain.PaneNotice) { told = append(told, n...) })
+	w := newWatcher(new(sync.RWMutex), func() map[domain.PaneID]*pane { return panes }, func(n []domain.PaneNotice) { told = append(told, n...) })
 	// The shell may not be in front yet the first time.
 	deadline := time.Now().Add(5 * time.Second)
 	for len(told) == 0 {

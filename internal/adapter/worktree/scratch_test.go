@@ -207,3 +207,25 @@ func TestWhatAnEarlierRunLeftIsRemoved(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestAnInterruptedCheckoutIsMadeAgain(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	g := NewGit(t.TempDir())
+	defer g.Close()
+	for range 5 {
+		g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir})
+		g.Interrupt()
+		if told := g.TakeEnded(); len(told) != 0 {
+			t.Fatalf("it told of %+v", told)
+		}
+	}
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir})
+	got := take(t, g)
+	if got.Err != "" || got.Head != base {
+		t.Fatalf("got %+v", got)
+	}
+	if out := run(t, got.Scratch, "status", "--porcelain"); out != "" {
+		t.Errorf("it is not clean: %q", out)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/check"
 	"github.com/thomassbooth/floe/internal/adapter/cli"
+	"github.com/thomassbooth/floe/internal/adapter/handover"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
@@ -28,15 +30,20 @@ import (
 // runs inside itself.
 const insideEnv = "FLOE"
 
-// binEnv holds the server's floe binary in every pane, so an agent's hooks
-// reach the server with a floe of the same build.
+// binEnv holds a path to the server's floe binary in every pane, so an agent's hooks
+// reach the server with a floe of the same build, also after an upgrade.
 const binEnv = "FLOE_BIN"
 
 func runServer(args []string) error {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
 	fd := flags.Int("ready-fd", -1, "descriptor to report readiness on")
+	canTake := flags.Int(canTakeFlag, -1, "descriptor of a state to say of whether it can be taken over")
+	handed := flags.Int(handedOverFlag, -1, "descriptor of the state to take over")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *canTake >= 0 {
+		return sayCanTakeOver(*canTake)
 	}
 	ready := func(string) {}
 	if *fd >= 0 {
@@ -57,7 +64,7 @@ func runServer(args []string) error {
 	log.SetPrefix(fmt.Sprintf("floe server %d: ", os.Getpid()))
 	logs := newServerLog(os.Stderr, maxLogHeld)
 	log.SetOutput(logs)
-	if err := serve(ready, logs); err != nil {
+	if err := serve(ready, logs, *handed); err != nil {
 		ready(err.Error())
 		log.Print(err)
 		logs.flush()
@@ -72,7 +79,8 @@ type toldError struct{ error }
 
 func (e toldError) Unwrap() error { return e.error }
 
-func serve(ready func(string), logs *serverLog) error {
+// serve takes over the state in the open file handed, unless that is negative.
+func serve(ready func(string), logs *serverLog, handed int) error {
 	// The server has no terminal; only SIGTERM, from kill-server, stops it.
 	// Catch and drop the others rather than ignore them: programs started
 	// in panes would inherit ignoring them, and Ctrl+C would not work.
@@ -84,9 +92,13 @@ func serve(ready func(string), logs *serverLog) error {
 		}
 	}()
 
-	at := defaultPlace()
-	path := at.Path
-	lock, err := at.Acquire()
+	var begun beginning
+	var err error
+	if handed >= 0 {
+		begun, err = takeOver(handed)
+	} else {
+		begun, err = beginAnew()
+	}
 	if errors.Is(err, socket.ErrRunning) {
 		ready(readyRunning)
 		return nil
@@ -94,16 +106,10 @@ func serve(ready func(string), logs *serverLog) error {
 	if err != nil {
 		return err
 	}
+	path, lock, listener := begun.path, begun.lock, begun.listener
 	defer lock.Release()
-	if lock.Unshared != nil {
-		log.Print("a floe started with another TMPDIR or FLOE_RUNTIME_DIR may not find this server: ", lock.Unshared)
-	}
 	// Before the lock goes, so that the log is whole once kill-server returns.
 	defer logs.flush()
-	listener, err := socket.Listen(path, lock)
-	if err != nil {
-		return err
-	}
 	defer os.Remove(path)
 
 	build, err := buildID()
@@ -124,7 +130,7 @@ func serve(ready func(string), logs *serverLog) error {
 	}
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
-		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + exe},
+		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + lastingPath(exe)},
 		PaneEnv: cli.PaneEnv,
 	})
 	defer host.Close()
@@ -136,17 +142,28 @@ func serve(ready func(string), logs *serverLog) error {
 	sessions, jobs := openStores()
 	trees := newTrees()
 	defer trees.Close()
-	svc := service.New(host, service.Options{
+	options := service.Options{
 		Title:     filepath.Base(shell),
-		Store:     sessions,
-		Jobs:      jobs,
 		Processes: processes,
 		Checks:    checks,
 		Worktrees: trees,
-	})
+	}
+	if sessions != nil {
+		options.Store, options.Jobs = sessions, jobs
+	}
+	if from := begun.from; from != nil {
+		options.From = &from.Handover
+		if sessions != nil {
+			sessions.Refuse(from.SessionsRefused)
+			jobs.Refuse(from.JobsRefused)
+		}
+	}
+	svc := service.New(host, options)
 
-	runCtx, stopRun := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	runCtx, stopRun := context.WithCancel(context.Background())
 	defer stopRun()
+	ends := listenForEnd(stopRun)
+	defer ends.ignore()
 	ran := make(chan error, 1)
 	go func() {
 		// Deferred for a panic, so that its trace follows what led to it.
@@ -157,6 +174,8 @@ func serve(ready func(string), logs *serverLog) error {
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
 	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, recordAs("server"), build, release(), machine)
+	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs, sessions: sessions, jobs: jobs}
+	srv.OnHandOver(giving.handOver)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, listener) }()
 
@@ -180,6 +199,32 @@ func serve(ready func(string), logs *serverLog) error {
 		return runErr
 	}
 	return serveErr
+}
+
+// beginning is what a server holds before it serves.
+type beginning struct {
+	path     string
+	lock     *socket.Lock
+	listener net.Listener
+	// from is what the server before it handed over, or nil.
+	from *handover.State
+}
+
+func beginAnew() (beginning, error) {
+	at := defaultPlace()
+	lock, err := at.Acquire()
+	if err != nil {
+		return beginning{}, err
+	}
+	if lock.Unshared != nil {
+		log.Print("a floe started with another TMPDIR or FLOE_RUNTIME_DIR may not find this server: ", lock.Unshared)
+	}
+	listener, err := socket.Listen(at.Path, lock)
+	if err != nil {
+		lock.Release()
+		return beginning{}, err
+	}
+	return beginning{path: at.Path, lock: lock, listener: listener}, nil
 }
 
 // followConfig keeps the server to what floe.conf says of it, until the function
@@ -215,7 +260,7 @@ func followConfig(host *terminal.Host) (stop func()) {
 
 // openStores returns nil without a place for the files: sessions and jobs are
 // then not kept between runs.
-func openStores() (service.SessionStore, service.JobStore) {
+func openStores() (*store.File, *store.Jobs) {
 	path, err := store.DefaultPath()
 	if err != nil {
 		log.Print("sessions will not be saved: ", err)

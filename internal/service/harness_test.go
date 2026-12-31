@@ -55,6 +55,9 @@ type fakeHost struct {
 	agentDirs map[domain.PaneID]string
 	// resumed are the conversations given to Resume.
 	resumed map[domain.PaneID]domain.Conversation
+	// stuck is why HandOver fails, and held is set from when it worked until TakeBack.
+	stuck error
+	held  bool
 }
 
 func newFakeHost() *fakeHost {
@@ -99,6 +102,35 @@ func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like do
 	h.spawnDirs[id] = dir
 	h.programs[id] = prog
 	h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})
+}
+
+// HandOver gives each pane's size as its state.
+func (h *fakeHost) HandOver() ([]domain.HeldPane, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stuck != nil {
+		return nil, h.stuck
+	}
+	h.held = true
+	var out []domain.HeldPane
+	for id, size := range h.sizes {
+		out = append(out, domain.HeldPane{ID: id, State: fmt.Appendf(nil, "%dx%d", size.W, size.H), Terminal: int(id) + 10})
+	}
+	return out, nil
+}
+
+func (h *fakeHost) TakeBack() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.held = false
+}
+
+func (h *fakeHost) Adopt(p domain.HeldPane) (size domain.Size) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, _ = fmt.Sscanf(string(p.State), "%dx%d", &size.W, &size.H)
+	h.sizes[p.ID] = size
+	return size
 }
 
 func (h *fakeHost) failing(program string) {

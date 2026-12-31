@@ -14,9 +14,11 @@ const readsLinesWait = 2 * time.Second
 // knows how to for its kind. Typed into the shell, it finds the agent as the user
 // does, aliases included, and leaves the shell when the agent exits.
 func (h *Host) Resume(id domain.PaneID, c domain.Conversation) {
+	defer h.use()()
 	line, known := agentscreen.ResumeCommand(c)
 	p, alive := h.pane(id)
 	if known && alive {
+		p.resuming.Store(true)
 		go p.typeFirst(line)
 	}
 }
@@ -25,6 +27,7 @@ func (h *Host) Resume(id domain.PaneID, c domain.Conversation) {
 // would show it twice if it came before. It leaves a shell alone that someone
 // has typed into by then.
 func (p *pane) typeFirst(line string) {
+	defer p.resuming.Store(false)
 	select {
 	case <-p.readsLines:
 	case <-time.After(readsLinesWait):

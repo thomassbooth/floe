@@ -91,11 +91,18 @@ type (
 
 // Load reads the saved sessions. A missing file means none were saved.
 func (f *File) Load() ([]domain.SavedSession, error) {
-	var d fileData
-	if found, err := f.load(func(raw []byte) (err error) {
-		d, err = parse(raw)
+	var out []domain.SavedSession
+	_, err := f.load(func(raw []byte) (err error) {
+		out, err = DecodeSessions(raw)
 		return err
-	}); !found {
+	})
+	return out, err
+}
+
+// DecodeSessions reads what EncodeSessions, or Save, wrote.
+func DecodeSessions(raw []byte) ([]domain.SavedSession, error) {
+	d, err := parse(raw)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]domain.SavedSession, len(d.Sessions))
@@ -139,9 +146,15 @@ func parse(raw []byte) (fileData, error) {
 
 // Save replaces the saved sessions.
 func (f *File) Save(sessions []domain.SavedSession) error {
-	if err := f.refusal(); err != nil {
-		return err
-	}
+	return f.save(toFileData(sessions))
+}
+
+// EncodeSessions returns what Save would write.
+func EncodeSessions(sessions []domain.SavedSession) ([]byte, error) {
+	return json.Marshal(toFileData(sessions))
+}
+
+func toFileData(sessions []domain.SavedSession) fileData {
 	d := fileData{Version: version, Sessions: make([]fileSession, len(sessions))}
 	for i, s := range sessions {
 		d.Sessions[i] = fileSession{Name: s.Name, Area: toFileRect(s.Area), Page: int(s.Page), JobPages: s.JobPages, Windows: []fileWindow{}}
@@ -168,7 +181,7 @@ func (f *File) Save(sessions []domain.SavedSession) error {
 			d.Sessions[i].Windows = append(d.Sessions[i].Windows, fw)
 		}
 	}
-	return f.save(d)
+	return d
 }
 
 func (r fileRect) domain() domain.Rect {

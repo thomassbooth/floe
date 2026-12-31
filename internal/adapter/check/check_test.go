@@ -148,6 +148,14 @@ func TestACheckIsEndedWithAllThatItStarted(t *testing.T) {
 	for name, end := range map[string]func(*Runner){
 		"stopped": func(r *Runner) { r.Stop(1); r.wait(t) },
 		"closed":  func(r *Runner) { r.Close() },
+		"interrupted": func(r *Runner) {
+			r.Interrupt()
+			if ends := r.TakeEnded(); len(ends) != 0 {
+				t.Errorf("it told of %+v", ends)
+			}
+			r.Start(domain.Check{ID: 1, Command: "true"}, nil) // the same again
+			r.wait(t)
+		},
 	} {
 		r := runner(t, time.Minute)
 		pids := hung(t, r)

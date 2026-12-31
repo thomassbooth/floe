@@ -74,7 +74,7 @@ func processArgs(pid int) (agentscreen.Program, bool) {
 
 // readLineState asks at the program's end of the terminal, as floe's tells only of
 // what the program printed.
-func readLineState(pty *os.File) (s lineState, ok bool) {
+func readLineState(pty *tty) (s lineState, ok bool) {
 	conn, err := pty.SyscallConn()
 	if err != nil {
 		return lineState{}, false

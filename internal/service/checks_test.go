@@ -16,7 +16,9 @@ type fakeChecks struct {
 	started []domain.Check
 	envs    [][]string
 	stopped []domain.CheckID
-	ends    *queue.Unbounded[domain.CheckEnd]
+	// interrupted counts the calls of Interrupt.
+	interrupted int
+	ends        *queue.Unbounded[domain.CheckEnd]
 }
 
 func newFakeChecks() *fakeChecks { return &fakeChecks{ends: queue.New[domain.CheckEnd]()} }
@@ -31,6 +33,13 @@ func (f *fakeChecks) Stop(id domain.CheckID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stopped = append(f.stopped, id)
+}
+
+func (f *fakeChecks) Interrupt() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.interrupted++
+	f.ends.Drain()
 }
 
 func (f *fakeChecks) Ended() <-chan struct{}       { return f.ends.Ready() }

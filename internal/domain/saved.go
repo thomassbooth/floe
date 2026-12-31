@@ -39,7 +39,7 @@ type SavedWindow struct {
 	Pinned    bool
 	Name      string
 	// Pane lets the caller look up details such as the directory. It means
-	// nothing after a restart.
+	// nothing after a restart, but does in a Handover.
 	Pane PaneID
 	// Dir is where the restored window's shell starts.
 	Dir string
@@ -128,6 +128,10 @@ func (s *Session) save() SavedSession {
 // RestoreSession brings back a saved session with a new pane, titled title,
 // per window. The caller still has to start the panes.
 func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, error) {
+	return s.restoreSession(saved, title, func(SavedWindow) PaneID { return s.NewPaneID() })
+}
+
+func (s *Server) restoreSession(saved SavedSession, title string, pane func(SavedWindow) PaneID) (*Session, error) {
 	sess, err := s.CreateSession(saved.Name)
 	if err != nil {
 		return nil, fmt.Errorf("restore session: %w", err)
@@ -140,7 +144,7 @@ func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, err
 			return nil, fmt.Errorf("restore session %q: bad window number %d", saved.Name, sw.ID)
 		}
 		sess.lastWindow = sw.ID - 1
-		w := sess.add(title, s.NewPaneID(), max(sw.Page, 1), fit(sw.Frame, sess.area))
+		w := sess.add(title, pane(sw), max(sw.Page, 1), fit(sw.Frame, sess.area))
 		sess.windows[w.ID].Pinned = sw.Pinned
 		sess.windows[w.ID].Name = sw.Name
 		if savedAs(sw.Spot, sw.Frame, sess.area) {

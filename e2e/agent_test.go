@@ -434,7 +434,7 @@ func TestAgentHookReportsQuietly(t *testing.T) {
 	if r := tm.floe(notification, "agent", "report", "--hook", "--kind", "claude"); r.code != 0 || r.stdout+r.stderr != "" {
 		t.Fatalf("outside floe: %+v", r)
 	}
-	tm.send("\x03")
+	tm.interrupt()
 	tm.waitPrompts(1)
 	tm.typeLine("FLOE=/nonexistent " + binary + " agent report --hook < " + input + "; echo gone=$?")
 	tm.waitFor("gone=0")

@@ -127,6 +127,30 @@ func TestSaveRefusesToReplaceAFileThatCouldNotBeRead(t *testing.T) {
 	}
 }
 
+// The file can be read by then, as one can that only its copy failed for.
+func TestTheNextServerRefusesToReplaceTheFileToo(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	write(t, path, "precious")
+	before, after := New(path), New(path)
+	before.refused = errors.New("disk full")
+	after.Refuse(before.Refused())
+	if err := after.Save(nil); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("saving over it: %v", err)
+	}
+	requireContents(t, path, "precious")
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if why := before.Refused(); why != "" {
+		t.Errorf("without the file it still refuses: %s", why)
+	}
+	if err := after.Save(nil); err != nil {
+		t.Errorf("without the file: %v", err)
+	}
+}
+
 func TestBackupLeavesTheFileInPlace(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sessions.json")
 	good := `{"version": 1, "sessions": []}`

@@ -60,7 +60,7 @@ func (p *pane) savedFields() *savedPane {
 		CursorColor: savedUnless(p.emu.CursorColor(), fresh.CursorColor()),
 		Printed:     p.printed,
 		Unfinished:  p.repeater.unfinished, Last: p.repeater.last,
-		Unsent: slices.Concat(p.input.Drain()...),
+		Unsent: append(p.unwritten, slices.Concat(p.input.Drain()...)...),
 		Name:   p.name, Args: p.args, StartDir: p.startDir,
 		Title: p.oscTitle, TitledBy: p.titledBy, Dir: p.oscDir,
 		Token: p.token, ResumePID: p.resume.pid, ResumeArgv: p.resume.argv,
@@ -69,10 +69,7 @@ func (p *pane) savedFields() *savedPane {
 			EnteredAt: p.lines.enteredAt, Raw: p.lines.raw, Pastes: p.lines.pastes, Taken: p.lines.taken,
 			Workers: p.lines.workers, Idle: p.lines.idle, IdleSince: p.lines.idleSince,
 		},
-		Seq: p.seq,
-	}
-	if p.cmd != nil {
-		s.PID = p.cmd.Process.Pid
+		Seq: p.seq, PID: p.pid,
 	}
 	select {
 	case <-p.readsLines:

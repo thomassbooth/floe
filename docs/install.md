@@ -54,7 +54,17 @@ as WezTerm, Ghostty, kitty, iTerm2 or Alacritty.
 
 The server runs on in the background when you close floe, so after an upgrade
 the old one is still there. A server only talks to clients of exactly the same
-release, on whatever platform, so the next `floe` replaces it:
+release, on whatever platform, so the next `floe` has the new release take its
+place. Everything in your windows runs on: shells with their variables, editors,
+long commands and coding agents, with their screens and history. For a moment
+nothing moves, and then you are back where you were.
+
+- Other terminals that show a session are let go of. Run `floe` there again.
+- Commands that wait, such as `floe job wait`, end with an error. Run them again.
+- [Checks](jobs.md) that floe runs for a job begin again.
+
+If the new release cannot take over, the old one goes on, and `server.log` in
+[the state directory](configuration.md#files) says why. floe then has to restart it:
 
 - With nothing but idle shells in its windows, it does so at once. Your windows
   and layouts come back, with fresh shells.

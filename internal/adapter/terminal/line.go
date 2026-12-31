@@ -58,7 +58,7 @@ func (p *pane) entered() {
 	first := p.lines.enteredAt.IsZero()
 	p.lines.enteredAt, p.lines.idleSince = time.Now(), time.Time{}
 	if first && p.pty != nil {
-		p.lines.workers, _, _ = shellProcesses(p.cmd.Process.Pid)
+		p.lines.workers, _, _ = shellProcesses(p.pid)
 	}
 	if !p.shellAlone() {
 		return
@@ -85,7 +85,7 @@ func (p *pane) shellAlone() bool {
 	if !p.shell || !p.shellInFront() {
 		return false
 	}
-	group, _, ok := shellProcesses(p.cmd.Process.Pid)
+	group, _, ok := shellProcesses(p.pid)
 	return ok && !p.hasCommand(group)
 }
 
@@ -99,7 +99,7 @@ func (p *pane) hasCommand(group []int) bool {
 	}
 	// bash also keeps in its group what it goes on beside, for as long as that
 	// lasts: the tee of exec > >(tee log).
-	shell := p.cmd.Process.Pid
+	shell := p.pid
 	name, _ := processName(shell)
 	return name != "bash" || waitsForChild(shell, group)
 }
@@ -110,7 +110,7 @@ func (p *pane) shellInFront() bool {
 		return false
 	}
 	pgid, ok := foreground(p.pty)
-	return ok && pgid == p.cmd.Process.Pid
+	return ok && pgid == p.pid
 }
 
 // typeLine types a line and enter, unless readsLine says no.
@@ -143,7 +143,7 @@ func (p *pane) readsLine() bool {
 	}
 	// These are several questions, and all of the answers hold at once only if the
 	// shell did not run in between.
-	pid := p.cmd.Process.Pid
+	pid := p.pid
 	before, asleep := sleeping(pid)
 	if !asleep {
 		return false

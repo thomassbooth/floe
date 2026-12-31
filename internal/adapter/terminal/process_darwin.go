@@ -68,7 +68,7 @@ const fionread = 0x4004667f
 
 // readLineState asks at floe's end of the terminal, which on macOS answers for
 // the program's, but for what is on its way to floe.
-func readLineState(pty *os.File) (s lineState, ok bool) {
+func readLineState(pty *tty) (s lineState, ok bool) {
 	conn, err := pty.SyscallConn()
 	if err != nil {
 		return lineState{}, false
