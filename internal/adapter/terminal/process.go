@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"os"
+	"os/exec"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 
@@ -87,6 +89,24 @@ func envValue(env []string, name string) string {
 func inGroup(pid, pgid int) bool {
 	got, err := unix.Getpgid(pid)
 	return err == nil && got == pgid
+}
+
+// startInTerminal starts a program in a new terminal of that size, which it
+// controls in a session of its own, and returns floe's end of the terminal.
+func startInTerminal(cmd *exec.Cmd, size domain.Size) (*os.File, error) {
+	ours, theirs, err := openTerminal()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = theirs.Close() }()
+	setSize(ours, size)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = theirs, theirs, theirs
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err := cmd.Start(); err != nil {
+		_ = ours.Close()
+		return nil, err
+	}
+	return ours, nil
 }
 
 // setSize tells a pane's terminal its size, which the program in it then

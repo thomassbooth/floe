@@ -90,7 +90,8 @@ func TestHostKillBeforeTheShellStarts(t *testing.T) {
 }
 
 func newTestHost(t *testing.T) *Host {
-	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"PS1=$ ", "ENV="}})
+	// The server gives every pane this TERM, and clear prints nothing without one.
+	h := NewHost(Options{Shell: "/bin/sh", Env: []string{"TERM=xterm-256color", "PS1=$ ", "ENV="}})
 	t.Cleanup(h.Close)
 	return h
 }

@@ -101,8 +101,13 @@ func TestOnlyTheEndOfLongOutputIsKept(t *testing.T) {
 // group, and returns both processes.
 func hung(t *testing.T, r *Runner) []int {
 	t.Helper()
-	file := filepath.Join(t.TempDir(), "pids")
-	r.Start(domain.Check{ID: 1, Command: `trap '' TERM; echo begun; set -m; sleep 600 & echo $$ $! > ` + file + `.new; mv ` + file + `.new ` + file + `; wait; sleep 600`}, nil)
+	file, script := filepath.Join(t.TempDir(), "pids"), filepath.Join(t.TempDir(), "script")
+	// Unlike bash, dash gives no child a group of its own without a terminal.
+	const hang = `trap '' TERM; echo begun; set -m; sleep 600 & echo $$ $! > "$1.new"; mv "$1.new" "$1"; wait; sleep 600`
+	if err := os.WriteFile(script, []byte(hang), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.Start(domain.Check{ID: 1, Command: "exec bash " + script + " " + file}, nil)
 	return pidsIn(t, file)
 }
 

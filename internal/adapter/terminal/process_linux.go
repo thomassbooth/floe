@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strconv"
@@ -10,6 +11,37 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
 )
+
+// openTerminal returns floe's end of a new terminal and the program's.
+//
+// It is not creack/pty's Open, which hands the kernel the address of a variable
+// on the stack as a number. If Go moves the stack in that moment, the kernel
+// writes the terminal's number over whatever is there by then, which can crash
+// floe, and the program gets terminal 0, which is somebody else's.
+func openTerminal() (ours, theirs *os.File, err error) {
+	ours, err = os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = ours.Close()
+		}
+	}()
+	fd := int(ours.Fd())
+	number, err := unix.IoctlGetUint32(fd, unix.TIOCGPTN)
+	if err != nil {
+		return nil, nil, fmt.Errorf("get the terminal's number: %w", err)
+	}
+	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
+		return nil, nil, fmt.Errorf("unlock the terminal: %w", err)
+	}
+	theirs, err = os.OpenFile("/dev/pts/"+strconv.FormatUint(uint64(number), 10), os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ours, theirs, nil
+}
 
 func processName(pid int) (string, bool) {
 	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")

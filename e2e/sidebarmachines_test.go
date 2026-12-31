@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -30,6 +31,21 @@ func (tm *term) hosts(target string, pane int, name, state, message string) {
 	tm.t.Helper()
 	tm.mustFloe("run", "-t", target, standIn)
 	tm.mustFloe("wait-output", "-t", target, "--regex", "up-2", "--timeout", patienceFlag)
+	// A look at the window from before that may still be on its way, and would undo
+	// the report. The title comes with a later one.
+	type window struct{ Target, Label string }
+	for deadline := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
+		var windows []window
+		if err := json.Unmarshal([]byte(tm.mustFloe("agent", "list", "--all", "--json")), &windows); err != nil {
+			tm.t.Fatal(err)
+		}
+		if slices.Contains(windows, window{target, "cat"}) {
+			break
+		}
+		if time.Now().After(deadline) {
+			tm.t.Fatalf("floe never saw the program in %s: %v", target, windows)
+		}
+	}
 	tm.mustFloe("rename-window", "-t", target, name)
 	tm.reports(pane, state, message)
 }
