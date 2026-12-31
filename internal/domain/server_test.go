@@ -225,6 +225,22 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	}
 }
 
+func TestARestoredSessionHasFocusWhereTheFileSays(t *testing.T) {
+	for _, focused := range []WindowID{1, 2, 3} {
+		saved := SavedSession{Name: "work", Area: screen}
+		for id := WindowID(1); id <= 3; id++ {
+			saved.Windows = append(saved.Windows, SavedWindow{ID: id, Page: 1, Frame: screen, Focused: id == focused})
+		}
+		sess, err := NewServer().RestoreSession(saved, "sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w, ok := sess.Focused(); !ok || w.ID != focused {
+			t.Errorf("window %d has focus, want %d", w.ID, focused)
+		}
+	}
+}
+
 func TestRestoredWindowsScaleAsIfTheServerHadNotStopped(t *testing.T) {
 	for _, small := range []Rect{{W: 80}, {W: 5, H: 2}, {W: 33, H: 7}} {
 		s := NewServer()

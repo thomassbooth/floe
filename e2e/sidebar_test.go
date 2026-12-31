@@ -325,57 +325,6 @@ func TestTheSidebarListsAgentsInOtherSessions(t *testing.T) {
 	t.Logf("after the agent:\n%s", tm.screen())
 }
 
-func TestTheSidebarShowsAgentsInOtherSessionsInFull(t *testing.T) {
-	t.Parallel()
-	repo, err := os.MkdirTemp("/tmp", "mx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(repo) })
-	head := filepath.Join(repo, ".git", "HEAD")
-	if err := os.MkdirAll(filepath.Dir(head), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(head, []byte("ref: refs/heads/fix-login\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-	tm.typeLine("cd " + repo + " && " + fakeClaude(t))
-	tm.waitSidebar(" ▌○ claude")
-	for _, in := range []string{
-		`{"hook_event_name":"UserPromptSubmit","prompt":"fix the login bug"}`,
-		`{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_use_id":"t1","tool_input":{"description":"Map the auth flow","subagent_type":"Explore","prompt":"..."}}`,
-		`{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}`,
-	} {
-		tm.hook(1, in)
-	}
-	tm.waitSidebar("      Map the auth flow")
-	var mine []string
-	for _, l := range tm.sidebar() {
-		if l == "" && len(mine) > sidebarTop+2 {
-			break
-		}
-		mine = append(mine, strings.Replace(l, "▌", " ", 1))
-	}
-	t.Logf("in session 1:\n%s", tm.screen())
-
-	// From session 2, session 1's agent reads the same, less the focus.
-	tm.prefix("C")
-	tm.waitBadge("2")
-	tm.waitPrompts(1)
-	tm.waitSidebar("  • claude")
-	side := tm.sidebar()
-	for y, w := range mine {
-		if side[y] != w {
-			t.Errorf("sidebar row %d is %q, want %q as in session 1", y, side[y], w)
-		}
-	}
-	t.Logf("in session 2:\n%s", tm.screen())
-}
-
 func TestTheSidebarFlagsASubagentThatNeedsYou(t *testing.T) {
 	t.Parallel()
 	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})

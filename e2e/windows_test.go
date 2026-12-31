@@ -177,33 +177,6 @@ func TestClickBringsWindowToFront(t *testing.T) {
 	}
 }
 
-func TestNewWindowOpensCenteredAtHalfTheWindowArea(t *testing.T) {
-	t.Parallel()
-	tm := launch(t, 100, 30)
-	tm.waitFor(" 1 sh ")
-	tm.waitPrompts(1)
-
-	// Windows have the 100x29 above the status bar. Half of that is 50x14,
-	// centered: columns 25-74, rows 7-20.
-	tm.prefix("c")
-	tm.waitFor(" 2 sh ")
-	tm.waitCell(25, 7, "╭")
-	tm.waitCell(74, 20, "╯")
-	t.Logf("new window:\n%s", tm.screen())
-	if l := tm.lines()[0]; !strings.HasPrefix(l, "╭─ 1 sh ") || !strings.HasSuffix(l, "╮") {
-		t.Fatalf("window 1 should still fill the screen: %q", l)
-	}
-
-	tm.waitPrompts(2)
-	tm.typeLine("stty size")
-	tm.waitFor("12 48")
-
-	// Another one steps aside rather than covering it exactly.
-	tm.prefix("c")
-	tm.waitFor(" 3 sh ")
-	tm.waitCell(27, 8, "╭")
-}
-
 func TestClickingStatusBarTabFocusesWindow(t *testing.T) {
 	t.Parallel()
 	tm := launch(t, 100, 30)

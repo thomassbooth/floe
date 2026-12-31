@@ -190,6 +190,22 @@ func TestLinksToAnotherMachineStayThere(t *testing.T) {
 	}
 }
 
+// Opening a file can run it, and the text of a link need not say where it goes.
+func TestAFileLinkIsCopiedAndNeverOpened(t *testing.T) {
+	t.Parallel()
+	c := newClient(t)
+	opened := ""
+	c.m.openLink = func(url string) error { opened = url; return nil }
+	for _, url := range []string{"file:///tmp/run.command", "FILE:///tmp/run.command"} {
+		if cmd := c.m.followLink(domain.Link{URL: url}); cmd != nil {
+			cmd()
+		}
+		if opened != "" || c.m.info != "copied link "+url {
+			t.Errorf("%s: opened %q and said %q", url, opened, c.m.info)
+		}
+	}
+}
+
 func TestANotificationNamesTheMachine(t *testing.T) {
 	t.Parallel()
 	w := agentIn(1, "work", 2, 2, domain.Agent{Kind: "claude", State: domain.AgentBlocked})

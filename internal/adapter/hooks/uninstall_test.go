@@ -139,3 +139,25 @@ func TestUpdatingHooksKeepsTheFileFromBeforeThem(t *testing.T) {
 		})
 	}
 }
+
+// Such a backup says nothing of what the user had before floe came.
+func TestABackupWithFloesHooksIsNotTheFileFromBeforeThem(t *testing.T) {
+	t.Parallel()
+	for _, h := range jsonHarnesses(t) {
+		t.Run(h.Name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "settings.json")
+			writeSettings(t, path, `{"b":1}`)
+			first, err := h.Install(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeSettings(t, first.Backup, string(read(t, path)))
+			if _, err := h.Uninstall(path); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(t, path); hasOurs(got) || !strings.Contains(string(got), `"b"`) {
+				t.Errorf("uninstall left\n%s", got)
+			}
+		})
+	}
+}

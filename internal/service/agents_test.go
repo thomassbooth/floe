@@ -361,6 +361,19 @@ func TestAnAgentFinishingOnTheScreenOfABackgroundTerminalIsDone(t *testing.T) {
 	}
 }
 
+func TestWhoeverAttachesSeesTheAgentOnScreen(t *testing.T) {
+	t.Parallel()
+	h := start(t, newFakeHost())
+	away := h.open()
+	result(t, away.c.Request(domain.TerminalFocus{Focused: false}))
+	h.agentIs(1, domain.AgentWorking, "")
+	h.agentIs(1, domain.AgentIdle, "")
+	away.layoutUntil(func(s domain.Snapshot) bool { return view(t, s, 1).Agent.Done() })
+
+	h.open()
+	away.layoutUntil(func(s domain.Snapshot) bool { return !view(t, s, 1).Agent.Done() })
+}
+
 func TestATerminalGoingToTheBackgroundIsNotAskedToNotify(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())

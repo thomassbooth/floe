@@ -138,6 +138,8 @@ done
 	tm.waitPrompts(1)
 	tm.applyIn(dir, jobFile(t, strings.ReplaceAll(twoInOrder, "WORKER", "WORKER --name 'the worker'"), "WORKER", worker))
 	waitLines(t, log, `[floe] Your task "api"`)
+	// Until then it has done nothing that the next one could find.
+	waitLines(t, filepath.Join(dir, "begun"), "half")
 	waitSaved(t, o.state, 3)
 	waitLines(t, filepath.Join(o.state, "floe", "jobs.json"), `"state": "working"`)
 	tm.killOutright(o.runtime)

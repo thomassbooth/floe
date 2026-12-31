@@ -413,14 +413,20 @@ func TestSwitcherCountsEachSessionsAgents(t *testing.T) {
 	c.m.agents = []domain.WindowInfo{agentIn(2, "play", 1, 5, blocked), agentIn(2, "play", 2, 6, working)}
 	c.m.runAction(input.ActionSessionSwitcher)
 	scr := c.screen()
-	var play string
+	var work, play string
 	for y := range c.m.height {
-		if strings.Contains(row(scr, y), " play ") {
-			play = row(scr, y)
+		switch r := row(scr, y); {
+		case strings.Contains(r, " work ") && strings.Contains(r, "2 windows"):
+			work = r
+		case strings.Contains(r, " play "):
+			play = r
 		}
 	}
 	if !strings.Contains(play, "1 window   ? 1  • 1") {
 		t.Fatalf("the session's row should count its agents: %q", play)
+	}
+	if work == "" || strings.ContainsAny(work, "?•") {
+		t.Errorf("a session without agents counts those of another: %q", work)
 	}
 }
 

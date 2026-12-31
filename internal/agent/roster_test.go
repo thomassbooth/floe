@@ -315,6 +315,17 @@ func TestAFailureSaidAgainIsNoNews(t *testing.T) {
 	refuses(t, r, TurnFailed{turn("a", 1, 1), Failure{Kind: NeedsPerson + 1}}, ErrInvalid)
 }
 
+func TestAFailureIsOnlyThatOfItsTurn(t *testing.T) {
+	r := given(t, start("a"), TurnStarted{turn("a", 1, 1)}, TurnFailed{turn("a", 1, 1), Failure{Why: "overloaded", Kind: Passing}})
+	if got := get(t, r, "a").Execution.Turn.Failure; got.Why != "overloaded" {
+		t.Fatalf("the turn that failed has %+v", got)
+	}
+	apply(t, r, TurnStarted{turn("a", 1, 2)})
+	if got := get(t, r, "a").Execution.Turn; got.State != Active || !got.Failure.Equal(Failure{}) {
+		t.Errorf("the next turn is %+v", got)
+	}
+}
+
 // Whoever feeds the roster can be wrong about a turn, or a subagent, having
 // ended. More of it goes on as something new.
 func TestWhatWasWronglyEndedGoesOnAnew(t *testing.T) {
