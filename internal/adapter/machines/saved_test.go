@@ -88,6 +88,11 @@ func TestMachinesThatWouldNotWorkAreRefused(t *testing.T) {
 func TestAFileFloeCannotReadIsLeftAlone(t *testing.T) {
 	for name, text := range map[string]string{
 		"broken":        `{"version": 1, "machines": [`,
+		"ends early":    `{"version": 1, "machines": [{"id":"1","name":"a","address":"x"}]}, {"id":"2","name":"b","address":"y"}]}`,
+		"misspelled":    `{"version": 1, "machine": [{"id":"1","name":"a","address":"x"}]}`,
+		"unknown field": `{"version": 1, "machines": [{"id":"1","name":"a","address":"x","port":22}]}`,
+		"two lists":     `{"version": 1, "machines": [{"id":"1","name":"a","address":"x"}], "machines": [{"id":"2","name":"b","address":"y"}]}`,
+		"two in one":    `{"version": 1, "machines": [{"id":"1","name":"a","address":"x", "id":"2","name":"b","address":"y"}]}`,
 		"newer":         `{"version": 2, "machines": [], "groups": ["a"]}`,
 		"no version":    `{"machines": []}`,
 		"same name":     `{"version": 1, "machines": [{"id":"1","name":"a","address":"x"},{"id":"2","name":"a","address":"y"}]}`,

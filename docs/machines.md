@@ -104,6 +104,10 @@ floe machine rename work office
 floe machine remove office
 ```
 
+The list is in `~/.config/floe/machines.json`, which you can edit too. If there is
+anything in it that floe cannot make sense of, floe says what, leaves the file as it is
+and saves no machines until that is put right.
+
 To show just one machine, without a list or saving anything:
 
 ```sh
