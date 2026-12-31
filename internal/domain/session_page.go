@@ -199,9 +199,11 @@ func (s *Session) settle() {
 }
 
 // focusFell has the window with focus on top, without the bell that it may have rung
-// before focus fell to it.
+// before focus fell to it. It counts as used last, or it would lose focus on a page
+// where another window had it since.
 func (s *Session) focusFell() {
 	if cur, ok := s.focused(); ok {
+		s.touch(cur)
 		s.stack.Raise(cur)
 		s.windows[cur].Bell = false
 	}
