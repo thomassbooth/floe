@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -38,11 +39,11 @@ func TestPropertyAPressedKeyIsTheOneOfItsName(t *testing.T) {
 			check(m.name+name, tea.Key{Code: code, Mod: m.mod})
 		}
 	}
-	// What a terminal sends without any of its extensions, as the client reads it. Alt
-	// with a capital is left out: TestFoundAKeyWithAltAndShiftIsNotTheOneBoundByItsName.
+	// What a terminal sends without any of its extensions, as the client reads it.
 	var d uv.EventDecoder
+	var layouts layoutFilter
 	read := func(sent string) tea.Key {
-		_, ev := d.Decode([]byte(sent))
+		_, ev := d.Decode(layouts.filter([]byte(sent)))
 		k, ok := ev.(uv.KeyPressEvent)
 		if !ok {
 			t.Fatalf("%q is %T", sent, ev)
@@ -51,7 +52,7 @@ func TestPropertyAPressedKeyIsTheOneOfItsName(t *testing.T) {
 	}
 	for r := '!'; r <= '~'; r++ {
 		check(string(r), read(string(r)))
-		if (r < 'A' || r > 'Z') && r != '[' && r != ']' {
+		if r != '[' && r != ']' {
 			check("alt+"+string(r), read("\x1b"+string(r)))
 		}
 		if r >= 'a' && r <= 'z' && r != 'i' && r != 'm' {
@@ -60,4 +61,59 @@ func TestPropertyAPressedKeyIsTheOneOfItsName(t *testing.T) {
 	}
 	check("space", read(" "))
 	check("é", read("é"))
+	check("alt+É", read("\x1bÉ"))
+
+	// With modifyOtherKeys, and with kitty's keyboard protocol on several keyboards.
+	if !New(&fakeBackend{}, Options{}).View().KeyboardEnhancements.ReportAlternateKeys {
+		t.Error("floe does not ask the terminal what shift makes of a key")
+	}
+	const base, typed = "`1234567890-=[]\\;',./abcdefghijklmnopqrstuvwxyz", "~!@#$%^&*()_+{}|:\"<>?ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	for i, r := range typed {
+		check("alt+"+string(r), read(fmt.Sprintf("\x1b[27;4;%d~", r)))
+		check("alt+"+string(r), read(fmt.Sprintf("\x1b[%d:%d;4u", base[i], r)))
+		check("super+"+string(r), read(fmt.Sprintf("\x1b[%d:%d;10u", base[i], r)))
+		check("alt+"+string(base[i]), read(fmt.Sprintf("\x1b[%d;3u", base[i])))
+	}
+	check("alt+X", read("\x1b[120;4u"))
+	check("alt+.", read("\x1b[59:46:44;4u"))      // French
+	check("alt+1", read("\x1b[38:49:49;4u"))      // French
+	check("alt+?", read("\x1b[223:63:45;4u"))     // German
+	check("alt+Ф", read("\x1b[1092:1060:97;4u"))  // Russian
+	check("alt+ф", read("\x1b[1092::97;3u"))      // Russian
+	check("ctrl+shift+x", read("\x1b[120:88;6u")) // still by the key without shift
+}
+
+// Only the third code of a key is left out, and nothing of what is pasted or typed.
+func TestOnlyTheKeyOfAUSKeyboardIsLeftOut(t *testing.T) {
+	t.Parallel()
+	for sent, want := range map[string]string{
+		"a\x1b[59:46:44;4ub":      "a\x1b[59:46;4ub",
+		"\x1b[1092::97;5:1u":      "\x1b[1092:;5:1u",
+		"\x1b[97;3:2:1u":          "\x1b[97;3:2:1u",
+		"\x1b[1;2A\x1b[<0;10;20M": "\x1b[1;2A\x1b[<0;10;20M",
+		"\x1b[10:20:30]":          "\x1b[10:20:30]",
+		"1:2:3\x1b1:2:3é":         "1:2:3\x1b1:2:3é",
+	} {
+		var f layoutFilter
+		if got := string(f.filter([]byte(sent))); got != want {
+			t.Errorf("%q is read as %q, want %q", sent, got, want)
+		}
+		// Typed one after another, escape and what follows are keys of their own.
+		var typed string
+		for i := range len(sent) {
+			typed += string(f.filter([]byte{sent[i]}))
+		}
+		if typed != sent {
+			t.Errorf("%q typed is read as %q", sent, typed)
+		}
+	}
+
+	const key, start, pasted = "\x1b[59:46:44;4u", "\x1b[200~", "\x1b[59:46:44;4u\x1b[20\x1b[201~"
+	for cut := range len(pasted) + 1 {
+		var f layoutFilter
+		got := string(f.filter([]byte(start+pasted[:cut]))) + string(f.filter([]byte(pasted[cut:]+key)))
+		if want := start + pasted + "\x1b[59:46;4u"; got != want {
+			t.Errorf("a paste cut at %d is read as %q, want %q", cut, got, want)
+		}
+	}
 }

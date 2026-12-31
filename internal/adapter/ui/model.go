@@ -605,6 +605,8 @@ func (m Model) View() tea.View {
 	// Lets an agent notify the desktop even about the window on screen
 	// while the terminal is in the background.
 	v.ReportFocus = true
+	// Has a terminal with kitty's keyboard protocol say that alt+shift+1 is alt+!.
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	v.Cursor = m.cursor
 	return v
 }
