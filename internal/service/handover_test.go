@@ -230,12 +230,13 @@ func TestTheNextServerShowsEveryAgentAsItWas(t *testing.T) {
 func TestAnAgentThatEndedItsTurnDuringAnUpgradeComesToRest(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
-	h.open()
+	viewer := h.open()
 	h.host.setBusy(1, true)
 	h.works(1)
 	h.agents[1].says(observed.TurnEnded{How: agent.Completed}) // as it always tells
 	h.works(1)
 	h.seeAgent(1, domain.AgentWorking, true)
+	viewer.stateAfter(h, 1, "seen")
 	next, c := h.next(Options{})
 	next.seeAgent(1, domain.AgentIdle, false)
 	eventually(t, func() bool { next.pass(c, time.Second); return c.agentIn(1).State == domain.AgentIdle })
