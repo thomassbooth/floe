@@ -18,7 +18,6 @@ import (
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/creack/pty"
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
@@ -223,7 +222,7 @@ func (p *pane) start(cmd *exec.Cmd) (started bool, err error) {
 		return false, nil
 	}
 	size := domain.Size{W: p.emu.Width(), H: p.emu.Height()}
-	f, err := redriven(func() (*os.File, error) { return pty.StartWithSize(cmd, winsize(size)) })
+	f, err := redriven(func() (*os.File, error) { return startInTerminal(cmd, size) })
 	if err != nil {
 		return false, fmt.Errorf("start %s: %w", cmd.Path, err)
 	}
@@ -687,8 +686,4 @@ func clipboardText(data []byte) (string, bool) {
 		return "", false
 	}
 	return string(text), true
-}
-
-func winsize(s domain.Size) *pty.Winsize {
-	return &pty.Winsize{Cols: uint16(s.W), Rows: uint16(s.H)}
 }

@@ -515,7 +515,13 @@ func TestAFakeAgentThatWasStoppedGetsItsKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.waitFor("Stopped")
-	a.typeLine("fg")
+	// dash leaves the terminal raw, where enter ends no line, and takes all that is
+	// typed before the agent is back in front for its own.
+	a.send("fg\n")
+	a.waitUntil("the agent to be back in front", func(string) bool {
+		stat, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		return strings.Contains(string(stat), "+") && !strings.Contains(string(stat), "T")
+	})
 	a.send("2")
 	a.wantResult("c1: Blue")
 }

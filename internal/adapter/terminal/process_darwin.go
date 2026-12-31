@@ -8,10 +8,14 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
 )
+
+// openTerminal returns floe's end of a new terminal and the program's.
+func openTerminal() (ours, theirs *os.File, err error) { return pty.Open() }
 
 func processName(pid int) (string, bool) {
 	kp, err := unix.SysctlKinfoProc("kern.proc.pid", pid)

@@ -126,7 +126,7 @@ func TestAMachineIsAddedAndOpenedFromTheList(t *testing.T) {
 		t.Errorf("this machine's screen is on workbox:\n%s", s)
 	}
 	tm.typeLine("echo in-$XDG_STATE_HOME")
-	tm.waitFor("in-" + m.root[:40])
+	tm.waitFor("in-" + m.root[:min(40, len(m.root))])
 	t.Logf("open:\n%s", tm.screen())
 	raw, _ := os.ReadFile(filepath.Join(config, "floe", "machines.json"))
 	if !strings.Contains(string(raw), `"address": "me@workbox"`) {

@@ -53,7 +53,7 @@ func TestTheJobsTabShowsTheReceiptOfAJob(t *testing.T) {
 	text := c.text()
 	for _, want := range []string{
 		"Agents   Jobs", "Receipt of export", "by floe alone, from exit codes, what changed on disk and its own records",
-		`"endpoint": passed`, "says: GET /export returns the report as CSV", "before the work: failed with exit code 2, in 12.3s, at 2026-01-01 16:00, as it had to",
+		`"endpoint": passed`, "says: GET /export returns the report as CSV", "before the work: failed with exit code 2, in 12.3s, at " + sidebarNow.Local().Format("2006-01-02 15:04") + ", as it had to",
 		`"tests": failed with exit code 2`, "check: go test ./api/... -run 'TestExport|TestImport' -count=1 -race",
 		// The end of a line that someone made long has a mark, and cannot pass for a line of floe's.
 		"  check: sh -c 'true'\n", "… its last run: passed, in 1s\n",
@@ -121,7 +121,7 @@ func TestAReceiptWrapsAtSpacesAndScrollsInANarrowWindow(t *testing.T) {
 	lines := strings.Join(all, "\n")
 	spaced, joined := strings.ReplaceAll(lines, "\n… ", " "), strings.ReplaceAll(lines, "\n… ", "")
 	for _, want := range []string{
-		"check: go test ./api/... -run 'TestExport|TestImport' -count=1 -race", "before the work: failed with exit code 2, in 12.3s, at 2026-01-01 16:00, as it had to",
+		"check: go test ./api/... -run 'TestExport|TestImport' -count=1 -race", "before the work: failed with exit code 2, in 12.3s, at " + sidebarNow.Local().Format("2006-01-02 15:04") + ", as it had to",
 		`task "api": "server" asked, "lead" answered`, "floe job output export [CRITERION] [--before], or --task TASK",
 	} {
 		if !strings.Contains(spaced, want) {

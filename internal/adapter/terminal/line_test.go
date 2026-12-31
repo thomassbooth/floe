@@ -47,7 +47,7 @@ func startShell(t *testing.T, shell, startup string) (h *Host, dir string) {
 			t.Fatal(err)
 		}
 	}
-	h = NewHost(Options{Shell: shell, Env: []string{"HOME=" + dir, "ZDOTDIR=" + dir, "XDG_CONFIG_HOME=" + dir, "ENV="}})
+	h = NewHost(Options{Shell: shell, Env: []string{"TERM=xterm-256color", "HOME=" + dir, "ZDOTDIR=" + dir, "XDG_CONFIG_HOME=" + dir, "ENV="}})
 	t.Cleanup(func() {
 		// Shells write their history into dir as they exit.
 		h.Kill(1)

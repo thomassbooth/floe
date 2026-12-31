@@ -231,7 +231,7 @@ func TestRemoteShowsWindowsThatRunThere(t *testing.T) {
 		t.Errorf("status bar = %q", last)
 	}
 	tm.typeLine("echo in-$XDG_STATE_HOME; pwd")
-	tm.waitFor("in-" + m.root[:40]) // the rest can wrap
+	tm.waitFor("in-" + m.root[:min(40, len(m.root))]) // the rest can wrap
 	tm.prefix("|")
 	tm.waitPrompts(2)
 	tm.typeLine("cd / && echo there-$((40+2))")
@@ -457,8 +457,11 @@ func TestAMachineThatStopsAnsweringIsDisconnectedUntilItDoes(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine("i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo line-$i; done; while read l; do echo got-$l; done")
 	tm.waitFor("line-60")
-	m.report("working")
-	tm.waitFor("on workbox")
+	// floe drops a report once it first sees the shell at its prompt, which can be after it.
+	tm.waitUntil("the agent to show", func(s string) bool {
+		m.report("working")
+		return strings.Contains(s, "on workbox")
+	})
 	t.Logf("connected:\n%s", tm.screen())
 
 	m.signal(syscall.SIGSTOP)
