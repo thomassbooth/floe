@@ -159,8 +159,10 @@ func TestAgentsAndTheirJobGoOnOverAnUpgrade(t *testing.T) {
 	u := beforeUpgrade(t, func(tm *term) {
 		tm.leadsAsker(unechoedAgent(t), "input")
 		id = tm.toldQuestion()
-		tm.waitUntil("the leader to rest", func(string) bool {
-			return strings.Contains(tm.agentStatus("1:1"), "idle") || strings.Contains(tm.agentStatus("1:1"), "done")
+		// It rests after each line of what it is told, so only the last one counts.
+		tm.waitUntil("the leader to rest without an answer", func(string) bool {
+			return strings.Contains(tm.read("1:1"), "got: Answer what is settled") &&
+				strings.Contains(tm.agentStatus("1:1"), "idle") && strings.Contains(tm.mustFloe("task", "list"), "needs you")
 		})
 		agents, tasks = tm.mustFloe("agent", "list", "--json"), tm.mustFloe("task", "list", "--json")
 	})
