@@ -64,15 +64,29 @@ func (f *File) Load() ([]Entry, error) {
 		return nil, fmt.Errorf("read machines: %w", err)
 	}
 	name := filepath.Base(f.path)
-	var c contents
-	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&c); err != nil {
+	// The version comes first: a newer floe's file can have fields that this one does
+	// not know.
+	var is struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &is); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	if c.Version != fileVersion {
-		if c.Version > fileVersion {
+	if is.Version != fileVersion {
+		if is.Version > fileVersion {
 			return nil, fmt.Errorf("%s is from a newer floe; upgrade this one to use it", name)
 		}
 		return nil, fmt.Errorf("%s: it has no version that floe knows", name)
+	}
+	// Whatever is left unread would be lost when the file is saved.
+	if key := repeated(json.NewDecoder(bytes.NewReader(raw))); key != "" {
+		return nil, fmt.Errorf("%s: it has %q twice in one place", name, key)
+	}
+	var c contents
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	for i, e := range c.Machines {
 		if err := check(e, c.Machines[:i]); err != nil {
@@ -83,6 +97,32 @@ func (f *File) Load() ([]Entry, error) {
 		}
 	}
 	return c.Machines, nil
+}
+
+// repeated returns a key that the next value of d, which is valid JSON, has twice in one
+// object, or "". Decoding would keep only the last of the two.
+func repeated(d *json.Decoder) string {
+	open, _ := d.Token()
+	if _, nested := open.(json.Delim); !nested {
+		return ""
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		if open == json.Delim('{') {
+			token, _ := d.Token()
+			key, _ := token.(string)
+			// Decoding does not mind the case either.
+			if seen[strings.ToLower(key)] {
+				return key
+			}
+			seen[strings.ToLower(key)] = true
+		}
+		if key := repeated(d); key != "" {
+			return key
+		}
+	}
+	_, _ = d.Token() // the end of it
+	return ""
 }
 
 // Add saves a machine after the others.
