@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 )
@@ -64,9 +63,9 @@ func (a *App) startAgent(args []string) error {
 	if *helper && by == 0 {
 		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
 	}
-	trees := worktrees{from: where}
+	trees := worktrees{git: a.opts.Worktrees, from: where}
 	if *branch != "" {
-		tree, err := worktree.Ensure(where, *branch)
+		tree, err := trees.git.Ensure(where, *branch)
 		if err != nil {
 			return fmt.Errorf("agent start: %w", err)
 		}

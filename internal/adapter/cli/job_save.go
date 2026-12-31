@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/thomassbooth/floe/internal/adapter/jobfile"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -21,11 +19,11 @@ type jobSource struct {
 
 // saveAs returns where a job that was piped in belongs, in the project that dir is
 // part of, or "" for one from a file. It refuses if something else is there.
-func (s jobSource) saveAs(dir, job string) (string, error) {
+func (s jobSource) saveAs(dir, job string, with Options) (string, error) {
 	if s.file != "" {
 		return "", nil
 	}
-	path := filepath.Join(worktree.Root(dir), domain.JobFile(job))
+	path := filepath.Join(with.Worktrees.Root(dir), domain.JobFile(job))
 	there, err := os.ReadFile(path)
 	if err != nil {
 		// Where nothing can be saved a job can still be carried out.
@@ -37,7 +35,7 @@ func (s jobSource) saveAs(dir, job string) (string, error) {
 	if bytes.Equal(there, s.text) {
 		return path, nil
 	}
-	if other, err := jobfile.Read(bytes.NewReader(there)); err == nil && other.Name != job {
+	if other, err := with.JobFiles.Read(bytes.NewReader(there)); err == nil && other.Name != job {
 		return "", fmt.Errorf("job apply: nothing was applied, as %s has another job, %q: give this one another name", path, other.Name)
 	}
 	return "", fmt.Errorf("job apply: nothing was applied, as the job %q is written down already, and not the same, in %s\nEdit that file and run: floe job apply %q", job, path, path)

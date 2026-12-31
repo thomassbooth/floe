@@ -140,8 +140,8 @@ func problems(rules map[string]rule, pkgs map[string]uses) []string {
 					say("%s imports %s, which its rule does not list", who, is(dep))
 				case !ours && strings.Contains(strings.Split(dep, "/")[0], ".") && !slices.Contains(r.libraries, dep):
 					say("%s imports the library %s, which its rule does not list", who, dep)
-				case !ours && !tests && !layers[r.layer].system && r.layer < adapters && reachesSystem(dep):
-					say("%s must not import %s: what takes the system is for adapters", who, dep)
+				case !ours && !tests && r.layer < system && reachesSystem(dep):
+					say("%s must not import %s: files, processes and the network are for the layers above the service", who, dep)
 				}
 			}
 		}
@@ -230,9 +230,9 @@ func TestEachBreachOfTheLayersIsTold(t *testing.T) {
 		"a library of tests unlisted": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["b"].tests["x.org/lib"] = true },
 			"a test of b (Adapters) imports the library x.org/lib, which its rule does not list"},
 		"the system": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["os/exec"] = true },
-			"m (Model) must not import os/exec: what takes the system is for adapters"},
+			"m (Model) must not import os/exec: files, processes and the network are for the layers above the service"},
 		"the network": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["net/http/httptest"] = true },
-			"m (Model) must not import net/http/httptest: what takes the system is for adapters"},
+			"m (Model) must not import net/http/httptest: files, processes and the network are for the layers above the service"},
 		"addresses as text":    {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].code["net/url"] = true }, ""},
 		"the system in a test": {func(_ map[string]rule, pkgs map[string]uses) { pkgs["m"].tests["os"] = true }, ""},
 		"an import that is gone": {func(_ map[string]rule, pkgs map[string]uses) { delete(pkgs["a"].code, "m") },
@@ -256,7 +256,7 @@ func TestEachBreachOfTheLayersIsTold(t *testing.T) {
 			"t": {layer: tools, libraries: []string{"x.org/lib"}},
 		}
 		pkgs := map[string]uses{
-			"q": {code: set("os"), tests: set()},
+			"q": {code: set("sync"), tests: set()},
 			"m": {code: set("strings"), tests: set()},
 			"a": {code: set("m", "os", "x.org/lib"), tests: set()},
 			"b": {code: set("net"), tests: set()},

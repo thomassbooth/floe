@@ -14,8 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/jobfile"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -33,7 +31,7 @@ func (a *App) applyJob(args []string) error {
 	if err := wantArgs(flags, rest, 1, 1, "a FILE, or - for standard input"); err != nil {
 		return err
 	}
-	spec, source, err := readJob(rest[0])
+	spec, source, err := a.readJob(rest[0])
 	if err != nil {
 		return err
 	}
@@ -57,11 +55,11 @@ func (a *App) applyJob(args []string) error {
 			}
 			cmd.Session = s.ID
 		}
-		return conn.apply(cmd, source, a.opts.Checks)
+		return conn.apply(cmd, source, a.opts)
 	})
 }
 
-func readJob(file string) (domain.JobSpec, jobSource, error) {
+func (a *App) readJob(file string) (domain.JobSpec, jobSource, error) {
 	in, called := io.Reader(os.Stdin), "standard input"
 	var source jobSource
 	if file != "-" {
@@ -73,7 +71,7 @@ func readJob(file string) (domain.JobSpec, jobSource, error) {
 		in, called, source.file = f, file, file
 	}
 	var text bytes.Buffer
-	spec, err := jobfile.Read(io.TeeReader(in, &text))
+	spec, err := a.opts.JobFiles.Read(io.TeeReader(in, &text))
 	if err != nil {
 		return domain.JobSpec{}, source, fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", called, indented(err))
 	}
@@ -83,7 +81,7 @@ func readJob(file string) (domain.JobSpec, jobSource, error) {
 
 // needsGit refuses a job whose tasks are held to what they may change where git cannot
 // tell what that is, with the line that asks for it.
-func needsGit(spec domain.JobSpec, dir string, source jobSource) error {
+func needsGit(spec domain.JobSpec, dir string, source jobSource, with Options) error {
 	var mistakes []domain.SpecMistake
 	const why = "floe goes by git to tell what a task changed, and %s is in no git repository: apply the file in one, or take out %s"
 	for i, t := range spec.Tasks {
@@ -99,17 +97,17 @@ func needsGit(spec domain.JobSpec, dir string, source jobSource) error {
 			mistakes = append(mistakes, domain.SpecMistake{Task: i, Field: "touches", Text: fmt.Sprintf(why, dir, "touches")})
 		}
 	}
-	if len(mistakes) == 0 || worktree.Inside(dir) {
+	if len(mistakes) == 0 || with.Worktrees.Inside(dir) {
 		return nil
 	}
-	return fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", cmp.Or(source.file, "standard input"), indented(jobfile.Place(source.text, mistakes)))
+	return fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", cmp.Or(source.file, "standard input"), indented(with.JobFiles.Place(source.text, mistakes)))
 }
 
 func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), "\n", "\n  ") }
 
 // apply asks for the plan first, as it takes programs and folders that only this side
 // can find or make, and only for those tasks whose agents are still to be opened.
-func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks) error {
+func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, with Options) error {
 	dry := cmd
 	dry.DryRun, dry.Env = true, nil
 	r := Request(c.client, dry)
@@ -124,10 +122,10 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	if err != nil {
 		return fmt.Errorf("job apply: the job's folder: %w", err)
 	}
-	if err := needsGit(cmd.Spec, where, source); err != nil {
+	if err := needsGit(cmd.Spec, where, source, with); err != nil {
 		return err
 	}
-	saveAs, err := source.saveAs(where, cmd.Spec.Name)
+	saveAs, err := source.saveAs(where, cmd.Spec.Name, with)
 	if err != nil {
 		return err
 	}
@@ -138,10 +136,10 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
-	if err := try(&cmd, plan, where, checks, interrupted); err != nil {
+	if err := try(&cmd, plan, where, with.Checks, interrupted); err != nil {
 		return err
 	}
-	trees := worktrees{from: where}
+	trees := worktrees{git: with.Worktrees, from: where}
 	if err := trees.make(&cmd, plan, interrupted); err != nil {
 		if jobs, lost := c.jobs(); lost == nil {
 			trees.undo(jobs)
@@ -255,13 +253,14 @@ func try(cmd *domain.ApplyJob, plan domain.JobPlan, dir string, checks func() Ch
 
 // worktrees are those made for a job, to be removed again if it does not begin.
 type worktrees struct {
+	git  Worktrees
 	from string
 	made []madeTree
 }
 
 type madeTree struct {
 	branch string
-	worktree.Result
+	Worktree
 }
 
 // make has each task whose agent is opened work where the spec says.
@@ -271,7 +270,7 @@ func (w *worktrees) make(cmd *domain.ApplyJob, plan domain.JobPlan, interrupted 
 		if t.Worktree == "" || !slices.Contains(opens, t.Name) {
 			continue
 		}
-		tree, err := worktree.Ensure(w.from, t.Worktree)
+		tree, err := w.git.Ensure(w.from, t.Worktree)
 		if tree.Created {
 			w.made = append(w.made, madeTree{t.Worktree, tree})
 		}
@@ -296,7 +295,7 @@ func (w *worktrees) undo(jobs []domain.Job) {
 		if slices.ContainsFunc(tasksOf(jobs), func(o jobTask) bool { return o.Dir == t.Path }) {
 			continue
 		}
-		if err := worktree.Undo(w.from, t.branch, t.Result); err != nil {
+		if err := w.git.Undo(w.from, t.branch, t.Worktree); err != nil {
 			fmt.Fprintf(os.Stderr, "floe: the worktree made for branch %s in %s is still there: %v\n", t.branch, t.Path, err)
 		}
 	}
@@ -304,11 +303,11 @@ func (w *worktrees) undo(jobs []domain.Job) {
 
 func (w *worktrees) tell() {
 	for _, t := range w.made {
-		madeWorktree(t.branch, t.Result)
+		madeWorktree(t.branch, t.Worktree)
 	}
 }
 
-func madeWorktree(branch string, tree worktree.Result) {
+func madeWorktree(branch string, tree Worktree) {
 	what := "branch " + branch
 	if tree.NewBranch {
 		what = "new " + what

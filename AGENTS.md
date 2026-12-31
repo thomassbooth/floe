@@ -43,11 +43,12 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, without a terminal, and ends them with what they started, except what has detached itself as a daemon does. Keeps what each printed in a file of its own. Knows nothing of jobs |
 | `internal/adapter/handover` | Has a newer floe take the place of the running server in the same process: the file with all that it passes on, the question whether the new one can read it, and the exec with the files that stay open. What an older release wrote has to stay readable |
 | `internal/adapter/release` | Floe's own releases: which is later, and the binary of one for a platform, downloaded and checked. Knows nothing of ssh |
-| `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, what changed in them and the checkouts of floe's own that reviewers work in, when processes end, recording profiles |
+| `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, what changed in them and the checkouts of floe's own that reviewers work in, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |
 | `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
 | `internal/stage` | The steps from output to screen that `floe profile` times |
-| `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
+| `internal/input`, `script`, `theme`, `queue` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue |
+| `internal/process`, `atomicfile` | What several adapters need of the system: which processes run and when they end, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering, by the rules in `rules_test.go`, and writes the diagram of the layers |
 | `internal/licenses` | The tool behind `make licenses`. Not part of floe |
 | `internal/drive` | Runs a real floe in a terminal nobody sees, apart from the user's own, and reads its screen. The end-to-end tests stand on it. Not part of floe |
