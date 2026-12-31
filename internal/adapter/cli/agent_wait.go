@@ -63,6 +63,10 @@ func (c *serverConn) follow(win domain.WindowInfo, seen func(sighting) (bool, er
 	}
 
 	now := sighting{agent: win.Agent}
+	// failed is why the windows could not be listed. What the server told before that is
+	// still to come, and may say why it ended.
+	var failed error
+	var giveUp <-chan time.Time
 	for {
 		if done, err := seen(now); done || err != nil {
 			return err
@@ -78,6 +82,8 @@ func (c *serverConn) follow(win domain.WindowInfo, seen func(sighting) (bool, er
 			}
 		case <-interrupted:
 			return errInterrupted
+		case <-giveUp:
+			return failed
 		case ev, ok := <-c.events():
 			if !ok {
 				return errLostServer
@@ -93,13 +99,20 @@ func (c *serverConn) follow(win domain.WindowInfo, seen func(sighting) (bool, er
 			case domain.PromptFollowed:
 				now.prompt = ev
 			case domain.SessionsChanged:
+				if len(ev.Sessions) == 0 {
+					// The server ends with its last window, and lists none any more.
+					now.gone = true
+					continue
+				}
 				// It does not say which windows there are, and a list that
 				// a newer one replaced is never sent, so a count that is the
 				// same may hide one that closed as another opened.
 				all, _, err := c.windows()
 				if err != nil {
-					return err
+					failed, giveUp = err, after(msgTimeout)
+					continue
 				}
+				giveUp = nil
 				now.gone = !slices.ContainsFunc(all, func(w domain.WindowInfo) bool { return w.Pane == win.Pane })
 			case domain.Detached:
 				return errLostServer
