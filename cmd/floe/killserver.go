@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"syscall"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/adapter/socket"
 )
 
 const stopTimeout = 10 * time.Second
@@ -14,6 +16,10 @@ func killServer() error {
 	if err != nil {
 		return err
 	}
+	return endServer(server)
+}
+
+func endServer(server socket.Running) error {
 	if err := syscall.Kill(server.PID, syscall.SIGTERM); err != nil {
 		return fmt.Errorf("stop the floe server: %w", err)
 	}

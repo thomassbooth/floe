@@ -134,6 +134,7 @@ const (
 	ready   = "ready "
 	missing = "missing"
 	failed  = "failed "
+	kept    = "kept "
 )
 
 // maxNoise is how much may come before the mark.

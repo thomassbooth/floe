@@ -16,7 +16,8 @@ import (
 // Install does what need asks for on host, which the user calls name and has
 // agreed to, and connects to the floe there. What happens goes to out, where ssh
 // can ask too. alone is for a floe that goes on if the user gives up. An error
-// says all that the user needs, and what became of floe there.
+// says all that the user needs, and what became of floe there. If need is not what
+// is so there by then, NeedOf the error is Anew.
 func (c Connector) Install(ctx context.Context, host, name string, need *Need, alone bool, out io.Writer) (*Connection, error) {
 	does, why := need.plan(name)
 	if does == nothing || why != "" {
@@ -42,7 +43,10 @@ func (c Connector) Install(ctx context.Context, host, name string, need *Need, a
 	var err error
 	if does == restart {
 		say("Restarting floe on %s. ssh may have to ask you something.", name)
-		if link, err = ssh.Replace(ctx, host, alone, out); err != nil {
+		if link, err = ssh.Replace(ctx, host, c.Release, need.agreed(), alone, out); err != nil {
+			if again := c.again(err, need); again != nil {
+				return nil, again
+			}
 			return nil, fail(err, "The server there may have been stopped. Selecting %s again shows how it is.")
 		}
 	} else {
@@ -52,11 +56,18 @@ func (c Connector) Install(ctx context.Context, host, name string, need *Need, a
 			return nil, fail(err, changed)
 		}
 		say("Connecting to %s. ssh may have to ask you something.", name)
+		parcel := ssh.Parcel{Binary: binary, Release: c.Release, Replace: does == update, Programs: need.agreed()}
+		if does == update {
+			parcel.Over = need.far.Floes[0].Release
+		}
 		sending := &meter{out: out, does: "Sending floe"}
-		link, err = ssh.Install(ctx, host, ssh.Parcel{Binary: binary, Release: c.Release, Replace: does == update}, alone, out, func(sent int) {
+		link, err = ssh.Install(ctx, host, parcel, alone, out, func(sent int) {
 			sending.show(int64(sent), int64(len(binary)))
 		})
 		sending.end()
+		if again := c.again(err, need); again != nil {
+			return nil, again
+		}
 		var failed *ssh.InstallError
 		switch {
 		case err == nil:
@@ -73,14 +84,50 @@ func (c Connector) Install(ctx context.Context, host, name string, need *Need, a
 	switch {
 	case errors.As(err, &other):
 		found := c.need(link.Far())
-		found.far = ssh.Far{System: need.far.System, Processor: need.far.Processor, Packager: need.far.Packager,
-			Floes: []ssh.Floe{{Path: "~/.local/bin/floe", Own: true, Release: c.Release}}}
+		if does != restart {
+			found.far = c.updated(need.far)
+		}
 		found.server = other.running
 		return nil, &needError{fail(errors.New("floe "+c.Release+" is installed there now, but its server is still "+other.running), "Selecting %s again shows what can be done about it."), found}
 	case err != nil:
 		return nil, fail(err, "floe "+c.Release+" is installed on %s, but the connection was lost.")
 	}
 	return client, nil
+}
+
+// updated is a machine once this floe is installed there.
+func (c Connector) updated(far ssh.Far) ssh.Far {
+	far.Floes = []ssh.Floe{{Path: "~/.local/bin/floe", Own: true, Release: c.Release}}
+	return far
+}
+
+// again returns an error with what is needed now, if err says that it is no longer
+// what the user agreed to, or else nil.
+func (c Connector) again(err error, agreed *Need) error {
+	var said *ssh.Error
+	if !errors.As(err, &said) {
+		return nil
+	}
+	var need *Need
+	switch said.Cause {
+	case ssh.FloeChanged:
+		need = c.need(said.Far)
+		need.news = "floe there was changed meanwhile, so it was left as it is"
+	case ssh.ServerKept:
+		need = c.need(agreed.far)
+		var failed *ssh.InstallError
+		if errors.As(err, &failed) {
+			need.far = c.updated(agreed.far)
+		}
+		need.server, need.programs, need.known = said.Kept.Release, said.Kept.Programs, said.Kept.Known
+		need.news = "more programs run there by now, so none was stopped"
+		if !need.known {
+			need.news = "what runs there cannot be told any more, so nothing was stopped"
+		}
+	default:
+		return nil
+	}
+	return &needError{errors.New(upper(need.news)), need}
 }
 
 // installFailed is told in full by text, with what became of floe there on a

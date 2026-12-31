@@ -39,7 +39,8 @@ type Machines interface {
 	// Login connects to a machine with the terminal its own to ask on.
 	Login(id string) tea.ExecCommand
 	// Install does what the Question of a machine's Fix asks and connects to it,
-	// likewise. It fails with ErrGaveUp if the user ended it.
+	// likewise. It fails with ErrGaveUp if the user ended it, and with
+	// ErrAskAnew if they have to be asked again.
 	Install(id string) tea.ExecCommand
 }
 
@@ -52,6 +53,10 @@ type Suggestion struct {
 
 // ErrGaveUp is an Install that the user ended, which they know.
 var ErrGaveUp = errors.New("given up")
+
+// ErrAskAnew is an Install that did not do what is no longer as the question said.
+// The Fix of the machine has what is so now.
+var ErrAskAnew = errors.New("not as it was")
 
 // MachineList is what Machines knows.
 type MachineList struct {
@@ -367,7 +372,14 @@ func (m *Model) installed(msg installDoneMsg) tea.Cmd {
 	if msg.err == nil || errors.Is(msg.err, ErrGaveUp) || !ok || !msg.clicked && !m.onMachines() {
 		return cmd
 	}
-	m.openOverlay(&machineFix{id: s.ID, name: s.Machine.Name, fix: Fix{Note: msg.err.Error()}, failed: true, clicked: msg.clicked})
+	fix := &machineFix{id: s.ID, name: s.Machine.Name, fix: Fix{Note: msg.err.Error()}, failed: true, clicked: msg.clicked}
+	if errors.Is(msg.err, ErrAskAnew) {
+		if s.Fix == (Fix{}) {
+			return cmd // it is being looked at again, and the list says how it is
+		}
+		fix.fix, fix.failed = s.Fix, false
+	}
+	m.openOverlay(fix)
 	return cmd
 }
 

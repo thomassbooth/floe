@@ -405,12 +405,22 @@ texts. Only `Keeper.Install`, after a yes, acts on it.
   the same platform gets this very file. `ssh.Install` then does all else in one
   connection: a script (`ssh/install.go`) reads that many bytes into a temporary
   file beside `~/.local/bin/floe`, checks their number, runs it once for its
-  version, renames it into place and becomes its bridge.
-- `floe bridge replace` first stops the server there if that is an older
-  release, the way `floe kill-server` does. A plain `floe bridge`, which is all that
+  version, renames it into place and becomes its bridge. Someone else can have
+  changed floe there since the question, so the script looks before it is sent
+  anything and again just before the rename. If floe there is neither the release
+  that the question named nor the one being sent, it tells of the machine anew and
+  changes nothing.
+- `floe bridge replace N` first stops the server there if that is an older
+  release, the way `floe kill-server` does, unless more than N programs run in it:
+  then it says how many. Without N, which is what older floes send and what a
+  question that could not tell the number leads to, any number may stop. To restart a
+  server without an install, the command that finds floe runs it only if it is still
+  of the release that the question named. A plain `floe bridge`, which is all that
   background connections run, never does.
 - A server of another build still answers what it runs (`remote.Survey`), which
   is how the question can say what stops.
+- Either refusal comes back as a `Need` that is `Anew`, and the user is asked again
+  with what is so now.
 - What other machines' startup files, ssh or floes print is cleaned of control
   characters before it reaches the terminal.
 

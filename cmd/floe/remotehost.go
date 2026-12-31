@@ -89,6 +89,10 @@ func offerFloe(host string, need *machines.Need, err error) (*attachment, error)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	conn, err := connector().Install(ctx, host, name, need, false, os.Stderr)
+	if again := machines.NeedOf(err); again.Anew() && ctx.Err() == nil {
+		stop()
+		return offerFloe(host, again, err)
+	}
 	if err != nil {
 		return nil, err
 	}

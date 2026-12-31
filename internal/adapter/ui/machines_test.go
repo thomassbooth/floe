@@ -648,6 +648,24 @@ func TestAnInstallThatFailsSaysWhy(t *testing.T) {
 	}
 }
 
+func TestWhatIsNoLongerAsTheQuestionSaidIsAskedAnew(t *testing.T) {
+	t.Parallel()
+	f := newFleet(t, "workbox")
+	f.stuck("workbox", toInstall)
+	f.pick("workbox")
+	f.typed("y")
+	now := Fix{Question: "Restart floe on workbox?", Note: "This stops the 2 programs running in floe there.", Verb: "restart"}
+	f.stuck("workbox", now)
+	f.send(installDoneMsg{id: "workbox", err: ErrAskAnew})
+	if text := strings.Join(f.lines(), "\n"); !strings.Contains(text, now.Question) || !strings.Contains(text, now.Note) || f.installs() != 1 {
+		t.Fatalf("it does not ask:\n%s", text)
+	}
+	f.typed("y")
+	if f.installs() != 2 {
+		t.Errorf("asked for %v", f.machines.asked)
+	}
+}
+
 // The question follows the login that found out, without another.
 func TestALoginThatFindsNoFloeLeadsToTheQuestion(t *testing.T) {
 	t.Parallel()
