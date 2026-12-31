@@ -116,21 +116,8 @@ func (js *Jobs) Open() bool { return slices.ContainsFunc(js.jobs, (*Job).active)
 // runs again, and a leader hears what it had yet to be told. It returns the reviewers whose windows are to be closed, as the checkouts that
 // they worked in are gone and their reviews begin anew.
 func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
-	var reviewers []Party
-	for _, j := range saved {
-		for _, t := range j.Tasks {
-			for _, p := range []Party{t.Round.Reviewer, t.Finder} {
-				if p.Session != "" {
-					reviewers = append(reviewers, p)
-				}
-			}
-		}
-	}
-	*js = Jobs{handed: make(map[PaneID]TaskID), restored: now}
-	for _, j := range saved {
-		js.lastJob = max(js.lastJob, j.ID)
-		js.jobs = append(js.jobs, restored(j))
-	}
+	reviewers := js.takeUp(saved)
+	js.restored = now
 	begun := make(map[PaneID]time.Time)
 	for _, o := range js.ordered() {
 		t := o.task
@@ -144,6 +131,26 @@ func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 	}
 	for _, j := range js.jobs {
 		j.Recovering, j.LeaderCut = true, j.Leader.Pane != 0 && j.active()
+	}
+	return reviewers
+}
+
+// takeUp replaces all jobs with those of another server, whose tasks are yet to be seen
+// to, and returns the reviewers that had windows.
+func (js *Jobs) takeUp(saved []Job) (reviewers []Party) {
+	for _, j := range saved {
+		for _, t := range j.Tasks {
+			for _, p := range []Party{t.Round.Reviewer, t.Finder} {
+				if p.Session != "" {
+					reviewers = append(reviewers, p)
+				}
+			}
+		}
+	}
+	*js = Jobs{handed: make(map[PaneID]TaskID)}
+	for _, j := range saved {
+		js.lastJob = max(js.lastJob, j.ID)
+		js.jobs = append(js.jobs, restored(j))
 	}
 	return reviewers
 }

@@ -152,6 +152,47 @@ sleep 1000`)
 	tm.waitPrompts(1)
 }
 
+// The agent asks by a floe that it runs for as long as itself, which is of the old release.
+func TestAgentsAndTheirJobGoOnOverAnUpgrade(t *testing.T) {
+	t.Parallel()
+	var id, agents, tasks string
+	u := beforeUpgrade(t, func(tm *term) {
+		tm.leadsAsker(unechoedAgent(t), "input")
+		id = tm.toldQuestion()
+		tm.waitUntil("the leader to rest", func(string) bool {
+			return strings.Contains(tm.agentStatus("1:1"), "idle") || strings.Contains(tm.agentStatus("1:1"), "done")
+		})
+		agents, tasks = tm.mustFloe("agent", "list", "--json"), tm.mustFloe("task", "list", "--json")
+	})
+	pid := u.pid()
+
+	tm := launchWith(t, u.options)
+	tm.waitFor("1 needs you")
+	if u.pid() != pid {
+		t.Fatalf("the server was not handed over:\n%s", u.log())
+	}
+	if now := tm.mustFloe("agent", "list", "--json"); now != agents {
+		t.Errorf("the agents are\n%s\nand were\n%s", now, agents)
+	}
+	if now := tm.mustFloe("task", "list", "--json"); now != tasks {
+		t.Errorf("the tasks are\n%s\nand were\n%s", now, tasks)
+	}
+	if r := tm.answers(func() ran { return tm.floeIn(1, "agent", "answer", "1:2", "--id", id, "2") }); r.code != 0 {
+		t.Fatalf("answer: %+v\n%s", r, u.log())
+	}
+	if out := tm.mustFloe("task", "wait", "api", "--timeout", patienceFlag); out != "went with 2\n" {
+		t.Errorf("reported %q", out)
+	}
+	tm.waitUntil("the agent to rest", func(string) bool { return strings.Contains(tm.agentStatus("1:2"), "done") })
+	tm.waitUntil("the leader to hear of it", func(string) bool { return strings.Contains(tm.read("1:1"), "went with 2") })
+	if n := strings.Count(tm.read("1:2"), "told: "); n != 1 {
+		t.Errorf("the agent was given its task %d times", n)
+	}
+	if out := tm.read("1:1"); strings.Contains(out, "restarted") {
+		t.Errorf("the leader was told of a restart:\n%s", out)
+	}
+}
+
 // The question is for when the new release cannot take over what runs.
 func TestANewReleaseAsksBeforeItStopsPrograms(t *testing.T) {
 	t.Parallel()

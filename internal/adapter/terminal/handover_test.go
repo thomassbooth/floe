@@ -27,19 +27,20 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 // passOn has a new host take over from h, as a next server does. The files stay open
 // in h too, so the new one gets copies.
-func passOn(t *testing.T, h *Host) *Host {
+func passOn(t *testing.T, h *Host, agents ...string) *Host {
 	t.Helper()
 	held, err := h.HandOver()
 	if err != nil {
 		t.Fatal(err)
 	}
 	letGoForGood(t, h)
-	return adopted(t, held)
+	return adopted(t, held, agents...)
 }
 
-func adopted(t *testing.T, held []domain.HeldPane) *Host {
+func adopted(t *testing.T, held []domain.HeldPane, agents ...string) *Host {
 	t.Helper()
 	next := newTestHost(t)
+	next.NameAgents(agents, nil)
 	for _, p := range held {
 		err := CanAdopt(p.State)
 		if err != nil {
@@ -202,5 +203,34 @@ func TestAnAdoptedPaneTellsItsTitle(t *testing.T) {
 			}
 		}
 		return false
+	})
+}
+
+// Whoever adopts a pane goes by what they were told of it before, so they have to hear that
+// the agent is gone as well.
+func TestAnAdoptedPaneTellsWhatIsInItEvenIfThatIsNoAgent(t *testing.T) {
+	t.Parallel()
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 40, H: 10}, "", 0, domain.Program{Args: []string{"/bin/cat"}})
+	waitForNotice(t, passOn(t, h), "no agent", func(n domain.PaneNotice) bool {
+		return n.Kind == domain.NoticeAgent && n.Agent == domain.AgentNone && !n.AtPrompt
+	})
+}
+
+func TestTheFirstWordOnAnAdoptedAgentIsWhereItReallyWorks(t *testing.T) {
+	t.Parallel()
+	h := newTestHost(t)
+	h.NameAgents([]string{"mystery"}, nil)
+	dir := t.TempDir()
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "/", 0, domain.Program{Args: writeScript(t, "mystery", "cd '"+dir+"'; while :; do sleep 0.1; i=$((i+1)); echo $i; done")})
+	works := func(n domain.PaneNotice) bool {
+		return n.Kind == domain.NoticeAgent && n.Text == "mystery" && n.Agent == domain.AgentWorking && filepath.Base(n.Path) == filepath.Base(dir)
+	}
+	waitForNotice(t, h, "an agent at work", works)
+	waitForNotice(t, passOn(t, h, "mystery"), "the agent", func(n domain.PaneNotice) bool {
+		if n.Kind == domain.NoticeAgent && !works(n) {
+			t.Errorf("told of %+v", n)
+		}
+		return works(n)
 	})
 }

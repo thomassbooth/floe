@@ -161,6 +161,8 @@ type term struct {
 	t *testing.T
 	// env is floe's environment, which also finds its server.
 	env []string
+	// binary is the floe to run commands with, or "" for the one built for the tests.
+	binary string
 }
 
 func launch(t *testing.T, w, h int) *term {
@@ -284,7 +286,7 @@ func launchWith(t *testing.T, o options) *term {
 		// Never without env: that would find the user's own server.
 		stopServer(t, env, o.runtime)
 	})
-	return &term{Terminal: started, t: t, env: env}
+	return &term{Terminal: started, t: t, env: env, binary: o.binary}
 }
 
 // runtimeDir returns a fresh directory for a server's socket. Socket paths

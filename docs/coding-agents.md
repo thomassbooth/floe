@@ -170,6 +170,9 @@ calls, questions and subagents, can say so with `floe agent observe`, as JSON
 on stdin. This is **experimental**, and the format may still change:
 [docs/observe.md](observe.md) describes it.
 
+When [a newer floe takes the server's place](install.md#after-upgrading), agents run on. They
+show as before, and what they ask can still be answered.
+
 When the server starts again, after a reboot or `floe kill-server`, each window
 that had Claude Code open runs `claude --resume` with the conversation it was in,
 in the same directory. That takes the hooks, as they say which conversation it is,

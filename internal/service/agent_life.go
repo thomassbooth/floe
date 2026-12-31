@@ -59,13 +59,18 @@ func (l *lifeService) observe(observations []observed.Observation) (news bool) {
 		if errors.Is(err, lifecycle.ErrInvalid) {
 			continue // nothing says its process is an agent's
 		}
-		p := o.Who.Process
-		if _, watched := l.watched[p]; l.processes != nil && p.PID != 0 && !watched {
-			l.watched[p] = o.Who
-			l.processes.Watch(p)
-		}
+		l.watch(o.Who)
 	}
 	return news
+}
+
+// watch has the end of an agent's process be told, if it is known.
+func (l *lifeService) watch(who observed.Origin) {
+	p := who.Process
+	if _, watched := l.watched[p]; l.processes != nil && p.PID != 0 && !watched {
+		l.watched[p] = who
+		l.processes.Watch(p)
+	}
 }
 
 // take reports whether anything came of o.

@@ -33,6 +33,7 @@ func savedExample() *pane {
 	p.args, p.startDir, p.titledBy, p.ending = []string{"vim", "a file"}, "/home", 17, true
 	p.resume = resumeReport{pid: 18, argv: []string{"claude", "--resume"}}
 	p.agentDir, p.kind, p.typedInto = "/work", "claude", true
+	p.motion.GoOn(21, time.Now())
 	p.lines = lineEditing{enteredAt: at, raw: true, pastes: true, taken: true, workers: []int{19}, idle: 20, idleSince: at}
 	return p
 }

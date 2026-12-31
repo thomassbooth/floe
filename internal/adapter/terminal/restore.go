@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -292,6 +293,7 @@ func (r *restorer) rest() {
 	p.token, p.resume = s.Token, resumeReport{pid: s.ResumePID, argv: s.ResumeArgv}
 	p.ending = s.Ending
 	p.agentDir, p.kind, p.typedInto, p.seq = s.AgentDir, s.Kind, s.TypedInto, s.Seq
+	p.motion.GoOn(s.AtWork, time.Now())
 	p.lines = lineEditing{
 		enteredAt: s.Lines.EnteredAt, raw: s.Lines.Raw, pastes: s.Lines.Pastes, taken: s.Lines.Taken,
 		workers: s.Lines.Workers, idle: s.Lines.Idle, idleSince: s.Lines.IdleSince,

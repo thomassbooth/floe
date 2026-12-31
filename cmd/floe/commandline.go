@@ -1,9 +1,13 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"os"
+	"syscall"
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
+	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 )
@@ -13,6 +17,9 @@ func commandLine() *cli.App {
 	return cli.New(cli.Options{
 		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
 		NotRunning:  socket.ErrNotRunning,
+		Went:        serverWent,
+		OtherBuild:  func(err error) bool { return errors.Is(err, remote.ErrOtherBuild) },
+		Replace:     syscall.Exec,
 		Apart:       func() bool { return serverPlace().Apart() },
 		DialOrStart: func() (cli.Server, error) { return dialCommands(startOne) },
 		Attach:      runClient,
@@ -23,6 +30,16 @@ func commandLine() *cli.App {
 		Release:     release(),
 		Checks:      func() cli.Checks { return newChecks() },
 	})
+}
+
+// serverWent also takes in how a connection breaks before the server has greeted.
+func serverWent(err error) bool {
+	for _, how := range []error{remote.ErrLostServer, io.EOF, io.ErrUnexpectedEOF, syscall.ECONNRESET, syscall.EPIPE} {
+		if errors.Is(err, how) {
+			return true
+		}
+	}
+	return false
 }
 
 func dialCommands(missing whenNotRunning) (cli.Server, error) {

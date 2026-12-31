@@ -30,8 +30,9 @@ const (
 )
 
 const (
-	// busyLimit is how long to wait until the service can be stopped.
-	busyLimit = 5 * time.Second
+	// busyLimit is how long to wait until the service can be stopped. An agent that starts
+	// can take 15 seconds to read the prompt that it is to be typed.
+	busyLimit = 20 * time.Second
 	// checkLimit is far longer than reading the state takes. Nothing moves in any window
 	// meanwhile.
 	checkLimit = 10 * time.Second
@@ -51,7 +52,7 @@ type giver struct {
 }
 
 // handOver returns only if the server goes on.
-func (g giver) handOver(exe, to string) error {
+func (g giver) handOver(exe, to string, hold func() (goOn func())) error {
 	// Of two that asked at once, the later one may ask what has become of the first.
 	if !releases.Newer(to, release()) {
 		return fmt.Errorf("floe %s is not newer than %s", to, release())
@@ -59,7 +60,10 @@ func (g giver) handOver(exe, to string) error {
 	log.Printf("handing over to floe %s, %s", to, exe)
 	ctx, cancel := context.WithTimeout(context.Background(), busyLimit)
 	defer cancel()
-	err := g.svc.HandOver(ctx, func(h domain.Handover, endWork func()) error { return g.pass(exe, h, endWork) })
+	err := g.svc.HandOver(ctx, func(h domain.Handover, endWork func()) error {
+		defer hold()()
+		return g.pass(exe, h, endWork)
+	})
 	log.Print("not handed over: ", err)
 	return err
 }

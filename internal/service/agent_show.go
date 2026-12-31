@@ -71,8 +71,12 @@ func (s *agentShow) sighted(n domain.PaneNotice) {
 		s.atPrompt = true
 	case n.Agent != domain.AgentNone:
 		s.atPrompt = false
-		s.seen = sighting{kind: n.Text, branch: n.Branch, dir: n.Dir, path: n.Path, dialog: n.Dialog}
+		s.see(n)
 	}
+}
+
+func (s *agentShow) see(n domain.PaneNotice) {
+	s.seen = sighting{kind: n.Text, branch: n.Branch, dir: n.Dir, path: n.Path, dialog: n.Dialog}
 }
 
 // agent is what to show now. The window itself knows the rest: since when,

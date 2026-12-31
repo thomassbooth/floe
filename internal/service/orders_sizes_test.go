@@ -28,9 +28,7 @@ func newStepped() *stepped {
 // turn does what Run does around one event.
 func (s *stepped) turn(event func()) {
 	event()
-	s.followAgents()
-	s.mindTasks()
-	s.publish()
+	s.show()
 }
 
 // settle takes in all that the programs did.

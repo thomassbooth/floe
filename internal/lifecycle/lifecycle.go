@@ -434,17 +434,8 @@ func (s *step) endTurn(r *run, how observed.TurnEnded) error {
 			return err
 		}
 	}
-	var ev agent.Event
-	switch turn := s.turn(r); how.How {
-	case agent.Completed:
-		ev = agent.TurnCompleted{Turn: turn}
-	case agent.Failed:
-		ev = agent.TurnFailed{Turn: turn, Failure: agent.Failure{Why: how.Why, Kind: how.Kind, Resets: how.Resets}}
-	case agent.Interrupted:
-		ev = agent.TurnInterrupted{Turn: turn}
-	case agent.EndUnknown:
-		ev = agent.TurnOver{Turn: turn}
-	default:
+	ev := turnEnd(s.turn(r), how.How, agent.Failure{Why: how.Why, Kind: how.Kind, Resets: how.Resets})
+	if ev == nil {
 		return ErrUnknown
 	}
 	// One that failed does not go on by itself, whatever it left running.
@@ -455,6 +446,21 @@ func (s *step) endTurn(r *run, how observed.TurnEnded) error {
 		s.happened[n-1].Said = how.Said // what it ended comes before it
 	}
 	return err
+}
+
+// turnEnd is the event of a turn that ended in a way, or nil if that is none.
+func turnEnd(turn agent.TurnID, how agent.TurnState, why agent.Failure) agent.Event {
+	switch how {
+	case agent.Completed:
+		return agent.TurnCompleted{Turn: turn}
+	case agent.Failed:
+		return agent.TurnFailed{Turn: turn, Failure: why}
+	case agent.Interrupted:
+		return agent.TurnInterrupted{Turn: turn}
+	case agent.EndUnknown:
+		return agent.TurnOver{Turn: turn}
+	}
+	return nil
 }
 
 // allEnded ends every agent in a process that several share.
@@ -731,6 +737,10 @@ func (s *step) request(r *run, a *ask) agent.Event {
 	if t := s.turns[r.id.Agent]; t.active {
 		turn = t.last
 	}
+	return requestIn(r, a, turn)
+}
+
+func requestIn(r *run, a *ask, turn int) agent.Event {
 	switch a.what.Kind {
 	case agent.Permission:
 		return agent.PermissionRequested{Execution: r.id, Turn: turn, Request: a.id, Text: a.what.Text}

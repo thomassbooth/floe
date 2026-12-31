@@ -232,6 +232,10 @@ func (w *agentsWorld) wrong(s agentsShape, l *Lifecycle) string {
 // agentsAstray has every way that one report arrives late or twice.
 func (s agentsShape) astray(said []observed.Observation, hear func(what string, got []observed.Observation)) {
 	hear("in order", said)
+	for i := range said {
+		// The last report before it can be said again, by one who did not hear that it came.
+		hear(fmt.Sprintf("with an upgrade after %d", i), slices.Insert(slices.Clone(said), i+1, upgrade, said[i]))
+	}
 	if s.only {
 		return
 	}
@@ -248,6 +252,18 @@ func (s agentsShape) astray(said []observed.Observation, hear func(what string, 
 			}
 		}
 	}
+}
+
+// upgrade says nothing, and stands for floe going on as another server, with what this one passes on.
+var upgrade = observed.Observation{Turn: "upgrade"}
+
+func passedOn(t *testing.T, l *Lifecycle) *Lifecycle {
+	next := New()
+	agents, made := l.Standing()
+	if err := next.GoOn(agents, made); err != nil {
+		t.Errorf("another cannot go on from %+v: %v", agents, err)
+	}
+	return next
 }
 
 func TestAnyReportOfAnAgentMayComeLateOrTwice(t *testing.T) {
@@ -272,6 +288,10 @@ func TestAnyReportOfAnAgentMayComeLateOrTwice(t *testing.T) {
 						orders++
 						l := New()
 						for _, o := range got {
+							if o.What == nil {
+								l = passedOn(t, l)
+								continue
+							}
 							_, _ = l.Observe(o)
 						}
 						wrong := w.wrong(s, l)

@@ -14,7 +14,8 @@ type checkService struct {
 	running map[domain.CheckID]string
 	stopped map[domain.CheckID]bool
 	// envs has the environment of whoever last applied each job. It can hold secrets, so
-	// it is only ever kept here, and never saved, sent or logged.
+	// it is only ever kept here and passed on to the server that takes the place of this
+	// one, in a file without a name. It is never saved, sent or logged.
 	envs map[domain.JobID][]string
 }
 

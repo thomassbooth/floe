@@ -121,7 +121,11 @@ var (
 // reportFromHook returns its error only for tests; the hook ignores it.
 func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	// Hooks may run side by side, so what they say counts as of their start.
-	now := time.Now()
+	before, taken := takeCarried()
+	now := before.At
+	if now.IsZero() {
+		now = time.Now()
+	}
 	harness, known := hooks.HarnessNamed(cmp.Or(kind, hooks.DefaultHarness))
 	pane, err := currentPane()
 	if err != nil || pane == 0 && harness.Shared == nil {
@@ -136,14 +140,21 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 	if known && hooks.RunByAnother(harness.Name, argsOf(from), os.Getenv(agentEnv)) {
 		return errNotItsHook
 	}
-	data, err := readHookInput(os.Stdin)
-	if err != nil {
-		return err
+	data := before.Unread
+	if !taken {
+		if data, err = readHookInput(os.Stdin); err != nil {
+			return err
+		}
 	}
 	if !known || harness.Read == nil {
-		return a.observe(unknownHook(data, args, kind, pane, now, above), nil)
+		err = a.observe(unknownHook(data, args, kind, pane, now, above), nil)
+	} else {
+		err = a.observeHook(harness, data, args, pane, now, from)
 	}
-	return a.observeHook(harness, data, args, pane, now, from)
+	if a.otherBuild(err) && !taken {
+		return cmp.Or(a.carryOn(carried{At: now, Unread: data}), err)
+	}
+	return err
 }
 
 // agentEnv is how a wrapper says which agent it runs.
@@ -238,6 +249,15 @@ func (a *App) observe(seen domain.ObserveAgent, then func(Server) error) error {
 	if len(seen.Observations) == 0 {
 		return nil
 	}
+	err := a.observeOnce(seen, then)
+	if a.went(err) {
+		// Another server takes its place, which knows by the time what it has heard of.
+		err = a.observeOnce(seen, then)
+	}
+	return err
+}
+
+func (a *App) observeOnce(seen domain.ObserveAgent, then func(Server) error) error {
 	client, err := a.opts.Dial()
 	if err != nil {
 		return err

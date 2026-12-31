@@ -61,7 +61,9 @@ nothing moves, and then you are back where you were.
 
 - Other terminals that show a session are let go of. Run `floe` there again.
 - Commands that wait, such as `floe job wait`, end with an error. Run them again.
-- [Checks](jobs.md) that floe runs for a job begin again.
+- [Checks and reviews](jobs.md) that floe runs for a job begin again. Its tasks go on.
+- While floe is applying a job or typing a prompt to an agent, it finishes that first, for
+  up to 20 seconds.
 
 If the new release cannot take over, the old one goes on, and `server.log` in
 [the state directory](configuration.md#files) says why. floe then has to restart it:

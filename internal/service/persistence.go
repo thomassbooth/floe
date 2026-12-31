@@ -127,11 +127,13 @@ func (p *persistenceService) goOn() {
 	go p.saver(p.pending, p.saved)
 }
 
-// takeOver notes the conversations in windows whose agents run on, so that they are not
-// lost at the next restart if an agent does not speak of its own until then.
+// takeOver notes the directories of windows, and the conversations in those whose agents
+// run on, so that they are not lost at the next restart if an agent does not speak of its
+// own until then.
 func (p *persistenceService) takeOver(saved []domain.SavedSession) {
 	for _, ss := range saved {
 		for _, sw := range ss.Windows {
+			p.dirs[sw.Pane] = sw.Dir
 			if sw.Conversation != (domain.Conversation{}) {
 				p.resumed[sw.Pane] = resumed{Conversation: sw.Conversation, at: p.now()}
 			}

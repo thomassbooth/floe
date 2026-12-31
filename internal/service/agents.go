@@ -30,6 +30,9 @@ type agentService struct {
 	news    int
 	// sent is what clients were last sent.
 	sent []domain.WindowInfo
+	// unheard is until when the requests that another server passed on may wait for
+	// someone who can pass an answer on, or zero.
+	unheard time.Time
 	// timer fires when time alone may change what shows.
 	timer   <-chan time.Time
 	timerAt time.Time
@@ -71,8 +74,12 @@ func (a *agentService) refresh() []*domain.Session {
 	}
 	a.changed, a.news = false, a.life.news
 	now := a.now()
+	if !a.unheard.IsZero() && !now.Before(a.unheard) {
+		a.unheard = time.Time{}
+		a.unreachable(0)
+	}
 	var changed []*domain.Session
-	var next time.Time
+	next := a.unheard
 	for pane, s := range a.shows {
 		sess, ok := a.server.SessionForPane(pane)
 		if !ok {

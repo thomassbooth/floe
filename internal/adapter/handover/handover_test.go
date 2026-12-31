@@ -2,6 +2,7 @@ package handover
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,10 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/observed"
 )
 
 func example() State {
+	at := func(sec int64) time.Time { return time.Unix(sec, 5).UTC() }
+	who := observed.Origin{Process: observed.Process{PID: 7, Started: 70}, Outer: []observed.Process{{PID: 6, Started: 60}}, Conversation: "c1", Window: "9", Harness: "robot"}
+	turn := domain.HeldTurn{Agent: "agent-2", Execution: 1, Turn: 3, Conversation: "c1"}
+	question := &domain.Question{ID: "q1", Kind: domain.QuestionChoice, Items: []domain.QuestionItem{{Header: "Way", Text: "Which way?", Options: []domain.QuestionOption{{Label: "Left", Description: "It is shorter"}}}}}
 	return State{
 		Release: "v1.0.0", Socket: "/run/floe/default.sock", Lock: 5, StateLock: -1, Listener: 7,
 		SessionsRefused: "permission denied", JobsRefused: "no space left on device",
@@ -27,15 +34,64 @@ func example() State {
 				{Name: "other", Area: domain.Rect{W: 80, H: 24}, Page: 1, Windows: []domain.SavedWindow{{ID: 1, Page: 1, Pane: 4, Frame: domain.Rect{W: 80, H: 24}}}},
 			},
 			Recent: []string{"other", "work"},
-			Jobs:   []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export it", Told: true, Tasks: []domain.Task{}}},
-			Bells:  []domain.PaneID{9}, LastPane: 12,
+			Jobs: domain.HeldJobs{
+				Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export it", Told: true, Recovering: true, LeaderCut: true, Tasks: []domain.Task{{
+					ID: 4, Job: 2, Name: "api", Prompt: "Add it", State: domain.TaskWorking, Recovery: domain.CarriedOn, AgentSeen: true, AgentStarted: at(20),
+					Reminded: true, Untold: true, RetryAt: at(90), FailedTurns: 2, TurnFailure: "overloaded",
+				}}}},
+				Handed: map[domain.PaneID]domain.TaskID{9: 4}, LastTask: 6, LastJob: 3, Restored: at(10),
+				Envs: map[domain.JobID][]string{2: {"PATH=/bin"}},
+			},
+			Agents: domain.HeldAgents{
+				Standing: []observed.Standing{{
+					Agent: "agent-2", Execution: 1, Name: "robot", Who: who, Tells: observed.Tells{Events: true, EndsUnsaid: true},
+					Turn:     observed.StandingTurn{Number: 3, State: agent.Active, Name: "t3", Conversation: "c1", Lively: at(50), Ended: at(40)},
+					Tools:    []observed.OpenTool{{ID: "x-1", Call: "x", Tool: "shell", Marks: []string{"ls"}, Began: at(50)}},
+					Requests: []observed.OpenRequest{{ID: "r-1", Asked: observed.Asked{Request: "r", Kind: agent.Input, Text: "Which way?", Call: "x"}, At: at(51), InTurn: true}},
+					Answered: at(30), Said: at(31), Prompt: observed.LastPrompt{Text: "Fix it", Conversation: "c1", At: at(41)}, Made: 2,
+				}, {
+					Agent: "agent-3", Execution: 2, Lead: "agent-2", Parent: "agent-2", Who: observed.Origin{Child: "k", Window: "9", Harness: "robot"},
+					Inside:  agent.Place{Execution: agent.ExecutionID{Agent: "agent-2", Number: 1}, Turn: 3},
+					Details: observed.Details{Call: "y", Kind: "critic", About: "Looking", Background: true},
+					Turn:    observed.StandingTurn{Number: 1, State: agent.Failed, Failure: agent.Failure{Why: "limit", Kind: agent.Limited, Resets: at(99)}, Waits: true},
+				}},
+				Made: 3, Processes: []observed.Origin{who}, Ahead: time.Second,
+				Windows: []domain.HeldWindow{{
+					Pane:   9,
+					Shown:  domain.Agent{Kind: "robot", State: domain.AgentBlocked, Since: at(51), Message: "Which way?", About: "Fixing it", Question: question, AsksLeader: true, Subagents: []domain.Subagent{{ID: "k", Kind: "critic", State: domain.AgentWorking, Since: at(45)}}},
+					Behind: &domain.HeldRest{Agent: domain.Agent{Kind: "robot", State: domain.AgentIdle, Failed: true, Since: at(44)}, Awaited: true},
+					Screen: &domain.HeldScreen{
+						Notice: domain.PaneNotice{Pane: 9, Kind: domain.NoticeAgent, Text: "robot", Agent: domain.AgentBlocked, Sure: true, Branch: "main", Path: "/src", Dialog: &domain.Dialog{Text: "Which way?", Rows: []domain.DialogRow{{Number: 1, Text: "Left"}}, Cursor: 1}, Conversation: "c1", Process: who.Process},
+						Was:    domain.AgentWorking, Since: at(52), Asked: at(53),
+					},
+					AtPrompt: true, Conversations: []string{"c1"}, Told: []domain.Conversation{{Kind: "robot", ID: "c1"}},
+					Calls:    []domain.ToolCall{{ID: "x", New: "ls", Dir: "/src"}},
+					Requests: []domain.HeldRequest{{Agent: "agent-2", ID: "r-1", Who: who, Name: "r", Question: question}},
+					Keyed:    at(33), Drafted: at(34), Wrote: at(35), First: "Begin", Typed: at(36), Before: turn, Failed: turn, FailedAt: at(37),
+					Asks: &domain.HeldAsk{ID: "q1", Requests: "agent-2/r-1", Task: 4, Leader: 3, Since: at(51), Unread: at(52), Standing: domain.Standing{Of: domain.AskedOfLeader, Called: true},
+						Told: &domain.HeldTold{Leader: 3, By: turn, At: at(54), Times: 1, Rested: true}},
+					Ended:  &domain.HeldEnd{Task: 4, By: turn, At: at(38)},
+					Unread: &domain.HeldKey{Call: "x", Dialog: domain.Dialog{Text: "Which way?", Rows: []domain.DialogRow{{Number: 1, Text: "Left"}}, Cursor: 1}},
+				}},
+			},
+			Bells: []domain.PaneID{9}, LastPane: 12,
 			Panes: []domain.HeldPane{{ID: 3, State: []byte("three"), Terminal: 11}, {ID: 9, State: []byte{0, 1}, Terminal: 12}},
 		},
 	}
 }
 
 // same takes a list that is empty for one that is not there.
-func same(a, b State) bool { return fmt.Sprintf("%+v", a) == fmt.Sprintf("%+v", b) }
+func same(a, b State) bool { return text(a) == text(b) }
+
+// text has what pointers point to as well.
+func text(s State) string {
+	agents, err := json.Marshal(s.Agents)
+	if err != nil {
+		panic(err)
+	}
+	s.Agents = domain.HeldAgents{}
+	return fmt.Sprintf("%+v\n%s", s, agents)
+}
 
 func TestAStateComesBackFromAFileThatNobodyElseCanRead(t *testing.T) {
 	t.Parallel()
@@ -57,7 +113,7 @@ func TestAStateComesBackFromAFileThatNobodyElseCanRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		if want := example(); !same(got, want) {
-			t.Fatalf("got\n%+v\nwant\n%+v", got, want)
+			t.Fatalf("got\n%s\nwant\n%s", text(got), text(want))
 		}
 	}
 	if files := example().Files(); !reflect.DeepEqual(files, []int{5, 7, 11, 12}) {
@@ -93,7 +149,7 @@ func TestStatesOfOlderVersionsAreRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got, err := decode(raw); err != nil || !same(got, example()) {
-			t.Errorf("version %d comes back as %+v, %v", v, got, err)
+			t.Errorf("version %d comes back as %s, %v", v, text(got), err)
 		}
 	}
 }

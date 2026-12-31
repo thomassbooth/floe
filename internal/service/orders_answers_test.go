@@ -1,7 +1,9 @@
 package service
 
 import (
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -163,6 +165,8 @@ func (w *answersWorld) step(name string) {
 		w.asks("c2", "rm b")
 	case "someone types":
 		w.does(1, domain.SendKey{Key: domain.Key{Code: '1', Text: "1"}})
+	case "upgrade":
+		w.upgraded()
 	case "closes":
 		w.closed = true
 		w.host.Kill(1)
@@ -193,6 +197,28 @@ func (w *answersWorld) step(name string) {
 		w.fires()
 	}
 	w.hear()
+}
+
+// upgraded has a next server go on, unless this one is typing an answer.
+func (w *answersWorld) upgraded() {
+	var over domain.Handover
+	if err := w.handOver(handover{pass: func(h domain.Handover, _ func()) error { over = h; return nil }}); err != nil {
+		if !errors.Is(err, errBusy) {
+			w.wrongs = append(w.wrongs, err.Error())
+		}
+		return
+	}
+	before, _ := w.server.WindowOfPane(1)
+	w.Service = New(w.keys, Options{Title: "sh", Now: w.clock.Now, After: w.clock.After, Roll: func() float64 { return 0 }, From: &over})
+	if err := w.takeOver(over); err != nil {
+		w.wrongs = append(w.wrongs, err.Error())
+	}
+	if after, _ := w.server.WindowOfPane(1); !reflect.DeepEqual(after.Agent, before.Agent) {
+		w.wrongs = append(w.wrongs, "an agent shows as something else after an upgrade")
+	}
+	w.joins(1)
+	w.does(1, domain.SetArea{Size: domain.Size{W: 80, H: 24}})
+	w.does(1, domain.AttachSession{})
 }
 
 // fires runs what waits for a time that has come.
@@ -300,6 +326,7 @@ func TestAnswersGoOnlyToWhatWasAskedInAnyOrder(t *testing.T) {
 	for _, left := range [][]string{
 		{"answer", "closes"},
 		{"answer", "answer", "asks another", "someone types"},
+		{"answer", "asks another", "upgrade", "upgrade"},
 	} {
 		count, first, played := surveyAnswers(left, most)
 		t.Logf("%q: %d orders", left, played)

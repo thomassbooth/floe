@@ -158,6 +158,17 @@ func (s *promptService) refuse(pane domain.PaneID, err error) {
 	}
 }
 
+// owes reports whether a client waits for a prompt of its to be typed. What floe itself
+// is to type is not lost with it.
+func (s *promptService) owes() bool {
+	for _, held := range s.held {
+		if slices.ContainsFunc(held, func(p heldPrompt) bool { return p.client != 0 }) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *promptService) due() <-chan time.Time { return s.timer }
 
 func (s *promptService) tick() {

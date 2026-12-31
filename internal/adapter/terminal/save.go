@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -64,7 +65,7 @@ func (p *pane) savedFields() *savedPane {
 		Name:   p.name, Args: p.args, StartDir: p.startDir,
 		Title: p.oscTitle, TitledBy: p.titledBy, Dir: p.oscDir,
 		Token: p.token, ResumePID: p.resume.pid, ResumeArgv: p.resume.argv,
-		Ending: p.ending, AgentDir: p.agentDir, Kind: p.kind, TypedInto: p.typedInto,
+		Ending: p.ending, AgentDir: p.agentDir, AtWork: p.motion.AtWork(time.Now()), Kind: p.kind, TypedInto: p.typedInto,
 		Lines: savedLineEditing{
 			EnteredAt: p.lines.enteredAt, Raw: p.lines.raw, Pastes: p.lines.pastes, Taken: p.lines.taken,
 			Workers: p.lines.workers, Idle: p.lines.idle, IdleSince: p.lines.idleSince,

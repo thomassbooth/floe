@@ -107,6 +107,10 @@ type paneLook struct {
 	// shown and sent are the title and sighting last told.
 	shown string
 	sent  sighting
+	// unsent is set until whoever adopted a pane has been told what is in it, be that
+	// nothing: they go by what they were told by others. adopted is when it was first looked at.
+	unsent  bool
+	adopted time.Time
 	// panicked is set once a look at the pane has, so only the first is logged.
 	panicked bool
 }
@@ -116,9 +120,18 @@ type paneLook struct {
 func newPaneLook(p *pane, wake func()) *paneLook {
 	l := &paneLook{wake: wake, procs: make(map[int]proc), shown: p.name, findDir: workingDir}
 	if p.adopted {
-		l.shown = ""
+		l.shown, l.unsent, l.adopted = "", true, time.Now()
 	}
 	return l
+}
+
+// tells reports whether a sighting is news. Of an adopted pane it is not told at first
+// while the agent's directory is looked up, as what is taken for it until then may be wrong.
+func (l *paneLook) tells(s sighting) bool {
+	if l.unsent && l.finding != nil && time.Since(l.adopted) < agentDirInterval {
+		return false
+	}
+	return l.unsent || l.sent != s
 }
 
 // agentDirInterval is how often an agent's directory is looked up. The
@@ -171,8 +184,8 @@ func (w *watcher) refresh() {
 			l.shown = title
 			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title})
 		}
-		if ok && l.sent != s {
-			l.sent = s
+		if ok && l.tells(s) {
+			l.sent, l.unsent = s, false
 			notices = append(notices, domain.PaneNotice{
 				Pane:     id,
 				Kind:     domain.NoticeAgent,
@@ -351,6 +364,7 @@ func (l *paneLook) lookUpDir(pid int) {
 	if l.finding != nil {
 		return
 	}
+	first := l.unsent
 	found, last, find, wake := make(chan string, 1), l.procDir, l.findDir, l.wake
 	l.finding = found
 	go func() {
@@ -361,7 +375,7 @@ func (l *paneLook) lookUpDir(pid int) {
 				dir = last
 			}
 			found <- dir
-			if dir != last {
+			if dir != last || first {
 				wake()
 			}
 		}()

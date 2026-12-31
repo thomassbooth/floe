@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -204,6 +205,12 @@ func newJobWorld(seed uint64) *jobWorld {
 	return w
 }
 
+func (w *jobWorld) floe(o Options) *Service {
+	o.Title, o.Now, o.After, o.Roll = "sh", w.clock.Now, w.clock.After, func() float64 { return 0 }
+	o.Checks, o.Worktrees = w.checks, w.trees
+	return New(w.host, o)
+}
+
 // start is floe as it starts with what was saved.
 func (w *jobWorld) start(from snapshot) {
 	w.host = &jobHost{fakeHost: newFakeHost(), typedTo: w.typed}
@@ -220,10 +227,7 @@ func (w *jobWorld) start(from snapshot) {
 		}
 	}
 	w.agents, w.handed, w.said = map[domain.PaneID]*jobAgent{}, map[domain.PaneID]string{}, map[domain.PaneID]*domain.EndTask{}
-	w.svc = New(w.host, Options{
-		Title: "sh", Now: w.clock.Now, After: w.clock.After, Roll: func() float64 { return 0 },
-		Checks: w.checks, Worktrees: w.trees, Store: &fakeStore{loaded: from.sessions}, Jobs: &fakeJobs{loaded: from.jobs},
-	})
+	w.svc = w.floe(Options{Store: &fakeStore{loaded: from.sessions}, Jobs: &fakeJobs{loaded: from.jobs}})
 	w.svc.persist.restore()
 	w.svc.jobs.restore(w.svc.persist.loadJobs())
 	w.client = w.svc.Connect()
@@ -233,6 +237,47 @@ func (w *jobWorld) start(from snapshot) {
 		if in.Window == 1 {
 			w.lead = in.Pane
 		}
+	}
+	w.round()
+}
+
+// upgraded has a next server go on with the same agents, none of which gets to know.
+func (w *jobWorld) upgraded() {
+	before, _ := w.job()
+	shown := w.svc.server.Agents()
+	var over domain.Handover
+	if err := w.svc.handOver(handover{pass: func(h domain.Handover, endWork func()) error {
+		over = h
+		endWork()
+		return nil
+	}}); err != nil {
+		w.note("  %v", err)
+		return
+	}
+	w.seen["upgraded"]++
+	reviewers := w.svc.jobs.jobs.Reviewers()
+	clear(w.trees.there) // as the next one makes its own
+	w.svc = w.floe(Options{From: &over})
+	if err := w.svc.takeOver(over); err != nil {
+		w.expect(false, err.Error())
+	}
+	w.client = w.svc.Connect()
+	after, _ := w.job()
+	looksAgain := map[domain.PaneID]bool{}
+	for i, t := range before.Tasks {
+		now := after.Tasks[i]
+		looked := t.Awaiting() && (now.Awaiting() || now.State == domain.TaskDone)
+		w.expect(now.State == t.State || looked, fmt.Sprintf("a task that is %s is %s after an upgrade", t.State, now.State))
+		w.expect(now.Agent.Pane == t.Agent.Pane && now.Recovery == t.Recovery && (now.Heard || !t.Heard), "an upgrade changes how it stands with a task")
+		looksAgain[t.Agent.Pane] = looksAgain[t.Agent.Pane] || looked
+	}
+	for _, was := range shown {
+		now, ok := w.svc.server.WindowOfPane(was.Pane)
+		if looksAgain[was.Pane] {
+			// It says how far that is, which begins again.
+			now.Agent.Message, now.Agent.Reviewed = was.Agent.Message, was.Agent.Reviewed
+		}
+		w.expect(ok && reflect.DeepEqual(now.Agent, was.Agent) || reviewers[was.Pane], "an agent shows as something else after an upgrade")
 	}
 	w.round()
 }
@@ -247,9 +292,7 @@ func (w *jobWorld) end() {
 func (w *jobWorld) round() {
 	s := w.svc
 	settle := func() {
-		s.agentWork("showing them", s.followAgents)
-		s.agentWork("minding their tasks", s.mindTasks)
-		s.publish()
+		s.show()
 		w.save()
 		w.look()
 	}
@@ -636,6 +679,8 @@ func (w *jobWorld) mishap(which string) {
 		}
 		w.end()
 		w.start(from)
+	case "upgrade":
+		w.upgraded()
 	case "kept":
 		// A newer floe was to take over, and could not at the last.
 		_ = w.svc.handOver(handover{pass: func(_ domain.Handover, endWork func()) error {
@@ -755,11 +800,11 @@ func walkJob(seed uint64, mishaps []string) *jobWorld {
 func TestAJobStandsAnyOrder(t *testing.T) {
 	// These walks come upon bugs that are still there, by the test that shows each.
 	const unclean = "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause"
-	known := map[uint64]string{61: unclean}
+	known := map[uint64]string{486: unclean}
 	walks := 500
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
-	mishaps := []string{"pause", "resume", "restart", "crash", "kept", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
+	mishaps := []string{"pause", "resume", "restart", "crash", "upgrade", "kept", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
 	count, shortest, seen := map[string]int{}, map[string]*jobWorld{}, map[string]int{}
 	for seed := range uint64(walks) {
 		if known[seed] != "" {
@@ -778,7 +823,7 @@ func TestAJobStandsAnyOrder(t *testing.T) {
 	for rule, w := range shortest {
 		t.Errorf("%s, in %d walks, such as:\n%s", rule, count[rule], strings.Join(w.trace, "\n"))
 	}
-	for _, what := range append(mishaps, "done", "finished", "passed") {
+	for _, what := range append(mishaps, "upgraded", "done", "finished", "passed") {
 		if seen[what] < walks/10 {
 			t.Errorf("only %d of %d walks had: %s", seen[what], walks, what)
 		}

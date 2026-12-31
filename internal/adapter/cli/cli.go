@@ -43,6 +43,12 @@ type Options struct {
 	// Dial never starts a server. Without one it fails with NotRunning.
 	Dial       func() (Server, error)
 	NotRunning error
+	// Went reports whether an error of the server's is that it went away, as it does when
+	// a newer floe takes its place, and OtherBuild whether one of Dial is that it is another
+	// build than this one.
+	Went, OtherBuild func(error) bool
+	// Replace has another program go on in this process, and returns only if it cannot.
+	Replace func(exe string, args, env []string) error
 	// Apart reports whether a sandbox hides what this process descends from.
 	Apart func() bool
 	// DialOrStart starts a server if there is none.
