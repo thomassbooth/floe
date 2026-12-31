@@ -62,8 +62,8 @@ var launchers = []launcher{
 
 func launcherOf(prog string) (launcher, bool) {
 	name := strings.TrimPrefix(path.Base(prog), "-")
-	if strings.HasPrefix(name, "python") {
-		name = "python" // python3.12
+	if strings.HasPrefix(strings.ToLower(name), "python") {
+		name = "python" // python3.12, or Python as it is within a framework on macOS
 	}
 	i := slices.IndexFunc(launchers, func(l launcher) bool { return slices.Contains(l.names, name) })
 	if i < 0 {

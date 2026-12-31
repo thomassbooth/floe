@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,6 +31,24 @@ func TestAnAgentsWindowIsTitledAfterIt(t *testing.T) {
 
 	tm.interrupt() // ctrl+c ends it; the shell is back
 	tm.waitFor(" 1 sh ")
+}
+
+// On a Mac the Pythons of Homebrew and of Apple start again as a program called Python.
+func TestAnAgentInPythonIsKnown(t *testing.T) {
+	t.Parallel()
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("needs python3")
+	}
+	script := filepath.Join(t.TempDir(), "aider")
+	if err := os.WriteFile(script, []byte("import time\nprint('up', flush=True)\ntime.sleep(60)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tm := launch(t, 100, 12)
+	tm.waitPrompts(1)
+	tm.typeLine("clear; " + python + " " + script)
+	tm.waitFor("│up ")
+	tm.waitUntil("the agent to be known", func(string) bool { return strings.Contains(tm.mustFloe("agent", "list"), "aider") })
 }
 
 // Another well-known program can have an agent's name.
