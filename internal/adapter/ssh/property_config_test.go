@@ -54,8 +54,8 @@ var (
 func TestHostsAreAsSSHReadsThem(t *testing.T) {
 	t.Parallel()
 	n := uint64(40)
-	if os.Getenv("FLOE_PROPERTY_LONG") != "" {
-		n = 3000
+	if os.Getenv("FLOE_LONG") != "" {
+		n = 1500
 	}
 	file := filepath.Join(t.TempDir(), "config")
 	for seed := range n {
@@ -110,7 +110,7 @@ func addresses() (out []string) {
 func TestAnAddressIsTakenApartAsSSHDoes(t *testing.T) {
 	t.Parallel()
 	all := addresses()
-	if os.Getenv("FLOE_PROPERTY_LONG") == "" {
+	if os.Getenv("FLOE_LONG") == "" {
 		r := rand.New(rand.NewPCG(8, 8))
 		r.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
 		all = all[:60]

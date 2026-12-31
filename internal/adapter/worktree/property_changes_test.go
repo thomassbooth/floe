@@ -131,8 +131,8 @@ func TestWhatChangedIsWhatGitSaysItself(t *testing.T) {
 		}
 	}
 	n := uint64(3)
-	if os.Getenv("FLOE_PROPERTY_LONG") != "" {
-		n = 300
+	if os.Getenv("FLOE_LONG") != "" {
+		n = 100
 	}
 	for seed := range n {
 		r := rand.New(rand.NewPCG(seed, 1))

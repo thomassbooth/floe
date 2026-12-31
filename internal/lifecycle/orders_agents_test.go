@@ -258,11 +258,10 @@ func (s agentsShape) astray(said []observed.Observation, hear func(what string, 
 	}
 }
 
-// FLOE_ORDERS_DEEP has it take histories of two more steps, which takes some twelve seconds.
 func TestAnyReportOfAnAgentMayComeLateOrTwice(t *testing.T) {
 	t.Parallel()
 	depth := 6
-	if os.Getenv("FLOE_ORDERS_DEEP") != "" {
+	if os.Getenv("FLOE_LONG") != "" {
 		depth = 8
 	}
 	for _, s := range agentsShapes {

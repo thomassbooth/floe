@@ -6,7 +6,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -47,11 +46,11 @@ func globPattern(glob string) *regexp.Regexp {
 	return regexp.MustCompile(b.String() + "(?:/.*)?$")
 }
 
-// propertySeeds is how many random cases a property is tried with, FLOE_PROPERTY_TIMES as
-// many if that is set.
+// propertySeeds is how many random cases a property is tried with, 20 times as many with
+// FLOE_LONG.
 func propertySeeds(n int) uint64 {
-	if times, err := strconv.Atoi(os.Getenv("FLOE_PROPERTY_TIMES")); err == nil && times > 0 {
-		n *= times
+	if os.Getenv("FLOE_LONG") != "" {
+		n *= 20
 	}
 	return uint64(n)
 }

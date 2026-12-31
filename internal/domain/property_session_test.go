@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
-	"os"
 	"reflect"
 	"slices"
 	"strconv"
@@ -172,14 +171,6 @@ func playSess(steps []sessStep) sessWorld {
 	return w
 }
 
-// propertyRuns is how many cases to try: FLOE_PROPERTY_RUNS times as many as usual.
-func propertyRuns(usual int) uint64 {
-	if more, err := strconv.Atoi(os.Getenv("FLOE_PROPERTY_RUNS")); err == nil {
-		return uint64(usual * more)
-	}
-	return uint64(usual)
-}
-
 // checkSess tries random steps for ones after which broken says what is wrong, and
 // reports the fewest steps that still do. The last step is one of last, if there are any.
 func checkSess(t *testing.T, runs, longest int, last []string, broken func([]sessStep) string) {
@@ -192,7 +183,7 @@ func checkSess(t *testing.T, runs, longest int, last []string, broken func([]ses
 		}()
 		return broken(steps)
 	}
-	failed, all := 0, propertyRuns(runs)
+	failed, all := 0, propertySeeds(runs)
 	for seed := range all {
 		r := rand.New(rand.NewPCG(seed, 2))
 		steps := make([]sessStep, r.IntN(longest+1))

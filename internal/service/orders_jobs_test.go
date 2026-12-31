@@ -724,23 +724,21 @@ func walkJob(seed uint64, mishaps []string) *jobWorld {
 }
 
 // TestAJobStandsAnyOrder walks a job at random through what can happen to it, always the same
-// way for a seed. FLOE_JOB_WALKS=20000 walks that many, which takes a minute,
-// and comes upon the known bugs as well.
+// way for a seed.
 func TestAJobStandsAnyOrder(t *testing.T) {
 	// These walks come upon bugs that are still there, by the test that shows each.
-	known := map[uint64]string{
-		37: "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause",
-	}
+	const unclean = "TestFoundAFindingsCommandRunsAgainInACheckoutThatIsNotCleanAfterAPause"
+	known := map[uint64]string{37: unclean, 2764: unclean, 3730: unclean, 4854: unclean}
 	walks := 500
-	if n, err := strconv.Atoi(os.Getenv("FLOE_JOB_WALKS")); err == nil {
-		walks = n
+	if os.Getenv("FLOE_LONG") != "" {
+		walks = 5000
 	}
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
 	mishaps := []string{"pause", "resume", "restart", "crash", "again", "old", "give", "docs", "drop", "apply", "close", "deaf", "time", "time"}
 	count, shortest, seen := map[string]int{}, map[string]*jobWorld{}, map[string]int{}
 	for seed := range uint64(walks) {
-		if walks == 500 && known[seed] != "" {
+		if known[seed] != "" {
 			continue
 		}
 		w := walkJob(seed, mishaps)

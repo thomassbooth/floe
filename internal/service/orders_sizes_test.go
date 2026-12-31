@@ -137,7 +137,7 @@ func (w *sizesWorld) wrong() string {
 func TestASessionHasTheSizeOfTheTerminalUsedLastInAnyOrder(t *testing.T) {
 	t.Parallel()
 	most := 3
-	if os.Getenv("FLOE_ORDERS") != "" {
+	if os.Getenv("FLOE_LONG") != "" {
 		most = 4
 	}
 	type step struct {

@@ -28,7 +28,7 @@ and windows that close. For a trip, a target that closes is the same as one that
 | `TripFixed` | all four | holds, no states left |
 | `TripProbe...` | | fail, as they should |
 
-Run one with Java 11 or newer and `tla2tools.jar`, from https://github.com/tlaplus/tlaplus/releases:
+`make specs` runs them all. Run one with Java 11 or newer and `tla2tools.jar`, from https://github.com/tlaplus/tlaplus/releases:
 
 ```sh
 java -cp tla2tools.jar tlc2.TLC -metadir "$(mktemp -d)" -config specs/TripFixed.cfg specs/Trip.tla

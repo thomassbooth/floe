@@ -47,7 +47,7 @@ func TestAWebAddressIsFoundWhole(t *testing.T) {
 	after := []string{"", ".", ",", ")", ").", "]", `"`, "'", ">", "...", "?", "*", "**", "`", "│"}
 	middle := []string{"a", "b/", "-", ".", "?q=", "&", "%20", "(c)", "[d]", "é", "世", "#", "(", "[", ",", "~", "'"}
 	tried, failed := 0, 0
-	for seed := range propertyRuns(4000) {
+	for seed := range propertySeeds(4000) {
 		r := rand.New(rand.NewPCG(seed, 3))
 		url := pick(r, []string{"http://", "https://", "HTTP://"}) + pick(r, []string{"a.b", "localhost:80", "[::1]:8", "世.jp"})
 		var path strings.Builder
