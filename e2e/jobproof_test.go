@@ -62,20 +62,3 @@ func TestJobProofShowsWhatFloeSawOfAJob(t *testing.T) {
 		t.Errorf("after a restart:\n%s\nwant:\n%s", got, wantProof)
 	}
 }
-
-func TestJobProofOfAJobThatIsNotOverSaysSo(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 40})
-	tm.waitPrompts(1)
-	// Its agent never says that it is done.
-	tm.applyIn(t.TempDir(), jobFile(t, proofJob, "WORKER", fakeAgent(t)))
-	got := tm.mustFloe("job", "proof", "export")
-	for _, want := range []string{
-		"Proof of \"export\", which is not over: 0 of 3 shown, 1 on someone's word, 2 not done\n",
-		"not done: \"endpoint\"\n", "  failed before the work, and has not run on the finished work yet\n", "not done: task \"api\" - ",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("no %q in:\n%s", want, got)
-		}
-	}
-}

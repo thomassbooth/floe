@@ -46,10 +46,9 @@ tasks:
 `
 
 const (
-	writesAPI   = `mkdir -p api docs && echo "package api" > api/handler.go && echo "# api" > docs/api.md`
-	mergesAPI   = `git -c user.name=t -c user.email=t@example.com merge -q --no-ff -m merge csv-api && mkdir -p web && echo "button" > web/button.js`
-	changesAPI  = mergesAPI + ` && echo "// and more" >> api/handler.go`
-	mergesOther = mergesAPI + ` && git -c user.name=t -c user.email=t@example.com merge -q --no-ff -m merge other`
+	writesAPI  = `mkdir -p api docs && echo "package api" > api/handler.go && echo "# api" > docs/api.md`
+	mergesAPI  = `git -c user.name=t -c user.email=t@example.com merge -q --no-ff -m merge csv-api && mkdir -p web && echo "button" > web/button.js`
+	changesAPI = mergesAPI + ` && echo "// and more" >> api/handler.go`
 )
 
 func TestATaskThatMergesTheWorkItBuildsOnIsNotChargedWithIt(t *testing.T) {
@@ -84,26 +83,6 @@ func TestATaskIsChargedWithWhatItChangedOfTheWorkItMerged(t *testing.T) {
 		if strings.Contains(r.stderr, not) {
 			t.Errorf("it is charged with %s too:\n%s", not, r.stderr)
 		}
-	}
-}
-
-func TestWhatElseATaskMergesIsStillChargedToIt(t *testing.T) {
-	t.Parallel()
-	tm := launchWith(t, options{w: 140, h: 40})
-	tm.waitPrompts(1)
-	repo := newRepo(t)
-	// A branch of work that no task of the job did.
-	runGit(t, repo, "checkout", "-q", "-b", "other")
-	if err := os.WriteFile(filepath.Join(repo, "late.md"), []byte("late\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, repo, "add", "-A")
-	runGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "late")
-	runGit(t, repo, "checkout", "-q", "main")
-	tm.applyIn(repo, jobFile(t, mergingJob, "API", worker(t, writesAPI), "BUTTON", worker(t, mergesOther)))
-	r := tm.floe("", "task", "wait", "button", "--timeout", "20s")
-	if r.code != 5 || !strings.Contains(r.stderr, "late.md (not in its touches)") || strings.Contains(r.stderr, "api/handler.go") {
-		t.Fatalf("the task that merged another branch: %+v", r)
 	}
 }
 

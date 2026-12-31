@@ -542,6 +542,23 @@ func TestAnAgentCanAskBeforeItsFirstTurn(t *testing.T) {
 	f.want("agent-1#1 idle")
 }
 
+func TestAQuestionThatIsWithdrawnWasNotAnswered(t *testing.T) {
+	t.Parallel()
+	ex := agent.ExecutionID{Agent: "agent-1", Number: 1}
+	for withdrawn, want := range map[bool]agent.Event{
+		true:  agent.RequestWithdrawn{Execution: ex, Request: "q"},
+		false: agent.RequestResolved{Execution: ex, Request: "q"},
+	} {
+		f := start(t)
+		r := robot(1, "c1")
+		f.see(r, 1, "t1", observed.PromptTaken{})
+		f.see(r, 2, "t1", observed.Asked{Request: "q", Kind: agent.Input, Text: "Which one?"})
+		if got := f.see(r, 3, "t1", observed.Settled{Request: "q", Withdrawn: withdrawn}); !slices.Equal(got, []agent.Event{want}) {
+			t.Errorf("withdrawn %v: got %#v, want %#v", withdrawn, got, want)
+		}
+	}
+}
+
 func TestAChildIsMadeByItsIDAndNotByItsAnnouncement(t *testing.T) {
 	t.Parallel()
 	f := start(t)

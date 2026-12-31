@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -153,5 +154,27 @@ func TestDroppedWindowGlidesIntoItsSnapZone(t *testing.T) {
 	t.Logf("window 2's title went from row %d → %v → 0", dropped, slices.Compact(between))
 	if len(slices.Compact(between)) < 2 {
 		t.Fatalf("window 2 should glide up into the zone, not jump from row %d", dropped)
+	}
+}
+
+func TestTheScreenIsDrawnNoMoreOftenThanFPSSays(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	writeConfig(t, config, "animations off\nfps 2\n")
+	tm := launchWith(t, options{w: 100, h: 30, config: config, animate: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	began := time.Now()
+	tm.typeLine(`i=0; while [ $i -lt 60 ]; do echo "n$i."; sleep 0.02; i=$((i+1)); done; echo all-$((1+1))`)
+	number, drawn := regexp.MustCompile(`n\d+\.`), make(map[string]bool)
+	for _, s := range tm.frames("the count to end", func(s string) bool { return strings.Contains(s, "all-2") }) {
+		if n := number.FindAllString(s, -1); n != nil {
+			drawn[n[len(n)-1]] = true
+		}
+	}
+	// By the clock, so that a slow machine may draw as often as it has time for.
+	took := time.Since(began)
+	if most := int(2*took.Seconds()) + 2; len(drawn) > most {
+		t.Errorf("%d of the numbers were drawn in %v, want no more than %d", len(drawn), took, most)
 	}
 }

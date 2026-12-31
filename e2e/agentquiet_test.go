@@ -62,3 +62,25 @@ func TestAnAgentNamedInTheConfigIsFollowedByItsMovement(t *testing.T) {
 		return !strings.Contains(tm.mustFloe("agent", "list"), "mystery")
 	})
 }
+
+func TestAnAgentThatGoesQuietOutOfSightNotifies(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	writeConfig(t, config, "animations off\nagents mystery\n")
+	tm := launchWith(t, options{w: 100, h: 30, config: config, animate: true})
+	tm.waitFor(" 1 sh ")
+	tm.waitPrompts(1)
+	tm.typeLine(mysteryAgent(t, "mystery"))
+	tm.waitFor("mystery ready")
+	// It begins only once the user looks at another window, and works for long
+	// enough that floe tells of its silence.
+	tm.prefix("|")
+	tm.waitFor(" 2 sh ")
+	tm.mustFloe("send-keys", "-t", "1:1", "120", "enter")
+	tm.waitMystery("working")
+	tm.mustFloe("agent", "wait", "1:1", "--until", "quiet", "--timeout", "30s")
+	tm.waitNotification("mystery in 1:1 went quiet: it is done, or waiting for an answer")
+	if n := tm.countNotifications("went quiet"); n != 1 {
+		t.Errorf("%d notifications: %q", n, tm.shownNotifications())
+	}
+}
