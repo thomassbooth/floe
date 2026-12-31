@@ -87,6 +87,9 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 
 - Bug fixes start with a test that reproduces the bug the way a user would
   see it, usually an end-to-end test in `e2e/`. Then fix it.
+- Give a rule one end-to-end test at most, which shows that the parts work
+  together, and cover its variations in `domain`, `service` or `ui`. A bug fix
+  still starts with a test as the user sees it, as above.
 - End-to-end tests build the binary once in `TestMain` and give each test
   its own `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `FLOE_RUNTIME_DIR`, so they
   never touch your real settings, sessions or server. Use `launch` or

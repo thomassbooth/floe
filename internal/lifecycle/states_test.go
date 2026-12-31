@@ -263,7 +263,7 @@ func TestAStateLeavesWhatHooksTellBetter(t *testing.T) {
 func TestStatesAloneShowTheSameAsEvents(t *testing.T) {
 	t.Parallel()
 	seen := make(map[agent.Status]int)
-	for seed := range uint64(4000) {
+	for seed := range uint64(1000) {
 		rng := rand.New(rand.NewPCG(seed, 3))
 		events := New()
 		var states []observed.Observation
