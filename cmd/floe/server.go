@@ -134,7 +134,6 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		PaneEnv: cli.PaneEnv,
 	})
 	defer host.Close()
-	defer followConfig(host)()
 	processes := process.NewWatcher()
 	defer processes.Close()
 	checks := newChecks()
@@ -146,6 +145,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		Title:     filepath.Base(shell),
 		Processes: processes,
 		Checks:    checks,
+		MaxChecks: maxChecks(),
 		Worktrees: trees,
 	}
 	if sessions != nil {
@@ -159,6 +159,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		}
 	}
 	svc := service.New(host, options)
+	defer followConfig(host, svc)()
 
 	runCtx, stopRun := context.WithCancel(context.Background())
 	defer stopRun()
@@ -227,9 +228,28 @@ func beginAnew() (beginning, error) {
 	return beginning{path: at.Path, lock: lock, listener: listener}, nil
 }
 
+// maxChecks is how many checks may run at once by what floe.conf says as the server starts,
+// or 0 if it does not. The service has to know before it takes up those of saved jobs.
+func maxChecks() int {
+	path, err := settings.ConfigPath()
+	if err != nil {
+		return 0
+	}
+	// With a mistake in it this is empty.
+	conf, _ := settings.ReadConfig(path)
+	return checksOf(conf)
+}
+
+func checksOf(conf settings.Config) int {
+	if conf.Checks == nil {
+		return 0
+	}
+	return *conf.Checks
+}
+
 // followConfig keeps the server to what floe.conf says of it, until the function
 // it returns is called. Clients tell the user of mistakes, which change nothing.
-func followConfig(host *terminal.Host) (stop func()) {
+func followConfig(host *terminal.Host, svc *service.Service) (stop func()) {
 	path, err := settings.ConfigPath()
 	if err != nil {
 		return func() {}
@@ -237,6 +257,7 @@ func followConfig(host *terminal.Host) (stop func()) {
 	read := func() {
 		if conf, errs := settings.ReadConfig(path); len(errs) == 0 {
 			host.NameAgents(conf.Agents, conf.NotAgents)
+			svc.LimitChecks(checksOf(conf))
 		}
 	}
 	files := settings.Watch(settings.WatchInterval, path)

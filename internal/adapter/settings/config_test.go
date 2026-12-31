@@ -43,10 +43,14 @@ func TestParseConfig(t *testing.T) {
 	if errs != nil || cfg.FPS == nil || *cfg.FPS != 120 {
 		t.Fatalf("fps = %v, %v, want 120", cfg.FPS, errs)
 	}
+	cfg, errs = ParseConfig("checks 12\n")
+	if errs != nil || cfg.Checks == nil || *cfg.Checks != 12 {
+		t.Fatalf("checks = %v, %v, want 12", cfg.Checks, errs)
+	}
 }
 
 func TestParseConfigReportsEveryLine(t *testing.T) {
-	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\nnotify yes\nsidebar\nagents\nagents /bin/mycoder\nnot-agents\n")
+	_, errs := ParseConfig("animations maybe\nanimations\nwobble on\ndim-unfocused\nfps 0\nfps 121\nfps fast\nfps\nnotify yes\nsidebar\nagents\nagents /bin/mycoder\nnot-agents\nchecks 0\nchecks 1.5\nchecks\n")
 	var got []string
 	for _, e := range errs {
 		got = append(got, e.Error())
@@ -65,6 +69,9 @@ func TestParseConfigReportsEveryLine(t *testing.T) {
 		"line 11: agents takes the names of programs, without their directory",
 		"line 12: agents takes the names of programs, without their directory",
 		"line 13: not-agents takes the names of programs, without their directory",
+		"line 14: checks takes a whole number from 1 on",
+		"line 15: checks takes a whole number from 1 on",
+		"line 16: checks takes a whole number from 1 on",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("errors:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -22,6 +22,7 @@ const (
 	requestConnect
 	requestDisconnect
 	requestSilence
+	requestLimitChecks
 )
 
 type request struct {
@@ -30,6 +31,7 @@ type request struct {
 	handle *Client        // requestConnect
 	cmd    domain.Command // requestCommand
 	silent bool           // requestSilence
+	most   int            // requestLimitChecks
 	// reply is set only for a command sent with Request.
 	reply chan<- domain.Result
 }
@@ -139,6 +141,8 @@ func (s *Service) handle(req request) {
 		}
 	case requestSilence:
 		s.server.SetClientSilent(req.client, req.silent)
+	case requestLimitChecks:
+		s.jobs.checks.limit(req.most)
 	case requestCommand:
 		if !s.clients.connected(req.client) {
 			req.answer(domain.Result{Err: errDisconnected})

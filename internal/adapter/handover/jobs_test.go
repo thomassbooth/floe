@@ -19,6 +19,7 @@ var notPassedOn = map[string]string{
 	"Pending":  "the check begins again",
 	"Round":    "the review begins again",
 	"NeedsYou": "it is worked out from the agent", "Quiet": "it is worked out from the agent", "AsksLeader": "it is worked out from the agent",
+	"Queued": "it is worked out from the checks that run",
 }
 
 // fill sets all there is in v to something, and the pane of each party to this one.
@@ -64,6 +65,7 @@ func TestTheNextServerKnowsAllOfAJob(t *testing.T) {
 		var j domain.Job
 		fill(reflect.ValueOf(&j).Elem(), pane)
 		j.Tasks[0].State = domain.TaskDone // or nobody would have heard of its end
+		j.Criteria[0].Queued = false       // worked out from the checks that run
 		j.Tasks[0].Reviews.Findings[0].By = domain.Party{}
 		j.Dropped[0].Reviews.Findings[0].By = domain.Party{}
 		return j

@@ -65,7 +65,8 @@ Commands:
   list [--json]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one. It is checking
-        while the job's check runs, failed if that did not pass, and retrying
+        while the job's check runs, check queued while that waits for others
+        to end, failed if that did not pass, and retrying
         while floe waits to have the agent of a task go on after a failed turn.
         One that is paused says by whom.
         While floe checks a task or has it reviewed, its agent shows as at

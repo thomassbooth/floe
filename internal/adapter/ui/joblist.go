@@ -360,7 +360,7 @@ func jobHeading(m Model, j jobAt, width int) string {
 			done = j.Why
 		}
 	case j.Checking():
-		done = "checking"
+		done = j.Status()
 	}
 	room := width - lipgloss.Width(done) - 3
 	return base.Render(" ") + base.Bold(true).Render(pad(shorten(name, room), room)) + how.Render(" "+done+" ")
@@ -451,7 +451,7 @@ func (m Model) taskProgress(t taskAt) string {
 	case t.State == domain.TaskWorking:
 		return since
 	case t.Awaiting():
-		return t.State.String() + ", " + agentAge(t.Since, now)
+		return t.Progress() + ", " + agentAge(t.Since, now)
 	}
 	return t.State.String() + ", " + since
 }

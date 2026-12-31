@@ -51,6 +51,9 @@ type Criterion struct {
 	// Trial is the run of its check before any of the work, if it has a Before, and Run
 	// the last one after it.
 	Trial, Run CheckRun
+	// Queued is set while its check is CheckRunning, but waits for others to end. It is
+	// worked out for whoever lists jobs, and not kept.
+	Queued bool
 }
 
 // Status is how its check last went, in a word or two.
@@ -58,6 +61,8 @@ func (c Criterion) Status() string {
 	switch {
 	case c.Check == "":
 		return "no check"
+	case c.Queued:
+		return "queued"
 	case c.State == CheckRunning:
 		return "running"
 	case c.State == CheckFailed:

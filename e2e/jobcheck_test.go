@@ -84,7 +84,7 @@ func TestATaskIsDoneOnceItsCheckPasses(t *testing.T) {
 	seen := strings.ReplaceAll(tm.mustFloe("read", "-t", "1:2", "--scrollback"), "\n", "")
 	for _, want := range []string{
 		`told: [floe] Your task "api" is not done yet: its check failed, with exit code 1. The check is:`,
-		"> try 1 is not enough", `floe now runs the check of the task "api". End your turn`,
+		"> try 1 is not enough", `floe runs the check of the task "api" now, or once the checks before it have ended. End your turn`,
 	} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("no %q in its window:\n%s", want, seen)
@@ -330,4 +330,45 @@ func TestALeaderHearsOfAFailedCheckAfterARestart(t *testing.T) {
 	tm.waitPrompts(1)
 	tm.typeLine(agent)
 	tm.mustFloe("wait-output", "-t", "1:1", "--scrollback", "--match", `are done, but the check of the job "export" failed`, "--timeout", patienceFlag)
+}
+
+func TestACheckWaitsForItsTurn(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	writeConfig(t, config, "animations off\nchecks 1\n")
+	tm := launchWith(t, options{w: 140, h: 40, config: config, animate: true})
+	tm.waitPrompts(1)
+	text := "job: export\ngoal: People can download any report\ntasks:\n"
+	for _, name := range []string{"api", "site"} {
+		text += "  " + name + ":\n    agent: WORKER\n    prompt: Build it\n    check: echo " + name + " >> began; while ! test -e go; do sleep 0.05; done\n"
+	}
+	dir := t.TempDir()
+	tm.applyIn(dir, jobFile(t, text, "WORKER", checkedAgent(t)))
+	list := func() string { return tm.mustFloe("task", "list") }
+	tm.waitUntil("one check to run and one to wait", func(string) bool {
+		out := list()
+		return regexp.MustCompile(`(?m)^(api|site) .* checking `).MatchString(out) && regexp.MustCompile(`(?m)^(api|site) .* check queued `).MatchString(out)
+	})
+	first := strings.TrimSpace(waitWritten(t, filepath.Join(dir, "began")))
+	waits := map[string]string{"api": "site", "site": "api"}[first]
+	if out := tm.mustFloe("task", "show", waits); !strings.HasPrefix(out, waits+": check queued for ") {
+		t.Errorf("show:\n%s", out)
+	}
+	if out := tm.mustFloe("job", "show", "export"); !strings.Contains(out, `"`+waits+`": check queued`) {
+		t.Errorf("show:\n%s", out)
+	}
+	tm.prefix("w")
+	tm.waitFor("Agents   Jobs")
+	tm.send("\t")
+	tm.waitFor("check queued, ")
+
+	writeConfig(t, config, "animations off\nchecks 2\n")
+	tm.waitUntil("both checks to run", func(string) bool { return !strings.Contains(list(), "queued") })
+	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tm.mustFloe("job", "wait", "export", "--timeout", patienceFlag)
+	if got := readFile(t, filepath.Join(dir, "began")); got != first+"\n"+waits+"\n" {
+		t.Errorf("the checks that ran:\n%s", got)
+	}
 }

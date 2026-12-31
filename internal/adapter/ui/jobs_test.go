@@ -517,6 +517,11 @@ func TestATaskWhoseCheckRunsShowsAsAtWork(t *testing.T) {
 	if text := c.text(); !strings.Contains(text, "checking, 2m") {
 		t.Errorf("the jobs tab:\n%s", text)
 	}
+	tasks[1].Queued = true
+	c.tasks(tasks)
+	if text := c.text(); !strings.Contains(text, "check queued, 2m") {
+		t.Errorf("the jobs tab, while its check waits:\n%s", text)
+	}
 }
 
 func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {

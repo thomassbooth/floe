@@ -174,13 +174,13 @@ func (j Job) Ended() bool {
 }
 
 // Status sums up the tasks in the word for the one that most needs someone, or is
-// "checking" or "failed" for the job's own check. One that is paused before it is over is
+// "checking", "check queued" or "failed" for the job's own check. One that is paused before it is over is
 // "paused", whatever its tasks are.
 func (j Job) Status() string {
 	if j.Paused() && !j.Over() {
 		return "paused"
 	}
-	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", asksLeader, "retrying", "working", "checking", "reviewing", "waiting"} {
+	for _, status := range []string{"needs you", "stuck", "stopped", "quiet", asksLeader, "retrying", "working", "checking", checkQueued, "reviewing", "waiting"} {
 		if slices.ContainsFunc(j.Tasks, func(t Task) bool { return t.Status() == status }) {
 			return status
 		}
@@ -188,6 +188,8 @@ func (j Job) Status() string {
 	switch {
 	case len(j.Tasks) == 0:
 		return "waiting"
+	case slices.ContainsFunc(j.Criteria, func(c Criterion) bool { return c.Queued }):
+		return checkQueued
 	case j.Checking():
 		return "checking"
 	case j.FailedCheck():

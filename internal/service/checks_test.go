@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -270,4 +271,138 @@ func TestACheckThatARestartCutOffRunsAgain(t *testing.T) {
 	h.host.setBusy(1, true)
 	h.agentIs(1, domain.AgentIdle, "")
 	h.types(1, 1, "its check failed")
+}
+
+// checkQueue steps a checkService by hand.
+type checkQueue struct {
+	*checkService
+	fake *fakeChecks
+}
+
+func newCheckQueue(most int) checkQueue {
+	fake := newFakeChecks()
+	return checkQueue{newCheckService(fake, most), fake}
+}
+
+// want has these be the checks that are wanted, each in a folder of its own.
+func (q checkQueue) want(ids ...domain.CheckID) (changed bool) {
+	var want []domain.Check
+	for _, id := range ids {
+		want = append(want, domain.Check{ID: id, Dir: fmt.Sprint("/", id)})
+	}
+	return q.keepTo(want, func(domain.JobID) bool { return true })
+}
+
+func (q checkQueue) over(id domain.CheckID) {
+	q.fake.end(id, domain.CheckFailure{})
+	q.take()
+}
+
+func (q checkQueue) started() []domain.CheckID {
+	var out []domain.CheckID
+	for _, c := range q.fake.started {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
+func (q checkQueue) startedAre(t *testing.T, want ...domain.CheckID) {
+	t.Helper()
+	if got := q.started(); !slices.Equal(got, want) {
+		t.Fatalf("started %v, want %v", got, want)
+	}
+}
+
+func TestChecksWaitForTheirTurn(t *testing.T) {
+	t.Parallel()
+	q := newCheckQueue(0)
+	if q.want(5, 6, 7) {
+		t.Error("none should wait")
+	}
+	// Jobs are asked in their own order, which is not that in which these came.
+	if !q.want(5, 6, 7, 9) || !q.want(8, 5, 6, 7, 9) || q.want(8, 5, 6, 7, 9) {
+		t.Error("it should say when others wait, and only then")
+	}
+	q.startedAre(t, 5, 6, 7)
+	if q.waits(5) || !q.waits(8) || !q.waits(9) || q.waits(10) {
+		t.Error("8 and 9 should wait")
+	}
+	q.over(6)
+	if !q.want(8, 5, 7, 9) || q.waits(9) {
+		t.Error("9 should wait no more")
+	}
+	q.startedAre(t, 5, 6, 7, 9)
+
+	// One that is not wanted any more leaves the queue, and one that is being ended counts.
+	q.want(5, 9, 10)
+	q.startedAre(t, 5, 6, 7, 9)
+	q.over(7)
+	q.want(5, 9, 10)
+	q.startedAre(t, 5, 6, 7, 9, 10)
+}
+
+func TestHowManyChecksRunCanChange(t *testing.T) {
+	t.Parallel()
+	q := newCheckQueue(1)
+	q.want(1, 2, 3, 4)
+	q.startedAre(t, 1)
+	q.limit(3)
+	q.want(1, 2, 3, 4)
+	q.startedAre(t, 1, 2, 3)
+	q.limit(1)
+	q.want(1, 2, 3, 4)
+	if len(q.fake.stopped) != 0 {
+		t.Errorf("ended %v", q.fake.stopped)
+	}
+	q.over(1)
+	q.over(2)
+	q.want(3, 4)
+	q.startedAre(t, 1, 2, 3)
+	q.over(3)
+	q.want(4)
+	q.startedAre(t, 1, 2, 3, 4)
+}
+
+func TestAnInterruptedCheckKeepsItsTurn(t *testing.T) {
+	t.Parallel()
+	q := newCheckQueue(1)
+	q.want(2)
+	q.want(1, 2)
+	q.interrupt()
+	q.want(1, 2)
+	q.startedAre(t, 2, 2)
+}
+
+func TestWhatWaitsForItsCheckSaysSoUntilMoreMayRun(t *testing.T) {
+	t.Parallel()
+	checks := newFakeChecks()
+	saved := func(id domain.JobID, name string, state domain.TaskState, check domain.CheckState) domain.Job {
+		return domain.Job{ID: id, Name: name, Dir: "/src", Criteria: []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make " + name}, State: check}}, Tasks: []domain.Task{{
+			ID: domain.TaskID(id), Name: name, Prompt: "build it", State: state, Begun: time.Unix(1, 0), Check: "test " + name, Report: "ok",
+		}}}
+	}
+	h := startWith(t, newFakeHost(), Options{Checks: checks, MaxChecks: 1, Store: &fakeStore{}, Jobs: &fakeJobs{loaded: []domain.Job{
+		saved(1, "a", domain.TaskChecking, domain.CheckDue), saved(2, "b", domain.TaskChecking, domain.CheckDue), saved(3, "c", domain.TaskDone, domain.CheckRunning),
+	}}})
+	c := h.connect()
+	c.apply(domain.Watch{})
+	told := func(want ...string) {
+		t.Helper()
+		eventually(t, func() bool {
+			ev, ok := c.next().(domain.JobsChanged)
+			var got []string
+			for _, j := range ev.Jobs {
+				got = append(got, j.Status())
+			}
+			return ok && slices.Equal(got, want)
+		})
+	}
+	told("checking", "check queued", "check queued")
+	if got := c.task("b").Status(); got != "check queued" {
+		t.Errorf("the task is %s", got)
+	}
+	checks.nth(t, 1)
+	h.svc.LimitChecks(3)
+	told("checking", "checking", "checking")
+	checks.nth(t, 3)
 }

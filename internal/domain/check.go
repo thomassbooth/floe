@@ -69,6 +69,7 @@ type CheckState int
 const (
 	// CheckDue is one that runs once all tasks are done.
 	CheckDue CheckState = iota
+	// CheckRunning is one that runs, or that waits for others to end first.
 	CheckRunning
 	CheckFailed
 	// CheckOver is one that passed, or that is not to run as the job was done before
@@ -164,6 +165,20 @@ func (t *Task) checkEnded(end CheckEnd, failure CheckFailure, out outside, now t
 		t.CheckID, t.Scoping, t.Checked = out.newCheck(), true, true
 	default:
 		t.passed(out, now)
+	}
+}
+
+// MarkQueued notes on a copy of the job which of its checks wait for others to end, as
+// waits says. It gives the copy criteria of its own.
+func (j *Job) MarkQueued(waits func(CheckID) bool) {
+	for i := range j.Tasks {
+		t := &j.Tasks[i]
+		t.Queued = t.State == TaskChecking && !t.Scoping && waits(t.CheckID)
+	}
+	j.Criteria = slices.Clone(j.Criteria)
+	for i := range j.Criteria {
+		c := &j.Criteria[i]
+		c.Queued = c.State == CheckRunning && waits(j.CheckID)
 	}
 }
 

@@ -384,8 +384,8 @@ func (j *Job) progress(now time.Time) string {
 	}
 	fmt.Fprintf(&b, "\n%d of the %d %s are done.", j.Done(), len(j.Tasks), which)
 	if j.Checking() {
-		b.WriteString(plural(j.checks(), " The job is once its check passes: floe runs that now, and tells you what comes of it.",
-			" The job is once its checks pass: floe runs them now, and tells you what comes of them."))
+		b.WriteString(plural(j.checks(), " The job is once its check passes: floe runs that now, or once the checks before it have ended, and tells you what comes of it.",
+			" The job is once its checks pass: floe runs them now, or once the checks before them have ended, and tells you what comes of them."))
 	}
 	if grown := j.grown(now); grown != "" {
 		b.WriteString(" " + grown)

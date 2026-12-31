@@ -281,7 +281,7 @@ what the file says, or does not run to its end, nothing is started: floe names i
 its output. Such a check runs as you, at once, so here too apply only files you trust.
 
 - A check that `fails` before the work may do so for another reason than you think, such as a mistake in the command. floe cannot tell those apart.
-- These checks run as those after the work do, without a terminal, and for 30 minutes at most. `ctrl+c` ends the one that runs, and nothing is applied.
+- These checks run as those after the work do, without a terminal, at low priority and for 30 minutes at most. `ctrl+c` ends the one that runs, and nothing is applied.
 - Applying the file again runs only those that are new or whose `check` or `before` changed. Once
   a task of the job has begun there is no "before" any more, so such a change is refused: take out `before`, or drop the job and begin again.
   That holds also if the task was dropped or given again since, as its agent may have changed something. Where floe no longer knows whether
@@ -320,7 +320,7 @@ the agent as it does the output of a check that failed, and that takes one of th
 agent puts them back as they were, says again that it is done, and floe looks again. Only once nothing is
 left does the task's check run, or is the task done if it has none. Once the check has passed floe looks once
 more, as the check itself can change files, such as one that formats or generates code, and so can the agent
-while it runs. The task is `checking` all the while, and
+while it runs. The task is `checking` all the while, or `check queued` while its check [waits for its turn](#checks), and
 `floe task show` and `floe job show` say how it last failed, as for a check.
 
 A path counts unless it is as it was in the commit that the task began from in all three: in the commit that is
@@ -515,6 +515,13 @@ once it was restarted they get that of its server. A check is ended after
 What it started is ended with it, and so is what it leaves running in the background. Only what has detached itself
 wholly stays, as a daemon does. So does what floe may not end, such as a command run with `sudo`: floe then
 says that it could not end it.
+
+So that checks leave the machine to you, at most three run at once, over all jobs, with the commands of
+[reviewers' findings](#review) among them. The others start in the order in which they came to be due, each as
+soon as one has ended. Until then the task or job is `check queued` instead of `checking`, in `floe job list`, `floe job show`,
+`floe task list`, `floe task show` and the Jobs tab, while its agent shows as `checking` all the same. The 30 minutes
+begin when a check starts, not while it waits. [`checks`](configuration.md#settings) in `floe.conf` sets another number.
+Checks also run at low priority, as with `nice -n 15`, and so does all that they start, so they give way to your other programs.
 
 Tasks in the same folder can have their checks run there at the same time, just as their agents work there at the
 same time. If those get in each other's way, put one task `after` the other or give each a `worktree`.

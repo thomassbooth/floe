@@ -114,6 +114,8 @@ func (j Job) provenCriterion(c Criterion) (standing, string) {
 			before += "now: "
 		}
 		return hasFailed, before + verdict
+	case c.Queued:
+		return notDone, before + "waits for other checks to end now"
 	case c.State == CheckRunning:
 		return notDone, before + "is running now"
 	// What a check said before there was more to do says nothing of the work as it is.
@@ -129,7 +131,7 @@ func (j Job) provenCriterion(c Criterion) (standing, string) {
 
 func (j Job) provenTask(t Task) (standing, string) {
 	if t.State != TaskDone {
-		return notDone, t.State.String()
+		return notDone, t.Progress()
 	}
 	breached := t.Breaches != Breaches{}
 	limited := len(j.Frozen)+len(t.Touches) > 0

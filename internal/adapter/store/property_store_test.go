@@ -156,6 +156,7 @@ func asSaved(j domain.Job) domain.Job {
 	for i := range j.Criteria {
 		c := &j.Criteria[i]
 		c.Trial, c.Run, c.Failure = runAsSaved(c.Trial), runAsSaved(c.Run), failureAsSaved(c.Failure)
+		c.Queued = false // worked out for whoever lists jobs
 	}
 	for i := range j.Dropped {
 		j.Dropped[i].Reviews = reviews(j.Dropped[i].Reviews)
@@ -179,7 +180,7 @@ func asSaved(j domain.Job) domain.Job {
 		t.FailedTurns, t.TurnFailure, t.RetryAt = 0, "", time.Time{}
 		// Its agent is told anew how things are.
 		t.Untold, t.Reminded, t.Recovery, t.AgentSeen, t.AgentStarted = false, false, 0, false, time.Time{}
-		t.NeedsYou, t.Quiet, t.AsksLeader = false, false, false // worked out for whoever lists tasks
+		t.NeedsYou, t.Queued, t.Quiet, t.AsksLeader = false, false, false, false // worked out for whoever lists tasks
 	}
 	return j
 }

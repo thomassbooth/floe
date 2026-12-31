@@ -174,6 +174,9 @@ type Task struct {
 	// NeedsYou is set while the task's agent waits for an answer. It is worked out
 	// for whoever lists tasks, and not kept.
 	NeedsYou bool
+	// Queued is set like NeedsYou, while the task is TaskChecking and its check waits for
+	// others to end.
+	Queued bool
 	// Quiet is set like NeedsYou, while floe cannot tell whether the agent is done or
 	// waits for an answer.
 	Quiet bool
@@ -217,7 +220,7 @@ func (t Task) WaitsFor(all []Task) []Task {
 	return out
 }
 
-// Status is State for people, or "needs you", "quiet", "asks leader" or "retrying".
+// Status is Progress, or "needs you", "quiet", "asks leader" or "retrying".
 func (t Task) Status() string {
 	switch {
 	case t.NeedsYou:
@@ -228,6 +231,17 @@ func (t Task) Status() string {
 		return asksLeader
 	case t.Retrying():
 		return "retrying"
+	}
+	return t.Progress()
+}
+
+// checkQueued is what a task or job is while its check waits for others to end.
+const checkQueued = "check queued"
+
+// Progress is State for people, or "check queued".
+func (t Task) Progress() string {
+	if t.Queued {
+		return checkQueued
 	}
 	return t.State.String()
 }

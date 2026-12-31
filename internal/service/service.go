@@ -30,6 +30,9 @@ type Options struct {
 	Roll func() float64
 	// Checks runs what tasks and jobs have to pass; nil has them wait for it forever.
 	Checks CheckRunner
+	// MaxChecks is how many of those may run at once, or 0 for the default. LimitChecks
+	// changes it later.
+	MaxChecks int
 	// Worktrees tells what tasks changed; with nil no task is held to what it may change.
 	Worktrees Worktrees
 	// From is what the server before this one handed over, in place of what is in Store
@@ -106,7 +109,7 @@ func New(host PaneHost, opts Options) *Service {
 	replies := newReplyService(clients, agents, opts.Now, opts.After)
 	var jobs *jobService
 	driver := newDriverService(server, host, agents, activity, opts.Now, func(at time.Time) { jobs.wake(at) }, func() { jobs.changed = true })
-	jobs = newJobService(server, host, agents, driver, newCheckService(opts.Checks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
+	jobs = newJobService(server, host, agents, driver, newCheckService(opts.Checks, opts.MaxChecks), newTreeService(opts.Worktrees), opts.Now, opts.After, opts.Roll)
 	s := &Service{
 		host:        host,
 		inbox:       queue.New[request](),
@@ -146,6 +149,12 @@ func New(host PaneHost, opts Options) *Service {
 	s.answers.answered = jobs.answered
 	activity.typedInto = s.answers.keyed
 	return s
+}
+
+// LimitChecks sets how many checks may run at once, or the default with 0. More of those
+// that wait start at once, and none that runs is ended.
+func (s *Service) LimitChecks(most int) {
+	s.inbox.Push(request{kind: requestLimitChecks, most: most})
 }
 
 // Connect registers a new client. It starts unattached: send AttachSession or

@@ -304,3 +304,23 @@ func TestWhatCannotBeKeptDoesNotFailACheck(t *testing.T) {
 		t.Errorf("got %+v", end)
 	}
 }
+
+func TestACheckAndWhatItStartsGiveWay(t *testing.T) {
+	t.Parallel()
+	own, err := exec.Command("ps", "-o", "nice=", "-p", strconv.Itoa(os.Getpid())).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := strconv.Atoi(strings.TrimSpace(string(own)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runner(t, time.Minute)
+	r.Start(domain.Check{ID: 1, Command: "ps -o nice= -p $$; sh -c 'ps -o nice= -p $$; true'; exit 1", Dir: t.TempDir()}, nil)
+	got := strings.Fields(r.wait(t).Failure.Output)
+	// Linux goes up to 19 and macOS to 20, which a suite that is niced itself can come to.
+	least := strconv.Itoa(min(base+niceness, 19))
+	if len(got) != 2 || got[0] != got[1] || got[0] != least && got[0] != "20" {
+		t.Errorf("they are niced by %q, want %s", got, least)
+	}
+}
