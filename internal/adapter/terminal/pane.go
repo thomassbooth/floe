@@ -398,6 +398,22 @@ func (p *pane) sendKey(key domain.Key) {
 	if key.Code == domain.KeyEnter {
 		p.entered()
 	}
+	p.press(key)
+}
+
+// press must be called with p.mu held.
+func (p *pane) press(key domain.Key) {
+	if p.hidden.modes[ansi.ModeCursorKeys] && key.Mod == 0 {
+		// The library sends these two as if the program had not asked.
+		switch key.Code {
+		case domain.KeyHome:
+			p.emu.SendText("\x1bOH")
+			return
+		case domain.KeyEnd:
+			p.emu.SendText("\x1bOF")
+			return
+		}
+	}
 	p.emu.SendKey(toVTKey(key))
 }
 
@@ -433,7 +449,7 @@ func (p *pane) typeAt(version uint64, key domain.Key, text string) bool {
 	if text != "" {
 		p.emu.Paste(pastable(text))
 	} else {
-		p.emu.SendKey(toVTKey(key))
+		p.press(key)
 	}
 	return true
 }
