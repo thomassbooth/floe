@@ -62,6 +62,11 @@ focused window of the most recently used session, except that `send-keys`,
 shell variable that is not set, is refused rather than taken as this window.
 Only `attach` and `new` start a server.
 
+`run` refuses to type while a program runs in the window, so no command ends up as that
+program's input. If the shell is not done with the line typed before, as when it is still starting,
+`run` waits up to 5 seconds for it and then refuses too. To run several commands one after
+the other, give them to one `run`: `floe run -t "$t" 'make && make test'`.
+
 A command that fails says why on stderr and exits with a status that says
 how: 1 when something went wrong, such as no server or no such window; 2
 for a mistake in the command itself; 3 when the window it waited on

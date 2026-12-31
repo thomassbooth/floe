@@ -2,8 +2,11 @@ package terminal
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
 )
@@ -35,4 +38,104 @@ func processArgs(pid int) (agentscreen.Program, bool) {
 		p.Agent = envValue(strings.Split(string(environ), "\x00"), agentscreen.Env)
 	}
 	return p, true
+}
+
+// readLineState asks at the program's end of the terminal, as floe's tells only of
+// what the program printed.
+func readLineState(pty *os.File) (s lineState, ok bool) {
+	conn, err := pty.SyscallConn()
+	if err != nil {
+		return lineState{}, false
+	}
+	_ = conn.Control(func(fd uintptr) {
+		peer, _, errno := unix.Syscall(unix.SYS_IOCTL, fd, unix.TIOCGPTPEER, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC)
+		if errno != 0 {
+			return
+		}
+		defer func() { _ = unix.Close(int(peer)) }()
+		mode, modeErr := unix.IoctlGetTermios(int(peer), unix.TCGETS)
+		unread, unreadErr := unix.IoctlGetInt(int(peer), unix.TIOCINQ)
+		unshown, unshownErr := unix.IoctlGetInt(int(fd), unix.TIOCINQ)
+		if modeErr == nil && unreadErr == nil && unshownErr == nil {
+			s, ok = lineState{raw: mode.Lflag&unix.ICANON == 0, unread: unread, unshown: unshown}, true
+		}
+	})
+	return s, ok
+}
+
+// sleeping reports whether a process sleeps until something happens, and how
+// often it had gone to sleep by then.
+func sleeping(pid int) (switches uint64, ok bool) {
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
+	if err != nil {
+		return 0, false
+	}
+	asleep := false
+	for line := range strings.Lines(string(raw)) {
+		name, value, _ := strings.Cut(line, ":")
+		value = strings.TrimSpace(value)
+		switch name {
+		case "State":
+			asleep = strings.HasPrefix(value, "S")
+		case "voluntary_ctxt_switches":
+			switches, err = strconv.ParseUint(value, 10, 64)
+			return switches, asleep && err == nil
+		}
+	}
+	return 0, false
+}
+
+// shellProcesses returns the shell's children in its own group, and whether a child
+// has yet to become a program and so may not have been put in front.
+func shellProcesses(shell int) (group []int, starting, ok bool) {
+	const forkedNoExec = 0x40 // PF_FORKNOEXEC in linux/sched.h
+	id := strconv.Itoa(shell)
+	children, err := os.ReadFile("/proc/" + id + "/task/" + id + "/children")
+	if err != nil {
+		return nil, false, false
+	}
+	for _, child := range strings.Fields(string(children)) {
+		pid, err := strconv.Atoi(child)
+		if err != nil {
+			return nil, false, false
+		}
+		fields := procStat(pid)
+		if len(fields) < 7 {
+			continue // It has gone.
+		}
+		flags, err := strconv.ParseUint(fields[6], 10, 64)
+		if err != nil {
+			return nil, false, false
+		}
+		if fields[2] == id {
+			group = append(group, pid)
+		}
+		if flags&forkedNoExec != 0 && fields[0] != "Z" {
+			starting = true
+		}
+	}
+	return group, starting, true
+}
+
+// waitsForChild reports whether a bash that sleeps does so for one of its children,
+// rather than for keys, by where in the kernel it sleeps. It says yes if it cannot
+// tell.
+func waitsForChild(shell int, _ []int) bool {
+	where, err := os.ReadFile("/proc/" + strconv.Itoa(shell) + "/wchan")
+	// bash waits for keys with pselect, and with a plain read before 5.0.
+	return err != nil || !slices.ContainsFunc([]string{"select", "poll", "wait_woken", "n_tty_read"}, func(keys string) bool {
+		return strings.Contains(string(where), keys)
+	})
+}
+
+// procStat returns the fields of /proc/PID/stat from the third on, the state, or
+// none if the process has gone. The second is its name, which can hold spaces
+// and parentheses itself.
+func procStat(pid int) []string {
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return nil
+	}
+	stat := string(raw)
+	return strings.Fields(stat[strings.LastIndexByte(stat, ')')+1:])
 }

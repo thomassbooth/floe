@@ -78,8 +78,8 @@ func (i *inputService) sendKeys(sess *domain.Session, c domain.SendKeys) error {
 	return nil
 }
 
-// run types the line only if the shell is at its prompt. Asking which process
-// is in front is one system call that never waits, so the actor may make it.
+// run types the line only if the shell is at its prompt. Asking that takes a few
+// system calls that never wait, so the actor may make them.
 // The line goes in as a paste so a line with newlines is one command.
 func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string) error {
 	w, ok, err := sess.Target(id)
@@ -93,9 +93,10 @@ func (i *inputService) run(sess *domain.Session, id domain.WindowID, line string
 	case !atPrompt:
 		return fmt.Errorf("%w, as a program is running in it; floe send-keys types into it anyway", errNotAtPrompt)
 	}
+	if !i.host.TypeLine(w.Pane, line) {
+		return fmt.Errorf("%w, as %w; floe send-keys types into it anyway", errNotAtPrompt, domain.ErrLineBefore)
+	}
 	i.activity.sent(w.Pane)
-	i.host.Paste(w.Pane, line)
-	i.host.SendKey(w.Pane, domain.Key{Code: domain.KeyEnter})
 	return nil
 }
 

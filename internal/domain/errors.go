@@ -21,5 +21,6 @@ func NamedErrors() []error {
 		ErrOtherSession,
 		ErrPaneGone,
 		ErrSearchReplaced,
+		ErrLineBefore,
 	}
 }

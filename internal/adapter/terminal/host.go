@@ -203,6 +203,13 @@ func (h *Host) TypeAt(id domain.PaneID, version uint64, key domain.Key, text str
 	return ok && p.typeAt(version, key, text)
 }
 
+// TypeLine types a line and enter into a pane's shell, unless that has yet to deal
+// with one typed before, and reports whether it did.
+func (h *Host) TypeLine(id domain.PaneID, line string) bool {
+	p, ok := h.pane(id)
+	return ok && p.typeLine(line)
+}
+
 // AtPrompt reports whether a pane's shell is in the foreground or has yet to
 // start. A pane running a program is never at a prompt.
 func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {

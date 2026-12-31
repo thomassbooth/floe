@@ -41,6 +41,8 @@ type fakeHost struct {
 	busy map[domain.PaneID]bool
 	// unknown holds the panes AtPrompt cannot tell about.
 	unknown map[domain.PaneID]bool
+	// behind holds the panes whose shells are not done with a line typed before.
+	behind map[domain.PaneID]bool
 	// deaf holds the panes whose agents do not read keys yet.
 	deaf map[domain.PaneID]bool
 	// promptBug stands for a bug anywhere in typing a prompt to an agent.
@@ -70,6 +72,7 @@ func newFakeHost() *fakeHost {
 		programs:  map[domain.PaneID]domain.Program{},
 		busy:      map[domain.PaneID]bool{},
 		unknown:   map[domain.PaneID]bool{},
+		behind:    map[domain.PaneID]bool{},
 		deaf:      map[domain.PaneID]bool{},
 		notices:   queue.New[domain.PaneNotice](),
 		dialogs:   map[domain.PaneID]domain.Dialog{},
@@ -177,6 +180,17 @@ func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 		return false, false
 	}
 	return h.programs[id].IsShell() && !h.busy[id], true
+}
+
+func (h *fakeHost) TypeLine(id domain.PaneID, line string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.behind[id] {
+		return false
+	}
+	h.pastes[id] = append(h.pastes[id], line)
+	h.keys[id] = append(h.keys[id], domain.Key{Code: domain.KeyEnter})
+	return true
 }
 
 func (h *fakeHost) Prompt(id domain.PaneID, _, text string) bool {

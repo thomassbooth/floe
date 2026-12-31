@@ -36,6 +36,7 @@ func (p *pane) typeFirst(line string) {
 	if p.typedInto || p.killed {
 		return
 	}
+	p.entered()
 	p.emu.Paste(line)
 	p.emu.SendKey(toVTKey(domain.Key{Code: domain.KeyEnter}))
 }
