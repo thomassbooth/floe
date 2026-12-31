@@ -2,7 +2,9 @@ package e2e
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -104,6 +106,48 @@ func TestKillServerSavesLayoutsForTheNextServer(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// A computer that shuts down can hang up the shells right after it tells the server to end,
+// so that they are gone when it saves where they are.
+func TestWindowsComeBackWhereTheyWereAfterAShutdown(t *testing.T) {
+	t.Parallel()
+	dir, err := os.MkdirTemp("/tmp", "mx") // short enough for one line
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir, _ = filepath.EvalSymlinks(dir)
+	state, runtime := t.TempDir(), runtimeDir(t)
+	o := options{w: 100, h: 30, state: state, runtime: runtime, args: []string{"new", "-s", "work", "-c", dir}}
+	tm := launchWith(t, o)
+	tm.waitPrompts(1)
+	waitSaved(t, state, 1)
+	server := serverPID(t, runtime)
+	out, err := exec.Command("pgrep", "-P", strconv.Itoa(server)).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatalf("want one shell: %v", err)
+	}
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGHUP} {
+		for _, pid := range []int{server, shell} {
+			if err := syscall.Kill(pid, sig); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	tm.waitExit()
+	waitServerGone(t, runtime)
+
+	o.args = nil
+	again := launchWith(t, o)
+	again.waitBadge("work")
+	again.waitPrompts(1)
+	again.typeLine("pwd")
+	again.waitFor("│" + dir)
 }
 
 func TestAWindowWhoseDirectoryIsGoneStillComesBack(t *testing.T) {

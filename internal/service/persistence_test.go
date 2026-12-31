@@ -118,6 +118,57 @@ func TestServiceSavesChangesAndOnShutdown(t *testing.T) {
 	}
 }
 
+func TestServiceKeepsTheLastDirectoryKnownOfEachWindow(t *testing.T) {
+	t.Parallel()
+	host := newFakeHost()
+	store := &fakeStore{}
+	h := startWithStore(t, host, store)
+	c := h.open()
+	c.apply(domain.SplitWindow{Dir: domain.Right})
+	c.layoutUntil(windows(2))
+	saves := func(n int) {
+		t.Helper()
+		eventually3s(t, func() bool {
+			saved, _ := store.last()
+			return len(saved) == 1 && len(saved[0].Windows) == n
+		})
+	}
+	saves(2)
+	c.apply(domain.CloseWindow{})
+	c.layoutUntil(windows(1))
+	saves(1)
+
+	host.mu.Lock()
+	host.dirless = true
+	host.mu.Unlock()
+	h.cancel()
+	h.stopped()
+	if saved, _ := store.last(); len(saved) != 1 || saved[0].Windows[0].Dir != "/dir/of/1" {
+		t.Errorf("saved %+v, want window 1 still in /dir/of/1", saved)
+	}
+	if got := h.svc.persist.dirs; len(got) != 1 {
+		t.Errorf("the directories %v are kept, though only one window is left", got)
+	}
+}
+
+func TestServiceKeepsTheSavedDirectoryOfAWindowItKnowsNoOtherOf(t *testing.T) {
+	t.Parallel()
+	host := newFakeHost()
+	host.dirless = true
+	store := &fakeStore{loaded: []domain.SavedSession{{
+		Name:    "work",
+		Area:    domain.Rect{W: 80, H: 24},
+		Windows: []domain.SavedWindow{{ID: 1, Frame: domain.Rect{W: 80, H: 24}, Dir: "/src"}},
+	}}}
+	h := startWithStore(t, host, store)
+	h.open()
+	h.cancel()
+	h.stopped()
+	if saved, _ := store.last(); len(saved) != 1 || saved[0].Windows[0].Dir != "/src" {
+		t.Errorf("saved %+v, want window 1 still in /src", saved)
+	}
+}
+
 func TestServiceSavesNothingAfterTheLastSessionIsKilled(t *testing.T) {
 	t.Parallel()
 	store := &fakeStore{}
