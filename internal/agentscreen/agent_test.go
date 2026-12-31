@@ -92,6 +92,7 @@ func TestAgentKindFromTheProcess(t *testing.T) {
 		{"codex's native binary", Program{Exe: "/opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/codex/codex", Args: []string{"codex"}}, "codex"},
 		{"gemini", Program{Args: []string{"node", "/usr/lib/node_modules/@google/gemini-cli/dist/index.js"}}, "gemini"},
 		{"aider through python", Program{Exe: "/usr/bin/python3.12", Args: []string{"/usr/bin/python3.12", "/home/me/.local/bin/aider", "--model", "sonnet"}}, "aider"},
+		{"aider through a framework's python on macOS", Program{Exe: "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python", Args: []string{"/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python", "/usr/local/bin/aider"}}, "aider"},
 		{"a shell script named claude", Program{Exe: "/bin/sh", Args: []string{"/bin/sh", "./claude"}}, "claude"},
 		{"named in the environment", Program{Exe: "/bin/bash", Args: []string{"bash", "my-wrapper"}, Agent: "claude"}, "claude"},
 		{"a login shell", Program{Exe: "/bin/zsh", Args: []string{"-zsh"}}, ""},
