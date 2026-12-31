@@ -16,7 +16,7 @@ func recordAs(process string) remote.Record {
 }
 
 func recordProfiles(dir string, d time.Duration) ([]stage.Recording, error) {
-	client, err := dialServer(serverPath(), giveUp)
+	client, err := dialServer(serverPlace(), giveUp)
 	if err != nil {
 		return nil, err
 	}

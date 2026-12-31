@@ -12,7 +12,6 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
-	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/ui"
 	"github.com/thomassbooth/floe/internal/domain"
 )
@@ -25,7 +24,7 @@ func runClient(host string, first domain.Command) error {
 		}
 		return fmt.Errorf("already inside floe; unset %s to run floe inside itself", insideEnv)
 	}
-	client, err := attachTo(host, socket.DefaultPath())
+	client, err := attachTo(host, defaultPlace())
 	if err != nil {
 		return err
 	}

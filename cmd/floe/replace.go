@@ -21,15 +21,15 @@ var errServerKept = errors.New("the running server was left as it is")
 // dialToAttach connects like dialServer, for someone at a terminal. If the
 // server is an older release, it is replaced: at once if that ends nothing, else
 // if they agree.
-func dialToAttach(path string) (*remote.Client, error) {
-	client, err := dialServer(path, startOne)
+func dialToAttach(at socket.Place) (*remote.Client, error) {
+	client, err := dialServer(at, startOne)
 	var other otherBuildError
 	// A build that is not a release says nothing of which is newer, and one being
 	// tried out must not take over the server in use.
 	if !errors.As(err, &other) || !releases.Newer(release(), other.Release) {
 		return client, err
 	}
-	found, err := surveyServer(path)
+	found, err := surveyServer(at)
 	if err != nil {
 		return nil, other
 	}
@@ -41,18 +41,18 @@ func dialToAttach(path string) (*remote.Client, error) {
 			return nil, errServerKept
 		}
 		// Someone else may have replaced it by now, and begun to use the new one.
-		if client, err := dialServer(path, startOne); err == nil {
+		if client, err := dialServer(at, startOne); err == nil {
 			return client, nil
 		}
 	}
 	if err := killServer(); err != nil && !errors.Is(err, socket.ErrNotRunning) {
 		return nil, err
 	}
-	return dialServer(path, startOne)
+	return dialServer(at, startOne)
 }
 
-func surveyServer(path string) (remote.Surveyed, error) {
-	conn, err := socket.Dial(path)
+func surveyServer(at socket.Place) (remote.Surveyed, error) {
+	conn, err := at.Dial()
 	if err != nil {
 		return remote.Surveyed{}, err
 	}

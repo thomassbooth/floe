@@ -17,7 +17,7 @@ const (
 	giveUp
 )
 
-func dialServer(path string, missing whenNotRunning) (*remote.Client, error) {
+func dialServer(at socket.Place, missing whenNotRunning) (*remote.Client, error) {
 	build, err := buildID()
 	if err != nil {
 		return nil, err
@@ -25,9 +25,9 @@ func dialServer(path string, missing whenNotRunning) (*remote.Client, error) {
 	var conn net.Conn
 	switch missing {
 	case startOne:
-		conn, err = connect(path)
+		conn, err = connect(at)
 	case giveUp:
-		if conn, err = socket.Dial(path); err != nil && !hopeless(err) {
+		if conn, err = at.Dial(); err != nil && !hopeless(err) {
 			err = socket.ErrNotRunning
 		}
 	}

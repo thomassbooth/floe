@@ -84,8 +84,9 @@ func serve(ready func(string), logs *serverLog) error {
 		}
 	}()
 
-	path := socket.DefaultPath()
-	lock, err := socket.Acquire(path)
+	at := defaultPlace()
+	path := at.Path
+	lock, err := at.Acquire()
 	if errors.Is(err, socket.ErrRunning) {
 		ready(readyRunning)
 		return nil
@@ -94,6 +95,9 @@ func serve(ready func(string), logs *serverLog) error {
 		return err
 	}
 	defer lock.Release()
+	if lock.Unshared != nil {
+		log.Print("a floe started with another TMPDIR or FLOE_RUNTIME_DIR may not find this server: ", lock.Unshared)
+	}
 	// Before the lock goes, so that the log is whole once kill-server returns.
 	defer logs.flush()
 	listener, err := socket.Listen(path, lock)

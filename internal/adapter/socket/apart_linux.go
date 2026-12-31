@@ -6,10 +6,10 @@ import (
 )
 
 // Apart reports whether this process is in a sandbox with process IDs of its own,
-// where it sees neither the server at path nor any other process outside, such as
+// where it sees neither the server nor any other process outside, such as
 // those it descends from.
-func Apart(path string) bool {
-	c, err := Dial(path)
+func (p Place) Apart() bool {
+	c, err := p.Dial()
 	if err != nil {
 		return false
 	}

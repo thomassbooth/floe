@@ -78,11 +78,25 @@ func checkDir(dir string) error {
 // server dies, so a socket without a held lock is known to be stale.
 type Lock struct {
 	f *os.File
+	// state is the file it holds in the state directory, if any.
+	state *os.File
+	// Unshared is why that file could not be locked or written. A server started
+	// with another socket may then not find this one.
+	Unshared error
 }
 
 // Acquire takes the lock for the socket at path and records this process
 // in it. It fails with ErrRunning if another server holds it.
 func Acquire(path string) (*Lock, error) {
+	l, err := take(path)
+	if err != nil {
+		return nil, err
+	}
+	return l, l.write()
+}
+
+// take takes the lock and leaves it blank, for a server that may yet give way.
+func take(path string) (*Lock, error) {
 	if err := prepareDir(path); err != nil {
 		return nil, err
 	}
@@ -101,15 +115,24 @@ func Acquire(path string) (*Lock, error) {
 		_ = f.Close()
 		return nil, fmt.Errorf("record server: %w", err)
 	}
-	if _, err := f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0); err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("record server: %w", err)
-	}
 	return &Lock{f: f}, nil
 }
 
-// Release lets go of the lock.
+// write records this process in the lock, and lets go of it if that fails.
+func (l *Lock) write() error {
+	if _, err := l.f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0); err != nil {
+		l.Release()
+		return fmt.Errorf("record server: %w", err)
+	}
+	return nil
+}
+
+// Release lets go of the lock. The one beside the socket goes last, so that once
+// it is free another server can start.
 func (l *Lock) Release() {
+	if l.state != nil {
+		_ = l.state.Close()
+	}
 	_ = l.f.Close()
 }
 
@@ -143,22 +166,25 @@ func Dial(path string) (net.Conn, error) {
 
 // ServerPID returns the PID of the server holding the lock, or ErrNotRunning.
 func ServerPID(path string) (int, error) {
-	f, err := os.Open(lockPath(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, ErrNotRunning
-	}
+	held, err := locked(lockPath(path))
 	if err != nil {
-		return 0, fmt.Errorf("open server lock: %w", err)
-	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err == nil {
-		return 0, ErrNotRunning
-	} else if !errors.Is(err, syscall.EWOULDBLOCK) {
 		return 0, fmt.Errorf("check server lock: %w", err)
 	}
-	raw, err := os.ReadFile(f.Name())
+	if !held {
+		return 0, ErrNotRunning
+	}
+	return lockPID(path)
+}
+
+// lockPID returns the PID of the last server to hold the lock, or ErrNotRunning if
+// that has not yet gone on to serve.
+func lockPID(path string) (int, error) {
+	raw, err := os.ReadFile(lockPath(path))
 	if err != nil {
 		return 0, fmt.Errorf("read server lock: %w", err)
+	}
+	if len(raw) == 0 {
+		return 0, ErrNotRunning
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 	if err != nil || pid <= 0 {

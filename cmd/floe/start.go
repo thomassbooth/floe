@@ -7,11 +7,13 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/socket"
+	"github.com/thomassbooth/floe/internal/adapter/store"
 )
 
 const (
@@ -26,8 +28,17 @@ const (
 	readyRunning   = "running"
 )
 
-func connect(path string) (net.Conn, error) {
-	conn, err := socket.Dial(path)
+// defaultPlace is where floe's server is for all but the programs in its windows.
+func defaultPlace() socket.Place {
+	at := socket.Place{Path: socket.DefaultPath()}
+	if path, err := store.DefaultPath(); err == nil {
+		at.State = filepath.Dir(path)
+	}
+	return at
+}
+
+func connect(at socket.Place) (net.Conn, error) {
+	conn, err := at.Dial()
 	if err == nil || hopeless(err) {
 		return conn, err
 	}
@@ -38,11 +49,14 @@ func connect(path string) (net.Conn, error) {
 	// is about to; give it a moment.
 	deadline := time.Now().Add(startTimeout)
 	for {
-		conn, err := socket.Dial(path)
+		conn, err := at.Dial()
 		if err == nil || hopeless(err) {
 			return conn, err
 		}
 		if time.Now().After(deadline) {
+			if _, findErr := at.Find(); findErr == nil {
+				return nil, fmt.Errorf("a floe server is running already, but cannot be reached: %w.\nRun \"floe kill-server\" to end it and the programs in it", err)
+			}
 			return nil, fmt.Errorf("connect to the floe server: %w", err)
 		}
 		time.Sleep(20 * time.Millisecond)

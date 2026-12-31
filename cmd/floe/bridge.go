@@ -14,13 +14,13 @@ import (
 // ssh makes its stdin and stdout.
 func runBridge(args []string) error {
 	err := ssh.Serve(os.Stdin, os.Stdout, release(), func() (net.Conn, error) {
-		path := socket.DefaultPath()
+		at := defaultPlace()
 		if len(args) > 0 && args[0] == ssh.ReplaceWord {
-			if err := replaceOlder(path); err != nil {
+			if err := replaceOlder(at); err != nil {
 				return nil, err
 			}
 		}
-		return connect(path)
+		return connect(at)
 	})
 	if err != nil {
 		return toldError{err}
@@ -30,11 +30,11 @@ func runBridge(args []string) error {
 
 // replaceOlder ends the server of an older release, which whoever is at the
 // other machine has agreed to. Any other is left alone.
-func replaceOlder(path string) error {
-	if _, err := socket.ServerPID(path); err != nil {
+func replaceOlder(at socket.Place) error {
+	if _, err := at.Find(); err != nil {
 		return nil // there is none, which connect sees to
 	}
-	found, err := surveyServer(path)
+	found, err := surveyServer(at)
 	if err != nil {
 		return err
 	}

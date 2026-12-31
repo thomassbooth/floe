@@ -133,9 +133,20 @@ Colors are written `#RRGGBB` or `#RGB`.
 | `~/.local/state/floe/server.log` | What the server has to say, and what the ones before it did |
 | `~/.local/state/floe/server.log.old` | The log before this one, put aside when it grew past 1 MiB |
 | `~/.local/state/floe/machine` | A random value, by which floe tells this machine from another |
+| `~/.local/state/floe/server-*.lock` | Held by the server while it runs, with where its socket is. One for each computer that shares the directory |
 | `$TMPDIR/floe-<uid>/`, on Linux `/tmp/floe-<uid>/` | The server's socket, private to you |
 
 `XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honored. The socket goes in
 `$FLOE_RUNTIME_DIR/floe/` if that is set. It is not put in `XDG_RUNTIME_DIR`,
 which Linux removes when you log out, while the server and your programs run
 on.
+
+One server uses a state directory. Where floe is started with another `TMPDIR` or
+`FLOE_RUNTIME_DIR`, it connects to the server that runs already, and so do
+`floe kill-server`, the other commands and a floe on another machine. For a floe
+apart from yours, set `XDG_STATE_HOME` to another directory as well.
+
+If several computers share your home directory, each has a server of its own, though
+they save to the same files. If file locks do not work there, floe still finds its
+server, but two that start at the same moment with different runtime directories can
+both go on. `server.log` says when the lock could not be taken.

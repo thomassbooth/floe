@@ -411,6 +411,22 @@ texts. Only `Keeper.Install`, after a yes, acts on it.
 - What other machines' startup files, ssh or floes print is cleaned of control
   characters before it reaches the terminal.
 
+**Finding the server.** A `socket.Place` has the socket of a server started from here and
+the state directory. The server locks a file beside its socket, and one in the state
+directory, which says where the socket is, as `TMPDIR` and `FLOE_RUNTIME_DIR` can be others
+for whoever looks. So all look there first, except programs in floe's windows, which go by
+`FLOE`. What the file says can be of a server that has ended, so it counts only while it is
+locked. The socket it names can also be another floe's by now, as when macOS has removed old
+files of a server that still runs. So a client connects only if the lock beside the socket has
+no other PID, while `floe kill-server` ends the server all the same. `Dial` checks the
+directory of that socket as it does its own.
+
+The file is named after the time that the computer was started, on Linux also after the
+namespace of the host name, so that computers and containers that share a home directory do not
+take each other's server for their own, and none is left locked by a restart. Where the file
+cannot be locked, the lock beside the socket it names tells. `specs/Start.tla` has the order of
+the steps.
+
 **Which machine.** The server's `Welcome` says which one it is on, with an ID
 that `store.Machine` makes from a random value in the state directory and the
 system's own ID. `ui.Machine.Elsewhere` is whether that is another than this one.
