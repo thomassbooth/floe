@@ -19,10 +19,11 @@ var namedKeys = map[string]rune{
 	"f1": domain.KeyF1, "f2": domain.KeyF2, "f3": domain.KeyF3, "f4": domain.KeyF4, "f5": domain.KeyF5, "f6": domain.KeyF6,
 	"f7": domain.KeyF7, "f8": domain.KeyF8, "f9": domain.KeyF9, "f10": domain.KeyF10, "f11": domain.KeyF11, "f12": domain.KeyF12,
 	"Escape": domain.KeyEscape, "BSpace": domain.KeyBackspace, "PPage": domain.KeyPgUp, "NPage": domain.KeyPgDown,
+	"PgUp": domain.KeyPgUp, "PgDn": domain.KeyPgDown,
 }
 
 // Every key that the help names is that key, with each set of modifiers, in floe's words
-// or, with one modifier, in tmux's. More of those are in TestFoundTmuxNamesOfKeys.
+// and in tmux's.
 func TestPropertyNamedKeysAreThoseKeys(t *testing.T) {
 	mods := []struct {
 		floe, tmux string
@@ -38,20 +39,19 @@ func TestPropertyNamedKeysAreThoseKeys(t *testing.T) {
 	for name, code := range namedKeys {
 		for _, name := range []string{name, strings.ToUpper(name), strings.ToLower(name)} {
 			for set := range 1 << len(mods) {
-				prefix, want := "", domain.Key{Code: code}
+				prefix, tmux, reversed, want := "", "", "", domain.Key{Code: code}
 				for i, m := range mods {
 					if set&(1<<i) != 0 {
-						prefix, want.Mod = prefix+m.floe, want.Mod|m.mod
+						prefix, tmux, reversed, want.Mod = prefix+m.floe, tmux+m.tmux, m.tmux+reversed, want.Mod|m.mod
 					}
 				}
 				check(prefix+name, want)
-			}
-			for _, m := range mods {
-				check(m.tmux+name, domain.Key{Code: code, Mod: m.mod})
+				check(tmux+name, want)
+				check(reversed+name, want)
 			}
 		}
 	}
-	// A character too. Shift with one that is no letter is TestFoundShiftWithACharacter.
+	// A character too, but for shift with one that is no letter, which nobody can type so.
 	for r := '!'; r <= '~'; r++ {
 		low, shifted := r, domain.Key{Code: r}
 		if r >= 'A' && r <= 'Z' {
@@ -62,6 +62,9 @@ func TestPropertyNamedKeysAreThoseKeys(t *testing.T) {
 		}
 		for _, prefix := range []string{"alt+", "M-"} {
 			check(prefix+string(r), domain.Key{Code: r, Mod: domain.ModAlt})
+		}
+		for _, prefix := range []string{"ctrl+alt+", "C-M-", "M-C-"} {
+			check(prefix+string(r), domain.Key{Code: low, Mod: domain.ModCtrl | domain.ModAlt | shifted.Mod})
 		}
 	}
 }
