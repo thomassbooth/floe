@@ -204,7 +204,7 @@ var ErrBroken = errors.New("floe failed at that request")
 
 // Step is the rest of a request, after Begin. It waits if it has to, until ctx ends, and sends
 // the replies. An error ends the connection.
-type Step func(ctx context.Context, send func(gate.Reply)) error
+type Step = func(ctx context.Context, send func(gate.Reply)) error
 
 // Begin takes a request in its turn, without waiting for anything.
 func (c *Confined) Begin(r gate.Request) Step {
