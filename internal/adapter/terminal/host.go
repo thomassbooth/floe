@@ -31,6 +31,11 @@ type Options struct {
 	Env []string
 	// PaneEnv, when set, names a variable set to each pane's ID.
 	PaneEnv string
+	// PaneOpens, when set, returns what else to put in the environment of a pane's
+	// program, which is about to start. PaneOver is told once that is over, also if it
+	// never ran.
+	PaneOpens func(domain.PaneID) []string
+	PaneOver  func(domain.PaneID)
 }
 
 // Host keeps the running panes and passes on what happens in them. Its lock
@@ -133,6 +138,9 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, pr
 }
 
 func (h *Host) over(id domain.PaneID, err error) {
+	if h.opts.PaneOver != nil {
+		h.opts.PaneOver(id)
+	}
 	h.forget(id)
 	h.exited <- domain.PaneExit{Pane: id, Err: err}
 }
@@ -157,6 +165,9 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 	cmd.Env = append(cmd.Env, resumeEnv+"="+token)
 	if h.opts.PaneEnv != "" {
 		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
+	}
+	if h.opts.PaneOpens != nil {
+		cmd.Env = append(cmd.Env, h.opts.PaneOpens(id)...)
 	}
 	if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
 		cmd.Dir = dir

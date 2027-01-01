@@ -25,6 +25,7 @@ func example() State {
 	return State{
 		Release: "v1.0.0", Socket: "/run/floe/default.sock", Lock: 5, StateLock: -1, Listener: 7,
 		SessionsRefused: "permission denied", JobsRefused: "no space left on device",
+		Gates: []Gate{{Pane: 3, Path: "/run/floe/gates/a", Listener: 13}, {Pane: 9, Path: "/run/floe/gates/b", Listener: 14}},
 		Handover: domain.Handover{
 			Sessions: []domain.SavedSession{
 				{Name: "work", Area: domain.Rect{W: 80, H: 24}, Page: 1, Windows: []domain.SavedWindow{
@@ -76,7 +77,8 @@ func example() State {
 				}},
 			},
 			Bells: []domain.PaneID{9}, LastPane: 12,
-			Panes: []domain.HeldPane{{ID: 3, State: []byte("three"), Terminal: 11}, {ID: 9, State: []byte{0, 1}, Terminal: 12}},
+			Panes:    []domain.HeldPane{{ID: 3, State: []byte("three"), Terminal: 11}, {ID: 9, State: []byte{0, 1}, Terminal: 12}},
+			Confined: []domain.HeldConfined{{Pane: 3, Spoke: true}, {Pane: 9, Born: true, By: 3, Group: 3}},
 		},
 	}
 }
@@ -117,7 +119,7 @@ func TestAStateComesBackFromAFileThatNobodyElseCanRead(t *testing.T) {
 			t.Fatalf("got\n%s\nwant\n%s", text(got), text(want))
 		}
 	}
-	if files := example().Files(); !reflect.DeepEqual(files, []int{5, 7, 11, 12}) {
+	if files := example().Files(); !reflect.DeepEqual(files, []int{5, 7, 11, 12, 13, 14}) {
 		t.Errorf("its files are %v", files)
 	}
 }
@@ -149,7 +151,11 @@ func TestStatesOfOlderVersionsAreRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := decode(raw); err != nil || !same(got, example()) {
+		want := example()
+		if v < 2 {
+			want.Gates, want.Confined = nil, nil
+		}
+		if got, err := decode(raw); err != nil || !same(got, want) {
 			t.Errorf("version %d comes back as %s, %v", v, text(got), err)
 		}
 	}

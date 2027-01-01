@@ -28,7 +28,16 @@ type State struct {
 	Lock, StateLock, Listener int
 	// SessionsRefused and JobsRefused are why their files must not be saved over, or empty.
 	SessionsRefused, JobsRefused string
+	// Gates are never in with the listener, as what comes from them is not trusted.
+	Gates []Gate
 	domain.Handover
+}
+
+// Gate is the socket for programs in the sandbox of a pane.
+type Gate struct {
+	Pane     domain.PaneID
+	Path     string
+	Listener int
 }
 
 // The format is kept apart from the types of the domain, which can then change freely.
@@ -49,6 +58,19 @@ type (
 		Panes                        []paneData
 		Work                         workData
 		Agents                       domain.HeldAgents
+		// Since version 2.
+		Gates    []gateData
+		Confined []confinedData
+	}
+	gateData struct {
+		Pane     int
+		Path     string
+		Listener int
+	}
+	confinedData struct {
+		Pane        int
+		Born, Spoke bool
+		By, Group   int
 	}
 	// workData is what of the jobs is not in their file.
 	workData struct {
@@ -87,6 +109,9 @@ func (s State) Files() []int {
 	}
 	for _, p := range s.Panes {
 		files = append(files, p.Terminal)
+	}
+	for _, g := range s.Gates {
+		files = append(files, g.Listener)
 	}
 	return files
 }
@@ -154,6 +179,12 @@ func encode(s State) ([]byte, error) {
 	for _, p := range s.Panes {
 		d.Panes = append(d.Panes, paneData{ID: int(p.ID), State: p.State, Terminal: p.Terminal})
 	}
+	for _, g := range s.Gates {
+		d.Gates = append(d.Gates, gateData{Pane: int(g.Pane), Path: g.Path, Listener: g.Listener})
+	}
+	for _, c := range s.Confined {
+		d.Confined = append(d.Confined, confinedData{Pane: int(c.Pane), Born: c.Born, Spoke: c.Spoke, By: int(c.By), Group: int(c.Group)})
+	}
 	out := bytes.NewBuffer([]byte{version})
 	err = gob.NewEncoder(out).Encode(d)
 	return out.Bytes(), err
@@ -163,7 +194,7 @@ func decode(raw []byte) (State, error) {
 	if len(raw) == 0 {
 		return State{}, errors.New("it is empty")
 	}
-	if raw[0] != version {
+	if raw[0] == 0 || raw[0] > version {
 		return State{}, fmt.Errorf("unknown version %d", raw[0])
 	}
 	var d stateData
@@ -197,6 +228,12 @@ func decode(raw []byte) (State, error) {
 	}
 	for _, p := range d.Panes {
 		s.Panes = append(s.Panes, domain.HeldPane{ID: domain.PaneID(p.ID), State: p.State, Terminal: p.Terminal})
+	}
+	for _, g := range d.Gates {
+		s.Gates = append(s.Gates, Gate{Pane: domain.PaneID(g.Pane), Path: g.Path, Listener: g.Listener})
+	}
+	for _, c := range d.Confined {
+		s.Confined = append(s.Confined, domain.HeldConfined{Pane: domain.PaneID(c.Pane), Born: c.Born, Spoke: c.Spoke, By: domain.PaneID(c.By), Group: domain.PaneID(c.Group)})
 	}
 	return s, nil
 }

@@ -34,6 +34,10 @@ const insideEnv = "FLOE"
 // reach the server with a floe of the same build, also after an upgrade.
 const binEnv = "FLOE_BIN"
 
+// gateEnv holds the path of a pane's gate, by which floe reaches the server from inside a
+// sandbox. It counts only without insideEnv, which a sandbox must not pass on.
+const gateEnv = "FLOE_GATE"
+
 func runServer(args []string) error {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
 	fd := flags.Int("ready-fd", -1, "descriptor to report readiness on")
@@ -128,12 +132,21 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	if err != nil {
 		return fmt.Errorf("find floe binary: %w", err)
 	}
+	// svc is there before any pane is.
+	var svc *service.Service
+	gates := openGates(path, begun.from, func(pane domain.PaneID, peer int) remote.Confined {
+		return svc.Confine(pane, cli.SpeakerOf(peer, os.Getpid()))
+	})
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
 		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + lastingPath(exe)},
 		PaneEnv: cli.PaneEnv,
+
+		PaneOpens: gates.paneEnv,
+		PaneOver:  gates.close,
 	})
 	defer host.Close()
+	defer gates.shutdown()
 	processes := process.NewWatcher()
 	defer processes.Close()
 	checks := newChecks()
@@ -158,7 +171,8 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 			jobs.Refuse(from.JobsRefused)
 		}
 	}
-	svc := service.New(host, options)
+	svc = service.New(host, options)
+	gates.takeOver(begun.from)
 	defer followConfig(host, svc)()
 
 	runCtx, stopRun := context.WithCancel(context.Background())
@@ -175,7 +189,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
 	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, recordAs("server"), build, release(), machine)
-	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs, sessions: sessions, jobs: jobs}
+	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs, sessions: sessions, jobs: jobs, gates: gates}
 	srv.OnHandOver(giving.handOver)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, listener) }()
@@ -336,7 +350,7 @@ func newTrees() *worktree.Git {
 func newChecks() *check.Runner {
 	opts := check.Options{
 		// They are in no window, whose agent they could pass for.
-		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, cli.PaneEnv),
+		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, gateEnv, cli.PaneEnv),
 		Limit: domain.MaxCheckTime,
 	}
 	// Without a place for it, what checks print is not kept, and they run all the same.
