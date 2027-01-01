@@ -46,6 +46,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, what changed in them and the checkouts of floe's own that reviewers work in, when processes end, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |
 | `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
+| `internal/gate` | The requests that a program in a sandbox can make of the server and the replies, as lines of JSON with strict limits, as `docs/gate.md` describes them. Whoever writes them is not trusted: it never panics or takes much memory, and refuses all that it does not know. Imports nothing |
 | `internal/stage` | The steps from output to screen that `floe profile` times |
 | `internal/input`, `script`, `theme`, `queue`, `atomicfile` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue, safe file writes |
 | `internal/archtest` | Fails the tests if an import breaks the layering |

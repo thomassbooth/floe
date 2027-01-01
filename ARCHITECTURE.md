@@ -103,6 +103,7 @@ flowchart TB
         input["<b>input</b>"]
         script["<b>script</b>"]
         observe["<b>observe</b><br/>events told in<br/>floe's own words"]
+        gate["<b>gate</b><br/>what a sandbox can<br/>ask of the server"]
         theme["<b>theme</b>"]
         queue["<b>queue</b>"]
         stage["<b>stage</b><br/>the steps that<br/>profiles time"]
@@ -142,7 +143,7 @@ flowchart TB
     class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,handover,process,profile outStyle
-    class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
+    class protocol,input,script,observe,gate,theme,queue,stage,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
@@ -156,7 +157,7 @@ flowchart TB
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
 | Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
-| Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
+| Helpers | `protocol`, `input`, `script`, `observe`, `gate`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
 ## Trying floe
@@ -310,6 +311,32 @@ binary, even if Go recorded a commit for it. In a git worktree inside another
 checkout that ignores it, such as `.claude/worktrees`, Go records the commit of
 the outer checkout and misses any changes. To try a commit on two platforms, use
 `go install github.com/thomassbooth/floe/cmd/floe@<commit>` for each.
+
+## What a sandbox can ask
+
+What `protocol` carries is not for a program that is not trusted. Its messages are in gob,
+which Go says is not hardened against hostile input, and the commands in them can do all that
+the user can. A program in a sandbox is to get a socket of its own instead, a gate for each window.
+`gate` is the protocol for that, and [docs/gate.md](docs/gate.md) describes it. So far there is only the
+package: no socket speaks it yet.
+
+- **Nothing in it is a domain type.** It imports nothing of floe's, so a new command or field
+  is out of reach until someone adds it there and the server turns it into a command.
+- **No request says who makes it.** There is no field for the sender's window, process or
+  environment, and one that is not known is refused. A question to another agent goes without the words
+  that say who asks, which the server adds.
+- **A line is measured before it is decoded.** `shape` walks it once, without taking memory, and
+  refuses too many bytes, brackets or values. The count of values is what bounds the decoder, as
+  `{}` is two bytes and can stand for a struct of hundreds. Each field has a limit
+  after that, in `check`.
+- **Whether it is allowed is not decided here.** That a request is well formed says nothing of whether
+  the window is the sender's to type into.
+- **Tasks and jobs come as text.** The replies have only what a command has to decide on, and
+  the rest as floe prints it, so that `domain.Job` can change without a new version.
+
+Two of the tests fill every request by reflection: each has to survive the way there, and each of
+its texts and lists has to be refused once it is over a limit. A new field without a limit
+fails them.
 
 ## Upgrading the server
 
@@ -2431,6 +2458,7 @@ either of them.
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |
 | A command for scripts | `adapter/cli/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. One that names a window also gets a `Session` and a `window()` method: each session numbers its windows from one, so the UI says which session it pointed at, and `applyTo` refuses the command with `ErrOtherSession` if the client is shown another by then. A test in `protocol` fails if one names a window without it. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
+| Something that a program in a sandbox can ask for | A type with a `check` in `gate/request.go`, `observe.go` or `job.go`, in `requests`, and a row in `docs/gate.md`, which a test looks for. Any change to what is there is a new `Version` |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |

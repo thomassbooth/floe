@@ -32,6 +32,7 @@ var rules = map[string]struct {
 	"internal/lifecycle":        {project: []string{"internal/agent", "internal/observed"}},
 	"internal/observed":         {project: []string{"internal/agent"}},
 	"internal/observe":          {project: []string{"internal/agent", "internal/domain", "internal/observed"}},
+	"internal/gate":             {},
 	"internal/queue":            {},
 	"internal/theme":            {},
 	"internal/stage":            {},
