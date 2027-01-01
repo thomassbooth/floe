@@ -311,7 +311,7 @@ func (r Report) check(c *checker) {
 	c.raw("message", r.Message)
 }
 
-func (r Describe) check(c *checker) { c.raw("text", r.Text) }
+func (r Describe) check(c *checker) { c.text("text", r.Text) }
 
 func (r Answered) check(c *checker) {
 	c.named("answer", r.Answer)

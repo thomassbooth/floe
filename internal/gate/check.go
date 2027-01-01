@@ -49,7 +49,8 @@ func (c *checker) bad(format string, args ...any) {
 	}
 }
 
-// raw is text that floe shows or compares and never types, in which anything can be.
+// raw is for what an agent or its hook says of itself, in which anything can be: floe compares
+// some of it with what the window shows. The server has to clean it before it shows or types it.
 func (c *checker) raw(field, s string) {
 	switch {
 	case len(s) > maxText:
@@ -59,7 +60,7 @@ func (c *checker) raw(field, s string) {
 	}
 }
 
-// text is for a terminal or a shell, so it has no keys in it but line breaks and tabs.
+// text is for a terminal, a shell or another agent, so it has no keys in it but line breaks and tabs.
 func (c *checker) text(field, s string) {
 	c.raw(field, s)
 	if strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {

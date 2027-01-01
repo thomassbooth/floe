@@ -173,7 +173,7 @@ func (r GiveTask) check(c *checker) {
 
 func (r EndTask) check(c *checker) {
 	c.name("task", r.Task)
-	c.raw("report", r.Report)
+	c.text("report", r.Report)
 }
 
 func (PassTask) check(*checker) {}

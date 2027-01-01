@@ -266,8 +266,10 @@ begins. Whatever is over another is refused.
 | Criteria, decisions, globs in a list | 200, 40, 100 |
 
 Names and paths are one line without control characters. What is typed, run or given to an agent can have line breaks and tabs,
-but no other control characters: a key is pressed by its name in `send_keys`. Only what an agent
-says of itself can have any, as floe compares that with its window and cleans what it shows.
+but no other control characters: a key is pressed by its name in `send_keys`. That holds for the
+`report` of a task and for `describe` too, which other agents get to read. Only `observe`, and the
+`message` of `report` and the `why` of `answered`, can have any, as an agent's hook passes on what it
+was given and floe compares some of that with the window. The server cleans it before it shows it or types it into another agent.
 
 A branch has to be one that git allows, so none leads out of the folder that worktrees are in.
 

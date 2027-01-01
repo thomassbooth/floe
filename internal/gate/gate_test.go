@@ -67,7 +67,7 @@ func TestARequestThatMakesNoSenseIsRefused(t *testing.T) {
 		"control characters": {
 			RunCommand{Command: "ls\x1b[201~rm"}, PromptAgent{Text: "a\rb"}, AskAgent{Question: "\x00"}, SendKeys{Keys: []Key{{Text: "\x03"}}},
 			RenameWindow{Name: "a\nb"}, OpenWindow{Dir: "/a\n"}, AnswerAgent{Question: "q", Answers: []Answer{{Text: "\x1b"}}},
-			GiveTask{Name: "a", Prompt: "\x1b"}, FailTask{Problem: "a", Command: "a\x1b"},
+			GiveTask{Name: "a", Prompt: "\x1b"}, EndTask{Report: "ok\x1b[201~\r"}, EndTask{Stuck: true, Report: "\x03"}, Describe{Text: "a\x1b"}, FailTask{Problem: "a", Command: "a\x1b"},
 		},
 		"missing or empty": {
 			RunCommand{Command: " \n"}, PromptAgent{}, AskAgent{}, SendKeys{}, AnswerAgent{Question: "q"}, AnswerAgent{Answers: []Answer{{Text: "a"}}},
