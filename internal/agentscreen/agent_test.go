@@ -135,6 +135,7 @@ func TestAgentKindFromTheProcess(t *testing.T) {
 		{"a file that sudo edits", Program{Args: []string{"sudo", "-e", "claude"}}, ""},
 		{"fsb's own shell", Program{Exe: "/usr/local/bin/fsb", Args: []string{"fsb", "--clone"}}, ""},
 		{"a variable that fsb passes in", Program{Args: []string{"fsb", "--env", "claude", "ls"}}, ""},
+		{"a sandbox that fsb joins", Program{Args: []string{"fsb", "--join", "claude", "ls"}}, ""},
 		{"what fsb would allow", Program{Args: []string{"fsb", "--dry-run", "claude"}}, ""},
 		{"npm doing something else", Program{Args: []string{"npm install claude", "", ""}}, ""},
 

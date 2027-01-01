@@ -61,7 +61,7 @@ var launchers = []launcher{
 	{names: []string{"nice"}, valued: []string{"-n", "--adjustment"}},
 	{names: []string{"nohup"}},
 	{names: []string{"caffeinate"}, valued: []string{"-t", "-w"}},
-	{names: []string{"fsb"}, valued: []string{"--allow", "--read", "--env"}, numbered: []string{"--local"}, code: []string{"--dry-run", "--help"}},
+	{names: []string{"fsb"}, valued: []string{"--allow", "--read", "--env", "--socket", "--name", "--join"}, numbered: []string{"--local"}, code: []string{"--dry-run", "--help"}},
 }
 
 func launcherOf(prog string) (launcher, bool) {
