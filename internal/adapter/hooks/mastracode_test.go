@@ -31,19 +31,19 @@ func TestInstallingInMastraCodeLeavesOtherHooks(t *testing.T) {
 	if err := os.WriteFile(path, []byte(mastraMine), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ch, err := InstallMastra(path)
+	ch, err := InstallMastra(Home{}, path)
 	if err != nil || !ch.Changed || ch.Backup == "" {
 		t.Fatalf("%+v, %v", ch, err)
 	}
 	installed, _ := os.ReadFile(path)
-	st, err := ReadMastraStatus(path)
+	st, err := ReadMastraStatus(Home{}, path)
 	if err != nil || !st.Current() || len(st.Installed) != len(mastraEvents) {
 		t.Errorf("status %+v, %v", st, err)
 	}
 	if got := string(installed); strings.Index(got, "tool called") > strings.Index(got, "agent report") || strings.Count(got, "agent report") != len(mastraEvents) {
 		t.Errorf("installed:\n%s", got)
 	}
-	if ch, err := InstallMastra(path); err != nil || ch.Changed {
+	if ch, err := InstallMastra(Home{}, path); err != nil || ch.Changed {
 		t.Errorf("a second install: %+v, %v", ch, err)
 	}
 
@@ -52,26 +52,26 @@ func TestInstallingInMastraCodeLeavesOtherHooks(t *testing.T) {
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := ReadMastraStatus(path); st.Stale != 2 || st.Current() || slices.Contains(st.Installed, "Stop") {
+	if st, _ := ReadMastraStatus(Home{}, path); st.Stale != 2 || st.Current() || slices.Contains(st.Installed, "Stop") {
 		t.Errorf("status of old hooks: %+v", st)
 	}
-	if _, err := InstallMastra(path); err != nil {
+	if _, err := InstallMastra(Home{}, path); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := ReadMastraStatus(path); !st.Current() {
+	if st, _ := ReadMastraStatus(Home{}, path); !st.Current() {
 		t.Errorf("status after an update: %+v", st)
 	}
 
 	if err := os.WriteFile(path, installed, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if ch, err := UninstallMastra(path); err != nil || ch.Removed != len(mastraEvents) {
+	if ch, err := UninstallMastra(Home{}, path); err != nil || ch.Removed != len(mastraEvents) {
 		t.Errorf("uninstall: %+v, %v", ch, err)
 	}
 	if left, _ := os.ReadFile(path); string(left) != mastraMine {
 		t.Errorf("left:\n%s", left)
 	}
-	if ch, err := UninstallMastra(path); err != nil || ch.Changed {
+	if ch, err := UninstallMastra(Home{}, path); err != nil || ch.Changed {
 		t.Errorf("a second uninstall: %+v, %v", ch, err)
 	}
 }
@@ -83,7 +83,7 @@ func TestHooksOfMastraCodeThatFloeCannotAddTo(t *testing.T) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := InstallMastra(path); err == nil || !strings.Contains(err.Error(), path) {
+		if _, err := InstallMastra(Home{}, path); err == nil || !strings.Contains(err.Error(), path) {
 			t.Errorf("%s: %v", text, err)
 		}
 		if after, _ := os.ReadFile(path); string(after) != text {

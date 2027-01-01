@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -117,7 +118,12 @@ func TestCursorSaysNoMoreThanIsSo(t *testing.T) {
 func TestCursorsHooksComeAndGo(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path, err := cursor.SettingsPath(func(string) string { return "/elsewhere" })
+	path, err := cursor.SettingsPath(func(name string) string {
+		if name == "HOME" {
+			return os.Getenv(name)
+		}
+		return "/elsewhere"
+	})
 	if err != nil || path != filepath.Join(home, ".cursor", "hooks.json") {
 		t.Fatalf("they go in %q, %v", path, err)
 	}

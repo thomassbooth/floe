@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -15,9 +14,9 @@ import (
 var mastraHarness = Harness{
 	Name:         harness.MastraCode,
 	SettingsPath: MastraHooksPath,
-	Install:      InstallMastra,
-	Uninstall:    UninstallMastra,
-	Status:       ReadMastraStatus,
+	install:      InstallMastra,
+	uninstall:    UninstallMastra,
+	status:       ReadMastraStatus,
 	Installed: `MastraCode 0.28.0 or later in a floe window now tells floe what it does: type
 /hooks reload in one that already runs. Older ones do not say when they start to
 work, so floe still goes by their screen. Outside floe the hooks do nothing.
@@ -47,8 +46,8 @@ var mastraEvents = []string{
 
 // MastraHooksPath is MastraCode's file for the user's own hooks. Nothing in the
 // environment moves it.
-func MastraHooksPath(func(string) string) (string, error) {
-	home, err := os.UserHomeDir()
+func MastraHooksPath(getenv func(string) string) (string, error) {
+	home, err := userHome(getenv)
 	if err != nil {
 		return "", fmt.Errorf("find MastraCode's hooks: %w", err)
 	}
@@ -70,25 +69,25 @@ func parseMastra(data []byte) (*node, error) {
 }
 
 // mastraHandler has its timeout in milliseconds.
-func mastraHandler() *node {
+func mastraHandler(home Home) *node {
 	h := object()
 	h.set("type", &node{scalar: "command"})
-	h.set("command", &node{scalar: MastraCommand})
+	h.set("command", &node{scalar: home.naming(MastraCommand)})
 	h.set("timeout", &node{scalar: json.Number(fmt.Sprint(hookTimeout * 1000))})
 	return h
 }
 
 // isCurrentMastra reports whether a handler of floe's is as it installs them.
-func isCurrentMastra(h *node) bool {
+func isCurrentMastra(home Home, h *node) bool {
 	command, _ := mustGet(h, "command").str()
 	kind, _ := mustGet(h, "type").str()
-	return command == MastraCommand && kind == "command" && mustGet(h, "matcher") == nil
+	return command == home.naming(MastraCommand) && kind == "command" && mustGet(h, "matcher") == nil
 }
 
 // AddMastra adds floe's hooks to MastraCode's hooks file, keeping everything
 // else.
-func AddMastra(data []byte) ([]byte, error) {
-	st, err := MastraStatus(data)
+func AddMastra(home Home, data []byte) ([]byte, error) {
+	st, err := MastraStatus(home, data)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +108,7 @@ func AddMastra(data []byte) ([]byte, error) {
 		if handlers.kind != arrayNode {
 			return nil, fmt.Errorf("%s in the settings is not a list", event)
 		}
-		handlers.items = append(handlers.items, mastraHandler())
+		handlers.items = append(handlers.items, mastraHandler(home))
 	}
 	return root.encode(), nil
 }
@@ -138,7 +137,7 @@ func removeMastra(root, stood *node) int {
 
 // MastraStatus says how far floe's hooks are installed in MastraCode's hooks
 // file.
-func MastraStatus(data []byte) (Status, error) {
+func MastraStatus(home Home, data []byte) (Status, error) {
 	root, err := parseMastra(data)
 	if err != nil {
 		return Status{}, err
@@ -153,7 +152,7 @@ func MastraStatus(data []byte) (Status, error) {
 			if _, ours := isOurs(h); !ours {
 				continue
 			}
-			if has || !isCurrentMastra(h) || !slices.Contains(mastraEvents, m.key) {
+			if has || !isCurrentMastra(home, h) || !slices.Contains(mastraEvents, m.key) {
 				st.Stale++
 			} else {
 				has = true
@@ -170,16 +169,16 @@ func MastraStatus(data []byte) (Status, error) {
 }
 
 // InstallMastra installs floe's hooks into a MastraCode hooks file.
-func InstallMastra(path string) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) {
-		out, err := AddMastra(data)
+func InstallMastra(home Home, path string) (Change, error) {
+	return edit(home, path, func(data []byte) ([]byte, int, error) {
+		out, err := AddMastra(home, data)
 		return out, 0, err
 	})
 }
 
 // UninstallMastra takes them out again.
-func UninstallMastra(path string) (Change, error) {
-	return takeOutOf(path, func(data, before []byte) ([]byte, int, error) {
+func UninstallMastra(home Home, path string) (Change, error) {
+	return takeOutOf(home, path, func(data, before []byte) ([]byte, int, error) {
 		root, err := parseMastra(data)
 		if err != nil {
 			return nil, 0, err
@@ -197,4 +196,6 @@ func UninstallMastra(path string) (Change, error) {
 }
 
 // ReadMastraStatus is MastraStatus for the hooks file at path.
-func ReadMastraStatus(path string) (Status, error) { return readStatus(path, MastraStatus) }
+func ReadMastraStatus(home Home, path string) (Status, error) {
+	return readStatus(home, path, func(data []byte) (Status, error) { return MastraStatus(home, data) })
+}

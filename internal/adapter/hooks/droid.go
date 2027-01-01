@@ -14,12 +14,12 @@ var droid = Harness{
 	// An event in hooks.json, where Droid itself saves hooks, puts those for the
 	// same event in settings.json out of use, and that the file is there at all
 	// does so to an older hooks/hooks.json. Those in here only add to the others.
-	SettingsPath: func(func(string) string) (string, error) {
-		return homePath("", ".factory", "settings.local.json")
+	SettingsPath: func(getenv func(string) string) (string, error) {
+		return homePath(getenv, "", ".factory", "settings.local.json")
 	},
-	Install:   droidHooks.install,
-	Uninstall: droidHooks.uninstall,
-	Status:    droidHooks.status,
+	install:   droidHooks.install,
+	uninstall: droidHooks.uninstall,
+	status:    droidHooks.status,
 	Installed: `Droid in a floe window now tells floe when a turn starts or is over, and when
 it needs your permission, from its next start. Outside floe the hooks do nothing.
 `,

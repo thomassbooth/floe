@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,19 +15,19 @@ import (
 var kimiHarness = Harness{
 	Name:         harness.Kimi,
 	SettingsPath: KimiConfigPath,
-	Install: func(path string) (Change, error) {
+	install: func(home Home, path string) (Change, error) {
 		v := kimiVersion()
 		if v.Known() && !v.atLeast(kimiSince) {
 			return Change{Path: path}, fmt.Errorf("floe's hooks need Kimi Code %s or later, and this is %s: older ones do not say which agent a hook is about", kimiSince, v)
 		}
-		ch, err := InstallKimi(path)
+		ch, err := InstallKimi(home, path)
 		if !v.Known() {
 			ch.Note = kimiNote
 		}
 		return ch, err
 	},
-	Uninstall: UninstallKimi,
-	Status:    ReadKimiStatus,
+	uninstall: UninstallKimi,
+	status:    ReadKimiStatus,
 	Installed: `Kimi Code in a floe window now tells floe what it does, sessions already
 running included unless you turned off its file watching: type /reload in
 those. Outside floe the hooks do nothing.
@@ -82,7 +81,7 @@ func KimiConfigPath(getenv func(string) string) (string, error) {
 	if dir := getenv("KIMI_CODE_HOME"); dir != "" {
 		return filepath.Join(dir, "config.toml"), nil
 	}
-	home, err := os.UserHomeDir()
+	home, err := userHome(getenv)
 	if err != nil {
 		return "", fmt.Errorf("find Kimi Code's settings: %w", err)
 	}
@@ -128,8 +127,8 @@ func kimiOurs(t tomlTable) (string, bool) {
 
 // AddKimi adds floe's hooks at the end of Kimi Code's settings, and leaves the
 // rest as it is.
-func AddKimi(data []byte) ([]byte, error) {
-	st, err := KimiStatus(data)
+func AddKimi(home Home, data []byte) ([]byte, error) {
+	st, err := KimiStatus(home, data)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +151,7 @@ func AddKimi(data []byte) ([]byte, error) {
 		if i > 0 {
 			add.WriteString("\n")
 		}
-		fmt.Fprintf(&add, "[[hooks]]\nevent = %q\ncommand = '%s'\ntimeout = %d\n", event, kimiCommandFor(event), hookTimeout)
+		fmt.Fprintf(&add, "[[hooks]]\nevent = %q\ncommand = '%s'\ntimeout = %d\n", event, home.naming(kimiCommandFor(event)), hookTimeout)
 	}
 	text := add.String()
 	if bytes.Contains(data, []byte("\r\n")) {
@@ -195,7 +194,7 @@ func lastLine(data []byte) (line string, rest []byte) {
 }
 
 // KimiStatus says how far floe's hooks are installed in Kimi Code's settings.
-func KimiStatus(data []byte) (Status, error) {
+func KimiStatus(home Home, data []byte) (Status, error) {
 	tables, err := readTables(data)
 	if err != nil {
 		return Status{}, err
@@ -208,7 +207,7 @@ func KimiStatus(data []byte) (Status, error) {
 			continue
 		}
 		event := t.texts["event"]
-		if command != kimiCommandFor(event) || t.texts["matcher"] != "" || has[event] || !slices.Contains(kimiEvents, event) {
+		if command != home.naming(kimiCommandFor(event)) || t.texts["matcher"] != "" || has[event] || !slices.Contains(kimiEvents, event) {
 			st.Stale++
 		} else {
 			has[event] = true
@@ -225,15 +224,17 @@ func KimiStatus(data []byte) (Status, error) {
 }
 
 // InstallKimi installs floe's hooks into Kimi Code's settings.
-func InstallKimi(path string) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) {
-		out, err := AddKimi(data)
+func InstallKimi(home Home, path string) (Change, error) {
+	return edit(home, path, func(data []byte) ([]byte, int, error) {
+		out, err := AddKimi(home, data)
 		return out, 0, err
 	})
 }
 
 // UninstallKimi takes them out again.
-func UninstallKimi(path string) (Change, error) { return edit(path, RemoveKimi) }
+func UninstallKimi(home Home, path string) (Change, error) { return edit(home, path, RemoveKimi) }
 
 // ReadKimiStatus is KimiStatus for the settings file at path.
-func ReadKimiStatus(path string) (Status, error) { return readStatus(path, KimiStatus) }
+func ReadKimiStatus(home Home, path string) (Status, error) {
+	return readStatus(home, path, func(data []byte) (Status, error) { return KimiStatus(home, data) })
+}

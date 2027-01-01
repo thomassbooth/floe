@@ -156,13 +156,18 @@ Commands:
         ` + wrapped(harnessNames()) + `.
         What each of them tells, and which version it takes, is in
         https://github.com/thomassbooth/floe/blob/main/docs/agents.md
-  uninstall NAME [--settings PATH]
+  install NAME --sandbox
+        the same for agents that run in the sandbox fsb: in ~/.fsb/setup,
+        which fsb copies to the home of each project before a run. No link
+        in there is followed out of it
+  uninstall NAME [--settings PATH | --sandbox]
         take what floe installed for one of these agents out again, and
         floe's skill unless another of them uses it, leaving all else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
         for which agents floe's hooks, plugins and skill are installed and
-        up to date, those for Claude Code in FILE
+        up to date, those for Claude Code in FILE, and the same for
+        sandboxes
   help  show this help
 
 ` + script.TargetHelp + `

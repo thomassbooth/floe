@@ -20,9 +20,9 @@ var lettaHarness = Harness{
 	What:         "mod",
 	Name:         harness.Letta,
 	SettingsPath: LettaModsDir,
-	Install:      lettaFiles.install,
-	Uninstall:    lettaFiles.uninstall,
-	Status:       lettaFiles.status,
+	install:      lettaFiles.install,
+	uninstall:    lettaFiles.uninstall,
+	status:       lettaFiles.status,
 	Installed: `Letta Code in a floe window now tells floe when it works, uses tools and is
 done, and of its subagents, from the next time you start it, or type /reload in
 it. It does not tell of approvals, or of turns that you interrupt or that fail:
@@ -31,7 +31,7 @@ floe sees those on its screen. Outside floe the mod does nothing.
 	// Letta Code reads the shared skills of a project, but not the user's.
 	skillDir: func(_ string, getenv func(string) string) (string, error) {
 		home := cmp.Or(strings.TrimSpace(getenv("LETTA_CONFIG_DIR")), strings.TrimSpace(getenv("LETTA_HOME")))
-		return homePath(home, ".letta", "skills")
+		return homePath(getenv, home, ".letta", "skills")
 	},
 }
 
@@ -43,7 +43,7 @@ func LettaModsDir(getenv func(string) string) (string, error) {
 		}
 	}
 	config := strings.TrimSpace(getenv("LETTA_CONFIG_DIR"))
-	dir, err := homePath(config, ".letta", "mods")
+	dir, err := homePath(getenv, config, ".letta", "mods")
 	if err != nil {
 		return "", fmt.Errorf("find Letta Code's mods: %w", err)
 	}
