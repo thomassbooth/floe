@@ -119,6 +119,8 @@ Run it after upgrading Claude Code too: some hooks only work in newer
 versions, so floe asks `claude --version` and installs those yours knows.
 `floe agent status` says when the hooks are out of date.
 
+For agents that run in the sandbox fsb, [install them there too](#in-the-sandbox-fsb).
+
 Codex's hooks go in `$CODEX_HOME/hooks.json`, or else `~/.codex/hooks.json`.
 Codex runs them only once you trust them: at its next start it says "Hooks
 need review", where you pick "Trust all and continue", or look at them first.
@@ -298,3 +300,28 @@ What you see:
 
 Scripts can start, prompt and answer agents as well: see
 [Scripting](scripting.md#driving-agents).
+
+## In the sandbox fsb
+
+An agent that runs in [fsb](https://github.com/thomassbooth/fsb) has a home folder of its
+own for each project, without your hooks. Install them for those apart from your own:
+
+```sh
+floe agent install claude --sandbox    # for any agent of the table with hooks
+floe agent status                      # says what is installed in both places
+floe agent uninstall claude --sandbox  # takes out what floe put there, and only that
+```
+
+This puts the hooks and the skill in `~/.fsb/setup`, which fsb copies to the home of each project
+before a run. So an agent has them from the next run of fsb, and Codex asks you to trust them
+once in each project.
+
+- A file that fsb copies takes the place of the one by that name in a project's home. If you
+  changed an agent's settings in a sandbox, put those that you want to keep in `~/.fsb/setup` first. The
+  copies of older files that floe keeps beside them (`.floe-backup`) go to each home as well.
+- The hooks name floe by its path, as a sandbox may not have it on its `PATH`. After you move
+  floe, `floe agent status` says that they are out of date. On Linux, a sandbox has a
+  floe in your home folder, such as `~/.local/bin/floe`, only with `fsb --read` and that path.
+- If a file there is a link to your own settings, outside `~/.fsb/setup`, floe says so and changes
+  nothing: the hooks for sandboxes would end up in your own. Put a copy in its place. A link to
+  another file in `~/.fsb/setup` is fine.
