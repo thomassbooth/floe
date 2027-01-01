@@ -27,6 +27,19 @@ type Handover struct {
 	// of one that has closed, by which its programs may still speak of it.
 	LastPane PaneID
 	Panes    []HeldPane
+	// Confined has the panes that have to do with a sandbox.
+	Confined []HeldConfined
+}
+
+// HeldConfined is what floe knows of a pane and the sandbox in it.
+type HeldConfined struct {
+	Pane PaneID
+	// Born is set if floe started the pane's program in a sandbox, for the one in the pane By.
+	// Group is the pane where that began.
+	Born      bool
+	By, Group PaneID
+	// Spoke is set while what is said of the agent in the pane may come from a sandbox.
+	Spoke bool
 }
 
 // HeldSession is what a session remembers of its windows beyond how they show.

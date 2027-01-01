@@ -154,3 +154,13 @@ type JobStore interface {
 	Load() ([]domain.Job, error)
 	Save([]domain.Job) error
 }
+
+// Sandbox starts programs for those who ask from inside a sandbox, so that what they start is
+// in it as well. There is no way to start one for them but this.
+type Sandbox interface {
+	// Inside returns the program to start, which is the one that makes or joins the sandbox
+	// of the windows that group stands for, with prog in it. An empty prog is a shell. It
+	// fails if that cannot be, or if dir is not a folder that the sandbox works in, and never
+	// returns what would run prog outside. It can take a while, so the actor never calls it.
+	Inside(group domain.PaneID, dir string, prog domain.Program) (domain.Program, error)
+}

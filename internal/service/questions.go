@@ -23,6 +23,8 @@ type questionService struct {
 	wake   func(time.Time)
 	// changed takes the sessions whose windows did.
 	changed func(domain.SessionID)
+	// crosses reports whether what one agent asks must not be typed into another.
+	crosses func(from, to domain.PaneID) bool
 
 	// open is what each agent asks, or last asked, and ended the turn in which it said that
 	// a task of its own was over.
@@ -134,6 +136,9 @@ func (s *questionService) route() {
 			q.leader, q.task = 0, 0
 			if t, ok := about[pane]; ok {
 				q.leader, q.task = s.jobs.AsksWhom(t).Pane, t.ID
+				if s.crosses(pane, q.leader) {
+					q.leader = 0 // the user's to answer
+				}
 			}
 		}
 		switch {

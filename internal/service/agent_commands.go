@@ -16,6 +16,13 @@ var (
 
 // observeAgent has what came of it on the agent's window before it answers.
 func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) domain.Result {
+	return s.observeIn(client, c, true)
+}
+
+// observeIn takes the word of whoever says so for which conversation is in the pane only with
+// trusted. Agents that share a process find their windows by that, so one in a sandbox could
+// pass its window off as theirs.
+func (s *Service) observeIn(client domain.ClientID, c domain.ObserveAgent, trusted bool) domain.Result {
 	c.Observations = slices.Clone(c.Observations)
 	for i := range c.Observations {
 		o := &c.Observations[i]
@@ -34,7 +41,7 @@ func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) do
 	if _, ok := s.server.SessionForPane(c.Pane); !ok {
 		return domain.Result{Err: errWindowGone}
 	}
-	if knows {
+	if knows && trusted {
 		for _, o := range c.Observations {
 			s.place.tell(c.Pane, o.Who)
 		}

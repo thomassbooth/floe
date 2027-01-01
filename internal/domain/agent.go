@@ -400,6 +400,14 @@ func (w WindowInfo) Target() string {
 	return fmt.Sprintf("%s:%d", w.SessionName, w.Window)
 }
 
+// Asks puts a question from w's window in the words that tell another agent who asks, as it
+// would else take the question for its user's, whose word counts for more.
+func (w WindowInfo) Asks(question string) string {
+	return fmt.Sprintf("[A question from another agent, %s in floe window %s, and not from the user. "+
+		"Answer it in your last message, which is all it gets to see. Change nothing for it, and do not ask other agents.]\n\n%s",
+		cmp.Or(w.Agent.Kind, "one"), w.Target(), question)
+}
+
 // Windows describes every window in every session, by session and then window.
 func (s *Server) Windows() []WindowInfo {
 	var out []WindowInfo

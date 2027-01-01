@@ -35,6 +35,8 @@ type Options struct {
 	MaxChecks int
 	// Worktrees tells what tasks changed; with nil no task is held to what it may change.
 	Worktrees Worktrees
+	// Sandbox starts programs for those in a sandbox; with nil they can start none.
+	Sandbox Sandbox
 	// From is what the server before this one handed over, in place of what is in Store
 	// and Jobs, or nil.
 	From *domain.Handover
@@ -49,6 +51,8 @@ type Service struct {
 	// stopped is closed once Run has returned.
 	stopped chan struct{}
 	from    *domain.Handover
+	// sandbox is never called on the actor.
+	sandbox Sandbox
 
 	// Owned by the actor goroutine; see actor.go.
 	server      *domain.Server
@@ -74,6 +78,7 @@ type Service struct {
 	past        *pastService
 	driver      *driverService
 	jobs        *jobService
+	confined    *confinedService
 	// opening are the jobs whose windows are being opened.
 	opening []*opening
 	// dirty lists sessions whose layout must be republished.
@@ -116,6 +121,7 @@ func New(host PaneHost, opts Options) *Service {
 		handovers:   make(chan handover),
 		stopped:     make(chan struct{}),
 		from:        opts.From,
+		sandbox:     opts.Sandbox,
 		server:      server,
 		clients:     clients,
 		sessions:    sessions,
@@ -138,6 +144,7 @@ func New(host PaneHost, opts Options) *Service {
 		past:        newPastService(opts.Now),
 		driver:      driver,
 		jobs:        jobs,
+		confined:    newConfinedService(server, &jobs.jobs),
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.notePrompt, clock.Now, opts.After)
@@ -146,6 +153,8 @@ func New(host PaneHost, opts Options) *Service {
 	jobs.open = s.openBeside
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
+	jobs.questions.crosses = s.confined.crosses
+	s.persist.sandboxed = func(pane domain.PaneID) bool { _, born := s.confined.born[pane]; return born || s.confined.spoke[pane] }
 	s.answers.answered = jobs.answered
 	activity.typedInto = s.answers.keyed
 	return s

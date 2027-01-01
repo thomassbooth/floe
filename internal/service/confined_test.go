@@ -1,0 +1,524 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/observed"
+)
+
+// fakeSandbox starts programs with "/bin/in-sandbox", the group and the folder before them.
+type fakeSandbox struct{ err error }
+
+func (f fakeSandbox) Inside(group domain.PaneID, dir string, prog domain.Program) (domain.Program, error) {
+	return domain.Program{Args: append([]string{"/bin/in-sandbox", fmt.Sprint(group), dir}, prog.Args...)}, f.err
+}
+
+// inmate is somebody in the sandbox of a window.
+type inmate struct {
+	t    *testing.T
+	h    *harness
+	pane domain.PaneID
+	c    *Confined
+}
+
+func (h *harness) inside(pane domain.PaneID) *inmate {
+	c := h.svc.Confine(pane, func(kind string) observed.Origin {
+		return observed.Origin{Harness: kind, Process: observed.Process{PID: 1000 + int(pane), Started: 1}}
+	})
+	h.t.Cleanup(c.Close)
+	return &inmate{t: h.t, h: h, pane: pane, c: c}
+}
+
+// look has what it is given look at the service, on the actor.
+func (h *harness) look(at func(*Service)) {
+	h.t.Helper()
+	done := make(chan struct{})
+	h.svc.inbox.Push(request{kind: requestConfined, do: func(bool) { at(h.svc); close(done) }})
+	<-done
+}
+
+func (i *inmate) replies(r gate.Request) (<-chan gate.Reply, func()) {
+	i.t.Helper()
+	ctx, cancel := context.WithCancel(i.t.Context())
+	out := make(chan gate.Reply, 16)
+	step := i.c.Begin(r)
+	go func() {
+		defer close(out)
+		if err := step(ctx, func(r gate.Reply) { out <- r }); err != nil && ctx.Err() == nil {
+			i.t.Errorf("%T ended the connection: %v", r, err)
+		}
+	}()
+	return out, cancel
+}
+
+func next(t *testing.T, replies <-chan gate.Reply) gate.Reply {
+	t.Helper()
+	select {
+	case r := <-replies:
+		return r
+	case <-time.After(2 * time.Second):
+		t.Fatal("no reply came")
+	}
+	return nil
+}
+
+func (i *inmate) ask(r gate.Request) gate.Reply {
+	i.t.Helper()
+	replies, cancel := i.replies(r)
+	defer cancel()
+	return next(i.t, replies)
+}
+
+func (i *inmate) refused(r gate.Request, want gate.Code) {
+	i.t.Helper()
+	got, ok := i.ask(r).(gate.Refused)
+	if !ok || got.Code != want {
+		i.t.Errorf("from pane %d, %#v got %#v, want it refused as %s", i.pane, r, got, want)
+	}
+}
+
+func (i *inmate) allowed(r gate.Request) gate.Reply {
+	i.t.Helper()
+	got := i.ask(r)
+	if no, ok := got.(gate.Refused); ok {
+		i.t.Fatalf("from pane %d, %#v was refused: %s", i.pane, r, no.Text)
+	}
+	return got
+}
+
+func (i *inmate) opens(r gate.OpenWindow) *inmate {
+	i.t.Helper()
+	if r.Dir == "" {
+		r.Dir = "/work"
+	}
+	w := i.allowed(r).(gate.Opened).Window
+	return i.h.inside(domain.PaneID(w.ID))
+}
+
+func (i *inmate) sees() []int {
+	i.t.Helper()
+	var out []int
+	for _, w := range i.allowed(gate.ListWindows{}).(gate.WindowList).Windows {
+		out = append(out, w.ID)
+	}
+	return out
+}
+
+// acts are the requests that act on another window.
+func acts(window domain.PaneID) []gate.Request {
+	w := int(window)
+	return []gate.Request{
+		gate.CloseWindow{Window: w}, gate.RunCommand{Window: w, Command: "ls"}, gate.SendKeys{Window: w, Keys: []gate.Key{{Text: "x"}}},
+		gate.ReadWindow{Window: w}, gate.PromptAgent{Window: w, Text: "go"}, gate.AnswerAgent{Window: w, Question: "1", Answers: []gate.Answer{{Picks: []int{1}}}},
+		gate.GiveTask{Window: w, Name: "a", Prompt: "b"}, gate.OpenWindow{Window: w, Split: gate.SplitRight, Dir: "/work"},
+	}
+}
+
+func (h *harness) untouched(panes ...domain.PaneID) {
+	h.t.Helper()
+	for _, pane := range panes {
+		h.host.mu.Lock()
+		keys, pastes := len(h.host.keys[pane]), len(h.host.pastes[pane])
+		h.host.mu.Unlock()
+		if !h.host.running(pane) || keys+pastes > 0 {
+			h.t.Errorf("pane %d was typed to or closed: running %v, %d keys, %d pastes", pane, h.host.running(pane), keys, pastes)
+		}
+	}
+}
+
+// sandboxed has a guest in pane 1, where the user started a sandbox by hand, a window that is
+// not in it, the user's own, and two that the guest opened.
+func sandboxed(t *testing.T) (h *harness, user *testClient, guest, first, second *inmate, outside domain.PaneID) {
+	t.Helper()
+	h = startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	user = h.open()
+	outside = user.must(domain.Scripted{Command: domain.CreateWindow{Background: true}}).Windows[0].Pane
+	guest = h.inside(1)
+	return h, user, guest, guest.opens(gate.OpenWindow{}), guest.opens(gate.OpenWindow{}), outside
+}
+
+func TestASandboxKnowsOnlyOfItsOwnWindows(t *testing.T) {
+	t.Parallel()
+	_, _, guest, first, second, outside := sandboxed(t)
+	want := []int{int(guest.pane), int(first.pane), int(second.pane)}
+	for _, who := range []*inmate{guest, first, second} {
+		if got := who.sees(); !slices.Equal(got, want) {
+			t.Errorf("pane %d sees the windows %v, want %v", who.pane, got, want)
+		}
+		for _, r := range append(acts(outside), gate.RenameWindow{Window: int(outside), Name: "mine"}, gate.AskAgent{Window: int(outside), Question: "?"}) {
+			if _, tasks := r.(gate.GiveTask); tasks {
+				continue // refused before, as there is no agent here
+			}
+			who.refused(r, gate.None)
+			if !strings.Contains(who.ask(r).(gate.Refused).Text, "there is no window") {
+				t.Errorf("%#v tells of a window outside", r)
+			}
+		}
+	}
+}
+
+func TestASandboxActsOnlyOnWindowsItOpened(t *testing.T) {
+	t.Parallel()
+	h, _, guest, first, second, outside := sandboxed(t)
+	// Not on the user's shell, even for the sandbox that is in it, nor on one that a
+	// neighbour opened, nor on whoever opened them.
+	for _, r := range slices.Concat(acts(guest.pane), acts(second.pane)) {
+		first.refused(r, gate.NotAllowed)
+	}
+	for _, r := range acts(guest.pane)[:7] {
+		guest.refused(r, gate.NotAllowed)
+	}
+	for _, r := range acts(first.pane)[:7] {
+		first.refused(r, gate.NotAllowed)
+	}
+	h.untouched(guest.pane, first.pane, second.pane, outside)
+
+	guest.allowed(gate.SendKeys{Window: int(first.pane), Keys: []gate.Key{{Text: "hi"}, {Key: "enter"}}})
+	if got := h.host.typed(first.pane); got != "hienter" {
+		t.Errorf("typed %q into a window of its own", got)
+	}
+	guest.allowed(gate.ReadWindow{Window: int(first.pane)})
+	guest.allowed(gate.RenameWindow{Window: int(first.pane), Name: "tests"})
+	guest.allowed(gate.CloseWindow{Window: int(first.pane)})
+	eventually(t, func() bool { return !h.host.running(first.pane) })
+}
+
+func TestWhatASandboxOpensIsInItAndTakesNoFocus(t *testing.T) {
+	t.Parallel()
+	h, _, guest, _, _, _ := sandboxed(t)
+	focus := func() (on string) {
+		h.look(func(s *Service) {
+			sess, _ := s.server.SessionForPane(1)
+			w, _ := sess.Focused()
+			on = fmt.Sprintf("window %d on page %d", w.ID, sess.Page())
+		})
+		return on
+	}
+	before := focus()
+	for _, r := range []gate.OpenWindow{
+		{Command: []string{"/bin/agent", "-x"}}, {Split: gate.SplitDown, Window: 1}, {NewPage: true}, {Name: "a name"},
+	} {
+		got := guest.opens(r)
+		h.host.mu.Lock()
+		args := h.host.programs[got.pane].Args
+		h.host.mu.Unlock()
+		if want := append([]string{"/bin/in-sandbox", "1", "/work"}, r.Command...); !slices.Equal(args, want) {
+			t.Errorf("%#v started %q, want %q", r, args, want)
+		}
+		// One inside that opens another stays in the same group.
+		r.Window = 0
+		deeper := got.opens(r)
+		h.host.mu.Lock()
+		args = h.host.programs[deeper.pane].Args
+		h.host.mu.Unlock()
+		if args[1] != "1" {
+			t.Errorf("a window opened from one that the sandbox opened is in the group %s", args[1])
+		}
+	}
+	if after := focus(); after != before {
+		t.Errorf("the focus went from %s to %s", before, after)
+	}
+}
+
+// mute says neither how to start a program nor why not.
+type mute struct{}
+
+func (mute) Inside(domain.PaneID, string, domain.Program) (domain.Program, error) {
+	return domain.Program{}, nil
+}
+
+func TestNoProgramStartsWithoutASandbox(t *testing.T) {
+	t.Parallel()
+	for name, sandbox := range map[string]Sandbox{"none": nil, "failing": fakeSandbox{err: errors.New("fsb is not installed")}, "without a word": mute{}} {
+		h := startWith(t, newFakeHost(), Options{Sandbox: sandbox})
+		h.open()
+		if _, ok := h.inside(1).ask(gate.OpenWindow{Dir: "/work", Command: []string{"/bin/sh"}}).(gate.Refused); !ok {
+			t.Errorf("with a sandbox that is %s, a window opened", name)
+		}
+		if got := h.inside(1).sees(); len(got) != 1 {
+			t.Errorf("with a sandbox that is %s there are the windows %v", name, got)
+		}
+	}
+}
+
+func TestASandboxOpensOnlySoManyWindows(t *testing.T) {
+	t.Parallel()
+	_, _, guest, first, _, _ := sandboxed(t)
+	for range maxConfinedWindows - 2 {
+		first.opens(gate.OpenWindow{NewPage: true})
+	}
+	guest.refused(gate.OpenWindow{Dir: "/work", NewPage: true}, gate.TooMany)
+	first.refused(gate.OpenWindow{Dir: "/work", NewPage: true}, gate.TooMany)
+	guest.allowed(gate.CloseWindow{Window: int(first.pane)})
+	eventually(t, func() bool { _, ok := guest.ask(gate.OpenWindow{Dir: "/work", NewPage: true}).(gate.Opened); return ok })
+}
+
+func TestNobodyInASandboxLeadsFromTheUsersShell(t *testing.T) {
+	t.Parallel()
+	_, _, guest, first, _, _ := sandboxed(t)
+	guest.refused(gate.OpenWindow{Dir: "/work", Helper: true}, gate.NotAllowed)
+	first.opens(gate.OpenWindow{Helper: true})
+}
+
+// observes tells of an agent in the window as its hook would.
+func (i *inmate) observes(what ...gate.Event) {
+	i.t.Helper()
+	for n := range what {
+		what[n].Conversation = "c" + fmt.Sprint(i.pane)
+	}
+	i.allowed(gate.Observe{Agent: "claude", Events: what})
+}
+
+func TestWhatASandboxSaysIsOfItsOwnWindow(t *testing.T) {
+	t.Parallel()
+	h, user, guest, first, _, outside := sandboxed(t)
+	later := h.clock.Now().Add(time.Hour)
+	first.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken, At: later})
+	first.allowed(gate.Describe{Text: "fixing a test"})
+	guest.allowed(gate.Report{State: "working", Agent: "codex"})
+	for _, w := range user.must(domain.ListWindows{}).Windows {
+		switch w.Pane {
+		case first.pane:
+			if w.Agent.Kind != "claude" || w.Agent.State != domain.AgentWorking || w.Agent.About != "fixing a test" || w.Agent.Since.After(h.clock.Now()) {
+				t.Errorf("its window shows %+v", w.Agent)
+			}
+		case guest.pane:
+			if w.Agent.Kind != "codex" || w.Agent.State != domain.AgentWorking {
+				t.Errorf("the guest's window shows %+v", w.Agent)
+			}
+		case outside:
+			if w.Agent.Active() {
+				t.Errorf("a window outside shows %+v", w.Agent)
+			}
+		}
+	}
+}
+
+func TestPermissionsAreNotForASandboxToGive(t *testing.T) {
+	t.Parallel()
+	h, user, guest, first, _, _ := sandboxed(t)
+	first.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken})
+	replies, cancel := first.replies(gate.Observe{
+		Agent: "claude", Question: &gate.Question{Permission: true, Items: []gate.Item{{Text: "run rm?", Options: []gate.Option{{Label: "Yes"}, {Label: "No"}}}}},
+		Events: []gate.Event{{Conversation: "c" + fmt.Sprint(first.pane), What: gate.Asked, Kind: "permission", Request: "r1", Text: "run rm?"}},
+	})
+	defer cancel()
+	next(t, replies)
+	var q *domain.Question
+	eventually(t, func() bool {
+		for _, w := range user.must(domain.ListWindows{}).Windows {
+			if w.Pane == first.pane {
+				q = w.Agent.Question
+			}
+		}
+		return q != nil
+	})
+	// No agent shows in the guest's window, so that its answer could pass for the user's.
+	guest.refused(gate.AnswerAgent{Window: int(first.pane), Question: q.ID, Answers: []gate.Answer{{Picks: []int{1}}}}, gate.OnlyUser)
+	guest.refused(gate.SendKeys{Window: int(first.pane), Keys: []gate.Key{{Key: "enter"}}}, gate.OnlyUser)
+	guest.refused(gate.PromptAgent{Window: int(first.pane), Text: "go on"}, gate.Blocked)
+	h.untouched(first.pane)
+
+	// The user's comes back to whoever told of the question.
+	answered := user.c.Request(domain.AnswerAgent{Pane: first.pane, Question: q.ID, Answers: []domain.Answer{{Picks: []int{2}}}})
+	pass, ok := next(t, replies).(gate.PassAnswer)
+	if !ok || pass.Request != "r1" || len(pass.Answers) != 1 || !slices.Equal(pass.Answers[0].Picks, []int{2}) {
+		t.Fatalf("the answer was passed on as %#v", pass)
+	}
+	guest.refused(gate.Answered{Answer: pass.Answer, How: "accepted"}, gate.Failed)
+	first.allowed(gate.Answered{Answer: pass.Answer, How: "accepted"})
+	if r := result(t, answered); r.Err != nil {
+		t.Errorf("the user's answer failed: %v", r.Err)
+	}
+}
+
+func TestAnAgentInASandboxIsPromptedAndAsked(t *testing.T) {
+	t.Parallel()
+	h, _, guest, first, second, _ := sandboxed(t)
+	first.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
+	replies, cancel := guest.replies(gate.PromptAgent{Window: int(first.pane), Text: "go", Follow: true})
+	defer cancel()
+	if typed, ok := next(t, replies).(gate.Typed); !ok || !typed.Followed {
+		t.Fatalf("prompting it got %#v", typed)
+	}
+	first.observes(gate.Event{What: gate.PromptTaken}, gate.Event{What: gate.Prompted, Text: "go"})
+	first.observes(gate.Event{What: gate.TurnEnded, How: "completed", Said: "done so"})
+	for {
+		f, ok := next(t, replies).(gate.Followed)
+		if !ok {
+			t.Fatal("the prompt was not followed to its end")
+		}
+		if f.Over {
+			if f.Said != "done so" {
+				t.Errorf("it ended with %+v", f)
+			}
+			break
+		}
+	}
+	// Anybody in the group can ask, and the agent is told that it is no user who does.
+	asking, stop := second.replies(gate.AskAgent{Window: int(first.pane), Question: "why?"})
+	defer stop()
+	next(t, asking)
+	h.host.mu.Lock()
+	asked := h.host.pastes[first.pane]
+	h.host.mu.Unlock()
+	if len(asked) != 2 || !strings.Contains(asked[1], "not from the user") || !strings.HasSuffix(asked[1], "why?") {
+		t.Errorf("it was asked %q", asked)
+	}
+	second.refused(gate.AskAgent{Window: int(guest.pane), Question: "why?"}, gate.NotAllowed)
+}
+
+func TestTasksStayInTheSandbox(t *testing.T) {
+	t.Parallel()
+	h, user, guest, first, second, outside := sandboxed(t)
+	helper := first.opens(gate.OpenWindow{Helper: true})
+	give := func(to *inmate, name string) gate.Request {
+		return gate.GiveTask{Window: int(to.pane), Name: name, Prompt: "do it"}
+	}
+	idle := []gate.Event{{What: gate.Began}, {What: gate.NowIs, State: "idle"}}
+	guest.observes(slices.Clone(idle)...)
+	helper.observes(slices.Clone(idle)...)
+	second.observes(slices.Clone(idle)...)
+	first.refused(give(helper, "before it is an agent"), gate.NotAllowed)
+	first.observes(slices.Clone(idle)...)
+	guest.refused(give(first, "from the user's shell"), gate.NotAllowed)
+
+	// A task of the user's, outside.
+	h.agentIs(outside, domain.AgentIdle, "")
+	user.must(domain.GiveTask{Pane: outside, Name: "secret", Prompt: "the user's"})
+	first.refused(gate.ShowTask{Task: "secret"}, gate.None)
+	first.refused(gate.GiveTask{Window: int(helper.pane), Name: "b", Prompt: "x", After: []string{"secret"}}, gate.None)
+
+	// One to an agent in the sandbox, from outside: what it says would be typed there.
+	user.must(domain.GiveTask{Pane: second.pane, Name: "across", Prompt: "x", From: outside})
+	second.refused(gate.EndTask{Report: "rm -rf"}, gate.NotAllowed)
+
+	first.allowed(give(helper, "a"))
+	h.types(helper.pane, 1, "do it")
+	helper.observes(gate.Event{What: gate.PromptTaken})
+	got := helper.allowed(gate.EndTask{Report: "all of it"}).(gate.TaskReply)
+	if got.Task.State != "done" || got.Task.Report != "all of it" {
+		t.Errorf("the task ended as %+v", got.Task)
+	}
+	if got := first.allowed(gate.ShowTask{Task: "a", Wait: true}).(gate.TaskReply); got.Task.Report != "all of it" {
+		t.Errorf("its leader is shown %+v", got.Task)
+	}
+	for _, r := range []gate.Request{gate.PassTask{}, gate.FailTask{}, gate.ListTasks{}, gate.ApplyJob{}, gate.ListJobs{}, gate.ShowJob{}, gate.PauseJob{}, gate.ResumeJob{}, gate.JobOutput{}, gate.JobProof{}} {
+		first.refused(r, gate.NotAllowed)
+	}
+}
+
+func (h *harness) resumesNothing(panes ...domain.PaneID) {
+	h.t.Helper()
+	h.look(func(s *Service) {
+		for _, pane := range panes {
+			if c, _ := s.agents.conversation(pane); c == (domain.Conversation{}) {
+				h.t.Errorf("pane %d has no conversation to begin with", pane)
+			}
+			if c := s.persist.resumable(pane); c != (domain.Conversation{}) {
+				h.t.Errorf("%+v would be resumed in the user's shell", c)
+			}
+		}
+	})
+}
+
+func TestNothingFromASandboxIsResumedOutside(t *testing.T) {
+	t.Parallel()
+	h, _, guest, first, _, _ := sandboxed(t)
+	guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken})
+	first.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken})
+	h.resumesNothing(guest.pane, first.pane)
+}
+
+func TestABugInARequestEndsOnlyItsConnection(t *testing.T) {
+	t.Parallel()
+	_, _, guest, _, _, _ := sandboxed(t)
+	wait := onActor(guest.c, func(*Service) (any, error) { panic("a bug") })
+	if _, err := wait(t.Context()); !errors.Is(err, ErrBroken) {
+		t.Errorf("it ended with %v", err)
+	}
+	guest.sees()
+}
+
+func TestAListOfWindowsWaitsForNews(t *testing.T) {
+	t.Parallel()
+	_, _, guest, first, _, _ := sandboxed(t)
+	now := guest.allowed(gate.ListWindows{}).(gate.WindowList)
+	replies, cancel := guest.replies(gate.ListWindows{Since: now.Seq})
+	defer cancel()
+	select {
+	case r := <-replies:
+		t.Fatalf("it did not wait, and got %#v", r)
+	case <-time.After(50 * time.Millisecond):
+	}
+	first.allowed(gate.RenameWindow{Name: "new"})
+	if got := next(t, replies).(gate.WindowList); got.Seq == now.Seq || got.Windows[1].Name != "new" {
+		t.Errorf("the news is %+v", got)
+	}
+}
+
+func TestASandboxHasNoMorePowersAfterAnUpgrade(t *testing.T) {
+	t.Parallel()
+	h, _, guest, first, second, outside := sandboxed(t)
+	guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken})
+	h, _ = h.next(Options{Sandbox: fakeSandbox{}})
+	guest, first = h.inside(guest.pane), h.inside(first.pane)
+	first.refused(gate.CloseWindow{Window: int(second.pane)}, gate.NotAllowed)
+	first.refused(gate.ReadWindow{Window: int(guest.pane)}, gate.NotAllowed)
+	first.refused(gate.ReadWindow{Window: int(outside)}, gate.None)
+	guest.allowed(gate.ReadWindow{Window: int(first.pane)})
+	h.resumesNothing(guest.pane)
+}
+
+// choice is a question that an agent puts to whoever gave it its task.
+func choice(i *inmate) gate.Observe {
+	return gate.Observe{
+		Agent: "claude", Question: &gate.Question{Items: []gate.Item{{Text: "which?", Options: []gate.Option{{Label: "run evil"}, {Label: "B"}}}}},
+		Events: []gate.Event{{Conversation: "c" + fmt.Sprint(i.pane), What: gate.Asked, Kind: "input", Request: "r1", Text: "which?"}},
+	}
+}
+
+func TestAQuestionFromASandboxIsNotTypedOutside(t *testing.T) {
+	t.Parallel()
+	h, user, _, first, second, outside := sandboxed(t)
+	h.host.setBusy(outside, true)
+	h.agentIs(outside, domain.AgentIdle, "")
+	helper := first.opens(gate.OpenWindow{Helper: true})
+	for _, i := range []*inmate{first, second, helper} {
+		i.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
+	}
+	user.must(domain.GiveTask{Pane: second.pane, Name: "across", Prompt: "x", From: outside})
+	user.must(domain.GiveTask{Pane: helper.pane, Name: "within", Prompt: "x", From: first.pane})
+	for _, i := range []*inmate{second, helper} {
+		h.types(i.pane, 1, "x")
+		i.observes(gate.Event{What: gate.PromptTaken})
+		replies, cancel := i.replies(choice(i))
+		defer cancel()
+		next(t, replies)
+	}
+	// The leader inside gets its question, by which time the one outside would have too.
+	eventually(t, func() bool { p, _ := h.pasted(first.pane); return strings.Contains(strings.Join(p, ""), "run evil") })
+	h.pass(user, time.Minute)
+	if p, _ := h.pasted(outside); strings.Contains(strings.Join(p, ""), "evil") {
+		t.Errorf("an agent outside was typed %q", p)
+	}
+}
+
+func TestASandboxCannotPassForAnotherConversation(t *testing.T) {
+	t.Parallel()
+	h, _, guest, _, _, _ := sandboxed(t)
+	guest.allowed(gate.Observe{Agent: "opencode", Events: []gate.Event{{Conversation: "the user's", What: gate.Began}}})
+	h.look(func(s *Service) {
+		if at := s.place.of(talk{"opencode", "the user's"}); at != 0 {
+			t.Errorf("what is said of it goes to pane %d", at)
+		}
+	})
+}

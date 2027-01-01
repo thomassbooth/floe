@@ -23,6 +23,7 @@ const (
 	requestDisconnect
 	requestSilence
 	requestLimitChecks
+	requestConfined
 )
 
 type request struct {
@@ -32,6 +33,8 @@ type request struct {
 	cmd    domain.Command // requestCommand
 	silent bool           // requestSilence
 	most   int            // requestLimitChecks
+	// do is for requestConfined. It answers by itself, and if stopped is set does no more.
+	do func(stopped bool)
 	// reply is set only for a command sent with Request.
 	reply chan<- domain.Result
 }
@@ -143,6 +146,8 @@ func (s *Service) handle(req request) {
 		s.server.SetClientSilent(req.client, req.silent)
 	case requestLimitChecks:
 		s.jobs.checks.limit(req.most)
+	case requestConfined:
+		req.do(false)
 	case requestCommand:
 		if !s.clients.connected(req.client) {
 			req.answer(domain.Result{Err: errDisconnected})
@@ -227,6 +232,9 @@ func (s *Service) refuseWaiting() {
 	for _, req := range s.inbox.Close() {
 		if req.kind == requestConnect {
 			req.handle.deliver(domain.Detached{Err: errStopped})
+		}
+		if req.do != nil {
+			req.do(true)
 		}
 		req.answer(domain.Result{Err: errStopped})
 	}
@@ -531,6 +539,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.prompts.forget(exit.Pane)
 	s.driver.forget(exit.Pane)
 	s.jobs.forget(exit.Pane)
+	s.confined.forget(exit.Pane)
 	s.clients.outdate(exit.Pane)
 	s.steps.closing(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
@@ -593,6 +602,9 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeAgent:
+			if n.AtPrompt {
+				delete(s.confined.spoke, n.Pane)
+			}
 			held := s.place.sighted(n)
 			s.reconcile.sighted(n)
 			s.agents.sighted(n)
@@ -652,6 +664,7 @@ func (s *Service) publish() {
 		return
 	}
 	s.persist.changed()
+	s.confined.changed()
 	// The session list goes first so clients never draw a layout next to a
 	// stale list.
 	s.clients.broadcastSessions()

@@ -33,6 +33,9 @@ type persistenceService struct {
 	now   func() time.Time
 	// conversation is agentService's.
 	conversation func(domain.PaneID) (c domain.Conversation, spoken bool)
+	// sandboxed says that the agent in a pane may be in a sandbox. Its conversation is not
+	// brought back, as that would be outside.
+	sandboxed func(domain.PaneID) bool
 	// jobs is jobService's.
 	jobs func() []domain.Job
 	// wrote are the jobs as last saved. Only whoever writes touches it.
@@ -251,6 +254,9 @@ func (p *persistenceService) snapshot() snapshot {
 // resumable is the conversation to bring back in a pane after a restart. One
 // that was brought back before need not have had a turn since.
 func (p *persistenceService) resumable(pane domain.PaneID) domain.Conversation {
+	if p.sandboxed != nil && p.sandboxed(pane) {
+		return domain.Conversation{}
+	}
 	c, spoken := p.conversation(pane)
 	before, was := p.resumed[pane]
 	switch {

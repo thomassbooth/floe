@@ -1,0 +1,504 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"maps"
+	"path/filepath"
+	"runtime/debug"
+	"slices"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/observed"
+)
+
+// maxConfinedWindows is how many windows those in one sandbox can have open that were opened
+// from inside. Each costs programs outside of it.
+const maxConfinedWindows = 32
+
+// confinedService knows which windows have to do with a sandbox, and what those in one may do.
+type confinedService struct {
+	server *domain.Server
+	jobs   *domain.Jobs
+	// born are the panes whose program floe started in a sandbox. Any other from which
+	// somebody in a sandbox speaks is a guest: a sandbox in the user's own shell, which could
+	// get what is typed there once the sandbox ends.
+	born map[domain.PaneID]birth
+	// spoke are the panes of which somebody in a sandbox said what their agent does, since
+	// their shell was last at its prompt.
+	spoke map[domain.PaneID]bool
+	// waiting are signalled once windows or agents change.
+	waiting map[chan struct{}]bool
+}
+
+// birth is from which pane's sandbox a pane was opened, and the pane where that began.
+type birth struct{ by, group domain.PaneID }
+
+func newConfinedService(server *domain.Server, jobs *domain.Jobs) *confinedService {
+	return &confinedService{
+		server: server, jobs: jobs, born: make(map[domain.PaneID]birth),
+		spoke: make(map[domain.PaneID]bool), waiting: make(map[chan struct{}]bool),
+	}
+}
+
+// group is the pane that stands for a sandbox: all windows that were opened from one
+// another inside it have the same.
+func (s *confinedService) group(pane domain.PaneID) domain.PaneID {
+	if b, ok := s.born[pane]; ok {
+		return b.group
+	}
+	return pane
+}
+
+func (s *confinedService) together(a, b domain.PaneID) bool { return s.group(a) == s.group(b) }
+
+// windows are those that somebody in the sandbox of a pane gets to know of.
+func (s *confinedService) windows(caller domain.PaneID) []domain.WindowInfo {
+	return slices.DeleteFunc(s.server.Windows(), func(w domain.WindowInfo) bool { return !s.together(caller, w.Pane) })
+}
+
+// find returns a window that somebody in the sandbox of caller names, which is their own with
+// 0. Of those outside it says no more than of those that there are not.
+func (s *confinedService) find(caller domain.PaneID, window int) (domain.WindowInfo, error) {
+	if window == 0 {
+		window = int(caller)
+	}
+	w, ok := s.server.WindowOfPane(domain.PaneID(window))
+	if !ok || !s.together(caller, w.Pane) {
+		return domain.WindowInfo{}, refusal(gate.None, "there is no window %d in this sandbox", window)
+	}
+	return w, nil
+}
+
+// inside is find for a window whose program floe started in the sandbox, so that whatever
+// is typed there stays inside.
+func (s *confinedService) inside(caller domain.PaneID, window int) (domain.WindowInfo, error) {
+	w, err := s.find(caller, window)
+	if err != nil {
+		return w, err
+	}
+	if _, born := s.born[w.Pane]; !born {
+		return w, refusal(gate.NotAllowed, "the sandbox in window %s was started by hand in the user's own shell, so nobody in a sandbox can read it, type into it, close it or ask its agent. floe does that only for windows that it opened in the sandbox itself", w.Target())
+	}
+	return w, nil
+}
+
+// mine is inside for a window that caller may act on: one that was opened from its own, or
+// that has an agent of a job that the agent in caller leads.
+func (s *confinedService) mine(caller domain.PaneID, window int) (domain.WindowInfo, error) {
+	w, err := s.inside(caller, window)
+	switch {
+	case err != nil:
+		return w, err
+	case w.Pane == caller:
+		return w, refusal(gate.NotAllowed, "that is your own window, and you can act only on those that you opened")
+	case s.born[w.Pane].by != caller && !s.leads(caller, w.Pane):
+		return w, refusal(gate.NotAllowed, "window %s was not opened from yours, and has no agent of a job that you lead", w.Target())
+	}
+	return w, nil
+}
+
+func (s *confinedService) leads(leader, pane domain.PaneID) bool {
+	return slices.ContainsFunc(s.jobs.List(), func(j domain.Job) bool {
+		return j.Leader.Pane == leader && slices.ContainsFunc(j.Tasks, func(t domain.Task) bool { return t.Agent.Pane == pane })
+	})
+}
+
+// has reports whether all agents of a job that still have a window are in the sandbox of
+// caller, in windows that floe opened there.
+func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {
+	j, ok := s.jobs.Job(t.Job)
+	in := func(p domain.Party) bool {
+		_, born := s.born[p.Pane]
+		return p.Pane == 0 || born && s.together(caller, p.Pane)
+	}
+	return ok && in(domain.Party{Pane: caller}) && in(j.Leader) &&
+		!slices.ContainsFunc(j.Tasks, func(t domain.Task) bool { return !in(t.Agent) })
+}
+
+// crosses reports whether what the agent in one pane says may come from a sandbox that the
+// other is not in. floe types none of that there.
+func (s *confinedService) crosses(from, to domain.PaneID) bool {
+	_, born := s.born[from]
+	_, inside := s.born[to]
+	return (born || s.spoke[from]) && !(born && inside && s.together(from, to))
+}
+
+// room says why no more windows can be opened from a sandbox, if so.
+func (s *confinedService) room(caller domain.PaneID) error {
+	open := 0
+	for _, b := range s.born {
+		if b.group == s.group(caller) {
+			open++
+		}
+	}
+	if open >= maxConfinedWindows {
+		return refusal(gate.TooMany, "this sandbox has opened %d windows, which is as many as it can have: close some first", open)
+	}
+	return nil
+}
+
+func (s *confinedService) changed() {
+	for c := range s.waiting {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (s *confinedService) forget(pane domain.PaneID) {
+	delete(s.born, pane)
+	delete(s.spoke, pane)
+}
+
+func (s *confinedService) handOver() []domain.HeldConfined {
+	panes := maps.Clone(s.spoke)
+	for pane := range s.born {
+		panes[pane] = true
+	}
+	var out []domain.HeldConfined
+	for _, pane := range slices.Sorted(maps.Keys(panes)) {
+		b, born := s.born[pane]
+		out = append(out, domain.HeldConfined{Pane: pane, Born: born, By: b.by, Group: b.group, Spoke: s.spoke[pane]})
+	}
+	return out
+}
+
+func (s *confinedService) takeOver(held []domain.HeldConfined) {
+	for _, h := range held {
+		if h.Born {
+			s.born[h.Pane] = birth{by: h.By, group: h.Group}
+		}
+		if h.Spoke {
+			s.spoke[h.Pane] = true
+		}
+	}
+}
+
+// Confined is a connection from somebody in the sandbox of a window. It is trusted with
+// nothing: what it can do is in this file and the next, whatever a Client could.
+type Confined struct {
+	svc  *Service
+	pane domain.PaneID
+	who  func(kind string) observed.Origin
+	// client tells of agents and passes answers on.
+	client *Client
+	asked  askedBefore
+}
+
+// Confine returns a connection for somebody in the sandbox of the window with a pane. who
+// says, by the process that connected, which one an agent of a kind is and those above it.
+func (s *Service) Confine(pane domain.PaneID, who func(kind string) observed.Origin) *Confined {
+	return &Confined{svc: s, pane: pane, who: who, client: s.Connect()}
+}
+
+// Close ends the connection, and what it waits for.
+func (c *Confined) Close() { c.client.Close() }
+
+// ErrBroken ends the connection whose request ran into a bug.
+var ErrBroken = errors.New("floe failed at that request")
+
+// Step is the rest of a request, after Begin. It waits if it has to, until ctx ends, and sends
+// the replies. An error ends the connection.
+type Step func(ctx context.Context, send func(gate.Reply)) error
+
+// Begin takes a request in its turn, without waiting for anything.
+func (c *Confined) Begin(r gate.Request) Step {
+	switch r := r.(type) {
+	case gate.Observe:
+		return c.observe(r)
+	case gate.Report:
+		return c.report(r)
+	case gate.Describe:
+		return c.describe(r)
+	case gate.Answered:
+		return c.answered(r)
+	case gate.ListWindows:
+		return c.listWindows(r)
+	case gate.RenameWindow:
+		return c.renameWindow(r)
+	case gate.OpenWindow:
+		return c.openWindow(r)
+	case gate.CloseWindow:
+		return c.closeWindow(r)
+	case gate.RunCommand:
+		return c.run(r)
+	case gate.SendKeys:
+		return c.sendKeys(r)
+	case gate.ReadWindow:
+		return c.readWindow(r)
+	case gate.PromptAgent:
+		return c.promptAgent(r)
+	case gate.AskAgent:
+		return c.askAgent(r)
+	case gate.AnswerAgent:
+		return c.answerAgent(r)
+	case gate.GiveTask:
+		return c.giveTask(r)
+	case gate.EndTask:
+		return c.endTask(r)
+	case gate.ShowTask:
+		return c.showTask(r)
+	}
+	// Jobs start agents, checks and reviewers, for which floe has no way yet to do so in a
+	// sandbox.
+	return refuse(refusal(gate.NotAllowed, "floe cannot do that from inside a sandbox yet: run it outside"))
+}
+
+func refusal(code gate.Code, format string, args ...any) error {
+	return gate.Refused{Code: code, Text: fmt.Sprintf(format, args...)}
+}
+
+// refused puts an error in the words of the gate.
+func refused(err error) gate.Refused {
+	var r gate.Refused
+	if errors.As(err, &r) {
+		return r
+	}
+	code := gate.Failed
+	for _, c := range []struct {
+		err  error
+		code gate.Code
+	}{
+		{domain.ErrOnlyUser, gate.OnlyUser}, {domain.ErrAgentBlocked, gate.Blocked}, {domain.ErrAgentQuiet, gate.Quiet},
+		{domain.ErrLineBefore, gate.Busy}, {domain.ErrQuestionGone, gate.Gone}, {domain.ErrTaskDropped, gate.Gone},
+		{domain.ErrPaneGone, gate.Gone}, {errWindowGone, gate.Gone}, {domain.ErrUnknownWindow, gate.None},
+	} {
+		if errors.Is(err, c.err) {
+			code = c.code
+			break
+		}
+	}
+	return gate.Refused{Code: code, Text: err.Error()}
+}
+
+func refuse(err error) Step {
+	return func(_ context.Context, send func(gate.Reply)) error {
+		send(refused(err))
+		return nil
+	}
+}
+
+// outcome is what came of something on the actor.
+type outcome[T any] struct {
+	value T
+	err   error
+}
+
+// onActor has do run on the actor, in turn with all other requests of this connection, if
+// the caller's window is still there. A panic in it ends the connection and nothing else.
+func onActor[T any](c *Confined, do func(s *Service) (T, error)) (wait func(context.Context) (T, error)) {
+	done := make(chan outcome[T], 1)
+	ok := c.svc.inbox.Push(request{kind: requestConfined, client: c.client.id, do: func(stopped bool) {
+		var r outcome[T]
+		defer func() {
+			if v := recover(); v != nil {
+				log.Printf("a request from the sandbox in pane %d failed: %v\n%s", c.pane, v, debug.Stack())
+				r.err = ErrBroken
+			}
+			done <- r
+		}()
+		if stopped {
+			r.err = errStopped
+			return
+		}
+		if _, open := c.svc.server.WindowOfPane(c.pane); !open {
+			r.err = errWindowGone
+			return
+		}
+		r.value, r.err = do(c.svc)
+	}})
+	if !ok {
+		done <- outcome[T]{err: errStopped}
+	}
+	return func(ctx context.Context) (T, error) {
+		select {
+		case r := <-done:
+			return r.value, r.err
+		case <-ctx.Done():
+			var none T
+			return none, ctx.Err()
+		}
+	}
+}
+
+// reply is a Step that sends the one reply there is.
+func reply(wait func(context.Context) (gate.Reply, error)) Step {
+	return func(ctx context.Context, send func(gate.Reply)) error {
+		r, err := wait(ctx)
+		return sendOne(ctx, send, r, err)
+	}
+}
+
+func sendOne(ctx context.Context, send func(gate.Reply), r gate.Reply, err error) error {
+	switch {
+	case errors.Is(err, ErrBroken), ctx.Err() != nil:
+		return cmpErr(err, ctx.Err())
+	case err != nil:
+		send(refused(err))
+	default:
+		send(r)
+	}
+	return nil
+}
+
+func cmpErr(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// done is for what has nothing to tell but whether it was done.
+func done(c *Confined, do func(s *Service) error) Step {
+	return reply(onActor(c, func(s *Service) (gate.Reply, error) { return gate.Done{}, do(s) }))
+}
+
+func (c *Confined) renameWindow(r gate.RenameWindow) Step {
+	return done(c, func(s *Service) error {
+		w, err := s.confined.find(c.pane, r.Window)
+		if err == nil && w.Pane != c.pane {
+			w, err = s.confined.mine(c.pane, r.Window)
+		}
+		if err != nil {
+			return err
+		}
+		return s.onWindow(w, domain.RenameWindow{ID: w.Window, Name: r.Name})
+	})
+}
+
+// onWindow carries out a command that names the window.
+func (s *Service) onWindow(w domain.WindowInfo, cmd domain.Command) error {
+	sess, ok := s.server.Session(w.Session)
+	if !ok {
+		return errWindowGone
+	}
+	return s.applyTo(sess, cmd)
+}
+
+func (c *Confined) closeWindow(r gate.CloseWindow) Step {
+	return done(c, func(s *Service) error {
+		w, err := s.confined.mine(c.pane, r.Window)
+		if err != nil {
+			return err
+		}
+		return s.onWindow(w, domain.CloseWindow{ID: w.Window})
+	})
+}
+
+func (c *Confined) run(r gate.RunCommand) Step {
+	return done(c, func(s *Service) error {
+		w, err := s.confined.mine(c.pane, r.Window)
+		if err != nil {
+			return err
+		}
+		sess, _ := s.server.Session(w.Session)
+		return s.input.run(sess, w.Window, r.Command)
+	})
+}
+
+func (c *Confined) sendKeys(r gate.SendKeys) Step {
+	keys, err := keysOf(r.Keys)
+	if err != nil {
+		return refuse(refusal(gate.BadRequest, "%v", err))
+	}
+	return done(c, func(s *Service) error {
+		w, err := s.confined.mine(c.pane, r.Window)
+		if err != nil {
+			return err
+		}
+		// From would only count if floe sees an agent in the caller's window.
+		if w.Agent.State == domain.AgentBlocked {
+			return domain.ErrOnlyUser
+		}
+		sess, _ := s.server.Session(w.Session)
+		return s.input.sendKeys(sess, domain.SendKeys{Window: w.Window, Keys: keys, From: c.pane})
+	})
+}
+
+// openWindow has the program started by the sandbox port, and never by itself.
+func (c *Confined) openWindow(r gate.OpenWindow) Step {
+	if c.svc.sandbox == nil {
+		return refuse(refusal(gate.NotAllowed, "floe cannot open windows from inside a sandbox yet: ask the user to open one"))
+	}
+	if r.Worktree != "" {
+		return refuse(refusal(gate.NotAllowed, "floe cannot make a worktree from inside a sandbox yet: open the window without one"))
+	}
+	dir := filepath.Clean(r.Dir)
+	place := onActor(c, func(s *Service) (domain.PaneID, error) {
+		_, err := s.confinedPlace(c.pane, r)
+		return s.confined.group(c.pane), err
+	})
+	return func(ctx context.Context, send func(gate.Reply)) error {
+		group, err := place(ctx)
+		if err != nil {
+			return sendOne(ctx, send, nil, err)
+		}
+		prog, err := c.svc.sandbox.Inside(group, dir, domain.Program{Args: r.Command})
+		if err == nil && prog.IsShell() {
+			err = errors.New("floe found no way to start that in the sandbox")
+		}
+		if err != nil {
+			return sendOne(ctx, send, nil, err)
+		}
+		opened, err := onActor(c, func(s *Service) (gate.Reply, error) { return s.openConfined(c.pane, r, dir, prog) })(ctx)
+		return sendOne(ctx, send, opened, err)
+	}
+}
+
+// confinedPlace says whether a window can be opened from caller's sandbox, and returns the one
+// beside which it opens.
+func (s *Service) confinedPlace(caller domain.PaneID, r gate.OpenWindow) (domain.WindowInfo, error) {
+	if err := s.confined.room(caller); err != nil {
+		return domain.WindowInfo{}, err
+	}
+	if r.Helper {
+		if _, err := s.confined.inside(caller, 0); err != nil {
+			return domain.WindowInfo{}, errGuestLeads
+		}
+	}
+	w, err := s.confined.find(caller, r.Window)
+	if err == nil && w.Pane != caller {
+		w, err = s.confined.mine(caller, r.Window)
+	}
+	return w, err
+}
+
+var errGuestLeads = refusal(gate.NotAllowed, "an agent in a sandbox that was started by hand cannot lead others: they could not tell it anything, as nothing from a sandbox is typed into the user's own shell. Have floe start the agent in the sandbox instead")
+
+// openConfined opens a window for prog, which starts it in the sandbox. Whoever types elsewhere
+// keeps the focus.
+func (s *Service) openConfined(caller domain.PaneID, r gate.OpenWindow, dir string, prog domain.Program) (gate.Reply, error) {
+	beside, err := s.confinedPlace(caller, r)
+	if err != nil {
+		return nil, err
+	}
+	sess, _ := s.server.Session(beside.Session)
+	create := domain.CreateWindow{Dir: dir, Program: prog, Name: r.Name, Background: true}
+	switch {
+	case r.Split != "":
+		create.Split, create.ID, create.Side = true, beside.Window, domain.Right
+		if r.Split == gate.SplitDown {
+			create.Side = domain.Down
+		}
+	case r.NewPage:
+		create.Page = domain.ToPage{New: true}
+	default:
+		create.Page = domain.ToPage{Of: beside.Window}
+	}
+	if r.Helper {
+		create.Minimized, create.Leader = true, caller
+	}
+	w, err := s.createWindow(sess, create)
+	if err != nil {
+		return nil, err
+	}
+	s.confined.born[w.Pane] = birth{by: caller, group: s.confined.group(caller)}
+	return gate.Opened{Window: gateWindow(w, caller)}, nil
+}
