@@ -17,6 +17,9 @@ type launcher struct {
 	// valued are the options whose value is an argument of its own, which is
 	// not the program.
 	valued []string
+	// numbered are the options whose value is the next argument only if that is
+	// a number, as in "fsb --local 11434 claude" and "fsb --local claude".
+	numbered []string
 	// code are the options that give what to run as code, or say to run nothing.
 	// Those of one letter can be among others, as in "-lc".
 	code []string
@@ -58,6 +61,7 @@ var launchers = []launcher{
 	{names: []string{"nice"}, valued: []string{"-n", "--adjustment"}},
 	{names: []string{"nohup"}},
 	{names: []string{"caffeinate"}, valued: []string{"-t", "-w"}},
+	{names: []string{"fsb"}, valued: []string{"--allow", "--read", "--env"}, numbered: []string{"--local"}, code: []string{"--dry-run", "--help"}},
 }
 
 func launcherOf(prog string) (launcher, bool) {
@@ -82,6 +86,10 @@ func (l launcher) launched(args []string) []string {
 			return nil
 		case slices.Contains(l.valued, arg):
 			i++
+		case slices.Contains(l.numbered, arg):
+			if i+1 < len(args) && isNumber(args[i+1]) {
+				i++
+			}
 		case arg == "" || arg[0] == '-', l.assigns && strings.Contains(arg, "="):
 		case slices.Contains(l.verbs, arg):
 			verb = true
@@ -95,6 +103,10 @@ func (l launcher) launched(args []string) []string {
 		}
 	}
 	return nil
+}
+
+func isNumber(arg string) bool {
+	return arg != "" && strings.Trim(arg, "0123456789") == ""
 }
 
 func (l launcher) runsCode(arg string) bool {

@@ -80,7 +80,8 @@ func TestPropertyAnyScreenCanBeRead(t *testing.T) {
 func TestPropertyAnAgentIsKnownBehindItsLaunchers(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 13))
-	before := []string{"sudo -u me", "sudo A=1", "env -u X B=2", "nice -n 5", "nohup", "caffeinate -i", "bash", "node --no-warnings", "npx -y", "npm exec --", "bunx", "uvx --from x", "doas -u me"}
+	before := []string{"sudo -u me", "sudo A=1", "env -u X B=2", "nice -n 5", "nohup", "caffeinate -i", "bash", "node --no-warnings", "npx -y", "npm exec --", "bunx", "uvx --from x", "doas -u me",
+		"fsb", "fsb --clone --", "fsb --allow x.dev --local", "fsb --read /x --env K", "fsb --local 11434", "fsb --local 80 --local"}
 	agents := []string{"claude", "/usr/local/bin/codex", "gemini"}
 	for range 3000 {
 		agent := agents[r.IntN(len(agents))]

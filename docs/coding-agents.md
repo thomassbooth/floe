@@ -1,8 +1,8 @@
 # Coding agents
 
 floe recognises these coding agents when one runs in a window, even through
-node, python, `npx` and the like, or on Linux `sudo`. macOS does not let floe see
-what `sudo` runs:
+node, python, `npx` and the like, in the sandbox `fsb`, or on Linux `sudo`. macOS
+does not let floe see what `sudo` runs:
 
 | Agent | Name | Screen | Title | Hooks | Answers |
 |---|---|---|---|---|---|
