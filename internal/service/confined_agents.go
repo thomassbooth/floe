@@ -35,7 +35,7 @@ const maxAskedBefore = 100
 
 func (c *Confined) observe(r gate.Observe) Step {
 	who := c.who(r.Agent)
-	cmd := observeCommand(r, who)
+	cmd := ObserveCommand(r, who)
 	wait := onActor(c, func(s *Service) (gate.Reply, error) {
 		now := s.agents.now()
 		for i := range cmd.Observations {
@@ -153,7 +153,7 @@ func (c *Confined) listWindows(r gate.ListWindows) Step {
 	list := func(s *Service) (gate.WindowList, error) {
 		out := gate.WindowList{Windows: []gate.Window{}}
 		for _, w := range s.confined.windows(c.pane) {
-			out.Windows = append(out.Windows, gateWindow(s.withoutOthers(w), s.confined.of(c.pane), c.pane))
+			out.Windows = append(out.Windows, GateWindow(s.withoutOthers(w), s.confined.of(c.pane), c.pane))
 		}
 		return out, nil
 	}

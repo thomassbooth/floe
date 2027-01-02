@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -190,7 +188,12 @@ func (c *Confined) jobOutput(r gate.JobOutput) Step {
 		}); err != nil || failed {
 			return err
 		}
-		text, next, err := readOutput(at.file, r.From)
+		var text string
+		var next int
+		printed, err := c.svc.words.Printed(at.file, r.From, maxOutput+1)
+		if err == nil {
+			text, next = cutOutput(printed, r.From)
+		}
 		if err != nil {
 			return sendOne(ctx, send, nil, errors.New(at.what+", but floe no longer has what it printed"))
 		}
@@ -198,27 +201,18 @@ func (c *Confined) jobOutput(r gate.JobOutput) Step {
 	}
 }
 
-// readOutput reads a part of a file from a byte on, to the end of a line where it can, and
-// says where the rest begins, or 0 if that was all.
-func readOutput(file string, from int) (text string, next int, err error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-	buf := make([]byte, maxOutput+1)
-	n, err := f.ReadAt(buf, int64(from))
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", 0, err
-	}
+// cutOutput cuts what was read of a file from a byte on to what goes into one reply, at the
+// end of a line where it can, and says where the rest begins, or 0 if that was all.
+func cutOutput(printed []byte, from int) (text string, next int) {
+	n := len(printed)
 	if n <= maxOutput {
-		return domain.PlainOutput(string(buf[:n])), 0, nil
+		return domain.PlainOutput(string(printed)), 0
 	}
 	n = maxOutput
-	if line := strings.LastIndexByte(string(buf[:n]), '\n'); line >= 0 {
+	if line := strings.LastIndexByte(string(printed[:n]), '\n'); line >= 0 {
 		n = line + 1
 	}
-	return domain.PlainOutput(string(buf[:n])), from + n, nil
+	return domain.PlainOutput(string(printed[:n])), from + n
 }
 
 // reviewTask hands in what the reviewer in the sender's window says of its task.
@@ -258,7 +252,7 @@ func (c *Confined) applyJob(r gate.ApplyJob) Step {
 			return nil, errOnlyAgents
 		}
 		cmd := domain.ApplyJob{
-			Spec: specOf(r.Job), From: c.pane, Lead: r.Lead, Dir: r.Dir, DryRun: r.Plan,
+			Spec: SpecOf(r.Job), From: c.pane, Lead: r.Lead, Dir: r.Dir, DryRun: r.Plan,
 			Leader: domain.AgentStart{Args: r.Programs.Leader},
 			Agents: make(map[string]domain.AgentStart), Reviewers: make(map[string]domain.AgentStart),
 		}
@@ -314,9 +308,9 @@ func (c *Confined) applyJob(r gate.ApplyJob) Step {
 	}
 }
 
-// specOf is a job that came by a gate as the domain has it. Whoever wrote it is in a
+// SpecOf is a job that came by a gate as the domain has it. Whoever wrote it is in a
 // sandbox, so the job is too, whatever it says of that.
-func specOf(j gate.JobSpec) domain.JobSpec {
+func SpecOf(j gate.JobSpec) domain.JobSpec {
 	out := domain.JobSpec{Name: j.Name, Goal: j.Goal, Leader: j.Leader, Check: j.Check, Frozen: j.Frozen, Decisions: j.Decisions, Sandbox: true}
 	for _, c := range j.Criteria {
 		before := domain.Before(0)

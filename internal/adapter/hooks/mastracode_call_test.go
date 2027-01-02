@@ -32,6 +32,10 @@ func TestWhatMastraCodeAsksAbout(t *testing.T) {
 	args := func(input string) string {
 		return strings.Replace(mastraRuns, `{"description":"Saying hi","command":"echo hi"}`, input, 1)
 	}
+	asked := func(input string) string {
+		before, _, _ := strings.Cut(mastraAsksNow, `"tool_input":`)
+		return before + `"tool_input":` + input + `}`
+	}
 	use := func(dir, text string) *domain.ToolCall {
 		return &domain.ToolCall{Action: domain.CallUse, Dir: dir, New: text}
 	}
@@ -53,6 +57,9 @@ func TestWhatMastraCodeAsksAbout(t *testing.T) {
 		"is only a call": {strings.Replace(mastraRuns, "PermissionRequest", "PreToolUse", 1), nil},
 		"question": {mastraAsksNow, &domain.ToolCall{Items: []domain.QuestionItem{{Text: "Which?", FreeText: true,
 			Options: []domain.QuestionOption{{Label: "A", Description: "(recommended) first"}, {Label: "B"}}}}}},
+		"several answers": {asked(`{"question":"Which?","options":[{"label":"A"},{"label":"B"}],"selectionMode":"multi_select"}`),
+			&domain.ToolCall{Items: []domain.QuestionItem{{Text: "Which?", Multi: true, Options: []domain.QuestionOption{{Label: "A"}, {Label: "B"}}}}}},
+		"nothing to choose from": {asked(`{"question":"Which?"}`), &domain.ToolCall{Items: []domain.QuestionItem{{Text: "Which?", FreeText: true}}}},
 		"directory": {mastraGrants, &domain.ToolCall{Items: []domain.QuestionItem{{Text: "Grant sandbox access to \"/etc\"?\nReason: To read hosts",
 			Options: []domain.QuestionOption{{Label: "Yes", Description: "Allow access to this directory"}, {Label: "No", Description: "Deny access"}}}}}},
 	} {

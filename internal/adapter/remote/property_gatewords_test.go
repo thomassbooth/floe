@@ -1,4 +1,4 @@
-package service
+package remote
 
 import (
 	"fmt"
@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/remote"
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
 	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/script"
+	"github.com/thomassbooth/floe/internal/service"
 )
 
 // The client's half of the words of the gate is in another package than the server's. These
@@ -107,7 +107,7 @@ func throughGate(t *testing.T, cmd domain.Command, reply gate.Reply) (gate.Reque
 	t.Helper()
 	near, far := net.Pipe()
 	defer far.Close()
-	client := remote.NewGateClient(near)
+	client := NewGateClient(near)
 	defer client.Close()
 	result := client.Request(cmd)
 	got := make(chan gate.Request, 1)
@@ -184,7 +184,7 @@ func TestPropertyWhatAnAgentSaysMeansTheSameByAGate(t *testing.T) {
 			})
 		}
 		sent := want
-		sent.Pane = remote.OwnWindow
+		sent.Pane = OwnWindow
 		sent.Observations = slices.Clone(want.Observations)
 		for i := range sent.Observations {
 			// Whoever says it is another process is not believed.
@@ -205,7 +205,7 @@ func TestPropertyWhatAnAgentSaysMeansTheSameByAGate(t *testing.T) {
 		if !ok || result.Err != nil || !result.RunByAnother {
 			t.Fatalf("seed %d: it arrives as %T, with %+v, and was\n%s", seed, r, result, plain(want))
 		}
-		if got := observeCommand(o, here); !reflect.DeepEqual(got, want) {
+		if got := service.ObserveCommand(o, here); !reflect.DeepEqual(got, want) {
 			t.Fatalf("seed %d: it arrives as\n%s\nand was\n%s", seed, plain(got), plain(want))
 		}
 	}
@@ -223,7 +223,7 @@ func TestPropertyAnAgentLooksTheSameByAGate(t *testing.T) {
 		f := gateWords{rand.New(rand.NewPCG(seed, 2))}
 		w := domain.WindowInfo{Session: 4, SessionName: "main", Window: 2, Page: 1, Pane: 9, Label: heard.From(7, "fix"), Agent: filled[domain.Agent](f)}
 		w.Agent.Kind, w.Agent.Failed = "pi", w.Agent.Failed && w.Agent.State == domain.AgentIdle
-		_, result := throughGate(t, domain.ListWindows{}, gate.WindowList{Seq: 1, Windows: []gate.Window{gateWindow(w, 7, 9)}})
+		_, result := throughGate(t, domain.ListWindows{}, gate.WindowList{Seq: 1, Windows: []gate.Window{service.GateWindow(w, 7, 9)}})
 		if result.Err != nil || len(result.Windows) != 1 {
 			t.Fatalf("seed %d: %+v", seed, result)
 		}
@@ -245,8 +245,8 @@ func TestPropertyAnAgentLooksTheSameByAGate(t *testing.T) {
 		if !reflect.DeepEqual(a, b) {
 			t.Fatalf("seed %d: the agent is\n%+v\nand was\n%+v", seed, a.Held(), b.Held())
 		}
-		if elsewhere := gateWindow(w, 8, 9).Agent; elsewhere != nil {
-			silent := gateWindow(w, 8, 9).Name == "" && elsewhere.Message == "" && elsewhere.Dir == "" && elsewhere.About == "" && elsewhere.Question == nil
+		if elsewhere := service.GateWindow(w, 8, 9).Agent; elsewhere != nil {
+			silent := service.GateWindow(w, 8, 9).Name == "" && elsewhere.Message == "" && elsewhere.Dir == "" && elsewhere.About == "" && elsewhere.Question == nil
 			for _, s := range elsewhere.Subagents {
 				silent = silent && s.About == "" && s.Message == ""
 			}
@@ -283,7 +283,7 @@ func TestPropertyKeysAreTheSameByAGate(t *testing.T) {
 		if !ok || result.Err != nil || sent.Window != 3 {
 			t.Fatalf("%q arrive as %+v: %v", args, got, result.Err)
 		}
-		if back, err := keysOf(sent.Keys); err != nil || !reflect.DeepEqual(back, keys) {
+		if back, err := service.KeysOf(sent.Keys); err != nil || !reflect.DeepEqual(back, keys) {
 			t.Fatalf("%q arrive as %+v, and were %+v (%v)", args, back, keys, err)
 		}
 	}
@@ -311,7 +311,7 @@ func TestPropertyAJobFileMeansTheSameByAGate(t *testing.T) {
 		}
 		lead := seed%2 == 0
 		near, far := net.Pipe()
-		client := remote.NewGateClient(near)
+		client := NewGateClient(near)
 		arrived := make(chan gate.Request, 1)
 		go func() {
 			defer close(arrived)
@@ -342,7 +342,7 @@ func TestPropertyAJobFileMeansTheSameByAGate(t *testing.T) {
 			t.Fatalf("seed %d: it arrives as %+v", seed, r)
 		}
 		want.Sandbox = true
-		if back := specOf(got.Job); !reflect.DeepEqual(back, want) {
+		if back := service.SpecOf(got.Job); !reflect.DeepEqual(back, want) {
 			t.Fatalf("seed %d: it arrives as\n%+v\nand was\n%+v", seed, back, want)
 		}
 	}

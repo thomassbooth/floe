@@ -204,6 +204,8 @@ type JobWords interface {
 	// Output says which run of a check is meant and how it went, and names the file with
 	// what it printed.
 	Output(r domain.Result, criterion, task string, before bool, finding int) (what, file string, err error)
+	// Printed reads at most so many bytes of the file that Output named, from a byte on.
+	Printed(file string, from, most int) ([]byte, error)
 	// Applied is what is said of a job that was applied: before are the jobs as they were.
 	Applied(j domain.Job, plan domain.JobPlan, before, all []domain.Job, made []domain.MadeTree) (string, error)
 }

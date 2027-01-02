@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/adapter/hooks"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 )
@@ -338,26 +337,32 @@ func mastraRows(screen string) []string {
 	return strings.Split(strings.TrimPrefix(screen, "\n"), "\n")
 }
 
-// mastraCall is what MastraCode's hook says as it asks.
-func mastraCall(t *testing.T, kind, tool, input string) domain.ToolCall {
-	t.Helper()
-	in, err := hooks.ParseMastraInput([]byte(`{"hook_event_name":"PermissionRequest","session_id":"s","run_id":"r","cwd":"/srv/proj","tool_call_id":"c1","permission_kind":"` +
-		kind + `","tool_name":"` + tool + `","tool_input":` + input + `}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := hooks.MastraCall(in)
-	if c == nil {
-		t.Fatalf("%s of %s: no call", kind, tool)
-	}
-	return *c
+// mastraWants is the call of a tool that it asks to use, and mastraPuts that of a
+// question, as its hook tells of them.
+func mastraWants(dir, text string) domain.ToolCall {
+	return domain.ToolCall{ID: "c1", Action: domain.CallUse, Dir: dir, New: text}
 }
 
-const (
-	mastraQ1 = `{"question":"Which database should the service use?","options":[{"label":"Postgres","description":"What the rest of the stack uses"},{"label":"SQLite","description":"A single file","recommended":true}],"selectionMode":"single_select"}`
+func mastraPuts(it domain.QuestionItem) domain.ToolCall {
+	return domain.ToolCall{ID: "c1", Action: domain.CallAsk, Items: []domain.QuestionItem{it}}
+}
+
+var (
+	mastraQ1 = domain.QuestionItem{Text: "Which database should the service use?", FreeText: true, Options: []domain.QuestionOption{
+		{Label: "Postgres", Description: "What the rest of the stack uses"}, {Label: "SQLite", Description: "(recommended) A single file"},
+	}}
 	// Of the question that came with a command, nothing was recommended.
-	mastraQ1Plain = `{"question":"Which database should the service use?","options":[{"label":"Postgres","description":"What the rest of the stack uses"},{"label":"SQLite","description":"A single file"}]}`
-	mastraQM      = `{"question":"Which caches do you want?","options":[{"label":"Redis","description":"In memory"},{"label":"Valkey","description":"A fork of Redis"},{"label":"None","description":"No cache at all"}],"selectionMode":"multi_select"}`
+	mastraQ1Plain = domain.QuestionItem{Text: mastraQ1.Text, FreeText: true, Options: []domain.QuestionOption{
+		mastraQ1.Options[0], {Label: "SQLite", Description: "A single file"},
+	}}
+	mastraQM = domain.QuestionItem{Text: "Which caches do you want?", Multi: true, Options: []domain.QuestionOption{
+		{Label: "Redis", Description: "In memory"}, {Label: "Valkey", Description: "A fork of Redis"}, {Label: "None", Description: "No cache at all"},
+	}}
+)
+
+const (
+	mastraMayAskQ1 = "Allow?\nWhich database should the service use?\n\n  Postgres\n  SQLite"
+	mastraMayAskQM = "Allow?\nWhich caches do you want?\n\n  Redis\n  Valkey\n  None"
 )
 
 func TestWhatMastraCodeAsksIsReadInFull(t *testing.T) {
@@ -366,28 +371,32 @@ func TestWhatMastraCodeAsksIsReadInFull(t *testing.T) {
 		words += " word" + strconv.Itoa(i+1)
 	}
 	for name, tc := range map[string]struct {
-		screen, kind, tool, input string
-		header, text, dir         string
-		options                   int
+		screen            string
+		call              domain.ToolCall
+		header, text, dir string
+		options           int
 	}{
-		"a command": {mastraRuns, "tool_approval", "execute_command", `{"description":"Saying hi","command":"echo hi"}`,
+		"a command": {mastraRuns, mastraWants("/srv/proj", "Allow execute_command?\ndescription: Saying hi\ncommand: echo hi"),
 			"Allow execute_command?", "description: Saying hi\ncommand: echo hi", "/srv/proj", 3},
-		"a command that wraps": {mastraWraps, "tool_approval", "execute_command", `{"description":"Saying hi","command":"` + words + `"}`,
+		"a command that wraps": {mastraWraps, mastraWants("/srv/proj", "Allow execute_command?\ndescription: Saying hi\ncommand: "+words),
 			"Allow execute_command?", "description: Saying hi\ncommand: " + words, "/srv/proj", 3},
-		"a new file": {mastraCreates, "tool_approval", "write_file", `{"path":"new.txt","content":"one\ntwo\nthree\n"}`,
+		"a new file": {mastraCreates, mastraWants("", "Allow write_file?\npath: new.txt\ncontent: one\ntwo\nthree\n"),
 			"Allow write_file?", "path: new.txt\ncontent: one\ntwo\nthree\n", "", 3},
-		"an edit": {mastraEdits, "tool_approval", "string_replace_lsp", `{"path":"b.txt","old_string":"hello","new_string":"goodbye"}`,
+		"an edit": {mastraEdits, mastraWants("", "Allow string_replace_lsp?\npath: b.txt\nold_string: hello\nnew_string: goodbye"),
 			"Allow string_replace_lsp?", "path: b.txt\nold_string: hello\nnew_string: goodbye", "", 3},
-		"whether it may ask": {mastraMayAsk, "tool_approval", "ask_user", mastraQM,
+		"whether it may ask": {mastraMayAsk, mastraWants("", mastraMayAskQM),
 			"Allow?", "Which caches do you want?\n\n  Redis\n  Valkey\n  None", "", 3},
-		"whether it may ask, beside a command": {mastraMayAskWide, "tool_approval", "ask_user", mastraQ1Plain,
+		"whether it may ask, beside a command": {mastraMayAskWide, mastraWants("", mastraMayAskQ1),
 			"Allow?", "Which database should the service use?\n\n  Postgres\n  SQLite", "", 3},
-		"a question":                  {mastraAsksOne, "ask_question", "ask_user", mastraQ1, "", "Which database should the service use?", "", 2},
-		"a question beside a command": {mastraAsksWith, "ask_question", "ask_user", mastraQ1Plain, "", "Which database should the service use?", "", 2},
-		"several answers":             {mastraAsksSeveral, "ask_question", "ask_user", mastraQM, "", "Which caches do you want?", "", 3},
-		"an answer being typed":       {mastraTypesScreen, "ask_question", "ask_user", mastraQ1, "", "Which database should the service use?", "", 2},
-		"an answer to type":           {mastraTypeNothing, "ask_question", "ask_user", `{"question":"What should it be called?"}`, "", "What should it be called?", "", 0},
-		"a directory": {mastraAccess, "sandbox_access", "request_access", `{"kind":"sandbox_access_request","path":"/etc","reason":"To read hosts"}`,
+		"a question":                  {mastraAsksOne, mastraPuts(mastraQ1), "", "Which database should the service use?", "", 2},
+		"a question beside a command": {mastraAsksWith, mastraPuts(mastraQ1Plain), "", "Which database should the service use?", "", 2},
+		"several answers":             {mastraAsksSeveral, mastraPuts(mastraQM), "", "Which caches do you want?", "", 3},
+		"an answer being typed":       {mastraTypesScreen, mastraPuts(mastraQ1), "", "Which database should the service use?", "", 2},
+		"an answer to type":           {mastraTypeNothing, mastraPuts(domain.QuestionItem{Text: "What should it be called?", FreeText: true}), "", "What should it be called?", "", 0},
+		"a directory": {mastraAccess, mastraPuts(domain.QuestionItem{
+			Text:    "Grant sandbox access to \"/etc\"?\nReason: To read hosts",
+			Options: []domain.QuestionOption{{Label: "Yes", Description: "Allow access to this directory"}, {Label: "No", Description: "Deny access"}},
+		}),
 			"", "Grant sandbox access to \"/etc\"?\nReason: To read hosts", "", 2},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -396,7 +405,7 @@ func TestWhatMastraCodeAsksIsReadInFull(t *testing.T) {
 				t.Fatal("no dialog")
 			}
 			driver, _ := DriverFor(harness.MastraCode)
-			q, ok := driver.Question(mastraCall(t, tc.kind, tc.tool, tc.input), *d)
+			q, ok := driver.Question(tc.call, *d)
 			if !ok {
 				t.Fatalf("no question from %+v", d)
 			}
@@ -438,21 +447,26 @@ func TestMastraCodeDialogReadsItsRows(t *testing.T) {
 
 // What is not all on the screen still counts as asking.
 func TestWhatMastraCodeCannotShowInFullIsLeftToItsWindow(t *testing.T) {
-	var options []string
+	long := domain.QuestionItem{FreeText: true, Text: "Which of these layouts reads best to you when a question is long enough that it has to wrap over several rows of a narrow window?"}
 	for i := range 12 {
 		n := strconv.Itoa(i + 1)
-		options = append(options, `{"label":"Option `+n+` with a fairly long label that wraps","description":"Description `+n+` which also goes on for quite a while so that it needs more than one row"}`)
+		long.Options = append(long.Options, domain.QuestionOption{
+			Label:       "Option " + n + " with a fairly long label that wraps",
+			Description: "Description " + n + " which also goes on for quite a while so that it needs more than one row",
+		})
 	}
-	long := `{"question":"Which of these layouts reads best to you when a question is long enough that it has to wrap over several rows of a narrow window?","options":[` + strings.Join(options, ",") + `]}`
-	for name, tc := range map[string]struct{ screen, kind, tool, input string }{
-		"a command cut short":            {mastraCutShort, "tool_approval", "execute_command", `{"command":"ls"}`},
-		"a command that scrolled off":    {mastraScrolled, "tool_approval", "execute_command", `{"command":"ls"}`},
-		"a list that scrolls":            {mastraLong, "ask_question", "ask_user", long},
-		"a list that fills its window":   {mastraLongShort, "ask_question", "ask_user", long},
-		"another command than was said":  {mastraRuns, "tool_approval", "execute_command", `{"description":"Saying hi","command":"echo ho"}`},
-		"arguments that are not shown":   {mastraRuns, "tool_approval", "execute_command", `{"description":"Saying hi","command":"echo hi","background":true}`},
-		"a question it may not ask yet":  {mastraMayAsk, "ask_question", "ask_user", mastraQM},
-		"a question that it already may": {mastraAsksOne, "tool_approval", "ask_user", mastraQ1},
+	for name, tc := range map[string]struct {
+		screen string
+		call   domain.ToolCall
+	}{
+		"a command cut short":            {mastraCutShort, mastraWants("/srv/proj", "Allow execute_command?\ncommand: ls")},
+		"a command that scrolled off":    {mastraScrolled, mastraWants("/srv/proj", "Allow execute_command?\ncommand: ls")},
+		"a list that scrolls":            {mastraLong, mastraPuts(long)},
+		"a list that fills its window":   {mastraLongShort, mastraPuts(long)},
+		"another command than was said":  {mastraRuns, mastraWants("/srv/proj", "Allow execute_command?\ndescription: Saying hi\ncommand: echo ho")},
+		"arguments that are not shown":   {mastraRuns, mastraWants("/srv/proj", "Allow execute_command?\ndescription: Saying hi\ncommand: echo hi\nbackground: true")},
+		"a question it may not ask yet":  {mastraMayAsk, mastraPuts(mastraQM)},
+		"a question that it already may": {mastraAsksOne, mastraWants("", mastraMayAskQ1)},
 	} {
 		rows := mastraRows(tc.screen)
 		if Look(harness.MastraCode, rows, "").State != domain.AgentBlocked {
@@ -460,7 +474,7 @@ func TestWhatMastraCodeCannotShowInFullIsLeftToItsWindow(t *testing.T) {
 		}
 		if d := mastraCodeDialog(rows); d != nil {
 			driver, _ := DriverFor(harness.MastraCode)
-			if q, ok := driver.Question(mastraCall(t, tc.kind, tc.tool, tc.input), *d); ok {
+			if q, ok := driver.Question(tc.call, *d); ok {
 				t.Errorf("%s: it can be answered: %+v", name, q)
 			}
 		}

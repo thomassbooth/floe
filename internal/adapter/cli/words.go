@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -104,6 +105,21 @@ func (Words) Output(r domain.Result, criterion, task string, before bool, findin
 }
 
 // Applied is what floe job apply prints once a job is applied: the lines about it that go
+// Printed reads at most so many bytes of a file from a byte on.
+func (Words) Printed(file string, from, most int) ([]byte, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	buf := make([]byte, most)
+	n, err := f.ReadAt(buf, int64(from))
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	return buf[:n], nil
+}
+
 // to standard error, and then those that go to standard output.
 func (Words) Applied(j domain.Job, plan domain.JobPlan, before, all []domain.Job, made []domain.MadeTree) (string, error) {
 	var b bytes.Buffer

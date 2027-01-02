@@ -697,7 +697,7 @@ func (c *Confined) sendKeys(r gate.SendKeys) Step {
 	if err := gate.CheckKeys(r.Keys); err != nil {
 		return refuse(err)
 	}
-	keys, err := keysOf(r.Keys)
+	keys, err := KeysOf(r.Keys)
 	if err != nil {
 		return refuse(refusal(gate.BadRequest, "%v", err))
 	}
@@ -803,5 +803,5 @@ func (s *Service) openConfined(caller domain.PaneID, r gate.OpenWindow, dir stri
 	s.server.SetSandbox(w.Pane, domain.Sandbox{Kind: domain.SandboxBorn, By: caller, Group: s.confined.group(caller), Run: in.Run, Gate: in.Gate})
 	s.confined.titled(w.Pane)
 	sess.NameHeard(w.Window, s.confined.source(w.Pane))
-	return gate.Opened{Window: gateWindow(w, s.confined.of(caller), caller)}, nil
+	return gate.Opened{Window: GateWindow(w, s.confined.of(caller), caller)}, nil
 }

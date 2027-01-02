@@ -14,7 +14,8 @@ import (
 // This file puts what the gate says in the words of floe and back. gate has checked that the
 // words are ones it knows.
 
-func keysOf(keys []gate.Key) ([]domain.Key, error) {
+// KeysOf are the keys that a gate names, as floe has them.
+func KeysOf(keys []gate.Key) ([]domain.Key, error) {
 	var out []domain.Key
 	for _, k := range keys {
 		if k.Key != "" {
@@ -34,9 +35,9 @@ func keysOf(keys []gate.Key) ([]domain.Key, error) {
 	return out, nil
 }
 
-// observeCommand leaves out what only floe can know: the window, and with who the process. A
+// ObserveCommand leaves out what only floe can know: the window, and with who the process. A
 // time that is not said is left for the actor.
-func observeCommand(r gate.Observe, who observed.Origin) domain.ObserveAgent {
+func ObserveCommand(r gate.Observe, who observed.Origin) domain.ObserveAgent {
 	out := domain.ObserveAgent{Dir: r.Dir, Call: callOf(r.Call), Question: fromQuestion(r.Question)}
 	for _, e := range r.Events {
 		by := observed.Origin{
@@ -221,9 +222,9 @@ func fromAnswers(answers []gate.Answer) []domain.Answer {
 	return out
 }
 
-// gateWindow names a window by its pane, which no other window ever has. reader is the sandbox
+// GateWindow names a window by its pane, which no other window ever has. reader is the sandbox
 // of the caller.
-func gateWindow(w domain.WindowInfo, reader heard.Sandbox, caller domain.PaneID) gate.Window {
+func GateWindow(w domain.WindowInfo, reader heard.Sandbox, caller domain.PaneID) gate.Window {
 	return gate.Window{
 		ID: int(w.Pane), Session: w.SessionName, Number: int(w.Window), Page: int(w.Page),
 		Name: w.Label.Or(reader, ""), Yours: w.Pane == caller, Agent: gateAgent(w.Agent, reader),
