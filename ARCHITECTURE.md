@@ -316,9 +316,8 @@ the outer checkout and misses any changes. To try a commit on two platforms, use
 
 What `protocol` carries is not for a program that is not trusted. Its messages are in gob,
 which Go says is not hardened against hostile input, and the commands in them can do all that
-the user can. A program in a sandbox is to get a socket of its own instead, a gate for each window.
-`gate` is the protocol for that, and [docs/gate.md](docs/gate.md) describes it. So far there is only the
-package: no socket speaks it yet.
+the user can. A program in a sandbox has a socket of its own instead, a gate for each window.
+`gate` is the protocol for that, and [docs/gate.md](docs/gate.md) describes it.
 
 - **Nothing in it is a domain type.** It imports nothing of floe's, so a new command or field
   is out of reach until someone adds it there and the server turns it into a command.
@@ -329,10 +328,35 @@ package: no socket speaks it yet.
   refuses too many bytes, brackets or values. The count of values is what bounds the decoder, as
   `{}` is two bytes and can stand for a struct of hundreds. Each field has a limit
   after that, in `check`.
-- **Whether it is allowed is not decided here.** That a request is well formed says nothing of whether
-  the window is the sender's to type into.
+- **Whether it is allowed is not decided there.** That a request is well formed says nothing of whether
+  the window is the sender's to type into. `service/confined.go` decides that, on the actor, as
+  it carries the request out, so that nothing can change in between.
 - **Tasks and jobs come as text.** The replies have only what a command has to decide on, and
   the rest as floe prints it, so that `domain.Job` can change without a new version.
+
+The way of a request:
+
+- **The socket** (`adapter/socket`). The gates are in a folder that holds nothing else, each with a
+  random name that is never used again, so that a sandbox which is let in to one learns of no other. The path
+  that programs are given has its links followed, as sandboxes go by the real one.
+- **The connection** (`adapter/remote/gates.go`, `gate_conn.go`). It holds to the limits, and
+  a panic ends that connection alone.
+- **Who it is.** The pane is the gate's. The process is what the system says of the other end of the
+  socket, and `cli.SpeakerOf` finds the agent among those above it, but never looks past the server.
+- **What it may do** (`service.Confined`). A window is *born* in a sandbox if floe started its program in one.
+  Any other that speaks by its gate is a *guest*: a sandbox started by hand, with the user's shell below it, in
+  which nothing from a sandbox is ever typed. Windows opened from one another are a *group*, which is what a
+  sandbox sees. An answer to a question from a sandbox is not left to a leader outside, and no conversation
+  from a sandbox is resumed outside of it after a restart (`persistence.go`).
+- **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
+  sandbox of a group. Without one, windows cannot be opened from inside.
+
+`remote.GateClient` is the other end: a `cli.Server` that puts floe's commands in the words of the gate. So
+the commands are the same inside, and `App.Run` refuses those that a sandbox has no use for before they
+could, say, start a second server in there. Each side has its own half of the translation, as neither takes the
+other's word for what it means, and `property_confined_test.go` holds the two together.
+
+A gate begins with the program of its window (`Options.PaneOpens` of `terminal.Host`) and ends with it.
 
 Two of the tests fill every request by reflection: each has to survive the way there, and each of
 its texts and lists has to be refused once it is over a limit. A new field without a limit
@@ -378,6 +402,10 @@ sequenceDiagram
   is known to the byte what was shown and what was typed: what the program has not read goes
   along. `Host.using` keeps all else from looking at a pane meanwhile. `Host.TakeBack` makes the
   panes anew from what was written down.
+- **The gates** are passed on in a list of their own, never as sockets that speak gob. Each keeps its
+  file, as a sandbox can have that very file and not its path. The next server takes them over before
+  the panes, one of which may have ended, and lets connections wait until there is a service to ask.
+  Windows that a release without gates opened have none until they are opened again.
 - **Programs that end.** The host asks for the end of each program by its process ID, whenever
   a child has ended (`terminal/reaper.go`), rather than wait for it as `exec.Cmd` does, which
   could not be called off. During a handover it does not ask, so one that ends then stays a
@@ -2458,7 +2486,7 @@ either of them.
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |
 | A command for scripts | `adapter/cli/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. One that names a window also gets a `Session` and a `window()` method: each session numbers its windows from one, so the UI says which session it pointed at, and `applyTo` refuses the command with `ErrOtherSession` if the client is shown another by then. A test in `protocol` fails if one names a window without it. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
-| Something that a program in a sandbox can ask for | A type with a `check` in `gate/request.go`, `observe.go` or `job.go`, in `requests`, and a row in `docs/gate.md`, which a test looks for. Any change to what is there is a new `Version` |
+| Something that a program in a sandbox can ask for | `Begin` in `service/confined.go` decides who may, and `carryOut` in `adapter/remote/gate_client.go` has floe's own commands ask it. A type with a `check` in `gate/request.go`, `observe.go` or `job.go`, in `requests`, and a row in `docs/gate.md`, which a test looks for. Any change to what is there is a new `Version` |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |

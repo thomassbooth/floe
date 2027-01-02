@@ -1,8 +1,7 @@
 # The gate: floe from inside a sandbox
 
-**Experimental.** This describes the protocol that floe's own commands are to speak from
-inside a sandbox. Nothing uses it yet, and it may still change from one version of floe to
-the next.
+**Experimental.** This describes the protocol that floe's own commands speak from inside a
+sandbox. It may still change from one version of floe to the next.
 
 floe's own socket gives whoever reaches it the full power of the user: any program can
 be started through it. So a sandbox is never let in there. Each window has a second socket
@@ -10,7 +9,9 @@ instead, its **gate**, and a program in a sandbox talks to floe only through tha
 has a small protocol of its own, which `internal/gate` encodes, decodes and checks.
 
 You need none of this to use floe. In a sandbox, run the same `floe` commands as
-elsewhere.
+elsewhere. They use the gate when `FLOE_GATE`, which has its path in every window, is set and
+`FLOE` is not. So a sandbox has to let its programs connect to that one socket, and pass on
+`FLOE_GATE` but not `FLOE`.
 
 ## Who is asking
 
@@ -273,5 +274,27 @@ was given and floe compares some of that with the window. The server cleans it b
 
 A branch has to be one that git allows, so none leads out of the folder that worktrees are in.
 
-How many connections and windows a sandbox can have, and how often it can ask, is for the
-server to limit.
+The server has limits of its own, for each window's gate:
+
+| | |
+|---|---|
+| Connections | 32. One more is refused with `too_many` and closed |
+| Requests without their last reply | 64, of which 16 on one connection. One more is refused with `too_many` |
+| Requests in a second, a new connection being one too | 50, after a burst of 200 |
+| Bytes in a second, both ways together | 4 MiB, after a burst of 16 MiB |
+| How long a reply can wait to be read | 10 seconds, after which the connection ends |
+| Windows that one sandbox has open | 32 |
+
+Asking too fast is not refused: the server reads on more slowly, so that nothing is lost.
+
+## What is allowed
+
+- **See.** The windows of the same sandbox, and no others.
+- **Name.** Its own window, and those it can act on.
+- **Read, type into, prompt and close.** Only windows that were opened from its own, and the agents of
+  a job that it leads. Never its own, and never a window whose sandbox was started by hand in the
+  user's shell, as what is typed there can end up outside.
+- **Ask.** The agents in the same sandbox, but for one whose sandbox was started by hand.
+- **Focus.** Nothing moves it. What is opened is in the background.
+
+Opening windows, worktrees and the requests about jobs are refused for now.

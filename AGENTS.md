@@ -37,7 +37,7 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | `internal/agentscreen` | Per kind of agent, from text alone: which one a program is, what its screen and title say it is doing, the dialog it shows, which tool call that is about and the keys that answer it. Pure: it gets rows, titles and arguments, and knows no PTY |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/cli` | Floe's commands for scripts and agents: their flags, waiting, output and exit codes |
-| `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
+| `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket. Also serves the gate of each window, by `internal/gate` and never gob, and is the client of one for floe's commands inside a sandbox |
 | `internal/adapter/machines` | The other machines the user saved, the connections to them, made again when lost, those that could be added, and what it takes to have floe there |
 | `internal/adapter/jobfile` | Reads the YAML file that describes a job, as `docs/jobs.md` says, into a `domain.JobSpec`, and says the line of each mistake. The only package that knows YAML |
 | `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, without a terminal, and ends them with what they started, except what has detached itself as a daemon does. Keeps what each printed in a file of its own. Knows nothing of jobs |
