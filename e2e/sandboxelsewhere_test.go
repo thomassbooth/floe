@@ -30,7 +30,7 @@ func TestAJobInASandboxGetsNoWorktreeOfAnotherProject(t *testing.T) {
 	}
 	r := b.floeAt(filepath.Join(b.project, "lib"), b.env, "", "job", "apply", "job.yaml")
 	if r.code == 0 {
-		b.runIn("1:3", `echo more >> diary; echo "$(cat diary)" "re""ad=$?"`)
+		b.mustFloe("send-keys", "-t", "1:3", `echo more >> diary; echo "$(cat diary)" "re""ad=$?"`, "enter")
 		t.Errorf("the job began, and its agent says %q", b.shows("1:3", "read="))
 	}
 	for _, dir := range []string{"other-worktrees", "work/lib-worktrees"} {
