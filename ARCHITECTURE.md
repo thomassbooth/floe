@@ -348,6 +348,10 @@ The way of a request:
   which nothing from a sandbox is ever typed. Windows opened from one another are a *group*, which is what a
   sandbox sees. An answer to a question from a sandbox is not left to a leader outside, and no conversation
   from a sandbox is resumed outside of it after a restart (`persistence.go`).
+- **What floe says of a task.** Floe types news of tasks into other agents, and no word of it may be from a
+  sandbox that they are not in. A task notes which sandbox its report comes from (`Task.Sandbox`), and `Jobs.heardBy`
+  leaves the report out for anyone else, and after a restart for everyone. Why a turn in a sandbox failed is never
+  passed on. Windows go by their number there (`Party.called`), since their names and titles can be any words.
 - **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
   sandbox of a group. Without one, windows cannot be opened from inside.
 

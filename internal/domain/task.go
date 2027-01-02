@@ -158,6 +158,9 @@ type Task struct {
 	AgentSeen    bool
 	AgentStarted time.Time
 	Revivals     int
+	// Sandbox is the one that Report comes from, by the pane where it began, UnknownSandbox, or
+	// 0 for a report from outside of any. Only agents in the same one are typed what it says.
+	Sandbox PaneID
 	// Since is when the task came to its State.
 	Since time.Time
 	// Given is when the task was given.
@@ -285,7 +288,7 @@ func (t *Task) restore(out outside, now time.Time) {
 	t.lookAgain(out, now)
 	if t.Agent.Pane == 0 && t.Recovery == CutOff {
 		why := "floe was restarted, and its agent's window did not come back"
-		if t.State == TaskStuck {
+		if t.State == TaskStuck && t.Sandbox == 0 {
 			why += ". It was stuck: " + t.Report
 		}
 		t.stop(why, now)

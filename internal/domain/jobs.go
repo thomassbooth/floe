@@ -24,6 +24,35 @@ type Jobs struct {
 	handed map[PaneID]TaskID
 	// restored is when the jobs were taken over from an earlier run, or zero.
 	restored time.Time
+	// SandboxOf returns the sandbox in which floe started the program of a pane, or 0.
+	SandboxOf func(PaneID) PaneID
+}
+
+// UnknownSandbox is one from before a restart, which no agent is in any more.
+const UnknownSandbox PaneID = -1
+
+// From notes which sandbox the report of a task comes from, or 0 for none.
+func (js *Jobs) From(id TaskID, sandbox PaneID) {
+	if t := js.at(id); t != nil {
+		t.Sandbox = sandbox
+	}
+}
+
+// heardBy is a task as floe may tell the agent in a pane of it: nothing that an agent in a
+// sandbox said is typed into one that is not in there too. A task that stopped has only
+// floe's own words, and what its check printed.
+func (js *Jobs) heardBy(pane PaneID, t Task) Task {
+	if t.Sandbox == 0 || js.SandboxOf != nil && js.SandboxOf(pane) == t.Sandbox {
+		return t
+	}
+	const withheld = "(This is from inside a sandbox, so floe does not type it here.)"
+	if t.State != TaskStopped {
+		t.Report = withheld
+	}
+	if t.Failure.Output != "" {
+		t.Failure.Output = withheld
+	}
+	return t
 }
 
 // List returns all jobs, oldest first.
@@ -126,6 +155,9 @@ func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 			js.handed[pane], begun[pane] = t.ID, t.Begun
 		}
 		t.restore(js, now)
+		if t.Sandbox != 0 {
+			t.Sandbox = UnknownSandbox
+		}
 		// The user is told of nothing, so what ended before is settled.
 		t.Heard = t.Heard || o.job.Leader.IsUser()
 	}
@@ -147,7 +179,7 @@ func (js *Jobs) takeUp(saved []Job) (reviewers []Party) {
 			}
 		}
 	}
-	*js = Jobs{handed: make(map[PaneID]TaskID)}
+	*js = Jobs{handed: make(map[PaneID]TaskID), SandboxOf: js.SandboxOf}
 	for _, j := range saved {
 		js.lastJob = max(js.lastJob, j.ID)
 		js.jobs = append(js.jobs, restored(j))
@@ -1146,7 +1178,9 @@ func (js *Jobs) Review(pane PaneID, v Verdict, now time.Time) (Task, error) {
 }
 
 // Brief is what floe types into an agent to hand it a task.
-func (js *Jobs) Brief(t Task) string { return js.jobOf(t).brief(t, js) }
+func (js *Jobs) Brief(t Task) string {
+	return js.jobOf(t).brief(t, js, func(first Task) Task { return js.heardBy(t.Agent.Pane, first) })
+}
 
 // Reminder is what floe types into an agent that rests with its task open.
 func (js *Jobs) Reminder(t Task) string { return t.reminder() }

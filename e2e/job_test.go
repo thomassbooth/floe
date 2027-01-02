@@ -70,7 +70,7 @@ func TestTasksFollowOnFromEachOther(t *testing.T) {
 		t.Fatalf("the report: %q", out)
 	}
 	// Whoever gave them is told, in its own window.
-	tm.waitFor(`The task "button" you gave css is done.`)
+	tm.waitFor(`The task "button" you gave 1:3 is done.`)
 	tm.waitFor("2 of the 2 tasks you gave are done.")
 	if out := tm.mustFloe("task", "show", "button"); !strings.Contains(out, "Given by: export\nAfter: api\n") {
 		t.Errorf("show:\n%s", out)
@@ -434,7 +434,7 @@ func TestFloeLeavesADraftAloneThatWasBegunWhileItsAgentWorked(t *testing.T) {
 	// It tells the news once the draft is sent.
 	tm.send("stop\r")
 	tm.waitFor("got: and then stop")
-	tm.waitFor(`The task "api" you gave server is done.`)
+	tm.waitFor(`The task "api" you gave 1:2 is done.`)
 }
 
 func TestAWholeJobIsShownWaitedForAndDropped(t *testing.T) {

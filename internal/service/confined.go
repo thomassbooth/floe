@@ -119,12 +119,23 @@ func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {
 		!slices.ContainsFunc(j.Tasks, func(t domain.Task) bool { return !in(t.Agent) })
 }
 
+// source is the sandbox that what the agent in a pane says may come from, by the pane where
+// it began, or 0 for none.
+func (s *confinedService) source(pane domain.PaneID) domain.PaneID {
+	if _, born := s.born[pane]; born || s.spoke[pane] {
+		return s.group(pane)
+	}
+	return 0
+}
+
+// home is the sandbox that all typed into a pane stays in, or 0 for none.
+func (s *confinedService) home(pane domain.PaneID) domain.PaneID { return s.born[pane].group }
+
 // crosses reports whether what the agent in one pane says may come from a sandbox that the
 // other is not in. floe types none of that there.
 func (s *confinedService) crosses(from, to domain.PaneID) bool {
-	_, born := s.born[from]
-	_, inside := s.born[to]
-	return (born || s.spoke[from]) && !(born && inside && s.together(from, to))
+	source := s.source(from)
+	return source != 0 && source != s.home(to)
 }
 
 // room says why no more windows can be opened from a sandbox, if so.

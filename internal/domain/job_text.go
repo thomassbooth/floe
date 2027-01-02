@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,8 +21,15 @@ func quoted(text, more string) string {
 	return "> " + strings.ReplaceAll(text, "\n", "\n> ") + cut
 }
 
-// brief is what floe types into an agent to hand it a task of the job.
-func (j *Job) brief(t Task, out outside) string {
+// called names an agent's window where floe types it into another: by its number, as its
+// name can be any words of the agent, or of whatever else runs there.
+func (p Party) called() string {
+	return cmp.Or(p.Target(), "a window that has closed")
+}
+
+// brief is what floe types into an agent to hand it a task of the job. heard is a task
+// before it as that agent may be told of it.
+func (j *Job) brief(t Task, out outside, heard func(Task) Task) string {
 	var b strings.Builder
 	from := "the user"
 	switch {
@@ -29,9 +37,9 @@ func (j *Job) brief(t Task, out outside) string {
 	case j.Name != "" && j.Leader.IsUser():
 		from = fmt.Sprintf("the job %q", j.Name)
 	case j.Name != "":
-		from = fmt.Sprintf("the job %q, which the agent in %s leads", j.Name, j.Leader.Name)
+		from = fmt.Sprintf("the job %q, which the agent in %s leads", j.Name, j.Leader.called())
 	case !j.Leader.IsUser():
-		from = "the agent in " + j.Leader.Name + " and not the user"
+		from = "the agent in " + j.Leader.called() + " and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] Your task %q, from %s:\n\n%s\n", t.Name, from, t.Prompt)
 	if j.Goal != "" {
@@ -45,7 +53,8 @@ func (j *Job) brief(t Task, out outside) string {
 		if !ok {
 			continue
 		}
-		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.Name, quoted(first.Report, "floe task show "+shellQuote(first.Name)))
+		first = heard(first)
+		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.called(), quoted(first.Report, "floe task show "+shellQuote(first.Name)))
 	}
 	if scope := out.Scope(t); t.Worktree != "" && scope.Limits() {
 		b.WriteString("\nOnce you say that it is finished, floe looks at what changed in your worktree since now, committed or not.")
@@ -127,6 +136,7 @@ func (js *Jobs) RestartNews(jobs []Job) string {
 			fmt.Fprintf(&b, "Of the job %q:\n", j.Name)
 		}
 		for _, t := range j.recovered() {
+			t = js.heardBy(j.Leader.Pane, t)
 			switch t.Recovery {
 			case AgentBack, CarriedOn:
 				fmt.Fprintf(&b, "- %q carries on, as its agent is back in its conversation.\n", t.Name)
@@ -216,7 +226,7 @@ func (j Job) Charge(by Party) string {
 	var b strings.Builder
 	begun := ""
 	if !by.IsUser() {
-		begun = ", which the agent in " + by.Name + " began and not the user"
+		begun = ", which the agent in " + by.called() + " began and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] You lead the job %q%s. Its goal is:\n%s\n", j.Name, begun, j.Goal)
 	if len(j.Tasks) == 0 {
@@ -325,7 +335,7 @@ func plural(n int, one, more string) string {
 // told is how a leader is told of a task: one of a job with a name need not be from it.
 func (j *Job) told(t Task) string {
 	if j.Name == "" {
-		return fmt.Sprintf("The task %q you gave %s", t.Name, t.Agent.Name)
+		return fmt.Sprintf("The task %q you gave %s", t.Name, t.Agent.called())
 	}
 	where := ""
 	if target := t.Agent.Target(); target != "" {
@@ -409,7 +419,7 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job, now time.Tim
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		b.WriteString(js.jobOf(t).tidings(t))
+		b.WriteString(js.jobOf(t).tidings(js.heardBy(js.jobOf(t).Leader.Pane, t)))
 		for _, o := range js.Tasks() {
 			if t.State != TaskDone && slices.Contains(o.After, t.ID) && o.State == TaskWaiting {
 				fmt.Fprintf(&b, "%q waits for it.\n", o.Name)

@@ -31,6 +31,8 @@ type jobService struct {
 	reviewers map[domain.PaneID]bool
 	// returned is persistenceService's.
 	returned func(domain.PaneID) domain.Return
+	// sandbox is the one that what the agent in a pane says may come from, or 0.
+	sandbox func(domain.PaneID) domain.PaneID
 
 	jobs domain.Jobs
 	// failed is the last turn of the agent in each pane that counted as failed.
@@ -181,6 +183,7 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 		delete(s.gone, c.From)
 		t, err := s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now())
 		if err == nil {
+			s.jobs.From(t.ID, s.sandbox(c.From))
 			s.questions.end(c.From, t.ID)
 		}
 		return one(t, err)
@@ -583,12 +586,16 @@ func (s *jobService) absentSince(w domain.WindowInfo) time.Time {
 func (s *jobService) turnOf(w domain.WindowInfo) domain.TurnView {
 	a, now := w.Agent, s.agents.turn(w.Pane)
 	failed, known := s.failed[w.Pane]
+	why := a.Message
+	if s.sandbox(w.Pane) != 0 {
+		why = "floe does not pass on why, as it runs in a sandbox" // it could be anything, and others are typed it
+	}
 	v := domain.TurnView{
 		// Not by when it began, as the turn that floe asked for can be over by the time it
 		// is heard of.
 		Heeds:  now.id != s.driver.turnBefore(w.Pane),
 		Failed: a.Failed, Interrupted: s.agents.interrupted(w.Pane),
-		Failure: domain.TurnFailure{Why: a.Message, Kind: a.Failure, Resets: a.Resets, At: a.Since, Counted: now.id == failed.id},
+		Failure: domain.TurnFailure{Why: why, Kind: a.Failure, Resets: a.Resets, At: a.Since, Counted: now.id == failed.id},
 	}
 	switch {
 	case !failed.sameAgent(now):

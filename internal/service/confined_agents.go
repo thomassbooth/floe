@@ -434,6 +434,7 @@ func (c *Confined) endTask(r gate.EndTask) Step {
 				return nil, refusal(gate.NotAllowed, "your task is from outside this sandbox, and floe types nothing from a sandbox into an agent outside. Say what came of it in your last message: whoever gave you the task can read that")
 			}
 		}
+		s.confined.spoke[c.pane] = true
 		state := domain.TaskDone
 		if r.Stuck {
 			state = domain.TaskStuck

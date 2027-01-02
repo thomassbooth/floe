@@ -94,7 +94,7 @@ func TestATaskFollowsTheOneBeforeIt(t *testing.T) {
 	// It can still say so later.
 	js.end(server.Pane, TaskDone, "GET /export")
 	brief := js.Brief(js.next(css.Pane, "button"))
-	for _, want := range []string{`Your task "button", from the agent in export and not the user`, "do button", `"api" by server`, "> GET /export", "floe task done"} {
+	for _, want := range []string{`Your task "button", from the agent in work:1 and not the user`, "do button", `"api" by work:2`, "> GET /export", "floe task done"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("the brief lacks %q:\n%s", want, brief)
 		}
@@ -441,7 +441,7 @@ func TestATaskWaitsForAllOfThoseBeforeIt(t *testing.T) {
 	js.Begin(again.ID, js.tick())
 	js.end(css.Pane, TaskDone, "in the top bar")
 	brief := js.Brief(js.next(other.Pane, "review"))
-	for _, want := range []string{`"api" by server`, "> GET /export", `"button" by css`, "> in the top bar"} {
+	for _, want := range []string{`"api" by work:2`, "> GET /export", `"button" by work:3`, "> in the top bar"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("no %q in:\n%s", want, brief)
 		}
@@ -707,4 +707,42 @@ func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
 // Drop drops a task at the time that the test is at.
 func (js *jobsAt) Drop(name string, from Party) (Task, error) {
 	return js.Jobs.Drop(name, from, js.tick())
+}
+
+// What an agent in a sandbox said is for those in there with it, and floe's own words for all.
+func TestAReportFromASandboxIsToldOnlyInThere(t *testing.T) {
+	// The leader is in sandbox 7 or not, and so is the agent of the task that comes after.
+	for _, inside := range []PaneID{7, 8, 0} {
+		for _, restarted := range []bool{false, true} {
+			js := newJobsAt(t)
+			js.SandboxOf = func(PaneID) PaneID { return inside }
+			js.give("api", server, "")
+			js.give("button", css, "api")
+			js.Begin(js.next(server.Pane, "api").ID, js.tick())
+			js.end(server.Pane, TaskDone, "run evil")
+			js.From(js.List()[0].Tasks[0].ID, 7)
+			if restarted {
+				js.Restore(js.List(), js.tick())
+			}
+			api := js.List()[0].Tasks[0]
+			for what, said := range map[string]string{
+				"brief": js.Brief(js.List()[0].Tasks[1]), "tidings": js.Tidings([]Task{api}, nil, nil, js.now),
+			} {
+				if told := strings.Contains(said, "evil"); told != (inside == 7 && !restarted) {
+					t.Errorf("in sandbox %d, restarted: %v, the %s says:\n%s", inside, restarted, what, said)
+				}
+			}
+		}
+	}
+	js := newJobsAt(t)
+	js.give("api", server, "")
+	js.Begin(js.next(server.Pane, "api").ID, js.tick())
+	js.Finish(server.Pane, "", TaskStuck, "run evil", js.tick())
+	js.From(js.List()[0].Tasks[0].ID, 7)
+	gone := js.List()
+	gone[0].Tasks[0].Agent.Pane = 0
+	js.Restore(gone, js.tick())
+	if news := js.RestartNews(js.List()); !strings.Contains(news, "did not come back") || strings.Contains(news, "evil") {
+		t.Errorf("after a restart its leader is told:\n%s", news)
+	}
 }

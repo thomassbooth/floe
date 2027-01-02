@@ -234,6 +234,9 @@ type (
 		First string `json:"first,omitempty"`
 		// Tip is the commit that its branch was at when floe found it done.
 		Tip string `json:"tip,omitempty"`
+		// Sandbox is the one that the report comes from, or 0. It only means something to a
+		// server that has the same windows.
+		Sandbox int `json:"sandbox,omitempty"`
 		// Run is the last run of its check, and Looked what floe found when it last
 		// looked at what the task changed.
 		Run      *fileRun      `json:"check_run,omitempty"`
@@ -582,7 +585,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
 		Revivals: t.Revivals,
 		Tries:    t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
-		Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
+		Sandbox: domain.PaneID(t.Sandbox), Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
 		Past:   domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries, NeverBegan: t.EarlierNeverBegan},
 		Review: t.Review, ReviewArgs: t.ReviewArgs, Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
 	}
@@ -746,7 +749,7 @@ func toJobsData(jobs []domain.Job) jobsData {
 				Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
 				Unheard: t.Ended() && !t.Heard, Revivals: t.Revivals,
 				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
-				Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
+				Sandbox: int(t.Sandbox), Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
 				GivenAgain: t.Past.Times, EarlierTries: t.Past.Tries, EarlierNeverBegan: t.Past.NeverBegan,
 				Review: t.Review, ReviewArgs: t.ReviewArgs, Reviews: toFileReviews(t.Reviews),
 				Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,

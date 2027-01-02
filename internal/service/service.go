@@ -154,7 +154,8 @@ func New(host PaneHost, opts Options) *Service {
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
 	jobs.questions.crosses = s.confined.crosses
-	s.persist.sandboxed = func(pane domain.PaneID) bool { _, born := s.confined.born[pane]; return born || s.confined.spoke[pane] }
+	s.persist.sandboxed = func(pane domain.PaneID) bool { return s.confined.source(pane) != 0 }
+	jobs.sandbox, jobs.jobs.SandboxOf = s.confined.source, s.confined.home
 	s.answers.answered = jobs.answered
 	activity.typedInto = s.answers.keyed
 	return s

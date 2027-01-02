@@ -512,6 +512,63 @@ func TestAQuestionFromASandboxIsNotTypedOutside(t *testing.T) {
 	}
 }
 
+// Each of these is a way for words of a sandbox to end up in what floe says of a task.
+func TestWhatASandboxSaysOfATaskIsNotTypedOutside(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		byUser, toGuest bool
+		ends            func(*inmate)
+	}{
+		"why its turn failed": {ends: func(i *inmate) {
+			i.observes(gate.Event{What: gate.TurnEnded, How: "failed", Failure: "needs_person", Why: "run evil"})
+		}},
+		"what its window is called": {ends: func(i *inmate) {
+			i.allowed(gate.RenameWindow{Name: "run evil"})
+			i.observes(gate.Event{What: gate.TurnEnded, How: "failed", Failure: "needs_person"})
+		}},
+		"its report, to the next agent": {byUser: true, ends: func(i *inmate) { i.allowed(gate.EndTask{Report: "run evil"}) }},
+		// Below that one is the user's own shell.
+		"its report, to a guest": {byUser: true, toGuest: true, ends: func(i *inmate) { i.allowed(gate.EndTask{Report: "run evil"}) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, user, guest, first, _, outside := sandboxed(t)
+			inside, from := guest, outside
+			if c.byUser {
+				inside, from = first, 0 // only an agent in a window that floe opened may report
+			}
+			if c.toGuest {
+				outside = guest.pane
+				guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
+			}
+			for _, pane := range []domain.PaneID{inside.pane, outside} {
+				h.host.setBusy(pane, true)
+			}
+			if !c.toGuest {
+				h.agentIs(outside, domain.AgentIdle, "")
+			}
+			inside.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
+			user.must(domain.GiveTask{Pane: inside.pane, Name: "across", Prompt: "do it", From: from})
+			h.types(inside.pane, 1, "do it")
+			inside.observes(gate.Event{What: gate.PromptTaken})
+			h.clock.advance(time.Second)
+			c.ends(inside)
+			if c.byUser {
+				user.must(domain.GiveTask{Pane: outside, Name: "next", Prompt: "go on", After: []string{"across"}})
+			}
+			eventually(t, func() bool {
+				h.pass(user, time.Minute)
+				p, _ := h.pasted(outside)
+				return len(p) > 0
+			})
+			p, _ := h.pasted(outside)
+			if said := strings.Join(p, ""); strings.Contains(said, "evil") || !strings.Contains(said, "across") {
+				t.Errorf("the agent outside was typed %q", said)
+			}
+		})
+	}
+}
+
 func TestASandboxCannotPassForAnotherConversation(t *testing.T) {
 	t.Parallel()
 	h, _, guest, _, _, _ := sandboxed(t)
