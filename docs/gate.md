@@ -284,7 +284,8 @@ was given and floe compares some of that with the window. The server cleans it b
 
 A branch has to be one that git allows, so none leads out of the folder that worktrees are in.
 
-The server has limits of its own, for each window's gate:
+The server has limits of its own. Those on connections, requests, bytes and events are for each window's gate, and those
+on what goes on or is kept for a sandbox over all its windows:
 
 | | |
 |---|---|
@@ -293,11 +294,12 @@ The server has limits of its own, for each window's gate:
 | Requests in a second, a new connection being one too | 50, after a burst of 200 |
 | Bytes in a second, both ways together | 4 MiB, after a burst of 16 MiB |
 | Events in a second, a `report` being one too | 200, after a burst of 2000 |
-| Agents, subagents, tool calls and questions of one window that go on at once | 256 together. What begins beyond that is not shown |
-| Agents of one window that are over and can be taken up again | 200 |
+| Agents, subagents, tool calls and questions of one sandbox that go on at once | 512 together. What begins beyond that is not shown |
+| Agents of one sandbox that are over and can be taken up again | 500 |
 | What is kept of each text in an event | 4000 bytes, and all that an agent `said` at the end of a turn |
 | A call, or a question, that can be answered from outside its window | 16,000 bytes of text in all, 10 items, and 200 parts and options. A longer one is left out, and has to be answered in its window |
-| Prompts and questions that an agent in a sandbox has yet to deal with | 64. One more is refused with `too_many` |
+| Calls that are held for that | 64 of one window, and 1,024,000 bytes of text of one sandbox. The oldest of the window make way |
+| Prompts and questions that the agents in one sandbox have yet to deal with | 128. One more is refused with `too_many` |
 | Tasks given in one sandbox that are not over | 64. One more is refused with `too_many` |
 | How long a reply can wait to be read | 10 seconds, after which the connection ends |
 | Windows that one sandbox has open | 32 |

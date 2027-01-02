@@ -125,7 +125,7 @@ func (s *Service) observeConfined(c *Confined, cmd domain.ObserveAgent) (domain.
 		cmd.Observations[i].Who.Sandbox = paneWindow(s.confined.group(c.pane))
 	}
 	s.confined.speaks(c.pane)
-	s.life.life.Trim(paneWindow(c.pane), maxConfinedOver)
+	s.life.life.Trim(s.confined.windowsBeside(paneWindow(c.pane)), maxConfinedOver)
 	var res domain.Result
 	if s.agentWork("taking in what one in a sandbox said", func() { res = s.observeIn(c.client.id, cmd, false) }) {
 		return res, errAgentsFailed
@@ -337,7 +337,7 @@ func (c *Confined) askAgent(r gate.AskAgent) Step {
 // roomForPrompt says why no more can be asked of an agent in a sandbox, if so.
 func (s *Service) roomForPrompt(pane domain.PaneID) error {
 	if s.promptsOpen(pane) >= maxConfinedPrompts {
-		return refusal(gate.TooMany, "the agent there has yet to deal with %d prompts, which is as many as there can be: wait for it first", maxConfinedPrompts)
+		return refusal(gate.TooMany, "the agents of this sandbox have yet to deal with %d prompts, which is as many as there can be: wait for some first", maxConfinedPrompts)
 	}
 	return nil
 }

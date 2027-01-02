@@ -36,7 +36,7 @@ func fill(v reflect.Value, pane domain.PaneID) {
 			return
 		}
 		if v.Type() == reflect.TypeFor[domain.Party]() {
-			v.Set(reflect.ValueOf(domain.Party{Pane: pane, Name: heard.From(7, "x"), Session: "x", Window: 1}))
+			v.Set(reflect.ValueOf(domain.Party{Pane: pane, Name: heard.From(7, "x"), Session: "x", Window: 1, Left: 7}))
 			return
 		}
 		for i := range v.NumField() {

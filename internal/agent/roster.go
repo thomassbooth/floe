@@ -35,7 +35,10 @@ type Roster struct {
 	// answers do not vary by run. Far more can be known than alive, so whatever
 	// is asked often goes by the latter.
 	known, alive []*record
-	came         int
+	// within has those of alive that run directly inside an execution, in the same order, so
+	// that what a team does costs no more for all the others.
+	within map[ExecutionID][]*record
+	came   int
 	// most is what Remember was given.
 	most func(ID) int
 }
@@ -79,7 +82,7 @@ func (r *Roster) mostOf(id ID) int {
 
 // NewRoster returns a roster without agents.
 func NewRoster() *Roster {
-	return &Roster{agents: make(map[ID]*record)}
+	return &Roster{agents: make(map[ID]*record), within: make(map[ExecutionID][]*record)}
 }
 
 // Agent returns an agent as it is now, even a retired one until it is forgotten.
@@ -106,6 +109,14 @@ func (r *Roster) Agents() []Agent {
 		out = append(out, rec.agent.clone())
 	}
 	return out
+}
+
+// Came is higher for an agent that came later, or 0 for one that is not known.
+func (r *Roster) Came(id ID) int {
+	if rec, ok := r.agents[id]; ok {
+		return rec.came
+	}
+	return 0
 }
 
 // IDs returns those of the agents that are not retired, in the order they came.
@@ -431,6 +442,11 @@ func (r *Roster) exit(rec *record, reason ExitReason) []Event {
 	happened = append(happened, rec.drop(reason == Crashed || reason == Stopped, func(Request) bool { return true })...)
 	e.Exit = reason
 	r.alive = without(r.alive, rec)
+	if in := e.Inside.Execution; in != (ExecutionID{}) {
+		if r.within[in] = without(r.within[in], rec); len(r.within[in]) == 0 {
+			delete(r.within, in)
+		}
+	}
 	return append(happened, ExecutionExited{Execution: e.ID, Reason: reason})
 }
 
@@ -470,6 +486,9 @@ func (r *Roster) run(rec *record, id ExecutionID, harness string, inside Place) 
 	rec.endedTools, rec.toolOrder = nil, nil
 	rec.settled, rec.settledOrder = make(map[RequestID]Event), nil
 	r.alive = with(r.alive, rec)
+	if in := inside.Execution; in != (ExecutionID{}) {
+		r.within[in] = with(r.within[in], rec)
+	}
 }
 
 func (r *record) endTool(i int) Event {
@@ -565,15 +584,7 @@ func (r *Roster) running(id ID) (*record, bool) {
 }
 
 // inside returns the agents whose live executions run directly inside id.
-func (r *Roster) inside(id ExecutionID) []*record {
-	var out []*record
-	for _, rec := range r.alive {
-		if rec.agent.Execution.Inside.Execution == id {
-			out = append(out, rec)
-		}
-	}
-	return out
-}
+func (r *Roster) inside(id ExecutionID) []*record { return slices.Clone(r.within[id]) }
 
 // live reports whether something can start inside p.
 func (r *Roster) live(p Place) bool {

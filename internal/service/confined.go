@@ -21,11 +21,23 @@ import (
 const maxConfinedWindows = 32
 
 const (
-	// maxConfinedLive is how many agents, calls and questions those in one window can have
-	// floe follow at once. Each thing that they say has floe go through all of these.
-	maxConfinedLive = 256
-	// maxConfinedOver is how many agents of such a window are remembered that are over.
-	maxConfinedOver = 200
+	// All of these are for one sandbox over all its windows, as each thing that somebody in one
+	// says has floe go through what there is in the others.
+	//
+	// maxConfinedLive is how many agents, calls and questions floe follows at once, and
+	// maxConfinedOver how many agents are remembered that are over.
+	maxConfinedLive = 512
+	maxConfinedOver = 500
+	// maxConfinedHeld is how much text is held of calls, for floe to answer them: as much as one
+	// window can have in the longest.
+	maxConfinedHeld = maxHeldOpen * maxConfinedCall
+	// maxConfinedPrompts is how many prompts that agents have yet to deal with are followed, and
+	// maxConfinedTasks how many tasks that are not over can have been given.
+	maxConfinedPrompts = 128
+	maxConfinedTasks   = 64
+)
+
+const (
 	// maxConfinedText is what is kept of each text that one tells. A window shows less of it,
 	// and a prompt is known by less.
 	maxConfinedText = 4000
@@ -35,10 +47,6 @@ const (
 	maxConfinedCall  = 16_000
 	maxConfinedItems = 10
 	maxConfinedParts = 200
-	// maxConfinedPrompts is how many prompts that an agent in a sandbox has yet to deal with are
-	// followed, and maxConfinedTasks how many tasks that are not over those in one have given.
-	maxConfinedPrompts = 64
-	maxConfinedTasks   = 64
 )
 
 // confinedService knows which windows have to do with a sandbox, and what those in one may do.
@@ -243,7 +251,28 @@ func (s *confinedService) titles(n domain.PaneNotice) heard.Sandbox {
 	return s.source(n.Pane)
 }
 
-// most is how much can go on at once in a window, or 0 for any number.
+// beside are the panes of the sandbox of one, itself being one of them.
+func (s *confinedService) beside(pane domain.PaneID) []domain.PaneID {
+	group := s.group(pane)
+	all := []domain.PaneID{group}
+	for p, b := range s.born {
+		if b.group == group && p != group {
+			all = append(all, p)
+		}
+	}
+	return all
+}
+
+// windowsBeside is beside for the lifecycle.
+func (s *confinedService) windowsBeside(window string) []string {
+	var all []string
+	for _, p := range s.beside(paneOf(window)) {
+		all = append(all, paneWindow(p))
+	}
+	return all
+}
+
+// most is how much can go on at once in the sandbox of a window, or 0 for any number.
 func (s *confinedService) most(window string) int {
 	if s.source(paneOf(window)) != heard.Nowhere {
 		return maxConfinedLive

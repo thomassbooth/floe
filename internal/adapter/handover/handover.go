@@ -84,6 +84,15 @@ type (
 		Tasks             map[int]taskData
 		// Recovering and LeaderCut have the jobs of which that is so.
 		Recovering, LeaderCut []int
+		// Left has the jobs of which the window of the leader or of one of the crew has closed
+		// that was in a sandbox.
+		Left map[int]leftData
+	}
+	// leftData has the sandboxes that the closed windows of agents were in, or 0.
+	leftData struct {
+		Leader int
+		// Crew is in the order of the job's.
+		Crew []int
 	}
 	taskData struct {
 		Recovery                    int
@@ -93,6 +102,8 @@ type (
 		TurnFailure                 string
 		// TurnFailureFrom is the sandbox that says so, or 0.
 		TurnFailureFrom int
+		// AgentLeft is as in leftData.
+		AgentLeft int
 	}
 	// windowData says which pane is in a window, which the file of the sessions does not.
 	windowData struct {
@@ -246,7 +257,7 @@ func decode(raw []byte) (State, error) {
 func toWorkData(h domain.HeldJobs) workData {
 	d := workData{
 		Handed: make(map[int]int), LastTask: int(h.LastTask), LastJob: int(h.LastJob), Restored: h.Restored,
-		Envs: make(map[int][]string), Tasks: make(map[int]taskData),
+		Envs: make(map[int][]string), Tasks: make(map[int]taskData), Left: make(map[int]leftData),
 	}
 	for pane, task := range h.Handed {
 		d.Handed[int(pane)] = int(task)
@@ -261,11 +272,19 @@ func toWorkData(h domain.HeldJobs) workData {
 		if j.LeaderCut {
 			d.LeaderCut = append(d.LeaderCut, int(j.ID))
 		}
+		left := leftData{Leader: int(j.Leader.Left)}
+		for _, p := range j.Crew {
+			left.Crew = append(left.Crew, int(p.Left))
+		}
+		if left.Leader != 0 || slices.ContainsFunc(left.Crew, func(in int) bool { return in != 0 }) {
+			d.Left[int(j.ID)] = left
+		}
 		for _, t := range j.Tasks {
 			why, from := t.TurnFailure.ForFile()
 			d.Tasks[int(t.ID)] = taskData{
 				Recovery: int(t.Recovery), AgentSeen: t.AgentSeen, Reminded: t.Reminded, Untold: t.Untold,
 				AgentStarted: t.AgentStarted, RetryAt: t.RetryAt, FailedTurns: t.FailedTurns, TurnFailure: why, TurnFailureFrom: int(from),
+				AgentLeft: int(t.Agent.Left),
 			}
 		}
 	}
@@ -285,12 +304,18 @@ func (d workData) addTo(h *domain.HeldJobs) {
 	for i := range h.Jobs {
 		j := &h.Jobs[i]
 		j.Recovering, j.LeaderCut = slices.Contains(d.Recovering, int(j.ID)), slices.Contains(d.LeaderCut, int(j.ID))
+		left := d.Left[int(j.ID)]
+		j.Leader.Left = heard.Sandbox(left.Leader)
+		for k := range min(len(j.Crew), len(left.Crew)) {
+			j.Crew[k].Left = heard.Sandbox(left.Crew[k])
+		}
 		for k := range j.Tasks {
 			t := &j.Tasks[k]
 			of := d.Tasks[int(t.ID)]
 			t.Recovery, t.AgentSeen, t.AgentStarted = domain.Recovery(of.Recovery), of.AgentSeen, of.AgentStarted
 			t.Reminded, t.Untold, t.RetryAt = of.Reminded, of.Untold, of.RetryAt
 			t.FailedTurns, t.TurnFailure = of.FailedTurns, heard.From(heard.Sandbox(of.TurnFailureFrom), of.TurnFailure)
+			t.Agent.Left = heard.Sandbox(of.AgentLeft)
 		}
 	}
 }
