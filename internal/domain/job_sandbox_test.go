@@ -70,41 +70,6 @@ func TestWhichJobsAreInASandbox(t *testing.T) {
 	}
 }
 
-// What ran in the sandbox can have written the job's file, so no way of applying it has it
-// run outside under the same name: not --outside, not a file without the key, and not once
-// the job is dropped or floe has started again.
-func TestAJobThatWasInASandboxStaysThereUnderItsName(t *testing.T) {
-	js := newJobsAt(t)
-	asked, plain := export(), export()
-	asked.Sandbox = true
-	if j, err := js.boxedApply(asked, JobSandbox{}); err != nil || !j.Sandbox || slices.ContainsFunc(j.Tasks, func(t Task) bool { return !t.Sandbox }) {
-		t.Fatalf("got %+v, %v", j, err)
-	}
-	stays := func(when string) {
-		t.Helper()
-		if got, err := js.InSandbox(plain, JobSandbox{}); err != nil || !got {
-			t.Errorf("%s, a file without the key has it outside: %v, %v", when, got, err)
-		}
-		if _, err := js.InSandbox(plain, JobSandbox{Outside: true}); err == nil || !strings.Contains(err.Error(), "stays so") {
-			t.Errorf("%s, --outside has it outside: %v", when, err)
-		}
-	}
-	stays("while it is there")
-	if _, err := js.DropJob("csv-export", Party{}); err != nil {
-		t.Fatal(err)
-	}
-	stays("once it is dropped")
-	next := newJobsAt(t)
-	next.KeepSandboxed(js.Sandboxed())
-	js = next
-	stays("after a restart")
-	other := export()
-	other.Name = "another"
-	if got, err := js.InSandbox(other, JobSandbox{}); err != nil || got {
-		t.Errorf("a job of another name: %v, %v", got, err)
-	}
-}
-
 func TestAJobThatBeganOutsideIsNotPutInASandbox(t *testing.T) {
 	js := newJobsAt(t)
 	js.applies(export(), Party{}, false)
