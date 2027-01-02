@@ -57,6 +57,17 @@ func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir dom
 	return nil
 }
 
+// first opens the window that a session starts with. floe is never without one: if it is to
+// be in a sandbox and there is none to be had, the window says so in place of a program.
+func (w *windowService) first(sess *domain.Session, in string) error {
+	win, err := sess.OpenWindow(w.title, 0, domain.Right, w.server.NewPaneID())
+	if err != nil {
+		return err
+	}
+	w.start(sess, win, in, 0, domain.Program{Sandbox: w.server.Sandboxing().Wanted(domain.SandboxAsSet, false)})
+	return nil
+}
+
 func (w *windowService) openAt(sess *domain.Session, frame domain.Rect, choice domain.SandboxChoice) error {
 	focused, _ := sess.Focused()
 	boxed, err := w.boxed(choice, false)

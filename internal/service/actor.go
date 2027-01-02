@@ -599,6 +599,12 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			}
 		case domain.NoticeStarted:
 			s.paneStarted(n.Pane)
+		case domain.NoticeNoSandbox:
+			// Only for a window that floe was to start in one: nothing in a sandbox runs there.
+			if s.server.SandboxOf(n.Pane).Born() && s.server.SetSandbox(n.Pane, domain.Sandbox{Kind: domain.SandboxWithout}) {
+				s.confined.changed()
+				s.markDirty(sess.ID())
+			}
 		case domain.NoticeBell:
 			if sess.MarkBell(n.Pane) {
 				s.markDirty(sess.ID())

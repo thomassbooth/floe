@@ -132,6 +132,8 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	if err != nil {
 		return fmt.Errorf("find floe binary: %w", err)
 	}
+	// Where a session's first window opens if nobody names another folder.
+	startedIn, _ := os.Getwd()
 	gates := openGates(path, begun.from)
 	boxes := newSandboxes(gates, shell, exe)
 	boxes.adopt(begun.from)
@@ -144,6 +146,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		PaneOver:     boxes.over,
 		Sandbox:      boxes.start,
 		MakesSandbox: boxes.makes,
+		Unboxed:      func(why string) []string { return []string{exe, "unboxed", shell, why} },
 	})
 	defer host.Close()
 	defer gates.shutdown()
@@ -161,6 +164,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		MaxChecks: maxChecks(),
 		Worktrees: trees,
 		Sandbox:   boxes.runs,
+		StartedIn: startedIn,
 	}
 	if sessions != nil {
 		options.Store, options.Jobs = sessions, jobs

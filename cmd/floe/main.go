@@ -33,6 +33,9 @@ func run(args []string) error {
 	case "server":
 		// Started by the client; not for people to run.
 		return runServer(args[1:])
+	case "unboxed":
+		// Started by the server in a window that could get no sandbox; not for people to run.
+		return runUnboxed(args[1:], os.Stdin, os.Stdout)
 	case "bridge":
 		// Started over ssh by floe --remote; not for people to run.
 		return runBridge(args[1:])

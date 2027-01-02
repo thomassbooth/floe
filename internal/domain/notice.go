@@ -20,6 +20,9 @@ const (
 	// NoticeStarted reports that the pane's process runs, unless PaneExit says that it
 	// could not start.
 	NoticeStarted
+	// NoticeNoSandbox reports that the pane was to start in a sandbox and could get none, and
+	// shows why, in Text, in place of its program.
+	NoticeNoSandbox
 )
 
 // PaneExit says a pane's process ended. Err says why if it never started.

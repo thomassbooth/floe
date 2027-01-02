@@ -78,6 +78,8 @@ type Options struct {
 	Width, Height int
 	// Background is what the terminal reports when floe asks, if not nil.
 	Background color.Color
+	// Dir is the folder that it starts in, or that of whoever starts it.
+	Dir string
 }
 
 // Terminal is an outer terminal running floe.
@@ -100,7 +102,7 @@ type Terminal struct {
 // started: see StopServer.
 func Start(o Options) (*Terminal, error) {
 	cmd := exec.Command(o.Binary, o.Args...)
-	cmd.Env = o.Env
+	cmd.Env, cmd.Dir = o.Env, o.Dir
 	size := &pty.Winsize{Cols: uint16(o.Width), Rows: uint16(o.Height)}
 	f, tty, err := start(cmd, size)
 	for range 100 {

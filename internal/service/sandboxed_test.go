@@ -7,6 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -172,5 +173,49 @@ func TestAWindowIsInTheSameRunAfterAnUpgrade(t *testing.T) {
 	t.Cleanup(c.Close)
 	if got := (&inmate{t: t, h: next, pane: joined, c: c}).sees(); len(got) != 2 {
 		t.Errorf("from inside the run there are the windows %v", got)
+	}
+}
+
+// floe is never without a window. The first of a session is asked for also when no sandbox
+// is to be had: the host then shows why in place of a program, and the window is marked as in
+// none, and is tried in a sandbox again when floe opens it anew.
+func TestTheFirstWindowOpensAlsoWhereThereIsNoSandbox(t *testing.T) {
+	t.Parallel()
+	for name, sandbox := range map[string]Sandbox{"none": nil, "not installed": fakeSandbox{ready: errors.New("install fsb")}} {
+		h := startWith(t, newFakeHost(), Options{Sandbox: sandbox, StartedIn: "/started/in"})
+		h.svc.SetSandboxing(domain.SandboxingAll, false)
+		user := h.open()
+		windows := user.must(domain.ListWindows{}).Windows
+		if len(windows) != 1 {
+			t.Fatalf("with a sandbox that is %s, floe starts with %d windows", name, len(windows))
+		}
+		pane := windows[0].Pane
+		h.host.mu.Lock()
+		prog, dir := h.host.programs[pane], h.host.spawnDirs[pane]
+		h.host.mu.Unlock()
+		if !prog.Sandbox || dir != "/started/in" {
+			t.Errorf("with a sandbox that is %s, it starts in %q, in a sandbox: %v", name, dir, prog.Sandbox)
+		}
+		h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeNoSandbox, Text: "install fsb"})
+		eventually(t, func() bool { return user.must(domain.ListWindows{}).Windows[0].Mark == domain.MarkBare })
+		h.look(func(s *Service) {
+			if in := s.server.SandboxOf(pane); in.Born() || !in.Wanted() || s.confined.source(pane) != heard.Nowhere {
+				t.Errorf("with a sandbox that is %s, the window is %+v", name, in)
+			}
+		})
+	}
+}
+
+// Only a window that floe was to start in a sandbox is one that could get none.
+func TestAWindowOutsideIsNotMarkedAsOneThatGotNoSandbox(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	user := h.open()
+	pane := user.must(domain.ListWindows{}).Windows[0].Pane
+	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeNoSandbox})
+	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeTitle, Text: "later"})
+	eventually(t, func() bool { return user.must(domain.ListWindows{}).Windows[0].Label.ForUser() == "later" })
+	if w := user.must(domain.ListWindows{}).Windows[0]; w.Mark != domain.MarkNone {
+		t.Errorf("it is marked %d", w.Mark)
 	}
 }

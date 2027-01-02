@@ -12,6 +12,10 @@ const (
 	// SandboxGuest is a window in whose shell the user started a sandbox by hand. What is
 	// typed there can reach the shell once that sandbox ends.
 	SandboxGuest
+	// SandboxWithout is a window that was to be in a sandbox and could get none. It runs
+	// nothing but a shell that the user asked for there, and is tried in a sandbox again
+	// when floe opens it anew.
+	SandboxWithout
 )
 
 // Sandbox is the sandbox that a window is in. The zero value is none.
@@ -29,6 +33,9 @@ type Sandbox struct {
 // Born reports whether floe started the window's program in the sandbox.
 func (s Sandbox) Born() bool { return s.Kind == SandboxBorn }
 
+// Wanted reports whether floe is to start the window in a sandbox when it opens it again.
+func (s Sandbox) Wanted() bool { return s.Kind == SandboxBorn || s.Kind == SandboxWithout }
+
 // SandboxMark is what a window shows of its sandbox. floe draws it itself, and nothing
 // that a program prints or names can set it.
 type SandboxMark int
@@ -40,7 +47,8 @@ const (
 	MarkSandboxed
 	// MarkGuest is a window with a sandbox that was started by hand.
 	MarkGuest
-	// MarkBare is a window whose agent is in no sandbox though the user's setting asks for one.
+	// MarkBare is a window whose agent is in no sandbox though the user's setting asks for one,
+	// or one that was to be in a sandbox and is in none.
 	MarkBare
 )
 
@@ -132,7 +140,7 @@ func (s *Session) mark(w *Window) SandboxMark {
 		return MarkSandboxed
 	case w.Sandbox.Kind == SandboxGuest:
 		return MarkGuest
-	case *s.sandboxing != SandboxingOff && w.Agent.Active():
+	case w.Sandbox.Kind == SandboxWithout, *s.sandboxing != SandboxingOff && w.Agent.Active():
 		return MarkBare
 	}
 	return MarkNone

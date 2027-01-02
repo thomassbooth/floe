@@ -47,6 +47,11 @@ type Options struct {
 	// sandbox. What runs beside one that the user typed in a pane sets the clipboard only if
 	// AllowClipboard said so.
 	MakesSandbox func(args []string) bool
+	// Unboxed, when set, returns the command line of a program that says why a pane is in
+	// no sandbox, and becomes the user's shell only once the user asks it to. A pane that
+	// was to start in a sandbox and can get none runs it in place of its program, unless
+	// it was opened from inside a sandbox. Without it such a pane does not start.
+	Unboxed func(why string) []string
 }
 
 // Sandboxed is the command that starts a program in a sandbox: its absolute path and its
@@ -64,7 +69,7 @@ var ErrNoSandbox = errors.New("this floe has no way to start a sandbox")
 
 // ErrNoFolder is why a program that is to be in a sandbox does not start without a folder
 // that is there.
-var ErrNoFolder = errors.New("the folder of this window's sandbox is not there, so it was not started")
+var ErrNoFolder = errors.New("floe knows no folder for this window that is there")
 
 // Host keeps the running panes and passes on what happens in them. Its lock
 // and a pane's are never held together.
@@ -158,7 +163,14 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, pr
 		if dir == "" && like != 0 {
 			dir, _ = h.dirNow(like)
 		}
-		return h.command(id, p, dir, prog)
+		cmd, err := h.command(id, p, dir, prog)
+		if err == nil || !prog.Sandbox || prog.Join != 0 || h.opts.Unboxed == nil {
+			return cmd, err
+		}
+		// Never the program itself, which was not to run outside of a sandbox.
+		p.unbox()
+		h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeNoSandbox, Text: err.Error()})
+		return h.command(id, p, dir, domain.Program{Args: h.opts.Unboxed(err.Error()), Env: os.Environ()})
 	}, func(pid int) {
 		h.reaper.watch(pid, p.exited)
 		h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})

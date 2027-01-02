@@ -18,6 +18,9 @@ import (
 // Options configures a Service.
 type Options struct {
 	Title string
+	// StartedIn is the folder that floe was started in, for the first window of a session
+	// that was made without one.
+	StartedIn string
 	// Now is time.Now when nil; tests set it to control time.
 	Now func() time.Time
 	// After is a timer's channel when nil; tests set it alongside Now.
@@ -108,6 +111,7 @@ func New(host PaneHost, opts Options) *Service {
 	windows := newWindowService(server, host, layout, opts.Title)
 	windows.sandbox = opts.Sandbox
 	sessions := newSessionService(server, host, windows)
+	sessions.startedIn = opts.StartedIn
 	activity := newActivityService(server, layout, opts.Now, opts.After)
 	clock := &agentClock{wall: opts.Now}
 	life := newLifeService(opts.Processes, clock.Now)

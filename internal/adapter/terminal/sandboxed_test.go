@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -202,5 +203,60 @@ func TestAProgramForASandboxDoesNotStartWithoutItsFolder(t *testing.T) {
 	}
 	if asked.Load() != 0 {
 		t.Errorf("a sandbox was asked for %d times", asked.Load())
+	}
+}
+
+// floe is never without a window: one that can get no sandbox runs what says so in place of
+// its program, which never runs, and is then a pane outside of any sandbox.
+func TestAPaneThatGetsNoSandboxRunsWhatSaysSoInPlaceOfItsProgram(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	ran := filepath.Join(base, "ran")
+	refuses := func(domain.PaneID, string, domain.Program, []string) (Sandboxed, error) {
+		return Sandboxed{}, errors.New("install fsb")
+	}
+	said := func(why string) []string {
+		return []string{"/bin/sh", "-c", `printf '%s\007' "$1"; sleep 30`, "sh", "no sandbox: " + why}
+	}
+	for name, c := range map[string]struct {
+		dir  string
+		prog domain.Program
+		want string
+	}{
+		"a shell":                 {base, domain.Program{Sandbox: true}, "no sandbox: install fsb"},
+		"a program":               {base, domain.Program{Sandbox: true, Args: []string{"/usr/bin/touch", ran}}, "no sandbox: install fsb"},
+		"a folder that is gone":   {filepath.Join(base, "gone"), domain.Program{Sandbox: true}, "no sandbox: " + ErrNoFolder.Error()},
+		"one opened from inside":  {base, domain.Program{Sandbox: true, Join: 7}, ""},
+		"a program, from inside":  {base, domain.Program{Sandbox: true, Join: 7, Args: []string{"/usr/bin/touch", ran}}, ""},
+		"no folder, from inside":  {"", domain.Program{Sandbox: true, Join: 7}, ""},
+		"no folder, by the user ": {"", domain.Program{Sandbox: true}, "no sandbox: " + ErrNoFolder.Error()},
+	} {
+		h := NewHost(Options{Shell: "/bin/sh", Sandbox: refuses, Unboxed: said})
+		t.Cleanup(h.Close)
+		h.Spawn(1, domain.Size{W: 100, H: 5}, c.dir, 0, c.prog)
+		if c.want == "" {
+			select {
+			case exit := <-h.Exited():
+				if exit.Err == nil {
+					t.Errorf("%s ended without a word of why", name)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s did not end", name)
+			}
+			continue
+		}
+		kinds := noticesUntilBell(t, h)
+		if !slices.Contains(kinds, domain.NoticeNoSandbox) {
+			t.Errorf("%s: it was not told that there is no sandbox", name)
+		}
+		if view, _ := h.Text(1, domain.Place{}, domain.Place{Line: 9}, true); !strings.Contains(view, c.want) {
+			t.Errorf("%s: the pane shows %q, want %q", name, view, c.want)
+		}
+		if p, _ := h.pane(1); p.snapshot().boxed {
+			t.Errorf("%s: the pane still counts as in a sandbox", name)
+		}
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the program ran")
 	}
 }

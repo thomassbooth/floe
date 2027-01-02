@@ -402,6 +402,13 @@ func (p *pane) snapshot() paneSnapshot {
 	return paneSnapshot{pid: p.pid, own: p.ownNow(), pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir, boxed: p.boxed, root: p.root}
 }
 
+// unbox makes the pane one of a shell outside of any sandbox, before anything has started.
+func (p *pane) unbox() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.boxed, p.root, p.shell, p.args = false, "", true, nil
+}
+
 // holdsSandbox reports whether a sandbox that was started by hand runs in the pane's
 // terminal, in front or not. Which program printed something is not known, so all that is
 // printed while there is one counts as its.

@@ -44,6 +44,13 @@ func launchBoxed(t *testing.T) *boxed {
 // if it is given one.
 func launchBoxedIn(t *testing.T, was *boxed) *boxed {
 	t.Helper()
+	return launchBoxedWith(t, was, "", "")
+}
+
+// launchBoxedWith has more lines in floe.conf, and starts floe in a folder under the home:
+// "." is the home itself. It waits for no prompt if it is given either.
+func launchBoxedWith(t *testing.T, was *boxed, conf, in string) *boxed {
+	t.Helper()
 	if was != nil {
 		b := *was
 		b.term = launchWith(t, options{w: 100, h: 30, config: was.config, state: was.state, runtime: was.runtimeDir, animate: true, env: []string{"HOME=" + was.home}})
@@ -73,9 +80,15 @@ func launchBoxedIn(t *testing.T, was *boxed) *boxed {
 		t.Fatal(err)
 	}
 	b.config, b.state, b.runtimeDir = t.TempDir(), t.TempDir(), runtimeDir(t)
-	writeConfig(t, b.config, "animations off\nsandbox-program "+fsb+"\n")
-	b.term = launchWith(t, options{w: 100, h: 30, config: b.config, state: b.state, runtime: b.runtimeDir, animate: true, env: []string{"HOME=" + home}})
-	b.waitFor("$")
+	writeConfig(t, b.config, "animations off\nsandbox-program "+fsb+"\n"+conf)
+	o := options{w: 100, h: 30, config: b.config, state: b.state, runtime: b.runtimeDir, animate: true, env: []string{"HOME=" + home}}
+	if in != "" {
+		o.dir = filepath.Join(home, in)
+	}
+	b.term = launchWith(t, o)
+	if conf == "" && in == "" {
+		b.waitFor("$")
+	}
 	return b
 }
 
@@ -272,8 +285,8 @@ func TestASandboxStartedByHandDoesNotSetTheClipboard(t *testing.T) {
 }
 
 // The folder says what a sandbox lets its program write, so one whose project is gone is not
-// started in another, such as the folder that the server runs in.
-func TestASandboxedWindowWhoseProjectIsGoneDoesNotComeBack(t *testing.T) {
+// started in another, such as the folder that the server runs in. The window says so.
+func TestASandboxedWindowWhoseProjectIsGoneComesBackWithoutAProgram(t *testing.T) {
 	t.Parallel()
 	b := launchBoxed(t)
 	target := b.open()
@@ -292,12 +305,14 @@ func TestASandboxedWindowWhoseProjectIsGoneDoesNotComeBack(t *testing.T) {
 	t.Cleanup(func() { os.Remove(wrote) })
 
 	again := launchBoxedIn(t, b)
-	again.waitFor("is not there")
-	again.floe("", "run", "-t", "1:2", "echo x > "+filepath.Base(wrote))
+	again.waitFor(" ! 2 ")
+	again.shows("1:2", "No sandbox here")
+	// A line that is typed is not the user's word for a shell.
+	again.mustFloe("send-keys", "-t", "1:2", "echo x > "+filepath.Base(wrote), "enter")
 	again.runIn("1:1", `echo "ou""tside"`)
 	again.shows("1:1", "outside")
 	if _, err := os.Stat(wrote); err == nil {
-		t.Errorf("the sandbox of a project that is gone came back in %s and wrote there", here)
+		t.Errorf("the window of a project that is gone ran a line in %s", here)
 	}
 }
 
@@ -310,5 +325,45 @@ func TestAnFsbThatIsAWindowsOwnProgramDoesNotSetTheClipboard(t *testing.T) {
 	b.shows(hand, "done")
 	if got := b.copied(); got != "" {
 		t.Errorf("with sandbox-clipboard off, a program in a sandbox put %q on the clipboard", got)
+	}
+}
+
+// floe always starts and gives the user a window. With every window in a sandbox, the first
+// is in the sandbox of the folder that floe was started in.
+func TestFloeStartsWithEveryWindowInASandbox(t *testing.T) {
+	t.Parallel()
+	b := launchBoxedWith(t, nil, "sandbox all\n", "work")
+	b.waitFor(" ▣ 1 ")
+	b.runIn("1:1", `cat `+b.secret+`; echo "sec""ret=$? main=[$FLOE] in=$(basename "$(pwd)")"`)
+	if line := b.shows("1:1", "secret="); !regexp.MustCompile(`secret=[1-9] main=\[\] in=work`).MatchString(line) {
+		t.Errorf("the first window says %q", line)
+	}
+}
+
+// fsb makes no sandbox of the home folder. The window then runs nothing until the user says
+// so, and never the program that was to be in a sandbox.
+func TestAWindowThatCanGetNoSandboxSaysSoAndWaitsForTheUser(t *testing.T) {
+	t.Parallel()
+	b := launchBoxedWith(t, nil, "sandbox all\n", ".")
+	b.waitFor("No sandbox here")
+	b.waitFor("press enter here for a shell without a sandbox")
+	b.waitFor(" ! 1 ")
+	// What a script types is no word of the user's.
+	b.mustFloe("send-keys", "-t", "1:1", "touch typed", "enter")
+	ran := filepath.Join(b.home, "ran")
+	target := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.home, "--", "/usr/bin/touch", ran))
+	b.shows(target, "No sandbox here")
+	b.mustFloe("send-keys", "-t", target, "enter")
+	b.runIn(target, `echo "ma""in=[${FLOE:+set}] in=$(pwd)"`)
+	if line := b.shows(target, "main="); !strings.Contains(line, "main=[set] in="+b.home) {
+		t.Errorf("after enter the window says %q", line)
+	}
+	for _, file := range []string{ran, filepath.Join(b.home, "typed")} {
+		if _, err := os.Stat(file); err == nil {
+			t.Errorf("%s is there: something ran that the user did not ask for", file)
+		}
+	}
+	if screen := b.screen(); !strings.Contains(screen, " ! 1 ") || !strings.Contains(screen, " ! 2 ") {
+		t.Errorf("the windows do not show that they are in no sandbox:\n%s", screen)
 	}
 }

@@ -139,7 +139,7 @@ func (s *Session) save() SavedSession {
 			NameFrom:    w.NameFrom,
 			TitleFrom:   w.TitleFrom,
 			Pane:        w.Pane,
-			Sandboxed:   w.Sandbox.Born(),
+			Sandboxed:   w.Sandbox.Wanted(),
 		})
 	}
 	return saved
