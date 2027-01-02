@@ -120,7 +120,7 @@ func (s *Service) findConversation(c domain.Conversation) (res domain.Result) {
 	return res
 }
 
-func (s *Service) describeAgent(c domain.DescribeAgent) error {
+func (s *Service) describeAgent(c domain.DescribeAgent, from heard.Sandbox) error {
 	sess, ok := s.server.SessionForPane(c.Pane)
 	if !ok {
 		return errWindowGone
@@ -128,7 +128,7 @@ func (s *Service) describeAgent(c domain.DescribeAgent) error {
 	if w, _ := sess.WindowForPane(c.Pane); !w.Agent.Active() {
 		return errNoAgentHere
 	}
-	if sess.DescribeAgent(c.Pane, heard.From(s.confined.source(c.Pane), c.Text)) {
+	if sess.DescribeAgent(c.Pane, heard.From(from, c.Text)) {
 		s.markDirty(sess.ID())
 	}
 	return nil

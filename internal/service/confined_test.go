@@ -13,6 +13,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -291,6 +292,9 @@ func TestWhatASandboxSaysIsOfItsOwnWindow(t *testing.T) {
 		case first.pane:
 			if w.Agent.Kind != "claude" || w.Agent.State != domain.AgentWorking || w.Agent.About.ForUser() != "fixing a test" || w.Agent.Since.After(h.clock.Now()) {
 				t.Errorf("its window shows %+v", w.Agent)
+			}
+			if _, ok := w.Agent.About.Within(heard.Nowhere); ok {
+				t.Error("what it says of itself counts as said outside")
 			}
 		case guest.pane:
 			if w.Agent.Kind != "codex" || w.Agent.State != domain.AgentWorking {

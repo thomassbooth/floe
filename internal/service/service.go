@@ -6,9 +6,11 @@ package service
 
 import (
 	"math/rand/v2"
+	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/queue"
 )
@@ -155,6 +157,9 @@ func New(host PaneHost, opts Options) *Service {
 	jobs.questions.changed = s.markDirty
 	jobs.questions.crosses = s.confined.crosses
 	s.persist.sandboxed = func(pane domain.PaneID) bool { return s.confined.source(pane) != 0 }
+	s.confined.shows = func(pane domain.PaneID) bool {
+		return slices.ContainsFunc(life.life.In(paneWindow(pane)), func(id agent.ID) bool { return life.life.Origin(id).Sandbox != "" })
+	}
 	life.life.Bound(s.confined.most)
 	agents.source, s.promptTurns.source = s.confined.source, s.confined.source
 	jobs.sandbox, jobs.jobs.SandboxOf = s.confined.source, s.confined.home

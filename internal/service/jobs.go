@@ -172,6 +172,20 @@ func (s *jobService) aboutTask(t domain.Task) domain.Result {
 	return domain.Result{Task: &t, Jobs: []domain.Job{job}}
 }
 
+// endInside is an EndTask that came by the gate of a window. What comes by floe's own socket is
+// from outside, whatever else speaks in that window, unless floe opened it in a sandbox.
+type endInside struct{ domain.EndTask }
+
+func (s *jobService) end(c domain.EndTask, from heard.Sandbox) (domain.Task, error) {
+	delete(s.rested, c.From)
+	delete(s.gone, c.From)
+	t, err := s.jobs.Finish(c.From, c.Name, c.State, heard.From(from, c.Report), s.now())
+	if err == nil {
+		s.questions.end(c.From, t.ID)
+	}
+	return t, err
+}
+
 func (s *jobService) run(cmd domain.Command) domain.Result {
 	one := func(t domain.Task, err error) domain.Result {
 		if err != nil {
@@ -184,13 +198,9 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 	case domain.GiveTask:
 		return one(s.give(c))
 	case domain.EndTask:
-		delete(s.rested, c.From)
-		delete(s.gone, c.From)
-		t, err := s.jobs.Finish(c.From, c.Name, c.State, heard.From(s.sandbox(c.From), c.Report), s.now())
-		if err == nil {
-			s.questions.end(c.From, t.ID)
-		}
-		return one(t, err)
+		return one(s.end(c, s.jobs.SandboxOf(c.From)))
+	case endInside:
+		return one(s.end(c.EndTask, s.sandbox(c.From)))
 	case domain.ReviewTask:
 		// A finding that is refused is kept too, as one that did not count.
 		s.changed = true

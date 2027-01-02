@@ -271,7 +271,7 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			err = errAgentsFailed
 		}
 		return domain.Result{Err: err}
-	case domain.GiveTask, domain.EndTask, domain.ReviewTask, domain.DropTask, domain.DropJob, domain.PauseJob, domain.ResumeJob, domain.ListJobs:
+	case domain.GiveTask, domain.EndTask, endInside, domain.ReviewTask, domain.DropTask, domain.DropJob, domain.PauseJob, domain.ResumeJob, domain.ListJobs:
 		var res domain.Result
 		if s.agentWork("changing a job or a task", func() { res = s.jobs.run(cmd) }) {
 			return domain.Result{Err: errAgentsFailed}
@@ -362,7 +362,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		s.steps.follow(client)
 		return nil
 	case domain.DescribeAgent:
-		return s.describeAgent(c)
+		return s.describeAgent(c, s.confined.home(c.Pane))
 	case domain.FocusAgent:
 		return s.focusAgent(client)
 	case domain.ShowWindow:

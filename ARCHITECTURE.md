@@ -361,13 +361,16 @@ The way of a request:
   same sandbox, `Or` puts a neutral reference in its place for everyone else, `ForUser` takes out what a
   terminal could act on, for the user's screen and commands, and `ForFile` is for floe's own files, which
   keep the sandbox too. fmt and JSON take anything, so what they get of it says only that it is from a sandbox. After a
-  restart nobody is in the same sandbox any more. So news of a task that floe types into an agent outside
-  has the number of a window for its name, and says that there is a report without quoting it, and so do receipts.
-  `service` marks what it puts in the domain by `confinedService.source`. `agent`, `lifecycle` and
+  restart nobody is in the same sandbox any more. So what floe types of a task into an agent outside
+  has the number of a window for a name that is from a sandbox, and says that there is a report from one without
+  quoting it, and so do receipts. Any other window goes by its name.
+  `service` marks what it puts in the domain by `confinedService.source`, but a report or a description that came by
+  floe's own socket is from outside, whatever else speaks in that window. `agent`, `lifecycle` and
   `observed` have plain strings, as they only keep apart what each sandbox says.
 - **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
   requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
-  so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
+  so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut. None of
+  these limits holds for an agent outside.
 - **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
   sandbox of a group. Without one, windows cannot be opened from inside.
 

@@ -42,6 +42,9 @@ type confinedService struct {
 	// spoke are the panes of which somebody in a sandbox said what their agent does, since
 	// their shell was last at its prompt.
 	spoke map[domain.PaneID]bool
+	// shows reports whether an agent in a pane is known to be in a sandbox. One that was put in
+	// the background is there still once its shell is at its prompt.
+	shows func(domain.PaneID) bool
 	// waiting are signalled once windows or agents change.
 	waiting map[chan struct{}]bool
 }
@@ -52,6 +55,7 @@ type birth struct{ by, group domain.PaneID }
 func newConfinedService(server *domain.Server, jobs *domain.Jobs) *confinedService {
 	return &confinedService{
 		server: server, jobs: jobs, born: make(map[domain.PaneID]birth),
+		shows: func(domain.PaneID) bool { return false },
 		spoke: make(map[domain.PaneID]bool), waiting: make(map[chan struct{}]bool),
 	}
 }
@@ -150,7 +154,7 @@ func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {
 // source is the sandbox that what the agent in a pane says may come from, by the pane where
 // it began, or 0 for none.
 func (s *confinedService) source(pane domain.PaneID) heard.Sandbox {
-	if _, born := s.born[pane]; born || s.spoke[pane] {
+	if _, born := s.born[pane]; born || s.spoke[pane] || s.shows(pane) {
 		return heard.Sandbox(s.group(pane))
 	}
 	return heard.Nowhere
@@ -166,6 +170,8 @@ func (s *confinedService) speaks(pane domain.PaneID) {
 func (s *confinedService) titled(pane domain.PaneID) {
 	if sess, ok := s.server.SessionForPane(pane); ok {
 		sess.TitleHeard(pane, s.source(pane))
+		w, _ := s.server.WindowOfPane(pane)
+		s.jobs.NameHeard(pane, w.Label.From())
 	}
 }
 

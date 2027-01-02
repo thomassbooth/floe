@@ -129,7 +129,7 @@ func (s *Service) observeConfined(c *Confined, cmd domain.ObserveAgent) (domain.
 
 func (c *Confined) describe(r gate.Describe) Step {
 	return done(c, func(s *Service) error {
-		return s.describeAgent(domain.DescribeAgent{Pane: c.pane, Text: r.Text})
+		return s.describeAgent(domain.DescribeAgent{Pane: c.pane, Text: r.Text}, s.confined.source(c.pane))
 	})
 }
 
@@ -448,7 +448,7 @@ func (c *Confined) endTask(r gate.EndTask) Step {
 		if r.Stuck {
 			state = domain.TaskStuck
 		}
-		return domain.EndTask{From: c.pane, Name: r.Task, State: state, Report: r.Report}, nil
+		return endInside{domain.EndTask{From: c.pane, Name: r.Task, State: state, Report: r.Report}}, nil
 	}, c.taskReply)
 }
 

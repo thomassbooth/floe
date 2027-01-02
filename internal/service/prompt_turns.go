@@ -34,6 +34,9 @@ type followedPrompt struct {
 	client domain.ClientID
 	pane   domain.PaneID
 	agent  agent.ID
+	// from is the sandbox that the agent was last known in, which is forgotten of its window
+	// once it has exited.
+	from heard.Sandbox
 	// told is what the client was last told.
 	told domain.PromptFollowed
 }
@@ -62,7 +65,7 @@ func (s *promptTurnService) log(lead agent.ID) *promptLog {
 }
 
 func (s *promptTurnService) follow(client domain.ClientID, pane domain.PaneID, lead agent.ID, p *typedPrompt) {
-	s.prompts = append(s.prompts, &followedPrompt{typedPrompt: p, client: client, pane: pane, agent: lead, told: domain.PromptFollowed{Pane: pane}})
+	s.prompts = append(s.prompts, &followedPrompt{typedPrompt: p, client: client, pane: pane, agent: lead, from: s.source(pane), told: domain.PromptFollowed{Pane: pane}})
 }
 
 func (s *promptTurnService) take(happened []lifecycle.Happening) {
@@ -104,7 +107,10 @@ func (s *promptTurnService) refresh() {
 		if !out.at.IsZero() {
 			s.wake(out.at)
 		}
-		next := out.told(p.pane, s.source(p.pane), w.Agent)
+		if from := s.source(p.pane); from != heard.Nowhere {
+			p.from = from
+		}
+		next := out.told(p.pane, p.from, w.Agent)
 		if next.Started != p.told.Started || next.Over {
 			p.told = next
 			s.clients.send(p.client, next)
