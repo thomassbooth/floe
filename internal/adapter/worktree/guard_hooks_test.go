@@ -48,12 +48,12 @@ func TestNoHookThatTheConfigNamesRunsForASandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	quiet("the control")
-	made, err := EnsureGuarded(dir, "side")
+	made, err := EnsureGuarded(plainly, dir, "side")
 	if err != nil {
 		t.Fatal(err)
 	}
 	quiet("making a worktree")
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeScratch, Dir: dir, Repo: dir, Sandbox: true})
 	if got := take(t, g); got.Err != "" {
@@ -63,7 +63,7 @@ func TestNoHookThatTheConfigNamesRunsForASandbox(t *testing.T) {
 	g.Start(domain.TreeRequest{ID: 2, Kind: domain.TreeHead, Dir: dir, Repo: dir, Sandbox: true})
 	take(t, g)
 	quiet("asking for the commit")
-	if err := UndoGuarded(dir, "side", made); err != nil {
+	if err := UndoGuarded(plainly, dir, "side", made); err != nil {
 		t.Fatal(err)
 	}
 	quiet("undoing a worktree")

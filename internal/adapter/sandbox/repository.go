@@ -1,0 +1,116 @@
+package sandbox
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Repository is what fsb says of a folder as a checkout of a repository. floe makes
+// worktrees, branches and checkouts for a sandbox by this and by nothing that it finds in
+// the folder itself: what is there can be a sandbox's work, and leads git wherever it says.
+type Repository struct {
+	// Root is the folder, which is the root that fsb works in.
+	Root string
+	// Common is the repository's folder of git's, and GitDir the one of this checkout, which
+	// is another for a worktree.
+	Common, GitDir string
+}
+
+const whatToDo = "Apply the job at the root of its project, or leave out worktree and review"
+
+// RepositoryOf asks the fsb that program names, or else the one on PATH, whether dir is the
+// root of a project that is a repository of its own, and which folder of git's that has.
+// fsb's --dry-run has no line that says so. It does name what a run may write, and that is
+// the project's .git only where fsb has found it to be a repository that leads nowhere else.
+// So this goes by the lines root, project, home and write, and refuses all that does not fit:
+// a folder below the root, one that fsb takes for a plain folder, and a repository that lies
+// in another project, where a sandbox can have made it.
+func RepositoryOf(program, dir string) (Repository, error) {
+	fsb, err := locate(program)
+	if err != nil {
+		return Repository{}, err
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return Repository{}, err
+	}
+	refuse := func(why string) (Repository, error) {
+		return Repository{}, fmt.Errorf("%s gets no worktree and no reviewer's checkout in a sandbox, as %s. %s", dir, why, whatToDo)
+	}
+	l, err := layoutOf(fsb, real)
+	if err != nil {
+		return Repository{}, fmt.Errorf("%s did not say which project %s is: %w", Name, dir, err)
+	}
+	if l.root != real {
+		return refuse(fmt.Sprintf("%s works at %s for it, which is the root of its project", Name, l.root))
+	}
+	r := Repository{Root: l.root, Common: filepath.Join(l.main, ".git")}
+	if !slices.Contains(l.writes, r.Common) {
+		return refuse(fmt.Sprintf("%s takes it for a plain folder, not for a repository of its own", Name))
+	}
+	r.GitDir = r.Common
+	if l.main != l.root {
+		// A worktree: fsb lets it write the one folder that the repository keeps for it.
+		var own []string
+		for _, w := range l.writes {
+			if filepath.Dir(w) == filepath.Join(r.Common, "worktrees") {
+				own = append(own, w)
+			}
+		}
+		if len(own) != 1 {
+			return refuse(fmt.Sprintf("%s does not name the one folder that the repository in %s keeps for it", Name, l.main))
+		}
+		r.GitDir = own[0]
+	}
+	// A repository in a folder of another project can be the work of a sandbox there.
+	for above := filepath.Dir(l.main); ; {
+		o, err := layoutOf(fsb, above)
+		next := filepath.Dir(above)
+		if err == nil && inFolder(o.root, l.main) {
+			if _, ran := os.Stat(o.home); ran == nil || slices.Contains(o.writes, filepath.Join(o.main, ".git")) {
+				return refuse(fmt.Sprintf("it lies in the project %s, in which a sandbox can have made it", o.root))
+			}
+			next = filepath.Dir(o.root)
+		}
+		if next == above {
+			break
+		}
+		above = next
+	}
+	return r, nil
+}
+
+// layout is what fsb says of a folder beyond its project: the folder that has the home, and
+// what a run there may write.
+type layout struct {
+	project
+	main   string
+	writes []string
+}
+
+func layoutOf(fsb, dir string) (layout, error) {
+	out, err := ask(fsb, dir, nil, "--dry-run")
+	if err != nil {
+		return layout{}, err
+	}
+	l := layout{project: parseDryRun(out)}
+	for line := range strings.SplitSeq(out, "\n") {
+		kind, value, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		switch value = unescape(strings.TrimLeft(value, " ")); kind {
+		case "project":
+			l.main = value
+		case "write":
+			l.writes = append(l.writes, value)
+		}
+	}
+	if l.home == "" || l.root == "" || l.main == "" {
+		return layout{}, fmt.Errorf("%s did not say which project %s is", Name, dir)
+	}
+	return l, nil
+}

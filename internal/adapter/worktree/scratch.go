@@ -30,6 +30,8 @@ type scratches struct {
 	// trees are the checkouts that are worktrees of a repository, with the folder that
 	// they were made from, so that git there forgets them once they are removed.
 	trees *sync.Map
+	// ask is how git gets to a repository for a sandbox.
+	ask Ask
 }
 
 func newScratches(root string) scratches {
@@ -117,7 +119,7 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 		if err := empty(dir); err != nil {
 			return fail(err)
 		}
-		_, _ = (trees{guarded: true}).git(r.Dir, "worktree", "prune")
+		_, _ = (trees{ctx: ctx}).git(r.Dir, "worktree", "prune")
 	} else if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fail(err)
 	}
@@ -216,7 +218,7 @@ func (s scratches) discard(r domain.TreeRequest) domain.TreeResult {
 func (s scratches) remove(dir string) error {
 	err := removeAll(dir)
 	if from, ok := s.trees.LoadAndDelete(dir); ok && err == nil {
-		_, _ = (trees{guarded: true}).git(from.(string), "worktree", "prune")
+		_, _ = (trees{ctx: forSandbox(context.Background(), s.ask)}).git(from.(string), "worktree", "prune")
 	} else if ok {
 		s.trees.Store(dir, from)
 	}

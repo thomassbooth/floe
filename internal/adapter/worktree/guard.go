@@ -113,16 +113,75 @@ func tryGit(settings []setting, variable string) error {
 	return nil
 }
 
+// Held is what the program that makes sandboxes says of a folder as a checkout of a
+// repository: that the folder is the root it works at, and which folders of git's belong to
+// it. For a sandbox floe runs and writes git by these alone and never looks for a .git
+// itself: a .git file, a link or a commondir in a folder can be a sandbox's work, and lead
+// to a repository of the user's that the sandbox was never let into.
+type Held struct {
+	// Root is the folder. Common is the repository's folder of git's, and GitDir that of
+	// this checkout, which is another one for a worktree.
+	Root, Common, GitDir string
+}
+
+// Ask says what holds of a folder, or why floe is to make and ask nothing of git there for
+// a sandbox, in words for the user.
+type Ask func(dir string) (Held, error)
+
+// asker is Ask for one request, which asks once about each folder.
+type asker struct {
+	ask   Ask
+	mu    sync.Mutex
+	known map[string]Held
+}
+
 type inSandboxKey struct{}
 
-// forSandbox returns a context for git on folders that a sandbox can write: it takes no
-// folder for a repository by what it holds, and makes no files of objects, merges and
-// compares nothing there, which it does in a repository of floe's own. See own.
-func forSandbox(ctx context.Context) context.Context {
-	return context.WithValue(ctx, inSandboxKey{}, true)
+// forSandbox returns a context for git on folders that a sandbox can write: which
+// repository a folder is of is asked, see held, and git makes no files of objects, merges
+// and compares nothing there, which it does in a repository of floe's own, see own.
+func forSandbox(ctx context.Context, ask Ask) context.Context {
+	return context.WithValue(ctx, inSandboxKey{}, &asker{ask: ask, known: make(map[string]Held)})
 }
 
 func sandboxed(ctx context.Context) bool { return ctx.Value(inSandboxKey{}) != nil }
+
+// held is the one way to a repository for a sandbox: all that floe runs or writes of git
+// there gets the folders from here. heldNow asks again, for what is about to be written.
+func held(ctx context.Context, dir string) (Held, error) {
+	a, _ := ctx.Value(inSandboxKey{}).(*asker)
+	if a == nil || a.ask == nil {
+		return Held{}, errors.New("floe has no program for sandboxes to ask which repository " + dir + " is of, so it runs no git there for one")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if h, ok := a.known[dir]; ok {
+		return h, nil
+	}
+	h, err := a.ask(dir)
+	if err != nil {
+		return Held{}, err
+	}
+	if h.Root == "" || filepath.Base(h.Common) != ".git" || h.GitDir != h.Common && filepath.Dir(h.GitDir) != filepath.Join(h.Common, "worktrees") {
+		return Held{}, fmt.Errorf("floe cannot tell which repository %s is of, so it runs no git there for a sandbox", dir)
+	}
+	a.known[dir] = h
+	return h, nil
+}
+
+func heldNow(ctx context.Context, dir string) (Held, error) {
+	if a, _ := ctx.Value(inSandboxKey{}).(*asker); a != nil {
+		a.mu.Lock()
+		delete(a.known, dir)
+		a.mu.Unlock()
+	}
+	return held(ctx, dir)
+}
+
+// env has git go by what is held, and by no .git that it would find.
+func (h Held) env() []string {
+	return []string{"GIT_DIR=" + h.GitDir, "GIT_COMMON_DIR=" + h.Common, "GIT_WORK_TREE=" + h.Root}
+}
 
 // own is a repository of floe's, empty but for the objects of another that it reads. A git
 // that writes files out, merges or compares them runs the programs that its config names

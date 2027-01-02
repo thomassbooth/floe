@@ -19,7 +19,7 @@ func TestAWorktreeForASandboxIsOneThatGitKnows(t *testing.T) {
 				t.Fatal(err)
 			}
 			base = commit(t, dir, "a link")
-			made, err := EnsureGuarded(dir, branch)
+			made, err := EnsureGuarded(plainly, dir, branch)
 			if err != nil || !made.Created || !made.NewBranch || made.Path != Dir(dir, branch) {
 				t.Fatalf("made %+v, %v", made, err)
 			}
@@ -39,17 +39,17 @@ func TestAWorktreeForASandboxIsOneThatGitKnows(t *testing.T) {
 			}
 			run(t, dir, "fsck", "--strict", "--no-dangling")
 			// Asked again, it is the one that is there, and a second one has a folder of its own.
-			if again, err := EnsureGuarded(dir, branch); err != nil || again.Created || again.Path != made.Path {
+			if again, err := EnsureGuarded(plainly, dir, branch); err != nil || again.Created || again.Path != made.Path {
 				t.Errorf("asked again: %+v, %v", again, err)
 			}
-			if other, err := EnsureGuarded(dir, branch+"-2"); err != nil || !other.Created {
+			if other, err := EnsureGuarded(plainly, dir, branch+"-2"); err != nil || !other.Created {
 				t.Errorf("a second one: %+v, %v", other, err)
 			}
 			// Its folder lost, git still lists it, and floe makes it again at the branch.
 			if err := os.RemoveAll(made.Path); err != nil {
 				t.Fatal(err)
 			}
-			back, err := EnsureGuarded(dir, branch)
+			back, err := EnsureGuarded(plainly, dir, branch)
 			if err != nil || !back.Created || back.NewBranch || back.Path != made.Path {
 				t.Fatalf("made again: %+v, %v", back, err)
 			}
@@ -72,7 +72,7 @@ func TestABranchForASandboxIsRefusedWhereItCannotBeAFile(t *testing.T) {
 	run(t, dir, "branch", "deep/held")
 	run(t, dir, "pack-refs", "--all")
 	for _, branch := range []string{"held/more", "deep"} {
-		made, err := EnsureGuarded(dir, branch)
+		made, err := EnsureGuarded(plainly, dir, branch)
 		if err == nil || made.Created {
 			t.Errorf("%s was made beside a branch that is in its way: %+v", branch, made)
 		}
@@ -88,7 +88,7 @@ func TestABranchForASandboxIsRefusedWhereItCannotBeAFile(t *testing.T) {
 	tables := filepath.Join(t.TempDir(), "tables")
 	run(t, filepath.Dir(tables), "init", "-q", "-b", "main", "--ref-format=reftable", tables)
 	run(t, tables, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first")
-	if made, err := EnsureGuarded(tables, "side"); err == nil || !strings.Contains(err.Error(), "reftable") {
+	if made, err := EnsureGuarded(plainly, tables, "side"); err == nil || !strings.Contains(err.Error(), "reftable") {
 		t.Errorf("in a repository without files for its branches: %+v, %v", made, err)
 	}
 	if out := run(t, tables, "branch", "--list", "side"); out != "" {
@@ -113,12 +113,12 @@ func TestABranchThatFloeMadeForASandboxGoesWhenItIsUndone(t *testing.T) {
 			return "commits"
 		},
 	} {
-		made, err := EnsureGuarded(dir, branch)
+		made, err := EnsureGuarded(plainly, dir, branch)
 		if err != nil {
 			t.Fatal(err)
 		}
 		stays := then(made.Path)
-		err = UndoGuarded(dir, branch, made)
+		err = UndoGuarded(plainly, dir, branch, made)
 		if stays == "" && err != nil || stays != "" && (err == nil || !strings.Contains(err.Error(), stays)) {
 			t.Errorf("%s: %v", branch, err)
 		}

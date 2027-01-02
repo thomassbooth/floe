@@ -66,14 +66,14 @@ var configSources = map[string]func(t *testing.T, dir, tree, text string){
 // the same done as the user's own git does it, which is what shows that a case could fail.
 var gitOps = map[string]func(t *testing.T, s conflictTrial) (guarded error, control func()){
 	"a worktree": func(t *testing.T, s conflictTrial) (error, func()) {
-		made, err := EnsureGuarded(s.dir, "side")
+		made, err := EnsureGuarded(plainly, s.dir, "side")
 		if err == nil {
 			err = holds(made.Path)
 		}
 		return err, func() { _, _ = Ensure(s.dir, "side2") }
 	},
 	"a reviewer's checkout": func(t *testing.T, s conflictTrial) (error, func()) {
-		g := NewGit(t.TempDir())
+		g := NewGit(t.TempDir(), plainly)
 		t.Cleanup(g.Close)
 		g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeScratch, Dir: s.tree, Repo: s.dir, Since: s.base, Sandbox: true})
 		got := take(t, g)
@@ -88,7 +88,7 @@ var gitOps = map[string]func(t *testing.T, s conflictTrial) (guarded error, cont
 		}
 	},
 	"a merge": func(t *testing.T, s conflictTrial) (error, func()) {
-		g := NewGit(t.TempDir())
+		g := NewGit(t.TempDir(), plainly)
 		t.Cleanup(g.Close)
 		ask := domain.TreeRequest{ID: 1, Kind: domain.TreeChanges, Dir: s.tree, Repo: s.dir, Commit: s.base, Merged: []string{s.one, s.two}, Sandbox: true}
 		g.Start(ask)
@@ -246,7 +246,7 @@ func TestAReviewersCheckoutForASandboxIsWrittenByNoFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	tip := commit(t, s.tree, "a link")
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeScratch, Dir: s.tree, Repo: s.dir, Since: s.base, Sandbox: true})
 	first := take(t, g)
@@ -281,12 +281,12 @@ func TestAWorktreeForASandboxIsUndoneThroughNoFilter(t *testing.T) {
 	s := newConflictTrial(t, "a=b")
 	mark := filepath.Join(t.TempDir(), "ran")
 	appendTo(t, filepath.Join(s.dir, ".git", "config"), "[filter \"a=b\"]\n\tclean = touch '"+mark+"'; cat\n")
-	made, err := EnsureGuarded(s.dir, "side")
+	made, err := EnsureGuarded(plainly, s.dir, "side")
 	if err != nil || !made.Created || !made.NewBranch {
 		t.Fatalf("made %+v, %v", made, err)
 	}
 	write(t, made.Path, "notes.txt", "not committed\n")
-	if err := UndoGuarded(s.dir, "side", made); err == nil || !strings.Contains(err.Error(), "not committed") {
+	if err := UndoGuarded(plainly, s.dir, "side", made); err == nil || !strings.Contains(err.Error(), "not committed") {
 		t.Errorf("with work that is not committed: %v", err)
 	}
 	if err := holds(made.Path); err != nil {
@@ -295,7 +295,7 @@ func TestAWorktreeForASandboxIsUndoneThroughNoFilter(t *testing.T) {
 	if err := os.Remove(filepath.Join(made.Path, "notes.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if err := UndoGuarded(s.dir, "side", made); err != nil {
+	if err := UndoGuarded(plainly, s.dir, "side", made); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(made.Path); err == nil {

@@ -58,7 +58,11 @@ func at(ctx context.Context, dir, repo string) (checkout, error) {
 		return checkout{}, err
 	}
 	c := checkout{root: root}
-	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
+	if sandboxed(ctx) {
+		if _, err := held(ctx, root); err != nil {
+			return c, err
+		}
+	} else if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
 		return c, fmt.Errorf("%s is not the root of a git checkout: it holds no .git", dir)
 	}
 	if repo == "" {
@@ -109,8 +113,13 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 		if err := runsNothing(args); err != nil {
 			return "", err
 		}
+		h, err := held(ctx, c.root)
+		if err != nil {
+			return "", err
+		}
 		// These go last and so count.
 		cmd.Env = append(cmd.Env, counted(append(slices.Clone(pinnedSettings), sealed)...)...)
+		cmd.Env = append(cmd.Env, h.env()...)
 	}
 	cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+c.root, "GIT_CEILING_DIRECTORIES="+filepath.Dir(c.root))
 	cmd.Env = append(cmd.Env, c.store...)

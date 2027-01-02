@@ -31,7 +31,7 @@ func TestARepositoryThatTheSandboxLaidOpenInItsProjectGetsNoWorktree(t *testing.
 	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	made, err := EnsureGuarded(dir, "side")
+	made, err := EnsureGuarded(plainly, dir, "side")
 	if _, ran := os.Stat(mark); ran == nil {
 		t.Errorf("git ran a filter that someone in the sandbox names, for a worktree in %q (%v)", made.Path, err)
 	}
@@ -78,10 +78,10 @@ func TestGitForASandboxFetchesNothingThatIsMissing(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EnsureGuarded(dir, "side"); err == nil {
+	if _, err := EnsureGuarded(plainly, dir, "side"); err == nil {
 		t.Error("a worktree was made of a commit whose files are missing")
 	}
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeScratch, Dir: dir, Repo: dir, Sandbox: true})
 	take(t, g)
@@ -109,7 +109,7 @@ func TestAReviewersCheckoutInASandboxFetchesNothingThatIsMissing(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
 		t.Fatal(err)
 	}
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeScratch, Dir: dir, Repo: dir, Since: base, Sandbox: true})
 	if got := take(t, g); got.Err == "" {
@@ -143,10 +143,10 @@ func TestWithAGitThatIsTooOldNoneIsRunForASandbox(t *testing.T) {
 	was := fit
 	fit = func() error { return errors.New("git is too old: install a later one") }
 	defer func() { fit = was }()
-	if _, err := EnsureGuarded(dir, "side"); err == nil || !strings.Contains(err.Error(), "too old") {
+	if _, err := EnsureGuarded(plainly, dir, "side"); err == nil || !strings.Contains(err.Error(), "too old") {
 		t.Errorf("a worktree for a sandbox: %v", err)
 	}
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	for i, kind := range []domain.TreeRequestKind{domain.TreeHead, domain.TreeScratch, domain.TreeMake} {
 		g.Start(domain.TreeRequest{ID: domain.CheckID(i + 1), Kind: kind, Dir: dir, Repo: dir, Branch: "other", Sandbox: true})

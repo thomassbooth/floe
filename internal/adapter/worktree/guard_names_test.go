@@ -34,7 +34,7 @@ func TestNoFilterRunsForASandboxHoweverTheConfigNamesIt(t *testing.T) {
 			} else {
 				appendTo(t, config, text)
 			}
-			made, err := EnsureGuarded(dir, "side")
+			made, err := EnsureGuarded(plainly, dir, "side")
 			if ran(mark) {
 				t.Errorf("the filter ran outside for the worktree %s (%v)", made.Path, err)
 			}

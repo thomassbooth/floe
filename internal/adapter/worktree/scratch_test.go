@@ -36,7 +36,7 @@ func TestAScratchCheckoutHasTheCommitAndCannotChangeTheWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := NewGit(root)
+	g := NewGit(root, plainly)
 	defer g.Close()
 
 	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base})
@@ -124,7 +124,7 @@ func TestAScratchCheckoutIsOfTheCommitWhateverElseIsInTheWorktree(t *testing.T) 
 	t.Parallel()
 	dir, base := project(t)
 	root := t.TempDir()
-	g := NewGit(root)
+	g := NewGit(root, plainly)
 	defer g.Close()
 	// floe is told what is in no commit, apart from what differs from where the work began.
 	write(t, dir, "docs/new.md", "new\n")
@@ -214,7 +214,7 @@ func TestWhatAnEarlierRunLeftIsRemoved(t *testing.T) {
 func TestAnInterruptedCheckoutIsMadeAgain(t *testing.T) {
 	t.Parallel()
 	dir, base := project(t)
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	for range 5 {
 		g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir})
@@ -242,7 +242,7 @@ func TestAScratchCheckoutForASandboxIsAWorktreeOfItsRepository(t *testing.T) {
 	write(t, dir, "api/export.go", "package api // csv\n")
 	head := commit(t, dir, "the work")
 	run(t, dir, "config", "core.hooksPath", hooked(t))
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 
 	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true})
@@ -277,7 +277,7 @@ func TestAScratchCheckoutForASandboxIsAWorktreeOfItsRepository(t *testing.T) {
 func TestFloeMakesAndRemovesTheWorktreeOfATask(t *testing.T) {
 	t.Parallel()
 	dir, _ := project(t)
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeMake, Dir: dir, Branch: "side"})
 	made := take(t, g)
@@ -320,7 +320,7 @@ func TestAReviewerIsToldOfARepositoryInsideThatACommitMoved(t *testing.T) {
 	run(t, dir, "update-index", "--cacheinfo", "160000,"+base+",lib")
 	commit(t, dir, "the work")
 	for name, sandbox := range map[string]bool{"outside": false, "for a sandbox": true} {
-		g := NewGit(t.TempDir())
+		g := NewGit(t.TempDir(), plainly)
 		g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: sandbox})
 		if got := take(t, g); got.Err != "" || !slices.Equal(got.Changed, []string{"api/export.go", "lib"}) {
 			t.Errorf("%s: got %+v", name, got)
@@ -337,7 +337,7 @@ func TestACheckoutForASandboxIsMadeAnewWhereItIs(t *testing.T) {
 	dir, base := project(t)
 	write(t, dir, "out.txt", "bug\n")
 	first := commit(t, dir, "the work")
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true})
 	scratch := take(t, g).Scratch
@@ -402,7 +402,7 @@ func TestCheckoutsAreNamedWithoutLinks(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(real, "state"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	g := NewGit(filepath.Join(link, "floe", "reviews"))
+	g := NewGit(filepath.Join(link, "floe", "reviews"), plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base})
 	got := take(t, g)

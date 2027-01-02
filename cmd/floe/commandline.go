@@ -12,6 +12,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/sandbox"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
+	"github.com/thomassbooth/floe/internal/adapter/worktree"
 )
 
 // commandLine connects floe's commands to the server and the settings.
@@ -48,6 +49,18 @@ func sandboxHome(dir string) (string, bool) {
 		program = conf.SandboxProgram
 	}
 	return sandbox.Home(program, dir)
+}
+
+// repositoryOf is what the user's fsb says of a folder as a checkout of a repository, which
+// is all that floe's git for a sandbox goes by.
+func repositoryOf(dir string) (worktree.Held, error) {
+	program := ""
+	if path, err := settings.ConfigPath(); err == nil {
+		conf, _ := settings.ReadConfig(path)
+		program = conf.SandboxProgram
+	}
+	r, err := sandbox.RepositoryOf(program, dir)
+	return worktree.Held{Root: r.Root, Common: r.Common, GitDir: r.GitDir}, err
 }
 
 // serverWent also takes in how a connection breaks before the server has greeted.

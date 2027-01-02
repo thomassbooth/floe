@@ -350,9 +350,9 @@ func openServerLog(path string) (*os.File, error) {
 func newTrees() *worktree.Git {
 	path, err := store.DefaultPath()
 	if err != nil {
-		return worktree.NewGit("")
+		return worktree.NewGit("", repositoryOf)
 	}
-	return worktree.NewGit(store.ScratchDir(path))
+	return worktree.NewGit(store.ScratchDir(path), repositoryOf)
 }
 
 // newChecks returns what runs the checks of tasks and jobs.

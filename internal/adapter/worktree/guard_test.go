@@ -98,7 +98,7 @@ func TestNoGitThatFloeRunsGoesIntoARepositoryInside(t *testing.T) {
 	ctx := context.Background()
 	runners := map[string]func(dir string, args ...string) (string, error){
 		"for a worktree":           trees{}.git,
-		"for a sandbox's worktree": trees{guarded: true}.git,
+		"for a sandbox's worktree": trees{ctx: forSandbox(context.Background(), plainly)}.git,
 		"for what a task changed": func(dir string, args ...string) (string, error) {
 			return checkout{root: dir}.git(ctx, "", nil, args...)
 		},
@@ -128,7 +128,8 @@ func TestFindingAndMakingAWorktreeRunsNothingOfARepositoryInside(t *testing.T) {
 			t.Parallel()
 			make, undo := Ensure, Undo
 			if guarded {
-				make, undo = EnsureGuarded, UndoGuarded
+				make = func(from, branch string) (Result, error) { return EnsureGuarded(plainly, from, branch) }
+				undo = func(from, branch string, made Result) error { return UndoGuarded(plainly, from, branch, made) }
 			}
 			dir, _ := project(t)
 			in := trapped(t, dir)
@@ -189,15 +190,15 @@ func TestFindingAndMakingAWorktreeRunsNothingOfARepositoryInside(t *testing.T) {
 func TestRemovingAWorktreeRunsNothingOfARepositoryInsideIt(t *testing.T) {
 	t.Parallel()
 	dir, _ := project(t)
-	made, err := EnsureGuarded(dir, "feature")
+	made, err := EnsureGuarded(plainly, dir, "feature")
 	if err != nil {
 		t.Fatal(err)
 	}
 	in := trapped(t, made.Path)
 	// Git refuses to remove a worktree with a repository inside, which is all the same here.
-	_ = UndoGuarded(dir, "feature", made)
+	_ = UndoGuarded(plainly, dir, "feature", made)
 	in.quiet(t, "removing a worktree")
-	if _, err := EnsureGuarded(dir, "feature"); err != nil {
+	if _, err := EnsureGuarded(plainly, dir, "feature"); err != nil {
 		t.Fatal(err)
 	}
 	in.quiet(t, "finding a worktree")
@@ -212,7 +213,7 @@ func TestAWorktreeForASandboxRunsNoHookOfItsRepository(t *testing.T) {
 			run(t, dir, "config", "core.hooksPath", hooked(t))
 			make := Ensure
 			if guarded {
-				make = EnsureGuarded
+				make = func(from, branch string) (Result, error) { return EnsureGuarded(plainly, from, branch) }
 			}
 			made, err := make(dir, "feature")
 			if err != nil {
@@ -230,27 +231,27 @@ func TestAWorktreeForASandboxRunsNoHookOfItsRepository(t *testing.T) {
 func TestAWorktreeForASandboxIsOnlyWhereFloePutsThem(t *testing.T) {
 	t.Parallel()
 	dir, _ := project(t)
-	if _, err := EnsureGuarded(filepath.Join(dir, "api"), "feature"); err == nil || !strings.Contains(err.Error(), "not the root") {
+	if _, err := EnsureGuarded(plainly, filepath.Join(dir, "api"), "feature"); err == nil || !strings.Contains(err.Error(), "not the root") {
 		t.Errorf("a folder inside a checkout: %v", err)
 	}
 	// The list of worktrees is in the repository, which the sandbox writes.
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
 	run(t, dir, "worktree", "add", "-q", "-b", "away", elsewhere)
-	if got, err := EnsureGuarded(dir, "away"); err == nil || !strings.Contains(err.Error(), "not where floe keeps") {
+	if got, err := EnsureGuarded(plainly, dir, "away"); err == nil || !strings.Contains(err.Error(), "not where floe keeps") {
 		t.Errorf("got %+v, %v", got, err)
 	}
 	if got, err := Ensure(dir, "away"); err != nil || got.Path == "" {
 		t.Errorf("the user's own: %+v, %v", got, err)
 	}
 	// The repository's own branch is its main worktree, and one that floe made is found.
-	if got, err := EnsureGuarded(dir, "main"); err != nil || got.Path != dir {
+	if got, err := EnsureGuarded(plainly, dir, "main"); err != nil || got.Path != dir {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	made, err := EnsureGuarded(dir, "feature")
+	made, err := EnsureGuarded(plainly, dir, "feature")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := EnsureGuarded(made.Path, "feature"); err != nil || got.Path != made.Path || got.Created {
+	if got, err := EnsureGuarded(plainly, made.Path, "feature"); err != nil || got.Path != made.Path || got.Created {
 		t.Errorf("from the worktree: %+v, %v", got, err)
 	}
 }
@@ -269,7 +270,7 @@ func TestWhatFloeAsksOfATasksWorktreeRunsNothingOfARepositoryInside(t *testing.T
 	in.forget(t)
 	write(t, dir, "notes.txt", "loose\n")
 
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	ask := func(what string, r domain.TreeRequest) domain.TreeResult {
 		t.Helper()

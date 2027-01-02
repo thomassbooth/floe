@@ -8,6 +8,7 @@ package worktree
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,25 +45,31 @@ func Ensure(from, branch string) (Result, error) { return trees{}.ensure(from, b
 //
 // Git runs none of the programs that the repository's config names, such as a filter, so
 // files that one would have changed are checked out as git holds them.
-func EnsureGuarded(from, branch string) (Result, error) {
-	return trees{guarded: true}.ensure(from, branch)
+func EnsureGuarded(ask Ask, from, branch string) (Result, error) {
+	return trees{ctx: forSandbox(context.Background(), ask)}.ensure(from, branch)
 }
 
 // trees says how git is run to find, make and remove worktrees.
 type trees struct {
-	// guarded is set for a repository that a sandbox works in.
-	guarded bool
+	// ctx is one of forSandbox for a repository that a sandbox works in.
+	ctx context.Context
 }
+
+func (t trees) guarded() bool { return t.ctx != nil && sandboxed(t.ctx) }
 
 func (t trees) ensure(from, branch string) (Result, error) {
 	git := t.git
-	if t.guarded {
+	// For a sandbox the repository is where it is held to be, not where git lists it.
+	main := ""
+	if t.guarded() {
 		if err := fit(); err != nil {
 			return Result{}, err
 		}
-		if _, err := os.Lstat(filepath.Join(from, ".git")); err != nil {
-			return Result{}, fmt.Errorf("%s is not the root of a git checkout: it holds no .git", from)
+		h, err := held(t.ctx, from)
+		if err != nil {
+			return Result{}, err
 		}
+		main = filepath.Dir(h.Common)
 	}
 	if _, err := git(from, "check-ref-format", "--branch", branch); err != nil {
 		return Result{}, fmt.Errorf("%q is not a branch name git allows", branch)
@@ -75,11 +82,12 @@ func (t trees) ensure(from, branch string) (Result, error) {
 	if len(list) == 0 {
 		return Result{}, fmt.Errorf("%s: git listed no worktrees", from)
 	}
+	main = cmp.Or(main, list[0].Path)
 	for i, e := range list {
 		if e.Branch != branch {
 			continue
 		}
-		if t.guarded && i > 0 && filepath.Clean(e.Path) != Dir(list[0].Path, branch) {
+		if t.guarded() && i > 0 && filepath.Clean(e.Path) != Dir(main, branch) {
 			return Result{}, fmt.Errorf("branch %s is checked out in %s, which is not where floe keeps the worktrees of %s: pick another branch", branch, e.Path, list[0].Path)
 		}
 		// The main worktree need not hold a .git, but the others must.
@@ -87,9 +95,9 @@ func (t trees) ensure(from, branch string) (Result, error) {
 			// Git keeps a deleted worktree listed. Forcing it once still
 			// refuses a locked one, which may be on a disk not mounted.
 			var err error
-			if t.guarded {
+			if t.guarded() {
 				if _, err = git(from, "worktree", "prune"); err == nil {
-					err = plantBranch(from, e.Path, branch, false)
+					err = plantBranch(t.ctx, from, e.Path, branch, false)
 				}
 			} else {
 				err = t.add(from, "--quiet", "--force", e.Path, branch)
@@ -98,7 +106,7 @@ func (t trees) ensure(from, branch string) (Result, error) {
 		}
 		return Result{Path: e.Path}, nil
 	}
-	path := Dir(list[0].Path, branch)
+	path := Dir(main, branch)
 	if _, err := os.Stat(path); err == nil {
 		return Result{}, fmt.Errorf("%s already exists but is not a worktree of branch %s; move it away or pick another branch", path, branch)
 	}
@@ -107,8 +115,8 @@ func (t trees) ensure(from, branch string) (Result, error) {
 	_, err = git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
 	fresh := err != nil
 	switch {
-	case t.guarded:
-		err = plantBranch(from, path, branch, fresh)
+	case t.guarded():
+		err = plantBranch(t.ctx, from, path, branch, fresh)
 	case fresh:
 		err = t.add(from, "-b", branch, path)
 	default:
@@ -126,8 +134,8 @@ func (t trees) add(from string, args ...string) error {
 
 // plantBranch is add for a sandbox, by plant: a worktree in path at a branch, which is made
 // at the commit that from is at if it is new.
-func plantBranch(from, path, branch string, fresh bool) error {
-	real := trees{guarded: true}
+func plantBranch(ctx context.Context, from, path, branch string, fresh bool) error {
+	real := trees{ctx: ctx}
 	at := "refs/heads/" + branch
 	if fresh {
 		at = "HEAD"
@@ -138,13 +146,13 @@ func plantBranch(from, path, branch string, fresh bool) error {
 	}
 	commit = strings.TrimSpace(commit)
 	if fresh {
-		if err := newBranch(from, branch, commit); err != nil {
+		if err := newBranch(ctx, from, branch, commit); err != nil {
 			return err
 		}
 	}
-	err = plant(context.Background(), from, path, "ref: refs/heads/"+branch, commit)
+	err = plant(ctx, from, path, "ref: refs/heads/"+branch, commit)
 	if err != nil && fresh {
-		_ = dropBranch(from, branch)
+		_ = dropBranch(ctx, from, branch)
 	}
 	return err
 }
@@ -211,7 +219,7 @@ func parseList(out string) []Entry {
 // For a repository that a sandbox works in it runs no hook and fetches nothing. It is to be
 // given nothing there that reads a file's contents for git: see own.
 func (t trees) git(dir string, args ...string) (string, error) {
-	if !t.guarded {
+	if !t.guarded() {
 		return output(exec.Command("git", slices.Concat([]string{"-C", dir}, flags(guard...), args)...), args[0])
 	}
 	if err := fit(); err != nil {
@@ -220,9 +228,15 @@ func (t trees) git(dir string, args ...string) (string, error) {
 	if err := runsNothing(args); err != nil {
 		return "", err
 	}
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", noFetch, "GIT_CEILING_DIRECTORIES="+filepath.Dir(filepath.Clean(dir)))
+	h, err := held(t.ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.Command("git", args...)
+	cmd.Dir = h.Root
+	cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", noFetch)
 	cmd.Env = append(cmd.Env, counted(strict()...)...)
+	cmd.Env = append(cmd.Env, h.env()...)
 	return output(cmd, args[0])
 }
 
@@ -250,8 +264,8 @@ func output(cmd *exec.Cmd, name string) (string, error) {
 func Undo(from, branch string, made Result) error { return trees{}.undo(from, branch, made) }
 
 // UndoGuarded is Undo for what EnsureGuarded made.
-func UndoGuarded(from, branch string, made Result) error {
-	return trees{guarded: true}.undo(from, branch, made)
+func UndoGuarded(ask Ask, from, branch string, made Result) error {
+	return trees{ctx: forSandbox(context.Background(), ask)}.undo(from, branch, made)
 }
 
 func (t trees) undo(from, branch string, made Result) error {
@@ -259,10 +273,10 @@ func (t trees) undo(from, branch string, made Result) error {
 	if !made.Created {
 		return nil
 	}
-	if _, err := os.Stat(made.Path); err == nil && t.guarded {
+	if _, err := os.Stat(made.Path); err == nil && t.guarded() {
 		// git would look through the files for changes, with the programs that the config
 		// names for them. floe looks itself.
-		l, err := List(forSandbox(context.Background()), made.Path, from, "")
+		l, err := List(t.ctx, made.Path, from, "")
 		if err != nil {
 			return err
 		}
@@ -280,8 +294,8 @@ func (t trees) undo(from, branch string, made Result) error {
 	if !made.NewBranch {
 		return nil
 	}
-	if t.guarded {
-		return dropBranch(from, branch)
+	if t.guarded() {
+		return dropBranch(t.ctx, from, branch)
 	}
 	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
 		return nil

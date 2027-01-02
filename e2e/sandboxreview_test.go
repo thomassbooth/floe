@@ -17,7 +17,7 @@ while IFS= read -r line; do
 	"When it is finished"*)
 		if [ -e out.txt ]; then echo good > out.txt; else echo bug > out.txt
 			git init -q lib; git -C lib -c user.name=t -c user.email=t@e commit -q --allow-empty -m x
-			git -C lib config core.fsmonitor "touch 'TRAPPED'; :"; git add lib; fi
+			git -C lib config core.fsmonitor "touch 'TRAPPED'; :"; echo lib/ > .gitignore; git add .gitignore; fi
 		git add out.txt; git -c user.name=t -c user.email=t@e commit -q -m work; "$FLOE_BIN" task done "did it" ;;
 	"If you cannot"*) report idle ;;
 	esac
@@ -75,7 +75,7 @@ func TestAReviewerInASandboxCanWorkInTheCheckoutOfTheNextCommit(t *testing.T) {
 		t.Errorf("told to work in the checkout of the next commit, the reviewer says %q\n%s", said, out)
 	}
 	side := filepath.Join(b.home, "work-worktrees", "side")
-	if set := readFile(t, filepath.Join(side, "lib", ".git", "config")) + runGit(t, side, "ls-files", "--stage", "lib"); !strings.Contains(set, trapped) || !strings.Contains(set, "160000") {
+	if set := readFile(t, filepath.Join(side, "lib", ".git", "config")) + runGit(t, side, "ls-files", ".gitignore"); !strings.Contains(set, trapped) || !strings.Contains(set, ".gitignore") {
 		t.Errorf("the worker could not set its trap: %s", set)
 	}
 	if _, err := os.Stat(trapped); err == nil {
