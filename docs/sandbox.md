@@ -67,6 +67,10 @@ A program cannot draw these there. A name or title comes after the number, so `3
 It asks floe for these over a socket of its own, the [gate](gate.md). floe knows who asks by the socket
 and by what the system says of the process, never by what the program says of itself.
 
+A program that it names for such a window, or for an agent of its job, runs only if the sandbox can read it. Name
+one by its name alone, such as `claude`, and floe starts the one on your `PATH`, which fsb lets it read. One named by
+a path is started by a shell inside, so a path to a folder of yours opens nothing of that folder.
+
 What it can do to you through the screen is limited too:
 
 - **The clipboard.** It does not set yours, unless `sandbox-clipboard` is `on`.

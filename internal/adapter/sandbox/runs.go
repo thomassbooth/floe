@@ -296,10 +296,15 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 	} else if r.opts.Fit != nil {
 		command = r.opts.Fit(command)
 	}
+	begins := r.begins(in, pane)
+	r.mu.Lock()
+	start.Root = in.root
+	r.mu.Unlock()
 	if start.Dir != dir {
 		command = append([]string{"/bin/sh", "-c", `cd -- "$1" && shift && exec "$@"`, "sh", dir}, command...)
+	} else if begins && prog.Join != 0 && len(prog.Args) > 0 {
+		command = notNamed(command, env, start.Root)
 	}
-	begins := r.begins(in, pane)
 	start.Args = []string{fsb, "--own-terminal"}
 	if begins {
 		start.Args = append(start.Args, "--name", in.name, "--socket", in.gate)
@@ -314,9 +319,6 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 		start.Args = append(start.Args, "--join", in.name)
 	}
 	start.Args = append(append(start.Args, "--"), command...)
-	r.mu.Lock()
-	start.Root = in.root
-	r.mu.Unlock()
 	start.Env = append(env, r.opts.GateEnv+"="+in.gate, r.opts.BinEnv+"="+r.opts.Self)
 	return start, nil
 }
@@ -324,6 +326,68 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 // passed are the variables that a run lets in.
 func (r *Runs) passed() []string {
 	return append([]string{r.opts.GateEnv, r.opts.BinEnv}, r.opts.Pass...)
+}
+
+// notNamed returns the command of a program that someone in a sandbox named, for an fsb that
+// begins a run with it. fsb lets the run read the program that it is given and the folder
+// that is in, so it is given one only by the place that floe found its name at on the PATH,
+// outside the project. All else a shell starts inside, where it runs if the sandbox can read it.
+func notNamed(command, env []string, root string) []string {
+	if name := command[0]; !strings.ContainsRune(name, filepath.Separator) {
+		if path, ok := onPath(name, env); ok && apart(path, root) {
+			return append([]string{path}, command[1:]...)
+		}
+	}
+	return append([]string{"/bin/sh", "-c", `exec "$@"`, "sh"}, command...)
+}
+
+// apart reports whether a path leads to a file without going through root, also by a link,
+// so that nobody who can write in root decides where it leads.
+func apart(path, root string) bool {
+	for range 40 {
+		dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+		if err != nil {
+			return false
+		}
+		path = filepath.Join(dir, filepath.Base(path))
+		info, err := os.Lstat(path)
+		if err != nil || inFolder(root, path) {
+			return false
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return true
+		}
+		to, err := os.Readlink(path)
+		if err != nil {
+			return false
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(dir, to)
+		}
+		path = to
+	}
+	return false
+}
+
+// onPath finds a program by its name in the folders of an environment's PATH that are
+// named in full.
+func onPath(name string, env []string) (string, bool) {
+	path := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			path = v
+		}
+	}
+	for _, dir := range filepath.SplitList(path) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		at := filepath.Join(dir, name)
+		if info, err := os.Stat(at); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return at, true
+		}
+	}
+	return "", false
 }
 
 // enter puts a pane in the run of a group, or with 0 in the one that floe has up for the

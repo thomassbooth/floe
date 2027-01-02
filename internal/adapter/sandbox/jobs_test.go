@@ -122,3 +122,104 @@ func TestTheFolderOfAJobIsOfTheProjectThatItIsAppliedIn(t *testing.T) {
 		t.Errorf("before anything ran in a sandbox there, the project has the home %s", home)
 	}
 }
+
+// fsb lets a run read the program that it is given and the folder that is in. A window that
+// is asked for from inside and begins a run names that program from inside, so floe gives
+// fsb none that is named by a path, and none that the PATH leads to in the project.
+func TestAProgramNamedFromInsideOpensNoFolderToItsRun(t *testing.T) {
+	tr := newTrial(t, realFsb(t))
+	work, tree := tr.repository(t)
+	papers := filepath.Join(tr.home, "documents", "papers")
+	if err := os.MkdirAll(papers, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"tool", "letter"} {
+		if err := os.WriteFile(filepath.Join(papers, name), []byte("x"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(papers, "tool"), filepath.Join(tree, "planted")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Start(3, work, domain.Program{Sandbox: true}, tr.env()); err != nil {
+		t.Fatal(err)
+	}
+	for i, named := range [][]string{{filepath.Join(papers, "tool")}, {"./planted"}, {"planted"}, {"../documents/papers/tool", "x"}} {
+		pane := domain.PaneID(10 + i)
+		prog, err := tr.Inside(3, tree, domain.Program{Args: named, Own: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The PATH of a user who has a folder of the project on it.
+		start, err := tr.Start(pane, tree, prog, append(tr.env(), "PATH="+tree+":/usr/bin:/bin"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(start.Args, "--name") {
+			t.Fatalf("%q does not begin a run: %q", named, start.Args)
+		}
+		at := slices.Index(start.Args, "--")
+		if got := start.Args[at+1:]; !slices.Equal(got, append([]string{"/bin/sh", "-c", `exec "$@"`, "sh"}, named...)) {
+			t.Errorf("%q is given to fsb as %q", named, got)
+		}
+		// And fsb itself says what the run could read.
+		// Without the gate and floe's own binary, which the trial has none of.
+		cmd := exec.Command(start.Args[0], append([]string{"--dry-run"}, start.Args[at:]...)...)
+		cmd.Dir, cmd.Env = start.Dir, start.Env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%q: %v: %s", named, err, out)
+		}
+		for line := range strings.SplitSeq(string(out), "\n") {
+			if strings.Contains(line, papers) && !strings.HasPrefix(line, "command") {
+				t.Errorf("%q: the run could read a folder outside its sandbox: %s", named, line)
+			}
+		}
+		tr.Over(pane)
+	}
+}
+
+// A program that is named by its name alone is the one on the user's PATH, which is how an
+// agent that is installed in the home folder can be read in a run that begins with it.
+func TestAProgramNamedFromInsideByItsNameIsTheOneOnThePath(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inside, bin, linked := filepath.Join(root, "project", "bin"), filepath.Join(root, "bin"), filepath.Join(root, "linked")
+	if err := os.Symlink(inside, linked); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{inside, bin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(dir, name, to string) {
+		t.Helper()
+		if err := os.Symlink(to, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(bin, "agent", "/bin/sh")
+	link(inside, "theirs", "/bin/sh")
+	link(inside, "other", "/bin/sh")
+	link(bin, "led", filepath.Join(inside, "theirs"))
+	env := []string{"PATH=relative:" + linked + ":" + inside + ":" + bin}
+	shell := []string{"/bin/sh", "-c", `exec "$@"`, "sh"}
+	for name, want := range map[string][]string{
+		"agent":          {filepath.Join(bin, "agent"), "-x"},
+		"theirs":         append(slices.Clone(shell), "theirs", "-x"),
+		"led":            append(slices.Clone(shell), "led", "-x"),
+		"other":          append(slices.Clone(shell), "other", "-x"),
+		"unknown":        append(slices.Clone(shell), "unknown", "-x"),
+		"/bin/sh":        append(slices.Clone(shell), "/bin/sh", "-x"),
+		"bin/theirs":     append(slices.Clone(shell), "bin/theirs", "-x"),
+		"../../bin/tool": append(slices.Clone(shell), "../../bin/tool", "-x"),
+	} {
+		if got := notNamed([]string{name, "-x"}, env, filepath.Join(root, "project")); !slices.Equal(got, want) {
+			t.Errorf("%s is started as %q, want %q", name, got, want)
+		}
+	}
+}
