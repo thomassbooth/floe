@@ -112,3 +112,16 @@ func TestGatesAreNotMadeWhereOthersCanEnter(t *testing.T) {
 		t.Error("gates were made in a folder that is open to others")
 	}
 }
+
+// A sandbox can outlive its window, and must not be able to work out the gate of another.
+func TestNoGateIsToldFromAnother(t *testing.T) {
+	gates, _ := openGates(t)
+	seen := map[string]bool{}
+	for range 50 {
+		start := filepath.Base(openGate(t, gates).Path)[:8]
+		if seen[start] {
+			t.Fatalf("two gates begin with %s", start)
+		}
+		seen[start] = true
+	}
+}

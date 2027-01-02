@@ -250,6 +250,24 @@ func TestAskingTooFastIsSlowed(t *testing.T) {
 	}
 }
 
+func TestConnectingTooFastIsSlowed(t *testing.T) {
+	t.Parallel()
+	limits := defaultGateLimits
+	limits.requests, limits.requestBurst = 20, 1
+	g := gates(t, limits)
+	path := g.gate(1)
+	start := time.Now()
+	for range 8 {
+		g.dial(path)
+	}
+	for range 8 {
+		<-g.panes
+	}
+	if took := time.Since(start); took < 250*time.Millisecond {
+		t.Errorf("eight connections took %s", took)
+	}
+}
+
 func TestTellingOfTooMuchIsSlowed(t *testing.T) {
 	t.Parallel()
 	limits := defaultGateLimits
