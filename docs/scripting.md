@@ -245,11 +245,17 @@ what and which agents do them. floe opens the agents and hands out the tasks:
 ```sh
 floe job apply export.yaml         # begin it, or update the one of that name
 floe job apply export.yaml --lead  # the agent that runs this leads the job
+floe job apply export.yaml --outside  # outside any sandbox, whatever the setting sandbox says
 ```
 
 `apply` prints the job with the window of each agent, and exits with 1 without having done
 anything if any of it cannot be. A job piped in with `-` is
 [saved in the project](jobs.md#where-jobs-are-kept), to edit and apply again.
+
+A job whose file says `sandbox: true`, or that an agent in a sandbox applies, is [all in that
+sandbox](jobs.md#jobs-in-a-sandbox) and stays there. In a project where programs have run in a sandbox, a new
+job that would run outside is refused until you add `--outside`. From inside a sandbox the commands for jobs
+and tasks are the same, and know of the jobs of that sandbox only.
 
 Tasks make up a job. The tasks that an agent gives are one job, which it leads, until all
 of them are over: what it gives then begins a new one. Such a job goes by the name of the

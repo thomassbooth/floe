@@ -303,6 +303,8 @@ on what goes on or is kept for a sandbox over all its windows:
 | Tasks given in one sandbox that are not over | 64. One more is refused with `too_many` |
 | How long a reply can wait to be read | 10 seconds, after which the connection ends |
 | Windows that one sandbox has open | 32 |
+| Jobs of one sandbox, over or not | 16. One more is refused with `too_many`, until the user drops one |
+| Tasks that were given from inside any sandbox and are kept once they are over | 200, apart from the 200 of the user's own |
 
 Asking too fast is not refused: the server reads on more slowly, so that nothing is lost.
 
@@ -316,4 +318,9 @@ Asking too fast is not refused: the server reads on more slowly, so that nothing
 - **Ask.** The agents in the same sandbox, but for one whose sandbox was started by hand.
 - **Focus.** Nothing moves it. What is opened is in the background.
 
-Opening windows, worktrees and the requests about jobs are refused for now.
+- **Jobs.** `apply_job` begins a job [in the sender's sandbox](jobs.md#jobs-in-a-sandbox), or changes one of
+  its own. Only an agent that floe started in the sandbox can, and never one in a sandbox that was started by hand.
+  The server runs the checks before the work in the sandbox and makes the worktrees itself, from the root of the
+  project, and takes nobody's word for what came of either. The job's folder has to be in the project. The other
+  requests about jobs see and change only jobs that were applied from the same sandbox, and answer for any other
+  as for one that is not there.

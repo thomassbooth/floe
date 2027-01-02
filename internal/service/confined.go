@@ -350,7 +350,7 @@ func (s *confinedService) roomForJob(caller domain.PaneID, begins bool) error {
 		}
 	}
 	if begins && open >= maxConfinedJobs {
-		return refusal(gate.TooMany, "this sandbox has %d jobs, which is as many as it can have: floe job drop forgets one that is over", open)
+		return refusal(gate.TooMany, "this sandbox has %d jobs, which is as many as it can have. Only the user can drop one: ask them to run floe job drop for one that is over", open)
 	}
 	return nil
 }

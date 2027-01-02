@@ -25,7 +25,7 @@ An agent leads one job at a time, and none while its own task is not done. One
 that works for an agent that works for another cannot lead at all.
 
 Commands:
-  apply FILE [--lead] [--session S]
+  apply FILE [--lead] [--session S] [--outside]
         begin the job that FILE describes, or - for standard input: open an
         agent for each task, tiled on a page of the job, and hand each its
         task once those it comes after are done. --lead makes the agent in
@@ -47,6 +47,11 @@ Commands:
         then on, also if an agent wrote it. So it is with the check and the
         review of a task, once a finding of its reviewer counted and until a
         reviewer passes it.
+        A job with "sandbox: true", or that is applied from inside a
+        sandbox, is all in that sandbox, with its checks and reviewers, and
+        stays there under its name. --outside runs a new job outside any
+        sandbox, whatever your setting says. floe asks for it in a project
+        where programs have run in one.
         Either all of it is done or, if anything is wrong, nothing.
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
         the root of the project: edit and apply that to change the job. If

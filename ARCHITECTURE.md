@@ -384,6 +384,25 @@ The way of a request:
   these limits holds for an agent outside.
 - **Starting programs** is behind the port `service.Sandbox`, which says whether a program can be started in the
   sandbox of a group. Without one, windows cannot be opened from inside. See [Windows in a sandbox](#windows-in-a-sandbox).
+- **Jobs.** A job is all inside one sandbox or all outside, and `domain.Jobs.InSandbox` is the one place that
+  decides which: the file's `sandbox: true`, being applied from inside, or the user's setting. It refuses what
+  would take a job out or put one in, and `Jobs` keeps the names of all that ever were in one, which the store
+  saves beside the jobs and a handover passes on, as what ran inside can have written the file that a name is
+  applied from. `Job.Sandbox` and `Task.Sandbox` are what is kept, never read back from a file, and `Task.Inside`
+  marks a task that was given from inside, which has a limit of its own (`maxInsideTasks`).
+  For such a job the server does what the client does for one outside (`service/apply_sandbox.go`): it finds
+  the real folder and the root of its project (`Sandbox.Folder`), runs the checks before the work in the sandbox,
+  has `worktree.Git` make the worktrees from that root with hooks off (`TreeMake`, and `TreeUnmake` if the job
+  does not begin), asks how each agent starts (`Sandbox.Inside`, with `Program.Own` for a run of its own in a
+  worktree), opens the windows, and lets the job be there only once it knows the sandbox of each window and all
+  are in one (`jobService.together`). Each step comes back to the actor, which never waits for one.
+  A check is marked `domain.Check.Sandbox` by the domain, for a job in a sandbox and for any task that a sandbox
+  gave or whose agent is in one. `checkService` then asks `Sandbox.Check` for the command that runs it through
+  fsb, off the actor, and passes that on as `Check.Args`: `adapter/check` runs those in place of its own shell, knows
+  nothing of jobs or fsb, and never runs a check that is marked without them. The adapter refuses a folder that is
+  not below the root that fsb finds for it, by the names alone, so that one swapped for a link leads nowhere.
+  What the gate's requests about jobs answer is put into words by the port `service.JobWords`, which
+  `cli.Words` implements, so that the commands print the same inside and the service knows no formats.
 
 `remote.GateClient` is the other end: a `cli.Server` that puts floe's commands in the words of the gate. So
 the commands are the same inside, and `App.Run` refuses those that a sandbox has no use for before they

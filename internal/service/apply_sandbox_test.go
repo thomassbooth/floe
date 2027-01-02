@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -376,4 +377,25 @@ func TestAJobInASandboxWaitsToKnowTheSandboxOfEachWindow(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 	eventually(t, func() bool { return len(user.windows()) == 3 })
+}
+
+// One sandbox has only so many jobs, as the server goes through them all for each request.
+func TestASandboxHasOnlySoManyJobs(t *testing.T) {
+	t.Parallel()
+	_, user, first, _, _ := applier(t)
+	ask := gateExport()
+	ask.Job.Tasks = ask.Job.Tasks[1:]
+	ask.Job.Tasks[0].After = nil
+	ask.Programs.Agents = []gate.Program{{Task: "button", Command: []string{"/bin/codex"}}}
+	for i := range maxConfinedJobs {
+		ask.Job.Name = fmt.Sprint("job-", i)
+		if _, ok := first.allowed(ask).(gate.JobReply); !ok {
+			t.Fatalf("the job %d did not begin", i)
+		}
+	}
+	ask.Job.Name = "one-more"
+	first.refused(ask, gate.TooMany)
+	// The user's own are not counted, and a job of theirs is none of the sandbox's.
+	user.must(csvExport())
+	first.refused(ask, gate.TooMany)
 }

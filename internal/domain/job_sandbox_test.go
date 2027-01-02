@@ -23,6 +23,11 @@ func (js *jobsAt) boxedApply(spec JobSpec, how JobSandbox) (Job, error) {
 		return Job{}, err
 	}
 	seats := Seats{Dir: "/src", Tasks: map[string]Seat{}, Reviewers: map[string][]string{}, Sandbox: boxed, Inside: how.Inside}
+	for _, task := range spec.Tasks {
+		if len(task.Review) > 0 {
+			seats.Reviewers[task.Name] = task.Review
+		}
+	}
 	for i, name := range plan.Opens() {
 		pane := PaneID(100 + 10*len(js.jobs) + i)
 		seats.Tasks[name] = Seat{Agent: Party{Pane: pane, Name: heard.Outside(name), Session: "work", Window: WindowID(pane)}, Dir: "/src"}
@@ -376,5 +381,42 @@ func TestPropertyWhatIsInASandboxStaysThere(t *testing.T) {
 			}
 		}
 		t.Fatalf("seed %d: %+v: %s", seed, steps, playBoxed(t, steps))
+	}
+}
+
+// The checkout that a reviewer of a task in a sandbox works in is one that a program in
+// that sandbox can read, and the one of a task outside is none of its repository's.
+func TestTheReviewOfATaskInASandboxIsInACheckoutForIt(t *testing.T) {
+	for name, how := range map[string]JobSandbox{"in a sandbox": {Inside: true}, "outside": {}} {
+		t.Run(name, func(t *testing.T) {
+			js := newJobsAt(t)
+			spec := reviewSpec()
+			spec.Leader = nil
+			if _, err := js.boxedApply(spec, how); err != nil {
+				t.Fatal(err)
+			}
+			api := js.named("api")
+			js.Ground(api.ID, TreeResult{Head: "base", Branch: "refs/heads/csv-api"}, js.tick())
+			js.Begin(api.ID, js.tick())
+			js.Finish(api.Agent.Pane, "api", TaskDone, heard.Outside("yes"), js.tick())
+			for range 10 {
+				if c, _ := js.ToCheck(); len(c) > 0 {
+					if c[0].Sandbox != how.Inside {
+						t.Fatalf("its check is %+v", c[0])
+					}
+					js.Checked(CheckEnd{ID: c[0].ID, Ran: true}, js.tick())
+				}
+				for _, r := range js.ToScope() {
+					if r.Kind == TreeScratch {
+						if r.Sandbox != how.Inside {
+							t.Errorf("git is asked for %+v", r)
+						}
+						return
+					}
+					js.Scoped(TreeResult{ID: r.ID, Head: "commit", Branch: "refs/heads/csv-api"}, js.tick())
+				}
+			}
+			t.Fatalf("no checkout was asked for: the task is %s", js.named("api").State)
+		})
 	}
 }
