@@ -181,6 +181,11 @@ func TestAFindingWhoseCommandFailsGoesBackToTheAgentUntilItIsPutRight(t *testing
 	state := t.TempDir()
 	tm := launchWith(t, options{w: 140, h: 40, state: state})
 	tm.waitPrompts(1)
+	// Reviewers work at the real path, and the folder for temporary files can be behind a link.
+	state, err := filepath.EvalSymlinks(state)
+	if err != nil {
+		t.Fatal(err)
+	}
 	repo, log := newRepo(t), t.TempDir()
 	// The reviewer leaves a file where it works, which the command must not find.
 	finds := `touch made-here
