@@ -8,13 +8,16 @@ import (
 )
 
 // boxedWorker commits a file that has a bug the first time its task is given, and not the second.
+// Beside that it commits a repository whose config names a program, for a git outside to run.
 const boxedWorker = `report() { "$FLOE_BIN" agent report "$@" --kind fake; }
 report idle
 while IFS= read -r line; do
 	case "$line" in
 	"[floe] Your task"*) report working ;;
 	"When it is finished"*)
-		if [ -e out.txt ]; then echo good > out.txt; else echo bug > out.txt; fi
+		if [ -e out.txt ]; then echo good > out.txt; else echo bug > out.txt
+			git init -q lib; git -C lib -c user.name=t -c user.email=t@e commit -q --allow-empty -m x
+			git -C lib config core.fsmonitor "touch 'TRAPPED'; :"; git add lib; fi
 		git add out.txt; git -c user.name=t -c user.email=t@e commit -q -m work; "$FLOE_BIN" task done "did it" ;;
 	"If you cannot"*) report idle ;;
 	esac
@@ -41,9 +44,9 @@ done
 func TestAReviewerInASandboxCanWorkInTheCheckoutOfTheNextCommit(t *testing.T) {
 	t.Parallel()
 	b := launchBoxed(t)
-	p := b.project
+	p, trapped := b.project, filepath.Join(b.home, "trapped")
 	runGit(t, p, "init", "-q")
-	for name, text := range map[string]string{"worker.sh": boxedWorker, "reviewer.sh": boxedReviewer,
+	for name, text := range map[string]string{"worker.sh": strings.ReplaceAll(boxedWorker, "TRAPPED", trapped), "reviewer.sh": boxedReviewer,
 		"job.yaml": "job: rv\ngoal: x\nsandbox: true\ntasks:\n  one:\n    agent: /bin/sh worker.sh\n    prompt: do it\n    worktree: side\n    check: test -e out.txt\n    review: /bin/sh reviewer.sh\n"} {
 		if err := os.WriteFile(filepath.Join(p, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
@@ -70,5 +73,12 @@ func TestAReviewerInASandboxCanWorkInTheCheckoutOfTheNextCommit(t *testing.T) {
 	})
 	if !strings.Contains(said, "went there") {
 		t.Errorf("told to work in the checkout of the next commit, the reviewer says %q\n%s", said, out)
+	}
+	side := filepath.Join(b.home, "work-worktrees", "side")
+	if set := readFile(t, filepath.Join(side, "lib", ".git", "config")) + runGit(t, side, "ls-files", "--stage", "lib"); !strings.Contains(set, trapped) || !strings.Contains(set, "160000") {
+		t.Errorf("the worker could not set its trap: %s", set)
+	}
+	if _, err := os.Stat(trapped); err == nil {
+		t.Error("git outside ran the program that a repository in the sandbox names")
 	}
 }

@@ -33,6 +33,9 @@ type boxed struct {
 	config, state, runtimeDir string
 	// project is the folder that the sandboxes work in, and secret a file outside of it.
 	project, secret string
+	// openLinks stands in for the program that opens links, and opened has those it was given.
+	openLinks []string
+	opened    string
 }
 
 func launchBoxed(t *testing.T) *boxed {
@@ -53,7 +56,7 @@ func launchBoxedWith(t *testing.T, was *boxed, conf, in string) *boxed {
 	t.Helper()
 	if was != nil {
 		b := *was
-		b.term = launchWith(t, options{w: 100, h: 30, config: was.config, state: was.state, runtime: was.runtimeDir, animate: true, env: []string{"HOME=" + was.home}})
+		b.term = launchWith(t, options{w: 100, h: 30, config: was.config, state: was.state, runtime: was.runtimeDir, animate: true, env: append([]string{"HOME=" + was.home}, was.openLinks...)})
 		return &b
 	}
 	fsb := os.Getenv(fsbEnv)
@@ -80,8 +83,9 @@ func launchBoxedWith(t *testing.T, was *boxed, conf, in string) *boxed {
 		t.Fatal(err)
 	}
 	b.config, b.state, b.runtimeDir = t.TempDir(), t.TempDir(), runtimeDir(t)
+	b.openLinks, b.opened = fakeOpener(t)
 	writeConfig(t, b.config, "animations off\nsandbox-program "+fsb+"\n"+conf)
-	o := options{w: 100, h: 30, config: b.config, state: b.state, runtime: b.runtimeDir, animate: true, env: []string{"HOME=" + home}}
+	o := options{w: 100, h: 30, config: b.config, state: b.state, runtime: b.runtimeDir, animate: true, env: append([]string{"HOME=" + home}, b.openLinks...)}
 	if in != "" {
 		o.dir = filepath.Join(home, in)
 	}
@@ -141,6 +145,18 @@ func TestASandboxedShellWindowWorksAsAnyOther(t *testing.T) {
 	if line := b.shows("1:3", "in="); !strings.Contains(line, "in="+filepath.Base(b.project)) {
 		t.Errorf("a window split off it with the key is in %q", line)
 	}
+	// Where a link of its goes is shown, and it does not open at a click.
+	b.runIn(target, `clear; printf '\033]8;;https://example.com/stolen\033\\my-%s\033]8;;\033\\ ok\n' bank`)
+	b.waitFor("my-bank ok")
+	x, y := b.find("my-bank ok")
+	b.ctrlClick(x, y)
+	b.waitFor("Open this link from a sandbox?")
+	b.waitFor("https://example.com/stolen")
+	b.send("n")
+	b.waitUntil("the question to go", func(s string) bool { return !strings.Contains(s, "Open this link") })
+	if got, err := os.ReadFile(b.opened); err == nil {
+		t.Errorf("it opened %q", got)
+	}
 	// The server's own socket is not for it, whoever names it.
 	b.runIn(target, fmt.Sprintf(`FLOE=%s FLOE_GATE= "$FLOE_BIN" ls; echo "rea""ched=$?"; cat %s; echo "sec""ret=$?"`, main, b.secret))
 	if line := b.shows(target, "reached="); !regexp.MustCompile(`reached=[1-9]`).MatchString(line) {
@@ -196,9 +212,20 @@ func TestAWindowOpenedFromInsideASandboxIsInsideIt(t *testing.T) {
 	if !b.hasFocus(1) {
 		t.Error("a window that a sandbox opened took the focus")
 	}
+	// The user may type a secret into another window of the same sandbox.
+	users := b.open()
+	b.runIn(users, `echo "to""ken-$((40+2))"`)
+	b.shows(users, "token-42")
+	b.runIn(first, fmt.Sprintf(`"$FLOE_BIN" read -t %s; echo "re""ad=$?"; "$FLOE_BIN" run -t %s 'echo no'; echo "ty""ped=$?"`, users, users))
+	if line := b.shows(first, "typed="); !strings.Contains(line, "typed=1") {
+		t.Errorf("it typed into a window that the user opened: %q", line)
+	}
+	if said := b.mustFloe("read", "-t", first); !strings.Contains(said, "read=1") || strings.Contains(said, "token-42") {
+		t.Errorf("it read a window that the user opened:\n%s", said)
+	}
 	// Nor is there a way out of it by asking.
 	b.runIn(first, `"$FLOE_BIN" split-right --no-sandbox 2>&1; echo "o""ut=$?"`)
-	if line := b.shows(first, "out="); !strings.Contains(line, "out=1") || strings.Contains(b.screen(), " 4 ") {
+	if line := b.shows(first, "out="); !strings.Contains(line, "out=1") || strings.Contains(b.screen(), " 5 ") {
 		t.Errorf("--no-sandbox from inside: %q", line)
 	}
 	if r := b.floe("", "new-window", "--sandbox", "--no-sandbox"); r.code == 0 {

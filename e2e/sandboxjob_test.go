@@ -80,8 +80,10 @@ tasks:
 	if _, err := os.Stat(stray); err == nil {
 		t.Error("the check wrote outside the project")
 	}
-	if show := b.mustFloe("job", "show", "inside", "--sandbox-text"); !strings.Contains(show, "in a sandbox") {
-		t.Errorf("the receipt does not say where the check ran:\n%s", show)
+	for _, of := range []string{"show", "proof"} {
+		if said := b.mustFloe("job", of, "inside", "--sandbox-text"); !strings.Contains(said, "in a sandbox") {
+			t.Errorf("floe job %s does not say where the check ran:\n%s", of, said)
+		}
 	}
 	if list := b.mustFloe("agent", "list", "--all", "--json"); strings.Count(list, `"sandbox": "sandboxed"`) != 3 {
 		t.Errorf("not all of the job's agents are in a sandbox:\n%s", list)

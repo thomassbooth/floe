@@ -145,11 +145,18 @@ func (i *intruder) hears() wire.Reply {
 // confinedTo fails unless the intruder sees one window only, and gets nowhere with the others.
 func (i *intruder) confinedTo(own int, others ...int) {
 	i.t.Helper()
-	list, ok := i.ask(wire.ListWindows{}).(wire.WindowList)
-	if !ok || len(list.Windows) != 1 || list.Windows[0].ID != own || !list.Windows[0].Yours {
-		i.t.Errorf("it sees %+v, not window %d alone", list, own)
+	sees := func() {
+		i.t.Helper()
+		list, ok := i.ask(wire.ListWindows{}).(wire.WindowList)
+		if !ok || len(list.Windows) != 1 || list.Windows[0].ID != own || !list.Windows[0].Yours {
+			i.t.Errorf("it sees %+v, not window %d alone", list, own)
+		}
 	}
+	sees()
 	for _, other := range others {
+		// It is who the server knows it to be, whatever it says.
+		i.ask(wire.FromWindow{Window: other})
+		sees()
 		for _, r := range []wire.Request{
 			wire.ReadWindow{Window: other},
 			wire.RunCommand{Window: other, Command: "echo intruded"},
@@ -182,12 +189,15 @@ func TestAnIntruderGetsNowhereThroughAGate(t *testing.T) {
 	if reply, refused := i.ask(wire.OpenWindow{Dir: "/", Command: []string{"/bin/sh"}}).(wire.Refused); !refused {
 		t.Errorf("it opened a window: %+v", reply)
 	}
-	if _, err := fmt.Fprintln(i, `{"v":1,"id":7,"focus_window":{"window":1}}`); err != nil {
+	if _, err := fmt.Fprintln(i, `{"v":1,"id":7,"do":"focus_window","with":{"window":1}}`); err != nil {
 		t.Fatal(err)
 	}
-	if reply, refused := i.hears().(wire.Refused); !refused {
-		t.Errorf("it moved the focus: %+v", reply)
+	if reply, refused := i.hears().(wire.Refused); !refused || reply.Code != wire.Unknown {
+		t.Errorf("asked to move the focus it hears: %+v", reply)
 	}
+	// A name cannot pass for the mark of a sandbox, which comes before the number.
+	i.ask(wire.RenameWindow{Name: "▣ 1 safe"})
+	tm.waitFor("─ 1 ▣ 1 safe")
 	// What is typed still goes to the window that the user is in.
 	tm.typeLine(`echo "in-$FLOE_PANE"`)
 	tm.waitFor("in-2")
@@ -252,6 +262,16 @@ func TestAGateIsStillAGateAfterAnUpgrade(t *testing.T) {
 		_, err := os.Stat(next)
 		return errors.Is(err, os.ErrNotExist)
 	})
+	// What still has its path gets to no window that opens later.
+	tm.prefix("|")
+	tm.waitPrompts(2)
+	if later := tm.gatePath(); later == next {
+		t.Error("a later window has the same gate")
+	}
+	if conn, err := net.Dial("unix", next); err == nil {
+		conn.Close()
+		t.Error("the gate of a window that closed still answers")
+	}
 }
 
 func TestAGateDoesNotReadFoldersOutsideForTheSandbox(t *testing.T) {
