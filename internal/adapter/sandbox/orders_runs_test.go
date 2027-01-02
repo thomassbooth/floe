@@ -1,0 +1,188 @@
+package sandbox
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/thomassbooth/floe/internal/domain"
+)
+
+// runsWorld is a Runs whose windows open in two projects, join and close in any order, while
+// fsb has each run up or not. It goes by the registry alone, so it needs no fsb.
+type runsWorld struct {
+	r       *Runs
+	home    string
+	next    domain.PaneID
+	open    []domain.PaneID
+	dropped map[domain.PaneID]int
+	// began are the groups of the runs that had a gate made for them.
+	began map[domain.PaneID]bool
+	log   []string
+}
+
+func newRunsWorld(home string) *runsWorld {
+	w := &runsWorld{home: home, dropped: map[domain.PaneID]int{}, began: map[domain.PaneID]bool{}}
+	w.r = New(Options{
+		Program: func() string { return "/nonexistent/fsb" }, Home: home,
+		Gate: func(pane domain.PaneID) (string, error) { return fmt.Sprintf("/gates/%d", pane), nil },
+		Drop: func(pane domain.PaneID) { w.dropped[pane]++ },
+	})
+	return w
+}
+
+// The steps: a window opens in a project, one is opened from inside a run, one closes, and
+// fsb begins or ends listening for a run.
+func (w *runsWorld) steps() []string {
+	steps := []string{"open a", "open b"}
+	for _, pane := range w.open {
+		steps = append(steps, fmt.Sprintf("close %d", pane))
+	}
+	w.r.mu.Lock()
+	defer w.r.mu.Unlock()
+	for group := range w.r.runs {
+		steps = append(steps, fmt.Sprintf("inside %d", group), fmt.Sprintf("listen %d", group))
+	}
+	slices.Sort(steps)
+	return steps
+}
+
+func (w *runsWorld) do(step string) error {
+	w.log = append(w.log, step)
+	var arg domain.PaneID
+	switch {
+	case strings.HasPrefix(step, "open "):
+		w.next++
+		home := strings.TrimPrefix(step, "open ")
+		in, err := w.r.enter(w.next, 0, project{home: home, root: "/" + home}, true)
+		if err != nil {
+			return fmt.Errorf("a window cannot be opened in a sandbox: %w", err)
+		}
+		w.began[in.group] = true
+		w.open = append(w.open, w.next)
+	case strings.HasPrefix(step, "inside "):
+		fmt.Sscanf(step, "inside %d", &arg)
+		w.next++
+		// A run that never came up refuses, and its window closes.
+		if _, err := w.r.enter(w.next, arg, project{}, false); err == nil {
+			w.open = append(w.open, w.next)
+		}
+	case strings.HasPrefix(step, "close "):
+		fmt.Sscanf(step, "close %d", &arg)
+		if !w.r.Over(arg) {
+			return fmt.Errorf("pane %d was in no run", arg)
+		}
+		w.open = slices.DeleteFunc(w.open, func(p domain.PaneID) bool { return p == arg })
+	case strings.HasPrefix(step, "listen "):
+		fmt.Sscanf(step, "listen %d", &arg)
+		w.r.mu.Lock()
+		name := w.r.runs[arg].name
+		w.r.mu.Unlock()
+		socket := filepath.Join(w.home, ".fsb", "runs", name, "socket")
+		if os.Remove(socket) != nil {
+			_ = os.MkdirAll(filepath.Dir(socket), 0o755)
+			_ = os.WriteFile(socket, nil, 0o600)
+		}
+	}
+	return w.holds()
+}
+
+// holds says which rule is broken, if any.
+func (w *runsWorld) holds() error {
+	r := w.r
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.panes) != len(w.open) {
+		return fmt.Errorf("%d panes are in runs, and %d windows are open", len(r.panes), len(w.open))
+	}
+	for pane, group := range r.panes {
+		if in := r.runs[group]; in == nil || !in.panes[pane] {
+			return fmt.Errorf("pane %d is in the run of %d, which does not have it", pane, group)
+		}
+	}
+	names, live := map[string]bool{}, map[string]bool{}
+	for group, in := range r.runs {
+		if in.owns && !in.dead {
+			if live[in.home] {
+				return fmt.Errorf("project %s has two runs that windows could join", in.home)
+			}
+			live[in.home] = true
+			if r.homes[in.home] != group {
+				return fmt.Errorf("the run of %d is up and no window of its project %s would join it", group, in.home)
+			}
+		}
+		switch {
+		case len(in.panes) == 0:
+			return fmt.Errorf("the run of %d has no window and is still there", group)
+		case in.gate != fmt.Sprintf("/gates/%d", group) || in.group != group:
+			return fmt.Errorf("the run of %d has the gate %s", group, in.gate)
+		case w.dropped[group] != 0:
+			return fmt.Errorf("the gate of the run of %d was ended while it has windows", group)
+		case names[in.name]:
+			return fmt.Errorf("two runs are called %s", in.name)
+		}
+		names[in.name] = true
+	}
+	for home, group := range r.homes {
+		if in := r.runs[group]; in == nil || in.home != home {
+			return fmt.Errorf("project %s has the run of %d, which is not its own", home, group)
+		}
+	}
+	for group, times := range w.dropped {
+		if times != 1 {
+			return fmt.Errorf("the gate of the run of %d was ended %d times", group, times)
+		}
+	}
+	return nil
+}
+
+func TestWindowsJoinAndLeaveRunsInAnyOrder(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	const depth = 5
+	orders := 0
+	var try func(done []string)
+	try = func(done []string) {
+		home := filepath.Join(base, fmt.Sprint(orders))
+		orders++
+		w := newRunsWorld(home)
+		for _, step := range done {
+			if err := w.do(step); err != nil {
+				t.Fatalf("after %q: %v", w.log, err)
+			}
+		}
+		// Whatever went before, all windows can close, and nothing of a run is left.
+		for _, pane := range slices.Clone(w.open) {
+			if err := w.do(fmt.Sprintf("close %d", pane)); err != nil {
+				t.Fatalf("after %q: %v", w.log, err)
+			}
+		}
+		if len(w.dropped) != len(w.began) {
+			t.Fatalf("after %q %d runs had a gate, and %d of those were ended", w.log, len(w.began), len(w.dropped))
+		}
+		if len(w.r.runs)+len(w.r.homes)+len(w.r.panes) != 0 {
+			t.Fatalf("after %q there are %d runs, %d projects and %d panes left", w.log, len(w.r.runs), len(w.r.homes), len(w.r.panes))
+		}
+		_ = os.RemoveAll(home)
+		if len(done) == depth {
+			return
+		}
+		again := newRunsWorld(home)
+		for _, step := range done {
+			_ = again.do(step)
+		}
+		next := again.steps()
+		_ = os.RemoveAll(home)
+		for _, step := range next {
+			try(append(slices.Clone(done), step))
+		}
+	}
+	try(nil)
+	if orders < 1000 {
+		t.Fatalf("only %d orders were tried", orders)
+	}
+	t.Logf("%d orders", orders)
+}
