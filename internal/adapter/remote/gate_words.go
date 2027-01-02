@@ -104,7 +104,9 @@ func eventOf(what observed.Claim) gate.Event {
 	case observed.ChildDescribed:
 		return gate.Event{What: gate.ChildDescribed, Of: w.Child, Call: string(w.Call), Kind: w.Kind, About: w.About, Background: w.Background}
 	case observed.ChildrenLeft:
-		return gate.Event{What: gate.ChildrenLeft, Running: w.Running}
+		// One without an ID is none that floe knows, and the gate would refuse all for it.
+		named := slices.DeleteFunc(slices.Clone(w.Running), func(id string) bool { return id == "" })
+		return gate.Event{What: gate.ChildrenLeft, Running: named}
 	}
 	return gate.Event{}
 }
