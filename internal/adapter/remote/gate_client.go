@@ -371,7 +371,12 @@ func (c *GateClient) scripted(s domain.Scripted) (domain.Result, error) {
 	case domain.RunCommand:
 		r = gate.RunCommand{Window: window, Command: cmd.Line}
 	case domain.SendKeys:
-		r = gate.SendKeys{Window: window, Keys: toGateKeys(cmd.Keys)}
+		for _, some := range inRequests(cmd.Keys) {
+			if _, err := c.ask(gate.SendKeys{Window: window, Keys: toGateKeys(some)}, nil); err != nil {
+				return domain.Result{}, err
+			}
+		}
+		return domain.Result{}, nil
 	case domain.CreateWindow:
 		open := gate.OpenWindow{Dir: cmd.Dir, Name: cmd.Name, Command: cmd.Program.Args, NewPage: cmd.Page.New, Helper: cmd.Leader != 0}
 		if cmd.Split {

@@ -1,5 +1,10 @@
 package gate
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 // Request is something that a program in a sandbox asks of floe. Window is the ID of a window
 // as WindowList has it, or 0 for the one that the request comes from.
 type Request interface {
@@ -77,6 +82,22 @@ type SendKeys struct {
 type Key struct {
 	Text string `json:"text,omitempty"`
 	Key  string `json:"key,omitempty"`
+}
+
+// CheckKeys says why keys are too many for one request, if they are.
+func CheckKeys(keys []Key) error {
+	all, presses := 0, 0
+	for _, k := range keys {
+		all += max(1, utf8.RuneCountInString(k.Text))
+		presses += strings.Count(k.Text, "\n")
+		if k.Key != "" {
+			presses++
+		}
+	}
+	if all > MaxKeys || presses > MaxPresses {
+		return refuse(BadRequest, "that is %d keys, of which %d are keys by name or line breaks: at once there can be %d and %d, so send the rest after these", all, presses, MaxKeys, MaxPresses)
+	}
+	return nil
 }
 
 // ReadWindow asks for a window's screen, or with From for up to Lines of its lines from that
@@ -168,7 +189,8 @@ func (r SendKeys) check(c *checker) {
 	if len(r.Keys) == 0 {
 		c.bad(`"keys" is missing or empty`)
 	}
-	if !c.count("keys", len(r.Keys), maxKeys) {
+	if err := CheckKeys(r.Keys); err != nil {
+		c.bad("%v", err)
 		return
 	}
 	for _, k := range r.Keys {

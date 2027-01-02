@@ -247,7 +247,7 @@ func TestEveryFieldHasALimit(t *testing.T) {
 					return
 				}
 				many := was
-				for many.Len() <= maxKeys {
+				for many.Len() <= max(MaxKeys, maxArgs) {
 					many = reflect.AppendSlice(many, was)
 				}
 				try("too many", many)
