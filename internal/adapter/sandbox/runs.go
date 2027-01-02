@@ -452,6 +452,11 @@ func (r *Runs) Over(pane domain.PaneID) bool {
 	}
 	delete(r.panes, pane)
 	in := r.runs[group]
+	if in == nil {
+		// Never so, but the end of one window is not to end them all.
+		r.mu.Unlock()
+		return false
+	}
 	delete(in.panes, pane)
 	if in.first == pane && !in.up {
 		// Nobody saw it up, so whoever waits for it need not.
@@ -500,7 +505,9 @@ func (r *Runs) Adopt(held []Held, gateOf func(domain.PaneID) string, plain func(
 			r.runs[key] = in
 		}
 		in.panes[h.Pane] = true
-		r.panes[h.Pane] = h.Group
+		// By the pane that the run is kept under, which is not that of its sandbox for a
+		// run beside the first.
+		r.panes[h.Pane] = key
 	}
 }
 

@@ -115,6 +115,29 @@ func (w *runsWorld) do(step string) error {
 	return w.holds()
 }
 
+// upgrade has the Runs of a next server take over what there is, as the service hands it on:
+// each pane with its sandbox, its run and the pane whose gate that run has.
+func (w *runsWorld) upgrade() {
+	var held []Held
+	w.r.mu.Lock()
+	for pane, group := range w.r.panes {
+		in := w.r.runs[group]
+		h := Held{Pane: pane, Group: in.sandbox, Gate: in.group, Run: in.name}
+		if h.Gate == h.Group {
+			h.Gate = 0
+		}
+		held = append(held, h)
+	}
+	w.r.mu.Unlock()
+	guests := slices.Clone(w.guests)
+	w.r = New(Options{
+		Program: func() string { return "/nonexistent/fsb" }, Home: w.home,
+		Gate: func(pane domain.PaneID) (string, error) { return fmt.Sprintf("/gates/%d", pane), nil },
+		Drop: func(pane domain.PaneID) { w.dropped[pane]++ },
+	})
+	w.r.Adopt(held, func(pane domain.PaneID) string { return fmt.Sprintf("/gates/%d", pane) }, func(pane domain.PaneID) bool { return slices.Contains(guests, pane) })
+}
+
 // shut closes a guest's window. Its gate ends with it, as whoever owns the panes does for a
 // pane that Over says is in no run.
 func (w *runsWorld) shut(pane domain.PaneID) {
@@ -210,6 +233,30 @@ func TestWindowsJoinAndLeaveRunsInAnyOrder(t *testing.T) {
 		if len(done) == depth {
 			return
 		}
+		// So it is after an upgrade of floe, whose next server knows the runs only by what
+		// the one before says of their panes.
+		up := newRunsWorld(home)
+		for _, step := range done {
+			_ = up.do(step)
+		}
+		up.upgrade()
+		for _, pane := range up.open {
+			if !up.r.Over(pane) {
+				t.Fatalf("after %q and an upgrade, pane %d is in no run", up.log, pane)
+			}
+		}
+		for _, pane := range slices.Clone(up.guests) {
+			up.shut(pane)
+		}
+		for group, times := range up.dropped {
+			if times != 1 {
+				t.Fatalf("after %q and an upgrade, the gate of the run of %d was ended %d times", up.log, group, times)
+			}
+		}
+		if len(up.dropped) != len(up.began) || len(up.r.runs)+len(up.r.panes) != 0 {
+			t.Fatalf("after %q and an upgrade, %d runs had a gate and %d were ended, and %d runs and %d panes are left", up.log, len(up.began), len(up.dropped), len(up.r.runs), len(up.r.panes))
+		}
+		_ = os.RemoveAll(home)
 		again := newRunsWorld(home)
 		for _, step := range done {
 			_ = again.do(step)
