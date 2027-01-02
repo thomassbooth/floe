@@ -127,7 +127,7 @@ func TestAWindowHasOnlySoMuchGoingOnAtOnce(t *testing.T) {
 	}
 	for name, begin := range begins {
 		l, at := New(), time.Unix(1000, 0)
-		l.Bound(func(window string) int { return map[string]int{"1": 5}[window] })
+		l.Bound(func(window string) int { return map[string]int{"1": 5}[window] }, alone)
 		say := func(window, child string, what observed.Claim) error {
 			at = at.Add(time.Second)
 			_, err := l.Observe(observed.Observation{At: at, What: what, Who: observed.Origin{Window: window, Harness: "h", Conversation: "c" + window, Child: child}})
@@ -186,7 +186,7 @@ func TestTrimForgetsThoseOfOneWindowThatEndedFirst(t *testing.T) {
 		say("1", c, observed.Ended{Reason: agent.Finished})
 		say("2", "other "+c, observed.Ended{Reason: agent.Finished})
 	}
-	l.Trim("1", 1)
+	l.Trim([]string{"1"}, 1)
 	var left []string
 	for id := range l.whose.runs {
 		left = append(left, l.Conversation(id))
@@ -211,7 +211,7 @@ func TestEndsWithoutABeginningAreRememberedForAWhile(t *testing.T) {
 func remembersLost(t *testing.T, most, want int) {
 	t.Helper()
 	l, at := New(), time.Unix(1000, 0)
-	l.Bound(func(string) int { return most })
+	l.Bound(func(string) int { return most }, alone)
 	who := observed.Origin{Window: "1", Harness: "h", Conversation: "c"}
 	_, _ = l.Observe(observed.Observation{At: at, Who: who, What: observed.Began{}})
 	for n := range 3 * maxRecent {
@@ -232,7 +232,7 @@ func TestOnlyWhereSoManyCanGoOnAreCallsThatAreOverForgotten(t *testing.T) {
 	t.Parallel()
 	for most, forgets := range map[int]bool{0: false, 50: true} {
 		l := New()
-		l.Bound(func(string) int { return most })
+		l.Bound(func(string) int { return most }, alone)
 		who := observed.Origin{Window: "1", Harness: "h", Conversation: "c"}
 		for _, what := range []observed.Claim{observed.Began{}, observed.PromptTaken{}} {
 			if _, err := l.Observe(observed.Observation{At: time.Unix(1000, 0), Who: who, What: what}); err != nil {
@@ -255,3 +255,5 @@ func TestOnlyWhereSoManyCanGoOnAreCallsThatAreOverForgotten(t *testing.T) {
 		}
 	}
 }
+
+func alone(window string) []string { return []string{window} }

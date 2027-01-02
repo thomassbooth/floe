@@ -14,7 +14,7 @@ func (l *Lifecycle) Agent(id agent.ID) (agent.Agent, bool) { return l.agents.Age
 // AllIn returns the live agents in a window, whoever runs them, in the order
 // they came.
 func (l *Lifecycle) AllIn(window string) []agent.ID {
-	return l.running(func(r *run) bool { return r.window == window })
+	return idsOf(l.whose.windows[window], func(*run) bool { return true })
 }
 
 // Conversation is the harness's ID for the one an agent is in, or "".

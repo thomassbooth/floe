@@ -120,14 +120,20 @@ func reportClaim(r gate.Report) observed.Claim {
 // heldWhole reports whether a call or a question is short enough to be kept. What is longer
 // shows in no window in full, and half of it could pass for something else, so that it can be
 // answered only in its window.
-func heldWhole(parts []string, items []gate.Item) bool {
+func heldWhole(parts []string, items []domain.QuestionItem) bool {
+	long, many := heldSize(parts, items)
+	return long <= maxConfinedCall && len(items) <= maxConfinedItems && many <= maxConfinedParts
+}
+
+// heldSize is how much text there is in all, and how many parts and options.
+func heldSize(parts []string, items []domain.QuestionItem) (long, many int) {
 	size := func(all ...string) (n int) {
 		for _, s := range all {
 			n += len(s)
 		}
 		return n
 	}
-	long, many := size(parts...), len(parts)
+	long, many = size(parts...), len(parts)
 	for _, it := range items {
 		long += size(it.Header, it.Text, it.Dir, it.EmptyText) + size(it.Parts...)
 		many += len(it.Parts) + len(it.Options)
@@ -135,29 +141,41 @@ func heldWhole(parts []string, items []gate.Item) bool {
 			long += size(o.Label, o.Description)
 		}
 	}
-	return long <= maxConfinedCall && len(items) <= maxConfinedItems && many <= maxConfinedParts
+	return long, many
+}
+
+func partsOf(c domain.ToolCall) []string {
+	return append([]string{c.Dir, c.Path, c.Old, c.New, c.About, c.Note}, c.Parts...)
 }
 
 func callOf(c *gate.Call) *domain.ToolCall {
-	if c == nil || !heldWhole(append([]string{c.Dir, c.Path, c.Old, c.New, c.About, c.Note}, c.Parts...), c.Items) {
+	if c == nil {
 		return nil
 	}
 	actions := map[string]domain.CallAction{"ask": domain.CallAsk, "run": domain.CallRun, "create": domain.CallCreate, "edit": domain.CallEdit, "use": domain.CallUse}
-	return &domain.ToolCall{
+	call := &domain.ToolCall{
 		ID: c.ID, Action: actions[c.Action], Dir: c.Dir, Items: fromItems(c.Items), Path: c.Path,
 		Old: c.Old, New: c.New, Parts: c.Parts, About: c.About, Note: c.Note,
 	}
+	if !heldWhole(partsOf(*call), call.Items) {
+		return nil
+	}
+	return call
 }
 
 func fromQuestion(q *gate.Question) *domain.Question {
-	if q == nil || !heldWhole(nil, q.Items) {
+	if q == nil {
+		return nil
+	}
+	items := fromItems(q.Items)
+	if !heldWhole(nil, items) {
 		return nil
 	}
 	kind := domain.QuestionChoice
 	if q.Permission {
 		kind = domain.QuestionPermission
 	}
-	return &domain.Question{Kind: kind, Items: fromItems(q.Items)}
+	return &domain.Question{Kind: kind, Items: items}
 }
 
 func fromItems(items []gate.Item) []domain.QuestionItem {

@@ -83,7 +83,7 @@ func (s *promptTurnService) take(happened []lifecycle.Happening) {
 
 // below reports whether a subagent of parent is one of lead's, at any depth.
 func (s *promptTurnService) below(parent, lead agent.ID, l *promptLog) bool {
-	return parent == lead || l.children[parent] != nil || slices.Contains(s.life.Children(lead), parent)
+	return parent == lead || l.children[parent] != nil || s.life.IsChild(parent, lead)
 }
 
 // refresh tells clients what became of their prompts, by what the windows show

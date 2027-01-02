@@ -100,11 +100,19 @@ func (s *Service) notePrompt(client domain.ClientID, pane domain.PaneID, p typed
 	return follow
 }
 
-// promptsOpen is how many prompts of a pane are yet to be typed or dealt with.
+// promptsOpen is how many prompts to the agents in the sandbox of a pane are yet to be typed or
+// dealt with.
 func (s *Service) promptsOpen(pane domain.PaneID) int {
-	n := len(s.prompts.held[pane])
-	if l := s.promptTurns.logs[s.agents.lead(pane)]; l != nil {
-		n += len(l.typed)
+	n, windows := 0, make(map[string]bool)
+	for _, p := range s.confined.beside(pane) {
+		n += len(s.prompts.held[p])
+		windows[paneWindow(p)] = true
+	}
+	// An agent can have gone to the background with what it was typed.
+	for lead, l := range s.promptTurns.logs {
+		if len(l.typed) > 0 && windows[s.life.life.Origin(lead).Window] {
+			n += len(l.typed)
+		}
 	}
 	return n
 }

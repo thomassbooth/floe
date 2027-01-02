@@ -300,14 +300,31 @@ const maxHeldOpen = 64
 // bounded reports whether only so much is kept, as the agent can be one that is made up.
 func (s *agentShow) bounded() bool { return s.from() != heard.Nowhere }
 
-// noteCall also drops what is known of calls that are over.
-func (s *agentShow) noteCall(c domain.ToolCall) {
+// heldText is how much text there is in the calls that are held.
+func (s *agentShow) heldText() (n int) {
+	for _, c := range s.openCalls() {
+		long, _ := heldSize(partsOf(c.ToolCall), c.Items)
+		n += long
+	}
+	return n
+}
+
+// noteCall also drops what is known of calls that are over. Of those of one in a sandbox it keeps
+// the last ones, with as much text as there is room for.
+func (s *agentShow) noteCall(c domain.ToolCall, room int) {
 	s.calls[c.ID] = c
 	delete(s.fits, c.ID)
 	open := s.openCalls()
 	clear(s.calls)
 	if s.bounded() {
 		open = open[max(0, len(open)-maxHeldOpen):]
+		for i, o := range slices.Backward(open) {
+			long, _ := heldSize(partsOf(o.ToolCall), o.Items)
+			if room -= long; room < 0 {
+				open = open[i+1:]
+				break
+			}
+		}
 	}
 	for _, o := range open {
 		s.calls[o.ID] = o.ToolCall

@@ -61,11 +61,26 @@ func (a *agentService) observed(c domain.ObserveAgent, news bool, by domain.Clie
 		s.atPrompt = false
 	}
 	if c.Call != nil {
-		s.noteCall(*c.Call)
+		s.noteCall(*c.Call, a.roomForCalls(c.Pane))
 	}
 	if c.Question != nil {
 		s.noteRequest(c, by)
 	}
+}
+
+// roomForCalls is how much text of calls the window of one in a sandbox can hold, besides what
+// the others of that sandbox do.
+func (a *agentService) roomForCalls(pane domain.PaneID) int {
+	room, in := maxConfinedHeld, a.source(pane)
+	if in == heard.Nowhere {
+		return room
+	}
+	for p, s := range a.shows {
+		if p != pane && a.source(p) == in {
+			room -= s.heldText()
+		}
+	}
+	return room
 }
 
 func (a *agentService) sighted(n domain.PaneNotice) { a.show(n.Pane).sighted(n) }

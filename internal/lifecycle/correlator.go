@@ -1,9 +1,11 @@
 package lifecycle
 
 import (
+	"cmp"
 	"fmt"
 	"github.com/thomassbooth/floe/internal/observed"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -14,8 +16,10 @@ import (
 type correlator struct {
 	// runs holds the latest execution of each agent.
 	runs map[agent.ID]*run
-	// live has those of runs that are not over, as far more are remembered.
-	live map[agent.ID]*run
+	// windows and teams have those of runs that are not over, by their window and children by
+	// their lead, so that what one window asks costs no more for all the others.
+	windows liveRuns[string]
+	teams   liveRuns[agent.ID]
 	// seats, conversations and children lead to an agent's latest run.
 	seats         map[seat]agent.ID
 	conversations map[conversation]agent.ID
@@ -63,9 +67,33 @@ type childKey struct {
 	child string
 }
 
+// liveRuns are in the order that their agents came.
+type liveRuns[K comparable] map[K][]*run
+
+func (l liveRuns[K]) place(k K, r *run) (int, bool) {
+	return slices.BinarySearchFunc(l[k], r, func(a, b *run) int { return cmp.Compare(a.came, b.came) })
+}
+
+func (l liveRuns[K]) add(k K, r *run) {
+	i, _ := l.place(k, r)
+	l[k] = slices.Insert(l[k], i, r)
+}
+
+func (l liveRuns[K]) drop(k K, r *run) {
+	i, ok := l.place(k, r)
+	if !ok {
+		return
+	}
+	if l[k] = slices.Delete(l[k], i, i+1); len(l[k]) == 0 {
+		delete(l, k)
+	}
+}
+
 // run is an execution and the evidence that tells it.
 type run struct {
-	id           agent.ExecutionID
+	id agent.ExecutionID
+	// came orders the agents, as Roster.Came does.
+	came         int
 	seat         seat
 	conversation string
 	window       string
@@ -131,7 +159,8 @@ type match struct {
 func newCorrelator() *correlator {
 	return &correlator{
 		runs:          make(map[agent.ID]*run),
-		live:          make(map[agent.ID]*run),
+		windows:       make(liveRuns[string]),
+		teams:         make(liveRuns[agent.ID]),
 		seats:         make(map[seat]agent.ID),
 		conversations: make(map[conversation]agent.ID),
 		children:      make(map[childKey]agent.ID),
@@ -342,8 +371,8 @@ func (c *correlator) resumes(who observed.Origin) agent.ID {
 // harness if that is given.
 func (c *correlator) in(who observed.Origin) []*run {
 	var out []*run
-	for _, r := range c.live {
-		if who.Window != "" && r.window == who.Window && r.on(who.Harness) && r.inside == (agent.Place{}) && !r.outOfReach(who) {
+	for _, r := range c.windows[who.Window] {
+		if who.Window != "" && r.on(who.Harness) && r.inside == (agent.Place{}) && !r.outOfReach(who) {
 			out = append(out, r)
 		}
 	}
@@ -444,8 +473,10 @@ func (c *correlator) setParent(child, parent *run) bool {
 
 // started remembers a new execution by what is known of it.
 func (c *correlator) started(r *run) {
-	c.runs[r.id.Agent], c.live[r.id.Agent] = r, r
+	c.runs[r.id.Agent] = r
+	c.windows.add(r.window, r)
 	if r.isChild() {
+		c.teams.add(r.child.lead, r)
 		c.children[r.child] = r.id.Agent
 	}
 }
@@ -460,7 +491,11 @@ func (c *correlator) learn(r *run, who observed.Origin) {
 	if who.Sandbox != "" {
 		r.sandbox = who.Sandbox
 	}
-	if r.window == "" {
+	if r.window == "" && who.Window != "" {
+		if !r.over {
+			c.windows.drop("", r)
+			c.windows.add(who.Window, r)
+		}
 		r.window = who.Window
 	}
 	if who.Harness != "" {
@@ -479,7 +514,10 @@ func (c *correlator) learn(r *run, who observed.Origin) {
 func (c *correlator) over(id agent.ExecutionID, at time.Time) {
 	if r := c.runs[id.Agent]; r != nil && r.id == id {
 		r.over, r.ended = true, at
-		delete(c.live, id.Agent)
+		c.windows.drop(r.window, r)
+		if r.isChild() {
+			c.teams.drop(r.child.lead, r)
+		}
 		if r.reports.states() && !r.seat.process.Known() {
 			c.leaves(r.window, at)
 		}

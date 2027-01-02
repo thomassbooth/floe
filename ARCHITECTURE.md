@@ -373,10 +373,12 @@ The way of a request:
   `observed` have plain strings, as they only keep apart what each sandbox says.
 - **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
   requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
-  so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
+  so many agents, calls and questions go on at once in a sandbox, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
+  The windows of a sandbox share what there can be (`confinedService.beside`), as they all add to what one observation
+  costs. That cost grows little with the agents of other windows, as the live ones are kept by window and by team.
   A call or a question that is long is left out instead (`heldWhole`), as half of it could pass for another. There is
   a limit on the keys of a request, as the actor types them all at once, and on the prompts and tasks that are open, as
-  it goes through those each time too. What takes long to work out, such as whether a call is what a dialog asks, is kept. None of
+  it goes through those each time too. What takes long to work out, such as whether a call is what a dialog asks or where a prompt is in a text, is kept. None of
   these limits holds for an agent outside.
 - **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
   sandbox of a group. Without one, windows cannot be opened from inside.

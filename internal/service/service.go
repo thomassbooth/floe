@@ -160,7 +160,7 @@ func New(host PaneHost, opts Options) *Service {
 	s.confined.shows = func(pane domain.PaneID) bool {
 		return slices.ContainsFunc(life.life.In(paneWindow(pane)), func(id agent.ID) bool { return life.life.Origin(id).Sandbox != "" })
 	}
-	life.life.Bound(s.confined.most)
+	life.life.Bound(s.confined.most, s.confined.windowsBeside)
 	agents.source, s.promptTurns.source = s.confined.source, s.confined.source
 	jobs.sandbox, jobs.jobs.SandboxOf = s.confined.source, s.confined.home
 	s.answers.answered = jobs.answered
