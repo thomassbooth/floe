@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/agentscreen"
@@ -36,7 +37,24 @@ type Options struct {
 	// never ran.
 	PaneOpens func(domain.PaneID) []string
 	PaneOver  func(domain.PaneID)
+	// Sandbox, when set, returns how to start a pane's program in a sandbox, with the pane's
+	// terminal handed on to the program, given the folder and the environment that it would
+	// have had outside. Without it, or if it fails, a program that is to be in a sandbox
+	// does not start. PaneOpens is not asked about such a pane, and PaneOver is told of it
+	// all the same.
+	Sandbox func(id domain.PaneID, dir string, prog domain.Program, env []string) (Sandboxed, error)
 }
+
+// Sandboxed is the command that starts a program in a sandbox: its absolute path and its
+// arguments, its environment and the folder to start it in.
+type Sandboxed struct {
+	Args, Env []string
+	Dir       string
+}
+
+// ErrNoSandbox is why a program that is to be in a sandbox does not start on a host that
+// has no way to make one.
+var ErrNoSandbox = errors.New("this floe has no way to start a sandbox")
 
 // Host keeps the running panes and passes on what happens in them. Its lock
 // and a pane's are never held together.
@@ -48,8 +66,10 @@ type Host struct {
 	// other lock.
 	using sync.RWMutex
 	// held are the panes that HandOver let go of.
-	held    []heldPane
-	reaper  *reaper
+	held   []heldPane
+	reaper *reaper
+	// copies is set if programs in a sandbox may set the clipboard.
+	copies  atomic.Bool
 	mu      sync.Mutex // guards panes and dirty
 	panes   map[domain.PaneID]*pane
 	dirty   map[domain.PaneID]struct{}
@@ -105,6 +125,7 @@ func (h *Host) Close() {
 // reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	p := newPane(clampSize(size), prog.Title(h.shellName), dir, prog, h.notifier(id), h.watcher.wake)
+	p.copies = &h.copies
 	h.add(id, p)
 	go h.run(id, p, dir, like, prog)
 }
@@ -123,7 +144,7 @@ func (h *Host) add(id domain.PaneID, p *pane) {
 }
 
 func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
-	ours, err := p.run(func() *exec.Cmd {
+	ours, err := p.run(func() (*exec.Cmd, error) {
 		if dir == "" && like != 0 {
 			dir, _ = h.WorkingDir(like)
 		}
@@ -151,7 +172,7 @@ func (h *Host) forget(id domain.PaneID) {
 	delete(h.panes, id)
 }
 
-func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program) *exec.Cmd {
+func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program) (*exec.Cmd, error) {
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
 	cmd.Env = os.Environ()
@@ -166,13 +187,69 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 	if h.opts.PaneEnv != "" {
 		cmd.Env = append(cmd.Env, h.opts.PaneEnv+"="+strconv.Itoa(int(id)))
 	}
-	if h.opts.PaneOpens != nil {
-		cmd.Env = append(cmd.Env, h.opts.PaneOpens(id)...)
-	}
 	if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
 		cmd.Dir = dir
 	}
-	return cmd
+	if prog.Sandbox {
+		return h.sandboxed(id, cmd, prog)
+	}
+	if h.opts.PaneOpens != nil {
+		cmd.Env = append(cmd.Env, h.opts.PaneOpens(id)...)
+	}
+	return cmd, nil
+}
+
+// sandboxed is the command that starts prog in a sandbox, in place of the one that would
+// start it outside. It is the first program of the pane's terminal, and not a shell's child,
+// as that which makes the sandbox hands its terminal on only then.
+func (h *Host) sandboxed(id domain.PaneID, plain *exec.Cmd, prog domain.Program) (*exec.Cmd, error) {
+	if h.opts.Sandbox == nil {
+		return nil, ErrNoSandbox
+	}
+	dir := plain.Dir
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	start, err := h.opts.Sandbox(id, dir, prog, plain.Env)
+	if err != nil {
+		return nil, err
+	}
+	if len(start.Args) == 0 || !filepath.IsAbs(start.Args[0]) {
+		return nil, ErrNoSandbox
+	}
+	cmd := exec.Command(start.Args[0], start.Args[1:]...)
+	cmd.Env, cmd.Dir = start.Env, start.Dir
+	return cmd, nil
+}
+
+// AllowClipboard says whether programs in a sandbox may set the clipboard, which they may not
+// until it is called.
+func (h *Host) AllowClipboard(allowed bool) { h.copies.Store(allowed) }
+
+// ProcessDir returns the folder that the first process of a pane is in, as the system has
+// it. Unlike WorkingDir it does not go by what a program in the pane printed.
+func (h *Host) ProcessDir(id domain.PaneID) (string, bool) {
+	defer h.use()()
+	p, ok := h.pane(id)
+	if !ok {
+		return "", false
+	}
+	now := p.snapshot()
+	if now.pid == 0 {
+		return "", false
+	}
+	return workingDir(now.pid)
+}
+
+// PaneOf returns the pane whose first process is one of pids, or 0 if there is none.
+func (h *Host) PaneOf(pids []int) domain.PaneID {
+	defer h.use()()
+	for id, p := range h.livePanes() {
+		if now := p.snapshot(); now.pid != 0 && slices.Contains(pids, now.pid) {
+			return id
+		}
+	}
+	return 0
 }
 
 // Resize changes a pane's screen size.
@@ -277,7 +354,8 @@ func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
 	if !ok {
 		return false, false
 	}
-	return pgid == now.pid, true
+	// A shell in a sandbox that is not in front yet is still starting.
+	return pgid == now.own || now.own == 0, true
 }
 
 // Running names what runs in the panes, leaving out those whose shell is at its
@@ -376,10 +454,10 @@ func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	switch {
 	case now.oscDir != "":
 		return now.oscDir, true
-	case now.pid == 0:
+	case now.own == 0:
 		return now.startDir, now.startDir != ""
 	}
-	return workingDir(now.pid)
+	return workingDir(now.own)
 }
 
 // Notices implements service.PaneHost.

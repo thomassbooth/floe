@@ -38,6 +38,8 @@ type HeldConfined struct {
 	// Group is the pane where that began.
 	Born      bool
 	By, Group PaneID
+	// Run is the name of the run that the pane's window is in.
+	Run string
 	// Spoke is set while what is said of the agent in the pane may come from a sandbox.
 	Spoke bool
 	// Been is set once one has spoken there.

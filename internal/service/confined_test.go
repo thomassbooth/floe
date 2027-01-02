@@ -17,11 +17,15 @@ import (
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
-// fakeSandbox starts programs with "/bin/in-sandbox", the group and the folder before them.
-type fakeSandbox struct{ err error }
+// fakeSandbox has programs start in the sandbox of their group. ready is what it says of
+// itself, and err why a folder is not in the sandbox.
+type fakeSandbox struct{ ready, err error }
+
+func (f fakeSandbox) Ready() error { return f.ready }
 
 func (f fakeSandbox) Inside(group domain.PaneID, dir string, prog domain.Program) (domain.Program, error) {
-	return domain.Program{Args: append([]string{"/bin/in-sandbox", fmt.Sprint(group), dir}, prog.Args...)}, f.err
+	prog.Sandbox, prog.Join = true, group
+	return prog, f.err
 }
 
 // inmate is somebody in the sandbox of a window.
@@ -33,7 +37,10 @@ type inmate struct {
 }
 
 func (h *harness) inside(pane domain.PaneID) *inmate {
-	c := h.svc.Confine(pane, func(kind string) observed.Origin {
+	// The gate is that of the window which stands for the pane's sandbox.
+	gate := pane
+	h.look(func(s *Service) { gate = s.confined.group(pane) })
+	c := h.svc.Confine(gate, pane, func(kind string) observed.Origin {
 		return observed.Origin{Harness: kind, Process: observed.Process{PID: 1000 + int(pane), Started: 1}}
 	})
 	h.t.Cleanup(c.Close)
@@ -145,7 +152,9 @@ func sandboxed(t *testing.T) (h *harness, user *testClient, guest, first, second
 	user = h.open()
 	outside = user.must(domain.Scripted{Command: domain.CreateWindow{Background: true}}).Windows[0].Pane
 	guest = h.inside(1)
-	return h, user, guest, guest.opens(gate.OpenWindow{}), guest.opens(gate.OpenWindow{}), outside
+	// Each runs a program: what is typed into a shell at its prompt would be a command.
+	program := gate.OpenWindow{Command: []string{"/bin/agent"}}
+	return h, user, guest, guest.opens(program), guest.opens(program), outside
 }
 
 func TestASandboxKnowsOnlyOfItsOwnWindows(t *testing.T) {
@@ -211,19 +220,19 @@ func TestWhatASandboxOpensIsInItAndTakesNoFocus(t *testing.T) {
 	} {
 		got := guest.opens(r)
 		h.host.mu.Lock()
-		args := h.host.programs[got.pane].Args
+		prog := h.host.programs[got.pane]
 		h.host.mu.Unlock()
-		if want := append([]string{"/bin/in-sandbox", "1", "/work"}, r.Command...); !slices.Equal(args, want) {
-			t.Errorf("%#v started %q, want %q", r, args, want)
+		if !prog.Sandbox || prog.Join != 1 || !slices.Equal(prog.Args, r.Command) {
+			t.Errorf("%#v started %+v, want %q in the sandbox of pane 1", r, prog, r.Command)
 		}
 		// One inside that opens another stays in the same group.
 		r.Window = 0
 		deeper := got.opens(r)
 		h.host.mu.Lock()
-		args = h.host.programs[deeper.pane].Args
+		prog = h.host.programs[deeper.pane]
 		h.host.mu.Unlock()
-		if args[1] != "1" {
-			t.Errorf("a window opened from one that the sandbox opened is in the group %s", args[1])
+		if !prog.Sandbox || prog.Join != 1 {
+			t.Errorf("a window opened from one that the sandbox opened starts as %+v", prog)
 		}
 	}
 	if after := focus(); after != before {
@@ -233,6 +242,8 @@ func TestWhatASandboxOpensIsInItAndTakesNoFocus(t *testing.T) {
 
 // mute says neither how to start a program nor why not.
 type mute struct{}
+
+func (mute) Ready() error { return nil }
 
 func (mute) Inside(domain.PaneID, string, domain.Program) (domain.Program, error) {
 	return domain.Program{}, nil
@@ -268,7 +279,7 @@ func TestNobodyInASandboxLeadsFromTheUsersShell(t *testing.T) {
 	t.Parallel()
 	_, _, guest, first, _, _ := sandboxed(t)
 	guest.refused(gate.OpenWindow{Dir: "/work", Helper: true}, gate.NotAllowed)
-	first.opens(gate.OpenWindow{Helper: true})
+	first.opens(gate.OpenWindow{Helper: true, Command: []string{"/bin/agent"}})
 }
 
 // observes tells of an agent in the window as its hook would.
@@ -385,7 +396,7 @@ func TestAnAgentInASandboxIsPromptedAndAsked(t *testing.T) {
 func TestTasksStayInTheSandbox(t *testing.T) {
 	t.Parallel()
 	h, user, guest, first, second, outside := sandboxed(t)
-	helper := first.opens(gate.OpenWindow{Helper: true})
+	helper := first.opens(gate.OpenWindow{Helper: true, Command: []string{"/bin/agent"}})
 	give := func(to *inmate, name string) gate.Request {
 		return gate.GiveTask{Window: int(to.pane), Name: name, Prompt: "do it"}
 	}
@@ -441,7 +452,22 @@ func TestNothingFromASandboxIsResumedOutside(t *testing.T) {
 	h, _, guest, first, _, _ := sandboxed(t)
 	guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken})
 	first.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.PromptTaken})
-	h.resumesNothing(guest.pane, first.pane)
+	h.resumesNothing(guest.pane)
+	// A window that floe started in the sandbox is started in one again, and only so does
+	// its conversation come back.
+	h.look(func(s *Service) {
+		c := s.persist.resumable(first.pane)
+		for _, sess := range s.persist.snapshot().sessions {
+			for _, w := range sess.Windows {
+				if w.Pane == first.pane && (!w.Sandboxed || w.Conversation != c || c == (domain.Conversation{})) {
+					t.Errorf("the window is saved with %+v, in a sandbox: %v", w.Conversation, w.Sandboxed)
+				}
+				if w.Pane == guest.pane && w.Sandboxed {
+					t.Errorf("the user's own shell is saved as a window to start in a sandbox")
+				}
+			}
+		}
+	})
 }
 
 func TestABugInARequestEndsOnlyItsConnection(t *testing.T) {
@@ -497,7 +523,7 @@ func TestAQuestionFromASandboxIsNotTypedOutside(t *testing.T) {
 	h, user, _, first, second, outside := sandboxed(t)
 	h.host.setBusy(outside, true)
 	h.agentIs(outside, domain.AgentIdle, "")
-	helper := first.opens(gate.OpenWindow{Helper: true})
+	helper := first.opens(gate.OpenWindow{Helper: true, Command: []string{"/bin/agent"}})
 	for _, i := range []*inmate{first, second, helper} {
 		i.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
 	}
@@ -736,7 +762,7 @@ func TestASandboxCannotSpeakForAnAgentOutside(t *testing.T) {
 func TestATaskGivenInASandboxHasNoFolder(t *testing.T) {
 	t.Parallel()
 	h, _, _, first, _, _ := sandboxed(t)
-	helper := first.opens(gate.OpenWindow{Helper: true})
+	helper := first.opens(gate.OpenWindow{Helper: true, Command: []string{"/bin/agent"}})
 	for _, in := range []*inmate{first, helper} {
 		in.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
 	}

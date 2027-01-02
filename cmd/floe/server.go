@@ -133,13 +133,16 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		return fmt.Errorf("find floe binary: %w", err)
 	}
 	gates := openGates(path, begun.from)
+	boxes := newSandboxes(gates, shell, exe)
+	boxes.adopt(begun.from)
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
 		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + lastingPath(exe)},
 		PaneEnv: cli.PaneEnv,
 
 		PaneOpens: gates.paneEnv,
-		PaneOver:  gates.close,
+		PaneOver:  boxes.over,
+		Sandbox:   boxes.start,
 	})
 	defer host.Close()
 	defer gates.shutdown()
@@ -156,6 +159,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		Checks:    checks,
 		MaxChecks: maxChecks(),
 		Worktrees: trees,
+		Sandbox:   boxes.runs,
 	}
 	if sessions != nil {
 		options.Store, options.Jobs = sessions, jobs
@@ -168,10 +172,9 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		}
 	}
 	svc := service.New(host, options)
-	gates.begin(func(pane domain.PaneID, peer int) remote.Confined {
-		return svc.Confine(pane, cli.SpeakerOf(peer, os.Getpid()))
-	})
-	defer followConfig(host, svc)()
+	boxes.begin(host, svc)
+	gates.begin(func(pane domain.PaneID, peer int) remote.Confined { return boxes.confine(pane, peer) })
+	defer followConfig(host, svc, boxes)()
 
 	runCtx, stopRun := context.WithCancel(context.Background())
 	defer stopRun()
@@ -261,7 +264,7 @@ func checksOf(conf settings.Config) int {
 
 // followConfig keeps the server to what floe.conf says of it, until the function
 // it returns is called. Clients tell the user of mistakes, which change nothing.
-func followConfig(host *terminal.Host, svc *service.Service) (stop func()) {
+func followConfig(host *terminal.Host, svc *service.Service, boxes *sandboxes) (stop func()) {
 	path, err := settings.ConfigPath()
 	if err != nil {
 		return func() {}
@@ -270,6 +273,7 @@ func followConfig(host *terminal.Host, svc *service.Service) (stop func()) {
 		if conf, errs := settings.ReadConfig(path); len(errs) == 0 {
 			host.NameAgents(conf.Agents, conf.NotAgents)
 			svc.LimitChecks(checksOf(conf))
+			boxes.follow(conf)
 		}
 	}
 	files := settings.Watch(settings.WatchInterval, path)

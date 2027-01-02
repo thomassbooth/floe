@@ -208,6 +208,8 @@ type SplitWindow struct {
 // means half the area, centered.
 type NewWindow struct {
 	Frame Rect
+	// Sandbox is as in CreateWindow.
+	Sandbox SandboxChoice
 }
 
 // FocusDirection moves focus to the neighbor of a window in direction Dir.
@@ -420,6 +422,10 @@ type CreateWindow struct {
 	Tiled bool
 	// Leader is the pane of the agent that the one in the window is to work for, or 0.
 	Leader PaneID
+	// Sandbox says whether the window is to be in a sandbox, and Agent that Program is a
+	// coding agent, which the user's setting can go by.
+	Sandbox SandboxChoice
+	Agent   bool
 }
 
 // SendKeys types Keys into a window's pane. It is refused from an agent while
@@ -448,6 +454,11 @@ type Program struct {
 	Args []string
 	// Env is its environment, plus floe's variables. Empty means the server's.
 	Env []string
+	// Sandbox has the program started in a sandbox, or a shell without Args. It then never
+	// runs outside of one: if the sandbox cannot be had, nothing starts. Join is the group of
+	// the run that it has to be in, or 0 for that of the folder it starts in.
+	Sandbox bool
+	Join    PaneID
 }
 
 // IsShell reports whether there is no program, so the pane runs the shell.

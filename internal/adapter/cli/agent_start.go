@@ -26,6 +26,7 @@ func (a *App) startAgent(args []string) error {
 	helper := flags.Bool("helper", false, "it works for the agent in this window, and starts minimized")
 	noFocus := flags.Bool("no-focus", false, "leave focus where it is")
 	timeout := flags.Duration("timeout", defaultReadyTimeout, "how long to wait for the agent to be ready for the prompt")
+	sandbox := a.sandboxFlags(flags)
 	// The command starts at the first argument that is not a flag, so
 	// its own flags are left to it.
 	command, err := parseFlags(flags, args)
@@ -34,6 +35,10 @@ func (a *App) startAgent(args []string) error {
 	}
 	if len(command) == 0 {
 		return usageErr(errors.New("agent start: name the COMMAND to run, such as: floe agent start -- claude"))
+	}
+	choice, err := sandbox()
+	if err != nil {
+		return err
 	}
 	if *wait && *prompt == "" {
 		return usageErr(errors.New("agent start: --wait waits for the agent to finish with --prompt, so it needs one"))
@@ -82,7 +87,7 @@ func (a *App) startAgent(args []string) error {
 	if !*helper {
 		by = 0
 	}
-	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Minimized: *helper, Leader: by}
+	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Minimized: *helper, Leader: by, Sandbox: choice, Agent: true}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
 		// Without an answer the agent may be at work there.

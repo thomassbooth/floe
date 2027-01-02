@@ -93,6 +93,17 @@ func (g *Gates) serve(pane domain.PaneID, s socket.Gate) error {
 	return nil
 }
 
+// Path returns where the gate of a pane is, if it has one.
+func (g *Gates) Path(pane domain.PaneID) (string, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	s := g.open[pane]
+	if s == nil {
+		return "", false
+	}
+	return s.socket.Path, true
+}
+
 // Close ends the gate of a pane and all connections to it, if it has one.
 func (g *Gates) Close(pane domain.PaneID) {
 	g.mu.Lock()

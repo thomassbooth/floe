@@ -62,7 +62,7 @@ func (p *pane) savedFields() *savedPane {
 		Printed:     p.printed,
 		Unfinished:  p.repeater.unfinished, Last: p.repeater.last,
 		Unsent: append(p.unwritten, slices.Concat(p.input.Drain()...)...),
-		Name:   p.name, Args: p.args, StartDir: p.startDir,
+		Name:   p.name, Args: p.args, StartDir: p.startDir, Boxed: p.boxed, Inner: p.inner,
 		Title: p.oscTitle, TitledBy: p.titledBy, Dir: p.oscDir,
 		Token: p.token, ResumePID: p.resume.pid, ResumeArgv: p.resume.argv,
 		Ending: p.ending, AgentDir: p.agentDir, AtWork: p.motion.AtWork(time.Now()), Kind: p.kind, TypedInto: p.typedInto,

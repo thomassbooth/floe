@@ -61,6 +61,8 @@ type Server struct {
 	clock       uint64
 	lastSession SessionID
 	lastPane    PaneID
+	// sandboxing is shared with every session, which marks its windows by it.
+	sandboxing *Sandboxing
 }
 
 // NewServer returns an empty server.
@@ -69,6 +71,8 @@ func NewServer() *Server {
 		sessions: make(map[SessionID]*Session),
 		clients:  make(map[ClientID]*Client),
 		used:     make(map[SessionID]uint64),
+
+		sandboxing: new(Sandboxing),
 	}
 }
 
@@ -83,6 +87,7 @@ func (s *Server) CreateSession(name string) (*Session, error) {
 	}
 	s.lastSession++
 	sess := NewSession(s.lastSession, name)
+	sess.sandboxing = s.sandboxing
 	s.sessions[sess.ID()] = sess
 	s.order = append(s.order, sess.ID())
 	s.used[sess.ID()] = s.tick()

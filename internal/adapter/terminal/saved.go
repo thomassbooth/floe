@@ -57,9 +57,13 @@ type savedPane struct {
 	// PID is that of the pane's process, or 0 if it has yet to start.
 	PID int
 	// Ending is set if the pane was killed and its process may not be gone yet.
-	Ending     bool
-	Name       string
-	Args       []string
+	Ending bool
+	Name   string
+	Args   []string
+	// Boxed and Inner are as in pane. They are missing from what a release without
+	// sandboxes wrote.
+	Boxed      bool
+	Inner      int
 	StartDir   string
 	Title      string
 	TitledBy   int

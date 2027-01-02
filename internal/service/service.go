@@ -106,6 +106,7 @@ func New(host PaneHost, opts Options) *Service {
 	clients := newClientService(server)
 	layout := newLayoutService(host, opts.Now, clients.outdate)
 	windows := newWindowService(server, host, layout, opts.Title)
+	windows.sandbox = opts.Sandbox
 	sessions := newSessionService(server, host, windows)
 	activity := newActivityService(server, layout, opts.Now, opts.After)
 	clock := &agentClock{wall: opts.Now}
@@ -156,7 +157,7 @@ func New(host PaneHost, opts Options) *Service {
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
 	jobs.questions.crosses = s.confined.crosses
-	s.persist.sandboxed = func(pane domain.PaneID) bool { return s.confined.source(pane) != 0 }
+	s.persist.sandboxed = func(pane domain.PaneID) bool { return s.confined.source(pane) != 0 && !s.confined.born(pane) }
 	s.confined.shows = func(pane domain.PaneID) bool {
 		return slices.ContainsFunc(life.life.In(paneWindow(pane)), func(id agent.ID) bool { return life.life.Origin(id).Sandbox != "" })
 	}
@@ -172,6 +173,45 @@ func New(host PaneHost, opts Options) *Service {
 // that wait start at once, and none that runs is ended.
 func (s *Service) LimitChecks(most int) {
 	s.inbox.Push(request{kind: requestLimitChecks, most: most})
+}
+
+// SetSandboxing takes the user's setting for which new windows start in a sandbox, and
+// whether a program in one may set the clipboard.
+func (s *Service) SetSandboxing(to domain.Sandboxing, clipboard bool) {
+	s.onActor(func() {
+		s.confined.clipboard = clipboard
+		if s.server.Sandboxing() != to {
+			s.server.SetSandboxing(to)
+			s.markAllDirty()
+		}
+	})
+}
+
+// Sandboxed says that the program of a pane is about to start in the run of a sandbox that
+// the pane group began, under the name run. Whoever starts the program calls it before that,
+// so that it is known here before anything from inside can ask.
+func (s *Service) Sandboxed(pane, group domain.PaneID, run string) {
+	s.onActor(func() {
+		in := s.server.SandboxOf(pane)
+		// One that was opened from inside stays in the sandbox that it was opened from.
+		if !in.Born() || in.Group != 0 && in.Group != group {
+			return
+		}
+		in.Group, in.Run = group, run
+		if s.server.SetSandbox(pane, in) {
+			s.confined.titled(pane)
+			s.confined.changed()
+		}
+	})
+}
+
+// onActor has do run on the actor, in turn with all requests, unless the service has stopped.
+func (s *Service) onActor(do func()) {
+	s.inbox.Push(request{kind: requestConfined, do: func(stopped bool) {
+		if !stopped {
+			do()
+		}
+	}})
 }
 
 // Connect registers a new client. It starts unattached: send AttachSession or

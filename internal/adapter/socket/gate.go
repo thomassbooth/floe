@@ -64,6 +64,9 @@ func OpenGates(path string) (*Gates, error) {
 	return &Gates{dir: dir}, nil
 }
 
+// Dir returns the folder that the gates are in, with links followed.
+func (g *Gates) Dir() string { return g.dir }
+
 // Open makes a gate. Its name is random, so that no path ever leads to another window's gate
 // than the one it was made for.
 func (g *Gates) Open() (Gate, error) {

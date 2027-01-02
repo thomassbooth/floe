@@ -236,7 +236,7 @@ func (l *paneLook) tryLook(p *pane) (title string, s sighting, ok bool) {
 // nothing to report, as before the process has started.
 func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	now := p.snapshot()
-	osc, own := now.oscTitle, now.pid
+	osc, own := now.oscTitle, now.own
 	title, l.left = p.name, false
 	if osc != "" {
 		title = osc

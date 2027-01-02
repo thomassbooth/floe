@@ -158,8 +158,13 @@ type JobStore interface {
 // Sandbox starts programs for those who ask from inside a sandbox, so that what they start is
 // in it as well. There is no way to start one for them but this.
 type Sandbox interface {
-	// Inside returns the program to start, which is the one that makes or joins the sandbox
-	// of the windows that group stands for, with prog in it. An empty prog is a shell. It
+	// Ready says why nothing can be started in a sandbox at the moment, such as that the
+	// program for it is missing or too old, with what to install. It goes by what was last
+	// found and never waits. Whatever it says, a program that is to be in a sandbox never
+	// starts outside of one.
+	Ready() error
+	// Inside returns prog as it is to be started in the sandbox of the windows that group
+	// stands for: with Sandbox set and group as its Join. An empty prog is a shell. It
 	// fails if that cannot be, or if dir is not a folder that the sandbox works in, and never
 	// returns what would run prog outside. Whoever asks can name any dir and is told why it
 	// failed, so that has to be the same for every folder outside, there or not, and for a link

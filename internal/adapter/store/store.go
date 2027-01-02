@@ -66,12 +66,18 @@ type (
 		Minimized bool   `json:"minimized,omitempty"`
 		Pinned    bool   `json:"pinned,omitempty"`
 		Name      string `json:"name,omitempty"`
-		// Sandbox is the one that gave the name, or 0.
-		Sandbox int    `json:"name_sandbox,omitempty"`
-		Dir     string `json:"dir,omitempty"`
+		// Sandbox is the one that gave the name, or 0, and TitleSandbox the one that gave
+		// the title. Files written before titles were marked have none.
+		Sandbox      int    `json:"name_sandbox,omitempty"`
+		TitleSandbox int    `json:"title_sandbox,omitempty"`
+		Dir          string `json:"dir,omitempty"`
 
 		Conversation fileConversation `json:"conversation,omitzero"`
 		Leader       filePlace        `json:"leader,omitzero"`
+		// Sandboxed is set for a window to start in a sandbox again, and OpenedBy is the
+		// window it was opened from there.
+		Sandboxed bool      `json:"sandboxed,omitempty"`
+		OpenedBy  filePlace `json:"opened_by,omitzero"`
 	}
 	filePlace struct {
 		Session string `json:"session"`
@@ -123,10 +129,13 @@ func DecodeSessions(raw []byte) ([]domain.SavedSession, error) {
 				Pinned:      w.Pinned,
 				Name:        w.Name,
 				NameFrom:    heard.Sandbox(w.Sandbox),
+				TitleFrom:   heard.Sandbox(w.TitleSandbox),
 				Dir:         w.Dir,
 
 				Conversation: domain.Conversation(w.Conversation),
 				Leader:       domain.SavedPlace{Session: w.Leader.Session, Window: domain.WindowID(w.Leader.Window)},
+				Sandboxed:    w.Sandboxed,
+				OpenedBy:     domain.SavedPlace{Session: w.OpenedBy.Session, Window: domain.WindowID(w.OpenedBy.Window)},
 			}
 			if w.Restore != nil {
 				sw.Restore = w.Restore.domain()
@@ -164,20 +173,23 @@ func toFileData(sessions []domain.SavedSession) fileData {
 		d.Sessions[i] = fileSession{Name: s.Name, Area: toFileRect(s.Area), Page: int(s.Page), JobPages: s.JobPages, Windows: []fileWindow{}}
 		for _, w := range s.Windows {
 			fw := fileWindow{
-				ID:          int(w.ID),
-				Page:        int(w.Page),
-				Frame:       toFileRect(w.Frame),
-				Spot:        toFileSpot(w.Spot),
-				RestoreSpot: toFileSpot(w.RestoreSpot),
-				Focused:     w.Focused,
-				Minimized:   w.Minimized,
-				Pinned:      w.Pinned,
-				Name:        w.Name,
-				Sandbox:     int(w.NameFrom),
-				Dir:         w.Dir,
+				ID:           int(w.ID),
+				Page:         int(w.Page),
+				Frame:        toFileRect(w.Frame),
+				Spot:         toFileSpot(w.Spot),
+				RestoreSpot:  toFileSpot(w.RestoreSpot),
+				Focused:      w.Focused,
+				Minimized:    w.Minimized,
+				Pinned:       w.Pinned,
+				Name:         w.Name,
+				Sandbox:      int(w.NameFrom),
+				TitleSandbox: int(w.TitleFrom),
+				Dir:          w.Dir,
 
 				Conversation: fileConversation(w.Conversation),
 				Leader:       filePlace{Session: w.Leader.Session, Window: int(w.Leader.Window)},
+				Sandboxed:    w.Sandboxed,
+				OpenedBy:     filePlace{Session: w.OpenedBy.Session, Window: int(w.OpenedBy.Window)},
 			}
 			if w.Restore != (domain.Rect{}) {
 				r := toFileRect(w.Restore)

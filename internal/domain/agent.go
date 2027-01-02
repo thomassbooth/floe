@@ -394,12 +394,16 @@ type WindowInfo struct {
 	Agent Agent
 	// Leader is as in Window.
 	Leader PaneID
+	// Sandbox is as in Window, and Mark what the window shows of it.
+	Sandbox Sandbox
+	Mark    SandboxMark
 }
 
 // Equal reports whether w and o are the same.
 func (w WindowInfo) Equal(o WindowInfo) bool {
 	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
-		w.Pane == o.Pane && w.Page == o.Page && w.Label == o.Label && w.Leader == o.Leader && w.Agent.Equal(o.Agent)
+		w.Pane == o.Pane && w.Page == o.Page && w.Label == o.Label && w.Leader == o.Leader && w.Sandbox == o.Sandbox && w.Mark == o.Mark &&
+		w.Agent.Equal(o.Agent)
 }
 
 // Target names the window for the CLI: "session:window".
@@ -445,6 +449,8 @@ func (s *Session) info(w *Window) WindowInfo {
 		Label:       label,
 		Agent:       w.Agent,
 		Leader:      w.Leader,
+		Sandbox:     w.Sandbox,
+		Mark:        s.mark(w),
 	}
 }
 

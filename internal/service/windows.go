@@ -16,6 +16,22 @@ type windowService struct {
 	host   PaneHost
 	layout *layoutService
 	title  string
+	// sandbox is nil if there is no way to start one.
+	sandbox Sandbox
+}
+
+var errNoSandbox = errors.New("this floe has no way to start a sandbox")
+
+// boxed reports whether a window that is opened with a choice is to be in a sandbox, and
+// fails if it is and there is none to be had: it is never opened without one instead.
+func (w *windowService) boxed(choice domain.SandboxChoice, agent bool) (bool, error) {
+	switch {
+	case !w.server.Sandboxing().Wanted(choice, agent):
+		return false, nil
+	case w.sandbox == nil:
+		return true, errNoSandbox
+	}
+	return true, w.sandbox.Ready()
 }
 
 func newWindowService(server *domain.Server, host PaneHost, layout *layoutService, title string) *windowService {
@@ -29,21 +45,29 @@ func (w *windowService) open(sess *domain.Session, from domain.WindowID, dir dom
 	if err != nil {
 		return fmt.Errorf("split %w", err)
 	}
+	boxed, err := w.boxed(domain.SandboxAsSet, false)
+	if err != nil {
+		return err
+	}
 	win, err := sess.OpenWindow(w.title, split.ID, dir, w.server.NewPaneID())
 	if err != nil {
 		return err
 	}
-	w.start(sess, win, in, split.Pane, domain.Program{})
+	w.start(sess, win, in, split.Pane, domain.Program{Sandbox: boxed})
 	return nil
 }
 
-func (w *windowService) openAt(sess *domain.Session, frame domain.Rect) error {
+func (w *windowService) openAt(sess *domain.Session, frame domain.Rect, choice domain.SandboxChoice) error {
 	focused, _ := sess.Focused()
+	boxed, err := w.boxed(choice, false)
+	if err != nil {
+		return err
+	}
 	win, err := sess.OpenAt(w.title, w.server.NewPaneID(), frame)
 	if err != nil {
 		return err
 	}
-	w.start(sess, win, "", focused.Pane, domain.Program{})
+	w.start(sess, win, "", focused.Pane, domain.Program{Sandbox: boxed})
 	return nil
 }
 
@@ -56,6 +80,13 @@ func (w *windowService) create(sess *domain.Session, c domain.CreateWindow) (dom
 		err  error
 	)
 	title := c.Program.Title(w.title)
+	// Who may ask for a program that is in a sandbox already decides that for itself.
+	if !c.Program.Sandbox {
+		c.Program.Join = 0
+		if c.Program.Sandbox, err = w.boxed(c.Sandbox, c.Agent); err != nil {
+			return domain.Window{}, err
+		}
+	}
 	if c.Split {
 		if c.Page != (domain.ToPage{}) {
 			return domain.Window{}, errSplitOnPage
@@ -95,6 +126,10 @@ func (w *windowService) retitle(sess *domain.Session, pane domain.PaneID, title 
 // empty, so they open where you were working. A pane that cannot start is
 // reported as exited, which closes the window again.
 func (w *windowService) start(sess *domain.Session, win domain.Window, dir string, like domain.PaneID, prog domain.Program) {
+	if prog.Sandbox {
+		// Its run is told once it starts.
+		w.server.SetSandbox(win.Pane, domain.Sandbox{Kind: domain.SandboxBorn})
+	}
 	size := w.layout.contentSize(sess, win.ID)
 	w.host.Spawn(win.Pane, size, dir, like, prog)
 	w.layout.track(win.Pane, size)

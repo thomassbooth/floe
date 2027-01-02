@@ -33,8 +33,8 @@ type persistenceService struct {
 	now   func() time.Time
 	// conversation is agentService's.
 	conversation func(domain.PaneID) (c domain.Conversation, spoken bool)
-	// sandboxed says that the agent in a pane may be in a sandbox. Its conversation is not
-	// brought back, as that would be outside.
+	// sandboxed says that the agent in a pane may be in a sandbox that floe did not start.
+	// Its conversation is not brought back, as that would be outside.
 	sandboxed func(domain.PaneID) bool
 	// jobs is jobService's.
 	jobs func() []domain.Job
@@ -172,7 +172,8 @@ func (p *persistenceService) restore() {
 		}
 		for _, w := range sess.Snapshot().Windows {
 			p.dirs[w.Pane] = were[w.ID].Dir
-			p.host.Spawn(w.Pane, w.Content.Size(), were[w.ID].Dir, 0, domain.Program{})
+			// One that was in a sandbox starts in one again, or not at all.
+			p.host.Spawn(w.Pane, w.Content.Size(), were[w.ID].Dir, 0, domain.Program{Sandbox: were[w.ID].Sandboxed})
 			p.layout.track(w.Pane, w.Content.Size())
 			if c := were[w.ID].Conversation; !taken[c] {
 				taken[c] = true

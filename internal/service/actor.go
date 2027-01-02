@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/stage"
 )
 
@@ -429,7 +430,7 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	case domain.SplitWindow:
 		err = s.windows.open(sess, c.ID, c.Dir, "")
 	case domain.NewWindow:
-		err = s.windows.openAt(sess, c.Frame)
+		err = s.windows.openAt(sess, c.Frame, c.Sandbox)
 	case domain.CloseWindow:
 		// The window closes once its pane has exited.
 		return s.windows.close(sess, c.ID)
@@ -603,8 +604,8 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeAgent:
-			if n.AtPrompt {
-				delete(s.confined.spoke, n.Pane)
+			if n.AtPrompt && s.confined.atPrompt(n.Pane) {
+				s.markDirty(sess.ID())
 			}
 			held := s.place.sighted(n)
 			s.reconcile.sighted(n)
@@ -618,6 +619,10 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			// Each counts, even if the next one is here already.
 			s.followAgents()
 		case domain.NoticeClipboard:
+			// What is copied is pasted elsewhere later, such as into a shell.
+			if s.confined.source(n.Pane) != heard.Nowhere && !s.confined.clipboard {
+				continue
+			}
 			for _, c := range s.server.ClientsOf(sess.ID()) {
 				s.clients.send(c, domain.ClipboardSet{Text: n.Text})
 			}
@@ -645,6 +650,12 @@ func (s *Service) paneOutput() {
 func (s *Service) tellJobs() {
 	if jobs, changed := s.jobs.news(); changed {
 		s.clients.broadcast(domain.JobsChanged{Jobs: jobs})
+	}
+}
+
+func (s *Service) markAllDirty() {
+	for _, sess := range s.server.Sessions() {
+		s.markDirty(sess.ID())
 	}
 }
 

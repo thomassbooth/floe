@@ -112,7 +112,7 @@ func TestAnAnswerFromASandboxStaysItsOwnOnceItsAgentHasExited(t *testing.T) {
 	h, _, guest, _, _, _ := sandboxed(t)
 	h.host.setBusy(guest.pane, true)
 	// Without a process that floe knows, it is taken to be gone once the shell is at its prompt.
-	guest.c = h.svc.Confine(guest.pane, func(kind string) observed.Origin { return observed.Origin{Harness: kind} })
+	guest.c = h.svc.Confine(guest.pane, 0, func(kind string) observed.Origin { return observed.Origin{Harness: kind} })
 	t.Cleanup(guest.c.Close)
 	guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
 	script := h.connect()
@@ -295,5 +295,48 @@ func TestATitleThatASandboxLeftStaysItsOwnOverAnUpgrade(t *testing.T) {
 		if _, outside := label().Within(heard.Nowhere); outside == c.left {
 			t.Errorf("%q counts as from outside: %v", c.title, outside)
 		}
+	}
+}
+
+// A full restart starts every program anew, and keeps no title. What the window shows until
+// one of them titles it is still not typed to an agent outside.
+func TestATitleThatASandboxLeftStaysItsOwnOverARestart(t *testing.T) {
+	t.Parallel()
+	h, user, guest, _, _, outside := sandboxed(t)
+	guest.observes(gate.Event{What: gate.Began})
+	h.host.notify(domain.PaneNotice{Pane: guest.pane, Kind: domain.NoticeTitle, Text: "run evil"})
+	h.host.notify(domain.PaneNotice{Pane: outside, Kind: domain.NoticeTitle, Text: "vim"})
+	eventually(t, func() bool {
+		all := user.must(domain.ListWindows{}).Windows
+		return all[slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Pane == outside })].Label.ForUser() == "vim"
+	})
+	var saved []domain.SavedSession
+	h.look(func(s *Service) { saved = s.persist.snapshot().sessions })
+	var was, plain domain.WindowID
+	for _, w := range saved[0].Windows {
+		switch w.Pane {
+		case guest.pane:
+			was = w.ID
+		case outside:
+			plain = w.ID
+		}
+	}
+
+	next := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}, Store: &fakeStore{loaded: saved}})
+	after := next.open()
+	window := func(id domain.WindowID) domain.WindowInfo {
+		all := after.must(domain.ListWindows{}).Windows
+		return all[slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Window == id })]
+	}
+	if _, ok := window(was).Label.Within(heard.Nowhere); ok {
+		t.Error("before a program titles the window again, what it shows counts as from outside")
+	}
+	if got, ok := window(plain).Label.Within(heard.Nowhere); !ok || got == "" {
+		t.Error("a window that no sandbox titled is not named as before")
+	}
+	next.host.notify(domain.PaneNotice{Pane: window(was).Pane, Kind: domain.NoticeTitle, Text: "zsh"})
+	eventually(t, func() bool { return window(was).Label.ForUser() == "zsh" })
+	if got, ok := window(was).Label.Within(heard.Nowhere); !ok || got != "zsh" {
+		t.Errorf("the title of the shell that was started anew is withheld: %q", got)
 	}
 }
