@@ -65,6 +65,23 @@ func NewGateClient(conn net.Conn) *GateClient {
 	return c
 }
 
+// From tells the server which window of its sandbox this runs in, as the window's environment
+// has it. The server counts that only among the windows of that sandbox, and a server that
+// does not know of it yet refuses it, which changes nothing.
+func (c *GateClient) From(window int) {
+	if window <= 0 {
+		return
+	}
+	forgets := make(chan func(), 1)
+	var once sync.Once
+	forget, err := c.send(gate.FromWindow{Window: window}, func(gate.Reply) {
+		once.Do(func() { go func() { (<-forgets)() }() })
+	})
+	if err == nil {
+		forgets <- forget
+	}
+}
+
 // Close ends the connection, and with it all that waits.
 func (c *GateClient) Close() {
 	c.once.Do(func() { close(c.quit) })

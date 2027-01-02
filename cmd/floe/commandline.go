@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"syscall"
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
@@ -58,7 +59,12 @@ func dialCommands(missing whenNotRunning) (cli.Server, error) {
 		if err != nil {
 			return nil, err
 		}
-		return remote.NewGateClient(conn), nil
+		client := remote.NewGateClient(conn)
+		// A sandbox with several windows has one gate for them all.
+		if window, err := strconv.Atoi(os.Getenv(cli.PaneEnv)); err == nil {
+			client.From(window)
+		}
+		return client, nil
 	}
 	client, err := dialServer(serverPlace(), missing)
 	if err != nil {

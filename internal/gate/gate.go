@@ -3,8 +3,9 @@
 // describes it. Whoever writes the requests is not to be trusted, so nothing here keeps more
 // than a line, and all that is not in this package is refused.
 //
-// A request never says which window, process or agent it comes from: the server knows that
-// from the socket. Whether the sender may do what it asks is for the server to decide as well.
+// A request never says which sandbox, process or agent it comes from: the server knows that
+// from the socket. Only among the windows of its own sandbox can the sender say which one it is
+// in. Whether it may do what it asks is for the server to decide as well.
 package gate
 
 import (

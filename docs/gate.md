@@ -15,9 +15,17 @@ elsewhere. They use the gate when `FLOE_GATE`, which has its path in every windo
 
 ## Who is asking
 
-**A request never says who makes it.** It has no field for the window, process, agent or
-session it comes from, and one that adds such a field is refused. The server knows the window
+**A request never says who makes it.** It has no field for the sandbox, process, agent or
+session it comes from, and one that adds such a field is refused. The server knows the sandbox
 by the socket and the process by what the system says of the connection.
+
+One sandbox can have several windows: those that floe started in the same run of it. They share
+the gate of the window that began the run, since a sandbox's sockets are fixed when it starts.
+Within the run the server takes the window to be the one that it finds the sender's process in.
+Where the system does not tell, as on Linux, it goes by `from_window`, and else by the window
+that began the run. A window of another sandbox, or of none, is never taken for the sender's,
+whatever it says. So the line that nobody crosses is the run, not the window: all that
+runs in one run can reach each other inside the sandbox anyway.
 
 What is well formed here is not yet allowed. The server decides for each request whether
 that window may make it. This package only makes sure that the server never has to handle
@@ -69,6 +77,7 @@ the window that it comes from. Fields in *italics* can be left out.
 
 | `do` | Fields | Reply |
 |---|---|---|
+| `from_window` | `window`: the one that the sender is in, which floe has in `FLOE_PANE`. For the requests after it on this connection, and only among the windows of the sender's own sandbox | `done` |
 | `list_windows` | *`since`*: the `seq` of a reply. The next then comes once that is no longer how it is | `windows` |
 | `rename_window` | *`window`*, `name`: or `""` to go by the window's title again | `done` |
 | `open_window` | `dir`: an absolute path, *`split`*: `right` or `down`, to take that half of *`window`*, *`name`*, *`command`*: a program by its absolute path, and its arguments, else a shell, *`new_page`*, *`helper`*: the agent in it works for the sender's, and it opens minimized, *`worktree`*: a branch, for which floe makes a git worktree if there is none | `opened` |

@@ -9,13 +9,21 @@ type Request interface {
 
 var requests = []kind[Request]{
 	kindOf[Request, Observe](), kindOf[Request, Report](), kindOf[Request, Describe](), kindOf[Request, Answered](),
-	kindOf[Request, ListWindows](), kindOf[Request, RenameWindow](), kindOf[Request, OpenWindow](), kindOf[Request, CloseWindow](),
+	kindOf[Request, FromWindow](), kindOf[Request, ListWindows](), kindOf[Request, RenameWindow](), kindOf[Request, OpenWindow](), kindOf[Request, CloseWindow](),
 	kindOf[Request, RunCommand](), kindOf[Request, SendKeys](), kindOf[Request, ReadWindow](),
 	kindOf[Request, PromptAgent](), kindOf[Request, AskAgent](), kindOf[Request, AnswerAgent](),
 	kindOf[Request, GiveTask](), kindOf[Request, EndTask](), kindOf[Request, PassTask](), kindOf[Request, FailTask](),
 	kindOf[Request, ListTasks](), kindOf[Request, ShowTask](),
 	kindOf[Request, ApplyJob](), kindOf[Request, ListJobs](), kindOf[Request, ShowJob](), kindOf[Request, PauseJob](),
 	kindOf[Request, ResumeJob](), kindOf[Request, JobOutput](), kindOf[Request, JobProof](),
+}
+
+// FromWindow says which window of its sandbox the sender is in, for the requests after it on
+// the same connection. One sandbox can have several windows that share a gate. It counts only
+// among the windows of that sandbox, and only where the system does not tell the server which
+// one it is: so it decides nothing that the sender could not do inside the sandbox anyway.
+type FromWindow struct {
+	Window int `json:"window"`
 }
 
 // ListWindows asks for the windows of the sender's group and the agents in them. With Since,
@@ -121,6 +129,7 @@ type Answer struct {
 	Text  string `json:"text,omitempty"`
 }
 
+func (FromWindow) name() string   { return "from_window" }
 func (ListWindows) name() string  { return "list_windows" }
 func (RenameWindow) name() string { return "rename_window" }
 func (OpenWindow) name() string   { return "open_window" }
@@ -131,6 +140,8 @@ func (ReadWindow) name() string   { return "read_window" }
 func (PromptAgent) name() string  { return "prompt" }
 func (AskAgent) name() string     { return "ask" }
 func (AnswerAgent) name() string  { return "answer" }
+
+func (r FromWindow) check(c *checker) { c.number("window", r.Window) }
 
 func (ListWindows) check(*checker) {}
 
