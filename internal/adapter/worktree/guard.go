@@ -102,19 +102,11 @@ func silenced(dir string) ([]setting, error) {
 	return quiet, nil
 }
 
-var (
-	fitOnce sync.Once
-	errFit  error
-)
-
 // fit says why the git that is installed cannot be run on a folder that a sandbox can write,
 // if so: an older one takes the settings that keep it from running what such a folder names
 // and does not go by them. It is tried once, in folders of floe's own, as the releases
 // that know them are many.
-func fit() error {
-	fitOnce.Do(func() { errFit = tryGit(strict(), noFetch) })
-	return errFit
-}
+var fit = sync.OnceValue(func() error { return tryGit(strict(), noFetch) })
 
 // tryGit is fit with the settings and the variable that are to keep git from it.
 func tryGit(settings []setting, variable string) error {

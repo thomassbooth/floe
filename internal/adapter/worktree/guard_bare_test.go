@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -158,5 +159,33 @@ func TestAGitThatIsTooOldIsNotRunForASandbox(t *testing.T) {
 	}
 	if err := tryGit(strict(), "GIT_UNKNOWN=1"); err == nil || !strings.Contains(err.Error(), "GIT_NO_LAZY_FETCH") {
 		t.Errorf("without the variable against fetching: %v", err)
+	}
+}
+
+// Not parallel: it has floe find the git that is installed too old, which holds for all
+// that runs meanwhile.
+func TestWithAGitThatIsTooOldNoneIsRunForASandbox(t *testing.T) {
+	dir, _, smudged, _ := filtered(t)
+	was := fit
+	fit = func() error { return errors.New("git is too old: install a later one") }
+	defer func() { fit = was }()
+	if _, err := EnsureGuarded(dir, "side"); err == nil || !strings.Contains(err.Error(), "too old") {
+		t.Errorf("a worktree for a sandbox: %v", err)
+	}
+	g := NewGit(t.TempDir())
+	defer g.Close()
+	for i, kind := range []domain.TreeRequestKind{domain.TreeHead, domain.TreeScratch, domain.TreeMake} {
+		g.Start(domain.TreeRequest{ID: domain.CheckID(i + 1), Kind: kind, Dir: dir, Repo: dir, Branch: "other", Sandbox: true})
+		if got := take(t, g); !strings.Contains(got.Err, "too old") {
+			t.Errorf("asked %v for a sandbox, git said %+v", kind, got)
+		}
+	}
+	if ran(smudged) {
+		t.Error("the filter ran")
+	}
+	// Outside a sandbox that git is as good as any.
+	g.Start(domain.TreeRequest{ID: 9, Kind: domain.TreeHead, Dir: dir, Repo: dir})
+	if got := take(t, g); got.Err != "" || got.Head == "" {
+		t.Errorf("outside a sandbox: %+v", got)
 	}
 }

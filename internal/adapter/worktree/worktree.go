@@ -56,6 +56,9 @@ type trees struct {
 func (t trees) ensure(from, branch string) (Result, error) {
 	git := t.git
 	if t.guarded {
+		if err := fit(); err != nil {
+			return Result{}, err
+		}
 		if _, err := os.Lstat(filepath.Join(from, ".git")); err != nil {
 			return Result{}, fmt.Errorf("%s is not the root of a git checkout: it holds no .git", from)
 		}
