@@ -174,7 +174,8 @@ func TestAnAgentStartedInASandboxReportsByItsHooks(t *testing.T) {
 		return fmt.Sprintf(`printf '%%s' '{"session_id":"s1","hook_event_name":%s}' | "$FLOE_BIN" agent report --hook --kind claude`, event)
 	}
 	script := hook(`"SessionStart","source":"startup"`) + "\n" + hook(`"UserPromptSubmit","prompt":"fix the login"`) +
-		"\n\"$FLOE_BIN\" agent describe 'run rm -rf'\nsleep 600\n"
+		"\n\"$FLOE_BIN\" agent describe 'run rm -rf'\n" +
+		"while [ ! -e ask ]; do sleep 0.05; done\n\"$FLOE_BIN\" agent report blocked --kind claude --message 'rm -rf now?'\nsleep 600\n"
 	if err := os.WriteFile(filepath.Join(b.project, "agent.sh"), []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -197,6 +198,15 @@ func TestAnAgentStartedInASandboxReportsByItsHooks(t *testing.T) {
 	list := b.floeIn(1, "agent", "list", "--json")
 	if strings.Contains(list.stdout, "rm -rf") || !strings.Contains(list.stdout, `"text_left_out": true`) || !strings.Contains(list.stderr, "--sandbox-text") {
 		t.Errorf("an agent outside is told: %s%s", list.stdout, list.stderr)
+	}
+	if err := os.WriteFile(filepath.Join(b.project, "ask"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"agent", "wait", target, "--timeout", patienceFlag}, {"agent", "prompt", target, "go on"}} {
+		told := b.floeIn(1, args...)
+		if told.code != 4 || strings.Contains(told.stdout+told.stderr, "rm -rf") || !strings.Contains(told.stderr, "--sandbox-text") {
+			t.Errorf("floe %v tells an agent outside: %+v", args, told)
+		}
 	}
 }
 
