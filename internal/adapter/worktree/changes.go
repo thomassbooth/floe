@@ -43,6 +43,8 @@ type checkout struct {
 	head string
 	// store are variables for git that add a store of objects to the checkout's own.
 	store []string
+	// apart is where git merges for a checkout that a sandbox can write.
+	apart *own
 }
 
 // at returns the checkout whose root is dir. If repo is given, it has to be of the same
@@ -100,13 +102,15 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 		cmd.ExtraFiles = []*os.File{third}
 	}
 	cmd.Env = append(withoutGit(), pinned...)
-	// For a checkout that a sandbox can write there is more to pin, which goes last and so counts.
-	quiet, err := more(ctx, c.root)
-	if err != nil {
-		return "", err
-	}
-	if len(quiet) > 0 {
-		cmd.Env = append(cmd.Env, counted(append(slices.Clone(pinnedSettings), quiet...)...)...)
+	if sandboxed(ctx) {
+		if err := fit(); err != nil {
+			return "", err
+		}
+		if err := readsNoFile(args); err != nil {
+			return "", err
+		}
+		// These go last and so count.
+		cmd.Env = append(cmd.Env, counted(append(slices.Clone(pinnedSettings), sealed)...)...)
 	}
 	cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+c.root, "GIT_CEILING_DIRECTORIES="+filepath.Dir(c.root))
 	cmd.Env = append(cmd.Env, c.store...)

@@ -7,11 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 // setting is one of git's, as floe sets it for a command whatever the folder's own config says.
@@ -67,41 +67,6 @@ func withoutGit() []string {
 	return slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
 }
 
-// named are the settings by which git's config has it run a program for a file: filters,
-// merge drivers and the programs that make a file readable for a diff. Which files go
-// through them is for .gitattributes to say, and so for whoever can write in the checkout.
-var named = regexp.MustCompile(`^(filter\..+\.(clean|smudge|process)|merge\..+\.driver|diff\..+\.(textconv|command))$`)
-
-// silenced returns settings with which git in dir runs none of the programs that its
-// config names for files: each is set to nothing, which git takes for no filter, and for a
-// merge driver that cannot run, so that it leaves the file as one that it could not merge.
-// The programs may be the user's own, but what they run in turn is the sandbox's to change.
-func silenced(dir string) ([]setting, error) {
-	cmd := exec.Command("git", slices.Concat([]string{"-C", dir}, flags(strict()...), []string{"config", "-z", "--name-only", "--list"})...)
-	cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", noFetch, "GIT_CEILING_DIRECTORIES="+filepath.Dir(filepath.Clean(dir)))
-	out, err := output(cmd, "config")
-	if err != nil {
-		return nil, err
-	}
-	var quiet []setting
-	seen := make(map[string]bool)
-	for _, name := range strings.Split(out, "\x00") {
-		if !named.MatchString(name) || seen[name] {
-			continue
-		}
-		seen[name] = true
-		quiet = append(quiet, setting{name, ""})
-		if strings.HasPrefix(name, "filter.") {
-			// Or git refuses to check a file out that its filter did not run for.
-			if required := name[:strings.LastIndex(name, ".")] + ".required"; !seen[required] {
-				seen[required] = true
-				quiet = append(quiet, setting{required, "false"})
-			}
-		}
-	}
-	return quiet, nil
-}
-
 // fit says why the git that is installed cannot be run on a folder that a sandbox can write,
 // if so: an older one takes the settings that keep it from running what such a folder names
 // and does not go by them. It is tried once, in folders of floe's own, as the releases
@@ -148,40 +113,119 @@ func tryGit(settings []setting, variable string) error {
 	return nil
 }
 
-// inSandbox marks a context for git in checkouts that a sandbox can write, and keeps what
-// silences the config of each for as long as the request lasts.
-type inSandbox struct {
-	mu    sync.Mutex
-	quiet map[string][]setting
-}
-
 type inSandboxKey struct{}
 
-// forSandbox returns a context in which the git of a checkout runs nothing that the
-// checkout's config names for files, and takes no folder for a repository by what it holds.
+// forSandbox returns a context for git on folders that a sandbox can write: it takes no
+// folder for a repository by what it holds, and makes no files of objects, merges and
+// compares nothing there, which it does in a repository of floe's own. See own.
 func forSandbox(ctx context.Context) context.Context {
-	return context.WithValue(ctx, inSandboxKey{}, &inSandbox{quiet: make(map[string][]setting)})
+	return context.WithValue(ctx, inSandboxKey{}, true)
 }
 
-// more returns the settings to add for git in root, or none outside such a context.
-func more(ctx context.Context, root string) ([]setting, error) {
-	in, ok := ctx.Value(inSandboxKey{}).(*inSandbox)
-	if !ok {
-		return nil, nil
-	}
+func sandboxed(ctx context.Context) bool { return ctx.Value(inSandboxKey{}) != nil }
+
+// own is a repository of floe's, empty but for the objects of another that it reads. A git
+// that writes files out, merges or compares them runs the programs that its config names
+// for a file, under any name and from any file that the config takes in, also only in one
+// worktree or on one branch. So for a sandbox floe runs such a git here, where the only
+// config is the one that floe made and neither the user's nor the system's counts:
+// whatever the attributes of a file name, nothing is there to be run. In the repository
+// itself floe runs only what never reads a file's contents for git.
+type own struct{ dir string }
+
+// newOwn makes one that reads objects of a format from a store, if that is given.
+func newOwn(ctx context.Context, format, objects string) (own, error) {
 	if err := fit(); err != nil {
-		return nil, err
+		return own{}, err
 	}
-	in.mu.Lock()
-	defer in.mu.Unlock()
-	quiet, known := in.quiet[root]
-	if !known {
-		found, err := silenced(root)
-		if err != nil {
-			return nil, err
+	if strings.ContainsAny(objects, "\n\"") {
+		return own{}, fmt.Errorf("git cannot share the objects in %q with another repository", objects)
+	}
+	dir, err := os.MkdirTemp("", "floe-own-")
+	if err != nil {
+		return own{}, err
+	}
+	o := own{dir: dir}
+	if _, err = o.git(ctx, nil, "init", "--quiet", "--template=", "--object-format="+format); err == nil && objects != "" {
+		err = os.MkdirAll(filepath.Join(dir, ".git", "objects", "info"), 0o700)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, ".git", "objects", "info", "alternates"), []byte(objects+"\n"), 0o600)
 		}
-		quiet = append([]setting{sealed}, found...)
-		in.quiet[root] = quiet
 	}
-	return quiet, nil
+	if err != nil {
+		o.close()
+		return own{}, err
+	}
+	return o, nil
+}
+
+func (o own) close() { _ = os.RemoveAll(o.dir) }
+
+// git runs git in the repository, with more variables, and ends with ctx whatever it started.
+func (o own) git(ctx context.Context, env []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = o.dir
+	cmd.Env = append(withoutGit(), "GIT_DIR="+filepath.Join(o.dir, ".git"), "GIT_WORK_TREE="+o.dir,
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", noFetch)
+	cmd.Env = append(cmd.Env, counted(strict()...)...)
+	cmd.Env = append(cmd.Env, env...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = killGrace
+	return output(cmd, args[0])
+}
+
+// readsNoFile refuses a command of git that floe has not seen to be one that never writes a
+// file out, merges or compares: those are for own, and a new one has to go there or here.
+func readsNoFile(args []string) error {
+	ok := false
+	switch args[0] {
+	case "rev-parse", "show-ref", "check-ref-format", "merge-base", "commit-tree", "branch":
+		ok = true
+	case "cat-file":
+		ok = !slices.Contains(args, "--filters") && !slices.Contains(args, "--textconv")
+	case "ls-files":
+		ok = !slices.ContainsFunc(args, func(a string) bool { return a == "-m" || a == "--modified" || a == "-d" || a == "--deleted" })
+	case "read-tree":
+		ok = !slices.ContainsFunc(args, func(a string) bool { return a == "-u" || a == "-m" || a == "--reset" })
+	case "worktree":
+		ok = len(args) > 1 && (args[1] == "list" || args[1] == "prune" || args[1] == "add" && slices.Contains(args, "--no-checkout"))
+	}
+	if !ok {
+		return fmt.Errorf("floe does not run git %s in a repository that a sandbox can write", args[0])
+	}
+	return nil
+}
+
+// fill writes the files of a worktree that was made without them, as they are in the commit
+// that it is at, and gives it an index. The files are written from a repository of floe's
+// own, and the worktree's own git only notes what is in the commit.
+func fill(ctx context.Context, tree string) error {
+	real := trees{guarded: true}
+	var told [3]string
+	for i, args := range [][]string{
+		{"rev-parse", "--verify", "HEAD^{commit}"},
+		{"rev-parse", "--show-object-format"},
+		{"rev-parse", "--path-format=absolute", "--git-path", "objects"},
+	} {
+		out, err := real.git(tree, args...)
+		if err != nil {
+			return err
+		}
+		told[i] = strings.TrimSuffix(out, "\n")
+	}
+	commit, format, objects := told[0], told[1], told[2]
+	if !commitID.MatchString(commit) {
+		return fmt.Errorf("%q is not the full name of a commit", commit)
+	}
+	o, err := newOwn(ctx, format, objects)
+	if err != nil {
+		return err
+	}
+	defer o.close()
+	if _, err := o.git(ctx, []string{"GIT_WORK_TREE=" + tree}, "read-tree", "--reset", "-u", commit); err != nil {
+		return err
+	}
+	_, err = real.git(tree, "read-tree", commit)
+	return err
 }

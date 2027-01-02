@@ -81,8 +81,8 @@ func TestAWorktreeForASandboxIsCheckedOutThroughNoFilter(t *testing.T) {
 }
 
 // Asked what a task in a sandbox changed, floe has git merge what it merged without the
-// merge drivers of the config, so a file that one was to merge counts as not merged. For a
-// task outside git merges as the user set it.
+// merge drivers of the config, as git merges where none is set. For a task outside git
+// merges as the user set it.
 func TestWhatATaskInASandboxMergedIsMergedByNoProgram(t *testing.T) {
 	t.Parallel()
 	for name, sandbox := range map[string]bool{"outside": false, "in a sandbox": true} {
@@ -107,10 +107,9 @@ func TestWhatATaskInASandboxMergedIsMergedByNoProgram(t *testing.T) {
 			if ran(merged) == sandbox {
 				t.Errorf("the merge driver ran: %v", ran(merged))
 			}
-			// Both changed the file, so only a merge of the two spares the task that path.
-			together := slices.ContainsFunc(got.Merged, func(m domain.TreeMerged) bool { return len(m.Commits) == 2 && slices.Contains(m.Paths, "README.md") })
-			if together == sandbox {
-				t.Errorf("the file counts as merged by git: %v, in %+v", together, got.Merged)
+			// Git merged them all the same, in a sandbox as it does where no driver is set.
+			if !slices.ContainsFunc(got.Merged, func(m domain.TreeMerged) bool { return len(m.Commits) == 2 }) {
+				t.Errorf("git made nothing of the two together: %+v", got.Merged)
 			}
 		})
 	}

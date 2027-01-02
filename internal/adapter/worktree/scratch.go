@@ -125,8 +125,19 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 		if r.Since == "" {
 			return nil
 		}
-		names, err := plainGit(ctx, dir, "diff", "--name-only", "--no-renames", "--ignore-submodules=dirty", "-z", r.Since, commit)
-		if err != nil {
+		diff := []string{"diff", "--name-only", "--no-renames", "--ignore-submodules=dirty", "-z", r.Since, commit}
+		var names string
+		if r.Sandbox {
+			o, err := newOwn(ctx, strings.TrimSpace(format), objects)
+			if err != nil {
+				return err
+			}
+			defer o.close()
+			names, err = o.git(ctx, nil, diff...)
+			if err != nil {
+				return err
+			}
+		} else if names, err = plainGit(ctx, dir, diff...); err != nil {
 			return err
 		}
 		out.Changed = slices.DeleteFunc(strings.Split(names, "\x00"), func(p string) bool { return p == "" })
@@ -134,12 +145,13 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 	}
 	made := func() error {
 		if r.Sandbox {
-			// From the task's own worktree, whose config is what the sandbox was started
-			// with and cannot change.
-			if _, err := (trees{guarded: true}).git(r.Dir, "worktree", "add", "--quiet", "--detach", dir, commit); err != nil {
+			if _, err := (trees{guarded: true}).git(r.Dir, "worktree", "add", "--quiet", "--no-checkout", "--detach", dir, commit); err != nil {
 				return err
 			}
 			s.trees.Store(dir, r.Dir)
+			if err := fill(ctx, dir); err != nil {
+				return err
+			}
 			return changed()
 		}
 		if _, err := plainGit(ctx, dir, "init", "--quiet", "--object-format="+strings.TrimSpace(format)); err != nil {
@@ -231,17 +243,9 @@ func removeAll(dir string) error {
 
 // plainGit runs git in a folder of floe's own, with nothing of git's from the server's
 // environment, no hook and guard, and without fetching what a filter such as Git LFS's would.
-// One that a sandbox can write is a folder of its own all the same.
 func plainGit(ctx context.Context, dir string, args ...string) (string, error) {
 	settings := append(slices.Clone(guard), unhooked)
 	env := append(withoutGit(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
-	quiet, err := more(ctx, dir)
-	if err != nil {
-		return "", err
-	}
-	if len(quiet) > 0 {
-		settings, env = append(settings, quiet...), append(env, noFetch)
-	}
 	cmd := exec.CommandContext(ctx, "git", append(flags(settings...), args...)...)
 	cmd.Dir = dir
 	cmd.Env = env

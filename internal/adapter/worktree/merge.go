@@ -38,6 +38,18 @@ func MergeOf(ctx context.Context, dir, repo string, commits []string) (paths []s
 	}
 	defer os.RemoveAll(scratch)
 	c.store = []string{"GIT_OBJECT_DIRECTORY=" + scratch, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + strings.TrimSpace(real)}
+	if sandboxed(ctx) {
+		format, err := c.git(ctx, "", nil, "rev-parse", "--show-object-format")
+		if err != nil {
+			return nil, false, err
+		}
+		o, err := newOwn(ctx, strings.TrimSpace(format), "")
+		if err != nil {
+			return nil, false, err
+		}
+		defer o.close()
+		c.apart = &o
+	}
 
 	ours, tree := commits[0], ""
 	unmerged := make(map[string]bool)
@@ -74,7 +86,13 @@ func MergeOf(ctx context.Context, dir, repo string, commits []string) (paths []s
 // mergeTree has git merge two commits without a checkout, and returns the folder that
 // comes of it and the paths that it could not merge.
 func (c checkout) mergeTree(ctx context.Context, ours, theirs string) (tree string, conflicts []string, err error) {
-	out, err := c.git(ctx, "", nil, "merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", ours, theirs)
+	args := []string{"merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", ours, theirs}
+	var out string
+	if c.apart != nil {
+		out, err = c.apart.git(ctx, c.store, args...)
+	} else {
+		out, err = c.git(ctx, "", nil, args...)
+	}
 	var failed *conflicted
 	if errors.As(err, &failed) {
 		out, err = failed.out, nil

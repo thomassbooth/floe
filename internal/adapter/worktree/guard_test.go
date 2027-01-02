@@ -111,7 +111,8 @@ func TestNoGitThatFloeRunsGoesIntoARepositoryInside(t *testing.T) {
 			in := trapped(t, dir)
 			// The commands that go into a repository inside when anyone types them.
 			for _, args := range [][]string{{"status"}, {"diff", "--name-only"}, {"diff", "--name-only", "HEAD"}} {
-				if _, err := git(dir, args...); err != nil {
+				// For a sandbox floe's git does not look through files at all.
+				if _, err := git(dir, args...); (err != nil) != strings.Contains(name, "sandbox") {
 					t.Fatal(err)
 				}
 				in.quiet(t, "git "+strings.Join(args, " "))
