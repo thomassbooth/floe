@@ -336,3 +336,44 @@ func TestWhoAppliesAJobFromInsideASandbox(t *testing.T) {
 		t.Errorf("the user's job is now %+v", job)
 	}
 }
+
+// Whoever starts a sandbox says which one a window is in by another way than that its
+// program runs, so that can come later: the job waits for it, and is not there before.
+func TestAJobInASandboxWaitsToKnowTheSandboxOfEachWindow(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	started := make(chan domain.PaneID, 4)
+	h.host.mu.Lock()
+	h.host.boxed = func(pane domain.PaneID) { started <- pane }
+	h.host.mu.Unlock()
+	user := h.open()
+	replies := user.c.Request(boxedExport())
+	panes := []domain.PaneID{<-started, <-started}
+	for i, pane := range panes {
+		eventually(t, func() bool { return len(user.windows()) == 3 })
+		// All that the actor had to do about the windows is done by now.
+		h.onActor(func() {})
+		h.onActor(func() {})
+		select {
+		case r := <-replies:
+			t.Fatalf("with %d of 2 windows known to be in the sandbox, the job is there: %+v", i, r)
+		default:
+		}
+		h.svc.Sandboxed(pane, panes[0], pane, "floe-run")
+	}
+	if r := result(t, replies); r.Err != nil || len(r.Jobs) != 1 || !r.Jobs[0].Sandbox {
+		t.Fatalf("got %+v", r)
+	}
+	// One that closes before it is known undoes the job, as any that ends as it starts.
+	other := boxedExport()
+	other.Spec.Name = "other"
+	replies = user.c.Request(other)
+	first, second := <-started, <-started
+	h.svc.Sandboxed(first, panes[0], first, "floe-run")
+	eventually(t, func() bool { return len(user.windows()) == 5 })
+	h.host.Kill(second)
+	if r := result(t, replies); r.Err == nil || !strings.Contains(r.Err.Error(), "ended as it started") {
+		t.Fatalf("got %+v", r)
+	}
+	eventually(t, func() bool { return len(user.windows()) == 3 })
+}
