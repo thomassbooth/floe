@@ -208,8 +208,10 @@ difference where you apply the file from.
 
 For a job in a sandbox, the git that floe runs outside, to make worktrees and to tell what a task changed, runs no
 hook and none of the filters or merge drivers of the repository's config, fetches nothing that is missing, and takes
-no folder for a repository that has no `.git`. A worktree is so checked out as git holds the files: what Git LFS
-keeps is a pointer there. This needs git 2.45 or later. With an older one floe does not run git there, and says so.
+no folder for a repository that has no `.git`. floe does not list what to switch off: it has the files written, and
+commits merged and compared, by git in an empty repository of its own that reads the objects of yours and no config
+but its own. A worktree is so checked out as git holds the files, in full also where you have a sparse checkout: what
+Git LFS keeps is a pointer there. This needs git 2.45 or later. With an older one floe does not run git there, and says so.
 
 ### When floe restarts
 

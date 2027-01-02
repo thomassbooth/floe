@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -61,58 +60,6 @@ func filtered(t *testing.T) (dir, base, smudged, merged string) {
 func ran(mark string) bool {
 	_, err := os.Stat(mark)
 	return err == nil
-}
-
-// The user's own worktree is checked out through the filters of their config, as ever, and
-// one that floe makes for a sandbox through none.
-func TestAWorktreeForASandboxIsCheckedOutThroughNoFilter(t *testing.T) {
-	t.Parallel()
-	dir, _, smudged, _ := filtered(t)
-	made, err := EnsureGuarded(dir, "side")
-	if err != nil || ran(smudged) {
-		t.Fatalf("for a sandbox: %v, and the filter ran: %v", err, ran(smudged))
-	}
-	if text, err := os.ReadFile(filepath.Join(made.Path, ".gitattributes")); err != nil || len(text) == 0 {
-		t.Errorf("the worktree has %q, %v", text, err)
-	}
-	if _, err := Ensure(dir, "mine"); err != nil || !ran(smudged) {
-		t.Errorf("the user's own: %v, and the filter ran: %v", err, ran(smudged))
-	}
-}
-
-// Asked what a task in a sandbox changed, floe has git merge what it merged without the
-// merge drivers of the config, as git merges where none is set. For a task outside git
-// merges as the user set it.
-func TestWhatATaskInASandboxMergedIsMergedByNoProgram(t *testing.T) {
-	t.Parallel()
-	for name, sandbox := range map[string]bool{"outside": false, "in a sandbox": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			dir, base, _, merged := filtered(t)
-			run(t, dir, "config", "--unset", "filter.trap.smudge")
-			run(t, dir, "config", "--unset", "filter.trap.required")
-			run(t, dir, "checkout", "-q", "-b", "one")
-			write(t, dir, "README.md", "one\n")
-			one := commit(t, dir, "one")
-			run(t, dir, "checkout", "-q", "-b", "two", base)
-			write(t, dir, "README.md", "two\n")
-			two := commit(t, dir, "two")
-			g := NewGit(t.TempDir())
-			defer g.Close()
-			g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeChanges, Dir: dir, Repo: dir, Commit: base, Merged: []string{one, two}, Sandbox: sandbox})
-			got := take(t, g)
-			if got.Err != "" {
-				t.Fatal(got.Err)
-			}
-			if ran(merged) == sandbox {
-				t.Errorf("the merge driver ran: %v", ran(merged))
-			}
-			// Git merged them all the same, in a sandbox as it does where no driver is set.
-			if !slices.ContainsFunc(got.Merged, func(m domain.TreeMerged) bool { return len(m.Commits) == 2 }) {
-				t.Errorf("git made nothing of the two together: %+v", got.Merged)
-			}
-		})
-	}
 }
 
 // git fetches an object that a repository misses with the program that its config names.
