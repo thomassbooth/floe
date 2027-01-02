@@ -3,6 +3,9 @@
 Notes for coding agents working on floe, a terminal multiplexer with
 free-floating windows. Read [README.md](README.md) for what it does and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is laid out.
+`ARCHITECTURE.md` is long: read "The two processes", "The layers" and "Where new
+things go", then only the sections on what you change. Find those by their
+headings (`grep -n '^## ' ARCHITECTURE.md`), not by reading it through.
 
 ## Commands
 
