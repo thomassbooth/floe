@@ -3,6 +3,17 @@
 What changed in each release of floe. This file is generated from the
 GitHub release notes; do not edit it by hand.
 
+## [v0.30.0](https://github.com/thomassbooth/floe/releases/tag/v0.30.0) - 2027-01-02
+
+<!-- Release notes generated using configuration in .github/release.yml at v0.30.0 -->
+
+### Fixes
+* End every program with floe kill-server by @thomassbooth in https://github.com/thomassbooth/floe/pull/278
+### Changes
+* Recognise a coding agent started through fsb by @thomassbooth in https://github.com/thomassbooth/floe/pull/281
+* Run agents, windows and jobs inside the fsb sandbox by @thomassbooth in https://github.com/thomassbooth/floe/pull/282
+* Have a reviewer hand in all its findings at once by @thomassbooth in https://github.com/thomassbooth/floe/pull/283
+
 ## [v0.29.0](https://github.com/thomassbooth/floe/releases/tag/v0.29.0) - 2026-12-31
 
 <!-- Release notes generated using configuration in .github/release.yml at v0.29.0 -->
