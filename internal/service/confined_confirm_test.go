@@ -30,10 +30,10 @@ func TestPromptsOfManyLinesInASandboxDoNotHoldUpOthers(t *testing.T) {
 	h, _, guest, first, _, _ := sandboxed(t)
 	idles(first)
 	first.observes(gate.Event{What: gate.Prompted, Text: "hm"})
-	for n := range 8 {
+	for n := range maxConfinedPrompts {
 		guest.allowed(gate.PromptAgent{Window: int(first.pane), Text: strings.Repeat("y\n", 900) + fmt.Sprint("z", n)})
 	}
-	for n := range 20 {
+	for n := range 250 {
 		first.allowed(gate.Observe{Agent: "claude", Events: []gate.Event{{What: gate.Prompted, Conversation: "c" + fmt.Sprint(first.pane), Text: strings.Repeat("y\n", 1900) + fmt.Sprint(n)}}})
 	}
 	holds(h, first)
