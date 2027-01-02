@@ -255,9 +255,9 @@ func (s *confinedService) titles(n domain.PaneNotice) heard.Sandbox {
 func (s *confinedService) beside(pane domain.PaneID) []domain.PaneID {
 	group := s.group(pane)
 	all := []domain.PaneID{group}
-	for p, b := range s.born {
-		if b.group == group && p != group {
-			all = append(all, p)
+	for _, w := range s.server.Windows() {
+		if w.Pane != group && s.born(w.Pane) && s.group(w.Pane) == group {
+			all = append(all, w.Pane)
 		}
 	}
 	return all
