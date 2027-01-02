@@ -363,7 +363,9 @@ The way of a request:
   keep the sandbox too. fmt and JSON take anything, so what they get of it says only that it is from a sandbox. After a
   restart nobody is in the same sandbox any more. So what floe types of a task into an agent outside
   has the number of a window for a name that is from a sandbox, and says that there is a report from one without
-  quoting it, and so do receipts. Any other window goes by its name.
+  quoting it, and so do receipts. Any other window goes by its name, and one that was in a
+  sandbox does again once it is titled or named from outside. A title
+  that a program left behind comes with `PaneNotice.Left`, as it may be the sandbox's (`confinedService.titles`).
   `service` marks what it puts in the domain by `confinedService.source`, but a report or a description that came by
   floe's own socket is from outside, whatever else speaks in that window. `agent`, `lifecycle` and
   `observed` have plain strings, as they only keep apart what each sandbox says.

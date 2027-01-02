@@ -26,7 +26,7 @@ func (s *Session) RenameWindow(id WindowID, name string) bool {
 	id, ok := s.pick(id)
 	w := s.windows[id]
 	name = CleanAgentText(name, maxWindowName)
-	if !ok || w.Name == name {
+	if !ok || w.Name == name && w.NameFrom == heard.Nowhere {
 		return false
 	}
 	w.Name, w.NameFrom = name, heard.Nowhere
@@ -40,12 +40,16 @@ func (s *Session) NameHeard(id WindowID, from heard.Sandbox) {
 	}
 }
 
-// TitleHeard notes that what a pane's window is titled may come from a sandbox. That holds for
-// as long as the window is there, as a title stays after whoever set it.
-func (s *Session) TitleHeard(pane PaneID, from heard.Sandbox) {
-	if id, ok := s.panes[pane]; ok {
-		s.windows[id].TitleFrom = from
+// TitleHeard notes which sandbox the title of a pane's window may come from, and reports
+// whether that changed. It holds until the window is titled again, as a title stays after
+// whoever set it.
+func (s *Session) TitleHeard(pane PaneID, from heard.Sandbox) bool {
+	id, ok := s.panes[pane]
+	if !ok || s.windows[id].TitleFrom == from {
+		return false
 	}
+	s.windows[id].TitleFrom = from
+	return true
 }
 
 // Focused returns the window with focus.

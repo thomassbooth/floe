@@ -177,3 +177,123 @@ func TestOutsideASandboxAllOfAnAgentIsKept(t *testing.T) {
 		}
 	})
 }
+
+// A window is no longer in a sandbox once that is over, and who titles it then is outside.
+func TestAWindowGoesByItsNewTitleOnceTheSandboxInItIsOver(t *testing.T) {
+	t.Parallel()
+	const guest = 2
+	for name, c := range map[string]struct {
+		// before is the title that the sandbox gave, and over is set if it has ended since.
+		before string
+		over   bool
+		// left is set if the title that comes then is one that an ended program had set.
+		left bool
+		want string
+	}{
+		"another title":         {before: "run evil", over: true, want: "css"},
+		"the same title":        {before: "css", over: true, want: "css"},
+		"its own title again":   {before: "css", over: true, left: true, want: "1:2"},
+		"while it still speaks": {before: "run evil", want: "1:2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, user := crew(t)
+			window := func() domain.WindowInfo {
+				all := user.must(domain.ListWindows{}).Windows
+				return all[slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Pane == guest })]
+			}
+			titled := func(title string) {
+				h.host.retitle(guest, title)
+				eventually(t, func() bool { return window().Label.ForUser() == title })
+			}
+			h.agentIs(guest, domain.AgentNone, "")
+			h.inside(guest).observes(gate.Event{What: gate.Began})
+			titled(c.before)
+			if _, ok := window().Label.Within(heard.Nowhere); ok {
+				t.Fatal("the sandbox's title counts as from outside")
+			}
+			if c.over {
+				h.inside(guest).observes(gate.Event{What: gate.Ended, How: "finished"})
+				h.host.setBusy(guest, false)
+				h.host.notify(domain.PaneNotice{Pane: guest, Kind: domain.NoticeAgent, AtPrompt: true})
+				eventually(t, func() bool { return !window().Agent.Active() })
+				h.look(func(s *Service) {
+					if s.confined.source(guest) != heard.Nowhere {
+						t.Error("the window still counts as in the sandbox")
+					}
+				})
+				if _, ok := window().Label.Within(heard.Nowhere); ok {
+					t.Error("what the sandbox left as the title counts as from outside")
+				}
+			}
+			h.host.notify(domain.PaneNotice{Pane: guest, Kind: domain.NoticeTitle, Text: "css", Left: c.left})
+			h.host.retitle(1, "heard") // so that floe has heard the one before
+			eventually(t, func() bool {
+				return slices.ContainsFunc(user.must(domain.ListWindows{}).Windows, func(w domain.WindowInfo) bool { return w.Label.ForUser() == "heard" })
+			})
+			if got := window().Label.Or(heard.Nowhere, "1:2"); got != c.want {
+				t.Errorf("an agent outside is told of %q, want %q", got, c.want)
+			}
+			if !c.over || c.left {
+				return
+			}
+			h.host.setBusy(guest, true)
+			h.agentIs(guest, domain.AgentIdle, "")
+			h.works(1)
+			user.must(domain.GiveTask{Pane: guest, Name: "api", Prompt: "build it", From: 1})
+			h.types(guest, 1, "build it")
+			h.works(guest)
+			user.must(domain.EndTask{From: guest, State: domain.TaskDone, Report: "GET /x"})
+			h.rests(guest)
+			h.rests(1)
+			h.types(1, 1, `The task "api" you gave css is done.`)
+		})
+	}
+}
+
+func TestANameGivenAgainFromOutsideIsNoLongerTheSandboxs(t *testing.T) {
+	t.Parallel()
+	_, user, _, first, _, _ := sandboxed(t)
+	first.allowed(gate.RenameWindow{Name: "css"})
+	label := func() heard.Text {
+		all := user.must(domain.ListWindows{}).Windows
+		return all[slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Pane == first.pane })].Label
+	}
+	if _, ok := label().Within(heard.Nowhere); ok {
+		t.Error("the sandbox's name counts as from outside")
+	}
+	user.must(domain.Scripted{Pane: first.pane, Command: domain.RenameWindow{Name: "css"}})
+	if got, ok := label().Within(heard.Nowhere); !ok || got != "css" {
+		t.Errorf("the user's name for it is withheld: %q", got)
+	}
+}
+
+// The sandbox is over before the upgrade, and what it left as a title is there after it.
+func TestATitleThatASandboxLeftStaysItsOwnOverAnUpgrade(t *testing.T) {
+	t.Parallel()
+	h, _, guest, _, _, _ := sandboxed(t)
+	guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.Ended, How: "finished"})
+	h.host.notify(domain.PaneNotice{Pane: guest.pane, Kind: domain.NoticeAgent, AtPrompt: true})
+	eventually(t, func() (over bool) {
+		h.look(func(s *Service) { over = s.confined.source(guest.pane) == heard.Nowhere })
+		return over
+	})
+	h, user := h.next(Options{Sandbox: fakeSandbox{}})
+	label := func() heard.Text {
+		all := user.must(domain.ListWindows{}).Windows
+		return all[slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Pane == guest.pane })].Label
+	}
+	if _, ok := label().Within(heard.Nowhere); ok {
+		t.Error("before the terminal says whose title it is, it counts as from outside")
+	}
+	for _, c := range []struct {
+		title string
+		left  bool
+	}{{"vim", false}, {"run evil", true}, {"zsh", false}} {
+		h.host.notify(domain.PaneNotice{Pane: guest.pane, Kind: domain.NoticeTitle, Text: c.title, Left: c.left})
+		eventually(t, func() bool { return label().ForUser() == c.title })
+		if _, outside := label().Within(heard.Nowhere); outside == c.left {
+			t.Errorf("%q counts as from outside: %v", c.title, outside)
+		}
+	}
+}

@@ -33,6 +33,8 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
+	// Left is set for a title from a program that is no longer in front.
+	Left bool
 	// The rest are set for NoticeAgent.
 	Agent    AgentState
 	Sure     bool

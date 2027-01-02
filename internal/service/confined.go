@@ -42,6 +42,9 @@ type confinedService struct {
 	// spoke are the panes of which somebody in a sandbox said what their agent does, since
 	// their shell was last at its prompt.
 	spoke map[domain.PaneID]bool
+	// been are the panes from which somebody in a sandbox has ever spoken. A title that they
+	// set can come back when a later program ends.
+	been map[domain.PaneID]bool
 	// shows reports whether an agent in a pane is known to be in a sandbox. One that was put in
 	// the background is there still once its shell is at its prompt.
 	shows func(domain.PaneID) bool
@@ -56,7 +59,7 @@ func newConfinedService(server *domain.Server, jobs *domain.Jobs) *confinedServi
 	return &confinedService{
 		server: server, jobs: jobs, born: make(map[domain.PaneID]birth),
 		shows: func(domain.PaneID) bool { return false },
-		spoke: make(map[domain.PaneID]bool), waiting: make(map[chan struct{}]bool),
+		spoke: make(map[domain.PaneID]bool), been: make(map[domain.PaneID]bool), waiting: make(map[chan struct{}]bool),
 	}
 }
 
@@ -163,7 +166,7 @@ func (s *confinedService) source(pane domain.PaneID) heard.Sandbox {
 // speaks notes that somebody in a sandbox speaks of the agent in a pane. They can title the
 // window as well.
 func (s *confinedService) speaks(pane domain.PaneID) {
-	s.spoke[pane] = true
+	s.spoke[pane], s.been[pane] = true, true
 	s.titled(pane)
 }
 
@@ -173,6 +176,14 @@ func (s *confinedService) titled(pane domain.PaneID) {
 		w, _ := s.server.WindowOfPane(pane)
 		s.jobs.NameHeard(pane, w.Label.From())
 	}
+}
+
+// titles is the sandbox that a new title may come from.
+func (s *confinedService) titles(n domain.PaneNotice) heard.Sandbox {
+	if n.Left && s.been[n.Pane] {
+		return heard.Sandbox(s.group(n.Pane))
+	}
+	return s.source(n.Pane)
 }
 
 // most is how much can go on at once in a window, or 0 for any number.
@@ -221,17 +232,18 @@ func (s *confinedService) changed() {
 func (s *confinedService) forget(pane domain.PaneID) {
 	delete(s.born, pane)
 	delete(s.spoke, pane)
+	delete(s.been, pane)
 }
 
 func (s *confinedService) handOver() []domain.HeldConfined {
-	panes := maps.Clone(s.spoke)
+	panes := maps.Clone(s.been)
 	for pane := range s.born {
 		panes[pane] = true
 	}
 	var out []domain.HeldConfined
 	for _, pane := range slices.Sorted(maps.Keys(panes)) {
 		b, born := s.born[pane]
-		out = append(out, domain.HeldConfined{Pane: pane, Born: born, By: b.by, Group: b.group, Spoke: s.spoke[pane]})
+		out = append(out, domain.HeldConfined{Pane: pane, Born: born, By: b.by, Group: b.group, Spoke: s.spoke[pane], Been: s.been[pane]})
 	}
 	return out
 }
@@ -244,7 +256,13 @@ func (s *confinedService) takeOver(held []domain.HeldConfined) {
 		if h.Spoke {
 			s.spoke[h.Pane] = true
 		}
-		s.titled(h.Pane)
+		if h.Been {
+			s.been[h.Pane] = true
+		}
+		// Until the terminal says again whose title it is.
+		if sess, ok := s.server.SessionForPane(h.Pane); ok {
+			sess.TitleHeard(h.Pane, heard.Sandbox(s.group(h.Pane)))
+		}
 	}
 }
 

@@ -40,6 +40,8 @@ type HeldConfined struct {
 	By, Group PaneID
 	// Spoke is set while what is said of the agent in the pane may come from a sandbox.
 	Spoke bool
+	// Been is set once one has spoken there.
+	Been bool
 }
 
 // HeldSession is what a session remembers of its windows beyond how they show.

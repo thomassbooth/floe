@@ -592,7 +592,8 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 		}
 		switch n.Kind {
 		case domain.NoticeTitle:
-			if s.windows.retitle(sess, n.Pane, n.Text) {
+			titled := s.windows.retitle(sess, n.Pane, n.Text)
+			if sess.TitleHeard(n.Pane, s.confined.titles(n)) || titled {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeStarted:

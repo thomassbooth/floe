@@ -255,6 +255,45 @@ func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
 	waitForText(t, h, 2, "up-42")
 }
 
+// Whoever reads a title has to know whether the program that is there now gave it.
+func TestATitleThatOutlastsItsProgramIsToldApart(t *testing.T) {
+	t.Parallel()
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
+	// A program of its own, in front, which stays until a key is pressed.
+	h.Paste(1, "/bin/sh -c 'printf \"\\033]2;from a program\\007\"; exec sleep 30'\r")
+	waitForNotice := func(what string, is func(domain.PaneNotice) bool) {
+		t.Helper()
+		for deadline := time.After(10 * time.Second); ; {
+			select {
+			case <-h.Notices():
+				if slices.ContainsFunc(h.TakeNotices(), is) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("floe never told of %s", what)
+			}
+		}
+	}
+	waitForNotice("the program", func(n domain.PaneNotice) bool { return n.Kind == domain.NoticeTitle && n.Text == "sleep" })
+	h.SendKey(1, domain.Key{Code: 'c', Mod: domain.ModCtrl})
+	prompt := false
+	waitForNotice("the title that is left", func(n domain.PaneNotice) bool {
+		prompt = prompt || n.Kind == domain.NoticeAgent && n.AtPrompt
+		if n.Kind != domain.NoticeTitle || n.Text != "from a program" {
+			return false
+		}
+		if !n.Left || !prompt {
+			t.Errorf("it is told as %+v, and that the shell is back before it: %v", n, prompt)
+		}
+		return true
+	})
+	h.Paste(1, "printf '\\033]2;from a program\\007'\r")
+	waitForNotice("the same title from the shell", func(n domain.PaneNotice) bool {
+		return n.Kind == domain.NoticeTitle && n.Text == "from a program" && !n.Left
+	})
+}
+
 func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {
 	t.Parallel()
 	h := newTestHost(t)

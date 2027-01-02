@@ -107,6 +107,8 @@ type paneLook struct {
 	// shown and sent are the title and sighting last told.
 	shown string
 	sent  sighting
+	// left is as in PaneNotice, for the title of the last look, and toldLeft for shown.
+	left, toldLeft bool
 	// unsent is set until whoever adopted a pane has been told what is in it, be that
 	// nothing: they go by what they were told by others. adopted is when it was first looked at.
 	unsent  bool
@@ -180,10 +182,6 @@ func (w *watcher) refresh() {
 			clear(l.procs)
 		}
 		title, s, ok := l.tryLook(p)
-		if l.shown != title {
-			l.shown = title
-			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title})
-		}
 		if ok && l.tells(s) {
 			l.sent, l.unsent = s, false
 			notices = append(notices, domain.PaneNotice{
@@ -201,6 +199,11 @@ func (w *watcher) refresh() {
 				Conversation: s.conversation,
 				Process:      s.process,
 			})
+		}
+		// After who is there, as it is theirs.
+		if l.shown != title || l.toldLeft != l.left {
+			l.shown, l.toldLeft = title, l.left
+			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title, Left: l.left})
 		}
 	}
 	for id := range w.looks {
@@ -234,7 +237,7 @@ func (l *paneLook) tryLook(p *pane) (title string, s sighting, ok bool) {
 func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	now := p.snapshot()
 	osc, own := now.oscTitle, now.pid
-	title = p.name
+	title, l.left = p.name, false
 	if osc != "" {
 		title = osc
 	}
@@ -243,6 +246,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	}
 
 	pgid, fgKnown := foreground(now.pty)
+	l.left = osc != "" && now.titledBy != pgid
 	looked := make(map[int]proc, 2)
 	var kind string
 	agent := 0
@@ -250,9 +254,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		fg, _ := l.program(pgid, looked)
 		switch {
 		case fg.kind != "":
-			title = fg.kind
+			title, l.left = fg.kind, false
 		case fg.name != "":
-			title = fg.name
+			title, l.left = fg.name, false
 		}
 		kind, agent = fg.kind, pgid
 		if shell, ok := processName(own); ok && kind == "" && fg.name == shell {
@@ -285,7 +289,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		p.works(0)
 		return title, sighting{}, true
 	}
-	title = kind
+	title, l.left = kind, false
 	agentTitle := ""
 	if now.titledBy == agent {
 		agentTitle = osc
