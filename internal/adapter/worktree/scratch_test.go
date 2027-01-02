@@ -229,3 +229,73 @@ func TestAnInterruptedCheckoutIsMadeAgain(t *testing.T) {
 		t.Errorf("it is not clean: %q", out)
 	}
 }
+
+// For a task in a sandbox the checkout is a worktree of its repository, which a program in
+// that sandbox can read, at no branch. Making and removing it runs no hook of the repository.
+func TestAScratchCheckoutForASandboxIsAWorktreeOfItsRepository(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	run(t, dir, "checkout", "-q", "-b", "csv-api")
+	write(t, dir, "api/export.go", "package api // csv\n")
+	head := commit(t, dir, "the work")
+	run(t, dir, "config", "core.hooksPath", hooked(t))
+	g := NewGit(t.TempDir())
+	defer g.Close()
+
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true})
+	got := take(t, g)
+	if got.Err != "" || got.Head != head || !slices.Equal(got.Changed, []string{"api/export.go"}) {
+		t.Fatalf("got %+v", got)
+	}
+	scratch := got.Scratch
+	if common := run(t, scratch, "rev-parse", "--path-format=absolute", "--git-common-dir"); common != filepath.Join(dir, ".git") {
+		t.Errorf("it is a checkout of %s", common)
+	}
+	if at, branch := run(t, scratch, "rev-parse", "HEAD"), run(t, scratch, "rev-parse", "--abbrev-ref", "HEAD"); at != head || branch != "HEAD" {
+		t.Errorf("it is at %s, on %s", at, branch)
+	}
+	if left := entries(t, scratch); slices.Contains(left, "1") || slices.Contains(left, "0") {
+		t.Errorf("making it ran a hook of the repository: %q", left)
+	}
+	g.Start(domain.TreeRequest{ID: 8, Kind: domain.TreeDiscard, Dir: scratch})
+	if got := take(t, g); got.Err != "" {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := os.Stat(scratch); err == nil {
+		t.Error("the checkout is still there")
+	}
+	if list := run(t, dir, "worktree", "list"); strings.Contains(list, scratch) {
+		t.Errorf("git still knows of it:\n%s", list)
+	}
+}
+
+// floe makes the worktree of a task in a sandbox itself, and removes it again with its
+// branch if the job does not begin.
+func TestFloeMakesAndRemovesTheWorktreeOfATask(t *testing.T) {
+	t.Parallel()
+	dir, _ := project(t)
+	g := NewGit(t.TempDir())
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeMake, Dir: dir, Branch: "side"})
+	made := take(t, g)
+	if made.Err != "" || made.Made != Dir(dir, "side") || !made.Created || !made.NewBranch {
+		t.Fatalf("got %+v", made)
+	}
+	if branch := run(t, made.Made, "rev-parse", "--abbrev-ref", "HEAD"); branch != "side" {
+		t.Errorf("it is on %s", branch)
+	}
+	g.Start(domain.TreeRequest{ID: 2, Kind: domain.TreeMake, Dir: dir, Branch: "side"})
+	if again := take(t, g); again.Err != "" || again.Made != made.Made || again.Created || again.NewBranch {
+		t.Errorf("asked for again: %+v", again)
+	}
+	g.Start(domain.TreeRequest{ID: 3, Kind: domain.TreeUnmake, Dir: dir, Branch: "side", Made: made.Made, NewBranch: true})
+	if got := take(t, g); got.Err != "" {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := os.Stat(made.Made); err == nil {
+		t.Error("the worktree is still there")
+	}
+	if branches := run(t, dir, "branch", "--list", "side"); branches != "" {
+		t.Errorf("its branch is still there: %q", branches)
+	}
+}

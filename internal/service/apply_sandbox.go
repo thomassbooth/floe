@@ -12,7 +12,6 @@ import (
 
 var (
 	errGuestApplies = errors.New("a job cannot be applied from a sandbox that was started by hand in the user's own shell: floe could tell its agents' news to nobody there. Have floe start the window in the sandbox, or apply the job outside with sandbox: true in its file")
-	errJobElsewhere = errors.New("there is a job of that name already which is not of this sandbox: pick another name")
 )
 
 // goesOn reports whether a job that is being prepared is still to be applied.
@@ -77,9 +76,6 @@ func (s *Service) mayBox(o *opening) error {
 	}
 	if !s.confined.born(o.cmd.From) {
 		return errGuestApplies
-	}
-	if job, ok := s.jobs.jobs.Job(o.plan.Job); ok && !s.confined.hasJob(o.cmd.From, job) {
-		return errJobElsewhere
 	}
 	return s.confined.roomForJob(o.cmd.From, o.plan.Job == 0)
 }
@@ -222,6 +218,26 @@ func (s *Service) seat(o *opening) {
 			s.open(o)
 		})
 	}()
+}
+
+// untold reports whether a window that was opened for a job in a sandbox is not yet known
+// to be in the run of one.
+func (s *Service) untold(o *opening) bool {
+	for pane := range o.called {
+		if in := s.server.SandboxOf(pane); in.Born() && in.Group == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// told goes on with the jobs that waited to know the sandboxes of their windows.
+func (s *Service) told() {
+	for _, o := range slices.Clone(s.opening) {
+		if o.untold && o.failed == nil && len(o.starting) == 0 {
+			s.settle(o)
+		}
+	}
 }
 
 // together says why the agents of a job in a sandbox are not all in one, if so: those that

@@ -41,6 +41,9 @@ type opening struct {
 	progs map[string]domain.Program
 	// made are the worktrees that floe made, to be removed if the job does not begin.
 	made []domain.MadeTree
+	// untold is set once all its programs run but not all are known to be in their sandbox
+	// yet, which whoever starts them says by another way than that they run.
+	untold bool
 }
 
 func (s *Service) applyJob(c domain.ApplyJob, reply func(domain.Result)) {
@@ -186,6 +189,9 @@ func (s *Service) openedExited(exit domain.PaneExit) {
 
 // settle has the job be there, with its agents.
 func (s *Service) settle(o *opening) {
+	if o.untold = o.plan.Sandbox && s.untold(o); o.untold {
+		return
+	}
 	var job domain.Job
 	var err error
 	if s.agentWork("applying a job", func() { job, err = s.jobs.apply(o) }) {

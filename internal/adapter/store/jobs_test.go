@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -360,5 +361,42 @@ func TestWhatChecksPrintedGoesOnceNoJobNamesIt(t *testing.T) {
 	}
 	if err := f.Save(nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The names of the jobs that were ever in a sandbox are kept with the jobs, and so is
+// which tasks are in one and which were given from inside.
+func TestWhatWasInASandboxIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	f := NewJobs(path)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	want := []domain.Job{{ID: 1, Name: "boxed", Goal: "x", Sandbox: true, Begun: at, Tasks: []domain.Task{
+		{ID: 1, Job: 1, Name: "api", Prompt: "x", Since: at, Given: at, Sandbox: true, Inside: true, Run: domain.CheckRun{Ended: at, Exited: true, Sandbox: true}},
+		{ID: 2, Job: 1, Name: "css", Prompt: "x", Since: at, Given: at, Sandbox: true},
+	}}}
+	f.KeepSandboxed([]string{"gone", "boxed"})
+	if err := f.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	again := NewJobs(path)
+	got, err := again.Load()
+	if err != nil || len(got) != 1 || !got[0].Sandbox {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for i, task := range got[0].Tasks {
+		if w := want[0].Tasks[i]; task.Sandbox != w.Sandbox || task.Inside != w.Inside || task.Run.Sandbox != w.Run.Sandbox {
+			t.Errorf("the task %s came back as %+v", w.Name, task)
+		}
+	}
+	if names := again.Sandboxed(); !slices.Equal(names, []string{"gone", "boxed"}) {
+		t.Errorf("the names came back as %q", names)
+	}
+	// A file from before there were such jobs has none.
+	old := NewJobs(filepath.Join(t.TempDir(), "sessions.json"))
+	if err := old.Save([]domain.Job{{ID: 1, Name: "plain", Goal: "x", Begun: at}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := old.Load(); err != nil || len(got) != 1 || got[0].Sandbox || len(old.Sandboxed()) != 0 {
+		t.Errorf("got %+v, %v, %q", got, err, old.Sandboxed())
 	}
 }

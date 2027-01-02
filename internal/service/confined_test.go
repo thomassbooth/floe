@@ -35,8 +35,13 @@ func (f fakeSandbox) Check(command, dir string) ([]string, string, error) {
 	return []string{fakeBox, dir, command}, dir, f.err
 }
 
+// Folder takes the first folder of a path for the root of its project.
 func (f fakeSandbox) Folder(_ domain.PaneID, dir string) (string, string, error) {
-	return dir, dir, f.err
+	root := dir
+	if parts := strings.SplitN(dir, "/", 3); len(parts) == 3 {
+		root = "/" + parts[1]
+	}
+	return dir, root, f.err
 }
 
 // inmate is somebody in the sandbox of a window.

@@ -216,6 +216,7 @@ func (s *Service) Sandboxed(pane, group, gate domain.PaneID, run string) {
 			s.confined.titled(pane)
 			s.confined.changed()
 		}
+		s.told()
 	})
 }
 

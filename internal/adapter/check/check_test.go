@@ -324,3 +324,38 @@ func TestACheckAndWhatItStartsGiveWay(t *testing.T) {
 		t.Errorf("they are niced by %q, want %s", got, least)
 	}
 }
+
+// A check that was to be in a sandbox is run as the command of the sandbox that it is
+// given, and never by a shell of floe's own: without that command, it does not run at all.
+func TestACheckForASandboxIsNeverRunByFloesOwnShell(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	for name, c := range map[string]domain.Check{
+		"with no way in":     {ID: 1, Command: "touch " + ran, Dir: dir, Sandbox: true},
+		"refused with a why": {ID: 1, Command: "touch " + ran, Dir: dir, Sandbox: true, Refused: "fsb is not installed"},
+	} {
+		r := runner(t, time.Minute)
+		r.Start(c, nil)
+		end := r.wait(t)
+		if !strings.HasPrefix(end.Failure.How, "as floe could not run it in a sandbox: ") || end.Ran || !end.Run.Sandbox {
+			t.Errorf("%s: %+v", name, end)
+		}
+		if c.Refused != "" && !strings.Contains(end.Failure.How, c.Refused) {
+			t.Errorf("%s: it does not say why: %q", name, end.Failure.How)
+		}
+		if _, err := os.Stat(ran); err == nil {
+			t.Fatalf("%s: the command ran outside", name)
+		}
+	}
+	// With one, that is what runs, and the receipt says where.
+	r := runner(t, time.Minute)
+	r.Start(domain.Check{ID: 2, Command: "touch " + ran, Dir: dir, Sandbox: true, Args: []string{"/bin/sh", "-c", "echo boxed; exit 4"}}, nil)
+	end := r.wait(t)
+	if end.Failure.How != "with exit code 4" || end.Failure.Output.ForUser() != "boxed\n" || !end.Run.Sandbox || !strings.Contains(end.Run.Verdict(), "in a sandbox") {
+		t.Errorf("got %+v, which reads %q", end, end.Run.Verdict())
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the command ran outside as well")
+	}
+}
