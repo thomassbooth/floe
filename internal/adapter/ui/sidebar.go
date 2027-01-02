@@ -188,7 +188,7 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 	for id, list := range bySession {
 		g := sessionGroup{id: id, name: list[0].SessionName}
 		for _, w := range list {
-			g.windows = append(g.windows, domain.WindowView{ID: w.Window, Pane: w.Pane, Title: w.Label.ForUser(), Agent: w.Agent})
+			g.windows = append(g.windows, domain.WindowView{ID: w.Window, Pane: w.Pane, Title: w.Label.ForUser(), Agent: w.Agent, Sandbox: w.Mark})
 		}
 		groups = append(groups, g)
 	}
@@ -281,6 +281,11 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	}
 
 	name := edge + bar + dim.Render(at.tree) + renderMarker(look, bg) + bg.Render(" ")
+	// The mark of its sandbox ends the line, after what floe itself says of the agent.
+	tail := ""
+	if boxed, _, ok := sandboxLook(w.Sandbox, t); ok {
+		tail = renderMarker(boxed, bg)
+	}
 	nameLine := func(more string) string {
 		title := windowName(w)
 		if at.task != nil && at.tree != "" && !onItsOwn {
@@ -290,12 +295,12 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 		}
 		switch {
 		case at.count != "" && (at.task == nil || at.tree != ""):
-			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more)
-			return line(name, shorten(title, room)+more, label, at.count, age)
+			room := sidebarWidth - lipgloss.Width(name) - lipgloss.Width(at.count) - 2 - lipgloss.Width(more) - tailWidth(tail)
+			return sidebarLineWith(name, shorten(title, room)+more, label, at.count, age, bg, tail)
 		case at.task != nil:
-			return m.helperLine(name, title, more, label, at, since, now, age, bg)
+			return m.helperLine(name, title, more, label, at, since, now, age, bg, tail)
 		}
-		return line(name, title, label, agentAge(w.Agent.Since, now), age)
+		return sidebarLineWith(name, title, label, agentAge(w.Agent.Since, now), age, bg, tail)
 	}
 	e := sidebarEntry{name: nameLine("")}
 	if n := len(w.Agent.Subagents); n > 0 && at.inTree() {
@@ -363,11 +368,31 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 // sidebarLine cuts the name in the middle if it does not fit between left and
 // right.
 func sidebarLine(left, name string, style lipgloss.Style, right string, rightStyle, bg lipgloss.Style) string {
-	room := sidebarWidth - lipgloss.Width(left) - 1
+	return sidebarLineWith(left, name, style, right, rightStyle, bg, "")
+}
+
+// sidebarLineWith has tail, which is drawn already, at the very end of the line.
+func sidebarLineWith(left, name string, style lipgloss.Style, right string, rightStyle, bg lipgloss.Style, tail string) string {
+	room := sidebarWidth - lipgloss.Width(left) - 1 - tailWidth(tail)
 	if right != "" {
 		room -= lipgloss.Width(right) + 1
 	}
-	return fill(left+style.Render(shorten(name, room)), rightStyle.Render(right)+bg.Render(" "), bg)
+	return fill(left+style.Render(shorten(name, room)), rightStyle.Render(right)+bg.Render(" ")+withTail(tail, bg), bg)
+}
+
+// tailWidth is what a tail takes of a line, with the space after it.
+func tailWidth(tail string) int {
+	if tail == "" {
+		return 0
+	}
+	return lipgloss.Width(tail) + 1
+}
+
+func withTail(tail string, bg lipgloss.Style) string {
+	if tail == "" {
+		return ""
+	}
+	return tail + bg.Render(" ")
 }
 
 // noteLook is the look of a subagent among agents. The marker of one at work is

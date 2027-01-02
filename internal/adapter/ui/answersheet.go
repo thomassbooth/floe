@@ -251,8 +251,16 @@ func (o *answerSheet) head(m Model, items []agentAt, width int) string {
 	if len(items) > 1 {
 		right = strings.TrimSpace(fmt.Sprintf("%s   %d of %d", right, o.place+1, len(items)))
 	}
+	// Whether the one who asks is in a sandbox comes before that, where no name reaches.
+	boxed := ""
+	if mark, words, ok := sandboxLook(a.Mark, m.theme); ok {
+		boxed = ground.Foreground(mark.color).Bold(mark.bold).Render(mark.marker+" "+words) + ground.Render("   ")
+		if right == "" {
+			boxed = ground.Foreground(mark.color).Bold(mark.bold).Render(mark.marker + " " + words)
+		}
+	}
 	look, _ := lookOf(a.Agent, m.theme)
-	room := width - lipgloss.Width(right) - 2 - 2 // the marker, and a gap
+	room := width - lipgloss.Width(boxed) - lipgloss.Width(right) - 2 - 2 // the marker, and a gap
 	name := shorten(visible(agentListName(a)), room)
 	left := ground.Foreground(look.color).Bold(true).Render(look.marker) + ground.Bold(true).Render(" "+name)
 	where := m.agentWhere(a)
@@ -262,8 +270,8 @@ func (o *answerSheet) head(m Model, items []agentAt, width int) string {
 	if room -= lipgloss.Width(name) + 2; room >= minTitle {
 		left += quiet.Render("  " + ansi.Truncate(where, room, "…"))
 	}
-	gap := max(width-lipgloss.Width(left)-lipgloss.Width(right), 0)
-	return left + ground.Render(strings.Repeat(" ", gap)) + quiet.Render(right)
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(boxed)-lipgloss.Width(right), 0)
+	return left + ground.Render(strings.Repeat(" ", gap)) + boxed + quiet.Render(right)
 }
 
 // sheetNext is such as "Then  rate limits  Which limit should come first?".

@@ -178,8 +178,13 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 	cmd.Env = os.Environ()
 	if !prog.IsShell() {
 		cmd = exec.Command(prog.Args[0], prog.Args[1:]...)
-		if len(prog.Env) > 0 {
+		switch {
+		case len(prog.Env) > 0:
 			cmd.Env = slices.Clone(prog.Env)
+		case prog.Sandbox:
+			// One that is opened from inside a sandbox comes without an environment, and
+			// fsb needs the user's own to find the project. It passes on little of it.
+			cmd.Env = os.Environ()
 		}
 	}
 	cmd.Env = append(cmd.Env, h.opts.Env...)
