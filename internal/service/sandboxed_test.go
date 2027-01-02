@@ -147,3 +147,30 @@ func TestASandboxSetsTheClipboardOnlyIfTheSettingAllowsIt(t *testing.T) {
 		t.Error("with the setting on, a program in a sandbox could not set the clipboard")
 	}
 }
+
+// The programs run on over an upgrade, and so does the sandbox that each is in.
+func TestAWindowIsInTheSameRunAfterAnUpgrade(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	user := h.open()
+	_, first, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
+	_, joined, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
+	h.svc.Sandboxed(first, first, "floe-a")
+	h.svc.Sandboxed(joined, first, "floe-a")
+	next, _ := h.next(Options{Sandbox: fakeSandbox{}})
+	next.look(func(s *Service) {
+		for _, pane := range []domain.PaneID{first, joined} {
+			if got, want := s.server.SandboxOf(pane), (domain.Sandbox{Kind: domain.SandboxBorn, Group: first, Run: "floe-a"}); got != want {
+				t.Errorf("after the upgrade pane %d is in %+v, want %+v", pane, got, want)
+			}
+		}
+		if got := s.server.SandboxOf(1); got != (domain.Sandbox{}) {
+			t.Errorf("after the upgrade the user's own window is in %+v", got)
+		}
+	})
+	c := next.svc.Confine(first, joined, func(kind string) observed.Origin { return observed.Origin{Harness: kind} })
+	t.Cleanup(c.Close)
+	if got := (&inmate{t: t, h: next, pane: joined, c: c}).sees(); len(got) != 2 {
+		t.Errorf("from inside the run there are the windows %v", got)
+	}
+}

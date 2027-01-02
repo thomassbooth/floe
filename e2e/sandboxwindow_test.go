@@ -29,12 +29,26 @@ func withoutFsb(path string) string {
 type boxed struct {
 	*term
 	fsb, home string
+	// config, state and runtimeDir are as in options.
+	config, state, runtimeDir string
 	// project is the folder that the sandboxes work in, and secret a file outside of it.
 	project, secret string
 }
 
 func launchBoxed(t *testing.T) *boxed {
 	t.Helper()
+	return launchBoxedIn(t, nil)
+}
+
+// launchBoxedIn goes on with the home, the settings and the saved sessions of an earlier one,
+// if it is given one.
+func launchBoxedIn(t *testing.T, was *boxed) *boxed {
+	t.Helper()
+	if was != nil {
+		b := *was
+		b.term = launchWith(t, options{w: 100, h: 30, config: was.config, state: was.state, runtime: was.runtimeDir, animate: true, env: []string{"HOME=" + was.home}})
+		return &b
+	}
 	fsb := os.Getenv(fsbEnv)
 	if info, err := os.Stat(fsb); fsb == "" || err != nil || info.IsDir() {
 		t.Skipf("no fsb to start sandboxes with: set %s to the path of one that is built", fsbEnv)
@@ -58,9 +72,9 @@ func launchBoxed(t *testing.T) *boxed {
 	if err := os.WriteFile(b.secret, []byte("the user's own\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config := t.TempDir()
-	writeConfig(t, config, "animations off\nsandbox-program "+fsb+"\n")
-	b.term = launchWith(t, options{w: 100, h: 30, config: config, animate: true, env: []string{"HOME=" + home}})
+	b.config, b.state, b.runtimeDir = t.TempDir(), t.TempDir(), runtimeDir(t)
+	writeConfig(t, b.config, "animations off\nsandbox-program "+fsb+"\n")
+	b.term = launchWith(t, options{w: 100, h: 30, config: b.config, state: b.state, runtime: b.runtimeDir, animate: true, env: []string{"HOME=" + home}})
 	b.waitFor("$")
 	return b
 }
@@ -206,4 +220,25 @@ func TestClosingASandboxedWindowEndsItsSandbox(t *testing.T) {
 	b.waitUntil("the program to run", func(string) bool { return running() })
 	b.mustFloe("kill-window", "-t", target)
 	b.waitUntil("fsb and the program to be gone", func(string) bool { return !running() })
+}
+
+func TestASandboxedWindowComesBackInASandbox(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	target := b.open()
+	b.waitFor(" ▣ 2 ")
+	b.runIn(target, "cd sub")
+	// Long enough for the layout to be saved with the folder.
+	b.waitUntil("the folder to be saved", func(string) bool {
+		saved, _ := os.ReadFile(filepath.Join(b.state, "floe", "sessions.json"))
+		return strings.Contains(string(saved), `"sandboxed": true`) && strings.Contains(string(saved), filepath.Join(b.project, "sub"))
+	})
+	b.killServer()
+
+	again := launchBoxedIn(t, b)
+	again.waitFor(" ▣ 2 ")
+	again.runIn("1:2", `cat `+b.secret+`; echo "sec""ret=$? main=[$FLOE] in=$(basename "$(pwd)")"`)
+	if line := again.shows("1:2", "secret="); !regexp.MustCompile(`secret=[1-9] main=\[\] in=sub`).MatchString(line) {
+		t.Errorf("after the restart the window says %q", line)
+	}
 }
