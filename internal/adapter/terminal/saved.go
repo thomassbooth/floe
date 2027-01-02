@@ -60,10 +60,11 @@ type savedPane struct {
 	Ending bool
 	Name   string
 	Args   []string
-	// Boxed and Inner are as in pane. They are missing from what a release without
+	// Boxed, Inner and Root are as in pane. They are missing from what a release without
 	// sandboxes wrote.
 	Boxed      bool
 	Inner      int
+	Root       string
 	StartDir   string
 	Title      string
 	TitledBy   int

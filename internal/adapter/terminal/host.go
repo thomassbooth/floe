@@ -46,10 +46,12 @@ type Options struct {
 }
 
 // Sandboxed is the command that starts a program in a sandbox: its absolute path and its
-// arguments, its environment and the folder to start it in.
+// arguments, its environment and the folder to start it in. Root is the folder of the project
+// that the sandbox is for, which nothing inside can change.
 type Sandboxed struct {
 	Args, Env []string
 	Dir       string
+	Root      string
 }
 
 // ErrNoSandbox is why a program that is to be in a sandbox does not start on a host that
@@ -146,9 +148,9 @@ func (h *Host) add(id domain.PaneID, p *pane) {
 func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
 	ours, err := p.run(func() (*exec.Cmd, error) {
 		if dir == "" && like != 0 {
-			dir, _ = h.WorkingDir(like)
+			dir, _ = h.dirNow(like)
 		}
-		return h.command(id, p.token, dir, prog)
+		return h.command(id, p, dir, prog)
 	}, func(pid int) {
 		h.reaper.watch(pid, p.exited)
 		h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})
@@ -172,7 +174,8 @@ func (h *Host) forget(id domain.PaneID) {
 	delete(h.panes, id)
 }
 
-func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program) (*exec.Cmd, error) {
+func (h *Host) command(id domain.PaneID, p *pane, dir string, prog domain.Program) (*exec.Cmd, error) {
+	token := p.token
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
 	cmd.Env = os.Environ()
@@ -196,7 +199,7 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 		cmd.Dir = dir
 	}
 	if prog.Sandbox {
-		return h.sandboxed(id, cmd, prog)
+		return h.sandboxed(id, p, cmd, prog)
 	}
 	if h.opts.PaneOpens != nil {
 		cmd.Env = append(cmd.Env, h.opts.PaneOpens(id)...)
@@ -207,7 +210,7 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 // sandboxed is the command that starts prog in a sandbox, in place of the one that would
 // start it outside. It is the first program of the pane's terminal, and not a shell's child,
 // as that which makes the sandbox hands its terminal on only then.
-func (h *Host) sandboxed(id domain.PaneID, plain *exec.Cmd, prog domain.Program) (*exec.Cmd, error) {
+func (h *Host) sandboxed(id domain.PaneID, p *pane, plain *exec.Cmd, prog domain.Program) (*exec.Cmd, error) {
 	if h.opts.Sandbox == nil {
 		return nil, ErrNoSandbox
 	}
@@ -222,6 +225,9 @@ func (h *Host) sandboxed(id domain.PaneID, plain *exec.Cmd, prog domain.Program)
 	if len(start.Args) == 0 || !filepath.IsAbs(start.Args[0]) {
 		return nil, ErrNoSandbox
 	}
+	p.mu.Lock()
+	p.root = start.Root
+	p.mu.Unlock()
 	cmd := exec.Command(start.Args[0], start.Args[1:]...)
 	cmd.Env, cmd.Dir = start.Env, start.Dir
 	return cmd, nil
@@ -447,8 +453,10 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 	}
 }
 
-// WorkingDir returns a pane's directory: the one its shell last reported,
-// or the start directory before it starts, or else the OS's answer.
+// WorkingDir returns the directory to open a pane in again: the one its shell last reported,
+// or the start directory before it starts, or else the OS's answer. For a pane in a sandbox
+// it is the root of the sandbox's project and never what a program in it says or does, as
+// the sandbox that is started there lets the program write there.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	defer h.use()()
 	p, ok := h.pane(id)
@@ -456,6 +464,45 @@ func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 		return "", false
 	}
 	now := p.snapshot()
+	if now.boxed {
+		return now.root, now.root != ""
+	}
+	return now.dir()
+}
+
+// dirNow is the directory that a pane's program is in, for a pane that is opened beside it.
+// That of a pane in a sandbox counts only inside its project, and is never one it printed.
+func (h *Host) dirNow(id domain.PaneID) (string, bool) {
+	p, ok := h.pane(id)
+	if !ok {
+		return "", false
+	}
+	now := p.snapshot()
+	if !now.boxed {
+		return now.dir()
+	}
+	if now.own != 0 {
+		if dir, ok := workingDir(now.own); ok && inside(now.root, dir) {
+			return dir, true
+		}
+	}
+	return now.root, now.root != ""
+}
+
+// inside reports whether dir is root or a folder in it, with links followed.
+func inside(root, dir string) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || root == "" {
+		return false
+	}
+	if to, err := filepath.EvalSymlinks(root); err == nil {
+		root = to
+	}
+	rel, err := filepath.Rel(root, real)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+func (now paneSnapshot) dir() (string, bool) {
 	switch {
 	case now.oscDir != "":
 		return now.oscDir, true

@@ -30,7 +30,7 @@ func savedExample() *pane {
 
 	at := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
 	p.pid = 4242
-	p.boxed, p.inner = true, 4243
+	p.boxed, p.inner, p.root = true, 4243, "/work/project"
 	p.args, p.startDir, p.titledBy, p.ending = []string{"vim", "a file"}, "/home", 17, true
 	p.resume = resumeReport{pid: 18, argv: []string{"claude", "--resume"}}
 	p.agentDir, p.kind, p.typedInto = "/work", "claude", true

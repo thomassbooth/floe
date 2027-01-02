@@ -62,6 +62,8 @@ type pane struct {
 	// group once it was seen in front, which is before anyone could have started another.
 	boxed bool
 	inner int
+	// root is the folder of the project that the pane's sandbox is for.
+	root string
 	// copies says whether a program in a sandbox may set the clipboard, if it is set at all.
 	copies *atomic.Bool
 	// startDir is kept so a pane opened from this one before its shell is
@@ -386,12 +388,14 @@ type paneSnapshot struct {
 	resume   resumeReport
 	oscDir   string
 	startDir string
+	boxed    bool
+	root     string
 }
 
 func (p *pane) snapshot() paneSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return paneSnapshot{pid: p.pid, own: p.ownNow(), pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir}
+	return paneSnapshot{pid: p.pid, own: p.ownNow(), pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir, boxed: p.boxed, root: p.root}
 }
 
 // running names a program in the pane other than an idle shell, or is "".

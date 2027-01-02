@@ -182,7 +182,7 @@ func (p *pane) emptied(notify func(domain.NoticeKind, string), retitled func()) 
 	b := newPane(p.sizeNow(), p.name, p.startDir, domain.Program{Args: p.args, Sandbox: p.boxed}, notify, retitled)
 	b.token, b.resume, b.agentDir, b.kind, b.ending = p.token, p.resume, p.agentDir, p.kind, p.ending
 	b.oscTitle, b.titledBy, b.oscDir, b.typedInto = p.oscTitle, p.titledBy, p.oscDir, true
-	b.inner = p.inner
+	b.inner, b.root = p.inner, p.root
 	return b
 }
 

@@ -99,6 +99,8 @@ open and floe says what to install. It never opens the window without a sandbox 
 - The folder says which sandbox: windows in one project share it, as fsb's own `--join` does, and so do
   the windows that a program in a sandbox opens with floe's commands. Those open in the background, in the
   same sandbox, and cannot be opened outside of it.
+- After a restart of floe a sandboxed window opens again in a sandbox, at the root of its project and not in
+  the folder its shell was in: a program inside does not get to say where its sandbox is.
 - A window shows which it is before its number, in the sidebar at the end of the agent's line, and in the
   answer overlay:
 

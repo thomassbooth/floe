@@ -223,23 +223,33 @@ func TestClosingASandboxedWindowEndsItsSandbox(t *testing.T) {
 	b.waitUntil("fsb and the program to be gone", func(string) bool { return !running() })
 }
 
-func TestASandboxedWindowComesBackInASandbox(t *testing.T) {
+// The folder is the root of its project, whatever a program in it says or does: the sandbox
+// that is started there lets the program write there.
+func TestASandboxedWindowComesBackInTheSandboxOfItsProject(t *testing.T) {
 	t.Parallel()
 	b := launchBoxed(t)
+	other := filepath.Join(b.home, "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	target := b.open()
 	b.waitFor(" ▣ 2 ")
-	b.runIn(target, "cd sub")
-	// Long enough for the layout to be saved with the folder.
-	b.waitUntil("the folder to be saved", func(string) bool {
-		saved, _ := os.ReadFile(filepath.Join(b.state, "floe", "sessions.json"))
-		return strings.Contains(string(saved), `"sandboxed": true`) && strings.Contains(string(saved), filepath.Join(b.project, "sub"))
-	})
+	b.runIn(target, `cd sub; printf '\033]7;file://%s\007' `+other+`; echo "sa""id=$?"`)
+	b.shows(target, "said=")
 	b.killServer()
+	saved, _ := os.ReadFile(filepath.Join(b.state, "floe", "sessions.json"))
+	if !strings.Contains(string(saved), `"sandboxed": true`) || strings.Contains(string(saved), other) {
+		t.Fatalf("what is saved of the window: %s", saved)
+	}
 
 	again := launchBoxedIn(t, b)
 	again.waitFor(" ▣ 2 ")
-	again.runIn("1:2", `cat `+b.secret+`; echo "sec""ret=$? main=[$FLOE] in=$(basename "$(pwd)")"`)
-	if line := again.shows("1:2", "secret="); !regexp.MustCompile(`secret=[1-9] main=\[\] in=sub`).MatchString(line) {
+	again.runIn("1:2", `echo x > `+other+`/after; cat `+b.secret+`; echo "sec""ret=$? main=[$FLOE] in=$(basename "$(pwd)")"`)
+	line := again.shows("1:2", "secret=")
+	if !regexp.MustCompile(`secret=[1-9] main=\[\] in=` + filepath.Base(b.project)).MatchString(line) {
 		t.Errorf("after the restart the window says %q", line)
+	}
+	if _, err := os.Stat(filepath.Join(other, "after")); err == nil {
+		t.Errorf("after the restart the sandbox wrote to a project that a program in it named: %q", line)
 	}
 }

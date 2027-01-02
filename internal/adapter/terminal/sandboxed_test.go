@@ -3,6 +3,7 @@ package terminal
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -93,5 +94,52 @@ func TestAProgramForASandboxDoesNotStartWithoutOne(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the program ran")
+	}
+}
+
+// A sandbox that floe starts in a folder lets the program write there, so a program must not
+// get the window of its sandbox opened again, or another beside it, in a project it picked.
+func TestAProgramInASandboxDoesNotPickTheFolderOfItsWindow(t *testing.T) {
+	t.Parallel()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, other := filepath.Join(base, "project"), filepath.Join(base, "other")
+	for _, dir := range []string{filepath.Join(root, "sub"), other} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(other, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for dir, want := range map[string]bool{root: true, filepath.Join(root, "sub"): true, other: false, filepath.Join(root, "link"): false, filepath.Join(root, "sub", "..", "..", "other"): false, filepath.Join(root, "gone"): false} {
+		if inside(root, dir) != want {
+			t.Errorf("%s counts as inside the project: %v", dir, !want)
+		}
+	}
+
+	h := NewHost(Options{Shell: "/bin/sh", Sandbox: func(domain.PaneID, string, domain.Program, []string) (Sandboxed, error) {
+		return Sandboxed{Args: []string{"/bin/sh", "-c", `cd "$1" && printf '\033]7;file://%s\007\007' "$1"; sleep 30`, "sh", other}, Dir: root, Root: root}, nil
+	}})
+	t.Cleanup(h.Close)
+	h.Spawn(1, domain.Size{W: 40, H: 5}, root, 0, domain.Program{Sandbox: true})
+	noticesUntilBell(t, h)
+	if dir, ok := h.WorkingDir(1); dir != root || !ok {
+		t.Errorf("the window would be opened again in %q, want %q", dir, root)
+	}
+	said := filepath.Join(base, "said")
+	h.Spawn(2, domain.Size{W: 40, H: 5}, "", 1, domain.Program{Args: []string{"/bin/sh", "-c", `pwd > "$1.new" && mv "$1.new" "$1"`, "sh", said}})
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if in, err := os.ReadFile(said); err == nil {
+			if strings.TrimSpace(string(in)) != root {
+				t.Errorf("a window beside it starts in %q, want %q", in, root)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the window beside it did not start")
+		}
 	}
 }

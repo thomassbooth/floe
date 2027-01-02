@@ -99,7 +99,7 @@ func newSandboxes(gates *windowGates, shell, exe string) *sandboxes {
 // start is terminal.Options.Sandbox.
 func (s *sandboxes) start(pane domain.PaneID, dir string, prog domain.Program, env []string) (terminal.Sandboxed, error) {
 	start, err := s.runs.Start(pane, dir, prog, env)
-	return terminal.Sandboxed{Args: start.Args, Env: start.Env, Dir: start.Dir}, err
+	return terminal.Sandboxed{Args: start.Args, Env: start.Env, Dir: start.Dir, Root: start.Root}, err
 }
 
 // over is terminal.Options.PaneOver. The gate of a window in a run is the run's, and ends

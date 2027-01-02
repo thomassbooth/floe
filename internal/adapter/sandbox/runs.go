@@ -81,6 +81,8 @@ type Start struct {
 	// Args is fsb and its arguments, Env what it starts with and Dir the folder it starts in.
 	Args, Env []string
 	Dir       string
+	// Root is the folder of the run's project.
+	Root string
 }
 
 // New returns what starts sandboxes, with no run up.
@@ -256,6 +258,9 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 		start.Args = append(start.Args, "--join", in.name)
 	}
 	start.Args = append(append(start.Args, "--"), command...)
+	r.mu.Lock()
+	start.Root = in.root
+	r.mu.Unlock()
 	start.Env = append(env, r.opts.GateEnv+"="+in.gate, r.opts.BinEnv+"="+r.opts.Self)
 	return start, nil
 }

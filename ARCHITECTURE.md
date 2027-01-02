@@ -406,6 +406,9 @@ never waits) and whether a folder is of the caller's project (`Inside`), off the
   `--join`, once the run's socket is there. A run's sockets are fixed when it starts, so it has one gate, that of
   the window that began it, and the pane of that window is the run's *group*. `Runs` tells the service of a pane's
   run (`Service.Sandboxed`) before fsb starts, so that it is known before anything inside can ask.
+  The pane keeps the root of the run's project, and that is its folder for a restart (`Host.WorkingDir`): never
+  what a program in it printed or changed to, as the sandbox started there would let it write there. A window
+  split off it starts where its program is only if that is inside the root, with links followed.
 - **Who speaks at a run's gate** is one of its windows (`confinedService.speaker`): the one that the peer's process is
   found in (`terminal.Host.PaneOf`, by the processes above it, which macOS shows), else the one that it names with
   `from_window`, else the one that began the run. None counts unless it is of that run. The line is the run, as all
