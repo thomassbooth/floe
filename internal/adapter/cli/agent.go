@@ -219,8 +219,8 @@ func (a *App) runAgent(args []string) error {
 		"describe":  a.describeAgent,
 		"report":    a.reportAgent,
 		"observe":   a.observeAgent,
-		"install":   installAgent,
-		"uninstall": uninstallAgent,
+		"install":   a.installAgent,
+		"uninstall": a.uninstallAgent,
 		"status":    a.agentStatus,
 	}
 	run, ok := agentCommands[args[0]]

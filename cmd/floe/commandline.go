@@ -17,6 +17,7 @@ import (
 func commandLine() *cli.App {
 	return cli.New(cli.Options{
 		Gate:        gatePath() != "",
+		Guests:      func() (cli.GuestOptions, error) { return guestGates(defaultPlace().Path) },
 		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
 		NotRunning:  socket.ErrNotRunning,
 		Went:        serverWent,

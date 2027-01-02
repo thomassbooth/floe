@@ -59,7 +59,7 @@ func readHookTarget(name string, args []string) (hookTarget, error) {
 	return t, err
 }
 
-func installAgent(args []string) error {
+func (a *App) installAgent(args []string) error {
 	t, err := readHookTarget("install", args)
 	if err != nil {
 		return err
@@ -79,11 +79,53 @@ func installAgent(args []string) error {
 	updateOtherSkills(t.home, skill)
 	if t.home.Folder() != "" {
 		printSandboxInstalled(t.home)
+		if allowErr := a.allowGuests(); allowErr != nil {
+			fmt.Fprintf(os.Stderr, "floe: %v\n", allowErr)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("floe's %s in place, but its skill is not: %w", isOrAre(t.Harness), err)
 	}
 	return nil
+}
+
+// allowGuests adds to fsb's options what lets a sandbox started in a window reach floe.
+func (a *App) allowGuests() error {
+	if a.opts.Guests == nil {
+		return nil
+	}
+	guests, err := a.opts.Guests()
+	if err != nil {
+		return err
+	}
+	added, err := guests.Allow()
+	if err != nil || len(added) == 0 {
+		return err
+	}
+	fmt.Printf("Added to ~/.fsb/options, so that fsb started in a floe window reaches that window of floe:\n        %s\n", strings.Join(added, "\n        "))
+	return nil
+}
+
+// forgetGuests takes those lines out again, once floe has nothing left for any agent in a
+// sandbox.
+func (a *App) forgetGuests(home hooks.Home) error {
+	if a.opts.Guests == nil {
+		return nil
+	}
+	for _, h := range home.Harnesses() {
+		path, err := h.SettingsPath(home.Getenv)
+		if err != nil {
+			continue
+		}
+		if st, err := h.Status(path); err != nil || !st.None() {
+			return nil
+		}
+	}
+	guests, err := a.opts.Guests()
+	if err != nil {
+		return err
+	}
+	return guests.Forget()
 }
 
 func printSandboxInstalled(home hooks.Home) {
@@ -111,13 +153,18 @@ func updateOtherSkills(home hooks.Home, installed hooks.Skill) {
 	}
 }
 
-func uninstallAgent(args []string) error {
+func (a *App) uninstallAgent(args []string) error {
 	t, err := readHookTarget("uninstall", args)
 	if err != nil {
 		return err
 	}
 	if err := uninstallHooks(t.Harness, t.path); err != nil {
 		return err
+	}
+	if t.home.Folder() != "" {
+		if err := a.forgetGuests(t.home); err != nil {
+			fmt.Fprintf(os.Stderr, "floe: %v\n", err)
+		}
 	}
 	skill, err := t.Skill(t.path, t.home.Getenv)
 	if err != nil {
@@ -258,6 +305,15 @@ func (a *App) agentStatus(args []string) error {
 	fmt.Printf("\nFor agents in a sandbox of fsb, from %s:\n", sandbox.Folder())
 	if missing := printHome(sandbox, ""); len(missing) == len(hooks.Harnesses()) {
 		fmt.Println("nothing, until \"floe agent install NAME --sandbox\"")
+	}
+	if a.opts.Guests != nil {
+		if guests, err := a.opts.Guests(); err == nil {
+			if missing, err := guests.Missing(); err != nil {
+				statusLine("fsb's options", err.Error())
+			} else if len(missing) > 0 {
+				fmt.Printf("\nfsb started by hand in a floe window does not reach floe, until \"floe agent install NAME --sandbox\"\nadds to ~/.fsb/options:\n        %s\n", strings.Join(missing, "\n        "))
+			}
+		}
 	}
 	return nil
 }

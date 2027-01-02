@@ -79,6 +79,17 @@ type Options struct {
 	// Checks returns what runs the checks of a job before its work begins, as the
 	// server runs them once it is done.
 	Checks func() Checks
+	// Guests returns what of fsb's own options lets a sandbox that the user starts by hand
+	// in a window reach floe. Without it nothing is said or changed of them.
+	Guests func() (GuestOptions, error)
+}
+
+// GuestOptions are the lines in the options file of fsb that allow floe's gates. Missing
+// returns those that are not there, Allow adds and returns them, and Forget takes them out.
+type GuestOptions interface {
+	Missing() ([]string, error)
+	Allow() ([]string, error)
+	Forget() error
 }
 
 // Checks runs checks, as service.CheckRunner does. Close ends those that still run.
