@@ -86,6 +86,29 @@ func (g *gitFolder) writeNew(rel string, data []byte) error {
 	return f.Close()
 }
 
+// prunable says why git is not to prune the worktrees of a repository for a sandbox, if so:
+// it empties what a link among them leads to, which can be a folder of another repository.
+func prunable(common string) error {
+	g, err := openGitFolder(common)
+	if err != nil {
+		return err
+	}
+	defer g.close()
+	if err := g.folder("worktrees", false); err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(g.above.FS(), filepath.ToSlash(g.at("worktrees")))
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			return fmt.Errorf("%s among the repository's worktrees is no folder of its own, so floe has git prune none of them for a sandbox", e.Name())
+		}
+	}
+	return nil
+}
+
 // planted is a worktree in the making.
 type planted struct {
 	git *gitFolder

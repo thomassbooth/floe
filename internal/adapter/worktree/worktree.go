@@ -234,13 +234,7 @@ func (t trees) git(dir string, args ...string) (string, error) {
 	}
 	if len(args) > 1 && args[0] == "worktree" && args[1] == "prune" {
 		// The one git that changes the repository for a sandbox: not through a link.
-		g, err := openGitFolder(h.Common)
-		if err != nil {
-			return "", err
-		}
-		err = g.folder("worktrees", false)
-		g.close()
-		if errors.Is(err, fs.ErrNotExist) {
+		if err := prunable(h.Common); errors.Is(err, fs.ErrNotExist) {
 			return "", nil
 		} else if err != nil {
 			return "", err

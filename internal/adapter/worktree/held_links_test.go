@@ -214,3 +214,27 @@ func TestPropertyFloeWritesNothingOutsideTheRepositoryThatIsHeldForASandbox(t *t
 		})
 	}
 }
+
+// git worktree prune empties the folder that a link among a repository's worktrees leads
+// to. floe has git prune after it removed a worktree, and for a sandbox not past a link.
+func TestFloePrunesNoWorktreesPastALinkForASandbox(t *testing.T) {
+	t.Parallel()
+	dir, _ := project(t)
+	made, err := EnsureGuarded(plainly, dir, "side")
+	if err != nil {
+		t.Fatal(err)
+	}
+	away := filepath.Join(t.TempDir(), "away")
+	write(t, away, "gitdir", "/no/such/folder/.git\n")
+	write(t, away, "diary", "mine\n")
+	if err := os.Symlink(away, filepath.Join(dir, ".git", "worktrees", "stale")); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, away)
+	if err := UndoGuarded(plainly, dir, "side", made); err != nil {
+		t.Logf("undoing it: %v", err)
+	}
+	if after := snapshot(t, away); after != before {
+		t.Errorf("the folder that the link leads to has\n%s\nand had\n%s", after, before)
+	}
+}
