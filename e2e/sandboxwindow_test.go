@@ -156,6 +156,14 @@ func TestAWindowOpenedFromInsideASandboxIsInsideIt(t *testing.T) {
 	if !b.hasFocus(1) {
 		t.Error("a window that a sandbox opened took the focus")
 	}
+	// Nor is there a way out of it by asking.
+	b.runIn(first, `"$FLOE_BIN" split-right --no-sandbox 2>&1; echo "o""ut=$?"`)
+	if line := b.shows(first, "out="); !strings.Contains(line, "out=1") || strings.Contains(b.screen(), " 4 ") {
+		t.Errorf("--no-sandbox from inside: %q", line)
+	}
+	if r := b.floe("", "new-window", "--sandbox", "--no-sandbox"); r.code == 0 {
+		t.Error("floe took --sandbox and --no-sandbox together")
+	}
 }
 
 func TestASandboxStartedByHandIsAGuest(t *testing.T) {
