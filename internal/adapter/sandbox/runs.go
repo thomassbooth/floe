@@ -89,6 +89,8 @@ func New(opts Options) *Runs {
 	if opts.Program == nil {
 		r.opts.Program = func() string { return "" }
 	}
+	// So that the first window that is asked for is refused already, if there is no fsb.
+	_ = r.Ready()
 	return r
 }
 
@@ -100,7 +102,9 @@ const upLimit = 20 * time.Second
 // in its project: the same whether it is there or not, and whatever it leads to.
 var errOutside = errors.New("that folder is not in the project that this sandbox works in")
 
-// Ready implements service.Sandbox. It says what was found last, and has someone look again.
+// Ready implements service.Sandbox. It never waits: it says what was found last, and has
+// someone look again. Start looks for itself, so a window that is let through here still does
+// not start without an fsb that will do.
 func (r *Runs) Ready() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
