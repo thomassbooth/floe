@@ -390,6 +390,8 @@ const maxRecent = 256
 type recent struct {
 	ended map[string]time.Time
 	order []string
+	// endless is set if all are remembered.
+	endless bool
 }
 
 // until returns when something with an ID last ended, or zero.
@@ -424,7 +426,7 @@ func (r *recent) add(id string, at time.Time) {
 		return
 	}
 	r.order = append(r.order, id)
-	if len(r.order) > maxRecent {
+	for !r.endless && len(r.order) > maxRecent {
 		delete(r.ended, r.order[0])
 		r.order = r.order[1:]
 	}

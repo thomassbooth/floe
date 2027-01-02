@@ -36,6 +36,8 @@ type Roster struct {
 	// is asked often goes by the latter.
 	known, alive []*record
 	came         int
+	// most is what Remember was given.
+	most func(ID) int
 }
 
 // record is an agent and what is over in its execution, so that a late event
@@ -50,18 +52,29 @@ type record struct {
 	// settled holds the event that settled each request.
 	settled      map[RequestID]Event
 	settledOrder []RequestID
+	// most is how many of each there can be, or 0 for any number.
+	most func() int
 }
 
-// maxOver bounds the calls and requests that are remembered to be over, for each agent. News
-// that is later than that many others does not come.
-const maxOver = 1024
-
-// oldest returns order with id, and what makes way for it, if anything.
-func oldest[T any](order []T, id T) (now []T, gone T, full bool) {
-	if order = append(order, id); len(order) > maxOver {
-		return order[1:], order[0], true
+// remembers adds id to order, and returns what makes way for it if only so many are kept. With
+// 0 all are.
+func remembers[T any](order []T, id T, most int) (now, gone []T) {
+	order = append(order, id)
+	if most == 0 || len(order) <= most {
+		return order, nil
 	}
-	return order, gone, false
+	return order[len(order)-most:], order[:len(order)-most]
+}
+
+// Remember sets of how many calls, and of how many requests, of an agent it is known that they
+// are over, or 0 for all. Later news of one that is forgotten can open it again.
+func (r *Roster) Remember(most func(ID) int) { r.most = most }
+
+func (r *Roster) mostOf(id ID) int {
+	if r.most == nil {
+		return 0
+	}
+	return r.most(id)
 }
 
 // NewRoster returns a roster without agents.
@@ -202,7 +215,7 @@ func (r *Roster) agentStarted(ev AgentStarted) ([]Event, error) {
 		return nil, ErrNowhere
 	}
 	r.came++
-	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}, came: r.came}
+	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}, came: r.came, most: func() int { return r.mostOf(id) }}
 	r.agents[id] = rec
 	r.known = with(r.known, rec)
 	r.run(rec, ev.Execution, ev.Harness, ev.Inside)
@@ -464,10 +477,10 @@ func (r *record) endTool(i int) Event {
 	id := e.Turn.Tools[i].ID
 	e.Turn.Tools = slices.Delete(e.Turn.Tools, i, i+1)
 	r.endedTools[id] = true
-	var gone ToolCallID
-	var full bool
-	if r.toolOrder, gone, full = oldest(r.toolOrder, id); full {
-		delete(r.endedTools, gone)
+	order, gone := remembers(r.toolOrder, id, r.most())
+	r.toolOrder = order
+	for _, old := range gone {
+		delete(r.endedTools, old)
 	}
 	return ToolEnded{Turn: TurnID{Execution: e.ID, Number: e.Turn.Number}, Call: id}
 }
@@ -475,10 +488,10 @@ func (r *record) endTool(i int) Event {
 func (r *record) settle(i int, ev Event) Event {
 	e := &r.agent.Execution
 	r.settled[e.Requests[i].ID] = ev
-	var gone RequestID
-	var full bool
-	if r.settledOrder, gone, full = oldest(r.settledOrder, e.Requests[i].ID); full {
-		delete(r.settled, gone)
+	order, gone := remembers(r.settledOrder, e.Requests[i].ID, r.most())
+	r.settledOrder = order
+	for _, old := range gone {
+		delete(r.settled, old)
 	}
 	e.Requests = slices.Delete(e.Requests, i, i+1)
 	return ev

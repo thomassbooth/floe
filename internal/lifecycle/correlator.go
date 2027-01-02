@@ -27,6 +27,8 @@ type correlator struct {
 	closed map[conversation]time.Time
 	// lost says when children ended that were never seen to begin, by their lead.
 	lost map[agent.ID]*recent
+	// most is as in Lifecycle.
+	most func(window string) int
 	// left says when the last agent that only its window tells said it is gone
 	// from there, or was found to be.
 	left map[string]time.Time
@@ -394,6 +396,8 @@ func (c *correlator) child(lead agent.ID, o observed.Observation) (match, error)
 		if c.lost[lead] == nil {
 			c.lost[lead] = newRecent()
 		}
+		r := c.runs[lead]
+		c.lost[lead].endless = r == nil || c.most == nil || c.most(r.window) == 0
 		c.lost[lead].add(key.child, o.At)
 	}
 	return match{}, ErrLate

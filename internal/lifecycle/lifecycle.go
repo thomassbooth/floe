@@ -56,7 +56,19 @@ func New() *Lifecycle {
 
 // Bound sets how many agents, calls and requests together can go on at once in a window. What
 // begins beyond that is not taken in. 0 is any number.
-func (l *Lifecycle) Bound(most func(window string) int) { l.most = most }
+func (l *Lifecycle) Bound(most func(window string) int) {
+	l.most, l.whose.most = most, most
+	l.agents.Remember(func(id agent.ID) int {
+		if r := l.whose.runs[id]; r != nil && most(r.window) > 0 {
+			return maxOver
+		}
+		return 0
+	})
+}
+
+// maxOver bounds the calls and requests that are remembered to be over, for each agent of a
+// window where only so many can go on. News later than that many others does not come.
+const maxOver = 1024
 
 func (l *Lifecycle) full(window string) bool {
 	if l.most == nil {

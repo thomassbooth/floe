@@ -202,7 +202,16 @@ func TestTrimForgetsThoseOfOneWindowThatEndedFirst(t *testing.T) {
 
 func TestEndsWithoutABeginningAreRememberedForAWhile(t *testing.T) {
 	t.Parallel()
+	// All of them where any number can go on at once, and else only the last.
+	for most, want := range map[int]int{0: 3 * maxRecent, 50: maxRecent} {
+		remembersLost(t, most, want)
+	}
+}
+
+func remembersLost(t *testing.T, most, want int) {
+	t.Helper()
 	l, at := New(), time.Unix(1000, 0)
+	l.Bound(func(string) int { return most })
 	who := observed.Origin{Window: "1", Harness: "h", Conversation: "c"}
 	_, _ = l.Observe(observed.Observation{At: at, Who: who, What: observed.Began{}})
 	for n := range 3 * maxRecent {
@@ -210,11 +219,39 @@ func TestEndsWithoutABeginningAreRememberedForAWhile(t *testing.T) {
 		_, _ = l.Observe(observed.Observation{At: at.Add(time.Second), Who: who, What: observed.Ended{Reason: agent.Finished}})
 	}
 	for _, r := range l.whose.lost {
-		if len(r.ended) != maxRecent || len(r.order) != maxRecent {
-			t.Errorf("it remembers %d of them", len(r.ended))
+		if len(r.ended) != want || len(r.order) != want {
+			t.Errorf("with a bound of %d it remembers %d of them", most, len(r.ended))
 		}
 	}
 	if _, err := l.Observe(observed.Observation{At: at, Who: who, What: observed.Began{}}); !errors.Is(err, ErrLate) {
 		t.Errorf("the last began late: %v", err)
+	}
+}
+
+func TestOnlyWhereSoManyCanGoOnAreCallsThatAreOverForgotten(t *testing.T) {
+	t.Parallel()
+	for most, forgets := range map[int]bool{0: false, 50: true} {
+		l := New()
+		l.Bound(func(string) int { return most })
+		who := observed.Origin{Window: "1", Harness: "h", Conversation: "c"}
+		for _, what := range []observed.Claim{observed.Began{}, observed.PromptTaken{}} {
+			if _, err := l.Observe(observed.Observation{At: time.Unix(1000, 0), Who: who, What: what}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		a, _ := l.agents.Agent(l.In("1")[0])
+		turn := agent.TurnID{Execution: a.Execution.ID, Number: a.Execution.Turn.Number}
+		first := agent.ToolStarted{Turn: turn, Call: agent.ToolCall{ID: "0", Tool: "x"}}
+		for n := range maxOver + 1 {
+			id := agent.ToolCallID(fmt.Sprint(n))
+			_, began := l.agents.Apply(agent.ToolStarted{Turn: turn, Call: agent.ToolCall{ID: id, Tool: "x"}})
+			_, ended := l.agents.Apply(agent.ToolEnded{Turn: turn, Call: id})
+			if err := errors.Join(began, ended); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := l.agents.Apply(first); (err == nil) != forgets {
+			t.Errorf("with a bound of %d the first call begins again with %v", most, err)
+		}
 	}
 }

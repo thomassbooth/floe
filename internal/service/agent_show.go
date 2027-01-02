@@ -16,7 +16,8 @@ import (
 const (
 	// taskLinger is how long a finished subagent stays listed.
 	taskLinger = time.Minute
-	// maxLingering is how many of them stay, the last that came. It is more than a window lists.
+	// maxLingering is how many of them stay in a sandbox, the last that came. It is more than a
+	// window lists.
 	maxLingering = 64
 	// wakeGrace is how long an agent has to wake up and take in what the last
 	// of its subagents found, before it counts as done.
@@ -224,7 +225,7 @@ func (s *agentShow) followSubagents(now time.Time) {
 			return false
 		}
 		more--
-		return more >= 0 || t.gone(now)
+		return more >= 0 && s.bounded() || t.gone(now)
 	})
 }
 
@@ -281,16 +282,22 @@ type openCall struct {
 	by agent.ID
 }
 
-// maxHeldOpen bounds the calls, and the requests, of a window that floe can answer for, as
-// each can be long.
+// maxHeldOpen bounds the calls, and the requests, of a sandbox's window that floe can answer
+// for, as each can be long.
 const maxHeldOpen = 64
+
+// bounded reports whether only so much is kept, as the agent can be one that is made up.
+func (s *agentShow) bounded() bool { return s.from() != heard.Nowhere }
 
 // noteCall also drops what is known of calls that are over.
 func (s *agentShow) noteCall(c domain.ToolCall) {
 	s.calls[c.ID] = c
 	open := s.openCalls()
 	clear(s.calls)
-	for _, o := range open[max(0, len(open)-maxHeldOpen):] {
+	if s.bounded() {
+		open = open[max(0, len(open)-maxHeldOpen):]
+	}
+	for _, o := range open {
 		s.calls[o.ID] = o.ToolCall
 	}
 }
