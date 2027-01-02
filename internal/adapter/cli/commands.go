@@ -357,6 +357,8 @@ type serverConn struct {
 	here     domain.PaneID
 	lost     error
 	watching bool
+	// guard is set if an agent outside reads what an agent that is waited for says.
+	guard bool
 }
 
 // events asks the server, the first time, to tell of sessions and agents as

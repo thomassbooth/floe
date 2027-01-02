@@ -520,8 +520,12 @@ func (js *Jobs) find(id TaskID) (*Job, *Task) {
 
 // Find returns the newest task of that name, first of those that the agent in
 // pane from gave, then of those that came from whoever gave it its own. Two
-// agents may each have given one a name such as "tests".
+// agents may each have given one a name such as "tests". Its number, as in "#3", always
+// means that one.
 func (js *Jobs) Find(name string, from PaneID) (Task, error) {
+	if t, ok := js.first(func(t Task) bool { return t.number() == name }); ok {
+		return t, nil
+	}
 	near := func(j *Job) int {
 		switch {
 		case from == 0:
@@ -752,6 +756,11 @@ func (js *Jobs) removeJob(id JobID) {
 // name, then of those that the agent in pane from leads, then of those that it has a
 // task in.
 func (js *Jobs) FindJob(name string, from PaneID) (Job, error) {
+	for _, j := range js.jobs {
+		if j.Number() == name {
+			return j.copy(), nil
+		}
+	}
 	near := func(j *Job) int {
 		switch {
 		case j.Name != "":

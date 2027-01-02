@@ -43,6 +43,14 @@ func sayEvil(t *testing.T, v reflect.Value) {
 		v.SetString("evil")
 	case reflect.Struct:
 		for i := range v.NumField() {
+			switch v.Type().Field(i).Name {
+			case "Session", "Commit", "Base", "First", "Tip":
+				continue // the user names those, and git
+			case "Left":
+				if v.Field(i).Kind() == reflect.Int {
+					continue // a sandbox, as a number
+				}
+			}
 			if !v.Type().Field(i).IsExported() {
 				t.Fatalf("a %s has to be filled by name", v.Type())
 			}
@@ -99,6 +107,153 @@ func TestAnAgentOutsideIsToldNothingThatASandboxSays(t *testing.T) {
 	}
 	if windows[1].Agent.Subagents[0].ID != "evil" {
 		t.Error("the windows themselves were changed")
+	}
+}
+
+// boxedJob says "evil" wherever a job in a sandbox has anything to say, and the user's in the
+// two things that are floe's own.
+func boxedJob(t *testing.T) domain.Job {
+	t.Helper()
+	var j domain.Job
+	sayEvil(t, reflect.ValueOf(&j).Elem())
+	j.ID, j.Sandbox, j.State, j.Why = 3, true, domain.JobPaused, "paused by you"
+	at := time.Now().Add(-time.Hour)
+	j.Begun, j.Since = at, at
+	j.Criteria = append(j.Criteria, j.Criteria[0])
+	j.Criteria[1].Name = ""
+	for i := range j.Criteria {
+		c := &j.Criteria[i]
+		c.State, c.Before = domain.CheckFailed, domain.BeforeFails
+		c.Trial, c.Run = evilRun(c.Trial, at), evilRun(c.Run, at)
+	}
+	j.Dropped[0].At, j.Answers[0].At, j.Answers[0].StuckAt = at, at, at
+	j.Answers[0].Decided.How = domain.AppliedFile
+	t1 := j.Tasks[0]
+	j.Tasks = nil
+	for i, state := range []domain.TaskState{domain.TaskStopped, domain.TaskStuck, domain.TaskDone, domain.TaskWorking, domain.TaskReviewing} {
+		task := t1
+		task.ID, task.Job, task.State, task.Since, task.Begun, task.Inside, task.Sandbox = domain.TaskID(40+i), 3, state, at, at, true, true
+		task.Agent.Window, task.Run = 2, evilRun(task.Run, at)
+		task.Looked.At, task.Breaches.Frozen = at, 1
+		if state == domain.TaskWorking {
+			task.RetryAt = at
+		}
+		task.Reviews.Outcome, task.Reviews.Counted, task.Reviews.Rounds, task.Reviews.At = domain.ReviewMissed, 1, 1, at
+		task.Reviews.Findings[0].Run = evilRun(task.Reviews.Findings[0].Run, at)
+		j.Tasks = append(j.Tasks, task)
+	}
+	return j
+}
+
+func evilRun(r domain.CheckRun, at time.Time) domain.CheckRun {
+	r.Ended, r.Exited = at, false
+	return r
+}
+
+// said is all that the commands about tasks and jobs print of a job, in each form.
+func said(t *testing.T, j domain.Job, outsider bool) string {
+	t.Helper()
+	var b strings.Builder
+	anyLeft := false
+	tell := func(r domain.Result) (domain.Result, []domain.Job) {
+		all := []domain.Job{j}
+		if !outsider {
+			return r, all
+		}
+		r, all, left := toldOutside(r, all)
+		anyLeft = anyLeft || left
+		return r, all
+	}
+	keep := func(text string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.WriteString(text + "\n")
+	}
+	var w Words
+	for _, asJSON := range []bool{false, true} {
+		_, all := tell(domain.Result{})
+		keep(w.Jobs(all, asJSON))
+		keep(w.Tasks(all, asJSON))
+		r, all := tell(domain.Result{Jobs: []domain.Job{j}})
+		keep(w.Job(r, all, asJSON))
+		for _, task := range j.Tasks {
+			r, all := tell(domain.Result{Task: &task, Jobs: []domain.Job{j}})
+			keep(w.Task(r, all, asJSON))
+			if err := unfinished("task", *r.Task); err != nil {
+				b.WriteString(err.Error() + "\n")
+			}
+		}
+	}
+	r, all := tell(domain.Result{Jobs: []domain.Job{j}})
+	keep(w.Proof(r))
+	if err := printHeld(&b, r.Jobs[0], tasksOf(all), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := jobOutcome(&b, r.Jobs[0]); err != nil {
+		b.WriteString(err.Error() + "\n")
+	}
+	b.WriteString(r.Jobs[0].Outcome())
+	if anyLeft != outsider {
+		t.Errorf("it says that something is left out: %v", anyLeft)
+	}
+	return b.String()
+}
+
+func TestAnAgentOutsideIsToldNothingThatAJobInASandboxSays(t *testing.T) {
+	t.Parallel()
+	j := boxedJob(t)
+	if out := said(t, j, true); strings.Contains(out, "evil") {
+		for line := range strings.Lines(out) {
+			if strings.Contains(line, "evil") {
+				t.Errorf("an agent outside reads: %s", line)
+			}
+		}
+	} else if !strings.Contains(out, "#3") || !strings.Contains(out, "#41") || !strings.Contains(out, "stuck") || !strings.Contains(out, leftOut) {
+		t.Errorf("it is not told how the job is:\n%s", out)
+	}
+	if out := said(t, j, false); strings.Count(out, "evil") < 100 {
+		t.Errorf("the user is told:\n%s", out)
+	}
+	if j.Tasks[0].Name != "evil" || j.Criteria[0].Says != "evil" || j.Dropped[0].Reviews.Findings[0].Problem != "evil" || j.Answers[0].Items[0].Text != "evil" {
+		t.Error("the job itself was changed")
+	}
+}
+
+// A job of the user's has an agent in a sandbox for one of its tasks, and a task that was given
+// from inside. Only what those say is left out, and what the user wrote stays.
+func TestAnAgentOutsideReadsTheRestOfAJobWithATaskInASandbox(t *testing.T) {
+	t.Parallel()
+	boxed := domain.Task{ID: 5, Job: 1, Name: "api", Prompt: "write the api", Check: "go test", State: domain.TaskDone, Sandbox: true,
+		Agent: domain.Party{Pane: 7, Name: heard.From(7, "evil"), Session: "main", Window: 2}, Report: heard.From(7, "evil"),
+		Run: domain.CheckRun{Ended: time.Now(), Exited: true, Sandbox: true, Output: "/evil"}}
+	plain := domain.Task{ID: 6, Job: 1, Name: "page", Prompt: "write the page", State: domain.TaskDone, Agent: domain.Party{Pane: 1, Name: heard.Outside("pages"), Session: "main", Window: 1}, Report: heard.Outside("the page is there")}
+	given := domain.Task{ID: 7, Job: 1, Name: "evil", Prompt: "evil", State: domain.TaskDone, Inside: true, Agent: boxed.Agent, Report: heard.From(7, "evil")}
+	out := said(t, domain.Job{ID: 1, Name: "export", Goal: "CSV", Tasks: []domain.Task{boxed, plain, given}}, true)
+	if strings.Contains(out, "evil") {
+		t.Errorf("it reads what the sandbox says:\n%s", out)
+	}
+	for _, want := range []string{"export", "CSV", "api", "write the api", "go test", "main:2", "pages", "the page is there", "#7"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("it is not told %q:\n%s", want, out)
+		}
+	}
+	if _, left := withoutSandboxJobs([]domain.Job{{ID: 1, Name: "export", Tasks: []domain.Task{plain}}}); left {
+		t.Error("something is left out of a job that has nothing from a sandbox")
+	}
+}
+
+func TestWhatAnAgentInASandboxAsksIsLeftOutOfAWait(t *testing.T) {
+	t.Parallel()
+	a := claudeIn(domain.AgentBlocked)
+	a.Message = heard.From(7, "evil")
+	if err := blockedError(guarded(a)); strings.Contains(err.Error(), "evil") || !strings.Contains(err.Error(), "--sandbox-text") {
+		t.Errorf("an agent outside is told: %v", err)
+	}
+	a.Message = heard.Outside("Run make?")
+	if err := blockedError(guarded(a)); !strings.Contains(err.Error(), "Run make?") {
+		t.Errorf("of an agent outside it is told: %v", err)
 	}
 }
 

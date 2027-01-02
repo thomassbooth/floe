@@ -55,10 +55,10 @@ func TestAReviewerInASandboxCanWorkInTheCheckoutOfTheNextCommit(t *testing.T) {
 		t.Fatalf("apply: %+v", r)
 	}
 	// The job is over once the reviewer has passed what the worker then committed.
-	r := b.floeAt(p, b.env, "", "job", "wait", "rv", "--timeout", patienceFlag)
+	r := b.floeAt(p, b.env, "", "job", "wait", "rv", "--sandbox-text", "--timeout", patienceFlag)
 	out := r.stdout + r.stderr
 	if r.code != 0 {
-		t.Fatalf("the job is not over:\n%s\n%s", out, b.mustFloe("job", "show", "rv"))
+		t.Fatalf("the job is not over:\n%s\n%s", out, b.mustFloe("job", "show", "rv", "--sandbox-text"))
 	}
 	said := ""
 	_ = filepath.WalkDir(b.home, func(path string, _ os.DirEntry, err error) error {

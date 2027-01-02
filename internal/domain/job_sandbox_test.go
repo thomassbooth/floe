@@ -385,3 +385,23 @@ func TestTheReviewOfATaskInASandboxIsInACheckoutForIt(t *testing.T) {
 		})
 	}
 }
+
+// Whoever is not to read a name has the number in its place, which no other name can take.
+func TestJobsAndTasksGoByTheirNumbersToo(t *testing.T) {
+	js := newJobsAt(t)
+	spec := export()
+	job, err := js.boxedApply(spec, JobSandbox{Inside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := js.FindJob(job.Number(), 0); err != nil || got.ID != job.ID {
+		t.Errorf("%s is %v, %v", job.Number(), got.Name, err)
+	}
+	first := job.Tasks[0]
+	if _, err := js.Give(Task{Name: first.number(), Prompt: "x", Agent: Party{Pane: 90, Session: "s", Window: 9}}, Party{}, nil, js.tick()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := js.Find(first.number(), 0); err != nil || got.ID != first.ID {
+		t.Errorf("%s is the task %q, %v", first.number(), got.Name, err)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
@@ -604,7 +605,7 @@ func (c *serverConn) jobs() ([]domain.Job, error) {
 func printJSON(v any) error { return writeJSON(os.Stdout, v) }
 
 func (a *App) listTasks(args []string) error {
-	asJSON, err := listFlags("task list", args)
+	asJSON, sandboxText, err := listFlags("task list", args)
 	if err != nil {
 		return err
 	}
@@ -614,6 +615,9 @@ func (a *App) listTasks(args []string) error {
 		}
 		jobs, err := conn.jobs()
 		if err != nil {
+			return err
+		}
+		if _, jobs, err = a.told(conn, sandboxText, domain.Result{}, jobs); err != nil {
 			return err
 		}
 		tasks := tasksOf(jobs)
@@ -628,15 +632,17 @@ func (a *App) listTasks(args []string) error {
 	})
 }
 
-// listFlags parses the arguments of a command that takes nothing but --json.
-func listFlags(name string, args []string) (asJSON bool, err error) {
+// listFlags parses the arguments of a command that takes nothing but --json and
+// --sandbox-text.
+func listFlags(name string, args []string) (asJSON, sandboxText bool, err error) {
 	flags := newFlags(name)
 	flags.BoolVar(&asJSON, "json", false, "print JSON")
+	flags.BoolVar(&sandboxText, sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	return asJSON, wantArgs(flags, rest, 0, 0, "no arguments")
+	return asJSON, sandboxText, wantArgs(flags, rest, 0, 0, "no arguments")
 }
 
 // printTasks lists some of all tasks.
@@ -669,7 +675,7 @@ func nameOrYou(p domain.Party) string {
 }
 
 func (a *App) showTask(args []string) error {
-	name, asJSON, err := showFlags("task show", "a TASK", args)
+	name, asJSON, sandboxText, err := showFlags("task show", "a TASK", args)
 	if err != nil {
 		return err
 	}
@@ -685,29 +691,33 @@ func (a *App) showTask(args []string) error {
 		if r.Err != nil {
 			return r.Err
 		}
-		return conn.printTask(r, asJSON, toTaskJSON)
+		return a.printTask(conn, r, asJSON, sandboxText, toTaskJSON)
 	})
 }
 
-func showFlags(command, what string, args []string) (name string, asJSON bool, err error) {
+func showFlags(command, what string, args []string) (name string, asJSON, sandboxText bool, err error) {
 	flags := newFlags(command)
 	flags.BoolVar(&asJSON, "json", false, "print JSON")
+	flags.BoolVar(&sandboxText, sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
-		return "", false, err
+		return "", false, false, err
 	}
 	if err := wantArgs(flags, rest, 1, 1, what); err != nil {
-		return "", false, err
+		return "", false, false, err
 	}
-	return rest[0], asJSON, nil
+	return rest[0], asJSON, sandboxText, nil
 }
 
-func (c *serverConn) printTask(r domain.Result, asJSON bool, toJSON func(jobTask, []jobTask) taskJSON) error {
+func (a *App) printTask(c *serverConn, r domain.Result, asJSON, sandboxText bool, toJSON func(jobTask, []jobTask) taskJSON) error {
 	if _, err := oneTask(r); err != nil {
 		return err
 	}
 	jobs, err := c.jobs()
 	if err != nil {
+		return err
+	}
+	if r, jobs, err = a.told(c, sandboxText, r, jobs); err != nil {
 		return err
 	}
 	return writeTask(os.Stdout, r, jobs, asJSON, toJSON)
@@ -800,6 +810,7 @@ func (a *App) waitTask(args []string) error {
 func (a *App) wait(called string, args []string, command func(name string, from domain.PaneID) domain.Command) error {
 	flags := newFlags(called + " wait")
 	timeout := flags.Duration("timeout", 0, "how long to wait at most")
+	sandboxText := flags.Bool(sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -822,6 +833,9 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 			return &exitError{code: exitTimeout, err: fmt.Errorf("timed out waiting for the %s %q to be done", called, rest[0])}
 		case <-interrupted:
 			return errInterrupted
+		}
+		if r, _, err = a.told(conn, *sandboxText, r, nil); err != nil {
+			return err
 		}
 		switch {
 		case errors.Is(r.Err, domain.ErrTaskDropped), errors.Is(r.Err, domain.ErrJobDropped):
@@ -895,8 +909,10 @@ func (a *App) drop(called string, args []string, command func(name string, from 
 			}
 		}
 		for _, t := range dropped {
+			// Who reads this is not worth asking for so little: floe's own words do for all.
+			who := t.Agent.Name.Or(heard.Nowhere, cmp.Or(t.Agent.Target(), "its agent"))
 			if t.State == domain.TaskWorking && !t.Retrying() {
-				fmt.Fprintf(os.Stderr, "floe: %s was not told, and may still work on it\n", t.Agent.Name.ForUser())
+				fmt.Fprintf(os.Stderr, "floe: %s was not told, and may still work on it\n", who)
 			}
 		}
 		return nil

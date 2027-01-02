@@ -32,7 +32,7 @@ func TestJobsRoundTrip(t *testing.T) {
 			}}, {At: at, Task: "button", Asker: "css", By: "export", Stuck: "which\nformat?", StuckAt: at,
 				Decided: domain.Decided{How: domain.AppliedFile, Added: []string{"format"}, Changed: []string{"docs"}}},
 				{At: at, Task: "old", Asker: "css", By: "export", Stuck: "why?", StuckAt: at, Decided: domain.Decided{How: domain.DroppedIt}}}, AnswersLost: 4,
-			Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting, NeverBegan: true,
+			Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Sandbox: true, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting, NeverBegan: true,
 				Reviews: domain.Reviews{Rounds: 1, Outcome: domain.ReviewMissed, At: at, Why: "its reviewer's window was closed", Dismissed: 1}}},
 			DroppedLost: 1,
 			Begun:       at, Planned: 2, Regiven: 1, Crew: []domain.Party{{Pane: 5, Name: heard.Outside("api"), Session: "work", Window: 5}, {Name: heard.Outside("css")}},

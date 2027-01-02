@@ -33,6 +33,7 @@ func (a *App) askAgent(args []string) error {
 	if err != nil {
 		return err
 	}
+	conn.guard = a.forAgentOutside(conn, windows, startedByAgent)
 	from, err := conn.own()
 	if err != nil {
 		return err
@@ -47,6 +48,7 @@ func (a *App) askAgent(args []string) error {
 	if err != nil {
 		return err
 	}
+	a.warnOfSandbox(conn, win, windows)
 	if said != "" {
 		fmt.Println(said)
 		return nil

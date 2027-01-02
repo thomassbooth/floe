@@ -68,6 +68,9 @@ func (c *serverConn) follow(win domain.WindowInfo, seen func(sighting) (bool, er
 	var failed error
 	var giveUp <-chan time.Time
 	for {
+		if c.guard {
+			now.agent, now.prompt.Agent = guarded(now.agent), guarded(now.prompt.Agent)
+		}
 		if done, err := seen(now); done || err != nil {
 			return err
 		}
@@ -188,6 +191,7 @@ func (a *App) waitAgent(args []string) error {
 	flags := newFlags("agent wait")
 	want := flags.String("until", "done", "the state to wait for")
 	timeout := flags.Duration("timeout", 0, "how long to wait at most")
+	sandboxText := flags.Bool(sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -207,13 +211,14 @@ func (a *App) waitAgent(args []string) error {
 	if len(rest) == 1 {
 		target = rest[0]
 	}
-	win, _, err := conn.resolve(target)
+	win, windows, err := conn.resolve(target)
 	if *want == "exit" && errors.Is(err, script.ErrNoTarget) && byNumber(target) {
 		return nil // closed before the wait began
 	}
 	if err != nil {
 		return err
 	}
+	conn.guard = !*sandboxText && a.forAgentOutside(conn, windows, startedByAgent)
 	seenAgent := false
 	err = conn.follow(win, func(s sighting) (bool, error) {
 		seenAgent = seenAgent || s.agent.Active()
@@ -257,10 +262,11 @@ func (a *App) promptAgent(args []string) error {
 		return err
 	}
 	defer conn.Close()
-	win, _, err := conn.resolve(rest[0])
+	win, windows, err := conn.resolve(rest[0])
 	if err != nil {
 		return err
 	}
+	conn.guard = a.forAgentOutside(conn, windows, startedByAgent)
 	_, err = conn.prompt(win, domain.PromptAgent{Text: rest[1], Follow: *wait}, *startTimeout, *timeout)
 	return err
 }
@@ -279,6 +285,9 @@ func (c *serverConn) prompt(win domain.WindowInfo, p domain.PromptAgent, startTi
 		return "", usageErr(errors.New("agent prompt: the prompt is empty"))
 	}
 	p.Pane = win.Pane
+	if c.guard {
+		win.Agent = guarded(win.Agent)
+	}
 	typed := requestWithin(c.client, p, promptTimeout)
 	if err := typed.Err; err != nil {
 		switch {

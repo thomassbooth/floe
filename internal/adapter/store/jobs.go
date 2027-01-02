@@ -183,6 +183,7 @@ type (
 		Tries int       `json:"tries,omitempty"`
 		// NeverBegan is missing for one that had begun, and in files from before it was saved.
 		NeverBegan bool          `json:"never_began,omitempty"`
+		Sandbox    bool          `json:"sandbox,omitempty"`
 		Breaches   *fileBreaches `json:"breaches,omitempty"`
 		Reviews    *fileReviews  `json:"reviews,omitempty"`
 	}
@@ -692,7 +693,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 			if err != nil {
 				return nil, err
 			}
-			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, NeverBegan: dr.NeverBegan, Breaches: dr.Breaches.domain(), Reviews: reviews})
+			jobs[i].Dropped = append(jobs[i].Dropped, domain.Dropped{At: dr.At, Name: dr.Name, State: state, Tries: dr.Tries, NeverBegan: dr.NeverBegan, Sandbox: dr.Sandbox, Breaches: dr.Breaches.domain(), Reviews: reviews})
 		}
 		for _, a := range j.Answers {
 			answered, err := a.domain()
@@ -763,7 +764,7 @@ func toJobsData(jobs []domain.Job) jobsData {
 			d.Jobs[i].Crew = append(d.Jobs[i].Crew, toFileParty(p))
 		}
 		for _, dr := range j.Dropped {
-			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, NeverBegan: dr.NeverBegan, Breaches: toFileBreaches(dr.Breaches), Reviews: toFileReviews(dr.Reviews)})
+			d.Jobs[i].Dropped = append(d.Jobs[i].Dropped, fileDropped{At: dr.At, Name: dr.Name, State: dr.State.String(), Tries: dr.Tries, NeverBegan: dr.NeverBegan, Sandbox: dr.Sandbox, Breaches: toFileBreaches(dr.Breaches), Reviews: toFileReviews(dr.Reviews)})
 		}
 		for _, a := range j.Answers {
 			d.Jobs[i].Answers = append(d.Jobs[i].Answers, toFileAnswered(a))

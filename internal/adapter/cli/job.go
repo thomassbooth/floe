@@ -427,7 +427,7 @@ func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 }
 
 func (a *App) listJobs(args []string) error {
-	asJSON, err := listFlags("job list", args)
+	asJSON, sandboxText, err := listFlags("job list", args)
 	if err != nil {
 		return err
 	}
@@ -437,6 +437,9 @@ func (a *App) listJobs(args []string) error {
 		}
 		jobs, err := conn.jobs()
 		if err != nil {
+			return err
+		}
+		if _, jobs, err = a.told(conn, sandboxText, domain.Result{}, jobs); err != nil {
 			return err
 		}
 		if !asJSON {
@@ -491,7 +494,7 @@ func (a *App) switchJob(called string, args []string, command func(name string, 
 }
 
 func (a *App) showJob(args []string) error {
-	name, asJSON, err := showFlags("job show", "a JOB", args)
+	name, asJSON, sandboxText, err := showFlags("job show", "a JOB", args)
 	if err != nil {
 		return err
 	}
@@ -508,7 +511,7 @@ func (a *App) showJob(args []string) error {
 			return r.Err
 		}
 		if r.Task != nil || len(r.Jobs) != 1 {
-			return conn.printTask(r, asJSON, func(t jobTask, all []jobTask) taskJSON {
+			return a.printTask(conn, r, asJSON, sandboxText, func(t jobTask, all []jobTask) taskJSON {
 				out := toTaskJSON(t, all)
 				out.Task, out.Prompt = out.Prompt, ""
 				return out
@@ -516,6 +519,9 @@ func (a *App) showJob(args []string) error {
 		}
 		jobs, err := conn.jobs()
 		if err != nil {
+			return err
+		}
+		if r, jobs, err = a.told(conn, sandboxText, r, jobs); err != nil {
 			return err
 		}
 		j, all := r.Jobs[0], tasksOf(jobs)

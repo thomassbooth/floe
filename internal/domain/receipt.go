@@ -141,7 +141,9 @@ type Dropped struct {
 	// NeverBegan is set if floe knows that no agent was handed it, or one that it took the
 	// place of. Without it the task counts as begun, as one does from before floe kept this.
 	NeverBegan bool
-	Breaches   Breaches
+	// Sandbox is set if a program in a sandbox can have written its name and its findings.
+	Sandbox  bool
+	Breaches Breaches
 	// Reviews is what came of its reviews, without what the commands of its findings printed.
 	Reviews Reviews
 }

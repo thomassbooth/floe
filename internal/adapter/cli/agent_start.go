@@ -108,6 +108,11 @@ func (a *App) startAgent(args []string) error {
 		return nil
 	}
 
+	windows, _, err := conn.windows()
+	if err != nil {
+		return err
+	}
+	conn.guard = a.forAgentOutside(conn, windows, startedByAgent)
 	err = conn.follow(win, func(s sighting) (bool, error) {
 		win.Agent = s.agent
 		if s.gone {

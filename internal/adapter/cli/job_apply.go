@@ -64,7 +64,9 @@ func (a *App) applyJob(args []string) error {
 			}
 			cmd.Session = s.ID
 		}
-		return conn.apply(cmd, source, a.opts.Checks, a.opts.SandboxHome)
+		return conn.apply(cmd, source, a.opts.Checks, a.opts.SandboxHome, func(r domain.Result, all []domain.Job) (domain.Result, []domain.Job, error) {
+			return a.told(conn, false, r, all)
+		})
 	})
 }
 
@@ -115,8 +117,9 @@ func needsGit(spec domain.JobSpec, dir string, source jobSource) error {
 func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), "\n", "\n  ") }
 
 // apply asks for the plan first, as it takes programs and folders that only this side
-// can find or make, and only for those tasks whose agents are still to be opened.
-func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks, home func(dir string) (string, bool)) error {
+// can find or make, and only for those tasks whose agents are still to be opened. told is
+// App.told, for what there was of the job before.
+func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks, home func(dir string) (string, bool), told func(domain.Result, []domain.Job) (domain.Result, []domain.Job, error)) error {
 	dry := cmd
 	dry.DryRun, dry.Env = true, nil
 	r := Request(c.client, dry)
@@ -198,6 +201,11 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
 	}
 	jobs, err := c.jobs()
+	if err == nil && r.Plan.Job != 0 { // all of a new one is from the file, which whoever applies it has
+		if r, jobs, err = told(r, jobs); err != nil {
+			return err
+		}
+	}
 	remarks(os.Stderr, *r.Plan, before, jobs, r.Jobs[0])
 	fmt.Println(applied(r.Jobs[0], *r.Plan))
 	if err != nil {

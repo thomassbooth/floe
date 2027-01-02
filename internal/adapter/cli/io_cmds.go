@@ -245,10 +245,11 @@ func (a *App) readWindow(name string, args []string, positional bool) error {
 		return usageErr(fmt.Errorf("%s: --lines must not be negative", name))
 	}
 	return a.withServer(func(c *serverConn) error {
-		win, err := c.target(*target)
+		win, windows, err := c.resolve(cmp.Or(*target, "."))
 		if err != nil {
 			return err
 		}
+		a.warnOfSandbox(c, win, windows)
 		text, ok := screenText(c.client, win.Pane, *scrollback)
 		if !ok {
 			return c.unread(win)
@@ -282,7 +283,7 @@ func (a *App) waitOutput(args []string) error {
 		return usageErr(fmt.Errorf("wait-output: %w (%s)", err, helpHint(flags)))
 	}
 	return a.withServer(func(c *serverConn) error {
-		win, err := c.target(*target)
+		win, windows, err := c.resolve(cmp.Or(*target, "."))
 		if err != nil {
 			return err
 		}
@@ -290,6 +291,7 @@ func (a *App) waitOutput(args []string) error {
 		if err != nil {
 			return err
 		}
+		a.warnOfSandbox(c, win, windows)
 		_, err = fmt.Println(line)
 		return err
 	})

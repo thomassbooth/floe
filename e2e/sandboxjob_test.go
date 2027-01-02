@@ -68,7 +68,7 @@ tasks:
 	if said := readFile(t, filepath.Join(b.project, "applied.txt")); !strings.Contains(said, `The job "inside" has begun.`) || !strings.Contains(said, "made a worktree for new branch side") {
 		t.Errorf("apply said:\n%s", said)
 	}
-	out := b.mustFloe("job", "wait", "inside", "--timeout", patienceFlag)
+	out := b.mustFloe("job", "wait", "inside", "--sandbox-text", "--timeout", patienceFlag)
 	tree := filepath.Join(b.home, "work-worktrees", "side")
 	if !strings.Contains(out, "plain: done\ndone in "+b.project+"\n") || !strings.Contains(out, "tree: done\ndone in "+tree+"\n") {
 		t.Errorf("the reports:\n%s", out)
@@ -80,11 +80,28 @@ tasks:
 	if _, err := os.Stat(stray); err == nil {
 		t.Error("the check wrote outside the project")
 	}
-	if show := b.mustFloe("job", "show", "inside"); !strings.Contains(show, "in a sandbox") {
+	if show := b.mustFloe("job", "show", "inside", "--sandbox-text"); !strings.Contains(show, "in a sandbox") {
 		t.Errorf("the receipt does not say where the check ran:\n%s", show)
 	}
 	if list := b.mustFloe("agent", "list", "--all", "--json"); strings.Count(list, `"sandbox": "sandboxed"`) != 3 {
 		t.Errorf("not all of the job's agents are in a sandbox:\n%s", list)
+	}
+
+	// An agent outside hears how it went, and nothing that was said in there unless it asks.
+	if r := b.floeIn(1, "agent", "report", "working", "--kind", "mine"); r.code != 0 {
+		t.Fatalf("report: %s", r.stderr)
+	}
+	for _, args := range [][]string{{"job", "show", "inside", "--json"}, {"task", "show", "plain"}, {"job", "wait", "inside"}, {"job", "proof", "inside"}} {
+		told := b.floeIn(1, args...)
+		if strings.Contains(told.stdout, "done in") || strings.Contains(told.stdout, "Work in the sandbox") || strings.Contains(told.stdout, "do it") || !strings.Contains(told.stderr, "--sandbox-text") {
+			t.Errorf("floe %v tells an agent outside: %s%s", args, told.stdout, told.stderr)
+		}
+	}
+	if told := b.floeIn(1, "task", "show", "plain", "--sandbox-text"); !strings.Contains(told.stdout, "done in "+b.project) {
+		t.Errorf("with --sandbox-text it is told: %s%s", told.stdout, told.stderr)
+	}
+	if told := b.floeIn(1, "agent", "read", leader); told.code != 0 || !strings.Contains(told.stderr, "is a window of a sandbox") {
+		t.Errorf("an agent outside that reads a window of the sandbox is told: %+v", told)
 	}
 
 	// Nothing of it is typed into the agent outside, whoever asks.

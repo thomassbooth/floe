@@ -133,6 +133,9 @@ func (j Job) Title() string {
 	return j.Leader.known()
 }
 
+// Number names the job for whoever is not to read its name.
+func (j Job) Number() string { return fmt.Sprintf("#%d", j.ID) }
+
 // Done counts the tasks that are done.
 func (j Job) Done() int {
 	n := 0
@@ -333,7 +336,7 @@ func (j *Job) join(old *Job) {
 
 // drop forgets a task, but stays with what floe found of it.
 func (j *Job) drop(t Task, now time.Time) {
-	j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: now, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, NeverBegan: !t.worked(), Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
+	j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: now, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, NeverBegan: !t.worked(), Sandbox: t.Sandbox || t.Inside, Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
 	if over := len(j.Dropped) - maxDropped; over > 0 {
 		j.Dropped, j.DroppedLost = j.Dropped[over:], j.DroppedLost+over
 	}
