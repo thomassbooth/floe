@@ -102,6 +102,15 @@ func (s *sandboxes) start(pane domain.PaneID, dir string, prog domain.Program, e
 	return terminal.Sandboxed{Args: start.Args, Env: start.Env, Dir: start.Dir, Root: start.Root}, err
 }
 
+// makes is terminal.Options.MakesSandbox.
+func (s *sandboxes) makes(args []string) bool {
+	var program string
+	if named := s.program.Load(); named != nil {
+		program = *named
+	}
+	return sandbox.Makes(args, program)
+}
+
 // over is terminal.Options.PaneOver. The gate of a window in a run is the run's, and ends
 // with that.
 func (s *sandboxes) over(pane domain.PaneID) {

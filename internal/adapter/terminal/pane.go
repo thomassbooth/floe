@@ -20,6 +20,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/queue"
@@ -66,6 +67,9 @@ type pane struct {
 	root string
 	// copies says whether a program in a sandbox may set the clipboard, if it is set at all.
 	copies *atomic.Bool
+	// makesSandbox, when set, says whether a command line is that of a program that makes a
+	// sandbox, as one that the user typed in the pane.
+	makesSandbox func(args []string) bool
 	// startDir is kept so a pane opened from this one before its shell is
 	// up still gets it.
 	startDir string
@@ -215,7 +219,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 	})
 	p.emu.RegisterOscHandler(52, func(data []byte) bool {
 		// What is copied is pasted elsewhere later, such as into a shell outside.
-		if p.boxed && (p.copies == nil || !p.copies.Load()) {
+		if (p.copies == nil || !p.copies.Load()) && (p.boxed || p.holdsSandbox()) {
 			return true
 		}
 		if text, ok := clipboardText(data); ok {
@@ -396,6 +400,26 @@ func (p *pane) snapshot() paneSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return paneSnapshot{pid: p.pid, own: p.ownNow(), pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir, boxed: p.boxed, root: p.root}
+}
+
+// holdsSandbox reports whether a sandbox that was started by hand runs in the pane's
+// terminal, in front or not. Which program printed something is not known, so all that is
+// printed while there is one counts as its.
+func (p *pane) holdsSandbox() bool {
+	if p.makesSandbox == nil || p.pid == 0 {
+		return false
+	}
+	sessions, err := process.BySession()
+	if err != nil {
+		// Better no clipboard than one that a sandbox set.
+		return true
+	}
+	for _, pid := range sessions[p.pid] {
+		if pid != p.pid && p.makesSandbox(process.Args(pid)) {
+			return true
+		}
+	}
+	return false
 }
 
 // running names a program in the pane other than an idle shell, or is "".

@@ -43,6 +43,10 @@ type Options struct {
 	// does not start. PaneOpens is not asked about such a pane, and PaneOver is told of it
 	// all the same.
 	Sandbox func(id domain.PaneID, dir string, prog domain.Program, env []string) (Sandboxed, error)
+	// MakesSandbox, when set, says whether a command line is that of a program that makes a
+	// sandbox. What runs beside one that the user typed in a pane sets the clipboard only if
+	// AllowClipboard said so.
+	MakesSandbox func(args []string) bool
 }
 
 // Sandboxed is the command that starts a program in a sandbox: its absolute path and its
@@ -127,7 +131,7 @@ func (h *Host) Close() {
 // reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	p := newPane(clampSize(size), prog.Title(h.shellName), dir, prog, h.notifier(id), h.watcher.wake)
-	p.copies = &h.copies
+	p.copies, p.makesSandbox = &h.copies, h.opts.MakesSandbox
 	h.add(id, p)
 	go h.run(id, p, dir, like, prog)
 }

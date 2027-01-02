@@ -21,6 +21,15 @@ import (
 // Name is what the sandbox's program is called.
 const Name = "fsb"
 
+// Makes reports whether a command line is that of fsb, by its name or as program, the path
+// that floe is set to start it by.
+func Makes(args []string, program string) bool {
+	if len(args) == 0 || args[0] == "" {
+		return false
+	}
+	return filepath.Base(args[0]) == Name || program != "" && filepath.Base(args[0]) == filepath.Base(program)
+}
+
 // OptionsEnv is the variable in which fsb takes options from whoever starts it.
 const OptionsEnv = "FSB_OPTIONS"
 

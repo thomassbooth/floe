@@ -253,3 +253,20 @@ func TestASandboxedWindowComesBackInTheSandboxOfItsProject(t *testing.T) {
 		t.Errorf("after the restart the sandbox wrote to a project that a program in it named: %q", line)
 	}
 }
+
+// Such a sandbox need not have said a word to floe: what is copied is pasted later, into a shell.
+func TestASandboxStartedByHandDoesNotSetTheClipboard(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	hand := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.project))
+	copies := `printf "\033]52;c;cGxhbnRlZA==\007"; echo "in""side=[$FLOE]"`
+	b.runIn(hand, fmt.Sprintf(`%s -- /bin/sh -c '%s; sleep 1; echo "do""ne"'`, b.fsb, copies))
+	b.shows(hand, "inside=[]")
+	b.shows(hand, "done")
+	if got := b.copied(); got != "" {
+		t.Errorf("with sandbox-clipboard off, a program in a sandbox put %q on the clipboard", got)
+	}
+	// The same outside of a sandbox is copied, as ever.
+	b.runIn(hand, copies)
+	b.waitCopied("planted")
+}

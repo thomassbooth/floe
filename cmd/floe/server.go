@@ -140,9 +140,10 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + lastingPath(exe)},
 		PaneEnv: cli.PaneEnv,
 
-		PaneOpens: gates.paneEnv,
-		PaneOver:  boxes.over,
-		Sandbox:   boxes.start,
+		PaneOpens:    gates.paneEnv,
+		PaneOver:     boxes.over,
+		Sandbox:      boxes.start,
+		MakesSandbox: boxes.makes,
 	})
 	defer host.Close()
 	defer gates.shutdown()

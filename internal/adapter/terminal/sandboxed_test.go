@@ -143,3 +143,27 @@ func TestAProgramInASandboxDoesNotPickTheFolderOfItsWindow(t *testing.T) {
 		}
 	}
 }
+
+// A sandbox that the user typed in a pane is known only by its process, and what it runs may
+// print at any time, also from the background.
+func TestWhatRunsBesideASandboxStartedByHandSetsTheClipboardOnlyIfAllowed(t *testing.T) {
+	t.Parallel()
+	const copy = `printf '\033]52;c;aGVsbG8gbXV4\007\007'; wait`
+	for _, c := range []struct {
+		name, script string
+		allowed      bool
+		want         int
+	}{
+		{"beside one", "/bin/sleep 30 & " + copy, false, 0},
+		{"beside one, allowed", "/bin/sleep 30 & " + copy, true, 1},
+		{"with none", copy, false, 1},
+	} {
+		h := NewHost(Options{Shell: "/bin/sh", MakesSandbox: func(args []string) bool { return len(args) > 0 && args[0] == "/bin/sleep" }})
+		t.Cleanup(h.Close)
+		h.AllowClipboard(c.allowed)
+		h.Spawn(1, domain.Size{W: 40, H: 5}, "", 0, domain.Program{Args: []string{"/bin/sh", "-c", c.script}})
+		if got := strings.Count(strings.Join(kindNames(noticesUntilBell(t, h)), " "), "clipboard"); got != c.want {
+			t.Errorf("%s: the clipboard was set %d times, want %d", c.name, got, c.want)
+		}
+	}
+}
