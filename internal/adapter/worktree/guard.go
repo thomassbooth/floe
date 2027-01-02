@@ -175,57 +175,25 @@ func (o own) git(ctx context.Context, env []string, args ...string) (string, err
 	return output(cmd, args[0])
 }
 
-// readsNoFile refuses a command of git that floe has not seen to be one that never writes a
-// file out, merges or compares: those are for own, and a new one has to go there or here.
-func readsNoFile(args []string) error {
+// runsNothing refuses a command of git that floe has not seen to run no program that the
+// repository can name: no hook, also of those that the config names, and none for a file, as
+// it writes nothing into the repository and never writes a file out, merges or compares.
+// Those that do the last are for own, and what would change the repository floe writes
+// itself, see plant. A new command has to be tried with hooks of the config before it goes here.
+func runsNothing(args []string) error {
 	ok := false
 	switch args[0] {
-	case "rev-parse", "show-ref", "check-ref-format", "merge-base", "commit-tree", "branch":
+	case "rev-parse", "show-ref", "for-each-ref", "check-ref-format", "merge-base", "commit-tree":
 		ok = true
 	case "cat-file":
 		ok = !slices.Contains(args, "--filters") && !slices.Contains(args, "--textconv")
 	case "ls-files":
 		ok = !slices.ContainsFunc(args, func(a string) bool { return a == "-m" || a == "--modified" || a == "-d" || a == "--deleted" })
-	case "read-tree":
-		ok = !slices.ContainsFunc(args, func(a string) bool { return a == "-u" || a == "-m" || a == "--reset" })
 	case "worktree":
-		ok = len(args) > 1 && (args[1] == "list" || args[1] == "prune" || args[1] == "add" && slices.Contains(args, "--no-checkout"))
+		ok = len(args) > 1 && (args[1] == "list" || args[1] == "prune")
 	}
 	if !ok {
 		return fmt.Errorf("floe does not run git %s in a repository that a sandbox can write", args[0])
 	}
 	return nil
-}
-
-// fill writes the files of a worktree that was made without them, as they are in the commit
-// that it is at, and gives it an index. The files are written from a repository of floe's
-// own, and the worktree's own git only notes what is in the commit.
-func fill(ctx context.Context, tree string) error {
-	real := trees{guarded: true}
-	var told [3]string
-	for i, args := range [][]string{
-		{"rev-parse", "--verify", "HEAD^{commit}"},
-		{"rev-parse", "--show-object-format"},
-		{"rev-parse", "--path-format=absolute", "--git-path", "objects"},
-	} {
-		out, err := real.git(tree, args...)
-		if err != nil {
-			return err
-		}
-		told[i] = strings.TrimSuffix(out, "\n")
-	}
-	commit, format, objects := told[0], told[1], told[2]
-	if !commitID.MatchString(commit) {
-		return fmt.Errorf("%q is not the full name of a commit", commit)
-	}
-	o, err := newOwn(ctx, format, objects)
-	if err != nil {
-		return err
-	}
-	defer o.close()
-	if _, err := o.git(ctx, []string{"GIT_WORK_TREE=" + tree}, "read-tree", "--reset", "-u", commit); err != nil {
-		return err
-	}
-	_, err = real.git(tree, "read-tree", commit)
-	return err
 }

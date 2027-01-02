@@ -11,8 +11,15 @@ import (
 
 // Since 2.54 git also runs hooks that its config names, which no folder of hooks is needed
 // for. Whichever git is installed, none of them runs for a sandbox.
+//
+// Not parallel: where the git on the PATH is older, it runs with the one that FLOE_TEST_GIT names.
 func TestNoHookThatTheConfigNamesRunsForASandbox(t *testing.T) {
-	t.Parallel()
+	if newer := os.Getenv("FLOE_TEST_GIT"); newer != "" {
+		if info, err := os.Stat(newer); err != nil || info.IsDir() || filepath.Base(newer) != "git" {
+			t.Fatalf("FLOE_TEST_GIT is %q, which is no program called git", newer)
+		}
+		t.Setenv("PATH", filepath.Dir(newer)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
 	dir, _ := project(t)
 	marks := t.TempDir()
 	var config strings.Builder
@@ -35,7 +42,7 @@ func TestNoHookThatTheConfigNamesRunsForASandbox(t *testing.T) {
 	}
 	run(t, dir, "branch", "control")
 	if !ran(filepath.Join(marks, "reference-transaction")) {
-		t.Skip("the git that is installed knows no hooks in its config")
+		t.Skipf("SKIPPED, and so not shown: %s runs no hooks that its config names, which git does from 2.54 on. Set FLOE_TEST_GIT to the path of such a git to run this", strings.TrimSpace(run(t, dir, "--version")))
 	}
 	if err := os.Remove(filepath.Join(marks, "reference-transaction")); err != nil {
 		t.Fatal(err)

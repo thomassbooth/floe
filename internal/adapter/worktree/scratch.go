@@ -145,13 +145,10 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 	}
 	made := func() error {
 		if r.Sandbox {
-			if _, err := (trees{guarded: true}).git(r.Dir, "worktree", "add", "--quiet", "--no-checkout", "--detach", dir, commit); err != nil {
+			if err := plant(ctx, r.Dir, dir, commit, commit); err != nil {
 				return err
 			}
 			s.trees.Store(dir, r.Dir)
-			if err := fill(ctx, dir); err != nil {
-				return err
-			}
 			return changed()
 		}
 		if _, err := plainGit(ctx, dir, "init", "--quiet", "--object-format="+strings.TrimSpace(format)); err != nil {

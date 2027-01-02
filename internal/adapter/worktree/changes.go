@@ -106,7 +106,7 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 		if err := fit(); err != nil {
 			return "", err
 		}
-		if err := readsNoFile(args); err != nil {
+		if err := runsNothing(args); err != nil {
 			return "", err
 		}
 		// These go last and so count.

@@ -86,7 +86,14 @@ func (t trees) ensure(from, branch string) (Result, error) {
 		if _, err := os.Stat(filepath.Join(e.Path, ".git")); i > 0 && errors.Is(err, fs.ErrNotExist) {
 			// Git keeps a deleted worktree listed. Forcing it once still
 			// refuses a locked one, which may be on a disk not mounted.
-			err := t.add(from, e.Path, "--quiet", "--force", e.Path, branch)
+			var err error
+			if t.guarded {
+				if _, err = git(from, "worktree", "prune"); err == nil {
+					err = plantBranch(from, e.Path, branch, false)
+				}
+			} else {
+				err = t.add(from, "--quiet", "--force", e.Path, branch)
+			}
 			return Result{Path: e.Path, Created: err == nil}, err
 		}
 		return Result{Path: e.Path}, nil
@@ -97,32 +104,47 @@ func (t trees) ensure(from, branch string) (Result, error) {
 	}
 	// If git fails, what is there may be another's, who was quicker.
 	res := Result{Path: path}
-	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
-		err = t.add(from, path, path, branch)
-		res.Created = err == nil
-		return res, err
+	_, err = git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	fresh := err != nil
+	switch {
+	case t.guarded:
+		err = plantBranch(from, path, branch, fresh)
+	case fresh:
+		err = t.add(from, "-b", branch, path)
+	default:
+		err = t.add(from, path, branch)
 	}
-	err = t.add(from, path, "-b", branch, path)
-	res.Created, res.NewBranch = err == nil, err == nil
+	res.Created, res.NewBranch = err == nil, err == nil && fresh
 	return res, err
 }
 
-// add makes a worktree in path with the arguments of git worktree add. For a sandbox git
-// makes it without files, which floe then writes: if that fails, the worktree goes again.
-func (t trees) add(from, path string, args ...string) error {
-	if !t.guarded {
-		_, err := t.git(from, append([]string{"worktree", "add"}, args...)...)
-		return err
+// add makes a worktree in path with the arguments of git worktree add.
+func (t trees) add(from string, args ...string) error {
+	_, err := t.git(from, append([]string{"worktree", "add"}, args...)...)
+	return err
+}
+
+// plantBranch is add for a sandbox, by plant: a worktree in path at a branch, which is made
+// at the commit that from is at if it is new.
+func plantBranch(from, path, branch string, fresh bool) error {
+	real := trees{guarded: true}
+	at := "refs/heads/" + branch
+	if fresh {
+		at = "HEAD"
 	}
-	if _, err := t.git(from, append([]string{"worktree", "add", "--no-checkout"}, args...)...); err != nil {
-		return err
-	}
-	err := fill(context.Background(), path)
+	commit, err := real.git(from, "rev-parse", "--verify", at+"^{commit}")
 	if err != nil {
-		t.forget(from, path)
-		if args[0] == "-b" {
-			_, _ = t.git(from, "branch", "--quiet", "-D", args[1])
+		return err
+	}
+	commit = strings.TrimSpace(commit)
+	if fresh {
+		if err := newBranch(from, branch, commit); err != nil {
+			return err
 		}
+	}
+	err = plant(context.Background(), from, path, "ref: refs/heads/"+branch, commit)
+	if err != nil && fresh {
+		_ = dropBranch(from, branch)
 	}
 	return err
 }
@@ -195,7 +217,7 @@ func (t trees) git(dir string, args ...string) (string, error) {
 	if err := fit(); err != nil {
 		return "", err
 	}
-	if err := readsNoFile(args); err != nil {
+	if err := runsNothing(args); err != nil {
 		return "", err
 	}
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
@@ -257,6 +279,9 @@ func (t trees) undo(from, branch string, made Result) error {
 	}
 	if !made.NewBranch {
 		return nil
+	}
+	if t.guarded {
+		return dropBranch(from, branch)
 	}
 	if _, err := git(from, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
 		return nil
