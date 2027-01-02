@@ -24,6 +24,9 @@ type lifeService struct {
 	watched map[observed.Process]observed.Origin
 	// swept is when what is long over was last forgotten.
 	swept time.Time
+	// logged counts the lines for the log about each window since then, also those left out.
+	logged map[string]int
+	logf   func(format string, args ...any)
 	// news counts what was taken in, for those who follow it.
 	news int
 	// happened is what came of it and has not been passed on yet.
@@ -38,11 +41,31 @@ const agentMemory = 24 * time.Hour
 // remembered, which a sweep has to look through.
 const sweepEvery = time.Minute
 
+// maxLogged is how many lines the log gets about one window between two sweeps. What is in a
+// sandbox can report nonsense without end, and the log is cut only when a server starts.
+const maxLogged = 5
+
 func newLifeService(processes ProcessWatcher, now func() time.Time) *lifeService {
 	return &lifeService{
 		life: lifecycle.New(), processes: processes, now: now,
 		watched: make(map[observed.Process]observed.Origin),
+		logged:  make(map[string]int), logf: log.Printf,
 	}
+}
+
+func (l *lifeService) log(window, format string, args ...any) {
+	if l.logged[window]++; l.logged[window] <= maxLogged {
+		l.logf("agent in pane %s: "+format, append([]any{window}, args...)...)
+	}
+}
+
+func (l *lifeService) logLeftOut() {
+	for window, n := range l.logged {
+		if n > maxLogged {
+			l.logf("agent in pane %s: left out %d more lines like these", window, n-maxLogged)
+		}
+	}
+	clear(l.logged)
 }
 
 // hasChild reports whether an agent in the pane has a live child that its harness
@@ -84,10 +107,11 @@ func (l *lifeService) observeOne(o observed.Observation) (news bool, err error) 
 	if now := l.now(); now.Sub(l.swept) >= sweepEvery {
 		l.swept = now
 		l.life.RetireBefore(now.Add(-agentMemory))
+		l.logLeftOut()
 	}
 	happened, err := l.life.Observe(o)
 	if err != nil && !errors.Is(err, lifecycle.ErrLate) {
-		log.Printf("agent in pane %s: %T: %v", o.Who.Window, o.What, err)
+		l.log(o.Who.Window, "%T: %v", o.What, err)
 	}
 	l.happened = append(l.happened, happened...)
 	return len(happened) > 0, err

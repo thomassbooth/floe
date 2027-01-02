@@ -1,7 +1,9 @@
 package service
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -374,5 +376,30 @@ func TestAgentsLongGoneAreForgottenWhateverIsHeard(t *testing.T) {
 	l.take(observed.Observation{Who: observed.Origin{Harness: "aider", Window: "2"}, At: clock.Now(), What: observed.Began{}})
 	if n := len(l.life.Agents()); n != 1 {
 		t.Errorf("%d agents are kept, want the one that runs", n)
+	}
+}
+
+// A sandbox can say nonsense through its gate without end, which is not to fill the disk.
+func TestTheLogGetsAFewLinesAMinuteAboutOneWindow(t *testing.T) {
+	t.Parallel()
+	clock := &clock{now: time.Unix(1_000_000, 0)}
+	l := newLifeService(nil, clock.Now)
+	var lines []string
+	l.logf = func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
+	nonsense := func(window string) {
+		l.take(observed.Observation{Who: observed.Origin{Harness: "claude", Window: window}, At: clock.Now(), What: observed.TurnEnded{}})
+	}
+	for range 1000 {
+		nonsense("1")
+	}
+	nonsense("2")
+	if len(lines) != maxLogged+1 || !strings.HasPrefix(lines[maxLogged], "agent in pane 2: ") {
+		t.Fatalf("the log got %d lines: %q", len(lines), lines)
+	}
+	lines = nil
+	clock.advance(sweepEvery)
+	nonsense("1")
+	if len(lines) != 2 || lines[0] != fmt.Sprintf("agent in pane 1: left out %d more lines like these", 1000-maxLogged) {
+		t.Errorf("a minute later the log got %q", lines)
 	}
 }
