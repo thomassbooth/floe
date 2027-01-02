@@ -16,9 +16,9 @@ var qwen = Harness{
 	SettingsPath: func(getenv func(string) string) (string, error) {
 		return below(getenv, "QWEN_HOME", ".qwen", "settings.json")
 	},
-	Install:   qwenHooks.install,
-	Uninstall: qwenHooks.uninstall,
-	Status:    qwenHooks.status,
+	install:   qwenHooks.install,
+	uninstall: qwenHooks.uninstall,
+	status:    qwenHooks.status,
 	Installed: `Qwen Code in a floe window now tells floe what it does, from its next start.
 Outside floe the hooks do nothing.
 `,

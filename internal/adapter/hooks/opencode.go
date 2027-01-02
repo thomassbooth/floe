@@ -48,9 +48,9 @@ var opencodeHarness = Harness{
 	What:         "plugin",
 	Name:         harness.OpenCode,
 	SettingsPath: opencodePluginsPath("OPENCODE_CONFIG_DIR", "opencode"),
-	Install:      opencodePlugins.install,
-	Uninstall:    opencodePlugins.uninstall,
-	Status:       opencodePlugins.status,
+	install:      opencodePlugins.install,
+	uninstall:    opencodePlugins.uninstall,
+	status:       opencodePlugins.status,
 	Answers:      true,
 	Installed: `OpenCode in a floe window now tells floe what it does and which session the
 window shows; outside floe the plugin does nothing. OpenCode 2 loads it at once,
@@ -77,9 +77,9 @@ var kiloHarness = Harness{
 	What:         "plugin",
 	Name:         harness.Kilo,
 	SettingsPath: opencodePluginsPath("KILO_CONFIG_DIR", "kilo"),
-	Install:      kiloPlugins.install,
-	Uninstall:    kiloPlugins.uninstall,
-	Status:       kiloPlugins.status,
+	install:      kiloPlugins.install,
+	uninstall:    kiloPlugins.uninstall,
+	status:       kiloPlugins.status,
 	Answers:      true,
 	Installed: `Kilo Code in a floe window now tells floe what it does and which session the
 window shows, from its next start on; outside floe the plugin does nothing. Its
@@ -97,7 +97,7 @@ func opencodePluginsPath(env, app string) func(func(string) string) (string, err
 		if dir := getenv("XDG_CONFIG_HOME"); dir != "" {
 			return filepath.Join(dir, app, "plugins"), nil
 		}
-		home, err := os.UserHomeDir()
+		home, err := userHome(getenv)
 		if err != nil {
 			return "", fmt.Errorf("find the plugins of %s: %w", harness.Product(app), err)
 		}
@@ -226,13 +226,13 @@ func (p windowPlugins) unname(data []byte) ([]byte, int, error) {
 	return data, 1, nil
 }
 
-func (p windowPlugins) status(dir string) (Status, error) {
-	st, err := p.files.status(dir)
+func (p windowPlugins) status(home Home, dir string) (Status, error) {
+	st, err := p.files.status(home, dir)
 	if err != nil {
 		return st, err
 	}
 	path := interfaceSettings(dir)
-	data, err := os.ReadFile(path)
+	data, err := home.read(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Status{}, err
 	}
@@ -248,33 +248,33 @@ func (p windowPlugins) status(dir string) (Status, error) {
 }
 
 // install names the plugin only once it is there to load.
-func (p windowPlugins) install(dir string) (Change, error) {
-	ch, err := p.files.install(dir)
+func (p windowPlugins) install(home Home, dir string) (Change, error) {
+	ch, err := p.files.install(home, dir)
 	if err != nil {
 		return ch, err
 	}
-	named, err := edit(interfaceSettings(dir), p.name)
+	named, err := edit(home, interfaceSettings(dir), p.name)
 	ch.Changed = ch.Changed || named.Changed
 	ch.Backup = named.Backup
 	return ch, err
 }
 
-func (p windowPlugins) uninstall(dir string) (Change, error) {
+func (p windowPlugins) uninstall(home Home, dir string) (Change, error) {
 	path := interfaceSettings(dir)
-	named, err := edit(path, p.unname)
+	named, err := edit(home, path, p.unname)
 	if err != nil {
 		return Change{Path: dir}, err
 	}
 	// Settings that floe made for this alone go with it.
-	if data, err := os.ReadFile(path); err == nil && named.Changed && string(bytes.TrimSpace(data)) == "{}" {
+	if data, err := home.read(path); err == nil && named.Changed && string(bytes.TrimSpace(data)) == "{}" {
 		for _, made := range []string{path, named.Backup} {
-			if err := os.Remove(made); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := home.remove(made); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return Change{Path: dir}, err
 			}
 		}
 		named.Backup = ""
 	}
-	ch, err := p.files.uninstall(dir)
+	ch, err := p.files.uninstall(home, dir)
 	ch.Changed = ch.Changed || named.Changed
 	ch.Backup = named.Backup
 	return ch, err

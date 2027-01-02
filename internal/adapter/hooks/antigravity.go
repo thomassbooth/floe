@@ -43,14 +43,16 @@ floe sees on its screen. Outside floe the hooks do nothing.
 var antigravityHarness = Harness{
 	Name:         harness.Antigravity,
 	SettingsPath: AntigravityHooksPath,
-	Install: func(path string) (Change, error) {
-		return edit(path, func(data []byte) ([]byte, int, error) {
-			out, err := addAntigravity(data)
+	install: func(home Home, path string) (Change, error) {
+		return edit(home, path, func(data []byte) ([]byte, int, error) {
+			out, err := addAntigravity(home, data)
 			return out, 0, err
 		})
 	},
-	Uninstall: func(path string) (Change, error) { return takeOutOf(path, removeAntigravity) },
-	Status:    func(path string) (Status, error) { return readStatus(path, antigravityStatus) },
+	uninstall: func(home Home, path string) (Change, error) { return takeOutOf(home, path, removeAntigravity) },
+	status: func(home Home, path string) (Status, error) {
+		return readStatus(home, path, func(data []byte) (Status, error) { return antigravityStatus(home, data) })
+	},
 	Installed: antigravityInstalled,
 	Read:      readAntigravity,
 	Shared:    antigravityShared,
@@ -58,8 +60,8 @@ var antigravityHarness = Harness{
 
 // AntigravityHooksPath is the user's hooks file. Antigravity's app and its IDE
 // read it too, and no variable moves it.
-func AntigravityHooksPath(func(string) string) (string, error) {
-	path, err := homePath("", ".gemini", "config", "hooks.json")
+func AntigravityHooksPath(getenv func(string) string) (string, error) {
+	path, err := homePath(getenv, "", ".gemini", "config", "hooks.json")
 	if err != nil {
 		return "", fmt.Errorf("find Antigravity's hooks: %w", err)
 	}
@@ -119,7 +121,7 @@ func antigravityHandlers(hook *node) []antigravityHandler {
 	return out
 }
 
-func antigravityStatus(data []byte) (Status, error) {
+func antigravityStatus(home Home, data []byte) (Status, error) {
 	_, ours, err := parseAntigravity(data)
 	if err != nil {
 		return Status{}, err
@@ -129,7 +131,7 @@ func antigravityStatus(data []byte) (Status, error) {
 	for _, h := range antigravityHandlers(ours) {
 		command, _ := isOurs(h.handler)
 		i := slices.IndexFunc(antigravityEvents, func(e struct{ name, answer string }) bool { return e.name == h.event })
-		if i >= 0 && command == antigravityCommand(h.event, antigravityEvents[i].answer) {
+		if i >= 0 && command == home.naming(antigravityCommand(h.event, antigravityEvents[i].answer)) {
 			current[h.event] = true
 		} else {
 			st.Stale++
@@ -147,8 +149,8 @@ func antigravityStatus(data []byte) (Status, error) {
 
 // addAntigravity leaves the hook disabled if the user did that, as /hooks lets
 // them.
-func addAntigravity(data []byte) ([]byte, error) {
-	st, err := antigravityStatus(data)
+func addAntigravity(home Home, data []byte) ([]byte, error) {
+	st, err := antigravityStatus(home, data)
 	if err != nil || st.Current() {
 		return data, err
 	}
@@ -161,7 +163,7 @@ func addAntigravity(data []byte) ([]byte, error) {
 		ours.set("enabled", enabled)
 	}
 	for _, e := range antigravityEvents {
-		item := commandGroup(antigravityCommand(e.name, e.answer))
+		item := commandGroup(home.naming(antigravityCommand(e.name, e.answer)))
 		if e.name != "PreToolUse" && e.name != "PostToolUse" {
 			item = mustGet(item, "hooks").items[0]
 		}

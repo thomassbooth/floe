@@ -35,9 +35,9 @@ func grokFiles() ownFiles {
 var grokHarness = Harness{
 	Name:         harness.Grok,
 	SettingsPath: GrokHooksDir,
-	Install:      func(dir string) (Change, error) { return grokFiles().install(dir) },
-	Uninstall:    func(dir string) (Change, error) { return grokFiles().uninstall(dir) },
-	Status:       func(dir string) (Status, error) { return grokFiles().status(dir) },
+	install:      func(home Home, dir string) (Change, error) { return grokFiles().install(home, dir) },
+	uninstall:    func(home Home, dir string) (Change, error) { return grokFiles().uninstall(home, dir) },
+	status:       func(home Home, dir string) (Status, error) { return grokFiles().status(home, dir) },
 	Installed: `Grok CLI 1.0.4 or later in a floe window now tells floe what it does, from the
 next time you start it. Outside floe the hooks do nothing.
 `,
@@ -47,7 +47,7 @@ next time you start it. Outside floe the hooks do nothing.
 
 // GrokHooksDir is where Grok looks for the user's hooks.
 func GrokHooksDir(getenv func(string) string) (string, error) {
-	dir, err := homePath(getenv("GROK_HOME"), ".grok", "hooks")
+	dir, err := homePath(getenv, getenv("GROK_HOME"), ".grok", "hooks")
 	if err != nil {
 		return "", fmt.Errorf("find Grok's hooks: %w", err)
 	}

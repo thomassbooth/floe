@@ -4,7 +4,6 @@ import (
 	"cmp"
 	_ "embed"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -44,7 +43,7 @@ func OMPExtensionsPath(getenv func(string) string) (string, error) {
 	if dir := getenv("PI_CODING_AGENT_DIR"); dir != "" && profile == "" {
 		return filepath.Join(dir, "extensions"), nil
 	}
-	home, err := os.UserHomeDir()
+	home, err := userHome(getenv)
 	if err != nil {
 		return "", fmt.Errorf("find OMP's extensions: %w", err)
 	}

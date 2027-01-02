@@ -754,6 +754,13 @@ read as another's: only a state that its command names counts. One without a
 without an entry can have its own hook or plugin say what happens with
 `floe agent observe`, described [below](#agents-that-say-what-happens-in-floes-words).
 
+Every function that touches an agent's files gets the `Home` they are in
+(`adapter/hooks/home.go`): the user's own, or `~/.fsb/setup` for agents in the sandbox fsb
+(`--sandbox`). The `Home` does all reading, writing and removing, so that the second has one
+place that refuses a link out of it, and puts floe's path in the commands, as hooks in a sandbox
+may find no floe on `PATH`. `FLOE_BIN` still goes first there, so whoever sets that for a
+sandbox has to name a file that the sandbox can run.
+
 The window that an `ObserveAgent` is for is its `Pane`. The service puts that on
 each of its observations, whatever window they name, so a sender cannot mix the two
 up.

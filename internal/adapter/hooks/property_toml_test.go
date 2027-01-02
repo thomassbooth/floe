@@ -115,11 +115,12 @@ func TestAnyHooksInTOMLAreReadAsTheyAre(t *testing.T) {
 		if !slices.EqualFunc(got, want, maps.Equal) {
 			t.Fatalf("seed %d: %q has the hooks\n%q, want\n%q", seed, mine, got, want)
 		}
-		installed, err := AddKimi([]byte(mine))
+		home := Home{floe: []string{"", testFloe}[seed%2]}
+		installed, err := AddKimi(home, []byte(mine))
 		if err != nil {
 			t.Fatalf("seed %d: %q: %v", seed, mine, err)
 		}
-		if st, err := KimiStatus(installed); err != nil || !st.Current() {
+		if st, err := KimiStatus(home, installed); err != nil || !st.Current() {
 			t.Fatalf("seed %d: %q became %q: %+v, %v", seed, mine, installed, st, err)
 		}
 		if back, _, err := RemoveKimi(installed); err != nil || string(back) != mine {

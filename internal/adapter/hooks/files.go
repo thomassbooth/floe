@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-
-	"github.com/thomassbooth/floe/internal/atomicfile"
 )
 
 // fileMark has to be in each of ownFiles, so that floe touches no other's.
@@ -25,10 +23,10 @@ type ownFile struct {
 // as an agent may load it at once.
 type ownFiles []ownFile
 
-func (fs ownFiles) status(dir string) (Status, error) {
+func (fs ownFiles) status(home Home, dir string) (Status, error) {
 	var st Status
 	for _, f := range fs {
-		data, err := os.ReadFile(filepath.Join(dir, f.name))
+		data, err := home.read(filepath.Join(dir, f.name))
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			st.Missing = append(st.Missing, f.name)
@@ -36,7 +34,7 @@ func (fs ownFiles) status(dir string) (Status, error) {
 			return Status{}, err
 		case !bytes.Contains(data, fileMark):
 			return Status{}, fmt.Errorf("%s is not floe's", filepath.Join(dir, f.name))
-		case !bytes.Equal(data, f.text):
+		case string(data) != home.naming(string(f.text)):
 			st.Stale++
 		default:
 			st.Installed = append(st.Installed, f.name)
@@ -46,19 +44,14 @@ func (fs ownFiles) status(dir string) (Status, error) {
 }
 
 // install writes nothing if any of the files is not floe's.
-func (fs ownFiles) install(dir string) (Change, error) {
+func (fs ownFiles) install(home Home, dir string) (Change, error) {
 	ch := Change{Path: dir}
-	st, err := fs.status(dir)
+	st, err := fs.status(home, dir)
 	if err != nil || st.Current() {
 		return ch, err
 	}
 	for _, f := range fs {
-		path := filepath.Join(dir, f.name)
-		// A symlinked file (dotfiles) stays a link.
-		if real, err := filepath.EvalSymlinks(path); err == nil {
-			path = real
-		}
-		if err := atomicfile.Write(path, f.text, 0o644); err != nil {
+		if err := home.write(filepath.Join(dir, f.name), []byte(home.naming(string(f.text))), 0o644); err != nil {
 			return ch, err
 		}
 		ch.Changed = true
@@ -66,16 +59,16 @@ func (fs ownFiles) install(dir string) (Change, error) {
 	return ch, nil
 }
 
-func (fs ownFiles) uninstall(dir string) (Change, error) {
+func (fs ownFiles) uninstall(home Home, dir string) (Change, error) {
 	ch := Change{Path: dir}
-	st, err := fs.status(dir)
+	st, err := fs.status(home, dir)
 	if err != nil || st.None() {
 		return ch, err
 	}
 	// Backwards, so that what an agent loads goes before what that needs.
 	for _, f := range slices.Backward(fs) {
 		path := filepath.Join(dir, f.name)
-		switch err := os.Remove(path); {
+		switch err := home.remove(path); {
 		case errors.Is(err, os.ErrNotExist):
 			continue
 		case err != nil:
@@ -85,7 +78,7 @@ func (fs ownFiles) uninstall(dir string) (Change, error) {
 		ch.Removed++
 		// Fails, as intended, where the user keeps other files.
 		if parent := filepath.Dir(f.name); parent != "." {
-			_ = os.Remove(filepath.Dir(path))
+			_ = home.remove(filepath.Dir(path))
 		}
 	}
 	return ch, nil

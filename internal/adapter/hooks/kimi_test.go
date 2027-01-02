@@ -50,7 +50,7 @@ func TestInstallingInKimiLeavesTheRestOfItsSettings(t *testing.T) {
 		"Windows' lines":     strings.ReplaceAll(kimiSettings, "\n", "\r\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := AddKimi([]byte(mine))
+			got, err := AddKimi(Home{}, []byte(mine))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,11 +60,11 @@ func TestInstallingInKimiLeavesTheRestOfItsSettings(t *testing.T) {
 			if strings.Contains(mine, "\r\n") && strings.Count(string(got), "\n") != strings.Count(string(got), "\r\n") {
 				t.Errorf("the lines end in two ways:\n%q", got)
 			}
-			st, err := KimiStatus(got)
+			st, err := KimiStatus(Home{}, got)
 			if err != nil || !st.Current() || !slices.Equal(st.Installed, kimiEvents) {
 				t.Errorf("status %+v, %v", st, err)
 			}
-			if again, err := AddKimi(got); err != nil || string(again) != string(got) {
+			if again, err := AddKimi(Home{}, got); err != nil || string(again) != string(got) {
 				t.Errorf("a second install made of it, %v:\n%s", err, again)
 			}
 			back, n, err := RemoveKimi(got)
@@ -80,7 +80,7 @@ func TestInstallingInKimiLeavesTheRestOfItsSettings(t *testing.T) {
 
 func TestWhatFollowsFloesHooksInKimiStays(t *testing.T) {
 	t.Parallel()
-	installed, err := AddKimi([]byte("a = 1\n"))
+	installed, err := AddKimi(Home{}, []byte("a = 1\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +105,11 @@ event = "Stop"
 event = "Stop"
 command = "say 'done'"
 `
-	st, err := KimiStatus([]byte(old))
+	st, err := KimiStatus(Home{}, []byte(old))
 	if err != nil || st.Stale != 1 || st.Current() || st.None() {
 		t.Fatalf("status %+v, %v", st, err)
 	}
-	got, err := AddKimi([]byte(old))
+	got, err := AddKimi(Home{}, []byte(old))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,14 +121,14 @@ command = "say 'done'"
 		t.Errorf("left:\n%s", back)
 	}
 
-	current, _ := AddKimi(nil)
+	current, _ := AddKimi(Home{}, nil)
 	written := strings.ReplaceAll(string(current), "command = '"+KimiCommand+"'",
 		`"command" = "`+strings.ReplaceAll(KimiCommand, `"`, `\u0022`)+`"`)
-	if st, err := KimiStatus([]byte(written)); err != nil || !st.Current() {
+	if st, err := KimiStatus(Home{}, []byte(written)); err != nil || !st.Current() {
 		t.Errorf("written another way: %+v, %v", st, err)
 	}
 	limited := strings.Replace(string(current), "event = \"Stop\"\n", "event = \"Stop\"\nmatcher = \"x\"\n", 1)
-	if st, _ := KimiStatus([]byte(limited)); st.Current() {
+	if st, _ := KimiStatus(Home{}, []byte(limited)); st.Current() {
 		t.Error("a hook that runs only at times counts as installed")
 	}
 }
@@ -163,7 +163,7 @@ func TestSettingsOfKimiThatFloeCannotAddTo(t *testing.T) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := InstallKimi(path)
+		_, err := InstallKimi(Home{}, path)
 		if why == "" {
 			continue // Kimi Code will say
 		}
@@ -183,7 +183,7 @@ func FuzzKimiSettings(f *testing.F) {
 		if strings.Contains(mine, "agent report --hook") && !strings.Contains(kimiSettings, mine) {
 			t.Skip()
 		}
-		got, err := AddKimi([]byte(mine))
+		got, err := AddKimi(Home{}, []byte(mine))
 		if err != nil {
 			return
 		}
