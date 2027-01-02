@@ -12,6 +12,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -124,9 +125,14 @@ func (s *confinedService) leads(leader, pane domain.PaneID) bool {
 func (s *Service) withoutOthers(w domain.WindowInfo) domain.WindowInfo {
 	_, born := s.confined.born[w.Pane]
 	if !born && s.life.life.Origin(s.agents.lead(w.Pane)).Sandbox != paneWindow(w.Pane) {
-		w.Agent, w.Label = domain.Agent{}, ""
+		w.Agent, w.Label = domain.Agent{}, heard.Text{}
 	}
 	return w
+}
+
+// of is the sandbox that a caller is in.
+func (s *confinedService) of(caller domain.PaneID) heard.Sandbox {
+	return heard.Sandbox(s.group(caller))
 }
 
 // has reports whether all agents of a job that still have a window are in the sandbox of
@@ -143,29 +149,44 @@ func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {
 
 // source is the sandbox that what the agent in a pane says may come from, by the pane where
 // it began, or 0 for none.
-func (s *confinedService) source(pane domain.PaneID) domain.PaneID {
+func (s *confinedService) source(pane domain.PaneID) heard.Sandbox {
 	if _, born := s.born[pane]; born || s.spoke[pane] {
-		return s.group(pane)
+		return heard.Sandbox(s.group(pane))
 	}
-	return 0
+	return heard.Nowhere
+}
+
+// speaks notes that somebody in a sandbox speaks of the agent in a pane. They can title the
+// window as well.
+func (s *confinedService) speaks(pane domain.PaneID) {
+	s.spoke[pane] = true
+	s.titled(pane)
+}
+
+func (s *confinedService) titled(pane domain.PaneID) {
+	if sess, ok := s.server.SessionForPane(pane); ok {
+		sess.TitleHeard(pane, s.source(pane))
+	}
 }
 
 // most is how much can go on at once in a window, or 0 for any number.
 func (s *confinedService) most(window string) int {
-	if s.source(paneOf(window)) != 0 {
+	if s.source(paneOf(window)) != heard.Nowhere {
 		return maxConfinedLive
 	}
 	return 0
 }
 
 // home is the sandbox that all typed into a pane stays in, or 0 for none.
-func (s *confinedService) home(pane domain.PaneID) domain.PaneID { return s.born[pane].group }
+func (s *confinedService) home(pane domain.PaneID) heard.Sandbox {
+	return heard.Sandbox(s.born[pane].group)
+}
 
 // crosses reports whether what the agent in one pane says may come from a sandbox that the
 // other is not in. floe types none of that there.
 func (s *confinedService) crosses(from, to domain.PaneID) bool {
 	source := s.source(from)
-	return source != 0 && source != s.home(to)
+	return source != heard.Nowhere && source != s.home(to)
 }
 
 // room says why no more windows can be opened from a sandbox, if so.
@@ -217,6 +238,7 @@ func (s *confinedService) takeOver(held []domain.HeldConfined) {
 		if h.Spoke {
 			s.spoke[h.Pane] = true
 		}
+		s.titled(h.Pane)
 	}
 }
 
@@ -410,7 +432,13 @@ func (c *Confined) renameWindow(r gate.RenameWindow) Step {
 		if err != nil {
 			return err
 		}
-		return s.onWindow(w, domain.RenameWindow{ID: w.Window, Name: r.Name})
+		if err := s.onWindow(w, domain.RenameWindow{ID: w.Window, Name: r.Name}); err != nil {
+			return err
+		}
+		if sess, ok := s.server.Session(w.Session); ok {
+			sess.NameHeard(w.Window, s.confined.of(c.pane))
+		}
+		return nil
 	})
 }
 
@@ -541,5 +569,7 @@ func (s *Service) openConfined(caller domain.PaneID, r gate.OpenWindow, dir stri
 		return nil, err
 	}
 	s.confined.born[w.Pane] = birth{by: caller, group: s.confined.group(caller)}
-	return gate.Opened{Window: gateWindow(w, caller)}, nil
+	s.confined.titled(w.Pane)
+	sess.NameHeard(w.Window, s.confined.source(w.Pane))
+	return gate.Opened{Window: gateWindow(w, s.confined.of(caller), caller)}, nil
 }

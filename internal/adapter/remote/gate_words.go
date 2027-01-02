@@ -8,6 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -201,19 +202,21 @@ func toGateKeys(keys []domain.Key) []gate.Key {
 	return out
 }
 
+// fromGateAgent marks nothing as from a sandbox: whoever reads it is in that one, and the server
+// has left out what they may not have.
 func fromGateAgent(a *gate.Agent) domain.Agent {
 	if a == nil {
 		return domain.Agent{}
 	}
 	out := domain.Agent{
-		Kind: a.Kind, State: agentState(a.State), Failed: a.Failed, Resets: a.Resets, Since: a.Since, Message: a.Message,
-		Path: a.Dir, About: a.About, Question: fromGateQuestion(a.Question),
+		Kind: a.Kind, State: agentState(a.State), Failed: a.Failed, Resets: a.Resets, Since: a.Since, Message: heard.Outside(a.Message),
+		Path: heard.Outside(a.Dir), About: heard.Outside(a.About), Question: heard.Outside(fromGateQuestion(a.Question)),
 	}
 	out.Failure = failureOf(a.Failure)
 	// Which is as much as its status tells besides the state.
 	out.Unseen, out.AsksLeader = a.Status == "done", out.State == domain.AgentBlocked && a.Status != a.State
 	for _, t := range a.Subagents {
-		out.Subagents = append(out.Subagents, domain.Subagent{ID: t.ID, Kind: t.Kind, Description: t.About, State: agentState(t.State), Failed: t.Failed, Since: t.Since, Message: t.Message})
+		out.Subagents = append(out.Subagents, domain.Subagent{ID: t.ID, Kind: t.Kind, Description: heard.Outside(t.About), State: agentState(t.State), Failed: t.Failed, Since: t.Since, Message: heard.Outside(t.Message)})
 	}
 	return out
 }

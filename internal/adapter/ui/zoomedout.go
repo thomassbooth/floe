@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // zoomedOut fills the whole screen with every agent on every machine, each
@@ -80,7 +81,7 @@ func (m Model) zoomAgents() []zoomAgent {
 			for _, w := range g.windows {
 				out = append(out, zoomAgent{
 					agentAt: agentAt{on: v, WindowInfo: domain.WindowInfo{
-						Session: g.id, SessionName: g.name, Window: w.ID, Pane: w.Pane, Label: windowName(w), Agent: w.Agent,
+						Session: g.id, SessionName: g.name, Window: w.ID, Pane: w.Pane, Label: heard.Outside(windowName(w)), Agent: w.Agent,
 					}},
 					heading: g.name, front: front, here: front && w.Focused,
 				})
@@ -394,7 +395,7 @@ func (m Model) zoomEntry(a zoomAgent, selected bool) zoomEntry {
 	}
 	look, _ := lookOf(a.Agent, t)
 	now := m.now()
-	first := gutter + zoomName(a.Label, look, name, age, base, cols.left-barMargin, agentAge(a.since(), now))
+	first := gutter + zoomName(a.Label.ForUser(), look, name, age, base, cols.left-barMargin, agentAge(a.since(), now))
 
 	asks := m.zoomAsks(a.Agent, base, zoomSaysWidth(m.width, cols))
 	if doing := agentDoing(a.Agent); len(asks) == 0 && doing != "" {
@@ -466,8 +467,8 @@ func (m Model) zoomSubagent(a zoomAgent, task domain.Subagent, cols zoomColumns,
 	text := ansi.Truncate(visible(subagentName(task)), max(room, 0), "…")
 	line := margin + zoomName(text, look, name, says, base, left, age)
 
-	message := task.Message
-	if message == a.Agent.Message {
+	message := task.Message.ForUser()
+	if task.Message == a.Agent.Message {
 		message = "" // it is there already, as the agent's own
 	}
 	if message == "" {
@@ -513,9 +514,9 @@ func (m Model) zoomAsks(a domain.Agent, base lipgloss.Style, width int) []string
 	warn := base.Foreground(m.theme.Warn)
 	switch {
 	case a.State == domain.AgentBlocked:
-		q := a.Question
+		q := a.Question.ForUser()
 		if q == nil || len(q.Items) != 1 {
-			return zoomWrap(a.Message, warn, width, zoomAsks)
+			return zoomWrap(a.Message.ForUser(), warn, width, zoomAsks)
 		}
 		it := q.Items[0]
 		if q.Kind != domain.QuestionPermission || it.Header == "" {
@@ -528,11 +529,11 @@ func (m Model) zoomAsks(a domain.Agent, base lipgloss.Style, width int) []string
 		}
 		return append(zoomWrap(it.Header, warn, width, 1), zoomWrap(does, base.Bold(true), width, zoomAsks-1)...)
 	case a.Failed:
-		return zoomWrap(a.Message, base.Foreground(m.theme.Error), width, zoomAsks)
+		return zoomWrap(a.Message.ForUser(), base.Foreground(m.theme.Error), width, zoomAsks)
 	case a.State == domain.AgentQuiet && a.Unseen:
 		return zoomWrap("Went quiet: it is done, or waiting for an answer", base.Foreground(m.theme.BarDim), width, zoomAsks)
-	case a.Message != "":
-		return zoomWrap(a.Message, base.Foreground(m.theme.Accent), width, zoomAsks)
+	case a.Message.Any():
+		return zoomWrap(a.Message.ForUser(), base.Foreground(m.theme.Accent), width, zoomAsks)
 	}
 	return nil
 }

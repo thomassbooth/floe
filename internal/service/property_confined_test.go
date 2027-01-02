@@ -13,6 +13,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/script"
 )
@@ -27,6 +28,16 @@ type gateWords struct{ r *rand.Rand }
 func (f gateWords) fill(v reflect.Value) {
 	pick := func(from ...any) { v.Set(reflect.ValueOf(from[f.r.IntN(len(from))]).Convert(v.Type())) }
 	switch v.Interface().(type) {
+	case heard.Text:
+		var text string
+		f.fill(reflect.ValueOf(&text).Elem())
+		v.Set(reflect.ValueOf(heard.From(7, text)))
+		return
+	case heard.Heard[*domain.Question]:
+		var q *domain.Question
+		f.fill(reflect.ValueOf(&q).Elem())
+		v.Set(reflect.ValueOf(heard.From(7, q)))
+		return
 	case time.Time:
 		pick(time.Time{}, time.Unix(1700000000, 5).UTC())
 		return
@@ -204,36 +215,53 @@ func plain(c domain.ObserveAgent) string {
 	return fmt.Sprintf("dir %q, call %+v, question %+v, %+v", c.Dir, c.Call, c.Question, c.Observations)
 }
 
-// What the server says of an agent shows inside as it does outside, as far as it is told there.
+// What the server says of an agent in sandbox 7 shows in there as it does outside, as far as it
+// is told there. In another sandbox no word of it shows.
 func TestPropertyAnAgentLooksTheSameByAGate(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(400) {
 		f := gateWords{rand.New(rand.NewPCG(seed, 2))}
-		w := domain.WindowInfo{Session: 4, SessionName: "main", Window: 2, Page: 1, Pane: 9, Label: "fix", Agent: filled[domain.Agent](f)}
+		w := domain.WindowInfo{Session: 4, SessionName: "main", Window: 2, Page: 1, Pane: 9, Label: heard.From(7, "fix"), Agent: filled[domain.Agent](f)}
 		w.Agent.Kind, w.Agent.Failed = "pi", w.Agent.Failed && w.Agent.State == domain.AgentIdle
-		_, result := throughGate(t, domain.ListWindows{}, gate.WindowList{Seq: 1, Windows: []gate.Window{gateWindow(w, 9)}})
+		_, result := throughGate(t, domain.ListWindows{}, gate.WindowList{Seq: 1, Windows: []gate.Window{gateWindow(w, 7, 9)}})
 		if result.Err != nil || len(result.Windows) != 1 {
 			t.Fatalf("seed %d: %+v", seed, result)
 		}
 		got, want := result.Windows[0], w
-		if got.Target() != want.Target() || got.Label != want.Label || got.Pane != want.Pane || got.Page != want.Page {
+		if got.Target() != want.Target() || got.Label != heard.Outside("fix") || got.Pane != want.Pane || got.Page != want.Page {
 			t.Fatalf("seed %d: the window is %+v, and was %+v", seed, got, want)
 		}
 		if got.Agent.Status() != want.Agent.Status() {
 			t.Fatalf("seed %d: it is %q, and was %q: %+v", seed, got.Agent.Status(), want.Agent.Status(), want.Agent)
 		}
 		// Of these a sandbox is not told, or only by the status.
-		a, b := got.Agent, want.Agent
+		a, b := got.Agent, unmarked(want.Agent)
 		for _, x := range []*domain.Agent{&a, &b} {
-			x.Unseen, x.AsksLeader, x.Hushed, x.Checked, x.Reviewed, x.Prompt, x.Dir, x.Branch = false, false, false, false, false, "", "", ""
-			if x.Question != nil {
-				x.Question = &domain.Question{ID: x.Question.ID, Kind: x.Question.Kind, Items: x.Question.Items}
+			x.Unseen, x.AsksLeader, x.Hushed, x.Checked, x.Reviewed, x.Prompt, x.Dir, x.Branch = false, false, false, false, false, heard.Outside(""), heard.Outside(""), heard.Outside("")
+			if x.Question.Any() {
+				x.Question = heard.Outside(&domain.Question{ID: x.Question.ForUser().ID, Kind: x.Question.ForUser().Kind, Items: x.Question.ForUser().Items})
 			}
 		}
 		if !reflect.DeepEqual(a, b) {
-			t.Fatalf("seed %d: the agent is\n%+v\nand was\n%+v", seed, a, b)
+			t.Fatalf("seed %d: the agent is\n%+v\nand was\n%+v", seed, a.Held(), b.Held())
+		}
+		if elsewhere := gateWindow(w, 8, 9).Agent; elsewhere != nil {
+			silent := gateWindow(w, 8, 9).Name == "" && elsewhere.Message == "" && elsewhere.Dir == "" && elsewhere.About == "" && elsewhere.Question == nil
+			for _, s := range elsewhere.Subagents {
+				silent = silent && s.About == "" && s.Message == ""
+			}
+			if !silent {
+				t.Fatalf("seed %d: in another sandbox the agent is %+v", seed, elsewhere)
+			}
 		}
 	}
+}
+
+// unmarked is the agent as if it were outside.
+func unmarked(a domain.Agent) domain.Agent {
+	h := a.Held()
+	h.From = heard.Nowhere
+	return h.Agent()
 }
 
 // Every key that floe send-keys can name is the same key once it is through.

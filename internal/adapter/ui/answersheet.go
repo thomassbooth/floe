@@ -57,8 +57,8 @@ func (m *Model) openAnswerSheet() tea.Cmd {
 // items also brings the selection up to date with them.
 func (o *answerSheet) items(m Model) []agentAt {
 	items := slices.DeleteFunc(m.asking(), func(a agentAt) bool {
-		q := a.Agent.Question
-		return q != nil && o.settled == readingOf{agent: a.paneAt(), question: q.ID}
+		id, _ := domain.AskedAs(a.Agent.Question)
+		return id != "" && o.settled == readingOf{agent: a.paneAt(), question: id}
 	})
 	if len(items) == 0 {
 		return nil
@@ -275,7 +275,7 @@ func (m Model) sheetNext(a agentAt, width int) string {
 }
 
 func asksOnOneLine(a domain.Agent) string {
-	asks := a.Message
+	asks := a.Message.ForUser()
 	if q, ok := pickable(a); ok {
 		asks = q.Items[0].Text
 	}

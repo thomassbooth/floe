@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // reviewedJob is a job of one task in a worktree, with a check and a reviewer, whose
@@ -139,14 +140,14 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	if !slices.Equal(prog.Args, []string{"/bin/critic", "--fast"}) || dir != "/scratch/1" || !slices.Equal(prog.Env, []string{"A=b"}) {
 		t.Errorf("it runs %+v in %q", prog, dir)
 	}
-	if i := slices.IndexFunc(c.windows(), func(w domain.WindowInfo) bool { return w.Pane == critic }); i < 0 || c.windows()[i].Label != "api review" {
+	if i := slices.IndexFunc(c.windows(), func(w domain.WindowInfo) bool { return w.Pane == critic }); i < 0 || c.windows()[i].Label.ForUser() != "api review" {
 		t.Errorf("the windows are %+v", c.windows())
 	}
 	if page := pageOf(t, c.windows(), "api", "api review"); page == 1 {
 		t.Error("the reviewer is on the page of the user, not the job's")
 	}
 	// The agent of the task shows as at work on it meanwhile.
-	if a := c.agentIn(api); a.State != domain.AgentWorking || !a.Reviewed || a.Message != "reviewing" || a.Attention() {
+	if a := c.agentIn(api); a.State != domain.AgentWorking || !a.Reviewed || a.Message.ForUser() != "reviewing" || a.Attention() {
 		t.Errorf("the agent shows as %+v", a)
 	}
 	h.rests(critic)
@@ -220,7 +221,7 @@ func TestAFindingThatCountsGoesBackToTheAgent(t *testing.T) {
 	eventually(t, func() bool { return !h.host.alive(critic) })
 	trees.discarded(t, "/scratch/1", "/scratch/3")
 	got = c.task("api")
-	if got.Reviews.Outcome != domain.ReviewPassed || got.Reviews.Rounds != 2 || got.Tries != 1 || got.CheckLeft() != 1 || got.Report != "GET /x, with the last row" {
+	if got.Reviews.Outcome != domain.ReviewPassed || got.Reviews.Rounds != 2 || got.Tries != 1 || got.CheckLeft() != 1 || got.Report.ForUser() != "GET /x, with the last row" {
 		t.Errorf("the task is %+v", got)
 	}
 	if fate := got.Reviews.Findings[0].Fate; fate.How != domain.PassedLater || !fate.Same || fate.Commit != "c2" {
@@ -338,10 +339,10 @@ func TestAReviewerThatWaitedIsNotThereAfterARestart(t *testing.T) {
 	t.Parallel()
 	began := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	jobs := &fakeJobs{loaded: []domain.Job{{ID: 1, Name: "export", Goal: "x", Dir: "/src", Tasks: []domain.Task{{
-		ID: 1, Name: "api", Prompt: "build it", State: domain.TaskStuck, Begun: began, Report: "what is missing?",
+		ID: 1, Name: "api", Prompt: "build it", State: domain.TaskStuck, Begun: began, Report: heard.Outside("what is missing?"),
 		Worktree: "csv-api", Dir: "/src-worktrees/csv-api", Base: "c0ffee", Review: []string{"critic"}, ReviewArgs: []string{"/bin/critic"},
-		Agent:  domain.Party{Name: "api", Session: "work", Window: 2},
-		Finder: domain.Party{Name: "api review", Session: "work", Window: 3},
+		Agent:  domain.Party{Name: heard.Outside("api"), Session: "work", Window: 2},
+		Finder: domain.Party{Name: heard.Outside("api review"), Session: "work", Window: 3},
 		Reviews: domain.Reviews{Rounds: 1, Counted: 1, Outcome: domain.ReviewFound, Commit: "c1", At: began,
 			Findings: []domain.Finding{{Problem: "a bug", Command: "false", Commit: "c1"}}},
 	}}}}}
@@ -355,7 +356,7 @@ func TestAReviewerThatWaitedIsNotThereAfterARestart(t *testing.T) {
 	// the checkout that it stood in is gone, and no review would ever reach it.
 	eventually(t, func() bool {
 		ws := c.windows()
-		return len(ws) == 1 && ws[0].Label == "api"
+		return len(ws) == 1 && ws[0].Label.ForUser() == "api"
 	})
 	if got := c.task("api"); got.State != domain.TaskStuck || !got.Finder.IsUser() {
 		t.Errorf("the task is %+v", got)
@@ -367,10 +368,10 @@ func TestATaskDoesNotWaitForGoodForAReviewerThatFloeCannotOpen(t *testing.T) {
 	trees, checks := newFakeTrees(), newFakeChecks()
 	began := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	jobs := &fakeJobs{loaded: []domain.Job{{ID: 1, Name: "export", Goal: "x", Dir: "/src", Tasks: []domain.Task{{
-		ID: 1, Name: "api", Prompt: "build it", State: domain.TaskReviewing, Begun: began, Report: "GET /x", ReviewBegan: began,
+		ID: 1, Name: "api", Prompt: "build it", State: domain.TaskReviewing, Begun: began, Report: heard.Outside("GET /x"), ReviewBegan: began,
 		Check: "go test", Worktree: "csv-api", Dir: "/src-worktrees/csv-api", Base: "c0ffee", Committed: true,
 		Review: []string{"critic"}, ReviewArgs: []string{"/bin/critic"},
-		Agent: domain.Party{Name: "api", Session: "work", Window: 2},
+		Agent: domain.Party{Name: heard.Outside("api"), Session: "work", Window: 2},
 	}}}}}
 	// The session was saved before anyone had shown it, so it has no room for a window.
 	h := startWith(t, newFakeHost(), Options{Checks: checks, Worktrees: trees, Jobs: jobs, Store: &fakeStore{loaded: []domain.SavedSession{{
@@ -392,7 +393,7 @@ func TestATaskDoesNotWaitForGoodForAReviewerThatFloeCannotOpen(t *testing.T) {
 	h.pass(c, time.Second)
 	eventually(t, func() bool { return c.task("api").State == domain.TaskDone })
 	got := c.task("api")
-	if !strings.HasPrefix(got.ReviewText(), "not reviewed, as floe could not open a window for its reviewer, as nobody had shown its session within 2m0s") || got.Report != "GET /x" {
+	if !strings.HasPrefix(got.ReviewText(), "not reviewed, as floe could not open a window for its reviewer, as nobody had shown its session within 2m0s") || got.Report.ForUser() != "GET /x" {
 		t.Errorf("its review: %s, its report: %s", got.ReviewText(), got.Report)
 	}
 	trees.discarded(t, "/scratch/1")

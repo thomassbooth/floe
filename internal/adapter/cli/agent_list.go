@@ -70,27 +70,27 @@ func toJSON(w domain.WindowInfo) agentJSON {
 		Window:      int(w.Window),
 		Pane:        int(w.Pane),
 		Page:        int(w.Page),
-		Label:       w.Label,
+		Label:       w.Label.ForUser(),
 		Kind:        w.Agent.Kind,
 		State:       w.Agent.State.String(),
 		Status:      statusOf(w.Agent),
 		Failed:      w.Agent.Failed,
-		Message:     w.Agent.Message,
-		Dir:         w.Agent.Path,
-		Branch:      w.Agent.Branch,
-		Description: w.Agent.About,
+		Message:     w.Agent.Message.ForUser(),
+		Dir:         w.Agent.Path.ForUser(),
+		Branch:      w.Agent.Branch.ForUser(),
+		Description: w.Agent.About.ForUser(),
 
-		Question: toQuestionJSON(w.Agent.Question),
+		Question: toQuestionJSON(w.Agent.Question.ForUser()),
 	}
 	for _, t := range w.Agent.Subagents {
 		out.Subagents = append(out.Subagents, subagentJSON{
 			ID:          t.ID,
 			Kind:        t.Kind,
-			Description: t.Description,
+			Description: t.Description.ForUser(),
 			State:       t.State.String(),
 			Failed:      t.Failed,
 			Since:       t.Since,
-			Message:     t.Message,
+			Message:     t.Message.ForUser(),
 		})
 	}
 	if w.Agent.Failure != domain.FailureUnknown {
@@ -161,7 +161,7 @@ func printAgents(w io.Writer, windows []domain.WindowInfo, now time.Time) error 
 		if a.Active() {
 			kind, status, since = a.Kind, a.Status(), ago(now.Sub(a.Since))
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", win.Target(), orDash(win.Label), kind, status, since, a.Message)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", win.Target(), orDash(win.Label.ForUser()), kind, status, since, a.Message.ForUser())
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -274,8 +274,8 @@ var errLostServer = &exitError{code: 1, err: fmt.Errorf("lost the connection to 
 
 func eventLine(w domain.WindowInfo, now time.Time) string {
 	line := fmt.Sprintf("%s %s %s %s", now.Format("15:04:05"), w.Target(), orDash(w.Agent.Kind), statusOf(w.Agent))
-	if w.Agent.Message != "" {
-		line += " " + w.Agent.Message
+	if w.Agent.Message.Any() {
+		line += " " + w.Agent.Message.ForUser()
 	}
 	return line
 }
@@ -330,5 +330,5 @@ func (t *agentTracker) differ(a, b domain.Agent) bool {
 		return true
 	}
 	return t.details && (a.Path != b.Path || a.Branch != b.Branch || a.About != b.About ||
-		!a.Question.Same(b.Question) || !slices.EqualFunc(a.Subagents, b.Subagents, domain.Subagent.Equal))
+		!domain.SameQuestion(a.Question, b.Question) || !slices.EqualFunc(a.Subagents, b.Subagents, domain.Subagent.Equal))
 }

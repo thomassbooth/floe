@@ -16,6 +16,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // State is what a server passes on. The numbers are of its open files, which stay open.
@@ -88,6 +89,8 @@ type (
 		AgentStarted, RetryAt       time.Time
 		FailedTurns                 int
 		TurnFailure                 string
+		// TurnFailureFrom is the sandbox that says so, or 0.
+		TurnFailureFrom int
 	}
 	// windowData says which pane is in a window, which the file of the sessions does not.
 	windowData struct {
@@ -257,9 +260,10 @@ func toWorkData(h domain.HeldJobs) workData {
 			d.LeaderCut = append(d.LeaderCut, int(j.ID))
 		}
 		for _, t := range j.Tasks {
+			why, from := t.TurnFailure.ForFile()
 			d.Tasks[int(t.ID)] = taskData{
 				Recovery: int(t.Recovery), AgentSeen: t.AgentSeen, Reminded: t.Reminded, Untold: t.Untold,
-				AgentStarted: t.AgentStarted, RetryAt: t.RetryAt, FailedTurns: t.FailedTurns, TurnFailure: t.TurnFailure,
+				AgentStarted: t.AgentStarted, RetryAt: t.RetryAt, FailedTurns: t.FailedTurns, TurnFailure: why, TurnFailureFrom: int(from),
 			}
 		}
 	}
@@ -284,7 +288,7 @@ func (d workData) addTo(h *domain.HeldJobs) {
 			of := d.Tasks[int(t.ID)]
 			t.Recovery, t.AgentSeen, t.AgentStarted = domain.Recovery(of.Recovery), of.AgentSeen, of.AgentStarted
 			t.Reminded, t.Untold, t.RetryAt = of.Reminded, of.Untold, of.RetryAt
-			t.FailedTurns, t.TurnFailure = of.FailedTurns, of.TurnFailure
+			t.FailedTurns, t.TurnFailure = of.FailedTurns, heard.From(heard.Sandbox(of.TurnFailureFrom), of.TurnFailure)
 		}
 	}
 }

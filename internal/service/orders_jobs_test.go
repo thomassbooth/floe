@@ -453,8 +453,8 @@ func (w *jobWorld) look() {
 		if w.doneAt[t.ID] == 0 {
 			w.doneAt[t.ID] = w.steps
 			w.seen["done"]++
-			claimed, known := w.claims[t.Report]
-			w.expect(known && strings.HasPrefix(t.Report, t.Name+" "), "a task is done by the word on another")
+			claimed, known := w.claims[t.Report.ForUser()]
+			w.expect(known && strings.HasPrefix(t.Report.ForUser(), t.Name+" "), "a task is done by the word on another")
 			if t.Check != "" {
 				ran, ok := w.passed[t.Check]
 				w.expect(ok && ran >= claimed, "a task is done though its check did not pass since its agent said so")

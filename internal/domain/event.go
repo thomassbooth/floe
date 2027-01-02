@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/thomassbooth/floe/internal/heard"
+
 // Event is something the server tells a client.
 type Event interface {
 	event()
@@ -104,7 +106,7 @@ type PromptFollowed struct {
 	// Agent is the window's agent as it was then.
 	Agent Agent
 	// Said is the last thing the agent said, once Over, if its harness tells.
-	Said string
+	Said heard.Text
 	// Unsure is set, once Over, if what the agent said may be about something else that it
 	// was asked, or began by itself. Said is empty then.
 	Unsure bool

@@ -94,7 +94,7 @@ type HeldAgents struct {
 type HeldWindow struct {
 	Pane PaneID
 	// Shown is the agent as its window has it, and Behind how it is if that hides it.
-	Shown  Agent
+	Shown  HeldAgent
 	Behind *HeldRest
 	Screen *HeldScreen
 	// AtPrompt is set while the shell is at its prompt and no agent was heard of since.
@@ -133,7 +133,7 @@ type HeldKey struct {
 
 // HeldRest is an agent that shows as at work though it rests.
 type HeldRest struct {
-	Agent   Agent
+	Agent   HeldAgent
 	Awaited bool
 }
 
@@ -249,7 +249,7 @@ func (s *Server) TakeOver(h Handover, title string) error {
 	}
 	for _, w := range h.Agents.Windows {
 		if sess, ok := s.SessionForPane(w.Pane); ok {
-			sess.windows[sess.panes[w.Pane]].Agent = w.Shown
+			sess.windows[sess.panes[w.Pane]].Agent = w.Shown.Agent()
 		}
 	}
 	s.lastPane = h.LastPane

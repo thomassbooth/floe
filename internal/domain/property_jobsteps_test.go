@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // jobStep is one thing that happens to a job. N picks what it is about when it runs, so that
@@ -133,7 +135,7 @@ func playJob(t *testing.T, steps []jobStep) string {
 			}
 		case "say":
 			if task.State == TaskWorking {
-				js.Finish(task.Agent.Pane, task.Name, []TaskState{TaskDone, TaskStuck}[s.N/3%2], "so", js.tick())
+				js.Finish(task.Agent.Pane, task.Name, []TaskState{TaskDone, TaskStuck}[s.N/3%2], heard.Outside("so"), js.tick())
 			}
 		case "look":
 			if r := js.ToScope(); len(r) > 0 {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -39,7 +40,7 @@ func example() State {
 			Jobs: domain.HeldJobs{
 				Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export it", Told: true, Recovering: true, LeaderCut: true, Tasks: []domain.Task{{
 					ID: 4, Job: 2, Name: "api", Prompt: "Add it", State: domain.TaskWorking, Recovery: domain.CarriedOn, AgentSeen: true, AgentStarted: at(20),
-					Reminded: true, Untold: true, RetryAt: at(90), FailedTurns: 2, TurnFailure: "overloaded",
+					Reminded: true, Untold: true, RetryAt: at(90), FailedTurns: 2, TurnFailure: heard.Outside("overloaded"),
 				}}}},
 				Handed: map[domain.PaneID]domain.TaskID{9: 4}, LastTask: 6, LastJob: 3, Restored: at(10),
 				Envs: map[domain.JobID][]string{2: {"PATH=/bin"}},
@@ -60,8 +61,8 @@ func example() State {
 				Made: 3, Processes: []observed.Origin{who}, Ahead: time.Second,
 				Windows: []domain.HeldWindow{{
 					Pane:   9,
-					Shown:  domain.Agent{Kind: "robot", State: domain.AgentBlocked, Since: at(51), Message: "Which way?", About: "Fixing it", Question: question, AsksLeader: true, Subagents: []domain.Subagent{{ID: "k", Kind: "critic", State: domain.AgentWorking, Since: at(45)}}},
-					Behind: &domain.HeldRest{Agent: domain.Agent{Kind: "robot", State: domain.AgentIdle, Failed: true, Since: at(44)}, Awaited: true},
+					Shown:  domain.HeldAgent{Kind: "robot", State: domain.AgentBlocked, Since: at(51), Message: "Which way?", About: "Fixing it", Question: question, AsksLeader: true, Subagents: []domain.HeldSubagent{{ID: "k", Kind: "critic", State: domain.AgentWorking, Since: at(45)}}},
+					Behind: &domain.HeldRest{Agent: domain.HeldAgent{Kind: "robot", State: domain.AgentIdle, Failed: true, Since: at(44)}, Awaited: true},
 					Screen: &domain.HeldScreen{
 						Notice: domain.PaneNotice{Pane: 9, Kind: domain.NoticeAgent, Text: "robot", Agent: domain.AgentBlocked, Sure: true, Branch: "main", Path: "/src", Dialog: &domain.Dialog{Text: "Which way?", Rows: []domain.DialogRow{{Number: 1, Text: "Left"}}, Cursor: 1}, Conversation: "c1", Process: who.Process},
 						Was:    domain.AgentWorking, Since: at(52), Asked: at(53),

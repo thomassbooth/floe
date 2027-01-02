@@ -46,8 +46,8 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 
 	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 2 })
 	if got.State != domain.AgentWorking ||
-		got.Subagents[0].ID != "a1" || got.Subagents[0].Kind != "Explore" || got.Subagents[0].Description != "List text files" ||
-		got.Subagents[1].ID != "a2" || got.Subagents[1].Description != "Read the notes" {
+		got.Subagents[0].ID != "a1" || got.Subagents[0].Kind != "Explore" || got.Subagents[0].Description.ForUser() != "List text files" ||
+		got.Subagents[1].ID != "a2" || got.Subagents[1].Description.ForUser() != "Read the notes" {
 		t.Fatalf("agent = %+v", got)
 	}
 
@@ -166,13 +166,13 @@ func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 		t.Fatalf("asked to notify %d times", n)
 	}
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if a.Message != "Allow rm -rf build?" || a.Subagents[0].Message != "Allow rm -rf build?" || a.Subagents[0].State != domain.AgentBlocked {
+	if a.Message.ForUser() != "Allow rm -rf build?" || a.Subagents[0].Message.ForUser() != "Allow rm -rf build?" || a.Subagents[0].State != domain.AgentBlocked {
 		t.Fatalf("agent = %+v", a)
 	}
 
 	// Answered, it works on, and so does the window.
 	x.says(observed.Settled{})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked }); a.State != domain.AgentWorking || a.Message != "" {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked }); a.State != domain.AgentWorking || a.Message.ForUser() != "" {
 		t.Fatalf("agent = %+v", a)
 	}
 }
@@ -245,12 +245,14 @@ func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
 	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
 	a := h.agentIn(1, "c1")
 	a.says(observed.PromptTaken{}, overloaded)
-	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
+	if got := agentOf(t, viewer, 1, hasFailed); got.Message.ForUser() != "API overloaded" || !got.Unseen {
 		t.Fatalf("shown %+v", got)
 	}
 	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
 	a.says(observed.PromptTaken{})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && !a.Failed && a.Message == "" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool {
+		return a.State == domain.AgentWorking && !a.Failed && a.Message.ForUser() == ""
+	})
 
 	a.says(overloaded)
 	agentOf(t, viewer, 1, hasFailed)
@@ -294,14 +296,14 @@ func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
 	}
 	bg.says(observed.Asked{Kind: agent.Permission, Text: "Allow rm?"})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool {
-		return a.State == domain.AgentBlocked && !a.Failed && a.Message == "Allow rm?"
+		return a.State == domain.AgentBlocked && !a.Failed && a.Message.ForUser() == "Allow rm?"
 	})
 	bg.says(observed.NobodyWaits{}, observed.Ended{Reason: agent.Finished})
 	if got := viewer.stateAfter(h, 1, "a moment"); got != domain.AgentWorking {
 		t.Fatalf("its subagent's end may yet wake it, but it is %v", got)
 	}
 	h.clock.advance(wakeGrace)
-	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
+	if got := agentOf(t, viewer, 1, hasFailed); got.Message.ForUser() != "API overloaded" || !got.Unseen {
 		t.Fatalf("shown %+v", got)
 	}
 }
@@ -315,7 +317,7 @@ func TestASubagentsFailureIsItsOwn(t *testing.T) {
 	kid := a.starts("k", "worker", "", true)
 	kid.says(overloaded, observed.Ended{Reason: agent.Finished})
 	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 1 && a.Subagents[0].Finished() })
-	if task := got.Subagents[0]; !task.Failed || task.Message != "API overloaded" || got.State != domain.AgentWorking {
+	if task := got.Subagents[0]; !task.Failed || task.Message.ForUser() != "API overloaded" || got.State != domain.AgentWorking {
 		t.Fatalf("shown %+v", got)
 	}
 	a.says(observed.TurnEnded{How: agent.Completed})
@@ -337,7 +339,7 @@ func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
 
 	evs := viewer.eventsUntil(needsYou(1, domain.AgentBlocked))
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if got := subagentStates(a.Subagents); a.Message != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Subagents[1].Description != "Map it" {
+	if got := subagentStates(a.Subagents); a.Message.ForUser() != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Subagents[1].Description.ForUser() != "Map it" {
 		t.Fatalf("agent = %+v", a)
 	}
 	x.says(observed.Ended{Reason: agent.Stopped})

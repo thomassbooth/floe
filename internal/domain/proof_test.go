@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func proofText(j Job) string {
@@ -17,7 +19,7 @@ func proofText(j Job) string {
 func TestAProofSaysHowMuchOfAJobFloeSawItself(t *testing.T) {
 	at := time.Date(2026, 1, 2, 15, 4, 0, 0, time.UTC)
 	job := Job{
-		Name: "csv export", Leader: Party{Pane: 1, Name: "lead"},
+		Name: "csv export", Leader: Party{Pane: 1, Name: heard.Outside("lead")},
 		Criteria: []Criterion{
 			{CriterionSpec: CriterionSpec{Name: "endpoint", Says: "GET /export returns the report as CSV", Check: "go test ./api/... -run Export", Before: BeforeFails}, State: CheckOver, Trial: ranFor(2*time.Second, 1), Run: ranFor(time.Second, 0)},
 			{CriterionSpec: CriterionSpec{Name: "tests", Check: "make test", Before: BeforePasses}, State: CheckOver, Trial: ranFor(2*time.Second, 0), Run: ranFor(time.Second, 0)},
@@ -119,7 +121,7 @@ func TestATaskIsShownOnlyByWhatFloeSaw(t *testing.T) {
 
 func TestTakingOutAReviewDoesNotTakeItsFindingOutOfTheProof(t *testing.T) {
 	js, api := found(t)
-	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "It is right as it is", js.tick()); err != nil {
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("It is right as it is"), js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := js.Give(Task{Name: "api", Prompt: "build it", Agent: api.Agent}, lead, nil, js.tick()); err != nil {

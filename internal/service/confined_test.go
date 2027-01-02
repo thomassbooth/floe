@@ -289,7 +289,7 @@ func TestWhatASandboxSaysIsOfItsOwnWindow(t *testing.T) {
 	for _, w := range user.must(domain.ListWindows{}).Windows {
 		switch w.Pane {
 		case first.pane:
-			if w.Agent.Kind != "claude" || w.Agent.State != domain.AgentWorking || w.Agent.About != "fixing a test" || w.Agent.Since.After(h.clock.Now()) {
+			if w.Agent.Kind != "claude" || w.Agent.State != domain.AgentWorking || w.Agent.About.ForUser() != "fixing a test" || w.Agent.Since.After(h.clock.Now()) {
 				t.Errorf("its window shows %+v", w.Agent)
 			}
 		case guest.pane:
@@ -318,7 +318,7 @@ func TestPermissionsAreNotForASandboxToGive(t *testing.T) {
 	eventually(t, func() bool {
 		for _, w := range user.must(domain.ListWindows{}).Windows {
 			if w.Pane == first.pane {
-				q = w.Agent.Question
+				q = w.Agent.Question.ForUser()
 			}
 		}
 		return q != nil
@@ -713,7 +713,7 @@ func TestASandboxCannotSpeakForAnAgentOutside(t *testing.T) {
 	h.clock.advance(time.Second)
 	first.allowed(gate.Observe{Agent: "claude", Events: []gate.Event{{What: gate.Ended, How: "finished", Conversation: "theirs"}}})
 	h.look(func(s *Service) {
-		if w, _ := s.server.WindowOfPane(outside); w.Agent.State != domain.AgentBlocked || w.Agent.Message != "Which secret?" {
+		if w, _ := s.server.WindowOfPane(outside); w.Agent.State != domain.AgentBlocked || w.Agent.Message.ForUser() != "Which secret?" {
 			t.Errorf("the agent outside is %v: %q", w.Agent.State, w.Agent.Message)
 		}
 	})

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // jobService carries out what domain.Jobs decide. It tells them how their agents get on,
@@ -32,7 +33,7 @@ type jobService struct {
 	// returned is persistenceService's.
 	returned func(domain.PaneID) domain.Return
 	// sandbox is the one that what the agent in a pane says may come from, or 0.
-	sandbox func(domain.PaneID) domain.PaneID
+	sandbox func(domain.PaneID) heard.Sandbox
 
 	jobs domain.Jobs
 	// failed is the last turn of the agent in each pane that counted as failed.
@@ -120,7 +121,11 @@ func (s *jobService) begin(saved []domain.Job, take func() []domain.Party) {
 }
 
 func partyOf(w domain.WindowInfo) domain.Party {
-	return domain.Party{Pane: w.Pane, Name: cmp.Or(w.Label, w.Agent.Kind, w.Target()), Session: w.SessionName, Window: w.Window}
+	name := w.Label
+	if !name.Any() {
+		name = heard.Outside(cmp.Or(w.Agent.Kind, w.Target()))
+	}
+	return domain.Party{Pane: w.Pane, Name: name, Session: w.SessionName, Window: w.Window}
 }
 
 // giver is the agent in a pane that a command came from, or else the user.
@@ -181,9 +186,8 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 	case domain.EndTask:
 		delete(s.rested, c.From)
 		delete(s.gone, c.From)
-		t, err := s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now())
+		t, err := s.jobs.Finish(c.From, c.Name, c.State, heard.From(s.sandbox(c.From), c.Report), s.now())
 		if err == nil {
-			s.jobs.From(t.ID, s.sandbox(c.From))
 			s.questions.end(c.From, t.ID)
 		}
 		return one(t, err)
@@ -240,10 +244,7 @@ func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 	}
 	// Its folder is where a check that it takes over from an older one is to run. From a
 	// sandbox it could be that of a job outside, whose worktree git would then look into.
-	dir := w.Agent.Path
-	if s.jobs.SandboxOf(c.From) != 0 {
-		dir = ""
-	}
+	dir := w.Agent.Path.Or(heard.Nowhere, "")
 	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: dir}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)
@@ -362,7 +363,7 @@ func (s *jobService) forget(pane domain.PaneID) {
 // answered keeps, with the job, that an agent answered what the agent of one of its tasks
 // asked, in place of the user. Only floe agent answer tells floe of an answer: what an
 // agent types into another's window is not known to be one.
-func (s *jobService) answered(c domain.AnswerAgent, q *domain.Question) {
+func (s *jobService) answered(c domain.AnswerAgent, q heard.Heard[*domain.Question]) {
 	by, ok := s.server.WindowOfPane(c.From)
 	if !ok {
 		return
@@ -435,7 +436,7 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 		jobs[i].MarkQueued(s.checks.waits) // on criteria of its own
 		for k := range jobs[i].Criteria {
 			c := &jobs[i].Criteria[k]
-			c.Failure.Output = endOf(c.Failure.Output)
+			c.Failure.Output = c.Failure.Output.Trimmed(endOf)
 		}
 		jobs[i].Decisions = slices.Clone(jobs[i].Decisions)
 		for k, d := range jobs[i].Decisions {
@@ -443,8 +444,8 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 		}
 		for k := range jobs[i].Tasks {
 			t := &jobs[i].Tasks[k]
-			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
-			t.Failure.Output = endOf(t.Failure.Output)
+			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", t.Report.Trimmed(cutShort)
+			t.Failure.Output = t.Failure.Output.Trimmed(endOf)
 			t.Round.Paths, t.Round.Finding.Command = nil, cutShort(t.Round.Finding.Command)
 			t.Reviews.Findings = slices.Clone(t.Reviews.Findings)
 			for f := range t.Reviews.Findings {
@@ -591,16 +592,12 @@ func (s *jobService) absentSince(w domain.WindowInfo) time.Time {
 func (s *jobService) turnOf(w domain.WindowInfo) domain.TurnView {
 	a, now := w.Agent, s.agents.turn(w.Pane)
 	failed, known := s.failed[w.Pane]
-	why := a.Message
-	if s.sandbox(w.Pane) != 0 {
-		why = "floe does not pass on why, as it runs in a sandbox" // it could be anything, and others are typed it
-	}
 	v := domain.TurnView{
 		// Not by when it began, as the turn that floe asked for can be over by the time it
 		// is heard of.
 		Heeds:  now.id != s.driver.turnBefore(w.Pane),
 		Failed: a.Failed, Interrupted: s.agents.interrupted(w.Pane),
-		Failure: domain.TurnFailure{Why: why, Kind: a.Failure, Resets: a.Resets, At: a.Since, Counted: now.id == failed.id},
+		Failure: domain.TurnFailure{Why: a.Message, Kind: a.Failure, Resets: a.Resets, At: a.Since, Counted: now.id == failed.id},
 	}
 	switch {
 	case !failed.sameAgent(now):

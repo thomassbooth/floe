@@ -374,7 +374,7 @@ type criterionJSON struct {
 func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 	out := jobJSON{
 		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
-		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
+		Leader: j.Leader.Name.ForUser(), LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
 	}
 	if j.Paused() {
 		out.Paused, out.PausedSince = j.Why, &j.Since
@@ -446,7 +446,7 @@ func printJobs(w io.Writer, jobs []domain.Job, now time.Time) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "JOB\tLEADER\tTARGET\tDONE\tSTATUS\tGOAL")
 	for _, j := range jobs {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d of %d\t%s\t%s\n", j.Title(), orDash(j.Leader.Name), orDash(j.Leader.Target()),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d of %d\t%s\t%s\n", j.Title(), orDash(j.Leader.Name.ForUser()), orDash(j.Leader.Target()),
 			j.Done(), len(j.Tasks), jobStatus(j, now), orDash(strings.Join(strings.Fields(j.Goal), " ")))
 	}
 	return tw.Flush()
@@ -517,7 +517,7 @@ func (a *App) showJob(args []string) error {
 
 func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), jobStatus(j, now), j.Done(), len(j.Tasks))
-	leader := orDash(j.Leader.Name)
+	leader := orDash(j.Leader.Name.ForUser())
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"
 	}
@@ -538,11 +538,11 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 			fmt.Fprint(w, failureText(c.Failure))
 			continue
 		}
-		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
+		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output.ForUser(), "(nothing)"))
 	}
 	for _, t := range j.Tasks {
 		if t.State == domain.TaskStopped {
-			fmt.Fprintf(w, "\nWhy %q stopped:\n%s\n", t.Name, t.Report)
+			fmt.Fprintf(w, "\nWhy %q stopped:\n%s\n", t.Name, t.Report.ForUser())
 		}
 	}
 	if len(j.Tasks) == 0 {
@@ -556,7 +556,7 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 // receipt is longer, and what floe job show prints.
 func printHeld(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), jobStatus(j, now), j.Done(), len(j.Tasks))
-	leader := orDash(j.Leader.Name)
+	leader := orDash(j.Leader.Name.ForUser())
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"
 	}
@@ -625,7 +625,7 @@ func printCriteria(w io.Writer, j domain.Job) {
 			fmt.Fprint(w, failureText(c.Failure))
 			continue
 		}
-		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
+		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output.ForUser(), "(nothing)"))
 	}
 }
 
@@ -664,8 +664,8 @@ func jobOutcome(w io.Writer, j domain.Job) error {
 		switch {
 		case err != nil && first == nil:
 			first = err
-		case t.Report != "":
-			fmt.Fprintf(w, "%s: %s\n%s\n\n", t.Name, t.State, t.Report)
+		case t.Report.Any():
+			fmt.Fprintf(w, "%s: %s\n%s\n\n", t.Name, t.State, t.Report.ForUser())
 		}
 	}
 	if j.Paused() && !j.Over() {

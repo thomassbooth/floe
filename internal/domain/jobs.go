@@ -146,6 +146,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 		t.Heard = t.Heard || o.job.Leader.IsUser()
 	}
 	for _, j := range js.jobs {
+		j.parties(func(p *Party) { p.Name = p.Name.AfterRestart() })
 		j.Recovering, j.LeaderCut = true, j.Leader.Pane != 0 && j.active()
 	}
 	return reviewers
@@ -268,7 +269,7 @@ func heldElsewhere(t, old Task) error {
 		where = fmt.Sprintf("its worktree %s, in %s", old.Worktree, old.Dir)
 	}
 	return fmt.Errorf("a finding counted against the task %q, and no reviewer has passed it since, so no agent can have it done outside %s, and floe does not know that the agent in %s works there: give it to an agent there, such as its own. Or ask the user to give it, in a window without an agent, which makes it a task of their own and leaves this one as it is",
-		old.Name, where, t.Agent.Name)
+		old.Name, where, t.Agent.known())
 }
 
 // hold has a task that is given by hand be held to what limits the worktree that its
@@ -292,7 +293,7 @@ func (js *Jobs) hold(t *Task, giver Party) error {
 		why = "it may change only what its touches name"
 	}
 	return fmt.Errorf("the task %q cannot go to the agent in %s: %s, and floe can tell what a task changed only in a git worktree of its own, and knows of none that this agent works in. Add the task to the job's file with worktree: BRANCH and apply that, or give it to an agent whose task has a worktree",
-		t.Name, t.Agent.Name, why)
+		t.Name, t.Agent.known(), why)
 }
 
 // settle puts a task that is given by hand in the worktree which its agent works in, if
@@ -401,7 +402,7 @@ func leadsAlready(j *Job) error {
 		which, add = fmt.Sprintf("the job that its task %q is part of", j.Tasks[len(j.Tasks)-1].Name), "to it with floe task give"
 	}
 	return fmt.Errorf("an agent leads one job at a time, and the one in %s still leads %s: add what serves the same goal %s. For another goal have floe open a new leader, with leader: COMMAND in the job file and without --lead, or wait until this job is done",
-		j.Leader.Name, which, add)
+		j.Leader.known(), which, add)
 }
 
 // open finds a giver's task of that name that is not done.

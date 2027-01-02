@@ -127,7 +127,7 @@ func printWindow(w domain.WindowInfo, asJSON bool) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(windowJSON{
-		Target: w.Target(), Session: w.SessionName, Window: int(w.Window), Pane: int(w.Pane), Page: int(w.Page), Name: w.Label,
+		Target: w.Target(), Session: w.SessionName, Window: int(w.Window), Pane: int(w.Pane), Page: int(w.Page), Name: w.Label.ForUser(),
 	})
 }
 

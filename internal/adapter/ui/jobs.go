@@ -108,7 +108,7 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 			}
 			key--
 			lead = key
-			agents[lead] = placedAgent{window: domain.WindowView{Title: j.Leader.Name, Minimized: true}, session: agents[j.Tasks[i].Agent.Pane].session}
+			agents[lead] = placedAgent{window: domain.WindowView{Title: j.Leader.Name.ForUser(), Minimized: true}, session: agents[j.Tasks[i].Agent.Pane].session}
 			order = append(order, lead)
 		}
 		old, ok := jobOf[lead]
@@ -149,7 +149,7 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 		if _, here := agents[pane]; !here {
 			key--
 			pane = key
-			agents[pane] = placedAgent{window: domain.WindowView{Title: t.Agent.Name}}
+			agents[pane] = placedAgent{window: domain.WindowView{Title: t.Agent.Name.ForUser()}}
 		}
 		taskOf[pane] = t.Task
 		if pane < 0 || t.lead < 0 {

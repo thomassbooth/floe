@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // gated is export with all that only the user may change, each task in a worktree of
@@ -148,7 +150,7 @@ func TestATaskGivenByHandInAJobWithFrozenPathsIsHeldToThemOrRefused(t *testing.T
 	// An agent without a worktree of its own in the job would be held to nothing.
 	js.refused(`the task "fix" cannot go to the agent in css: its job has frozen paths, and floe can tell what a task changed only in a git worktree of its own, and knows of none that this agent works in. Add the task to the job's file with worktree: BRANCH`,
 		Task{Name: "fix", Prompt: "mend it", Agent: css, Dir: "/elsewhere"}, lead, "")
-	if len(js.named("api").Report) == 0 || len(js.List()) != 1 || len(js.List()[0].Tasks) != 2 {
+	if len(js.named("api").Report.ForUser()) == 0 || len(js.List()) != 1 || len(js.List()[0].Tasks) != 2 {
 		t.Fatalf("it left something behind: %+v", js.List())
 	}
 	// The agent of a task goes on in that task's worktree, and is held to all that it was.
@@ -244,7 +246,7 @@ func TestATaskUnderAnotherNameIsChargedWithWhatWasChangedInItsWorktree(t *testin
 	}
 	// It changed nothing, but the test that api weakened is still as api left it.
 	js.Scoped(TreeResult{ID: r.ID, Branch: onAPI, FirstPaths: []string{"api/handler.go", "e2e/export_test.go"}}, js.tick())
-	if got := js.named("api2"); got.State != TaskWorking || got.Failure.Output != "e2e/export_test.go (frozen: it has to be as in the commit c0ffee, which the work in this worktree began from)" {
+	if got := js.named("api2"); got.State != TaskWorking || got.Failure.Output.ForUser() != "e2e/export_test.go (frozen: it has to be as in the commit c0ffee, which the work in this worktree began from)" {
 		t.Fatalf("got %+v", got)
 	}
 	if text := js.Setback(js.named("api2")); !strings.Contains(text, "Put what is frozen back as it was in the commit c0ffee, whoever changed it, and the rest as it was in the commit that your task began from, and remove those that are new") {
@@ -330,7 +332,7 @@ func TestASecondTaskInAWorktreeIsNotHeldToItsTouchesForTheFirstOnesWork(t *testi
 		return js.named("docs")
 	}
 	// Outside its touches it is still held to what it changes itself.
-	if got := said([]string{"Makefile", "docs/a.md"}, []string{"Makefile", "api/handler.go", "docs/a.md"}); got.Failure.Output != "Makefile (not in its touches)" {
+	if got := said([]string{"Makefile", "docs/a.md"}, []string{"Makefile", "api/handler.go", "docs/a.md"}); got.Failure.Output.ForUser() != "Makefile (not in its touches)" {
 		t.Fatalf("got %+v", got)
 	}
 	if got := said([]string{"docs/a.md"}, []string{"api/handler.go", "docs/a.md"}); got.State != TaskDone {
@@ -399,7 +401,7 @@ func TestWhatIsFrozenStillHoldsWhereADroppedTaskWorked(t *testing.T) {
 	}
 	// floe keeps the folder of the worktree, and finds an agent that works there by that.
 	for name, giver := range map[string]Party{"aside": css, "mine": {}, "again": lead} {
-		got, err := js.Give(Task{Name: name, Prompt: "more", Agent: Party{Pane: 20, Name: "other"}, Dir: api.Dir}, giver, nil, js.tick())
+		got, err := js.Give(Task{Name: name, Prompt: "more", Agent: Party{Pane: 20, Name: heard.Outside("other")}, Dir: api.Dir}, giver, nil, js.tick())
 		if err != nil || got.Worktree != "csv-api" || got.First != "c0ffee" || !got.Unbased() || !slices.Equal(js.Scope(got).Frozen, []string{"e2e/**"}) {
 			t.Fatalf("%s: %+v, %v", name, got, err)
 		}

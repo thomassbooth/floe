@@ -121,7 +121,7 @@ func inSession(window string, windows []domain.WindowInfo, of func(domain.Window
 	}
 	var out []domain.WindowInfo
 	for _, w := range windows {
-		if of(w) && w.Label == window {
+		if of(w) && w.Label.ForUser() == window {
 			out = append(out, w)
 		}
 	}

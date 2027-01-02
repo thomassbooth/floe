@@ -9,6 +9,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -25,8 +26,10 @@ const (
 // agentShow is what is needed to show the agents in one pane, besides what the
 // lifecycle knows of them.
 type agentShow struct {
-	pane    domain.PaneID
-	window  string
+	pane   domain.PaneID
+	window string
+	// from is the sandbox that what the agent says may come from.
+	from    func() heard.Sandbox
 	life    *lifecycle.Lifecycle
 	screens *reconcileService
 	// seen is what the screen last showed.
@@ -62,8 +65,8 @@ type shownSubagent struct {
 	domain.Subagent
 }
 
-func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
-	return &agentShow{pane: pane, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), requests: make(map[requestKey]*heldRequest)}
+func newAgentShow(pane domain.PaneID, from func() heard.Sandbox, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
+	return &agentShow{pane: pane, from: from, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), requests: make(map[requestKey]*heldRequest)}
 }
 
 func (s *agentShow) sighted(n domain.PaneNotice) {
@@ -118,11 +121,12 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 	if !asks && !failed && s.screens.quiet(s.pane, lead) {
 		state, message = domain.AgentQuiet, ""
 	}
+	from := s.from()
 	return domain.Agent{
 		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state,
-		Failed: failed, Failure: failureKinds[why.Kind], Resets: why.Resets, Message: message,
-		Branch: s.seen.branch, Dir: s.seen.dir, Path: s.seen.path,
-		Prompt: s.life.Prompt(lead), Subagents: s.listed(now), Question: question,
+		Failed: failed, Failure: failureKinds[why.Kind], Resets: why.Resets, Message: heard.From(from, message),
+		Branch: heard.From(from, s.seen.branch), Dir: heard.From(from, s.seen.dir), Path: heard.From(from, s.seen.path),
+		Prompt: heard.From(from, s.life.Prompt(lead)), Subagents: s.listed(now), Question: heard.From(from, question),
 	}, afresh
 }
 
@@ -212,7 +216,7 @@ func (s *agentShow) followSubagents(now time.Time) {
 		if state != t.State {
 			t.State, t.Since = state, now
 		}
-		t.Failed, t.Message = failed, message
+		t.Failed, t.Message = failed, heard.From(s.from(), message)
 	}
 	more := len(s.subagents) - len(running) - maxLingering
 	s.subagents = slices.DeleteFunc(s.subagents, func(t shownSubagent) bool {
@@ -228,7 +232,7 @@ func (s *agentShow) followSubagents(now time.Time) {
 // it began, and returns what it does.
 func (s *agentShow) describe(t *shownSubagent, a agent.Agent) (domain.AgentState, string) {
 	about := s.life.Details(t.id)
-	t.ID, t.Kind, t.Description = s.life.ChildID(t.id), cmp.Or(about.Kind, a.Name), about.About
+	t.ID, t.Kind, t.Description = s.life.ChildID(t.id), cmp.Or(about.Kind, a.Name), heard.From(s.from(), about.About)
 	switch a.Status() {
 	case agent.StatusNeedsPermission, agent.StatusNeedsInput, agent.StatusNeedsSomeone:
 		return domain.AgentBlocked, a.Execution.Requests[0].Text

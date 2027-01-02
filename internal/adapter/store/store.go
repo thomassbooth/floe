@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // version is bumped when older code could not read the format.
@@ -65,7 +66,9 @@ type (
 		Minimized bool   `json:"minimized,omitempty"`
 		Pinned    bool   `json:"pinned,omitempty"`
 		Name      string `json:"name,omitempty"`
-		Dir       string `json:"dir,omitempty"`
+		// Sandbox is the one that gave the name, or 0.
+		Sandbox int    `json:"name_sandbox,omitempty"`
+		Dir     string `json:"dir,omitempty"`
 
 		Conversation fileConversation `json:"conversation,omitzero"`
 		Leader       filePlace        `json:"leader,omitzero"`
@@ -119,6 +122,7 @@ func DecodeSessions(raw []byte) ([]domain.SavedSession, error) {
 				Minimized:   w.Minimized,
 				Pinned:      w.Pinned,
 				Name:        w.Name,
+				NameFrom:    heard.Sandbox(w.Sandbox),
 				Dir:         w.Dir,
 
 				Conversation: domain.Conversation(w.Conversation),
@@ -169,6 +173,7 @@ func toFileData(sessions []domain.SavedSession) fileData {
 				Minimized:   w.Minimized,
 				Pinned:      w.Pinned,
 				Name:        w.Name,
+				Sandbox:     int(w.NameFrom),
 				Dir:         w.Dir,
 
 				Conversation: fileConversation(w.Conversation),

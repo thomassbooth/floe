@@ -366,11 +366,15 @@ func (j *Job) tell(told Job) {
 
 // rename has its parties called what call says their windows are called now.
 func (j *Job) rename(call func(PaneID) (Party, bool)) {
-	rename := func(p *Party) {
+	j.parties(func(p *Party) {
 		if now, ok := call(p.Pane); ok && p.Pane != 0 {
 			*p = now
 		}
-	}
+	})
+}
+
+// parties has rename change each party of the job.
+func (j *Job) parties(rename func(*Party)) {
 	for i := range j.Tasks {
 		rename(&j.Tasks[i].Agent)
 		rename(&j.Tasks[i].Round.Reviewer)

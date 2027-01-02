@@ -74,6 +74,14 @@ func SameQuestion(a, b heard.Heard[*Question]) bool {
 	return from == of && p.Same(q)
 }
 
+// AskedAs is the ID and the kind of a question that was heard, which are floe's own, or "" for none.
+func AskedAs(h heard.Heard[*Question]) (id string, kind QuestionKind) {
+	if q, _ := h.ForFile(); q != nil {
+		return q.ID, q.Kind
+	}
+	return "", ""
+}
+
 // Clean is the question without anything that a terminal could act on.
 func (q *Question) Clean() *Question {
 	if q == nil {

@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/thomassbooth/floe/internal/heard"
 )
@@ -133,6 +134,10 @@ func (s *Session) save() SavedSession {
 // RestoreSession brings back a saved session with a new pane, titled title,
 // per window. The caller still has to start the panes.
 func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, error) {
+	saved.Windows = slices.Clone(saved.Windows)
+	for i := range saved.Windows {
+		saved.Windows[i].NameFrom = saved.Windows[i].NameFrom.AfterRestart()
+	}
 	return s.restoreSession(saved, title, func(SavedWindow) PaneID { return s.NewPaneID() })
 }
 
@@ -151,7 +156,7 @@ func (s *Server) restoreSession(saved SavedSession, title string, pane func(Save
 		sess.lastWindow = sw.ID - 1
 		w := sess.add(title, pane(sw), max(sw.Page, 1), fit(sw.Frame, sess.area))
 		sess.windows[w.ID].Pinned = sw.Pinned
-		sess.windows[w.ID].Name = sw.Name
+		sess.windows[w.ID].Name, sess.windows[w.ID].NameFrom = sw.Name, sw.NameFrom
 		if savedAs(sw.Spot, sw.Frame, sess.area) {
 			sess.spots[w.ID] = sw.Spot
 		}

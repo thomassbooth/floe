@@ -398,9 +398,9 @@ func (m Model) taskEntry(t taskAt, selected bool, width int, more bool) []listRo
 			base.Render(strings.Repeat(" ", gap)) + below.Render(agent) + base.Render(" "), selected: selected},
 		{text: below.Render("   " + ansi.Truncate(m.taskProgress(t), room, "…")), selected: selected},
 	}
-	if says := oneLine(t.Report); more && says != "" {
+	if says := oneLine(t.Report.ForUser()); more && says != "" {
 		rows = append(rows, listRow{text: below.Render("   " + ansi.Truncate(says, room, "…")), selected: selected})
-	} else if asks := oneLine(t.agent.Agent.Message); more && t.asks() && asks != "" {
+	} else if asks := oneLine(t.agent.Agent.Message.ForUser()); more && t.asks() && asks != "" {
 		style := below
 		if t.asksUser() {
 			style = base.Foreground(th.Warn)
@@ -414,7 +414,7 @@ func (t taskAt) agentName() string {
 	if t.has {
 		return agentListName(t.agent)
 	}
-	return t.Agent.Name
+	return t.Agent.Name.ForUser()
 }
 
 // after names the tasks that one waits for, such as "api, css and docs".
@@ -496,14 +496,14 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 		s = m.saying(t.agent.Agent, ground, inner)
 	case t.State == domain.TaskStuck:
 		head = name + " is stuck"
-		add(ground.Bold(true), t.Report)
+		add(ground.Bold(true), t.Report.ForUser())
 	case t.State == domain.TaskStopped:
 		head = name + " stopped, and may not be done"
-		add(ground, t.Report)
-		add(ground, t.Failure.Output)
+		add(ground, t.Report.ForUser())
+		add(ground, t.Failure.Output.ForUser())
 	case t.State == domain.TaskDone:
 		head = name + " is done"
-		add(ground, t.Report)
+		add(ground, t.Report.ForUser())
 		if review := t.ReviewText(); t.Unreviewed() {
 			add(ground.Foreground(th.Warn), "Its review: "+review)
 		} else if review != "" {
@@ -520,20 +520,20 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 		}
 	case t.Retrying() && t.job.Paused():
 		head = name + " is retrying once resumed"
-		add(ground, "Its turn failed: "+t.TurnFailure)
+		add(ground, "Its turn failed: "+t.TurnFailure.ForUser())
 	case t.Retrying():
 		head = name + " is " + retryingIn(t.RetryAt, m.now().Add(t.on.clockAhead))
-		add(ground, "Its turn failed: "+t.TurnFailure)
+		add(ground, "Its turn failed: "+t.TurnFailure.ForUser())
 		add(quiet, "floe asks it to go on then. Type to it to have it go on now.")
 	case t.State == domain.TaskChecking:
 		head = name + " is done if its check passes"
-		add(ground, t.Report)
+		add(ground, t.Report.ForUser())
 	case t.State == domain.TaskReviewing:
 		head = name + " is done if its review finds nothing"
 		if reviewer := t.Round.Reviewer; reviewer.Pane != 0 {
-			add(quiet, "Reviewed by "+reviewer.Name+", in a checkout of its own.")
+			add(quiet, "Reviewed by "+reviewer.Name.ForUser()+", in a checkout of its own.")
 		}
-		add(ground, t.Report)
+		add(ground, t.Report.ForUser())
 	default:
 		head = name + " is at work"
 		if t.agent.Agent.State == domain.AgentQuiet {
@@ -544,7 +544,7 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	if t.job.FailedCheck() {
 		for _, c := range t.job.Failed() {
 			add(ground.Foreground(th.Error), "T"+c.Called()[1:]+" of "+t.job.Title()+" failed, "+c.Failure.How+": "+oneLine(c.Check))
-			add(ground, c.Failure.Output)
+			add(ground, c.Failure.Output.ForUser())
 		}
 	}
 	if t.job.Paused() {
@@ -565,7 +565,7 @@ func (o *jobList) detail(m Model, t taskAt, width, height int) agentPreview {
 	if cost := t.job.Cost(m.now().Add(t.on.clockAhead)); cost.Counted() {
 		rest = append(rest, "The job "+cost.String()+".")
 	}
-	if lead := t.job.Leader.Name; !t.job.Leader.IsUser() {
+	if lead := t.job.Leader.Name.ForUser(); !t.job.Leader.IsUser() {
 		says := lead + " gave this task"
 		if t.job.Name != "" {
 			says = lead + " leads this job"

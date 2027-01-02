@@ -6,16 +6,17 @@ import (
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // targetWindows has a session "a:b" whose name holds a colon and a window
 // named "2", to test ambiguous targets.
 var targetWindows = []domain.WindowInfo{
-	{Session: 1, SessionName: "main", Window: 1, Pane: 1, Label: "sh"},
-	{Session: 1, SessionName: "main", Window: 2, Pane: 2, Label: "logs"},
-	{Session: 1, SessionName: "main", Window: 3, Pane: 3, Label: "sh"},
-	{Session: 2, SessionName: "a:b", Window: 1, Pane: 4, Label: "x:y"},
-	{Session: 2, SessionName: "a:b", Window: 7, Pane: 5, Label: "2"},
+	{Session: 1, SessionName: "main", Window: 1, Pane: 1, Label: heard.Outside("sh")},
+	{Session: 1, SessionName: "main", Window: 2, Pane: 2, Label: heard.Outside("logs")},
+	{Session: 1, SessionName: "main", Window: 3, Pane: 3, Label: heard.Outside("sh")},
+	{Session: 2, SessionName: "a:b", Window: 1, Pane: 4, Label: heard.Outside("x:y")},
+	{Session: 2, SessionName: "a:b", Window: 7, Pane: 5, Label: heard.Outside("2")},
 }
 
 func TestATargetWithoutItsSessionIsNotGuessedAt(t *testing.T) {

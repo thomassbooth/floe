@@ -41,7 +41,7 @@ func (c *testClient) agentUntil(pane domain.PaneID, ok func(domain.Agent) bool) 
 	return last
 }
 
-func asksLeader(a domain.Agent) bool { return a.AsksLeader && a.Question != nil }
+func asksLeader(a domain.Agent) bool { return a.AsksLeader && a.Question.Any() }
 func asksUser(a domain.Agent) bool   { return a.AsksUser() }
 
 // atWork is a helper in pane 2 at work on a task that the agent in pane 1 gave, which rests.
@@ -118,8 +118,8 @@ func TestOnlyWhatIsSurelyNoPermissionIsForAnAgent(t *testing.T) {
 				t.Error("it is for the leader")
 			}
 			c.statusIs("needs you")
-			if a.Question != nil {
-				r := result(t, c.c.Request(domain.AnswerAgent{Pane: 2, Question: a.Question.ID, Answers: []domain.Answer{{Picks: []int{1}}}, From: 1}))
+			if a.Question.Any() {
+				r := result(t, c.c.Request(domain.AnswerAgent{Pane: 2, Question: a.Question.ForUser().ID, Answers: []domain.Answer{{Picks: []int{1}}}, From: 1}))
 				if !errors.Is(r.Err, domain.ErrOnlyUser) {
 					t.Errorf("an agent may answer: %v", r.Err)
 				}
@@ -309,25 +309,25 @@ func TestWhatALeaderAnswersForTheUserIsKeptWithTheJob(t *testing.T) {
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
 	q := c.agentUntil(2, asksLeader).Question
 	// One that is refused is no answer.
-	if r := result(t, c.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ID, Answers: []domain.Answer{{Picks: []int{9}}}, From: 1})); r.Err == nil {
+	if r := result(t, c.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ForUser().ID, Answers: []domain.Answer{{Picks: []int{9}}}, From: 1})); r.Err == nil {
 		t.Fatal("there is no ninth option")
 	}
-	answerAs(t, h, c, 1, q, 2)
+	answerAs(t, h, c, 1, q.ForUser(), 2)
 	jobs := c.must(domain.ListJobs{}).Jobs
 	if len(jobs) != 1 || len(jobs[0].Answers) != 1 {
 		t.Fatalf("got %+v", jobs)
 	}
 	a := jobs[0].Answers[0]
 	want := domain.AnsweredItem{Text: "Which format?", Options: []string{"1. CSV", "2. JSON"}, Answer: "2. JSON"}
-	if a.Task != "api" || a.Asker != jobs[0].Tasks[0].Agent.Name || a.By != jobs[0].Leader.Name || a.At.IsZero() || len(a.Items) != 1 || !reflect.DeepEqual(a.Items[0], want) {
+	if a.Task != "api" || a.Asker != jobs[0].Tasks[0].Agent.Name.ForUser() || a.By != jobs[0].Leader.Name.ForUser() || a.At.IsZero() || len(a.Items) != 1 || !reflect.DeepEqual(a.Items[0], want) {
 		t.Errorf("got %+v", a)
 	}
 
 	// What the user answers is in nobody's place.
 	h.agents[2].says(observed.Settled{Request: "r1"})
 	h.asks(2, "r2", agent.Input, pickOne("Which header?"))
-	next := c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil && a.Question.ID != q.ID }).Question
-	answerAs(t, h, c, 0, next, 1)
+	next := c.agentUntil(2, func(a domain.Agent) bool { return a.Question.Any() && a.Question.ForUser().ID != q.ForUser().ID }).Question
+	answerAs(t, h, c, 0, next.ForUser(), 1)
 	if jobs := c.must(domain.ListJobs{}).Jobs; len(jobs[0].Answers) != 1 {
 		t.Errorf("the user's own answer was kept: %+v", jobs[0].Answers)
 	}
@@ -337,8 +337,8 @@ func TestAnAnswerToAnAgentWithoutATaskIsKeptNowhere(t *testing.T) {
 	t.Parallel()
 	h, c := crew(t)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
-	q := c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil }).Question
-	answerAs(t, h, c, 1, q, 1)
+	q := c.agentUntil(2, func(a domain.Agent) bool { return a.Question.Any() }).Question
+	answerAs(t, h, c, 1, q.ForUser(), 1)
 	if jobs := c.must(domain.ListJobs{}).Jobs; len(jobs) != 0 {
 		t.Errorf("got %+v", jobs)
 	}
@@ -354,8 +354,8 @@ func TestAnAnswerToAnAgentWhoseTaskIsStuckIsKeptToo(t *testing.T) {
 	h.pass(c, time.Minute)
 	h.works(2)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
-	q := c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil }).Question
-	answerAs(t, h, c, 1, q, 1)
+	q := c.agentUntil(2, func(a domain.Agent) bool { return a.Question.Any() }).Question
+	answerAs(t, h, c, 1, q.ForUser(), 1)
 	jobs := c.must(domain.ListJobs{}).Jobs
 	if len(jobs) != 1 || len(jobs[0].Answers) != 1 || jobs[0].Answers[0].Task != "api" || jobs[0].Answers[0].Items[0].Answer != "1. CSV" {
 		t.Errorf("got %+v", jobs)

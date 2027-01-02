@@ -16,6 +16,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/queue"
 )
@@ -203,7 +204,7 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}, all io.
 	if how == "" {
 		return domain.CheckFailure{}, ran, code
 	}
-	return domain.CheckFailure{How: how, Output: end.String()}, ran, code
+	return domain.CheckFailure{How: how, Output: heard.Outside(end.String())}, ran, code
 }
 
 // exits reports whether a check that was ended exits in time.

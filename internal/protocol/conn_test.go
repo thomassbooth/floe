@@ -17,6 +17,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -133,17 +134,17 @@ func TestEveryCommandCrosses(t *testing.T) {
 
 func TestEveryEventCrosses(t *testing.T) {
 	agent := domain.Agent{
-		Kind: "claude", State: domain.AgentIdle, Message: "",
+		Kind: "claude", State: domain.AgentIdle, Message: heard.Outside(""),
 		Since: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Unseen: true,
-		Branch: "main", Dir: "notes", Path: "/src/notes", About: "Fixing the login",
+		Branch: heard.Outside("main"), Dir: heard.Outside("notes"), Path: heard.Outside("/src/notes"), About: heard.Outside("Fixing the login"),
 		Subagents: []domain.Subagent{{
-			ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?",
+			ID: "a1", Kind: "Explore", Description: heard.Outside("Look"), State: domain.AgentBlocked, Message: heard.Outside("May I?"),
 			Since: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
 		}},
-		Question: &domain.Question{ID: "q1", Kind: domain.QuestionChoice, Items: []domain.QuestionItem{{
+		Question: heard.Outside(&domain.Question{ID: "q1", Kind: domain.QuestionChoice, Items: []domain.QuestionItem{{
 			Header: "Library", Text: "Which one?", Multi: true, FreeText: true,
 			Options: []domain.QuestionOption{{Label: "A", Description: "The first"}},
-		}}},
+		}}}),
 	}
 	snap := domain.Snapshot{
 		Session: 1,
@@ -166,17 +167,17 @@ func TestEveryEventCrosses(t *testing.T) {
 		domain.ClipboardSet{Text: "copied"},
 		domain.CommandFailed{Command: domain.FocusWindow{ID: 9}},
 		domain.Detached{},
-		domain.JobsChanged{Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export any report", Leader: domain.Party{Pane: 3, Name: "export"}, Tasks: []domain.Task{
-			{ID: 3, Name: "api", Job: 2, Prompt: "add it", Agent: domain.Party{Pane: 7, Name: "server"}, State: domain.TaskStuck, Report: "which port?"},
+		domain.JobsChanged{Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export any report", Leader: domain.Party{Pane: 3, Name: heard.Outside("export")}, Tasks: []domain.Task{
+			{ID: 3, Name: "api", Job: 2, Prompt: "add it", Agent: domain.Party{Pane: 7, Name: heard.Outside("server")}, State: domain.TaskStuck, Report: heard.Outside("which port?")},
 		}}}},
-		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent, Leader: 2}}},
-		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: "build", Agent: agent}},
+		domain.AgentsChanged{Agents: []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: heard.Outside("build"), Agent: agent, Leader: 2}}},
+		domain.AgentNeedsYou{Agent: domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 7, Label: heard.Outside("build"), Agent: agent}},
 		domain.AgentStep{
 			What: domain.StepAsked, At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), SessionName: "main", Window: 1, Pane: 7,
 			Kind: "claude", Agent: "agent-2", Parent: "agent-1", Subagent: "a1", Turn: "1.2", Call: "t1", Request: "r1", Tool: "Bash",
 			Asks: "permission", How: "unknown", Text: "May I?",
 		},
-		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: "Two\nlines.", Unsure: true},
+		domain.PromptFollowed{Pane: 7, Started: true, Over: true, Agent: agent, Said: heard.Outside("Two\nlines."), Unsure: true},
 		domain.CameBack{},
 		domain.PassAnswer{ID: "a1", Conversation: "c1", Child: "k1", Request: "r1", Answers: []domain.Answer{{Picks: []int{2}}, {Text: "other"}}},
 	}
@@ -290,7 +291,7 @@ func TestCommandRequestsAndRepliesCross(t *testing.T) {
 	}
 
 	listed := CommandReply{ID: 9, Result: domain.Result{
-		Windows:  []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 2, Pane: 3, Label: "zsh"}},
+		Windows:  []domain.WindowInfo{{Session: 1, SessionName: "main", Window: 2, Pane: 3, Label: heard.Outside("zsh")}},
 		Sessions: []domain.SessionInfo{{ID: 1, Name: "main", Windows: 2, Clients: 1}},
 	}}
 	if got := roundTrip(t, listed); !reflect.DeepEqual(got, listed) {

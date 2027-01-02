@@ -243,7 +243,7 @@ func try(cmd *domain.ApplyJob, plan domain.JobPlan, dir string, checks func() Ch
 			return errInterrupted
 		}
 		for _, end := range runner.TakeEnded() {
-			end.Failure.Output = domain.CleanOutput(end.Failure.Output)
+			end.Failure.Output = end.Failure.Output.Trimmed(domain.CleanOutput)
 			cmd.Trials[name] = domain.Trial{Ran: end.Ran, Failure: end.Failure, Run: end.Run}
 		}
 	}

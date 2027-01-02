@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 var (
@@ -127,7 +128,7 @@ func (s *Service) describeAgent(c domain.DescribeAgent) error {
 	if w, _ := sess.WindowForPane(c.Pane); !w.Agent.Active() {
 		return errNoAgentHere
 	}
-	if sess.DescribeAgent(c.Pane, c.Text) {
+	if sess.DescribeAgent(c.Pane, heard.From(s.confined.source(c.Pane), c.Text)) {
 		s.markDirty(sess.ID())
 	}
 	return nil

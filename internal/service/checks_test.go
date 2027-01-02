@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -63,7 +64,7 @@ func (f *fakeChecks) end(id domain.CheckID, failure domain.CheckFailure) {
 	f.ends.Push(domain.CheckEnd{ID: id, Failure: failure})
 }
 
-var red = domain.CheckFailure{How: "with exit code 1", Output: "\x1b[31mFAIL\x1b[0m"}
+var red = domain.CheckFailure{How: "with exit code 1", Output: heard.Outside("\x1b[31mFAIL\x1b[0m")}
 
 // checkedJob is a job of one task with a check, led by the agent in pane 1, whose agent
 // is at work on it in the pane that is returned.
@@ -152,7 +153,7 @@ func TestATaskWhoseCheckFailsTooOftenStops(t *testing.T) {
 	waited := c.c.Request(domain.ShowTask{Name: "api", Wait: true})
 	check, _ := checks.nth(t, 1)
 	checks.end(check.ID, red)
-	if r := result(t, waited); r.Err != nil || r.Task.State != domain.TaskStopped || r.Task.Failure.Output != "FAIL" {
+	if r := result(t, waited); r.Err != nil || r.Task.State != domain.TaskStopped || r.Task.Failure.Output.ForUser() != "FAIL" {
 		t.Errorf("got %+v", r)
 	}
 	h.types(1, 1, "> FAIL")
@@ -175,7 +176,7 @@ func TestACheckNobodyWaitsForIsStopped(t *testing.T) {
 	checks.nth(t, 1)
 	checks.end(first.ID, domain.CheckFailure{})
 	second, _ := checks.nth(t, 2)
-	if j := c.task("api"); j.State != domain.TaskChecking || j.Report != "GET /y" {
+	if j := c.task("api"); j.State != domain.TaskChecking || j.Report.ForUser() != "GET /y" {
 		t.Errorf("the first still counted: %+v", j)
 	}
 	c.must(domain.DropJob{Name: "csv-export", From: 1})
@@ -241,8 +242,8 @@ func TestACheckThatARestartCutOffRunsAgain(t *testing.T) {
 	checks := newFakeChecks()
 	saved := func(id domain.JobID, name string, state domain.TaskState, check domain.CheckState) domain.Job {
 		return domain.Job{ID: id, Name: name, Goal: "x", Criteria: []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make " + name}, State: check}}, Dir: "/src", Tasks: []domain.Task{{
-			ID: domain.TaskID(id), Name: name, Prompt: "build it", State: state, Begun: time.Unix(1, 0), Check: "test " + name, Report: "ok",
-			Agent: domain.Party{Name: "server", Session: "work", Window: 2},
+			ID: domain.TaskID(id), Name: name, Prompt: "build it", State: state, Begun: time.Unix(1, 0), Check: "test " + name, Report: heard.Outside("ok"),
+			Agent: domain.Party{Name: heard.Outside("server"), Session: "work", Window: 2},
 		}}}
 	}
 	jobs := &fakeJobs{loaded: []domain.Job{
@@ -378,7 +379,7 @@ func TestWhatWaitsForItsCheckSaysSoUntilMoreMayRun(t *testing.T) {
 	checks := newFakeChecks()
 	saved := func(id domain.JobID, name string, state domain.TaskState, check domain.CheckState) domain.Job {
 		return domain.Job{ID: id, Name: name, Dir: "/src", Criteria: []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "make " + name}, State: check}}, Tasks: []domain.Task{{
-			ID: domain.TaskID(id), Name: name, Prompt: "build it", State: state, Begun: time.Unix(1, 0), Check: "test " + name, Report: "ok",
+			ID: domain.TaskID(id), Name: name, Prompt: "build it", State: state, Begun: time.Unix(1, 0), Check: "test " + name, Report: heard.Outside("ok"),
 		}}}
 	}
 	h := startWith(t, newFakeHost(), Options{Checks: checks, MaxChecks: 1, Store: &fakeStore{}, Jobs: &fakeJobs{loaded: []domain.Job{

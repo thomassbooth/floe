@@ -7,6 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -16,7 +17,7 @@ func toolCalls(past int) func() {
 	clk := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	life := newLifeService(nil, clk.Now)
 	loop := newReconcileService(life, newPlaceService().lost, clk.Now, clk.After)
-	show := newAgentShow(1, life.life, loop)
+	show := newAgentShow(1, func() heard.Sandbox { return heard.Nowhere }, life.life, loop)
 	who := robot(10)
 	say := func(who observed.Origin, what observed.Claim) {
 		clk.advance(time.Millisecond)

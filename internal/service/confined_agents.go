@@ -12,6 +12,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -117,7 +118,7 @@ func (s *Service) observeConfined(c *Confined, cmd domain.ObserveAgent) (domain.
 	for i := range cmd.Observations {
 		cmd.Observations[i].Who.Sandbox = paneWindow(s.confined.group(c.pane))
 	}
-	s.confined.spoke[c.pane] = true
+	s.confined.speaks(c.pane)
 	s.life.life.Trim(paneWindow(c.pane), maxConfinedOver)
 	var res domain.Result
 	if s.agentWork("taking in what one in a sandbox said", func() { res = s.observeIn(c.client.id, cmd, false) }) {
@@ -146,7 +147,7 @@ func (c *Confined) listWindows(r gate.ListWindows) Step {
 	list := func(s *Service) (gate.WindowList, error) {
 		out := gate.WindowList{Windows: []gate.Window{}}
 		for _, w := range s.confined.windows(c.pane) {
-			out.Windows = append(out.Windows, gateWindow(s.withoutOthers(w), c.pane))
+			out.Windows = append(out.Windows, gateWindow(s.withoutOthers(w), s.confined.of(c.pane), c.pane))
 		}
 		out.Seq = sequence(out.Windows)
 		return out, nil
@@ -320,16 +321,17 @@ func (c *Confined) askAgent(r gate.AskAgent) Step {
 func (c *Confined) prompt(to func(*Service) (domain.PromptAgent, error)) Step {
 	typist := c.svc.Connect()
 	typed := make(chan domain.Result, 1)
-	begun := onActor(c, func(s *Service) (any, error) {
+	begun := onActor(c, func(s *Service) (heard.Sandbox, error) {
 		cmd, err := to(s)
 		if err == nil {
 			s.handle(request{kind: requestCommand, client: typist.id, cmd: cmd, reply: typed})
 		}
-		return nil, err
+		return s.confined.of(c.pane), err
 	})
 	return func(ctx context.Context, send func(gate.Reply)) error {
 		defer typist.Close()
-		if _, err := begun(ctx); err != nil {
+		in, err := begun(ctx)
+		if err != nil {
 			return sendOne(ctx, send, nil, err)
 		}
 		var res domain.Result
@@ -352,7 +354,7 @@ func (c *Confined) prompt(to func(*Service) (domain.PromptAgent, error)) Step {
 				if !ok {
 					continue
 				}
-				send(gate.Followed{Started: f.Started, Over: f.Over, Agent: gateAgent(f.Agent), Said: f.Said, Unsure: f.Unsure})
+				send(gate.Followed{Started: f.Started, Over: f.Over, Agent: gateAgent(f.Agent, in), Said: f.Said.Or(in, ""), Unsure: f.Unsure})
 				if f.Over {
 					return nil
 				}
@@ -370,7 +372,7 @@ func (c *Confined) answerAgent(r gate.AnswerAgent) Step {
 		if err != nil {
 			return nil, err
 		}
-		if q := w.Agent.Question; q == nil || q.ID != r.Question {
+		if q, ok := w.Agent.Question.Within(s.confined.of(c.pane)); !ok || q == nil || q.ID != r.Question {
 			return nil, domain.ErrQuestionGone
 		}
 		// From would only count if floe sees an agent in the caller's window.
@@ -378,21 +380,22 @@ func (c *Confined) answerAgent(r gate.AnswerAgent) Step {
 			return nil, domain.ErrOnlyUser
 		}
 		return domain.AnswerAgent{Pane: w.Pane, Question: r.Question, Answers: fromAnswers(r.Answers), From: c.pane}, nil
-	}, func(domain.Result) gate.Reply { return gate.Done{} })
+	}, func(domain.Result, heard.Sandbox) gate.Reply { return gate.Done{} })
 }
 
 // later carries out a command whose result can take a while.
-func (c *Confined) later(what func(*Service) (domain.Command, error), tell func(domain.Result) gate.Reply) Step {
+func (c *Confined) later(what func(*Service) (domain.Command, error), tell func(r domain.Result, in heard.Sandbox) gate.Reply) Step {
 	came := make(chan domain.Result, 1)
-	begun := onActor(c, func(s *Service) (any, error) {
+	begun := onActor(c, func(s *Service) (heard.Sandbox, error) {
 		cmd, err := what(s)
 		if err == nil {
 			s.handle(request{kind: requestCommand, client: c.client.id, cmd: cmd, reply: came})
 		}
-		return nil, err
+		return s.confined.of(c.pane), err
 	})
 	return func(ctx context.Context, send func(gate.Reply)) error {
-		if _, err := begun(ctx); err != nil {
+		in, err := begun(ctx)
+		if err != nil {
 			return sendOne(ctx, send, nil, err)
 		}
 		select {
@@ -400,7 +403,7 @@ func (c *Confined) later(what func(*Service) (domain.Command, error), tell func(
 			if res.Err != nil {
 				return sendOne(ctx, send, nil, res.Err)
 			}
-			return sendOne(ctx, send, tell(res), nil)
+			return sendOne(ctx, send, tell(res, in), nil)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -440,7 +443,7 @@ func (c *Confined) endTask(r gate.EndTask) Step {
 				return nil, refusal(gate.NotAllowed, "your task is from outside this sandbox, and floe types nothing from a sandbox into an agent outside. Say what came of it in your last message: whoever gave you the task can read that")
 			}
 		}
-		s.confined.spoke[c.pane] = true
+		s.confined.speaks(c.pane)
 		state := domain.TaskDone
 		if r.Stuck {
 			state = domain.TaskStuck
@@ -462,14 +465,14 @@ func (c *Confined) showTask(r gate.ShowTask) Step {
 	}, c.taskReply)
 }
 
-func (c *Confined) taskReply(r domain.Result) gate.Reply {
+func (c *Confined) taskReply(r domain.Result, in heard.Sandbox) gate.Reply {
 	if r.Asked != "" {
 		return gate.LeaderAsked{Text: r.Asked}
 	}
 	if r.Task == nil {
 		return refused(errors.New("floe did not say what came of the task"))
 	}
-	out := gate.Task{Name: r.Task.Name, State: r.Task.State.String(), Status: r.Task.State.String(), Report: r.Task.Report, Agent: r.Task.Agent.Name}
+	out := gate.Task{Name: r.Task.Name, State: r.Task.State.String(), Status: r.Task.State.String(), Report: r.Task.Report.Or(in, ""), Agent: r.Task.Agent.Name.Or(in, r.Task.Agent.Target())}
 	if len(r.Jobs) == 1 && r.Jobs[0].Paused() {
 		out.Paused = cmp.Or(r.Jobs[0].Why, "paused")
 	}

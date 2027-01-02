@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func (js *jobsAt) cost(name string) Cost {
@@ -42,7 +44,7 @@ func TestWhatAJobHasTakenIsCounted(t *testing.T) {
 	// A task that is given again is counted as that, and its new agent too.
 	js.Begin(js.next(css.Pane, "review").ID, js.tick())
 	js.Closed(css.Pane, js.tick())
-	again := Party{Pane: 40, Name: "css 2"}
+	again := Party{Pane: 40, Name: heard.Outside("css 2")}
 	if regiven := js.give("review", again, ""); regiven.Past.Times != 1 {
 		t.Errorf("the receipt has it as given again %d times", regiven.Past.Times)
 	}
@@ -57,9 +59,11 @@ func TestWhatAJobHasTakenIsCounted(t *testing.T) {
 		t.Errorf("after a drop: %+v", c)
 	}
 	// A window that is renamed or closed is the same agent still.
-	js.Rename(func(pane PaneID) (Party, bool) { return Party{Pane: pane, Name: "renamed"}, pane == button.Agent.Pane })
+	js.Rename(func(pane PaneID) (Party, bool) {
+		return Party{Pane: pane, Name: heard.Outside("renamed")}, pane == button.Agent.Pane
+	})
 	js.Closed(again.Pane, js.tick())
-	js.give("more", Party{Pane: button.Agent.Pane, Name: "renamed"}, "")
+	js.give("more", Party{Pane: button.Agent.Pane, Name: heard.Outside("renamed")}, "")
 	if c := js.cost("csv-export"); c.Tasks != 5 || c.Agents != 5 {
 		t.Errorf("after a rename: %+v", c)
 	}
@@ -116,8 +120,8 @@ func TestALeaderIsToldOfTheCostOnlyOnceItsJobHasGrown(t *testing.T) {
 
 func TestAJobFromBeforeFloeCountedCountsFromWhatItHas(t *testing.T) {
 	at := taskT0
-	worker := Party{Pane: 3, Name: "api", Session: "work", Window: 3}
-	gone := Party{Name: "css"}
+	worker := Party{Pane: 3, Name: heard.Outside("api"), Session: "work", Window: 3}
+	gone := Party{Name: heard.Outside("css")}
 	old := Job{ID: 1, Name: "csv-export", Goal: "x", Tasks: []Task{
 		{ID: 1, Name: "api", Prompt: "x", State: TaskDone, Agent: worker, Given: at, Since: at.Add(time.Minute)},
 		{ID: 2, Name: "fix", Prompt: "x", State: TaskDone, Agent: worker, Given: at.Add(time.Minute), Since: at.Add(2 * time.Minute), Past: Past{Times: 2}},

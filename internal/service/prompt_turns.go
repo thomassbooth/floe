@@ -7,6 +7,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -25,6 +26,7 @@ type promptTurnService struct {
 	prompts []*followedPrompt
 	timer   <-chan time.Time
 	timerAt time.Time
+	source  func(domain.PaneID) heard.Sandbox
 }
 
 type followedPrompt struct {
@@ -37,7 +39,7 @@ type followedPrompt struct {
 }
 
 func newPromptTurnService(server *domain.Server, clients *clientService, life *lifecycle.Lifecycle, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptTurnService {
-	return &promptTurnService{server: server, clients: clients, life: life, now: now, after: after, logs: make(map[agent.ID]*promptLog)}
+	return &promptTurnService{source: func(domain.PaneID) heard.Sandbox { return heard.Nowhere }, server: server, clients: clients, life: life, now: now, after: after, logs: make(map[agent.ID]*promptLog)}
 }
 
 // typed notes what was typed into an agent, by whomever.
@@ -102,7 +104,7 @@ func (s *promptTurnService) refresh() {
 		if !out.at.IsZero() {
 			s.wake(out.at)
 		}
-		next := out.told(p.pane, w.Agent)
+		next := out.told(p.pane, s.source(p.pane), w.Agent)
 		if next.Started != p.told.Started || next.Over {
 			p.told = next
 			s.clients.send(p.client, next)
@@ -128,8 +130,9 @@ func (s *promptTurnService) refresh() {
 	}
 }
 
-// told puts it as the client hears it, with what the window shows of the agent.
-func (o promptOutcome) told(pane domain.PaneID, shown domain.Agent) domain.PromptFollowed {
+// told puts it as the client hears it, with what the window shows of the agent. from is the
+// sandbox that its words may come from.
+func (o promptOutcome) told(pane domain.PaneID, from heard.Sandbox, shown domain.Agent) domain.PromptFollowed {
 	out := domain.PromptFollowed{Pane: pane, Started: o.started, Agent: shown}
 	stopped := !shown.Active() || shown.State == domain.AgentBlocked || shown.State == domain.AgentQuiet
 	switch {
@@ -142,14 +145,14 @@ func (o promptOutcome) told(pane domain.PaneID, shown domain.Agent) domain.Promp
 	}
 	// While only others' work goes on it waits for that too, unless the agent turns to it.
 	out.Over = stopped || o.later && !o.unsure || shown.State == domain.AgentIdle
-	out.Said = o.said
+	out.Said = heard.From(from, o.said)
 	// Without a word of its answer, the screen may show another's.
 	out.Unsure = o.unsure || o.later && o.said == ""
 	if o.later || stopped && (o.last.completed || o.last.failed) {
 		// What the agent does now is no part of this.
-		out.Agent.State, out.Agent.Question = domain.AgentIdle, nil
+		out.Agent.State, out.Agent.Question = domain.AgentIdle, heard.Heard[*domain.Question]{}
 		out.Agent.Failed, out.Agent.Failure = o.last.failed, failureKinds[o.last.failure.Kind]
-		out.Agent.Message, out.Agent.Resets = o.last.failure.Why, o.last.failure.Resets
+		out.Agent.Message, out.Agent.Resets = heard.From(from, o.last.failure.Why), o.last.failure.Resets
 	}
 	return out
 }

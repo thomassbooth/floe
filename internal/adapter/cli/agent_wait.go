@@ -170,16 +170,16 @@ func blockedError(a domain.Agent) error {
 
 func blockedText(a domain.Agent) string {
 	msg := "the agent is blocked, waiting for an answer"
-	if a.Message != "" {
-		msg += ": " + a.Message
+	if a.Message.Any() {
+		msg += ": " + a.Message.ForUser()
 	}
 	return msg
 }
 
 func failedError(a domain.Agent) error {
 	msg := "the agent's turn failed"
-	if a.Message != "" {
-		msg += ": " + a.Message
+	if a.Message.Any() {
+		msg += ": " + a.Message.ForUser()
 	}
 	return &exitError{code: exitFailed, err: errors.New(msg)}
 }
@@ -316,7 +316,7 @@ func (c *serverConn) prompt(win domain.WindowInfo, p domain.PromptAgent, startTi
 			if !s.gone && !s.prompt.Over {
 				return false, nil
 			}
-			a, said = s.prompt.Agent, s.prompt.Said
+			a, said = s.prompt.Agent, s.prompt.Said.ForUser()
 			if p.Ask && s.prompt.Unsure && a.State == domain.AgentIdle {
 				return true, errUnsure
 			}

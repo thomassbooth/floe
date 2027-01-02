@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // Jobs is the file with the jobs that agents were given. It is not safe for
@@ -319,11 +320,15 @@ type (
 	fileFailure struct {
 		How    string `json:"how"`
 		Output string `json:"output,omitempty"`
-		Scope  bool   `json:"scope,omitempty"`
-		Review bool   `json:"review,omitempty"`
+		// Sandbox is as in fileTask, for Output.
+		Sandbox int  `json:"sandbox,omitempty"`
+		Scope   bool `json:"scope,omitempty"`
+		Review  bool `json:"review,omitempty"`
 	}
 	// fileParty has no session or window once that has closed.
 	fileParty struct {
+		// Sandbox is as in fileTask, for Name.
+		Sandbox int    `json:"sandbox,omitempty"`
 		Name    string `json:"name"`
 		Session string `json:"session,omitempty"`
 		Window  int    `json:"window,omitempty"`
@@ -350,14 +355,15 @@ func toFileFailure(f domain.CheckFailure) *fileFailure {
 	if !f.Failed() {
 		return nil
 	}
-	return &fileFailure{How: f.How, Output: f.Output, Scope: f.Scope, Review: f.Review}
+	output, from := f.Output.ForFile()
+	return &fileFailure{How: f.How, Output: output, Sandbox: int(from), Scope: f.Scope, Review: f.Review}
 }
 
 func (f *fileFailure) domain() domain.CheckFailure {
 	if f == nil {
 		return domain.CheckFailure{}
 	}
-	return domain.CheckFailure{How: f.How, Output: f.Output, Scope: f.Scope, Review: f.Review}
+	return domain.CheckFailure{How: f.How, Output: heard.From(heard.Sandbox(f.Sandbox), f.Output), Scope: f.Scope, Review: f.Review}
 }
 
 var reviewOutcomes = map[domain.ReviewOutcome]string{
@@ -523,14 +529,15 @@ func (r *fileRun) domain() domain.CheckRun {
 }
 
 func toFileParty(p domain.Party) fileParty {
+	name, from := p.Name.ForFile()
 	if p.Pane == 0 {
-		return fileParty{Name: p.Name}
+		return fileParty{Name: name, Sandbox: int(from)}
 	}
-	return fileParty{Name: p.Name, Session: p.Session, Window: int(p.Window)}
+	return fileParty{Name: name, Sandbox: int(from), Session: p.Session, Window: int(p.Window)}
 }
 
 func (p fileParty) domain() domain.Party {
-	return domain.Party{Name: p.Name, Session: p.Session, Window: domain.WindowID(p.Window)}
+	return domain.Party{Name: heard.From(heard.Sandbox(p.Sandbox), p.Name), Session: p.Session, Window: domain.WindowID(p.Window)}
 }
 
 func toFileAuthors(a domain.Authors) *fileAuthors {
@@ -581,11 +588,11 @@ func (t fileTask) domain() (domain.Task, error) {
 	out := domain.Task{
 		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
 		Agent: t.Agent.domain(), After: t.After,
-		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
+		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: heard.From(heard.Sandbox(t.Sandbox), t.Report),
 		Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
 		Revivals: t.Revivals,
 		Tries:    t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
-		Sandbox: domain.PaneID(t.Sandbox), Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
+		Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
 		Past:   domain.Past{Times: t.GivenAgain, Tries: t.EarlierTries, NeverBegan: t.EarlierNeverBegan},
 		Review: t.Review, ReviewArgs: t.ReviewArgs, Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,
 	}
@@ -742,14 +749,15 @@ func toJobsData(jobs []domain.Job) jobsData {
 			})
 		}
 		for k, t := range j.Tasks {
+			report, from := t.Report.ForFile()
 			d.Jobs[i].Tasks[k] = fileTask{
 				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
 				Agent: toFileParty(t.Agent), After: t.After,
-				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: t.Report,
+				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: report,
 				Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
 				Unheard: t.Ended() && !t.Heard, Revivals: t.Revivals,
 				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
-				Sandbox: int(t.Sandbox), Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
+				Sandbox: int(from), Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),
 				GivenAgain: t.Past.Times, EarlierTries: t.Past.Tries, EarlierNeverBegan: t.Past.NeverBegan,
 				Review: t.Review, ReviewArgs: t.ReviewArgs, Reviews: toFileReviews(t.Reviews),
 				Committed: t.Committed, Left: t.Left, LeftMore: t.LeftMore,

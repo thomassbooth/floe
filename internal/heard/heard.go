@@ -4,7 +4,9 @@ package heard
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/gob"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -33,8 +35,14 @@ type Heard[T comparable] struct {
 // Text is the most of what there is.
 type Text = Heard[string]
 
-// From is what was heard in a sandbox, or Nowhere.
-func From[T comparable](s Sandbox, v T) Heard[T] { return Heard[T]{value: v, from: s} }
+// From is what was heard in a sandbox, or Nowhere. Nothing at all is from nowhere.
+func From[T comparable](s Sandbox, v T) Heard[T] {
+	h := Heard[T]{value: v}
+	if h.Any() {
+		h.from = s
+	}
+	return h
+}
 
 // Outside is what was heard outside of any sandbox, or what floe says itself.
 func Outside[T comparable](v T) Heard[T] { return Heard[T]{value: v} }
@@ -87,7 +95,7 @@ func (h Heard[T]) From() Sandbox { return h.from }
 
 // AlsoFrom is the same for what a sandbox had a part in as well, unless it is from one already.
 func (h Heard[T]) AlsoFrom(s Sandbox) Heard[T] {
-	if h.from == Nowhere {
+	if h.from == Nowhere && h.Any() {
 		h.from = s
 	}
 	return h
@@ -101,44 +109,54 @@ func (h Heard[T]) Any() bool {
 
 // Trimmed is the same with its value cut to what floe keeps, from where it was.
 func (h Heard[T]) Trimmed(cut func(T) T) Heard[T] {
-	h.value = cut(h.value)
-	return h
+	return From(h.from, cut(h.value))
 }
 
 // AfterRestart is the same once its sandbox is no more.
 func (h Heard[T]) AfterRestart() Heard[T] {
-	if h.from != Nowhere {
-		h.from = Unknown
-	}
+	h.from = h.from.AfterRestart()
 	return h
+}
+
+// AfterRestart is what is left of a sandbox then.
+func (s Sandbox) AfterRestart() Sandbox {
+	if s == Nowhere {
+		return Nowhere
+	}
+	return Unknown
 }
 
 // Format keeps fmt from printing the fields as they are.
 func (h Heard[T]) Format(f fmt.State, verb rune) {
-	if h.from != Nowhere && h.Any() {
+	if h.from != Nowhere {
 		_, _ = io.WriteString(f, "(from inside a sandbox)")
 		return
 	}
 	_, _ = fmt.Fprintf(f, fmt.FormatString(f, verb), h.value)
 }
 
-// wire is how it goes between the server and the user's own client.
-type wire[T comparable] struct {
-	Value T
-	From  Sandbox
-}
-
-// GobEncode implements gob.GobEncoder.
+// GobEncode implements gob.GobEncoder, by which it goes to the user's own client. First comes
+// where it is from. A text follows as it is, as an encoder of its own for each would take long.
 func (h Heard[T]) GobEncode() ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(wire[T]{h.value, h.from})
+	out := binary.AppendVarint(nil, int64(h.from))
+	if text, ok := any(h.value).(string); ok {
+		return append(out, text...), nil
+	}
+	b := bytes.NewBuffer(out)
+	err := gob.NewEncoder(b).Encode(&h.value)
 	return b.Bytes(), err
 }
 
 // GobDecode implements gob.GobDecoder.
 func (h *Heard[T]) GobDecode(raw []byte) error {
-	var w wire[T]
-	err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&w)
-	h.value, h.from = w.Value, w.From
-	return err
+	from, n := binary.Varint(raw)
+	if n <= 0 {
+		return errors.New("heard: it does not say where it is from")
+	}
+	h.from = Sandbox(from)
+	if text, ok := any(&h.value).(*string); ok {
+		*text = string(raw[n:])
+		return nil
+	}
+	return gob.NewDecoder(bytes.NewReader(raw[n:])).Decode(&h.value)
 }

@@ -76,7 +76,7 @@ func TestWhatComesOfACheck(t *testing.T) {
 	} {
 		r := runner(t, time.Minute)
 		r.Start(domain.Check{ID: 7, Command: tc.command, Dir: dir}, []string{"PATH=" + os.Getenv("PATH"), "GREETING=hi", "FLOE_PANE=3"})
-		if end := r.wait(t); end.ID != 7 || end.Failure.How != tc.how || end.Failure.Output != tc.output || end.Ran != tc.ran {
+		if end := r.wait(t); end.ID != 7 || end.Failure.How != tc.how || end.Failure.Output.ForUser() != tc.output || end.Ran != tc.ran {
 			t.Errorf("%s: got %+v", tc.command, end)
 		}
 	}
@@ -92,8 +92,8 @@ func TestOnlyTheEndOfLongOutputIsKept(t *testing.T) {
 	r := runner(t, time.Minute)
 	r.Start(domain.Check{ID: 1, Command: "yes 'a line' | head -n 1000000; echo the end; exit 1"}, nil)
 	out := r.wait(t).Failure.Output
-	if len(out) > 2*maxRaw || !strings.HasPrefix(out, "a line\n") || !strings.HasSuffix(out, "a line\nthe end\n") {
-		t.Errorf("%d bytes are kept: %.40q", len(out), out)
+	if len(out.ForUser()) > 2*maxRaw || !strings.HasPrefix(out.ForUser(), "a line\n") || !strings.HasSuffix(out.ForUser(), "a line\nthe end\n") {
+		t.Errorf("%d bytes are kept: %.40q", len(out.ForUser()), out)
 	}
 }
 
@@ -171,7 +171,7 @@ func TestACheckThatTakesTooLongIsEnded(t *testing.T) {
 	t.Parallel()
 	r := runner(t, 2*time.Second)
 	pids := hung(t, r)
-	if end := r.wait(t); end.Failure.How != "as it still ran after 2s, so floe ended it" || end.Failure.Output != "begun\n" || end.Ran {
+	if end := r.wait(t); end.Failure.How != "as it still ran after 2s, so floe ended it" || end.Failure.Output.ForUser() != "begun\n" || end.Ran {
 		t.Errorf("got %+v", end)
 	}
 	wantGone(t, pids)
@@ -228,7 +228,7 @@ func TestACheckThatFloeMayNotEndHoldsNothingUp(t *testing.T) {
 				t.Fatal("it is still waited for")
 			}
 			got := r.TakeEnded()[0].Failure
-			if !strings.HasSuffix(got.How, "floe could not end it") || !strings.HasPrefix(got.Output, "more\n") {
+			if !strings.HasSuffix(got.How, "floe could not end it") || !strings.HasPrefix(got.Output.ForUser(), "more\n") {
 				t.Errorf("got %q and %.20q", got.How, got.Output)
 			}
 		})
@@ -317,7 +317,7 @@ func TestACheckAndWhatItStartsGiveWay(t *testing.T) {
 	}
 	r := runner(t, time.Minute)
 	r.Start(domain.Check{ID: 1, Command: "ps -o nice= -p $$; sh -c 'ps -o nice= -p $$; true'; exit 1", Dir: t.TempDir()}, nil)
-	got := strings.Fields(r.wait(t).Failure.Output)
+	got := strings.Fields(r.wait(t).Failure.Output.ForUser())
 	// Linux goes up to 19 and macOS to 20, which a suite that is niced itself can come to.
 	least := strconv.Itoa(min(base+niceness, 19))
 	if len(got) != 2 || got[0] != got[1] || got[0] != least && got[0] != "20" {

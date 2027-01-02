@@ -25,7 +25,7 @@ func (s *Service) holdAgents() domain.HeldAgents {
 func (s *Service) holdWindow(w domain.WindowInfo) domain.HeldWindow {
 	pane := w.Pane
 	h := domain.HeldWindow{
-		Pane: pane, Shown: w.Agent,
+		Pane: pane, Shown: w.Agent.Held(),
 		Keyed: s.activity.keyed[pane], Drafted: s.activity.drafted[pane], Wrote: s.activity.wrote[pane],
 	}
 	s.reconcile.writeDown(pane, &h)
@@ -94,7 +94,7 @@ func turnOf(h domain.HeldTurn) agentTurn {
 // writeDown comes after reconcileService's, whose screen it adds to.
 func (a *agentService) writeDown(pane domain.PaneID, h *domain.HeldWindow) {
 	if held := a.held[pane]; held != nil {
-		h.Behind = &domain.HeldRest{Agent: held.agent, Awaited: held.awaited}
+		h.Behind = &domain.HeldRest{Agent: held.agent.Held(), Awaited: held.awaited}
 	}
 	s := a.shows[pane]
 	if s == nil {
@@ -130,7 +130,7 @@ func (a *agentService) takeUp(h domain.HeldWindow) {
 	if lead, ok := s.pick(); ok {
 		s.lead, s.conversation = lead, s.life.Conversation(lead)
 		running := s.life.Children(lead)
-		for _, t := range h.Shown.Subagents {
+		for _, t := range h.Shown.Agent().Subagents {
 			i := slices.IndexFunc(running, func(id agent.ID) bool { return s.life.ChildID(id) == t.ID })
 			switch {
 			case i >= 0:
@@ -141,7 +141,7 @@ func (a *agentService) takeUp(h domain.HeldWindow) {
 		}
 	}
 	if h.Behind != nil {
-		a.held[h.Pane] = &heldRest{turn: a.turn(h.Pane), agent: h.Behind.Agent, awaited: h.Behind.Awaited, hides: true}
+		a.held[h.Pane] = &heldRest{turn: a.turn(h.Pane), agent: h.Behind.Agent.Agent(), awaited: h.Behind.Awaited, hides: true}
 	}
 }
 

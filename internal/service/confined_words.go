@@ -7,6 +7,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/script"
 )
@@ -185,30 +186,31 @@ func fromAnswers(answers []gate.Answer) []domain.Answer {
 	return out
 }
 
-// gateWindow names a window by its pane, which no other window ever has.
-func gateWindow(w domain.WindowInfo, caller domain.PaneID) gate.Window {
+// gateWindow names a window by its pane, which no other window ever has. reader is the sandbox
+// of the caller.
+func gateWindow(w domain.WindowInfo, reader heard.Sandbox, caller domain.PaneID) gate.Window {
 	return gate.Window{
 		ID: int(w.Pane), Session: w.SessionName, Number: int(w.Window), Page: int(w.Page),
-		Name: w.Label, Yours: w.Pane == caller, Agent: gateAgent(w.Agent),
+		Name: w.Label.Or(reader, ""), Yours: w.Pane == caller, Agent: gateAgent(w.Agent, reader),
 	}
 }
 
 // gateAgent leaves out the branch: floe reads that from files which the sandbox can write, and
 // make lead to others that it cannot read.
-func gateAgent(a domain.Agent) *gate.Agent {
+func gateAgent(a domain.Agent, reader heard.Sandbox) *gate.Agent {
 	if !a.Active() {
 		return nil
 	}
 	out := &gate.Agent{
 		Kind: a.Kind, State: a.State.String(), Status: a.Status(), Failed: a.Failed, Resets: a.Resets, Since: a.Since,
-		Message: a.Message, Dir: a.Path, About: a.About, Question: toQuestion(a.Question),
+		Message: a.Message.Or(reader, ""), Dir: a.Path.Or(reader, ""), About: a.About.Or(reader, ""), Question: toQuestion(a.Question.Or(reader, nil)),
 	}
 	if a.Failure != domain.FailureUnknown {
 		out.Failure = a.Failure.String()
 	}
 	for _, t := range a.Subagents {
 		out.Subagents = append(out.Subagents, gate.Subagent{
-			ID: t.ID, Kind: t.Kind, About: t.Description, State: t.State.String(), Failed: t.Failed, Since: t.Since, Message: t.Message,
+			ID: t.ID, Kind: t.Kind, About: t.Description.Or(reader, ""), State: t.State.String(), Failed: t.Failed, Since: t.Since, Message: t.Message.Or(reader, ""),
 		})
 	}
 	return out

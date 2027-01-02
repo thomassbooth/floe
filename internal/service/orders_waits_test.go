@@ -222,12 +222,12 @@ func (w *waitsWorld) look() {
 		switch {
 		case w.busyWith(name):
 			w.broken = append(w.broken, "a wait ended before the work on its prompt did")
-		case got.Unsure && got.Said != "":
+		case got.Unsure && got.Said.ForUser() != "":
 			w.broken = append(w.broken, "an answer is unsure and given all the same")
 		case got.Unsure && !w.overtaken[name] && !w.mayBeUnsure():
 			w.broken = append(w.broken, "no answer is given though there is telling which it is")
-		case !got.Unsure && got.Said != w.answers[name]:
-			w.broken = append(w.broken, fmt.Sprintf("whoever prompted was told the answer to another (none: %v)", got.Said == ""))
+		case !got.Unsure && got.Said.ForUser() != w.answers[name]:
+			w.broken = append(w.broken, fmt.Sprintf("whoever prompted was told the answer to another (none: %v)", got.Said.ForUser() == ""))
 		}
 	}
 }

@@ -156,6 +156,7 @@ func New(host PaneHost, opts Options) *Service {
 	jobs.questions.crosses = s.confined.crosses
 	s.persist.sandboxed = func(pane domain.PaneID) bool { return s.confined.source(pane) != 0 }
 	life.life.Bound(s.confined.most)
+	agents.source, s.promptTurns.source = s.confined.source, s.confined.source
 	jobs.sandbox, jobs.jobs.SandboxOf = s.confined.source, s.confined.home
 	s.answers.answered = jobs.answered
 	activity.typedInto = s.answers.keyed

@@ -179,7 +179,7 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		m.drawWaiting(scr, w)
 	case w.Agent.Failed:
 		note := lipgloss.NewStyle().Foreground(m.theme.Error)
-		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message, "failed")+" ", m.bottomRoom(w), "… ")))
+		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message.ForUser(), "failed")+" ", m.bottomRoom(w), "… ")))
 	}
 	if title := m.windowTitle(w, titleRoom(w)); title != "" {
 		write(f.X+titleInset, title)

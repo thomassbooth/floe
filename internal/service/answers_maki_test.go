@@ -22,10 +22,10 @@ func TestAPromptThatFitsTwoCommandsIsLeftToItsWindow(t *testing.T) {
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "maki", Agent: domain.AgentBlocked, Sure: true, Dialog: d})
 	asked := func(text string) func(domain.Agent) bool {
 		return func(a domain.Agent) bool {
-			if a.State != domain.AgentBlocked || a.Question == nil {
+			if a.State != domain.AgentBlocked || !a.Question.Any() {
 				return a.State == domain.AgentBlocked && text == ""
 			}
-			return a.Question.Items[0].Text == text
+			return a.Question.ForUser().Items[0].Text == text
 		}
 	}
 	agentOf(t, viewer, 1, asked("ls && rm a"))

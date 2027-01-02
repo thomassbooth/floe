@@ -188,7 +188,7 @@ func (m Model) sessionGroups(v *view) []sessionGroup {
 	for id, list := range bySession {
 		g := sessionGroup{id: id, name: list[0].SessionName}
 		for _, w := range list {
-			g.windows = append(g.windows, domain.WindowView{ID: w.Window, Pane: w.Pane, Title: w.Label, Agent: w.Agent})
+			g.windows = append(g.windows, domain.WindowView{ID: w.Window, Pane: w.Pane, Title: w.Label.ForUser(), Agent: w.Agent})
 		}
 		groups = append(groups, g)
 	}
@@ -301,7 +301,7 @@ func (m Model) sidebarEntry(w domain.WindowView, at jobPlace, now time.Time) sid
 	if n := len(w.Agent.Subagents); n > 0 && at.inTree() {
 		e.folded = nameLine(fmt.Sprintf(" +%d", n))
 	}
-	if message := oneLine(w.Agent.Message); message != "" && w.Agent.Failed {
+	if message := oneLine(w.Agent.Message.ForUser()); message != "" && w.Agent.Failed {
 		message = ansi.Truncate(message, sidebarWidth-lipgloss.Width(underName)-1, "…")
 		e.reason = line(underName, message, bg.Foreground(t.Error), "", dim)
 	}
@@ -421,15 +421,15 @@ func countSubagents(tasks []domain.Subagent, done int) string {
 // slash so it is not taken for a branch.
 func agentPlace(a domain.Agent) string {
 	switch {
-	case a.Branch != "":
-		return branchMarker + " " + a.Branch
-	case a.Dir != "":
-		return strings.TrimSuffix(a.Dir, "/") + "/"
+	case a.Branch.Any():
+		return branchMarker + " " + a.Branch.ForUser()
+	case a.Dir.Any():
+		return strings.TrimSuffix(a.Dir.ForUser(), "/") + "/"
 	}
 	return ""
 }
 
-func subagentName(t domain.Subagent) string { return cmp.Or(t.Description, t.Kind) }
+func subagentName(t domain.Subagent) string { return cmp.Or(t.Description.ForUser(), t.Kind) }
 
 func subagentLook(task domain.Subagent, m Model) agentLook {
 	if task.Finished() {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func TestJobsRoundTrip(t *testing.T) {
@@ -19,8 +20,8 @@ func TestJobsRoundTrip(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	want := []domain.Job{
 		{ID: 1, Tasks: []domain.Task{
-			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: "ok", Heard: true,
-				Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}},
+			{ID: 1, Job: 1, Name: "api", Prompt: "build\nit", State: domain.TaskDone, Since: at, Given: at, Begun: at, Report: heard.Outside("ok"), Heard: true,
+				Agent: domain.Party{Pane: 2, Name: heard.Outside("server"), Session: "work", Window: 2}},
 		}},
 		{ID: 3, Name: "csv-export", Goal: "Export any report", Told: true, Dir: "/src", Frozen: []string{"e2e/**", "Makefile"},
 			Decisions: []string{"CSV, not Excel", "Dates are\nin UTC"}, Authors: domain.Authors{Criteria: domain.ByUser, Frozen: domain.ByUser, Decisions: domain.ByAgent},
@@ -33,17 +34,17 @@ func TestJobsRoundTrip(t *testing.T) {
 			Dropped: []domain.Dropped{{At: at, Name: "old", State: domain.TaskStuck, Tries: 2, Breaches: domain.Breaches{Frozen: 1}}, {At: at, Name: "older", State: domain.TaskWaiting, NeverBegan: true,
 				Reviews: domain.Reviews{Rounds: 1, Outcome: domain.ReviewMissed, At: at, Why: "its reviewer's window was closed", Dismissed: 1}}},
 			DroppedLost: 1,
-			Begun:       at, Planned: 2, Regiven: 1, Crew: []domain.Party{{Pane: 5, Name: "api", Session: "work", Window: 5}, {Name: "css"}},
+			Begun:       at, Planned: 2, Regiven: 1, Crew: []domain.Party{{Pane: 5, Name: heard.Outside("api"), Session: "work", Window: 5}, {Name: heard.Outside("css")}},
 			Criteria: []domain.Criterion{
 				{CriterionSpec: domain.CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: domain.BeforeFails}, State: domain.CheckOver,
 					Trial: domain.CheckRun{Ended: at, Took: 1500 * time.Millisecond, Exited: true, Code: 1, How: "with exit code 1", Output: "/state/checks/a.log", Printed: 3 << 20, Cut: true},
 					Run:   domain.CheckRun{Ended: at, Took: time.Second, Exited: true}},
-				{CriterionSpec: domain.CriterionSpec{Name: "tests", Check: "make test", Before: domain.BeforePasses}, State: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: "no\nluck"}},
+				{CriterionSpec: domain.CriterionSpec{Name: "tests", Check: "make test", Before: domain.BeforePasses}, State: domain.CheckFailed, Failure: domain.CheckFailure{How: "with exit code 2", Output: heard.Outside("no\nluck")}},
 				{CriterionSpec: domain.CriterionSpec{Name: "tone", Says: "Errors read as the others do"}},
-			}, Leader: domain.Party{Pane: 1, Name: "export", Session: "work", Window: 1}, Tasks: []domain.Task{
+			}, Leader: domain.Party{Pane: 1, Name: heard.Outside("export"), Session: "work", Window: 1}, Tasks: []domain.Task{
 				{ID: 2, Job: 3, Name: "button", Prompt: "add it", State: domain.TaskWaiting, After: []domain.TaskID{1, 3}, Since: at,
 					Filed: "add one", Command: []string{"codex", "--full"}, Worktree: "csv", Dir: "/src-worktrees/csv", Check: "go test", Retry: domain.Retry{Set: true},
-					Tries: 2, Failure: domain.CheckFailure{How: "as it changed what it may not", Output: "e2e/a (frozen)", Scope: true},
+					Tries: 2, Failure: domain.CheckFailure{How: "as it changed what it may not", Output: heard.Outside("e2e/a (frozen)"), Scope: true},
 					Touches: []string{"api/**"}, Base: "c0ffee", First: "decaf", Tip: "f00d",
 					Run: domain.CheckRun{Ended: at, Took: time.Minute, How: "as floe ended it", Output: "/state/checks/b.log", Printed: 9},
 					Looked: domain.Looked{At: at, Changed: 3, Clean: true, Frozen: []string{"e2e/**", "docs/**"},
@@ -51,8 +52,8 @@ func TestJobsRoundTrip(t *testing.T) {
 					Breaches: domain.Breaches{Frozen: 1, Others: 3, Touches: 2, Links: 4}, Past: domain.Past{Times: 2, Tries: 5, NeverBegan: true},
 					Review: []string{"claude", "--model", "x"}, ReviewArgs: []string{"/bin/claude", "--model", "x"},
 					Committed: true, Left: []string{"coverage.out", "a b.lock"}, LeftMore: 3, ReviewBegan: at,
-					Round:  domain.ReviewRound{Reviewer: domain.Party{Pane: 9, Name: "button review", Session: "work", Window: 9}},
-					Finder: domain.Party{Pane: 9, Name: "button review", Session: "work", Window: 9},
+					Round:  domain.ReviewRound{Reviewer: domain.Party{Pane: 9, Name: heard.Outside("button review"), Session: "work", Window: 9}},
+					Finder: domain.Party{Pane: 9, Name: heard.Outside("button review"), Session: "work", Window: 9},
 					Reviews: domain.Reviews{Rounds: 3, Outcome: domain.ReviewFound, At: at, Commit: "c0ffee", Counted: 2, Dismissed: 3, Findings: []domain.Finding{
 						{Problem: "it had no header", Command: "false", Commit: "decaf",
 							Fate: domain.Fate{How: domain.PassedAsItWas, Commit: "decaf", At: at, Same: true, Regiven: 2, ByUser: true, Stuck: true}},
@@ -60,12 +61,12 @@ func TestJobsRoundTrip(t *testing.T) {
 							Run: domain.CheckRun{Ended: at, Took: time.Second, Exited: true, Code: 1, Output: "/state/checks/c.log", Printed: 12}, Fate: domain.Fate{Stuck: true}},
 					}, Refused: 2, Refusals: []domain.Refusal{{Problem: "no case", Paths: []string{"e2e/a (frozen)"}, Commit: "c0ffee", At: at}}},
 					// Its window has closed, and its number may be another's by now.
-					Agent: domain.Party{Name: "css", Session: "work", Window: 3}},
+					Agent: domain.Party{Name: heard.Outside("css"), Session: "work", Window: 3}},
 			}},
 		{ID: 4, Name: "unplanned", State: domain.JobPaused, Why: "paused by its leader", Since: at},
 		{ID: 5, Name: "resumed", Since: at, Tasks: []domain.Task{
-			{ID: 6, Job: 5, Name: "unheard", State: domain.TaskStopped, Since: at, Agent: domain.Party{Name: "css"}},
-			{ID: 7, Job: 5, Name: "cut", State: domain.TaskWorking, Since: at, Agent: domain.Party{Name: "css"}, Command: []string{"codex"}, CommandArgs: []string{"/bin/codex"}, Revivals: 2},
+			{ID: 6, Job: 5, Name: "unheard", State: domain.TaskStopped, Since: at, Agent: domain.Party{Name: heard.Outside("css")}},
+			{ID: 7, Job: 5, Name: "cut", State: domain.TaskWorking, Since: at, Agent: domain.Party{Name: heard.Outside("css")}, Command: []string{"codex"}, CommandArgs: []string{"/bin/codex"}, Revivals: 2},
 		}},
 	}
 	if err := f.Save(want); err != nil {
@@ -76,7 +77,7 @@ func TestJobsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	want[0].Tasks[0].Agent.Pane, want[1].Leader.Pane = 0, 0
-	want[1].Tasks[0].Agent = domain.Party{Name: "css"}
+	want[1].Tasks[0].Agent = domain.Party{Name: heard.Outside("css")}
 	want[1].Crew[0].Pane = 0
 	want[1].Tasks[0].Round.Reviewer.Pane, want[1].Tasks[0].Finder.Pane = 0, 0
 	if !reflect.DeepEqual(got, want) {
@@ -180,7 +181,7 @@ func TestTheOneCheckOfAnOlderFloeIsACriterionWithoutAName(t *testing.T) {
 	loaded, err := f.Load()
 	want := []domain.Criterion{{
 		CriterionSpec: domain.CriterionSpec{Check: "make test"}, State: domain.CheckFailed,
-		Failure: domain.CheckFailure{How: "with exit code 2", Output: "no"},
+		Failure: domain.CheckFailure{How: "with exit code 2", Output: heard.Outside("no")},
 	}}
 	if err != nil || len(loaded) != 1 || !reflect.DeepEqual(loaded[0].Criteria, want) || !loaded[0].FailedCheck() {
 		t.Fatalf("got %+v, %v", loaded, err)
@@ -234,18 +235,18 @@ func TestJobsOfAnOlderFloeAreKeptWithTheirReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(minute int) time.Time { return time.Date(2026, 1, 1, 0, minute, 0, 0, time.UTC) }
-	export := domain.Party{Name: "export", Session: "work", Window: 1}
-	server := domain.Party{Name: "server", Session: "work", Window: 2}
+	export := domain.Party{Name: heard.Outside("export"), Session: "work", Window: 1}
+	server := domain.Party{Name: heard.Outside("server"), Session: "work", Window: 2}
 	want := []domain.Job{
 		{ID: 1, Leader: export, Tasks: []domain.Task{
-			{ID: 1, Job: 1, Name: "old", Prompt: "first of all", State: domain.TaskDone, Agent: server, Since: at(1), Given: at(0), Begun: at(0), Report: "did it", Heard: true},
+			{ID: 1, Job: 1, Name: "old", Prompt: "first of all", State: domain.TaskDone, Agent: server, Since: at(1), Given: at(0), Begun: at(0), Report: heard.Outside("did it"), Heard: true},
 		}},
 		{ID: 2, Leader: export, Tasks: []domain.Task{
-			{ID: 2, Job: 2, Name: "api", Prompt: "build it", State: domain.TaskDone, Agent: server, Since: at(5), Given: at(2), Begun: at(2), Report: "GET /export\nstreams CSV", Heard: true},
-			{ID: 5, Job: 2, Name: "button", Prompt: "add it", State: domain.TaskWorking, After: []domain.TaskID{2}, Agent: domain.Party{Name: "css", Session: "work", Window: 3}, Since: at(5), Given: at(3), Begun: at(5)},
+			{ID: 2, Job: 2, Name: "api", Prompt: "build it", State: domain.TaskDone, Agent: server, Since: at(5), Given: at(2), Begun: at(2), Report: heard.Outside("GET /export\nstreams CSV"), Heard: true},
+			{ID: 5, Job: 2, Name: "button", Prompt: "add it", State: domain.TaskWorking, After: []domain.TaskID{2}, Agent: domain.Party{Name: heard.Outside("css"), Session: "work", Window: 3}, Since: at(5), Given: at(3), Begun: at(5)},
 		}},
 		{ID: 3, Tasks: []domain.Task{
-			{ID: 4, Job: 3, Name: "mine", Prompt: "for me", State: domain.TaskStopped, Agent: domain.Party{Name: "docs"}, Since: at(5), Given: at(2), Report: "it was interrupted", Heard: true},
+			{ID: 4, Job: 3, Name: "mine", Prompt: "for me", State: domain.TaskStopped, Agent: domain.Party{Name: heard.Outside("docs")}, Since: at(5), Given: at(2), Report: heard.Outside("it was interrupted"), Heard: true},
 		}},
 	}
 	if !reflect.DeepEqual(got, want) {

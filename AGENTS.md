@@ -28,10 +28,11 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | Path | What |
 |---|---|
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
-| `internal/domain` | Sessions, their pages and windows, layout rules, and the commands and events. Imports only `observed`, for what hooks observed |
+| `internal/domain` | Sessions, their pages and windows, layout rules, and the commands and events. Imports only `observed`, for what hooks observed, and `heard` |
 | `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. `internal/service` turns it into the domain's `Agent`, which is what shows |
 | `internal/observed` | The words for what is observed of an agent: whose it is and what it says happened. All that the hooks, the wire and the domain know of floe's model of agents. Imports only `agent` |
 | `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. `service` keeps one and shows what comes of it |
+| `internal/heard` | The type of what an agent says, such as a report, a message or the name of its window, with the sandbox that it may come from. Nothing gets at it but by a few functions that say to whom it goes. Imports nothing |
 | `internal/harness` | The coding agents floe knows by name, which key the tables of what it can do with each |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
 | `internal/agentscreen` | Per kind of agent, from text alone: which one a program is, what its screen and title say it is doing, the dialog it shows, which tool call that is about and the keys that answer it. Pure: it gets rows, titles and arguments, and knows no PTY |
@@ -74,6 +75,10 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   a program, a client or the disk goes through a queue to a goroutine of its
   own, or one stuck program freezes every window.
   `TestAWindowThatStopsReadingDoesNotFreezeTheOthers` checks this.
+- **What an agent says is `heard.Heard`.** It may come from a sandbox, and no agent outside may
+  be typed or told it. Mark it where it comes in, with the pane's `source`, and let it out by the function that
+  names who gets it: `Within` or `Or` for an agent, `ForUser` only for the user. fmt takes one without an error, and
+  then prints no word of it.
 - **Ports, not implementations.** The service talks to the outside through
   interfaces in `internal/service/ports.go`, and the UI through
   `ui.Backend`. Keep new OS or process concerns behind a port.

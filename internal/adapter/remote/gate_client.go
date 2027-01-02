@@ -9,6 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 
@@ -402,7 +403,7 @@ func (c *GateClient) prompt(cmd domain.PromptAgent) (domain.Result, error) {
 	}
 	follow := func(r gate.Reply) {
 		if f, ok := r.(gate.Followed); ok {
-			c.in.Push(domain.PromptFollowed{Pane: cmd.Pane, Started: f.Started, Over: f.Over, Agent: fromGateAgent(f.Agent), Said: f.Said, Unsure: f.Unsure})
+			c.in.Push(domain.PromptFollowed{Pane: cmd.Pane, Started: f.Started, Over: f.Over, Agent: fromGateAgent(f.Agent), Said: heard.Outside(f.Said), Unsure: f.Unsure})
 		}
 	}
 	if !cmd.Follow && !cmd.Ask {
@@ -426,7 +427,7 @@ func (c *GateClient) task(r gate.Request) (domain.Result, error) {
 		if err != nil {
 			return domain.Result{}, err
 		}
-		return domain.Result{Task: &domain.Task{Name: t.Task.Name, State: state, Report: t.Task.Report, Agent: domain.Party{Name: t.Task.Agent}}}, nil
+		return domain.Result{Task: &domain.Task{Name: t.Task.Name, State: state, Report: heard.Outside(t.Task.Report), Agent: domain.Party{Name: heard.Outside(t.Task.Agent)}}}, nil
 	}
 	return domain.Result{}, unexpected(reply)
 }
@@ -519,6 +520,6 @@ func (c *GateClient) windowOf(w gate.Window) domain.WindowInfo {
 	}
 	return domain.WindowInfo{
 		Session: id, SessionName: w.Session, Window: domain.WindowID(w.Number), Page: domain.PageID(w.Page),
-		Pane: domain.PaneID(w.ID), Label: w.Name, Agent: fromGateAgent(w.Agent),
+		Pane: domain.PaneID(w.ID), Label: heard.Outside(w.Name), Agent: fromGateAgent(w.Agent),
 	}
 }

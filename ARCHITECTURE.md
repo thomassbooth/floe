@@ -95,6 +95,7 @@ flowchart TB
         domain["<b>domain</b><br/>sessions, pages, windows,<br/>commands, events"]
         agent["<b>agent</b><br/>what agents are"]
         lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
+        heard["<b>heard</b><br/>what an agent says, and where"]
         observed["<b>observed</b><br/>the words for what is seen"]
     end
 
@@ -113,21 +114,21 @@ flowchart TB
     cmd --> ui & cli & remote & service & domain & queue & stage
     cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & process & profile
     cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
-    ui --> input & theme & domain & stage
-    remote --> protocol & queue & domain & stage
+    ui --> input & theme & domain & stage & heard
+    remote --> protocol & queue & domain & stage & heard
     machines --> remote & ssh & release & settings & atomicfile & domain
     terminal --> agentscreen & domain & harness & observed & process & queue & stage
     profile --> stage
-    store --> domain & atomicfile
-    handover --> store & domain
+    store --> domain & atomicfile & heard
+    handover --> store & domain & heard
     jobfile --> domain
-    check --> domain & process & observed & queue
+    check --> domain & process & observed & queue & heard
     worktree --> domain & queue
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
-    service --> agentscreen & domain & lifecycle & observed & agent & queue & stage
-    domain --> observed
+    service --> agentscreen & domain & lifecycle & observed & agent & queue & stage & heard
+    domain --> observed & heard
     agentscreen --> domain & harness
     lifecycle --> agent & observed
     observed --> agent
@@ -140,7 +141,7 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
+    class service,agentscreen,harness,domain,agent,lifecycle,observed,heard coreStyle
     class ui,cli,remote inStyle
     class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,handover,process,profile outStyle
     class protocol,input,script,observe,gate,theme,queue,stage,atomicfile helperStyle
@@ -150,6 +151,7 @@ flowchart TB
 |---|---|---|
 | Domain | `domain` | What sessions, their pages and their windows are, and the rules for them |
 | Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
+| Heard | `heard` | The type of what an agent says, with the sandbox that it may come from, which has to be let out by name |
 | Observed | `observed` | The words for what is seen of an agent or said by it, which is all that those who tell of one, or carry what is told, know of the model |
 | Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
@@ -352,10 +354,17 @@ The way of a request:
   (`observed.Origin.Sandbox`), and in a guest's window it is told of no agent but those in the sandbox. An
   answer to a question from a sandbox is not left to a leader outside, and no conversation from a sandbox is
   resumed outside of it after a restart (`persistence.go`).
-- **What floe says of a task.** Floe types news of tasks into other agents, and no word of it may be from a
-  sandbox that they are not in. A task notes which sandbox its report comes from (`Task.Sandbox`), and `Jobs.heardBy`
-  leaves the report out for anyone else, and after a restart for everyone. Why a turn in a sandbox failed is never
-  passed on. Windows go by their number there (`Party.called`), since their names and titles can be any words.
+- **What an agent says has a type of its own.** Reports, messages, questions, names of windows, descriptions,
+  what a check printed and the folder that an agent is in are `heard.Heard`: the value with the sandbox that it may
+  come from. Its fields are hidden from every package, the domain too, so code that takes one for a string does not
+  compile. There are four ways out, and each says to whom it goes: `Within` gives it back to the
+  same sandbox, `Or` puts a neutral reference in its place for everyone else, `ForUser` takes out what a
+  terminal could act on, for the user's screen and commands, and `ForFile` is for floe's own files, which
+  keep the sandbox too. fmt and JSON take anything, so what they get of it says only that it is from a sandbox. After a
+  restart nobody is in the same sandbox any more. So news of a task that floe types into an agent outside
+  has the number of a window for its name, and says that there is a report without quoting it, and so do receipts.
+  `service` marks what it puts in the domain by `confinedService.source`. `agent`, `lifecycle` and
+  `observed` have plain strings, as they only keep apart what each sandbox says.
 - **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
   requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
   so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
